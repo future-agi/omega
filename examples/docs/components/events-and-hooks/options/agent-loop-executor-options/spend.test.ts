@@ -17,7 +17,7 @@ test("the fuse, the price table and the route receipt", async (t) => {
   const { result } = await main();
   assert.deepEqual(result, [
     "maxUnreservedTaskTokens 100 failed: Managed unreserved model usage reached 120 task tokens, exceeding the 100-token observed safety fuse.",
-    "budget, no price            failed: Paid model provider openai:gpt-4o-mini has no valid positive price-table entry; managed route refused before dispatch.",
+    "budget, no price            failed: Paid model provider mistral:mistral-large-latest has no valid positive price-table entry; managed route refused before dispatch.",
     "budget, modelPriceTable     completed: 120 tokens, $0.000027",
     "modelRoute, routing         completed: 120 tokens, $0.000027; route receipt openai/gpt-4o-mini"
   ]);

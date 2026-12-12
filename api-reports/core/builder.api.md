@@ -115,6 +115,7 @@ export type AgentBuilderBriefCategory = AgentBuilderTemplate["category"];
 export interface AgentBuilderBriefOptions {
     readonly category?: AgentBuilderBriefCategory;
     readonly defaultCategory?: AgentBuilderBriefCategory;
+    readonly env?: Readonly<Record<string, string | undefined>>;
     readonly id?: string;
     readonly model?: string;
 }
@@ -298,6 +299,8 @@ export interface AgentBuilderTemplate {
 
 // @public
 export interface AgentBuilderTemplateSpecOptions {
+    readonly env?: Readonly<Record<string, string | undefined>>;
+    readonly model?: string;
     readonly networkNoneHost?: SandboxNetworkNoneHostReport;
 }
 
@@ -788,7 +791,7 @@ interface EvalConversationTurn {
 }
 
 // @public
-type EvalJudgeKind = "output.contains" | "output.exact" | "output.regex" | "tool.called" | "tool.not_called" | "tool.sequence" | "tool.trajectory" | "tool.success_rate" | "tool.use_correctness" | "model.route" | "trace.includes" | "trace.excludes" | "trace.max_turns";
+type EvalJudgeKind = "output.contains" | "output.exact" | "output.regex" | "tool.called" | "tool.not_called" | "tool.sequence" | "tool.trajectory" | "tool.success_rate" | "tool.use_correctness" | "model.route" | "model.judge" | "model-judge" | "trace.includes" | "trace.excludes" | "trace.max_turns";
 
 // @public
 interface EvalJudgeSpec {
@@ -965,6 +968,9 @@ type ModelName = string;
 export const OMEGA_BUILDER_TEMPLATES: readonly AgentBuilderTemplate[];
 
 // @public
+export const OMEGA_DEFAULT_BUILDER_MODEL = "anthropic:claude-sonnet-5-5";
+
+// @public
 type OmegaReliabilityDisposition = "forgiving" | "fail_fast";
 
 // @public
@@ -978,6 +984,9 @@ export function parseAgentBlueprint(value: unknown): AgentBlueprint;
 
 // @public (undocumented)
 export function parseAgentBuilderFirstRunEvidencePacket(value: unknown): AgentBuilderFirstRunEvidencePacket;
+
+// @public
+export function resolveDefaultBuilderModel(env?: Readonly<Record<string, string | undefined>>): string;
 
 // @public
 interface RunInput {

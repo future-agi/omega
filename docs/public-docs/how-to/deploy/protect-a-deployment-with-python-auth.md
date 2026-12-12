@@ -70,7 +70,7 @@ Verify what the caller presents; do not trust a name a header claims.
 
 <details><summary>Source</summary>
 
-The identity shape the worker accepts: `sdks/python/omega_client/src/omega_client/auth_serve.py:30-39`. The server's call and its checks: `packages/agent-server/src/serve/auth/python-auth.ts:320-327`, `packages/agent-server/src/serve/front-server.ts:1353-1364`. The 401 answer: `packages/agent-server/src/serve/front-server.ts:449-452`.
+The identity shape the worker accepts: `sdks/python/omega_client/src/omega_client/auth_serve.py:30-39`. The server's call and its checks: `packages/agent-server/src/serve/auth/python-auth.ts:320-327`, `packages/agent-server/src/serve/front-server.ts:1424-1435`. The 401 answer: `packages/agent-server/src/serve/front-server.ts:482-485`.
 
 </details>
 
@@ -109,7 +109,7 @@ The most specific key decides; a request with no matching handler is allowed. Re
 
 <details><summary>Source</summary>
 
-Keys and the decorator forms: `sdks/python/omega_client/src/omega_client/auth.py:8-29`, `sdks/python/omega_client/src/omega_client/auth.py:38-74`. Decisions and async handlers: `sdks/python/omega_client/src/omega_client/auth_serve.py:42-60`. The most specific handler: `packages/agent-server/src/serve/auth/actions.ts:592-597`. The refusal answer: `packages/agent-server/src/serve/front-server.ts:526-530`.
+Keys and the decorator forms: `sdks/python/omega_client/src/omega_client/auth.py:8-29`, `sdks/python/omega_client/src/omega_client/auth.py:38-74`. Decisions and async handlers: `sdks/python/omega_client/src/omega_client/auth_serve.py:42-60`. The most specific handler: `packages/agent-server/src/serve/auth/actions.ts:592-597`. The refusal answer: `packages/agent-server/src/serve/front-server.ts:559-563`.
 
 </details>
 
@@ -125,7 +125,7 @@ Before opening its port, the server runs `python -m omega_client.auth_serve` in 
 
 <details><summary>Source</summary>
 
-The `.py` path rule: `packages/studio-protocol/src/manifest.ts:141`, `packages/agent-server/src/serve/auth/project-auth.ts:67-74`. The deployment token: `packages/agent-server/src/serve/front-server.ts:229-230`. Startup and the handshake: `packages/agent-server/src/serve/auth/python-auth.ts:13-17`, `packages/agent-server/src/serve/auth/python-auth.ts:295-309`. The worker's load and output streams: `sdks/python/omega_client/src/omega_client/auth_serve.py:63-73`, `sdks/python/omega_client/src/omega_client/auth_serve.py:97-125`.
+The `.py` path rule: `packages/studio-protocol/src/manifest.ts:141`, `packages/agent-server/src/serve/auth/project-auth.ts:67-74`. The deployment token: `packages/agent-server/src/serve/front-server.ts:246-247`. Startup and the handshake: `packages/agent-server/src/serve/auth/python-auth.ts:13-17`, `packages/agent-server/src/serve/auth/python-auth.ts:295-309`. The worker's load and output streams: `sdks/python/omega_client/src/omega_client/auth_serve.py:63-73`, `sdks/python/omega_client/src/omega_client/auth_serve.py:97-125`.
 
 </details>
 <!-- /steps -->

@@ -6,6 +6,6 @@ import { main } from "./what-you-see.ts";
 
 test("a judge model that refuses the key rejects runModelGradedEval with the plain key message", async () => {
   const printed = await main();
-  assert.ok(printed.startsWith('Error: No API key for openai. Set OPENAI_API_KEY and run again. See https://docs.futureagi.com/help/troubleshooting/models-and-keys.html#no-api-key.'), printed);
+  assert.ok(printed.startsWith('Error: No API key for openai. Set OPENAI_API_KEY and run again. See https://docs.futureagi.com/docs/omega/help/troubleshooting/models-and-keys#no-api-key.'), printed);
   assert.ok(!printed.startsWith("passRate"), "no result is returned");
 });

@@ -25,10 +25,10 @@ Each key has its own revisions (numbered deployments), token file, secret names 
 
 <details><summary>Source</summary>
 
-- Target, name and preview scope: `packages/cli/src/deploy-command.ts:135-159`; `packages/cli/src/deploy-command.ts:493-496`; `packages/cli/src/deploy-github.ts:17-30`; `packages/agent-server/src/deploy/client.ts:824-834`.
-- Deploy result and failures: `packages/cli/src/deploy-command.ts:669-673`; `packages/cli/src/deploy-walk-output.ts:103-109`; `packages/cli/src/deploy-command.ts:728-742`; `packages/cli/src/deploy-command.ts:893-902`.
+- Target, name and preview scope: `packages/cli/src/deploy-command.ts:136-160`; `packages/cli/src/deploy-command.ts:494-497`; `packages/cli/src/deploy-github.ts:17-30`; `packages/agent-server/src/deploy/client.ts:824-834`.
+- Deploy result and failures: `packages/cli/src/deploy-command.ts:670-674`; `packages/cli/src/deploy-walk-output.ts:105-111`; `packages/cli/src/deploy-command.ts:729-743`; `packages/cli/src/deploy-command.ts:894-903`.
 - Name rules and resources: `packages/agent-server/src/deploy/protocol.ts:84-89`; `packages/agent-server/src/deploy/local-record.ts:261-271`; `packages/agent-server/src/deploy/local-record.ts:391-409`; `packages/agent-server/src/deploy/local-record.ts:497-499`.
-- Container variable, isolation and tests: `packages/agent-server/src/deploy/local-docker.ts:473-477`; `packages/agent-server/src/deploy/local-docker.ts:2607`; `packages/agent-server/src/deploy/local-docker-environments.test.ts:187-213`.
+- Container variable, isolation and tests: `packages/agent-server/src/deploy/local-docker.ts:475-479`; `packages/agent-server/src/deploy/local-docker.ts:2860`; `packages/agent-server/src/deploy/local-docker-environments.test.ts:187-213`.
 
 </details>
 
@@ -48,7 +48,7 @@ If the grouped check exits 1, inspect each non-`live` row with scoped status. If
 
 <details><summary>Source</summary>
 
-- Status rendering, exit codes and log dispatch: `packages/cli/src/deploy-command.ts:506-527`; `packages/cli/src/deploy-command.ts:546-600`; `packages/cli/src/deploy-command.ts:610-618`; `packages/cli/src/deploy-command.ts:878-890`; `packages/cli/src/deploy-command.ts:1445-1459`.
+- Status rendering, exit codes and log dispatch: `packages/cli/src/deploy-command.ts:507-528`; `packages/cli/src/deploy-command.ts:547-601`; `packages/cli/src/deploy-command.ts:611-619`; `packages/cli/src/deploy-command.ts:879-891`; `packages/cli/src/deploy-command.ts:1446-1460`.
 - Status tests with simulated Docker: `packages/cli/src/deploy-local-environments.test.ts:69-99`.
 - Missing-record message: `packages/cli/src/deploy-local-management.ts:167-170`.
 
@@ -64,7 +64,7 @@ If `api-staging` belongs to `api` and `staging`, `omega deploy status --local-do
 
 <details><summary>Source</summary>
 
-- Management dispatch and name selection: `packages/cli/src/deploy-command.ts:134-145`; `packages/cli/src/deploy-command.ts:1410-1448`; `packages/cli/src/deploy-local-management.ts:110-140`; `packages/cli/src/deploy-local-management.ts:1078-1086`.
-- Collision refusals: `packages/agent-server/src/deploy/local-record.ts:275-283`; `packages/agent-server/src/deploy/local-docker-environments.test.ts:215-230`. CLI failure handling: `packages/cli/src/deploy-command.ts:477-479`; `packages/cli/src/deploy-command.ts:493-496`; `packages/cli/src/deploy-command.ts:746-754`.
+- Management dispatch and name selection: `packages/cli/src/deploy-command.ts:135-146`; `packages/cli/src/deploy-command.ts:1411-1449`; `packages/cli/src/deploy-local-management.ts:110-140`; `packages/cli/src/deploy-local-management.ts:1078-1086`.
+- Collision refusals: `packages/agent-server/src/deploy/local-record.ts:275-283`; `packages/agent-server/src/deploy/local-docker-environments.test.ts:215-230`. CLI failure handling: `packages/cli/src/deploy-command.ts:478-480`; `packages/cli/src/deploy-command.ts:494-497`; `packages/cli/src/deploy-command.ts:747-755`.
 
 </details>

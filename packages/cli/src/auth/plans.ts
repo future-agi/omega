@@ -2,7 +2,7 @@
  * Canonical Future AGI Subscription Plans & Compute Pricing (Pricing V2).
  *
  * Every rate here matches the single canonical Pricing V2 matrix:
- *   - Plans: Developer ($0) · Team ($99/mo) · Business ($499/mo) · Enterprise (Custom)
+ *   - Plans: Developer ($0) · Team ($29/mo, $312/yr) · Business ($150/mo, $1,620/yr) · Enterprise (from $30K/yr)
  *   - 0% model markup (BYOK & Future AGI Gateway pass-through)
  *   - Active vCPU-only sandbox billing: $0.048/vCPU-h, $0.00 paused/idle (no separate RAM surcharge)
  */
@@ -49,7 +49,7 @@ export const FUTURE_AGI_PLANS: readonly FutureAgiPlanSpec[] = [
   {
     id: "team",
     name: "Team",
-    priceLabel: "$99/mo",
+    priceLabel: "$29/mo ($312/yr)",
     modelMarkupLabel: "0% model markup",
     computeLabel: "$0.048/vCPU-h active vCPU-only",
     idleLabel: "$0.00 paused/idle",
@@ -59,7 +59,7 @@ export const FUTURE_AGI_PLANS: readonly FutureAgiPlanSpec[] = [
   {
     id: "business",
     name: "Business",
-    priceLabel: "$499/mo",
+    priceLabel: "$150/mo ($1,620/yr)",
     modelMarkupLabel: "0% model markup",
     computeLabel: "$0.048/vCPU-h active vCPU-only",
     idleLabel: "$0.00 paused/idle",
@@ -68,7 +68,7 @@ export const FUTURE_AGI_PLANS: readonly FutureAgiPlanSpec[] = [
   {
     id: "enterprise",
     name: "Enterprise",
-    priceLabel: "Custom",
+    priceLabel: "from $30K/yr",
     modelMarkupLabel: "0% model markup",
     computeLabel: "$0.048/vCPU-h active vCPU-only",
     idleLabel: "$0.00 paused/idle",

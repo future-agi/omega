@@ -270,7 +270,7 @@ export async function rulesAsOf(knowledge, at) {
 
 <details><summary>Source</summary>
 
-`buildMemoryContradictionQueue` is at `packages/memory/src/memory-contradiction-review.ts:125-134`, and the overlap threshold is at `packages/memory/src/guards/contradiction.ts:38`. The limits of token overlap are stated at `packages/memory/src/guards/contradiction.ts:22-27`. `resolveMemoryContradiction` is at `packages/memory/src/memory-contradiction-resolve.ts:97-98`, and `memoryRecordsAsOfResolutions` at `packages/memory/src/memory-contradiction-resolve.ts:266`.
+`buildMemoryContradictionQueue` is at `packages/memory/src/memory-contradiction-review.ts:125-134`, and the overlap threshold is at `packages/memory/src/guards/contradiction.ts:39`. The limits of token overlap are stated at `packages/memory/src/guards/contradiction.ts:22-27`. `resolveMemoryContradiction` is at `packages/memory/src/memory-contradiction-resolve.ts:97-98`, and `memoryRecordsAsOfResolutions` at `packages/memory/src/memory-contradiction-resolve.ts:266`.
 
 </details>
 

@@ -30,7 +30,7 @@ function runEvents(withState = true): TraceEvent[] {
 function capture(flushIntervalMs = 60_000) {
   const bodies: string[] = [];
   const sink = new FutureAgiTraceSink({
-    apiKey: "a", secretKey: "b", url: "http://127.0.0.1:4318/v1/traces", flushOnExit: false, flushIntervalMs,
+    apiKey: "a", secretKey: "b", url: "http://127.0.0.1:4318/v1/traces", captureContent: true, flushOnExit: false, flushIntervalMs,
     fetch: async (_url, init) => { bodies.push(String(init?.body)); return new Response("{}", { status: 200 }); }
   });
   return { sink, bodies };

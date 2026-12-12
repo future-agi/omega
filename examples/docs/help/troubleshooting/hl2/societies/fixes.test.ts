@@ -49,7 +49,7 @@ test("find-worker-errors: names the subtask, the member and the key error", asyn
   assert.equal(requests.length, 1, "the review depends on the research, so only the research called the model");
   const errors = workerErrors(result);
   assert.equal(errors.length, 1);
-  assert.ok(errors[0]!.startsWith('worker-error:research:ana:No API key for openai. Set OPENAI_API_KEY and run again. See https://docs.futureagi.com/help/troubleshooting/models-and-keys.html#no-api-key.'), errors[0]);
+  assert.ok(errors[0]!.startsWith('worker-error:research:ana:No API key for openai. Set OPENAI_API_KEY and run again. See https://docs.futureagi.com/docs/omega/help/troubleshooting/models-and-keys#no-api-key.'), errors[0]);
 });
 
 test("fix-termination: generous limits let both members finish, and nothing terminated the run", async () => {

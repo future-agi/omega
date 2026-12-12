@@ -11,7 +11,7 @@ Errors a model provider returns, keyed by the exact message you see.
 
 <!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/_templates/troubleshooting/what-you-see.ts -->
 ```text
-No API key for openai. Set OPENAI_API_KEY and run again. See https://docs.futureagi.com/help/troubleshooting/models-and-keys.html#no-api-key.
+No API key for openai. Set OPENAI_API_KEY and run again. See https://docs.futureagi.com/docs/omega/help/troubleshooting/models-and-keys#no-api-key.
 ```
 
 **Why.** OpenAI rejected the API key: it is missing, mistyped or revoked.

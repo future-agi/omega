@@ -114,7 +114,7 @@ describe("orchestration script relaunch approval", () => {
     // The refused relaunch names the run it asked for, which /scripts inspect opens (the outcome line's Inspect pointer).
     expect(head).toBe(`refused · journal_binding_mismatch · Inspect: /scripts inspect ${RUN_A}`);
     expect(message).toContain("Call run_orchestration_script without runId to start a new run.");
-    expect(message).toContain("docs/public-docs/chat/orchestration-script-runs.md#refusal-codes");
+    expect(message).toContain("https://docs.futureagi.com/docs/omega/chat/orchestration-script-runs#refusal-codes");
     expect(message).toContain("the journal has records for run");
   });
 
@@ -130,7 +130,7 @@ describe("orchestration script relaunch approval", () => {
     const result = await run() as JsonObject;
     expect(result).toMatchObject({ ok: false, status: "refused", reason: "journal_binding_mismatch", attempt: 0 });
     expect(result.error).toContain("Call run_orchestration_script without runId to start a new run.");
-    expect(result.error).toContain("docs/public-docs/chat/orchestration-script-runs.md#refusal-codes");
+    expect(result.error).toContain("https://docs.futureagi.com/docs/omega/chat/orchestration-script-runs#refusal-codes");
     expect(result.error).toContain("journal_binding_mismatch");
     expect(result.error).toContain(mismatch);
   });

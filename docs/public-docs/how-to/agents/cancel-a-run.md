@@ -104,7 +104,7 @@ export function whyCancelled(error: unknown): string {
 
 <details><summary>Source</summary>
 
-The signal on the run input and on the tool context (`packages/core/src/types.ts:1508-1512`, `packages/core/src/types.ts:1769-1777`); the runtime putting it on the tool context (`packages/core/src/runtime.ts:7867-7870`); the run rejecting with the signal's reason when it is an `Error`, and otherwise with `Runtime run aborted.` (`packages/core/src/runtime.ts:10716-10724`).
+The signal on the run input and on the tool context (`packages/core/src/types.ts:1508-1512`, `packages/core/src/types.ts:1769-1777`); the runtime putting it on the tool context (`packages/core/src/runtime.ts:8188`); the run rejecting with the signal's reason when it is an `Error`, and otherwise with `Runtime run aborted.` (`packages/core/src/runtime.ts:11086-11094`).
 
 </details>
 
@@ -134,7 +134,7 @@ The first two runs end while `build_report` works: the tool stops long before it
 
 <details><summary>Source</summary>
 
-The abort checks before the first request (`packages/core/src/runtime.ts:3919-3922`) and at the start of every turn (`packages/core/src/runtime.ts:4693`).
+The abort checks before the first request (`packages/core/src/runtime.ts:3971-3974`) and at the start of every turn (`packages/core/src/runtime.ts:4762`).
 
 </details>
 
@@ -164,7 +164,7 @@ export async function inASession(signal: AbortSignal) {
 
 <details><summary>Source</summary>
 
-A session keeps its identity and metadata, not a signal (`packages/core/src/framework.ts:2707-2720`). The messages for a reason that is not an `Error` (`packages/core/src/runtime.ts:10716-10724`, `packages/core/src/runtime.ts:10793-10824`).
+A session keeps its identity and metadata, not a signal (`packages/core/src/framework.ts:2712-2725`). The messages for a reason that is not an `Error` (`packages/core/src/runtime.ts:11086-11094`).
 
 </details>
 
@@ -179,7 +179,7 @@ A session keeps its identity and metadata, not a signal (`packages/core/src/fram
 
 <details><summary>Source</summary>
 
-The tool calls of a turn are awaited without the signal (`packages/core/src/runtime.ts:8370-8407`), and the signal is checked again only when the next turn starts (`packages/core/src/runtime.ts:4693`). A tool body the runtime does not own keeps working unless it stops on `context.signal` (`packages/core/src/types.ts:1769-1777`).
+The tool calls of a turn are awaited without the signal (`packages/core/src/runtime.ts:8370-8407`), and the signal is checked again only when the next turn starts (`packages/core/src/runtime.ts:4762`). A tool body the runtime does not own keeps working unless it stops on `context.signal` (`packages/core/src/types.ts:1769-1777`).
 
 </details>
 

@@ -2,7 +2,7 @@
 import { InMemoryMemoryStore, verifiablyDeleteMemory } from "@omega/memory";
 
 export async function main() {
-  const store = new InMemoryMemoryStore({ lexical: true }); // (1)
+  const store = new InMemoryMemoryStore({ lexical: true, writeGate: { redactPii: false } }); // (1)
   const remember = (content: string) =>
     store.put({ scope: "user", ownerId: "alice", content, tags: [], importance: 0.5 });
   const phone = await remember("Alice's phone number is +351 912 345 678.");

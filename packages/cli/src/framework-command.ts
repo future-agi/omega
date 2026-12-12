@@ -58,14 +58,24 @@ export async function frameworkCommand(args: readonly string[], io: FrameworkCom
   throw new Error(`Unknown framework command: ${command}`);
 }
 
+function projectRootForManifest(manifestPath: string): string {
+  const manifestDir = path.dirname(path.resolve(manifestPath));
+  const parts = manifestDir.split(path.sep);
+  const omegaIdx = parts.lastIndexOf(".omega");
+  if (omegaIdx > 0 && parts[omegaIdx + 1] === "framework") {
+    return parts.slice(0, omegaIdx).join(path.sep) || path.sep;
+  }
+  return manifestDir;
+}
+
 async function frameworkCheck(args: readonly string[], io: FrameworkCommandIo): Promise<number> {
   const manifestPath = positional(args)[0];
   if (!manifestPath) {
-    throw new Error("Usage: omega framework check <omega.framework.json> [--json]");
+    throw new Error(`Usage: ${FRAMEWORK_CHECK_USAGE}`);
   }
   const manifest = parseFrameworkBundleManifest(await readJsonFile(manifestPath));
   const files = await loadFrameworkBundleFiles(manifestPath, manifest);
-  const result = checkFrameworkBundleFiles({ manifest, files });
+  const result = checkFrameworkBundleFiles({ manifest, files, baseDir: projectRootForManifest(manifestPath) });
   printFrameworkCheckResult(manifestPath, result, hasFlag(args, "--json"), io);
   return result.passed ? 0 : 1;
 }
@@ -74,7 +84,7 @@ async function frameworkBundle(args: readonly string[], io: FrameworkCommandIo):
   const specPaths = uniqueStrings(valuesAfter(args, "--spec"));
   const workflowPaths = uniqueStrings(valuesAfter(args, "--workflow"));
   if (specPaths.length === 0 && workflowPaths.length === 0) {
-    throw new Error("Usage: omega framework bundle --spec omega.agent.json [--workflow omega.workflow.json] [--out-dir .omega/framework/app] [--json]");
+    throw new Error(`Usage: ${FRAMEWORK_BUNDLE_USAGE}`);
   }
 
   const agents = await Promise.all(specPaths.map(readAgentSpec));
@@ -133,7 +143,7 @@ async function frameworkBundle(args: readonly string[], io: FrameworkCommandIo):
 async function frameworkCommands(args: readonly string[], io: FrameworkCommandIo): Promise<number> {
   const manifestPath = positional(args)[0];
   if (!manifestPath) {
-    throw new Error("Usage: omega framework commands <omega.framework.json> [--json|--script]");
+    throw new Error(`Usage: ${FRAMEWORK_COMMANDS_USAGE}`);
   }
   const manifest = parseFrameworkBundleManifest(await readJsonFile(manifestPath));
   const files = await loadFrameworkBundleFiles(manifestPath, manifest);
@@ -149,7 +159,7 @@ async function frameworkCommands(args: readonly string[], io: FrameworkCommandIo
 async function frameworkStatus(args: readonly string[], io: FrameworkCommandIo): Promise<number> {
   const manifestPath = positional(args)[0];
   if (!manifestPath) {
-    throw new Error("Usage: omega framework status <omega.framework.json> [--json] [--require-complete] [--require-integrity]");
+    throw new Error(`Usage: ${FRAMEWORK_STATUS_USAGE}`);
   }
   const manifest = parseFrameworkBundleManifest(await readJsonFile(manifestPath));
   const files = await loadFrameworkBundleFiles(manifestPath, manifest);
@@ -399,14 +409,7 @@ function printFrameworkHelp(io: FrameworkCommandIo): void {
   writeOut(io, `omega framework
 
 Commands:
-  omega framework check <omega.framework.json> [--json]
-      Validate a portable framework bundle manifest, fingerprints, specs, workflows, evals, and CLI optimization-plan references.
-  omega framework bundle --spec omega.agent.json [--workflow omega.workflow.json] [--out-dir .omega/framework/app] [--json]
-      Materialize a portable framework bundle from existing agent and workflow JSON.
-  omega framework commands <omega.framework.json> [--json|--script]
-      Inspect the generated framework command plan for checks, evals, optimization, and release creation.
-  omega framework status <omega.framework.json> [--json] [--require-complete] [--require-integrity]
-      Inspect command-plan receipts, the next ready command, and blocked commands. --require-integrity fails a receipt with no sha256 digest.
+${renderFamilyHelp(FRAMEWORK_COMMANDS)}
 `);
 }
 
@@ -593,6 +596,14 @@ function unverifiedFrameworkReceiptLines(receipts: readonly OmegaFrameworkReleas
 
 // Imported last (imports are hoisted) so the line numbers above, which the docs cite, are unchanged.
 import { verifyOmegaEvidenceIntegrity, type OmegaEvidenceIntegrityState } from "@omega/core";
+import { renderFamilyHelp } from "./family-command-lines.js";
+import {
+  FRAMEWORK_BUNDLE_USAGE,
+  FRAMEWORK_CHECK_USAGE,
+  FRAMEWORK_COMMANDS,
+  FRAMEWORK_COMMANDS_USAGE,
+  FRAMEWORK_STATUS_USAGE
+} from "./family-inventories/framework.js";
 import { withMaskedEvidenceIntegrity } from "./environment-variable-name.js";
 import { displayText, maskForDisplay } from "./display-cut.js";
 

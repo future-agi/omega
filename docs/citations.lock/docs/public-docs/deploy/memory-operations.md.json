@@ -15,15 +15,15 @@
       "packages/memory/src/stores/memory-file-document.ts:56-87": [{ "text": "export function parseMemoryFileDocument<R, B, L, O>(", "sha": "d1b96154e131" }],
       "packages/memory/src/stores/memory-file-document.ts:92-100": [{ "text": "const entries = lists[list];", "sha": "03267744946e" }],
       "packages/memory/src/stores/memory-store-guards.ts:23-44": [{ "text": "export function assertMemoryQuery(query: MemoryQuery): void {", "sha": "3c6ab286e6ff" }],
-      "packages/memory/src/stores/memory.ts:11527-11533": [{ "text": "if (explicitExact?.[2] !== undefined) {", "sha": "4f04ad154b71" }],
-      "packages/memory/src/stores/memory.ts:12047": [{ "text": ").map((hit) => [hit.id, hit] as const)", "sha": "6f3268961bde" }],
-      "packages/memory/src/stores/memory.ts:2823": [{ "text": "/**", "sha": "8d64a30d9de1" }],
-      "packages/memory/src/stores/memory.ts:2936-2944": [{ "text": "*", "sha": "7df1d04d5cdf" }],
-      "packages/memory/src/stores/memory.ts:3375": [{ "text": "}", "sha": "d10b36aa74a5" }],
-      "packages/memory/src/stores/memory.ts:3532-3541": [{ "text": "*/", "sha": "6723b14a4bcd" }],
-      "packages/memory/src/stores/memory.ts:424-468": [{ "text": "*", "sha": "68097f4b3f54" }],
-      "packages/memory/src/stores/memory.ts:461-477": [{ "text": "// the first answer stands and a retry keeps the bounded one.", "sha": "328b523d3e70" }],
-      "packages/memory/src/stores/memory.ts:4640-4663": [{ "text": "const records = (await this.listUnlogged(ownField(options, \"scope\"), { allTenants: true })).filter((record) => matchesProjectionRecord(record, options));", "sha": "6f4b766edbbb" }]
+      "packages/memory/src/stores/memory.ts:11579-11585": [{ "text": "if (explicitExact?.[2] !== undefined) {", "sha": "4f04ad154b71" }],
+      "packages/memory/src/stores/memory.ts:12128": [{ "text": ").map((hit) => [hit.id, hit] as const)", "sha": "6f3268961bde" }],
+      "packages/memory/src/stores/memory.ts:2833": [{ "text": "/**", "sha": "8d64a30d9de1" }],
+      "packages/memory/src/stores/memory.ts:2946-2954": [{ "text": "*", "sha": "7df1d04d5cdf" }],
+      "packages/memory/src/stores/memory.ts:3406": [{ "text": "}", "sha": "d10b36aa74a5" }],
+      "packages/memory/src/stores/memory.ts:3563-3572": [{ "text": "*/", "sha": "6723b14a4bcd" }],
+      "packages/memory/src/stores/memory.ts:434-478": [{ "text": "*", "sha": "68097f4b3f54" }],
+      "packages/memory/src/stores/memory.ts:4692-4715": [{ "text": "const records = (await this.listUnlogged(ownField(options, \"scope\"), { allTenants: true })).filter((record) => matchesProjectionRecord(record, options));", "sha": "6f4b766edbbb" }],
+      "packages/memory/src/stores/memory.ts:471-487": [{ "text": "// the first answer stands and a retry keeps the bounded one.", "sha": "328b523d3e70" }]
     }
   }
 }

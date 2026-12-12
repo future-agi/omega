@@ -12,18 +12,18 @@
       "packages/memory/src/memory-lexical-recall.ts:221-360": [{ "text": "export function lexicalLegCanDiscriminate(", "sha": "e4896b6c5464" }],
       "packages/memory/src/rank/fusion.ts:171-307": [{ "text": "export function fuseRankedLegs(legs: readonly RankedLeg[], options: FusionOptions = {}): FusedHit[] {", "sha": "da96d1764c3e" }],
       "packages/memory/src/stores/memory-store-guards.ts:87-95": [{ "text": "export function memoryQueryNowMs(query: Pick<MemoryQuery, \"now\">): number {", "sha": "aab400cf4897" }],
-      "packages/memory/src/stores/memory.ts:11595-11602": [{ "text": "// see its flag either: no explanation stamp, byte-identical to the flag off.", "sha": "ca440b62449b" }],
-      "packages/memory/src/stores/memory.ts:11676-12339": [{ "text": "embedding?: MemoryEmbeddingSearchOptions,", "sha": "f64f6619405b" }],
-      "packages/memory/src/stores/memory.ts:11885-11909": [{ "text": "// SUPERSESSION BY LINK. A record that names another in `metadata.supersedes` replaces it for recall,", "sha": "31f16a1f4008" }],
-      "packages/memory/src/stores/memory.ts:12128-12253": [{ "text": "// Coverage re-ranking, when the chosen law asked for it. It runs AFTER the score sort and BEFORE the", "sha": "6bf08a4cc01c" }],
-      "packages/memory/src/stores/memory.ts:12286-12288": [{ "text": "turnNeighbours === undefined ? rows : expandMemoryTurnNeighbours(rows, turnVisible, turnNeighbours, (row) => {", "sha": "2116b41b2a07" }],
-      "packages/memory/src/stores/memory.ts:12449-12635": [{ "text": "}", "sha": "9b3072f638ca" }],
-      "packages/memory/src/stores/memory.ts:14765-14840": [{ "text": "weights: cleanObject({", "sha": "ee1c1ff2eb1e" }],
-      "packages/memory/src/stores/memory.ts:15013-15055": [{ "text": "const epoch = this.observationEpoch;", "sha": "e600e23bbc9b" }],
-      "packages/memory/src/stores/memory.ts:3435-3480": [{ "text": "});", "sha": "063da5d05b0d" }],
-      "packages/memory/src/stores/memory.ts:3460-3478": [{ "text": "...(plan?.graphDepth !== undefined ? { depth: plan.graphDepth } : {}),", "sha": "46981611a562" }],
-      "packages/memory/src/stores/memory.ts:392-399": [{ "text": "function resolveMemoryGraphRecall(", "sha": "585954299060" }],
-      "packages/memory/src/stores/memory.ts:682": [{ "text": "const DEFAULT_MEMORY_SEARCH_LIMIT = 8;", "sha": "fd39db56d6b8" }]
+      "packages/memory/src/stores/memory.ts:11647-11654": [{ "text": "// see its flag either: no explanation stamp, byte-identical to the flag off.", "sha": "ca440b62449b" }],
+      "packages/memory/src/stores/memory.ts:11757-12420": [{ "text": "embedding?: MemoryEmbeddingSearchOptions,", "sha": "f518f6938b19" }],
+      "packages/memory/src/stores/memory.ts:11966-11990": [{ "text": "// SUPERSESSION BY LINK. A record that names another in `metadata.supersedes` replaces it for recall,", "sha": "31f16a1f4008" }],
+      "packages/memory/src/stores/memory.ts:12209-12334": [{ "text": "// Coverage re-ranking, when the chosen law asked for it. It runs AFTER the score sort and BEFORE the", "sha": "6bf08a4cc01c" }],
+      "packages/memory/src/stores/memory.ts:12367-12369": [{ "text": "turnNeighbours === undefined ? rows : expandMemoryTurnNeighbours(rows, turnVisible, turnNeighbours, (row) => {", "sha": "2116b41b2a07" }],
+      "packages/memory/src/stores/memory.ts:12530-12716": [{ "text": "}", "sha": "9b3072f638ca" }],
+      "packages/memory/src/stores/memory.ts:14909-14984": [{ "text": "weights: cleanObject({", "sha": "ee1c1ff2eb1e" }],
+      "packages/memory/src/stores/memory.ts:15157-15199": [{ "text": "const epoch = this.observationEpoch;", "sha": "e600e23bbc9b" }],
+      "packages/memory/src/stores/memory.ts:3466-3511": [{ "text": "});", "sha": "063da5d05b0d" }],
+      "packages/memory/src/stores/memory.ts:3491-3509": [{ "text": "...(plan?.graphDepth !== undefined ? { depth: plan.graphDepth } : {}),", "sha": "46981611a562" }],
+      "packages/memory/src/stores/memory.ts:402-409": [{ "text": "function resolveMemoryGraphRecall(", "sha": "585954299060" }],
+      "packages/memory/src/stores/memory.ts:692": [{ "text": "const DEFAULT_MEMORY_SEARCH_LIMIT = 8;", "sha": "fd39db56d6b8" }]
     }
   }
 }

@@ -161,7 +161,7 @@ async function omega(argv: readonly string[]): Promise<Ran> {
 }
 
 const CODE_WORKER_KNOWN = "Known: echo, claude-code, anthropic, openai, openai-responses, codex.";
-const CODE_WORKER_HINT = "For another OpenAI-compatible endpoint, leave out --provider: --base-url <url> --api-key-env <VAR> --model <model> (docs/public-docs/chat/setup-and-login.md#configuration).";
+const CODE_WORKER_HINT = "For another OpenAI-compatible endpoint, leave out --provider: --base-url <url> --api-key-env <VAR> --model <model> (https://docs.futureagi.com/docs/omega/chat/setup-and-login#configuration).";
 const CODE_WORKER_CLOSEST: Record<(typeof TYPOS)[number], string> = {
   opneai: "Closest: openai.",
   antropic: "Closest: anthropic.",

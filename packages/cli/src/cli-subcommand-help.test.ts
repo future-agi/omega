@@ -8,6 +8,7 @@ import { canonicalInvocation, readDispatch } from "./dispatch-inventory.js";
 import { renderSubcommandHelp, resolveSubcommandHelp, usagePaths } from "./cli-subcommand-help.js";
 import { main } from "./index.js";
 import { TRUST_DIRECTORY_HELP } from "./chat/directory-trust-command.js";
+import { renderSupplementalFamilyReferences } from "./family-reference-supplement.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const BIN = path.join(here, "..", "dist", "index.js");
@@ -148,6 +149,26 @@ describe("resolveSubcommandHelp", () => {
       expect(page).not.toMatch(/No separate usage line|runtime-adapter save|runtime-adapter invoke/u);
     }
   });
+});
+
+describe("gateway management subcommands document their own usage line", () => {
+  const reference = renderSupplementalFamilyReferences();
+  const expected: Record<string, string> = {
+    connect: "omega gateway connect <platform> --bot-token <token>",
+    disconnect: "omega gateway disconnect <platform>",
+    approve: "omega gateway approve <CODE> [--account <id>]",
+    status: "omega gateway status",
+    list: "omega gateway list"
+  };
+  for (const [word, line] of Object.entries(expected)) {
+    it(`omega gateway ${word} --help prints its own line, not the family fallback`, () => {
+      const target = resolveSubcommandHelp(["gateway", word, "--help"], reference)!;
+      expect(target.documented).toEqual(["gateway", word]);
+      const page = renderSubcommandHelp(reference, target);
+      expect(page).toContain(line);
+      expect(page).not.toMatch(/No separate usage line/u);
+    });
+  }
 });
 
 describe("SURF-01: --help never runs a command", () => {
@@ -483,5 +504,56 @@ describe("resolveSubcommandHelp: a top-level command with a positional (OME-1033
       invoked: ["serve", "start"],
       documented: ["serve"]
     });
+  });
+});
+
+describe("OME-1589: unified single usage definitions and missing flags across families", () => {
+  it("keeps framework, workflow, prompt, personal, memory put, and society run usage lines unified with all flags", async () => {
+    const { FRAMEWORK_COMMANDS, PERSONAL_COMMANDS, PROMPT_COMMANDS, WORKFLOW_COMMANDS } = await import("./family-command-lines.js");
+    const { renderUsageLine } = await import("./cli-option-table.js");
+    const { MEMORY_PUT_USAGE } = await import("./memory-put-usage.js");
+    const { SOCIETY_RUN_USAGE } = await import("./society-command.js");
+    const { completeReference } = await import("./complete-reference.test-helper.js");
+    const full = completeReference();
+
+    // Framework: single inventory includes --require-integrity and all bundle flags.
+    const fwBundle = FRAMEWORK_COMMANDS.lines.find((l) => l.usage.startsWith("omega framework bundle "))!.usage;
+    for (const flag of ["--id", "--name", "--description", "--version", "--case-id", "--case-input", "--expected-output-contains", "--team-protocol"]) {
+      expect(fwBundle).toContain(flag);
+    }
+    const fwStatus = FRAMEWORK_COMMANDS.lines.find((l) => l.usage.startsWith("omega framework status "))!.usage;
+    expect(fwStatus).toContain("--require-integrity");
+    for (const line of FRAMEWORK_COMMANDS.lines) expect(full).toContain(line.usage);
+
+    // Workflow: run & eval carry model/provider/spec/supersteps/tag flags in both workflow --help and reference.
+    const wfEval = WORKFLOW_COMMANDS.lines.find((l) => l.usage.startsWith("omega workflow eval "))!.usage;
+    for (const flag of ["--spec", "--provider", "--backend", "--model", "--max-turns", "--max-supersteps", "--tag", "--author", "--label", "--force-new-version"]) {
+      expect(wfEval).toContain(flag);
+    }
+    for (const line of WORKFLOW_COMMANDS.lines) expect(full).toContain(line.usage);
+
+    // Prompt: single inventory covers all 8 subcommands & flags.
+    const promptVersion = PROMPT_COMMANDS.lines.find((l) => l.usage.startsWith("omega prompt version "))!.usage;
+    for (const flag of ["--template-file", "--role", "--model", "--label", "--author-id", "--previous-version-id", "--variable", "--metadata"]) {
+      expect(promptVersion).toContain(flag);
+    }
+    for (const line of PROMPT_COMMANDS.lines) expect(full).toContain(line.usage);
+
+    // Personal: single inventory covers health/recover/status/stop with --id, --stale-ms, --no-probe, --require-service, --install-service, --activate-service, --reason.
+    const personalHealth = PERSONAL_COMMANDS.lines.find((l) => l.usage.startsWith("omega personal health "))!.usage;
+    for (const flag of ["--id", "--stale-ms", "--no-probe", "--require-service"]) expect(personalHealth).toContain(flag);
+    const personalStop = PERSONAL_COMMANDS.lines.find((l) => l.usage.startsWith("omega personal stop "))!.usage;
+    expect(personalStop).toContain("--reason");
+    for (const line of PERSONAL_COMMANDS.lines) expect(full).toContain(line.usage);
+
+    // Memory put & society run supplements derive from single definitions.
+    const memPutUsage = renderUsageLine(MEMORY_PUT_USAGE);
+    for (const flag of ["--org-id", "--provenance-source", "--provenance-note", "--no-write-gate", "--no-redact-pii"]) {
+      expect(memPutUsage).toContain(flag);
+    }
+    expect(full).toContain(memPutUsage);
+    expect(SOCIETY_RUN_USAGE).toContain("--sandbox <auto|local|docker>");
+    expect(SOCIETY_RUN_USAGE).toContain("--docker-image <image>");
+    expect(full).toContain(SOCIETY_RUN_USAGE);
   });
 });

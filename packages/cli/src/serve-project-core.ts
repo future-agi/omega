@@ -36,7 +36,7 @@ export interface ServeRefusalEnvelope {
 }
 
 /** The page that explains this refusal. */
-const SERVE_REFUSAL_DOCS = "docs/public-docs/reference/cli/serve.md#project-core-mismatch";
+const SERVE_REFUSAL_DOCS = "https://docs.futureagi.com/docs/omega/reference/cli/serve#project-core-mismatch";
 
 /** The refusal `omega serve` throws in place of Studio's catch-all, carrying the envelope as own fields. */
 export class ServeProjectCoreRefusal extends Error implements ServeRefusalEnvelope {

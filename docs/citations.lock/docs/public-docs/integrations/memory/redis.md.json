@@ -4,11 +4,11 @@
   "docs": {
     "docs/public-docs/integrations/memory/redis.md": {
       "packages/core/src/contexts.ts:241-253": [{ "text": "let recallError: string | undefined;", "sha": "d032d091b19e" }],
-      "packages/core/src/runtime.ts:10229": [{ "text": "try { generated = withGatewayErrorResendRun(context, () => withGenerateResendTrace((resend) => trace.record(traceEvent(context.traceId, context.runId, \"model.generate.resent\", { turn, model: providerRequest.agent.model, ...resend })), () => provider.generate(approvedRequest))); }", "sha": "83638b6421fb" }],
-      "packages/core/src/runtime.ts:9233-9281": [{ "text": "// The anchor and summary are not the context-overflow guard's to cut; the turns kept stay the run's own.", "sha": "46ef35a0539a" }],
-      "packages/memory/src/backends/memory-redis-client.ts:18-21": [{ "text": "* What this deliberately is NOT: RESP3, pub/sub, cluster redirects, reconnection. A dropped", "sha": "86de5d96de60" }],
-      "packages/memory/src/backends/memory-redis-client.ts:184-253": [{ "text": "const connect = (): Promise<Socket> => {", "sha": "1d5460613cc0" }],
-      "packages/memory/src/backends/memory-redis-client.ts:24-31": [{ "text": "/** What a Redis reply parses to. Error replies REJECT the command's promise; they never appear here. */", "sha": "e56aa674fcb8" }],
+      "packages/core/src/runtime.ts:10251": [{ "text": "try { generated = withGatewayErrorResendRun(context, () => withGenerateResendTrace((resend) => trace.record(traceEvent(context.traceId, context.runId, \"model.generate.resent\", { turn, model: providerRequest.agent.model, ...resend })), () => provider.generate(approvedRequest))); }", "sha": "83638b6421fb" }],
+      "packages/core/src/runtime.ts:9255-9303": [{ "text": "// The anchor and summary are not the context-overflow guard's to cut; the turns kept stay the run's own.", "sha": "46ef35a0539a" }],
+      "packages/memory/src/backends/memory-redis-client.ts:264-340": [{ "text": "const connect = (): Promise<Socket> => {", "sha": "6552818059f6" }],
+      "packages/memory/src/backends/memory-redis-client.ts:28-31": [{ "text": "* What this deliberately is NOT: RESP3, pub/sub, cluster redirects, reconnection. A dropped", "sha": "86de5d96de60" }],
+      "packages/memory/src/backends/memory-redis-client.ts:34-41": [{ "text": "/** What a Redis reply parses to. Error replies REJECT the command's promise; they never appear here. */", "sha": "e56aa674fcb8" }],
       "packages/memory/src/backends/memory-redis.docker.test.ts:14-18": [{ "text": "*   docker run -d --name omega-integrations-redis -p 56379:6379 redis:7-alpine", "sha": "3636f75d767f" }],
       "packages/memory/src/backends/memory-redis.ts:105-127": [{ "text": "private constructor(client: RedisCommandClient, private readonly options: RedisStoreOptions, readonly tenancy: MemoryTenancy = resolveMemoryTenancy(options.tenancy)) {", "sha": "2f036c4024c6" }],
       "packages/memory/src/backends/memory-redis.ts:145-158": [{ "text": "private recordsKey(): string {", "sha": "4b3893712bd6" }],
@@ -24,10 +24,10 @@
       "packages/memory/src/backends/memory-redis.ts:48-56": [{ "text": "* ## Key shape (all under one injectable prefix, default `omega_memory`)", "sha": "929653a75663" }],
       "packages/memory/src/backends/memory-redis.ts:69-84": [{ "text": "export interface RedisStoreOptions extends MemoryStoreEmbeddingOptions {", "sha": "b1146b3c5f53" }],
       "packages/memory/src/backends/memory-valkey.docker.test.ts:19-24": [{ "text": "* There is NO Valkey driver. This suite runs `RedisMemoryStore` and the hand-rolled RESP2 client,", "sha": "98c048bbea95" }],
-      "packages/memory/src/stores/memory.ts:10302-10310": [{ "text": "intervalMs: input.dueState.intervalMs,", "sha": "306eb1999436" }],
-      "packages/memory/src/stores/memory.ts:267-276": [{ "text": "/** Return the records the query may see, ranked. The query's scope and tenant rules apply; a `multi-tenant` store first checks its ids name one tenant.", "sha": "a6e67c0245f8" }],
-      "packages/memory/src/stores/memory.ts:301-307": [{ "text": "/**", "sha": "c79f193032d8" }],
-      "packages/memory/src/stores/memory.ts:5597-5623": [{ "text": "function ownDataValue(value: unknown, key: PropertyKey): unknown {", "sha": "bc0b49e97e1a" }],
+      "packages/memory/src/stores/memory.ts:10354-10362": [{ "text": "intervalMs: input.dueState.intervalMs,", "sha": "306eb1999436" }],
+      "packages/memory/src/stores/memory.ts:277-286": [{ "text": "/** Return the records the query may see, ranked. The query's scope and tenant rules apply; a `multi-tenant` store first checks its ids name one tenant.", "sha": "a6e67c0245f8" }],
+      "packages/memory/src/stores/memory.ts:311-317": [{ "text": "/**", "sha": "c79f193032d8" }],
+      "packages/memory/src/stores/memory.ts:5649-5675": [{ "text": "function ownDataValue(value: unknown, key: PropertyKey): unknown {", "sha": "bc0b49e97e1a" }],
       "packages/memory/src/types.ts:873-877": [{ "text": "* `signals.factSourceFusion.factIds` (present whenever the arm folds a fact, in every mode); a fact with no such", "sha": "b0b4d9ec465d" }],
       "packages/memory/src/types.ts:916-920": [{ "text": "readonly gistAnchors?: number;", "sha": "01331691f7dc" }, { "text": "readonly gistAnchors?: number;", "sha": "01331691f7dc" }]
     }

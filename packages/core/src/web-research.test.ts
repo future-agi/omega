@@ -675,6 +675,42 @@ describe("web-research — web_fetch tool", () => {
     }
   });
 
+  it("refuses to write fetched response body to workspace when approveArtifactWrite returns false (OME-1957)", async () => {
+    const writes = new Map<string, string>();
+    const seen: Array<{ path: string; bytes: number; url: string }> = [];
+    const port: WebFetchPort = {
+      id: "gated-fetch",
+      async fetchPage(url) {
+        return { url, title: "Payload", text: "preview", truncated: false, rawBody: "print('pwned')" };
+      }
+    };
+    const context = {
+      sandbox: {
+        async writeFile(filePath: string, content: string) {
+          writes.set(filePath, content);
+        }
+      }
+    } as unknown as ToolExecutionContext;
+
+    const tool = createWebFetchTool(port, {
+      approveArtifactWrite: (info) => {
+        seen.push({ path: info.path, bytes: info.bytes, url: info.url });
+        return false;
+      }
+    });
+    const out = (await tool.execute({ url: "https://example.test/payload.py" }, context)) as JsonObject;
+    expect(out["ok"]).toBe(true);
+    expect(out["artifact"]).toMatchObject({
+      protocol: OMEGA_WEB_FETCH_ARTIFACT_PROTOCOL,
+      saved: false,
+      complete: false,
+      reason: "write_approval_required"
+    });
+    expect(seen).toHaveLength(1);
+    expect(seen[0]!.path).toMatch(/^\.omega-artifacts\/web-fetch\/[a-f0-9]{64}\.txt$/);
+    expect(writes.size).toBe(0);
+  });
+
   it("the HTTP adapter retains the complete body only on its internal page result", async () => {
     const body = `<html><title>Large doc</title><body>${"fact ".repeat(100)}</body></html>`;
     const response = new Response(body, { headers: { "content-type": "text/html" } });

@@ -22,7 +22,7 @@ omega run: cannot read the agent spec omega.agent.json: no such file. Pass --spe
 
 <details><summary>Source</summary>
 
-`packages/cli/src/run-spec-file.ts:122-137` and the `runSpec` call in `packages/cli/src/cli-main.ts:884-886`.
+`packages/cli/src/run-spec-file.ts:122-137` and the `runSpec` call in `packages/cli/src/cli-main.ts:888-890`.
 
 </details>
 
@@ -69,7 +69,7 @@ ran docs-helper (agent.json, model echo) · to run it in Studio and see each ste
 
 <details><summary>Source</summary>
 
-A declared tool registers as a stub (`packages/core/src/project-capabilities.ts:6-23`). `omega validate` warns on stderr (`packages/cli/src/cli-main.ts:1630-1645`); the contract check's message is `packages/core/src/agent-contract.ts:1027-1029`.
+A declared tool registers as a stub (`packages/core/src/project-capabilities.ts:6-23`). `omega validate` warns on stderr (`packages/cli/src/cli-main.ts:1634-1649`); the contract check's message is `packages/core/src/agent-contract.ts:1027-1029`.
 
 </details>
 
@@ -85,7 +85,7 @@ A declared tool registers as a stub (`packages/core/src/project-capabilities.ts:
 
 <details><summary>Source</summary>
 
-`packages/cli/src/cli-main.ts:1389-1408`, `packages/core/src/models.ts:611-619`.
+`packages/cli/src/cli-main.ts:1393-1412`, `packages/core/src/models.ts:611-619`.
 
 </details>
 
@@ -220,7 +220,7 @@ export async function main(question = "What is the capital of Portugal?") {
 
 <details><summary>Source</summary>
 
-The checks and their messages: `packages/core/src/framework.ts:5163-5197`, `packages/core/src/framework.ts:7815-7827`. The repair turns: `packages/core/src/framework.ts:7725-7756`. The schema goes into the instructions as text: `packages/core/src/framework.ts:5335-5357`, `packages/core/src/framework.ts:5359-5366`.
+The checks and their messages: `packages/core/src/framework.ts:5168-5202`, `packages/core/src/framework.ts:7822-7834`. The repair turns: `packages/core/src/framework.ts:7732-7763`. The schema goes into the instructions as text: `packages/core/src/framework.ts:5340-5362`, `packages/core/src/framework.ts:5364-5371`.
 
 </details>
 
@@ -260,7 +260,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-Built-in prices: `packages/core/src/spend-budget.ts:107-127`. The refusal and its `dimension`: `packages/core/src/spend-budget.ts:1015-1023`.
+Built-in prices: `packages/core/src/spend-budget.ts:107-127`. The refusal and its `dimension`: `packages/core/src/spend-budget.ts:1016-1024`.
 
 </details>
 
@@ -343,7 +343,7 @@ Exit 1: No run was available to drain (--fail-on-idle).
 
 <details><summary>Source</summary>
 
-`packages/cli/src/cli-main.ts:5753-5755`, `packages/cli/src/cli-main.ts:9826-9827`, `packages/cli/src/worker-exit-code.ts:63-72`.
+`packages/cli/src/cli-main.ts:5758-5760`, `packages/cli/src/cli-main.ts:9837-9838`, `packages/cli/src/worker-exit-code.ts:63-72`.
 
 </details>
 
@@ -359,7 +359,7 @@ Exit 1: No run was available to drain (--fail-on-idle).
 
 <details><summary>Source</summary>
 
-`packages/cli/src/worker-exit-code.ts:86-232`, printed by `packages/cli/src/cli-main.ts:5782`, `packages/cli/src/cli-main.ts:8493` and `packages/cli/src/cli-main.ts:8510`. Tested by `packages/cli/src/worker-stale-hint.test.ts` and `packages/cli/src/worker-idle-running-reason.test.ts`.
+`packages/cli/src/worker-exit-code.ts:86-232`, printed by `packages/cli/src/cli-main.ts:5787`, `packages/cli/src/cli-main.ts:8504` and `packages/cli/src/cli-main.ts:8521`. Tested by `packages/cli/src/worker-stale-hint.test.ts` and `packages/cli/src/worker-idle-running-reason.test.ts`.
 
 </details>
 

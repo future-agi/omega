@@ -3,8 +3,8 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/how-to/tools/deny-tools-by-default.md": {
-      "packages/core/src/framework.ts:1738-1746": [{ "text": "throw new TypeError(\"OmegaApp workflowNodeCache must be false or a cache with get and set.\");", "sha": "8a32e957f492" }],
-      "packages/core/src/framework.ts:2852": [{ "text": "*/", "sha": "ed9623369ff0" }],
+      "packages/core/src/framework.ts:1740-1748": [{ "text": "throw new TypeError(\"OmegaApp workflowNodeCache must be false or a cache with get and set.\");", "sha": "8a32e957f492" }],
+      "packages/core/src/framework.ts:2857": [{ "text": "*/", "sha": "ed9623369ff0" }],
       "packages/core/src/framework.ts:494": [{ "text": "}", "sha": "d10b36aa74a5" }],
       "packages/core/src/mcp-registry.ts:252": [{ "text": "const namespace = normalizeNamespace(options.namespace ?? `${server.id}.`);", "sha": "76fd7188964e" }],
       "packages/core/src/mcp-registry.ts:327-332": [{ "text": "function normalizeNamespace(namespace: string): string {", "sha": "2d33591f14ea" }],

@@ -82,9 +82,20 @@ describe("the keys the exporter sends", () => {
 });
 
 describe("the run content the exporter holds", () => {
-  it("lets go of each exported event's content once the request is built", async () => {
+  it("omits prompt and answer content by default (privacy-safe opt-in)", async () => {
     const { fetch, posts } = recordingFetch();
     const exporter = new FutureAgiTraceExporter({ apiKey: "a", secretKey: "b", fetch });
+    const events = oneRun();
+    await exporter.export(events);
+    exporter.close();
+    expect(JSON.parse(posts[0]!.body)).toBeDefined();
+    expect(posts[0]!.body).not.toContain("Where is A-1042?");
+    for (const item of events) expect(traceEventDetail(item)).toBeUndefined();
+  });
+
+  it("lets go of each exported event's content once the request is built", async () => {
+    const { fetch, posts } = recordingFetch();
+    const exporter = new FutureAgiTraceExporter({ apiKey: "a", secretKey: "b", captureContent: true, fetch });
     const events = oneRun();
     expect(traceEventDetail(events[0]!)).toBeDefined();
     await exporter.export(events);

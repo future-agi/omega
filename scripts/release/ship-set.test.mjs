@@ -31,6 +31,8 @@ test('ruling 711 projects names only at the release boundary', () => {
 test('authored public-doc release coordinates agree with names.npm', () => {
   // The docs renderer preserves these literals. Checkout-backed @omega imports stay untouched.
   const published = new Set(npmNameMap(distribution).values());
+  const rootPkg = json('package.json');
+  const privateWorkspaceName = rootPkg.private ? rootPkg.name : null;
   let mentions = 0;
   function checkDirectory(directory) {
     for (const entry of readdirSync(directory, { withFileTypes: true })) {
@@ -40,6 +42,14 @@ test('authored public-doc release coordinates agree with names.npm', () => {
         const text = readFileSync(file, 'utf8');
         for (const match of text.matchAll(/@future-?agi\/omega[a-z0-9._-]*(?:\/[a-z0-9._/-]+)?/g)) {
           const name = match[0].split('/').slice(0, 2).join('/');
+          if (privateWorkspaceName && name === privateWorkspaceName) {
+            // Private monorepo root name printed in pnpm script banners (`> @future-agi/omega-workspace@1.0.0 ...`).
+            const lineStart = text.lastIndexOf('\n', match.index) + 1;
+            const lineText = text.slice(lineStart, text.indexOf('\n', match.index) === -1 ? text.length : text.indexOf('\n', match.index));
+            if (new RegExp(`^>\\s+${privateWorkspaceName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}@\\d+\\.\\d+\\.\\d+\\b`).test(lineText.trim())) {
+              continue;
+            }
+          }
           const line = text.slice(0, match.index).split('\n').length;
           assert.ok(published.has(name), `${path.relative(REPO_ROOT, file)}:${line}: ${match[0]} is not shipped under ${distribution.names.npm}`);
           mentions += 1;

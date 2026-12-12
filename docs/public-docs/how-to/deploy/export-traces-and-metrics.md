@@ -115,7 +115,7 @@ Workflow completion does not trigger the agent-run flush, so the example waits f
 
 <details><summary>Source</summary>
 
-The runtime selects the default sink when no trace is supplied: `packages/core/src/runtime.ts:2373-2375`. Server environment wiring: `packages/agent-server/src/serve/agent-server.ts:112-116`, `packages/agent-server/src/serve/agent-server.ts:339-342`. Tool span name and run identity: `packages/core/src/otel-genai-spans.ts:487-505`. Workflow completion records `workflow.finished`: `packages/core/src/workflow.ts:1998-2004`; trace terminal kinds: `packages/core/src/otel-egress.ts:297-301`. Idle delivery: `packages/core/src/otel-egress.ts:706-736`. Explicit flush and close: `packages/core/src/otel-egress.ts:590-612`, `packages/core/src/otel-egress.ts:671-687`; default close helper: `packages/core/src/default-trace-sink.ts:200-209`. Worker shutdown does not call that helper: `packages/studio/src/worker/worker-runtime.ts:80-84`, `packages/studio/src/worker/worker-runtime.ts:304-320`. Final metrics delivery: `packages/agent-server/src/serve/front-server.ts:272-284`.
+The runtime selects the default sink when no trace is supplied: `packages/core/src/runtime.ts:2373-2375`. Server environment wiring: `packages/agent-server/src/serve/agent-server.ts:114-118`, `packages/agent-server/src/serve/agent-server.ts:352-355`. Tool span name and run identity: `packages/core/src/otel-genai-spans.ts:487-505`. Workflow completion records `workflow.finished`: `packages/core/src/workflow.ts:1998-2004`; trace terminal kinds: `packages/core/src/otel-egress.ts:297-301`. Idle delivery: `packages/core/src/otel-egress.ts:706-736`. Explicit flush and close: `packages/core/src/otel-egress.ts:590-612`, `packages/core/src/otel-egress.ts:671-687`; default close helper: `packages/core/src/default-trace-sink.ts:275-295`. Worker shutdown does not call that helper: `packages/studio/src/worker/worker-runtime.ts:80-84`, `packages/studio/src/worker/worker-runtime.ts:304-320`. Final metrics delivery: `packages/agent-server/src/serve/front-server.ts:303-316`.
 
 </details>
 
@@ -171,7 +171,7 @@ The project worker's GenAI client metrics read the same metrics variables: endpo
 
 <details><summary>Source</summary>
 
-Default transport selection and the off policy: `packages/core/src/default-trace-sink.ts:159-191`, `packages/core/src/default-trace-sink.ts:257-274`. Trace environment resolution: `packages/core/src/otel-egress.ts:1071-1110`; header decoding: `packages/core/src/otel-egress.ts:980-991`. Metrics configuration and delivery: `packages/agent-server/src/serve/runtime-metrics-export.ts:31-84`. Instance identity: `packages/agent-server/src/serve/runtime-metrics.ts:59-60`.
+Default transport selection and the off policy: `packages/core/src/default-trace-sink.ts:228-260`, `packages/core/src/default-trace-sink.ts:348-365`. Trace environment resolution: `packages/core/src/otel-egress.ts:1071-1110`; header decoding: `packages/core/src/otel-egress.ts:980-991`. Metrics configuration and delivery: `packages/agent-server/src/serve/runtime-metrics-export.ts:31-84`. Instance identity: `packages/agent-server/src/serve/runtime-metrics.ts:59-60`.
 
 </details>
 

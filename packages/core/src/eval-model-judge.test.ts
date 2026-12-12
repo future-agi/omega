@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { EvalRunner, parseEvalSuite } from "./evals.js";
+import { EvalRunner, parseEvalSuite, summarizeEvalSuiteResult } from "./evals.js";
 import { createOmega } from "./framework.js";
 import { ProviderRegistry } from "./models.js";
 import { OmegaRuntime } from "./runtime.js";
@@ -144,5 +144,51 @@ describe("Eval model.judge / model-judge evaluator (OME-1566)", () => {
         cases: [{ id: "c1", input: "hi" }]
       })
     ).toThrow(/rubric|criteria|prompt/i);
+  });
+
+  it("records actual called model, usage, and estimated cost in SDK results and summarizeEvalSuiteResult (OME-1566 AC3)", async () => {
+    const app = createOmega({
+      providers: [stubProvider("mock", () => "Paris is the capital of France.")],
+      agents: [{ id: "qa", name: "QA", model: "mock", instructions: "Answer." }]
+    });
+    const meteredJudge: ModelProvider = {
+      id: "openai:gpt-4o-mini",
+      supports: ["text"],
+      async generate(): Promise<ModelResponse> {
+        return {
+          content: JSON.stringify({ score: 1, passed: true, reason: "Accurate." }),
+          finishReason: "stop",
+          usage: { inputTokens: 1000, outputTokens: 200, totalTokens: 1200 },
+          raw: { model: "gpt-4o-mini" }
+        };
+      }
+    };
+    const result = await app.evaluate(
+      {
+        id: "metered-judge-suite",
+        judges: [{ id: "j1", kind: "model.judge", threshold: 0.8, params: { rubric: "Names Paris", model: "judge-model-x" } }],
+        cases: [{ id: "c1", input: "Capital of France?" }]
+      },
+      { judgeProvider: meteredJudge }
+    );
+    const jMeta = result.caseResults[0]?.judgeResults[0]?.metadata as Record<string, unknown>;
+    expect(jMeta.model).toBe("gpt-4o-mini");
+    expect(jMeta.requestedModel).toBe("judge-model-x");
+    expect(jMeta.usage).toEqual({ inputTokens: 1000, outputTokens: 200, totalTokens: 1200 });
+    expect(typeof jMeta.estimatedCostUsd).toBe("number");
+    expect((jMeta.estimatedCostUsd as number)).toBeGreaterThan(0);
+
+    const summary = summarizeEvalSuiteResult(result) as Record<string, unknown>;
+    expect(summary.judgeUsage).toMatchObject({
+      calls: 1,
+      inputTokens: 1000,
+      outputTokens: 200,
+      totalTokens: 1200
+    });
+    const cases = summary.cases as Array<{ judges: Array<{ metadata?: Record<string, unknown> }> }>;
+    expect(cases[0]?.judges[0]?.metadata).toMatchObject({
+      model: "gpt-4o-mini",
+      usage: { inputTokens: 1000, outputTokens: 200, totalTokens: 1200 }
+    });
   });
 });

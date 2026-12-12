@@ -3,11 +3,11 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/reference/events.md": {
-      "packages/core/src/default-trace-sink.ts:160-185": [{ "text": "export function resolveDefaultTraceSinkDetail(", "sha": "0530d84160dc" }],
+      "packages/core/src/default-trace-sink.ts:229-258": [{ "text": "export function resolveDefaultTraceSinkDetail(", "sha": "1e8e5ccd1051" }],
       "packages/core/src/framework.ts:651": [{ "text": "/**", "sha": "8d64a30d9de1" }],
       "packages/core/src/framework.ts:760": [{ "text": "*/", "sha": "ed9623369ff0" }],
       "packages/core/src/otel-egress.ts:1071-1079": [{ "text": "export function resolveOtelEgressFromEnv(", "sha": "629af3007d47" }],
-      "packages/core/src/runtime.ts:2367-2370": [{ "text": "/** The resolved `adversarialVerify` option; see {@link OmegaRuntimeOptions.adversarialVerify}. */", "sha": "16393b55828c" }],
+      "packages/core/src/runtime.ts:2373-2376": [{ "text": "/** The resolved `adversarialVerify` option; see {@link OmegaRuntimeOptions.adversarialVerify}. */", "sha": "16393b55828c" }],
       "packages/core/src/types.ts:2675-2682": [{ "text": "| \"context.escalated\"", "sha": "89132df87e3b" }],
       "packages/core/src/types.ts:2684-2686": [{ "text": "readonly traceId: string;", "sha": "4644cb38ef39" }],
       "packages/core/src/types.ts:721": [{ "text": "export type ModelStreamEventKind =", "sha": "b2a3cc5590bc" }],

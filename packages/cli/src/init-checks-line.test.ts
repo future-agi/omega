@@ -5,6 +5,7 @@ import path from "node:path";
 import type { AgentBuilderFirstRunProof } from "@omega/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { firstRunChecksPhrase } from "./first-run-checks.js";
+import { frameworkCommand } from "./framework-command.js";
 import { initChecksLine, initCommand } from "./init-command.js";
 
 // RC walk E1, P2 wording: the Checks line is the ready count of deploy checks, a note that they are needed only before
@@ -182,5 +183,36 @@ describe("omega init's Checks line follows the model credential (no provider is 
     const text = await checksLine([path.join(directory, "echo")]);
     expect(text).toMatch(/^Checks: \d of 5 deploy checks ready \(needed only before you deploy, not to try the agent\)\. Details: omega first-run status$/u);
     expect(text).not.toContain("API key");
+  });
+
+  it("omega init in a subdirectory of $HOME passes framework check with 0 errors and matches omega framework check (OME-2014)", async () => {
+    const previousCwd = process.cwd();
+    vi.stubEnv("HOME", directory);
+    vi.stubEnv("OPENAI_API_KEY", "");
+    process.chdir(directory);
+    try {
+      let stdout = "";
+      let stderr = "";
+      const code = await initCommand(["omega-demo", "--id", "demo", "--name", "Demo"], {
+        stdout: { write: (chunk: string) => void (stdout += chunk) },
+        stderr: { write: (chunk: string) => void (stderr += chunk) },
+        sandboxNetworkHost: { platform: "darwin" as const, hasExecutable: () => true },
+        pnpmVersion: () => "10.12.1"
+      } as Parameters<typeof initCommand>[1]);
+      expect(code, stderr).toBe(0);
+      expect(stdout).not.toContain("framework failed");
+
+      const manifest = path.join(directory, "omega-demo", ".omega", "framework", "demo", "omega.framework.json");
+      let fwOut = "";
+      let fwErr = "";
+      const fwCode = await frameworkCommand(["check", manifest], {
+        stdout: { write: (chunk: string) => void (fwOut += chunk) },
+        stderr: { write: (chunk: string) => void (fwErr += chunk) }
+      } as Parameters<typeof frameworkCommand>[1]);
+      expect(fwCode, fwErr).toBe(0);
+      expect(fwOut).toContain("0 error(s)");
+    } finally {
+      process.chdir(previousCwd);
+    }
   });
 });

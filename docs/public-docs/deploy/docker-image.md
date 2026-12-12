@@ -39,7 +39,7 @@ More:
   omega <command> --help                 options for a single command
   omega help --all                       every public command, grouped
 
-Docs: README.md · docs/public-docs/get-started/quickstart.md · docs/public-docs/reference/sdk-api.md
+Docs: https://docs.futureagi.com/docs/omega · https://docs.futureagi.com/docs/omega/get-started/quickstart · https://docs.futureagi.com/docs/omega/reference/sdk-api
 ```
 
 Nothing goes to stderr: the CLI drops Node.js's SQLite experimental warning.
@@ -65,6 +65,6 @@ To update, rebuild the image from a newer checkout. The container is not a git c
 
 <details><summary>Source</summary>
 
-The install is classified as a git checkout only when its entry script is inside a git repository (`packages/cli/src/update/update-command.ts:66-91`), and `.dockerignore` leaves `.git` out. The release server has no default; a valid environment URL takes precedence over the persisted `releaseBaseUrl` (`packages/cli/src/update/release-source.ts:29`, `packages/cli/src/update/release-source.ts:114-121`, `packages/cli/src/update/release-source.ts:371-379`). An installer-recorded source is a fallback only for an install whose ownership check accepts it (`packages/cli/src/update/installer-release-source.ts:54-88`). With no source, a user-invoked update exits 1 (`packages/cli/src/update/update-command.ts:302-304`, `packages/cli/src/update/update-command.ts:362-369`). The default help command prints and returns (`packages/cli/src/cli-main.ts:850-858`); `omega web` opens its HTTP listener (`packages/cli/src/web-command.ts:559-561`, `packages/cli/src/web-command.ts:1602-1612`), `omega serve` starts the agent server (`packages/cli/src/serve-command.ts:231-240`, `packages/agent-server/src/serve/agent-server.ts:462-470`), and `omega dev` starts Studio (`packages/cli/src/dev/dev-command.ts:307-316`, `packages/cli/src/dev/dev-start.ts:205-216`).
+The install is classified as a git checkout only when its entry script is inside a git repository (`packages/cli/src/update/update-command.ts:66-91`), and `.dockerignore` leaves `.git` out. The release server has no default; a valid environment URL takes precedence over the persisted `releaseBaseUrl` (`packages/cli/src/update/release-source.ts:29`, `packages/cli/src/update/release-source.ts:114-121`, `packages/cli/src/update/release-source.ts:371-379`). An installer-recorded source is a fallback only for an install whose ownership check accepts it (`packages/cli/src/update/installer-release-source.ts:54-88`). With no source, a user-invoked update exits 1 (`packages/cli/src/update/update-command.ts:302-304`, `packages/cli/src/update/update-command.ts:362-369`). The default help command prints and returns (`packages/cli/src/cli-main.ts:854-862`); `omega web` opens its HTTP listener (`packages/cli/src/web-command.ts:578-580`, `packages/cli/src/web-command.ts:1623-1633`), `omega serve` starts the agent server (`packages/cli/src/serve-command.ts:232-241`, `packages/agent-server/src/serve/agent-server.ts:488-503`), and `omega dev` starts Studio (`packages/cli/src/dev/dev-command.ts:308-317`, `packages/cli/src/dev/dev-start.ts:205-216`).
 
 </details>

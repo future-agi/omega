@@ -42,6 +42,12 @@ export interface LocalSurfaceToolsOptions {
    * it twice, and so tests can drive the seam without a network or a Playwright install.
    */
   readonly platform?: PlatformAgentTools;
+  /**
+   * Write-approval callback for `web_fetch` / `web_fetch_many` workspace artifact persistence.
+   * Defaults to fail-closed (`false`) on non-interactive local surfaces (`omega web`) so fetched
+   * remote bodies are never silently written into the workspace without approval (OME-1957).
+   */
+  readonly approveWebFetchArtifactWrite?: (info: { readonly path: string; readonly bytes: number; readonly contentType?: string; readonly url: string }) => Promise<boolean> | boolean;
 }
 
 export interface LocalSurfaceTools {
@@ -79,9 +85,10 @@ export async function buildLocalSurfaceTools(
   // Foraging's second action. Without it the agent can find a page and not read it.
   if (!tools.some((tool) => tool.name === "web_fetch")) {
     const webFetchPort = createHttpWebFetchPort();
-    tools.push(createWebFetchTool(webFetchPort));
+    const approveArtifactWrite = options.approveWebFetchArtifactWrite ?? (() => false);
+    tools.push(createWebFetchTool(webFetchPort, { approveArtifactWrite }));
     if (!tools.some((tool) => tool.name === "web_fetch_many")) {
-      tools.push(createWebFetchManyTool(webFetchPort));
+      tools.push(createWebFetchManyTool(webFetchPort, { approveArtifactWrite }));
     }
     notes.push("web_fetch: enabled (keyless)");
   }

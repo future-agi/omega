@@ -23,10 +23,11 @@
  * stopped without one (a partial result is still printed), 2 for a usage error or no model, and
  * {@link SOCIETY_RUN_BUDGET_EXIT} (3) when its budget stopped it.
  */
+import { spawnSync } from "node:child_process";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { LocalSandbox, OMEGA_FAN_OUT_MAX_CONCURRENCY, type ModelProvider } from "@omega/core";
+import { DockerSandbox, LocalSandbox, OMEGA_FAN_OUT_MAX_CONCURRENCY, type ModelProvider, type Sandbox } from "@omega/core";
 import { parseMaxOutputTokens, withMaxOutputTokens } from "./cli-model-providers.js";
 import type { SocietyEvent, SocietyTree } from "./society/contract.js";
 import type { ExecutionVerdict, RunnableLang } from "./society/execution-verifier.js";
@@ -41,9 +42,12 @@ import {
 
 /** The flags `omega society run` reads; any other `--flag` is refused (society-command.ts). */
 export const SOCIETY_RUN_FLAGS = Object.freeze({
-  valueFlags: Object.freeze(["--goal", "--route", "--model", "--max-agents", "--max-seconds", "--token-budget", "--cost-budget-usd", "--max-output-tokens", "--max-concurrent-subtasks"]),
+  valueFlags: Object.freeze(["--goal", "--route", "--model", "--max-agents", "--max-seconds", "--token-budget", "--cost-budget-usd", "--max-output-tokens", "--max-concurrent-subtasks", "--sandbox", "--docker-image"]),
   booleanFlags: Object.freeze(["--json", "--help", "--member-copies"])
 });
+
+export const SOCIETY_RUN_SANDBOX_MODES = Object.freeze(["auto", "local", "docker"] as const);
+export type SocietyRunSandboxMode = (typeof SOCIETY_RUN_SANDBOX_MODES)[number];
 
 export const SOCIETY_RUN_ROUTES = Object.freeze(["fixed", "elastic", "tree"] as const);
 export type SocietyRunRoute = (typeof SOCIETY_RUN_ROUTES)[number];
@@ -250,6 +254,11 @@ export async function runSocietyRunSubcommand(args: readonly string[], io: Socie
   const cap = parseMaxOutputTokens(valueAfter(args, "--max-output-tokens"));
   if (!cap.ok) return usage(err, cap.message);
   const json = args.includes("--json"); const copies = parseSocietyRunMemberCopies(args, route); if (!copies.ok) return usage(err, copies.message);
+  const sandboxArg = (valueAfter(args, "--sandbox") ?? "auto") as SocietyRunSandboxMode;
+  if (!SOCIETY_RUN_SANDBOX_MODES.includes(sandboxArg)) {
+    return usage(err, `--sandbox must be auto, local or docker, not ${JSON.stringify(sandboxArg)}.`);
+  }
+  const dockerImage = valueAfter(args, "--docker-image") ?? io.env.OMEGA_SOCIETY_DOCKER_IMAGE ?? "python:3.12-slim";
 
   const spec = valueAfter(args, "--model");
   const model = await io.resolveModel(spec, io.env);
@@ -280,7 +289,7 @@ export async function runSocietyRunSubcommand(args: readonly string[], io: Socie
   };
 
   const startedAt = Date.now();
-  const ran = await runRoute(route, goal, provider, { maxAgents, maxWallClockMs: limitSeconds * 1000, budget, env: io.env, ...(copies.memberCopies !== undefined ? { memberCopies: { ...copies.memberCopies, io } } : {}) }, onEvent);
+  const ran = await runRoute(route, goal, provider, { maxAgents, maxWallClockMs: limitSeconds * 1000, budget, env: io.env, sandboxMode: sandboxArg, dockerImage, ...(copies.memberCopies !== undefined ? { memberCopies: { ...copies.memberCopies, io } } : {}) }, onEvent);
   const elapsedMs = Date.now() - startedAt;
   // A spent budget stopped the run, whatever the runner made of the calls it refused.
   const budgetStop = budget?.stopped();
@@ -333,17 +342,56 @@ interface RouteLimits {
    *  and `tree` it is also the society tree's work-block reason, so no subtask is dispatched once it is spent. */
   readonly budget: SocietyRunBudget | undefined;
   readonly env?: NodeJS.ProcessEnv;
+  readonly sandboxMode?: SocietyRunSandboxMode;
+  readonly dockerImage?: string;
+}
+
+function isDockerDaemonReachable(): boolean {
+  try {
+    const probe = spawnSync("docker", ["info", "--format", "{{.ServerVersion}}"], {
+      stdio: "ignore",
+      timeout: 1500
+    });
+    return probe.status === 0;
+  } catch {
+    return false;
+  }
+}
+
+function createTreeVerifierSandbox(
+  scratch: string,
+  sandboxMode: SocietyRunSandboxMode,
+  dockerImage: string,
+  policy: ReturnType<typeof import("./chat/sandbox-policy.js").chatSandboxPolicy>,
+  env: NodeJS.ProcessEnv
+): Sandbox {
+  if (sandboxMode === "docker") {
+    return new DockerSandbox({ mode: "docker", root: scratch, image: dockerImage, network: "none", timeoutMs: 30_000 });
+  }
+  if (
+    sandboxMode === "auto"
+    && env.OMEGA_SOCIETY_VERIFY_UNCONFINED !== "1"
+    && env.OMEGA_SOCIETY_SANDBOX !== "local"
+    && env.VITEST === undefined
+    && isDockerDaemonReachable()
+  ) {
+    return new DockerSandbox({ mode: "docker", root: scratch, image: dockerImage, network: "none", timeoutMs: 30_000 });
+  }
+  return new LocalSandbox(policy);
 }
 
 function summarizeTreeVerification(lang: RunnableLang, verdict: ExecutionVerdict): SocietyRunVerificationReport {
   if (verdict.verified === false) {
+    const hint = lang === "python"
+      ? "Pass --sandbox docker (when Docker is running) to execute python code blocks; OMEGA_SOCIETY_VERIFY_UNCONFINED=1 runs python locally on macOS only."
+      : "Pass --sandbox docker (when Docker is running) or set OMEGA_SOCIETY_VERIFY_UNCONFINED=1 to execute bash/js code blocks.";
     return {
       status: "unverified",
       verified: false,
       executed: false,
       language: lang,
       reason: verdict.reason ?? `not run (${lang})`,
-      hint: "Run with Docker/remote sandbox isolation or set OMEGA_SOCIETY_VERIFY_UNCONFINED=1 to execute python/bash code blocks."
+      hint
     };
   }
   if (!verdict.ok) {
@@ -368,7 +416,7 @@ async function runRoute(
   route: SocietyRunRoute,
   goal: string,
   provider: ModelProvider,
-  { maxAgents, maxWallClockMs, budget, env, memberCopies }: RouteLimits,
+  { maxAgents, maxWallClockMs, budget, env, sandboxMode = "auto", dockerImage = "python:3.12-slim", memberCopies }: RouteLimits,
   onEvent: (event: SocietyEvent) => void
 ): Promise<RouteOutcome> {
   const blocked = budget !== undefined ? { getWorkBlockReason: budget.blockReason } : {}; const copying = memberCopies !== undefined ? await societyRunMemberCopiesOptions(memberCopies, provider) : {}; // --member-copies: tool-capable members in their own copies, one card at the end
@@ -399,7 +447,14 @@ async function runRoute(
     const verifierEnv = env !== undefined && Object.hasOwn(env, "OMEGA_SOCIETY_VERIFY_UNCONFINED")
       ? env
       : process.env;
-    const rawVerifyNode = createExecutionVerifier(new LocalSandbox(chatSandboxPolicy(scratch)), {
+    const verifierSandbox = createTreeVerifierSandbox(
+      scratch,
+      sandboxMode,
+      dockerImage,
+      chatSandboxPolicy(scratch),
+      verifierEnv
+    );
+    const rawVerifyNode = createExecutionVerifier(verifierSandbox, {
       env: verifierEnv
     });
     const recordedVerdicts: Array<{ readonly lang: RunnableLang; readonly artifact: string; readonly verdict: ExecutionVerdict }> = [];

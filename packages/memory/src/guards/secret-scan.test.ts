@@ -86,6 +86,9 @@ describe("secret scan: formatted phone numbers (OME-1585)", () => {
     ["US parenthesised", "Office: (415) 555-0134 ext", "Office: [REDACTED:pii.phone] ext"],
     ["US dashed", "Dial 415-555-0134 today", "Dial [REDACTED:pii.phone] today"],
     ["US dotted", "Dial 415.555.0134 today", "Dial [REDACTED:pii.phone] today"],
+    ["US dashed sentence-final", "My number is 415-555-0134.", "My number is [REDACTED:pii.phone]."],
+    ["US parenthesised sentence-final", "Reach me at (415) 555-0134.", "Reach me at [REDACTED:pii.phone]."],
+    ["US dotted sentence-final", "Reach me at 415.555.0134.", "Reach me at [REDACTED:pii.phone]."],
     ["00-prefixed international", "Call 0044 20 7946 0958.", "Call [REDACTED:pii.phone]."],
     ["+1 parenthesised", "Phone: +1 (415) 555-0134", "Phone: [REDACTED:pii.phone]"]
   ])("masks %s", (_label, input, expected) => {
@@ -96,7 +99,10 @@ describe("secret scan: formatted phone numbers (OME-1585)", () => {
     "Release date 2026-12-10 at 17:52:44Z",
     "Listen on 127.0.0.1 and 192.168.1.100",
     "Node v22.19.19 and pnpm 10.12.1",
-    "Order ID 555-0134 and ticket 2026-1201"
+    "Order ID 555-0134 and ticket 2026-1201",
+    "UUID a1b2c3d4-0012-4111-8000-abcdefabcdef stays intact",
+    "UUID 550e8400-0044-41d4-a716-446655440000 stays intact",
+    "Commit 690e66b2005b1234567890abcdef1234567890ab"
   ])("does not false-positive on non-phone numbers: %s", (text) => {
     expect(scanSecretsAndPii(text)).toEqual([]);
   });

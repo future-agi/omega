@@ -1,7 +1,7 @@
 # Computer use
 <!-- page: type=integration status=ready evidence=ci vendor=omega package=@omega/computer-use-provider import=@omega/computer-use-provider applies-to=sdk -->
 
-> **Experimental package surface:** `@omega/computer-use-provider`. These entry points may change in a minor release without a deprecation period; pin the version and review the changelog.
+> **Experimental package surface (checkout-only in v1.0.1):** `@omega/computer-use-provider` is built from an Omega workspace checkout (`pnpm -s build:computer-use`) and is not published to npm in `v1.0.1`. These entry points may change in a minor release without a deprecation period; pin the commit and review the changelog.
 
 `@omega/computer-use-provider` runs the desktop as a Linux container (`DockerDesktop`, networking off by default, driven through `docker exec`) or in a cloud sandbox you own (`SandboxComputerDesktop`). Every action passes a policy first and lands in a numbered session record.
 
@@ -277,7 +277,7 @@ In the connector catalog the computer tools are Desktop Control, `tool.desktop-c
 
 <details><summary>Source</summary>
 
-The agent's options (`packages/computer-use-provider/src/agent.ts`); `DockerDesktopOptions` (`packages/computer-use-provider/src/docker-desktop.ts:29-66`) and its `fileRoot` field (`packages/computer-use-provider/src/docker-desktop.ts:1042-1046`). The Desktop Control entry (`packages/core/src/connectors.ts:584-607`) and the default connectors, which include it (`packages/core/src/connectors.ts:1126-1164`); the Docker status and the refusal tools (`packages/core/src/desktop-control-host.ts`).
+The agent's options (`packages/computer-use-provider/src/agent.ts`); `DockerDesktopOptions` (`packages/computer-use-provider/src/docker-desktop.ts:29-66`) and its `fileRoot` field (`packages/computer-use-provider/src/docker-desktop.ts:1042-1046`). The Desktop Control entry (`packages/core/src/connectors.ts:586-609`) and the default connectors, which include it (`packages/core/src/connectors.ts:1128-1166`); the Docker status and the refusal tools (`packages/core/src/desktop-control-host.ts`).
 
 </details>
 

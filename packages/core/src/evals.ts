@@ -12,6 +12,7 @@ import {
 } from "./eval-repeats.js";
 import { createId } from "./id.js";
 import { maskedEventErrorText } from "./known-value-error-text.js";
+import { modelListPrice } from "./model-list-prices.js";
 import { ownCopy, ownField } from "./own-fields.js";
 import { OmegaRuntime } from "./runtime.js";
 import { listTraceEvents, toolSequenceMode, TRACE_READING_JUDGE_KINDS, traceUnavailableJudgeResult, validateJudges } from "./eval-judge-checks.js";
@@ -769,12 +770,54 @@ export async function evaluateJudgeAsync(
   const verdict = parseModelJudgeVerdict(rawVerdict);
   const verificationStatus = runOutputNonPassingVerification(output);
   const passed = verificationStatus === undefined && verdict.parsed && verdict.score >= threshold && (verdict.passedFlag === undefined || verdict.passedFlag || verdict.score >= threshold);
+  const rawResponseModel =
+    response.raw !== null && typeof response.raw === "object" && !Array.isArray(response.raw)
+      ? ownField(response.raw as Record<string, unknown>, "model")
+      : undefined;
+  const providerModel = ownField(provider as unknown as Record<string, unknown>, "model");
+  const actualModel =
+    typeof rawResponseModel === "string" && rawResponseModel.trim().length > 0
+      ? rawResponseModel.trim()
+      : typeof providerModel === "string" && providerModel.trim().length > 0
+        ? providerModel.trim()
+        : model;
+  const usage = response.usage;
+  const price =
+    modelListPrice(actualModel) ??
+    modelListPrice(provider.id) ??
+    (!actualModel.includes(":")
+      ? (modelListPrice(`openai:${actualModel}`) ??
+          modelListPrice(`anthropic:${actualModel}`) ??
+          modelListPrice(`google:${actualModel}`) ??
+          modelListPrice(`deepseek:${actualModel}`) ??
+          modelListPrice(`openrouter:${actualModel}`))
+      : undefined);
+  const estimatedCostUsd =
+    usage !== undefined && price !== undefined
+      ? Number(
+          (
+            ((usage.inputTokens ?? 0) * price.inputPerMillionUsd + (usage.outputTokens ?? 0) * price.outputPerMillionUsd)
+            / 1_000_000
+          ).toFixed(8)
+        )
+      : undefined;
   const metadata: JsonObject = {
     providerId: provider.id,
-    model,
+    model: actualModel,
+    ...(actualModel !== model ? { requestedModel: model } : {}),
     rubric,
     parsed: verdict.parsed,
     rawVerdict: rawVerdict.slice(0, 500),
+    ...(usage !== undefined
+      ? {
+          usage: {
+            inputTokens: usage.inputTokens ?? 0,
+            outputTokens: usage.outputTokens ?? 0,
+            totalTokens: usage.totalTokens ?? (usage.inputTokens ?? 0) + (usage.outputTokens ?? 0)
+          }
+        }
+      : {}),
+    ...(estimatedCostUsd !== undefined ? { estimatedCostUsd } : {}),
     ...(verificationStatus !== undefined ? verificationAccountingMetadata(output) : {})
   };
   return {
@@ -939,6 +982,35 @@ function assertConversationInput(input: unknown, path: string): void {
  * @returns The summary.
  */
 export function summarizeEvalSuiteResult(result: EvalSuiteResult): JsonObject {
+  let judgeCalls = 0;
+  let judgeInputTokens = 0;
+  let judgeOutputTokens = 0;
+  let judgeTotalTokens = 0;
+  let judgeCostUsd = 0;
+  let hasJudgeCost = false;
+  for (const caseResult of result.caseResults) {
+    for (const judge of caseResult.judgeResults) {
+      if (judge.kind !== "model.judge" && judge.kind !== "model-judge") continue;
+      judgeCalls += 1;
+      const meta = judge.metadata;
+      if (meta && typeof meta === "object" && !Array.isArray(meta)) {
+        const u = ownField(meta as Record<string, unknown>, "usage");
+        if (u && typeof u === "object" && !Array.isArray(u)) {
+          const inp = ownField(u as Record<string, unknown>, "inputTokens");
+          const out = ownField(u as Record<string, unknown>, "outputTokens");
+          const tot = ownField(u as Record<string, unknown>, "totalTokens");
+          if (typeof inp === "number") judgeInputTokens += inp;
+          if (typeof out === "number") judgeOutputTokens += out;
+          if (typeof tot === "number") judgeTotalTokens += tot;
+        }
+        const cost = ownField(meta as Record<string, unknown>, "estimatedCostUsd");
+        if (typeof cost === "number") {
+          judgeCostUsd += cost;
+          hasJudgeCost = true;
+        }
+      }
+    }
+  }
   return {
     id: result.id,
     name: result.name ?? "",
@@ -946,6 +1018,17 @@ export function summarizeEvalSuiteResult(result: EvalSuiteResult): JsonObject {
     score: result.score,
     passedCases: result.passedCases,
     failedCases: result.failedCases,
+    ...(judgeCalls > 0
+      ? {
+          judgeUsage: {
+            calls: judgeCalls,
+            inputTokens: judgeInputTokens,
+            outputTokens: judgeOutputTokens,
+            totalTokens: judgeTotalTokens,
+            ...(hasJudgeCost ? { estimatedCostUsd: Number(judgeCostUsd.toFixed(8)) } : {})
+          }
+        }
+      : {}),
     cases: result.caseResults.map((caseResult) => ({
       id: caseResult.id,
       passed: caseResult.passed,
@@ -966,7 +1049,10 @@ export function summarizeEvalSuiteResult(result: EvalSuiteResult): JsonObject {
         passed: judge.passed,
         score: judge.score,
         required: judge.required,
-        reason: judge.reason
+        reason: judge.reason,
+        ...((judge.kind === "model.judge" || judge.kind === "model-judge") && judge.metadata !== undefined
+          ? { metadata: judge.metadata }
+          : {})
       })),
       ...(caseResult.error !== undefined ? { error: caseResult.error } : {}),
       ...(caseResult.repeats !== undefined ? { repeats: repeatStatsToJson(caseResult.repeats) } : {}),
@@ -1014,11 +1100,20 @@ function scoreJudge(
       const expected = stringList(params.text ?? params.all ?? params.any);
       const mode = params.any !== undefined ? "any" : "all";
       const matches = expected.filter((needle) => content.includes(needle));
+      const missing = expected.filter((needle) => !content.includes(needle));
       const score = expected.length === 0 ? 0 : mode === "any" ? (matches.length > 0 ? 1 : 0) : matches.length / expected.length;
+      const detail =
+        expected.length === 0
+          ? ""
+          : score >= 1
+            ? ` Matched expected text: ${matches.map((needle) => JSON.stringify(needle)).join(", ")}.`
+            : mode === "any"
+              ? ` Expected any of: ${missing.map((needle) => JSON.stringify(needle)).join(", ")}.`
+              : ` Missing expected text: ${missing.map((needle) => JSON.stringify(needle)).join(", ")}.`;
       return {
         score,
-        reason: `Output contained ${matches.length}/${expected.length} expected text fragment(s).`,
-        metadata: { expected, matches }
+        reason: `Output contained ${matches.length}/${expected.length} expected text fragment(s).${detail}`,
+        metadata: { expected, matches, missing }
       };
     }
     case "output.exact": {

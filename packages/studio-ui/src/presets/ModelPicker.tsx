@@ -55,6 +55,22 @@ export function ModelPicker({ entryId, threadId, readOnly = false, visibleLabel 
     );
     return () => { current = false; };
   }, [connection, threadId, ready, reads]);
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const onSwitched = (event: Event) => {
+      const detail = (event as CustomEvent<{ entryId?: string; threadId?: string; model?: string }>).detail;
+      if (detail === undefined) return;
+      if (detail.entryId !== undefined && detail.entryId !== entryId) return;
+      if (detail.threadId !== undefined && threadId !== undefined && detail.threadId !== threadId) return;
+      if (typeof detail.model === "string" && detail.model.length > 0) {
+        if (threadId !== undefined) setKept(detail.model);
+        choice.choose(detail.model);
+      }
+      setReads((count) => count + 1);
+    };
+    window.addEventListener("omega:thread-model-switched", onSwitched);
+    return () => window.removeEventListener("omega:thread-model-switched", onSwitched);
+  }, [entryId, threadId, choice]);
   const keep = useCallback((model: string | null) => {
     if (threadId === undefined || keepRefused !== null) return;
     setProblem(undefined);
@@ -92,12 +108,12 @@ export function ModelPicker({ entryId, threadId, readOnly = false, visibleLabel 
               </>
             )
             : (
-              <select id={id} className="preset-select" data-testid="model-picker" value={choice.chosen ?? ""}
+              <select id={id} className="preset-select" data-testid="model-picker" value={choice.chosen ?? kept ?? ""}
                 onChange={(event) => choice.choose(event.target.value === "" ? undefined : event.target.value)}>
                 {[
                   <option key="__default__" value="">{isEchoModel(single.model) ? "Default (echo — offline stub)" : `Default (${single.model})`}</option>,
-                  ...(choice.chosen !== undefined && !models.some((model) => model.id === choice.chosen)
-                    ? [<option key={`__chosen__:${choice.chosen}`} value={choice.chosen} title={choice.chosen}>{choice.chosen}</option>]
+                  ...((choice.chosen ?? kept) !== null && (choice.chosen ?? kept) !== undefined && !models.some((model) => model.id === (choice.chosen ?? kept))
+                    ? [<option key={`__chosen__:${choice.chosen ?? kept}`} value={(choice.chosen ?? kept)!} title={(choice.chosen ?? kept)!}>{(choice.chosen ?? kept)!}</option>]
                     : []),
                   ...models.map((model) => (
                     <option key={model.id} value={model.id} title={model.id}>{ownText(model, "displayName") ?? model.id}</option>

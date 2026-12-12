@@ -101,6 +101,13 @@ export async function hydrateAgentWithLivingBrief(
   }
 }
 
+export interface ClosedLoopToolResult {
+  readonly name: string;
+  readonly ok: boolean;
+  readonly error?: string;
+  readonly durationMs?: number;
+}
+
 export interface RecordClosedLoopEpisodeOptions {
   readonly memory: MemoryStore;
   readonly tenant: LivingTenantBinding;
@@ -111,6 +118,7 @@ export interface RecordClosedLoopEpisodeOptions {
   readonly outcome: ActionEpisodeOutcome;
   readonly summary?: string;
   readonly traceEvents?: readonly TraceEvent[];
+  readonly toolResults?: readonly ClosedLoopToolResult[];
   readonly durationMs?: number;
   readonly reconcileOnRecovery?: boolean;
 }
@@ -121,41 +129,114 @@ export interface RecordClosedLoopEpisodeResult {
   readonly distilledPlaybooks: number;
 }
 
-/** Extract structured tool steps & errors from Omega runtime `TraceEvent`s. */
-function extractStepsAndErrors(traceEvents: readonly TraceEvent[] | undefined): {
+function asRecord(value: unknown): Record<string, unknown> | undefined {
+  return typeof value === "object" && value !== null ? (value as Record<string, unknown>) : undefined;
+}
+
+/** Derive honest episode outcome from settled tool results / trace events. */
+export function deriveClosedLoopOutcome(
+  toolResults: readonly ClosedLoopToolResult[] | undefined,
+  traceEvents?: readonly TraceEvent[]
+): ActionEpisodeOutcome {
+  const { steps, errors } = extractStepsAndErrors(traceEvents, toolResults);
+  if (steps.length > 0) {
+    const failedCount = steps.filter((step) => step.status === "error").length;
+    if (failedCount === 0) return errors.length > 0 ? "partial" : "success";
+    if (failedCount === steps.length) return "failure";
+    return steps[steps.length - 1]?.status === "ok" ? "success" : "partial";
+  }
+  return errors.length > 0 ? "failure" : "success";
+}
+
+/** Extract structured tool steps & errors from Omega runtime `TraceEvent`s and/or settled `ToolResult`s. */
+function extractStepsAndErrors(
+  traceEvents: readonly TraceEvent[] | undefined,
+  toolResults?: readonly ClosedLoopToolResult[]
+): {
   readonly steps: ActionToolStep[];
   readonly errors: ActionErrorEvent[];
 } {
   const steps: ActionToolStep[] = [];
   const errors: ActionErrorEvent[] = [];
-  if (!traceEvents) return { steps, errors };
 
-  for (const ev of traceEvents) {
-    const rec = ev as unknown as Record<string, unknown>;
-    const kind = typeof rec["kind"] === "string" ? rec["kind"] : "";
-    if (kind === "tool.completed" || kind === "tool.failed" || kind === "tool.result") {
-      const toolName =
-        (typeof rec["toolName"] === "string" && rec["toolName"]) ||
-        (typeof rec["tool"] === "string" && rec["tool"]) ||
-        "tool";
-      const ok = kind !== "tool.failed" && rec["ok"] !== false && rec["error"] === undefined;
-      const errMsg = typeof rec["error"] === "string" ? rec["error"] : undefined;
+  if (traceEvents) {
+    for (const ev of traceEvents) {
+      const rec = ev as unknown as Record<string, unknown>;
+      const data = asRecord(rec["data"]);
+      const kind = typeof rec["kind"] === "string" ? rec["kind"] : "";
+      if (kind === "tool.finished" || kind === "tool.completed" || kind === "tool.failed" || kind === "tool.result") {
+        const toolName =
+          (typeof data?.["name"] === "string" && data["name"]) ||
+          (typeof data?.["toolName"] === "string" && data["toolName"]) ||
+          (typeof data?.["tool"] === "string" && data["tool"]) ||
+          (typeof rec["toolName"] === "string" && rec["toolName"]) ||
+          (typeof rec["tool"] === "string" && rec["tool"]) ||
+          (typeof rec["name"] === "string" && rec["name"]) ||
+          "tool";
+        const errMsg =
+          (typeof data?.["error"] === "string" ? data["error"] : undefined) ??
+          (typeof rec["error"] === "string" ? rec["error"] : undefined) ??
+          (data?.["preActionDenied"] === true
+            ? "preActionDenied"
+            : data?.["syscallDenied"] === true
+              ? "syscallDenied"
+              : data?.["toolWithdrawn"] === true
+                ? "toolWithdrawn"
+                : undefined);
+        const ok = kind !== "tool.failed" && data?.["ok"] !== false && rec["ok"] !== false && errMsg === undefined;
+        const durationMs =
+          typeof data?.["durationMs"] === "number"
+            ? data["durationMs"]
+            : typeof rec["durationMs"] === "number"
+              ? rec["durationMs"]
+              : undefined;
+        const stepIndex = steps.length;
+        steps.push({
+          stepIndex,
+          tool: toolName,
+          status: ok ? "ok" : "error",
+          ...(errMsg !== undefined ? { errorMessage: errMsg } : {}),
+          ...(durationMs !== undefined ? { durationMs } : {})
+        });
+        if (!ok) {
+          errors.push({
+            code: "tool_failure",
+            message: errMsg ?? `Tool ${toolName} failed`,
+            tool: toolName,
+            stepIndex
+          });
+        }
+      } else if (kind === "run.failed" || kind === "error") {
+        const message =
+          (typeof data?.["error"] === "string" ? data["error"] : undefined) ??
+          (typeof data?.["message"] === "string" ? data["message"] : undefined) ??
+          (typeof rec["error"] === "string" ? rec["error"] : undefined) ??
+          (typeof rec["message"] === "string" ? rec["message"] : undefined) ??
+          "Run failed";
+        errors.push({ code: "run_error", message });
+      }
+    }
+  }
+
+  if (steps.length === 0 && toolResults && toolResults.length > 0) {
+    for (const result of toolResults) {
+      const ok = result.ok !== false && result.error === undefined;
+      const stepIndex = steps.length;
       steps.push({
-        tool: toolName,
+        stepIndex,
+        tool: result.name,
         status: ok ? "ok" : "error",
-        ...(errMsg !== undefined ? { errorMessage: errMsg } : {}),
-        ...(typeof rec["durationMs"] === "number" ? { durationMs: rec["durationMs"] } : {})
+        ...(result.error !== undefined ? { errorMessage: result.error } : {}),
+        ...(result.durationMs !== undefined ? { durationMs: result.durationMs } : {})
       });
       if (!ok) {
         errors.push({
           code: "tool_failure",
-          message: errMsg ?? `Tool ${toolName} failed`,
-          tool: toolName
+          message: result.error ?? `Tool ${result.name} failed`,
+          tool: result.name,
+          stepIndex
         });
       }
-    } else if (kind === "run.failed" || kind === "error") {
-      const message = typeof rec["error"] === "string" ? rec["error"] : typeof rec["message"] === "string" ? rec["message"] : "Run failed";
-      errors.push({ code: "run_error", message });
     }
   }
 
@@ -174,7 +255,7 @@ export async function recordClosedLoopActionEpisode(
   }
 
   try {
-    const { steps, errors } = extractStepsAndErrors(options.traceEvents);
+    const { steps, errors } = extractStepsAndErrors(options.traceEvents, options.toolResults);
     const actions: ActionToolStep[] =
       steps.length > 0
         ? steps

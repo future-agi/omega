@@ -66,12 +66,22 @@ describe("omega web — per-start token", () => {
     expect(cookie).toBeDefined();
     expect(cookie).toMatch(/;\s*HttpOnly/i);
     expect(cookie).toMatch(/;\s*SameSite=Strict/i);
-    expect(cookie).toMatch(/;\s*Path=\//i);
+    const pathMatch = /;\s*Path=(\/api\/s\/[A-Za-z0-9_-]+\/)/i.exec(cookie!);
+    expect(pathMatch).not.toBeNull();
+    expect(cookie).toMatch(/;\s*Max-Age=\d+/i);
+    const cookiePath = pathMatch![1]!;
     const session = cookie!.split(";")[0]!;
+    const sessionValue = session.split("=")[1]!;
     expect(session).not.toContain(launchToken(handle)); // The session is not the printed token.
-    const answer = await raw(handle.port, { method: "POST", path: "/api/chat", headers: { ...LOCAL, cookie: session, "content-type": "application/json" }, body: chat("hello") });
+    // OME-1960: the browser session cookie works ONLY on its per-start unguessable path, never on plain `/api/*` and never as Authorization: Bearer.
+    expect((await raw(handle.port, { method: "POST", path: "/api/chat", headers: { ...LOCAL, cookie: session, "content-type": "application/json" }, body: chat("hello") })).status).toBe(401);
+    expect((await raw(handle.port, { method: "GET", path: "/api/traces", headers: { ...LOCAL, authorization: `Bearer ${sessionValue}` } })).status).toBe(401);
+    expect((await raw(handle.port, { method: "GET", path: `${cookiePath}traces`, headers: { ...LOCAL, authorization: `Bearer ${sessionValue}` } })).status).toBe(401);
+    const answer = await raw(handle.port, { method: "POST", path: `${cookiePath}chat`, headers: { ...LOCAL, cookie: session, "content-type": "application/json" }, body: chat("hello") });
     expect(answer.status).toBe(200);
     expect((JSON.parse(answer.body) as { reply: string }).reply).toContain("Echo: hello");
+    // Cross-port / cross-site Sec-Fetch-Site is refused on API calls (OME-1960).
+    expect((await raw(handle.port, { method: "GET", path: `${cookiePath}traces`, headers: { ...LOCAL, cookie: session, "sec-fetch-site": "same-site" } })).status).toBe(403);
     // The handle's own session works the same way (what the CLI's own callers and these tests use).
     expect((await raw(handle.port, { method: "GET", path: "/api/traces", headers: { ...LOCAL, cookie: handle.cookie } })).status).toBe(200);
   });

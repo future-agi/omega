@@ -792,20 +792,38 @@ describe("hard-budget capability refusals name the missing declaration", () => {
     expect(calls.count).toBe(0);
   });
 
-  it("names the priceTable key for an unpriced paid provider under a token-only policy", async () => {
+  it("allows an unpriced paid provider under a token-only policy while still enforcing token ceilings (OME-1580 AC2)", async () => {
     const calls = { count: 0 };
-    const { error, decision } = await refusal(
+    const ledger = createSpendBudgetLedger({
+      policy: {
+        maxRunTokens: 100_000,
+        priceTable: { "another-model": { inputPerMillionUsd: 1, outputPerMillionUsd: 1 } }
+      }
+    });
+    const gated = createSpendBudgetedModelProvider(
       provider({ billing: "paid", honorsMaxOutputTokens: true, hardBudget: { estimateInputTokens: () => 5 } }, calls),
-      { maxRunTokens: 100_000, priceTable: { "another-model": { inputPerMillionUsd: 1, outputPerMillionUsd: 1 } } }
+      ledger
     );
-    expect(error.dimension).toBe("capability");
+    const response = await gated.generate({
+      agent: { id: "a", name: "a", model: "undeclared", instructions: "", tools: [], modalities: ["text"] },
+      messages: msgs("hi"),
+      tools: [],
+      modalities: ["text"]
+    });
+    expect(String(response.content).length).toBeGreaterThan(0);
+    expect(calls.count).toBe(1);
+
+    // A USD-capped policy STILL refuses an unpriced paid provider fail-closed.
+    const usdCalls = { count: 0 };
+    const { error, decision } = await refusal(
+      provider({ billing: "paid", honorsMaxOutputTokens: true, hardBudget: { estimateInputTokens: () => 5 } }, usdCalls),
+      { maxRunUsd: 1, priceTable: { "another-model": { inputPerMillionUsd: 1, outputPerMillionUsd: 1 } } }
+    );
+    expect(error.dimension).toBe("usd");
     expect(error.message).toContain("no price for undeclared");
     expect(error.message).toContain("priceTable[\"undeclared\"]");
-    expect(error.message).toContain("billing: \"free\"");
-    expect(decision).toMatchObject({ status: "block", dimension: "capability" });
-    expect(decision).not.toHaveProperty("limit");
-    expect(decision).not.toHaveProperty("projected");
-    expect(calls.count).toBe(0);
+    expect(decision).toMatchObject({ status: "block", dimension: "usd" });
+    expect(usdCalls.count).toBe(0);
   });
 
   // W-044: the refusal used to end "or declare billing: \"free\"", but the built-in chat-completions
@@ -822,13 +840,13 @@ describe("hard-budget capability refusals name the missing declaration", () => {
       }) as typeof fetch
     });
     expect(endpoint.billing).toBe("paid");
-    const { error, decision } = await refusal(endpoint, { maxRunTokens: 5_000 });
-    expect(error.dimension).toBe("capability");
+    const { error, decision } = await refusal(endpoint, { maxRunUsd: 1 });
+    expect(error.dimension).toBe("usd");
     expect(error.message).toContain("no price for my-endpoint; add priceTable[\"my-endpoint\"]");
     expect(error.message).toContain("positive input/output rates");
     expect(error.message).toContain("the built-in chat-completions, Responses, Anthropic and Vertex Gemini providers are always billed as paid");
     expect(error.message).not.toContain("or declare billing: \"free\"");
-    expect(decision).toMatchObject({ status: "block", dimension: "capability" });
+    expect(decision).toMatchObject({ status: "block", dimension: "usd" });
     expect(fetchCalls.count).toBe(0);
   });
 

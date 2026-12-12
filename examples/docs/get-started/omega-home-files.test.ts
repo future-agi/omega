@@ -110,6 +110,18 @@ export const WRITERS: Readonly<Record<string, Writer>> = {
   [cli("deploy-targets.ts")]: { writes: ["deploy-targets.json"], derived: ["deploy-targets.json.lock"] },
   [cli("update/registry-rollback.ts")]: { writes: ["registry-install-history.json"] },
   [cli("society/brain-dir.ts")]: { writes: ["brain"] },
+  [cli("chat/trajectdb-bridge.ts")]: {
+    writes: ["trajectories", "users", "trajectories.jsonl"],
+    derived: ["<user>-<hash>.jsonl"]
+  },
+  // Read-only / workspace-scoped / confinement policy readers referencing home or $OMEGA_HOME without writing there.
+  [cli("chat-command.ts")]: { writes: [], other: ["trajectories.jsonl"] },
+  [cli("chat/approval-gate.ts")]: { writes: [] },
+  [cli("chat/sandbox-policy.ts")]: { writes: [] },
+  [cli("chat/tui/live-controller.ts")]: { writes: [], other: ["trajectories.jsonl"] },
+  [cli("skill-inventory.ts")]: { writes: [] },
+  "packages/core/src/sandbox-linux-mount-confinement.ts": { writes: [] },
+  "packages/core/src/sandbox-shell-confinement.ts": { writes: [] },
   [cli("society/brain-store.ts")]: {
     writes: ["insights-brain.json", "verified-tree.json", "decompositions-tree.json"],
     // Only read: the chat recalls forged tools from it and writes none.

@@ -51,8 +51,8 @@ export function useEntryKeys(actions: EntryKeyActions): void {
       if (event.key === "Escape") { act.escape(); return; }
       if (typeof document !== "undefined" && (document.activeElement?.closest('[aria-modal="true"]') || visibleModal())) return;
       const mod = event.metaKey || event.ctrlKey;
-      const target = event.target as HTMLElement | null;
-      const typing = target !== null && target.closest("input, textarea, select, [contenteditable=true]") !== null;
+      const target = event.target as { closest?: (selector: string) => unknown } | null;
+      const typing = target !== null && typeof target.closest === "function" && target.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"])') !== null;
       if (mod && event.key === "Enter") { event.preventDefault(); act.primary(); return; }
       if (act.subagents !== undefined && isSubagentsShortcut(event)) { event.preventDefault(); act.subagents(); return; }
       if (typing) return;
@@ -64,7 +64,7 @@ export function useEntryKeys(actions: EntryKeyActions): void {
       };
       const run = keys[event.key];
       if (run !== undefined) { event.preventDefault(); run(); return; }
-      if (event.key === "Enter" && (target === null || target.closest("button, a, [role=tab]") === null)) { event.preventDefault(); act.openNode(); }
+      if (event.key === "Enter" && (target === null || typeof target.closest !== "function" || target.closest("button, a, [role=tab]") === null)) { event.preventDefault(); act.openNode(); }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);

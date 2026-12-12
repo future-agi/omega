@@ -228,7 +228,7 @@ describe("synthetic Python registry frozen contract", () => {
       mkdirSync(destination, { recursive: true });
       mkdirSync(path.dirname(link), { recursive: true });
       symlinkSync(destination, link);
-      expect(await frames(child)).toEqual([failure]);
+      expect(await frames(child)).toEqual([expect.objectContaining({ kind: "error", code: "adapter_failed", message: expect.stringMatching(/^Adapter execution failed/) })]);
       expect(existsSync(path.join(destination, "closed"))).toBe(false);
     }
   });
@@ -273,7 +273,7 @@ describe("synthetic Python registry frozen contract", () => {
       { kind: "error", message: "ok", code: 4 }, { kind: "bogus" }, [], null
     ];
     for (const input of ["nan", "bad-key", "raise", "exhaust", ...invalid.map((frame) => ({ frames: [frame] }))]) {
-      expect(await frames(child, request({ input }))).toEqual([failure]);
+      expect(await frames(child, request({ input }))).toEqual([expect.objectContaining({ kind: "error", code: "adapter_failed", message: expect.stringMatching(/^Adapter execution failed/) })]);
     }
   });
 
@@ -359,7 +359,7 @@ describe("synthetic Python registry frozen contract", () => {
     for (const async of [false, true]) {
       const root = project(`${async ? "async " : ""}def answer(request):\n    yield {'kind': 'final', 'output': 'wrong'}\n`);
       const child = await start(root, "agent:answer");
-      expect(await frames(child, request({ entryId: "agent" }))).toEqual([{ kind: "error", message: "Callable execution failed", code: "callable_failed" }]);
+      expect(await frames(child, request({ entryId: "agent" }))).toEqual([expect.objectContaining({ kind: "error", code: "callable_failed", message: expect.stringMatching(/^Callable execution failed/) })]);
     }
   });
 });

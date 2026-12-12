@@ -1,9 +1,9 @@
 # Installation
 <!-- page: type=how-to status=ready backed-by=examples/docs/get-started/setup.test.ts -->
 
-Install Omega `v1.0.0` from [GitHub](https://github.com/future-agi/omega), npm, PyPI, Homebrew, or GHCR, or build from source below.
+Install Omega `v1.0.1` from [GitHub](https://github.com/future-agi/omega), npm, PyPI, Homebrew, or GHCR, or build from source below.
 
-## Quick install (GA `v1.0.0`)
+## Quick install (GA `v1.0.1`)
 
 <!-- verified-by: scripts/release/install-remote.test.mjs -->
 ```bash
@@ -21,7 +21,7 @@ npm install @future-agi/omega-core @future-agi/omega-sdk @future-agi/omega-memor
 pip install omega-client
 
 # Prebuilt container images (GHCR)
-docker pull ghcr.io/future-agi/omega-server:1.0.0   # ghcr.io/future-agi/omega-*
+docker pull ghcr.io/future-agi/omega-server:1.0.1   # ghcr.io/future-agi/omega-*
 
 # Standalone GitHub Releases installer (SHA-256 verified; exits non-zero on download failure)
 sh -eu -c 'f=$(mktemp); trap "rm -f \"$f\"" EXIT; curl -fsSL https://raw.githubusercontent.com/future-agi/omega/main/scripts/install-remote.sh -o "$f" && sh "$f" --github'
@@ -208,6 +208,7 @@ State writes, paid-cloud triggers and automatic contacts. The [environment varia
 | `~/.omega/store.key` | the run, session and approval file stores (`omega run --durable`, `omega worker`, `omega workflow`, `omega subagent`, `omega permissions` and others), on their first save when `OMEGA_STORE_KEY` is not set | The key that encrypts those stores in `<workspace>/.omega/`, readable only by you. Back it up: without it, or the same `OMEGA_STORE_KEY`, they cannot be read. It stays in the base home under `OMEGA_PROFILE` ([Encryption at rest](../orchestration/durable-runs.md#encryption-at-rest)) |
 | `~/.omega/pairing/pairings.json`, `~/.omega/pairing.key` | `omega login --pair` | Requests to pair a headless machine, and the key their codes are hashed with. A store that does not parse is moved to `pairings.json.corrupt-<time>` |
 | `~/.omega/brain/` | `omega chat`, unless `--solo`, `--brain-dir` or `OMEGA_BRAIN_DIR` points it elsewhere | The brain chat sessions share: `insights-brain.json`, `verified-tree.json` and `decompositions-tree.json`, each with a `.lock` directory beside it while in use |
+| `~/.omega/trajectories/trajectories.jsonl`, `~/.omega/trajectories/users/<user>-<hash>.jsonl` | `omega chat` (`packages/cli/src/chat/trajectdb-bridge.ts`) | Durable local JSONL trajectory fallback recorded per chat turn (or per `--user` under `trajectories/users/*.jsonl` for multi-user isolation) when no remote TrajectDB server is configured |
 | `~/.omega/journal-corroboration/<digest>.witness` | `omega capability-packs`, when it changes an installed pack | A record, outside the workspace, of how long each pack journal is, so restoring older files beside the journal is detected |
 | `~/.omega/profiles.json`, `~/.omega/profiles.key`, `~/.omega/profiles/<name>/` | chat's `/profiles` | Named profiles, and the key that signs their exports. These stay in the base home under `OMEGA_PROFILE`. `profiles/<name>/` holds that profile's own copy of the `~/.omega` files above. A registry that does not parse is moved to `profiles.json.corrupt-<time>` |
 | `~/.omega/gateway.json`, `~/.omega/gateway-pairing.json`, `~/.omega/gateway-identity.json`, `~/.omega/gateway-salt` | `omega gateway connect`, `approve` and `disconnect` | For the managed gateway server, not stored under a profile: bot tokens and webhook secrets in plain text, readable only by you (treat it as a secret), pairing requests, linked identities, and the salt pairing codes are hashed with |
@@ -246,7 +247,7 @@ Chat, shared-store recall and code-worker forge embeddings have different consen
 
 <details><summary>Source</summary>
 
-The chat fallback to Vertex AI and its notice: `packages/cli/src/chat/backend-resolution.ts:421-428`, `packages/cli/src/chat/backend-resolution.ts:162-169`; its model, project and location: `packages/cli/src/chat/vertex-backend.ts:35`, `packages/cli/src/chat/vertex-backend.ts:84`, `packages/cli/src/chat/vertex-backend.ts:93`. The CLI installs its embedder at start (`packages/cli/src/cli-main.ts:836`), behind `OMEGA_SEMANTIC_RECALL=1` (`packages/cli/src/model-resolver.ts:170-187`); the order of the providers: `packages/cli/src/memory-embedder-selection.ts:60-66`; the Vertex AI embedder's model and region, and its notice: `packages/cli/src/model-resolver.ts:117-120`, `packages/cli/src/model-resolver.ts:199-209`; the other providers' notices: `packages/cli/src/memory-embedder-selection.ts:185-360`. The library has no default embedder unless one is installed (`packages/memory/src/memory-embedding-default.ts:106-114`).
+The chat fallback to Vertex AI and its notice: `packages/cli/src/chat/backend-resolution.ts:421-428`, `packages/cli/src/chat/backend-resolution.ts:162-169`; its model, project and location: `packages/cli/src/chat/vertex-backend.ts:35`, `packages/cli/src/chat/vertex-backend.ts:84`, `packages/cli/src/chat/vertex-backend.ts:93`. The CLI installs its embedder at start (`packages/cli/src/cli-main.ts:839`), behind `OMEGA_SEMANTIC_RECALL=1` (`packages/cli/src/model-resolver.ts:170-187`); the order of the providers: `packages/cli/src/memory-embedder-selection.ts:60-66`; the Vertex AI embedder's model and region, and its notice: `packages/cli/src/model-resolver.ts:117-120`, `packages/cli/src/model-resolver.ts:199-209`; the other providers' notices: `packages/cli/src/memory-embedder-selection.ts:185-360`. The library has no default embedder unless one is installed (`packages/memory/src/memory-embedding-default.ts:106-114`).
 
 </details>
 
@@ -264,7 +265,7 @@ Neither of the first two runs for `omega run`, `omega eval`, `omega workflow` or
 
 <details><summary>Source</summary>
 
-Future AGI tracing is configured only by both keys (`packages/core/src/futureagi-tracing.ts:67-82`) and attached by the runtime (`packages/core/src/runtime.ts:2376`). The update check and its opt-out: `packages/cli/src/update/update-command.ts:647-682`; no default release server: `packages/cli/src/update/release-source.ts:29`. The catalog URL, cache age and opt-outs: `packages/cli/src/connect/models-dev.ts:24-30`, `packages/cli/src/connect/models-dev.ts:176`. No telemetry: `packages/cli/src/chat/privacy-surface.ts:131`.
+Future AGI tracing is configured only by both keys (`packages/core/src/futureagi-tracing.ts:68-83`) and attached by the runtime (`packages/core/src/runtime.ts:2376`). The update check and its opt-out: `packages/cli/src/update/update-command.ts:647-682`; no default release server: `packages/cli/src/update/release-source.ts:29`. The catalog URL, cache age and opt-outs: `packages/cli/src/connect/models-dev.ts:24-30`, `packages/cli/src/connect/models-dev.ts:176`. No telemetry: `packages/cli/src/chat/privacy-surface.ts:131`.
 
 </details>
 

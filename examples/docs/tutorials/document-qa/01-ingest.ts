@@ -17,7 +17,7 @@ export const ACME = { scope: "org", orgId: "acme" } as const;
 const DOCS = new URL("./docs/", import.meta.url);
 
 export function openStore(file: string) {
-  return new FileMemoryStore(file, { lexical: true }); // (1)
+  return new FileMemoryStore(file, { lexical: true, writeGate: { redactPii: false } }); // (1)
 }
 
 export async function ingestDocuments(store: MemoryStore) {
@@ -29,7 +29,7 @@ export async function ingestDocuments(store: MemoryStore) {
       binding: ACME, // (3)
       provenance: { sourceUri: "file:///docs/handbook.md", channel: "upload", actor: "hr-team" }
     },
-    { store }
+    { store, writeGate: { redactPii: false } }
   );
   const files: MemorySourceIngestReceipt[] = [];
   for (const name of ["offices.csv", "it-help.html"]) {
@@ -37,7 +37,7 @@ export async function ingestDocuments(store: MemoryStore) {
     const result = await ingestMemorySource(
       { uri: `file:///docs/${name}`, bytes, filename: name }, // (4)
       { id: name.replace(/\.\w+$/, ""), binding: ACME, actor: "hr-team" },
-      { store }
+      { store, writeGate: { redactPii: false } }
     );
     files.push(result);
   }

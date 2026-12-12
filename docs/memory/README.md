@@ -115,8 +115,8 @@ argued in full on the page named.
 <a id="source-governance-law"></a>
 <details><summary>Source</summary>
 
-- Design position 2 — admission law, `memoryAdmissionVerdict`: `packages/memory/src/stores/memory.ts:12670-12721`.
-- Design position 2 — boolean projection, `matchesMemoryQuery`: `packages/memory/src/stores/memory.ts:12752-12754`.
+- Design position 2 — admission law, `memoryAdmissionVerdict`: `packages/memory/src/stores/memory.ts:12751-12802`.
+- Design position 2 — boolean projection, `matchesMemoryQuery`: `packages/memory/src/stores/memory.ts:12833-12835`.
 - Design position 2 — explain surface reading the same function: `packages/memory/src/memory-explain.ts:217-220`.
 
 </details>

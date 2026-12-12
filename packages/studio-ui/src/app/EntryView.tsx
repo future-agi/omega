@@ -765,6 +765,7 @@ export function EntryView({ route, entryId, navigate, theme, onThreadChange, onE
   // Its code can be edited while the file does not load (that is how it is fixed); its settings cannot be saved then.
   const editors = useNodeEditors({
     entryId, graph: doc, run: model, load: loadProblem, capabilities, presets, readOnly: cannotRun !== undefined, settingsReadOnly: !runsHere,
+    codeReadOnly: entry.state === "ready" && entry.value.kind === "bridge",
     openNode: (nodeId, tab) => { navigate({ ...withNode(route, nodeId), tab }); if (!wide) setMapOpen(false); },
     openRun: (id, thread) => showRun(id, thread ?? undefined), close: closePanel
   });

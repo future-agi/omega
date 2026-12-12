@@ -1375,7 +1375,7 @@ export const omegaRuntimeAdapterSchema = {
  * @returns `ok`, every issue found, and `warnings` when there are unknown fields or no `tools` key. `ok` is
  *   true only when `issues` is empty.
  */
-export function validateAgentSpec(value: unknown): ValidationResult {
+export function validateAgentSpec(value: unknown, options?: { readonly baseDir?: string }): ValidationResult {
   const issues: ValidationIssue[] = [];
 
   if (!isObject(value)) {
@@ -1406,7 +1406,7 @@ export function validateAgentSpec(value: unknown): ValidationResult {
   enumArray(value, "modalities", ["text", "image", "audio", "video", "file", "event"], issues);
   validateMemoryPolicy(value.memory, "$.memory", issues);
   validateLearningPolicy(value.learning, "$.learning", issues);
-  validateSandboxPolicy(value.sandbox, "$.sandbox", issues);
+  validateSandboxPolicy(value.sandbox, "$.sandbox", issues, options?.baseDir);
   validateGuardrails(value.guardrails, "$.guardrails", issues);
   validateAskPolicyShape(value, issues);
 
@@ -1489,8 +1489,8 @@ function optionalFiniteNumber(value: JsonObject, key: string, issues: Validation
  * @throws Error - "Invalid AgentSpec:" followed by one `path: message` line per issue from
  * `validateAgentSpec`.
  */
-export function assertAgentSpec(value: unknown): asserts value is AgentSpec {
-  const validation = validateAgentSpec(value);
+export function assertAgentSpec(value: unknown, options?: { readonly baseDir?: string }): asserts value is AgentSpec {
+  const validation = validateAgentSpec(value, options);
   if (!validation.ok) {
     throw new Error(`Invalid AgentSpec:\n${validation.issues.map((issue) => `${issue.path}: ${issue.message}`).join("\n")}`);
   }
@@ -1503,8 +1503,8 @@ export function assertAgentSpec(value: unknown): asserts value is AgentSpec {
  * @returns The same value typed as `AgentSpec`; a spec whose `tools` is `"all"` comes back with `toolAccess: "all"`.
  * @throws Error - When the value is invalid, as `assertAgentSpec` does.
  */
-export function parseAgentSpec(value: unknown): AgentSpec {
-  assertAgentSpec(value);
+export function parseAgentSpec(value: unknown, options?: { readonly baseDir?: string }): AgentSpec {
+  assertAgentSpec(value, options);
   return normalizeAgentSpecToolAccess(value);
 }
 
@@ -2306,7 +2306,7 @@ function validateContainerWorkspaceRoot(value: Record<string, JsonValue>, path: 
   }
 }
 
-function validateSandboxPolicy(value: JsonValue | undefined, path: string, issues: ValidationIssue[]): void {
+function validateSandboxPolicy(value: JsonValue | undefined, path: string, issues: ValidationIssue[], baseDir?: string): void {
   if (value === undefined) {
     return;
   }
@@ -2344,7 +2344,7 @@ function validateSandboxPolicy(value: JsonValue | undefined, path: string, issue
   // A root, temp directory or writable path at or inside the home directory's credential stores would make the store readable and writable.
   const refuseStore = (candidate: JsonValue | undefined, at: string): void => {
     if (typeof candidate !== "string" || candidate.trim() === "") return;
-    const store = homeCredentialStoreHolding(candidate);
+    const store = homeCredentialStoreHolding(candidate, baseDir);
     if (store !== undefined) issues.push({ path: at, message: `a sandbox path may not be the home credential store ~/${store} or inside it.` });
   };
   enumString(value, "tempDirectory", ["private", "shared"], issues, path, true);

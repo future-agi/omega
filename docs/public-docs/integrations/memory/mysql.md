@@ -163,7 +163,7 @@ export async function main(memory: MemoryStore) {
 
 <details><summary>Source</summary>
 
-Recall searches the store with the run's tenant ids (`packages/core/src/contexts.ts:241-253`), and the rendered context joins the system prompt (`packages/core/src/runtime.ts:10313-10316`, `packages/memory/src/stores/memory.ts:5597-5623`). With memory and `writeUserMessages` enabled, the runtime submits the user turn's semantic goal as a record, `session` by default, or the scope `memory.writeScope` or `memory.scopes` selects; screening or persistence can skip the write (`packages/core/src/runtime.ts:9228-9303`). This store's `search` loads records and performs admission and ranking in your process (`packages/memory/src/backends/memory-mysql.ts:271-289`). A nonempty `tags` filter requires a record to carry at least one of the given tags (`packages/memory/src/types.ts:916-920`).
+Recall searches the store with the run's tenant ids (`packages/core/src/contexts.ts:241-253`), and the rendered context joins the system prompt (`packages/core/src/runtime.ts:10313-10316`, `packages/memory/src/stores/memory.ts:5649-5675`). With memory and `writeUserMessages` enabled, the runtime submits the user turn's semantic goal as a record, `session` by default, or the scope `memory.writeScope` or `memory.scopes` selects; screening or persistence can skip the write (`packages/core/src/runtime.ts:9228-9303`). This store's `search` loads records and performs admission and ranking in your process (`packages/memory/src/backends/memory-mysql.ts:271-289`). A nonempty `tags` filter requires a record to carry at least one of the given tags (`packages/memory/src/types.ts:916-920`).
 
 </details>
 
@@ -215,7 +215,7 @@ export async function main(store: BackendStore) {
 
 <details><summary>Source</summary>
 
-`put` gives the record its id and timestamps and hands it to `putExact` at `packages/memory/src/backends/memory-mysql.ts:235-237`, and `putExact` is `packages/memory/src/backends/memory-mysql.ts:244-251`. New ids and timestamps come from `packages/memory/src/stores/memory.ts:10302-10310`. The `kinds` and `tags` filters are `packages/memory/src/types.ts:873-877` and `packages/memory/src/types.ts:916-920`, and `list` and `delete` apply no tenant rule without an `identity`, which a `"multi-tenant"` store refuses (`packages/memory/src/stores/memory.ts:267-276`).
+`put` gives the record its id and timestamps and hands it to `putExact` at `packages/memory/src/backends/memory-mysql.ts:235-237`, and `putExact` is `packages/memory/src/backends/memory-mysql.ts:244-251`. New ids and timestamps come from `packages/memory/src/stores/memory.ts:10354-10362`. The `kinds` and `tags` filters are `packages/memory/src/types.ts:873-877` and `packages/memory/src/types.ts:916-920`, and `list` and `delete` apply no tenant rule without an `identity`, which a `"multi-tenant"` store refuses (`packages/memory/src/stores/memory.ts:277-286`).
 
 </details>
 
@@ -239,11 +239,14 @@ export async function main(store: BackendStore) {
 | `vectorSource` | `MemoryVectorSource` \| `null` | No | — | A vector backend that serves the embedding leg's candidates and vectors instead of this process. Only `InMemoryMemoryStore` and `FileMemoryStore` read this option; the backend stores accept it and ignore it. |
 | `selector` | `MemorySelector` \| `null` | No | — | The answer-time selector: a model call that reads a deep candidate pool and picks the results the caller receives. Every store that takes these options reads it, the backend stores included, as does `SqliteMemoryStore` (`SqliteMemoryStoreOptions`). |
 | `selectionCache` | `MemorySelectionCache` | No | — | A cache of the selector's choices, so the same question over the same candidates gets the same records and no second model call. Only `InMemoryMemoryStore` and `FileMemoryStore` read this option; the backend stores accept it and ignore it. The key is the query, the ordered candidate ids and a hash of each one's text and its `ref`, the selector's id and fingerprint, the prompt version, the limit and a hash of the whole prompt; a hit makes no selector call, and each result's `selection.selectionCache` says `"hit"`, `"miss"` or `"bypass"` (no dispatch gate, or a selector with no id or fingerprint: the cache is not read or written). `get` and `set` are own function properties of a plain object (see `createInMemorySelectionCache`); an accessor or inherited cache is ignored. The cache acts only behind a store's dispatch gate. A miss dispatches through the store's live check and `set` is fire and forget (see `withMemorySelectionCache`). |
+| `deduplicateOnPut` | `boolean` | No | — | — |
 | `ingestSeq` | `boolean` | No | `false` | Opt-in monotonic ingest sequence stamping on `put()` (`metadata.ingestSeq`, 1-based positive safe integer). Own data `true` only (no getter calls). Default `false` leaves stored records and snapshot fingerprints byte-identical. |
 | `tenancy` | `"single-org"` \| `"multi-tenant"` | No | `"single-org"` | How `put`, `list`, `search` and `delete` treat organizations, read once when the store is created. `"single-org"` (the default) is for a store that serves one organization, as an open-source install does: a call without an `identity` is the administrator's and reaches every record; a record that names no `orgId` belongs to its owner, and an identity that names no `orgId` is accepted and owns only records that name none; a record that names an `orgId` is the identity's own only when the identity names that same `orgId`. `"multi-tenant"` is for a store that several organizations share: unless it passes `allTenants: true`, a call that names no tenant (no `identity`, or one whose ids, or a query's, are all absent, `null` or `""`) throws `MemoryIdentityRequiredError`, and one naming an owner, workspace, agent or session but no `orgId` throws `MemoryScopeError`, both before the store is read; a `put` whose record is `global` or names no `orgId` throws `MemoryScopeError` before it writes, and such a record, restored or written single-org, is no identity's own: only the administrator deletes it, and an identity naming an `orgId` lists and searches one that names no `orgId` and is not `global` only when it is a `user` record of the identity's `ownerId`. In both modes one organization's identity does not delete another's. Another value throws a `TypeError`; reopening changes no record. |
 | `writeGate` | `false` \| `MemoryWriteGate` \| [`MemoryWriteGateOptions`](../../memory/write-guards.md#creatememorywritegate-options) | No | — | The screen `put` runs on a record's content before storing it. By default the gate from `createMemoryWriteGate()`: a value matching a configured secret detector refuses the write with `MemoryWriteBlockedError`, personal data (email addresses, phone numbers, card numbers) is stored as `[REDACTED:<detector>]`, and the gate's findings are kept under `metadata.memoryGuard`. Pass `MemoryWriteGateOptions` or your own gate to change that, or `false` to store content as given. `putExact`, snapshot restores, imports and consolidation writes refuse a detected secret, and store records as given. |
 
 <!-- /fields -->
+
+`deduplicateOnPut` defaults to `false`; set `true` to merge exact normalized duplicates in the same scope, kind, and tenancy on `put()` instead of storing another copy (non-`true` values leave deduplication off).
 
 `ingestSeq` defaults to `false`, leaving stored records and snapshot fingerprints unchanged. Set it to `true` (an own boolean property; accessors are ignored) to stamp a 1-based monotonic `metadata.ingestSeq` integer on `put()` for deterministic equal-timestamp ordering; non-`true` values leave stamping disabled.
 
@@ -253,7 +256,7 @@ Leave `recallCandidateLimit` unset: this store scores the records the query admi
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:301-307`, `packages/memory/src/backends/memory-mysql.ts:235-237`, `packages/memory/src/backends/memory-mysql.ts:271-289`.
+`packages/memory/src/stores/memory.ts:311-317`, `packages/memory/src/backends/memory-mysql.ts:235-237`, `packages/memory/src/backends/memory-mysql.ts:271-289`.
 
 </details>
 

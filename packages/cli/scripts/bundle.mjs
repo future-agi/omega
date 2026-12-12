@@ -481,6 +481,39 @@ async function main() {
     throw new Error('the staged Python bridge is missing bootstrap.py or adapters/langgraph.py');
   }
 
+  // Ship the isolated Node bridge child runtime (`node_runtime/`) so `omega dev`, `omega serve`,
+  // and `omega deploy --local-docker` from an installed CLI bundle can execute LangGraph JS/TS
+  // and other Node framework projects without throwing "The installed Node bridge runtime is missing".
+  const nodeRuntimeSrc = path.join(bridgeDist, 'node_runtime');
+  try {
+    await stat(path.join(nodeRuntimeSrc, 'runtime.mjs'));
+    await stat(path.join(nodeRuntimeSrc, 'registry.mjs'));
+  } catch {
+    throw new Error(`the Node bridge runtime is not built (${nodeRuntimeSrc}); run pnpm --filter @omega/studio-adapter-bridge build first`);
+  }
+  const nodeRuntimeOut = path.join(outDir, 'node_runtime');
+  await mkdir(path.join(nodeRuntimeOut, 'adapters'), { recursive: true });
+  const nodeBridgeShipped = [];
+  for (const name of ['runtime.mjs', 'registry.mjs', 'typescript-resolution.mjs']) {
+    const src = path.join(nodeRuntimeSrc, name);
+    const dst = path.join(nodeRuntimeOut, name);
+    const raw = await readFile(src, 'utf8');
+    await writeFile(dst, raw.replace(/\n?\/\/# sourceMappingURL=[^\n]*\n?$/, '\n'));
+    nodeBridgeShipped.push(`node_runtime/${name}`);
+  }
+  for (const entry of await readdir(path.join(nodeRuntimeSrc, 'adapters'), { withFileTypes: true })) {
+    if (!entry.isFile() || !/^[a-z0-9-]+\.js$/.test(entry.name)) continue;
+    const src = path.join(nodeRuntimeSrc, 'adapters', entry.name);
+    const dst = path.join(nodeRuntimeOut, 'adapters', entry.name);
+    const raw = await readFile(src, 'utf8');
+    await writeFile(dst, raw.replace(/\n?\/\/# sourceMappingURL=[^\n]*\n?$/, '\n'));
+    nodeBridgeShipped.push(`node_runtime/adapters/${entry.name}`);
+  }
+  if (!nodeBridgeShipped.includes('node_runtime/runtime.mjs') ||
+      !nodeBridgeShipped.includes('node_runtime/adapters/langgraph-js.js')) {
+    throw new Error('the staged Node bridge is missing runtime.mjs or adapters/langgraph-js.js');
+  }
+
   const nodeNotices = await thirdPartyNotices({ metafile: result.metafile, baseDir: repoRoot, repoRoot });
   const browserNotices = await readFile(path.join(studioUiApp, 'THIRD-PARTY-NOTICES'), 'utf8');
   await writeFile(path.join(outDir, 'THIRD-PARTY-NOTICES'), `${nodeNotices}\n===== Studio browser bundle =====\n\n${browserNotices}`);
@@ -559,7 +592,7 @@ import('./omega.mjs').catch((error) => {
       ([file, text]) => [path.relative(outDir, file).split(path.sep).join('/'), text],
     ),
   );
-  const loads = checkLoadSites(loadFiles, { shipped: [...Object.keys(loadFiles), ...pythonBridgeShipped], everyRowUsed: true });
+  const loads = checkLoadSites(loadFiles, { shipped: [...Object.keys(loadFiles), ...pythonBridgeShipped, ...nodeBridgeShipped], everyRowUsed: true });
   if (loads.problems.length > 0) {
     throw new Error(`the bundle loads code it cannot vouch for:\n  ${loads.problems.join('\n  ')}`);
   }
@@ -578,6 +611,7 @@ import('./omega.mjs').catch((error) => {
       'chunks',
       'studio-ui-app',
       'python-bridge',
+      'node_runtime',
       'README.md',
       'THIRD-PARTY-NOTICES',
       ...(hasChangelog ? ['CHANGELOG.md'] : []),

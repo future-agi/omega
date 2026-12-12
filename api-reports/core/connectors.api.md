@@ -484,6 +484,7 @@ export interface OmegaPersonalAgentKitOptions {
     readonly connectors?: readonly string[];
     readonly description?: string;
     readonly desktopControlHost?: DesktopControlHostReport;
+    readonly env?: Readonly<Record<string, string | undefined>>;
     readonly id?: string;
     readonly includeDefaultReleaseGates?: boolean;
     readonly includeDeployment?: boolean;

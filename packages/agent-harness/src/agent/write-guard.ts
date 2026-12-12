@@ -296,7 +296,43 @@ export function createWriteGuard(): WriteGuard {
     return record;
   };
 
-  const confirmed = (conversation: readonly Message[], toolName: string): boolean => {
+  const AFFIRMATIVE_REPLY = /\b(?:yes|yeah|yep|yup|sure|ok|okay|confirm|confirmed|proceed|go\s+ahead|do\s+it|approv(?:e|ed)|accept|continue|please\s+do)\b/iu;
+  const NEGATIVE_REPLY = /\b(?:no|nope|nah|don'?t|do\s+not|never|stop|abort|decline|reject|wait|hold\s+on|not\s+now)\b/iu;
+
+  /** Extract target/argument tokens that the assistant's confirmation prompt must explicitly bind. */
+  const boundConfirmationValues = (declared: DeclaredMetadata, input: JsonObject): string[] => {
+    const out: string[] = [];
+    const seen = new Set<string>();
+    const add = (raw: unknown): void => {
+      for (const value of argValues(raw)) {
+        const trimmed = value.trim().toLowerCase();
+        if (trimmed.length === 0 || seen.has(trimmed)) continue;
+        seen.add(trimmed);
+        out.push(trimmed);
+      }
+    };
+    const record = input as Record<string, unknown>;
+    if (declared.idParams.length > 0) {
+      for (const param of declared.idParams as readonly string[]) {
+        add(record[param]);
+      }
+      return out;
+    }
+    for (const [key, value] of Object.entries(record)) {
+      if (key === "callId") continue;
+      if (typeof value === "string" || typeof value === "number" || Array.isArray(value)) {
+        add(value);
+      }
+    }
+    return out;
+  };
+
+  const confirmed = (
+    conversation: readonly Message[],
+    toolName: string,
+    declared: DeclaredMetadata,
+    input: JsonObject
+  ): boolean => {
     let named = -1;
     for (let i = conversation.length - 1; i >= 0; i -= 1) {
       const message = conversation[i]!;
@@ -306,7 +342,17 @@ export function createWriteGuard(): WriteGuard {
     const text = textOf(conversation[named]!).toLowerCase();
     const name = toolName.toLowerCase();
     if (!text.includes(name) && !text.includes(name.replaceAll("_", " "))) return false;
-    return conversation.slice(named + 1).some((message) => message.role === "user");
+    // Bind target IDs / decision-relevant arguments to the assistant's confirmation prompt so confirming one
+    // target never authorizes mutating a different target or unstated arguments.
+    const requiredValues = boundConfirmationValues(declared, input);
+    for (const value of requiredValues) {
+      if (!text.includes(value)) return false;
+    }
+    const userReplies = conversation.slice(named + 1).filter((message) => message.role === "user");
+    if (userReplies.length === 0) return false;
+    const latestReply = textOf(userReplies[userReplies.length - 1]!).trim();
+    if (latestReply.length === 0 || NEGATIVE_REPLY.test(latestReply)) return false;
+    return AFFIRMATIVE_REPLY.test(latestReply);
   };
 
   const guardWrite = (toolName: string, declared: DeclaredMetadata, record: AgentRecord, input: JsonObject): string | undefined => {
@@ -321,7 +367,7 @@ export function createWriteGuard(): WriteGuard {
       for (const param of failing) events.push({ tool: toolName, arg: param, reason: "id_not_from_lookup" });
       return refusalNotLookedUp(failing[0]!);
     }
-    if (declared.requiresConfirmation && !confirmed(record.conversation, toolName)) {
+    if (declared.requiresConfirmation && !confirmed(record.conversation, toolName, declared, input)) {
       confirmRefusals += 1;
       events.push({ tool: toolName, arg: null, reason: "no_confirmation" });
       return REFUSAL_UNCONFIRMED;

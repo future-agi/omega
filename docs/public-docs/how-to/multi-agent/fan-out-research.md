@@ -162,7 +162,7 @@ Every step that is ready starts in the same [superstep](../../reference/glossary
 
 <details><summary>Source</summary>
 
-The concurrent superstep (`packages/core/src/workflow.ts:1527-1530`) and readiness (`packages/core/src/workflow-scheduling.ts:64-88`). Tool steps call the tool with the rendered `arguments` (`packages/core/src/workflow.ts:2739-2743`), and a whole-string template keeps the value's type (`packages/core/src/workflow.ts:4904-4912`). `tools: []` on an agent step (`packages/core/src/workflow.ts:2648-2656`). `app.runWorkflow` registers the workflow's tools first (`packages/core/src/framework.ts:2312-2321`, `packages/core/src/framework.ts:2374-2400`).
+The concurrent superstep (`packages/core/src/workflow.ts:1527-1530`) and readiness (`packages/core/src/workflow-scheduling.ts:64-88`). Tool steps call the tool with the rendered `arguments` (`packages/core/src/workflow.ts:2739-2743`), and a whole-string template keeps the value's type (`packages/core/src/workflow.ts:4904-4912`). `tools: []` on an agent step (`packages/core/src/workflow.ts:2648-2656`). `app.runWorkflow` registers the workflow's tools first (`packages/core/src/framework.ts:2314-2323`, `packages/core/src/framework.ts:2376-2402`).
 
 </details>
 

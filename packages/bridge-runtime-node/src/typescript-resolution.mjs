@@ -1,5 +1,5 @@
 import { lstatSync, readFileSync, realpathSync } from 'node:fs';
-import { createRequire, findPackageJSON, registerHooks } from 'node:module';
+import { createRequire, findPackageJSON, registerHooks, stripTypeScriptTypes } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
@@ -21,7 +21,7 @@ const roots = new Set();
 let compiler;
 function esbuild() {
   if (compiler === undefined) {
-    try { compiler = createRequire(import.meta.url)('esbuild'); } catch { throw Object.assign(new Error('typescript_unavailable'), { code: 'ERR_OMEGA_TYPESCRIPT' }); }
+    try { compiler = createRequire(import.meta.url)('esbuild'); } catch { compiler = null; }
   }
   return compiler;
 }
@@ -44,12 +44,30 @@ function moduleFormat(file, given) {
 export function compileTypeScript(file, format) {
   const source = readFileSync(file, 'utf8');
   if (source.length > 4194304) throw Object.assign(new Error('typescript_invalid'), { code: 'ERR_OMEGA_TYPESCRIPT' });
-  try {
-    return esbuild().transformSync(source, { loader: 'ts', format: format === 'commonjs' ? 'cjs' : 'esm', target: 'node22', sourcefile: file, sourcemap: 'inline', logLevel: 'silent' }).code;
-  } catch (error) {
-    if (error?.code === 'ERR_OMEGA_TYPESCRIPT') throw error;
-    throw Object.assign(new Error('typescript_invalid'), { code: 'ERR_OMEGA_TYPESCRIPT' });
+  const bundler = esbuild();
+  if (bundler !== null) {
+    try {
+      return bundler.transformSync(source, { loader: 'ts', format: format === 'commonjs' ? 'cjs' : 'esm', target: 'node22', sourcefile: file, sourcemap: 'inline', logLevel: 'silent' }).code;
+    } catch (error) {
+      if (error?.code === 'ERR_OMEGA_TYPESCRIPT') throw error;
+      throw Object.assign(new Error('typescript_invalid'), { code: 'ERR_OMEGA_TYPESCRIPT' });
+    }
   }
+  if (typeof stripTypeScriptTypes === 'function') {
+    try {
+      return stripTypeScriptTypes(source, { mode: 'transform', sourceUrl: file });
+    } catch (error) {
+      if (error?.code === 'ERR_INVALID_ARG_VALUE') {
+        try {
+          return stripTypeScriptTypes(source, { mode: 'strip', sourceUrl: file });
+        } catch {
+          throw Object.assign(new Error('typescript_invalid'), { code: 'ERR_OMEGA_TYPESCRIPT' });
+        }
+      }
+      throw Object.assign(new Error('typescript_invalid'), { code: 'ERR_OMEGA_TYPESCRIPT' });
+    }
+  }
+  throw Object.assign(new Error('typescript_unavailable'), { code: 'ERR_OMEGA_TYPESCRIPT' });
 }
 export function installTypeScriptResolution(projectRoot) {
   const root = realpathSync(projectRoot);

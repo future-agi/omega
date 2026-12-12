@@ -5,7 +5,12 @@
 
 Versioned local Omega Studio protocol DTOs and validation.
 
-The npm coordinate is `@future-agi/omega-studio-protocol`. This checkout has no publication receipt for it; see [Installation](../../get-started/installation.md) for installation instructions. Summaries are quoted from the source; a dash means the declaration has no doc comment yet.
+Publication receipt: `@future-agi/omega-studio-protocol@1.0.1` at `https://registry.npmjs.org/` (2026-12-11T03:38:08.014Z). Summaries are quoted from the source; a dash means the declaration has no doc comment yet.
+
+```sh
+npm config set @future-agi:registry https://registry.npmjs.org/
+npm install @future-agi/omega-studio-protocol@1.0.1
+```
 
 ## Entry points
 
@@ -529,7 +534,7 @@ The npm coordinate is `@future-agi/omega-studio-protocol`. This checkout has no 
 | `parseStudioAnnotationQueueQuery` | function | The list query: `limit` 1 to 200 (default 50), an opaque `cursor`, and for items an exact `status`. | `packages/studio-protocol/src/annotation-queue.ts` |
 | `parseStudioAnnotationQueueRequest` | function | Checks the body that makes a queue and returns it with only the fields that were sent. | `packages/studio-protocol/src/annotation-queue.ts` |
 | `parseStudioAnnotationQueueReviewRequest` | function | Checks a review body. The body's own shape is a 400; an invalid feedback item inside it is a 422 that names the item (`$.feedback[1].key: ...`) so nothing is written. | `packages/studio-protocol/src/annotation-queue.ts` |
-| `parseStudioBreakpoints` | function | Shape only: lists of node ids. Whether a breakpoint can fire on the workflow is core's typed check. | `packages/studio-protocol/src/run.ts` |
+| `parseStudioBreakpoints` | function | Shape only: lists of node ids. Whether a breakpoint can fire on the workflow is core's typed check. | `packages/studio-protocol/src/breakpoints.ts` |
 | `parseStudioBulkCancelRequest` | function | Strict shared preflight: serve must authorize exactly the selector Studio will execute. | `packages/studio-protocol/src/stream-modes.ts` |
 | `parseStudioCallTryRequest` | function | The request's shape; whether its model, tools and messages fit the call is the server's check. | `packages/studio-protocol/src/call-try.ts` |
 | `parseStudioCancelAction` | function | The `action` of `POST /runs/{id}/cancel` (default `interrupt`). | `packages/studio-protocol/src/stream-modes.ts` |

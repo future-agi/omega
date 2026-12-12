@@ -35,7 +35,7 @@ test("control: a plain delete leaves the content in the store file", async () =>
   const dir = await mkdtemp(join(tmpdir(), "omega-docs-erasure-control-"));
   try {
     const file = join(dir, "memory.json");
-    const store = new FileMemoryStore(file);
+    const store = new FileMemoryStore(file, { writeGate: { redactPii: false } });
     const record = await store.put({ scope: "user", ownerId: "alice", content: "Phone +351 912 345 678.", tags: [], importance: 0.5 });
     assert.equal(await store.delete(record.id), true);
     assert.equal(openSealedStore(file).includes("912 345 678"), true);

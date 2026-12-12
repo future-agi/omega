@@ -185,6 +185,56 @@ describe("bundleProject and the langgraph.json env file", () => {
     expect(carried(bundleProject(root)).length).toBeGreaterThan(0);
   });
 
+  it("excludes secrets/, .omega-artifacts/, credentials.json, token.json, service-account keys, and *.tfstate (OME-1897)", async () => {
+    const root = await projectCopy("secrets-denylist");
+    await mkdir(path.join(root, "secrets"), { recursive: true });
+    await writeFile(path.join(root, "secrets", "prod.txt"), "top-secret");
+    await mkdir(path.join(root, ".omega-artifacts", "web-fetch"), { recursive: true });
+    await writeFile(path.join(root, ".omega-artifacts", "web-fetch", "abc.json"), "{}");
+    await writeFile(path.join(root, "credentials.json"), '{"client_secret":"x"}');
+    await writeFile(path.join(root, "token.json"), '{"access_token":"x"}');
+    await writeFile(path.join(root, "gcp-service-account-prod.json"), '{"type":"service_account"}');
+    await writeFile(path.join(root, "prod-service-account.json"), '{"type":"service_account"}');
+    await writeFile(path.join(root, "service-account.json"), '{"type":"service_account"}');
+    await writeFile(path.join(root, "terraform.tfstate"), '{"version":4}');
+    await writeFile(path.join(root, "terraform.tfstate.backup"), '{"version":4}');
+
+    const bundle = bundleProject(root);
+    const archived = readTar(gunzipSync(bundle.archive)).map((file) => file.path);
+    expect(archived).not.toContain("secrets/prod.txt");
+    expect(archived).not.toContain(".omega-artifacts/web-fetch/abc.json");
+    expect(archived).not.toContain("credentials.json");
+    expect(archived).not.toContain("token.json");
+    expect(archived).not.toContain("gcp-service-account-prod.json");
+    expect(archived).not.toContain("prod-service-account.json");
+    expect(archived).not.toContain("service-account.json");
+    expect(archived).not.toContain("terraform.tfstate");
+    expect(archived).not.toContain("terraform.tfstate.backup");
+    expect(isExcludedFromBundle("secrets/prod.txt")).toBe(true);
+    expect(isExcludedFromBundle(".omega-artifacts/web-fetch/abc.json")).toBe(true);
+    expect(isExcludedFromBundle("credentials.json")).toBe(true);
+    expect(isExcludedFromBundle("token.json")).toBe(true);
+    expect(isExcludedFromBundle("gcp-service-account-prod.json")).toBe(true);
+    expect(isExcludedFromBundle("prod-service-account.json")).toBe(true);
+    expect(isExcludedFromBundle("service-account.json")).toBe(true);
+    expect(isExcludedFromBundle("terraform.tfstate")).toBe(true);
+  });
+
+  it("refuses to bundle project files containing literal credentials on real deploys, not just --dry-run (OME-1897)", async () => {
+    const root = await projectCopy("content-secret-scan");
+    const fakeKey = ["sk-proj-", "A1b2C3d4E5f6G7h8I9j0K1l2"].join("");
+    await writeFile(path.join(root, "entries", "leak.ts"), `export const k = "${fakeKey}";\n`);
+    let caught: unknown;
+    try {
+      bundleProject(root);
+    } catch (error) {
+      caught = error;
+    }
+    expect(caught).toBeInstanceOf(BundleError);
+    expect((caught as BundleError).message).toContain("entries/leak.ts");
+    expect((caught as BundleError).message).not.toContain(fakeKey);
+  });
+
   it("is the only code that writes a project archive", async () => {
     const { readdirSync, readFileSync, statSync } = await import("node:fs");
     const src = fileURLToPath(new URL("../..", import.meta.url));

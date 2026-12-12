@@ -1738,14 +1738,17 @@ export interface DreamMetrics {
     readonly conflictsFlagged: number;
     // (undocumented)
     readonly conflictsResolved: number;
-    // (undocumented)
     readonly costUsd: number;
     // (undocumented)
     readonly decayedEvicted: number;
     // (undocumented)
+    readonly duplicatesPruned?: number;
+    // (undocumented)
     readonly echoesDemoted: number;
     // (undocumented)
     readonly episodesMerged: number;
+    readonly estimatedCostUsd?: number;
+    readonly estimatedTokens?: number;
     // (undocumented)
     readonly eventLogCompacted: number;
     // (undocumented)
@@ -1758,25 +1761,24 @@ export interface DreamMetrics {
     readonly reweightedRecords: number;
     // (undocumented)
     readonly tokensReclaimed: number;
-    // (undocumented)
     readonly tokensUsed: number;
 }
 
 // @public
 export interface DreamPhaseSummary {
-    // (undocumented)
     readonly costUsd: number;
     // (undocumented)
     readonly detail: string;
     // (undocumented)
     readonly durationMs: number;
+    readonly estimatedCostUsd?: number;
+    readonly estimatedTokens?: number;
     // (undocumented)
     readonly name: string;
     // (undocumented)
     readonly phase: 1 | 2 | 3 | 4;
     // (undocumented)
     readonly status: "completed" | "budget_capped" | "skipped";
-    // (undocumented)
     readonly tokensUsed: number;
 }
 
@@ -1944,12 +1946,14 @@ export class DreamScheduler {
     readonly engine: DreamingEngine;
     getConfig(): DreamScheduleConfig;
     isIdleDue(nowIsoValue?: string): boolean;
+    isRunning(): boolean;
     loadConfig(): Promise<DreamScheduleConfig>;
     recordActivity(atIso?: string): void;
     saveConfig(): Promise<void>;
     start(): void;
     status(nowIsoValue?: string): Promise<DreamStatus>;
     stop(): void;
+    waitForInflight(): Promise<void>;
 }
 
 // @public (undocumented)
@@ -1959,7 +1963,13 @@ export interface DreamSchedulerOptions {
     readonly engine: DreamingEngine;
     readonly initialConfig?: Partial<Omit<DreamScheduleConfig, "protocol" | "updatedAt">>;
     readonly now?: () => string;
+    readonly onDreamCompleted?: (result: {
+        readonly reason: "cron" | "idle";
+        readonly receipt: DreamReceipt;
+    }) => void;
+    readonly onError?: (error: unknown) => void;
     readonly pollIntervalMs?: number;
+    readonly reloadConfigOnTick?: boolean;
     readonly runOptions?: Omit<DreamCycleOptions, "trigger" | "maxCostUsd" | "maxTokens" | "dryRun" | "now">;
 }
 
@@ -5509,6 +5519,7 @@ interface MemoryStore {
 // @public
 interface MemoryStoreMutationOptions {
     readonly actor?: MemoryOperationActor;
+    readonly deduplicate?: boolean;
     readonly redactContent?: boolean;
 }
 

@@ -2168,6 +2168,7 @@ export type AgentBuilderBriefCategory = AgentBuilderTemplate["category"];
 export interface AgentBuilderBriefOptions {
     readonly category?: AgentBuilderBriefCategory;
     readonly defaultCategory?: AgentBuilderBriefCategory;
+    readonly env?: Readonly<Record<string, string | undefined>>;
     readonly id?: string;
     readonly model?: string;
 }
@@ -2351,6 +2352,8 @@ export interface AgentBuilderTemplate {
 
 // @public
 export interface AgentBuilderTemplateSpecOptions {
+    readonly env?: Readonly<Record<string, string | undefined>>;
+    readonly model?: string;
     readonly networkNoneHost?: SandboxNetworkNoneHostReport;
 }
 
@@ -4306,7 +4309,7 @@ export type AgentOrchestrationGateStatus = "passed" | "warning" | "blocked" | "s
 // @public (undocumented)
 export interface AgentOrchestrationIssue {
     // (undocumented)
-    readonly code: "missing_required_participant" | "unknown_owner" | "unknown_reviewer" | "dependency_missing" | "dependency_unfinished" | "context_lease_missing" | "delegation_missing" | "commitment_missing" | "commitment_open" | "work_unfinished" | "work_failed" | "review_missing" | "merge_missing" | "learning_consolidation_missing" | "expected_evidence_missing";
+    readonly code: "missing_required_participant" | "unknown_owner" | "unknown_reviewer" | "dependency_missing" | "dependency_unfinished" | "context_lease_missing" | "delegation_missing" | "commitment_missing" | "commitment_open" | "work_unfinished" | "work_failed" | "review_missing" | "quorum_not_met" | "operator_approval_missing" | "merge_missing" | "learning_consolidation_missing" | "expected_evidence_missing";
     // (undocumented)
     readonly evidenceRefs?: readonly string[];
     // (undocumented)
@@ -4431,6 +4434,8 @@ export interface AgentOrchestrationPlan {
     // (undocumented)
     readonly protocol: typeof OMEGA_AGENT_ORCHESTRATION_PLAN_PROTOCOL;
     // (undocumented)
+    readonly quorumSize?: number;
+    // (undocumented)
     readonly tasks: readonly AgentTask[];
     // (undocumented)
     readonly workItems: readonly AgentOrchestrationWorkItem[];
@@ -4448,8 +4453,12 @@ export interface AgentOrchestrationProgressInput {
     readonly learnedMemoryRefs?: readonly string[];
     readonly mergedById?: string;
     readonly metadata?: JsonObject;
+    readonly operatorApprovedById?: string;
+    readonly operatorDecision?: "approved" | "rejected";
     readonly plan: AgentOrchestrationPlan;
+    readonly reviewDecision?: "accepted" | "rejected";
     readonly reviewedById?: string;
+    readonly reviewedByIds?: readonly string[];
     readonly status: AgentOrchestrationProgressStatus;
     readonly timestamp?: string;
     readonly workItemId: string;
@@ -12045,7 +12054,9 @@ export function assertAgentReleaseReady(release: AgentReleaseRecord, options?: {
 }): void;
 
 // @public
-export function assertAgentSpec(value: unknown): asserts value is AgentSpec;
+export function assertAgentSpec(value: unknown, options?: {
+    readonly baseDir?: string;
+}): asserts value is AgentSpec;
 
 // @public (undocumented)
 export function assertAgentWorkflow(value: unknown): asserts value is AgentWorkflow;
@@ -16878,6 +16889,9 @@ export function classifyBrowserNavigateRisk(url: string, config: BrowserGovernan
 export function classifyFailureTaxonomy(signal: ValueFreeExecutionSignal): FailureTaxonomyBucket | null;
 
 // @public
+export function classifyHardenedCommandRisk(input: HardenedCommandRiskInput): OmegaCommandRiskAssessment;
+
+// @public
 export function classifyManagedObservationKind(kind: TraceEventKind): ManagedObservationClass;
 
 // @public
@@ -16887,7 +16901,7 @@ export function classifyModelsDevApi(api: ModelsDevApi): ModelsDevProvider[];
 export function classifyModelsDevProvider(source: ModelsDevProviderSource): ModelsDevProvider;
 
 // @public
-export function classifyOmegaCommandRisk(command: string): OmegaCommandRiskAssessment;
+export function classifyOmegaCommandRisk(rawCommand: string): OmegaCommandRiskAssessment;
 
 // @public
 export function classifyProtectedPath(entry: string, root?: string): ProtectedPathKernelClass;
@@ -17237,6 +17251,9 @@ export const CODE_INTERPRETER_MAX_ARTIFACTS = 20;
 
 // @public
 export const CODE_INTERPRETER_MAX_CODE_CHARS = 100000;
+
+// @public
+export const CODE_READING_INTERPRETER_PROGRAMS: ReadonlySet<string>;
 
 // @public
 export function codeActAgent(options: CodeActAgentOptions): DefineAgentOptions;
@@ -21588,6 +21605,7 @@ export interface CreateAgentOrchestrationPlanInput {
     readonly participants: readonly AgentOrchestrationParticipantInput[];
     readonly phases?: readonly AgentOrchestrationPhase[];
     readonly planId?: string;
+    readonly quorumSize?: number;
     readonly workItems: readonly AgentOrchestrationWorkItemInput[];
 }
 
@@ -25944,14 +25962,10 @@ export function createWatsonxProviderFromModelSpec(modelSpec: string, model: str
 } & ModelCallDeadlineOptions): WatsonxChatProvider;
 
 // @public
-export function createWebFetchManyTool(port: WebFetchPort, opts?: {
-    deadlineMs?: number;
-}): ToolDefinition;
+export function createWebFetchManyTool(port: WebFetchPort, opts?: WebFetchToolOptions): ToolDefinition;
 
 // @public
-export function createWebFetchTool(port: WebFetchPort, opts?: {
-    deadlineMs?: number;
-}): ToolDefinition;
+export function createWebFetchTool(port: WebFetchPort, opts?: WebFetchToolOptions): ToolDefinition;
 
 // @public
 export function createWebflowTools(options: WebflowToolsOptions): ToolDefinition[];
@@ -27844,7 +27858,7 @@ export const DEFAULT_METACOGNITION_TRIGGER: Required<MetacognitionTriggerPolicy>
 export const DEFAULT_MIN_OBSERVED_INVOCATIONS = 1;
 
 // @public
-export const DEFAULT_MODEL_FIRST_BYTE_TIMEOUT_MS = 60000;
+export const DEFAULT_MODEL_FIRST_BYTE_TIMEOUT_MS = 180000;
 
 // @public
 export const DEFAULT_MODEL_HTTP_IDLE_TIMEOUT_MS: number;
@@ -27856,7 +27870,7 @@ export const DEFAULT_MODEL_MAX_RETRY_AFTER_MS = 60000;
 export const DEFAULT_MODEL_REQUEST_TIMEOUT_MS = 300000;
 
 // @public
-export const DEFAULT_MODEL_STREAM_IDLE_TIMEOUT_MS = 45000;
+export const DEFAULT_MODEL_STREAM_IDLE_TIMEOUT_MS = 180000;
 
 // @public
 export const DEFAULT_MODEL_TRANSPORT_RETRY_POLICY: {
@@ -28047,6 +28061,7 @@ export interface DefaultTraceSinkResolution {
     readonly file: string | undefined;
     readonly otlp: boolean;
     readonly sink: TraceSink;
+    readonly trajectdb?: boolean;
 }
 
 // @public
@@ -32328,7 +32343,23 @@ export interface EvalConversationTurn {
 }
 
 // @public
-export type EvalJudgeKind = "output.contains" | "output.exact" | "output.regex" | "tool.called" | "tool.not_called" | "tool.sequence" | "tool.trajectory" | "tool.success_rate" | "tool.use_correctness" | "model.route" | "trace.includes" | "trace.excludes" | "trace.max_turns";
+export interface EvalJudgeAsyncContext {
+    // (undocumented)
+    readonly defaultModel?: string;
+    // (undocumented)
+    readonly defaultProvider?: ModelProvider;
+    // (undocumented)
+    readonly defaultProviderId?: string;
+    // (undocumented)
+    readonly input?: RunInput["input"];
+    // (undocumented)
+    readonly provider?: ModelProvider;
+    // (undocumented)
+    readonly runtime?: OmegaRuntime;
+}
+
+// @public
+export type EvalJudgeKind = "output.contains" | "output.exact" | "output.regex" | "tool.called" | "tool.not_called" | "tool.sequence" | "tool.trajectory" | "tool.success_rate" | "tool.use_correctness" | "model.route" | "model.judge" | "model-judge" | "trace.includes" | "trace.excludes" | "trace.max_turns";
 
 // @public
 export interface EvalJudgeResult {
@@ -32387,12 +32418,14 @@ export class EvalRunner {
 // @public
 export interface EvalRunnerOptions {
     readonly agent: AgentSpec;
+    readonly judgeProvider?: ModelProvider;
     readonly runtime: OmegaRuntime;
 }
 
 // @public
 export interface EvalRunOptions {
     readonly concurrency?: number;
+    readonly judgeProvider?: ModelProvider;
     readonly repeats?: number;
 }
 
@@ -32613,6 +32646,9 @@ export function evaluateGuidelines(options: GuidelineOptions): Promise<AnswerEva
 
 // @public
 export function evaluateJudge(spec: EvalJudgeSpec, output: RunOutput, traceEvents: readonly TraceEvent[]): EvalJudgeResult;
+
+// @public
+export function evaluateJudgeAsync(spec: EvalJudgeSpec, output: RunOutput, traceEvents: readonly TraceEvent[], context?: EvalJudgeAsyncContext): Promise<EvalJudgeResult>;
 
 // @public
 export function evaluateModelRoutePolicyRollbackRehearsal(current: ModelRoutePolicyRecord, rollbackPolicy: ModelRoutePolicyRecord | undefined, options?: ModelRoutePolicyRollbackRehearsalOptions): ModelRoutePolicyRollbackRehearsal;
@@ -35432,7 +35468,7 @@ export function filterOmegaWorkerRuntimeAdmissionRecords(records: readonly Omega
 export function filterOnlineEvalWorkerRuns(runs: readonly AgentReleaseOnlineEvalWorkerRunRecord[], filter: AgentReleaseOnlineEvalWorkerRunFilter): AgentReleaseOnlineEvalWorkerRunRecord[];
 
 // @public
-export function filterPathsByGlob(paths: readonly string[], pattern: string, searchPath: string): string[];
+export function filterPathsByGlob(paths: readonly string[], pattern: string, searchPath: string, options?: Pick<GlobSearchOptions, "includeHidden">): string[];
 
 // @public
 export type FilterScalar = string | number | boolean | null;
@@ -35716,6 +35752,9 @@ export interface FloorState {
     readonly holderId: string | undefined;
     readonly queue: readonly string[];
 }
+
+// @public
+export function flushDefaultTrajectDbEgress(flushServer?: boolean): Promise<void>;
 
 // @public
 export interface FokSignals {
@@ -36513,6 +36552,7 @@ export interface FrameworkBundleCheckFile {
 
 // @public (undocumented)
 export interface FrameworkBundleCheckInput {
+    readonly baseDir?: string;
     // (undocumented)
     readonly files: readonly FrameworkBundleCheckFile[];
     // (undocumented)
@@ -38180,6 +38220,19 @@ export type GradedSelfImproveOutcome = {
 };
 
 // @public
+export function gradeSandboxCommandApproval(input: GradeSandboxCommandApprovalInput): OmegaWorkerCommandApproval;
+
+// @public
+export interface GradeSandboxCommandApprovalInput {
+    // (undocumented)
+    readonly command: string;
+    // (undocumented)
+    readonly policy?: OmegaWorkerCommandApprovalPolicy;
+    // (undocumented)
+    readonly stdin?: string;
+}
+
+// @public
 export interface GraduationOptions {
     readonly accountId: string;
     readonly approvalPolicy?: ManagedApprovalPolicy;
@@ -38861,6 +38914,14 @@ export interface HandoffRoutePolicy {
 
 // @public (undocumented)
 export type HandoffRouteTrustLevel = "local" | "trusted" | "review_required" | "external";
+
+// @public
+export interface HardenedCommandRiskInput {
+    // (undocumented)
+    readonly command: string;
+    // (undocumented)
+    readonly stdin?: string;
+}
 
 // @public
 export function hardenIntrinsics(): HardenIntrinsicsReport;
@@ -39837,7 +39898,7 @@ export interface HmacSkillVerifierOptions {
 }
 
 // @public
-export function homeCredentialStoreHolding(candidate: string): string | undefined;
+export function homeCredentialStoreHolding(candidate: string, baseDir?: string): string | undefined;
 
 // @public
 export function hostedChatRouteReadsImages(vendor: string, model: string): boolean;
@@ -42032,6 +42093,12 @@ export function isCloudMetadataAddress(address: string): boolean;
 
 // @public
 export function isCloudMetadataHostname(host: string): boolean;
+
+// @public
+export function isCodeReadingInterpreterName(name: string): boolean;
+
+// @public
+export function isCodeReadingStdinProgram(programOrLine: string): boolean;
 
 // @public (undocumented)
 export function isCollectiveLesson(value: unknown): value is CollectiveLesson;
@@ -55146,6 +55213,9 @@ export const OMEGA_DATASET_EXPERIMENT_PROTOCOL: "omega-dataset-experiment/v0";
 export const OMEGA_DEEP_VOICE_PIPELINE_PROTOCOL: "omega-deep-voice-pipeline/v0";
 
 // @public
+export const OMEGA_DEFAULT_BUILDER_MODEL = "anthropic:claude-sonnet-5-5";
+
+// @public
 export const OMEGA_DEFAULT_PERSONAL_CONNECTOR_IDS: readonly string[];
 
 // @public
@@ -62841,6 +62911,7 @@ export interface OmegaPersonalAgentKitOptions {
     readonly connectors?: readonly string[];
     readonly description?: string;
     readonly desktopControlHost?: DesktopControlHostReport;
+    readonly env?: Readonly<Record<string, string | undefined>>;
     readonly id?: string;
     readonly includeDefaultReleaseGates?: boolean;
     readonly includeDeployment?: boolean;
@@ -71580,7 +71651,9 @@ export function parseAgentFlow(flow: string): readonly OmegaAgentFlowStep[];
 export function parseAgentInteractionProtocolDocument(value: unknown): AgentInteractionProtocolDocument;
 
 // @public
-export function parseAgentSpec(value: unknown): AgentSpec;
+export function parseAgentSpec(value: unknown, options?: {
+    readonly baseDir?: string;
+}): AgentSpec;
 
 // @public (undocumented)
 export function parseAgentWorkflow(value: unknown): AgentWorkflow;
@@ -80679,6 +80752,9 @@ export interface ResolvedContainerPolicy {
 export function resolveDeckTheme(preset: DeckPalettePreset, mode?: DeckThemeMode): DeckTheme;
 
 // @public
+export function resolveDefaultBuilderModel(env?: Readonly<Record<string, string | undefined>>): string;
+
+// @public
 export function resolveDefaultTraceSink(env?: Readonly<Record<string, string | undefined>>): TraceSink;
 
 // @public
@@ -80857,6 +80933,13 @@ export function resolveOmegaSecretReference(provider: OmegaSecretProvider, refer
 
 // @public
 export function resolveOmegaSelfLearningLoopEvaluator(config: OmegaRecommendedEvaluatorConfig): OmegaSelfLearningLoopEvaluator;
+
+// @public
+export function resolveOmegaVaultSecretPaths(options?: {
+    readonly workspaceRoot?: string;
+    readonly homeDirectory?: string;
+    readonly env?: Readonly<Record<string, string | undefined>>;
+}): readonly string[];
 
 // @public
 export function resolveOneKeyGateway(env: Readonly<Record<string, string | undefined>>): OneKeyGatewayResolution;
@@ -85326,6 +85409,7 @@ export interface SandboxShellConfinementInput {
     readonly homeDirectory?: string;
     readonly kernelReadableProtectedPaths?: readonly string[];
     readonly mode?: SandboxShellConfinementMode;
+    readonly omegaHome?: string;
     readonly platform?: NodeJS.Platform;
     readonly protectedPaths?: readonly string[];
     readonly readOnlyPaths?: readonly string[];
@@ -85342,6 +85426,9 @@ export type SandboxShellConfinementMode = "off" | "auto" | "required";
 
 // @public
 export function sandboxShellConfinementUnavailableError(confinement: SandboxShellConfinement): Error;
+
+// @public
+export function sandboxStdinDigest(stdin: string | undefined): string | undefined;
 
 // @public
 export class SandboxTempDirectory {
@@ -87861,6 +87948,7 @@ export interface ShellLineGuardPolicy {
     // (undocumented)
     readonly root: string;
     readonly signal?: AbortSignal;
+    readonly stdin?: string;
 }
 
 // @public (undocumented)
@@ -93984,6 +94072,9 @@ export interface StripeToolsOptions {
 
 // @public
 export function stripProviderCredentialEnv(source: Readonly<Record<string, string | undefined>>): NodeJS.ProcessEnv;
+
+// @public
+export function stripQuotedDataHeredocBodies(command: string): string;
 
 // @public
 export function stripUrlQuery(url: string): string;
@@ -101043,7 +101134,9 @@ export function validateAgentBlueprint(blueprint: AgentBlueprint): readonly Agen
 export function validateAgentInteractionProtocolDocument(value: unknown): ValidationResult;
 
 // @public
-export function validateAgentSpec(value: unknown): ValidationResult;
+export function validateAgentSpec(value: unknown, options?: {
+    readonly baseDir?: string;
+}): ValidationResult;
 
 // @public (undocumented)
 export function validateAgentWorkflow(workflow: AgentWorkflow): readonly AgentWorkflowIssue[];
@@ -102691,6 +102784,18 @@ export interface WebCrawlOptions extends WebPageOptions {
     sameOrigin?: boolean;
 }
 
+// @public
+export interface WebFetchArtifactWriteInfo {
+    // (undocumented)
+    readonly bytes: number;
+    // (undocumented)
+    readonly contentType?: string;
+    // (undocumented)
+    readonly path: string;
+    // (undocumented)
+    readonly url: string;
+}
+
 // @public (undocumented)
 interface WebFetchDnsAddress {
     // (undocumented)
@@ -102714,6 +102819,13 @@ export interface WebFetchPort {
 
 // @public
 export function webFetchRequestUrl(url: string, query: unknown): string;
+
+// @public
+export interface WebFetchToolOptions {
+    readonly approveArtifactWrite?: (info: WebFetchArtifactWriteInfo) => Promise<boolean> | boolean;
+    // (undocumented)
+    readonly deadlineMs?: number;
+}
 
 // @public
 export const WEBFLOW_DEFAULT_TIMEOUT_MS = 30000;

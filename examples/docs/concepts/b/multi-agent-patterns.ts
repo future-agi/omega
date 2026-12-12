@@ -3,23 +3,25 @@
 // (maxHandoffs: 0), the handoff is only reported; with one hop, the billing agent answers.
 import { agent, createOmega, createProviderFromModel } from "@omega/core";
 
+const model = process.env.OMEGA_MODEL ?? "openai:gpt-4o-mini";
+
 const triage = agent({
   id: "triage",
   name: "Triage desk",
   instructions: "Never answer yourself. Hand billing questions to billing with omega_handoff.",
-  model: "openai:gpt-4o-mini",
+  model,
   handoffs: ["billing"] // (1)
 });
 const billing = agent({
   id: "billing",
   name: "Billing",
   instructions: "Answer billing questions in one sentence.",
-  model: "openai:gpt-4o-mini"
+  model
 });
 
 export async function main() {
   const app = createOmega({
-    providers: [createProviderFromModel("openai:gpt-4o-mini")],
+    providers: [createProviderFromModel(model)],
     agents: [triage, billing]
   });
   const runs = [];

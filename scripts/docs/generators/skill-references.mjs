@@ -127,7 +127,7 @@ export function vendorRoutes(modelsSource) {
   const declared = [...body.matchAll(/^\s*\w+:\s*\{\s*baseUrl:/gm)].length;
   if (declared !== routes.length) throw new Error(`${file}: MODEL_VENDOR_ROUTES declares ${declared} routes but ${routes.length} were read`);
   if (routes.length === 0) throw new Error(`${file}: no routes read from MODEL_VENDOR_ROUTES`);
-  const anthropic = /if \(vendor === "(\w+)" \|\| vendor === "(\w+)"\) \{\s*const apiKey = options\.apiKey \?\? env\.([A-Z0-9_]+)/.exec(modelsSource);
+  const anthropic = /if \(vendor === "(\w+)" \|\| vendor === "(\w+)"\) \{\s*const apiKey = options\.apiKey \?\? \(?env\.([A-Z0-9_]+)/.exec(modelsSource);
   if (!anthropic) throw new Error(`${file}: the Anthropic branch of createProviderFromModel was not found`);
   for (const prefix of [anthropic[1], anthropic[2]]) routes.push({ prefix, baseUrl: "https://api.anthropic.com/v1", keyEnv: anthropic[3], wire: "anthropic-messages" });
   // Bedrock signs with an AWS key pair (or takes a Bedrock API key), so its row names the variables in prose.

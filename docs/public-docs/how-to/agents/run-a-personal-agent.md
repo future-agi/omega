@@ -150,7 +150,7 @@ Nothing drains the queue: the schedule daemon has a hook for it, and neither the
 
 <details><summary>Source</summary>
 
-The personal tools and their approval policies (`packages/core/src/personal-tools.ts:144-353`, `:449-1259`); the process controller and stores (`packages/core/src/personal-process.ts:141-440`); the commands and the refusal (`packages/cli/src/cli-main.ts:5203-5229`) and the health flags and exit code (`:5290-5299`); the recovery plan and its note about the Future AGI cloud (`packages/cli/src/personal-recovery.ts:30-86`, `packages/cli/src/cli-main.ts:5385-5407`); `/offload`, its preview and confirm (`packages/cli/src/chat/session-lifecycle-surface.ts:494-552`) and the signed queue (`packages/cli/src/chat/session-handoff.ts:8-27`); the drain hook no build supplies (`packages/cli/src/schedule-daemon.ts:188-193`).
+The personal tools and their approval policies (`packages/core/src/personal-tools.ts:144-353`, `:449-1259`); the process controller and stores (`packages/core/src/personal-process.ts:141-440`); the commands and the refusal (`packages/cli/src/cli-main.ts:5208-5234`) and the health flags and exit code (`:5290-5299`); the recovery plan and its note about the Future AGI cloud (`packages/cli/src/personal-recovery.ts:30-86`, `packages/cli/src/cli-main.ts:5390-5412`); `/offload`, its preview and confirm (`packages/cli/src/chat/session-lifecycle-surface.ts:497-556`) and the signed queue (`packages/cli/src/chat/session-handoff.ts:8-27`); the drain hook no build supplies (`packages/cli/src/schedule-daemon.ts:188-193`).
 
 </details>
 
@@ -158,7 +158,7 @@ The personal tools and their approval policies (`packages/core/src/personal-tool
 
 - `omega personal start` prints `omega personal start is not included in the public CLI. It needs a hosted Omega server (--server), which is part of the hosted Future AGI product, not available in this release.` and exits 1. [Self-hosting](../../deploy/self-hosting.md) lists the other commands the public CLI refuses.
 - A tool call with no `approveTool` handler, when it needs approval, is refused, and the model reads why.
-- An offloaded task stays `pending` in `/offload list`, although the command suggests starting a runner with `omega personal`: nothing drains the queue. Run the task yourself in a new session.
+- An offloaded task stays `pending` in `/offload list` (marked `record-only; no runner is armed`): the public CLI does not ship a background handoff drainer (`omega worker --watch` drains `.omega/runs.json`, not the `/offload` queue). Run the task directly with `omega run --spec <file> --input "<task>"` or in a new session.
 - [Running agents](../../help/troubleshooting/running-agents.md) for sandbox and tool errors.
 
 ## Related

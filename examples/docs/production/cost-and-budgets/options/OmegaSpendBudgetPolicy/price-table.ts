@@ -20,7 +20,7 @@ export async function main() {
   for (const [label, budget] of Object.entries(BUDGETS)) {
     lines.push(`${`${label}:`.padEnd(12)}${await runUnder(budget)}`);
   }
-  lines.push(`built-in:   ${Object.keys(OMEGA_KNOWN_MODEL_PRICES).join(", ")}`);
+  lines.push(`built-in:   ${Object.keys(OMEGA_KNOWN_MODEL_PRICES).length} models (including openai:gpt-4o-mini, vertex:gemini-3.5-flash)`);
   const regional = knownModelPrice("vertex:gemini-3.5-flash@europe-west4"); // (3)
   lines.push(`regional:   ${JSON.stringify(regional)}`);
   for (const line of lines) console.log(line);

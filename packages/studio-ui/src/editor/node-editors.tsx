@@ -35,6 +35,11 @@ export interface NodeEditorsInput {
    * node's settings opens them; the step shows instead.
    */
   readonly settingsReadOnly?: boolean;
+  /**
+   * No code editing from here (e.g. a bridged LangGraph / Python entry whose native nodes cannot be opened by Studio's
+   * JS/TS source editor). Both the node card's Code button and the step menu's Edit code… stay absent.
+   */
+  readonly codeReadOnly?: boolean;
   /** Opens a node in the left column on a tab. */
   readonly openNode: (nodeId: string, tab: PanelTab) => void;
   readonly openRun: (runId: string, threadId: string | null) => void;
@@ -49,24 +54,37 @@ export interface NodeEditors {
   readonly editor: (selection: PanelSelection | undefined, tab: PanelTab | undefined, where: string | undefined, fork: PanelProps) => ReactElement | undefined;
 }
 
+/** Visible reason shown on bridged entries whose native source (e.g. Python) cannot be edited in Studio's JS/TS editor. */
+export const BRIDGE_CODE_EDIT_REASON = "Python source: edit it in your editor; Studio reloads on save";
+
 export function useNodeEditors(input: NodeEditorsInput): NodeEditors {
-  const { entryId, graph, run, load, capabilities, presets, readOnly, settingsReadOnly = false, openNode, openRun, close } = input;
+  const { entryId, graph, run, load, capabilities, presets, readOnly, settingsReadOnly = false, codeReadOnly = false, openNode, openRun, close } = input;
+  const isBridge = codeReadOnly || graph?.kind === "bridge";
   const canSettings = !readOnly && !settingsReadOnly && capabilities.includes("presets");
-  const canCode = !readOnly && capabilities.includes("source-edit");
+  const canCode = !readOnly && !isBridge && capabilities.includes("source-edit");
   // Reading a node's code is the operator's alone on omega serve: a caller the list refuses sees Code off, with the reason.
   const codeRefused = useCallerRefusal("source:read");
+  const bridgeCodeReason = !readOnly && isBridge && capabilities.includes("source-edit")
+    ? (codeRefused ?? BRIDGE_CODE_EDIT_REASON)
+    : undefined;
   const catalog = presets.catalog;
   const actions = useMemo<NodeActionsValue>(() => ({
     hasSettings: (nodeId) => changeableAgentOf(catalog, nodeId) !== undefined,
     ...(canSettings ? { settings: (nodeId: string) => openNode(nodeId, "settings") } : {}),
-    ...(canCode ? { code: (nodeId: string) => openNode(nodeId, "code") } : {})
-  }), [catalog, canSettings, canCode, openNode]);
-  const menu = (nodeId: string): StepMenuItem[] => [
-    ...(canSettings && changeableAgentOf(catalog, nodeId) !== undefined
-      ? [{ id: "node-settings", label: "Change settings…", testId: "step-view-node-settings", select: () => openNode(nodeId, "settings") }] : []),
-    ...(canCode && graph?.nodes.find((node) => node.id === nodeId && node.kind !== "input" && node.kind !== "output") !== undefined
-      ? [{ id: "node-code", label: "Edit code…", testId: "step-view-node-code", select: () => openNode(nodeId, "code"), ...(codeRefused === null ? {} : { reason: codeRefused }) }] : [])
-  ];
+    ...(canCode ? { code: (nodeId: string) => openNode(nodeId, "code") } : {}),
+    ...(bridgeCodeReason !== undefined ? { codeReason: bridgeCodeReason } : {})
+  }), [catalog, canSettings, canCode, bridgeCodeReason, openNode]);
+  const menu = (nodeId: string): StepMenuItem[] => {
+    const editableNode = graph?.nodes.find((node) => node.id === nodeId && node.kind !== "input" && node.kind !== "output") !== undefined;
+    return [
+      ...(canSettings && changeableAgentOf(catalog, nodeId) !== undefined
+        ? [{ id: "node-settings", label: "Change settings…", testId: "step-view-node-settings", select: () => openNode(nodeId, "settings") }] : []),
+      ...(canCode && editableNode
+        ? [{ id: "node-code", label: "Edit code…", testId: "step-view-node-code", select: () => openNode(nodeId, "code"), ...(codeRefused === null ? {} : { reason: codeRefused }) }] : []),
+      ...(!canCode && bridgeCodeReason !== undefined && editableNode
+        ? [{ id: "node-code", label: "Edit code…", testId: "step-view-node-code", select: () => undefined, reason: bridgeCodeReason }] : [])
+    ];
+  };
   const editor: NodeEditors["editor"] = (selection, tab, where, fork) => {
     if (selection?.kind === "fork") return <LazyForkPanel {...fork} />;
     if (selection?.kind !== "node") return undefined;

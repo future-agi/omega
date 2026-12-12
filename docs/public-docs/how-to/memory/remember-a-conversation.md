@@ -97,7 +97,7 @@ if (isMain(import.meta.url)) {
 
 <details><summary>Source</summary>
 
-Recall searches the policy's `scopes` with the run's `sessionId`, `userId`, `orgId` and `workspaceId`. It asks for `topK` records, or more under budget-first recall, which then keeps the records that fit its token budget (`packages/core/src/contexts.ts:241-253`, `packages/core/src/contexts.ts:320-325`). The two automatic writes are `packages/core/src/runtime.ts:9290-9339`. With no `providers`, `runAgent` builds the provider from a `vendor:model` string (`packages/core/src/framework.ts:2950-2954`).
+Recall searches the policy's `scopes` with the run's `sessionId`, `userId`, `orgId` and `workspaceId`. It asks for `topK` records, or more under budget-first recall, which then keeps the records that fit its token budget (`packages/core/src/contexts.ts:241-253`, `packages/core/src/contexts.ts:320-325`). The two automatic writes are `packages/core/src/runtime.ts:9290-9339`. With no `providers`, `runAgent` builds the provider from a `vendor:model` string (`packages/core/src/framework.ts:2955-2959`).
 
 </details>
 
@@ -165,7 +165,7 @@ export async function clearConversation(store: MemoryStore, sessionId: string) {
 
 <details><summary>Source</summary>
 
-A run without a `sessionId` gets a new one (`packages/core/src/runtime.ts:2751`). `topK` is the search limit and the entry cap, and `contextBudget` the token budget (`packages/core/src/contexts.ts:213-216`, `packages/core/src/contexts.ts:320-321`). `FileMemoryStore` logs a put with the new record and a delete with the deleted one (`packages/memory/src/stores/memory.ts:4020-4024`, `packages/memory/src/stores/memory.ts:4346-4352`), and writes that log to the same file as the records (`packages/memory/src/stores/memory.ts:4840-4851`). A `session` record matches only a query with the same `sessionId` and the same owner (`packages/memory/src/stores/memory.ts:12970-12980`). An app built with no `memory` gets a new `InMemoryMemoryStore` (`packages/core/src/runtime.ts:2362`), and `runAgent` builds a new app on every call (`packages/core/src/framework.ts:2959-2965`).
+A run without a `sessionId` gets a new one (`packages/core/src/runtime.ts:2751`). `topK` is the search limit and the entry cap, and `contextBudget` the token budget (`packages/core/src/contexts.ts:213-216`, `packages/core/src/contexts.ts:320-321`). `FileMemoryStore` logs a put with the new record and a delete with the deleted one (`packages/memory/src/stores/memory.ts:4051-4055`, `packages/memory/src/stores/memory.ts:4398-4404`), and writes that log to the same file as the records (`packages/memory/src/stores/memory.ts:4892-4903`). A `session` record matches only a query with the same `sessionId` and the same owner (`packages/memory/src/stores/memory.ts:13051-13061`). An app built with no `memory` gets a new `InMemoryMemoryStore` (`packages/core/src/runtime.ts:2362`), and `runAgent` builds a new app on every call (`packages/core/src/framework.ts:2964-2970`).
 
 </details>
 
@@ -181,7 +181,7 @@ A run without a `sessionId` gets a new one (`packages/core/src/runtime.ts:2751`)
 
 <details><summary>Source</summary>
 
-A record that names an owner is withheld from a query that names a different one, whatever the record's scope (`packages/memory/src/stores/memory.ts:12923-12934`). A `session` record also needs the query's owner to equal its own, both absent counting as equal (`packages/memory/src/stores/memory.ts:12970-12980`).
+A record that names an owner is withheld from a query that names a different one, whatever the record's scope (`packages/memory/src/stores/memory.ts:13004-13015`). A `session` record also needs the query's owner to equal its own, both absent counting as equal (`packages/memory/src/stores/memory.ts:13051-13061`).
 
 </details>
 

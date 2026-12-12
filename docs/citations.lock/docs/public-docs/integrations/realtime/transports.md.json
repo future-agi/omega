@@ -35,7 +35,7 @@
       "packages/core/src/realtime.ts:2192-2197": [{ "text": "const fanout = createRealtimeMediaFrameFanout({", "sha": "b093e8eeb3b5" }],
       "packages/core/src/realtime.ts:2597-2693": [{ "text": "async handle(command: RealtimeDataChannelCommand): Promise<RealtimeDataChannelOutgoingMessage[]> {", "sha": "a347fb70a1f6" }],
       "packages/core/src/realtime.ts:5131-5158": [{ "text": "function realtimeTurnResultToJson(result: RealtimeTurnResult, toolResults: RealtimeTurnResultToolResults = \"summary\"): JsonObject {", "sha": "443de313888e" }],
-      "packages/core/src/streaming.ts:393-444": [{ "text": "export function modelStreamEventToJson(event: ModelStreamEvent): JsonObject {", "sha": "d2b5ca59dd69" }]
+      "packages/core/src/streaming.ts:394-445": [{ "text": "export function modelStreamEventToJson(event: ModelStreamEvent): JsonObject {", "sha": "d2b5ca59dd69" }]
     }
   }
 }

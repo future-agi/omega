@@ -26,6 +26,10 @@
  * ship.
  */
 
+import { renderUsageLine } from "./cli-option-table.js";
+import { MEMORY_PUT_USAGE } from "./memory-put-usage.js";
+import { SOCIETY_RUN_USAGE } from "./society-command.js";
+
 /** One family's commands, as the family's own `--help` prints them. */
 export interface SupplementalFamilyReference {
   readonly family: string;
@@ -38,21 +42,9 @@ export interface SupplementalFamilyReference {
  */
 export const SUPPLEMENTAL_FAMILY_REFERENCES: readonly SupplementalFamilyReference[] = [
   {
-    family: "prompt",
-    lines: [
-      "omega prompt list [--store .omega/prompts.json] [--prompt-id id] [--tag release] [--limit 10] [--json]",
-      "omega prompt get <versionId|latest> [--prompt-id id] [--store .omega/prompts.json] [--json]",
-      "omega prompt push [--prompt-id id] [--tag release] [--store .omega/prompts.json] [--dry-run] [--json] [--timeout <s>] --server <url> --token-file <path>",
-      "omega prompt pull <promptId> [--tag <tag> | --version <id>] [--store <path>] [--json] [--timeout <s>] [--server <url> --token-file <path>]",
-      "omega prompt list --server <url> --token-file <path> [--prompt-id id] [--tag release] [--limit <n>] [--timeout <s>] [--json]",
-      "omega prompt get <versionId|latest> --prompt-id id --server <url> --token-file <path> [--timeout <s>] [--json]",
-      "omega prompt diff --prompt-id id --from <versionId> --to <versionId> --server <url> --token-file <path> [--timeout <s>] [--json]"
-    ]
-  },
-  {
     family: "memory",
     lines: [
-      'omega memory put --content "..." --importance <0..1> [--content-file <path|->] [--scope <user|agent|workspace|session>] [--kind <semantic|procedural|episodic>] [--workspace-id <id>] [--agent-id <id>] [--session-id <id>] [--owner-id <id>] [--tag <tag>] [--metadata <json>] [--store <path>] [--json]'
+      renderUsageLine(MEMORY_PUT_USAGE)
     ]
   },
   {
@@ -67,7 +59,7 @@ export const SUPPLEMENTAL_FAMILY_REFERENCES: readonly SupplementalFamilyReferenc
   {
     family: "society",
     lines: [
-      "omega society run --goal <text> [--route <route>] [--model <vendor:model>] [--max-agents <n>] [--max-seconds <n>] [--token-budget <n>] [--cost-budget-usd <usd>] [--max-output-tokens <n>] [--json] [--member-copies [--max-concurrent-subtasks <n>]]",
+      SOCIETY_RUN_USAGE,
       "omega society optimize --fitness <fitness.json> [--current <allocation.json>] [--json]",
       "omega society form --goal <text> --roster <roster.json> [--roles <roles.json>] [--model <vendor:model>] [--json]"
     ]
@@ -260,7 +252,12 @@ export const SUPPLEMENTAL_FAMILY_REFERENCES: readonly SupplementalFamilyReferenc
     family: "gateway",
     lines: [
       "omega gateway --platform telegram --allow <userId> [--allow <userId>…]",
-      "omega gateway <connect|approve|status|disconnect>   owner setup and pairing management"
+      "omega gateway <connect|approve|status|disconnect>   owner setup and pairing management",
+      "omega gateway connect <platform> --bot-token <token> [--webhook-secret <secret>] [--verify-token <t>] [--phone-number-id <id>]",
+      "omega gateway disconnect <platform>",
+      "omega gateway approve <CODE> [--account <id>]",
+      "omega gateway status",
+      "omega gateway list"
     ]
   },
   {

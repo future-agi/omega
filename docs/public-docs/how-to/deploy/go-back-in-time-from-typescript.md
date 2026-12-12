@@ -204,7 +204,7 @@ It checks that the preview is a replay from step 1, the fork ends with the same 
 
 <details><summary>Source</summary>
 
-No Idempotency-Key on a write: `packages/sdk/src/remote/client.ts:964-983`; on a fork: `packages/sdk/src/remote/client.ts:1454-1455`. The busy thread: `packages/studio/src/fork/thread-state.ts:91-94`. Drift and entries that cannot be forked: `packages/studio/src/fork/fork-plan.ts:81-136`; workflow state writes use that planner: `packages/studio/src/fork/thread-state.ts:155-159`.
+No Idempotency-Key on a write: `packages/sdk/src/remote/client.ts:964-983`; on a fork: `packages/sdk/src/remote/client.ts:1454-1455`. The busy thread: `packages/studio/src/fork/thread-state.ts:91-94`. Drift and entries that cannot be forked: `packages/studio/src/fork/fork-plan.ts:84-139`; workflow state writes use that planner: `packages/studio/src/fork/thread-state.ts:155-159`.
 
 </details>
 

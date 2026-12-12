@@ -46,7 +46,7 @@ export async function main(baseUrl = "http://localhost:11434/v1") {
 
 <details><summary>Source</summary>
 
-The prefixes are `MODEL_VENDOR_ROUTES` plus `anthropic` and `claude` (`packages/core/src/models.ts:6807-6817`, `packages/core/src/models.ts:7027-7040`); `cohere`, `sap-ai-core`, `vertex-anthropic` and `watsonx` are the routes `packages/core/src/native-protocol-routes.ts:32-45` records, and `ollama` and `vertex` the two at `packages/core/src/native-protocol-routes.ts:50-51`, tried after `azure` and `bedrock` (`packages/core/src/models.ts:7049-7052`); any other prefix goes to the models.dev catalog (`packages/core/src/models.ts:7053-7055`), which throws for an id it does not have (`packages/core/src/models.ts:9806-9810`).
+The prefixes are `MODEL_VENDOR_ROUTES` plus `anthropic` and `claude` (`packages/core/src/models.ts:6807-6817`, `packages/core/src/models.ts:7027-7040`); `cohere`, `sap-ai-core`, `vertex-anthropic` and `watsonx` are the routes `packages/core/src/native-protocol-routes.ts:32-45` records, and `ollama` and `vertex` the two at `packages/core/src/native-protocol-routes.ts:50-51`, tried after `azure` and `bedrock` (`packages/core/src/models.ts:7049-7052`); any other prefix goes to the models.dev catalog (`packages/core/src/models.ts:7053-7055`), which throws for an id it does not have (`packages/core/src/models.ts:9811-9815`).
 
 </details>
 
@@ -109,7 +109,7 @@ export async function main(model = "openai:gpt-4o-mini") {
 
 <details><summary>Source</summary>
 
-`runAgent` infers a provider only for a string with a colon, and only when no `providers` are passed (`packages/core/src/framework.ts:2948-2954`). The contract check's message is `packages/core/src/agent-contract.ts:1006-1012`.
+`runAgent` infers a provider only for a string with a colon, and only when no `providers` are passed (`packages/core/src/framework.ts:2953-2959`). The contract check's message is `packages/core/src/agent-contract.ts:1006-1012`.
 
 </details>
 
@@ -142,7 +142,7 @@ Invalid model spec 'openai:'. Use 'vendor:model' (e.g. 'openai:gpt-4o-mini').
 
 <!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/help/troubleshooting/hl1/models-and-keys/what-you-see.ts missing-key -->
 ```text
-No API key for openai. Set OPENAI_API_KEY and run again. See https://docs.futureagi.com/help/troubleshooting/models-and-keys.html#no-api-key.
+No API key for openai. Set OPENAI_API_KEY and run again. See https://docs.futureagi.com/docs/omega/help/troubleshooting/models-and-keys#no-api-key.
 ```
 
 The message names the vendor and the variable to set, for every built-in vendor.
@@ -176,7 +176,7 @@ The variables are `packages/core/src/models.ts:6807-6817` and `packages/core/src
 
 <!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/help/troubleshooting/hl1/models-and-keys/what-you-see.ts refused-key -->
 ```text
-OpenAI refused the key (401: Incorrect API key provided. You can find your API key at https://platform.openai.com/account/api-keys). Set OPENAI_API_KEY to a valid key and run again. See https://docs.futureagi.com/help/troubleshooting/models-and-keys.html#the-model-provider-refused-the-key-401-or-403.
+OpenAI refused the key (401: Incorrect API key provided. You can find your API key at https://platform.openai.com/account/api-keys). Set OPENAI_API_KEY to a valid key and run again. See https://docs.futureagi.com/docs/omega/help/troubleshooting/models-and-keys#the-model-provider-refused-the-key-401-or-403.
 ```
 
 The message names the vendor, the status and the vendor's reason (120 characters at most, key shapes `[redacted]`). `omega run` prints it too; both add `Run with --debug for the full error.`
@@ -212,7 +212,7 @@ curl -s -o /dev/null -w "%{http_code}\n" https://generativelanguage.googleapis.c
 ```text
 $ omega run --spec agent.json --input "What is the capital of Portugal?" \
     --backend openai
-No API key for openai. Set OPENAI_API_KEY and run again. See https://docs.futureagi.com/help/troubleshooting/models-and-keys.html#no-api-key. Run with --debug for the full error.
+No API key for openai. Set OPENAI_API_KEY and run again. See https://docs.futureagi.com/docs/omega/help/troubleshooting/models-and-keys#no-api-key. Run with --debug for the full error.
 (exit status 1)
 ```
 
@@ -226,7 +226,7 @@ With `--debug`, the line has no hint, a second line says `No request was sent.`,
 
 <details><summary>Source</summary>
 
-The order and the message: `packages/cli/src/connect/backend.ts:1206-1269`. `omega run` prints the no-key line (`packages/cli/src/run-key-lines.ts`) and exits 1 (`packages/cli/src/cli-main.ts:1397-1404`).
+The order and the message: `packages/cli/src/connect/backend.ts:1225-1288`. `omega run` prints the no-key line (`packages/cli/src/run-key-lines.ts`) and exits 1 (`packages/cli/src/cli-main.ts:1401-1408`).
 
 </details>
 
@@ -258,7 +258,7 @@ ran helper (agent.json, model gateway) · to run it in Studio and see each step:
 
 <details><summary>Source</summary>
 
-`packages/cli/src/chat/backend-resolution.ts:105-107`, `packages/cli/src/chat/backend-resolution.ts:293-306`.
+`packages/cli/src/chat/backend-resolution.ts:109-111`, `packages/cli/src/chat/backend-resolution.ts:350-363`.
 
 </details>
 
@@ -311,7 +311,7 @@ omega chat: this directory is running REDUCED (directory trust), so commands and
 
 <details><summary>Source</summary>
 
-The choice and the notice: `packages/cli/src/chat/backend-resolution.ts:276-290`, `packages/cli/src/chat/backend-resolution.ts:158-166`, `packages/cli/src/chat/vertex-backend.ts:111-113`. The recall opt-in: `packages/cli/src/model-resolver.ts:170-187`. The recall notice, written before the first embedding request: `packages/cli/src/model-resolver.ts:199-209`, `packages/cli/src/model-resolver.ts:260-282`.
+The choice and the notice: `packages/cli/src/chat/backend-resolution.ts:321-347`, `packages/cli/src/chat/backend-resolution.ts:162-170`, `packages/cli/src/chat/vertex-backend.ts:111-113`. The recall opt-in: `packages/cli/src/model-resolver.ts:170-187`. The recall notice, written before the first embedding request: `packages/cli/src/model-resolver.ts:199-209`, `packages/cli/src/model-resolver.ts:260-282`.
 
 </details>
 
@@ -339,7 +339,7 @@ The `--backend` value is not a vendor, an alias, a built-in (`echo`, `gateway`, 
 
 <details><summary>Source</summary>
 
-The refusal, before any key is read: `packages/cli/src/backend-provider.ts:49-55`; the names it knows and the closest: `packages/cli/src/backend-name-refusal.ts:15-71`; exit code 2: `packages/cli/src/cli-main.ts:1402-1403`. The custom providers file: `packages/cli/src/chat/custom-providers/path.ts:4-10`. Omega's own route for a known vendor: `packages/cli/src/run-spec-file.ts:160-162`.
+The refusal, before any key is read: `packages/cli/src/backend-provider.ts:49-55`; the names it knows and the closest: `packages/cli/src/backend-name-refusal.ts:15-71`; exit code 2: `packages/cli/src/cli-main.ts:1406-1407`. The custom providers file: `packages/cli/src/chat/custom-providers/path.ts:4-10`. Omega's own route for a known vendor: `packages/cli/src/run-spec-file.ts:160-162`.
 
 </details>
 
@@ -368,7 +368,7 @@ ran helper (agent.json, model echo) · to run it in Studio and see each step: om
 
 <details><summary>Source</summary>
 
-`packages/cli/src/cli-main.ts:1392-1408`.
+`packages/cli/src/cli-main.ts:1396-1412`.
 
 </details>
 

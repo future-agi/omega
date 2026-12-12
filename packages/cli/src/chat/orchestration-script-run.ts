@@ -1015,5 +1015,5 @@ export async function startOrchestrationRun(input: StartOrchestrationRunInput): 
 
 function journalBindingMismatchMessage(detail: string): string {
   return "journal_binding_mismatch: Call run_orchestration_script without runId to start a new run. " +
-    `See docs/public-docs/chat/orchestration-script-runs.md#refusal-codes for recovery options. Details: ${detail}.`;
+    `See https://docs.futureagi.com/docs/omega/chat/orchestration-script-runs#refusal-codes for recovery options. Details: ${detail}.`;
 }

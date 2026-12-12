@@ -9,7 +9,7 @@ export async function main() {
   try {
     const rule = "Deploys need the staging smoke test first.";
     cli.run(["put", "--content", rule, "--workspace-id", "acme"]);
-    cli.run(["put", "--content", rule, "--importance", "0.8"]);
+    cli.run(["put", "--content", rule, "--importance", "0.8", "--scope", "workspace"]);
     cli.run(["put", "--content", rule, "--importance", "0.8", "--workspace-id", "acme"]);
     cli.run(["search", "--query", "staging smoke"]);
     cli.run(["search", "--query", "staging smoke", "--scope", "workspace"]);

@@ -25,7 +25,7 @@ export const ARMS: Record<string, Arm> = {
   "deny-high": [{ approval: "deny-high" }], // (2)
   preActionDeny: [{ preActionDeny: true }], // (3)
   syscallAudit: [{ syscallAudit: true }], // (4)
-  "budget, no prices": [{ spendBudget: { maxRunTokens: 1_000 } }], // (5)
+  "budget, no prices": [{ spendBudget: { maxRunUsd: 0.05, maxRunTokens: 1_000 } }], // (5)
   "budget, prices": [{ spendBudget: { maxRunTokens: 1_000 } }, { modelPriceTable: prices }],
   "budget, 20 tokens": [{ spendBudget: { maxRunTokens: 20 } }, { modelPriceTable: prices }]
 };

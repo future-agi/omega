@@ -208,9 +208,9 @@ export async function replaceSharedBlock(
 export async function main() {
   const dir = await mkdtemp(join(tmpdir(), "omega-erase-"));
   const file = join(dir, "memory.json");
-  await seedShop(new FileMemoryStore(file));
+  await seedShop(new FileMemoryStore(file, { writeGate: { redactPii: false } }));
 
-  const store = new FileMemoryStore(file);
+  const store = new FileMemoryStore(file, { writeGate: { redactPii: false } });
   const log = join(dir, "erasures.jsonl");
   const threadStore = new FileThreadStore({ directory: join(dir, "threads") });
   const registry = [{ orgId: "shop", userId: "alice", sessionId: "shop/alice/private" }];

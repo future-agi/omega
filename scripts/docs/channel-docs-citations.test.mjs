@@ -42,7 +42,7 @@ const CITES = [
   ["bot", "The saved sessions and the two flags", "packages/cli/src/gateway/gateway-turn-policy.ts:24-36", "export function gatewaySessionId("],
   ["bot", "Long polling, with no server of its own", "packages/gateway/src/adapters/telegram.ts:348", "export function createTelegramPoller("],
   ["bot", "Long polling, with no server of its own", "packages/gateway/src/adapters/telegram.ts:444-445", "const url = `https://api.telegram.org/bot${deps.botToken}/getUpdates"],
-  ["bot", "The backend chosen when none is named", "packages/cli/src/chat/backend-resolution.ts:298-311", "const houseFallback = "],
+  ["bot", "The backend chosen when none is named", "packages/cli/src/chat/backend-resolution.ts:355-368", "const houseFallback = "],
   ["bot", "Credential resolution and the separate project override", "packages/core/src/vertex-credentials.ts:3-18", "export const VERTEX_CREDENTIAL_ENV_KEYS = ["],
   ["bot", "Credential resolution and the separate project override", "packages/cli/src/chat/vertex-backend.ts:69-84", "const raw = resolveVertexCredentialsPath("],
   ["bot", "The stop:", "packages/cli/src/gateway/gateway-command.ts:171-177", "await new Promise<void>((resolve) => {"],
@@ -73,7 +73,7 @@ const CITES = [
   ["bot", "memory kept in each user's own directory", "examples/cookbook/64-telegram-dm-bot/index.test.mjs:97-106", "const dirs = Object.keys(restarted.userMemory)"],
   ["bot", "The failed connection", "packages/cli/src/gateway/gateway-command.ts:163-168", "const connected = await poller.start();"],
   ["cookbook", "The memory file's path", "packages/cli/src/chat/agent-runtime.ts:975", "return path.join(workspaceRoot, \".omega\", \"chat-memory.json\");"],
-  ["cookbook", "with its notice", "packages/cli/src/chat/backend-resolution.ts:298-311", "const houseFallback = "],
+  ["cookbook", "with its notice", "packages/cli/src/chat/backend-resolution.ts:355-368", "const houseFallback = "],
   ["cookbook", "merged into `--allow`", "packages/cli/src/gateway/gateway-config.ts:38", "const allowed = new Set<string>("],
   ["cookbook", "`getMe`, then the poll loop", "packages/gateway/src/adapters/telegram.ts:388-399", "async start(): Promise<boolean> {"],
   ["cookbook", "`getMe`, then the poll loop", "packages/gateway/src/adapters/telegram.ts:367-385", "const loop = async (): Promise<void> => {"],
@@ -114,7 +114,7 @@ const CITES = [
   ["cookbook", "a failed poll sleeps and retries with no output", "packages/gateway/src/adapters/telegram.ts:367-385", "const loop = async (): Promise<void> => {"],
   ["gateway", "the gate and `authorize` branches (", "packages/gateway/src/runner.ts:165-182", "if (options.gate !== undefined) {"],
   ["gateway", "the per-session queue (", "packages/gateway/src/runner.ts:193-200", "const prior = tails.get(sessionKey)"],
-  ["gateway", "The `\"session\"` preset recalls", "packages/core/src/framework.ts:7596-7598", "if (preset === \"session\") {"],
+  ["gateway", "The `\"session\"` preset recalls", "packages/core/src/framework.ts:7603-7605", "if (preset === \"session\") {"],
   ["gateway", "share the persisted salt (", "packages/gateway/src/fs-stores.ts:114-127", "export function gatewayPairingSalt("],
   ["gateway", "share the persisted salt (", "packages/gateway/src/fs-stores.ts:143-145", "export function createFsPairingStore("],
   ["gateway", "The files are", "packages/gateway/src/fs-stores.ts:67", "return jsonArrayPersistence<PairingRecord>(path.join(gatewayHomeDir(env), \"gateway-pairing.json\"))"],
@@ -145,7 +145,7 @@ const CITES = [
   ["gateway", "The Slack, Telegram, WhatsApp and Teams channels of `omega serve` send a reply's files with `sendReplyChunks`", "packages/agent-server/src/serve/mounts/channel-send.ts:397", "export async function sendReplyChunks("],
   ["gateway", "which gives a missing `sendFile` or a refusal that is not `retryable` a not-sent notice", "packages/agent-server/src/serve/mounts/channel-send.ts:449-502", "const attempt = async (file: OutboundFile"],
   ["gateway", "passes the Slack adapter's `sendFile` at", "packages/agent-server/src/channels/slack-handler.ts:912-914", "await sendReplyChunks({"],
-  ["gateway", "`@omega/agent-server` exports it at", "packages/agent-server/src/index.ts:13-16", "export {\ncreateSlackChannelHandler,"],
+  ["gateway", "`@omega/agent-server` exports it at", "packages/agent-server/src/index.ts:31-34", "export {\ncreateSlackChannelHandler,"],
   ["gateway", "the `omega serve` Slack channel is built on it", "packages/agent-server/src/serve/mounts/channels-slack.ts:203-205", "handler = createSlackChannelHandler({"],
   ["gateway", "The Teams adapter's `sendFile` calls `fileRefusal` at", "packages/gateway/src/adapters/teams.ts:288-291", "const refused = fileRefusal(file);"],
   ["gateway", "the Teams channel applies `teamsFileRefusal` at", "packages/agent-server/src/serve/mounts/channels-teams.ts:199", "const reply = notice ? inbox.recordNotice(item"],
@@ -206,7 +206,7 @@ for (const [page, fragment, cite, first] of CITES) {
 for (const [page, cites] of Object.entries(STALE)) {
   for (const cite of cites) {
     test(`${PAGES[page]} drops the stale range ${cite}`, () => {
-      assert.doesNotMatch(read(PAGES[page]), new RegExp(`/${cite.replace(/[.]/g, "\\.")}\``));
+      assert.equal(read(PAGES[page]).includes(`/${cite}\``), false);
     });
   }
 }

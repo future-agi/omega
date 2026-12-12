@@ -15,8 +15,8 @@ export const WORKFLOW_COMMANDS: FamilyCommandInventory = {
   family: "workflow",
   lines: [
   { usage: `omega workflow validate omega.workflow.json [--json]` },
-  { usage: `omega workflow run omega.workflow.json [--input "do the thing"] [--input-json '{"route":"fast"}'] [--stream] [--server http://127.0.0.1:8787] ${workflowRunStoreUsageFragment()} [--json]` },
-  { usage: `omega workflow eval omega.workflow.json --suite omega.workflow.eval.json [--record-run --save-suite --eval-store .omega/evals.json|.omega/evals.sqlite] [--trace-out .omega/traces/workflow-eval.json] [--repeats N] [--json]` },
+  { usage: `omega workflow run omega.workflow.json [--input "do the thing"] [--input-json '{"route":"fast"}'] [--spec omega.agent.json] [--provider <provider>] [--backend <vendor>] [--model <id>] [--base-url <url>] [--max-turns <n>] [--max-supersteps <n>] [--stream] [--server http://127.0.0.1:8787] ${workflowRunStoreUsageFragment()} [--json]` },
+  { usage: `omega workflow eval omega.workflow.json --suite omega.workflow.eval.json [--spec omega.agent.json] [--provider <provider>] [--backend <vendor>] [--model <id>] [--max-turns <n>] [--max-supersteps <n>] [--record-run --save-suite --eval-store .omega/evals.json|.omega/evals.sqlite] [--tag <tag>] [--author <id>] [--label <label>] [--force-new-version] [--trace-out .omega/traces/workflow-eval.json] [--repeats N] [--json]` },
   { usage: `omega workflow eval-compare <baselineWorkflowEvalRunId> <candidateWorkflowEvalRunId> [--eval-store .omega/evals.json|.omega/evals.sqlite] [--out workflow.eval-compare.json] [--fail-on-regression|--fail-on-critical] [--json]` },
   { usage: `omega workflow optimize --plan omega.workflow.optimize.json [--communication-profile communication.profile.json|--communication-policy latest] [--ship-cockpit-route-dispatch-plan release.scorecard.json] [--selected-workflow-out .omega/selected.workflow.json] [--trace-out .omega/traces/workflow-optimization.json] [--repeats N] [--json]` },
   { usage: `omega workflow adapt-communication --workflow-eval-result workflow.eval.json [--base-profile communication.profile.json] [--profile-out communication.profile.json] [--json]` },

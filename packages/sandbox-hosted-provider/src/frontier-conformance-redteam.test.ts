@@ -579,6 +579,17 @@ describe("3. Sub-Second Warm-Pool, Dirty Eviction, Rollback, CoW Snapshots & Exa
     expect(s2.storageCostUsd).toBe(0.26);
     expect(s2.totalCostUsd).toBe(0.58);
 
+    // 2 vCPU / 4 GiB active 1 hour ($0.096 CPU only) + paused 1 hour ($0.00)
+    const activePaused = new SandboxMeteringLedger("sbx-meter-2vcpu-4gib", { vcpu: 2, memoryGib: 4 });
+    activePaused.markBootSucceeded(1_700_000_000);
+    activePaused.pause(1_700_000_000 + 3600);
+    activePaused.terminate(1_700_000_000 + 7200);
+    const apSummary = activePaused.summary();
+    expect(apSummary.activeSeconds).toBe(3600);
+    expect(apSummary.pausedSeconds).toBe(3600);
+    expect(apSummary.computeCostUsd).toBe(0.096);
+    expect(apSummary.totalCostUsd).toBe(0.096);
+
     // Failed boot: ALWAYS $0.00
     const failed = new SandboxMeteringLedger("sbx-failed", { vcpu: 8, memoryGib: 16, gpu: "H100" });
     failed.markBootFailed();

@@ -1,4 +1,9 @@
 import { bindLiveTaskTreeTodoSource, createLiveTaskTreeTodoReader } from "./todo-feed.js";
+import {
+  recordEgressHostSource,
+  snapshotEgressHostEntries,
+  type EgressHostSource
+} from "../status-formatters.js";
 import { hasHiddenApprovalText } from "../terminal-text-sanitizer.js";
 import { withOutputTruncationNotice } from "../../output-truncation.js";
 import {
@@ -618,7 +623,7 @@ import {
 } from "../session-controls.js";
 import { createSessionSearchTool } from "../session-search.js"; import { formatTuiRecallSourcesLine, sessionSearchRecall } from "../session-search-recall-line.js";
 import { liveChatSessionRef, resolveLiveChatSessionRecordId } from "../session-switch.js";
-import { perTurnTraceSink } from "../turn-trace-sink.js";
+import { CHAT_TRACE_SINK_MAX_EVENTS, perTurnTraceSink } from "../turn-trace-sink.js";
 import {
   formatChatBackgroundMergeReceiptNotice,
   recordChatBackgroundMergeReceipt,
@@ -6318,6 +6323,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         // the transcript whenever a slash command drove the turn (`/plan`, `/delegate`), because a
         // command's output buffer IS the transcript — a second prompt whose keys never worked.
         const permissionModeForRun = () => permissionModeForChatRun(operatorState.permissionMode);
+        const sessionEgressHostSources = new Map<string, Set<EgressHostSource>>();
         const approveTool = makeChatApproveTool(
           { ...captureIo, stdout: { write: () => true } }, true, toolRuntime.mentionSandbox, false,
           () => operatorState.approvedCommandPrefixes,
@@ -6339,7 +6345,9 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           // assemblies cannot drift apart again.
           directoryTrustAutoApprovalGate({ workspaceRoot: options.workspaceRoot, env: options.io.env ?? process.env }),
           () => operatorState.browserAutonomy,
-          orchestrationRequestedThisTurn
+          orchestrationRequestedThisTurn,
+          undefined,
+          (host, kind) => { recordEgressHostSource(sessionEgressHostSources, host, kind); }
         );
         // GATE-CT-018 — the same wrapper the line-mode assembly adds, for the same reason: the
         // operator's Esc on a write overlay has to bind the FILE for the rest of the turn (submit()
@@ -6356,7 +6364,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         });
         // Ruling 116: a team member's tool has its tests run only after this gate asks once, as a call of it would; headless refuses.
         approveForgedToolTestsImpl = forgedToolTestApproval({ gate: (confirm) => makeChatApproveTool({ ...captureIo, confirm, stdout: { write: () => true } }, true, toolRuntime.mentionSandbox, false, () => operatorState.approvedCommandPrefixes, undefined, undefined, () => operatorState.permissionMode, () => { const rules = loadApprovalRules(options.workspaceRoot); return rules.chainOk ? rules.rules : []; }, directoryTrustAutoApprovalGate({ workspaceRoot: options.workspaceRoot, env: options.io.env ?? process.env }), () => operatorState.browserAutonomy, orchestrationRequestedThisTurn), ...(options.headless === true ? {} : { confirm: captureIo.confirm }) });
-        const trace = new InMemoryTraceSink();
+        const trace = new InMemoryTraceSink({ maxEvents: CHAT_TRACE_SINK_MAX_EVENTS });
         liveRuntimeTrace = trace;
         const runtimeUnbounded = providerDeadlinePolicy.providerOperationDeadline === "none";
         const omega = createChatOmegaRuntime({
@@ -7232,18 +7240,30 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           env: liveEnv,
           persistToUserConfig: options.io.provider === undefined
         });
+        const explicitMemoryStorePath = valueAfter(cfgArgs, "--memory-store");
+        const memoryScopedTuiTrajectories =
+          explicitMemoryStorePath !== undefined && rt.config.trajectdb?.storePath === undefined
+            ? path.join(path.dirname(path.resolve(options.workspaceRoot, explicitMemoryStorePath)), "trajectories.jsonl")
+            : undefined;
         const vitestIsolatedTuiTrajectories =
-          process.env["VITEST"] !== undefined
+          memoryScopedTuiTrajectories === undefined
+          && process.env["VITEST"] !== undefined
           && options.io.env?.["OMEGA_HOME"] === undefined
           && options.io.env?.["HOME"] === undefined
           && rt.config.trajectdb?.storePath === undefined
+          && userId === undefined
             ? path.join(options.workspaceRoot, ".omega", "trajectories.jsonl")
             : undefined;
         liveTrajectDb = createTrajectDbBridge({
           workspaceRoot: options.workspaceRoot,
           env: liveEnv,
+          ...(userId !== undefined ? { userId } : {}),
           ...(rt.config.trajectdb !== undefined ? { config: rt.config.trajectdb } : {}),
-          ...(vitestIsolatedTuiTrajectories !== undefined ? { storePath: vitestIsolatedTuiTrajectories } : {}),
+          ...(memoryScopedTuiTrajectories !== undefined
+            ? { storePath: memoryScopedTuiTrajectories }
+            : vitestIsolatedTuiTrajectories !== undefined
+              ? { storePath: vitestIsolatedTuiTrajectories }
+              : {}),
           persistConfig: options.io.provider === undefined
         });
         if (
@@ -7281,6 +7301,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           getMcpServers: liveMcpServerConfig, getMcpDiagnostics: liveMcpDiagnostics,
           getMcpSmartRouting: liveMcpSmartRoutingFn,
           verifyTree: liveVerifyTree,
+          getEgressHosts: () => [...sessionEgressHostSources.keys()].sort(),
+          getEgressHostEntries: () => snapshotEgressHostEntries(sessionEgressHostSources),
           trajectDb: liveTrajectDb,
           livingMemory: liveLivingMemory,
           mentionSandbox: toolRuntime.mentionSandbox, memory, operatorState,
@@ -11512,8 +11534,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                 },
               });
             }
-            if (liveRuntimeTrace !== undefined && liveRuntimeTrace.events.length > 2_000) {
-              liveRuntimeTrace.events.splice(0, liveRuntimeTrace.events.length - 2_000);
+            if (liveRuntimeTrace !== undefined && liveRuntimeTrace.events.length > CHAT_TRACE_SINK_MAX_EVENTS) {
+              liveRuntimeTrace.events.splice(0, liveRuntimeTrace.events.length - CHAT_TRACE_SINK_MAX_EVENTS);
             }
             h.onStreamEnd();
             // W2-01 — decided HERE (synchronous ledger arithmetic) but acted on after the frame.

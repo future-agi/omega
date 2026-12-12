@@ -10,7 +10,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 import { readdirSync, readFileSync } from "node:fs";
-import { discoverNodeBridge, NODE_BRIDGE_SDKS } from "./foreign-sources.js";
+import { discoverNodeBridge, importedLangGraphBridge, NODE_BRIDGE_SDKS } from "./foreign-sources.js";
 
 const BUNDLE = fileURLToPath(new URL("../../../cli/dist-bundle/", import.meta.url));
 const dirs: string[] = [];
@@ -40,9 +40,11 @@ function bundleIsWhole(): boolean {
 }
 
 describe("omega serve from the installed bundle in a chat folder", () => {
-  it("the bundle is the installed package: it carries no Node bridge runtime", () => {
+  it("the bundle ships the Node bridge runtime under node_runtime/", () => {
     expect(existsSync(path.join(BUNDLE, "omega.mjs")), "build the bundle first: node packages/cli/scripts/bundle.mjs").toBe(true);
-    expect(existsSync(path.join(BUNDLE, "@omega", "studio-adapter-bridge", "dist", "node_runtime", "runtime.mjs"))).toBe(false);
+    expect(existsSync(path.join(BUNDLE, "node_runtime", "runtime.mjs"))).toBe(true);
+    expect(existsSync(path.join(BUNDLE, "node_runtime", "registry.mjs"))).toBe(true);
+    expect(existsSync(path.join(BUNDLE, "node_runtime", "adapters", "langgraph-js.js"))).toBe(true);
   });
 
   it("starts and prints its Studio URL", { timeout: 120_000 }, async () => {
@@ -146,23 +148,12 @@ describe("omega serve from the installed bundle in a chat folder", () => {
     expect(discoverNodeBridge(folder)?.id).toBe("node-discovery");
   });
 
-  it("serve from the bundle in a Node agent project refuses with that envelope's words, and names no absolute path", { timeout: 120_000 }, async () => {
+  it("resolves a LangGraph JS project against the real built CLI bundle without missing-runtime error", () => {
     expect(bundleIsWhole(), "build the bundle again: node packages/cli/scripts/bundle.mjs stopped before it wrote package.json").toBe(true);
-    const folder = chatFolder();
-    writeFileSync(path.join(folder, "package.json"), JSON.stringify({ name: "agent", dependencies: { "@langchain/langgraph": "^1.0.0" } }));
-    const home = mkdtempSync(path.join(tmpdir(), "omega-chat-home-")); dirs.push(home);
-    const child = spawn(process.execPath, [path.join(BUNDLE, "omega.mjs"), "serve", "--port", "0", "--token-file", ".omega/serve/token", "--create-token-file"], {
-      cwd: folder, stdio: ["ignore", "pipe", "pipe"],
-      env: { PATH: process.env["PATH"] ?? "", HOME: home, OMEGA_NO_UPDATE_CHECK: "1", OMEGA_OFFLINE: "1", OMEGA_FI_TRACING: "off" }
-    });
-    let out = "";
-    child.stdout.on("data", (chunk: Buffer) => { out += chunk.toString(); });
-    child.stderr.on("data", (chunk: Buffer) => { out += chunk.toString(); });
-    const code = await new Promise<number | null>((resolve) => child.on("exit", (exit) => resolve(exit)));
-    expect(code, out).toBe(1);
-    expect(out).toContain("./package.json depends on @langchain/langgraph, so ./hello.js is served through the Node bridge");
-    expect(out).toContain("omega.agent.json");
-    expect(out).not.toContain(folder);
-    expect(out).not.toContain(home);
+    const fixture = fileURLToPath(new URL("../../../agent-server/fixtures/langgraph-js-two-node", import.meta.url));
+    const imported = importedLangGraphBridge(fixture, [{ format: "langgraph", path: "./langgraph.json" }], "throw", undefined, [], BUNDLE);
+    expect(imported?.selection).toMatchObject({ config: "./langgraph.json", module: "./src/agent.ts", export: "graph", id: "agent" });
+    expect(imported?.bridge.argv[0]).toBe("node");
+    expect(imported?.bridge.argv[1]).toBe(path.join(BUNDLE, "node_runtime", "runtime.mjs"));
   });
 });

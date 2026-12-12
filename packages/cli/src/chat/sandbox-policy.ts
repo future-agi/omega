@@ -49,10 +49,15 @@ function chatOmegaVaultPaths(
   const home = os.homedir();
   if (home !== "") {
     addIfOutsideWorkspace(path.join(home, ".omega"));
+    addIfOutsideWorkspace(path.join(home, ".config", "omega"));
   }
   const omegaHome = env["OMEGA_HOME"]?.trim();
   if (omegaHome !== undefined && omegaHome.length > 0) {
     addIfOutsideWorkspace(omegaHome);
+  }
+  const xdgConfigHome = env["XDG_CONFIG_HOME"]?.trim();
+  if (xdgConfigHome !== undefined && xdgConfigHome.length > 0) {
+    addIfOutsideWorkspace(path.join(xdgConfigHome, "omega"));
   }
   return [...paths];
 }

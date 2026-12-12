@@ -144,7 +144,7 @@ The asker and the resolver are specs with `tools: []`, so each is offered no too
 
 <details><summary>Source</summary>
 
-`waitStep` is at `packages/core/src/framework.ts:4233`, and `executeWaitNode` at `packages/core/src/workflow.ts:3926-3975`. The resume value is looked up under the resume key, then the node id, at `packages/core/src/workflow.ts:4157-4166`. The agent specs are at `examples/cookbook/38-wait-for-customer-reply/index.mjs:46-51`.
+`waitStep` is at `packages/core/src/framework.ts:4238`, and `executeWaitNode` at `packages/core/src/workflow.ts:3926-3975`. The resume value is looked up under the resume key, then the node id, at `packages/core/src/workflow.ts:4157-4166`. The agent specs are at `examples/cookbook/38-wait-for-customer-reply/index.mjs:46-51`.
 
 </details>
 
@@ -208,7 +208,7 @@ The status check gives the clearest refusal of a second delivery. Without it, `w
 
 <details><summary>Source</summary>
 
-`workflowRunCheckpoint` is at `packages/core/src/workflow-runs.ts:551-575`, with the refusal at `packages/core/src/workflow-runs.ts:553-555`. `resume` is at `packages/core/src/workflow.ts:1010`, and the lineage summary at `packages/core/src/workflow-run-lineage.ts:194`. The CLI's approve command runs the same steps at `packages/cli/src/cli-main.ts:4921-4957`.
+`workflowRunCheckpoint` is at `packages/core/src/workflow-runs.ts:551-575`, with the refusal at `packages/core/src/workflow-runs.ts:553-555`. `resume` is at `packages/core/src/workflow.ts:1010`, and the lineage summary at `packages/core/src/workflow-run-lineage.ts:194`. The CLI's approve command runs the same steps at `packages/cli/src/cli-main.ts:4926-4962`.
 
 </details>
 

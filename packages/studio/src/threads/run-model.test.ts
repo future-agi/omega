@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import * as core from "@omega/core";
 import { functionModel } from "@omega/core/testing";
 import { StudioClient, StudioClientError } from "@omega/studio-protocol";
+import { StudioSessionKeys } from "../keys/session-keys.js";
 import { loadStudioProject } from "../project/entry-loader.js";
 import { discoverStudioProject } from "../project/manifest.js";
 import { startStudioServer } from "../server.js";
@@ -21,7 +22,7 @@ afterEach(async () => {
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
 });
 
-async function serve() {
+async function serve(options: { sessionKeys?: StudioSessionKeys } = {}) {
   const dir = await mkdtemp(path.join(tmpdir(), "studio-run-model-"));
   cleanups.push(() => rm(dir, { recursive: true, force: true }));
   const { project, modules } = await loadStudioProject(discoverStudioProject(FIXTURE));
@@ -30,7 +31,7 @@ async function serve() {
   app.runtime.providers.register(alternative);
   const store = await StudioDevStore.open({ location: path.join(dir, "studio.sqlite") });
   const token = "studio_run_model_test_000000000000000000000";
-  const server = await startStudioServer({ project, devStore: store, token });
+  const server = await startStudioServer({ project, devStore: store, token, ...(options.sessionKeys ? { sessionKeys: options.sessionKeys } : {}) });
   cleanups.push(() => store.close(), () => server.close());
   return { api: new StudioClient({ baseUrl: server.url, token }), store, alternative, app };
 }
@@ -160,5 +161,96 @@ describe("Studio run model selection", { timeout: 30_000 }, () => {
     const { api } = await serve();
     const error = await refusal(api.run({ entry: "support", input: "hello", metadata: { studioModel: { effective: ALTERNATIVE, source: "run", agentId: "support" } } }));
     expect([error.status, error.code]).toEqual([400, "invalid_run"]);
+  });
+
+  it("OME-1553: switching an echo entry's thread to an unregistered vendor:model uses assertStudioModel's echo branch and lazily registers the provider in executor.ts", async () => {
+    const VENDOR_MODEL = "openrouter:openai/gpt-4o-mini";
+    const TEST_ENV_KEY = "test-placeholder-openrouter-key-1553";
+    // First prove that without a vendor key, assertStudioModel refuses the unregistered vendor:model.
+    {
+      const { api, app } = await serve({ sessionKeys: new StudioSessionKeys({ env: {}, oneKeyRoute: false }) });
+      app.runtime.providers.register(
+        functionModel({ id: "echo", stream: true, respond: (req) => ({ content: `Echo: ${String(req.messages.at(-1)?.content ?? "")}` }) })
+      );
+      const agent = app.getAgent("support");
+      const prevModel = agent.model;
+      (agent as { model: string }).model = "echo";
+      try {
+        expect(app.runtime.providers.has(VENDOR_MODEL)).toBe(false);
+        const thread = await api.createThread({ entryId: "support" });
+        const refused = await refusal(api.updateThread(thread.id, { model: VENDOR_MODEL }));
+        expect([refused.status, refused.code]).toEqual([400, "model_unknown"]);
+      } finally {
+        (agent as { model: string }).model = prevModel;
+      }
+    }
+
+    // Now supply a real StudioSessionKeys backed by env OPENROUTER_API_KEY, WITHOUT pre-registering VENDOR_MODEL.
+    vi.stubEnv("OPENROUTER_API_KEY", TEST_ENV_KEY);
+    cleanups.push(() => vi.unstubAllEnvs());
+    const originalFetch = globalThis.fetch.bind(globalThis);
+    let vendorFetchCalls = 0;
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+      if (url.includes("openrouter.ai")) {
+        vendorFetchCalls += 1;
+        const bodyText = typeof init?.body === "string" ? init.body : "";
+        const wantsStream = bodyText.includes('"stream":true');
+        if (wantsStream) {
+          const sse = [
+            `data: ${JSON.stringify({ id: "chatcmpl-1553", object: "chat.completion.chunk", choices: [{ index: 0, delta: { role: "assistant", content: "REAL_VENDOR_TURN_OK" }, finish_reason: null }] })}\n\n`,
+            `data: ${JSON.stringify({ id: "chatcmpl-1553", object: "chat.completion.chunk", choices: [{ index: 0, delta: {}, finish_reason: "stop" }] })}\n\n`,
+            "data: [DONE]\n\n"
+          ].join("");
+          return new Response(sse, { status: 200, headers: { "content-type": "text/event-stream" } });
+        }
+        return new Response(JSON.stringify({
+          id: "chatcmpl-1553",
+          object: "chat.completion",
+          choices: [{ index: 0, message: { role: "assistant", content: "REAL_VENDOR_TURN_OK" }, finish_reason: "stop" }],
+          usage: { prompt_tokens: 5, completion_tokens: 3, total_tokens: 8 }
+        }), { status: 200, headers: { "content-type": "application/json" } });
+      }
+      return originalFetch(input, init);
+    });
+
+    const { api, store, app } = await serve({
+      sessionKeys: new StudioSessionKeys({ env: { OPENROUTER_API_KEY: TEST_ENV_KEY }, oneKeyRoute: false })
+    });
+    app.runtime.providers.register(
+      functionModel({ id: "echo", stream: true, respond: (req) => ({ content: `Echo: ${String(req.messages.at(-1)?.content ?? "")}` }) })
+    );
+    const agent = app.getAgent("support");
+    const prevModel = agent.model;
+    (agent as { model: string }).model = "echo";
+    try {
+      // Vendor provider MUST NOT be pre-registered before the switch or run.
+      expect(app.runtime.providers.has(VENDOR_MODEL)).toBe(false);
+
+      const thread = await api.createThread({ entryId: "support" });
+      const echoTurn = await accepted(api.runOnThread(thread.id, { input: "ping" }));
+      expect(String(echoTurn.output)).toContain("Echo:");
+      expect(app.runtime.providers.has(VENDOR_MODEL)).toBe(false);
+
+      // Switch thread model via PATCH /studio/v1/threads/:id; assertStudioModel takes the echo + sessionKeys branch.
+      await api.updateThread(thread.id, { model: VENDOR_MODEL });
+      const fetched = await api.getThread(thread.id);
+      expect((fetched as { model?: string }).model).toBe(VENDOR_MODEL);
+      expect(app.runtime.providers.has(VENDOR_MODEL)).toBe(false);
+
+      // Executing the next turn freezes metadata.studioModel.effective and lazily registers VENDOR_MODEL in executor.ts.
+      const realTurn = await accepted(api.runOnThread(thread.id, { input: "say hello for real" }));
+      expect(realTurn.status).toBe("succeeded");
+      expect(realTurn.output).toBe("REAL_VENDOR_TURN_OK");
+      expect(realTurn.model).toMatchObject({ effective: VENDOR_MODEL, source: "thread" });
+      expect(store.index.get(realTurn.id)?.input.metadata?.studioModel).toMatchObject({
+        effective: VENDOR_MODEL,
+        source: "thread"
+      });
+      expect(app.runtime.providers.has(VENDOR_MODEL)).toBe(true);
+      expect(vendorFetchCalls).toBe(1);
+    } finally {
+      (agent as { model: string }).model = prevModel;
+    }
   });
 });

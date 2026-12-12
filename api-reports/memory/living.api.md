@@ -694,14 +694,17 @@ interface DreamMetrics {
     readonly conflictsFlagged: number;
     // (undocumented)
     readonly conflictsResolved: number;
-    // (undocumented)
     readonly costUsd: number;
     // (undocumented)
     readonly decayedEvicted: number;
     // (undocumented)
+    readonly duplicatesPruned?: number;
+    // (undocumented)
     readonly echoesDemoted: number;
     // (undocumented)
     readonly episodesMerged: number;
+    readonly estimatedCostUsd?: number;
+    readonly estimatedTokens?: number;
     // (undocumented)
     readonly eventLogCompacted: number;
     // (undocumented)
@@ -714,25 +717,24 @@ interface DreamMetrics {
     readonly reweightedRecords: number;
     // (undocumented)
     readonly tokensReclaimed: number;
-    // (undocumented)
     readonly tokensUsed: number;
 }
 
 // @public
 interface DreamPhaseSummary {
-    // (undocumented)
     readonly costUsd: number;
     // (undocumented)
     readonly detail: string;
     // (undocumented)
     readonly durationMs: number;
+    readonly estimatedCostUsd?: number;
+    readonly estimatedTokens?: number;
     // (undocumented)
     readonly name: string;
     // (undocumented)
     readonly phase: 1 | 2 | 3 | 4;
     // (undocumented)
     readonly status: "completed" | "budget_capped" | "skipped";
-    // (undocumented)
     readonly tokensUsed: number;
 }
 
@@ -2159,6 +2161,7 @@ interface MemoryStore {
 // @public
 interface MemoryStoreMutationOptions {
     readonly actor?: MemoryOperationActor;
+    readonly deduplicate?: boolean;
     readonly redactContent?: boolean;
 }
 

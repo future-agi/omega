@@ -147,7 +147,7 @@ export async function main(question = "What do a widget and two gadgets cost wit
 
 <details><summary>Source</summary>
 
-`defineTeam` builds the nodes, with `handoff: "previous"` each agent's `inputFrom` of the previous agent's content, and the edges, and keeps its agents beside the returned graph (`packages/core/src/framework.ts:3740-3798`). `app.runWorkflow` reads those agents back (`packages/core/src/framework.ts:5502-5507`) and registers their tools and the tools of `options.agents` (`packages/core/src/framework.ts:2385-2387`). `tools: []` on an agent step (`packages/core/src/workflow.ts:2648-2656`). A failed step ends the run once its superstep settles (`packages/core/src/workflow.ts:1720-1739`).
+`defineTeam` builds the nodes, with `handoff: "previous"` each agent's `inputFrom` of the previous agent's content, and the edges, and keeps its agents beside the returned graph (`packages/core/src/framework.ts:3745-3803`). `app.runWorkflow` reads those agents back (`packages/core/src/framework.ts:5507-5512`) and registers their tools and the tools of `options.agents` (`packages/core/src/framework.ts:2387-2389`). `tools: []` on an agent step (`packages/core/src/workflow.ts:2648-2656`). A failed step ends the run once its superstep settles (`packages/core/src/workflow.ts:1720-1739`).
 
 </details>
 
@@ -192,7 +192,7 @@ node --import tsx examples/docs/how-to/multi-agent/hma1/plan-solve-verify.ts
 
 <details><summary>Source</summary>
 
-A step's `input` template is filled from the workflow state (`packages/core/src/workflow.ts:3672-3674`). `defineTeam` stores its protocol with the graph (`packages/core/src/framework.ts:3750-3753`, `packages/core/src/framework.ts:3792`).
+A step's `input` template is filled from the workflow state (`packages/core/src/workflow.ts:3672-3674`). `defineTeam` stores its protocol with the graph (`packages/core/src/framework.ts:3755-3758`, `packages/core/src/framework.ts:3797`).
 
 </details>
 

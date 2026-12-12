@@ -4017,7 +4017,7 @@ function executeApprovalNode(
   // A rejected required gate stops the run unless the workflow routes on the decision; an expiry takes the
   // author's onExpire value as before.
   if (!decision.approved && required && !branches && expiredAt === undefined) {
-    throw markCoreRefusal(new WorkflowApprovalRejectedError(approvalId, decision.reason), refusalRecord({ kind: "policy", code: "WORKFLOW_APPROVAL_REJECTED", cause: `The required approval ${approvalId} was rejected, so the run stops at this step.`, next: `Ask the approver to approve ${approvalId} and resume the run, or add a branch edge that routes on the decision.`, docs: "docs/public-docs/reference/refusals.md#workflow_approval_rejected" }));
+    throw markCoreRefusal(new WorkflowApprovalRejectedError(approvalId, decision.reason), refusalRecord({ kind: "policy", code: "WORKFLOW_APPROVAL_REJECTED", cause: `The required approval ${approvalId} was rejected, so the run stops at this step.`, next: `Ask the approver to approve ${approvalId} and resume the run, or add a branch edge that routes on the decision.`, docs: "https://docs.futureagi.com/docs/omega/reference/refusals#workflow_approval_rejected" }));
   }
   const output: JsonObject = {
     kind: "approval",

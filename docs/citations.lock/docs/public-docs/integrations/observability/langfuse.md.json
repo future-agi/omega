@@ -3,13 +3,13 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/integrations/observability/langfuse.md": {
-      "packages/core/src/default-trace-sink.ts:160-193": [{ "text": "export function resolveDefaultTraceSinkDetail(", "sha": "07fe2bc31083" }],
+      "packages/core/src/default-trace-sink.ts:229-267": [{ "text": "export function resolveDefaultTraceSinkDetail(", "sha": "581c124c645c" }],
       "packages/core/src/otel-attribute-allowlist.ts:34-44": [{ "text": "export const OTEL_SPAN_ATTRIBUTE_ALLOWLIST: ReadonlySet<string> = new Set([", "sha": "f978f53cab21" }],
       "packages/core/src/otel-egress.ts:1071-1095": [{ "text": "export function resolveOtelEgressFromEnv(", "sha": "8d498e96f076" }],
       "packages/core/src/otel-egress.ts:385-388": [{ "text": "export function resolveTracesUrl(endpoint: string): string {", "sha": "25b22bac4da9" }],
       "packages/core/src/otel-egress.ts:784": [{ "text": "this.samplingDecisions.clear();", "sha": "9bbcb47a4988" }],
       "packages/core/src/otel-egress.ts:980-999": [{ "text": "export function parseOtlpHeaders(raw: string | undefined): Record<string, string> {", "sha": "26d71f82a6ac" }, { "text": "export function parseOtlpHeaders(raw: string | undefined): Record<string, string> {", "sha": "26d71f82a6ac" }],
-      "packages/core/src/runtime.ts:2367-2369": [{ "text": "/** The resolved `adversarialVerify` option; see {@link OmegaRuntimeOptions.adversarialVerify}. */", "sha": "2206f93ce9e1" }]
+      "packages/core/src/runtime.ts:2373-2375": [{ "text": "/** The resolved `adversarialVerify` option; see {@link OmegaRuntimeOptions.adversarialVerify}. */", "sha": "2206f93ce9e1" }]
     }
   }
 }

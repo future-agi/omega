@@ -137,13 +137,42 @@ function unit() {
 }
 
 describe("write guard unit", () => {
-  const confirmed = [msg("user", "Please cancel my booking"), msg("assistant", "I will call cancel_booking for your booking. Shall I proceed?"), msg("user", "yes")];
+  const confirmed = [msg("user", "Please cancel my booking"), msg("assistant", "I will call cancel_booking for booking B-100. Shall I proceed?"), msg("user", "yes")];
   const looked = (u: ReturnType<typeof unit>) => u.by("lookup_bookings").execute({}, ctx);
 
-  it("executes after a lookup, an enumeration naming the tool and a later user message", async () => {
+  it("executes after a lookup, an enumeration naming the tool and target, and an affirmative user reply", async () => {
     const u = unit(); u.see(confirmed); await looked(u);
     expect(await u.by("cancel_booking").execute({ booking_id: "B-100" }, ctx)).toBe("cancelled");
     expect(u.guard.report()).toMatchObject({ provenanceRefusals: 0, confirmRefusals: 0 });
+  });
+
+  it("refuses when confirmation omits the target id, names a different target, or receives a negative user reply", async () => {
+    const u = unit();
+    u.see([
+      { role: "tool", content: JSON.stringify({ booking_id: "B-100" }), toolCallId: "t1" },
+      { role: "tool", content: JSON.stringify({ booking_id: "B-200" }), toolCallId: "t2" },
+      msg("user", "Please cancel my booking"),
+      msg("assistant", "I will call cancel_booking for your booking. Shall I proceed?"),
+      msg("user", "yes")
+    ]);
+    await expect(u.by("cancel_booking").execute({ booking_id: "B-100" }, ctx)).rejects.toThrow(/^Refused:/);
+    // Confirming B-100 must NOT authorize mutating B-200.
+    u.see([
+      { role: "tool", content: JSON.stringify({ booking_id: "B-100" }), toolCallId: "t1" },
+      { role: "tool", content: JSON.stringify({ booking_id: "B-200" }), toolCallId: "t2" },
+      msg("user", "Cancel B-100"),
+      msg("assistant", "I will call cancel_booking for booking B-100. Shall I proceed?"),
+      msg("user", "yes")
+    ]);
+    await expect(u.by("cancel_booking").execute({ booking_id: "B-200" }, ctx)).rejects.toThrow(/^Refused:/);
+    // Negative reply after naming both tool and target must be refused.
+    u.see([
+      { role: "tool", content: JSON.stringify({ booking_id: "B-100" }), toolCallId: "t1" },
+      msg("assistant", "I will call cancel_booking for booking B-100. Shall I proceed?"),
+      msg("user", "No, do not cancel it")
+    ]);
+    await expect(u.by("cancel_booking").execute({ booking_id: "B-100" }, ctx)).rejects.toThrow(/^Refused:/);
+    expect(u.guard.report().confirmRefusals).toBe(3);
   });
 
   it("refuses when the enumeration names a different tool or no user message follows it", async () => {
@@ -167,7 +196,12 @@ describe("write guard unit", () => {
 
   it("counts tool results already in the conversation (an earlier turn's lookup)", async () => {
     const u = unit();
-    u.see([...confirmed, { role: "tool", content: JSON.stringify({ booking_id: "B-555" }), toolCallId: "x" }]);
+    u.see([
+      { role: "tool", content: JSON.stringify({ booking_id: "B-555" }), toolCallId: "x" },
+      msg("user", "Please cancel my booking"),
+      msg("assistant", "I will call cancel_booking for booking B-555. Shall I proceed?"),
+      msg("user", "yes")
+    ]);
     expect(await u.by("cancel_booking").execute({ booking_id: "B-555" }, ctx)).toBe("cancelled");
   });
 

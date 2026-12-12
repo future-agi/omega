@@ -5,10 +5,10 @@
     "docs/public-docs/tutorials/document-qa.md": {
       "packages/core/src/contexts.ts:179-184": [{ "text": "export async function assembleContextPack(request: ContextAssemblyRequest): Promise<ContextPack> {", "sha": "17c5cc12f6df" }],
       "packages/core/src/contexts.ts:213-253": [{ "text": "const searchLimit = () => {", "sha": "e3297f3e799b" }],
-      "packages/core/src/runtime.ts:10228-10230": [{ "text": "let generated: Promise<ModelResponse>; admitModelDispatch?.();", "sha": "e057dda0d64a" }],
-      "packages/core/src/runtime.ts:9266-9268": [{ "text": "}));", "sha": "1d045e9e7b3f" }],
-      "packages/core/src/runtime.ts:9302": [{ "text": "curiosityNextTurnHint = observed.hint;", "sha": "04e3b2ff8244" }],
-      "packages/core/src/runtime.ts:9377-9379": [{ "text": "relevantTools: (agent.tools?.length ?? 0) > 0 ? 0.4 : 0.2,", "sha": "c95c4389e60e" }],
+      "packages/core/src/runtime.ts:10250-10252": [{ "text": "let generated: Promise<ModelResponse>; admitModelDispatch?.();", "sha": "e057dda0d64a" }],
+      "packages/core/src/runtime.ts:9288-9290": [{ "text": "}));", "sha": "1d045e9e7b3f" }],
+      "packages/core/src/runtime.ts:9324": [{ "text": "curiosityNextTurnHint = observed.hint;", "sha": "04e3b2ff8244" }],
+      "packages/core/src/runtime.ts:9399-9401": [{ "text": "relevantTools: (agent.tools?.length ?? 0) > 0 ? 0.4 : 0.2,", "sha": "c95c4389e60e" }],
       "packages/core/src/types.ts:1673-1700": [{ "text": "/** Who and what a run is for: its ids, its agent, and the caller's identity and metadata. */", "sha": "b5095982d87b" }],
       "packages/memory/src/backends/memory-sqlite-vector.ts:260-280": [{ "text": "async delete(id: string, opts?: MemoryDeleteOptions): Promise<boolean> {", "sha": "98eca5d49000" }],
       "packages/memory/src/backends/memory-sqlite-vector.ts:345-382": [{ "text": "async indexVectors(): Promise<number> {", "sha": "43825b6c2afc" }],
@@ -27,14 +27,14 @@
       "packages/memory/src/memory-explain-arithmetic.ts:83-85": [{ "text": "if (signals.embeddingScore !== undefined) {", "sha": "6c1614a027eb" }],
       "packages/memory/src/memory-explain.ts:195-256": [{ "text": "export async function explainMemoryRecall(", "sha": "2a203a767a2e" }],
       "packages/memory/src/memory-lexical-default.ts:136": [{ "text": "export const DEFAULT_MEMORY_LEXICAL_LEG = false;", "sha": "124a065e9911" }],
-      "packages/memory/src/stores/memory.ts:12449-12475": [{ "text": "}", "sha": "73882e1f5a42" }],
-      "packages/memory/src/stores/memory.ts:12548-12554": [{ "text": "return scored;", "sha": "efb703e5920d" }],
-      "packages/memory/src/stores/memory.ts:12955-12960": [{ "text": "const ids = admissionQueryView(query), fields = [", "sha": "1f9a2ed457e7" }],
-      "packages/memory/src/stores/memory.ts:15739-15742": [{ "text": "memoryDeleteAuditEntry,", "sha": "63b9fc745992" }],
-      "packages/memory/src/stores/memory.ts:4275-4285": [{ "text": "}, signal === undefined ? {} : { signal }), pickQuery === query ? undefined : query.limit);", "sha": "9222afac416a" }],
-      "packages/memory/src/stores/memory.ts:4323-4357": [{ "text": "* loss it produced the worst possible pairing, measured:", "sha": "2de2e1d916d8" }],
-      "packages/memory/src/stores/memory.ts:5699-5706": [{ "text": "function buildLegacyContextPack(results: MemorySearchResult[], options: ContextPackOptions = {}): ContextPack {", "sha": "79cb4169bed2" }],
-      "packages/memory/src/stores/memory.ts:6009-6027": [{ "text": "if (first === undefined) {", "sha": "460287e94abc" }]
+      "packages/memory/src/stores/memory.ts:12530-12556": [{ "text": "}", "sha": "73882e1f5a42" }],
+      "packages/memory/src/stores/memory.ts:12629-12635": [{ "text": "return scored;", "sha": "efb703e5920d" }],
+      "packages/memory/src/stores/memory.ts:13036-13041": [{ "text": "const ids = admissionQueryView(query), fields = [", "sha": "1f9a2ed457e7" }],
+      "packages/memory/src/stores/memory.ts:15883-15886": [{ "text": "memoryDeleteAuditEntry,", "sha": "63b9fc745992" }],
+      "packages/memory/src/stores/memory.ts:4327-4337": [{ "text": "}, signal === undefined ? {} : { signal }), pickQuery === query ? undefined : query.limit);", "sha": "9222afac416a" }],
+      "packages/memory/src/stores/memory.ts:4375-4409": [{ "text": "* loss it produced the worst possible pairing, measured:", "sha": "2de2e1d916d8" }],
+      "packages/memory/src/stores/memory.ts:5751-5758": [{ "text": "function buildLegacyContextPack(results: MemorySearchResult[], options: ContextPackOptions = {}): ContextPack {", "sha": "79cb4169bed2" }],
+      "packages/memory/src/stores/memory.ts:6061-6079": [{ "text": "if (first === undefined) {", "sha": "460287e94abc" }]
     }
   }
 }

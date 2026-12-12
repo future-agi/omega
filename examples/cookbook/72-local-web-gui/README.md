@@ -116,7 +116,7 @@ The recipe's endpoint is [`startFakeOpenAIServer`](../../../docs/public-docs/ref
 
 <details><summary>Source</summary>
 
-The gateway backend and its variables (`packages/cli/src/web-command.ts:187-194`, `packages/core/src/framework.ts:4303-4328`).
+The gateway backend and its variables (`packages/cli/src/web-command.ts:187-194`, `packages/core/src/framework.ts:4308-4333`).
 
 </details>
 
@@ -127,10 +127,11 @@ The gateway backend and its variables (`packages/cli/src/web-command.ts:187-194`
  */
 export async function signIn(web) {
   const reply = await call(web, { path: web.launchPath });
-  const cookie = String(reply.headers["set-cookie"] ?? "").split(";")[0];
+  const setCookie = String(reply.headers["set-cookie"] ?? ""), cookie = setCookie.split(";")[0];
   if (reply.status !== 303 || cookie === "") throw new Error(`sign-in was refused: ${reply.status} ${reply.text}`);
   web.cookie = cookie;
-  return { status: reply.status, location: reply.headers.location, setCookie: String(reply.headers["set-cookie"]) };
+  web.apiPrefix = /;\s*Path=(\/api\/s\/[A-Za-z0-9_-]+)\//i.exec(setCookie)?.[1] ?? "/api";
+  return { status: reply.status, location: reply.headers.location, setCookie };
 }
 
 const JSON_HEADERS = { "content-type": "application/json" };
@@ -139,7 +140,6 @@ const JSON_HEADERS = { "content-type": "application/json" };
 export function chat(web, message, { sessionId = "demo" } = {}) {
   return call(web, { method: "POST", path: "/api/chat", headers: { ...JSON_HEADERS, origin: web.url }, body: { message, sessionId } });
 }
-
 ```
 
 `startOmegaWeb` runs `node packages/cli/dist/index.js web --port 0 --workspace <temp dir> --backend gateway` and waits for `Omega Chat web GUI running at http://127.0.0.1:<port>/?token=<token>`. `signIn` then opens that address, as a browser does, and keeps the session cookie it is given; `call` sends it on every request. `--port 0`, or no `--port`, asks the OS for a free port. A value that is not an integer from 0 to 65535 exits 1 with `--port must be a number from 0 to 65535.`
@@ -152,7 +152,7 @@ export function chat(web, message, { sessionId = "demo" } = {}) {
 
 <details><summary>Source</summary>
 
-Backend selection (`packages/cli/src/web-command.ts:162-197`); the port check (`packages/cli/src/web-command.ts:1569-1575`); the on-disk store (`packages/cli/src/web-command.ts:1594-1599`).
+Backend selection (`packages/cli/src/web-command.ts:162-197`); the port check (`packages/cli/src/web-command.ts:1590-1596`); the on-disk store (`packages/cli/src/web-command.ts:1615-1620`).
 
 </details>
 
@@ -189,7 +189,7 @@ A `sessionId` keys an in-memory history. Turn 2 uses the same one, so `omega web
 
 <details><summary>Source</summary>
 
-The routes (`packages/cli/src/web-command.ts:464-556`); the default session (`packages/cli/src/web-command.ts:608`); the trace cap (`packages/cli/src/web-command.ts:241`).
+The routes (`packages/cli/src/web-command.ts:483-575`); the default session (`packages/cli/src/web-command.ts:627`); the trace cap (`packages/cli/src/web-command.ts:241`).
 
 </details>
 
@@ -197,6 +197,7 @@ The routes (`packages/cli/src/web-command.ts:464-556`); the default session (`pa
 
 <!-- include: examples/cookbook/72-local-web-gui/index.mjs#L195-L209 -->
 ```js
+    .filter((block) => block.startsWith("data: "))
     .map((block) => JSON.parse(block.slice("data: ".length)));
   return { ...reply, frames };
 }
@@ -211,7 +212,6 @@ export async function runWebGuiTour({ model = createModel() } = {}) {
   });
   const report = { url: web.url, endpoint: endpoint.baseUrl };
   try {
-    // No session yet: the API refuses even this loopback caller, and a wrong token gets the same answer; a reused token gets the fixed 403.
 ```
 
 The GUI runs agent turns with file, shell and web tools, so neither another page in your browser nor another program on the machine may drive it. Each start prints an address with a one-time token. The first request to that address is answered `303` to `/` with a session cookie (`HttpOnly; SameSite=Strict`), and every `/api/` request without that cookie, or an `Authorization: Bearer` header with the same session value, gets `401 {"error":"unauthorized"}`, even from loopback. A wrong token gets the same `401`; a token already used, or older than 10 minutes, gets a fixed `403`, and no answer repeats a token or a session. The cookie's name carries the server's port, so two servers on one host keep their sessions apart. Before the session check, every request first passes two checks, and a failing request gets `403 {"error":"forbidden","reason":…}` before any route runs:
@@ -223,7 +223,7 @@ The endpoint received no request while these ran, and the traces still list two 
 
 <details><summary>Source</summary>
 
-The checks (`packages/cli/src/web-command.ts:317-354`) and where every request passes them (`packages/cli/src/web-command.ts:453-461`).
+The checks (`packages/cli/src/web-command.ts:317-365`) and where every request passes them (`packages/cli/src/web-command.ts:465-481`).
 
 </details>
 
@@ -240,7 +240,7 @@ The checks (`packages/cli/src/web-command.ts:317-354`) and where every request p
 
 <details><summary>Source</summary>
 
-The built-in agent (`packages/cli/src/web-command.ts:129-141`) and `--spec` (`packages/cli/src/web-agent-spec.ts:31-35`); the host warning (`packages/cli/src/web-command.ts:1571-1577`); the sandbox, its denied commands and paths (`packages/cli/src/web-command.ts:60-84`) and the default workspace (`packages/cli/src/web-command.ts:373`); the shell approval rule (`packages/cli/src/web-approval-gate.ts:95-119`); the verifier skipped for conversational turns and read-only runs (`packages/cli/src/chat/omega-runtime.ts:673-683`, `packages/cli/src/chat/omega-runtime.ts:699-712`); the vendor list (`packages/cli/src/connect/backend.ts:344`); the vendor refusal (`packages/cli/src/web-command.ts:172-186`).
+The built-in agent (`packages/cli/src/web-command.ts:129-141`) and `--spec` (`packages/cli/src/web-agent-spec.ts:31-35`); the host warning (`packages/cli/src/web-command.ts:1592-1598`); the sandbox, its denied commands and paths (`packages/cli/src/web-command.ts:60-84`) and the default workspace (`packages/cli/src/web-command.ts:384`); the shell approval rule (`packages/cli/src/web-approval-gate.ts:103-127`); the verifier skipped for conversational turns and read-only runs (`packages/cli/src/chat/omega-runtime.ts:673-683`, `packages/cli/src/chat/omega-runtime.ts:699-712`); the vendor list (`packages/cli/src/connect/backend.ts:357`); the vendor refusal (`packages/cli/src/web-command.ts:172-186`).
 
 </details>
 

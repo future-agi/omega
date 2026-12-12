@@ -16,7 +16,7 @@ function expectEnvelope(refusal: ChatRefusal | undefined, code: string): void {
   expect(refusal!.code).toBe(code);
   expect(refusal!.code).toMatch(/^MEMORY_[A-Z0-9_]+$/u);
   expect(refusal!.kind).toBe("input");
-  expect(refusal!.docs).toBe("docs/public-docs/chat/index.md");
+  expect(refusal!.docs).toBe("https://docs.futureagi.com/docs/omega/chat");
   expect(refusal!.retryable).toBe(false);
   for (const field of [refusal!.cause, refusal!.next]) {
     expect(field.length).toBeGreaterThan(0);

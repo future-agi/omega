@@ -20,7 +20,6 @@ import {
   applyAgentSpecModification,
   buildLivingProfile,
   createMemoryRouterProxy,
-  createOmegaAdaptationPromotionGate,
   listActionEpisodes,
   listProceduralPlaybooks,
   proposeAgentSpecModification,
@@ -485,31 +484,41 @@ async function loadAgentSpecForEvolve(specPath: string | undefined, agentIdHint:
   }
 }
 
+interface EvolveGateReport {
+  readonly gateId?: string;
+  readonly decision: "promote" | "reject" | "not_evaluated";
+  readonly comparedTasks: number;
+  readonly improved: readonly string[];
+  readonly regressed: readonly string[];
+  readonly unchanged: readonly string[];
+  readonly netImprovement: number;
+  readonly reasons: readonly string[];
+}
+
 async function loadHoldoutForEvolve(
-  holdoutPath: string | undefined,
-  episodeCount: number,
-  changesCount: number
-): Promise<{ baseline: Record<string, OmegaHoldoutResult>; candidate: Record<string, OmegaHoldoutResult> }> {
-  if (holdoutPath !== undefined) {
-    const raw = await readFile(path.resolve(holdoutPath), "utf8");
-    const parsed = JSON.parse(raw) as {
-      baseline: Record<string, OmegaHoldoutResult>;
-      candidate: Record<string, OmegaHoldoutResult>;
-    };
-    return parsed;
+  holdoutPath: string | undefined
+): Promise<{ baseline: Record<string, OmegaHoldoutResult>; candidate: Record<string, OmegaHoldoutResult> } | undefined> {
+  if (holdoutPath === undefined) {
+    return undefined;
   }
-  // Synthesize deterministic held-out verification matrix grounded in observed episode count & change coverage.
-  const baseline: Record<string, OmegaHoldoutResult> = {
-    "holdout:error-recovery": { passed: changesCount === 0, score: changesCount === 0 ? 0.92 : 0.48 },
-    "holdout:tool-reliability": { passed: episodeCount === 0 && changesCount === 0, score: changesCount === 0 ? 0.9 : 0.54 },
-    "holdout:regression-guard": { passed: true, score: 0.96 }
+  const raw = await readFile(path.resolve(holdoutPath), "utf8");
+  const parsed = JSON.parse(raw) as {
+    baseline?: Record<string, OmegaHoldoutResult>;
+    candidate?: Record<string, OmegaHoldoutResult>;
   };
-  const candidate: Record<string, OmegaHoldoutResult> = {
-    "holdout:error-recovery": { passed: true, score: 0.95 },
-    "holdout:tool-reliability": { passed: true, score: 0.94 },
-    "holdout:regression-guard": { passed: true, score: 0.97 }
-  };
-  return { baseline, candidate };
+  if (
+    parsed === null ||
+    typeof parsed !== "object" ||
+    parsed.baseline === undefined ||
+    parsed.baseline === null ||
+    typeof parsed.baseline !== "object" ||
+    parsed.candidate === undefined ||
+    parsed.candidate === null ||
+    typeof parsed.candidate !== "object"
+  ) {
+    throw new Error(`Invalid --holdout file "${holdoutPath}": expected JSON object with "baseline" and "candidate" maps.`);
+  }
+  return { baseline: parsed.baseline, candidate: parsed.candidate };
 }
 
 /** Execute `omega evolve` / `omega memory evolve`. */
@@ -588,12 +597,32 @@ export async function evolveCommand(
   };
 
   const proposal = proposeAgentSpecModification(spec, signals, criteria, { proposedAt: nowIso });
-  const holdout = await loadHoldoutForEvolve(holdoutPath, episodes.length, proposal.changes.length);
+  const holdout = await loadHoldoutForEvolve(holdoutPath);
 
   let appliedResult: ReturnType<typeof applyAgentSpecModification> | undefined;
-  let gateSummary: ReturnType<typeof createOmegaAdaptationPromotionGate>;
+  let gateSummary: EvolveGateReport;
 
-  if (proposal.changes.length > 0) {
+  if (proposal.changes.length === 0) {
+    gateSummary = {
+      decision: "not_evaluated",
+      comparedTasks: 0,
+      improved: [],
+      regressed: [],
+      unchanged: [],
+      netImprovement: 0,
+      reasons: ["No proposal changes were generated; held-out promotion gate was not run."]
+    };
+  } else if (holdout === undefined) {
+    gateSummary = {
+      decision: "not_evaluated",
+      comparedTasks: 0,
+      improved: [],
+      regressed: [],
+      unchanged: [],
+      netImprovement: 0,
+      reasons: ["No --holdout evaluation file was provided; supply --holdout <results.json> to evaluate and promote."]
+    };
+  } else {
     appliedResult = applyAgentSpecModification(spec, proposal, {
       baseline: holdout.baseline,
       candidate: holdout.candidate,
@@ -602,15 +631,6 @@ export async function evolveCommand(
       at: nowIso
     });
     gateSummary = appliedResult.gate;
-  } else {
-    gateSummary = createOmegaAdaptationPromotionGate({
-      baseline: holdout.baseline,
-      candidate: holdout.candidate,
-      maxRegressions: 0,
-      minNetImprovement: 1,
-      candidateLabel: `${spec.id}:no-op`,
-      at: nowIso
-    });
   }
 
   // 3. Run real `@omega/memory` Living Reconciliation (distills SKILL.md playbooks, sweeps Wilson utility, rebuilds OMEGA-MEMORY.md).
@@ -634,7 +654,7 @@ export async function evolveCommand(
     proposalFingerprint: proposal.fingerprint,
     decision,
     changesCount: proposal.changes.length,
-    gateId: gateSummary.gateId,
+    ...(gateSummary.gateId !== undefined ? { gateId: gateSummary.gateId } : {}),
     netImprovement: gateSummary.netImprovement,
     regressedCount: gateSummary.regressed.length,
     distilledPlaybooksCount: reconciliation.distilledPlaybooks.length,
@@ -675,7 +695,7 @@ export async function evolveCommand(
       changes: proposal.changes
     },
     gate: {
-      gateId: gateSummary.gateId,
+      ...(gateSummary.gateId !== undefined ? { gateId: gateSummary.gateId } : {}),
       decision: gateSummary.decision,
       comparedTasks: gateSummary.comparedTasks,
       improved: gateSummary.improved,
@@ -697,13 +717,17 @@ export async function evolveCommand(
   if (asJson) {
     io.stdout.write(`${JSON.stringify(output, null, 2)}\n`);
   } else {
+    const gateLine =
+      gateSummary.decision === "not_evaluated"
+        ? `  Gate:         not_evaluated (${gateSummary.reasons[0] ?? "no held-out evaluation"})`
+        : `  Gate:         ${gateSummary.decision} (improved=${gateSummary.improved.length}, regressed=${gateSummary.regressed.length}, net=${gateSummary.netImprovement})`;
     io.stdout.write(
       [
         `Omega Governed Self-Improvement Cycle (${cycleRecord.cycleId})`,
         `  Agent:        ${spec.id}`,
         `  Episodes:     ${episodes.length} analyzed`,
         `  Proposal:     ${proposal.changes.length} change(s) (${decision})`,
-        `  Gate:         ${gateSummary.decision} (improved=${gateSummary.improved.length}, regressed=${gateSummary.regressed.length}, net=${gateSummary.netImprovement})`,
+        gateLine,
         `  Playbooks:    ${reconciliation.distilledPlaybooks.length} distilled this cycle (${playbooks.length} total)`,
         `  Wake-Up Brief:${reconciliation.brief.estimatedTokens} est. tokens`,
         `  State:        ${path.resolve(statePath)}${dryRun ? " (dry-run, not written)" : " (persisted 0600)"}`

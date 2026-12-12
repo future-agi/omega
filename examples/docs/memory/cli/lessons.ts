@@ -35,7 +35,7 @@ export async function main() {
     const legacy = ["--importance", "0.9", "--workspace-id", "acme", "--provenance-source", "learning"];
     const setup = { hidden: true } as const;
     cli.run(["put", "--content", failure, ...legacy, "--metadata", toolFailure("call_1")], setup);
-    cli.run(["put", "--content", failure, ...legacy, "--metadata", toolFailure("call_2")], setup);
+    cli.run(["put", "--content", failure, ...legacy, "--metadata", toolFailure("call_2"), "--allow-duplicate"], setup);
     cli.run(["put", "--content", "AVOID: force-pushing to main.", "--importance", "0.9", "--workspace-id", "acme"], setup);
     cli.run(["put", "--content", "AVOID: the old VPN.", "--importance", "0.6", "--workspace-id", "acme", "--provenance-source", "learning"], setup);
 

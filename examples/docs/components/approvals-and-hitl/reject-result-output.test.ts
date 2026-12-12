@@ -12,6 +12,6 @@ test("a rejected tool call is a result, and a rejected required workflow approva
     ["run has a status field: false"],
     ["status: refused"],
     ['output: {"error":"Approval release-approval was rejected: Prod is frozen."}'],
-    ['step: failed {"failure":"approval_rejected","approvalId":"release-approval","refusal":{"kind":"policy","code":"WORKFLOW_APPROVAL_REJECTED","cause":"The required approval release-approval was rejected, so the run stops at this step.","next":"Ask the approver to approve release-approval and resume the run, or add a branch edge that routes on the decision.","docs":"docs/public-docs/reference/refusals.md#workflow_approval_rejected"}}']
+    ['step: failed {"failure":"approval_rejected","approvalId":"release-approval","refusal":{"kind":"policy","code":"WORKFLOW_APPROVAL_REJECTED","cause":"The required approval release-approval was rejected, so the run stops at this step.","next":"Ask the approver to approve release-approval and resume the run, or add a branch edge that routes on the decision.","docs":"https://docs.futureagi.com/docs/omega/reference/refusals#workflow_approval_rejected"}}']
   ]);
 });

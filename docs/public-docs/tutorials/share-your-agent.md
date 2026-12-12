@@ -465,7 +465,7 @@ The other three changes are the contract's fingerprint, its id, and a warning th
 
 <details><summary>Source</summary>
 
-Skills declared in `omega.capabilities.json` are real skills, and declared tools are stubs (`packages/core/src/project-capabilities.ts:7-23`). `--version-out` writes the contract, `--diff-from` prints the diff, and the exit code follows whether the agent can run (`packages/cli/src/cli-main.ts:1757-1805`). The contract resolves the model, tools, skills and handoffs and hashes them without the instructions (`packages/core/src/agent-contract.ts:407-475`).
+Skills declared in `omega.capabilities.json` are real skills, and declared tools are stubs (`packages/core/src/project-capabilities.ts:7-23`). `--version-out` writes the contract, `--diff-from` prints the diff, and the exit code follows whether the agent can run (`packages/cli/src/cli-main.ts:1762-1810`). The contract resolves the model, tools, skills and handoffs and hashes them without the instructions (`packages/core/src/agent-contract.ts:407-475`).
 
 </details>
 
@@ -875,7 +875,7 @@ The tests for both solutions are in `examples/docs/tutorials/share-your-agent/ch
 > - Skill signatures use a shared key: anyone who can verify a skill can also sign one, so a signature does not tell a stranger who wrote it. [Details](../integrations/tools/skills.md#limits)
 > - The recorder draws `runVerifiedTaskTree` events. A society tree reports events of another shape, which the recorder does not draw.
 > - `omega hub check` runs an entry's keyless path only; a model it lists for live runs is not called unless someone stamps it with `--live --stamp`. [Details](../how-to/tools/use-the-omega-hub.md#limits)
-> - Show and tell and Hub pull requests need read access to the Omega repository. While the repository is private, the site shows no like counts and the badge links to a placeholder.
+> - Show and tell and Hub pull requests target the public `future-agi/omega` repository. The site reads like counts from GitHub Discussions when built and omits them if GitHub API access is unavailable.
 
 <details><summary>Source</summary>
 

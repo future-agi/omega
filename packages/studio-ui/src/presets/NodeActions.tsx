@@ -17,8 +17,10 @@ export interface NodeActionsValue {
   readonly settings?: (nodeId: string) => void;
   /** Whether a node runs an agent a setting can change. */
   readonly hasSettings: (nodeId: string) => boolean;
-  /** Opens a node's code; absent: this server does not edit code (no source-edit capability). */
+  /** Opens a node's code; absent: this server does not edit code (no source-edit capability) or entry is bridged. */
   readonly code?: (nodeId: string) => void;
+  /** Visible reason when code editing is not available in Studio for this entry (e.g. Python bridge source). */
+  readonly codeReason?: string | undefined;
 }
 
 const NodeActionsContext = createContext<NodeActionsValue | undefined>(undefined);
@@ -37,28 +39,32 @@ export function NodeCardActions({ node, selected }: { readonly node: StudioGraph
   if (actions === undefined || node.depth > 0) return null;
   const gear = actions.settings !== undefined && node.kind === "agent" && actions.hasSettings(node.id);
   const code = actions.code !== undefined && selected && CODED.has(node.kind);
-  if (!gear && !code) return null;
+  const bridgeCodeNote = !code && actions.codeReason !== undefined && selected && node.kind !== "input" && node.kind !== "output";
+  if (!gear && !code && !bridgeCodeNote) return null;
   const name = nodeName(node);
   return (<>
-    <span className="node-actions nodrag nopan">
-      {code && (
-        <span className="refused-control">
-          <button type="button" className="node-action" aria-label={`Edit the code of ${name}${codeRefused === null ? "" : `: ${codeRefused}`}`}
-            title={codeRefused ?? `Edit the code of ${name}`} disabled={codeRefused !== null} data-refused={codeRefused === null ? undefined : true}
-            onClick={stop(() => actions.code!(node.id))} data-testid="node-code">
-            <CodeMark /> Code
+    {(code || gear) && (
+      <span className="node-actions nodrag nopan">
+        {code && (
+          <span className="refused-control">
+            <button type="button" className="node-action" aria-label={`Edit the code of ${name}${codeRefused === null ? "" : `: ${codeRefused}`}`}
+              title={codeRefused ?? `Edit the code of ${name}`} disabled={codeRefused !== null} data-refused={codeRefused === null ? undefined : true}
+              onClick={stop(() => actions.code!(node.id))} data-testid="node-code">
+              <CodeMark /> Code
+            </button>
+          </span>
+        )}
+        {gear && (
+          <button type="button" className="node-action" aria-label={`Settings for ${name}`} title={`Settings for ${name}`}
+            onClick={stop(() => actions.settings!(node.id))} data-testid="node-gear-open">
+            <GearMark />
           </button>
-        </span>
-      )}
-      {gear && (
-        <button type="button" className="node-action" aria-label={`Settings for ${name}`} title={`Settings for ${name}`}
-          onClick={stop(() => actions.settings!(node.id))} data-testid="node-gear-open">
-          <GearMark />
-        </button>
-      )}
-    </span>
+        )}
+      </span>
+    )}
     {/* A refused Code's reason is the card's own last line, inside its border: under the card it would cross the edges leaving it. */}
     {code && <RefusedNote reason={codeRefused} className="refused-line node-code-refused" />}
+    {bridgeCodeNote && <RefusedNote reason={actions.codeReason ?? null} className="refused-line node-code-refused" />}
   </>);
 }
 

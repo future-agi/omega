@@ -135,8 +135,11 @@ function closestFlag(flag: string, known: readonly string[]): string | undefined
   return best?.flag;
 }
 
+export const SOCIETY_RUN_USAGE =
+  "omega society run --goal <text> [--route <route>] [--model <vendor:model>] [--max-agents <n>] [--max-seconds <n>] [--token-budget <n>] [--cost-budget-usd <usd>] [--max-output-tokens <n>] [--sandbox <auto|local|docker>] [--docker-image <image>] [--json] [--member-copies [--max-concurrent-subtasks <n>]]";
+
 const RUN_SECTION = [
-  "omega society run --goal <text> [--route <route>] [--model <vendor:model>] [--max-agents <n>] [--max-seconds <n>] [--token-budget <n>] [--cost-budget-usd <usd>] [--max-output-tokens <n>] [--json] [--member-copies [--max-concurrent-subtasks <n>]]",
+  SOCIETY_RUN_USAGE,
   "",
   "  Runs a society of agents on the goal, through the runners omega chat uses for its society turns, and prints",
   "  the members and their roles, the result, the token usage, and why the run stopped (terminatedBy).",
@@ -145,8 +148,9 @@ const RUN_SECTION = [
   "  --route <route>           fixed (default): a team with roles from the goal, one synthesized answer, 60 s in all.",
   "                            elastic: members scale to the independent parts of the goal, 120 s in all.",
   "                            tree: the society tree with omega chat's execution verifier, 180 s in all; a runnable",
-  "                            code block runs only when confined (macOS seatbelt, Docker/remote sandbox, or Node",
-  "                            permission model) or with OMEGA_SOCIETY_VERIFY_UNCONFINED=1; otherwise marked unverified.",
+  "                            code block runs only when confined (Docker sandbox via --sandbox auto/docker, or Node",
+  "                            permission model for js/ts) or with OMEGA_SOCIETY_VERIFY_UNCONFINED=1 (bash locally;",
+  "                            python runs under the opt-in only on macOS); otherwise marked unverified.",
   "  --model <vendor:model>    The model of every call, resolved as omega run --backend <vendor> --model <model> resolves it;",
   "                            echo runs with no model. Omitted: the model omega chat uses with no flags (a saved backend,",
   "                            else the environment), refused when that is the offline echo fallback.",
@@ -159,6 +163,8 @@ const RUN_SECTION = [
   "                            Another value of either flag exits 2 before any call.",
   "                            A spent budget stops the calls still running and starts no other; the call that spends it is counted.",
   "  --max-output-tokens <n>   Caps the output tokens of every model call.",
+  "  --sandbox <mode>          Verifier sandbox for --route tree: auto (default; uses Docker when running), local, or docker.",
+  "  --docker-image <image>    Container image used with --sandbox docker (default: python:3.12-slim).",
   "  --member-copies           Opt-in, off by default, on fixed and tree: members change files and run commands, each in its own copy",
   "                            under .omega/society-copies/<run>; each write and command asks for approval as omega chat asks.",
   "                            At the end one card shows the diff against this directory and any conflicts: approve applies the",

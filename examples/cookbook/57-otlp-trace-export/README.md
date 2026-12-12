@@ -124,7 +124,7 @@ The composition matters. Evals, workflow evals and simulations read a run's trac
 
 <details><summary>Source</summary>
 
-The variables and their defaults (`packages/core/src/otel-egress.ts:1071-1110`, `packages/core/src/otel-egress.ts:323-327`); the `/v1/traces` rule (`packages/core/src/otel-egress.ts:385-388`); per-trace sampling (`packages/core/src/otel-egress.ts:401-410`); the runtime's default sink (`packages/core/src/runtime.ts:2373-2375`) and the composite it builds (`packages/core/src/default-trace-sink.ts:160-193`).
+The variables and their defaults (`packages/core/src/otel-egress.ts:1071-1110`, `packages/core/src/otel-egress.ts:323-327`); the `/v1/traces` rule (`packages/core/src/otel-egress.ts:385-388`); per-trace sampling (`packages/core/src/otel-egress.ts:401-410`); the runtime's default sink (`packages/core/src/runtime.ts:2373-2375`) and the composite it builds (`packages/core/src/default-trace-sink.ts:229-267`).
 
 </details>
 
@@ -236,7 +236,7 @@ export async function runCliWithOtel({ endpoint, input = QUESTION }) {
 
 <details><summary>Source</summary>
 
-`teeWithDefaultTraceEgress` (`packages/core/src/default-trace-sink.ts:246-256`) and its use by `omega run` (`packages/cli/src/cli-main.ts:1445`).
+`teeWithDefaultTraceEgress` (`packages/core/src/default-trace-sink.ts:332-347`) and its use by `omega run` (`packages/cli/src/cli-main.ts:1449`).
 
 </details>
 
@@ -267,7 +267,7 @@ export async function runCliWithOtel({ endpoint, input = QUESTION }) {
 
 <details><summary>Source</summary>
 
-The model span's attributes (`packages/core/src/otel-genai-spans.ts:441-478`); the evals' `trace unavailable` result (`packages/core/src/eval-judge-checks.ts:10-67`), which workflow evals and simulations give too (`packages/core/src/workflow-evals.ts:357-364`, `packages/core/src/simulation.ts:287-293`); one retry, then a counted drop (`packages/core/src/otel-egress.ts:901-919`); the bounded queue (`packages/core/src/otel-egress.ts:647-657`); the excluded stream kinds (`packages/core/src/otel-egress.ts:317-321`); the idle and age sweep (`packages/core/src/otel-egress.ts:821-841`).
+The model span's attributes (`packages/core/src/otel-genai-spans.ts:441-478`); the evals' `trace unavailable` result (`packages/core/src/eval-judge-checks.ts:10-69`), which workflow evals and simulations give too (`packages/core/src/workflow-evals.ts:357-364`, `packages/core/src/simulation.ts:287-293`); one retry, then a counted drop (`packages/core/src/otel-egress.ts:901-919`); the bounded queue (`packages/core/src/otel-egress.ts:647-657`); the excluded stream kinds (`packages/core/src/otel-egress.ts:317-321`); the idle and age sweep (`packages/core/src/otel-egress.ts:821-841`).
 
 </details>
 

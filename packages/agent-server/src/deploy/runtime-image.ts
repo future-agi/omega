@@ -7,7 +7,7 @@ import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, rmSync, sym
 import path from "node:path";
 import { PUBLISHED_CORE_PACKAGES } from "./deps/install-plan.js";
 import { dockerOk, DockerError, type DockerRunner } from "./docker-runner.js";
-import { nodeBridgeRuntimeEntry, ORDINARY_CHECKOUT_RUNTIME_CONTRACT, RUNTIME_CONTRACT_LABEL, RUNTIME_IMAGE_LABEL, runtimeDockerfile } from "./dockerfile.js";
+import { nodeBridgeRuntimeEntry, ORDINARY_CHECKOUT_RUNTIME_CONTRACT, pythonBridgeRuntimeEntry, RUNTIME_CONTRACT_LABEL, RUNTIME_IMAGE_LABEL, runtimeDockerfile } from "./dockerfile.js";
 import { describeRuntimeSource, runtimeEntry, runtimeSource, stageRuntime, stagingParent, writeRuntimeImageMarker, type RuntimeSource } from "./runtime-source.js";
 
 export interface RuntimeImageBuild {
@@ -153,13 +153,17 @@ export async function stageRuntimeContext(options: RuntimeContextOptions): Promi
     linkOmegaPackages(target);
     writeRuntimeImageMarker(target);
   }
+  const nodeEntry = nodeBridgeRuntimeEntry(source.kind);
+  const nodeRegistry = nodeEntry.replace(/runtime\.mjs$/, "registry.mjs");
+  const hasNodeBridge = existsSync(path.join(target, nodeEntry)) && existsSync(path.join(target, nodeRegistry));
+  const pythonEntry = pythonBridgeRuntimeEntry(source.kind);
+  const hasPythonBridge = existsSync(path.join(target, pythonEntry));
   if (source.kind === "checkout") {
-    const nodeEntry = nodeBridgeRuntimeEntry(source.kind);
-    for (const file of [nodeEntry, nodeEntry.replace(/runtime\.mjs$/, "registry.mjs")]) {
+    for (const file of [nodeEntry, nodeRegistry]) {
       if (!existsSync(path.join(target, file))) throw new DockerError(`The staged runtime has no ${file}; build the Node bridge package first.`);
     }
   }
-  const dockerfile = runtimeDockerfile({ baseImage: options.baseImage, entry, source: source.kind, ...(options.labels === undefined ? {} : { labels: options.labels }) });
+  const dockerfile = runtimeDockerfile({ baseImage: options.baseImage, entry, source: source.kind, hasNodeBridge, hasPythonBridge, ...(options.labels === undefined ? {} : { labels: options.labels }) });
   writeFileSync(path.join(dir, "Dockerfile"), dockerfile);
   return { dir, source, entry, dockerfile };
 }

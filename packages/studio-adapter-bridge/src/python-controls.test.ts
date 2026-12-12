@@ -324,6 +324,62 @@ describe("Python cooperative controls", () => {
       expect(child.description.entries[0]?.loadError?.code).toBe("discovery_failed");
     }
   });
+
+  it("OME-1554: surfaces exception class and masked message in error frame and stderr without leaking secrets", async () => {
+    const envFixtureVal = ["fixture", "bridge", "canary", "1554"].join("-");
+    const boomAdapter = ADAPTER.replace(
+      'async def run(agent, input, state):',
+      'async def run(agent, input, state):\n' +
+      '    if isinstance(input, dict) and input.get("mode") == "boom":\n' +
+      '        raise RuntimeError("missing OPENROUTER_API_KEY in graph")\n' +
+      '    if isinstance(input, dict) and input.get("mode") == "secret_boom":\n' +
+      '        raise ValueError(f"upstream rejected Bearer {input.get(\'tok\')} and api_key={input.get(\'kv\')} with env={__import__(\'os\').environ.get(\'TEST_BRIDGE_API_KEY\', \'\')}")'
+    );
+    const root = project(boomAdapter);
+    let stderr = "";
+    const child = await startBridge({
+      source: { id: "bridge", module: "synthetic-controls", argv: [process.execPath, path.join(root, ".installed/runtimes.js")], cwd: root, env: ["TEST_BRIDGE_API_KEY"] },
+      root,
+      dataRoot: path.join(root, ".omega/bridge"),
+      timeoutMs: 5_000,
+      environment: { PATH: process.env.PATH ?? "/usr/bin", TEST_BRIDGE_API_KEY: envFixtureVal },
+      output: (text, pipe) => { if (pipe === "stderr") stderr += text; }
+    });
+    expect(child.ok).toBe(true);
+    if (!child.ok) return;
+    children.push(child);
+
+    // 1. Plain runtime exception surfaces class + message in BOTH error frame (for `omega runs get`) and stderr (for `omega deploy logs`).
+    const frames = await running(child, body({ runId: "boom-1", input: { mode: "boom" } })).done;
+    expect(terminal(frames)).toEqual([{
+      kind: "error",
+      code: "adapter_failed",
+      message: "Adapter execution failed: RuntimeError: missing OPENROUTER_API_KEY in graph"
+    }]);
+    await expect.poll(() => stderr, { timeout: 3_000 }).toContain("omega-bridge: agent.alpha (boom-1) failed: RuntimeError: missing OPENROUTER_API_KEY in graph");
+
+    // 2. Secret values in exception text are masked in BOTH error frame and stderr.
+    const bearerCanary = "BearerFixtureCanary1554";
+    const kvCanary = "InlineFixtureCanary1554";
+    const secretFrames = await running(child, body({
+      runId: "boom-2",
+      input: { mode: "secret_boom", tok: bearerCanary, kv: kvCanary }
+    })).done;
+    const errFrame = terminal(secretFrames)[0];
+    expect(errFrame).toMatchObject({ kind: "error", code: "adapter_failed" });
+    const msg = (errFrame as { message: string }).message;
+    expect(msg).toContain("ValueError:");
+    expect(msg).toContain("[REDACTED]");
+    expect(msg).not.toContain(envFixtureVal);
+    expect(msg).not.toContain(bearerCanary);
+    expect(msg).not.toContain(kvCanary);
+    expect(msg.length).toBeLessThanOrEqual(300);
+
+    await expect.poll(() => stderr, { timeout: 3_000 }).toContain("omega-bridge: agent.alpha (boom-2) failed: ValueError:");
+    expect(stderr).not.toContain(envFixtureVal);
+    expect(stderr).not.toContain(bearerCanary);
+    expect(stderr).not.toContain(kvCanary);
+  });
 });
 
 describe("additive control protocol", () => {

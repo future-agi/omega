@@ -460,7 +460,9 @@ interface Artifact {
 export function assertAgentInteractionProtocolDocument(value: unknown): asserts value is AgentInteractionProtocolDocument;
 
 // @public
-export function assertAgentSpec(value: unknown): asserts value is AgentSpec;
+export function assertAgentSpec(value: unknown, options?: {
+    readonly baseDir?: string;
+}): asserts value is AgentSpec;
 
 // @public
 export function assertOmegaRuntimeAdapterDocument(value: unknown): asserts value is OmegaRuntimeAdapterProtocolDocument;
@@ -3323,7 +3325,9 @@ interface OmegaSecretReference {
 export function parseAgentInteractionProtocolDocument(value: unknown): AgentInteractionProtocolDocument;
 
 // @public
-export function parseAgentSpec(value: unknown): AgentSpec;
+export function parseAgentSpec(value: unknown, options?: {
+    readonly baseDir?: string;
+}): AgentSpec;
 
 // @public
 export function parseOmegaRuntimeAdapterDocument(value: unknown): OmegaRuntimeAdapterProtocolDocument;
@@ -3445,7 +3449,9 @@ interface ToolUseBehaviorResult {
 export function validateAgentInteractionProtocolDocument(value: unknown): ValidationResult;
 
 // @public
-export function validateAgentSpec(value: unknown): ValidationResult;
+export function validateAgentSpec(value: unknown, options?: {
+    readonly baseDir?: string;
+}): ValidationResult;
 
 // @public
 export function validateOmegaRuntimeAdapterDocument(value: unknown): ValidationResult;

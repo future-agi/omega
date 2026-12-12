@@ -1811,6 +1811,10 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       const text = safeTuiError("TUI-INPUT-001", "Handling that key", error);
       if (reportedInputErrorsRef.current.has(text)) { return; }
       reportedInputErrorsRef.current.add(text);
+      if (reportedInputErrorsRef.current.size > 128) {
+        const oldest = reportedInputErrorsRef.current.values().next().value;
+        if (oldest !== undefined) reportedInputErrorsRef.current.delete(oldest);
+      }
       dispatch({ type: "system", text });
     },
   });

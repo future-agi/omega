@@ -1,6 +1,8 @@
 import type { DeployCommandIo } from "./deploy-command.js";
 
-export const DEPLOY_PROJECT_GUIDANCE = "Configure bridge.command in omega.studio.json per docs/public-docs/deploy/any-language.md, or run omega init for a native project.";
+import { omegaDocsUrl } from "./docs-urls.js";
+
+export const DEPLOY_PROJECT_GUIDANCE = `Configure bridge.command in omega.studio.json per ${omegaDocsUrl("deploy/any-language")}, or run omega init for a native project.`;
 const USAGE = "omega deploy frameworks [--help|-h]";
 const CATALOGUE = [
   "Implemented Python SDK adapters (shipped capabilities, not project detection):",

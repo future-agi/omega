@@ -1085,12 +1085,15 @@ interface MemoryStoreEmbeddingOptions extends MemoryTenancyOptions, MemoryStoreW
 
 // @public (undocumented)
 interface MemoryStoreEmbeddingOptions {
+    // (undocumented)
+    readonly deduplicateOnPut?: boolean;
     readonly ingestSeq?: boolean;
 }
 
 // @public
 interface MemoryStoreMutationOptions {
     readonly actor?: MemoryOperationActor;
+    readonly deduplicate?: boolean;
     readonly redactContent?: boolean;
 }
 

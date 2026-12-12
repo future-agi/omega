@@ -50,7 +50,7 @@
       "packages/core/src/file-store-lock.ts:21-167": [{ "text": "const FILE_STORE_LOCK_STALE_MS = 30_000;", "sha": "009fc00845bf" }],
       "packages/core/src/file-store-lock.ts:32-79": [{ "text": "if (Number.isFinite(parsed) && parsed >= 100 && parsed <= 120_000) {", "sha": "dba3782329e9" }],
       "packages/core/src/verified-tree-society-adapter.ts:71-78": [{ "text": "/** Extract the agent's final answer text from a RunOutput (string content, or concatenated text parts). */", "sha": "22b68937d5fc" }],
-      "packages/memory/src/stores/memory.ts:11346-11390": [{ "text": "});", "sha": "240959e9b0ea" }]
+      "packages/memory/src/stores/memory.ts:11398-11442": [{ "text": "});", "sha": "240959e9b0ea" }]
     }
   }
 }

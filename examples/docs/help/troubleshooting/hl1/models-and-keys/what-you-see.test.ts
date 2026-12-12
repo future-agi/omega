@@ -46,7 +46,7 @@ test("with the prefix, the same agent reaches the vendor", async () => {
 
 test("under a replay a missing key sends no Authorization header, and the run fails with the plain no-key message", async () => {
   const message = await main("missing-key");
-  assert.equal(message, "No API key for openai. Set OPENAI_API_KEY and run again. See https://docs.futureagi.com/help/troubleshooting/models-and-keys.html#no-api-key.");
+  assert.equal(message, "No API key for openai. Set OPENAI_API_KEY and run again. See https://docs.futureagi.com/docs/omega/help/troubleshooting/models-and-keys#no-api-key.");
   const seen: Record<string, string>[] = [];
   await withReplay(
     { exchanges: [replyExchange(MODELS.openai, { text: "ok" })] },
@@ -74,6 +74,6 @@ test("under a replay a missing key sends no Authorization header, and the run fa
 test("a key the vendor refuses names the vendor and its reason, and links to the refused-key section", async () => {
   assert.equal(
     await main("refused-key"),
-    "OpenAI refused the key (401: Incorrect API key provided. You can find your API key at https://platform.openai.com/account/api-keys). Set OPENAI_API_KEY to a valid key and run again. See https://docs.futureagi.com/help/troubleshooting/models-and-keys.html#the-model-provider-refused-the-key-401-or-403."
+    "OpenAI refused the key (401: Incorrect API key provided. You can find your API key at https://platform.openai.com/account/api-keys). Set OPENAI_API_KEY to a valid key and run again. See https://docs.futureagi.com/docs/omega/help/troubleshooting/models-and-keys#the-model-provider-refused-the-key-401-or-403."
   );
 });

@@ -60,6 +60,49 @@ describe("Orchestration quorum_gate and operator_gate enforcement (OME-1571)", (
     expect(receiptSelf.status).toBe("blocked");
     expect(receiptSelf.issues.some((i) => i.code === "quorum_not_met")).toBe(true);
 
+    // Observer-role participant and non-participant ("stranger-1") votes MUST NOT count toward quorum!
+    const planWithObserver = createAgentOrchestrationPlan({
+      objective: "Ship quorum-verified change",
+      mergeStrategy: "quorum_gate",
+      quorumSize: 2,
+      learningLoop: { mode: "off" },
+      participants: [
+        { endpoint: { id: "worker-1", kind: "agent", agentId: "worker-1" }, role: "owner", required: true },
+        { endpoint: { id: "rev-1", kind: "agent", agentId: "rev-1" }, role: "reviewer", required: true },
+        { endpoint: { id: "rev-2", kind: "agent", agentId: "rev-2" }, role: "reviewer", required: true },
+        { endpoint: { id: "obs-1", kind: "agent", agentId: "obs-1" }, role: "observer", required: false }
+      ],
+      workItems: [
+        { id: "wi-1", title: "Implement feature", objective: "Implement feature with quorum", ownerId: "worker-1" }
+      ]
+    });
+    const observerBase = createAgentOrchestrationTrace(planWithObserver);
+    const observerVote = createAgentOrchestrationProgressEvents({
+      plan: planWithObserver,
+      workItemId: "wi-1",
+      status: "merged",
+      reviewedByIds: ["rev-1", "obs-1"]
+    });
+    const receiptObserver = createAgentOrchestrationReceipt({
+      plan: planWithObserver,
+      trace: { ...observerBase, events: [...observerBase.events, ...observerVote] }
+    });
+    expect(receiptObserver.status).toBe("blocked");
+    expect(receiptObserver.issues.some((i) => i.code === "quorum_not_met")).toBe(true);
+
+    const strangerVote = createAgentOrchestrationProgressEvents({
+      plan: planWithObserver,
+      workItemId: "wi-1",
+      status: "merged",
+      reviewedByIds: ["rev-1", "stranger-1"]
+    });
+    const receiptStranger = createAgentOrchestrationReceipt({
+      plan: planWithObserver,
+      trace: { ...observerBase, events: [...observerBase.events, ...strangerVote] }
+    });
+    expect(receiptStranger.status).toBe("blocked");
+    expect(receiptStranger.issues.some((i) => i.code === "quorum_not_met")).toBe(true);
+
     // 2 distinct non-owner approvals -> quorum met -> ready!
     const quorumVotes = createAgentOrchestrationProgressEvents({
       plan,

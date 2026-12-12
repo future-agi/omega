@@ -108,7 +108,8 @@ const mountSeam = (mount: MountHost): (() => SandboxMountNamespaceReport | undef
 const LINE_REFUSED = "Sandbox: restricted on this host (no user namespaces): this project's shell commands are refused. Details: omega doctor sandbox";
 const LINE_REFUSED_DOCKER_WORKS =
   "Sandbox: restricted on this host (no user namespaces): this project's shell commands are refused; a docker sandbox works here. Details: omega doctor sandbox";
-const LINE_DOCKER = "Sandbox: restricted on this host (no user namespaces): this project's shell commands run in Docker. Details: omega doctor sandbox";
+const LINE_DOCKER =
+  "Sandbox: restricted on this host (no user namespaces): this project's agent shell commands run in Docker (chat's own shell runs on the host). Details: omega doctor sandbox";
 const LINE_DOCKER_MISSING =
   "Sandbox: restricted on this host (no user namespaces): this project's shell commands need Docker, which is not usable here. Details: omega doctor sandbox";
 
@@ -357,7 +358,7 @@ describe("omega doctor sandbox: the full detail", () => {
     const root = await workspace("docker-network-none");
     const { out } = await doctorSandbox(root, ubuntu(DOCKER_PRESENT));
     expect(out).toContain("Docker: 29.2.1 answers; omega init writes a docker sandbox here");
-    expect(out).toContain(`this project: ${path.join(root, "omega.agent.json")} sets a docker sandbox with network "none": its shell commands run in Docker`);
+    expect(out).toContain(`this project: ${path.join(root, "omega.agent.json")} sets a docker sandbox with network "none": its agent shell commands run in Docker (chat's own shell runs on the host)`);
     expect(out).toContain(`chat notice: ${LINE_DOCKER}`);
   });
 
@@ -506,5 +507,14 @@ describe("the code scripts clause is true for this session", () => {
     for (const launcher of ["bwrap", "none", undefined] as const) {
       expect(startLine.chatSandboxLineFor(undefined, report, MOUNT_RESTRICTED, launcher)).toBe(LINE_SHELL);
     }
+  });
+
+  it("OME-1564: project docker sandbox notice explicitly states chat's own shell runs on the host", () => {
+    const report = chatNetworkNoneHost(ubuntu(DOCKER_PRESENT));
+    const project = { file: "/tmp/omega.agent.json", mode: "docker" as const, network: "none" as const };
+    const combined = startLine.chatSandboxLineFor(project, report, MOUNT_RESTRICTED);
+    expect(combined).toContain("the shell tool runs without filesystem isolation");
+    expect(combined).toContain("this project's agent shell commands run in Docker (chat's own shell runs on the host)");
+    expect(combined).not.toContain("this project's shell commands run in Docker");
   });
 });

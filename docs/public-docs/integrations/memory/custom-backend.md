@@ -35,7 +35,7 @@ A backend stores records, and optionally vectors; it does not rank. It calls `se
 
 <details><summary>Source</summary>
 
-`MemoryStore` is `packages/memory/src/stores/memory.ts:254-277`, and `searchMemoryRecords` is `packages/memory/src/stores/memory.ts:10033-10075`. `InMemoryMemoryStore.search` loads, admits, resolves the legs and calls it at `packages/memory/src/stores/memory.ts:2935-2979`. `searchAdmittedMemory` and `MemoryGistCache` are `packages/memory/src/stores/memory.ts:14955-15055`.
+`MemoryStore` is `packages/memory/src/stores/memory.ts:264-287`, and `searchMemoryRecords` is `packages/memory/src/stores/memory.ts:10085-10127`. `InMemoryMemoryStore.search` loads, admits, resolves the legs and calls it at `packages/memory/src/stores/memory.ts:2945-2989`. `searchAdmittedMemory` and `MemoryGistCache` are `packages/memory/src/stores/memory.ts:15099-15199`.
 
 </details>
 
@@ -50,7 +50,7 @@ Ingestion needs only `put`, `list` and `delete`. Two capabilities are detected b
 
 <details><summary>Source</summary>
 
-`MemoryConnector` is `packages/memory/src/stores/memory.ts:2575-2613` and `isMemoryConnector` is `packages/memory/src/stores/memory.ts:9944-9955`. The ingest store is `MemoryIngestStore` (`packages/memory/src/ingest/pipeline.ts:65-69`). Redaction support is `supportsMemoryOperationRedaction` (`packages/memory/src/stores/memory.ts:2632-2653`), used by erasure at `packages/memory/src/memory-deletion.ts:169-177`.
+`MemoryConnector` is `packages/memory/src/stores/memory.ts:2585-2623` and `isMemoryConnector` is `packages/memory/src/stores/memory.ts:9996-10007`. The ingest store is `MemoryIngestStore` (`packages/memory/src/ingest/pipeline.ts:65-69`). Redaction support is `supportsMemoryOperationRedaction` (`packages/memory/src/stores/memory.ts:2642-2663`), used by erasure at `packages/memory/src/memory-deletion.ts:169-177`.
 
 </details>
 
@@ -326,7 +326,7 @@ Return `embedderId` too: results report it, and the kit compares it.
 
 <details><summary>Source</summary>
 
-The private leg is `resolveMemoryEmbeddingSearchOptions` (`packages/memory/src/stores/memory.ts:423`, no `export`). The seam and its clamp are `packages/memory/src/memory-vector-capability.ts:120-126` and `packages/memory/src/memory-vector-capability.ts:224-287`.
+The private leg is `resolveMemoryEmbeddingSearchOptions` (`packages/memory/src/stores/memory.ts:433`, no `export`). The seam and its clamp are `packages/memory/src/memory-vector-capability.ts:120-126` and `packages/memory/src/memory-vector-capability.ts:224-287`.
 
 </details>
 
@@ -344,7 +344,7 @@ The private leg is `resolveMemoryEmbeddingSearchOptions` (`packages/memory/src/s
 
 <details><summary>Source</summary>
 
-The replace pass is `packages/memory/src/ingest/pipeline.ts:303-310`, with `sameTenancy` at `packages/memory/src/ingest/pipeline.ts:391-400`, and the saved id at `packages/memory/src/ingest/pipeline.ts:352`. The contract's `identity` option is `packages/memory/src/stores/memory.ts:267-276`, and the helpers are `packages/memory/src/stores/memory-tenant-gate.ts:43-395`, with their refusals at `packages/memory/src/stores/memory-tenant-refusals.ts:18-168`. Erasure re-reads the store at `packages/memory/src/memory-deletion.ts:185`. The graph leg's authority gate is `packages/memory/src/memory-graph-recall.ts:211-216`, and the scorer's own admission check is `packages/memory/src/stores/memory.ts:10220-10223`.
+The replace pass is `packages/memory/src/ingest/pipeline.ts:303-310`, with `sameTenancy` at `packages/memory/src/ingest/pipeline.ts:391-400`, and the saved id at `packages/memory/src/ingest/pipeline.ts:352`. The contract's `identity` option is `packages/memory/src/stores/memory.ts:277-286`, and the helpers are `packages/memory/src/stores/memory-tenant-gate.ts:43-395`, with their refusals at `packages/memory/src/stores/memory-tenant-refusals.ts:18-168`. Erasure re-reads the store at `packages/memory/src/memory-deletion.ts:185`. The graph leg's authority gate is `packages/memory/src/memory-graph-recall.ts:211-216`, and the scorer's own admission check is `packages/memory/src/stores/memory.ts:10272-10275`.
 
 </details>
 

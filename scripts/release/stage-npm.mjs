@@ -154,8 +154,14 @@ export async function stagedRuntimeLoads(stageDir, { artifact }) {
   const shipped = await walk(stageDir);
   for (const file of shipped) {
     if (isBrowserAsset(file)) continue;
-    // The CLI's shell scripts are code too (load-sites.mjs reads them); a library ships none it runs.
-    if (/\.[cm]?js$/.test(file) || (artifact === "cli" && shippedFileKind(file) === "shell")) files[file] = await readFile(path.join(stageDir, file), "utf8");
+    // For the CLI artifact, load-sites.mjs classifies isolated bridge runtimes ("node-bridge",
+    // "python-bridge") and browser assets separately from CLI "js" and "shell" code; only feed
+    // CLI "js"/"shell" files to checkLoadSites so node_runtime/ user-project loaders aren't scanned
+    // as CLI self-imports while unknown node_runtime/* files still fail shippedFileKind() in checkLoadSites.
+    const kind = artifact === "cli" ? shippedFileKind(file) : undefined;
+    if (artifact === "cli" ? (kind === "js" || kind === "shell") : /\.[cm]?js$/.test(file)) {
+      files[file] = await readFile(path.join(stageDir, file), "utf8");
+    }
   }
   if (artifact === "cli") {
     const { problems, ...summary } = loadSitesReport(checkLoadSites(files, { shipped, everyRowUsed: true }));

@@ -166,7 +166,7 @@ async function loadEntry(
     });
   }
   let body: StudioEntryBody;
-  try { body = kind.load(value, { module, where }); }
+  try { body = kind.load(value, { module, where, baseDir: source.root }); }
   catch (error) { return failed(declaration, failureOf(error)); }
   const id = source.source === "workflow" ? workflowEntryId(body) : declaration.id;
   modules.set(id, module);

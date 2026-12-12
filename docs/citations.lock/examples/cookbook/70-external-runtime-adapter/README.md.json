@@ -29,7 +29,7 @@
       "packages/core/src/workflow-runs.ts:629-644": [{ "text": "export function workflowApprovalQueue(records: readonly WorkflowRunRecord[]): readonly WorkflowApprovalRequest[] {", "sha": "4b50ee1834b2" }],
       "packages/core/src/workflow-scheduling.ts:90-94": [{ "text": "export function edgeMatches(edge: AgentWorkflowEdge, output: JsonValue | ContentPart[] | null): boolean {", "sha": "c0dce13a85dc" }],
       "packages/core/src/workflow.ts:2648-2656": [{ "text": "// An explicit `tools: []` means \"no tools\" here too, as it does on the app.run paths. Without the", "sha": "9c715cf214fa" }],
-      "packages/core/src/workflow.ts:3977-4040": [{ "text": "function executeApprovalNode(", "sha": "a69b5ed46874" }],
+      "packages/core/src/workflow.ts:3977-4040": [{ "text": "function executeApprovalNode(", "sha": "79a7326fbe7b" }],
       "packages/core/src/workflow.ts:4023-4042": [{ "text": "kind: \"approval\",", "sha": "6f70b63a694f" }],
       "packages/workflow-graph-provider/src/index.ts:1187-1210": [{ "text": "async function resolvePreviousGraphRun(", "sha": "33c43e70a298" }],
       "packages/workflow-graph-provider/src/index.ts:1254-1269": [{ "text": "/** The stored run that already resumed this checkpoint, if any (read from its resume metadata). */", "sha": "6b43d7e4c302" }],

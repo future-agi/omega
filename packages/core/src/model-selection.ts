@@ -53,14 +53,14 @@ export function validateModelSelection(model: string, configured: readonly Confi
     const hint = ids ? `Choose a configured model: ${ids}.` : "No models configured; register a model provider first.";
     throw markCoreRefusal(new OmegaModelSelectionError("model_unknown", model, hint, undefined, field), refusalRecord({
       kind: "setup", code: "WORKFLOW_MODEL_UNKNOWN", cause: `The model "${model}" is not one of the configured models.`,
-      next: ids ? hint : "Register a model provider, then select one of its models.", docs: "docs/public-docs/reference/refusals.md#workflow_model_unknown"
+      next: ids ? hint : "Register a model provider, then select one of its models.", docs: "https://docs.futureagi.com/docs/omega/reference/refusals#workflow_model_unknown"
     }));
   }
   if (!selected.available) {
     const next = `Configure credentials or provider access for "${model}" before selecting it.`;
     throw markCoreRefusal(new OmegaModelSelectionError("model_unavailable", model, next, selected.reason, field), refusalRecord({
       kind: "setup", code: "WORKFLOW_MODEL_UNAVAILABLE", cause: `The model "${model}" is configured but cannot be used: ${selected.reason ?? "provider_unavailable"}.`,
-      next, docs: "docs/public-docs/reference/refusals.md#workflow_model_unavailable"
+      next, docs: "https://docs.futureagi.com/docs/omega/reference/refusals#workflow_model_unavailable"
     }));
   }
   return selected;

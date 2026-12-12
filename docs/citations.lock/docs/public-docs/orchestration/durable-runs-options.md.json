@@ -45,14 +45,14 @@
       "packages/core/src/runs.ts:1475-1491": [{ "text": "return record;", "sha": "aba37ecab3fd" }],
       "packages/core/src/runs.ts:1540-1615": [{ "text": "}", "sha": "0a59b4c19ab4" }],
       "packages/core/src/runs.ts:1623-1685": [{ "text": "* The durable run metadata carries the recovery action key so memory/file/SQLite", "sha": "e46330e45903" }],
-      "packages/core/src/runs.ts:2195-2210": [{ "text": "durableTaskScheduleId: plan.scheduleId,", "sha": "1205c98c0569" }],
+      "packages/core/src/runs.ts:2203-2218": [{ "text": "durableTaskScheduleId: plan.scheduleId,", "sha": "1205c98c0569" }],
       "packages/core/src/runs.ts:352-402": [{ "text": "export interface DurableRunSubmitOptions {", "sha": "171549b9af78" }],
       "packages/core/src/runs.ts:405-436": [{ "text": "export interface DurableRunWorkerOptions {", "sha": "1ff7913d4823" }],
       "packages/core/src/runs.ts:441-463": [{ "text": "export interface DurableRunRecoveryActionResolverContext {", "sha": "a11fcff564cd" }],
       "packages/core/src/runs.ts:791-1321": [{ "text": "async submit(agent: AgentSpec, input: RunInput, options: DurableRunSubmitOptions = {}): Promise<DurableRunRecord> {", "sha": "5c3da314f028" }],
-      "packages/memory/src/stores/memory.ts:11346-11390": [{ "text": "});", "sha": "240959e9b0ea" }],
-      "packages/memory/src/stores/memory.ts:3757-3790": [{ "text": "snapshot,", "sha": "8cc79a66c2c8" }],
-      "packages/memory/src/stores/memory.ts:6981-6996": [{ "text": "action: \"restore_from_bundle\"", "sha": "da9e23061934" }],
+      "packages/memory/src/stores/memory.ts:11398-11442": [{ "text": "});", "sha": "240959e9b0ea" }],
+      "packages/memory/src/stores/memory.ts:3788-3821": [{ "text": "snapshot,", "sha": "8cc79a66c2c8" }],
+      "packages/memory/src/stores/memory.ts:7033-7048": [{ "text": "action: \"restore_from_bundle\"", "sha": "da9e23061934" }],
       "packages/memory/src/types.ts:238-273": [{ "text": "export interface MemoryRecord {", "sha": "5f4d124d304e" }]
     }
   }

@@ -13,8 +13,8 @@
  * - Exposes the `/trajectdb` (alias `/traces`) slash command: `status`, `recent [n]`, `search <query>`,
  *   `inspect <id>`, `connect <url>`, `recall on|off`.
  */
-import { randomUUID } from "node:crypto";
-import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
+import { createHash, randomUUID } from "node:crypto";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import {
   deriveTrajectTraceId,
@@ -38,6 +38,7 @@ export const TRAJECTDB_LOOPBACK_PROBE_TIMEOUT_MS = 300;
 export const MAX_PRIOR_TRAJECTORIES_K = 3;
 export const MAX_PRIOR_TRAJECTORIES_CHARS = 1_500;
 const MAX_LOCAL_JSONL_READ_BYTES = 8 * 1024 * 1024;
+const MAX_IN_MEMORY_TRAJECTORY_CACHE = 200;
 
 const STOPWORDS = new Set([
   "the", "and", "for", "that", "this", "with", "from", "have", "what", "when", "where",
@@ -47,6 +48,7 @@ const STOPWORDS = new Set([
 ]);
 
 const TRIVIAL_PROMPT_RE = /^(?:hi|hello|hey|yo|ping|pong|thanks|thank\s+you|ok|okay|yes|no|sure|cool|great|bye|exit|quit)[!.?]*$/iu;
+const TRIVIAL_ARITHMETIC_RE = /^(?:turn\s+\d+\s*:\s*)?(?:what(?:'s|\s+is)|calculate|compute|solve)\s+\d+(?:\.\d+)?\s*[+\-*/x×÷]\s*\d+(?:\.\d+)?\s*[?.,!]*(?:\s+answer\s+with\s+(?:just|only)\s+the\s+number\.?)?$/iu;
 
 export type ChatTrajectoryStatus = "completed" | "failed" | "interrupted";
 
@@ -72,6 +74,7 @@ export interface ChatTrajectoryRecord {
   readonly durationMs: number;
   readonly timestamp: string;
   readonly sessionId?: string;
+  readonly userId?: string;
 }
 
 export interface RecordChatTrajectoryInput {
@@ -90,6 +93,7 @@ export interface RecordChatTrajectoryInput {
   readonly durationMs?: number;
   readonly timestamp?: string;
   readonly sessionId?: string;
+  readonly userId?: string;
 }
 
 export interface TrajectorySearchHit {
@@ -124,6 +128,8 @@ export interface CreateTrajectDbBridgeOptions {
   readonly env?: NodeJS.ProcessEnv;
   readonly config?: ChatTrajectDbConfig;
   readonly storePath?: string;
+  /** Optional `--user` identity to isolate trajectories per user in multi-user bots/sessions (OME-1557). */
+  readonly userId?: string;
   readonly url?: string;
   readonly apiKey?: string;
   readonly autoDetect?: boolean;
@@ -161,8 +167,14 @@ export interface TrajectDbBridge {
   }>;
 }
 
-/** Resolve the default durable local JSONL path: `<profileHome>/trajectories/trajectories.jsonl`. */
-export function defaultTrajectDbStorePath(env: NodeJS.ProcessEnv = process.env): string {
+/** Resolve the default durable local JSONL path: `<profileHome>/trajectories/trajectories.jsonl` (or per-user isolated file when `userId` is set). */
+export function defaultTrajectDbStorePath(env: NodeJS.ProcessEnv = process.env, userId?: string): string {
+  const trimmedUser = typeof userId === "string" ? userId.trim() : "";
+  if (trimmedUser.length > 0) {
+    const safeSlug = trimmedUser.replace(/[^a-zA-Z0-9._-]+/gu, "_").slice(0, 48) || "user";
+    const hash = createHash("sha256").update(trimmedUser).digest("hex").slice(0, 8);
+    return path.join(profileHome(env), "trajectories", "users", `${safeSlug}-${hash}.jsonl`);
+  }
   return path.join(profileHome(env), "trajectories", "trajectories.jsonl");
 }
 
@@ -205,6 +217,7 @@ function sanitizeTrajectoryRecord(input: RecordChatTrajectoryInput): ChatTraject
   const costPriced = ownField(input, "costPriced");
   const durationMs = Number.isFinite(input.durationMs) ? Math.max(0, Math.round(input.durationMs!)) : 0;
   const inputSessionId = ownField(input, "sessionId");
+  const inputUserId = ownField(input, "userId");
   return {
     id,
     workspace: sanitizeText(input.workspace, 320),
@@ -222,6 +235,9 @@ function sanitizeTrajectoryRecord(input: RecordChatTrajectoryInput): ChatTraject
     timestamp: input.timestamp ?? new Date().toISOString(),
     ...(inputSessionId !== undefined && inputSessionId.trim().length > 0
       ? { sessionId: sanitizeText(inputSessionId, 120) }
+      : {}),
+    ...(inputUserId !== undefined && inputUserId.trim().length > 0
+      ? { userId: sanitizeText(inputUserId, 120) }
       : {})
   };
 }
@@ -263,6 +279,7 @@ function parseLocalTrajectoryLine(line: string): ChatTrajectoryRecord | undefine
     const rawDuration = ownField(obj, "durationMs");
     const rawTimestamp = ownField(obj, "timestamp");
     const rawSessionId = ownField(obj, "sessionId");
+    const rawUserId = ownField(obj, "userId");
     return {
       id,
       workspace,
@@ -278,7 +295,8 @@ function parseLocalTrajectoryLine(line: string): ChatTrajectoryRecord | undefine
       ...(rawCostPriced === false ? { costPriced: false } : {}),
       durationMs: typeof rawDuration === "number" && Number.isFinite(rawDuration) ? rawDuration : 0,
       timestamp: typeof rawTimestamp === "string" ? rawTimestamp : new Date(0).toISOString(),
-      ...(typeof rawSessionId === "string" ? { sessionId: rawSessionId } : {})
+      ...(typeof rawSessionId === "string" ? { sessionId: rawSessionId } : {}),
+      ...(typeof rawUserId === "string" ? { userId: rawUserId } : {})
     };
   } catch {
     return undefined;
@@ -456,6 +474,7 @@ function isComplexEnoughForRecall(prompt: string): boolean {
   const trimmed = prompt.trim();
   if (trimmed.length < 12) return false;
   if (TRIVIAL_PROMPT_RE.test(trimmed)) return false;
+  if (TRIVIAL_ARITHMETIC_RE.test(trimmed)) return false;
   return tokenizeTrajectoryText(trimmed).length >= 2;
 }
 
@@ -552,10 +571,38 @@ function createDefaultTrajectDbTransport(): TrajectDbRemoteTransport {
 /** Create a live TrajectDB bridge with zero-config local JSONL fallback and optional Rust TrajectDB sync. */
 export function createTrajectDbBridge(options: CreateTrajectDbBridgeOptions): TrajectDbBridge {
   const env = options.env ?? process.env;
+  const rawUserId = ownField(options, "userId");
+  const scopedUserId = typeof rawUserId === "string" && rawUserId.trim().length > 0
+    ? sanitizeText(rawUserId, 120)
+    : undefined;
   const storePath = options.storePath
     ?? (options.config !== undefined && Object.hasOwn(options.config, "storePath") && typeof options.config.storePath === "string"
       ? options.config.storePath
-      : defaultTrajectDbStorePath(env));
+      : defaultTrajectDbStorePath(env, scopedUserId));
+  let cachedStatKey: string | undefined;
+  let cachedLocalRecords: ChatTrajectoryRecord[] = [];
+  const loadScopedLocalTrajectories = (): ChatTrajectoryRecord[] => {
+    try {
+      const st = statSync(storePath);
+      const statKey = `${st.size}:${st.mtimeMs}`;
+      if (statKey === cachedStatKey) {
+        return cachedLocalRecords;
+      }
+      const parsed = readLocalTrajectories(storePath);
+      const filtered = scopedUserId === undefined
+        ? parsed
+        : parsed.filter((r) => ownField(r, "userId") === scopedUserId);
+      cachedLocalRecords = filtered.length > MAX_IN_MEMORY_TRAJECTORY_CACHE
+        ? filtered.slice(filtered.length - MAX_IN_MEMORY_TRAJECTORY_CACHE)
+        : filtered;
+      cachedStatKey = statKey;
+      return cachedLocalRecords;
+    } catch {
+      cachedStatKey = undefined;
+      cachedLocalRecords = [];
+      return cachedLocalRecords;
+    }
+  };
   const optionUrl = ownField(options, "url");
   const optionApiKey = ownField(options, "apiKey");
   const explicitUrl = normalizeHttpUrl(
@@ -632,7 +679,7 @@ export function createTrajectDbBridge(options: CreateTrajectDbBridgeOptions): Tr
   return {
     storePath,
     getStatus(): TrajectDbBridgeStatus {
-      const all = readLocalTrajectories(storePath);
+      const all = loadScopedLocalTrajectories();
       const resolvedWs = path.resolve(options.workspaceRoot);
       const wsCount = all.filter((r) => path.resolve(r.workspace) === resolvedWs).length;
       return {
@@ -670,10 +717,14 @@ export function createTrajectDbBridge(options: CreateTrajectDbBridgeOptions): Tr
       return res.connected;
     },
     async recordTurn(input: RecordChatTrajectoryInput): Promise<ChatTrajectoryRecord> {
-      const record = sanitizeTrajectoryRecord(input);
+      const record = sanitizeTrajectoryRecord({
+        ...input,
+        ...(scopedUserId !== undefined && ownField(input, "userId") === undefined ? { userId: scopedUserId } : {})
+      });
       lastRecordedId = record.id;
       try {
         appendLocalTrajectory(storePath, record);
+        cachedStatKey = undefined;
       } catch {
         // Local persistence is best-effort and must never break a chat turn.
       }
@@ -689,7 +740,7 @@ export function createTrajectDbBridge(options: CreateTrajectDbBridgeOptions): Tr
     },
     listRecent(limit = 5): readonly ChatTrajectoryRecord[] {
       const clamped = Math.max(1, Math.min(25, Math.floor(limit)));
-      const all = readLocalTrajectories(storePath);
+      const all = loadScopedLocalTrajectories();
       return all.slice(-clamped).reverse();
     },
     async search(
@@ -698,7 +749,7 @@ export function createTrajectDbBridge(options: CreateTrajectDbBridgeOptions): Tr
     ): Promise<readonly TrajectorySearchHit[]> {
       const limit = Math.max(1, Math.min(25, opts?.limit ?? 5));
       const workspace = opts?.workspace ?? options.workspaceRoot;
-      const localRecords = readLocalTrajectories(storePath);
+      const localRecords = loadScopedLocalTrajectories();
       const localHits = rankTrajectoriesBm25(localRecords, query, { workspace, limit });
       if (!connected || activeUrl === undefined) {
         return localHits;
@@ -722,7 +773,7 @@ export function createTrajectDbBridge(options: CreateTrajectDbBridgeOptions): Tr
             sameWorkspace: path.resolve(localMatch.workspace) === path.resolve(workspace),
             source: "remote"
           });
-        } else if (typeof remote.preview === "string" && remote.preview.trim().length > 0) {
+        } else if (scopedUserId === undefined && typeof remote.preview === "string" && remote.preview.trim().length > 0) {
           const synthetic: ChatTrajectoryRecord = {
             id: remote.trace_id.slice(0, 16),
             workspace: "remote",
@@ -753,7 +804,7 @@ export function createTrajectDbBridge(options: CreateTrajectDbBridgeOptions): Tr
     inspect(idOrPrefix: string): ChatTrajectoryRecord | undefined {
       const needle = idOrPrefix.trim().toLowerCase();
       if (needle.length === 0) return undefined;
-      const all = readLocalTrajectories(storePath);
+      const all = loadScopedLocalTrajectories();
       const exact = all.find((r) => r.id.toLowerCase() === needle);
       if (exact !== undefined) return exact;
       const prefixMatches = all.filter((r) => r.id.toLowerCase().startsWith(needle));

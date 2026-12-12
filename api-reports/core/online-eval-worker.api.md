@@ -713,7 +713,7 @@ type AgentOrchestrationGateStatus = "passed" | "warning" | "blocked" | "skipped"
 // @public (undocumented)
 interface AgentOrchestrationIssue {
     // (undocumented)
-    readonly code: "missing_required_participant" | "unknown_owner" | "unknown_reviewer" | "dependency_missing" | "dependency_unfinished" | "context_lease_missing" | "delegation_missing" | "commitment_missing" | "commitment_open" | "work_unfinished" | "work_failed" | "review_missing" | "merge_missing" | "learning_consolidation_missing" | "expected_evidence_missing";
+    readonly code: "missing_required_participant" | "unknown_owner" | "unknown_reviewer" | "dependency_missing" | "dependency_unfinished" | "context_lease_missing" | "delegation_missing" | "commitment_missing" | "commitment_open" | "work_unfinished" | "work_failed" | "review_missing" | "quorum_not_met" | "operator_approval_missing" | "merge_missing" | "learning_consolidation_missing" | "expected_evidence_missing";
     // (undocumented)
     readonly evidenceRefs?: readonly string[];
     // (undocumented)
@@ -2356,7 +2356,7 @@ interface EvalCaseResult {
 }
 
 // @public
-type EvalJudgeKind = "output.contains" | "output.exact" | "output.regex" | "tool.called" | "tool.not_called" | "tool.sequence" | "tool.trajectory" | "tool.success_rate" | "tool.use_correctness" | "model.route" | "trace.includes" | "trace.excludes" | "trace.max_turns";
+type EvalJudgeKind = "output.contains" | "output.exact" | "output.regex" | "tool.called" | "tool.not_called" | "tool.sequence" | "tool.trajectory" | "tool.success_rate" | "tool.use_correctness" | "model.route" | "model.judge" | "model-judge" | "trace.includes" | "trace.excludes" | "trace.max_turns";
 
 // @public
 interface EvalJudgeResult {

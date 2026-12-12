@@ -677,7 +677,7 @@ function evaluateCredentialItem(item: AgentBuilderFirstRunPostureItem, context: 
  * every shell command of that sandbox, so it is blocked there, with the host's fix as `next`.
  */
 /** The page that says what a host that refuses a local sandbox's network "none" needs; a blocked sandbox's `next` names it. */
-export const FIRST_RUN_SANDBOX_HOST_DOCS = "docs/public-docs/get-started/project-structure.md#the-launch-checklist";
+export const FIRST_RUN_SANDBOX_HOST_DOCS = "https://docs.futureagi.com/docs/omega/get-started/project-structure#the-launch-checklist";
 
 function evaluateSandboxItem(
   item: AgentBuilderFirstRunPostureItem,

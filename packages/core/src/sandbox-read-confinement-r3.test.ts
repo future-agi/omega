@@ -42,7 +42,7 @@ const ORIGINAL_STORES = [".ssh", ".aws", ".gnupg", ".config/gcloud"] as const;
 const ADDED_STORES = [
   ".kube", ".docker/config.json", ".netrc", ".git-credentials", ".config/gh", ".npmrc", ".pypirc",
   ".cargo/credentials", ".cargo/credentials.toml", ".azure", ".terraform.d", ".config/op", "Library/Keychains",
-  ".omega", ".codex/auth.json", ".claude/.credentials.json",
+  ".omega", ".config/omega", ".codex/auth.json", ".claude/.credentials.json",
   ".config/anthropic", ".config/openai", ".vault-token", ".pgpass", ".config/configstore"
 ] as const;
 const SINGLE_FILE_STORES = new Set([

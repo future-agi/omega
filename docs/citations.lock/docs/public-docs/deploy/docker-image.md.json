@@ -3,21 +3,21 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/deploy/docker-image.md": {
-      "packages/agent-server/src/serve/agent-server.ts:462-470": [{ "text": "front = await startFrontServer({", "sha": "09cbe8a3eb65" }],
-      "packages/cli/src/cli-main.ts:850-858": [{ "text": "}", "sha": "ff206b00e466" }],
-      "packages/cli/src/dev/dev-command.ts:307-316": [{ "text": "const print = (line: string) => { process.stdout.write(`${line}\\n`); };", "sha": "418a0fa08cb0" }],
+      "packages/agent-server/src/serve/agent-server.ts:488-503": [{ "text": "front = await startFrontServer({", "sha": "2a849fe95287" }],
+      "packages/cli/src/cli-main.ts:854-862": [{ "text": "}", "sha": "ff206b00e466" }],
+      "packages/cli/src/dev/dev-command.ts:308-317": [{ "text": "const print = (line: string) => { process.stdout.write(`${line}\\n`); };", "sha": "418a0fa08cb0" }],
       "packages/cli/src/dev/dev-start.ts:205-216": [{ "text": "// A run that names an https webhook has its callback sent straight there (no setup, unsigned).", "sha": "e8b6858ad4c8" }],
       "packages/cli/src/quiet-sqlite-warning.ts:12-22": [{ "text": "export function installQuietSqliteWarning(proc: NodeJS.Process = process): void {", "sha": "ea34cf436cba" }],
-      "packages/cli/src/serve-command.ts:231-240": [{ "text": "let handle: AgentServerHandle;", "sha": "3f1c167dcd15" }],
+      "packages/cli/src/serve-command.ts:232-241": [{ "text": "let handle: AgentServerHandle;", "sha": "3f1c167dcd15" }],
       "packages/cli/src/update/installer-release-source.ts:54-88": [{ "text": "/** The source recorded beside the install that holds `packageDir`, when an installer owns it and wrote one. */", "sha": "48b471ff671b" }],
       "packages/cli/src/update/release-source.ts:114-121": [{ "text": "export function resolveReleaseBaseUrl(ctx: ReleaseSourceContext = {}): string {", "sha": "314a94cc1e1d" }],
       "packages/cli/src/update/release-source.ts:29": [{ "text": "export const DEFAULT_RELEASE_BASE_URL = \"\";", "sha": "5fc010068f13" }],
       "packages/cli/src/update/release-source.ts:371-379": [{ "text": "export function resolveReleaseSource(env: NodeJS.ProcessEnv = process.env): {", "sha": "9b241a99d40e" }],
-      "packages/cli/src/update/update-command.ts:296-298": [{ "text": "/** The internal flag the detached chat-launch refresh is spawned with (see {@link maybeShowUpdateNotice}). */", "sha": "d8ba83de56a7" }],
-      "packages/cli/src/update/update-command.ts:356-363": [{ "text": "async function runBundleUpdate(input: {", "sha": "991a4d9a0ab6" }],
+      "packages/cli/src/update/update-command.ts:302-304": [{ "text": "/** The internal flag the detached chat-launch refresh is spawned with (see {@link maybeShowUpdateNotice}). */", "sha": "d8ba83de56a7" }],
+      "packages/cli/src/update/update-command.ts:362-369": [{ "text": "async function runBundleUpdate(input: {", "sha": "991a4d9a0ab6" }],
       "packages/cli/src/update/update-command.ts:66-91": [{ "text": "/**", "sha": "3f0cd8f8e139" }],
-      "packages/cli/src/web-command.ts:1602-1612": [{ "text": "process.stderr.write(\"\\n  --token-file requires a path.\\n\");", "sha": "389065e98cb3" }],
-      "packages/cli/src/web-command.ts:559-561": [{ "text": "await new Promise<void>((resolve, reject) => {", "sha": "750f50fd4109" }]
+      "packages/cli/src/web-command.ts:1623-1633": [{ "text": "process.stderr.write(\"\\n  --token-file requires a path.\\n\");", "sha": "389065e98cb3" }],
+      "packages/cli/src/web-command.ts:578-580": [{ "text": "await new Promise<void>((resolve, reject) => {", "sha": "750f50fd4109" }]
     }
   }
 }

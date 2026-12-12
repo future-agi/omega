@@ -8,7 +8,8 @@ import { join } from "node:path";
 
 const apiKey = process.env.OPENAI_API_KEY;
 if (!apiKey) throw new Error("OPENAI_API_KEY is required for the separate model-backed square-function task.");
-const provider = new ChatCompletionsCompatibleProvider({ id:"soc", model:"gpt-4o-mini", baseUrl:"https://api.openai.com/v1", apiKey });
+const baseUrl = process.env.OPENAI_BASE_URL ?? process.env.OMEGA_MODEL_BASE_URL ?? "https://api.openai.com/v1";
+const provider = new ChatCompletionsCompatibleProvider({ id: "soc", model: process.env.OMEGA_MODEL ?? "gpt-4o-mini", baseUrl, apiKey });
 
 // Three plain records use the metadata shape accepted by the function-string API.
 function newMember(name, role){ return { name, consciousness: { memory:[`born:${name}`], learnings:[], identity:{ name, role }, generation:0 } }; }

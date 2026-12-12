@@ -1829,6 +1829,7 @@ interface MemoryStore {
 // @public
 interface MemoryStoreMutationOptions {
     readonly actor?: MemoryOperationActor;
+    readonly deduplicate?: boolean;
     readonly redactContent?: boolean;
 }
 

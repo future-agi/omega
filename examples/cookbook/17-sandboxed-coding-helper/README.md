@@ -66,7 +66,7 @@ The live run gives the model up to five tool turns (`maxTurns: 5`), in which it 
 
 <details><summary>Source</summary>
 
-Seatbelt is the only mechanism, and elsewhere the report says `none` (`packages/core/src/sandbox-shell-confinement.ts:376`). Three calls cover a tool turn, the answer turn with tools off, and the one extra no-tool turn the runtime allows when a model still asks for a tool on the answer turn (`packages/core/src/runtime.ts:5644-5657`).
+Seatbelt is the only mechanism, and elsewhere the report says `none` (`packages/core/src/sandbox-shell-confinement.ts:448`). Three calls cover a tool turn, the answer turn with tools off, and the one extra no-tool turn the runtime allows when a model still asks for a tool on the answer turn (`packages/core/src/runtime.ts:5644-5657`).
 
 </details>
 
@@ -119,7 +119,7 @@ Each option closes a different hole. The last column is what you get when you le
 
 <details><summary>Source</summary>
 
-Path resolution: `packages/core/src/sandbox.ts:1554`. The environment: `packages/core/src/sandbox.ts:6617-6643`, with the minimal environment as the local default at `packages/core/src/sandbox.ts:862`. Command grading: `packages/core/src/sandbox.ts:1626-1653`. `"required"` refuses when confinement is inactive: `packages/core/src/sandbox.ts:851`. The timeout: `LocalSandbox.run`, `packages/core/src/sandbox.ts:758-770`, and the `shell` tool's default at `packages/core/src/baseline-bash-tools.ts:101`. The report: `packages/core/src/sandbox.ts:661`.
+Path resolution: `packages/core/src/sandbox.ts:1559`. The environment: `packages/core/src/sandbox.ts:6636-6662`, with the minimal environment as the local default at `packages/core/src/sandbox.ts:863`. Command grading: `packages/core/src/sandbox.ts:1631-1659`. `"required"` refuses when confinement is inactive: `packages/core/src/sandbox.ts:852`. The timeout: `LocalSandbox.run`, `packages/core/src/sandbox.ts:757-771`, and the `shell` tool's default at `packages/core/src/baseline-bash-tools.ts:101`. The report: `packages/core/src/sandbox.ts:660`.
 
 </details>
 
@@ -282,7 +282,7 @@ The default factory: `packages/core/src/runtime.ts:2388-2392`. `SandboxPolicy`: 
 
 <details><summary>Source</summary>
 
-Seatbelt's writable roots hold the sandbox's own temp directory, not the shared ones: `packages/core/src/sandbox.ts:611-615`. The denylist check: `packages/core/src/sandbox.ts:6434`. Rule matching: `matchesCommandRule`, `packages/core/src/worker-command-approval.ts:406`.
+Seatbelt's writable roots hold the sandbox's own temp directory, not the shared ones: `packages/core/src/sandbox.ts:610-614`. The denylist check: `packages/core/src/sandbox.ts:6453`. Rule matching: `matchesCommandRule`, `packages/core/src/worker-command-approval.ts:511`.
 
 </details>
 

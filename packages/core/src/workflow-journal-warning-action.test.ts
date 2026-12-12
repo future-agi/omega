@@ -29,6 +29,6 @@ describe("the absent tool journal warning text", () => {
     expect(seen).toHaveLength(1);
     expect(seen[0]).toContain("tool calls re-run on resume: no durable tool journal.");
     expect(seen[0]).toContain("Set up a tool journal, or move effects after the last workflowInterrupt() call;");
-    expect(seen[0]).toContain("see docs/public-docs/orchestration/workflows.md#pause-inside-a-tool-step");
+    expect(seen[0]).toContain("see https://docs.futureagi.com/docs/omega/orchestration/workflows-execution#pause-inside-a-tool-step");
   });
 });

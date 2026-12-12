@@ -369,13 +369,16 @@ export function createGeminiVisualListwiseScorer(options: GeminiVisualRerankerOp
         generationConfig.mediaResolution = options.mediaResolution;
       }
 
-      const url = `${baseUrl}/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+      const url = `${baseUrl}/models/${encodeURIComponent(model)}:generateContent`;
       const payload = await fetchJsonWithTimeout(
         fetchImpl,
         url,
         {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: {
+            "Content-Type": "application/json",
+            "x-goog-api-key": apiKey
+          },
           body: JSON.stringify({
             contents: [{ role: "user", parts }],
             generationConfig

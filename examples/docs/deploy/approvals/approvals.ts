@@ -116,12 +116,14 @@ async function freePort(): Promise<number> {
 export async function serveProject(prepare?: (project: string) => void): Promise<Served> {
   const root = realpathSync(mkdtempSync(join(tmpdir(), "omega-approvals-docs-")));
   const bin = join(root, "bin");
+  const home = join(root, "home");
   mkdirSync(bin);
+  mkdirSync(home);
   const shim = join(bin, "omega");
   writeFileSync(shim, `#!/bin/sh\nexec "${process.execPath}" "${OMEGA_CLI}" "$@"\n`);
   chmodSync(shim, 0o755);
   const project = join(root, "greeter");
-  const base: NodeJS.ProcessEnv = { PATH: `${bin}:${process.env.PATH ?? "/usr/bin:/bin"}`, HOME: root, TMPDIR: tmpdir(),
+  const base: NodeJS.ProcessEnv = { PATH: `${bin}:${process.env.PATH ?? "/usr/bin:/bin"}`, HOME: home, TMPDIR: tmpdir(),
     OMEGA_NO_UPDATE_CHECK: "1", NO_COLOR: "1", NODE_NO_WARNINGS: "1" };
   let serve: ChildProcess | undefined;
   let serveLog = "";

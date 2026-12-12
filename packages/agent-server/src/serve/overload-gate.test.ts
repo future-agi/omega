@@ -155,7 +155,7 @@ describe("C1272 / C1192: front-server HTTP overload protection under concurrent 
     };
   }
 
-  it("bounds in-flight POST /studio/v1/runs, immediately sheds excess load with 503 + Retry-After, and keeps /health and GET reads fast", async () => {
+  it("bounds in-flight POST /studio/v1/runs, immediately sheds excess load with 429 + Retry-After, and keeps /health and GET reads fast (OME-1636)", async () => {
     const { front, baseUrl, heldResponses, waitForHeldCount, getUpstreamRunCount } = await startControlledFront({
       maxConcurrentRuns: 4,
       overloadRetryAfterSeconds: 2
@@ -205,12 +205,12 @@ describe("C1272 / C1192: front-server HTTP overload protection under concurrent 
     ]);
     const burstMs = Date.now() - startedBurst;
 
-    // All 36 excess run starts were shed fast with 503 + Retry-After: 2 and never reached upstream!
+    // All 36 excess run starts were shed fast with 429 + Retry-After: 2 and never reached upstream!
     expect(burstMs).toBeLessThan(2_000);
     expect(getUpstreamRunCount()).toBe(4);
     expect(shedResponses).toHaveLength(36);
     for (const shed of shedResponses) {
-      expect(shed.status).toBe(503);
+      expect(shed.status).toBe(429);
       expect(shed.retryAfter).toBe("2");
       expect(shed.body.error?.code).toBe("server_overloaded");
     }
@@ -265,7 +265,7 @@ describe("C1272 / C1192: front-server HTTP overload protection under concurrent 
       headers: { ...authHeader, "content-type": "application/json" },
       body: JSON.stringify({ entryId: "echo", input: {} })
     });
-    expect(second.status).toBe(503);
+    expect(second.status).toBe(429);
     expect(second.headers.get("retry-after")).toBe("4");
 
     for (const release of heldResponses.splice(0)) release();

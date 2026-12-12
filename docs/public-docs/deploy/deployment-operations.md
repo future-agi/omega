@@ -69,7 +69,7 @@ In Studio, the header's **Stop or resume** button opens a sheet that reads wheth
 
 <details><summary>Source</summary>
 
-`packages/studio-ui/src/app/DeployPanels.tsx:1-3`, `packages/studio-ui/src/app/DeployAction.tsx:47-48`, `packages/cli/src/deploy-command.ts:592-595`, `packages/cli/src/cli-main.ts:9635`, `packages/cli/src/cli-main.ts:9659`.
+`packages/studio-ui/src/app/DeployPanels.tsx:1-3`, `packages/studio-ui/src/app/DeployAction.tsx:47-48`, `packages/cli/src/deploy-command.ts:593-596`, `packages/cli/src/cli-main.ts:9646`, `packages/cli/src/cli-main.ts:9670`.
 
 </details>
 
@@ -231,7 +231,7 @@ Whether a refused message comes back depends on the platform. Pub/Sub retries a 
 
 <details><summary>Source</summary>
 
-Routes and authorization: `packages/agent-server/src/serve/front-server.ts:303-308`, `packages/agent-server/src/serve/auth/actions.ts:42-44`. Request body and refused operations: `packages/studio/src/deployment-stop.ts:53-72`. Refusal and admitted-request drain: `packages/studio/src/deployment-stop.ts:703-752`. Health field: `packages/agent-server/src/serve/agent-server.ts:477-478`. Records, escalation, version and the 503 refusal: `stopWithControl`, `resumeWithControl` and `assertRunning` in `packages/studio/src/deployment-stop.ts`; body actor and reason: `controlBody` in `packages/studio/src/routes/deployment-stop.ts`; actor names: `studioRunControlActor` in `packages/studio-protocol/src/run-control.ts`; texts and refusal codes: `packages/core/src/run-control.ts`; channel posts: `packages/agent-server/src/serve/mounts/channel-run-control.ts`; CLI lines: `packages/cli/src/run-control-summary.ts` and `packages/cli/src/deploy-local-management.ts`.
+Routes and authorization: `packages/agent-server/src/serve/front-server.ts:336-341`, `packages/agent-server/src/serve/auth/actions.ts:42-44`. Request body and refused operations: `packages/studio/src/deployment-stop.ts:53-72`. Refusal and admitted-request drain: `packages/studio/src/deployment-stop.ts:703-752`. Health field: `packages/agent-server/src/serve/agent-server.ts:510-511`. Records, escalation, version and the 503 refusal: `stopWithControl`, `resumeWithControl` and `assertRunning` in `packages/studio/src/deployment-stop.ts`; body actor and reason: `controlBody` in `packages/studio/src/routes/deployment-stop.ts`; actor names: `studioRunControlActor` in `packages/studio-protocol/src/run-control.ts`; texts and refusal codes: `packages/core/src/run-control.ts`; channel posts: `packages/agent-server/src/serve/mounts/channel-run-control.ts`; CLI lines: `packages/cli/src/run-control-summary.ts` and `packages/cli/src/deploy-local-management.ts`.
 
 </details>
 
@@ -241,7 +241,7 @@ A request that starts or continues work while the deployment is stopped returns 
 
 <details><summary>Source</summary>
 
-Refusal: `packages/studio/src/deployment-stop.ts:711-736` (`assertRunning`). Refused operations: `packages/studio/src/deployment-stop.ts:53-56` (`STUDIO_WORK_OPERATIONS`). Public route aliases: `packages/agent-server/src/serve/front-server.ts:305-308`. Studio's words: `packages/studio-ui/src/deployment/stop-words.ts:29` (`STOP_REFUSED`).
+Refusal: `packages/studio/src/deployment-stop.ts:711-736` (`assertRunning`). Refused operations: `packages/studio/src/deployment-stop.ts:53-56` (`STUDIO_WORK_OPERATIONS`). Public route aliases: `packages/agent-server/src/serve/front-server.ts:338-341`. Studio's words: `packages/studio-ui/src/deployment/stop-words.ts:29` (`STOP_REFUSED`).
 
 </details>
 
@@ -278,7 +278,7 @@ If a stop or resume fails, the sheet shows `Could not stop the deployment: <mess
 
 <details><summary>Source</summary>
 
-Controls: `packages/studio-ui/src/app/StopControls.tsx:58-179` (`StopControls`), including the read at `:69-96`, the stop or resume at `:98-122` and the confirmation text. Header button: `packages/studio-ui/src/app/StopAction.tsx:17-29` (`StopAction`). Sheet: `packages/studio-ui/src/app/StopSheet.tsx:9-18` (`StopSheet`), title `packages/studio-ui/src/deployment/stop-words.ts:45-47` (`stopTitle`). A project's serve: `packages/studio-ui/src/app/header-actions.ts:63-67` (`serveOwnStop`). Deploy dialog: `packages/studio-ui/src/app/DeployPanels.tsx:104-233` (`DeployPanel`), its stop controls `packages/studio-ui/src/app/DeployPanels.tsx:243-317`. Stopped-turn words: `packages/studio-ui/src/story/TurnView.tsx:163-166` (`cancelledNote`).
+Controls: `packages/studio-ui/src/app/StopControls.tsx:58-179` (`StopControls`), including the read at `:69-96`, the stop or resume at `:98-122` and the confirmation text. Header button: `packages/studio-ui/src/app/StopAction.tsx:17-29` (`StopAction`). Sheet: `packages/studio-ui/src/app/StopSheet.tsx:9-18` (`StopSheet`), title `packages/studio-ui/src/deployment/stop-words.ts:45-47` (`stopTitle`). A project's serve: `packages/studio-ui/src/app/header-actions.ts:63-67` (`serveOwnStop`). Deploy dialog: `packages/studio-ui/src/app/DeployPanels.tsx:254-443` (`DeployPanel`), its stop controls `packages/studio-ui/src/app/DeployPanels.tsx:453-527`. Stopped-turn words: `packages/studio-ui/src/story/TurnView.tsx:165-168` (`cancelledNote`).
 
 </details>
 

@@ -50,7 +50,8 @@ test("openai: the budget caps each call's output at the reserve the budget can p
 });
 
 test("without its price-table entry, the same budget refuses the first call before it is sent", async () => {
-  const agent = { name: "Weather helper", instructions: "Call get_weather, then answer in one sentence.", model: MODELS.openai, tools: [getWeather] };
+  const unpriced = "openai:gpt-4o-custom-unpriced";
+  const agent = { name: "Weather helper", instructions: "Call get_weather, then answer in one sentence.", model: unpriced, tools: [getWeather] };
   const { result } = await withReplay({ exchanges: [] }, async () => {
     try {
       await runAgent(agent, "What's the weather in Lisbon today?", { spendBudget: { maxRunUsd: 0.05 } });
@@ -60,7 +61,7 @@ test("without its price-table entry, the same budget refuses the first call befo
     }
   });
   assert.ok(result instanceof OmegaSpendBudgetExceededError);
-  assert.match(result.message, /no price for openai:gpt-4o-mini/);
+  assert.match(result.message, new RegExp(`no price for ${unpriced}`));
 });
 
 test("first-real-model-no-key.ts prints the answer and the priced usage", async (t) => {

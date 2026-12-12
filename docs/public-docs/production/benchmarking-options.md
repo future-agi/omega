@@ -48,7 +48,7 @@ Every field of one benchmark-agent task, of the options a bench adapter lists it
 
 <details><summary>Source</summary>
 
-`packages/agent-harness/src/agent/contract.ts:341-344`, `packages/agent-harness/src/agent/deadline-wrapup.ts:10-44`, `packages/agent-harness/src/agent/create-harness-agent.ts:250-251`.
+`packages/agent-harness/src/agent/contract.ts:341-344`, `packages/agent-harness/src/agent/deadline-wrapup.ts:10-44`, `packages/agent-harness/src/agent/create-harness-agent.ts:252-253`.
 
 </details>
 
@@ -131,7 +131,7 @@ export async function main(provider: ModelProvider, root: string) {
 
 <details><summary>Source</summary>
 
-The input: `packages/agent-harness/src/agent/contract.ts:25-29`, `packages/agent-harness/src/agent/contract.ts:61-88`. How one task runs: `packages/agent-harness/src/agent/create-harness-agent.ts:218-236`, `packages/agent-harness/src/agent/create-harness-agent.ts:238-316`, `packages/agent-harness/src/agent/create-harness-agent.ts:591-600`, `packages/agent-harness/src/agent/create-harness-agent.ts:898-936`, `packages/agent-harness/src/agent/create-harness-agent.ts:986-1006`. Narrowing: `packages/agent-harness/src/agent/toolkit.ts:85-94`. What `runBench` adds: `packages/agent-harness/src/bench/runner.ts:143-148`. Society members: `packages/agent-harness/src/agent/society.ts:267-288`. Workspace copies and integration: `packages/agent-harness/src/agent/society.ts:138-197`, `packages/agent-harness/src/agent/society.ts:238-244`. Member sessions: `packages/agent-harness/src/agent/society.ts:541-548`. Required outputs: `packages/agent-harness/src/agent/contract.ts:81`, `packages/agent-harness/src/agent/create-harness-agent.ts:617`, `packages/agent-harness/src/agent/create-harness-agent.ts:685-687`.
+The input: `packages/agent-harness/src/agent/contract.ts:25-29`, `packages/agent-harness/src/agent/contract.ts:61-88`. How one task runs: `packages/agent-harness/src/agent/create-harness-agent.ts:220-238`, `packages/agent-harness/src/agent/create-harness-agent.ts:240-318`, `packages/agent-harness/src/agent/create-harness-agent.ts:598-608`, `packages/agent-harness/src/agent/create-harness-agent.ts:913-951`, `packages/agent-harness/src/agent/create-harness-agent.ts:1001-1021`. Narrowing: `packages/agent-harness/src/agent/toolkit.ts:85-94`. What `runBench` adds: `packages/agent-harness/src/bench/runner.ts:143-148`. Society members: `packages/agent-harness/src/agent/society.ts:267-288`. Workspace copies and integration: `packages/agent-harness/src/agent/society.ts:138-197`, `packages/agent-harness/src/agent/society.ts:238-244`. Member sessions: `packages/agent-harness/src/agent/society.ts:541-548`. Required outputs: `packages/agent-harness/src/agent/contract.ts:81`, `packages/agent-harness/src/agent/create-harness-agent.ts:625`, `packages/agent-harness/src/agent/create-harness-agent.ts:693-695`.
 
 </details>
 

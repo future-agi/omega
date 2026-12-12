@@ -3476,12 +3476,34 @@ describe("an explicit empty tool list is a closed allowlist on the app run path 
 });
 
 describe("modelRouter under a hard spend budget (W-005)", () => {
-  const budget = { maxRunTokens: 100_000 } as const;
+  const budget = { maxRunTokens: 100_000, maxRunUsd: 1 } as const;
 
   it("runs a router over a free, capped route instead of refusing the router before dispatch", async () => {
     const router = modelRouter({ id: "r", providers: [echoModel()] });
     const output = await runAgent({ name: "S", instructions: "x", model: "r" }, "hi", { providers: [router], spendBudget: budget });
     expect(output.content).toContain("hi");
+  });
+
+  it("allows an unpriced paid route under a token-only budget without requiring a price entry", async () => {
+    let calls = 0;
+    const paidRoute: ModelProvider = {
+      id: "unpriced-paid-route",
+      supports: ["text"],
+      billing: "paid",
+      honorsMaxOutputTokens: true,
+      hardBudget: { estimateInputTokens: () => 10 },
+      async generate() {
+        calls += 1;
+        return { content: "token-capped ok", usage: { inputTokens: 10, outputTokens: 5, totalTokens: 15 } };
+      }
+    };
+    const router = modelRouter({ id: "r", providers: [paidRoute] });
+    const output = await runAgent({ name: "S", instructions: "x", model: "r" }, "hi", {
+      providers: [router],
+      spendBudget: { maxRunTokens: 100_000 }
+    });
+    expect(output.content).toBe("token-capped ok");
+    expect(calls).toBe(1);
   });
 
   it("prices each route on its own: an unpriced paid route is refused by its own id, before dispatch", async () => {
@@ -3530,7 +3552,7 @@ describe("modelRouter under a hard spend budget (W-005)", () => {
     };
     const router = modelRouter({ id: "r", providers: [paidRoute, backup] });
     const run = runAgent({ name: "S", instructions: "x", model: "r" }, "hi", { providers: [router], spendBudget: budget });
-    await expect(run).rejects.toMatchObject({ name: "OmegaSpendBudgetExceededError", dimension: "capability" });
+    await expect(run).rejects.toMatchObject({ name: "OmegaSpendBudgetExceededError", dimension: "usd" });
     expect(paidCalls).toBe(0);
     expect(backupCalls).toBe(0);
   });
@@ -3547,7 +3569,7 @@ describe("modelRouter under a hard spend budget (W-005)", () => {
     const run = runAgent({ name: "Support", instructions: "Answer.", model: router.id }, "hi", { providers: [router], spendBudget: budget });
     await expect(run).rejects.toMatchObject({
       name: "OmegaSpendBudgetExceededError",
-      dimension: "capability",
+      dimension: "usd",
       message: expect.stringMatching(/^Paid model provider primary has no valid positive price-table entry/)
     });
     expect(backupCalls).toBe(0);

@@ -16,7 +16,7 @@ test("threshold, default id, weight and required", async () => {
       ["polite", "output.contains", 0, false, 0.5, false]
     ]
   );
-  assert.equal(optional!.judgeResults[0]!.reason, "Output contained 2/3 expected text fragment(s).");
+  assert.equal(optional!.judgeResults[0]!.reason, 'Output contained 2/3 expected text fragment(s). Missing expected text: "refunded".');
   // Weighted mean: (0.667*1 + 1*1 + 0*0.5) / 2.5 = 0.667, at or above passThreshold 0.6.
   assert.equal(Number(optional!.score.toFixed(3)), 0.667);
   assert.equal(optional!.passed, true);

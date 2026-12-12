@@ -194,7 +194,7 @@ Fields: `rootDir`, `filePath`.
 
 Import from `@omega/core`; declared in `packages/core/src/builder.ts`; reached from `createAgentBuilderPlanFromBrief(options) (@omega/core API imported by a docs example)`.
 
-Fields: `id`, `model`, `category`, `defaultCategory`.
+Fields: `id`, `model`, `env`, `category`, `defaultCategory`.
 
 ## AgentBuilderFirstRunProofAssetOptions
 
@@ -326,7 +326,7 @@ Fields: `endpoint`, `role`, `required`, `capabilities`, `maxParallelWorkItems`, 
 
 Import from `@omega/core`; declared in `packages/core/src/agent-orchestration.ts`; reached from `createAgentOrchestrationProgressEvents(input) (@omega/core API imported by a docs example)`.
 
-Fields: `plan`, `workItemId`, `status`, `timestamp`, `evidenceRefs`, `reviewedById`, `mergedById`, `learnedMemoryRefs`, `metadata`.
+Fields: `plan`, `workItemId`, `status`, `timestamp`, `evidenceRefs`, `reviewedById`, `reviewedByIds`, `reviewDecision`, `operatorApprovedById`, `operatorDecision`, `mergedById`, `learnedMemoryRefs`, `metadata`.
 
 ## AgentOrchestrationSchedulerInput
 
@@ -1520,7 +1520,7 @@ Fields: `id`, `timestamp`, `kind (from AgentNegotiationMove)`, `metadata (from A
 
 Import from `@omega/core`; declared in `packages/core/src/agent-orchestration.ts`; reached from `createAgentOrchestrationPlan(input) (@omega/core API imported by a docs example)`.
 
-Fields: `planId`, `createdAt`, `objective`, `conversationId`, `initiator`, `participants`, `workItems`, `phases`, `mergeStrategy`, `learningLoop`, `expectedEvidenceRefs`, `metadata`.
+Fields: `planId`, `createdAt`, `objective`, `conversationId`, `initiator`, `participants`, `workItems`, `phases`, `mergeStrategy`, `quorumSize`, `learningLoop`, `expectedEvidenceRefs`, `metadata`.
 
 ## CreateAgentOrchestrationReceiptInput
 
@@ -1598,7 +1598,7 @@ Fields: `seed`, `nowIso`.
 
 Import from `@omega/agent-harness`; declared in `packages/agent-harness/src/agent/create-harness-agent.ts`; reached from `createHarnessAgent(options) (@omega/agent-harness API imported by a docs example)`.
 
-Fields: `profile`, `model`, `apiKey`, `provider`, `instructions`, `extraTools`, `traceSinks`, `sandboxFor`, `dedicatedTaskContainer`, `executedVerifierSandboxFor`, `executedVerificationIsolationPolicy`, `extraToolsFor`, `workdirRoot`, `env`, `modelPriceTable`, `browserOriginPolicy`, `actionFollowThrough`, `trajectDb`, `trajectSurface`.
+Fields: `profile`, `model`, `apiKey`, `provider`, `instructions`, `extraTools`, `traceSinks`, `sandboxFor`, `dedicatedTaskContainer`, `executedVerifierSandboxFor`, `executedVerificationIsolationPolicy`, `extraToolsFor`, `workdirRoot`, `env`, `modelPriceTable`, `browserOriginPolicy`, `actionFollowThrough`, `trajectDb`, `trajectSurface`, `skills`.
 
 ## CreateLearningBoardOptions
 
@@ -2408,13 +2408,13 @@ Fields: `id`, `kind`, `weight`, `threshold`, `required`, `params`.
 
 Import from `@omega/core`; declared in `packages/core/src/evals.ts`; reached from `EvalRunner(options) (@omega/core API imported by a docs example)`.
 
-Fields: `runtime`, `agent`.
+Fields: `runtime`, `agent`, `judgeProvider`.
 
 ## EvalRunOptions
 
 Import from `@omega/core`; declared in `packages/core/src/eval-repeats.ts`; reached from `new EvalRunner().runSuite(options) (@omega/core API imported by a docs example)`.
 
-Fields: `repeats`, `concurrency`.
+Fields: `repeats`, `concurrency`, `judgeProvider`.
 
 ## EvalRunRecordFilter
 
@@ -4494,7 +4494,7 @@ Fields: `backend`, `outputDir`, `timeoutMs`, `maxOutputBytes`.
 
 ## OmegaAgentSkillsOptions
 
-Import from `@omega/agent-harness`; declared in `packages/agent-harness/src/agents/extension-types.ts`; reached from `CreateOmegaAgentOptions.skills`.
+Import from `@omega/agent-harness`; declared in `packages/agent-harness/src/agents/extension-types.ts`; reached from `CreateHarnessAgentOptions.skills`.
 
 Fields: `directories`, `use`, `optional`.
 
@@ -4526,13 +4526,13 @@ Fields: `organProfileId`, `budgetMode`, `approvalMode`, `resolvedRuntime`.
 
 Import from `@omega/core`; declared in `packages/core/src/framework.ts`; reached from `createOmega().evaluate(options)`.
 
-Fields: `agentId`, `repeats (from EvalRunOptions)`, `concurrency (from EvalRunOptions)`.
+Fields: `agentId`, `repeats (from EvalRunOptions)`, `concurrency (from EvalRunOptions)`, `judgeProvider (from EvalRunOptions)`.
 
 ## OmegaAppFromBriefOptions
 
 Import from `@omega/core`; declared in `packages/core/src/framework.ts`; reached from `createOmegaAppFromBrief(options) (@omega/core API imported by a docs example)`.
 
-Fields: `bundle`, `id (from AgentBuilderBriefOptions)`, `model (from AgentBuilderBriefOptions)`, `category (from AgentBuilderBriefOptions)`, `defaultCategory (from AgentBuilderBriefOptions)`, `streaming (from OmegaRuntimeOptions)`, `proceduralInstructionApprovals (from OmegaRuntimeOptions)`, `store (from OmegaRuntimeOptions)`, `memory (from OmegaRuntimeOptions)`, `standingDirectives (from StandingDirectiveRuntimeOptions)`, `sessionDigests (from OmegaRuntimeOptions)`, `tools (from OmegaAppOptions)`, `trace (from OmegaRuntimeOptions)`, `contextManager (from OmegaRuntimeOptions)`, `curiosity (from OmegaRuntimeOptions)`, `toolSkill (from OmegaRuntimeOptions)`, `toolForgeEngine (from OmegaRuntimeOptions)`, `foraging (from OmegaRuntimeOptions)`, `pressure (from OmegaRuntimeOptions)`, `embodiment (from OmegaRuntimeOptions)`, `rotDetector (from OmegaRuntimeOptions)`, `adversarialVerify (from OmegaRuntimeOptions)`, `preActionAuthorizer (from OmegaRuntimeOptions)`, `providers (from OmegaAppOptions)`, `artifactService (from OmegaRuntimeOptions)`, `artifactAppName (from OmegaRuntimeOptions)`, `skills (from OmegaRuntimeOptions)`, `sessionState (from OmegaRuntimeOptions)`, `sessionStateAppId (from OmegaRuntimeOptions)`, `conversationFactWriter (from OmegaRuntimeOptions)`, `conversationFactTimeoutMs (from OmegaRuntimeOptions)`, `conversationParticipants (from OmegaRuntimeOptions)`, `learning (from OmegaRuntimeOptions)`, `autoTracing (from OmegaRuntimeOptions)`, `contextVersions (from OmegaRuntimeOptions)`, `contextCapture (from OmegaRuntimeOptions)`, `maxTurns (from OmegaRuntimeOptions)`, `onTurnLimit (from OmegaRuntimeOptions)`, `modelRetry (from OmegaRuntimeOptions)`, `unboundedTurns (from OmegaRuntimeOptions)`, `toolTimeoutMs (from OmegaRuntimeOptions)`, `toolMediaBudget (from OmegaRuntimeOptions)`, `sandboxFactory (from OmegaRuntimeOptions)`, `executedVerifierSandboxFactory (from OmegaRuntimeOptions)`, `disposeSandboxAfterRun (from OmegaRuntimeOptions)`, `responsesChaining (from OmegaRuntimeOptions)`, `approveTool (from OmegaRuntimeOptions)`, `approvalRiskThreshold (from OmegaRuntimeOptions)`, `approvalRequired (from OmegaRuntimeOptions)`, `unannotatedTools (from OmegaRuntimeOptions)`, `redactToolResultSecrets (from OmegaRuntimeOptions)`, `screenUntrustedToolResults (from OmegaRuntimeOptions)`, `memoryWriteGate (from OmegaRuntimeOptions)`, `contractPolicy (from OmegaRuntimeOptions)`, `knownAgents (from OmegaRuntimeOptions)`, `routePolicyStore (from OmegaRuntimeOptions)`, `speechProvider (from OmegaRuntimeOptions)`, `audioPartTranscription (from OmegaRuntimeOptions)`, `toolConcurrency (from OmegaRuntimeOptions)`, `onContextWindowExceeded (from OmegaRuntimeOptions)`, `syscallTable (from OmegaRuntimeOptions)`, `syscallPrincipal (from OmegaRuntimeOptions)`, `journal (from OmegaRuntimeOptions)`, `toolJournal (from OmegaRuntimeOptions)`, `spendBudget (from OmegaRuntimeOptions)`, `executedVerifierTaskEligibility (from OmegaRuntimeOptions)`, `dualProcess (from OmegaRuntimeOptions)`, `toolForge (from OmegaRuntimeOptions)`, `validateToolInput (from OmegaRuntimeOptions)`, `guardrailChecks (from OmegaRuntimeOptions)`, `preFinishCheck (from OmegaRuntimeOptions)`, `strictGuardrails (from OmegaRuntimeOptions)`, `compactTurnHints (from OmegaRuntimeOptions)`, `memoryMaintenance (from OmegaRuntimeOptions)`, `conversationProvenance (from OmegaRuntimeOptions)`, `memoryModel (from OmegaRuntimeOptions)`, `maxModelCalls (from RuntimeMiddlewareOptions)`, `onModelCallLimit (from RuntimeMiddlewareOptions)`, `toolCallLimits (from RuntimeMiddlewareOptions)`, `middleware (from RuntimeMiddlewareOptions)`, `contextRepairPolicies (from ContextRepairPolicyRuntimeOptions)`, `standingDirectivesSection (from StandingDirectiveRuntimeOptions)`, `workflowNodeCache (from OmegaAppOptions)`, `threadStore (from OmegaAppOptions)`, `threadMutations (from OmegaAppOptions)`, `controller (from OmegaAppOptions)`, `askAgents (from OmegaAppOptions)`.
+Fields: `bundle`, `id (from AgentBuilderBriefOptions)`, `model (from AgentBuilderBriefOptions)`, `env (from AgentBuilderBriefOptions)`, `category (from AgentBuilderBriefOptions)`, `defaultCategory (from AgentBuilderBriefOptions)`, `streaming (from OmegaRuntimeOptions)`, `proceduralInstructionApprovals (from OmegaRuntimeOptions)`, `store (from OmegaRuntimeOptions)`, `memory (from OmegaRuntimeOptions)`, `standingDirectives (from StandingDirectiveRuntimeOptions)`, `sessionDigests (from OmegaRuntimeOptions)`, `tools (from OmegaAppOptions)`, `trace (from OmegaRuntimeOptions)`, `contextManager (from OmegaRuntimeOptions)`, `curiosity (from OmegaRuntimeOptions)`, `toolSkill (from OmegaRuntimeOptions)`, `toolForgeEngine (from OmegaRuntimeOptions)`, `foraging (from OmegaRuntimeOptions)`, `pressure (from OmegaRuntimeOptions)`, `embodiment (from OmegaRuntimeOptions)`, `rotDetector (from OmegaRuntimeOptions)`, `adversarialVerify (from OmegaRuntimeOptions)`, `preActionAuthorizer (from OmegaRuntimeOptions)`, `providers (from OmegaAppOptions)`, `artifactService (from OmegaRuntimeOptions)`, `artifactAppName (from OmegaRuntimeOptions)`, `skills (from OmegaRuntimeOptions)`, `sessionState (from OmegaRuntimeOptions)`, `sessionStateAppId (from OmegaRuntimeOptions)`, `conversationFactWriter (from OmegaRuntimeOptions)`, `conversationFactTimeoutMs (from OmegaRuntimeOptions)`, `conversationParticipants (from OmegaRuntimeOptions)`, `learning (from OmegaRuntimeOptions)`, `autoTracing (from OmegaRuntimeOptions)`, `contextVersions (from OmegaRuntimeOptions)`, `contextCapture (from OmegaRuntimeOptions)`, `maxTurns (from OmegaRuntimeOptions)`, `onTurnLimit (from OmegaRuntimeOptions)`, `modelRetry (from OmegaRuntimeOptions)`, `unboundedTurns (from OmegaRuntimeOptions)`, `toolTimeoutMs (from OmegaRuntimeOptions)`, `toolMediaBudget (from OmegaRuntimeOptions)`, `sandboxFactory (from OmegaRuntimeOptions)`, `executedVerifierSandboxFactory (from OmegaRuntimeOptions)`, `disposeSandboxAfterRun (from OmegaRuntimeOptions)`, `responsesChaining (from OmegaRuntimeOptions)`, `approveTool (from OmegaRuntimeOptions)`, `approvalRiskThreshold (from OmegaRuntimeOptions)`, `approvalRequired (from OmegaRuntimeOptions)`, `unannotatedTools (from OmegaRuntimeOptions)`, `redactToolResultSecrets (from OmegaRuntimeOptions)`, `screenUntrustedToolResults (from OmegaRuntimeOptions)`, `memoryWriteGate (from OmegaRuntimeOptions)`, `contractPolicy (from OmegaRuntimeOptions)`, `knownAgents (from OmegaRuntimeOptions)`, `routePolicyStore (from OmegaRuntimeOptions)`, `speechProvider (from OmegaRuntimeOptions)`, `audioPartTranscription (from OmegaRuntimeOptions)`, `toolConcurrency (from OmegaRuntimeOptions)`, `onContextWindowExceeded (from OmegaRuntimeOptions)`, `syscallTable (from OmegaRuntimeOptions)`, `syscallPrincipal (from OmegaRuntimeOptions)`, `journal (from OmegaRuntimeOptions)`, `toolJournal (from OmegaRuntimeOptions)`, `spendBudget (from OmegaRuntimeOptions)`, `executedVerifierTaskEligibility (from OmegaRuntimeOptions)`, `dualProcess (from OmegaRuntimeOptions)`, `toolForge (from OmegaRuntimeOptions)`, `validateToolInput (from OmegaRuntimeOptions)`, `guardrailChecks (from OmegaRuntimeOptions)`, `preFinishCheck (from OmegaRuntimeOptions)`, `strictGuardrails (from OmegaRuntimeOptions)`, `compactTurnHints (from OmegaRuntimeOptions)`, `memoryMaintenance (from OmegaRuntimeOptions)`, `conversationProvenance (from OmegaRuntimeOptions)`, `memoryModel (from OmegaRuntimeOptions)`, `maxModelCalls (from RuntimeMiddlewareOptions)`, `onModelCallLimit (from RuntimeMiddlewareOptions)`, `toolCallLimits (from RuntimeMiddlewareOptions)`, `middleware (from RuntimeMiddlewareOptions)`, `contextRepairPolicies (from ContextRepairPolicyRuntimeOptions)`, `standingDirectivesSection (from StandingDirectiveRuntimeOptions)`, `workflowNodeCache (from OmegaAppOptions)`, `threadStore (from OmegaAppOptions)`, `threadMutations (from OmegaAppOptions)`, `controller (from OmegaAppOptions)`, `askAgents (from OmegaAppOptions)`.
 
 ## OmegaAppOptions
 
@@ -5114,7 +5114,7 @@ Fields: `id`, `baseUrl`, `apiKey`, `transcribeModel`, `speechModel`, `voice`, `d
 
 Import from `@omega/core`; declared in `packages/core/src/connectors.ts`; reached from `createPersonalAgentKit(options) (@omega/core API imported by a docs example)`.
 
-Fields: `id`, `name`, `description`, `instructions`, `model`, `connectors`, `workspaceRoot`, `includeDefaultReleaseGates`, `includeDeployment`, `networkNoneHost`, `desktopControlHost`.
+Fields: `id`, `name`, `description`, `instructions`, `model`, `env`, `connectors`, `workspaceRoot`, `includeDefaultReleaseGates`, `includeDeployment`, `networkNoneHost`, `desktopControlHost`.
 
 ## OmegaPluginResolveOptions
 
@@ -8378,7 +8378,7 @@ Fields: `serviceAccount`, `serviceAccountPath`, `tokenSource`, `fetch`.
 
 Import from `@omega/core`; declared in `packages/core/src/memory-vertex-vector-search.ts`; reached from `VertexVectorSearchMemoryStore(options) (@omega/core API imported by a docs example)`.
 
-Fields: `indexName`, `endpointName`, `deployedIndexId`, `queryBaseUrl`, `controlBaseUrl`, `vectorDimensions`, `datapointPrefix`, `transport`, `vertex`, `retrievalMode`, `annLimit`, `sourceTimeEnvelope (from MemoryStoreEmbeddingOptions)`, `recallCandidateLimit (from MemoryStoreEmbeddingOptions)`, `embedder (from MemoryStoreEmbeddingOptions)`, `embeddingWeight (from MemoryStoreEmbeddingOptions)`, `graph (from MemoryStoreEmbeddingOptions)`, `lexical (from MemoryStoreEmbeddingOptions)`, `vectorSource (from MemoryStoreEmbeddingOptions)`, `selector (from MemoryStoreEmbeddingOptions)`, `selectionCache (from MemoryStoreEmbeddingOptions)`, `ingestSeq (from MemoryStoreEmbeddingOptions)`, `tenancy (from MemoryTenancyOptions)`, `writeGate (from MemoryStoreWriteGateOptions)`.
+Fields: `indexName`, `endpointName`, `deployedIndexId`, `queryBaseUrl`, `controlBaseUrl`, `vectorDimensions`, `datapointPrefix`, `transport`, `vertex`, `retrievalMode`, `annLimit`, `sourceTimeEnvelope (from MemoryStoreEmbeddingOptions)`, `recallCandidateLimit (from MemoryStoreEmbeddingOptions)`, `embedder (from MemoryStoreEmbeddingOptions)`, `embeddingWeight (from MemoryStoreEmbeddingOptions)`, `graph (from MemoryStoreEmbeddingOptions)`, `lexical (from MemoryStoreEmbeddingOptions)`, `vectorSource (from MemoryStoreEmbeddingOptions)`, `selector (from MemoryStoreEmbeddingOptions)`, `selectionCache (from MemoryStoreEmbeddingOptions)`, `deduplicateOnPut (from MemoryStoreEmbeddingOptions)`, `ingestSeq (from MemoryStoreEmbeddingOptions)`, `tenancy (from MemoryTenancyOptions)`, `writeGate (from MemoryStoreWriteGateOptions)`.
 
 ## VertexVeoProviderOptions
 
@@ -8445,6 +8445,12 @@ Fields: `apiKey`, `projectId`, `spaceId`, `model`, `baseUrl`, `apiVersion`, `iam
 Import from `@omega/core`; declared in `packages/core/src/document-loaders.ts`; reached from `crawlWebSite(options) (@omega/core API imported by a docs example)`.
 
 Fields: `maxPages`, `maxDepth`, `sameOrigin`, `allowHosts`, `delayMs`, `respectRobots`, `maxDelayMs`, `fetch (from WebPageOptions)`, `timeoutMs (from WebPageOptions)`, `maxBytes (from WebPageOptions)`, `maxChars (from WebPageOptions)`, `userAgent (from WebPageOptions)`.
+
+## WebFetchToolOptions
+
+Import from `@omega/core`; declared in `packages/core/src/web-research.ts`; reached from `createWebFetchTool(opts) (@omega/core API imported by a docs example)`.
+
+Fields: `deadlineMs`, `approveArtifactWrite`.
 
 ## WebflowToolsOptions
 

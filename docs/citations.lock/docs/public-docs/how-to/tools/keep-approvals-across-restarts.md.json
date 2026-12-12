@@ -3,11 +3,11 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/how-to/tools/keep-approvals-across-restarts.md": {
-      "packages/cli/src/permissions-command.ts:183-218": [{ "text": "process.stdout.write(`${formatPermissionWatchEvent(permissionEvent)}\\n`);", "sha": "14837a13a55e" }],
-      "packages/cli/src/permissions-command.ts:189-192": [{ "text": "notificationWarningShown = true;", "sha": "e1ad3e9020e0" }],
-      "packages/cli/src/permissions-command.ts:220-235": [{ "text": "const expiresAt = valueAfter(args, \"--expires-at\");", "sha": "72f77bbba43d" }],
-      "packages/cli/src/permissions-command.ts:315-331": [{ "text": "process.stdout.write(`${lines.join(\"\\n\")}\\n`);", "sha": "7cb64e329942" }],
-      "packages/cli/src/permissions-command.ts:62-64": [{ "text": "if (!command || command === \"help\" || command === \"--help\" || command === \"-h\") {", "sha": "410f8f69242f" }],
+      "packages/cli/src/permissions-command.ts:214-249": [{ "text": "async function permissionsDecide(args: string[], approved: boolean): Promise<number> {", "sha": "88d831221f7b" }],
+      "packages/cli/src/permissions-command.ts:220-223": [{ "text": "const expiresAt = valueAfter(args, \"--expires-at\");", "sha": "80ef039294f2" }],
+      "packages/cli/src/permissions-command.ts:251-266": [{ "text": "async function permissionsRevoke(args: string[]): Promise<number> {", "sha": "1f45e5e03031" }],
+      "packages/cli/src/permissions-command.ts:361-377": [{ "text": "const raw = valueAfter(args, \"--arguments\");", "sha": "64d911dc2480" }],
+      "packages/cli/src/permissions-command.ts:93-95": [{ "text": "function permissionStorePathFromArgs(args: string[]): string {", "sha": "6c3ed7895541" }],
       "packages/core/src/permissions.ts:1070-1100": [{ "text": "function grantCoversApproval(grant: PermissionGrantRecord, approval: ToolApprovalRequest, context: RuntimeContext): boolean {", "sha": "9c7b5e10eaf4" }],
       "packages/core/src/permissions.ts:1074-1076": [{ "text": "if (isExpired(grant.expiresAt)) {", "sha": "47934c9497b1" }],
       "packages/core/src/permissions.ts:1086-1088": [{ "text": "if (!grantCoversArguments(grant, approval.arguments)) {", "sha": "01a022498eef" }],
@@ -24,7 +24,7 @@
       "packages/core/src/permissions.ts:852-883": [{ "text": "export function summarizePermissionRequest(record: PermissionRequestRecord): JsonObject {", "sha": "c51a19fb66b7" }],
       "packages/core/src/permissions.ts:910-939": [{ "text": "function createPermissionRequestRecord(", "sha": "3beb1dc1a9ba" }],
       "packages/core/src/permissions.ts:972": [{ "text": "...(decision.expiresAt !== undefined ? { expiresAt: decision.expiresAt } : {}),", "sha": "d5ba531e1095" }],
-      "packages/core/src/runtime.ts:10101-10117": [{ "text": "if (Array.isArray(calls)) for (let index = 0; index < calls.length; index++) {", "sha": "78aa7d52a1c9" }]
+      "packages/core/src/runtime.ts:10123-10139": [{ "text": "if (Array.isArray(calls)) for (let index = 0; index < calls.length; index++) {", "sha": "78aa7d52a1c9" }]
     }
   }
 }

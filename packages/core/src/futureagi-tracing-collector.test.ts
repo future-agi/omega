@@ -202,7 +202,7 @@ describe("Future AGI trace sink against a scripted collector", () => {
 
   it("api and secret keys that leak into an event are redacted on the wire", async () => {
     const c = await open();
-    const sink = sinkFor(c.url);
+    const sink = sinkFor(c.url, { captureContent: true });
     sink.record(ev("run.started", { agentId: "a" }, "tr-leak"));
     sink.record(withTraceEventDetail(ev("model.requested", { model: "openai:gpt-4o", providerId: "openai", turn: 1 }, "tr-leak"), () => ({ messages: [{ role: "user", content: "my keys are ak-test-1 and sk-test-2 marker-leak" }] })));
     sink.record(withTraceEventDetail(ev("model.responded", { model: "openai:gpt-4o", providerId: "openai", turn: 1, usage: { inputTokens: 1, outputTokens: 1, totalTokens: 2 } }, "tr-leak"), () => ({ response: { content: "ok" } })));

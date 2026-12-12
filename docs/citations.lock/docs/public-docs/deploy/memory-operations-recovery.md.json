@@ -5,7 +5,7 @@
     "docs/public-docs/deploy/memory-operations-recovery.md": {
       "packages/cli/src/chat/agent-runtime.ts:912": [{ "text": "memberInstructionRenderers.set(leanInstructions, renderMember);", "sha": "8ce9d8522747" }],
       "packages/cli/src/memory-command.ts:141-143": [{ "text": "/**", "sha": "c35fd13a1e40" }],
-      "packages/cli/src/memory-command.ts:959-971": [{ "text": "throw new Error(", "sha": "c647a68ab042" }],
+      "packages/cli/src/memory-command.ts:992-1004": [{ "text": "throw new Error(", "sha": "c647a68ab042" }],
       "packages/core/src/sqlite.ts:2295-2300": [{ "text": "db.exec(\"PRAGMA foreign_keys = ON;\");", "sha": "c2c0ce1ced44" }],
       "packages/memory/src/event-log/event-log.ts:251-277": [{ "text": "this.doFsync = options.fsync ?? true;", "sha": "3415a1cbdde6" }],
       "packages/memory/src/event-log/event-log.ts:373": [{ "text": "return this.promotionIdFor(eventId) !== undefined ? \"durable\" : \"unverified\";", "sha": "e3428451d52c" }],
@@ -30,13 +30,13 @@
       "packages/memory/src/mgmt/types.ts:100-102": [{ "text": "export function canonicalSha256(value: unknown): string {", "sha": "efb9252d8101" }],
       "packages/memory/src/stores/memory-file-document.ts:56-123": [{ "text": "export function parseMemoryFileDocument<R, B, L, O>(", "sha": "833a8a12273e" }],
       "packages/memory/src/stores/memory-file-encryption.ts:241-248": [{ "text": "/** The document in `raw` as parsed JSON: an empty file is a new store (`{}`), anything else goes through {@link open}. */", "sha": "979b56392aec" }],
-      "packages/memory/src/stores/memory.ts:4121-4125": [{ "text": "if (current === undefined) throw noWrite;", "sha": "1ccee7c712e8" }],
-      "packages/memory/src/stores/memory.ts:4780": [{ "text": "this.adoptFileState(documentState(document));", "sha": "6f67a7ffc97a" }],
-      "packages/memory/src/stores/memory.ts:4837-4850": [{ "text": "if (this.adoptions === adoptions) this.writtenStamp = stamp !== undefined && stamp === publishedStamp ? stamp : undefined;", "sha": "90ef51d07220" }],
-      "packages/memory/src/stores/memory.ts:4840-4853": [{ "text": "/** Publish and reconcile while holding the outer dispatch -> publication lease. */", "sha": "45071511b0f8" }],
-      "packages/memory/src/stores/memory.ts:5087-5103": [{ "text": "throw new Error(\"Memory snapshot bundle store is read-only: updateBlock\");", "sha": "26f49b5318d6" }],
-      "packages/memory/src/stores/memory.ts:8051": [{ "text": "if (filter.reviewStatus !== undefined) {", "sha": "799389247227" }],
-      "packages/memory/src/stores/memory.ts:8166-8287": [{ "text": "planFingerprint: plan.fingerprint,", "sha": "2698cfcbd9ac" }]
+      "packages/memory/src/stores/memory.ts:4173-4177": [{ "text": "if (current === undefined) throw noWrite;", "sha": "1ccee7c712e8" }],
+      "packages/memory/src/stores/memory.ts:4832": [{ "text": "this.adoptFileState(documentState(document));", "sha": "6f67a7ffc97a" }],
+      "packages/memory/src/stores/memory.ts:4889-4902": [{ "text": "if (this.adoptions === adoptions) this.writtenStamp = stamp !== undefined && stamp === publishedStamp ? stamp : undefined;", "sha": "90ef51d07220" }],
+      "packages/memory/src/stores/memory.ts:4892-4905": [{ "text": "/** Publish and reconcile while holding the outer dispatch -> publication lease. */", "sha": "45071511b0f8" }],
+      "packages/memory/src/stores/memory.ts:5139-5155": [{ "text": "throw new Error(\"Memory snapshot bundle store is read-only: updateBlock\");", "sha": "26f49b5318d6" }],
+      "packages/memory/src/stores/memory.ts:8103": [{ "text": "if (filter.reviewStatus !== undefined) {", "sha": "799389247227" }],
+      "packages/memory/src/stores/memory.ts:8218-8339": [{ "text": "planFingerprint: plan.fingerprint,", "sha": "2698cfcbd9ac" }]
     }
   }
 }

@@ -140,7 +140,7 @@ call_3 {"error":"pre-action authorization denied","reason":"default-deny: 'delet
 
 <details><summary>Source</summary>
 
-The runtime asks for approval first (`packages/core/src/runtime.ts:7532-7574`), then asks the authorizer before the tool runs, traces `tool.preaction.authorized`, and returns the refusal shown (`packages/core/src/runtime.ts:7659-7700`). `trustedTools`, the default lease id and the default-deny reason are in `packages/core/src/pre-action-authorization.ts:80-104`. `createOmega` takes every runtime option and passes it to the runtime, and `runAgent` takes every `createOmega` option (`packages/core/src/framework.ts:494`, `packages/core/src/framework.ts:1738-1746`, `packages/core/src/framework.ts:2852`).
+The runtime asks for approval first (`packages/core/src/runtime.ts:7532-7574`), then asks the authorizer before the tool runs, traces `tool.preaction.authorized`, and returns the refusal shown (`packages/core/src/runtime.ts:7659-7700`). `trustedTools`, the default lease id and the default-deny reason are in `packages/core/src/pre-action-authorization.ts:80-104`. `createOmega` takes every runtime option and passes it to the runtime, and `runAgent` takes every `createOmega` option (`packages/core/src/framework.ts:494`, `packages/core/src/framework.ts:1740-1748`, `packages/core/src/framework.ts:2857`).
 
 </details>
 

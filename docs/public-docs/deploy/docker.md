@@ -30,7 +30,7 @@ Build the repository's image and run `omega` commands in a container, for a host
 ## Before you start
 
 - Docker, or a runtime with a compatible `docker` command, such as Colima.
-- Pull a prebuilt GA `v1.0.0` container image from GitHub Container Registry (`ghcr.io/future-agi/omega-*`, for example `docker pull ghcr.io/future-agi/omega-server:1.0.0`), or use a checkout of `https://github.com/future-agi/omega` to build the CLI image from source below.
+- Pull a prebuilt GA `v1.0.0` container image from GitHub Container Registry (`ghcr.io/future-agi/omega-*`, for example `docker pull ghcr.io/future-agi/omega-server:1.0.1`), or use a checkout of `https://github.com/future-agi/omega` to build the CLI image from source below.
 - The local CLI Dockerfile holds the CLI, not a multi-tenant server. [Self-hosting](self-hosting.md) says what runs where.
 
 ## Steps
@@ -117,7 +117,7 @@ RUN pnpm install --frozen-lockfile --offline --prod --config.confirmModulesPurge
 
 FROM node:22-bookworm-slim AS runtime
 # OCI image metadata. A release build overrides version, revision and created with `--label`.
-ARG OMEGA_VERSION=1.0.0
+ARG OMEGA_VERSION=1.0.1
 LABEL org.opencontainers.image.title="omega-cli" \
       org.opencontainers.image.description="Omega CLI/TUI: terminal-first agent framework, run as the unprivileged node user" \
       org.opencontainers.image.source="https://github.com/future-agi/omega" \
@@ -175,7 +175,7 @@ Without `--backend`, only the built-in `echo` model is registered: a spec with a
 
 <details><summary>Source</summary>
 
-`omega run` registers the `echo` provider and resolves a real one only when `--backend` is given (`packages/cli/src/cli-main.ts:1390-1409`), and a durable run writes `.omega/runs.json` under the working directory (`packages/cli/src/cli-main.ts:1460`).
+`omega run` registers the `echo` provider and resolves a real one only when `--backend` is given (`packages/cli/src/cli-main.ts:1393-1412`), and a durable run writes `.omega/runs.json` under the working directory (`packages/cli/src/cli-main.ts:1463`).
 
 </details>
 
@@ -214,7 +214,7 @@ For automatic tracing, see [Automatic trace export policy](../production/observa
 
 <details><summary>Source</summary>
 
-`OMEGA_NO_UPDATE_CHECK` is read at `packages/cli/src/update/update-command.ts:657-659`, and only `omega chat` starts the check (`packages/cli/src/chat-command/update-notice.ts:4-17`). `OMEGA_OFFLINE=1` keeps the models.dev catalog off the network (`packages/cli/src/connect/models-dev.ts:176-177`), and the full-screen chat is what loads it (`packages/cli/src/chat/tui/App.tsx:1154-1158`). `omega run --backend` resolves a provider the way `omega chat` does (`packages/cli/src/cli-main.ts:1390-1409`), `omega web` mirrors that (`packages/cli/src/web-command.ts:151-166`), and the gateway backend needs `OMEGA_MODEL_BASE_URL` (`packages/cli/src/chat/backend-resolution.ts:351-357`). `OMEGA_HOME` replaces `~/.omega` (`packages/cli/src/connect/store.ts:157-168`), where the credentials, `config.json` and `providers.json` live (`packages/cli/src/connect/store.ts:194-197`, `packages/cli/src/chat/config.ts:361`, `packages/cli/src/chat/custom-providers/path.ts:9`). `omega run` adds an OTLP exporter to its trace when `OTEL_EXPORTER_OTLP_ENDPOINT` is set (`packages/cli/src/cli-main.ts:1446`, `packages/core/src/default-trace-sink.ts:332-347`).
+`OMEGA_NO_UPDATE_CHECK` is read at `packages/cli/src/update/update-command.ts:657-659`, and only `omega chat` starts the check (`packages/cli/src/chat-command/update-notice.ts:4-17`). `OMEGA_OFFLINE=1` keeps the models.dev catalog off the network (`packages/cli/src/connect/models-dev.ts:176-177`), and the full-screen chat is what loads it (`packages/cli/src/chat/tui/App.tsx:1154-1158`). `omega run --backend` resolves a provider the way `omega chat` does (`packages/cli/src/cli-main.ts:1393-1412`), `omega web` mirrors that (`packages/cli/src/web-command.ts:151-166`), and the gateway backend needs `OMEGA_MODEL_BASE_URL` (`packages/cli/src/chat/backend-resolution.ts:351-357`). `OMEGA_HOME` replaces `~/.omega` (`packages/cli/src/connect/store.ts:157-168`), where the credentials, `config.json` and `providers.json` live (`packages/cli/src/connect/store.ts:194-197`, `packages/cli/src/chat/config.ts:361`, `packages/cli/src/chat/custom-providers/path.ts:9`). `omega run` adds an OTLP exporter to its trace when `OTEL_EXPORTER_OTLP_ENDPOINT` is set (`packages/cli/src/cli-main.ts:1449`, `packages/core/src/default-trace-sink.ts:332-347`).
 
 </details>
 
@@ -264,12 +264,18 @@ services:
     build:
       context: .
       dockerfile: docker/agent-server.Dockerfile
-    image: ghcr.io/future-agi/omega-server:${OMEGA_VERSION:-1.0.0}
+    image: ghcr.io/future-agi/omega-server:${OMEGA_VERSION:-1.0.1}
     environment: *omega-env
     ports:
       - "127.0.0.1:${OMEGA_PORT:-4100}:4100"
     volumes:
       - omega-server-data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "test -s /data/serve-token && node -e \"fetch('http://127.0.0.1:4100/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))\""]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 5s
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
     restart: unless-stopped
@@ -280,12 +286,18 @@ services:
     build:
       context: .
       dockerfile: docker/studio.Dockerfile
-    image: ghcr.io/future-agi/omega-studio:${OMEGA_VERSION:-1.0.0}
+    image: ghcr.io/future-agi/omega-studio:${OMEGA_VERSION:-1.0.1}
     environment: *omega-env
     ports:
       - "127.0.0.1:${OMEGA_STUDIO_PORT:-4110}:4110"
     volumes:
       - omega-studio-data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "test -s /data/serve-token && node -e \"fetch('http://127.0.0.1:4110/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))\""]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 5s
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
     restart: unless-stopped
@@ -411,7 +423,7 @@ OMEGA_SANDBOX_IMAGE=ghcr.io/future-agi/omega-sandbox:1.0.0
 - Compose reads `.env` to fill in this file. The provider and Future AGI Gateway variables in `x-omega-env` (`OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, `OPENROUTER_API_KEY`, `OMEGA_API_KEY`, `OMEGA_GATEWAY_URL`) are forwarded into the server, Studio and CLI containers; nothing from the host is mounted.
 - `omega-cli` (profile `cli`) builds the CLI image, prints `help` and exits.
 - `omega-computer-use` and `omega-browser-takeover` (profile `computer-use`) build `docker/computer-use` and `docker/browser-takeover`. The desktop runs the way `@omega/computer-use-provider` starts it: no network, read-only, as UID `1000`. The take-over container publishes noVNC (6080) and CDP (9222) on loopback only, and CDP opens only behind a bearer token installed through `accept-cdp-token` within 30 seconds of the container starting; with none by then, CDP stays closed until the container restarts.
-- `omega-sandbox` (profile `sandbox`) builds `docker/sandbox.Dockerfile` (`node:22-bookworm-slim` with `git`, Python 3, `pip`, CA certificates, `ripgrep`, `curl` and `jq`) and tags it `OMEGA_SANDBOX_IMAGE`, `ghcr.io/future-agi/omega-sandbox:1.0.0` by default, and also `omega-agent-sandbox:latest`, the image Omega's Docker sandbox uses when none is named. The image's own command prints `node --version`; compose keeps the container up (`sleep infinity`) for `docker compose exec`, with no network, a read-only root filesystem, every capability dropped, and `tmpfs` mounts for `/workspace`, `/home/node` and `/tmp`, as the image's `node` user (UID/GID `1000:1000`), selected after package installation. The image's `/workspace` belongs to `node`.
+- `omega-sandbox` (profile `sandbox`) builds `docker/sandbox.Dockerfile` (`node:22-bookworm-slim` with `git`, Python 3, `pip`, CA certificates, `ripgrep`, `curl` and `jq`) and tags it `OMEGA_SANDBOX_IMAGE`, `ghcr.io/future-agi/omega-sandbox:1.0.1` by default, and also `omega-agent-sandbox:latest`, the image Omega's Docker sandbox uses when none is named. The image's own command prints `node --version`; compose keeps the container up (`sleep infinity`) for `docker compose exec`, with no network, a read-only root filesystem, every capability dropped, and `tmpfs` mounts for `/workspace`, `/home/node` and `/tmp`, as the image's `node` user (UID/GID `1000:1000`), selected after package installation. The image's `/workspace` belongs to `node`.
 
 For direct sandbox-image runs, Docker's `--user UID:GID` overrides the image user. On POSIX,
 use the non-root workspace owner's UID/GID for a writable bind mount; on Windows, prepare
@@ -505,7 +517,7 @@ docker run --rm -e NODE_NO_WARNINGS=1 -p 127.0.0.1:8787:8787 \
 
 <details><summary>Source</summary>
 
-The bind default and the warning: `packages/cli/src/web-command.ts:363`, `packages/cli/src/web-command.ts:1577-1591`. The signal handler: `packages/cli/src/web-command.ts:1619-1633`; the close: `packages/cli/src/web-command.ts:572-574`.
+The bind default and the warning: `packages/cli/src/web-command.ts:374`, `packages/cli/src/web-command.ts:1598-1612`. The signal handler: `packages/cli/src/web-command.ts:1640-1654`; the close: `packages/cli/src/web-command.ts:591-593`.
 
 </details>
 
@@ -599,7 +611,7 @@ Release-server resolution checks `OMEGA_RELEASE_BASE_URL`, then the user config'
 > **Limits.**
 > - CI builds and runs the CLI image; it does not build the multinode or compose images.
 > - The image is a CLI. Its `omega serve` serves a Studio project, not the Omega runtime API. [Self-hosting](self-hosting.md)
-> - No Omega image is published to a registry.
+> - Prebuilt release images (`omega-server`, `omega-studio`, `omega-cli`, `omega-sandbox`, `omega-computer`) are published on GitHub Container Registry (`ghcr.io/future-agi/omega-*`) for release tags; the multinode example image is built from source.
 
 ## Related
 

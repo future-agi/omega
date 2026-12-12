@@ -38,6 +38,6 @@ The tool judges read each call's name and success. Only `tool.trajectory` compar
 
 <details><summary>Source</summary>
 
-Kinds and parameters: `packages/core/src/evals.ts:32-74`. Judge fields and defaults: `packages/core/src/evals.ts:78-102`. Scoring: `packages/core/src/evals.ts:847`.
+Kinds and parameters: `packages/core/src/evals.ts:34-80`. Judge fields and defaults: `packages/core/src/evals.ts:86-110`. Scoring: `packages/core/src/evals.ts:1145`.
 
 </details>

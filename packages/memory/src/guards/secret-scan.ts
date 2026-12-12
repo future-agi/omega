@@ -267,9 +267,9 @@ const awsSecretAccessKeyDetector: GuardDetector = {
  * IPv4 addresses, version strings, and short numeric ids via explicit structure and digit-count bounds.
  */
 const INTERNATIONAL_FORMATTED_PHONE =
-  /(?<![A-Za-z0-9_+])(?:\+[1-9]|00[1-9])\d{0,3}(?:[ \t.-]*\(\d{1,5}\)(?:[ \t.-]?\d{1,5})?|[ \t.-]+\d{1,5}){1,6}(?![A-Za-z0-9_])/g;
+  /(?<![A-Za-z0-9_+-])(?:\+[1-9]|00[1-9])\d{0,3}(?:[ \t.-]*\(\d{1,5}\)(?:[ \t.-]?\d{1,5})?|[ \t.-]+\d{1,5}){1,6}(?![A-Za-z0-9_-])/g;
 const NATIONAL_FORMATTED_PHONE =
-  /(?<![A-Za-z0-9_.+-])(?:1[ \t.-])?(?:\(\d{3}\)[ \t.-]?\d{3}[ \t.-]\d{4}|\d{3}[ \t-]\d{3}[ \t-]\d{4}|[2-9]\d{2}\.[2-9]\d{2}\.\d{4})(?![A-Za-z0-9_.-])/g;
+  /(?<![A-Za-z0-9_.+-])(?:1[ \t.-])?(?:\(\d{3}\)[ \t.-]?\d{3}[ \t.-]\d{4}|\d{3}[ \t-]\d{3}[ \t-]\d{4}|[2-9]\d{2}\.[2-9]\d{2}\.\d{4})(?![A-Za-z0-9_-]|\.\d)/g;
 
 const phoneNumberDetector: GuardDetector = {
   id: "pii.phone",

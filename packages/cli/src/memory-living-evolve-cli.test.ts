@@ -14,6 +14,7 @@ import {
 } from "@omega/core";
 import {
   LIVING_BRIEF_MARKER,
+  deriveClosedLoopOutcome,
   hydrateAgentWithLivingBrief,
   isLivingLearningEnabled,
   recordClosedLoopActionEpisode
@@ -199,7 +200,52 @@ describe("Wave-12 Living Memory & RSI CLI subprocess wiring", () => {
     expect(proxyJson.port).toBeGreaterThan(0);
     expect(proxyJson.url).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/);
 
-    // 6. omega evolve --apply (and alias omega memory evolve --dry-run)
+    // 6. omega evolve without --holdout must NOT invent held-out scores or promote/apply
+    const noHoldoutRes = await runCli(
+      [
+        "evolve",
+        "--spec",
+        specPath,
+        "--store",
+        storePath,
+        "--state",
+        statePath,
+        "--scope",
+        "workspace",
+        "--org",
+        "org_w12",
+        "--workspace",
+        "ws_w12",
+        "--agent",
+        "agent-rsi-test",
+        "--apply",
+        "--json"
+      ],
+      dir
+    );
+    const noHoldoutJson = JSON.parse(noHoldoutRes.stdout);
+    expect(noHoldoutJson.proposal.changes.length).toBeGreaterThan(0);
+    expect(noHoldoutJson.gate.decision).toBe("not_evaluated");
+    expect(noHoldoutJson.gate.comparedTasks).toBe(0);
+    expect(noHoldoutJson.cycle.applied).toBe(false);
+    const untouchedSpec = JSON.parse(await readFile(specPath, "utf8")) as AgentSpec;
+    expect(untouchedSpec.tools).not.toContain("search_fallback");
+
+    // 7. omega evolve --apply WITH an explicit --holdout file evaluates and promotes cleanly
+    const holdoutPath = path.join(dir, "holdout.json");
+    await writeFile(
+      holdoutPath,
+      JSON.stringify({
+        baseline: {
+          "holdout:error-recovery": { passed: false, score: 0.45 },
+          "holdout:regression-guard": { passed: true, score: 0.95 }
+        },
+        candidate: {
+          "holdout:error-recovery": { passed: true, score: 0.96 },
+          "holdout:regression-guard": { passed: true, score: 0.97 }
+        }
+      })
+    );
     const evolveRes = await runCli(
       [
         "evolve",
@@ -209,6 +255,8 @@ describe("Wave-12 Living Memory & RSI CLI subprocess wiring", () => {
         storePath,
         "--state",
         statePath,
+        "--holdout",
+        holdoutPath,
         "--scope",
         "workspace",
         "--org",
@@ -234,7 +282,7 @@ describe("Wave-12 Living Memory & RSI CLI subprocess wiring", () => {
     const updatedSpec = JSON.parse(await readFile(specPath, "utf8")) as AgentSpec;
     expect(updatedSpec.tools).toContain("search_fallback");
 
-    // Verify `omega memory evolve --dry-run` alias works identically
+    // Verify `omega memory evolve --dry-run` alias works identically and never prints Gate: promote without --holdout
     const memEvolveRes = await runCli(
       [
         "memory",
@@ -259,6 +307,27 @@ describe("Wave-12 Living Memory & RSI CLI subprocess wiring", () => {
     const memEvolveJson = JSON.parse(memEvolveRes.stdout);
     expect(memEvolveJson.protocol).toBe("omega-evolve/v1");
     expect(memEvolveJson.cycle.dryRun).toBe(true);
+    expect(memEvolveJson.gate.decision).toBe("not_evaluated");
+    expect(memEvolveJson.gate.comparedTasks).toBe(0);
+
+    // Human text output on a 0-change empty store never prints "Gate: promote"
+    const emptyStore = path.join(dir, ".omega", "empty-memory.json");
+    const zeroTextRes = await runCli(
+      [
+        "evolve",
+        "--spec",
+        specPath,
+        "--store",
+        emptyStore,
+        "--state",
+        statePath,
+        "--dry-run"
+      ],
+      dir
+    );
+    expect(zeroTextRes.stdout).toContain("0 change(s) (no_op)");
+    expect(zeroTextRes.stdout).toContain("Gate:         not_evaluated");
+    expect(zeroTextRes.stdout).not.toContain("Gate:         promote");
   }, 60_000);
 
   it("wires default-on closed-loop Action Episode + Wake-Up Brief in omega run and respects --no-learning", async () => {
@@ -401,5 +470,70 @@ describe("living-memory-hook unit controls", () => {
       outcome: "success"
     });
     expect(disabledRec.recorded).toBe(false);
+  });
+
+  it("captures failed runtime tool.finished trace events and toolResults honestly (OME-2006)", async () => {
+    const store = new InMemoryMemoryStore();
+    const tenant = { scope: "workspace" as const, workspaceId: "ws-fail", agentId: "ag-fail", strict: false };
+    const traceEvents = [
+      {
+        id: "ev1",
+        traceId: "tr1",
+        runId: "run1",
+        timestamp: "2026-12-11T00:00:00Z",
+        kind: "tool.finished",
+        data: { name: "file_read", callId: "c1", ok: false, error: "ENOENT: missing a.txt" }
+      },
+      {
+        id: "ev2",
+        traceId: "tr1",
+        runId: "run1",
+        timestamp: "2026-12-11T00:00:01Z",
+        kind: "tool.finished",
+        data: { name: "file_read", callId: "c2", ok: false, error: "ENOENT: missing b.txt" }
+      }
+    ] as never;
+
+    const outcome = deriveClosedLoopOutcome(undefined, traceEvents);
+    expect(outcome).toBe("failure");
+
+    const rec = await recordClosedLoopActionEpisode({
+      memory: store,
+      tenant,
+      enabled: true,
+      task: "Read two missing files",
+      agentId: "ag-fail",
+      outcome,
+      summary: "Could not find files",
+      traceEvents
+    });
+    expect(rec.recorded).toBe(true);
+
+    const episodes = await listActionEpisodes(store, tenant, { limit: 10 });
+    expect(episodes).toHaveLength(1);
+    expect(episodes[0]!.outcome).toBe("failure");
+    expect(episodes[0]!.actions).toEqual([
+      expect.objectContaining({ tool: "file_read", status: "error", errorMessage: "ENOENT: missing a.txt" }),
+      expect.objectContaining({ tool: "file_read", status: "error", errorMessage: "ENOENT: missing b.txt" })
+    ]);
+    expect(episodes[0]!.errors).toHaveLength(2);
+    expect(episodes[0]!.errors[0]).toMatchObject({ code: "tool_failure", tool: "file_read" });
+
+    // Also falls back to settled toolResults when traceEvents are absent
+    const fallbackOutcome = deriveClosedLoopOutcome([
+      { name: "file_read", ok: false, error: "EACCES" }
+    ]);
+    expect(fallbackOutcome).toBe("failure");
+    await recordClosedLoopActionEpisode({
+      memory: store,
+      tenant,
+      enabled: true,
+      task: "Read restricted file",
+      agentId: "ag-fail",
+      outcome: fallbackOutcome,
+      toolResults: [{ name: "file_read", ok: false, error: "EACCES" }]
+    });
+    const allEpisodes = await listActionEpisodes(store, tenant, { limit: 10 });
+    expect(allEpisodes.some((ep) => ep.errors.some((e) => e.tool === "file_read" && e.message === "EACCES"))).toBe(true);
   });
 });

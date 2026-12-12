@@ -252,7 +252,7 @@ The agent gets an explicit `id` because grants match on it. Without one, `agent(
 
 <details><summary>Source</summary>
 
-An agent's id defaults from its name: `packages/core/src/framework.ts:3229`.
+An agent's id defaults from its name: `packages/core/src/framework.ts:3234`.
 
 </details>
 
@@ -289,7 +289,7 @@ These `omega permissions` commands work on the file directly and need no server.
 
 <details><summary>Source</summary>
 
-The command lines: `packages/cli/src/family-command-lines.ts:74`. The controller's decision methods: `packages/core/src/permissions.ts:581`.
+The command lines: `packages/cli/src/family-command-lines.ts:80`. The controller's decision methods: `packages/core/src/permissions.ts:581`.
 
 </details>
 

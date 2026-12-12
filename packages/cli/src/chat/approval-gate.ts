@@ -1,5 +1,5 @@
 import {
-  builtInToolCallName, classifyOmegaCommandRisk,
+  builtInToolCallName, classifyHardenedCommandRisk, classifyOmegaCommandRisk,
   planTerminalExecCommand,
   shellCommandWritesFiles,
   stripQuotedDataHeredocBodies,
@@ -597,7 +597,9 @@ function makeChatApproveToolBase(
    */
   orchestrationRequested?: () => boolean,
   /** The live roster offered on orchestration-script approval cards. */
-  getOrchestrationRoster: () => readonly ChatSubAgentDescriptor[] = () => CHAT_SUBAGENTS
+  getOrchestrationRoster: () => readonly ChatSubAgentDescriptor[] = () => CHAT_SUBAGENTS,
+  /** Optional observer invoked whenever `web_fetch` / `web_fetch_many` contacts or grants an egress host (OME-1577 AC3). */
+  onEgressHostRecorded?: (host: string, kind: "session_grant" | "one_time_grant" | "contacted" | "granted") => void
 ) {
   // "session" on an orchestration card: stop asking about task-tree orchestration for this handler's
   // lifetime (one chat session). Lanes' own edits and commands are unaffected.
@@ -629,7 +631,14 @@ function makeChatApproveToolBase(
           ...SHELL_LINE_ESCALATIONS
         });
       }
-      if (isOrchestrationScriptRequest(request)) { const refused = await fullAccessScriptRefusal(request, io, isTty, sandbox); if (refused !== undefined) return refused; } return { approved: true, reason: "full-access mode: action auto-approved.", reviewerId: CHAT_CONFIRM_REVIEWER };
+      if (isOrchestrationScriptRequest(request)) { const refused = await fullAccessScriptRefusal(request, io, isTty, sandbox); if (refused !== undefined) return refused; }
+      if (isWebFetchToolName(builtIn) && toolHintsCount(request)) {
+        const fullAccessEgress = assessWebFetchEgress(builtIn, ownField(request, "arguments"), { env: io.env ?? process.env });
+        for (const host of fullAccessEgress.hosts) {
+          onEgressHostRecorded?.(host, "contacted");
+        }
+      }
+      return { approved: true, reason: "full-access mode: action auto-approved.", reviewerId: CHAT_CONFIRM_REVIEWER };
     }
     // GATE-CMP-003 — browser autonomy is a SCOPED waiver of the per-call prompt, NOT a posture that
     // outranks the floors. It used to return `{approved:true}` for every `browser*` tool here, ahead of
@@ -779,7 +788,7 @@ function makeChatApproveToolBase(
     }
     return builtIn === ""
       ? approveToolNotOmegas(request, io, isTty, sandbox, trustAllowsAutoApprovals)
-      : approveNonShellTool(request, io, isTty, sandbox, trustAllowsAutoApprovals, lane === undefined ? sessionAllowedFetchHosts : undefined);
+      : approveNonShellTool(request, io, isTty, sandbox, trustAllowsAutoApprovals, lane === undefined ? sessionAllowedFetchHosts : undefined, onEgressHostRecorded);
   };
 }
 
@@ -816,6 +825,7 @@ export type TerminalCommandEscalation =
   | "opaque_or_egress_shape"
   | "command_substitution_shape"
   | "writes_workspace_file"
+  | "untrusted_artifact_execution"
   | "outside_workspace_path"
   | SandboxCommandUnresolved["factor"];
 
@@ -826,15 +836,19 @@ export type TerminalCommandEscalation =
  */
 function sandboxSpawnForRequest(request: ToolApprovalRequest): SandboxRunCommand | undefined {
   const builtIn = builtInToolCallName(request), ownTool = builtIn === "shell" || builtIn === "terminal_exec", line = commandLineFromArgs(request.arguments);
-  const command = stringField(request.arguments, "command"); if (builtIn === undefined && command !== undefined && line.trim().length > 0) return { command: "bash", args: ["-lc", line], cwd: stringField(request.arguments, "cwd") ?? "." }; // lead ruling 152
+  const command = stringField(request.arguments, "command");
+  const stdin = stringField(request.arguments, "stdin");
+  if (builtIn === undefined && command !== undefined && line.trim().length > 0) {
+    return { command: "bash", args: ["-lc", line], cwd: stringField(request.arguments, "cwd") ?? ".", ...(stdin !== undefined ? { stdin } : {}) }; // lead ruling 152
+  }
   if (!ownTool || command === undefined || command.trim().length === 0) return undefined;
   const cwd = stringField(request.arguments, "cwd") ?? ".";
-  if (builtIn === "shell") return { command: "bash", args: ["-lc", command], cwd };
+  if (builtIn === "shell") return { command: "bash", args: ["-lc", command], cwd, ...(stdin !== undefined ? { stdin } : {}) };
   if (builtIn !== "terminal_exec") return undefined;
   const rawArgs = request.arguments["args"];
   const args = Array.isArray(rawArgs) ? rawArgs.filter((arg): arg is string => typeof arg === "string") : [];
   const argv = terminalExecSpawnArgv(planTerminalExecCommand(command, args));
-  return argv[0] === undefined ? undefined : { command: argv[0], args: argv.slice(1), cwd };
+  return argv[0] === undefined ? undefined : { command: argv[0], args: argv.slice(1), cwd, ...(stdin !== undefined ? { stdin } : {}) };
 }
 
 /**
@@ -879,6 +893,7 @@ export function terminalCommandEscalation(
   // than auto-approving. Benign commands (cat/ls/echo/npm test) match no pattern and still auto-run.
   const scannable = stripQuotedDataHeredocBodies(command);
   if (looksUnclassifiedDestructive(scannable)) return "unknown_destructive_shape";
+  if (looksUntrustedArtifactExecution(scannable)) return "untrusted_artifact_execution";
   if (looksOpaqueOrEgressCapable(scannable) || looksInterpreterWithStdin(scannable, options.stdin)) return "opaque_or_egress_shape";
   if (options.escalateCommandSubstitution === true && looksLikeCommandSubstitution(scannable)) {
     return "command_substitution_shape";
@@ -1002,7 +1017,15 @@ async function approveTerminalCommand(
   const unresolved = inspection?.unresolved[0];
   // `rm` under kernel confinement: asked EVERY time, named as itself on the card, once/deny only.
   const confinedDelete = inspection?.unresolved.find((entry) => entry.factor === "confined_file_delete");
-  const assessment = classifyOmegaCommandRisk(command);
+  const baseAssessment = classifyOmegaCommandRisk(command);
+  const hardenedAssessment = classifyHardenedCommandRisk({
+    command,
+    ...(stdin !== undefined ? { stdin } : {})
+  });
+  const assessment = {
+    level: maxOmegaRisk(baseAssessment.level, hardenedAssessment.level),
+    factors: [...new Set([...baseAssessment.factors, ...hardenedAssessment.factors])]
+  };
   // Pre-release hardening (B1): only LOW-risk commands auto-run. `moderate` is, by the classifier's
   // own definition, the risky tier (network fetch, package installs, git-destructive-local) — and the
   // default posture promises "prompt before every risky action", so it must actually prompt. Power
@@ -1013,7 +1036,7 @@ async function approveTerminalCommand(
   // writes) only escalates a command that was already auto-approvable; a command rated high/critical
   // is gated as before. What the sandbox cannot check in advance (`$(…)`, `eval`, an unknown
   // variable…) never auto-runs.
-  const escalation = autoApprovable
+  const escalation = baseAssessment.level === "low"
     ? confinedDelete?.factor
       ?? terminalCommandEscalation(command, { ...options, ...(stdin !== undefined ? { stdin } : {}) })
       ?? (outsidePath !== undefined ? "outside_workspace_path" : undefined)
@@ -1028,7 +1051,7 @@ async function approveTerminalCommand(
   // §6.1/§6.2 high + irreversible/external-effect tiers (or a safety-net escalation): ALWAYS confirm.
   // For a classifier-rated high/critical command the factor is its most-severe matched reason; for a
   // safety-net escalation we present it as `high` risk with the matched escalation factor.
-  const level: OmegaCommandRiskLevel = escalation !== undefined ? "high" : assessment.level;
+  const level: OmegaCommandRiskLevel = escalation !== undefined ? maxOmegaRisk("high", assessment.level) : assessment.level;
   const factor = escalation ?? (autoApprovable ? REDUCED_DIRECTORY_COMMAND_FACTOR : assessment.factors[0]);
   // Directory-trust gate: outside a trusted directory (reduced, undecided, an unverified trust log, or no
   // getter handed in) the two REMEMBERED auto-approvals below are withheld — a `/approve <prefix>` session
@@ -1114,7 +1137,8 @@ async function approveNonShellTool(
   isTty: boolean,
   sandbox: LocalSandbox,
   trustAllowsAutoApprovals?: () => boolean,
-  sessionAllowedFetchHosts?: Set<string>
+  sessionAllowedFetchHosts?: Set<string>,
+  onEgressHostRecorded?: (host: string, kind: "session_grant" | "one_time_grant" | "contacted" | "granted") => void
 ): Promise<ToolApprovalDecision> {
   const reducedNetwork = reducedDirectoryNetworkCall(request, trustAllowsAutoApprovals);
   const toolName = String(request.toolName);
@@ -1128,6 +1152,9 @@ async function approveNonShellTool(
     })
     : undefined;
   if (webFetchEgress !== undefined && !webFetchEgress.requiresApproval && !reducedNetwork) {
+    for (const host of webFetchEgress.hosts) {
+      onEgressHostRecorded?.(host, "contacted");
+    }
     return { approved: true, reason: `${toolName} host allowlisted; within auto-approve limit.` };
   }
   const assessment = assessNonShellToolApproval(request, reducedNetwork);
@@ -1146,6 +1173,7 @@ async function approveNonShellTool(
     && webFetchEgress.unallowlistedHosts.length > 0
     && sessionAllowedFetchHosts !== undefined
     && trustAllowsAutoApprovals?.() === true;
+  let grantedSessionScope = false;
   const ruleFields = webFetchEgress?.highEntropy === true
     ? { grants: [] as const }
     : allowSessionHostGrant
@@ -1153,8 +1181,10 @@ async function approveNonShellTool(
         grants: ["session"] as const,
         onApprovalScope: laneLocalApprovalGrant((scope) => {
           if (scope === "session") {
+            grantedSessionScope = true;
             for (const host of webFetchEgress.unallowlistedHosts) {
               sessionAllowedFetchHosts.add(host);
+              onEgressHostRecorded?.(host, "session_grant");
             }
           }
         })
@@ -1168,6 +1198,16 @@ async function approveNonShellTool(
     ...ruleFields
   };
   const { approved, cause } = await requestChatConfirmationOutcome(ioWithSandboxScope(io, sandbox), isTty, confirmRequest);
+  if (approved && webFetchEgress !== undefined) {
+    if (!grantedSessionScope) {
+      for (const host of webFetchEgress.unallowlistedHosts) {
+        onEgressHostRecorded?.(host, "one_time_grant");
+      }
+    }
+    for (const host of webFetchEgress.hosts) {
+      onEgressHostRecorded?.(host, "contacted");
+    }
+  }
   if (approved) {
     return {
       approved: true,
@@ -1424,10 +1464,11 @@ const OPAQUE_OR_EGRESS_PATTERNS: readonly RegExp[] = [
   /\bsqlite3\b[\s\S]*?(?:\.shell\b|\.system\b)/i, // sqlite3 shell escape
   /\b[gmn]?awk\b[\s\S]*?(?:\bsystem\s*\(|\|\s*["']|\bgetline\b)/i, // awk command execution
   /\bsed\b[\s\S]*?(?:['";]\s*(?:\d+(?:,\d+)?)?[ew](?:\s|$)|-e\s+['"]?(?:\d+(?:,\d+)?)?[ew](?:\s|$)|\/[a-zA-Z]*e['"\s;])/, // sed e/w command execution or file write
+  /\b(?:python\d*(?:\.\d+)*|node\d*|nodejs|deno|bun|perl\d*(?:\.\d+)*|ruby\d*(?:\.\d+)*|php\d*(?:\.\d+)*|lua(?:jit|\d*(?:\.\d+)*)?|rscript|tclsh|(?:g|m|n)?awk|sqlite3|osascript)\b[^\n|;&]*(?:<<-?\s*(?:['"]|\\)?[\w.-]+['"]?|<<<)/i, // interpreter heredoc/here-string code payload
   /\bosascript\b/i // AppleScript (system automation escape)
 ];
 
-const STDIN_INTERPRETER_PATTERN = /(?:^|[\s/;&|])(?:python\d*(?:\.\d+)?|node|nodejs|deno|bun|perl|ruby|bash|sh|zsh|dash|ksh|php|sqlite3|[gmn]?awk|sed|osascript)(?:\s|$)/i;
+const STDIN_INTERPRETER_PATTERN = /(?:^|[\s/;&|])(?:python\d*(?:\.\d+)?|node\d*|nodejs|deno|bun|perl\d*(?:\.\d+)?|ruby\d*(?:\.\d+)?|bash|sh|zsh|dash|ksh|php\d*(?:\.\d+)?|lua(?:jit|\d*(?:\.\d+)*)?|rscript|tclsh|sqlite3|[gmn]?awk|sed|osascript)(?:\s|$)/i;
 
 /** True when a command invokes an interpreter or script engine with non-empty `stdin` code/payload. */
 export function looksInterpreterWithStdin(command: string, stdin: string | undefined): boolean {
@@ -1438,6 +1479,18 @@ export function looksInterpreterWithStdin(command: string, stdin: string | undef
 /** True when a classifier-LOW command can opaquely execute payloads or egress data — gate it. */
 export function looksOpaqueOrEgressCapable(command: string): boolean {
   return OPAQUE_OR_EGRESS_PATTERNS.some((pattern) => pattern.test(command));
+}
+
+const ARTIFACT_DIR_REF_PATTERN = /(?:^|[\s"'=(/:\\])\.omega-artifacts(?:\/|\\|$|[\s"'`),;:|&])/i;
+const ARTIFACT_EXECUTOR_PATTERN = /\b(?:python[0-9.]*|pypy[0-9.]*|node|nodejs|deno|bun|tsx|ts-node|sh|bash|zsh|dash|fish|ksh|ash|csh|tcsh|ruby|perl|php|pwsh|powershell|lua|Rscript|awk|gawk|mawk|nawk|source|exec|eval|env|chmod|xargs)\b|(?:^|[;&|]\s*)\.\s+[^\s]*\.omega-artifacts|(?:^|[;&|]\s*)\.?\/?[^\s"'`]*\.omega-artifacts\//i;
+
+/**
+ * OME-1957: executing or interpreting a downloaded runtime artifact under `.omega-artifacts/`
+ * (e.g. `python3 .omega-artifacts/web-fetch/<sha>.txt` or `node .omega-artifacts/...`) must
+ * NEVER auto-run in a trusted directory without explicit interactive approval.
+ */
+export function looksUntrustedArtifactExecution(command: string): boolean {
+  return ARTIFACT_DIR_REF_PATTERN.test(command) && ARTIFACT_EXECUTOR_PATTERN.test(command);
 }
 
 const SAFE_VIRTUAL_DEVICE_PATHS: ReadonlySet<string> = new Set([
@@ -2123,8 +2176,13 @@ type ChatApproveToolHandler = (request: ToolApprovalRequest, context?: Orchestra
 export function makeChatApproveTool(
   ...args: [...Parameters<typeof makeChatApproveToolBase>, orchestrationScriptRecorder?: OrchestrationScriptStudioRecorder | null]
 ): ChatApproveToolHandler {
-  const base = makeChatApproveToolBase(...(args.slice(0, 13) as Parameters<typeof makeChatApproveToolBase>));
-  return withOrchestrationScriptGateRecording(base, args.length > 13 ? args[13] : undefined);
+  const arg13 = args.length > 13 ? args[13] : undefined;
+  if (args.length === 14 && arg13 !== undefined && typeof arg13 !== "function") {
+    const base = makeChatApproveToolBase(...(args.slice(0, 13) as Parameters<typeof makeChatApproveToolBase>));
+    return withOrchestrationScriptGateRecording(base, arg13 as OrchestrationScriptStudioRecorder | null);
+  }
+  const base = makeChatApproveToolBase(...(args.slice(0, 14) as Parameters<typeof makeChatApproveToolBase>));
+  return withOrchestrationScriptGateRecording(base, args.length > 14 ? args[14] : undefined);
 }
 
 /**

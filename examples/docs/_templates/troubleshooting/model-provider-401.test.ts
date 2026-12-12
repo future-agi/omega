@@ -8,7 +8,7 @@ test("a rejected key fails the run with a plain 401 message, and the check recog
   const hint = t.mock.method(console, "error", () => {});
   await assert.rejects(withReplay("openai/unauthorized", main), {
     status: 401,
-    message: "No API key for openai. Set OPENAI_API_KEY and run again. See https://docs.futureagi.com/help/troubleshooting/models-and-keys.html#no-api-key."
+    message: "No API key for openai. Set OPENAI_API_KEY and run again. See https://docs.futureagi.com/docs/omega/help/troubleshooting/models-and-keys#no-api-key."
   });
   assert.deepEqual(hint.mock.calls.map((call) => call.arguments), [
     ["OpenAI rejected the API key. Check that OPENAI_API_KEY is set and current."]

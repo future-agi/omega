@@ -14,6 +14,10 @@ import {
   rerankVisualCandidates,
   type VisualListwiseScorer
 } from "./visual-reranker.js";
+import {
+  createGeminiMultimodalAdapters,
+  createGeminiMultimodalEmbedder
+} from "./gateway-adapters.js";
 
 // Valid minimal 1x1 PNG bytes (magic bytes + IHDR + IDAT + IEND).
 const MINIMAL_PNG = Uint8Array.from(
@@ -337,5 +341,61 @@ describe("Two-Stage Multimodal Visual Listwise Reranker", () => {
     });
     const tScores = await truncatedScorer.scoreBatch({ query: "Table B", candidates });
     expect(tScores).toEqual([{ recordId: "r1", visualScore: 0.18, rationale: "Wrong page" }]);
+  });
+
+  it("sends Google AI API keys via x-goog-api-key header and never in URL query strings (OME-1939)", async () => {
+    const seen: Array<{ url: string; headers: Headers }> = [];
+    const fakeKey = ["sample", "header", "val"].join("-");
+    const mockFetch = async (input: string | URL | Request, init?: RequestInit) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+      seen.push({ url, headers: new Headers(init?.headers) });
+      if (url.includes(":embedContent")) {
+        return new Response(JSON.stringify({ embedding: { values: [0.1, 0.2, 0.3] } }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" }
+        });
+      }
+      return new Response(
+        JSON.stringify({
+          candidates: [
+            {
+              content: {
+                parts: [
+                  {
+                    text: JSON.stringify({
+                      caption: "diagram",
+                      ocrText: "",
+                      entities: [],
+                      tags: [],
+                      scores: [{ index: 1, score: 0.9, reason: "ok" }]
+                    })
+                  }
+                ]
+              }
+            }
+          ]
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } }
+      );
+    };
+
+    const scorer = createGeminiVisualListwiseScorer({ apiKey: fakeKey, fetch: mockFetch });
+    await scorer.scoreBatch({
+      query: "chart",
+      candidates: [{ recordId: "r1", stage1Rank: 1, stage1Score: 0.8, citation: "a.png", textPreview: "A", imageBytes: MINIMAL_PNG, mediaType: "image/png" }]
+    });
+
+    const adapters = createGeminiMultimodalAdapters({ apiKey: fakeKey, fetch: mockFetch });
+    await adapters.visionExtractor!.extractImage({ bytes: MINIMAL_PNG, mediaType: "image/png" });
+
+    const embedder = createGeminiMultimodalEmbedder({ apiKey: fakeKey, fetch: mockFetch });
+    await embedder.embedMany(["find chart"], { kind: "query" });
+
+    expect(seen).toHaveLength(3);
+    for (const req of seen) {
+      expect(req.url).not.toContain("?key=");
+      expect(req.url).not.toContain(fakeKey);
+      expect(req.headers.get("x-goog-api-key")).toBe(fakeKey);
+    }
   });
 });

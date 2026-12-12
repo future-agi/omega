@@ -189,6 +189,7 @@ type AgentBuilderBriefCategory = AgentBuilderTemplate["category"];
 interface AgentBuilderBriefOptions {
     readonly category?: AgentBuilderBriefCategory;
     readonly defaultCategory?: AgentBuilderBriefCategory;
+    readonly env?: Readonly<Record<string, string | undefined>>;
     readonly id?: string;
     readonly model?: string;
 }
@@ -3261,7 +3262,7 @@ interface EvalConversationTurn {
 }
 
 // @public
-type EvalJudgeKind = "output.contains" | "output.exact" | "output.regex" | "tool.called" | "tool.not_called" | "tool.sequence" | "tool.trajectory" | "tool.success_rate" | "tool.use_correctness" | "model.route" | "trace.includes" | "trace.excludes" | "trace.max_turns";
+type EvalJudgeKind = "output.contains" | "output.exact" | "output.regex" | "tool.called" | "tool.not_called" | "tool.sequence" | "tool.trajectory" | "tool.success_rate" | "tool.use_correctness" | "model.route" | "model.judge" | "model-judge" | "trace.includes" | "trace.excludes" | "trace.max_turns";
 
 // @public
 interface EvalJudgeResult {
@@ -3288,6 +3289,7 @@ interface EvalJudgeSpec {
 // @public
 interface EvalRunOptions {
     readonly concurrency?: number;
+    readonly judgeProvider?: ModelProvider;
     readonly repeats?: number;
 }
 
@@ -3592,6 +3594,7 @@ export interface FrameworkBundleCheckFile {
 
 // @public (undocumented)
 export interface FrameworkBundleCheckInput {
+    readonly baseDir?: string;
     // (undocumented)
     readonly files: readonly FrameworkBundleCheckFile[];
     // (undocumented)

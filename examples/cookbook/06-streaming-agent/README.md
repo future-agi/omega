@@ -117,7 +117,7 @@ The event kinds you meet here:
 
 <details><summary>Source</summary>
 
-The `run` option: `packages/core/src/framework.ts:2853-2860`. The handler's context: `packages/core/src/runtime.ts:1099-1108`, with the run's ids from `RuntimeContext` (`packages/core/src/types.ts:1674-1700`). The runtime streams, traces each event and awaits the handler: `packages/core/src/runtime.ts:9828-9835`, and the next event is read only after that (`packages/core/src/streaming.ts:264-266`). The event kinds: `packages/core/src/types.ts:721-745`.
+The `run` option: `packages/core/src/framework.ts:2858-2865`. The handler's context: `packages/core/src/runtime.ts:1099-1108`, with the run's ids from `RuntimeContext` (`packages/core/src/types.ts:1674-1700`). The runtime streams, traces each event and awaits the handler: `packages/core/src/runtime.ts:9828-9835`, and the next event is read only after that (`packages/core/src/streaming.ts:264-266`). The event kinds: `packages/core/src/types.ts:721-745`.
 
 </details>
 
@@ -245,7 +245,7 @@ export async function streamOnce(provider, prompt, onEvent) {
 
 <details><summary>Source</summary>
 
-`streaming: "required"` refuses a provider without `stream()`: `packages/core/src/runtime.ts:9661-9663`. The request-level zero budget: `packages/core/src/vertex-gemini-stream.ts:408-411`. `onModelStreamEvent` follows routed handoffs: `packages/core/src/framework.ts:645-651`, `packages/core/src/framework.ts:1901-1906`.
+`streaming: "required"` refuses a provider without `stream()`: `packages/core/src/runtime.ts:9661-9663`. The request-level zero budget: `packages/core/src/vertex-gemini-stream.ts:408-411`. `onModelStreamEvent` follows routed handoffs: `packages/core/src/framework.ts:645-651`, `packages/core/src/framework.ts:1903-1908`.
 
 </details>
 

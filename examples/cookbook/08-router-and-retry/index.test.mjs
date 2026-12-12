@@ -136,10 +136,10 @@ test("under a hard spendBudget an unpriced route is refused by its own id, and t
     const backup = scriptedModel({ id: "backup", turns: ["unused"] });
     const router = createRouter({ primary: createPrimary(endpoint.baseUrl), backup });
     await assert.rejects(
-      runAgent({ name: "Support", instructions: "Answer.", model: router.id }, QUESTION, { providers: [router], spendBudget: { maxRunTokens: 100_000 } }),
+      runAgent({ name: "Support", instructions: "Answer.", model: router.id }, QUESTION, { providers: [router], spendBudget: { maxRunUsd: 1, maxRunTokens: 100_000 } }),
       (error) => {
         assert.equal(error.name, "OmegaSpendBudgetExceededError");
-        assert.equal(error.dimension, "capability");
+        assert.equal(error.dimension, "usd");
         // The route is named, not the router: the budget wraps each route (through the retry wrapper to "primary").
         assert.match(error.message, /^Paid model provider primary has no valid positive price-table entry/);
         return true;

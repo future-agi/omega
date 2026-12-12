@@ -5,10 +5,10 @@
     "docs/public-docs/memory/scopes-and-tenancy-admin.md": {
       "packages/memory/src/stores/memory-tenant-gate.ts:44-465": [{ "text": "export function memoryCallerIdentity(options: MemoryIdentityOptions | undefined): MemoryScopeIdentity | undefined {", "sha": "f9c61f39f576" }],
       "packages/memory/src/stores/memory-tenant-refusals.ts:18-168": [{ "text": "/**", "sha": "107c0deb70c2" }],
-      "packages/memory/src/stores/memory.ts:12893-12913": [{ "text": "* `not-yet-known` / `no-longer-believed`.", "sha": "5e6540b2f0f1" }],
-      "packages/memory/src/stores/memory.ts:274-283": [{ "text": "/**", "sha": "d8bbc2f1fe56" }],
-      "packages/memory/src/stores/memory.ts:3435-3437": [{ "text": "});", "sha": "240ef73ff756" }],
-      "packages/memory/src/stores/memory.ts:3543-3573": [{ "text": "if (this.embedder === undefined) {", "sha": "43e7546ad2aa" }]
+      "packages/memory/src/stores/memory.ts:12974-12994": [{ "text": "* `not-yet-known` / `no-longer-believed`.", "sha": "5e6540b2f0f1" }],
+      "packages/memory/src/stores/memory.ts:284-293": [{ "text": "/**", "sha": "d8bbc2f1fe56" }],
+      "packages/memory/src/stores/memory.ts:3466-3468": [{ "text": "});", "sha": "240ef73ff756" }],
+      "packages/memory/src/stores/memory.ts:3574-3604": [{ "text": "if (this.embedder === undefined) {", "sha": "43e7546ad2aa" }]
     }
   }
 }

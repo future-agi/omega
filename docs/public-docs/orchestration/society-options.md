@@ -3234,7 +3234,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-The limits (`packages/core/src/society-tree.ts:2067-2109`) and the seed rule (`packages/core/src/society-tree.ts:2204-2221`), the span and slot defaults (`packages/core/src/society-tree.ts:786-800`).
+The limits (`packages/core/src/society-tree.ts:2068-2110`) and the seed rule (`packages/core/src/society-tree.ts:2205-2222`), the span and slot defaults (`packages/core/src/society-tree.ts:786-801`).
 
 </details>
 
@@ -3344,7 +3344,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-`verifyNode` (`packages/core/src/society-tree.ts:538-555`), a verifier that throws (`packages/core/src/society-tree.ts:1211-1219`), and the depth cap (`packages/core/src/society-tree.ts:1348-1391`).
+`verifyNode` (`packages/core/src/society-tree.ts:538-555`), a verifier that throws (`packages/core/src/society-tree.ts:1212-1220`), and the depth cap (`packages/core/src/society-tree.ts:1349-1392`).
 
 </details>
 
@@ -3503,7 +3503,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-`childPolicy` and `verifyNode`'s `failedChildren` and `coveredChildren` (`packages/core/src/society-tree.ts:526-555`); the failed teams, their cover and the partial reason (`packages/core/src/society-tree.ts:1452-1461`, `packages/core/src/society-tree.ts:1850-1868`, `packages/core/src/society-tree-child-policy.ts:41-88`); the helper's charter (`packages/core/src/society-tree.ts:1699-1740`). The tree's token ledger (`packages/core/src/society-tree-budget.ts:77-116`), each node's entry and its counted providers (`packages/core/src/society-tree.ts:1397-1398`, `packages/core/src/society-tree.ts:1534-1544`), and a helper's tokens (`packages/core/src/society-tree-budget.ts:119-126`). Tested in `packages/core/src/society-tree-child-policy.test.ts` and `packages/core/src/society-tree-budget-rollup.test.ts`.
+`childPolicy` and `verifyNode`'s `failedChildren` and `coveredChildren` (`packages/core/src/society-tree.ts:526-555`); the failed teams, their cover and the partial reason (`packages/core/src/society-tree.ts:1453-1462`, `packages/core/src/society-tree.ts:1851-1869`, `packages/core/src/society-tree-child-policy.ts:41-88`); the helper's charter (`packages/core/src/society-tree.ts:1700-1741`). The tree's token ledger (`packages/core/src/society-tree-budget.ts:77-116`), each node's entry and its counted providers (`packages/core/src/society-tree.ts:1398-1399`, `packages/core/src/society-tree.ts:1535-1545`), and a helper's tokens (`packages/core/src/society-tree-budget.ts:119-126`). Tested in `packages/core/src/society-tree-child-policy.test.ts` and `packages/core/src/society-tree-budget-rollup.test.ts`.
 
 </details>
 
@@ -3697,7 +3697,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-The defaults (`packages/core/src/society-tree.ts:2015-2082`, `:2097-2098`) and the tree's mesh bus (`packages/core/src/society-tree.ts:2121-2160`).
+The defaults (`packages/core/src/society-tree.ts:2016-2083`, `:2097-2098`) and the tree's mesh bus (`packages/core/src/society-tree.ts:2122-2161`).
 
 </details>
 
@@ -5161,7 +5161,7 @@ A fitness record gives an agent's `successRate` on a `taskType` over `sampleSize
 
 <details><summary>Source</summary>
 
-`packages/cli/src/society-command.ts:199-215`, `:352-362`, `:497-500`; the bidder and one member per role (`packages/cli/src/society-command.ts:507-519`); the unformed plan (`packages/cli/src/society-command.ts:428-439`); the optimization thresholds (`packages/core/src/society-optimization.ts:97-100`).
+`packages/cli/src/society-command.ts:206-222`, `:352-362`, `:497-500`; the bidder and one member per role (`packages/cli/src/society-command.ts:514-526`); the unformed plan (`packages/cli/src/society-command.ts:435-446`); the optimization thresholds (`packages/core/src/society-optimization.ts:97-100`).
 
 </details>
 

@@ -45,7 +45,7 @@ export class ContentEncoder {
   private readonly encoded = new Map<string, string>();
 
   constructor(options: Pick<FutureAgiSpanOptions, "captureContent" | "secretValues" | "maxValueChars">) {
-    this.capture = options.captureContent ?? true;
+    this.capture = options.captureContent ?? false;
     this.secretValues = options.secretValues ?? [];
     this.maxChars = Math.max(1, options.maxValueChars ?? DEFAULT_MAX_VALUE_CHARS);
     this.margin = REDACTION_MARGIN_CHARS + this.secretValues.reduce((longest, value) => Math.max(longest, value.length), 0);

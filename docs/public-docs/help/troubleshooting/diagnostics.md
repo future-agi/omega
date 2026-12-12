@@ -59,7 +59,7 @@ Each row reads: status, check, what it measured, and the command that fixes it w
 
 <details><summary>Source</summary>
 
-The checks and their order: `packages/cli/src/doctor/checks.ts:53-64`, `packages/cli/src/doctor/checks.ts:74-307`, `packages/cli/src/doctor/checks.ts:332-345`. The connected vendors include those stored in `~/.omega/connect.json` and those with a recognized non-empty API-key environment variable; environment-only vendors are shown as not stored (`packages/cli/src/doctor/doctor-command.ts:95-98`, `packages/cli/src/doctor/checks.ts:138-153`). The exit status: `packages/cli/src/doctor/doctor-command.ts:191-203`, `packages/cli/src/doctor/doctor-command.ts:227-230`, `packages/cli/src/doctor/doctor-command.ts:243-247`.
+The checks and their order: `packages/cli/src/doctor/checks.ts:53-64`, `packages/cli/src/doctor/checks.ts:74-311`, `packages/cli/src/doctor/checks.ts:340-353`. The connected vendors include those stored in `~/.omega/connect.json` and those with a recognized non-empty API-key environment variable; environment-only vendors are shown as not stored (`packages/cli/src/doctor/doctor-command.ts:95-98`, `packages/cli/src/doctor/checks.ts:138-153`). The exit status: `packages/cli/src/doctor/doctor-command.ts:191-203`, `packages/cli/src/doctor/doctor-command.ts:227-230`, `packages/cli/src/doctor/doctor-command.ts:243-247`.
 
 </details>
 
@@ -106,7 +106,7 @@ $ omega doctor
 ```text
 $ omega doctor
   …
-    ▲ chat default model · chat pinned to the offline 'echo' model while anthropic is connected — replies are fake · backend from ./.omega/chat.config.json · fix: omega doctor --fix
+    ▲ chat default model · chat pinned to the offline 'echo' model while anthropic is connected — replies are fake · backend from ./.omega/chat.config.json · model from ~/.omega/config.json · fix: omega doctor --fix
   …
   1 fixable issue — re-run `omega doctor --fix` to repair:
     • point the chat default at anthropic (currently claude-sonnet-4-6) in project config ./.omega/chat.config.json
@@ -175,9 +175,7 @@ omega auth · store: ~/.omega/connect.json
 ToS acknowledged for subscription/OAuth paths: no
 
   anthropic: apiKey (manual) secret(anthropic-apiKey:…-key)
-  openai: not configured
-  google: not configured
-…
+  not configured (32): openai, google, groq, openrouter, xai, deepseek, mistral, qwen, moonshot, zai, nvidia, together, fireworks, cerebras, perplexity, ollama, lmstudio, huggingface, baseten, nebius, upstage, ai21, siliconflow, sarvam, deepinfra, sambanova, aimlapi, clova, featherless, telnyx, apertis, doubleword
 ```
 
 It lists every vendor the CLI can sign in to. A stored key shows only its last 4 characters, and a key found only in the vendor's variable reads `apiKey (env <VARIABLE>) — not stored; available as a fallback`. `omega run --backend` and `omega chat` read this store. `runAgent` does not: it reads the vendor's variable, such as `ANTHROPIC_API_KEY`.
@@ -186,7 +184,7 @@ It lists every vendor the CLI can sign in to. A stored key shows only its last 4
 
 <details><summary>Source</summary>
 
-The listing is `packages/cli/src/auth-command.ts:380-402`, and the preview `packages/cli/src/connect/redacted-secret.ts:63-69`. The CLI resolves a backend's key from this store, the variable or a key file (`packages/cli/src/connect/backend.ts:1206-1269`). `createProviderFromModel` reads only `apiKey` or the variable (`packages/core/src/models.ts:7057-7058`).
+The listing is `packages/cli/src/auth-command.ts:389-411`, and the preview `packages/cli/src/connect/redacted-secret.ts:63-69`. The CLI resolves a backend's key from this store, the variable or a key file (`packages/cli/src/connect/backend.ts:1225-1288`). `createProviderFromModel` reads only `apiKey` or the variable (`packages/core/src/models.ts:7057-7058`).
 
 </details>
 
@@ -208,7 +206,7 @@ It runs the same resolver as `omega chat --model <provider>/<model>`, without se
 
 <details><summary>Source</summary>
 
-`packages/cli/src/providers/providers-command.ts:388-463`, `packages/cli/src/providers/resolve-selection.ts:61`. `omega chat --model` calls the same `resolveModelSelection`: `packages/cli/src/chat/backend-resolution.ts:400-409`.
+`packages/cli/src/providers/providers-command.ts:388-477`, `packages/cli/src/providers/resolve-selection.ts:63`. `omega chat --model` calls the same `resolveModelSelection`: `packages/cli/src/chat/backend-resolution.ts:479-488`.
 
 </details>
 
@@ -232,7 +230,7 @@ Filter: `omega models --provider <id>` · `omega models --grep <text>` · `--jso
 
 <details><summary>Source</summary>
 
-`packages/cli/src/cli-main.ts:967-984`, `packages/cli/src/connect/models-dev.ts:176`.
+`packages/cli/src/cli-main.ts:971-988`, `packages/cli/src/connect/models-dev.ts:176`.
 
 </details>
 
@@ -336,7 +334,7 @@ The last lines list the kinds of the events in the file. The variable works the 
 
 <details><summary>Source</summary>
 
-`omega run` tees its trace into the default sinks (`packages/cli/src/cli-main.ts:1442-1445`), which add a file sink when `OMEGA_TRACE_FILE` is set (`packages/core/src/default-trace-sink.ts:169-179`, `packages/core/src/default-trace-sink.ts:246-256`). The runtime uses the default sink when no `trace` is given (`packages/core/src/runtime.ts:2373-2375`).
+`omega run` tees its trace into the default sinks (`packages/cli/src/cli-main.ts:1446-1449`), which add a file sink when `OMEGA_TRACE_FILE` is set (`packages/core/src/default-trace-sink.ts:238-252`, `packages/core/src/default-trace-sink.ts:332-347`). The runtime uses the default sink when no `trace` is given (`packages/core/src/runtime.ts:2373-2375`).
 
 </details>
 
@@ -356,7 +354,7 @@ A local record does not prove that a remote collector accepted a trace:
 
 <details><summary>Source</summary>
 
-Local sink selection: `packages/core/src/default-trace-sink.ts:170-193`; web trace listing: `packages/cli/src/web-command.ts:482-486`; Studio store and startup path: `packages/cli/src/dev/dev-start.ts:203-204`, `packages/cli/src/dev/dev-print.ts:96`; export failures are counted, not thrown into the run: `packages/core/src/futureagi-tracing.ts:149-157`.
+Local sink selection: `packages/core/src/default-trace-sink.ts:239-267`; web trace listing: `packages/cli/src/web-command.ts:501-505`; Studio store and startup path: `packages/cli/src/dev/dev-start.ts:203-204`, `packages/cli/src/dev/dev-print.ts:96`; export failures are counted, not thrown into the run: `packages/core/src/futureagi-tracing.ts:150-158`.
 
 </details>
 
@@ -386,7 +384,7 @@ export async function main(env: Readonly<Record<string, string | undefined>> = p
 
 <details><summary>Source</summary>
 
-Credential, off-switch and content resolution: `packages/core/src/futureagi-tracing.ts:58-81`. The checked snippet uses synthetic credentials and an injected transport, not authentication against the Future AGI cloud.
+Credential, off-switch and content resolution: `packages/core/src/futureagi-tracing.ts:58-82`. The checked snippet uses synthetic credentials and an injected transport, not authentication against the Future AGI cloud.
 
 </details>
 <a id="an-explicit-sink-does-not-always-mean-local-only"></a>
@@ -398,7 +396,7 @@ With both FI credentials nonblank and no off switch (`OMEGA_FI_TRACING` off, `OM
 
 <details><summary>Source</summary>
 
-Current attachment, including for an explicit `trace`: `packages/core/src/runtime.ts:2373-2376`, `packages/core/src/futureagi-tracing.ts:325-332`; agents harness gate: `packages/agent-harness/src/agents/create.ts:169,196-199`.
+Current attachment, including for an explicit `trace`: `packages/core/src/runtime.ts:2373-2376`, `packages/core/src/futureagi-tracing.ts:326-333`; agents harness gate: `packages/agent-harness/src/agents/create.ts:169,196-199`.
 
 </details>
 
@@ -433,7 +431,7 @@ A managed destination requires an operator-provided receiving service, valid wor
 
 <details><summary>Source</summary>
 
-URL and project resolution: `packages/core/src/futureagi-tracing.ts:67-93`; headers and bounded retry: `packages/core/src/futureagi-tracing.ts:145-157`, `packages/core/src/futureagi-tracing.ts:182-214`; counters: `packages/core/src/futureagi-tracing.ts:240-243`.
+URL and project resolution: `packages/core/src/futureagi-tracing.ts:68-94`; headers and bounded retry: `packages/core/src/futureagi-tracing.ts:146-158`, `packages/core/src/futureagi-tracing.ts:183-215`; counters: `packages/core/src/futureagi-tracing.ts:241-244`.
 
 </details>
 
@@ -457,9 +455,9 @@ Use the existing refusal rather than adding FI credentials: these errors concern
 
 <details><summary>Source</summary>
 
-[Web console setup and options](../../deploy/web-gui.md#options); backend resolution: `packages/cli/src/web-command.ts:162-197`; CLI validation and loopback refusal: `packages/cli/src/web-command.ts:1529-1586`; request origin checks: `packages/cli/src/web-command.ts:331-355`.
+[Web console setup and options](../../deploy/web-gui.md#options); backend resolution: `packages/cli/src/web-command.ts:162-197`; CLI validation and loopback refusal: `packages/cli/src/web-command.ts:1550-1607`; request origin checks: `packages/cli/src/web-command.ts:331-366`.
 
-Connect's vendor list: `packages/cli/src/connect/store.ts:47-81`; login vendor validation: `packages/cli/src/auth-command.ts:232-272`; native-only fallback and named configuration refusals: `packages/cli/src/backend-provider.ts:45-59`, `packages/cli/src/run-spec-file.ts:154-175`.
+Connect's vendor list: `packages/cli/src/connect/store.ts:47-81`; login vendor validation: `packages/cli/src/auth-command.ts:236-276`; native-only fallback and named configuration refusals: `packages/cli/src/backend-provider.ts:45-59`, `packages/cli/src/run-spec-file.ts:154-175`.
 
 </details>
 

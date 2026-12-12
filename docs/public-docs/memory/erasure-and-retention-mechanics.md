@@ -29,7 +29,7 @@ async function contentStillLogged(store: InMemoryMemoryStore) {
 export async function main() {
   const results: Record<string, string[]> = {};
   for (const variant of ["plain delete", "redactContent: true", "then redactMemoryOperations"]) {
-    const store = new InMemoryMemoryStore();
+    const store = new InMemoryMemoryStore({ writeGate: { redactPii: false } });
     const record = await store.put({
       scope: "user", ownerId: "alice", content: `Phone: ${PHONE}.`, tags: [], importance: 0.5
     });
@@ -62,7 +62,7 @@ then redactMemoryOperations: content in []
 
 <details><summary>Source</summary>
 
-`MemoryStoreMutationOptions.redactContent`: `packages/memory/src/stores/memory.ts:223-237`. The delete entry: `packages/memory/src/stores/memory.ts:3564-3570`. The redaction transform: `packages/memory/src/stores/memory.ts:3070-3095`. The digest: `packages/memory/src/stores/memory-store-guards.ts:120-136`. The SQLite store's delete and scrub: `packages/core/src/sqlite.ts:287-353`.
+`MemoryStoreMutationOptions.redactContent`: `packages/memory/src/stores/memory.ts:228-247`. The delete entry: `packages/memory/src/stores/memory.ts:3595-3601`. The redaction transform: `packages/memory/src/stores/memory.ts:3080-3105`. The digest: `packages/memory/src/stores/memory-store-guards.ts:120-136`. The SQLite store's delete and scrub: `packages/core/src/sqlite.ts:287-353`.
 
 </details>
 
@@ -275,7 +275,7 @@ A snapshot bundle is a full copy of the store, so one exported before the erasur
 import { InMemoryMemoryStore, verifiablyDeleteMemory } from "@omega/memory";
 
 export async function main() {
-  const store = new InMemoryMemoryStore();
+  const store = new InMemoryMemoryStore({ writeGate: { redactPii: false } });
   const record = await store.put({
     scope: "user", ownerId: "alice", content: "Phone: +351 912 345 678.", tags: [], importance: 0.5
   });
@@ -320,6 +320,6 @@ Keep personal data you may have to erase out of the event log, and delete or re-
 
 <details><summary>Source</summary>
 
-The restore entry: `packages/memory/src/stores/memory.ts:3783-3788`. The event log keeps the original line: `packages/memory/src/mgmt/export.ts:1-11`. The event log's vector cache: `packages/memory/src/event-log/vector-store.ts:1-45`.
+The restore entry: `packages/memory/src/stores/memory.ts:3814-3819`. The event log keeps the original line: `packages/memory/src/mgmt/export.ts:1-11`. The event log's vector cache: `packages/memory/src/event-log/vector-store.ts:1-45`.
 
 </details>

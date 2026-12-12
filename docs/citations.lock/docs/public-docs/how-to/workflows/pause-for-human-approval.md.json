@@ -3,20 +3,20 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/how-to/workflows/pause-for-human-approval.md": {
-      "packages/cli/src/cli-main.ts:4855-5013": [{ "text": "function delegatedWorkMailboxStorePath(args: string[]): string {", "sha": "a92aca39efe4" }],
-      "packages/cli/src/cli-main.ts:4921-4931": [{ "text": "if (input.json) {", "sha": "d21df65a0872" }],
-      "packages/cli/src/cli-main.ts:4970-4985": [{ "text": "return;", "sha": "505d18cd51f4" }],
-      "packages/cli/src/cli-main.ts:7499-7508": [{ "text": "providerId: provider.id,", "sha": "183a779127b9" }],
-      "packages/cli/src/cli-main.ts:9098-9101": [{ "text": "if (comparePath === undefined) {", "sha": "a6c539d581b2" }],
+      "packages/cli/src/cli-main.ts:4860-5018": [{ "text": "function delegatedWorkMailboxStorePath(args: string[]): string {", "sha": "a92aca39efe4" }],
+      "packages/cli/src/cli-main.ts:4926-4936": [{ "text": "if (input.json) {", "sha": "d21df65a0872" }],
+      "packages/cli/src/cli-main.ts:4975-4990": [{ "text": "return;", "sha": "505d18cd51f4" }],
+      "packages/cli/src/cli-main.ts:7504-7513": [{ "text": "providerId: provider.id,", "sha": "183a779127b9" }],
+      "packages/cli/src/cli-main.ts:9109-9112": [{ "text": "if (comparePath === undefined) {", "sha": "a6c539d581b2" }],
       "packages/cli/src/workflow-run-store-path.ts:14": [{ "text": "export const DEFAULT_WORKFLOW_RUN_STORE_PATH = \".omega/workflow-runs.json\";", "sha": "d9627d910f29" }],
-      "packages/core/src/framework.ts:3239-3240": [{ "text": "id: options.id ?? slugId(options.name),", "sha": "86f330c53c02" }],
+      "packages/core/src/framework.ts:3244-3245": [{ "text": "id: options.id ?? slugId(options.name),", "sha": "86f330c53c02" }],
       "packages/core/src/workflow-runs.ts:408-517": [{ "text": "/**", "sha": "429ec8f5cc28" }],
       "packages/core/src/workflow-runs.ts:625-644": [{ "text": "/**", "sha": "0ca91124dc82" }],
       "packages/core/src/workflow-scheduling.ts:106-112": [{ "text": "export function matchedOutgoingEdges(outgoing: readonly AgentWorkflowEdge[], output: JsonValue | ContentPart[] | null): readonly AgentWorkflowEdge[] {", "sha": "51b092c284b3" }],
       "packages/core/src/workflow.ts:1732-1796": [{ "text": "checkpoint,", "sha": "fdc5aa7e878d" }],
       "packages/core/src/workflow.ts:2648-2656": [{ "text": "// An explicit `tools: []` means \"no tools\" here too, as it does on the app.run paths. Without the", "sha": "9c715cf214fa" }],
-      "packages/core/src/workflow.ts:3977-4040": [{ "text": "function executeApprovalNode(", "sha": "a69b5ed46874" }],
-      "packages/core/src/workflow.ts:4008-4037": [{ "text": "};", "sha": "77106d14961b" }],
+      "packages/core/src/workflow.ts:3977-4040": [{ "text": "function executeApprovalNode(", "sha": "79a7326fbe7b" }],
+      "packages/core/src/workflow.ts:4008-4037": [{ "text": "};", "sha": "d52bec4ac0dc" }],
       "packages/core/src/workflow.ts:5374-5401": [{ "text": "const refusal = coreRefusalMetadata(error)?.refusal;", "sha": "c2f4398f4807" }]
     }
   }

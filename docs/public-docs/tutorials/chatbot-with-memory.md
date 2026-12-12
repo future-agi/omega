@@ -205,7 +205,7 @@ Recall picks stored turns that share words with the new message. A question such
 
 <details><summary>Source</summary>
 
-Recall is skipped unless the policy is enabled with a scope, and searches with the run's `sessionId`, `userId` and `topK` (`packages/core/src/contexts.ts:179-253`). The recalled block joins the instructions in the system prompt (`packages/core/src/runtime.ts:10251`). Automatic user and assistant writes, when enabled, use the run's `automaticWriteScope`, which resolves to `session` unless the memory policy names a `writeScope` or lists `scopes` that select `user` or `agent` (and the run carries the matching id), with `ownerId` set from `userId` (`packages/core/src/runtime.ts:9288-9302`). A `session` record requires the same `sessionId` and owner; an omitted owner matches only owner-less records (`packages/memory/src/stores/memory.ts:12970-12980`).
+Recall is skipped unless the policy is enabled with a scope, and searches with the run's `sessionId`, `userId` and `topK` (`packages/core/src/contexts.ts:179-253`). The recalled block joins the instructions in the system prompt (`packages/core/src/runtime.ts:10251`). Automatic user and assistant writes, when enabled, use the run's `automaticWriteScope`, which resolves to `session` unless the memory policy names a `writeScope` or lists `scopes` that select `user` or `agent` (and the run carries the matching id), with `ownerId` set from `userId` (`packages/core/src/runtime.ts:9288-9302`). A `session` record requires the same `sessionId` and owner; an omitted owner matches only owner-less records (`packages/memory/src/stores/memory.ts:13051-13061`).
 
 </details>
 
@@ -302,7 +302,7 @@ The test checks what each model call was sent. Maya's Friday system prompt holds
 
 <details><summary>Source</summary>
 
-A tool's `context.remember` screens the record through the run's `memoryWriteGate`, applies its conflict policy when configured, and writes to the run's store (`packages/core/src/runtime.ts:7878-7910`, `packages/core/src/runtime.ts:9930-9949`). The screen is on by default (`packages/core/src/runtime-memory-write-screen.ts:24-35`). The `user` scope requires the query's owner to match the record's (`packages/memory/src/stores/memory.ts:12951-12952`), and recall sets the query's owner from the run's `userId` (`packages/core/src/contexts.ts:248`).
+A tool's `context.remember` screens the record through the run's `memoryWriteGate`, applies its conflict policy when configured, and writes to the run's store (`packages/core/src/runtime.ts:7878-7910`, `packages/core/src/runtime.ts:9930-9949`). The screen is on by default (`packages/core/src/runtime-memory-write-screen.ts:24-35`). The `user` scope requires the query's owner to match the record's (`packages/memory/src/stores/memory.ts:13032-13033`), and recall sets the query's owner from the run's `userId` (`packages/core/src/contexts.ts:248`).
 
 </details>
 
@@ -443,7 +443,7 @@ A conformance kit checks a store's results against the in-memory store's, byte f
 
 <details><summary>Source</summary>
 
-The file store admits and ranks with the shared functions (`packages/memory/src/stores/memory.ts:4175`, `packages/memory/src/stores/memory.ts:4210-4212`), and so does SQLite + vector (`packages/memory/src/backends/memory-sqlite-vector.ts:294-315`). The ranking function is `packages/memory/src/stores/memory.ts:11607-11639`. `seedMemoryStoreExact` uses the destination's `putExact` (`packages/memory/src/memory-store-conformance.ts:142-155`). The same records in three stores give identical results in `examples/docs/integrations/memory/m06/switch-backends.test.ts`, and the identical system prompt is checked in `examples/docs/tutorials/chatbot-with-memory/checkpoints.test.ts`. The conformance kit is `packages/memory/src/memory-store-conformance.ts:386-646`. The pages the comparison read, fetched 2026-09-27: https://docs.langchain.com/oss/javascript/integrations/vectorstores, https://mastra.ai/docs/memory/semantic-recall and https://docs.mem0.ai/components/vectordbs/overview.
+The file store admits and ranks with the shared functions (`packages/memory/src/stores/memory.ts:4227`, `packages/memory/src/stores/memory.ts:4262-4264`), and so does SQLite + vector (`packages/memory/src/backends/memory-sqlite-vector.ts:294-315`). The ranking function is `packages/memory/src/stores/memory.ts:11659-11691`. `seedMemoryStoreExact` uses the destination's `putExact` (`packages/memory/src/memory-store-conformance.ts:142-155`). The same records in three stores give identical results in `examples/docs/integrations/memory/m06/switch-backends.test.ts`, and the identical system prompt is checked in `examples/docs/tutorials/chatbot-with-memory/checkpoints.test.ts`. The conformance kit is `packages/memory/src/memory-store-conformance.ts:386-646`. The pages the comparison read, fetched 2026-09-27: https://docs.langchain.com/oss/javascript/integrations/vectorstores, https://mastra.ai/docs/memory/semantic-recall and https://docs.mem0.ai/components/vectordbs/overview.
 
 </details>
 
@@ -521,7 +521,7 @@ The test checks the receipts, and what each model call was sent: Maya's system p
 
 <details><summary>Source</summary>
 
-The erasure: `packages/memory/src/memory-deletion.ts:125-218`. On a store with a data key, a live record that holds the erased text keeps the receipt at `verified: false` when it has the erased record's owner, has no owner and is in the erased record's workspace or session, has no readable place, or has metadata that links it to the erased record or to another record of that owner; a record of another owner with no such link is not compared: `packages/memory/src/memory-deletion.ts:194`, `packages/memory/src/memory-deletion.ts:721-738`, `packages/memory/src/stores/memory-audit-erasure-copy.ts:1096-1101`. `auditContentResidual` is true when the store cannot scrub its operation log (`packages/memory/src/memory-deletion.ts:169-177`), and only a store with `redactMemoryOperations` can (`packages/memory/src/stores/memory.ts:3045-3047`). Without an `identity`, `list` filters by scope only in a `"single-org"` store (`packages/memory/src/stores/memory.ts:4275-4285`).
+The erasure: `packages/memory/src/memory-deletion.ts:125-218`. On a store with a data key, a live record that holds the erased text keeps the receipt at `verified: false` when it has the erased record's owner, has no owner and is in the erased record's workspace or session, has no readable place, or has metadata that links it to the erased record or to another record of that owner; a record of another owner with no such link is not compared: `packages/memory/src/memory-deletion.ts:194`, `packages/memory/src/memory-deletion.ts:721-738`, `packages/memory/src/stores/memory-audit-erasure-copy.ts:1096-1101`. `auditContentResidual` is true when the store cannot scrub its operation log (`packages/memory/src/memory-deletion.ts:169-177`), and only a store with `redactMemoryOperations` can (`packages/memory/src/stores/memory.ts:3055-3057`). Without an `identity`, `list` filters by scope only in a `"single-org"` store (`packages/memory/src/stores/memory.ts:4327-4337`).
 
 </details>
 

@@ -65,6 +65,7 @@ export class BundleError extends Error {
 
 const EXCLUDED_DIRECTORIES: Readonly<Record<string, BundleExclusionReason>> = {
   ".omega": "local-state",
+  ".omega-artifacts": "local-state",
   node_modules: "dependencies",
   ".venv": "dependencies",
   venv: "dependencies",
@@ -75,15 +76,70 @@ const EXCLUDED_DIRECTORIES: Readonly<Record<string, BundleExclusionReason>> = {
   coverage: "local-state",
   ".git": "version-control",
   ".hg": "version-control",
-  ".svn": "version-control"
+  ".svn": "version-control",
+  secrets: "secret",
+  ".secrets": "secret",
+  ".ssh": "secret",
+  ".aws": "secret",
+  ".kube": "secret"
 };
 
 /** Why a file is never bundled, or undefined when it is. */
 export function fileExclusion(name: string): BundleExclusionReason | undefined {
   if (name === ".DS_Store" || name === "Thumbs.db") return "os";
-  if ((name === ".env" || name === ".envrc" || name.startsWith(".env.")) && name !== ".env.example") return "secret";
-  if ([".npmrc", ".netrc", ".pypirc", "id_rsa", "id_ecdsa", "id_ed25519"].includes(name)) return "secret";
+  const lower = name.toLowerCase();
+  if ((lower === ".env" || lower === ".envrc" || lower.startsWith(".env.")) && lower !== ".env.example") return "secret";
+  if ([
+    ".npmrc",
+    ".netrc",
+    ".pypirc",
+    ".htpasswd",
+    "id_rsa",
+    "id_dsa",
+    "id_ecdsa",
+    "id_ed25519",
+    "credentials.json",
+    "token.json",
+    "secrets.json",
+    "secrets.yaml",
+    "secrets.yml",
+    "kubeconfig",
+    "kubeconfig.yaml",
+    "kubeconfig.yml"
+  ].includes(lower)) return "secret";
+  if (/\.json$/i.test(name) && /(?:^|[-_.])service[-_]?account(?:[-_.]|$)/i.test(name.slice(0, -5))) return "secret";
+  if (/\.tfstate(?:\.backup)?$/i.test(name) || /\.tfvars(?:\.json)?$/i.test(name)) return "secret";
   if (/\.(pem|key|p12|pfx|jks|keystore)$/i.test(name)) return "secret";
+  return undefined;
+}
+
+/** High-confidence literal secret shapes refused in bundled text files so real deploys match `--dry-run` safety. */
+const BUNDLE_CONTENT_SECRET_RULES: readonly (readonly [RegExp, string])[] = [
+  [/-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----/, "an embedded private key"],
+  [/\bsk-(?:ant-|proj-|live-|test-)[A-Za-z0-9_-]{16,}/, "an API key"],
+  [/\b(?:sk|rk)_live_[A-Za-z0-9]{16,}/, "a live API key"],
+  [/\bwhsec_[A-Za-z0-9_-]{16,}/, "a webhook secret"],
+  [/\b(?:ghp|gho|ghs|ghu|ghr)_[A-Za-z0-9]{20,}/, "a GitHub token"],
+  [/\bgithub_pat_[A-Za-z0-9_]{20,}/, "a GitHub personal access token"],
+  [/\bglpat-[A-Za-z0-9_-]{16,}/, "a GitLab token"],
+  [/\bhf_[A-Za-z0-9]{20,}/, "a Hugging Face token"],
+  [/\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/, "an AWS access key id"],
+  [/\bAIza[0-9A-Za-z_-]{35}\b/, "a Google API key"],
+  [/\bxox[baprs]-[A-Za-z0-9-]{16,}/, "a Slack token"],
+  [/\bnpm_[A-Za-z0-9]{36}\b/, "an npm token"],
+  [/\b(?:postgres(?:ql)?|rediss?|mongodb(?:\+srv)?):\/\/[^/\s:@]+:[^/\s@]+@/i, "a connection URI with an embedded password"]
+];
+
+function bundledFileSecretProblem(rel: string, content: Buffer): string | undefined {
+  const lower = path.basename(rel).toLowerCase();
+  if (lower === ".env.example" || lower.endsWith(".sample") || lower.endsWith(".template")) return undefined;
+  if (content.length === 0 || content.subarray(0, Math.min(content.length, 8192)).includes(0)) return undefined;
+  const text = content.toString("utf8");
+  for (const [pattern, label] of BUNDLE_CONTENT_SECRET_RULES) {
+    if (pattern.test(text)) {
+      return `Refusing to bundle ${rel}: it appears to contain ${label}. Remove the secret from project files and pass it with --secret NAME or --env-file instead.`;
+    }
+  }
   return undefined;
 }
 
@@ -196,6 +252,8 @@ export function bundleProject(root: string, limits: BundleLimits = {}): ProjectB
         if (total > maxBytes) throw new BundleError(`The project is larger than ${Math.round(maxBytes / 1024 / 1024)} MB without its excluded files; a bundle holds source, not data.`);
         if (entries.length + 1 > maxFiles) throw new BundleError(`The project has more than ${maxFiles} files; a bundle holds source, not data.`);
         const content = data ?? readFileSync(fd);
+        const secretProblem = bundledFileSecretProblem(rel, content);
+        if (secretProblem !== undefined) throw new BundleError(secretProblem);
         const carried = overrideApplies && rel === STUDIO_PROJECT_MANIFEST_FILE ? withBuildOverrides(content, overrides!.overrides) : content;
         entries.push({ path: rel, data: carried, executable: (opened.mode & 0o111) !== 0 });
       } finally { closeSync(fd); }

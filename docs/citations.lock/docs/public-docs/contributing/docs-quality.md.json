@@ -4,9 +4,9 @@
   "docs": {
     "docs/public-docs/contributing/docs-quality.md": {
       ".github/workflows/ci.yml:118-174": [{ "text": "# `pnpm verify` builds the packages used by the remaining docs gates. Executable docs and", "sha": "553da59a87f7" }],
-      ".github/workflows/ci.yml:224-307": [{ "text": "docs-examples:", "sha": "7ccc31f75ff2" }],
-      ".github/workflows/ci.yml:295-299": [{ "text": "env:", "sha": "cb81b966097f" }],
-      ".github/workflows/ci.yml:317-361": [{ "text": "path: |", "sha": "00946984da99" }],
+      ".github/workflows/ci.yml:224-306": [{ "text": "docs-examples:", "sha": "e4b60e1cee47" }],
+      ".github/workflows/ci.yml:294-298": [{ "text": "env:", "sha": "cb81b966097f" }],
+      ".github/workflows/ci.yml:316-360": [{ "text": "path: |", "sha": "00946984da99" }],
       "docs/public-docs/site/emit/docs-quality.mjs:1-21": [{ "text": "/**", "sha": "26dd697b76d1" }],
       "docs/public-docs/site/emit/docs-quality.mjs:131-185": [{ "text": "export function docsQuality({ sequence, repoRoot, config, result }) {", "sha": "e29d2519bffe" }],
       "scripts/check-doc-outputs.mjs:13-36": [{ "text": "* Marker grammar: `<!-- output-of: <command> [cwd=<repo-relative dir>] [timeout=<seconds>] -->`.", "sha": "39e4b1a01eff" }],

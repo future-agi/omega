@@ -6,7 +6,7 @@
       "packages/core/src/models.ts:1610-1892": [{ "text": "? {", "sha": "01f61a3a37e5" }],
       "packages/core/src/models.ts:2916-2923": [{ "text": "const turnOutput = state.providerTurnOutput();", "sha": "5b47d8cd8051" }],
       "packages/core/src/models.ts:7013-7031": [{ "text": "}", "sha": "8e64ec36665c" }],
-      "packages/core/src/models.ts:9882-9928": [{ "text": "if (entry === undefined) {", "sha": "6e93365763f1" }],
+      "packages/core/src/models.ts:9887-9933": [{ "text": "if (entry === undefined) {", "sha": "6e93365763f1" }],
       "packages/core/src/one-key-gateway.ts:390-398": [{ "text": "/**", "sha": "f63dddc76ef3" }],
       "packages/core/src/one-key-gateway.ts:518-560": [{ "text": "export function oneKeyGatewayRoute(", "sha": "746d48c5fed4" }],
       "packages/core/src/one-key-gateway.ts:902-918": [{ "text": "function oneKeyGatewayFetch(base: typeof fetch, context: GatewayFetchContext): typeof fetch {", "sha": "390cb1d79aed" }],

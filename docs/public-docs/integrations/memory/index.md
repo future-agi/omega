@@ -22,7 +22,7 @@ A memory backend stores records and, when you give it an embedder, their vectors
 
 <details><summary>Source</summary>
 
-The shared ranking function is `packages/memory/src/stores/memory.ts:10033-10075`; each driver's `search` calls it, for example `packages/memory/src/backends/memory-redis.ts:234-252`. The kit is `packages/memory/src/memory-store-conformance.ts:386-633`.
+The shared ranking function is `packages/memory/src/stores/memory.ts:10085-10127`; each driver's `search` calls it, for example `packages/memory/src/backends/memory-redis.ts:234-252`. The kit is `packages/memory/src/memory-store-conformance.ts:386-633`.
 
 </details>
 
@@ -52,7 +52,7 @@ What a backend does not change is the cost of a search. Each search reads the re
 
 <details><summary>Source</summary>
 
-The runtime's default store is `packages/core/src/runtime.ts:2362`, and an app's agents run on its runtime's store (`packages/core/src/framework.ts:1700-1701`). The Vertex AI embedder's batch size is `packages/core/src/vertex-embedder.ts:204`. Prefix options, for example: `packages/memory/src/backends/memory-pgvector.ts:138`, `packages/memory/src/backends/memory-redis.ts:83`, `packages/memory/src/backends/memory-qdrant.ts:139`, `packages/memory/src/backends/memory-elastic.ts:157`, `packages/memory/src/backends/memory-pinecone.ts:154`. The admission gate is `packages/memory/src/stores/memory.ts:9993-9999` and the ranking function `packages/memory/src/stores/memory.ts:10033-10075`; each driver's `search` loads its records and calls both, for example `packages/memory/src/backends/memory-pgvector.ts:381-405`. Erasure works through the four `MemoryStore` methods: `packages/memory/src/memory-deletion.ts:125-218`.
+The runtime's default store is `packages/core/src/runtime.ts:2362`, and an app's agents run on its runtime's store (`packages/core/src/framework.ts:1702-1703`). The Vertex AI embedder's batch size is `packages/core/src/vertex-embedder.ts:204`. Prefix options, for example: `packages/memory/src/backends/memory-pgvector.ts:138`, `packages/memory/src/backends/memory-redis.ts:83`, `packages/memory/src/backends/memory-qdrant.ts:139`, `packages/memory/src/backends/memory-elastic.ts:157`, `packages/memory/src/backends/memory-pinecone.ts:154`. The admission gate is `packages/memory/src/stores/memory.ts:10045-10051` and the ranking function `packages/memory/src/stores/memory.ts:10085-10127`; each driver's `search` loads its records and calls both, for example `packages/memory/src/backends/memory-pgvector.ts:381-405`. Erasure works through the four `MemoryStore` methods: `packages/memory/src/memory-deletion.ts:125-218`.
 
 </details>
 
@@ -353,7 +353,7 @@ To write your own, see [Custom backends](custom-backend.md).
 
 <details><summary>Source</summary>
 
-The drivers are listed in `packages/memory/src/backends/index.ts:14-92`; Vertex AI Vector Search stays in `@omega/core` (`packages/memory/src/backends/index.ts:1-11`, `packages/core/src/index.ts:95`). `@omega/core` re-exports the other backends at `packages/core/src/index.ts:43`. The optional-package runs are recorded outside this repository (2026-08-12).
+The drivers are listed in `packages/memory/src/backends/index.ts:14-94`; Vertex AI Vector Search stays in `@omega/core` (`packages/memory/src/backends/index.ts:1-11`, `packages/core/src/index.ts:95`). `@omega/core` re-exports the other backends at `packages/core/src/index.ts:43`. The optional-package runs are recorded outside this repository (2026-08-12).
 
 </details>
 
@@ -681,7 +681,7 @@ A real model chooses its own words and calls, so the answers differ from the rec
 
 <details><summary>Source</summary>
 
-An app's agents run on its runtime, whose memory store is the app's (`packages/core/src/framework.ts:1700-1701`). A tool's `remember` writes to that store (`packages/core/src/runtime.ts:7878-7910`). A routed handoff runs the target with the run's session, user, org and workspace ids (`packages/core/src/framework.ts:2009-2020`). A refused call returns `{ approval: "rejected", reason }` to the model without running (`packages/core/src/runtime.ts:10998-11019`). An empty `tools` list runs with a strict allowlist on the app's run methods (`packages/core/src/framework.ts:5126-5147`), while an absent one means every registered tool (`packages/core/src/tools.ts:567-591`).
+An app's agents run on its runtime, whose memory store is the app's (`packages/core/src/framework.ts:1702-1703`). A tool's `remember` writes to that store (`packages/core/src/runtime.ts:7878-7910`). A routed handoff runs the target with the run's session, user, org and workspace ids (`packages/core/src/framework.ts:2011-2022`). A refused call returns `{ approval: "rejected", reason }` to the model without running (`packages/core/src/runtime.ts:10998-11019`). An empty `tools` list runs with a strict allowlist on the app's run methods (`packages/core/src/framework.ts:5131-5152`), while an absent one means every registered tool (`packages/core/src/tools.ts:567-591`).
 
 </details>
 
@@ -828,7 +828,7 @@ if (process.argv[1] === import.meta.filename) await main();
 
 <details><summary>Source</summary>
 
-The tenant gate, `sessionId` included, fails closed: `packages/memory/src/stores/memory.ts:12938-12990`. `admittedMemoryRecords` applies the search's admission gates to a list of records at `packages/memory/src/stores/memory.ts:9993-9999`, and `list` applies the tenant rule only when the call passes an `identity`, and a `"multi-tenant"` store refuses it without one (`packages/memory/src/stores/memory.ts:267-271`).
+The tenant gate, `sessionId` included, fails closed: `packages/memory/src/stores/memory.ts:13019-13071`. `admittedMemoryRecords` applies the search's admission gates to a list of records at `packages/memory/src/stores/memory.ts:10045-10051`, and `list` applies the tenant rule only when the call passes an `identity`, and a `"multi-tenant"` store refuses it without one (`packages/memory/src/stores/memory.ts:277-281`).
 
 </details>
 
@@ -980,7 +980,7 @@ Admission by `ownerId` for `user`-scoped records is `packages/memory/src/types.t
 
 <details><summary>Source</summary>
 
-Each driver's `search` loads every record under its prefix, for example `packages/memory/src/backends/memory-qdrant.ts:362-380`; pgvector's loads the rows of the query's scopes and tenant (`packages/memory/src/backends/memory-pgvector.ts:570-587`). In `@omega/memory`, only the in-memory and file stores redact their operation log (`packages/memory/src/stores/memory.ts:2632-2635`, implemented at `packages/memory/src/stores/memory.ts:3043` and `packages/memory/src/stores/memory.ts:3681`), and SQLite + vector, which keeps none, reports none redacted (`packages/memory/src/backends/memory-sqlite-vector.ts:282-290`); the receipt flag is set at `packages/memory/src/memory-deletion.ts:169-177`. A routed handoff passes the first agent's messages, its tool calls included, to the next agent as history (`packages/core/src/framework.ts:5057-5091`). The Chat Completions provider keeps a tool call's `extra_content`, where Gemini puts the thought signature (`packages/core/src/models.ts:1262-1264`), the runtime keeps those tool calls in the run's messages (`packages/core/src/runtime.ts:6661-6663`), and the provider sends the signature back when it replays the call (`packages/core/src/models.ts:7941-7950`). The task tree's memory is `packages/core/src/verified-tree-memory.ts:1-13`, and the society's plane composes `LayeredMemory` (`packages/core/src/shared-memory-plane.ts:1-20`).
+Each driver's `search` loads every record under its prefix, for example `packages/memory/src/backends/memory-qdrant.ts:362-380`; pgvector's loads the rows of the query's scopes and tenant (`packages/memory/src/backends/memory-pgvector.ts:570-587`). In `@omega/memory`, only the in-memory and file stores redact their operation log (`packages/memory/src/stores/memory.ts:2642-2645`, implemented at `packages/memory/src/stores/memory.ts:3053` and `packages/memory/src/stores/memory.ts:3712`), and SQLite + vector, which keeps none, reports none redacted (`packages/memory/src/backends/memory-sqlite-vector.ts:282-290`); the receipt flag is set at `packages/memory/src/memory-deletion.ts:169-177`. A routed handoff passes the first agent's messages, its tool calls included, to the next agent as history (`packages/core/src/framework.ts:5062-5096`). The Chat Completions provider keeps a tool call's `extra_content`, where Gemini puts the thought signature (`packages/core/src/models.ts:1262-1264`), the runtime keeps those tool calls in the run's messages (`packages/core/src/runtime.ts:6661-6663`), and the provider sends the signature back when it replays the call (`packages/core/src/models.ts:7946-7955`). The task tree's memory is `packages/core/src/verified-tree-memory.ts:1-13`, and the society's plane composes `LayeredMemory` (`packages/core/src/shared-memory-plane.ts:1-20`).
 
 </details>
 

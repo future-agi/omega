@@ -237,7 +237,7 @@ export type AgentOrchestrationGateStatus = "passed" | "warning" | "blocked" | "s
 // @public (undocumented)
 export interface AgentOrchestrationIssue {
     // (undocumented)
-    readonly code: "missing_required_participant" | "unknown_owner" | "unknown_reviewer" | "dependency_missing" | "dependency_unfinished" | "context_lease_missing" | "delegation_missing" | "commitment_missing" | "commitment_open" | "work_unfinished" | "work_failed" | "review_missing" | "merge_missing" | "learning_consolidation_missing" | "expected_evidence_missing";
+    readonly code: "missing_required_participant" | "unknown_owner" | "unknown_reviewer" | "dependency_missing" | "dependency_unfinished" | "context_lease_missing" | "delegation_missing" | "commitment_missing" | "commitment_open" | "work_unfinished" | "work_failed" | "review_missing" | "quorum_not_met" | "operator_approval_missing" | "merge_missing" | "learning_consolidation_missing" | "expected_evidence_missing";
     // (undocumented)
     readonly evidenceRefs?: readonly string[];
     // (undocumented)
@@ -362,6 +362,8 @@ export interface AgentOrchestrationPlan {
     // (undocumented)
     readonly protocol: typeof OMEGA_AGENT_ORCHESTRATION_PLAN_PROTOCOL;
     // (undocumented)
+    readonly quorumSize?: number;
+    // (undocumented)
     readonly tasks: readonly AgentTask[];
     // (undocumented)
     readonly workItems: readonly AgentOrchestrationWorkItem[];
@@ -379,8 +381,12 @@ export interface AgentOrchestrationProgressInput {
     readonly learnedMemoryRefs?: readonly string[];
     readonly mergedById?: string;
     readonly metadata?: JsonObject;
+    readonly operatorApprovedById?: string;
+    readonly operatorDecision?: "approved" | "rejected";
     readonly plan: AgentOrchestrationPlan;
+    readonly reviewDecision?: "accepted" | "rejected";
     readonly reviewedById?: string;
+    readonly reviewedByIds?: readonly string[];
     readonly status: AgentOrchestrationProgressStatus;
     readonly timestamp?: string;
     readonly workItemId: string;
@@ -795,6 +801,7 @@ export interface CreateAgentOrchestrationPlanInput {
     readonly participants: readonly AgentOrchestrationParticipantInput[];
     readonly phases?: readonly AgentOrchestrationPhase[];
     readonly planId?: string;
+    readonly quorumSize?: number;
     readonly workItems: readonly AgentOrchestrationWorkItemInput[];
 }
 
