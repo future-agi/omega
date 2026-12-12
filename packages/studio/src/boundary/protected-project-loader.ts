@@ -402,7 +402,7 @@ function loaderOver(capability: BootstrapCapability, boot: BootEnvironment): Pro
       try {
         const created: FactoryGuard = guardFactory(declaration, entryModule);
         guard = created;
-        body = checked((): StudioEntryBody => kind.load(entryValue, { module: created.module, where }));
+        body = checked((): StudioEntryBody => kind.load(entryValue, { module: created.module, where, baseDir: source.root }));
       } catch (error: unknown) {
         fatal(error);
         const refusal: BoundaryFailure | undefined = guard?.refusal;

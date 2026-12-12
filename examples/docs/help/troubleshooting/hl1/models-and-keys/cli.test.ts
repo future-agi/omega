@@ -13,7 +13,7 @@ test("a vendor backend with no credential names every place a key can come from"
   assert.equal(
     transcript,
     `${RUN} \\\n    --backend openai\nNo API key for openai. Set OPENAI_API_KEY and run again. ` +
-      "See https://docs.futureagi.com/help/troubleshooting/models-and-keys.html#no-api-key. Run with --debug for the full error.\n(exit status 1)"
+      "See https://docs.futureagi.com/docs/omega/help/troubleshooting/models-and-keys#no-api-key. Run with --debug for the full error.\n(exit status 1)"
   );
 });
 

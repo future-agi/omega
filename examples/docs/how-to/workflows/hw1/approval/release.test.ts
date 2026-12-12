@@ -138,7 +138,7 @@ test("without the branch edge, a rejected release fails at the approval and neve
       code: "WORKFLOW_APPROVAL_REJECTED",
       cause: "The required approval release-approval was rejected, so the run stops at this step.",
       next: "Ask the approver to approve release-approval and resume the run, or add a branch edge that routes on the decision.",
-      docs: "docs/public-docs/reference/refusals.md#workflow_approval_rejected"
+      docs: "https://docs.futureagi.com/docs/omega/reference/refusals#workflow_approval_rejected"
     }
   });
   assert.ok(!run.steps.some((step) => step.nodeId === "publish" || step.nodeId === "hold"));

@@ -161,7 +161,7 @@ offered: add
 
 <details><summary>Source</summary>
 
-The registry validates only with `validateInput` (`packages/core/src/tools.ts:634-654`), and the app uses a registry you pass as it is (`packages/core/src/framework.ts:5406-5418`).
+The registry validates only with `validateInput` (`packages/core/src/tools.ts:634-654`), and the app uses a registry you pass as it is (`packages/core/src/framework.ts:5411-5423`).
 
 </details>
 

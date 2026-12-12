@@ -16,6 +16,8 @@ export interface OmegaWeb {
   readonly port: number;
   /** The session cookie the printed address was exchanged for, as a browser would: `call` sends it. */
   readonly cookie: string;
+  /** The session's scoped `/api/s/<scope>` prefix parsed from `Set-Cookie` `Path=...`. */
+  readonly apiPrefix: string;
   output(): string;
   /** Send the signal and resolve with the exit code (null when the process died by the signal). */
   stop(signal?: NodeJS.Signals): Promise<number | null>;
@@ -72,11 +74,12 @@ export function startOmegaWeb(args: readonly string[], env: NodeJS.ProcessEnv, c
       const port = Number(printed.port);
       const token = printed.searchParams.get("token") ?? (tokenFile === undefined ? "" : readFileSync(tokenFile, "utf8").trim());
       const launchPath = token === "" ? `${printed.pathname}${printed.search}` : `/?token=${encodeURIComponent(token)}`;
-      void exchange(port, launchPath).then((cookie) => resolve({
+      void exchange(port, launchPath).then(({ cookie, apiPrefix }) => resolve({
         child,
         url: printed.origin,
         port,
         cookie,
+        apiPrefix,
         output: () => output,
         stop: (signal = "SIGTERM") => {
           if (child.exitCode === null && child.signalCode === null) child.kill(signal);
@@ -104,12 +107,14 @@ export interface WebAnswer {
 }
 
 /** Opens the printed address once, as the browser does: the one-time token becomes the session cookie it sets. */
-function exchange(port: number, path: string): Promise<string> {
+function exchange(port: number, path: string): Promise<{ cookie: string; apiPrefix: string }> {
   return new Promise((resolve, reject) => {
     const req = httpRequest({ host: "127.0.0.1", port, method: "GET", path, headers: { host: `127.0.0.1:${port}` } }, (res) => {
       res.resume();
-      const cookie = [res.headers["set-cookie"] ?? []].flat()[0]?.split(";")[0];
-      if (res.statusCode === 303 && cookie !== undefined) resolve(cookie);
+      const setCookie = [res.headers["set-cookie"] ?? []].flat()[0] ?? "";
+      const cookie = setCookie.split(";")[0];
+      const apiPrefix = /;\s*Path=(\/api\/s\/[A-Za-z0-9_-]+)\//i.exec(setCookie)?.[1] ?? "/api";
+      if (res.statusCode === 303 && cookie !== undefined && cookie !== "") resolve({ cookie, apiPrefix });
       else reject(new Error(`the printed address answered ${String(res.statusCode)} without a session cookie`));
     });
     req.on("error", reject);
@@ -122,9 +127,10 @@ export function call(
   web: OmegaWeb,
   { method = "GET", path = "/", headers = {}, body }: { method?: string; path?: string; headers?: Record<string, string>; body?: unknown } = {}
 ): Promise<WebAnswer> {
+  const scopedPath = path.startsWith("/api/") && !path.startsWith("/api/s/") ? `${web.apiPrefix}${path.slice(4)}` : path;
   return new Promise((resolve, reject) => {
     const req = httpRequest(
-      { host: "127.0.0.1", port: web.port, method, path, headers: { host: `127.0.0.1:${web.port}`, cookie: web.cookie, ...headers } },
+      { host: "127.0.0.1", port: web.port, method, path: scopedPath, headers: { host: `127.0.0.1:${web.port}`, cookie: web.cookie, ...headers } },
       (res) => {
         let text = "";
         res.setEncoding("utf8");

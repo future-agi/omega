@@ -18,10 +18,10 @@
       "packages/memory/src/memory-deletion.ts:197-198": [{ "text": "/** Past operation-log entries whose retained content was redacted (0 if the store can't redact or redaction was declined). */", "sha": "a657b4a3e875" }],
       "packages/memory/src/mgmt/export.ts:1-11": [{ "text": "/**", "sha": "eeff1283fd3b" }],
       "packages/memory/src/stores/memory-store-guards.ts:120-136": [{ "text": "export function canonicalMemoryJson(value: JsonValue): string {", "sha": "8ba897a28f30" }],
-      "packages/memory/src/stores/memory.ts:223-237": [{ "text": "/** Options for one `put`, `update` or `delete` on a memory store. */", "sha": "dca0c43be5bb" }],
-      "packages/memory/src/stores/memory.ts:3070-3095": [{ "text": "/**", "sha": "c51bc634fb16" }],
-      "packages/memory/src/stores/memory.ts:3564-3570": [{ "text": "async delete(id: string, opts?: MemoryDeleteOptions): Promise<boolean> {", "sha": "cf119ca28d40" }],
-      "packages/memory/src/stores/memory.ts:3783-3788": [{ "text": "this.operationsInMutationOrder = false; // Snapshot fingerprints do not attest mutation order.", "sha": "1ffc94525ddf" }]
+      "packages/memory/src/stores/memory.ts:228-247": [{ "text": "/** Options for one `put`, `update` or `delete` on a memory store. */", "sha": "ce61ae8eacc2" }],
+      "packages/memory/src/stores/memory.ts:3080-3105": [{ "text": "/**", "sha": "c51bc634fb16" }],
+      "packages/memory/src/stores/memory.ts:3595-3601": [{ "text": "async delete(id: string, opts?: MemoryDeleteOptions): Promise<boolean> {", "sha": "cf119ca28d40" }],
+      "packages/memory/src/stores/memory.ts:3814-3819": [{ "text": "this.operationsInMutationOrder = false; // Snapshot fingerprints do not attest mutation order.", "sha": "1ffc94525ddf" }]
     }
   }
 }

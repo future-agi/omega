@@ -3,7 +3,7 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/deploy/run-the-image-runtimes.md": {
-      "packages/agent-server/src/deploy/dockerfile.ts:114-138": [{ "text": "`FROM ${options.baseImage}`,", "sha": "20e846e184ab" }],
+      "packages/agent-server/src/deploy/dockerfile.ts:125-152": [{ "text": "`FROM ${options.baseImage}`,", "sha": "a2a3f9bbac0e" }],
       "packages/agent-server/src/deploy/dockerfile.ts:45": [{ "text": "export const DEFAULT_BASE_IMAGE = \"node:22-bookworm-slim\";", "sha": "b183dd653720" }],
       "packages/agent-server/src/deploy/runtime-image.ts:104-105": [{ "text": "await dockerOk(options.docker, [\"build\", \"--force-rm\", \"--tag\", options.image, staging],", "sha": "d3854fd65cfb" }],
       "packages/agent-server/src/deploy/runtime-source.ts:105": [{ "text": "const args = [\"--filter=@omega/cli\", \"deploy\", \"--prod\", \"--legacy\", \"--prefer-offline\", target];", "sha": "66230a4c39f3" }]

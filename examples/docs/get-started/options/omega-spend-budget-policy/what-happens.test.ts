@@ -26,15 +26,22 @@ test("maxRunUsd with a priceTable: every call is reserved and capped, and the ru
   assert.match(tooSmall.refused?.message ?? "", /No output token fits the remaining USD budget/);
 });
 
-test("a vendor model with no price is refused before its first call", async () => {
-  const unpriced = await outcome(budget("maxRunUsd: 0.05"));
+test("built-in pricing covers openai:gpt-4o-mini; an empty priceTable refuses USD caps, while a token-only cap runs", async () => {
+  const builtIn = await outcome(budget("maxRunUsd: 0.05"));
+  assert.equal(builtIn.answered, true);
+  assert.equal(builtIn.calls, 2);
+  assert.deepEqual(builtIn.outputCaps, [1024, 1024]);
+  assert.equal(builtIn.costUsd?.toFixed(6), "0.000027");
+
+  const unpriced = await outcome({ maxRunUsd: 0.05, priceTable: {} });
   assert.equal(unpriced.calls, 0);
   assert.equal(unpriced.refused?.dimension, "usd");
   assert.match(unpriced.refused?.message ?? "", /no price for openai:gpt-4o-mini; add priceTable\["openai:gpt-4o-mini"\]/);
 
   const tokensOnly = await outcome(budget("maxRunTokens: 5000"));
-  assert.equal(tokensOnly.calls, 0, "a token limit alone is refused the same way in block mode");
-  assert.equal(tokensOnly.refused?.dimension, "capability");
+  assert.equal(tokensOnly.answered, true, "a token-only cap does not require a USD price table");
+  assert.equal(tokensOnly.calls, 2);
+  assert.deepEqual(tokensOnly.outputCaps, [1024, 1024]);
 });
 
 test("maxRunTokens counts input plus the reserved output before each call", async () => {

@@ -66,8 +66,8 @@ This is not a provider-cancellation guarantee. The adapter does not manage exter
 <details>
 <summary>Source</summary>
 
-- Cooperative task cancellation and responses: `sdks/python/omega_bridge/bootstrap.py:166-171`, `sdks/python/omega_bridge/bootstrap.py:850-890`.
-- Thread forget and scoped cleanup: `sdks/python/omega_bridge/bootstrap.py:405-408`, `sdks/python/omega_bridge/bootstrap.py:1439-1460`, `sdks/python/omega_bridge/registry.py:1391-1414`.
+- Cooperative task cancellation and responses: `sdks/python/omega_bridge/bootstrap.py:168-173`, `sdks/python/omega_bridge/bootstrap.py:916-956`.
+- Thread forget and scoped cleanup: `sdks/python/omega_bridge/bootstrap.py:471-474`, `sdks/python/omega_bridge/bootstrap.py:1505-1526`, `sdks/python/omega_bridge/registry.py:1391-1414`.
 
 </details>
 

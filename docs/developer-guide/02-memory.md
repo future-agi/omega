@@ -167,7 +167,7 @@ gets a fresh `session_…` id, so every such run starts with empty session memor
 Recall's query (`packages/core/src/contexts.ts:241-253`); the two automatic writes
 (`packages/core/src/runtime.ts:9290-9303`, `packages/core/src/runtime.ts:9324-9339`) and the
 `enabled` gate on them (`packages/core/src/runtime.ts:9265`); the session match on recall
-(`packages/memory/src/stores/memory.ts:12970-12980`); the fresh session id
+(`packages/memory/src/stores/memory.ts:13051-13061`); the fresh session id
 (`packages/core/src/runtime.ts:2751`).
 
 </details>
@@ -198,7 +198,7 @@ Recall's query (`packages/core/src/contexts.ts:241-253`); the two automatic writ
 <details><summary>Source</summary>
 
 `enabled` gates recall (`packages/core/src/contexts.ts:182`) and the automatic writes
-(`packages/core/src/runtime.ts:9265`). Recall's `kinds` filter (`packages/memory/src/stores/memory.ts:12703`);
+(`packages/core/src/runtime.ts:9265`). Recall's `kinds` filter (`packages/memory/src/stores/memory.ts:12784`);
 `namespace` on shared blocks (`packages/core/src/contexts.ts:702`) and the block binding rules
 (`packages/core/src/contexts.ts:704-711`); the `topK` default (`packages/core/src/contexts.ts:204`).
 
@@ -246,8 +246,8 @@ recalls `user` scope for alice sees it. Give it an `agentId` and only that agent
 
 <details><summary>Source</summary>
 
-- `packages/memory/src/stores/memory.ts:12951-12952`
-- `packages/memory/src/stores/memory.ts:12924-12932`
+- `packages/memory/src/stores/memory.ts:13032-13033`
+- `packages/memory/src/stores/memory.ts:13005-13013`
 
 </details>
 
@@ -290,7 +290,7 @@ agents' memories apart, give them different ids.
 
 <details><summary>Source</summary>
 
-- `packages/memory/src/stores/memory.ts:12924-12932`
+- `packages/memory/src/stores/memory.ts:13005-13013`
 - `packages/core/src/contexts.ts:702`
 
 </details>
@@ -307,7 +307,7 @@ store for several tenants.
 
 <details><summary>Source</summary>
 
-- `packages/memory/src/stores/memory.ts:12938-12990`
+- `packages/memory/src/stores/memory.ts:13019-13071`
 
 </details>
 
@@ -320,7 +320,7 @@ only rejected on object *literals*, not on a variable you pass in.
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:262-265`
+`packages/memory/src/stores/memory.ts:272-275`
 
 </details>
 
@@ -584,7 +584,7 @@ conformance kit.
 
 <details><summary>Source</summary>
 
-`packages/core/src/sqlite.ts:208-244`, `packages/memory/src/stores/memory.ts:257-283`
+`packages/core/src/sqlite.ts:208-244`, `packages/memory/src/stores/memory.ts:267-293`
 
 </details>
 

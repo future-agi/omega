@@ -2,7 +2,7 @@
 import { FileMemoryStore, verifiablyDeleteMemory } from "@omega/memory";
 
 export async function eraseAPhoneNumber(file: string) {
-  const store = new FileMemoryStore(file);
+  const store = new FileMemoryStore(file, { writeGate: { redactPii: false } });
   const record = await store.put({
     scope: "user",
     ownerId: "alice",

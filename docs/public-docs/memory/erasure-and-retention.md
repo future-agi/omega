@@ -30,7 +30,7 @@ Erasure is the verified removal of one [memory record](../reference/glossary.md#
 import { FileMemoryStore, verifiablyDeleteMemory } from "@omega/memory";
 
 export async function eraseAPhoneNumber(file: string) {
-  const store = new FileMemoryStore(file);
+  const store = new FileMemoryStore(file, { writeGate: { redactPii: false } });
   const record = await store.put({
     scope: "user",
     ownerId: "alice",
@@ -266,7 +266,7 @@ memory <id> erased · links cascaded=0 · audit redacted=1 · verified ✓
 
 <details><summary>Source</summary>
 
-Defaults and the order of the steps: `packages/memory/src/memory-deletion.ts:125-198`. How `auditContentResidual` is set: `packages/memory/src/memory-deletion.ts:169-178`. The fields copied onto the report: `packages/memory/src/memory-deletion.ts:200-217`. Which stores can redact their operation log: `packages/memory/src/stores/memory.ts:3038-3048`.
+Defaults and the order of the steps: `packages/memory/src/memory-deletion.ts:125-198`. How `auditContentResidual` is set: `packages/memory/src/memory-deletion.ts:169-178`. The fields copied onto the report: `packages/memory/src/memory-deletion.ts:200-217`. Which stores can redact their operation log: `packages/memory/src/stores/memory.ts:3048-3058`.
 
 </details>
 
@@ -597,7 +597,7 @@ From the command line, `omega memory delete <id> --erase` (or `--verify`) runs t
 
 <details><summary>Source</summary>
 
-`packages/memory/src/memory-deletion.ts:120-218`, `packages/memory/src/memory-deletion.ts:73-110`. The command: `packages/cli/src/memory-command.ts:514-558`.
+`packages/memory/src/memory-deletion.ts:120-218`, `packages/memory/src/memory-deletion.ts:73-110`. The command: `packages/cli/src/memory-command.ts:521-565`.
 
 </details>
 
@@ -618,7 +618,7 @@ On the event log, a `delete` or `redact` event hides the target from context pac
 import { InMemoryMemoryStore, verifiablyDeleteMemory } from "@omega/memory";
 
 export async function main() {
-  const store = new InMemoryMemoryStore({ lexical: true }); // (1)
+  const store = new InMemoryMemoryStore({ lexical: true, writeGate: { redactPii: false } }); // (1)
   const remember = (content: string) =>
     store.put({ scope: "user", ownerId: "alice", content, tags: [], importance: 0.5 });
   const phone = await remember("Alice's phone number is +351 912 345 678.");
@@ -650,7 +650,7 @@ after:  ["Alice prefers phone calls after 6pm."]
 
 <details><summary>Source</summary>
 
-Embedding vectors: `packages/memory/src/stores/memory.ts:3557-3563`, `packages/memory/src/stores/memory.ts:4895-4901`. BM25 postings: `packages/memory/src/memory-lexical-recall.ts:262-271`. The graph walk: `packages/memory/src/memory-graph-recall.ts:43-53`. The event log's packer and graph gate: `packages/memory/src/read/packer.ts:78-87`, `packages/memory/src/read/recall.ts:260-270`.
+Embedding vectors: `packages/memory/src/stores/memory.ts:3588-3594`, `packages/memory/src/stores/memory.ts:4947-4953`. BM25 postings: `packages/memory/src/memory-lexical-recall.ts:262-271`. The graph walk: `packages/memory/src/memory-graph-recall.ts:43-53`. The event log's packer and graph gate: `packages/memory/src/read/packer.ts:78-87`, `packages/memory/src/read/recall.ts:260-270`.
 
 </details>
 

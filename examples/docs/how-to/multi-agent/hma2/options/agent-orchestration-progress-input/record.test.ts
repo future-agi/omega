@@ -51,11 +51,12 @@ test("failed fails the item and its commitment, and still sends a rejected revie
   assert.equal(failed[1]!.commitment?.status, "failed");
   assert.equal((failed[2]!.message?.content as { status: string }).status, "rejected");
   const issues = issuesAfter(failed).filter((issue) => issue.endsWith(":crash"));
-  // The rejected review counts as review evidence: review_missing is not among the blockers.
+  // A rejected review does not satisfy the review gate, so review_missing remains among the blockers.
   assert.deepEqual(issues, [
     "commitment_open:crash",
     "work_failed:crash",
     "work_unfinished:crash",
+    "review_missing:crash",
     "merge_missing:crash",
     "expected_evidence_missing:crash"
   ]);

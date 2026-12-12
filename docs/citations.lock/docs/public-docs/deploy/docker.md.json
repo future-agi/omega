@@ -15,9 +15,9 @@
       "packages/cli/src/chat/config.ts:361": [{ "text": "return path.join(connectHomeDir(env), \"config.json\");", "sha": "0cf327496e75" }],
       "packages/cli/src/chat/custom-providers/path.ts:9": [{ "text": "return path.join(connectHomeDir(env), \"providers.json\");", "sha": "f3f08f6f9ae7" }],
       "packages/cli/src/chat/tui/App.tsx:1154-1158": [{ "text": "} else {", "sha": "9123a0147319" }],
-      "packages/cli/src/cli-main.ts:1390-1409": [{ "text": "const { sandboxCommand } = await import(\"./sandbox-command.js\");", "sha": "90c94529c895" }, { "text": "const { sandboxCommand } = await import(\"./sandbox-command.js\");", "sha": "90c94529c895" }],
-      "packages/cli/src/cli-main.ts:1446": [{ "text": "process.exitCode = await evaluatorsCommand(args.slice(1));", "sha": "7c2c81be9706" }],
-      "packages/cli/src/cli-main.ts:1460": [{ "text": "if (command === \"eval\") {", "sha": "b0fec1bff365" }],
+      "packages/cli/src/cli-main.ts:1393-1412": [{ "text": "const { sandboxCommand } = await import(\"./sandbox-command.js\");", "sha": "90c94529c895" }, { "text": "const { sandboxCommand } = await import(\"./sandbox-command.js\");", "sha": "90c94529c895" }],
+      "packages/cli/src/cli-main.ts:1449": [{ "text": "process.exitCode = await evaluatorsCommand(args.slice(1));", "sha": "7c2c81be9706" }],
+      "packages/cli/src/cli-main.ts:1463": [{ "text": "if (command === \"eval\") {", "sha": "b0fec1bff365" }],
       "packages/cli/src/connect/models-dev.ts:176-177": [{ "text": "const offline = env.OMEGA_OFFLINE === \"1\" || env.OMEGA_MODELS_DEV_REFRESH === \"0\";", "sha": "459519393aa6" }],
       "packages/cli/src/connect/store.ts:157-168": [{ "text": "/**", "sha": "f0a9fbea7e56" }],
       "packages/cli/src/connect/store.ts:194-197": [{ "text": "/** Absolute path to `connect.json` under the Connect home. */", "sha": "fb97ba52093a" }],
@@ -27,10 +27,10 @@
       "packages/cli/src/update/update-command.ts:362-369": [{ "text": "async function runBundleUpdate(input: {", "sha": "991a4d9a0ab6" }],
       "packages/cli/src/update/update-command.ts:657-659": [{ "text": "const loaded = method.kind === \"npm-registry\" ? loadReleaseProofPack() : undefined;", "sha": "4e5b1c028af8" }],
       "packages/cli/src/web-command.ts:151-166": [{ "text": "/**", "sha": "754dabe76440" }],
-      "packages/cli/src/web-command.ts:1577-1591": [{ "text": "const host = hostIndex >= 0 ? args[hostIndex + 1] : undefined;", "sha": "2ea53d0cf2cf" }],
-      "packages/cli/src/web-command.ts:1619-1633": [{ "text": "} catch (error) {", "sha": "90d0126e4f75" }],
-      "packages/cli/src/web-command.ts:363": [{ "text": "const host = options.host ?? \"127.0.0.1\";", "sha": "18aa882bbe65" }],
-      "packages/cli/src/web-command.ts:572-574": [{ "text": "close: () =>", "sha": "746cc67c8db9" }],
+      "packages/cli/src/web-command.ts:1598-1612": [{ "text": "const host = hostIndex >= 0 ? args[hostIndex + 1] : undefined;", "sha": "2ea53d0cf2cf" }],
+      "packages/cli/src/web-command.ts:1640-1654": [{ "text": "} catch (error) {", "sha": "90d0126e4f75" }],
+      "packages/cli/src/web-command.ts:374": [{ "text": "const host = options.host ?? \"127.0.0.1\";", "sha": "18aa882bbe65" }],
+      "packages/cli/src/web-command.ts:591-593": [{ "text": "close: () =>", "sha": "746cc67c8db9" }],
       "packages/core/src/default-trace-sink.ts:332-347": [{ "text": "export function teeWithDefaultTraceEgress(", "sha": "288fb28c8ee9" }]
     }
   }

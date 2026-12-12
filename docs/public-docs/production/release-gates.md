@@ -645,7 +645,7 @@ triage: passed true, stoppedEarly false; ran 1 eval, 0 workflow, 0 simulation
 
 <details><summary>Source</summary>
 
-`packages/core/src/framework.ts:805-817`, `packages/core/src/framework.ts:2493-2567`.
+`packages/core/src/framework.ts:805-817`, `packages/core/src/framework.ts:2498-2572`.
 
 </details>
 
@@ -705,7 +705,7 @@ export async function main(file = "proof.json") {
 
 <details><summary>Source</summary>
 
-`app.prove`: `packages/core/src/framework.ts:2493-2568`. `createOmegaAppProofReleaseEvidence`: `packages/core/src/framework.ts:3640-3676`. The CLI reads the file at `packages/cli/src/release-command.ts:1613-1634` and `packages/cli/src/release-command.ts:2116-2156`.
+`app.prove`: `packages/core/src/framework.ts:2498-2573`. `createOmegaAppProofReleaseEvidence`: `packages/core/src/framework.ts:3645-3681`. The CLI reads the file at `packages/cli/src/release-command.ts:1613-1634` and `packages/cli/src/release-command.ts:2116-2156`.
 
 </details>
 
@@ -1667,7 +1667,7 @@ Nothing re-runs what produced the evidence, and the digest is not a signature: a
 
 <details><summary>Source</summary>
 
-The digest, how it is added and how it is checked: `packages/core/src/evidence-integrity.ts:59-61`, `packages/core/src/evidence-integrity.ts:70-80`, `packages/core/src/evidence-integrity.ts:88-109`. A receipt's summary: `packages/core/src/proof-receipts.ts:841-844`. `release create`: `packages/cli/src/release-command.ts:4772-4779` lists the enforced flags, `packages/cli/src/release-command.ts:4809-4823` reads each file, `packages/cli/src/release-command.ts:4856-4874` counts the listed results. `proof validate` and `proof summary`: `packages/cli/src/proof-command.ts:63`, `packages/cli/src/proof-command.ts:202`, `packages/cli/src/proof-command.ts:376-392`. `framework status`: `packages/cli/src/framework-command.ts:554-584`. Saving to a proof store: `packages/core/src/proof-receipt-store.ts:417-435`, `packages/core/src/sqlite.ts:3529-3535`. The realtime fingerprint: `packages/realtime-adapter/src/index.ts:832`.
+The digest, how it is added and how it is checked: `packages/core/src/evidence-integrity.ts:59-61`, `packages/core/src/evidence-integrity.ts:70-80`, `packages/core/src/evidence-integrity.ts:88-109`. A receipt's summary: `packages/core/src/proof-receipts.ts:841-844`. `release create`: `packages/cli/src/release-command.ts:4772-4779` lists the enforced flags, `packages/cli/src/release-command.ts:4809-4823` reads each file, `packages/cli/src/release-command.ts:4856-4874` counts the listed results. `proof validate` and `proof summary`: `packages/cli/src/proof-command.ts:63`, `packages/cli/src/proof-command.ts:202`, `packages/cli/src/proof-command.ts:376-392`. `framework status`: `packages/cli/src/framework-command.ts:557-587`. Saving to a proof store: `packages/core/src/proof-receipt-store.ts:417-435`, `packages/core/src/sqlite.ts:3529-3535`. The realtime fingerprint: `packages/realtime-adapter/src/index.ts:832`.
 
 </details>
 

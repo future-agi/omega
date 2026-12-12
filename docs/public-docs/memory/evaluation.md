@@ -957,7 +957,7 @@ The input: `packages/memory/src/eval/jscore-arm.ts:255-284`. The report and its 
 
 <details><summary>Source</summary>
 
-The subpath is `"./eval"` in `packages/memory/package.json:25-28` and `"./harness-os-memory-eval"` in `packages/core/package.json:184-187`. The barrel is `packages/memory/src/eval/index.ts:38-140`, and the root barrel star-exports it at `packages/memory/src/index.ts:29`.
+The subpath is `"./eval"` in `packages/memory/package.json:25-28` and `"./harness-os-memory-eval"` in `packages/core/package.json:184-187`. The barrel is `packages/memory/src/eval/index.ts:38-140`, and the root barrel star-exports it at `packages/memory/src/index.ts:30`.
 
 </details>
 
@@ -1518,7 +1518,7 @@ The `temporal` retrieval law, whose main lever is recency, is therefore not meas
 
 <details><summary>Source</summary>
 
-`ingestCorpus` writes a constant importance and keeps the benchmark's timestamp in metadata only, in `evalTimestamp` and, when it parses, in the envelope, `packages/memory/src/eval/ingest.ts:112-274`; the selector reads `validFrom` before `createdAt` at `packages/memory/src/stores/memory.ts:946`.
+`ingestCorpus` writes a constant importance and keeps the benchmark's timestamp in metadata only, in `evalTimestamp` and, when it parses, in the envelope, `packages/memory/src/eval/ingest.ts:112-274`; the selector reads `validFrom` before `createdAt` at `packages/memory/src/stores/memory.ts:956`.
 
 </details>
 

@@ -5,5 +5,5 @@ import { main } from "./what-you-see.ts";
 
 test("the 401 message names the provider and the key variable", async () => {
   const message = await main();
-  assert.equal(message, "No API key for openai. Set OPENAI_API_KEY and run again. See https://docs.futureagi.com/help/troubleshooting/models-and-keys.html#no-api-key.");
+  assert.equal(message, "No API key for openai. Set OPENAI_API_KEY and run again. See https://docs.futureagi.com/docs/omega/help/troubleshooting/models-and-keys#no-api-key.");
 });

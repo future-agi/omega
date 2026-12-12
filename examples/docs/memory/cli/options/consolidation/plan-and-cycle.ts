@@ -14,7 +14,7 @@ export async function main() {
     cli.run(["put", "--content", "The March outage came from an expired certificate.", "--importance", "0.9", ...acme,
       "--kind", "episodic"], setup);
     cli.run(["put", "--content", deploy, "--importance", "0.8", ...acme, "--kind", "procedural"], setup);
-    cli.run(["put", "--content", deploy, "--importance", "0.8", ...acme, "--kind", "procedural"], setup);
+    cli.run(["put", "--content", deploy, "--importance", "0.8", ...acme, "--kind", "procedural", "--allow-duplicate"], setup);
 
     const fresh = ["--max-working-memory-age-ms", "0", "--max-episodic-age-ms", "0"];
     cli.run(["consolidation", "plan"]);

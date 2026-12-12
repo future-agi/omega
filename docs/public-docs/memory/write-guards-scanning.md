@@ -151,7 +151,7 @@ An AWS secret access key has no prefix, so `secret.aws-secret-access-key` pairs 
 
 <details><summary>Source</summary>
 
-`packages/memory/src/guards/secret-scan.ts:82-299`.
+`packages/memory/src/guards/secret-scan.ts:82-358`.
 
 </details>
 
@@ -208,7 +208,7 @@ Ship it. Key [REDACTED:secret.aws-access-key-id], mail [REDACTED:pii.email], cal
 
 <details><summary>Source</summary>
 
-`packages/memory/src/guards/secret-scan.ts:300-343`, `packages/memory/src/guards/poison-heuristics.ts:137-140`.
+`packages/memory/src/guards/secret-scan.ts:359-402`, `packages/memory/src/guards/poison-heuristics.ts:137-140`.
 
 </details>
 

@@ -14,7 +14,7 @@ const call1 = (id: string) => orderReplies(id).slice(0, 1);
 export const EXAMPLES: Record<string, { run: () => Promise<unknown>; replies: ReplayExchange[] }> = {
   "limits": { run: limits, replies: [...orderReplies("1"), ...call1("2"), ...orderReplies("3"), ...call1("4"), ...call1("5")] },
   "reserve-output-tokens": { run: reserveOutputTokens, replies: ["1", "2", "3", "4"].flatMap((id) => orderReplies(id)) },
-  "price-table": { run: priceTable, replies: orderReplies() },
+  "price-table": { run: priceTable, replies: [...orderReplies("1"), ...orderReplies("2")] },
   "mode": { run: mode, replies: [...orderReplies("warn"), ...orderReplies("ok")] }
 };
 

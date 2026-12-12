@@ -104,6 +104,7 @@ function firstCommandWordForHeredocSegment(segment: string): string | undefined 
   return undefined;
 }
 
+/** Strip literal quoted heredoc data bodies before shell-command risk classification. */
 export function stripQuotedDataHeredocBodies(command: string): string {
   if (!command.includes("<<") || !command.includes("\n")) {
     return command;

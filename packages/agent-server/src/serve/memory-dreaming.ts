@@ -16,6 +16,7 @@ import {
   type MemoryStore
 } from "@omega/core";
 
+/** Configuration for background memory dreaming inside `omega serve`. */
 export interface ServeMemoryDreamingOptions {
   /** Explicitly disable scheduled memory dreaming when `false`. */
   readonly enabled?: boolean;
@@ -39,6 +40,7 @@ export interface ServeMemoryDreamingOptions {
   readonly onDreamCompleted?: (result: { readonly reason: "cron" | "idle"; readonly receipt: DreamReceipt }) => void;
 }
 
+/** Lifecycle controller wrapping a project's background {@link DreamScheduler}. */
 export interface ServeMemoryDreaming {
   readonly scheduler: DreamScheduler;
   /** Start the background polling loop (idempotent; no-op in check containers). */
@@ -53,6 +55,7 @@ export interface ServeMemoryDreaming {
   status(nowIso?: string): Promise<DreamStatus>;
 }
 
+/** Dependencies and project paths required to wire background memory dreaming for `omega serve`. */
 export interface CreateServeMemoryDreamingInput {
   readonly projectRoot: string;
   readonly storePath: string;

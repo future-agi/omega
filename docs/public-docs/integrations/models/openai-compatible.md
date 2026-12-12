@@ -52,7 +52,7 @@ Each cell below is backed by a wire-format test ([how the matrix is built](index
 
 <details><summary>Source</summary>
 
-The local servers in the CLI's catalog: `packages/core/src/model-registry/builtin-providers.ts:321-339`. `chatCompletionsModel` and `gatewayModel`: `packages/core/src/framework.ts:4291-4320`. The provider class: `packages/core/src/models.ts:1053-1061`.
+The local servers in the CLI's catalog: `packages/core/src/model-registry/builtin-providers.ts:321-339`. `chatCompletionsModel` and `gatewayModel`: `packages/core/src/framework.ts:4296-4325`. The provider class: `packages/core/src/models.ts:1053-1061`.
 
 </details>
 
@@ -142,7 +142,7 @@ When the server is not running, the run fails with `fetch failed`. When it answe
 
 <details><summary>Source</summary>
 
-The request, its headers and errors: `packages/core/src/models.ts:1183-1225`. The body and `stream_options`: `packages/core/src/models.ts:1510-1612`. Tool names: `packages/core/src/models.ts:8001-8021`.
+The request, its headers and errors: `packages/core/src/models.ts:1183-1225`. The body and `stream_options`: `packages/core/src/models.ts:1510-1612`. Tool names: `packages/core/src/models.ts:8006-8026`.
 
 </details>
 
@@ -373,7 +373,7 @@ An option you pass wins over its variable. [gatewayModel](../../components/model
 
 <details><summary>Source</summary>
 
-`packages/core/src/framework.ts:4303-4320`.
+`packages/core/src/framework.ts:4308-4325`.
 
 </details>
 

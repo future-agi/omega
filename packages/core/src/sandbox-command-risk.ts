@@ -437,6 +437,7 @@ function classifySingleSegment(segment: string): SegmentRiskHit[] {
   return hits;
 }
 
+/** Input to {@link classifyHardenedCommandRisk}, pairing a shell command with optional `stdin`. */
 export interface HardenedCommandRiskInput {
   readonly command: string;
   readonly stdin?: string;
@@ -489,6 +490,7 @@ export function classifyHardenedCommandRisk(input: HardenedCommandRiskInput): Om
   return { level, factors: [...factorSet] };
 }
 
+/** Input to sandbox command approval grading, including optional `stdin` and policy overrides. */
 export interface GradeSandboxCommandApprovalInput {
   readonly command: string;
   readonly stdin?: string;

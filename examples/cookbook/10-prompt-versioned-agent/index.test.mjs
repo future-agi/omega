@@ -143,9 +143,15 @@ test("omega prompt reads the same store: list, diff, get and render", async () =
   // `omega prompt --help` shows --store on every subcommand that reads or writes the store.
   const help = omega(["prompt", "--help"], dir);
   assert.equal(help.status, 0, help.stderr);
+  const helpLines = help.stdout.split("\n");
   for (const subcommand of ["from-spec", "version", "list", "get", "render", "diff"]) {
-    const line = help.stdout.split("\n").find((text) => text.trimStart().startsWith(`omega prompt ${subcommand} `));
-    assert.ok(line?.includes("[--store .omega/prompts.json]"), `prompt ${subcommand} usage lists --store`);
+    const start = helpLines.findIndex((text) => text.trimStart().startsWith(`omega prompt ${subcommand} `));
+    assert.notEqual(start, -1, `prompt ${subcommand} usage is listed`);
+    let block = helpLines[start];
+    for (let i = start + 1; i < helpLines.length && helpLines[i].startsWith("      "); i += 1) {
+      block += ` ${helpLines[i].trim()}`;
+    }
+    assert.ok(block.includes("[--store .omega/prompts.json]"), `prompt ${subcommand} usage lists --store`);
   }
 });
 

@@ -3,12 +3,12 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/concepts/self-improvement.md": {
-      "packages/cli/src/cli-main.ts:2048": [{ "text": "// merged in (stubs, explicitly labelled); anything undeclared still blocks. See project-capabilities.ts.", "sha": "b17d73124415" }],
-      "packages/cli/src/cli-main.ts:2064": [{ "text": "return remoteWorkflowRun(args, workflowPath, parsed, normalizeServerUrl(remoteServerUrl));", "sha": "32f7853d270d" }],
+      "packages/cli/src/cli-main.ts:2053": [{ "text": "// merged in (stubs, explicitly labelled); anything undeclared still blocks. See project-capabilities.ts.", "sha": "b17d73124415" }],
+      "packages/cli/src/cli-main.ts:2069": [{ "text": "return remoteWorkflowRun(args, workflowPath, parsed, normalizeServerUrl(remoteServerUrl));", "sha": "32f7853d270d" }],
       "packages/cli/src/learn-command.ts:42-65": [{ "text": "if (command === \"gate\") {", "sha": "ff2ed4c8b5bd" }],
       "packages/cli/src/learning-command.ts:255-263": [{ "text": "const { evalRun, workflowEvalRun } = await withEvalRegistry(evalStorePath, async (evals) => {", "sha": "80a1fa28b3f3" }],
       "packages/cli/src/learning-command.ts:89-137": [{ "text": "if (command === \"artifact-plan\" || command === \"artifacts\") {", "sha": "d8871a7d8067" }],
-      "packages/cli/src/living-agents-command.ts:24-26": [{ "text": "* State persists under `.omega/living-agents/` via `AgentExperienceStore.serialize/load` (survives restarts).", "sha": "0a3bdd01871b" }],
+      "packages/cli/src/living-agents-command.ts:26-28": [{ "text": "* State persists under `.omega/living-agents/` via `AgentExperienceStore.serialize/load` (survives restarts).", "sha": "0a3bdd01871b" }],
       "packages/core/src/adaptation-promotion-gate.ts:5-16": [{ "text": "/**", "sha": "122c3d3d1c2e" }],
       "packages/core/src/adaptation-promotion-gate.ts:60-103": [{ "text": "", "sha": "095015457cab" }],
       "packages/core/src/agent-self-modification.ts:19-37": [{ "text": "/**", "sha": "c6ad519ac5a3" }],

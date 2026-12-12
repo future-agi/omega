@@ -18,6 +18,7 @@ export const SERVE_OVERLOAD_RETRY_AFTER_ENV = "OMEGA_SERVE_OVERLOAD_RETRY_AFTER_
 const MAX_CONFIGURABLE_CONCURRENCY = 100_000;
 const MAX_RETRY_AFTER_SECONDS = 3_600;
 
+/** Options configuring concurrency limits and `Retry-After` responses for the serve overload gate. */
 export interface ServeOverloadGateOptions {
   /** Positive integer cap on concurrent admitted runs, or `false` to disable overload shedding. */
   readonly maxConcurrentRuns?: number | false | undefined;
@@ -27,6 +28,7 @@ export interface ServeOverloadGateOptions {
   readonly activeRuns?: (() => number) | undefined;
 }
 
+/** Point-in-time concurrency and rejection counters reported by a {@link ServeOverloadGate}. */
 export interface ServeOverloadSnapshot {
   readonly maxConcurrentRuns: number | false;
   readonly retryAfterSeconds: number;
@@ -35,6 +37,7 @@ export interface ServeOverloadSnapshot {
   readonly rejectedCount: number;
 }
 
+/** Concurrency admission gate that sheds excess run-starting requests with HTTP 503. */
 export interface ServeOverloadGate {
   readonly maxConcurrentRuns: number | false;
   readonly retryAfterSeconds: number;

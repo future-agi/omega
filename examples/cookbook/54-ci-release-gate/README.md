@@ -65,7 +65,7 @@ This recipe has no live run, and `OMEGA_LIVE_MODEL` has no effect. `omega eval` 
 
 <details><summary>Source</summary>
 
-The providers `omega eval` takes, and the provider id it looks up (`packages/cli/src/cli-main.ts:9807-9808`).
+The providers `omega eval` takes, and the provider id it looks up (`packages/cli/src/cli-main.ts:9818-9819`).
 
 </details>
 
@@ -169,7 +169,7 @@ The recipe's `omega()` helper runs each command as a child process. It is asynch
 
 <details><summary>Source</summary>
 
-`framework check` (`packages/cli/src/framework-command.ts:60-70`); `release create` returns 1 only for a blocked record (`packages/cli/src/release-command.ts:244-248`, `packages/cli/src/release-command.ts:591`); `promote` refuses with exit 1 (`packages/cli/src/release-command.ts:1434-1457`); the status from the required gates (`packages/core/src/releases.ts:7193-7205`).
+`framework check` (`packages/cli/src/framework-command.ts:60-80`); `release create` returns 1 only for a blocked record (`packages/cli/src/release-command.ts:244-248`, `packages/cli/src/release-command.ts:591`); `promote` refuses with exit 1 (`packages/cli/src/release-command.ts:1434-1457`); the status from the required gates (`packages/core/src/releases.ts:7193-7205`).
 
 </details>
 

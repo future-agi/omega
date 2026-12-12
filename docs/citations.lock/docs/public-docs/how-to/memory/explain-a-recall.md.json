@@ -6,8 +6,8 @@
       "packages/core/src/contexts.ts:241-253": [{ "text": "let recallError: string | undefined;", "sha": "d032d091b19e" }],
       "packages/core/src/contexts.ts:321-326": [{ "text": "const built = buildContextPack(results, {", "sha": "84f6f25be2a0" }],
       "packages/core/src/contexts.ts:4188-4220": [{ "text": "export async function assembleRunContextPack(", "sha": "6cf1a7b28f46" }],
-      "packages/core/src/runtime.ts:10182-10203": [{ "text": "}));", "sha": "742102951793" }],
-      "packages/core/src/runtime.ts:9377-9379": [{ "text": "relevantTools: (agent.tools?.length ?? 0) > 0 ? 0.4 : 0.2,", "sha": "c95c4389e60e" }],
+      "packages/core/src/runtime.ts:10204-10225": [{ "text": "}));", "sha": "742102951793" }],
+      "packages/core/src/runtime.ts:9399-9401": [{ "text": "relevantTools: (agent.tools?.length ?? 0) > 0 ? 0.4 : 0.2,", "sha": "c95c4389e60e" }],
       "packages/memory/src/memory-explain-arithmetic.ts:65-72": [{ "text": "} else if (mode === \"exact\") {", "sha": "f9a8d4373287" }],
       "packages/memory/src/memory-explain.ts:176-187": [{ "text": "export function createExplainableMemoryStore<S extends MemoryStore>(inner: S): ExplainableMemoryStore<S> {", "sha": "c673c5836c8c" }],
       "packages/memory/src/memory-explain.ts:195-256": [{ "text": "export async function explainMemoryRecall(", "sha": "2a203a767a2e" }],
@@ -17,8 +17,8 @@
       "packages/memory/src/memory-explain.ts:266-290": [{ "text": "/** Read the operation log for the surfaced records, when the store keeps one. */", "sha": "cae51b898120" }],
       "packages/memory/src/memory-explain.ts:315-333": [{ "text": "const signals = result.signals ?? {};", "sha": "2e08f1529817" }],
       "packages/memory/src/memory-explain.ts:382-417": [{ "text": "export function formatMemoryRecallExplanation(explanation: MemoryRecallExplanation): string {", "sha": "6b16f8874a32" }],
-      "packages/memory/src/stores/memory.ts:11496-11510": [{ "text": "", "sha": "ea2d9ae0c871" }],
-      "packages/memory/src/stores/memory.ts:14649-14680": [{ "text": "const signals = policy.includeDiagnostics", "sha": "80ea4379b4b4" }],
+      "packages/memory/src/stores/memory.ts:11548-11562": [{ "text": "", "sha": "ea2d9ae0c871" }],
+      "packages/memory/src/stores/memory.ts:14793-14824": [{ "text": "const signals = policy.includeDiagnostics", "sha": "80ea4379b4b4" }],
       "packages/memory/src/types.ts:525-531": [{ "text": "/**", "sha": "b9d5409910a9" }]
     }
   }

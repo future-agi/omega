@@ -164,7 +164,7 @@ export async function inASession(signal: AbortSignal) {
 
 <details><summary>Source</summary>
 
-A session keeps its identity and metadata, not a signal (`packages/core/src/framework.ts:2707-2720`). The messages for a reason that is not an `Error` (`packages/core/src/runtime.ts:11086-11094`).
+A session keeps its identity and metadata, not a signal (`packages/core/src/framework.ts:2712-2725`). The messages for a reason that is not an `Error` (`packages/core/src/runtime.ts:11086-11094`).
 
 </details>
 

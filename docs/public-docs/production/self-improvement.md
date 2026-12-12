@@ -611,7 +611,7 @@ generatedAt         2026-09-25T06:00:00.000Z
 
 <details><summary>Source</summary>
 
-The options (`packages/core/src/framework.ts:942-958`, `packages/core/src/learning.ts:225-283`). Resolving the traces and `maxEvents` (`packages/core/src/framework.ts:3074-3110`); the agent and its engine (`packages/core/src/framework.ts:2627-2681`). The events that become signals (`packages/core/src/learning.ts:5711-5932`) and their labels (`packages/core/src/learning.ts:1842-1900`). Trends, grouping and severity (`packages/core/src/learning.ts:1902-1979`, `packages/core/src/learning.ts:5934-5961`, `packages/core/src/learning.ts:6019-6031`). A trace id is read through the sink's `list` (`packages/core/src/framework.ts:3144-3156`).
+The options (`packages/core/src/framework.ts:942-958`, `packages/core/src/learning.ts:225-283`). Resolving the traces and `maxEvents` (`packages/core/src/framework.ts:3079-3115`); the agent and its engine (`packages/core/src/framework.ts:2632-2686`). The events that become signals (`packages/core/src/learning.ts:5711-5932`) and their labels (`packages/core/src/learning.ts:1842-1900`). Trends, grouping and severity (`packages/core/src/learning.ts:1902-1979`, `packages/core/src/learning.ts:5934-5961`, `packages/core/src/learning.ts:6019-6031`). A trace id is read through the sink's `list` (`packages/core/src/framework.ts:3149-3161`).
 
 </details>
 
@@ -1674,7 +1674,7 @@ A dataset path that does not exist exits 2.
 
 <details><summary>Source</summary>
 
-`packages/cli/src/learn-command.ts:67-128`, `packages/core/src/weak-task-training-cohort.ts:196-270`, `packages/core/src/weak-task-training-cohort.ts:356-384`, `packages/cli/src/cli-main.ts:1178-1186`.
+`packages/cli/src/learn-command.ts:67-128`, `packages/core/src/weak-task-training-cohort.ts:196-270`, `packages/core/src/weak-task-training-cohort.ts:356-384`, `packages/cli/src/cli-main.ts:1182-1190`.
 
 </details>
 
@@ -1724,7 +1724,7 @@ For benchmark-scale runs, evidence is imported and gated in separate steps:
 
 <details><summary>Source</summary>
 
-`packages/cli/src/cli-main.ts:6903-6940`, `packages/cli/src/cli-main.ts:6577-6612`, `packages/cli/src/cli-main.ts:9854-9862`, `packages/cli/src/cli-main.ts:10363-10365`.
+`packages/cli/src/cli-main.ts:6908-6945`, `packages/cli/src/cli-main.ts:6582-6617`, `packages/cli/src/cli-main.ts:9862-9867`, `packages/cli/src/cli-main.ts:10342-10344`.
 
 </details>
 
@@ -1975,7 +1975,7 @@ Measure fitness on held-out tasks. `evolveChatPopulation` and `createChatFitness
 
 <details><summary>Source</summary>
 
-`packages/core/src/evolutionary-round.ts:52-115`, `packages/core/src/local-rsi.ts:38-77`, `packages/core/src/lineage-dag.ts:67-129`, `packages/core/src/evolutionary-branch-population.ts:102-223`, `packages/core/src/multi-goal-rsi.ts:350-369`, `packages/core/src/index.ts:694-742`.
+`packages/core/src/evolutionary-round.ts:52-115`, `packages/core/src/local-rsi.ts:38-77`, `packages/core/src/lineage-dag.ts:67-129`, `packages/core/src/evolutionary-branch-population.ts:102-223`, `packages/core/src/multi-goal-rsi.ts:350-369`, `packages/core/src/index.ts:695-743`.
 
 </details>
 
@@ -2000,7 +2000,7 @@ Measure fitness on held-out tasks. `evolveChatPopulation` and `createChatFitness
 
 <details><summary>Source</summary>
 
-`packages/core/src/adaptation-promotion-gate.ts:67-103`, `packages/core/src/agent-self-modification.ts:570-578`, `packages/core/src/agent-self-modification.ts:668-679`, `packages/core/src/learning.ts:1540-1545`, `packages/core/src/framework.ts:3100-3102`, `packages/core/src/learning.ts:4144-4146`, `packages/core/src/rsi-pr-gate.ts:118-124`, `packages/core/src/local-rsi.ts:39`, `packages/core/src/evolutionary-branch-population.ts:121-123`, `packages/core/src/evolutionary-branch-population.ts:164`.
+`packages/core/src/adaptation-promotion-gate.ts:67-103`, `packages/core/src/agent-self-modification.ts:570-578`, `packages/core/src/agent-self-modification.ts:668-679`, `packages/core/src/learning.ts:1540-1545`, `packages/core/src/framework.ts:3105-3107`, `packages/core/src/learning.ts:4144-4146`, `packages/core/src/rsi-pr-gate.ts:118-124`, `packages/core/src/local-rsi.ts:39`, `packages/core/src/evolutionary-branch-population.ts:121-123`, `packages/core/src/evolutionary-branch-population.ts:164`.
 
 </details>
 

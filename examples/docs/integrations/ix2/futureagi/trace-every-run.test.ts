@@ -24,11 +24,17 @@ test("a plain runAgent call is traced to Future AGI when both keys are set", asy
   const kinds = spans.map((span) => attributesOf(span.attributes)["fi.span.kind"]);
   assert.deepEqual(kinds.filter((kind) => kind !== "CHAIN"), ["AGENT", "LLM", "TOOL", "LLM"]);
   const root = attributesOf(spans[0]!.attributes);
-  assert.equal(root["input.value"], "Where is order A-1042?");
-  assert.equal(root["output.value"], "Order A-1042 has shipped.");
-  const tool = attributesOf(spans.find((span) => span.name === "execute_tool lookup_order")!.attributes);
-  assert.deepEqual(JSON.parse(tool["input.value"]!), { orderId: "A-1042" });
+  assert.equal(root["input.value"], undefined);
+  assert.equal(root["output.value"], undefined);
   assert.equal(log.mock.calls[0]!.arguments[0], "answer: Order A-1042 has shipped.");
+
+  // Opting into content capture exports prompts, answers and tool payloads.
+  const captured = await output({ OMEGA_FI_CAPTURE_CONTENT: "true" });
+  const capturedRoot = attributesOf(captured.spans[0]!.attributes);
+  assert.equal(capturedRoot["input.value"], "Where is order A-1042?");
+  assert.equal(capturedRoot["output.value"], "Order A-1042 has shipped.");
+  const tool = attributesOf(captured.spans.find((span) => span.name === "execute_tool lookup_order")!.attributes);
+  assert.deepEqual(JSON.parse(tool["input.value"]!), { orderId: "A-1042" });
 });
 
 test("OMEGA_FI_CAPTURE_CONTENT=false keeps prompts, answers and tool payloads out of the request", async (t) => {

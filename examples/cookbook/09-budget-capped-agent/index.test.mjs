@@ -81,30 +81,41 @@ test("a generous cap lets the run finish and reports its cost on result.usage", 
 });
 
 test("a paid provider without a price is refused before any request, and the message names the fix a built-in provider can use", async () => {
-  for (const [policy, dimension] of [[{ maxRunUsd: 1 }, "usd"], [{ maxRunTokens: 100_000 }, "capability"]]) {
-    const { model, requests, close: stop } = await createModel();
-    try {
-      await assert.rejects(
-        runAgent({ name: "Researcher", instructions: "x", model: model.id }, "hi", {
-          providers: [model],
-          spendBudget: { ...policy, priceTable: { "some-other-model": ACME_PRICE } }
-        }),
-        (error) => {
-          assert.equal(error.name, "OmegaSpendBudgetExceededError");
-          assert.equal(error.dimension, dimension);
-          assert.equal(
-            error.message,
-            'Paid model provider acme:mini has no valid positive price-table entry: no price for acme:mini; add priceTable["acme:mini"] with positive input/output rates. ' +
-              'Only a provider object you implement can declare billing: "free"; the built-in chat-completions, Responses, Anthropic and Vertex Gemini providers are always billed as paid. ' +
-              "Physical attempt refused before dispatch."
-          );
-          return true;
-        }
-      );
-      assert.equal(requests.length, 0);
-    } finally {
-      await stop();
-    }
+  const { model, requests, close: stop } = await createModel();
+  try {
+    await assert.rejects(
+      runAgent({ name: "Researcher", instructions: "x", model: model.id }, "hi", {
+        providers: [model],
+        spendBudget: { maxRunUsd: 1, priceTable: { "some-other-model": ACME_PRICE } }
+      }),
+      (error) => {
+        assert.equal(error.name, "OmegaSpendBudgetExceededError");
+        assert.equal(error.dimension, "usd");
+        assert.equal(
+          error.message,
+          'Paid model provider acme:mini has no valid positive price-table entry: no price for acme:mini; add priceTable["acme:mini"] with positive input/output rates. ' +
+            'Only a provider object you implement can declare billing: "free"; the built-in chat-completions, Responses, Anthropic and Vertex Gemini providers are always billed as paid. ' +
+            "Physical attempt refused before dispatch."
+        );
+        return true;
+      }
+    );
+    assert.equal(requests.length, 0);
+  } finally {
+    await stop();
+  }
+
+  // A token-only policy still enforces token ceilings without requiring a USD price entry.
+  const tokenOnly = await createModel({ turns: [{ content: "ok", usage: { inputTokens: 10, outputTokens: 5 } }] });
+  try {
+    const result = await runAgent({ name: "Researcher", instructions: "x", model: tokenOnly.model.id }, "hi", {
+      providers: [tokenOnly.model],
+      spendBudget: { maxRunTokens: 100_000, priceTable: { "some-other-model": ACME_PRICE } }
+    });
+    assert.equal(result.content, "ok");
+    assert.equal(tokenOnly.requests.length, 1);
+  } finally {
+    await tokenOnly.close();
   }
 });
 
@@ -118,7 +129,7 @@ test("a custom provider needs three declarations before a hard budget will call 
       return { content: "ok", usage: { inputTokens: 12, outputTokens: 3, totalTokens: 15 } };
     }
   };
-  const budget = { spendBudget: { maxRunTokens: 10_000 } };
+  const budget = { spendBudget: { maxRunUsd: 1, maxRunTokens: 10_000 } };
   const run = (provider) => runAgent({ name: "A", instructions: "x", model: "in-house" }, "hello", { providers: [provider], ...budget });
 
   await assert.rejects(run(bare), /does not declare provider-side maxOutputTokens enforcement \(honorsMaxOutputTokens: true\)/);

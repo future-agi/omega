@@ -25,7 +25,7 @@ nvm install 22
 
 <details><summary>Source</summary>
 
-`install.sh:36`, `packages/cli/bin/check-node.mjs:3-7`, `packages/cli/src/doctor/checks.ts:20-21`, `packages/cli/src/doctor/checks.ts:74-90`. The README asks for 22.18 or later: `README.md:180`.
+`install.sh:36`, `packages/cli/bin/check-node.mjs:3-7`, `packages/cli/src/doctor/checks.ts:20-21`, `packages/cli/src/doctor/checks.ts:74-90`. The README asks for 22.18 or later: `README.md:194`.
 
 </details>
 
@@ -156,7 +156,7 @@ Error [ERR_MODULE_NOT_FOUND]: Cannot find package '@omega/core' imported from <y
 
 <details><summary>Source</summary>
 
-`packages/cli/src/init-command.ts:1251-1254,1248-1257`; the test that removes a runner's `npm_config_frozen_lockfile` before the install, because it beats the scaffold's setting, is `examples/docs/get-started/project-dev.test.ts:44-46`.
+`packages/cli/src/init-command.ts:1253-1256,1248-1257`; the test that removes a runner's `npm_config_frozen_lockfile` before the install, because it beats the scaffold's setting, is `examples/docs/get-started/project-dev.test.ts:44-46`.
 
 </details>
 

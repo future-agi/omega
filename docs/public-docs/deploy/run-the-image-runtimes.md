@@ -15,7 +15,7 @@ When the runtime image is missing, pnpm may fetch packages (only from a source c
 
 - `packages/agent-server/src/deploy/runtime-source.ts:105`: the `pnpm deploy` arguments.
 - `packages/agent-server/src/deploy/runtime-image.ts:104-105`: the `docker build` arguments.
-- `packages/agent-server/src/deploy/dockerfile.ts:45`, `packages/agent-server/src/deploy/dockerfile.ts:114-138`: the base image and the Dockerfile's instructions.
+- `packages/agent-server/src/deploy/dockerfile.ts:45`, `packages/agent-server/src/deploy/dockerfile.ts:125-152`: the base image and the Dockerfile's instructions.
 
 </details>
 

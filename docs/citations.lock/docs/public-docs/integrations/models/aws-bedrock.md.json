@@ -52,7 +52,7 @@
       "packages/core/src/model-call-deadline.ts:74-324": [{ "text": "/**", "sha": "75b8c831ab8d" }],
       "packages/core/src/model-retry.ts:348-354": [{ "text": "", "sha": "b9db17d2befb" }],
       "packages/core/src/models.ts:7050": [{ "text": "if (gateway !== undefined) refuseResponsesOnlyOptions(modelSpec, options);", "sha": "0c1d37a6f5ac" }, { "text": "if (gateway !== undefined) refuseResponsesOnlyOptions(modelSpec, options);", "sha": "0c1d37a6f5ac" }],
-      "packages/core/src/runtime.ts:9634-9637": [{ "text": "// `enabled` gates the automatic writes as well as recall: a policy that says memory is off", "sha": "3982eddf677d" }]
+      "packages/core/src/runtime.ts:9656-9659": [{ "text": "// `enabled` gates the automatic writes as well as recall: a policy that says memory is off", "sha": "3982eddf677d" }]
     }
   }
 }

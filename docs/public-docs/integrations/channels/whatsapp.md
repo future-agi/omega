@@ -297,7 +297,7 @@ For running the WhatsApp channel with `omega serve`, see [Run the WhatsApp chann
 | `phoneNumberId` | `string` | Yes | — | The business phone-number id the send is issued from. |
 | `fetch` | `typeof fetch` | No | — | `fetch` for the Cloud API. Defaults to the global `fetch`. |
 | `format` | `"markdown"` \| `"plain"` | No | `"markdown"` | How the agent's Markdown is sent. `"markdown"` converts it to WhatsApp formatting through `formatMessage`; `"plain"` sends text as it is. Defaults to `"markdown"`. |
-| `graphApiVersion` | `string` | No | `"v25.0"` | The Graph API version in the URL, such as `"v25.0"`. Defaults to `WHATSAPP_GRAPH_API_VERSION`, which Meta supports until 29 July 2028. Throws when it is not `v<major>.<minor>`. |
+| `graphApiVersion` | `string` | No | `"v25.0"` | The Graph API version in the URL, such as `"v25.0"`. Defaults to `WHATSAPP_GRAPH_API_VERSION` (supported by Meta until 29 July 2028). Throws when it is not `v<major>.<minor>`. |
 
 <!-- /fields -->
 

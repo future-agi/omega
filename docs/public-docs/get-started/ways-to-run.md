@@ -140,7 +140,7 @@ Each example has a test that runs it with no key. `omega run` above runs the pro
 
 <details><summary>Source</summary>
 
-`runAgent` builds a one-agent app and infers the provider only when no `providers` are given (`packages/core/src/framework.ts:2941-2961`). `createOmega` returns an `OmegaApp` (`packages/core/src/framework.ts:2843`). A session does not replay earlier turns (`packages/core/src/framework.ts:1829-1834`). A process budget is checked only in `ctx.recordSpend` (`packages/core/src/harness-os/sdk/types.ts:284-289`). `maxTurns` defaults to 8 (`packages/core/src/runtime.ts:1692-1700`); `approveTool` denies every call that needs approval when absent (`packages/core/src/runtime.ts:1781-1790`); `validateToolInput` is on unless set to `false` (`packages/core/src/runtime.ts:2101-2112`). `defineAgentProcess` is called on the harness handle (`packages/core/src/harness-os/sdk/define-agent-process.ts:82`).
+`runAgent` builds a one-agent app and infers the provider only when no `providers` are given (`packages/core/src/framework.ts:2946-2966`). `createOmega` returns an `OmegaApp` (`packages/core/src/framework.ts:2848`). A session does not replay earlier turns (`packages/core/src/framework.ts:1831-1836`). A process budget is checked only in `ctx.recordSpend` (`packages/core/src/harness-os/sdk/types.ts:284-289`). `maxTurns` defaults to 8 (`packages/core/src/runtime.ts:1692-1700`); `approveTool` denies every call that needs approval when absent (`packages/core/src/runtime.ts:1781-1790`); `validateToolInput` is on unless set to `false` (`packages/core/src/runtime.ts:2101-2112`). `defineAgentProcess` is called on the harness handle (`packages/core/src/harness-os/sdk/define-agent-process.ts:82`).
 
 </details>
 

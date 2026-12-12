@@ -125,7 +125,7 @@ The test also checks that the run made exactly two model calls, and that the sec
 
 <details><summary>Source</summary>
 
-`maxTurns` and the extra call without tools: `packages/core/src/runtime.ts:1692-1700`; the answer call is sent with `toolChoice: "none"`: `packages/core/src/runtime.ts:5254-5258`; a tool call on that turn is refused, and a second one throws: `packages/core/src/runtime.ts:6098-6110`. With no `providers`, `runAgent` builds the provider from the model string with `providerFromModel`, or `createProviderFromModel` when you pass none: `packages/core/src/framework.ts:2950-2954`.
+`maxTurns` and the extra call without tools: `packages/core/src/runtime.ts:1692-1700`; the answer call is sent with `toolChoice: "none"`: `packages/core/src/runtime.ts:5254-5258`; a tool call on that turn is refused, and a second one throws: `packages/core/src/runtime.ts:6098-6110`. With no `providers`, `runAgent` builds the provider from the model string with `providerFromModel`, or `createProviderFromModel` when you pass none: `packages/core/src/framework.ts:2955-2959`.
 
 </details>
 

@@ -14,7 +14,7 @@
       "packages/sdk/src/remote/types.ts:2012-2170": [{ "text": "readonly input: JsonObject;", "sha": "00d7f152fb64" }],
       "packages/sdk/src/remote/types.ts:2172-2205": [{ "text": "readonly droppedDecisions: readonly RemoteForkDecision[];", "sha": "f571b52fdc92" }],
       "packages/studio/src/chat/agent-kind.ts:44-57": [{ "text": "/**", "sha": "2263ecc65277" }],
-      "packages/studio/src/fork/fork-plan.ts:81-136": [{ "text": "if (state.entries.get(entryId)?.kind === \"omega-agent\") {", "sha": "6dd914a69c91" }],
+      "packages/studio/src/fork/fork-plan.ts:84-139": [{ "text": "if (state.entries.get(entryId)?.kind === \"omega-agent\") {", "sha": "6dd914a69c91" }],
       "packages/studio/src/fork/routes.ts:1-6": [{ "text": "// `POST /studio/v1/runs/{runId}/fork`, `POST /studio/v1/threads/{threadId}/copy` and `POST /studio/v1/threads/import`: one route module. A fork or", "sha": "bd97dd9c4f42" }],
       "packages/studio/src/fork/thread-state.ts:107-149": [{ "text": "export async function planStateWrite(", "sha": "20214953d34d" }],
       "packages/studio/src/fork/thread-state.ts:155-159": [{ "text": "const planned = await planStudioFork(state, runId, {", "sha": "c132f2d404b7" }],

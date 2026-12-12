@@ -41,7 +41,7 @@ export const MEASURED_MODELS = [
   "openai:gpt-5.5",
   "openai:gpt-4.1",
   "openai:gpt-4.1-mini",
-  "claude-sonnet-5-5", "openrouter:google/gemini-3.5-flash" // the routed os serve boot CHANGELOG.md measured
+  "anthropic:claude-sonnet-5-5", "openrouter:google/gemini-3.5-flash" // the routed os serve boot CHANGELOG.md measured
 ] as const;
 
 /** A key of `MODELS`: a `vendor:` prefix, an alias, or `vertex`. */

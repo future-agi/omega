@@ -188,7 +188,7 @@ node --import tsx --test refund-desk.test.ts
 
 <details><summary>Source</summary>
 
-The provider contract: `packages/core/src/types.ts:867-953`. `scriptedModel`: `packages/core/src/testing/scripted-model.ts:88-102`. `runAgent` calls `providerFromModel` only when no `providers` are given: `packages/core/src/framework.ts:2948-2954`. A tool that throws becomes a failed result: `packages/core/src/tools.ts:941-971`, sent to the model as `{ ok: false, error }`: `packages/core/src/runtime.ts:8248-8255`. The check's test shows that the runtime passes the same message list to every call of a run, and that the tests fail when the agent loses its refund tool or a tool result changes.
+The provider contract: `packages/core/src/types.ts:867-953`. `scriptedModel`: `packages/core/src/testing/scripted-model.ts:88-102`. `runAgent` calls `providerFromModel` only when no `providers` are given: `packages/core/src/framework.ts:2953-2959`. A tool that throws becomes a failed result: `packages/core/src/tools.ts:941-971`, sent to the model as `{ ok: false, error }`: `packages/core/src/runtime.ts:8248-8255`. The check's test shows that the runtime passes the same message list to every call of a run, and that the tests fail when the agent loses its refund tool or a tool result changes.
 
 </details>
 
@@ -229,7 +229,7 @@ A scripted model skips the vendor's provider code. To test the request body a ve
 
 <details><summary>Source</summary>
 
-An app looks a provider up by the agent's `model`: `packages/core/src/models.ts:314-331`. The CLI's default provider is `echo`: `packages/cli/src/cli-main.ts:7513-7518`.
+An app looks a provider up by the agent's `model`: `packages/core/src/models.ts:314-331`. The CLI's default provider is `echo`: `packages/cli/src/cli-main.ts:7518-7523`.
 
 </details>
 

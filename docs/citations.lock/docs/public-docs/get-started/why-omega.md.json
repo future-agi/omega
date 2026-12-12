@@ -6,7 +6,7 @@
       "packages/agent-harness/src/agent/profiles.ts:153-182": [{ "text": "/** Switches that turn each component on or off: `false` leaves the component out, and an object turns it on with those settings. */", "sha": "8fc1c94cf855" }],
       "packages/cli/src/chat/delegate-society-wiring.ts:287-382": [{ "text": "/**", "sha": "a195f2607e4d" }],
       "packages/cli/src/chat/subagents.ts:32-50": [{ "text": "export const CHAT_SUBAGENTS: readonly ChatSubAgentDescriptor[] = [", "sha": "a952bc3305b4" }],
-      "packages/cli/src/chat/tui/live-controller.ts:1643-1646": [{ "text": "const benchSociety = env[OMEGA_BENCH_SOCIETY_ENV];", "sha": "b3550ec9e0d0" }],
+      "packages/cli/src/chat/tui/live-controller.ts:1648-1651": [{ "text": "const benchSociety = env[OMEGA_BENCH_SOCIETY_ENV];", "sha": "b3550ec9e0d0" }],
       "packages/core/src/a2a-client.ts:900": [{ "text": "const maxAge = directives.find((value) => value.split(\"=\", 1)[0]?.trim() === \"max-age\");", "sha": "3038a7e96364" }],
       "packages/core/src/delegate-society-tool.ts:598-599": [{ "text": "readOnly: false,", "sha": "d221fba84d3d" }],
       "packages/core/src/fan-out-limits.ts:46-48": [{ "text": "export const OMEGA_FAN_OUT_DEFAULT_CONCURRENCY = 4;", "sha": "af5addfb8c68" }],
@@ -14,9 +14,9 @@
       "packages/core/src/forged-tool-persistence.ts:335": [{ "text": "export class FileForgedToolStore implements ForgedToolStore {", "sha": "81a751964d08" }],
       "packages/core/src/forged-tool-persistence.ts:528": [{ "text": "export class ToolHealthLedger implements ToolHealthSink {", "sha": "6597bbadbe94" }],
       "packages/core/src/forged-tool-versioning.ts:177": [{ "text": "export class VersionedFileForgedToolStore extends VersionedForgedToolLog implements ForgedToolStore {", "sha": "8f7c63eee091" }],
-      "packages/core/src/framework.ts:8168-8224": [{ "text": "/** The approval request's id (the one `approveHandoff` saw, when it deferred). */", "sha": "40c2f12a9bf0" }],
+      "packages/core/src/framework.ts:8175-8231": [{ "text": "/** The approval request's id (the one `approveHandoff` saw, when it deferred). */", "sha": "40c2f12a9bf0" }],
       "packages/core/src/harness-os/promotion/engine.ts:155": [{ "text": "export function decidePromotion(input: DecidePromotionInput): PromotionDecision {", "sha": "b1c07c4f4270" }],
-      "packages/core/src/model-list-prices.ts:106-140": [{ "text": "export const OMEGA_MODEL_LIST_PRICES: readonly OmegaModelListPrice[] = Object.freeze([", "sha": "1bc9cf40f6c2" }],
+      "packages/core/src/model-list-prices.ts:112-244": [{ "text": "export const OMEGA_MODEL_LIST_PRICES: readonly OmegaModelListPrice[] = Object.freeze([", "sha": "38af8f39aff4" }],
       "packages/core/src/models.ts:6807-6817": [{ "text": "modelProviderChallengeGate(smoke),", "sha": "ebe012667d7b" }],
       "packages/core/src/runtime-tool-skill.ts:324": [{ "text": "export class RuntimeToolSkill {", "sha": "4384b830b035" }],
       "packages/core/src/runtime.ts:3959-3964": [{ "text": "const messages: Message[] = pendingToolTurn === undefined", "sha": "546d8ceb6df3" }],
@@ -41,14 +41,14 @@
       "packages/core/src/society-token-budget.ts:92-128": [{ "text": "const assertOpen = (): void => {", "sha": "ffbf04438623" }],
       "packages/core/src/society-tree-budget.ts:123-126": [{ "text": "export function helperTokenBudget(parentTokens: number | undefined, parentBudget: SocietyTreeNodeBudget): number | undefined {", "sha": "54c95e93b5ca" }],
       "packages/core/src/society-tree-budget.ts:98-110": [{ "text": "blockReason: () => spentEntry(entry)?.cap?.blockReason(),", "sha": "65e3c6560bf3" }],
-      "packages/core/src/society-tree.ts:1511-1517": [{ "text": "getWorkBlockReason: () => treeWorkBlockReason(options) ?? tokenBudget?.blockReason(),", "sha": "6146270ff3be" }],
-      "packages/core/src/society-tree.ts:1725-1741": [{ "text": "// The helper is never wider than its parent: half its steps, rounded up; half its tokens,", "sha": "732201ea645b" }],
-      "packages/core/src/society-tree.ts:1899-1901": [{ "text": "function charterSubtaskRunCap(charter: Charter, configured: number | undefined): number {", "sha": "c37c36befa14" }],
-      "packages/core/src/society-tree.ts:2053-2058": [{ "text": "if (options.runtimeOptions?.workerExecutor !== undefined", "sha": "319e6fb3045f" }],
-      "packages/core/src/society-tree.ts:2223-2234": [{ "text": "// Share one deadline across formation, children, parent, and repair. User cancellation", "sha": "e4d285edd11f" }],
+      "packages/core/src/society-tree.ts:1512-1518": [{ "text": "getWorkBlockReason: () => treeWorkBlockReason(options) ?? tokenBudget?.blockReason(),", "sha": "6146270ff3be" }],
+      "packages/core/src/society-tree.ts:1726-1742": [{ "text": "// The helper is never wider than its parent: half its steps, rounded up; half its tokens,", "sha": "732201ea645b" }],
+      "packages/core/src/society-tree.ts:1900-1902": [{ "text": "function charterSubtaskRunCap(charter: Charter, configured: number | undefined): number {", "sha": "c37c36befa14" }],
+      "packages/core/src/society-tree.ts:2054-2059": [{ "text": "if (options.runtimeOptions?.workerExecutor !== undefined", "sha": "319e6fb3045f" }],
+      "packages/core/src/society-tree.ts:2224-2235": [{ "text": "// Share one deadline across formation, children, parent, and repair. User cancellation", "sha": "e4d285edd11f" }],
       "packages/core/src/verified-task-tree.ts:363-366": [{ "text": "const maxDepth = options.maxDepth ?? 3;", "sha": "db7870e45ac5" }],
-      "packages/memory/src/stores/memory.ts:11594-11604": [{ "text": "// Without the query's own string ownerId the preference-intent leg never runs, so the planner must not", "sha": "c4c8f9582565" }],
-      "packages/memory/src/stores/memory.ts:254-277": [{ "text": "/**", "sha": "9faab8d9fbc9" }]
+      "packages/memory/src/stores/memory.ts:11646-11656": [{ "text": "// Without the query's own string ownerId the preference-intent leg never runs, so the planner must not", "sha": "c4c8f9582565" }],
+      "packages/memory/src/stores/memory.ts:264-287": [{ "text": "/**", "sha": "9faab8d9fbc9" }]
     }
   }
 }

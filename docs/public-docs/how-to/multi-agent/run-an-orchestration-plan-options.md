@@ -29,10 +29,10 @@ Every field that an orchestration plan, its participants and work items, its lea
 | `participants` | `AgentOrchestrationParticipantInput[]` | Yes | — | Everyone who takes part. At least one; an empty list throws. |
 | `workItems` | [`AgentOrchestrationWorkItemInput[]`](#agentorchestrationworkiteminput) | Yes | — | The work to hand out. At least one; an empty list throws. |
 | `phases` | `("orient" \| "divide" \| "lease" \| "delegate" \| "synchronize" \| "review" \| "integrate" \| "consolidate")[]` | No | — | The phases the receipt gates, in order, duplicates dropped. Leaving a phase out removes its gate but not the issues behind it, which still block the receipt; only leaving out `integrate` also drops the merge requirement. Default: all eight (`orient`, `divide`, `lease`, `delegate`, `synchronize`, `review`, `integrate`, `consolidate`). |
-| `mergeStrategy` | `"owner_integrates"` \| `"reviewer_gate"` \| `"quorum_gate"` \| `"operator_gate"` | No | `reviewer_gate` | `reviewer_gate` requires review evidence for every work item; `quorum_gate` requires at least `quorumSize` distinct non-owner eligible-role (`reviewer`, `critic`, `operator`, `integrator`) approvals and blocks with `quorum_not_met`; `operator_gate` requires an explicit `operator` or human approval and blocks with `operator_approval_missing`; `owner_integrates` requires review only for items with a `reviewerId`. Default: `reviewer_gate`. |
-| `quorumSize` | `number` | No | majority of eligible reviewers (min `2`) | Required distinct eligible-role approvals per work item under `mergeStrategy: "quorum_gate"`. |
+| `mergeStrategy` | `"owner_integrates"` \| `"reviewer_gate"` \| `"quorum_gate"` \| `"operator_gate"` | No | `Math.max(2, Math.floor(reviewerPool / 2) + 1)` | Merge approval strategy: - `owner_integrates`: review required only for work items naming a reviewer. - `reviewer_gate` (default): review approval required for every work item. - `quorum_gate`: requires at least `quorumSize` (default `Math.max(2, Math.floor(reviewerPool / 2) + 1)`) distinct non-owner reviewer approvals per work item. - `operator_gate`: requires explicit approval from an `operator` (or `human`) participant per work item. |
+| `quorumSize` | `number` | No | — | Minimum distinct non-owner approving votes required per work item under `quorum_gate`. |
 | `learningLoop` | `Partial<AgentOrchestrationLearningLoop>` | No | — | The learning loop; fields left out take their defaults (see `AgentOrchestrationLearningLoop`). |
-| `expectedEvidenceRefs` | `string[]` | No | — | Plan-level evidence refs, listed on the plan with every work item's `expectedEvidence`. Carried metadata only — only each work item's own `expectedEvidence` is enforced by the receipt. |
+| `expectedEvidenceRefs` | `string[]` | No | — | Plan-level evidence refs, listed on the plan with every work item's `expectedEvidence`. |
 | `metadata` | `JsonObject` | No | — | Free-form JSON recorded on the plan. |
 
 <!-- /fields -->
@@ -88,7 +88,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-`packages/core/src/agent-orchestration.ts:337-391` (the plan, its defaults and its id), `packages/core/src/agent-orchestration.ts:731-740` (the default initiator), `packages/cli/src/orchestrate-command.ts:92-109` and `packages/cli/src/orchestrate-command.ts:256-271` (the CLI's `createdAt`, `metadata` and plan checks).
+`packages/core/src/agent-orchestration.ts:361-417` (the plan, its defaults and its id), `packages/core/src/agent-orchestration.ts:806-815` (the default initiator), `packages/cli/src/orchestrate-command.ts:92-109` and `packages/cli/src/orchestrate-command.ts:256-271` (the CLI's `createdAt`, `metadata` and plan checks).
 
 </details>
 
@@ -156,7 +156,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-`packages/core/src/agent-orchestration.ts:769-780` (phases), `packages/core/src/agent-orchestration.ts:1117-1124` (only `merge_missing` depends on `phases`), `packages/core/src/agent-orchestration.ts:618-629` (any blocker blocks), `packages/core/src/agent-orchestration.ts:1275-1277` (which items need review), `packages/core/src/agent-orchestration.ts:1133-1143` (only a work item's refs are checked).
+`packages/core/src/agent-orchestration.ts:844-855` (phases), `packages/core/src/agent-orchestration.ts:1274-1281` (only `merge_missing` depends on `phases`), `packages/core/src/agent-orchestration.ts:693-704` (any blocker blocks), `packages/core/src/agent-orchestration.ts:1463-1465` (which items need review), `packages/core/src/agent-orchestration.ts:1290-1300` (only a work item's refs are checked).
 
 </details>
 
@@ -236,7 +236,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-`packages/core/src/agent-orchestration.ts:700-740` (the two participant forms and the initiator), `packages/core/src/agent-orchestration.ts:579-580` (the steward), `packages/core/src/agent-orchestration.ts:1017-1025` (required participants).
+`packages/core/src/agent-orchestration.ts:775-815` (the two participant forms and the initiator), `packages/core/src/agent-orchestration.ts:654-655` (the steward), `packages/core/src/agent-orchestration.ts:1148-1156` (required participants).
 
 </details>
 
@@ -254,8 +254,8 @@ One unit of work, its owner, and what finishing it must show. Each item becomes 
 | `ownerId` | `string` | Yes | — | The participant id that does the work. An id that is not a participant blocks the receipt (`unknown_owner`). |
 | `reviewerId` | `string` | No | — | The participant id that reviews it. A reviewer makes review evidence required for this item; an unknown id blocks the receipt. |
 | `dependsOn` | `string[]` | No | — | Work item ids that must complete first. An unknown id, or completing before a dependency, blocks the receipt. |
-| `successCriteria` | `string[]` | No | — | How to tell the work is done; copied onto the task and the delegation message. Carried metadata only — not enforced by the receipt. |
-| `expectedEvidence` | `string[]` | No | — | Evidence refs the work item must produce (**enforced** by the receipt: each ref missing from the trace and the receipt's `evidenceRefs` blocks with `expected_evidence_missing`; distinct from handoff-route `expectedEvidence` and `escalationAgentId`, which are record-only). |
+| `successCriteria` | `string[]` | No | — | How to tell the work is done; copied onto the task and the delegation message. |
+| `expectedEvidence` | `string[]` | No | — | Evidence refs the work must produce. Each ref missing from the trace (and the receipt's `evidenceRefs`) blocks the receipt. |
 | `contextRefs` | `string[]` | No | — | Context the owner may read. Any context, memory or artifact ref gives the item a context lease (read, cite, write back) held by its owner. |
 | `memoryRefs` | `string[]` | No | — | Memory records the owner may read, leased with `contextRefs`. |
 | `artifactRefs` | `string[]` | No | — | Artifacts the owner may read, leased with `contextRefs`. |
@@ -314,7 +314,7 @@ In the example, `typos` blocks the divide gate with `unknown_owner` (`agent:writ
 
 <details><summary>Source</summary>
 
-`packages/core/src/agent-orchestration.ts:742-767` (the item), `packages/core/src/agent-orchestration.ts:824-921` (its task, message and commitment), `packages/core/src/agent-orchestration.ts:1027-1060` (owner, reviewer and dependency checks).
+`packages/core/src/agent-orchestration.ts:817-842` (the item), `packages/core/src/agent-orchestration.ts:899-996` (its task, message and commitment), `packages/core/src/agent-orchestration.ts:1158-1191` (owner, reviewer and dependency checks).
 
 </details>
 
@@ -355,7 +355,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-`packages/core/src/agent-orchestration.ts:793-822` (the lease), `packages/core/src/agent-orchestration.ts:966-974` (message refs count as evidence), `packages/core/src/agent-orchestration.ts:1003-1007` (the plan's leases count), `packages/core/src/agent-orchestration.ts:1133-1143` (expected evidence).
+`packages/core/src/agent-orchestration.ts:868-897` (the lease), `packages/core/src/agent-orchestration.ts:1062-1070` (message refs count as evidence), `packages/core/src/agent-orchestration.ts:1134-1138` (the plan's leases count), `packages/core/src/agent-orchestration.ts:1290-1300` (expected evidence).
 
 </details>
 
@@ -417,7 +417,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-`packages/core/src/agent-orchestration.ts:824-857` (the task), `packages/core/src/agent-orchestration.ts:859-894` (the message and its priority), `packages/core/src/agent-communication.ts:71-84` (the budget's fields).
+`packages/core/src/agent-orchestration.ts:899-932` (the task), `packages/core/src/agent-orchestration.ts:934-969` (the message and its priority), `packages/core/src/agent-communication.ts:71-84` (the budget's fields).
 
 </details>
 
@@ -431,7 +431,7 @@ export async function main() {
 | --- | --- | --- | --- | --- |
 | `mode` | `"off"` \| `"review_queue"` \| `"consolidation_cycle"` | Yes | — | `off` skips the consolidate gate. `review_queue` makes merged work with no consolidation evidence a warning (`needs_review`); `consolidation_cycle` makes it a blocker. Default: `consolidation_cycle`. |
 | `cadence` | `"after_merge"` \| `"nightly"` \| `"weekly"` \| `"manual"` | Yes | — | When consolidation is meant to happen: `after_merge`, `nightly`, `weekly` or `manual`. Recorded on the consolidate gate; nothing schedules it. Default: `after_merge`. |
-| `memoryKinds` | `("working" \| "episodic" \| "semantic" \| "procedural" \| "preference")[]` | Yes | — | The memory kinds consolidation should produce. Carried metadata only — not enforced by the receipt. An empty list counts as absent. Default: `["episodic", "procedural"]`. |
+| `memoryKinds` | `("working" \| "episodic" \| "semantic" \| "procedural" \| "preference")[]` | Yes | — | The memory kinds consolidation should produce. An empty list counts as absent. Default: `["episodic", "procedural"]`. |
 | `rehearsalEvalRefs` | `string[]` | No | — | Eval refs to rehearse learned memory against. Recorded on the plan; nothing runs them. |
 | `retentionPolicy` | `JsonObject` | No | — | How long learned memory is kept. Recorded on the plan; nothing applies it. |
 | `metadata` | `JsonObject` | No | — | Free-form JSON recorded on the plan. |
@@ -499,7 +499,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-`packages/core/src/agent-orchestration.ts:782-791` (the defaults), `packages/core/src/agent-orchestration.ts:1125-1132` and `packages/core/src/agent-orchestration.ts:1210-1221` (the check and the gate), `packages/core/src/agent-orchestration-scheduler.ts:258-264` (only `ready` dispatches).
+`packages/core/src/agent-orchestration.ts:857-866` (the defaults), `packages/core/src/agent-orchestration.ts:1282-1289` and `packages/core/src/agent-orchestration.ts:1398-1409` (the check and the gate), `packages/core/src/agent-orchestration-scheduler.ts:258-264` (only `ready` dispatches).
 
 </details>
 
@@ -519,11 +519,20 @@ export async function main() {
 | `timestamp` | `string` | No | — | When it happened (ISO-8601), stamped on every event. Default: now. |
 | `evidenceRefs` | `string[]` | No | — | Evidence the work produced, put on the task, the commitment and the review and merge messages. |
 | `reviewedById` | `string` | No | — | Who reviewed it. Default: the work item's reviewer; with neither, no review message is added. |
+| `reviewedByIds` | `string[]` | No | — | Multiple distinct reviewers casting votes (e.g. for `quorum_gate`). Merged with `reviewedById`. |
+| `reviewDecision` | `"accepted"` \| `"rejected"` | No | — | Review vote decision (`accepted` or `rejected`). Defaults to `rejected` when `status === "failed"`, else `accepted`. |
+| `operatorApprovedById` | `string` | No | — | Operator participant id granting or denying explicit approval (for `operator_gate`). |
+| `operatorDecision` | `"approved"` \| `"rejected"` | No | `"approved"` | Operator gate decision (`approved` or `rejected`). Defaults to `approved` when `operatorApprovedById` is set. |
 | `mergedById` | `string` | No | — | Who merged it. Setting it adds the integrate message even when `status` is not `merged`. Default sender: the plan's initiator. |
 | `learnedMemoryRefs` | `string[]` | No | — | Memory records learned from the work. A non-empty list adds a consolidate message, sent by the `memory_steward` participant or the initiator. |
 | `metadata` | `JsonObject` | No | — | Free-form JSON merged into the task-completed event's metadata. |
 
 <!-- /fields -->
+
+- `reviewedByIds` (default unset): multiple distinct reviewer participant ids casting votes for `quorum_gate`, merged with `reviewedById`; duplicate or unknown ids do not count toward quorum.
+- `reviewDecision` (default `"rejected"` when `status === "failed"`, else `"accepted"`): review vote recorded on the review message; `"rejected"` blocks `reviewer_gate` and `quorum_gate`.
+- `operatorApprovedById` (default unset): operator participant id granting or denying explicit approval for `operator_gate`; missing or non-operator ids leave `operator_approval_missing`.
+- `operatorDecision` (default `"approved"` when `operatorApprovedById` is set): explicit operator decision (`"approved"` or `"rejected"`); `"rejected"` fails `operator_gate`.
 
 In the example, `crash` has the reviewer `agent:qa` and expects `pr/101`; `typo` has no reviewer.
 
@@ -595,7 +604,7 @@ After both records, the receipt has no issues.
 
 <details><summary>Source</summary>
 
-`packages/core/src/agent-orchestration.ts:436-615` (the events per field), `packages/core/src/agent-orchestration.ts:958-963` (a failed task is recorded for good), `packages/core/src/agent-orchestration.ts:1093-1108` (failed and unfinished work), `packages/core/src/agent-orchestration.ts:1296-1302` (which item an event counts for).
+`packages/core/src/agent-orchestration.ts:462-690` (the events per field), `packages/core/src/agent-orchestration.ts:1054-1059` (a failed task is recorded for good), `packages/core/src/agent-orchestration.ts:1224-1239` (failed and unfinished work), `packages/core/src/agent-orchestration.ts:1510-1516` (which item an event counts for).
 
 </details>
 
@@ -655,7 +664,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-`packages/core/src/agent-orchestration.ts:227-240` (the input), `packages/core/src/agent-orchestration.ts:618-654` (the receipt, its status and its id), `packages/core/src/agent-orchestration.ts:923-941` (`evidenceRefs` seeds the observed refs), `packages/core/src/agent-orchestration.ts:1133-1143` (expected evidence), `packages/core/src/agent-orchestration-scheduler.ts:247-253` (what a cycle passes).
+`packages/core/src/agent-orchestration.ts:245-258` (the input), `packages/core/src/agent-orchestration.ts:693-729` (the receipt, its status and its id), `packages/core/src/agent-orchestration.ts:998-1020` (`evidenceRefs` seeds the observed refs), `packages/core/src/agent-orchestration.ts:1290-1300` (expected evidence), `packages/core/src/agent-orchestration-scheduler.ts:247-253` (what a cycle passes).
 
 </details>
 

@@ -9,6 +9,7 @@ import {
   createOmega,
   createProviderFromModel,
   jsonObjectOutput,
+  knownModelPrice,
   OmegaSpendBudgetExceededError,
   runAgent
 } from "@omega/core";
@@ -69,10 +70,11 @@ for (const vendor of VENDORS) {
     assert.equal(requests.length, 0);
   });
 
-  test(`${model}: no built-in price, so a budget without a price table refuses the first call`, async () => {
+  test(`${model}: a USD budget without a matching price-table entry refuses the first call`, async () => {
+    const budget = knownModelPrice(model) !== undefined ? { maxRunUsd: 0.05, priceTable: {} } : { maxRunUsd: 0.05 };
     const { requests } = await captureWire([], env, async () => {
       await assert.rejects(
-        runAgent(helper, "Hello", { spendBudget: { maxRunUsd: 0.05 } }),
+        runAgent(helper, "Hello", { spendBudget: budget }),
         (error: unknown) => error instanceof OmegaSpendBudgetExceededError && error.message.includes(`no price for ${model}`)
       );
     });

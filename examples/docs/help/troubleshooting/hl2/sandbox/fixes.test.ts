@@ -171,7 +171,7 @@ test("fix-network: the report says whether none holds here; a command runs only 
   } else if (result.enforcement === "refused") {
     assert.match(String(result.reason), /unprivileged network namespace could not be created|no network confinement mechanism/);
     // One line: the measured sysctl on Linux where one restricts user namespaces, Docker, and the opt-in to full network.
-    assert.match(String(result.fix), /use a docker sandbox with network: "none" \(install Docker if it is missing\), or opt in to full network with network: "full"$/);
+    assert.match(String(result.fix), /use a docker sandbox with network: "none" \(install Docker if it is missing\), or (?:allow unprivileged user namespaces host-wide with sudo sysctl -w [^\s,]+, or )?opt in to full network with network: "full"$/);
     assert.doesNotMatch(String(result.fix), /\n/);
   } else {
     assert.deepEqual(result, { enforcement: "enforced", exitCode: 0 });

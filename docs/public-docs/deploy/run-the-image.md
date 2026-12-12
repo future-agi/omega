@@ -64,8 +64,8 @@ Stopping preserves `support-data`. Start the container again when you want to se
 <details><summary>Source</summary>
 
 - `packages/agent-server/src/deploy/dockerfile.ts:46-54`: Port, store, drain interval and container stop timeout.
-- `packages/agent-server/src/deploy/dockerfile.ts:117-138`: Writable data directory, user and entrypoint.
-- `packages/agent-server/src/deploy/dockerfile.ts:161-195`: Serve command, baked identity and health check.
+- `packages/agent-server/src/deploy/dockerfile.ts:128-152`: Writable data directory, user and entrypoint.
+- `packages/agent-server/src/deploy/dockerfile.ts:175-209`: Serve command, baked identity and health check.
 - `packages/agent-server/src/serve/token.ts:1-9`: Digest rationale and environment removal.
 - `packages/agent-server/src/serve/token.ts:45-64`; `packages/agent-server/src/serve/token.ts:79-139`: Digest, token generation and owner-only file creation used by `omega serve token`.
 - `packages/cli/src/serve-token-command.ts:111-142`: `omega serve token`: create or reuse the file, refuse a digest-only file or a line the CLI would print masked, warn on a loose reused file, print only the digest.
@@ -83,7 +83,7 @@ A host that scales a deployment to zero can probe `/health` with the serve token
 <details><summary>Source</summary>
 
 - `packages/agent-server/src/serve/health.ts:76-111`: How the health body is built, and when the activity count is left out.
-- `packages/agent-server/src/serve/agent-server.ts:473-476`: The server reads the count from memory, for an authenticated probe only.
+- `packages/agent-server/src/serve/agent-server.ts:506-509`: The server reads the count from memory, for an authenticated probe only.
 
 </details>
 

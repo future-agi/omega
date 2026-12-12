@@ -299,8 +299,8 @@ def raw_json_field_size(text, name):
 SEED_BODY_MAX = 64 * 1048576
 
 
-_SECRET_ENV_NAME_RE = re.compile(r"(?:KEY|TOKEN|SECRET|PASSWORD|PASS|AUTH|CREDENTIAL)", re.IGNORECASE)
-_SECRET_VALUE_PATTERNS = (
+_ENV_CRED_NAME_RE = re.compile(r"(?:KEY|TOKEN|SECRET|PASSWORD|PASS|AUTH|CREDENTIAL)", re.IGNORECASE)
+_REDACTED_PATTERNS = (
     re.compile(r"\b(?:sk-(?:ant-|proj-|or-|agentcc-)?[A-Za-z0-9._-]{8,}|AIza[0-9A-Za-z_-]{20,}|gh[pousr]_[A-Za-z0-9]{16,}|github_pat_[A-Za-z0-9_]{16,}|xox[baprs]-[A-Za-z0-9-]{10,}|AKIA[0-9A-Z]{16})\b"),
     re.compile(r"(?i)(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]{8,}"),
     re.compile(r"(?i)\b(api[_-]?key|token|secret|password|passwd|authorization)\s*([=:])\s*([^\s,'\"&;}{]{4,})"),
@@ -308,21 +308,21 @@ _SECRET_VALUE_PATTERNS = (
 _BRIDGE_ERROR_FRAME_MAX = 300
 
 
-def _mask_secrets(text):
-    masked = " ".join(str(text).splitlines()).strip()
-    masked = re.sub(r"[\x00-\x1f\x7f]", " ", masked)
-    for name, value in os.environ.items():
-        if value and len(value) >= 8 and _SECRET_ENV_NAME_RE.search(name):
-            masked = masked.replace(value, "[REDACTED]")
-    masked = _SECRET_VALUE_PATTERNS[0].sub("[REDACTED]", masked)
-    masked = _SECRET_VALUE_PATTERNS[1].sub(r"\1 [REDACTED]", masked)
-    masked = _SECRET_VALUE_PATTERNS[2].sub(r"\1\2[REDACTED]", masked)
-    return masked
+def _sanitize_error_text(text):
+    cleaned = " ".join(str(text).splitlines()).strip()
+    cleaned = re.sub(r"[\x00-\x1f\x7f]", " ", cleaned)
+    for env_name, env_val in os.environ.items():
+        if env_val and len(env_val) >= 8 and _ENV_CRED_NAME_RE.search(env_name):
+            cleaned = cleaned.replace(env_val, "[REDACTED]")
+    cleaned = _REDACTED_PATTERNS[0].sub("[REDACTED]", cleaned)
+    cleaned = _REDACTED_PATTERNS[1].sub(r"\1 [REDACTED]", cleaned)
+    cleaned = _REDACTED_PATTERNS[2].sub(r"\1\2[REDACTED]", cleaned)
+    return cleaned
 
 
 def _format_exception_detail(exc, max_len=500):
     cls = type(exc).__name__
-    body = _mask_secrets(str(exc))
+    body = _sanitize_error_text(str(exc))
     detail = f"{cls}: {body}" if body else cls
     if len(detail) > max_len:
         detail = detail[: max_len - 3] + "..."

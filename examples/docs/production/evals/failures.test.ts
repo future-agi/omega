@@ -10,6 +10,6 @@ test("what throws, and what only fails a judge", async () => {
     'mis-cased sequence mode: throws: $.cases[0].judges[0].params.mode must be one of exact, prefix, subsequence; got "Exact".',
     "judge missing a parameter: throws: output.exact requires string param: text",
     "tool throws: a failed: Tool success rate was 0.000 (0/1).",
-    "model call throws in case b: a passed: Output contained 1/1 expected text fragment(s).; b failed: upstream returned 503"
+    'model call throws in case b: a passed: Output contained 1/1 expected text fragment(s). Matched expected text: "Done".; b failed: upstream returned 503'
   ]);
 });

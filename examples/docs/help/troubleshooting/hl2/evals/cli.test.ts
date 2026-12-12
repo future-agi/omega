@@ -45,7 +45,7 @@ test("a failing case exits 1 and names only the judge; --json carries the reply 
   assert.deepEqual(reasons.statuses, [1, 0]);
   assert.match(
     reasons.transcript,
-    /\nEcho: Ticket 4411: CSV export in Reports fails with error 500\.\noutput\.contains: Output contained 0\/1 expected text fragment\(s\)\.$/
+    /\nEcho: Ticket 4411: CSV export in Reports fails with error 500\.\noutput\.contains: Output contained 0\/1 expected text fragment\(s\)\. Missing expected text: "HTTP 500"\.$/
   );
 });
 
@@ -63,7 +63,7 @@ test("the fixed suite fails a reply that drops the error, on output.contains", a
   assert.equal(result.passed, false);
   const failing = result.caseResults[0]!.judgeResults.filter((judge) => !judge.passed);
   assert.deepEqual(failing.map((judge) => [judge.kind, judge.reason]), [
-    ["output.contains", "Output contained 1/2 expected text fragment(s)."]
+    ["output.contains", 'Output contained 1/2 expected text fragment(s). Missing expected text: "error 500".']
   ]);
 });
 

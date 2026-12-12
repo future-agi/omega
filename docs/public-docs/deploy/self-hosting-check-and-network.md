@@ -13,6 +13,7 @@
 
 Save the `omega.agent.json` spec above and run it directly with the keyless `echo` model to verify the CLI and durable worker queue on your host:
 
+<!-- verified-by: examples/docs/deploy/self-hosting/host-check.test.ts -->
 ```bash
 omega run --spec omega.agent.json --input "Digest for today"
 omega run --spec omega.agent.json --input "Digest for today" --durable --queued --run-store .omega/runs.sqlite
@@ -21,7 +22,8 @@ omega worker --run-store .omega/runs.sqlite --worker-id host-1 --max-runs 1
 
 Expected output:
 
-```console
+<!-- verified-by: examples/docs/deploy/self-hosting/host-check.test.ts -->
+```text
 $ omega run --spec omega.agent.json --input "Digest for today"
 echo: Digest for today
 
@@ -89,6 +91,6 @@ Outside git checkouts, including Docker images, `omega update` uses a valid `OME
 
 <details><summary>Source</summary>
 
-The CLI's list of its automatic requests and their opt-outs is `packages/cli/src/chat/privacy-surface.ts:30-46`. The update check starts from `omega chat` only (`packages/cli/src/chat-command.ts:530`, `packages/cli/src/chat-command/update-notice.ts:4-17`) and stops at a non-empty `OMEGA_NO_UPDATE_CHECK` (`packages/cli/src/update/update-command.ts:657-659`). The full-screen chat loads the catalog (`packages/cli/src/chat/tui/App.tsx:1145-1149`), which stays off the network with `OMEGA_OFFLINE=1` (`packages/cli/src/connect/models-dev.ts:176-177`). The release server is resolved from the environment, then the persisted config, with no default (`packages/cli/src/update/release-source.ts:114-121`, `packages/cli/src/update/release-source.ts:335-379`). The update command first applies the installer-recorded fallback, subject to the install ownership check (`packages/cli/src/update/installer-release-source.ts:54-88`, `packages/cli/src/update/update-command.ts:362-365`). With no source, a user-invoked update prints the explanation and exits 1 (`packages/cli/src/update/update-command.ts:302-304`, `packages/cli/src/update/update-command.ts:366-369`).
+The CLI's list of its automatic requests and their opt-outs is `packages/cli/src/chat/privacy-surface.ts:30-46`. The update check starts from `omega chat` only (`packages/cli/src/chat-command.ts:548`, `packages/cli/src/chat-command/update-notice.ts:4-17`) and stops at a non-empty `OMEGA_NO_UPDATE_CHECK` (`packages/cli/src/update/update-command.ts:657-659`). The full-screen chat loads the catalog (`packages/cli/src/chat/tui/App.tsx:1154-1158`), which stays off the network with `OMEGA_OFFLINE=1` (`packages/cli/src/connect/models-dev.ts:176-177`). The release server is resolved from the environment, then the persisted config, with no default (`packages/cli/src/update/release-source.ts:114-121`, `packages/cli/src/update/release-source.ts:335-379`). The update command first applies the installer-recorded fallback, subject to the install ownership check (`packages/cli/src/update/installer-release-source.ts:54-88`, `packages/cli/src/update/update-command.ts:362-365`). With no source, a user-invoked update prints the explanation and exits 1 (`packages/cli/src/update/update-command.ts:302-304`, `packages/cli/src/update/update-command.ts:366-369`).
 
 </details>

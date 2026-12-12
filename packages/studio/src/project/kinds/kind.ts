@@ -8,6 +8,8 @@ export interface StudioEntryKindContext {
   readonly module: Readonly<Record<string, unknown>>;
   /** Where the export came from, for messages (`./entries/router.ts#workflow`). */
   readonly where: string;
+  /** Project root directory for resolving relative spec paths such as `sandbox.root`. */
+  readonly baseDir?: string;
 }
 
 export interface StudioEntryKind {

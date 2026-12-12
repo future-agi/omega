@@ -99,7 +99,7 @@ The prefix selects endpoint, wire format and key header; the suffix is the vendo
 
 <details><summary>Source</summary>
 
-`runAgent` builds the provider with `createProviderFromModel` when no `providers` are given and the model contains a colon, unless a `providerFromModel` option builds it instead (`packages/core/src/framework.ts:2950-2954`, `packages/core/src/framework.ts:2876-2878`). The routes and key variables are `MODEL_VENDOR_ROUTES` and the Anthropic branch (`packages/core/src/models.ts:6802-6817`, `packages/core/src/models.ts:7027-7039`).
+`runAgent` builds the provider with `createProviderFromModel` when no `providers` are given and the model contains a colon, unless a `providerFromModel` option builds it instead (`packages/core/src/framework.ts:2955-2959`, `packages/core/src/framework.ts:2881-2883`). The routes and key variables are `MODEL_VENDOR_ROUTES` and the Anthropic branch (`packages/core/src/models.ts:6802-6817`, `packages/core/src/models.ts:7027-7039`).
 
 </details>
 
@@ -153,7 +153,7 @@ When an applied default can add a charge, `appliedDefaults` also carries `costs`
 
 <details><summary>Source</summary>
 
-The declaration: `packages/core/src/models.ts:6862-6863`, `packages/core/src/models.ts:703-790`; direct-route forwarding: `packages/core/src/models.ts:7078-7095`; gateway refusal: `packages/core/src/models.ts:9951-9956`; validation: `packages/core/src/open-router-options.ts:307-379`; hard-budget refusal: `packages/core/src/models.ts:1117-1119`.
+The declaration: `packages/core/src/models.ts:6862-6863`, `packages/core/src/models.ts:703-790`; direct-route forwarding: `packages/core/src/models.ts:7078-7095`; gateway refusal: `packages/core/src/models.ts:9956-9961`; validation: `packages/core/src/open-router-options.ts:307-379`; hard-budget refusal: `packages/core/src/models.ts:1117-1119`.
 
 </details>
 
@@ -161,7 +161,7 @@ The declaration: `packages/core/src/models.ts:6862-6863`, `packages/core/src/mod
 
 <details><summary>Source</summary>
 
-Option declaration: `packages/core/src/models.ts:9927-9941`; route selection and explicit catalogue ids: `packages/core/src/one-key-gateway.ts:518-579`; exact catalogue check: `packages/core/src/one-key-gateway.ts:913-917`.
+Option declaration: `packages/core/src/models.ts:9932-9946`; route selection and explicit catalogue ids: `packages/core/src/one-key-gateway.ts:518-579`; exact catalogue check: `packages/core/src/one-key-gateway.ts:913-917`.
 
 </details>
 
@@ -373,7 +373,7 @@ The options and defaults: `packages/core/src/model-retry.ts:40-46`, `packages/co
 
 <details><summary>Source</summary>
 
-`packages/core/src/framework.ts:1611-1619`, `packages/core/src/framework.ts:4404-4416`, `packages/core/src/framework.ts:4432-4440`, `packages/core/src/framework.ts:4703-4737`.
+`packages/core/src/framework.ts:1613-1621`, `packages/core/src/framework.ts:4409-4421`, `packages/core/src/framework.ts:4437-4445`, `packages/core/src/framework.ts:4708-4742`.
 
 </details>
 
@@ -527,7 +527,7 @@ A text question goes to the echo route. A question with an image skips it and re
 
 <details><summary>Source</summary>
 
-The options: `packages/core/src/framework.ts:1516-1640`. Route normalisation, presets, scoring and the modality filter: `packages/core/src/framework.ts:4598-4753`. Fallback, the failure messages and the budget exception: `packages/core/src/framework.ts:4362-4539`, `packages/core/src/framework.ts:4836-4861`. The routing record on `model.responded`: `packages/core/src/runtime.ts:5969-5987`, `packages/core/src/runtime.ts:11026-11070`.
+The options: `packages/core/src/framework.ts:1518-1642`. Route normalisation, presets, scoring and the modality filter: `packages/core/src/framework.ts:4603-4758`. Fallback, the failure messages and the budget exception: `packages/core/src/framework.ts:4367-4544`, `packages/core/src/framework.ts:4841-4866`. The routing record on `model.responded`: `packages/core/src/runtime.ts:5969-5987`, `packages/core/src/runtime.ts:11026-11070`.
 
 </details>
 
@@ -620,7 +620,7 @@ Every app registers the keyless `echo` provider, unless you pass your own `Provi
 
 <details><summary>Source</summary>
 
-The registry looks providers up by id and replaces one with the same id: `packages/core/src/models.ts:314-342`. Every app registers echo first unless you pass your own `ProviderRegistry`: `packages/core/src/framework.ts:5392-5404`. The contract error: `packages/core/src/agent-contract.ts:1006-1012`.
+The registry looks providers up by id and replaces one with the same id: `packages/core/src/models.ts:314-342`. Every app registers echo first unless you pass your own `ProviderRegistry`: `packages/core/src/framework.ts:5397-5409`. The contract error: `packages/core/src/agent-contract.ts:1006-1012`.
 
 </details>
 
@@ -685,7 +685,7 @@ Its test sends one request through every prefix and checks the endpoint, key var
 
 <details><summary>Source</summary>
 
-`packages/core/src/models.ts:6802-6817`, `packages/core/src/models.ts:6965-7096`, `packages/core/src/framework.ts:2946-2954`.
+`packages/core/src/models.ts:6802-6817`, `packages/core/src/models.ts:6965-7096`, `packages/core/src/framework.ts:2951-2959`.
 
 </details>
 
@@ -715,7 +715,7 @@ export async function main(env: Record<string, string | undefined> = process.env
 
 <details><summary>Source</summary>
 
-The stream request and its default `stream_options`: `packages/core/src/models.ts:1295-1323`, `packages/core/src/models.ts:1600-1609`. `gatewayModel`: `packages/core/src/framework.ts:4309-4320`.
+The stream request and its default `stream_options`: `packages/core/src/models.ts:1295-1323`, `packages/core/src/models.ts:1600-1609`. `gatewayModel`: `packages/core/src/framework.ts:4314-4325`.
 
 </details>
 
@@ -989,7 +989,7 @@ Fallback is per model call: each call of a multi-turn run starts again at the fi
 
 <details><summary>Source</summary>
 
-`packages/core/src/framework.ts:4369-4428`.
+`packages/core/src/framework.ts:4374-4433`.
 
 </details>
 
@@ -1040,7 +1040,7 @@ usage: {"inputTokens":100,"outputTokens":20,"totalTokens":120,"costUsd":0.0009}
 
 <details><summary>Source</summary>
 
-`packages/core/src/spend-budget.ts:108-137`, `packages/core/src/spend-budget.ts:148-174`. A table you pass replaces the built-in prices: `packages/core/src/spend-budget.ts:666-673`, `packages/core/src/spend-budget.ts:1003-1005`. The budget option and the router's per-route budgeting: `packages/core/src/runtime.ts:1979-1989`, `packages/core/src/framework.ts:4391-4397`, `packages/core/src/framework.ts:4836-4843`.
+`packages/core/src/spend-budget.ts:108-137`, `packages/core/src/spend-budget.ts:148-174`. A table you pass replaces the built-in prices: `packages/core/src/spend-budget.ts:666-673`, `packages/core/src/spend-budget.ts:1004-1006`. The budget option and the router's per-route budgeting: `packages/core/src/runtime.ts:1979-1989`, `packages/core/src/framework.ts:4396-4402`, `packages/core/src/framework.ts:4841-4848`.
 
 </details>
 
@@ -1079,7 +1079,7 @@ Echo does not call tools, and prices its calls at zero under a spend budget. [Te
 
 <details><summary>Source</summary>
 
-`packages/core/src/models.ts:577-620`, `packages/core/src/framework.ts:4272-4289`, `packages/core/src/spend-budget.ts:1005`.
+`packages/core/src/models.ts:577-620`, `packages/core/src/framework.ts:4277-4294`, `packages/core/src/spend-budget.ts:1006`.
 
 </details>
 
@@ -1186,7 +1186,7 @@ google  Google (Gemini)
 
 <details><summary>Source</summary>
 
-`packages/cli/src/providers/providers-command.ts:69-463`, `packages/cli/src/providers/resolve-selection.ts:1-16`, `packages/cli/src/chat/backend-resolution.ts:353-405`.
+`packages/cli/src/providers/providers-command.ts:69-477`, `packages/cli/src/providers/resolve-selection.ts:1-16`, `packages/cli/src/chat/backend-resolution.ts:431-484`.
 
 </details>
 
@@ -1208,7 +1208,7 @@ HTTP errors are `ModelProviderHttpError`s carrying `status`, `retryAfterMs` and 
 
 <details><summary>Source</summary>
 
-`packages/core/src/agent-contract.ts:1006-1012`, `packages/core/src/models.ts:9806-9814`, `packages/core/src/runtime.ts:9656-9659`, `packages/core/src/model-registry/models-dev-routes.ts:107-128`, `packages/core/src/models.ts:4850`, `packages/core/src/models.ts:294-302`, `packages/core/src/model-call-deadline.ts:74-324`, `packages/core/src/spend-budget.ts:1025-1028`, `packages/core/src/framework.ts:4430`, `packages/core/src/framework.ts:4850-4852`.
+`packages/core/src/agent-contract.ts:1006-1012`, `packages/core/src/models.ts:9811-9819`, `packages/core/src/runtime.ts:9656-9659`, `packages/core/src/model-registry/models-dev-routes.ts:107-128`, `packages/core/src/models.ts:4850`, `packages/core/src/models.ts:294-302`, `packages/core/src/model-call-deadline.ts:74-324`, `packages/core/src/spend-budget.ts:1026-1029`, `packages/core/src/framework.ts:4435`, `packages/core/src/framework.ts:4855-4857`.
 
 </details>
 
@@ -1230,7 +1230,7 @@ HTTP errors are `ModelProviderHttpError`s carrying `status`, `retryAfterMs` and 
 
 <details><summary>Source</summary>
 
-The providers and their routes: `packages/core/src/models.ts:6802-6817`, `packages/core/src/models.ts:7013-7096`. The request bodies the providers build: `packages/core/src/models.ts:1510-1612`, `packages/core/src/models.ts:3002-3179`, `packages/core/src/models.ts:5086-5326`. The text the providers read from a reply: `packages/core/src/models.ts:1237-1241`, `packages/core/src/models.ts:8343-8369`, `packages/core/src/models.ts:6112-6124`. Usage reads the input, output and total counts, and Anthropic's cache counts: `packages/core/src/models.ts:8550-8618`. What retry covers: `packages/core/src/model-retry.ts:362-389`. The request fields a provider receives: `packages/core/src/types.ts:363-460`. The Chat Completions options: `packages/core/src/models.ts:695-944`. The run options carry no tool choice: `packages/core/src/types.ts:1468-1521`, `packages/core/src/framework.ts:598-614`, `packages/core/src/framework.ts:638-673`. `initialToolChoice` sets the first request's tool choice only: `packages/core/src/runtime.ts:1438-1443`, `packages/core/src/runtime.ts:5230-5233`. The router collects each route's stream: `packages/core/src/framework.ts:4432-4538`. The native Gemini provider renames tools on the way out and reads the model's names as they come: `packages/core/src/vertex-gemini-stream.ts:714-724`, `packages/core/src/vertex-gemini-stream.ts:555-564`. The `--backend vertex` credential variables and precedence: `packages/core/src/vertex-credentials.ts:3-18`, used at `packages/cli/src/chat/vertex-backend.ts:69-81`. The account store, its mode and the key written in clear: `packages/cli/src/providers/provider-store.ts:34-37`, `packages/cli/src/providers/secret-serde.ts:21-25`, `packages/cli/src/connect/store.ts:162-168`.
+The providers and their routes: `packages/core/src/models.ts:6802-6817`, `packages/core/src/models.ts:7013-7096`. The request bodies the providers build: `packages/core/src/models.ts:1510-1612`, `packages/core/src/models.ts:3002-3179`, `packages/core/src/models.ts:5086-5326`. The text the providers read from a reply: `packages/core/src/models.ts:1237-1241`, `packages/core/src/models.ts:8348-8374`, `packages/core/src/models.ts:6112-6124`. Usage reads the input, output and total counts, and Anthropic's cache counts: `packages/core/src/models.ts:8555-8623`. What retry covers: `packages/core/src/model-retry.ts:362-389`. The request fields a provider receives: `packages/core/src/types.ts:363-460`. The Chat Completions options: `packages/core/src/models.ts:695-944`. The run options carry no tool choice: `packages/core/src/types.ts:1468-1521`, `packages/core/src/framework.ts:598-614`, `packages/core/src/framework.ts:638-673`. `initialToolChoice` sets the first request's tool choice only: `packages/core/src/runtime.ts:1438-1443`, `packages/core/src/runtime.ts:5230-5233`. The router collects each route's stream: `packages/core/src/framework.ts:4437-4543`. The native Gemini provider renames tools on the way out and reads the model's names as they come: `packages/core/src/vertex-gemini-stream.ts:714-724`, `packages/core/src/vertex-gemini-stream.ts:555-564`. The `--backend vertex` credential variables and precedence: `packages/core/src/vertex-credentials.ts:3-18`, used at `packages/cli/src/chat/vertex-backend.ts:69-81`. The account store, its mode and the key written in clear: `packages/cli/src/providers/provider-store.ts:34-37`, `packages/cli/src/providers/secret-serde.ts:21-25`, `packages/cli/src/connect/store.ts:162-168`.
 
 </details>
 

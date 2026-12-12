@@ -12,7 +12,7 @@ export async function main() {
     const deploy = "Deploys need the staging smoke test first.";
     cli.run(["put", "--content", "Standup moved to 10:00.", "--importance", "0.4", ...acme, "--kind", "working"]);
     cli.run(["put", "--content", deploy, "--importance", "0.8", ...acme, "--kind", "procedural"]);
-    cli.run(["put", "--content", deploy, "--importance", "0.8", ...acme, "--kind", "procedural"]);
+    cli.run(["put", "--content", deploy, "--importance", "0.8", ...acme, "--kind", "procedural", "--allow-duplicate"]);
     cli.run(["snapshot", "export", "--out", "backups/before.json"]);
     cli.run([
       "consolidation", "plan", "--bundle", "backups/before.json",

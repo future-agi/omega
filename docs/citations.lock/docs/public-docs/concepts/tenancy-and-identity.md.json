@@ -17,9 +17,9 @@
       "packages/core/src/learning.ts:1540-1547": [{ "text": "if (item.scope !== \"agent\" && item.scope !== \"global\") {", "sha": "6707a314bd15" }],
       "packages/core/src/learning.ts:7234-7235": [{ "text": "// Same rule as ContinualLearningEngine.promote: only agent and global records can be bound without a tenant id.", "sha": "120a53f202e8" }],
       "packages/core/src/operation-authorization.ts:54-67": [{ "text": "export interface OmegaOperationAuthorization {", "sha": "b957fc54d4d2" }],
-      "packages/core/src/runtime.ts:7686-7693": [{ "text": ");", "sha": "aeff03444f85" }],
-      "packages/core/src/runtime.ts:9264-9317": [{ "text": "turn,", "sha": "f17967176139" }],
-      "packages/core/src/runtime.ts:9266-9317": [{ "text": "}));", "sha": "241a9d08d4af" }],
+      "packages/core/src/runtime.ts:7708-7715": [{ "text": ");", "sha": "aeff03444f85" }],
+      "packages/core/src/runtime.ts:9286-9339": [{ "text": "turn,", "sha": "f17967176139" }],
+      "packages/core/src/runtime.ts:9288-9339": [{ "text": "}));", "sha": "241a9d08d4af" }],
       "packages/core/src/types.ts:1468-1521": [{ "text": "export interface RunInput {", "sha": "f2e53b990fe1" }],
       "packages/core/src/types.ts:1487-1505": [{ "text": "/**", "sha": "1f378c810d4b" }],
       "packages/gateway/src/identity-store.ts:1-6": [{ "text": "/**", "sha": "1e8dde28cf3c" }],
@@ -27,10 +27,10 @@
       "packages/gateway/src/runner.ts:82-85": [{ "text": "* @remarks Security: every sender is denied until you pass `authorize` or `gate`. The dedupe ring lives", "sha": "cefc7f929161" }],
       "packages/gateway/src/runner.ts:84-85": [{ "text": "* own. The sender identity comes from the platform decode, so it is only as trustworthy as the", "sha": "f8a2a9a0f45e" }],
       "packages/gateway/src/session-key.ts:1-25": [{ "text": "/**", "sha": "800fa228fec1" }],
-      "packages/memory/src/stores/memory.ts:12706-12716": [{ "text": "// Quarantine gate. Unlike `expired` (the record is junk) and the temporal gate", "sha": "b90e90963c4a" }],
-      "packages/memory/src/stores/memory.ts:12915-12921": [{ "text": "readonly orgId?: string;", "sha": "8bd162af4cd2" }],
-      "packages/memory/src/stores/memory.ts:12938-12990": [{ "text": "// caller that adds an argument gains no reach across organizations. The tenant gate's list and audited delete pass their", "sha": "bf30c03b6e82" }],
-      "packages/memory/src/stores/memory.ts:267-271": [{ "text": "/** Return the records the query may see, ranked. The query's scope and tenant rules apply; a `multi-tenant` store first checks its ids name one tenant.", "sha": "fa6b3fd27ef2" }],
+      "packages/memory/src/stores/memory.ts:12787-12797": [{ "text": "// Quarantine gate. Unlike `expired` (the record is junk) and the temporal gate", "sha": "b90e90963c4a" }],
+      "packages/memory/src/stores/memory.ts:12996-13002": [{ "text": "readonly orgId?: string;", "sha": "8bd162af4cd2" }],
+      "packages/memory/src/stores/memory.ts:13019-13071": [{ "text": "// caller that adds an argument gains no reach across organizations. The tenant gate's list and audited delete pass their", "sha": "bf30c03b6e82" }],
+      "packages/memory/src/stores/memory.ts:277-281": [{ "text": "/** Return the records the query may see, ranked. The query's scope and tenant rules apply; a `multi-tenant` store first checks its ids name one tenant.", "sha": "fa6b3fd27ef2" }],
       "packages/memory/src/types.ts:1071-1096": [{ "text": "/**", "sha": "b640e9f7cbdc" }]
     }
   }

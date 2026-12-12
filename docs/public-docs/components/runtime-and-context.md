@@ -94,7 +94,7 @@ A run is shaped by options at two levels: the runtime's, set once when you build
 
 <details><summary>Source</summary>
 
-`createOmega` splits its options and builds the runtime (`packages/core/src/framework.ts:1715-1762`); what `app.run` passes to `runtime.run` (`packages/core/src/framework.ts:4579-4609`).
+`createOmega` splits its options and builds the runtime (`packages/core/src/framework.ts:1717-1764`); what `app.run` passes to `runtime.run` (`packages/core/src/framework.ts:4584-4614`).
 
 </details>
 
@@ -218,7 +218,7 @@ A session keeps identity, not the conversation. To continue one, pass the earlie
 
 <details><summary>Source</summary>
 
-`OmegaSession` (`packages/core/src/framework.ts:2684-2720`) and how it merges a call's options over its own (`packages/core/src/framework.ts:2793-2811`).
+`OmegaSession` (`packages/core/src/framework.ts:2689-2725`) and how it merges a call's options over its own (`packages/core/src/framework.ts:2798-2816`).
 
 </details>
 
@@ -495,7 +495,7 @@ The context types, and every field a tool receives (`packages/core/src/types.ts:
 
 <details><summary>Source</summary>
 
-The contract check and the failed-result rule (`packages/core/src/runtime.ts:2510-2519`); the tool result for a thrown error (`packages/core/src/types.ts:2114-2118`); the final-response error (`packages/core/src/runtime.ts:906-941`); the abort messages (`packages/core/src/runtime.ts:10716-10724`, `packages/core/src/runtime.ts:10793-10824`, `packages/core/src/streaming.ts:380-388`); the vendor error (`packages/core/src/models.ts:1223-1225`), and `createOmega` registering providers as given, with no retry wrapper (`packages/core/src/framework.ts:5392-5404`).
+The contract check and the failed-result rule (`packages/core/src/runtime.ts:2510-2519`); the tool result for a thrown error (`packages/core/src/types.ts:2114-2118`); the final-response error (`packages/core/src/runtime.ts:906-941`); the abort messages (`packages/core/src/runtime.ts:10716-10724`, `packages/core/src/runtime.ts:10793-10824`, `packages/core/src/streaming.ts:380-388`); the vendor error (`packages/core/src/models.ts:1223-1225`), and `createOmega` registering providers as given, with no retry wrapper (`packages/core/src/framework.ts:5397-5409`).
 
 </details>
 

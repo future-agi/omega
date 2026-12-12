@@ -15,10 +15,11 @@ type Limits = Pick<
 >;
 
 const MODEL = "openai:gpt-4o-mini";
+const UNPRICED_MODEL = "mistral:mistral-large-latest";
 const price = { inputPerMillionUsd: 0.15, outputPerMillionUsd: 0.6 };
 const perTask = { maxTokens: 20_000, maxCostUsd: 0.05, maxWallMs: 60_000 };
 
-async function drive(ctx: ManagedTaskExecutionContext, limits: Limits) {
+async function drive(ctx: ManagedTaskExecutionContext, limits: Limits, model = MODEL) {
   const checkStatus = tool({
     name: "check_status",
     description: "Check an order's status.",
@@ -27,7 +28,7 @@ async function drive(ctx: ManagedTaskExecutionContext, limits: Limits) {
     execute: () => ({ status: "packed" })
   });
   const executor = createAgentLoopExecutor({
-    provider: createProviderFromModel(MODEL),
+    provider: createProviderFromModel(model),
     buildTools: () => [checkStatus],
     ...limits
   });
@@ -51,9 +52,9 @@ export async function main(newContext: NewContext) {
     providerId: MODEL,
     priceTable: priced
   };
-  const runs: [string, Partial<ManagedAgentSpecInput>, Limits][] = [
+  const runs: [string, Partial<ManagedAgentSpecInput>, Limits, string?][] = [
     ["maxUnreservedTaskTokens 100", {}, { maxUnreservedTaskTokens: 100 }], // (1)
-    ["budget, no price", { budget }, {}], // (2)
+    ["budget, no price", { budget }, {}, UNPRICED_MODEL], // (2)
     ["budget, modelPriceTable", { budget }, { modelPriceTable: priced }], // (3)
     [
       "modelRoute, routing",
@@ -62,8 +63,8 @@ export async function main(newContext: NewContext) {
     ]
   ];
   const lines: string[] = [];
-  for (const [label, spec, limits] of runs) {
-    lines.push(`${label.padEnd(27)} ${await drive(await newContext(spec), limits)}`);
+  for (const [label, spec, limits, model] of runs) {
+    lines.push(`${label.padEnd(27)} ${await drive(await newContext(spec), limits, model)}`);
   }
   for (const line of lines) console.log(line);
   return lines;

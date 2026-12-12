@@ -87,7 +87,7 @@ test("declarations: without each one, a spend budget refuses the adapter before 
     await assert.rejects(
       runAgent({ name: "Helper", instructions: "Answer.", model: model.id }, "hi", {
         providers: [model],
-        spendBudget: { maxRunTokens: 10_000 }
+        spendBudget: { maxRunUsd: 1, maxRunTokens: 10_000 }
       }),
       OmegaSpendBudgetExceededError,
       `refused without ${missing}`

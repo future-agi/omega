@@ -4,13 +4,13 @@
   "docs": {
     "docs/public-docs/integrations/memory/memgraph.md": {
       "docs/memory/16-backends.md:605-606": [{ "text": "**Evidence:** `packages/memory/src/backends/memory-memgraph.docker.test.ts` — conformance PASS against", "sha": "d9fc6f368e74" }],
-      "packages/memory/src/backends/memory-memgraph-client.ts:139-156": [{ "text": "new Promise<void>((resolve, reject) => {", "sha": "99eb3197ef1d" }],
-      "packages/memory/src/backends/memory-memgraph-client.ts:180-213": [{ "text": "const connect = (): Promise<Socket> => {", "sha": "fce3d59fe3f6" }],
-      "packages/memory/src/backends/memory-memgraph-client.ts:218-244": [{ "text": "const reset = async (active: Socket): Promise<void> => {", "sha": "2b96829d9522" }],
-      "packages/memory/src/backends/memory-memgraph-client.ts:273-283": [{ "text": "async run(statement: string, parameters: Readonly<Record<string, unknown>> = {}): Promise<BoltRunResult> {", "sha": "55cd8cfafbfa" }],
-      "packages/memory/src/backends/memory-memgraph-client.ts:41-44": [{ "text": "* Stated limits, decided rather than discovered: no TLS, no routing/cluster discovery, no explicit", "sha": "6ca155db8ad9" }],
-      "packages/memory/src/backends/memory-memgraph-client.ts:61-93": [{ "text": "export interface BoltClientOptions {", "sha": "a9629216186f" }],
-      "packages/memory/src/backends/memory-memgraph-client.ts:98-103": [{ "text": "const PROPOSED: ReadonlyArray<readonly [number, number]> = [", "sha": "34eea3cadace" }],
+      "packages/memory/src/backends/memory-memgraph-client.ts:171-176": [{ "text": "const PROPOSED: ReadonlyArray<readonly [number, number]> = [", "sha": "34eea3cadace" }],
+      "packages/memory/src/backends/memory-memgraph-client.ts:213-230": [{ "text": "new Promise<void>((resolve, reject) => {", "sha": "99eb3197ef1d" }],
+      "packages/memory/src/backends/memory-memgraph-client.ts:254-293": [{ "text": "const connect = (): Promise<Socket> => {", "sha": "c002838182fd" }],
+      "packages/memory/src/backends/memory-memgraph-client.ts:298-324": [{ "text": "const reset = async (active: Socket): Promise<void> => {", "sha": "2b96829d9522" }],
+      "packages/memory/src/backends/memory-memgraph-client.ts:353-363": [{ "text": "async run(statement: string, parameters: Readonly<Record<string, unknown>> = {}): Promise<BoltRunResult> {", "sha": "55cd8cfafbfa" }],
+      "packages/memory/src/backends/memory-memgraph-client.ts:41-44": [{ "text": "*    RESP one request produces a VARIABLE number of replies (`RUN` → SUCCESS, then a RECORD per", "sha": "d1fdb8e39736" }],
+      "packages/memory/src/backends/memory-memgraph-client.ts:71-166": [{ "text": "export interface BoltClientOptions {", "sha": "3c42db14d28f" }],
       "packages/memory/src/backends/memory-memgraph.docker.test.ts:23-43": [{ "text": "const HOST = process.env.OMEGA_TEST_MEMGRAPH_HOST ?? \"127.0.0.1\";", "sha": "fc7b6d3b1ce2" }],
       "packages/memory/src/backends/memory-memgraph.ts:120-142": [{ "text": "private constructor(client: BoltQueryClient, private readonly options: MemgraphStoreOptions, readonly tenancy: MemoryTenancy = resolveMemoryTenancy(options.tenancy)) {", "sha": "e646b0bb1dcd" }],
       "packages/memory/src/backends/memory-memgraph.ts:144-146": [{ "text": "static async open(options: MemgraphStoreOptions = {}): Promise<MemgraphMemoryStore> {", "sha": "25afb21f5c99" }],
@@ -27,9 +27,9 @@
       "packages/memory/src/backends/memory-memgraph.ts:374-378": [{ "text": "async dropPrefix(): Promise<void> {", "sha": "aa497e8fce94" }],
       "packages/memory/src/backends/memory-memgraph.ts:380-382": [{ "text": "async close(): Promise<void> {", "sha": "7ada4f4f361f" }],
       "packages/memory/src/backends/memory-memgraph.ts:83-99": [{ "text": "export interface MemgraphStoreOptions extends MemoryStoreEmbeddingOptions {", "sha": "3ac1aa17383f" }],
-      "packages/memory/src/stores/memory.ts:10302-10310": [{ "text": "intervalMs: input.dueState.intervalMs,", "sha": "306eb1999436" }],
-      "packages/memory/src/stores/memory.ts:267-276": [{ "text": "/** Return the records the query may see, ranked. The query's scope and tenant rules apply; a `multi-tenant` store first checks its ids name one tenant.", "sha": "a6e67c0245f8" }],
-      "packages/memory/src/stores/memory.ts:301-307": [{ "text": "/**", "sha": "c79f193032d8" }],
+      "packages/memory/src/stores/memory.ts:10354-10362": [{ "text": "intervalMs: input.dueState.intervalMs,", "sha": "306eb1999436" }],
+      "packages/memory/src/stores/memory.ts:277-286": [{ "text": "/** Return the records the query may see, ranked. The query's scope and tenant rules apply; a `multi-tenant` store first checks its ids name one tenant.", "sha": "a6e67c0245f8" }],
+      "packages/memory/src/stores/memory.ts:311-317": [{ "text": "/**", "sha": "c79f193032d8" }],
       "packages/memory/src/types.ts:873-877": [{ "text": "* `signals.factSourceFusion.factIds` (present whenever the arm folds a fact, in every mode); a fact with no such", "sha": "b0b4d9ec465d" }],
       "packages/memory/src/types.ts:916-920": [{ "text": "readonly gistAnchors?: number;", "sha": "01331691f7dc" }, { "text": "readonly gistAnchors?: number;", "sha": "01331691f7dc" }]
     }

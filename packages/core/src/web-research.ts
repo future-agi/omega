@@ -1130,6 +1130,7 @@ export interface WebFetchArtifactWriteInfo {
   readonly url: string;
 }
 
+/** Options configuring deadline and workspace artifact-write approval for web-fetch tools. */
 export interface WebFetchToolOptions {
   readonly deadlineMs?: number;
   /**

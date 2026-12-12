@@ -71,13 +71,13 @@ OMEGA_MODEL_BASE_URL=https://llm.internal/v1 OMEGA_MODEL=qwen3-32b OMEGA_MODEL_A
 
 ### Keep state on durable storage
 
-Keep the state files under `<workspace>/.omega/` on durable storage, but do not treat that mount as an Omega Agents workspace migration.
+Keep `<workspace>/.omega/` on durable storage, but do not treat that mount as a workspace migration.
 
-**Omega Agents sessions and memory:** Stored sessions and memory scopes are bound to the workspace directory's canonical real path, filesystem device and inode, not only its `.omega/` contents. If replacing a container, rehosting, or recreating/remounting the workspace changes any of those three values, the existing sessions and memory scopes are refused. Mounting `.omega/` alone does not guarantee that identity.
+**Omega Agents sessions and memory:** Stored sessions and memory scopes bind to the workspace directory's canonical real path, filesystem device, and inode. If replacing a container, rehosting, or remounting changes any of those three values, existing sessions and memory scopes are refused.
 
-A plain restart of the same container with the same volume can continue saved state if all three values match their saved values and the other session and memory checks pass. Session configuration must still match, and interrupted sessions are refused; this is not replay of an interrupted run.
+Restarting the same container with the same volume continues saved state when all three values and session configuration match. Interrupted sessions are refused and not replayed.
 
-**Recovery limit:** No supported identity-changing replacement-container or rehost recovery is provided here. Do not hand-edit stored identities or remove the checks. This release has no command or API that rebinds stored sessions or memory scopes to a new workspace identity.
+**Recovery limit:** No identity-changing container replacement or rehost recovery is supported. Do not hand-edit stored identities or remove checks; no command or API rebinds stored state to a new workspace identity.
 
 Pass keys as environment variables, and keep `~/.omega/connect.json` off images. [State and secrets](#state-and-secrets) lists every file.
 
@@ -88,7 +88,7 @@ The CLI has no scheduler that runs by itself: cron starts each tick. [Cookbook 4
 
 <details><summary>Source</summary>
 
-`omega run --durable --queued` submits to the run store (`packages/cli/src/cli-main.ts:1458-1472`). The worker's providers and their default ids are `packages/cli/src/cli-main.ts:7664-7730`, and a claim is atomic, so several workers can drain one store ([Durable runs](../orchestration/durable-runs.md#durable-runs-and-workers)).
+`omega run --durable --queued` submits to the run store (`packages/cli/src/cli-main.ts:1462-1476`). The worker's providers and their default ids are `packages/cli/src/cli-main.ts:7664-7730`, and a claim is atomic, so several workers can drain one store ([Durable runs](../orchestration/durable-runs.md#durable-runs-and-workers)).
 
 </details>
 
@@ -126,7 +126,7 @@ These commands require a managed Future AGI server; the public CLI refuses or re
 
 <details><summary>Source</summary>
 
-`examples/docs/deploy/self-hosting/host-check.test.ts` runs every refusal in the second table. The `personal start` refusal is `packages/cli/src/cli-main.ts:773-776`; `omega serve`'s token check is `packages/agent-server/src/serve/token.ts:97`.
+`examples/docs/deploy/self-hosting/host-check.test.ts` runs every refusal in the second table. The `personal start` refusal is `packages/cli/src/cli-main.ts:777-780`; `omega serve`'s token check is `packages/agent-server/src/serve/token.ts:97`.
 
 </details>
 
@@ -141,7 +141,7 @@ These commands require a managed Future AGI server; the public CLI refuses or re
 
 <details><summary>Source</summary>
 
-The SQLite stores load `node:sqlite` and refuse to open without it, as the core stores (`packages/core/src/sqlite.ts:2306-2317`) and the lease store (`packages/core/src/harness-os/tenant-lease/sqlite-store.ts:387-398`) show; [Installation](../get-started/installation.md) gives the Node.js release that ships it. The pnpm version is the `packageManager` field (`package.json:106`). The installation guide builds and runs the checkout (`docs/public-docs/get-started/installation.md:51-76`); configured npm coordinates are declared in `release/distribution.json:2-7`, and publication receipts for the shipped `@future-agi/omega*` packages are recorded in `release/npm-publish-receipts.json`. Each query of the default Postgres bridges is one `psql` process (`packages/core/src/harness-os/tenant-lease/postgres-store.ts:323-347`, `packages/memory/src/event-log/postgres-store.ts:322-358`).
+The SQLite stores load `node:sqlite` and refuse to open without it, as the core stores (`packages/core/src/sqlite.ts:2306-2317`) and the lease store (`packages/core/src/harness-os/tenant-lease/sqlite-store.ts:387-398`) show; [Installation](../get-started/installation.md) gives the Node.js release that ships it. The pnpm version is the `packageManager` field (`package.json:106`). The installation guide builds and runs the checkout (`docs/public-docs/get-started/installation.md:75-100`); configured npm coordinates are declared in `release/distribution.json:2-7`, and publication receipts for the shipped `@future-agi/omega*` packages are recorded in `release/npm-publish-receipts.json`. Each query of the default Postgres bridges is one `psql` process (`packages/core/src/harness-os/tenant-lease/postgres-store.ts:323-347`, `packages/memory/src/event-log/postgres-store.ts:322-358`).
 
 </details>
 
@@ -164,7 +164,7 @@ On servers, log in with an API key or its environment variable. Without a termin
 
 <details><summary>Source</summary>
 
-Credential file modes: `packages/cli/src/connect/store.ts:120-121`; the gateway files and their mode: `packages/gateway/src/fs-stores.ts:6-20`. `OMEGA_HOME` and `OMEGA_PROFILE`: `packages/cli/src/connect/store.ts:136-167`. The refusal without a terminal: `packages/cli/src/auth-command.ts:591-595`.
+Credential file modes: `packages/cli/src/connect/store.ts:120-121`; the gateway files and their mode: `packages/gateway/src/fs-stores.ts:6-20`. `OMEGA_HOME` and `OMEGA_PROFILE`: `packages/cli/src/connect/store.ts:136-167`. The refusal without a terminal: `packages/cli/src/auth-command.ts:624-628`.
 
 </details>
 

@@ -21,6 +21,9 @@ test("configuration inspection distinguishes missing, disabled and content-off w
     assert.equal((await main({ ...keys, OMEGA_FI_CAPTURE_CONTENT: off })).contentCapture, "off");
   }
   assert.deepEqual(await main({ ...keys, FI_BASE_URL: "http://127.0.0.1:4318" }), {
+    credentials: "both present (not validated)", automaticFutureAgi: "configured (delivery not checked)", contentCapture: "off"
+  });
+  assert.deepEqual(await main({ ...keys, FI_BASE_URL: "http://127.0.0.1:4318", OMEGA_FI_CAPTURE_CONTENT: "true" }), {
     credentials: "both present (not validated)", automaticFutureAgi: "configured (delivery not checked)", contentCapture: "on"
   });
   assert.equal(printed.join("\n").includes(keys.FI_API_KEY), false);

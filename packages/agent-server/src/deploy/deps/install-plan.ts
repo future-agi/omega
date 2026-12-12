@@ -58,6 +58,7 @@ export interface InstallPlan {
   readonly needsGit: boolean;
 }
 
+/** Options controlling how dependency installation plans handle published core packages. */
 export interface PlanInstallOptions {
   /**
    * Whether the serve runtime image links published core packages (`@future-agi/omega-core`, `@futureagi/omega-core`)

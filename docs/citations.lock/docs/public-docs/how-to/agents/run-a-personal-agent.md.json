@@ -4,9 +4,9 @@
   "docs": {
     "docs/public-docs/how-to/agents/run-a-personal-agent.md": {
       "packages/cli/src/chat/session-handoff.ts:8-27": [{ "text": "/**", "sha": "a859c271f3a4" }],
-      "packages/cli/src/chat/session-lifecycle-surface.ts:494-552": [{ "text": "function createOffloadSlashCommand<Ctx>(input: SessionLifecycleSlashCommandInput): ChatSlashCommand<Ctx> {", "sha": "84f4824a0e8a" }],
-      "packages/cli/src/cli-main.ts:5203-5229": [{ "text": "\"--policy-file\",", "sha": "1c4cebb258ea" }],
-      "packages/cli/src/cli-main.ts:5385-5407": [{ "text": "if (plan.dryRun) {", "sha": "3050529c8ed6" }],
+      "packages/cli/src/chat/session-lifecycle-surface.ts:497-556": [{ "text": "function createOffloadSlashCommand<Ctx>(input: SessionLifecycleSlashCommandInput): ChatSlashCommand<Ctx> {", "sha": "e319ff9c6d99" }],
+      "packages/cli/src/cli-main.ts:5208-5234": [{ "text": "\"--policy-file\",", "sha": "1c4cebb258ea" }],
+      "packages/cli/src/cli-main.ts:5390-5412": [{ "text": "if (plan.dryRun) {", "sha": "3050529c8ed6" }],
       "packages/cli/src/personal-recovery.ts:30-86": [{ "text": "export function createPersonalRecoveryPlan(input: PersonalRecoveryPlanInput): PersonalRecoveryPlan {", "sha": "4804350bbb7d" }],
       "packages/cli/src/schedule-daemon.ts:188-193": [{ "text": "/**", "sha": "659a5167186e" }],
       "packages/core/src/personal-process.ts:141-440": [{ "text": "export interface PersonalAgentProcessStore {", "sha": "a7bd5c1f8683" }],
