@@ -866,8 +866,18 @@ async function runChatCommand(
   // is reused as-is — no new memory primitive.
   // `graph: true`: associative recall over the same governed records (see the TUI controller for the
   // rationale). Non-TUI chat is the same product surface and must not have a weaker memory.
+  const resolvedChatMemoryPath = resolveMemoryStorePath(args, workspaceRoot);
+  if (io.memory === undefined) {
+    const { ensureMemoryStoreMigrated } = await import("./user-data-migration.js");
+    await ensureMemoryStoreMigrated(resolvedChatMemoryPath, {
+      env: io.env ?? process.env,
+      notice: (line) => {
+        process.stderr.write(`${line}\n`);
+      }
+    });
+  }
   const memory: MemoryStore = withKnownCredentialMemoryWrites(
-    io.memory ?? new FileMemoryStore(resolveMemoryStorePath(args, workspaceRoot), { graph: true }),
+    io.memory ?? new FileMemoryStore(resolvedChatMemoryPath, { graph: true }),
     io.env ?? process.env
   );
   sharedSocietyBrain = openSocietyBrain(args, { workspaceRoot, env: io.env ?? process.env });

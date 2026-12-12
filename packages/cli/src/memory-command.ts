@@ -22,6 +22,7 @@ import {
 } from "./memory-dream-usage.js";
 import { operationalLessonStats, renderExpiredPurge, renderLessonStats } from "./memory-lessons-report.js";
 import { memoryPortableCommand } from "./memory-portable-command.js";
+import { ensureMemoryStoreMigrated, needsPlaintextMemoryMigration } from "./user-data-migration.js";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import {
@@ -166,6 +167,18 @@ export async function memoryCommand(args: string[], io: MemoryCommandIo = { stdo
   if (!command || command === "help" || command === "--help") {
     printMemoryHelp(io);
     return 0;
+  }
+
+  if (command !== "key" && command !== "keys" && !commandArgs.includes("--help") && !commandArgs.includes("-h")) {
+    const targetStore = storePathFromArgs(commandArgs);
+    if (needsPlaintextMemoryMigration(targetStore, process.env)) {
+      await ensureMemoryStoreMigrated(targetStore, {
+        env: process.env,
+        notice: (line) => {
+          process.stderr.write(`${line}\n`);
+        }
+      });
+    }
   }
 
   if (command === "put") {
