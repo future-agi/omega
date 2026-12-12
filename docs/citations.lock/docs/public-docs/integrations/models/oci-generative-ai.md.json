@@ -14,8 +14,8 @@
       "packages/core/src/models.ts:6978-7026": [{ "text": "* `false`, and `true` turns it on there; a schema whose root is not an object is not sent on them and", "sha": "c6743b7ea26d" }],
       "packages/core/src/models.ts:7040-7042": [{ "text": "* env var. Called directly, a bare `model` (no `vendor:`) means OpenAI. `runAgent` infers a provider", "sha": "9790fe327f99" }],
       "packages/core/src/models.ts:7071-7083": [{ "text": "return /^(off|0|false)$/i.test(env.OMEGA_MODEL_RETRY?.trim() ?? \"\");", "sha": "878a852b92e3" }],
-      "packages/core/src/models.ts:9757-9761": [{ "text": "", "sha": "13cf30c58c60" }],
-      "packages/core/src/models.ts:9881-9903": [{ "text": "vendor: string,", "sha": "953cc08b5db7" }]
+      "packages/core/src/models.ts:9762-9766": [{ "text": "function functionCallKey(value: JsonObject): string {", "sha": "aed7c6ae7f11" }],
+      "packages/core/src/models.ts:9886-9908": [{ "text": "let entry = findModelsDevProvider(vendor);", "sha": "659f7065b2ff" }]
     }
   }
 }

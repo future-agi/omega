@@ -173,7 +173,7 @@ For a dropped summary that line is `[Earlier conversation summary — reference 
 
 <details><summary>Source</summary>
 
-The percentage: `packages/cli/src/chat/auto-compaction.ts:44-61`, `packages/cli/src/chat-command.ts:2533-2534`, `packages/cli/src/chat/tui/context-ledger.ts:143-144`, `packages/core/src/context-budget.ts:38-51`. Dropped history and its note: `packages/core/src/runtime-context-manager.ts:1002-1048`, `packages/core/src/context-view-window.ts:49-66`, `packages/core/src/context-dropped-digest.ts:23`.
+The percentage: `packages/cli/src/chat/auto-compaction.ts:44-61`, `packages/cli/src/chat-command.ts:2543-2544`, `packages/cli/src/chat/tui/context-ledger.ts:143-144`, `packages/core/src/context-budget.ts:38-51`. Dropped history and its note: `packages/core/src/runtime-context-manager.ts:1002-1048`, `packages/core/src/context-view-window.ts:49-66`, `packages/core/src/context-dropped-digest.ts:23`.
 
 </details>
 

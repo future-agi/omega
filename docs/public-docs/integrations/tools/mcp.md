@@ -505,7 +505,7 @@ Neither path reads project-scope servers. Empty `env` values and `authTokenEnv` 
 
 <details><summary>Source</summary>
 
-The loader and the connection (`packages/core/src/mcp-config.ts:61-252`); `omega run` and `omega worker` (`packages/cli/src/run-mcp.ts:16-194`, `packages/cli/src/cli-main.ts:1461`, `packages/cli/src/cli-main.ts:5745`). The `--no-mcp` warning: `packages/cli/src/run-mcp.ts:361-376`, printed at `packages/cli/src/cli-main.ts:1477`; the worker's error: `packages/cli/src/run-mcp.ts:183-186`.
+The loader and the connection (`packages/core/src/mcp-config.ts:61-252`); `omega run` and `omega worker` (`packages/cli/src/run-mcp.ts:16-194`, `packages/cli/src/cli-main.ts:1482`, `packages/cli/src/cli-main.ts:5766`). The `--no-mcp` warning: `packages/cli/src/run-mcp.ts:361-376`, printed at `packages/cli/src/cli-main.ts:1498`; the worker's error: `packages/cli/src/run-mcp.ts:183-186`.
 
 </details>
 

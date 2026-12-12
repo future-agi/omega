@@ -3,7 +3,7 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/chat/sessions-and-context.md": {
-      "packages/cli/src/chat-command.ts:2533-2534": [{ "text": "...(turnTokens !== undefined ? { tokens: turnTokens } : {}),", "sha": "6be8f075d385" }],
+      "packages/cli/src/chat-command.ts:2543-2544": [{ "text": "...(turnTokens !== undefined ? { tokens: turnTokens } : {}),", "sha": "6be8f075d385" }],
       "packages/cli/src/chat-command.ts:534-544": [{ "text": "const promptArgument = chatPromptArgument(args);", "sha": "9a67f27945af" }, { "text": "const promptArgument = chatPromptArgument(args);", "sha": "9a67f27945af" }],
       "packages/cli/src/chat-command.ts:626-627": [{ "text": "keylessFallback", "sha": "7be7d2f8892d" }],
       "packages/cli/src/chat/auto-compaction.ts:44-61": [{ "text": "evaluate(pressure: AutoCompactionPressure, isOptedIn: () => boolean): AutoCompactionAction | undefined {", "sha": "6d598702d016" }],

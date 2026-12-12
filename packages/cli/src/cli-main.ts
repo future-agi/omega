@@ -906,6 +906,8 @@ export async function main(args = process.argv.slice(2)): Promise<void> {
     command === "schema" ||
     command === "completion" ||
     command === "completions" ||
+    command === "doctor" ||
+    command === "mcp" ||
     (command === "memory" && (args[1] === "key" || args[1] === "keys"));
   if (!skipAutoMigration) {
     const { ensureOmegaUserDataMigrated } = await import("./user-data-migration.js");

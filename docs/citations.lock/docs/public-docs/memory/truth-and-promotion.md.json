@@ -3,9 +3,9 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/memory/truth-and-promotion.md": {
-      "packages/cli/src/memory-command.ts:241": [{ "text": "return memoryDreamCommand(commandArgs, io);", "sha": "15956ae30a17" }],
-      "packages/cli/src/memory-command.ts:783-796": [{ "text": "const links = await store.listLinks();", "sha": "28c9c6d6e4c4" }],
-      "packages/cli/src/memory-command.ts:798-817": [{ "text": "if (requestsHelp(args) || args[0] === \"help\") {", "sha": "cf7cec7b0314" }],
+      "packages/cli/src/memory-command.ts:254": [{ "text": "return memoryDreamCommand(commandArgs, io);", "sha": "15956ae30a17" }],
+      "packages/cli/src/memory-command.ts:796-809": [{ "text": "const links = await store.listLinks();", "sha": "28c9c6d6e4c4" }],
+      "packages/cli/src/memory-command.ts:811-830": [{ "text": "if (requestsHelp(args) || args[0] === \"help\") {", "sha": "cf7cec7b0314" }],
       "packages/cli/src/memory-put-provenance.ts:84-91": [{ "text": "* store's write gate ran). Nothing else is asserted, because nothing else is known.", "sha": "30a18cf4b03c" }],
       "packages/core/src/harness-os/promotion/internal.ts:72-74": [{ "text": "export function dispositionToSeverity(disposition: GroundTruthInsufficientDisposition | undefined): PromotionPolicyViolationSeverity {", "sha": "59ab8c84ee50" }],
       "packages/core/src/harness-os/promotion/internal.ts:76-83": [{ "text": "export function resolveProducerId(input: PromotionPolicyInput): string | undefined {", "sha": "ff58da522e09" }],

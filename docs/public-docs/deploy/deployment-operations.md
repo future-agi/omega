@@ -69,7 +69,7 @@ In Studio, the header's **Stop or resume** button opens a sheet that reads wheth
 
 <details><summary>Source</summary>
 
-`packages/studio-ui/src/app/DeployPanels.tsx:1-3`, `packages/studio-ui/src/app/DeployAction.tsx:47-48`, `packages/cli/src/deploy-command.ts:593-596`, `packages/cli/src/cli-main.ts:9646`, `packages/cli/src/cli-main.ts:9670`.
+`packages/studio-ui/src/app/DeployPanels.tsx:1-3`, `packages/studio-ui/src/app/DeployAction.tsx:47-48`, `packages/cli/src/deploy-command.ts:593-596`, `packages/cli/src/cli-main.ts:9667`, `packages/cli/src/cli-main.ts:9691`.
 
 </details>
 

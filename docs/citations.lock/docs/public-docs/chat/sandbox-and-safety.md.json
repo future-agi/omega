@@ -3,7 +3,7 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/chat/sandbox-and-safety.md": {
-      "packages/cli/src/chat-command.ts:1380-1384": [{ "text": "", "sha": "103c3563999c" }],
+      "packages/cli/src/chat-command.ts:1390-1394": [{ "text": "", "sha": "103c3563999c" }],
       "packages/cli/src/chat-command.ts:476-488": [{ "text": "// prompts still reach the operator without getting mixed into event records.", "sha": "8231dddb0c5f" }],
       "packages/cli/src/chat/approval-gate.ts:1008-1016": [{ "text": "// The sandbox's own verdict comes first: a refusal is final (the sandbox would refuse it at run time", "sha": "8abe20bf09ce" }],
       "packages/cli/src/chat/approval-gate.ts:1416-1433": [{ "text": "/**", "sha": "c2046f279895" }],

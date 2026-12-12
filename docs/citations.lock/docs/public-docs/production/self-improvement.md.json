@@ -4,11 +4,11 @@
   "docs": {
     "docs/public-docs/production/self-improvement.md": {
       "packages/cli/src/chat/help-text.ts:55": [{ "text": "...helpOption(\"--forge-tools\", \"Write/test tools for trusted tasks; saved for next time. Calls ask, reduced too (full access approves); subprocesses lack host env but use files/network.\"),", "sha": "9234b84d098a" }],
-      "packages/cli/src/cli-main.ts:10342-10344": [{ "text": "Optional native code-worker attempt timeout in milliseconds.", "sha": "5037b902b3d3" }],
-      "packages/cli/src/cli-main.ts:1182-1190": [{ "text": "process.exitCode = await gatewayLoginCommand(args.slice(1), {", "sha": "2540bd9bbb63" }],
-      "packages/cli/src/cli-main.ts:6582-6617": [{ "text": "return parseEvalSuite(JSON.parse(await readFile(filePath, \"utf8\")));", "sha": "b6f8f4d60c0b" }],
-      "packages/cli/src/cli-main.ts:6908-6945": [{ "text": "if (command === \"repair-snapshot-get\") {", "sha": "6f3c371da790" }],
-      "packages/cli/src/cli-main.ts:9862-9867": [{ "text": "omega portable replay --spec portable-replay.json [--out .omega/portable-replay.json] [--require-proof-receipt-equality] [--allow-single-family] [--check] [--json]", "sha": "3c437bbcf42d" }],
+      "packages/cli/src/cli-main.ts:10363-10365": [{ "text": "Optional native code-worker attempt timeout in milliseconds.", "sha": "5037b902b3d3" }],
+      "packages/cli/src/cli-main.ts:1203-1211": [{ "text": "process.exitCode = await gatewayLoginCommand(args.slice(1), {", "sha": "2540bd9bbb63" }],
+      "packages/cli/src/cli-main.ts:6603-6638": [{ "text": "return parseEvalSuite(JSON.parse(await readFile(filePath, \"utf8\")));", "sha": "b6f8f4d60c0b" }],
+      "packages/cli/src/cli-main.ts:6929-6966": [{ "text": "if (command === \"repair-snapshot-get\") {", "sha": "6f3c371da790" }],
+      "packages/cli/src/cli-main.ts:9883-9888": [{ "text": "omega portable replay --spec portable-replay.json [--out .omega/portable-replay.json] [--require-proof-receipt-equality] [--allow-single-family] [--check] [--json]", "sha": "3c437bbcf42d" }],
       "packages/cli/src/learn-command.ts:151-193": [{ "text": "async function readResultsFile(filePath: string, io: LearnCommandIo): Promise<Record<string, OmegaHoldoutResult> | undefined> {", "sha": "c8b0322a7133" }],
       "packages/cli/src/learn-command.ts:242-266": [{ "text": "/**", "sha": "249e7dad61f0" }],
       "packages/cli/src/learn-command.ts:42-65": [{ "text": "if (command === \"gate\") {", "sha": "ff2ed4c8b5bd" }],

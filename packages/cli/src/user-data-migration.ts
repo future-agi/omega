@@ -316,6 +316,10 @@ function migrateConfigJsonFile(
     rawObj.chat !== null &&
     typeof rawObj.chat === "object" &&
     !Array.isArray(rawObj.chat);
+  const topKeys = Object.keys(rawObj);
+  if (!nested && (topKeys.length === 0 || topKeys.every((k) => k === "mcp"))) {
+    return { status: "skipped", reason: "no-chat-config" };
+  }
   const target = nested ? (rawObj.chat as Record<string, unknown>) : rawObj;
   const outcome = applyConfigMigrations(target);
   if (!outcome.changed) {
@@ -607,8 +611,8 @@ export async function ensureOmegaUserDataMigrated(
     }
   }
 
-  // Stamp state-version.json only when omegaHome already existed or a migration wrote into it.
-  if (homeExists || items.length > 0) {
+  // Stamp state-version.json only when at least one file was actually migrated.
+  if (items.length > 0) {
     try {
       writeStateVersionReceipt(omegaHome, now, items.length, backupSession.dir);
     } catch {

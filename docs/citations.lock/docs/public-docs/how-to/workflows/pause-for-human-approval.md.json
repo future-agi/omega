@@ -3,11 +3,11 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/how-to/workflows/pause-for-human-approval.md": {
-      "packages/cli/src/cli-main.ts:4860-5018": [{ "text": "function delegatedWorkMailboxStorePath(args: string[]): string {", "sha": "a92aca39efe4" }],
-      "packages/cli/src/cli-main.ts:4926-4936": [{ "text": "if (input.json) {", "sha": "d21df65a0872" }],
-      "packages/cli/src/cli-main.ts:4975-4990": [{ "text": "return;", "sha": "505d18cd51f4" }],
-      "packages/cli/src/cli-main.ts:7504-7513": [{ "text": "providerId: provider.id,", "sha": "183a779127b9" }],
-      "packages/cli/src/cli-main.ts:9109-9112": [{ "text": "if (comparePath === undefined) {", "sha": "a6c539d581b2" }],
+      "packages/cli/src/cli-main.ts:4881-5039": [{ "text": "function delegatedWorkMailboxStorePath(args: string[]): string {", "sha": "a92aca39efe4" }],
+      "packages/cli/src/cli-main.ts:4947-4957": [{ "text": "if (input.json) {", "sha": "d21df65a0872" }],
+      "packages/cli/src/cli-main.ts:4996-5011": [{ "text": "return;", "sha": "505d18cd51f4" }],
+      "packages/cli/src/cli-main.ts:7525-7534": [{ "text": "providerId: provider.id,", "sha": "183a779127b9" }],
+      "packages/cli/src/cli-main.ts:9130-9133": [{ "text": "if (comparePath === undefined) {", "sha": "a6c539d581b2" }],
       "packages/cli/src/workflow-run-store-path.ts:14": [{ "text": "export const DEFAULT_WORKFLOW_RUN_STORE_PATH = \".omega/workflow-runs.json\";", "sha": "d9627d910f29" }],
       "packages/core/src/framework.ts:3244-3245": [{ "text": "id: options.id ?? slugId(options.name),", "sha": "86f330c53c02" }],
       "packages/core/src/workflow-runs.ts:408-517": [{ "text": "/**", "sha": "429ec8f5cc28" }],
