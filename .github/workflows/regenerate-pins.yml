@@ -61,11 +61,11 @@ jobs:
           persist-credentials: false
 
       # The setup of version-policy.yml's api-reports job, so the reports are built as that gate builds them.
-      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           version: 10.12.1
 
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 22
           # No dependency cache, as in version-policy.yml: a run on any ref must never restore a cache another
@@ -149,7 +149,7 @@ jobs:
       - name: Set up Python for the API reference extractor
         id: reference-python
         if: ${{ !cancelled() }}
-        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.14"
           update-environment: false
@@ -286,7 +286,7 @@ jobs:
       # Only after the step above removed every patch whose step failed.
       - name: Upload the patches
         if: ${{ !cancelled() && steps.prune.outcome == 'success' }}
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: regenerated-pins
           path: ${{ runner.temp }}/regenerated-pins/
@@ -311,11 +311,11 @@ jobs:
           persist-credentials: false
           fetch-depth: 0 # output-of wrappers may inspect the checkout's git history
 
-      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           version: 10.12.1
 
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: "22 >=22.15.0"
           # No dependency cache: a run on any ref must never restore a cache another ref wrote (zizmor
@@ -334,7 +334,7 @@ jobs:
       - name: Install Playwright Chromium
         run: pnpm --filter @omega/browser-tools-provider exec playwright install --with-deps chromium
 
-      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
 
@@ -423,7 +423,7 @@ jobs:
 
       - name: Upload the patch
         if: ${{ !cancelled() && steps.docs-outputs-readme.outcome == 'success' }}
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: regenerated-docs-outputs
           path: ${{ runner.temp }}/regenerated-docs-outputs/
@@ -446,11 +446,11 @@ jobs:
           persist-credentials: false
           fetch-depth: 0 # as ci.yml's hub job
 
-      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           version: 10.12.1
 
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: "22 >=22.15.0"
           # No dependency cache, as in the jobs above (zizmor cache-poisoning); it changes only the install time.
@@ -592,7 +592,7 @@ jobs:
 
       - name: Upload the patch
         if: ${{ !cancelled() && steps.hub-casts-readme.outcome == 'success' }}
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: regenerated-hub-casts
           path: ${{ runner.temp }}/regenerated-hub-casts/
