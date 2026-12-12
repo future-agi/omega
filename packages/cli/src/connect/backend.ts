@@ -31,6 +31,8 @@ import { synchronizeReusedCredential } from "./reuse-sync.js";
 import { retryDelayMs } from "../chat/retry-policy.js";
 import { catalogBackedRegistry } from "../providers/catalog-registry.js";
 import { withRouteIdentity } from "../providers/resolve-selection.js";
+import { OmegaProviderStore } from "../providers/provider-store.js";
+import { loadAuthKeyring } from "../auth/keyring.js";
 import {
   API_KEY_ENV,
   CONNECT_VENDORS,
@@ -944,6 +946,61 @@ export async function resolveConnectBackend(
   // the working runtime-set sources (the audited defect this order fixes).
   if (stored !== undefined) {
     return credentialResolution(stored, "store");
+  }
+
+  // Tier 4b: an account stored via `omega providers add <vendor>` in providers.json (v2 provider store)
+  // or `omega login --provider <vendor>` in auth.json, so `--backend <vendor>` agrees with `--model vendor/id`.
+  try {
+    const providerStore = new OmegaProviderStore({ env, ...(options.store !== undefined ? { dir: store.dir } : {}) });
+    const accounts = await providerStore.accountsFor(vendor);
+    for (const account of accounts) {
+      if (account.status === "revoked" || account.provenance === "connect-v1") continue;
+      const material = await providerStore.resolveSecret(account.id);
+      if (material?.kind === "api-key") {
+        const rawKey = material.secret.reveal().trim();
+        if (rawKey.length > 0) {
+          const credential: ConnectCredential = {
+            vendor,
+            authMode: "apiKey",
+            secret: new RedactedSecret(rawKey, `${vendor}-providers-v2`),
+            source: "manual"
+          };
+          return credentialResolution(credential, "store");
+        }
+      }
+      if (material?.kind === "oauth") {
+        const rawAccess = material.access.reveal().trim();
+        if (rawAccess.length > 0) {
+          const credential: ConnectCredential = {
+            vendor,
+            authMode: "oauth",
+            secret: new RedactedSecret(rawAccess, `${vendor}-providers-v2-oauth`),
+            source: "login",
+            ...(material.expiresAt !== undefined ? { expiresAt: material.expiresAt } : {})
+          };
+          return credentialResolution(credential, "store");
+        }
+      }
+    }
+  } catch {
+    // Best-effort fallback; continue to keyring / local / refusal.
+  }
+
+  try {
+    const keyring = loadAuthKeyring(env);
+    const entry = keyring.providers[vendor as keyof typeof keyring.providers];
+    const token = entry?.accessToken?.trim();
+    if (token && token.length > 0) {
+      const credential: ConnectCredential = {
+        vendor,
+        authMode: entry?.authMethod?.includes("oauth") ? "oauth" : "apiKey",
+        secret: new RedactedSecret(token, `${vendor}-auth-keyring`),
+        source: "login"
+      };
+      return credentialResolution(credential, "store");
+    }
+  } catch {
+    // Best-effort fallback.
   }
 
   // Tier 5 — LOCAL keyless server (Ollama / LM Studio): no key is required. Resolve with a placeholder token

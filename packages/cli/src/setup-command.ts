@@ -15,7 +15,7 @@ import {
 } from "./connect/backend.js";
 import { API_KEY_VENDORS, LOCAL_SERVER_VENDORS, localServerLine, localServerVendorsText } from "./connect/vendor-argument.js";
 import { localServerNextStep, setupProviderFlag, setupProviderRefusal, setupVendorWithoutTerminal, writeSetupProviderRefusal } from "./connect/setup-provider-flag.js";
-import { authCommand, readLine, closeInteractivePrompt, type AuthCommandIo } from "./auth-command.js";
+import { authCommand, readLine, closeInteractivePrompt, PromptInterruptedError, type AuthCommandIo } from "./auth-command.js";
 import { replaceUnusedClaudeTokenWithApiKey } from "./auth-claude-routes.js";
 import {
   loadChatConfig,
@@ -211,6 +211,12 @@ export async function setupCommand(args: readonly string[], io: AuthCommandIo): 
     }
     writeOut(io, formatSetupChatOnboardingReceipt(receipt));
     return 0;
+  } catch (error) {
+    if (error instanceof PromptInterruptedError) {
+      writeOut(io, "Cancelled; nothing stored.\n");
+      return error.signal === "SIGINT" ? 130 : 1;
+    }
+    throw error;
   } finally {
     if (io.prompt === undefined) {
       closeInteractivePrompt();

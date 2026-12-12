@@ -778,7 +778,7 @@ export class OmegaSpendBudgetLedger {
    */
   private evaluate(provider: ModelProvider, request: ModelRequest):
     | { readonly refused: OmegaSpendBudgetDecision }
-    | { readonly inputTokens: number; readonly maxOutputTokens: number; readonly price: OmegaModelPrice } {
+    | { readonly inputTokens: number; readonly maxOutputTokens: number; readonly price: OmegaModelPrice; readonly priced: boolean } {
     // Capability refusals (fail closed, deliberately): the provider lacks a declaration a hard budget
     // needs. They name that declaration and carry no limit or projection, because none was evaluated.
     if (provider.honorsMaxOutputTokens !== true) {
@@ -821,6 +821,7 @@ export class OmegaSpendBudgetLedger {
         ? { ...decision, reason: MEMORY_SELECTOR_BUDGET_UNCHECKABLE } : decision };
     }
     const price = resolvedPrice ?? FREE_MODEL_PRICE;
+    const priced = resolvedPrice !== undefined;
     const unavailable = addSpend(this.committed, this.reservedSnapshot());
     const outputBounds: number[] = [requestOutputAllowance(request, this.policy, provider)];
     if (this.policy.maxRunTokens !== undefined) {
@@ -863,7 +864,7 @@ export class OmegaSpendBudgetLedger {
         reason: `Physical attempt on ${provider.id} has no valid positive output-token reservation.`
       } };
     }
-    return { inputTokens, maxOutputTokens, price };
+    return { inputTokens, maxOutputTokens, price, priced };
   }
 
   /** True when the budget would admit this physical call now; nothing is reserved or emitted. An unpriceable or invalid call is not admitted. Private: the runtime reads it by name, so the public API stays as it was. */
@@ -883,13 +884,13 @@ export class OmegaSpendBudgetLedger {
   async reserve(provider: ModelProvider, request: ModelRequest): Promise<OmegaSpendReservation> {
     const evaluation = this.evaluate(provider, request);
     if ("refused" in evaluation) return this.block(provider.id, evaluation.refused);
-    const { inputTokens, maxOutputTokens, price } = evaluation;
-    const reservedUsd = priceReservationUsd(inputTokens, maxOutputTokens, price, provider.cacheWriteTtl);
+    const { inputTokens, maxOutputTokens, price, priced } = evaluation;
+    const reservedUsd = priced ? priceReservationUsd(inputTokens, maxOutputTokens, price, provider.cacheWriteTtl) : 0;
     const estimate: OmegaSpendEstimate = {
       inputTokens,
       reservedOutputTokens: maxOutputTokens,
       totalTokens: inputTokens + maxOutputTokens,
-      usd: reservedUsd
+      ...(priced ? { usd: reservedUsd } : {})
     };
     const reservation: OmegaSpendReservation = {
       id: `${this.id}:attempt:${++this.sequence}`,

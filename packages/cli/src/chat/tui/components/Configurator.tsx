@@ -47,6 +47,8 @@ export interface ConfiguratorProps extends WithTheme {
   readonly onCommit: (name: string) => void;
   /** Fired on Esc: restore the value active at open (the App re-applies the snapshotted `currentName`). */
   readonly onCancel: () => void;
+  /** Optional visible row cap so tall option lists scroll cleanly on compact (e.g. 80x24) terminals. */
+  readonly maxRows?: number;
 }
 
 /** The row index the overlay opens on: the current value, or 0 when it is not in the list (pure). */
@@ -58,7 +60,7 @@ export function configuratorInitialIndex(
   return i >= 0 ? i : 0;
 }
 
-export function Configurator({ theme, title, options, currentName, onPreview, onCommit, onCancel }: ConfiguratorProps) {
+export function Configurator({ theme, title, options, currentName, onPreview, onCommit, onCancel, maxRows }: ConfiguratorProps) {
   const [sel, setSel] = useState(() => configuratorInitialIndex(options, currentName));
 
   useInput((ch, key) => {
@@ -84,12 +86,23 @@ export function Configurator({ theme, title, options, currentName, onPreview, on
     }
   });
 
+  const windowSize = maxRows !== undefined && maxRows > 0 && options.length > maxRows ? maxRows : options.length;
+  const maxStart = Math.max(0, options.length - windowSize);
+  const start = windowSize < options.length
+    ? Math.min(maxStart, Math.max(0, sel - Math.floor(windowSize / 2)))
+    : 0;
+  const visible = options.slice(start, start + windowSize);
+  const above = start;
+  const below = Math.max(0, options.length - (start + visible.length));
+
   return (
     <Box borderStyle="round" borderColor={theme.glow} backgroundColor={theme.panel} flexDirection="column" paddingX={1}>
       <Text bold color={theme.accent}>{title}</Text>
       <Text color={theme.muted}>{"live preview — arrow to try each · esc keeps the one you started with"}</Text>
       <Box flexDirection="column" marginTop={1}>
-        {options.map((opt, i) => {
+        {above > 0 ? <Text color={theme.dim}>{`  ↑ ${above} more above`}</Text> : null}
+        {visible.map((opt, offset) => {
+          const i = start + offset;
           const active = sel === i;
           const isCurrent = opt.name === currentName;
           return (
@@ -112,6 +125,7 @@ export function Configurator({ theme, title, options, currentName, onPreview, on
             </Text>
           );
         })}
+        {below > 0 ? <Text color={theme.dim}>{`  ↓ ${below} more below`}</Text> : null}
       </Box>
       <Box marginTop={1}>
         <Text color={theme.dim}>{"↑/↓ preview · 1-9 quick · enter keep · esc restore"}</Text>

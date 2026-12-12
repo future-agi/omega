@@ -423,7 +423,7 @@ async function check(input: {
   const credential = `credential=${resolution.credentialSource}${account}`;
   const checkable = isLiveCheckRoute(route.providerId, route.endpointId);
   if (live && !checkable) {
-    input.warn(`--live checks anthropic and openai keys on their api endpoints; ${maskEchoedSpan(`${route.providerId}/${route.endpointId}`)} is not one of them. Without --live, check resolves the key and sends nothing.`);
+    input.warn(`--live checks anthropic, openai, and openrouter keys on their api endpoints; ${maskEchoedSpan(`${route.providerId}/${route.endpointId}`)} is not one of them. Without --live, check resolves the key and sends nothing.`);
     return 1;
   }
   if (!live) {
@@ -441,7 +441,9 @@ async function check(input: {
     ? (checkEnv.ANTHROPIC_BASE_URL?.trim() || undefined)
     : vendor === "openai"
       ? (checkEnv.OPENAI_BASE_URL?.trim() || undefined)
-      : undefined;
+      : vendor === "openrouter"
+        ? (checkEnv.OPENROUTER_BASE_URL?.trim() || undefined)
+        : undefined;
   const target = {
     label: `${route.providerId}/${route.endpointId}`,
     baseUrl: envBaseOverride ?? (resolution.route.endpoint.baseUrl as unknown),

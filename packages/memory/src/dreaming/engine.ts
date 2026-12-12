@@ -1469,8 +1469,27 @@ export class DreamingEngine {
           byTopic.set(topic, bucket);
         }
 
-        for (const [topic, members] of [...byTopic.entries()].sort(([a], [b]) => (a < b ? -1 : 1))) {
+        const contestedRecordIds = new Set<string>(
+          flaggedConflicts.flatMap((conflict) => [conflict.recordAId, conflict.recordBId])
+        );
+        for (const [topic, rawMembers] of [...byTopic.entries()].sort(([a], [b]) => (a < b ? -1 : 1))) {
           if (p3Capped) break;
+          // Never promote unresolved contradicting facts into a merged procedural lesson.
+          const members = rawMembers.filter((record) => {
+            if (contestedRecordIds.has(record.id)) return false;
+            try {
+              const env = readBitemporalEnvelope(record.metadata);
+              if (env?.supersededBy !== undefined || env?.invalidatedAt !== undefined) return false;
+            } catch {
+              // ignore malformed envelope
+            }
+            return true;
+          });
+          if (members.length < 2) continue;
+          const plainContradictions = detectPlainLanguageContradictions(members);
+          if (plainContradictions.some((finding) => finding.kind === "contradiction")) {
+            continue;
+          }
           const distinctSessions = [...new Set(members.map(sessionOfRecord).filter((s): s is string => s !== undefined))].sort();
           if (distinctSessions.length < minSessions) continue;
 

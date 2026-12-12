@@ -40,7 +40,7 @@ describe("trust inventory: what a folder brings", () => {
     expect(byKind.mcpServers?.items).toEqual(["repo-db", "docs-search"]);
     expect(byKind.mcpServers?.note).toMatch(/user config/);
     expect(byKind.hooks?.items).toEqual([]);
-    expect(byKind.hooks?.note).toBe("Omega reads no hooks from a folder");
+    expect(byKind.hooks?.note).toBe("no workspace hooks configured in .omega/hooks.json");
     expect(byKind.approvalSettings?.items).toEqual([".omega/approval-rules.json (1 rule)", ".omega/chat.config.json preactionDeny"]);
     expect(byKind.approvalSettings?.note).toMatch(/fail verification on this machine/);
     expect(inventory.total).toBe(3 + 4 + 2 + 0 + 2);
@@ -76,7 +76,7 @@ describe("trust inventory: what a folder brings", () => {
     const wide = directoryTrustInventoryLines(inventory);
     expect(wide[0]).toBe("Loads from this folder (11 items):");
     expect(wide).toContain("  instruction files (3): AGENTS.md, CLAUDE.md, .github/copilot-instructions.md");
-    expect(wide).toContain("  hooks (0): none · Omega reads no hooks from a folder");
+    expect(wide).toContain("  hooks (0): none · no workspace hooks configured in .omega/hooks.json");
     expect(wide.find((line) => line.startsWith("  MCP servers (2): repo-db, docs-search"))).toBeDefined();
     for (const width of [80, 60, 40]) {
       const lines = directoryTrustInventoryLines(inventory, { width });

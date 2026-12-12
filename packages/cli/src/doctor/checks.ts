@@ -10,6 +10,7 @@
  * the side effect lives in fixes.ts so the checks stay unit-testable with no I/O.
  */
 import { CONNECT_VENDORS, VENDOR_PROFILES, vendorForBackend } from "../connect/backend.js";
+import { parseLifecycleHooksConfig } from "../chat/lifecycle-hooks.js";
 
 export type DoctorStatus = "ok" | "warn" | "fail";
 export type DoctorGroup = "core" | "model" | "mcp" | "project";
@@ -499,16 +500,20 @@ export function checkProjectHooksConfig(file: DoctorJsonFile): DoctorCheckResult
       measured: `unreadable: ${(file.parseError ?? "not a JSON object").slice(0, 80)} — lifecycle hooks are being ignored`
     };
   }
-  const hooksField = file.parsed["hooks"];
-  const count = Array.isArray(hooksField)
-    ? hooksField.length
-    : hooksField !== null && typeof hooksField === "object"
-      ? Object.keys(hooksField as Record<string, unknown>).length
-      : Object.keys(file.parsed).length;
+  const validated = parseLifecycleHooksConfig(file.parsed);
+  if (!validated.ok) {
+    const firstErr = validated.errors[0] ?? "invalid lifecycle hooks schema";
+    return {
+      ...base,
+      status: "fail",
+      measured: `invalid (${validated.errors.length} error${validated.errors.length === 1 ? "" : "s"}): ${firstErr} — ALL workspace hooks in .omega/hooks.json are ignored until fixed`
+    };
+  }
+  const count = validated.totalHooks;
   return {
     ...base,
     status: "ok",
-    measured: `${count} hook ${count === 1 ? "entry" : "entries"} configured`
+    measured: `${count} hook ${count === 1 ? "entry" : "entries"} configured and valid`
   };
 }
 

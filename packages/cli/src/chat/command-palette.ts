@@ -138,7 +138,7 @@ export const CHAT_COMMAND_PALETTE: ReadonlyArray<readonly [name: string, descrip
   // local scheduler), but it was absent from this palette and listed as discovery-hidden, so
   // `/help schedule` and `/help remind` found nothing. Keywords: schedule, remind, later, repeat.
   ["/schedule", "run a prompt later, on a repeat, or as a reminder — /schedule in 5m <prompt> · every 1h <prompt> · at <iso> <prompt> · list · cancel <id>"],
-  ["/clear", "clear chat context; use /cls or /clear screen for screen-only clearing"],
+  ["/clear", "clear the view; the conversation continues — /clear context starts a fresh one"],
   ["/undo", "revert the agent's most recent file edit this session"],
   ["/redo", "re-apply the most recently undone edit"],
   ["/tools", "what I can do — governed tools + risk (built-in + MCP)"],

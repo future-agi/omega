@@ -809,6 +809,15 @@ jobs:
           node scripts/release/build-release.mjs --out "$RUNNER_TEMP/release-dry-run"
           node scripts/release/release-installer-proof.mjs --release "$RUNNER_TEMP/release-dry-run" --bundle packages/cli/dist-bundle --work "$RUNNER_TEMP/release-installer-proof" --receipt "$RUNNER_TEMP/release-installer-proof.json"
 
+      - name: Clean-HOME CLI smoke test (--version and init)
+        run: |
+          CLEAN_HOME="$(mktemp -d)"
+          CLEAN_PROJ="$(mktemp -d)"
+          trap 'rm -rf "$CLEAN_HOME" "$CLEAN_PROJ"' EXIT
+          BIN="$PWD/packages/cli/dist-bundle/omega-launch.cjs"
+          HOME="$CLEAN_HOME" OMEGA_HOME="$CLEAN_HOME/.omega" node "$BIN" --version
+          (cd "$CLEAN_PROJ" && HOME="$CLEAN_HOME" OMEGA_HOME="$CLEAN_HOME/.omega" node "$BIN" init smoke-agent --model echo --json)
+
       - name: Smoke-test packed CLI deploying studio.mdx Tab 1 project to local Docker
         run: |
           node scripts/release/studio-tab1-docker-smoke.mjs --release "$RUNNER_TEMP/release-dry-run" --bundle packages/cli/dist-bundle --work "$RUNNER_TEMP/studio-tab1-smoke"

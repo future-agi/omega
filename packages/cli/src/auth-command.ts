@@ -11,7 +11,9 @@ import {
   type ConnectVendor
 } from "./connect/store.js";
 import { CONNECT_VENDORS, defaultModelForVendor, resolveConnectBackend, vendorEnvApiKey, vendorForBackend } from "./connect/backend.js";
-import { persistDefaultUserChatBackend } from "./chat/config.js";
+import { persistDefaultUserChatBackend, repairDefaultUserChatBackendOnLogout } from "./chat/config.js";
+import { OmegaProviderStore } from "./providers/provider-store.js";
+import { normalizeProviderId, removeProviderCredential } from "./auth/keyring.js";
 import {
   CONNECT_OAUTH_PROVIDERS,
   CONNECT_OAUTH_VENDORS,
@@ -143,6 +145,16 @@ function sharedInterface(): ReturnType<typeof createInterface> {
   return sharedRl;
 }
 
+/** Thrown by {@link readLine} when the user interrupts (Ctrl-C / SIGINT) or closes stdin (Ctrl-D / EOF). */
+export class PromptInterruptedError extends Error {
+  readonly signal: "SIGINT" | "EOF";
+  constructor(signal: "SIGINT" | "EOF") {
+    super(signal === "SIGINT" ? "Prompt interrupted (SIGINT)." : "Prompt closed (EOF).");
+    this.name = "PromptInterruptedError";
+    this.signal = signal;
+  }
+}
+
 /** Real interactive line reader (masked input hides a pasted key). Reuses one shared interface. */
 export async function readLine(question: string, opts?: { readonly masked?: boolean }): Promise<string> {
   const rl = sharedInterface();
@@ -151,9 +163,37 @@ export async function readLine(question: string, opts?: { readonly masked?: bool
   // prompt synchronously, so enabling `sharedMuted` immediately afterwards keeps the prompt visible
   // while hiding every typed or pasted secret character until Enter.
   sharedMuted = false;
-  return await new Promise<string>((resolve) => {
-    rl.question(question, (answer) => {
+  return await new Promise<string>((resolve, reject) => {
+    let settled = false;
+    const cleanup = (): void => {
+      rl.off("SIGINT", onSigint);
+      rl.off("close", onClose);
+    };
+    const onSigint = (): void => {
+      if (settled) return;
+      settled = true;
       sharedMuted = false;
+      cleanup();
+      process.stdout.write("\n");
+      closeInteractivePrompt();
+      reject(new PromptInterruptedError("SIGINT"));
+    };
+    const onClose = (): void => {
+      if (settled) return;
+      settled = true;
+      sharedMuted = false;
+      cleanup();
+      process.stdout.write("\n");
+      sharedRl = undefined;
+      reject(new PromptInterruptedError("EOF"));
+    };
+    rl.once("SIGINT", onSigint);
+    rl.once("close", onClose);
+    rl.question(question, (answer) => {
+      if (settled) return;
+      settled = true;
+      sharedMuted = false;
+      cleanup();
       if (opts?.masked) {
         process.stdout.write("\n");
       }
@@ -193,13 +233,19 @@ export async function authCommand(args: readonly string[], io: AuthCommandIo): P
       return await authStatus(io, store, env, rest);
     }
     if (sub === "logout") {
-      return await authLogout(io, store, rest);
+      return await authLogout(io, store, env, rest);
     }
     if (sub === "login") {
       return await authLogin(io, store, env, rest);
     }
     writeErr(io, `Unknown auth subcommand: ${maskEchoedSpan(sub)}\n\n${authHelp()}`);
     return 1;
+  } catch (error) {
+    if (error instanceof PromptInterruptedError) {
+      writeOut(io, "Cancelled; nothing stored.\n");
+      return error.signal === "SIGINT" ? 130 : 1;
+    }
+    throw error;
   } finally {
     // Close the shared interactive interface if any prompt opened it (no-op when tests inject prompts).
     if (io.prompt === undefined) {
@@ -518,7 +564,7 @@ async function authStatus(
   return 0;
 }
 
-async function authLogout(io: AuthCommandIo, store: OmegaConnectStore, rest: readonly string[]): Promise<number> {
+async function authLogout(io: AuthCommandIo, store: OmegaConnectStore, env: NodeJS.ProcessEnv, rest: readonly string[]): Promise<number> {
   if (rest.some((arg) => arg === "--claude-token" || arg.startsWith("--claude-token="))) {
     // Only the quarantined Claude subscription token, after a typed y or --yes.
     return removeUnusedClaudeToken(claudeTokenContext(io), store, rest);
@@ -528,19 +574,51 @@ async function authLogout(io: AuthCommandIo, store: OmegaConnectStore, rest: rea
     writeErr(io, unknownVendorMessage(unknownVendorToken(rest) ?? "", "auth logout", vendorNameFlag(rest)));
     return UNKNOWN_VENDOR_EXIT_CODE;
   }
-  const stored = (await store.load()).credentials[vendor];
-  if (stored === undefined) {
+  const loaded = await store.load();
+  const stored = loaded.credentials[vendor];
+  const providerStore = new OmegaProviderStore({ env, dir: store.dir });
+  const providerAccounts = (await providerStore.accountsFor(vendor).catch(() => [])).filter((a) => a.provenance !== "connect-v1");
+  const authProviderId = normalizeProviderId(vendor);
+  let removedFromConnect = false;
+  let removedProviderAccounts = 0;
+  let removedFromKeyring = false;
+  if (stored !== undefined) {
+    if (isUnusedClaudeToken(vendor, stored.authMode)) {
+      // The quarantined Claude subscription token: asked first, exactly as `--claude-token` asks.
+      return confirmRemoveUnusedClaudeToken(claudeTokenContext(io), store, stored, rest.includes("--yes"));
+    }
+    await store.clearCredential(vendor);
+    removedFromConnect = true;
+  }
+  for (const acct of providerAccounts) {
+    if (await providerStore.removeAccount(acct.id).catch(() => false)) {
+      removedProviderAccounts += 1;
+    }
+  }
+  if (authProviderId !== undefined) {
+    removedFromKeyring = removeProviderCredential(authProviderId, env).removed;
+  }
+  if (!removedFromConnect && removedProviderAccounts === 0 && !removedFromKeyring) {
     // Nothing to remove: say so rather than report a removal that did not happen. (An env-var key
     // such as OPENAI_API_KEY is not stored here, so logout never affects it.)
     writeOut(io, `No ${vendor} credential stored; nothing removed.\n`);
     return 0;
   }
-  if (isUnusedClaudeToken(vendor, stored.authMode)) {
-    // The quarantined Claude subscription token: asked first, exactly as `--claude-token` asks.
-    return confirmRemoveUnusedClaudeToken(claudeTokenContext(io), store, stored, rest.includes("--yes"));
-  }
-  await store.clearCredential(vendor);
-  writeOut(io, `Removed ${vendor} credential from ${store.file}.\n`);
+  // Repair global default backend in config.json if it pointed at the removed vendor so other projects stay usable.
+  const remaining = await store.load();
+  const fallbackVendor = VENDORS.find((v) => v !== vendor && remaining.credentials[v] !== undefined && !isUnusedClaudeToken(v, remaining.credentials[v]!.authMode));
+  repairDefaultUserChatBackendOnLogout(
+    store.dir,
+    vendor,
+    fallbackVendor !== undefined
+      ? { backend: fallbackVendor, model: defaultModelForVendor(fallbackVendor, remaining.credentials[fallbackVendor]?.authMode) }
+      : undefined
+  );
+  const removedLocations: string[] = [];
+  if (removedFromConnect) removedLocations.push(store.file);
+  if (removedProviderAccounts > 0) removedLocations.push(`${providerStore.file} (${removedProviderAccounts} account${removedProviderAccounts === 1 ? "" : "s"})`);
+  if (removedFromKeyring) removedLocations.push("auth.json");
+  writeOut(io, `Removed ${vendor} credential from ${removedLocations.join(", ")}.\n`);
   return 0;
 }
 
@@ -601,7 +679,7 @@ async function authLogin(
     }
     key = await prompt(`Paste your ${vendor} API key (input hidden): `, { masked: true });
   }
-  return await storeApiKey(io, store, env, vendor, key, hasFlag(rest, "--yes"));
+  return await storeApiKey(io, store, env, vendor, key, hasFlag(rest, "--yes"), hasFlag(rest, "--default") || hasFlag(rest, "--set-default"));
 }
 
 /**
@@ -615,7 +693,8 @@ async function storeApiKey(
   env: NodeJS.ProcessEnv,
   vendor: ConnectVendor,
   rawKey: string,
-  yes: boolean
+  yes: boolean,
+  setDefault = false
 ): Promise<number> {
   const key = rawKey.trim();
   if (key.length === 0) {
@@ -647,7 +726,8 @@ async function storeApiKey(
   persistDefaultUserChatBackend(
     store.dir,
     vendor,
-    resolved.ok ? resolved.model : defaultModelForVendor(vendor, "apiKey")
+    resolved.ok ? resolved.model : defaultModelForVendor(vendor, "apiKey"),
+    { onlyIfUnset: !setDefault }
   );
   writeOut(io, resolved.ok ? `Backend ready: ${vendor} (${resolved.model}).\n` : `Note: ${resolved.reason}\n`);
   return 0;
@@ -901,7 +981,7 @@ async function oauthLogin(
       ...(Object.keys(meta).length > 0 ? { meta } : {})
     };
     await store.setCredential(credential);
-    persistDefaultUserChatBackend(store.dir, vendor, defaultModelForVendor(vendor, storedAuthMode));
+    persistDefaultUserChatBackend(store.dir, vendor, defaultModelForVendor(vendor, storedAuthMode), { onlyIfUnset: true });
     const kindLabel = storedAuthMode === "apiKey" ? "API key (via OAuth PKCE)" : "OAuth token";
     writeOut(io, `Stored ${vendor} ${kindLabel} (${credential.secret.preview()}) in ${store.file}.\n`);
     return 0;
@@ -950,7 +1030,7 @@ async function reuseForeignCredential(
   }
   // Copy into Omega's OWN store; the foreign store was read-only and is never written/refreshed.
   await store.setCredential(result.credential);
-  persistDefaultUserChatBackend(store.dir, vendor, defaultModelForVendor(vendor, result.credential.authMode));
+  persistDefaultUserChatBackend(store.dir, vendor, defaultModelForVendor(vendor, result.credential.authMode), { onlyIfUnset: true });
   writeOut(
     io,
     `Imported ${vendor} ${result.credential.authMode} credential from ${result.origin ?? "the local CLI"} ` +

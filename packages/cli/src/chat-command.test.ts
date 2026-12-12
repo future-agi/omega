@@ -503,7 +503,7 @@ describe("chatCommand (Connect --backend fail-closed)", () => {
           "/exit"
         ])
       });
-      expect(code).toBe(0);
+      expect(code).toBe(1);
       expect(out.text()).toContain("startup-auth-failure");
       expect(out.text()).toContain("Omega can't chat yet: anthropic could not start — No anthropic credential found.");
       expect(out.text()).toContain("Fix: run `omega setup` in another terminal, then type /retry-start here.");

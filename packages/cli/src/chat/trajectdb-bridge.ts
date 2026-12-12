@@ -581,6 +581,14 @@ export function createTrajectDbBridge(options: CreateTrajectDbBridgeOptions): Tr
       : defaultTrajectDbStorePath(env, scopedUserId));
   let cachedStatKey: string | undefined;
   let cachedLocalRecords: ChatTrajectoryRecord[] = [];
+  let cachedTotalCount = 0;
+  let cachedWorkspaceCount = 0;
+  const readAllScopedLocalTrajectories = (): ChatTrajectoryRecord[] => {
+    const parsed = readLocalTrajectories(storePath);
+    return scopedUserId === undefined
+      ? parsed
+      : parsed.filter((r) => ownField(r, "userId") === scopedUserId);
+  };
   const loadScopedLocalTrajectories = (): ChatTrajectoryRecord[] => {
     try {
       const st = statSync(storePath);
@@ -588,10 +596,10 @@ export function createTrajectDbBridge(options: CreateTrajectDbBridgeOptions): Tr
       if (statKey === cachedStatKey) {
         return cachedLocalRecords;
       }
-      const parsed = readLocalTrajectories(storePath);
-      const filtered = scopedUserId === undefined
-        ? parsed
-        : parsed.filter((r) => ownField(r, "userId") === scopedUserId);
+      const filtered = readAllScopedLocalTrajectories();
+      const resolvedWs = path.resolve(options.workspaceRoot);
+      cachedTotalCount = filtered.length;
+      cachedWorkspaceCount = filtered.filter((r) => path.resolve(r.workspace) === resolvedWs).length;
       cachedLocalRecords = filtered.length > MAX_IN_MEMORY_TRAJECTORY_CACHE
         ? filtered.slice(filtered.length - MAX_IN_MEMORY_TRAJECTORY_CACHE)
         : filtered;
@@ -600,6 +608,8 @@ export function createTrajectDbBridge(options: CreateTrajectDbBridgeOptions): Tr
     } catch {
       cachedStatKey = undefined;
       cachedLocalRecords = [];
+      cachedTotalCount = 0;
+      cachedWorkspaceCount = 0;
       return cachedLocalRecords;
     }
   };
@@ -680,8 +690,6 @@ export function createTrajectDbBridge(options: CreateTrajectDbBridgeOptions): Tr
     storePath,
     getStatus(): TrajectDbBridgeStatus {
       const all = loadScopedLocalTrajectories();
-      const resolvedWs = path.resolve(options.workspaceRoot);
-      const wsCount = all.filter((r) => path.resolve(r.workspace) === resolvedWs).length;
       return {
         protocol: TRAJECTDB_BRIDGE_PROTOCOL,
         mode: connected && activeUrl !== undefined ? "connected" : "local-fallback",
@@ -690,8 +698,8 @@ export function createTrajectDbBridge(options: CreateTrajectDbBridgeOptions): Tr
         autoDetect,
         recallEnabled,
         storePath,
-        totalTrajectories: all.length,
-        workspaceTrajectories: wsCount,
+        totalTrajectories: cachedTotalCount,
+        workspaceTrajectories: cachedWorkspaceCount,
         ...(lastRecordedId !== undefined
           ? { lastRecordedId }
           : all.length > 0 ? { lastRecordedId: all[all.length - 1]!.id } : {}),
@@ -749,7 +757,9 @@ export function createTrajectDbBridge(options: CreateTrajectDbBridgeOptions): Tr
     ): Promise<readonly TrajectorySearchHit[]> {
       const limit = Math.max(1, Math.min(25, opts?.limit ?? 5));
       const workspace = opts?.workspace ?? options.workspaceRoot;
-      const localRecords = loadScopedLocalTrajectories();
+      // Scan the full local JSONL history on search so records older than the 200-entry in-memory
+      // recent cache remain searchable.
+      const localRecords = readAllScopedLocalTrajectories();
       const localHits = rankTrajectoriesBm25(localRecords, query, { workspace, limit });
       if (!connected || activeUrl === undefined) {
         return localHits;

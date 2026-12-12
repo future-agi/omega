@@ -81,8 +81,8 @@ export function accessNotifyToggles(on: boolean): NotifyEventToggles {
  */
 export function accessProfileReceipt(on: boolean, savedSuffix: string): string {
   return on
-    ? `✓ accessibility on — motion off · plain theme · mono skin · line spinner · notifications: focus-only (only "needs you")${savedSuffix}`
-    : `✓ accessibility off — restored defaults: motion · theme · skin · spinner · all notifications${savedSuffix}`;
+    ? `✓ accessibility on — motion off · plain theme · mono skin · line spinner · notifications: focus-only (only "needs you")${savedSuffix} · tip: use \`omega chat --no-tui --plain\` for linear screen-reader output`
+    : `✓ accessibility off — restored previous settings: motion · theme · skin · spinner · notifications${savedSuffix}`;
 }
 
 /**
@@ -95,6 +95,6 @@ export function accessProfileStatusLine(current: { readonly motion: string; read
     current.theme === ACCESS_ON_APPEARANCE.theme &&
     current.skin === ACCESS_ON_APPEARANCE.skin;
   return on
-    ? "accessibility profile: on (motion off · plain theme · mono skin) — /access off restores the defaults"
-    : `accessibility profile: off (motion ${current.motion} · ${current.theme} theme · ${current.skin} skin) — /access on turns it on`;
+    ? "accessibility profile: on (motion off · plain theme · mono skin) — /access off restores your previous settings · for linear screen-reader output, run `omega chat --no-tui --plain`"
+    : `accessibility profile: off (motion ${current.motion} · ${current.theme} theme · ${current.skin} skin) — /access on turns it on · for linear output, run \`omega chat --no-tui --plain\``;
 }

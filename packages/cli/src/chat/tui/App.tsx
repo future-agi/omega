@@ -30,6 +30,7 @@ import {
   listProviderSummaries,
   loadAuthKeyring,
   refreshProviderTokenIfNeeded,
+  normalizeProviderId,
   removeProviderCredential,
   switchActiveProvider,
   type SubscribeViewData
@@ -1068,21 +1069,46 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   // `editLineInEditor` is fail-soft (missing editor / IO error returns the draft unchanged).
   const { setRawMode, isRawModeSupported } = useStdin();
   const editorOpenRef = useRef(false);
+  const mouseOverlayActiveRef = useRef(false);
+  const preAccessSnapshotRef = useRef<{
+    readonly motion: MotionLevel;
+    readonly theme: string;
+    readonly skin: string;
+    readonly indicator: string;
+    readonly notifyEvents: ReturnType<typeof accessNotifyToggles>;
+  } | undefined>(undefined);
   const editDraftInEditor = async (): Promise<void> => {
     if (editorOpenRef.current) return;
     editorOpenRef.current = true;
     const edit = editInEditor ?? editLineInEditor;
     try {
       if (isRawModeSupported) setRawMode(false);
-      // T7 — hand $EDITOR the LIVE draft. Ctrl-G is pressed straight off the last keystroke, and the
-      // round-trip WRITES the composer when it returns, so opening on the painted copy did not just
-      // show a short line — it overwrote the tail the user had already typed.
-      const edited = await edit(liveInput(), {
+      // Suspend terminal modes before handing the TTY to $VISUAL/$EDITOR so vi/nano does not
+      // drop alt-screen, mouse tracking, or bracketed paste on return.
+      if (stdout?.isTTY) {
+        stdout.write(BRACKETED_PASTE_DISABLE);
+        stdout.write(MOUSE_DISABLE);
+        if (fullscreen) {
+          stdout.write("\x1b[?1049l");
+        }
+      }
+      // T7 — hand $EDITOR the LIVE draft with collapsed paste tokens expanded so large pastes can be edited.
+      const draftForEditor = expandPastePlaceholders(liveInput(), composerDraft.pastes()).text;
+      const edited = await edit(draftForEditor, {
         onNoEditor: () => dispatch({ type: "system", text: "⌃G edits the draft in your editor — set $VISUAL or $EDITOR (e.g. `export EDITOR=\"code --wait\"`)." }),
         onError: (detail) => dispatch({ type: "system", text: `couldn't open your editor (${safeTuiText(detail)}) — the draft is unchanged.` })
       });
       setInput(edited);
     } finally {
+      if (stdout?.isTTY) {
+        if (fullscreen) {
+          stdout.write("\x1b[?1049h");
+        }
+        stdout.write(BRACKETED_PASTE_ENABLE);
+        if (mouseOverlayActiveRef.current) {
+          stdout.write(MOUSE_ENABLE);
+        }
+      }
       if (isRawModeSupported) setRawMode(true);
       clearScreen();
       setTranscriptKey((k) => k + 1);
@@ -1877,6 +1903,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   // P2 — an approval that preempts the pager/pickers turns the pointer OFF: left on, wheel reports reached
   // the card as `[<65;10;5M` text and landed in the draft that is sent to the model.
   const mouseOverlayActive = !approvalShown && (pagerOpen || sessionPickerOpen || state.showModelPicker || processPanelOpen || societyWatchOpen || fullscreenWheel);
+  mouseOverlayActiveRef.current = mouseOverlayActive;
   useEffect(() => {
     // Write the mode-set sequences straight to process.stdout (the same channel entry.tsx uses for the
     // alt-screen enter/exit), NOT Ink's stdout — routing them through Ink would splice them into the
@@ -3005,7 +3032,25 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         // W2-12 — atomically collapse (on) / restore (off) the accessibility profile: motion, theme,
         // skin, spinner, and notification narrowing, in ONE move with ONE truthful "(saved)" receipt.
         dispatch({ type: "localEcho", text: line });
-        const appearance = accessAppearance(on);
+        if (on && preAccessSnapshotRef.current === undefined) {
+          const savedPrefs = preferencesStoreRef.current?.load();
+          const savedNotify = notifySettingsStoreRef.current?.load();
+          preAccessSnapshotRef.current = {
+            motion: motionLevel,
+            theme: themeName,
+            skin: skinName,
+            indicator: savedPrefs?.indicator ?? "braille",
+            notifyEvents: savedNotify?.events !== undefined ? { ...savedNotify.events } : accessNotifyToggles(false),
+          };
+        }
+        const restored = !on ? preAccessSnapshotRef.current : undefined;
+        if (!on) {
+          preAccessSnapshotRef.current = undefined;
+        }
+        const appearance = restored !== undefined
+          ? { motion: restored.motion, theme: restored.theme, skin: restored.skin, indicator: restored.indicator }
+          : accessAppearance(on);
+        const notifyEvents = restored !== undefined ? restored.notifyEvents : accessNotifyToggles(on);
         const skin = resolveSkin(appearance.skin);
         // Apply live using the SAME setters the individual /motion /theme /skin /indicator handlers use.
         // Under NO_COLOR the surface is already hex-free, so the theme stays plain and the skin keeps only
@@ -3025,7 +3070,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           skin: skin?.name ?? appearance.skin,
           indicator: appearance.indicator,
         });
-        const notifySaved = notifySettingsStoreRef.current!.save({ events: accessNotifyToggles(on) });
+        const notifySaved = notifySettingsStoreRef.current!.save({ events: notifyEvents });
         // ONE receipt, keyed on the REAL outcome of BOTH writes (finding 22 — "(saved)" only on success).
         const suffix = !preferencesStoreRef.current!.persistent
           ? ""
@@ -3354,29 +3399,95 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           setAuthProvidersOverlay({});
           return;
         }
-        // `/login <provider>` used to reach a receipt that said "run omega login in another terminal
-        // and restart" — the in-TUI menu below IS the way to connect, whatever provider was named.
-        if (requested !== undefined) {
+        // Honor `/login <provider>` by pre-selecting that provider for the API-key form instead of
+        // defaulting to Anthropic and mis-saving the pasted key under the wrong vendor.
+        if (requested !== undefined && requested.trim().length > 0) {
+          const requestedVendor = requested.trim().split(/\s+/u)[0]!.toLowerCase();
+          setApiKeyPick({ vendor: requestedVendor });
           dispatch({ type: "localEcho", text: line });
-          dispatch({ type: "system", text: `connect "${safeTuiText(requested).slice(0, 40)}" — pick a sign-in method or paste its API key below.` });
+          dispatch({ type: "system", text: `connect "${safeTuiText(requestedVendor).slice(0, 40)}" — pick a sign-in method or paste its API key below.` });
+        } else {
+          setApiKeyPick(undefined);
         }
         setAuthOverlayOpen(true);
       },
-      logout: () => {
+      logout: (requested) => {
         dispatch({ type: "localEcho", text: line });
-        const current = loadGatewayAuth(env) ?? gatewayAuth;
-        if (!current) {
-          dispatch({ type: "system", text: "Not logged in to Future AGI AI Gateway. Use /login to sign in." });
-          return;
-        }
-        void loadGatewayClient().then((gw) => gw.logoutGatewaySession({ gatewayUrl: current.gatewayUrl, accessToken: current.accessToken }))
-          .finally(() => {
+        const targetArg = typeof requested === "string" && requested.trim().length > 0
+          ? requested.trim().split(/\s+/u)[0]!.toLowerCase()
+          : undefined;
+        const currentGateway = loadGatewayAuth(env) ?? gatewayAuth;
+        const activeVendor = (state.status.vendor ?? "").trim().toLowerCase();
+        const targetVendor = targetArg && targetArg !== "gateway" && targetArg !== "future-agi" && targetArg !== "all"
+          ? targetArg
+          : (targetArg === undefined && activeVendor.length > 0 && activeVendor !== "echo" && activeVendor !== "gateway"
+            ? activeVendor
+            : undefined);
+        const dropGateway = currentGateway !== undefined && (targetArg === undefined || targetArg === "gateway" || targetArg === "future-agi" || targetArg === "all");
+
+        void (async () => {
+          const removedNotes: string[] = [];
+          if (dropGateway && currentGateway !== undefined) {
+            await loadGatewayClient()
+              .then((gw) => gw.logoutGatewaySession({ gatewayUrl: currentGateway.gatewayUrl, accessToken: currentGateway.accessToken }))
+              .catch(() => undefined);
             clearGatewayAuth(env);
             setGatewayAuth(undefined);
             setCreditsOverlay(undefined);
             setInsufficientCredits(undefined);
-            dispatch({ type: "system", text: `✓ Signed out of ${current.org.name} (${current.user.email}). Local ~/.omega/auth.json removed.` });
-          });
+            removedNotes.push(`Future AGI AI Gateway (${currentGateway.user.email})`);
+          }
+          // Also remove stored provider API key / OAuth credentials from connect.json, providers.json, and auth.json
+          // so `/logout` actually drops the key that `/login` saved instead of leaving it on disk.
+          try {
+            const [{ OmegaConnectStore }, { OmegaProviderStore }, { repairDefaultUserChatBackendOnLogout }] = await Promise.all([
+              import("../../connect/store.js"),
+              import("../../providers/provider-store.js"),
+              import("../config.js")
+            ]);
+            const connectStore = new OmegaConnectStore(env !== undefined ? { env } : {});
+            const loaded = await connectStore.load();
+            const providerStore = new OmegaProviderStore({ ...(env !== undefined ? { env } : {}), dir: connectStore.dir });
+            const vendorsToRemove: string[] = targetArg === "all"
+              ? Object.keys(loaded.credentials)
+              : targetVendor !== undefined
+                ? [targetVendor]
+                : [];
+            for (const vendorKey of vendorsToRemove) {
+              let removedAny = false;
+              if (Object.prototype.hasOwnProperty.call(loaded.credentials, vendorKey)) {
+                await connectStore.clearCredential(vendorKey as Parameters<typeof connectStore.clearCredential>[0]);
+                removedAny = true;
+              }
+              const accounts = (await providerStore.accountsFor(vendorKey).catch(() => [])).filter((a) => a.provenance !== "connect-v1");
+              for (const acct of accounts) {
+                if (await providerStore.removeAccount(acct.id).catch(() => false)) {
+                  removedAny = true;
+                }
+              }
+              const authId = normalizeProviderId(vendorKey);
+              if (authId !== undefined && removeProviderCredential(authId, env).removed) {
+                removedAny = true;
+              }
+              if (removedAny) {
+                repairDefaultUserChatBackendOnLogout(connectStore.dir, vendorKey);
+                removedNotes.push(`${vendorKey} credential`);
+              }
+            }
+          } catch {
+            // Best-effort credential store cleanup.
+          }
+          if (removedNotes.length === 0) {
+            dispatch({
+              type: "system",
+              text: targetVendor !== undefined
+                ? `No stored credential found for "${safeTuiText(targetVendor)}".`
+                : "Not logged in to any stored provider or Future AGI AI Gateway. Use /login to sign in."
+            });
+            return;
+          }
+          dispatch({ type: "system", text: `✓ Signed out — removed ${removedNotes.join(" and ")} from disk.` });
+        })();
       },
       credits: () => {
         dispatch({ type: "localEcho", text: line });
@@ -3459,10 +3570,10 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         });
       },
       tools: (query) => {
-        dispatch({ type: "localEcho", text: line });
         const current = loadGatewayAuth(env) ?? gatewayAuth;
         const baseGatewayUrl = current?.gatewayUrl ?? env?.["OMEGA_GATEWAY_URL"];
         if (baseGatewayUrl) {
+          dispatch({ type: "localEcho", text: line });
           setToolsExplorer({
             tools: [],
             total: 0,
@@ -3482,11 +3593,19 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
             })
             .catch(() => {
               setToolsExplorer(undefined);
-              dispatch({ type: "system", text: "Gateway tool catalog unreachable — use `/mcp` or `/skills` for local tools." });
+              // Fall back cleanly to local built-in + MCP tool search instead of a dead-end prompt.
+              controller.dispatchSlash?.(line);
             });
           return;
         }
-        dispatch({ type: "system", text: "Connect to Future AGI Gateway (`omega login --device`) to search 2,000+ Gateway tools, or run `/skills` / `/mcp` for local tools." });
+        // Without Gateway configured, always run local built-in + MCP tool search rather than
+        // replacing `/tools <query>` with a Gateway login prompt.
+        dispatch({ type: "localEcho", text: line });
+        if (controller.dispatchSlash !== undefined) {
+          controller.dispatchSlash(line);
+        } else {
+          dispatch({ type: "system", text: "Local tool search unavailable while session is starting up." });
+        }
       },
       mode: (target) => {
         // `/mode` (no arg) → SHOW the posture (checking it must not change it); `/mode cycle` steps
@@ -3623,7 +3742,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         }
         if (cmd.kind === "list") {
           const tasks = controller.listScheduledTasks().filter((t) => t.status === "pending" || t.status === "recurring" || t.status === "monitoring" || t.status === "waiting");
-          dispatch({ type: "system", text: tasks.length === 0 ? "no scheduled tasks." : tasks.map(describeScheduledTask).join("\n") });
+          dispatch({ type: "system", text: tasks.length === 0 ? "no scheduled tasks." : tasks.map((t) => `${t.id} · ${describeScheduledTask(t)}`).join("\n") });
           return;
         }
         if (cmd.kind === "cancel") {
@@ -4395,12 +4514,16 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           onPreview={activeConfigurator.onPreview}
           onCommit={activeConfigurator.onCommit}
           onCancel={activeConfigurator.onCancel}
+          maxRows={Math.max(5, rows - 10)}
         />
       ) : authOverlayOpen ? (
         <AuthOverlay
           theme={theme}
           {...(reusableLoginOfferLine !== undefined ? { reusableOffer: reusableLoginOfferLine } : {})}
-          onCancel={() => setAuthOverlayOpen(false)}
+          onCancel={() => {
+            setAuthOverlayOpen(false);
+            setApiKeyPick(undefined);
+          }}
           onStrayInput={(text) => setInput((draft) => draft + text)}
           onChoose={(method: AuthMethod) => {
             setAuthOverlayOpen(false);
