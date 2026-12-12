@@ -38,7 +38,7 @@ test("deployment check fails on health and on readiness, and --out says why", as
 test("a subscription login with no terminal is refused", async () => {
   const login = await main("login");
   assert.deepEqual(login.statuses, [1]);
-  assert.ok(login.transcript.endsWith("Refusing without acknowledgment. Re-run interactively, or use `--api-key`.\n(exit status 1)"));
+  assert.ok(login.transcript.endsWith("Refusing without acknowledgment. Re-run interactively, pass `--accept-subscription-terms`, or use `--api-key`.\n(exit status 1)"));
   assert.equal(Object.keys(CASES).length, 8);
 });
 

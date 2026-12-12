@@ -583,8 +583,10 @@ describe("ChatApp (Ink integration)", () => {
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Enter opens the login menu"));
     stdin.write("\r"); // a letter only ARMS on this screen (it may be the first letter of a sentence)
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("1. Use an API key"));
-    expect(lastFrame() ?? "").toContain("2. Sign in to the Anthropic Console");
-    expect(lastFrame() ?? "").not.toMatch(/Reuse existing|Codex|ChatGPT/);
+    expect(lastFrame() ?? "").toContain("2. Sign in with a subscription / OAuth");
+    expect(lastFrame() ?? "").toContain("3. Sign in to the Anthropic Console");
+    expect(lastFrame() ?? "").toContain("4. Future AGI AI Gateway");
+    expect(lastFrame() ?? "").not.toMatch(/Reuse existing|Codex/);
     await settleInkInput();
     stdin.write("1");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("enter an API key"));
@@ -622,7 +624,7 @@ describe("ChatApp (Ink integration)", () => {
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Use an API key"));
     expect(lastFrame() ?? "").not.toContain("Reuse existing login");
     await settleInkInput();
-    stdin.write("3");
+    stdin.write("5");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("your typing is kept"));
     expect(loginReuse).not.toHaveBeenCalled();
     expect(completeOnboarding).not.toHaveBeenCalled();
@@ -630,7 +632,7 @@ describe("ChatApp (Ink integration)", () => {
     unmount();
   });
 
-  it("onboarding does not offer or start the unproven ChatGPT browser login", async () => {
+  it("onboarding keeps stray digits past the offered rows as typing without starting OAuth", async () => {
     const base = createMockTuiController({ schedule: () => {} });
     const loginOAuth = vi.fn(async () => ({ ok: true as const, vendor: "openai" }));
     const completeOnboarding = vi.fn(() => ({
@@ -657,9 +659,8 @@ describe("ChatApp (Ink integration)", () => {
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Enter opens the login menu"));
     stdin.write("\r"); // a letter only ARMS on this screen (it may be the first letter of a sentence)
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Use an API key"));
-    expect(lastFrame() ?? "").not.toContain("Log in with ChatGPT");
     await settleInkInput();
-    stdin.write("3");
+    stdin.write("5");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("your typing is kept"));
     expect(loginOAuth).not.toHaveBeenCalled();
     expect(completeOnboarding).not.toHaveBeenCalled();
@@ -667,7 +668,7 @@ describe("ChatApp (Ink integration)", () => {
     unmount();
   });
 
-  it("the Anthropic choice opens the Anthropic Console and then the API-key entry, never a Claude browser login", async () => {
+  it("the Anthropic Console choice opens the Anthropic Console and then the API-key entry", async () => {
     const base = createMockTuiController({ schedule: () => {} });
     const loginOAuth = vi.fn(async () => ({ ok: true as const, vendor: "anthropic" }));
     const openAnthropicConsole = vi.fn(async () => ({ url: "https://platform.claude.com/settings/keys" }));
@@ -680,7 +681,7 @@ describe("ChatApp (Ink integration)", () => {
     stdin.write("\r");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Sign in to the Anthropic Console"));
     await settleInkInput();
-    stdin.write("2"); // default order: the Anthropic Console choice is second, under the API key (X03)
+    stdin.write("3"); // row 3 is Anthropic Console (1=API key, 2=Subscription/OAuth, 3=Console, 4=Gateway)
 
     await vi.waitFor(() => expect(openAnthropicConsole).toHaveBeenCalledTimes(1));
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("enter an API key"));

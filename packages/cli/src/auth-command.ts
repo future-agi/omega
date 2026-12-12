@@ -5,20 +5,31 @@ import { defaultOpenBrowser } from "./open-browser.js";
 import { RedactedSecret } from "./connect/redacted-secret.js";
 import {
   OmegaConnectStore,
+  isTosAcknowledgedForVendor,
   isUnusedClaudeToken,
   type ConnectCredential,
   type ConnectVendor
 } from "./connect/store.js";
 import { CONNECT_VENDORS, defaultModelForVendor, resolveConnectBackend, vendorEnvApiKey, vendorForBackend } from "./connect/backend.js";
 import { persistDefaultUserChatBackend } from "./chat/config.js";
-import { CONNECT_OAUTH_PROVIDERS } from "./connect/providers.js";
+import {
+  CONNECT_OAUTH_PROVIDERS,
+  CONNECT_OAUTH_VENDORS,
+  normalizeEnterpriseHost,
+  resolveOAuthProviderConfig
+} from "./connect/providers.js";
 import { localServerLine, resolveVendorArgument, UNKNOWN_VENDOR_EXIT_CODE, unknownVendorMessage, vendorListText, vendorNameFlag } from "./connect/vendor-argument.js";
-import { runOAuthLogin, OAuthError } from "./connect/oauth-flow.js";
+import {
+  OAuthError,
+  resolveOAuthFlowVariant,
+  runCodePasteLogin,
+  runDeviceCodeLogin,
+  runOAuthLogin,
+  type DevicePromptInfo
+} from "./connect/oauth-flow.js";
 import { readCodexCredential } from "./connect/foreign-readers.js";
 import type { ClaudeCodeBinaryLookup } from "@omega/code-worker-adapter";
 import {
-  NO_CLAUDE_BROWSER_LOGIN,
-  UNUSED_CLAUDE_TOKEN_STATUS,
   claudeCodeStatusLine,
   claudeCodeSubscriptionRoute,
   confirmRemoveUnusedClaudeToken,
@@ -51,6 +62,9 @@ export interface AuthCommandIo {
   readonly openBrowser?: (url: string) => void | Promise<void>;
   readonly fetch?: typeof fetch;
   readonly now?: () => number;
+  readonly sleep?: (ms: number) => Promise<void>;
+  readonly pollIntervalMs?: number;
+  readonly onDevicePrompt?: (info: DevicePromptInfo) => void | Promise<void>;
   /** Project/workspace root for setup flows that need chat config parity. */
   readonly workspaceRoot?: string;
   readonly autoCallback?: (authorizeUrl: string, redirectUri: string) => { code?: string; state?: string };
@@ -79,8 +93,16 @@ function hasFlag(args: readonly string[], flag: string): boolean {
 }
 
 function valueAfter(args: readonly string[], flag: string): string | undefined {
-  const index = args.indexOf(flag);
-  return index >= 0 && index + 1 < args.length ? args[index + 1] : undefined;
+  for (let i = 0; i < args.length; i += 1) {
+    const arg = args[i];
+    if (arg === flag && i + 1 < args.length) {
+      return args[i + 1];
+    }
+    if (arg !== undefined && arg.startsWith(`${flag}=`)) {
+      return arg.slice(flag.length + 1);
+    }
+  }
+  return undefined;
 }
 
 /**
@@ -186,8 +208,20 @@ export async function authCommand(args: readonly string[], io: AuthCommandIo): P
   }
 }
 
-const LOGIN_VALUE_FLAGS = new Set(["--key"]);
-const LOGIN_BOOL_FLAGS = new Set(["--api-key", "--reuse", "--oauth", "--yes", "--pair", "--help", "-h"]);
+const LOGIN_VALUE_FLAGS = new Set(["--key", "--enterprise-url", "--client-id"]);
+const LOGIN_BOOL_FLAGS = new Set([
+  "--api-key",
+  "--reuse",
+  "--oauth",
+  "--yes",
+  "--pair",
+  "--accept-subscription-terms",
+  "--device",
+  "--headless",
+  "--browser",
+  "--help",
+  "-h"
+]);
 
 function unknownLoginFlag(args: readonly string[]): string | undefined {
   for (let i = 0; i < args.length; i += 1) {
@@ -254,13 +288,19 @@ export async function loginCommand(args: readonly string[], io: AuthCommandIo): 
     return UNKNOWN_VENDOR_EXIT_CODE; // 2, a usage error naming the closest vendors
   }
 
-  // Explicit forms delegate straight to `auth login` (which auto-opens the browser for --oauth).
+  // Explicit forms delegate straight to `auth login` (which auto-opens the browser or device flow for --oauth).
   const explicitVendor = vendorArgument.kind === "vendor" ? vendorArgument.vendor : undefined;
+  const implicitOAuth =
+    hasFlag(args, "--device") ||
+    hasFlag(args, "--headless") ||
+    hasFlag(args, "--browser") ||
+    hasFlag(args, "--accept-subscription-terms") ||
+    valueAfter(args, "--enterprise-url") !== undefined;
   const explicitMethod = hasFlag(args, "--api-key")
     ? "--api-key"
     : hasFlag(args, "--reuse")
       ? "--reuse"
-      : hasFlag(args, "--oauth")
+      : hasFlag(args, "--oauth") || implicitOAuth
         ? "--oauth"
         : undefined;
   if (explicitVendor === "anthropic" && explicitMethod === undefined) {
@@ -276,14 +316,24 @@ export async function loginCommand(args: readonly string[], io: AuthCommandIo): 
   }
   if (explicitVendor !== undefined || explicitMethod !== undefined) {
     const vendorFlag = `--${explicitVendor ?? "anthropic"}`;
-    // Default method for an explicit vendor with no method = browser OAuth (the subscription path) —
-    // EXCEPT OpenAI, whose subscription OAuth is unsupported (its client rejects our loopback redirect
-    // and the token targets an undocumented backend), so it defaults to the API-key path. Anthropic
-    // (`claude`) never gets here without a method: it goes to the Console above.
-    const method = explicitMethod ?? (explicitVendor === "openai" ? "--api-key" : "--oauth");
+    const method = explicitMethod ?? (explicitVendor === "github-copilot" ? "--oauth" : "--api-key");
     const keyValue = valueAfter(args, "--key");
+    const enterpriseUrl = valueAfter(args, "--enterprise-url");
+    const clientId = valueAfter(args, "--client-id");
     return await authCommand(
-      ["login", vendorFlag, method, ...(keyValue !== undefined ? ["--key", keyValue] : []), ...(hasFlag(args, "--yes") ? ["--yes"] : [])],
+      [
+        "login",
+        vendorFlag,
+        method,
+        ...(keyValue !== undefined ? ["--key", keyValue] : []),
+        ...(enterpriseUrl !== undefined ? ["--enterprise-url", enterpriseUrl] : []),
+        ...(clientId !== undefined ? ["--client-id", clientId] : []),
+        ...(hasFlag(args, "--yes") ? ["--yes"] : []),
+        ...(hasFlag(args, "--accept-subscription-terms") ? ["--accept-subscription-terms"] : []),
+        ...(hasFlag(args, "--device") ? ["--device"] : []),
+        ...(hasFlag(args, "--headless") ? ["--headless"] : []),
+        ...(hasFlag(args, "--browser") ? ["--browser"] : [])
+      ],
       io
     );
   }
@@ -374,7 +424,7 @@ function vendorMaybe(args: readonly string[]): ConnectVendor | undefined {
 
 function loginHelp(): string {
   return [
-    "omega login [claude|anthropic|openai] [--api-key | --reuse | --oauth] [--key <value>] [--yes]",
+    "omega login [<vendor>] [--api-key | --oauth | --reuse] [--key <value>] [--device | --headless | --browser] [--enterprise-url <url>] [--accept-subscription-terms] [--yes]",
     "",
     "The quick way to connect a model. With no arguments it offers a choice:",
     "  1) Claude subscription — run your own Claude Code (`claude`) as Omega's code worker",
@@ -382,13 +432,15 @@ function loginHelp(): string {
     "  3) OpenAI API key",
     "",
     "  omega login --api-key <key> [--gateway-url <url>]  sign in to Future AGI AI Gateway (stores in ~/.omega/auth.json)",
-    "  omega login claude        open the Anthropic Console's API-keys page, then paste the key (hidden prompt);",
-    "                            a key that would replace a Claude subscription token an earlier version stored",
-    "                            asks first (type y), or --yes",
+    "  omega login claude        open the Anthropic Console's API-keys page, then paste the key (hidden prompt)",
+    "  omega login <vendor> --oauth [--device|--headless|--browser] [--accept-subscription-terms]",
+    `                            OAuth / subscription sign-in for: ${CONNECT_OAUTH_VENDORS.join(", ")}`,
+    "                            (auto-defaults to device-code / code-paste over SSH, CI, and containers;",
+    "                            GitHub Copilot supports --enterprise-url <url> or GH_HOST)",
     "  omega login --reuse       Claude subscription: check that Claude Code is installed and show the code-worker",
     "                            route that runs it (`omega code-worker chat --provider claude-code`); reads no",
-    "                            Claude credential and stores nothing. --oauth for Anthropic is the Console sign-in.",
-    "  omega login openai --api-key [--key <value>]   store an OpenAI API key (else a hidden paste prompt)",
+    "                            Claude credential and stores nothing",
+    "  omega login <vendor> --api-key [--key <value>]   store an API key (else a hidden paste prompt)",
     "  omega login --pair        pair a headless box (SSH/CI): approve from another Omega install that shares this $OMEGA_HOME",
     "",
     "More model vendors (API key — `omega login <vendor> --api-key`, then `omega chat --backend <vendor>`):",
@@ -440,8 +492,6 @@ async function authStatus(
   for (const vendor of VENDORS) {
     const cred = config.credentials[vendor];
     if (cred !== undefined) {
-      // A Claude subscription token an earlier version stored is skipped by every route.
-      const impersonation = vendor === "anthropic" && cred.authMode === "oauth" ? UNUSED_CLAUDE_TOKEN_STATUS : "";
       let expiry = "";
       if (typeof cred.expiresAt === "number" && Number.isFinite(cred.expiresAt)) {
         const d = new Date(cred.expiresAt);
@@ -449,9 +499,11 @@ async function authStatus(
           expiry = ` · expires ${d.toISOString()}`;
         }
       }
+      const hostNote = cred.meta?.enterpriseHost ? ` · host ${cred.meta.enterpriseHost}` : "";
+      const flowNote = cred.meta?.oauthFlow ? ` · ${cred.meta.oauthFlow}` : "";
       writeOut(
         io,
-        `  ${vendor}: ${cred.authMode} (${cred.source ?? "manual"}) ${cred.secret.preview()}${expiry}${impersonation}\n`
+        `  ${vendor}: ${cred.authMode} (${cred.source ?? "manual"}) ${cred.secret.preview()}${expiry}${hostNote}${flowNote}\n`
       );
     } else {
       const envFallback = vendorEnvApiKey(vendor, env);
@@ -508,23 +560,36 @@ async function authLogin(
   }
   const prompt = io.prompt ?? readLine;
 
-  // --- Claude: no Claude plan sign-in, no Claude Code identity. ---
-  // `--reuse` is the Claude subscription route (Claude Code itself); `--oauth` is the Console sign-in.
+  // --- Claude Code local binary route (`--anthropic --reuse`): reads no credentials, stores nothing. ---
   if (vendor === "anthropic" && hasFlag(rest, "--reuse")) {
     return claudeCodeSubscriptionRoute(claudeRouteContext(io, env));
   }
-  if (vendor === "anthropic" && hasFlag(rest, "--oauth")) {
-    writeOut(io, "For Anthropic, --oauth signs you in to the Anthropic Console for an API key; Omega does not sign in to Claude plans.\n");
-    return await anthropicConsoleLogin(io, store, env, valueAfter(rest, "--key"), hasFlag(rest, "--yes"));
-  }
 
-  // --- Subscription paths (OAuth login / stored-cred reuse): opt-in, ToS-acknowledged, never default. ---
-  // The ToS gate lives INSIDE `oauthLogin` / `reuseForeignCredential`, so every entry point (this CLI
-  // path, the `omega login` picker, and the programmatic `loginViaOAuth`) is gated identically.
-  if (hasFlag(rest, "--oauth") || hasFlag(rest, "--reuse")) {
-    return hasFlag(rest, "--reuse")
-      ? await reuseForeignCredential(io, store, env, vendor)
-      : await oauthLogin(io, store, vendor);
+  // --- Subscription / OAuth paths: vendor support is validated BEFORE any terms gate! ---
+  const wantsOAuth =
+    hasFlag(rest, "--oauth") ||
+    hasFlag(rest, "--device") ||
+    hasFlag(rest, "--headless") ||
+    hasFlag(rest, "--browser") ||
+    valueAfter(rest, "--enterprise-url") !== undefined;
+  if (wantsOAuth || hasFlag(rest, "--reuse")) {
+    if (hasFlag(rest, "--reuse")) {
+      return await reuseForeignCredential(io, store, env, vendor, {
+        acceptSubscriptionTerms: hasFlag(rest, "--accept-subscription-terms"),
+        yesPassed: hasFlag(rest, "--yes")
+      });
+    }
+    const enterpriseUrl = valueAfter(rest, "--enterprise-url");
+    const clientId = valueAfter(rest, "--client-id");
+    return await oauthLogin(io, store, vendor, {
+      env,
+      acceptSubscriptionTerms: hasFlag(rest, "--accept-subscription-terms"),
+      yesPassed: hasFlag(rest, "--yes"),
+      forceDevice: hasFlag(rest, "--device") || hasFlag(rest, "--headless"),
+      forceBrowser: hasFlag(rest, "--browser"),
+      ...(enterpriseUrl !== undefined ? { enterpriseUrl } : {}),
+      ...(clientId !== undefined ? { clientId } : {})
+    });
   }
 
   // Accept a key inline (--key <v>), else prompt for a masked paste.
@@ -589,31 +654,32 @@ async function storeApiKey(
 }
 
 /**
- * The subscription terms notice, as one unwrapped paragraph. The CLI prints it wrapped to the terminal
- * ({@link formatSubscriptionTermsNotice}); the chat TUI shows it on its terms card, where the card wraps it.
+ * The default (OpenAI ChatGPT) subscription terms notice, as one unwrapped paragraph. Each OAuth
+ * provider defines its own `termsNotice` in `CONNECT_OAUTH_PROVIDERS` so no vendor ever shows
+ * another vendor's terms.
  */
-export const SUBSCRIPTION_TERMS_NOTICE =
-  "ChatGPT-subscription login reuses your ChatGPT plan from a third-party tool, which is outside the " +
-  "vendor's supported use (a Terms gray area). It can be rate-limited or refused by the vendor. The " +
-  "API-key path has no such risk.";
+export const SUBSCRIPTION_TERMS_NOTICE = CONNECT_OAUTH_PROVIDERS.openai!.termsNotice!;
 
 /**
- * The notice as the CLI prints it: a blank line, `  ⚠ ` and the notice, continuation lines indented four
- * spaces. Given `columns`, every line fits in `columns - 1` cells (words are never split; a word longer
- * than a line stands alone), so no terminal wraps it again and the indent holds. Without `columns` it is
- * one line. Widths below 20 are treated as 20.
+ * Format a subscription/OAuth terms notice for the CLI: a blank line, `  ⚠ ` and the notice,
+ * continuation lines indented four spaces. Given `columns`, every line fits in `columns - 1` cells
+ * (words are never split; a word longer than a line stands alone), so no terminal wraps it again
+ * and the indent holds. Without `columns` it is one line. Widths below 20 are treated as 20.
  */
-export function formatSubscriptionTermsNotice(columns?: number): string {
+export function formatSubscriptionTermsNotice(
+  columns?: number,
+  noticeText: string = SUBSCRIPTION_TERMS_NOTICE
+): string {
   const first = "  ⚠ ";
   const rest = "    ";
   if (columns === undefined || !Number.isFinite(columns)) {
-    return `\n${first}${SUBSCRIPTION_TERMS_NOTICE}\n`;
+    return `\n${first}${noticeText}\n`;
   }
   const limit = Math.max(20, Math.floor(columns)) - 1;
   const lines: string[] = [];
   let line = first;
   let empty = true;
-  for (const word of SUBSCRIPTION_TERMS_NOTICE.split(" ")) {
+  for (const word of noticeText.split(" ")) {
     if (!empty && line.length + 1 + word.length > limit) {
       lines.push(line);
       line = rest + word;
@@ -635,111 +701,211 @@ function termsNoticeColumns(io: AuthCommandIo): number | undefined {
   return out.isTTY === true && typeof out.columns === "number" && out.columns > 0 ? out.columns : undefined;
 }
 
+interface TosGateOptions {
+  readonly vendor: ConnectVendor;
+  readonly noticeText: string;
+  readonly acceptSubscriptionTerms?: boolean;
+  readonly yesPassed?: boolean;
+}
+
 /**
- * The ToS gate for every subscription path (OAuth login / reuse). Returns true only when the user
- * has acknowledged the gray-area notice — already stored, or accepted interactively now. Absent an
- * acknowledgment and a way to ask, it refuses (fail-closed) and points at the API-key path.
- *
- * "A way to ask" means an injected `io.prompt`, or `io.isTty === true` (the CLI then reads the
- * terminal). An io that states neither — a programmatic caller with only `{ stdout }` — is treated as
- * non-interactive: it is refused rather than having a readline opened on its stdin. The chat TUI passes
- * a prompt that shows its terms card, so the refusal is never shown inside the TUI.
- *
- * The question handed to the prompt starts with the notice (so the CLI's own reader prints both), and
- * `opts.notice` carries the notice unwrapped for a surface that draws it itself.
+ * The ToS gate for every subscription/OAuth path. Returns true only when the user has acknowledged
+ * THIS vendor's notice — already stored for this vendor, accepted explicitly with
+ * `--accept-subscription-terms`, or accepted interactively now. Passing `--yes` alone never bypasses
+ * vendor subscription terms. Absent an acknowledgment and a way to ask, it refuses (fail-closed) and
+ * points at `--accept-subscription-terms`, interactive mode, and `--api-key`.
  */
 async function ensureTosAcknowledged(
   io: AuthCommandIo,
   store: OmegaConnectStore,
-  prompt: (q: string, opts?: { readonly masked?: boolean; readonly notice?: string }) => Promise<string>
+  prompt: (q: string, opts?: { readonly masked?: boolean; readonly notice?: string }) => Promise<string>,
+  opts: TosGateOptions
 ): Promise<boolean> {
   const config = await store.load();
-  if (config.tosAcknowledged) {
+  if (isTosAcknowledgedForVendor(config, opts.vendor)) {
     return true;
   }
-  const notice = formatSubscriptionTermsNotice(termsNoticeColumns(io));
+  if (opts.acceptSubscriptionTerms === true) {
+    await store.acknowledgeTos(new Date().toISOString(), opts.vendor);
+    return true;
+  }
+  const notice = formatSubscriptionTermsNotice(termsNoticeColumns(io), opts.noticeText);
   if (io.prompt === undefined && io.isTty !== true) {
     writeOut(io, notice);
-    writeErr(io, "    Refusing without acknowledgment. Re-run interactively, or use `--api-key`.\n");
+    if (opts.yesPassed === true) {
+      writeErr(
+        io,
+        "    Refusing without acknowledgment. `--yes` alone does not accept vendor subscription terms; pass `--accept-subscription-terms`, re-run interactively, or use `--api-key`.\n"
+      );
+    } else {
+      writeErr(
+        io,
+        "    Refusing without acknowledgment. Re-run interactively, pass `--accept-subscription-terms`, or use `--api-key`.\n"
+      );
+    }
     return false;
   }
-  const answer = (await prompt(`${notice}    Type 'yes' to acknowledge and continue: `, { notice: SUBSCRIPTION_TERMS_NOTICE }))
+  const answer = (await prompt(`${notice}    Type 'yes' to acknowledge and continue: `, { notice: opts.noticeText }))
     .trim()
     .toLowerCase();
   if (answer !== "yes" && answer !== "y") {
     writeOut(io, "    Not acknowledged; nothing changed.\n");
     return false;
   }
-  await store.acknowledgeTos(new Date().toISOString());
+  await store.acknowledgeTos(new Date().toISOString(), opts.vendor);
   return true;
 }
 
-/**
- * Run the browser OAuth login for a vendor and persist the credential — the in-TUI / programmatic entry point
- * (the chat model-picker "Log in" → "browser" path calls this). Returns 0 on success. Opens the system browser
- * by default; tests inject `io.openBrowser` + `io.autoCallback` to drive it offline.
- *
- * Gated exactly like `omega auth login --oauth`: unless the store already records the ToS acknowledgment,
- * the caller must supply `io.prompt` (or `io.isTty: true`) so the user can acknowledge it. Otherwise this
- * returns 1 after writing the refusal to `io.stdout`, and nothing is stored and no browser is opened. The
- * chat TUI supplies a prompt that shows its terms card (`createTuiOAuthLoginIo` in
- * `chat/tui/oauth-login-relay.ts`), so a TUI user is asked on screen and never sees that refusal.
- */
-export async function loginViaOAuth(store: OmegaConnectStore, vendor: ConnectVendor, io: AuthCommandIo): Promise<number> {
-  return oauthLogin(io, store, vendor);
+export interface OAuthLoginInvocationOptions {
+  readonly env?: NodeJS.ProcessEnv;
+  readonly acceptSubscriptionTerms?: boolean;
+  readonly yesPassed?: boolean;
+  readonly forceDevice?: boolean;
+  readonly forceBrowser?: boolean;
+  readonly enterpriseUrl?: string;
+  readonly clientId?: string;
 }
 
-/** Run the PKCE loopback OAuth login for a vendor (ToS-gated) and store the resulting tokens. */
-async function oauthLogin(io: AuthCommandIo, store: OmegaConnectStore, vendor: ConnectVendor): Promise<number> {
-  if (vendor === "anthropic") {
-    // No Claude plan sign-in exists in Omega: refuse before the terms gate and the browser.
-    writeErr(io, NO_CLAUDE_BROWSER_LOGIN);
-    return 1;
-  }
-  if (!(await ensureTosAcknowledged(io, store, io.prompt ?? readLine))) {
-    return 1;
-  }
-  const provider = CONNECT_OAUTH_PROVIDERS[vendor];
-  if (provider === undefined) {
-    // An OpenAI-compatible vendor (Gemini/Groq/OpenRouter/…) has no subscription OAuth — API key only.
-    writeErr(io, `${maskEchoedSpan(vendor)} authenticates with an API key (no subscription login). Run \`omega login ${maskEchoedSpan(vendor)} --api-key\`.\n`);
-    return 1;
-  }
-  if (vendor === "openai") {
-    // EXPERIMENTAL ChatGPT-subscription path (Codex/Hermes parity): the callback is pinned, so login
-    // can complete; the token then drives OpenAI's private chatgpt.com/backend-api (the standard API
-    // rejects subscription tokens). Undocumented + ToS-gray + OpenAI may region-gate the client.
-    writeOut(io, "Note: ChatGPT-subscription login is EXPERIMENTAL — it drives OpenAI's private backend (undocumented); may be refused/region-gated. An OpenAI API key is the supported path.\n");
-  } else if (provider.bestEffort) {
-    writeOut(io, `Note: ${vendor} OAuth login is best-effort and may be region/client-gated.\n`);
-  }
+/**
+ * Run OAuth / subscription login for a vendor and persist the credential — the in-TUI / programmatic
+ * entry point. Validates that the vendor supports OAuth BEFORE showing any terms notice; returns 2
+ * for unsupported vendors, 1 on refusal/error, 0 on success.
+ */
+export async function loginViaOAuth(
+  store: OmegaConnectStore,
+  vendor: ConnectVendor,
+  io: AuthCommandIo,
+  options: OAuthLoginInvocationOptions = {}
+): Promise<number> {
+  return oauthLogin(io, store, vendor, options);
+}
+
+/** Format the exact refusal line when a vendor does not support OAuth sign-in. */
+export function unsupportedOAuthVendorMessage(vendor: string): string {
+  const safe = maskEchoedSpan(vendor);
+  return `OAuth sign-in isn't available for ${safe}; use \`omega login ${safe} --api-key\`.\n`;
+}
+
+/** Run the browser PKCE S256 or headless device-code/code-paste OAuth login for a vendor and store the credential. */
+async function oauthLogin(
+  io: AuthCommandIo,
+  store: OmegaConnectStore,
+  vendor: ConnectVendor,
+  options: OAuthLoginInvocationOptions = {}
+): Promise<number> {
+  const env = options.env ?? io.env ?? process.env;
+
+  // STEP 1 (MANDATORY): Validate vendor support BEFORE showing ANY terms notice!
+  // Never display another vendor's terms notice (e.g. ChatGPT's) for a vendor without OAuth.
+  let provider;
   try {
-    // Auto-open the system browser by default (the smooth path); tests inject io.openBrowser.
-    const openBrowser = io.openBrowser ?? defaultOpenBrowser;
-    const result = await runOAuthLogin({
-      provider,
-      log: (line) => writeOut(io, line),
-      openBrowser,
-      ...(io.fetch !== undefined ? { fetch: io.fetch } : {}),
-      ...(io.now !== undefined ? { now: io.now } : {}),
-      ...(io.autoCallback !== undefined ? { autoCallback: io.autoCallback } : {})
+    provider = resolveOAuthProviderConfig(vendor, {
+      env,
+      ...(options.enterpriseUrl !== undefined ? { enterpriseUrl: options.enterpriseUrl } : {}),
+      ...(options.clientId !== undefined ? { clientId: options.clientId } : {})
     });
+  } catch (error) {
+    writeErr(io, `${maskCaughtErrorText(error, error instanceof Error ? error.message : String(error))}\n`);
+    return 2;
+  }
+  if (provider === undefined) {
+    writeErr(io, unsupportedOAuthVendorMessage(vendor));
+    return 2;
+  }
+
+  // STEP 2: Vendor-specific terms gate (uses ONLY this vendor's `provider.termsNotice`).
+  const prompt = io.prompt ?? readLine;
+  if (
+    !(await ensureTosAcknowledged(io, store, prompt, {
+      vendor,
+      noticeText: provider.termsNotice ?? SUBSCRIPTION_TERMS_NOTICE,
+      ...(options.acceptSubscriptionTerms !== undefined ? { acceptSubscriptionTerms: options.acceptSubscriptionTerms } : {}),
+      ...(options.yesPassed !== undefined ? { yesPassed: options.yesPassed } : {})
+    }))
+  ) {
+    return 1;
+  }
+
+  if (provider.caveat) {
+    writeOut(io, `Note: ${provider.caveat}\n`);
+  }
+
+  const flowVariant = resolveOAuthFlowVariant(provider, {
+    env,
+    ...(options.forceBrowser !== undefined ? { forceBrowser: options.forceBrowser } : {}),
+    ...(options.forceDevice !== undefined ? { forceDevice: options.forceDevice } : {}),
+    hasAutoCallback: io.autoCallback !== undefined
+  });
+
+  try {
+    let result;
+    if (flowVariant === "device-code") {
+      result = await runDeviceCodeLogin({
+        provider,
+        log: (line) => writeOut(io, line),
+        ...(io.fetch !== undefined ? { fetch: io.fetch } : {}),
+        ...(io.now !== undefined ? { now: io.now } : {}),
+        ...(io.sleep !== undefined ? { sleep: io.sleep } : {}),
+        ...(io.pollIntervalMs !== undefined ? { pollIntervalMs: io.pollIntervalMs } : {}),
+        ...(io.onDevicePrompt !== undefined ? { onDevicePrompt: io.onDevicePrompt } : {})
+      });
+    } else if (flowVariant === "code-paste") {
+      if (io.prompt === undefined && io.isTty !== true) {
+        writeErr(
+          io,
+          `Headless code-paste OAuth for ${vendor} needs an interactive terminal to paste the authorization code. ` +
+            `Run in a terminal, use --browser on a machine with a browser, or use \`omega login ${vendor} --api-key\`.\n`
+        );
+        return 1;
+      }
+      result = await runCodePasteLogin({
+        provider,
+        prompt: (q) => prompt(q),
+        log: (line) => writeOut(io, line),
+        ...(io.fetch !== undefined ? { fetch: io.fetch } : {}),
+        ...(io.now !== undefined ? { now: io.now } : {})
+      });
+    } else {
+      const openBrowser = io.openBrowser ?? defaultOpenBrowser;
+      result = await runOAuthLogin({
+        provider,
+        log: (line) => writeOut(io, line),
+        openBrowser,
+        ...(io.fetch !== undefined ? { fetch: io.fetch } : {}),
+        ...(io.now !== undefined ? { now: io.now } : {}),
+        ...(io.autoCallback !== undefined ? { autoCallback: io.autoCallback } : {})
+      });
+    }
+
+    const storedAuthMode = result.authMode ?? provider.resultAuthMode ?? "oauth";
+    const meta: Record<string, string> = {};
+    if (result.accountId !== undefined) {
+      meta.chatgptAccountId = result.accountId;
+    }
+    if (provider.supportsEnterpriseHost) {
+      const enterprise = normalizeEnterpriseHost(options.enterpriseUrl ?? env["GH_HOST"]);
+      if (enterprise !== undefined) {
+        meta.enterpriseHost = enterprise.host;
+      }
+    }
+    if (vendor === "openrouter") {
+      meta.oauthFlow = "openrouter-pkce";
+    }
     const credential: ConnectCredential = {
       vendor,
-      authMode: "oauth",
-      secret: result.accessToken,
+      authMode: storedAuthMode,
+      secret: new RedactedSecret(result.accessToken.reveal(), `${vendor}-${storedAuthMode}`),
       ...(result.refreshToken !== undefined ? { refreshToken: result.refreshToken } : {}),
       ...(result.expiresAt !== undefined ? { expiresAt: result.expiresAt } : {}),
       source: "login",
-      // The ChatGPT backend requires the account id (from the token's JWT) as a request header.
-      ...(result.accountId !== undefined ? { meta: { chatgptAccountId: result.accountId } } : {})
+      ...(Object.keys(meta).length > 0 ? { meta } : {})
     };
     await store.setCredential(credential);
-    persistDefaultUserChatBackend(store.dir, vendor, defaultModelForVendor(vendor, "oauth"));
-    writeOut(io, `Stored ${vendor} OAuth token (${credential.secret.preview()}).\n`);
+    persistDefaultUserChatBackend(store.dir, vendor, defaultModelForVendor(vendor, storedAuthMode));
+    const kindLabel = storedAuthMode === "apiKey" ? "API key (via OAuth PKCE)" : "OAuth token";
+    writeOut(io, `Stored ${vendor} ${kindLabel} (${credential.secret.preview()}) in ${store.file}.\n`);
     return 0;
   } catch (error) {
-    // vendor is narrowed to a subscription-OAuth-capable vendor here (OpenAI returned above).
     const status = error instanceof OAuthError ? error.status : undefined;
     const hint =
       status === 403
@@ -758,12 +924,24 @@ async function reuseForeignCredential(
   io: AuthCommandIo,
   store: OmegaConnectStore,
   _env: NodeJS.ProcessEnv,
-  vendor: ConnectVendor
+  vendor: ConnectVendor,
+  options: { readonly acceptSubscriptionTerms?: boolean; readonly yesPassed?: boolean } = {}
 ): Promise<number> {
-  if (!(await ensureTosAcknowledged(io, store, io.prompt ?? readLine))) {
+  const provider = CONNECT_OAUTH_PROVIDERS[vendor];
+  if (provider === undefined || vendor !== "openai") {
+    writeErr(io, unsupportedOAuthVendorMessage(vendor));
+    return 2;
+  }
+  if (
+    !(await ensureTosAcknowledged(io, store, io.prompt ?? readLine, {
+      vendor,
+      noticeText: provider.termsNotice ?? SUBSCRIPTION_TERMS_NOTICE,
+      ...(options.acceptSubscriptionTerms !== undefined ? { acceptSubscriptionTerms: options.acceptSubscriptionTerms } : {}),
+      ...(options.yesPassed !== undefined ? { yesPassed: options.yesPassed } : {})
+    }))
+  ) {
     return 1;
   }
-  // Anthropic never reaches here: its `--reuse` is the Claude Code route.
   const reader = io.readCodex ?? readCodexCredential;
   const result = await reader({});
   if (!result.ok || result.credential === undefined) {
@@ -783,22 +961,25 @@ async function reuseForeignCredential(
 
 function authHelp(): string {
   return [
-    "omega auth <login|status|logout> [--anthropic|--openai] [--api-key] [--key <value>]",
+    "omega auth <login|status|logout> [--<vendor>] [--api-key|--oauth|--reuse] [--key <value>]",
     "",
-    "  login   --anthropic|--openai --api-key   store a vendor API key (Mode C, the sanctioned default)",
+    "  login   --<vendor> --api-key             store a vendor API key (Mode C, the sanctioned default)",
     "          --key <value>                    provide the key inline (else a hidden paste prompt)",
-    "          --yes                            --anthropic: replace a Claude subscription token an earlier version",
-    "                                           stored without asking (else the command asks first: type y)",
-    "          --oauth                          --openai: ChatGPT-subscription OAuth login (opt-in, ToS-acknowledged);",
-    "                                           --anthropic: sign in to the Anthropic Console for an API key",
+    "          --oauth                          OAuth / subscription sign-in for supported vendors:",
+    `                                           ${CONNECT_OAUTH_VENDORS.join(", ")}`,
+    "          --device | --headless            force headless device-code or code-paste OAuth flow",
+    "                                           (auto-defaulted over SSH, CI, and containers)",
+    "          --browser                        force browser loopback PKCE S256 flow",
+    "          --enterprise-url <url>           GitHub Enterprise Server URL for --github-copilot (or GH_HOST)",
+    "          --client-id <id>                 override the public OAuth client id",
+    "          --accept-subscription-terms      acknowledge the vendor's subscription/OAuth terms non-interactively",
+    "                                           (--yes alone does not accept vendor subscription terms)",
     "          --reuse                          --openai: import the local Codex login, READ-ONLY;",
     "                                           --anthropic: the Claude subscription route through Claude Code",
     "                                           (reads no Claude credential, stores nothing)",
-    "  status                                   show configured backends; stored credential previews show at most the final four characters (values shorter than eight show no tail)",
-    "  logout  [--anthropic|--openai] [--yes]   remove a stored credential; a Claude subscription token an earlier",
-    "                                           version stored only after asking (type y), or with --yes",
-    "  logout  --claude-token [--yes]           remove only a Claude subscription token an earlier version stored;",
-    "                                           asks first (type y), or --yes",
+    "  status  [--json]                         show configured backends without printing secrets",
+    "  logout  [--<vendor> | <vendor>] [--yes]  remove a stored credential",
+    "  logout  --claude-token [--yes]           remove only a stored Anthropic OAuth token; asks first (type y), or --yes",
     "",
     "Credentials are stored in ~/.omega/connect.json (0600). Secrets are never printed.",
     "Run `omega setup` for the guided first-run wizard.",

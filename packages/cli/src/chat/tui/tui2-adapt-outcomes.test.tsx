@@ -39,17 +39,19 @@ function controller(extra: Partial<ChatTuiController> = {}): ChatTuiController {
 }
 
 describe("TUI2 adaptation: supported auth surface", () => {
-  it("the default and detected-Codex menus contain only API key then Console", () => {
-    expect(AUTH_METHODS.map((m) => m.method)).toEqual(["apikey", "browser-anthropic"]);
-    expect(orderAuthMethods("Continue with your Codex login").map((m) => m.method)).toEqual(["apikey", "browser-anthropic"]);
+  it("the default and detected-Codex menus offer API key, Subscription/OAuth, Console, and Gateway (no reuse row)", () => {
+    expect(AUTH_METHODS.map((m) => m.method)).toEqual(["apikey", "oauth", "browser-anthropic", "gateway"]);
+    expect(orderAuthMethods("Continue with your Codex login").map((m) => m.method)).toEqual(["apikey", "oauth", "browser-anthropic", "gateway"]);
   });
   it("a detected Codex store adds no reuse row to the rendered menu", async () => {
     const { stdin, lastFrame } = mount(controller()); await menu(stdin, lastFrame);
     expect(lastFrame() ?? "").toContain("1. Use an API key");
-    expect(lastFrame() ?? "").toContain("2. Sign in to the Anthropic Console");
-    expect(lastFrame() ?? "").not.toMatch(/Reuse existing|Continue with your|Codex|ChatGPT/);
+    expect(lastFrame() ?? "").toContain("2. Sign in with a subscription / OAuth");
+    expect(lastFrame() ?? "").toContain("3. Sign in to the Anthropic Console");
+    expect(lastFrame() ?? "").toContain("4. Future AGI AI Gateway");
+    expect(lastFrame() ?? "").not.toMatch(/Reuse existing|Continue with your|Codex/);
   });
-  for (const choice of ["1", "2"]) it(`demo refuses menu choice ${choice} before calling anything or opening key entry`, async () => {
+  for (const choice of ["1", "3"]) it(`demo refuses menu choice ${choice} before calling anything or opening key entry`, async () => {
     const demo = createDemoTuiController({ schedule: (fn) => fn() });
     const calls: string[] = [];
     const wrapped: ChatTuiController = { ...demo,

@@ -145,7 +145,7 @@ export async function removeUnusedClaudeToken(
     return 1;
   }
   const stored = (await store.load()).credentials.anthropic;
-  if (stored === undefined || !isUnusedClaudeToken("anthropic", stored.authMode)) {
+  if (stored === undefined || stored.authMode !== "oauth") {
     context.out(
       `No Claude subscription token is stored in ${store.file}; nothing removed` +
         `${stored !== undefined ? " (the anthropic API key there is kept)" : ""}.\n`

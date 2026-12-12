@@ -381,15 +381,12 @@ function buildTransport(input: {
         ...(input.verbosity !== undefined ? { verbosity: input.verbosity } : {})
       });
     case "anthropic-messages": {
-      // API key only. OAuth material is never sent on the Messages route: the Anthropic case is
-      // refused in resolveModelSelection with its reason, and no other provider here holds OAuth material.
-      if (material.kind === "oauth") return undefined;
       const customAnthropicBase = route.provider.id === "anthropic" ? anthropicBaseUrlFromEnv(env) : undefined;
       const resolvedAnthropicBase = customAnthropicBase ?? (route.endpoint.baseUrl ? route.endpoint.baseUrl.replace(/\/+$/u, "").replace(/\/v1(?:\/messages)?$/iu, "") : undefined);
       return new AnthropicMessagesProvider({
         id,
         model: route.ref.modelId,
-        authMode: "apiKey",
+        authMode: material.kind === "oauth" ? "oauth" : "apiKey",
         token,
         ...(resolvedAnthropicBase !== undefined && resolvedAnthropicBase.length > 0 ? { baseUrl: resolvedAnthropicBase } : {}),
         ...(input.fetch !== undefined ? { fetch: input.fetch } : {})

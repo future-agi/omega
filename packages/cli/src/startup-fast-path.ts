@@ -78,7 +78,8 @@ const FAST_VENDORS: ReadonlyArray<readonly [string, string]> = [
   ["featherless", "FEATHERLESS_API_KEY"],
   ["telnyx", "TELNYX_API_KEY"],
   ["apertis", "APERTIS_API_KEY"],
-  ["doubleword", "DOUBLEWORD_API_KEY"]
+  ["doubleword", "DOUBLEWORD_API_KEY"],
+  ["github-copilot", "GITHUB_TOKEN"]
 ];
 
 const OVERRIDE_KEYS = [

@@ -16,7 +16,7 @@ function sink(shape: { readonly isTTY?: boolean; readonly columns?: number } = {
 /** The notice's rows as printed: from the `⚠` row to the first blank row. */
 function noticeRows(text: string): string[] {
   const lines = text.split("\n");
-  const start = lines.findIndex((line) => line.includes("⚠ ChatGPT-subscription"));
+  const start = lines.findIndex((line) => line.includes("⚠ "));
   expect(start, text).toBeGreaterThanOrEqual(0);
   const rows: string[] = [];
   for (let i = start; i < lines.length && lines[i]!.trim().length > 0 && !lines[i]!.includes("Type 'yes'"); i += 1) rows.push(lines[i]!);
@@ -57,7 +57,7 @@ describe("the subscription terms notice (X03)", () => {
       });
       expect(code).toBe(1);
       expectWrappedTo(noticeRows(out.text()), columns);
-      expect(err.text()).toBe("    Refusing without acknowledgment. Re-run interactively, or use `--api-key`.\n");
+      expect(err.text()).toBe("    Refusing without acknowledgment. Re-run interactively, pass `--accept-subscription-terms`, or use `--api-key`.\n");
     });
 
     it(`a ${columns}-column terminal that can answer gets the wrapped notice inside the question; the prompt also gets it unwrapped`, async () => {

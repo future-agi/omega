@@ -1,4 +1,5 @@
 import type { ChatSlashCommand } from "../chat-slash-registry.js";
+import { CONNECT_OAUTH_VENDORS } from "../connect/providers.js";
 import {
   backendCredentialPosture,
   type ChatBackendCredentialPosture
@@ -44,13 +45,14 @@ export interface ChatAuthReceipt {
     readonly status: string;
     readonly login: string;
     readonly apiKey: readonly string[];
-    /** The ChatGPT (Codex) browser login, the one OAuth sign-in Omega runs. */
+    /** Supported OAuth / subscription sign-ins (browser PKCE + headless device/code-paste). */
     readonly oauth: readonly string[];
+    /** Future AGI AI Gateway one-key sign-in. */
+    readonly gateway: string;
     /** Shell reuse of a saved Codex login; this is not an offered full-screen menu action. */
     readonly reuse: readonly string[];
     /**
-     * `--anthropic --oauth`: opens the Anthropic Console to create an API key, then stores the key you
-     * paste. Omega has no Claude plan sign-in, so this is not listed under `oauth`.
+     * `omega login claude`: opens the Anthropic Console to create a metered API key, then stores the key you paste.
      */
     readonly anthropicConsoleKey: string;
     /**
@@ -154,9 +156,10 @@ export function buildAuthReceipt(
         "omega auth login --anthropic --api-key",
         "omega auth login --openai --api-key"
       ],
-      oauth: ["omega auth login --openai --oauth"],
+      oauth: CONNECT_OAUTH_VENDORS.map((vendor) => `omega auth login --${vendor} --oauth`),
+      gateway: "omega login --api-key <key> --gateway-url <url>",
       reuse: ["omega auth login --openai --reuse"],
-      anthropicConsoleKey: "omega auth login --anthropic --oauth",
+      anthropicConsoleKey: "omega login claude",
       claudeCodeRouteCheck: "omega auth login --anthropic --reuse",
       // OMEGA-QA-034 — the JSON half. The text surface already refuses to prescribe a credential
       // logout on a backend with no account; the catalogue beside it still named one, so the two

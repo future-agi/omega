@@ -72,7 +72,8 @@ import { WorkflowReceiptPanel } from "./components/WorkflowReceiptPanel.js";
 import { workflowReceiptSettledLine, workflowReceiptIsNotable } from "./workflow-receipt-chip.js";
 import { TodoPanel } from "./components/TodoPanel.js";
 import { annotateTodoChanges, formatTodoArchiveLine, loadResumedTodoModel, readLiveTaskTreeTodo, retireLiveTaskTreeTodo, todoModelFromSocietyTree, type TodoModel } from "./todo-feed.js";
-import { AUTH_MENU_REUSABLE_LOGINS, AuthOverlay, SubscriptionTermsCard, authMenuOffers, type AuthMethod } from "./components/AuthOverlay.js";
+import { AUTH_MENU_REUSABLE_LOGINS, AuthOverlay, SubscriptionTermsCard, authMenuOffers, oauthMethodToVendor, type AuthMethod } from "./components/AuthOverlay.js";
+import { CONNECT_OAUTH_PROVIDERS } from "../../connect/providers.js";
 import { TERMS_DECLINED_LINE, type SubscriptionTermsRequest } from "./oauth-login-relay.js";
 import { createStreamEventBatcher, isLabelOnlyStatusPatch } from "./stream-event-batcher.js";
 import { ApiKeyOverlay } from "./components/ApiKeyOverlay.js";
@@ -3996,6 +3997,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         // X03 — asked here, over the wizard and every menu, before anything says a browser is opening.
         <SubscriptionTermsCard
           theme={theme}
+          vendor={termsCard.request.vendor}
           notice={termsCard.request.notice}
           onAccept={() => { setTermsCard(undefined); termsCard.answer(true); }}
           onDecline={() => { setTermsCard(undefined); termsCard.answer(false); }}
@@ -4447,23 +4449,27 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
                 reopenAfterFailure(safeTuiError("TUI-AUTH-001", "Looking for a saved login"));
               });
             } else if (method === "browser-anthropic") {
-              // F-L04-03: no Claude plan sign-in. Open the Anthropic Console's API-keys page, then the
-              // masked key overlay (Anthropic is its first vendor) for the key the user creates there.
+              // Open the Anthropic Console's API-keys page, then the masked key overlay for a metered key.
               void Promise.resolve(controller.openAnthropicConsole?.()).then((opened) => {
                 const where = opened?.url ?? "the Anthropic Console";
-                dispatch({ type: "system", text: `opening ${where} in your browser — sign in there, create an API key (metered), then paste it below. A Claude subscription works through Claude Code itself: omega code-worker chat --provider claude-code` });
+                dispatch({ type: "system", text: `opening ${where} in your browser — sign in there, create an API key (metered), then paste it below. A Claude subscription works via OAuth (\`/login\` -> Subscription / OAuth -> Claude Pro/Max) or local Claude Code: omega code-worker chat --provider claude-code` });
                 setApiKeyOverlayOpen(true);
               }).catch(() => {
                 reopenAfterFailure(safeTuiError("TUI-AUTH-001", "Opening the Anthropic Console"));
               });
-            } else if (method === "browser-openai") {
-              const vendor = "openai";
-              const name = "ChatGPT (Codex)";
-              // X03: the subscription terms are acknowledged on a card first (the login's prompt), and
-              // "opening your browser" is said only after that, when the browser step starts.
+            } else if (method === "gateway") {
+              dispatch({
+                type: "system",
+                text: "Future AGI AI Gateway: run `omega login --api-key <key> --gateway-url <url>` in a terminal (or set AGENTCC_API_KEY) to route 39 frontier models with one key."
+              });
+            } else if (oauthMethodToVendor(method) !== undefined) {
+              const vendor = oauthMethodToVendor(method)!;
+              const name = CONNECT_OAUTH_PROVIDERS[vendor]?.label ?? vendor;
+              // The vendor's own subscription/OAuth terms are acknowledged on a card first, and
+              // "opening your browser" / device instructions appear only after acceptance.
               void controller.loginOAuth?.(vendor, {
                 confirmTerms: (request) => new Promise<boolean>((answer) => { setTermsCard({ request, answer }); }),
-                onProceed: () => dispatch({ type: "system", text: `opening your browser to log in with ${name}… complete the login there, then return here.` })
+                onProceed: () => dispatch({ type: "system", text: `starting ${name} OAuth sign-in… complete authorization, then return here.` })
               }).then(async (r) => {
                 if (r.declined === true) {
                   // Declined on the card: back to the menu with one line, inside onboarding or not.
@@ -4474,7 +4480,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
                 const completed = await completeTuiOnboardingAfterProviderAuth(controller, r, state.onboarding);
                 if (completed?.ok) {
                   dispatch({ type: "onboarding", show: false });
-                  dispatch({ type: "system", text: `✓ setup complete — logged in to ${completed.vendor} via browser.` });
+                  dispatch({ type: "system", text: `✓ setup complete — logged in to ${completed.vendor} via OAuth.` });
                   return;
                 }
                 if (completed !== undefined && !completed.ok) {
@@ -4482,15 +4488,14 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
                   return;
                 }
                 if (r.ok) {
-                  // 2026-07-14 fix: auto-switch the active model to the just-logged-in vendor (see reuse path).
-                  dispatch({ type: "system", text: `✓ logged in to ${r.vendor} via browser. Switching to it…` });
+                  dispatch({ type: "system", text: `✓ logged in to ${r.vendor} via OAuth. Switching to it…` });
                   if (r.vendor !== undefined) { switchModelFromPicker(r.vendor); }
                   return;
                 }
-                reopenAfterFailure(signInFailureText(r.reason, "Browser login didn't complete."));
+                reopenAfterFailure(signInFailureText(r.reason, "OAuth login didn't complete."));
               }).catch(() => {
                 // No floating rejection: a failed OAuth flow lands on the same recoverable copy.
-                reopenAfterFailure(safeTuiError("TUI-AUTH-001", "Browser login"));
+                reopenAfterFailure(safeTuiError("TUI-AUTH-001", "OAuth login"));
               });
             } else {
               // API key: open the secure masked-input overlay to paste a key (stored via the Connect store).
