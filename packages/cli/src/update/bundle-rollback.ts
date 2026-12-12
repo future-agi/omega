@@ -19,6 +19,7 @@ import { existsSync, lstatSync, readFileSync, renameSync } from "node:fs";
 import path from "node:path";
 import { keptPackageDir, runKeptPackageSync } from "@omega/studio";
 import { installOwnerVerdict, type InstallOwnerVerdict } from "./install-owner.js";
+import { readInstallerReleaseSource } from "./installer-release-source.js";
 
 /** The file every bundle install holds (bundle.mjs's launcher); apply-bundle-swap.sh gates on it too. */
 const LAUNCHER = "omega-launch.cjs";
@@ -119,10 +120,16 @@ export function rollbackBundleInstall(installDir: string, seams: BundleRollbackS
   if (!existsSync(path.join(keptDir, LAUNCHER)) || !existsSync(path.join(keptDir, ENTRY)) || kept?.version === undefined) {
     return { kind: "refused", reason: `${keptDir} is not a complete Omega install (it needs ${LAUNCHER}, ${ENTRY} and a package.json version)` };
   }
-  if (current?.name !== undefined && kept.name !== current.name) {
+  const githubBundle = readInstallerReleaseSource(live)?.channel === "github";
+  const isGitHubBundleName = (name: string | undefined): boolean => name === "@omega/cli" || name === "@future-agi/omega";
+  if (
+    current?.name !== undefined &&
+    kept.name !== current.name &&
+    !(githubBundle && isGitHubBundleName(current.name) && isGitHubBundleName(kept.name))
+  ) {
     return { kind: "refused", reason: `${keptDir} holds ${kept.name ?? "an unnamed package"}, not ${current.name}` };
   }
-  if (kept.registryPackage) {
+  if (kept.registryPackage && !(githubBundle && kept.name === "@future-agi/omega")) {
     return { kind: "refused", reason: `${keptDir} is the package npm installs from a registry (it carries a release identity), not the bundle install.sh installs` };
   }
   const reported = reportedVersion(keptDir);

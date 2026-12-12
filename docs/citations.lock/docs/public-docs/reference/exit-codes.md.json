@@ -7,7 +7,7 @@
       "packages/agent-server/src/serve/token.ts:82": [{ "text": "delete env[SERVE_TOKEN_ENV];", "sha": "be8802fa07bb" }],
       "packages/cli/src/account-command.ts:188": [{ "text": "write(io, \"Not signed in. Run `omega account login`.\\n\");", "sha": "d110ba65c862" }],
       "packages/cli/src/attribute-command.ts:338": [{ "text": "`attribute: '${maskEchoedSpan(tracePath)}' does not look like a run output or attribution artifact.\\n` +", "sha": "c8070476f2bb" }],
-      "packages/cli/src/auth-command.ts:319-323": [{ "text": "return 0;", "sha": "0ff0f4df4892" }],
+      "packages/cli/src/auth-command.ts:320-324": [{ "text": "return 0;", "sha": "0ff0f4df4892" }],
       "packages/cli/src/backend-provider.ts:36": [{ "text": "if (missing !== undefined) return { ok: false, message: missing, exitCode: UNKNOWN_PROVIDER_EXIT_CODE }; // 2: no name after --backend", "sha": "51b6b8df5600" }],
       "packages/cli/src/backend-provider.ts:49-57": [{ "text": "if (/^unknown custom provider:/i.test(resolved.message) && chatProviderVendor(backend) === undefined) {", "sha": "008cb65986e7" }],
       "packages/cli/src/chat-command/startup.ts:123-131": [{ "text": "if (options.oneShot === true) {", "sha": "ba45a359b01f" }],

@@ -6,7 +6,6 @@ import type { ReusableLoginVendor } from "../reusable-login.js";
 /** OAuth provider selection actions emitted by the `/login` overlay. */
 export type OAuthProviderMethod =
   | "oauth-openai"
-  | "oauth-anthropic"
   | "oauth-github-copilot"
   | "oauth-xai"
   | "oauth-google"
@@ -31,7 +30,6 @@ const REUSABLE_LOGIN_ORDER: readonly ReusableLoginVendor[] = ["codex"];
  */
 export function oauthMethodToVendor(method: AuthMethod): ConnectVendor | undefined {
   if (method === "browser-openai" || method === "oauth-openai") return "openai";
-  if (method === "oauth-anthropic") return "anthropic";
   if (method === "oauth-github-copilot") return "github-copilot";
   if (method === "oauth-xai") return "xai";
   if (method === "oauth-google") return "google";
@@ -43,7 +41,6 @@ export function oauthMethodToVendor(method: AuthMethod): ConnectVendor | undefin
 export function vendorToOAuthMethod(vendor: ConnectVendor): OAuthProviderMethod | undefined {
   switch (vendor) {
     case "openai": return "oauth-openai";
-    case "anthropic": return "oauth-anthropic";
     case "github-copilot": return "oauth-github-copilot";
     case "xai": return "oauth-xai";
     case "google": return "oauth-google";
@@ -139,7 +136,7 @@ export const OAUTH_PROVIDER_MENU_ENTRIES: readonly OAuthProviderMenuEntry[] = CO
 
 /**
  * Shared menu-offering rule for the full-screen `/login` menu and `/import agents` guidance.
- * Offers API key (recommended), Subscription / OAuth (all 6 providers), Anthropic Console, and
+ * Offers API key (recommended), Subscription / OAuth (all 5 providers), Anthropic Console, and
  * Future AGI AI Gateway. Reuse stays hidden in the menu until proven end-to-end.
  */
 export function authMenuOffers(entry: AuthMenuEntry): boolean {

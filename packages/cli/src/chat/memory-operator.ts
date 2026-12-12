@@ -155,22 +155,21 @@ export async function forgetUserFactsReport(
   if (needle.length === 0) return { erased: [], failed: [] };
   const directTargets = await findForgetTargets(store, needle, ctx);
   const directIds = new Set(directTargets.map((record) => record.id));
-  // Also locate derived records (consolidated lessons / conventions / procedural summaries created
-  // by `/dream` or `/evolve`) that reference an erased fact's id or retain the forgotten content,
-  // so forgotten text cannot survive in derived records and get recalled by the model.
-  const allScoped = await listProjectMemoryRecords(store, ctx);
-  const derivedTargets = allScoped.filter((record) => {
-    if (directIds.has(record.id) || isUserFactRecord(record)) return false;
-    if (recordReferencesAnyId(record, directIds)) return true;
-    if (recordMatchesRecallQuery(record, needle)) return true;
-    return directTargets.some((erasedFact) => {
-      const factText = erasedFact.content.trim();
-      return factText.length >= 6 && (
-        record.content.toLowerCase().includes(factText.toLowerCase()) ||
-        recordMatchesRecallQuery(record, factText)
-      );
-    });
-  });
+  // Only cascade to derived records (consolidated lessons / procedural summaries) when at least one
+  // user-fact was matched, and only delete derived records that explicitly reference an erased fact's
+  // id or contain an erased fact's verbatim text. Never delete unrelated learned records via loose
+  // query-token matching.
+  const derivedTargets =
+    directTargets.length === 0
+      ? []
+      : (await listProjectMemoryRecords(store, ctx)).filter((record) => {
+          if (directIds.has(record.id) || isUserFactRecord(record)) return false;
+          if (recordReferencesAnyId(record, directIds)) return true;
+          return directTargets.some((erasedFact) => {
+            const factText = erasedFact.content.trim();
+            return factText.length >= 6 && record.content.toLowerCase().includes(factText.toLowerCase());
+          });
+        });
   const targets = [...directTargets, ...derivedTargets];
   const erased: Array<{ content: string; proofSha256: string; verified: boolean }> = [];
   const failed: ForgetFailure[] = [];

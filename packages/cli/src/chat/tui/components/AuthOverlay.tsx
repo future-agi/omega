@@ -57,7 +57,7 @@ export type AuthOverlayAction =
 
 /**
  * The order: API key first and highlighted (works for every supported provider, no browser or
- * terms prompt), then Subscription / OAuth sign-in (ChatGPT, Claude Pro/Max, GitHub Copilot, xAI,
+ * terms prompt), then Subscription / OAuth sign-in (ChatGPT, GitHub Copilot, xAI,
  * Google Gemini AI Ultra pilot, OpenRouter PKCE), Anthropic Console, and Future AGI AI Gateway.
  */
 export interface AuthMethodEntry {
@@ -75,7 +75,7 @@ export const AUTH_METHODS: readonly AuthMethodEntry[] = ([
   {
     method: "oauth",
     label: "Sign in with a subscription / OAuth",
-    hint: "ChatGPT (OpenAI), Claude Pro/Max (Anthropic), GitHub Copilot, xAI, Google Gemini (pilot), OpenRouter"
+    hint: "ChatGPT (OpenAI), GitHub Copilot, xAI, Google Gemini (pilot), OpenRouter"
   },
   {
     method: "browser-anthropic",

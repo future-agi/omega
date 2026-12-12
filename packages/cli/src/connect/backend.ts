@@ -904,6 +904,11 @@ export async function resolveConnectBackend(
     };
   };
 
+  // A Claude subscription token an earlier Omega version stored is never sent:
+  // Anthropic does not permit third-party apps to route requests through Claude plan credentials.
+  // It is skipped here, so an API key from the tiers below still works, and named in the failure.
+  const unusedClaudeToken = vendor === "anthropic" && stored?.authMode === "oauth";
+
   // Tier 1: stored OAUTH (see the precedence note on the docstring above).
   // When an explicit OPENAI_BASE_URL + OPENAI_API_KEY override is active, honor it instead of
   // routing traffic to chatgpt.com/backend-api/codex via stored OAuth.
@@ -911,7 +916,7 @@ export async function resolveConnectBackend(
     vendor === "openai" &&
     Boolean(env.OPENAI_BASE_URL?.trim()) &&
     Boolean(env[API_KEY_ENV[vendor]]?.trim());
-  if (stored !== undefined && stored.authMode === "oauth" && !explicitOpenAiBaseUrlOverride) {
+  if (stored !== undefined && stored.authMode === "oauth" && !unusedClaudeToken && !explicitOpenAiBaseUrlOverride) {
     return credentialResolution(stored, "store");
   }
 
@@ -944,7 +949,7 @@ export async function resolveConnectBackend(
 
   // Tier 4: a stored API KEY. Below env/key-file on purpose: a dead persisted key must not shadow
   // the working runtime-set sources (the audited defect this order fixes).
-  if (stored !== undefined) {
+  if (stored !== undefined && !unusedClaudeToken) {
     return credentialResolution(stored, "store");
   }
 
@@ -968,7 +973,7 @@ export async function resolveConnectBackend(
           return credentialResolution(credential, "store");
         }
       }
-      if (material?.kind === "oauth") {
+      if (material?.kind === "oauth" && vendor !== "anthropic") {
         const rawAccess = material.access.reveal().trim();
         if (rawAccess.length > 0) {
           const credential: ConnectCredential = {
@@ -990,10 +995,11 @@ export async function resolveConnectBackend(
     const keyring = loadAuthKeyring(env);
     const entry = keyring.providers[vendor as keyof typeof keyring.providers];
     const token = entry?.accessToken?.trim();
-    if (token && token.length > 0) {
+    const authMode = entry?.authMethod?.includes("oauth") ? "oauth" : "apiKey";
+    if (token && token.length > 0 && !(vendor === "anthropic" && authMode === "oauth")) {
       const credential: ConnectCredential = {
         vendor,
-        authMode: entry?.authMethod?.includes("oauth") ? "oauth" : "apiKey",
+        authMode,
         secret: new RedactedSecret(token, `${vendor}-auth-keyring`),
         source: "login"
       };
@@ -1016,6 +1022,9 @@ export async function resolveConnectBackend(
     return credentialResolution(credential, "local");
   }
 
+  if (unusedClaudeToken) {
+    return { ok: false, reason: UNUSED_CLAUDE_TOKEN_REASON };
+  }
   return {
     ok: false,
     reason:

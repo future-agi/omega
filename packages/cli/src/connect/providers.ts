@@ -43,7 +43,7 @@ export interface ConnectOAuthProviderConfig {
   readonly redirectUri?: string;
   /**
    * Redirect URI used in headless manual code-paste mode when the provider supplies a hosted
-   * code-display callback page (e.g. Anthropic's `https://console.anthropic.com/oauth/code/callback`).
+   * code-display callback page.
    */
   readonly headlessRedirectUri?: string;
   /** How headless / SSH / CI / container sign-in completes without a local browser. */
@@ -80,6 +80,10 @@ export interface ConnectOAuthProviderConfig {
  * OAuth / subscription provider configs. Only vendors present in this table accept `--oauth`;
  * any other vendor is refused BEFORE the terms gate with a vendor-specific message pointing to
  * `omega login <vendor> --api-key`.
+ *
+ * There is NO Anthropic entry: Anthropic does not permit third-party apps to route requests
+ * through Claude plan OAuth tokens. Use an Anthropic API key (`omega login anthropic --api-key`)
+ * or run your unmodified local Claude Code binary (`omega code-worker chat --provider claude-code`).
  */
 export const CONNECT_OAUTH_PROVIDERS: Partial<Record<ConnectVendor, ConnectOAuthProviderConfig>> = {
   openai: {
@@ -106,30 +110,6 @@ export const CONNECT_OAUTH_PROVIDERS: Partial<Record<ConnectVendor, ConnectOAuth
     caveat:
       "Sign in with ChatGPT routes through your ChatGPT plan limits and may be region-gated; " +
       "prefer an OpenAI API key (`omega login openai --api-key`) for metered API billing."
-  },
-  anthropic: {
-    vendor: "anthropic",
-    label: "Claude Pro/Max (Anthropic)",
-    clientId: "9d1c250a-e61b-44d9-88ed-5944d1962f5e",
-    clientIdEnv: "OMEGA_OAUTH_ANTHROPIC_CLIENT_ID",
-    authorizeUrl: "https://claude.ai/oauth/authorize",
-    tokenUrl: "https://console.anthropic.com/v1/oauth/token",
-    headlessRedirectUri: "https://console.anthropic.com/oauth/code/callback",
-    scopes: ["org:create_api_key", "user:profile", "user:inference"],
-    headlessMode: "code-paste",
-    defaultFlow: "browser",
-    tokenContentType: "json",
-    resultAuthMode: "oauth",
-    planLabel: "Claude Pro / Max (OAuth PKCE)",
-    termsNotice:
-      "Anthropic Claude Pro/Max OAuth signs in with your Claude subscription via OAuth 2.0 PKCE. " +
-      "Usage is subject to Anthropic's consumer subscription terms and plan rate limits. " +
-      "For metered API billing and commercial API terms, use `omega login anthropic --api-key`, " +
-      "or run your own local Claude Code binary via `omega login --reuse`.",
-    confidence: "high",
-    caveat:
-      "Claude Pro/Max OAuth is subject to subscription plan limits. You can also use an Anthropic " +
-      "API key (`omega login anthropic --api-key`) or local Claude Code (`omega login --reuse`)."
   },
   "github-copilot": {
     vendor: "github-copilot",
@@ -229,7 +209,6 @@ export const CONNECT_OAUTH_PROVIDERS: Partial<Record<ConnectVendor, ConnectOAuth
 /** Ordered list of Connect vendors that support OAuth / subscription sign-in. */
 export const CONNECT_OAUTH_VENDORS: readonly ConnectVendor[] = [
   "openai",
-  "anthropic",
   "github-copilot",
   "xai",
   "google",

@@ -66,6 +66,13 @@ if [ "$(sed -n '1p' "${OWNER_RECEIPT}")" != "omega-cli-install-owner-v1" ] ||
   [ "$(sed -n '3p' "${OWNER_RECEIPT}")" != "install=${INSTALL_ROOT}" ]; then
   die "refusing to swap: ${OWNER_RECEIPT} is not install.sh's receipt for ${INSTALL_ROOT}"
 fi
+ALLOW_GITHUB_PACKAGE="0"
+RELEASE_SOURCE="${INSTALL_ROOT}/.omega-release-source"
+if [ -f "${RELEASE_SOURCE}" ] && [ ! -L "${RELEASE_SOURCE}" ] &&
+  [ "$(sed -n '1p' "${RELEASE_SOURCE}")" = "omega-release-source-v1" ] &&
+  [ "$(sed -n '3p' "${RELEASE_SOURCE}")" = "channel=github" ]; then
+  ALLOW_GITHUB_PACKAGE="1"
+fi
 
 command -v tar >/dev/null 2>&1 || die "tar is required"
 command -v node >/dev/null 2>&1 || die "node is required to verify the new build"
@@ -115,8 +122,12 @@ KIND_PROBLEMS="$(node -e '
   const stage = path.dirname(process.argv[1]);
   const pkg = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
   const problems = [];
-  if (pkg.name !== "@omega/cli") problems.push(`its manifest is named ${pkg.name}, not the bundle install.sh installs`);
-  if (pkg.omegaRelease !== undefined) problems.push("it is the package npm installs from a registry (it carries a release identity)");
+  const allowGithubPkg = process.argv[3] === "1";
+  const validName = pkg.name === "@omega/cli" || (allowGithubPkg && pkg.name === "@future-agi/omega");
+  if (!validName) problems.push(`its manifest is named ${pkg.name}, not the bundle install.sh installs`);
+  if (pkg.omegaRelease !== undefined && !(allowGithubPkg && pkg.name === "@future-agi/omega")) {
+    problems.push("it is the package npm installs from a registry (it carries a release identity)");
+  }
   if (pkg.version !== process.argv[2]) problems.push(`its manifest says version ${pkg.version}, not ${process.argv[2]}`);
   const bin = typeof pkg.bin === "string" ? pkg.bin : pkg.bin && pkg.bin.omega;
   const executable = (relative) => {
@@ -135,7 +146,7 @@ KIND_PROBLEMS="$(node -e '
   }
   if (!fs.existsSync(path.join(stage, "held-name-guard.cjs"))) problems.push("it has no held-name-guard.cjs");
   process.stdout.write(problems.join("; "));
-' "${STAGE}/package.json" "${EXPECTED_VERSION}" 2>&1)" || die "could not read the extracted artifact's package.json: ${KIND_PROBLEMS}"
+' "${STAGE}/package.json" "${EXPECTED_VERSION}" "${ALLOW_GITHUB_PACKAGE}" 2>&1)" || die "could not read the extracted artifact's package.json: ${KIND_PROBLEMS}"
 [ -z "${KIND_PROBLEMS}" ] || die "refusing to install $(basename "${TARBALL}"): ${KIND_PROBLEMS}"
 STAGED_VERSION="$(node "${STAGE}/omega-launch.cjs" --version 2>/dev/null)" || die "staged build failed its --version smoke check"
 [ "${STAGED_VERSION}" = "${EXPECTED_VERSION}" ] ||

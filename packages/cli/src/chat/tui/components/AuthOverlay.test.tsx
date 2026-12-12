@@ -89,20 +89,20 @@ describe("AuthOverlay (render + keystrokes)", () => {
     expect(frame).toContain("omega account login");
     expect(frame).toContain("email code");
   });
-  it("choosing 2 opens the 6-provider OAuth sub-picker displaying per-provider methods", async () => {
+  it("choosing 2 opens the 5-provider OAuth sub-picker displaying per-provider methods without Anthropic OAuth", async () => {
     const onChoose = vi.fn();
     const { stdin, lastFrame } = render(<AuthOverlay theme={defaultTuiTheme} onChoose={onChoose} />);
     stdin.write("2");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("ChatGPT (OpenAI)"));
     const frame = lastFrame() ?? "";
-    expect(frame).toContain("Claude Pro/Max (Anthropic)");
+    expect(frame).not.toContain("Claude Pro/Max (Anthropic)");
     expect(frame).toContain("GitHub Copilot");
     expect(frame).toContain("xAI (SuperGrok / X Premium)");
     expect(frame).toContain("Google Gemini (AI Ultra — pilot)");
     expect(frame).toContain("OpenRouter");
     expect(frame).toContain("available for openai:");
     stdin.write("2");
-    await vi.waitFor(() => expect(onChoose).toHaveBeenCalledWith("oauth-anthropic"));
+    await vi.waitFor(() => expect(onChoose).toHaveBeenCalledWith("oauth-github-copilot"));
   });
   it("Esc cancels without choosing", async () => {
     const onChoose = vi.fn();

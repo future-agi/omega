@@ -52,16 +52,16 @@ function sink(): { readonly stream: AuthCommandIo["stdout"]; readonly text: () =
   };
 }
 
-describe("CONNECT_OAUTH_PROVIDERS catalog (6 providers)", () => {
-  it("registers all 6 required OAuth providers with PKCE S256 and vendor-specific notices", () => {
+describe("CONNECT_OAUTH_PROVIDERS catalog (5 providers; Anthropic OAuth excluded)", () => {
+  it("registers all 5 approved OAuth providers with PKCE S256 and vendor-specific notices, excluding Anthropic", () => {
     expect([...CONNECT_OAUTH_VENDORS]).toEqual([
       "openai",
-      "anthropic",
       "github-copilot",
       "xai",
       "google",
       "openrouter"
     ]);
+    expect(CONNECT_OAUTH_PROVIDERS.anthropic).toBeUndefined();
     for (const vendor of CONNECT_OAUTH_VENDORS) {
       const cfg = CONNECT_OAUTH_PROVIDERS[vendor];
       expect(cfg, `${vendor} config missing`).toBeDefined();
@@ -101,8 +101,7 @@ describe("CONNECT_OAUTH_PROVIDERS catalog (6 providers)", () => {
 
     // Specific pinned endpoints & extra params
     expect(CONNECT_OAUTH_PROVIDERS.openai!.redirectUri).toBe("http://localhost:1455/auth/callback");
-    expect(CONNECT_OAUTH_PROVIDERS.anthropic!.authorizeUrl).toBe("https://claude.ai/oauth/authorize");
-    expect(CONNECT_OAUTH_PROVIDERS.anthropic!.tokenUrl).toBe("https://console.anthropic.com/v1/oauth/token");
+    expect(CONNECT_OAUTH_PROVIDERS.anthropic).toBeUndefined();
     expect(CONNECT_OAUTH_PROVIDERS["github-copilot"]!.deviceAuthorizationUrl).toBe("https://github.com/login/device/code");
     expect(CONNECT_OAUTH_PROVIDERS.google!.termsNotice).toMatch(/Unpaid Services Terms/i);
     expect(CONNECT_OAUTH_PROVIDERS.google!.termsNotice).toMatch(/training/i);
@@ -155,7 +154,6 @@ describe("headless / SSH / CI / container auto-detection", () => {
 
     expect(resolveOAuthFlowVariant(CONNECT_OAUTH_PROVIDERS.openai!, { env: sshEnv, platform: "darwin", hasContainerMarker: false })).toBe("device-code");
     expect(resolveOAuthFlowVariant(CONNECT_OAUTH_PROVIDERS.google!, { env: sshEnv, platform: "darwin", hasContainerMarker: false })).toBe("device-code");
-    expect(resolveOAuthFlowVariant(CONNECT_OAUTH_PROVIDERS.anthropic!, { env: sshEnv, platform: "darwin", hasContainerMarker: false })).toBe("code-paste");
     expect(resolveOAuthFlowVariant(CONNECT_OAUTH_PROVIDERS.openrouter!, { env: sshEnv, platform: "darwin", hasContainerMarker: false })).toBe("code-paste");
     expect(resolveOAuthFlowVariant(CONNECT_OAUTH_PROVIDERS["github-copilot"]!, { env: desktopEnv, platform: "darwin", hasContainerMarker: false })).toBe("device-code");
     expect(resolveOAuthFlowVariant(CONNECT_OAUTH_PROVIDERS.xai!, { env: desktopEnv, platform: "darwin", hasContainerMarker: false })).toBe("device-code");
@@ -273,7 +271,7 @@ describe("device-code flow, code-paste flow, and token exchange/refresh", () => 
     }
   });
 
-  it("code-paste flow supports Anthropic code#state, validates CSRF state, and exchanges JSON payload", async () => {
+  it("code-paste flow parses code#state and redirect URLs, validates CSRF state, and exchanges JSON payload", async () => {
     expect(parsePastedOAuthCode("abc123#st_xyz")).toEqual({ code: "abc123", state: "st_xyz" });
     expect(parsePastedOAuthCode("http://127.0.0.1:9000/callback?code=c1&state=s1")).toEqual({ code: "c1", state: "s1" });
 
@@ -287,42 +285,37 @@ describe("device-code flow, code-paste flow, and token exchange/refresh", () => 
         ok: true,
         status: 200,
         json: async () => ({
-          access_token: FAKE_ANTHRO_ACCESS,
-          refresh_token: FAKE_ANTHRO_REFRESH,
-          expires_in: 7200
+          key: FAKE_OR_KEY_1
         }),
         text: async () => ""
       } as Response;
     }) as unknown as typeof fetch;
 
     const result = await runCodePasteLogin({
-      provider: CONNECT_OAUTH_PROVIDERS.anthropic!,
+      provider: CONNECT_OAUTH_PROVIDERS.openrouter!,
       fetch: fetchStub,
       now: () => 5_000,
       log: (line) => {
-        const m = line.match(/https:\/\/claude\.ai\/oauth\/authorize\S+/);
+        const m = line.match(/https:\/\/openrouter\.ai\/auth\S+/);
         if (m) loggedUrl = m[0];
       },
       prompt: async () => {
-        const state = new URL(loggedUrl).searchParams.get("state")!;
-        return `anthro-auth-code#${state}`;
+        const cb = new URL(loggedUrl).searchParams.get("callback_url")!;
+        const state = new URL(cb).searchParams.get("state")!;
+        return `http://127.0.0.1:4321/callback?code=or-auth-code&state=${state}`;
       }
     });
 
     expect(capturedContentType).toBe("application/json");
-    expect(capturedBody?.grant_type).toBe("authorization_code");
-    expect(capturedBody?.code).toBe("anthro-auth-code");
-    expect(capturedBody?.client_id).toBe(CONNECT_OAUTH_PROVIDERS.anthropic!.clientId);
-    expect(result.accessToken.reveal()).toBe(FAKE_ANTHRO_ACCESS);
-    expect(result.refreshToken?.reveal()).toBe(FAKE_ANTHRO_REFRESH);
-    expect(result.expiresAt).toBe(5_000 + 7_200_000);
+    expect(capturedBody?.code).toBe("or-auth-code");
+    expect(result.accessToken.reveal()).toBe(FAKE_OR_KEY_1);
 
     // State mismatch rejects
     await expect(
       runCodePasteLogin({
-        provider: CONNECT_OAUTH_PROVIDERS.anthropic!,
+        provider: CONNECT_OAUTH_PROVIDERS.openrouter!,
         fetch: fetchStub,
-        prompt: async () => "anthro-auth-code#WRONG_STATE"
+        prompt: async () => "http://127.0.0.1:4321/callback?code=or-auth-code&state=WRONG_STATE"
       })
     ).rejects.toThrow(/state mismatch/i);
   });
@@ -357,28 +350,7 @@ describe("device-code flow, code-paste flow, and token exchange/refresh", () => 
     expect(result.accessToken.reveal()).toBe(FAKE_OR_KEY_1);
   });
 
-  it("refreshTokens sends JSON for Anthropic and form-urlencoded for GitHub Copilot / xAI / Google / OpenAI", async () => {
-    let anthropicContentType = "";
-    let anthropicBody: Record<string, unknown> = {};
-    const anthroRotated = await refreshTokens({
-      provider: CONNECT_OAUTH_PROVIDERS.anthropic!,
-      refreshToken: "old-anthro-refresh",
-      now: () => 1000,
-      fetch: (async (_url: string, init?: RequestInit) => {
-        anthropicContentType = (init?.headers as Record<string, string>)["content-type"] ?? "";
-        anthropicBody = JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>;
-        return {
-          ok: true,
-          status: 200,
-          json: async () => ({ access_token: "new-anthro-access", refresh_token: "new-anthro-refresh", expires_in: 3600 }),
-          text: async () => ""
-        } as Response;
-      }) as unknown as typeof fetch
-    });
-    expect(anthropicContentType).toBe("application/json");
-    expect(anthropicBody.grant_type).toBe("refresh_token");
-    expect(anthroRotated.accessToken.reveal()).toBe("new-anthro-access");
-
+  it("refreshTokens sends form-urlencoded for GitHub Copilot / xAI / Google / OpenAI", async () => {
     for (const vendor of ["openai", "github-copilot", "xai", "google"] as const) {
       let contentType = "";
       const rotated = await refreshTokens({
@@ -492,57 +464,49 @@ describe("CLI auth validation, refused vendors, terms gate, storage 0600, logout
     expect(isTosAcknowledgedForVendor(cfg, "openai")).toBe(false);
   });
 
-  it("runs Anthropic Claude Pro/Max OAuth PKCE end-to-end, stores 0600, resolves backend, status redacts, and logout clears", async () => {
+  it("refuses Anthropic OAuth login before terms, keeps stored Anthropic OAuth quarantined, and allows logout --claude-token", async () => {
     const out = sink();
+    const err = sink();
     const opened: string[] = [];
     const code = await authCommand(["login", "--anthropic", "--oauth", "--accept-subscription-terms"], {
       stdout: out.stream,
-      stderr: sink().stream,
+      stderr: err.stream,
       env: {} as NodeJS.ProcessEnv,
       store,
       isTty: false,
-      openBrowser: (url) => { opened.push(url); },
-      autoCallback: (url) => ({ code: "anthro-code", state: new URL(url).searchParams.get("state") ?? "" }),
-      fetch: (async () =>
-        ({
-          ok: true,
-          status: 200,
-          json: async () => ({
-            access_token: FAKE_ANTHRO_LIVE_ACCESS,
-            refresh_token: FAKE_ANTHRO_LIVE_REFRESH,
-            expires_in: 3600
-          }),
-          text: async () => ""
-        }) as Response) as unknown as typeof fetch
+      openBrowser: (url) => { opened.push(url); }
     });
-    expect(code).toBe(0);
-    expect(opened).toHaveLength(1);
-    expect(new URL(opened[0]!).origin + new URL(opened[0]!).pathname).toBe("https://claude.ai/oauth/authorize");
-    expect(statSync(store.file).mode & 0o777).toBe(0o600);
+    expect(code).toBe(2);
+    expect(opened).toEqual([]);
+    expect(err.text()).toContain("OAuth sign-in isn't available for anthropic");
+    expect((await store.load()).credentials.anthropic).toBeUndefined();
 
-    // Resolves as an active Anthropic OAuth backend!
+    // Seed a legacy Anthropic OAuth token and verify quarantine
+    await store.setCredential({
+      vendor: "anthropic",
+      authMode: "oauth",
+      secret: new RedactedSecret(FAKE_ANTHRO_LIVE_ACCESS, "anthropic-oauth"),
+      refreshToken: new RedactedSecret(FAKE_ANTHRO_LIVE_REFRESH, "anthropic-refresh"),
+      source: "login"
+    });
     const resolved = await resolveConnectBackend({
       vendor: "anthropic",
       store,
       env: {} as NodeJS.ProcessEnv
     });
-    expect(resolved.ok).toBe(true);
-    if (resolved.ok) {
-      expect(resolved.authMode).toBe("oauth");
-      expect(resolved.source).toBe("store");
-    }
+    expect(resolved.ok).toBe(false);
 
-    // Status shows method without leaking raw secret
+    // Status marks it not used without leaking raw secret
     const statusOut = sink();
     expect(await authCommand(["status"], { stdout: statusOut.stream, env: {} as NodeJS.ProcessEnv, store })).toBe(0);
-    expect(statusOut.text()).toContain("anthropic: oauth (login)");
+    expect(statusOut.text()).toMatch(/anthropic: oauth .*not used/);
     expect(statusOut.text()).toContain("…4455");
     expect(statusOut.text()).not.toContain("LIVEoauthSecret4455");
     expect(statusOut.text()).not.toContain("LIVErefreshSecret6677");
 
-    // Logout removes it cleanly
+    // Logout removes it cleanly with --claude-token --yes
     const logoutOut = sink();
-    expect(await authCommand(["logout", "anthropic"], { stdout: logoutOut.stream, env: {} as NodeJS.ProcessEnv, store })).toBe(0);
+    expect(await authCommand(["logout", "--claude-token", "--yes"], { stdout: logoutOut.stream, env: {} as NodeJS.ProcessEnv, store })).toBe(0);
     expect((await store.load()).credentials.anthropic).toBeUndefined();
   });
 
@@ -667,9 +631,8 @@ describe("CLI auth validation, refused vendors, terms gate, storage 0600, logout
       expect(methods.some((m) => m.kind === "gateway")).toBe(true);
     }
 
-    // Anthropic keeps all 5 routes (OAuth, API key, Console, Claude Code binary, Gateway)
+    // Anthropic offers API key, Console, Claude Code binary, and Gateway — NEVER subscription OAuth
     expect(providerSignInMethods("anthropic").map((m) => m.kind)).toEqual([
-      "oauth",
       "api-key",
       "console",
       "claude-code",

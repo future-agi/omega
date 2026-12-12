@@ -35,7 +35,6 @@ Stores a vendor API key:
 Runs OAuth 2.0 PKCE S256 (browser loopback) or headless device-code / manual code-paste for any vendor in `CONNECT_OAUTH_PROVIDERS`:
 
 - `openai` — Sign in with ChatGPT (browser PKCE on `http://localhost:1455/auth/callback` + RFC 8628 device-code flow)
-- `anthropic` — Claude Pro/Max OAuth 2.0 PKCE S256 (`claude.ai/oauth/authorize`, token exchange & automatic refresh at `console.anthropic.com/v1/oauth/token`, loopback callback + headless manual code-paste fallback)
 - `github-copilot` — GitHub Copilot Device OAuth (`github.com/login/device`, plus GitHub Enterprise via `--enterprise-url` or `GH_HOST`) + browser PKCE option
 - `xai` — xAI SuperGrok / X Premium device-code OAuth with automatic token refresh (+ browser PKCE option)
 - `google` — Google Gemini AI Ultra (**pilot**, Sign in with Google / `ai.dev/connect`, browser PKCE + device-code flow; displays Google's Unpaid Services Terms warning that prompts/code may be logged for training)
@@ -100,7 +99,6 @@ omega auth status --json
 
 # OAuth sign-in for each supported provider
 omega auth login --openai --oauth
-omega auth login --anthropic --oauth
 omega auth login --github-copilot --oauth
 omega auth login --github-copilot --oauth --enterprise-url https://github.acme.example
 omega auth login --xai --oauth

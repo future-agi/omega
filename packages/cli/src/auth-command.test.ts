@@ -50,7 +50,7 @@ describe("omega auth (Mode C API-key spine)", () => {
     expect(cfg.credentials.anthropic?.secret.reveal()).toBe(ANTHRO_KEY);
   });
 
-  it("status redacts every secret for a stored Anthropic OAuth token", async () => {
+  it("status redacts every secret and marks a stored Anthropic OAuth token as not used", async () => {
     const store = new OmegaConnectStore({ dir: home });
     await store.setCredential({
       vendor: "anthropic",
@@ -62,7 +62,7 @@ describe("omega auth (Mode C API-key spine)", () => {
     await authCommand(["status"], { ...io(), stdout: out.stdout, locateClaudeCode: () => ({ ok: false, reason: "absent" }) });
     expect(out.text()).not.toContain("OAUTHaccess7777");
     expect(out.text()).toContain("…7777");
-    expect(out.text()).toContain("anthropic: oauth (login)");
+    expect(out.text()).toMatch(/not used/);
   });
 
   it("status reports an env-var API key as an available (unstored) fallback", async () => {
@@ -114,34 +114,27 @@ describe("omega auth (Mode C API-key spine)", () => {
     expect(out.text()).toMatch(/--api-key|interactively/i);
   });
 
-  it("login --anthropic --oauth runs native Anthropic Claude Pro/Max OAuth PKCE S256", async () => {
+  it("login --anthropic --oauth refuses before any terms prompt, opens no browser, sends nothing, and stores nothing", async () => {
     const out = capture();
+    const err = capture();
     const opened: string[] = [];
-    const tokenFetch = (async () =>
-      ({
-        ok: true,
-        status: 200,
-        json: async () => ({ access_token: "sk-ant-oat01-PKCEaccess8888", refresh_token: "sk-ant-ort01-PKCErefresh", expires_in: 3600 }),
-        text: async () => ""
-      }) as Response) as unknown as typeof fetch;
+    let fetched = 0;
     const code = await authCommand(["login", "--anthropic", "--oauth"], {
       ...io(),
       stdout: out.stdout,
+      stderr: err.stdout,
       prompt: async () => "yes",
       isTty: true,
-      fetch: tokenFetch,
-      now: () => 1000,
-      openBrowser: (url) => { opened.push(url); },
-      autoCallback: (url) => ({ code: "anthro-code", state: new URL(url).searchParams.get("state") ?? "" })
+      fetch: (async () => { fetched += 1; throw new Error("no request"); }) as unknown as typeof fetch,
+      openBrowser: (url) => { opened.push(url); }
     });
-    expect(code).toBe(0);
-    expect(opened).toHaveLength(1);
-    expect(new URL(opened[0]!).origin + new URL(opened[0]!).pathname).toBe("https://claude.ai/oauth/authorize");
-    expect(out.text()).not.toContain("PKCEaccess8888");
+    expect(code).toBe(2);
+    expect(opened).toEqual([]);
+    expect(fetched).toBe(0);
+    expect(err.text()).toContain("OAuth sign-in isn't available for anthropic");
     const cfg = await new OmegaConnectStore({ dir: home }).load();
-    expect(cfg.tosAcknowledged).toBe(true);
-    expect(cfg.credentials.anthropic?.authMode).toBe("oauth");
-    expect(cfg.credentials.anthropic?.secret.reveal()).toBe("sk-ant-oat01-PKCEaccess8888");
+    expect(cfg.tosAcknowledged).toBe(false);
+    expect(cfg.credentials.anthropic).toBeUndefined();
   });
 
   it("login --anthropic --reuse is the Claude Code route: it reads no Claude credential and stores nothing", async () => {

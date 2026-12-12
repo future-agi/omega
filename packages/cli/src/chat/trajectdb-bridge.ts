@@ -579,6 +579,37 @@ export function createTrajectDbBridge(options: CreateTrajectDbBridgeOptions): Tr
     ?? (options.config !== undefined && Object.hasOwn(options.config, "storePath") && typeof options.config.storePath === "string"
       ? options.config.storePath
       : defaultTrajectDbStorePath(env, scopedUserId));
+  // One-time non-destructive migration of legacy v1.0.1 trajectories when scoping moves the store
+  // path (e.g. `--memory-store` or `--user`) and the target file does not yet exist. Never deletes
+  // or mutates the legacy file and strictly respects workspace / userId boundaries.
+  const legacyDefaultStorePath = defaultTrajectDbStorePath(env);
+  if (
+    !existsSync(storePath) &&
+    path.resolve(storePath) !== path.resolve(legacyDefaultStorePath) &&
+    existsSync(legacyDefaultStorePath)
+  ) {
+    try {
+      const resolvedWs = path.resolve(options.workspaceRoot);
+      const legacyRecords = readLocalTrajectories(legacyDefaultStorePath);
+      const matchingLegacy = legacyRecords.filter((rec) => {
+        const recUser = ownField(rec, "userId");
+        if (scopedUserId !== undefined) {
+          return recUser === scopedUserId;
+        }
+        return recUser === undefined && path.resolve(rec.workspace) === resolvedWs;
+      });
+      if (matchingLegacy.length > 0) {
+        mkdirSync(path.dirname(storePath), { recursive: true, mode: 0o700 });
+        appendFileSync(
+          storePath,
+          `${matchingLegacy.map((rec) => JSON.stringify(rec)).join("\n")}\n`,
+          { encoding: "utf8", mode: 0o600 }
+        );
+      }
+    } catch {
+      // Best-effort legacy migration; never block bridge creation.
+    }
+  }
   let cachedStatKey: string | undefined;
   let cachedLocalRecords: ChatTrajectoryRecord[] = [];
   let cachedTotalCount = 0;
@@ -814,7 +845,7 @@ export function createTrajectDbBridge(options: CreateTrajectDbBridgeOptions): Tr
     inspect(idOrPrefix: string): ChatTrajectoryRecord | undefined {
       const needle = idOrPrefix.trim().toLowerCase();
       if (needle.length === 0) return undefined;
-      const all = loadScopedLocalTrajectories();
+      const all = readAllScopedLocalTrajectories();
       const exact = all.find((r) => r.id.toLowerCase() === needle);
       if (exact !== undefined) return exact;
       const prefixMatches = all.filter((r) => r.id.toLowerCase().startsWith(needle));
