@@ -239,7 +239,7 @@ With no `--backend`, the chat decides in this order:
 
 Environment API keys cannot select a backend: `OPENAI_API_KEY` alone leaves chat on `echo`. Pass `--backend openai` to select OpenAI.
 
-Named vendors resolve credentials in order: stored subscription login, vendor environment variable, `~/.omega/<vendor>.key`, `omega login` key, then keyless `ollama`/`lmstudio`. Only ChatGPT subscriptions are used; Claude subscription tokens are skipped. These `/model` launches resolve without model turns or network calls:
+Named vendors resolve credentials in order: stored OAuth/subscription token, vendor environment variable, `~/.omega/<vendor>.key`, `omega login` API key, then keyless `ollama`/`lmstudio`. These `/model` launches resolve without model turns or network calls:
 
 <!-- verified-by: examples/docs/chat/ch1/backends.test.ts -->
 ```bash
@@ -291,7 +291,7 @@ The backend order is `resolveChatBackend`, `packages/cli/src/chat/backend-resolu
 | `omega login claude` | An Anthropic API key: it opens the Anthropic Console's API-keys page in your browser, then asks for the key you create there at a masked prompt. Usage is metered |
 | `omega login --reuse` | Nothing: it checks that Claude Code (`claude`) is installed and names the route that uses your Claude subscription through it, `omega code-worker chat --provider claude-code` |
 | `omega login --pair` | A credential for a box with no browser, approved from another Omega install that shares its Omega home (`$OMEGA_HOME`, such as a mounted home directory). Approval from a browser on another machine needs a pairing endpoint the public CLI does not ship; the box prints an approval link only when `OMEGA_PAIR_URL_BASE` names one |
-| `omega login <vendor> --oauth` | An OAuth token (or user-owned API key for OpenRouter) for a supported OAuth vendor (`openai`, `anthropic`, `github-copilot`, `xai`, `google`, `openrouter`), stored mode `0600` in `~/.omega/connect.json`. Displays only that vendor's terms notice before proceeding; in non-interactive shells, pass `--accept-subscription-terms` (`--yes` alone does not accept vendor terms). Vendors without OAuth exit `2` with `OAuth sign-in isn't available for <vendor>; use \`omega login <vendor> --api-key\`.` |
+| `omega login <vendor> --oauth` | OAuth token (or user-owned API key for OpenRouter) for a supported OAuth vendor (`openai`, `anthropic`, `github-copilot`, `xai`, `google`, `openrouter`), stored mode `0600`. Shows only that vendor's terms notice; unsupported vendors exit `2`. |
 | `omega login --api-key <key> [--gateway-url <url>]` | Future AGI AI Gateway session in `~/.omega/auth.json` (mode `0600`), giving one-key access to 39 frontier models |
 | `omega auth status` | Nothing: it lists each vendor's state without printing a secret |
 
@@ -308,33 +308,25 @@ In line mode, `/login` prints the commands to run in a shell (and `/login --json
 
 ## Subscriptions and OAuth
 
-Omega supports OAuth and subscription sign-in for six model vendors alongside BYOK API keys (34 cloud vendors + local `ollama`/`lmstudio`) and the Future AGI AI Gateway. All six OAuth providers run through the central `CONNECT_OAUTH_PROVIDERS` table, store credentials with mode `0600` in `~/.omega/connect.json`, refresh tokens automatically (proactively before expiry and on HTTP `401`), and never print raw secrets in `omega auth status`.
+Six vendors support OAuth / subscription sign-in through `CONNECT_OAUTH_PROVIDERS` alongside BYOK API keys (34 cloud vendors + local `ollama`/`lmstudio`) and Future AGI AI Gateway. Credentials save mode `0600` in `~/.omega/connect.json`, refresh automatically (before expiry and on HTTP `401`), and never print raw secrets in `omega auth status`.
 
-| Vendor | Method & command | Plan / program | Data & terms notes | Headless / SSH / CI support | Alternatives |
+| Vendor | Method & command | Plan / program | Data & terms notes | Headless / SSH / CI | Alternatives |
 | --- | --- | --- | --- | --- | --- |
-| **OpenAI (`openai`)** | `omega login openai --oauth` (Browser PKCE on `http://localhost:1455/auth/callback` or `--device` RFC 8628 device flow) | Sign in with ChatGPT (Plus / Pro) | Governed by OpenAI's ChatGPT subscription terms and plan rate limits; may be region-gated. Plan-billed (no per-token USD estimate in `/cost`). | Auto-defaults to device-code flow over SSH, CI, and containers (`--device` / `--headless`). | `omega login openai --api-key` (metered API billing & API data terms), `omega auth login --openai --reuse`, or Future AGI AI Gateway |
-| **Anthropic (`anthropic`)** | `omega login anthropic --oauth` (OAuth 2.0 PKCE S256 via `claude.ai/oauth/authorize` and `console.anthropic.com/v1/oauth/token`) | Claude Pro / Max | Governed by Anthropic's consumer subscription terms and plan rate limits; refreshes tokens automatically. | Auto-defaults to manual PKCE code-paste (`console.anthropic.com/oauth/code/callback`, supports `code#state` or redirect URL paste). | `omega login anthropic --api-key` or `omega login claude` (metered Console key), `omega login --reuse` (local `claude` binary code worker), or Future AGI AI Gateway |
-| **GitHub Copilot (`github-copilot`)** | `omega login github-copilot --oauth` (Device OAuth via `github.com/login/device`; `--browser` for PKCE) | GitHub Copilot (Individual, Business, Enterprise) | Governed by GitHub Copilot subscription terms and organization policies. Supports GitHub Enterprise Server via `--enterprise-url <url>` or `GH_HOST`. | Device-code flow by default everywhere (desktop, SSH, CI, containers). | `omega login github-copilot --api-key` (`GITHUB_TOKEN`) or Future AGI AI Gateway |
-| **xAI (`xai`)** | `omega login xai --oauth` (Device-code OAuth with automatic token refresh; `--browser` for PKCE) | SuperGrok / X Premium | Governed by xAI consumer subscription terms and rate limits. | Device-code flow by default everywhere (desktop, SSH, CI, containers). | `omega login xai --api-key` (option B: metered xAI API key) or Future AGI AI Gateway |
-| **Google (`google`)** | `omega login google --oauth` (Sign in with Google PKCE S256 or `--device` RFC 8628 device flow) | Google Gemini AI Ultra (**pilot**) | **Google's Unpaid Services Terms apply:** prompts and code sent through this sign-in may be logged and used by Google for model training. The CLI and TUI display this warning before sign-in. | Auto-defaults to RFC 8628 device-code flow (`oauth2.googleapis.com/device/code`) over SSH, CI, and containers. | `omega login google --api-key` (paid Gemini API key with paid data terms), `--backend vertex` (Vertex AI service account), or Future AGI AI Gateway |
-| **OpenRouter (`openrouter`)** | `omega login openrouter --oauth` (Official OAuth PKCE via `openrouter.ai/auth` → `openrouter.ai/api/v1/auth/keys`) | OpenRouter account (OAuth PKCE → user-owned API key) | One-click browser flow that exchanges the authorization code for a user-owned OpenRouter API key stored in `~/.omega/connect.json` (mode `0600`). Billed directly to your OpenRouter balance. | Auto-defaults to manual PKCE code-paste over SSH, CI, and containers. | `omega login openrouter --api-key` (paste an existing key) or Future AGI AI Gateway |
+| **OpenAI** (`openai`) | `omega login openai --oauth` (PKCE on `localhost:1455/auth/callback` or `--device` RFC 8628) | Sign in with ChatGPT (Plus / Pro) | OpenAI ChatGPT subscription terms and plan rate limits; may be region-gated; plan-billed. | Auto-defaults to device-code flow over SSH/CI/containers. | `--api-key`, `omega auth login --openai --reuse`, Gateway |
+| **Anthropic** (`anthropic`) | `omega login anthropic --oauth` (PKCE S256 via `claude.ai/oauth/authorize` and `console.anthropic.com/v1/oauth/token`) | Claude Pro / Max | Anthropic subscription terms and plan rate limits; automatic refresh. | Auto-defaults to manual PKCE code-paste (`code#state` or redirect URL). | `--api-key`, `omega login claude`, `omega login --reuse`, Gateway |
+| **GitHub Copilot** (`github-copilot`) | `omega login github-copilot --oauth` (`github.com/login/device`; `--browser` for PKCE) | GitHub Copilot (Individual / Business / Enterprise) | GitHub Copilot terms and org policies; supports GHE via `--enterprise-url` or `GH_HOST`. | Device-code default everywhere (desktop, SSH, CI, containers). | `--api-key` (`GITHUB_TOKEN`), Gateway |
+| **xAI** (`xai`) | `omega login xai --oauth` (Device-code OAuth with refresh; `--browser` for PKCE) | SuperGrok / X Premium | xAI consumer subscription terms and rate limits. | Device-code default everywhere. | `--api-key` (option B), Gateway |
+| **Google** (`google`) | `omega login google --oauth` (Sign in with Google PKCE S256 or `--device` RFC 8628) | Gemini AI Ultra (**pilot**) | **Google Unpaid Services Terms:** prompts and code may be logged for model training; CLI/TUI warns before sign-in. | Auto-defaults to RFC 8628 device-code flow over SSH/CI/containers. | `--api-key` (paid data terms), `--backend vertex`, Gateway |
+| **OpenRouter** (`openrouter`) | `omega login openrouter --oauth` (OAuth PKCE via `openrouter.ai/auth` → `openrouter.ai/api/v1/auth/keys`) | OpenRouter account (PKCE → user-owned API key) | Exchanges the code for a user-owned OpenRouter API key stored mode `0600`, billed to your OpenRouter balance. | Auto-defaults to manual PKCE code-paste over SSH/CI/containers. | `--api-key`, Gateway |
 
-### Non-interactive terms acceptance (`--accept-subscription-terms`)
+Each OAuth vendor shows **only its own** terms notice before sign-in and records acceptance per vendor. In non-interactive shells, `--yes` alone is refused; pass `--accept-subscription-terms` explicitly:
 
-Every OAuth provider requires explicit acknowledgment of its own terms notice before starting sign-in, recorded per vendor in `~/.omega/connect.json`:
+<!-- verified-by: packages/cli/src/connect/oauth-providers.test.ts -->
+```bash
+omega auth login --openai --oauth --device --accept-subscription-terms
+```
 
-- **Interactive terminal / TUI:** Omega displays **only that vendor's own notice** and prompts for `yes` (or `y` on the TUI card).
-- **Non-interactive shells / CI:** passing `--yes` alone is refused because `--yes` does not accept vendor subscription or data-use terms. Pass `--accept-subscription-terms` explicitly:
-  ```bash
-  omega auth login --openai --oauth --device --accept-subscription-terms
-  ```
-- **Unsupported vendors:** requesting `--oauth` for a vendor outside the table above (for example `omega auth login --groq --oauth`) exits `2` immediately before any terms gate with `OAuth sign-in isn't available for <vendor>; use \`omega login <vendor> --api-key\`.`
-
-### Managing stored OAuth credentials
-
-- **Inspect state without secrets:** `omega auth status` (or `omega auth status --json`) lists each configured vendor's auth mode (`oauth` or `apiKey`), redacted preview, expiry timestamp, and optional GHE host without printing raw tokens.
-- **Sign out:** `omega auth logout <vendor>` removes that vendor's stored credential from `~/.omega/connect.json` without touching environment variables or other vendors.
-- **Full CLI reference:** see [`omega login`](../reference/cli/login.md) and [`omega auth`](../reference/cli/auth.md).
+Requesting `--oauth` for an unsupported vendor (e.g. `omega auth login --groq --oauth`) exits `2` before any terms prompt with `OAuth sign-in isn't available for <vendor>; use \`omega login <vendor> --api-key\`.`. Use `omega auth status` to inspect redacted state and `omega auth logout <vendor>` to remove a stored credential; see [`omega login`](../reference/cli/login.md) and [`omega auth`](../reference/cli/auth.md).
 
 In full-screen chat, `/getstarted` opens the setup wizard and uses the same sign-in menu. `/model <name>` switches model on the current backend. A failed sign-in or setup step shows its reason; in `--demo`, every menu choice refuses before starting a sign-in.
 
@@ -394,12 +386,8 @@ Every `omega code-worker` subcommand but `help`, and every `repl` slash command 
 
 A refused flag shows only its declared name or position; an unknown `--provider` exits 2 naming the closest names, or listing every name when none is close; an unclosed quote fails the slash command's turn with exit code 2.
 
-> [!IMPORTANT]
-> Omega does not sign in to a Claude plan or present itself as Claude Code. Anthropic's [legal and compliance page](https://code.claude.com/docs/en/legal-and-compliance) says: "Anthropic does not permit third-party developers to offer Claude.ai login into their own applications, or to route requests through Free, Pro, or Max plan credentials on behalf of their users." The same page says this does not prevent an end user from signing in to the unmodified Claude Code binary with their own subscription, which is what this route runs.
->
-> Omega does not send a Claude subscription token that an earlier version stored or delete it on its own. Its line in `omega auth status` reads `not used` and names the command that removes it, and `omega setup` and the model picker do not count it.
->
-> `omega auth logout --claude-token` removes only that token, and `omega auth logout` removes it too, each after you type `y` or with `--yes`. Each command that would store an Anthropic API key over it says so and asks first; the chat stores none.
+> [!NOTE]
+> `omega code-worker chat --provider claude-code` runs your unmodified local `claude` binary with your own Claude Code login and reads no credentials from Claude Code. For native Anthropic OAuth PKCE in `omega chat`, use `omega login anthropic --oauth` (or `omega login claude` for a metered Console API key). `omega auth logout --claude-token` removes only a stored Anthropic OAuth token without touching an Anthropic API key.
 
 <details><summary>Source</summary>
 

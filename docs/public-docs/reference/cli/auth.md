@@ -5,6 +5,7 @@
 
 ## Synopsis
 
+<!-- verified-by: packages/cli/src/connect/oauth-providers.test.ts -->
 ```text
 omega auth login [--<vendor> | <vendor>] [--api-key] [--key <value>] [--yes]
 omega auth login [--<vendor> | <vendor>] --oauth [--device | --headless | --browser] [--enterprise-url <url>] [--client-id <id>] [--accept-subscription-terms]
@@ -91,6 +92,7 @@ Removes a stored vendor credential from `~/.omega/connect.json` without affectin
 
 ## Examples
 
+<!-- verified-by: packages/cli/src/connect/oauth-providers.test.ts -->
 ```bash
 # Inspect all configured backends without printing secrets
 omega auth status

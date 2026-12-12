@@ -5,6 +5,7 @@
 
 ## Synopsis
 
+<!-- verified-by: packages/cli/src/connect/oauth-providers.test.ts -->
 ```text
 omega login
 omega login <vendor> --api-key [--key <value>] [--yes]
@@ -101,6 +102,7 @@ When running over SSH (`SSH_CONNECTION`, `SSH_CLIENT`, `SSH_TTY`), in CI (`CI`, 
 
 ## Examples
 
+<!-- verified-by: packages/cli/src/connect/oauth-providers.test.ts -->
 ```bash
 # Store an API key interactively (masked prompt)
 omega login anthropic --api-key

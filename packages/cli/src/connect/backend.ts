@@ -18,7 +18,7 @@ import { request as httpsRequest } from "node:https";
 import { Readable } from "node:stream";
 import { RedactedSecret } from "./redacted-secret.js";
 import { readProviderKeyFile } from "./key-file.js";
-import { CONNECT_OAUTH_PROVIDERS, resolveOAuthProviderConfig } from "./providers.js";
+import { CONNECT_OAUTH_PROVIDERS, normalizeEnterpriseHost, resolveOAuthProviderConfig } from "./providers.js";
 import { refreshTokens } from "./oauth-flow.js";
 import {
   OmegaConnectStore,
@@ -1023,9 +1023,15 @@ function vendorBaseUrl(
   }
   if (vendor === "github-copilot") {
     const enterpriseHost = credential?.meta?.enterpriseHost?.trim() || env["GH_HOST"]?.trim();
-    if (enterpriseHost && enterpriseHost.toLowerCase() !== "github.com") {
-      const host = enterpriseHost.replace(/^https?:\/\//i, "").replace(/\/.*$/, "");
-      return `https://copilot-api.${host}`;
+    if (enterpriseHost) {
+      try {
+        const normalized = normalizeEnterpriseHost(enterpriseHost);
+        if (normalized !== undefined) {
+          return `https://copilot-api.${normalized.host}`;
+        }
+      } catch {
+        // Ignore malformed GH_HOST overrides and fall back to the default endpoint.
+      }
     }
   }
   return profile.baseUrl ?? "";
