@@ -70,9 +70,9 @@
       "packages/core/src/subagents.ts:664": [{ "text": "try {", "sha": "03d9aba63511" }],
       "packages/core/src/subagents.ts:689": [{ "text": "const tmpPath = `${this.filePath}.${process.pid}.${createId(\"subagent_store_tmp\")}.tmp`;", "sha": "f9766bba5b1c" }, { "text": "const tmpPath = `${this.filePath}.${process.pid}.${createId(\"subagent_store_tmp\")}.tmp`;", "sha": "f9766bba5b1c" }],
       "packages/core/src/subagents.ts:692": [{ "text": "await rename(tmpPath, this.filePath);", "sha": "8e83f9539525" }],
-      "packages/core/src/workflow-runs.ts:493": [{ "text": "const raw = JSON.parse(await readStoreText(this.filePath, \"workflow-runs\")) as unknown;", "sha": "0881f925091a" }],
-      "packages/core/src/workflow-runs.ts:512": [{ "text": "const text = encodeStoreText(`${JSON.stringify(records, null, 2)}\\n`, { label: \"workflow-runs\", file: this.filePath });", "sha": "3fb4eb971068" }, { "text": "const text = encodeStoreText(`${JSON.stringify(records, null, 2)}\\n`, { label: \"workflow-runs\", file: this.filePath });", "sha": "3fb4eb971068" }],
-      "packages/core/src/workflow-runs.ts:515": [{ "text": "recordStoreWrite(text, { label: \"workflow-runs\", file: this.filePath });", "sha": "8b8f45ca13ea" }],
+      "packages/core/src/workflow-runs.ts:777": [{ "text": "const raw = JSON.parse(await readStoreText(this.filePath, \"workflow-runs\")) as unknown;", "sha": "0881f925091a" }],
+      "packages/core/src/workflow-runs.ts:854": [{ "text": "const text = encodeStoreText(`${JSON.stringify(records, null, 2)}\\n`, { label: \"workflow-runs\", file: this.filePath });", "sha": "3fb4eb971068" }, { "text": "const text = encodeStoreText(`${JSON.stringify(records, null, 2)}\\n`, { label: \"workflow-runs\", file: this.filePath });", "sha": "3fb4eb971068" }],
+      "packages/core/src/workflow-runs.ts:858": [{ "text": "recordStoreWrite(text, { label: \"workflow-runs\", file: this.filePath });", "sha": "8b8f45ca13ea" }],
       "packages/core/vitest.setup.ts:19-22": [{ "text": "// OMEGA_STORE_KEY they would make a key under the Omega home the test process started with, which the", "sha": "13e84bb9f036" }]
     }
   }

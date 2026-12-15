@@ -70,7 +70,14 @@
       "--repeats": {
         "summary": "Run each case this many times, each in its own session. A case passes only when every run passes, and its score is the mean.",
         "default": "1"
-      }
+      },
+      "--spec": "An agent spec that workflow nodes look up by `agentId`. Repeat it for more agents.",
+      "--backend": "Listed in the usage line, but this command does not read it: the model comes from `--provider` (the offline echo model by default). Use `--provider chat-completions` with `--base-url` and `--model` for a real model.",
+      "--max-supersteps": "The most supersteps each eval case's workflow run may take.",
+      "--tag": "A tag for the suite that `--save-suite` saves. Repeat it for more.",
+      "--author": "The author id recorded on the suite that `--save-suite` saves.",
+      "--force-new-version": "With `--save-suite`, save a new suite version even when the suite has not changed.",
+      "--label": "A label for the run that `--record-run` records."
     },
     "optimize": {
       "--repeats": {
@@ -78,6 +85,11 @@
         "default": "1"
       },
       "--ship-cockpit-route-dispatch-plan": "A release scorecard, as `omega release report --out` writes it, whose route-dispatch remediation is folded into the communication profile before optimizing."
+    },
+    "run": {
+      "--spec": "An agent spec that workflow nodes look up by `agentId`. Repeat it for more agents.",
+      "--backend": "Listed in the usage line, but this command does not read it: the model comes from `--provider` (the offline echo model by default). Use `--provider chat-completions` with `--base-url` and `--model` for a real model.",
+      "--max-supersteps": "Listed in the usage line, but `omega workflow run` does not read it; `omega workflow eval` does."
     }
   },
   "flags": {

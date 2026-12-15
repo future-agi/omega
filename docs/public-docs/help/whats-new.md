@@ -270,7 +270,7 @@ Source:
 
 - `packages/cli/src/society-run-command.ts:1-24`
 - `packages/cli/src/society-run-command.ts:44-53`
-- `packages/cli/src/society-run-command.ts:233-341`
+- `packages/cli/src/society-run-command.ts:233-359`
 
 </details>
 
@@ -356,8 +356,8 @@ Source:
 - `packages/core/src/mcp.ts:61-65`
 - `packages/core/src/mcp.ts:755-768`
 - `packages/core/src/mcp.ts:1380-1392`
-- `packages/core/src/mcp.ts:2356`
-- `packages/core/src/mcp.ts:2405-2411`
+- `packages/core/src/mcp.ts:2377`
+- `packages/core/src/mcp.ts:2426-2432`
 - `packages/core/src/mcp-registry.ts:299-305`
 
 </details>
@@ -370,8 +370,8 @@ Source:
 
 Source:
 
-- `packages/core/src/mcp.ts:3458-3462`
-- `packages/core/src/mcp.ts:4222-4238`
+- `packages/core/src/mcp.ts:3498-3502`
+- `packages/core/src/mcp.ts:4262-4278`
 - `packages/core/src/mcp-config.ts:135-139`
 - `packages/core/src/mcp-config.ts:184-193`
 - `packages/core/src/mcp-registry.ts:254-267`

@@ -17,8 +17,8 @@
       "packages/core/src/models.ts:6978-7026": [{ "text": "* `false`, and `true` turns it on there; a schema whose root is not an object is not sent on them and", "sha": "c6743b7ea26d" }],
       "packages/core/src/models.ts:7040-7042": [{ "text": "* env var. Called directly, a bare `model` (no `vendor:`) means OpenAI. `runAgent` infers a provider", "sha": "9790fe327f99" }],
       "packages/core/src/models.ts:7071-7083": [{ "text": "return /^(off|0|false)$/i.test(env.OMEGA_MODEL_RETRY?.trim() ?? \"\");", "sha": "878a852b92e3" }],
-      "packages/core/src/models.ts:9751-9756": [{ "text": "function compact<T extends Record<string, unknown>>(value: T): T {", "sha": "8c734f749c8b" }],
-      "packages/core/src/models.ts:9881-9903": [{ "text": "modelSpec: string,", "sha": "bf6ad3ca5884" }]
+      "packages/core/src/models.ts:9756-9761": [{ "text": "return typeof value === \"string\" ? value : undefined;", "sha": "1e478c287c54" }],
+      "packages/core/src/models.ts:9886-9908": [{ "text": "): ModelProvider {", "sha": "a265d872b590" }]
     }
   }
 }

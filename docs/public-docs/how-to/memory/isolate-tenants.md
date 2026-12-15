@@ -101,7 +101,7 @@ export async function ask(store: MemoryStore, caller: { userId: string; orgId?: 
 
 <details><summary>Source</summary>
 
-The recall query built from the run: `packages/core/src/contexts.ts:241-253`. Each tenant scope admits a record only on a matching id: `packages/memory/src/stores/memory.ts:13034-13058`.
+The recall query built from the run: `packages/core/src/contexts.ts:242-254`. Each tenant scope admits a record only on a matching id: `packages/memory/src/stores/memory.ts:13034-13058`.
 
 </details>
 
@@ -182,7 +182,7 @@ The owner rule after the tenant gate: `packages/memory/src/stores/memory.ts:1301
 
 <details><summary>Source</summary>
 
-The session rule: `packages/memory/src/stores/memory.ts:13059-13069`; the run's session id is in every recall query: `packages/core/src/contexts.ts:252`.
+The session rule: `packages/memory/src/stores/memory.ts:13059-13069`; the run's session id is in every recall query: `packages/core/src/contexts.ts:253`.
 
 </details>
 

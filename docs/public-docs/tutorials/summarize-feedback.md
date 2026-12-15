@@ -176,7 +176,7 @@ That took two model calls. The recorded first reply's summary runs to 163 charac
 
 <details><summary>Source</summary>
 
-`runJson` runs the agent with the contract and makes the repair turns: `packages/core/src/framework.ts:2286-2298`. The strict copy of the schema leaves out `minLength` and `maxLength`: `packages/core/src/structured-output-native.ts:94-110`, `packages/core/src/structured-output-native.ts:244-254`. An agent step calls `runtime.run` and returns the run as JSON: `packages/core/src/workflow.ts:2644-2731`. A failed run's output is `{ error }`: `packages/core/src/workflow.ts:2057`.
+`runJson` runs the agent with the contract and makes the repair turns: `packages/core/src/framework.ts:2290-2302`. The strict copy of the schema leaves out `minLength` and `maxLength`: `packages/core/src/structured-output-native.ts:94-110`, `packages/core/src/structured-output-native.ts:244-254`. An agent step calls `runtime.run` and returns the run as JSON: `packages/core/src/workflow.ts:2644-2731`. A failed run's output is `{ error }`: `packages/core/src/workflow.ts:2057`.
 
 </details>
 
@@ -465,7 +465,7 @@ On the resume, each escalation continued at its approval step. The log shows one
 
 <details><summary>Source</summary>
 
-Items that wait leave the map step waiting, after every item has run: `packages/core/src/workflow-nested.ts:144-191`. A child sees only the answers under its own prefix: `packages/core/src/workflow-nested.ts:402-424`. A child's waits are lifted onto the parent step with the prefixed id: `packages/core/src/workflow-nested.ts:426-455`. The approval queue: `packages/core/src/workflow-runs.ts:625-644`.
+Items that wait leave the map step waiting, after every item has run: `packages/core/src/workflow-nested.ts:144-191`. A child sees only the answers under its own prefix: `packages/core/src/workflow-nested.ts:402-424`. A child's waits are lifted onto the parent step with the prefixed id: `packages/core/src/workflow-nested.ts:426-455`. The approval queue: `packages/core/src/workflow-runs.ts:968-987`.
 
 </details>
 

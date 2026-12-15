@@ -142,18 +142,18 @@ async function conditionalSave(
   return { record: await store.save(input(current)) };
 }
 
-/**
- * Claims a waiting run so exactly one caller resumes it. Throws {@link WorkflowRunClaimError} when
- * the run is missing, not waiting, already claimed, or (with `expectedCheckpointId`) past the
- * checkpoint the caller read. Resume from the returned record, then write the result with
- * {@link saveClaimedWorkflowRun}; on failure, call {@link releaseWorkflowRunClaim}.
- */
 function resolveClaimLeaseMs(leaseMs: number | undefined): number {
   return typeof leaseMs === "number" && Number.isFinite(leaseMs) && leaseMs > 0
     ? Math.floor(leaseMs)
     : DEFAULT_WORKFLOW_RUN_CLAIM_LEASE_MS;
 }
 
+/**
+ * Claims a waiting run so exactly one caller resumes it. Throws {@link WorkflowRunClaimError} when
+ * the run is missing, not waiting, already claimed, or (with `expectedCheckpointId`) past the
+ * checkpoint the caller read. Resume from the returned record, then write the result with
+ * {@link saveClaimedWorkflowRun}; on failure, call {@link releaseWorkflowRunClaim}.
+ */
 export async function claimWaitingWorkflowRun(
   store: WorkflowRunStore,
   id: string,

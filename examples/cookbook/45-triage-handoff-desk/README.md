@@ -100,7 +100,7 @@ The runtime never runs `omega_handoff` as a tool:
 
 <details><summary>Source</summary>
 
-The tool is added only for agents with `handoffs`: `packages/core/src/runtime.ts:4799-4808`. Its schema: `packages/core/src/runtime.ts:10346-10387`. A call becomes a request, or an `ok: false` result: `packages/core/src/runtime.ts:6988-7025`, `packages/core/src/runtime.ts:10565-10585`. The run ends after the turn: `packages/core/src/runtime.ts:8709-8723`. The route policy: `packages/core/src/types.ts:1023-1077`.
+The tool is added only for agents with `handoffs`: `packages/core/src/runtime.ts:4802-4811`. Its schema: `packages/core/src/runtime.ts:10373-10414`. A call becomes a request, or an `ok: false` result: `packages/core/src/runtime.ts:6992-7029`, `packages/core/src/runtime.ts:10592-10612`. The run ends after the turn: `packages/core/src/runtime.ts:8713-8727`. The route policy: `packages/core/src/types.ts:1023-1077`.
 
 </details>
 
@@ -157,7 +157,7 @@ Billing therefore sees five messages: its own instructions, the customer's quest
 
 <details><summary>Source</summary>
 
-The routing loop: `packages/core/src/framework.ts:1921-2036`. The carried input: `packages/core/src/framework.ts:2011-2022`. `handoffChain`: `packages/core/src/framework.ts:8631-8643`.
+The routing loop: `packages/core/src/framework.ts:1925-2040`. The carried input: `packages/core/src/framework.ts:2015-2026`. `handoffChain`: `packages/core/src/framework.ts:8674-8686`.
 
 </details>
 
@@ -186,7 +186,7 @@ The recipe's `approveEscalation` callback stands in for your approval step: a pe
 
 <details><summary>Source</summary>
 
-The approval check: `packages/core/src/framework.ts:1988-2006` and `packages/core/src/framework.ts:8180-8231`.
+The approval check: `packages/core/src/framework.ts:1992-2010` and `packages/core/src/framework.ts:8223-8274`.
 
 </details>
 
@@ -220,7 +220,7 @@ The approval check: `packages/core/src/framework.ts:1988-2006` and `packages/cor
 
 <details><summary>Source</summary>
 
-Missing tool list means every tool: `packages/core/src/tools.ts:567-583`, unless the app has more than one agent: `packages/core/src/agent-tool-allowlist.ts:31-33`, `packages/core/src/framework.ts:1869`. `tools: []` is closed: `packages/core/src/framework.ts:5131-5152`, `packages/core/src/workflow.ts:2648-2656`. `runJson` routes through the same loop: `packages/core/src/framework.ts:2261`. `runAgent` registers one agent: `packages/core/src/framework.ts:2964-2969`. Unregistered targets: `packages/core/src/framework.ts:1980-1987`.
+Missing tool list means every tool: `packages/core/src/tools.ts:567-583`, unless the app has more than one agent: `packages/core/src/agent-tool-allowlist.ts:31-33`, `packages/core/src/framework.ts:1873`. `tools: []` is closed: `packages/core/src/framework.ts:5174-5195`, `packages/core/src/workflow.ts:2648-2656`. `runJson` routes through the same loop: `packages/core/src/framework.ts:2265`. `runAgent` registers one agent: `packages/core/src/framework.ts:2968-2973`. Unregistered targets: `packages/core/src/framework.ts:1984-1991`.
 
 </details>
 

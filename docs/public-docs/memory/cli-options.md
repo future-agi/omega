@@ -792,7 +792,7 @@ This store holds a working note, an episode at importance 0.9, and a procedure s
 
 <details><summary>Source</summary>
 
-The actions and their rules are `createMemoryConsolidationPlanFromBundle`, `packages/memory/src/stores/memory.ts:6667-6904`, and the keeper of a duplicate group is chosen at `packages/memory/src/stores/memory.ts:10771-10775`. The defaults are the TSDoc of `MemoryConsolidationOptions`, `packages/memory/src/stores/memory.ts:2018-2065`.
+The actions and their rules are `createMemoryConsolidationPlanFromBundle`, `packages/memory/src/stores/memory.ts:6668-6905`, and the keeper of a duplicate group is chosen at `packages/memory/src/stores/memory.ts:10772-10776`. The defaults are the TSDoc of `MemoryConsolidationOptions`, `packages/memory/src/stores/memory.ts:2018-2065`.
 
 </details>
 
@@ -822,7 +822,7 @@ A cycle inside its interval prints `skipped` and the time of the next run. A run
 
 <details><summary>Source</summary>
 
-The cycle flags are read in `packages/cli/src/memory-command.ts:1698-1759`. A scheduled receipt requires eval evidence by default, per the TSDoc of `MemoryConsolidationCycleOptions.receipt`, `packages/memory/src/stores/memory.ts:2850-2855`.
+The cycle flags are read in `packages/cli/src/memory-command.ts:1735-1768`. A scheduled receipt requires eval evidence by default, per the TSDoc of `MemoryConsolidationCycleOptions.receipt`, `packages/memory/src/stores/memory.ts:2850-2855`.
 
 </details>
 

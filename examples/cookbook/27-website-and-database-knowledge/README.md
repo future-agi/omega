@@ -110,7 +110,7 @@ export async function syncWebsite(store, { site = createFakeSite(), binding = AC
 
 <details><summary>Source</summary>
 
-The crawl loop, `robots.txt` first, scope and content-type checks: `packages/memory/src/ingest/connector-crawl.ts:188-285`. The defaults: `packages/memory/src/ingest/connector-crawl.ts:117-119`. `fetch` is a required option and `sleep` defaults to a timer: `packages/memory/src/ingest/connector-crawl.ts:62-66`, `packages/memory/src/ingest/connector-crawl.ts:105-109`, `packages/memory/src/ingest/connector-crawl.ts:199`. `httpCrawlFetch`: `packages/memory/src/ingest/connector-crawl.ts:432-481`. The scope rule: `packages/memory/src/ingest/crawl-policy.ts:244-262`. The template rule: `packages/memory/src/ingest/crawl-boilerplate.ts:80-82`, `packages/memory/src/ingest/crawl-boilerplate.ts:152-156`. The elements the HTML connector drops: `packages/memory/src/ingest/html-sanitize.ts:40`. The feed: binding before pull at `packages/memory/src/ingest/source-pull.ts:185-202`, document ids at `packages/memory/src/ingest/source-pull.ts:175-178`, and replacement at `packages/memory/src/ingest/pipeline.ts:313-320`.
+The crawl loop, `robots.txt` first, scope and content-type checks: `packages/memory/src/ingest/connector-crawl.ts:188-285`. The defaults: `packages/memory/src/ingest/connector-crawl.ts:117-119`. `fetch` is a required option and `sleep` defaults to a timer: `packages/memory/src/ingest/connector-crawl.ts:62-66`, `packages/memory/src/ingest/connector-crawl.ts:105-109`, `packages/memory/src/ingest/connector-crawl.ts:199`. `httpCrawlFetch`: `packages/memory/src/ingest/connector-crawl.ts:513-595`. The scope rule: `packages/memory/src/ingest/crawl-policy.ts:244-262`. The template rule: `packages/memory/src/ingest/crawl-boilerplate.ts:80-82`, `packages/memory/src/ingest/crawl-boilerplate.ts:152-156`. The elements the HTML connector drops: `packages/memory/src/ingest/html-sanitize.ts:40`. The feed: binding before pull at `packages/memory/src/ingest/source-pull.ts:185-202`, document ids at `packages/memory/src/ingest/source-pull.ts:175-178`, and replacement at `packages/memory/src/ingest/pipeline.ts:313-320`.
 
 </details>
 
@@ -192,7 +192,7 @@ The memory policy recalls org-scoped records and sets no write flag, so asking a
 
 <details><summary>Source</summary>
 
-The recall query and `topK`: `packages/core/src/contexts.ts:213-253`. The automatic writes need their own flags: `packages/core/src/runtime.ts:9286-9339`. The rendered lines: `packages/memory/src/stores/memory.ts:4804-4813`, `packages/core/src/runtime.ts:10313-10316`.
+The recall query and `topK`: `packages/core/src/contexts.ts:214-254`. The automatic writes need their own flags: `packages/core/src/runtime.ts:9290-9343`. The rendered lines: `packages/memory/src/stores/memory.ts:4804-4813`, `packages/core/src/runtime.ts:10340-10343`.
 
 </details>
 

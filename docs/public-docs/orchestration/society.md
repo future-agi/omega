@@ -568,7 +568,7 @@ An elastic crew runs at most `maxMembers` units at once, 8 unless set, and runs 
 
 <details><summary>Source</summary>
 
-`runSocietyTree` and its defaults (`packages/core/src/society-tree.ts:2016-2083`, `:766`, `:1311`), the seed rule (`packages/core/src/society-tree.ts:2205-2222`) and `verifyNode` (`packages/core/src/society-tree.ts:538-555`); a helper's charter has one level of depth less, and none is made at 0 (`packages/core/src/society-tree.ts:1737`, `packages/core/src/society-tree.ts:668-669`). `runElasticSociety`, its limits and its deadline (`packages/core/src/elastic-society.ts:236-372`).
+`runSocietyTree` and its defaults (`packages/core/src/society-tree.ts:2016-2083`, `:766`, `:1311`), the seed rule (`packages/core/src/society-tree.ts:2205-2222`) and `verifyNode` (`packages/core/src/society-tree.ts:538-555`); a helper's charter has one level of depth less, and none is made at 0 (`packages/core/src/society-tree.ts:1737`, `packages/core/src/society-tree.ts:668-669`). `runElasticSociety`, its limits and its deadline (`packages/core/src/elastic-society.ts:241-495`).
 
 </details>
 

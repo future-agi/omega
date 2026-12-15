@@ -1445,7 +1445,7 @@ export async function main(site: string) {
 
 <details><summary>Source</summary>
 
-`httpCrawlFetch` and its defaults are at `packages/memory/src/ingest/connector-crawl.ts:481-545`.
+`httpCrawlFetch` and its defaults are at `packages/memory/src/ingest/connector-crawl.ts:513-595`.
 
 </details>
 

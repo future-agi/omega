@@ -3,9 +3,9 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/how-to/models/use-a-local-model.md": {
-      "packages/core/src/framework.ts:2955-2959": [{ "text": "*/", "sha": "c8ccdbd4c28b" }],
-      "packages/core/src/framework.ts:4300-4306": [{ "text": "hardBudget: provider.hardBudget,", "sha": "49ecdf5c999a" }],
-      "packages/core/src/model-registry/builtin-providers.ts:336-354": [{ "text": "{", "sha": "f46fa858ae0c" }],
+      "packages/core/src/framework.ts:2959-2963": [{ "text": "*/", "sha": "c8ccdbd4c28b" }],
+      "packages/core/src/framework.ts:4345-4357": [{ "text": "/**", "sha": "89c3926415d9" }],
+      "packages/core/src/model-registry/builtin-providers.ts:348-366": [{ "text": "{", "sha": "f46fa858ae0c" }],
       "packages/core/src/models.ts:1049-1051": [{ "text": "for (const [name, value] of [...Object.entries(headers), ...Object.entries(defaultHeaders ?? {})]) {", "sha": "a6597049e68d" }],
       "packages/core/src/models.ts:1070": [{ "text": "// file content-part shape; advertising file here caused raw bytes to collapse into a text label.", "sha": "83a24028933c" }, { "text": "// file content-part shape; advertising file here caused raw bytes to collapse into a text label.", "sha": "83a24028933c" }],
       "packages/core/src/models.ts:1183-1188": [{ "text": "get toolResultMedia(): readonly [\"image\"] | undefined {", "sha": "af5c84e3f588" }, { "text": "get toolResultMedia(): readonly [\"image\"] | undefined {", "sha": "af5c84e3f588" }],

@@ -66,7 +66,7 @@ export OPENAI_API_KEY="<your OpenAI API key>"
 
 <details><summary>Source</summary>
 
-The routes and key variables are `MODEL_VENDOR_ROUTES` and the Anthropic branch of `createProviderFromModel` (`packages/core/src/models.ts:6807-6817`, `packages/core/src/models.ts:7027-7040`). Native Ollama and Vertex configuration: `packages/core/src/model-spec-routes.ts:33-98`; credential-variable precedence: `packages/core/src/vertex-credentials.ts:3-18`. `runAgent` builds the provider when no `providers` are passed (`packages/core/src/framework.ts:2955-2959`).
+The routes and key variables are `MODEL_VENDOR_ROUTES` and the Anthropic branch of `createProviderFromModel` (`packages/core/src/models.ts:6807-6817`, `packages/core/src/models.ts:7027-7040`). Native Ollama and Vertex configuration: `packages/core/src/model-spec-routes.ts:33-98`; credential-variable precedence: `packages/core/src/vertex-credentials.ts:3-18`. `runAgent` builds the provider when no `providers` are passed (`packages/core/src/framework.ts:2959-2963`).
 
 </details>
 
@@ -355,7 +355,7 @@ Set `oneKey: false` to keep vendor routing, or `true` to use the gateway despite
 
 <details><summary>Source</summary>
 
-Option contract: `packages/core/src/models.ts:9932-9945`. Default, forced and explicit routing: `packages/core/src/one-key-gateway.ts:518-579`. Catalogue admission before chat dispatch: `packages/core/src/one-key-gateway.ts:902-926`.
+Option contract: `packages/core/src/models.ts:9933-9946`. Default, forced and explicit routing: `packages/core/src/one-key-gateway.ts:518-579`. Catalogue admission before chat dispatch: `packages/core/src/one-key-gateway.ts:902-926`.
 
 </details>
 
@@ -363,7 +363,7 @@ Option contract: `packages/core/src/models.ts:9932-9945`. Default, forced and ex
 
 <details><summary>Source</summary>
 
-Option shapes and unit-price meaning: `packages/core/src/models.ts:740-777`, `packages/core/src/models.ts:6862-6863`; direct-route forwarding and gateway rejection: `packages/core/src/models.ts:7079-7084`, `packages/core/src/models.ts:9955-9961`. Omission, wire fields and validation: `packages/core/src/open-router-options.ts:162-380`; hard-budget fallback refusal: `packages/core/src/models.ts:1117-1119`.
+Option shapes and unit-price meaning: `packages/core/src/models.ts:740-777`, `packages/core/src/models.ts:6862-6863`; direct-route forwarding and gateway rejection: `packages/core/src/models.ts:7079-7084`, `packages/core/src/models.ts:9956-9962`. Omission, wire fields and validation: `packages/core/src/open-router-options.ts:162-380`; hard-budget fallback refusal: `packages/core/src/models.ts:1123-1125`.
 
 </details>
 

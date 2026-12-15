@@ -88,7 +88,7 @@ node packages/cli/dist/index.js workflow evidence <runId> --run-store "$STORE"
 
 <details><summary>Source</summary>
 
-The live model is capped at two calls at `examples/cookbook/35-human-approved-release-workflow/index.mjs:46`. The CLI infers the approval id when a run has exactly one at `packages/cli/src/cli-main.ts:9219-9222`. The server remedy the CLI prints is at `packages/cli/src/omega-server-unreachable.ts:24-26`.
+The live model is capped at two calls at `examples/cookbook/35-human-approved-release-workflow/index.mjs:46`. The CLI infers the approval id when a run has exactly one at `packages/cli/src/cli-main.ts:9218-9221`. The server remedy the CLI prints is at `packages/cli/src/omega-server-unreachable.ts:24-26`.
 
 </details>
 
@@ -291,7 +291,7 @@ The side effect lives in your service, not in the graph. The CLI runs the rest o
 
 <details><summary>Source</summary>
 
-An approval with `required: false` and no decision takes `approved: true` at `packages/core/src/workflow.ts:3990-4011`. The CLI's provider kinds are at `packages/cli/src/cli-main.ts:7614-7692`.
+An approval with `required: false` and no decision takes `approved: true` at `packages/core/src/workflow.ts:3990-4011`. The CLI's provider kinds are at `packages/cli/src/cli-main.ts:7613-7691`.
 
 </details>
 

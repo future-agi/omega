@@ -53,7 +53,7 @@ export async function main(root: string) {
 
 <details><summary>Source</summary>
 
-`NoopSandbox` throws on every call (`packages/core/src/sandbox.ts:495-523`), and it is what `createSandbox` builds for no policy (`packages/core/src/sandbox.ts:6254-6257`), the runtime's default sandbox factory (`packages/core/src/runtime.ts:2388-2392`).
+`NoopSandbox` throws on every call (`packages/core/src/sandbox.ts:495-523`), and it is what `createSandbox` builds for no policy (`packages/core/src/sandbox.ts:6387-6390`), the runtime's default sandbox factory (`packages/core/src/runtime.ts:2388-2392`).
 
 </details>
 
@@ -156,7 +156,7 @@ export async function main(root: string, line = "ls && rm notes.txt") {
 
 <details><summary>Source</summary>
 
-The list check (`packages/core/src/sandbox.ts:6458-6480`) and the guard's refusal (`packages/core/src/sandbox.ts:876-880`).
+The list check (`packages/core/src/sandbox.ts:6591-6613`) and the guard's refusal (`packages/core/src/sandbox.ts:876-880`).
 
 </details>
 
@@ -197,7 +197,7 @@ export async function main(root: string) {
 
 <details><summary>Source</summary>
 
-`packages/core/src/sandbox.ts:6472-6479`.
+`packages/core/src/sandbox.ts:6605-6612`.
 
 </details>
 
@@ -480,7 +480,7 @@ SandboxProtectedPathMutationError: Sandbox anti-leak policy detected command mut
 
 <details><summary>Source</summary>
 
-The comparison and the restore (`packages/core/src/sandbox.ts:6798-6843`, `packages/core/src/sandbox-read-only-restore.ts:99-125`).
+The comparison and the restore (`packages/core/src/sandbox.ts:6931-6976`, `packages/core/src/sandbox-read-only-restore.ts:99-125`).
 
 </details>
 
@@ -535,7 +535,7 @@ export function policies(root: string): Record<"local" | "docker", SandboxPolicy
 
 <details><summary>Source</summary>
 
-`createSandbox` (`packages/core/src/sandbox.ts:6258-6279`).
+`createSandbox` (`packages/core/src/sandbox.ts:6391-6412`).
 
 </details>
 
@@ -560,7 +560,7 @@ docker version
 
 <details><summary>Source</summary>
 
-`packages/core/src/sandbox.ts:6267-6270`.
+`packages/core/src/sandbox.ts:6400-6403`.
 
 </details>
 

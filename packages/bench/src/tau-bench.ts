@@ -16,8 +16,8 @@ export const TAU_BENCH_BUILTIN_AGENT = "llm_agent" as const;
 export const TAU_BENCH_OMEGA_AGENT = "omega" as const;
 /** The CLI flag that switches a plan to the Omega route. */
 export const TAU_BENCH_OMEGA_AGENT_FLAG = "--agent omega" as const;
-export const TAU_BENCH_BUILTIN_AGENT_LABEL = "tau2 built-in baseline agent (not Omega)" as const;
-export const TAU_BENCH_OMEGA_AGENT_LABEL = "Omega agent (Omega CLI driving tau2's telecom environment, tools and evaluator)" as const;
+/** The manifest's `agentLabel` for tau2's built-in baseline agent. */ export const TAU_BENCH_BUILTIN_AGENT_LABEL = "tau2 built-in baseline agent (not Omega)" as const;
+/** The manifest's `agentLabel` for the Omega route. */ export const TAU_BENCH_OMEGA_AGENT_LABEL = "Omega agent (Omega CLI driving tau2's telecom environment, tools and evaluator)" as const;
 /** Domains the Omega route covers: the tau2 bridge drives telecom tasks. */
 export const TAU_BENCH_OMEGA_DOMAINS = ["telecom"] as const;
 /** The Omega route's runner, relative to the root of a git checkout of omega (not shipped in the npm package). */

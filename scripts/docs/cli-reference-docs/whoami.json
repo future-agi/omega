@@ -1,0 +1,5 @@
+{
+  "flags": {
+    "--gateway-url": "The Future AGI AI Gateway URL to ask who is signed in. Without it, `OMEGA_GATEWAY_URL` and then the URL saved at login are used."
+  }
+}

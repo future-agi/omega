@@ -5,9 +5,9 @@
     "examples/cookbook/30-gdpr-erasure/README.md": {
       "packages/cli/src/memory-command.ts:2139-2145": [{ "text": "async function memoryConsolidationRollbackGet(args: string[], io: MemoryCommandIo): Promise<void> {", "sha": "f216716aa386" }],
       "packages/cli/src/memory-command.ts:707-752": [{ "text": "...(reachability !== undefined ? [reachability.message] : results.length === 0 ? memorySearchEmptyLine(args) : []) // OME-1160: an empty result says so", "sha": "0a1cba7c5637" }],
-      "packages/core/src/runtime.ts:10296-10300": [{ "text": "if (requestFailed && onFailure !== undefined) await failed();", "sha": "16cea5713e3e" }],
-      "packages/core/src/runtime.ts:9256-9284": [{ "text": "receiptCarry.harvest(messages, review.compactedMessages);", "sha": "ae1b06e8f2c6" }],
-      "packages/core/src/runtime.ts:9291-9304": [{ "text": "reason: review.decision.reason", "sha": "fd2600caab70" }],
+      "packages/core/src/runtime.ts:10322-10326": [{ "text": "...(ownField(run, \"orgId\") ? { orgId: ownField(run, \"orgId\")! } : {})", "sha": "aa80966e52b3" }],
+      "packages/core/src/runtime.ts:9259-9287": [{ "text": "// The anchor and summary are not the context-overflow guard's to cut; the turns kept stay the run's own.", "sha": "e877aef0a867" }],
+      "packages/core/src/runtime.ts:9294-9307": [{ "text": "}", "sha": "93013242c919" }],
       "packages/memory/src/internal/tenant-erasure-check.ts:18": [{ "text": "const unverifiable: Check = async () => ({ referencesGone: false, auditContentResidual: true }), notOwned: Check = async () => ({ referencesGone: false, auditContentResidual: true, notOwned: true });", "sha": "dcc546bb2b01" }],
       "packages/memory/src/internal/tenant-erasure-check.ts:36-61": [{ "text": "export function registerTenantErasureCheck(", "sha": "1b579d7b2e5d" }],
       "packages/memory/src/memory-deletion.ts:112-117": [{ "text": "try {", "sha": "2e7a96c171ac" }],
@@ -33,7 +33,7 @@
       "packages/memory/src/stores/memory.ts:3097-3101": [{ "text": "if (!((includeLinks || op.memoryId === memoryId) && mayWrite(op) && memoryOperationHasErasureContent(op, memoryId, tombstoneAuditEntryIds) && (op.memoryId !== undefined || !op.kind.startsWith(\"snapshot.\") || snapshotWritable(op)))) {", "sha": "b86dc9dd3a65" }],
       "packages/memory/src/stores/memory.ts:4419-4431": [{ "text": "await this.load(); if (!memoryDeleteCallMayDelete(call, this.records.get(id))) return false; // an identity-scoped call stops here alike for an absent id and another tenant's, with no lock taken", "sha": "f29d9ebe4068" }],
       "packages/memory/src/stores/memory.ts:4422-4428": [{ "text": "}", "sha": "ba03adab099b" }],
-      "packages/memory/src/stores/memory.ts:6139-6145": [{ "text": "if (grouping.others.length > 0) lines.push(MEMORY_SESSION_OTHERS_HEADER, ...order(grouping.others).map((entry) => row(entry)));", "sha": "d6b6ba1ba9e1" }]
+      "packages/memory/src/stores/memory.ts:6140-6146": [{ "text": "return lines;", "sha": "a929ac981306" }]
     }
   }
 }

@@ -2441,7 +2441,7 @@ type TaskState = "pending" | "leased" | "executing" | "deferred" | "blocked_setu
 // @public
 export const TAU_BENCH_BUILTIN_AGENT: "llm_agent";
 
-// @public (undocumented)
+// @public
 export const TAU_BENCH_BUILTIN_AGENT_LABEL: "tau2 built-in baseline agent (not Omega)";
 
 // @public (undocumented)
@@ -2456,7 +2456,7 @@ export const TAU_BENCH_OMEGA_AGENT: "omega";
 // @public
 export const TAU_BENCH_OMEGA_AGENT_FLAG: "--agent omega";
 
-// @public (undocumented)
+// @public
 export const TAU_BENCH_OMEGA_AGENT_LABEL: "Omega agent (Omega CLI driving tau2's telecom environment, tools and evaluator)";
 
 // @public

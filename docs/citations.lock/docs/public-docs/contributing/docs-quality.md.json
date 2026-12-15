@@ -3,13 +3,13 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/contributing/docs-quality.md": {
-      ".github/workflows/ci.yml:118-174": [{ "text": "# `pnpm verify` builds the packages used by the remaining docs gates. Executable docs and", "sha": "553da59a87f7" }],
-      ".github/workflows/ci.yml:224-306": [{ "text": "docs-examples:", "sha": "e4b60e1cee47" }],
-      ".github/workflows/ci.yml:294-298": [{ "text": "env:", "sha": "cb81b966097f" }],
-      ".github/workflows/ci.yml:316-360": [{ "text": "path: |", "sha": "00946984da99" }],
+      ".github/workflows/ci.yml:122-180": [{ "text": "# `pnpm verify` builds the packages used by the remaining docs gates. Executable docs and", "sha": "7413a60549e5" }],
+      ".github/workflows/ci.yml:275-357": [{ "text": "docs-examples:", "sha": "3305be1eec0f" }],
+      ".github/workflows/ci.yml:345-349": [{ "text": "env:", "sha": "cb81b966097f" }],
+      ".github/workflows/ci.yml:367-411": [{ "text": "path: |", "sha": "917095d09c66" }],
       "docs/public-docs/site/emit/docs-quality.mjs:1-21": [{ "text": "/**", "sha": "26dd697b76d1" }],
       "docs/public-docs/site/emit/docs-quality.mjs:131-185": [{ "text": "export function docsQuality({ sequence, repoRoot, config, result }) {", "sha": "e29d2519bffe" }],
-      "scripts/check-doc-outputs.mjs:13-36": [{ "text": "* Marker grammar: `<!-- output-of: <command> [cwd=<repo-relative dir>] [timeout=<seconds>] -->`.", "sha": "39e4b1a01eff" }],
+      "scripts/check-doc-outputs.mjs:13-40": [{ "text": "* Marker grammar: `<!-- output-of: <command> [cwd=<repo-relative dir>] [timeout=<seconds>] [requires=mount-namespace] -->`.", "sha": "df779dfe42d7" }],
       "scripts/check-public-docs.mjs:1221-1284": [{ "text": "export function parseArgs(argv) {", "sha": "894d9e3e712c" }],
       "scripts/check-public-docs.mjs:13-66": [{ "text": "* Files scanned (repo-relative): `docs/public-docs/**\\/*.md`, `docs/developer-guide/*.md`,", "sha": "102bc06e5c31" }],
       "scripts/check-public-docs.mjs:31-47": [{ "text": "*   citation-lock Every citation the citation check accepts must still show the text recorded for it", "sha": "a04c5231a8e5" }],

@@ -88,7 +88,7 @@ The CLI has no scheduler that runs by itself: cron starts each tick. [Cookbook 4
 
 <details><summary>Source</summary>
 
-`omega run --durable --queued` submits to the run store (`packages/cli/src/cli-main.ts:1496-1510`). The worker's providers and their default ids are `packages/cli/src/cli-main.ts:7774-7840`, and a claim is atomic, so several workers can drain one store ([Durable runs](../orchestration/durable-runs.md#durable-runs-and-workers)).
+`omega run --durable --queued` submits to the run store (`packages/cli/src/cli-main.ts:1496-1510`). The worker's providers and their default ids are `packages/cli/src/cli-main.ts:7773-7839`, and a claim is atomic, so several workers can drain one store ([Durable runs](../orchestration/durable-runs.md#durable-runs-and-workers)).
 
 </details>
 
@@ -141,7 +141,7 @@ These commands require a managed Future AGI server; the public CLI refuses or re
 
 <details><summary>Source</summary>
 
-The SQLite stores load `node:sqlite` and refuse to open without it, as the core stores (`packages/core/src/sqlite.ts:2306-2317`) and the lease store (`packages/core/src/harness-os/tenant-lease/sqlite-store.ts:387-398`) show; [Installation](../get-started/installation.md) gives the Node.js release that ships it. The pnpm version is the `packageManager` field (`package.json:118`). The installation guide builds and runs the checkout (`docs/public-docs/get-started/installation.md:79-104`); configured npm coordinates are declared in `release/distribution.json:2-7`, and publication receipts for the shipped `@future-agi/omega*` packages are recorded in `release/npm-publish-receipts.json`. Each query of the default Postgres bridges is one `psql` process (`packages/core/src/harness-os/tenant-lease/postgres-store.ts:323-347`, `packages/memory/src/event-log/postgres-store.ts:322-358`).
+The SQLite stores load `node:sqlite` and refuse to open without it, as the core stores (`packages/core/src/sqlite.ts:2344-2355`) and the lease store (`packages/core/src/harness-os/tenant-lease/sqlite-store.ts:387-398`) show; [Installation](../get-started/installation.md) gives the Node.js release that ships it. The pnpm version is the `packageManager` field (`package.json:120`). The installation guide builds and runs the checkout (`docs/public-docs/get-started/installation.md:80-105`); configured npm coordinates are declared in `release/distribution.json:2-7`, and publication receipts for the shipped `@future-agi/omega*` packages are recorded in `release/npm-publish-receipts.json`. Each query of the default Postgres bridges is one `psql` process (`packages/core/src/harness-os/tenant-lease/postgres-store.ts:323-347`, `packages/memory/src/event-log/postgres-store.ts:322-358`).
 
 </details>
 
@@ -164,7 +164,7 @@ On servers, log in with an API key or its environment variable. Without a termin
 
 <details><summary>Source</summary>
 
-Credential file modes: `packages/cli/src/connect/store.ts:125-126`; the gateway files and their mode: `packages/gateway/src/fs-stores.ts:6-20`. `OMEGA_HOME` and `OMEGA_PROFILE`: `packages/cli/src/connect/store.ts:141-172`. The refusal without a terminal: `packages/cli/src/auth-command.ts:831-835`.
+Credential file modes: `packages/cli/src/connect/store.ts:125-126`; the gateway files and their mode: `packages/gateway/src/fs-stores.ts:6-20`. `OMEGA_HOME` and `OMEGA_PROFILE`: `packages/cli/src/connect/store.ts:141-172`. The refusal without a terminal: `packages/cli/src/auth-command.ts:834-838`.
 
 </details>
 

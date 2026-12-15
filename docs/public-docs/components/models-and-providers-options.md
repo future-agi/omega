@@ -25,8 +25,8 @@ Read this page to look up an option. The use cases, each with a tested example, 
 
 | Name | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `id` | `string` | No | — | The provider id that agents name in `model`. |
-| `baseUrl` | `string` | No | — | The API base URL; requests go to `<baseUrl>/chat/completions`. Always set it: the default is a placeholder that does not answer. |
+| `id` | `string` | No | `"chat-completions"` | The provider id that agents name in `model`. |
+| `baseUrl` | `string` | No | `"https://models.example/v1"` | The API base URL; requests go to `<baseUrl>/chat/completions`. Always set it: the default is a placeholder that does not answer. |
 | `retry` | `boolean` \| [`ModelRetryOptions`](models-and-providers.md#createretryingmodelprovider) | No | — | Optional opt-in transport retry options (when enabled, retries 429/408/409/5xx with full jitter). |
 | `reasoningEffort` | `string` | No | — | The reasoning effort for reasoning-capable models, sent as the `reasoning_effort` body field (for example `"low"`, `"medium"` or `"high"`). When absent, the field is not sent and the model uses its default. A request's own `reasoningEffort` wins. |
 | `token` | `() => string \| Promise<string>` | No | — | Returns the bearer token, called before every request; it takes precedence over `apiKey`. |
@@ -333,7 +333,7 @@ export async function main(thoughtSignatureFallback = true) {
 
 <details><summary>Source</summary>
 
-The options: `packages/core/src/models.ts:695-944`. Headers, the endpoint and errors: `packages/core/src/models.ts:1304-1311`, `packages/core/src/models.ts:1339-1341`. The request body: `packages/core/src/models.ts:1510-1612`. The idle limit and the wall clock: `packages/core/src/models.ts:294-302`, `packages/core/src/model-call-deadline.ts:74-320`. Images and the bridge: `packages/core/src/models.ts:7621-7877`. The defaults of `chatCompletionsModel`: `packages/core/src/framework.ts:4323-4329`.
+The options: `packages/core/src/models.ts:695-944`. Headers, the endpoint and errors: `packages/core/src/models.ts:1304-1311`, `packages/core/src/models.ts:1339-1341`. The request body: `packages/core/src/models.ts:1510-1612`. The idle limit and the wall clock: `packages/core/src/models.ts:294-302`, `packages/core/src/model-call-deadline.ts:74-320`. Images and the bridge: `packages/core/src/models.ts:7621-7877`. The defaults of `chatCompletionsModel`: `packages/core/src/framework.ts:4345-4357`.
 
 </details>
 
@@ -1143,7 +1143,7 @@ The options and the defaults: `packages/core/src/vertex-gemini-stream.ts:96-192`
 
 <details><summary>Source</summary>
 
-The inherited option and environment fields: `packages/core/src/framework.ts:1496-1520`, `packages/core/src/models.ts:703-790`; forwarding: `packages/core/src/framework.ts:4377-4396`; endpoint gating and validation: `packages/core/src/open-router-options.ts:161-380`; budget refusal: `packages/core/src/models.ts:1112-1126`.
+The inherited option and environment fields: `packages/core/src/framework.ts:1496-1520`, `packages/core/src/models.ts:703-790`; forwarding: `packages/core/src/framework.ts:4359-4397`; endpoint gating and validation: `packages/core/src/open-router-options.ts:161-380`; budget refusal: `packages/core/src/models.ts:1112-1126`.
 
 </details>
 
@@ -1167,7 +1167,7 @@ export async function main(env: Record<string, string | undefined> = process.env
 
 <details><summary>Source</summary>
 
-`packages/core/src/framework.ts:1496-1520`, `packages/core/src/framework.ts:4365-4397`.
+`packages/core/src/framework.ts:1496-1520`, `packages/core/src/framework.ts:4359-4372`.
 
 </details>
 
@@ -1535,7 +1535,7 @@ export async function main(model = "openai:gpt-4o-mini") {
 
 <details><summary>Source</summary>
 
-The request type: `packages/core/src/types.ts:337-460`. How the runtime builds each request: `packages/core/src/runtime.ts:5251-5283`; the transcript array it passes: `packages/core/src/runtime.ts:5254`; the metadata it strips: `packages/core/src/runtime.ts:439-464`, `packages/core/src/runtime.ts:2890`. The finalization call and the blank-answer retry: `packages/core/src/runtime.ts:5257-5261`, `packages/core/src/runtime.ts:6301-6311`. The first request's `initialToolChoice` and `initialReasoningEffort`: `packages/core/src/runtime.ts:1438-1455`, `packages/core/src/runtime.ts:5233-5273`; the refusal of `"required"`: `packages/core/src/models.ts:1530-1531`, `packages/core/src/models.ts:3082-3083`, `packages/core/src/models.ts:5154-5155`, `packages/core/src/models.ts:5245-5251`, `packages/core/src/vertex-gemini-stream.ts:855-861`. Tool schemas: `packages/core/src/tools.ts:603-621`. Tool names are not checked when a tool is registered: `packages/core/src/types.ts:58`, `packages/core/src/tools.ts:528-545`. The renaming and the map back: `packages/core/src/models.ts:8007-8027`, `packages/core/src/models.ts:8034-8045`, `packages/core/src/models.ts:1298`, `packages/core/src/models.ts:1260`, `packages/core/src/models.ts:5090-5094`, `packages/core/src/models.ts:4651-4652`, `packages/core/src/models.ts:4682-4709`. The native Gemini provider's names: `packages/core/src/vertex-gemini-stream.ts:891-900` (`sanitizeGeminiName`), `packages/core/src/vertex-gemini-stream.ts:867-872` and `packages/core/src/vertex-gemini-stream.ts:876-878` (the alias rules and the map builder), `packages/core/src/vertex-gemini-stream.ts:419` and `packages/core/src/vertex-gemini-stream.ts:436` (the forward map on the request), `packages/core/src/vertex-gemini-stream.ts:505` and `packages/core/src/vertex-gemini-stream.ts:555-560` (the reverse map on the reply), `packages/core/src/tool-wire-aliases.ts:168-187` and `packages/core/src/tool-wire-aliases.ts:189-200` (collision suffixes).
+The request type: `packages/core/src/types.ts:337-460`. How the runtime builds each request: `packages/core/src/runtime.ts:5251-5283`; the transcript array it passes: `packages/core/src/runtime.ts:5254`; the metadata it strips: `packages/core/src/runtime.ts:439-464`, `packages/core/src/runtime.ts:2890`. The finalization call and the blank-answer retry: `packages/core/src/runtime.ts:5257-5261`, `packages/core/src/runtime.ts:6301-6311`. The first request's `initialToolChoice` and `initialReasoningEffort`: `packages/core/src/runtime.ts:1438-1455`, `packages/core/src/runtime.ts:5233-5273`; the refusal of `"required"`: `packages/core/src/models.ts:1530-1531`, `packages/core/src/models.ts:3082-3083`, `packages/core/src/models.ts:5154-5155`, `packages/core/src/models.ts:5245-5251`, `packages/core/src/vertex-gemini-stream.ts:855-861`. Tool schemas: `packages/core/src/tools.ts:603-621`. Tool names are not checked when a tool is registered: `packages/core/src/types.ts:58`, `packages/core/src/tools.ts:528-545`. The renaming and the map back: `packages/core/src/models.ts:8007-8027`, `packages/core/src/models.ts:8034-8045`, `packages/core/src/models.ts:1298`, `packages/core/src/models.ts:1260`, `packages/core/src/models.ts:5170-5173`, `packages/core/src/models.ts:4651-4652`, `packages/core/src/models.ts:4682-4709`. The native Gemini provider's names: `packages/core/src/vertex-gemini-stream.ts:891-900` (`sanitizeGeminiName`), `packages/core/src/vertex-gemini-stream.ts:867-872` and `packages/core/src/vertex-gemini-stream.ts:876-878` (the alias rules and the map builder), `packages/core/src/vertex-gemini-stream.ts:419` and `packages/core/src/vertex-gemini-stream.ts:436` (the forward map on the request), `packages/core/src/vertex-gemini-stream.ts:505` and `packages/core/src/vertex-gemini-stream.ts:555-560` (the reverse map on the reply), `packages/core/src/tool-wire-aliases.ts:168-187` and `packages/core/src/tool-wire-aliases.ts:189-200` (collision suffixes).
 
 </details>
 

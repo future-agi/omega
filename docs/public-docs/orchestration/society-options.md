@@ -182,7 +182,7 @@ Declaration: `packages/core/src/society-runtime.ts:1862-1877`; validation: `pack
 
 <details><summary>Source</summary>
 
-Declaration: `packages/core/src/society-runtime.ts:7883-7890`; literal-true forwarding: `packages/core/src/society-runtime.ts:3278-3279`; chain validation and diagnostic: `packages/core/src/society-goal-planner.ts:424-444`.
+Declaration: `packages/core/src/society-runtime.ts:7888-7895`; literal-true forwarding: `packages/core/src/society-runtime.ts:3278-3279`; chain validation and diagnostic: `packages/core/src/society-goal-planner.ts:424-444`.
 
 </details>
 
@@ -443,7 +443,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-The planner's prompt (`packages/core/src/society-runtime.ts:3232-3242`), the fixed-plan refusal (`packages/core/src/society-runtime.ts:3306-3328`), the planner's default (`packages/core/src/society-runtime.ts:3034-3038`), the fallback lanes and their count (`packages/core/src/society-runtime.ts:3330-3383`), and `planSubstituted` and the status it caps (`packages/core/src/society-runtime.ts:3482-3484`, `packages/core/src/society-runtime.ts:7117-7121`). `minimumSubtasks` and its `plan-too-small` diagnostic (`packages/core/src/society-runtime.ts:3259-3263`, `packages/core/src/tb-task-decomposition.ts:726-743`), asserted by `packages/core/src/society-one-subtask-plan.test.ts:1-99` and `packages/core/src/society-planning-defaults.test.ts`. The child handoff rendering (`packages/core/src/society-child-handoff.ts:27-54`).
+The planner's prompt (`packages/core/src/society-runtime.ts:3232-3242`), the fixed-plan refusal (`packages/core/src/society-runtime.ts:3306-3328`), the planner's default (`packages/core/src/society-runtime.ts:3034-3038`), the fallback lanes and their count (`packages/core/src/society-runtime.ts:3330-3383`), and `planSubstituted` and the status it caps (`packages/core/src/society-runtime.ts:3482-3484`, `packages/core/src/society-runtime.ts:7117-7121`). `minimumSubtasks` and its `plan-too-small` diagnostic (`packages/core/src/society-runtime.ts:3259-3263`, `packages/core/src/tb-task-decomposition.ts:759-776`), asserted by `packages/core/src/society-one-subtask-plan.test.ts:1-99` and `packages/core/src/society-planning-defaults.test.ts`. The child handoff rendering (`packages/core/src/society-child-handoff.ts:27-54`).
 
 </details>
 
@@ -798,7 +798,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-The defaults and their checks (`packages/core/src/society-runtime.ts:2932-2949`), direct ownership (`packages/core/src/society-runtime.ts:3522-3609`), contract-net bids (`packages/core/src/society-runtime.ts:3611-3648`), the debate run for a subtask (`packages/core/src/society-runtime.ts:4365-4384`, `packages/core/src/society-debate.ts:416-506`), debate round pacing (`packages/core/src/society-debate.ts:512-604`, `packages/core/src/society-runtime.ts:8423-8441`), the clusters, from the model (`packages/core/src/society-debate.ts:337-375`) or from normalized answers (`packages/core/src/society-debate.ts:221-281`), and the vote over them (`packages/core/src/society-debate.ts:302-324`), and the peer review rounds (`packages/core/src/society-peer-review.ts:62-119`).
+The defaults and their checks (`packages/core/src/society-runtime.ts:2932-2949`), direct ownership (`packages/core/src/society-runtime.ts:3522-3609`), contract-net bids (`packages/core/src/society-runtime.ts:3611-3648`), the debate run for a subtask (`packages/core/src/society-runtime.ts:4365-4384`, `packages/core/src/society-debate.ts:416-506`), debate round pacing (`packages/core/src/society-debate.ts:512-604`, `packages/core/src/society-runtime.ts:8428-8446`), the clusters, from the model (`packages/core/src/society-debate.ts:337-375`) or from normalized answers (`packages/core/src/society-debate.ts:221-281`), and the vote over them (`packages/core/src/society-debate.ts:302-324`), and the peer review rounds (`packages/core/src/society-peer-review.ts:62-119`).
 
 </details>
 
@@ -3725,6 +3725,8 @@ The defaults (`packages/core/src/society-tree.ts:2016-2083`, `:2097-2098`) and t
 
 <!-- /fields -->
 
+`circuitBreakerFailureRatio` is the share of failed members, 0.5 by default, above which a round counts toward the circuit breaker, as a round where every member failed always does; `circuitBreakerRounds` such rounds in a row stop the society. Lower it to stop sooner on partial failure, or set 1 to count only rounds where every member failed. A value that is not a finite number in (0, 1] throws a `RangeError` before the first round.
+
 ### The four callbacks and onProgress
 
 - `decomposeParallel(feedback, round)` returns the units. Their number is the round's membership. An empty list becomes one whole-task unit, and a throw is reported and treated as empty. In `omega chat`, an elastic team's answer from that unit is not a plan: the turn has `planSubstituted`, the answer ends with a note saying so, and nothing is saved to the shared brain.
@@ -3942,7 +3944,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-`runElasticSociety` and its defaults (`packages/core/src/elastic-society.ts:236-372`). The `omega chat` elastic team's whole-task answer: `packages/cli/src/society/elastic-turn.ts:540-594`.
+`runElasticSociety` and its defaults (`packages/core/src/elastic-society.ts:241-495`). The `omega chat` elastic team's whole-task answer: `packages/cli/src/society/elastic-turn.ts:576-635`.
 
 </details>
 

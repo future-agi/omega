@@ -4,7 +4,7 @@
   "docs": {
     "docs/public-docs/memory/cli-options.md": {
       "packages/cli/src/memory-command.ts:1376-1401": [{ "text": "options: {", "sha": "f8f7390ad29d" }],
-      "packages/cli/src/memory-command.ts:1698-1759": [{ "text": "", "sha": "985f5f790851" }],
+      "packages/cli/src/memory-command.ts:1735-1768": [{ "text": "async function memoryConsolidationCycle(args: string[], io: MemoryCommandIo): Promise<void> {", "sha": "89b4af9acbce" }],
       "packages/cli/src/memory-command.ts:175-210": [{ "text": "return 0;", "sha": "30cb28680a10" }],
       "packages/cli/src/memory-command.ts:2030-2035": [{ "text": "]);", "sha": "2069e3de9707" }],
       "packages/cli/src/memory-command.ts:2063-2100": [{ "text": "if (proofOut !== undefined) {", "sha": "6e8e9e9211cb" }],
@@ -24,7 +24,7 @@
       "packages/cli/src/strict-flag-tables.ts:38-57": [{ "text": "/** `omega memory list` (memory-command.ts `memoryList` and the store, scope, kind, tag and tenancy readers it calls). */", "sha": "a8cc6b45aae1" }],
       "packages/memory/src/memory-quarantine.ts:79-84": [{ "text": "export function isQuarantinedMemoryRecord(record: Pick<MemoryRecord, \"metadata\">): boolean {", "sha": "55cf22022e82" }],
       "packages/memory/src/memory-supersession.ts:81-100": [{ "text": "export function memorySupersessionMarks(records: readonly MemoryRecord[]): Map<string, MemorySupersessionMark> {", "sha": "e5f0858cd9ae" }],
-      "packages/memory/src/stores/memory.ts:10771-10775": [{ "text": "}", "sha": "327b59c3d58a" }],
+      "packages/memory/src/stores/memory.ts:10772-10776": [{ "text": "if (tags.has(\"procedure\") || tags.has(\"runbook\") || tags.has(\"habit\") || tags.has(\"checklist\")) {", "sha": "d35281fa2f3b" }],
       "packages/memory/src/stores/memory.ts:13807-13821": [{ "text": "risk,", "sha": "17e4fb15d273" }],
       "packages/memory/src/stores/memory.ts:13958-13960": [{ "text": "tags: [...block.tags],", "sha": "e7bce5e6d906" }],
       "packages/memory/src/stores/memory.ts:1638-1680": [{ "text": "export interface MemoryConflictPolicyReviewOptions {", "sha": "29497f34e194" }],
@@ -33,7 +33,7 @@
       "packages/memory/src/stores/memory.ts:2483-2671": [{ "text": "/**", "sha": "d179f6dff6f8" }],
       "packages/memory/src/stores/memory.ts:2850-2855": [{ "text": "/**", "sha": "b3f0953f5759" }],
       "packages/memory/src/stores/memory.ts:4668-4685": [{ "text": "async project(options: MemoryProjectionOptions = {}): Promise<MemoryProjection> {", "sha": "919e88cc45ae" }],
-      "packages/memory/src/stores/memory.ts:6667-6904": [{ "text": "};", "sha": "f8363e29cae2" }]
+      "packages/memory/src/stores/memory.ts:6668-6905": [{ "text": "}", "sha": "5fa27dfbbd4b" }]
     }
   }
 }

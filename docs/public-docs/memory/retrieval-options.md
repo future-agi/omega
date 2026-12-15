@@ -61,7 +61,7 @@ The FTS5 `bm25` statistics (the row count, how many rows hold a word, the averag
 
 <details><summary>Source</summary>
 
-The limit and its fallback are in `packages/memory/src/stores/recall-pool.ts:5-22`; the three lists are combined at `packages/memory/src/stores/recall-pool.ts:100-128`. `SqliteMemoryStore`: the default at `packages/core/src/sqlite-memory-legs.ts:44-45`, the bound and its three lists at `packages/core/src/sqlite.ts:2998-3025`, and the one full-text table over every row at `packages/core/src/sqlite.ts:2426`.
+The limit and its fallback are in `packages/memory/src/stores/recall-pool.ts:5-22`; the three lists are combined at `packages/memory/src/stores/recall-pool.ts:100-128`. `SqliteMemoryStore`: the default at `packages/core/src/sqlite-memory-legs.ts:44-45`, the bound and its three lists at `packages/core/src/sqlite.ts:3036-3063`, and the one full-text table over every row at `packages/core/src/sqlite.ts:2464`.
 
 </details>
 
@@ -387,7 +387,7 @@ weight 8
 
 <details><summary>Source</summary>
 
-`requireDepth` (`packages/memory/src/graph/graph.ts:650-656`) and `memoryGraphComponent` (`packages/memory/src/memory-graph-recall.ts:258-270`); the `relational` law's settings replace the store's (`packages/memory/src/stores/memory.ts:3479-3483`).
+`requireDepth` (`packages/memory/src/graph/graph.ts:650-656`) and `memoryGraphComponent` (`packages/memory/src/memory-graph-recall.ts:258-270`); the `relational` law's settings replace the store's (`packages/memory/src/stores/memory.ts:3481-3486`).
 
 </details>
 

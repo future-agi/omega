@@ -453,7 +453,7 @@ A scheduled receipt stays `held` while eval evidence is missing, because the cyc
 
 <details><summary>Source</summary>
 
-The pipeline is `packages/memory/src/stores/memory.ts:6668-8012`, the scheduled cycle `runMemoryConsolidationCycle` (`packages/memory/src/stores/memory.ts:8227-8347`), and the port-based apply `applyConsolidation` and `rollbackConsolidation` (`packages/memory/src/memory-consolidation-apply.ts:312-519`). The atomic port's receipt/error path is `packages/memory/src/memory-consolidation-apply.ts:968-1041`; its locked guard and prior-bundle capture are `packages/memory/src/stores/memory.ts:16289-16307`. The bundle store and the receipt and result stores are `packages/memory/src/stores/memory.ts:5054-5477`.
+The pipeline is `packages/memory/src/stores/memory.ts:6668-8012`, the scheduled cycle `runMemoryConsolidationCycle` (`packages/memory/src/stores/memory.ts:8256-8376`), and the port-based apply `applyConsolidation` and `rollbackConsolidation` (`packages/memory/src/memory-consolidation-apply.ts:312-519`). The atomic port's receipt/error path is `packages/memory/src/memory-consolidation-apply.ts:968-1041`; its locked guard and prior-bundle capture are `packages/memory/src/stores/memory.ts:16289-16307`. The bundle store and the receipt and result stores are `packages/memory/src/stores/memory.ts:5054-5477`.
 
 </details>
 

@@ -495,8 +495,8 @@
     ]
   },
   "counts": {
-    "types": 1716,
-    "fields": 13739
+    "types": 1721,
+    "fields": 13765
   },
   "types": [
     {
@@ -8026,6 +8026,105 @@
         "grantsFor",
         "nowIso",
         "recordUnprivileged"
+      ]
+    },
+    {
+      "id": "CrewDefinition",
+      "name": "CrewDefinition",
+      "module": "@omega/core",
+      "declaredIn": "packages/core/src/crew-tasks.ts",
+      "reachedFrom": "defineCrew(definition) (@omega/core API imported by a docs example)",
+      "fields": [
+        "app",
+        "tasks"
+      ]
+    },
+    {
+      "id": "CrewResult",
+      "name": "CrewResult",
+      "module": "@omega/core",
+      "declaredIn": "packages/core/src/crew-tasks.ts",
+      "reachedFrom": "defineCrew().kickoff() (@omega/core API imported by a docs example) result (documented by a fields region)",
+      "fields": [
+        "output",
+        "tasks"
+      ]
+    },
+    {
+      "id": "CrewRunOptions",
+      "name": "CrewRunOptions",
+      "module": "@omega/core",
+      "declaredIn": "packages/core/src/crew-tasks.ts",
+      "reachedFrom": "defineCrew().kickoff(runOptions) (@omega/core API imported by a docs example)",
+      "fields": [
+        {
+          "name": "orgId",
+          "from": "RunInput",
+          "in": "packages/core/src/types.ts"
+        },
+        {
+          "name": "workspaceId",
+          "from": "RunInput",
+          "in": "packages/core/src/types.ts"
+        },
+        {
+          "name": "sessionId",
+          "from": "RunInput",
+          "in": "packages/core/src/types.ts"
+        },
+        {
+          "name": "metadata",
+          "from": "RunInput",
+          "in": "packages/core/src/types.ts"
+        },
+        {
+          "name": "userId",
+          "from": "RunInput",
+          "in": "packages/core/src/types.ts"
+        },
+        {
+          "name": "signal",
+          "from": "RunInput",
+          "in": "packages/core/src/types.ts"
+        },
+        {
+          "name": "traceParent",
+          "from": "RunInput",
+          "in": "packages/core/src/types.ts"
+        },
+        "executionId"
+      ]
+    },
+    {
+      "id": "CrewTask",
+      "name": "CrewTask",
+      "module": "@omega/core",
+      "declaredIn": "packages/core/src/crew-tasks.ts",
+      "reachedFrom": "CrewDefinition.tasks (documented by a fields region)",
+      "fields": [
+        "id",
+        "agent",
+        "description",
+        "expectedOutput",
+        "context",
+        "outputSchema",
+        "maxRetries",
+        "guardrail",
+        "guardrailMaxRetries",
+        "asyncExecution"
+      ]
+    },
+    {
+      "id": "CrewTaskResult",
+      "name": "CrewTaskResult",
+      "module": "@omega/core",
+      "declaredIn": "packages/core/src/crew-tasks.ts",
+      "reachedFrom": "CrewResult.tasks (documented by a fields region)",
+      "fields": [
+        "id",
+        "agentId",
+        "output",
+        "attempts"
       ]
     },
     {
@@ -30502,14 +30601,14 @@
           "in": "packages/core/src/workflow.ts"
         },
         {
-          "name": "agents",
-          "from": "OmegaWorkflowRunOptions",
-          "in": "packages/core/src/framework.ts"
-        },
-        {
           "name": "traceParent",
           "from": "AgentWorkflowRunInput",
           "in": "packages/core/src/workflow.ts"
+        },
+        {
+          "name": "agents",
+          "from": "OmegaWorkflowRunOptions",
+          "in": "packages/core/src/framework.ts"
         },
         {
           "name": "drain",

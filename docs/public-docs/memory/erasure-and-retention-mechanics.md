@@ -62,7 +62,7 @@ then redactMemoryOperations: content in []
 
 <details><summary>Source</summary>
 
-`MemoryStoreMutationOptions.redactContent`: `packages/memory/src/stores/memory.ts:228-247`. The delete entry: `packages/memory/src/stores/memory.ts:3602-3608`. The redaction transform: `packages/memory/src/stores/memory.ts:3081-3106`. The digest: `packages/memory/src/stores/memory-store-guards.ts:120-136`. The SQLite store's delete and scrub: `packages/core/src/sqlite.ts:287-353`.
+`MemoryStoreMutationOptions.redactContent`: `packages/memory/src/stores/memory.ts:228-247`. The delete entry: `packages/memory/src/stores/memory.ts:3602-3608`. The redaction transform: `packages/memory/src/stores/memory.ts:3081-3106`. The digest: `packages/memory/src/stores/memory-store-guards.ts:120-136`. The SQLite store's delete and scrub: `packages/core/src/sqlite.ts:289-355`.
 
 </details>
 
@@ -172,7 +172,7 @@ When another connection's read blocks the WAL checkpoint, `SqliteMemoryStore` an
 
 <details><summary>Source</summary>
 
-The index, its `secure-delete` flag and the open rebuild: `packages/core/src/sqlite.ts:2423-2444`. The open rebuild and its clear of the marker: `packages/core/src/sqlite.ts:3621-3632`. The index-dirty marker: `packages/core/src/sqlite.ts:3634-3666`. The check while the marker is set: `packages/core/src/sqlite.ts:3678-3685`. The boundary-key check (its JSDoc lists the calls that make it): `packages/core/src/sqlite.ts:3687-3705`. The redacting delete: `packages/core/src/sqlite.ts:287-311`. `redactMemoryOperations`: `packages/core/src/sqlite.ts:328-331`. The tenant view's redaction guard: `packages/core/src/sqlite.ts:3522-3525`. The checkpoint retry: `packages/core/src/sqlite.ts:3596-3619` and `packages/memory/src/backends/memory-sqlite-vector.ts:445-468`. The residual in the report: `packages/memory/src/memory-deletion.ts:197-198`.
+The index, its `secure-delete` flag and the open rebuild: `packages/core/src/sqlite.ts:2461-2482`. The open rebuild and its clear of the marker: `packages/core/src/sqlite.ts:3659-3670`. The index-dirty marker: `packages/core/src/sqlite.ts:3672-3704`. The check while the marker is set: `packages/core/src/sqlite.ts:3716-3723`. The boundary-key check (its JSDoc lists the calls that make it): `packages/core/src/sqlite.ts:3725-3743`. The redacting delete: `packages/core/src/sqlite.ts:289-313`. `redactMemoryOperations`: `packages/core/src/sqlite.ts:330-333`. The tenant view's redaction guard: `packages/core/src/sqlite.ts:3560-3563`. The checkpoint retry: `packages/core/src/sqlite.ts:3634-3657` and `packages/memory/src/backends/memory-sqlite-vector.ts:445-468`. The residual in the report: `packages/memory/src/memory-deletion.ts:197-198`.
 
 </details>
 

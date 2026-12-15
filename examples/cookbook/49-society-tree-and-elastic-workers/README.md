@@ -289,7 +289,7 @@ If every member fails for `circuitBreakerRounds` rounds in a row (default 3), th
 
 <details><summary>Source</summary>
 
-The loop, its defaults and the breaker: `packages/core/src/elastic-society.ts:236-372`. A whitespace output is a failed member: `packages/core/src/elastic-society.ts:314`. The next round's feedback: `packages/core/src/elastic-society.ts:368`.
+The loop, its defaults and the breaker: `packages/core/src/elastic-society.ts:241-495`. A whitespace output is a failed member: `packages/core/src/elastic-society.ts:426`. The next round's feedback: `packages/core/src/elastic-society.ts:498`.
 
 </details>
 
@@ -341,7 +341,7 @@ The loop, its defaults and the breaker: `packages/core/src/elastic-society.ts:23
 >
 <details><summary>Source</summary>
 
-The spend-ledger check: `packages/core/src/society-runtime.ts:2787-2817`. The peer review default: `packages/core/src/society-runtime.ts:2933`, `packages/core/src/society-peer-review.ts:62-119`. Membership, the `whole` unit and the round cap: `packages/core/src/elastic-society.ts:269-293`, `packages/core/src/elastic-society.ts:118-128`. The empty-reply retry and the error: `packages/core/src/runtime.ts:6297-6341`, `packages/core/src/runtime.ts:906-941`.
+The spend-ledger check: `packages/core/src/society-runtime.ts:2787-2817`. The peer review default: `packages/core/src/society-runtime.ts:2933`, `packages/core/src/society-peer-review.ts:62-119`. Membership, the `whole` unit and the round cap: `packages/core/src/elastic-society.ts:278-302`, `packages/core/src/elastic-society.ts:118-128`. The empty-reply retry and the error: `packages/core/src/runtime.ts:6301-6345`, `packages/core/src/runtime.ts:906-941`.
 
 </details>
 

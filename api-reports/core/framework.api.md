@@ -1809,7 +1809,7 @@ interface ChatCompletionsCompatibleOptions extends OmegaNativeStructuredOutputOp
     readonly webSearchOptions?: true | ChatCompletionsWebSearchOptions;
 }
 
-// @public (undocumented)
+// @public
 export function chatCompletionsModel(options: OmegaChatCompletionsModelOptions): ModelProvider;
 
 // @public

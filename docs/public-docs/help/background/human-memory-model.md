@@ -117,7 +117,7 @@ The embedding side travels with the text: `packages/memory/src/embedding.ts:40-6
 
 <details><summary>Source</summary>
 
-`MemoryKind`: `packages/memory/src/types.ts:281`. The event kinds: `packages/memory/src/event-log/types.ts:17-25`. The kind boost defaults to 0: `packages/memory/src/stores/memory.ts:14854`.
+`MemoryKind`: `packages/memory/src/types.ts:281`. The event kinds: `packages/memory/src/event-log/types.ts:17-25`. The kind boost defaults to 0: `packages/memory/src/stores/memory.ts:14885`.
 
 </details>
 

@@ -497,7 +497,7 @@ OMEGA_TEST_OPTDEP_MODULES=/tmp/kuzu-pkgs pnpm --filter ./packages/memory exec vi
 
 <details><summary>Source</summary>
 
-The two table names come from the prefix at `packages/memory/src/backends/memory-kuzu-local.ts:341-347`, and every record load reads the records table at `packages/memory/src/backends/memory-kuzu-local.ts:530-535`. The result closing that keeps `kuzu` 0.11.3 from crashing is `packages/memory/src/backends/memory-kuzu-local.ts:110-121`, and `close` releases the database the store opened at `packages/memory/src/backends/memory-kuzu-local.ts:645-652`. The upstream archival and the deprecation are recorded at `docs/memory/16-backends.md:620-622` and `docs/memory/16-backends.md:638`. The `unloadable` diagnosis is described at `packages/memory/src/memory-optional-dependency.ts:58-62`.
+The two table names come from the prefix at `packages/memory/src/backends/memory-kuzu-local.ts:341-347`, and every record load reads the records table at `packages/memory/src/backends/memory-kuzu-local.ts:530-535`. The result closing that keeps `kuzu` 0.11.3 from crashing is `packages/memory/src/backends/memory-kuzu-local.ts:110-121`, and `close` releases the database the store opened at `packages/memory/src/backends/memory-kuzu-local.ts:645-652`. The upstream archival and the deprecation are recorded at `docs/memory/16-backends.md:634-636` and `docs/memory/16-backends.md:652`. The `unloadable` diagnosis is described at `packages/memory/src/memory-optional-dependency.ts:58-62`.
 
 </details>
 

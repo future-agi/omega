@@ -624,7 +624,7 @@ Restoring puts the whole store back to its state before the write. A record writ
 
 <details><summary>Source</summary>
 
-The spec (`packages/core/src/durable-task.ts:216-240`), the step builder (`packages/core/src/durable-task.ts:1613-1636`), the write (`packages/core/src/durable-task.ts:1641-1851`), the epoch's `memory_write` branch and its step receipts (`packages/core/src/durable-task.ts:905-946`, `:2605-2624`) and the compensator (`packages/core/src/durable-task.ts:2057-2106`). The lease review (`packages/memory/src/stores/memory.ts:11406-11450`).
+The spec (`packages/core/src/durable-task.ts:216-240`), the step builder (`packages/core/src/durable-task.ts:1613-1636`), the write (`packages/core/src/durable-task.ts:1658-1890`), the epoch's `memory_write` branch and its step receipts (`packages/core/src/durable-task.ts:905-946`, `:2605-2624`) and the compensator (`packages/core/src/durable-task.ts:2100-2206`). The lease review (`packages/memory/src/stores/memory.ts:11406-11450`).
 
 </details>
 
@@ -724,7 +724,7 @@ The store checks the record when it is written, after the lease review and the s
 
 <details><summary>Source</summary>
 
-`packages/core/src/durable-task.ts:164`, the write (`packages/core/src/durable-task.ts:1776-1807`), and the record's fields (`packages/memory/src/types.ts:238-273`).
+`packages/core/src/durable-task.ts:164`, the write (`packages/core/src/durable-task.ts:1793-1846`), and the record's fields (`packages/memory/src/types.ts:238-273`).
 
 </details>
 
@@ -1209,7 +1209,7 @@ What it returns for a step names the bundle, the restored snapshot and the step'
 
 <details><summary>Source</summary>
 
-The inputs (`packages/core/src/durable-task.ts:242-279`, `:282-304`), the step builder (`packages/core/src/durable-task.ts:1613-1636`), the default key (`packages/core/src/durable-task.ts:2292-2304`) and the default input (`packages/core/src/durable-task.ts:2675-2706`). The epoch's key and replay (`packages/core/src/durable-task.ts:883-946`); a `memory_write` step's default key, the old key it keeps in the same tenancy, and the record id's key (`packages/core/src/durable-task.ts:3064-3080`, `packages/core/src/durable-task.ts:3104-3114`). The apply: its identity and defaults (`packages/core/src/durable-task.ts:1658-1696`), the store read, the `started` entry and the lease review (`packages/core/src/durable-task.ts:1698-1740`), the write and its receipt (`packages/core/src/durable-task.ts:1776-1851`). The compensator (`packages/core/src/durable-task.ts:2057-2106`, `:2593-2603`, and the organization it restores for, `packages/core/src/durable-task.ts:3116-3125`), the compensation order and record (`packages/core/src/durable-task.ts:2221-2252`), and the logged restore (`packages/memory/src/stores/memory.ts:3796-3829`).
+The inputs (`packages/core/src/durable-task.ts:242-279`, `:282-304`), the step builder (`packages/core/src/durable-task.ts:1613-1636`), the default key (`packages/core/src/durable-task.ts:2292-2304`) and the default input (`packages/core/src/durable-task.ts:2675-2706`). The epoch's key and replay (`packages/core/src/durable-task.ts:883-946`); a `memory_write` step's default key, the old key it keeps in the same tenancy, and the record id's key (`packages/core/src/durable-task.ts:3064-3080`, `packages/core/src/durable-task.ts:3104-3114`). The apply: its identity and defaults (`packages/core/src/durable-task.ts:1658-1696`), the store read, the `started` entry and the lease review (`packages/core/src/durable-task.ts:1698-1740`), the write and its receipt (`packages/core/src/durable-task.ts:1793-1890`). The compensator (`packages/core/src/durable-task.ts:2100-2206`, `:2593-2603`, and the organization it restores for, `packages/core/src/durable-task.ts:3116-3125`), the compensation order and record (`packages/core/src/durable-task.ts:2221-2252`), and the logged restore (`packages/memory/src/stores/memory.ts:3796-3829`).
 
 </details>
 
@@ -1563,7 +1563,7 @@ A journal store (`OmegaDurableTaskJournalStore`) has three methods: `save(record
 
 <details><summary>Source</summary>
 
-`packages/core/src/durable-task-journal-store.ts:43-122`, `packages/core/src/durable-task-journal-store.ts:155-218`, `packages/core/src/durable-task-journal-store.ts:220-298`, `packages/core/src/durable-task-journal-store.ts:327-381`.
+`packages/core/src/durable-task-journal-store.ts:43-124`, `packages/core/src/durable-task-journal-store.ts:239-482`, `packages/core/src/durable-task-journal-store.ts:484-562`, `packages/core/src/durable-task-journal-store.ts:591-645`.
 
 </details>
 

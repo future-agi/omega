@@ -1,5 +1,11 @@
 {
   "subcommands": {
-    "run": "Answer a held-out question set and grade each answer against its gold answer."
+    "run": "Answer a held-out question set and grade each answer against its gold answer.",
+    "fetch": "Write an `omega gaia run` tasks file from the gated GAIA validation split, read with your own Hugging Face access token (`HF_TOKEN`)."
+  },
+  "subcommandFlags": {
+    "fetch": {
+      "--out": "The tasks file to write; required. It holds the validation questions with their gold answers, so it is written readable by you only (mode 0600): keep it out of version control."
+    }
   }
 }

@@ -60,6 +60,8 @@
       "default": "1"
     },
     "--fail-on-regression": "Use separate exit codes for a failed gate, a usage or configuration error, and an errored run.",
-    "--junit": "Write a JUnit XML report to this path."
+    "--junit": "Write a JUnit XML report to this path.",
+    "--record-run": "Record the run in the eval store (`--eval-store`, `.omega/evals.json` by default), so that `omega learning feedback-from-eval` can read it.",
+    "--label": "With `--record-run`, a label stored on the recorded run."
   }
 }

@@ -181,7 +181,7 @@ To work with a real model instead, name its backend. The chat reads the vendor's
 
 <details><summary>Source</summary>
 
-The `gateway` backend refuses to start without `OMEGA_MODEL_BASE_URL` and builds an OpenAI-compatible provider from `OMEGA_MODEL_BASE_URL`, `OMEGA_MODEL` and `OMEGA_MODEL_API_KEY` (`packages/cli/src/chat/backend-resolution.ts:108-111`, `packages/cli/src/chat/backend-resolution.ts:350-363`). Each vendor backend names its key variable and default model (`packages/cli/src/connect/backend.ts:72-96`); Ollama and LM Studio need no key (`packages/cli/src/connect/backend.ts:210-355`).
+The `gateway` backend refuses to start without `OMEGA_MODEL_BASE_URL` and builds an OpenAI-compatible provider from `OMEGA_MODEL_BASE_URL`, `OMEGA_MODEL` and `OMEGA_MODEL_API_KEY` (`packages/cli/src/chat/backend-resolution.ts:111-114`, `packages/cli/src/chat/backend-resolution.ts:353-366`). Each vendor backend names its key variable and default model (`packages/cli/src/connect/backend.ts:78-102`); Ollama and LM Studio need no key (`packages/cli/src/connect/backend.ts:221-366`).
 
 </details>
 
@@ -251,7 +251,7 @@ The scripted model answers the line with three tool calls, then a sentence. The 
 
 <details><summary>Source</summary>
 
-An edit asks through `approveFileEdit`, and a decline tells the model the operator did not confirm it (`packages/cli/src/chat/approval-gate.ts:205-241`). At a line-mode prompt, an edit offers once or deny, and anything but an explicit allow declines; with nobody to ask, the answer is a decline (`packages/cli/src/chat/approval-gate.ts:2263-2306`). The full-screen card also offers allow edits this session, which turns on `auto-edit` (`packages/cli/src/chat/tui/live-controller.ts:12341-12346`), and denies on Esc (`packages/cli/src/chat/tui/components/approval-keys.ts:340-342`). `auto-edit` approves `edit_file` in the workspace (`packages/cli/src/chat/approval-gate.ts:779-783`), and the modes' descriptions are `packages/cli/src/chat/operator-state.ts:79-82`. Shell lines are graded by their content (`packages/cli/src/chat/approval-gate.ts:797-863`). The instruction the model receives after a refusal is `packages/core/src/tool-approval-rejection.ts:10-15`. Full access still asks for `rm` under confinement (`packages/cli/src/chat/approval-gate.ts:664-683`).
+An edit asks through `approveFileEdit`, and a decline tells the model the operator did not confirm it (`packages/cli/src/chat/approval-gate.ts:205-241`). At a line-mode prompt, an edit offers once or deny, and anything but an explicit allow declines; with nobody to ask, the answer is a decline (`packages/cli/src/chat/approval-gate.ts:2263-2306`). The full-screen card also offers allow edits this session, which turns on `auto-edit` (`packages/cli/src/chat/tui/live-controller.ts:12496-12501`), and denies on Esc (`packages/cli/src/chat/tui/components/approval-keys.ts:340-342`). `auto-edit` approves `edit_file` in the workspace (`packages/cli/src/chat/approval-gate.ts:779-783`), and the modes' descriptions are `packages/cli/src/chat/operator-state.ts:79-82`. Shell lines are graded by their content (`packages/cli/src/chat/approval-gate.ts:797-863`). The instruction the model receives after a refusal is `packages/core/src/tool-approval-rejection.ts:10-15`. Full access still asks for `rm` under confinement (`packages/cli/src/chat/approval-gate.ts:664-683`).
 
 </details>
 
@@ -443,7 +443,7 @@ Nothing was committed. `git status` lists the two files the agent changed. Read 
 
 <details><summary>Source</summary>
 
-The transcript is checkpointed after each turn (`packages/cli/src/chat/turn-checkpoint.ts:71-81`), and `--continue` resumes it in a fresh process. `--continue [title]` becomes an explicit `--session <id>` before the chat starts (`packages/cli/src/chat-command.ts:539-549`).
+The transcript is checkpointed after each turn (`packages/cli/src/chat/turn-checkpoint.ts:71-89`), and `--continue` resumes it in a fresh process. `--continue [title]` becomes an explicit `--session <id>` before the chat starts (`packages/cli/src/chat-command.ts:539-549`).
 
 </details>
 

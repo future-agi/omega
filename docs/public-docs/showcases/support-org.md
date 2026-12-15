@@ -334,7 +334,7 @@ Shipping is built the same way, with `track_parcel` and `save_case_note`. The re
 
 <details><summary>Source</summary>
 
-The recall search and its query (`packages/core/src/contexts.ts:241-253`). A routed hop runs with `Continue this task. Handoff context: <reason>`, followed by a blank line and `Original request: <the user's input>`, and the conversation so far, and fails closed on a route that requires approval (`packages/core/src/framework.ts:1988-2006`, `packages/core/src/framework.ts:5031-5059`).
+The recall search and its query (`packages/core/src/contexts.ts:242-254`). A routed hop runs with `Continue this task. Handoff context: <reason>`, followed by a blank line and `Original request: <the user's input>`, and the conversation so far, and fails closed on a route that requires approval (`packages/core/src/framework.ts:1992-2010`, `packages/core/src/framework.ts:5074-5102`).
 
 </details>
 
@@ -510,7 +510,7 @@ A fixed-order team fits a brief whose steps you know in advance. For an investig
 
 <details><summary>Source</summary>
 
-`app.runWorkflow` passes the session, user, org and workspace ids to the runner (`packages/core/src/framework.ts:7998-8011`), which gives them to every agent node's run (`packages/core/src/workflow.ts:3797-3807`).
+`app.runWorkflow` passes the session, user, org and workspace ids to the runner (`packages/core/src/framework.ts:8041-8054`), which gives them to every agent node's run (`packages/core/src/workflow.ts:3797-3807`).
 
 </details>
 
@@ -743,7 +743,7 @@ Version 2.4.0 still refunds the duplicate charge, and its answers read well. It 
 
 <details><summary>Source</summary>
 
-`app.evaluate` hands one agent to the eval runner (`packages/core/src/framework.ts:2435-2447`), which runs each case with the case's ids (`packages/core/src/evals.ts:407-416`, `packages/core/src/evals.ts:397-410`). A failed required gate blocks a release; a pending one, or a warning under `allowWarnings: false`, leaves it for review (`packages/core/src/releases.ts:7193-7205`).
+`app.evaluate` hands one agent to the eval runner (`packages/core/src/framework.ts:2439-2451`), which runs each case with the case's ids (`packages/core/src/evals.ts:407-416`, `packages/core/src/evals.ts:397-410`). A failed required gate blocks a release; a pending one, or a warning under `allowWarnings: false`, leaves it for review (`packages/core/src/releases.ts:7193-7205`).
 
 </details>
 

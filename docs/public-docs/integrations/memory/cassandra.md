@@ -1,11 +1,11 @@
 # Cassandra
 <!-- page: type=integration status=ready evidence=daemon vendor=cassandra package=@omega/memory import=@omega/memory live=live-pass live-checked=2026-10-06 -->
 
-Keep agent memory in Apache Cassandra with `CassandraMemoryStore`: records and vectors are rows of three tables in one keyspace, stored as exact JSON text. Its client speaks the CQL native protocol itself, so no Cassandra driver package is needed.
+Keep agent memory in Apache Cassandra with `CassandraMemoryStore`: records and vectors are rows of four tables in one keyspace, stored as exact JSON text. Its client speaks the CQL native protocol itself, so no Cassandra driver package is needed.
 
 ## When to use
 
-- **You already run Cassandra 3.x to 5.x.** Memory goes into three tables of one keyspace, with no driver package to install: [Minimal example](#minimal-example).
+- **You already run Cassandra 3.x to 5.x.** Memory goes into four tables of one keyspace, with no driver package to install: [Minimal example](#minimal-example).
 - **Per-session or per-tenant memory beside your other Cassandra data.** Records are keyed by a prefix you choose, in a keyspace you choose: [`keyspace` and `keyPrefix`](#keyspace-and-keyprefix).
 - **Your cluster needs TLS, paging or QUORUM.** Pass your own `client` over the driver you already use: [`cassandra` and `client`](#cassandra-and-client).
 
@@ -54,7 +54,7 @@ docker run -d --name omega-cassandra -p 127.0.0.1:9042:9042 cassandra:5
 
 ### Open the store
 
-There is nothing to install. `open` connects, signs in when the server asks, creates the keyspace and three tables when they are missing, and reads the positions of the records already stored.
+There is nothing to install. `open` connects, signs in when the server asks, creates the keyspace and four tables when they are missing, and reads the positions of the records already stored.
 <!-- /steps -->
 
 ## Minimal example
@@ -110,8 +110,9 @@ The order number note matched four keyword tokens of the question; the email not
 | `<keyspace>.omega_records` | `(prefix, id)` | `record` (the exact JSON text) and `seq` (the position) |
 | `<keyspace>.omega_vectors` | `((prefix, space), id)` | `vec`, the vector as JSON text; `space` is the embedder's id |
 | `<keyspace>.omega_spaces` | `(prefix, space)` | every embedder that stored vectors under the prefix |
+| `<keyspace>.omega_bucket_records` | `((prefix, bucket), id)` | a copy of `record`, filed under its tenant bucket (`global`, `org:<orgId>`, `workspace:<workspaceId>`, `user:<ownerId>`, `agent:<agentId>` or `session:<sessionId>`) |
 
-Every column is `text`. `search` reads the whole prefix partition in one statement, without paging, and keeps what the query's scope and tenant ids admit. It then reads vectors for admitted ids only, at most 200 per statement. `delete` checks that the record exists, removes it, then removes its vector in every space listed in `omega_spaces`. Statements run at consistency `ONE`. Positions are learned when the store opens and assigned by the process that writes, so run one writer per prefix.
+Every column is `text`. `search` reads the `omega_bucket_records` partition of each tenant bucket the query can see, one statement per bucket without paging, and keeps what the query's scope and tenant ids admit. It then reads vectors for admitted ids only, at most 200 per statement. `delete` checks that the record exists, removes it and its bucket row, then removes its vector in every space listed in `omega_spaces`. Statements run at consistency `ONE`. Positions are learned when the store opens and assigned by the process that writes, so run one writer per prefix.
 
 <details><summary>Source</summary>
 
@@ -160,7 +161,7 @@ export async function main(memory: MemoryStore) {
 
 <details><summary>Source</summary>
 
-Recall searches with the run's tenant ids (`packages/core/src/contexts.ts:241-253`) and places the rendered pack in the system prompt (`packages/core/src/runtime.ts:10313-10314`); the memory headings are rendered by `packages/memory/src/stores/memory.ts:6131-6137`. When memory and `writeUserMessages` are enabled, the runtime attempts to store the user turn as a record, a session record by default, through its gated write path (`packages/core/src/runtime.ts:9228-9303`). Cassandra search loads records, applies admission and computes retrieval inputs in the caller process (`packages/memory/src/backends/memory-cassandra.ts:357-375`); the tag filter accepts any matching tag (`packages/memory/src/types.ts:1097-1101`).
+Recall searches with the run's tenant ids (`packages/core/src/contexts.ts:242-254`) and places the rendered pack in the system prompt (`packages/core/src/runtime.ts:10340-10341`); the memory headings are rendered by `packages/memory/src/stores/memory.ts:6131-6137`. When memory and `writeUserMessages` are enabled, the runtime attempts to store the user turn as a record, a session record by default, through its gated write path (`packages/core/src/runtime.ts:9232-9307`). Cassandra search loads records, applies admission and computes retrieval inputs in the caller process (`packages/memory/src/backends/memory-cassandra.ts:357-375`); the tag filter accepts any matching tag (`packages/memory/src/types.ts:1097-1101`).
 
 </details>
 
@@ -347,7 +348,7 @@ export async function main(port = 9042) {
 
 <!-- annotations -->
 1. The built-in client, built yourself.
-2. Sees the keyspace lookup, `CREATE KEYSPACE`, three `CREATE TABLE`, the position read, then the `INSERT`.
+2. Sees the keyspace lookup, `CREATE KEYSPACE`, four `CREATE TABLE`, the position read, then the `INSERT`.
 3. `cassandra` is ignored: port 1 is not dialled.
 
 For TLS, a stronger consistency level or a cluster the built-in client cannot reach, adapt the DataStax Node.js driver (`cassandra-driver`), configured with your contact points, credentials and TLS options. The adapter returns each row by position and follows every page: the store reads a whole partition with one statement, and the driver's `execute` returns one page at a time.
@@ -417,7 +418,7 @@ export async function main(driver: CassandraDriver, consistency?: number) {
 
 ### `keyspace` and `keyPrefix`
 
-`keyspace` holds the three tables, `omega_memory` by default. When it does not exist, `open` creates it with `SimpleStrategy` and a replication factor of 1, which suits one node only: on a cluster, create the keyspace yourself first with the replication you want, and `open` keeps it: it looks the keyspace up in `system_schema.keyspaces` first and sends no keyspace DDL when it exists. Managed services such as DataStax Astra refuse `CREATE KEYSPACE`, so create the keyspace in the service first; set `createKeyspace: false` to make `open` fail with a clear error instead of ever sending keyspace DDL. The name is written into statements, so it must be a plain identifier: a letter or underscore, then letters, digits or underscores, 48 characters at most; anything else makes `open` throw before any statement.
+`keyspace` holds the four tables, `omega_memory` by default. When it does not exist, `open` creates it with `SimpleStrategy` and a replication factor of 1, which suits one node only: on a cluster, create the keyspace yourself first with the replication you want, and `open` keeps it: it looks the keyspace up in `system_schema.keyspaces` first and sends no keyspace DDL when it exists. Managed services such as DataStax Astra refuse `CREATE KEYSPACE`, so create the keyspace in the service first; set `createKeyspace: false` to make `open` fail with a clear error instead of ever sending keyspace DDL. The name is written into statements, so it must be a plain identifier: a letter or underscore, then letters, digits or underscores, 48 characters at most; anything else makes `open` throw before any statement.
 
 `keyPrefix` is a value in the `prefix` column of every row, `omega_memory` by default. It is sent as a bound value, so any string works. Give each tenant or application its own prefix to share one keyspace without sharing rows.
 

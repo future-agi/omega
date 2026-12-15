@@ -1301,7 +1301,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-The options are at `packages/memory/src/stores/memory.ts:2791-2858` and `packages/memory/src/stores/memory.ts:2880-2897`; the cycle is `runMemoryConsolidationCycle` (`packages/memory/src/stores/memory.ts:8227-8347`) and the pressure report `createMemoryRestCyclePressureFromBundle` (`packages/memory/src/stores/memory.ts:8151-8224`).
+The options are at `packages/memory/src/stores/memory.ts:2791-2858` and `packages/memory/src/stores/memory.ts:2880-2897`; the cycle is `runMemoryConsolidationCycle` (`packages/memory/src/stores/memory.ts:8256-8376`) and the pressure report `createMemoryRestCyclePressureFromBundle` (`packages/memory/src/stores/memory.ts:8151-8224`).
 
 </details>
 

@@ -116,7 +116,7 @@ The Vertex AI Vector Search driver lives in `@omega/core` (`packages/core/src/me
 
 <details><summary>Source</summary>
 
-The one-file store: `MemoryStore` at `packages/memory/src/stores/memory.ts:263`, `InMemoryMemoryStore` at `packages/memory/src/stores/memory.ts:2793`, `FileMemoryStore` at `packages/memory/src/stores/memory.ts:3392` and `searchMemoryRecords` at `packages/memory/src/stores/memory.ts:10093`. The strategies: `packages/memory/src/types.ts:906-916`. The backend protocol's own description: `packages/memory/src/memory-backend.ts:5-34`. The driver list: `packages/memory/src/backends/index.ts`. The Vertex AI transport's credentials: `packages/core/src/memory-vertex-vector-search-client.ts:3-4`. The core SQLite store: `packages/core/src/sqlite.ts:237`.
+The one-file store: `MemoryStore` at `packages/memory/src/stores/memory.ts:263`, `InMemoryMemoryStore` at `packages/memory/src/stores/memory.ts:2793`, `FileMemoryStore` at `packages/memory/src/stores/memory.ts:3392` and `searchMemoryRecords` at `packages/memory/src/stores/memory.ts:10093`. The strategies: `packages/memory/src/types.ts:906-916`. The backend protocol's own description: `packages/memory/src/memory-backend.ts:5-34`. The driver list: `packages/memory/src/backends/index.ts`. The Vertex AI transport's credentials: `packages/core/src/memory-vertex-vector-search-client.ts:3-4`. The core SQLite store: `packages/core/src/sqlite.ts:239`.
 
 </details>
 
@@ -209,7 +209,7 @@ Drivers share `searchAdmittedMemory` ranking, but different candidate sets can p
 
 <details><summary>Source</summary>
 
-A driver's search: `packages/memory/src/backends/memory-sqlite-vector.ts:292-315`, `packages/memory/src/backends/memory-qdrant.ts:362-380`, `packages/memory/src/backends/memory-pgvector.ts:381-405`. The in-process store's search: `packages/memory/src/stores/memory.ts:3461-3541`; the ranking every driver shares: `packages/memory/src/stores/memory.ts:13082-13108`. The kit's reference is a fresh `InMemoryMemoryStore`: `packages/memory/src/memory-store-conformance.ts:14-48`. `indexVectors`: `packages/memory/src/backends/memory-sqlite-vector.ts:343-382`.
+A driver's search: `packages/memory/src/backends/memory-sqlite-vector.ts:292-315`, `packages/memory/src/backends/memory-qdrant.ts:362-380`, `packages/memory/src/backends/memory-pgvector.ts:381-405`. The in-process store's search: `packages/memory/src/stores/memory.ts:3462-3547`; the ranking every driver shares: `packages/memory/src/stores/memory.ts:13082-13108`. The kit's reference is a fresh `InMemoryMemoryStore`: `packages/memory/src/memory-store-conformance.ts:14-48`. `indexVectors`: `packages/memory/src/backends/memory-sqlite-vector.ts:343-382`.
 
 </details>
 

@@ -354,7 +354,7 @@ export class FileWorkflowRunStore implements WorkflowRunStore {
 // @public
 type ImageDetail = "auto" | "low" | "high" | "original";
 
-// @public (undocumented)
+// @public
 export class InMemoryWorkflowRunStore implements WorkflowRunStore {
     // (undocumented)
     appendCheckpoint(entry: WorkflowRunCheckpointAppend): Promise<WorkflowRunRecord>;

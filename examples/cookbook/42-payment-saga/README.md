@@ -154,11 +154,11 @@ export function checkoutSteps(dir, order, { carrier = "accepts" } = {}) {
 
 Each step's key is `dtsk-` plus a hash of task, epoch and step, so the same checkout always gets the same keys. On a re-run, an `activity` step that already `succeeded` is not called again: its journaled result comes back with `replayed: true`. A `compute` step always runs again. The handler receives `idempotencyKey` and `priorResults`, and the courier call passes the key on, so a real carrier API can recognise a repeat.
 
-The journal here is `FileOmegaDurableTaskJournalStore`, a JSON file guarded by a cross-process lock file. `SqliteOmegaDurableTaskJournalStore.open(path)` is the SQLite equivalent.
+The journal here is `FileOmegaDurableTaskJournalStore`, an append-only JSON Lines file guarded by a cross-process lock file. `SqliteOmegaDurableTaskJournalStore.open(path)` is the SQLite equivalent.
 
 <details><summary>Source</summary>
 
-The epoch runner: `packages/core/src/durable-task.ts:862-1068`. Replay of a succeeded activity: `packages/core/src/durable-task.ts:890-897`. The step key: `packages/core/src/durable-task.ts:2293-2304`. The file journal and its lock: `packages/core/src/durable-task-journal-store.ts:155-167`. The SQLite journal: `packages/core/src/sqlite.ts:1613-1618`.
+The epoch runner: `packages/core/src/durable-task.ts:862-1068`. Replay of a succeeded activity: `packages/core/src/durable-task.ts:890-897`. The step key: `packages/core/src/durable-task.ts:2293-2304`. The file journal and its lock: `packages/core/src/durable-task-journal-store.ts:239-277`. The SQLite journal: `packages/core/src/sqlite.ts:1615-1620`.
 
 </details>
 
@@ -343,7 +343,7 @@ Compensation, newest first: `packages/core/src/durable-task.ts:2215-2261`.
 
 <details><summary>Source</summary>
 
-Identity and transition rules: `packages/core/src/durable-task-journal-store.ts:327-369`, `packages/core/src/durable-task-journal-store.ts:402-409`, `packages/core/src/durable-task-journal-store.ts:411-427`. A re-run surfaces the real conflict: `packages/core/src/durable-task.ts:1046-1055`. The default `planId`: `packages/core/src/durable-task.ts:1535-1552`. Stale is strictly greater: `packages/core/src/durable-task.ts:2643`. Journal timestamps per save: `packages/core/src/durable-task.ts:869-872`.
+Identity and transition rules: `packages/core/src/durable-task-journal-store.ts:591-633`, `packages/core/src/durable-task-journal-store.ts:666-673`, `packages/core/src/durable-task-journal-store.ts:675-691`. A re-run surfaces the real conflict: `packages/core/src/durable-task.ts:1046-1055`. The default `planId`: `packages/core/src/durable-task.ts:1535-1552`. Stale is strictly greater: `packages/core/src/durable-task.ts:2643`. Journal timestamps per save: `packages/core/src/durable-task.ts:869-872`.
 
 </details>
 

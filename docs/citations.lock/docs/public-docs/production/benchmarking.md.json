@@ -4,10 +4,10 @@
   "docs": {
     "docs/public-docs/production/benchmarking.md": {
       "bench/bench.py:13-16": [{ "text": "HERE = Path(__file__).resolve().parent", "sha": "91cfe293491d" }],
-      "bench/bench.py:141-165": [{ "text": "def execute_selection(result, args, directory):", "sha": "0e89711d2e2c" }],
-      "bench/bench.py:217-271": [{ "text": "def selection_run(args):", "sha": "55a4d40f6ab0" }],
-      "bench/bench.py:240-271": [{ "text": "result = prepare_selection(rows, SUITES[name], directory / name, digest(original), source,", "sha": "8df57d95c3f5" }],
-      "bench/bench.py:281-349": [{ "text": "for command in ['check', 'run']:", "sha": "d46f6520274e" }],
+      "bench/bench.py:178-202": [{ "text": "def execute_selection(result, args, directory):", "sha": "0e89711d2e2c" }],
+      "bench/bench.py:254-308": [{ "text": "def selection_run(args):", "sha": "55a4d40f6ab0" }],
+      "bench/bench.py:277-308": [{ "text": "result = prepare_selection(rows, SUITES[name], directory / name, digest(original), source,", "sha": "8df57d95c3f5" }],
+      "bench/bench.py:318-386": [{ "text": "for command in ['check', 'run']:", "sha": "d46f6520274e" }],
       "packages/agent-harness/src/agent/create-harness-agent.ts:103-183": [{ "text": "beginExecutedVerificationAttempt(", "sha": "744410e75113" }],
       "packages/agent-harness/src/agent/create-harness-agent.ts:281-404": [{ "text": "let executedVerifierSandbox: ExecutedVerifierSandbox | undefined;", "sha": "e62da5e06bec" }],
       "packages/agent-harness/src/agent/create-harness-agent.ts:301-322": [{ "text": "const endSeed = seedTrace?.start(\"seed\");", "sha": "6407a5d35e1b" }],
@@ -39,7 +39,7 @@
       "packages/bench/src/official-adapter.ts:21-36": [{ "text": "export const OMEGA_TERMINAL_BENCH_AGENT_IMPORT_PATH = \"omega_tb_agent:OmegaTerminalBenchAgent\";", "sha": "dd6f9b2a10ee" }],
       "packages/bench/src/self-improvement.ts:813-878": [{ "text": "", "sha": "98829430708b" }],
       "packages/bench/src/work-agent-evals/types.ts:103-113": [{ "text": "export interface ReliabilityResult {", "sha": "d98019011c7a" }],
-      "packages/cli/src/cli-main.ts:7522": [{ "text": "? new FileTerminalBenchWorkspaceSnapshotStore(snapshotStorePath)", "sha": "a30803892fbd" }],
+      "packages/cli/src/cli-main.ts:7521": [{ "text": "? new FileTerminalBenchWorkspaceSnapshotStore(snapshotStorePath)", "sha": "a30803892fbd" }],
       "packages/core/src/spend-budget.ts:1257-1259": [{ "text": "request = maskModelRequestForProvider(request); const signal = combineAbortSignals(request.signal, taskSignal);", "sha": "3d2889c47a4b" }]
     }
   }

@@ -30,7 +30,7 @@ The memory pages under `docs/public-docs/` are checked by the docs gates, like e
 
 <details><summary>Source</summary>
 
-The memory checks stay in CI's `verify` job: `.github/workflows/ci.yml:112-116`, and in `package.json` as `check:memory-citations` and `check:memory-snippets`. The memory snippet checker's scope, classes and baseline: `docs/memory/scripts/check-snippets.mjs:1-30`.
+The memory checks stay in CI's `verify` job: `.github/workflows/ci.yml:116-120`, and in `package.json` as `check:memory-citations` and `check:memory-snippets`. The memory snippet checker's scope, classes and baseline: `docs/memory/scripts/check-snippets.mjs:1-30`.
 
 </details>
 

@@ -4,9 +4,9 @@
   "docs": {
     "docs/public-docs/integrations/memory/cassandra.md": {
       "examples/docs/integrations/memory/m06/cassandra.docker.test.ts:38-54": [{ "text": "test(", "sha": "12321d92bbb7" }],
-      "packages/core/src/contexts.ts:241-253": [{ "text": "let recallError: string | undefined;", "sha": "d032d091b19e" }],
-      "packages/core/src/runtime.ts:10313-10314": [{ "text": "scope: record.scope,", "sha": "c6efeaa131b1" }],
-      "packages/core/src/runtime.ts:9228-9303": [{ "text": "// Reset run-level turn trackers so the fresh attempt starts clean.", "sha": "2dd22f054838" }],
+      "packages/core/src/contexts.ts:242-254": [{ "text": "let recallError: string | undefined;", "sha": "d032d091b19e" }],
+      "packages/core/src/runtime.ts:10340-10341": [{ "text": "scope: record.scope,", "sha": "c6efeaa131b1" }],
+      "packages/core/src/runtime.ts:9232-9307": [{ "text": "// Reset run-level turn trackers so the fresh attempt starts clean.", "sha": "2dd22f054838" }],
       "packages/memory/src/backends/memory-cassandra-client.ts:204-249": [{ "text": "/** A refused handshake leaves a connection no statement can use. Reject what is pending with the", "sha": "1a5a3235ca48" }],
       "packages/memory/src/backends/memory-cassandra-client.ts:32-47": [{ "text": "* What this deliberately is: enough of protocol v4 to run the driver's statement set (DDL,", "sha": "ea35cc4d0407" }],
       "packages/memory/src/backends/memory-cassandra-client.ts:39-47": [{ "text": "* Stated limits, decided rather than discovered: no PREPARE (unprepared QUERY only — the all-text", "sha": "a601f38bfbb8" }],

@@ -145,7 +145,7 @@ Every group also answers to a second spelling: `block` or `blocks`, `link` or `l
 
 <details><summary>Source</summary>
 
-The subcommands and their second spellings are dispatched in `packages/cli/src/memory-command.ts:162-253`, which hands `export` and `import` to `packages/cli/src/memory-portable-command.ts:61-65`, and the usage text is `packages/cli/src/memory-command.ts:312-441`.
+The subcommands and their second spellings are dispatched in `packages/cli/src/memory-command.ts:170-408`, which hands `export` and `import` to `packages/cli/src/memory-portable-command.ts:61-65`, and the usage text is `packages/cli/src/memory-command.ts:410-478`.
 
 </details>
 

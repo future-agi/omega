@@ -88,7 +88,7 @@ export async function findUserData(
 
 <details><summary>Source</summary>
 
-Without an `identity`, `list()` filters by scope only in a `"single-org"` store (`packages/memory/src/stores/memory.ts:4335-4345`).
+Without an `identity`, `list()` filters by scope only in a `"single-org"` store (`packages/memory/src/stores/memory.ts:4364-4374`).
 
 </details>
 

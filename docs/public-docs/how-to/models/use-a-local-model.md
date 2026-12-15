@@ -110,7 +110,7 @@ if (process.argv[1] === import.meta.filename) await main(process.argv[2], proces
 
 <details><summary>Source</summary>
 
-The Chat Completions provider and its URL: `packages/core/src/framework.ts:4300-4306`, `packages/core/src/models.ts:1049-1051`. The bearer header only when there is a key: `packages/core/src/models.ts:1183-1188`. The prefixes a model string can use: `packages/core/src/models.ts:6807-6817`, `packages/core/src/models.ts:7027-7040`, `packages/core/src/models.ts:7041-7055`. `providers` turns off building one from the string: `packages/core/src/framework.ts:2955-2959`.
+The Chat Completions provider and its URL: `packages/core/src/framework.ts:4345-4357`, `packages/core/src/models.ts:1049-1051`. The bearer header only when there is a key: `packages/core/src/models.ts:1183-1188`. The prefixes a model string can use: `packages/core/src/models.ts:6807-6817`, `packages/core/src/models.ts:7027-7040`, `packages/core/src/models.ts:7041-7055`. `providers` turns off building one from the string: `packages/core/src/framework.ts:2959-2963`.
 
 </details>
 
@@ -165,7 +165,7 @@ To choose the server per deployment without a code change, build the provider wi
 
 <details><summary>Source</summary>
 
-The local servers in the CLI's catalog: `packages/core/src/model-registry/builtin-providers.ts:336-354`. The default idle limit: `packages/core/src/models.ts:294-302`.
+The local servers in the CLI's catalog: `packages/core/src/model-registry/builtin-providers.ts:348-366`. The default idle limit: `packages/core/src/models.ts:294-302`.
 
 </details>
 

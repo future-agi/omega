@@ -1490,11 +1490,11 @@ export interface OmegaWorkflowEdgeOptions {
 }
 
 export interface OmegaChatCompletionsModelOptions extends Omit<ChatCompletionsCompatibleOptions, "id" | "baseUrl"> {
-  /** The provider id that agents name in `model`. */
+  /** The provider id that agents name in `model`. @default "chat-completions" */
   readonly id?: string;
   /**
    * The API base URL; requests go to `<baseUrl>/chat/completions`. Always set it: the default is a
-   * placeholder that does not answer.
+   * placeholder that does not answer. @default "https://models.example/v1"
    */
   readonly baseUrl?: string;
   /** Optional opt-in transport retry options (when enabled, retries 429/408/409/5xx with full jitter). */
@@ -4326,10 +4326,6 @@ export function echoModel(id = "echo"): ModelProvider {
   };
 }
 
-/**
- * A model provider for an OpenAI-compatible Chat Completions endpoint. The id defaults to
- * `chat-completions`. Pass `baseUrl`: the default is the placeholder `https://models.example/v1`.
- */
 function wrapDefaultSdkModelRetry(
   provider: ModelProvider,
   retry: boolean | ModelRetryOptions | undefined,
@@ -4346,6 +4342,10 @@ function wrapDefaultSdkModelRetry(
   );
 }
 
+/**
+ * A model provider for an OpenAI-compatible Chat Completions endpoint. The id defaults to
+ * `chat-completions`. Pass `baseUrl`: the default is the placeholder `https://models.example/v1`.
+ */
 export function chatCompletionsModel(options: OmegaChatCompletionsModelOptions): ModelProvider {
   const { retry, ...providerOptions } = options;
   const provider = new ChatCompletionsCompatibleProvider({

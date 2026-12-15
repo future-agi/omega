@@ -1093,8 +1093,8 @@ An asked run can finish after the workflow returns. If the observer throws, the 
 | `userId` | `string` | No | — | User every step runs for; agent steps recall and write `user`-scoped memory under it. |
 | `now` | `() => number` | No | `Date.now` | The clock, in epoch milliseconds, that a wait or approval step sets its `expiresAfterMs` deadline from and checks it against. Child workflow runners inherit it, so a test can pass a constant clock instead of waiting on real time. |
 | `signal` | `AbortSignal` | No | — | Cancels the run. Once it fires, the step in flight is aborted (its agent run and tool context get the signal), no step is retried and no further step starts; the run ends `failed`. It is not stored with the run. |
-| `agents` | `OmegaAgentLike[]` | No | — | Extra agents for this run. The tools of an `agent({ tools: [...] })` given here are registered on the app. |
 | `traceParent` | `NonNullable<RunInput["traceParent"]>` | No | — | Validated W3C caller context, shared by this workflow and its agent steps. |
+| `agents` | `OmegaAgentLike[]` | No | — | Extra agents for this run. The tools of an `agent({ tools: [...] })` given here are registered on the app. |
 | `drain` | `AbortSignal` | No | — | Asks the run to stop cleanly. Once it fires, the run starts no new superstep: the current superstep finishes, including steps still queued under `maxConcurrency`, and the run returns `waiting` at that superstep's `after_superstep` checkpoint with `output.waiting.drained` set. `resume` continues it. It is not stored with the run, not passed to child runs, and `signal` wins over it. |
 | `maxConcurrency` | `number` | No | — | Most steps of one superstep that run at once; the others start, in node order, as running ones finish. It is also the default for how many items of a `map` step run at once, and child workflows inherit it. When absent, every ready step starts at once. Must be a positive integer. |
 | `maxSendItems` | `number` | No | `1000` | Most Send instances (`omegaCommand.send` items) one superstep of a run may reserve, counted across every step of that superstep. Past it the run fails with a `WorkflowSendLimitError` before any of that superstep's instances is reserved. Child workflows inherit it. Must be a positive integer. |
@@ -1430,7 +1430,7 @@ A workflow's agents send each other messages, context leases and tasks, and each
 
 <details><summary>Source</summary>
 
-The subcommands and the default store: `packages/cli/src/cli-main.ts:1940-1954`, `packages/cli/src/cli-main.ts:2437-2464`, `packages/cli/src/cli-main.ts:8991`. Each agent-to-agent edge records a context lease, a message and, into an agent, a task: `packages/core/src/workflow.ts:3210-3317`.
+The subcommands and the default store: `packages/cli/src/cli-main.ts:1940-1954`, `packages/cli/src/cli-main.ts:2437-2464`, `packages/cli/src/cli-main.ts:8990`. Each agent-to-agent edge records a context lease, a message and, into an agent, a task: `packages/core/src/workflow.ts:3210-3317`.
 
 </details>
 

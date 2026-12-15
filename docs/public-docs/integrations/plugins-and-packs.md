@@ -24,7 +24,7 @@ Add work other people wrote to Omega after you have read what it will do. A plug
 
 <details><summary>Source</summary>
 
-The manifest parser and its rules (`packages/core/src/plugin-manifest.ts:17-21`, `packages/core/src/plugin-manifest.ts:316-387`); the registry path and file mode (`packages/cli/src/plugin-store.ts:94-97`, `packages/cli/src/plugin-store.ts:531-545`, `packages/cli/src/connect/store.ts:166-196`); servers resolved as untrusted (`packages/core/src/plugin-registry.ts:193-269`, `packages/core/src/mcp.ts:1650-1661`); chat's use of it (`packages/cli/src/chat/plugin-mcp-servers.ts:52-58`); the pack store defaults (`packages/cli/src/capability-packs-command.ts:922-928`).
+The manifest parser and its rules (`packages/core/src/plugin-manifest.ts:17-21`, `packages/core/src/plugin-manifest.ts:316-387`); the registry path and file mode (`packages/cli/src/plugin-store.ts:94-97`, `packages/cli/src/plugin-store.ts:531-545`, `packages/cli/src/connect/store.ts:167-197`); servers resolved as untrusted (`packages/core/src/plugin-registry.ts:199-275`, `packages/core/src/mcp.ts:1650-1661`); chat's use of it (`packages/cli/src/chat/plugin-mcp-servers.ts:52-58`); the pack store defaults (`packages/cli/src/capability-packs-command.ts:922-928`).
 
 </details>
 
@@ -120,7 +120,7 @@ disable: exit 0; remove: exit 0
 
 <details><summary>Source</summary>
 
-`add`, `list`, `inspect`, `verify`, `enable`, `disable` and `remove` (`packages/cli/src/plugin-command.ts:119-564`); the confirmation off a terminal (`packages/cli/src/plugin-command.ts:302-318`); availability, in order: disabled, drifted or unreadable, engine mismatch, missing configuration (`packages/core/src/plugin-registry.ts:97-119`); the fingerprint (`packages/core/src/plugin-manifest.ts:454-475`, `packages/cli/src/plugin-store.ts:112-353`).
+`add`, `list`, `inspect`, `verify`, `enable`, `disable` and `remove` (`packages/cli/src/plugin-command.ts:120-601`); the confirmation off a terminal (`packages/cli/src/plugin-command.ts:339-355`); availability, in order: disabled, drifted or unreadable, engine mismatch, missing configuration (`packages/core/src/plugin-registry.ts:97-119`); the fingerprint (`packages/core/src/plugin-manifest.ts:454-475`, `packages/cli/src/plugin-store.ts:112-353`).
 
 </details>
 
@@ -472,7 +472,7 @@ files changed  not started: drifted
 
 <details><summary>Source</summary>
 
-The options and the resolution (`packages/core/src/plugin-registry.ts:74-119`, `packages/core/src/plugin-registry.ts:177-269`); placeholders (`packages/core/src/plugin-manifest.ts:477-485`).
+The options and the resolution (`packages/core/src/plugin-registry.ts:74-119`, `packages/core/src/plugin-registry.ts:183-275`); placeholders (`packages/core/src/plugin-manifest.ts:477-485`).
 
 </details>
 
@@ -507,7 +507,7 @@ Every command takes `--json`, and `--store` and `--journal` to move the two file
 
 <details><summary>Source</summary>
 
-The plugin commands and their flags (`packages/cli/src/plugin-command.ts:59-139`); the walk and its caps (`packages/cli/src/plugin-store.ts:38-48`, `packages/cli/src/plugin-store.ts:112-155`); the pack commands (`packages/cli/src/capability-packs-command.ts:62-583`); read options and their defaults (`packages/cli/src/capability-packs-command.ts:844-865`, `packages/core/src/capability-packs.ts:460-466`); the help text (`packages/cli/src/capability-packs-command.ts:1038-1058`).
+The plugin commands and their flags (`packages/cli/src/plugin-command.ts:60-140`); the walk and its caps (`packages/cli/src/plugin-store.ts:38-48`, `packages/cli/src/plugin-store.ts:112-155`); the pack commands (`packages/cli/src/capability-packs-command.ts:62-583`); read options and their defaults (`packages/cli/src/capability-packs-command.ts:844-865`, `packages/core/src/capability-packs.ts:460-466`); the help text (`packages/cli/src/capability-packs-command.ts:1038-1058`).
 
 </details>
 
@@ -527,7 +527,7 @@ The plugin commands and their flags (`packages/cli/src/plugin-command.ts:59-139`
 
 <details><summary>Source</summary>
 
-Plugin failures (`packages/cli/src/plugin-command.ts:186-263`, `packages/core/src/plugin-registry.ts:201-226`); pack failures (`packages/cli/src/capability-packs-command.ts:349-367`, `packages/cli/src/capability-packs-command.ts:628-633`, `packages/cli/src/capability-packs-command.ts:757-766`, `packages/core/src/capability-packs.ts:863-886`).
+Plugin failures (`packages/cli/src/plugin-command.ts:218-300`, `packages/core/src/plugin-registry.ts:207-232`); pack failures (`packages/cli/src/capability-packs-command.ts:349-367`, `packages/cli/src/capability-packs-command.ts:628-633`, `packages/cli/src/capability-packs-command.ts:757-766`, `packages/core/src/capability-packs.ts:863-886`).
 
 </details>
 

@@ -4,8 +4,8 @@
   "docs": {
     "docs/public-docs/memory/benchmarks.md": {
       "packages/bench/src/memory-eval-run.ts:670-692": [{ "text": "// The LoCoMo token-F1 port is labelled a substitute.", "sha": "45553ceef658" }],
-      "packages/core/src/contexts.ts:5280-5285": [{ "text": "* Opt-in BAR-Mem active reconstructive retrieval (CLS-LSM hippocampal backpointer zoom-in,", "sha": "eed1c502a87a" }, { "text": "* Opt-in BAR-Mem active reconstructive retrieval (CLS-LSM hippocampal backpointer zoom-in,", "sha": "eed1c502a87a" }],
-      "packages/core/src/contexts.ts:6504-6509": [{ "text": "/**", "sha": "d3367432c5f1" }, { "text": "/**", "sha": "d3367432c5f1" }],
+      "packages/core/src/contexts.ts:5291-5296": [{ "text": "* Opt-in BAR-Mem active reconstructive retrieval (CLS-LSM hippocampal backpointer zoom-in,", "sha": "eed1c502a87a" }, { "text": "* Opt-in BAR-Mem active reconstructive retrieval (CLS-LSM hippocampal backpointer zoom-in,", "sha": "eed1c502a87a" }],
+      "packages/core/src/contexts.ts:6515-6520": [{ "text": "/**", "sha": "d3367432c5f1" }, { "text": "/**", "sha": "d3367432c5f1" }],
       "packages/memory/src/barmem/posting-index.ts:1-7": [{ "text": "/**", "sha": "49279c761079" }],
       "packages/memory/src/barmem/reconstructive-loop.ts:1-27": [{ "text": "/**", "sha": "f960056b4b2b" }],
       "packages/memory/src/barmem/types.ts:251-253": [{ "text": "/** Options controlling BAR-Mem active reconstructive assembly. */", "sha": "5d19dd136bc1" }]

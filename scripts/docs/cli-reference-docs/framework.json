@@ -8,7 +8,18 @@
     },
     "--script": "Print the commands as a shell script.",
     "--require-complete": "Exit 1 unless every command in the plan has a receipt.",
-    "--require-integrity": "Fail a receipt that states a result but records no sha256 digest."
+    "--require-integrity": "Fail a receipt that states a result but records no sha256 digest.",
+    "--id": "The bundle's id. It also names the default output directory.",
+    "--name": "The bundle's name. Without it, the name comes from the bundled agents and workflows.",
+    "--description": "A description stored in the bundle manifest.",
+    "--version": "The bundle's version, as a semver string.",
+    "--case-input": "The input of a smoke eval case to add to the bundle. Without it, the bundle has no case.",
+    "--case-id": {
+      "summary": "The id of the `--case-input` eval case.",
+      "default": "smoke"
+    },
+    "--expected-output-contains": "Text the `--case-input` case's output must contain.",
+    "--team-protocol": "The team communication profile to store in the bundle: `compact`, `handoff-review` or `governed-deliberation`."
   },
   "arguments": {
     "omega.framework.json": "The framework bundle manifest."

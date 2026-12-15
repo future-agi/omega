@@ -188,7 +188,7 @@ The test also asks for a $60 refund: the handler refuses it, the tool body does 
 
 <details><summary>Source</summary>
 
-An app's registry holds the built-in `echo` provider and the providers you pass, and nothing else: `packages/core/src/framework.ts:5397-5409`. `runAgent` alone builds one from the model string: `packages/core/src/framework.ts:2953-2959`. The release contract policy's sandbox, approval and evidence rules: `packages/core/src/agent-contract.ts:269-285`, `packages/core/src/agent-contract.ts:545-603`.
+An app's registry holds the built-in `echo` provider and the providers you pass, and nothing else: `packages/core/src/framework.ts:5440-5452`. `runAgent` alone builds one from the model string: `packages/core/src/framework.ts:2957-2963`. The release contract policy's sandbox, approval and evidence rules: `packages/core/src/agent-contract.ts:269-285`, `packages/core/src/agent-contract.ts:545-603`.
 
 </details>
 
@@ -324,7 +324,7 @@ The test also replays a change that skips the policy check. Its answers still re
 
 <details><summary>Source</summary>
 
-`parseEvalSuite` and what it checks: `packages/core/src/evals.ts:870-911`. `EvalRunner.runSuite` runs cases one after another by default: `packages/core/src/evals.ts:345-405`. A sink that cannot list makes trace judges fail as "trace unavailable": `packages/core/src/eval-judge-checks.ts:38-39`. The judges used here: `packages/core/src/evals.ts:1093-1190`.
+`parseEvalSuite` and what it checks: `packages/core/src/evals.ts:873-914`. `EvalRunner.runSuite` runs cases one after another by default: `packages/core/src/evals.ts:345-405`. A sink that cannot list makes trace judges fail as "trace unavailable": `packages/core/src/eval-judge-checks.ts:38-39`. The judges used here: `packages/core/src/evals.ts:1096-1193`.
 
 </details>
 
@@ -613,7 +613,7 @@ The test also checks the Dockerfile's build stage, user, port and `HOST`. The im
 
 <details><summary>Source</summary>
 
-The repository image installs the locked dependencies, builds the CLI with the packages it depends on, and keeps only their production tree, `tsx` included, in `/app`: `Dockerfile:1-54`.
+The repository image installs the locked dependencies, builds the CLI with the packages it depends on, and keeps only their production tree, `tsx` included, in `/app`: `Dockerfile:1-59`.
 
 </details>
 

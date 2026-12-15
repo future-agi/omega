@@ -52,7 +52,7 @@ Each cell below is backed by a wire-format test ([how the matrix is built](index
 
 <details><summary>Source</summary>
 
-The local servers in the CLI's catalog: `packages/core/src/model-registry/builtin-providers.ts:336-354`. `chatCompletionsModel` and `gatewayModel`: `packages/core/src/framework.ts:4296-4325`. The provider class: `packages/core/src/models.ts:1053-1061`.
+The local servers in the CLI's catalog: `packages/core/src/model-registry/builtin-providers.ts:348-366`. `chatCompletionsModel` and `gatewayModel`: `packages/core/src/framework.ts:4345-4397`. The provider class: `packages/core/src/models.ts:1053-1061`.
 
 </details>
 
@@ -142,7 +142,7 @@ When the server is not running, the run fails with `fetch failed`. When it answe
 
 <details><summary>Source</summary>
 
-The request, its headers and errors: `packages/core/src/models.ts:1183-1225`. The body and `stream_options`: `packages/core/src/models.ts:1510-1612`. Tool names: `packages/core/src/models.ts:8006-8026`.
+The request, its headers and errors: `packages/core/src/models.ts:1183-1225`. The body and `stream_options`: `packages/core/src/models.ts:1510-1612`. Tool names: `packages/core/src/models.ts:8007-8027`.
 
 </details>
 
@@ -373,7 +373,7 @@ An option you pass wins over its variable. [gatewayModel](../../components/model
 
 <details><summary>Source</summary>
 
-`packages/core/src/framework.ts:4308-4325`.
+`packages/core/src/framework.ts:4359-4372`.
 
 </details>
 
@@ -408,7 +408,7 @@ The tests on this page check three of them against the local server: no `apiKey`
 
 <details><summary>Source</summary>
 
-The Chat Completions provider options have no set output-token cap (`packages/core/src/models.ts:932-943`, `packages/core/src/chat-completions-vendor-options.ts:15-30`); `max_tokens` comes from the request's `maxOutputTokens` at `packages/core/src/models.ts:1599`, which the runtime sets from its spend plan at `packages/core/src/runtime.ts:5239-5245`. The provider defaults to text and images and additionally declares file support when `pdfAsImageUrl` or `pdfAsFilePart` is enabled (`packages/core/src/models.ts:1065-1066`, `packages/core/src/models.ts:1104`).
+The Chat Completions provider options have no set output-token cap (`packages/core/src/models.ts:932-943`, `packages/core/src/chat-completions-vendor-options.ts:15-30`); `max_tokens` comes from the request's `maxOutputTokens` at `packages/core/src/models.ts:1599`, which the runtime sets from its spend plan at `packages/core/src/runtime.ts:5242-5248`. The provider defaults to text and images and additionally declares file support when `pdfAsImageUrl` or `pdfAsFilePart` is enabled (`packages/core/src/models.ts:1065-1066`, `packages/core/src/models.ts:1104`).
 
 </details>
 

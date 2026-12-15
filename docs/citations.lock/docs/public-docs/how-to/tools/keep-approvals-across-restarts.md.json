@@ -24,7 +24,7 @@
       "packages/core/src/permissions.ts:852-883": [{ "text": "export function summarizePermissionRequest(record: PermissionRequestRecord): JsonObject {", "sha": "c51a19fb66b7" }],
       "packages/core/src/permissions.ts:910-939": [{ "text": "function createPermissionRequestRecord(", "sha": "3beb1dc1a9ba" }],
       "packages/core/src/permissions.ts:972": [{ "text": "...(decision.expiresAt !== undefined ? { expiresAt: decision.expiresAt } : {}),", "sha": "d5ba531e1095" }],
-      "packages/core/src/runtime.ts:10123-10139": [{ "text": "if (Array.isArray(calls)) for (let index = 0; index < calls.length; index++) {", "sha": "78aa7d52a1c9" }]
+      "packages/core/src/runtime.ts:10147-10163": [{ "text": "if (Array.isArray(calls)) for (let index = 0; index < calls.length; index++) {", "sha": "78aa7d52a1c9" }]
     }
   }
 }

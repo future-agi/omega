@@ -95,7 +95,7 @@ Nothing applies a proposal (`applied` is `false` for every proposal): copy the w
 
 <details><summary>Source</summary>
 
-The command reads `descriptor.score` and nothing else, and a missing or non-numeric score is 0: `packages/cli/src/experiment-command.ts:55-76`. Its exit codes: `packages/cli/src/experiment-command.ts:308`, and 2 for every input error from `packages/cli/src/experiment-command.ts:147-229`. The winner and the proposal: `packages/core/src/experiment.ts:224-253`.
+The command reads `descriptor.score` and nothing else, and a missing or non-numeric score is 0: `packages/cli/src/experiment-command.ts:55-76`. Its exit codes: `packages/cli/src/experiment-command.ts:308`, and 2 for every input error from `packages/cli/src/experiment-command.ts:147-243`. The winner and the proposal: `packages/core/src/experiment.ts:224-253`.
 
 </details>
 

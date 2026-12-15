@@ -8,6 +8,23 @@
     "--repeats": {
       "summary": "Run each eval case this many times per candidate. A case passes only when every run passes, and its score is the mean.",
       "default": "1"
-    }
+    },
+    "--generate": "Generate new candidate instructions with the `--provider` model from the plan's eval failures. Each proposal is scored on the plan's `evalSuites`, and the plan's `heldOutEvalSuites` run after selection and are reported separately.",
+    "--rounds": {
+      "summary": "With `--generate`, how many rounds of proposals to run.",
+      "default": "3"
+    },
+    "--candidates-per-round": {
+      "summary": "With `--generate`, how many candidates each round proposes.",
+      "default": "2"
+    },
+    "--max-calls": "With `--generate`, the most model calls the run may make.",
+    "--budget-usd": "With `--generate`, the most the run may spend, in US dollars. It must be a positive number.",
+    "--seed": {
+      "summary": "With `--generate`, the seed of the run.",
+      "default": "0"
+    },
+    "--spec": "Listed in the `--generate` usage line, but `omega optimize` takes the agent from the plan and skips this value.",
+    "--suite": "Listed in the `--generate` usage line, but `omega optimize` does not read it: the plan's `evalSuites` are what candidates are scored on."
   }
 }

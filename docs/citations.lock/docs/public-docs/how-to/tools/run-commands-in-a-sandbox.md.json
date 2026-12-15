@@ -15,8 +15,8 @@
       "packages/core/src/sandbox.ts:2733-2740": [{ "text": "const configuredPath = typeof configured === \"string\" ? configured : configured.path;", "sha": "d70621db2e35" }],
       "packages/core/src/sandbox.ts:2809-2839": [{ "text": "function resolveDefaultDockerExecutable(): ResolvedDefaultDockerExecutable {", "sha": "cc4a14ade79d" }],
       "packages/core/src/sandbox.ts:500-502": [{ "text": "async run(): Promise<SandboxCommandResult> {", "sha": "c7d7dc267339" }],
-      "packages/core/src/sandbox.ts:6679-6687": [{ "text": "* arguments name; and a builtin other than the few free ones, or any builtin name behind a wrapper", "sha": "bfc633272ac3" }],
-      "packages/core/src/sandbox.ts:6716-6718": [{ "text": "const options = argv.slice(1, scan.command ?? argv.length);", "sha": "71e3e9c32857" }],
+      "packages/core/src/sandbox.ts:6812-6820": [{ "text": "function minimalProcessEnv(source: NodeJS.ProcessEnv): NodeJS.ProcessEnv {", "sha": "23b4e275ca3a" }],
+      "packages/core/src/sandbox.ts:6849-6851": [{ "text": "function dockerNetworkMode(network: SandboxPolicy[\"network\"] | undefined): string {", "sha": "c18e8ee0796e" }],
       "packages/core/src/sandbox.ts:851-865": [{ "text": "const lineGrade = await this.assertCommandApprovalAllowed(command, notify);", "sha": "724150f10d83" }],
       "packages/core/src/worker-command-approval.ts:306": [{ "text": "const allowRule = allowRuleCoveringLine(ownField(policy, \"allow\"), command, segments.leaves);", "sha": "28a74951be97" }],
       "packages/core/src/worker-command-approval.ts:310-329": [{ "text": "", "sha": "ec6b78d35c54" }]

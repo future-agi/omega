@@ -143,7 +143,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-`defineTeam` (`packages/core/src/framework.ts:3745-3803`), the default preset by agent count (`packages/core/src/framework.ts:4952-4954`), and how a protocol input is resolved and stored (`packages/core/src/framework.ts:4956-4968`, `:7456-7469`).
+`defineTeam` (`packages/core/src/framework.ts:3768-3826`), the default preset by agent count (`packages/core/src/framework.ts:4995-4997`), and how a protocol input is resolved and stored (`packages/core/src/framework.ts:4999-5011`, `:7456-7469`).
 
 </details>
 
@@ -317,7 +317,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-`teamProtocol` (`packages/core/src/framework.ts:3163-3174`) and the three presets (`packages/core/src/framework.ts:4872-4950`). Which protocols make a run record its society (`packages/core/src/workflow-deliberation-records.ts:60-67`), the records (`packages/core/src/workflow-deliberation-records.ts:116-210`) and where the runner writes them, when a run waits, succeeds or fails (`packages/core/src/workflow-deliberation-records.ts:235-285`, called at `packages/core/src/workflow.ts:1806`, `:1953` and `:1989`).
+`teamProtocol` (`packages/core/src/framework.ts:3186-3197`) and the three presets (`packages/core/src/framework.ts:4915-4993`). Which protocols make a run record its society (`packages/core/src/workflow-deliberation-records.ts:60-67`), the records (`packages/core/src/workflow-deliberation-records.ts:116-210`) and where the runner writes them, when a run waits, succeeds or fails (`packages/core/src/workflow-deliberation-records.ts:235-285`, called at `packages/core/src/workflow.ts:1806`, `:1953` and `:1989`).
 
 </details>
 
@@ -960,7 +960,7 @@ export async function scoreOnSociety(protocol: OmegaTeamProtocolInput, input: Co
 
 <details><summary>Source</summary>
 
-The five checks (`packages/core/src/workflow-evals.ts:978-1110`) and the trace events they read (`packages/core/src/workflow-evals.ts:4683-4821`); the builders (`packages/core/src/agent-communication.ts:436-493`) and the consolidation warning (`packages/core/src/agent-society-session.ts:844-857`).
+The five checks (`packages/core/src/workflow-evals.ts:979-1126`) and the trace events they read (`packages/core/src/workflow-evals.ts:4683-4821`); the builders (`packages/core/src/agent-communication.ts:436-493`) and the consolidation warning (`packages/core/src/agent-society-session.ts:844-857`).
 
 </details>
 
@@ -1442,7 +1442,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-Resolving the source and `maxEvents` (`packages/core/src/framework.ts:3117-3147`); the review, its defaults and its status (`packages/core/src/communication-trace-summary.ts:466-632`). The summary it scores holds every item, and `limitItems` trims only the returned copy (`packages/core/src/communication-trace-summary.ts:479-480`, `packages/core/src/communication-trace-summary.ts:633-642`).
+Resolving the source and `maxEvents` (`packages/core/src/framework.ts:3140-3170`); the review, its defaults and its status (`packages/core/src/communication-trace-summary.ts:466-632`). The summary it scores holds every item, and `limitItems` trims only the returned copy (`packages/core/src/communication-trace-summary.ts:479-480`, `packages/core/src/communication-trace-summary.ts:633-642`).
 
 </details>
 
@@ -1769,7 +1769,7 @@ The quorum of the `society_quorum` check comes from the protocol's own `quorum`,
 
 <details><summary>Source</summary>
 
-The builders (`packages/core/src/agent-communication.ts:436-493`); what the checks read (`packages/core/src/workflow-evals.ts:978-1110`, `:4821-4868`, `:5074-5076`); the resolution plan and its quorum (`packages/core/src/agent-society-session.ts:327-357`, `:640-656`, `:1126-1143`), its issues (`packages/core/src/agent-society-session.ts:723-857`) and the dissent roles (`packages/core/src/agent-society-session.ts:1152-1159`). The stances, rules and statuses (`packages/core/src/agent-communication.ts:21-23`).
+The builders (`packages/core/src/agent-communication.ts:436-493`); what the checks read (`packages/core/src/workflow-evals.ts:979-1126`, `:4821-4868`, `:5074-5076`); the resolution plan and its quorum (`packages/core/src/agent-society-session.ts:327-357`, `:640-656`, `:1126-1143`), its issues (`packages/core/src/agent-society-session.ts:723-857`) and the dissent roles (`packages/core/src/agent-society-session.ts:1152-1159`). The stances, rules and statuses (`packages/core/src/agent-communication.ts:21-23`).
 
 </details>
 
@@ -2012,7 +2012,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-The input and the plan (`packages/core/src/agent-society-session.ts:99-173`, `:326-367`), the receipt (`packages/core/src/agent-society-session.ts:376-410`), what counts for a session (`packages/core/src/agent-society-session.ts:616-705`, `:1078-1087`), the resolution check's own plans (`packages/core/src/workflow-evals.ts:4919-4928`), the gates (`packages/core/src/agent-society-session.ts:861-937`) and the remote peers' evidence (`packages/core/src/agent-society-session.ts:1122-1131`).
+The input and the plan (`packages/core/src/agent-society-session.ts:99-173`, `:326-367`), the receipt (`packages/core/src/agent-society-session.ts:376-410`), what counts for a session (`packages/core/src/agent-society-session.ts:617-712`, `:1078-1087`), the resolution check's own plans (`packages/core/src/workflow-evals.ts:4919-4928`), the gates (`packages/core/src/agent-society-session.ts:861-937`) and the remote peers' evidence (`packages/core/src/agent-society-session.ts:1122-1131`).
 
 </details>
 
@@ -2114,7 +2114,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-The input (`packages/core/src/agent-society-session.ts:269-283`), the receipt (`packages/core/src/agent-society-session.ts:370-410`), what it reads from the trace (`packages/core/src/agent-society-session.ts:616-705`), and when a context lease is invalid (`packages/core/src/agent-society-session.ts:664-666`, `:813-820`).
+The input (`packages/core/src/agent-society-session.ts:269-283`), the receipt (`packages/core/src/agent-society-session.ts:370-410`), what it reads from the trace (`packages/core/src/agent-society-session.ts:617-712`), and when a context lease is invalid (`packages/core/src/agent-society-session.ts:664-666`, `:813-820`).
 
 </details>
 

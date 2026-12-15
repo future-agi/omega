@@ -12,6 +12,7 @@
     "--install-service": "Include installing the user service in the recovery plan.",
     "--activate-service": "Include loading or restarting the user service in the recovery plan.",
     "--apply": "Carry out the recovery plan instead of only printing it.",
-    "--reason": "Why the process is being stopped, recorded with the request."
+    "--reason": "Why the process is being stopped, recorded with the request.",
+    "--fail-on-degraded": "For `omega personal health`: exit 1 when the process is degraded, not only when it is unhealthy."
   }
 }

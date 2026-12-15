@@ -57,7 +57,7 @@ The live run gives the model up to three tool turns (`maxTurns: 3`) and stops at
 
 <details><summary>Source</summary>
 
-Three calls cover a tool turn, the answer turn with tools off, and the one extra no-tool turn the runtime allows when a model still asks for a tool on the answer turn (`packages/core/src/runtime.ts:5644-5653`).
+Three calls cover a tool turn, the answer turn with tools off, and the one extra no-tool turn the runtime allows when a model still asks for a tool on the answer turn (`packages/core/src/runtime.ts:5647-5656`).
 
 </details>
 
@@ -190,7 +190,7 @@ The key goes into the HTTP request only, not the tool's schema or its result, so
 
 <details><summary>Source</summary>
 
-`apiTools` is `importOpenApiTools`: `packages/core/src/framework.ts:3409-3411`, `packages/core/src/openapi.ts:306`. Annotations from the method and `x-omega-risk`: `packages/core/src/openapi.ts:2065-2089`. Credential bindings: `packages/core/src/openapi.ts:113`; how each scheme is applied: `packages/core/src/openapi.ts:926`.
+`apiTools` is `importOpenApiTools`: `packages/core/src/framework.ts:3432-3434`, `packages/core/src/openapi.ts:306`. Annotations from the method and `x-omega-risk`: `packages/core/src/openapi.ts:2065-2089`. Credential bindings: `packages/core/src/openapi.ts:113`; how each scheme is applied: `packages/core/src/openapi.ts:926`.
 
 </details>
 

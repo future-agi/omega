@@ -24,9 +24,9 @@
       "packages/core/src/a2a-client.ts:912-1545": [{ "text": "export class A2AHttpClient {", "sha": "51c0ba03c76a" }],
       "packages/core/src/a2a-client.ts:927-985": [{ "text": "return this.options.timeoutMs ?? A2A_DEFAULT_TIMEOUT_MS;", "sha": "33ecc1678e7b" }],
       "packages/core/src/a2a-signature-keys.ts:13-154": [{ "text": "export const A2A_AGENT_CARD_SIGNATURE_ALGORITHMS: readonly string[] = [\"HS256\", \"RS256\", \"PS256\", \"ES256\"];", "sha": "ed67237bbe45" }],
-      "packages/core/src/remote-a2a-agent.ts:128": [{ "text": "configuration: { returnImmediately: false, acceptedOutputModes: [\"text/plain\", \"application/json\"] }", "sha": "51ad2173ca8e" }],
-      "packages/core/src/remote-a2a-agent.ts:192-229": [{ "text": "/** At most this many parts go in one message, as the Omega A2A endpoint accepts. */", "sha": "1b640a5f47a2" }],
-      "packages/core/src/remote-a2a-agent.ts:271-318": [{ "text": "/** Image, audio and video by the media type's type; an SVG (which can load URLs) and anything else is a file. */", "sha": "a34212d1685e" }]
+      "packages/core/src/remote-a2a-agent.ts:135": [{ "text": "configuration: { returnImmediately: true, acceptedOutputModes: [\"text/plain\", \"application/json\"] }", "sha": "c8f9a04995b0" }],
+      "packages/core/src/remote-a2a-agent.ts:216-253": [{ "text": "/** At most this many parts go in one message, as the Omega A2A endpoint accepts. */", "sha": "1b640a5f47a2" }],
+      "packages/core/src/remote-a2a-agent.ts:295-342": [{ "text": "/** Image, audio and video by the media type's type; an SVG (which can load URLs) and anything else is a file. */", "sha": "a34212d1685e" }]
     }
   }
 }

@@ -34,7 +34,7 @@
       "packages/memory/src/stores/memory.ts:11029-11036": [{ "text": "*", "sha": "a43e53443e24" }],
       "packages/memory/src/stores/memory.ts:11587-11593": [{ "text": "if (explicitExact?.[2] !== undefined) {", "sha": "4f04ad154b71" }],
       "packages/memory/src/stores/memory.ts:11655-11665": [{ "text": "// see its flag either: no explanation stamp, byte-identical to the flag off.", "sha": "3981524c734b" }],
-      "packages/memory/src/stores/memory.ts:11674": [{ "text": "/** The embedding leg's own order of the admitted results: those with a stored vector, by cosine, stable. */", "sha": "bde58a360b85" }],
+      "packages/memory/src/stores/memory.ts:11681": [{ "text": "}", "sha": "d10b36aa74a5" }],
       "packages/memory/src/stores/memory.ts:12795-12801": [{ "text": "// Quarantine gate. Unlike `expired` (the record is junk) and the temporal gate", "sha": "79254c394ec5" }],
       "packages/memory/src/stores/memory.ts:311-389": [{ "text": "/**", "sha": "a825f7aed9ff" }],
       "packages/memory/src/stores/memory.ts:3475": [{ "text": "return results;", "sha": "194838bad439" }],

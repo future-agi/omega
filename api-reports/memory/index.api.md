@@ -7064,7 +7064,7 @@ export interface HostedLiveSubjectBuilder {
 // @public
 export function htmlConnector(): MemorySourceConnector;
 
-// @public (undocumented)
+// @public
 export function httpCrawlFetch(init?: {
     readonly userAgent?: string;
     readonly timeoutMs?: number;

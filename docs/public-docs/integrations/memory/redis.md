@@ -137,12 +137,14 @@ docker rm -f omega-redis-acl
 | `<prefix>:seq` | hash | record id → the record's position |
 | `<prefix>:vectors:<embedder id>` | hash | record id → the vector as JSON text, so every digit of the float64 survives |
 | `<prefix>:spaces` | set | every embedder id that has stored vectors under this prefix |
+| `<prefix>:buckets` | hash | record id → its tenant bucket |
+| `<prefix>:idx:<bucket>` | set | that bucket's record ids |
 
-`search` reads the whole `records` hash and keeps what the query's scope and tenant ids admit. It then asks the current embedder's hash for the vectors of admitted ids only, at most 200 per request. `delete` removes the record, its position, and its vector in every space listed in `spaces`. Positions are learned when the store opens and assigned by the process that writes, so run one writer per prefix.
+`search` reads the query's tenant buckets and keeps what the query's scope and tenant ids admit. It then reads the current embedder's vectors for admitted ids only, at most 200 per request. `delete` removes the record, its position and bucket entries, and its vector in every space listed in `spaces`. Positions are learned when the store opens and assigned by the process that writes, so run one writer per prefix.
 
 <details><summary>Source</summary>
 
-The key layout is `packages/memory/src/backends/memory-redis.ts:48-56` and `packages/memory/src/backends/memory-redis.ts:145-158`. Positions are learned at `packages/memory/src/backends/memory-redis.ts:160-170` and assigned at `packages/memory/src/backends/memory-redis.ts:198-205`. `delete` is `packages/memory/src/backends/memory-redis.ts:212-230`, `search` is `packages/memory/src/backends/memory-redis.ts:234-252`, and the vector read is `packages/memory/src/backends/memory-redis.ts:328-366`.
+The key layout is `packages/memory/src/backends/memory-redis.ts:49-57` and `packages/memory/src/backends/memory-redis.ts:147-166`. Positions are learned at `packages/memory/src/backends/memory-redis.ts:168-178` and assigned at `packages/memory/src/backends/memory-redis.ts:218-232`. `delete` is `packages/memory/src/backends/memory-redis.ts:239-262`, `search` is `packages/memory/src/backends/memory-redis.ts:266-284`, and the vector read is `packages/memory/src/backends/memory-redis.ts:386-424`.
 
 </details>
 
@@ -187,7 +189,7 @@ export async function main(memory: MemoryStore) {
 
 <details><summary>Source</summary>
 
-Recall searches the store with the run's tenant ids (`packages/core/src/contexts.ts:241-253`), and the rendered context joins the system prompt (`packages/core/src/runtime.ts:10251`, `packages/memory/src/stores/memory.ts:5657-5683`). With memory and `writeUserMessages` enabled, the runtime submits the user turn's semantic goal as a `session` record; screening or persistence can skip the write (`packages/core/src/runtime.ts:9255-9303`). This store's `search` loads records and performs admission and ranking in your process (`packages/memory/src/backends/memory-redis.ts:234-252`). A nonempty `tags` filter requires a record to carry at least one of the given tags (`packages/memory/src/types.ts:916-920`).
+Recall searches the store with the run's tenant ids (`packages/core/src/contexts.ts:242-254`), and the rendered context joins the system prompt (`packages/core/src/runtime.ts:10648`, `packages/memory/src/stores/memory.ts:5657-5683`). With memory and `writeUserMessages` enabled, the runtime submits the user turn's semantic goal as a `session` record; screening or persistence can skip the write (`packages/core/src/runtime.ts:9259-9307`). This store's `search` loads records and performs admission and ranking in your process (`packages/memory/src/backends/memory-redis.ts:266-284`). A nonempty `tags` filter requires a record to carry at least one of the given tags (`packages/memory/src/types.ts:916-920`).
 
 </details>
 
@@ -239,7 +241,7 @@ export async function main(store: BackendStore) {
 
 <details><summary>Source</summary>
 
-`put` gives the record its id and timestamps and hands it to `putExact` at `packages/memory/src/backends/memory-redis.ts:191-193`, and `putExact` is `packages/memory/src/backends/memory-redis.ts:198-205`. New ids and timestamps come from `packages/memory/src/stores/memory.ts:10362-10370`. The `kinds` and `tags` filters are `packages/memory/src/types.ts:873-877` and `packages/memory/src/types.ts:916-920`, and `list` and `delete` apply no tenant rule without an `identity`, which a `"multi-tenant"` store refuses (`packages/memory/src/stores/memory.ts:277-286`).
+`put` gives the record its id and timestamps and hands it to `putExact` at `packages/memory/src/backends/memory-redis.ts:211-213`, and `putExact` is `packages/memory/src/backends/memory-redis.ts:218-232`. New ids and timestamps come from `packages/memory/src/stores/memory.ts:10362-10370`. The `kinds` and `tags` filters are `packages/memory/src/types.ts:873-877` and `packages/memory/src/types.ts:916-920`, and `list` and `delete` apply no tenant rule without an `identity`, which a `"multi-tenant"` store refuses (`packages/memory/src/stores/memory.ts:277-286`).
 
 </details>
 
@@ -278,7 +280,7 @@ export async function main(store: BackendStore) {
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:311-317`, `packages/memory/src/backends/memory-redis.ts:191-193`.
+`packages/memory/src/stores/memory.ts:311-317`, `packages/memory/src/backends/memory-redis.ts:211-213`.
 
 </details>
 
@@ -415,7 +417,7 @@ export async function main(redis: RedisConnection) {
 
 <details><summary>Source</summary>
 
-The transport contract is `RedisCommandClient` (`packages/memory/src/backends/memory-redis-client.ts:34-41`). Hash replies are read as flat arrays, and anything else as an empty hash, at `packages/memory/src/backends/memory-redis.ts:373-377`; `close` closes the client at `packages/memory/src/backends/memory-redis.ts:368-370`.
+The transport contract is `RedisCommandClient` (`packages/memory/src/backends/memory-redis-client.ts:34-41`). Hash replies are read as flat arrays, and anything else as an empty hash, at `packages/memory/src/backends/memory-redis.ts:431-435`; `close` closes the client at `packages/memory/src/backends/memory-redis.ts:426-428`.
 
 </details>
 
@@ -510,7 +512,7 @@ Leave `selectionCache` unset on this backend: it does not use a supplied cache t
 
 <details><summary>Source</summary>
 
-The options are `packages/memory/src/backends/memory-redis.ts:69-84`, and the constructor reads them at `packages/memory/src/backends/memory-redis.ts:105-127`. The client's defaults, `AUTH` and `SELECT` are `packages/memory/src/backends/memory-redis-client.ts:264-340`, and its stated limits `packages/memory/src/backends/memory-redis-client.ts:28-31`. `indexVectors` is `packages/memory/src/backends/memory-redis.ts:284-322`.
+The options are `packages/memory/src/backends/memory-redis.ts:70-85`, and the constructor reads them at `packages/memory/src/backends/memory-redis.ts:106-128`. The client's defaults, `AUTH` and `SELECT` are `packages/memory/src/backends/memory-redis-client.ts:264-340`, and its stated limits `packages/memory/src/backends/memory-redis-client.ts:28-31`. `indexVectors` is `packages/memory/src/backends/memory-redis.ts:342-380`.
 
 </details>
 

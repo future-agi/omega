@@ -182,7 +182,7 @@ Position also lets `turnNeighbours` serve nearby turns and `replyPromotion` pair
 
 Stored positions: `packages/memory/src/ingest/pipeline.ts:413-421`, `packages/memory/src/internal/source-position.ts:4-31`, `packages/memory/src/internal/session-summary.ts:34-54`, `packages/memory/src/stores/memory.ts:11957-11962`.
 
-Session recap: `packages/core/src/contexts.ts:161-171`, `packages/core/src/contexts.ts:202-212`, `packages/memory/src/default-recall-retrieval.ts:12-20`, `packages/memory/src/stores/memory.ts:11820-11822`, `packages/memory/src/internal/session-summary.ts:39-83`, `packages/memory/src/stores/memory.ts:12350-12358`.
+Session recap: `packages/core/src/contexts.ts:162-172`, `packages/core/src/contexts.ts:203-213`, `packages/memory/src/default-recall-retrieval.ts:12-20`, `packages/memory/src/stores/memory.ts:11820-11822`, `packages/memory/src/internal/session-summary.ts:39-83`, `packages/memory/src/stores/memory.ts:12350-12358`.
 
 Other position readers: `packages/memory/src/types.ts:623-644`, `packages/memory/src/types.ts:589-608`, `packages/memory/src/memory-session-groups.ts:46-65`, `packages/memory/src/memory-session-groups.ts:136-150`, `packages/memory/src/memory-rerank-learned-v1.ts:187-206`, `packages/memory/src/memory-rerank-learned-v1.ts:283-305`.
 

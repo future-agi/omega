@@ -17,7 +17,7 @@
       "packages/core/src/framework.ts:2957-2963": [{ "text": "* ```", "sha": "9914e2282ce9" }, { "text": "* ```", "sha": "9914e2282ce9" }],
       "packages/core/src/framework.ts:3263": [{ "text": "if (reasoningEffort !== undefined && (typeof reasoningEffort !== \"string\" || reasoningEffort.length === 0)) {", "sha": "4aadf070a05f" }],
       "packages/core/src/framework.ts:3279-3294": [{ "text": "...(options.toolConcurrency !== undefined ? { toolConcurrency: finiteRuntimeLimit(options.toolConcurrency, \"agent.toolConcurrency\") } : {}),", "sha": "ad69eea5d43a" }],
-      "packages/core/src/framework.ts:4331-4348": [{ "text": "* `chat-completions`. Pass `baseUrl`: the default is the placeholder `https://models.example/v1`.", "sha": "bc58923b419d" }],
+      "packages/core/src/framework.ts:4345-4372": [{ "text": "/**", "sha": "3bdc2e11a775" }],
       "packages/core/src/framework.ts:4589-4601": [{ "text": "response: responseFromModelRoute(response, id, route.provider.id, failures.length + 1, failures, decision.evidence),", "sha": "001804b49ade" }, { "text": "response: responseFromModelRoute(response, id, route.provider.id, failures.length + 1, failures, decision.evidence),", "sha": "001804b49ade" }],
       "packages/core/src/framework.ts:496": [{ "text": "}", "sha": "d10b36aa74a5" }],
       "packages/core/src/framework.ts:597-618": [{ "text": "readonly manifest?: OmegaFrameworkBundleFile;", "sha": "5661d32f8f27" }],

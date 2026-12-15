@@ -69,9 +69,9 @@
       "packages/core/src/harness-os/sandbox-secrets/types.ts:73-79": [{ "text": "/** Why a requested key was NOT injected. Every path is default-deny with one of these codes. */", "sha": "69fc7a6caeb5" }],
       "packages/core/src/harness-os/society/assignments.ts:42-49": [{ "text": "export const ASSIGNMENT_TRANSITIONS: Readonly<Record<AssignmentStatus, readonly AssignmentStatus[]>> = {", "sha": "60d53680a125" }],
       "packages/core/src/harness-os/society/scheduler.ts:1-13": [{ "text": "/**", "sha": "0102abf3b8e8" }],
-      "packages/core/src/harness-os/society/scheduler.ts:406-433": [{ "text": "workItem: assignment.workItem,", "sha": "bbbdf0b57717" }],
-      "packages/core/src/harness-os/society/scheduler.ts:425-435": [{ "text": "snapshot.ledger.reduce((max, event) => Math.max(max, event.seq ?? -1), -1) + 1;", "sha": "b49a6c7b50f6" }],
-      "packages/core/src/harness-os/society/scheduler.ts:683-710": [{ "text": "events.push(", "sha": "7c26eee8dc27" }],
+      "packages/core/src/harness-os/society/scheduler.ts:407-434": [{ "text": "workItem: assignment.workItem,", "sha": "bbbdf0b57717" }],
+      "packages/core/src/harness-os/society/scheduler.ts:426-436": [{ "text": "snapshot.ledger.reduce((max, event) => Math.max(max, event.seq ?? -1), -1) + 1;", "sha": "b49a6c7b50f6" }],
+      "packages/core/src/harness-os/society/scheduler.ts:684-711": [{ "text": "events.push(", "sha": "7c26eee8dc27" }],
       "packages/core/src/harness-os/society/types.ts:150-230": [{ "text": "/**", "sha": "338b481bf884" }],
       "packages/core/src/model-retry.ts:310-328": [{ "text": "export function isTransientModelError(err: unknown): boolean {", "sha": "11611eebf169" }],
       "packages/core/src/model-retry.ts:633-635": [{ "text": "function isRetryableStatus(status: number): boolean {", "sha": "1ee255c934e3" }]

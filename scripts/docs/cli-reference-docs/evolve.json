@@ -1,4 +1,7 @@
 {
+  "subcommands": {
+    "status": "Report the saved evolution state (the state file, the active agent, the number of cycles and the last one) without running a cycle; read-only, it opens no memory store and writes nothing."
+  },
   "flags": {
     "--agent": "Scope reconciliation and evolution to this agent ID.",
     "--apply": "Apply accepted evolution proposals to the agent spec instead of running read-only.",

@@ -11,7 +11,7 @@
       "packages/cli/src/code-worker-chat-run-receipt.ts:371-379": [{ "text": "export function codeWorkerApprovalRefusals(traceEvents: readonly TraceEvent[]): CodeWorkerApprovalRefusal[] {", "sha": "671de020fa55" }],
       "packages/cli/src/code-worker-chat-runtime.ts:1595-1604": [{ "text": "export function codeWorkerChatSandboxPolicy(input: Pick<RunCodeWorkerChatRuntimeInput, \"args\" | \"sandboxRoot\" | \"profile\">) {", "sha": "f77d71e610df" }, { "text": "export function codeWorkerChatSandboxPolicy(input: Pick<RunCodeWorkerChatRuntimeInput, \"args\" | \"sandboxRoot\" | \"profile\">) {", "sha": "f77d71e610df" }],
       "packages/cli/src/code-worker-chat-runtime.ts:1598-1599": [{ "text": "root: input.sandboxRoot, confineShell: resolveSurfaceShellConfinement(input.args), // default `auto` (audit L05-F18)", "sha": "a0123e0a383d" }],
-      "packages/cli/src/code-worker-chat-runtime.ts:1769-1788": [{ "text": "function codeWorkerReducedApproveTool(", "sha": "43173321c15d" }],
+      "packages/cli/src/code-worker-chat-runtime.ts:1770-1789": [{ "text": "function codeWorkerReducedApproveTool(", "sha": "4dfb091b067c" }],
       "packages/cli/src/code-worker-chat-runtime.ts:239-251": [{ "text": "const hostReleaseLimits = resolveCodeWorkerChatRuntimeLimits({ args: input.args, env: process.env });", "sha": "2984cb6e5fde" }],
       "packages/cli/src/code-worker-chat-runtime.ts:501": [{ "text": "maxRetries: numberArg(input.args, \"--adversarial-verify-retries\") ?? 2, exhaustion: \"deliver_refuted\" as const // refuted: delivered with its receipt (L06-M3)", "sha": "f953a5a12158" }],
       "packages/cli/src/code-worker-chat-runtime.ts:796-805": [{ "text": "if (", "sha": "cb725c64eb54" }],

@@ -27,7 +27,17 @@
       "summary": "The request timeout in seconds, a whole number from 1 to 3600, defaulting to 30.",
       "default": 30
     },
-    "--token-file": "Read the bearer token from this file; give it with --server, and list, get and diff then read from that server instead of the local store."
+    "--token-file": "Read the bearer token from this file; give it with --server, and list, get and diff then read from that server instead of the local store.",
+    "--tags": "Comma-separated tags for the version, or the tags to list. Repeat it for more.",
+    "--label": "A label stored with the version.",
+    "--author-id": "The author id stored with the version.",
+    "--metadata": "A JSON object stored with the version as its metadata.",
+    "--model": "The model the template is written for, stored with the version.",
+    "--role": "The message role of the template: `system`, `user` or `assistant`.",
+    "--previous-version-id": "The id of the version this one follows, stored with it.",
+    "--template-file": "Read the template from this file, or from standard input when it is `-`.",
+    "--id": "The version id, in place of the `versionId` argument.",
+    "--full": "Print every field of each version, its template included, instead of a summary."
   },
   "arguments": {
     "versionId|latest": "The version id, or `latest`."

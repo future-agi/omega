@@ -429,14 +429,6 @@ export function crawlPuller(options: MemoryCrawlOptions): MemoryCrawlPuller {
   };
 }
 
-/**
- * A transport over the platform's `fetch`, with the limits a crawler must have.
- *
- * Separate from the crawl so a caller can supply a proxied, authenticated or recorded transport
- * without this module knowing anything about it — and so the tests drive a real HTTP server through
- * the same adapter the product uses, rather than a stub that agrees with the crawler by
- * construction.
- */
 function isPrivateOrLoopbackIp(ip: string): boolean {
   const lower = ip.toLowerCase();
   if (
@@ -518,6 +510,14 @@ async function assertPublicCrawlUrl(rawUrl: string): Promise<URL> {
   return parsed;
 }
 
+/**
+ * A transport over the platform's `fetch`, with the limits a crawler must have.
+ *
+ * Separate from the crawl so a caller can supply a proxied, authenticated or recorded transport
+ * without this module knowing anything about it — and so the tests drive a real HTTP server through
+ * the same adapter the product uses, rather than a stub that agrees with the crawler by
+ * construction.
+ */
 export function httpCrawlFetch(
   init: {
     readonly userAgent?: string;

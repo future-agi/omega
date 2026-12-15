@@ -439,7 +439,7 @@ In the run above, the slugify engineer first asks to run `npm install slugify`. 
 
 <details><summary>Source</summary>
 
-With `fullAccess: false` the toolkit keeps each tool's own approval policy (`packages/core/src/agent-toolkit.ts:215-227`). `file_write` asks `on-risk` (`packages/core/src/personal-tools.ts:1007-1012`) and takes `risk: "high"` from the file tools' entry (`packages/core/src/personal-tools.ts:153-161`, `packages/core/src/personal-tools.ts:1321-1334`). `shell` is `risk: "high"` and `on-risk` (`packages/core/src/baseline-bash-tools.ts:228-241`). `file_list` and `file_read` do not ask (`packages/core/src/personal-tools.ts:475-479`, `packages/core/src/personal-tools.ts:586-590`). An `on-risk` call needs approval when its risk is at or above the threshold, `high` by default (`packages/core/src/runtime.ts:1791-1798`, `packages/core/src/runtime.ts:10896-10907`).
+With `fullAccess: false` the toolkit keeps each tool's own approval policy (`packages/core/src/agent-toolkit.ts:215-227`). `file_write` asks `on-risk` (`packages/core/src/personal-tools.ts:1007-1012`) and takes `risk: "high"` from the file tools' entry (`packages/core/src/personal-tools.ts:153-161`, `packages/core/src/personal-tools.ts:1321-1334`). `shell` is `risk: "high"` and `on-risk` (`packages/core/src/baseline-bash-tools.ts:228-241`). `file_list` and `file_read` do not ask (`packages/core/src/personal-tools.ts:475-479`, `packages/core/src/personal-tools.ts:586-590`). An `on-risk` call needs approval when its risk is at or above the threshold, `high` by default (`packages/core/src/runtime.ts:1791-1798`, `packages/core/src/runtime.ts:10923-10934`).
 
 </details>
 
@@ -494,7 +494,7 @@ export async function docsCrew(team: Team, workspace: string, model: ModelProvid
 
 <details><summary>Source</summary>
 
-Each round calls `decomposeParallel` with the last feedback (`packages/core/src/elastic-society.ts:271-278`). After a failed `verify`, the feedback is the verdict's reason followed by what it observed (`packages/core/src/elastic-society.ts:358-368`).
+Each round calls `decomposeParallel` with the last feedback (`packages/core/src/elastic-society.ts:280-287`). After a failed `verify`, the feedback is the verdict's reason followed by what it observed (`packages/core/src/elastic-society.ts:481-491`).
 
 </details>
 

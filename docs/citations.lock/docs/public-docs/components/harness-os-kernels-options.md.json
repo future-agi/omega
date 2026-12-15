@@ -81,8 +81,8 @@
       "packages/core/src/harness-os/sandbox-secrets/types.ts:73-79": [{ "text": "/** Why a requested key was NOT injected. Every path is default-deny with one of these codes. */", "sha": "69fc7a6caeb5" }],
       "packages/core/src/harness-os/sdk/process-stop.ts:143-153": [{ "text": "const unsubscribe = typeof kernel.onTransition === \"function\" ? kernel.onTransition(hear) : undefined;", "sha": "499e39697c1f" }],
       "packages/core/src/harness-os/sdk/process-stop.ts:171-182": [{ "text": "if (unsubscribe === undefined) {", "sha": "5122b71cc9c9" }],
-      "packages/core/src/harness-os/society/scheduler.ts:683-697": [{ "text": "events.push(", "sha": "45d248d195f8" }],
-      "packages/core/src/harness-os/society/scheduler.ts:91-97": [{ "text": "const n = this.items.length;", "sha": "4f656262fcf4" }],
+      "packages/core/src/harness-os/society/scheduler.ts:684-698": [{ "text": "events.push(", "sha": "45d248d195f8" }],
+      "packages/core/src/harness-os/society/scheduler.ts:92-98": [{ "text": "const n = this.items.length;", "sha": "4f656262fcf4" }],
       "packages/core/src/harness-os/society/types.ts:135-148": [{ "text": "export interface SocietySchedulerInput {", "sha": "5cd433219167" }],
       "packages/core/src/harness-os/society/types.ts:15-30": [{ "text": "", "sha": "fa7d17fd07f9" }],
       "packages/core/src/model-retry.ts:310-328": [{ "text": "export function isTransientModelError(err: unknown): boolean {", "sha": "11611eebf169" }]
