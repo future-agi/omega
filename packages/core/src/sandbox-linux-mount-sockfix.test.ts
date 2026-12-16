@@ -90,7 +90,7 @@ async function runScript(input: { readOnly?: string[]; hidden?: string[]; socket
 // Items 2 and 3: a census of every socket under /run, /var/run and /tmp, realpath'd and deduplicated
 // ---------------------------------------------------------------------------------------------------------------------
 describe.runIf(LINUX)("socket census: every S_ISSOCK path under the census roots is planned (item 3)", () => {
-  it("the census roots are /run, /var/run and /tmp", () => {
+  it("the census roots are /run, /var/run and /tmp (a plan with the private /tmp tmpfs skips /tmp)", () => {
     expect(mount.LINUX_MOUNT_SOCKET_CENSUS_ROOTS).toEqual(["/run", "/var/run", "/tmp"]);
   });
 
@@ -384,7 +384,7 @@ const liveEgress = liveMount && confinement.probeSandboxEgressNamespace().ok ===
 const runtimeAbstract = liveMount && (mount.hostLinuxAbstractRuntimeSocketRefusal as () => string | undefined)() !== undefined;
 const LIVE_NAMES = {
   runs: "live item 1: a confined command (network full, or none where a container runtime has an abstract socket) runs and exits 0, not 125",
-  hidden: "live items 1 and 3: a census socket is /dev/null's character device inside the namespace and connect() to it fails",
+  hidden: "live items 1 and 3: a host /tmp socket does not exist under the default private /tmp tmpfs, so stat and connect() fail with ENOENT",
   hardLink: "live item 2: a socket and a hard link to it are both unreachable inside (each real path is hidden, not deduped by inode)",
   hostSocket: "live item 7: no host socket under /run that the caller can reach outside is reachable inside",
   procRoot: "live item 7: a host socket is not reachable through /proc/<host pid>/root",
@@ -436,10 +436,12 @@ describe.skipIf(!liveMount)("live: socket hides, no undo, PID teardown and abstr
   it(LIVE_NAMES.hidden, async () => {
     const socketPath = await fixtureSocket();
     const { sandbox } = await liveSandbox();
-    const nul = spawnSync("/usr/bin/stat", ["-L", "-c", "%F %t:%T", "/dev/null"], { encoding: "utf8" }).stdout.trim();
+    // The fixture is under /tmp, which the default private tmpfs replaces (the census's /dev/null bind under "shared" is
+    // checked live in sandbox-linux-mount-scale.test.ts, in the same file as the 200,000-entry /tmp test so the two never overlap).
     const kind = await sandbox.run({ command: "/usr/bin/stat", args: ["-c", "%F %t:%T", socketPath] });
-    expect(kind.stdout.trim()).toBe(nul);
-    expect((await sandbox.run({ command: process.execPath, args: CONNECT(socketPath) })).stdout).toMatch(/^BLOCKED /u);
+    expect(kind.exitCode).not.toBe(0);
+    expect(kind.stderr).toMatch(/No such file or directory/u);
+    expect((await sandbox.run({ command: process.execPath, args: CONNECT(socketPath) })).stdout).toBe("BLOCKED ENOENT");
   });
 
   it(LIVE_NAMES.hardLink, async () => {

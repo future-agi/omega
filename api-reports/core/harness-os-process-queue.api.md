@@ -34,6 +34,9 @@ export const DEFAULT_TENANT_KEY = "__default__";
 export const DEFAULT_THROTTLE_RETRY_MS = 1000;
 
 // @public
+export const DEFAULT_WORK_QUEUE_POSTGRES_STATEMENT_TIMEOUT_MS = 10000;
+
+// @public
 export interface DeferWorkOptions extends WorkQueueTimeOptions {
     readonly retryInMs?: number;
 }
@@ -172,19 +175,34 @@ export interface WorkPressureSignal {
 export interface WorkQueue {
     close?(): void;
     complete(leaseId: string, options?: CompleteWorkOptions): WorkQueueItem;
+    completeAsync?(leaseId: string, options?: CompleteWorkOptions): Promise<WorkQueueItem>;
     defer(leaseId: string, reason: string, options?: DeferWorkOptions): WorkQueueItem;
+    deferAsync?(leaseId: string, reason: string, options?: DeferWorkOptions): Promise<WorkQueueItem>;
     enqueue(input: EnqueueWorkInput, options?: WorkQueueTimeOptions): EnqueueWorkResult;
+    enqueueAsync?(input: EnqueueWorkInput, options?: WorkQueueTimeOptions): Promise<EnqueueWorkResult>;
     expireLeases(options?: WorkQueueTimeOptions): readonly WorkQueueItem[];
     fail(leaseId: string, error: string, options?: FailWorkOptions): WorkQueueItem;
+    failAsync?(leaseId: string, error: string, options?: FailWorkOptions): Promise<WorkQueueItem>;
     get(id: string): WorkQueueItem | undefined;
     getLiveByIdempotencyKey(idempotencyKey: string, tenantId?: string): WorkQueueItem | undefined;
     lease(workerId: string, options?: WorkQueueLeaseOptions): LeasedWork | undefined;
+    leaseAsync?(workerId: string, options?: WorkQueueLeaseOptions): Promise<LeasedWork | undefined>;
     list(filter?: ListWorkFilter): readonly WorkQueueItem[];
     listDead(): readonly WorkQueueItem[];
     listEvents(): readonly WorkQueueEvent[];
     refresh(): void;
+    refreshAsync?(): Promise<void>;
     renewLease(leaseId: string, options?: WorkQueueTimeOptions): WorkQueueItem;
+    renewLeaseAsync?(leaseId: string, options?: WorkQueueTimeOptions): Promise<WorkQueueItem>;
     size(): number;
+}
+
+// @public
+export interface WorkQueueAppendIfCurrentResult {
+    // (undocumented)
+    readonly appended: boolean;
+    // (undocumented)
+    readonly missed: readonly WorkQueueEvent[];
 }
 
 // @public
@@ -197,7 +215,7 @@ export class WorkQueueError extends Error {
 }
 
 // @public
-export type WorkQueueErrorCode = "invalid_work_item" | "invalid_argument" | "unknown_lease" | "stale_lease" | "lease_expired" | "corrupt_event_log" | "lock_timeout" | "append_conflict";
+export type WorkQueueErrorCode = "invalid_work_item" | "invalid_argument" | "unknown_lease" | "stale_lease" | "lease_expired" | "corrupt_event_log" | "lock_timeout" | "append_conflict" | "statement_timeout";
 
 // @public
 export interface WorkQueueEvent {
@@ -218,9 +236,14 @@ export interface WorkQueueEvent {
 // @public
 export interface WorkQueueEventStore {
     append(event: WorkQueueEvent): void;
+    appendAsync?(event: WorkQueueEvent): Promise<void>;
+    appendIfCurrent?(afterSeq: number, event: WorkQueueEvent): WorkQueueAppendIfCurrentResult;
+    appendIfCurrentAsync?(afterSeq: number, event: WorkQueueEvent): Promise<WorkQueueAppendIfCurrentResult>;
     close?(): void;
     load(): readonly WorkQueueEvent[];
     loadAfter?(seq: number): readonly WorkQueueEvent[];
+    loadAfterAsync?(seq: number): Promise<readonly WorkQueueEvent[]>;
+    loadAsync?(): Promise<readonly WorkQueueEvent[]>;
 }
 
 // @public
@@ -292,6 +315,7 @@ export interface WorkQueuePostgresEventStoreOptions {
     readonly connectionString?: string;
     readonly psqlCommand?: string;
     readonly schema?: string;
+    readonly statementTimeoutMs?: number;
     readonly table?: string;
 }
 
@@ -301,6 +325,12 @@ export interface WorkQueuePostgresQueryClient {
     close?(): void;
     // (undocumented)
     query(sql: string, params?: readonly unknown[]): readonly Record<string, unknown>[];
+    // (undocumented)
+    queryAsync?(sql: string, params?: readonly unknown[]): Promise<readonly Record<string, unknown>[]>;
+    // (undocumented)
+    querySingleJson?(sql: string, params?: readonly unknown[]): string;
+    // (undocumented)
+    querySingleJsonAsync?(sql: string, params?: readonly unknown[]): Promise<string>;
 }
 
 // @public (undocumented)
@@ -316,6 +346,13 @@ export class WorkQueueStaleLeaseError extends WorkQueueError {
     constructor(leaseId: string, operation: string);
     // (undocumented)
     readonly leaseId: string;
+}
+
+// @public
+export class WorkQueueStatementTimeoutError extends WorkQueueError {
+    constructor(timeoutMs: number, message?: string);
+    // (undocumented)
+    readonly timeoutMs: number;
 }
 
 // @public

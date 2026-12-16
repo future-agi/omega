@@ -268,18 +268,37 @@ export interface WorkQueueOptions {
   readonly mintLeaseId?: () => string;
 }
 
+/** Result of an atomic single-round-trip catch-up-and-append check. */
+export interface WorkQueueAppendIfCurrentResult {
+  readonly appended: boolean;
+  readonly missed: readonly WorkQueueEvent[];
+}
+
 /** Durable append/load backend for already-formed work-queue events. */
 export interface WorkQueueEventStore {
   /** Every stored event, in append order; the queue rebuilds its state from them at start. */
   load(): readonly WorkQueueEvent[];
+  /** Non-blocking async variant of {@link load}. */
+  loadAsync?(): Promise<readonly WorkQueueEvent[]>;
   /**
    * Persist one event. A store shared by several writers must throw a `WorkQueueError` with code
    * `append_conflict` when another writer already stored an event with this sequence number; the queue
    * then catches up and retries (see `loadAfter`).
    */
   append(event: WorkQueueEvent): void;
+  /** Non-blocking async variant of {@link append}. */
+  appendAsync?(event: WorkQueueEvent): Promise<void>;
   /** Events with a sequence number above `seq`, in append order. Optional: the queue filters `load()` without it. */
   loadAfter?(seq: number): readonly WorkQueueEvent[];
+  /** Non-blocking async variant of {@link loadAfter}. */
+  loadAfterAsync?(seq: number): Promise<readonly WorkQueueEvent[]>;
+  /**
+   * Single-round-trip catch-up + insert: when any event with `seq > afterSeq` exists, returns
+   * `{ appended: false, missed }` without committing `event`; otherwise inserts `event` atomically.
+   */
+  appendIfCurrent?(afterSeq: number, event: WorkQueueEvent): WorkQueueAppendIfCurrentResult;
+  /** Non-blocking async single-round-trip catch-up + insert. */
+  appendIfCurrentAsync?(afterSeq: number, event: WorkQueueEvent): Promise<WorkQueueAppendIfCurrentResult>;
   /** Release the backend's resources. */
   close?(): void;
 }
@@ -331,6 +350,20 @@ export interface WorkQueue {
    * another writer. A no-op without an `eventStore`.
    */
   refresh(): void;
+  /** Non-blocking async variant of {@link enqueue}. */
+  enqueueAsync?(input: EnqueueWorkInput, options?: WorkQueueTimeOptions): Promise<EnqueueWorkResult>;
+  /** Non-blocking async variant of {@link lease}. */
+  leaseAsync?(workerId: string, options?: WorkQueueLeaseOptions): Promise<LeasedWork | undefined>;
+  /** Non-blocking async variant of {@link renewLease}. */
+  renewLeaseAsync?(leaseId: string, options?: WorkQueueTimeOptions): Promise<WorkQueueItem>;
+  /** Non-blocking async variant of {@link complete}. */
+  completeAsync?(leaseId: string, options?: CompleteWorkOptions): Promise<WorkQueueItem>;
+  /** Non-blocking async variant of {@link fail}. */
+  failAsync?(leaseId: string, error: string, options?: FailWorkOptions): Promise<WorkQueueItem>;
+  /** Non-blocking async variant of {@link defer}. */
+  deferAsync?(leaseId: string, reason: string, options?: DeferWorkOptions): Promise<WorkQueueItem>;
+  /** Non-blocking async variant of {@link refresh}. */
+  refreshAsync?(): Promise<void>;
   /** Release owned persistence resources. Idempotent when implemented by the backend. */
   close?(): void;
 }

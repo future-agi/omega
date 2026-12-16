@@ -1252,6 +1252,212 @@ export function listTrackedFiles(repositoryRoot) {
   }
 }
 
+
+const COOKBOOK_SOURCE_PATTERN = /^examples\/cookbook\/.+\.(?:[cm]?[jt]s|[cm]?tsx)$/i;
+const COOKBOOK_MARKDOWN_PATTERN = /^examples\/cookbook\/.*\.md$/i;
+const COOKBOOK_JS_FENCE_LANGS = new Set(["", "js", "mjs", "cjs", "ts", "mts", "cts", "jsx", "tsx"]);
+const COOKBOOK_RELATIVE_PACKAGE_PATTERN = /(?:^|[\\/])packages(?:[\\/]|$)/;
+const REGEX_PREV_KEYWORDS = new Set([
+  "return", "throw", "case", "await", "yield", "typeof", "delete", "void", "in", "of", "else", "do",
+]);
+
+/** Replace JS/TS line and block comments with spaces, preserving newlines and string contents. */
+function maskJsComments(source) {
+  const chars = [...source];
+  const out = new Array(chars.length);
+  let i = 0;
+  let lastWord = "";
+  let lastNonSpace = "";
+  const templateBraceDepths = [];
+
+  const updatePrevToken = (ch) => {
+    if (/\s/.test(ch)) return;
+    if (/[A-Za-z0-9_$]/.test(ch)) {
+      lastWord = /[A-Za-z0-9_$]/.test(lastNonSpace) ? `${lastWord}${ch}` : ch;
+    } else {
+      lastWord = "";
+    }
+    lastNonSpace = ch;
+  };
+
+  while (i < chars.length) {
+    const ch = chars[i];
+    const next = chars[i + 1];
+
+    if (ch === "/" && next === "/") {
+      while (i < chars.length && chars[i] !== "\n") {
+        out[i] = " ";
+        i += 1;
+      }
+      continue;
+    }
+
+    if (ch === "/" && next === "*") {
+      out[i] = " ";
+      out[i + 1] = " ";
+      i += 2;
+      while (i < chars.length && !(chars[i] === "*" && chars[i + 1] === "/")) {
+        out[i] = chars[i] === "\n" ? "\n" : " ";
+        i += 1;
+      }
+      if (i < chars.length) {
+        out[i] = " ";
+        out[i + 1] = " ";
+        i += 2;
+      }
+      continue;
+    }
+
+    if (ch === '"' || ch === "'") {
+      const quote = ch;
+      out[i] = quote;
+      i += 1;
+      while (i < chars.length) {
+        const c = chars[i];
+        out[i] = c;
+        i += 1;
+        if (c === "\\" && i < chars.length) {
+          out[i] = chars[i];
+          i += 1;
+        } else if (c === quote) {
+          break;
+        }
+      }
+      lastWord = "";
+      lastNonSpace = quote;
+      continue;
+    }
+
+    if (ch === "`" || (ch === "}" && templateBraceDepths.length > 0 && templateBraceDepths.at(-1) === 0)) {
+      if (ch === "`") out[i] = "`";
+      else {
+        templateBraceDepths.pop();
+        out[i] = "}";
+      }
+      i += 1;
+      while (i < chars.length) {
+        const c = chars[i];
+        out[i] = c;
+        i += 1;
+        if (c === "\\" && i < chars.length) {
+          out[i] = chars[i];
+          i += 1;
+        } else if (c === "$" && chars[i] === "{") {
+          out[i] = "{";
+          i += 1;
+          templateBraceDepths.push(0);
+          lastWord = "";
+          lastNonSpace = "{";
+          break;
+        } else if (c === "`") {
+          lastWord = "";
+          lastNonSpace = "`";
+          break;
+        }
+      }
+      continue;
+    }
+
+    if (ch === "/" && (lastNonSpace === "" || "([{;,:=!&|?~+-*%^<>/".includes(lastNonSpace) || REGEX_PREV_KEYWORDS.has(lastWord))) {
+      out[i] = "/";
+      i += 1;
+      let inClass = false;
+      while (i < chars.length) {
+        const c = chars[i];
+        out[i] = c;
+        i += 1;
+        if (c === "\\" && i < chars.length) {
+          out[i] = chars[i];
+          i += 1;
+        } else if (c === "[") {
+          inClass = true;
+        } else if (c === "]" && inClass) {
+          inClass = false;
+        } else if (c === "/" && !inClass) {
+          break;
+        } else if (c === "\n") {
+          break;
+        }
+      }
+      lastWord = "";
+      lastNonSpace = "/";
+      continue;
+    }
+
+    if (ch === "{" && templateBraceDepths.length > 0) {
+      templateBraceDepths[templateBraceDepths.length - 1] += 1;
+    } else if (ch === "}" && templateBraceDepths.length > 0) {
+      templateBraceDepths[templateBraceDepths.length - 1] -= 1;
+    }
+
+    out[i] = ch;
+    updatePrevToken(ch);
+    i += 1;
+  }
+  return out.join("");
+}
+
+/** Extract static import/export specifiers and dynamic import()/require() string specifiers from JS/TS source. */
+export function extractCookbookModuleSpecifiers(source) {
+  const masked = maskJsComments(String(source ?? ""));
+  const found = [];
+  const patterns = [
+    /(?:^|[;\n}])\s*(?:import|export)\s+[^;]*?\bfrom\s*["']([^"'\r\n]+)["']/g,
+    /(?:^|[;\n}])\s*import\s*["']([^"'\r\n]+)["']/g,
+    /(?<![.$\w])(?:import|require)\s*\(\s*["']([^"'\r\n]+)["']\s*(?:,|\))/g,
+  ];
+  for (const regex of patterns) {
+    regex.lastIndex = 0;
+    for (let match = regex.exec(masked); match; match = regex.exec(masked)) {
+      found.push({ specifier: match[1], offset: match.index + match[0].lastIndexOf(match[1]) });
+    }
+  }
+  return found.sort((a, b) => a.offset - b.offset);
+}
+
+/**
+ * Reject relative `packages/` module imports (e.g. `../../../packages/<pkg>/dist/...`) in cookbook files
+ * and Markdown code blocks so readers can copy recipe imports using published `@future-agi/omega-*` packages.
+ */
+export function classifyCookbookImports(repositoryPath, content) {
+  const path = normalizeRepositoryPath(repositoryPath);
+  const text = String(content ?? "");
+  const isSource = COOKBOOK_SOURCE_PATTERN.test(path);
+  const isMarkdown = COOKBOOK_MARKDOWN_PATTERN.test(path);
+  if (!isSource && !isMarkdown) return [];
+
+  const lineAt = lineLocator(text);
+  const violations = [];
+  const seen = new Set();
+  const checkCode = (code, baseOffset) => {
+    for (const { specifier, offset } of extractCookbookModuleSpecifiers(code)) {
+      if (!COOKBOOK_RELATIVE_PACKAGE_PATTERN.test(specifier)) continue;
+      const line = lineAt(baseOffset + offset);
+      if (seen.has(line)) continue;
+      seen.add(line);
+      violations.push(violation(
+        `${path}:${line}`,
+        "cookbook-relative-package-import",
+        `cookbook code imports relative package path "${specifier}"; use the published @future-agi/omega-* package name instead`,
+      ));
+    }
+  };
+
+  if (isSource) {
+    checkCode(text, 0);
+    return violations;
+  }
+
+  const fencePattern = /```([a-zA-Z0-9_-]*)[ \t]*\r?\n([\s\S]*?)```/g;
+  for (let match = fencePattern.exec(text); match; match = fencePattern.exec(text)) {
+    const lang = match[1].toLowerCase();
+    if (!COOKBOOK_JS_FENCE_LANGS.has(lang)) continue;
+    const headerLength = match[0].indexOf("\n") + 1;
+    checkCode(match[2], match.index + headerLength);
+  }
+  return violations;
+}
+
 export function checkRepositoryHygiene(repositoryRoot = process.cwd(), {
   publicProgramFiles = PUBLIC_PROGRAM_FILES,
   contentAllowlist = CONTENT_ALLOWLIST,
@@ -1272,6 +1478,7 @@ export function checkRepositoryHygiene(repositoryRoot = process.cwd(), {
       const text = readFileSync(absolutePath, "utf8");
       sourceViolations.push(...classifyMaintainedSourceContent(path, text));
       contentViolations.push(...classifyPublicContent(path, text, { allowlist: contentAllowlist, allowedHits }));
+      contentViolations.push(...classifyCookbookImports(path, text));
       if (path === "README.md") {
         const fences = text.match(/```[a-zA-Z0-9_-]*\r?\n[\s\S]*?```/g) ?? [];
         for (const fence of fences) {

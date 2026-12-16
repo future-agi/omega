@@ -52,6 +52,8 @@ export interface RuntimeModelRetryOptions {
   readonly random?: () => number;
   /** Optional sleep function (tests). */
   readonly sleep?: (ms: number) => Promise<void>;
+  /** Explicit opt-in to retry mid-stream transport cuts even after model output began. Default: `false`. */
+  readonly resendStreamCutAfterOutput?: boolean;
 }
 
 export interface ResolvedRuntimeModelRetryPolicy {
@@ -62,6 +64,7 @@ export interface ResolvedRuntimeModelRetryPolicy {
   readonly jitter: "full" | "none";
   readonly random: () => number;
   readonly sleep: (ms: number) => Promise<void>;
+  readonly resendStreamCutAfterOutput: boolean;
 }
 
 const ABORT_CODES = new Set(["ABORT_ERR", "ERR_ABORTED", "UND_ERR_ABORTED"]);
@@ -224,7 +227,8 @@ export function resolveRuntimeModelRetryOptions(
       maxDelayMs: DEFAULT_RUNTIME_MODEL_RETRY_MAX_DELAY_MS,
       jitter: "full",
       random: Math.random,
-      sleep: defaultSleep
+      sleep: defaultSleep,
+      resendStreamCutAfterOutput: false
     };
   }
   const obj = typeof option === "object" && option !== null ? option : undefined;
@@ -249,6 +253,10 @@ export function resolveRuntimeModelRetryOptions(
   if (rawMaxDelay !== undefined && (typeof rawMaxDelay !== "number" || !Number.isFinite(rawMaxDelay) || rawMaxDelay < 0)) {
     throw new RangeError(`modelRetry.maxDelayMs must be a non-negative finite number, got ${String(rawMaxDelay)}.`);
   }
+  const rawResendAfterOutput = obj !== undefined ? ownField(obj, "resendStreamCutAfterOutput") : undefined;
+  if (rawResendAfterOutput !== undefined && typeof rawResendAfterOutput !== "boolean") {
+    throw new TypeError("modelRetry.resendStreamCutAfterOutput must be a boolean.");
+  }
   const rawJitter = obj !== undefined ? ownField(obj, "jitter") : undefined;
   if (rawJitter !== undefined && rawJitter !== "full" && rawJitter !== "none") {
     throw new TypeError('modelRetry.jitter must be "full" or "none".');
@@ -262,7 +270,8 @@ export function resolveRuntimeModelRetryOptions(
     maxDelayMs,
     jitter: rawJitter ?? "full",
     random: obj !== undefined && typeof ownField(obj, "random") === "function" ? (ownField(obj, "random") as () => number) : Math.random,
-    sleep: obj !== undefined && typeof ownField(obj, "sleep") === "function" ? (ownField(obj, "sleep") as (ms: number) => Promise<void>) : defaultSleep
+    sleep: obj !== undefined && typeof ownField(obj, "sleep") === "function" ? (ownField(obj, "sleep") as (ms: number) => Promise<void>) : defaultSleep,
+    resendStreamCutAfterOutput: rawResendAfterOutput === true
   };
 }
 
@@ -313,7 +322,7 @@ export async function retryTransientModelCall<T>(
   options: {
     readonly policy: ResolvedRuntimeModelRetryPolicy;
     readonly signal?: AbortSignal | undefined;
-    readonly canRetryError?: () => boolean;
+    readonly canRetryError?: (error: unknown) => boolean;
     readonly onRetry?: (info: { readonly attempt: number; readonly errorClass: TransientModelErrorClass; readonly delayMs: number }) => Promise<void> | void;
   }
 ): Promise<T> {
@@ -330,7 +339,7 @@ export async function retryTransientModelCall<T>(
       const dispatched = modelRequestDispatchState(error);
       if (dispatched === true || dispatched === "unknown") throw error;
       if (isModelTransportRetriesExhausted(error)) throw error;
-      if (canRetryError !== undefined && !canRetryError()) throw error;
+      if (canRetryError !== undefined && !canRetryError(error)) throw error;
       const errorClass = transientModelErrorClass(error);
       if (errorClass === undefined) throw error;
       const cap = modelRetryDelayMs(retries, policy.baseDelayMs, policy.maxDelayMs);

@@ -81,7 +81,7 @@ The agent makes two model calls, one per platform message, and refuses a third. 
 <!-- include: examples/cookbook/63-slack-and-whatsapp-handlers/index.mjs#L18-L40 -->
 ```js
 import { createServer } from "node:http";
-import { runAgent } from "@omega/core";
+import { runAgent } from "@future-agi/omega-core";
 import {
   createGatewayRunner,
   createGatewayWebhookRegistry,
@@ -100,9 +100,9 @@ import {
   WHATSAPP_PLATFORM,
   WHATSAPP_SIGNATURE_HEADER,
   whatsAppChallenge
-} from "../../../packages/gateway/dist/index.js";
+} from "@future-agi/omega-gateway";
 import { isMain } from "../_shared/fixtures.mjs";
-import { liveOrScripted } from "@omega/core/testing";
+import { liveOrScripted } from "@future-agi/omega-core/testing";
 ```
 
 </details>
@@ -130,7 +130,7 @@ export function createOnCallBrain({ model = createModel() } = {}) {
 }
 ```
 
-Each message is one `runAgent` call. The instructions name the platform, so the agent can keep to what that platform renders. The gateway's session key (`slack:dm:D0DEMO`, `whatsapp:dm:15551234567`) becomes the run's `sessionId`. The recipe uses the checkout's built `dist/`; the library is also published as `@future-agi/omega-gateway`.
+Each message is one `runAgent` call. The instructions name the platform, so the agent can keep to what that platform renders. The gateway's session key (`slack:dm:D0DEMO`, `whatsapp:dm:15551234567`) becomes the run's `sessionId`. The recipe imports the webhook adapters directly from `@future-agi/omega-gateway`.
 
 ### 2. One registry, two platforms
 

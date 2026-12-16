@@ -260,4 +260,14 @@ describe("omega experiment run CLI", () => {
     expect(c.get()).toContain("beta");
     expect(c.get()).toContain("RETAIN PROPOSAL");
   });
+
+  it("help states local run target vs remote Omega server and fagi experiments", async () => {
+    const c = cap();
+    const code = await experimentCommand(["--help"], c.io);
+    expect(code).toBe(0);
+    expect(c.get()).toContain("Target service: `omega experiment run` executes locally");
+    expect(c.get()).toContain("target an Omega server");
+    expect(c.get()).toContain("fagi experiments");
+    expect(c.get()).toContain("FI_API_KEY");
+  });
 });

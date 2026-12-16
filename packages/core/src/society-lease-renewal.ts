@@ -21,15 +21,30 @@ export function startSocietyLeaseRenewal(
     if (timer !== undefined) clearTimeout(timer);
     timer = undefined;
   };
+  const failRenewal = (error: unknown): void => {
+    if (stopped) return;
+    stop();
+    try { onLost(error); } finally { resolveLost(); }
+  };
   const schedule = () => {
     timer = setTimeout(() => {
       timer = undefined;
       if (stopped) return;
+      if (queue.renewLeaseAsync !== undefined) {
+        void queue.renewLeaseAsync(leaseId).then(
+          () => {
+            if (!stopped) schedule();
+          },
+          (error: unknown) => {
+            failRenewal(error);
+          }
+        );
+        return;
+      }
       try {
         queue.renewLease(leaseId);
       } catch (error) {
-        stop();
-        try { onLost(error); } finally { resolveLost(); }
+        failRenewal(error);
         return;
       }
       schedule();

@@ -3,7 +3,7 @@
 
 Demonstrates: [Benchmark your agent](../../../docs/public-docs/how-to/production/benchmark-your-agent.md) · [Benchmarking](../../../docs/public-docs/production/benchmarking.md) · [Read a pass rate next to its floor](../../../docs/public-docs/production/benchmarking.md#read-a-pass-rate-next-to-its-floor) · [Scores and reports](../../../docs/public-docs/production/benchmarking.md#scores-and-reports)
 
-You benchmark an Omega agent on the seven-task smoke bench from `@omega/agent-harness`, next to three agents that do no work at all. Your agent passes only if it beats the best of them.
+You benchmark an Omega agent on the seven-task smoke bench from `@future-agi/omega-agent-harness`, next to three agents that do no work at all. Your agent passes only if it beats the best of them.
 
 To the bench, an agent is one function: a task in, an evidence-backed result out. Four agents run the bench:
 
@@ -306,7 +306,7 @@ export async function benchAll({ root = tempDir("omega-cookbook-60-"), taskIds }
 > - `agent-harness bench run` exits 0 whatever the score. To gate CI on it, read `rollup.passRate` from `scorecard.json`.
 > - Without `--model`, `agent-harness run` and `bench run` use `vertex:gemini-3.5-flash`, which bills your Google Cloud project when credentials are found. Pass `--model echo` for an offline run.
 > - `agent-harness bench list` shows `smoke`, `tb2`, `coding-local` and `toolcall` as wired. `tb2` needs Docker and the Terminal-Bench 2 task set (`OMEGA_TB2_DIR`); this recipe does not run it.
-> - `@omega/agent-harness` is not linked at the repository root. Recipes import it by relative path from `packages/agent-harness/dist/index.js`, and its CLI is `node packages/agent-harness/dist/cli.js`.
+> - `@future-agi/omega-agent-harness` is linked at the repository root so recipes import it by package name, and its CLI in a checkout is `node packages/agent-harness/dist/cli.js`.
 
 <details><summary>Source</summary>
 

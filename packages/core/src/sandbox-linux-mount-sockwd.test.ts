@@ -80,6 +80,8 @@ async function riskyFixture(): Promise<{ dir: string; socketPath: string; gid: n
   const socketPath = path.join(dir, "docker.sock");
   await listen(socketPath);
   await chmod(socketPath, 0o660);
+  process.env.SSH_AUTH_SOCK = socketPath;
+  envNames.push("SSH_AUTH_SOCK");
   return { dir, socketPath, gid: statSync(socketPath).gid };
 }
 /**
@@ -497,6 +499,8 @@ describe.runIf(LINUX)("the group-reachable seam is unreachable from env, CLI and
 
   it("a sandbox policy key named like the seam changes nothing (config)", async () => {
     const socketPath = await ownSocket();
+    process.env.SSH_AUTH_SOCK = socketPath;
+    envNames.push("SSH_AUTH_SOCK");
     (mount.setLinuxMountProbeForTests as (probe: unknown) => void)(FAKE_TOOLS);
     setGroupProbe({ helpers: false, gids: [statSync(socketPath).gid], uid: MY_UID });
     const policy = { mode: "local", root: await workspace(), confineShell: "auto", groupReachableSockets: [socketPath], setLinuxMountGroupReachableSocketsForTests: [socketPath], linuxMountGroupReachableSockets: [socketPath], socketWatcherFactory: () => ({ close() {} }) } as unknown as LocalSandboxPolicy;
@@ -554,7 +558,7 @@ const runtimeAbstract = liveMount && (mount.hostLinuxAbstractRuntimeSocketRefusa
 const realGroupProbe = liveMount ? (mount.probeLinuxGroupIsolation as () => Probe)() : undefined;
 function riskyHostSocket(): string | undefined {
   if (realGroupProbe === undefined || realGroupProbe.helpers) return undefined;
-  const found = spawnSync("/usr/bin/find", ["/run", "/var/run", "/tmp", "-type", "s"], { encoding: "utf8", timeout: 20_000 }).stdout.split("\n").filter(Boolean);
+  const found = spawnSync("/usr/bin/find", ["/run", "/var/run", "-type", "s"], { encoding: "utf8", timeout: 20_000 }).stdout.split("\n").filter(Boolean);
   return found.find((socketPath) => {
     try {
       const info = statSync(socketPath);

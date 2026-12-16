@@ -86,7 +86,7 @@ export function writeManifest(project, { args = [WORKER], file = "worker.manifes
 }
 ```
 
-`createOmegaCodeWorkerAdapterManifest`, from `@omega/code-worker-adapter`, builds an `omega-delegated-worker-adapter-manifest/v0` document. It fills in `runtimeKind: "code_worker"`, `single_command` mode, the task on stdin and the role `implementer`. It also adds the three evidence protocols every code-worker lane must produce: a delegated-work session, a supervisor-pool receipt and that receipt's eval. The manifest gets an `adapterId` and a content-derived `fingerprint`. The package is not linked at the repository root, so the recipe imports it from `packages/code-worker-adapter/dist/index.js`.
+`createOmegaCodeWorkerAdapterManifest`, from `@future-agi/omega-code-worker-adapter`, builds an `omega-delegated-worker-adapter-manifest/v0` document. It fills in `runtimeKind: "code_worker"`, `single_command` mode, the task on stdin and the role `implementer`. It also adds the three evidence protocols every code-worker lane must produce: a delegated-work session, a supervisor-pool receipt and that receipt's eval. The manifest gets an `adapterId` and a content-derived `fingerprint`. The recipe imports `@future-agi/omega-code-worker-adapter` directly by package name.
 
 <details><summary>Source</summary>
 

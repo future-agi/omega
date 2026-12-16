@@ -8,6 +8,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { chatCompletionsModel, modelRouter, runAgent, tool } from "./framework.js";
 import { createProviderFailover } from "./harness-os/device/failover.js";
 import { createRetryingModelProvider, isModelTransportFinal, type ModelRetryOptions } from "./model-retry.js";
+import { ModelStreamInterruptedError } from "./model-stream-integrity.js";
 import { createSpendBudgetedModelProvider, createSpendBudgetLedger, type OmegaSpendLedgerEvent } from "./spend-budget.js";
 import { InMemoryTraceSink } from "./tracing.js";
 import type { ModelProvider, ModelRequest, ModelStreamEvent } from "./types.js";
@@ -157,7 +158,8 @@ describe("stream-cut resend: up to 3 resends per call chain (OME-1237 fi-sec con
     const transport = scripted(cut(heartbeat, reset), cut(frame({ role: "assistant", content: "par" }), reset), sse(okStream));
     const log = newLog();
     const { error } = await drain(retrying(chat(transport.fetch), log).stream!(request));
-    expect(error).toBeInstanceOf(TypeError);
+    expect(error).toBeInstanceOf(ModelStreamInterruptedError);
+    expect((error as Error).cause).toBeInstanceOf(TypeError);
     expect(isModelTransportFinal(error)).toBe(true);
     expect(transport.sent()).toBe(2);
     expect(log.cuts).toBe(1);
@@ -167,7 +169,8 @@ describe("stream-cut resend: up to 3 resends per call chain (OME-1237 fi-sec con
     const transport = scripted(cut(heartbeat, reset), cut(""), cut(frame({ role: "assistant", content: "par" }), reset), sse(okStream));
     const log = newLog();
     const { error } = await drain(retrying(chat(transport.fetch), log).stream!(request));
-    expect(error).toBeInstanceOf(TypeError);
+    expect(error).toBeInstanceOf(ModelStreamInterruptedError);
+    expect((error as Error).cause).toBeInstanceOf(TypeError);
     expect(isModelTransportFinal(error)).toBe(true);
     expect(transport.sent()).toBe(3);
     expect(log.cuts).toBe(2);

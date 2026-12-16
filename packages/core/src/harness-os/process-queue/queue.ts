@@ -45,6 +45,7 @@ import type {
   LeasedWork,
   ListWorkFilter,
   WorkQueue,
+  WorkQueueAppendIfCurrentResult,
   WorkQueueItem,
   WorkQueueLeaseOptions,
   WorkQueueItemPriority,
@@ -267,16 +268,25 @@ export function createWorkQueue(options: WorkQueueOptions = {}): WorkQueue {
     return windowed;
   }
 
-  /** Append (durably first), then apply to memory, in that order - see LOG BEFORE MEMORY. */
-  function record(
+  class CaughtUpRetrySignal extends Error {
+    constructor() {
+      super("caught_up_retry");
+    }
+  }
+
+  const pendingWrites: WorkQueueEvent[] = [];
+  let bufferingWrites = false;
+
+  function buildEvent(
+    seq: number,
     type: WorkQueueEventType,
     item: WorkQueueItem,
     at: number,
     extra: { workerId?: string; leaseId?: string; error?: string; reason?: string } = {}
-  ): void {
-    const event: WorkQueueEvent = {
+  ): WorkQueueEvent {
+    return {
       protocol: OMEGA_WORK_QUEUE_EVENT_PROTOCOL,
-      seq: nextSeq,
+      seq,
       type,
       at,
       itemId: item.id,
@@ -286,18 +296,48 @@ export function createWorkQueue(options: WorkQueueOptions = {}): WorkQueue {
       ...(extra.error !== undefined ? { error: extra.error } : {}),
       ...(extra.reason !== undefined ? { reason: extra.reason } : {})
     };
+  }
+
+  function applyLocalFileStat(): void {
+    if (filePath === undefined) return;
+    try {
+      const st = statSync(filePath, { bigint: true });
+      lastFileIno = st.ino;
+      lastFileOffset = Number(st.size);
+    } catch {
+      // Fallback to full check on next refresh.
+    }
+  }
+
+  /** Append (durably first), then apply to memory, in that order - see LOG BEFORE MEMORY. */
+  function record(
+    type: WorkQueueEventType,
+    item: WorkQueueItem,
+    at: number,
+    extra: { workerId?: string; leaseId?: string; error?: string; reason?: string } = {}
+  ): void {
+    const event = buildEvent(nextSeq + (bufferingWrites ? pendingWrites.length : 0), type, item, at, extra);
+    if (bufferingWrites) {
+      // Single-mutation async buffer: validate & compute all state deltas, persist via async store, then commit to memory.
+      pendingWrites.push(event);
+      return;
+    }
     if (eventStore !== undefined) {
-      eventStore.append(event);
-    } else if (filePath !== undefined) {
-      // Both tail inspection and append run under the existing mutation lock.
-      appendJsonlSync(filePath, event, { durable: durableAppends, separateUnterminatedTail: true });
-      try {
-        const st = statSync(filePath, { bigint: true });
-        lastFileIno = st.ino;
-        lastFileOffset = Number(st.size);
-      } catch {
-        // Fallback to full check on next refresh.
+      if (eventStore.appendIfCurrent !== undefined) {
+        const res = eventStore.appendIfCurrent(nextSeq - 1, event);
+        if (!res.appended) {
+          if (res.missed.length > 0) {
+            ingest(res.missed);
+            throw new CaughtUpRetrySignal();
+          }
+          throw new WorkQueueError("append_conflict", `Work-queue event ${event.seq} was already stored by another writer.`, { seq: event.seq });
+        }
+      } else {
+        eventStore.append(event);
       }
+    } else if (filePath !== undefined) {
+      appendJsonlSync(filePath, event, { durable: durableAppends, separateUnterminatedTail: true });
+      applyLocalFileStat();
     }
     applyEvent(event);
     events.push(event);
@@ -314,8 +354,99 @@ export function createWorkQueue(options: WorkQueueOptions = {}): WorkQueue {
       try {
         return mutation();
       } catch (error) {
+        if (error instanceof CaughtUpRetrySignal) {
+          if (attempt >= MAX_APPEND_RETRIES) {
+            throw new WorkQueueError("append_conflict", "Work-queue append conflicted repeatedly after catch-up.");
+          }
+          continue;
+        }
         if (eventStore === undefined || !(error instanceof WorkQueueError) || error.code !== "append_conflict" || attempt >= MAX_APPEND_RETRIES) throw error;
         refresh();
+      }
+    }
+  }
+
+  async function refreshAsyncImpl(): Promise<void> {
+    if (eventStore !== undefined) {
+      const loaded = eventStore.loadAfterAsync !== undefined
+        ? await eventStore.loadAfterAsync(nextSeq - 1)
+        : eventStore.loadAfter !== undefined
+          ? eventStore.loadAfter(nextSeq - 1)
+          : eventStore.loadAsync !== undefined
+            ? await eventStore.loadAsync()
+            : eventStore.load();
+      ingest(loaded);
+    } else if (filePath !== undefined) {
+      refreshFileIncremental(filePath);
+    }
+  }
+
+  let asyncChain: Promise<unknown> = Promise.resolve();
+  function serializeAsync<T>(fn: () => Promise<T>): Promise<T> {
+    const run = asyncChain.then(fn, fn);
+    asyncChain = run.catch(() => undefined);
+    return run;
+  }
+
+  async function sharedLogAsync<T>(mutation: () => T): Promise<T> {
+    for (let attempt = 1; ; attempt += 1) {
+      pendingWrites.length = 0;
+      bufferingWrites = true;
+      let outcome: T;
+      try {
+        outcome = mutation();
+      } finally {
+        bufferingWrites = false;
+      }
+      const batch = pendingWrites.splice(0, pendingWrites.length);
+      if (batch.length === 0) {
+        return outcome;
+      }
+      try {
+        if (eventStore !== undefined) {
+          for (const event of batch) {
+            if (eventStore.appendIfCurrentAsync !== undefined) {
+              const res: WorkQueueAppendIfCurrentResult = await eventStore.appendIfCurrentAsync(nextSeq - 1, event);
+              if (!res.appended) {
+                if (res.missed.length > 0) {
+                  ingest(res.missed);
+                  throw new CaughtUpRetrySignal();
+                }
+                throw new WorkQueueError("append_conflict", `Work-queue event ${event.seq} was already stored by another writer.`, { seq: event.seq });
+              }
+            } else if (eventStore.appendAsync !== undefined) {
+              await eventStore.appendAsync(event);
+            } else {
+              eventStore.append(event);
+            }
+            applyEvent(event);
+            events.push(event);
+            nextSeq += 1;
+          }
+        } else {
+          for (const event of batch) {
+            if (filePath !== undefined) {
+              appendJsonlSync(filePath, event, { durable: durableAppends, separateUnterminatedTail: true });
+              applyLocalFileStat();
+            }
+            applyEvent(event);
+            events.push(event);
+            nextSeq += 1;
+          }
+        }
+        return outcome;
+      } catch (error) {
+        if (error instanceof CaughtUpRetrySignal) {
+          if (attempt >= MAX_APPEND_RETRIES) {
+            throw new WorkQueueError("append_conflict", "Work-queue append conflicted repeatedly after catch-up.");
+          }
+          continue;
+        }
+        if (eventStore !== undefined && error instanceof WorkQueueError && error.code === "append_conflict" && attempt < MAX_APPEND_RETRIES) {
+          await refreshAsyncImpl();
+          continue;
+        }
+        throw error;
       }
     }
   }
@@ -612,6 +743,62 @@ export function createWorkQueue(options: WorkQueueOptions = {}): WorkQueue {
     },
 
     refresh,
+
+    enqueueAsync(input: EnqueueWorkInput, timeOptions?: WorkQueueTimeOptions): Promise<EnqueueWorkResult> {
+      return serializeAsync(() => sharedLogAsync(() => {
+        validateEnqueueInput(input);
+        const at = atOf(timeOptions);
+        const liveId = liveByKey.get(dedupScopeKey(input.idempotencyKey, ownField(input, "tenantId")));
+        if (liveId !== undefined) {
+          const existing = items.get(liveId);
+          if (existing !== undefined) return { item: existing, deduped: true };
+        }
+        const id = mintItemId();
+        if (items.has(id)) {
+          throw new WorkQueueError("invalid_argument", `mintItemId produced a duplicate item id: ${id}.`, { id });
+        }
+        const item: WorkQueueItem = {
+          id,
+          idempotencyKey: input.idempotencyKey,
+          kind: input.kind,
+          payload: input.payload,
+          priority: input.priority ?? "normal",
+          state: "queued",
+          attempts: 0,
+          maxAttempts: input.maxAttempts ?? DEFAULT_MAX_ATTEMPTS,
+          enqueueAt: at,
+          ...(ownField(input, "processId") !== undefined ? { processId: ownField(input, "processId")! } : {}),
+          ...(ownField(input, "tenantId") !== undefined ? { tenantId: ownField(input, "tenantId")! } : {}),
+          ...(input.notBefore !== undefined ? { notBefore: input.notBefore } : {})
+        };
+        record("enqueued", item, at);
+        return { item, deduped: false };
+      }));
+    },
+
+    leaseAsync(workerId: string, leaseOptions?: WorkQueueLeaseOptions): Promise<LeasedWork | undefined> {
+      return serializeAsync(() => sharedLogAsync(() => queue.lease(workerId, leaseOptions)));
+    },
+
+    renewLeaseAsync(leaseId: string, timeOptions?: WorkQueueTimeOptions): Promise<WorkQueueItem> {
+      return serializeAsync(() => sharedLogAsync(() => queue.renewLease(leaseId, timeOptions)));
+    },
+
+    completeAsync(leaseId: string, timeOptions?: CompleteWorkOptions): Promise<WorkQueueItem> {
+      return serializeAsync(() => sharedLogAsync(() => queue.complete(leaseId, timeOptions)));
+    },
+
+    failAsync(leaseId: string, error: string, failOptions?: FailWorkOptions): Promise<WorkQueueItem> {
+      return serializeAsync(() => sharedLogAsync(() => queue.fail(leaseId, error, failOptions)));
+    },
+
+    deferAsync(leaseId: string, reason: string, deferOptions?: DeferWorkOptions): Promise<WorkQueueItem> {
+      return serializeAsync(() => sharedLogAsync(() => queue.defer(leaseId, reason, deferOptions)));
+    },
+
+    refreshAsync(): Promise<void> {
+      return serializeAsync(() => refreshAsyncImpl());
+    },
 
     close(): void {
       eventStore?.close?.();

@@ -27961,6 +27961,9 @@ export const DEFAULT_SOCIETY_WORKER_MAX_WALL_CLOCK_MS: number;
 export const DEFAULT_TENANT_KEY = "__default__";
 
 // @public
+export const DEFAULT_TENANT_LEASE_POSTGRES_STATEMENT_TIMEOUT_MS = 10000;
+
+// @public
 export const DEFAULT_TENANT_LEASE_RENEW_MS = 10000;
 
 // @public
@@ -27992,6 +27995,9 @@ export const DEFAULT_VERTEX_EMBEDDING_MODEL: "text-embedding-004";
 
 // @public
 export const DEFAULT_VERTEX_EMBEDDING_TASK_TYPES: VertexEmbeddingTaskTypes;
+
+// @public
+export const DEFAULT_WORK_QUEUE_POSTGRES_STATEMENT_TIMEOUT_MS = 10000;
 
 // @public
 export const DEFAULT_WORKFLOW_RUN_CLAIM_LEASE_MS = 300000;
@@ -39328,6 +39334,8 @@ export interface HarnessOsWorkQueuePostgresOptions {
     // (undocumented)
     readonly schema?: string;
     // (undocumented)
+    readonly statementTimeoutMs?: number;
+    // (undocumented)
     readonly table?: string;
 }
 
@@ -42755,6 +42763,9 @@ export function isSocietySchedulerError(value: unknown): value is SocietySchedul
 
 // @public
 export function isStreamingModelProvider(provider: ModelProvider): provider is StreamingModelProvider;
+
+// @public
+export function isStreamTransportCutError(error: unknown): boolean;
 
 // @public
 export function isStructurallyEmpty(content: JsonValue): boolean;
@@ -51860,6 +51871,11 @@ export interface ModelRetryOptions {
 }
 
 // @public (undocumented)
+export interface ModelRetryOptions {
+    readonly resendStreamCutAfterOutput?: boolean;
+}
+
+// @public (undocumented)
 export type ModelRole = "execution" | "planning" | "review" | "summarize" | "title" | "embed" | "vision" | "cheap";
 
 // @public
@@ -52923,12 +52939,23 @@ export interface ModelStreamForwardSource {
 }
 
 // @public
+export interface ModelStreamInterruptedDetails {
+    readonly bytesReceived?: number;
+    readonly cause?: unknown;
+    readonly eventsReceived?: number;
+    readonly transportCut?: boolean;
+}
+
+// @public (undocumented)
 export class ModelStreamInterruptedError extends Error {
-    constructor(providerId: string, api: string, expected: string, message?: string);
+    constructor(providerId: string, api: string, expected: string, message?: string, details?: ModelStreamInterruptedDetails);
     readonly api: string;
+    readonly bytesReceived?: number;
     readonly code: "MODEL_STREAM_INTERRUPTED";
+    readonly eventsReceived?: number;
     readonly expected: string;
     readonly providerId: string;
+    readonly transportCut?: boolean;
 }
 
 // @public
@@ -76565,8 +76592,8 @@ export type ReadOnlySqlCheck = {
 // @public
 export function readPromotionRollbackMarker(decision: PromotionDecision): PromotionRollbackMarker | undefined;
 
-// @public
-export function readServerSentEventData(body: ReadableStream<Uint8Array>, signal?: AbortSignal): AsyncIterable<string>;
+// @public (undocumented)
+export function readServerSentEventData(body: ReadableStream<Uint8Array>, signal?: AbortSignal, context?: SseStreamContext): AsyncIterable<string>;
 
 // @public
 export function readSocietyLedger(ledgerPath: string): readonly SocietyEvent[];
@@ -84171,6 +84198,7 @@ export interface RuntimeModelRetryOptions {
     readonly maxDelayMs?: number;
     readonly maxRetries?: number;
     readonly random?: () => number;
+    readonly resendStreamCutAfterOutput?: boolean;
     readonly sleep?: (ms: number) => Promise<void>;
 }
 
@@ -90428,6 +90456,17 @@ export type SocietyExecutorAskMember = (memberId: string, question: string, cont
 // @public
 export function societyExecutorAskNote(context: SocietyExecutorAskContext, offered: boolean, notOfferedWhy?: string): string;
 
+// @public (undocumented)
+export interface SocietyFiles {
+    // (undocumented)
+    readonly ledgerPath: string;
+    // (undocumented)
+    readonly snapshotPath: string;
+}
+
+// @public
+export function societyFiles(rootDir: string, societyId: string): SocietyFiles;
+
 // @public
 export function societyFitness(society: Society, roundOutcomes: readonly MemberRoundOutcome[], priorFitness?: number): SocietyFitnessReport;
 
@@ -93928,6 +93967,16 @@ export interface SqlToolsOptions {
 }
 
 // @public
+export interface SseStreamContext {
+    // (undocumented)
+    readonly api: string;
+    // (undocumented)
+    readonly expected?: string;
+    // (undocumented)
+    readonly providerId: string;
+}
+
+// @public
 export function stableKeyHash(input: string): string;
 
 // @public (undocumented)
@@ -97249,7 +97298,7 @@ export class TenantLeaseError extends Error {
 }
 
 // @public
-export type TenantLeaseErrorCode = "invalid_options" | "invalid_id" | "lease_held" | "not_holder" | "fenced_out" | "corrupt_state" | "sqlite_unavailable" | "store_unavailable";
+export type TenantLeaseErrorCode = "invalid_options" | "invalid_id" | "lease_held" | "not_holder" | "fenced_out" | "corrupt_state" | "sqlite_unavailable" | "store_unavailable" | "statement_timeout";
 
 // @public
 export function tenantLeaseIdentifier(value: string, field: string): string;
@@ -97277,6 +97326,10 @@ export interface TenantLeaseManager {
         readonly renewed: readonly string[];
         readonly lost: readonly string[];
     };
+    renewAllAsync?(): Promise<{
+        readonly renewed: readonly string[];
+        readonly lost: readonly string[];
+    }>;
     startHeartbeat(): void;
     stopHeartbeat(): void;
     tryAcquire(tenantId: string): HeldTenantLease | undefined;
@@ -97294,12 +97347,14 @@ export interface TenantLeaseManagerOptions {
     readonly ttlMs?: number;
 }
 
-// @public
+// @public (undocumented)
 export interface TenantLeasePostgresQueryClient {
     // (undocumented)
     close?(): void;
     // (undocumented)
     query(sql: string, params?: readonly unknown[]): readonly Record<string, unknown>[];
+    // (undocumented)
+    queryAsync?(sql: string, params?: readonly unknown[]): Promise<readonly Record<string, unknown>[]>;
 }
 
 // @public (undocumented)
@@ -97308,6 +97363,7 @@ export interface TenantLeasePostgresStoreOptions {
     readonly connectionString?: string;
     readonly psqlCommand?: string;
     readonly schema?: string;
+    readonly statementTimeoutMs?: number;
     readonly tablePrefix?: string;
 }
 
@@ -97365,6 +97421,7 @@ export interface TenantLeaseStore {
     readFenced(tenantId: string, afterSeq?: number): readonly FencedJournalEntry[];
     release(input: TenantLeaseReleaseInput): void;
     renew(input: TenantLeaseRenewInput): TenantLeaseRecord | undefined;
+    renewAsync?(input: TenantLeaseRenewInput): Promise<TenantLeaseRecord | undefined>;
     readonly supportsMultiWriter: boolean;
 }
 
@@ -106022,19 +106079,34 @@ export interface WorkPressureSignal {
 export interface WorkQueue {
     close?(): void;
     complete(leaseId: string, options?: CompleteWorkOptions): WorkQueueItem;
+    completeAsync?(leaseId: string, options?: CompleteWorkOptions): Promise<WorkQueueItem>;
     defer(leaseId: string, reason: string, options?: DeferWorkOptions): WorkQueueItem;
+    deferAsync?(leaseId: string, reason: string, options?: DeferWorkOptions): Promise<WorkQueueItem>;
     enqueue(input: EnqueueWorkInput, options?: WorkQueueTimeOptions): EnqueueWorkResult;
+    enqueueAsync?(input: EnqueueWorkInput, options?: WorkQueueTimeOptions): Promise<EnqueueWorkResult>;
     expireLeases(options?: WorkQueueTimeOptions): readonly WorkQueueItem[];
     fail(leaseId: string, error: string, options?: FailWorkOptions): WorkQueueItem;
+    failAsync?(leaseId: string, error: string, options?: FailWorkOptions): Promise<WorkQueueItem>;
     get(id: string): WorkQueueItem | undefined;
     getLiveByIdempotencyKey(idempotencyKey: string, tenantId?: string): WorkQueueItem | undefined;
     lease(workerId: string, options?: WorkQueueLeaseOptions): LeasedWork | undefined;
+    leaseAsync?(workerId: string, options?: WorkQueueLeaseOptions): Promise<LeasedWork | undefined>;
     list(filter?: ListWorkFilter): readonly WorkQueueItem[];
     listDead(): readonly WorkQueueItem[];
     listEvents(): readonly WorkQueueEvent[];
     refresh(): void;
+    refreshAsync?(): Promise<void>;
     renewLease(leaseId: string, options?: WorkQueueTimeOptions): WorkQueueItem;
+    renewLeaseAsync?(leaseId: string, options?: WorkQueueTimeOptions): Promise<WorkQueueItem>;
     size(): number;
+}
+
+// @public
+export interface WorkQueueAppendIfCurrentResult {
+    // (undocumented)
+    readonly appended: boolean;
+    // (undocumented)
+    readonly missed: readonly WorkQueueEvent[];
 }
 
 // @public
@@ -106047,7 +106119,7 @@ export class WorkQueueError extends Error {
 }
 
 // @public
-export type WorkQueueErrorCode = "invalid_work_item" | "invalid_argument" | "unknown_lease" | "stale_lease" | "lease_expired" | "corrupt_event_log" | "lock_timeout" | "append_conflict";
+export type WorkQueueErrorCode = "invalid_work_item" | "invalid_argument" | "unknown_lease" | "stale_lease" | "lease_expired" | "corrupt_event_log" | "lock_timeout" | "append_conflict" | "statement_timeout";
 
 // @public
 export interface WorkQueueEvent {
@@ -106068,9 +106140,14 @@ export interface WorkQueueEvent {
 // @public
 export interface WorkQueueEventStore {
     append(event: WorkQueueEvent): void;
+    appendAsync?(event: WorkQueueEvent): Promise<void>;
+    appendIfCurrent?(afterSeq: number, event: WorkQueueEvent): WorkQueueAppendIfCurrentResult;
+    appendIfCurrentAsync?(afterSeq: number, event: WorkQueueEvent): Promise<WorkQueueAppendIfCurrentResult>;
     close?(): void;
     load(): readonly WorkQueueEvent[];
     loadAfter?(seq: number): readonly WorkQueueEvent[];
+    loadAfterAsync?(seq: number): Promise<readonly WorkQueueEvent[]>;
+    loadAsync?(): Promise<readonly WorkQueueEvent[]>;
 }
 
 // @public
@@ -106142,6 +106219,7 @@ export interface WorkQueuePostgresEventStoreOptions {
     readonly connectionString?: string;
     readonly psqlCommand?: string;
     readonly schema?: string;
+    readonly statementTimeoutMs?: number;
     readonly table?: string;
 }
 
@@ -106151,6 +106229,12 @@ export interface WorkQueuePostgresQueryClient {
     close?(): void;
     // (undocumented)
     query(sql: string, params?: readonly unknown[]): readonly Record<string, unknown>[];
+    // (undocumented)
+    queryAsync?(sql: string, params?: readonly unknown[]): Promise<readonly Record<string, unknown>[]>;
+    // (undocumented)
+    querySingleJson?(sql: string, params?: readonly unknown[]): string;
+    // (undocumented)
+    querySingleJsonAsync?(sql: string, params?: readonly unknown[]): Promise<string>;
 }
 
 // @public (undocumented)
@@ -106166,6 +106250,13 @@ export class WorkQueueStaleLeaseError extends WorkQueueError {
     constructor(leaseId: string, operation: string);
     // (undocumented)
     readonly leaseId: string;
+}
+
+// @public
+export class WorkQueueStatementTimeoutError extends WorkQueueError {
+    constructor(timeoutMs: number, message?: string);
+    // (undocumented)
+    readonly timeoutMs: number;
 }
 
 // @public

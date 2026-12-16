@@ -1887,6 +1887,8 @@ export interface HarnessOsWorkQueuePostgresOptions {
     // (undocumented)
     readonly schema?: string;
     // (undocumented)
+    readonly statementTimeoutMs?: number;
+    // (undocumented)
     readonly table?: string;
 }
 
@@ -4425,18 +4427,25 @@ interface WorkPressureSignal {
 interface WorkQueue {
     close?(): void;
     complete(leaseId: string, options?: CompleteWorkOptions): WorkQueueItem;
+    completeAsync?(leaseId: string, options?: CompleteWorkOptions): Promise<WorkQueueItem>;
     defer(leaseId: string, reason: string, options?: DeferWorkOptions): WorkQueueItem;
+    deferAsync?(leaseId: string, reason: string, options?: DeferWorkOptions): Promise<WorkQueueItem>;
     enqueue(input: EnqueueWorkInput, options?: WorkQueueTimeOptions): EnqueueWorkResult;
+    enqueueAsync?(input: EnqueueWorkInput, options?: WorkQueueTimeOptions): Promise<EnqueueWorkResult>;
     expireLeases(options?: WorkQueueTimeOptions): readonly WorkQueueItem[];
     fail(leaseId: string, error: string, options?: FailWorkOptions): WorkQueueItem;
+    failAsync?(leaseId: string, error: string, options?: FailWorkOptions): Promise<WorkQueueItem>;
     get(id: string): WorkQueueItem | undefined;
     getLiveByIdempotencyKey(idempotencyKey: string, tenantId?: string): WorkQueueItem | undefined;
     lease(workerId: string, options?: WorkQueueLeaseOptions): LeasedWork | undefined;
+    leaseAsync?(workerId: string, options?: WorkQueueLeaseOptions): Promise<LeasedWork | undefined>;
     list(filter?: ListWorkFilter): readonly WorkQueueItem[];
     listDead(): readonly WorkQueueItem[];
     listEvents(): readonly WorkQueueEvent[];
     refresh(): void;
+    refreshAsync?(): Promise<void>;
     renewLease(leaseId: string, options?: WorkQueueTimeOptions): WorkQueueItem;
+    renewLeaseAsync?(leaseId: string, options?: WorkQueueTimeOptions): Promise<WorkQueueItem>;
     size(): number;
 }
 
@@ -4500,6 +4509,12 @@ interface WorkQueuePostgresQueryClient {
     close?(): void;
     // (undocumented)
     query(sql: string, params?: readonly unknown[]): readonly Record<string, unknown>[];
+    // (undocumented)
+    queryAsync?(sql: string, params?: readonly unknown[]): Promise<readonly Record<string, unknown>[]>;
+    // (undocumented)
+    querySingleJson?(sql: string, params?: readonly unknown[]): string;
+    // (undocumented)
+    querySingleJsonAsync?(sql: string, params?: readonly unknown[]): Promise<string>;
 }
 
 // @public

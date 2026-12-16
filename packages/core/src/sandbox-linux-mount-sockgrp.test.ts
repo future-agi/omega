@@ -168,8 +168,8 @@ describe.runIf(LINUX)("dedicated-parent allowlist: exactly /run/dbus and /run/us
   });
 
   it("the test seam adds a directory but never a never-list one, nor the owner's home", async () => {
-    setSeam(["/tmp", "/run", homedir()]);
-    expect(dedicated("/tmp", MY_UID, ok(MY_UID))).toBe(false);
+    setSeam(["/var/run", "/run", homedir()]);
+    expect(dedicated("/var/run", 0, ok(0))).toBe(false);
     expect(dedicated("/run", 0, ok(0))).toBe(false);
     expect(dedicated(homedir(), MY_UID, { parentUid: MY_UID, symlinked: false, ownerHomes: [homedir()] })).toBe(false);
   });
@@ -359,6 +359,8 @@ describe.runIf(LINUX)("supplementary groups: helpers clear them, otherwise a ris
 
   it("LocalSandbox under \"required\" refuses a command before spawn with a value-free reason, and its report says \"refused-groups\"", async () => {
     const { socketPath, gid } = await groupWritableFixture();
+    process.env.SSH_AUTH_SOCK = socketPath;
+    envNames.push("SSH_AUTH_SOCK");
     (mount.setLinuxMountProbeForTests as (probe: unknown) => void)(FAKE_TOOLS);
     setGroupProbe({ helpers: false, gids: [gid], uid: OTHER_UID });
     const table = path.join(await scratch("omega-sockgrp-unix-"), "unix");
@@ -417,6 +419,8 @@ describe.runIf(LINUX)("the dedicated-parent test seam is unreachable from env, C
 
   it("a sandbox policy key named like the seam changes nothing (config)", async () => {
     const { dir, socketPath } = await fixture();
+    process.env.SSH_AUTH_SOCK = socketPath;
+    envNames.push("SSH_AUTH_SOCK");
     (mount.setLinuxMountProbeForTests as (probe: unknown) => void)(FAKE_TOOLS);
     setGroupProbe({ helpers: true, gids: [MY_GID], uid: MY_UID });
     const policy = { mode: "local", root: await scratch("omega-sockgrp-root-"), confineShell: "auto", dedicatedSocketParents: [dir], setLinuxMountDedicatedSocketParentsForTests: [dir], linuxMountDedicatedSocketParents: [dir] } as unknown as LocalSandboxPolicy;

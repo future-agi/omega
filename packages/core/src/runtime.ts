@@ -14,6 +14,7 @@ import { runtimeSessionId } from "./workflow-session-admission.js";
 import { agentMemorySelectionEnabled, createAgentMemoryRecall, pinRecallNow, supportsAgentMemoryRecall, type AgentMemoryRecall, type AgentMemorySelectionSkip } from "./agent-memory-recall.js";
 import { finiteRuntimeLimit } from "./runtime-finite-limit.js";
 import { THINKING_ONLY_ANSWER_NUDGE, THINKING_ONLY_ATTEMPTS, THINKING_ONLY_NUDGE, isThinkingOnlyResponse, thinkingOnlyReaskEffort } from "./thinking-only-reask.js";
+import { isModelStreamInterruptedError } from "./model-stream-integrity.js";
 import {
   resolveRuntimeModelRetryOptions,
   retryTransientModelCall,
@@ -5908,7 +5909,13 @@ export class OmegaRuntime {
                     ? resolveRuntimeModelRetryOptions(ownField(options, "modelRetry") as boolean | RuntimeModelRetryOptions)
                     : this.modelRetry,
                   signal: runSignal,
-                  canRetryError: () => streamTiming.firstChunkMs === undefined,
+                  canRetryError: (error) => {
+                    if (streamTiming.firstChunkMs === undefined) return true;
+                    const activePolicy = ownField(options, "modelRetry") !== undefined
+                      ? resolveRuntimeModelRetryOptions(ownField(options, "modelRetry") as boolean | RuntimeModelRetryOptions)
+                      : this.modelRetry;
+                    return activePolicy.resendStreamCutAfterOutput && isModelStreamInterruptedError(error) && (error as { transportCut?: unknown }).transportCut === true;
+                  },
                   onRetry: async ({ attempt, errorClass, delayMs }) => {
                     await inputTrace.record(traceEvent(traceId, runId, "model.call.retried", {
                       turn,

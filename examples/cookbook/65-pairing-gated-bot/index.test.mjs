@@ -5,7 +5,7 @@ import { readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
-import { createFsIdentityStore, createFsPairingStore, createPairingGate } from "../../../packages/gateway/dist/index.js";
+import { createFsIdentityStore, createFsPairingStore, createPairingGate } from "@future-agi/omega-gateway";
 import { tempDir } from "../_shared/fixtures.mjs";
 import { codeIn, createBot, createFakeBotApi, createGate, createMeteredBrain, createModel, omegaGateway, telegramUpdate } from "./index.mjs";
 

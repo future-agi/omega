@@ -39,3 +39,30 @@ it("reports lost authority once without reviving an expired lease or leaving a t
   expect(onLost).toHaveBeenCalledTimes(1);
   expect(vi.getTimerCount()).toBe(0);
 });
+
+it("prefers non-blocking renewLeaseAsync when provided by the work queue", async () => {
+  vi.useFakeTimers();
+  const base = createWorkQueue();
+  base.enqueue({ idempotencyKey: "async-item", kind: "work", payload: {} });
+  const lease = base.lease("worker")!;
+  let syncCalls = 0;
+  let asyncCalls = 0;
+  const wrappedQueue = {
+    ...base,
+    renewLease(leaseId: string, opts?: Parameters<typeof base.renewLease>[1]) {
+      syncCalls += 1;
+      return base.renewLease(leaseId, opts);
+    },
+    async renewLeaseAsync(leaseId: string, opts?: Parameters<typeof base.renewLease>[1]) {
+      asyncCalls += 1;
+      return base.renewLease(leaseId, opts);
+    }
+  };
+  const onLost = vi.fn();
+  const renewal = startSocietyLeaseRenewal(wrappedQueue, lease.leaseId, onLost);
+  await vi.advanceTimersByTimeAsync(25_000);
+  expect(asyncCalls).toBe(2);
+  expect(syncCalls).toBe(0);
+  expect(onLost).not.toHaveBeenCalled();
+  renewal.stop();
+});

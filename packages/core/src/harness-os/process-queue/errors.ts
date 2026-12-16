@@ -21,7 +21,8 @@ export type WorkQueueErrorCode =
   | "lease_expired"
   | "corrupt_event_log"
   | "lock_timeout"
-  | "append_conflict";
+  | "append_conflict"
+  | "statement_timeout";
 
 /** Base error for the work queue; carries a machine-readable `code`. */
 export class WorkQueueError extends Error {
@@ -85,5 +86,15 @@ export class WorkQueueLeaseExpiredError extends WorkQueueError {
     this.name = "WorkQueueLeaseExpiredError";
     this.leaseId = leaseId;
     this.leaseExpiresAt = leaseExpiresAt;
+  }
+}
+
+/** Thrown when a durable work-queue Postgres query exceeds its statement timeout. */
+export class WorkQueueStatementTimeoutError extends WorkQueueError {
+  readonly timeoutMs: number;
+  constructor(timeoutMs: number, message = `Work-queue statement timed out after ${timeoutMs}ms.`) {
+    super("statement_timeout", message, { timeoutMs });
+    this.name = "WorkQueueStatementTimeoutError";
+    this.timeoutMs = timeoutMs;
   }
 }

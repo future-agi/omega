@@ -1,15 +1,18 @@
 import { spawnSync } from "node:child_process";
-import { linkSync, mkdirSync, writeFileSync } from "node:fs";
-import { chmod, link, mkdir, mkdtemp, realpath, rm, symlink, writeFile } from "node:fs/promises";
+import { closeSync, mkdirSync, openSync } from "node:fs";
+import { chmod, link, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { createServer as createNetServer, type Server } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   LINUX_MOUNT_SOCKET_CENSUS_ROOTS,
+  linuxMountCommand,
   planLinuxMountConfinement,
+  probeLinuxMountConfinement,
   setLinuxProcNetUnixPathForTests
 } from "./sandbox-linux-mount-confinement.js";
+import { LocalSandbox } from "./sandbox.js";
 
 const LINUX = process.platform === "linux";
 const createdDirs: string[] = [];
@@ -19,6 +22,17 @@ async function scratch(prefix: string): Promise<string> {
   const dir = await realpath(await mkdtemp(path.join(tmpdir(), prefix)));
   createdDirs.push(dir);
   return dir;
+}
+
+/** A scratch directory directly under /tmp (not `$TMPDIR`): these tests are about /tmp itself. */
+async function scratchInTmp(prefix: string): Promise<string> {
+  const dir = await realpath(await mkdtemp(path.join("/tmp", prefix)));
+  createdDirs.push(dir);
+  return dir;
+}
+
+function hiddenPathsOf(sandbox: LocalSandbox): readonly string[] {
+  return (sandbox.describeConfinement().shell as unknown as { mountNamespace: { hiddenPaths: string[] } }).mountNamespace.hiddenPaths;
 }
 
 async function listenSocket(socketPath: string): Promise<void> {
@@ -53,82 +67,138 @@ afterEach(async () => {
   }
 });
 
-describe.runIf(LINUX)("linux mount socket census scale and caching", () => {
-  it("hides active host sockets under /tmp and caches repeated plans", async () => {
-    const hostSockDir = await scratch("omega-scale-sock-");
-    const hostSock = path.join(hostSockDir, "daemon.sock");
+describe.runIf(LINUX)("linux mount /tmp tmpfs isolation and scale", () => {
+  it("allows confined commands and stays fast with 200,000 entries under /tmp while keeping only workspace and private temp dir", async () => {
+    const clutterRoot = await scratch("omega-scale-200k-");
+    const hostSock = path.join(clutterRoot, "host-daemon.sock");
     await listenSocket(hostSock);
-    const workspace = await scratch("omega-scale-ws-");
+    // Populate 200,000 real filesystem entries (200 dirs x 999 files + 200 dirs = 200,000 entries) inside /tmp.
+    const dirCount = 200;
+    const filesPerDir = 999;
+    for (let d = 0; d < dirCount; d += 1) {
+      const sub = path.join(clutterRoot, `d${d}`);
+      mkdirSync(sub);
+      for (let f = 0; f < filesPerDir; f += 1) {
+        closeSync(openSync(path.join(sub, `${f}`), "w"));
+      }
+    }
 
+    const workspace = await scratch("omega-scale-ws-200k-");
+    await mkdir(path.join(workspace, ".git"));
+    const privateTmp = await scratch("omega-tmp-priv-200k-");
+
+    const t0 = performance.now();
     const plan = planLinuxMountConfinement({
       root: workspace,
+      protectedPaths: [".git"],
+      isolateTmp: true,
+      preserveTmpPaths: [privateTmp],
       socketCensusRoots: LINUX_MOUNT_SOCKET_CENSUS_ROOTS
     });
+    const planMs = performance.now() - t0;
+
     expect(plan.socketCensusComplete).toBe(true);
-    expect(plan.sockets ?? []).toContain(hostSock);
-    expect(plan.hidden).toContain(hostSock);
+    expect(plan.tmpRoot).toBe(await realpath("/tmp"));
+    expect(plan.tmpKeep).toEqual([privateTmp, workspace].sort());
+    expect(plan.hidden).not.toContain(hostSock);
+    expect(plan.readOnly).toEqual([path.join(workspace, ".git")]);
+    expect(planMs).toBeLessThan(500);
 
-    // 50 repeated plans should stay fast (no full /tmp or /run readdir walk per command)
-    const t0 = performance.now();
-    for (let i = 0; i < 50; i += 1) {
-      const next = planLinuxMountConfinement({
-        root: workspace,
-        socketCensusRoots: LINUX_MOUNT_SOCKET_CENSUS_ROOTS
-      });
-      expect(next.socketCensusComplete).toBe(true);
-      expect(next.sockets ?? []).toContain(hostSock);
-    }
-    const elapsedMs = performance.now() - t0;
-    expect(elapsedMs).toBeLessThan(2000);
-  });
+    // Run setup script simulation with stub mount/setpriv and verify tmpfs over /tmp preserves ONLY workspace + privateTmp before ro binds.
+    const simDir = await scratch("omega-scale-sim-");
+    const callLog = path.join(simDir, "calls.log");
+    const mountinfo = path.join(simDir, "mountinfo");
+    const roEntries = [...plan.readOnly, ...plan.hidden, ...(plan.socketParents ?? [])]
+      .map((entry) => `36 25 0:30 / ${entry} ro,relatime - ext4 /dev/sda1 rw`)
+      .join("\n");
+    await writeFile(mountinfo, `${roEntries}\n`);
+    const stubMount = path.join(simDir, "mount");
+    await writeFile(stubMount, `#!/bin/sh\necho "mount $*" >> "${callLog}"\n`);
+    await chmod(stubMount, 0o755);
+    const stubSetpriv = path.join(simDir, "setpriv");
+    await writeFile(stubSetpriv, `#!/bin/sh\nwhile [ "$1" != "--" ] && [ $# -gt 0 ]; do shift; done; shift; exec "$@"\n`);
+    await chmod(stubSetpriv, 0o755);
 
-  it("keeps steady-state per-command plan time fast with 2,000 populated peer sandbox temp directories and still hides host sockets", async () => {
-    const workspace = await scratch("omega-scale-ws-");
+      const stubStat = path.join(simDir, "stat");
+    await writeFile(stubStat, '#!/bin/sh\nfor a in "$@"; do [ "$a" = "%F %t:%T" ] && exec /usr/bin/stat -L -c "%F %t:%T" -- /dev/null; done\nexec /usr/bin/stat "$@"\n');
+    await chmod(stubStat, 0o755);
 
-    const buildSyntheticRoot = async (sandboxCount: number): Promise<{ root: string; hostSock: string }> => {
-      const dir = await scratch(`omega-scale-syn-${sandboxCount}-`);
-      const hostSock = path.join(dir, "host-daemon.sock");
-      await listenSocket(hostSock);
-      const batchSize = 100;
-      for (let i = 0; i < sandboxCount; i += batchSize) {
-        const end = Math.min(i + batchSize, sandboxCount);
+    const wrapped = linuxMountCommand(
+      undefined,
+      plan,
+      { mount: stubMount, setpriv: stubSetpriv, shell: "/bin/sh", stat: stubStat },
+      "/bin/echo",
+      ["confined-ok"],
+      { unshare: "/bin/true", mountinfo }
+    );
+    const rawScript = wrapped.args.slice(wrapped.args.indexOf("--") + 1);
+    const probeAt = rawScript.indexOf(process.execPath);
+    const script = probeAt >= 0 ? [...rawScript.slice(0, probeAt), "/bin/true", ...rawScript.slice(probeAt + 1)] : rawScript;
+    const res = spawnSync(script[0]!, script.slice(1), { encoding: "utf8", env: { PATH: "/usr/bin:/bin" } });
+    expect(res.status, res.stderr).toBe(0);
+    expect(res.stdout).toBe("confined-ok\n");
+
+    const calls = (await readFile(callLog, "utf8")).trim().split("\n");
+    expect(calls[0]).toBe("mount --make-rprivate /");
+    expect(calls[1]).toBe(`mount -t tmpfs -o nosuid,nodev,mode=1777 tmpfs ${plan.tmpRoot}`);
+    const bindCalls = calls.filter((c) => c.startsWith("mount --no-canonicalize --bind -- /proc/self/fd/"));
+    expect(bindCalls).toHaveLength(2);
+    expect(bindCalls.some((c) => c.endsWith(` ${workspace}`))).toBe(true);
+    expect(bindCalls.some((c) => c.endsWith(` ${privateTmp}`))).toBe(true);
+    expect(calls.some((c) => c.includes(clutterRoot))).toBe(false);
+  }, 60_000);
+
+  it("keeps planning time within 2x between 200 and 2,000 populated peer sandbox dirs under /tmp", async () => {
+    const peerContainer = await scratch("omega-scale-peers-");
+    const createPeers = async (from: number, to: number): Promise<void> => {
+      const batch = 100;
+      for (let i = from; i < to; i += batch) {
+        const end = Math.min(i + batch, to);
         await Promise.all(
           Array.from({ length: end - i }, async (_, offset) => {
-            const sub = path.join(dir, `omega-tmp-peer-${i + offset}`);
+            const sub = path.join(peerContainer, `omega-tmp-peer-${i + offset}`);
             await mkdir(sub);
-            await writeFile(path.join(sub, "f1.txt"), "x");
-            await writeFile(path.join(sub, "f2.txt"), "y");
-            await writeFile(path.join(sub, "f3.txt"), "z");
+            await Promise.all([
+              writeFile(path.join(sub, "f1.txt"), "x"),
+              writeFile(path.join(sub, "f2.txt"), "y"),
+              writeFile(path.join(sub, "f3.txt"), "z")
+            ]);
           })
         );
       }
-      return { root: dir, hostSock };
     };
 
-    const large = await buildSyntheticRoot(2000);
+    const workspace = await scratch("omega-scale-bench-ws-");
+    const privateTmp = await scratch("omega-scale-bench-priv-");
 
-    // Cold walk populates the incremental per-child directory-stat cache
-    const tCold0 = performance.now();
-    const pLarge = planLinuxMountConfinement({ root: workspace, socketCensusRoots: [large.root] });
-    const coldMs = performance.now() - tCold0;
-    expect(pLarge.socketCensusComplete).toBe(true);
-    expect(pLarge.sockets ?? []).toContain(large.hostSock);
-    expect(pLarge.hidden).toContain(large.hostSock);
+    const measureAvgMs = (iterations: number): number => {
+      // Warmup
+      planLinuxMountConfinement({ root: workspace, isolateTmp: true, preserveTmpPaths: [privateTmp], socketCensusRoots: LINUX_MOUNT_SOCKET_CENSUS_ROOTS });
+      const t0 = performance.now();
+      for (let i = 0; i < iterations; i += 1) {
+        const p = planLinuxMountConfinement({
+          root: workspace,
+          isolateTmp: true,
+          preserveTmpPaths: [privateTmp],
+          socketCensusRoots: LINUX_MOUNT_SOCKET_CENSUS_ROOTS
+        });
+        expect(p.socketCensusComplete).toBe(true);
+      }
+      return (performance.now() - t0) / iterations;
+    };
 
-    // Measure 25 steady-state per-command plans at 2,000 peer dirs (verifying every dir stamp, zero readdirSync)
-    const rounds = 25;
-    const t0 = performance.now();
-    for (let i = 0; i < rounds; i += 1) {
-      const next = planLinuxMountConfinement({ root: workspace, socketCensusRoots: [large.root] });
-      expect(next.socketCensusComplete).toBe(true);
-      expect(next.sockets ?? []).toContain(large.hostSock);
-    }
-    const avgMs = (performance.now() - t0) / rounds;
-    expect(avgMs).toBeLessThan(15);
-    expect(avgMs).toBeLessThan(coldMs);
-  });
+    await createPeers(0, 200);
+    const avg200 = measureAvgMs(20);
 
-  it("still reports unreadable directories under a reachable census root in skipped", async () => {
+    await createPeers(200, 2000);
+    const avg2000 = measureAvgMs(20);
+
+    // O(1) w.r.t. /tmp contents: 2000 vs 200 stays within 2x (plus 1ms floor against timer quantization)
+    expect(avg2000).toBeLessThanOrEqual(Math.max(avg200 * 2, 5));
+    expect(avg2000).toBeLessThan(20);
+  }, 30_000);
+
+  it("still reports unreadable directories under explicit custom census roots in skipped", async () => {
     if (process.getuid?.() === 0) return;
     const census = await scratch("omega-scale-unreadable-");
     const locked = path.join(census, "locked");
@@ -143,169 +213,124 @@ describe.runIf(LINUX)("linux mount socket census scale and caching", () => {
     }
   });
 
-  it("hides a /tmp socket, its hard link, and a relative-path-bound socket even after warming the census cache", async () => {
+  it("keeps /tmp in the census when the plan mounts no private tmpfs: a /tmp socket, its hard link, a relative-path-bound and a stale (cross-netns) socket are hidden", async () => {
     const workspace = await scratch("omega-scale-ws-");
-    const preExistingDir = await scratch("omega-scale-existing-");
-    const sockDir = await scratch("omega-scale-hardlink-src-");
-    const sockPath = path.join(sockDir, "daemon.sock");
+    const dir = await scratchInTmp("omega-scale-shared-");
+    const sockPath = path.join(dir, "daemon.sock");
     await listenSocket(sockPath);
-
-    const warm = planLinuxMountConfinement({
-      root: workspace,
-      socketCensusRoots: LINUX_MOUNT_SOCKET_CENSUS_ROOTS
-    });
-    expect(warm.socketCensusComplete).toBe(true);
-    expect(warm.sockets ?? []).toContain(sockPath);
-
-    const hardLinkPath = path.join(preExistingDir, "alias.sock");
+    const hardLinkPath = path.join(dir, "alias.sock");
     await link(sockPath, hardLinkPath);
-
-    const relSockName = "rel-bound.sock";
-    const relSockPath = path.join(preExistingDir, relSockName);
+    const relSockPath = path.join(dir, "rel-bound.sock");
     const prevCwd = process.cwd();
     try {
-      process.chdir(preExistingDir);
-      await listenSocket("./" + relSockName);
+      process.chdir(dir);
+      await listenSocket("./rel-bound.sock");
     } finally {
       process.chdir(prevCwd);
     }
-
-    const plan = planLinuxMountConfinement({
-      root: workspace,
-      socketCensusRoots: LINUX_MOUNT_SOCKET_CENSUS_ROOTS
-    });
-    expect(plan.socketCensusComplete).toBe(true);
-    expect(plan.sockets ?? []).toContain(sockPath);
-    expect(plan.hidden).toContain(sockPath);
-    expect(plan.sockets ?? []).toContain(hardLinkPath);
-    expect(plan.hidden).toContain(hardLinkPath);
-    expect(plan.sockets ?? []).toContain(relSockPath);
-    expect(plan.hidden).toContain(relSockPath);
-  });
-
-  it("catches hard links, symlinks, cross-netns sockets, and deeply nested sockets inside peer dirs when >= 80 peers exist after warming cache", async () => {
-    const workspace = await scratch("omega-scale-ws-");
-    const rootDir = await scratch("omega-scale-80peers-");
-    const sockSrcDir = await scratch("omega-scale-80peers-src-");
-    const srcSock = path.join(sockSrcDir, "daemon.sock");
-    await listenSocket(srcSock);
-
-    const peerDirs: string[] = [];
-    for (let i = 0; i < 80; i += 1) {
-      const sub = path.join(rootDir, `omega-tmp-peer-${i}`);
-      await mkdir(sub);
-      peerDirs.push(sub);
-    }
-    // Create 8 nested subdirs inside peer 78 to verify every nested dir is stat-checked (no cap)
-    const nestedDirs: string[] = [];
-    for (let j = 0; j < 8; j += 1) {
-      const nested = path.join(peerDirs[78]!, `nested-${j}`);
-      await mkdir(nested);
-      nestedDirs.push(nested);
-    }
-
-    // Use a healthy, unchanging /proc/net/unix table so any bypass relying on /proc/net/unix stability would fail
-    const fakeDir = await scratch("omega-scale-proc-80-");
-    const validProc = path.join(fakeDir, "unix-valid");
-    await writeFile(
-      validProc,
-      `Num       RefCount Protocol Flags    Type St Inode Path\n0000000000000000: 00000002 00000000 00010000 0001 01 12345 ${srcSock}\n`
-    );
-    setLinuxProcNetUnixPathForTests(validProc);
-
-    // Warm the census cache BEFORE creating any sockets inside peer dirs 75..78
-    const warm = planLinuxMountConfinement({ root: workspace, socketCensusRoots: [rootDir] });
-    expect(warm.socketCensusComplete).toBe(true);
-
-    // 1. Hard link inside peer #75 (beyond 64)
-    const hardLinkSock = path.join(peerDirs[75]!, "alias.sock");
-    await link(srcSock, hardLinkSock);
-
-    // 2. Symlink inside peer #76 (beyond 64)
-    const symlinkSock = path.join(peerDirs[76]!, "link.sock");
-    await symlink(srcSock, symlinkSock);
-
-    // 3. Cross-netns / stale socket (absent from /proc/net/unix) inside peer #77 (beyond 64)
-    const crossNsSock = path.join(peerDirs[77]!, "cross-netns.sock");
-    staleSocket(crossNsSock);
-
-    // 4. Nested socket inside peer #78's 8th nested subdir (beyond 4)
-    const nestedSock = path.join(nestedDirs[7]!, "deep.sock");
-    staleSocket(nestedSock);
-
-    // Immediately re-plan within TTL — MUST discover and hide ALL FOUR with zero bypass window
-    // (symlinkSock resolves via realpath to srcSock in plan.sockets/plan.hidden)
-    const after = planLinuxMountConfinement({ root: workspace, socketCensusRoots: [rootDir] });
-    expect(after.socketCensusComplete).toBe(true);
-    for (const sock of [hardLinkSock, srcSock, crossNsSock, nestedSock]) {
-      expect(after.sockets ?? []).toContain(sock);
-      expect(after.hidden).toContain(sock);
+    // No listener in this network namespace (as for a socket bound in another one): found by file type, not by /proc/net/unix.
+    const staleSock = path.join(dir, "other-netns.sock");
+    staleSocket(staleSock);
+    // `isolateTmp` unset and `false` (what `tempDirectory: "shared"` passes) both leave the plan without a tmpRoot.
+    for (const isolateTmp of [undefined, false] as const) {
+      const plan = planLinuxMountConfinement({
+        root: workspace,
+        ...(isolateTmp === undefined ? {} : { isolateTmp }),
+        socketCensusRoots: LINUX_MOUNT_SOCKET_CENSUS_ROOTS
+      });
+      expect(plan.tmpRoot).toBeUndefined();
+      expect(plan.socketCensusComplete).toBe(true);
+      for (const sock of [sockPath, hardLinkPath, relSockPath, staleSock]) {
+        expect(plan.sockets ?? [], sock).toContain(sock);
+        expect(plan.hidden, sock).toContain(sock);
+      }
     }
   });
 
-  it("discovers /tmp sockets absent from /proc/net/unix even when /proc/net/unix is empty, header-only, or from another netns", async () => {
+  it("takes /tmp out of the census only when the plan mounts the private tmpfs over it", async () => {
     const workspace = await scratch("omega-scale-ws-");
-    const sockDir = await scratch("omega-scale-crossns-");
-    const unseenSock = path.join(sockDir, "other-netns.sock");
-    staleSocket(unseenSock);
-    const fakeDir = await scratch("omega-scale-proc-");
-
-    const emptyProc = path.join(fakeDir, "unix-empty");
-    await writeFile(emptyProc, "");
-    setLinuxProcNetUnixPathForTests(emptyProc);
-    const planEmpty = planLinuxMountConfinement({
-      root: workspace,
-      socketCensusRoots: LINUX_MOUNT_SOCKET_CENSUS_ROOTS
-    });
-    expect(planEmpty.socketCensusComplete).toBe(true);
-    expect(planEmpty.sockets ?? []).toContain(unseenSock);
-    expect(planEmpty.hidden).toContain(unseenSock);
-
-    const headerOnlyProc = path.join(fakeDir, "unix-header-only");
-    await writeFile(headerOnlyProc, "Num       RefCount Protocol Flags    Type St Inode Path\n");
-    setLinuxProcNetUnixPathForTests(headerOnlyProc);
-    const planHeaderOnly = planLinuxMountConfinement({
-      root: workspace,
-      socketCensusRoots: LINUX_MOUNT_SOCKET_CENSUS_ROOTS
-    });
-    expect(planHeaderOnly.socketCensusComplete).toBe(true);
-    expect(planHeaderOnly.sockets ?? []).toContain(unseenSock);
-    expect(planHeaderOnly.hidden).toContain(unseenSock);
-
-    const otherNsProc = path.join(fakeDir, "unix-other-ns");
-    await writeFile(
-      otherNsProc,
-      "Num       RefCount Protocol Flags    Type St Inode Path\n0000000000000000: 00000002 00000000 00010000 0001 01 12345 /run/other.sock\n"
-    );
-    setLinuxProcNetUnixPathForTests(otherNsProc);
-    const planOtherNs = planLinuxMountConfinement({
-      root: workspace,
-      socketCensusRoots: LINUX_MOUNT_SOCKET_CENSUS_ROOTS
-    });
-    expect(planOtherNs.socketCensusComplete).toBe(true);
-    expect(planOtherNs.sockets ?? []).toContain(unseenSock);
-    expect(planOtherNs.hidden).toContain(unseenSock);
-  });
-
-  it("re-walks a directory changed in the same timestamp tick as its cached stamp (a hard link made right after warming)", async () => {
-    const workspace = await scratch("omega-scale-ws-");
-    const sockDir = await scratch("omega-scale-racy-src-");
-    const sockPath = path.join(sockDir, "daemon.sock");
+    const dir = await scratchInTmp("omega-scale-private-");
+    const sockPath = path.join(dir, "daemon.sock");
     await listenSocket(sockPath);
-    const misses: number[] = [];
-    for (let attempt = 0; attempt < 20; attempt += 1) {
-      const rootDir = await scratch("omega-scale-racy-");
-      const sub = path.join(rootDir, "sub");
-      // Change sub, stamp it, and change it again within a few microseconds: inode times move in coarse kernel ticks, so the
-      // second change usually leaves mtime and ctime as the stamp saw them.
-      mkdirSync(sub);
-      writeFileSync(path.join(sub, "f.txt"), "x");
-      planLinuxMountConfinement({ root: workspace, socketCensusRoots: [rootDir] });
-      const alias = path.join(sub, "alias.sock");
-      linkSync(sockPath, alias);
-      const plan = planLinuxMountConfinement({ root: workspace, socketCensusRoots: [rootDir] });
-      if (!(plan.sockets ?? []).includes(alias) || !plan.hidden.includes(alias)) misses.push(attempt);
+    const plan = planLinuxMountConfinement({ root: workspace, isolateTmp: true, socketCensusRoots: LINUX_MOUNT_SOCKET_CENSUS_ROOTS });
+    expect(plan.tmpRoot).toBe(await realpath("/tmp"));
+    expect(plan.socketCensusComplete).toBe(true);
+    expect(plan.sockets ?? []).not.toContain(sockPath);
+    expect(plan.hidden).not.toContain(sockPath);
+  });
+
+  it('LocalSandbox plans a host /tmp socket hidden under tempDirectory: "shared" and leaves it to the private tmpfs by default', async () => {
+    const dir = await scratchInTmp("omega-scale-wiring-");
+    const sockPath = path.join(dir, "daemon.sock");
+    await listenSocket(sockPath);
+    const shared = new LocalSandbox({ mode: "local", root: await scratch("omega-scale-ws-shared-"), confineShell: "auto", tempDirectory: "shared" });
+    const isolated = new LocalSandbox({ mode: "local", root: await scratch("omega-scale-ws-private-"), confineShell: "auto" });
+    try {
+      expect(hiddenPathsOf(shared)).toContain(sockPath);
+      expect(hiddenPathsOf(isolated)).not.toContain(sockPath);
+    } finally {
+      await shared.dispose();
+      await isolated.dispose();
     }
-    expect(misses).toEqual([]);
+  });
+
+  const liveMount = probeLinuxMountConfinement().ok === true;
+  it.skipIf(!liveMount)("live: host and cross-netns /tmp sockets and sibling temp dirs stay unreachable inside the isolated /tmp tmpfs", async () => {
+    const peerTmp = await scratch("omega-scale-live-peer-");
+    const hostSock = path.join(peerTmp, "host.sock");
+    const staleOtherNsSock = path.join(peerTmp, "other-netns.sock");
+    await listenSocket(hostSock);
+    staleSocket(staleOtherNsSock);
+    const peerSecret = path.join(peerTmp, "secret.txt");
+    await writeFile(peerSecret, "top-secret");
+
+    const ws = await scratch("omega-scale-live-ws-");
+    const sandbox = new LocalSandbox({ mode: "local", root: ws, confineShell: "auto", network: "none" });
+    try {
+      const probeScript = [
+        'const fs = require("node:fs");',
+        'const net = require("node:net");',
+        'const [hostSock, staleSock, peerSecret, ws] = process.argv.slice(1);',
+        'const check = (p) => new Promise((resolve) => { const s = net.connect(p); s.on("connect", () => { s.destroy(); resolve("CONNECTED"); }); s.on("error", (e) => resolve(e.code)); });',
+        '(async () => {',
+        '  const c1 = await check(hostSock);',
+        '  const c2 = await check(staleSock);',
+        '  const peerExists = fs.existsSync(peerSecret);',
+        '  const wsWritable = (() => { fs.writeFileSync(ws + "/ok", "yes"); return true; })();',
+        '  fs.writeFileSync("/tmp/isolated-probe", "1");',
+        '  console.log(JSON.stringify({ c1, c2, peerExists, wsWritable, tmpWritten: fs.existsSync("/tmp/isolated-probe") }));',
+        '})();'
+      ].join("\n");
+      const out = await sandbox.run({ command: process.execPath, args: ["-e", probeScript, hostSock, staleOtherNsSock, peerSecret, ws] });
+      expect(out.exitCode, out.stderr).toBe(0);
+      const parsed = JSON.parse(out.stdout.trim()) as { c1: string; c2: string; peerExists: boolean; wsWritable: boolean; tmpWritten: boolean };
+      expect(parsed.c1).toBe("ENOENT");
+      expect(parsed.c2).toBe("ENOENT");
+      expect(parsed.peerExists).toBe(false);
+      expect(parsed.wsWritable).toBe(true);
+      expect(parsed.tmpWritten).toBe(true);
+    } finally {
+      await sandbox.dispose();
+    }
+  });
+
+  it.skipIf(!liveMount)('live: under tempDirectory: "shared" a host /tmp socket is /dev/null\'s character device inside and connect() to it fails', async () => {
+    const dir = await scratchInTmp("omega-scale-live-shared-");
+    const hostSock = path.join(dir, "host.sock");
+    await listenSocket(hostSock);
+    const ws = await scratch("omega-scale-live-ws-shared-");
+    const sandbox = new LocalSandbox({ mode: "local", root: ws, confineShell: "auto", network: "none", tempDirectory: "shared" });
+    try {
+      const nul = spawnSync("/usr/bin/stat", ["-L", "-c", "%F %t:%T", "/dev/null"], { encoding: "utf8" }).stdout.trim();
+      const kind = await sandbox.run({ command: "/usr/bin/stat", args: ["-c", "%F %t:%T", hostSock] });
+      expect(kind.exitCode, kind.stderr).toBe(0);
+      expect(kind.stdout.trim()).toBe(nul);
+      const probe = 'const s = require("node:net").connect(process.argv[1]); s.on("connect", () => { console.log("CONNECTED"); s.destroy(); }); s.on("error", (e) => console.log("BLOCKED " + e.code));';
+      const out = await sandbox.run({ command: process.execPath, args: ["-e", probe, hostSock] });
+      expect(out.exitCode, out.stderr).toBe(0);
+      expect(out.stdout.trim()).toMatch(/^BLOCKED /u);
+    } finally {
+      await sandbox.dispose();
+    }
   });
 });

@@ -38,6 +38,33 @@ importers:
       '@biomejs/biome':
         specifier: 2.6.11
         version: 2.6.11
+      '@future-agi/omega-agent-harness':
+        specifier: workspace:@omega/agent-harness@*
+        version: link:packages/agent-harness
+      '@future-agi/omega-code-worker-adapter':
+        specifier: workspace:@omega/code-worker-adapter@*
+        version: link:packages/code-worker-adapter
+      '@future-agi/omega-core':
+        specifier: workspace:@omega/core@*
+        version: link:packages/core
+      '@future-agi/omega-gateway':
+        specifier: workspace:@omega/gateway@*
+        version: link:packages/gateway
+      '@future-agi/omega-model-chat-provider':
+        specifier: workspace:@omega/model-chat-provider@*
+        version: link:packages/model-chat-provider
+      '@future-agi/omega-model-provider-adapter':
+        specifier: workspace:@omega/model-provider-adapter@*
+        version: link:packages/model-provider-adapter
+      '@future-agi/omega-realtime-adapter':
+        specifier: workspace:@omega/realtime-adapter@*
+        version: link:packages/realtime-adapter
+      '@future-agi/omega-realtime-room-provider':
+        specifier: workspace:@omega/realtime-room-provider@*
+        version: link:packages/realtime-room-provider
+      '@future-agi/omega-robotics-ros2-provider':
+        specifier: workspace:@omega/robotics-ros2-provider@*
+        version: link:packages/robotics-ros2-provider
       '@livekit/rtc-node':
         specifier: 1.1.0
         version: 1.1.0
@@ -50,9 +77,33 @@ importers:
       '@modelcontextprotocol/server-filesystem':
         specifier: 2026.8.31
         version: 2026.8.31(zod@4.6.7)
+      '@omega/agent-harness':
+        specifier: workspace:*
+        version: link:packages/agent-harness
+      '@omega/code-worker-adapter':
+        specifier: workspace:*
+        version: link:packages/code-worker-adapter
       '@omega/computer-use-provider':
         specifier: workspace:*
         version: link:packages/computer-use-provider
+      '@omega/gateway':
+        specifier: workspace:*
+        version: link:packages/gateway
+      '@omega/model-chat-provider':
+        specifier: workspace:*
+        version: link:packages/model-chat-provider
+      '@omega/model-provider-adapter':
+        specifier: workspace:*
+        version: link:packages/model-provider-adapter
+      '@omega/realtime-adapter':
+        specifier: workspace:*
+        version: link:packages/realtime-adapter
+      '@omega/realtime-room-provider':
+        specifier: workspace:*
+        version: link:packages/realtime-room-provider
+      '@omega/robotics-ros2-provider':
+        specifier: workspace:*
+        version: link:packages/robotics-ros2-provider
       '@omega/sdk':
         specifier: workspace:*
         version: link:packages/sdk
@@ -3299,14 +3350,6 @@ snapshots:
     optionalDependencies:
       vite: 6.4.6(@types/node@22.19.19)(tsx@4.22.3)(yaml@2.9.0)
 
-  '@vitest/mocker@3.2.7(vite@6.4.6(@types/node@26.1.0)(tsx@4.22.3)(yaml@2.9.0))':
-    dependencies:
-      '@vitest/spy': 3.2.7
-      estree-walker: 3.0.3
-      magic-string: 0.30.21
-    optionalDependencies:
-      vite: 6.4.6(@types/node@26.1.0)(tsx@4.22.3)(yaml@2.9.0)
-
   '@vitest/pretty-format@3.2.7':
     dependencies:
       tinyrainbow: 2.0.0
@@ -4649,7 +4692,7 @@ snapshots:
     dependencies:
       '@types/chai': 5.2.3
       '@vitest/expect': 3.2.7
-      '@vitest/mocker': 3.2.7(vite@6.4.6(@types/node@26.1.0)(tsx@4.22.3)(yaml@2.9.0))
+      '@vitest/mocker': 3.2.7(vite@6.4.6(@types/node@22.19.19)(tsx@4.22.3)(yaml@2.9.0))
       '@vitest/pretty-format': 3.2.7
       '@vitest/runner': 3.2.7
       '@vitest/snapshot': 3.2.7

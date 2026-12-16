@@ -65,6 +65,7 @@ export {
 
 export {
   createTenantLeasePostgresStore,
+  DEFAULT_TENANT_LEASE_POSTGRES_STATEMENT_TIMEOUT_MS,
   parseRows,
   renderSql,
   type TenantLeasePostgresQueryClient,

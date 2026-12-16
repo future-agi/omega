@@ -70,6 +70,8 @@ export interface TenantLeaseManager {
   renew(tenantId: string): HeldTenantLease;
   /** Extend every held tenant. Returns what survived and what was lost. */
   renewAll(): { readonly renewed: readonly string[]; readonly lost: readonly string[] };
+  /** Non-blocking async variant of {@link renewAll} when the store supports `renewAsync`. */
+  renewAllAsync?(): Promise<{ readonly renewed: readonly string[]; readonly lost: readonly string[] }>;
   /** Give one tenant up. Idempotent. */
   release(tenantId: string): void;
   /** Give every held tenant up. Call this on graceful shutdown. */
@@ -221,6 +223,27 @@ export function createTenantLeaseManager(options: TenantLeaseManagerOptions): Te
       return { renewed, lost };
     },
 
+    async renewAllAsync(): Promise<{ readonly renewed: readonly string[]; readonly lost: readonly string[] }> {
+      const renewed: string[] = [];
+      const lost: string[] = [];
+      for (const [tenantId, held] of [...heldByTenant]) {
+        const record = store.renewAsync !== undefined
+          ? await store.renewAsync({ tenantId, ownerId, token: held.token, nowMs: now(), ttlMs })
+          : store.renew({ tenantId, ownerId, token: held.token, nowMs: now(), ttlMs });
+        if (heldByTenant.get(tenantId)?.token !== held.token) {
+          continue;
+        }
+        if (record === undefined) {
+          drop(tenantId, "renew_refused");
+          lost.push(tenantId);
+          continue;
+        }
+        heldByTenant.set(tenantId, toHeld(record));
+        renewed.push(tenantId);
+      }
+      return { renewed, lost };
+    },
+
     release(tenantId: string): void {
       const id = tenantLeaseIdentifier(tenantId, "tenantId");
       const held = heldByTenant.get(id);
@@ -270,7 +293,16 @@ export function createTenantLeaseManager(options: TenantLeaseManagerOptions): Te
       if (timer !== undefined) {
         return;
       }
+      let renewing = false;
       timer = setInterval(() => {
+        if (store.renewAsync !== undefined) {
+          if (renewing) return;
+          renewing = true;
+          void this.renewAllAsync!()
+            .catch(() => undefined)
+            .finally(() => { renewing = false; });
+          return;
+        }
         try {
           this.renewAll();
         } catch {

@@ -477,15 +477,6 @@
       "@future-agi/omega/os-serve-provider": [
         "../../packages/cli/dist/os-serve-provider.d.ts"
       ],
-      "@omega/agent-harness": [
-        "../../packages/agent-harness/dist/index.d.ts"
-      ],
-      "@omega/agent-harness/agent": [
-        "../../packages/agent-harness/dist/agent/index.d.ts"
-      ],
-      "@omega/agent-harness/agents": [
-        "../../packages/agent-harness/dist/agents/index.d.ts"
-      ],
       "@omega/agent-server": [
         "../../packages/agent-server/dist/index.d.ts"
       ],
@@ -498,15 +489,6 @@
       "@omega/browser-tools-provider": [
         "../../packages/browser-tools-provider/dist/index.d.ts"
       ],
-      "@omega/code-worker-adapter": [
-        "../../packages/code-worker-adapter/dist/index.d.ts"
-      ],
-      "@omega/code-worker-adapter/cli": [
-        "../../packages/code-worker-adapter/dist/cli.d.ts"
-      ],
-      "@omega/gateway": [
-        "../../packages/gateway/dist/index.d.ts"
-      ],
       "@omega/hub": [
         "../../packages/hub/index.d.ts"
       ],
@@ -516,26 +498,8 @@
       "@omega/langchain-adapter": [
         "../../packages/langchain-adapter/dist/index.d.ts"
       ],
-      "@omega/model-chat-provider": [
-        "../../packages/model-chat-provider/dist/index.d.ts"
-      ],
-      "@omega/model-provider-adapter": [
-        "../../packages/model-provider-adapter/dist/index.d.ts"
-      ],
-      "@omega/model-provider-adapter/cli": [
-        "../../packages/model-provider-adapter/dist/cli.d.ts"
-      ],
       "@omega/model-response-provider": [
         "../../packages/model-response-provider/dist/index.d.ts"
-      ],
-      "@omega/realtime-adapter": [
-        "../../packages/realtime-adapter/dist/index.d.ts"
-      ],
-      "@omega/realtime-adapter/cli": [
-        "../../packages/realtime-adapter/dist/cli.d.ts"
-      ],
-      "@omega/realtime-room-provider": [
-        "../../packages/realtime-room-provider/dist/index.d.ts"
       ],
       "@omega/realtime-telephony-provider": [
         "../../packages/realtime-telephony-provider/dist/index.d.ts"
@@ -548,9 +512,6 @@
       ],
       "@omega/robotics-adapter/cli": [
         "../../packages/robotics-adapter/dist/cli.d.ts"
-      ],
-      "@omega/robotics-ros2-provider": [
-        "../../packages/robotics-ros2-provider/dist/index.d.ts"
       ],
       "@omega/sandbox-hosted-provider": [
         "../../packages/sandbox-hosted-provider/dist/index.d.ts"

@@ -5,7 +5,7 @@ import type { SocietySchedulerSnapshot } from "../../harness-os-society-schedule
 import { readJsonSync } from "./persistence.js";
 import { readSocietyLedger } from "./society-persistence.js";
 
-interface SocietyFiles {
+export interface SocietyFiles {
   readonly ledgerPath: string;
   readonly snapshotPath: string;
 }

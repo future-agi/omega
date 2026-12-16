@@ -24,7 +24,8 @@ export {
   WorkQueueError,
   WorkQueueUnknownLeaseError,
   WorkQueueStaleLeaseError,
-  WorkQueueLeaseExpiredError
+  WorkQueueLeaseExpiredError,
+  WorkQueueStatementTimeoutError
 } from "./errors.js";
 export type { WorkQueueErrorCode } from "./errors.js";
 
@@ -44,6 +45,7 @@ export type {
   DeferWorkOptions,
   ListWorkFilter,
   WorkQueueOptions,
+  WorkQueueAppendIfCurrentResult,
   WorkQueueEventStore,
   WorkQueue
 } from "./types.js";
@@ -72,5 +74,5 @@ export type {
 export { DEFAULT_LEASE_VISIBILITY_MS, DEFAULT_MAX_ATTEMPTS, DEFAULT_THROTTLE_RETRY_MS, createWorkQueue } from "./queue.js";
 export { createWorkQueueSqliteEventStore } from "./sqlite-store.js";
 export type { WorkQueueSqliteEventStoreOptions } from "./sqlite-store.js";
-export { createWorkQueuePostgresEventStore } from "./postgres-store.js";
+export { createWorkQueuePostgresEventStore, DEFAULT_WORK_QUEUE_POSTGRES_STATEMENT_TIMEOUT_MS } from "./postgres-store.js";
 export type { WorkQueuePostgresEventStoreOptions, WorkQueuePostgresQueryClient } from "./postgres-store.js";

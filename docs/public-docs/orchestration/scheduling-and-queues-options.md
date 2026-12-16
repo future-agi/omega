@@ -416,6 +416,7 @@ export async function main() {
 | `schema` | `string` | No | `public` | Schema for the event table. Defaults to `public`. |
 | `table` | `string` | No | `omega_work_queue_events` | Table name for the event table. Defaults to `omega_work_queue_events`. |
 | `psqlCommand` | `string` | No | `psql` | `psql` binary path/name. Defaults to `psql`. |
+| `statementTimeoutMs` | `number` | No | `10000` | Statement timeout (ms) for Postgres queries. Default 10_000. |
 
 <!-- /fields -->
 

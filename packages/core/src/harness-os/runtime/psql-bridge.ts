@@ -16,6 +16,21 @@ import { MessageChannel, receiveMessageOnPort, Worker } from "node:worker_thread
 import { splitPostgresConnectionPassword } from "@omega/memory/event-log";
 import { ownField } from "../../own-fields.js";
 
+/** Default Postgres statement timeout in milliseconds (10 seconds). */
+export const DEFAULT_POSTGRES_STATEMENT_TIMEOUT_MS = 10_000;
+
+/** Typed error thrown when a Postgres statement exceeds its configured `timeoutMs`. */
+export class PostgresStatementTimeoutError extends Error {
+  readonly code = "statement_timeout" as const;
+  readonly timeoutMs: number;
+
+  constructor(timeoutMs: number, message = `Postgres statement timed out after ${timeoutMs}ms`) {
+    super(message);
+    this.name = "PostgresStatementTimeoutError";
+    this.timeoutMs = timeoutMs;
+  }
+}
+
 /** One statement for {@link runPsqlStatement}. */
 export interface PsqlStatementInput {
   /** The psql binary (or a wrapper with psql's flags). */
@@ -24,17 +39,28 @@ export interface PsqlStatementInput {
   readonly connectionString: string;
   /** The SQL to run (passed with `--command`). */
   readonly statement: string;
+  /** Statement timeout in milliseconds (default 10_000). */
+  readonly timeoutMs?: number;
 }
 
 const REDACTED = "[redacted]";
-const QUERY_TIMEOUT_MS = 60_000;
 let warnedPsqlFallback = false;
+
+/** Validate and normalize a statement timeout in milliseconds. */
+export function normalizePostgresTimeoutMs(timeoutMs: number | undefined, fallback = DEFAULT_POSTGRES_STATEMENT_TIMEOUT_MS): number {
+  if (timeoutMs === undefined) return fallback;
+  if (typeof timeoutMs !== "number" || !Number.isFinite(timeoutMs) || timeoutMs <= 0) {
+    throw new Error(`Postgres statement timeoutMs must be a positive finite number, got ${String(timeoutMs)}.`);
+  }
+  return Math.max(1, Math.ceil(timeoutMs));
+}
 
 interface WorkerReply {
   readonly ok: boolean;
   readonly output?: string;
   readonly error?: string;
   readonly unsupported?: boolean;
+  readonly timedOut?: boolean;
 }
 
 interface PendingAsyncRequest {
@@ -52,6 +78,7 @@ const tls = require("node:tls");
 const crypto = require("node:crypto");
 
 const connectionString = workerData.connectionString;
+const defaultTimeoutMs = typeof workerData.defaultTimeoutMs === "number" && workerData.defaultTimeoutMs > 0 ? workerData.defaultTimeoutMs : 10000;
 
 function formatRows(rows) {
   if (!rows || rows.length === 0) return "";
@@ -143,6 +170,7 @@ class PurePgClient {
     this.ready = false;
     this.connecting = null;
     this.waiters = [];
+    this.sessionTimeoutMs = null;
   }
 
   async ensureConnected() {
@@ -184,6 +212,7 @@ class PurePgClient {
 
   parseErrorFields(body) {
     let msg = "Postgres error";
+    let sqlstate = "";
     let pos = 0;
     while (pos < body.length) {
       const field = String.fromCharCode(body[pos]);
@@ -194,8 +223,11 @@ class PurePgClient {
       const val = body.subarray(pos, end).toString("utf8");
       pos = end + 1;
       if (field === "M") msg = val;
+      else if (field === "C") sqlstate = val;
     }
-    return msg;
+    const err = new Error(msg);
+    if (sqlstate === "57014" || /statement timeout/i.test(msg)) err.timedOut = true;
+    return err;
   }
 
   async connect() {
@@ -236,8 +268,10 @@ class PurePgClient {
     const pairs = [
       "user", this.cfg.user,
       "database", this.cfg.database,
-      "client_encoding", "UTF8"
+      "client_encoding", "UTF8",
+      "options", "-c statement_timeout=" + String(defaultTimeoutMs)
     ];
+    this.sessionTimeoutMs = defaultTimeoutMs;
     const parts = [Buffer.alloc(4)];
     parts[0].writeInt32BE(196608, 0);
     for (const s of pairs) {
@@ -308,49 +342,68 @@ class PurePgClient {
         this.ready = true;
         return;
       } else if (msg.type === "E") {
-        throw new Error(this.parseErrorFields(msg.body));
+        throw this.parseErrorFields(msg.body);
       }
     }
   }
 
-  async query(sql) {
+  async query(sql, timeoutMs) {
     await this.ensureConnected();
-    this.writeMsg("Q", Buffer.from(sql + "\\0", "utf8"));
-    let lastRows = [];
-    let currentRows = [];
-    let sawRowDesc = false;
-    let queryError = null;
-    while (true) {
-      const msg = await this.readNextMessage();
-      if (msg.type === "T") {
-        sawRowDesc = true;
-        currentRows = [];
-      } else if (msg.type === "D") {
-        const count = msg.body.readInt16BE(0);
-        const row = [];
-        let pos = 2;
-        for (let i = 0; i < count; i += 1) {
-          const flen = msg.body.readInt32BE(pos);
-          pos += 4;
-          if (flen === -1) {
-            row.push(null);
-          } else {
-            row.push(msg.body.subarray(pos, pos + flen).toString("utf8"));
-            pos += flen;
+    const effectiveTimeout = typeof timeoutMs === "number" && timeoutMs > 0 ? Math.ceil(timeoutMs) : defaultTimeoutMs;
+    const prefix = this.sessionTimeoutMs !== effectiveTimeout ? ("SET statement_timeout = " + effectiveTimeout + "; ") : "";
+    let timer = null;
+    try {
+      const work = (async () => {
+        this.writeMsg("Q", Buffer.from(prefix + sql + "\\0", "utf8"));
+        let lastRows = [];
+        let currentRows = [];
+        let sawRowDesc = false;
+        let queryError = null;
+        while (true) {
+          const msg = await this.readNextMessage();
+          if (msg.type === "T") {
+            sawRowDesc = true;
+            currentRows = [];
+          } else if (msg.type === "D") {
+            const count = msg.body.readInt16BE(0);
+            const row = [];
+            let pos = 2;
+            for (let i = 0; i < count; i += 1) {
+              const flen = msg.body.readInt32BE(pos);
+              pos += 4;
+              if (flen === -1) {
+                row.push(null);
+              } else {
+                row.push(msg.body.subarray(pos, pos + flen).toString("utf8"));
+                pos += flen;
+              }
+            }
+            currentRows.push(row);
+          } else if (msg.type === "C") {
+            if (sawRowDesc) {
+              lastRows = currentRows;
+              sawRowDesc = false;
+            }
+          } else if (msg.type === "E") {
+            queryError = this.parseErrorFields(msg.body);
+          } else if (msg.type === "Z") {
+            if (queryError) throw queryError;
+            this.sessionTimeoutMs = effectiveTimeout;
+            return formatRows(lastRows);
           }
         }
-        currentRows.push(row);
-      } else if (msg.type === "C") {
-        if (sawRowDesc) {
-          lastRows = currentRows;
-          sawRowDesc = false;
-        }
-      } else if (msg.type === "E") {
-        queryError = new Error(this.parseErrorFields(msg.body));
-      } else if (msg.type === "Z") {
-        if (queryError) throw queryError;
-        return formatRows(lastRows);
-      }
+      })();
+      const timeoutPromise = new Promise((_, reject) => {
+        timer = setTimeout(() => {
+          const err = new Error("Postgres statement timed out after " + effectiveTimeout + "ms");
+          err.timedOut = true;
+          this.close();
+          reject(err);
+        }, effectiveTimeout);
+      });
+      return await Promise.race([work, timeoutPromise]);
+    } finally {
+      if (timer) clearTimeout(timer);
     }
   }
 
@@ -379,13 +432,13 @@ initDriver();
 
 let queue = Promise.resolve();
 
-async function execSql(statement) {
+async function execWarm() {
   if (unsupportedReason) {
     return { ok: false, unsupported: true, error: unsupportedReason };
   }
   try {
-    const output = await pureClient.query(statement);
-    return { ok: true, output };
+    await pureClient.ensureConnected();
+    return { ok: true, output: "" };
   } catch (err) {
     if (pureClient) {
       pureClient.close();
@@ -398,14 +451,43 @@ async function execSql(statement) {
   }
 }
 
+async function execSql(statement, timeoutMs) {
+  if (unsupportedReason) {
+    return { ok: false, unsupported: true, error: unsupportedReason };
+  }
+  try {
+    const output = await pureClient.query(statement, timeoutMs);
+    return { ok: true, output };
+  } catch (err) {
+    if (pureClient) {
+      pureClient.close();
+    }
+    return {
+      ok: false,
+      unsupported: Boolean(err && err.unsupported),
+      timedOut: Boolean(err && err.timedOut),
+      error: err instanceof Error ? err.message : String(err)
+    };
+  }
+}
+
 parentPort.on("message", (msg) => {
   if (msg.type === "close") {
     if (pureClient) pureClient.close();
     process.exit(0);
   }
-  const { id, statement, signal, port } = msg;
+  if (msg.type === "warm") {
+    const { id } = msg;
+    const runWarm = async () => {
+      const reply = await execWarm();
+      if (typeof id === "number") parentPort.postMessage({ id, reply });
+    };
+    queue = queue.then(runWarm, runWarm);
+    return;
+  }
+  const { id, statement, timeoutMs, signal, port } = msg;
   const run = async () => {
-    const reply = await execSql(statement);
+    const reply = await execSql(statement, timeoutMs);
     if (signal && port) {
       port.postMessage(reply);
       const view = new Int32Array(signal);
@@ -423,20 +505,24 @@ parentPort.on("message", (msg) => {
 class PostgresWorkerBridge {
   private readonly worker: Worker;
   private readonly pendingAsync = new Map<number, PendingAsyncRequest>();
+  private readonly defaultTimeoutMs: number;
+  private warmPromise: Promise<WorkerReply> | undefined;
   private nextAsyncId = 1;
   private dead = false;
 
-  constructor(connectionString: string) {
+  constructor(connectionString: string, defaultTimeoutMs = DEFAULT_POSTGRES_STATEMENT_TIMEOUT_MS) {
+    this.defaultTimeoutMs = defaultTimeoutMs;
     this.worker = new Worker(PG_WORKER_SCRIPT, {
       eval: true,
       execArgv: [],
-      workerData: { connectionString }
+      workerData: { connectionString, defaultTimeoutMs }
     });
     this.worker.on("message", (msg: { readonly id?: number; readonly reply?: WorkerReply }) => {
       if (typeof msg.id === "number" && msg.reply !== undefined) {
         const pending = this.pendingAsync.get(msg.id);
         if (pending !== undefined) {
           this.pendingAsync.delete(msg.id);
+          if (this.pendingAsync.size === 0) this.worker.unref();
           pending.resolve(msg.reply);
         }
       }
@@ -447,6 +533,7 @@ class PostgresWorkerBridge {
         p.resolve({ ok: false, error: "Postgres bridge worker error" });
       }
       this.pendingAsync.clear();
+      this.worker.unref();
     });
     this.worker.on("exit", () => {
       this.dead = true;
@@ -454,6 +541,7 @@ class PostgresWorkerBridge {
         p.resolve({ ok: false, error: "Postgres bridge worker exited" });
       }
       this.pendingAsync.clear();
+      this.worker.unref();
     });
     // Call unref() after registering the "message" listener because Node re-refs the Worker on "message".
     this.worker.unref();
@@ -463,18 +551,40 @@ class PostgresWorkerBridge {
     return this.dead;
   }
 
-  querySync(statement: string): WorkerReply {
+  kickWarm(): void {
+    if (!this.dead && this.warmPromise === undefined) {
+      this.worker.postMessage({ type: "warm" });
+    }
+  }
+
+  warm(): Promise<WorkerReply> {
+    if (this.dead) {
+      return Promise.resolve({ ok: false, error: "Postgres bridge worker exited" });
+    }
+    if (this.warmPromise !== undefined) return this.warmPromise;
+    const id = this.nextAsyncId++;
+    this.warmPromise = new Promise<WorkerReply>((resolve) => {
+      this.pendingAsync.set(id, { resolve });
+      this.worker.ref();
+      this.worker.postMessage({ type: "warm", id });
+    });
+    return this.warmPromise;
+  }
+
+  querySync(statement: string, timeoutMs = this.defaultTimeoutMs): WorkerReply {
     if (this.dead) {
       return { ok: false, error: "Postgres bridge worker exited" };
     }
+    const effectiveTimeout = normalizePostgresTimeoutMs(timeoutMs, this.defaultTimeoutMs);
     const signal = new SharedArrayBuffer(4);
     const view = new Int32Array(signal);
     const { port1, port2 } = new MessageChannel();
     try {
-      this.worker.postMessage({ statement, signal, port: port2 }, [port2]);
-      const waitResult = Atomics.wait(view, 0, 0, QUERY_TIMEOUT_MS);
+      this.worker.postMessage({ statement, timeoutMs: effectiveTimeout, signal, port: port2 }, [port2]);
+      const waitResult = Atomics.wait(view, 0, 0, effectiveTimeout + 50);
       if (waitResult === "timed-out") {
-        return { ok: false, error: `Postgres query timed out after ${QUERY_TIMEOUT_MS}ms` };
+        this.close();
+        return { ok: false, timedOut: true, error: `Postgres statement timed out after ${effectiveTimeout}ms` };
       }
       const received = receiveMessageOnPort(port1);
       return (received?.message as WorkerReply | undefined) ?? { ok: false, error: "Empty Postgres worker reply" };
@@ -483,11 +593,16 @@ class PostgresWorkerBridge {
     }
   }
 
-  queryAsync(statement: string): Promise<WorkerReply> {
+  queryAsync(statement: string, timeoutMs = this.defaultTimeoutMs): Promise<WorkerReply> {
+    if (this.dead) {
+      return Promise.resolve({ ok: false, error: "Postgres bridge worker exited" });
+    }
+    const effectiveTimeout = normalizePostgresTimeoutMs(timeoutMs, this.defaultTimeoutMs);
     const id = this.nextAsyncId++;
     return new Promise<WorkerReply>((resolve) => {
       this.pendingAsync.set(id, { resolve });
-      this.worker.postMessage({ id, statement });
+      this.worker.ref();
+      this.worker.postMessage({ id, statement, timeoutMs: effectiveTimeout });
     });
   }
 
@@ -504,14 +619,49 @@ class PostgresWorkerBridge {
 
 const workerBridges = new Map<string, PostgresWorkerBridge>();
 
-function getWorkerBridge(connectionString: string): PostgresWorkerBridge {
+function getWorkerBridge(connectionString: string, defaultTimeoutMs = DEFAULT_POSTGRES_STATEMENT_TIMEOUT_MS): PostgresWorkerBridge {
   const existing = workerBridges.get(connectionString);
   if (existing !== undefined && !existing.isDead) {
     return existing;
   }
-  const bridge = new PostgresWorkerBridge(connectionString);
+  const bridge = new PostgresWorkerBridge(connectionString, defaultTimeoutMs);
   workerBridges.set(connectionString, bridge);
   return bridge;
+}
+
+/**
+ * Eagerly spawn the pooled worker thread and establish its persistent Postgres connection.
+ * Synchronously kicks off worker startup/handshake at store creation so subsequent ops pay no cold-connect cost.
+ */
+/** Synchronously start the pooled bridge worker + background connection without holding the event loop open. */
+export function startPostgresBridgeWarmup(input: {
+  readonly connectionString: string;
+  readonly command?: string;
+  readonly timeoutMs?: number;
+}): void {
+  const timeoutMs = normalizePostgresTimeoutMs(input.timeoutMs);
+  if (shouldUseSubprocess(input.command ?? "psql")) {
+    return;
+  }
+  const bridge = getWorkerBridge(input.connectionString, timeoutMs);
+  bridge.kickWarm();
+}
+
+/**
+ * Eagerly spawn the pooled worker thread and establish its persistent Postgres connection.
+ * Resolves `true` once the pure-Node connection is ready, or `false` if falling back to `psql`.
+ */
+export async function warmPostgresBridge(input: {
+  readonly connectionString: string;
+  readonly command?: string;
+  readonly timeoutMs?: number;
+}): Promise<boolean> {
+  const timeoutMs = normalizePostgresTimeoutMs(input.timeoutMs);
+  if (shouldUseSubprocess(input.command ?? "psql")) {
+    return false;
+  }
+  const reply = await getWorkerBridge(input.connectionString, timeoutMs).warm();
+  return reply.ok;
 }
 
 /** Close all cached persistent Postgres worker pools (useful for clean test teardown). */
@@ -523,9 +673,15 @@ export function closePostgresBridgePools(): void {
 }
 
 function runPsqlSubprocess(input: PsqlStatementInput): string {
+  const timeoutMs = normalizePostgresTimeoutMs(input.timeoutMs);
   const split = splitPostgresConnectionPassword(input.connectionString);
   const connection = split.connection;
   const password = ownField(split, "password");
+  const existingPgOptsRaw = ownField(process.env, "PGOPTIONS");
+  const existingPgOpts = typeof existingPgOptsRaw === "string" ? existingPgOptsRaw.trim() : "";
+  const pgOptions = /statement_timeout/i.test(existingPgOpts)
+    ? existingPgOpts
+    : `${existingPgOpts ? `${existingPgOpts} ` : ""}-c statement_timeout=${timeoutMs}`;
   try {
     return execFileSync(
       input.command,
@@ -544,11 +700,22 @@ function runPsqlSubprocess(input: PsqlStatementInput): string {
         encoding: "utf8",
         stdio: ["ignore", "pipe", "pipe"],
         maxBuffer: 50 * 1024 * 1024,
-        ...(password !== undefined ? { env: { ...process.env, PGPASSWORD: password } } : {})
+        timeout: timeoutMs,
+        env: {
+          ...process.env,
+          PGOPTIONS: pgOptions,
+          ...(password !== undefined ? { PGPASSWORD: password } : {})
+        }
       }
     );
   } catch (error) {
-    throw new Error(psqlFailureSummary(error, [input.connectionString, connection, password]));
+    const code = ownField(error, "code");
+    const sig = ownField(error, "signal");
+    const summary = psqlFailureSummary(error, [input.connectionString, connection, password]);
+    if (code === "ETIMEDOUT" || sig === "SIGTERM" || /statement timeout/i.test(summary)) {
+      throw new PostgresStatementTimeoutError(timeoutMs, summary);
+    }
+    throw new Error(summary);
   }
 }
 
@@ -570,20 +737,27 @@ function warnPsqlFallbackOnce(reason: string): void {
  * string's password or the connection string itself.
  */
 export function runPsqlStatement(input: PsqlStatementInput): string {
+  const timeoutMs = normalizePostgresTimeoutMs(input.timeoutMs);
   if (shouldUseSubprocess(input.command)) {
     if (input.command === "psql") warnPsqlFallbackOnce("OMEGA_POSTGRES_BRIDGE=psql");
-    return runPsqlSubprocess(input);
+    return runPsqlSubprocess({ ...input, timeoutMs });
   }
   const split = splitPostgresConnectionPassword(input.connectionString);
   const connection = split.connection;
   const password = ownField(split, "password");
-  const reply = getWorkerBridge(input.connectionString).querySync(input.statement);
+  const reply = getWorkerBridge(input.connectionString, timeoutMs).querySync(input.statement, timeoutMs);
   if (reply.ok) {
     return reply.output ?? "";
   }
+  if (reply.timedOut) {
+    throw new PostgresStatementTimeoutError(
+      timeoutMs,
+      psqlFailureSummary({ stderr: reply.error ?? `Postgres statement timed out after ${timeoutMs}ms` }, [input.connectionString, connection, password])
+    );
+  }
   if (reply.unsupported) {
     warnPsqlFallbackOnce(reply.error ?? "unsupported transport");
-    return runPsqlSubprocess(input);
+    return runPsqlSubprocess({ ...input, timeoutMs });
   }
   throw new Error(psqlFailureSummary({ stderr: reply.error ?? "Postgres query failed" }, [input.connectionString, connection, password]));
 }
@@ -593,20 +767,27 @@ export function runPsqlStatement(input: PsqlStatementInput): string {
  * worker connection. Does not block the Node event loop.
  */
 export async function runPostgresStatementAsync(input: PsqlStatementInput): Promise<string> {
+  const timeoutMs = normalizePostgresTimeoutMs(input.timeoutMs);
   if (shouldUseSubprocess(input.command)) {
     if (input.command === "psql") warnPsqlFallbackOnce("OMEGA_POSTGRES_BRIDGE=psql");
-    return runPsqlSubprocess(input);
+    return runPsqlSubprocess({ ...input, timeoutMs });
   }
   const split = splitPostgresConnectionPassword(input.connectionString);
   const connection = split.connection;
   const password = ownField(split, "password");
-  const reply = await getWorkerBridge(input.connectionString).queryAsync(input.statement);
+  const reply = await getWorkerBridge(input.connectionString, timeoutMs).queryAsync(input.statement, timeoutMs);
   if (reply.ok) {
     return reply.output ?? "";
   }
+  if (reply.timedOut) {
+    throw new PostgresStatementTimeoutError(
+      timeoutMs,
+      psqlFailureSummary({ stderr: reply.error ?? `Postgres statement timed out after ${timeoutMs}ms` }, [input.connectionString, connection, password])
+    );
+  }
   if (reply.unsupported) {
     warnPsqlFallbackOnce(reply.error ?? "unsupported transport");
-    return runPsqlSubprocess(input);
+    return runPsqlSubprocess({ ...input, timeoutMs });
   }
   throw new Error(psqlFailureSummary({ stderr: reply.error ?? "Postgres query failed" }, [input.connectionString, connection, password]));
 }

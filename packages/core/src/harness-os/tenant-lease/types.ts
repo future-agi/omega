@@ -134,6 +134,9 @@ export interface TenantLeaseStore {
    */
   renew(input: TenantLeaseRenewInput): TenantLeaseRecord | undefined;
 
+  /** Optional non-blocking async variant of {@link renew}. */
+  renewAsync?(input: TenantLeaseRenewInput): Promise<TenantLeaseRecord | undefined>;
+
   /** Give the tenant up early. A no-op unless this exact (owner, token) is still current. */
   release(input: TenantLeaseReleaseInput): void;
 
@@ -163,7 +166,8 @@ export type TenantLeaseErrorCode =
   | "fenced_out"
   | "corrupt_state"
   | "sqlite_unavailable"
-  | "store_unavailable";
+  | "store_unavailable"
+  | "statement_timeout";
 
 /** The one error type this plane throws. */
 export class TenantLeaseError extends Error {

@@ -205,6 +205,7 @@ export interface HarnessOsWorkQueuePostgresOptions {
   readonly schema?: string;
   readonly table?: string;
   readonly psqlCommand?: string;
+  readonly statementTimeoutMs?: number;
 }
 
 /** Options for the durable promotion decision ledger. */

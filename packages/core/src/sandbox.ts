@@ -689,6 +689,8 @@ export class LocalSandbox implements Sandbox {
     const gate = linuxMountGate(confineShell, hasProtectedPaths);
     if (!gate.active) return undefined;
     if (gate.unrecognised) warnUnrecognisedLinuxMountGate();
+    const isolateTmp = this.tempDirectory.mode !== "shared";
+    const preserveTmpPath = isolateTmp ? this.tempDirectory.describe().path : undefined;
     const plan = planLinuxMountConfinement({
       root: this.root,
       // Without the id-map helpers a risky group refuses the command under "required" and runs it watched otherwise
@@ -697,8 +699,10 @@ export class LocalSandbox implements Sandbox {
       ...(ownFieldOf(this.antiLeak, "forbiddenPaths") !== undefined ? { protectedPaths: ownFieldOf(this.antiLeak, "forbiddenPaths")! } : {}),
       ...(ownFieldOf(this.antiLeak, "readOnlyPaths") !== undefined ? { readOnlyPaths: ownFieldOf(this.antiLeak, "readOnlyPaths")! } : {}),
       hideHomeSecrets: true,
+      isolateTmp,
+      ...(preserveTmpPath === undefined ? {} : { preserveTmpPaths: [preserveTmpPath] }),
       hostSocketPaths: LINUX_MOUNT_HOST_SOCKET_PATHS,
-      // Every socket under /run, /var/run and /tmp, whatever its name.
+      // Every socket under /run, /var/run and /tmp, whatever its name (/tmp is skipped only when the plan mounts its private tmpfs).
       socketCensusRoots: LINUX_MOUNT_SOCKET_CENSUS_ROOTS,
       // Resolved now, at spawn, from the host's environment and the command's own.
       runtimeSockets: { environments: commandEnvironment === undefined ? [process.env] : [process.env, commandEnvironment], ...(process.getuid === undefined ? {} : { uid: process.getuid() }) },
@@ -945,7 +949,7 @@ export class LocalSandbox implements Sandbox {
       : { command, args };
     const namespace = this.network.namespaceCommand, bridge = this.network.egressBridge;
     const mount = this.linuxMount(env);
-    const mountPlan = mount?.tools !== undefined && (mount.plan.readOnly.length > 0 || mount.plan.hidden.length > 0) ? { plan: mount.plan, tools: mount.tools } : undefined;
+    const mountPlan = mount?.tools !== undefined && (mount.plan.readOnly.length > 0 || mount.plan.hidden.length > 0 || mount.plan.tmpRoot !== undefined) ? { plan: mount.plan, tools: mount.tools } : undefined;
     if (mountPlan !== undefined && mountPlan.plan.socketCensusComplete === false) throw new Error(LINUX_MOUNT_SOCKET_CENSUS_INCOMPLETE_REFUSAL);
     if (this.network.mechanism === "linux-network-namespace" && namespace !== undefined) {
       // Nothing but the network namespace to add: exactly the plain namespace command (network `none`, or `egress` never gets here).

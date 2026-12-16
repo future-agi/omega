@@ -19,6 +19,7 @@ import {
   checkInternalIgnoreCoverage,
   checkPublicProgramAllowlist,
   checkRepositoryHygiene,
+  classifyCookbookImports,
   classifyMaintainedSourceContent,
   classifyPublicContent,
   classifyPublicTreePath,
@@ -946,6 +947,62 @@ test("checker passes a clean public tree and fails it on one personal path", (t)
   assert.equal(dirty.status, 1);
   assert.match(dirty.stderr, /- notes\.md:1: matches .*\[personal-path\]/);
   assert.equal(dirty.stderr.trim().split("\n").length, 2, dirty.stderr);
+});
+
+test("checker flags relative packages/ module imports in cookbooks while allowing published names and CLI binary paths", (t) => {
+  assert.deepEqual(
+    classifyCookbookImports(
+      "examples/cookbook/62-signed-webhook-agent/index.mjs",
+      [
+        "// Example comment referencing ../../../packages/gateway/dist/index.js",
+        'import { agent } from "@future-agi/omega-core";',
+        'import { createGatewayRunner } from "../../../packages/gateway/dist/index.js";',
+        'const CLI = fileURLToPath(new URL("../../../packages/cli/dist/index.js", import.meta.url));',
+        'const HARNESS = join(HERE, "../../../packages/agent-harness/dist/cli.js");',
+        'const mod = await import("../../../packages/core/dist/index.js");',
+        'const req = require("../../../packages/sdk/dist/index.js");',
+      ].join("\n"),
+    ).map(({ path, category }) => [path, category]),
+    [
+      ["examples/cookbook/62-signed-webhook-agent/index.mjs:3", "cookbook-relative-package-import"],
+      ["examples/cookbook/62-signed-webhook-agent/index.mjs:6", "cookbook-relative-package-import"],
+      ["examples/cookbook/62-signed-webhook-agent/index.mjs:7", "cookbook-relative-package-import"],
+    ],
+  );
+
+  assert.deepEqual(
+    classifyCookbookImports(
+      "examples/cookbook/62-signed-webhook-agent/README.md",
+      [
+        "# Cookbook 62",
+        "",
+        "```bash",
+        "node packages/cli/dist/index.js --help",
+        "```",
+        "",
+        "```js",
+        'import { createGatewayRunner } from "@future-agi/omega-gateway";',
+        'import { bad } from "../../../packages/gateway/dist/index.js";',
+        "```",
+      ].join("\n"),
+    ).map(({ path, category }) => [path, category]),
+    [["examples/cookbook/62-signed-webhook-agent/README.md:9", "cookbook-relative-package-import"]],
+  );
+
+  const repositoryRoot = temporaryDirectory(t);
+  mkdirSync(join(repositoryRoot, "examples/cookbook/99-demo"), { recursive: true });
+  writeFileSync(
+    join(repositoryRoot, "examples/cookbook/99-demo/index.mjs"),
+    'import { createGatewayRunner } from "../../../packages/gateway/dist/index.js";\n',
+  );
+  execFileSync("git", ["init", "--quiet"], { cwd: repositoryRoot });
+  execFileSync("git", ["add", "examples/cookbook/99-demo/index.mjs"], { cwd: repositoryRoot });
+  const dirty = checkRepositoryHygiene(repositoryRoot, { publicProgramFiles: new Set(), contentAllowlist: [] });
+  assert.equal(dirty.ok, false);
+  assert.deepEqual(
+    dirty.contentViolations.map(({ path, category }) => [path, category]),
+    [["examples/cookbook/99-demo/index.mjs:1", "cookbook-relative-package-import"]],
+  );
 });
 
 test("README.md internal #anchor links all resolve to real heading slugs", () => {

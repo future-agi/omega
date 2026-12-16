@@ -3,7 +3,7 @@
 
 Demonstrates: [OpenAI-compatible endpoints](../../../docs/public-docs/integrations/models/openai-compatible.md) · [Models and providers](../../../docs/public-docs/components/models-and-providers.md) · [Use a local model](../../../docs/public-docs/how-to/models/use-a-local-model.md) · [Streaming](../../../docs/public-docs/components/streaming.md)
 
-You point an agent at a server that speaks OpenAI's Chat Completions API: a local Ollama, LM Studio, vLLM or llama.cpp server, an internal gateway such as LiteLLM, or a hosted vendor. One provider covers all of them: `chatCompletionsModel({ baseUrl, model, apiKey? })` from `@omega/core`.
+You point an agent at a server that speaks OpenAI's Chat Completions API: a local Ollama, LM Studio, vLLM or llama.cpp server, an internal gateway such as LiteLLM, or a hosted vendor. One provider covers all of them: `chatCompletionsModel({ baseUrl, model, apiKey? })` from `@future-agi/omega-core`.
 
 The agent looks up an order with a tool and answers in one sentence. By default the recipe starts a scripted Chat Completions server on `127.0.0.1`, so the provider makes real HTTP requests with no key and no network. Two variables point it at your own server instead.
 
@@ -78,10 +78,10 @@ The live run passes `maxTurns: 1`, so it usually makes two model calls, and it r
 
 <!-- include: examples/cookbook/04-openai-compatible-endpoint/index.mjs#L16-L37 -->
 ```js
-import { chatCompletionsModel, runAgent, tool } from "@omega/core";
-import { createOmegaChatModelProvider } from "../../../packages/model-chat-provider/dist/index.js";
+import { chatCompletionsModel, runAgent, tool } from "@future-agi/omega-core";
+import { createOmegaChatModelProvider } from "@future-agi/omega-model-chat-provider";
 import { isMain } from "../_shared/fixtures.mjs";
-import { createLiveModel, liveModelName, liveModelSpec, startFakeOpenAIServer, withCallBudget } from "@omega/core/testing";
+import { createLiveModel, liveModelName, liveModelSpec, startFakeOpenAIServer, withCallBudget } from "@future-agi/omega-core/testing";
 
 // 1. The tool the agent calls. Nothing here depends on which server answers.
 const ORDERS = { "A-1001": { status: "shipped", eta: "2026-09-26" }, "A-1002": { status: "processing", eta: "2026-09-30" } };
@@ -138,7 +138,7 @@ The same agent code runs against three endpoints, chosen in this order:
 
 - **Live:** `OMEGA_LIVE_MODEL` names the model, as in the Your provider tab. `openai-compatible:`, `vertex:`, `groq:`, `google:`, `openrouter:`, `xai:`, `deepseek:` and `mistral:` build a `ChatCompletionsCompatibleProvider`. Their live run exercises this code path against a real server. `openai:` uses OpenAI's Responses API and `anthropic:` the Messages API.
 - **Your server:** `OMEGA_MODEL_BASE_URL` and `OMEGA_MODEL`, with `OMEGA_MODEL_API_KEY` if needed. `omega chat --backend gateway` and `createOmegaChatModelProviderFromEnv` read the same variables, so one setting covers the SDK and the CLI.
-- **Keyless:** [`startFakeOpenAIServer`](../../../docs/public-docs/reference/core/testing.md#startfakeopenaiserver) from `@omega/core/testing`, a scripted server on a random local port.
+- **Keyless:** [`startFakeOpenAIServer`](../../../docs/public-docs/reference/core/testing.md#startfakeopenaiserver) from `@future-agi/omega-core/testing`, a scripted server on a random local port.
 
 Omega's provider catalog records Ollama at `http://localhost:11434/v1` and LM Studio at `http://localhost:1234/v1`. For any other server, use the address its documentation gives.
 
@@ -187,12 +187,12 @@ export function packagedEndpointModel({ baseUrl, model, token }) {
 }
 ```
 
-`createOmegaChatModelProvider` from `@omega/model-chat-provider` wraps the same core provider and adds a `descriptor`: the provider kind, the model and a credential reference, which the conformance kit and the `omega model` commands read. Every `chatCompletionsModel` option reaches the core provider. Two are shown here:
+`createOmegaChatModelProvider` from `@future-agi/omega-model-chat-provider` wraps the same core provider and adds a `descriptor`: the provider kind, the model and a credential reference, which the conformance kit and the `omega model` commands read. Every `chatCompletionsModel` option reaches the core provider. Two are shown here:
 
 - `token` is a function called before each request, for credentials that rotate.
 - `streamOptions: null` leaves `stream_options` out of streaming requests, for strict servers that reject unknown fields, such as some llama.cpp and LocalAI builds.
 
-The package does not resolve by name from the repository root, so the recipe imports it from `packages/model-chat-provider/dist/index.js`.
+The recipe imports `@future-agi/omega-model-chat-provider` directly by its published package name.
 
 <details><summary>Source</summary>
 

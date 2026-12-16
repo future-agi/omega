@@ -68,6 +68,7 @@ Opening a file also retries the first creation of the tables a few times when se
 | `schema` | `string` | No | `public` | Schema for both tables. Defaults to `public`. |
 | `tablePrefix` | `string` | No | `omega_tenant_lease` | Table name prefix. Defaults to `omega_tenant_lease`. |
 | `psqlCommand` | `string` | No | — | `psql` binary path/name for the default bridge. |
+| `statementTimeoutMs` | `number` | No | `10000` | Statement timeout (ms) for Postgres queries. Defaults to 10_000. |
 
 <!-- /fields -->
 
@@ -112,6 +113,7 @@ export async function main(psqlCommand: string) {
 - **`connectionString`** is used by the default bridge, which runs one `psql` per statement. The bridge takes the password out of the string and passes it as `PGPASSWORD`, and gives `psql` the rest as `--dbname`, so the password does not appear on a command line other users of the host can read. A failed statement's `store_unavailable` error carries `psql`'s exit status and error output, with the connection string and password redacted. Without a `client` it is required, and an empty one throws `invalid_options`. The work queue, process table, promotion ledger, society and node-registry Postgres stores use the same bridge.
 - **`psqlCommand`** is the `psql` the default bridge runs, `psql` on the `PATH` by default. A failed `psql` becomes `TenantLeaseError` with the code `store_unavailable`.
 - **`schema`** and **`tablePrefix`** name the tables: `<schema>.<prefix>s` for leases and `<schema>.<prefix>_journal` for the journal, `public` and `omega_tenant_lease` by default. Each must be a plain identifier (letters, digits and underscores, not starting with a digit), or the store throws `invalid_options`. Give each deployment that shares a database its own `schema`. A different `tablePrefix` in the same schema keeps the leases apart, but the journal's index has a fixed name, `omega_tenant_lease_journal_tenant_seq`, and Postgres names indexes per schema: the second deployment's `CREATE INDEX IF NOT EXISTS` finds the name taken, and its journal gets no index.
+- **`statementTimeoutMs`** sets the per-statement Postgres query timeout in milliseconds (`10000` by default); passing a non-finite or non-positive number throws `TenantLeaseError` with `invalid_options`, and a timed-out query throws `TenantLeaseError` with `statement_timeout`.
 
 <details><summary>Source</summary>
 
@@ -124,11 +126,12 @@ export async function main(psqlCommand: string) {
 | Name | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `query` | `(sql, params) => …` | Yes | — | — |
+| `queryAsync` | `(sql, params) => …` | No | — | — |
 | `close` | `() => void` | No | — | — |
 
 <!-- /fields -->
 
-`query` is called with the SQL and its parameters and returns the rows. `close` is optional: the store calls it once, on its first `close()`, and refuses every call after that with `store_unavailable`. The reference node's client, `examples/multinode/pg-client.mjs`, shows one that sends the SQL on stdin and passes a password as `PGPASSWORD`.
+`query` is called with the SQL and its parameters and returns the rows. `queryAsync` is an optional asynchronous variant used by non-blocking callers such as `renewAsync` (falling back to `query` when absent). `close` is optional: the store calls it once, on its first `close()`, and refuses every call after that with `store_unavailable`. The reference node's client, `examples/multinode/pg-client.mjs`, shows one that sends the SQL on stdin and passes a password as `PGPASSWORD`.
 
 <details><summary>Source</summary>
 

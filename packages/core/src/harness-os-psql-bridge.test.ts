@@ -7,7 +7,15 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 
-import { psqlFailureSummary, runPsqlStatement } from "./harness-os/runtime/psql-bridge.js";
+import {
+  DEFAULT_POSTGRES_STATEMENT_TIMEOUT_MS,
+  PostgresStatementTimeoutError,
+  closePostgresBridgePools,
+  psqlFailureSummary,
+  runPostgresStatementAsync,
+  runPsqlStatement,
+  warmPostgresBridge
+} from "./harness-os/runtime/psql-bridge.js";
 import { createTenantLeasePostgresStore } from "./harness-os-tenant-lease.js";
 import { createWorkQueuePostgresEventStore } from "./harness-os-process-queue.js";
 
@@ -92,5 +100,46 @@ describe("psqlFailureSummary", () => {
     expect(psqlFailureSummary(Object.assign(new Error("spawnSync psql ENOENT"), { code: "ENOENT" }), [])).toBe(
       "psql could not be run (ENOENT)"
     );
+  });
+});
+
+describe("statement timeout & warm bridge", () => {
+  it("defaults timeout to 10_000ms and rejects invalid values", () => {
+    expect(DEFAULT_POSTGRES_STATEMENT_TIMEOUT_MS).toBe(10_000);
+    expect(() =>
+      runPsqlStatement({ command: "psql", connectionString: CONNECTION, statement: "SELECT 1", timeoutMs: 0 })
+    ).toThrow(/positive finite/);
+  });
+
+  it("throws typed PostgresStatementTimeoutError on subprocess timeout with secret redaction", () => {
+    const dir = mkdtempSync(join(tmpdir(), "omega-psql-timeout-"));
+    dirs.push(dir);
+    const command = join(dir, "psql");
+    writeFileSync(command, "#!/bin/sh\nsleep 2\n");
+    chmodSync(command, 0o755);
+
+    let caught: unknown;
+    try {
+      runPsqlStatement({ command, connectionString: CONNECTION, statement: "SELECT 1", timeoutMs: 50 });
+    } catch (error) {
+      caught = error;
+    }
+    expect(caught).toBeInstanceOf(PostgresStatementTimeoutError);
+    expect((caught as PostgresStatementTimeoutError).code).toBe("statement_timeout");
+    expect((caught as PostgresStatementTimeoutError).timeoutMs).toBe(50);
+    expect((caught as Error).message).not.toContain(PASSWORD);
+  });
+
+  it("throws typed PostgresStatementTimeoutError on async bridge stall without crashing", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "omega-psql-async-timeout-"));
+    dirs.push(dir);
+    const command = join(dir, "psql");
+    writeFileSync(command, "#!/bin/sh\nsleep 2\n");
+    chmodSync(command, 0o755);
+    await expect(
+      runPostgresStatementAsync({ command, connectionString: CONNECTION, statement: "SELECT 1", timeoutMs: 40 })
+    ).rejects.toBeInstanceOf(PostgresStatementTimeoutError);
+    expect(await warmPostgresBridge({ connectionString: CONNECTION, command, timeoutMs: 5000 })).toBe(false);
+    closePostgresBridgePools();
   });
 });
