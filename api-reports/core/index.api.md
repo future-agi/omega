@@ -27701,6 +27701,13 @@ export interface DecompositionRecord {
 }
 
 // @public
+export function dedupeSocietyLearningHits<T extends {
+    readonly content: string;
+    readonly sourceScope?: string;
+    readonly metadata?: JsonObject;
+}>(hits: readonly T[], limit: number): T[];
+
+// @public
 export function dedupeSubtasksByObjective<T extends {
     readonly id: string;
     readonly objective: string;

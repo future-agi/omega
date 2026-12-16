@@ -9,7 +9,7 @@
       "packages/core/src/runtime.ts:10313-10319": [{ "text": "scope: record.scope,", "sha": "b9c05eb293ff" }],
       "packages/core/src/runtime.ts:11390-11402": [{ "text": "", "sha": "2932c5b71445" }],
       "packages/core/src/runtime.ts:2314": [{ "text": "private readonly buildsOwnSandboxes: boolean;", "sha": "19beea80f5fb" }],
-      "packages/core/src/runtime.ts:7878-7910": [{ "text": "...(reviewerId === undefined ? {} : { reviewerId }), ...(metadata === undefined ? {} : { metadata }) };", "sha": "0f88e5c47431" }],
+      "packages/core/src/runtime.ts:7880-7912": [{ "text": "...(reviewerId === undefined ? {} : { reviewerId }), ...(metadata === undefined ? {} : { metadata }) };", "sha": "0f88e5c47431" }],
       "packages/core/src/types.ts:1718-1787": [{ "text": "/** What a tool's `execute` receives besides its input: the run's context plus the sandbox, memory and learning hooks. */", "sha": "84c4a04c7558" }],
       "packages/memory/src/stores/memory.ts:11036-11049": [{ "text": "*   later good(after) put: THREW: Do not know how to serialize a BigInt", "sha": "d3b732e5bd68" }],
       "packages/memory/src/stores/memory.ts:11064-11065": [{ "text": "* the exact operation the store performs — `JSON.stringify` then `JSON.parse` — and then asks", "sha": "6c3429ae6781" }],

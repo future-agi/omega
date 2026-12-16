@@ -306,15 +306,38 @@ function findGitSubcommand(args: readonly string[]): { readonly subcommand: stri
 }
 
 const PACKAGE_RUNNER_VALUE_FLAGS: ReadonlyMap<string, ReadonlySet<string>> = new Map([
-  ["pnpm", new Set(["-C", "--dir", "--filter", "-F", "--package", "--config", "--store-dir", "--workspace-concurrency", "--reporter", "--loglevel"])],
-  ["npm", new Set(["-C", "--prefix", "--registry", "--userconfig", "--globalconfig", "--cache", "--loglevel", "--workspace", "-w", "--package"])],
+  ["pnpm", new Set(["-C", "--dir", "--filter", "-F", "--package", "--config", "--store-dir", "--workspace-concurrency", "--reporter", "--loglevel", "--registry"])],
+  ["npm", new Set(["-C", "--prefix", "--registry", "--userconfig", "--globalconfig", "--cache", "--loglevel", "--workspace", "-w", "--package", "--tag", "--before"])],
   ["yarn", new Set(["--cwd", "--modules-folder", "--cache-folder", "--registry", "--network-concurrency", "--mutex"])],
   ["bun", new Set(["--cwd", "--config", "-c", "--env-file", "--preload", "-r"])]
 ]);
 
-function findPackageRunnerSubcommand(program: string, args: readonly string[]): string | undefined {
+const PACKAGE_RUNNER_REMOTE_SUBCOMMANDS: ReadonlyMap<string, ReadonlySet<string>> = new Map([
+  ["pnpm", new Set(["dlx", "exec"])],
+  ["yarn", new Set(["dlx"])],
+  ["npm", new Set(["exec", "x"])],
+  ["bun", new Set(["x"])]
+]);
+
+const PACKAGE_RUNNER_BOOLEAN_FLAGS = new Set([
+  "-y", "--yes", "-q", "--quiet", "-s", "--silent", "-v", "--verbose",
+  "-g", "--global", "-D", "--save-dev", "-P", "--save-prod", "-O", "--save-optional",
+  "--json", "--dry-run", "--ignore-scripts", "--offline", "--prefer-offline",
+  "--legacy-peer-deps", "--foreground-scripts", "--force", "--workspaces", "--ws"
+]);
+
+const PACKAGE_RUNNER_SAFE_SUBCOMMANDS = new Set([
+  "install", "i", "ci", "add", "remove", "rm", "uninstall", "update", "up", "upgrade",
+  "run", "run-script", "test", "t", "tst", "build", "init", "create", "pack", "publish",
+  "audit", "fund", "outdated", "list", "ls", "ll", "la", "why", "info", "view", "show",
+  "search", "config", "cache", "login", "logout", "whoami", "store", "env", "link", "unlink",
+  "prune", "rebuild", "doctor", "help", "version", "completion", "patch", "deploy", "setup"
+]);
+
+function findPackageRunnerSubcommandFrom(program: string, args: readonly string[], start: number): string | undefined {
   const valueFlags = PACKAGE_RUNNER_VALUE_FLAGS.get(program);
-  let i = 0;
+  const remoteSubs = PACKAGE_RUNNER_REMOTE_SUBCOMMANDS.get(program);
+  let i = start;
   while (i < args.length) {
     const token = args[i] ?? "";
     if (token === "--") return args[i + 1];
@@ -323,12 +346,34 @@ function findPackageRunnerSubcommand(program: string, args: readonly string[]): 
         i += 2;
         continue;
       }
+      // Scan past unknown `--flag value` pairs for remote runner subcommands (`dlx`, `exec`, `x`).
+      if (
+        !token.includes("=")
+        && token.startsWith("--")
+        && token.length > 2
+        && !token.startsWith("--no-")
+        && !PACKAGE_RUNNER_BOOLEAN_FLAGS.has(token)
+        && i + 1 < args.length
+      ) {
+        const next = args[i + 1] ?? "";
+        if (!next.startsWith("-")) {
+          if (remoteSubs?.has(next)) return next;
+          if (!PACKAGE_RUNNER_SAFE_SUBCOMMANDS.has(next.toLowerCase())) {
+            const afterPair = findPackageRunnerSubcommandFrom(program, args, i + 2);
+            if (afterPair !== undefined && remoteSubs?.has(afterPair)) return afterPair;
+          }
+        }
+      }
       i += 1;
       continue;
     }
     return token;
   }
   return undefined;
+}
+
+function findPackageRunnerSubcommand(program: string, args: readonly string[]): string | undefined {
+  return findPackageRunnerSubcommandFrom(program, args, 0);
 }
 
 const STDIN_SCRIPT_OPERAND = /^(?:-|\/dev\/stdin|\/dev\/fd\/\d+|\/proc\/(?:self|\d+)\/fd\/\d+)$/;

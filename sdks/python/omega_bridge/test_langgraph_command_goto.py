@@ -128,8 +128,8 @@ def native_fields(fields):
 def join_reference(command):
     """The graph of the native goto-rerun tests (packages/studio/src/runs/run-command-goto-rerun.test.ts), run on the installed
     LangGraph in process: pre and d run first, pre -> ask (interrupt) -> b and c, and b, c and d join into post. The first call
-    stops at ask; then `command` is sent. Returns the nodes that ran before the command, those that ran after it in order, and
-    the tasks still pending."""
+    stops at ask; then `command` is sent. Returns the nodes that ran before the command, those that ran after it in order, the
+    update stream's names step by step, and the tasks still pending."""
     import operator
     from typing import Annotated, TypedDict
     from langgraph.checkpoint.memory import InMemorySaver
@@ -162,11 +162,17 @@ def join_reference(command):
     graph = builder.compile(checkpointer=InMemorySaver())
     config = {"configurable": {"thread_id": "join"}}
     first = graph.invoke({"log": []}, config)["log"]
-    updates = []
-    for event in graph.stream(command, config, stream_mode="updates"):
-        updates.extend("INTERRUPT" if name == "__interrupt__" else name for name in event)
+    # A checkpoint event opens each step. The tasks of one step run in parallel threads and stream their updates in the order
+    # they finish, so each step's names are sorted (as the native twin's afterResume sorts them) and the steps keep their order.
+    steps = []
+    for mode, event in graph.stream(command, config, stream_mode=["checkpoints", "updates"]):
+        if mode == "checkpoints":
+            steps.append([])
+        else:
+            steps[-1].extend("INTERRUPT" if name == "__interrupt__" else name for name in event)
     snapshot = graph.get_state(config)
-    return {"before": sorted(first), "after": snapshot.values["log"][len(first):], "updates": updates, "pending": list(snapshot.next)}
+    return {"before": sorted(first), "after": snapshot.values["log"][len(first):],
+            "updates": [sorted(step) for step in steps if step], "pending": list(snapshot.next)}
 
 
 def counts(root):
@@ -523,7 +529,7 @@ def cases():
         def test_goto_pre_triggers_ask_again_and_the_run_waits_there(self):
             row = self.rerun(resume="yes", goto="pre")
             self.assertEqual(row["after"], ["ask", "pre", "b", "c"])
-            self.assertEqual(row["updates"], ["ask", "pre", "INTERRUPT", "b", "c"])
+            self.assertEqual(row["updates"], [["ask", "pre"], ["INTERRUPT", "b", "c"]])
             self.assertEqual(row["pending"], ["ask"])
 
         def test_goto_d_and_post_run_beside_ask(self):
@@ -534,7 +540,7 @@ def cases():
         def test_goto_alone_runs_the_target_and_leaves_the_run_waiting(self):
             for target in ("post", "pre"):
                 row = self.rerun(goto=target)
-                self.assertEqual(row["updates"], ["INTERRUPT", target])
+                self.assertEqual(row["updates"], [["INTERRUPT", target]])
                 self.assertEqual(row["pending"], ["ask"])
 
     return CommandGoto, CommandWireShapes, CommandControls, CommandGotoRerun

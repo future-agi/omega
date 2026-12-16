@@ -1,0 +1,1941 @@
+{
+  "$comment": "Workspace test files that fail on main and are skipped by pnpm test until fixed (scripts/lib/test-quarantine.mjs). pnpm test:quarantined runs only these. Fix a file, then remove its entry; issue links the public issue that tracks the fix.",
+  "entries": [
+    {
+      "package": "packages/agent-harness",
+      "file": "src/agent/organs.deep.test.ts",
+      "reason": "Fails on main, alone and in the full package run (2 tests fail). First failure: buildOrgans: each organ alone toolForgeHints builds the advisory loop, not the executable engine: AssertionError: expected [] to deeply equal [ 'toolForge' ]",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/248"
+    },
+    {
+      "package": "packages/agent-harness",
+      "file": "src/agent/output-cap-recovery-harness.test.ts",
+      "reason": "Fails on main, alone and in the full package run (1 test fails). First failure: keeps repeated thinking-only caps on the existing finalization path for unbounded alpha parity: AssertionError: expected [ 'ordinary', 'ordinary', \u2026(2) ] to deeply equal [ 'ordinary', 'finalization' ]",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/248"
+    },
+    {
+      "package": "packages/agent-harness",
+      "file": "src/agent/run-attempts.test.ts",
+      "reason": "Fails on main, alone and in the full package run (2 tests fail). First failure: runAttempts selects an unfinished attempt only when nothing else exists: AssertionError: expected -1 to be +0 // Object.is equality",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/248"
+    },
+    {
+      "package": "packages/agent-harness",
+      "file": "src/agent/runtime-composition.test.ts",
+      "reason": "Fails on main, alone and in the full package run (1 test fails). First failure: harness runtime composition exposes only a deterministic static alpha composition reference: AssertionError: expected [ 'adversarialVerify', \u2026(7) ] to deeply equal [ 'adversarialVerify', \u2026(8) ]",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/248"
+    },
+    {
+      "package": "packages/agent-harness",
+      "file": "src/agent/society-integrator-rewrite.test.ts",
+      "reason": "Fails on main, alone and in the full package run (1 test fails). First failure: flat society integrator mode: rewrite, set explicitly passes core no verifier, makes one integrating run and answers with it: AssertionError: expected '{\"taskId\":\"team\",\"status\":\"completed\"\u2026' to be '{\"taskId\":\"team\",\"st\u2026",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/248"
+    },
+    {
+      "package": "packages/agent-harness",
+      "file": "src/agent/trajectdb-flush.test.ts",
+      "reason": "Fails on main, alone and in the full package run (1 test fails). First failure: createHarnessAgent TrajectDB flush & span ingest writes tool spans and flushes OMEGA_TRAJECTDB_URL before runTask resolves: AssertionError: expected false to be true // Object.is equality",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/248"
+    },
+    {
+      "package": "packages/agent-harness",
+      "file": "src/agent/verify-gate-background-jobs.test.ts",
+      "reason": "Fails on GitHub's ubuntu-24.04 runner in the workspace-tests job, though it passed on a Debian 12 test VM; it reads a background job's state at a moment that depends on timing. First failure: start only: as a command that is not a check: expected [ 'running' ] to deeply equal [ 'exited' ]",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/248"
+    },
+    {
+      "package": "packages/agent-harness",
+      "file": "src/agents/delegation.test.ts",
+      "reason": "Fails on main, alone and in the full package run (1 test fails). First failure: delegation usage v1 versions counts and marks missing telemetry for 'output_truncated' in records and events: AssertionError: expected { agent: 'usage-worker', \u2026(10) } to match object { status: 'completed', \u2026(3) }",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/248"
+    },
+    {
+      "package": "packages/agent-harness",
+      "file": "src/agents/memory-bound.test.ts",
+      "reason": "Fails intermittently in the full package run on main: it passed in one full run and failed in another. Failure: Omega Agents memory size cap (Phase 2b) > opening a scope while other writers create or replace its files is never refused as an alias: the test failed (memory-bound.test.ts:151)",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/248"
+    },
+    {
+      "package": "packages/agent-harness",
+      "file": "src/agents/output-truncation.test.ts",
+      "reason": "Fails on main, alone and in the full package run (8 tests fail). First failure: propagates an output-cap stop through public results, summaries and events (stream=false): AssertionError: expected { status: 'budget_exhausted', \u2026(16) } to match object { output: 'partial answer', \u2026(2) }",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/248"
+    },
+    {
+      "package": "packages/agent-server",
+      "file": "src/deploy/a6-case2-candidate-no-store-write.test.ts",
+      "reason": "Fails on main, alone and in the full package run (1 test fails). First failure: a prepared candidate leaves the live bootstrap's store bytes untouched until it is activated: Error: disk I/O error",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/249"
+    },
+    {
+      "package": "packages/agent-server",
+      "file": "src/deploy/a6-kill-window-reclaim.test.ts",
+      "reason": "Fails on main, alone and in the full package run (1 test fails). First failure: a run sent to the retired boot's URL after the cutover commit neither executes nor writes: Error: disk I/O error",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/249"
+    },
+    {
+      "package": "packages/agent-server",
+      "file": "src/deploy/deploy-parse-errors-no-excerpt.test.ts",
+      "reason": "Fails on main, alone and in the full package run (2 tests fail). First failure: pyproject.toml TOML errors in the image's exporter exit with the fixed fix and never the file's text on a marker: AssertionError: expected 'Traceback (most recent call last):\\n \u2026' to contain 'Add requirements.txt or mov\u2026",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/249"
+    },
+    {
+      "package": "packages/agent-server",
+      "file": "src/deploy/local-deploy-key-hardening.test.ts",
+      "reason": "Fails on main, alone and in the full package run (2 tests fail). First failure: KF-3: the key is made at mode 0600 inside a 0700 directory, even when the Omega home already exists a 0775 Omega home (group or others can write it) is refused: no key is made there, and an existing one is not read: Ass\u2026",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/249"
+    },
+    {
+      "package": "packages/agent-server",
+      "file": "src/deploy/local-docker-front-cutover.test.ts",
+      "reason": "Fails on main, alone and in the full package run (1 test fails). First failure: same-port managed redeploy behind a front a front-less same-port managed redeploy makes exactly the Docker calls it made before fronts: AssertionError: expected [ \u2026(19) ] to deeply equal [ \u2026(18) ]",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/249"
+    },
+    {
+      "package": "packages/agent-server",
+      "file": "src/deploy/local-docker-managed-run-store.test.ts",
+      "reason": "Fails on main, alone and in the full package run (1 test fails). First failure: managed deployLocalDocker with runStore postgres an unmanaged postgres deployment redeployed managed adopts it, leaving the Postgres store untouched: AssertionError: expected [ { \u2026(2) } ] to deeply equal []",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/249"
+    },
+    {
+      "package": "packages/agent-server",
+      "file": "src/deploy/managed-pending-retry.test.ts",
+      "reason": "Fails on main, alone and in the full package run (1 test fails). First failure: the previousState closure reads the previous boot with its own credential, anchored at its captured receipt: AssertionError: expected [ { \u2026(3) }, { \u2026(3) } ] to have a length of 1 but got 2",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/249"
+    },
+    {
+      "package": "packages/agent-server",
+      "file": "src/deploy/managed-revision-digest.test.ts",
+      "reason": "Fails on main, alone and in the full package run (1 test fails). First failure: the revision digest of a managed local deploy a managed local deploy sets OMEGA_DEPLOY_REVISION_DIGEST on the revision container to a sha256 digest of its code: AssertionError: expected [ 'GREETING', \u2026(4) ] to deeply eq\u2026",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/249"
+    },
+    {
+      "package": "packages/agent-server",
+      "file": "src/deploy/stages/python-dependencies.test.ts",
+      "reason": "Fails on main, alone and in the full package run (18 tests fail). First failure: Python dependency metadata planning executes tomllib on authors arrays and multiline descriptions without importing source: AssertionError: Traceback (most recent call last):",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/249"
+    },
+    {
+      "package": "packages/agent-server",
+      "file": "src/serve/ask-agent-serve-asked-runs.test.ts",
+      "reason": "Fails on main, alone and in the full package run (1 test fails). First failure: serve ask_agent: the asked agent's run creates no child record for a refused or limit-stopped ask: AssertionError: expected [ { callId: 'ask-1', \u2026(7) }, \u2026(1) ] to have a length of 1 but got 2",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/249"
+    },
+    {
+      "package": "packages/agent-server",
+      "file": "src/serve/ask-agent-serve-pending-run-links.test.ts",
+      "reason": "Fails on main, alone and in the full package run (2 tests fail). First failure: run detail names the retained child in flight and after the timeout on the local lane: AssertionError: expected [ { callId: 'ask-1', \u2026(7) }, \u2026(1) ] to match object [ { askCallId: 'ask-1', \u2026(1) } ]",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/249"
+    },
+    {
+      "package": "packages/agent-server",
+      "file": "src/serve/langgraph-wire-assistants.test.ts",
+      "reason": "Fails on main, alone and in the full package run (1 test fails). First failure: assistants on a real agent server answers an assistant's subgraphs: {} for an entry with none, by graph id and by preset id, and refuses what it cannot carry: AssertionError: expected { status: 404, \u2026(3) } to match obje\u2026",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/249"
+    },
+    {
+      "package": "packages/agent-server",
+      "file": "src/serve/langgraph-wire-messages.test.ts",
+      "reason": "Fails on main, alone and in the full package run (1 test fails). First failure: the recorded LangGraph frames are LangGraph's today langgraph-wire-messages-oracle.py reproduces the fixture: AssertionError: NOT_RUN: OMEGA_CLOUD_PROCESS_TESTS=1 and LANGGRAPH_STATELESS_VENV (a venv with langgraph) are\u2026",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/249"
+    },
+    {
+      "package": "packages/agent-server",
+      "file": "src/serve/langgraph-wire-thread-join.test.ts",
+      "reason": "Fails on main, alone and in the full package run (1 test fails). First failure: the thread join stream on a real agent server returns the mode and recovery step in HTTP 422 detail: AssertionError: expected { Object (detail) } to deeply equal { Object (detail) }",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/249"
+    },
+    {
+      "package": "packages/agent-server",
+      "file": "src/serve/langgraph-wire-thread-stream-ws.test.ts",
+      "reason": "Fails on main, alone and in the full package run (14 tests fail). First failure: LangGraph wire: the v3 thread-stream protocol over WebSocket (GET upgrade on /threads/{id}/stream/events) THREAD-STREAM-WS-RUN: subscribe, then run.start over the socket: the success envelopes, then started, values and\u2026",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/249"
+    },
+    {
+      "package": "packages/agent-server",
+      "file": "src/serve/langgraph-wire-thread-stream.test.ts",
+      "reason": "Fails on main, alone and in the full package run (1 test fails). First failure: LangGraph wire: the v3 thread-stream protocol over SSE (commands + stream/events) THREAD-STREAM-WS: a GET upgrade on the same path opens the WebSocket transport; a plain GET is 405: AssertionError: expected {\u2026",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/249"
+    },
+    {
+      "package": "packages/agent-server",
+      "file": "src/serve/mcp-servers-refusal.test.ts",
+      "reason": "Fails on main, alone and in the full package run (1 test fails). First failure: serve refuses run input that carries MCP servers A2A JSON-RPC and REST answer 400 with the fixed sentence and start nothing: AssertionError: expected 200 to be 400 // Object.is equality",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/249"
+    },
+    {
+      "package": "packages/agent-server",
+      "file": "src/serve/mounts/a2a-card-conformance.test.ts",
+      "reason": "Fails on main, alone and in the full package run (1 test fails). First failure: Agent Card origin defaults derives the loopback default from the bound socket, not from the host string: TypeError: fetch failed",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/249"
+    },
+    {
+      "package": "packages/agent-server",
+      "file": "src/serve/receipt-change-scope-auth.test.ts",
+      "reason": "Fails on main, alone and in the full package run (3 tests fail). First failure: receipt scope checks writer-defined run references but leaves user detail and hashes intact: TypeError: Cannot read properties of undefined (reading 'contentLane')",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/249"
+    },
+    {
+      "package": "packages/agent-server",
+      "file": "src/serve/run-list-projects-handler-throws.test.ts",
+      "reason": "Fails on main, alone and in the full package run (1 test fails). First failure: a projects read handler that throws names no project and fails no run read a bulk cancel by thread or by run ids answers 200 with its cancelled and skipped runs: AssertionError: {\"threadId\":\"thread_32522132-814f-42ad-99\u2026",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/249"
+    },
+    {
+      "package": "packages/agent-server",
+      "file": "src/serve/serve-shape.test.ts",
+      "reason": "Fails on main, alone and in the full package run (1 test fails). First failure: the shape conformance suite on omega serve passes against the serve-mode document: every response matches, nothing left unexercised: AssertionError: expected [ 'resumeRun 422', \u2026(16) ] to deeply equal []",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/249"
+    },
+    {
+      "package": "packages/bench",
+      "file": "src/memory-eval-arm-reachability.test.ts",
+      "reason": "Fails on main, alone and in the full package run (1 test fails). First failure: memory-eval arm reachability can set every field MemoryRetrievalPolicy declares: AssertionError: These MemoryRetrievalPolicy fields cannot be set from either memory-eval CLI, so their defaults are unmeasurable by the ha\u2026",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/250"
+    },
+    {
+      "package": "packages/cli",
+      "file": "src/bench-repair-command.test.ts",
+      "reason": "Fails on main, alone and in the full package run (1 test fails). First failure: bench repair CLI persists proof-grade safe integrity repair records: Error: STACK_TRACE_ERROR",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/251"
+    },
+    {
+      "package": "packages/cli",
+      "file": "src/chat-command.test.ts",
+      "reason": "Fails intermittently in the full package run on main: it passed in one full run and failed in another. Failure: chatCommand (Phase 3C protection \u2014 risk-tier confirmation) > (a) a HIGH-risk command gates: confirm\u2192true RUNS it (3 tests): failed in a full CLI run on 4 CPUs",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/251"
+    },
+    {
+      "package": "packages/cli",
+      "file": "src/chat-command.vendor-retry.test.ts",
+      "reason": "Fails on main, alone and in the full package run (1 test fails). First failure: chat line mode: vendor retries do not stack a 500 (not safe to resend) is sent once: AssertionError: expected 4 to be 1 // Object.is equality",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/251"
+    },
+    {
+      "package": "packages/cli",
+      "file": "src/chat-headless-verify-gate.test.ts",
+      "reason": "Fails on main, alone and in the full package run (4 tests fail). First failure: headless omega chat: the verify gate on a one-shot run with the agent running nothing after its change, three reminders, then the next answer ends the turn and counts an override: AssertionError: expected [ { agent: { \u2026\u2026",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/251"
+    },
+    {
+      "package": "packages/cli",
+      "file": "src/chat/approval-gate-source.test.ts",
+      "reason": "Fails on main, alone and in the full package run (1 test fails). First failure: omega web: a tool that is not Omega's own is refused unless its source counts its own read-only declaration the check's zz-check3-borrowed case: an MCP or no-provenance shell or terminal_exec with rm -rf /tmp/x is refus\u2026",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/251"
+    },
+    {
+      "package": "packages/cli",
+      "file": "src/chat/auth-actions.test.ts",
+      "reason": "Fails on main, alone and in the full package run (1 test fails). First failure: auth-actions (Phase AUTH \u2014 real in-TUI auth) api key: storing an anthropic API key replaces an existing anthropic credential cleanly: AssertionError: expected { Object (ok, vendor, ...) } to deeply equal { ok: true, ven\u2026",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/251"
+    },
+    {
+      "package": "packages/cli",
+      "file": "src/chat/chat-user-id.test.ts",
+      "reason": "Fails on main, alone and in the full package run (2 tests fail). First failure: chat --user: dana and lee in one project (line mode) (iii) a chat with no --user and --session <dana's session id> restores none of dana's transcript: AssertionError: expected '[[{\"role\":\"system\",\"content\":\"# W\u2026",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/251"
+    },
+    {
+      "package": "packages/cli",
+      "file": "src/chat/compact-auto-line-mode.test.ts",
+      "reason": "Fails on main, alone and in the full package run (6 tests fail). First failure: line-mode --no-auto-compact with missing preferences: /compact --auto status (text): AssertionError: expected '\\n \u258c omega fixture-compact\\n\\n Y\u2026' to contain '\\n auto-compact: off \u2014 90% context p\u2026'",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/251"
+    },
+    {
+      "package": "packages/cli",
+      "file": "src/chat/compact-too-short.test.ts",
+      "reason": "Fails on main, alone and in the full package run (1 test fails). First failure: /compact keeps a span too short to summarize, and counts turns (S5) a long span compacts, and the human output counts turns: AssertionError: Compacting 3 earlier turns (~1308 tokens)...",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/251"
+    },
+    {
+      "package": "packages/cli",
+      "file": "src/chat/context-surface.test.ts",
+      "reason": "Fails on main, alone and in the full package run (1 test fails). First failure: context chat surface preserves interior literal --json in save and drop JSON path receipts: AssertionError: expected { save: { ok: true, \u2026(2) } } to deeply equal { save: { ok: true, \u2026(2) } }",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/251"
+    },
+    {
+      "package": "packages/cli",
+      "file": "src/chat/directory-trust-census.test.ts",
+      "reason": "Fails on main, alone and in the full package run (1 test fails). First failure: directory-trust census: the gated-site table every listed site is present in its file, or listed with what replaced it: AssertionError: expected [ 'web-command.ts:413' ] to deeply equal []",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/251"
+    },
+    {
+      "package": "packages/cli",
+      "file": "src/chat/external-platform-surface.test.ts",
+      "reason": "Fails on main, alone and in the full package run (1 test fails). First failure: external platform slash commands fills requested arguments into local actions (--json; the human view is one line): AssertionError: expected ' /image \u2192 attach an image in your me\u2026' to be ' /image \u2192 images cannot be atta\u2026",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/251"
+    },
+    {
+      "package": "packages/cli",
+      "file": "src/chat/known-credential-memory.test.ts",
+      "reason": "Fails on main, alone and in the full package run (9 tests fail). First failure: J08-F02 line memory composition refuses a known opaque credential in /remember before record and audit persistence: ReferenceError: resolvedChatMemoryPath is not defined",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/251"
+    },
+    {
+      "package": "packages/cli",
+      "file": "src/chat/maintainer-gate-named-views.test.ts",
+      "reason": "Fails on main, alone and in the full package run (7 tests fail). First failure: (a) line mode: without OMEGA_MAINTAINER a view names no maintainer command; with it the view is unchanged /workflows help (fresh): AssertionError: line fresh /workflows help: expected 'bd89bde7a308543ce9cb829e209da930e3\u2026",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/251"
+    },
+    {
+      "package": "packages/cli",
+      "file": "src/chat/maintainer-gate-views.test.ts",
+      "reason": "Fails on main, alone and in the full package run (2 tests fail). First failure: NOT CHANGED: the release --json contract records OMEGA_MAINTAINER=unset: the home records, commandCenter, quickstart, /home --json priority, /quickstart --json and /help guide --json are byte-identical to TUI-B09's: Ass\u2026",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/251"
+    },
+    {
+      "package": "packages/cli",
+      "file": "src/chat/memory-blocks-turn.test.ts",
+      "reason": "Fails on main, alone and in the full package run (1 test fails). First failure: omega chat sends the project's memory blocks each turn a chat with no block sends the BASE model request bytes: AssertionError: expected 'd786b6b69e677307bc887868191dece06163c\u2026' to be '5b0e72507d249dcb245b739\u2026",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/251"
+    },
+    {
+      "package": "packages/cli",
+      "file": "src/chat/memory-masked-notice.test.ts",
+      "reason": "Fails on main, alone and in the full package run (1 test fails). First failure: omega chat (line mode) and masked memory writes a fact the model stores with the chat's remember tool: one line, and the tool result says what the store kept: AssertionError: expected [] to deeply equal [ Array(1) ]",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/251"
+    },
+    {
+      "package": "packages/cli",
+      "file": "src/chat/omega-runtime.test.ts",
+      "reason": "Fails on main, alone and in the full package run (2 tests fail). First failure: chat omega runtime wiring uses the shared alpha parity organ profile without TUI-owned overrides: AssertionError: expected [ 'adversarialVerify', \u2026(7) ] to deeply equal [ 'adversarialVerify', \u2026(8) ]",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/251"
+    },
+    {
+      "package": "packages/cli",
+      "file": "src/chat/orchestration-script-launcher-darwin.test.ts",
+      "reason": "Fails on GitHub's ubuntu-24.04 runner in the workspace-tests job, though it passed on a Debian 12 test VM: ulimit -u cannot be changed there and the hosted Node binary is group-writable. First failure: passes a hostile -e source to node as data through bash, with the limits applied: ulimit: max user processes: cannot modify limit",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/251"
+    },
+    {
+      "package": "packages/cli",
+      "file": "src/chat/orchestration-script-launcher.test.ts",
+      "reason": "Fails on GitHub's ubuntu-24.04 runner in the workspace-tests job, though it passed on a Debian 12 test VM: the runner's process passes extra open file descriptors (142, 145) down. First failure: spawnOrchestrationLaunch > gives the child fds 0-2 only and the command env only: expected [ '0', '1', '142', '145', '2' ] to deeply equal [ '0', '1', '2' ]",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/251"
+    },
+    {
+      "package": "packages/cli",
+      "file": "src/chat/orchestration-script-relaunch-changed.test.ts",
+      "reason": "Fails on main, alone and in the full package run (2 tests fail). First failure: orchestration script relaunch approval shows both hashes, the approval consequence and how to run the edited script: AssertionError: expected [ \u2026(12) ] to include 'Changed since run osr-aaaaaaaaaaaaaaa\u2026'",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/251"
+    },
+    {
+      "package": "packages/cli",
+      "file": "src/chat/realtime-panel.test.ts",
+      "reason": "Fails when the checkout path is long (the runner's ~/work/omega/omega, or a deeper VM path): a panel line that prints the path passes the 190-character limit. First failure: with no server: says what is available and how to get remote realtime: expected 194 to be less than or equal to 190",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/251"
+    },
+    {
+      "package": "packages/cli",
+      "file": "src/chat/route-society-user-plan.test.ts",
+      "reason": "Fails on main, alone and in the full package run (1 test fails). First failure: SURF-01: /route society answers the user's question with the user's plan runs exactly the planner's 3 nodes for a non-Omega question, and no Omega workstream reaches any request: AssertionError: requests whose messages\u2026",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/251"
+    },
+    {
+      "package": "packages/cli",
+      "file": "src/chat/safety-controls-surface.test.ts",
+      "reason": "Fails on main, alone and in the full package run (1 test fails). First failure: safety controls chat surface lists, adds, revokes, and clears approval prefixes with JSON receipts: AssertionError: expected [ { approve: { \u2026(10) } }, \u2026(6) ] to deeply equal [ { approve: { \u2026(10) } }, \u2026(6) ]",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/251"
+    },
+    {
+      "package": "packages/cli",
+      "file": "src/chat/selector-chat-capability.test.ts",
+      "reason": "Fails on main, alone and in the full package run (4 tests fail). First failure: answer-time selection through Connect and line-mode Chat does not promote a negative resolved effort claim: AssertionError: expected 2048 to be 256 // Object.is equality",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/251"
+    },
+    {
+      "package": "packages/cli",
+      "file": "src/chat/terminal-exec-shell-lines.test.ts",
+      "reason": "Fails on main, alone and in the full package run (3 tests fail). First failure: shell lines from the model \u2014 one guard for every program and path in the line asks about a git launcher (a -c value, a subcommand option, a config write, EDITOR=) on terminal_exec and shell: AssertionError: terminal_exe\u2026",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/251"
+    },
+    {
+      "package": "packages/cli",
+      "file": "src/chat/tool-runtime.test.ts",
+      "reason": "Fails on main, alone and in the full package run (1 test fails). First failure: chat tool runtime forwards an explicitly injected fetch adapter to the default web_fetch tool: AssertionError: expected { ok: true, \u2026(8) } to match object { ok: true, \u2026(3) }",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/251"
+    },
+    {
+      "package": "packages/cli",
+      "file": "src/chat/tui-self-awareness.test.ts",
+      "reason": "Fails on main, alone and in the full package run (1 test fails). First failure: Omega TUI Self-Awareness end-to-end on createLiveTuiController stays under 25K physical chars on coding turns, expands on capability questions, and reflects live posture changes: AssertionError: expected 25221 to be les\u2026",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/251"
+    },
+    {
+      "package": "packages/cli",
+      "file": "src/chat/tui/approval-interaction.test.tsx",
+      "reason": "Fails on main, alone and in the full package run (1 test fails). First failure: ChatApp approval interaction Ctrl-C at a card with no deny and no turn running is refused and leaves the card answerable: AssertionError: expected '\\n' to contain 'rm -rf tmp'",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/251"
+    },
+    {
+      "package": "packages/cli",
+      "file": "src/chat/tui/components/ApiKeyOverlay.test.tsx",
+      "reason": "Fails on main, alone and in the serial TUI group (1 test fails). First failure: ApiKeyOverlay \u2014 every key vendor, and one vendor's field (FR-03) > \u2193 scrolls to the last vendor and Enter stores the key for it: AssertionError: expected the overlay to contain '\u2193 25 more'",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/251"
+    },
+    {
+      "package": "packages/cli",
+      "file": "src/chat/tui/full-screen-options-truth.test.tsx",
+      "reason": "Fails on main, alone and in the full package run (1 test fails). First failure: the auth menu offers only sign-in methods that are proven only the API key and Anthropic Console are offered, with no Codex reuse row: AssertionError: expected [ 'apikey', 'oauth', \u2026(2) ] to deeply equal [ 'apikey', 'br\u2026",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/251"
+    },
+    {
+      "package": "packages/cli",
+      "file": "src/chat/tui/golive-g3-exit.test.tsx",
+      "reason": "Fails on main, alone and in the full package run (1 test fails). First failure: G3 CT-01 terminal-byte exit journeys CT-01: busy double interrupt leaves one resume line on the original terminal: AssertionError: expected \"spy\" to be called with arguments: [ +0 ]",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/251"
+    },
+    {
+      "package": "packages/cli",
+      "file": "src/chat/tui/golive-g3-input.test.tsx",
+      "reason": "Fails on main, alone and in the full package run (1 test fails). First failure: G3 real Ink input journeys CT-26: /exit after denied-card typing does not submit the retained draft: AssertionError: expected '\\n' to contain '2'",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/251"
+    },
+    {
+      "package": "packages/cli",
+      "file": "src/chat/tui/k1-submission-projection.test.tsx",
+      "reason": "Fails on main, alone and in the full package run (1 test fails). First failure: C26 repair origin paint custody withholds a grant when provenance cannot fit the viewport: AssertionError: expected '\u2554\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2026' to contain 'ctrl-c deny + stop the turn'",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/251"
+    },
+    {
+      "package": "packages/cli",
+      "file": "src/chat/tui/live-controller-cost-billing.test.ts",
+      "reason": "Fails on main, alone and in the full package run (1 test fails). First failure: ruling 213 (d) \u2014 the live TUI: a Codex route is billed by its plan, even for a listed model gpt-4o on the Codex endpoint has no USD figure; /cost says why: AssertionError: expected false to be true // Object.is equality",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/251"
+    },
+    {
+      "package": "packages/cli",
+      "file": "src/chat/tui/live-controller-memory-blocks.test.ts",
+      "reason": "Fails on main, alone and in the full package run (1 test fails). First failure: the full-screen omega chat sends the project's memory blocks each turn a TUI chat with no block sends the BASE model request bytes: AssertionError: expected 'dd85e196aad85eaa94617300a8dba1e7ea398\u2026' to be '670\u2026",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/251"
+    },
+    {
+      "package": "packages/cli",
+      "file": "src/chat/tui/live-controller-tool-surface.test.ts",
+      "reason": "Fails on main, alone and in the full package run (9 tests fail). First failure: chat tool surface on the real TUI assembly sends a coding turn only the core tools and a prompt under 25K chars: AssertionError: expected [ 'edit_file', 'file_delete', \u2026(12) ] to deeply equal [ 'edit_file', 'file_delete\u2026",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/251"
+    },
+    {
+      "package": "packages/cli",
+      "file": "src/chat/tui/live-controller.test.ts",
+      "reason": "On Linux this file ends the test run: during its background-shutdown cases the vitest process, the pnpm that started it and the shell above them were killed, even when vitest ran in its own session, so the serial TUI group never finishes. Its cases SIGKILL process groups (process.kill(-pid)); find which kill reaches outside the test before it runs again.",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/251"
+    },
+    {
+      "package": "packages/cli",
+      "file": "src/chat/tui/live-viewport.test.tsx",
+      "reason": "Fails on main, alone and in the full package run (4 tests fail). First failure: live-viewport: row estimates match what Ink paints markdown bodies at 40 columns: AssertionError: expected { \u2026(2) } to deeply equal { \u2026(2) }",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/251"
+    },
+    {
+      "package": "packages/cli",
+      "file": "src/chat/tui/login-first-screen.pty.test.ts",
+      "reason": "Fails on main, alone and in the full package run (4 tests fail). First failure: the first screen's login menu in a real terminal (X03, s11-tour-80) 80x24: 'Use an API key' is row 1 and highlighted; Enter opens the key entry and no browser: AssertionError: expected false to be true // Object.is equa\u2026",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/251"
+    },
+    {
+      "package": "packages/cli",
+      "file": "src/chat/tui/model-binds.pty.test.ts",
+      "reason": "Fails on main, alone and in the full package run (1 test fails). First failure: the model you pick binds, in a real terminal (TUI-B06) s47: with OPENAI_API_KEY set and no model bound, closing setup says the key is found and not in use, and the reply names it: Error: timed out after 60000 ms waiting\u2026",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/251"
+    },
+    {
+      "package": "packages/cli",
+      "file": "src/chat/tui/model-catalog.test.ts",
+      "reason": "Fails on main, alone and in the full package run (1 test fails). First failure: modelRowsForVendor (cost column from the operator's meter \u2014 W3-10) now prices a models.dev-listed model the vendor list prices don't cover (cost guard fires across vendors): AssertionError: expected false to be true //\u2026",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/251"
+    },
+    {
+      "package": "packages/cli",
+      "file": "src/chat/tui/motion-lint.test.ts",
+      "reason": "Fails on main, alone and in the full package run (2 tests fail). First failure: motion lint (W2-12) \u2014 motion.ts is the single animation-timer owner every raw setInterval/setTimeout lives in motion.ts or an allowlisted (justified) file: AssertionError: New raw animation timer(s) found in src/chat/tu\u2026",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/251"
+    },
+    {
+      "package": "packages/cli",
+      "file": "src/chat/tui/overlay-escape-hatch.test.tsx",
+      "reason": "Fails on main, alone and in the full package run (1 test fails). First failure: terminal input escape hatch Ctrl-C twice exits while a turn is running: the first press interrupts, the second exits: AssertionError: expected \"spy\" to be called 1 times, but got 0 times",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/251"
+    },
+    {
+      "package": "packages/cli",
+      "file": "src/chat/tui/resume-compact-notice.test.ts",
+      "reason": "Fails on main, alone and in the full package run (1 test fails). First failure: the TUI resume notice counts turns after /compact /status in the resumed session counts the folded turns, not the summary row: AssertionError: expected false to be true // Object.is equality",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/251"
+    },
+    {
+      "package": "packages/cli",
+      "file": "src/chat/tui/tui-palette-honesty.test.ts",
+      "reason": "Fails on main, alone and in the full package run (1 test fails). First failure: HF-P0 palette honesty HF-P0-05 /image is not offered, and attaches no image: AssertionError: /image still looks live: /image \u2192 attach an image in your message with @<path> (for example @screenshot.png) or paste from the\u2026",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/251"
+    },
+    {
+      "package": "packages/cli",
+      "file": "src/chat/tui/tui2-terminal-controls.test.tsx",
+      "reason": "Fails on main, alone and in the full package run (2 tests fail). First failure: TUI2 supported onboarding and reason paths demo onboarding refuses menu choice 2 before an action starts: AssertionError: expected '\u256d\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2026' to contain 'the demo signs nothing in'",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/251"
+    },
+    {
+      "package": "packages/cli",
+      "file": "src/chat/tui/w10-tui-login-billing.test.tsx",
+      "reason": "Fails in the full package run on main but passes alone, so it depends on timing or machine load (1 test fails). First failure: Wave-10 10x Omega TUI components & slash commands renders searchable GatewayModelPicker with provider & pricing tags and supports filtering: AssertionError: expected [ 'openai/gpt-5' ] to deeply equa\u2026",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/251"
+    },
+    {
+      "package": "packages/cli",
+      "file": "src/chat/turn-author.test.ts",
+      "reason": "Fails on main, alone and in the full package run (1 test fails). First failure: creation-time chat turn author (b) after /compact the kept turns still carry their authors when saved, and the compaction summary invents no author: AssertionError: expected { \u2026(11) } to match object { status:\u2026",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/251"
+    },
+    {
+      "package": "packages/cli",
+      "file": "src/chat/unattended-trust-gate.test.ts",
+      "reason": "Fails on main, alone and in the full package run (1 test fails). First failure: ruling 92 \u2014 the forge's tools in a REDUCED directory omega chat's session line says what happens there: it asks, the run stops (nobody can answer), or full access approves every call: AssertionError: omega chat: this di\u2026",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/251"
+    },
+    {
+      "package": "packages/cli",
+      "file": "src/cli-redteam-regressions.test.ts",
+      "reason": "Fails on main, alone and in the full package run (2 tests fail). First failure: CLI & PTY TUI red-team regressions (B-P1-01..06, B-P2-02..03) B-P1-01 & B-P2-03: guards expiresAt overflow (1e20) and rejects empty credential object as configured:false: AssertionError: expected false to be true // Obj\u2026",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/251"
+    },
+    {
+      "package": "packages/cli",
+      "file": "src/code-worker-alpha-parity-model-retry.test.ts",
+      "reason": "Fails on main, alone and in the full package run (1 test fails). First failure: code worker alpha parity model retry fails closed when transient retry field replaySafe is unreadable: AssertionError: expected 'unreadable retry field: UNREADABLE_RE\u2026' to be '503 Service Unavailable' // Object.is equal\u2026",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/251"
+    },
+    {
+      "package": "packages/cli",
+      "file": "src/code-worker-chat-runtime.test.ts",
+      "reason": "Fails on main, alone and in the full package run (2 tests fail). First failure: code-worker chat runtime setup never retries a transient 503 with an absolute retryable:false veto: Error: STACK_TRACE_ERROR",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/251"
+    },
+    {
+      "package": "packages/cli",
+      "file": "src/code-worker-output-truncation.test.ts",
+      "reason": "Fails on main, alone and in the full package run (6 tests fail). First failure: hard-budget code-worker answer qualification chat qualifies plain output and the persisted run receipt: CodeWorkerChatRuntimeError: No output token fits the remaining token budget 1084 before physical attempt on capped-\u2026",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/251"
+    },
+    {
+      "package": "packages/cli",
+      "file": "src/code-worker-reference-docs.test.ts",
+      "reason": "Fails on main, alone and in the full package run (2 tests fail). First failure: the omega code-worker reference page claims only what the Terminal-Bench receipt records, for a bridge that runs chat: Error: ENOENT: no such file or directory, open 'experiments/terminal-bench-2/evidence/2026-07-19-pri\u2026",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/251"
+    },
+    {
+      "package": "packages/cli",
+      "file": "src/completions-command.test.ts",
+      "reason": "Fails on main, alone and in the full package run (1 test fails). First failure: completion registry vs CLI dispatch (drift guard) covers exactly the commands main() dispatches: AssertionError: expected { missingFromRegistry: [ \u2026(9) ], \u2026(1) } to deeply equal { missingFromRegistry: [], \u2026(1) }",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/251"
+    },
+    {
+      "package": "packages/cli",
+      "file": "src/completions-templates.test.ts",
+      "reason": "Fails on main, alone and in the full package run (1 test fails). First failure: registry integrity has no duplicate command name/alias across the whole registry: AssertionError: duplicate token team: expected true to be false // Object.is equality",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/251"
+    },
+    {
+      "package": "packages/cli",
+      "file": "src/deploy-build.test.ts",
+      "reason": "Fails on main, alone and in the full package run (1 test fails). First failure: omega deploy build --tag refuses a project omega deploy refuses (no project files), with the same message, before calling docker: AssertionError: expected [ \u2026(2) ] to deeply equal [ \u2026(2) ]",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/251"
+    },
+    {
+      "package": "packages/cli",
+      "file": "src/deploy-dockerfile.test.ts",
+      "reason": "Fails on main, alone and in the full package run (1 test fails). First failure: omega deploy dockerfile refuses a project omega deploy refuses (no project files), with the same message, writing nothing: AssertionError: expected [ \u2026(2) ] to deeply equal [ \u2026(2) ]",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/251"
+    },
+    {
+      "package": "packages/cli",
+      "file": "src/deploy-init-summary.test.ts",
+      "reason": "Fails on main, alone and in the full package run (1 test fails). First failure: the first local deploy of a default omega init project prints what is live, the call line and three next commands, with no Sandbox row: AssertionError: expected [ \u2026(9) ] to deeply equal [ \u2026(9) ]",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/251"
+    },
+    {
+      "package": "packages/cli",
+      "file": "src/deploy-installed-docs-url.test.ts",
+      "reason": "Fails on main, alone and in the full package run (1 test fails). First failure: the local Docker summary from an installed omega a release CLI: the Details line names the public docs page and no line names the docs folder: AssertionError: The project depends on @synthetic/omega-core but has no lock\u2026",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/251"
+    },
+    {
+      "package": "packages/cli",
+      "file": "src/deploy-local-revision-mac.e2e.test.ts",
+      "reason": "Fails on main, alone and in the full package run (4 tests fail). First failure: a revision's recorded secret names are acted on only when its secrets MAC proves this machine wrote them, through the real CLI (iii) GENUINE: a signed record's names are still read from the environment rollback 1 reads\u2026",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/251"
+    },
+    {
+      "package": "packages/cli",
+      "file": "src/deploy-p7-s2-experience.test.ts",
+      "reason": "Fails on main, alone and in the full package run (10 tests fail). First failure: omega deploy P7 slice2 catalogue and guidance P7S2-R01 lists only shipped adapters and a separate explicit callable without project or credentials: AssertionError: expected [ 'autogen-agentchat', \u2026(10) ] to deeply equal\u2026",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/251"
+    },
+    {
+      "package": "packages/cli",
+      "file": "src/deploy-r6-env-help.test.ts",
+      "reason": "Fails on main, alone and in the full package run (2 tests fail). First failure: R6 omega deploy env set/unset --local-docker help matches the parser every flag in the env set --local-docker usage is taken, and every flag it takes that the change reads is in the usage: AssertionError: --allow-secret\u2026",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/251"
+    },
+    {
+      "package": "packages/cli",
+      "file": "src/deploy-r7-help.test.ts",
+      "reason": "Fails on main, alone and in the full package run (1 test fails). First failure: S15 every value-taking deploy flag has a sample value SAMPLE covers each DEPLOY_FLAGS name that takes a value, so a new flag breaks the parity test until it is probed: AssertionError: --allow-secret-file: expected undef\u2026",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/251"
+    },
+    {
+      "package": "packages/cli",
+      "file": "src/deploy-surfaces.test.ts",
+      "reason": "Fails on main, alone and in the full package run (1 test fails). First failure: auth refusals go to standard error, never standard output the Anthropic Console sign-in without a terminal: AssertionError: expected 2 to be 1 // Object.is equality",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/251"
+    },
+    {
+      "package": "packages/cli",
+      "file": "src/dev/dev-command.test.ts",
+      "reason": "Fails intermittently in the full package run on main: it passed in one full run and failed in another. Failure: omega dev > awaits delayed store cleanup once before settling close and wait (2 tests): failed in a full CLI run on 4 CPUs",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/251"
+    },
+    {
+      "package": "packages/cli",
+      "file": "src/dispatch-command-coverage.test.ts",
+      "reason": "Fails on main, alone and in the full package run (1 test fails). First failure: help --internal documents every command main() dispatches (OMEGA-QA-021 / GATE-RW-206) `omega help --internal` documents every dispatched command: AssertionError: help --internal is the complete command reference and om\u2026",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/251"
+    },
+    {
+      "package": "packages/cli",
+      "file": "src/display-cut-census-rule.test.ts",
+      "reason": "Fails on main, alone and in the full package run (5 tests fail). First failure: the display-cut census rule (cli + core) every cut of an error or display string in cli and core is a row or a frozen OPEN site; none is unknown or gone: AssertionError: expected [ \u2026(56) ] to deeply equal []",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/251"
+    },
+    {
+      "package": "packages/cli",
+      "file": "src/display-cut.test.ts",
+      "reason": "Fails on main, alone and in the full package run (1 test fails). First failure: the generative bare-cut census every candidate is classified, with its count; none is new: AssertionError: expected [ \u2026(10) ] to deeply equal []",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/251"
+    },
+    {
+      "package": "packages/cli",
+      "file": "src/doctor/server-checks.test.ts",
+      "reason": "Fails on GitHub's ubuntu-24.04 runner in the workspace-tests job, though it passed on a Debian 12 test VM. First failure: omega doctor --server says why > --json carries each check's fix: the clock-skew line is not \"in sync\"",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/251"
+    },
+    {
+      "package": "packages/cli",
+      "file": "src/echo-boundary-mask.test.ts",
+      "reason": "Fails on main, alone and in the full package run (6 tests fail). First failure: every spelling output can show, and one store read for both streams a typed stored key percent-encoded with lower-case hex is masked; both streams echo it and the store is read once: AssertionError: expected [] to have\u2026",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/251"
+    },
+    {
+      "package": "packages/cli",
+      "file": "src/echo-store-read-scope.test.ts",
+      "reason": "Fails on main, alone and in the full package run (2 tests fail). First failure: commands that print no typed value read no connect store first-run's --secret=NAME refusal goes through the bin's error mask and reads nothing (OMSTR F1-B10): AssertionError: expected 1 to be +0 // Object.is equality",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/251"
+    },
+    {
+      "package": "packages/cli",
+      "file": "src/eval-errored-output.test.ts",
+      "reason": "Fails on main, alone and in the full package run (1 test fails). First failure: omega eval when the model call fails errors that are not a refused key a 500 reads errored, with the Error line and no Fix line, and --json has no fix: Error: STACK_TRACE_ERROR",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/251"
+    },
+    {
+      "package": "packages/cli",
+      "file": "src/family-command-coverage.test.ts",
+      "reason": "Fails on main, alone and in the full package run (1 test fails). First failure: help --internal lists every command the family's own help lists (OMEGA-QA-021) `omega memory --help` carries every command in its own inventory: AssertionError: omega memory --help omits 7 of its own command(s): expecte\u2026",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/251"
+    },
+    {
+      "package": "packages/cli",
+      "file": "src/family-help-coverage.test.ts",
+      "reason": "Fails on main, alone and in the full package run (1 test fails). First failure: help --internal documents every command a family's own help advertises (GATE-RW-206) `omega help --internal` documents every command `omega evolve --help` advertises: AssertionError: help --internal omits 1 command(s) o\u2026",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/251"
+    },
+    {
+      "package": "packages/cli",
+      "file": "src/help-family-filter.test.ts",
+      "reason": "Fails on main, alone and in the full package run (1 test fails). First failure: public help pages (built CLI) show no input option the registry does not know, and none whose input nothing public writes: AssertionError: add each to help-option-sources-data.ts with who writes what it reads: expected\u2026",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/251"
+    },
+    {
+      "package": "packages/cli",
+      "file": "src/hub/hub-check.test.ts",
+      "reason": "Fails on main when run alone in the serial Hub group: its 15 tests pass, then the home-write guard fails the file because ~/.omega was created under the HOME the test process started with (set OMEGA_HOME and OMEGA_BRAIN_DIR to a temporary directory in the test).",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/251"
+    },
+    {
+      "package": "packages/cli",
+      "file": "src/identifiers.test.ts",
+      "reason": "Fails on main, alone and in the full package run (1 test fails). First failure: identifier generation finds no unrecorded identifier built from the clock or Math.random alone in any tracked source file outside the recorded research directories: AssertionError: expected [ 'bench/harnesses/', 'rsi/'\u2026",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/251"
+    },
+    {
+      "package": "packages/cli",
+      "file": "src/memory-command-ome70-block-label-select.test.ts",
+      "reason": "Fails on main, alone and in the full package run (1 test fails). First failure: memory block update by label, and the short block id refuses when several blocks carry the label (MEMORY_BLOCK_LABEL_AMBIGUOUS) and writes nothing: AssertionError: expected { kind: 'input', \u2026(5) } to match obje\u2026",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/251"
+    },
+    {
+      "package": "packages/cli",
+      "file": "src/memory-dream-command.test.ts",
+      "reason": "Fails on main, alone and in the full package run (1 test fails). First failure: omega memory dream CLI & TUI /dream slash command runs dry-run, live dream, schedule, status, history, and rollback via CLI: AssertionError: expected 1 to be greater than or equal to 2",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/251"
+    },
+    {
+      "package": "packages/cli",
+      "file": "src/memory-nothing-of-a-value-stored.test.ts",
+      "reason": "Fails on main, alone and in the full package run (2 tests fail). First failure: every file omega chat leaves, after its writes, holds nothing of a value but the conversation as typed line mode, a fact the model stores with the chat's remember tool: AssertionError: expected '\\n \u258c omega qwen2.5:3b\\n\\\u2026",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/251"
+    },
+    {
+      "package": "packages/cli",
+      "file": "src/memory-ome1160-search-user-project.test.ts",
+      "reason": "Fails on main, alone and in the full package run (5 tests fail). First failure: frozen 2: omega memory search and list take --user and --project list [\"--user\",\"lee\",\"--owner-id\",\"dana\"]: two different values for one field are refused (exit 2, MEMORY_ code, Next line): AssertionError: expe\u2026",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/251"
+    },
+    {
+      "package": "packages/cli",
+      "file": "src/memory-quarantine-command.test.ts",
+      "reason": "Fails on main, alone and in the full package run (1 test fails). First failure: omega memory quarantine and the quarantine line of the status report clear opens a clear-text store (the only kind that holds damaged entries) and removes its entries: Error: home-write guard: mkdirSync refused for /hom\u2026",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/251"
+    },
+    {
+      "package": "packages/cli",
+      "file": "src/memory-storage-contract.test.ts",
+      "reason": "Fails on main, alone and in the full package run (4 tests fail). First failure: memory storage documentation matches the retained conversation contract defines stored start in the docs and public TSDoc, not as an input span: AssertionError: expected '# Write guards\\n<!-- page: type=core-\u2026' to conta\u2026",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/251"
+    },
+    {
+      "package": "packages/cli",
+      "file": "src/output-mask-stream.property.test.ts",
+      "reason": "Fails on main, alone and in the full package run (2 tests fail). First failure: [wrapper] property: the real stdout/stderr boundary, with the exit-hook order P-I1..P-I3 hold through the wrapper for 40 seeded cases (seed 1101), byte for byte: AssertionError: [",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/251"
+    },
+    {
+      "package": "packages/cli",
+      "file": "src/project-structure-launch-checklist.test.ts",
+      "reason": "Fails on main, alone and in the full package run (8 tests fail). First failure: Project structure, the launch checklist block prints the page's block on Linux where a local sandbox holds none: AssertionError: expected -1 to be greater than -1",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/251"
+    },
+    {
+      "package": "packages/cli",
+      "file": "src/provider-flag-exact-exits.test.ts",
+      "reason": "Fails on main, alone and in the full package run (34 tests fail). First failure: lead ruling 497 (1): each sentence on when setup and connect --provider exit 0 or 2 with no terminal says what the code does every surface makes each claim in its own words, and none keeps a wording of bb094e718b that t\u2026",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/251"
+    },
+    {
+      "package": "packages/cli",
+      "file": "src/provider-flag-vendor-path.test.ts",
+      "reason": "Fails on main, alone and in the full package run (34 tests fail). First failure: lead ruling 410 Q1: omega setup and omega connect --provider <a vendor> set up that vendor, or exit 2 naming the command that does the command the refusal names stores the key (omega login anthropic --api-key --key <sta\u2026",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/251"
+    },
+    {
+      "package": "packages/cli",
+      "file": "src/provider-local-server-and-providerless.test.ts",
+      "reason": "Fails on main, alone and in the full package run (3 tests fail). First failure: A: setup and connect --provider ollama|lmstudio name the local server to start and the chat command, never a key login ollama ready (a stand-in key set, or stored): neither flag exits 0 as before; --add or --force says\u2026",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/251"
+    },
+    {
+      "package": "packages/cli",
+      "file": "src/provider-name-entry-points.test.ts",
+      "reason": "Fails on main, alone and in the full package run (10 tests fail). First failure: lead ruling 309 (1): omega login, auth login/logout and connect refuse an unknown vendor name with exit 2 and the closest names omega login --provider ...: exit 2, the closest vendor, nothing written or sent (at 92d9de5\u2026",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/251"
+    },
+    {
+      "package": "packages/cli",
+      "file": "src/redactbasis-credstore-rows.test.ts",
+      "reason": "Fails on main, alone and in the full package run (1 test fails). First failure: CREDSTORE REDACTBASIS approved copy RB-OMEGA-0345: auth help states stored-preview suffix limits: AssertionError: expected [ \u2026(25) ] to include ' status \u2026'",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/251"
+    },
+    {
+      "package": "packages/cli",
+      "file": "src/run-mcp-gated-refusal.test.ts",
+      "reason": "Fails on main, alone and in the full package run (1 test fails). First failure: omega run: a gated MCP server's refused calls two refused calls to one gated server print one line with the code, the server, --trusted and the trust command: AssertionError: expected '[omega] Upgraded local user data t\u2026",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/251"
+    },
+    {
+      "package": "packages/cli",
+      "file": "src/run-spec-safety.test.ts",
+      "reason": "Fails on main, alone and in the full package run (13 tests fail). First failure: omega run the sandbox root `omega run` on a fresh omega init project, from another folder, runs and leaves the workspace in the project: AssertionError: expected '' to contain 'Echo: hi'",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/251"
+    },
+    {
+      "package": "packages/cli",
+      "file": "src/serve-after-init.e2e.test.ts",
+      "reason": "Fails on main, alone and in the full package run (1 test fails). First failure: omega serve after omega init's printed steps, on the packed and installed CLI (i) installed omega init, its printed steps, then its printed omega serve: Ready block, and /health answers 200: AssertionError: init printed\u2026",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/251"
+    },
+    {
+      "package": "packages/cli",
+      "file": "src/serve-project-core-mismatch.test.ts",
+      "reason": "Fails on main, alone and in the full package run (1 test fails). First failure: omega serve: a project whose own @omega/core is not the core this omega runs an installed omega (the bundle) names the core built into it, and for a copy that links no built clone, next removes the copy: AssertionError:\u2026",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/251"
+    },
+    {
+      "package": "packages/cli",
+      "file": "src/society-run-budget.test.ts",
+      "reason": "Fails on main, alone and in the full package run (1 test fails). First failure: SOC-S2-spend-d-b-527: a cost budget prices each call as omega chat prices a turn, by the route it runs on refuses, before any call and with the reason, a route whose calls have no USD figure: another vendor's price is n\u2026",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/251"
+    },
+    {
+      "package": "packages/cli",
+      "file": "src/society/member-copies-guards.test.ts",
+      "reason": "Fails on GitHub's ubuntu-24.04 runner in the workspace-tests job, though it passed on a Debian 12 test VM; the runner's git words the refusal differently. First failure: git in the staging copy or a member's folder stops at the run's folder: expected 'fatal: gitfile does not point to a va\u2026' to contain 'not a git repository'",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/251"
+    },
+    {
+      "package": "packages/cli",
+      "file": "src/society/run-society.test.ts",
+      "reason": "Fails on main, alone and in the full package run (1 test fails). First failure: runSociety adapter (Phase B) Phase M: a streaming member narrates LIVE \u2014 its tokens become agent.delta events (attributed per member): AssertionError: expected 0 to be greater than 0",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/251"
+    },
+    {
+      "package": "packages/cli",
+      "file": "src/society/share-tools-sandbox.test.ts",
+      "reason": "Fails on main, alone and in the full package run (1 test fails). First failure: the share-tools sandbox (SOC-N2-b) the code gets only PATH, HOME and the temp variables of this process's environment: AssertionError: expected [ '_OMEGA_SBX_REAP_ID' ] to deeply equal []",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/251"
+    },
+    {
+      "package": "packages/cli",
+      "file": "src/startup-module-graph.process.test.ts",
+      "reason": "Fails on main, alone and in the full package run (1 test fails). First failure: every family's --help prints what the base build printed omega --help, omega help --all and each family's --help match the base fixture byte for byte (text and exit code): AssertionError: omega help --all: expected { st\u2026",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/251"
+    },
+    {
+      "package": "packages/cli",
+      "file": "src/trace-list-command.test.ts",
+      "reason": "Fails on main, alone and in the full package run (1 test fails). First failure: local trace list/get/export masks span text before normalizing and removes terminal controls: AssertionError: expected '[redacted] OK 2 ms\\n' to contain 'OK 2 ms\\n'",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/251"
+    },
+    {
+      "package": "packages/cli",
+      "file": "src/usage-lines-completeness.test.ts",
+      "reason": "Fails on main, alone and in the full package run (1 test fails). First failure: usage lines name the flags the commands read help --all lists --store on prompt get: AssertionError: the given combination of arguments (undefined and string) is invalid for this assertion. You can use an array, a map,\u2026",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/251"
+    },
+    {
+      "package": "packages/cli",
+      "file": "src/web-command.test.ts",
+      "reason": "Fails on main, alone and in the full package run (3 tests fail). First failure: omega web \u2014 dependency-free web chat GUI builds the same cognitive organs the terminal chat builds: AssertionError: expected { contextManager: true, \u2026(8) } to match object { contextManager: true, \u2026(6) }",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/251"
+    },
+    {
+      "package": "packages/cli",
+      "file": "src/web-undecided-trust.test.ts",
+      "reason": "Fails on main, alone and in the full package run (1 test fails). First failure: omega web directory trust control: a trusted directory runs a low-risk shell command unattended: AssertionError: expected false to be true // Object.is equality",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/251"
+    },
+    {
+      "package": "packages/cli",
+      "file": "src/workflow-approve-race-and-policy.test.ts",
+      "reason": "Fails on main, alone and in the full package run (4 tests fail). First failure: rechecks the exact pending binding even when the claimed checkpoint id is the same: AssertionError: expected '' to match /no pending approval/i",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/251"
+    },
+    {
+      "package": "packages/cli",
+      "file": "src/workflow-display-boundary.test.ts",
+      "reason": "Fails on main, alone and in the full package run (3 tests fail). First failure: WDB WDB-003: AssertionError: WDB-PREDECESSOR-LEAK-COUNT: expected false to be true // Object.is equality",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/251"
+    },
+    {
+      "package": "packages/computer-use-provider",
+      "file": "src/desktop-ux-r10.test.ts",
+      "reason": "Fails on main, alone and in the full package run (1 test fails). First failure: desktop UX round 10 item 2: the esbuild notice says what to do names the box, says nothing needs doing, and names approve-builds: AssertionError: expected '\\n' to contain 'Ignored build scripts: esbuild'",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/252"
+    },
+    {
+      "package": "packages/computer-use-provider",
+      "file": "src/desktop-ux-r11.test.ts",
+      "reason": "Fails on main, alone and in the full package run (2 tests fail). First failure: desktop UX round 11 item 3: a Next line after install names pnpm build:computer-use right after the install block and keeps the esbuild sentence: AssertionError: the given combination of arguments (undefined and string)\u2026",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/252"
+    },
+    {
+      "package": "packages/computer-use-provider",
+      "file": "src/desktop-ux-r12.test.ts",
+      "reason": "Fails on main, alone and in the full package run (1 test fails). First failure: desktop UX round 12 item 1: the documented build command is silent the docs show the silent command in the build block: AssertionError: expected '# Computer use\\n<!-- page: type=integ\u2026' to contain 'pnpm -s build:compute\u2026",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/252"
+    },
+    {
+      "package": "packages/computer-use-provider",
+      "file": "src/desktop-ux-r13h-take-over-unknown.test.ts",
+      "reason": "Fails on main, alone and in the full package run (1 test fails). First failure: the take-over docs say in one sentence that a desktop whose last input was not confirmed can't be taken over and needs a restart: AssertionError: expected '' not to be '' // Object.is equality",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/252"
+    },
+    {
+      "package": "packages/computer-use-provider",
+      "file": "src/desktop-ux-r3.test.ts",
+      "reason": "Fails on main, alone and in the full package run (1 test fails). First failure: desktop UX round 3: docs builds with the one-word package script and the image script in the machine-exec section: AssertionError: expected -1 to be greater than 0",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/252"
+    },
+    {
+      "package": "packages/computer-use-provider",
+      "file": "src/desktop-ux-r5.test.ts",
+      "reason": "Fails on main, alone and in the full package run (3 tests fail). First failure: desktop UX round 5 item 5: docs shows catching the typed errors and reading the reason alone: AssertionError: expected '' to contain 'ComputerDesktopError'",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/252"
+    },
+    {
+      "package": "packages/computer-use-provider",
+      "file": "src/desktop-ux-r7.test.ts",
+      "reason": "Fails on main, alone and in the full package run (1 test fails). First failure: desktop UX round 7 item 5: small words the transfer docs say where the desktop workspace is: AssertionError: expected '# Computer use\\n<!-- page: type=integ\u2026' to match /The desktop workspace is the folder/u",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/252"
+    },
+    {
+      "package": "packages/computer-use-provider",
+      "file": "src/desktop-ux-r9.test.ts",
+      "reason": "Fails on main, alone and in the full package run (2 tests fail). First failure: desktop UX round 9 items 5 and 6: docs explains the esbuild notice right after the install command: AssertionError: expected '\\n' to contain 'Ignored build scripts: esbuild'",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/252"
+    },
+    {
+      "package": "packages/core",
+      "file": "src/action-follow-through-answer-room.test.ts",
+      "reason": "Fails on main, alone and in the full package run (1 test fails). First failure: answer room for writes prompted by action follow-through writes once and answers when the refit leaves one call: AssertionError: expected { role: 'system', \u2026(1) } to match object { role: 'tool', \u2026(2) }",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/253"
+    },
+    {
+      "package": "packages/core",
+      "file": "src/agent-memory-recall-money.test.ts",
+      "reason": "Fails on main, alone and in the full package run (2 tests fail). First failure: selector failure provenance on Route B SECURITY-03: deadline zero settlement survives a shared overrun across 2 adjacent ledgers: AssertionError: expected [ { \u2026(3) } ] to have a length of +0 but got 1",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/253"
+    },
+    {
+      "package": "packages/core",
+      "file": "src/answer-support-gate-options.test.ts",
+      "reason": "Fails on main, alone and in the full package run (1 test fails). First failure: options off are byte-identical to BASE OFF_BYTES: omitted options hash to the BASE value; own false, inherited and accessor values match omitted: AssertionError: expected '1feb81323c6df801793a49489b83d21699147\u2026' to be '\u2026",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/253"
+    },
+    {
+      "package": "packages/core",
+      "file": "src/attached-tool-entry-points.test.ts",
+      "reason": "Fails on main, alone and in the full package run (4 tests fail). First failure: every path that attaches or restores a forged, synced or composed tool goes through attachedToolAnnotations by call site: every run of a tool through a registry's execute, every new Function, and every node:vm compile o\u2026",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/253"
+    },
+    {
+      "package": "packages/core",
+      "file": "src/baseline-bash-tools-find-fallback.test.ts",
+      "reason": "Fails on main, alone and in the full package run (1 test fails). First failure: find_files excludes .git unconditionally in real LocalSandbox with and without rg never trips anti-leak .git rules or returns .git metadata across all search modes without rg (engine==='find'): AssertionError:\u2026",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/253"
+    },
+    {
+      "package": "packages/core",
+      "file": "src/c26-onekey-replay-gate-census.test.ts",
+      "reason": "Fails on main, alone and in the full package run (1 test fails). First failure: one-key shared replay-gate AST census enumerates all package production TypeScript catches and sends; unknown sites fail closed: Error: RULE_GAP: new/changed continuation surface requires an AST inventory and shared-gat\u2026",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/253"
+    },
+    {
+      "package": "packages/core",
+      "file": "src/composite-reserved-names.test.ts",
+      "reason": "Fails on main, alone and in the full package run (5 tests fail). First failure: compose_tool reads only the input's own fields name: an inherited name is no name: AssertionError: expected { ok: true, name: 'read_it', \u2026(4) } to deeply equal { ok: false, \u2026(1) }",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/253"
+    },
+    {
+      "package": "packages/core",
+      "file": "src/contexts-recall-text.test.ts",
+      "reason": "Fails on main, alone and in the full package run (1 test fails). First failure: recallText: recall and the support gate read the bare question RECALL_TEXT_ABSENT_IS_BYTE_IDENTICAL: no recallText keeps the BASE bytes for a pinned fixture: AssertionError: expected 'a19b56adf9628c96b06f8c5735\u2026",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/253"
+    },
+    {
+      "package": "packages/core",
+      "file": "src/contexts-session-digests-ome1348.test.ts",
+      "reason": "Fails on main, alone and in the full package run (1 test fails). First failure: option 2: assembly sessionDigestShare guard: without the option the summary-question pack is byte-identical to the base (sha256 of the rendered pack): AssertionError: expected '2bf604acdcefc10c99a4a2e282fc4f4c9\u2026",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/253"
+    },
+    {
+      "package": "packages/core",
+      "file": "src/cplus-off-byte-identity.test.ts",
+      "reason": "Fails on main, alone and in the full package run (2 tests fail). First failure: C+ options absent: SQLite and assembly outputs pinned to the pre-port bytes SQLite write path: no new column, table, index or migration, and no ingestSeq in any stored row: AssertionError: sqliteSearchAndSnapshot: expec\u2026",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/253"
+    },
+    {
+      "package": "packages/core",
+      "file": "src/docs-memory-citations.test.ts",
+      "reason": "Fails on main, alone and in the full package run (1 test fails). First failure: docs/memory citation integrity has no stale citation in docs/memory: AssertionError: Stale file:line citations in docs/memory. Run `node docs/memory/scripts/check-citations.mjs` to reproduce, and `--fix` to rewrite the\u2026",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/253"
+    },
+    {
+      "package": "packages/core",
+      "file": "src/fact-resolve-assembly-budget.test.ts",
+      "reason": "Fails on main, alone and in the full package run (2 tests fail). First failure: F1: resolved facts kept under a token budget (factResolve on) guard: with every C+ option absent, budgeted packs render the pre-change bytes: AssertionError: optionsAbsent: expected '50b5960f412063e248bb771da7d\u2026",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/253"
+    },
+    {
+      "package": "packages/core",
+      "file": "src/forge-sandbox-real.test.ts",
+      "reason": "Fails on main, alone and in the full package run (1 test fails). First failure: forged tool in a real sandbox an input full of shell and quote metacharacters arrives intact and runs nothing: Error: Sandbox command is not in commandAllowlist: OMEGA_FORGE_INPUT: an environment value holds a command s\u2026",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/253"
+    },
+    {
+      "package": "packages/core",
+      "file": "src/framework-runjson-repair-descriptors.test.ts",
+      "reason": "Fails on main, alone and in the full package run (2 tests fail). First failure: runJson retrieval repair (owns sourceTimestamps: false) does not invoke a throwing retrieval getter after invalid JSON: Error: retrieval getter ran",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/253"
+    },
+    {
+      "package": "packages/core",
+      "file": "src/harness-os-jsonl-caller-census.test.ts",
+      "reason": "Fails on main, alone and in the full package run (1 test fails). First failure: production JSONL append census C01 classifies all production appenders, including the shipped testing kit: AssertionError: raw append sites require a reviewed exception; unreviewed: durable-task-journal-store.ts:455 [ap\u2026",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/253"
+    },
+    {
+      "package": "packages/core",
+      "file": "src/harness-os-process-queue-file-multiprocess.test.ts",
+      "reason": "Fails in the full package run on main but passes alone, so it depends on timing or machine load (1 test fails). First failure: file-backed work queue shared by real processes 4 processes enqueueing the same keys produce exactly one item per key; 4 leasing workers never double-lease: AssertionError: expected 16 to be 15 // Ob\u2026",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/253"
+    },
+    {
+      "package": "packages/core",
+      "file": "src/harness-os/managed/agent-loop/admission-refusal.test.ts",
+      "reason": "Fails on main, alone and in the full package run (4 tests fail). First failure: Messages admission refusal preserves 503 overloaded_error budget_state_unavailable in the managed result and observation: Error: STACK_TRACE_ERROR",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/253"
+    },
+    {
+      "package": "packages/core",
+      "file": "src/harness-os/managed/agent-loop/mcp-input-bridge.test.ts",
+      "reason": "Fails on main, alone and in the full package run (9 tests fail). First failure: suspends with the exact mcp_elicitation wait and journals requestState, the questions, the tool and the arguments digest: SyntaxError: Unexpected non-whitespace character after JSON at position 986 (line 2 column 1)",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/253"
+    },
+    {
+      "package": "packages/core",
+      "file": "src/harness-os/managed/agent-loop/nested-runtime-recovery.test.ts",
+      "reason": "Fails on main, alone and in the full package run (1 test fails). First failure: output and record integrity a corrupted journal file is reported as blocked recovery, not as 'no checkpoint': SyntaxError: Unexpected non-whitespace character after JSON at position 964 (line 2 column 1)",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/253"
+    },
+    {
+      "package": "packages/core",
+      "file": "src/harness-os/sandbox/task-scope-primitive-dispatch.test.ts",
+      "reason": "Fails on main, alone and in the full package run (11 tests fail). First failure: primitive task controls local F6-M3A-001: AssertionError: F6 late user cancellation retains both signals without hand-closing transport: expected false to be true // Object.is equality",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/253"
+    },
+    {
+      "package": "packages/core",
+      "file": "src/hierarchical-swarm.test.ts",
+      "reason": "Fails on main, alone and in the full package run (1 test fails). First failure: hierarchical swarm isolates thread history from OUTPUT_TRUNCATED while preserving ordinary transcript writes: AssertionError: expected [ { id: 'director', \u2026(1) }, \u2026(7) ] to have a length of 4 but got 8",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/253"
+    },
+    {
+      "package": "packages/core",
+      "file": "src/mcp-resources-notify.test.ts",
+      "reason": "Fails on main, alone and in the full package run (1 test fails once its node:child_process mock keeps the real exports). First failure: McpHttpClient list_changed and resource subscriptions > still knows the server's capabilities after close() races the handshake: McpHttpTransportError: MCP HTTP connection was closed.",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/253"
+    },
+    {
+      "package": "packages/core",
+      "file": "src/mcp-stdio-error-cap.test.ts",
+      "reason": "Fails on main, alone and in the full package run (22 tests fail). First failure: a stdio MCP server's JSON-RPC error text is masked whole, then cut at 512 characters a known value straddling character 512 at offset 1 leaves no piece in the model-bound error: AssertionError: expected 'mcp_re\u2026",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/253"
+    },
+    {
+      "package": "packages/core",
+      "file": "src/mcp-stdio-error-masking.test.ts",
+      "reason": "Fails on main, alone and in the full package run (1 test fails). First failure: a stdout line that is not JSON rejects pending requests with no excerpt of the line the model-bound error holds no 3-character piece of a known value the line carries: AssertionError: expected 'mcp_read_pa\u2026",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/253"
+    },
+    {
+      "package": "packages/core",
+      "file": "src/memory-product-parity.test.ts",
+      "reason": "Fails on main, alone and in the full package run (the file fails to load). First failure: Cannot find module '../../../docs/programs/memory-eval/parity/check-vendor-parity.mjs' imported from 'packages/core/src/memory-product-parity.test.ts'",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/253"
+    },
+    {
+      "package": "packages/core",
+      "file": "src/memory-standing-directives-ome1349.test.ts",
+      "reason": "Fails on main, alone and in the full package run (1 test fails). First failure: guard: options off GUARD-1349-OFF-PACK: the pack text is byte-identical to BASE with directive records in the store: AssertionError: expected '0aac4c1f6d9b03c1e4fbf34de1d192a148b15\u2026' to be 'ef9b71f62c4508a92e77\u2026",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/253"
+    },
+    {
+      "package": "packages/core",
+      "file": "src/memory-suite-health.test.ts",
+      "reason": "Fails on main, alone and in the full package run (the file fails to load). First failure: Cannot find module 'docs/programs/memory-eval/parity/suite-run.mjs' imported from 'packages/core/src/memory-suite-health.test.ts'",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/253"
+    },
+    {
+      "package": "packages/core",
+      "file": "src/memory-update-wording-ome1350.test.ts",
+      "reason": "Fails on main, alone and in the full package run (1 test fails). First failure: guard: updateWording off GUARD-1350-OFF-PACK: the pack text is byte-identical to BASE; other values and inherited values change nothing: AssertionError: expected '74984cd4ccf81a11be0222e2a9afcdac81eb0\u2026' to be '\u2026",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/253"
+    },
+    {
+      "package": "packages/core",
+      "file": "src/model-http-fetch.test.ts",
+      "reason": "Fails on main, alone and in the full package run (1 test fails). First failure: createModelHttpFetch retries a refused direct dispatch within budget but not the same errno from a foreign fetch: AssertionError: expected [ Array(6) ] to deeply equal [ Array(6) ]",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/253"
+    },
+    {
+      "package": "packages/core",
+      "file": "src/model-retry-gateway-error-guards.test.ts",
+      "reason": "Fails on main, alone and in the full package run (1 test fails). First failure: gateway-status grant end to end through runAgent a 502 past the run budget ends the run with the 502: AssertionError: expected undefined to be 502 // Object.is equality",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/253"
+    },
+    {
+      "package": "packages/core",
+      "file": "src/model-retry-stream-cut-n3.test.ts",
+      "reason": "Fails on main, alone and in the full package run (1 test fails). First failure: stream-cut resend: a per-run budget across every call of one run a budget of 0 sends no stream-cut resend and names the budget once: AssertionError: expected undefined to be an instance of TypeError",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/253"
+    },
+    {
+      "package": "packages/core",
+      "file": "src/model-stream-cut-resend-run-budget.test.ts",
+      "reason": "Fails on main, alone and in the full package run (3 tests fail). First failure: stream-cut resend run budget: shared by every call of the run, whatever schedules it (guards) GUARD (b): budget 2 across the turns and tool rounds of one run; the 3rd cut gives up with one budget event: AssertionError:\u2026",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/253"
+    },
+    {
+      "package": "packages/core",
+      "file": "src/module-cycles.test.ts",
+      "reason": "Fails on main, alone and in the full package run (1 test fails). First failure: @omega/core module cycle guard (Phase 0A modular spine) has no import cycle outside the known-remaining allowlist (new cycles fail CI): AssertionError: expected [ Array(1) ] to deeply equal []",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/253"
+    },
+    {
+      "package": "packages/core",
+      "file": "src/pcae-kernel.test.ts",
+      "reason": "Fails on main, alone and in the full package run (1 test fails). First failure: PCAE v1 Proof-Carrying Agent Execution Kernel verifies financial conservation, PII non-interference, numeric/date bounds, and custom predicates in <1 ms: AssertionError: expected 2.34799 to be less than 1",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/253"
+    },
+    {
+      "package": "packages/core",
+      "file": "src/pollution-red/ppoll-annot-clean-fuzz.test.ts",
+      "reason": "Fails on main, alone and in the full package run (1 test fails). First failure: PPOLL-ANNOT clean-prototype digests (recorded at 706c56c75) repeatAndConcurrency: the repeat guard, the offer filter, the mutation epoch, the projection and tool concurrency: AssertionError: repeatAndConcurrency (160 li\u2026",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/253"
+    },
+    {
+      "package": "packages/core",
+      "file": "src/pollution-red/ppoll-declared-b.test.ts",
+      "reason": "Fails on main, alone and in the full package run (1 test fails). First failure: lead ruling 263: a run has one identity (red) no second read of the caller's object: ids that a getter answers differently after the first read own the tool, the recall, both writes and the trace with the first answer,\u2026",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/253"
+    },
+    {
+      "package": "packages/core",
+      "file": "src/pollution-red/ppoll-grants-c.test.ts",
+      "reason": "Fails on main, alone and in the full package run (1 test fails). First failure: (3) the no-proto-reads baseline: the reads closed here are gone, and every escalation-shaped entry names its owner and fix round scripts/no-proto-reads-baseline.json holds no permissions.ts read of userId, workspaceId,\u2026",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/253"
+    },
+    {
+      "package": "packages/core",
+      "file": "src/pollution-red/ppoll-runtime-clean-fuzz.test.ts",
+      "reason": "Fails on main, alone and in the full package run (2 tests fail). First failure: PPOLL-RUNTIME clean-prototype digests (recorded at 92d890d09) toolInputs: the built-in tools' input reads: AssertionError: toolInputs (300 lines): expected '6fba0555c4d16552361fddc99de9c66e8dd32\u2026' to be '17d74e9e6558941\u2026",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/253"
+    },
+    {
+      "package": "packages/core",
+      "file": "src/pollution-red/ppoll-sandbox-clean-fuzz.test.ts",
+      "reason": "Fails on GitHub's ubuntu-24.04 runner in the workspace-tests job, though it passed on a Debian 12 test VM. First failure: PPOLL-SANDBOX clean-prototype digests > DockerSandbox: the recorded digest d4841db3\u2026 differs (9531754d\u2026 on the runner)",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/253"
+    },
+    {
+      "package": "packages/core",
+      "file": "src/pollution-red/ppoll-sandbox.test.ts",
+      "reason": "Fails on main, alone and in the full package run (79 tests fail). First failure: PPOLL-SANDBOX: the fields under test are the declared optional fields LocalSandbox policy: one case per optional field of LocalSandboxPolicy: AssertionError: expected [ 'antiLeak', \u2026(20) ] to deeply equal [ 'antiLeak',\u2026",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/253"
+    },
+    {
+      "package": "packages/core",
+      "file": "src/prebuilt-middleware.test.ts",
+      "reason": "Fails on main, alone and in the full package run (1 test fails). First failure: prebuilt middleware regression coverage re-summarizes a same-length prefix whose content changed within a run: AssertionError: expected [ { role: 'user', \u2026(1) }, \u2026(2) ] to deeply equal [ { role: 'user', \u2026(1) }, \u2026(2) ]",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/253"
+    },
+    {
+      "package": "packages/core",
+      "file": "src/provider-billing-source-builtins.test.ts",
+      "reason": "Fails on main, alone and in the full package run (2 tests fail). First failure: built-in funding declarations are complete at every public construction surface enumerates every exported concrete ModelProvider class without a vendor hand list: AssertionError: OpenAIResponsesAdaptiveProvider: expecte\u2026",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/253"
+    },
+    {
+      "package": "packages/core",
+      "file": "src/provider-defaults-optout-request.test.ts",
+      "reason": "Fails on main, alone and in the full package run (3 tests fail). First failure: createProviderFromModel providerDefaults: false on the wire drops them through runAgent's providers and providerFromModel, for an agent that sets nothing: Error: STACK_TRACE_ERROR",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/253"
+    },
+    {
+      "package": "packages/core",
+      "file": "src/run-json-budget-first-repair.test.ts",
+      "reason": "Fails on main, alone and in the full package run (1 test fails). First failure: budget-first recall during runJson repair BFR-R4-OFF-REPAIR-DESCRIPTORS: an inactive repair drops an accessor retrieval without reading it (RTL2): AssertionError: expected \"spy\" to not be called at all, but actually bee\u2026",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/253"
+    },
+    {
+      "package": "packages/core",
+      "file": "src/runs-retry-default-deny.test.ts",
+      "reason": "Fails on main, alone and in the full package run (4 tests fail). First failure: durable run retry is default-deny (memory) retries a 5xx marked replaySafe true and succeeds on attempt 2: AssertionError: a positive retryable class must re-queue the run: expected { \u2026(16) } to match object { Object (s\u2026",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/253"
+    },
+    {
+      "package": "packages/core",
+      "file": "src/runs-retry-mcp-rounds.test.ts",
+      "reason": "Fails on main, alone and in the full package run (2 tests fail). First failure: durable run retry across remote-MCP approval rounds a 429 on a later approval round after an approved mcp_call ran fails the run instead of re-running the call: Error: Expect test to fail",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/253"
+    },
+    {
+      "package": "packages/core",
+      "file": "src/runtime-approval-durable-decisions.test.ts",
+      "reason": "Fails on main, alone and in the full package run (1 test fails). First failure: A1 durable agent tool approval: approve and deny (regression) (g) approve keeps its BASE tool result and resolved event: AssertionError: expected { id: 'deploy-call', \u2026(4) } to strictly equal { id: 'deploy-call', \u2026(4) }",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/253"
+    },
+    {
+      "package": "packages/core",
+      "file": "src/runtime-conversation-goal-anchor.test.ts",
+      "reason": "Fails on main, alone and in the full package run (4 tests fail). First failure: multi-turn anchor and fresh-start edge cases thread-mode delegations anchor each call on its own task and reseed without prior delegations: AssertionError: expected [ 'system', 'user', 'system' ] to deeply equal [ 'syst\u2026",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/253"
+    },
+    {
+      "package": "packages/core",
+      "file": "src/sandbox-allowlist-bypass.test.ts",
+      "reason": "Fails on main, alone and in the full package run (1 test fails). First failure: B4: LocalSandbox runs under a PATH the guard sets drops workspace-relative and in-workspace entries from the host PATH: Error: Sandbox command is not in commandAllowlist: the line sets a variable that runs code or chang\u2026",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/253"
+    },
+    {
+      "package": "packages/core",
+      "file": "src/sandbox-linux-confinement-r4.test.ts",
+      "reason": "Fails on main, alone and in the full package run (1 test fails). First failure: P3: the wrapper starts with a fixed minimal environment (an allowlist, not a denylist) under the egress bridge the command still gets its own environment, and the setpriv the bridge starts sees only the fixed names: Ass\u2026",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/253"
+    },
+    {
+      "package": "packages/core",
+      "file": "src/sandbox-linux-mount-scale.test.ts",
+      "reason": "Fails on main, alone and in the full package run (1 test fails). First failure: linux mount socket census scale and caching hides active host sockets under /tmp and caches repeated plans: AssertionError: expected 3288.584165 to be less than 2000",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/253"
+    },
+    {
+      "package": "packages/core",
+      "file": "src/sandbox-local-behaviour.test.ts",
+      "reason": "Fails on GitHub's ubuntu-24.04 runner in the workspace-tests job, though it passed on a Debian 12 test VM: actions/setup-python puts LD_LIBRARY_PATH in the job's environment and the command allowlist refuses it. First failure: LocalSandbox: command limits > with inheritEnv off, host secrets that were not named never reach the child: Sandbox command is not in commandAllowlist: the environment sets LD_LIBRARY_PATH",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/253"
+    },
+    {
+      "package": "packages/core",
+      "file": "src/sandbox-network-linux-egress-r2.test.ts",
+      "reason": "Fails on main, alone and in the full package run (1 test fails). First failure: live network namespace: F1, F4, F6 and the network-off probe with network none a command reaches neither 1.1.1.1:443 nor a host 127.0.0.1 listener; an allowlisted address is reached through the proxy: AssertionError: ex\u2026",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/253"
+    },
+    {
+      "package": "packages/core",
+      "file": "src/sandbox-network-linux-egress.test.ts",
+      "reason": "Fails on main, alone and in the full package run (2 tests fail). First failure: LocalSandbox network egress on Linux (namespace simulated: a stand-in unshare that runs the rest) runs a proxied request to an allowed host, refuses one to another, and reports the plan: AssertionError: expected '403 eg\u2026",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/253"
+    },
+    {
+      "package": "packages/core",
+      "file": "src/sandbox-remote-policy.test.ts",
+      "reason": "Fails on main, alone and in the full package run (2 tests fail). First failure: table: every key of the antiLeak and commandApproval types and the local-only policy keys has a disposition local-only policy keys: every key is mapped: AssertionError: expected [ Array(13) ] to deeply equal [ Array(12)\u2026",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/253"
+    },
+    {
+      "package": "packages/core",
+      "file": "src/security-redteam.test.ts",
+      "reason": "Fails on GitHub's ubuntu-24.04 runner in the workspace-tests job, though it passed on a Debian 12 test VM. First failure: blocks shell injection, wrapper bypasses, and LD_PRELOAD/BASH_ENV in LocalSandbox commandAllowlist: expected the commandAllowlist refusal but got \"Sandbox network 'none' cannot be enforced\"",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/253"
+    },
+    {
+      "package": "packages/core",
+      "file": "src/society-integrator-rewrite.test.ts",
+      "reason": "Fails on main, alone and in the full package run (3 tests fail). First failure: integratorMode: rewrite, set explicitly keeps the record shapes and adds no verifier-only field: AssertionError: expected '{\"result\":{\"protocol\":\"omega-society-\u2026' to be '{\"result\":{\"protocol\":\"omega-society-\u2026' // Object\u2026",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/253"
+    },
+    {
+      "package": "packages/core",
+      "file": "src/sota-runtime-parity.test.ts",
+      "reason": "Fails on main, alone and in the full package run (1 test fails). First failure: SOTA Runtime Parity Fixes baseline-bash-tools grep propagates real searcher errors and find_files prunes .git/node_modules: AssertionError: expected 'ripgrep' to be 'find' // Object.is equality",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/253"
+    },
+    {
+      "package": "packages/core",
+      "file": "src/subagent-model-fallback.test.ts",
+      "reason": "Fails on main, alone and in the full package run (3 tests fail). First failure: managed executor: an allowed-list member on a failed primary with host fallback providers allowed-list without an id: an off-list fallback serves no member call when the primary fails hard on member calls: Error: STACK_\u2026",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/253"
+    },
+    {
+      "package": "packages/core",
+      "file": "src/subagents-depth-carry.test.ts",
+      "reason": "Fails on main, alone and in the full package run (5 tests fail). First failure: subagent depth carried to a child process the child's env carries the depth and the root its run was started with: SyntaxError: Unexpected end of JSON input",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/253"
+    },
+    {
+      "package": "packages/core",
+      "file": "src/subagents.test.ts",
+      "reason": "Fails on main, alone and in the full package run (2 tests fail). First failure: CommandSubagentRunner records the effective sandbox timeout cap in subagent results: AssertionError: expected 'failed' to be 'timed_out' // Object.is equality",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/253",
+      "platforms": [
+        "linux",
+        "darwin"
+      ]
+    },
+    {
+      "package": "packages/core",
+      "file": "src/summary-buffer-audit.test.ts",
+      "reason": "Fails on main, alone and in the full package run (1 test fails). First failure: documents the conditions for a rewind to cause repeat summarization: Error: ENOENT: no such file or directory, open 'docs/programs/memory-eval/levers/LEVER-ctx6-AUDIT.md'",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/253"
+    },
+    {
+      "package": "packages/core",
+      "file": "src/t0-postheader-evidence.regression.test.ts",
+      "reason": "Fails on main, alone and in the full package run (8 tests fail). First failure: T0-F1 post-header evidence paired controls gateway 200 body-read failure dispatched=true, additional replay=false: AssertionError: expected Error: Gateway response processing failed. { \u2026(2) } to match object { \u2026(1) }",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/253"
+    },
+    {
+      "package": "packages/core",
+      "file": "src/thinking-only-reask-turn-limit.test.ts",
+      "reason": "Fails on main, alone and in the full package run (1 test fails). First failure: thinking-only re-ask keeps the run's caps the nudge count is per turn: a second thinking-only turn after a tool turn is re-asked again: AssertionError: expected 2 to be 4 // Object.is equality",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/253"
+    },
+    {
+      "package": "packages/core",
+      "file": "src/tool-contract.regression-replay.test.ts",
+      "reason": "Fails on main, alone and in the full package run (1 test fails). First failure: T0 R5 invalid and truncated completion replay R5 visible length completion is explicitly truncated in result and terminal trace: Error: T0 fixture exhausted: unexpected physical dispatch",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/253"
+    },
+    {
+      "package": "packages/core",
+      "file": "src/tool-result-media-degrade.test.ts",
+      "reason": "Fails on main, alone and in the full package run (2 tests fail). First failure: a streaming provider that refuses media inside a tool_result (h) a stream interrupted first has no HTTP status: no degrade, and the run fails with that error: Error: STACK_TRACE_ERROR",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/253"
+    },
+    {
+      "package": "packages/core",
+      "file": "src/tools-inherited-input.test.ts",
+      "reason": "Fails on main, alone and in the full package run (1 test fails). First failure: ToolRegistry validates the snapshot that its body receives a schema-valid 100000-element JSON array still validates and executes: AssertionError: expected { id: 'large-input-call', \u2026(4) } to be undefined",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/253"
+    },
+    {
+      "package": "packages/core",
+      "file": "src/trim-messages.test.ts",
+      "reason": "Fails on main, alone and in the full package run (2 tests fail). First failure: trimMessages counts replayed OpenRouter reasoning_details like the repository estimator: TypeError: meta.reasoningDetails is not iterable",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/253"
+    },
+    {
+      "package": "packages/core",
+      "file": "src/untrusted-tool-result-screen-base-floor.test.ts",
+      "reason": "Fails on main, alone and in the full package run (7 tests fail). First failure: the frozen c24b2111 read returns c24b2111's real spans (differential against the recorded fixture) adversary run c seed 82 (1500 cases): every chunk digest matches: AssertionError: c-82: chunks whose spans differ from c\u2026",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/253"
+    },
+    {
+      "package": "packages/core",
+      "file": "src/workflow-child-checkpoint-n10.test.ts",
+      "reason": "Fails intermittently in the full package run on main: it passed in one full run and failed in another. Failure: the cost of a child's history (file) > stays within 1.5 times the cost of a run with no store at 200 checkpoints: with a store 6025 ms, without 3824 ms: expected 6025.0 to be less than 5985.7 (a timing ratio)",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/253"
+    },
+    {
+      "package": "packages/core",
+      "file": "src/workflow-nested-checkpoints.test.ts",
+      "reason": "Fails on main, alone and in the full package run (1 test fails). First failure: a map step's stored run keeps child checkpoints only on each step's latest record, so approving items one by one stays small: Error: STACK_TRACE_ERROR",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/253"
+    },
+    {
+      "package": "packages/core",
+      "file": "src/workflow-reducers.test.ts",
+      "reason": "Fails on main, alone and in the full package run (1 test fails). First failure: workflow callback join reducers the in-memory run store keeps a callback workflow: Error: Callback reducers are allowed only in code-defined workflows; use append, merge, sum, last or messages.",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/253"
+    },
+    {
+      "package": "packages/managed-client",
+      "file": "src/client.test.ts",
+      "reason": "Fails on main, alone and in the full package run (1 test fails). First failure: OmegaClient surface lock (manifest <-> real methods) every public resource method is a manifest route (no undocumented method): AssertionError: memory.dream is a real method but missing from OMEGA_CLIENT_SURFACE: expect\u2026",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/254"
+    },
+    {
+      "package": "packages/memory",
+      "file": "src/backends/memory-backend-catalog-docs.test.ts",
+      "reason": "Fails on main, alone and in the full package run (2 tests fail). First failure: docs/memory/16-backends.md states each store's evidence exactly names, for every store run by hand, the record of that run, and the record exists: AssertionError: expected [ 'PostgreSQL + pgvector', \u2026(19) ] to deeply eq\u2026",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/255"
+    },
+    {
+      "package": "packages/memory",
+      "file": "src/backends/memory-backends-tenant-indexing.test.ts",
+      "reason": "Fails in the full package run on main but passes alone, so it depends on timing or machine load (5 tests fail). First failure: Multi-tenant DB-layer indexing across Redis, MongoDB, FalkorDB, Memgraph, and Cassandra RedisMemoryStore pushes workspace bucket lookup to SMEMBERS + HMGET without HGETALL: Error: STACK_TRACE_ERROR",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/255"
+    },
+    {
+      "package": "packages/memory",
+      "file": "src/benchmark-name-lint.test.ts",
+      "reason": "Fails on main, alone and in the full package run (1 test fails). First failure: benchmark speaker names stay out of memory test fixtures no scanned file carries a denylisted name outside the allowlist: AssertionError: expected [ Array(1) ] to deeply equal []",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/255"
+    },
+    {
+      "package": "packages/memory",
+      "file": "src/compat/mem0.red5.test.ts",
+      "reason": "Fails on main, alone and in the full package run (1 test fails). First failure: Mem0 facade retrieval docs RED5 the changeset does not call the previous behaviour keyword search: Error: ENOENT: no such file or directory, open '.changeset/memory-mem0-facade-default-recall.md'",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/255"
+    },
+    {
+      "package": "packages/memory",
+      "file": "src/cplus-off-byte-identity.test.ts",
+      "reason": "Fails on main, alone and in the full package run (2 tests fail). First failure: C+ options absent: outputs pinned to the pre-port bytes ingest path: receipts and stored chunk records match with atomicRecords absent: AssertionError: ingestReceipt: expected '11d6c85b38d9ffbb1173a525daff6a7d9f5ca\u2026' to\u2026",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/255"
+    },
+    {
+      "package": "packages/memory",
+      "file": "src/eval/answering-escalate-before-refuse.test.ts",
+      "reason": "Fails on main, alone and in the full package run (1 test fails). First failure: escalateBeforeRefuse a4 keeps the refusal when the quote is only in a computed pair line: AssertionError: expected { converted: false, windowK: 4, \u2026(3) } to deeply equal { converted: false, windowK: 4, \u2026(3) }",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/255"
+    },
+    {
+      "package": "packages/memory",
+      "file": "src/eval/answering-quote-prefix.test.ts",
+      "reason": "Fails on main, alone and in the full package run (9 tests fail). First failure: escalateBeforeRefuse accepts a quote carrying the rendered prefix R1 stamp only: AssertionError: expected 'no information available.' to be 'Caroline' // Object.is equality",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/255"
+    },
+    {
+      "package": "packages/memory",
+      "file": "src/eval/question-event-offset.test.ts",
+      "reason": "Fails on main, alone and in the full package run (4 tests fail). First failure: qeo-cited-recheck positive control: accepts a source quote with inline layout: AssertionError: expected 'no information available' to be '29 February 2024' // Object.is equality",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/255"
+    },
+    {
+      "package": "packages/memory",
+      "file": "src/eval/source-passage-pack.test.ts",
+      "reason": "Fails on main, alone and in the full package run (2 tests fail). First failure: spp-recheck-renderer-quote: Source passages (untrusted evidence): is not source evidence: AssertionError: expected false to be true // Object.is equality",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/255"
+    },
+    {
+      "package": "packages/memory",
+      "file": "src/event-log/event-log-r9-p1-3-erase-dir-exchange.test.ts",
+      "reason": "Fails in the full package run on main but passes alone, so it depends on timing or machine load (1 test fails). First failure: r9 P1-3: the event log erase rewrite and its anchor stay inside the pinned log directory erase under a RENAME_EXCHANGE of Ana's log directory with Bo's: Bo's directory is not written and an OK erase\u2026",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/255"
+    },
+    {
+      "package": "packages/memory",
+      "file": "src/extract/assistant-attributed-facts.test.ts",
+      "reason": "Fails intermittently in the full package run on main: it passed in one full run and failed in another. Failure: AAF-12 tea, assistant recommends coffee, user agrees: ON user facts and supersession equal OFF, plus one recommendation: the assertion failed (2 tests)",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/255"
+    },
+    {
+      "package": "packages/memory",
+      "file": "src/ingest/ingest-secret-screen-round3.test.ts",
+      "reason": "Fails in the full package run on main but passes alone, so it depends on timing or machine load (1 test fails). First failure: round 3 benign: no false refusals benign text 6 is stored: Error: STACK_TRACE_ERROR",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/255"
+    },
+    {
+      "package": "packages/memory",
+      "file": "src/memory-contradiction-review.test.ts",
+      "reason": "Fails on main, alone and in the full package run (1 test fails). First failure: contradiction review \u2014 bi-temporal, append-only application a rejected statement is invalidated, not deleted, so the mistake stays auditable: AssertionError: expected [ \u2026(2) ] to deeply equal [ Array(1) ]",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/255"
+    },
+    {
+      "package": "packages/memory",
+      "file": "src/memory-delete-dispatch-options.test.ts",
+      "reason": "Fails on main, alone and in the full package run (8 tests fail). First failure: file delete snapshots options before the dispatch lease keeps first values through real lease contention: own: AssertionError: expected { allTenants: +0, actor: +0, \u2026(6) } to deeply equal { allTenants: 1, actor: 1, \u2026(6)\u2026",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/255"
+    },
+    {
+      "package": "packages/memory",
+      "file": "src/memory-durability-r4-i4-writers.test.ts",
+      "reason": "Fails on main, alone and in the full package run (2 tests fail). First failure: I4 event log writers (erase, anchor, repair, vector cache, append) erase: the log is rewritten through a random temp opened O_CREAT|O_EXCL|O_NOFOLLOW, then flushes the directory: AssertionError: event log erase discipli\u2026",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/255"
+    },
+    {
+      "package": "packages/memory",
+      "file": "src/memory-keyed-digests-r2.test.ts",
+      "reason": "Fails in the full package run on main but passes alone, so it depends on timing or machine load (1 test fails). First failure: P2-3: a sweep of evictions on an in-memory store writes one anchor (a file store, one per park publish), and the keyless store does not re-hash the log for each record RED-3c: the sweep of 200 record\u2026",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/255"
+    },
+    {
+      "package": "packages/memory",
+      "file": "src/memory-store-census.test.ts",
+      "reason": "Fails on main, alone and in the full package run (1 test fails). First failure: the metadata census (round 3): every metadata key memory code reads is an id position, or named as holding none every key read is classified: AssertionError: expected [ \u2026(3) ] to deeply equal []",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/255"
+    },
+    {
+      "package": "packages/memory",
+      "file": "src/rank/fact-source-fusion-carrier-rule.test.ts",
+      "reason": "Fails on main, alone and in the full package run (1 test fails). First failure: the carrier rule has one path: the source's own content names the fact's object the docs describe a carrier by its turn text only, with no cited-quote route: AssertionError: expected '' not to be '' // Object.is equality",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/255"
+    },
+    {
+      "package": "packages/studio",
+      "file": "e2e/page-token.test.ts",
+      "reason": "Fails on main, alone and in the full package run (1 test fails). First failure: the Studio page with this start's key (real Chromium, built CLI, function model (deterministic)) strips the key from the address bar, sends it only as a header, and streams a live run: AssertionError: expected true to b\u2026",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/256"
+    },
+    {
+      "package": "packages/studio",
+      "file": "e2e/project-manifest.test.ts",
+      "reason": "Fails on main, alone and in the full package run (1 test fails). First failure: omega dev serves a project (built CLI, function model (deterministic)) the shape suite validates every response and reports only the unexercised real deployment statuses: Error: STACK_TRACE_ERROR",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/256"
+    },
+    {
+      "package": "packages/studio",
+      "file": "src/approvals/approvals-stream-mask.test.ts",
+      "reason": "Fails on main, alone and in the full package run (3 tests fail). First failure: the approvals stream on a run store URL skips a masked run sends the open run's approval event and studio.replayed, nothing of the masked run, and no error: TypeError: state.controls.interrupts.view is not a function",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/256"
+    },
+    {
+      "package": "packages/studio",
+      "file": "src/approvals/approvals.test.ts",
+      "reason": "Fails on main, alone and in the full package run (2 tests fail). First failure: approvals: a view over the interrupt rows (scripted, deterministic: no model) filters by status, runId, threadId and kind, and pages oldest first with a cursor: AssertionError: expected [ { \u2026(16) }, { \u2026(15) }, \u2026(3) ] to\u2026",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/256"
+    },
+    {
+      "package": "packages/studio",
+      "file": "src/calls/store-sidecars.test.ts",
+      "reason": "Fails on main, alone and in the full package run (1 test fails). First failure: Studio store sidecar ownership existing default-layout traces and datasets stay visible without adopting legacy traces for deletion: Error: ENOENT: no such file or directory, open '<temp dir>/.omega/stu\u2026",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/256"
+    },
+    {
+      "package": "packages/studio",
+      "file": "src/deployment-erase-worker.test.ts",
+      "reason": "Fails on main, alone and in the full package run (1 test fails). First failure: deployment data erase over a real Studio worker process WORKER-IPC-STOP-FAILURE-KEEPS-RECORDS: a failed stop leaves the child and the records, still lifts the refusal, and a retry completes: AssertionError: expected 500\u2026",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/256"
+    },
+    {
+      "package": "packages/studio",
+      "file": "src/interrupts/child-alias-842r6.test.ts",
+      "reason": "Fails on main, alone and in the full package run (1 test fails). First failure: resumes each child by its current bound ID without deciding its sibling: AssertionError: {\"error\":{\"code\":\"invalid_decision\",\"message\":\"Approval key review/release matches more than one pending approval; use one of: app\u2026",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/256"
+    },
+    {
+      "package": "packages/studio",
+      "file": "src/receipts/receipt-actor.test.ts",
+      "reason": "Fails on main, alone and in the full package run (2 tests fail). First failure: Studio receipt actors serve decision route passes its actor into the decision receipt append: TypeError: Cannot read properties of undefined (reading 'get')",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/256"
+    },
+    {
+      "package": "packages/studio",
+      "file": "src/revision-stop-gaps.test.ts",
+      "reason": "Fails on main, alone and in the full package run (1 test fails). First failure: shared-row stop gaps (SQLite) a stop lifted by a peer while its writer was down is lifted on the writer when it restarts: AssertionError: expected { stopped: null, control: { \u2026(8) } } to deeply equal { stopped: null }",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/256"
+    },
+    {
+      "package": "packages/studio",
+      "file": "src/revision-stop-r3-review-b.test.ts",
+      "reason": "Fails on main, alone and in the full package run (1 test fails). First failure: (B3) skips a peer-lifted stop when a later stop is queued, with admission closed: StudioProtocolError: The deployment control is at version 2, not 1; read the deployment state and resume again",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/256"
+    },
+    {
+      "package": "packages/studio",
+      "file": "src/revision-stop-r3.test.ts",
+      "reason": "Fails on main, alone and in the full package run (1 test fails). First failure: deployment stop recovery (SQLite) (f) 'resume' settles an unbound resume after reopen (lost acknowledgement: false): AssertionError: expected { stopped: null, \u2026(1) } to deeply equal { stopped: null }",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/256"
+    },
+    {
+      "package": "packages/studio",
+      "file": "src/revision-stop-r7-verify.test.ts",
+      "reason": "Fails on main, alone and in the full package run (1 test fails). First failure: round-seven resume verification (SQLite) R7V-1: rejects a stale version after lifting only the peer row: AssertionError: expected StudioProtocolError: The deployment contr\u2026 { \u2026(3) } to match object { status: 409, \u2026(1) }",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/256"
+    },
+    {
+      "package": "packages/studio",
+      "file": "src/revision-stop-reach.test.ts",
+      "reason": "Fails on main, alone and in the full package run (3 tests fail). First failure: shared-row stop reaches every server (SQLite) a stop lifted from the peer allows runs on every server: AssertionError: expected { stopped: null, control: { \u2026(8) } } to deeply equal { stopped: null }",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/256"
+    },
+    {
+      "package": "packages/studio",
+      "file": "src/revision-stop-restart.test.ts",
+      "reason": "Fails on main, alone and in the full package run (6 tests fail). First failure: a shared-row stop across restarts (SQLite) the stopper restarted after an emergency stop refuses, reports the stop, and resumes from the restarted incarnation: AssertionError: expected { stopped: null, control: { \u2026(8) }\u2026",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/256"
+    },
+    {
+      "package": "packages/studio",
+      "file": "src/routes/deployment-stop-no-display-name.test.ts",
+      "reason": "Fails on main, alone and in the full package run (1 test fails). First failure: STOP-NO-DISPLAY-NAME: a signed-in user's stop keeps the principal id only; the verified display name is in no answer, read or file: AssertionError: expected '{\"stopped\":{\"at\":\"2026-12-14T18:40:50\u2026' not to contain 'Dana\u2026",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/256"
+    },
+    {
+      "package": "packages/studio",
+      "file": "src/routes/routes.test.ts",
+      "reason": "Fails on main, alone and in the full package run (5 tests fail). First failure: Studio /studio/v1 routes serve exactly the operations the OpenAPI document declares for local Studio: AssertionError: expected '1.0.0' to be '1.0.1' // Object.is equality",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/256"
+    },
+    {
+      "package": "packages/studio",
+      "file": "src/routes/run-stop-actor.test.ts",
+      "reason": "Fails on main, alone and in the full package run (2 tests fail). First failure: the record of a run stopped over the serve routes names who stopped it a cancel as user:dana with a verified display name gives the display \"dana\"; the display name is in no answer or stored file: AssertionError: expect\u2026",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/256"
+    },
+    {
+      "package": "packages/studio",
+      "file": "src/runs/cancel-wait-repair.test.ts",
+      "reason": "Fails intermittently in the full package run on main: it passed in one full run and failed in another. Failure: cancel wait=false repair > answers 202 with a view, never 404, for rollback&wait=false when the rollback lands before the route reads the run: the assertion failed",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/256"
+    },
+    {
+      "package": "packages/studio",
+      "file": "src/runs/run-candidates.test.ts",
+      "reason": "Fails on main, alone and in the full package run (14 tests fail). First failure: single-pass entry candidates for ListTasks returns every candidate of a 1,001-run entry in order, reading each link once: AssertionError: expected [] to have a length of 1001 but got +0",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/256"
+    },
+    {
+      "package": "packages/studio",
+      "file": "src/runs/run-delete-outbox.test.ts",
+      "reason": "Fails on main, alone and in the full package run (1 test fails). First failure: finishes and replays an admitted PATCH when an inconsistent deletion commits while the body is incomplete: AssertionError: expected false to be true // Object.is equality",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/256"
+    },
+    {
+      "package": "packages/studio",
+      "file": "src/summary/keyless-cost.test.ts",
+      "reason": "Fails on main, alone and in the full package run (2 tests fail). First failure: the keyless demo's cost a provider model without a price still reads $\u2014 with its reason: AssertionError: expected [ 0.000045, null, null ] to deeply equal [ null, null, null ]",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/256"
+    },
+    {
+      "package": "packages/studio",
+      "file": "src/threads/thread-filters-values.test.ts",
+      "reason": "Fails in the full package run on main but passes alone, so it depends on timing or machine load (1 test fails). First failure: thread search and count `values` as containment T45B-VALUES-GUARD-CAP: more than 1000 candidates refuse with values_scan_too_large, and the page without values does not: TypeError: fetch failed",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/256"
+    },
+    {
+      "package": "packages/studio",
+      "file": "src/worker/caller-guard-env-fd.test.ts",
+      "reason": "Fails on GitHub's ubuntu-24.04 runner in the workspace-tests job, though it passed on a Debian 12 test VM: the runner's process passes extra open file descriptors down. First failure: C-FD the safe launcher gives fresh fd0-2 pipes and fd3 IPC, inherits no parent handle: expected no inherited handles, got 2",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/256"
+    },
+    {
+      "package": "packages/studio-adapter-bridge",
+      "file": "src/asgi-stream.test.ts",
+      "reason": "Fails on main, alone and in the full package run (16 tests fail). First failure: opt-in ASGI streaming on real uvicorn A1 resolves headers and a complete SSE event while EOF is externally gated: Error: STACK_TRACE_ERROR",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/257"
+    },
+    {
+      "package": "packages/studio-adapter-bridge",
+      "file": "src/asgi.test.ts",
+      "reason": "Fails on main, alone and in the full package run (21 tests fail). First failure: installed ASGI application on real uvicorn preserves GET query, status, custom headers and body bytes: Error: STACK_TRACE_ERROR",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/257"
+    },
+    {
+      "package": "packages/studio-adapter-bridge",
+      "file": "src/postgres-provision-ca.test.ts",
+      "reason": "Fails on main, alone and in the full package run (7 tests fail). First failure: the admin connection's Postgres-only CA file NODE-CA-FILE-VERIFY-FULL: with caPath and verify-full the handshake completes against a certificate that CA signed: AssertionError: a completed TLS handshake: expected +0 to\u2026",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/257"
+    },
+    {
+      "package": "packages/studio-adapter-bridge",
+      "file": "src/postgres-provision-child-ca.test.ts",
+      "reason": "Fails on main, alone and in the full package run (1 test fails). First failure: the child URI of a private-CA deployment names the CA beside it CHILD-URI-NO-CA-FILE-ON-FAILURE: a provisioning that does not reach the database writes no CA file: AssertionError: expected DeploymentPostgresError: bridg\u2026",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/257"
+    },
+    {
+      "package": "packages/studio-adapter-bridge",
+      "file": "src/python-tracing-env.test.ts",
+      "reason": "Fails on main, alone and in the full package run (1 test fails). First failure: Pydantic OTLP environment boundary binds the installed helper and explicit runtime instrumentor pin: AssertionError: expected 'traceai-pydantic-ai==0.2.0\\ncertifi>=\u2026' to be 'traceai-pydantic-ai==0.2.0\\n' // Object.is eq\u2026",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/257"
+    },
+    {
+      "package": "packages/studio-adapter-bridge",
+      "file": "src/python-tracing-relay.test.ts",
+      "reason": "Fails on main, alone and in the full package run (2 tests fail). First failure: Future AGI keys activate Pydantic AI auto-instrumentation through the bridge relay exports real native spans under the incoming parent with parent-added platform auth and no FI_* in the child: AssertionError: cloud prer\u2026",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/257"
+    },
+    {
+      "package": "packages/studio-adapter-bridge",
+      "file": "src/trace-relay-snapshot.test.ts",
+      "reason": "Fails on main, alone and in the full package run (1 test fails). First failure: RELAY-SNAPSHOT-ONLY the bridge trace relay reads its URL and credential from the launch snapshot a project-set FI_API_KEY, FI_SECRET_KEY and FI_BASE_URL change neither where the relay sends nor with which key: TypeError\u2026",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/257"
+    },
+    {
+      "package": "packages/studio-adapter-bridge",
+      "file": "src/trace-relay.test.ts",
+      "reason": "Fails on main, alone and in the full package run (3 tests fail). First failure: real Python OTLP SDK through startBridgeProcess real SDK emits valid protobuf and agent finishes with collector success: AssertionError: cloud prerequisite TRACE_RELAY_PYTHON must name pinned SDK venv; absence is NOT_RU\u2026",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/257"
+    },
+    {
+      "package": "packages/studio-adapter-omega-agents",
+      "file": "src/output-truncation.test.ts",
+      "reason": "Fails on main, alone and in the full package run (2 tests fail). First failure: an Omega Agents run cut at the model's output limit (R605) keeps outputTruncation on the durable run output and its step, as the harness result has it: AssertionError: expected { status: 'budget_exhausted', \u2026(13) } to m\u2026",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/258"
+    },
+    {
+      "package": "packages/studio-ui",
+      "file": "src/app/ome925-chat-noun-census.test.ts",
+      "reason": "Fails on main, alone and in the full package run (1 test fails). First failure: says chat, the rail's noun, in every user-visible string an existing test does not pin: AssertionError: expected [ \u2026(3) ] to deeply equal []",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/259"
+    },
+    {
+      "package": "packages/studio-ui",
+      "file": "src/chat/chat-graph-r9-transcript.test.tsx",
+      "reason": "Fails in the full package run on main but passes alone, so it depends on timing or machine load (1 test fails). First failure: a reply that did not succeed keeps the status on the run line of a reply that succeeded: Error: useConnection needs a ConnectionProvider",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/259"
+    },
+    {
+      "package": "packages/studio-ui",
+      "file": "src/failure/failure-retry.test.tsx",
+      "reason": "Fails on main, alone and in the full package run (5 tests fail). First failure: a mounted rate-limit failure requires an explicit retry never forks or navigates when the recorded wait expires (primary=false): TypeError: Cannot read properties of null (reading 'useContext')",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/259"
+    },
+    {
+      "package": "packages/studio-ui",
+      "file": "src/home/ux-home-card-styles.test.tsx",
+      "reason": "Fails on main, alone and in the full package run (1 test fails). First failure: omega dev's and omega init's quieter output is written down the docs name NODE_DEBUG=omega-studio and the once-per-start notice: AssertionError: expected [] to have a length of 1 but got +0",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/259"
+    },
+    {
+      "package": "packages/workflow-graph-provider",
+      "file": "src/approval-resume.test.ts",
+      "reason": "Fails on main, alone and in the full package run (2 tests fail). First failure: graph approval and checkpoint consumption are serialized a delayed saveIf cannot strand an acknowledged decision (approved=false): AssertionError: expected { status: 'failed', \u2026(5) } to match object { Object (status, ou\u2026",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/260"
+    },
+    {
+      "package": "packages/workflow-graph-provider",
+      "file": "src/approvals.test.ts",
+      "reason": "Fails on main, alone and in the full package run (1 test fails). First failure: @omega/workflow-graph-provider approvals applies a rejection the same way: the step records approved false and who decided: AssertionError: expected { \u2026(12) } to match object { Object (status, output) }",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/260"
+    }
+  ]
+}

@@ -23,5 +23,16 @@
     "@omega/core": "workspace:*"
   },
   "devDependencies": {},
-  "license": "Apache-2.0"
+  "license": "Apache-2.0",
+  "keywords": [
+    "omega",
+    "future-agi",
+    "ai-agents",
+    "agent-framework",
+    "sandbox",
+    "e2b",
+    "daytona",
+    "code-execution",
+    "typescript"
+  ]
 }

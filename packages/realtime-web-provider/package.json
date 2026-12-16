@@ -23,5 +23,16 @@
   },
   "devDependencies": {
     "playwright": "1.65.1"
-  }
+  },
+  "keywords": [
+    "omega",
+    "future-agi",
+    "ai-agents",
+    "agent-framework",
+    "realtime",
+    "voice-agents",
+    "webrtc",
+    "browser",
+    "typescript"
+  ]
 }

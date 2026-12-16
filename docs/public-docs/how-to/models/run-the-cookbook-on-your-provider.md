@@ -382,7 +382,7 @@ The local server provider: `packages/core/src/testing/live-model.ts:144-151`. Th
 
 <details><summary>Source</summary>
 
-`--live` sets `OMEGA_LIVE_VERTEX=1`: `examples/cookbook/run-all.mjs:113-123`. A set `OMEGA_LIVE_MODEL` wins over it: `packages/core/src/testing/live-model.ts:47-52`. Recipe 03's live step passes `--backend <vendor>` for the named model and `--backend vertex` otherwise: `examples/cookbook/03-cli-spec-agent/index.mjs:107-114`. The Vertex AI placeholder signature: `packages/core/src/vertex-auth.ts:221-225`; the `google:` route builds its provider without it: `packages/core/src/models.ts:7078-7095`. The options a `vendor:model` provider takes: `packages/core/src/models.ts:6837-6933`. The built-in price table: `packages/core/src/spend-budget.ts:109-127`. Recipe 09's illustrative rates: `examples/cookbook/09-budget-capped-agent/index.mjs:43-50`.
+`--live` sets `OMEGA_LIVE_VERTEX=1`: `examples/cookbook/run-all.mjs:113-123`. A set `OMEGA_LIVE_MODEL` wins over it: `packages/core/src/testing/live-model.ts:47-52`. Recipe 03's live step passes `--backend <vendor>` for the named model and `--backend vertex` otherwise: `examples/cookbook/03-cli-spec-agent/index.mjs:107-114`. The Vertex AI placeholder signature: `packages/core/src/vertex-auth.ts:280-284`; the `google:` route builds its provider without it: `packages/core/src/models.ts:7078-7095`. The options a `vendor:model` provider takes: `packages/core/src/models.ts:6837-6933`. The built-in price table: `packages/core/src/spend-budget.ts:109-127`. Recipe 09's illustrative rates: `examples/cookbook/09-budget-capped-agent/index.mjs:43-50`.
 
 </details>
 

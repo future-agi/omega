@@ -9,8 +9,8 @@
       "packages/core/src/framework.ts:5103-5114": [{ "text": "filter?: (messages: Message[]) => Message[]", "sha": "531ad6e79fab" }],
       "packages/core/src/framework.ts:5391-5395": [{ "text": "}", "sha": "36677566f6cc" }],
       "packages/core/src/runtime.ts:10346-10387": [{ "text": "await this.trace.record(traceEvent(traceId, runId, \"tool.result.injection_flagged\", {", "sha": "abb421e0e25c" }],
-      "packages/core/src/runtime.ts:4799-4808": [{ "text": "...[...adoptedForgedToolNames].filter((n) => this.tools.get(n) !== undefined)", "sha": "805046305e75" }],
-      "packages/core/src/runtime.ts:8709-8723": [{ "text": "const error = \"not run: a sibling tool failed under the fail_fast reliability policy\";", "sha": "ecb110003cc5" }],
+      "packages/core/src/runtime.ts:4801-4810": [{ "text": "...[...adoptedForgedToolNames].filter((n) => this.tools.get(n) !== undefined)", "sha": "805046305e75" }],
+      "packages/core/src/runtime.ts:8711-8725": [{ "text": "const error = \"not run: a sibling tool failed under the fail_fast reliability policy\";", "sha": "ecb110003cc5" }],
       "packages/core/src/types.ts:955-960": [{ "text": "export interface HandoffRequest {", "sha": "50ae2c15ecf6" }]
     }
   }

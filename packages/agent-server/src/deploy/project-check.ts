@@ -33,7 +33,7 @@ export interface DeployProject {
   /** The manifest's `name`, else the directory name. */
   readonly name: string;
   readonly entries: readonly DeployProjectEntry[];
-  /** package.json production dependencies other than @omega/* (the runtime provides those): what a deploy installs. */
+  /** package.json production dependencies other than runtime-provided Omega packages: what a deploy installs. */
   readonly thirdPartyDependencies: readonly string[];
   /** omega.studio.json's `build` key (none: the runtime as it is). */
   readonly build: BuildConfig;

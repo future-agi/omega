@@ -239,7 +239,7 @@ async function serveCommand(args: readonly string[], io: ServeCommandIo = DEFAUL
     if (studioModuleScopeRefusal(error)) io.printError(SERVE_NOT_STARTED_LINE); throw error;
   }
   for (const line of serveBannerLines(handle, token, process.stdout.isTTY === true)) io.print(line);
-  for (const line of serveSkippedLines(handle)) io.printError(line); const ready = new AbortController(), readyBlock = printServeReadyBlock(handle, token, io.print, ready.signal);
+  for (const line of serveSkippedLines(handle)) io.printError(line); const ready = new AbortController(), readyBlock = printServeReadyBlock(handle, token, io.print, ready.signal, { tokenInStudioLink: serveBannerLines(handle, token, process.stdout.isTTY === true).some((line) => line.startsWith("  Studio  ") && line.includes("/#t=")) }); // a terminal's signed-in Studio link carries the token: the Ready block says so
   await new Promise<void>((resolve) => {
     let stopping = false;
     const stop = (signal: NodeJS.Signals) => {

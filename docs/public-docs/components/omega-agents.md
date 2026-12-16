@@ -13,7 +13,7 @@
 
 <!-- glance -->
 - **Import:** `import { createOmegaAgent } from "@omega/agent-harness/agents"`
-- **Package:** `@future-agi/omega-agent-harness@0.1.0` ([Installation](../get-started/installation.md)); the repository examples use a built checkout
+- **Package:** `@future-agi/omega-agent-harness` at <!-- n: version:@omega/cli -->1.0.1<!-- /n --> ([Installation](../get-started/installation.md)); the repository examples use a built checkout
 - **Evidence:** tested in CI against recorded responses and scripted models; both complete examples run keyless in CI
 - **Run it:** `node examples/omega-agents/research-report/index.mjs`
 <!-- /glance -->
@@ -390,7 +390,7 @@ Subagents, native handoffs, skills, MCP servers, the sandboxed shell and durable
 
 > [!WARNING]
 > **Limits.**
-> - Install `@future-agi/omega-agent-harness@0.1.0` from npm for an application, or build this checkout for the repository examples. The unrelated `@omega` npm scope is not the Omega distribution; do not install packages from that scope.
+> - Install `@future-agi/omega-agent-harness` from npm for an application, or build this checkout for the repository examples. The unrelated `@omega` npm scope is not the Omega distribution; do not install packages from that scope.
 > - The path checks are not an operating-system boundary: keep the workspace to the agent while a run is open. MCP servers, approval callbacks, skills and injected providers are trusted code on your machine.
 > - Only writes by the main agent and delegated specialists suspend; a handoff target's write uses the callback or is denied. A run killed in the middle of a turn is not resumed on any path.
 > - Token/USD ceilings require provider-owned hard-budget capabilities and known pricing. In-flight reservations can conservatively exhaust a budget before actual usage reaches it.

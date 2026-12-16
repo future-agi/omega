@@ -32,7 +32,7 @@ Where an attached check does not reach:
 
 <details><summary>Source</summary>
 
-Agent guardrail checks are attached separately from the spec (`packages/core/src/framework.ts:3279-3292`). Stage selection and the built-in default stages: `packages/core/src/guardrails.ts:189-200`, `packages/core/src/guardrails.ts:235-251`. Tool stages: `packages/core/src/guardrails.ts:648-701` (the checks), `packages/core/src/runtime.ts:7639-7661` (call), `packages/core/src/runtime.ts:8260-8265` (result), `packages/core/src/runtime.ts:7398-7404` (journal replay); the stage union is `packages/core/src/types.ts:2693`. Input checks: `packages/core/src/runtime.ts:3056-3066`. Middleware precedes output checks (`packages/core/src/runtime.ts:5929-5936`, `packages/core/src/runtime.ts:9185-9194`). Hold selection and release: `packages/core/src/runtime.ts:5576-5581`, `packages/core/src/runtime.ts:9322-9326`. Segmented voice consumes arriving text and can fall back to returned text (`packages/core/src/voice-turn-sentences.ts:133-152`). A workflow fails a step whose agent run was blocked (`packages/core/src/workflow.ts:2711-2716`). Generated-agent defaults include the builtin `no-secrets` guardrail (`packages/core/src/builder.ts:360`, `packages/core/src/builder.ts:2457`).
+Agent guardrail checks are attached separately from the spec (`packages/core/src/framework.ts:3279-3292`). Stage selection and the built-in default stages: `packages/core/src/guardrails.ts:189-200`, `packages/core/src/guardrails.ts:235-251`. Tool stages: `packages/core/src/guardrails.ts:648-701` (the checks), `packages/core/src/runtime.ts:7641-7663` (call), `packages/core/src/runtime.ts:8262-8267` (result), `packages/core/src/runtime.ts:7400-7406` (journal replay); the stage union is `packages/core/src/types.ts:2693`. Input checks: `packages/core/src/runtime.ts:3056-3066`. Middleware precedes output checks (`packages/core/src/runtime.ts:5931-5938`, `packages/core/src/runtime.ts:9187-9196`). Hold selection and release: `packages/core/src/runtime.ts:5578-5583`, `packages/core/src/runtime.ts:9324-9328`. Segmented voice consumes arriving text and can fall back to returned text (`packages/core/src/voice-turn-sentences.ts:133-152`). A workflow fails a step whose agent run was blocked (`packages/core/src/workflow.ts:2711-2716`). Generated-agent defaults include the builtin `no-secrets` guardrail (`packages/core/src/builder.ts:360`, `packages/core/src/builder.ts:2457`).
 
 </details>
 
@@ -73,7 +73,7 @@ The key and network error lines of the CLI and the library end with a link to a 
 
 <details><summary>Source</summary>
 
-An `output` on an agent adds the contract to its instructions (`packages/core/src/framework.ts:3247-3259`, `packages/core/src/framework.ts:5407-5414`), and each model request of such an agent carries the schema as `responseFormat` (`packages/core/src/runtime.ts:5255`, `packages/core/src/structured-output-native.ts:31-35`). Only `runJson` parses and checks the reply (`packages/core/src/framework.ts:2184-2198`, `packages/core/src/framework.ts:5211-5245`).
+An `output` on an agent adds the contract to its instructions (`packages/core/src/framework.ts:3247-3259`, `packages/core/src/framework.ts:5407-5414`), and each model request of such an agent carries the schema as `responseFormat` (`packages/core/src/runtime.ts:5257`, `packages/core/src/structured-output-native.ts:31-35`). Only `runJson` parses and checks the reply (`packages/core/src/framework.ts:2184-2198`, `packages/core/src/framework.ts:5211-5245`).
 
 </details>
 
@@ -125,7 +125,7 @@ Masking is by shape and by name, so it has a limit. It catches known key shapes 
 
 The assigned-value detector and its entropy rules are in `packages/memory/src/guards/secret-scan.ts`.
 
-A successful result goes into the tool message as it is, after the tool's projection (`packages/core/src/runtime.ts:8254-8258`, `packages/core/src/runtime.ts:7689-7692`).
+A successful result goes into the tool message as it is, after the tool's projection (`packages/core/src/runtime.ts:8256-8260`, `packages/core/src/runtime.ts:7691-7694`).
 
 </details>
 
@@ -137,7 +137,7 @@ A successful result goes into the tool message as it is, after the tool's projec
 
 <details><summary>Source</summary>
 
-Project-scope servers are dropped at load (`packages/cli/src/chat/config.ts:605-623`). The bridge: `runMcpMode`, `missingTools`, `bridgeRunMcpServers` and `bridgeWorkerMcpServers` (`packages/cli/src/run-mcp.ts:16-194`), called from `packages/cli/src/cli-main.ts:1495` and `packages/cli/src/cli-main.ts:5855`.
+Project-scope servers are dropped at load (`packages/cli/src/chat/config.ts:605-623`). The bridge: `runMcpMode`, `missingTools`, `bridgeRunMcpServers` and `bridgeWorkerMcpServers` (`packages/cli/src/run-mcp.ts:16-195`), called from `packages/cli/src/cli-main.ts:1495` and `packages/cli/src/cli-main.ts:5855`.
 
 </details>
 
@@ -171,7 +171,7 @@ An `approveTool` handler can answer a gated call without running the tool: it re
 
 <details><summary>Source</summary>
 
-`response` and `result` answer the call and the tool does not run (`packages/core/src/runtime.ts:7582-7619`). The 16 KiB, `arguments` and `outputSchema` checks are in `packages/core/src/approval-arguments.ts:90-96` and `packages/core/src/approval-arguments.ts:277-286`. A remote MCP call drops them (`packages/core/src/runtime.ts:10123-10124`).
+`response` and `result` answer the call and the tool does not run (`packages/core/src/runtime.ts:7584-7621`). The 16 KiB, `arguments` and `outputSchema` checks are in `packages/core/src/approval-arguments.ts:90-96` and `packages/core/src/approval-arguments.ts:277-286`. A remote MCP call drops them (`packages/core/src/runtime.ts:10127-10128`).
 
 </details>
 
@@ -300,7 +300,7 @@ A `global` record is visible to every identity that names no different owner, wo
 
 <details><summary>Source</summary>
 
-The contract takes the identity on both calls (`packages/memory/src/stores/memory.ts:276-285`), and every store in `@omega/memory` and `@omega/core` applies it through `packages/memory/src/stores/memory-tenant-gate.ts:44-410`; the in-memory store does so at `packages/memory/src/stores/memory.ts:3588-3594`. The runtime and chat pass the identity on their own calls (`packages/core/src/contexts.ts:4123-4129`, `packages/core/src/runtime.ts:11275`, `packages/cli/src/chat/memory-transparency-surface.ts:812`, `packages/cli/src/chat/project-init-surface.ts:337`, `packages/cli/src/chat/turn-checkpoint.ts:162`, `packages/cli/src/chat/turn-checkpoint.ts:188`); retracting an owner-less `session` write is the one delete that goes by id alone (`packages/core/src/runtime.ts:11276-11280`). The kit's identity arms are `packages/memory/src/memory-store-conformance-identity.ts:37-57`. A driver checks before it deletes, for example `packages/memory/src/backends/memory-pgvector.ts:360-371`. A supersedes link counts only between records of one scope and tenant (`packages/memory/src/memory-supersession.ts:18-47`), and the view's `put` checks it against the identity's own records (`packages/memory/src/memory-tenant-scoped-store.ts:242-255`). The in-memory and file stores' `put` return the record they hold (`packages/memory/src/stores/memory.ts:3332-3368` and `packages/memory/src/stores/memory.ts:4050-4070`), and the view returns copies (`packages/memory/src/memory-tenant-scoped-store.ts:256-275`). The block filter applies `ownerId` and `workspaceId` only when the filter names them (`packages/memory/src/stores/memory.ts:13342-13365`).
+The contract takes the identity on both calls (`packages/memory/src/stores/memory.ts:276-285`), and every store in `@omega/memory` and `@omega/core` applies it through `packages/memory/src/stores/memory-tenant-gate.ts:44-410`; the in-memory store does so at `packages/memory/src/stores/memory.ts:3782-3870`. The runtime and chat pass the identity on their own calls (`packages/core/src/contexts.ts:4120-4139`, `packages/core/src/runtime.ts:11279`, `packages/cli/src/chat/memory-transparency-surface.ts:812`, `packages/cli/src/chat/project-init-surface.ts:337`, `packages/cli/src/chat/turn-checkpoint.ts:162`, `packages/cli/src/chat/turn-checkpoint.ts:188`); retracting an owner-less `session` write is the one delete that goes by id alone (`packages/core/src/runtime.ts:11280-11284`). The kit's identity arms are `packages/memory/src/memory-store-conformance-identity.ts:37-57`. A driver checks before it deletes, for example `packages/memory/src/backends/memory-pgvector.ts:429-440`. A supersedes link counts only between records of one scope and tenant (`packages/memory/src/memory-supersession.ts:18-47`), and the view's `put` checks it against the identity's own records (`packages/memory/src/memory-tenant-scoped-store.ts:242-255`). The in-memory and file stores' `put` return the record they hold (`packages/memory/src/stores/memory.ts:3521-3562` and `packages/memory/src/stores/memory.ts:4329-4349`), and the view returns copies (`packages/memory/src/memory-tenant-scoped-store.ts:256-275`). The block filter applies `ownerId` and `workspaceId` only when the filter names them (`packages/memory/src/stores/memory.ts:13706-13729`).
 
 </details>
 
@@ -318,7 +318,7 @@ See [Write guards](../memory/write-guards.md).
 
 <details><summary>Source</summary>
 
-`put` screens with the store's `writeGate` (`packages/memory/src/stores/memory.ts:10979-10987`, `packages/memory/src/stores/memory-store-write-gate.ts:108-129`). `putExact`, restores and imports refuse a detected secret without masking (`packages/memory/src/stores/memory-store-write-gate.ts:180-213`, `packages/memory/src/stores/memory-administrator-records.ts:161`, `packages/memory/src/stores/memory.ts:3743`); consolidation writes are screened before they reach the store (`packages/memory/src/stores/memory.ts:16269-16270`). Learning items are screened on `capture` and `update` (`packages/memory/src/stores/memory-store-write-gate.ts:247-256`, `packages/core/src/learning.ts:82-92`). The governed runtime wraps its event log in the write gate (`packages/core/src/harness-os/runtime/guarded-memory.ts:21-52`).
+`put` screens with the store's `writeGate` (`packages/memory/src/stores/memory.ts:11343-11351`, `packages/memory/src/stores/memory-store-write-gate.ts:108-129`). `putExact`, restores and imports refuse a detected secret without masking (`packages/memory/src/stores/memory-store-write-gate.ts:180-213`, `packages/memory/src/stores/memory-administrator-records.ts:161`, `packages/memory/src/stores/memory.ts:4022`); consolidation writes are screened before they reach the store (`packages/memory/src/stores/memory.ts:16633-16634`). Learning items are screened on `capture` and `update` (`packages/memory/src/stores/memory-store-write-gate.ts:247-256`, `packages/core/src/learning.ts:82-92`). The governed runtime wraps its event log in the write gate (`packages/core/src/harness-os/runtime/guarded-memory.ts:21-52`).
 
 </details>
 
@@ -329,7 +329,7 @@ See [Write guards](../memory/write-guards.md).
 
 <details><summary>Source</summary>
 
-The opt-out is read at construction (`packages/memory/src/stores/memory.ts:4013`). `delete` with `redactContent` records the id as erased (`packages/memory/src/stores/memory.ts:4405`), and `verifiablyDeleteMemory` also redacts the operation log (`packages/memory/src/memory-deletion.ts:174`).
+The opt-out is read at construction (`packages/memory/src/stores/memory.ts:4292`). `delete` with `redactContent` records the id as erased (`packages/memory/src/stores/memory.ts:4769`), and `verifiablyDeleteMemory` also redacts the operation log (`packages/memory/src/memory-deletion.ts:174`).
 
 </details>
 
@@ -394,7 +394,7 @@ Erasing an id that has no live record, because an ordinary delete or a retention
 
 <details><summary>Source</summary>
 
-`verifiablyDeleteMemory` deletes from the store it is given (`packages/memory/src/memory-deletion.ts:125-128`). The file store checks its erased list on import and restore (`packages/memory/src/stores/memory.ts:4628`, `packages/memory/src/stores/memory.ts:4748`).
+`verifiablyDeleteMemory` deletes from the store it is given (`packages/memory/src/memory-deletion.ts:125-128`). The file store checks its erased list on import and restore (`packages/memory/src/stores/memory.ts:4992`, `packages/memory/src/stores/memory.ts:5112`).
 
 </details>
 
@@ -420,7 +420,7 @@ The apply does not test the declaration. A connector of your own that sets `rest
 
 <details><summary>Source</summary>
 
-The apply and rollback refuse a connector without the own-data flag unless `allowUnfencedRestore` is `true`, before the per-store queue and any read (`packages/memory/src/stores/memory.ts:15441-15460`, called from `packages/memory/src/stores/memory.ts:7292` and `packages/memory/src/stores/memory.ts:7622`; `MemorySnapshotRestoreUnfencedError` is `packages/memory/src/stores/memory-store-guards.ts:169-180`). The in-memory and file stores declare it (`packages/memory/src/stores/memory.ts:3249`, `packages/memory/src/stores/memory.ts:3957`) and check through `assertMemorySnapshotRestoreAllowed` (`packages/memory/src/stores/memory.ts:3802`, `packages/memory/src/stores/memory.ts:4747`); core's SQLite store declares it and checks inside `BEGIN IMMEDIATE` (`packages/core/src/sqlite.ts:238-239`, `packages/core/src/sqlite.ts:531-532`). The check is `assertMemorySnapshotRestoreExpectedState` (`packages/memory/src/stores/memory.ts:15363-15372`).
+The apply and rollback refuse a connector without the own-data flag unless `allowUnfencedRestore` is `true`, before the per-store queue and any read (`packages/memory/src/stores/memory.ts:15805-15824`, called from `packages/memory/src/stores/memory.ts:7656` and `packages/memory/src/stores/memory.ts:7986`; `MemorySnapshotRestoreUnfencedError` is `packages/memory/src/stores/memory-store-guards.ts:169-180`). The in-memory and file stores declare it (`packages/memory/src/stores/memory.ts:3438`, `packages/memory/src/stores/memory.ts:4236`) and check through `assertMemorySnapshotRestoreAllowed` (`packages/memory/src/stores/memory.ts:4081`, `packages/memory/src/stores/memory.ts:5111`); core's SQLite store declares it and checks inside `BEGIN IMMEDIATE` (`packages/core/src/sqlite.ts:239-293`, `packages/core/src/sqlite.ts:784-785`). The check is `assertMemorySnapshotRestoreExpectedState` (`packages/memory/src/stores/memory.ts:15727-15736`).
 
 </details>
 
@@ -442,7 +442,7 @@ A record naming another organization is refused with `MemorySnapshotOrgRehomeErr
 
 <details><summary>Source</summary>
 
-An apply stamps a receipt's added record that names no `orgId` with `identity.orgId`, or blocks with `receipt_records_name_org` when the store's records name an organization or its own `tenancy` is not `"single-org"` (`packages/memory/src/stores/memory.ts:15732-15781`, called at `packages/memory/src/stores/memory.ts:7325`). A receipt's added record carries its `orgId` in this version's JSON (`packages/memory/src/stores/memory.ts:15262`), and so does a bundle's (`packages/memory/src/stores/memory.ts:15503`). A restore refuses to move a record the store holds to another organization, or to place one in an organization that a bundle whose fingerprint does not cover `orgId` names, other than the caller's (`packages/memory/src/stores/memory.ts:15644-15714`, with `packages/memory/src/stores/memory.ts:15582-15615`); an apply or rollback checks the same first (`packages/memory/src/stores/memory.ts:15794-15827`). The durable undo passes its record's organization (`packages/core/src/durable-task.ts:3116-3125`).
+An apply stamps a receipt's added record that names no `orgId` with `identity.orgId`, or blocks with `receipt_records_name_org` when the store's records name an organization or its own `tenancy` is not `"single-org"` (`packages/memory/src/stores/memory.ts:16096-16145`, called at `packages/memory/src/stores/memory.ts:7689`). A receipt's added record carries its `orgId` in this version's JSON (`packages/memory/src/stores/memory.ts:15626`), and so does a bundle's (`packages/memory/src/stores/memory.ts:15867`). A restore refuses to move a record the store holds to another organization, or to place one in an organization that a bundle whose fingerprint does not cover `orgId` names, other than the caller's (`packages/memory/src/stores/memory.ts:16008-16078`, with `packages/memory/src/stores/memory.ts:15946-15979`); an apply or rollback checks the same first (`packages/memory/src/stores/memory.ts:16158-16191`). The durable undo passes its record's organization (`packages/core/src/durable-task.ts:3116-3125`).
 
 </details>
 
@@ -462,7 +462,7 @@ The keyword leg stems both the query and the record, so `seat` matches `seats` a
 
 <details><summary>Source</summary>
 
-The store's keyword tokenizer stems unless the policy holds an own data `keywordStem: false` (`packages/memory/src/stores/memory.ts:14639-14662`), with the BM25 leg's stemmer, which acts on ASCII words only (`packages/memory/src/lexical/bm25.ts:207-211`). The BM25 leg stems unless `stem` is `false` (`packages/memory/src/memory-lexical-recall.ts:152-153`); a bare `createBm25Index` stays off (`packages/memory/src/lexical/bm25.ts:79-85`).
+The store's keyword tokenizer stems unless the policy holds an own data `keywordStem: false` (`packages/memory/src/stores/memory.ts:15003-15026`), with the BM25 leg's stemmer, which acts on ASCII words only (`packages/memory/src/lexical/bm25.ts:207-211`). The BM25 leg stems unless `stem` is `false` (`packages/memory/src/memory-lexical-recall.ts:152-153`); a bare `createBm25Index` stays off (`packages/memory/src/lexical/bm25.ts:79-85`).
 
 </details>
 
@@ -484,7 +484,7 @@ The command is the `memory:live-conformance` script in `package.json:34`, which 
 
 <details><summary>Source</summary>
 
-`SqliteMemoryStore.search` builds the bounded statement (`packages/core/src/sqlite.ts:267-279`, `packages/core/src/sqlite.ts:3044-3063`) over the filters built by `packages/core/src/sqlite.ts:3070-3144`, and the text index is `packages/core/src/sqlite.ts:2461-2482`. The other three stores pick their pool with `MemoryRecallPoolIndex.pool` (`packages/memory/src/stores/recall-pool.ts:101-129`); `SqliteVectorMemoryStore.search` still loads every record before it (`packages/memory/src/backends/memory-sqlite-vector.ts:292-298`, `packages/memory/src/backends/memory-sqlite-vector.ts:317-337`).
+`SqliteMemoryStore.search` builds the bounded statement (`packages/core/src/sqlite.ts:329-341`, `packages/core/src/sqlite.ts:3301-3320`) over the filters built by `packages/core/src/sqlite.ts:3327-3401`, and the text index is `packages/core/src/sqlite.ts:2718-2739`. The other three stores pick their pool with `MemoryRecallPoolIndex.pool` (`packages/memory/src/stores/recall-pool.ts:101-129`); `SqliteVectorMemoryStore.search` still loads every record before it (`packages/memory/src/backends/memory-sqlite-vector.ts:292-298`, `packages/memory/src/backends/memory-sqlite-vector.ts:317-337`).
 
 </details>
 
@@ -494,7 +494,7 @@ The command is the `memory:live-conformance` script in `package.json:34`, which 
 
 <details><summary>Source</summary>
 
-The in-memory store appends the entry after its search (`packages/memory/src/stores/memory.ts:3462-3466`), the file store likewise (`packages/memory/src/stores/memory.ts:4218-4222`), and the ring is `packages/memory/src/stores/memory-read-log.ts:225-242`.
+The in-memory store appends the entry after its search (`packages/memory/src/stores/memory.ts:3656-3660`), the file store likewise (`packages/memory/src/stores/memory.ts:4582-4586`), and the ring is `packages/memory/src/stores/memory-read-log.ts:225-242`.
 
 </details>
 
@@ -504,7 +504,7 @@ A run reads the clock once and runs every memory search it makes on that instant
 
 <details><summary>Source</summary>
 
-The run's clock is read at `packages/core/src/runtime.ts:3900-3901` and applied to searches by `packages/core/src/agent-memory-recall.ts:464-479`. A search without an explicit query time uses the run clock when set and the wall clock otherwise (`packages/memory/src/stores/memory-run-clock.ts:10-17`, `packages/memory/src/stores/memory-store-guards.ts:87-95`). Recency uses that reference as well (`packages/memory/src/stores/memory.ts:11689-11694`, `packages/memory/src/stores/memory.ts:14989-14991`).
+The run's clock is read at `packages/core/src/runtime.ts:3900-3901` and applied to searches by `packages/core/src/agent-memory-recall.ts:464-479`. A search without an explicit query time uses the run clock when set and the wall clock otherwise (`packages/memory/src/stores/memory-run-clock.ts:10-17`, `packages/memory/src/stores/memory-store-guards.ts:87-95`). Recency uses that reference as well (`packages/memory/src/stores/memory.ts:12053-12058`, `packages/memory/src/stores/memory.ts:15353-15355`).
 
 </details>
 
@@ -536,7 +536,7 @@ Nothing rewrites stored records. To make such a record follow its owner, write i
 
 <details><summary>Source</summary>
 
-The automatic writes of a run with a `userId` name the run's session only at `session` scope and keep it in `metadata.sessionId` otherwise (`packages/core/src/runtime.ts:9290-9304`, `packages/core/src/runtime.ts:9325-9340`). A record and a query that both name a session and differ are withheld by `session_mismatch` (`packages/memory/src/stores/memory.ts:13012-13025`).
+The automatic writes of a run with a `userId` name the run's session only at `session` scope and keep it in `metadata.sessionId` otherwise (`packages/core/src/runtime.ts:9292-9306`, `packages/core/src/runtime.ts:9327-9342`). A record and a query that both name a session and differ are withheld by `session_mismatch` (`packages/memory/src/stores/memory.ts:13376-13389`).
 
 </details>
 
@@ -578,7 +578,7 @@ The JSON-file workflow-run, durable-run, subagent-session and approval stores ar
 
 <details><summary>Source</summary>
 
-The file stores encrypt every write and read a plain store as it is, unless the store was saved encrypted: workflow runs (`packages/core/src/workflow-runs.ts:777`, `packages/core/src/workflow-runs.ts:854`), durable runs (`packages/core/src/runs.ts:712`, `packages/core/src/runs.ts:736`), subagent sessions (`packages/core/src/subagents.ts:664`, `packages/core/src/subagents.ts:689`) and permission requests (`packages/core/src/permissions.ts:493`, `packages/core/src/permissions.ts:515`), through `packages/core/src/store-encryption.ts:122-208`. Still unencrypted: `packages/core/src/sqlite.ts:1435`, `packages/core/src/sqlite.ts:1723`, `packages/core/src/durable-task-journal-store.ts:239`, `packages/cli/src/chat/session-store-v2.ts:376`.
+The file stores encrypt every write and read a plain store as it is, unless the store was saved encrypted: workflow runs (`packages/core/src/workflow-runs.ts:777`, `packages/core/src/workflow-runs.ts:854`), durable runs (`packages/core/src/runs.ts:712`, `packages/core/src/runs.ts:736`), subagent sessions (`packages/core/src/subagents.ts:664`, `packages/core/src/subagents.ts:689`) and permission requests (`packages/core/src/permissions.ts:493`, `packages/core/src/permissions.ts:515`), through `packages/core/src/store-encryption.ts:122-208`. Still unencrypted: `packages/core/src/sqlite.ts:1688`, `packages/core/src/sqlite.ts:1976`, `packages/core/src/durable-task-journal-store.ts:239`, `packages/cli/src/chat/session-store-v2.ts:376`.
 
 </details>
 
@@ -637,15 +637,17 @@ After a restart, `main` is not run again, and no boot-time recovery runs for you
 
 </details>
 
-### A memory_write step's undo restores the whole memory store
+<a id="a-memory_write-steps-undo-restores-the-whole-memory-store"></a>
 
-`createOmegaDurableTaskMemoryWriteCompensator` undoes a `memory_write` step by restoring the memory store as it was before that step. So on a memory store that tenants share, one tenant's compensation of its own epoch removes another tenant's record written after that step, and the other tenant's journal entry still reads as succeeded.
+### A memory_write step with consolidation is undone by restoring the whole memory store
 
-Give each tenant its own memory store (and rollback store) when it compensates `memory_write` steps. Naming `tenancy` on the epoch and on its compensation keeps the journal entries of the tenants apart, not their memory: see [Durable run options](../orchestration/durable-runs-options.md#runomegadurabletaskepochinput) and [Undo: rollbackStore](../orchestration/durable-runs-options.md#undo-rollbackstore).
+`createOmegaDurableTaskMemoryWriteCompensator` undoes a direct `memory_write` step record by record: it puts back the record the step replaced, or deletes the step's own record, and leaves every other record as it is. A step given `consolidation` keeps a snapshot of the whole store instead, and its undo works by restoring the memory store as it was before that step. So on a memory store that tenants share, one tenant's compensation of its own epoch removes another tenant's record written after such a step, and the other tenant's journal entry still reads as succeeded.
+
+Give each tenant its own memory store (and rollback store) when it compensates `memory_write` steps that use `consolidation`, or leave `consolidation` off for a step you may undo on a shared store. Naming `tenancy` on the epoch and on its compensation keeps the journal entries of the tenants apart, not their memory: see [Durable run options](../orchestration/durable-runs-options.md#runomegadurabletaskepochinput) and [Undo: rollbackStore](../orchestration/durable-runs-options.md#undo-rollbackstore).
 
 <details><summary>Source</summary>
 
-The compensator restores the snapshot taken before the write (`packages/core/src/durable-task.ts:2100-2125`). `examples/docs/help/known-issues/durable-runs.test.ts:231` compensates one tenant's epoch on a store two tenants share and shows the other tenant's record removed.
+A direct step's rollback bundle holds only the record it replaces (`packages/core/src/durable-task.ts:1795-1819`), and its undo puts that record back or deletes the step's own record (`packages/core/src/durable-task.ts:2141-2181`). A step with `consolidation` saves a snapshot of the whole store (`packages/core/src/durable-task.ts:1922-1931`), and its undo restores it (`packages/core/src/durable-task.ts:2192-2195`). `examples/docs/help/known-issues/durable-runs.test.ts:231` compensates one tenant's epoch of direct steps on a store two tenants share and shows the other tenant's record kept, and `examples/docs/help/known-issues/durable-runs.test.ts:403` does the same with `consolidation` and shows it removed.
 
 </details>
 

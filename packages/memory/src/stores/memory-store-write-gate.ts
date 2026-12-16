@@ -273,6 +273,14 @@ function screenLearningMetadataValue(
           nextKey = screenedKey.content.text ?? rawKey;
         }
       }
+      if (typeof rawVal === "string" && rawKey.length > 0 && rawVal.length > 0) {
+        const screenedPair = gate.screen({ scope, content: { text: `${rawKey}: ${rawVal}` } });
+        if (screenedPair.blocked) continue;
+        if (rawKey === "trendGroupKey") {
+          const screenedUpper = gate.screen({ scope, content: { text: rawVal.toUpperCase() } });
+          if (screenedUpper.blocked) continue;
+        }
+      }
       const screenedVal = screenLearningMetadataValue(gate, scope, rawVal, guardUpdates);
       if (screenedVal.keep) out[nextKey] = screenedVal.value;
     }

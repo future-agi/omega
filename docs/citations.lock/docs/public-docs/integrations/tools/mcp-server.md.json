@@ -27,7 +27,7 @@
       "packages/core/src/mcp-server.ts:441-459": [{ "text": "/**", "sha": "693caa54be5b" }],
       "packages/core/src/mcp-server.ts:463-490": [{ "text": "function describeTool(tool: ToolDefinition): JsonObject {", "sha": "24550f976000" }],
       "packages/core/src/mcp-server.ts:68-121": [{ "text": "/** What `createMcpToolServer` serves and how it governs each call. */", "sha": "75836183fe1d" }, { "text": "/** What `createMcpToolServer` serves and how it governs each call. */", "sha": "75836183fe1d" }],
-      "packages/core/src/runtime.ts:10909-10942": [{ "text": "reason: \"output_limit_stop\", error: outputLimitTurnToolCallError(stop),", "sha": "6f8656c6525b" }]
+      "packages/core/src/runtime.ts:10913-10946": [{ "text": "reason: \"output_limit_stop\", error: outputLimitTurnToolCallError(stop),", "sha": "6f8656c6525b" }]
     }
   }
 }

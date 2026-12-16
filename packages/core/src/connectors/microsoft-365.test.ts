@@ -222,7 +222,10 @@ describe("outlook_get_message", () => {
     expect(result.truncated).toBe(true);
   });
 
-  it("converts a very large HTML body in linear time", async () => {
+  // A ratio of two wall-clock times: on a busy 4-core runner all three attempts on the million-character body are sometimes
+  // slowed past 15x, against a median of 10x. htmlToText is a pure function, so a retry repeats the same work, and the
+  // quadratic scan this guards against (100x) fails every attempt.
+  it("converts a very large HTML body in linear time", { retry: 2 }, async () => {
     const { htmlToText } = await load();
     const time = (input: string): number => {
       htmlToText(input.slice(0, 1000)); // warm up

@@ -19,9 +19,9 @@
       "packages/core/src/runtime-context-manager.ts:432-435": [{ "text": "/** Set ONLY when action === \"freshStart\": reseed transcript replacing the run's messages. */", "sha": "bc2584311493" }],
       "packages/core/src/runtime-tool-forge.ts:125-144": [{ "text": "/**", "sha": "1107b10048ca" }],
       "packages/core/src/runtime-tool-forge.ts:599-654": [{ "text": "export function makeTestExecutingValidator(): SandboxToolValidator {", "sha": "be0d2bd9cb91" }],
-      "packages/core/src/runtime.ts:10373-10414": [{ "text": "await this.trace.record(traceEvent(traceId, runId, \"tool.result.injection_flagged\", {", "sha": "abb421e0e25c" }],
-      "packages/core/src/runtime.ts:3960-3974": [{ "text": "const messages: Message[] = pendingToolTurn === undefined", "sha": "afab5d6d9592" }],
-      "packages/core/src/runtime.ts:8514-8523": [{ "text": "});", "sha": "ed0951ab80fd" }],
+      "packages/core/src/runtime.ts:10377-10418": [{ "text": "await this.trace.record(traceEvent(traceId, runId, \"tool.result.injection_flagged\", {", "sha": "abb421e0e25c" }],
+      "packages/core/src/runtime.ts:3962-3976": [{ "text": "const messages: Message[] = pendingToolTurn === undefined", "sha": "afab5d6d9592" }],
+      "packages/core/src/runtime.ts:8516-8525": [{ "text": "});", "sha": "ed0951ab80fd" }],
       "packages/core/src/society-mesh-bus.ts:154-270": [{ "text": "export function createSocietyMeshBus(input: {", "sha": "88b6ea8561c7" }],
       "packages/core/src/society-runtime.ts:1959-1968": [{ "text": "/**", "sha": "1db537fdb944" }],
       "packages/core/src/society-runtime.ts:2788-2792": [{ "text": "* Throws unless every paid provider of a run is bound to one shared spend ledger, when any of them is.", "sha": "d242e3d1722a" }],
@@ -43,12 +43,12 @@
       "packages/core/src/verified-task-tree.ts:366": [{ "text": "const concurrency = Math.max(1, options.concurrency ?? 4);", "sha": "837582ad0559" }],
       "packages/core/src/verified-task-tree.ts:776-806": [{ "text": "if (!childOk.every(Boolean)) { node.status = \"abandoned\"; emit(\"abandon\", node, \"a child could not be verified\"); return false; }", "sha": "1b378338dc98" }],
       "packages/memory/src/backends/memory-neo4j.ts:336": [{ "text": "return searchAdmittedMemory(records, admitted, query, {", "sha": "61683c84b5b2" }],
-      "packages/memory/src/backends/memory-pgvector.ts:397": [{ "text": "return searchAdmittedMemory(records, admitted, query, {", "sha": "61683c84b5b2" }],
+      "packages/memory/src/backends/memory-pgvector.ts:466": [{ "text": "return searchAdmittedMemory(records, admitted, query, {", "sha": "61683c84b5b2" }],
       "packages/memory/src/backends/memory-qdrant.ts:372": [{ "text": "return searchAdmittedMemory(records, admitted, query, {", "sha": "61683c84b5b2" }],
-      "packages/memory/src/stores/memory.ts:11654-11699": [{ "text": "// Without the query's own string ownerId the preference-intent leg never runs, so the planner must not", "sha": "a3f3ff8e5ec2" }],
-      "packages/memory/src/stores/memory.ts:11957-11960": [{ "text": "// `mode: \"exact\"` is excluded on the same rule `termSpecificity` states: literal lookup stays", "sha": "665c2f0f4931" }],
-      "packages/memory/src/stores/memory.ts:12759-12762": [{ "text": "* reporting a bare absence. `tenant_identity` is the fail-closed cross-tenant boundary", "sha": "d0b2e158680b" }],
-      "packages/memory/src/stores/memory.ts:12795-12801": [{ "text": "// Quarantine gate. Unlike `expired` (the record is junk) and the temporal gate", "sha": "79254c394ec5" }]
+      "packages/memory/src/stores/memory.ts:12018-12063": [{ "text": "// Without the query's own string ownerId the preference-intent leg never runs, so the planner must not", "sha": "a3f3ff8e5ec2" }],
+      "packages/memory/src/stores/memory.ts:12321-12324": [{ "text": "// `mode: \"exact\"` is excluded on the same rule `termSpecificity` states: literal lookup stays", "sha": "665c2f0f4931" }],
+      "packages/memory/src/stores/memory.ts:13123-13126": [{ "text": "* reporting a bare absence. `tenant_identity` is the fail-closed cross-tenant boundary", "sha": "d0b2e158680b" }],
+      "packages/memory/src/stores/memory.ts:13159-13165": [{ "text": "// Quarantine gate. Unlike `expired` (the record is junk) and the temporal gate", "sha": "79254c394ec5" }]
     }
   }
 }

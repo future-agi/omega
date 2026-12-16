@@ -328,6 +328,10 @@ export const VENDOR_PROFILES: Record<ConnectVendor, VendorProfile> = {
 
 /** All vendor ids Connect knows (native + OpenAI-compatible). */
 export const CONNECT_VENDORS = Object.keys(VENDOR_PROFILES) as readonly ConnectVendor[];
+/** Single-source total count of built-in Omega Connect vendors (cloud + local). */
+export const CONNECT_VENDOR_COUNT = CONNECT_VENDORS.length;
+/** Single-source count of cloud Connect vendors (excluding keyless local servers). */
+export const CONNECT_CLOUD_VENDOR_COUNT = CONNECT_VENDORS.filter((vendor) => VENDOR_PROFILES[vendor].keyless !== true).length;
 
 /** Default model per vendor (overridable by `--model` or the vendor's `OMEGA_*_MODEL`). */
 export const DEFAULT_MODELS: Record<ConnectVendor, string> = Object.fromEntries(

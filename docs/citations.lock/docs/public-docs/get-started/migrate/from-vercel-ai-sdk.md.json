@@ -26,13 +26,13 @@
       "packages/core/src/runtime-context-manager.ts:432-435": [{ "text": "/** Set ONLY when action === \"freshStart\": reseed transcript replacing the run's messages. */", "sha": "bc2584311493" }],
       "packages/core/src/runtime-tool-forge.ts:125-144": [{ "text": "/**", "sha": "1107b10048ca" }],
       "packages/core/src/runtime-tool-forge.ts:599-654": [{ "text": "export function makeTestExecutingValidator(): SandboxToolValidator {", "sha": "be0d2bd9cb91" }],
-      "packages/core/src/runtime.ts:10147-10163": [{ "text": "if (Array.isArray(calls)) for (let index = 0; index < calls.length; index++) {", "sha": "78aa7d52a1c9" }],
+      "packages/core/src/runtime.ts:10151-10167": [{ "text": "if (Array.isArray(calls)) for (let index = 0; index < calls.length; index++) {", "sha": "78aa7d52a1c9" }],
       "packages/core/src/runtime.ts:1438-1443": [{ "text": "*/", "sha": "bd8ba08a6573" }],
       "packages/core/src/runtime.ts:1692-1700": [{ "text": "readonly artifactAppName?: string;", "sha": "e1bf91208fa9" }],
-      "packages/core/src/runtime.ts:3960-3974": [{ "text": "const messages: Message[] = pendingToolTurn === undefined", "sha": "afab5d6d9592" }],
-      "packages/core/src/runtime.ts:4720-4734": [{ "text": "", "sha": "4f1e3623fc2c" }],
-      "packages/core/src/runtime.ts:5257-5261": [{ "text": "turn,", "sha": "e504f7bf3d7e" }],
-      "packages/core/src/runtime.ts:9674": [{ "text": "", "sha": "e3b0c44298fc" }],
+      "packages/core/src/runtime.ts:3962-3976": [{ "text": "const messages: Message[] = pendingToolTurn === undefined", "sha": "afab5d6d9592" }],
+      "packages/core/src/runtime.ts:4722-4736": [{ "text": "", "sha": "4f1e3623fc2c" }],
+      "packages/core/src/runtime.ts:5259-5263": [{ "text": "turn,", "sha": "e504f7bf3d7e" }],
+      "packages/core/src/runtime.ts:9677": [{ "text": "", "sha": "e3b0c44298fc" }],
       "packages/core/src/society-mesh-bus.ts:154-270": [{ "text": "export function createSocietyMeshBus(input: {", "sha": "88b6ea8561c7" }],
       "packages/core/src/society-runtime.ts:1959-1968": [{ "text": "/**", "sha": "1db537fdb944" }],
       "packages/core/src/society-runtime.ts:2787-2799": [{ "text": "/**", "sha": "2e5880e9dd4a" }],
@@ -61,12 +61,12 @@
       "packages/core/src/verified-task-tree.ts:776-806": [{ "text": "if (!childOk.every(Boolean)) { node.status = \"abandoned\"; emit(\"abandon\", node, \"a child could not be verified\"); return false; }", "sha": "1b378338dc98" }],
       "packages/core/src/vertex-imagen.ts:49-57": [{ "text": "export interface ImageProvider {", "sha": "e03558b7eec4" }],
       "packages/memory/src/backends/memory-neo4j.ts:336": [{ "text": "return searchAdmittedMemory(records, admitted, query, {", "sha": "61683c84b5b2" }],
-      "packages/memory/src/backends/memory-pgvector.ts:397": [{ "text": "return searchAdmittedMemory(records, admitted, query, {", "sha": "61683c84b5b2" }],
+      "packages/memory/src/backends/memory-pgvector.ts:466": [{ "text": "return searchAdmittedMemory(records, admitted, query, {", "sha": "61683c84b5b2" }],
       "packages/memory/src/backends/memory-qdrant.ts:372": [{ "text": "return searchAdmittedMemory(records, admitted, query, {", "sha": "61683c84b5b2" }],
-      "packages/memory/src/stores/memory.ts:11957-11960": [{ "text": "// `mode: \"exact\"` is excluded on the same rule `termSpecificity` states: literal lookup stays", "sha": "665c2f0f4931" }],
-      "packages/memory/src/stores/memory.ts:12759-12762": [{ "text": "* reporting a bare absence. `tenant_identity` is the fail-closed cross-tenant boundary", "sha": "d0b2e158680b" }],
-      "packages/memory/src/stores/memory.ts:12795-12801": [{ "text": "// Quarantine gate. Unlike `expired` (the record is junk) and the temporal gate", "sha": "79254c394ec5" }],
-      "packages/memory/src/stores/memory.ts:15165-15207": [{ "text": "const epoch = this.observationEpoch;", "sha": "e600e23bbc9b" }]
+      "packages/memory/src/stores/memory.ts:12321-12324": [{ "text": "// `mode: \"exact\"` is excluded on the same rule `termSpecificity` states: literal lookup stays", "sha": "665c2f0f4931" }],
+      "packages/memory/src/stores/memory.ts:13123-13126": [{ "text": "* reporting a bare absence. `tenant_identity` is the fail-closed cross-tenant boundary", "sha": "d0b2e158680b" }],
+      "packages/memory/src/stores/memory.ts:13159-13165": [{ "text": "// Quarantine gate. Unlike `expired` (the record is junk) and the temporal gate", "sha": "79254c394ec5" }],
+      "packages/memory/src/stores/memory.ts:15529-15571": [{ "text": "const epoch = this.observationEpoch;", "sha": "e600e23bbc9b" }]
     }
   }
 }

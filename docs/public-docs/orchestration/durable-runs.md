@@ -257,7 +257,7 @@ A store implements `DurableRunStore` (`create`, `get`, `list`, `update`, `checkp
 
 <details><summary>Source</summary>
 
-`packages/core/src/runs.ts:102-119`, `packages/core/src/runs.ts:503-744` (owner-only file modes at `packages/core/src/runs.ts:725-743`), `packages/core/src/runs.ts:1810-1867`, `packages/core/src/runs.ts:1919-1932`, `packages/core/src/sqlite.ts:1435-1613`.
+`packages/core/src/runs.ts:102-119`, `packages/core/src/runs.ts:503-744` (owner-only file modes at `packages/core/src/runs.ts:725-743`), `packages/core/src/runs.ts:1810-1867`, `packages/core/src/runs.ts:1919-1932`, `packages/core/src/sqlite.ts:1688-1866`.
 
 </details>
 
@@ -354,7 +354,7 @@ Exit 1: No run was available to drain (--fail-on-idle).
 | `--fail-on-idle` | off | exit 1 when nothing was drained |
 | `--json` | off | print the result as JSON |
 
-Without `--watch`, a worker stops after `--max-runs` runs or at its first empty poll. The exit code is 0 when every drained run succeeded or nothing was queued, 1 when nothing was queued and `--fail-on-idle` was given, and 2 when a drained run failed.
+Without `--watch`, a worker stops after `--max-runs` runs or at its first empty poll. The exit code is 0 when every drained run succeeded or nothing was queued, 1 when nothing was queued with `--fail-on-idle`, and 2 when a drained run failed.
 
 The CLI worker builds one model provider, and a queued run whose `model` it cannot serve fails. Its tools are the CLI's built-ins, plus stubs for tools a project declares in `omega.capabilities.json`. `--provider vertex` reads its key, project and location as [`omega worker`](../reference/cli/worker.md#providers) lists. To drain runs with your own tools, run `DurableRunWorker` in your own process. `--server <url>` claims runs from an Omega server over HTTP instead, which is part of the managed Future AGI product, not included in the open-source packages.
 
@@ -724,7 +724,7 @@ A graph workflow `tool` node journals its calls the same way: see [Tool nodes in
 > - Stale recovery resumes after the latest saved tool turn, or from the stored input without one: delivery is at least once. [Details](../help/known-issues.md#stale-run-recovery-restarts-from-scratch)
 > - A step running when the process died runs again on re-drive (after its claim, or with `takeOverStepIds`): only succeeded steps are replayed.
 > - Nothing plans, applies or re-drives epochs for you: call these functions from your own worker or cron job.
-> - Undoing a `memory_write` step with `createOmegaDurableTaskMemoryWriteCompensator` puts the whole memory store back to its state before the write, so records written after it are removed too. [Details](durable-runs-options.md#undo-rollbackstore)
+> - Undoing a `memory_write` step with `consolidation` puts the whole memory store back to its state before the write, so records written after it are removed too. [Details](durable-runs-options.md#undo-rollbackstore)
 > - SQLite run stores and journals keep inputs and outputs unencrypted. [Details](../help/known-issues.md#plain-text-run-stores)
 
 ## Related

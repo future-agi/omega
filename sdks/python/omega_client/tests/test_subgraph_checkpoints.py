@@ -82,6 +82,35 @@ class SubgraphCheckpointContracts(_helpers.RemoteClientTests):
                 call()
         self.assertEqual(server.calls, [])
 
+    def test_get_history_preserves_checkpoint_ns_on_items(self):
+        page = {
+            "order": "newest_first",
+            "items": [
+                {
+                    "threadId": "t 1",
+                    "checkpointNs": "mid:leaf",
+                    "checkpoint": {"id": "c/2", "state": {"step": 2}, "nextNodeIds": [], "createdAt": "2026-12-15T10:00:02Z"},
+                    "metadata": {"source": "loop"},
+                },
+                {
+                    "threadId": "t 1",
+                    "checkpointNs": "mid:leaf",
+                    "checkpoint": {"id": "c/1", "state": {"step": 1}, "nextNodeIds": ["next"], "createdAt": "2026-12-15T10:00:01Z"},
+                    "metadata": {},
+                },
+            ],
+            "before": None,
+        }
+        server = self.fixture(responder=lambda call: json_reply(page))
+        history = self.client(server).threads.get_history("t 1", checkpoint={"checkpoint_ns": "mid:leaf"})
+        self.assertEqual(len(history), 2)
+        self.assertEqual(history[0]["checkpoint"]["checkpoint_ns"], "mid:leaf")
+        self.assertEqual(history[0]["checkpoint"]["checkpoint_id"], "c/2")
+        self.assertEqual(history[0]["parent_checkpoint"]["checkpoint_ns"], "mid:leaf")
+        self.assertEqual(history[0]["parent_checkpoint"]["checkpoint_id"], "c/1")
+        self.assertEqual(history[1]["checkpoint"]["checkpoint_ns"], "mid:leaf")
+        self.assertIsNone(history[1]["parent_checkpoint"])
+
     def test_async_facade_sends_the_namespace(self):
         aio = importlib.import_module("omega_client.aio")
         server = self.fixture(responder=lambda call: json_reply(STATE))

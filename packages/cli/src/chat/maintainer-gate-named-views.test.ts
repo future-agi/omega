@@ -156,7 +156,7 @@ async function* scriptedLines(lines: readonly string[]): AsyncIterable<string> {
 type ViewState = "fresh" | "configured" | "after-turn" | "ready";
 
 /** Saved and restored around the file; the startup rows need no Anthropic credential in reach. */
-const ENV_KEYS = ["HOME", "OMEGA_HOME", "OMEGA_BRAIN_DIR", "OMEGA_MAINTAINER", "ANTHROPIC_API_KEY", "OMEGA_CHAT_LIVE"] as const;
+const ENV_KEYS = ["HOME", "OMEGA_HOME", "OMEGA_BRAIN_DIR", "OMEGA_MAINTAINER", "ANTHROPIC_API_KEY", "OMEGA_CHAT_LIVE", "OMEGA_DEBUG"] as const;
 const savedEnv = new Map<string, string | undefined>();
 let root: string;
 let runs = 0;
@@ -637,6 +637,8 @@ beforeAll(() => {
   process.env.OMEGA_BRAIN_DIR = path.join(root, "brain");
   delete process.env.ANTHROPIC_API_KEY;
   delete process.env.OMEGA_CHAT_LIVE;
+  // The pins include the workflow receipt line, which OME-2613 shows only under /verbose or OMEGA_DEBUG.
+  process.env.OMEGA_DEBUG = "1";
   for (const dir of [process.env.HOME, process.env.OMEGA_BRAIN_DIR]) mkdirSync(dir, { recursive: true });
   mkdirSync(process.env.OMEGA_HOME, { recursive: true, mode: 0o700 });
   chmodSync(process.env.OMEGA_HOME, 0o700);

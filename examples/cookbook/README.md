@@ -1,7 +1,7 @@
 # Cookbook
 <!-- page: type=landing status=ready -->
 
-Each recipe is a small, complete example in its own folder: a page, a runnable `index.mjs` and a test that asserts what it does. All <!-- n: cookbook-recipes -->78<!-- /n --> recipes run with no API key, and most can also run live on a supported vendor, Vertex AI or a local server.
+Each recipe is a complete example in its own folder: a page, a runnable `index.mjs` and a test that asserts what it does. All <!-- n: cookbook-recipes -->78<!-- /n --> recipes run with no API key, and most can run live on a supported vendor, Vertex AI or a local server.
 
 <!-- cards cols=3 -->
 - [01 · Your first agent](01-first-agent/README.md): one agent, one tool, one run.
@@ -146,7 +146,7 @@ Each recipe is a small, complete example in its own folder: a page, a runnable `
 
 ### Retired recipes
 
-| Retired recipe | Redirect target |
+| Retired recipe (number not reused) | Where its content went; the old page redirects here |
 | --- | --- |
 | 71 · Python-authored agent | [How do I use the Future AGI platform SDK?](../../docs/public-docs/help/faq.md#how-do-i-use-the-future-agi-platform-sdk) |
 | 74 · Offline client contract | [Managed offering](../../docs/public-docs/deploy/managed-offering.md) |

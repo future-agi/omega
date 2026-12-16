@@ -7,7 +7,7 @@
       "packages/core/src/framework.ts:2960-2985": [{ "text": "export async function runAgent(", "sha": "fa194e8a5c03" }],
       "packages/core/src/models.ts:6855-6865": [{ "text": "requiredModalities: [...report.requiredModalities],", "sha": "8e4712782701" }],
       "packages/core/src/models.ts:7061-7149": [{ "text": "}", "sha": "54cb7211b05e" }],
-      "packages/core/src/runtime.ts:11253-11286": [{ "text": "const mcpDeniedWarned = new WeakSet<RuntimeContext>();", "sha": "c086538d2c51" }],
+      "packages/core/src/runtime.ts:11257-11290": [{ "text": "const mcpDeniedWarned = new WeakSet<RuntimeContext>();", "sha": "c086538d2c51" }],
       "packages/core/src/runtime.ts:2445": [{ "text": "this.executedVerifierSandboxFactory = runtimeGateOption(options, \"executedVerifierSandboxFactory\");", "sha": "9bf994d1c6af" }]
     }
   }

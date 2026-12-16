@@ -3,14 +3,14 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "examples/cookbook/23-session-memory-assistant/README.md": {
-      "packages/core/src/contexts.ts:4092-4165": [{ "text": "const memoryPolicy = request.agent.memory ?? { enabled: false, scopes: [] };", "sha": "959c06f87515" }],
+      "packages/core/src/contexts.ts:4092-4165": [{ "text": "const memoryPolicy = request.agent.memory ?? { enabled: false, scopes: [] };", "sha": "97e5b9ae4f4b" }],
       "packages/core/src/framework.ts:2951-2970": [{ "text": "* );", "sha": "ce80c1a08ff2" }],
       "packages/core/src/framework.ts:7561-7563": [{ "text": "let hash = 0xcbf29ce484222325n;", "sha": "55ec635e5103" }],
       "packages/core/src/framework.ts:7573-7584": [{ "text": "if (Array.isArray(value)) {", "sha": "2d0685c8bfe9" }],
       "packages/core/src/framework.ts:8472-8480": [{ "text": "}", "sha": "05be8d7ac495" }],
       "packages/core/src/runtime.ts:10313-10319": [{ "text": "scope: record.scope,", "sha": "b9c05eb293ff" }],
       "packages/core/src/runtime.ts:2751": [{ "text": "...(subagentModel === undefined ? {} : { subagentModel: subagentModelJson(subagentModel) })", "sha": "e97f44f9a67d" }],
-      "packages/core/src/runtime.ts:9286-9339": [{ "text": "turn,", "sha": "f17967176139" }],
+      "packages/core/src/runtime.ts:9288-9341": [{ "text": "turn,", "sha": "f17967176139" }],
       "packages/memory/src/memory-embedding-default.ts:106-109": [{ "text": "export function resolveDefaultMemoryEmbedder(): MemoryEmbedder | undefined {", "sha": "b72c9039c95d" }],
       "packages/memory/src/memory-lexical-default.ts:136": [{ "text": "export const DEFAULT_MEMORY_LEXICAL_LEG = false;", "sha": "124a065e9911" }],
       "packages/memory/src/stores/memory.ts:13051-13061": [{ "text": "// The organization is a boundary above every tenant-bound scope: two organizations can reuse a workspace,", "sha": "321651fadb85" }],

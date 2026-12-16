@@ -98,7 +98,7 @@ async function nightlyDigest(
     readonly rollbackStore: InMemoryOmegaDurableTaskMemoryRollbackBundleStore;
   },
   orgId: string,
-  options: { readonly epochId?: string; readonly mailFails?: boolean } = {}
+  options: { readonly epochId?: string; readonly mailFails?: boolean; readonly consolidation?: boolean } = {}
 ) {
   const { memory, journal, rollbackStore } = shared;
   const block = (await memory.listBlocks())[0]
@@ -110,7 +110,7 @@ async function nightlyDigest(
     taskId: digest.taskId, epochId: options.epochId ?? digest.epochId, journal, at,
     tenancy: { orgId },
     steps: [
-      createOmegaDurableTaskMemoryWriteStep({ stepId: "remember", memory, rollbackStore, lease, actorAgentId: "digest-bot",
+      createOmegaDurableTaskMemoryWriteStep({ stepId: "remember", memory, rollbackStore, lease, actorAgentId: "digest-bot", ...(options.consolidation === true ? { consolidation: {} } : {}),
         record: { scope: "agent", agentId: "digest-bot", orgId, content: `${orgId}: invoices close on the 25th.`, tags: [], importance: 0.8 } }),
       { stepId: "mail", stepKind: "activity", handler: () => {
         if (options.mailFails === true) throw new Error("mail server down");
@@ -249,12 +249,12 @@ test("compensating one tenant's own epoch undoes only its writes; on a memory st
 
   // The known issue names this, with the workaround and its source.
   const page = readFileSync(join(REPO, "docs/public-docs/help/known-issues.md"), "utf8");
-  const start = page.indexOf("### A memory_write step's undo restores the whole memory store");
+  const start = page.indexOf("### A memory_write step with consolidation is undone by restoring the whole memory store");
   assert.ok(start >= 0, "the page has the undo heading under Durable runs and governed processes");
   const section = page.indexOf("\n## Durable runs and governed processes");
   assert.ok(section >= 0 && section < start && !page.slice(section + 4, start).includes("\n## "), "it sits under Durable runs and governed processes");
   const entry = page.slice(start, page.indexOf("\n### ", start + 5));
-  for (const claim of ["restoring the memory store as it was before that step", "Give each tenant its own memory store", "packages/core/src/durable-task.ts:2100-2125"]) {
+  for (const claim of ["puts back the record the step replaced, or deletes the step's own record", "Give each tenant its own memory store", "packages/core/src/durable-task.ts:2141-2181"]) {
     assert.ok(entry.includes(claim), `the entry says: ${claim}`);
   }
   const cited = /examples\/docs\/help\/known-issues\/durable-runs\.test\.ts:(\d+)/.exec(entry);
@@ -397,4 +397,37 @@ test("an epochId per tenant does not separate a step's explicit idempotencyKey: 
   // Workaround: a step's default key covers its epoch, so on the same journal the step under it runs for globex.
   const globexDefault = await charge("globex");
   assert.deepEqual([globexDefault.steps[0]!.replayed, globexDefault.steps[0]!.result], [false, { chargedFor: "globex" }]);
+});
+
+// "A memory_write step with consolidation is undone by restoring the whole memory store" (appended; the lines above do not move).
+test("a memory_write step with consolidation: compensating one tenant's own epoch on a memory store tenants share also removes another tenant's later record", async () => {
+  const shared = {
+    memory: new InMemoryMemoryStore(),
+    journal: new InMemoryOmegaDurableTaskJournalStore(),
+    rollbackStore: new InMemoryOmegaDurableTaskMemoryRollbackBundleStore()
+  };
+  const acmeEpoch = { taskId: digest.taskId, epochId: `${digest.epochId}/acme` };
+  await nightlyDigest(shared, "acme", { epochId: acmeEpoch.epochId, mailFails: true, consolidation: true });
+  await nightlyDigest(shared, "globex", { epochId: `${digest.epochId}/globex`, consolidation: true }); // globex writes after acme's step
+  assert.deepEqual(orgsOf(await shared.memory.list()), ["acme", "globex"]);
+
+  // acme's step kept a snapshot of the whole store, and its undo restores that snapshot: globex's later record goes too.
+  const compensation = await compensateOmegaDurableTaskEpoch({ ...acmeEpoch, journal: shared.journal, at,
+    compensate: createOmegaDurableTaskMemoryWriteCompensator({ memory: shared.memory, rollbackStore: shared.rollbackStore, actorAgentId: "lead" }) });
+  assert.equal(compensation.compensated, 1);
+  assert.deepEqual(orgsOf(await shared.memory.list()), []);
+  // globex's own epoch still reads as succeeded: its record is gone without a word to globex.
+  assert.deepEqual((await shared.journal.list({ taskId: digest.taskId, epochId: `${digest.epochId}/globex` })).map((entry) => entry.status), ["succeeded", "succeeded"]);
+
+  // The known issue names this, with its source, and cites this test by line.
+  const page = readFileSync(join(REPO, "docs/public-docs/help/known-issues.md"), "utf8");
+  const start = page.indexOf("### A memory_write step with consolidation is undone by restoring the whole memory store");
+  assert.ok(start >= 0, "the page has the undo heading");
+  const entry = page.slice(start, page.indexOf("\n### ", start + 5));
+  for (const claim of ["restoring the memory store as it was before that step", "packages/core/src/durable-task.ts:1922-1931", "packages/core/src/durable-task.ts:2192-2195"]) {
+    assert.ok(entry.includes(claim), `the entry says: ${claim}`);
+  }
+  const lines = readFileSync(import.meta.filename, "utf8").split("\n");
+  const cited = [...entry.matchAll(/examples\/docs\/help\/known-issues\/durable-runs\.test\.ts:(\d+)/g)].map((match) => lines[Number(match[1]) - 1] ?? "");
+  assert.ok(cited.some((line) => line.startsWith("test(\"a memory_write step with consolidation: ")), "the entry cites this test");
 });

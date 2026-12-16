@@ -908,7 +908,7 @@ plainly at [§8.6](08-ingestion-connectors.md#what-is-not-there--the-honest-list
 The scorer's signature is positional and closed:
 
 ```text
-export function searchMemoryRecords(     // packages/memory/src/stores/memory.ts:11632-11641
+export function searchMemoryRecords(     // packages/memory/src/stores/memory.ts:11996-12005
   records: MemoryRecord[],
   query: MemoryQuery,
   embedding?: MemoryEmbeddingSearchOptions,
@@ -966,7 +966,7 @@ A record with no signal from any leg is filtered out before you see it:
 
 ```text
 const minScore = retrieval.minScore ?? 0;                                  // `:11885`
-if (combined.score > minScore || (minScore === 0 && combined.score > 0)) { // :12054
+if (combined.score > minScore || (minScore === 0 && combined.score > 0)) { // :12418
 ```
 
 Set `minScore` **negative** and the filter admits score-`0` records — which gives
@@ -1371,10 +1371,16 @@ significant digit — which no test that compares to two decimal places will see
 keys by length then bytes. A record stored through it returns semantically equal
 and textually different, so every value at every path matched while
 `JSON.stringify` of the two result sets differed. The record column is therefore
-`json`, and `bindPayload` (`packages/memory/src/backends/memory-pgvector-client.ts:122-128`) deliberately emits an
+`json`, and `bindPayload` deliberately emits an
 **uncast** literal so each call site chooses. A `seq bigserial` preserves
 insertion order for the same reason: a set-oriented store has no order of its
 own, and the in-memory store hands the scorer its records in insertion order.
+
+<details><summary>Source</summary>
+
+`bindPayload`: `packages/memory/src/backends/memory-pgvector-client.ts:122-128`.
+
+</details>
 
 #### Vectors survive the restart — the point of the exercise
 
@@ -1458,12 +1464,17 @@ the interface has no room for is `putExact` (`packages/memory/src/backends/memor
 </details>
 
 Two transport facts worth inheriting if you write your own driver. There is no
-new npm dependency — the default client shells out to `psql`
-(`packages/memory/src/backends/memory-pgvector-client.ts:146-189, packages/memory/src/backends/memory-pgvector-client.ts:191-244`), following `packages/memory/src/event-log/postgres-store.ts`,
+new npm dependency — the default client shells out to `psql`, following `packages/memory/src/event-log/postgres-store.ts`,
 and any transport satisfying `PgVectorQueryClient` can replace it. And the
 statement goes in on **stdin, not `-c`**: 300 records of 64-dimension vectors is a
 ~390 KB statement, and `-c` failed outright with `argument list too long` at a
 corpus size that is nothing.
+
+<details><summary>Source</summary>
+
+The default client, `createPsqlBridge` (`packages/memory/src/backends/memory-pgvector-client.ts:146-189`), and the `psql` call that writes the statement to stdin, `runPsql` (`packages/memory/src/backends/memory-pgvector-client.ts:191-244`).
+
+</details>
 
 ### 11.5.7 Deployability: what a user can actually reach, and what it costs
 

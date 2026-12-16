@@ -40,7 +40,7 @@ This page is about long-term memory. Short-term memory, the conversation in prog
 
 <details><summary>Source</summary>
 
-`history` goes between the system message and the new input (`packages/core/src/runtime.ts:10315-10319`). A session stores identity defaults and metadata (`packages/core/src/framework.ts:2713-2725`); each call applies those defaults, then per-call overrides, and merges metadata (`packages/core/src/framework.ts:2798-2816`, `packages/core/src/framework.ts:7658-7661`). Automatic input writes use the run's session id and declared owner, organization and workspace (`packages/core/src/runtime.ts:9289-9303`). Recall supplies the current session id (`packages/core/src/contexts.ts:241-253`), and session admission requires that id and equal owners, including when both owners are absent (`packages/memory/src/stores/memory.ts:13051-13061`), as well as the applicable organization check (`packages/memory/src/stores/memory.ts:13023-13025`, `packages/memory/src/stores/memory.ts:15887-15895`). The test beside the example runs two sessions and checks which one recalls the earlier turn (`examples/docs/concepts/a/memory-model.test.ts:75-99`).
+`history` goes between the system message and the new input (`packages/core/src/runtime.ts:10315-10319`). A session stores identity defaults and metadata (`packages/core/src/framework.ts:2713-2725`); each call applies those defaults, then per-call overrides, and merges metadata (`packages/core/src/framework.ts:2798-2816`, `packages/core/src/framework.ts:7658-7661`). Automatic input writes use the run's session id and declared owner, organization and workspace (`packages/core/src/runtime.ts:9295-9309`). Recall supplies the current session id (`packages/core/src/contexts.ts:241-253`), and session admission requires that id and equal owners, including when both owners are absent (`packages/memory/src/stores/memory.ts:13051-13061`), as well as the applicable organization check (`packages/memory/src/stores/memory.ts:13023-13025`, `packages/memory/src/stores/memory.ts:15887-15895`). The test beside the example runs two sessions and checks which one recalls the earlier turn (`examples/docs/concepts/a/memory-model.test.ts:75-99`).
 
 </details>
 
@@ -146,7 +146,7 @@ When the agent sets `memoryConflictPolicy`, each of these writes is first checke
 
 <details><summary>Source</summary>
 
-The automatic writes: `packages/core/src/runtime.ts:9288-9339`, through the conflict gate at `packages/core/src/runtime.ts:11170-11197`. The presets: `packages/core/src/framework.ts:7573-7584`.
+The automatic writes: `packages/core/src/runtime.ts:9294-9345`, through the conflict gate at `packages/core/src/runtime.ts:11170-11197`. The presets: `packages/core/src/framework.ts:7573-7584`.
 
 </details>
 
@@ -188,7 +188,7 @@ The record store above serves agents. A governed process has a second one, the m
 
 <details><summary>Source</summary>
 
-The record store's operation log: its kinds and fields (`packages/memory/src/stores/memory.ts:1213-1257`), `listOperations` (`packages/memory/src/stores/memory.ts:3018`), and the entry each change appends (`packages/memory/src/stores/memory.ts:3823-3852`). The event log's kinds and truth tiers: `packages/memory/src/event-log/types.ts:17-35`; its hash chain: `packages/memory/src/event-log/hash-chain.ts:96-98`, `packages/memory/src/event-log/event-log.ts:376`; its write gate and defaults: `packages/memory/src/guards/gate.ts:13-17`, `packages/memory/src/guards/gate.ts:245-250`.
+The record store's operation log: its kinds and fields (`packages/memory/src/stores/memory.ts:1213-1257`), `listOperations` (`packages/memory/src/stores/memory.ts:3018`), and the entry each change appends (`packages/memory/src/stores/memory.ts:4102-4131`). The event log's kinds and truth tiers: `packages/memory/src/event-log/types.ts:17-35`; its hash chain: `packages/memory/src/event-log/hash-chain.ts:96-98`, `packages/memory/src/event-log/event-log.ts:376`; its write gate and defaults: `packages/memory/src/guards/gate.ts:13-17`, `packages/memory/src/guards/gate.ts:245-250`.
 
 </details>
 
@@ -204,7 +204,7 @@ The record store's operation log: its kinds and fields (`packages/memory/src/sto
 
 <details><summary>Source</summary>
 
-The automatic writes set `scope: "session"` (`packages/core/src/runtime.ts:11390-11401`). `put` screens the record with the store's write gate, which is on by default, before storing it (`packages/memory/src/stores/memory-store-write-gate.ts:36-47`, `packages/memory/src/stores/memory.ts:10977-10986`), and `list` and `delete` check a tenant only with an `identity`, and a `"multi-tenant"` store refuses them without one (`packages/memory/src/stores/memory.ts:284-293`). The test beside the example checks that `seat` recalls a record that says `seats`. The CLI installs its default embedder at start-up, behind `OMEGA_SEMANTIC_RECALL=1` (`packages/cli/src/cli-main.ts:840`, `packages/cli/src/model-resolver.ts:170-187`), and picks the provider in `packages/cli/src/memory-embedder-selection.ts:141-182`.
+The automatic writes set `scope: "session"` (`packages/core/src/runtime.ts:11390-11401`). `put` screens the record with the store's write gate, which is on by default, before storing it (`packages/memory/src/stores/memory-store-write-gate.ts:36-47`, `packages/memory/src/stores/memory.ts:11341-11350`), and `list` and `delete` check a tenant only with an `identity`, and a `"multi-tenant"` store refuses them without one (`packages/memory/src/stores/memory.ts:284-293`). The test beside the example checks that `seat` recalls a record that says `seats`. The CLI installs its default embedder at start-up, behind `OMEGA_SEMANTIC_RECALL=1` (`packages/cli/src/cli-main.ts:840`, `packages/cli/src/model-resolver.ts:170-187`), and picks the provider in `packages/cli/src/memory-embedder-selection.ts:141-182`.
 
 </details>
 

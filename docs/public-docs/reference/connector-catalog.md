@@ -33,7 +33,7 @@ A recipe comes back when the app's vendor publishes a server the CLI can sign in
 
 This catalog and the SDK's server catalog list only servers the CLI can sign in to with what Omega ships. A server the shared catalog knows stays out in three cases:
 
-- **The shared catalog leaves it out of its open-source list.** The sign-in it records for open-source use takes only clients that register themselves (dynamic client registration or a client ID metadata document), and the CLI registers no client. The servers that Linear, Notion and Sentry run are among these, so the `sentry` recipe is withdrawn, the `linear` recipe connects with a Linear API key instead, and the `notion` recipe starts Notion's own local server instead.
+- **The shared catalog leaves it out of its open-source list.** The sign-in it records for open-source use requires metadata discovery or dynamic client registration before consent; add servers with `omega mcp add <name> --url <url>` and sign in via `omega mcp login <name>` ([MCP options](../integrations/tools/mcp-options.md)). The servers that Linear, Notion and Sentry run are among these, so the `sentry` recipe is withdrawn, the `linear` recipe connects with a Linear API key instead, and the `notion` recipe starts Notion's own local server instead.
 - **A local deny list names it.** `scripts/connectors/oss-registry/registry-deny.json` holds servers the shared catalog still lists whose vendor's published OAuth metadata shows no sign-in the CLI can complete. Each entry gives its reason and source, and is deleted once the shared catalog drops that server.
 - **None of its records gives the CLI a way in**, by the same rules as a recipe.
 
@@ -222,7 +222,7 @@ Any MCP server can be your own entry: `omega mcp add <name> <command> [args…]`
 
 <details><summary>Source</summary>
 
-The bridge modes and the queued-run note: `packages/cli/src/run-mcp.ts:16-40`. The spec's tool allowlist: `packages/cli/src/run-mcp.ts:86-135`.
+The bridge modes and the queued-run note: `packages/cli/src/run-mcp.ts:16-40`. The spec's tool allowlist: `packages/cli/src/run-mcp.ts:86-136`.
 
 </details>
 > - The CLI signs in to an OAuth server only as a public client you register with the vendor (PKCE, no client secret); it does not discover authorization endpoints or register a client itself. So a server that the shared catalog records no other way into (one bearer key, say) is not listed. The withdrawn table lists the earlier recipes this removed, and [Servers the catalog leaves out](#servers-the-catalog-leaves-out) says where every other one is listed with its reason.

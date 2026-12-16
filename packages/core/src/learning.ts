@@ -1529,13 +1529,13 @@ export class ContinualLearningEngine {
     if (item.status === "promoted") {
       return item;
     }
-    // The captured object can predate a successful promotion. Consult the persisted completion
-    // inside the queue, while retaining the existing explicit-item review rules for pending items.
-    const promoted = (await this.options.store.list(item.agentId)).find((stored) =>
-      stored.id === item.id && stored.status === "promoted");
-    if (promoted !== undefined) {
-      return promoted;
+    // The captured object can predate a successful promotion or a store-side metadata update.
+    // Consult the persisted record inside the queue so a stale copy never restores older trend keys.
+    const stored = (await this.options.store.list(item.agentId)).find((candidate) => candidate.id === item.id);
+    if (stored?.status === "promoted") {
+      return stored;
     }
+    const currentItem = stored ?? stripErrorDerivedTrendGroupKey(item);
     // D1 RESIDUAL, stated where the operator can act on it. The engine knows the AGENT and nothing else —
     // no workspace, org, user or session identity ever reaches it — so a `LearningPolicy.scopes` naming any
     // of those asks for a record this engine cannot bind to a tenant. Before the write path checked
@@ -1570,9 +1570,9 @@ export class ContinualLearningEngine {
     }
 
     return this.options.store.update({
-      ...item,
+      ...currentItem,
       status: "promoted",
-      evidenceCount: item.evidenceCount + 1
+      evidenceCount: Math.max(currentItem.evidenceCount, item.evidenceCount) + 1
     });
   }
 }
@@ -2150,6 +2150,7 @@ export function createLearningExperiencesFromTraceLearningTrend(
         ...(options.tags ?? [])
       ]),
       metadata: compactJson({
+        ...(options.metadata ?? {}),
         sourceKind: "trace_trend",
         trendId: trend.id,
         trendFingerprint: trend.fingerprint,
@@ -2170,8 +2171,7 @@ export function createLearningExperiencesFromTraceLearningTrend(
         toolNames: [...group.toolNames],
         errors: [...group.errors],
         ownerId: options.ownerId,
-        releaseId: options.releaseId,
-        ...(options.metadata ?? {})
+        releaseId: options.releaseId
       })
     };
   });
@@ -5976,7 +5976,13 @@ function traceLearningTrendGroup(key: string, signals: readonly TraceLearningEve
   const agentIds = uniqueStrings(sorted.map((signal) => stringValue(signal.metadata?.agentId) ?? inferredTraceAgentId(signal.event, sorted.map((item) => item.event))).filter((value): value is string => value !== undefined));
   const workflowIds = uniqueStrings(sorted.map((signal) => stringValue(signal.metadata?.workflowId) ?? inferredTraceWorkflowId(signal.event, sorted.map((item) => item.event))).filter((value): value is string => value !== undefined));
   const toolNames = uniqueStrings(sorted.map((signal) => stringValue(signal.metadata?.toolName)).filter((value): value is string => value !== undefined));
-  const errors = uniqueStrings(sorted.map((signal) => stringValue(signal.metadata?.error)).filter((value): value is string => value !== undefined));
+  const errors = uniqueStrings(
+    sorted
+      .map((signal) => stringValue(signal.metadata?.error))
+      .filter((value): value is string => value !== undefined)
+      .map((value) => learningItemStoredContent(undefined, { agentId: "trace-trend", scope: "agent", content: value }))
+      .filter((value): value is string => value !== undefined && value.length > 0)
+  );
   const severity = traceLearningTrendSeverity(sorted, tags);
   const label = traceLearningTrendLabel(first, toolNames, workflowIds, errors);
   const evidenceRefs = uniqueStrings([
@@ -6331,7 +6337,10 @@ async function captureLearningFeedbackExperiences(
 function previewLearningFeedbackValue(value: unknown, maxLength = 360): string {
   const rendered = typeof value === "string" ? value : safeJsonStringify(value);
   const compacted = rendered.replace(/\s+/g, " ").trim();
-  return compacted.length > maxLength ? `${compacted.slice(0, maxLength)}...` : compacted;
+  if (compacted.length === 0) return "";
+  const screened = learningItemStoredContent(undefined, { agentId: "learning-preview", scope: "agent", content: compacted });
+  if (screened === undefined) return "";
+  return screened.length > maxLength ? `${screened.slice(0, maxLength)}...` : screened;
 }
 
 function safeJsonStringify(value: unknown): string {

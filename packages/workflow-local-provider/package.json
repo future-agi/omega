@@ -20,5 +20,15 @@
     "@omega/core": "workspace:*",
     "@omega/workflow-runtime-adapter": "workspace:*"
   },
-  "devDependencies": {}
+  "devDependencies": {},
+  "keywords": [
+    "omega",
+    "future-agi",
+    "ai-agents",
+    "agent-framework",
+    "workflows",
+    "durable-execution",
+    "local-runtime",
+    "typescript"
+  ]
 }

@@ -435,7 +435,7 @@ The command's summary is `packages/cli/src/chat/tui/slash.ts:143`. The readers a
 | `--url <url>`, `--header K=V`, `--auth-token-env VAR` (entry: `url`, `headers`, `authTokenEnv`) | string | none | An HTTP server instead of a command, with headers and a token read from a variable |
 | `--transport http\|sse\|auto` (entry: `transport`) | choice | `http` | With `--url`: `sse` for a server on the older HTTP+SSE transport, `auto` to try Streamable HTTP and fall back to SSE |
 | `--scope user\|project` | choice | `user` | `project` records the server in the project, where it does not load; copy it to user scope to run it |
-| `--oauth-authorize`, `--oauth-token`, `--oauth-client-id`, `--oauth-scope`, `--oauth-redirect`, `--oauth-resource` | string | none | OAuth for a remote server; then `omega mcp login <name>` |
+| `--oauth-authorize`, `--oauth-token`, `--oauth-client-id`, `--oauth-scope`, `--oauth-redirect`, `--oauth-resource` | string | none | OAuth for a remote server; then `omega mcp login <name>`. Optional when the server publishes OAuth metadata: login discovers the endpoints and registers a client, and these flags override what it finds |
 | `enabled` | boolean | `true` | `omega mcp disable <name>`, or `/mcp disable <name>` in chat, sets it `false`; the chat skips the server and keeps its entry |
 | `enabledTools`, `disabledTools` | tool names | all tools | Which tools bridge; `disabledTools` wins |
 

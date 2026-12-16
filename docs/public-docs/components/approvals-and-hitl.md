@@ -118,7 +118,7 @@ See [Answer an approval over HTTP](../deploy/answer-an-approval.md#approve-or-re
 <details><summary>Source</summary>
 
 - `packages/core/src/runtime.ts:10987-11019`
-- `packages/core/src/runtime.ts:7616-7630`
+- `packages/core/src/runtime.ts:7622-7636`
 - `packages/core/src/runtime.ts:10052-10055`
 - `packages/core/src/workflow.ts:3871-3902`
 - `packages/studio/src/interrupts/decision.ts:31-34`
@@ -258,7 +258,7 @@ If approval pauses again, save the new payload. It carries [the previous offer l
 
 <details><summary>Source</summary>
 
-Runtime options: `packages/core/src/runtime.ts:1426-1429`. Resume test: `packages/core/src/tool-withdrawal-nested.test.ts:313-326`. The runtime rechecks availability (`packages/core/src/runtime.ts:4748-4779`) and adds the notice for prior offers (`packages/core/src/runtime.ts:4884-4888`). On an approval error, the catch checks cancellation and rethrows the original error if checkpoint processing succeeds (`packages/core/src/runtime.ts:7568-7573`); the callback and abort-aware await are in `packages/core/src/runtime.ts:7488-7531`.
+Runtime options: `packages/core/src/runtime.ts:1426-1429`. Resume test: `packages/core/src/tool-withdrawal-nested.test.ts:313-326`. The runtime rechecks availability (`packages/core/src/runtime.ts:4753-4784`) and adds the notice for prior offers (`packages/core/src/runtime.ts:4889-4893`). On an approval error, the catch checks cancellation and rethrows the original error if checkpoint processing succeeds (`packages/core/src/runtime.ts:7574-7579`); the callback and abort-aware await are in `packages/core/src/runtime.ts:7494-7537`.
 
 </details>
 
@@ -314,7 +314,7 @@ The call ran on staging, and the model reported the edit. See [ToolApprovalDecis
 
 <details><summary>Source</summary>
 
-The handler gets a copy of the call's arguments (`packages/core/src/runtime.ts:10049`). The decision is kept, and an edit checked against the schema, by `settleApprovalDecision` (`packages/core/src/approval-arguments.ts:54-78`), called at `packages/core/src/runtime.ts:10155`; the trace's edit fields are added at `packages/core/src/runtime.ts:10169-10181`. A `beforeTool` middleware edits the call before approval (`packages/core/src/runtime.ts:7099-7113`). The tool loop runs the edited call (`packages/core/src/runtime.ts:7631-7633`) and gives it to `afterTool` (`packages/core/src/runtime.ts:8150-8182`), marks its result (`packages/core/src/runtime.ts:8187`, `packages/core/src/approval-arguments.ts:108-127`) and builds what the model reads (`packages/core/src/runtime.ts:8265-8269`, `packages/core/src/approval-arguments.ts:133-144`). The Future AGI exporter reads the arguments of `tool.started` (`packages/core/src/futureagi-spans.ts:323`).
+The handler gets a copy of the call's arguments (`packages/core/src/runtime.ts:10049`). The decision is kept, and an edit checked against the schema, by `settleApprovalDecision` (`packages/core/src/approval-arguments.ts:54-78`), called at `packages/core/src/runtime.ts:10155`; the trace's edit fields are added at `packages/core/src/runtime.ts:10169-10181`. A `beforeTool` middleware edits the call before approval (`packages/core/src/runtime.ts:7105-7119`). The tool loop runs the edited call (`packages/core/src/runtime.ts:7637-7639`) and gives it to `afterTool` (`packages/core/src/runtime.ts:8156-8188`), marks its result (`packages/core/src/runtime.ts:8193`, `packages/core/src/approval-arguments.ts:108-127`) and builds what the model reads (`packages/core/src/runtime.ts:8271-8275`, `packages/core/src/approval-arguments.ts:133-144`). The Future AGI exporter reads the arguments of `tool.started` (`packages/core/src/futureagi-spans.ts:323`).
 
 </details>
 

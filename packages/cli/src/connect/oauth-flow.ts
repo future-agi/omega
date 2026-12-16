@@ -175,6 +175,11 @@ export interface RunOAuthLoginOptions {
   readonly timeoutMs?: number;
   /** Test seam: instead of opening a browser + waiting, drive the callback directly with this code/state. */
   readonly autoCallback?: (authorizeUrl: string, redirectUri: string) => { code?: string; state?: string };
+  /**
+   * Stops a waiting login: the loopback callback listener closes, nothing is exchanged, and the login
+   * rejects with {@link OAuthLoginCancelledError}. The chat TUI's Esc and `/login cancel` use this.
+   */
+  readonly signal?: AbortSignal;
 }
 
 export interface DevicePromptInfo {
@@ -193,6 +198,8 @@ export interface RunDeviceCodeLoginOptions {
   readonly onDevicePrompt?: (info: DevicePromptInfo) => void | Promise<void>;
   readonly pollIntervalMs?: number;
   readonly timeoutMs?: number;
+  /** Stops a waiting device login: polling and the wait between polls end, and the login rejects with {@link OAuthLoginCancelledError}. */
+  readonly signal?: AbortSignal;
 }
 
 export interface RunCodePasteLoginOptions {
@@ -419,6 +426,9 @@ export async function runOAuthLogin(options: RunOAuthLoginOptions): Promise<OAut
   const host = options.host ?? "127.0.0.1";
   const log = options.log ?? (() => undefined);
   const pkce = generatePkce();
+  if (options.signal?.aborted === true) {
+    throw new OAuthLoginCancelledError();
+  }
 
   // A provider may pin the EXACT redirect its OAuth client is registered with (fixed port+path, e.g.
   // Codex's http://localhost:1455/auth/callback); otherwise an OS-assigned port + /callback (RFC 8252).
@@ -441,7 +451,7 @@ export async function runOAuthLogin(options: RunOAuthLoginOptions): Promise<OAut
     // while openBrowser is still resolving are never dropped or stalled.
     const callbackPromise = options.autoCallback
       ? undefined
-      : waitForCallback(server, options.timeoutMs ?? 300_000, callbackPath);
+      : waitForCallback(server, options.timeoutMs ?? 300_000, callbackPath, options.signal);
     callbackPromise?.catch(() => undefined);
 
     // Always open the browser + print the paste-fallback URL first (the smooth path). The
@@ -487,6 +497,11 @@ export async function runDeviceCodeLogin(options: RunDeviceCodeLoginOptions): Pr
   const now = options.now ?? (() => epochNow());
   const sleep = options.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
   const log = options.log ?? (() => undefined);
+  // Every wait (the start request, each poll, each pause between polls) races the cancel signal, so a
+  // cancelled device login stops at once instead of polling on until the code expires.
+  const cancelled = cancellation(options.signal);
+  const untilCancelled = <T>(work: Promise<T>): Promise<T> => (cancelled === undefined ? work : Promise.race([work, cancelled]));
+  const fetchSignal = options.signal !== undefined ? { signal: options.signal } : {};
 
   const useJson = options.provider.tokenContentType === "json";
   const extraHeaders = options.provider.extraHeaders ?? {};
@@ -505,11 +520,12 @@ export async function runDeviceCodeLogin(options: RunDeviceCodeLoginOptions): Pr
         client_id: options.provider.clientId,
         ...(scopeStr !== undefined ? { scope: scopeStr } : {})
       }).toString();
-  const startResp = await fetchImpl(deviceUrl, {
+  const startResp = await untilCancelled(fetchImpl(deviceUrl, {
     method: "POST",
     headers: requestHeaders,
-    body: startBody
-  });
+    body: startBody,
+    ...fetchSignal
+  }));
   if (!startResp.ok) {
     const detail = await safeText(startResp, []);
     throw new OAuthError(`device authorization failed: ${startResp.status} ${detail}`, startResp.status);
@@ -580,11 +596,12 @@ export async function runDeviceCodeLogin(options: RunDeviceCodeLoginOptions): Pr
           device_code: deviceCode,
           client_id: options.provider.clientId
         }).toString();
-    const pollResp = await fetchImpl(options.provider.tokenUrl, {
+    const pollResp = await untilCancelled(fetchImpl(options.provider.tokenUrl, {
       method: "POST",
       headers: requestHeaders,
-      body: pollBody
-    });
+      body: pollBody,
+      ...fetchSignal
+    }));
 
     let data: Record<string, unknown> | undefined;
     if (pollResp.ok) {
@@ -614,12 +631,12 @@ export async function runDeviceCodeLogin(options: RunDeviceCodeLoginOptions): Pr
 
     const errCode = typeof data.error === "string" ? data.error : "";
     if (errCode === "authorization_pending") {
-      await sleep(intervalMs);
+      await untilCancelled(sleep(intervalMs));
       continue;
     }
     if (errCode === "slow_down") {
       intervalMs += 5_000;
-      await sleep(intervalMs);
+      await untilCancelled(sleep(intervalMs));
       continue;
     }
     if (errCode === "expired_token") {
@@ -691,6 +708,36 @@ export class OAuthError extends Error {
   }
 }
 
+/** A login stopped through its `signal` (the chat TUI's Esc or `/login cancel`): nothing was exchanged or stored. */
+export class OAuthLoginCancelledError extends OAuthError {
+  constructor() {
+    super("login cancelled; nothing was stored.");
+    this.name = "OAuthLoginCancelledError";
+  }
+}
+
+/** True for a login that ended because its `signal` was aborted. */
+export function isOAuthLoginCancelled(error: unknown): boolean {
+  return error instanceof OAuthLoginCancelledError;
+}
+
+/** A promise that rejects with {@link OAuthLoginCancelledError} once `signal` aborts (undefined without a signal). */
+function cancellation(signal: AbortSignal | undefined): Promise<never> | undefined {
+  if (signal === undefined) {
+    return undefined;
+  }
+  const cancelled = new Promise<never>((_resolve, reject) => {
+    if (signal.aborted) {
+      reject(new OAuthLoginCancelledError());
+      return;
+    }
+    signal.addEventListener("abort", () => reject(new OAuthLoginCancelledError()), { once: true });
+  });
+  // A login that finishes first never awaits this; it must not surface as an unhandled rejection later.
+  cancelled.catch(() => undefined);
+  return cancelled;
+}
+
 function tokenResultFromResponse(
   json: Record<string, unknown>,
   now: () => number,
@@ -743,8 +790,11 @@ async function startLoopbackServer(host: string, port = 0): Promise<{ server: Se
   });
 }
 
-/** Resolve when the browser hits the callback path; reject on timeout. Writes a "close this tab" page. */
-function waitForCallback(server: Server, timeoutMs: number, callbackPath = "/callback"): Promise<{ code: string; state: string }> {
+/**
+ * Resolve when the browser hits the callback path; reject on timeout, or with {@link OAuthLoginCancelledError} when
+ * `signal` aborts (the caller's `finally` then closes the listener). Writes a "close this tab" page.
+ */
+function waitForCallback(server: Server, timeoutMs: number, callbackPath = "/callback", signal?: AbortSignal): Promise<{ code: string; state: string }> {
   return new Promise((resolve, reject) => {
     let settled = false;
     const timer = setTimeout(() => {
@@ -752,9 +802,21 @@ function waitForCallback(server: Server, timeoutMs: number, callbackPath = "/cal
       settled = true;
       reject(new OAuthError(`timed out waiting for the browser callback after ${Math.round(timeoutMs / 1000)}s.`, 408));
     }, timeoutMs);
+    const onAbort = (): void => {
+      clearTimeout(timer);
+      reject(new OAuthLoginCancelledError());
+    };
+    if (signal?.aborted === true) {
+      onAbort();
+    } else {
+      signal?.addEventListener("abort", onAbort, { once: true });
+    }
     // The listener is attached before the browser opens, so a failed open closes the server with this still pending:
     // the timer must not keep the process alive after that.
-    server.once("close", () => clearTimeout(timer));
+    server.once("close", () => {
+      clearTimeout(timer);
+      signal?.removeEventListener("abort", onAbort);
+    });
     server.on("request", (req, res) => {
       const url = new URL(req.url ?? "/", "http://127.0.0.1");
       if (url.pathname !== callbackPath) {

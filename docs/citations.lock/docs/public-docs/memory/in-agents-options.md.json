@@ -8,7 +8,7 @@
       "packages/core/src/framework.ts:7518-7545": [{ "text": "const framework: JsonObject = isObject(omega.framework) ? { ...omega.framework } : {};", "sha": "af12a2a9aa22" }],
       "packages/core/src/runtime.ts:10238-10288": [{ "text": "await syntheticStream?.({ kind: \"model.stream.started\", metadata: syntheticMetadata });", "sha": "40c52d9cfe96" }],
       "packages/core/src/runtime.ts:10772-10784": [{ "text": "\"push a subgoal when you commit to it, pop it when it is verified done (or abandoned), \" +", "sha": "667923802081" }],
-      "packages/core/src/runtime.ts:8458-8511": [{ "text": "// physical settlement boundary. Fire before journal/projection/admission bookkeeping:", "sha": "1f7930fa070f" }],
+      "packages/core/src/runtime.ts:8460-8513": [{ "text": "// physical settlement boundary. Fire before journal/projection/admission bookkeeping:", "sha": "1f7930fa070f" }],
       "packages/core/src/semantic-goal.ts:124-130": [{ "text": "finish() {", "sha": "9d119397d0cf" }],
       "packages/core/src/semantic-goal.ts:3-6": [{ "text": "const DEFAULT_MAX_CHARACTERS = 12_000;", "sha": "9f6198e2adbb" }],
       "packages/memory/src/stores/memory.ts:11548-11570": [{ "text": "", "sha": "ce0846327ea7" }],

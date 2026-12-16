@@ -253,11 +253,13 @@ describe("round 6: no credential value or tail survives redaction (differential 
     expect(result.examples).toEqual([]);
   });
 
+  // 30,000 seeded rows, one redaction each: about 11 s alone and 50 s on four shared cores, as in CI, against the
+  // package's 30 s. 120 s, as the round 14 and 15 grids use.
   it("the seeded rows leave no marker", () => {
     const result = leaks(generated);
     process.stdout.write(`round 6 generated leaks: ${result.total} of ${generated.length}; by family ${JSON.stringify([...result.byFamily].sort())}\n`);
     expect(result.examples).toEqual([]);
-  });
+  }, 120_000);
 
   it("the key and its separator stay in the output, only the value goes", () => {
     for (const [input, key] of [["password=hunter2", "password="], ["x_api_key: abc", "x_api_key:"], [`{"token":"abc"}`, "\"token\":"]] as const) {

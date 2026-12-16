@@ -1,6 +1,6 @@
 import { defineConfig } from "vitest/config";
-
-export default defineConfig({
+import { withQuarantine } from "../../scripts/lib/test-quarantine.mjs";
+export default withQuarantine(import.meta.url, defineConfig({
   test: {
     include: ["src/**/*.test.ts"],
     // Core's setup: keyless env and the sign-in guard (no test may open a browser, read the Keychain or
@@ -15,4 +15,4 @@ export default defineConfig({
     // the pool is pinned here so `pnpm verify` reports test results rather than the runner's own exit.
     pool: "threads"
   }
-});
+}));

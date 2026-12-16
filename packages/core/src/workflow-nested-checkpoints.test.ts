@@ -74,7 +74,9 @@ function recordsWithChildCheckpoints(steps: readonly unknown[], nodeId: string):
 }
 
 describe("a map step's stored run", () => {
-  it("keeps child checkpoints only on each step's latest record, so approving items one by one stays small", async () => {
+  // Twenty approvals, each resuming the run and round-tripping its stored record through JSON, take 4 to 32 seconds on a
+  // busy 4-core runner, more than vitest's 5-second default. The test bounds the stored size, not the time.
+  it("keeps child checkpoints only on each step's latest record, so approving items one by one stays small", { timeout: 60_000 }, async () => {
     const items = 20;
     const runtime = new OmegaRuntime({ trace: new InMemoryTraceSink() });
     const input = { input: { items: Array.from({ length: items }, (_, index) => ({ id: `r${index}` })) } };

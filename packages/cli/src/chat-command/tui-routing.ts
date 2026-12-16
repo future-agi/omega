@@ -141,16 +141,20 @@ function flagEditDistance(a: string, b: string): number {
 
 /** The closest known flag, when one is close enough to be a plausible intent (else undefined). */
 export function suggestChatTuiFlag(flag: string): string | undefined {
+  const stem = flag.replace(/^--/, "");
+  if (stem.length <= 1) return undefined;
   let best: string | undefined;
   let bestDistance = Number.POSITIVE_INFINITY;
   for (const known of CHAT_TUI_SUPPORTED_FLAGS) {
-    const distance = flagEditDistance(flag, known);
+    const knownStem = known.replace(/^--/, "");
+    const distance = flagEditDistance(stem, knownStem);
     if (distance < bestDistance) {
       best = known;
       bestDistance = distance;
     }
   }
-  const threshold = flag.length <= 8 ? 2 : 3;
+  // Short stems (e.g. `--lsp`, 3 chars) require an edit distance <= 1 so unrelated 3-letter flags like `--rsi` are not suggested.
+  const threshold = stem.length <= 3 ? 1 : stem.length <= 6 ? 2 : 3;
   return bestDistance <= threshold ? best : undefined;
 }
 

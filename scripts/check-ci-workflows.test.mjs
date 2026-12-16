@@ -234,6 +234,16 @@ test("cli-bundle-update builds install.sh's bundle and runs its real update proo
   assert.doesNotMatch(job("studio-e2e") ?? "", /bundle\.mjs|installer-update-proof/, "the bundle is no longer built inside studio-e2e");
 });
 
+test("cli-bundle-update enforces the blocking per-starter release gate before check-docker-residue", () => {
+  const bundle = job("cli-bundle-update") ?? "";
+  const step = steps(bundle).find((text) => text.includes("scripts/release/starter-release-gate.mjs")) ?? "";
+  assert.ok(step, "cli-bundle-update runs scripts/release/starter-release-gate.mjs");
+  assert.doesNotMatch(step, /continue-on-error/, "starter release gate blocks the job");
+  const gateIdx = step.indexOf("scripts/release/starter-release-gate.mjs");
+  const residueIdx = step.indexOf("scripts/check-docker-residue.mjs --ci");
+  assert.ok(residueIdx > gateIdx, "check-docker-residue.mjs --ci runs after the starter release gate");
+});
+
 test("the cli-bundle-update scope runs on every push and manual run, and on a change to what the bundle is built from; it runs when the change cannot be listed", async () => {
   // Imported here, so that only the scope tests fail where the script does not exist.
   const { BUNDLE_PATHS, scopeDecision } = await import("./ci/cli-bundle-update-scope.mjs");

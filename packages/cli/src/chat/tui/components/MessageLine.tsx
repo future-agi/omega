@@ -41,8 +41,8 @@ function fmtElapsed(ms: number): string {
 }
 
 /** Truncation footer with a correct plural (UXC-3): "… +1 more line" / "… +4 more lines". */
-function moreLines(n: number): string {
-  return `… +${n} more line${n === 1 ? "" : "s"}`;
+function moreLines(n: number, fullscreen = false): string {
+  return `… +${n} more line${n === 1 ? "" : "s"}${fullscreen ? " · Ctrl-T opens pager" : ""}`;
 }
 
 function cleanToolDetail(detail: string | undefined): string | undefined {
@@ -138,6 +138,8 @@ export interface MessageLineProps extends WithTheme {
   readonly columns?: number;
   /** Render assistant replies as raw plain text without styled Markdown or table borders (`--plain`). */
   readonly plain?: boolean;
+  /** Inside --fullscreen (overflow="hidden"), wrap tool JSON/receipts instead of single-line clipping. */
+  readonly fullscreen?: boolean;
 }
 
 /**
@@ -264,7 +266,7 @@ function SpeakerHeader({ theme, color, name, meta }: WithTheme & { readonly colo
   );
 }
 
-export function MessageLine({ theme, message, outputMax = TOOL_OUTPUT_MAX, columns, plain = false }: MessageLineProps) {
+export function MessageLine({ theme, message, outputMax = TOOL_OUTPUT_MAX, columns, plain = false, fullscreen = false }: MessageLineProps) {
   if (message.role === "user") {
     // You: magenta gutter + label, text indented under it so the turn reads as one block.
     return (
@@ -313,6 +315,7 @@ export function MessageLine({ theme, message, outputMax = TOOL_OUTPUT_MAX, colum
               theme={theme}
               outputMax={outputMax}
               {...(columns !== undefined ? { columns } : {})}
+              {...(fullscreen ? { fullscreen: true } : {})}
               message={{ id: `${message.id}-${index}`, role: "tool", text: tool.detail ?? "", tool: outputMax > TOOL_OUTPUT_MAX && tool.output === undefined && tool.summary !== undefined ? { ...tool, output: tool.summary } : tool }}
             />
           ))}
@@ -411,7 +414,7 @@ export function MessageLine({ theme, message, outputMax = TOOL_OUTPUT_MAX, colum
     const sandboxUnavailable = failed && message.tool.name === "run_orchestration_script"
       && (message.tool.detail === "sandbox_unavailable" || body.text.startsWith("refused · sandbox_unavailable"));
     const hasBody = refusal !== undefined || statusBoard.length > 0 || (diff !== undefined ? diff.rows.length > 0 : out!.lines.length > 0);
-    const bodyWrap = out !== undefined && isProseFailureCard(failed, message.tool, body.text) ? "wrap" : "truncate-end";
+    const bodyWrap = fullscreen || (out !== undefined && isProseFailureCard(failed, message.tool, body.text)) ? "wrap" : "truncate-end";
     return (
       <Box flexDirection="column" marginTop={1} marginLeft={BODY_INDENT}
         {...(columns !== undefined ? { width: Math.max(1, columns - BODY_INDENT) } : {})}>
@@ -451,7 +454,7 @@ export function MessageLine({ theme, message, outputMax = TOOL_OUTPUT_MAX, colum
                 </Box>
               ) : diff.omitted > 0 ? (
                 <Box paddingLeft={OUTPUT_INDENT}>
-                  <Text color={theme.dim}>{moreLines(diff.omitted)}</Text>
+                  <Text color={theme.dim}>{moreLines(diff.omitted, fullscreen)}</Text>
                 </Box>
               ) : null}
             </>
@@ -462,7 +465,7 @@ export function MessageLine({ theme, message, outputMax = TOOL_OUTPUT_MAX, colum
               </Box>
               {statusBoard.map((line, j) => (
                 <Box key={j} paddingLeft={OUTPUT_INDENT}>
-                  <Text color={line.startsWith("action") ? theme.warn : theme.muted} wrap={line.startsWith("action") || isActionableToolRow(line) || isNetworkOffAdvice(line) || isOrchestrationOutcomeTool(message.tool?.name) ? "wrap" : "truncate-end"}>
+                  <Text color={line.startsWith("action") ? theme.warn : theme.muted} wrap={fullscreen || line.startsWith("action") || isActionableToolRow(line) || isNetworkOffAdvice(line) || isOrchestrationOutcomeTool(message.tool?.name) ? "wrap" : "truncate-end"}>
                     {line}
                   </Text>
                 </Box>
@@ -486,7 +489,7 @@ export function MessageLine({ theme, message, outputMax = TOOL_OUTPUT_MAX, colum
               })}
               {out!.omitted > 0 ? (
                 <Box paddingLeft={OUTPUT_INDENT}>
-                  <Text color={theme.dim}>{moreLines(out!.omitted)}</Text>
+                  <Text color={theme.dim}>{moreLines(out!.omitted, fullscreen)}</Text>
                 </Box>
               ) : null}
             </>
@@ -507,7 +510,7 @@ export function MessageLine({ theme, message, outputMax = TOOL_OUTPUT_MAX, colum
   // color washed out system notices/errors on dark themes). Layout belongs to ReceiptBlock: one
   // `<Text wrap="wrap">` here let Ink re-wrap already-aligned receipts to column 2 and cut JSON
   // mid-key (OMEGA-QA-001 / OMEGA-QA-009 / OMEGA-QA-010).
-  return <ReceiptBlock theme={theme} text={message.text} {...(columns !== undefined ? { columns } : {})} />;
+  return <ReceiptBlock theme={theme} text={message.text} {...(columns !== undefined ? { columns } : {})} {...(fullscreen ? { fullscreen: true } : {})} />;
 }
 
 // OME-74 sbqc2: the advice under "Ran and was stopped: network is off" is the next step, so it wraps between words.

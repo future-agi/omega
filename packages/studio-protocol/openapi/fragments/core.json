@@ -58,6 +58,16 @@
                 }
               }
             }
+          },
+          "409": {
+            "description": "invalid_request: other runtimes kept writing the deployment stop row while this stop retried; stop again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
           }
         }
       },

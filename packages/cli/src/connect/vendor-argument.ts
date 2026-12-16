@@ -118,6 +118,8 @@ export const LOCAL_SERVER_VENDORS: readonly ConnectVendor[] = CONNECT_VENDORS.fi
 
 /** Every other vendor: it answers only once a credential (an API key, or a subscription login) is stored or set. */
 export const API_KEY_VENDORS: readonly ConnectVendor[] = CONNECT_VENDORS.filter((vendor) => VENDOR_PROFILES[vendor].keyless !== true);
+/** Single-source count of Connect vendors that accept an API key. */
+export const API_KEY_VENDOR_COUNT = API_KEY_VENDORS.length;
 
 /**
  * The vendors that need an API key, as one comma-separated list. The login help, the full reference and the setup

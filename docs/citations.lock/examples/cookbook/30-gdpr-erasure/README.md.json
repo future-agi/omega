@@ -5,9 +5,9 @@
     "examples/cookbook/30-gdpr-erasure/README.md": {
       "packages/cli/src/memory-command.ts:2139-2145": [{ "text": "async function memoryConsolidationRollbackGet(args: string[], io: MemoryCommandIo): Promise<void> {", "sha": "f216716aa386" }],
       "packages/cli/src/memory-command.ts:707-752": [{ "text": "...(reachability !== undefined ? [reachability.message] : results.length === 0 ? memorySearchEmptyLine(args) : []) // OME-1160: an empty result says so", "sha": "0a1cba7c5637" }],
-      "packages/core/src/runtime.ts:10296-10300": [{ "text": "if (requestFailed && onFailure !== undefined) await failed();", "sha": "16cea5713e3e" }],
-      "packages/core/src/runtime.ts:9256-9284": [{ "text": "receiptCarry.harvest(messages, review.compactedMessages);", "sha": "ae1b06e8f2c6" }],
-      "packages/core/src/runtime.ts:9291-9304": [{ "text": "reason: review.decision.reason", "sha": "fd2600caab70" }],
+      "packages/core/src/runtime.ts:10300-10304": [{ "text": "if (requestFailed && onFailure !== undefined) await failed();", "sha": "16cea5713e3e" }],
+      "packages/core/src/runtime.ts:9258-9286": [{ "text": "receiptCarry.harvest(messages, review.compactedMessages);", "sha": "ae1b06e8f2c6" }],
+      "packages/core/src/runtime.ts:9293-9306": [{ "text": "reason: review.decision.reason", "sha": "fd2600caab70" }],
       "packages/memory/src/internal/tenant-erasure-check.ts:18": [{ "text": "const unverifiable: Check = async () => ({ referencesGone: false, auditContentResidual: true }), notOwned: Check = async () => ({ referencesGone: false, auditContentResidual: true, notOwned: true });", "sha": "dcc546bb2b01" }],
       "packages/memory/src/internal/tenant-erasure-check.ts:36-61": [{ "text": "export function registerTenantErasureCheck(", "sha": "1b579d7b2e5d" }],
       "packages/memory/src/memory-deletion.ts:112-117": [{ "text": "try {", "sha": "2e7a96c171ac" }],
@@ -25,15 +25,15 @@
       "packages/memory/src/mgmt/export.ts:6-8": [{ "text": "*", "sha": "a642495b4c02" }],
       "packages/memory/src/stores/memory-audit-digests.ts:85-101": [{ "text": "export function memoryErasedDigester(dataKey: Buffer | undefined): MemoryErasedDigester {", "sha": "8beb683799ec" }],
       "packages/memory/src/stores/memory-audit-erasure-copy.ts:1096-1101": [{ "text": "export function erasureCouldOwn(erased: ErasureIdentity, other: ErasureIdentity): boolean {", "sha": "344769a72a42" }],
-      "packages/memory/src/stores/memory.ts:13059-13069": [{ "text": "// The organization is a boundary above every tenant-bound scope: two organizations can reuse a workspace,", "sha": "321651fadb85" }],
-      "packages/memory/src/stores/memory.ts:17144-17146": [{ "text": "const held = new Set<string>();", "sha": "260975464aa3" }],
+      "packages/memory/src/stores/memory.ts:13423-13433": [{ "text": "// The organization is a boundary above every tenant-bound scope: two organizations can reuse a workspace,", "sha": "321651fadb85" }],
+      "packages/memory/src/stores/memory.ts:17508-17510": [{ "text": "const held = new Set<string>();", "sha": "260975464aa3" }],
       "packages/memory/src/stores/memory.ts:227-236": [{ "text": "", "sha": "512a79222038" }],
       "packages/memory/src/stores/memory.ts:276-285": [{ "text": "): Promise<MemoryRecord>;", "sha": "606f8e24163d" }],
       "packages/memory/src/stores/memory.ts:3081-3091": [{ "text": "/**", "sha": "6fd69a96272b" }],
       "packages/memory/src/stores/memory.ts:3097-3101": [{ "text": "if (!((includeLinks || op.memoryId === memoryId) && mayWrite(op) && memoryOperationHasErasureContent(op, memoryId, tombstoneAuditEntryIds) && (op.memoryId !== undefined || !op.kind.startsWith(\"snapshot.\") || snapshotWritable(op)))) {", "sha": "b86dc9dd3a65" }],
-      "packages/memory/src/stores/memory.ts:4419-4431": [{ "text": "await this.load(); if (!memoryDeleteCallMayDelete(call, this.records.get(id))) return false; // an identity-scoped call stops here alike for an absent id and another tenant's, with no lock taken", "sha": "f29d9ebe4068" }],
-      "packages/memory/src/stores/memory.ts:4422-4428": [{ "text": "}", "sha": "ba03adab099b" }],
-      "packages/memory/src/stores/memory.ts:6139-6145": [{ "text": "if (grouping.others.length > 0) lines.push(MEMORY_SESSION_OTHERS_HEADER, ...order(grouping.others).map((entry) => row(entry)));", "sha": "d6b6ba1ba9e1" }]
+      "packages/memory/src/stores/memory.ts:4783-4795": [{ "text": "await this.load(); if (!memoryDeleteCallMayDelete(call, this.records.get(id))) return false; // an identity-scoped call stops here alike for an absent id and another tenant's, with no lock taken", "sha": "f29d9ebe4068" }],
+      "packages/memory/src/stores/memory.ts:4786-4792": [{ "text": "}", "sha": "ba03adab099b" }],
+      "packages/memory/src/stores/memory.ts:6503-6509": [{ "text": "if (grouping.others.length > 0) lines.push(MEMORY_SESSION_OTHERS_HEADER, ...order(grouping.others).map((entry) => row(entry)));", "sha": "d6b6ba1ba9e1" }]
     }
   }
 }

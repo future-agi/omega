@@ -144,7 +144,7 @@ async function rejection(client: McpStdioClient): Promise<string> {
 /** The tool message the model reads in a two-turn run whose one tool call `client` answers. */
 async function modelBoundToolMessage(client: McpStdioClient): Promise<string> {
   try {
-    const [tool] = await importMcpTools(client, { trustedServer: true });
+    const [tool] = await importMcpTools(client, { trustedServer: true, namePrefix: "" });
     expect(tool?.name).toBe("read_page");
     const provider = new TwoTurnProvider();
     const runtime = new OmegaRuntime({

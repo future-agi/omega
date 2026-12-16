@@ -130,7 +130,7 @@ export function report(trace: InMemoryTraceSink) {
 
 <details><summary>Source</summary>
 
-Each `vendor:model` provider reads its vendor's key variable (`packages/core/src/models.ts:7057-7058`), and the retry wrapper makes at most three retries by default (`packages/core/src/model-retry.ts:41-46`). The router tries the routes in the policy's order, `"ordered"` by default, and records each failure as `<provider id>: <message>` before trying the next (`packages/core/src/framework.ts:4409-4436`, `packages/core/src/framework.ts:4864-4866`). Each route gets the caller's request with `metadata.modelRouter` added (`packages/core/src/framework.ts:4760-4781`). The answer carries the routing record (`packages/core/src/framework.ts:4783-4806`), and the runtime copies it onto `model.responded` (`packages/core/src/runtime.ts:5979`, `packages/core/src/runtime.ts:11026-11070`).
+Each `vendor:model` provider reads its vendor's key variable (`packages/core/src/models.ts:7057-7058`), and the retry wrapper makes at most three retries by default (`packages/core/src/model-retry.ts:41-46`). The router tries the routes in the policy's order, `"ordered"` by default, and records each failure as `<provider id>: <message>` before trying the next (`packages/core/src/framework.ts:4409-4436`, `packages/core/src/framework.ts:4864-4866`). Each route gets the caller's request with `metadata.modelRouter` added (`packages/core/src/framework.ts:4760-4781`). The answer carries the routing record (`packages/core/src/framework.ts:4783-4806`), and the runtime copies it onto `model.responded` (`packages/core/src/runtime.ts:5985`, `packages/core/src/runtime.ts:11026-11070`).
 
 </details>
 

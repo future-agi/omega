@@ -11,7 +11,7 @@
       "packages/memory/src/backends/memory-neo4j.ts:36-46": [{ "text": "* REST surface and Memgraph does not: the Query API at `POST /db/{database}/query/v2`, advertised", "sha": "dda913304197" }],
       "packages/memory/src/backends/memory-neptune-analytics.ts:129": [{ "text": "/** The default transport: `fetch` plus this package's own SigV4 signer, no AWS SDK. */", "sha": "03a07f24de0e" }],
       "packages/memory/src/backends/memory-pgvector-client.ts:1-15": [{ "text": "import { spawn } from \"node:child_process\";", "sha": "9390b8ff1de7" }],
-      "packages/memory/src/backends/memory-pgvector.ts:381-405": [{ "text": "async search(given: MemoryQuery, selection?: { readonly selector?: MemorySelector; readonly pickLimit?: number }): Promise<MemorySearchResult[]> {", "sha": "0a59dc49c734" }],
+      "packages/memory/src/backends/memory-pgvector.ts:450-474": [{ "text": "async search(given: MemoryQuery, selection?: { readonly selector?: MemorySelector; readonly pickLimit?: number }): Promise<MemorySearchResult[]> {", "sha": "0a59dc49c734" }],
       "packages/memory/src/backends/memory-pinecone.ts:395": [{ "text": "metadata: { id: record.id, scope: record.scope, seq, record: JSON.stringify(record) }", "sha": "1b8874813b2b" }],
       "packages/memory/src/backends/memory-qdrant.ts:333": [{ "text": "payload: { id: record.id, scope: record.scope, seq, record: JSON.stringify(record) }", "sha": "fc2408244e76" }],
       "packages/memory/src/backends/memory-qdrant.ts:362-380": [{ "text": "async search(given: MemoryQuery, selection?: { readonly selector?: MemorySelector; readonly pickLimit?: number }): Promise<MemorySearchResult[]> {", "sha": "f3daba298756" }],

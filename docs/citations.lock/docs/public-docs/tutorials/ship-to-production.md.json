@@ -36,7 +36,7 @@
       "packages/core/src/spend-budget.ts:272-288": [{ "text": "export function estimateSerializedInputTokensUpperBound(", "sha": "18f86daaaf65" }],
       "packages/core/src/spend-budget.ts:429-436": [{ "text": "/**", "sha": "3f91e759b6d2" }],
       "packages/core/src/spend-budget.ts:825-857": [{ "text": "const unavailable = addSpend(this.committed, this.reservedSnapshot());", "sha": "a509e3094cf4" }],
-      "packages/core/src/vertex-auth.ts:204-212": [{ "text": "const reasoningEffort = options.reasoningEffort ?? \"high\";", "sha": "2f21d0eaa357" }],
+      "packages/core/src/vertex-auth.ts:263-271": [{ "text": "const reasoningEffort = options.reasoningEffort ?? \"high\";", "sha": "2f21d0eaa357" }],
       "packages/core/src/vertex-auth.ts:30-44": [{ "text": "export function vertexGeminiProviderId(model: string, location: string, alias?: string): string {", "sha": "13712990dfd8" }],
       "packages/core/src/vertex-credentials.ts:3-36": [{ "text": "export const VERTEX_CREDENTIAL_ENV_KEYS = [", "sha": "2d714c410391" }]
     }

@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "description": "Core SDK and runtime for Omega agents.",
-  "keywords": ["omega", "agent", "agents", "ai-agents", "agent-framework", "llm", "workflows", "evals", "governance", "sandbox"],
+  "keywords": ["omega", "agent", "agents", "ai-agents", "agent-framework", "llm", "workflows", "evals", "governance", "sandbox", "future-agi", "agent-harness", "agent-runtime", "mcp", "sdk", "typescript"],
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",

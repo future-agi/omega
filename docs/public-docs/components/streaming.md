@@ -105,7 +105,7 @@ The first model call streams only a tool call: its arguments as `tool_call_delta
 
 <details><summary>Source</summary>
 
-With a stream callback, an output-stage check holds provider events; an active final-answer verifier also holds them unless provisional verifier streaming is enabled for a run with no recorded mutating tool evidence (`packages/core/src/runtime.ts:5573-5579`, `packages/core/src/runtime.ts:11637-11644`). Without an output hold, that verifier opt-in captures a provisional draft rather than keeping every event private (`packages/core/src/runtime.ts:5580-5581`). Selected held terminal text is released after output checks and answer qualification (`packages/core/src/runtime.ts:9181-9219`, `packages/core/src/runtime.ts:9305-9322`).
+With a stream callback, an output-stage check holds provider events; an active final-answer verifier also holds them unless provisional verifier streaming is enabled for a run with no recorded mutating tool evidence (`packages/core/src/runtime.ts:5578-5584`, `packages/core/src/runtime.ts:11637-11644`). Without an output hold, that verifier opt-in captures a provisional draft rather than keeping every event private (`packages/core/src/runtime.ts:5585-5586`). Selected held terminal text is released after output checks and answer qualification (`packages/core/src/runtime.ts:9187-9225`, `packages/core/src/runtime.ts:9311-9328`).
 
 </details>
 
@@ -271,7 +271,7 @@ export async function main(events: AsyncIterable<ModelStreamEvent>, maxDeltas: n
 
 <details><summary>Source</summary>
 
-Hold selection, provisional context, retraction and resume: `packages/core/src/runtime.ts:5573-5605`. Middleware and terminal selection: `packages/core/src/runtime.ts:5925-5944`, `packages/core/src/runtime.ts:5965-5966`. Output checks, qualification and release: `packages/core/src/runtime.ts:9181-9219`, `packages/core/src/runtime.ts:9305-9322`. Projection and output-stage selection: `packages/core/src/runtime-stream-hold.ts:14-98`. Transport modes: `packages/core/src/runtime.ts:1761-1768`. Verifier opt-out: `packages/core/src/runtime.ts:1498-1508`, `packages/core/src/runtime.ts:4130-4137`. The callback type and its context: `packages/core/src/runtime.ts:1083-1108`, `packages/core/src/types.ts:1673-1716`. Handoff hops: `packages/core/src/framework.ts:645-651`, `packages/core/src/framework.ts:1909-1913`. The event type: `packages/core/src/types.ts:764-802`. `collectModelStream`: `packages/core/src/streaming.ts:26-38`, `packages/core/src/streaming.ts:243-357`.
+Hold selection, provisional context, retraction and resume: `packages/core/src/runtime.ts:5578-5610`. Middleware and terminal selection: `packages/core/src/runtime.ts:5931-5950`, `packages/core/src/runtime.ts:5971-5972`. Output checks, qualification and release: `packages/core/src/runtime.ts:9187-9225`, `packages/core/src/runtime.ts:9311-9328`. Projection and output-stage selection: `packages/core/src/runtime-stream-hold.ts:14-98`. Transport modes: `packages/core/src/runtime.ts:1761-1768`. Verifier opt-out: `packages/core/src/runtime.ts:1498-1508`, `packages/core/src/runtime.ts:4135-4142`. The callback type and its context: `packages/core/src/runtime.ts:1083-1108`, `packages/core/src/types.ts:1673-1716`. Handoff hops: `packages/core/src/framework.ts:645-651`, `packages/core/src/framework.ts:1909-1913`. The event type: `packages/core/src/types.ts:764-802`. `collectModelStream`: `packages/core/src/streaming.ts:26-38`, `packages/core/src/streaming.ts:243-357`.
 
 </details>
 
@@ -526,7 +526,7 @@ The test reads the stream over a real socket: two `delta` events, then `done` wi
 
 <details><summary>Source</summary>
 
-The run's signal is selected at `packages/core/src/runtime.ts:2819-2820` and attached to the model request at `packages/core/src/runtime.ts:5252`. Stream iteration checks cancellation at `packages/core/src/streaming.ts:66-81`. The HTTP providers combine the signal with their own idle limit and wall clock: `packages/core/src/model-call-deadline.ts:74-324`.
+The run's signal is selected at `packages/core/src/runtime.ts:2819-2820` and attached to the model request at `packages/core/src/runtime.ts:5257`. Stream iteration checks cancellation at `packages/core/src/streaming.ts:66-81`. The HTTP providers combine the signal with their own idle limit and wall clock: `packages/core/src/model-call-deadline.ts:74-324`.
 
 </details>
 

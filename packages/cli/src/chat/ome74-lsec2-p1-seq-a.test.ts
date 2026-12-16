@@ -90,7 +90,7 @@ it("shows a lane card only after the live /plan step gate has taken its answer",
     await expect(lane).resolves.toBe(true);
     (await lines.nextSubmission())("/exit");
     await expect(chat).resolves.toBe(0);
-    expect(output.join("")).toContain("0 ran · 1 skipped");
+    expect(output.join("")).toContain("0 verified · 0 unverified · 0 failed · 1 skipped");
     expect(runStep).not.toHaveBeenCalled();
   } finally {
     lines.close();

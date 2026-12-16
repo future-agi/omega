@@ -3184,7 +3184,7 @@ export class OmegaRuntime {
       throw error;
     }
     let sandboxForCleanup: Sandbox | undefined; const runShellJobs = createRunShellJobs({ onEvent: (kind, data) => this.trace.record(traceEvent(traceId, runId, kind as string as TraceEvent["kind"], data)) }); // this run's background shell jobs, reaped in `finally`; their two event kinds are plain strings outside `TraceEventKind`
-    let unsubscribeSpendLedger: (() => void) | undefined;
+    let unsubscribeSpendLedger: (() => void) | undefined; let unsubscribeRunMemoryWrites: (() => void) | undefined;
     let executedVerifierSandbox: Sandbox | undefined;
     let primaryFailed = false;
     let primaryFailureStage: RuntimePrimaryFailureStage | undefined;
@@ -3938,6 +3938,8 @@ export class OmegaRuntime {
       };
       const learningItems: LearningItem[] = [];
       const memoriesWritten: MemoryRecord[] = [];
+      const runStoreWrites: MemoryRecord[] = [];
+      unsubscribeRunMemoryWrites = subscribeMemoryStoreWriteListener(this.memory, (rec) => { runStoreWrites.push(rec); });
       const contextRotSignals: OmegaContextRotSignal[] = [];
       const reliabilitySignals: OmegaReliabilitySignal[] = [];
       // Both selector setup calls consult the agent’s retrieval flags. When retrieval isn't own data,
@@ -9607,7 +9609,8 @@ export class OmegaRuntime {
           : runStartedAtMs;
         if ((this.conversationFactWriter !== undefined || this.conversationProvenance) && producedAtMs !== undefined) {
           try {
-            const prior = (await this.memory.list(candidate.scope, { identity: candidate })).filter((r) => sameTenancy(r, candidate));
+            const boundedPrior = await findLiveMemoryRecordsIfSupported(this.memory, { scope: candidate.scope, sessionId, identity: candidate });
+            const prior = (boundedPrior ?? await this.memory.list(candidate.scope, { identity: candidate })).filter((r) => sameTenancy(r, candidate));
             let nextIndex = this.conversationFactWriter !== undefined ? this.conversationTurnIndex : this.provenanceTurn?.sessionId === sessionId ? this.provenanceTurn.next : 0; // OME-1346: without a fact writer the index is per session
             for (const raw of prior) {
               const source = conversationSource(raw);
@@ -9629,7 +9632,7 @@ export class OmegaRuntime {
         // An automatic write the screen refuses is skipped (traced), never failing a completed run.
         let record: Omit<MemoryRecord, "id" | "createdAt" | "updatedAt">;
         try {
-          record = (await this.screenMemoryWrite(candidate, traceId, runId)).record; if (this.conversationFactWriter === undefined && await automaticConversationWriteHeld(this.memory, record, sessionId, role === "user" ? runStartedAtMs : undefined)) return; if (role === "user" && RUNTIME_STANDING_DIRECTIVES.get(this)?.tag === true && standingDirectiveTurnAdmitted(inputAuthoredByOwner, context, injectionParent)) { const screened = record; record = await markStandingDirective(screened, async () => (await this.memory.list(screened.scope, { identity: screened })).filter((r) => sameTenancy(r, screened))); } // OME-1349: the screened user turn only; OME-1134: no second live record of the same text for this session (see the helper at the end of this file); a runtime with a conversation fact writer keeps every turn as its source
+          record = (await this.screenMemoryWrite(candidate, traceId, runId)).record; if (this.conversationFactWriter === undefined && await automaticConversationWriteHeld(this.memory, record, sessionId, role === "user" ? runStartedAtMs : undefined, runStoreWrites.length > 0 ? runStoreWrites : memoriesWritten)) return; if (role === "user" && RUNTIME_STANDING_DIRECTIVES.get(this)?.tag === true && standingDirectiveTurnAdmitted(inputAuthoredByOwner, context, injectionParent)) { const screened = record; record = await markStandingDirective(screened, async () => (await this.memory.list(screened.scope, { identity: screened })).filter((r) => sameTenancy(r, screened))); } // OME-1349: the screened user turn only; OME-1134: no second live record of the same text for this session (see the helper at the end of this file); a runtime with a conversation fact writer keeps every turn as its source
         } catch {
           return;
         }
@@ -9850,6 +9853,7 @@ export class OmegaRuntime {
       discardInputTrace();
       pendingInputPublications.length = 0;
       if (parallelInputState.pending) parallelInputAbort?.abort(primaryFailureError ?? new Error("Runtime run ended.")); await runShellJobs.reap(); // every background job and left-behind process group ends with the run, before the sandbox is disposed
+      unsubscribeRunMemoryWrites?.();
       try { unsubscribeSpendLedger?.();
       let cleanupFailureKind: "executed_verifier" | "primary" | undefined;
       // A remote machine the runtime built itself from the spec (no sandboxFactory) is the runtime's to delete.
@@ -11505,21 +11509,55 @@ async function applyMemoryWriteGate(
   // store organizations reuse the ids below the org, so of those only `global` records and the ones naming the candidate's
   // orgId (a non-empty string) count: a candidate naming none is reviewed against `global` records alone.
   const multiTenant = resolveMemoryTenancy((store as { readonly tenancy?: unknown }).tenancy) === "multi-tenant"; // the one boundary, read once, before the store is read: a value but undefined, "single-org" or "multi-tenant" throws its TypeError
-  const all = await store.list(undefined, { allTenants: true });
   const orgId = ownField(candidate, "orgId"); // the candidate's own ids only (P-POLL PP-48): an inherited id reviews another tenant's records
-  const existing = filterMemoryRecordsForScopeIdentity(all, {
+  const candidateIdentity: Parameters<typeof filterMemoryRecordsForScopeIdentity>[1] = {
     ...(ownField(candidate, "ownerId") !== undefined ? { ownerId: ownField(candidate, "ownerId")! } : {}),
     ...(orgId !== undefined ? { orgId } : {}),
     ...(ownField(candidate, "workspaceId") !== undefined ? { workspaceId: ownField(candidate, "workspaceId")! } : {}),
     ...(ownField(candidate, "agentId") !== undefined ? { agentId: ownField(candidate, "agentId")! } : {}),
     ...(ownField(candidate, "sessionId") !== undefined ? { sessionId: ownField(candidate, "sessionId")! } : {})
-  }).filter((record) => !multiTenant || record.scope === "global" || (typeof orgId === "string" && orgId !== "" && ownField(record, "orgId") === orgId));
+  };
+  // A candidate naming no owner, workspace, org, agent or session id sees only `global` records, so only those are read;
+  // otherwise the store narrows by the candidate's scope bindings (findLive), never reading every record.
+  const namesNoBinding = (["ownerId", "orgId", "workspaceId", "agentId", "sessionId"] as const).every((field) => ownField(candidateIdentity, field) === undefined);
+  const scopedRows = multiTenant && (typeof orgId !== "string" || orgId === "")
+    ? (await findLiveMemoryRecordsIfSupported(store, { scope: "global", allTenants: true })) ?? await store.list("global", { allTenants: true })
+    : namesNoBinding
+      ? (await findLiveMemoryRecordsIfSupported(store, { scope: "global", identity: candidateIdentity })) ?? await store.list("global", { identity: candidateIdentity })
+      : (await findLiveMemoryRecordsIfSupported(store, { identity: candidateIdentity })) ?? await store.list(undefined, { identity: candidateIdentity });
+  const existing = filterMemoryRecordsForScopeIdentity(scopedRows, candidateIdentity).filter(
+    (record) => !multiTenant || record.scope === "global" || (typeof orgId === "string" && orgId !== "" && ownField(record, "orgId") === orgId)
+  );
   const visibleIds = new Set(existing.map((record) => record.id));
-  const hiddenIds = new Set(all.filter((record) => !visibleIds.has(record.id)).map((record) => record.id));
 
   // Links are only available on MemoryConnector; fall back to [] for plain MemoryStore. A link that touches a
-  // hidden record belongs (at least partly) to another tenant and is left out of this review.
-  const links = (isMemoryConnector(store) ? await store.listLinks() : []).filter(
+  // hidden record (existing in the store but outside visibleIds) belongs to another tenant/scope and is excluded;
+  // a link pointing to a missing/dangling record is kept so allowMissingEndpoints can enforce or permit it.
+  const rawLinks = isMemoryConnector(store) ? await store.listLinks() : [];
+  const unknownEndpointIds: string[] = [];
+  const unknownEndpointSet = new Set<string>();
+  for (const link of rawLinks) {
+    if (!visibleIds.has(link.sourceId) && !unknownEndpointSet.has(link.sourceId)) {
+      unknownEndpointSet.add(link.sourceId);
+      unknownEndpointIds.push(link.sourceId);
+    }
+    if (!visibleIds.has(link.targetId) && !unknownEndpointSet.has(link.targetId)) {
+      unknownEndpointSet.add(link.targetId);
+      unknownEndpointIds.push(link.targetId);
+    }
+  }
+  const hiddenIds = new Set<string>();
+  if (unknownEndpointIds.length > 0) {
+    const foundUnknown = await findLiveMemoryRecordsIfSupported(store, { ids: unknownEndpointIds, allTenants: true });
+    if (foundUnknown !== undefined) {
+      for (const rec of foundUnknown) hiddenIds.add(rec.id);
+    } else {
+      for (const rec of await store.list(undefined, { allTenants: true })) {
+        if (!visibleIds.has(rec.id)) hiddenIds.add(rec.id);
+      }
+    }
+  }
+  const links = rawLinks.filter(
     (link) => !hiddenIds.has(link.sourceId) && !hiddenIds.has(link.targetId)
   );
 
@@ -12489,27 +12527,89 @@ function automaticWriteNamesUser(userId: unknown): userId is string {
  * with content equal to the turn's text after trimming. A store whose `list` throws holds no copy, and the write goes ahead.
  * The caller skips this check on a runtime with a conversation fact writer: there each turn record is the numbered source its facts derive from.
  */
-async function automaticConversationWriteHeld(memory: MemoryStore, record: Omit<MemoryRecord, "id" | "createdAt" | "updatedAt">, sessionId: string, sameRunSinceMs: number | undefined): Promise<boolean> {
+const RUNTIME_MEMORY_FIND_LIVE_SYMBOL = Symbol.for("omega.memory.findLive");
+const RUNTIME_MEMORY_WRITE_LISTENERS_SYMBOL = Symbol.for("omega.memory.writeListeners");
+
+function subscribeMemoryStoreWriteListener(memory: MemoryStore, listener: (record: MemoryRecord) => void): () => void {
+  const host = memory as unknown as Record<symbol, Set<(rec: MemoryRecord) => void> | undefined>;
+  let set = host[RUNTIME_MEMORY_WRITE_LISTENERS_SYMBOL];
+  if (set === undefined) {
+    set = new Set();
+    try {
+      Object.defineProperty(memory, RUNTIME_MEMORY_WRITE_LISTENERS_SYMBOL, { value: set, enumerable: false, configurable: true });
+    } catch {
+      return () => {};
+    }
+  }
+  set.add(listener);
+  return () => {
+    set?.delete(listener);
+  };
+}
+
+async function findLiveMemoryRecordsIfSupported(
+  memory: MemoryStore,
+  query: {
+    readonly scope?: MemoryScope;
+    readonly sessionId?: string;
+    readonly content?: string;
+    readonly hasSessionDigest?: boolean;
+    readonly ids?: readonly string[];
+    readonly identity?: Parameters<typeof filterMemoryRecordsForScopeIdentity>[1];
+    readonly allTenants?: boolean;
+    readonly limit?: number;
+  }
+): Promise<readonly MemoryRecord[] | undefined> {
+  const fn = (memory as unknown as Record<symbol, unknown>)[RUNTIME_MEMORY_FIND_LIVE_SYMBOL];
+  if (typeof fn !== "function") return undefined;
+  return await (fn as (q: typeof query) => Promise<readonly MemoryRecord[]>).call(memory, query);
+}
+
+async function automaticConversationWriteHeld(
+  memory: MemoryStore,
+  record: Omit<MemoryRecord, "id" | "createdAt" | "updatedAt">,
+  sessionId: string,
+  sameRunSinceMs: number | undefined,
+  runWrites: readonly MemoryRecord[] = []
+): Promise<boolean> {
   const content: unknown = record.content;
   if (typeof content !== "string") return false;
-  let live: readonly MemoryRecord[];
-  try {
-    live = await memory.list(sameRunSinceMs === undefined ? record.scope : undefined, { identity: record });
-  } catch {
-    return false;
-  }
   const readAtMs = new Date().getTime(), trimmed = content.trim();
   const sessionOf = (held: MemoryRecord): unknown => ownField(held, "sessionId") ?? ownField(ownField(held, "metadata") ?? {}, "sessionId");
   const expired = (held: MemoryRecord): boolean => { const at: unknown = ownField(ownField(held, "metadata") ?? {}, "expiresAt"); return typeof at === "string" && Date.parse(at) <= readAtMs; };
-  return live.some((held) => {
-    if (typeof held.content !== "string" || sessionOf(held) !== sessionId || expired(held)) return false;
-    if (held.scope === record.scope && sameTenancy(held, record) && held.content === content) return true;
-    if (sameRunSinceMs === undefined || trimmed.length === 0 || held.content.trim() !== trimmed) return false;
-    const createdMs = Date.parse(held.createdAt), heldOwner = ownField(held, "ownerId");
-    return Number.isFinite(createdMs) && createdMs >= sameRunSinceMs &&
-      (["workspaceId", "orgId", "agentId"] as const).every((field) => ownField(held, field) === ownField(record, field)) &&
-      (heldOwner === undefined || heldOwner === ownField(record, "ownerId"));
-  });
+
+  // (a) Check records written earlier in this same run (including direct tool writes like chat remember).
+  if (sameRunSinceMs !== undefined && trimmed.length > 0 && runWrites.length > 0) {
+    const matchedInRun = runWrites.some((held) => {
+      if (typeof held.content !== "string" || sessionOf(held) !== sessionId || expired(held)) return false;
+      if (held.scope === record.scope && sameTenancy(held, record) && held.content === content) return true;
+      if (held.content.trim() !== trimmed) return false;
+      const createdMs = Date.parse(held.createdAt), heldOwner = ownField(held, "ownerId");
+      return Number.isFinite(createdMs) && createdMs >= sameRunSinceMs &&
+        (["workspaceId", "orgId", "agentId"] as const).every((field) => ownField(held, field) === ownField(record, field)) &&
+        (heldOwner === undefined || heldOwner === ownField(record, "ownerId"));
+    });
+    if (matchedInRun) return true;
+  }
+
+  // (b) Bounded store lookup for a byte-identical copy in the same session and scope (never full memory.list).
+  let live: readonly MemoryRecord[] | undefined;
+  try {
+    live = await findLiveMemoryRecordsIfSupported(memory, {
+      scope: record.scope,
+      sessionId,
+      content,
+      identity: record,
+      limit: 16
+    });
+  } catch {
+    return false;
+  }
+  if (live === undefined || live.length === 0) return false;
+  return live.some((held) =>
+    typeof held.content === "string" && sessionOf(held) === sessionId && !expired(held) &&
+    held.scope === record.scope && sameTenancy(held, record) && held.content === content
+  );
 }
 
 /** A JSON copy of a subagent model selection, for the run output and the run.started trace. */

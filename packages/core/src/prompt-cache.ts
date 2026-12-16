@@ -148,3 +148,35 @@ export async function promptCacheHttpError(providerId: string, response: Respons
  * cached prefix up to it is read and only the rewritten tail is written.
  */
 export const OMEGA_STABLE_CACHE_BREAKPOINT_KEY = "omegaStableCacheBreakpoint";
+
+
+/**
+ * Endpoints whose OpenAI-compatible chat/completions translation layer rejects `prompt_cache_key`
+ * (Google Gemini API and Vertex AI Gemini OpenAPI).
+ */
+export function isGoogleGeminiOpenAiCompatibleUrl(url: string): boolean {
+  const parsed = URL.parse(url);
+  if (parsed === null) return false;
+  const host = parsed.hostname.toLowerCase();
+  return (
+    host === "generativelanguage.googleapis.com" ||
+    host.endsWith(".generativelanguage.googleapis.com") ||
+    host === "aiplatform.googleapis.com" ||
+    host.endsWith("-aiplatform.googleapis.com") ||
+    host.endsWith(".aiplatform.googleapis.com")
+  );
+}
+
+/**
+ * Omit `prompt_cache_key` on Chat Completions endpoints known or learned to reject the field
+ * (Google Gemini / Vertex OpenAPI), while preserving sticky `prompt_cache_key` on OpenAI,
+ * OpenRouter, gateways, and compatible backends.
+ */
+export function chatCompletionsPromptCacheKeyField(
+  postUrl: string,
+  request: ModelRequest,
+  promptCacheKeyUnsupported = false
+): JsonObject {
+  if (promptCacheKeyUnsupported || isGoogleGeminiOpenAiCompatibleUrl(postUrl)) return {};
+  return promptCacheKeyField(request);
+}

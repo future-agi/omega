@@ -180,6 +180,8 @@ describe("round 8 item 6: escaped control characters at depths 1 to 3", () => {
   const separators = ["=", ": ", " ", " -> ", " => ", " is ", ">"];
   // The C0 controls except VT (decoded to a space as before): the 31 characters 0x00-0x1f without 0x0b.
   const controls = Array.from({ length: 32 }, (_unused, code) => code).filter((code) => code !== 0x0b).map((code) => String.fromCharCode(code));
+  // 10,416 records, up to four redactions each: about 20 s alone and 70 s on four shared cores, as in CI, against the
+  // package's 30 s. round 14 times the same grid at 120 s and bounds its regular-expression calls (page-logs-r14.test.ts).
   it("the grid: every record that redacts as written redacts at depths 1 to 3 as well", () => {
     const failures: string[] = [];
     let rows = 0;
@@ -202,7 +204,7 @@ describe("round 8 item 6: escaped control characters at depths 1 to 3", () => {
     process.stdout.write(`round 8 control grid: ${rows} rows, ${redactedAsWritten} redact as written, ${failures.length} leak at depth 1-3\n`);
     expect(redactedAsWritten).toBeGreaterThan(rows / 2);
     expect(failures.slice(0, 10)).toEqual([]);
-  });
+  }, 120_000);
   const forms = ["token\\u001b[0m: QZ9", "password\\u001b[0m QZ9", "token\\u0000=QZ9 tail", "token\\u0007=QZ9", "\\fpass=QZ9", "\\bpw=QZ9", "\\fBearer QZ9", "\\bBasic QZ9", "x\\bpw=QZ9 tail", "x\\fsid: QZ9"];
   for (const record of forms) {
     it(`redacts the escaped form ${JSON.stringify(record)}`, () => {

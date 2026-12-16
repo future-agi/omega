@@ -15,7 +15,7 @@
       "packages/core/src/models.ts:1599": [{ "text": "...chatCompletionsSampling(request),", "sha": "1de82240921e" }],
       "packages/core/src/models.ts:8006-8026": [{ "text": "role: \"assistant\",", "sha": "580fbf54d8f4" }],
       "packages/core/src/models.ts:932-943": [{ "text": "/**", "sha": "370ad267906f" }],
-      "packages/core/src/runtime.ts:5239-5245": [{ "text": ": thinkingOnlyReaskWasTruncatedThisTurn", "sha": "0648eb21f759" }]
+      "packages/core/src/runtime.ts:5241-5247": [{ "text": ": thinkingOnlyReaskWasTruncatedThisTurn", "sha": "0648eb21f759" }]
     }
   }
 }

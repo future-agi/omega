@@ -144,7 +144,7 @@ jobs:
       contents: read
       actions: read
       packages: write
-    timeout-minutes: 120
+    timeout-minutes: 240 # a new major waits up to 120 for its commit's required CI, then the build and push
     steps:
       - name: Check out the tag
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -161,6 +161,16 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: node scripts/ci/publish/verify-approval.mjs --environment ghcr-publish
+
+      # A tag that opens a new major (vN.0.0) waits up to 120 minutes for its commit's required CI (a tag
+      # is often pushed with its commit), then refuses unless it is green. Any other tag only reports that
+      # CI as warnings and goes on, so a 1.x release keeps publishing.
+      - name: Check the release commit's required CI (a new major needs it green)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_SHA: ${{ github.sha }}
+          REF_NAME: ${{ github.ref_name }}
+        run: node scripts/ci/publish/verify-green-checks.mjs --sha "$SOURCE_SHA" --version "${REF_NAME#v}" --wait-minutes 120
 
       # QEMU for the arm64 build's RUN steps: tonistiigi/binfmt qemu-v9.2.2, pinned by digest
       # (the same image scripts/release/runtime-image.mjs pins).

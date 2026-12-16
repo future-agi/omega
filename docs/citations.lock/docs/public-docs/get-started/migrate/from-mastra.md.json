@@ -26,9 +26,9 @@
       "packages/core/src/runtime-tool-forge.ts:125-144": [{ "text": "/**", "sha": "1107b10048ca" }],
       "packages/core/src/runtime-tool-forge.ts:599-654": [{ "text": "export function makeTestExecutingValidator(): SandboxToolValidator {", "sha": "be0d2bd9cb91" }],
       "packages/core/src/runtime.ts:2113-2121": [{ "text": "readonly contextManager?: RuntimeContextManager;", "sha": "98af6a4968ee" }],
-      "packages/core/src/runtime.ts:3960-3974": [{ "text": "const messages: Message[] = pendingToolTurn === undefined", "sha": "afab5d6d9592" }],
-      "packages/core/src/runtime.ts:8514-8523": [{ "text": "});", "sha": "ed0951ab80fd" }],
-      "packages/core/src/runtime.ts:9185-9223": [{ "text": "lastAction: (responseToolCalls(response, capturedResponseHandoffs) ?? []).map((call) => call.name).join(\", \") || \"model response\",", "sha": "a631f957f97e" }],
+      "packages/core/src/runtime.ts:3962-3976": [{ "text": "const messages: Message[] = pendingToolTurn === undefined", "sha": "afab5d6d9592" }],
+      "packages/core/src/runtime.ts:8516-8525": [{ "text": "});", "sha": "ed0951ab80fd" }],
+      "packages/core/src/runtime.ts:9187-9225": [{ "text": "lastAction: (responseToolCalls(response, capturedResponseHandoffs) ?? []).map((call) => call.name).join(\", \") || \"model response\",", "sha": "a631f957f97e" }],
       "packages/core/src/society-mesh-bus.ts:154-270": [{ "text": "export function createSocietyMeshBus(input: {", "sha": "88b6ea8561c7" }],
       "packages/core/src/society-runtime.ts:1959-1968": [{ "text": "/**", "sha": "1db537fdb944" }],
       "packages/core/src/society-runtime.ts:2806-2810": [{ "text": "for (const provider of providers) {", "sha": "3c3b3e785382" }],
@@ -59,12 +59,12 @@
       "packages/core/src/workflow-validation.ts:474-476": [{ "text": "// Every cycle must go through a loop edge that declares how it ends (workflow-loop-validation.ts).", "sha": "22895db17ae9" }],
       "packages/core/src/workflow.ts:997-1013": [{ "text": "/**", "sha": "3156edc39a9b" }],
       "packages/memory/src/backends/memory-neo4j.ts:336": [{ "text": "return searchAdmittedMemory(records, admitted, query, {", "sha": "61683c84b5b2" }],
-      "packages/memory/src/backends/memory-pgvector.ts:397": [{ "text": "return searchAdmittedMemory(records, admitted, query, {", "sha": "61683c84b5b2" }],
+      "packages/memory/src/backends/memory-pgvector.ts:466": [{ "text": "return searchAdmittedMemory(records, admitted, query, {", "sha": "61683c84b5b2" }],
       "packages/memory/src/backends/memory-qdrant.ts:372": [{ "text": "return searchAdmittedMemory(records, admitted, query, {", "sha": "61683c84b5b2" }],
-      "packages/memory/src/stores/memory.ts:11667-11699": [{ "text": "policy = Object.defineProperties(Object.create(Object.getPrototypeOf(policy)), descriptors) as MemoryRetrievalPolicy;", "sha": "7485632bb520" }],
-      "packages/memory/src/stores/memory.ts:11957-11960": [{ "text": "// `mode: \"exact\"` is excluded on the same rule `termSpecificity` states: literal lookup stays", "sha": "665c2f0f4931" }],
-      "packages/memory/src/stores/memory.ts:12760-12762": [{ "text": "* ({@link matchesScopedIdentity}); the remaining gates are ordinary query filters.", "sha": "d49659311b82" }],
-      "packages/memory/src/stores/memory.ts:12795-12801": [{ "text": "// Quarantine gate. Unlike `expired` (the record is junk) and the temporal gate", "sha": "79254c394ec5" }]
+      "packages/memory/src/stores/memory.ts:12031-12063": [{ "text": "policy = Object.defineProperties(Object.create(Object.getPrototypeOf(policy)), descriptors) as MemoryRetrievalPolicy;", "sha": "7485632bb520" }],
+      "packages/memory/src/stores/memory.ts:12321-12324": [{ "text": "// `mode: \"exact\"` is excluded on the same rule `termSpecificity` states: literal lookup stays", "sha": "665c2f0f4931" }],
+      "packages/memory/src/stores/memory.ts:13124-13126": [{ "text": "* ({@link matchesScopedIdentity}); the remaining gates are ordinary query filters.", "sha": "d49659311b82" }],
+      "packages/memory/src/stores/memory.ts:13159-13165": [{ "text": "// Quarantine gate. Unlike `expired` (the record is junk) and the temporal gate", "sha": "79254c394ec5" }]
     }
   }
 }

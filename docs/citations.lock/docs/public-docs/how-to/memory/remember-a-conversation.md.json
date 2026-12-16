@@ -11,7 +11,7 @@
       "packages/core/src/framework.ts:2964-2970": [{ "text": "// provider from the model string (the provider id IS the model string, so it routes correctly).", "sha": "6d2675c19540" }],
       "packages/core/src/runtime.ts:2362": [{ "text": "readonly syscallPrincipal: OmegaPrincipal | undefined;", "sha": "2961572c4e62" }],
       "packages/core/src/runtime.ts:2751": [{ "text": "...(subagentModel === undefined ? {} : { subagentModel: subagentModelJson(subagentModel) })", "sha": "e97f44f9a67d" }],
-      "packages/core/src/runtime.ts:9290-9339": [{ "text": "}", "sha": "062e5467b22d" }],
+      "packages/core/src/runtime.ts:9292-9341": [{ "text": "}", "sha": "062e5467b22d" }],
       "packages/memory/src/stores/memory.ts:13004-13015": [{ "text": "", "sha": "b3f1dd29c09b" }],
       "packages/memory/src/stores/memory.ts:13051-13061": [{ "text": "// The organization is a boundary above every tenant-bound scope: two organizations can reuse a workspace,", "sha": "321651fadb85" }, { "text": "// The organization is a boundary above every tenant-bound scope: two organizations can reuse a workspace,", "sha": "321651fadb85" }],
       "packages/memory/src/stores/memory.ts:4051-4055": [{ "text": "*/", "sha": "c83de44cf775" }],

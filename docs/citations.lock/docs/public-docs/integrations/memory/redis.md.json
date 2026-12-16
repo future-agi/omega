@@ -5,7 +5,7 @@
     "docs/public-docs/integrations/memory/redis.md": {
       "packages/core/src/contexts.ts:241-253": [{ "text": "let recallError: string | undefined;", "sha": "d032d091b19e" }],
       "packages/core/src/runtime.ts:10251": [{ "text": "try { generated = withGatewayErrorResendRun(context, () => withGenerateResendTrace((resend) => trace.record(traceEvent(context.traceId, context.runId, \"model.generate.resent\", { turn, model: providerRequest.agent.model, ...resend })), () => provider.generate(approvedRequest))); }", "sha": "83638b6421fb" }],
-      "packages/core/src/runtime.ts:9255-9303": [{ "text": "// The anchor and summary are not the context-overflow guard's to cut; the turns kept stay the run's own.", "sha": "46ef35a0539a" }],
+      "packages/core/src/runtime.ts:9257-9305": [{ "text": "// The anchor and summary are not the context-overflow guard's to cut; the turns kept stay the run's own.", "sha": "46ef35a0539a" }],
       "packages/memory/src/backends/memory-redis-client.ts:264-340": [{ "text": "const connect = (): Promise<Socket> => {", "sha": "6552818059f6" }],
       "packages/memory/src/backends/memory-redis-client.ts:28-31": [{ "text": "* What this deliberately is NOT: RESP3, pub/sub, cluster redirects, reconnection. A dropped", "sha": "86de5d96de60" }],
       "packages/memory/src/backends/memory-redis-client.ts:34-41": [{ "text": "/** What a Redis reply parses to. Error replies REJECT the command's promise; they never appear here. */", "sha": "e56aa674fcb8" }],

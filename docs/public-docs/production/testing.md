@@ -366,7 +366,7 @@ A failed tool result does not end the run: the model reads the error and decides
 
 <details><summary>Source</summary>
 
-The script behind the table: [`examples/docs/production/testing/test-values.ts`](../../../examples/docs/production/testing/test-values.ts), pinned by its test. Input validation: `packages/core/src/tools.ts:631-654`. The allowlist refusal: `packages/core/src/runtime.ts:7012`. A tool error becomes a failed result: `packages/core/src/tools.ts:941-971`.
+The script behind the table: [`examples/docs/production/testing/test-values.ts`](../../../examples/docs/production/testing/test-values.ts), pinned by its test. Input validation: `packages/core/src/tools.ts:631-654`. The allowlist refusal: `packages/core/src/runtime.ts:7018`. A tool error becomes a failed result: `packages/core/src/tools.ts:941-971`.
 
 </details>
 

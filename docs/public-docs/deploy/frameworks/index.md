@@ -5,23 +5,24 @@ Use this page to check what each adapter runs. The LangGraph.js deploy path uses
 
 ## Frameworks
 
-| Framework | Verification status | State tier | Verified scope |
-| --- | --- | --- | --- |
-| Google ADK | Runtime-child verified | `native` | Entry readiness and health; session restoration after a runtime-child restart with a separate-thread control; streamed text and tool steps. |
-| Claude Agent SDK | Runtime-child verified | `native` | Readiness and streamed output, thread context kept after a runtime-child restart without injected bridge history, and thread isolation; checked with a model stand-in in a network-isolated, non-root container. |
-| OpenAI Agents | Runtime-child verified | `native` | Packaged-child readiness and health; SDK SQLite session restoration after a child restart without injected history; streamed text and updates followed by a final result. |
-| CrewAI | In progress | Not established | Restores saved Flow state in our runtime check. Conversation memory isn't covered, and running with network access turned off isn't verified. |
-| Pydantic AI | Runtime-child verified | `save` (caller-mediated) | Packaged-child discovery and final output; conversation restoration after a runtime-child restart when the caller returns the prior SDK message-history save. Final-only output; streaming was not checked. |
-| AutoGen | Runtime-child verified | `save` (caller-mediated) | Readiness and authenticated health, restoration after a child restart with the caller returning native saved state, and streamed text followed by a final result. AgentChat 0.7.5 quickstart definition tested with its invocation line omitted; subclass class-loss is rejected. |
-| [LangGraph.js](langgraph-js.md) | Live Docker fixture; separate Node process and simulated HTTP tests | Checkpoints on configured threads; caller-supplied history for discovery | Builds and reaches health; returns channel values for a stateless run and two thread runs; deploys staging and production. Checkpoint recovery after a child restart is tested outside Docker. |
-| LangGraph Python | Runtime-child verified | `native` | `AsyncSqliteSaver` checkpoint state restored after a runtime-child restart, with threads isolated. |
-| Strands | Runtime-child verified | `native` | Authenticated describe and a successful run, SDK snapshot restoration after a real child restart, and text frames followed by a final result. No separate health check was asserted; startup-call and disconnect caveats apply below. |
+| Framework | Verification status | State tier | Deployment-verified (live) | Verified scope |
+| --- | --- | --- | --- | --- |
+| Google ADK | Runtime-child verified | `native` | Not yet | Entry readiness and health; session restoration after a runtime-child restart with a separate-thread control; streamed text and tool steps. |
+| Claude Agent SDK | Runtime-child verified | `native` | Not yet | Readiness and streamed output, thread context kept after a runtime-child restart without injected bridge history, and thread isolation; checked with a model stand-in in a network-isolated, non-root container. |
+| OpenAI Agents | Runtime-child verified | `native` | Not yet | Packaged-child readiness and health; SDK SQLite session restoration after a child restart without injected history; streamed text and updates followed by a final result. |
+| CrewAI | In progress | Not established | Not yet | Restores saved Flow state in our runtime check. Conversation memory isn't covered, and running with network access turned off isn't verified. |
+| Pydantic AI | Runtime-child verified | `save` (caller-mediated) | Not yet | Packaged-child discovery and final output; conversation restoration after a runtime-child restart when the caller returns the prior SDK message-history save. Final-only output; streaming was not checked. |
+| AutoGen | Runtime-child verified | `save` (caller-mediated) | Not yet | Readiness and authenticated health, restoration after a child restart with the caller returning native saved state, and streamed text followed by a final result. AgentChat 0.7.5 quickstart definition tested with its invocation line omitted; subclass class-loss is rejected. |
+| [LangGraph.js](langgraph-js.md) | Live Docker fixture; separate Node process and simulated HTTP tests | Checkpoints on configured threads; caller-supplied history for discovery | Not yet | Builds and reaches health; returns channel values for a stateless run and two thread runs; deploys staging and production. Checkpoint recovery after a child restart is tested outside Docker. |
+| LangGraph Python | Runtime-child verified | `native` | Not yet | `AsyncSqliteSaver` checkpoint state restored after a runtime-child restart, with threads isolated. |
+| Strands | Runtime-child verified | `native` | Not yet | Authenticated describe and a successful run, SDK snapshot restoration after a real child restart, and text frames followed by a final result. No separate health check was asserted; startup-call and disconnect caveats apply below. |
 
 ### Reading the verification levels
 
 - **Runtime-child verified** describes checks of a separate process that runs the framework. Restarting it is distinct from deploying the project.
 - **In progress** identifies an adapter without adapter-specific verification recorded on this page. **Not established** leaves its state tier unspecified; it is not a claim that the framework lacks state support.
 - **Live Docker fixture** runs a real container with a deterministic LangGraph.js project, not a live model provider. The standalone Node tests and simulated HTTP tests are separate from this run.
+- **Deployment-verified (live)** tracks end-to-end `omega deploy --local-docker` plus a `/studio/v1/runs` request against a live model provider (`modelCalls >= 1`), generated from `matrix-results.json`.
 
 ## LangGraph.js: local Docker verification
 

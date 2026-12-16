@@ -615,7 +615,7 @@ six versions, maxClusterSize 5, reviewerId: memory.write.admitted
 
 <details><summary>Source</summary>
 
-`packages/memory/src/types.ts:31-69`, `packages/core/src/types.ts:1192-1204`, `packages/core/src/runtime.ts:11076-11148`, `packages/memory/src/stores/memory.ts:13683-13785`. The three write sites: `packages/core/src/runtime.ts:3835-3856`, `packages/core/src/runtime.ts:7878-7910`, `packages/core/src/runtime.ts:9255-9273`.
+`packages/memory/src/types.ts:31-69`, `packages/core/src/types.ts:1192-1204`, `packages/core/src/runtime.ts:11076-11148`, `packages/memory/src/stores/memory.ts:14047-14149`. The three write sites: `packages/core/src/runtime.ts:3835-3856`, `packages/core/src/runtime.ts:7878-7910`, `packages/core/src/runtime.ts:9255-9273`.
 
 </details>
 
@@ -932,7 +932,7 @@ A quarantined record's importance should be at most `MEMORY_QUARANTINE_MAX_IMPOR
 
 <details><summary>Source</summary>
 
-`packages/memory/src/memory-quarantine.ts:1-46`, `packages/memory/src/stores/memory.ts:12766-12777`.
+`packages/memory/src/memory-quarantine.ts:1-46`, `packages/memory/src/stores/memory.ts:13130-13141`.
 
 </details>
 

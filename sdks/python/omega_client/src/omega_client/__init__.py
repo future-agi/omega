@@ -1606,11 +1606,12 @@ def _langgraph_interrupts(output):
             found.append({"value": item})
     return found
 
-def _checkpoint_ref(thread_id, checkpoint_id):
+def _checkpoint_ref(thread_id, checkpoint_id, checkpoint_ns=""):
     """LangGraph's checkpoint reference of a checkpoint id, None for a blank one; checkpoint_map is {} as in the JavaScript client."""
     if not isinstance(checkpoint_id, str) or not checkpoint_id:
         return None
-    return {"thread_id": thread_id, "checkpoint_ns": "", "checkpoint_id": checkpoint_id, "checkpoint_map": {}}
+    ns = checkpoint_ns if isinstance(checkpoint_ns, str) else ""
+    return {"thread_id": thread_id, "checkpoint_ns": ns, "checkpoint_id": checkpoint_id, "checkpoint_map": {}}
 
 def _history_state(item, older, thread_id):
     """One item of LangGraph's thread history, a ThreadState, from a history item: a copy of its native view where it has one,
@@ -1621,11 +1622,18 @@ def _history_state(item, older, thread_id):
     item = item if isinstance(item, dict) else {}
     checkpoint = item.get("checkpoint") if isinstance(item.get("checkpoint"), dict) else {}
     thread = item.get("threadId") if isinstance(item.get("threadId"), str) and item.get("threadId") else thread_id
+    checkpoint_ns = item.get("checkpointNs") if isinstance(item.get("checkpointNs"), str) else (
+        checkpoint.get("checkpointNs") if isinstance(checkpoint.get("checkpointNs"), str) else ""
+    )
     older_cp = older.get("checkpoint") if isinstance(older, dict) and isinstance(older.get("checkpoint"), dict) else {}
+    older_ns = older.get("checkpointNs") if isinstance(older, dict) and isinstance(older.get("checkpointNs"), str) else (
+        older_cp.get("checkpointNs") if isinstance(older_cp.get("checkpointNs"), str) else checkpoint_ns
+    )
     created = checkpoint.get("createdAt")
     return {"values": checkpoint.get("state") or {}, "next": checkpoint.get("nextNodeIds") if isinstance(checkpoint.get("nextNodeIds"), list) else [],
             "tasks": [], "interrupts": [], "created_at": created if isinstance(created, str) and created else None,
-            "checkpoint": _checkpoint_ref(thread, checkpoint.get("id")), "parent_checkpoint": _checkpoint_ref(thread, older_cp.get("id")),
+            "checkpoint": _checkpoint_ref(thread, checkpoint.get("id"), checkpoint_ns),
+            "parent_checkpoint": _checkpoint_ref(thread, older_cp.get("id"), older_ns),
             "metadata": item["metadata"] if isinstance(item.get("metadata"), dict) else {}}
 
 def _langgraph_state(state):
@@ -1635,11 +1643,14 @@ def _langgraph_state(state):
     run = state.get("state") if isinstance(state.get("state"), dict) else {}
     checkpoint_id = run.get("checkpointId")
     parent = run.get("parentCheckpointId", state.get("parentCheckpointId"))
+    checkpoint_ns = run.get("checkpointNs") if isinstance(run.get("checkpointNs"), str) else (
+        state.get("checkpointNs") if isinstance(state.get("checkpointNs"), str) else ""
+    )
     added = {
         "values": run["values"] if isinstance(run.get("values"), dict) else {},
         "next": run["next"] if isinstance(run.get("next"), list) else [],
-        "checkpoint": _checkpoint_ref(state.get("threadId"), checkpoint_id),
-        "parent_checkpoint": _checkpoint_ref(state.get("threadId"), parent) if isinstance(parent, str) else None,
+        "checkpoint": _checkpoint_ref(state.get("threadId"), checkpoint_id, checkpoint_ns),
+        "parent_checkpoint": _checkpoint_ref(state.get("threadId"), parent, checkpoint_ns) if isinstance(parent, str) else None,
         "created_at": next((value for value in (run.get("createdAt"), state.get("createdAt")) if isinstance(value, str)), None),
         "metadata": {}, "tasks": [], "interrupts": _langgraph_interrupts(run.get("output")),
     }

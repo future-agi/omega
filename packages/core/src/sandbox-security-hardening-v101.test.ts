@@ -423,19 +423,42 @@ describe("C0749: remote-code execution and network-egress risk classification up
     const cases = [
       "pnpm --package=canary-pkg-x dlx canary-pkg-x",
       "pnpm --config.registry=http://127.0.0.1:4873 dlx canary-pkg-x",
+      "pnpm --registry http://127.0.0.1:4873 dlx canary-pkg-x",
+      "pnpm --unknown-opt some-value dlx canary-pkg-x",
+      "pnpm --unknown-a one --unknown-b two exec canary-pkg-x",
       "npm --yes exec canary-pkg-x",
       "npm -y exec canary-pkg-x",
       "npm --yes x canary-pkg-x",
+      "npm --yes --tag latest exec canary-pkg-x",
+      "npm --before 2020-01-01 exec canary-pkg-x",
+      "npm --unknown-opt custom-value exec canary-pkg-x",
+      "npm --unknown-a 1 --unknown-b 2 x canary-pkg-x",
       "npm --yes --registry http://127.0.0.1:4873 exec canary-pkg-x",
       "npm --registry=http://127.0.0.1:4873 exec -- canary-pkg-x",
       "yarn --silent dlx canary-pkg-x",
+      "yarn --unknown-opt custom-value dlx canary-pkg-x",
+      "bun --unknown-opt custom-value x canary-pkg-x",
       "bun x canary-pkg-x",
       "pnpx canary-pkg-x"
     ];
     for (const command of cases) {
       const risk = classifyHardenedCommandRisk({ command });
-      expect(risk.level).toBe("high");
-      expect(risk.factors).toContain("remote_code_execution");
+      expect(risk.level, command).toBe("high");
+      expect(risk.factors, command).toContain("remote_code_execution");
+    }
+  });
+
+  it("does not rate non-remote package commands as remote_code_execution even with flags or matching package names", () => {
+    const safe = [
+      "npm --tag exec install canary-pkg",
+      "npm --custom-flag install dlx",
+      "npm --custom-flag run x",
+      "pnpm --registry http://127.0.0.1:4873 install exec-helper",
+      "bun test src/x.test.ts"
+    ];
+    for (const command of safe) {
+      const risk = classifyHardenedCommandRisk({ command });
+      expect(risk.factors, command).not.toContain("remote_code_execution");
     }
   });
 });

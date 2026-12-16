@@ -156,9 +156,9 @@ export function StatusBar({ theme, status, columns, frames, motion = DEFAULT_MOT
         </>
       ) : null}
 
-      {/* Model — compact name only. "no model — /login" appears ONLY for the keyless fallback. */}
+      {/* Model — compact name only. With no model bound (the keyless fallback) it says how to connect one. */}
       {status.keylessFallback === true ? (
-        <Text color={theme.warn}>{"no model — /login"}</Text>
+        <Text color={theme.warn}>{"no model — /login to connect a model"}</Text>
       ) : (
         <Text color={theme.text} bold>{model}</Text>
       )}

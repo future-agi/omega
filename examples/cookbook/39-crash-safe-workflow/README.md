@@ -160,7 +160,7 @@ With `tools: []`, the runner runs the step under the runtime's strict tool allow
 
 <details><summary>Source</summary>
 
-The runner switches on the strict allowlist for an empty `tools` list at `packages/core/src/workflow.ts:2648-2656`, when the runtime has no tool forge engine, as here. The runtime refuses a call outside the allowlist at `packages/core/src/runtime.ts:7033-7060`.
+The runner switches on the strict allowlist for an empty `tools` list at `packages/core/src/workflow.ts:2648-2656`, when the runtime has no tool forge engine, as here. The runtime refuses a call outside the allowlist at `packages/core/src/runtime.ts:7035-7062`.
 
 </details>
 

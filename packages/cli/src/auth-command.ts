@@ -908,7 +908,28 @@ export interface OAuthLoginInvocationOptions {
   readonly forceBrowser?: boolean;
   readonly enterpriseUrl?: string;
   readonly clientId?: string;
+  /**
+   * Stops a waiting browser or device login: the loopback callback listener closes (or polling stops), nothing is
+   * stored, and the login returns 1 after reporting `{ kind: "cancelled" }` to {@link onFailure}.
+   */
+  readonly signal?: AbortSignal;
+  /** How long to wait for the browser callback or the device approval (default: 5 minutes / the device code's expiry). */
+  readonly timeoutMs?: number;
+  /**
+   * Told why a login ended without a credential, before the failure line is written, so a caller that shows its
+   * own line (the chat TUI) can drop the generic one. Never carries the error text.
+   */
+  readonly onFailure?: (failure: OAuthLoginFailure) => void;
 }
+
+/** Why an OAuth login ended without storing a credential (see {@link OAuthLoginInvocationOptions.onFailure}). */
+export type OAuthLoginFailure =
+  | { readonly kind: "cancelled" }
+  /** The browser callback or the device approval did not arrive in time (or the device code expired). */
+  | { readonly kind: "timeout" }
+  /** The provider or the user declined (an `error` callback, `access_denied`, or a 403). */
+  | { readonly kind: "denied" }
+  | { readonly kind: "error" };
 
 /**
  * Run OAuth / subscription login for a vendor and persist the credential — the in-TUI / programmatic
@@ -988,6 +1009,14 @@ async function oauthLogin(
     hasAutoCallback: io.autoCallback !== undefined
   });
 
+  const signal = options.signal;
+  const reportFailure = (failure: OAuthLoginFailure): void => {
+    try {
+      options.onFailure?.(failure);
+    } catch {
+      // Reporting why must never change what the login returns.
+    }
+  };
   try {
     let result;
     if (flowVariant === "device-code") {
@@ -996,6 +1025,8 @@ async function oauthLogin(
       }
       result = await runDeviceCodeLogin({
         provider,
+        ...(signal !== undefined ? { signal } : {}),
+        ...(options.timeoutMs !== undefined ? { timeoutMs: options.timeoutMs } : {}),
         log: (line) => writeOut(io, line),
         ...(io.fetch !== undefined ? { fetch: io.fetch } : {}),
         ...(io.now !== undefined ? { now: io.now } : {}),
@@ -1026,6 +1057,8 @@ async function oauthLogin(
       const openBrowser = io.openBrowser ?? defaultOpenBrowser;
       result = await runOAuthLogin({
         provider,
+        ...(signal !== undefined ? { signal } : {}),
+        ...(options.timeoutMs !== undefined ? { timeoutMs: options.timeoutMs } : {}),
         log: (line) => writeOut(io, line),
         openBrowser,
         ...(io.fetch !== undefined ? { fetch: io.fetch } : {}),
@@ -1034,6 +1067,12 @@ async function oauthLogin(
       });
     }
 
+    if (signal?.aborted === true) {
+      // Cancelled after the provider answered: the answer is dropped, never stored.
+      reportFailure({ kind: "cancelled" });
+      writeOut(io, "Login cancelled; nothing was stored.\n");
+      return 1;
+    }
     const storedAuthMode = result.authMode ?? provider.resultAuthMode ?? "oauth";
     const meta: Record<string, string> = {};
     if (result.accountId !== undefined) {
@@ -1083,7 +1122,13 @@ async function oauthLogin(
     writeOut(io, `Stored ${vendor} ${kindLabel} (${credential.secret.preview()}) in ${store.file}.\n`);
     return 0;
   } catch (error) {
+    if (signal?.aborted === true || isOAuthLoginCancelled(error)) {
+      reportFailure({ kind: "cancelled" });
+      writeOut(io, "Login cancelled; nothing was stored.\n");
+      return 1;
+    }
     const status = error instanceof OAuthError ? error.status : undefined;
+    reportFailure(oauthLoginFailureOf(error, status));
     const hint =
       status === 403
         ? " — subscription login appears unavailable for this client/region; use `--api-key` instead."
@@ -1291,3 +1336,15 @@ async function runInteractiveLoginPicker(
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { maskCaughtErrorText, maskEchoedSpan, maskEchoedValue } from "./environment-variable-name.js";
 import { hasUsableOAuthClient, isPlaceholderOAuthClientId, OPENCODE_CONSOLE_ORGS_URL, placeholderOAuthClientIdRefusal } from "./connect/providers.js";
+import { isOAuthLoginCancelled } from "./connect/oauth-flow.js";
+
+/** Classify a failed OAuth login from its status (408 timeout, 403 denied) and the flow's own expiry message. */
+function oauthLoginFailureOf(error: unknown, status: number | undefined): OAuthLoginFailure {
+  if (status === 408 || (error instanceof OAuthError && /\bexpired\b/i.test(error.message))) {
+    return { kind: "timeout" };
+  }
+  if (status === 403) {
+    return { kind: "denied" };
+  }
+  return { kind: "error" };
+}

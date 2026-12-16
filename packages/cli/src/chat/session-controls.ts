@@ -950,7 +950,7 @@ export function formatSessionList(
       ? [`   ${s.muted(`showing ${shownRows.length} of ${rows.length} — /sessions --all shows the full list`)}`]
       : []),
     "",
-    `  ${s.muted("/resume <n>  ·  /fork <name>  ·  /export  ·  /handoff")}`,
+    `  ${s.muted("/resume <n>  ·  /fork <name>  ·  /export  ·  /handoff  ·  cross-session search: ask in chat (session_search)")}`,
     ""
   ].join("\n");
 }

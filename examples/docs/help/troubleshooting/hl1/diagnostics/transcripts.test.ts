@@ -40,7 +40,7 @@ test("auth status, models, provider check, permissions and audit read without a 
   assert.match(auth.transcript, /store: ~\/\.omega\/connect\.json[\s\S]*anthropic: apiKey \(manual\) secret\(anthropic-apiKey:…-key\)/u);
   assert.doesNotMatch(auth.transcript, /placeholder-not-a-key/u, "the key is never printed whole");
   const models = await main("models");
-  assert.match(models.transcript, /\$ omega models --provider google --grep 3\.5-flash\n[\s\S]*Google \(Gemini\) \(google\) — 1 model\n {2}gemini-3\.5-flash\n/u);
+  assert.match(models.transcript, /\$ omega models --provider google --grep 3\.5-flash\n[\s\S]*Google \(Gemini\) \(google\) — 2 models\n {2}gemini-3\.5-flash\n {2}gemini-3\.5-flash-lite\n/u);
   const check = await main("provider-check");
   assert.deepEqual(check.runs.map((run) => run.status), [1, 0]);
   assert.match(check.transcript, /credential=env\b/u);

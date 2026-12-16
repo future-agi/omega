@@ -6,7 +6,7 @@ import {
   snapshotEgressHostEntries,
   type EgressHostSource
 } from "./chat/status-formatters.js";
-import { canFoldDefaultHistory } from "./chat/compact-surface.js";
+import { canFoldDefaultHistory } from "./chat/compact-surface.js"; import { debugReceiptLinesEnabled, verifyTreeReceiptLineForChat, withDebugReceiptFilter } from "./chat/debug-receipt-lines.js";
 import {
   autoCompactOptInFilePath, autoCompactSavedOptIn, chatAutoCompactEnabled, createAutoCompactionMonitor, formatAutoCompactAutoRunIntro,
   formatAutoCompactConsentPrompt, formatAutoCompactFailedNote, formatAutoCompactForecastIntro
@@ -53,6 +53,7 @@ import {
 import {
   formatContinueResolutionFailure,
   liveChatSessionRef,
+  resolveLiveChatSessionRecordId,
   parseChatContinueFlag,
   resolveContinueTarget
 } from "./chat/session-switch.js";
@@ -250,6 +251,13 @@ import {
 } from "./chat/setup-surface.js";
 import { chatNetworkNoneHost, chatOwnShell, chatSessionSandboxStartLine } from "./chat/sandbox-policy.js";
 import { chatProviderBackendId } from "./chat/provider-catalog.js";
+import { formatAutoModelTurnReceipt, selectAutoModelForTurn } from "./chat/auto-model-selector.js";
+import { catalogModelsForVendor } from "./chat/tui/model-catalog.js";
+import { resolveConnectBackend, VENDOR_PROFILES } from "./connect/backend.js";
+import { clientModelTotalTimeoutMs } from "./model-total-timeout.js";
+import { registerChatWorkflowRuntimeProvider } from "./chat/workflow-runtime-provider.js";
+import { isUnusedClaudeToken, type ConnectVendor } from "./connect/store.js";
+import { profileConnectStore } from "./chat/profiles.js";
 import { createChatToolRuntime } from "./chat/tool-runtime.js";
 import { buildChatWorkflowRunInput } from "./chat/workflow-run-input.js";
 import { operatorRouteOptsIntoSignalRouting, organismSignalAutoRouteEnabled } from "./chat/organism-workflow-choice.js";
@@ -664,6 +672,7 @@ async function runChatCommand(
   // `requestedModel` keeps the name typed for it. Turns route through `activeProviderId`, so an echo session can show a name it never registers.
   let { model, activeProviderId } = startup.runtime;
   let requestedModel = startup.runtime.requestedModel !== undefined ? { name: startup.runtime.requestedModel, model } : undefined;
+  let autoModelMode = startup.runtime.autoModel === true;
   let activeProvider = startupProvider;
   startupActivity.stop();
   // Same backfill as the TUI entry: an existing `.omega/` gets its self-ignoring `.gitignore` first.
@@ -764,7 +773,7 @@ async function runChatCommand(
       forwardLimits: chatAutoCompactEnabled(args, io.env ?? process.env)
     });
   const reasoningProvider = decorateReasoningProvider(startupProvider);
-  activeProvider = reasoningProvider;
+  activeProvider = reasoningProvider; const showDebugReceiptLines = (): boolean => debugReceiptLinesEnabled({ verbose: operatorState.verboseMode, env: io.env ?? process.env }); if (!json) io = withDebugReceiptFilter(io, showDebugReceiptLines); // OME-2613: receipt lines only under /verbose or OMEGA_DEBUG; --json keeps every field.
   const editUndoStack: ChatEditDelta[] = [];
   const editRedoStack: ChatEditDelta[] = [];
   let pendingBackgroundMerge: ChatPendingBackgroundMerge | undefined;
@@ -1680,6 +1689,7 @@ async function runChatCommand(
     workspaceRoot,
     projectId,
     sessionId,
+    getSessionId: () => liveChatSessionRef(sessionStore)?.sessionId ?? sessionId,
     tools,
     mcpToolNames,
     mcpConfigured: config.mcpServers?.length ?? 0,
@@ -1692,7 +1702,7 @@ async function runChatCommand(
     ...(io.fetch !== undefined ? { fetch: io.fetch } : {}),
     getAgentId: () => agent.spec.id,
     getModel: () => model,
-    getProviderId: () => activeProviderId,
+    getProviderId: () => chatVendor ?? startup.runtime.liveTerminalUx.backend ?? activeProviderId,
     getTurn: () => turn,
     getHistory: () => history,
     getCost: () => sessionCost,
@@ -1768,12 +1778,14 @@ async function runChatCommand(
     backgroundTasks,
     taskTreeReceipts,
     pinnedContexts,
-    persistPinnedContexts: () => persistSessionPinnedContexts(sessionStore, sessionRecord.id, pinnedContexts),
+    persistPinnedContexts: () => persistSessionPinnedContexts(sessionStore, resolveLiveChatSessionRecordId(sessionStore, sessionRecord.id), pinnedContexts),
     healthRuntime,
     getModel: () => model, requestedModel: { get: () => requestedModel, set: (next) => { requestedModel = next; } },
+    autoModel: { get: () => autoModelMode, set: (next) => { autoModelMode = next; } },
     setModel: (next) => { model = next; },
     getActiveProviderId: () => activeProviderId,
     setActiveProviderId: (next) => { activeProviderId = next; },
+    getActiveRoute: () => ({ backend: startup.runtime.liveTerminalUx.backend, provider: chatVendor ?? startup.runtime.liveTerminalUx.backend }),
     prepareProvider: decorateReasoningProvider,
     getProvider: () => activeProvider,
     setProvider: (next) => { activeProvider = next; },
@@ -2252,6 +2264,68 @@ async function runChatCommand(
       : undefined;
     if (preTurnTrajectHint !== undefined) {
       livingMemoryCoordinator?.recordRecall(actionableTrajectHits.length);
+    }
+    if (autoModelMode) {
+      const env = io.env ?? process.env;
+      const storeCreds = await profileConnectStore(env).load().then((d) => d.credentials).catch(() => ({} as Record<string, { readonly authMode?: "oauth" | "apiKey" } | undefined>));
+      const lineCandidates = (Object.keys(VENDOR_PROFILES) as ConnectVendor[]).map((vendor) => {
+        const profile = VENDOR_PROFILES[vendor];
+        const cred = Object.hasOwn(storeCreds, vendor) ? storeCreds[vendor] : undefined;
+        const hasCred = cred !== undefined && !isUnusedClaudeToken(vendor, cred.authMode);
+        const hasEnv = Boolean(profile.apiKeyEnv && env[profile.apiKeyEnv]?.trim());
+        const configured = hasCred || hasEnv || profile.keyless === true;
+        return {
+          vendor,
+          configured,
+          defaultModel: profile.defaultModel,
+          ...(cred?.authMode !== undefined ? { authMode: cred.authMode } : {}),
+          models: catalogModelsForVendor(vendor, cred?.authMode),
+        };
+      });
+      const autoPick = selectAutoModelForTurn({
+        prompt: slashTurnInput === undefined ? prompt : line,
+        candidates: lineCandidates,
+        currentVendor: chatVendor ?? activeProviderId,
+        currentModel: model,
+        ...(startup.runtime.requestedBackend !== undefined ? { pinnedVendor: startup.runtime.requestedBackend } : {}),
+      });
+      let finalLinePick = autoPick;
+      if (autoPick.switched && Object.hasOwn(VENDOR_PROFILES, autoPick.vendor) && io.provider === undefined) {
+        const switched = await resolveConnectBackend({
+          vendor: autoPick.vendor as ConnectVendor,
+          model: autoPick.model,
+          ...(io.env !== undefined ? { env: io.env } : {}),
+          totalTimeoutMs: clientModelTotalTimeoutMs(undefined, env),
+        });
+        if (switched.ok) {
+          const nextProv = decorateReasoningProvider(switched.provider);
+          registerChatWorkflowRuntimeProvider(app.runtime.providers, nextProv);
+          activeProvider = nextProv;
+          model = switched.model ?? nextProv.id;
+          activeProviderId = nextProv.id;
+          const nextAgent = chatAgent(
+            activeProviderId,
+            tools,
+            projectInstructionText,
+            { ...(toolSurface !== undefined ? { toolSurface } : {}), ...(userId !== undefined ? { userId } : {}) },
+          );
+          memberBaseAgentSpec = nextAgent.spec;
+          agent = composeChatAgent(nextAgent);
+          app.registerAgent(agent);
+          refreshMemberToolBridge();
+        } else {
+          finalLinePick = {
+            ...autoPick,
+            vendor: chatVendor ?? activeProviderId,
+            model,
+            switched: false,
+            reason: `${autoPick.reason} (kept ${model}: ${switched.reason})`,
+          };
+        }
+      }
+      if (!json) {
+        writeOut(io, `  ${formatAutoModelTurnReceipt(finalLinePick)}\n`);
+      }
     }
     const workflowRun = buildChatWorkflowRunInput({
       // For a `/correct …`/`/learn …` command the model sees the stripped convention text; for
@@ -2841,7 +2915,7 @@ async function runChatCommand(
       writeOut(io, `${verificationCaveat}\n`);
     }
     if (!json && !oneShot && verifyTreeReceipt !== undefined && verifyTreeReceipt.verdict !== "skipped") {
-      writeOut(io, `  ${verifyTreeReceipt.summaryLine}\n`);
+      const verifyLine = verifyTreeReceiptLineForChat(verifyTreeReceipt, showDebugReceiptLines()); if (verifyLine !== undefined) writeOut(io, `  ${verifyLine}\n`);
     }
     if (!json && !oneShot && capturedEpisode.dreamNotice !== undefined) {
       writeOut(io, `  ${capturedEpisode.dreamNotice}\n`);

@@ -1,7 +1,19 @@
 // providerDefaults: false on createProviderFromModel reaches the wire: the requests carry none of the route's billed
 // defaults, whether the provider is used directly, through runAgent's providers, or registered on an app.
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { ProviderRegistry, agent, createOmega, createProviderFromModel, runAgent } from "./index.js";
+
+// A streamed call to the fake below ends before any output, which the run's own transient retry (on by default)
+// resends after a 2 to 20 s wait on the real clock, past the 5 s test timeout. Its resends stay, and each one is
+// checked like the first; only the wait is instant.
+vi.mock("./model-transient-retry.js", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./model-transient-retry.js")>();
+  return {
+    ...actual,
+    resolveRuntimeModelRetryOptions: (...args: Parameters<typeof actual.resolveRuntimeModelRetryOptions>) =>
+      ({ ...actual.resolveRuntimeModelRetryOptions(...args), sleep: async () => {} })
+  };
+});
 
 type Seen = { url: string; headers: Record<string, string>; body: string };
 

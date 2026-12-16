@@ -27,11 +27,20 @@
       "@future-agi/omega-agent-server": [
         "../../packages/agent-server/dist/index.d.ts"
       ],
+      "@future-agi/omega-agent-server/acp": [
+        "../../packages/agent-server/dist/acp-server.d.ts"
+      ],
       "@future-agi/omega-agent-server/deploy-client": [
         "../../packages/agent-server/dist/deploy/client.d.ts"
       ],
       "@future-agi/omega-bench": [
         "../../packages/bench/dist/index.d.ts"
+      ],
+      "@future-agi/omega-bridge-runtime-node": [
+        "../../packages/bridge-runtime-node/dist/registry.mjs"
+      ],
+      "@future-agi/omega-bridge-runtime-node/runtime": [
+        "../../packages/bridge-runtime-node/dist/runtime.mjs"
       ],
       "@future-agi/omega-browser-tools-provider": [
         "../../packages/browser-tools-provider/dist/index.d.ts"
@@ -432,6 +441,15 @@
       "@future-agi/omega-studio": [
         "../../packages/studio/dist/index.d.ts"
       ],
+      "@future-agi/omega-studio-adapter-bridge": [
+        "../../packages/studio-adapter-bridge/dist/index.d.ts"
+      ],
+      "@future-agi/omega-studio-adapter-bridge/ambient-configurable": [
+        "../../packages/studio-adapter-bridge/dist/ambient-configurable.d.ts"
+      ],
+      "@future-agi/omega-studio-adapter-bridge/postgres-provision": [
+        "../../packages/studio-adapter-bridge/dist/postgres-provision.d.ts"
+      ],
       "@future-agi/omega-studio-adapter-omega-agents": [
         "../../packages/studio-adapter-omega-agents/dist/index.d.ts"
       ],
@@ -452,6 +470,9 @@
       ],
       "@future-agi/omega-studio-ui": [
         "../../packages/studio-ui/dist/index.d.ts"
+      ],
+      "@future-agi/omega-studio/module-scope": [
+        "../../packages/studio/dist/module-scope.d.ts"
       ],
       "@future-agi/omega-studio/testing": [
         "../../packages/studio/dist/testing.d.ts"
@@ -486,11 +507,20 @@
       "@omega/agent-server": [
         "../../packages/agent-server/dist/index.d.ts"
       ],
+      "@omega/agent-server/acp": [
+        "../../packages/agent-server/dist/acp-server.d.ts"
+      ],
       "@omega/agent-server/deploy-client": [
         "../../packages/agent-server/dist/deploy/client.d.ts"
       ],
       "@omega/bench": [
         "../../packages/bench/dist/index.d.ts"
+      ],
+      "@omega/bridge-runtime-node": [
+        "../../packages/bridge-runtime-node/dist/registry.mjs"
+      ],
+      "@omega/bridge-runtime-node/runtime": [
+        "../../packages/bridge-runtime-node/dist/runtime.mjs"
       ],
       "@omega/browser-tools-provider": [
         "../../packages/browser-tools-provider/dist/index.d.ts"
@@ -558,6 +588,15 @@
       "@omega/studio": [
         "../../packages/studio/dist/index.d.ts"
       ],
+      "@omega/studio-adapter-bridge": [
+        "../../packages/studio-adapter-bridge/dist/index.d.ts"
+      ],
+      "@omega/studio-adapter-bridge/ambient-configurable": [
+        "../../packages/studio-adapter-bridge/dist/ambient-configurable.d.ts"
+      ],
+      "@omega/studio-adapter-bridge/postgres-provision": [
+        "../../packages/studio-adapter-bridge/dist/postgres-provision.d.ts"
+      ],
       "@omega/studio-adapter-omega-agents": [
         "../../packages/studio-adapter-omega-agents/dist/index.d.ts"
       ],
@@ -578,6 +617,9 @@
       ],
       "@omega/studio-ui": [
         "../../packages/studio-ui/dist/index.d.ts"
+      ],
+      "@omega/studio/module-scope": [
+        "../../packages/studio/dist/module-scope.d.ts"
       ],
       "@omega/studio/testing": [
         "../../packages/studio/dist/testing.d.ts"

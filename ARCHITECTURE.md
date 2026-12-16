@@ -181,6 +181,7 @@ Start reading at the entry file; each package's `README.md` has its own guide.
 | `scripts/` | Repository checks and build scripts that `pnpm verify` and CI run (boundary, hygiene, contract drift, docs checks) |
 | `sdks/` | SDKs outside the TypeScript workspace (Python); the TypeScript SDK is `packages/sdk` |
 | `skills/` | Agent skills shipped with Omega (Omega core, integration authoring, migration guides from other frameworks) |
+| `test/` | The workspace test quarantine (`quarantine.json`): test files that fail on `main`, skipped by `pnpm test` until fixed, each with an owner and an issue |
 | `tools/` | Maintainer tooling: the API Extractor setup behind `api-reports/` and the Final 50 benchmark release gate (task selection, freeze, validation) |
 
 ### Find the right package

@@ -30,6 +30,7 @@
 
 import { createHash, randomUUID } from "node:crypto";
 import { ownField, setOwn } from "./own-fields.js";
+import { dedupeSocietyLearningHits } from "./society-learning-dedup.js";
 import { renderSocietyChildHandoffs, type SocietyChildHandoff } from "./society-child-handoff.js";
 import { societyCriterionExactClaims } from "./society-criterion-contract.js";
 import { inheritSocietyDeadlineIdentity, isSocietyDeadlineError } from "./society-deadline-error.js";
@@ -4212,11 +4213,13 @@ export async function runSociety(
             })
           : [];
 
-      // Recall context from shared memory
+      // Recall context from shared memory (deduplicate repeated society learning flags so
+      // identical flags cannot crowd stored artifacts out of the top-3 recall window).
       let recalledContext = "";
       if (memberHandle !== undefined) {
         try {
-          const hits = await memberHandle.recall(subtaskId, 3);
+          const rawHits = await memberHandle.recall(subtaskId, 12);
+          const hits = dedupeSocietyLearningHits(rawHits, 3);
           recalledContext = hits.map((h) => h.content).join(" ");
         } catch (error) {
           recordSharedMemoryFailure("recall", error);
@@ -5553,6 +5556,10 @@ export async function runSociety(
       return;
     }
     try {
+      const existing = await handle.recall(content, 10);
+      if (existing.some((hit) => hit.sourceScope === "society" && hit.content === content)) {
+        return;
+      }
       await handle.remember({ content, metadata }, "society");
     } catch (error) {
       recordSharedMemoryFailure("write", error);

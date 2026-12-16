@@ -10,7 +10,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { serveCommand } from "./serve-command.js";
-import { printServeReadyBlock } from "./serve-ready.js";
+import { printServeReadyBlock, serveReadyLines } from "./serve-ready.js";
 
 const FIXTURE = fileURLToPath(new URL("../../agent-server/fixtures/serve-fixture", import.meta.url));
 const dirs: string[] = [];
@@ -113,5 +113,48 @@ describe("omega serve: the Ready block", () => {
     stop.abort();
     await printing;
     expect(lines).toEqual([]);
+  });
+});
+
+describe("omega serve: the Ready block's Token line after a signed-in Studio link", () => {
+  const handle = { host: "127.0.0.1", port: 8080, url: "http://127.0.0.1:8080", studioPage: true, project: { entries: [] } } as unknown as Parameters<typeof serveReadyLines>[0];
+
+  it("says the token is in the signed-in link only when the banner printed one for a token file", () => {
+    const token = (lines: string[]) => lines.find((line) => line.startsWith("  Token   "));
+    expect(token(serveReadyLines(handle, { source: "file", file: "/tmp/serve.token" }, { tokenInStudioLink: true })))
+      .toBe("  Token   /tmp/serve.token  (the file's path; it is also in the signed-in Studio link above)");
+    expect(token(serveReadyLines(handle, { source: "file", file: "/tmp/serve.token" })))
+      .toBe("  Token   /tmp/serve.token  (the file's path; the token itself is not printed)");
+    // A token from OMEGA_SERVE_TOKEN never gets a signed-in link (serve-command.ts studioLines), whatever the caller says.
+    expect(token(serveReadyLines(handle, { source: "env" }, { tokenInStudioLink: true })))
+      .toBe("  Token   OMEGA_SERVE_TOKEN  (the variable's name; the token itself is not printed)");
+  });
+
+  it("on a terminal, the Ready block names the signed-in link the banner printed instead of saying the token was not printed", { timeout: 90_000 }, async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "omega-serve-ready-tty-")); dirs.push(dir);
+    const tokenFile = path.join(dir, "token");
+    const port = await freePort();
+    const base = `http://127.0.0.1:${port}`;
+    vi.stubEnv("OMEGA_SERVE_TOKEN", undefined);
+    const lines: string[] = [];
+    const stop = new AbortController();
+    const wasTty = Object.getOwnPropertyDescriptor(process.stdout, "isTTY");
+    Object.defineProperty(process.stdout, "isTTY", { value: true, configurable: true });
+    let running: Promise<number> | undefined;
+    try {
+      running = serveCommand(["--project", FIXTURE, "--port", String(port), "--store", path.join(dir, "serve.sqlite"), "--token-file", tokenFile, "--create-token-file"],
+        { print: (line) => lines.push(line), printError: (line) => lines.push(`ERR ${line}`), stop: stop.signal });
+      for (let attempt = 0; attempt < 600 && !lines.some((line) => line.startsWith("  Try ")); attempt += 1) await new Promise((resolve) => setTimeout(resolve, 100));
+      const token = readFileSync(tokenFile, "utf8").trim();
+      expect(lines, lines.join("\n")).toContain(`  Studio  ${base}/#t=${token}  (opens signed in; the token stays in the fragment, which the browser does not send)`);
+      const at = lines.indexOf(`Ready: omega serve answers on ${base}`);
+      expect(at, lines.join("\n")).toBeGreaterThanOrEqual(0);
+      expect(lines[at + 2]).toBe(`  Token   ${tokenFile}  (the file's path; it is also in the signed-in Studio link above)`);
+      expect(lines.slice(at).join("\n")).not.toContain("the token itself is not printed");
+    } finally {
+      if (wasTty === undefined) delete (process.stdout as { isTTY?: boolean }).isTTY; else Object.defineProperty(process.stdout, "isTTY", wasTty);
+      stop.abort();
+      if (running !== undefined) expect(await running).toBe(0);
+    }
   });
 });

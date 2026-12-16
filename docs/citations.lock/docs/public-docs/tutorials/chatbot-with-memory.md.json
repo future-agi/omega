@@ -6,11 +6,11 @@
       "packages/core/src/contexts.ts:180-254": [{ "text": "export async function assembleContextPack(request: ContextAssemblyRequest): Promise<ContextPack> {", "sha": "2bddbe605cd0" }],
       "packages/core/src/contexts.ts:249": [{ "text": "...(ownField(request.input, \"userId\") !== undefined ? { ownerId: ownField(request.input, \"userId\")! } : {}), // the run's ids, never Object.prototype's (P-POLL PP-48)", "sha": "3e02123c1304" }],
       "packages/core/src/runtime-memory-write-screen.ts:24-35": [{ "text": "export function resolveRuntimeMemoryWriteGate(option: RuntimeMemoryWriteGateOption | undefined): MemoryWriteGate | undefined {", "sha": "47ef7941354f" }],
-      "packages/core/src/runtime.ts:10278": [{ "text": "try { generated = withGatewayErrorResendRun(context, () => withGenerateResendTrace((resend) => trace.record(traceEvent(context.traceId, context.runId, \"model.generate.resent\", { turn, model: providerRequest.agent.model, ...resend })), () => provider.generate(approvedRequest))); }", "sha": "83638b6421fb" }],
-      "packages/core/src/runtime.ts:7882-7914": [{ "text": "...(reviewerId === undefined ? {} : { reviewerId }), ...(metadata === undefined ? {} : { metadata }) };", "sha": "0f88e5c47431" }, { "text": "...(reviewerId === undefined ? {} : { reviewerId }), ...(metadata === undefined ? {} : { metadata }) };", "sha": "0f88e5c47431" }],
-      "packages/core/src/runtime.ts:9232-9288": [{ "text": "// Reset run-level turn trackers so the fresh attempt starts clean.", "sha": "34de07a49f27" }],
-      "packages/core/src/runtime.ts:9292-9306": [{ "text": "}));", "sha": "7f2051998c1f" }],
-      "packages/core/src/runtime.ts:9954-9973": [{ "text": "}", "sha": "ebaa11d2d002" }],
+      "packages/core/src/runtime.ts:10282": [{ "text": "try { generated = withGatewayErrorResendRun(context, () => withGenerateResendTrace((resend) => trace.record(traceEvent(context.traceId, context.runId, \"model.generate.resent\", { turn, model: providerRequest.agent.model, ...resend })), () => provider.generate(approvedRequest))); }", "sha": "83638b6421fb" }],
+      "packages/core/src/runtime.ts:7884-7916": [{ "text": "...(reviewerId === undefined ? {} : { reviewerId }), ...(metadata === undefined ? {} : { metadata }) };", "sha": "0f88e5c47431" }, { "text": "...(reviewerId === undefined ? {} : { reviewerId }), ...(metadata === undefined ? {} : { metadata }) };", "sha": "0f88e5c47431" }],
+      "packages/core/src/runtime.ts:9234-9290": [{ "text": "// Reset run-level turn trackers so the fresh attempt starts clean.", "sha": "34de07a49f27" }],
+      "packages/core/src/runtime.ts:9294-9308": [{ "text": "}));", "sha": "7f2051998c1f" }],
+      "packages/core/src/runtime.ts:9958-9977": [{ "text": "}", "sha": "ebaa11d2d002" }],
       "packages/memory/src/backends/memory-sqlite-vector.ts:294-315": [{ "text": "async search(given: MemoryQuery, selection?: { readonly selector?: MemorySelector; readonly pickLimit?: number }): Promise<MemorySearchResult[]> {", "sha": "ecc41403451f" }],
       "packages/memory/src/guards/gate.ts:119-139": [{ "text": "/** Run one detector fail-closed: a crash becomes a `detector-error` finding, never a clean pass. */", "sha": "627ca74716ac" }],
       "packages/memory/src/guards/gate.ts:245-252": [{ "text": "export function createMemoryWriteGate(options: MemoryWriteGateOptions = {}): MemoryWriteGate {", "sha": "6df329de9b76" }],
@@ -23,13 +23,13 @@
       "packages/memory/src/memory-store-conformance.ts:142-155": [{ "text": "export async function seedMemoryStoreExact(store: MemoryStore, bundle: MemorySnapshotBundle): Promise<void> {", "sha": "bab7623ce0de" }],
       "packages/memory/src/memory-store-conformance.ts:386-646": [{ "text": "export async function runMemoryStoreConformance(", "sha": "57bb8e90a7de" }],
       "packages/memory/src/stores/memory-audit-erasure-copy.ts:1096-1101": [{ "text": "export function erasureCouldOwn(erased: ErasureIdentity, other: ErasureIdentity): boolean {", "sha": "344769a72a42" }],
-      "packages/memory/src/stores/memory.ts:11667-11699": [{ "text": "policy = Object.defineProperties(Object.create(Object.getPrototypeOf(policy)), descriptors) as MemoryRetrievalPolicy;", "sha": "7485632bb520" }],
-      "packages/memory/src/stores/memory.ts:13040-13041": [{ "text": "memoryTenantFilterIds(identity, \"list\", false); return records.filter((record) => memoryRecordVisibleToScopeIdentity(record, identity)); // S4c round 2: the identity's ids through the one boundary", "sha": "274975a4f173" }],
-      "packages/memory/src/stores/memory.ts:13059-13069": [{ "text": "// The organization is a boundary above every tenant-bound scope: two organizations can reuse a workspace,", "sha": "321651fadb85" }],
+      "packages/memory/src/stores/memory.ts:12031-12063": [{ "text": "policy = Object.defineProperties(Object.create(Object.getPrototypeOf(policy)), descriptors) as MemoryRetrievalPolicy;", "sha": "7485632bb520" }],
+      "packages/memory/src/stores/memory.ts:13404-13405": [{ "text": "memoryTenantFilterIds(identity, \"list\", false); return records.filter((record) => memoryRecordVisibleToScopeIdentity(record, identity)); // S4c round 2: the identity's ids through the one boundary", "sha": "274975a4f173" }],
+      "packages/memory/src/stores/memory.ts:13423-13433": [{ "text": "// The organization is a boundary above every tenant-bound scope: two organizations can reuse a workspace,", "sha": "321651fadb85" }],
       "packages/memory/src/stores/memory.ts:3056-3058": [{ "text": "export interface SupportsMemoryOperationRedaction {", "sha": "ae50bc232c2c" }],
-      "packages/memory/src/stores/memory.ts:4235": [{ "text": "this.records.set(saved.id, saved);", "sha": "5f66f890092e" }],
-      "packages/memory/src/stores/memory.ts:4270-4272": [{ "text": "const plan = resolveMemoryRetrievalPlan(query);", "sha": "f3ffefe3f2e9" }],
-      "packages/memory/src/stores/memory.ts:4364-4374": [{ "text": "async list(scope?: MemoryScope, options?: MemoryListOptions): Promise<MemoryRecord[]> {", "sha": "f287fa3c2992" }]
+      "packages/memory/src/stores/memory.ts:4599": [{ "text": "this.records.set(saved.id, saved);", "sha": "5f66f890092e" }],
+      "packages/memory/src/stores/memory.ts:4634-4636": [{ "text": "const plan = resolveMemoryRetrievalPlan(query);", "sha": "f3ffefe3f2e9" }],
+      "packages/memory/src/stores/memory.ts:4728-4738": [{ "text": "async list(scope?: MemoryScope, options?: MemoryListOptions): Promise<MemoryRecord[]> {", "sha": "f287fa3c2992" }]
     }
   }
 }

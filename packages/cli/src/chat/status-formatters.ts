@@ -475,7 +475,7 @@ export interface ChatMcpInventory {
 
 export interface ChatMcpServerInventory {
   readonly name: string;
-  readonly transport: "stdio" | "http";
+  readonly transport: "stdio" | "http" | "sse" | "auto";
   readonly trusted: boolean;
   readonly status: "configured" | "unavailable";
   readonly tools: readonly string[];
@@ -532,7 +532,7 @@ export type ChatMcpLiveAction =
 
 export interface ChatMcpLiveServerReview {
   readonly name: string;
-  readonly transport: "stdio" | "http";
+  readonly transport: "stdio" | "http" | "sse" | "auto";
   readonly trusted: boolean;
   readonly status: "ok" | "unsupported" | "error";
   readonly bridgedTools: readonly string[];
@@ -949,7 +949,7 @@ export function buildMcpInventory(input: Omit<ChatMcpInventoryInput, "json"> & {
       : toolNames.filter((tool) => tool.startsWith(mcpServerToolPrefix(server.name)));
     return {
       name: server.name,
-      transport: server.url !== undefined ? "http" : "stdio",
+      transport: server.url !== undefined ? (server.transport === "sse" || server.transport === "auto" ? server.transport : "http") : "stdio",
       trusted,
       status,
       tools: serverTools,
@@ -2110,7 +2110,7 @@ export function formatConfigStatus(input: ChatConfigStatusInput): string {
     setupCompletedAt: input.config.setup?.completedAt,
     mcpServers: (input.config.mcpServers ?? []).map((server) => ({
       name: server.name,
-      transport: server.url !== undefined ? "http" : "stdio",
+      transport: server.url !== undefined ? (server.transport === "sse" || server.transport === "auto" ? server.transport : "http") : "stdio",
       trusted: server.trusted === true
     }))
   };

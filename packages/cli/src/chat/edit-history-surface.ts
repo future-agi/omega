@@ -21,6 +21,11 @@ export interface EditHistorySlashCommandsInput {
   readonly undoStack: ChatEditDelta[];
   readonly redoStack: ChatEditDelta[];
   readonly getLastWorkflowReceipt?: () => ChatWorkflowTurnReceipt | undefined;
+  /**
+   * Re-applies the workspace state a `/rewind --files|--both` restore overwrote or deleted.
+   * Used by `/redo` when the edit redo stack is empty (OME-2316).
+   */
+  readonly redoRewindRestore?: () => Promise<{ readonly restored: boolean; readonly paths?: readonly string[]; readonly error?: string }>;
 }
 
 export function createEditHistorySlashCommands<Ctx>(input: EditHistorySlashCommandsInput): readonly ChatSlashCommand<Ctx>[] {
@@ -81,6 +86,25 @@ function createRedoSlashCommand<Ctx>(input: EditHistorySlashCommandsInput): Chat
       const workflow = editHistoryWorkflow(input);
       const entry = input.redoStack.pop();
       if (entry === undefined) {
+        if (input.redoRewindRestore !== undefined) {
+          let redone: Awaited<ReturnType<NonNullable<EditHistorySlashCommandsInput["redoRewindRestore"]>>>;
+          try {
+            redone = await input.redoRewindRestore();
+          } catch (error) {
+            redone = { restored: false, error: error instanceof Error ? error.message : String(error) };
+          }
+          if (redone.restored) {
+            const label = redone.paths !== undefined && redone.paths.length > 0
+              ? redone.paths.join(", ")
+              : "files restored by /rewind";
+            writeOut(input.io, formatEditHistorySuccessReceipt("redo", label, "reapplied", parsed.json, workflow));
+            return;
+          }
+          if (redone.error !== undefined) {
+            writeOut(input.io, formatEditHistoryFailedReceipt("redo", "files restored by /rewind", redone.error.slice(0, 100), parsed.json, workflow));
+            return;
+          }
+        }
         writeOut(input.io, formatEditHistoryNothingReceipt("redo", parsed.json, workflow));
         return;
       }

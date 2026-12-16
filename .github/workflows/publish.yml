@@ -4,7 +4,7 @@
 # verify-approval.mjs against its protected environment (main / v* deployments only).
 #
 # Supported targets (push to main + workflow_dispatch; zero PR/fork/schedule triggers):
-#   - publish_npm              -> https://registry.npmjs.org (@future-agi/omega + 24 @future-agi/omega-* via OIDC)
+#   - publish_npm              -> https://registry.npmjs.org (@future-agi/omega + 31 @future-agi/omega-* via OIDC)
 #   - publish_pypi_client      -> https://pypi.org/project/omega-client (sdks/python/omega_client via OIDC)
 #   - publish_ghcr             -> ghcr.io/future-agi/omega-{cli,server,studio,sandbox,computer}:<version> (multi-arch linux/amd64,linux/arm64)
 #   - publish_github_release   -> GitHub Release v<version> (CLI bundle, VS Code package, Homebrew formula, SHA256SUMS)
@@ -30,7 +30,7 @@ on:
           - npm
         default: npm
       publish_npm:
-        description: Publish @future-agi/omega* (25 packages) to public npm via OIDC Trusted Publishing
+        description: Publish @future-agi/omega* (32 packages) to public npm via OIDC Trusted Publishing
         required: false
         type: boolean
         default: true
@@ -76,6 +76,7 @@ jobs:
     runs-on: ubuntu-24.04
     permissions:
       contents: read
+      actions: read # verify-green-checks reads the release commit's workflow runs
     timeout-minutes: 5
     outputs:
       should_release: ${{ steps.guard.outputs.should_release }}
@@ -112,6 +113,17 @@ jobs:
           INPUT_PUBLISH_GITHUB_RELEASE: ${{ inputs.publish_github_release }}
           INPUT_PUBLISH_VSCODE: ${{ inputs.publish_vscode }}
         run: node scripts/ci/publish/guard.mjs --version "$VERSION" --registries "$REGISTRIES"
+
+      # Every public publish job needs guard. A new major (N.0.0) is refused here unless its commit's
+      # required CI is green (no wait: dispatch it on its tag once CI has finished). Any other release,
+      # such as each 1.x release on merge to main, only reports that CI as warnings and goes on.
+      - name: Check the release commit's required CI (a new major needs it green)
+        if: steps.guard.outputs.should_release == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_SHA: ${{ github.sha }}
+          VERSION: ${{ steps.guard.outputs.version }}
+        run: node scripts/ci/publish/verify-green-checks.mjs --sha "$SOURCE_SHA" --version "$VERSION"
 
   reserve-tag:
     name: reserve the release tag before anything publishes
@@ -557,6 +569,10 @@ jobs:
           (cd integrations/vscode && npx --yes @vscode/vsce@3.2.2 package --no-dependencies --out "$OUT/omega-vscode-${VERSION}.vsix")
           unzip -l "$OUT/omega-vscode-${VERSION}.vsix" | grep -Fq 'extension/dist/omega-acp.mjs'
           CLI_SHA=$(sha256sum "$OUT/omega-cli-${VERSION}.tar.gz" | awk '{print $1}')
+          BOTTLE_SHA=$(node scripts/release/homebrew.mjs --build-bottle --version "$VERSION" --tarball "$OUT/omega-cli-${VERSION}.tar.gz" --cli-sha "$CLI_SHA" --out-dir "$OUT")
+          test -s "$OUT/omega-${VERSION}.all.bottle.tar.gz"
+          tar -tzf "$OUT/omega-${VERSION}.all.bottle.tar.gz" | grep -Fq "omega/${VERSION}/bin/omega"
+          tar -tzf "$OUT/omega-${VERSION}.all.bottle.tar.gz" | grep -Fq "omega/${VERSION}/INSTALL_RECEIPT.json"
           cat > "$OUT/omega.rb" <<FORMULA
           class Omega < Formula
             desc "Terminal-first AI agent framework, harness, and Studio CLI"
@@ -564,6 +580,11 @@ jobs:
             url "https://github.com/future-agi/omega/releases/download/v${VERSION}/omega-cli-${VERSION}.tar.gz"
             sha256 "${CLI_SHA}"
             license "Apache-2.0"
+
+            bottle do
+              root_url "https://github.com/future-agi/omega/releases/download/v${VERSION}"
+              sha256 cellar: :any_skip_relocation, all: "${BOTTLE_SHA}"
+            end
 
             depends_on "node"
 
@@ -591,7 +612,9 @@ jobs:
           end
           FORMULA
           grep -Fq 'exec "#{node_bin}" "#{entry}" "$@"' "$OUT/omega.rb"
+          grep -Fq "sha256 cellar: :any_skip_relocation, all: \"${BOTTLE_SHA}\"" "$OUT/omega.rb"
           (cd "$OUT" && sha256sum omega-cli-"${VERSION}".tar.gz omega-vscode-"${VERSION}".vsix omega.rb > SHA256SUMS.txt)
+          (cd "$OUT" && sha256sum omega-"${VERSION}".all.bottle.tar.gz >> SHA256SUMS.txt)
 
       - name: Create or update GitHub Release
         env:
@@ -619,6 +642,22 @@ jobs:
           else
             gh release create "$TAG" "$OUT"/* --verify-tag --title "Omega ${TAG}" --generate-notes
           fi
+
+      - name: Push Homebrew formula and bottle metadata to future-agi/homebrew-tap
+        env:
+          VERSION: ${{ needs.guard.outputs.version }}
+          GH_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ -z "${GH_TOKEN:-}" ]; then
+            # The Release assets (bottle and formula) are already uploaded; without the tap token only the tap update is skipped.
+            echo "::warning::HOMEBREW_TAP_TOKEN secret is not set; skipping the future-agi/homebrew-tap update" >&2
+            exit 0
+          fi
+          node scripts/release/homebrew.mjs --push-tap \
+            --tap-repo "future-agi/homebrew-tap" \
+            --version "$VERSION" \
+            --formula "$RUNNER_TEMP/gh-release-assets/omega.rb"
 
   publish-vscode:
     name: publish VS Code extension to Marketplace (protected environment)

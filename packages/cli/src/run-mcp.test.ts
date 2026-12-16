@@ -7,7 +7,7 @@ import { main } from "./cli-main.js";
 import { mcpCommand } from "./mcp-command.js";
 import { WORKER_EXIT_RUN_FAILED } from "./worker-exit-code.js";
 import type { ToolRegistry } from "@omega/core";
-import { bridgeRunMcpServers, bridgeWorkerMcpServers, connectRunMcpServers } from "./run-mcp.js";
+import { bridgeRunMcpServers, bridgeWorkerMcpServers, connectRunMcpServers, gatewayNameHints } from "./run-mcp.js";
 import { readStoreFile } from "../../../scripts/lib/store-text.mjs";
 
 /** A one-tool stdio MCP server: `lookup` answers "order <id>: shipped". */
@@ -271,5 +271,19 @@ describe("omega run --mcp config", () => {
       expect(out.join("")).toContain("Where is A-1?");
       await expect(main(["run", "--spec", spec, "--input", "Where is A-1?", "--no-mcp"])).rejects.toThrow(/orders_lookup/);
     });
+  });
+});
+
+describe("gatewayNameHints: a spec that names a tool in the gateway's <server>__<tool> form", () => {
+  it("names the one-underscore local form when a bridged server provides it", () => {
+    expect(gatewayNameHints(["cfdocs__search_cloudflare_documentation"], ["cfdocs_search_cloudflare_documentation", "cfdocs_migrate_pages_to_workers_guide"])).toEqual([
+      "mcp: the spec names cfdocs__search_cloudflare_documentation, the gateway's <server>__<tool> form; a local spec names this tool cfdocs_search_cloudflare_documentation (<server>_<tool>, one underscore)"
+    ]);
+  });
+
+  it("says nothing for a name that resolves, a one-underscore name, or a gateway name with no local match", () => {
+    expect(gatewayNameHints(["a__b"], ["a__b", "a_b"])).toEqual([]);
+    expect(gatewayNameHints(["cfdocs_search"], ["cfdocs_search"])).toEqual([]);
+    expect(gatewayNameHints(["cfdocs__missing", "__lead"], ["cfdocs_search", "_lead"])).toEqual([]);
   });
 });

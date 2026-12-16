@@ -603,7 +603,7 @@ the id of its last operation, not their full contents.
 
 <details><summary>Source</summary>
 
-`memorySnapshotBundleFingerprint`: `packages/memory/src/stores/memory.ts:6371-6393`.
+`memorySnapshotBundleFingerprint`: `packages/memory/src/stores/memory.ts:6735-6757`.
 
 </details>
 
@@ -1055,7 +1055,7 @@ pass is the floor under all four columns.
 
 <details><summary>Source</summary>
 
-`admittedMemoryRecords`: `packages/memory/src/stores/memory.ts:11616`.
+`admittedMemoryRecords`: `packages/memory/src/stores/memory.ts:11980`.
 
 File store admission and pool: `packages/memory/src/stores/memory.ts:4183-4184`; scoring loop: `packages/memory/src/stores/memory.ts:11875-11878`; the limit and the pool: `packages/memory/src/stores/recall-pool.ts:6`, `packages/memory/src/stores/recall-pool.ts:100-102`.
 
@@ -1110,7 +1110,7 @@ a fixed heap footprint or a universal record-count limit.
 <details><summary>Source</summary>
 
 - Default dimension: `DEFAULT_VERTEX_EMBEDDING_DIM`, `packages/core/src/vertex-embedder.ts:72`; configurable selection: `packages/core/src/vertex-embedder.ts:198-204`.
-- Declared file-store cache: `embeddingIndex`, `packages/memory/src/stores/memory.ts:3979-3981`. This is shape evidence, not an exact heap measurement.
+- Declared file-store cache: `embeddingIndex`, `packages/memory/src/stores/memory.ts:4258-4260`. This is shape evidence, not an exact heap measurement.
 
 </details>
 
@@ -1143,8 +1143,8 @@ embedding cache is the `.vectors.jsonl` sidecar ("What to actually copy", above)
 
 <details><summary>Source</summary>
 
-- In-memory store `embeddingIndex`: `packages/memory/src/stores/memory.ts:3262-3264`.
-- File store `embeddingIndex`: `packages/memory/src/stores/memory.ts:3979-3981`.
+- In-memory store `embeddingIndex`: `packages/memory/src/stores/memory.ts:3451-3453`.
+- File store `embeddingIndex`: `packages/memory/src/stores/memory.ts:4258-4260`.
 - Snapshot inputs omit the embedding index: in-memory store, `packages/memory/src/stores/memory.ts:3747-3763`; file store, `packages/memory/src/stores/memory.ts:4616-4633`.
 - Persisted file fields omit the embedding index: `packages/memory/src/stores/memory.ts:4848-4858`.
 - Pgvector persisted vectors table and writes: `packages/memory/src/backends/memory-pgvector.ts:264-269`, `packages/memory/src/backends/memory-pgvector.ts:471-479`.
@@ -1265,7 +1265,7 @@ or graph option, so it has no embedding, graph or gist leg; `SqliteVectorMemoryS
 
 <details><summary>Source</summary>
 
-`SqliteMemoryStore`: `packages/core/src/sqlite.ts:237`. `open`: `packages/core/src/sqlite.ts:244-247`. `search`: `packages/core/src/sqlite.ts:265-277`. `memoryCandidateRows`: `packages/core/src/sqlite.ts:3044-3071`. `memorySearchSql`: `packages/core/src/sqlite.ts:3032-3106`. `SqliteMemoryStoreOptions`: `packages/core/src/sqlite-memory-legs.ts:19-42`. `searchSqliteMemory`: `packages/core/src/sqlite-memory-legs.ts:75-89`. `SqliteVectorMemoryStore`: `packages/memory/src/backends/memory-sqlite-vector.ts:151`.
+`SqliteMemoryStore`: `packages/core/src/sqlite.ts:293`. `open`: `packages/core/src/sqlite.ts:298-301`. `search`: `packages/core/src/sqlite.ts:327-339`. `memoryCandidateRows`: `packages/core/src/sqlite.ts:3301-3328`. `memorySearchSql`: `packages/core/src/sqlite.ts:3327-3401`. `SqliteMemoryStoreOptions`: `packages/core/src/sqlite-memory-legs.ts:19-42`. `searchSqliteMemory`: `packages/core/src/sqlite-memory-legs.ts:75-89`. `SqliteVectorMemoryStore`: `packages/memory/src/backends/memory-sqlite-vector.ts:151`.
 
 </details>
 
@@ -1332,7 +1332,7 @@ What it does **not** remove is the volume, because the volume is decided by the 
   (`SELECT json_agg(record ORDER BY seq)`). Since the L08-13 fix of 2026-10-22 it calls
   `loadAdmissible(query)` in `memory-pgvector.ts`, whose read carries the query's scopes, tenant
   ids, organization and kinds. Another tenant's rows stay in the database, and the kit's byte-identity check still passes; `ann` mode reads only candidates chosen in SQL.
-- In `exact` mode `vectorSearch` (`:505`) then selects `exact double precision[]` for **every admitted id**.
+- In `exact` mode `vectorSearch` (`:295`) then selects `exact double precision[]` for **every admitted id**.
 
 So when the rows below were measured, one `search()` moved the whole corpus and the whole
 admitted vector set, per query, whatever the transport.
@@ -1358,15 +1358,15 @@ dense   n=1000  vectors 15 512 806 B/query  total 15 849 971 B/query   (9.47x on
 At **≈15.8 KB per record per query**, the projection is arithmetic, and it is the sizing
 answer: **1k → 15.8 MB/query · 10k → 158 MB · 100k → 1.58 GB · 1M → 15.8 GB.**
 
-**The wall arrives as a throw, and the first draft of this paragraph got it wrong.**
-`PsqlBridgeOptions.timeoutMs` defaults to **30 000 ms** (`packages/memory/src/backends/memory-pgvector-client.ts:149`),
-and a store that exceeds it does not degrade to a lexical answer — `search()` rejects. But
-the budget is **per statement, not per `search()`**, and the probe is what said so: the
-10 000-record arm run on the unraised default completed with `threw: null` at a total
-`searchP50` of **30 080 ms**, because that total is three statements (one record read at
-4 580 ms and two vector reads at ~6 750 ms each) and no single one of them came close. A
-paragraph that had reasoned from the total would have been wrong by a factor of three, in
-the direction that flatters nobody.
+**The wall arrives as a throw, and the first draft of this paragraph got it wrong.** `PsqlBridgeOptions.timeoutMs` defaults to **30 000 ms**, and a store that exceeds it does not degrade to a lexical answer — `search()` rejects. But the budget
+is **per statement, not per `search()`**, and the probe is what said so: the 10 000-record arm run on the unraised default completed with `threw: null` at a total `searchP50` of **30 080 ms**, because that total is three statements (one record
+read at 4 580 ms and two vector reads at ~6 750 ms each) and no single one of them came close. A paragraph that had reasoned from the total would have been wrong by a factor of three, in the direction that flatters nobody.
+
+<details><summary>Source</summary>
+
+The `PsqlBridgeOptions.timeoutMs` default: `packages/memory/src/backends/memory-pgvector-client.ts:149`.
+
+</details>
 
 The budget also does not count time spent waiting for a connection. The bridge runs at most
 `psql.maxConnections` statements at once per process and connection string (default 4, or

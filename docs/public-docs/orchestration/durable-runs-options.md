@@ -354,7 +354,7 @@ Name `tenancy` on every epoch, replay, recovery plan and compensation of a share
 
 An epoch run without `tenancy` whose `memory_write` step writes an organization's record and that also runs an activity or compute step holds entries of two tenancies (the activity entry names no organization), so an unfiltered replay, plan or compensation refuses it. A `memory_write` step given its own `input` journals no record when its lease review fails, its write throws or it is interrupted; without `tenancy`, such an entry cannot be read and refuses the epoch. A write through `consolidation` that is held or blocked journals its record in its result, so it is read from there.
 
-A `memory_write` step's undo still restores the whole memory store as it was before the step, so give each tenant its own store when it compensates ([known issues](../help/known-issues.md#a-memory_write-steps-undo-restores-the-whole-memory-store)).
+A `memory_write` step's undo puts back or deletes only that step's record, but a step with `consolidation` is undone by restoring the whole memory store as it was before the step, so give each tenant its own store when it compensates such steps ([known issues](../help/known-issues.md#a-memory_write-step-with-consolidation-is-undone-by-restoring-the-whole-memory-store)).
 
 The runtime tool journal throws the same error, with `operation: "tool_replay"`, when the entry under a tool call's key records other ids than the run's.
 
@@ -616,7 +616,7 @@ export async function main() {
 - `rollbackStore` keeps the snapshot bundle the step takes before it writes. `createOmegaDurableTaskMemoryWriteCompensator({ memory, rollbackStore })`, passed to `compensateOmegaDurableTaskEpoch`, restores it and marks the step `compensated`.
 - Without it, an epoch keeps the bundle nowhere, since its step receipts are read back from the journal, which holds only the bundle's id. Compensation then throws `Durable memory_write rollback bundle <id> was not available for step <stepId>.` and the record stays. A write made outside an epoch, with `applyOmegaDurableTaskMemoryWriteStep`, returns the bundle on its receipt, and the compensator takes it through [`rollbackBundles`](#createomegadurabletaskmemorywritecompensatorinput).
 
-Restoring puts the whole store back to its state before the write. A record written after the step, by anyone, is removed too, as `withStore` shows. Compensate before other writers use the store, or keep what they wrote and add it back.
+The undo deletes the step's own record, or puts back the record the step replaced, and a record written after the step, by anyone, stays, as `withStore` shows. A step with `consolidation` keeps a snapshot of the whole store instead, and its undo removes a record written after it too ([known issues](../help/known-issues.md#a-memory_write-step-with-consolidation-is-undone-by-restoring-the-whole-memory-store)): compensate such a step before other writers use the store, or keep what they wrote and add it back.
 
 #### Consolidation: consolidation
 
@@ -624,7 +624,7 @@ Restoring puts the whole store back to its state before the write. A record writ
 
 <details><summary>Source</summary>
 
-The spec (`packages/core/src/durable-task.ts:216-240`), the step builder (`packages/core/src/durable-task.ts:1613-1636`), the write (`packages/core/src/durable-task.ts:1641-1851`), the epoch's `memory_write` branch and its step receipts (`packages/core/src/durable-task.ts:905-946`, `:2605-2624`) and the compensator (`packages/core/src/durable-task.ts:2057-2106`). The lease review (`packages/memory/src/stores/memory.ts:11406-11450`).
+The spec (`packages/core/src/durable-task.ts:216-240`), the step builder (`packages/core/src/durable-task.ts:1613-1636`), the write (`packages/core/src/durable-task.ts:1641-1851`), the epoch's `memory_write` branch and its step receipts (`packages/core/src/durable-task.ts:905-946`, `:2605-2624`) and the compensator (`packages/core/src/durable-task.ts:2057-2106`). The lease review (`packages/memory/src/stores/memory.ts:11770-11814`).
 
 </details>
 
@@ -844,7 +844,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-The options (`packages/core/src/durable-task.ts:166-214`), the consolidation path (`packages/core/src/durable-task.ts:1779-1791`, `:1762-1956`), the record's id and the input fields it drops (`packages/core/src/durable-task.ts:2906-2946`, `packages/core/src/durable-task.ts:2969-2979`), and the receipt and rehearsal checks (`packages/memory/src/stores/memory.ts:7041-7056`, `:5084-5102`, `:5187-5212`).
+The options (`packages/core/src/durable-task.ts:166-214`), the consolidation path (`packages/core/src/durable-task.ts:1779-1791`, `:1762-1956`), the record's id and the input fields it drops (`packages/core/src/durable-task.ts:2906-2946`, `packages/core/src/durable-task.ts:2969-2979`), and the receipt and rehearsal checks (`packages/memory/src/stores/memory.ts:7405-7420`, `:5084-5102`, `:5187-5212`).
 
 </details>
 
@@ -1209,7 +1209,7 @@ What it returns for a step names the bundle, the restored snapshot and the step'
 
 <details><summary>Source</summary>
 
-The inputs (`packages/core/src/durable-task.ts:242-279`, `:282-304`), the step builder (`packages/core/src/durable-task.ts:1613-1636`), the default key (`packages/core/src/durable-task.ts:2292-2304`) and the default input (`packages/core/src/durable-task.ts:2675-2706`). The epoch's key and replay (`packages/core/src/durable-task.ts:883-946`); a `memory_write` step's default key, the old key it keeps in the same tenancy, and the record id's key (`packages/core/src/durable-task.ts:3064-3080`, `packages/core/src/durable-task.ts:3104-3114`). The apply: its identity and defaults (`packages/core/src/durable-task.ts:1658-1696`), the store read, the `started` entry and the lease review (`packages/core/src/durable-task.ts:1698-1740`), the write and its receipt (`packages/core/src/durable-task.ts:1776-1851`). The compensator (`packages/core/src/durable-task.ts:2057-2106`, `:2593-2603`, and the organization it restores for, `packages/core/src/durable-task.ts:3116-3125`), the compensation order and record (`packages/core/src/durable-task.ts:2221-2252`), and the logged restore (`packages/memory/src/stores/memory.ts:3796-3829`).
+The inputs (`packages/core/src/durable-task.ts:242-279`, `:282-304`), the step builder (`packages/core/src/durable-task.ts:1613-1636`), the default key (`packages/core/src/durable-task.ts:2292-2304`) and the default input (`packages/core/src/durable-task.ts:2675-2706`). The epoch's key and replay (`packages/core/src/durable-task.ts:883-946`); a `memory_write` step's default key, the old key it keeps in the same tenancy, and the record id's key (`packages/core/src/durable-task.ts:3064-3080`, `packages/core/src/durable-task.ts:3104-3114`). The apply: its identity and defaults (`packages/core/src/durable-task.ts:1658-1696`), the store read, the `started` entry and the lease review (`packages/core/src/durable-task.ts:1698-1740`), the write and its receipt (`packages/core/src/durable-task.ts:1776-1851`). The compensator (`packages/core/src/durable-task.ts:2057-2106`, `:2593-2603`, and the organization it restores for, `packages/core/src/durable-task.ts:3116-3125`), the compensation order and record (`packages/core/src/durable-task.ts:2221-2252`), and the logged restore (`packages/memory/src/stores/memory.ts:4075-4108`).
 
 </details>
 

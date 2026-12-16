@@ -76,7 +76,12 @@ const DIGESTS: Record<string, string> = {
   // Approvals A1 (respond decision): a refused decision now resolves with an explicit approved: false, so 14 of these 85
   // lines (part "decision", a get-trap-only holder) gain `"approved":false` before their unchanged reason; every other
   // line equals 269cfb1e's, which digest to 2e16f0e4... Re-recorded from those lines.
-  shapesTrap: "3dc672cfaf6a204d9118895fa6df373454a9b9ad718329014e876dc8de5893c2"
+  // Re-recorded for the unified diff's EOF marker (SC-005 in 4033975443: "emit `\ No newline at end of file` in
+  // `unified-diff.ts`"): exactly 1 of these 85 lines (i=66, part "input", file_write held by a get trap) differs from
+  // v1.0.0's (2e036f70c0), its evidence diff now marking that neither side ends in a newline. The same change moved 3
+  // toolInputs and 4 shapes lines, and OME-1581's find_files rg arguments (4033975443, 7c43bd78f) 18 more toolInputs
+  // lines: the 32e8bf60ce baseline above. The failing `shapes` check hid this one until it was re-pinned. Before: 3dc672cf.
+  shapesTrap: "16330c2415c94d13cf55f19e168acea7657ae30cac1be09902cb667d0be3d552"
 };
 
 function mulberry32(seed: number): () => number {

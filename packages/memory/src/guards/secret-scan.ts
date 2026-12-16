@@ -301,7 +301,7 @@ const pemPrivateKeyDetector: GuardDetector = {
 /** Names whose value is a credential: `secret`, `token`, `password`, `api key`, `access key`, ... (not `max_tokens`). */
 const SECRET_NAME = String.raw`[A-Za-z0-9_.-]{0,128}(?:secret|passw(?:or)?d|passwd|pwd|api[_-]?key|access[_-]?key|private[_-]?key|auth[_-]?key|credential|tokens?(?![a-z])|_tokens?)[A-Za-z0-9_.-]{0,128}`;
 const ASSIGNED_VALUE = new RegExp(
-  String.raw`(?<![A-Za-z0-9_.-])(${SECRET_NAME})(["']?\s*[:=]\s*["']?)([A-Za-z0-9+/_.~!@#$%^&*-]{8,}={0,2})`,
+  String.raw`(?<![A-Za-z0-9_.-])(${SECRET_NAME})((?:\\?["'])?\s*[:=]\s*(?:\\?["'])?)([A-Za-z0-9+/_.~!@#$%^&*-]{8,}={0,2})`,
   "gi"
 );
 const PLACEHOLDER = /^(?:changeme|change[-_]me|example|your[-_.]|<|\$|process\.|env\.|null|none|true|false|string|undefined|xxxx|\*{4}|redacted)/i;

@@ -9712,6 +9712,10 @@ describe("live TUI controller (real runtime turn)", () => {
       message.text.includes("automatic failover")
       && message.text.includes("restored fixture")
     )).toBe(true);
+    // The rollback names why the alternate failed (its 401), in one line, and never echoes the key it sent.
+    expect(c.messages.filter((message) => message.text.includes("automatic failover")).map((message) => message.text))
+      .toContain("⇄ automatic failover to OpenRouter did not complete (key rejected); restored fixture");
+    expect(c.messages.some((message) => message.text.includes("stale-fixture-key"))).toBe(false);
     expect(provider.recoveredToolNames).toContain("view_image");
     expect(c.status.filter((status) => status.model === "fixture" && status.providerId === "fixture").length)
       .toBeGreaterThanOrEqual(2);

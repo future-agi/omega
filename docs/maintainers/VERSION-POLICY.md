@@ -129,6 +129,12 @@ the merge, so `api-reports.mjs --check` fails. In the merge, or right after it:
 
 ## A release
 
+The commit a release is built from sets each package's `version` to the release's version. In that
+commit, run `node scripts/docs/generators/claims.mjs`: it rewrites `scripts/docs/claims.json` and the
+text of every `<!-- n: version:<package> -->` token in `docs/public-docs`, so the pages that state the
+current version say the new one with no hand edit (`node scripts/docs/generators/claims.mjs --check`,
+in `pnpm docs:generated-check`, fails until it has run).
+
 1. `node scripts/version-policy/release-plan.mjs --version <x.y.z> --notes <file>`. It must pass with
    the version the release is built as. The notes are the changesets, grouped by section, and under
    Breaking every Breaking entry under `## Unreleased` in CHANGELOG.md and in each package's own

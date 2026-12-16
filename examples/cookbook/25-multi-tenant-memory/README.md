@@ -112,7 +112,7 @@ A query with a missing id is refused, not widened: a run with no `orgId` gets no
 
 <details><summary>Source</summary>
 
-The admission rule per scope: `packages/memory/src/stores/memory.ts:13027-13079`. The write-time check for a scope's id: `packages/memory/src/stores/memory.ts:11202-11228`.
+The admission rule per scope: `packages/memory/src/stores/memory.ts:13391-13443`. The write-time check for a scope's id: `packages/memory/src/stores/memory.ts:11566-11592`.
 
 </details>
 
@@ -198,7 +198,7 @@ Called without an identity, `store.list(scope?)` returns every tenant's records 
 
 <details><summary>Source</summary>
 
-`memoryAdmissionVerdict` and its gates: `packages/memory/src/stores/memory.ts:12759-12810`. `list` and `delete` with no identity: `packages/memory/src/stores/memory.ts:3581-3594`. `filterMemoryRecordsForScopeIdentity`: `packages/memory/src/stores/memory.ts:13005-13010`.
+`memoryAdmissionVerdict` and its gates: `packages/memory/src/stores/memory.ts:13123-13174`. `list` and `delete` with no identity: `packages/memory/src/stores/memory.ts:3775-3870`. `filterMemoryRecordsForScopeIdentity`: `packages/memory/src/stores/memory.ts:13369-13374`.
 
 </details>
 
@@ -227,7 +227,7 @@ The selection is what the tenant owns, not what it can see: a tenant's view incl
 
 <details><summary>Source</summary>
 
-`verifiablyDeleteMemory` and its receipt: `packages/memory/src/memory-deletion.ts:120-218`. On a store with a data key, a live record that holds the erased text keeps the receipt at `verified: false` when it has the erased record's owner, has no owner and is in the erased record's workspace or session, has no readable place, or has metadata that links it to the erased record or to another record of that owner; a record of another owner with no such link is not compared: `packages/memory/src/memory-deletion.ts:194`, `packages/memory/src/memory-deletion.ts:721-738`, `packages/memory/src/stores/memory-audit-erasure-copy.ts:1096-1101`. The automatic writes stamp the run's `orgId`: `packages/core/src/runtime.ts:9296`, `packages/core/src/runtime.ts:9293`, documented at `packages/core/src/types.ts:1496-1500`.
+`verifiablyDeleteMemory` and its receipt: `packages/memory/src/memory-deletion.ts:120-218`. On a store with a data key, a live record that holds the erased text keeps the receipt at `verified: false` when it has the erased record's owner, has no owner and is in the erased record's workspace or session, has no readable place, or has metadata that links it to the erased record or to another record of that owner; a record of another owner with no such link is not compared: `packages/memory/src/memory-deletion.ts:194`, `packages/memory/src/memory-deletion.ts:721-738`, `packages/memory/src/stores/memory-audit-erasure-copy.ts:1096-1101`. The automatic writes stamp the run's `orgId`: `packages/core/src/runtime.ts:9302`, `packages/core/src/runtime.ts:9299`, documented at `packages/core/src/types.ts:1496-1500`.
 
 </details>
 

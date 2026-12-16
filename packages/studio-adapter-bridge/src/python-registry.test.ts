@@ -160,6 +160,8 @@ describe("synthetic Python registry frozen contract", () => {
     }
   });
 
+  // Eleven bridge starts, one per variant: 3.3 s alone, 4.3 s on four shared cores and over 5 s on two; CI's runner timed it out at 5 s.
+  // The package's other bridge-start tests (asgi-stream, bootstrap-empty-env) carry 15 to 40 s.
   it("fails invalid entry metadata and never truncates oversized IDs", async () => {
     const variants = [
       ['"label": name', '"label": ""'], ['"state": agent.state', '"state": "invented"'],
@@ -175,7 +177,7 @@ describe("synthetic Python registry frozen contract", () => {
       put(root, ".installed/omega_bridge/adapters/synthetic.py", adapter.replace(before!, after!));
       await failedCatalog(root);
     }
-  });
+  }, 30_000);
 
   it("fails catalog overflow rather than keeping the first 64 entries", async () => {
     const root = project("from synthetic_framework import NativeAgent\n" + Array.from({ length: 65 }, (_, i) => `agent${i} = NativeAgent()`).join("\n") + "\n");

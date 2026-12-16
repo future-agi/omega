@@ -53,6 +53,8 @@ function cookbookFixture() {
     "examples/cookbook/Bad_Name/index.test.mjs": PASS
   });
   copyFileSync(path.join(REPO, "examples/cookbook/run-all.mjs"), path.join(root, "examples/cookbook/run-all.mjs"));
+  // run-all.mjs imports _shared/live-gate.mjs (the --live output check), so it cannot load without it.
+  copyFileSync(path.join(REPO, "examples/cookbook/_shared/live-gate.mjs"), path.join(root, "examples/cookbook/_shared/live-gate.mjs"));
   // run-all.mjs starts every recipe with the sign-in guard (--import scripts/lib/no-sign-in-preload.mjs),
   // so the fixture repo needs the guard too, or every recipe fails before it runs. Copy every guard
   // module (preload, guard and the modules the guard imports, e.g. no-sign-in-classify.mjs), not a

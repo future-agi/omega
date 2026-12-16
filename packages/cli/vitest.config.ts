@@ -1,5 +1,5 @@
 import { configDefaults, defineConfig } from "vitest/config";
-
+import { withQuarantine } from "../../scripts/lib/test-quarantine.mjs";
 // Ink TUI and hub files that starve each other's input/render turns and runtime polling when they share the host with
 // other workers. The package's own `test` script has always run them one at a time after the rest; the "serial" project
 // below gives a plain `vitest run` the same order, so a full run neither hangs on them nor needs the script.
@@ -12,7 +12,7 @@ const SERIAL = [
   "src/hub/hub-check.test.ts"
 ];
 
-export default defineConfig({
+export default withQuarantine(import.meta.url, defineConfig({
   test: {
     // Credentials in the shell must never opt a contributor run into live spending.
     // The separately selected vitest.live.config.ts keeps the live suite discoverable.
@@ -35,4 +35,4 @@ export default defineConfig({
       { extends: true, test: { name: "cli-serial", include: SERIAL, poolOptions: { forks: { singleFork: true } }, sequence: { groupOrder: 1 } } }
     ]
   }
-});
+}));

@@ -21,5 +21,16 @@
     "@omega/realtime-adapter": "workspace:*",
     "@omega/realtime-room-provider": "workspace:*"
   },
-  "devDependencies": {}
+  "devDependencies": {},
+  "keywords": [
+    "omega",
+    "future-agi",
+    "ai-agents",
+    "agent-framework",
+    "realtime",
+    "voice-agents",
+    "telephony",
+    "sip",
+    "typescript"
+  ]
 }

@@ -127,6 +127,7 @@ export async function bridgeRunMcpServers(
     const stderr = io.stderr ?? ((text: string) => process.stderr.write(text));
     stderr(`mcp: not offered to the agent (its spec does not name them): ${notOffered.join(", ")}\n`);
   }
+  for (const hint of gatewayNameHints(missing, connection.tools.map((tool) => tool.name))) (io.stderr ?? ((text: string) => process.stderr.write(text)))(`${hint}\n`);
   return { agent, refusals: await gatedServerRefusals(connection, io.env ?? process.env), close: () => connection.close() };
 }
 
@@ -373,4 +374,24 @@ export async function noMcpQueueWarning(args: readonly string[], tools: ToolRegi
     cause: `The run is saved with --no-mcp, so its worker starts no MCP server, and its spec names ${named.join(", ")}, which only the user-scope MCP server ${serverNames} provides; the worker fails it on that tool.`,
     next: `Queue it again without --no-mcp, or remove ${named.join(", ")} from the spec's tools.`
   };
+}
+
+/**
+ * The FutureAGI gateway names an MCP tool `<server>__<tool>` (two underscores); a local import names it
+ * `<server>_<tool>` (one). For each name a spec gives in the gateway form whose local form a connected server
+ * provides, one line saying which name a local spec takes. The tool is not renamed or aliased.
+ */
+export function gatewayNameHints(names: readonly string[], bridged: readonly string[]): string[] {
+  const local = new Set(bridged);
+  const hints: string[] = [];
+  for (const name of names) {
+    if (local.has(name)) continue;
+    const separator = name.indexOf("__");
+    if (separator <= 0) continue;
+    const candidate = `${name.slice(0, separator)}_${name.slice(separator + 2)}`;
+    if (local.has(candidate)) {
+      hints.push(`mcp: the spec names ${name}, the gateway's <server>__<tool> form; a local spec names this tool ${candidate} (<server>_<tool>, one underscore)`);
+    }
+  }
+  return hints;
 }

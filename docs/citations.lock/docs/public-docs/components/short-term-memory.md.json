@@ -8,7 +8,7 @@
       "packages/core/src/context-budget.ts:299-318": [{ "text": "export function assembleOrganizedContext(input: AssembleOrganizedContextInput): readonly Message[] {", "sha": "627dc88e7cfc" }],
       "packages/core/src/context-budget.ts:38-52": [{ "text": "const DEFAULT_KEEP_RECENT = 6;", "sha": "8952ba5bf93f" }],
       "packages/core/src/contexts.ts:239-253": [{ "text": "const recallStartedAt = Date.now();", "sha": "59d3b9d426a3" }],
-      "packages/core/src/contexts.ts:4930-4958": [{ "text": "/** A run's `currentDate` is neither a calendar day nor an ISO 8601 timestamp. The message does not carry the value. */", "sha": "3ac1e3766395" }],
+      "packages/core/src/contexts.ts:4952-4980": [{ "text": "/** A run's `currentDate` is neither a calendar day nor an ISO 8601 timestamp. The message does not carry the value. */", "sha": "3ac1e3766395" }],
       "packages/core/src/framework-handoff-pending.ts:26-42": [{ "text": "/** `record` with its `digest`, and its `signature` when a key is given. */", "sha": "f11c26b5afe1" }],
       "packages/core/src/framework.ts:1807-1821": [{ "text": "// agent whose tools were rebuilt, as the chat TUI does after an MCP toggle, keeps working). This agent's", "sha": "b22313cdb42b" }],
       "packages/core/src/framework.ts:1868-1874": [{ "text": "*/", "sha": "424b0e3e0ccc" }],
@@ -73,15 +73,15 @@
       "packages/core/src/runtime.ts:1361-1366": [{ "text": "/** Exact incomplete tool-bearing turn restored after an external approval suspension. */", "sha": "bab807c12db1" }],
       "packages/core/src/runtime.ts:1444-1449": [{ "text": "/**", "sha": "7635b8b87910" }],
       "packages/core/src/runtime.ts:2736-2737": [{ "text": "// The model this run's subagents run on: checked here too, so a refused one throws before any model call or trace.", "sha": "74927ba51315" }],
-      "packages/core/src/runtime.ts:5249": [{ "text": "turnMessages = [...turnMessages, {", "sha": "36f6c1811b7d" }],
-      "packages/core/src/runtime.ts:5610-5615": [{ "text": "? pendingConfirmedActions(messages, auditIsMutating) : [];", "sha": "16e1a8f7aa7e" }],
-      "packages/core/src/runtime.ts:5646-5650": [{ "text": "(this.callControls.maxModelCalls === undefined || callCounts.modelCalls + 3 <= this.callControls.maxModelCalls);", "sha": "00b20ebf9827" }],
-      "packages/core/src/runtime.ts:5923-5924": [{ "text": "// A repeat or replacement is refused, with nothing admitted, recorded or sent, while an earlier send of", "sha": "1d75df072703" }],
-      "packages/core/src/runtime.ts:6050-6052": [{ "text": "const refitWire = await prepareRefitCall(retryMessages, refit?.trim !== undefined ? \"context_overflow\" : \"tool_result_media\");", "sha": "4a61b0644a2e" }],
-      "packages/core/src/runtime.ts:7440-7452": [{ "text": "// reading a schema error about fields it did send.", "sha": "aff3326e8995" }],
-      "packages/core/src/runtime.ts:7993-8038": [{ "text": "callId: call.id,", "sha": "cdfbf24d71dd" }],
-      "packages/core/src/runtime.ts:9290-9303": [{ "text": "}", "sha": "93013242c919" }],
-      "packages/core/src/runtime.ts:9324-9339": [{ "text": "curiosityNextTurnHint = observed.hint;", "sha": "5328506f10b5" }],
+      "packages/core/src/runtime.ts:5254": [{ "text": "turnMessages = [...turnMessages, {", "sha": "36f6c1811b7d" }],
+      "packages/core/src/runtime.ts:5615-5620": [{ "text": "? pendingConfirmedActions(messages, auditIsMutating) : [];", "sha": "16e1a8f7aa7e" }],
+      "packages/core/src/runtime.ts:5651-5655": [{ "text": "(this.callControls.maxModelCalls === undefined || callCounts.modelCalls + 3 <= this.callControls.maxModelCalls);", "sha": "00b20ebf9827" }],
+      "packages/core/src/runtime.ts:5929-5930": [{ "text": "// A repeat or replacement is refused, with nothing admitted, recorded or sent, while an earlier send of", "sha": "1d75df072703" }],
+      "packages/core/src/runtime.ts:6056-6058": [{ "text": "const refitWire = await prepareRefitCall(retryMessages, refit?.trim !== undefined ? \"context_overflow\" : \"tool_result_media\");", "sha": "4a61b0644a2e" }],
+      "packages/core/src/runtime.ts:7446-7458": [{ "text": "// reading a schema error about fields it did send.", "sha": "aff3326e8995" }],
+      "packages/core/src/runtime.ts:7999-8044": [{ "text": "callId: call.id,", "sha": "cdfbf24d71dd" }],
+      "packages/core/src/runtime.ts:9296-9309": [{ "text": "}", "sha": "93013242c919" }],
+      "packages/core/src/runtime.ts:9330-9345": [{ "text": "curiosityNextTurnHint = observed.hint;", "sha": "5328506f10b5" }],
       "packages/core/src/society-receipt-carry.ts:181-210": [{ "text": "export function normalizeSocietyReceiptCarry(value: unknown): SocietyReceiptCarry | undefined {", "sha": "345b5d68c010" }],
       "packages/core/src/society-receipt-carry.ts:97-106": [{ "text": "export function createSocietyReceiptCarryLedger(prior?: unknown): SocietyReceiptCarryLedger {", "sha": "c2cd7287b17d" }],
       "packages/core/src/tool-retry.ts:8-63": [{ "text": "/** Opt-in retries inside one authorized tool call; absent means no retries. */", "sha": "c22b40b3001f" }],
@@ -90,7 +90,7 @@
       "packages/core/src/tools.ts:673-691": [{ "text": "*/", "sha": "653ee348ba81" }],
       "packages/core/src/tools.ts:837-866": [{ "text": "mediaEmissionOpen = false;", "sha": "3391e9ec22f7" }],
       "packages/core/src/types.ts:1468-1475": [{ "text": "export interface RunInput {", "sha": "ab3712f2fb07" }],
-      "packages/memory/src/stores/memory.ts:13019-13041": [{ "text": "// caller that adds an argument gains no reach across organizations. The tenant gate's list and audited delete pass their", "sha": "c5ae39ca127e" }]
+      "packages/memory/src/stores/memory.ts:13391-13413": [{ "text": "// caller that adds an argument gains no reach across organizations. The tenant gate's list and audited delete pass their", "sha": "c5ae39ca127e" }]
     }
   }
 }

@@ -1,13 +1,18 @@
 // The synopsis and the flags of the `omega deploy` reference page: the synopsis is the lines the built CLI's
-// `omega help --all` prints for omega deploy, in its order, and every flag those lines or `omega deploy --help`
-// name is in the page's flags table.
+// `omega help --all` prints for omega deploy, in its order within each of the two sections that print them (the
+// control-plane-only lines are under the hosted section, OME-2603), and every flag those lines or
+// `omega deploy --help` name is in the page's flags table.
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { OMEGA_CLI } from "./session.ts";
 
-/** The lines `omega help --all` prints for omega deploy, in its order; the generated CLI reference shows the same lines. */
+/**
+ * The lines `omega help --all` prints for omega deploy, in the page's order; the generated CLI reference shows the same
+ * lines. `help --all` prints the control-plane-only ones ({@link hostedOnly}) under {@link HOSTED_HELP_HEADING}, after
+ * the others, and each of the two groups in this order.
+ */
 export const HELP_ALL_LINES: readonly string[] = [
   "omega deploy (--local-docker | --control-plane <url> --token-file <path>) [options]",
   "omega deploy bundle [--project <dir>] --out project.tar.gz [--json]",
@@ -24,6 +29,15 @@ export const HELP_ALL_LINES: readonly string[] = [
   "omega deploy build --tag <ref> [--project <dir>] [--name <name>] [--json] [--platform <list>] [--push] [--build-arg NAME=VALUE] [--cache-from <ref>]",
   "omega deploy dockerfile [--out <dir>] [--stdout] [--force] [--compose]"
 ];
+
+/**
+ * The heading of the `omega help --all` section that lists the commands that need a Future AGI account or a hosted
+ * service, the control-plane-only deploy lines among them (OME-2603, packages/cli/src/hosted-help.ts).
+ */
+export const HOSTED_HELP_HEADING = "Future AGI platform (needs an account):";
+
+/** A deploy line only a control plane serves: it names `--control-plane` and has no `--local-docker` form. */
+const hostedOnly = (line: string): boolean => line.includes("--control-plane") && !line.includes("--local-docker");
 
 /** The usage lines only `omega deploy --help` prints; the page's synopsis shows them after the first line. */
 export const DEPLOY_USAGE_LINES: readonly string[] = ["omega deploy import <langgraph.json>", "omega deploy frameworks [--help|-h]"];
@@ -50,7 +64,7 @@ export const LOCAL_MANAGE_LINES: readonly string[] = [
   "omega deploy redeploy --local-docker [--project <dir>] [--name <name>] [--env-name <env>] [--prefix <prefix>] [--revision <n>] [--env-file <file>] [--secret NAME]... [--timeout <seconds>] --yes [--json]"
 ];
 
-/** The local Docker env lines `help --all` prints, after the control-plane rotate-token line: env set and unset end in `[options]`. */
+/** The local Docker env lines `help --all` prints, after the local teardown line and before the hosted section: env set and unset end in `[options]`. */
 export const HELP_ALL_ENV_LINES: readonly string[] = [
   "omega deploy env list --local-docker [--project <dir>] [--name <name>] [--env-name <env>] [--revision <n>] [--json]",
   "omega deploy env set --local-docker (NAME=value | --env NAME=value | --secret NAME)... --yes [options]",
@@ -145,11 +159,17 @@ test("omega help --all prints every synopsis line the page shows, in its order, 
   const all = await omega(["help", "--all"]);
   assert.equal(all.exit, 0);
   for (const line of HELP_ALL_LINES) assert.ok(all.stdout.includes(line), `omega help --all does not print: ${line}`);
-  const order = HELP_ALL_LINES.map((line) => all.stdout.indexOf(line));
-  assert.deepEqual(order, [...order].sort((left, right) => left - right), "omega help --all prints the lines in another order");
-  const rotateAt = all.stdout.indexOf("omega deploy rotate-token --control-plane ");
+  // The control-plane-only lines print under the hosted heading, after every other line (OME-2603); each group in its order.
+  const hostedAt = all.stdout.indexOf(`\n${HOSTED_HELP_HEADING}\n`);
+  assert.ok(hostedAt > 0, `omega help --all has no section ${HOSTED_HELP_HEADING}`);
+  for (const [label, hosted] of [["local", false], ["hosted", true]] as const) {
+    const order = HELP_ALL_LINES.filter((line) => hostedOnly(line) === hosted).map((line) => all.stdout.indexOf(line));
+    assert.ok(order.every((at) => (at > hostedAt) === hosted), `omega help --all prints a ${label} line in the other section: ${order.join(" ")}`);
+    assert.deepEqual(order, [...order].sort((left, right) => left - right), `omega help --all prints the ${label} lines in another order`);
+  }
+  const teardownAt = all.stdout.indexOf("omega deploy teardown --local-docker ");
   const envAt = HELP_ALL_ENV_LINES.map((line) => all.stdout.indexOf(line));
-  assert.ok(envAt.every((at, index) => at > rotateAt && (index === 0 || at > envAt[index - 1]!)), `omega help --all prints the local env lines elsewhere: ${envAt.join(" ")}`);
+  assert.ok(envAt.every((at, index) => at > teardownAt && at < hostedAt && (index === 0 || at > envAt[index - 1]!)), `omega help --all prints the local env lines elsewhere: ${envAt.join(" ")}`);
   const help = await omega(["deploy", "--help", "--all"]);
   assert.equal(help.exit, 0);
   // `omega deploy --help` wraps lines at the help line limit; compare with the wrapping undone.

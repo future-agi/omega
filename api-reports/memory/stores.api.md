@@ -563,6 +563,25 @@ export function diffContextPackVersions(from: ContextPackVersion, to: ContextPac
 // @public
 export function diffMemorySnapshotBundles(from: MemorySnapshotBundle, to: MemorySnapshotBundle): MemorySnapshotBundleDiff;
 
+// @public (undocumented)
+interface DreamRollbackStorePatch {
+    // (undocumented)
+    readonly actor?: {
+        readonly agentId?: string;
+        readonly userId?: string;
+    };
+    // (undocumented)
+    readonly deleteIds: readonly string[];
+    // (undocumented)
+    readonly restorePurged: readonly MemoryRecord[];
+    // (undocumented)
+    readonly restoreUpdated: readonly {
+        readonly id: string;
+        readonly before: MemoryRecord;
+        readonly afterSha256?: string;
+    }[];
+}
+
 // @public
 export interface DurableMemoryReadBack {
     // (undocumented)
@@ -661,6 +680,12 @@ export interface FileMemoryEncryptionKeySource {
 
 // @public
 export class FileMemoryStore implements MemoryConnector, MemoryPortableStateImporter {
+    // (undocumented)
+    [MEMORY_APPLY_DREAM_ROLLBACK_SYMBOL](patch: DreamRollbackStorePatch): Promise<{
+        readonly skippedRecordIds: readonly string[];
+    }>;
+    // (undocumented)
+    [MEMORY_FIND_LIVE_SYMBOL](query: MemoryBoundedQueryInternal): Promise<MemoryRecord[]>;
     constructor(filePath: string, options?: FileMemoryStoreOptions & MemoryLocalLexicalOptions & MemoryReadLogOptions & MemoryTombstoneRetentionOptions);
     applyConsolidationWrite(given: MemoryConsolidationRecordWrite, opts?: FileMemoryStoreWriteOptions): Promise<MemoryRecord>;
     applyTemporalEnvelope(id: string, envelope: BitemporalEnvelope, opts?: FileMemoryStoreWriteOptions & TemporalEnvelopeApplyOptions): Promise<MemoryRecord | undefined>;
@@ -972,8 +997,14 @@ export class InMemoryMemoryConsolidationRollbackApplyStore implements MemoryCons
     save(result: MemoryConsolidationRollbackApplyResult): Promise<MemoryConsolidationRollbackApplyResult>;
 }
 
-// @public
+// @public (undocumented)
 export class InMemoryMemoryStore implements MemoryConnector, MemoryPortableStateImporter {
+    // (undocumented)
+    [MEMORY_APPLY_DREAM_ROLLBACK_SYMBOL](patch: DreamRollbackStorePatch): Promise<{
+        readonly skippedRecordIds: readonly string[];
+    }>;
+    // (undocumented)
+    [MEMORY_FIND_LIVE_SYMBOL](query: MemoryBoundedQueryInternal): Promise<MemoryRecord[]>;
     constructor(options?: MemoryStoreEmbeddingOptions & MemoryLocalLexicalOptions & MemoryReadLogOptions & MemoryTombstoneRetentionOptions);
     applyConsolidationWrite(given: MemoryConsolidationRecordWrite, opts?: MemoryStoreMutationOptions): Promise<MemoryRecord>;
     applyTemporalEnvelope(id: string, envelope: BitemporalEnvelope, opts?: MemoryStoreMutationOptions & TemporalEnvelopeApplyOptions): Promise<MemoryRecord | undefined>;
@@ -1100,6 +1131,9 @@ export function markLoggedRowOrg<T>(entry: T, org: unknown): T;
 // @public
 export function maskedMemoryWrite(record: Pick<MemoryRecord, "content" | "metadata">, optIn?: string): MemoryWriteMasked | undefined;
 
+// @public (undocumented)
+const MEMORY_APPLY_DREAM_ROLLBACK_SYMBOL: unique symbol;
+
 // @public
 export const MEMORY_CHAIN_REANCHOR_OP = "chain_reanchor";
 
@@ -1108,6 +1142,9 @@ export const MEMORY_ERASED_RECORD_PLACES: unique symbol;
 
 // @public
 export const MEMORY_FILE_KEY_ENV = "OMEGA_MEMORY_FILE_KEY";
+
+// @public
+const MEMORY_FIND_LIVE_SYMBOL: unique symbol;
 
 // @public
 export const MEMORY_HELD_OPERATION_ACTOR_WARNING: {
@@ -1311,6 +1348,26 @@ export interface MemoryBlockUpdateInput {
     readonly readOnly?: boolean;
     readonly tags?: readonly string[];
     readonly workspaceId?: string;
+}
+
+// @public (undocumented)
+interface MemoryBoundedQueryInternal {
+    // (undocumented)
+    readonly allTenants?: boolean;
+    // (undocumented)
+    readonly content?: string;
+    // (undocumented)
+    readonly hasSessionDigest?: boolean;
+    // (undocumented)
+    readonly identity?: MemoryScopeIdentity;
+    // (undocumented)
+    readonly ids?: readonly string[];
+    // (undocumented)
+    readonly limit?: number;
+    // (undocumented)
+    readonly scope?: MemoryScope;
+    // (undocumented)
+    readonly sessionId?: string;
 }
 
 // @public

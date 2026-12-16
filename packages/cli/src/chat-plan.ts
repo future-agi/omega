@@ -300,17 +300,46 @@ export interface ChatPlanStepConfirm extends K1DisplayCarrier {
 /** What the operator decided for one gated step. */
 export type ChatPlanStepDecision = "approved" | "skipped" | "denied" | "aborted";
 
+/**
+ * What a step's turn actually did, as evidence the executor can check. A step is only `verified` when its turn
+ * ran at least one tool call successfully and none failed; the model's own one-line summary is never evidence.
+ */
+export interface ChatPlanStepRun {
+  /** The model's one-line report for the step (shown, never trusted on its own). */
+  readonly detail: string;
+  /** Tool calls in the step's turn that succeeded. */
+  readonly toolCallsOk: number;
+  /** Tool calls in the step's turn that failed or were refused. */
+  readonly toolCallsFailed: number;
+}
+
+/**
+ * The per-step outcome status:
+ *  - `verified`   the step's turn ran tool calls and every one succeeded;
+ *  - `unverified` the step ran but there is no tool evidence it did its work (the model only claimed it),
+ *                 or some of its tool calls failed;
+ *  - `failed`     the step threw, or every tool call it made failed;
+ *  - `skipped`    the operator skipped it;
+ *  - `denied`     the operator denied the step or an action inside it (the plan stops there);
+ *  - `aborted`    the abort happened AT this step.
+ */
+export type ChatPlanStepStatus = "verified" | "unverified" | "failed" | "skipped" | "denied" | "aborted";
+
 /** The per-step outcome recorded in the execution receipt. */
 export interface ChatPlanStepResult {
   readonly id: number;
   readonly title: string;
-  /** `ran` = executed; `skipped` = operator skipped it; `denied` = operator denied the step or an action inside it; `aborted` = the abort happened AT this step. */
-  readonly status: "ran" | "skipped" | "denied" | "aborted";
+  readonly status: ChatPlanStepStatus;
   /** When the step ran (or was denied), the one-line result text from `runStep` (or an error/denial note). */
   readonly detail?: string;
+  /** The tool-call evidence for a step that ran (absent when `runStep` reported none). */
+  readonly toolCalls?: { readonly ok: number; readonly failed: number };
 }
 
-/** Return value of `ChatPlanExecutorIo.runStep`: either a plain summary string or a structured status + detail. */
+/**
+ * A summary-only return value of `ChatPlanExecutorIo.runStep`: a plain summary string or a structured status + detail.
+ * Neither carries tool evidence, so `ran` is recorded `unverified`; `denied` stops the plan.
+ */
 export type ChatPlanStepRunOutput = string | { readonly status: "ran" | "denied"; readonly detail: string };
 
 /** The full, honest receipt of a plan execution: per-step results + whether the plan was aborted. */
@@ -329,8 +358,13 @@ export interface ChatPlanExecutorIo {
    * GATED step is treated as skipped (never silently run); a non-gated step runs without asking.
    */
   readonly confirm?: (request: ChatPlanStepConfirm) => Promise<ChatPlanStepDecision>;
-  /** Run one approved step. Returns a one-line result or structured status; a throw is captured as the step's error detail. */
-  readonly runStep: (step: ChatPlanStep) => Promise<ChatPlanStepRunOutput>;
+  /**
+   * Run one approved step. Returns the step's evidence ({@link ChatPlanStepRun}); a bare string (or a structured
+   * `ran` status) is a summary with no evidence and is recorded `unverified`; a structured `denied` status means the
+   * operator denied an action inside the step and stops the plan. A throw is captured as the step's error and marks
+   * it `failed`.
+   */
+  readonly runStep: (step: ChatPlanStep) => Promise<ChatPlanStepRun | ChatPlanStepRunOutput>;
   /** Emit a human-readable progress line (the executor narrates each step). Optional. */
   readonly writeLine?: (line: string) => void;
   /**
@@ -358,8 +392,9 @@ function stepFactor(step: ChatPlanStep): string {
  *  - a step that {@link stepNeedsApproval | needs approval} (high/critical OR irreversible) is routed to
  *    `io.confirm`; the operator can approve it, skip it, or abort the rest of the plan;
  *  - a step that does not need approval still runs in order (it does not prompt);
- *  - an approved/auto step is run via `io.runStep`; a throw is captured (the step is recorded as `ran`
- *    with an error detail) so one failing step doesn't crash the loop.
+ *  - an approved/auto step is run via `io.runStep`; it is recorded `verified` only when its turn's tool
+ *    calls all succeeded, `unverified` when the model merely claimed success, and `failed` when it threw
+ *    (captured, so one failing step doesn't crash the loop) or every tool call failed.
  *
  * FAIL-CLOSED: a gated step with NO confirm handler is SKIPPED (never run unattended). An abort stops
  * the remaining steps and marks the abort point; every other unreached step after an abort is omitted
@@ -425,49 +460,97 @@ export async function executeChatPlan(plan: ChatPlan, io: ChatPlanExecutorIo): P
     }
     // approved (or non-gated): run it.
     io.writeLine?.(`  ▸ step ${step.id}/${plan.steps.length}: ${step.title}…`);
-    let detail: string;
-    let stepStatus: "ran" | "denied" = "ran";
+    let result: ChatPlanStepResult;
     try {
-      const outcome = await io.runStep(step);
-      if (typeof outcome === "string") {
-        detail = outcome;
-      } else {
-        detail = outcome.detail;
-        stepStatus = outcome.status;
-      }
+      result = judgeStepRun(step, await io.runStep(step));
     } catch (error) {
-      detail = `error: ${cutForDisplay(maskCaughtErrorText(error, error instanceof Error ? error.message : String(error)), 200)}`;
+      const detail = `error: ${cutForDisplay(maskCaughtErrorText(error, error instanceof Error ? error.message : String(error)), 200)}`;
+      result = { id: step.id, title: step.title, status: "failed", detail };
     }
-    if (stepStatus === "denied") {
+    if (result.status === "denied") {
       const remaining = plan.steps.length - step.id;
       const tail = remaining > 0 ? ` (${remaining} later step(s) not run)` : "";
-      io.writeLine?.(`  ✗ step ${step.id} denied — ${detail}${tail}`);
-      results.push({ id: step.id, title: step.title, status: "denied", detail });
+      io.writeLine?.(`  ✗ step ${step.id} denied — ${result.detail ?? ""}${tail}`);
+      results.push(result);
       aborted = true;
       break;
     }
-    io.writeLine?.(`  ✓ step ${step.id} done — ${detail}`);
-    results.push({ id: step.id, title: step.title, status: "ran", detail });
+    io.writeLine?.(`  ${STATUS_MARK[result.status]} step ${step.id} ${STATUS_WORD[result.status]} — ${result.detail ?? ""}${evidenceNote(result)}`);
+    results.push(result);
   }
   return { goal: plan.goal, steps: results, aborted };
 }
 
-/** Render a compact end-of-plan receipt: ran/skipped/denied/aborted counts + per-step status. Pure. */
+const STATUS_MARK: Record<ChatPlanStepStatus, string> = {
+  verified: "✓",
+  unverified: "?",
+  failed: "✗",
+  skipped: "–",
+  denied: "✗",
+  aborted: "⊘"
+};
+
+const STATUS_WORD: Record<ChatPlanStepStatus, string> = {
+  verified: "verified",
+  unverified: "unverified",
+  failed: "failed",
+  skipped: "skipped",
+  denied: "denied",
+  aborted: "aborted"
+};
+
+/**
+ * Decide a step's status from its turn's tool evidence — never from the model's own summary. An operator denial
+ * inside the step wins over any evidence: the step is `denied` and the plan stops.
+ */
+function judgeStepRun(step: ChatPlanStep, run: ChatPlanStepRun | ChatPlanStepRunOutput): ChatPlanStepResult {
+  if (typeof run === "string") {
+    return { id: step.id, title: step.title, status: "unverified", detail: run };
+  }
+  if (Object.hasOwn(run, "status")) {
+    const summary = run as Exclude<ChatPlanStepRunOutput, string>;
+    return { id: step.id, title: step.title, status: summary.status === "denied" ? "denied" : "unverified", detail: summary.detail };
+  }
+  const evidence = run as ChatPlanStepRun;
+  const ok = Math.max(0, evidence.toolCallsOk);
+  const failed = Math.max(0, evidence.toolCallsFailed);
+  const status: ChatPlanStepStatus =
+    ok > 0 && failed === 0 ? "verified" : ok === 0 && failed > 0 ? "failed" : "unverified";
+  return { id: step.id, title: step.title, status, detail: evidence.detail, toolCalls: { ok, failed } };
+}
+
+/** The evidence suffix on a step line, so an unverified claim is visibly just a claim. */
+function evidenceNote(result: ChatPlanStepResult): string {
+  if (result.status === "unverified") {
+    if (result.toolCalls === undefined || (result.toolCalls.ok === 0 && result.toolCalls.failed === 0)) {
+      return " (no tool call backs this claim)";
+    }
+    return ` (${result.toolCalls.ok} tool call(s) ok, ${result.toolCalls.failed} failed)`;
+  }
+  if (result.status === "failed" && result.toolCalls !== undefined && result.toolCalls.failed > 0) {
+    return ` (${result.toolCalls.failed} tool call(s) failed)`;
+  }
+  return "";
+}
+
+/** Render a compact end-of-plan receipt: verified/unverified/failed/skipped/denied counts + per-step status. Pure. */
 export function renderChatPlanReceipt(execution: ChatPlanExecution): string {
-  const ran = execution.steps.filter((s) => s.status === "ran").length;
-  const skipped = execution.steps.filter((s) => s.status === "skipped").length;
-  const denied = execution.steps.filter((s) => s.status === "denied").length;
+  const count = (status: ChatPlanStepStatus): number => execution.steps.filter((s) => s.status === status).length;
+  const denied = count("denied");
   const lines: string[] = [];
   lines.push("");
   lines.push(
-    `  plan ${execution.aborted ? "aborted" : "complete"} · ${ran} ran · ${skipped} skipped` +
+    `  plan ${execution.aborted ? "aborted" : "complete"} · ${count("verified")} verified · ${count("unverified")} unverified · ` +
+      `${count("failed")} failed · ${count("skipped")} skipped` +
       `${denied > 0 ? ` · ${denied} denied` : ""}` +
       `${execution.aborted ? " · stopped early" : ""}`
   );
   for (const step of execution.steps) {
-    const mark = step.status === "ran" ? "✓" : step.status === "skipped" ? "–" : step.status === "denied" ? "✗" : "⊘";
     const detail = step.detail !== undefined ? ` — ${step.detail}` : "";
-    lines.push(`  ${mark} ${step.id}. ${step.title}${detail}`);
+    lines.push(`  ${STATUS_MARK[step.status]} ${step.id}. ${step.title}${detail}${evidenceNote(step)}`);
+  }
+  if (count("unverified") > 0) {
+    lines.push("  ? unverified: no successful tool call backs the step's claim; check the files and results yourself.");
   }
   lines.push("");
   return lines.join("\n") + "\n";

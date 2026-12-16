@@ -869,9 +869,9 @@ jobs:
           HOME="$CLEAN_HOME" OMEGA_HOME="$CLEAN_HOME/.omega" node "$BIN" --version
           (cd "$CLEAN_PROJ" && HOME="$CLEAN_HOME" OMEGA_HOME="$CLEAN_HOME/.omega" node "$BIN" init smoke-agent --model echo --json)
 
-      - name: Smoke-test packed CLI deploying studio.mdx Tab 1 project to local Docker
+      - name: Run per-starter release gate in local Docker (first request and second revision)
         run: |
-          node scripts/release/studio-tab1-docker-smoke.mjs --release "$RUNNER_TEMP/release-dry-run" --bundle packages/cli/dist-bundle --work "$RUNNER_TEMP/studio-tab1-smoke"
+          node scripts/release/starter-release-gate.mjs --release "$RUNNER_TEMP/release-dry-run" --bundle packages/cli/dist-bundle --work "$RUNNER_TEMP/starter-release-gate"
           node scripts/check-docker-residue.mjs --ci
 
       - name: Keep the installer proof receipt of this run
@@ -885,3 +885,58 @@ jobs:
             ${{ runner.temp }}/release-installer-proof.json
           if-no-files-found: ignore
           retention-days: 14
+
+  # The workspace package tests, beside verify and waiting for none of its checks, so a red check earlier in verify cannot
+  # hide a failing test. scripts/workspace-tests.mjs names each shard's packages and runs them the way the root `pnpm test`
+  # does; the files test/quarantine.json lists are skipped until they are fixed (`pnpm test:quarantined` runs them).
+  # The machine setup is CONTRIBUTING's: Chromium with its libraries and the ASGI test venvs.
+  workspace-tests:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    timeout-minutes: 240 # the CLI shard runs its serial TUI and Hub groups after about 2,200 files
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [core, cli, memory, agent-harness, browser, studio, servers, providers]
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0 # the same full history as verify, whose `pnpm test` these shards split
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: 10.12.1
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "22 >=22.15.0"
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Build workspace packages
+        env:
+          # tsc of packages/cli exceeds Node's default heap (~2 GB) and dies with "JavaScript heap out of memory".
+          NODE_OPTIONS: --max-old-space-size=6144
+        run: pnpm build
+
+      - name: Install Playwright Chromium
+        run: pnpm --filter @omega/browser-tools-provider exec playwright install --with-deps chromium
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Prepare the hash-locked ASGI test venv
+        run: bash scripts/python-fixtures/setup-venvs.sh "$RUNNER_TEMP/python-fixtures" asgi asgi-nouvicorn
+
+      - name: Run the workspace tests of this shard
+        env:
+          NODE_OPTIONS: --max-old-space-size=6144
+          ASGI_TEST_VENV: ${{ runner.temp }}/python-fixtures/asgi
+          ASGI_NOUVICORN_VENV: ${{ runner.temp }}/python-fixtures/asgi-nouvicorn
+          SHARD: ${{ matrix.shard }}
+        run: node scripts/workspace-tests.mjs --shard "$SHARD"

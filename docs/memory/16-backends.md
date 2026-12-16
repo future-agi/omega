@@ -120,12 +120,13 @@ const store = await PgVectorMemoryStore.open({
 | `embedder` | `MemoryEmbedder` | the process default — none in a library process; under the `omega` CLI, none unless `OMEGA_SEMANTIC_RECALL=1` opts in, then the first provider whose keys are set (Vertex AI `text-embedding-004` first) | Custom embedder |
 | `embeddingWeight` | `number` | `120` | Weight of the embedding leg in ranking |
 
-**Transport:** `psql` bridge — spawns `psql` as a subprocess and sends SQL
-over stdin/stdout. No native driver, no binary protocol dependency. The password in
-`connectionString` is lifted out and handed to `psql` as `PGPASSWORD`, never as an argument
-(`packages/memory/src/backends/memory-pgvector-client.ts:159`). Behind a `commandArgs` wrapper such
-as `docker exec`, the connection string is passed as given, because the wrapper may not forward the
-environment: put the password inside the wrapper (`-e PGPASSWORD`, `.pgpass`) instead.
+**Transport:** `psql` bridge — spawns `psql` as a subprocess and sends SQL over stdin/stdout. No native driver, no binary protocol dependency. The password in `connectionString` is lifted out and handed to `psql` as `PGPASSWORD`, never as an argument. Behind a `commandArgs` wrapper such as `docker exec`, the connection string is passed as given, because the wrapper may not forward the environment: put the password inside the wrapper (`-e PGPASSWORD`, `.pgpass`) instead.
+
+<details><summary>Source</summary>
+
+The password handed to `psql` as `PGPASSWORD`: `packages/memory/src/backends/memory-pgvector-client.ts:159`.
+
+</details>
 
 **Connections:** every statement in flight is one `psql` process and one Postgres connection, opened
 and closed for that statement. The bridge therefore caps how many run at once: at most
@@ -136,8 +137,7 @@ wait for a free slot, and `timeoutMs` starts once a statement has one, so many c
 latency instead of `too many clients` errors. Size it so that processes × `maxConnections` stays below
 the server's `max_connections` minus its reserved slots. If the server still refuses a connection as
 full (`too many clients already`, `remaining connection slots are reserved`, or a Supavisor or
-PgBouncer client limit), the bridge retries with
-backoff for up to `timeoutMs`; nothing ran, so the retry cannot apply a write twice. For more
+PgBouncer client limit), the bridge retries with backoff for up to `timeoutMs`; nothing ran, so the retry cannot apply a write twice. For more
 throughput than one process per statement allows, pass your own pooled `client`.
 
 **Evidence:** `packages/memory/src/backends/memory-pgvector.docker.test.ts` — conformance PASS against

@@ -8,7 +8,7 @@
     "node": ">=22.18.0"
   },
   "description": "The terminal-first agent framework: guided setup, full-screen chat, MCP servers and agent specs from one omega command.",
-  "keywords": ["omega", "cli", "agent", "agents", "ai-agents", "agent-framework", "llm", "mcp", "terminal"],
+  "keywords": ["omega", "cli", "agent", "agents", "ai-agents", "agent-framework", "llm", "mcp", "terminal", "future-agi", "agent-harness", "tui", "studio", "workflows", "typescript"],
   "files": ["dist", "bin"],
   "exports": {
     ".": {

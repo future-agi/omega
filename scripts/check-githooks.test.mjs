@@ -18,6 +18,22 @@ test("CONTRIBUTING documents enabling the hook and the gitleaks prerequisite", (
   assert.match(doc, /OMEGA_SKIP_GITLEAKS=1/);
 });
 
+test("CONTRIBUTING's command to enable the hook points Git at .githooks/pre-commit", () => {
+  const doc = readFileSync(join(ROOT, "CONTRIBUTING.md"), "utf8");
+  const command = /Then turn on the repository's Git hooks[^\n]*\n\n(?:<!--[^\n]*-->\n)?```bash\n([^\n]+)\n```/.exec(doc)?.[1];
+  assert.equal(command, "git config core.hooksPath .githooks");
+  const repo = mkdtempSync(join(tmpdir(), "omega-hookspath-"));
+  try {
+    assert.equal(spawnSync("git", ["init", "-q"], { cwd: repo }).status, 0);
+    const result = spawnSync("/bin/sh", ["-c", command], { cwd: repo, encoding: "utf8" });
+    assert.equal(result.status, 0, result.stderr);
+    const hook = spawnSync("git", ["rev-parse", "--git-path", "hooks/pre-commit"], { cwd: repo, encoding: "utf8" });
+    assert.equal(hook.stdout.trim(), ".githooks/pre-commit");
+  } finally {
+    rmSync(repo, { recursive: true, force: true });
+  }
+});
+
 test("the hook carries no internal ticket references", () => {
   assert.doesNotMatch(readFileSync(HOOK, "utf8"), /\b(?:OME|TH|FA)-\d+\b/);
 });

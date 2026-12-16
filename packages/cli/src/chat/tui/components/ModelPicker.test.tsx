@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ModelPicker, modelPickerAction } from "./ModelPicker.js";
+import { ModelPicker, modelPickerAction, connectProviderRowLabel } from "./ModelPicker.js";
 import { defaultTuiTheme } from "../theme.js";
 import { createTrackedInkRenderer } from "../ink-test-renderer.test-helper.js";
 import type { TuiModelOption } from "../types.js";
@@ -129,13 +129,13 @@ describe("ModelPicker (render + keystrokes)", () => {
     await vi.waitFor(() => expect(onSelect).toHaveBeenCalledWith("openai"));
   });
 
-  it("shows a '＋ Log in / add a provider' row and selecting it calls onLogin (Phase AUTH c)", async () => {
+  it("shows a '＋ connect another provider' row and selecting it calls onLogin (Phase AUTH c)", async () => {
     const onLogin = vi.fn();
     const onSelect = vi.fn();
     const { lastFrame, stdin } = render(
       <ModelPicker theme={defaultTuiTheme} options={options} onSelect={onSelect} onLogin={onLogin} />
     );
-    expect(lastFrame() ?? "").toContain("Log in / add a provider");
+    expect(lastFrame() ?? "").toContain("4. ＋ connect another provider");
     // 3 vendors → the login row is the 4th; quick-pick "4" selects it.
     stdin.write("4");
     await vi.waitFor(() => expect(onLogin).toHaveBeenCalled());
@@ -144,7 +144,17 @@ describe("ModelPicker (render + keystrokes)", () => {
 
   it("does NOT show the login row when onLogin is absent", () => {
     const { lastFrame } = render(<ModelPicker theme={defaultTuiTheme} options={options} onSelect={() => {}} />);
-    expect(lastFrame() ?? "").not.toContain("Log in / add a provider");
+    expect(lastFrame() ?? "").not.toContain("connect another provider");
+    expect(lastFrame() ?? "").not.toContain("＋");
+  });
+
+  it("with no provider connected yet the row reads 'connect a provider'", () => {
+    const none = options.map((option) => ({ ...option, configured: false, via: "none" as const }));
+    expect(connectProviderRowLabel(none)).toBe("connect a provider");
+    expect(connectProviderRowLabel([...none, { vendor: "echo", label: "echo", defaultModel: "echo", configured: true, via: "local" }])).toBe("connect a provider");
+    expect(connectProviderRowLabel(options)).toBe("connect another provider");
+    const { lastFrame } = render(<ModelPicker theme={defaultTuiTheme} options={none} onSelect={() => {}} onLogin={() => {}} />);
+    expect(lastFrame() ?? "").toContain("4. ＋ connect a provider");
   });
 });
 
@@ -426,5 +436,15 @@ describe("ModelPicker — a local server row after the TUI asked it (FR-02)", ()
       <ModelPicker theme={defaultTuiTheme} options={[ollama]} currentModel="gateway/model-fast-v1" onSelect={() => {}} />
     );
     expect(lastFrame() ?? "").toContain("select model · active: gateway/model-fast-v1");
+  });
+
+  it("supports opt-in auto model toggle via hotkey 'a' without shifting 1-9 vendor slots", async () => {
+    const onSelectAuto = vi.fn();
+    const { stdin, lastFrame } = render(
+      <ModelPicker theme={defaultTuiTheme} options={options} autoModel={false} onSelect={() => {}} onSelectAuto={onSelectAuto} />
+    );
+    expect(lastFrame() ?? "").toContain("[a] auto model mode: off");
+    stdin.write("a");
+    await vi.waitFor(() => expect(onSelectAuto).toHaveBeenCalledTimes(1));
   });
 });

@@ -13,15 +13,13 @@
       "packages/cli/src/workflow-run-store-command.ts:307-316": [{ "text": "function workflowStatusFromArgs(args: string[]): AgentWorkflowRunStatus | undefined {", "sha": "9dc706c31aad" }],
       "packages/cli/src/workflow-run-store-command.ts:73-91": [{ "text": "async function workflowGet(args: string[]): Promise<number> {", "sha": "454cc49fe9ad" }],
       "packages/cli/src/workflow-run-store-path.ts:43-49": [{ "text": "{", "sha": "6561d1cec0bb" }],
-      "packages/core/src/sqlite.ts:1723-1730": [{ "text": "export class SqliteWorkflowRunStore implements WorkflowRunStore {", "sha": "08c001fc8289" }],
+      "packages/core/src/sqlite.ts:1976-1983": [{ "text": "export class SqliteWorkflowRunStore implements WorkflowRunStore {", "sha": "08c001fc8289" }],
       "packages/core/src/workflow-child-run-evidence.test.ts:67-120": [{ "text": "describe(\"child workflow runs in evidence and agent-run counts\", () => {", "sha": "96e881f3ea23" }],
-      "packages/core/src/workflow-expiry-sweep.ts:120-134": [{ "text": "", "sha": "222d05734ea5" }],
       "packages/core/src/workflow-nested.ts:311-321": [{ "text": "const record: AgentWorkflowChildRun = {", "sha": "18ff055bd527" }],
       "packages/core/src/workflow-run-lineage.ts:121-177": [{ "text": "/**", "sha": "059de33e693c" }],
       "packages/core/src/workflow-run-lineage.ts:20-203": [{ "text": "/** Metadata key under which a durable run carries its continuation lineage. */", "sha": "0ce893c1930e" }],
       "packages/core/src/workflow-runs.ts:1048-1090": [{ "text": "export function workflowRunEvidence(record: WorkflowRunRecord): WorkflowRunEvidence {", "sha": "51ce54799cd2" }],
       "packages/core/src/workflow-runs.ts:242-331": [{ "text": "* Where workflow runs are stored. Built-in stores: `InMemoryWorkflowRunStore`, `FileWorkflowRunStore`", "sha": "ef6fb0c38178" }],
-      "packages/core/src/workflow-runs.ts:517-521": [{ "text": "async list(status?: AgentWorkflowRunStatus): Promise<WorkflowRunRecord[]> {", "sha": "4a56b8cb41ab" }],
       "packages/core/src/workflow.ts:386": [{ "text": "readonly runtimeTraceId?: string;", "sha": "fa8347879f50" }]
     }
   }

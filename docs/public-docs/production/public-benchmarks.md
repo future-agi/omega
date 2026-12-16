@@ -871,9 +871,9 @@ pass^k is the chance that k of a task's trials, drawn at random, all succeed, av
 
 ## Run tau2 with Omega
 
-By default a tau-bench plan runs tau2's own `llm_agent`: that measures tau2's baseline agent with your model, **not Omega**. Every plan says which agent runs, on the `Agent:` line of `omega bench tau-plan` and in the manifest's `agentRoute` and `agentLabel` fields (`tau2-builtin`, `tau2 built-in baseline agent (not Omega)`), and a baseline plan prints the flag that runs Omega instead.
+By default a tau-bench plan runs tau2's baseline agent, `llm_agent`, with your model, **not Omega**. Every plan says which agent runs, on the `Agent:` line of `omega bench tau-plan` and in the manifest's `agentRoute` and `agentLabel` fields (`tau2-builtin`, `tau2 built-in baseline agent (not Omega)`), and a baseline plan prints the flag that runs Omega instead.
 
-`omega bench tau-plan --agent omega` plans the Omega route: the Omega CLI drives tau2's own telecom environment, tools and evaluator through the tau2 bridge, with tau2's user simulator on the other side. The route covers the telecom domain and its pinned `base` split only, so it is never a leaderboard candidate. Its runner, `bench/harnesses/tui-real-simulation/pty-harness/tau2-omega-run.mjs`, is not in the npm package: run it from a git checkout of omega with a source install of tau2-bench at commit `1746a25db265724f6fed2260934bb67f1514fad7`:
+`omega bench tau-plan --agent omega` plans the Omega route: the Omega CLI drives tau2's own telecom environment, tools and evaluator through the tau2 bridge, with tau2's user simulator on the other side. The route covers the telecom domain and its pinned `base` split only, so it is never a leaderboard candidate. Its runner, `bench/harnesses/tui-real-simulation/pty-harness/tau2-omega-run.mjs`, is not in the npm package: run it from a git checkout of omega with a source install of tau2-bench:
 
 1. Clone `https://github.com/future-agi/omega`, then run `pnpm install --frozen-lockfile` and `pnpm build` in it.
 2. Clone `https://github.com/sierra-research/tau2-bench` into `research/repos/tau2-bench` inside the omega checkout, check out commit `1746a25db265724f6fed2260934bb67f1514fad7`, and run `uv sync` in it.
@@ -1015,9 +1015,9 @@ With no Gemini, OpenAI or Anthropic credentials, `omega gaia run` exits 1 before
 
 ### Run GAIA from a public install
 
-`omega gaia` ships in `@future-agi/omega`, so a public install runs GAIA without a checkout of omega. GAIA's questions are not shipped: the dataset is gated on Hugging Face, and you fetch it with your own access.
+A public install of `@future-agi/omega` runs GAIA without a checkout of omega. GAIA's questions are not shipped: the dataset is gated on Hugging Face, and you fetch it with your own access.
 
-1. Sign in to Hugging Face, accept the terms of [gaia-benchmark/GAIA](https://huggingface.co/datasets/gaia-benchmark/GAIA) with your own account, and create a read access token.
+1. Sign in to Hugging Face, accept the terms of [gaia-benchmark/GAIA](https://huggingface.co/datasets/gaia-benchmark/GAIA), and create a read access token.
 2. Export the token as `HF_TOKEN`, or put it in a file you pass with `--env`.
 3. `omega gaia fetch --out gaia-validation.json` writes the validation split's questions and gold answers, leaving out the questions that need an attached file. Keep the file private and out of version control.
 4. `omega gaia run --tasks gaia-validation.json` solves and grades them.

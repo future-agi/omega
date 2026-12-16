@@ -30,7 +30,7 @@
       "packages/core/src/model-retry.ts:790-796": [{ "text": "function statusFrom(error: unknown): number | undefined {", "sha": "0ba9806a25f2" }],
       "packages/core/src/model-retry.ts:91": [{ "text": "const TRANSIENT_MESSAGE_PATTERN = /fetch failed|other side closed|econnreset|etimedout|eai_again|enotfound|socket hang ?up|network(?:[ _-]?error)?|timed? ?out|premature close|too many requests|rate.?limit|overloaded|server is busy|service unavailable|bad gateway|gateway time|\\b(?:408|409|429|5\\d\\d)\\b/i;", "sha": "a594c45f5ae8" }],
       "packages/core/src/runtime.ts:11026-11070": [{ "text": "const remaining = ownField(checkpoint, \"remaining\");", "sha": "d4490e88165a" }],
-      "packages/core/src/runtime.ts:5969-5979": [{ "text": "};", "sha": "55b1fc922571" }],
+      "packages/core/src/runtime.ts:5975-5985": [{ "text": "};", "sha": "55b1fc922571" }],
       "packages/core/src/spend-budget.ts:1074-1078": [{ "text": "const mapPhysical = physicalProviderMap(provider);", "sha": "1ee384f04354" }],
       "packages/core/src/spend-budget.ts:1271-1275": [{ "text": "} catch (error) {", "sha": "ae9c0cca516b" }],
       "packages/core/src/spend-budget.ts:1337-1349": [{ "text": "/**", "sha": "c2f5e8dac7f6" }],

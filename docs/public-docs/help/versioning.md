@@ -17,7 +17,7 @@ Each release line, and the date its fixes end, is listed here as releases are pu
 
 <details><summary>Source</summary>
 
-Release package names and membership are in `release/distribution.json`; workspace manifests are not publication receipts. The rules as data: `release/version-policy.json:1-97`.
+Release package names and membership are in `release/distribution.json`; workspace manifests are not publication receipts. The rules as data: `release/version-policy.json:1-104`.
 </details>
 
 ## The version promise
@@ -57,9 +57,9 @@ An item is also held to the tier of every entry point that exposes it. `@omega/s
 ```text
 stable entry points: @omega/sdk
 evolving entry points: @omega/memory, @omega/memory/eval, @omega/core, @omega/core/evolution, @omega/core/harness-os-memory-event-log, @omega/core/harness-os-sandbox-docker, @omega/core/harness-os-managed-agents, @omega/core/realtime-replay, @omega/core/testing, @omega/studio-protocol, @omega/studio-protocol/client, @omega/studio-protocol/zone, @omega/studio-protocol/testing, @omega/studio-ui, @omega/gateway
-experimental entry points: 130
-@omega/core exports 12239 names; 1141 of them are stable through the SDK
-exported names in all reports: 1952 stable, 19714 evolving, 6079 experimental
+experimental entry points: 142
+@omega/core exports 12240 names; 1141 of them are stable through the SDK
+exported names in all reports: 1952 stable, 19715 evolving, 7381 experimental
 ```
 
 To build on the version promise alone, import from `@omega/sdk`. If you import from an evolving entry point, pin the minor version (`~1.4.0` in npm) and read the **Changed** entries before you move to the next minor. Do not depend on an experimental entry point in code you cannot change in step with Omega. Ready pages that teach experimental entry points mark the package surface as experimental; `docsAllowed` in the tier record records that exception.
@@ -79,7 +79,7 @@ Every tier, with the reason for it: `release/export-stability.json:1-27`. The fl
 
 <details><summary>Source</summary>
 
-The window: `release/version-policy.json:39-43`. The dry-run's check: `scripts/version-policy/release-plan.mjs:238-242`.
+The window: `release/version-policy.json:46-50`. The dry-run's check: `scripts/version-policy/release-plan.mjs:238-242`.
 
 </details>
 
@@ -93,7 +93,7 @@ Report a vulnerability as [SECURITY.md](../../../SECURITY.md) describes.
 
 <details><summary>Source</summary>
 
-The window: `release/version-policy.json:44-47`. How each line's end date follows from the releases: `scripts/version-policy/lib/release-history.mjs:118-136`. What the dry-run's `--line` checks: `scripts/version-policy/release-plan.mjs:134-141`. How a maintenance branch reads the release record and what its release commit already shipped: `scripts/version-policy/lib/release-line.mjs:1-17`.
+The window: `release/version-policy.json:51-54`. How each line's end date follows from the releases: `scripts/version-policy/lib/release-history.mjs:118-136`. What the dry-run's `--line` checks: `scripts/version-policy/release-plan.mjs:134-141`. How a maintenance branch reads the release record and what its release commit already shipped: `scripts/version-policy/lib/release-line.mjs:1-17`.
 
 </details>
 

@@ -1,6 +1,7 @@
 import { useComposerDraft } from "./composer-draft.js";
 import { getProviderCredential } from "../../auth/keyring.js";
 import { resolveVendorArgument, unknownVendorMessage } from "../../connect/vendor-argument.js";
+import { parseAutoModelArgument } from "../auto-model-selector.js";
 import { offlineSlashRefusal } from "./backend-bridge.js";
 import { registerTuiExitEpilogue } from "./exit-epilogue.js";
 import { Box, Text, useApp, useInput, useStdin, useStdout } from "ink";
@@ -296,7 +297,7 @@ export interface ChatAppProps {
   readonly controller: ChatTuiController;
   readonly initialStatus: TuiStatus;
   readonly theme?: TuiTheme;
-  readonly onboarding?: boolean;
+  readonly onboarding?: boolean; /** First run with no model and no saved login (`shouldAutoOpenLoginMenu`): open the login menu once trust is answered. */ readonly autoOpenLoginMenu?: boolean;
   /** W3-05 — the resolved directory trust ceremony to run before the first turn (undefined = the
    *  directory is already decided or demo). TUI-B08: asked FIRST, before the setup wizard (never double-prompted). */
   readonly trustCeremony?: TrustCeremonyModel;
@@ -422,7 +423,7 @@ function launchTrustAnswerSignal(): { readonly answered: Promise<void>; readonly
   return { answered, answer };
 }
 
-export function ChatApp({ controller, initialStatus, theme: themeProp = defaultTuiTheme, onboarding = false, trustCeremony: launchTrustCeremony, columns, rows: rowsProp, fullscreen = false, plain = false, workspaceRoot, env, dispatchBackend, editInEditor, keymapStore, copyToClipboard, readClipboard = readSystemClipboard, detectReusableLogins: detectReusableLoginsProp, approvalSubmitTimeoutMs }: ChatAppProps) {
+export function ChatApp({ controller, initialStatus, theme: themeProp = defaultTuiTheme, onboarding = false, autoOpenLoginMenu = false, trustCeremony: launchTrustCeremony, columns, rows: rowsProp, fullscreen = false, plain = false, workspaceRoot, env, dispatchBackend, editInEditor, keymapStore, copyToClipboard, readClipboard = readSystemClipboard, detectReusableLogins: detectReusableLoginsProp, approvalSubmitTimeoutMs }: ChatAppProps) {
   const remoteIdentity = controller.controllerIdentity?.kind === "remote"
     ? controller.controllerIdentity
     : undefined;
@@ -482,6 +483,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   const [termCols, setTermCols] = useState(() => columns ?? stdout?.columns ?? 80);
   const [termRows, setTermRows] = useState(() => rowsProp ?? stdout?.rows ?? 24);
   const prevLiveColsRef = useRef(columns ?? stdout?.columns ?? 80);
+  const firstRunCardActiveRef = useRef(false);
   useEffect(() => {
     if ((columns !== undefined && rowsProp !== undefined) || stdout === undefined) return; // fixed size (tests) → no live tracking
     const onPreResize = (): void => {
@@ -493,9 +495,10 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       // composer fragments behind. Erase only those extra reflow rows before Ink runs `log.clear()`, never
       // emitting ESC[3J so scrollback stays completely intact.
       if (!fullscreen && stdout.isTTY && nextCols > 0 && prevCols > nextCols) {
+        const activeRows = firstRunCardActiveRef.current ? 20 : 3;
         const extraRows = Math.min(
-          (Math.ceil(prevCols / nextCols) - 1) * 3,
-          Math.max(0, (stdout.rows ?? 24) - 4),
+          (Math.ceil(prevCols / nextCols) - 1) * activeRows,
+          Math.max(0, (stdout.rows ?? 24) - 2),
         );
         if (extraRows > 0) {
           stdout.write(`\r\x1b[2K${"\x1b[1A\x1b[2K".repeat(extraRows)}`);
@@ -733,7 +736,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     setProcesses(rows);
     return rows;
   };
-  const [authOverlayOpen, setAuthOverlayOpen] = useState(false);
+  const [authOverlayOpen, setAuthOverlayOpen] = useState(false); const pendingLogin = usePendingLogin(controller.cancelOAuthLogin !== undefined ? () => controller.cancelOAuthLogin!() : undefined); // the waiting browser/device login's status line, Esc and /login cancel
   const [gatewayAuth, setGatewayAuth] = useState<StoredGatewayAuth | undefined>(() => loadGatewayAuth(env));
   const [gatewayBillingSnap, setGatewayBillingSnap] = useState(() => getLatestGatewayBillingSnapshot());
   const [creditsOverlay, setCreditsOverlay] = useState<GatewayCreditsResponse | undefined>(undefined);
@@ -800,8 +803,8 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   // A transient one-line note shown INSIDE the onboarding wizard (never the transcript, so it can't
   // linger in scrollback). Cleared on the wizard's next step change and when the wizard closes.
   const [onboardingNotice, setOnboardingNotice] = useState<string | undefined>(undefined);
-  const wizardStateRef = useRef<WizardState | undefined>(undefined);
-  useEffect(() => { if (!state.onboarding) wizardStateRef.current = undefined; }, [state.onboarding]);
+  const wizardStateRef = useRef<WizardState | undefined>(undefined); const setupStandsAsideRef = useRef(false); // setup steps aside (keeping its step) while a browser login waits
+  useEffect(() => { if (!state.onboarding && !setupStandsAsideRef.current) wizardStateRef.current = undefined; }, [state.onboarding]);
   // W3-05 — the directory trust card: at launch iff entry.tsx resolved one (no verified decision, non-demo), and on
   // `/trust` (TUI-B08, `trustCommand`). X16: asked FIRST, ahead of the setup wizard (which keys on its own W1-11 dismissal).
   // Rulings 270, 307: each card's opening (`trustCardOpensOn`) is read once; `trustCeremony` is whichever card is up.
@@ -810,7 +813,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   // The launch card blocks the controller's start (below): it starts once the card is answered. Undefined with no launch card.
   const [launchTrustGate] = useState(() => (launchTrustCeremony !== undefined ? launchTrustAnswerSignal() : undefined));
   const [trustCommand, setTrustCommand] = useState<(TrustCommandCard & { readonly ceremony: TrustCeremonyModel }) | undefined>(undefined);
-  const trustCeremony = trustCommand?.ceremony ?? launchTrustCeremony; const trustInventory = useDirectoryTrustInventory(trustCeremonyOpen ? trustCeremony : undefined, env); // what the open card's folder brings
+  const trustCeremony = trustCommand?.ceremony ?? launchTrustCeremony; const trustInventory = useDirectoryTrustInventory(trustCeremonyOpen ? trustCeremony : undefined, env); useFirstRunLoginMenu(autoOpenLoginMenu && state.onboarding && !(trustCeremonyOpen && trustCeremony !== undefined) && controller.signInRefusal === undefined && state.modelOptions.length > 0 && !state.modelOptions.some((option) => option.configured && option.vendor !== "echo"), () => { dispatch({ type: "system", text: FIRST_RUN_LOGIN_MENU_LINE }); setAuthOverlayOpen(true); }); // what the open card's folder brings; first run with nothing to talk to: the login menu opens by itself, after trust
   // Phase MCP 3b — when set, the masked MCP-secret overlay is open for this env var.
   const [mcpSecretEnvVar, setMcpSecretEnvVar] = useState<string | undefined>(undefined);
   // W4-02 — the open live-preview configurator (`/theme`, `/skin`, or the busy-spinner picker), or
@@ -1783,6 +1786,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   // key parser are dropped (a colored paste used to kill the process), a key handler that throws
   // costs one key instead of the session, and a second Ctrl-C inside the window exits from ANY
   // state — an open overlay, a wedged overlay, or a running turn included.
+  firstRunCardActiveRef.current = (state.onboarding && slashQuestion === undefined) || (trustCeremonyOpen && trustCeremony !== undefined);
   const [ctrlCExitHint, setCtrlCExitHint] = useState(false);
   const ctrlCExitHintTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const disarmCtrlCExitRef = useRef<() => void>(() => undefined);
@@ -2098,6 +2102,9 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       setApiKeyOverlayOpen(true);
       return;
     }
+    if (state.status.autoModel === true) {
+      controller.setAutoModel?.(false);
+    }
     switchModelFromPicker(vendor, modelId, requestedName);
   };
   /**
@@ -2384,7 +2391,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         return;
       }
       // K2 — with vim mode on, idle Esc belongs to the composer (INSERT → NORMAL); never clear/rewind.
-      if (vimEnabled) {
+      if (!vimEnabled && pendingLogin.view !== undefined && liveInput().length === 0) { lastEscRef.current = 0; const escAt = Date.now(); idleEscClearTimerRef.current = setTimeout(() => { idleEscClearTimerRef.current = undefined; if (!composerClaimedEscSince(escAt)) pendingLogin.cancel(); }, COMPOSER_ALT_ENTER_MS); return; } if (vimEnabled) { // a waiting browser login: Esc stops it (deferred like the draft clear, so ⌥⏎ or a menu's Esc never does)
         lastEscRef.current = 0;
         return;
       }
@@ -2818,6 +2825,22 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       help: () => { dispatch({ type: "localEcho", text: line }); dispatch({ type: "system", text: renderTuiHelp(commandEntries) }); },
       trust: (reset) => { dispatch({ type: "localEcho", text: line }); runTrustCommand(reset); },
       modelPicker: (query) => {
+        const autoArg = parseAutoModelArgument(query);
+        if (autoArg !== undefined) {
+          dispatch({ type: "localEcho", text: line });
+          if (controller.setAutoModel === undefined) {
+            dispatch({ type: "system", text: "auto model mode is not supported on this controller." });
+            return;
+          }
+          if (autoArg.action === "status") {
+            const on = state.status.autoModel === true;
+            dispatch({ type: "system", text: `auto model mode is ${on ? "ON" : "OFF"} (current: ${state.status.model}).` });
+            return;
+          }
+          const nextOn = autoArg.action === "on";
+          controller.setAutoModel(nextOn);
+          return;
+        }
         const activeGw = loadGatewayAuth(env) ?? gatewayAuth;
         const wantsGatewayPicker =
           activeGw !== undefined &&
@@ -3473,7 +3496,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         if (recall === undefined) { draw(undefined); return; }
         void recall.then((facts) => draw(facts.length)).catch(() => draw(undefined));
       },
-      login: (requested) => {
+      login: (requested) => { if (isLoginCancelRequest(requested)) { dispatch({ type: "localEcho", text: line }); if (!pendingLogin.cancel()) dispatch({ type: "system", text: NO_PENDING_LOGIN_LINE }); return; }
         const trimmedLine = line.trim().toLowerCase();
         if (trimmedLine === "/auth" || trimmedLine.startsWith("/auth ") || (requested !== undefined && requested.includes("--provider"))) {
           dispatch({ type: "localEcho", text: line });
@@ -3859,7 +3882,13 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         // (controller.onScheduledFire → the queue). Human-initiated only (slash dispatch is keystroke-only).
         dispatch({ type: "localEcho", text: `/schedule ${argv.join(" ")}` });
         const cmd = parseScheduleCommand(argv, Date.now());
-        if (cmd.kind === "error") { dispatch({ type: "system", text: cmd.message }); return; }
+        if (cmd.kind === "error") {
+          const text = argv.length === 0
+            ? `${cmd.message}\nServer-side schedules (run after this session ends): omega fleet schedule create --mode studio`
+            : cmd.message;
+          dispatch({ type: "system", text });
+          return;
+        }
         if (controller.scheduleTask === undefined || controller.listScheduledTasks === undefined || controller.cancelScheduledTask === undefined) {
           dispatch({ type: "system", text: "scheduling isn't available yet (still starting up)." });
           return;
@@ -4568,6 +4597,13 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           // selectable (CT-14). Explicit bindings still open on the current vendor (F31).
           currentVendor={state.status.keylessFallback === true ? "" : (state.status.vendor ?? state.status.providerId ?? "")}
           currentModel={state.status.model}
+          autoModel={state.status.autoModel === true}
+          {...(controller.setAutoModel !== undefined ? {
+            onSelectAuto: () => {
+              dispatch({ type: "showModelPicker", show: false });
+              controller.setAutoModel!(state.status.autoModel !== true);
+            }
+          } : {})}
           onSelect={(vendor) => {
             dispatch({ type: "showModelPicker", show: false });
             pickModelOrAskForKey(vendor);
@@ -4743,11 +4779,48 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
               const vendor = oauthMethodToVendor(method)!;
               const name = CONNECT_OAUTH_PROVIDERS[vendor]?.label ?? vendor;
               // The vendor's own subscription/OAuth terms are acknowledged on a card first, and
-              // "opening your browser" / device instructions appear only after acceptance.
+              // "opening your browser" / device instructions appear only after acceptance. While the
+              // browser or device step waits, one status line says so (with its elapsed time), and Esc or
+              // `/login cancel` stops it; a cancelled or timed-out login says what happened in one line.
+              // During setup the guide stands aside while the browser step waits (its own Esc would close
+              // setup instead of stopping the login), and comes back unless the login completes setup.
+              let waitingId: number | undefined;
+              let setupStoodAside = false;
+              const restoreSetup = (): void => {
+                if (!setupStoodAside) return;
+                setupStoodAside = false;
+                setupStandsAsideRef.current = false;
+                dispatch({ type: "onboarding", show: true });
+              };
               void controller.loginOAuth?.(vendor, {
                 confirmTerms: (request) => new Promise<boolean>((answer) => { setTermsCard({ request, answer }); }),
-                onProceed: () => dispatch({ type: "system", text: `starting ${name} OAuth sign-in… complete authorization, then return here.` })
+                onProceed: () => dispatch({ type: "system", text: `starting ${name} OAuth sign-in… complete authorization, then return here.` }),
+                onWaiting: (info) => {
+                  waitingId = pendingLogin.begin(info);
+                  if (state.onboarding) {
+                    setupStoodAside = true;
+                    setupStandsAsideRef.current = true; // the guide keeps its step for when it comes back
+                    dispatch({ type: "onboarding", show: false });
+                  }
+                }
               }).then(async (r) => {
+                pendingLogin.end(waitingId);
+                if (r.cancelled === true) {
+                  restoreSetup();
+                  dispatch({ type: "system", text: `${r.reason ?? "Login cancelled; nothing was stored."} /login to start again.` });
+                  return;
+                }
+                if (r.timedOut === true) {
+                  restoreSetup();
+                  const what = r.reason ?? "The sign-in timed out; nothing was stored.";
+                  if (state.onboarding) {
+                    dispatch({ type: "system", text: `${what} Pick a way to try again below.` });
+                    setAuthOverlayOpen(true);
+                  } else {
+                    dispatch({ type: "system", text: `${what} Type /login to try again (it starts a fresh sign-in), or use an API key.` });
+                  }
+                  return;
+                }
                 if (r.declined === true) {
                   // Declined on the card: back to the menu with one line, inside onboarding or not.
                   dispatch({ type: "system", text: `${r.reason ?? TERMS_DECLINED_LINE} Pick another way to connect below.` });
@@ -4756,11 +4829,18 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
                 }
                 const completed = await completeTuiOnboardingAfterProviderAuth(controller, r, state.onboarding);
                 if (completed?.ok) {
+                  if (setupStoodAside) {
+                    // Setup is done: the guide does not come back, and its kept step is dropped.
+                    setupStoodAside = false;
+                    setupStandsAsideRef.current = false;
+                    wizardStateRef.current = undefined;
+                  }
                   dispatch({ type: "onboarding", show: false });
                   dispatch({ type: "system", text: `✓ setup complete — logged in to ${completed.vendor} via OAuth.` });
                   return;
                 }
                 if (completed !== undefined && !completed.ok) {
+                  restoreSetup();
                   dispatch({ type: "system", text: signInFailureText(completed.reason, safeTuiError("TUI-PROVIDER-002", "Provider setup")) });
                   return;
                 }
@@ -4769,8 +4849,11 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
                   if (r.vendor !== undefined) { switchModelFromPicker(r.vendor); }
                   return;
                 }
+                restoreSetup();
                 reopenAfterFailure(signInFailureText(r.reason, "OAuth login didn't complete."));
               }).catch(() => {
+                pendingLogin.end(waitingId);
+                restoreSetup();
                 // No floating rejection: a failed OAuth flow lands on the same recoverable copy.
                 reopenAfterFailure(safeTuiError("TUI-AUTH-001", "OAuth login"));
               });
@@ -4996,7 +5079,9 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
               ? `working…${queuedCount > 0 ? ` (${queuedCount} queued)` : ""} Esc or Ctrl-C to interrupt`
               : addressee !== undefined
                 ? `talking to ${addressee} · type a message (/talk all to clear)`
-                : "type a task, or /help"
+                : state.status.keylessFallback === true
+                  ? "type a task, or /login to connect a model"
+                  : "type a task, or /help"
           }
           />
           {/* W2-04 — the receipt-fed plan checklist, anchored under the prompt: statuses flip only
@@ -5017,6 +5102,10 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       {/* W2-08 — HUD chip: shown ONLY while the schedule daemon's heartbeat file is fresh. */}
       {scheduleDaemonArmed ? (
         <Text color={theme.muted} wrap="truncate-end">{"⏰ daemon armed — schedules fire without this terminal"}</Text>
+      ) : null}
+      {/* A browser or device sign-in that is still waiting: what, for how long, and how to stop it. */}
+      {pendingLogin.view !== undefined ? (
+        <PendingLoginLine theme={theme} view={pendingLogin.view} escCancels={!vimEnabled} motion={motionLevel} />
       ) : null}
       <StatusBar
         theme={theme}
@@ -5058,3 +5147,7 @@ function mcpCommandFailureText(error: unknown, code: string, action: string): st
 }
 // Imported last (imports are hoisted) so the line numbers above, which the docs cite, keep their place.
 import { useDirectoryTrustInventory } from "./use-directory-trust-inventory.js";
+import { useFirstRunLoginMenu, usePendingLogin } from "./use-pending-login.js";
+import { FIRST_RUN_LOGIN_MENU_LINE } from "./first-run-login.js";
+import { NO_PENDING_LOGIN_LINE, isLoginCancelRequest } from "./pending-login.js";
+import { PendingLoginLine } from "./components/PendingLoginLine.js";

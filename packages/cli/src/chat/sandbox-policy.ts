@@ -156,7 +156,16 @@ export function chatSandboxPolicy(root: string, options: ChatSandboxPolicyOption
     // makes one shell turn proportional to repository history + local session history, and can
     // transiently buffer multi-gigabyte files. Keep both trees forbidden and mutation-checked, but
     // fingerprint them from structure + mode/size/mtime/ctime instead of loading file bodies.
-    commandMutationMetadataOnlyPaths: containerFullAccess ? [".omega"] : [".git/objects", ".omega"]
+    commandMutationMetadataOnlyPaths: containerFullAccess ? [".omega"] : [".git/objects", ".omega"],
+    // Omega's own session persistence writes inside `.omega/chat-sessions.*` concurrently with
+    // read-only shell commands; exclude session store files/locks from triggering false `.omega`
+    // mutation errors while keeping `.omega/state.json`, `.omega/hooks.json`, and agents protected.
+    commandMutationExemptPaths: [
+      ".omega/chat-sessions.json",
+      ".omega/chat-sessions.json.lock",
+      ".omega/chat-sessions.v2",
+      ".omega/chat-sessions.v2.lock"
+    ]
   };
   return {
     mode: "local",

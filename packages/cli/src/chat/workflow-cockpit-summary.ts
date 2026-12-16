@@ -8,7 +8,7 @@ import {
   workflowOrganismPreflightAuditIssue,
   workflowOrganismPreflightNextActions,
 } from "./workflow-organism-summary.js";
-import type { ChatWorkflowTurnReceipt } from "./workflow-turn-receipt.js";
+import type { ChatWorkflowTurnReceipt } from "./workflow-turn-receipt.js"; import { noteDebugReceiptText } from "./debug-receipt-lines.js";
 
 export const CHAT_WORKFLOW_COCKPIT_INSPECT_COMMAND = "/route last --json" as const;
 export const CHAT_WORKFLOW_COCKPIT_CONTROL_COMMAND = CHAT_WORKFLOW_ROUTE_CONTROL_COMMAND;
@@ -37,7 +37,7 @@ export function buildWorkflowCockpitSummary(receipt: ChatWorkflowTurnReceipt | u
 }
 
 export function formatWorkflowCockpitSummary(summary: ChatWorkflowCockpitSummary): string {
-  return `${summary.summary} | inspect=${summary.inspect} | control=${summary.control}`;
+  return noteDebugReceiptText(`${summary.summary} | inspect=${summary.inspect} | control=${summary.control}`); // OME-2613: only this text is ever filtered
 }
 
 /**

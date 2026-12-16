@@ -19,6 +19,7 @@ The last step installs API Extractor from its own lockfile. `pnpm install` does 
 
 Then turn on the repository's Git hooks, once per clone:
 
+<!-- verified-by: scripts/check-githooks.test.mjs -->
 ```bash
 git config core.hooksPath .githooks
 ```
@@ -33,7 +34,7 @@ Then make your change and check it:
 4. **If you touched docs, examples or a cookbook,** also run the docs gates (see [Documentation](#documentation)). If you touched the Studio page, also run its browser suite (build the CLI with `pnpm --filter "@omega/cli..." build`, install Playwright's browsers, then run `pnpm --filter @omega/studio-ui test:e2e`), which public CI does not run yet because it fails today; the failures are being fixed.
 5. **Fill in the pull request template.** List the commands you ran and their outcome, and say plainly which checks you did not run and why. An honest gap is fine; an unstated one is not.
 
-`pnpm test` runs the workspace tests after the build. It excludes `*.live.test.ts` even when your shell has provider credentials. The CLI keeps its TUI and Hub checks in separate serial groups. To deliberately run a CLI live proof, use `pnpm --filter ./packages/cli test:live` with that test's documented authorization flag and credentials; default tests never opt you into it.
+`pnpm test` runs the workspace tests after the build. It excludes `*.live.test.ts` even when your shell has provider credentials. The CLI keeps its TUI and Hub checks in separate serial groups. It also skips the test files listed in `test/quarantine.json`: files that fail on `main` today, each with the reason, an owner and the issue that tracks its fix. `pnpm test:quarantined` runs only those files; when one passes, fix it for good and remove its entry. CI runs the same tests, split by package, in the `workspace-tests` job. To deliberately run a CLI live proof, use `pnpm --filter ./packages/cli test:live` with that test's documented authorization flag and credentials; default tests never opt you into it.
 
 Two ways the suites mislead under load. A package build replaces `dist/` file by file, so a test that imports a package while that package is building can load a mix of old and new files and fail with a missing-export error; do not build and test the same checkout at the same time. The TUI tests can time out under heavy CPU load. Re-run a failing file on its own before believing it.
 
@@ -46,6 +47,7 @@ CI prepares three things before `pnpm verify`. Do the same once on your machine,
 - **Chromium and its system libraries** (browser-tools-provider). Install the browser with its libraries: `pnpm --filter ./packages/browser-tools-provider exec playwright install --with-deps chromium`. On Linux `--with-deps` installs the system packages Chromium needs (it asks for `sudo`); without them the browser downloads but cannot start (`error while loading shared libraries: libnspr4.so`).
 - **The ASGI test venvs** (studio-adapter-bridge, agent-server). The ASGI tests run real uvicorn and Starlette from a hash-locked venv and fail, not skip, without one. Build them with Python 3.12 and its `venv` module (on Ubuntu, `sudo apt install python3-venv`), then export their paths in the shell that runs the tests:
 
+  <!-- verified-by: .github/workflows/ci.yml -->
   ```bash
   bash scripts/python-fixtures/setup-venvs.sh "$HOME/.cache/omega-python-fixtures" asgi asgi-nouvicorn
   export ASGI_TEST_VENV="$HOME/.cache/omega-python-fixtures/asgi"
@@ -76,7 +78,7 @@ A memory record's tenancy ids must be the record's own: `restrictingOwnField` re
 
 Public exports, schemas, CLI behaviour, provider contracts and generated client contracts are compatibility surfaces. Avoid breaking existing consumers without a new versioned contract or a documented major-version path. Additive changes must be optional to older consumers where practical. Breaking changes need migration guidance, tests and an explicit compatibility decision.
 
-Every package Omega ships has an API report: the CLI and every library under `ship` in `release/distribution.json`, which are the packages in `release/export-stability.json`, with one folder each under `api-reports/`. A change to the API of any of them regenerates its report (`pnpm api:reports`, which also rewrites the stability summary on the versioning page; it needs API Extractor, installed by the last setup step above) and adds a changeset that bumps what the version policy asks for. `pnpm check:api-reports` fails when a committed report is out of date. [.changeset/README.md](.changeset/README.md) has the format, and [Versioning](docs/public-docs/help/versioning.md) the promise it keeps.
+Every package Omega ships has an API report: the CLI and every library under `ship` in `release/distribution.json`, which are the packages in `release/export-stability.json`, with one folder each under `api-reports/` (a package that ships no type declarations, such as `@omega/bridge-runtime-node`, has nothing to report and no folder). A change to the API of any of them regenerates its report (`pnpm api:reports`, which also rewrites the stability summary on the versioning page; it needs API Extractor, installed by the last setup step above) and adds a changeset that bumps what the version policy asks for. `pnpm check:api-reports` fails when a committed report is out of date. [.changeset/README.md](.changeset/README.md) has the format, and [Versioning](docs/public-docs/help/versioning.md) the promise it keeps.
 
 Do not publish private routes, credentials, tenancy rules, commercial behaviour or implementation-only types through a public contract. A public client may model a service protocol; it must not expose private operational logic.
 

@@ -1,0 +1,92 @@
+{
+  "schemaVersion": 1,
+  "updatedAt": "2026-12-15T00:00:00.000Z",
+  "liveRunCriteria": {
+    "deployTarget": "--local-docker",
+    "endpoint": "/studio/v1/runs",
+    "minModelCalls": 1
+  },
+  "frameworks": [
+    {
+      "id": "google-adk",
+      "name": "Google ADK",
+      "initTemplate": null,
+      "liveStatus": "Not yet",
+      "liveVerified": false,
+      "modelCalls": 0,
+      "reason": "Bounded runtime-child checks use a model stand-in; no live --local-docker deployment run recorded."
+    },
+    {
+      "id": "claude-agent-sdk",
+      "name": "Claude Agent SDK",
+      "initTemplate": null,
+      "liveStatus": "Not yet",
+      "liveVerified": false,
+      "modelCalls": 0,
+      "reason": "Bounded runtime-child checks use a model stand-in; no live --local-docker deployment run recorded."
+    },
+    {
+      "id": "openai-agents",
+      "name": "OpenAI Agents",
+      "initTemplate": null,
+      "liveStatus": "Not yet",
+      "liveVerified": false,
+      "modelCalls": 0,
+      "reason": "Bounded runtime-child checks use a model stand-in; no live --local-docker deployment run recorded."
+    },
+    {
+      "id": "crewai",
+      "name": "CrewAI",
+      "initTemplate": null,
+      "liveStatus": "Not yet",
+      "liveVerified": false,
+      "modelCalls": 0,
+      "reason": "Runtime check only covers saved Flow state; deployment-level live check not established."
+    },
+    {
+      "id": "pydantic-ai",
+      "name": "Pydantic AI",
+      "initTemplate": null,
+      "liveStatus": "Not yet",
+      "liveVerified": false,
+      "modelCalls": 0,
+      "reason": "Bounded runtime-child checks use FunctionModel stand-in; no live --local-docker deployment run recorded."
+    },
+    {
+      "id": "autogen-agentchat",
+      "name": "AutoGen",
+      "initTemplate": null,
+      "liveStatus": "Not yet",
+      "liveVerified": false,
+      "modelCalls": 0,
+      "reason": "Bounded runtime-child checks use a model stand-in; no live --local-docker deployment run recorded."
+    },
+    {
+      "id": "langgraph-js",
+      "name": "[LangGraph.js](langgraph-js.md)",
+      "initTemplate": null,
+      "liveStatus": "Not yet",
+      "liveVerified": false,
+      "modelCalls": 0,
+      "reason": "Live Docker fixture runs deterministic two-node graph without live model provider calls."
+    },
+    {
+      "id": "langgraph",
+      "name": "LangGraph Python",
+      "initTemplate": "langgraph-python",
+      "liveStatus": "Not yet",
+      "liveVerified": false,
+      "modelCalls": 0,
+      "reason": "Bounded runtime-child checks cover AsyncSqliteSaver; live provider --local-docker check pending."
+    },
+    {
+      "id": "strands-agents",
+      "name": "Strands",
+      "initTemplate": null,
+      "liveStatus": "Not yet",
+      "liveVerified": false,
+      "modelCalls": 0,
+      "reason": "Bounded runtime-child checks use a model stand-in; no live --local-docker deployment run recorded."
+    }
+  ]
+}

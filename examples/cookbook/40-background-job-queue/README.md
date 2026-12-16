@@ -66,7 +66,7 @@ Only the in-process agent changes: its answer comes from the live model. Its run
 
 <details><summary>Source</summary>
 
-The live model is capped at three calls at `examples/cookbook/40-background-job-queue/index.mjs:157`, and the runtime gets `maxTurns: 1` at `examples/cookbook/40-background-job-queue/index.mjs:166`. The answer-turn retry is at `packages/core/src/runtime.ts:6102-6114`. The CLI's provider kinds are at `packages/cli/src/cli-main.ts:7624-7691`.
+The live model is capped at three calls at `examples/cookbook/40-background-job-queue/index.mjs:157`, and the runtime gets `maxTurns: 1` at `examples/cookbook/40-background-job-queue/index.mjs:166`. The answer-turn retry is at `packages/core/src/runtime.ts:6104-6116`. The CLI's provider kinds are at `packages/cli/src/cli-main.ts:7624-7691`.
 
 </details>
 
@@ -167,7 +167,7 @@ With `--server <url>` instead of a run store, `omega worker` claims runs from an
 
 <details><summary>Source</summary>
 
-A claim is tried on each queued run, oldest first, at `packages/core/src/runs.ts:1239-1259`, with the order from `packages/core/src/sqlite.ts:1456-1460`. SQLite claims in a transaction at `packages/core/src/sqlite.ts:1500-1511`, and the JSON store under its lock at `packages/core/src/runs.ts:654-664`. The CLI sets the stop rules at `packages/cli/src/cli-main.ts:5868-5883` and `packages/cli/src/cli-main.ts:5920-5926`, and hands `--server` to the remote worker at `packages/cli/src/cli-main.ts:5841-5842`. The exit codes are at `packages/cli/src/worker-exit-code.ts:13-18`.
+A claim is tried on each queued run, oldest first, at `packages/core/src/runs.ts:1239-1259`, with the order from `packages/core/src/sqlite.ts:1709-1713`. SQLite claims in a transaction at `packages/core/src/sqlite.ts:1753-1764`, and the JSON store under its lock at `packages/core/src/runs.ts:654-664`. The CLI sets the stop rules at `packages/cli/src/cli-main.ts:5868-5883` and `packages/cli/src/cli-main.ts:5920-5926`, and hands `--server` to the remote worker at `packages/cli/src/cli-main.ts:5841-5842`. The exit codes are at `packages/cli/src/worker-exit-code.ts:13-18`.
 
 </details>
 

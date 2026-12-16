@@ -148,10 +148,11 @@ describe("output and record integrity", () => {
     const { path: file, store } = journal();
     const rt = createBoundedManagedNestedAgentRuntime({ maxConcurrentRuns: 1, checkpointAuthority: authority(store), execute: async (i) => out(i) });
     await rt.run(run());
-    const parsed = JSON.parse(readFileSync(file, "utf8")) as { records?: Array<Record<string, unknown>> } | Array<Record<string, unknown>>;
-    const records = Array.isArray(parsed) ? parsed : parsed.records!;
+    // The journal is append-only JSONL (#23): one line per save, and a step's last line is its record.
+    const lines = readFileSync(file, "utf8").split("\n").filter((line) => line.trim() !== "").map((line) => JSON.parse(line) as Record<string, unknown>);
+    const records = [...new Map(lines.map((record) => [record["idempotencyKey"], record])).values()];
     records[0]!["input"] = { tampered: true };
-    writeFileSync(file, JSON.stringify(parsed));
+    writeFileSync(file, records.map((record) => `${JSON.stringify(record)}\n`).join(""));
     let executed = 0;
     const again = createBoundedManagedNestedAgentRuntime({
       maxConcurrentRuns: 1, checkpointAuthority: authority(new FileOmegaDurableTaskJournalStore(file)),

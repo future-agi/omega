@@ -159,6 +159,8 @@ export interface ChatStartupRuntime {
    * value, else the provider id. Pricing, the route and the saved session read it.
    */
   readonly model: string;
+  /** Opt-in per-turn automatic model selection (`--model auto`). */
+  readonly autoModel?: boolean;
   /**
    * The `--model` name as typed (trimmed) when it names a different id than {@link model} (`fable`), else absent.
    * A person reads both as `claude-fable-5-1 (from fable)` (`session-model-label.ts`).
@@ -501,8 +503,10 @@ export async function resolveChatStartupRuntime(
   // `--model` value as it was. It is read trimmed, and an empty one counts as not given, so the gateway's header names
   // the id it sends for a padded or empty `--model` too.
   const typedModel = valueAfter(cfgArgs, "--model")?.trim() || undefined;
-  const requested = backend.model !== undefined ? chatRequestedModel(typedModel, backend.model) : undefined;
-  const model = requested?.model ?? typedModel ?? backend.model ?? provider.id;
+  const autoModel = typedModel?.toLowerCase() === "auto";
+  const effectiveTypedModel = autoModel ? undefined : typedModel;
+  const requested = backend.model !== undefined ? chatRequestedModel(effectiveTypedModel, backend.model) : undefined;
+  const model = requested?.model ?? effectiveTypedModel ?? backend.model ?? provider.id;
   const activeProviderId = provider.id;
   const requestedBackend = valueAfter(cfgArgs, "--backend")?.trim() || undefined;
   const backendId = chatProviderBackendId(valueAfter(cfgArgs, "--backend"));
@@ -528,6 +532,7 @@ export async function resolveChatStartupRuntime(
       usingReadline,
       provider,
       model,
+      ...(autoModel ? { autoModel: true } : {}),
       ...(requested !== undefined ? { requestedModel: requested.name } : {}),
       activeProviderId,
       chatVendor,

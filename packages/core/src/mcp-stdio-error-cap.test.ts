@@ -107,7 +107,7 @@ async function modelBoundError(message: string): Promise<string> {
   vi.stubEnv(ENV_NAME, VALUE);
   const client = stdioClient(message);
   try {
-    const [tool] = await importMcpTools(client, { trustedServer: true });
+    const [tool] = await importMcpTools(client, { trustedServer: true, namePrefix: "" });
     expect(tool?.name).toBe("read_page");
     const provider = new TwoTurnProvider();
     const runtime = new OmegaRuntime({

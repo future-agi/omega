@@ -31,9 +31,9 @@ The table records locations measured on 2026-07-29 in the earlier `packages/core
 
 | Page | Citation | Where the symbol actually was | Drift |
 | --- | --- | --- | ---: |
-| README.md, 01-model, 02-mechanisms | `memory.ts:7934` → `memoryAdmissionVerdict` | `memory.ts:8582` | **648 lines** |
-| 01-model §1.3, 04-governance §4.1 | `memory.ts:8106` → `matchesScopedIdentity` | `memory.ts:8754` | 648 lines |
-| 02-mechanisms §2.3 | `memory.ts:9853` → `memoryRecencyScore` | `memory.ts:10544` | 691 lines |
+| README.md, 01-model, 02-mechanisms | `memory.ts:7927` → `memoryAdmissionVerdict` | `memory.ts:8575` | **648 lines** |
+| 01-model §1.3, 04-governance §4.1 | `memory.ts:8099` → `matchesScopedIdentity` | `memory.ts:8747` | 648 lines |
+| 02-mechanisms §2.3 | `memory.ts:9846` → `memoryRecencyScore` | `memory.ts:10537` | 691 lines |
 | 01-model §1.1 | `types.ts:443` → `MemoryRecord` | `types.ts:449` | 6 lines |
 
 <details><summary>Source</summary>
@@ -109,7 +109,7 @@ notice.
 - Four questions, `verifyAgainstFile`: `docs/memory/scripts/check-citations.mjs:208-238`, `docs/memory/scripts/check-citations.mjs:272-276`.
 - Fenced-quote teaching example, `MemoryScope`: `packages/memory/src/types.ts:231`.
 - Literal-string window, `ANCHOR_WINDOW`: `docs/memory/scripts/check-citations.mjs:50-51`.
-- The recall gate, `matchesScopedIdentity`: `packages/memory/src/stores/memory.ts:13027-13079`.
+- The recall gate, `matchesScopedIdentity`: `packages/memory/src/stores/memory.ts:13422-13474`.
 
 </details>
 
@@ -190,8 +190,8 @@ run or its historical measurements.
 ```
 caller
   → put(record)                                  ``packages/memory/src/stores/memory.ts:3322-3337`` (in-memory) / packages/memory/src/stores/memory.ts:4019-4035 (file)
-  → createMemoryRecord                           ``````````packages/memory/src/stores/memory.ts:11008``````````      id + createdAt + updatedAt
-  → assertPersistableMemoryRecord                `````````packages/memory/src/stores/memory.ts:11049`````````      the write/read symmetry gate
+  → createMemoryRecord                           ```````````packages/memory/src/stores/memory.ts:11372```````````      id + createdAt + updatedAt
+  → assertPersistableMemoryRecord                ``````````packages/memory/src/stores/memory.ts:11413``````````      the write/read symmetry gate
 ```
 
 Fenced citations were the last species added, and adding them was the single
@@ -285,7 +285,7 @@ exercise degrades to "the file still has that many lines". Every rule in
 | Only spans **before** the citation | `preceding`, [Source](#source-anchor-rules) | `` `acl.ts:4-7` vs dead `get_document_ids_for_user` `` — an after-window anchors our file on a competitor's symbol, which can never be found |
 | On its own line, the **nearest** span only | [Source](#source-anchor-rules) | "ends in one private `flush`" — `applyTemporalEnvelope` and `restoreSnapshot` sit earlier on the same line and outrank `flush` on the strength filter, and neither is what the citation is about |
 | Stop at the first non-symbol span | [Source](#source-anchor-rules) | "which `ordinal` alone would not. `channel: "connector:icalendar"` (a citation quoted from an earlier layout of `connector-types.ts`; those lines do not carry that text at this snapshot)" — reaching over the middle span anchors the citation on `ordinal`, from the previous clause |
-| A table cell is a boundary | `isTableRow`, [Source](#source-anchor-rules) | `` \| `memory.ts:8282` \| a fourth `combineWith…` statement \| `` — the symbol is a different claim in a different cell |
+| A table cell is a boundary | `isTableRow`, [Source](#source-anchor-rules) | `` \| `memory.ts:8275` \| a fourth `combineWith…` statement \| `` — the symbol is a different claim in a different cell |
 | No previous-line anchor in a table | [Source](#source-anchor-rules) | table rows are not continuations of the row above them |
 | Both halves of `A.b` | [Source](#source-anchor-rules) | `` `InMemoryMemoryStore.search` (`memory.ts:1490`) `` — the class sits 72 lines above the method, so only the *member* half confirms the line |
 | Case-insensitive matching | [Source](#source-anchor-rules) | the page says `hybrid`; the code says `scoreHybridMemoryRecord` |
@@ -304,7 +304,7 @@ exercise degrades to "the file still has that many lines". Every rule in
 - Case-insensitive matching: `docs/memory/scripts/check-citations.mjs:114-121`.
 - A doc comment belongs to the declaration below it: `docs/memory/scripts/check-citations.mjs:126-141`.
 - ...and vice versa: `docs/memory/scripts/check-citations.mjs:143-148`.
-- Nearest-span example, one private `flush`: `packages/memory/src/stores/memory.ts:4880`.
+- Nearest-span example, one private `flush`: `packages/memory/src/stores/memory.ts:5244`.
 
 </details>
 
@@ -336,9 +336,9 @@ the part that makes the fixing pass tractable — where the symbol went:
 
 <!-- citation-check: off -->
 ```
-04-governance.md:21  memory.ts:8707  [anchor-missing]
-    none of `matchesScopedIdentity` appears within ±2 lines of packages/core/src/memory.ts:8707 (also checked packages/cli/src/chat/capability-operating-instructions/memory.ts)
-    -> `matchesScopedIdentity` is at packages/core/src/memory.ts:8754, :8555, :8606, :8730, :8735
+04-governance.md:21  memory.ts:8700  [anchor-missing]
+    none of `matchesScopedIdentity` appears within ±2 lines of packages/core/src/memory.ts:8700 (also checked packages/cli/src/chat/capability-operating-instructions/memory.ts)
+    -> `matchesScopedIdentity` is at packages/core/src/memory.ts:8747, :8548, :8599, :8723, :8728
 ```
 <!-- citation-check: on -->
 
@@ -366,7 +366,7 @@ editing anything.
 <!-- citation-check: off -->
 ```
 $ node docs/memory/scripts/check-citations.mjs --fix
-FIXED 01-model.md:128  memory.ts:8106 -> memory.ts:8754  (sole declaration)
+FIXED 01-model.md:128  memory.ts:8099 -> memory.ts:8747  (sole declaration)
 FIXED 01-model.md:126  types.ts:441 -> types.ts:447  (sole occurrence)
 ...
 18 rewritten, 9 left for a human.
@@ -386,12 +386,12 @@ On the run that fixed this set, **13 of 18 rewrites were right and 3 were
 confidently wrong**:
 
 <!-- citation-check: off -->
-- `**`keyword`** (`memory.ts:9734`)` — the page means the keyword *scorer*
-  (`scoreKeywordMemoryRecord`, `memory.ts:11051`). `--fix` chose
-  `const mode = retrieval.mode ?? "keyword";` at `memory.ts:8179`, which is where
+- `**`keyword`** (`memory.ts:9727`)` — the page means the keyword *scorer*
+  (`scoreKeywordMemoryRecord`, `memory.ts:11044`). `--fix` chose
+  `const mode = retrieval.mode ?? "keyword";` at `memory.ts:8172`, which is where
   the default is picked. Both lines contain the word. Only one is the claim.
-- `` `memory.ts:7941-7945` `` — the page says "the **comment** at … says why". The
-  comment is at `memory.ts:8589-8593`; `--fix` chose the union member
+- `` `memory.ts:7934-7938` `` — the page says "the **comment** at … says why". The
+  comment is at `memory.ts:8582-8586`; `--fix` chose the union member
   `| "temporal_out_of_view"` at `:8553`.
 - `` `types.ts:509-515` `` for `MemorySearchResult.temporal` — `--fix` chose the
   interface header at 570; the field is at 581.
@@ -494,7 +494,7 @@ review.
 <details><summary>Source</summary>
 
 - Suppression markers and reported count, `SUPPRESS_OFF`: `docs/memory/scripts/citation-scan.mjs:260-279`, `docs/memory/scripts/check-citations.mjs:518-521`.
-- The `matchesScopedIdentity` citation example: `packages/memory/src/stores/memory.ts:13027-13079`.
+- The `matchesScopedIdentity` citation example: `packages/memory/src/stores/memory.ts:13422-13474`.
 
 </details>
 
@@ -519,7 +519,7 @@ list. At revision `43a7685b`, `WAIVERS` contains one entry, for the private-prod
 | Page | Citation | Why |
 | --- | --- | --- |
 | 07-boundaries.md | `drive.ts:2347` | the file is in the private product repository, and the page says so at the citation; a same-named 115-line file here resolves and reports a range error |
-| README.md | `memory.ts:7934` | README.md is owned by another lane and could not be edited in this pass |
+| README.md | `memory.ts:7927` | README.md is owned by another lane and could not be edited in this pass |
 | README.md | `:7664` | same |
 
 The list is checked **in both directions**. A waiver whose citation has stopped
@@ -573,7 +573,7 @@ and described as "a real, reproducible regression on a governance axis".
 
 <details><summary>Source</summary>
 
-`agent` branch and its comment: `packages/memory/src/stores/memory.ts:13050-13058`; `queryIdMatches`: `packages/memory/src/stores/memory.ts:15922-15925`; `MEMORY_RECENCY_QUANTUM_MS`: `packages/memory/src/stores/memory.ts:14949`; the recency comment on the published instability and the pinned reference time: `packages/memory/src/stores/memory.ts:14777-14795`; `memoryRecencyScore`: `packages/memory/src/stores/memory.ts:15005-15023`; the scoring reference taken from the query (`memoryRecencyReferenceMs = memoryQueryNowMs(query)`): `packages/memory/src/stores/memory.ts:11640`.
+`agent` branch and its comment: `packages/memory/src/stores/memory.ts:13414-13422`; `queryIdMatches`: `packages/memory/src/stores/memory.ts:16286-16289`; `MEMORY_RECENCY_QUANTUM_MS`: `packages/memory/src/stores/memory.ts:15313`; the recency comment on the published instability and the pinned reference time: `packages/memory/src/stores/memory.ts:14777-14795`; `memoryRecencyScore`: `packages/memory/src/stores/memory.ts:15369-15387`; the scoring reference taken from the query (`memoryRecencyReferenceMs = memoryQueryNowMs(query)`): `packages/memory/src/stores/memory.ts:11640`.
 
 </details>
 
@@ -606,7 +606,7 @@ to line 9650:
 ```
  FAIL  src/docs-memory-citations.test.ts > docs/memory citation integrity > has no stale citation in docs/memory
 AssertionError: Stale file:line citations in docs/memory. Run `node docs/memory/scripts/check-citations.mjs` to reproduce, and `--fix` to rewrite the unambiguous ones (read the diff — it cannot know which line the PROSE meant).
-  04-governance.md:21  memory.ts:8707
+  04-governance.md:21  memory.ts:8700
 ```
 <!-- citation-check: on -->
 
@@ -625,7 +625,7 @@ can be trusted to still point at the code that implements them.
 
 <details><summary>Source</summary>
 
-Induced-drift example: the input field of `memoryConsolidationRollbackApplyChecks` named `driftDiff` (`packages/memory/src/stores/memory.ts:9896`) and the `"blocked"` result of `memoryConsolidationUndoRehearsalStatus` (`packages/memory/src/stores/memory.ts:9849`).
+Induced-drift example: the input field of `memoryConsolidationRollbackApplyChecks` named `driftDiff` (`packages/memory/src/stores/memory.ts:10260`) and the `"blocked"` result of `memoryConsolidationUndoRehearsalStatus` (`packages/memory/src/stores/memory.ts:10213`).
 
 </details>
 

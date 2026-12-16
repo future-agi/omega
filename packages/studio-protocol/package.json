@@ -31,5 +31,16 @@
   "dependencies": {
     "@omega/core": "workspace:*"
   },
-  "devDependencies": {}
+  "devDependencies": {},
+  "keywords": [
+    "omega",
+    "future-agi",
+    "ai-agents",
+    "agent-framework",
+    "studio",
+    "protocol",
+    "openapi",
+    "streaming",
+    "typescript"
+  ]
 }

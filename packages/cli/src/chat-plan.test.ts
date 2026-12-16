@@ -197,7 +197,7 @@ function makeIo(
   const io: ChatPlanExecutorIo = {
     runStep: over.runStep ?? (async (s) => {
       ran.push(s.title);
-      return `ran ${s.title}`;
+      return { detail: `ran ${s.title}`, toolCallsOk: 1, toolCallsFailed: 0 };
     }),
     writeLine: (line) => lines.push(line),
     ...(over.confirmAnswers !== undefined
@@ -225,7 +225,7 @@ describe("executeChatPlan", () => {
     expect(ran).toEqual(["read", "test"]);
     expect(confirmed).toHaveLength(0); // no gated step → no prompt
     expect(exec.aborted).toBe(false);
-    expect(exec.steps.every((s) => s.status === "ran")).toBe(true);
+    expect(exec.steps.every((s) => s.status === "verified")).toBe(true);
   });
 
   it("gates a high/critical or irreversible step and runs it when approved", async () => {
@@ -252,7 +252,7 @@ describe("executeChatPlan", () => {
     const exec = await executeChatPlan(plan, io);
     expect(ran).toEqual(["safe after"]); // risky skipped, plan continued
     expect(exec.steps[0]?.status).toBe("skipped");
-    expect(exec.steps[1]?.status).toBe("ran");
+    expect(exec.steps[1]?.status).toBe("verified");
     expect(exec.aborted).toBe(false);
   });
 
@@ -266,7 +266,7 @@ describe("executeChatPlan", () => {
     const exec = await executeChatPlan(plan, io);
     expect(ran).toEqual(["first"]); // "stop here" aborted, "never" not reached
     expect(exec.aborted).toBe(true);
-    expect(exec.steps.map((s) => s.status)).toEqual(["ran", "aborted"]);
+    expect(exec.steps.map((s) => s.status)).toEqual(["verified", "aborted"]);
     expect(exec.steps).toHaveLength(2); // "never" omitted by construction
   });
 
@@ -304,9 +304,73 @@ describe("executeChatPlan", () => {
       }
     });
     const exec = await executeChatPlan(plan, io);
-    expect(exec.steps[0]?.status).toBe("ran");
+    expect(exec.steps[0]?.status).toBe("failed");
     expect(exec.steps[0]?.detail).toContain("error: disk full");
     expect(exec.aborted).toBe(false);
+  });
+
+  it("a step that throws is printed as failed, never as done (OME-2604)", async () => {
+    const plan = parseChatPlan(modelReply([{ title: "boom", risk: "low", reversible: true }]), "g");
+    const { io, lines } = makeIo({
+      runStep: async () => {
+        throw new Error("disk full");
+      }
+    });
+    await executeChatPlan(plan, io);
+    expect(lines.some((line) => line.includes("✗ step 1 failed — error: disk full"))).toBe(true);
+    expect(lines.join("\n")).not.toContain("done");
+  });
+
+  it("a step whose model only CLAIMS success (no tool call) is unverified, not done (OME-2604)", async () => {
+    const plan = parseChatPlan(modelReply([
+      { title: "write calc.py", risk: "low", reversible: true },
+      { title: "run pytest", risk: "low", reversible: true }
+    ]), "g");
+    const { io, lines } = makeIo({
+      runStep: async (step) => ({
+        detail: step.id === 1 ? "Added add(a, b) to calc.py" : "Ran pytest; all tests passed",
+        toolCallsOk: 0,
+        toolCallsFailed: 0
+      })
+    });
+    const exec = await executeChatPlan(plan, io);
+    expect(exec.steps.map((s) => s.status)).toEqual(["unverified", "unverified"]);
+    expect(lines.some((line) => line.startsWith("  ? step 2 unverified — Ran pytest; all tests passed (no tool call backs this claim)"))).toBe(true);
+    expect(lines.join("\n")).not.toContain("✓");
+    const receipt = renderChatPlanReceipt(exec);
+    expect(receipt).toContain("plan complete · 0 verified · 2 unverified · 0 failed · 0 skipped");
+    expect(receipt).not.toMatch(/\bran\b/);
+    expect(receipt).not.toContain("✓");
+    expect(receipt).toContain("? 2. run pytest — Ran pytest; all tests passed (no tool call backs this claim)");
+  });
+
+  it("a bare-string runStep result carries no evidence and is unverified", async () => {
+    const plan = parseChatPlan(modelReply([{ title: "only", risk: "low", reversible: true }]), "g");
+    const { io } = makeIo({ runStep: async () => "all good" });
+    const exec = await executeChatPlan(plan, io);
+    expect(exec.steps[0]?.status).toBe("unverified");
+  });
+
+  it("grades tool evidence: all failed is failed, mixed is unverified, all ok is verified", async () => {
+    const plan = parseChatPlan(modelReply([
+      { title: "a", risk: "low", reversible: true },
+      { title: "b", risk: "low", reversible: true },
+      { title: "c", risk: "low", reversible: true }
+    ]), "g");
+    const evidence = [
+      { toolCallsOk: 0, toolCallsFailed: 2 },
+      { toolCallsOk: 1, toolCallsFailed: 1 },
+      { toolCallsOk: 3, toolCallsFailed: 0 }
+    ];
+    const { io } = makeIo({ runStep: async (step) => ({ detail: "claimed", ...evidence[step.id - 1]! }) });
+    const exec = await executeChatPlan(plan, io);
+    expect(exec.steps.map((s) => s.status)).toEqual(["failed", "unverified", "verified"]);
+    expect(exec.steps[2]?.toolCalls).toEqual({ ok: 3, failed: 0 });
+    const receipt = renderChatPlanReceipt(exec);
+    expect(receipt).toContain("1 verified · 1 unverified · 1 failed · 0 skipped");
+    expect(receipt).toContain("✗ 1. a — claimed (2 tool call(s) failed)");
+    expect(receipt).toContain("? 2. b — claimed (1 tool call(s) ok, 1 failed)");
+    expect(receipt).toContain("✓ 3. c — claimed");
   });
 
   it("passes the step preview as the gate command when present", async () => {
@@ -340,7 +404,7 @@ describe("executeChatPlan — the operator's stop (Esc / Ctrl-C on a running /pl
     const exec = await executeChatPlan(plan, { ...io, signal: controller.signal });
     expect(ran).toEqual(["one"]);
     expect(exec.aborted).toBe(true);
-    expect(exec.steps.map((step) => step.status)).toEqual(["ran", "aborted"]);
+    expect(exec.steps.map((step) => step.status)).toEqual(["unverified", "aborted"]);
   });
 
   it("a stop that lands while a GATE is open quits the plan instead of skipping one step and running on", async () => {
@@ -383,18 +447,19 @@ describe("renderChatPlanReceipt", () => {
     const exec = await executeChatPlan(plan, io);
     const receipt = renderChatPlanReceipt(exec);
     expect(receipt).toContain("plan aborted");
-    expect(receipt).toContain("1 ran");
+    expect(receipt).toContain("1 verified");
     expect(receipt).toContain("stopped early");
     expect(receipt).toContain("✓ 1. a");
     expect(receipt).toContain("⊘ 2. b");
   });
 
-  it("reports a clean completion when every step ran", async () => {
+  it("reports a clean completion when every step is verified", async () => {
     const plan = parseChatPlan(modelReply([{ title: "only", risk: "low", reversible: true }]), "g");
     const { io } = makeIo();
     const exec = await executeChatPlan(plan, io);
     const receipt = renderChatPlanReceipt(exec);
     expect(receipt).toContain("plan complete");
-    expect(receipt).toContain("1 ran · 0 skipped");
+    expect(receipt).toContain("1 verified · 0 unverified · 0 failed · 0 skipped");
+    expect(receipt).not.toContain("unverified:");
   });
 });

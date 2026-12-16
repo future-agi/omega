@@ -5,12 +5,12 @@
     "docs/public-docs/how-to/agents/limit-turns-and-tool-calls.md": {
       "packages/core/src/runtime.ts:1692-1700": [{ "text": "readonly artifactAppName?: string;", "sha": "e1bf91208fa9" }],
       "packages/core/src/runtime.ts:2763-2766": [{ "text": "const tools = agent.tools.filter((name) => !BLOCK_EDITOR_NAMES.has(name) || this.tools.get(name));", "sha": "8655e5c2b2e5" }],
-      "packages/core/src/runtime.ts:4910-4924": [{ "text": "(ownField(options, \"strictToolAllowlist\") !== true || agent.tools?.includes(OMEGA_PLAN_ACTION_TOOL_NAME) === true);", "sha": "6ddbc5a00393" }],
-      "packages/core/src/runtime.ts:5182-5190": [{ "text": "if (this.pressure !== undefined && pressureNextTurnHint.length > 0) {", "sha": "568b39191b40" }],
-      "packages/core/src/runtime.ts:5393": [{ "text": "modalities: agent.modalities ?? [\"text\"],", "sha": "1d582ac3360a" }],
-      "packages/core/src/runtime.ts:5644-5652": [{ "text": "toolGuidance.nonReadOnlyActionCalls > 0 &&", "sha": "b6f675d88033" }],
-      "packages/core/src/runtime.ts:6708-6716": [{ "text": "}));", "sha": "9badf4c3ed46" }],
-      "packages/core/src/runtime.ts:6782-6830": [{ "text": "messages.push({ role: \"assistant\", content: response.content, ...providerTurnMetadata(response) });", "sha": "36eda6b03824" }]
+      "packages/core/src/runtime.ts:4912-4926": [{ "text": "(ownField(options, \"strictToolAllowlist\") !== true || agent.tools?.includes(OMEGA_PLAN_ACTION_TOOL_NAME) === true);", "sha": "6ddbc5a00393" }],
+      "packages/core/src/runtime.ts:5184-5192": [{ "text": "if (this.pressure !== undefined && pressureNextTurnHint.length > 0) {", "sha": "568b39191b40" }],
+      "packages/core/src/runtime.ts:5395": [{ "text": "modalities: agent.modalities ?? [\"text\"],", "sha": "1d582ac3360a" }],
+      "packages/core/src/runtime.ts:5646-5654": [{ "text": "toolGuidance.nonReadOnlyActionCalls > 0 &&", "sha": "b6f675d88033" }],
+      "packages/core/src/runtime.ts:6710-6718": [{ "text": "}));", "sha": "9badf4c3ed46" }],
+      "packages/core/src/runtime.ts:6784-6832": [{ "text": "messages.push({ role: \"assistant\", content: response.content, ...providerTurnMetadata(response) });", "sha": "36eda6b03824" }]
     }
   }
 }

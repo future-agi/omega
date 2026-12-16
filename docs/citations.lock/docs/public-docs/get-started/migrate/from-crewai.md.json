@@ -25,10 +25,10 @@
       "packages/core/src/runtime-context-manager.ts:432-435": [{ "text": "/** Set ONLY when action === \"freshStart\": reseed transcript replacing the run's messages. */", "sha": "bc2584311493" }],
       "packages/core/src/runtime-tool-forge.ts:125-144": [{ "text": "/**", "sha": "1107b10048ca" }],
       "packages/core/src/runtime-tool-forge.ts:599-654": [{ "text": "export function makeTestExecutingValidator(): SandboxToolValidator {", "sha": "be0d2bd9cb91" }],
-      "packages/core/src/runtime.ts:10147-10163": [{ "text": "if (Array.isArray(calls)) for (let index = 0; index < calls.length; index++) {", "sha": "78aa7d52a1c9" }],
-      "packages/core/src/runtime.ts:3960-3974": [{ "text": "const messages: Message[] = pendingToolTurn === undefined", "sha": "afab5d6d9592" }],
-      "packages/core/src/runtime.ts:6197-6219": [{ "text": "if (streamCollected && firstChunkMs !== undefined) await this.trace.record(", "sha": "f320061b2edb" }],
-      "packages/core/src/runtime.ts:8514-8523": [{ "text": "});", "sha": "ed0951ab80fd" }],
+      "packages/core/src/runtime.ts:10151-10167": [{ "text": "if (Array.isArray(calls)) for (let index = 0; index < calls.length; index++) {", "sha": "78aa7d52a1c9" }],
+      "packages/core/src/runtime.ts:3962-3976": [{ "text": "const messages: Message[] = pendingToolTurn === undefined", "sha": "afab5d6d9592" }],
+      "packages/core/src/runtime.ts:6199-6221": [{ "text": "if (streamCollected && firstChunkMs !== undefined) await this.trace.record(", "sha": "f320061b2edb" }],
+      "packages/core/src/runtime.ts:8516-8525": [{ "text": "});", "sha": "ed0951ab80fd" }],
       "packages/core/src/society-mesh-bus.ts:154-270": [{ "text": "export function createSocietyMeshBus(input: {", "sha": "88b6ea8561c7" }],
       "packages/core/src/society-runtime.ts:1959-1968": [{ "text": "/**", "sha": "1db537fdb944" }],
       "packages/core/src/society-runtime.ts:2806-2810": [{ "text": "for (const provider of providers) {", "sha": "3c3b3e785382" }],
@@ -60,15 +60,15 @@
       "packages/core/src/workflow.ts:2496-2513": [{ "text": "new WorkflowNodeTimeoutError(node.id, kind, Math.round(performance.now() - startedAt), timeoutMs));", "sha": "f2aa0afb0c00" }],
       "packages/core/src/workflow.ts:456-549": [{ "text": "export interface AgentWorkflowCheckpoint {", "sha": "cb8247396e83" }],
       "packages/memory/src/backends/memory-neo4j.ts:336": [{ "text": "return searchAdmittedMemory(records, admitted, query, {", "sha": "61683c84b5b2" }],
-      "packages/memory/src/backends/memory-pgvector.ts:397": [{ "text": "return searchAdmittedMemory(records, admitted, query, {", "sha": "61683c84b5b2" }],
+      "packages/memory/src/backends/memory-pgvector.ts:466": [{ "text": "return searchAdmittedMemory(records, admitted, query, {", "sha": "61683c84b5b2" }],
       "packages/memory/src/backends/memory-qdrant.ts:372": [{ "text": "return searchAdmittedMemory(records, admitted, query, {", "sha": "61683c84b5b2" }],
       "packages/memory/src/ingest/pipeline.ts:162-194": [{ "text": "`Document \"${documentId}\" is ${binding.scope}-scoped but carries no ${String(field)}. It would be written and then be unrecallable by anyone — silent data loss under a success receipt.`,", "sha": "59aff2227ad8" }],
       "packages/memory/src/ingest/pipeline.ts:213-230": [{ "text": "list(scope?: MemoryRecord[\"scope\"], options?: { readonly identity: Omit<MemoryDocumentBinding, \"scope\"> }): Promise<MemoryRecord[]>;", "sha": "8bef00adb413" }],
       "packages/memory/src/ingest/pipeline.ts:303-356": [{ "text": "if (read.some((key) => !Object.hasOwn(value, key) && key in value)) return false;", "sha": "0842ff84b249" }],
-      "packages/memory/src/stores/memory.ts:11957-11960": [{ "text": "// `mode: \"exact\"` is excluded on the same rule `termSpecificity` states: literal lookup stays", "sha": "665c2f0f4931" }],
-      "packages/memory/src/stores/memory.ts:12759-12762": [{ "text": "* reporting a bare absence. `tenant_identity` is the fail-closed cross-tenant boundary", "sha": "d0b2e158680b" }],
-      "packages/memory/src/stores/memory.ts:12795-12801": [{ "text": "// Quarantine gate. Unlike `expired` (the record is junk) and the temporal gate", "sha": "79254c394ec5" }],
-      "packages/memory/src/stores/memory.ts:15165-15207": [{ "text": "const epoch = this.observationEpoch;", "sha": "e600e23bbc9b" }]
+      "packages/memory/src/stores/memory.ts:12321-12324": [{ "text": "// `mode: \"exact\"` is excluded on the same rule `termSpecificity` states: literal lookup stays", "sha": "665c2f0f4931" }],
+      "packages/memory/src/stores/memory.ts:13123-13126": [{ "text": "* reporting a bare absence. `tenant_identity` is the fail-closed cross-tenant boundary", "sha": "d0b2e158680b" }],
+      "packages/memory/src/stores/memory.ts:13159-13165": [{ "text": "// Quarantine gate. Unlike `expired` (the record is junk) and the temporal gate", "sha": "79254c394ec5" }],
+      "packages/memory/src/stores/memory.ts:15529-15571": [{ "text": "const epoch = this.observationEpoch;", "sha": "e600e23bbc9b" }]
     }
   }
 }

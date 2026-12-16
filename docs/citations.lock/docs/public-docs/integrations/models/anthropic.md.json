@@ -35,9 +35,9 @@
       "packages/core/src/models.ts:7084-7089": [{ "text": "function openRouterProviderOption(", "sha": "738727e612b8" }],
       "packages/core/src/models.ts:7130-7143": [{ "text": "`createProviderFromModel: '${vendor}:' sends no native structured-output format, so nativeStructuredOutput: true cannot apply. ` +", "sha": "cfed1b154724" }],
       "packages/core/src/models.ts:9932-9978": [{ "text": "if (route.protocol === \"openai-responses\") return keyHint(new StructuredResponsesProvider(common));", "sha": "2b784f3ca48f" }],
+      "packages/core/src/one-key-gateway.ts:1006-1022": [{ "text": "function oneKeyGatewayFetch(base: typeof fetch, context: GatewayFetchContext): typeof fetch {", "sha": "390cb1d79aed" }],
       "packages/core/src/one-key-gateway.ts:390-398": [{ "text": "/**", "sha": "f63dddc76ef3" }],
       "packages/core/src/one-key-gateway.ts:518-560": [{ "text": "export function oneKeyGatewayRoute(", "sha": "746d48c5fed4" }],
-      "packages/core/src/one-key-gateway.ts:902-918": [{ "text": "function oneKeyGatewayFetch(base: typeof fetch, context: GatewayFetchContext): typeof fetch {", "sha": "390cb1d79aed" }],
       "packages/core/src/structured-output-native.ts:204-227": [{ "text": "/**", "sha": "2d8f695c3582" }]
     }
   }

@@ -164,7 +164,7 @@ The approved run has five step records: `sign-off` waited in superstep 2 and was
 
 <details><summary>Source</summary>
 
-`list --json` prints `summarizeWorkflowRunRecord` for each run, plus `expiry` from `workflowRunExpiryMark` while the run is marked: `packages/cli/src/workflow-run-store-command.ts:125-129`. The SQLite store: `packages/core/src/sqlite.ts:1723-1730`. A step's `runtimeTraceId`: `packages/core/src/workflow.ts:386`.
+`list --json` prints `summarizeWorkflowRunRecord` for each run, plus `expiry` from `workflowRunExpiryMark` while the run is marked: `packages/cli/src/workflow-run-store-command.ts:125-129`. The SQLite store: `packages/core/src/sqlite.ts:1976-1983`. A step's `runtimeTraceId`: `packages/core/src/workflow.ts:386`.
 
 </details>
 

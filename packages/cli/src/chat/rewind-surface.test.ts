@@ -288,7 +288,7 @@ describe("rewind slash surface file-checkpoint modes", () => {
       afterRewind: async () => { afterRewindCalls += 1; }
     });
 
-    await cmd.run("/rewind 1 --files --json", undefined as never);
+    await cmd.run("/rewind 1 --files --yes --json", undefined as never);
 
     expect(afterRewindCalls).toBe(0);
     expect(history).toHaveLength(2);
@@ -348,7 +348,7 @@ describe("rewind slash surface file-checkpoint modes", () => {
       getHistory: () => history,
       afterRewind: async (result) => { rewinds.push(result); }
     });
-    await bothCmd.run("/rewind 1 --both --json", undefined as never);
+    await bothCmd.run("/rewind 1 --both --yes --json", undefined as never);
     expect(history).toHaveLength(0);
     expect(readFileSync(path.join(repo, "app.ts"), "utf8")).toBe("export const value = 'initial';\n");
     expect(readFileSync(path.join(repo, "untracked.txt"), "utf8")).toBe("keep-untracked\n");

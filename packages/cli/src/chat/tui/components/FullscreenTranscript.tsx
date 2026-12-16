@@ -50,7 +50,7 @@ export function FullscreenTranscript({ theme, window, regionRef, viewportRef, co
         <Box ref={contentRef} position="absolute" width={columns} flexDirection="column" marginBottom={-window.offset}>
           {window.visible.map((message) => (
             <Box key={message.id} flexDirection="column" flexShrink={0}>
-              <MessageLine theme={theme} message={message} columns={columns} {...(outputMax !== undefined ? { outputMax } : {})} {...(plain ? { plain: true } : {})} />
+              <MessageLine theme={theme} message={message} columns={columns} fullscreen {...(outputMax !== undefined ? { outputMax } : {})} {...(plain ? { plain: true } : {})} />
             </Box>
           ))}
         </Box>

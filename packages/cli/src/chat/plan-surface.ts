@@ -9,7 +9,9 @@ import {
   type ChatPlanExecutorIo,
   type ChatPlanStep,
   type ChatPlanStepConfirm,
-  type ChatPlanStepDecision
+  type ChatPlanStepDecision,
+  type ChatPlanStepRun,
+  type ChatPlanStepRunOutput
 } from "../chat-plan.js";
 import type { ChatSlashCommand } from "../chat-slash-registry.js";
 import type { ChatCommandIo } from "./types.js";
@@ -120,7 +122,7 @@ export async function runPlanCommand(
     writeOut(input.io, renderChatPlanCard(plan));
   }
 
-  const runPlanStep = async (step: ChatPlanStep) => {
+  const runPlanStep = async (step: ChatPlanStep): Promise<ChatPlanStepRun | ChatPlanStepRunOutput> => {
     const stepInput = [
       "Execute ONLY this step of the plan, then stop:",
       `Step ${step.id}: ${step.title}`,
@@ -135,10 +137,9 @@ export async function runPlanCommand(
       { role: "user", content: `[plan step ${step.id}] ${step.title}` },
       { role: "assistant", content: text }
     );
-    const toolResults = Array.isArray((stepRun as { readonly toolResults?: readonly unknown[] }).toolResults)
-      ? ((stepRun as { readonly toolResults?: readonly unknown[] }).toolResults ?? [])
-      : [];
-    const toolDenied = toolResults.some((entry) => {
+    const toolResults: RunOutput["toolResults"] = Array.isArray(stepRun.toolResults) ? stepRun.toolResults : [];
+    // An operator denial of an action inside the step stops the plan, whatever else the turn did.
+    const toolDenied = toolResults.some((entry: unknown) => {
       if (entry === null || typeof entry !== "object") return false;
       const rec = entry as Record<string, unknown>;
       if (rec["approval"] === "rejected") return true;
@@ -149,8 +150,14 @@ export async function runPlanCommand(
       const combined = `${err}\n${content}`;
       return /\bDeclined:\s|operator chose deny|not confirmed|did not confirm/iu.test(combined);
     });
-    const detail = text.length > 0 ? text.split("\n")[0]!.slice(0, 200) : (toolDenied ? "denied by operator" : "done");
-    return toolDenied ? { status: "denied" as const, detail } : detail;
+    if (toolDenied) {
+      return { status: "denied", detail: text.length > 0 ? text.split("\n")[0]!.slice(0, 200) : "denied by operator" };
+    }
+    return {
+      detail: text.length > 0 ? text.split("\n")[0]!.slice(0, 200) : "(no reply)",
+      toolCallsOk: toolResults.filter(planToolCallSucceeded).length,
+      toolCallsFailed: toolResults.filter((result) => !planToolCallSucceeded(result)).length
+    };
   };
 
   const signal = input.getSignal?.();
@@ -258,4 +265,20 @@ function workflowAwarePlanPrompt(goal: string, workflow: ChatWorkflowCockpitSumm
 
 function planWorkflowLine(workflow: ChatWorkflowCockpitSummary): string {
   return `  workflow: ${formatWorkflowCockpitSummary(workflow)}\n`;
+}
+
+/**
+ * Whether one tool call in a plan step's turn succeeded. A command tool (`shell`, `terminal_exec`) returns its
+ * result without throwing when the command exits non-zero, so `ok` alone is not success: a non-zero `exitCode`,
+ * a timeout or a cancel counts as a failed call, as the runtime's own verify-before-finish check reads it.
+ */
+function planToolCallSucceeded(result: RunOutput["toolResults"][number]): boolean {
+  if (!result.ok) return false;
+  const content: unknown = result.content;
+  if (content === null || typeof content !== "object" || Array.isArray(content)) return true;
+  const record = content as Record<string, unknown>;
+  if (Object.hasOwn(record, "timedOut") && record["timedOut"] === true) return false;
+  if (Object.hasOwn(record, "cancelled") && record["cancelled"] === true) return false;
+  if (Object.hasOwn(record, "exitCode") && typeof record["exitCode"] === "number" && record["exitCode"] !== 0) return false;
+  return true;
 }

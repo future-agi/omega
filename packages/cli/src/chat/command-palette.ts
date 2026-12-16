@@ -132,7 +132,7 @@ export const CHAT_COMMAND_PALETTE: ReadonlyArray<readonly [name: string, descrip
   ["/route", "choose how the next task runs — quick answer or a team of agents"],
   ["/workflow", "show repeatable terminal workflow recipes — /workflow [context-diff|m1|list]"],
   ["/new", "start a fresh chat (memory stays)"],
-  ["/rewind", "rewind recent conversation turns (default) or file checkpoints — /rewind [turns] [--conversation|--files|--both] [--dry-run]"],
+  ["/rewind", "remove recent conversation turns (files untouched) — /rewind [turns] [--conversation|--files|--both] [--dry-run]; file restores ask first, /redo re-applies"],
   ["/retry", "rerun the latest user request as a new model turn"],
   // OMEGA-QA-012 — the durable-task scheduler is a real TUI command (tui/slash.ts routes it to the
   // local scheduler), but it was absent from this palette and listed as discovery-hidden, so
@@ -213,7 +213,7 @@ export const CHAT_COMMAND_PALETTE: ReadonlyArray<readonly [name: string, descrip
   ["/models", "show model/provider and how to switch"],
   ["/compact", "fold older turns into a summary — /compact [instructions]"],
   ["/delegate", "hand a task to a focused sub-agent — /delegate <researcher|coder> <task>"],
-  ["/plan", "typed, reviewable plan — /plan <goal>; executes step-by-step with gates"],
+  ["/plan", "typed, reviewable plan — /plan <goal>; executes step-by-step with gates; marks unverified steps"],
   ["/memory", "what Omega remembers in this project — search and audit (scoped, fail-closed)"],
   ["/learned", "saved project conventions, with provenance"],
   ["/correct", "submit a convention to the model"],
@@ -2622,6 +2622,7 @@ const CHAT_COMMAND_USAGE_BY_NAME: Partial<Record<string, string>> = {
   "/map": "/map [query] [--json]",
   "/map-refresh": "/map-refresh [query] [--json]",
   "/new": "/new [--json] | /reset [--json]",
+  "/rewind": "/rewind [turns] [--conversation|--files|--both] [--dry-run] [--json]",
   "/last": "/last [--json] | /last-reply [--json] | /response [--json] | /answer [--json]",
   "/copy": "/copy [N] [--json]",
   "/retry": "/retry [--json] | /again [--json] | /rerun [--json] | /regenerate [--json]",
@@ -2671,6 +2672,7 @@ const CHAT_COMMAND_USAGE_BY_NAME: Partial<Record<string, string>> = {
   "/team-onboarding": "/team-onboarding [--json]",
   "/society": "/society [form --goal <text> [--roster <path> [--roles <path>]]|optimize [--fitness <path> [--current <path>]]|schedule-plan] [--json]",
   "/memory": "/memory [search <query>|ops <id>|conflicts|conflict policy] [--json] | /memories [search <query>|ops <id>|conflicts|conflict policy] [--json]",
+  "/forget": "/forget <query> [--yes] | /forget confirm | /forget cancel | /forget undo [--json]",
   "/learned": "/learned [--json]",
   "/audit": "/audit <id> [--json]",
   "/rollback": "/rollback <id> --dry-run [--json] | /rollback <id> [--json]",

@@ -59,12 +59,12 @@
       "packages/core/src/runtime.ts:1761-1768": [{ "text": "* Bounded run-level retry of transient model provider/transport failures (`HTTP 500/502/503/504`,", "sha": "bd71045b4d57" }],
       "packages/core/src/runtime.ts:2113-2121": [{ "text": "readonly contextManager?: RuntimeContextManager;", "sha": "98af6a4968ee" }],
       "packages/core/src/runtime.ts:2396": [{ "text": "readonly pressure: RuntimePressure | undefined;", "sha": "57f4691f3e7b" }],
-      "packages/core/src/runtime.ts:3960-3974": [{ "text": "const messages: Message[] = pendingToolTurn === undefined", "sha": "afab5d6d9592" }],
-      "packages/core/src/runtime.ts:4038-4049": [{ "text": "}", "sha": "9ea4cb34016c" }],
-      "packages/core/src/runtime.ts:5233-5235": [{ "text": "turnMessages = [...turnMessages, { role: \"system\" as const, content: THINKING_ONLY_ANSWER_NUDGE }];", "sha": "0eb098e8a35e" }],
-      "packages/core/src/runtime.ts:7582-7584": [{ "text": "toolResultMediaNonReplayable: true,", "sha": "62219fa5d8d8" }],
-      "packages/core/src/runtime.ts:8509-8523": [{ "text": "if (runCall !== call) result = approvalEditedResult(result, call.arguments, approval); const editedForModel = runCall === call ? undefined : (await this.screenModelBoundToolResult(runCall.arguments, call, traceId, runId)) as JsonObject;", "sha": "a6fb34e67702" }],
-      "packages/core/src/runtime.ts:9185-9222": [{ "text": "lastAction: (responseToolCalls(response, capturedResponseHandoffs) ?? []).map((call) => call.name).join(\", \") || \"model response\",", "sha": "3a66d7000ad5" }],
+      "packages/core/src/runtime.ts:3962-3976": [{ "text": "const messages: Message[] = pendingToolTurn === undefined", "sha": "afab5d6d9592" }],
+      "packages/core/src/runtime.ts:4040-4051": [{ "text": "}", "sha": "9ea4cb34016c" }],
+      "packages/core/src/runtime.ts:5235-5237": [{ "text": "turnMessages = [...turnMessages, { role: \"system\" as const, content: THINKING_ONLY_ANSWER_NUDGE }];", "sha": "0eb098e8a35e" }],
+      "packages/core/src/runtime.ts:7584-7586": [{ "text": "toolResultMediaNonReplayable: true,", "sha": "62219fa5d8d8" }],
+      "packages/core/src/runtime.ts:8511-8525": [{ "text": "if (runCall !== call) result = approvalEditedResult(result, call.arguments, approval); const editedForModel = runCall === call ? undefined : (await this.screenModelBoundToolResult(runCall.arguments, call, traceId, runId)) as JsonObject;", "sha": "a6fb34e67702" }],
+      "packages/core/src/runtime.ts:9187-9224": [{ "text": "lastAction: (responseToolCalls(response, capturedResponseHandoffs) ?? []).map((call) => call.name).join(\", \") || \"model response\",", "sha": "3a66d7000ad5" }],
       "packages/core/src/society-mesh-bus.ts:154-270": [{ "text": "export function createSocietyMeshBus(input: {", "sha": "88b6ea8561c7" }],
       "packages/core/src/society-runtime.ts:1959-1968": [{ "text": "/**", "sha": "1db537fdb944" }],
       "packages/core/src/society-runtime.ts:2787-2810": [{ "text": "/**", "sha": "06deccc1be0a" }],
@@ -99,12 +99,12 @@
       "packages/core/src/verified-task-tree.ts:776-806": [{ "text": "if (!childOk.every(Boolean)) { node.status = \"abandoned\"; emit(\"abandon\", node, \"a child could not be verified\"); return false; }", "sha": "1b378338dc98" }],
       "packages/core/src/workflow-step-hooks.ts:186-204": [{ "text": "type ProgressListener = (update: JsonValue) => void;", "sha": "b05a9abb5cdc" }],
       "packages/memory/src/backends/memory-neo4j.ts:336": [{ "text": "return searchAdmittedMemory(records, admitted, query, {", "sha": "61683c84b5b2" }],
-      "packages/memory/src/backends/memory-pgvector.ts:397": [{ "text": "return searchAdmittedMemory(records, admitted, query, {", "sha": "61683c84b5b2" }],
+      "packages/memory/src/backends/memory-pgvector.ts:466": [{ "text": "return searchAdmittedMemory(records, admitted, query, {", "sha": "61683c84b5b2" }],
       "packages/memory/src/backends/memory-qdrant.ts:372": [{ "text": "return searchAdmittedMemory(records, admitted, query, {", "sha": "61683c84b5b2" }],
-      "packages/memory/src/stores/memory.ts:11587-11593": [{ "text": "if (explicitExact?.[2] !== undefined) {", "sha": "4f04ad154b71" }],
-      "packages/memory/src/stores/memory.ts:12759-12762": [{ "text": "* reporting a bare absence. `tenant_identity` is the fail-closed cross-tenant boundary", "sha": "d0b2e158680b" }],
-      "packages/memory/src/stores/memory.ts:12795-12801": [{ "text": "// Quarantine gate. Unlike `expired` (the record is junk) and the temporal gate", "sha": "79254c394ec5" }],
-      "packages/memory/src/stores/memory.ts:15165-15207": [{ "text": "const epoch = this.observationEpoch;", "sha": "e600e23bbc9b" }]
+      "packages/memory/src/stores/memory.ts:11951-11957": [{ "text": "if (explicitExact?.[2] !== undefined) {", "sha": "4f04ad154b71" }],
+      "packages/memory/src/stores/memory.ts:13123-13126": [{ "text": "* reporting a bare absence. `tenant_identity` is the fail-closed cross-tenant boundary", "sha": "d0b2e158680b" }],
+      "packages/memory/src/stores/memory.ts:13159-13165": [{ "text": "// Quarantine gate. Unlike `expired` (the record is junk) and the temporal gate", "sha": "79254c394ec5" }],
+      "packages/memory/src/stores/memory.ts:15529-15571": [{ "text": "const epoch = this.observationEpoch;", "sha": "e600e23bbc9b" }]
     }
   }
 }

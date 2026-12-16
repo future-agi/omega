@@ -458,3 +458,30 @@ test("the omega-core skill and the docs MCP server do not call Omega pre-release
     assert.match(source, /Omega changes quickly/, `${file} keeps the prefer-the-docs instruction`);
   }
 });
+
+test("OME-2547: README headlines the TrajectDB median on its cohort and labels TrajectDB as closed private beta", () => {
+  const readme = readFileSync(join(root, "README.md"), "utf8");
+  assert.deepEqual(validateReadmeBenchmarkClaims(readme), []);
+  assert.match(readme, /\*\*1\.94× median\*\*/);
+  assert.match(readme, /TrajectDB is a closed-source, private-beta/);
+  assert.doesNotMatch(readme, /TrajectDB v1\.12\.0/);
+
+  const headlinedTail = readme.replace("**1.94× median**", "**138.6× Cold P95**");
+  assert.notEqual(headlinedTail, readme);
+  assert.ok(validateReadmeBenchmarkClaims(headlinedTail).some((e) => /138\.6x needle-query tail/.test(e)));
+  const oss = readme.replace(
+    "measure the open-source Omega runtime and harnesses across",
+    "measure the open-source Omega runtime, harnesses, and native Rust TrajectDB across"
+  );
+  assert.notEqual(oss, readme);
+  assert.ok(validateReadmeBenchmarkClaims(oss).some((e) => /open-source runtime/.test(e)));
+});
+
+test("README benchmark guard reads the Sealed internal evaluations section, not the nav link to it", () => {
+  const readme = readFileSync(join(root, "README.md"), "utf8");
+  assert.deepEqual(validateReadmeBenchmarkClaims(readme), []);
+  // A nav-bar link that names the section ahead of its heading must not
+  // become the start of the validated slice.
+  const withNavLink = `[Sealed internal evaluations](#frontier-benchmarks)\n\n## Intro\n\n${readme}`;
+  assert.deepEqual(validateReadmeBenchmarkClaims(withNavLink), []);
+});

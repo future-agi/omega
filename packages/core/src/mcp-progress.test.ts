@@ -8,7 +8,7 @@ import { McpHttpClient, McpStdioClient, type McpCallToolOptions, type McpClient 
 import type { JsonObject } from "./types.js";
 
 const { spawnMock } = vi.hoisted(() => ({ spawnMock: vi.fn() }));
-vi.mock("node:child_process", () => ({ spawn: spawnMock }));
+vi.mock("node:child_process", async (importOriginal) => ({ ...(await importOriginal<typeof import("node:child_process")>()), spawn: spawnMock }));
 
 // Structural contract keeps the RED tests collectable before the options exist.
 interface Progress { readonly progress: number; readonly total?: number; readonly message?: string }

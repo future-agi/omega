@@ -39,6 +39,16 @@ vi.mock("./model-retry.js", async (importOriginal) => {
       actual.createRetryingModelProvider(provider, { ...options, sleep: async () => {} })
   };
 });
+// The run's own transient retry (on by default) resends a failed call after a 2 to 20 s wait on the real clock,
+// which outlasts the 5 s test timeout. Its resends stay; only the wait is instant, as for the transport retry above.
+vi.mock("./model-transient-retry.js", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./model-transient-retry.js")>();
+  return {
+    ...actual,
+    resolveRuntimeModelRetryOptions: (...args: Parameters<typeof actual.resolveRuntimeModelRetryOptions>) =>
+      ({ ...actual.resolveRuntimeModelRetryOptions(...args), sleep: async () => {} })
+  };
+});
 
 const scratch: string[] = [];
 afterEach(async () => {

@@ -83,7 +83,7 @@ for (const answer of ["y", "yes", "ok", "approved"]) {
     const result = await planGateAnswer(answer);
     expect(result.ran).toBe(0);
     expect(result.text).toContain("No valid choice entered. The step did not run.");
-    expect(result.text).toContain("0 ran · 1 skipped");
+    expect(result.text).toContain("0 verified · 0 unverified · 0 failed · 1 skipped");
   }, 30_000);
 }
 

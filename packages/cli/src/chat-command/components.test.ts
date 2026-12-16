@@ -104,4 +104,10 @@ describe("unknown chat launch flags fail closed (QA #6 class, mcp-command's patt
     expect(out).toContain("unknown flag --moodel");
     expect(out).toContain("did you mean --model?");
   });
+
+  it("does not suggest an unrelated --rsi flag for --lsp", () => {
+    const copy = formatUnknownChatTuiFlagError(["--lsp"]);
+    expect(copy).toContain("unknown flag --lsp");
+    expect(copy).not.toContain("did you mean --rsi?");
+  });
 });

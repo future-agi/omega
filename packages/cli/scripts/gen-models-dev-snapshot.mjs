@@ -15,7 +15,7 @@ import { fileURLToPath } from "node:url";
 import path from "node:path";
 
 const MODELS_DEV_URL = "https://models.dev/api.json";
-const CAP = 50;
+const CAP = 150;
 
 // Omega Connect vendor id -> models.dev provider id. `ollama` has no models.dev provider (local tags).
 const VENDOR_MAP = {
@@ -52,7 +52,22 @@ const catalog = await res.json();
 const snapshot = {};
 for (const [vendor, providerId] of Object.entries(VENDOR_MAP)) {
   const models = catalog[providerId]?.models ?? {};
-  const ids = Object.keys(models).sort().slice(0, CAP);
+  const rankModel = (id) => {
+    const entry = models[id] ?? {};
+    const release = typeof entry.release_date === "string" ? entry.release_date : "";
+    const lower = id.toLowerCase();
+    const flagship = /claude-(?:opus|sonnet|haiku)-4|gpt-5|o3|o4|gemini-2\.5|gemini-3|deepseek/u.test(lower) ? 1 : 0;
+    return [flagship, release, id];
+  };
+  const ids = Object.keys(models)
+    .sort((a, b) => {
+      const ra = rankModel(a);
+      const rb = rankModel(b);
+      if (ra[0] !== rb[0]) return rb[0] - ra[0];
+      if (ra[1] !== rb[1]) return rb[1].localeCompare(ra[1]);
+      return a.localeCompare(b);
+    })
+    .slice(0, CAP);
   const rates = {};
   for (const id of ids) {
     const cost = models[id]?.cost ?? {};

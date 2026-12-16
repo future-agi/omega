@@ -836,6 +836,9 @@ export function createRewindCheckpointStore(options: RewindCheckpointStoreOption
   };
 
   let lastPreRestoreSnapshot: InternalSnapshot | undefined;
+  // The workspace right after the restore. /redo refuses when the workspace drifted from it, so
+  // re-applying the backup never overwrites or deletes work done after the rewind (OME-2316).
+  let lastPostRestoreSnapshot: InternalSnapshot | undefined;
 
   const captureSnapshotInternal = async (
     turnIndex: number,
@@ -1228,6 +1231,7 @@ export function createRewindCheckpointStore(options: RewindCheckpointStoreOption
       }
 
       // Capture a pre-restore backup snapshot before mutating files so the restore can be redone.
+      lastPostRestoreSnapshot = undefined;
       lastPreRestoreSnapshot = await captureSnapshotInternal(resolved.snapshot.turnIndex, {
         label: `pre-rewind-backup-${resolved.snapshot.id}`
       });
@@ -1268,6 +1272,10 @@ export function createRewindCheckpointStore(options: RewindCheckpointStoreOption
         }
       }
 
+      lastPostRestoreSnapshot = await captureSnapshotInternal(resolved.snapshot.turnIndex, {
+        label: `post-rewind-${resolved.snapshot.id}`
+      });
+
       if (trimTurns) {
         turnSlots.splice(resolved.targetIndex);
       }
@@ -1303,6 +1311,9 @@ export function createRewindCheckpointStore(options: RewindCheckpointStoreOption
         ? turnNumber
         : nextTurnIndex;
       nextTurnIndex = Math.max(nextTurnIndex + 1, turnIndex + 1);
+      // A new turn may write files; re-applying a pre-rewind backup afterwards would clobber that work.
+      lastPreRestoreSnapshot = undefined;
+      lastPostRestoreSnapshot = undefined;
       turnSlots.push({ turnIndex });
       pruneOldSlots();
     },
@@ -1329,6 +1340,8 @@ export function createRewindCheckpointStore(options: RewindCheckpointStoreOption
         : nextTurnIndex;
       nextTurnIndex = Math.max(nextTurnIndex + 1, turnIndex + 1);
       const snapshot = await captureSnapshotInternal(turnIndex, captureOptions);
+      lastPreRestoreSnapshot = undefined;
+      lastPostRestoreSnapshot = undefined;
       turnSlots.push({ turnIndex, snapshot });
       pruneOldSlots();
       return toPublicRecord(snapshot);
@@ -1357,6 +1370,17 @@ export function createRewindCheckpointStore(options: RewindCheckpointStoreOption
       const canonicalRoot = canonicalWorkspaceRoot(workspaceRoot);
       const snapshot = lastPreRestoreSnapshot;
       try {
+        if (lastPostRestoreSnapshot !== undefined) {
+          const drift = await computeDiff(canonicalRoot, lastPostRestoreSnapshot);
+          if (drift.diff.entries.length > 0) {
+            return {
+              applied: false,
+              dryRun: false,
+              reason: "error",
+              error: `files changed since /rewind (${drift.diff.entries.map((entry) => entry.path).join(", ")}); redo refused so that work is kept`
+            };
+          }
+        }
         const { diff, targetContents } = await computeDiff(canonicalRoot, snapshot);
         const checkpoint = toPublicRecord(snapshot);
         for (const entry of diff.entries) {
@@ -1382,6 +1406,7 @@ export function createRewindCheckpointStore(options: RewindCheckpointStoreOption
           }
         }
         lastPreRestoreSnapshot = undefined;
+        lastPostRestoreSnapshot = undefined;
         return { applied: true, dryRun: false, checkpoint, diff };
       } catch (error) {
         return {
@@ -1414,6 +1439,7 @@ export function createRewindCheckpointStore(options: RewindCheckpointStoreOption
       initialBaselineUntracked.clear();
       baselineInitialized = false;
       lastPreRestoreSnapshot = undefined;
+      lastPostRestoreSnapshot = undefined;
       nextTurnIndex = 0;
     }
   };

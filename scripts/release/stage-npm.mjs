@@ -102,6 +102,24 @@ export function linkFields(dist, workspaceDir, repoRoot) {
   };
 }
 
+/**
+ * Add a `default` condition mirroring `import` on object export entries that only declare `import`
+ * (and no `require` or `default`), so Node 22.18+ CommonJS `require()` can load synchronous ESM
+ * packages via native `require(esm)` without ERR_PACKAGE_PATH_NOT_EXPORTED.
+ */
+export function withNodeCjsFallback(exportsMap) {
+  if (!exportsMap || typeof exportsMap !== "object" || Array.isArray(exportsMap)) return exportsMap;
+  const out = {};
+  for (const [key, value] of Object.entries(exportsMap)) {
+    if (value && typeof value === "object" && !Array.isArray(value) && typeof value.import === "string" && value.default === undefined && value.require === undefined) {
+      out[key] = { ...value, default: value.import };
+    } else {
+      out[key] = value;
+    }
+  }
+  return out;
+}
+
 function mapDependencies(dist, deps, version, field) {
   if (!deps) return undefined;
   const out = {};
@@ -250,7 +268,7 @@ export async function stageLibrary(dist, { repoRoot, workspaceName, version, out
     type: manifest.type,
     ...(manifest.main ? { main: manifest.main } : {}),
     ...(manifest.types ? { types: manifest.types } : {}),
-    ...(manifest.exports ? { exports: manifest.exports } : {}),
+    ...(manifest.exports ? { exports: withNodeCjsFallback(manifest.exports) } : {}),
     ...(manifest.bin ? { bin: manifest.bin } : {}),
     ...(manifest.sideEffects !== undefined ? { sideEffects: manifest.sideEffects } : {}),
     files: [...new Set([...whitelist, "README.md", "LICENSE"])],
@@ -323,12 +341,13 @@ export async function stageCli(dist, { repoRoot, version, outDir, publicRegistry
   }
 
   const workspace = JSON.parse(await readFile(path.join(workspaceDir, "package.json"), "utf8"));
+  const cliKeywords = workspace.keywords ?? thin.keywords;
   const staged = {
     name: published,
     version,
     ...(thin.description ? { description: rewriteMentions(dist, thin.description) } : {}),
-    // npm search ranks by keywords; the thin bundle manifest does not carry them, the workspace one does.
-    ...(workspace.keywords ? { keywords: workspace.keywords.map((keyword) => rewriteMentions(dist, keyword)) } : {}),
+    // npm search ranks by keywords; the workspace manifest carries them (the thin bundle manifest is the fallback).
+    ...(Array.isArray(cliKeywords) && cliKeywords.length > 0 ? { keywords: cliKeywords.map((keyword) => rewriteMentions(dist, keyword)) } : {}),
     license: workspace.license ?? "Apache-2.0",
     type: thin.type,
     bin: thin.bin,
@@ -338,6 +357,9 @@ export async function stageCli(dist, { repoRoot, version, outDir, publicRegistry
     ...linkFields(dist, workspaceDir, repoRoot),
     publishConfig: { registry: stagingRegistry(dist, { publicRegistry }) },
     omegaRelease: releaseIdentityField(dist),
+    ...(thin.optionalDependencies && Object.keys(thin.optionalDependencies).length > 0
+      ? { optionalDependencies: thin.optionalDependencies }
+      : {}),
     peerDependencies: thin.peerDependencies,
     peerDependenciesMeta: thin.peerDependenciesMeta
   };

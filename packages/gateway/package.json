@@ -17,5 +17,18 @@
     "test": "vitest run --passWithNoTests"
   },
   "dependencies": {},
-  "devDependencies": {}
+  "devDependencies": {},
+  "keywords": [
+    "omega",
+    "future-agi",
+    "ai-agents",
+    "agent-framework",
+    "gateway",
+    "messaging",
+    "telegram",
+    "slack",
+    "whatsapp",
+    "webhooks",
+    "typescript"
+  ]
 }

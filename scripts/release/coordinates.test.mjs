@@ -103,7 +103,7 @@ test("only loopback or a configured private channel may receive a publish", () =
   assert.equal(registryVerdict(withChannel, "http://us-central1-npm.pkg.dev/proj/repo/").allowed, false);
 });
 
-test("only the public repository may use GitHub; other published URLs stay on owned zones", () => {
+test("only the public repository and its issue tracker may use GitHub; other published URLs stay on owned zones", () => {
   const dist = loadDistribution();
   assert.deepEqual(OWNED_ZONES, ["futureagi.com"]);
   assert.equal(docsUrl(dist), "https://docs.futureagi.com/");
@@ -119,7 +119,7 @@ test("only the public repository may use GitHub; other published URLs stay on ow
     ["links.docs", "https://github.com/future-agi/omega", /links\.docs: github\.com is not on a zone/],
     ["links.homepage", "https://github.com/future-agi/omega", /links\.homepage: github\.com is not on a zone/],
     ["links.homepage", "http://docs.futureagi.com/docs/omega/", /links\.homepage: .*is not https/],
-    ["links.issues", "https://github.com/future-agi/omega/issues", /links\.issues: github\.com is not on a zone/],
+    ["links.issues", "https://gitlab.com/future-agi/omega/issues", /links\.issues: gitlab\.com is not on a zone/],
     ["links.repository", "https://gitlab.com/x/y", /links\.repository: .* must be a public https:\/\/github\.com/]
   ]) {
     const [key, sub] = field.split(".");

@@ -101,6 +101,7 @@ describe("TUI QA Pass 2 regressions (M10K-001..013 & SC-001..015)", () => {
           workspaceRoot: dir,
           getHistory: () => history,
           checkpointStore: checkpoints,
+          confirmRestore: async () => true,
           afterRewind: async () => undefined,
           afterFilesRestored: () => {
             restoredFilesCalled += 1;
@@ -108,7 +109,11 @@ describe("TUI QA Pass 2 regressions (M10K-001..013 & SC-001..015)", () => {
         })
       );
 
+      // Bare `--dry-run` previews what bare `/rewind 1` does: conversation only.
       await registry.dispatch("/rewind 1 --dry-run", undefined);
+      expect(cap.text()).toContain("mode: conversation");
+      cap.clear();
+      await registry.dispatch("/rewind 1 --both --dry-run", undefined);
       expect(cap.text()).toContain("mode: both");
       expect(existsSync(f2)).toBe(true);
 

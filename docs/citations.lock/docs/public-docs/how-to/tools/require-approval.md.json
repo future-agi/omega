@@ -11,9 +11,9 @@
       "packages/core/src/runtime.ts:10882-10915": [{ "text": "reason: \"output_limit_stop\", error: outputLimitTurnToolCallError(stop),", "sha": "6f8656c6525b" }],
       "packages/core/src/runtime.ts:10908-10912": [{ "text": "if (handoff === undefined || handoff === null) {", "sha": "60083f11347f" }],
       "packages/core/src/runtime.ts:2399": [{ "text": "/**", "sha": "8d64a30d9de1" }],
-      "packages/core/src/runtime.ts:7562-7566": [{ "text": "taskId: journalTaskId,", "sha": "496545bc5b7f" }],
-      "packages/core/src/runtime.ts:7578-7589": [{ "text": "toolResultMediaNonReplayable: true,", "sha": "c432ad01391b" }],
-      "packages/core/src/runtime.ts:8341-8358": [{ "text": "// Physical failure is host-visible, never model-visible. Diagnostics must not replace it.", "sha": "2e1ec8b7012b" }],
+      "packages/core/src/runtime.ts:7564-7568": [{ "text": "taskId: journalTaskId,", "sha": "496545bc5b7f" }],
+      "packages/core/src/runtime.ts:7580-7591": [{ "text": "toolResultMediaNonReplayable: true,", "sha": "c432ad01391b" }],
+      "packages/core/src/runtime.ts:8343-8360": [{ "text": "// Physical failure is host-visible, never model-visible. Diagnostics must not replace it.", "sha": "2e1ec8b7012b" }],
       "packages/core/src/tool-dispatch.ts:34-48": [{ "text": "export async function dispatchToolCalls<C, R>(", "sha": "3313ee82fc24" }]
     }
   }

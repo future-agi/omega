@@ -156,9 +156,10 @@ function createArchiveSlashCommand<Ctx>(input: SessionLifecycleSlashCommandInput
         ? buildWorkflowCockpitSummary(workflowReceipt)
         : undefined;
       const archivedAt = new Date().toISOString();
+      const targetRecordId = liveSessionRecordId(input);
       await input.afterArchive(archivedAt);
-      await persistTranscript(input.sessionStore, input.sessionRecordId, input.history);
-      await updateSessionMetadata(input.sessionStore, input.sessionRecordId, { archivedAt });
+      await persistTranscript(input.sessionStore, targetRecordId, input.history);
+      await updateSessionMetadata(input.sessionStore, targetRecordId, { archivedAt });
       writeOut(input.io, formatArchiveReceipt({
         json: parsed.json,
         archivedAt,
@@ -196,15 +197,17 @@ function createDeleteSlashCommand<Ctx>(input: SessionLifecycleSlashCommandInput)
         : undefined;
       // OMEGA-QA-045 — count BEFORE clearing: a deletion receipt that cannot say what it removed is
       // the same unverifiable claim the privacy screen used to make about `/clear`.
+      const targetRecordId = liveSessionRecordId(input);
+      const activeSessionId = liveSessionId(input);
       const removedMessages = input.history.length;
       input.history.length = 0;
       await input.afterDelete();
-      await persistTranscript(input.sessionStore, input.sessionRecordId, input.history);
-      await updateSessionMetadata(input.sessionStore, input.sessionRecordId, { deletedAt: new Date().toISOString() });
+      await persistTranscript(input.sessionStore, targetRecordId, input.history);
+      await updateSessionMetadata(input.sessionStore, targetRecordId, { deletedAt: new Date().toISOString() });
       writeOut(input.io, formatDeleteReceipt({
         json: parsed.json,
         removedMessages,
-        sessionId: input.sessionRecordId,
+        sessionId: activeSessionId,
         ...(workflow !== undefined ? { workflow, workflowCleared: true } : {})
       }));
     }
@@ -863,6 +866,10 @@ function formatOffloadError(line: string, json: boolean, reason: "no-task" | "ba
  */
 function liveSessionId(input: SessionLifecycleSlashCommandInput): string {
   return liveChatSessionRef(input.sessionStore)?.sessionId ?? input.sessionId;
+}
+
+function liveSessionRecordId(input: SessionLifecycleSlashCommandInput): string {
+  return liveChatSessionRef(input.sessionStore)?.recordId ?? input.sessionRecordId;
 }
 
 interface ParsedLifecycleArgs {

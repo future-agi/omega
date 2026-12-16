@@ -50,15 +50,23 @@ function noEntriesFolder(handle: Pick<AgentServerHandle, "project">): boolean {
   return handle.project.entries.length === 0 && (handle.project.skippedConfigs ?? []).length === 0;
 }
 
-/** The Ready block's lines for a server that answers. The token itself is not in them, only where it is. */
-export function serveReadyLines(handle: Pick<AgentServerHandle, "host" | "port" | "url" | "project" | "studioPage">, token: Pick<ServeToken, "source" | "file">): string[] {
+/** How the Ready block's Token line describes the token: in the signed-in Studio link the start banner printed above, or not printed. */
+export interface ServeReadyOptions { readonly tokenInStudioLink?: boolean }
+
+/**
+ * The Ready block's lines for a server that answers. The token itself is not in them, only where it is. On a terminal the
+ * start banner above may already have printed it inside the signed-in Studio link (serve-command.ts studioLines); then the
+ * Token line says so rather than claiming it was not printed.
+ */
+export function serveReadyLines(handle: Pick<AgentServerHandle, "host" | "port" | "url" | "project" | "studioPage">, token: Pick<ServeToken, "source" | "file">, options: ServeReadyOptions = {}): string[] {
   const base = reachableUrl(handle);
   const where = token.source !== "env" && token.file !== undefined ? token.file : "OMEGA_SERVE_TOKEN";
   const empty = noEntriesFolder(handle);
+  const printed = where !== "OMEGA_SERVE_TOKEN" && options.tokenInStudioLink === true ? "it is also in the signed-in Studio link above" : "the token itself is not printed";
   return [
     `Ready: omega serve answers on ${base}`,
     `  Studio  ${handle.studioPage ? `${base}/` : "off"}`,
-    `  Token   ${where}  (${where === "OMEGA_SERVE_TOKEN" ? "the variable's name" : "the file's path"}; the token itself is not printed)`,
+    `  Token   ${where}  (${where === "OMEGA_SERVE_TOKEN" ? "the variable's name" : "the file's path"}; ${printed})`,
     `  Agents  ${empty ? READY_NO_AGENTS : agentsShown(handle)}`,
     ...(empty ? [] : [`  Try     curl -fsS ${base}/health`])
   ];
@@ -96,14 +104,14 @@ function healthStatus(base: string): Promise<{ readonly code: number; readonly s
  */
 export async function printServeReadyBlock(
   handle: Pick<AgentServerHandle, "host" | "port" | "url" | "project" | "studioPage">, token: Pick<ServeToken, "source" | "file">,
-  print: (line: string) => void, stop: AbortSignal
+  print: (line: string) => void, stop: AbortSignal, options: ServeReadyOptions = {}
 ): Promise<void> {
   const base = reachableUrl(handle);
   const deadline = Date.now() + READY_WAIT_MS;
   while (!stop.aborted && Date.now() < deadline) {
     const health = await healthStatus(base);
     if (health.code === 200 || (health.code === 503 && health.status === "unavailable" && health.worker === "ready" && noEntriesFolder(handle))) {
-      if (!stop.aborted) for (const line of serveReadyLines(handle, token)) print(line);
+      if (!stop.aborted) for (const line of serveReadyLines(handle, token, options)) print(line);
       return;
     }
     await pause(READY_POLL_MS, stop);

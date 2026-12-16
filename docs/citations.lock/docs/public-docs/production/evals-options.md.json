@@ -34,7 +34,7 @@
       "packages/core/src/eval-registry.ts:846-853": [{ "text": "/**", "sha": "5bb20ecc90aa" }],
       "packages/core/src/framework.ts:3578-3622": [{ "text": "id,", "sha": "51beb1564e5b" }],
       "packages/core/src/simulation.ts:415-438": [{ "text": "export function assertSimulationScenario(value: unknown): asserts value is SimulationScenario {", "sha": "dd232956717d" }],
-      "packages/core/src/sqlite.ts:1234-1245": [{ "text": "export class SqliteEvalRegistry implements EvalRegistry {", "sha": "9b8cae573286" }]
+      "packages/core/src/sqlite.ts:1487-1498": [{ "text": "export class SqliteEvalRegistry implements EvalRegistry {", "sha": "9b8cae573286" }]
     }
   }
 }

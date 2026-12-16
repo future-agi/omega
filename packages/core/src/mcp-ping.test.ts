@@ -8,7 +8,7 @@ import { McpHttpClient, McpStdioClient, type McpClient, type McpStdioClientOptio
 import type { JsonObject } from "./types.js";
 
 const { spawnMock } = vi.hoisted(() => ({ spawnMock: vi.fn() }));
-vi.mock("node:child_process", () => ({ spawn: spawnMock }));
+vi.mock("node:child_process", async (importOriginal) => ({ ...(await importOriginal<typeof import("node:child_process")>()), spawn: spawnMock }));
 
 interface Wire { id?: number | string; method?: string; params?: JsonObject; result?: unknown; error?: { code: number; message: string } }
 type PingOptions = { signal?: AbortSignal; timeoutMs?: number };

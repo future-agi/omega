@@ -27,7 +27,7 @@
       "packages/core/src/spend-budget.ts:109-127": [{ "text": "/**", "sha": "51ee521d710b" }],
       "packages/core/src/spend-budget.ts:124-138": [{ "text": "export const OMEGA_KNOWN_MODEL_PRICES: Readonly<Record<string, OmegaModelPrice>> = Object.freeze(Object.fromEntries(", "sha": "80676b0cf202" }],
       "packages/core/src/spend-budget.ts:155-159": [{ "text": "/**", "sha": "42e2dc410b7f" }],
-      "packages/core/src/vertex-auth.ts:189": [{ "text": "export function createVertexGeminiProvider(options: VertexGeminiProviderOptions): ModelProvider {", "sha": "75437fb20525" }]
+      "packages/core/src/vertex-auth.ts:248": [{ "text": "export function createVertexGeminiProvider(options: VertexGeminiProviderOptions): ModelProvider {", "sha": "75437fb20525" }]
     }
   }
 }

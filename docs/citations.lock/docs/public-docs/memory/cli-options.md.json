@@ -24,16 +24,16 @@
       "packages/cli/src/strict-flag-tables.ts:38-57": [{ "text": "/** `omega memory list` (memory-command.ts `memoryList` and the store, scope, kind, tag and tenancy readers it calls). */", "sha": "a8cc6b45aae1" }],
       "packages/memory/src/memory-quarantine.ts:79-84": [{ "text": "export function isQuarantinedMemoryRecord(record: Pick<MemoryRecord, \"metadata\">): boolean {", "sha": "55cf22022e82" }],
       "packages/memory/src/memory-supersession.ts:81-100": [{ "text": "export function memorySupersessionMarks(records: readonly MemoryRecord[]): Map<string, MemorySupersessionMark> {", "sha": "e5f0858cd9ae" }],
-      "packages/memory/src/stores/memory.ts:10771-10775": [{ "text": "}", "sha": "327b59c3d58a" }],
-      "packages/memory/src/stores/memory.ts:13807-13821": [{ "text": "risk,", "sha": "17e4fb15d273" }],
-      "packages/memory/src/stores/memory.ts:13958-13960": [{ "text": "tags: [...block.tags],", "sha": "e7bce5e6d906" }],
+      "packages/memory/src/stores/memory.ts:11135-11139": [{ "text": "}", "sha": "327b59c3d58a" }],
+      "packages/memory/src/stores/memory.ts:14171-14185": [{ "text": "risk,", "sha": "17e4fb15d273" }],
+      "packages/memory/src/stores/memory.ts:14322-14324": [{ "text": "tags: [...block.tags],", "sha": "e7bce5e6d906" }],
       "packages/memory/src/stores/memory.ts:1638-1680": [{ "text": "export interface MemoryConflictPolicyReviewOptions {", "sha": "29497f34e194" }],
       "packages/memory/src/stores/memory.ts:2018-2065": [{ "text": "export interface MemoryConsolidationOptions {", "sha": "b4eab2066fe9" }],
       "packages/memory/src/stores/memory.ts:2141-2438": [{ "text": "/**", "sha": "bd4eafca39eb" }],
       "packages/memory/src/stores/memory.ts:2483-2671": [{ "text": "/**", "sha": "d179f6dff6f8" }],
       "packages/memory/src/stores/memory.ts:2850-2855": [{ "text": "/**", "sha": "b3f0953f5759" }],
-      "packages/memory/src/stores/memory.ts:4668-4685": [{ "text": "async project(options: MemoryProjectionOptions = {}): Promise<MemoryProjection> {", "sha": "919e88cc45ae" }],
-      "packages/memory/src/stores/memory.ts:6667-6904": [{ "text": "};", "sha": "f8363e29cae2" }]
+      "packages/memory/src/stores/memory.ts:5032-5049": [{ "text": "async project(options: MemoryProjectionOptions = {}): Promise<MemoryProjection> {", "sha": "919e88cc45ae" }],
+      "packages/memory/src/stores/memory.ts:7031-7268": [{ "text": "};", "sha": "f8363e29cae2" }]
     }
   }
 }

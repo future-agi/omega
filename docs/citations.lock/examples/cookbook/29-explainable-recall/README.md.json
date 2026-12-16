@@ -6,7 +6,7 @@
       "packages/core/src/contexts.ts:181-186": [{ "text": "const query = assemblyRecallText(request.options) ?? projectSemanticGoal(request.input.input);", "sha": "82a5563afa8b" }],
       "packages/core/src/contexts.ts:239-251": [{ "text": "const recallStartedAt = Date.now();", "sha": "1cc51a3d0d3e" }, { "text": "const recallStartedAt = Date.now();", "sha": "1cc51a3d0d3e" }],
       "packages/core/src/runtime.ts:10313-10319": [{ "text": "scope: record.scope,", "sha": "b9c05eb293ff" }],
-      "packages/core/src/runtime.ts:9399-9401": [{ "text": "relevantTools: (agent.tools?.length ?? 0) > 0 ? 0.4 : 0.2,", "sha": "c95c4389e60e" }],
+      "packages/core/src/runtime.ts:9401-9403": [{ "text": "relevantTools: (agent.tools?.length ?? 0) > 0 ? 0.4 : 0.2,", "sha": "c95c4389e60e" }],
       "packages/core/src/semantic-goal.ts:21-29": [{ "text": "export function projectSemanticGoal(", "sha": "3330b807c996" }],
       "packages/core/src/semantic-goal.ts:3": [{ "text": "const DEFAULT_MAX_CHARACTERS = 12_000;", "sha": "d8836645e970" }],
       "packages/memory/src/graph/graph.ts:437-443": [{ "text": "let best = 0;", "sha": "2ddfcb1c768c" }],

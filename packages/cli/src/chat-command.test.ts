@@ -9973,7 +9973,7 @@ describe("chatCommand (X7 /init + command palette)", () => {
         })
       }
     });
-    expect(out.text()).toContain("Command not run: /rewind expects at most one positive whole-number turn count and optional --conversation|--files|--both, --dry-run, --json.");
+    expect(out.text()).toContain("Command not run: /rewind expects at most one positive whole-number turn count and optional --conversation|--files|--both, --dry-run, --yes, --json.");
     expect(out.text()).toContain("Extra arguments: nope");
     expect(provider.seenUserCounts).toEqual([1, 2, 2]);
   });
@@ -13195,7 +13195,7 @@ describe("chatCommand /plan surface", () => {
     expect(plan.plan.steps.map((step) => step.title)).toEqual(["Inspect the retry layer", "Apply the retry refactor"]);
     expect(execution.planExecution.goal).toBe("refactor --json retry layer");
     expect(execution.planExecution.aborted).toBe(false);
-    expect(execution.planExecution.steps.map((step) => step.status)).toEqual(["ran", "ran"]);
+    expect(execution.planExecution.steps.map((step) => step.status)).toEqual(["unverified", "unverified"]);
     expect(execution.planExecution.steps[1]?.detail).toContain("applied retry refactor");
     expect(confirmations).toEqual(["edit retry files"]);
     expect(provider.userInputs[0]).toContain("GOAL: refactor --json retry layer");

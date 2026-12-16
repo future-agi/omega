@@ -1169,7 +1169,7 @@ The baseline answered B-200 without looking it up, so its `looked-up` judge fail
 
 <details><summary>Source</summary>
 
-`packages/core/src/eval-registry.ts:649-701`, `packages/core/src/eval-registry.ts:846-1038`, `packages/core/src/sqlite.ts:1227-1234`, `packages/cli/src/eval-registry-store.ts:1-30`.
+`packages/core/src/eval-registry.ts:649-701`, `packages/core/src/eval-registry.ts:846-1038`, `packages/core/src/sqlite.ts:1480-1487`, `packages/cli/src/eval-registry-store.ts:1-30`.
 
 </details>
 

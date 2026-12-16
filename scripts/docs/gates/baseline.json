@@ -358,9 +358,6 @@
       "visible-citations/visible-citation": {
         "docs/memory/03-using-it.md:29-37": 3,
         "docs/memory/03-using-it.md:43-51": 1,
-        "packages/memory/src/backends/memory-pgvector-client.ts:112-118": 1,
-        "packages/memory/src/backends/memory-pgvector-client.ts:136-177": 1,
-        "packages/memory/src/backends/memory-pgvector-client.ts:179-232": 1,
         "packages/memory/src/embedding.ts:29-32": 1,
         "packages/memory/src/embedding.ts:71": 1,
         "packages/memory/src/embedding.ts:71-110": 1,
@@ -455,7 +452,6 @@
       },
       "visible-citations/visible-citation": {
         "packages/core/src/vertex-embedder.ts:362-392": 1,
-        "packages/memory/src/backends/memory-pgvector-client.ts:139": 1,
         "packages/memory/src/event-log/vector-store.ts:269-291": 1,
         "packages/memory/src/memory-file-lock.ts:12": 1,
         "packages/memory/src/memory-file-lock.ts:14-21": 1,
@@ -621,7 +617,6 @@
       },
       "visible-citations/visible-citation": {
         "packages/memory/src/backends/memory-falkordb.ts:197-222": 1,
-        "packages/memory/src/backends/memory-pgvector-client.ts:149": 1,
         "packages/memory/src/backends/memory-sqlite-vector.ts:42-52": 1,
         "packages/memory/src/memory-optional-dependency.ts:69": 1
       }

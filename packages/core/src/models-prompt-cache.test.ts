@@ -2,8 +2,10 @@ import { describe, expect, it } from "vitest";
 import {
   AnthropicMessagesProvider,
   ChatCompletionsCompatibleProvider,
-  StructuredResponsesProvider
+  StructuredResponsesProvider,
+  createProviderFromModel
 } from "./models.js";
+import { createVertexGeminiProvider } from "./vertex-auth.js";
 import type { JsonObject, ModelProvider, ModelRequest } from "./types.js";
 
 // Keep BASE collectable: assertions, not a missing type/export, expose the gap.
@@ -323,3 +325,172 @@ for (const stream of [false, true]) {
     });
   }
 }
+
+
+describe("Chat Completions prompt_cache_key compatibility (Google Gemini & strict endpoints)", () => {
+  for (const stream of [false, true]) {
+    for (const [label, baseUrl] of [
+      ["Google Gemini OpenAI endpoint", "https://generativelanguage.googleapis.com/v1beta/openai"],
+      ["Google Gemini OpenAI endpoint (trailing slash)", "https://generativelanguage.googleapis.com/v1beta/openai/"],
+      ["Vertex global OpenAPI endpoint", "https://aiplatform.googleapis.com/v1/projects/p/locations/global/endpoints/openapi"],
+      ["Vertex regional OpenAPI endpoint", "https://us-central1-aiplatform.googleapis.com/v1/projects/p/locations/us-central1/endpoints/openapi"]
+    ] as const) {
+      it(`omits prompt_cache_key on ${label} (${stream ? "stream" : "generate"})`, async () => {
+        const bodies: JsonObject[] = [];
+        const fetchImpl: typeof fetch = async (_url, init) => {
+          const body = JSON.parse(String(init?.body)) as JsonObject;
+          bodies.push(body);
+          if (body.stream === true) {
+            return new Response(
+              `data: ${JSON.stringify({ choices: [{ index: 0, delta: { content: "done" }, finish_reason: "stop" }] })}\n\ndata: [DONE]\n\n`,
+              { headers: { "content-type": "text/event-stream" } }
+            );
+          }
+          return Response.json({ choices: [{ message: { content: "done" } }] });
+        };
+        const provider = new ChatCompletionsCompatibleProvider({
+          id: "test-gemini",
+          model: "gemini-3.5-flash-lite",
+          baseUrl,
+          apiKey: "test-key",
+          fetch: fetchImpl
+        });
+        await invoke(provider, request({ key: "omega-sess-gemini-1" }), stream);
+        expect(bodies).toHaveLength(1);
+        expect("prompt_cache_key" in bodies[0]!).toBe(false);
+      });
+    }
+
+    it(`omits prompt_cache_key for google: and gemini: via createProviderFromModel (${stream ? "stream" : "generate"})`, async () => {
+      for (const spec of ["google:gemini-3.5-flash-lite", "gemini:gemini-2.5-flash"]) {
+        const bodies: JsonObject[] = [];
+        const fetchImpl: typeof fetch = async (_url, init) => {
+          const body = JSON.parse(String(init?.body)) as JsonObject;
+          bodies.push(body);
+          if (body.stream === true) {
+            return new Response(
+              `data: ${JSON.stringify({ choices: [{ index: 0, delta: { content: "ok" }, finish_reason: "stop" }] })}\n\ndata: [DONE]\n\n`,
+              { headers: { "content-type": "text/event-stream" } }
+            );
+          }
+          return Response.json({ choices: [{ message: { content: "ok" } }] });
+        };
+        const provider = createProviderFromModel(spec, {
+          env: { GEMINI_API_KEY: "AIza_test" },
+          fetch: fetchImpl,
+          retry: false
+        });
+        await invoke(provider, request({ key: "omega-sess-spec" }), stream);
+        expect(bodies).toHaveLength(1);
+        expect("prompt_cache_key" in bodies[0]!).toBe(false);
+      }
+    });
+
+    it(`preserves prompt_cache_key on OpenRouter and OpenAI (${stream ? "stream" : "generate"})`, async () => {
+      const openRouterBodies: JsonObject[] = [];
+      const openRouter = createProviderFromModel("openrouter:google/gemini-2.5-flash", {
+        env: { OPENROUTER_API_KEY: "sk-or-test" },
+        retry: false,
+        fetch: async (_url, init) => {
+          const body = JSON.parse(String(init?.body)) as JsonObject;
+          openRouterBodies.push(body);
+          if (body.stream === true) {
+            return new Response(
+              `data: ${JSON.stringify({ choices: [{ index: 0, delta: { content: "ok" }, finish_reason: "stop" }] })}\n\ndata: [DONE]\n\n`,
+              { headers: { "content-type": "text/event-stream" } }
+            );
+          }
+          return Response.json({ choices: [{ message: { content: "ok" } }] });
+        }
+      });
+      await invoke(openRouter, request({ key: "omega-sess-or" }), stream);
+      expect(openRouterBodies).toHaveLength(1);
+      expect(openRouterBodies[0]?.prompt_cache_key).toBe("omega-sess-or");
+
+      const openAiBodies: JsonObject[] = [];
+      const openAi = createProviderFromModel("openai:gpt-5.1", {
+        env: { OPENAI_API_KEY: "sk-test" },
+        retry: false,
+        fetch: async (_url, init) => {
+          const body = JSON.parse(String(init?.body)) as JsonObject;
+          openAiBodies.push(body);
+          if (body.stream === true) {
+            return new Response(
+              `data: ${JSON.stringify({ type: "response.completed", response: { status: "completed", output: [] } })}\n\n`,
+              { headers: { "content-type": "text/event-stream" } }
+            );
+          }
+          return Response.json({ output: [] });
+        }
+      });
+      await invoke(openAi, request({ key: "omega-sess-oai" }), stream);
+      expect(openAiBodies).toHaveLength(1);
+      expect(openAiBodies[0]?.prompt_cache_key).toBe("omega-sess-oai");
+    });
+
+    it(`recovers once and latches off prompt_cache_key when a strict third-party endpoint rejects it with 400 (${stream ? "stream" : "generate"})`, async () => {
+      const bodies: JsonObject[] = [];
+      const provider = new ChatCompletionsCompatibleProvider({
+        id: "strict-proxy",
+        model: "custom-gemini-proxy",
+        baseUrl: "https://proxy.example.invalid/v1",
+        apiKey: "test-key",
+        fetch: async (_url, init) => {
+          const body = JSON.parse(String(init?.body)) as JsonObject;
+          bodies.push(body);
+          if ("prompt_cache_key" in body) {
+            return Response.json(
+              { error: { message: `Unknown name "prompt_cache_key": Cannot find field.`, status: "INVALID_ARGUMENT" } },
+              { status: 400 }
+            );
+          }
+          if (body.stream === true) {
+            return new Response(
+              `data: ${JSON.stringify({ choices: [{ index: 0, delta: { content: "ok" }, finish_reason: "stop" }] })}\n\ndata: [DONE]\n\n`,
+              { headers: { "content-type": "text/event-stream" } }
+            );
+          }
+          return Response.json({ choices: [{ message: { content: "ok" } }] });
+        }
+      });
+
+      await invoke(provider, request({ key: "omega-sess-proxy" }), stream);
+      await invoke(provider, request({ key: "omega-sess-proxy" }), stream);
+      expect(bodies.map((b) => "prompt_cache_key" in b)).toEqual([true, false, false]);
+    });
+  }
+
+  it("omits prompt_cache_key on createVertexGeminiProvider", async () => {
+    const bodies: JsonObject[] = [];
+    const provider = createVertexGeminiProvider({
+      model: "gemini-3.5-flash",
+      project: "proj-1",
+      location: "global",
+      tokenSource: async () => "vertex-token",
+      fetch: async (_url, init) => {
+        bodies.push(JSON.parse(String(init?.body)) as JsonObject);
+        return Response.json({ choices: [{ message: { content: "ok" } }] });
+      }
+    });
+    await provider.generate(request({ key: "omega-sess-vertex" }));
+    expect(bodies).toHaveLength(1);
+    expect("prompt_cache_key" in bodies[0]!).toBe(false);
+  });
+
+  it("does not retry a 400 error unrelated to prompt_cache_key", async () => {
+    const bodies: JsonObject[] = [];
+    const provider = new ChatCompletionsCompatibleProvider({
+      id: "other-400",
+      model: "test",
+      baseUrl: "https://proxy.example.invalid/v1",
+      apiKey: "test-key",
+      fetch: async (_url, init) => {
+        bodies.push(JSON.parse(String(init?.body)) as JsonObject);
+        return Response.json({ error: { message: "Invalid temperature parameter" } }, { status: 400 });
+      }
+    });
+    await expect(provider.generate(request({ key: "omega-sess-other" }))).rejects.toThrow("Invalid temperature parameter");
+    expect(bodies).toHaveLength(1);
+    expect(bodies[0]?.prompt_cache_key).toBe("omega-sess-other");
+  });
+});

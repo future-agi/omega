@@ -25,7 +25,7 @@
       "packages/core/src/open-router-options.ts:179-183": [{ "text": "const plugin: JsonObject = { id: \"auto-router\" };", "sha": "ff399a625bb9" }],
       "packages/core/src/open-router-options.ts:237-250": [{ "text": "wire.image_size = imageSize;", "sha": "d8db30a73d72" }],
       "packages/core/src/openai-responses-mcp.ts:112": [{ "text": "labels.add(label);", "sha": "93d128bfa8a2" }],
-      "packages/core/src/runtime.ts:7661": [{ "text": ");", "sha": "9d8b2b5670d1" }],
+      "packages/core/src/runtime.ts:7663": [{ "text": ");", "sha": "9d8b2b5670d1" }],
       "packages/core/src/runtime.ts:9964": [{ "text": "audio: step.audio,", "sha": "db736984b793" }],
       "packages/core/src/runtime.ts:9993": [{ "text": "const chained: ModelRequest = { ...request, responsesChain: plan.chain ?? {} };", "sha": "7852d8e50d83" }],
       "packages/core/src/untrusted-tool-result-screen.ts:1168-1443": [{ "text": "function secretRegions(text: string, around: readonly { readonly start: number; readonly end: number }[]): SecretSpan[] {", "sha": "9ac3d7d59b33" }],

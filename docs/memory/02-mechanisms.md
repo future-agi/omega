@@ -11,13 +11,13 @@ if one has moved, the symbol name is the stable handle.
 ```
 caller
   → put(record)                                  ``packages/memory/src/stores/memory.ts:3322-3337`` (in-memory) / packages/memory/src/stores/memory.ts:4019-4035 (file)
-  → createMemoryRecord                           ```````````packages/memory/src/stores/memory.ts:11008```````````      id + createdAt + updatedAt
-  → assertPersistableMemoryRecord                `````````packages/memory/src/stores/memory.ts:11049`````````      the write/read symmetry gate
+  → createMemoryRecord                           ````````````packages/memory/src/stores/memory.ts:11372````````````      id + createdAt + updatedAt
+  → assertPersistableMemoryRecord                ``````````packages/memory/src/stores/memory.ts:11413``````````      the write/read symmetry gate
   → records.set(id, saved)
   → recordOperation("record.put", …)                                 the audit entry
   → flush()                                      packages/memory/src/stores/memory.ts:4850-4868      (file store only)
       → writeFileExclusively                     memory-file-lock.ts:…
-          → mergeExternalWrites                  packages/memory/src/stores/memory.ts:4912
+          → mergeExternalWrites                  packages/memory/src/stores/memory.ts:5276
           → serialize + rename over the target
 ```
 
@@ -141,13 +141,13 @@ the boot, unless `strictLoad` is set.
 ## 2.2 The recall path
 
 ```
-search(query)                                    packages/memory/src/stores/memory.ts:3431-3515 (in-memory) / packages/memory/src/stores/memory.ts:4166-4170 (file)
+search(query)                                    packages/memory/src/stores/memory.ts:3625-3709 (in-memory) / packages/memory/src/stores/memory.ts:4530-4534 (file)
   → load / list all records
-  → admittedMemoryRecords                        ````````````packages/memory/src/stores/memory.ts:11616-11622````````````    ONE admission law
+  → admittedMemoryRecords                        `````````````packages/memory/src/stores/memory.ts:11980-11986`````````````    ONE admission law
   → resolveMemoryEmbeddingSearchOptions          memory-embedding.ts   (one async query embed)
   → resolveMemoryGraphSearchOptions              packages/memory/src/memory-graph-recall.ts:187-250
   → resolveMemoryLexicalSearchOptions            memory-lexical-recall.ts
-  → searchMemoryRecords                          `````````packages/memory/src/stores/memory.ts:11637-11680`````````    synchronous scorer
+  → searchMemoryRecords                          `````````packages/memory/src/stores/memory.ts:12001-12044`````````    synchronous scorer
       per record:  base score by mode
                  + embedding component
                  + graph component
@@ -204,7 +204,7 @@ Gates 7–10 differ from gate 6: they compare values named on both sides. Gate 6
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:12678-12729`. `matchesMemoryQuery`: `packages/memory/src/stores/memory.ts:12841-12843`. `admittedMemoryRecords`: `packages/memory/src/stores/memory.ts:11616-11622`.
+`packages/memory/src/stores/memory.ts:12678-12729`. `matchesMemoryQuery`: `packages/memory/src/stores/memory.ts:13205-13207`. `admittedMemoryRecords`: `packages/memory/src/stores/memory.ts:11980-11986`.
 
 </details>
 
@@ -255,8 +255,8 @@ semantically similar records would not be an exact lookup.
 Sub-scores:
 
 ```
-importance = max(0, record.importance)          packages/memory/src/stores/memory.ts:14913-14915  (0.5 if non-finite)
-recency    = max(0.1, 1 - ageDays / 30)         ```````````packages/memory/src/stores/memory.ts:15005-15023```````````
+importance = max(0, record.importance)          packages/memory/src/stores/memory.ts:15277-15279  (0.5 if non-finite)
+recency    = max(0.1, 1 - ageDays / 30)         ```````````packages/memory/src/stores/memory.ts:15369-15387```````````
 ```
 
 Every weight is overridable per query through `MemoryRetrievalPolicy`

@@ -123,7 +123,7 @@ Thinking tokens count against the output limit and the bill. On this endpoint no
 
 <details><summary>Source</summary>
 
-`createVertexGeminiProvider`: the credential check, host, base URL, model name and thinking options (`packages/core/src/vertex-auth.ts:189-212`). The provider id adds `@<location>` outside `global` (`packages/core/src/vertex-auth.ts:30-44`). The token source: the JWT claims, the one-hour lifetime, the token URL and the 60-second refresh margin (`packages/core/src/vertex-auth.ts:74-107`).
+`createVertexGeminiProvider`: the credential check, host, base URL, model name and thinking options (`packages/core/src/vertex-auth.ts:248-271`). The provider id adds `@<location>` outside `global` (`packages/core/src/vertex-auth.ts:30-44`). The token source: the JWT claims, the one-hour lifetime, the token URL and the 60-second refresh margin (`packages/core/src/vertex-auth.ts:89-166`).
 
 </details>
 
@@ -179,7 +179,7 @@ Gemini signs only the first call of a parallel set. The provider fills each unsi
 
 <details><summary>Source</summary>
 
-The signature is captured from `extra_content` onto the tool call (`packages/core/src/models.ts:1262-1264`) and replayed, or replaced by the skip value when missing (`packages/core/src/models.ts:7946-7955`, `packages/core/src/models.ts:7978-7989`). The Vertex provider turns the fallback on (`packages/core/src/vertex-auth.ts:225`).
+The signature is captured from `extra_content` onto the tool call (`packages/core/src/models.ts:1262-1264`) and replayed, or replaced by the skip value when missing (`packages/core/src/models.ts:7946-7955`, `packages/core/src/models.ts:7978-7989`). The Vertex provider turns the fallback on (`packages/core/src/vertex-auth.ts:284`).
 
 </details>
 

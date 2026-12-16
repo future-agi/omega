@@ -343,7 +343,8 @@ test('runtime manifest publishes only dist with preserved package and test metad
   const manifest = JSON.parse(await readFile(join(packageRoot, 'package.json'), 'utf8'));
   assert.equal(manifest.name, '@omega/bridge-runtime-node');
   assert.equal(manifest.private, true);
-  assert.equal(manifest.version, '0.0.1');
+  // The release sets the version; the test checks its form, not a pinned number that every release would break.
+  assert.match(manifest.version, /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/);
   assert.equal(manifest.engines?.node, '>=22.18.0');
   assert.equal(manifest.scripts?.test, 'node --test tests/*.test.mjs');
   assert.match(manifest.scripts?.build ?? '', /^node (?:\.\/)?scripts\/build\.mjs$/);

@@ -1,3 +1,5 @@
+import { realpathSync } from "node:fs";
+import path from "node:path";
 import type { LocalSandbox } from "@omega/core";
 import {
   formatWorkflowCockpitSummary,
@@ -25,7 +27,7 @@ export interface ChatPinnedContext {
 }
 
 export interface ChatPinContextResult {
-  readonly added: Array<{ path: string; mode: ChatPinnedContext["mode"] }>;
+  readonly added: Array<{ path: string; mode: ChatPinnedContext["mode"]; readonly readOnlyFallback?: boolean }>;
   readonly failed: Array<{ path: string; error: string }>;
   readonly total: number;
 }
@@ -157,9 +159,34 @@ export async function handlePinCommand(
     writeOut(io, `${JSON.stringify({ pin: { ...result, ...metadata } })}\n`);
     return;
   }
-  const ok = result.added.map((pin) => `    ✓ ${pin.mode.padEnd(9)} ${pin.path}`).join("\n");
+  const ok = result.added.map((pin) => `    ✓ ${pin.mode.padEnd(9)} ${pin.path}${pin.readOnlyFallback === true ? " (read-only: /add-dir grants read access only)" : ""}`).join("\n");
   const bad = result.failed.map((item) => `    ⚠ ${item.path}: ${item.error}`).join("\n");
   writeOut(io, `\n  pinned context (${result.total} total):\n${[ok, bad, workflow].filter(Boolean).join("\n")}\n`);
+}
+
+function resolveRealPathBestEffort(targetPath: string): string {
+  try {
+    return realpathSync(targetPath);
+  } catch {
+    return path.resolve(targetPath);
+  }
+}
+
+function isPinnedPathWritable(rel: string, sandbox: LocalSandbox): boolean {
+  const describeConfinement = (sandbox as Partial<LocalSandbox>).describeConfinement;
+  if (typeof describeConfinement !== "function") {
+    return true;
+  }
+  const confinement = describeConfinement.call(sandbox).fileTools;
+  const baseRoot = confinement.writableRoots[0];
+  if (baseRoot === undefined) {
+    return false;
+  }
+  const target = resolveRealPathBestEffort(path.resolve(baseRoot, rel));
+  return confinement.writableRoots.some((root) => {
+    const resolvedRoot = resolveRealPathBestEffort(root);
+    return target === resolvedRoot || target.startsWith(`${resolvedRoot}${path.sep}`);
+  });
 }
 
 export async function pinContextPaths(
@@ -168,19 +195,21 @@ export async function pinContextPaths(
   pins: ChatPinnedContext[],
   sandbox: LocalSandbox
 ): Promise<ChatPinContextResult> {
-  const added: Array<{ path: string; mode: ChatPinnedContext["mode"] }> = [];
+  const added: Array<{ path: string; mode: ChatPinnedContext["mode"]; readonly readOnlyFallback?: boolean }> = [];
   const failed: Array<{ path: string; error: string }> = [];
   for (const rel of paths) {
     try {
       await validateContextPath(rel, sandbox);
+      const downgraded = mode === "editable" && !isPinnedPathWritable(rel, sandbox);
+      const effectiveMode: ChatPinnedContext["mode"] = downgraded ? "read-only" : mode;
       const existingIndex = pins.findIndex((pin) => pin.path === rel);
-      const pin: ChatPinnedContext = { path: rel, mode, addedAt: new Date().toISOString() };
+      const pin: ChatPinnedContext = { path: rel, mode: effectiveMode, addedAt: new Date().toISOString() };
       if (existingIndex >= 0) {
         pins.splice(existingIndex, 1, pin);
       } else {
         pins.push(pin);
       }
-      added.push({ path: rel, mode });
+      added.push({ path: rel, mode: effectiveMode, ...(downgraded ? { readOnlyFallback: true } : {}) });
     } catch (error) {
       failed.push({ path: rel, error: (error instanceof Error ? error.message : String(error)).slice(0, 120) });
     }

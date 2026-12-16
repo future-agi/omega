@@ -599,7 +599,7 @@ function ChooseModeScreen({ theme, sel, configured, asyncLocalDetected, columns 
         <Text bold color={theme.brand}>{"▌ omega"}</Text>
         <Text color={theme.muted}>{"   how do you want to start?"}</Text>
       </Box>
-      <Box marginTop={1} borderStyle="round" borderColor={theme.glow} backgroundColor={theme.panel} flexDirection="column" paddingX={2} paddingY={1} {...(narrow ? { width: columns } : {})}>
+      <Box marginTop={1} borderStyle="round" borderColor={theme.glow} backgroundColor={theme.panel} flexDirection="column" paddingX={columns < 56 ? 1 : 2} paddingY={1} {...(narrow ? { width: columns } : {})}>
         {paths.map((p, i) => (
           <Box key={p.key} marginTop={i === 0 ? 0 : 1} flexDirection={narrow ? "column" : "row"}>
             <Box>
@@ -607,7 +607,7 @@ function ChooseModeScreen({ theme, sel, configured, asyncLocalDetected, columns 
               <Text bold color={i === sel ? theme.accent : theme.text}>{`${i + 1}. ${p.title}`}</Text>
             </Box>
             {narrow
-              ? <Box marginLeft={5}><Text color={theme.muted}>{p.desc}</Text></Box>
+              ? <Box marginLeft={columns < 56 ? 2 : 5}><Text color={theme.muted} wrap="wrap">{p.desc}</Text></Box>
               : <Text color={theme.muted}>{`  — ${p.desc}`}</Text>}
           </Box>
         ))}
