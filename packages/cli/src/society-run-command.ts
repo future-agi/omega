@@ -121,7 +121,7 @@ export async function resolveSocietyModel(
     const chat = await resolveChatBackend({ env }, augmentArgsWithConfig([], config), { config });
     if (!chat.ok) return { ok: false, message: chat.message };
     if (chat.keylessFallback === true) return { ok: false, message: NO_MODEL };
-    return { ok: true, provider: chat.provider, ...(chat.model !== undefined ? { model: chat.model } : {}) };
+    return { ok: true, provider: (await import("./backend-provider.js")).wrapCliModelRetry(chat.provider, env, config.maxRetries), ...(chat.model !== undefined ? { model: chat.model } : {}) };
   }
   const colon = spec.indexOf(":");
   const vendor = (colon < 0 ? spec : spec.slice(0, colon)).trim();

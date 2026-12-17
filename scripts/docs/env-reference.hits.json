@@ -10,7 +10,7 @@
     "describedButNotFound": 3,
     "readOnlyByExamples": 6,
     "literalOnlyNotShown": 131,
-    "readSites": 638,
+    "readSites": 639,
     "namedSites": 802
   },
   "describedButNotFound": [
@@ -4997,6 +4997,7 @@
         "packages/agent-harness/src/agent/provider.ts:200",
         "packages/agent-harness/src/agent/provider.ts:256",
         "packages/agent-harness/src/agent/provider.ts:291",
+        "packages/cli/src/backend-provider.ts:92",
         "packages/cli/src/chat/clth-fusion-runner.ts:230",
         "packages/cli/src/chat/gateway-billed-cost.ts:522",
         "packages/cli/src/cli-main.ts:11897",
