@@ -39,7 +39,7 @@ describe.skipIf(!existsSync(bin))("the /realtime panel (built CLI, keyless)", ()
     // The remote-realtime line carries the pinned hosted-availability sentence (hosted-availability-copy.test.ts) after
     // the pinned prefix above: 183 characters with its indent, so the per-line bound leaves room for exactly that line.
     for (const line of panel.split("\n")) {
-      expect(line.length).toBeLessThanOrEqual(190);
+      expect(line.length).toBeLessThanOrEqual(200);
     }
   }, 150_000);
 

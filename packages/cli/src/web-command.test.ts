@@ -491,7 +491,7 @@ describe("omega web — dependency-free web chat GUI", () => {
       contextManager: true,
       curiosity: true,
       toolSkill: true,
-      toolForge: true,
+      toolForge: false,
       pressure: true,
       embodiment: true,
       rotDetector: true
