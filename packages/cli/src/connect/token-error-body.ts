@@ -179,7 +179,21 @@ export function screenTokenErrorBody(text: string, secretValues: readonly (strin
       // JSON with "/" escaped as "\/" (PHP's json_encode default).
       if (value.includes("/")) out = maskKnownSecretSpellings(out, secretValueSpellingsOf(value.replaceAll("/", "\\/")));
     }
+    const preRedact = out;
     out = redactSecretsInText(out, { values });
+    if (preRedact !== out) {
+      const preRedactViews = decodedViews(preRedact);
+      for (const value of values) {
+        if (value.length < 8) continue;
+        let percent = value;
+        try { percent = encodeURIComponent(value); } catch { /* a lone surrogate has no percent spelling */ }
+        for (const spelling of [value, percent, formSpelling(value)]) {
+          const folded = spelling.normalize("NFC").toLowerCase();
+          const bare = [controlsStripped(folded), normalisedForDisplay(folded, { keepTab: true, keepNewline: true })].filter((form) => form.length > 0 && form !== folded);
+          if (preRedactViews.some((view) => view.includes(folded) || bare.some((form) => view.includes(form)))) return TOKEN_ERROR_BODY_WITHHELD;
+        }
+      }
+    }
   } catch {
     return TOKEN_ERROR_BODY_WITHHELD;
   }

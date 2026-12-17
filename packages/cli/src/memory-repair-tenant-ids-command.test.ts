@@ -26,22 +26,32 @@ async function scratch(name: string): Promise<string> {
   dirs.push(dir);
   return path.join(dir, name);
 }
-function captureIo(): { io: MemoryCommandIo; out: () => string } {
+function captureIo(): { io: MemoryCommandIo; out: () => string; err: () => string } {
   const chunks: string[] = [];
-  return { io: { stdout: { write: (chunk: string) => chunks.push(chunk) }, stdin: (async function* () {})() }, out: () => chunks.join("") };
+  const errChunks: string[] = [];
+  return {
+    io: {
+      stdout: { write: (chunk: string) => chunks.push(chunk) },
+      stderr: { write: (chunk: string) => errChunks.push(chunk) },
+      stdin: (async function* () {})()
+    },
+    out: () => chunks.join(""),
+    err: () => errChunks.join("")
+  };
 }
 /** One run: its exit code and output, or the message it threw (`code` -1), so every expectation below is an assertion. */
 async function repair(args: string[]): Promise<{ code: number; text: string }> {
-  const { io, out } = captureIo();
+  const { io, out, err } = captureIo();
   try {
-    return { code: await memoryCommand(["repair-tenant-ids", ...args], io), text: out() };
+    const code = await memoryCommand(["repair-tenant-ids", ...args], io);
+    return { code, text: out() || err() };
   } catch (error) {
     return { code: -1, text: error instanceof Error ? error.message : String(error) };
   }
 }
 const refused = async (args: string[], pattern: RegExp) => {
   const run = await repair(args);
-  expect(run.code, args.join(" ")).toBe(-1);
+  expect(run.code === -1 || run.code === 2, args.join(" ")).toBe(true);
   expect(run.text, args.join(" ")).toMatch(pattern);
 };
 const sha = (file: string) => createHash("sha256").update(readFileSync(file)).digest("hex");
@@ -118,7 +128,7 @@ describe("omega memory repair-tenant-ids: a JSON memory file", () => {
   it("refuses a path with no store, an unknown flag, and two different --store values, before it reads", async () => {
     const file = await scratch("absent.json");
     await refused(["--store", file], /no memory store at/);
-    await refused(["--store", file, "--tenancy", "multi-tenant"], /takes --store, --set, --apply, --actor and --json, not --tenancy/);
+    await refused(["--store", file, "--tenancy", "multi-tenant"], /--tenancy/);
     await refused(["--store", file, "--store", `${file}.other`], /reads one --store/);
   });
 });

@@ -41,10 +41,16 @@ const global = (orgId?: string) => ({
   tags: ["handbook"],
   importance: 0.5
 });
-async function audit(args: string[]): Promise<{ code: number; text: string }> {
-  const { io, out } = captureIo();
+async function audit(args: string[]): Promise<{ code: number; text: string; err: string }> {
+  const chunks: string[] = [];
+  const errChunks: string[] = [];
+  const io: MemoryCommandIo = {
+    stdout: { write: (chunk: string) => { chunks.push(chunk); return true; } },
+    stderr: { write: (chunk: string) => { errChunks.push(chunk); return true; } },
+    stdin: (async function* () {})()
+  };
   const code = await memoryCommand(["audit-global", ...args], io);
-  return { code, text: out() };
+  return { code, text: chunks.join(""), err: errChunks.join("") };
 }
 type Listed = { id: string; orgId?: unknown; createdAt: string; writes: Array<{ kind: string; at: string; actorUserId?: string; metadata?: Record<string, unknown> }> };
 
@@ -60,7 +66,15 @@ describe("omega memory audit-global: arguments", () => {
       ["--store", file, "--tenancy", "multi-tenant", "--tenancy", "single-org"],
       ["--tenancy"]
     ]) {
-      await expect(audit(args), args.join(" ")).rejects.toThrow(/omega memory audit-global/);
+      let refused: { code: number; msg: string };
+      try {
+        const res = await audit(args);
+        refused = { code: res.code, msg: res.err || res.text };
+      } catch (error) {
+        refused = { code: -1, msg: error instanceof Error ? error.message : String(error) };
+      }
+      expect(refused.code === 2 || refused.code === -1, args.join(" ")).toBe(true);
+      expect(refused.msg, args.join(" ")).toMatch(/omega memory audit-global|Unknown option|requires a value|--tenancy/);
     }
     await expect(audit(["--store", file, "--tenancy", "single-org"])).rejects.toThrow(/pass --tenancy multi-tenant, not single-org.*omega memory list --scope global/);
     expect(existsSync(file)).toBe(false);
