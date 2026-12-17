@@ -280,8 +280,6 @@ export function checkApprovalKey(
   if (bound !== undefined || key.startsWith("approval:v1:")) {
     if (bound === undefined) return;
     checkOne(bound);
-    // Resume translates a bound approval id back to gate.approvalId for Core: refuse when that key is ambiguous.
-    uniqueApprovalForKey(record, approvals, bound.approvalId);
     return;
   }
   const matches = approvals.filter(waiting => waiting.approvalId === key || matchesApprovalFallback(record, waiting, key));
