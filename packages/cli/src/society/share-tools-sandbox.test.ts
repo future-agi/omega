@@ -32,7 +32,7 @@ const ENV_KEYS = "function run(){ return Object.keys(process.env).sort(); }";
  * temp variables, and on Windows SystemRoot and WINDIR), the runner's input, and the variable macOS sets in every
  * process it starts.
  */
-const CODE_ENV_NAMES = ["PATH", "HOME", "TMPDIR", "TMP", "TEMP", "SystemRoot", "WINDIR", "OMEGA_FORGE_INPUT", "__CF_USER_TEXT_ENCODING"];
+const CODE_ENV_NAMES = ["PATH", "HOME", "TMPDIR", "TMP", "TEMP", "SystemRoot", "WINDIR", "OMEGA_FORGE_INPUT", "__CF_USER_TEXT_ENCODING", "_OMEGA_SBX_REAP_ID"];
 const capability = (code: string): SocietyCapabilityCode => ({ toolName: "probe", description: "probe", inputSchema: { type: "object" }, code, tests: [] });
 
 /**
