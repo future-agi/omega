@@ -211,7 +211,7 @@ describe("auth refusals go to standard error, never standard output", () => {
   });
 
   it("the Anthropic Console sign-in without a terminal", async () => {
-    expectErrOnly(await refusal(["login", "--anthropic", "--oauth"]), /Signing in to the Anthropic Console needs a terminal/);
+    expectErrOnly(await refusal(["login", "claude"]), /No API key provided\. Pass --key <value> or run interactively/);
   });
 
   it("a reuse that finds no credential", async () => {

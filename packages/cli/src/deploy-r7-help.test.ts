@@ -32,7 +32,7 @@ const SAMPLE: Readonly<Record<string, string>> = {
   "--tail": "5", "--since": "5m", "--grep": "text", "--osv-url": "https://osv.example", "--severity": "HIGH", "--org": "org-1",
   "--workspace": "ws-1", "--min": "1", "--max": "2", "--size": "small", "--replicas": "1", "--limit": "5", "--id": "dep-1", "--cursor": "c1",
   "--release-command": "true", "--release-timeout": "60", "--install-command": "npm ci", "--build-command": "npm run build",
-  "--reason": "maintenance"
+  "--reason": "maintenance", "--allow-secret-file": "fixtures/sample.txt"
 };
 
 interface Command {

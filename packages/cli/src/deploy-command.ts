@@ -281,6 +281,9 @@ export function parseDeployArgsWithConnection(args: readonly string[], cwd: stri
       if (ownField(draft, "keepData")) throw new Error("--keep-data is for --local-docker; remote teardown permanently removes all deployment data."); checkManagementArgs(draft);
     }
   }
+  if (explicit.has("--allow-secret-file") && action !== "deploy") {
+    throw new Error(`--allow-secret-file is for omega deploy and omega deploy bundle; omega deploy ${action} takes none.`);
+  }
   if (draft.target === "local-docker" && action === "open" && draft.name !== undefined && !regExpTest(DEPLOYMENT_NAME_PATTERN, draft.name)) throw new Error("Local management needs a valid --name: lowercase letters, digits and dashes, starting with a letter, at most 40 characters.");
   if (draft.target === "local-docker" && action === "sbom") { checkManagementArgs(draft); if (draft.name !== undefined && !regExpTest(DEPLOYMENT_NAME_PATTERN, draft.name)) throw new Error("Local management needs a valid --name: lowercase letters, digits and dashes, starting with a letter, at most 40 characters."); } if (draft.target === "local-docker" && action === "events") { if (ownField(draft, "deploymentId") !== undefined) throw new DeployEventsUsageError("--id is for omega deploy events with --control-plane; a local deployment is read by --name."); if (draft.name !== undefined && !regExpTest(DEPLOYMENT_NAME_PATTERN, draft.name)) throw new Error("Local management needs a valid --name: lowercase letters, digits and dashes, starting with a letter, at most 40 characters."); }
   if (draft.target === "local-docker" && (action === "sbom" || action === "run-history")) { checkManagementArgs(draft); if (draft.name !== undefined && !regExpTest(DEPLOYMENT_NAME_PATTERN, draft.name)) throw new Error("Local management needs a valid --name: lowercase letters, digits and dashes, starting with a letter, at most 40 characters."); }

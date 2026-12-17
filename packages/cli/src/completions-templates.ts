@@ -344,9 +344,10 @@ export const COMPLETION_SPEC: CompletionSpec = {
       { name: "search", summary: "assistants that match a name or metadata, sorted and paged" },
       { name: "count", summary: "how many assistants match" }
     ] },
-    { name: "team", summary: "an entry's team of agents on a Studio server", subcommands: [
+    { name: "team", summary: "agent-team rooms and Studio entry teams", subcommands: [
       { name: "add", summary: "put an agent the entry carries on its team" },
-      { name: "list", summary: "the agents an entry carries and whether each is on its team" }
+      { name: "list", summary: "the agents an entry carries and whether each is on its team" },
+      { name: "stop-reply", summary: "stop one agent's reply while it is still answering" }
     ] },
     { name: "prices", summary: "Studio model prices", subcommands: [
       { name: "list", summary: "model prices Studio uses, built in and yours" },
@@ -368,9 +369,18 @@ export const COMPLETION_SPEC: CompletionSpec = {
       { name: "get", summary: "one approval: what it asks, its risk, the decisions it takes and who may decide" },
       { name: "decide", summary: "approve, deny, edit, respond, answer or continue one approval" }
     ] },
-    { name: "team", summary: "agent-team rooms on your Omega server", subcommands: [
-      { name: "stop-reply", summary: "stop one agent's reply while it is still answering" }
-    ] },
+    { name: "credits", summary: "check credit balance and usage" },
+    { name: "evolve", summary: "evolve agent prompts and workflows" },
+    { name: "experiments", summary: "manage Studio experiments" },
+    { name: "feature", summary: "inspect or toggle CLI feature flags" },
+    { name: "features", summary: "list CLI feature flags" },
+    { name: "fleet", summary: "manage hosted agent fleets" },
+    { name: "logout", summary: "clear stored credentials" },
+    { name: "migrate", summary: "migrate configuration from another tool" },
+    { name: "subscribe", summary: "manage subscription plans" },
+    { name: "telemetry", summary: "inspect or toggle CLI telemetry" },
+    { name: "theme", summary: "list or select terminal color theme" },
+    { name: "whoami", summary: "show the active signed-in identity" },
     { name: "profiles", summary: "local named profiles and connection metadata", subcommands: [
       { name: "list", summary: "profiles and the active marker" },
       { name: "show", summary: "one profile" },
