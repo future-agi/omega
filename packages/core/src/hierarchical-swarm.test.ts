@@ -139,8 +139,18 @@ describe("hierarchical swarm", () => {
     expect(result.loops[0]!.results).toEqual(["a", "b"].map((workerId, orderIndex) => ({
       workerId, orderIndex, ok: false, runId: expect.any(String), code,
     })));
-    expect(f.requests).toHaveLength(4);
+    const expectedRequests = code === "OUTPUT_TRUNCATED" ? 8 : 4;
+    expect(f.requests).toHaveLength(expectedRequests);
+    const seenWorkerIds = new Set<string>();
     for (const { id, request } of f.requests) {
+      // No request may ever see prior shared thread history.
+      expect(JSON.stringify(request.messages)).not.toContain("private prior session history");
+      const isContinuation = id !== "director" && seenWorkerIds.has(id);
+      if (id !== "director") seenWorkerIds.add(id);
+      if (isContinuation) {
+        expect(code).toBe("OUTPUT_TRUNCATED");
+        continue;
+      }
       // Check every message, including system text, not merely the last user turn.
       expect(request.messages).toEqual([
         { role: "system", content: expect.any(String) },
