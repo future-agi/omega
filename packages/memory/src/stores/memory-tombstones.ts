@@ -1500,21 +1500,62 @@ export function installMemoryTombstones(inMemory: Ctor, file: Ctor, hooks: Memor
 
     // delete(id) erases a tombstone for real, under the same identity rule as a live delete, so every erase path that
     // goes through the store (verifiablyDeleteMemory, the CLI, the tools) reaches the record it parked.
+    const readNonProtoField = (obj: object, key: string): { readonly present: boolean; readonly value: unknown } => {
+      if (!(key in obj)) return { present: false, value: undefined };
+      let cur: object | null = obj;
+      let foundBeforeObjectProto = false;
+      while (cur !== null && cur !== Object.prototype) {
+        if (Object.prototype.hasOwnProperty.call(cur, key)) { foundBeforeObjectProto = true; break; }
+        cur = Object.getPrototypeOf(cur);
+      }
+      if (!foundBeforeObjectProto) {
+        const desc = Object.getOwnPropertyDescriptor(obj, key);
+        if (desc === undefined) return { present: false, value: undefined };
+      }
+      return { present: true, value: (obj as Record<string, unknown>)[key] };
+    };
+    const snapshotSubObject = (raw: unknown): unknown => {
+      if (raw === null || typeof raw !== "object") return raw;
+      const out: Record<string, unknown> = Object.create(null);
+      const seen = new Set<string>();
+      let cur: object | null = raw;
+      while (cur !== null && cur !== Object.prototype) {
+        for (const key of Object.getOwnPropertyNames(cur)) {
+          if (!seen.has(key)) { seen.add(key); out[key] = (raw as Record<string, unknown>)[key]; }
+        }
+        cur = Object.getPrototypeOf(cur);
+      }
+      return Object.freeze(out);
+    };
+    const snapshotDeleteOptions = (options: MemoryDeleteOptions | undefined): MemoryDeleteOptions | undefined => {
+      if (options === null || typeof options !== "object") return options;
+      const out: Record<PropertyKey, unknown> = Object.create(null);
+      for (const key of ["allTenants", "actor", "identity", "redactContent", "signal", "lockTimeoutMs"] as const) {
+        const read = readNonProtoField(options, key);
+        if (!read.present) continue;
+        out[key] = key === "actor" || key === "identity" ? snapshotSubObject(read.value) : read.value;
+      }
+      for (const sym of Object.getOwnPropertySymbols(options)) {
+        out[sym] = (options as Record<PropertyKey, unknown>)[sym];
+      }
+      return Object.freeze(out) as MemoryDeleteOptions;
+    };
     const original = proto["delete"] as (this: StoreInternals, id: string, options?: MemoryDeleteOptions) => Promise<boolean>;
     Object.defineProperty(proto, "delete", {
       configurable: true,
       writable: true,
       value: async function (this: StoreInternals, id: string, options?: MemoryDeleteOptions): Promise<boolean> {
+        const snapped = snapshotDeleteOptions(options);
         bindReadLogErasedCheck(this);
         await pinDocument(this, id); // dev/ino of the document at the start of this erase, rechecked in every locked step and before the receipt
         const release = holdId(this, id); // this erase redacts its own id and counts what it redacted; no other step does while it runs
         const tolerated = tolerateDamagedSidecar(this); // an erase runs without a damaged sidecar: it lists the id and redacts the log text it can reach
         return await runWithDeferredReceiptScrubs(async () => { try {
-          const captured = memoryCaptureDeleteCall(options, () => original.call(this, id, options)); // the gate, the options snapshot and a plain live delete, in their own order
+          const captured = memoryCaptureDeleteCall(snapped, () => original.call(this, id, snapped)); // the gate, the options snapshot and a plain live delete, in their own order
           try {
-            const answer = await eraseWithTombstone.call(this, id, options, captured);
+            const answer = await eraseWithTombstone.call(this, id, snapped, captured);
             return answer;
-          } finally { memoryDiscardHeldDeleteCall(options, captured.held); } // this delete's own holder, with any call it did not take
+          } finally { memoryDiscardHeldDeleteCall(snapped, captured.held); } // this delete's own holder, with any call it did not take
         } finally { release(); tolerated(); } });
       }
     });
