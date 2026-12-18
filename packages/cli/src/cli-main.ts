@@ -923,6 +923,9 @@ export async function main(args = process.argv.slice(2)): Promise<void> {
     command === "completions" ||
     command === "doctor" ||
     command === "mcp" ||
+    command === "first-run" ||
+    command === "firstrun" ||
+    (command !== undefined && !/^[a-z]/.test(command)) ||
     (command === "memory" && (args[1] === "key" || args[1] === "keys"));
   if (!skipAutoMigration) {
     const [{ ensureOmegaUserDataMigrated }, { resolveChatWorkspaceFlag }] = await Promise.all([import("./user-data-migration.js"), import("./user-data-migration-probe.js")]);
