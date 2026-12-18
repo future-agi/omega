@@ -715,6 +715,14 @@
       "group": "Web search",
       "description": "API key for Tavily search. Set alone, it selects Tavily; a Parallel or Brave key comes first."
     },
+    "CONTEXT_DEV_API_KEY": {
+      "group": "Web search",
+      "description": "API key for Context.dev web search. Set alone, it selects Context.dev when no search key earlier in the order is set."
+    },
+    "OMEGA_CONTEXT_API_KEY": {
+      "group": "Web search",
+      "description": "The same Context.dev key under an Omega-prefixed name. `CONTEXT_DEV_API_KEY` is read first."
+    },
     "SERPER_API_KEY": {
       "group": "Web search",
       "description": "API key for Serper.dev Google-results search. Set alone, it selects Serper when no search key earlier in the order is set."

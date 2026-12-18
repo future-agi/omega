@@ -30,12 +30,13 @@ Give an agent a `web_search` tool backed by ten search providers. `createDefault
 | Exa (`exa`) | a key | yes, fourth | yes | no | 1 to 20 |
 | Firecrawl (`firecrawl`) | a key | yes, fifth | no | no | 1 to 20 |
 | You.com (`you`) | a key | yes, sixth | no | no | 1 to 20 |
-| Perplexity (`perplexity`) | a key | yes, seventh | no | no | 1 to 20 |
+| Context.dev (`context`) | a key | yes, seventh | no | no | 1 to 100 |
+| Perplexity (`perplexity`) | a key | yes, eighth | no | no | 1 to 20 |
 | Google Programmable Search (`google`) | a key and an engine id | no: Google says the Custom Search JSON API is [closed to new customers](https://developers.google.com/custom-search/v1/overview), and existing customers can use it before 2027-01-01. Omega does not pick it from a key; select it with `OMEGA_SEARCH_PROVIDER=google` | no | no | 1 to 10 |
 | SearXNG (`searxng`) | your server's URL | no: only when named, by `preferred` or `OMEGA_SEARCH_PROVIDER=searxng` | no | no | 1 to 20 |
 | DuckDuckGo (`duckduckgo`) | nothing | the fallback when no key is set | no | no | 1 to 20 |
-| Serper (`serper`) | a key | yes, eighth | yes | yes (sent as `tbs`) | 1 to 20 |
-| SerpApi (`serpapi`) | a key | yes, ninth | yes | yes (sent as `tbs`) | 1 to 20 |
+| Serper (`serper`) | a key | yes, ninth | yes | yes (sent as `tbs`) | 1 to 20 |
+| SerpApi (`serpapi`) | a key | yes, tenth | yes | yes (sent as `tbs`) | 1 to 20 |
 
 | Provider | Environment variables, checked in this order |
 | --- | --- |
@@ -45,6 +46,7 @@ Give an agent a `web_search` tool backed by ten search providers. `createDefault
 | Exa | `EXA_API_KEY`, `OMEGA_EXA_API_KEY` |
 | Firecrawl | `FIRECRAWL_API_KEY`, `OMEGA_FIRECRAWL_API_KEY` |
 | You.com | `YOUCOM_API_KEY`, `YOU_API_KEY`, `OMEGA_YOU_API_KEY` |
+| Context.dev | `CONTEXT_DEV_API_KEY`, `OMEGA_CONTEXT_API_KEY` |
 | Perplexity | `PERPLEXITY_API_KEY` |
 | Google | `GOOGLE_SEARCH_API_KEY` and `GOOGLE_SEARCH_CX`, both required; name it with `OMEGA_SEARCH_PROVIDER=google` or `preferred` |
 | SearXNG | `SEARXNG_URL`; name it with `OMEGA_SEARCH_PROVIDER=searxng` or `preferred` |
@@ -78,7 +80,7 @@ export BRAVE_API_KEY="<your Brave Search API key>"
 
 ### Pin the provider only to override the order
 
-The key alone selects its provider. With keys for several providers set, the tool takes the first in this order: Parallel, Brave, Tavily, Exa, Firecrawl, You.com, Perplexity. Set `OMEGA_SEARCH_PROVIDER=<id>` to use a provider later in that order, or Google or SearXNG, which the tool does not pick from their variables alone. [How the provider is chosen](#how-the-provider-is-chosen) shows the whole chain.
+The key alone selects its provider. With keys for several providers set, the tool takes the first in this order: Parallel, Brave, Tavily, Exa, Firecrawl, You.com, Context.dev, Perplexity. Set `OMEGA_SEARCH_PROVIDER=<id>` to use a provider later in that order, or Google or SearXNG, which the tool does not pick from their variables alone. [How the provider is chosen](#how-the-provider-is-chosen) shows the whole chain.
 <!-- /steps -->
 
 <details><summary>Source</summary>
