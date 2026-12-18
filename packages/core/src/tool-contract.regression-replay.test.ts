@@ -38,11 +38,11 @@ describe("T0 R5 invalid and truncated completion replay", () => {
   }
 
   it("R5 visible length completion is explicitly truncated in result and terminal trace", async () => {
-    const f = makeRun([() => Response.json(reply("partial answer", "length"))]);
+    const f = makeRun(Array.from({ length: 3 }, () => () => Response.json(reply("partial answer", "length"))));
     const result = await f.runtime.run(AGENT, { input: "answer", sessionId: "length" });
     expect(result.metadata?.outputTruncated).toBe(true);
     expect(f.trace.events.find((event) => event.kind === "run.finished")?.data?.outputTruncated).toBe(true);
-    expect(f.value.snapshot().totalTokens).toBe(15);
+    expect(f.value.snapshot().totalTokens).toBe(15 * f.bodies.length);
   });
 
   for (const args of ['{"value":', '[]', '"scalar"']) {

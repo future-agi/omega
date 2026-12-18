@@ -1,6 +1,6 @@
 {
   "$comment": "Workspace tests (whole files or listed tests) that fail on main or under hosted GitHub Actions Linux runner conditions and are skipped by pnpm test until resolved (scripts/lib/test-quarantine.mjs). pnpm test:quarantined runs only these (with --fail-on-pass enforced in CI for deterministic entries; intermittent entries set flaky: true to stay out of --fail-on-pass). Fix or update entries and lower maxEntries before their reviewBy date; entries reading unshipped files absent from the public checkout stay quarantined until decoupled.",
-  "maxEntries": 235,
+  "maxEntries": 232,
   "entries": [
     {
       "package": "packages/agent-harness",
@@ -2003,35 +2003,11 @@
     },
     {
       "package": "packages/core",
-      "file": "src/model-retry-gateway-error-guards.test.ts",
-      "tests": [
-        "gateway-status grant end to end through runAgent a 502 past the run budget ends the run with the 502"
-      ],
-      "reason": "Fails on main (1 of 28 tests fail). First failure: gateway-status grant end to end through runAgent a 502 past the run budget ends the run with the 502: AssertionError: expected undefined to be 502 // Object.is equality",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/253",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/core",
       "file": "src/model-retry-stream-cut-n3.test.ts",
       "tests": [
         "stream-cut resend: a per-run budget across every call of one run a budget of 0 sends no stream-cut resend and names the budget once"
       ],
       "reason": "Fails on main (1 of 27 tests fail). First failure: stream-cut resend: a per-run budget across every call of one run a budget of 0 sends no stream-cut resend and names the budget once: AssertionError: expected undefined to be an instance of TypeError",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/253",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/core",
-      "file": "src/model-stream-cut-resend-run-budget.test.ts",
-      "tests": [
-        "stream-cut resend run budget: shared by every call of the run, whatever schedules it (guards) GUARD (b): budget 2 across the turns and tool rounds of one run; the 3rd cut gives up with one budget event",
-        "stream-cut resend run budget: shared by every call of the run, whatever schedules it (guards) GUARD (a): a wrapModelCall that sends next() from a setTimeout callback counts every resend against the run's budget",
-        "stream-cut resend run budget: shared by every call of the run, whatever schedules it (guards) GUARD (a): a wrapModelCall that sends next() from a queue drained outside the run counts every resend against the run's budget"
-      ],
-      "reason": "Fails on main (3 of 8 tests fail). First failure: stream-cut resend run budget: shared by every call of the run, whatever schedules it (guards) GUARD (b): budget 2 across the turns and tool rounds of one run; the 3rd cut gives up with one budget event: AssertionError: expected undefined...",
       "owner": "@nik13",
       "issue": "https://github.com/future-agi/omega/issues/253",
       "reviewBy": "2027-03-16"
@@ -2246,17 +2222,6 @@
         "thinking-only re-ask keeps the run's caps the nudge count is per turn: a second thinking-only turn after a tool turn is re-asked again"
       ],
       "reason": "Fails on main (1 of 5 tests fail). First failure: thinking-only re-ask keeps the run's caps the nudge count is per turn: a second thinking-only turn after a tool turn is re-asked again: AssertionError: expected 2 to be 4 // Object.is equality",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/253",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/core",
-      "file": "src/tool-contract.regression-replay.test.ts",
-      "tests": [
-        "T0 R5 invalid and truncated completion replay R5 visible length completion is explicitly truncated in result and terminal trace"
-      ],
-      "reason": "Fails on main (1 of 11 tests fail). First failure: T0 R5 invalid and truncated completion replay R5 visible length completion is explicitly truncated in result and terminal trace: Error: T0 fixture exhausted: unexpected physical dispatch",
       "owner": "@nik13",
       "issue": "https://github.com/future-agi/omega/issues/253",
       "reviewBy": "2027-03-16"
