@@ -1,6 +1,6 @@
 {
   "$comment": "Workspace tests (whole files or listed tests) that fail on main or under hosted GitHub Actions Linux runner conditions and are skipped by pnpm test until resolved (scripts/lib/test-quarantine.mjs). pnpm test:quarantined runs only these (with --fail-on-pass enforced in CI for deterministic entries; intermittent entries set flaky: true to stay out of --fail-on-pass). Fix or update entries and lower maxEntries before their reviewBy date; entries reading unshipped files absent from the public checkout stay quarantined until decoupled.",
-  "maxEntries": 235,
+  "maxEntries": 232,
   "entries": [
     {
       "package": "packages/agent-harness",
@@ -487,17 +487,6 @@
     },
     {
       "package": "packages/cli",
-      "file": "src/chat/memory-masked-notice.test.ts",
-      "tests": [
-        "omega chat (line mode) and masked memory writes a fact the model stores with the chat's remember tool: one line, and the tool result says what the store kept"
-      ],
-      "reason": "Fails on main (1 of 77 tests fail). First failure: omega chat (line mode) and masked memory writes a fact the model stores with the chat's remember tool: one line, and the tool result says what the store kept: AssertionError: expected [] to deeply equal [ Array(1) ]",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/251",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/cli",
       "file": "src/chat/omega-runtime.test.ts",
       "tests": [
         "chat omega runtime wiring uses the shared alpha parity organ profile without TUI-owned overrides",
@@ -879,17 +868,6 @@
         "creation-time chat turn author (b) after /compact the kept turns still carry their authors when saved, and the compaction summary invents no author"
       ],
       "reason": "Fails on main (1 of 8 tests fail). First failure: creation-time chat turn author (b) after /compact the kept turns still carry their authors when saved, and the compaction summary invents no author: AssertionError: expected { …(11) } to match object { status: 'compacted' }",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/251",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/cli",
-      "file": "src/chat/unattended-trust-gate.test.ts",
-      "tests": [
-        "ruling 92 — the forge's tools in a REDUCED directory omega chat's session line says what happens there: it asks, the run stops (nobody can answer), or full access approves every call"
-      ],
-      "reason": "Fails on main (1 of 11 tests fail). First failure: ruling 92 — the forge's tools in a REDUCED directory omega chat's session line says what happens there: it asks, the run stops (nobody can answer), or full access approves every call: AssertionError: omega chat: this directory is running...",
       "owner": "@nik13",
       "issue": "https://github.com/future-agi/omega/issues/251",
       "reviewBy": "2027-03-16"
@@ -1377,17 +1355,6 @@
         "memory storage documentation matches the retained conversation contract distinguishes session credential masking from the memory write gate and warns about retained secrets and personal data"
       ],
       "reason": "Fails on main (4 of 8 tests fail). First failure: memory storage documentation matches the retained conversation contract defines stored start in the docs and public TSDoc, not as an input span: AssertionError: expected '# Write guards\\n<!-- page: type=core-…' to contain 'where its `[RE...",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/251",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/cli",
-      "file": "src/model-catalog-list.test.ts",
-      "tests": [
-        "omega models with no models.dev snapshot (a fresh install) still lists Anthropic and every vendor's default model"
-      ],
-      "reason": "Fails on main (1 of 9 tests fail): expects claude-sonnet-4-6 in default model catalog output.",
       "owner": "@nik13",
       "issue": "https://github.com/future-agi/omega/issues/251",
       "reviewBy": "2027-03-16"
