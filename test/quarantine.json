@@ -1,6 +1,6 @@
 {
   "$comment": "Workspace tests (whole files or listed tests) that fail on main or under hosted GitHub Actions Linux runner conditions and are skipped by pnpm test until resolved (scripts/lib/test-quarantine.mjs). pnpm test:quarantined runs only these (with --fail-on-pass enforced in CI for deterministic entries; intermittent entries set flaky: true to stay out of --fail-on-pass). Fix or update entries and lower maxEntries before their reviewBy date; entries reading unshipped files absent from the public checkout stay quarantined until decoupled.",
-  "maxEntries": 235,
+  "maxEntries": 234,
   "entries": [
     {
       "package": "packages/agent-harness",
@@ -250,14 +250,6 @@
         "a projects read handler that throws names no project and fails no run read a bulk cancel by thread or by run ids answers 200 with its cancelled and skipped runs"
       ],
       "reason": "Fails on main (1 of 6 tests fail). First failure: a projects read handler that throws names no project and fails no run read a bulk cancel by thread or by run ids answers 200 with its cancelled and skipped runs: AssertionError: {\"threadId\":\"thread_acaa6e4d-ccb2-4793-bd16-7af5b4bb81b0\",\"...",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/249",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/agent-server",
-      "file": "src/serve/serve-shape.test.ts",
-      "reason": "Fails on main (1 of 1 tests fail). First failure: the shape conformance suite on omega serve passes against the serve-mode document: every response matches, nothing left unexercised: AssertionError: expected [ 'resumeRun 422', …(16) ] to deeply equal []",
       "owner": "@nik13",
       "issue": "https://github.com/future-agi/omega/issues/249",
       "reviewBy": "2027-03-16"
