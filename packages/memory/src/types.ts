@@ -1446,3 +1446,13 @@ export interface MemoryPolicy {
    */
   readonly extractionModel?: string;
 }
+
+// Declared last so the lines above keep their numbers (docs cite them).
+export interface MemoryPolicy {
+  /**
+   * Where the run places recalled memory. `"system"` renders it in the system message, as before. `"turn"` leaves recalled memory out of the system message and puts the rendered context pack, under a heading with no version id or token estimate, in a `<recalled-memory>` block at the start of the run's input user message; a caller that stores the run's `messages` as history keeps each turn's block in place on later turns. Only an own data property equal to `"turn"` selects it: other values, inherited values and accessors keep `"system"`, and an accessor is not invoked. With `"turn"`, a memory block edited during a run (the agent's own working memory or a shared block) puts the refreshed context pack in the system message for the rest of that run, and a fresh start keeps the run's block in the transcript it rebuilds.
+   *
+   * @default "system"
+   */
+  readonly recallPlacement?: "system" | "turn";
+}

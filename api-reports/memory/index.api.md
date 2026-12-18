@@ -13307,6 +13307,11 @@ export interface MemoryPolicy {
     readonly extractionModel?: string;
 }
 
+// @public (undocumented)
+export interface MemoryPolicy {
+    readonly recallPlacement?: "system" | "turn";
+}
+
 // @public
 export interface MemoryPortableState {
     // (undocumented)
