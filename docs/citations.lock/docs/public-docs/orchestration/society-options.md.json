@@ -146,7 +146,7 @@
       "packages/core/src/society-tree.ts:2068-2110": [{ "text": "const wallClockIsDefault = options.maxWallClockMs === undefined", "sha": "90967a458646" }],
       "packages/core/src/society-tree.ts:2122-2161": [{ "text": "// OPEN MESH: one shared bus for the WHOLE tree (any→any across nodes). Roster = the full candidate", "sha": "e3800890a2c1" }],
       "packages/core/src/society-tree.ts:2205-2222": [{ "text": "for (const seedCharter of options.initialSubSocietyCharters ?? []) {", "sha": "7666e1af7bcb" }],
-      "packages/core/src/society-tree.ts:438-574": [{ "text": "export interface RunSocietyTreeOptions {", "sha": "6eef34dbbed7" }],
+      "packages/core/src/society-tree.ts:438-574": [{ "text": "export interface RunSocietyTreeOptions {", "sha": "b7831ec1a44f" }],
       "packages/core/src/society-tree.ts:526-555": [{ "text": "* What a failed delegated child team means for its parent. `\"all\"` (the default): the parent succeeds only when", "sha": "783cd2cb726f" }],
       "packages/core/src/society-tree.ts:538-555": [{ "text": "* An independent check of each node's answer. Without it, runSociety marks a subtask done when the", "sha": "3c60f6069cbc" }],
       "packages/core/src/society-tree.ts:595-603": [{ "text": "function observeNodeDiagnostic(options: RunSocietyTreeOptions, node: SocietyNode,", "sha": "fc794c94397c" }],
