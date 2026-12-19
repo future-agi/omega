@@ -3181,7 +3181,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   let activeProviderSource: TuiParityProviderSource = "other";
   let activeOpenAiAuthRoute: TuiOpenAiAuthRoute = { authMode: "unknown" };
   // True only for the IMPLICIT keyless echo fallback (nothing requested a backend) — the HUD's
-  // "no model — /login" case. An explicit `--backend echo` run keeps this false ("echo" shows as-is).
+  // "offline echo — /login" case. An explicit `--backend echo` run keeps this false ("echo" shows as-is).
   // Set at start(); any successful provider rebind (login/model switch/onboarding) clears it.
   let keylessFallback = false;
   // Tasks typed while no model was connected (`keylessFallback === true`): held unsent (never routed to Echo)
@@ -8966,9 +8966,9 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         h.onMessage({
           id: `sys-keyless-${createIdentifierSuffix()}`,
           role: "system",
-          text: "No model connected yet — held your task (not sent to Echo). Connect a provider with /login or /getstarted, or switch with /model, then run /continue (or /send-held) to send it."
+          text: "Offline echo only — held your task (not sent to Echo). Connect a provider with /login or /getstarted, or switch with /model, then run /continue (or /send-held) to send it."
         });
-        h.onStatus({ busy: false, statusLabel: "no model — /login" });
+        h.onStatus({ busy: false, statusLabel: "offline echo — /login" });
         return;
       }
       // Settle lane — the 90% "compact now?" prompt no longer captures this input: its answer is
@@ -12477,7 +12477,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             id: `sys-no-held-${createIdentifierSuffix()}`,
             role: "system",
             text: keylessFallback
-              ? "No model connected yet — connect a provider with /login or /model before sending held tasks."
+              ? "Offline echo only — connect a provider with /login or /model before sending held tasks."
               : "No held task is waiting to be sent."
           });
         }

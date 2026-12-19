@@ -336,7 +336,7 @@ The shared composition: `createAlphaParityRuntimeComposition`, `packages/agent-h
 
 ## Drive it from a script
 
-`--json` prints one JSON record per output line. A submission can span input lines; [scheduled prompts](background-tasks.md#schedule-a-prompt) can add turns. Do not match records to stdin lines by position. End of input closes the session. For one turn, `omega chat --json "hello"` prints one record and exits. Without `--json`, it prints the reply and the command to continue. This helper sends single-line submissions:
+`--json` prints one JSON record per output line. A submission can span input lines; [scheduled prompts](background-tasks.md#schedule-a-prompt) can add turns. Do not match records to stdin lines by position. End of input closes the session. For one turn, `omega chat --json "hello"` prints one record and exits; with no model, it exits 1 unsent. Without `--json`, it prints the reply and how to continue. This helper sends single-line submissions:
 
 <!-- include: examples/docs/chat/ch1/drive-chat.ts#L3-L30 -->
 ```ts
@@ -370,11 +370,11 @@ export function backendArgs(live = process.env.OMEGA_LIVE_MODEL): string[] {
 }
 ```
 
-- **(1)** In a checkout the CLI is `packages/cli/dist/index.js`; run the script from the checkout's root.
+- **(1)** In a checkout the CLI is `packages/cli/dist/index.js`; run the script from its root.
 - **(2)** Slash commands work as they do when typed, and each prints one record keyed by its name: `delegate`, `taskTree`, `tasks`, `rewind`, `compact` and the rest.
 - **(3)** With no `OMEGA_LIVE_MODEL`, the helper uses the offline `echo` backend.
 
-A turn record carries `turn`, `input`, `content`, `toolCalls`, `toolResults`, `runId`, `traceId` and a `workflow` receipt that says which route answered and why, and `memoriesMasked` when the turn's memory writes masked personal data: each write's fields and kinds, not its values. Use `--json` in CI to check a repository with the agent, or to build your own front end on top of it.
+A turn record carries `turn`, `input`, `content`, `toolCalls`, `toolResults`, `runId`, `traceId` and a `workflow` receipt that says which route answered and why, and `memoriesMasked` when the turn's memory writes masked personal data: each write's fields and kinds, not its values. Use `--json` in CI to check a repository with the agent, or to build your own front end.
 
 <details><summary>Source</summary>
 

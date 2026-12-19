@@ -124,7 +124,7 @@ export interface TuiStatus {
   readonly vendor?: string;
   /**
    * True only when chat silently fell back to the offline echo provider because NOTHING requested a
-   * backend (no flag, no config, no login) — the HUD renders that as "no model — /login". An EXPLICIT
+   * backend (no flag, no config, no login) — the HUD renders that as "offline echo — /login". An EXPLICIT
    * `--backend echo` run keeps this false and shows "echo" honestly. Mirrors
    * `ChatBackendResolution.keylessFallback` (backend-resolution.ts).
    */

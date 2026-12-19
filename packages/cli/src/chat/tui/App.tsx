@@ -432,7 +432,7 @@ function uniqueTuiMessage(message: TuiMessage, usedIds: Set<string>): TuiMessage
  *  fallback) there is nothing to keep, and its internal provider name must never be shown as a model. */
 function modelKeptLine(status: TuiStatus, modelId: string): string {
   return status.keylessFallback === true
-    ? "no model connected — /login or /model <vendor> <model> to choose one"
+    ? "offline echo — /login or /model <vendor> <model> to choose one"
     : `model unchanged — kept ${modelId}`;
 }
 
