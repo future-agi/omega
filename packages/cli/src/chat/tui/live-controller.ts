@@ -5231,7 +5231,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   // MC-1 — the BOOT session id. Assigned once, in `start()`. It is NOT "the current session": `/resume`
   // (and `/fork`) rebind the store's live session in session-switch.ts without touching this, so after a
   // switch this still names the session the process started in. Read `currentSessionId()` instead.
-  let activeSessionId = "tui-session";
+  let activeSessionId = valueAfter(options.args, "--session") ?? "tui-session";
   /**
    * MC-1 — the session id new turns save to: POST-SWITCH truth (session-lifecycle-surface.ts, "finding 31").
    * Anything that scopes, stamps or DISPLAYS "the current session" must read this — the `/sessions` picker's
@@ -7341,6 +7341,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         instructionFileEvents.restore(session.sessionId, session.sessionRecord, session.sessionStore, options.workspaceRoot);
         sessionRecordId = session.sessionRecord.id;
         activeSessionId = session.sessionId;
+        h.onSessionId?.(session.sessionId);
         activeProjectId = session.projectId;
         lastAssistantMessage = session.lastAssistantMessage;
         realtimeAttachment = restoreRealtimeAttachment(session.sessionRecord);
@@ -9291,6 +9292,22 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             const built = await buildMultimodalInput(text, submittedImageInput.refs, { signal });
             imageParts = built.parts.filter((p) => p.type === "image");
             turnUploadFiles = [...built.localFiles];
+            if (built.errors.length > 0) {
+              // An attachment is part of the user's turn, not optional decoration. Stop before history,
+              // provider routing, or tool execution so the exact draft remains retryable in the TUI.
+              built.errors.forEach((e) => {
+                h.onMessage({ id: `img-${createIdentifierSuffix()}`, role: "system", text: formatImageAttachmentFailure(e) });
+              });
+              h.onAttachmentFailure?.({ text, failures: built.errors });
+              // The user message was tentatively added before async image loading. Remove that
+              // provisional row and suppress the transcript checkpoint: this turn never reached a
+              // provider, so retrying must not duplicate a failed message in session history.
+              history.pop();
+              historyCharCount.removeLast(1);
+              turnTranscriptCheckpointAllowed = false;
+              turnError = new Error("image attachment failed");
+              return;
+            }
             // Strip the (detected) image path tokens from the prompt text regardless of load outcome, so a raw
             // `@image.png`/URL never lingers in the prompt or gets re-expanded as a text file by @-mentions.
             // f0014 — say WHICH attachment failed and why (a missing file is not a connection fault),

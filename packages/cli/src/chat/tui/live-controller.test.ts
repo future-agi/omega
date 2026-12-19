@@ -4269,9 +4269,10 @@ function orchestrationCards(approvals: readonly unknown[]): unknown[] {
   });
 }
 
-function collector(): { handlers: TuiEventHandlers; deltas: string[]; messages: TuiMessage[]; status: Partial<TuiStatus>[]; trees: (SocietyTree | undefined)[]; tools: TuiTool[] } {
+function collector(): { handlers: TuiEventHandlers; deltas: string[]; messages: TuiMessage[]; status: Partial<TuiStatus>[]; trees: (SocietyTree | undefined)[]; tools: TuiTool[]; attachmentFailures: { text: string; failures: readonly { ref: string; message: string }[] }[] } {
   const deltas: string[] = [];
   const messages: TuiMessage[] = [];
+  const attachmentFailures: { text: string; failures: readonly { ref: string; message: string }[] }[] = [];
   const status: Partial<TuiStatus>[] = [];
   const trees: (SocietyTree | undefined)[] = [];
   const tools: TuiTool[] = [];
@@ -4285,9 +4286,10 @@ function collector(): { handlers: TuiEventHandlers; deltas: string[]; messages: 
     onApproval: () => {},
     onModelOptions: () => {},
     onSocietyTree: (t) => trees.push(t),
+    onAttachmentFailure: (failure) => attachmentFailures.push(failure),
     onExit: () => {}
   };
-  return { handlers, deltas, messages, status, trees, tools };
+  return { handlers, deltas, messages, status, trees, tools, attachmentFailures };
 }
 
 /** The transcript's assistant answers joined. A delivered society turn ships its final answer as a
@@ -13156,7 +13158,7 @@ describe("live TUI controller — image input (Phase Q)", () => {
     }
   }, 30_000);
 
-  it("a missing image file surfaces a notice NAMING the file and does NOT crash the turn", async () => {
+  it("a missing image file holds the exact message for retry instead of sending text-only", async () => {
     const c = collector();
     const controller = createLiveTuiController({
       io: { provider: new FixtureProvider("ack"), memory: new InMemoryMemoryStore(), workspace: process.cwd() },
@@ -13165,17 +13167,19 @@ describe("live TUI controller — image input (Phase Q)", () => {
     });
     await controller.start(c.handlers);
     controller.submit("look at @/nope/does-not-exist.png please");
-    const notFound = '⚠ image not attached — "/nope/does-not-exist.png" was not found. Your message was sent without it.';
+    const notFound = '⚠ image not attached — "/nope/does-not-exist.png" was not found. Message held in composer; retry, remove the image, or send without it.';
     await vi.waitFor(() => {
       expect(c.messages.some((message) => message.role === "system" && message.text === notFound)).toBe(true);
-      expect(c.deltas.join("")).toContain("ack");
+      expect(c.attachmentFailures).toHaveLength(1);
     }, { timeout: 8_000 });
+    expect(c.attachmentFailures[0]?.text).toBe("look at @/nope/does-not-exist.png please");
+    expect(c.deltas.join("")).not.toContain("ack");
+    expect(c.status.some((status) => status.statusLabel === "attachment failed")).toBe(true);
     const turnErrors = c.messages.filter((m) => m.role === "system" && /turn error/.test(m.text));
     expect(turnErrors, turnErrors.map((e) => e.text).join(" | ")).toHaveLength(0);
-    // f0014 — the per-image notice says which file and why; it never blames the connection
-    // (pre-fix: "Image input couldn't complete. [TUI-FILE-001] Check the connection and configuration").
+    // f0014 — the per-image notice says which file and why; it never blames the connection or
+    // silently runs the text-only turn.
     expect(c.messages.some((m) => m.role === "system" && /TUI-FILE-001|Check the connection/.test(m.text))).toBe(false);
-    expect(c.deltas.join("")).toContain("ack");
   }, 30000);
 
   it("image file names mentioned in prose reach the model verbatim, with no attachment notice (f0014)", async () => {

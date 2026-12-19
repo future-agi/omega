@@ -1,4 +1,5 @@
-import { useComposerDraft } from "./composer-draft.js";
+import { useComposerDraft, type ComposerDraft } from "./composer-draft.js";
+import { fileComposerDraftStore, memoryComposerDraftStore, type ComposerDraftStore } from "./composer-draft-store.js";
 import { getProviderCredential } from "../../auth/keyring.js";
 import { resolveVendorArgument, unknownVendorMessage } from "../../connect/vendor-argument.js";
 import { parseAutoModelArgument } from "../auto-model-selector.js";
@@ -353,6 +354,8 @@ export interface ChatAppProps {
   readonly approvalSubmitTimeoutMs?: number;
   /** Draft typed during fast-boot before the full controller finished hydrating. */
   readonly initialDraft?: string;
+  /** Injectable draft persistence for tests; real launches use the per-session file store. */
+  readonly composerDraftStore?: ComposerDraftStore;
   /** Prompts submitted during fast-boot before the full controller finished hydrating. */
   readonly initialSubmits?: readonly { readonly text: string; readonly options?: ComposerSubmitOptions }[];
   /** The launch's session-only motion level (`OMEGA_REDUCED_MOTION`, a non-TTY stdout); beats the saved `/motion`. */
@@ -566,7 +569,7 @@ const LiveWorkingIndicator = memo(function LiveWorkingIndicator({
   );
 });
 
-export function ChatApp({ controller, initialStatus, theme: themeProp = defaultTuiTheme, onboarding = false, autoOpenLoginMenu = false, trustCeremony: launchTrustCeremony, columns, rows: rowsProp, fullscreen = false, plain = false, workspaceRoot, env, dispatchBackend, editInEditor, keymapStore, copyToClipboard, readClipboard = readSystemClipboard, detectReusableLogins: detectReusableLoginsProp, approvalSubmitTimeoutMs, initialDraft, initialSubmits, motionOverride }: ChatAppProps) {
+export function ChatApp({ controller, initialStatus, theme: themeProp = defaultTuiTheme, onboarding = false, autoOpenLoginMenu = false, trustCeremony: launchTrustCeremony, columns, rows: rowsProp, fullscreen = false, plain = false, workspaceRoot, env, dispatchBackend, editInEditor, keymapStore, copyToClipboard, readClipboard = readSystemClipboard, detectReusableLogins: detectReusableLoginsProp, approvalSubmitTimeoutMs, initialDraft, composerDraftStore, initialSubmits, motionOverride }: ChatAppProps) {
   const remoteIdentity = controller.controllerIdentity?.kind === "remote"
     ? controller.controllerIdentity
     : undefined;
@@ -705,7 +708,26 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   // (busy-Tab queue, double-Esc steer flush, idle-Esc clear, `$EDITOR` round-trip) reads `liveInput()`,
   // which is exact at the instant of the keypress; `input` stays the painted copy that render uses.
   // Same hook as the Composer's folded state (`live-state.ts`) — deliberately one answer, not two.
-  const composerDraft = useComposerDraft({ subscribeToPaint: false, ...(initialDraft !== undefined ? { initialText: initialDraft } : {}) });
+  const composerDraftStoreRef = useRef<ComposerDraftStore | undefined>(undefined);
+  if (composerDraftStoreRef.current === undefined) {
+    composerDraftStoreRef.current = composerDraftStore ?? (workspaceRoot !== undefined
+      ? fileComposerDraftStore(env ?? process.env)
+      : memoryComposerDraftStore());
+  }
+  const draftStore = composerDraftStoreRef.current!;
+  const draftSessionId = controller.currentSessionId?.() ?? currentLiveChatSessionRef()?.sessionId ?? "tui-session";
+  const draftSessionIdRef = useRef(draftSessionId);
+  const persistedDraftRef = useRef<ComposerDraft | undefined>(undefined);
+  if (persistedDraftRef.current === undefined) {
+    persistedDraftRef.current = draftStore.load(draftSessionId);
+  }
+  const composerDraft = useComposerDraft({
+    subscribeToPaint: false,
+    ...(persistedDraftRef.current !== undefined
+      ? { initialDraft: persistedDraftRef.current }
+      : initialDraft !== undefined ? { initialText: initialDraft } : {}),
+    onDraftChange: (draft) => draftStore.save(draftSessionIdRef.current, draft),
+  });
   const setInput = composerDraft.replace;
   const liveInput = composerDraft.read;
   const liveStreamStoreRef = useRef<LiveStreamStore | undefined>(undefined);
@@ -794,6 +816,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     const draft = liveInput();
     if (draft.trim().length > 0) rememberInputLine(draft);
     composerDraft.clear();
+    draftStore.clear(draftSessionIdRef.current);
   };
   /** A recalled line's paste payloads go back in the ledger, so its tokens expand when it is sent. */
   const restoreRecalledPastes = (line: string): void => {
@@ -1694,6 +1717,16 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         }
       },
       onUnknownSlash: (line) => unknownSlashRef.current(line),
+      onAttachmentFailure: ({ text }) => {
+        composerDraft.restore({ text, pastes: composerDraft.pastes() });
+      },
+      onSessionId: (sessionId) => {
+        const previous = draftSessionIdRef.current;
+        if (sessionId === previous) return;
+        draftSessionIdRef.current = sessionId;
+        const restored = draftStore.load(sessionId);
+        if (restored !== undefined) composerDraft.restore(restored);
+      },
       onExit: () => { preserveDraftOnExit(); flushStream(); dispatch({ type: "exit" }); }
     })); };
     // The launch trust card blocks: the controller's start reads the directory's instruction files, `.omega/agents`
@@ -2910,6 +2943,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     // Restore the held part before any command (including synchronous /paste and exit) runs.
     const submittedDraft = composerDraft.take(text);
     const line = submittedDraft.trim();
+    draftStore.clear(draftSessionIdRef.current);
     if (messageDraft === undefined) {
       unknownSlashRestoreConsumedRef.current = false;
     }

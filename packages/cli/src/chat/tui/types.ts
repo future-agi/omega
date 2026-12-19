@@ -698,6 +698,13 @@ export interface TuiEventHandlers {
    * kept, not streamed). Carries no text: it only tells the live activity line the stream is alive, never stalled.
    */
   onStreamHeld?(chars: number): void;
+  /** An image attachment failed before the model turn began; the composer can restore the raw refs. */
+  onAttachmentFailure?(failure: {
+    readonly text: string;
+    readonly failures: readonly { readonly ref: string; readonly message: string }[];
+  }): void;
+  /** The controller has finished binding the durable session identity. */
+  onSessionId?(sessionId: string): void;
   onExit(): void;
 }
 

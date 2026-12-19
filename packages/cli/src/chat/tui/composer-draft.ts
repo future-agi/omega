@@ -15,6 +15,8 @@ export interface UseComposerDraftOptions {
    */
   readonly subscribeToPaint?: boolean;
   readonly initialText?: string;
+  readonly initialDraft?: ComposerDraft;
+  readonly onDraftChange?: (draft: ComposerDraft) => void;
 }
 
 function joined(held: string | undefined, text: string): string {
@@ -32,12 +34,12 @@ export function useComposerDraft(options: UseComposerDraftOptions = {}) {
     fullText: string;
   }>(undefined);
   if (storeRef.current === undefined) {
-    const seededText = options.initialText ?? "";
+    const initial = options.initialDraft ?? { text: options.initialText ?? "", pastes: [] };
     storeRef.current = {
-      draft: { text: seededText, pastes: [] },
+      draft: initial,
       listeners: new Set(),
-      paintedText: seededText,
-      fullText: seededText,
+      paintedText: initial.text,
+      fullText: joined(initial.held, initial.text),
     };
   }
   const store = storeRef.current;
@@ -56,6 +58,7 @@ export function useComposerDraft(options: UseComposerDraftOptions = {}) {
     store.draft = next;
     store.paintedText = next.text;
     store.fullText = joined(next.held, next.text);
+    options.onDraftChange?.(next);
     if (prevText !== store.paintedText || prevFull !== store.fullText || next.held !== undefined) {
       for (const listener of store.listeners) {
         listener();
@@ -98,6 +101,7 @@ export function useComposerDraft(options: UseComposerDraftOptions = {}) {
     getPaintedText: () => string;
     hasNonWhitespace: () => boolean;
     read: () => string;
+    snapshot: () => ComposerDraft;
     editable: () => string;
     edit: (next: string) => void;
     replace: (next: string | ((previous: string) => string)) => void;
@@ -108,6 +112,7 @@ export function useComposerDraft(options: UseComposerDraftOptions = {}) {
     pastes: () => readonly CollapsedPaste[];
     setPastes: (pastes: readonly CollapsedPaste[]) => void;
     retainCurrentPastes: () => void;
+    restore: (draft: ComposerDraft) => void;
   }>(undefined);
   if (apiRef.current === undefined) {
     apiRef.current = {
@@ -115,6 +120,7 @@ export function useComposerDraft(options: UseComposerDraftOptions = {}) {
       getPaintedText,
       hasNonWhitespace,
       read,
+      snapshot: (): ComposerDraft => ({ ...store.draft, pastes: [...store.draft.pastes] }),
       editable: (): string => store.draft.text,
       edit,
       replace,
@@ -136,15 +142,16 @@ export function useComposerDraft(options: UseComposerDraftOptions = {}) {
       },
       pastes: (): readonly CollapsedPaste[] => store.draft.pastes,
       setPastes: (pastes: readonly CollapsedPaste[]): void => {
-        store.draft = { ...store.draft, pastes };
+        write({ ...store.draft, pastes });
       },
       retainCurrentPastes: (): void => {
         const current = read();
-        store.draft = {
+        write({
           ...store.draft,
           pastes: store.draft.pastes.filter((paste) => current.includes(paste.placeholder)),
-        };
+        });
       },
+      restore: (draft: ComposerDraft): void => write({ ...draft, pastes: [...draft.pastes] }),
     };
   }
 
