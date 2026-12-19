@@ -250,4 +250,16 @@ describe("health chat surface", () => {
     expect(out.text()).toContain("setup checks");
     expect(out.text()).toContain("omega doctor");
   });
+
+  it("exposes the opt-in local performance receipt through /doctor perf --json", async () => {
+    const { out, registry } = healthRegistry();
+    expect(await registry.dispatch("/doctor perf --json", undefined)).toBe(true);
+    expect(parseJson(out)).toEqual({
+      perf: expect.objectContaining({
+        protocol: "omega-chat-perf/v1",
+        enabled: false,
+        recentSamples: []
+      })
+    });
+  });
 });

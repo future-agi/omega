@@ -4,6 +4,7 @@ import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node
 import { tmpdir } from "node:os";
 import path from "node:path";
 import {
+  buildDiagnosticPerfReport,
   loadLocalDiagnostics,
   localDiagnosticsPath,
   recordDiagnosticEvent,
@@ -182,6 +183,40 @@ describe("local diagnostics — opt-in ledger", () => {
 
     // 0600 permissions on the ledger.
     expect(statSync(localDiagnosticsPath(workspaceRoot)).mode & 0o777).toBe(0o600);
+  });
+
+  it("builds a bounded perf receipt with current-session percentiles and a prior-session baseline", () => {
+    setLocalDiagnosticsConsent({ workspaceRoot, enabled: true, env, now });
+    const sample = (durationMs: number, sessionId: string, contextPct = 40) => recordDiagnosticEvent({
+      workspaceRoot,
+      kind: "latency",
+      summary: "TUI turn settled",
+      latencyMs: durationMs,
+      sessionId,
+      perf: {
+        version: "1.6.0",
+        durationMs,
+        toolCount: 2,
+        toolTimeMs: 50,
+        context: { used: contextPct * 2, max: 200, pct: contextPct, estimated: false }
+      },
+      env,
+      now
+    });
+    sample(100, "older-session");
+    sample(200, "older-session");
+    sample(300, "current-session", 82);
+    sample(500, "current-session", 85);
+
+    const report = buildDiagnosticPerfReport(workspaceRoot, "current-session", env);
+    expect(report.chainOk).toBe(true);
+    expect(report.samples).toHaveLength(4);
+    expect(report.currentSession).toEqual({ count: 2, medianMs: 400, p95Ms: 500 });
+    expect(report.baseline).toEqual({ count: 2, medianMs: 150, p95Ms: 200 });
+    expect(report.p95DeltaMs).toBe(300);
+    expect(report.contextHigh).toBe(true);
+    expect(report.hint).toContain("/compact");
+    expect(loadLocalDiagnostics(workspaceRoot, env).chainOk).toBe(true);
   });
 
   it("keeps existing entries when consent is toggled off (nothing uploaded, history preserved)", () => {

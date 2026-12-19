@@ -26,6 +26,21 @@ const GENESIS_HASH = "genesis";
 /** What a diagnostic entry records. `crash`/`error` are failures; `latency` is a slow-turn sample. */
 export type DiagnosticEventKind = "crash" | "error" | "latency";
 
+/** A bounded local receipt for one settled TUI turn. It contains no prompt, provider, or model data. */
+export interface DiagnosticPerfSample {
+  readonly version: string;
+  readonly durationMs: number;
+  readonly toolCount: number;
+  readonly toolTimeMs: number;
+  readonly context: {
+    readonly used: number;
+    readonly max: number;
+    readonly pct: number;
+    readonly estimated: boolean;
+  };
+  readonly ttftMs?: number;
+}
+
 /** One hash-chained diagnostic entry. `summary`/`detail` are stored ALREADY redacted. */
 export interface DiagnosticEntry {
   readonly id: number;
@@ -33,10 +48,34 @@ export interface DiagnosticEntry {
   readonly summary: string;
   readonly detail?: string;
   readonly latencyMs?: number;
+  readonly perf?: DiagnosticPerfSample;
   readonly createdAt: string;
   readonly sessionId?: string;
   readonly prevHash: string;
   readonly hash: string;
+}
+
+export interface DiagnosticPerfStats {
+  readonly count: number;
+  readonly medianMs?: number;
+  readonly p95Ms?: number;
+}
+
+export interface DiagnosticPerfReceipt extends DiagnosticPerfSample {
+  readonly id: number;
+  readonly createdAt: string;
+  readonly sessionId?: string;
+}
+
+export interface DiagnosticPerfReport {
+  readonly enabled: boolean;
+  readonly chainOk: boolean;
+  readonly samples: readonly DiagnosticPerfReceipt[];
+  readonly currentSession: DiagnosticPerfStats;
+  readonly baseline: DiagnosticPerfStats;
+  readonly p95DeltaMs?: number;
+  readonly contextHigh: boolean;
+  readonly hint?: string;
 }
 
 /** A ledger that failed verification and was moved aside by a save (never silently discarded). */
@@ -105,21 +144,19 @@ function loadOrCreateKey(env: NodeJS.ProcessEnv): Buffer {
 }
 
 function entryHash(key: Buffer, entry: Omit<DiagnosticEntry, "hash">): string {
-  return createHmac("sha256", key)
-    .update(
-      [
-        LOCAL_DIAGNOSTICS_PROTOCOL,
-        String(entry.id),
-        entry.kind,
-        entry.summary,
-        entry.detail ?? "",
-        entry.latencyMs !== undefined ? String(entry.latencyMs) : "",
-        entry.createdAt,
-        entry.sessionId ?? "",
-        entry.prevHash
-      ].join("\n")
-    )
-    .digest("hex");
+  const fields = [
+    LOCAL_DIAGNOSTICS_PROTOCOL,
+    String(entry.id),
+    entry.kind,
+    entry.summary,
+    entry.detail ?? "",
+    entry.latencyMs !== undefined ? String(entry.latencyMs) : ""
+  ];
+  // Keep the original hash preimage for old ledgers. New structured receipts add one final field,
+  // so existing opt-in history remains verifiable after an upgrade.
+  if (entry.perf !== undefined) fields.push(JSON.stringify(entry.perf));
+  fields.push(entry.createdAt, entry.sessionId ?? "", entry.prevHash);
+  return createHmac("sha256", key).update(fields.join("\n")).digest("hex");
 }
 
 /** True when `entries` form an intact keyed-HMAC chain from genesis under this machine's key. */
@@ -190,6 +227,32 @@ function readQuarantineNotices(value: unknown, workspaceRoot: string): LocalDiag
     .filter((notice) => existsSync(path.join(workspaceRoot, notice.file)));
 }
 
+function finiteNonNegative(value: unknown): value is number {
+  return typeof value === "number" && Number.isFinite(value) && value >= 0;
+}
+
+function isDiagnosticPerfSample(value: unknown): value is DiagnosticPerfSample {
+  const sample = value as Partial<DiagnosticPerfSample> | null;
+  const context = sample?.context as Partial<DiagnosticPerfSample["context"]> | undefined;
+  return (
+    sample !== null &&
+    typeof sample === "object" &&
+    typeof sample.version === "string" &&
+    sample.version.length <= 128 &&
+    finiteNonNegative(sample.durationMs) &&
+    typeof sample.toolCount === "number" &&
+    Number.isInteger(sample.toolCount) &&
+    sample.toolCount <= 10_000 &&
+    finiteNonNegative(sample.toolTimeMs) &&
+    context !== undefined &&
+    finiteNonNegative(context.used) &&
+    finiteNonNegative(context.max) &&
+    finiteNonNegative(context.pct) &&
+    typeof context.estimated === "boolean" &&
+    (sample.ttftMs === undefined || finiteNonNegative(sample.ttftMs))
+  );
+}
+
 function isDiagnosticEntryShape(value: unknown): value is DiagnosticEntry {
   const entry = value as Partial<DiagnosticEntry> | null;
   return (
@@ -200,7 +263,8 @@ function isDiagnosticEntryShape(value: unknown): value is DiagnosticEntry {
     (entry.kind === "crash" || entry.kind === "error" || entry.kind === "latency") &&
     typeof entry.summary === "string" &&
     (entry.detail === undefined || typeof entry.detail === "string") &&
-    (entry.latencyMs === undefined || typeof entry.latencyMs === "number") &&
+    (entry.latencyMs === undefined || finiteNonNegative(entry.latencyMs)) &&
+    (entry.perf === undefined || isDiagnosticPerfSample(entry.perf)) &&
     typeof entry.createdAt === "string" &&
     (entry.sessionId === undefined || typeof entry.sessionId === "string") &&
     typeof entry.prevHash === "string" &&
@@ -239,6 +303,7 @@ export interface RecordDiagnosticInput {
   readonly summary: string;
   readonly detail?: string;
   readonly latencyMs?: number;
+  readonly perf?: DiagnosticPerfSample;
   readonly sessionId?: string;
   readonly now?: () => Date;
   readonly env?: NodeJS.ProcessEnv;
@@ -281,6 +346,7 @@ export function recordDiagnosticEvent(input: RecordDiagnosticInput): RecordDiagn
     summary: redactSensitiveText(input.summary),
     ...(detail !== undefined ? { detail } : {}),
     ...(input.latencyMs !== undefined ? { latencyMs: input.latencyMs } : {}),
+    ...(input.perf !== undefined ? { perf: input.perf } : {}),
     createdAt: now().toISOString(),
     ...(input.sessionId !== undefined ? { sessionId: input.sessionId } : {}),
     prevHash: base.length > 0 ? (base[base.length - 1] as DiagnosticEntry).hash : GENESIS_HASH
@@ -302,6 +368,71 @@ export function summarizeDiagnostics(entries: readonly DiagnosticEntry[]): Recor
     counts[entry.kind] += 1;
   }
   return counts;
+}
+
+const RECENT_PERF_SAMPLE_LIMIT = 8;
+
+function perfStats(samples: readonly DiagnosticPerfReceipt[]): DiagnosticPerfStats {
+  const durations = samples.map((sample) => sample.durationMs).sort((a, b) => a - b);
+  if (durations.length === 0) return { count: 0 };
+  const middle = Math.floor(durations.length / 2);
+  const medianMs = durations.length % 2 === 0
+    ? Math.round((durations[middle - 1]! + durations[middle]!) / 2)
+    : durations[middle]!;
+  const p95Ms = durations[Math.max(0, Math.ceil(durations.length * 0.95) - 1)]!;
+  return { count: durations.length, medianMs, p95Ms };
+}
+
+/** Build the local-only performance receipt shown by `/doctor perf`. */
+export function buildDiagnosticPerfReport(
+  workspaceRoot: string,
+  currentSessionId: string,
+  env: NodeJS.ProcessEnv = process.env
+): DiagnosticPerfReport {
+  const snapshot = loadLocalDiagnostics(workspaceRoot, env);
+  if (!snapshot.enabled || !snapshot.chainOk) {
+    return {
+      enabled: snapshot.enabled,
+      chainOk: snapshot.chainOk,
+      samples: [],
+      currentSession: { count: 0 },
+      baseline: { count: 0 },
+      contextHigh: false,
+      ...(snapshot.enabled && !snapshot.chainOk ? { hint: "local diagnostics history is untrusted; recording starts a fresh chain on the next turn" } : {})
+    };
+  }
+  const all = snapshot.entries
+    .filter((entry): entry is DiagnosticEntry & { readonly perf: DiagnosticPerfSample } => entry.perf !== undefined)
+    .map((entry): DiagnosticPerfReceipt => ({
+      id: entry.id,
+      createdAt: entry.createdAt,
+      ...(entry.sessionId !== undefined ? { sessionId: entry.sessionId } : {}),
+      ...entry.perf
+    }));
+  const current = all.filter((sample) => sample.sessionId === currentSessionId);
+  const baseline = all.filter((sample) => sample.sessionId !== currentSessionId);
+  const latestCurrent = current.at(-1);
+  const contextHigh = latestCurrent !== undefined && latestCurrent.context.pct >= 80;
+  const currentSession = perfStats(current);
+  const baselineStats = perfStats(baseline);
+  const p95DeltaMs = currentSession.p95Ms !== undefined && baselineStats.p95Ms !== undefined
+    ? currentSession.p95Ms - baselineStats.p95Ms
+    : undefined;
+  const hint = contextHigh
+    ? `context is ${latestCurrent!.context.pct}% full — run /compact before the next turn`
+    : p95DeltaMs !== undefined && p95DeltaMs > 0
+      ? `current-session p95 is ${p95DeltaMs}ms slower than the local baseline`
+      : undefined;
+  return {
+    enabled: true,
+    chainOk: true,
+    samples: all.slice(-RECENT_PERF_SAMPLE_LIMIT).reverse(),
+    currentSession,
+    baseline: baselineStats,
+    ...(p95DeltaMs !== undefined ? { p95DeltaMs } : {}),
+    contextHigh,
+    ...(hint !== undefined ? { hint } : {})
+  };
 }
 
 // ── Shared low-level: quarantine + atomic write ──────────────────────────────────────
