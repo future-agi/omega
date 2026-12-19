@@ -183,6 +183,22 @@ export function formatUnknownChatTuiFlagError(unknown: readonly string[]): strin
   ].join("\n");
 }
 
+/** Defaults an unset or empty NODE_ENV to production (react-reconciler then binds its production build, avoiding dev performance.measure leaks); returns the restore. */
+export function defaultNodeEnvToProductionForReact(env: NodeJS.ProcessEnv = process.env): () => void {
+  const hadNodeEnv = Object.hasOwn(env, "NODE_ENV");
+  const previousNodeEnv = hadNodeEnv ? env["NODE_ENV"] : undefined;
+  const shouldDefaultProd =
+    !Object.hasOwn(env, "VITEST") &&
+    !Object.hasOwn(env, "NODE_TEST_CONTEXT") &&
+    (!hadNodeEnv || !previousNodeEnv);
+  if (!shouldDefaultProd) return () => undefined;
+  env["NODE_ENV"] = "production";
+  return () => {
+    if (hadNodeEnv && previousNodeEnv !== undefined) env["NODE_ENV"] = previousNodeEnv;
+    else delete env["NODE_ENV"];
+  };
+}
+
 export async function maybeRunChatTui(
   args: readonly string[],
   io: ChatCommandIo,
@@ -198,29 +214,13 @@ export async function maybeRunChatTui(
     else writeOut(io, refusal.message);
     return refusal.exitCode;
   }
-  // Default unset NODE_ENV to production strictly while loading React/Ink so react-reconciler binds
-  // its production build (avoiding dev performance.measure leaks), then restore process.env before
-  // runChatTui executes so child processes that inherit the host environment never see a synthetic value.
-  const hadNodeEnv = Object.hasOwn(process.env, "NODE_ENV");
-  const previousNodeEnv = hadNodeEnv ? process.env["NODE_ENV"] : undefined;
-  const shouldDefaultProd =
-    !Object.hasOwn(process.env, "VITEST") &&
-    !Object.hasOwn(process.env, "NODE_TEST_CONTEXT") &&
-    (!hadNodeEnv || !previousNodeEnv);
-  if (shouldDefaultProd) {
-    process.env["NODE_ENV"] = "production";
-  }
+  // Restored before runChatTui executes, so child processes that inherit process.env never see a synthetic value.
+  const restoreNodeEnv = defaultNodeEnvToProductionForReact();
   let runChatTui: typeof import("../chat/tui/entry.js").runChatTui;
   try {
     ({ runChatTui } = await import("../chat/tui/entry.js"));
   } finally {
-    if (shouldDefaultProd) {
-      if (hadNodeEnv && previousNodeEnv !== undefined) {
-        process.env["NODE_ENV"] = previousNodeEnv;
-      } else {
-        delete process.env["NODE_ENV"];
-      }
-    }
+    restoreNodeEnv();
   }
   return await runChatTui(args, io);
 }

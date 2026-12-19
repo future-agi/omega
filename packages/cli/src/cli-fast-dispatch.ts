@@ -312,7 +312,16 @@ export async function tryRunFastCommand(args: readonly string[]): Promise<boolea
       if (shouldStepAsideForChatFastBoot(rest, process.env, process.cwd())) {
         return false;
       }
-      const { tryRunFastChatTui } = await import("./chat/tui/fast-boot.js");
+      // fast-boot imports React/Ink statically: load it under the same NODE_ENV production default as
+      // the full path (tui-routing.ts maybeRunChatTui); process.env is restored before it runs.
+      const { defaultNodeEnvToProductionForReact } = await import("./chat-command/tui-routing.js");
+      const restoreNodeEnv = defaultNodeEnvToProductionForReact();
+      let tryRunFastChatTui: typeof import("./chat/tui/fast-boot.js").tryRunFastChatTui;
+      try {
+        ({ tryRunFastChatTui } = await import("./chat/tui/fast-boot.js"));
+      } finally {
+        restoreNodeEnv();
+      }
       return await tryRunFastChatTui(rest);
     }
     return false;

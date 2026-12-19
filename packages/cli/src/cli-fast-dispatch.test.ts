@@ -12,15 +12,37 @@ import {
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { FileMemoryStore, isSealedMemoryFile } from "@omega/core";
 import { cliVersion } from "./cli-version.js";
 import { tryRunFastCommand } from "./cli-fast-dispatch.js";
 import { chatCommand } from "./chat-command.js";
+import { defaultNodeEnvToProductionForReact } from "./chat-command/tui-routing.js";
 import {
   resolveChatWorkspaceFlag,
   shouldStepAsideForChatFastBoot,
 } from "./user-data-migration-probe.js";
+
+// Records NODE_ENV when the fast path evaluates fast-boot and again when it runs it. Only the
+// in-process fast-path test below reaches this import; the PTY test runs the built CLI instead.
+const fastBoot = vi.hoisted(() => ({
+  loaded: false,
+  nodeEnvAtLoad: undefined as string | undefined,
+  hadNodeEnvAtRun: undefined as boolean | undefined,
+  args: undefined as readonly string[] | undefined,
+}));
+
+vi.mock("./chat/tui/fast-boot.js", () => {
+  fastBoot.loaded = true;
+  fastBoot.nodeEnvAtLoad = process.env["NODE_ENV"];
+  return {
+    tryRunFastChatTui: async (args: readonly string[]): Promise<boolean> => {
+      fastBoot.hadNodeEnvAtRun = Object.hasOwn(process.env, "NODE_ENV");
+      fastBoot.args = [...args];
+      return true;
+    },
+  };
+});
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const CLI = path.resolve(HERE, "../dist/index.js");
@@ -357,4 +379,98 @@ describe("cli-fast-dispatch upgrade safety and parity", () => {
       }
     }
   }, 15_000);
+});
+
+describe("cli-fast-dispatch chat fast boot loads React/Ink under the production NODE_ENV default", () => {
+  it("imports fast-boot between the same default and restore the full path uses", () => {
+    const src = readFileSync(new URL("./cli-fast-dispatch.ts", import.meta.url), "utf8");
+    expect(src).toMatch(
+      /const restoreNodeEnv = defaultNodeEnvToProductionForReact\(\);\s*let tryRunFastChatTui[^;]*;\s*try \{\s*\(\{ tryRunFastChatTui \} = await import\("\.\/chat\/tui\/fast-boot\.js"\)\);\s*\} finally \{\s*restoreNodeEnv\(\);\s*\}\s*return await tryRunFastChatTui\(rest\);/,
+    );
+    const routing = readFileSync(new URL("./chat-command/tui-routing.ts", import.meta.url), "utf8");
+    expect(routing).toMatch(
+      /const restoreNodeEnv = defaultNodeEnvToProductionForReact\(\);\s*let runChatTui[^;]*;\s*try \{\s*\(\{ runChatTui \} = await import\("\.\.\/chat\/tui\/entry\.js"\)\);\s*\} finally \{\s*restoreNodeEnv\(\);\s*\}\s*return await runChatTui\(args, io\);/,
+    );
+  });
+
+  it("evaluates fast-boot with NODE_ENV=production and runs it with NODE_ENV unset again", async () => {
+    const root = mkTemp("omega-fast-node-env-");
+    const omegaHome = path.join(root, "home");
+    const ws = path.join(root, "ws");
+    mkdirSync(ws, { recursive: true, mode: 0o700 });
+
+    // The helper stands down under Vitest, so this test removes VITEST (and the NODE_ENV Vitest
+    // sets) for the one call, as a real `omega chat` launch has neither.
+    const keys = ["NODE_ENV", "VITEST", "OMEGA_HOME", "OMEGA_PROFILE"] as const;
+    const origEnv = new Map(keys.map((key) => [key, process.env[key]] as const));
+    const origStdinTty = process.stdin.isTTY;
+    const origStdoutTty = process.stdout.isTTY;
+    const origExitCode = process.exitCode;
+    delete process.env["NODE_ENV"];
+    delete process.env["VITEST"];
+    delete process.env["OMEGA_PROFILE"];
+    process.env["OMEGA_HOME"] = omegaHome;
+    Object.defineProperty(process.stdin, "isTTY", { value: true, configurable: true });
+    Object.defineProperty(process.stdout, "isTTY", { value: true, configurable: true });
+
+    let handled: boolean;
+    let hadNodeEnvAfter: boolean;
+    try {
+      handled = await tryRunFastCommand(["chat", "--workspace", ws]);
+      hadNodeEnvAfter = Object.hasOwn(process.env, "NODE_ENV");
+    } finally {
+      Object.defineProperty(process.stdin, "isTTY", { value: origStdinTty, configurable: true });
+      Object.defineProperty(process.stdout, "isTTY", { value: origStdoutTty, configurable: true });
+      process.exitCode = origExitCode;
+      for (const [key, value] of origEnv) {
+        if (value === undefined) delete process.env[key];
+        else process.env[key] = value;
+      }
+    }
+
+    expect(handled).toBe(true);
+    expect(fastBoot.loaded).toBe(true);
+    expect(fastBoot.nodeEnvAtLoad).toBe("production");
+    expect(fastBoot.hadNodeEnvAtRun).toBe(false);
+    expect(fastBoot.args).toEqual(["--workspace", ws]);
+    expect(hadNodeEnvAfter).toBe(false);
+  });
+
+  it("sets NODE_ENV=production when it is unset, and the restore removes it again", () => {
+    const env: NodeJS.ProcessEnv = { HOME: "/home/omega" };
+    const restore = defaultNodeEnvToProductionForReact(env);
+    expect(env["NODE_ENV"]).toBe("production");
+    restore();
+    expect(Object.hasOwn(env, "NODE_ENV")).toBe(false);
+    expect(env).toEqual({ HOME: "/home/omega" });
+  });
+
+  it("treats an empty NODE_ENV as unset, and the restore puts the empty value back", () => {
+    const env: NodeJS.ProcessEnv = { NODE_ENV: "" };
+    const restore = defaultNodeEnvToProductionForReact(env);
+    expect(env["NODE_ENV"]).toBe("production");
+    restore();
+    expect(Object.hasOwn(env, "NODE_ENV")).toBe(true);
+    expect(env["NODE_ENV"]).toBe("");
+  });
+
+  it("never overrides an explicitly set NODE_ENV", () => {
+    for (const value of ["development", "test", "production"]) {
+      const env: NodeJS.ProcessEnv = { NODE_ENV: value };
+      const restore = defaultNodeEnvToProductionForReact(env);
+      expect(env["NODE_ENV"]).toBe(value);
+      restore();
+      expect(env).toEqual({ NODE_ENV: value });
+    }
+  });
+
+  it("leaves NODE_ENV alone under Vitest or node:test", () => {
+    for (const runner of ["VITEST", "NODE_TEST_CONTEXT"]) {
+      const env: NodeJS.ProcessEnv = { [runner]: "1" };
+      const restore = defaultNodeEnvToProductionForReact(env);
+      expect(Object.hasOwn(env, "NODE_ENV")).toBe(false);
+      restore();
+      expect(env).toEqual({ [runner]: "1" });
+    }
+  });
 });
