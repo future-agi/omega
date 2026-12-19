@@ -108,6 +108,8 @@ $ echo "/model" | omega chat --no-tui    # the saved default /model block
 
 Typed into a terminal, `omega login anthropic --api-key` asks for the key with a masked prompt instead, which keeps it out of your shell history.
 
+For a headless ChatGPT/Codex sign-in, use `omega login openai --oauth --device`. Omega prints the OpenAI device URL and user code, polls the device authorization, then completes the returned PKCE authorization-code exchange and stores the OAuth credential. A real browser approval is required; the device URL and exchange are covered by fixture tests.
+
 <details><summary>Source</summary>
 
 `omega login` resolves the vendor and stores an API key at `packages/cli/src/auth-command.ts:372-442` and `:482-519`; the store writes mode 0600 in a 0700 directory at `packages/cli/src/connect/store.ts:123-126`. The offline notice that names a stored vendor is `packages/cli/src/chat/backend-resolution.ts:60-67`, used at `:315-337`.
