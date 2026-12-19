@@ -4,36 +4,58 @@ This adapter runs one Omega task **inside Harbor's task container**. Harbor owns
 isolation, timeouts and grading; this adapter does not read verifier assets or
 change grading. Offline unit tests are included; no leaderboard result is claimed.
 
-## Prepare on a Linux build host matching the task containers
+## Run with Harbor (published npm install or local checkout)
 
-Requires Python 3.12+, Harbor 0.24.0, Node 22.13+, pnpm 10.12.1 and a Docker-capable
-Harbor host. Target containers need glibc, bash and network access for Node setup.
-Omega is built from this checkout, not installed from an unpublished npm package.
-These setup/live-run commands are not exercised by the offline tests.
+Requires Python 3.12+, Harbor (`0.24.0`–`0.28.0+`), and a Docker-capable Harbor host.
+Target containers need glibc, bash, and network access for Node 22 + npm package setup.
+These live-run commands are not exercised by the offline tests.
+
+### Standard run (installs pinned `@future-agi/omega-agent-harness` + `@future-agi/omega-core` from npm)
+
+No local build or private host relay is required. Omit `omega_dir` to install the
+published pinned release inside the task container (override the release with
+`--agent-kwarg version=<semver>`):
+
+```sh
+OMEGA_REPO=/absolute/path/to/omega
+PYTHONPATH="$OMEGA_REPO/integrations/harbor" harbor run \
+  --agent-import-path omega_agent:OmegaAgent \
+  -d terminal-bench/terminal-bench-2-1 \
+  -m anthropic/claude-sonnet-4-5 \
+  --agent-kwarg reasoning_effort=high \
+  --agent-env "ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY:?set ANTHROPIC_API_KEY}" \
+  -k 5 --upload
+```
+
+Supported direct `provider/model` routes and environment keys (forwarded directly by Harbor;
+no private relay or remote Omega service is required):
+
+- `anthropic/<model>` — `ANTHROPIC_API_KEY` (optional `ANTHROPIC_BASE_URL`, defaults to `https://api.anthropic.com`)
+- `openai/<model>` — `OPENAI_API_KEY` (optional `OPENAI_BASE_URL`, defaults to `https://api.openai.com/v1`)
+- `openrouter/<model>` — `OPENROUTER_API_KEY` (optional `OPENROUTER_BASE_URL`, defaults to `https://openrouter.ai/api/v1`)
+- `google/<model>` or `gemini/<model>` — `GOOGLE_API_KEY` / `GEMINI_API_KEY`
+
+See [DeepSeek and GLM route settings](#deepseek-and-glm-route-settings) for how the entry
+reports defaults for unlisted models. Do not put keys in checked-in files; CLI environment
+values are visible to local process inspection, so use a trusted host.
+
+### Local checkout deploy (optional, for testing unreleased changes)
+
+Build on a Linux host matching the task containers and pass `omega_dir`:
 
 ```sh
 OMEGA_REPO=/absolute/path/to/omega
 pnpm --dir "$OMEGA_REPO" install --frozen-lockfile
 pnpm --dir "$OMEGA_REPO" build
 pnpm --dir "$OMEGA_REPO" --filter @omega/agent-harness deploy --prod --legacy "$OMEGA_REPO/.omega/harbor-agent"
-uv tool install 'harbor==0.24.0'
 mkdir -p "$OMEGA_REPO/.omega/harbor-runs"
 cd "$OMEGA_REPO/.omega/harbor-runs"
 PYTHONPATH="$OMEGA_REPO/integrations/harbor" harbor run \
-  -d terminal-bench@2.0 --agent omega_agent:OmegaAgent --model openai/gpt-4o-mini \
+  -d terminal-bench@2.0 --agent-import-path omega_agent:OmegaAgent --model openai/gpt-4o-mini \
   --agent-kwarg "omega_dir=$OMEGA_REPO/.omega/harbor-agent" --agent-kwarg profile=full \
   --agent-env "OPENAI_API_KEY=${OPENAI_API_KEY:?set OPENAI_API_KEY}" \
   --agent-env "OPENAI_BASE_URL=${OPENAI_BASE_URL:-https://api.openai.com/v1}"
 ```
-
-Use another Harbor dataset with `-d`. `openai/<model>` uses Chat Completions and
-preserves slashes in the model name; set `OPENAI_BASE_URL` for a compatible server. See
-[DeepSeek and GLM route settings](#deepseek-and-glm-route-settings) for how the entry reports defaults for unlisted models.
-For Anthropic, use `--model anthropic/<model>` and pass `ANTHROPIC_API_KEY` and
-`ANTHROPIC_BASE_URL` instead (the latter defaults to `https://api.anthropic.com`).
-Harbor forwards these variables to the container; no relay or remote Omega service
-is required. Do not put keys in checked-in files; CLI environment values are visible
-to local process inspection, so use a trusted host.
 
 `profile=full` is the default (10,000 turns). `profile=long-horizon-v1` opts into a
 100,000-turn backstop without changing its existing completion behavior.
@@ -48,7 +70,7 @@ collects `omega-result.json` and `omega-stdout.txt` in agent logs.
 `completed` and `budget_exhausted` exit 0 (not a grading pass); `failed` and `canceled`
 exit 1. When the profile's verifier ran, the result also has `verificationVerdict`
 (`verified`, `refuted` or `unverified`): a `completed` run with `refuted` delivered an
-answer its own verifier rejected. The result publishes only that word and omits the verifier's reasons. Generic setup, argument and provider exceptions exit 1; named route switch errors exit 2. No native trajectory is emitted.
+answer its own verifier rejected. The result publishes only that word and omits the verifier's reasons. Generic setup, argument and provider exceptions exit 1; named route switch errors exit 2. When `--trajectory` is passed (the default from `OmegaAgent.run`), the entry exports a native Harbor `ATIF-v1.8` `trajectory.json` directly into agent logs with exact timestamps, model names, reasoning content, tool calls/observations, and exact token/cache/cost metrics (never fabricating unknown counts), and `OmegaAgent.populate_context_post_run` populates `AgentContext` (`n_input_tokens`, `n_cache_tokens`, `n_output_tokens`, `cost_usd`, `model_usage`, and trajectory metadata). Recorded Omega JSONL transcripts can also be exported offline via `node integrations/harbor/omega-atif.mjs --input <transcript.jsonl> --output <trajectory.json> --agent-version <semver>`.
 
 Typed retryable HTTP responses (429 and retryable 5xx/overloaded) and [pre-send failures proven by Omega’s direct transport](../../docs/public-docs/how-to/models/retry-failed-model-calls.md) share a 600,000 ms cumulative retry-wait budget per model call with full-jitter exponential backoff; `Retry-After` is honored up to 60 seconds per wait without shortening it to fit the remainder. An injected fetch’s connection errno, a reset or a timeout does not prove the POST stayed local. For `anthropic/<model>`, the entry’s model calls use their own connection pool, which closes an idle connection within 2 s whatever `Keep-Alive` timeout the server advertises, so a stale reused connection is not reset before the response headers; a non-default global dispatcher (a proxy agent) is left in charge instead. These calls do not emit the proxy-variables-ignored warning. Each model call may stay silent for 900 s (`LONG_HORIZON_MODEL_IDLE_TIMEOUT_MS`; Core, Omega's model-provider library `@omega/core`, defaults to 300 s) before it is aborted, so a long thinking turn behind a proxy that holds the response headers is not cut. Auth/validation failures and streams with visible output are not replayed; Core library callers keep the three-retry default. Set `OMEGA_MODEL_RETRY=off` in the entry process environment to disable the retry wrapper (also accepts `0`/`false`, case-insensitive and whitespace-trimmed). The headless entry does not accept the code-worker CLI's `--no-model-retry` flag.
 
