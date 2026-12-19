@@ -240,6 +240,7 @@ function isDiagnosticPerfSample(value: unknown): value is DiagnosticPerfSample {
     typeof sample.version === "string" &&
     sample.version.length <= 128 &&
     finiteNonNegative(sample.durationMs) &&
+    typeof sample.toolCount === "number" &&
     Number.isInteger(sample.toolCount) &&
     sample.toolCount <= 10_000 &&
     finiteNonNegative(sample.toolTimeMs) &&
