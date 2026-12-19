@@ -6,8 +6,8 @@ import { recordRaisedErrorMessage, toolResultFailure, toolResultModelError } fro
 import { isUntrustedResultScreenOptedOut, notePreRedactedStrings, preRedactedStrings, screenUntrustedToolResult, untrustedResultSource, type UntrustedContentEnvelope } from "./untrusted-tool-result-screen.js";
 /**
  * What the runtime does with a tool's result on its way to the model and the trace: the tool's own
- * projection (failing closed when it throws), the secret screen (on by default), and the bounded, redacted
- * error text a failed call leaves on its `tool.finished` trace event.
+ * projection (failing closed when it throws), the untrusted-result screen (on by default), the secret screen (on by
+ * default), and the bounded, redacted error text a failed call leaves on its `tool.finished` trace event.
  */
 
 /** The longest tool error text a `tool.finished` trace event keeps. Longer text is cut and marked. */
@@ -71,7 +71,9 @@ export interface ToolResultProjection {
 /**
  * Applies the tool's `projectResultForModel`. A projection that throws fails closed: the model gets
  * `{ projectionFailed: true, error }` instead of the full result, because a projection often exists
- * to keep data away from the model. The `ToolResult` itself always keeps the full output. The projected value of `fetch_url`, `web_search`, `web_fetch`, `web_fetch_many` (by built-in identity) and MCP tools is then screened for prompt injection ({@link screenUntrustedToolResult}) unless the tool opted out; a withheld projection is not.
+ * to keep data away from the model. The `ToolResult` itself always keeps the full output. The projected value of every
+ * non-opted-out tool is screened for prompt injection ({@link screenUntrustedToolResult}); recognised web and MCP tools
+ * retain their source, while other tools use `undetermined`. A withheld projection is not screened.
  */
 /** Compact plain-text shell projection used only when `rawStringToolResults` is enabled (e.g. chat). */
 function formatShellResultForModel(output: JsonValue): JsonValue {
@@ -337,14 +339,13 @@ export function toolResultScreenOption(value: unknown, name = "redactToolResultS
 }
 
 /**
- * The untrusted-result screen over a projected value: run when the tool's results are screened
- * ({@link untrustedResultSource}) and the tool did not opt out ({@link isUntrustedResultScreenOptedOut}). A circular
- * value throws the screen's `TypeError`, which is not a projection failure.
+ * The untrusted-result screen over a projected value: run for every non-opted-out tool, using recognised web/MCP
+ * provenance or `undetermined` when provenance is absent. A circular value throws the screen's `TypeError`, which is not
+ * a projection failure.
  */
 function screenUntrustedProjection(tool: ToolDefinition | undefined, value: JsonValue): ToolResultProjection {
-  if (tool === undefined || isUntrustedResultScreenOptedOut(tool)) return { value };
-  const source = untrustedResultSource(tool);
-  if (source === undefined) return { value };
+  if (tool !== undefined && isUntrustedResultScreenOptedOut(tool)) return { value };
+  const source = untrustedResultSource(tool) ?? "undetermined";
   const screened = screenUntrustedToolResult(source, value);
   return screened.untrustedContent === undefined ? { value: screened.value } : { value: screened.value, untrustedContent: screened.untrustedContent };
 }
