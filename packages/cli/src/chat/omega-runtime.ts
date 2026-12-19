@@ -52,6 +52,7 @@ import {
   bindChatToolSurfaceToRegistry,
   createChatWorkflowRuntimeProvider,
 } from "./workflow-runtime-provider.js";
+import { prepareChatTextToolCallingProvider } from "./text-tool-calling-provider.js";
 import { resolveChatToolSurface, type ChatToolSurface } from "./tool-surface.js";
 import {
   CHAT_VERIFY_ELIGIBILITY_POLICY_ID,
@@ -1283,14 +1284,20 @@ export function createChatOmegaRuntime(options: ChatOmegaRuntimeOptions): ChatOm
         ]
       : [])
   ];
-  const approvalOptions = chatApprovalOptions(options); const reducedRunStop: ReducedRunStopLatch = {}; const app = createOmega({
+  const approvalOptions = chatApprovalOptions(options);
+  const reducedRunStop: ReducedRunStopLatch = {};
+  // The workflow registry is the last shared provider boundary. Keep the adapter here as a
+  // backstop for non-TUI callers; the live TUI prepares its provider earlier so route rebinds,
+  // retries, spend and deadline wrappers all share the same non-streaming provider.
+  const runtimeProvider = prepareChatTextToolCallingProvider(options.provider).provider;
+  const app = createOmega({
     ...runtimeWiring,
     ...(forgeWiring === undefined ? {} : {
       toolForgeEngine: forgeWiring.forge,
       // Use the lane-guarded forge control even when the engine cannot repair tools.
       tools: [forgeWiring.forgeTool, ...(forgeWiring.forge.canRepair() ? [forgeWiring.improveTool] : [])]
     }),
-    providers: [createChatWorkflowRuntimeProvider(options.provider, toolSurface)],
+    providers: [createChatWorkflowRuntimeProvider(runtimeProvider, toolSurface)],
     sandboxFactory: options.sandboxFactory,
     ...(executedVerifierSandboxAvailable
       ? {

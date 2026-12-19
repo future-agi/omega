@@ -82,6 +82,7 @@ export function chatHelpText(): string {
     ...helpOption("--output-schema <file>", "Validate each final assistant answer against this JSON Schema file; fail closed on mismatch (exit 2)."),
     ...helpOption("--plain", "Plain text: no markdown or syntax rendering (the default off a terminal)."),
     ...helpOption("--lean, --organs lean", "No organs or skeptic check/repair calls. Live text needs a streaming provider and no other output check; separate full-screen completion checks remain. --organs takes precedence if both flags are supplied."),
+    ...helpOption("--text-tool-calling", "Use ReAct text tool-calling for custom or local routes with unknown tool support; responses do not stream."),
     ...helpOption("--organs flagship", "Default organs; the skeptic reviews completion claims, not a correctness guarantee. Local TTY without --json: answer held for the check decision; one model call per skeptic-checked answer, with possible repair/recheck calls."),
     "Terminal UI (the default interactive surface):",
     ...helpOption("--tui", "Force the full-screen chat UI (the default for an interactive launch)."),
