@@ -116,11 +116,13 @@ These commands require a managed Future AGI server; the public CLI refuses or re
 
 | Command | What the public CLI does |
 | --- | --- |
-| `omega personal start` | Prints `… is not included in the public CLI. It needs a hosted Omega server (--server), which is part of the hosted Future AGI product, not included in the open-source packages.` and exits 1 |
+| `omega personal start`, `omega personal supervise` and `omega personal service` | Personal agent hosting is hosted-only; the public CLI prints the hosted Future AGI product refusal and exits 1 |
 | `omega worker --server <url>` | Claims runs from that server's queue; with no server there, exits 1 |
 | `omega runtime-session …`, `omega realtime …`, `omega permissions watch` | Asks for `--server` and exits 1 |
 | `omega os …` | Calls an OS daemon at `OMEGA_OS_URL`; with none reachable, exits 1 |
 | `omega gateway connect \| approve \| status \| disconnect` | Writes and reads the gateway server's configuration in `~/.omega/` |
+
+Personal agent hosting is hosted-only in the public CLI. For an unattended assistant on a machine you control, run `omega gateway` under the tested systemd-user or launchd-agent units in [Run a messaging bot as a service](gateway-bot.md#run-it-as-a-user-service).
 
 [Open core](../concepts/open-core.md) explains the split, and the [CLI reference](../reference/cli.md) marks each command that needs a server.
 

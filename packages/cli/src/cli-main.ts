@@ -10225,9 +10225,7 @@ ${renderFamilyReference(A2A_COMMANDS)}
   omega channels check --channels-config <file> [--json]
 ${renderFamilyReference(RUNTIME_ADAPTER_COMMANDS)}
   omega worker-runtime to-delegated-adapter --contract runtime.json [--out adapter.json] [--json]
-  omega personal start --spec omega.agent.json [--state .omega/personal-process.json] [--port 8787] [--durability-preset file|sqlite] [--run-store .omega/runs.json|.omega/runs.sqlite] [--workflow-run-store .omega/workflow-runs.json|.omega/workflow-runs.sqlite] [--memory-store .omega/memory.json] [--memory-consolidation-receipt-store .omega/memory-consolidation-receipts.json] [--memory-consolidation-rollback-store .omega/memory-consolidation-rollbacks.json] [--proof-receipt-store .omega/proof-receipts.json|.omega/proof-receipts.sqlite] [--runtime-adapter-store .omega/runtime-adapters.json] [--delegated-work-store .omega/delegated-work.json|.omega/delegated-work.sqlite] [--worker-recovery-session-store .omega/worker-recovery-sessions.json] [--context-store .omega/contexts.json] [--context-repair-policy-store .omega/context-repair-policies.json] [--context-repair-policy-record-store .omega/context-repair-policy-records.json|.omega/context-repair-policy-records.sqlite] [--model-route-policy-store .omega/model-route-policies.json] [--architecture-graph-proposal-store .omega/architecture-graph-proposals.json] [--workflow-communication-policy-store .omega/workflow-communication-policies.json] [--workflow-dispatch-policy-receipt-store .omega/workflow-dispatch-policy-promotion-receipts.json] [--mcp-bridge-intake-store .omega/mcp-bridge-intakes.json] [--mcp-bridge-activation-receipt-store .omega/mcp-bridge-activation-receipts.json] [--audit-log-store .omega/audit-log.json] [--benchmark-repair-store .omega/bench-repairs.json|.omega/bench-repairs.sqlite] [--benchmark-schedule-run-store .omega/bench-scheduled-runs.json|.omega/bench-scheduled-runs.sqlite] [--benchmark-checkpoint-store .omega/bench-repair-checkpoints.json] [--benchmark-snapshot-store .omega/bench-workspace-snapshots.json] [--a2a-task-store .omega/a2a-tasks.json] [--a2a-push-config-store .omega/a2a-push-configs.json] [--a2a-artifact-store .omega/a2a-artifacts] [--a2a-inline-artifact-max-bytes 65536] [--a2a-artifact-max-bytes <bytes>] [--a2a-artifact-store-max-bytes <bytes>] [--a2a-artifact-retention-ms <ms>] [--a2a-artifact-url-signing-secret-env OMEGA_A2A_ARTIFACT_SIGNING_SECRET] [--a2a-artifact-url-expires-ms 900000] [--learning-skill-store .omega/learning-skills.json] [--a2a-push-task-id <taskId> --a2a-push-auth-scheme Bearer --a2a-push-auth-credentials-env A2A_PUSH_TOKEN] [--allow-origin http://127.0.0.1:5178]   (hosted product only: the public CLI refuses omega personal start before parsing any flag, and these flags apply to the hosted product)
-  omega personal supervise --spec omega.agent.json [--state .omega/personal-process.json] [--max-restarts 10]
-  omega personal service install --spec omega.agent.json [--activate]
+  omega personal hosting   (hosted Future AGI product only; the public CLI does not host personal agents locally)
 ${renderFamilyReference(PERSONAL_COMMANDS)}
 ${renderFamilyReference(PERMISSIONS_COMMANDS)}
   omega audit logs list [--store .omega/audit-log.json] [--decision allow|deny] [--principal <id>] [--json]
@@ -10466,7 +10464,7 @@ from-subagent lowers a persisted omega-subagent session into a redacted delegate
 function printPersonalHelp(): void {
   process.stdout.write(`omega personal
 
-Local personal hosting (start, supervise, and service) is part of the hosted Future AGI product.
+Personal agent hosting is part of the hosted Future AGI product; the public CLI does not host personal agents locally.
 
 Commands:
 ${renderFamilyHelp(PERSONAL_COMMANDS)}
@@ -10476,15 +10474,7 @@ ${renderFamilyHelp(PERSONAL_COMMANDS)}
 function printPersonalServiceHelp(): void {
   process.stdout.write(`omega personal service
 
-Commands:
-  omega personal service plan --spec omega.agent.json [--platform launchd|systemd|windows-task] [--name omega-personal] [--json]
-      Print the process-manager artifact that would run omega personal supervise.
-  omega personal service install --spec omega.agent.json [--activate] [--dry-run] [--json]
-      Write a user-level launchd/systemd/Windows scheduled task artifact. Use --activate to ask the platform manager to load it.
-  omega personal service uninstall [--name omega-personal] [--activate] [--dry-run] [--json]
-      Remove the generated artifact. Use --activate to unload/disable it first.
-
-Service commands pass remaining flags through to omega personal supervise, so --port, --state, --permission-store, --server-api-key-env, and model flags stay on the supervised personal agent.
+Personal service management is part of the hosted Future AGI product; the public CLI does not install or supervise personal agents locally.
 `);
 }
 
