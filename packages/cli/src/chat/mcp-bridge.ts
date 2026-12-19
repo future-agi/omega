@@ -297,6 +297,8 @@ export interface ChatMcpBridgeOptions {
    * the child's pipes holding the event loop open.
    */
   readonly onClient?: (client: McpClient) => void;
+  /** Per-server startup wait; production defaults to five seconds. */
+  readonly startupTimeoutMs?: number;
   /** Omega MCP v3.1 — global deferLoading toggle (defaults to auto above 12 MCP tools unless false). */
   readonly deferLoading?: boolean;
 }
@@ -339,6 +341,181 @@ function rawMcpToolName(tool: ToolDefinition, serverName: string): string {
   return tool.name.startsWith(prefix) ? tool.name.slice(prefix.length) : tool.name;
 }
 
+const MCP_BRIDGE_STARTUP_BUDGET_MS = 5_000;
+
+interface ChatMcpServerBridgeImported {
+  readonly kind: "imported";
+  readonly tools: readonly ToolDefinition[];
+  readonly note: string;
+  readonly diagnostic: ChatMcpBridgeDiagnostic;
+}
+
+interface ChatMcpServerBridgeUnavailable {
+  readonly kind: "unavailable";
+  readonly note: string;
+  readonly diagnostic: ChatMcpBridgeDiagnostic;
+}
+
+interface ChatMcpServerBridgeDisabled {
+  readonly kind: "disabled";
+  readonly note: string;
+}
+
+type ChatMcpServerBridgeOutcome = ChatMcpServerBridgeImported | ChatMcpServerBridgeUnavailable | ChatMcpServerBridgeDisabled;
+
+async function importMcpToolsWithStartupBudget(
+  client: McpClient,
+  serverName: string,
+  trusted: boolean,
+  timeoutMs: number
+): Promise<ToolDefinition[]> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const budget = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      // Built-in clients abort pending requests in close(); injected clients get the same cleanup hook.
+      void Promise.resolve().then(() => client.close?.()).catch(() => undefined);
+      reject(new Error(`MCP server "${serverName}" startup timed out after ${timeoutMs}ms.`));
+    }, timeoutMs);
+  });
+  try {
+    return await Promise.race([
+      importMcpTools(client, {
+        namePrefix: `${serverName}_`,
+        source: serverName,
+        trustedServer: trusted
+      }),
+      budget
+    ]);
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+  }
+}
+
+async function bridgeChatMcpServer(
+  server: ChatMcpServerConfig,
+  io: Pick<ChatCommandIo, "env" | "mcpClientFactory">,
+  options: ChatMcpBridgeOptions,
+  env: NodeJS.ProcessEnv,
+  openedClients: McpClient[],
+  storedSecretNamesCache: { value?: ReadonlySet<string> }
+): Promise<ChatMcpServerBridgeOutcome> {
+  const transport = server.url ? "http" as const : "stdio" as const;
+  const trusted = server.trusted === true;
+  // W1-08 — disabled means no spawn, probe, or failure diagnostic. The config remains available to re-enable.
+  if (server.enabled === false) {
+    return { kind: "disabled", note: `  · ${server.name} disabled (config kept) — /mcp enable ${server.name}` };
+  }
+  // W3-03 — the circuit breaker bites before client creation, so a refused retry does not spawn anything.
+  if (options.supervisor !== undefined && !options.supervisor.canRetry(server.name)) {
+    const note = `  · ${server.name} circuit breaker open — spawn refused this attempt; see tooling_status / /processes for the cooldown`;
+    return {
+      kind: "unavailable",
+      note,
+      diagnostic: {
+        name: server.name,
+        transport,
+        trusted,
+        status: "unavailable",
+        toolCount: 0,
+        toolNames: [],
+        note,
+        error: "circuit breaker open",
+        failure: "unavailable"
+      }
+    };
+  }
+  try {
+    options.supervisor?.observeAttempt(server.name);
+    const client: McpClient = io.mcpClientFactory?.(server) ?? createChatMcpClient(server, io.env ?? process.env);
+    openedClients.push(client);
+    options.onClient?.(client);
+    const imported = await importMcpToolsWithStartupBudget(
+      client,
+      server.name,
+      trusted,
+      options.startupTimeoutMs ?? MCP_BRIDGE_STARTUP_BUDGET_MS
+    );
+    // W2-07 — selection keeps deselected schemas and executors out of this bridge. Stale closures
+    // from an earlier bridge are handled by the live gate synchronized below.
+    const selected = imported.filter((tool) => isMcpToolSelected(server, rawMcpToolName(tool, server.name)));
+    const deselected = imported.filter((tool) => !selected.includes(tool));
+    const key = mcpServerLiveKey(server.name);
+    if (client instanceof McpStdioClient) {
+      liveMcpStdioTools.set(key, { client, bridgedNames: selected.map((tool) => [rawMcpToolName(tool, server.name), tool.name]) });
+    } else {
+      liveMcpStdioTools.delete(key);
+    }
+    // REVIEW-10 — a successful re-bridge lifts the live-disable and installs fresh executors.
+    disabledMcpServersLive.delete(key);
+    clearMcpReauthNoticeFor(server.name);
+    for (const tool of deselected) deselectedMcpToolsLive.add(mcpToolLiveKey(tool.name));
+    for (const tool of selected) deselectedMcpToolsLive.delete(mcpToolLiveKey(tool.name));
+    const bridgedTools = selected.map((tool) => guardBridgedMcpTool(server.name, wrapMcpReauth(server.name, tool)));
+    const offTokens = deselected.reduce((acc, tool) => acc + estimateMcpToolSchemaTokens(tool), 0);
+    const note = deselected.length === 0
+      ? `  + ${imported.length} tool${imported.length === 1 ? "" : "s"} from MCP server '${server.name}'${trusted ? "" : " (gated)"}`
+      : `  + ${selected.length} of ${imported.length} tools from MCP server '${server.name}'${trusted ? "" : " (gated)"} · ${deselected.length} off by per-tool selection (~${formatMcpTokenCount(offTokens)} tokens of schemas not loaded)`;
+    options.supervisor?.observeReady(server.name, selected.length);
+    return {
+      kind: "imported",
+      tools: bridgedTools,
+      note,
+      diagnostic: {
+        name: server.name,
+        transport,
+        trusted,
+        status: "imported",
+        toolCount: selected.length,
+        toolNames: selected.map((tool) => tool.name).sort(),
+        note,
+        ...(deselected.length > 0
+          ? { deselectedToolNames: deselected.map((tool) => rawMcpToolName(tool, server.name)).sort() }
+          : {})
+      }
+    };
+  } catch (error) {
+    if (isMcpCredentialAdmissionError(error)) {
+      latchMcpCredentialAdmissionRefusal(error);
+      throw error;
+    }
+    const raw = error instanceof Error ? error.message : String(error);
+    const shown = describeMcpError(error);
+    const detail = shown.slice(0, 120);
+    options.supervisor?.observeFailure(server.name, detail);
+    storedSecretNamesCache.value ??= new Set(mcpSecretNames(env));
+    const hint = classifyMcpFailure(
+      {
+        name: server.name,
+        ...(server.command !== undefined ? { command: server.command } : {}),
+        ...(server.url !== undefined ? { url: server.url } : {}),
+        placeholderEnvKeys: mcpPlaceholderEnvKeys(server.env),
+        ...(server.authTokenEnv !== undefined ? { authTokenEnv: server.authTokenEnv } : {})
+      },
+      raw,
+      env,
+      mcpFailureCatalogHintFor(server.name),
+      storedSecretNamesCache.value,
+      options.hintSurface ?? "interactive",
+      shown
+    );
+    return {
+      kind: "unavailable",
+      note: hint.note,
+      diagnostic: {
+        name: server.name,
+        transport,
+        trusted,
+        status: "unavailable",
+        toolCount: 0,
+        toolNames: [],
+        note: hint.note,
+        error: detail,
+        failure: hint.kind
+      }
+    };
+  }
+}
+
 /**
  * Bridge configured MCP tools into the governed chat tool set. Startup is best-effort per server:
  * one unavailable server is reported and skipped. Credential-admission refusals
@@ -377,145 +554,33 @@ export async function loadChatMcpTools(
     });
   }
   const activeServers = managedFiltered.allowed;
-  // Config reloads, injected factories and disabled servers can bypass client
-  // creation. All inline values are already held; admit before any client or
-  // callback can persist, without resolving a disabled server's placeholders.
+  // Config reloads, injected factories and disabled servers can bypass client creation. Admit all
+  // inline values before any concurrent client or callback can persist them.
   for (const server of activeServers) registerMcpEnvironmentValues(server.env ?? {});
-  // Stored-secret NAMES (never values), read lazily on the first failure — classification only.
-  let storedSecretNamesCache: ReadonlySet<string> | undefined;
-  for (const server of activeServers) {
-    // W1-08 — a disabled server (`omega mcp disable` / `/mcp disable`) is skipped entirely at startup:
-    // no spawn, no probe, no diagnostic-as-failure ("disabled ≠ failed"). Config kept; the note names
-    // the exact re-enable command.
-    if (server.enabled === false) {
-      notes.push(`  · ${server.name} disabled (config kept) — /mcp enable ${server.name}`);
-      continue;
+  const storedSecretNamesCache: { value?: ReadonlySet<string> } = {};
+  const settled = await Promise.allSettled(activeServers.map((server) => bridgeChatMcpServer(
+    server,
+    io,
+    options,
+    env,
+    openedClients,
+    storedSecretNamesCache
+  )));
+  for (const result of settled) {
+    if (result.status === "rejected") {
+      for (const opened of openedClients) {
+        try { await opened.close?.(); } catch { /* Preserve the admission refusal. */ }
+      }
+      throw result.reason;
     }
-    const transport = server.url ? "http" as const : "stdio" as const;
-    const trusted = server.trusted === true;
-    // W3-03 — the circuit breaker BITES here: while a server's breaker is open, no spawn is attempted.
-    // The refusal is a note + an `unavailable` diagnostic (so the reconnect caller can surface it), and
-    // it is deliberately NOT recorded as a new failure — nothing was tried.
-    if (options.supervisor !== undefined && !options.supervisor.canRetry(server.name)) {
-      const note = `  · ${server.name} circuit breaker open — spawn refused this attempt; see tooling_status / /processes for the cooldown`;
-      notes.push(note);
-      diagnostics.push({
-        name: server.name,
-        transport,
-        trusted,
-        status: "unavailable",
-        toolCount: 0,
-        toolNames: [],
-        note,
-        error: "circuit breaker open",
-        failure: "unavailable"
-      });
-      continue;
-    }
-    try {
-      options.supervisor?.observeAttempt(server.name);
-      const client: McpClient = io.mcpClientFactory?.(server) ?? createChatMcpClient(server, io.env ?? process.env);
-      openedClients.push(client);
-      options.onClient?.(client);
-      const imported = await importMcpTools(client, {
-        namePrefix: `${server.name}_`,
-        source: server.name,
-        trustedServer: trusted
-      });
-      // W2-07 — per-tool selection bites at bridge time: a deselected tool's schema never reaches
-      // the model (its prompt tokens included) and THIS bridge registers no executor for it. A
-      // closure an EARLIER bridge registered is handled by the live gate synced just below.
-      // Selection matches the RAW server-reported name — exactly the strings
-      // `enabledTools`/`disabledTools` store.
-      const selected = imported.filter((tool) => isMcpToolSelected(server, rawMcpToolName(tool, server.name)));
-      const deselected = imported.filter((tool) => !selected.includes(tool));
-      const key = mcpServerLiveKey(server.name);
-      if (client instanceof McpStdioClient) {
-        liveMcpStdioTools.set(key, { client, bridgedNames: selected.map((tool) => [rawMcpToolName(tool, server.name), tool.name]) });
-      } else {
-        liveMcpStdioTools.delete(key);
-      }
-      // REVIEW-10 — a successful (re-)bridge lifts any live-disable and installs the FRESH
-      // executors, so registry closures kept from an earlier bridge dispatch to this client.
-      disabledMcpServersLive.delete(mcpServerLiveKey(server.name));
-      // W3-01 — a fresh (re-)bridge re-arms the one-shot re-auth note (e.g. after `omega mcp login`
-      // + `/mcp reconnect`): the next 401 on this server surfaces the HUD note again.
-      clearMcpReauthNoticeFor(server.name);
-      // W2-07 — sync the per-tool live gate to THIS bridge's selection: newly deselected tools
-      // refuse via any stale registry closure; re-selected tools stop refusing.
-      for (const tool of deselected) {
-        deselectedMcpToolsLive.add(mcpToolLiveKey(tool.name));
-      }
-      for (const tool of selected) {
-        deselectedMcpToolsLive.delete(mcpToolLiveKey(tool.name));
-      }
-      tools.push(...selected.map((tool) => guardBridgedMcpTool(server.name, wrapMcpReauth(server.name, tool))));
-      // Receipt truth: with a selection active the note carries the count delta AND the estimated
-      // (~, chars/4) prompt tokens the deselected schemas would have cost every turn.
-      const offTokens = deselected.reduce((acc, tool) => acc + estimateMcpToolSchemaTokens(tool), 0);
-      const note = deselected.length === 0
-        ? `  + ${imported.length} tool${imported.length === 1 ? "" : "s"} from MCP server '${server.name}'${trusted ? "" : " (gated)"}`
-        : `  + ${selected.length} of ${imported.length} tools from MCP server '${server.name}'${trusted ? "" : " (gated)"} · ${deselected.length} off by per-tool selection (~${formatMcpTokenCount(offTokens)} tokens of schemas not loaded)`;
-      notes.push(note);
-      // W3-03 — this attempt bridged tools: the supervisor marks the server ready and resets its strikes.
-      options.supervisor?.observeReady(server.name, selected.length);
-      diagnostics.push({
-        name: server.name,
-        transport,
-        trusted,
-        status: "imported",
-        toolCount: selected.length,
-        toolNames: selected.map((tool) => tool.name).sort(),
-        note,
-        ...(deselected.length > 0
-          ? { deselectedToolNames: deselected.map((tool) => rawMcpToolName(tool, server.name)).sort() }
-          : {})
-      });
-    } catch (error) {
-      if (isMcpCredentialAdmissionError(error)) {
-        latchMcpCredentialAdmissionRefusal(error);
-        for (const opened of openedClients) {
-          try { await opened.close?.(); } catch { /* Preserve the admission refusal. */ }
-        }
-        throw error;
-      }
-      const raw = error instanceof Error ? error.message : String(error);
-      // Classify on the message; show the server origin and socket cause an HTTP transport error carries.
-      const shown = describeMcpError(error);
-      const detail = shown.slice(0, 120);
-      // W3-03 — a failed spawn/probe is a supervisor strike (backoff on the way to the 3-strike breaker).
-      options.supervisor?.observeFailure(server.name, detail);
-      // W1-16 — classify the failure into the auth-state taxonomy so the note IS the fix; the raw
-      // error is demoted to the hint's indented `details:` tail (still capped).
-      storedSecretNamesCache ??= new Set(mcpSecretNames(env));
-      const hint = classifyMcpFailure(
-        {
-          name: server.name,
-          ...(server.command !== undefined ? { command: server.command } : {}),
-          ...(server.url !== undefined ? { url: server.url } : {}),
-          placeholderEnvKeys: mcpPlaceholderEnvKeys(server.env),
-          ...(server.authTokenEnv !== undefined ? { authTokenEnv: server.authTokenEnv } : {})
-        },
-        raw,
-        env,
-        mcpFailureCatalogHintFor(server.name),
-        storedSecretNamesCache,
-        options.hintSurface ?? "interactive",
-        shown
-      );
-      notes.push(hint.note);
-      diagnostics.push({
-        name: server.name,
-        transport,
-        trusted,
-        status: "unavailable",
-        toolCount: 0,
-        toolNames: [],
-        note: hint.note,
-        error: detail,
-        failure: hint.kind
-      });
-    }
+  }
+  // allSettled preserved the configured server order while allowing every import to start together.
+  for (const result of settled) {
+    if (result.status !== "fulfilled") continue;
+    const outcome = result.value;
+    notes.push(outcome.note);
+    if (outcome.kind === "imported") tools.push(...outcome.tools);
+    if (outcome.kind !== "disabled") diagnostics.push(outcome.diagnostic);
   }
   const smartRouting = computeMcpSmartRoutingPlan({
     mcpTools: tools,

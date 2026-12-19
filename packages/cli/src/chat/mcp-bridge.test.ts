@@ -108,6 +108,45 @@ describe("chat MCP bridge", () => {
     ]);
   });
 
+  it("starts MCP bridges together and closes a server that exceeds its startup budget", async () => {
+    const events: string[] = [];
+    let closedAt: number | undefined;
+    const result = await loadChatMcpTools([
+      { name: "hung", command: "hung-mcp" },
+      { name: "healthy", command: "healthy-mcp" }
+    ], {
+      mcpClientFactory: (server) => server.name === "hung"
+        ? {
+            async listTools(): Promise<never> {
+              events.push("hung:start");
+              return await new Promise<never>(() => undefined);
+            },
+            async callTool() { return {}; },
+            async close() {
+              events.push("hung:close");
+              closedAt = Date.now();
+            }
+          }
+        : {
+            async listTools() {
+              events.push("healthy:start");
+              return [{ name: "echo", description: "echo back", inputSchema: { type: "object" as const } }];
+            },
+            async callTool() { return {}; }
+          }
+    }, { startupTimeoutMs: 25 });
+
+    expect(events.indexOf("healthy:start")).toBeGreaterThanOrEqual(0);
+    expect(events.indexOf("healthy:start")).toBeLessThan(events.indexOf("hung:close"));
+    expect(result.tools.map((tool) => tool.name)).toEqual(["healthy_echo"]);
+    expect(result.diagnostics).toEqual(expect.arrayContaining([
+      expect.objectContaining({ name: "healthy", status: "imported", toolNames: ["healthy_echo"] }),
+      expect.objectContaining({ name: "hung", status: "unavailable", failure: "timeout" })
+    ]));
+    expect(result.diagnostics.find((diagnostic) => diagnostic.name === "hung")?.error).toContain("timed out");
+    expect(closedAt).toBeDefined();
+  });
+
   it("reports a failing server and keeps bridging later servers", async () => {
     const calls: string[] = [];
     const result = await loadChatMcpTools([
