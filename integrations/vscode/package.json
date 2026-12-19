@@ -10,7 +10,6 @@
     "url": "https://github.com/future-agi/omega.git",
     "directory": "integrations/vscode"
   },
-  "private": true,
   "engines": {
     "vscode": "^1.90.0"
   },

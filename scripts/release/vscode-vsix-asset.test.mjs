@@ -1,7 +1,7 @@
 // The GitHub release must attach an installable VS Code / Cursor extension (`.vsix`), not a tarball that
 // `code --install-extension` cannot load, and the docs must say how to install it.
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
@@ -28,11 +28,27 @@ test("vscode release asset: the GitHub release packages a .vsix and lists it in 
   assert.equal((workflow.match(/cp LICENSE integrations\/vscode\/LICENSE/g) ?? []).length, 2, "both package steps add the LICENSE");
 });
 
-test("vscode release asset: the manifest packs only the bundle, README and LICENSE", () => {
+test("vscode release asset: the manifest is publishable and packs only the bundle, README and LICENSE", () => {
   assert.deepEqual(manifest.files, ["dist/extension.js", "dist/omega-acp.mjs", "README.md", "LICENSE"]);
   assert.equal(manifest.main, "./dist/extension.js");
   assert.equal(manifest.publisher, "future-agi");
+  assert.equal(manifest.private, undefined, "Marketplace and Open VSX packages must be public");
   assert.equal(manifest.repository?.url, "https://github.com/future-agi/omega.git");
+});
+
+test("vscode release asset: the protected publish job targets both marketplaces and runs the install smoke", () => {
+  const job = workflow.slice(workflow.indexOf("\n  publish-vscode:"));
+  assert.match(job, /VSCE_PAT: \$\{\{ secrets\.VSCE_PAT \}\}/);
+  assert.match(job, /OVSX_PAT: \$\{\{ secrets\.OVSX_PAT \}\}/);
+  assert.ok(job.includes("@vscode/vsce@3.2.2 publish"));
+  assert.ok(job.includes("ovsx@0.10.2 publish"));
+  assert.ok(job.includes("node scripts/release/vscode-extension-smoke.mjs --vsix"));
+  assert.ok(job.includes("environment: vscode-publish"));
+  const smokePath = join(root, "scripts/release/vscode-extension-smoke.mjs");
+  assert.ok(existsSync(smokePath));
+  const smoke = readFileSync(smokePath, "utf8");
+  assert.ok(smoke.includes("session/prompt"));
+  assert.ok(smoke.includes("--echo-test"));
 });
 
 test("vscode release asset: the docs give the install steps and are linked", () => {
