@@ -411,15 +411,15 @@ export function buildDiagnosticPerfReport(
     }));
   const current = all.filter((sample) => sample.sessionId === currentSessionId);
   const baseline = all.filter((sample) => sample.sessionId !== currentSessionId);
-  const latest = all.at(-1);
-  const contextHigh = latest !== undefined && latest.context.pct >= 80;
+  const latestCurrent = current.at(-1);
+  const contextHigh = latestCurrent !== undefined && latestCurrent.context.pct >= 80;
   const currentSession = perfStats(current);
   const baselineStats = perfStats(baseline);
   const p95DeltaMs = currentSession.p95Ms !== undefined && baselineStats.p95Ms !== undefined
     ? currentSession.p95Ms - baselineStats.p95Ms
     : undefined;
   const hint = contextHigh
-    ? `context is ${latest!.context.pct}% full — run /compact before the next turn`
+    ? `context is ${latestCurrent!.context.pct}% full — run /compact before the next turn`
     : p95DeltaMs !== undefined && p95DeltaMs > 0
       ? `current-session p95 is ${p95DeltaMs}ms slower than the local baseline`
       : undefined;
