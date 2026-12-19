@@ -136,6 +136,8 @@ export interface RewindDiffSummary {
   readonly modified: readonly string[];
   readonly deleted: readonly string[];
   readonly preservedUntracked: readonly string[];
+  /** Changes outside attributable tool paths; excluded unless --include-unscoped is given. */
+  readonly notRestoredByDefault: readonly string[];
   readonly totalFilesChanged: number;
   readonly linesAdded: number;
   readonly linesRemoved: number;
@@ -161,6 +163,8 @@ export interface CaptureCheckpointOptions {
 export interface RestoreRewindOptions {
   readonly dryRun?: boolean;
   readonly trimTurns?: boolean;
+  /** Include changes from mutating calls whose paths could not be attributed safely. */
+  readonly includeUnscoped?: boolean;
 }
 
 export interface RewindCheckpointStoreOptions {
@@ -178,7 +182,7 @@ export interface RewindCheckpointStore {
   trackManagedPath(candidatePath: string): void;
   /** A mutating tool ran whose written paths are unknown (a shell command, a tool without a path argument). */
   noteUntrackedMutation?(): void;
-  previewRewind(turnsAgo: number): Promise<RewindRestoreResult>;
+  previewRewind(turnsAgo: number, options?: Pick<RestoreRewindOptions, "includeUnscoped">): Promise<RewindRestoreResult>;
   restoreRewind(turnsAgo: number, options?: RestoreRewindOptions): Promise<RewindRestoreResult>;
   redoLastRestore?(): Promise<RewindRestoreResult>;
   dropRecentTurns(count: number): void;
@@ -836,6 +840,7 @@ export function createRewindCheckpointStore(options: RewindCheckpointStoreOption
   };
 
   let lastPreRestoreSnapshot: InternalSnapshot | undefined;
+  let lastRestoreIncludedUnscoped = false;
   // The workspace right after the restore. /redo refuses when the workspace drifted from it, so
   // re-applying the backup never overwrites or deletes work done after the rewind.
   let lastPostRestoreSnapshot: InternalSnapshot | undefined;
@@ -1069,14 +1074,18 @@ export function createRewindCheckpointStore(options: RewindCheckpointStoreOption
 
   const computeDiff = async (
     canonicalRoot: string,
-    snapshot: InternalSnapshot
+    snapshot: InternalSnapshot,
+    restoreOptions?: Pick<RestoreRewindOptions, "includeUnscoped">
   ): Promise<{ readonly diff: RewindDiffSummary; readonly targetContents: ReadonlyMap<string, { readonly bytes: Buffer; readonly mode: "100644" | "100755" }> }> => {
     const { currentPaths, preservedUntracked } = await resolveCurrentWorkspacePaths(canonicalRoot, snapshot);
     const unionPaths = [...new Set([...snapshot.entries.keys(), ...currentPaths])].sort();
+    const includeUnscoped = restoreOptions?.includeUnscoped === true;
+    const scopeIsNarrow = explicitlyTrackedPaths.size > 0 || untrackedMutationSeen;
 
     const added: string[] = [];
     const modified: string[] = [];
     const deleted: string[] = [];
+    const notRestoredByDefault: string[] = [];
     const entries: RewindFileDiffEntry[] = [];
     const targetContents = new Map<string, { readonly bytes: Buffer; readonly mode: "100644" | "100755" }>();
 
@@ -1084,12 +1093,10 @@ export function createRewindCheckpointStore(options: RewindCheckpointStoreOption
     let totalLinesRemoved = 0;
 
     for (const relPath of unionPaths) {
-      // Never touch or delete user-edited/user-created files outside agent-managed paths when
-      // explicit agent-managed paths have been tracked during the session.
-      if (explicitlyTrackedPaths.size > 0 && !untrackedMutationSeen && !explicitlyTrackedPaths.has(relPath)) {
-        continue;
-      }
       const inSnapshot = snapshot.entries.has(relPath);
+      // A mutating shell/MCP call has no safe path attribution. Keep those changes out of the
+      // default restore, even when they are tracked by git; --include-unscoped opts into them.
+      const excludeUnscoped = !includeUnscoped && scopeIsNarrow && !explicitlyTrackedPaths.has(relPath);
       const confined = assertWorkspaceConfinedPath(canonicalRoot, relPath, { rejectSymlinkLeaf: true });
 
       let existsNow = false;
@@ -1112,6 +1119,10 @@ export function createRewindCheckpointStore(options: RewindCheckpointStoreOption
       if (inSnapshot && !existsNow) {
         const snapFile = await readSnapshotBytes(snapshot, relPath);
         if (snapFile === undefined) continue;
+        if (excludeUnscoped) {
+          notRestoredByDefault.push(relPath);
+          continue;
+        }
         targetContents.set(relPath, snapFile);
         const fileDiff = buildUnifiedFileDiff(relPath, "added", undefined, snapFile.bytes);
         added.push(relPath);
@@ -1123,6 +1134,10 @@ export function createRewindCheckpointStore(options: RewindCheckpointStoreOption
         if (snapshot.baselineUntracked.has(relPath)) {
           continue;
         }
+        if (excludeUnscoped) {
+          notRestoredByDefault.push(relPath);
+          continue;
+        }
         const fileDiff = buildUnifiedFileDiff(relPath, "deleted", currentBytes, undefined);
         deleted.push(relPath);
         entries.push(fileDiff);
@@ -1132,6 +1147,10 @@ export function createRewindCheckpointStore(options: RewindCheckpointStoreOption
         const snapFile = await readSnapshotBytes(snapshot, relPath);
         if (snapFile === undefined) continue;
         if (Buffer.compare(currentBytes, snapFile.bytes) === 0) {
+          continue;
+        }
+        if (excludeUnscoped) {
+          notRestoredByDefault.push(relPath);
           continue;
         }
         targetContents.set(relPath, snapFile);
@@ -1162,6 +1181,7 @@ export function createRewindCheckpointStore(options: RewindCheckpointStoreOption
       modified,
       deleted,
       preservedUntracked,
+      notRestoredByDefault,
       totalFilesChanged: entries.length,
       linesAdded: totalLinesAdded,
       linesRemoved: totalLinesRemoved,
@@ -1194,6 +1214,7 @@ export function createRewindCheckpointStore(options: RewindCheckpointStoreOption
   ): Promise<RewindRestoreResult> => {
     const dryRun = restoreOptions !== undefined && ownField(restoreOptions, "dryRun") === true;
     const trimTurns = restoreOptions !== undefined && ownField(restoreOptions, "trimTurns") === true;
+    const includeUnscoped = restoreOptions !== undefined && ownField(restoreOptions, "includeUnscoped") === true;
 
     if (!Number.isSafeInteger(turnsAgo) || turnsAgo < 1) {
       return { applied: false, dryRun, reason: "invalid-turns" };
@@ -1211,7 +1232,7 @@ export function createRewindCheckpointStore(options: RewindCheckpointStoreOption
 
     const canonicalRoot = canonicalWorkspaceRoot(workspaceRoot);
     try {
-      const { diff, targetContents } = await computeDiff(canonicalRoot, resolved.snapshot);
+      const { diff, targetContents } = await computeDiff(canonicalRoot, resolved.snapshot, { includeUnscoped });
       const checkpoint = toPublicRecord(resolved.snapshot);
 
       if (dryRun) {
@@ -1220,6 +1241,18 @@ export function createRewindCheckpointStore(options: RewindCheckpointStoreOption
           dryRun: true,
           checkpoint,
           diff
+        };
+      }
+      if (diff.entries.length === 0) {
+        lastPreRestoreSnapshot = undefined;
+        lastPostRestoreSnapshot = undefined;
+        lastRestoreIncludedUnscoped = false;
+        return {
+          applied: false,
+          dryRun: false,
+          checkpoint,
+          diff,
+          reason: "no-file-changes"
         };
       }
 
@@ -1275,6 +1308,7 @@ export function createRewindCheckpointStore(options: RewindCheckpointStoreOption
       lastPostRestoreSnapshot = await captureSnapshotInternal(resolved.snapshot.turnIndex, {
         label: `post-rewind-${resolved.snapshot.id}`
       });
+      lastRestoreIncludedUnscoped = includeUnscoped;
 
       if (trimTurns) {
         turnSlots.splice(resolved.targetIndex);
@@ -1314,6 +1348,7 @@ export function createRewindCheckpointStore(options: RewindCheckpointStoreOption
       // A new turn may write files; re-applying a pre-rewind backup afterwards would clobber that work.
       lastPreRestoreSnapshot = undefined;
       lastPostRestoreSnapshot = undefined;
+      lastRestoreIncludedUnscoped = false;
       turnSlots.push({ turnIndex });
       pruneOldSlots();
     },
@@ -1342,6 +1377,7 @@ export function createRewindCheckpointStore(options: RewindCheckpointStoreOption
       const snapshot = await captureSnapshotInternal(turnIndex, captureOptions);
       lastPreRestoreSnapshot = undefined;
       lastPostRestoreSnapshot = undefined;
+      lastRestoreIncludedUnscoped = false;
       turnSlots.push({ turnIndex, snapshot });
       pruneOldSlots();
       return toPublicRecord(snapshot);
@@ -1357,8 +1393,14 @@ export function createRewindCheckpointStore(options: RewindCheckpointStoreOption
     noteUntrackedMutation(): void {
       untrackedMutationSeen = true;
     },
-    async previewRewind(turnsAgo: number): Promise<RewindRestoreResult> {
-      return await runRestoreOrPreview(turnsAgo, { dryRun: true });
+    async previewRewind(
+      turnsAgo: number,
+      previewOptions?: Pick<RestoreRewindOptions, "includeUnscoped">
+    ): Promise<RewindRestoreResult> {
+      return await runRestoreOrPreview(turnsAgo, {
+        dryRun: true,
+        ...(previewOptions?.includeUnscoped === true ? { includeUnscoped: true } : {})
+      });
     },
     async restoreRewind(turnsAgo: number, restoreOptions?: RestoreRewindOptions): Promise<RewindRestoreResult> {
       return await runRestoreOrPreview(turnsAgo, restoreOptions);
@@ -1371,7 +1413,7 @@ export function createRewindCheckpointStore(options: RewindCheckpointStoreOption
       const snapshot = lastPreRestoreSnapshot;
       try {
         if (lastPostRestoreSnapshot !== undefined) {
-          const drift = await computeDiff(canonicalRoot, lastPostRestoreSnapshot);
+          const drift = await computeDiff(canonicalRoot, lastPostRestoreSnapshot, { includeUnscoped: true });
           if (drift.diff.entries.length > 0) {
             return {
               applied: false,
@@ -1381,7 +1423,7 @@ export function createRewindCheckpointStore(options: RewindCheckpointStoreOption
             };
           }
         }
-        const { diff, targetContents } = await computeDiff(canonicalRoot, snapshot);
+        const { diff, targetContents } = await computeDiff(canonicalRoot, snapshot, { includeUnscoped: lastRestoreIncludedUnscoped });
         const checkpoint = toPublicRecord(snapshot);
         for (const entry of diff.entries) {
           assertWorkspaceConfinedPath(canonicalRoot, entry.path, { rejectSymlinkLeaf: true });
@@ -1440,6 +1482,7 @@ export function createRewindCheckpointStore(options: RewindCheckpointStoreOption
       baselineInitialized = false;
       lastPreRestoreSnapshot = undefined;
       lastPostRestoreSnapshot = undefined;
+      lastRestoreIncludedUnscoped = false;
       nextTurnIndex = 0;
     }
   };

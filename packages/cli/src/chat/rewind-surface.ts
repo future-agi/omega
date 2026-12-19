@@ -51,6 +51,7 @@ type ParsedRewindArgs =
       readonly mode: RewindMode | undefined;
       readonly dryRun: boolean;
       readonly yes: boolean;
+      readonly includeUnscoped: boolean;
       readonly extended: boolean;
     }
   | {
@@ -64,7 +65,7 @@ export function createRewindSlashCommand<Ctx>(input: RewindSlashCommandInput): C
   return {
     name: "/rewind",
     aliases: ["/checkpoint"],
-    summary: "rewind recent conversation turns (files untouched by default) - /rewind [turns] [--conversation|--files|--both] [--dry-run]; --files/--both preview and confirm, /redo re-applies",
+    summary: "rewind recent conversation turns (files untouched by default) - /rewind [turns] [--conversation|--files|--both] [--dry-run] [--include-unscoped]; --files/--both preview and confirm, /redo re-applies",
     acceptsArgs: true,
     source: "builtin",
     match: (line) => ["/rewind", "/checkpoint"].includes(slashToken(line)),
@@ -107,7 +108,7 @@ export function createRewindSlashCommand<Ctx>(input: RewindSlashCommandInput): C
         const filePreview: RewindRestoreResult | undefined = effectiveMode === "conversation"
           ? undefined
           : store !== undefined
-            ? await store.previewRewind(parsed.count)
+            ? await store.previewRewind(parsed.count, { includeUnscoped: parsed.includeUnscoped })
             : { applied: false, dryRun: true, reason: "no-checkpoints" };
         writeOut(input.io, formatExtendedRewindReceipt({
           mode: effectiveMode,
@@ -140,7 +141,11 @@ export function createRewindSlashCommand<Ctx>(input: RewindSlashCommandInput): C
         const history = input.getHistory();
         if (!(await approveFileRestore(input, parsed, "files"))) return;
         const fileResult: RewindRestoreResult = store !== undefined
-          ? await store.restoreRewind(parsed.count, { dryRun: false, trimTurns: false })
+          ? await store.restoreRewind(parsed.count, {
+              dryRun: false,
+              trimTurns: false,
+              includeUnscoped: parsed.includeUnscoped
+            })
           : { applied: false, dryRun: false, reason: "no-checkpoints" };
         if (fileResult.applied === true) {
           await input.afterFilesRestored?.({ turns: parsed.count, mode: "files" });
@@ -159,7 +164,11 @@ export function createRewindSlashCommand<Ctx>(input: RewindSlashCommandInput): C
       // effectiveMode === "both"
       if (!(await approveFileRestore(input, parsed, "both"))) return;
       const fileResult: RewindRestoreResult = store !== undefined
-        ? await store.restoreRewind(parsed.count, { dryRun: false, trimTurns: true })
+        ? await store.restoreRewind(parsed.count, {
+            dryRun: false,
+            trimTurns: true,
+            includeUnscoped: parsed.includeUnscoped
+          })
         : { applied: false, dryRun: false, reason: "no-checkpoints" };
       if (fileResult.reason === "confinement-error" || fileResult.reason === "error") {
         const history = input.getHistory();
@@ -200,6 +209,7 @@ function parseRewindArgs(line: string, globalJson: boolean): ParsedRewindArgs {
   let json = globalJson || args.includes("--json");
   let dryRun = false;
   let yes = false;
+  let includeUnscoped = false;
   let mode: RewindMode | undefined;
   let count: number | undefined;
 
@@ -222,6 +232,10 @@ function parseRewindArgs(line: string, globalJson: boolean): ParsedRewindArgs {
     }
     if (arg === "--yes") {
       yes = true;
+      continue;
+    }
+    if (arg === "--include-unscoped") {
+      includeUnscoped = true;
       continue;
     }
     if (arg === "--conversation") {
@@ -253,7 +267,8 @@ function parseRewindArgs(line: string, globalJson: boolean): ParsedRewindArgs {
     mode,
     dryRun,
     yes,
-    extended: mode !== undefined || dryRun || yes
+    includeUnscoped,
+    extended: mode !== undefined || dryRun || yes || includeUnscoped
   };
 }
 
@@ -367,6 +382,12 @@ function formatDiffLines(diff: RewindDiffSummary, includeUnified: boolean): stri
   if (diff.preservedUntracked.length > 0) {
     lines.push(`  Preserved pre-existing untracked files (${diff.preservedUntracked.length}): ${diff.preservedUntracked.join(", ")}`);
   }
+  if (diff.notRestoredByDefault.length > 0) {
+    lines.push(
+      `  Not restored by default (unscoped changes; use --include-unscoped) (${diff.notRestoredByDefault.length}): ` +
+      diff.notRestoredByDefault.join(", ")
+    );
+  }
   if (includeUnified && diff.unifiedDiff.length > 0) {
     lines.push("", "  Diff preview:");
     for (const diffLine of diff.unifiedDiff.split("\n")) {
@@ -432,6 +453,7 @@ function formatExtendedRewindReceipt(input: ExtendedRewindReceiptInput): string 
         lines.push(...formatDiffLines(input.files.diff, false));
       } else if (input.files?.reason === "no-file-changes") {
         lines.push("  No file changes to restore in that turn range. Conversation history unchanged (--files).");
+        if (input.files.diff !== undefined) lines.push(...formatDiffLines(input.files.diff, false));
       } else {
         lines.push("  No file checkpoints available to restore. Conversation history unchanged (--files).");
       }
@@ -447,6 +469,7 @@ function formatExtendedRewindReceipt(input: ExtendedRewindReceiptInput): string 
         lines.push(...formatDiffLines(input.files.diff, false));
       } else if (input.files?.reason === "no-file-changes") {
         lines.push("  Files: no file changes recorded in that turn range.");
+        if (input.files.diff !== undefined) lines.push(...formatDiffLines(input.files.diff, false));
       } else {
         lines.push("  Files: no file checkpoints available; only conversation history was rewound.");
       }
@@ -481,7 +504,7 @@ function formatRewindArgumentError(token: string, args: string, json: boolean): 
   }
   return [
     "",
-    `  Command not run: ${token} expects at most one positive whole-number turn count and optional --conversation|--files|--both, --dry-run, --yes, --json.`,
+    `  Command not run: ${token} expects at most one positive whole-number turn count and optional --conversation|--files|--both, --dry-run, --yes, --include-unscoped, --json.`,
     args.length > 0 ? `  Extra arguments: ${args}` : "  Extra arguments: none",
     `  Try: ${token} 1, ${token} --files --dry-run, ${token} --both, or ${token} --json`,
     `  Search: /help ${token.slice(1)}`,
@@ -519,9 +542,9 @@ async function approveFileRestore(
 ): Promise<boolean> {
   const store = input.checkpointStore;
   if (store === undefined || parsed.yes) return true;
-  const preview = await store.previewRewind(parsed.count);
+  const preview = await store.previewRewind(parsed.count, { includeUnscoped: parsed.includeUnscoped });
   if (preview.diff === undefined || preview.diff.totalFilesChanged === 0) return true;
-  const command = `/rewind ${parsed.count} --${mode}`;
+  const command = `/rewind ${parsed.count} --${mode}${parsed.includeUnscoped ? " --include-unscoped" : ""}`;
   const untouched = mode === "both"
     ? "conversation and workspace files were not changed"
     : "workspace files were not changed";

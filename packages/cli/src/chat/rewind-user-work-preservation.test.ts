@@ -216,25 +216,34 @@ describe.each<WorkspaceKind>(["plain", "git"])(
       expect(harness.out()).toContain("Rewind cancelled");
     });
 
-    it("after a shell write the --both restore is previewed with the user's files listed, and /redo brings them all back", async () => {
+    it("after an unknown shell write, --both excludes unscoped changes and lists them as not restored by default", async () => {
       const harness = createHarness(createWorkspace(kind), true);
       await agentShellWrite(harness);
       userEdits(harness.dir);
 
       await harness.run("/rewind 1 --both");
 
-      // The agent's shell writes are unknown, so the restore is not scoped; the preview must say so up front.
-      expect(harness.confirms).toHaveLength(1);
-      const detail = harness.confirms[0]!.detail ?? "";
-      expect(detail).toContain("build.log");
-      expect(detail).toContain("notes.txt");
-      expect(existsSync(path.join(harness.dir, "build.log"))).toBe(false);
-
-      await harness.run("/redo");
-
+      expect(harness.confirms).toHaveLength(0);
       expect(read(harness.dir, "build.log")).toBe("built\n");
       expect(read(harness.dir, "todo.txt")).toBe("buy milk\ncall mom\n");
       expect(read(harness.dir, "notes.txt")).toBe("my notes\n");
+      expect(harness.out()).toContain("Not restored by default");
+      expect(harness.out()).toContain("build.log");
+      expect(harness.out()).toContain("todo.txt");
+      expect(harness.out()).toContain("notes.txt");
+    });
+
+    it("--include-unscoped opts into restoring unknown shell changes and user edits", async () => {
+      const harness = createHarness(createWorkspace(kind), true);
+      await agentShellWrite(harness);
+      userEdits(harness.dir);
+
+      await harness.run("/rewind 1 --files --include-unscoped --yes");
+
+      expect(existsSync(path.join(harness.dir, "build.log"))).toBe(false);
+      expect(read(harness.dir, "todo.txt")).toBe("buy milk\n");
+      expect(existsSync(path.join(harness.dir, "notes.txt"))).toBe(false);
+      expect(harness.out()).toContain("Restored workspace files");
     });
 
     it("a new agent turn invalidates the rewind redo backup so /redo cannot clobber newer work", async () => {
@@ -298,7 +307,7 @@ describe.each<WorkspaceKind>(["plain", "git"])(
       const harness = createHarness(createWorkspace(kind), true);
       await agentShellWrite(harness);
 
-      await harness.run("/rewind 1 --files");
+      await harness.run("/rewind 1 --files --include-unscoped --yes");
       expect(existsSync(path.join(harness.dir, "build.log"))).toBe(false);
 
       userEdits(harness.dir);
