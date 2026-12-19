@@ -61,7 +61,9 @@ describe("omega dev tool approvals (built CLI, real worker; function model (dete
       tool: { toolName: "write_file", callId: WRITE_CALL_ID, tag: "destructive" }
     });
     expect(waiting.tool!.inputSchema).toMatchObject({ required: ["path", "content"] });
-    expect((await dev.client.getRun(started.id)).status).toBe("running");
+    // The run index says running; the run's own read says waiting while write_file waits for a person.
+    expect((await dev.client.listRuns()).runs.find((run) => run.id === started.id)?.status).toBe("running");
+    expect((await dev.client.getRun(started.id)).status).toBe("waiting");
     expect(writes(outbox)).toEqual([]);
     const broken = await refusal(resolveInterrupt(dev.client, waiting.id, { decision: "approve", edits: { path: NOTE.file } }));
     expect(broken).toMatchObject({ status: 422, code: "invalid_tool_arguments" });

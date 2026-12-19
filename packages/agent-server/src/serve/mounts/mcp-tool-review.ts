@@ -22,9 +22,10 @@ export async function pendingInterrupts(client: StudioClient, run: StudioRunView
 
 /**
  * Modern calls stop at a live tool approval, not only when the workflow attempt ends. Studio's join returns only
- * when the run stops executing, and a run whose tool call waits for a person keeps running. So the join races a
- * watcher that starts after 250 ms; when it sees this run's pending tool interrupts it stops the join
- * (`stopJoin` aborts only the join fetch). A join that returns first wins; wait interrupts are read afterward.
+ * when the run stops executing, and a run whose tool call waits for a person keeps executing: its run index row
+ * says `running`, while GET /studio/v1/runs/{id} says `waiting`. So the join races a watcher that starts after
+ * 250 ms; when it sees this run's pending tool interrupts it stops the join (`stopJoin` aborts only the join fetch).
+ * A join that returns first wins; wait interrupts are read afterward.
  */
 export interface SettleHooks {
   /** Aborts only the in-flight /join fetch. */
@@ -35,6 +36,8 @@ export interface SettleHooks {
   fatal(error: unknown): boolean;
 }
 const WATCH_RETRIES = 5;
+// A run read shows `waiting` while one of its tool calls waits for a person (Studio's withPendingApprovalStatus).
+const WATCHED_STATUSES: ReadonlySet<string> = new Set(["queued", "running", "waiting"]);
 export async function settle(client: StudioClient, runId: string, signal: AbortSignal, invalidState: () => Error,
   hooks: SettleHooks): Promise<{ run: StudioRunView; interrupts?: StudioInterrupt[] }> {
   const local = new AbortController(), watching = AbortSignal.any([signal, local.signal]);
@@ -50,7 +53,7 @@ export async function settle(client: StudioClient, runId: string, signal: AbortS
     for (let failures = 0; ;) {
       try {
         const run = await client.getRun(runId);
-        if (watching.aborted || run?.id !== runId || (run.status !== "running" && run.status !== "queued")) return;
+        if (watching.aborted || run?.id !== runId || !WATCHED_STATUSES.has(run.status)) return;
         const interrupts = await pendingInterrupts(client, run);
         if (watching.aborted) return;
         if (interrupts?.every((row) => row.kind === "tool")) { found = { run, interrupts }; hooks.stopJoin(); return; }
