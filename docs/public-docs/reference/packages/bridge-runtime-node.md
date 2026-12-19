@@ -5,7 +5,12 @@
 
 Trusted Node adapters and explicit callables over omega-bridge/1.
 
-The npm coordinate is `@future-agi/omega-bridge-runtime-node`. This checkout has no publication receipt for it; see [Installation](../../get-started/installation.md) for installation instructions. Summaries are quoted from the source; a dash means the declaration has no doc comment yet.
+Publication receipt: `@future-agi/omega-bridge-runtime-node@1.7.0` at `https://registry.npmjs.org/` (2026-12-19T16:55:31.405Z). Summaries are quoted from the source; a dash means the declaration has no doc comment yet.
+
+```sh
+npm config set @future-agi:registry https://registry.npmjs.org/
+npm install @future-agi/omega-bridge-runtime-node@1.7.0
+```
 
 ## Entry points
 

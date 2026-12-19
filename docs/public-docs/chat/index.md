@@ -169,7 +169,7 @@ The forge embeds the descriptions of its tools with a model only when `OMEGA_SEM
 
 <details><summary>Source</summary>
 
-The flag descriptions are the chat's help text (`omega chat --help`). The launch allowlist is `packages/cli/src/chat-command/tui-routing.ts:40-82`, and the surface choice is `shouldRouteToChatTui`, `packages/cli/src/chat-command/tui-routing.ts:8-26`. Unknown flags and the `--spend-*` family are refused before startup at `packages/cli/src/chat-command.ts:504-547`. A saved backend is injected by `augmentArgsWithConfig`, `packages/cli/src/chat/config.ts:683-736`. An explicit `--backend` that disagrees with a `provider/model` wins at `packages/cli/src/chat/backend-resolution.ts:507-528`. The full-access posture is set at `packages/cli/src/chat-command.ts:720-790`. `--lean` and `--organs` are in the launch allowlist and read by `resolveChatOrganPosture`, `packages/cli/src/chat/omega-runtime.ts:339-351`. The session records directory is `chatSessionStoreV2Root`, `packages/cli/src/chat/session-store-v2.ts:68-72`. `--rsi` calls `applyGovernedChatRsiTurn` with no evaluation input (`packages/cli/src/chat-command.ts:2856-2862`), which returns the proposal unapplied, `packages/cli/src/chat/rsi-session.ts:187-197`. The wizard flags are read by `shouldOnboard`, `packages/cli/src/chat/tui/entry.tsx:545-557`, and `--workspace-server` by the full-screen workspace controller, `packages/cli/src/chat/tui/workspace-controller.ts:73-75`. `--no-forge-tools` wins at `packages/cli/src/chat/omega-runtime.ts:462-464`, and `--preaction-deny` builds a default-deny authorizer at `:465-477`.
+The flag descriptions are the chat's help text (`omega chat --help`). The launch allowlist is `packages/cli/src/chat-command/tui-routing.ts:40-82`, and the surface choice is `shouldRouteToChatTui`, `packages/cli/src/chat-command/tui-routing.ts:8-26`. Unknown flags and the `--spend-*` family are refused before startup at `packages/cli/src/chat-command.ts:504-547`. A saved backend is injected by `augmentArgsWithConfig`, `packages/cli/src/chat/config.ts:683-736`. An explicit `--backend` that disagrees with a `provider/model` wins at `packages/cli/src/chat/backend-resolution.ts:508-529`. The full-access posture is set at `packages/cli/src/chat-command.ts:720-790`. `--lean` and `--organs` are in the launch allowlist and read by `resolveChatOrganPosture`, `packages/cli/src/chat/omega-runtime.ts:339-351`. The session records directory is `chatSessionStoreV2Root`, `packages/cli/src/chat/session-store-v2.ts:68-72`. `--rsi` calls `applyGovernedChatRsiTurn` with no evaluation input (`packages/cli/src/chat-command.ts:2856-2862`), which returns the proposal unapplied, `packages/cli/src/chat/rsi-session.ts:187-197`. The wizard flags are read by `shouldOnboard`, `packages/cli/src/chat/tui/entry.tsx:545-557`, and `--workspace-server` by the full-screen workspace controller, `packages/cli/src/chat/tui/workspace-controller.ts:73-75`. `--no-forge-tools` wins at `packages/cli/src/chat/omega-runtime.ts:462-464`, and `--preaction-deny` builds a default-deny authorizer at `:465-477`.
 
 </details>
 
@@ -336,7 +336,7 @@ The shared composition: `createAlphaParityRuntimeComposition`, `packages/agent-h
 
 ## Drive it from a script
 
-`--json` prints one JSON record per output line. A submission can span input lines; [scheduled prompts](background-tasks.md#schedule-a-prompt) can add turns. Do not match records to stdin lines by position. End of input closes the session. For one turn, `omega chat --json "hello"` prints one record and exits. Without `--json`, it prints the reply and the command to continue. This helper sends single-line submissions:
+`--json` prints one JSON record per output line. A submission can span input lines; [scheduled prompts](background-tasks.md#schedule-a-prompt) can add turns. Do not match records to stdin lines by position. End of input closes the session. For one turn, `omega chat --json "hello"` prints one record and exits; with no model, it exits 1 unsent. Without `--json`, it prints the reply and how to continue. This helper sends single-line submissions:
 
 <!-- include: examples/docs/chat/ch1/drive-chat.ts#L3-L30 -->
 ```ts
@@ -370,11 +370,11 @@ export function backendArgs(live = process.env.OMEGA_LIVE_MODEL): string[] {
 }
 ```
 
-- **(1)** In a checkout the CLI is `packages/cli/dist/index.js`; run the script from the checkout's root.
+- **(1)** In a checkout the CLI is `packages/cli/dist/index.js`; run the script from its root.
 - **(2)** Slash commands work as they do when typed, and each prints one record keyed by its name: `delegate`, `taskTree`, `tasks`, `rewind`, `compact` and the rest.
 - **(3)** With no `OMEGA_LIVE_MODEL`, the helper uses the offline `echo` backend.
 
-A turn record carries `turn`, `input`, `content`, `toolCalls`, `toolResults`, `runId`, `traceId` and a `workflow` receipt that says which route answered and why, and `memoriesMasked` when the turn's memory writes masked personal data: each write's fields and kinds, not its values. Use `--json` in CI to check a repository with the agent, or to build your own front end on top of it.
+A turn record carries `turn`, `input`, `content`, `toolCalls`, `toolResults`, `runId`, `traceId` and a `workflow` receipt that says which route answered and why, and `memoriesMasked` when the turn's memory writes masked personal data: each write's fields and kinds, not its values. Use `--json` in CI to check a repository with the agent, or to build your own front end.
 
 <details><summary>Source</summary>
 

@@ -4,7 +4,7 @@
 
 This page lists what you can import: the runtime (value) exports of `@omega/sdk`, and every subpath that `@omega/core` exports. Summaries are quoted from the source. For an SDK export, the summary is the first sentence of the doc comment above its declaration, and **Declared at** cites that line. A dash means the declaration has no doc comment yet.
 
-The SDK and core libraries are published as `@future-agi/omega-sdk` (version `1.5.0`) and `@future-agi/omega-core` (version `1.5.0`). Install them in your project to import them by package name. The checkout-based examples can instead import a built file by path, such as `packages/sdk/dist/index.js`.
+The SDK and core libraries are published as `@future-agi/omega-sdk` (version `1.7.0`) and `@future-agi/omega-core` (version `1.7.0`). Install them in your project to import them by package name. The checkout-based examples can instead import a built file by path, such as `packages/sdk/dist/index.js`.
 
 To import `@omega/sdk` by package name from a built checkout in your own project, [link the SDK package](../how-to/deploy/add-dataset-rows-in-bulk.md#install-the-typescript-sdk).
 
@@ -23,8 +23,8 @@ The result names `protocol: "studio-datasets/1"` and `dataset`. `added` and `bat
 | Export | Kind | Summary | Imported from | Declared at |
 | --- | --- | --- | --- | --- |
 | `Client` | class | A LangGraph-style constructor over one existing connect client; construction sends no request. | `./remote/index.js` | `packages/sdk/src/remote/client.ts:43` |
-| `DeploymentClient` | class | An HTTP client for creating and managing project deployments through an `omega-deploy/1` control plane. | `./deployments.js` | `packages/agent-server/src/deploy/client.ts:701` |
-| `DeploymentClientError` | class | An error carrying a deployment-client failure code and optional control-plane refusal details. | `./deployments.js` | `packages/agent-server/src/deploy/client.ts:654` |
+| `DeploymentClient` | class | An HTTP client for creating and managing project deployments through an `omega-deploy/1` control plane. | `./deployments.js` | `packages/agent-server/src/deploy/client.ts:902` |
+| `DeploymentClientError` | class | An error carrying a deployment-client failure code and optional control-plane refusal details. | `./deployments.js` | `packages/agent-server/src/deploy/client.ts:855` |
 | `FleetClient` | class | Ubiquitous client for Omega Fleet across Console (/os/*), Workspace (/workspace/*), and Core Agent Server (/studio/v1/*). | `./fleet.js` | `packages/sdk/src/fleet.ts:725` |
 | `FleetClientError` | class | Typed error thrown by FleetClient on HTTP, transport, validation, or stream errors. | `./fleet.js` | `packages/sdk/src/fleet.ts:559` |
 | `HarnessSdkError` | class | A typed SDK error. The `HarnessSdkErrorCode` is stable for programmatic handling; `details` carries structured context (never secrets). | `@omega/core/harness-os-sdk` | `packages/core/src/harness-os/sdk/errors.ts:67` |

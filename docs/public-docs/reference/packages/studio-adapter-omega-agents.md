@@ -5,11 +5,11 @@
 
 Omega Agents public-handle adapter for local Studio execution and observation.
 
-Publication receipt: `@future-agi/omega-studio-adapter-omega-agents@1.5.0` at `https://registry.npmjs.org/` (2026-12-17T12:36:59.585Z). Summaries are quoted from the source; a dash means the declaration has no doc comment yet.
+Publication receipt: `@future-agi/omega-studio-adapter-omega-agents@1.7.0` at `https://registry.npmjs.org/` (2026-12-19T16:56:02.630Z). Summaries are quoted from the source; a dash means the declaration has no doc comment yet.
 
 ```sh
 npm config set @future-agi:registry https://registry.npmjs.org/
-npm install @future-agi/omega-studio-adapter-omega-agents@1.5.0
+npm install @future-agi/omega-studio-adapter-omega-agents@1.7.0
 ```
 
 ## Entry points

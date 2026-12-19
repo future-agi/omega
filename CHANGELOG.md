@@ -16,6 +16,10 @@ What changed in Omega, newest first. Releases from `v1.0.0` onward are grouped b
 
 ## Highlights
 
+### v1.7.0 (2026-12-19)
+
+- **GPU deploy sizes, signed install provenance, and runtime hardening.** Omega 1.7.0 adds GPU deployment sizes and Studio deploy refusal reasons, verifies signed release provenance for CLI installs, adds atomic one-shot permission grants, Astra DB Secure Connect Bundle support, Anthropic-native gateway routing and opt-in stream-cut retries, and fixes durable memory rollback, Windows framework checks, package-runner approval and long `omega chat` sessions. See the [Omega 1.7.0 release notes](docs/public-docs/releases/1.7.0.md).
+
 ### v1.6.0 (2026-12-18)
 
 - **npm packaging, self-updating CLI, and runtime hardening.** Omega 1.6.0 adds seven more public packages to the npm release set, lets `omega update` upgrade Homebrew and global npm installs, adds the `omega features` editor and faster chat start-up, and hardens the Postgres harness stores, dream rollback, the command approval gate and the Linux shared-tools sandbox. See the [Omega 1.6.0 release notes](docs/public-docs/releases/1.6.0.md).
@@ -97,9 +101,40 @@ omega provider catalog --json
 
 ## Unreleased
 
+## v1.7.0 (2026-12-19)
+
+A minor feature and hardening release on the `1.x` line with no breaking changes to stable exports. See the [Omega 1.7.0 release notes](docs/public-docs/releases/1.7.0.md).
+
+### Security
+
+- `npm exe <pkg>`, `npm init <pkg>` (and npm's aliases and unique prefixes of `init` and `create`), and `pnpm`, `yarn` and `bun` `create <pkg>` are rated high risk (`remote_code_execution`) and ask for approval in chat, like `npm exec <pkg>`; a bare `npm init` stays low.
+- `PermissionStore`, `InMemoryPermissionStore` and `FilePermissionStore` add `consumePerCallGrant(input)`, which validates and revokes a matching active `per-call` grant under the store lock, so concurrent processes cannot run the same one-shot grant twice.
+
+### Added
+
+- GPU deployment sizes (`gpu-t4`, `gpu-l4`, `gpu-a10g`, `gpu-a100`) and `DeploymentSizesOptions` (`includeGpu`) across the deployment APIs, SDK types and `omega deploy --size`, and signed release provenance verification for Omega CLI installs.
+- `StudioDeployEvent` has a `refusal` arm (`{ refusal: { reason, dependency?, packageManager? } }`) and `StudioDeploySnapshot` a `failureReason`. Upgrade: code that switches over `StudioDeployEvent` must handle `refusal` (and the `"gpu_unsupported"` reason).
+- DataStax Astra DB Secure Connect Bundle (`secureConnectBundle`) on `CassandraClientOptions`.
+- `OMEGA_ANTHROPIC_NATIVE=1` gateway routing over Anthropic `/v1/messages`, `LocalSandboxPolicy.extraReadOnlyPaths`, DeepSeek V4 and hybrid reasoning effort profiles, and prompt-prefix caching of the Turn-0 system prompt.
+- Runtime middleware tool-result short-circuiting, scoped spend budget ledgers, learned-skills library exports, and workflow agent step `history` and `maxToolCalls` options.
+- Structured metadata on `ModelStreamInterruptedError`, `isStreamTransportCutError`, and opt-in `resendStreamCutAfterOutput` on `ModelRetryOptions` and `RuntimeModelRetryOptions`.
+- `PostgresWorkflowRunStore` and `SqliteWorkflowRunStore` implement `appendCheckpoint` (one checkpoint row per round), and `FileOmegaDurableTaskJournalStore` takes `maxTerminalRecords`, `minTerminalRecordAgeMs` and `autoCompactDeadLines`. A run that stopped mid-flight under this version keeps its rounds in the checkpoint table, which an earlier version does not read.
+- `DreamRollbackResult.skippedRecordIds` and the dream undo snapshot hashes for selective, lock-safe dream rollback, encrypted compact dream receipts, bounded memory store queries, and single-flight gateway and Vertex AI auth.
+
+### Changed
+
+- Gemini 3.5 Flash-Lite, the default Google model of `omega chat`, has a list price on its Google and Gemini routes, so `--max-budget-usd` accepts it and `/cost` shows its turns in dollars.
+
 ### Fixed
 
 - Undoing a durable `memory_write` step that uses `consolidation` now removes or puts back only that step's record, as for a direct step. The step used to keep a snapshot of the whole memory store and restore it, which removed every record written after the step, by any tenant, and its receipt returned that snapshot with every tenant's records.
+- `omega workflow resume` refuses a resume whose remaining steps need an agent the CLI has not loaded before it claims the run, and the `Answer it:` hint names the `--spec` files a missing agent needs.
+- `omega init` writes the bundle's own path in the scaffold's `framework` script instead of a `*` glob that cmd.exe never expands, and `omega framework check` expands a glob the same way on every OS.
+- `omega memory block attach` and `detach` and the local `omega runs` commands resolve printed 8-character short ids, and `omega memory link create` checks that both ids exist.
+- `omega dev` names the TypeScript source when a project imports `./tools.js` and only `tools.ts` exists.
+- In Studio, a rerun or replay of a LangGraph (bridge) entry honours a saved "pause before" breakpoint on its first node.
+- `omega run`, `omega validate` and `omega contract` read an `omega.agent.json` or `omega.capabilities.json` saved with a UTF-8 byte order mark.
+- Everyday-use problems in long `omega chat` sessions.
 
 ### Docs
 
