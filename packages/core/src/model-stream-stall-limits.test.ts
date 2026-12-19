@@ -2,10 +2,13 @@
 import { describe, expect, it } from "vitest";
 import { modelCall } from "./model-call-deadline.js";
 import {
+  DEFAULT_LOCAL_MODEL_FIRST_BYTE_TIMEOUT_MS,
+  DEFAULT_LOCAL_MODEL_STREAM_IDLE_TIMEOUT_MS,
   DEFAULT_MODEL_FIRST_BYTE_TIMEOUT_MS,
   DEFAULT_MODEL_STREAM_IDLE_TIMEOUT_MS,
   MODEL_FIRST_BYTE_TIMEOUT_ENV,
   MODEL_STREAM_IDLE_TIMEOUT_ENV,
+  isLocalModelBaseUrl,
   isModelStreamStalledError,
   onModelStreamStallRetry,
   resolveModelStreamStallLimits
@@ -91,6 +94,20 @@ describe("stream-idle guard limits", () => {
     } finally {
       stop();
     }
+  });
+
+  it("keeps hosted defaults short and gives local routes a longer first-byte and idle window", () => {
+    expect(resolveModelStreamStallLimits()).toEqual({ firstByteMs: 60_000, idleMs: 180_000 });
+    expect(isLocalModelBaseUrl("http://127.0.0.1:1234/v1")).toBe(true);
+    expect(isLocalModelBaseUrl("https://api.openai.com/v1")).toBe(false);
+    expect(resolveModelStreamStallLimits({}, { local: true })).toEqual({
+      firstByteMs: DEFAULT_LOCAL_MODEL_FIRST_BYTE_TIMEOUT_MS,
+      idleMs: DEFAULT_LOCAL_MODEL_STREAM_IDLE_TIMEOUT_MS
+    });
+    expect(resolveModelStreamStallLimits({ firstByteTimeoutMs: 42, streamIdleTimeoutMs: 84 }, { local: true })).toEqual({
+      firstByteMs: 42,
+      idleMs: 84
+    });
   });
 
   it("defaults stream idle and first-byte stall limits to 180 s and honors env overrides including 0", () => {

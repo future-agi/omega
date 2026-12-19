@@ -487,6 +487,8 @@ export function createGatewayChatProvider(
   options?: {
     readonly maxRetries?: number | undefined;
     readonly fetch?: typeof fetch | undefined;
+    readonly firstByteTimeoutMs?: number | undefined;
+    readonly streamIdleTimeoutMs?: number | undefined;
     readonly contextWindow?: number | undefined;
   }
 ): ModelProvider {
@@ -500,6 +502,8 @@ export function createGatewayChatProvider(
   if (anthropicNative) {
     const providerId = env.OMEGA_MODEL_PROVIDER_ID?.trim() || "gateway";
     const timeoutMs =
+      options?.streamIdleTimeoutMs ??
+      options?.firstByteTimeoutMs ??
       parseOptionalPositiveTimeoutMs(env.OMEGA_MODEL_STREAM_IDLE_TIMEOUT_MS) ??
       parseOptionalPositiveTimeoutMs(env.OMEGA_MODEL_FIRST_BYTE_TIMEOUT_MS);
     const totalTimeoutMs = parseOptionalPositiveTimeoutMs(env.OMEGA_MODEL_TOTAL_TIMEOUT_MS);
@@ -513,7 +517,9 @@ export function createGatewayChatProvider(
       promptCaching: true,
       fetch: recordingFetch,
       ...(timeoutMs !== undefined ? { timeoutMs } : {}),
-      ...(totalTimeoutMs !== undefined ? { totalTimeoutMs } : {})
+      ...(totalTimeoutMs !== undefined ? { totalTimeoutMs } : {}),
+      ...(options?.firstByteTimeoutMs !== undefined ? { firstByteTimeoutMs: options.firstByteTimeoutMs } : {}),
+      ...(options?.streamIdleTimeoutMs !== undefined ? { streamIdleTimeoutMs: options.streamIdleTimeoutMs } : {})
     });
     endpointId = "messages";
   } else {
@@ -533,6 +539,8 @@ export function createGatewayChatProvider(
       apiMode,
       keepsTurnHints: true,
       fetch: recordingFetch,
+      ...(options?.firstByteTimeoutMs !== undefined ? { firstByteTimeoutMs: options.firstByteTimeoutMs } : {}),
+      ...(options?.streamIdleTimeoutMs !== undefined ? { streamIdleTimeoutMs: options.streamIdleTimeoutMs } : {}),
       ...(replayReasoningRecentTurns !== undefined ? { replayReasoningRecentTurns } : {}),
       ...(defaultMaxOutputTokens !== undefined ? { defaultMaxOutputTokens } : {})
     });
