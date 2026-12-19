@@ -1135,7 +1135,10 @@ async function runMapCommand(input: ContextSlashCommandsInput, line: string): Pr
     writeOut(input.io, formatContextArgumentError(parsed));
     return;
   }
-  const map = await buildWorkspaceMap(input.sandbox, parsed.query);
+  const map = await buildWorkspaceMap(input.sandbox, parsed.query, {
+    waitForInventory: false,
+    refresh: slashToken(line).toLowerCase() === "/map-refresh"
+  });
   writeOut(input.io, formatWorkspaceMap(map, parsed.json, contextWorkflow(input)));
 }
 
