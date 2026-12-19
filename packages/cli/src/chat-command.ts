@@ -529,16 +529,16 @@ async function runChatCommand(
   // 0 turns and exited 0 with the flag silently dropped.
   {
     const verifyTreeLaunch = parseVerifyTreeLaunchArgs(args);
-    if (verifyTreeLaunch.error !== undefined) {
-      process.stderr.write(verifyTreeLaunch.error);
+    const cvLaunch = parseContractVerifierLaunchArgs(verifyTreeLaunch.strippedArgs);
+    if (verifyTreeLaunch.error !== undefined || cvLaunch.error !== undefined) {
+      process.stderr.write(verifyTreeLaunch.error ?? cvLaunch.error!);
       return 2;
     }
-    args = verifyTreeLaunch.strippedArgs;
-    if (verifyTreeLaunch.mode !== undefined) {
-      io = {
-        ...io,
-        env: { ...(io.env ?? process.env), [CHAT_VERIFY_TREE_ENV]: verifyTreeLaunch.mode }
-      };
+    args = cvLaunch.strippedArgs;
+    if (verifyTreeLaunch.mode !== undefined || cvLaunch.setting !== undefined) {
+      io = { ...io, env: { ...(io.env ?? process.env),
+        ...(verifyTreeLaunch.mode !== undefined ? { [CHAT_VERIFY_TREE_ENV]: verifyTreeLaunch.mode } : {}),
+        ...(cvLaunch.setting !== undefined ? { [CHAT_CONTRACT_VERIFIER_ENV]: cvLaunch.setting } : {}) } };
     }
     const unknownFlags = unknownChatTuiFlags(args, io.env ?? process.env);
     if (unknownFlags.includes("--provider")) {
@@ -742,7 +742,15 @@ async function runChatCommand(
     return emitManagedStartupRefusal(launchPolicy.reason);
   }
   const managedStartup = launchPolicy.managed;
-  const operatorState = applyLaunchBrowserAutonomy(createChatOperatorState(config.terminalPreferences), args); // --browser-approve, as the full-screen terminal applies it
+  const envEffort = normalizeChatEffortMode((chatEnv.OMEGA_MODEL_EFFORT ?? "").trim());
+  const operatorState = applyLaunchBrowserAutonomy(
+    createChatOperatorState(
+      envEffort !== undefined
+        ? { ...(config.terminalPreferences ?? {}), effort: envEffort }
+        : config.terminalPreferences
+    ),
+    args
+  ); // --browser-approve, as the full-screen terminal applies it
   let activeProfileCache: PermissionProfile | undefined = launchPolicy.profile;
   if (activeProfileCache !== undefined) {
     operatorState.permissionProfile = activeProfileCache.name;
@@ -2507,10 +2515,13 @@ async function runChatCommand(
 
     let lastCallContextTokens = 0;
     let turnRuntime!: Awaited<ReturnType<typeof runChatCommandTurnRuntime>>;
+    const verifyGateSetting = oneShot ? chatVerifyGateSetting(args, config) : "off";
     const oneShotPidController = oneShot
       ? new PidBudgetController(
           resolvePidBudgetControllerOptionsFromEnv(io.env ?? process.env, {
-            autonomousExecutionAdvisory: operatorState.permissionMode === "full-access"
+            headlessAutonomous: true,
+            autonomousExecutionAdvisory: operatorState.permissionMode === "full-access",
+            ...(verifyGateSetting === "off" ? { maxFinalVerificationChecks: 0 } : {})
           })
         )
       : undefined;
@@ -2553,8 +2564,8 @@ async function runChatCommand(
           journal: { store: turnToolJournal, runId: durableTurnRunId({ sessionId: liveSessionId, turn }) },
           promptCacheKey: deriveStickyPromptCacheKey(liveSessionId),
           rawStringToolResults: true,
-          ...chatHeadlessVerifyGateOption({ oneShot, setting: chatVerifyGateSetting(args, config), workspaceRoot }),
-          ...(oneShot ? { ...(chatVerifyGateSetting(args, config) === "off" ? { preFinishCheck: false } : {}), completionAudit: true, epistemicLedger: new EpistemicLedger(), ...(oneShotPidController !== undefined ? { pidBudgetController: oneShotPidController } : {}), ...(oneShotWorkspaceTransactions !== undefined ? { workspaceTransactions: oneShotWorkspaceTransactions } : {}), ...chatHeadlessContractVerifierOption({ oneShot, setting: resolveChatContractVerifierSetting(args, io.env ?? process.env), provider: activeProvider, workspaceRoot }) } : {}), // a one-shot run's verify gate (chat/headless-verify-gate.ts) + completion audit + CLTH harness organs
+          ...chatHeadlessVerifyGateOption({ oneShot, setting: verifyGateSetting, workspaceRoot }),
+          ...(oneShot ? { ...(verifyGateSetting === "off" ? { preFinishCheck: false } : {}), completionAudit: true, epistemicLedger: new EpistemicLedger(), ...(oneShotPidController !== undefined ? { pidBudgetController: oneShotPidController } : {}), ...(oneShotWorkspaceTransactions !== undefined ? { workspaceTransactions: oneShotWorkspaceTransactions } : {}), ...chatHeadlessContractVerifierOption({ oneShot, setting: resolveChatContractVerifierSetting(args, effectiveEnv), explicitlyOff: isChatContractVerifierExplicitlyOff(args, effectiveEnv), verifyGateSetting, verifyMode: verifyTreeController.getMode(), env: effectiveEnv, provider: activeProvider, workspaceRoot }) } : {}), // a one-shot run's verify gate (chat/headless-verify-gate.ts) + completion audit + CLTH harness organs
           contextOverflowRefillFraction: CHAT_ALPHA_PARITY_COST_OPTIONS.contextOverflowRefillFraction,
           ...(CHAT_ALPHA_PARITY_COST_OPTIONS.cacheSafeOverflowTrim ? { cacheSafeOverflowTrim: true } : {}),
           signal: hooks.signal, ...(slashTurnInput === undefined && runInput.input === prompt ? { inputAuthoredByOwner: true } : {}), // the model input is the line the owner typed (no extension prompt, file context or frame added)
@@ -3357,12 +3368,13 @@ import { chatHeadlessVerifyGateOption, chatVerifyGateLaunchError, chatVerifyGate
 // Appended so no line above moves.
 import { EpistemicLedger, PidBudgetController, WorkspaceTransactionManager, createWorkspaceSnapshotTool, deriveStickyPromptCacheKey, resolvePidBudgetControllerOptionsFromEnv, type ClthFusionTelemetry, type ToolDefinition } from "@omega/core";
 import { countsAsReadOnlyTool } from "./chat/approval-tool-source.js";
-import { chatHeadlessContractVerifierOption, resolveChatContractVerifierSetting } from "./chat/headless-contract-verifier.js";
+import { CHAT_CONTRACT_VERIFIER_ENV, chatHeadlessContractVerifierOption, isChatContractVerifierExplicitlyOff, parseContractVerifierLaunchArgs, resolveChatContractVerifierSetting } from "./chat/headless-contract-verifier.js";
 import { executeClthFusionPhase2 } from "./chat/clth-fusion-runner.js";
 import { createLivingMemoryCoordinator, type CaptureTaskEpisodeResult, type LivingMemoryCoordinator } from "./chat/living-memory-bridge.js";
 import { createTrajectDbBridge, formatPriorTrajectoriesHint } from "./chat/trajectdb-bridge.js";
 import { CHAT_TRACE_SINK_MAX_EVENTS } from "./chat/turn-trace-sink.js";
 import { ownField } from "./own-fields.js";
+import { normalizeChatEffortMode } from "./chat/operator-effort.js";
 import {
   CHAT_VERIFY_TREE_ENV,
   createVerifyTreeController,

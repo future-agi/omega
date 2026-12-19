@@ -71,7 +71,7 @@ scope leak. One predicate, two callers."
 
 <details><summary>Source</summary>
 
-`admittedMemoryRecords`: `packages/memory/src/stores/memory.ts:11758`.
+`admittedMemoryRecords`: `packages/memory/src/stores/memory.ts:11729`.
 
 </details>
 

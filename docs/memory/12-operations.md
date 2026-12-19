@@ -172,7 +172,7 @@ so it stops being a surprise.
 
 <details><summary>Source</summary>
 
-`omega chat` builds a `FileMemoryStore`: `packages/cli/src/chat-command.ts:1058-1077`.
+`omega chat` builds a `FileMemoryStore`: `packages/cli/src/chat-command.ts:1066-1085`.
 
 </details>
 
@@ -1055,7 +1055,7 @@ pass is the floor under all four columns.
 
 <details><summary>Source</summary>
 
-`admittedMemoryRecords`: `packages/memory/src/stores/memory.ts:11758`.
+`admittedMemoryRecords`: `packages/memory/src/stores/memory.ts:11729`.
 
 File store admission and pool: `packages/memory/src/stores/memory.ts:4183-4184`; scoring loop: `packages/memory/src/stores/memory.ts:11875-11878`; the limit and the pool: `packages/memory/src/stores/recall-pool.ts:6`, `packages/memory/src/stores/recall-pool.ts:100-102`.
 
@@ -1110,7 +1110,7 @@ a fixed heap footprint or a universal record-count limit.
 <details><summary>Source</summary>
 
 - Default dimension: `DEFAULT_VERTEX_EMBEDDING_DIM`, `packages/core/src/vertex-embedder.ts:72`; configurable selection: `packages/core/src/vertex-embedder.ts:198-204`.
-- Declared file-store cache: `embeddingIndex`, `packages/memory/src/stores/memory.ts:4085-4087`. This is shape evidence, not an exact heap measurement.
+- Declared file-store cache: `embeddingIndex`, `packages/memory/src/stores/memory.ts:4056-4058`. This is shape evidence, not an exact heap measurement.
 
 </details>
 
@@ -1143,8 +1143,8 @@ embedding cache is the `.vectors.jsonl` sidecar ("What to actually copy", above)
 
 <details><summary>Source</summary>
 
-- In-memory store `embeddingIndex`: `packages/memory/src/stores/memory.ts:3328-3330`.
-- File store `embeddingIndex`: `packages/memory/src/stores/memory.ts:4085-4087`.
+- In-memory store `embeddingIndex`: `packages/memory/src/stores/memory.ts:3299-3301`.
+- File store `embeddingIndex`: `packages/memory/src/stores/memory.ts:4056-4058`.
 - Snapshot inputs omit the embedding index: in-memory store, `packages/memory/src/stores/memory.ts:3747-3763`; file store, `packages/memory/src/stores/memory.ts:4616-4633`.
 - Persisted file fields omit the embedding index: `packages/memory/src/stores/memory.ts:4848-4858`.
 - Pgvector persisted vectors table and writes: `packages/memory/src/backends/memory-pgvector.ts:264-269`, `packages/memory/src/backends/memory-pgvector.ts:471-479`.
@@ -1265,7 +1265,7 @@ or graph option, so it has no embedding, graph or gist leg; `SqliteVectorMemoryS
 
 <details><summary>Source</summary>
 
-`SqliteMemoryStore`: `packages/core/src/sqlite.ts:270`. `open`: `packages/core/src/sqlite.ts:275-278`. `search`: `packages/core/src/sqlite.ts:267-279`. `memoryCandidateRows`: `packages/core/src/sqlite.ts:3276-3303`. `memorySearchSql`: `packages/core/src/sqlite.ts:3302-3376`. `SqliteMemoryStoreOptions`: `packages/core/src/sqlite-memory-legs.ts:19-42`. `searchSqliteMemory`: `packages/core/src/sqlite-memory-legs.ts:75-89`. `SqliteVectorMemoryStore`: `packages/memory/src/backends/memory-sqlite-vector.ts:151`.
+`SqliteMemoryStore`: `packages/core/src/sqlite.ts:242`. `open`: `packages/core/src/sqlite.ts:249-252`. `search`: `packages/core/src/sqlite.ts:289-302`. `memoryCandidateRows`: `packages/core/src/sqlite.ts:3265-3284`. `memorySearchSql`: `packages/core/src/sqlite.ts:3291-3365`. `SqliteMemoryStoreOptions`: `packages/core/src/sqlite-memory-legs.ts:19-42`. `searchSqliteMemory`: `packages/core/src/sqlite-memory-legs.ts:75-89`. `SqliteVectorMemoryStore`: `packages/memory/src/backends/memory-sqlite-vector.ts:151`.
 
 </details>
 
@@ -1332,7 +1332,7 @@ What it does **not** remove is the volume, because the volume is decided by the 
   (`SELECT json_agg(record ORDER BY seq)`). Since the L08-13 fix of 2026-10-22 it calls
   `loadAdmissible(query)` in `memory-pgvector.ts`, whose read carries the query's scopes, tenant
   ids, organization and kinds. Another tenant's rows stay in the database, and the kit's byte-identity check still passes; `ann` mode reads only candidates chosen in SQL.
-- In `exact` mode `vectorSearch` (`:295`) then selects `exact double precision[]` for **every admitted id**.
+- In `exact` mode `vectorSearch` (`:589`) then selects `exact double precision[]` for **every admitted id**.
 
 So when the rows below were measured, one `search()` moved the whole corpus and the whole
 admitted vector set, per query, whatever the transport.
@@ -1812,7 +1812,7 @@ a FRESH store recalls it: ["The user's name is Tomasz."]
 
 <details><summary>Source</summary>
 
-`omega chat` builds a `FileMemoryStore`: `packages/cli/src/chat-command.ts:1058-1077`.
+`omega chat` builds a `FileMemoryStore`: `packages/cli/src/chat-command.ts:1066-1085`.
 
 </details>
 

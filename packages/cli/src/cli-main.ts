@@ -11216,6 +11216,9 @@ export function writeStderrUnmasked(text: string): void {
   (originalStderrWrite ?? process.stderr.write).call(process.stderr, text);
 }
 
+/** The bin prints a Studio boundary refusal's refused file and admitted directories under its message (boundary-refusal-details.ts). */
+export { boundaryRefusalDetailLines } from "./boundary-refusal-details.js";
+
 let outputMaskedUntilExit = false;
 let originalStderrWrite: typeof process.stderr.write | undefined;
 

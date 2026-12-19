@@ -656,4 +656,88 @@ describe("SOTA Runtime Parity Fixes", () => {
     expect(seenSystemZero).toHaveLength(2);
     expect(seenSystemZero[0]).toBe(seenSystemZero[1]);
   });
+
+  it("steps down first output-truncation recovery from configured high effort to medium", async () => {
+    const requests: ModelRequest[] = [];
+    let reqIdx = 0;
+    const provider: ModelProvider = {
+      id: "trunc-effort-stepdown",
+      supports: ["text"],
+      async generate(req: ModelRequest): Promise<ModelResponse> {
+        requests.push({ ...req, messages: [...req.messages] });
+        const idx = reqIdx++;
+        if (idx === 0) {
+          return {
+            content: "",
+            raw: { finishReason: "length" },
+            metadata: { ...THINKING_ONLY_METADATA },
+            usage: { inputTokens: 200, outputTokens: 20_000, reasoningTokens: 20_000 }
+          };
+        }
+        return { content: "Recovered cleanly." };
+      }
+    };
+    const shellTool: ToolDefinition = {
+      name: "shell",
+      description: "Run shell",
+      inputSchema: { type: "object" },
+      async execute() { return { exitCode: 0, stdout: "ok", stderr: "" }; }
+    };
+    const omega = createOmega({
+      providers: [provider],
+      tools: [shellTool],
+      maxTurns: 10
+    });
+    const out = await omega.runtime.run(
+      simpleAgent("trunc-agent", provider.id, ["shell"]),
+      { input: "Run task", sessionId: "trunc-effort-stepdown" },
+      { modelSettings: { reasoningEffort: "high" } }
+    );
+    expect(out.content).toBe("Recovered cleanly.");
+    expect(requests).toHaveLength(2);
+    expect(requests[0]!.reasoningEffort).toBe("high");
+    expect(requests[1]!.reasoningEffort).toBe("medium");
+  });
+
+  it("omits reasoningEffort on output-truncation recovery when no effort is configured", async () => {
+    const requests: ModelRequest[] = [];
+    let reqIdx = 0;
+    const provider: ModelProvider = {
+      id: "trunc-effort-unconfigured",
+      supports: ["text"],
+      async generate(req: ModelRequest): Promise<ModelResponse> {
+        requests.push({ ...req, messages: [...req.messages] });
+        const idx = reqIdx++;
+        if (idx === 0) {
+          return {
+            content: "partial text",
+            raw: { finishReason: "length" },
+            usage: { inputTokens: 200, outputTokens: 1_000 }
+          };
+        }
+        return { content: "Recovered cleanly without injected effort." };
+      }
+    };
+    const shellTool: ToolDefinition = {
+      name: "shell",
+      description: "Run shell",
+      inputSchema: { type: "object" },
+      async execute() { return { exitCode: 0, stdout: "ok", stderr: "" }; }
+    };
+    const omega = createOmega({
+      providers: [provider],
+      tools: [shellTool],
+      maxTurns: 10
+    });
+    const out = await omega.runtime.run(
+      simpleAgent("trunc-unconfigured-agent", provider.id, ["shell"]),
+      { input: "Run task", sessionId: "trunc-effort-unconfigured" }
+    );
+    expect(out.content).toBe("Recovered cleanly without injected effort.");
+    expect(requests).toHaveLength(2);
+    expect(requests[0]!.reasoningEffort).toBeUndefined();
+    expect(requests[1]!.reasoningEffort).toBeUndefined();
+    expect(Object.hasOwn(requests[1]!, "reasoningEffort")).toBe(false);
+  });
+
 });

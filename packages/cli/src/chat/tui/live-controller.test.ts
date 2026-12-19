@@ -51,7 +51,7 @@ import type { ChatTuiController, TuiApprovalRequest, TuiEventHandlers, TuiMessag
 import type { RunningProcess } from "../process-registry.js";
 import type { SocietyTree } from "../../society/contract.js";
 import { applyTuiEvent, initialTuiState, type TuiEvent } from "./state.js";
-import { persistTranscript } from "../session-controls.js";
+import { CHAT_TRANSCRIPT_METADATA_KEY, persistTranscript } from "../session-controls.js";
 import { OmegaConnectStore } from "../../connect/store.js";
 import { RedactedSecret } from "../../connect/redacted-secret.js";
 import { ALPHA_PARITY_COMPLETION_INSTRUCTIONS } from "@omega/agent-harness/agent";
@@ -12213,6 +12213,51 @@ describe("live TUI controller — resume (Phase H: turns persist + restore; brai
     expect(text, "expected the prior question to be restored").toContain("what color is the sky?");
     expect(text, "expected the prior answer to be restored").toContain("the sky is teal today");
   }, 30000);
+
+  it("keeps the durable transcript complete across a long resume and the next turn", async () => {
+    const store = new InMemoryDurableRunStore();
+    const sid = "resume-long-transcript";
+    const mk = () => createLiveTuiController({
+      io: { provider: new FixtureProvider("fixed reply"), memory: new InMemoryMemoryStore(), sessionStore: store, workspace: process.cwd() },
+      args: ["--model", "fixture", "--session", sid, "--brain-dir", brainDir],
+      workspaceRoot: process.cwd()
+    });
+
+    const a = collector();
+    const ctrlA = mk();
+    await ctrlA.start(a.handlers);
+    for (let index = 0; index < 34; index += 1) {
+      const before = settledTurnCount(a.status);
+      ctrlA.submit(`long-session question ${index}`);
+      await vi.waitFor(() => expect(settledTurnCount(a.status)).toBe(before + 1), { timeout: 8_000 });
+    }
+
+    await vi.waitFor(async () => {
+      const records = await store.list();
+      const record = records.find((candidate) => Array.isArray(candidate.metadata?.[CHAT_TRANSCRIPT_METADATA_KEY]));
+      const transcript = record?.metadata?.[CHAT_TRANSCRIPT_METADATA_KEY];
+      expect(Array.isArray(transcript) ? transcript : []).toHaveLength(68);
+      expect(JSON.stringify(transcript)).toContain("long-session question 0");
+    }, { timeout: 8_000 });
+    ctrlA.stop();
+
+    const b = collector();
+    const ctrlB = mk();
+    await ctrlB.start(b.handlers);
+    const resumed = await ctrlB.loadSessionTranscript!(sid);
+    expect(resumed.map((message) => message.text).join("\n")).toContain("long-session question 0");
+
+    ctrlB.submit("long-session follow-up");
+    await vi.waitFor(() => expect(settledTurnCount(b.status)).toBe(1), { timeout: 8_000 });
+    await vi.waitFor(async () => {
+      const records = await store.list();
+      const record = records.find((candidate) => candidate.id === sid || Array.isArray(candidate.metadata?.[CHAT_TRANSCRIPT_METADATA_KEY]));
+      const transcript = record?.metadata?.[CHAT_TRANSCRIPT_METADATA_KEY];
+      expect(Array.isArray(transcript) ? transcript : []).toHaveLength(70);
+      expect(JSON.stringify(transcript)).toContain("long-session question 0");
+    }, { timeout: 8_000 });
+    ctrlB.stop();
+  }, 120_000);
 
   it("a resumed session repaints the conversation, not the controller's steering rows", async () => {
     // Guard instructions are pushed into history as role:"user" and persisted; a resume used to

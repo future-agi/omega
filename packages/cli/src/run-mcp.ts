@@ -485,12 +485,14 @@ export function createRunMcpApprovalHandler(options: {
     context: RuntimeContext,
     requiredRequestId?: string
   ): Promise<ToolApprovalDecision | undefined> => {
+    const userId = Object.hasOwn(context, "userId") ? context.userId : undefined;
+    const workspaceId = Object.hasOwn(context, "workspaceId") ? context.workspaceId : undefined;
     const consumed = await store.consumePerCallGrant({
       toolName: approval.toolName,
       agentId: context.agent.id,
       arguments: approval.arguments,
-      ...(context.userId !== undefined ? { userId: context.userId } : {}),
-      ...(context.workspaceId !== undefined ? { workspaceId: context.workspaceId } : {}),
+      ...(userId !== undefined ? { userId } : {}),
+      ...(workspaceId !== undefined ? { workspaceId } : {}),
       reason: "Consumed by omega run CLI approval.",
       match: (grant, reqRecord) => {
         if (requiredRequestId !== undefined) return grant.requestId === requiredRequestId;
@@ -499,6 +501,7 @@ export function createRunMcpApprovalHandler(options: {
       }
     });
     if (consumed === undefined) return undefined;
+    const approvedArguments = Object.hasOwn(consumed, "approvedArguments") ? consumed.approvedArguments : undefined;
     return {
       approved: true,
       reason: "Approved via queued CLI permission grant.",
@@ -508,7 +511,7 @@ export function createRunMcpApprovalHandler(options: {
         permissionRequestId: consumed.requestId,
         duration: consumed.duration
       },
-      ...(consumed.approvedArguments !== undefined ? { arguments: consumed.approvedArguments } : {})
+      ...(approvedArguments !== undefined ? { arguments: approvedArguments } : {})
     };
   };
 

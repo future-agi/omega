@@ -15,8 +15,8 @@ import type {
   AdmittedLocation, AdmittedRoots, BootstrapPacket, BoundaryCode, CanonicalPath, Limits, Phase, SourceFormat, VerifiedSource
 } from "./contracts.js";
 
-function fail(code: BoundaryCode, message: string): never {
-  throw new StudioBoundaryRefusal(code, "unbound", "bootstrap", message);
+function fail(code: BoundaryCode, message: string, details?: Readonly<Record<string, string>>): never {
+  throw new StudioBoundaryRefusal(code, "unbound", "bootstrap", message, details);
 }
 
 // twin:begin bootstrap-packet
@@ -154,6 +154,15 @@ function canonicalDirectory(directory: string): string {
   return real;
 }
 
+/**
+ * The refused file and the admitted directories, so the refusal can be acted on. They travel as the refusal's details,
+ * never in its message: the message reaches crash telemetry, which carries no local paths.
+ */
+function outsideRootsDetails(finalPath: string, runtimeRoot: string, projectRoot: string | undefined): Readonly<Record<string, string>> {
+  return projectRoot === undefined ? { refusedFile: finalPath, installedRuntimeDir: runtimeRoot } :
+    { refusedFile: finalPath, projectRoot, installedRuntimeDir: runtimeRoot };
+}
+
 function locateIn(url: string, runtimeRoot: string, projectRoot: string | undefined): AdmittedLocation {
   if (url.startsWith("node:")) {
     if (!isBuiltin(url)) fail("POLICY_DENIED", "Only Node.js builtins are admitted under the node: scheme.");
@@ -178,7 +187,8 @@ function locateIn(url: string, runtimeRoot: string, projectRoot: string | undefi
   const rootKind: "project" | "installed-runtime" | undefined = projectRoot !== undefined && insideRoot(projectRoot, finalPath) ? "project" :
     insideRoot(runtimeRoot, finalPath) ? "installed-runtime" : undefined;
   if (rootKind === undefined) {
-    fail("POLICY_DENIED", "The module file is outside the admitted project root and the installed Omega runtime directory.");
+    fail("POLICY_DENIED", "The module file is outside the admitted project root and the installed Omega runtime directory.",
+      outsideRootsDetails(finalPath, runtimeRoot, projectRoot));
   }
   const file: AdmittedLocation = { kind: "file", canonicalFinalPath: finalPath, canonicalFileUrl: pathToFileURL(finalPath).href, rootKind };
   return Object.freeze(file);

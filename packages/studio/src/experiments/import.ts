@@ -14,6 +14,7 @@ import {
   type StudioDatasetScope,
 } from "../datasets/scope.js";
 import type { StudioServerState } from "../routes/route.js";
+import { regExpTest } from "../own-fields.js";
 import { publicExperiment, studioExperiments, type StoredStudioExperiment } from "./store.js";
 
 const EXPERIMENT_ID_RE = /^[A-Za-z0-9_-]{1,128}$/;
@@ -77,7 +78,7 @@ export function importLocalStudioExperiment(
   const dataset = parseStudioDatasetName(datasetRaw, "dataset");
 
   const entryRaw = own(raw, "entry");
-  if (typeof entryRaw !== "string" || !STUDIO_ENTRY_ID_PATTERN.test(entryRaw)) {
+  if (typeof entryRaw !== "string" || !regExpTest(STUDIO_ENTRY_ID_PATTERN, entryRaw)) {
     invalid(
       "$.entry",
       "entry must be an entry id: 1 to 64 letters, digits, '.', '_' or '-', starting with a letter or digit.",
@@ -117,7 +118,7 @@ export function importLocalStudioExperiment(
   const goal = goalRaw.trim();
 
   const idRaw = own(raw, "id") ?? own(outcomeRaw, "id");
-  if (typeof idRaw !== "string" || !EXPERIMENT_ID_RE.test(idRaw)) {
+  if (typeof idRaw !== "string" || !regExpTest(EXPERIMENT_ID_RE, idRaw)) {
     invalid("$.id", "Experiment id must be 1 to 128 letters, digits, _ or -.", 400);
   }
   const id = idRaw;

@@ -4419,7 +4419,7 @@ export function gatewayModel(options: OmegaGatewayModelOptions = {}): ModelProvi
     return wrapDefaultSdkModelRetry(adaptive, retry, configuredEnv);
   }
   const provider = new ChatCompletionsCompatibleProvider({
-    ...providerOptions,
+    ...resolveGatewayToolResultImageBridgeOptions(providerOptions, configuredEnv, resolvedModel),
     id: resolvedId,
     model: resolvedModel,
     baseUrl: resolvedBaseUrl,
@@ -9341,4 +9341,10 @@ function carryDefaultRetryTelemetry(provider: ModelProvider, wrapped: ModelProvi
   modelServerEndpoints.set(wrapped, modelServerEndpoints.get(provider));
   carryAppliedDefaultsReader(provider, wrapped);
   return wrapped;
+}
+
+import { gatewayRouteReadsImages } from "./model-registry/transport-flags.js";
+function resolveGatewayToolResultImageBridgeOptions(providerOptions: Record<string, unknown>, configuredEnv: Record<string, string | undefined>, resolvedModel: string): Record<string, unknown> {
+  if (providerOptions.toolResultImageBridge !== undefined || configuredEnv.OMEGA_TOOL_RESULT_IMAGES === "off" || !gatewayRouteReadsImages(resolvedModel)) return providerOptions;
+  return { ...providerOptions, toolResultImageBridge: "user-message" as const };
 }

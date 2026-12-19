@@ -133,18 +133,23 @@ export const BOUNDARY_CODES: readonly BoundaryCode[] = Object.freeze([
 ] as const);
 export const SOURCE_FORMATS: readonly SourceFormat[] = Object.freeze(["module", "commonjs", "module-typescript", "commonjs-typescript"] as const);
 
-/** A typed boundary refusal. It names a code and a phase; it never carries env values, keys or source bytes. */
+/**
+ * A typed boundary refusal. It names a code and a phase; it never carries env values, keys or source bytes. Local paths it
+ * names (a refused file, the admitted directories) are in `details`, never in the message, which reaches crash telemetry.
+ */
 export class StudioBoundaryRefusal extends Error implements BoundaryFailure {
   override readonly name: string = "StudioBoundaryRefusal";
   readonly kind: "StudioBoundaryRefusal" = "StudioBoundaryRefusal";
   readonly code: BoundaryCode;
   readonly generationId: GenerationId;
   readonly phase: Phase;
-  constructor(code: BoundaryCode, generationId: GenerationId, phase: Phase, message: string) {
+  declare readonly details?: Readonly<Record<string, string>>;
+  constructor(code: BoundaryCode, generationId: GenerationId, phase: Phase, message: string, details?: Readonly<Record<string, string>>) {
     super(message);
     this.code = code;
     this.generationId = generationId;
     this.phase = phase;
+    if (details !== undefined) Object.defineProperty(this, "details", { value: details, enumerable: true });
   }
 }
 

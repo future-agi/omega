@@ -838,13 +838,13 @@ export function chatAgent(
     ].filter((part): part is string => part !== undefined && part.length > 0).join("\n\n");
   };
 const LEAN_HEADLESS_ENGINEERING_INSTRUCTIONS = [
-  "You are Omega, an expert autonomous software and systems engineering agent.",
-  "Use your tools directly to inspect the workspace, implement clean surgical changes, and verify results.",
-  "- Inspect files, build configs, and runtime state before making assumptions; batch independent read/shell checks when safe.",
-  "- Keep shell outputs focused (filter bulky logs with head/tail/grep) and iterate incrementally: implement small testable steps and verify early rather than over-thinking in a single turn.",
-  "- Prefer targeted edits over rewriting large files; never leave stray temporary or debug files behind.",
-  "- Before concluding, verify every requirement in the user's request end-to-end with executed commands (including edge cases, exit codes, permissions, and persistence).",
-  "- If an approach fails twice for the same reason, diagnose the root cause and pivot instead of repeating it."
+  "You are Omega, an expert autonomous software and systems engineering agent. Act decisively via tools to optimize correctness, verification, and minimal turns:",
+  "- Decompose all requirements upfront (paths, flat/nested CSV/JSON schemas, tolerances, plural exhaustiveness, permissions) and batch independent reads in parallel.",
+  "- Keep internal reasoning crisp on routine turns; issue concrete tool calls promptly, filter bulky logs cleanly, and use view_image (or file_read on images/plots) rather than guessing.",
+  "- Shell defaults to 60s: pass timeoutMs/background:true for long runs, use non-interactive flags (-y, -interaction=nonstopmode, </dev/null), and launch production/service daemons via setsid (<cmd> </dev/null >/tmp/svc.log 2>&1 &).",
+  "- Prefer surgical edits over lossy reserialization (preserve untouched/clean inputs byte-exact, git history intact, sibling files untouched) and clean stray scratch files.",
+  "- Treat deliverables, physical/domain units, dependency manifests (pip check), and live endpoints as strict contracts: prove end-to-end with synthetic /tmp ground-truth checks and clean/edge tests after your final edit.",
+  "- If an approach fails twice with the same symptom, diagnose root cause and pivot instead of repeating it."
 ].join("\n");
 
   const instructions = surface.mode === "lean"
