@@ -4,6 +4,7 @@ import path from "node:path";
 import type { ModelRequest } from "@omega/core";
 import { markTestFetch } from "@omega/core/testing";
 import { vertexCredentialPresent } from "./vertex-backend.js";
+import { resolveBackendProvider } from "../backend-provider.js";
 import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 import * as modelsDev from "../connect/models-dev.js";
 import {
@@ -573,6 +574,35 @@ describe("unknown-model copy helpers", () => {
     expect(text).toContain("openrouter");
     expect(text).toContain("/model");
     expect(text).toContain("omega models");
+  });
+});
+
+describe("--backend bedrock", () => {
+  it("resolves a Bedrock model in chat and the line-mode backend resolver", async () => {
+    const model = "amazon.nova-lite-v1:0";
+    const args = ["--backend", "bedrock", "--model", model];
+    const env = {
+      OMEGA_HOME: EMPTY_OMEGA_HOME,
+      AWS_ACCESS_KEY_ID: "AKIDEXAMPLE",
+      AWS_SECRET_ACCESS_KEY: "wJalrXUtnFEMI/K7MDENG+bPxRfiCYEXAMPLEKEY",
+      AWS_REGION: "us-east-1",
+      OMEGA_MODEL_RETRY: "off"
+    } as NodeJS.ProcessEnv;
+    const fakeFetch = markTestFetch(async () => {
+      throw new Error("Bedrock fake should not be called during resolution");
+    });
+
+    const chat = await resolveChatBackend({ env, fetch: fakeFetch }, args);
+    expect(chat.ok, chat.ok ? undefined : chat.message).toBe(true);
+    if (!chat.ok) return;
+    expect(chat.provider.id).toBe(`bedrock:${model}`);
+    expect(chat.model).toBe(model);
+
+    const line = await resolveBackendProvider(args, env);
+    expect(line.ok, line.ok ? undefined : line.message).toBe(true);
+    if (!line.ok) return;
+    expect(line.provider.id).toBe(`bedrock:${model}`);
+    expect(line.model).toBe(model);
   });
 });
 

@@ -278,6 +278,7 @@ describe("lead ruling 309 (1): an interactive or piped omega chat with an unknow
     }));
     const { chatUnknownBackendText } = await import("./chat-command/unknown-backend-refusal.js");
     expect(chatUnknownBackendText(["--backend", "team-llm"], { env: process.env, workspace: home })).toBeUndefined();
+    expect(chatUnknownBackendText(["--backend", "bedrock", "--model", "amazon.nova-lite-v1:0"], { env: process.env, workspace: home })).toBeUndefined();
     expect(chatUnknownBackendText(["--backend", "opneai"], { env: process.env, workspace: home, oneShot: true })).toBeUndefined();
     const oneShot = await omega(["chat", "--backend", "opneai", "say hi"]);
     expect([oneShot.exit, oneShot.network]).toEqual([2, []]);

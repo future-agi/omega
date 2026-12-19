@@ -495,6 +495,29 @@ export async function resolveChatBackend(
     return { ok: true, provider: new EchoModelProvider() };
   }
 
+  if (backendId === "bedrock") {
+    if (requestedModel === undefined || requestedModel.length === 0) {
+      return {
+        ok: false,
+        message: `unknown custom provider: ${backendId}. If it is a vendor Omega routes natively (cohere, bedrock, azure, ...), also pass --model <id>.`
+      };
+    }
+    try {
+      const env = io.env ?? process.env;
+      return {
+        ok: true,
+        provider: createProviderFromModel(`bedrock:${requestedModel}`, {
+          env,
+          ...(io.fetch !== undefined ? { fetch: io.fetch } : {}),
+          totalTimeoutMs: clientModelTotalTimeoutMs(undefined, env)
+        }),
+        model: requestedModel
+      };
+    } catch (error) {
+      return { ok: false, message: error instanceof Error ? error.message : String(error) };
+    }
+  }
+
   const custom = await resolveCustomProviderBackend({
     vendor: backendId,
     ...(requestedModel !== undefined ? { model: requestedModel } : {}),
