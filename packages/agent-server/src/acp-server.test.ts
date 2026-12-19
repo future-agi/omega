@@ -1,10 +1,18 @@
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { PassThrough } from "node:stream";
 import { afterEach, describe, expect, it } from "vitest";
+import type { ModelProvider, ModelRequest } from "@omega/core";
 import {
   ACP_ERROR_CODES,
   ACP_PROTOCOL_VERSION,
+  ACP_READ_ONLY_WORKSPACE_TOOL_NAMES,
   AcpServer,
-  type AcpAgentBackend
+  createOmegaAcpBackend,
+  type AcpAgentBackend,
+  type AcpSessionRecord,
+  type AcpSessionUpdate
 } from "./acp-server.js";
 
 interface RpcMessage {
@@ -330,5 +338,151 @@ describe("ACP Server (JSON-RPC 2.0 over stdio)", () => {
     h.send({ jsonrpc: "2.0", id: "bye", method: "shutdown" });
     const bye = await h.waitFor((msgs) => msgs.find((m) => m.id === "bye"));
     expect(bye.result).toBeNull();
+  });
+
+  it("offers only the governed read-only workspace tools", async () => {
+    const root = mkdtempSync(path.join(os.tmpdir(), "omega-acp-tools-"));
+    try {
+      const requests: ModelRequest[] = [];
+      const provider: ModelProvider = {
+        id: "acp-fixture-model",
+        supports: ["text"],
+        async generate(request) {
+          requests.push(request);
+          return { content: "Workspace inspected." };
+        }
+      };
+      const updates: AcpSessionUpdate[] = [];
+      const backend = createOmegaAcpBackend({ provider });
+      const session: AcpSessionRecord = {
+        sessionId: "acp-tools",
+        cwd: root,
+        mode: "read-only",
+        mcpServers: [],
+        history: [],
+        createdAt: new Date().toISOString()
+      };
+
+      const result = await backend.runPrompt({
+        session,
+        prompt: [{ type: "text", text: "Inspect this workspace." }],
+        signal: new AbortController().signal,
+        emitUpdate: (update) => updates.push(update),
+        requestPermission: async () => ({ outcome: "cancelled" })
+      });
+
+      const offered = requests[0]?.tools.map((tool) => tool.name);
+      expect(offered).toEqual([...ACP_READ_ONLY_WORKSPACE_TOOL_NAMES]);
+      expect(offered).not.toContain("file_write");
+      expect(offered).not.toContain("file_delete");
+      expect(offered).not.toContain("shell");
+      expect(offered).not.toContain("terminal_exec");
+      expect(updates.some((update) => update.sessionUpdate === "tool_call")).toBe(false);
+      expect(updates.some((update) => update.sessionUpdate === "tool_call_update")).toBe(false);
+      expect(result.stopReason).toBe("end_turn");
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("executes a read tool and maps the result to ACP tool updates", async () => {
+    const root = mkdtempSync(path.join(os.tmpdir(), "omega-acp-read-"));
+    try {
+      writeFileSync(path.join(root, "note.txt"), "ACP fixture content");
+      const requests: ModelRequest[] = [];
+      const provider: ModelProvider = {
+        id: "acp-fixture-model",
+        supports: ["text"],
+        async generate(request) {
+          requests.push(request);
+          if (request.messages.some((message) => message.role === "tool")) {
+            return { content: "The fixture says ACP fixture content." };
+          }
+          return {
+            content: "",
+            toolCalls: [{ id: "read-1", name: "file_read", arguments: { path: "note.txt" } }]
+          };
+        }
+      };
+      const updates: AcpSessionUpdate[] = [];
+      const backend = createOmegaAcpBackend({ provider });
+      const session: AcpSessionRecord = {
+        sessionId: "acp-read",
+        cwd: root,
+        mode: "read-only",
+        mcpServers: [],
+        history: [],
+        createdAt: new Date().toISOString()
+      };
+
+      const result = await backend.runPrompt({
+        session,
+        prompt: [{ type: "text", text: "Read note.txt." }],
+        signal: new AbortController().signal,
+        emitUpdate: (update) => updates.push(update),
+        requestPermission: async () => ({ outcome: "cancelled" })
+      });
+
+      const call = updates.find(
+        (update): update is Extract<AcpSessionUpdate, { sessionUpdate: "tool_call" }> => update.sessionUpdate === "tool_call"
+      );
+      const completed = updates.find(
+        (update): update is Extract<AcpSessionUpdate, { sessionUpdate: "tool_call_update" }> =>
+          update.sessionUpdate === "tool_call_update" && update.status === "completed"
+      );
+      expect(call?.toolCallId).toBe("read-1");
+      expect(call?.kind).toBe("read");
+      expect(completed?.content?.[0]).toMatchObject({ type: "content" });
+      expect(JSON.stringify(completed?.content)).toContain("ACP fixture content");
+      expect(requests[1]?.messages.some((message) => message.role === "tool" && message.toolCallId === "read-1")).toBe(true);
+      expect(result.stopReason).toBe("end_turn");
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("refuses mutating and execute tool calls instead of running them", async () => {
+    const root = mkdtempSync(path.join(os.tmpdir(), "omega-acp-refuse-"));
+    try {
+      const requests: ModelRequest[] = [];
+      const provider: ModelProvider = {
+        id: "acp-fixture-model",
+        supports: ["text"],
+        async generate(request) {
+          requests.push(request);
+          if (request.messages.some((message) => message.role === "tool")) return { content: "No mutation was performed." };
+          return { content: "", toolCalls: [{ id: "shell-1", name: "shell", arguments: { command: "touch forbidden" } }] };
+        }
+      };
+      const updates: AcpSessionUpdate[] = [];
+      const backend = createOmegaAcpBackend({ provider });
+      const session: AcpSessionRecord = {
+        sessionId: "acp-refuse",
+        cwd: root,
+        mode: "read-only",
+        mcpServers: [],
+        history: [],
+        createdAt: new Date().toISOString()
+      };
+
+      await backend.runPrompt({
+        session,
+        prompt: [{ type: "text", text: "Run a command." }],
+        signal: new AbortController().signal,
+        emitUpdate: (update) => updates.push(update),
+        requestPermission: async () => ({ outcome: "cancelled" })
+      });
+
+      const failed = updates.find(
+        (update): update is Extract<AcpSessionUpdate, { sessionUpdate: "tool_call_update" }> =>
+          update.sessionUpdate === "tool_call_update" && update.status === "failed"
+      );
+      expect(failed?.toolCallId).toBe("shell-1");
+      expect(JSON.stringify(failed?.content)).toContain("does not expose 'shell'");
+      expect(requests[0]?.tools.map((tool) => tool.name)).not.toContain("shell");
+      expect(requests[1]?.messages.find((message) => message.role === "tool")?.content).toContain("Mutating and execute tools are unavailable");
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 });

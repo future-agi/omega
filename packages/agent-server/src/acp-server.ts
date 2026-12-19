@@ -22,12 +22,21 @@ import { Readable, Writable } from "node:stream";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import {
   ChatCompletionsCompatibleProvider,
+  createBaselineBashTools,
+  createCorePersonalTools,
+  LocalSandbox,
   createProviderFromModel,
+  ToolRegistry,
   type AgentSpec,
   type ContentPart,
+  type JsonObject,
   type Message,
   type ModelProvider,
-  type ModelRequest
+  type ModelRequest,
+  type ModelResponse,
+  type ToolCall,
+  type ToolExecutionContext,
+  type ToolResult
 } from "@omega/core";
 
 export const ACP_PROTOCOL_VERSION = 1;
@@ -242,6 +251,61 @@ export interface OmegaAcpBackendOptions {
   readonly systemPrompt?: string;
 }
 
+/**
+ * The first ACP workspace slice is deliberately read-only. Keep this list closed so a newly-added core tool is
+ * never exposed to editors until its ACP governance and event mapping are reviewed.
+ */
+export const ACP_READ_ONLY_WORKSPACE_TOOL_NAMES = ["file_list", "file_read", "grep", "find_files"] as const;
+
+const ACP_MAX_TOOL_TURNS = 8;
+
+interface AcpWorkspaceToolkit {
+  readonly sandbox: LocalSandbox;
+  readonly registry: ToolRegistry;
+  readonly schemas: ReturnType<ToolRegistry["schemas"]>;
+}
+
+function createAcpWorkspaceToolkit(cwd: string): AcpWorkspaceToolkit {
+  const sandbox = new LocalSandbox({ mode: "local", root: realpathSync(cwd), network: "none" });
+  const personalTools = createCorePersonalTools();
+  const searchTools = createBaselineBashTools({ cwd: ".", allowNetwork: false });
+  const available = new Map([...personalTools, ...searchTools].map((tool) => [tool.name, tool]));
+  const selected = ACP_READ_ONLY_WORKSPACE_TOOL_NAMES.map((name) => {
+    const tool = available.get(name);
+    if (tool === undefined || tool.annotations?.readOnly !== true || tool.mutating === true) {
+      throw new Error(`ACP read-only workspace tool is not governed as read-only: ${name}`);
+    }
+    return tool;
+  });
+  const registry = new ToolRegistry({ validateInput: true });
+  for (const tool of selected) registry.register(tool);
+  return { sandbox, registry, schemas: registry.schemas([...ACP_READ_ONLY_WORKSPACE_TOOL_NAMES]) };
+}
+
+function acpToolKind(name: string): "read" | "edit" | "delete" | "execute" | "search" | "think" | "other" {
+  if (name === "file_read") return "read";
+  if (name === "file_list" || name === "grep" || name === "find_files") return "search";
+  return "other";
+}
+
+function acpToolLocations(input: JsonObject): readonly AcpToolLocation[] | undefined {
+  const rawPath = input["path"];
+  return typeof rawPath === "string" && rawPath.length > 0 ? [{ path: rawPath }] : undefined;
+}
+
+function serializeAcpToolResult(result: ToolResult): string {
+  const value = result.ok ? result.content : { error: result.error ?? "Tool call failed." };
+  return typeof value === "string" ? value : JSON.stringify(value);
+}
+
+function acpToolUpdateContent(result: ToolResult): readonly AcpToolCallContent[] {
+  return [{ type: "content", content: { type: "text", text: serializeAcpToolResult(result) } }];
+}
+
+function safeToolResult(call: ToolCall, error: string): ToolResult {
+  return { id: call.id, name: call.name, ok: false, content: null, error };
+}
+
 interface StoredConnectCred {
   readonly apiKey?: string;
   readonly accessToken?: string;
@@ -409,126 +473,202 @@ function contentToText(content: string | readonly ContentPart[] | undefined): st
  * Streams real assistant text and thought/reasoning deltas back over `session/update`,
  * preserves multi-turn session history, and honors `AbortSignal` cancellation.
  */
+async function runAcpModelTurn(
+  provider: ModelProvider,
+  request: ModelRequest,
+  ctx: AcpPromptContext
+): Promise<ModelResponse | undefined> {
+  if (typeof provider.stream !== "function") {
+    const response = await provider.generate(request);
+    if (ctx.signal.aborted) return undefined;
+    const text = contentToText(response.content);
+    if (text.length > 0) {
+      ctx.emitUpdate({
+        sessionUpdate: "agent_message_chunk",
+        content: { type: "text", text }
+      });
+    }
+    return response;
+  }
+
+  let response: ModelResponse | undefined;
+  let sawAnyText = false;
+  const streamedToolCalls: ToolCall[] = [];
+  for await (const event of provider.stream(request)) {
+    if (ctx.signal.aborted) return undefined;
+    if (event.kind === "model.stream.delta") {
+      const deltaText = contentToText(event.content);
+      if (deltaText.length > 0) {
+        sawAnyText = true;
+        ctx.emitUpdate({
+          sessionUpdate: "agent_message_chunk",
+          content: { type: "text", text: deltaText }
+        });
+      }
+    } else if (event.kind === "model.stream.reasoning") {
+      const reasonText = contentToText(event.content);
+      if (reasonText.length > 0) {
+        ctx.emitUpdate({
+          sessionUpdate: "agent_thought_chunk",
+          content: { type: "text", text: reasonText }
+        });
+      }
+    } else if (event.kind === "model.stream.tool_call" && event.toolCall) {
+      streamedToolCalls.push(event.toolCall);
+    } else if (event.kind === "model.stream.failed") {
+      throw new Error(event.error ?? "ACP model stream failed");
+    } else if (event.kind === "model.stream.completed" && event.response) {
+      response = event.response;
+    }
+  }
+
+  if (response === undefined) throw new Error("ACP model stream completed without a response");
+  if (!sawAnyText) {
+    const fallbackText = contentToText(response.content);
+    if (fallbackText.length > 0) {
+      ctx.emitUpdate({
+        sessionUpdate: "agent_message_chunk",
+        content: { type: "text", text: fallbackText }
+      });
+    }
+  }
+  return response.toolCalls === undefined && streamedToolCalls.length > 0
+    ? { ...response, toolCalls: streamedToolCalls }
+    : response;
+}
+
+type AcpUsageAccumulator = { inputTokens?: number; outputTokens?: number };
+
+function addUsage(current: AcpUsageAccumulator, usage: ModelResponse["usage"]): void {
+  if (usage?.inputTokens !== undefined) current.inputTokens = (current.inputTokens ?? 0) + usage.inputTokens;
+  if (usage?.outputTokens !== undefined) current.outputTokens = (current.outputTokens ?? 0) + usage.outputTokens;
+}
+
+function acpResult(stopReason: AcpStopReason, usage: AcpUsageAccumulator): AcpPromptResult {
+  const normalizedUsage = {
+    ...(usage.inputTokens !== undefined ? { inputTokens: usage.inputTokens } : {}),
+    ...(usage.outputTokens !== undefined ? { outputTokens: usage.outputTokens } : {})
+  };
+  return Object.keys(normalizedUsage).length === 0 ? { stopReason } : { stopReason, usage: normalizedUsage };
+}
+
+/**
+ * Real Omega agent ACP backend backed by a configured {@link ModelProvider}.
+ *
+ * ACP gets a deliberately closed, read-only workspace surface here. The model may inspect the workspace and search
+ * its contents, but the backend never registers a write, delete, edit, shell, network, plan, or execution tool.
+ */
 export function createOmegaAcpBackend(options: OmegaAcpBackendOptions = {}): AcpAgentBackend {
   let cachedProvider: ModelProvider | undefined = options.provider;
   const getProvider = (): ModelProvider => {
-    if (!cachedProvider) {
-      cachedProvider = resolveOmegaAcpProvider(options);
-    }
+    if (!cachedProvider) cachedProvider = resolveOmegaAcpProvider(options);
     return cachedProvider;
   };
 
   return {
     async runPrompt(ctx: AcpPromptContext): Promise<AcpPromptResult> {
-      if (ctx.signal.aborted) {
-        return { stopReason: "cancelled" };
-      }
+      if (ctx.signal.aborted) return { stopReason: "cancelled" };
 
       const provider = getProvider();
       const systemPrompt =
         options.systemPrompt ??
-        `You are Omega, an expert AI software engineering assistant operating via ACP in workspace "${ctx.session.cwd}" (mode: ${ctx.session.mode}). Provide concise, accurate, actionable responses.`;
-
+        `You are Omega, an expert AI software engineering assistant operating via ACP in workspace "${ctx.session.cwd}" (mode: ${ctx.session.mode}). ` +
+        "This ACP slice is read-only: inspect and search workspace files, but never claim to edit, delete, or execute anything.";
       const messages: Message[] = [{ role: "system", content: systemPrompt }];
-      for (const turn of ctx.session.history) {
-        messages.push({ role: turn.role, content: turn.text });
-      }
-      if (messages.length === 1) {
-        const promptText = extractPromptText(ctx.prompt);
-        messages.push({ role: "user", content: promptText });
-      }
+      for (const turn of ctx.session.history) messages.push({ role: turn.role, content: turn.text });
+      if (messages.length === 1) messages.push({ role: "user", content: extractPromptText(ctx.prompt) });
 
-      const acpAgentSpec: AgentSpec = {
-        id: "omega-acp-agent",
-        name: "Omega ACP Agent",
-        model: provider.id,
-        instructions: systemPrompt,
-        tools: [],
-        modalities: ["text"]
-      };
+      let workspace: AcpWorkspaceToolkit | undefined;
+      const usage: AcpUsageAccumulator = {};
+      try {
+        workspace = createAcpWorkspaceToolkit(ctx.session.cwd);
+        const toolNames = [...ACP_READ_ONLY_WORKSPACE_TOOL_NAMES] as string[];
+        const allowedTools = new Set<string>(toolNames);
+        const acpAgentSpec: AgentSpec = {
+          id: "omega-acp-agent",
+          name: "Omega ACP Agent",
+          model: provider.id,
+          instructions: systemPrompt,
+          tools: toolNames,
+          modalities: ["text"]
+        };
+        const toolContext: ToolExecutionContext = {
+          runId: `acp:${ctx.session.sessionId}`,
+          traceId: `acp:${ctx.session.sessionId}`,
+          agent: acpAgentSpec,
+          sessionId: ctx.session.sessionId,
+          sandbox: workspace.sandbox,
+          signal: ctx.signal,
+          remember: async () => {
+            throw new Error("ACP read-only workspace tools cannot write memory.");
+          },
+          learn: async () => undefined
+        };
 
-      const request: ModelRequest = {
-        agent: acpAgentSpec,
-        messages,
-        tools: [],
-        modalities: ["text"],
-        signal: ctx.signal
-      };
-
-      let inputTokens: number | undefined;
-      let outputTokens: number | undefined;
-
-      if (typeof provider.stream === "function") {
-        let sawAnyText = false;
-        for await (const event of provider.stream(request)) {
-          if (ctx.signal.aborted) {
-            return { stopReason: "cancelled" };
+        for (let turn = 0; turn < ACP_MAX_TOOL_TURNS; turn += 1) {
+          if (ctx.signal.aborted) return acpResult("cancelled", usage);
+          const request: ModelRequest = {
+            agent: acpAgentSpec,
+            messages,
+            tools: workspace.schemas,
+            modalities: ["text"],
+            signal: ctx.signal
+          };
+          const response = await runAcpModelTurn(provider, request, ctx);
+          if (response === undefined || ctx.signal.aborted) {
+            return acpResult("cancelled", usage);
           }
-          if (event.kind === "model.stream.delta") {
-            const deltaText = contentToText(event.content);
-            if (deltaText.length > 0) {
-              sawAnyText = true;
-              ctx.emitUpdate({
-                sessionUpdate: "agent_message_chunk",
-                content: { type: "text", text: deltaText }
-              });
-            }
-          } else if (event.kind === "model.stream.reasoning") {
-            const reasonText = contentToText(event.content);
-            if (reasonText.length > 0) {
-              ctx.emitUpdate({
-                sessionUpdate: "agent_thought_chunk",
-                content: { type: "text", text: reasonText }
-              });
-            }
-          } else if (event.kind === "model.stream.failed") {
-            throw new Error(event.error ?? "ACP model stream failed");
-          } else if (event.kind === "model.stream.completed" && event.response) {
-            const finalResp = event.response;
-            if (!sawAnyText) {
-              const fallbackText = contentToText(finalResp.content);
-              if (fallbackText.length > 0) {
-                ctx.emitUpdate({
-                  sessionUpdate: "agent_message_chunk",
-                  content: { type: "text", text: fallbackText }
-                });
-              }
-            }
-            if (finalResp.usage) {
-              inputTokens = finalResp.usage.inputTokens;
-              outputTokens = finalResp.usage.outputTokens;
-            }
+          addUsage(usage, response.usage);
+          if (response.decline) {
+            return acpResult("refusal", usage);
+          }
+          if (response.truncation) {
+            return acpResult("max_tokens", usage);
+          }
+
+          const toolCalls = response.toolCalls ?? [];
+          if (toolCalls.length === 0) {
+            return acpResult("end_turn", usage);
+          }
+
+          messages.push({ role: "assistant", content: response.content, toolCalls });
+          for (const call of toolCalls) {
+            const rawInput = call.arguments as JsonObject;
+            const locations = acpToolLocations(rawInput);
+            ctx.emitUpdate({
+              sessionUpdate: "tool_call",
+              toolCallId: call.id,
+              title: `Inspect workspace with ${call.name}`,
+              kind: acpToolKind(call.name),
+              status: "in_progress",
+              rawInput,
+              ...(locations !== undefined ? { locations } : {})
+            });
+
+            const result = allowedTools.has(call.name)
+              ? await workspace.registry.execute(call.name, rawInput, { ...toolContext, toolCallId: call.id })
+              : safeToolResult(call, `ACP read-only workspace agent does not expose '${call.name}'. Mutating and execute tools are unavailable.`);
+            ctx.emitUpdate({
+              sessionUpdate: "tool_call_update",
+              toolCallId: call.id,
+              status: result.ok ? "completed" : "failed",
+              content: acpToolUpdateContent(result),
+              rawOutput: result.ok ? result.content : { error: result.error ?? "Tool call failed." },
+              ...(locations !== undefined ? { locations } : {})
+            });
+            messages.push({
+              role: "tool",
+              name: call.name,
+              toolCallId: call.id,
+              content: serializeAcpToolResult(result)
+            });
           }
         }
-      } else {
-        const response = await provider.generate(request);
-        if (ctx.signal.aborted) {
-          return { stopReason: "cancelled" };
-        }
-        const text = contentToText(response.content);
-        if (text.length > 0) {
-          ctx.emitUpdate({
-            sessionUpdate: "agent_message_chunk",
-            content: { type: "text", text }
-          });
-        }
-        if (response.usage) {
-          inputTokens = response.usage.inputTokens;
-          outputTokens = response.usage.outputTokens;
-        }
-      }
 
-      return {
-        stopReason: ctx.signal.aborted ? "cancelled" : "end_turn",
-        ...(inputTokens !== undefined || outputTokens !== undefined
-          ? {
-              usage: {
-                ...(inputTokens !== undefined ? { inputTokens } : {}),
-                ...(outputTokens !== undefined ? { outputTokens } : {})
-              }
-            }
-          : {})
-      };
+        return acpResult("max_tokens", usage);
+      } finally {
+        await workspace?.sandbox.dispose();
+      }
     }
   };
 }
