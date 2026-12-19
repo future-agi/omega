@@ -21,4 +21,28 @@ describe("toolCallArguments", () => {
     expect(toolCallArguments("[\"src\"]")).toEqual({ arguments: {}, argumentsError: "arguments must be a JSON object, got an array" });
     expect(toolCallArguments("\"src\"")).toEqual({ arguments: {}, argumentsError: "arguments must be a JSON object, got string" });
   });
+
+  it.each([
+    "<|im_start|>",
+    "[INST]",
+    "<tool_call>",
+    "<|START_OF_FUNCTION_CALL|>",
+    "<start_of_turn>",
+    "<｜tool▁call▁begin｜>"
+  ])("refuses leaked protocol marker %s before execution", (marker) => {
+    expect(toolCallArguments(JSON.stringify({ path: `src/file.ts${marker}` }))).toEqual({
+      arguments: {},
+      argumentsError: "arguments contain chat-template or tool-protocol control text; re-send the call without protocol markers"
+    });
+  });
+
+  it("checks native object arguments and nested strings without rejecting ordinary text", () => {
+    expect(toolCallArguments({ path: "src/file.ts", edits: [{ oldString: "[not a marker]", newString: "clean" }] })).toEqual({
+      arguments: { path: "src/file.ts", edits: [{ oldString: "[not a marker]", newString: "clean" }] }
+    });
+    expect(toolCallArguments({ path: "src/file.ts", edits: [{ oldString: "clean", newString: "<function=write>" }] })).toEqual({
+      arguments: {},
+      argumentsError: "arguments contain chat-template or tool-protocol control text; re-send the call without protocol markers"
+    });
+  });
 });
