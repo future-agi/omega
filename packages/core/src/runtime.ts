@@ -50,7 +50,7 @@ import { isSuspendedToolCall, type OmegaDurableTaskJournalStore } from "./durabl
 import { TOOL_JOURNAL_REQUIRED_FOR_AGENT, resolveToolJournal, toolJournalRequired, type OmegaToolJournalSource } from "./tool-journal-default.js";
 import { isSuspendableTool, isToolSuspension } from "./tool-suspension.js";
 import { canonicalJson, sha256Hex } from "./canonical-json.js";
-import { OmegaRunLimitExceededError, MIDDLEWARE_MODEL_NUDGE, RuntimeToolCallLimiter, createRuntimeCallCounts, runCallCounts, applyAfterAgentMiddleware, applyAfterModelMiddleware, applyAfterToolMiddleware, applyBeforeAgentMiddleware, applyBeforeModelMiddleware, applyBeforeToolMiddleware, applyWrapModelMiddleware, applyWrapToolExecutionMiddleware, applyWrapToolMiddleware, createEditFileContainerMiddleware, hasRuntimeMiddlewareHook, journaledMiddlewareEdits, resolveRuntimeCallControls, withRuntimeAgentMiddleware, type RuntimeCallControls, type RuntimeMiddlewareContext, type RuntimeMiddlewareOptions } from "./runtime-middleware.js";
+import { OmegaRunLimitExceededError, MIDDLEWARE_MODEL_NUDGE, RuntimeToolCallLimiter, createRuntimeCallCounts, runCallCounts, applyAfterAgentMiddleware, applyAfterModelMiddleware, applyAfterToolMiddleware, applyBeforeAgentMiddleware, applyBeforeModelMiddleware, applyBeforeToolMiddleware, applyWrapModelMiddleware, applyWrapToolExecutionMiddleware, applyWrapToolMiddleware, createEditFileContainerMiddleware, hasRuntimeMiddlewareHook, journaledMiddlewareEdits, resolveRuntimeCallControls, runtimeMiddlewareCanEditArguments, withRuntimeAgentMiddleware, type RuntimeCallControls, type RuntimeMiddlewareContext, type RuntimeMiddlewareOptions } from "./runtime-middleware.js";
 import { runtimeToolJournalEntryForRun, runtimeToolJournalIdempotencyKey, runtimeToolJournalTenancy } from "./runtime-tool-journal-tenancy.js";
 import {
   assertAgentContractPolicy,
@@ -8995,14 +8995,18 @@ export class OmegaRuntime {
         // browser snapshot reads the page, while open/scroll/hover/wait change what that read observes).
         // Everything else is serial (a barrier) and runs in input order. This is conservative by
         // construction: a tool that forgets the readOnly annotation simply serializes.
-        // A host beforeTool middleware edits arguments only after this classification, so with an
+        // A host beforeTool middleware may edit arguments only after this classification, so with an
         // argument-dependent `approvalRequired` the model's call cannot say whether approval will be
-        // asked: every call is serial then, and the predicate never sees pre-edit arguments here.
+        // asked. Middleware without an explicit no-op declaration stays serial; declarations may be
+        // per-call so lifecycle hooks do not block unrelated read-only tools.
         const isSerialCall = (call: ToolCall): boolean => {
           if (agent.handoffs?.length && call.name === OMEGA_HANDOFF_TOOL_NAME) {
             return true;
           }
-          if (hasHostBeforeToolMiddleware && this.approvalRequired !== undefined) {
+          if (
+            hasHostBeforeToolMiddleware &&
+            this.hostMiddleware.some((middleware) => runtimeMiddlewareCanEditArguments(middleware, call, middlewareContext(turn)))
+          ) {
             return true;
           }
           const tool = this.tools.get(call.name);

@@ -8,7 +8,9 @@ import {
   type ModelProvider,
   type ModelRequest,
   type ModelResponse,
+  type RuntimeMiddlewareContext,
   type ToolApprovalHandler,
+  type ToolCall,
   type ToolDefinition
 } from "@omega/core";
 import { afterEach, describe, expect, it } from "vitest";
@@ -16,6 +18,7 @@ import { chatAgent } from "./agent-runtime.js";
 import { directoryTrustStorePath, recordDirectoryTrustDecision } from "./directory-trust.js";
 import {
   buildScrubbedHookEnv,
+  createChatLifecycleHooksMiddleware,
   loadWorkspaceLifecycleHooks,
   matchesHookPattern,
   parseLifecycleHooksConfig,
@@ -136,6 +139,30 @@ describe("lifecycle-hooks schema validation and matchers", () => {
     expect(matchesHookPattern(["/^(write|edit)_file$/"], "delete_file")).toBe(false);
     expect(matchesHookPattern(["read_file", "delete_*"], "delete_file")).toBe(true);
     expect(matchesHookPattern(["*"], "anything")).toBe(true);
+  });
+});
+
+describe("lifecycle middleware dispatch declaration", () => {
+  it("only marks calls with a matching PreToolUse hook as potentially edited", () => {
+    const workspace = makeTempDir("omega-hooks-declaration-");
+    const { env } = makeIsolatedEnv();
+    const middleware = createChatLifecycleHooksMiddleware({ workspaceRoot: workspace, env, trusted: true });
+    const canEdit = middleware.editsArguments;
+    expect(typeof canEdit).toBe("function");
+    if (typeof canEdit !== "function") throw new Error("expected lifecycle edit declaration");
+    const context = { agent: { id: "chat" } } as RuntimeMiddlewareContext;
+    const call = (name: string): ToolCall => ({ id: name, name, arguments: {} });
+
+    expect(canEdit(call("read_file"), context)).toBe(false);
+
+    writeHooksConfig(workspace, {
+      hooks: {
+        PreToolUse: [{ matcher: "write_file", command: [process.execPath, "-e", "process.exit(0)"] }]
+      }
+    });
+
+    expect(canEdit(call("read_file"), context)).toBe(false);
+    expect(canEdit(call("write_file"), context)).toBe(true);
   });
 });
 

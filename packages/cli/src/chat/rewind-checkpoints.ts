@@ -1466,6 +1466,7 @@ export function createRewindCheckpointMiddleware(options: RewindCheckpointMiddle
 
   return {
     name: "rewind-file-checkpoints",
+    editsArguments: false,
     beforeAgent(invocation) {
       if (excluded?.has(invocation.agentId) === true) {
         return undefined;
