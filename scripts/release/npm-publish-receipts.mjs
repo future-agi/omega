@@ -230,6 +230,7 @@ export function validateNpmPublishReceipts(document, { distribution, versionPoli
   const seenIntegrities = new Set();
   const seenShasums = new Set();
   let totalReceipts = 0;
+  let previousReleasePackages = new Set();
 
   for (let i = 0; i < document.releases.length; i++) {
     const rel = document.releases[i];
@@ -295,11 +296,21 @@ export function validateNpmPublishReceipts(document, { distribution, versionPoli
       seenShasums.add(receipt.shasum);
       totalReceipts++;
     }
-    if (releasePackages.size !== publishedPackageSet.size) {
+    // A package joins the npm release set at some release (its first published version) and is in
+    // every later one; the latest release carries every published package.
+    for (const pkg of previousReleasePackages) {
+      if (!releasePackages.has(pkg)) {
+        fail(
+          `releases[${i}](${rel.version}): ${pkg} is in an earlier published release but has no receipt here`,
+        );
+      }
+    }
+    if (i === document.releases.length - 1 && releasePackages.size !== publishedPackageSet.size) {
       fail(
         `releases[${i}](${rel.version}): expected ${publishedPackageSet.size} package receipts, got ${releasePackages.size}`,
       );
     }
+    previousReleasePackages = releasePackages;
   }
 
   // 4. Validate unpublishedReleases partitions the rest of release/version-policy.json cleanly
@@ -450,9 +461,10 @@ async function buildLiveReceiptsDocument(repoRoot, fetchImpl = fetch) {
     const policy = policyByVersion.get(ver);
     const tag = `v${ver}`;
     const receiptsForVersion = await Promise.all(
-      publishedItems.map(async (item) => {
+      publishedItems
+        .filter((item) => item.data.versions?.[ver])
+        .map(async (item) => {
         const vd = item.data.versions?.[ver];
-        if (!vd) throw new Error(`${item.package} is missing live version ${ver} on ${registry}`);
         const publishedAt = item.data.time?.[ver];
         if (!publishedAt)
           throw new Error(`${item.package}@${ver} is missing time[${ver}] on ${registry}`);

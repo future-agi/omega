@@ -221,7 +221,7 @@ describe.skipIf(process.platform === "win32")("the first screen's login menu in 
     expect(first.failedWait, plain(first.raw)).toBeNull();
     // The status bar is the bottom row with content (the row under it holds the cursor).
     const closed = (await screenAt(first.raw, 80, 24)).viewport.filter((row) => row.trim().length > 0);
-    expect(closed.at(-1)).toContain("no model — /login to connect a model");
+    expect(closed.at(-1)).toContain("offline echo — /login to connect a model");
 
     const second = drive(machine, 80, 24, [["wait", "type a task, or /login to connect a model", 60], ["quiet", 1, 15], ["sleep", 1.5]], ANSWER_TRUST);
     expect(second.failedWait, plain(second.raw)).toBeNull();

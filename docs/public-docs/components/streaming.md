@@ -105,7 +105,7 @@ The first model call streams only a tool call: its arguments as `tool_call_delta
 
 <details><summary>Source</summary>
 
-With a stream callback, an output-stage check holds provider events; an active final-answer verifier also holds them unless provisional verifier streaming is enabled for a run with no recorded mutating tool evidence (`packages/core/src/runtime.ts:5588-5594`, `packages/core/src/runtime.ts:12000-12007`). Without an output hold, that verifier opt-in captures a provisional draft rather than keeping every event private (`packages/core/src/runtime.ts:5595-5596`). Selected held terminal text is released after output checks and answer qualification (`packages/core/src/runtime.ts:9524-9562`, `packages/core/src/runtime.ts:9649-9666`).
+With a stream callback, an output-stage check holds provider events; an active final-answer verifier also holds them unless provisional verifier streaming is enabled for a run with no recorded mutating tool evidence (`packages/core/src/runtime.ts:5597-5603`, `packages/core/src/runtime.ts:12000-12007`). Without an output hold, that verifier opt-in captures a provisional draft rather than keeping every event private (`packages/core/src/runtime.ts:5604-5605`). Selected held terminal text is released after output checks and answer qualification (`packages/core/src/runtime.ts:9608-9646`, `packages/core/src/runtime.ts:9733-9750`).
 
 </details>
 
@@ -271,7 +271,7 @@ export async function main(events: AsyncIterable<ModelStreamEvent>, maxDeltas: n
 
 <details><summary>Source</summary>
 
-Hold selection, provisional context, retraction and resume: `packages/core/src/runtime.ts:5588-5620`. Middleware and terminal selection: `packages/core/src/runtime.ts:5942-5961`, `packages/core/src/runtime.ts:5982-5983`. Output checks, qualification and release: `packages/core/src/runtime.ts:9524-9562`, `packages/core/src/runtime.ts:9649-9666`. Projection and output-stage selection: `packages/core/src/runtime-stream-hold.ts:14-98`. Transport modes: `packages/core/src/runtime.ts:1761-1768`. Verifier opt-out: `packages/core/src/runtime.ts:1498-1508`, `packages/core/src/runtime.ts:4133-4140`. The callback type and its context: `packages/core/src/runtime.ts:1083-1108`, `packages/core/src/types.ts:1683-1726`. Handoff hops: `packages/core/src/framework.ts:650-656`, `packages/core/src/framework.ts:1917-1921`. The event type: `packages/core/src/types.ts:772-810`. `collectModelStream`: `packages/core/src/streaming.ts:26-38`, `packages/core/src/streaming.ts:243-357`.
+Hold selection, provisional context, retraction and resume: `packages/core/src/runtime.ts:5597-5629`. Middleware and terminal selection: `packages/core/src/runtime.ts:5959-5978`, `packages/core/src/runtime.ts:5999-6000`. Output checks, qualification and release: `packages/core/src/runtime.ts:9608-9646`, `packages/core/src/runtime.ts:9733-9750`. Projection and output-stage selection: `packages/core/src/runtime-stream-hold.ts:14-98`. Transport modes: `packages/core/src/runtime.ts:1762-1769`. Verifier opt-out: `packages/core/src/runtime.ts:1499-1509`, `packages/core/src/runtime.ts:4134-4141`. The callback type and its context: `packages/core/src/runtime.ts:1084-1109`, `packages/core/src/types.ts:1683-1726`. Handoff hops: `packages/core/src/framework.ts:650-656`, `packages/core/src/framework.ts:1917-1921`. The event type: `packages/core/src/types.ts:772-810`. `collectModelStream`: `packages/core/src/streaming.ts:26-38`, `packages/core/src/streaming.ts:243-357`.
 
 </details>
 
@@ -526,7 +526,7 @@ The test reads the stream over a real socket: two `delta` events, then `done` wi
 
 <details><summary>Source</summary>
 
-The run's signal is selected at `packages/core/src/runtime.ts:2819-2820` and attached to the model request at `packages/core/src/runtime.ts:5275`. Stream iteration checks cancellation at `packages/core/src/streaming.ts:66-81`. The HTTP providers combine the signal with their own idle limit and wall clock: `packages/core/src/model-call-deadline.ts:76-327`.
+The run's signal is selected at `packages/core/src/runtime.ts:2820-2821` and attached to the model request at `packages/core/src/runtime.ts:5282`. Stream iteration checks cancellation at `packages/core/src/streaming.ts:66-81`. The HTTP providers combine the signal with their own idle limit and wall clock: `packages/core/src/model-call-deadline.ts:76-327`.
 
 </details>
 
@@ -550,7 +550,7 @@ A run's `onModelStreamEvent` also hears the model tokens of agents that run insi
 
 <details><summary>Source</summary>
 
-The forward and its namespace: `packages/core/src/model-stream-forward.ts:26-44`. A run installs it around each tool call (`packages/core/src/runtime.ts:7256`), skips synthetic events and ignores a listener that throws (`packages/core/src/runtime.ts:11626-11637`). The agent-as-tool segment: `packages/core/src/agent-as-tool.ts:384-392`. The workflow step's path: `packages/core/src/workflow.ts:2641`. Society `member.delta` and its `callKind`: `packages/core/src/society-runtime.ts:2046`, `packages/core/src/society-runtime.ts:8403-8426`; the tree's progress record: `packages/core/src/society-tree.ts:213`. Named teams: `packages/core/src/named-team.ts:363-371`, and as a tool `packages/core/src/named-team-tools.ts:208-218`. The chat bubble rule: `packages/studio-protocol/src/chat.ts:241`.
+The forward and its namespace: `packages/core/src/model-stream-forward.ts:26-44`. A run installs it around each tool call (`packages/core/src/runtime.ts:7326`), skips synthetic events and ignores a listener that throws (`packages/core/src/runtime.ts:11626-11637`). The agent-as-tool segment: `packages/core/src/agent-as-tool.ts:384-392`. The workflow step's path: `packages/core/src/workflow.ts:2641`. Society `member.delta` and its `callKind`: `packages/core/src/society-runtime.ts:2046`, `packages/core/src/society-runtime.ts:8403-8426`; the tree's progress record: `packages/core/src/society-tree.ts:213`. Named teams: `packages/core/src/named-team.ts:363-371`, and as a tool `packages/core/src/named-team-tools.ts:208-218`. The chat bubble rule: `packages/studio-protocol/src/chat.ts:241`.
 
 </details>
 

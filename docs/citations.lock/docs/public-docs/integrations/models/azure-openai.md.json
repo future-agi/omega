@@ -49,7 +49,7 @@
       "packages/core/src/models.ts:8845-8917": [{ "text": "readonly index: number;", "sha": "707b029cd7e4" }],
       "packages/core/src/models.ts:8966-8975": [{ "text": "}", "sha": "fccc8bf2b97a" }, { "text": "}", "sha": "fccc8bf2b97a" }],
       "packages/core/src/one-key-gateway.ts:518-579": [{ "text": "export function oneKeyGatewayRoute(", "sha": "428d113cd9c9" }],
-      "packages/core/src/runtime.ts:5265-5303": [{ "text": "}", "sha": "455e1ab54a6b" }],
+      "packages/core/src/runtime.ts:5272-5310": [{ "text": "}", "sha": "455e1ab54a6b" }],
       "packages/core/src/runtime.ts:9989-9992": [{ "text": "// `enabled` gates the automatic writes as well as recall: a policy that says memory is off", "sha": "0b72f6565a92" }],
       "packages/core/src/spend-budget.ts:1017-1025": [{ "text": "private missingPriceDecision(providerId: string): OmegaSpendBudgetDecision {", "sha": "3d5a43eb38bb" }]
     }

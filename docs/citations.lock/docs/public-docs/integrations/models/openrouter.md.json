@@ -59,7 +59,7 @@
       "packages/core/src/open-router-options.ts:33-57": [{ "text": "const SORT_BY = [\"price\", \"throughput\", \"latency\"] as const;", "sha": "2426c7a303a9" }],
       "packages/core/src/open-router-options.ts:7-57": [{ "text": "function object(value: unknown, path: string): Record<string, unknown> {", "sha": "7f1be74750a9" }],
       "packages/core/src/open-router-presets-variants.test.ts:1-245": [{ "text": "import { describe, expect, it } from \"vitest\";", "sha": "beb3ce1a291d" }],
-      "packages/core/src/runtime.ts:5265-5296": [{ "text": "}", "sha": "fffee151696f" }],
+      "packages/core/src/runtime.ts:5272-5303": [{ "text": "}", "sha": "fffee151696f" }],
       "packages/core/src/runtime.ts:9989-9992": [{ "text": "// `enabled` gates the automatic writes as well as recall: a policy that says memory is off", "sha": "0b72f6565a92" }],
       "packages/core/src/spend-budget.ts:1017-1025": [{ "text": "private missingPriceDecision(providerId: string): OmegaSpendBudgetDecision {", "sha": "3d5a43eb38bb" }, { "text": "private missingPriceDecision(providerId: string): OmegaSpendBudgetDecision {", "sha": "3d5a43eb38bb" }],
       "packages/core/src/spend-budget.ts:65-105": [{ "text": "/**", "sha": "403cf37fca0f" }],

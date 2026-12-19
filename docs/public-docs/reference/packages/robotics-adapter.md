@@ -5,11 +5,11 @@
 
 Vendor-neutral robotics adapter helpers for Omega robot transport SDK bindings.
 
-Publication receipt: `@future-agi/omega-robotics-adapter@1.5.0` at `https://registry.npmjs.org/` (2026-12-17T12:37:06.201Z). Summaries are quoted from the source; a dash means the declaration has no doc comment yet.
+Publication receipt: `@future-agi/omega-robotics-adapter@1.7.0` at `https://registry.npmjs.org/` (2026-12-19T16:56:22.252Z). Summaries are quoted from the source; a dash means the declaration has no doc comment yet.
 
 ```sh
 npm config set @future-agi:registry https://registry.npmjs.org/
-npm install @future-agi/omega-robotics-adapter@1.5.0
+npm install @future-agi/omega-robotics-adapter@1.7.0
 ```
 
 ## Entry points
