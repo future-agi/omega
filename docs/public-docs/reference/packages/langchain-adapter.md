@@ -5,7 +5,12 @@
 
 Use LangChain's tool catalog as Omega tools with an optional LangChain peer.
 
-The npm coordinate is `@future-agi/omega-langchain-adapter`. This checkout has no publication receipt for it; see [Installation](../../get-started/installation.md) for installation instructions. Summaries are quoted from the source; a dash means the declaration has no doc comment yet.
+Publication receipt: `@future-agi/omega-langchain-adapter@1.7.0` at `https://registry.npmjs.org/` (2026-12-19T16:56:39.983Z). Summaries are quoted from the source; a dash means the declaration has no doc comment yet.
+
+```sh
+npm config set @future-agi:registry https://registry.npmjs.org/
+npm install @future-agi/omega-langchain-adapter@1.7.0
+```
 
 ## Entry points
 

@@ -59,7 +59,7 @@ export type ChatBackendResolution =
  * A vendor's API key in the environment is named the same way ({@link envKeyFallbackNotice}, audit FR-05).
  */
 export const KEYLESS_FALLBACK_NOTICE =
-  "No AI model is connected yet — type /login to connect one (about a minute).";
+  "Offline echo only — no AI model is connected yet. Type /login to connect one (about a minute).";
 
 /** The implicit-fallback notice when a `vendor` credential IS stored but no `--backend` was given. */
 function storedCredentialFallbackNotice(vendor: ConnectVendor): string {
@@ -83,11 +83,11 @@ export function firstEnvKeyVendor(env: NodeJS.ProcessEnv): ConnectVendor | undef
 }
 
 /**
- * The same notice for `--json`, where the reader is a script that cannot type `/login`, and for a one-shot
- * (`omega chat "hello"`), whose chat exits after the turn: it names the shell commands instead.
+ * The refusal for script launches (a prompt argument or `--json`), which must not return an echo a script can mistake
+ * for model output: they fail before the prompt is sent and leave this guidance on stderr.
  */
 export const KEYLESS_FALLBACK_SCRIPT_NOTICE =
-  "No model is connected, so the offline echo model answered. Connect one with `omega login <vendor> --api-key`, then pass --backend <vendor>.";
+  "No model is connected, so this non-interactive run was not sent. Connect one with `omega login <vendor> --api-key`, then run `omega chat --backend <vendor>`.";
 
 /** The refusal for `--model <id>` when no backend is named or configured, so the model has nowhere to run. */
 export function formatModelWithoutBackendMessage(model: string): string {
@@ -228,7 +228,7 @@ function tryCreateOneKeyGatewayProvider(
 export async function resolveChatBackend(
   io: ChatCommandIo,
   args: readonly string[],
-  options?: { readonly config?: ChatConfig },
+  options?: { readonly config?: ChatConfig; readonly keylessScriptRefusal?: boolean },
 ): Promise<ChatBackendResolution> {
   if (io.provider !== undefined) {
     return { ok: true, provider: io.provider };
@@ -448,8 +448,9 @@ export async function resolveChatBackend(
   }
   if (backendId === "echo") {
     // `backend` is only undefined when neither the CLI flag nor project config named a backend —
-    // the silent keyless fallback. Explicit echo (flag or config) keeps the byte-identical provider.
-    if (backend === undefined) {
+    // the silent keyless fallback. A bare echo model alias is also an explicit offline choice.
+    const explicitEchoModel = requestedModel !== undefined && chatProviderBackendId(requestedModel, "") === "echo";
+    if (backend === undefined && !explicitEchoModel) {
       if (autoModelRequested) {
         const stored = await firstStoredVendor(io.env ?? process.env);
         const envKey = stored === undefined ? firstEnvKeyVendor(io.env ?? process.env) : undefined;
@@ -482,14 +483,14 @@ export async function resolveChatBackend(
       const stored = await firstStoredVendor(io.env ?? process.env);
       const envKey = stored === undefined ? firstEnvKeyVendor(io.env ?? process.env) : undefined;
       const envKeyVar = envKey !== undefined ? vendorEnvApiKey(envKey, io.env ?? process.env)?.envVar : undefined;
+      const refusal = keylessScriptRefusal(io, args, options?.keylessScriptRefusal, requestedModel, stored ?? envKey);
+      if (refusal !== undefined) return { ok: false, message: refusal };
       const notice =
         stored !== undefined
           ? storedCredentialFallbackNotice(stored)
           : envKey !== undefined
             ? envKeyFallbackNotice(envKey, envKeyVar)
-            : hasFlag(args, "--json") || io.oneShot === true
-              ? KEYLESS_FALLBACK_SCRIPT_NOTICE
-              : KEYLESS_FALLBACK_NOTICE;
+            : KEYLESS_FALLBACK_NOTICE;
       return { ok: true, provider: keylessFallbackEchoProvider(notice), keylessFallback: true };
     }
     return { ok: true, provider: new EchoModelProvider() };
@@ -607,6 +608,33 @@ function catalogMissMessage(typed: string, checked: string, providerId: string):
   return checked === typed
     ? formatUnknownModelMessage(typed, providerId)
     : `Unknown model "${checked}" for provider "${providerId}" (the shorthand "${typed}" names it). ${UNKNOWN_MODEL_FIX}`;
+}
+
+/**
+ * The refusal for an implicit echo on a script launch, or `undefined` to keep the labelled echo. A prompt argument
+ * (one-shot) and `--json` output are read by scripts, so an echo there must never pass for model output. `refuse` is
+ * set only by the line-mode chat entry (`resolveChatCommandStartup`); the TUI and other commands never set it. Piped
+ * input without `--json` keeps the labelled echo so keyless slash commands still run. Explicit `--backend echo` and
+ * `--model echo` stay deliberate offline requests.
+ */
+function keylessScriptRefusal(
+  io: ChatCommandIo,
+  args: readonly string[],
+  refuse: boolean | undefined,
+  requestedModel: string | undefined,
+  configuredVendor: ConnectVendor | undefined,
+): string | undefined {
+  if (refuse !== true || requestedModel !== undefined) return undefined;
+  if (io.oneShot !== true && !hasFlag(args, "--json")) return undefined;
+  return configuredVendor === undefined
+    ? KEYLESS_FALLBACK_SCRIPT_NOTICE
+    : `No backend was selected, so this non-interactive run was not sent. Run \`omega chat --backend ${configuredVendor}\` to use the configured credential.`;
+}
+
+/** True for the implicit-echo refusal used by one-shot and JSON launches. */
+export function isKeylessFallbackRefusal(message: string): boolean {
+  return message.startsWith("No model is connected, so this non-interactive run was not sent.")
+    || message.startsWith("No backend was selected, so this non-interactive run was not sent.");
 }
 
 // Imported last (imports are hoisted) so the line numbers above stay put.

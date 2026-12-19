@@ -5,11 +5,11 @@
 
 Configurable agent profiles, an agents application API and benchmark runners for Omega.
 
-Publication receipt: `@future-agi/omega-agent-harness@1.5.0` at `https://registry.npmjs.org/` (2026-12-17T12:38:53.486Z). Summaries are quoted from the source; a dash means the declaration has no doc comment yet.
+Publication receipt: `@future-agi/omega-agent-harness@1.7.0` at `https://registry.npmjs.org/` (2026-12-19T16:56:15.930Z). Summaries are quoted from the source; a dash means the declaration has no doc comment yet.
 
 ```sh
 npm config set @future-agi:registry https://registry.npmjs.org/
-npm install @future-agi/omega-agent-harness@1.5.0
+npm install @future-agi/omega-agent-harness@1.7.0
 ```
 
 ## Entry points

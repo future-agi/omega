@@ -633,7 +633,7 @@ export async function prepareChatTuiLaunch(
   // A prior machine-wide login (a usable stored credential in ~/.omega/connect.json) means the user is
   // already set up — used both to skip re-onboarding in fresh projects AND to launch directly on that
   // stored provider when neither `--backend` nor `config.json` specifies one (Day-0 `omega setup` /
-  // `omega login` -> `omega chat` must never fall back to offline `echo` + `no model — /login`).
+  // `omega login` -> `omega chat` must never fall back to offline `echo` + `offline echo — /login`).
   let globalCredentialStored = false;
   let storedDefaultVendor: ConnectVendor | undefined;
   let storedDefaultModel: string | undefined;
@@ -733,7 +733,7 @@ export async function prepareChatTuiLaunch(
   const initialStatus: TuiStatus = {
     model: managedDaemonConfigured ? "managed" : model,
     // First-frame honesty: nothing requested a backend and the placeholder model is echo → this is the
-    // implicit keyless fallback ("no model — /login"), not a real "echo" run. The live controller
+    // implicit keyless fallback ("offline echo — /login"), not a real "echo" run. The live controller
     // re-derives and corrects this once startup resolves.
     ...(backend === undefined && model === "echo" && !demo && !managedDaemonConfigured ? { keylessFallback: true } : {}),
     ...(managedDaemonConfigured ? { providerId: "managed" } : backend !== undefined ? { providerId: backend } : {}),
