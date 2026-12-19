@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { EchoModelProvider, LocalSandbox } from "@omega/core";
+import { EchoModelProvider, LocalSandbox, type SandboxNetworkNoneHostInput, type SandboxNetworkNoneHostReport } from "@omega/core";
 import { RedactedSecret } from "./connect/redacted-secret.js";
 import { OmegaConnectStore, isUnusedClaudeToken, type ConnectVendor } from "./connect/store.js";
 import { OmegaProviderStore } from "./providers/provider-store.js";
@@ -55,7 +55,8 @@ import {
   type ChatSetupSmoke,
   type ChatSetupVerify
 } from "./chat/setup-wizard.js";
-import { chatSandboxPolicy } from "./chat/sandbox-policy.js";
+import { chatNetworkNoneHost, chatSandboxPolicy } from "./chat/sandbox-policy.js";
+import { chatProjectNetworkSandbox, type ChatProjectNetworkSandbox } from "./chat/sandbox-start-line.js";
 import { chatProviderBackendChoices, chatProviderCatalogEntryForBackend } from "./chat/provider-catalog.js";
 import { customProvidersPath, loadCustomProviders } from "./chat/custom-providers.js";
 
@@ -69,6 +70,31 @@ const SETUP_VENDOR_SUMMARY = API_KEY_VENDORS.map(withAliases).join(" · ");
 const SETUP_LOCAL_SERVER_SUMMARY = LOCAL_SERVER_VENDORS.map(withAliases).join(" · ");
 const TOP_LEVEL_SETUP_DRY_RUN_COMMAND = "omega setup --answers <json-or-file> --dry-run --check";
 const TOP_LEVEL_SETUP_APPLY_COMMAND = "omega setup --answers <json-or-file> --apply --check --yes";
+
+interface SetupSandboxBlock {
+  readonly project: ChatProjectNetworkSandbox;
+  readonly report: SandboxNetworkNoneHostReport;
+}
+
+/** The project sandbox must be runnable before setup can call any credential/backend combination ready. */
+function setupSandboxBlock(workspaceRoot: string, host?: SandboxNetworkNoneHostInput): SetupSandboxBlock | undefined {
+  const project = chatProjectNetworkSandbox(workspaceRoot);
+  if (project === undefined) return undefined;
+  const report = chatNetworkNoneHost(host);
+  const blocked = project.mode === "local" ? !report.enforceable : report.docker?.usable !== true;
+  return blocked ? { project, report } : undefined;
+}
+
+function formatSetupSandboxBlock(block: SetupSandboxBlock): string {
+  const project = `${block.project.file} sets a ${block.project.mode} sandbox with network "${block.project.network}"`;
+  const outcome = block.project.mode === "local"
+    ? "this host cannot enforce that local network policy"
+    : "that sandbox needs a usable Docker daemon on this host";
+  return `✗ Not ready to chat: ${project}; ${outcome}.\n` +
+    `  Host report: ${block.report.summary}.\n` +
+    `  Fix: ${block.report.fix ?? "run omega doctor sandbox for the host-specific fix"}.\n` +
+    "  Details: omega doctor sandbox\n";
+}
 
 function writeOut(io: AuthCommandIo, text: string): void {
   io.stdout.write(text);
@@ -121,6 +147,18 @@ export async function setupCommand(args: readonly string[], io: AuthCommandIo): 
   if (!json && interactive) {
     writeOut(io, "omega setup · let's get a chat backend ready.\n");
     writeOut(io, `Credentials live in ${store.file} (0600, never printed).\n\n`);
+  }
+
+  const sandboxBlock = setupSandboxBlock(workspaceRoot, io.sandboxNetworkHost);
+  if (sandboxBlock !== undefined) {
+    if (json) {
+      const ready = (await detectReadySetupBackends(config, env, store.dir)).filter((backend) => namedVendor === undefined || backend.backend === namedVendor);
+      const receipt = buildSetupChatOnboardingReceipt({ ready, workspaceRoot, projectId, env, sandboxBlock });
+      writeOut(io, `${JSON.stringify({ setupOnboarding: receipt })}\n`);
+    } else {
+      writeOut(io, formatSetupSandboxBlock(sandboxBlock));
+    }
+    return 1;
   }
 
   if (namedClaudeCode) {
@@ -386,7 +424,7 @@ interface ReadySetupBackend {
   readonly startCommand: string;
 }
 
-type SetupChatOnboardingStatus = "ready" | "project-setup-required" | "credential-required";
+type SetupChatOnboardingStatus = "ready" | "project-setup-required" | "credential-required" | "sandbox-blocked";
 
 interface SetupChatOnboardingReceipt {
   readonly protocol: "omega-setup-chat-onboarding/v0";
@@ -404,6 +442,15 @@ interface SetupChatOnboardingReceipt {
     readonly status: "complete" | "not-complete";
     readonly completedAt?: string;
     readonly source: ".omega/chat.config.json";
+  };
+  readonly sandbox?: {
+    readonly status: "blocked";
+    readonly file: string;
+    readonly mode: ChatProjectNetworkSandbox["mode"];
+    readonly network: ChatProjectNetworkSandbox["network"];
+    readonly summary: string;
+    readonly reason?: string;
+    readonly fix?: string;
   };
   readonly supportedVendors: readonly {
     readonly vendor: ConnectVendor;
@@ -512,6 +559,7 @@ function buildSetupChatOnboardingReceipt(input: {
   readonly workspaceRoot: string;
   readonly projectId: string;
   readonly env: NodeJS.ProcessEnv;
+  readonly sandboxBlock?: SetupSandboxBlock;
 }): SetupChatOnboardingReceipt {
   const config = loadChatConfig(input.workspaceRoot, input.env);
   const completedAt = config.setup?.completedAt?.trim();
@@ -519,9 +567,11 @@ function buildSetupChatOnboardingReceipt(input: {
   const credentialReady = input.ready.length > 0;
   const startChat = input.ready[0]?.startCommand;
   const chatStart = startChat ?? "omega chat --backend anthropic";
-  const status = credentialReady
-    ? projectComplete ? "ready" : "project-setup-required"
-    : "credential-required";
+  const status = input.sandboxBlock !== undefined
+    ? "sandbox-blocked"
+    : credentialReady
+      ? projectComplete ? "ready" : "project-setup-required"
+      : "credential-required";
   const sequence = [
     CHAT_SETUP_NOW_COMMAND,
     CHAT_SETUP_NEXT_COMMAND,
@@ -549,6 +599,17 @@ function buildSetupChatOnboardingReceipt(input: {
       ...(projectComplete ? { completedAt } : {}),
       source: ".omega/chat.config.json"
     },
+    ...(input.sandboxBlock === undefined ? {} : {
+      sandbox: {
+        status: "blocked" as const,
+        file: input.sandboxBlock.project.file,
+        mode: input.sandboxBlock.project.mode,
+        network: input.sandboxBlock.project.network,
+        summary: input.sandboxBlock.report.summary,
+        ...(input.sandboxBlock.report.reason === undefined ? {} : { reason: input.sandboxBlock.report.reason }),
+        ...(input.sandboxBlock.report.fix === undefined ? {} : { fix: input.sandboxBlock.report.fix })
+      }
+    }),
     supportedVendors: VENDORS.map((vendor) => ({
       vendor,
       label: VENDOR_PROFILES[vendor].label,
@@ -569,11 +630,11 @@ function buildSetupChatOnboardingReceipt(input: {
     },
     firstRun: {
       status,
-      exactNext: credentialReady
-        ? projectComplete
+      exactNext: input.sandboxBlock !== undefined
+        ? "omega doctor sandbox"
+        : credentialReady
           ? startChat ?? "omega chat"
-          : startChat ?? "omega chat"
-        : "omega login anthropic --api-key",
+          : "omega login anthropic --api-key",
       guidedPath: buildTopLevelSetupGuidedPath(status, chatStart),
       headlessPath: [
         TOP_LEVEL_SETUP_DRY_RUN_COMMAND,
@@ -588,11 +649,13 @@ function buildSetupChatOnboardingReceipt(input: {
       },
       boundary: "receipt-only; no commands are run; secrets are never printed"
     },
-    next: credentialReady
-      ? projectComplete
-        ? startChat ?? "omega chat"
-        : CHAT_SETUP_NOW_COMMAND
-      : "omega login anthropic --api-key",
+    next: input.sandboxBlock !== undefined
+      ? "omega doctor sandbox"
+      : credentialReady
+        ? projectComplete
+          ? startChat ?? "omega chat"
+          : CHAT_SETUP_NOW_COMMAND
+        : "omega login anthropic --api-key",
     safety: {
       receiptOnly: true,
       storesCredentialOnlyWhenPrompted: true,
@@ -620,6 +683,9 @@ function buildTopLevelSetupGuidedPath(
       CHAT_SETUP_VERIFY_COMMAND,
       CHAT_SETUP_SMOKE_COMMAND
     ];
+  }
+  if (status === "sandbox-blocked") {
+    return ["omega doctor sandbox"];
   }
   return [
     "omega login anthropic --api-key",
@@ -732,6 +798,32 @@ async function runHeadlessChatSetup(args: readonly string[], io: AuthCommandIo):
   const workspaceRoot = path.resolve(io.workspaceRoot ?? process.cwd());
   const projectId = path.basename(workspaceRoot) || "workspace";
   const env = io.env ?? process.env;
+  const sandboxBlock = setupSandboxBlock(workspaceRoot, io.sandboxNetworkHost);
+  if (sandboxBlock !== undefined) {
+    const sandbox = {
+      status: "blocked" as const,
+      file: sandboxBlock.project.file,
+      mode: sandboxBlock.project.mode,
+      network: sandboxBlock.project.network,
+      summary: sandboxBlock.report.summary,
+      ...(sandboxBlock.report.reason === undefined ? {} : { reason: sandboxBlock.report.reason }),
+      ...(sandboxBlock.report.fix === undefined ? {} : { fix: sandboxBlock.report.fix })
+    };
+    if (json) {
+      writeOut(io, `${JSON.stringify({ setupBootstrap: {
+        ok: false,
+        writes: false,
+        workspace: workspaceRoot,
+        project: projectId,
+        reason: "sandbox_blocked",
+        sandbox,
+        next: "omega doctor sandbox"
+      } })}\n`);
+    } else {
+      writeOut(io, formatSetupSandboxBlock(sandboxBlock));
+    }
+    return 1;
+  }
   if (dryRun && apply) {
     writeOut(io, json
       ? `${JSON.stringify({ setupBootstrap: { ok: false, reason: "choose_dry_run_or_apply", next: "omega setup --answers <json-or-file> --dry-run --check" } })}\n`

@@ -129,7 +129,7 @@ afterEach(async () => {
 });
 
 /** A workspace; with a project, an `omega.agent.json` whose sandbox is the one `omega init` writes for that case. */
-async function workspace(project: ProjectSandbox): Promise<string> {
+async function workspace(project: ProjectSandbox, setupCompleted = false): Promise<string> {
   const root = await mkdtemp(path.join(tmpdir(), "omega-sandbox-line-"));
   created.push(root);
   const sandbox =
@@ -141,6 +141,10 @@ async function workspace(project: ProjectSandbox): Promise<string> {
   if (project === "spec-is-directory") await mkdir(path.join(root, "omega.agent.json"));
   if (sandbox !== undefined) {
     await writeFile(path.join(root, "omega.agent.json"), `${JSON.stringify({ id: "fixture-agent", model: "echo", sandbox }, null, 2)}\n`);
+  }
+  if (setupCompleted) {
+    await mkdir(path.join(root, ".omega"), { recursive: true });
+    await writeFile(path.join(root, ".omega", "chat.config.json"), `${JSON.stringify({ chat: { setup: { completedAt: "2026-12-19T00:00:00.000Z" } } })}\n`);
   }
   return root;
 }
@@ -192,8 +196,8 @@ function sandboxHostLines(transcript: string): string[] {
 }
 
 /** The full-screen chat's first launch (the default for a person in a terminal): its messages. */
-async function fullScreenLaunch(project: ProjectSandbox, host: SandboxNetworkNoneHostInput, mount: MountHost = MOUNT_HOLDS, scripts = true, launcher?: LauncherPick): Promise<TuiMessage[]> {
-  const root = await workspace(project);
+async function fullScreenLaunch(project: ProjectSandbox, host: SandboxNetworkNoneHostInput, mount: MountHost = MOUNT_HOLDS, scripts = true, launcher?: LauncherPick, setupCompleted = false): Promise<TuiMessage[]> {
+  const root = await workspace(project, setupCompleted);
   pickLauncher(host, launcher);
   const messages: TuiMessage[] = [];
   const handlers: TuiEventHandlers = {
@@ -314,6 +318,12 @@ describe("full screen: the launch's sandbox line, only when it matters", () => {
   it("a host that confines: no sandbox message with or without the project's network-none sandbox", async () => {
     expect(sandboxHostMessages(await fullScreenLaunch("none", HOLDS))).toEqual([]);
     expect(sandboxHostMessages(await fullScreenLaunch("local-network-none", HOLDS))).toEqual([]);
+  }, 30_000);
+
+  it("keeps the project warning after setup.completedAt is recorded", async () => {
+    expect(sandboxHostMessages(await fullScreenLaunch("local-network-none", ubuntu(DOCKER_ABSENT), MOUNT_HOLDS, true, undefined, true))).toEqual([
+      { id: "sys-network-none", role: "system", text: LINE_REFUSED }
+    ]);
   }, 30_000);
 
   it("without a project sandbox the launch asks the host nothing for its line", async () => {
