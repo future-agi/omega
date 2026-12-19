@@ -179,8 +179,8 @@ function throwIfJournalFailed(options: RunSocietyTreeOptions): void {
   if (failure !== undefined) throw failure.error;
 }
 
-/** Emit one canonical object to trace, journal, then the live hook, retaining it for the result snapshot. */
-function recordTreeEvent(options: RunSocietyTreeOptions, event: SocietyTreeEventDraft, liveMetadata?: JsonObject): void {
+/** Emit one canonical object to trace, journal, then the live hook (with any live-only detail beside it), retaining it. */
+function recordTreeEvent(options: RunSocietyTreeOptions, event: SocietyTreeEventDraft, live?: { readonly text: string }): void {
   const state = eventStateFor(options, event);
   if (state.journalFailure !== undefined) throw state.journalFailure.error;
 
@@ -203,7 +203,7 @@ function recordTreeEvent(options: RunSocietyTreeOptions, event: SocietyTreeEvent
     state.journalFailure = { error };
     throw error;
   }
-  options.onEvent?.(liveMetadata === undefined ? canonicalEvent : { ...canonicalEvent, metadata: { ...canonicalEvent.metadata, ...liveMetadata } });
+  if (live === undefined) options.onEvent?.(canonicalEvent); else options.onEvent?.(canonicalEvent, live);
 }
 
 /** Translate a runtime member-lifecycle event → a tagged tree event so per-agent progress streams live. */
@@ -508,12 +508,12 @@ export interface RunSocietyTreeOptions {
    */
   readonly journal?: SocietyTreeEventJournal;
   /**
-   * LIVE event hook (additive; default-undefined ⇒ byte-identical to before). Called synchronously at the
-   * same points as `traceSink` push, as the tree forms/expands/contracts/decides — so a consumer (e.g. a
-   * chat UI) can render progress incrementally during the run instead of only inspecting the trace after.
-   * Each member's provider call is awaited, so these fire across event-loop turns ⇒ a live tree is feasible.
+   * LIVE event hook, called synchronously after `traceSink` and `journal` with the same canonical object (the one
+   * kept in `events`), so a chat UI can render the tree as it forms/expands/contracts/decides. For `agent.task.progress`
+   * a second argument carries the member's streamed `text`: live-only, never traced, journaled or kept (the event
+   * records only its `length`). Each member's provider call is awaited, so these fire across event-loop turns.
    */
-  readonly onEvent?: (event: SocietyTreeStreamEvent) => void;
+  readonly onEvent?: (event: SocietyTreeStreamEvent, live?: { readonly text: string }) => void;
   /**
    * Direct child societies to attach to the root before execution. This is the
    * reusable "parallel teams" seam: callers can seed independent branches, and

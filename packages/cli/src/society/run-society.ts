@@ -404,7 +404,7 @@ export async function runSociety(task: SocietyTask, opts: SocietyRunOptions, emi
     });
   };
 
-  const onEvent = (event: SocietyTreeStreamEvent): void => {
+  const onEvent = (event: SocietyTreeStreamEvent, live?: { readonly text: string }): void => {
     ensurePlan(event);
     // Child-node delegation shares this event kind but has no memberId. Keep its plan above,
     // without inventing a running member that can never receive a member completion event.
@@ -415,7 +415,7 @@ export async function runSociety(task: SocietyTask, opts: SocietyRunOptions, emi
       out({ kind: "agent.start", nodeId: event.nodeId, agentId: memberId, label, ...(objective !== undefined ? { task: objective } : {}), at: Date.now() });
     } else if (event.kind === "agent.task.progress" && memberId !== undefined) {
       // Phase M: live mid-task narration — a member streamed a chunk of work.
-      const text = str(event.metadata?.["text"]);
+      const text = live?.text ?? str(event.metadata?.["text"]);
       if (text !== undefined) {
         out({ kind: "agent.delta", nodeId: event.nodeId, agentId: memberId, text });
       }

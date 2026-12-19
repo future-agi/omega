@@ -341,9 +341,9 @@ export interface DelegateSocietyOptions {
    * tree events (expanded/contracted/negotiation) AND per-member lifecycle
    * events — the tree layer owns SocietyRuntimeOptions.onMemberEvent per node
    * and re-emits it as agent.task.delegated/progress/completed, so this single
-   * hook is the complete live feed (same sequence as the returned `events`).
+   * hook is the complete live feed (same sequence as the returned `events`). A progress event's streamed text comes as `live`.
    */
-  readonly onSocietyEvent?: (event: SocietyTreeStreamEvent) => void;
+  readonly onSocietyEvent?: (event: SocietyTreeStreamEvent, live?: { readonly text: string }) => void;
   /** Awaited persist-before-dispatch boundary for every root and child society node. */
   readonly beforeNode?: RunSocietyTreeOptions["beforeNode"];
   /** Awaited terminal persistence boundary for every root and child society node. */

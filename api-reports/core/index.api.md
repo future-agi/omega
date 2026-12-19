@@ -28548,7 +28548,9 @@ export interface DelegateSocietyOptions {
     readonly memberWorkspaceIsolation?: "shared-workspace" | "read-only-lanes";
     readonly mesh?: RunSocietyTreeOptions["mesh"];
     readonly minimumMemberResults?: number;
-    readonly onSocietyEvent?: (event: SocietyTreeStreamEvent) => void;
+    readonly onSocietyEvent?: (event: SocietyTreeStreamEvent, live?: {
+        readonly text: string;
+    }) => void;
     readonly peerReviewExecutorRevision?: SocietyRuntimeOptions["peerReviewExecutorRevision"];
     readonly requireChainReason?: SocietyRuntimeOptions["requireChainReason"];
     readonly runId?: string;
@@ -84056,7 +84058,9 @@ export interface RunSocietyTreeOptions {
         readonly restrict?: MeshRestriction;
     };
     readonly nowIso?: () => string;
-    readonly onEvent?: (event: SocietyTreeStreamEvent) => void;
+    readonly onEvent?: (event: SocietyTreeStreamEvent, live?: {
+        readonly text: string;
+    }) => void;
     readonly onNodeDiagnostic?: (input: SocietyNodeDiagnosticInput) => void;
     readonly runId?: string;
     readonly runtimeOptions?: SocietyRuntimeOptions;

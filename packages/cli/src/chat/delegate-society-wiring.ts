@@ -148,7 +148,7 @@ export interface CooperativeDelegateSocietyToolOptions {
  * delegate calls must not interleave their folds into one shared tree.
  */
 interface SocietyEventBridge {
-  readonly onTreeStreamEvent: (event: SocietyTreeStreamEvent) => void;
+  readonly onTreeStreamEvent: (event: SocietyTreeStreamEvent, live?: { readonly text: string }) => void;
   readonly onMemberToolResult: (event: SocietyMemberToolEvent) => void;
   readonly finish: (result: JsonValue) => void;
 }
@@ -184,7 +184,7 @@ function createSocietyEventBridge(rootTitle: string, sink: (tree: SocietyTree) =
   };
 
   return {
-    onTreeStreamEvent(event) {
+    onTreeStreamEvent(event, live) {
       const md = event.metadata;
       const parsed = Date.parse(event.timestamp);
       const at = Number.isFinite(parsed) ? parsed : undefined;
@@ -219,7 +219,7 @@ function createSocietyEventBridge(rootTitle: string, sink: (tree: SocietyTree) =
         }
         case "agent.task.progress": {
           const memberId = metaString(md, "memberId");
-          const text = metaString(md, "text");
+          const text = live?.text ?? metaString(md, "text");
           if (memberId === undefined || text === undefined) break;
           emit({ kind: "agent.delta", nodeId: event.nodeId, agentId: memberId, text });
           break;
