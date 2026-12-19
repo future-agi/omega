@@ -1563,4 +1563,28 @@ describe("/offload — session handoff to the personal service", () => {
     await settled.run("/offload review");
     expect(settled.output()).toContain("completed (run run-9), with no artifact to review");
   });
+
+  it("/offload receipts distinguish retrying from an unknown failed start", async () => {
+    const store = await offloadStore();
+    const h = await createHarness({ handoffStore: store, runnerArmed: () => true });
+    await h.run("/offload retry the handoff");
+    const id = store.load().records[0]!.id;
+    store.patch(id, {
+      status: "retrying",
+      attemptState: "not-started",
+      nextAttemptAt: new Date(T0 + 5_000).toISOString(),
+      detail: "transport failed before launch"
+    });
+    await h.run("/offload list");
+    expect(h.output()).toContain("retrying");
+    expect(h.output()).toContain("known-not-started handoffs retry on their backoff schedule");
+    await h.run("/offload review");
+    expect(h.output()).toContain("previous attempt was known not to have started");
+
+    store.patch(id, { status: "unknown", attemptState: "unknown", detail: "connection dropped" });
+    const unknown = await createHarness({ handoffStore: store, runnerArmed: () => true });
+    await unknown.run("/offload review");
+    expect(unknown.output()).toContain("unknown whether the handoff started");
+    expect(unknown.output()).toContain("not retried automatically");
+  });
 });
