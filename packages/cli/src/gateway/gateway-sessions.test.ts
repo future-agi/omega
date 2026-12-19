@@ -6,6 +6,7 @@ import { createGatewayRunner } from "@omega/gateway";
 import type { MessageSource } from "@omega/gateway";
 import type { ChatTurnRunner } from "./chat-turn.js";
 
+import { gatewayApprovalDecision } from "./chat-turn.js";
 import * as sessions from "./gateway-sessions.js";
 import * as policyModule from "./gateway-turn-policy.js";
 
@@ -17,6 +18,20 @@ async function sessionsModule() {
 const group = (userId: string, extra: Partial<MessageSource> = {}): MessageSource =>
   ({ platform: "telegram", chatId: "-1001", userId, chatType: "group", ...extra });
 const dm = (id: string): MessageSource => ({ platform: "telegram", chatId: id, userId: id, chatType: "dm" });
+
+describe("gateway control replies", () => {
+  it.each([
+    ["/approve", "once"], ["approve once", "once"],
+    ["/approve session", "session"], ["/approve always", "always"],
+    ["/deny", "deny"]
+  ] as const)("parses %j as %s", (text, decision) => {
+    expect(gatewayApprovalDecision(text)).toBe(decision);
+  });
+
+  it.each(["hello", "/approve later", "/start", "approve all"]) ("does not treat %j as a control reply", (text) => {
+    expect(gatewayApprovalDecision(text)).toBeUndefined();
+  });
+});
 
 /** A fake chat runner per session that answers with the history it has seen, like a chat session would. */
 function fakeRunners() {
@@ -130,6 +145,28 @@ describe("gateway per-sender session brain", { timeout: 30_000 }, () => {
     await expect(sessions.brain.runTurn({ sessionKey: "a", source: dm("42"), text: "y" })).resolves.toBe("gateway-telegram-42 has y");
     sessions.stop();
     await expect(sessions.brain.runTurn({ sessionKey: "a", source: dm("42"), text: "z" })).rejects.toThrow();
+  });
+
+  it("routes an approval answer around the parked turn instead of deadlocking behind it", async () => {
+    const { createGatewaySessionBrain } = await sessionsModule();
+    let release: (() => void) | undefined;
+    const decisions: string[] = [];
+    const createRunner = async (): Promise<ChatTurnRunner> => ({
+      model: "m",
+      stop: () => undefined,
+      runTurn: () => new Promise<string>((resolve) => { release = () => resolve("agent finished"); }),
+      respondToControl: async (text) => {
+        decisions.push(text);
+        release?.();
+        return "Approved. Continuing the turn.";
+      }
+    });
+    const { brain, sessions: openSessions } = createGatewaySessionBrain({ createRunner });
+    const turn = brain.runTurn({ sessionKey: "a", source: dm("42"), text: "do the risky thing" });
+    await vi.waitFor(() => expect(openSessions()).toHaveLength(1));
+    await expect(brain.runTurn({ sessionKey: "approval", source: dm("42"), text: "/approve" })).resolves.toBe("Approved. Continuing the turn.");
+    expect(decisions).toEqual(["/approve"]);
+    await expect(turn).resolves.toBe("agent finished");
   });
 });
 

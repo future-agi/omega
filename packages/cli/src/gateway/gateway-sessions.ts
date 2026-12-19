@@ -15,7 +15,7 @@
  */
 import { createHash } from "node:crypto";
 import { buildSessionKey, type GatewayBrain, type MessageSource } from "@omega/gateway";
-import type { ChatTurnRunner } from "./chat-turn.js";
+import { isGatewayControlText, type ChatTurnRunner } from "./chat-turn.js";
 import { gatewaySessionId } from "./gateway-turn-policy.js";
 
 const clean = (value: string): string => value.replace(/[^A-Za-z0-9_-]/gu, "_");
@@ -96,20 +96,29 @@ export function createGatewaySessionBrain(opts: {
   };
 
   const brain: GatewayBrain = {
-    runTurn({ sessionKey, source, text }) {
+    async runTurn({ sessionKey, source, text, onProgress }) {
+      const sessionId = sessionIdOf(source);
+      // Approval answers must reach a parked runner immediately. Waiting for the normal session tail would
+      // deadlock: the original turn cannot finish until this message resolves its approval.
+      if (isGatewayControlText(text)) {
+        const existing = runners.get(sessionId);
+        if (existing !== undefined) {
+          const reply = await existing.then((runner) => runner.respondToControl?.(text));
+          if (reply !== undefined) return reply;
+        }
+      }
       if (opts.slashCommandReply !== undefined && text.trimStart().startsWith("/")) {
-        return Promise.resolve(opts.slashCommandReply);
+        return opts.slashCommandReply;
       }
       const sender = source.userId;
-      if ((queued.get(sender) ?? 0) >= maxQueued) return Promise.resolve(busyReply);
+      if ((queued.get(sender) ?? 0) >= maxQueued) return busyReply;
       queued.set(sender, (queued.get(sender) ?? 0) + 1);
       const turn = tail.then(async () => {
         if (stopped) throw new Error("the gateway is stopping");
-        const sessionId = sessionIdOf(source);
         // The deadline covers building the session's runner as well as its turn: a build that never settles
         // must not hold every other sender either.
         const opening = open(sessionId, source);
-        const running = opening.then((runner) => runner.runTurn({ sessionKey, source, text }));
+        const running = opening.then((runner) => runner.runTurn({ sessionKey, source, text, ...(onProgress !== undefined ? { onProgress } : {}) }));
         if (turnTimeoutMs <= 0) return running;
         let timer: ReturnType<typeof setTimeout> | undefined;
         const deadline = new Promise<"timeout">((resolve) => { timer = setTimeout(() => resolve("timeout"), turnTimeoutMs); });

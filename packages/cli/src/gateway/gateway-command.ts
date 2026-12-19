@@ -5,7 +5,8 @@
  * hosted server gateway uses — with a LOCAL brain that wraps the CLI chat-turn runner. There is no longer a
  * duplicate gateway loop or a second Telegram adapter in the CLI; the only difference from the server is the
  * brain (the local chat runtime here vs `WorkspaceService` there) and the access model (an allowlist here vs
- * pairing there). The agent turn is the SAME governed Omega chat backend; approvals are auto-denied in DMs.
+ * pairing there). The agent turn is the SAME governed Omega chat backend; approvals are answered in the DM with
+ * `/approve` or `/deny` (the prompt lists any available session/permanent scopes).
  *
  * PER-SENDER SESSIONS: the local brain keeps one chat session per conversation (`gateway-sessions.ts`): a DM
  * by its chat id, a group message by its chat id and sender id. Every allowed user id is admitted; with more
@@ -25,6 +26,7 @@ import type { ChatCommandIo } from "../chat/types.js";
 
 const GATEWAY_USAGE = [
   "omega gateway — run Omega as a bot you DM (self-hosted, local, one session per sender).",
+  "  Approval replies: /approve [session|always] · /deny",
   "",
   "  omega gateway --platform telegram --allow <userId> [--backend <name>]",
   "  omega gateway <connect|approve|status|disconnect>   gateway SERVER config (hosted); the local bot does not read it",
@@ -107,7 +109,7 @@ export async function runGatewayCommand(args: readonly string[], io: ChatCommand
   }
 
   const workspaceRoot = io.workspace ?? process.cwd();
-  writeOut(io, `omega gateway — starting Omega on ${config.platform} (governed; approvals auto-denied in DMs)…\n`);
+  writeOut(io, `omega gateway — starting Omega on ${config.platform} (governed; reply with the approval prompt's choice)…\n`);
 
   // The LOCAL brain: one chat session per conversation (a DM by chat id, a group message by chat and sender),
   // each driving the CLI chat runtime. Session ids are stable, so a restart resumes every conversation.
