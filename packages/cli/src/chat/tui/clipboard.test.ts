@@ -36,7 +36,19 @@ describe("readSystemClipboard (I6)", () => {
     expect(await readSystemClipboard({ run: x11, platform: "linux", env: {} })).toEqual({ kind: "text", text: "from xsel" });
     // No image probe off darwin, and no wl-paste without a Wayland display.
     expect(x11.mock.calls.map((call) => call[0])).toEqual(["xclip", "xsel"]);
-    expect(clipboardTextCommands("win32", {})).toEqual([]);
+  });
+
+  it("reads the Windows clipboard through PowerShell", async () => {
+    const run = runner({ powershell: { ok: true, stdout: "from Windows\r\n" } });
+    expect(await readSystemClipboard({ run, platform: "win32" })).toEqual({ kind: "text", text: "from Windows\r\n" });
+    expect(clipboardTextCommands("win32", {})).toEqual([
+      ["powershell", ["-NoProfile", "-NonInteractive", "-Command", "Get-Clipboard -Raw"]]
+    ]);
+    expect(run).toHaveBeenCalledWith(
+      "powershell",
+      ["-NoProfile", "-NonInteractive", "-Command", "Get-Clipboard -Raw"],
+      CLIPBOARD_READ_TIMEOUT_MS
+    );
   });
 
   it("never blocks the event loop: a hung helper resolves through the runner's timeout", async () => {

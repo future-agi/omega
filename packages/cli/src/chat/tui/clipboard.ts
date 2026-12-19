@@ -16,7 +16,8 @@ import { join } from "node:path";
  * through `execFile` under {@link CLIPBOARD_READ_TIMEOUT_MS}; a slow clipboard costs one empty paste.
  *
  * Linux reads the clipboard through whichever of `wl-paste` (Wayland), `xclip` or `xsel` is installed,
- * in that order. It used to be a silent no-op on every platform but macOS.
+ * in that order. Windows uses PowerShell's built-in `Get-Clipboard`, so the TUI also works in native
+ * Windows consoles that do not emit bracketed paste sequences.
  */
 export type TuiClipboardContent =
   | { readonly kind: "text"; readonly text: string }
@@ -61,6 +62,9 @@ const runClipboardCommand: ClipboardCommandRunner = (command, args, timeoutMs) =
 export function clipboardTextCommands(platform: NodeJS.Platform, env: NodeJS.ProcessEnv): readonly (readonly [string, readonly string[]])[] {
   if (platform === "darwin") {
     return [["pbpaste", []]];
+  }
+  if (platform === "win32") {
+    return [["powershell", ["-NoProfile", "-NonInteractive", "-Command", "Get-Clipboard -Raw"]]];
   }
   if (platform === "linux" || platform === "freebsd" || platform === "openbsd") {
     const wayland = typeof env.WAYLAND_DISPLAY === "string" && env.WAYLAND_DISPLAY.length > 0
