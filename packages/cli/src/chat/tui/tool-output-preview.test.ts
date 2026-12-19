@@ -81,6 +81,17 @@ describe("previewToolResult — never a raw JSON wall", () => {
     expect(preview.raw).not.toContain("noSecretReads=[redacted]");
   });
 
+  it("bounds an oversized nested payload before making a raw JSON copy", () => {
+    const content = { ok: true, payload: { blob: "x".repeat(5_000_000) } };
+    const preview = previewToolResult(toolResult("mcp_result", content));
+
+    expect(preview.raw).toBeDefined();
+    expect(preview.raw?.length ?? 0).toBeLessThanOrEqual(64_000);
+    expect(preview.raw).toContain("…(truncated)");
+    expect(JSON.parse(preview.raw ?? "").payload.blob).toContain("…(truncated)");
+    expect(preview.output).toBe("ok: true");
+  });
+
   it("condenses a large non-status receipt instead of dumping the envelope", () => {
     const results = Array.from({ length: 40 }, (_, i) => ({
       title: `Result number ${i} about the thing you searched for`,

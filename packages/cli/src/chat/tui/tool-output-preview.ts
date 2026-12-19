@@ -29,6 +29,169 @@ const OUTPUT_MAX_CHARS = 64_000;
  * `memory_status`) so the raw evidence stays PARSEABLE for the verbose/status-board presenters.
  */
 const RAW_MAX_CHARS = 64_000;
+const BOUNDED_JSON_BUDGET = RAW_MAX_CHARS - 1_024;
+const BOUNDED_JSON_MAX_DEPTH = 8;
+const BOUNDED_JSON_MAX_PROPERTIES = 128;
+const BOUNDED_JSON_MAX_ARRAY_ITEMS = 128;
+const BOUNDED_JSON_MAX_STRING_CHARS = 60_000;
+const BOUNDED_JSON_TRUNCATION = "…(truncated)";
+
+type JsonPreviewMark = { readonly parts: number; readonly chars: number };
+
+/** A writer that refuses to build anything beyond the raw receipt budget. */
+class BoundedJsonWriter {
+  private readonly parts: string[] = [];
+  private chars = 0;
+
+  public constructor(private readonly maxChars: number) {}
+
+  public mark(): JsonPreviewMark {
+    return { parts: this.parts.length, chars: this.chars };
+  }
+
+  public rollback(mark: JsonPreviewMark): void {
+    this.parts.length = mark.parts;
+    this.chars = mark.chars;
+  }
+
+  public append(text: string): boolean {
+    if (this.chars + text.length > this.maxChars) return false;
+    this.parts.push(text);
+    this.chars += text.length;
+    return true;
+  }
+
+  public text(): string {
+    return this.parts.join("");
+  }
+}
+
+function boundedJsonText(value: string, maxChars = BOUNDED_JSON_MAX_STRING_CHARS): string {
+  return value.length > maxChars ? `${value.slice(0, maxChars)}${BOUNDED_JSON_TRUNCATION}` : value;
+}
+
+function jsonIndent(depth: number): string {
+  return " ".repeat(depth * 2);
+}
+
+function isOmittedJsonProperty(value: unknown): boolean {
+  return value === undefined || typeof value === "function" || typeof value === "symbol";
+}
+
+/**
+ * Pretty-print structured content without first materialising the complete JSON document. Large strings,
+ * arrays, objects, and deep/cyclic branches are replaced while the writer is still under the raw budget.
+ */
+function writeBoundedJsonValue(
+  writer: BoundedJsonWriter,
+  value: unknown,
+  depth: number,
+  active: WeakSet<object>,
+  arrayElement = false,
+): boolean {
+  if (value === null) return writer.append("null");
+  if (typeof value === "string") return writer.append(JSON.stringify(boundedJsonText(value)));
+  if (typeof value === "number") return writer.append(Number.isFinite(value) ? String(value) : "null");
+  if (typeof value === "boolean") return writer.append(value ? "true" : "false");
+  if (typeof value === "bigint") return writer.append(JSON.stringify(boundedJsonText(String(value))));
+  if (isOmittedJsonProperty(value)) return arrayElement ? writer.append("null") : false;
+  if (depth >= BOUNDED_JSON_MAX_DEPTH) return writer.append(JSON.stringify(BOUNDED_JSON_TRUNCATION));
+
+  const object = value as object;
+  if (active.has(object)) return writer.append(JSON.stringify("[Circular]"));
+  active.add(object);
+  try {
+    if (Array.isArray(value)) {
+      const mark = writer.mark();
+      if (!writer.append("[")) return false;
+      let count = 0;
+      let truncated = false;
+      for (let index = 0; index < value.length; index += 1) {
+        if (count >= BOUNDED_JSON_MAX_ARRAY_ITEMS) {
+          truncated = true;
+          break;
+        }
+        const itemMark = writer.mark();
+        const prefix = count === 0 ? `\n${jsonIndent(depth + 1)}` : `,\n${jsonIndent(depth + 1)}`;
+        if (!writer.append(prefix) || !writeBoundedJsonValue(writer, value[index], depth + 1, active, true)) {
+          writer.rollback(itemMark);
+          truncated = true;
+          break;
+        }
+        count += 1;
+      }
+      if (truncated) {
+        const markerMark = writer.mark();
+        const prefix = count === 0 ? `\n${jsonIndent(depth + 1)}` : `,\n${jsonIndent(depth + 1)}`;
+        if (writer.append(prefix) && writer.append(JSON.stringify(BOUNDED_JSON_TRUNCATION))) {
+          count += 1;
+        } else {
+          writer.rollback(markerMark);
+        }
+      }
+      if (!writer.append(count > 0 ? `\n${jsonIndent(depth)}]` : "]")) {
+        writer.rollback(mark);
+        return false;
+      }
+      return true;
+    }
+
+    const mark = writer.mark();
+    if (!writer.append("{")) return false;
+    const record = value as Record<string, unknown>;
+    let count = 0;
+    let truncated = false;
+    for (const key in record) {
+      if (!Object.prototype.hasOwnProperty.call(record, key)) continue;
+      if (count >= BOUNDED_JSON_MAX_PROPERTIES) {
+        truncated = true;
+        break;
+      }
+      const propertyValue = record[key];
+      if (isOmittedJsonProperty(propertyValue)) continue;
+      const propertyMark = writer.mark();
+      const prefix = count === 0 ? `\n${jsonIndent(depth + 1)}` : `,\n${jsonIndent(depth + 1)}`;
+      const propertyKey = JSON.stringify(boundedJsonText(key, 512));
+      if (
+        !writer.append(prefix)
+        || !writer.append(`${propertyKey}: `)
+        || !writeBoundedJsonValue(writer, propertyValue, depth + 1, active)
+      ) {
+        writer.rollback(propertyMark);
+        truncated = true;
+        break;
+      }
+      count += 1;
+    }
+    if (truncated) {
+      const markerMark = writer.mark();
+      const prefix = count === 0 ? `\n${jsonIndent(depth + 1)}` : `,\n${jsonIndent(depth + 1)}`;
+      if (
+        writer.append(prefix)
+        && writer.append(`${JSON.stringify("…")}: ${JSON.stringify(BOUNDED_JSON_TRUNCATION)}`)
+      ) {
+        count += 1;
+      } else {
+        writer.rollback(markerMark);
+      }
+    }
+    if (!writer.append(count > 0 ? `\n${jsonIndent(depth)}}` : "}")) {
+      writer.rollback(mark);
+      return false;
+    }
+    return true;
+  } finally {
+    active.delete(object);
+  }
+}
+
+function boundedPrettyJson(value: unknown): string {
+  const writer = new BoundedJsonWriter(BOUNDED_JSON_BUDGET);
+  if (!writeBoundedJsonValue(writer, value, 0, new WeakSet<object>())) {
+    return JSON.stringify({ "…": BOUNDED_JSON_TRUNCATION });
+  }
+  return writer.text();
+}
 
 export interface ToolOutputPreview {
   /** The card body — human-readable, never a raw JSON envelope. */
@@ -127,7 +290,7 @@ export function previewToolResult(result: ToolResult, summary?: string): ToolOut
   const taskTree = taskTreeResultPresentation(result.name, content, result.ok !== false);
   const body = taskTree?.detail ?? toolResultBody(result.name, content, summary).text;
   const rawPretty = (() => {
-    try { return JSON.stringify(content, null, 2) ?? String(content); } catch { return String(content); }
+    try { return boundedPrettyJson(content); } catch { return String(content); }
   })();
   const raw = cap(safeTuiText(rawPretty), RAW_MAX_CHARS);
   const output = cap(safeTuiText(body), OUTPUT_MAX_CHARS);
