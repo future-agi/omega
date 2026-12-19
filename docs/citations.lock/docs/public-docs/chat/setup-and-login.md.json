@@ -21,7 +21,7 @@
       "packages/cli/src/chat-command/unknown-backend-refusal.ts:27-60": [{ "text": "export function chatUnknownBackendText(args: readonly string[], io: ChatCommandIo): string | undefined {", "sha": "81f448b5b471" }],
       "packages/cli/src/chat/auth-actions.ts:173-211": [{ "text": "/**", "sha": "68219d1d945a" }],
       "packages/cli/src/chat/backend-resolution.ts:164-178": [{ "text": "", "sha": "b62a48c55be9" }],
-      "packages/cli/src/chat/backend-resolution.ts:202-477": [{ "text": "", "sha": "709513606b12" }, { "text": "", "sha": "709513606b12" }],
+      "packages/cli/src/chat/backend-resolution.ts:202-477": [{ "text": "", "sha": "e38032e0a921" }, { "text": "", "sha": "e38032e0a921" }],
       "packages/cli/src/chat/backend-resolution.ts:281-312": [{ "text": "// against `--backend` exactly as it always has, which is the overwhelmingly common case.", "sha": "9551269da7b6" }],
       "packages/cli/src/chat/backend-resolution.ts:281-313": [{ "text": "// against `--backend` exactly as it always has, which is the overwhelmingly common case.", "sha": "016327264a60" }, { "text": "// against `--backend` exactly as it always has, which is the overwhelmingly common case.", "sha": "016327264a60" }],
       "packages/cli/src/chat/backend-resolution.ts:362-375": [{ "text": "// and nothing else.", "sha": "f4c2614605db" }],

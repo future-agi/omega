@@ -636,7 +636,7 @@ export function ApprovalOverlay({
     }
   };
 
-  useInput((ch, key) => {
+  useInput((ch, inkKey) => { const key = asConsentKey(inkKey); // a split Esc's held key stays Alt+key: it never decides
     // F24 review — a PASTE is never a keystroke. Ink hands this card a pasted `1` as three events
     // (`[200~`, `1`, `[201~`), and the marker-only event sanitizes to nothing below — so it is caught
     // here, before anything can return early: from the first marker on, digits are text for this card's
@@ -1058,3 +1058,4 @@ export function browserLoginDestination(value: string | undefined): string | und
 }
 
 import { approvalScriptFooterHint } from "./approval-script-compact.js";
+import { asConsentKey } from "../terminal-input-guard.js";

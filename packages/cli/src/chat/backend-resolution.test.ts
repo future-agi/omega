@@ -163,10 +163,11 @@ describe("a named model never runs on the keyless echo fallback (punch R7)", () 
     expect(resolved.message).toContain("--backend <vendor>");
   });
 
-  it("--model echo (or its aliases local and offline) names the echo model itself and keeps the fallback", async () => {
+  it("--model echo (or its aliases local and offline) stays byte-identical and quiet", async () => {
     for (const model of ["echo", "local", "offline"]) {
-      const resolved = await resolveChatBackend(io, ["--model", model]);
-      expect(resolved.ok, model).toBe(true);
+      const r = await reply(["--model", model]);
+      expect(r.keylessFallback, model).toBe(false);
+      expect(r.content, model).toBe("Echo: hi");
     }
   });
 

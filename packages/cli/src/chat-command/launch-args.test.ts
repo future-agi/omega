@@ -94,6 +94,16 @@ describe.skipIf(!existsSync(bin))("omega chat --json from a script (built CLI, n
     expect(String(turns[0]!.content)).not.toContain("/login");
   }, 150_000);
 
+  it("--json --model echo is an explicit quiet offline choice", () => {
+    const result = run(["chat", "--json", "--model", "echo", "hello"]);
+    expect(result.status, result.stderr).toBe(0);
+    const turns = records(result.stdout);
+    expect(turns).toHaveLength(1);
+    expect(String(turns[0]!.content)).toBe("Echo: hello");
+    expect(result.stdout).not.toContain("No model is connected");
+    expect(result.stdout).not.toContain("/login to connect a model");
+  }, 150_000);
+
   it("--model <vendor>:<model> with no key fails with JSON naming the key, exit 1, never echo", () => {
     const result = run(["chat", "--json", "--model", "openai:gpt-4o-mini", "hello"]);
     expect(result.status).toBe(1);

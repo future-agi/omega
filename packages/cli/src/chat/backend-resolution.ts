@@ -448,8 +448,9 @@ export async function resolveChatBackend(
   }
   if (backendId === "echo") {
     // `backend` is only undefined when neither the CLI flag nor project config named a backend —
-    // the silent keyless fallback. Explicit echo (flag or config) keeps the byte-identical provider.
-    if (backend === undefined) {
+    // the silent keyless fallback. A bare echo model alias is also an explicit offline choice.
+    const explicitEchoModel = requestedModel !== undefined && chatProviderBackendId(requestedModel, "") === "echo";
+    if (backend === undefined && !explicitEchoModel) {
       if (autoModelRequested) {
         const stored = await firstStoredVendor(io.env ?? process.env);
         const envKey = stored === undefined ? firstEnvKeyVendor(io.env ?? process.env) : undefined;
