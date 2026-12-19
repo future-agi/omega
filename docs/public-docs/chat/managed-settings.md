@@ -40,7 +40,7 @@ Every supported top-level key in `managed-settings.json`:
 | `hooks` | `object` | Declarative lifecycle hooks (`PreToolUse`, `PostToolUse`, `Stop`, `Notification`) merged ahead of workspace hooks with highest precedence. |
 | `tools.deny` | `string[]` | Glob patterns (`toolName` or `toolName:commandPrefix`) unconditionally denied before any mode or approval rule, including `full-access`. |
 | `tools.ask` | `string[]` | Glob patterns that always require interactive approval (never auto-approved by `full-access`, `auto-edit`, or saved rules). |
-| `tools.allow` | `string[]` | Glob patterns explicitly allowed within sandbox boundaries (never bypasses sandbox denylists or `tools.deny`). |
+| `tools.allow` | `string[]` | Glob patterns explicitly allowed within sandbox boundaries; matching ordinary, non-destructive chat calls may auto-approve when the directory is trusted. It never bypasses plan mode, confinement, sandbox denylists, safety floors, or `tools.deny`. |
 | `mcp.allowlist` | `string[]` | Glob patterns of permitted MCP server names. When set, any non-matching server is blocked before spawning or connecting. |
 | `mcp.denylist` | `string[]` | Glob patterns of forbidden MCP server names (takes precedence over `mcp.allowlist`). |
 | `mcp.allowedTransports` | `("stdio" \| "http" \| "sse")[]` | Restricts permitted MCP transport types (for example, `["http"]` blocks local `stdio` MCP servers). |
