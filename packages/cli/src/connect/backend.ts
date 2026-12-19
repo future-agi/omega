@@ -4,7 +4,7 @@ import {
   StructuredResponsesProvider,
   chatCompletionsTransportFlags,
   codexResponsesTransportFlags,
-  createOpenAIAdaptiveProvider,
+  createOpenAIAdaptiveProvider, isModelStreamInterruptedError,
   meetLimits,
   normalizeOpenAIBaseUrl,
   openAiApiRefusesTemperature,
@@ -1434,7 +1434,7 @@ function buildProvider(
       // EXPERIMENTAL ChatGPT-subscription path (Codex/Hermes parity): a subscription token is rejected
       // by the standard OpenAI API, so it drives OpenAI's PRIVATE backend instead. Undocumented + ToS-
       // gray; the chatgpt-account-id header comes from the token's JWT claims (captured at login).
-      return new StructuredResponsesProvider({
+      return withCodexStreamFailures(new StructuredResponsesProvider({
         id: model,
         model,
         baseUrl: "https://chatgpt.com/backend-api/codex",
@@ -1458,7 +1458,7 @@ function buildProvider(
           "OpenAI-Beta": "responses=experimental"
         },
         ...(options.totalTimeoutMs !== undefined ? { totalTimeoutMs: options.totalTimeoutMs } : {}), fetch: fetchWithRefresh
-      });
+      }));
     }
     // OpenAI API-key path: honor OPENAI_BASE_URL (for proxies, LiteLLM, vLLM, local relays) so requests
     // never leak to public api.openai.com when a custom base URL is configured.
@@ -1544,3 +1544,50 @@ import { regExpTest } from "../own-fields.js";
 import { pauseModelStreamFirstByte } from "@omega/core";
 // The GitHub Copilot OAuth route sends chat requests with a Copilot API token exchanged for the stored GitHub token.
 import { createCopilotOAuthFetch } from "./copilot-token-exchange.js";
+
+/**
+ * Core's SSE reader types a cut after the first event as a `ModelStreamInterruptedError` whose cause chain holds the
+ * body's own error. On the Codex OAuth route that is this transport's stream-phase `CodexTransportError`
+ * (replay-unsafe, with its masked diagnostic and attempt count), which callers branch on, so it is thrown as it is.
+ */
+function codexStreamFailure(error: unknown): unknown {
+  if (!isModelStreamInterruptedError(error)) return error;
+  const typed = transportErrorChain(error).find((entry) => entry instanceof CodexTransportError && entry.phase === "stream");
+  return typed ?? error;
+}
+
+/**
+ * Makes a Codex OAuth Responses provider throw a body failure as its `CodexTransportError` (see
+ * {@link codexStreamFailure}). It replaces `generate` and `stream` on the same instance, so the provider keeps its
+ * class, its identity (route registrations key on it) and both methods as its own. Returns `provider`.
+ */
+export function withCodexStreamFailures<T extends ModelProvider>(provider: T): T {
+  const generate = provider.generate;
+  const stream = provider.stream;
+  if (stream === undefined) return provider;
+  Object.defineProperties(provider, {
+    generate: {
+      value: async function generateWithCodexStreamFailures(request: Parameters<ModelProvider["generate"]>[0]) {
+        try {
+          return await generate.call(provider, request);
+        } catch (error) {
+          throw codexStreamFailure(error);
+        }
+      },
+      writable: true,
+      configurable: true
+    },
+    stream: {
+      value: async function* streamWithCodexStreamFailures(request: Parameters<ModelProvider["generate"]>[0]) {
+        try {
+          yield* stream.call(provider, request);
+        } catch (error) {
+          throw codexStreamFailure(error);
+        }
+      },
+      writable: true,
+      configurable: true
+    }
+  });
+  return provider;
+}

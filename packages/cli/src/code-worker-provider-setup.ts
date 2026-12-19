@@ -10,7 +10,7 @@ import {
 import { loadEnvFile } from "./cli-env.js";
 import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
-import { createCodexHttpSessionFallbackFetch } from "./connect/backend.js";
+import { createCodexHttpSessionFallbackFetch, withCodexStreamFailures } from "./connect/backend.js";
 import { refreshTokens, type OAuthTokenResult } from "./connect/oauth-flow.js";
 import { CONNECT_OAUTH_PROVIDERS } from "./connect/providers.js";
 import { RedactedSecret } from "./connect/redacted-secret.js";
@@ -373,7 +373,7 @@ export async function codeWorkerProviderFromArgs(
       }
       return response;
     }) as typeof fetch;
-    const provider = new StructuredResponsesProvider({
+    const provider = withCodexStreamFailures(new StructuredResponsesProvider({
       id,
       model,
       baseUrl: "https://chatgpt.com/backend-api/codex",
@@ -392,7 +392,7 @@ export async function codeWorkerProviderFromArgs(
       ...(reasoningEffort !== undefined ? { reasoningEffort } : {}),
       ...(llmCallTimeoutMs !== undefined ? { timeoutMs: llmCallTimeoutMs } : {}), totalTimeoutMs: clientModelTotalTimeoutMs(undefined, env, llmCallTimeoutMs),
       fetch: fetchWithOAuthHeaders
-    });
+    }));
     return releasePolicy.releaseGate
       ? registerVerifiedCodeWorkerReleaseProvider(provider, oauthAccountId)
       : provider;

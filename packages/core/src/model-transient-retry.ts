@@ -354,7 +354,8 @@ function isSignalAborted(signal: AbortSignal | undefined): boolean {
 /**
  * Runs one model call with bounded retry of transient provider/transport failures.
  * Never retries when disabled, aborted, One-Key replay-forbidden, already retried by an inner
- * transport wrapper, or after stream output has already started.
+ * transport wrapper, or after stream output has already started (a mid-stream transport cut is
+ * the exception when the policy sets `resendStreamCutAfterOutput`).
  */
 export async function retryTransientModelCall<T>(
   runAttempt: () => Promise<T>,
@@ -379,7 +380,7 @@ export async function retryTransientModelCall<T>(
         if (errorForbidsModelResend(error) || hasRetryVetoOrUnreadableField(error)) throw error;
         const dispatched = modelRequestDispatchState(error);
         if (dispatched === true || dispatched === "unknown") throw error;
-        if (isModelTransportFinal(error) || isModelTransportRetriesExhausted(error)) throw error;
+        if (isModelTransportRetriesExhausted(error) || (isModelTransportFinal(error) && !isTransportCutLeftToRuntime(policy, error))) throw error;
         if (canRetryError !== undefined && !canRetryError(error)) throw error;
         errorClass = transientModelErrorClass(error);
       } catch {
@@ -394,4 +395,15 @@ export async function retryTransientModelCall<T>(
       await sleepAbortable(policy.sleep, delayMs, signal);
     }
   }
+}
+
+/**
+ * A retrying provider wrapped around the model (the SDK's default retry around `chatCompletionsModel`, for one) rules
+ * a mid-stream transport cut final without spending a retry when it was not itself granted
+ * `resendStreamCutAfterOutput`. When the runtime's policy grants it, that ruling leaves the decision to the runtime:
+ * `canRetryError` still applies the post-output grant and every resend veto, and a cut an inner layer already resent
+ * (its retries spent) is never sent again.
+ */
+function isTransportCutLeftToRuntime(policy: ResolvedRuntimeModelRetryPolicy, error: unknown): boolean {
+  return policy.resendStreamCutAfterOutput && isStreamInterruptedEntry(error) && readProp(error, "transportCut") === true;
 }
