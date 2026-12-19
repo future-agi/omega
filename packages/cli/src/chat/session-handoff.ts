@@ -33,8 +33,9 @@ const KEY_HEX_PATTERN = /^[0-9a-f]{64}$/i;
 
 /** Where a handoff runs: the local personal-service daemon, or a hosted runtime (same transfer unit). */
 export type SessionHandoffTarget = "daemon" | "hosted";
-/** pending → dispatched (claimed by a drain) → completed | failed. Never re-run once terminal/claimed. */
-export type SessionHandoffStatus = "pending" | "dispatched" | "completed" | "failed";
+/** pending → dispatched (claimed by a drain) → completed | failed. Not-started failures may be retrying. */
+export type SessionHandoffStatus = "pending" | "dispatched" | "retrying" | "completed" | "failed" | "unknown";
+export type SessionHandoffAttemptState = "not-started" | "started" | "unknown";
 
 /** The return-channel artifact a completed handoff brings home (never a direct merge). */
 export interface SessionHandoffArtifactRef {
@@ -69,6 +70,11 @@ export interface SessionHandoffRecord extends SessionHandoffSpec {
   readonly prevHash: string;
   readonly hash: string;
   readonly status: SessionHandoffStatus;
+  /** Durable marker written before fire() is called, so a crash cannot look like a fresh handoff. */
+  readonly attemptedAt?: string;
+  readonly attemptCount?: number;
+  readonly attemptState?: SessionHandoffAttemptState;
+  readonly nextAttemptAt?: string;
   readonly dispatchedAt?: string;
   readonly settledAt?: string;
   readonly runId?: string;
@@ -79,6 +85,10 @@ export interface SessionHandoffRecord extends SessionHandoffSpec {
 /** Mutable state a drain writes back (never touches the hashed spec fields). */
 export interface SessionHandoffStatePatch {
   readonly status?: SessionHandoffStatus;
+  readonly attemptedAt?: string;
+  readonly attemptCount?: number;
+  readonly attemptState?: SessionHandoffAttemptState;
+  readonly nextAttemptAt?: string;
   readonly dispatchedAt?: string;
   readonly settledAt?: string;
   readonly runId?: string;
@@ -216,13 +226,17 @@ function sealHandoffRecord(input: AppendSessionHandoffInput, prevHash: string, k
     transcriptDigest: input.transcriptDigest,
     ...(input.title !== undefined ? { title: input.title } : {})
   };
-  return { ...spec, prevHash, hash: handoffHash(key, spec, prevHash), status: "pending" };
+  return { ...spec, prevHash, hash: handoffHash(key, spec, prevHash), status: "pending", attemptCount: 0 };
 }
 
 function applyStatePatch(record: SessionHandoffRecord, patch: SessionHandoffStatePatch): SessionHandoffRecord {
   return {
     ...record,
     ...(patch.status !== undefined ? { status: patch.status } : {}),
+    ...(patch.attemptedAt !== undefined ? { attemptedAt: patch.attemptedAt } : {}),
+    ...(patch.attemptCount !== undefined ? { attemptCount: patch.attemptCount } : {}),
+    ...(patch.attemptState !== undefined ? { attemptState: patch.attemptState } : {}),
+    ...(patch.nextAttemptAt !== undefined ? { nextAttemptAt: patch.nextAttemptAt } : {}),
     ...(patch.dispatchedAt !== undefined ? { dispatchedAt: patch.dispatchedAt } : {}),
     ...(patch.settledAt !== undefined ? { settledAt: patch.settledAt } : {}),
     ...(patch.runId !== undefined ? { runId: patch.runId } : {}),
@@ -239,7 +253,12 @@ function isRecordShape(value: unknown): value is SessionHandoffRecord {
     typeof r.instruction === "string" && (r.target === "daemon" || r.target === "hosted") && r.artifactOnly === true &&
     typeof r.createdAt === "string" && typeof r.turns === "number" && typeof r.transcriptDigest === "string" &&
     typeof r.prevHash === "string" && typeof r.hash === "string" &&
-    (r.status === "pending" || r.status === "dispatched" || r.status === "completed" || r.status === "failed")
+    (r.status === "pending" || r.status === "dispatched" || r.status === "retrying" ||
+      r.status === "completed" || r.status === "failed" || r.status === "unknown") &&
+    (r.attemptedAt === undefined || typeof r.attemptedAt === "string") &&
+    (r.attemptCount === undefined || typeof r.attemptCount === "number") &&
+    (r.attemptState === undefined || r.attemptState === "not-started" || r.attemptState === "started" || r.attemptState === "unknown") &&
+    (r.nextAttemptAt === undefined || typeof r.nextAttemptAt === "string")
   );
 }
 
@@ -396,10 +415,27 @@ export function memorySessionHandoffStore(options: SessionHandoffStoreOptions = 
 /** The terminal outcome the daemon's runtime reports for one handoff. */
 export interface SessionHandoffFireOutcome {
   readonly status: "completed" | "failed";
+  /** Required for failed outcomes when the runner can determine whether work started. */
+  readonly attemptState?: SessionHandoffAttemptState;
   readonly runId?: string;
   readonly artifact?: SessionHandoffArtifactRef;
   readonly detail?: string;
 }
+
+/** A runner can throw this when it knows that no side effect was started. */
+export class SessionHandoffFireError extends Error {
+  readonly attemptState: SessionHandoffAttemptState;
+
+  constructor(message: string, attemptState: SessionHandoffAttemptState = "unknown") {
+    super(message);
+    this.name = "SessionHandoffFireError";
+    this.attemptState = attemptState;
+  }
+}
+
+/** Three total starts keeps transient pre-start failures from becoming an unbounded redrive loop. */
+export const SESSION_HANDOFF_MAX_ATTEMPTS = 3;
+export const SESSION_HANDOFF_RETRY_BACKOFF_MS = [1_000, 5_000] as const;
 
 export interface DrainSessionHandoffsOptions {
   readonly store: SessionHandoffStore;
@@ -407,12 +443,18 @@ export interface DrainSessionHandoffsOptions {
   readonly now: number;
   readonly fire: (record: SessionHandoffRecord) => Promise<SessionHandoffFireOutcome>;
   readonly limit?: number;
+  /** Override the bounded defaults in deterministic callers; production uses the exported defaults. */
+  readonly maxAttempts?: number;
+  readonly retryBackoffMs?: readonly number[];
 }
 
 export interface SessionHandoffDrainRecord {
   readonly id: string;
   readonly sessionId: string;
   readonly status: SessionHandoffStatus;
+  readonly attemptState?: SessionHandoffAttemptState;
+  readonly attemptCount?: number;
+  readonly nextAttemptAt?: string;
   readonly runId?: string;
   readonly artifactRunId?: string;
   readonly detail?: string;
@@ -421,60 +463,171 @@ export interface SessionHandoffDrainRecord {
 export interface SessionHandoffDrainSummary {
   /** False → the queue failed verification and NOTHING was executed (fail-closed). */
   readonly chainOk: boolean;
+  /** Number of pending or retrying records, including retrying records still in backoff. */
   readonly pending: number;
   readonly drained: number;
   readonly completed: number;
   readonly failed: number;
+  readonly retrying: number;
+  readonly unknown: number;
   readonly records: readonly SessionHandoffDrainRecord[];
+}
+
+function isDueForHandoffDrain(record: SessionHandoffRecord, now: number): boolean {
+  if (record.status === "pending") {
+    return true;
+  }
+  if (record.status !== "retrying" || record.nextAttemptAt === undefined) {
+    return false;
+  }
+  const next = Date.parse(record.nextAttemptAt);
+  return Number.isFinite(next) && next <= now;
+}
+
+function attemptStateFromThrown(error: unknown): SessionHandoffAttemptState {
+  if (error instanceof SessionHandoffFireError) {
+    return error.attemptState;
+  }
+  if (error !== null && typeof error === "object") {
+    const state = (error as { readonly attemptState?: unknown }).attemptState;
+    if (state === "not-started" || state === "started" || state === "unknown") {
+      return state;
+    }
+  }
+  return "unknown";
+}
+
+function retryDelay(attemptCount: number, backoffMs: readonly number[]): number {
+  const configured = backoffMs[Math.max(0, attemptCount - 1)] ?? backoffMs.at(-1) ?? 0;
+  return Math.max(0, configured);
+}
+
+function drainRecordResult(
+  record: SessionHandoffRecord,
+  outcome: SessionHandoffFireOutcome,
+  status: SessionHandoffStatus,
+  attemptState: SessionHandoffAttemptState
+): SessionHandoffDrainRecord {
+  return {
+    id: record.id,
+    sessionId: record.sessionId,
+    status,
+    attemptState,
+    ...(record.attemptCount !== undefined ? { attemptCount: record.attemptCount } : {}),
+    ...(record.nextAttemptAt !== undefined ? { nextAttemptAt: record.nextAttemptAt } : {}),
+    ...(outcome.runId !== undefined ? { runId: outcome.runId } : {}),
+    ...(outcome.artifact?.runId !== undefined ? { artifactRunId: outcome.artifact.runId } : {}),
+    ...(outcome.detail !== undefined ? { detail: outcome.detail } : {})
+  };
 }
 
 /**
  * Drain pending handoffs into durable runs. FAIL-CLOSED: a queue whose chain does not verify runs
- * nothing. Each pending record is CLAIMED (`dispatched`) before firing so a re-entrant drain never
- * double-executes it, then settled to `completed`/`failed`. A `fire` THROW settles the record
- * `failed` (never silently retried) — a side-effecting run must not be blindly re-executed.
+ * nothing. Each candidate is marked with an attempt timestamp and count before firing so a crash
+ * cannot make an in-flight handoff look untouched. Only an explicitly known not-started failure is
+ * redriven, with a bounded backoff; started and unknown failures remain terminal for manual review.
  */
 export async function drainPendingSessionHandoffs(options: DrainSessionHandoffsOptions): Promise<SessionHandoffDrainSummary> {
   const snapshot = options.store.load();
   const at = new Date(options.now).toISOString();
-  const pendingRecords = snapshot.records.filter((record) => record.status === "pending");
+  const waitingRecords = snapshot.records.filter((record) => record.status === "pending" || record.status === "retrying");
+  const dueRecords = waitingRecords.filter((record) => isDueForHandoffDrain(record, options.now));
   if (!snapshot.chainOk) {
-    return { chainOk: false, pending: pendingRecords.length, drained: 0, completed: 0, failed: 0, records: [] };
+    return {
+      chainOk: false,
+      pending: waitingRecords.length,
+      drained: 0,
+      completed: 0,
+      failed: 0,
+      retrying: 0,
+      unknown: 0,
+      records: []
+    };
   }
-  const batch = options.limit !== undefined ? pendingRecords.slice(0, Math.max(0, options.limit)) : pendingRecords;
+  const maxAttempts = Math.max(1, options.maxAttempts ?? SESSION_HANDOFF_MAX_ATTEMPTS);
+  const backoffMs = options.retryBackoffMs ?? SESSION_HANDOFF_RETRY_BACKOFF_MS;
+  const batch = options.limit !== undefined ? dueRecords.slice(0, Math.max(0, options.limit)) : dueRecords;
   const results: SessionHandoffDrainRecord[] = [];
   let completed = 0;
   let failed = 0;
+  let retrying = 0;
+  let unknown = 0;
   for (const record of batch) {
-    options.store.patch(record.id, { status: "dispatched", dispatchedAt: at });
+    const attemptCount = (record.attemptCount ?? 0) + 1;
+    // This patch is intentionally before fire(): the durable marker is the replay boundary.
+    options.store.patch(record.id, {
+      status: "dispatched",
+      attemptedAt: at,
+      attemptCount,
+      dispatchedAt: at
+    });
+    const attemptedRecord: SessionHandoffRecord = {
+      ...record,
+      status: "dispatched",
+      attemptedAt: at,
+      attemptCount,
+      dispatchedAt: at
+    };
     let outcome: SessionHandoffFireOutcome;
     try {
-      outcome = await options.fire(record);
+      outcome = await options.fire(attemptedRecord);
     } catch (err) {
-      outcome = { status: "failed", detail: err instanceof Error ? err.message : String(err) };
+      outcome = {
+        status: "failed",
+        attemptState: attemptStateFromThrown(err),
+        detail: err instanceof Error ? err.message : String(err)
+      };
     }
+    const attemptState = outcome.status === "completed" ? "started" : outcome.attemptState ?? "unknown";
+    const canRetry = outcome.status === "failed" && attemptState === "not-started" && attemptCount < maxAttempts;
+    const nextAttemptAt = canRetry
+      ? new Date(options.now + retryDelay(attemptCount, backoffMs)).toISOString()
+      : undefined;
+    const settledStatus: SessionHandoffStatus = outcome.status === "completed"
+      ? "completed"
+      : canRetry
+        ? "retrying"
+        : attemptState === "unknown" ? "unknown" : "failed";
     options.store.patch(record.id, {
-      status: outcome.status,
+      status: settledStatus,
       settledAt: at,
+      attemptState,
+      ...(nextAttemptAt !== undefined ? { nextAttemptAt } : {}),
       ...(outcome.runId !== undefined ? { runId: outcome.runId } : {}),
       ...(outcome.artifact !== undefined ? { artifact: outcome.artifact } : {}),
       ...(outcome.detail !== undefined ? { detail: outcome.detail } : {})
     });
-    if (outcome.status === "completed") {
+    const settledRecord: SessionHandoffRecord = {
+      ...attemptedRecord,
+      status: settledStatus,
+      settledAt: at,
+      attemptState,
+      ...(nextAttemptAt !== undefined ? { nextAttemptAt } : {}),
+      ...(outcome.runId !== undefined ? { runId: outcome.runId } : {}),
+      ...(outcome.artifact !== undefined ? { artifact: outcome.artifact } : {}),
+      ...(outcome.detail !== undefined ? { detail: outcome.detail } : {})
+    };
+    if (settledStatus === "completed") {
       completed += 1;
+    } else if (settledStatus === "retrying") {
+      retrying += 1;
+    } else if (settledStatus === "unknown") {
+      unknown += 1;
     } else {
       failed += 1;
     }
-    results.push({
-      id: record.id,
-      sessionId: record.sessionId,
-      status: outcome.status,
-      ...(outcome.runId !== undefined ? { runId: outcome.runId } : {}),
-      ...(outcome.artifact?.runId !== undefined ? { artifactRunId: outcome.artifact.runId } : {}),
-      ...(outcome.detail !== undefined ? { detail: outcome.detail } : {})
-    });
+    results.push(drainRecordResult(settledRecord, outcome, settledStatus, attemptState));
   }
-  return { chainOk: true, pending: pendingRecords.length, drained: batch.length, completed, failed, records: results };
+  return {
+    chainOk: true,
+    pending: waitingRecords.length,
+    drained: batch.length,
+    completed,
+    failed,
+    retrying,
+    unknown,
+    records: results
+  };
 }
 
 /**

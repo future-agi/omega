@@ -12,6 +12,7 @@ import {
   buildSessionHandoffTranscriptDigest,
   drainPendingSessionHandoffs,
   fileSessionHandoffStore,
+  SessionHandoffFireError,
   memorySessionHandoffStore,
   resolveSessionHandoffStorePath,
   sessionHandoffKeyPath,
@@ -183,18 +184,71 @@ describe("drainPendingSessionHandoffs", () => {
     expect(fired).toBe(0);
   });
 
-  it("settles a record FAILED when fire throws (never silently retried)", async () => {
+  it("marks a pre-start throw retrying and redrives it after backoff", async () => {
     const s = scope();
     const store = memorySessionHandoffStore(s);
-    store.append({ ...APPEND, instruction: "boom" });
-    const summary = await drainPendingSessionHandoffs({
+    store.append({ ...APPEND, instruction: "transient" });
+    let calls = 0;
+    const first = await drainPendingSessionHandoffs({
       store,
       now: T0,
-      fire: async () => { throw new Error("runtime exploded"); }
+      retryBackoffMs: [10],
+      fire: async (record) => {
+        calls += 1;
+        expect(record.attemptedAt).toBe(new Date(T0).toISOString());
+        expect(record.attemptCount).toBe(1);
+        throw new SessionHandoffFireError("connection failed before launch", "not-started");
+      }
     });
-    expect(summary).toMatchObject({ completed: 0, failed: 1 });
-    expect(summary.records[0]).toMatchObject({ status: "failed", detail: "runtime exploded" });
-    expect(store.load().records[0]!.status).toBe("failed");
+    expect(first).toMatchObject({ drained: 1, completed: 0, failed: 0, retrying: 1, unknown: 0 });
+    expect(first.records[0]).toMatchObject({ status: "retrying", attemptState: "not-started", attemptCount: 1 });
+    const waiting = store.load().records[0]!;
+    expect(waiting).toMatchObject({ status: "retrying", attemptState: "not-started", attemptCount: 1, nextAttemptAt: new Date(T0 + 10).toISOString() });
+
+    const second = await drainPendingSessionHandoffs({
+      store,
+      now: T0 + 10,
+      retryBackoffMs: [10],
+      fire: async (record) => {
+        calls += 1;
+        expect(record.attemptCount).toBe(2);
+        return { status: "completed", runId: "run-retried" };
+      }
+    });
+    expect(calls).toBe(2);
+    expect(second).toMatchObject({ drained: 1, completed: 1, failed: 0, retrying: 0, unknown: 0 });
+    expect(store.load().records[0]).toMatchObject({ status: "completed", attemptCount: 2, runId: "run-retried" });
+  });
+
+  it("does not replay a post-start or unknown throw", async () => {
+    const postStart = memorySessionHandoffStore(scope());
+    postStart.append({ ...APPEND, instruction: "started" });
+    let postStartCalls = 0;
+    const postStartSummary = await drainPendingSessionHandoffs({
+      store: postStart,
+      now: T0,
+      fire: async () => {
+        postStartCalls += 1;
+        throw new SessionHandoffFireError("worker accepted the run", "started");
+      }
+    });
+    expect(postStartSummary).toMatchObject({ failed: 1, retrying: 0, unknown: 0 });
+    expect(postStart.load().records[0]).toMatchObject({ status: "failed", attemptState: "started" });
+    await drainPendingSessionHandoffs({ store: postStart, now: T0 + 100_000, fire: async () => { postStartCalls += 1; return { status: "completed" }; } });
+    expect(postStartCalls).toBe(1);
+
+    const unknown = memorySessionHandoffStore(scope());
+    unknown.append({ ...APPEND, instruction: "uncertain" });
+    let unknownCalls = 0;
+    const unknownSummary = await drainPendingSessionHandoffs({
+      store: unknown,
+      now: T0,
+      fire: async () => { unknownCalls += 1; throw new Error("connection dropped"); }
+    });
+    expect(unknownSummary).toMatchObject({ failed: 0, retrying: 0, unknown: 1 });
+    expect(unknown.load().records[0]).toMatchObject({ status: "unknown", attemptState: "unknown" });
+    await drainPendingSessionHandoffs({ store: unknown, now: T0 + 100_000, fire: async () => { unknownCalls += 1; return { status: "completed" }; } });
+    expect(unknownCalls).toBe(1);
   });
 
   it("honors a drain limit, leaving the rest pending for the next tick", async () => {
