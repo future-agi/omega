@@ -5,6 +5,7 @@ import type { ChatWorkflowTurnReceipt } from "./workflow-turn-receipt.js";
 import type { SocietyLaneTreeSummary } from "./society-lane-tree.js";
 import {
   formatDebugStatus,
+  formatDiagnosticPerfStatus,
   formatDoctorStatus,
   formatFrameworkStatus,
   formatHealthStatus,
@@ -19,6 +20,7 @@ import {
 import type { ChatCommandIo } from "./types.js";
 import { valueAfter, writeOut } from "./utils.js";
 import { buildDoctorReport, collectDoctorChecks, doctorBrowserProbe, formatDoctorCheckRows } from "../doctor/doctor-command.js";
+import { buildDiagnosticPerfReport } from "./local-diagnostics.js";
 
 const COMMAND_ERROR_PROTOCOL = "omega-chat-command-error/v0";
 
@@ -176,13 +178,17 @@ export function createHealthSlashCommands<Ctx>(
     },
     doctor: {
       name: "/doctor",
-      summary: "health check for provider, config, MCP, sandbox, memory, and tasks",
+      summary: "health check for provider, config, MCP, sandbox, memory, tasks, and local perf",
       match: (line) => statusCommandTokenMatches(line, "/doctor"),
       source: "builtin",
       run: async (line) => {
-        const parsed = parseJsonOnlyStatusArgs(line, input.json, "/doctor");
+        const parsed = parseDoctorStatusArgs(line, input.json);
         if (!parsed.ok) {
           writeOut(input.io, formatJsonOnlyStatusArgumentError(line, parsed.token, parsed.args, parsed.json));
+          return;
+        }
+        if (parsed.perf) {
+          writeOut(input.io, formatDiagnosticPerfStatus(buildDiagnosticPerfReport(input.workspaceRoot, input.sessionId, input.io.env ?? process.env), parsed.json));
           return;
         }
         const shellReadinessFailure = input.getShellReadinessFailure?.();
@@ -278,6 +284,18 @@ function mergeDoctorReportIntoReceipt(
 function statusCommandTokenMatches(line: string, name: string, aliases: readonly string[] = []): boolean {
   const token = slashToken(line);
   return [name, ...aliases].some((candidate) => candidate.toLowerCase() === token);
+}
+
+function parseDoctorStatusArgs(
+  line: string,
+  globalJson: boolean
+): { readonly ok: true; readonly json: boolean; readonly perf: boolean } | { readonly ok: false; readonly json: boolean; readonly token: string; readonly args: string } {
+  const args = line.trim().split(/\s+/).slice(1);
+  const json = globalJson || args.includes("--json");
+  const perf = args.includes("perf");
+  const extras = args.filter((arg) => arg !== "--json" && arg !== "perf");
+  if (extras.length === 0) return { ok: true, json, perf };
+  return { ok: false, json, token: slashToken(line) || "/doctor", args: args.join(" ") };
 }
 
 function parseJsonOnlyStatusArgs(

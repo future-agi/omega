@@ -96,7 +96,8 @@ import { loadApprovalRules, matchApprovalRule, saveApprovalRule } from "../appro
 import { directoryTrustAllowsRelaxations, directoryTrustAutoApprovalGate, directoryTrustWithheldFiles, directoryTrustWithheldLine } from "../directory-trust.js";
 import { createTuiElicitationController, openElicitationQueue, type TuiElicitationController } from "../elicitation.js";
 import { handleQuickShell, resolveFileMentions } from "../input-workflow.js";
-import { redactSensitiveText } from "../local-diagnostics.js";
+import { cliVersion } from "../../cli-version.js";
+import { redactSensitiveText, recordDiagnosticEvent, type DiagnosticPerfSample } from "../local-diagnostics.js";
 import { withholdRedactedText } from "../withhold-redacted.js";
 import {
   buildMultimodalInput,
@@ -970,6 +971,7 @@ function processLifetimeToken(pid: number): string | undefined {
 
 /** How long a turn waits on best-effort memory recall before asking the model without it. */
 const TUI_MEMORY_RECALL_TIMEOUT_MS = 4_000;
+const TUI_DIAGNOSTICS_VERSION = cliVersion();
 export const TUI_TERMINAL_BENCH_RELEASE_GATE_ENV = TERMINAL_BENCH_RELEASE_GATE_ENV;
 export const TUI_TERMINAL_BENCH_LLM_TIMEOUT_ENV = TERMINAL_BENCH_LLM_TIMEOUT_ENV;
 export const TUI_TERMINAL_BENCH_RUNTIME_LIMITS_WITNESS_ENV = "TUI_SIM_RELEASE_RUNTIME_LIMITS_WITNESS_PATH" as const;
@@ -4376,6 +4378,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     for (const [id, call] of outstandingForegroundToolCalls) {
       const startedAt = toolStart.get(id);
       const elapsedMs = startedAt === undefined ? undefined : Math.max(0, settledAt - startedAt);
+      if (elapsedMs !== undefined) turnToolDurations.set(id, elapsedMs);
       if (call.physicallySettled) {
         // The terminal card and activity receipt were already published at the physical boundary.
         // Ordered apply may be waiting on a sibling, but an interrupt must not repaint completed work
@@ -4825,6 +4828,11 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   // drives the register/deliver/flush lifecycle at the runtime-loop io seam.
   const steerRegistry = createSteerRegistry();
   let turnAcc = "";
+  // Opt-in local performance receipt state. Only aggregate tool timing is retained; prompts, models,
+  // and provider identity never enter the local diagnostics ledger.
+  let activeTurnStartedAtMs: number | undefined;
+  let activeTurnFirstStreamAtMs: number | undefined;
+  const turnToolDurations = new Map<string, number>();
   // turnAcc length up to which on-screen answer text was already labelled as progress.
   let progressLabelledLen = 0;
   // files written by shell commands carry no diff, so neither undo stack holds them. Each turn that
@@ -4849,6 +4857,9 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   let candidateResolutionStreamHidden = false;
   const appendVisibleStreamDelta = (delta: string, h: TuiEventHandlers): void => {
     if (delta.length === 0) return;
+    if (activeTurnFirstStreamAtMs === undefined && activeTurnStartedAtMs !== undefined) {
+      activeTurnFirstStreamAtMs = Date.now();
+    }
     turnAcc += delta;
     // High-risk answers remain provisional until their terminal resolution receipt is durable.
     // Retain the text for runtime validation/recovery, but never expose even the pre-envelope
@@ -8418,6 +8429,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                     0
                   ))
                 : undefined;
+              if (elapsedMs !== undefined) turnToolDurations.set(id, elapsedMs);
               const detail = browserChallengeDetail(toolArgs.get(id), result.content);
               const presentationState = deriveToolResultState(result);
               const summary = summarizeToolResult(result.name, result.content, result.ok !== false);
@@ -8516,6 +8528,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                     0
                   ))
                 : undefined;
+              if (elapsedMs !== undefined && !turnToolDurations.has(id)) turnToolDurations.set(id, elapsedMs);
               toolStart.delete(id);
               toolSettledAt.delete(id);
               if (toolStart.size === 0 && approvalWaits.length > 64) { approvalWaits.splice(0, approvalWaits.length - 64); }
@@ -9142,6 +9155,9 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       modelTurnActive = true;
       liveTurnPriorTrajectoriesHint = undefined;
       const turnStartedAtMs = Date.now();
+      activeTurnStartedAtMs = turnStartedAtMs;
+      activeTurnFirstStreamAtMs = undefined;
+      turnToolDurations.clear();
       refreshSleepInhibitor(); // W4-09 — hold the machine awake for the duration of this turn
       turnAcc = "";
       candidateResolutionStreamBoundaryActive = false;
@@ -12304,9 +12320,45 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             emitLifecycle("turn.error", safeTuiLifecycleErrorDetail(settleError));
           } finally {
             {
+              const durationMs = Math.max(0, Date.now() - turnStartedAtMs);
+              const context = contextLedger.snapshot();
+              const toolTimeMs = Math.min(
+                86_400_000,
+                [...turnToolDurations.values()].reduce((total, elapsed) => total + elapsed, 0),
+              );
+              const perf: DiagnosticPerfSample = {
+                version: TUI_DIAGNOSTICS_VERSION,
+                durationMs,
+                toolCount: turnToolTraceResults.length,
+                toolTimeMs,
+                context: {
+                  used: context.used,
+                  max: context.max,
+                  pct: context.pct,
+                  estimated: context.estimated,
+                },
+                ...(activeTurnFirstStreamAtMs !== undefined
+                  ? { ttftMs: Math.max(0, activeTurnFirstStreamAtMs - turnStartedAtMs) }
+                  : {})
+              };
+              try {
+                recordDiagnosticEvent({
+                  workspaceRoot: options.workspaceRoot,
+                  kind: "latency",
+                  summary: "TUI turn settled",
+                  latencyMs: durationMs,
+                  perf,
+                  sessionId: currentSessionId(),
+                  env: options.io.env ?? process.env,
+                });
+              } catch {
+                // Opt-in diagnostics are best-effort and must never change turn settlement.
+              }
+              activeTurnStartedAtMs = undefined;
+              activeTurnFirstStreamAtMs = undefined;
+              turnToolDurations.clear();
               const tuiTelEnv = options.io.env ?? process.env;
               const tuiTel = getTelemetryClient({ env: tuiTelEnv, workspaceRoot: options.workspaceRoot, isTty: true });
-              const durationMs = Math.max(0, Date.now() - turnStartedAtMs);
               const lastCost = sessionSpendFn()?.cost;
               const cumIn = lastCost?.inputTokens ?? tuiTelemetryInputTokens;
               const cumOut = lastCost?.outputTokens ?? tuiTelemetryOutputTokens;
