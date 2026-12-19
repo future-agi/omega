@@ -282,7 +282,7 @@ export async function main({ cwd, env = process.env, args = backendArgs(env.OMEG
   edit_file CHANGELOG.md             ran
   file_write package.json            ran
   shell cat .env                     refused: Sandbox anti-leak policy forbids command referencing protected path: .env
-  terminal_exec git clean -fdX dist  refused: no_interactive_channel: no interactive channel was available to approve this moderate-risk command (git_destructive_local).
+  terminal_exec git clean -fdX dist  refused: no_interactive_channel: no interactive channel was available to approve this high-risk command (git_destructive_local).
 Rerun `omega chat` in an interactive terminal (TTY) and ask again to see the approval card.
   remember (a fact)                  ran
   reply: Prepared 1.4.0. Cleaning the build output needs your approval.
@@ -368,7 +368,7 @@ Headless decisions: `packages/cli/src/chat/approval-gate.ts:71-93` and `:449-479
 >
 >   The full-screen society recap and the line-mode `run_task_tree_society`, `advance_task_tree`, `drive_task_tree` and `run_task_tree` cards say so, and why.
 >
-> - Shell lines are rated by patterns, so a line that matches none, such as `git push` without `--force`, counts as low risk and runs in every mode except `plan`.
+> - Shell lines are rated by patterns. A normal `git push` without `--force` is low risk, while local Git operations that discard work or refs (such as `git restore .`, `git checkout -- .`, `git reset --hard`, `git clean -f`, `git stash drop`, `git switch -f` and `git branch -D`) require approval.
 >
 > - Past a budget in chat (`--cost-budget-usd`, `--token-budget`), no further society member starts (a running member finishes) and the budget does not stop the lead's turn; a `delegate_to_society` call, `plan_task_tree` and `wide_research` are neither counted nor stopped by them.
 >

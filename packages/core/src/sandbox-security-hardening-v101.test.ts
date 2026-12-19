@@ -958,3 +958,36 @@ describe("hardened command-risk classification for ripgrep, git, env, jq, ps, an
     }
   });
 });
+
+describe("operation-aware local Git discard risk", () => {
+  it("rates destructive local operations high, including reordered global flags and operation flags", () => {
+    const destructive = [
+      "git checkout -- .",
+      "git checkout -f feature",
+      "git worktree restore worktree",
+      "git stash drop stash@{0}",
+      "git stash clear",
+      "git switch --discard-changes feature",
+      "git switch -f feature",
+      "git branch -D stale",
+      "git reset HEAD~1 --hard",
+      "git clean -fdx",
+      "git --no-pager -C repo reset HEAD~1 --hard",
+      "git -C repo checkout feature -- ."
+    ];
+
+    for (const command of destructive) {
+      const risk = classifyHardenedCommandRisk({ command });
+      expect(risk.level, command).toBe("high");
+      expect(risk.factors, command).toContain("git_destructive_local");
+    }
+  });
+
+  it("keeps safe Git neighbors low", () => {
+    for (const command of ["git restore --staged file.ts", "git branch -d merged", "git checkout feature", "git status"]) {
+      const risk = classifyHardenedCommandRisk({ command });
+      expect(risk.level, command).toBe("low");
+      expect(risk.factors, command).not.toContain("git_destructive_local");
+    }
+  });
+});
