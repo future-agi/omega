@@ -153,6 +153,7 @@ import {
 } from "../turn-tool-call-budget.js";
 import { loadTuiSimFixtureTools } from "../tui-sim-fixture-tools.js";
 import { createChatMemoryTools } from "../memory-tools.js";
+import { createChatMemoryStore, withChatMemoryWritePolicy } from "../chat-memory-policy.js";
 import { KnownCredentialMemoryWriteRefusedError, withKnownCredentialMemoryWrites } from "../known-credential-memory.js";
 import { clearRestoredToolFailureLessons, recallWithOperationalLessons } from "./operational-lesson-recall.js";
 import {
@@ -6186,7 +6187,9 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         // relations, so a question whose answer is split across two remembered facts can be answered by
         // connecting them. Additive — it can only re-rank records the scope filter already admitted.
         const rawMemory: MemoryStore = withKnownCredentialMemoryWrites(
-          options.io.memory ?? new FileMemoryStore(resolveMemoryStorePath(options.args, options.workspaceRoot), { graph: true }),
+          options.io.memory === undefined
+            ? createChatMemoryStore(resolveMemoryStorePath(options.args, options.workspaceRoot))
+            : withChatMemoryWritePolicy(options.io.memory),
           options.io.env ?? process.env
         );
         const memory: MemoryStore = createProvenanceStampingMemoryStore(rawMemory, { source: "conversation", writerAgentId: CHAT_AGENT_ID });
