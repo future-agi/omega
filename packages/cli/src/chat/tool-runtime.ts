@@ -33,7 +33,7 @@ import { chatTools } from "./agent-runtime.js"; import { chatBenchmarkHardIsolat
 import { CHAT_TOOL_SEARCH_OPTIONS, searchableChatTool } from "./tool-surface.js";
 import type { ChatDelegateSocietyWiring } from "./delegate-society-wiring.js";
 import { createDefaultWebSearchTool } from "./web-search-providers.js";
-import { createHttpWebFetchPort, createWebFetchManyTool, createWebFetchTool } from "@omega/core";
+import { createDefaultWebFetchPort, createWebFetchManyTool, createWebFetchTool } from "@omega/core";
 import { loadChatConfig, type ChatConfig } from "./config.js";
 import { directoryTrustAllowsRelaxations } from "./directory-trust.js";
 import {
@@ -1365,9 +1365,10 @@ export async function createChatToolRuntime(options: CreateChatToolRuntimeOption
   const platform = terminalBenchReleasePolicy.releaseGate
     ? { tools: [], notes: [] }
     : await discoverPlatformTools();
-  if (options.isTty && !options.json && platform.notes.length > 0) {
+  const platformNotes = [...platform.notes];
+  if (options.isTty && !options.json && platformNotes.length > 0) {
     options.beforeStatusWrite?.();
-    options.io.stdout?.write(`tools: ${platform.notes.join("; ")}\n`);
+    options.io.stdout?.write(`tools: ${platformNotes.join("; ")}\n`);
   }
 
   const baseTools = filterBenchmarkIsolationTools(
@@ -1410,9 +1411,12 @@ export async function createChatToolRuntime(options: CreateChatToolRuntimeOption
     // Production deliberately stays on the DNS-pinned native transport. An explicit host adapter
     // is a trusted embedding/test seam and must be forwarded; silently discarding it made the TUI
     // attempt real network traffic even when its caller supplied a controlled fetch implementation.
-    const webFetchPort = createHttpWebFetchPort(
-      options.io.fetch === undefined ? {} : { fetchImpl: options.io.fetch }
-    );
+    const resolvedFetch = createDefaultWebFetchPort({
+      env: runtimeEnv,
+      ...(options.config.fetchProvider === undefined ? {} : { preferred: options.config.fetchProvider }),
+      ...(options.io.fetch === undefined ? {} : { fetchImpl: options.io.fetch }),
+    });
+    platformNotes.push(resolvedFetch.note);
     // gate web_fetch workspace artifact writes through chat's write-approval policy so
     // remote response bodies never land in `.omega-artifacts/web-fetch/` without explicit consent.
     const approveArtifactWrite = async (info: { readonly path: string; readonly bytes: number; readonly contentType?: string; readonly url: string }): Promise<boolean> => {
@@ -1428,11 +1432,11 @@ export async function createChatToolRuntime(options: CreateChatToolRuntimeOption
         return false;
       }
     };
-    baseTools.push(createWebFetchTool(webFetchPort, { approveArtifactWrite }));
+    baseTools.push(createWebFetchTool(resolvedFetch.port, { approveArtifactWrite }));
     // The isolation policy names the capability (`web_fetch`); its bounded collection shape is the
     // same governed reader, not a separate egress authority.
     if (!baseTools.some((tool) => tool.name === "web_fetch_many")) {
-      baseTools.push(createWebFetchManyTool(webFetchPort, { approveArtifactWrite }));
+      baseTools.push(createWebFetchManyTool(resolvedFetch.port, { approveArtifactWrite }));
     }
   }
   // Each entry carries its input schema: `tool_search` returns full definitions, which is how the
@@ -1563,7 +1567,7 @@ export async function createChatToolRuntime(options: CreateChatToolRuntimeOption
       servers: pluginServers?.servers ?? [],
       ...(options.config.mcpDeferLoading !== undefined ? { configDeferLoading: options.config.mcpDeferLoading } : {})
     }),
-    platformNotes: platform.notes,
+    platformNotes,
     sandboxFactory,
     ...(executedVerifierSandboxFactory !== undefined ? { executedVerifierSandboxFactory } : {}),
     hardIsolationProven: benchmarkIsolation !== undefined,
