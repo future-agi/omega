@@ -1,6 +1,7 @@
 import {
   builtInToolCallName, builtInToolIdentity, classifyHardenedCommandRisk, classifyOmegaCommandRisk, hasPipedCodeReadingInterpreter, isCodeReadingStdinProgram,
   planTerminalExecCommand,
+  resolveShell,
   shellCommandWritesFiles,
   stripQuotedDataHeredocBodies,
   terminalExecArgumentsNeedShell,
@@ -848,7 +849,7 @@ function makeChatApproveToolBase(
         const rawArgv = Array.isArray(cmdArgs["args"]) ? cmdArgs["args"].filter((a): a is string => typeof a === "string") : [];
         const shellLine = builtIn !== "terminal_exec" || terminalExecArgumentsNeedShell(request.arguments);
         const inspection = await sandbox.inspectCommand?.(
-          shellLine ? { command: "bash", args: ["-lc", rawCmd] } : { command: rawCmd, args: rawArgv }
+          shellLine ? { command: resolveShell().executable, args: ["-lc", rawCmd] } : { command: rawCmd, args: rawArgv }
         );
         if (inspection?.refusal !== undefined) {
           return { approved: false, reason: inspection.refusal, reviewerId: CHAT_CONFIRM_REVIEWER };
@@ -941,15 +942,16 @@ function sandboxSpawnForRequest(request: ToolApprovalRequest): SandboxRunCommand
   const command = stringField(request.arguments, "command");
   const stdin = stringField(request.arguments, "stdin");
   if (builtIn === undefined && command !== undefined && line.trim().length > 0) {
-    return { command: "bash", args: ["-lc", line], cwd: stringField(request.arguments, "cwd") ?? ".", ...(stdin !== undefined ? { stdin } : {}) }; // lead ruling 152
+    return { command: resolveShell().executable, args: ["-lc", line], cwd: stringField(request.arguments, "cwd") ?? ".", ...(stdin !== undefined ? { stdin } : {}) }; // lead ruling 152
   }
   if (!ownTool || command === undefined || command.trim().length === 0) return undefined;
   const cwd = stringField(request.arguments, "cwd") ?? ".";
-  if (builtIn === "shell") return { command: "bash", args: ["-lc", command], cwd, ...(stdin !== undefined ? { stdin } : {}) };
+  if (builtIn === "shell") return { command: resolveShell().executable, args: ["-lc", command], cwd, ...(stdin !== undefined ? { stdin } : {}) };
   if (builtIn !== "terminal_exec") return undefined;
   const rawArgs = request.arguments["args"];
   const args = Array.isArray(rawArgs) ? rawArgs.filter((arg): arg is string => typeof arg === "string") : [];
-  const argv = terminalExecSpawnArgv(planTerminalExecCommand(command, args));
+  const plan = planTerminalExecCommand(command, args);
+  const argv = terminalExecSpawnArgv(plan, plan.kind === "shell" ? resolveShell().executable : undefined);
   return argv[0] === undefined ? undefined : { command: argv[0], args: argv.slice(1), cwd, ...(stdin !== undefined ? { stdin } : {}) };
 }
 

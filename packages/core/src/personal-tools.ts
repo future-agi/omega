@@ -18,6 +18,7 @@ import { readBeforeWrite, replacedFields } from "./file-write-replaced.js";
 import { COMMAND_OUTPUT_DEFAULT_CHARS, COMMAND_OUTPUT_SANDBOX_KEEP_BYTES, COMMAND_STDERR_DEFAULT_CHARS, spillCommandOutput } from "./command-output-spill.js";
 import { decodeBase64FileContent, resolveBinaryWriteMaxBytes } from "./file-write-binary.js";
 import { planTerminalExecCommand, terminalExecShellLineRefusal, terminalExecSpawnArgv } from "./terminal-exec-command.js";
+import { resolveShell, type ResolvedShell } from "./shell-resolution.js";
 import {
   extractXlsxSpreadsheet,
   XLSX_DEFAULT_ROW_LIMIT,
@@ -85,6 +86,8 @@ export interface CorePersonalToolOptions {
   readonly maxContentChars?: number;
   readonly maxListEntries?: number;
   readonly defaultTimeoutMs?: number;
+  /** Internal seam for callers that already resolved the POSIX shell. */
+  readonly shell?: ResolvedShell;
   readonly terminalApproval?: ToolApprovalPolicy;
   readonly fileWriteApproval?: ToolApprovalPolicy;
   readonly fileDeleteApproval?: ToolApprovalPolicy;
@@ -454,6 +457,7 @@ export function createCorePersonalTools(options: CorePersonalToolOptions = {}): 
   const maxContentChars = options.maxContentChars ?? DEFAULT_CONTENT_CHARS;
   const maxListEntries = boundedMaxEntries(options.maxListEntries, 200);
   const defaultTimeoutMs = options.defaultTimeoutMs ?? DEFAULT_TIMEOUT_MS;
+  const shell = options.shell ?? resolveShell();
   const terminalExecShellLines = options.terminalExecShellLines ?? "refuse";
   const readToolName = options.fileReadToolName ?? "file_read";
   const maxBinaryWriteBytes = resolveBinaryWriteMaxBytes(options.maxBinaryWriteBytes);
@@ -1239,7 +1243,7 @@ export function createCorePersonalTools(options: CorePersonalToolOptions = {}): 
         // F7: never hand a whole command line to spawn as ONE argv entry — under seatbelt that is
         // `sandbox-exec: execvp() of 'npm test' failed`. Split words run directly; a shell line runs
         // the way the `shell` tool runs it.
-        const argv = terminalExecSpawnArgv(plan);
+        const argv = terminalExecSpawnArgv(plan, shell.executable);
         const command = argv[0] ?? requested;
         const args = argv.slice(1);
         const stdin = optionalString(input, "stdin");

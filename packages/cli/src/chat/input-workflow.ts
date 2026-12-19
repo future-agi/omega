@@ -1,6 +1,7 @@
 import {
   classifyOmegaCommandRisk,
   planTerminalExecCommand,
+  resolveShell,
   terminalExecSpawnArgv,
   type LocalSandbox,
   type OmegaCommandRiskLevel
@@ -458,7 +459,10 @@ function quickShellSpawn(line: string): { readonly argv: readonly string[]; read
     return { argv: tokenizeCommand(line), shell: false };
   }
   const plan = planTerminalExecCommand(line);
-  return { argv: terminalExecSpawnArgv(plan), shell: plan.kind === "shell" };
+  return {
+    argv: terminalExecSpawnArgv(plan, plan.kind === "shell" ? resolveShell().executable : undefined),
+    shell: plan.kind === "shell"
+  };
 }
 
 function tokenizeCommand(line: string): string[] {

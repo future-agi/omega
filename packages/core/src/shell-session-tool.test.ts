@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -13,6 +13,16 @@ import type { JsonObject, Sandbox, SandboxCommandResult, SandboxRunCommand, Tool
  * module on its own so a missing module fails that test by name.
  */
 let root: string;
+const originalOmegaShell = process.env.OMEGA_SHELL;
+
+beforeAll(() => {
+  process.env.OMEGA_SHELL = "bash";
+});
+afterAll(() => {
+  if (originalOmegaShell === undefined) delete process.env.OMEGA_SHELL;
+  else process.env.OMEGA_SHELL = originalOmegaShell;
+});
+
 beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), "omega-shell-session-"));
   mkdirSync(join(root, "sub"));
