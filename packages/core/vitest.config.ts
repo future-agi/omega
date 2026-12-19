@@ -1,6 +1,7 @@
 import { configDefaults, defineConfig } from "vitest/config";
+import { withWorkspaceDist } from "../../scripts/lib/vitest-workspace-deps.mjs";
 
-export default defineConfig({
+export default withWorkspaceDist(import.meta.url, defineConfig({
   test: {
     include: ["src/**/*.test.ts"],
     // Quarantined: these files read material the public repository leaves out on purpose (the internal memory-eval
@@ -16,4 +17,4 @@ export default defineConfig({
     // The home-write guard fails a test that writes Omega's state under the HOME it started with (vitest.home-guard.ts).
     setupFiles: ["./vitest.setup.ts", "./vitest.home-guard.ts"]
   }
-});
+}));

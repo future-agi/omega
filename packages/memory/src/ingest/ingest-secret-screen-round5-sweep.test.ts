@@ -9,7 +9,8 @@ import { SEPARATORS, separatorSweep } from "./ingest-secret-screen-round5.test-s
  * carries no JWT shape with or without the invisible.
  */
 describe("N-1 class sweep: a 76-column JWT joined by each class separator, one ZWSP around each join", () => {
-  for (const [name, separator] of Object.entries(SEPARATORS).filter(([key]) => key !== "plus")) {
+  // Every other separator; the rest are in the -part2 file, so the two halves run side by side.
+  for (const [name, separator] of Object.entries(SEPARATORS).filter(([key]) => key !== "plus").filter((_, index) => index % 2 === 0)) {
     it(`${name}: every cell refused (800 and 1,500 characters)`, () => {
       for (const length of [800, 1500]) {
         const { total, stored } = separatorSweep(length, 76, separator, 16);
