@@ -58,7 +58,7 @@
  */
 import { createRemoteSandbox, type RemoteSandboxLinePreflightOptions, type RemoteSandboxLinePreflightResult } from "./sandbox-remote.js";
 import { isProviderCredentialEnvName, stripProviderCredentialEnv } from "./child-env-scrub.js";
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import {
   accessSync,
   constants as fsConstants,
@@ -6462,8 +6462,32 @@ class SandboxOutputObserverDispatcher {
   }
 }
 
+/** Kill a Windows command and every descendant without assuming a POSIX process group exists. */
+export function terminateProcessTree(
+  pid: number | undefined,
+  signal: NodeJS.Signals,
+  platform: NodeJS.Platform = process.platform,
+  taskkill: (pid: number, force: boolean) => void = (target, force) => {
+    execFileSync("taskkill.exe", ["/PID", String(target), "/T", ...(force ? ["/F"] : [])], {
+      stdio: "ignore",
+      timeout: 2_000,
+    });
+  },
+): void {
+  if (pid === undefined || platform !== "win32") return;
+  try {
+    taskkill(pid, signal === "SIGKILL");
+  } catch {
+    // The process may already be gone; close/error handlers perform final resolution.
+  }
+}
+
 function terminateChild(pid: number | undefined, detached: boolean, signal: NodeJS.Signals): void {
   if (pid === undefined) {
+    return;
+  }
+  if (process.platform === "win32") {
+    terminateProcessTree(pid, signal);
     return;
   }
   try {

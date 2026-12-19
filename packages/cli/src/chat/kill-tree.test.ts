@@ -7,6 +7,7 @@ import {
   killProcessGroups,
   listGovernedShellChildren,
   parsePsProcessTable,
+  parseWindowsProcessTable,
   selectGovernedShellChildren,
   withKilledProcesses,
   type PsProcessRow
@@ -38,6 +39,21 @@ describe("parsePsProcessTable", () => {
   });
 });
 
+describe("parseWindowsProcessTable", () => {
+  it("keeps parent relationships so Windows command trees can be selected", () => {
+    const rows = parseWindowsProcessTable(JSON.stringify([
+      { ProcessId: 201, ParentProcessId: 100, CommandLine: "C:/Windows/System32/cmd.exe /d /s /c ping 127.0.0.1" },
+      { ProcessId: 202, ParentProcessId: 201, CommandLine: "ping.exe 127.0.0.1" },
+      { ProcessId: 301, ParentProcessId: 100, CommandLine: null }
+    ]));
+    expect(rows).toEqual([
+      { pid: 201, pgid: 201, ppid: 100, command: "C:/Windows/System32/cmd.exe /d /s /c ping 127.0.0.1" },
+      { pid: 202, pgid: 202, ppid: 201, command: "ping.exe 127.0.0.1" },
+      { pid: 301, pgid: 301, ppid: 100, command: "" }
+    ]);
+  });
+});
+
 describe("selectGovernedShellChildren", () => {
   it("selects only DETACHED direct children (own group leaders) — MCP stdio, grandchildren, strangers excluded", () => {
     const picked = selectGovernedShellChildren(TABLE, { rootPid: ROOT });
@@ -64,6 +80,15 @@ describe("selectGovernedShellChildren", () => {
     ];
     const picked = selectGovernedShellChildren(rows, { rootPid: ROOT, commandHints: ["ls"] });
     expect(picked.map((p) => p.pid)).toEqual([7]);
+  });
+
+  it("matches a short Windows cmd line without matching an unrelated argument", () => {
+    const rows: readonly PsProcessRow[] = [
+      { pid: 9, pgid: 9, ppid: ROOT, command: "C:/Windows/System32/cmd.exe /d /s /c dir" },
+      { pid: 10, pgid: 10, ppid: ROOT, command: "runner --dir-like" }
+    ];
+    const picked = selectGovernedShellChildren(rows, { rootPid: ROOT, commandHints: ["dir"] });
+    expect(picked.map((p) => p.pid)).toEqual([9]);
   });
 });
 
@@ -145,6 +170,28 @@ describe("killProcessGroups", () => {
     const result = await killProcessGroups([201], TABLE, { kill: fabric.kill, sleep: instantSleep });
     expect(result).toEqual({ targetedGroups: 1, killedProcesses: 0, escalatedGroups: 0 });
     expect(fabric.sent).toHaveLength(0);
+  });
+
+  it("uses the Windows tree operation and counts descendants as owned processes", async () => {
+    const rows: readonly PsProcessRow[] = [
+      { pid: 201, pgid: 201, ppid: ROOT, command: "cmd.exe /d /s /c ping 127.0.0.1" },
+      { pid: 202, pgid: 202, ppid: 201, command: "ping.exe 127.0.0.1" }
+    ];
+    const live = new Set([201, 202]);
+    const treeSignals: Array<{ pid: number; signal: NodeJS.Signals }> = [];
+    const result = await killProcessGroups([201], rows, {
+      platform: "win32",
+      kill: (pid, signal) => {
+        if (signal === 0 && !live.has(pid)) throw new Error("ESRCH");
+      },
+      killTree: (pid, signal) => {
+        treeSignals.push({ pid, signal });
+        live.clear();
+      },
+      sleep: instantSleep
+    });
+    expect(result).toEqual({ targetedGroups: 1, killedProcesses: 2, escalatedGroups: 0 });
+    expect(treeSignals).toEqual([{ pid: 201, signal: "SIGTERM" }]);
   });
 });
 

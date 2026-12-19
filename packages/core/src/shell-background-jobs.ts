@@ -503,7 +503,8 @@ function clampInteger(value: unknown, min: number, max: number, fallback: number
 interface BackgroundShellStart {
   readonly command: string;
   readonly cwd: string;
-  readonly bashCommandFlag: string;
+  readonly shellCommand: string;
+  readonly shellArgs: readonly string[];
   readonly stdin?: string;
   readonly wallClockMs?: unknown;
   readonly maxRunning?: number;
@@ -526,7 +527,7 @@ export async function startBackgroundShell(context: ToolExecutionContext, start:
   table.admit(maxRunning);
   // A positive timeout only: 0 would mean no limit and bypass the policy's own cap.
   const spec: SandboxRunCommand = {
-    command: "bash", args: [start.bashCommandFlag, start.command], cwd: start.cwd,
+    command: start.shellCommand, args: [...start.shellArgs, start.command], cwd: start.cwd,
     timeoutMs: Math.max(1, wallClockMs), maxOutputBytes: SHELL_JOB_SANDBOX_CAPTURE_BYTES
   };
   context.signal?.throwIfAborted();

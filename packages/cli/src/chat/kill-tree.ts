@@ -2,21 +2,22 @@
  * Kill-tree (W2-05) — find and honestly stop the governed shell children an interrupted turn (or a
  * `/processes` row kill) leaves running.
  *
- * WHY this exists: the sandbox spawns every governed command DETACHED (its own process group), and
- * the chat turn's abort signal does not reach an in-flight `sandbox.run` — so Esc used to abort the
- * model stream while the spawned `sleep 300`/`pnpm test` kept spending. This module discovers those
- * children from the live process table, SIGTERMs their process groups, verifies after a short grace,
- * and SIGKILLs stragglers — returning REAL counts so the interrupt receipt ("killed 2 processes")
- * is true by construction.
+ * WHY this exists: the sandbox owns each governed command as a POSIX process group or a Windows
+ * descendant tree, and the chat turn's abort signal does not reach an in-flight `sandbox.run` — so
+ * Esc used to abort the model stream while the spawned `sleep 300`/`pnpm test` kept spending. This
+ * module discovers those children from the live process table, terminates their owned trees, verifies
+ * after a short grace, and escalates stragglers — returning REAL counts so the interrupt receipt
+ * ("killed 2 processes") is true by construction.
  *
  * Shape: the parsing/selection/counting logic is pure (unit-testable on fixture tables); the two
  * effectful edges — reading the process table and sending signals — are injectable via `KillTreeIo`,
- * with thin real defaults (`ps`, `process.kill`). No engine imports, no network.
+ * with thin real defaults (`ps`/PowerShell, `process.kill`/`taskkill`). No engine imports, no network.
  *
- * Attribution: every sandbox child is a detached direct child of THIS process — including background
- * lanes' commands, which an Esc aimed at the ACTIVE turn must NOT kill. Callers therefore pass the
- * active turn's in-flight command lines as `commandHints`; only children whose command line matches
- * a hint are targeted. (`/processes` row kill targets one explicit pid instead, so it needs no hints.)
+ * Attribution: every sandbox child is a direct child of THIS process — detached on POSIX and owned
+ * by its Windows taskkill tree. Background lanes' commands must survive an Esc aimed at the ACTIVE
+ * turn, so callers pass the active turn's in-flight command lines as `commandHints`; only children
+ * whose command line matches a hint are targeted. (`/processes` row kill targets one explicit pid
+ * instead, so it needs no hints.)
  */
 import { execFileSync } from "node:child_process";
 
@@ -30,10 +31,14 @@ export interface PsProcessRow {
 
 /** Injectable effect seams; every field has a real default (ps / process.kill / setTimeout). */
 export interface KillTreeIo {
-  /** Read the live process table (default: `ps -axo pid=,pgid=,ppid=,command=`; [] on win32/error). */
+  /** Read the live process table (default: `ps` on POSIX, PowerShell's process table on Windows). */
   readonly listProcessTable?: () => readonly PsProcessRow[];
   /** Send a signal (default `process.kill`); MUST throw for a dead pid so signal-0 aliveness works. */
   readonly kill?: (pid: number, signal: NodeJS.Signals | 0) => void;
+  /** Host platform seam; Windows uses taskkill's descendant-tree operation instead of negative PIDs. */
+  readonly platform?: NodeJS.Platform;
+  /** Kill a process and its descendants on Windows (default: taskkill /T). */
+  readonly killTree?: (pid: number, signal: NodeJS.Signals) => void;
   readonly sleep?: (ms: number) => Promise<void>;
   /** How long SIGTERM gets before SIGKILL escalation (default 500ms — Esc should feel immediate). */
   readonly graceMs?: number;
@@ -75,10 +80,45 @@ export function parsePsProcessTable(text: string): PsProcessRow[] {
   return rows;
 }
 
-/** Read the real process table. Returns [] on win32 (no detached spawns there) or any ps failure. */
+/** Parse the compact JSON emitted by PowerShell's process table query. */
+export function parseWindowsProcessTable(text: string): PsProcessRow[] {
+  try {
+    const parsed: unknown = JSON.parse(text);
+    const entries = Array.isArray(parsed) ? parsed : [parsed];
+    return entries.flatMap((entry): PsProcessRow[] => {
+      if (entry === null || typeof entry !== "object") return [];
+      const value = entry as { ProcessId?: unknown; ParentProcessId?: unknown; CommandLine?: unknown };
+      const pid = typeof value.ProcessId === "number" ? value.ProcessId : Number(value.ProcessId);
+      const ppid = typeof value.ParentProcessId === "number" ? value.ParentProcessId : Number(value.ParentProcessId);
+      if (!Number.isInteger(pid) || pid <= 0 || !Number.isInteger(ppid) || ppid < 0) return [];
+      const command = typeof value.CommandLine === "string" ? value.CommandLine.trim() : "";
+      // Windows has no POSIX pgid. Treat each process as its own leader and let taskkill /T
+      // own the descendants when this row is selected.
+      return [{ pid, pgid: pid, ppid, command }];
+    });
+  } catch {
+    return [];
+  }
+}
+
+/** Read the real process table, using parent IDs on Windows so Esc can select the active command. */
 export function readProcessTable(): PsProcessRow[] {
   if (process.platform === "win32") {
-    return [];
+    try {
+      const out = execFileSync(
+        "powershell.exe",
+        [
+          "-NoProfile",
+          "-NonInteractive",
+          "-Command",
+          "$ErrorActionPreference='Stop'; Get-CimInstance Win32_Process | Select-Object ProcessId,ParentProcessId,CommandLine | ConvertTo-Json -Compress"
+        ],
+        { encoding: "utf8", timeout: 2_000, maxBuffer: 4 * 1024 * 1024 }
+      );
+      return parseWindowsProcessTable(out);
+    } catch {
+      return [];
+    }
   }
   try {
     const out = execFileSync("ps", ["-axo", "pid=,pgid=,ppid=,command="], {
@@ -129,6 +169,8 @@ function commandMatchesHint(childCommand: string, hint: string): boolean {
   return (
     childCommand === hint ||
     childCommand === `bash -lc ${hint}` ||
+    childCommand.endsWith(` /c ${hint}`) ||
+    childCommand.endsWith(` /c "${hint}"`) ||
     (hint.length >= 8 && childCommand.includes(hint))
   );
 }
@@ -154,10 +196,27 @@ export function selectGovernedShellChildren(
   );
 }
 
-/** All pids belonging to the given process groups (leaders included even when absent from the table). */
-export function collectProcessGroupMembers(rows: readonly PsProcessRow[], leaders: readonly number[]): number[] {
-  const leaderSet = new Set(leaders);
+/** All pids belonging to the given POSIX groups, or the descendant trees on Windows. */
+export function collectProcessGroupMembers(
+  rows: readonly PsProcessRow[],
+  leaders: readonly number[],
+  platform: NodeJS.Platform = process.platform,
+): number[] {
   const members = new Set<number>(leaders);
+  if (platform === "win32") {
+    let changed = true;
+    while (changed) {
+      changed = false;
+      for (const row of rows) {
+        if (members.has(row.ppid) && !members.has(row.pid)) {
+          members.add(row.pid);
+          changed = true;
+        }
+      }
+    }
+    return [...members];
+  }
+  const leaderSet = new Set(leaders);
   for (const row of rows) {
     if (leaderSet.has(row.pgid)) {
       members.add(row.pid);
@@ -170,6 +229,13 @@ function defaultKill(pid: number, signal: NodeJS.Signals | 0): void {
   process.kill(pid, signal);
 }
 
+function defaultKillTree(pid: number, signal: NodeJS.Signals): void {
+  execFileSync("taskkill.exe", ["/PID", String(pid), "/T", ...(signal === "SIGKILL" ? ["/F"] : [])], {
+    stdio: "ignore",
+    timeout: 2_000,
+  });
+}
+
 /**
  * SIGTERM the given process groups, wait the grace period, SIGKILL any group with survivors.
  * `killedProcesses` counts the group members alive when SIGTERM landed — every one of them is
@@ -180,7 +246,9 @@ export async function killProcessGroups(
   rows: readonly PsProcessRow[],
   io: KillTreeIo = {}
 ): Promise<KillTreeResult> {
+  const platform = io.platform ?? process.platform;
   const kill = io.kill ?? defaultKill;
+  const killTree = io.killTree ?? defaultKillTree;
   const sleep = io.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
   const graceMs = io.graceMs ?? DEFAULT_GRACE_MS;
   const uniqueLeaders = [...new Set(leaders)].filter((pid) => Number.isInteger(pid) && pid > 0);
@@ -192,8 +260,16 @@ export async function killProcessGroups(
       return false;
     }
   };
-  /** Signal the whole group; fall back to the leader pid when the group is already gone. */
+  /** Signal the whole group, or ask Windows to terminate the owned descendant tree. */
   const signalGroup = (leader: number, signal: NodeJS.Signals): void => {
+    if (platform === "win32") {
+      try {
+        killTree(leader, signal);
+      } catch {
+        // already exited — the aliveness accounting (not this send) decides the counts.
+      }
+      return;
+    }
     try {
       kill(-leader, signal);
     } catch {
@@ -207,7 +283,7 @@ export async function killProcessGroups(
 
   const memberOf = new Map<number, number[]>();
   for (const leader of uniqueLeaders) {
-    memberOf.set(leader, collectProcessGroupMembers(rows, [leader]));
+    memberOf.set(leader, collectProcessGroupMembers(rows, [leader], platform));
   }
   const aliveBefore = new Set<number>();
   for (const members of memberOf.values()) {
@@ -237,7 +313,8 @@ export async function killProcessGroups(
     }
     for (const pid of survivors) {
       try {
-        kill(pid, "SIGKILL");
+        if (platform === "win32") killTree(pid, "SIGKILL");
+        else kill(pid, "SIGKILL");
       } catch {
         // died between the grace check and now — fine.
       }
