@@ -143,4 +143,34 @@ describe("chat command turn runtime", () => {
       expect.objectContaining({ phase: "waiting", attempt: 2 }),
     ]));
   });
+
+  it("continues a no-output CLI turn in the opt-in window after its normal budget", async () => {
+    const { io, text } = makeIo();
+    const { activity } = makeActivity();
+    let calls = 0;
+    let clock = 0;
+    const result = await runChatCommandTurnRuntime({
+      io,
+      activity,
+      controller: new AbortController(),
+      json: false,
+      turnRich: false,
+      turnLiveStream: false,
+      verboseTools: false,
+      maxRetries: 1,
+      retryWindowMs: 1200,
+      now: () => clock,
+      sleep: async (ms) => { clock += ms; },
+      run: async () => {
+        calls += 1;
+        if (calls < 3) throw new Error("provider 503 temporarily unavailable");
+        return makeRunOutput({ id: "run-window", content: "recovered" });
+      },
+    });
+
+    expect(result.runError).toBeUndefined();
+    expect(result.output?.id).toBe("run-window");
+    expect(calls).toBe(3);
+    expect(text()).toContain("retrying 2 (1.2s left)");
+  });
 });

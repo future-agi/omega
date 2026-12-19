@@ -4,7 +4,9 @@ import {
   DEFAULT_CHAT_MAX_RETRIES,
   isTransientChatError,
   resolveExplicitMaxRetries,
+  resolveExplicitRetryWindowMs,
   resolveMaxRetries,
+  resolveRetryWindowMs,
   retryDelayMs
 } from "./chat/retry-policy.js";
 
@@ -17,6 +19,14 @@ describe("chat retry policy", () => {
     expect(resolveMaxRetries(["--max-retries", "nope"])).toBe(DEFAULT_CHAT_MAX_RETRIES);
     expect(resolveExplicitMaxRetries([])).toBeUndefined();
     expect(resolveExplicitMaxRetries(["--max-retries", "3.8"])).toBe(3);
+  });
+
+  it("resolves an opt-in bounded retry window in seconds", () => {
+    expect(resolveRetryWindowMs([])).toBe(0);
+    expect(resolveRetryWindowMs(["--retry-window", "2.5"])).toBe(2500);
+    expect(resolveExplicitRetryWindowMs(["--retry-window", "0"])).toBe(0);
+    expect(resolveExplicitRetryWindowMs(["--retry-window", "nope"])).toBeUndefined();
+    expect(resolveRetryWindowMs(["--retry-window", "999999"])).toBe(24 * 60 * 60 * 1000);
   });
 
   it("classifies transient provider failures", () => {

@@ -46,6 +46,10 @@ describe("formatTurnRetryStatus", () => {
     expect(formatTurnRetryStatus(wait({ delayMs: 250, reason: "network error" })))
       .toBe("↻ retrying 1/2 — network error, waiting 0.3s");
   });
+  it("shows the bounded retry window countdown without changing the normal HUD copy", () => {
+    expect(formatTurnRetryStatus(wait({ retry: 4, maxRetries: 3, delayMs: 500, windowRemainingMs: 3500 })))
+      .toBe("↻ retrying 4 — rate limited, waiting 0.5s, 3.5s left");
+  });
 });
 
 describe("runTurnWithRetry", () => {
@@ -109,6 +113,62 @@ describe("runTurnWithRetry", () => {
     await expect(runTurnWithRetry({ run, maxRetries: 0, signal: new AbortController().signal, sleep: instantSleep }))
       .rejects.toThrow("429");
     expect(run).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps a trace-free turn pending through recovery and reports elapsed wait at the deadline", async () => {
+    let clock = 0;
+    const run = vi.fn(async () => { throw new Error("503 Service Unavailable"); });
+    const waits: TurnRetryWait[] = [];
+    const slept: number[] = [];
+    await expect(runTurnWithRetry({
+      run,
+      maxRetries: 1,
+      retryWindowMs: 1200,
+      signal: new AbortController().signal,
+      planRecovery: () => ({ retry: false, retryWindow: true }),
+      delayFor: () => 500,
+      now: () => clock,
+      sleep: async (ms) => { slept.push(ms); clock += ms; },
+      onRetryWait: (wait) => waits.push(wait),
+    })).rejects.toMatchObject({
+      name: "TurnRetryWindowExpiredError",
+      elapsedMs: 1200,
+      message: "Provider remained unavailable after waiting 1.2s; retry window expired.",
+    });
+    expect(run).toHaveBeenCalledTimes(3);
+    expect(slept).toEqual([500, 500, 200]);
+    expect(waits.map((wait) => wait.windowRemainingMs)).toEqual([1200, 700, 200]);
+    expect(waits.every((wait) => wait.retry > wait.maxRetries || wait.retry === 1)).toBe(true);
+  });
+
+  it("recovers before the bounded window closes, but never opens it for a traced attempt", async () => {
+    let clock = 0;
+    const run = vi.fn()
+      .mockRejectedValueOnce(new Error("429 too many requests"))
+      .mockResolvedValueOnce("recovered");
+    const out = await runTurnWithRetry({
+      run,
+      maxRetries: 1,
+      retryWindowMs: 1000,
+      signal: new AbortController().signal,
+      planRecovery: () => ({ retry: false, retryWindow: true }),
+      now: () => clock,
+      sleep: async (ms) => { clock += ms; },
+    });
+    expect(out).toBe("recovered");
+    expect(run).toHaveBeenCalledTimes(2);
+
+    const traced = vi.fn(async () => { throw new Error("503 Service Unavailable"); });
+    await expect(runTurnWithRetry({
+      run: traced,
+      maxRetries: 1,
+      retryWindowMs: 1000,
+      signal: new AbortController().signal,
+      attemptLeftNoTrace: () => false,
+      planRecovery: () => ({ retry: false, retryWindow: true }),
+      sleep: instantSleep,
+    })).rejects.toThrow("503 Service Unavailable");
+    expect(traced).toHaveBeenCalledTimes(1);
   });
 
   it("does not retry when the failed attempt left a trace (streamed text / executed tools)", async () => {

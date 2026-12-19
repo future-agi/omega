@@ -206,6 +206,7 @@ import {
 } from "./chat/slash-command-composition.js";
 import {
   resolveMaxRetries,
+  resolveRetryWindowMs,
 } from "./chat/retry-policy.js";
 import {
   applyGovernedChatRsiTurn,
@@ -1659,8 +1660,10 @@ async function runChatCommand(
   // Phase 3B recovery: a chat turn that fails on a TRANSIENT provider error (5xx / dropped connection
   // / rate limit / timeout) is retried with bounded exponential backoff so a provider blip does not
   // kill the session; a non-transient error (4xx / auth / content policy) fails the turn immediately,
-  // and an interrupt is never retried. `--max-retries N` (default 2; 0 disables) sets the budget.
+  // and an interrupt is never retried. `--max-retries N` (default 3; 0 disables) sets the budget;
+  // `--retry-window S` optionally keeps a trace-free turn pending after that budget.
   const maxRetries = resolveMaxRetries(cfgArgs);
+  const retryWindowMs = resolveRetryWindowMs(cfgArgs);
   const sleep = io.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
   let lastAssistantMessage = sessionRuntime.lastAssistantMessage;
   const setupCompleted = config.setup?.completedAt !== undefined;
@@ -2587,6 +2590,7 @@ async function runChatCommand(
         turnLiveStream,
         verboseTools: operatorState.verboseMode,
         maxRetries,
+        retryWindowMs,
         sleep,
       });
     } finally {
