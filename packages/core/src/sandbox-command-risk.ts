@@ -305,14 +305,82 @@ function findGitSubcommand(args: readonly string[]): { readonly subcommand: stri
       }
       continue;
     }
-    if (arg === "-C" || arg === "--git-dir" || arg === "--work-tree" || arg === "--namespace" || arg === "--super-prefix") {
+    if (arg === "-C" || arg === "--git-dir" || arg === "--work-tree" || arg === "--namespace" || arg === "--super-prefix" || arg === "--attr-source") {
       i += 1;
+      continue;
+    }
+    // These global options either take their value inline or are boolean. They must not become the
+    // apparent subcommand when a model reorders them around -C and other global options.
+    if (arg.startsWith("--git-dir=") || arg.startsWith("--work-tree=") || arg.startsWith("--namespace=") ||
+      arg.startsWith("--super-prefix=") || arg.startsWith("--attr-source=") || arg.startsWith("--config-env=") ||
+      arg === "--exec-path" || arg.startsWith("--exec-path=") || arg === "--list-cmds" || arg.startsWith("--list-cmds=") ||
+      arg === "--paginate" || arg === "--no-pager" || arg === "--no-replace-objects" || arg === "--no-lazy-fetch" ||
+      arg === "--no-optional-locks") {
       continue;
     }
     if (arg.startsWith("-")) continue;
     return { subcommand: arg.toLowerCase(), rest: args.slice(i + 1), hasHookConfig };
   }
   return undefined;
+}
+
+const GIT_LOCAL_DISCARD_FACTOR = "git_destructive_local";
+
+function hasGitShortFlag(args: readonly string[], flag: string): boolean {
+  return args.some((arg) => arg.length > 1 && arg[0] === "-" && arg[1] !== "-" && arg.slice(1).includes(flag));
+}
+
+function firstGitPositional(args: readonly string[]): string | undefined {
+  for (let i = 0; i < args.length; i += 1) {
+    const arg = args[i]!;
+    if (arg === "--") return args[i + 1];
+    if (!arg.startsWith("-")) return arg;
+    if (arg === "-m" || arg === "--message" || arg === "--pathspec-from-file") i += 1;
+  }
+  return undefined;
+}
+
+/** Detect local Git operations that can discard uncommitted work or remove recoverable refs. */
+function collectGitLocalDiscardHits(subcommand: string, args: readonly string[]): SegmentRiskHit[] {
+  const force = hasGitShortFlag(args, "f") || args.some((arg) => arg === "--force" || arg === "--discard-changes");
+  const hasSeparator = args.includes("--");
+  const operation = firstGitPositional(args);
+  const stagedOnly = args.some((arg) => arg === "--staged" || hasGitShortFlag([arg], "S"));
+  const restoresWorktree = args.some((arg) => arg === "--worktree" || hasGitShortFlag([arg], "W"));
+
+  if ((subcommand === "checkout" && (hasSeparator || force)) ||
+    (subcommand === "restore" && (!stagedOnly || restoresWorktree)) ||
+    (subcommand === "switch" && force) ||
+    (subcommand === "reset" && args.some((arg) => arg === "--hard" || arg.startsWith("--hard="))) ||
+    (subcommand === "clean" && force) ||
+    (subcommand === "branch" && (hasGitShortFlag(args, "D") || (args.some((arg) => arg === "--delete") && force))) ||
+    (subcommand === "stash" && (operation === "drop" || operation === "clear")) ||
+    (subcommand === "worktree" && operation === "restore")) {
+    return [{ level: "high", factor: GIT_LOCAL_DISCARD_FACTOR }];
+  }
+  return [];
+}
+
+/**
+ * Classify only local Git operations that can discard work or recoverable refs. The chat approval gate
+ * and the broader hardened classifier share this parser so `git -C repo reset HEAD~1 --hard` cannot
+ * escape through a different command surface or a reordered flag list.
+ */
+export function classifyGitLocalOperationRisk(command: string): OmegaCommandRiskAssessment {
+  let level: OmegaCommandRiskLevel = "low";
+  const factors = new Set<string>();
+  const candidates = [...new Set([command, ...splitOmegaShellCommandSegments(command).all])];
+  for (const candidate of candidates) {
+    const effective = peelToEffectiveProgram(tokenizeSegmentWords(candidate));
+    if (effective?.program !== "git") continue;
+    const gitSubcommand = findGitSubcommand(effective.args);
+    if (gitSubcommand === undefined) continue;
+    for (const hit of collectGitLocalDiscardHits(gitSubcommand.subcommand, gitSubcommand.rest)) {
+      factors.add(hit.factor);
+      if (RISK_ORDER[hit.level] > RISK_ORDER[level]) level = hit.level;
+    }
+  }
+  return { level, factors: [...factors] };
 }
 
 const PACKAGE_RUNNER_VALUE_FLAGS: ReadonlyMap<string, ReadonlySet<string>> = new Map([
@@ -1487,6 +1555,8 @@ export function classifyHardenedCommandRisk(input: HardenedCommandRiskInput): Om
     for (const hit of classifySingleSegment(candidate)) {
       raise(hit.level, hit.factor);
     }
+    const localGit = classifyGitLocalOperationRisk(candidate);
+    for (const factor of localGit.factors) raise(localGit.level, factor);
   }
   if (lineRunsRemoteInitializer(command, 0)) raise("high", "remote_code_execution");
 
