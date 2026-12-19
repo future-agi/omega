@@ -78,6 +78,17 @@ const RETRYABLE_TLS_CODES = new Set([
   "UNABLE_TO_GET_ISSUER_CERT_LOCALLY"
 ]);
 
+/** Certificate verification cannot be repaired by waiting; surface it as setup, not a transient retry. */
+const DETERMINISTIC_TLS_VERIFICATION_CODES = new Set([
+  "CERT_HAS_EXPIRED",
+  "CERT_NOT_YET_VALID",
+  "DEPTH_ZERO_SELF_SIGNED_CERT",
+  "ERR_TLS_CERT_ALTNAME_INVALID",
+  "SELF_SIGNED_CERT_IN_CHAIN",
+  "UNABLE_TO_GET_ISSUER_CERT_LOCALLY",
+  "UNABLE_TO_VERIFY_LEAF_SIGNATURE"
+]);
+
 const RETRYABLE_HTTP2_CODES = new Set([
   "ERR_HTTP2_GOAWAY_SESSION",
   "ERR_HTTP2_INVALID_SESSION",
@@ -322,6 +333,10 @@ const defaultSleep = (ms: number): Promise<void> => new Promise((resolve) => set
  */
 export function isTransientModelError(err: unknown): boolean {
   const chain = errorChain(err);
+
+  // A deterministic certificate-verification failure will not heal during backoff. Keep this
+  // terminal even when a wrapper also supplies a retryable-looking status or generic fetch message.
+  if (chain.some((error) => DETERMINISTIC_TLS_VERIFICATION_CODES.has(codeFrom(error) ?? ""))) return false;
 
   for (const error of chain) {
     if (isAbortError(error)) return false;

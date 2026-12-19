@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from "node:fs";
+import { accessSync, constants, existsSync, readFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { createElement, useEffect, useRef, useState } from "react";
@@ -26,6 +26,7 @@ import {
 } from "./theme.js";
 import { resolveDesignerTheme } from "./themes.js";
 import type { PreparedChatTuiLaunch } from "./entry.js";
+import { formatTuiStartupException } from "./turn-error-copy.js";
 
 interface QueuedBootSubmit {
   readonly text: string;
@@ -196,6 +197,20 @@ function readFastBootSeed(args: readonly string[], env: NodeJS.ProcessEnv): Fast
   };
 }
 
+/** Check only existing state roots; a fresh workspace is allowed to create them during hydration. */
+function fastBootWritableStateError(seed: FastBootSeed, env: NodeJS.ProcessEnv): Error | undefined {
+  if (seed.demo) return undefined;
+  for (const stateRoot of [seed.workspaceRoot, resolveOmegaDir(env)]) {
+    if (!existsSync(stateRoot)) continue;
+    try {
+      accessSync(stateRoot, constants.W_OK);
+    } catch (error) {
+      return error instanceof Error ? error : new Error(`EACCES: cannot write startup state (${String(error)})`);
+    }
+  }
+  return undefined;
+}
+
 /** Value flags that fast-boot handles directly; every other value flag steps aside to `chatCommand`. */
 export const FAST_BOOT_ALLOWED_VALUE_FLAGS: ReadonlySet<string> = new Set([
   "--backend",
@@ -329,17 +344,21 @@ export interface FastBootRuntimeHooks {
 function BootableChatRoot({
   args,
   seed,
+  env,
   altScreen,
   onReadyBind,
   onAbortEarly,
 }: {
   readonly args: readonly string[];
   readonly seed: FastBootSeed;
+  readonly env: NodeJS.ProcessEnv;
   readonly altScreen: boolean;
   readonly onReadyBind: (prepared: PreparedChatTuiLaunch) => void;
   readonly onAbortEarly: () => void;
 }) {
   const [prepared, setPrepared] = useState<PreparedChatTuiLaunch | undefined>(undefined);
+  const [hydrationFailure, setHydrationFailure] = useState<string | undefined>(undefined);
+  const [hydrationAttempt, setHydrationAttempt] = useState(0);
   const [queued, setQueued] = useState<readonly QueuedBootSubmit[]>([]);
   const [ctrlCHint, setCtrlCHint] = useState(false);
   const lastCtrlCRef = useRef(0);
@@ -356,6 +375,8 @@ function BootableChatRoot({
     const handle = setImmediate(() => {
       void (async () => {
         try {
+          const writableStateError = fastBootWritableStateError(seed, env);
+          if (writableStateError !== undefined) throw writableStateError;
           const { prepareChatTuiLaunch } = await import("./entry.js");
           const result = await prepareChatTuiLaunch(
             args,
@@ -371,10 +392,11 @@ function BootableChatRoot({
             return;
           }
           onReadyBind(result);
+          setHydrationFailure(undefined);
           setPrepared(result);
         } catch (error) {
-          process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
-          onAbortEarly();
+          if (!active || cancelledRef.current) return;
+          setHydrationFailure(formatTuiStartupException(error));
         }
       })();
     });
@@ -382,10 +404,17 @@ function BootableChatRoot({
       active = false;
       clearImmediate(handle);
     };
-  }, [args, altScreen, onReadyBind, onAbortEarly]);
+  }, [args, altScreen, env, hydrationAttempt, onReadyBind, onAbortEarly, seed]);
 
   useInput(
     (_input, key) => {
+      if (hydrationFailure !== undefined) {
+        if (_input.toLowerCase() === "r") {
+          setHydrationFailure(undefined);
+          setHydrationAttempt((attempt) => attempt + 1);
+        }
+        return;
+      }
       if (key.ctrl && _input === "d" && !composerDraft.hasNonWhitespace()) {
         cancelledRef.current = true;
         onAbortEarly();
@@ -441,14 +470,21 @@ function BootableChatRoot({
         />
       </Box>
       <Box flexDirection="column" flexShrink={0}>
-        {queued.length > 0 ? (
+        {hydrationFailure !== undefined ? (
           <Box flexDirection="column" paddingLeft={1}>
-            {queued.slice(0, 4).map((q, i) => (
-              <Text key={i} color={seed.theme.muted}>{`⏳ ${i + 1}. ${q.text}`}</Text>
-            ))}
+            <Text>{hydrationFailure}</Text>
+            <Text color={seed.theme.warn}>Press R to retry startup hydration, or Ctrl-C twice to exit.</Text>
           </Box>
-        ) : null}
-        <Composer
+        ) : (
+          <>
+            {queued.length > 0 ? (
+              <Box flexDirection="column" paddingLeft={1}>
+                {queued.slice(0, 4).map((q, i) => (
+                  <Text key={i} color={seed.theme.muted}>{`⏳ ${i + 1}. ${q.text}`}</Text>
+                ))}
+              </Box>
+            ) : null}
+            <Composer
           theme={seed.theme}
           draftStore={composerDraft}
           uncontrolledDraft
@@ -500,6 +536,8 @@ function BootableChatRoot({
           motion={seed.motionLevel}
           columns={cols}
         />
+          </>
+        )}
       </Box>
     </Box>
   );
@@ -593,6 +631,7 @@ export async function tryRunFastChatTui(
     createElement(BootableChatRoot, {
       args: expandedArgs,
       seed,
+      env,
       altScreen,
       onReadyBind: (prep) => {
         preparedRef = prep;
