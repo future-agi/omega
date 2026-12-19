@@ -15,6 +15,7 @@ import { homedir } from "node:os";
 import path from "node:path";
 import { createPairingStore, type PairingPersistence, type PairingRecord, type PairingStore, type PairingStoreOptions } from "./pairing.js";
 import { createGatewayIdentityStore, type GatewayIdentityStore, type IdentityLink, type IdentityPersistence } from "./identity-store.js";
+import type { GatewayDedupeStore } from "./runner.js";
 
 const DIR_MODE = 0o700;
 const FILE_MODE = 0o600;
@@ -67,8 +68,8 @@ export function createFsPairingPersistence(env: NodeJS.ProcessEnv = process.env)
   return jsonArrayPersistence<PairingRecord>(path.join(gatewayHomeDir(env), "gateway-pairing.json"));
 }
 
-/** Serialize the entire identity mutation, not just its final atomic rename. */
-function withIdentityLock<T>(file: string, action: () => T): T {
+/** Serialize a filesystem store mutation, not just its final atomic rename. */
+function withFileLock<T>(file: string, label: string, action: () => T): T {
   ensureDir(path.dirname(file));
   const lockFile = `${file}.lock`;
   const deadline = performance.now() + 5000;
@@ -84,7 +85,7 @@ function withIdentityLock<T>(file: string, action: () => T): T {
       if (remaining <= 0) {
         // Never steal by age: a paused live owner could still commit a stale snapshot.
         // A crash leaves a lock behind; bound the wait and require quiescent recovery.
-        throw new Error(`Timed out waiting for identity store lock ${lockFile}; remove an abandoned lock only after stopping all gateway writers`);
+        throw new Error(`Timed out waiting for ${label} lock ${lockFile}; remove an abandoned lock only after stopping all gateway writers`);
       }
       Atomics.wait(sleeper, 0, 0, Math.min(10, remaining));
     }
@@ -96,6 +97,10 @@ function withIdentityLock<T>(file: string, action: () => T): T {
   }
 }
 
+function withIdentityLock<T>(file: string, action: () => T): T {
+  return withFileLock(file, "identity store", action);
+}
+
 /**
  * Fs-backed identity persistence under the gateway home. Store mutations hold an exclusive file lock
  * across load and save. An abandoned lock times out after five seconds; remove it only with all
@@ -104,6 +109,71 @@ function withIdentityLock<T>(file: string, action: () => T): T {
 export function createFsIdentityPersistence(env: NodeJS.ProcessEnv = process.env): IdentityPersistence {
   const file = path.join(gatewayHomeDir(env), "gateway-identity.json");
   return { ...jsonArrayPersistence<IdentityLink>(file), withLock: (action) => withIdentityLock(file, action) };
+}
+
+/** The default bounded retention for durable inbound message claims. */
+const DEFAULT_GATEWAY_DEDUPE_CAP = 4096;
+
+/** Configuration for the filesystem-backed inbound dedupe ledger. */
+export interface GatewayDedupeStoreOptions {
+  /** Maximum number of retained message identities. Oldest claims are evicted first. */
+  readonly cap?: number;
+  /** Clock used for claim timestamps. */
+  readonly now?: () => number;
+}
+
+interface GatewayDedupeRecord {
+  readonly key: string;
+  readonly claimedAt: number;
+}
+
+function isGatewayDedupeRecord(value: unknown): value is GatewayDedupeRecord {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
+  const record = value as Partial<GatewayDedupeRecord>;
+  return typeof record.key === "string" && record.key.length > 0
+    && typeof record.claimedAt === "number" && Number.isFinite(record.claimedAt);
+}
+
+/**
+ * A durable, atomically claimed inbound ledger for the local gateway. Every claim holds the same lock across
+ * load, duplicate check, bounded pruning and atomic rename, so overlapping local gateway processes admit a
+ * provider message to one brain at most once. Damaged files fail soft and are repaired by the next claim.
+ */
+export function createFsGatewayDedupeStore(
+  env: NodeJS.ProcessEnv = process.env,
+  options: GatewayDedupeStoreOptions = {}
+): GatewayDedupeStore {
+  const file = path.join(gatewayHomeDir(env), "gateway-dedupe.json");
+  const cap = typeof options.cap === "number" && Number.isFinite(options.cap) && options.cap > 0
+    ? Math.max(1, Math.floor(options.cap))
+    : DEFAULT_GATEWAY_DEDUPE_CAP;
+  const now = options.now ?? (() => Date.now());
+  const load = (): GatewayDedupeRecord[] => {
+    const parsed = readJson<{ rows?: readonly unknown[] }>(file, {});
+    const rows = Array.isArray(parsed.rows) ? parsed.rows.filter(isGatewayDedupeRecord) : [];
+    return rows.length > cap ? rows.slice(-cap) : rows;
+  };
+  const save = (rows: readonly GatewayDedupeRecord[]): void => writeJson(file, { version: 1, rows });
+
+  return {
+    claim(key): boolean {
+      return withFileLock(file, "gateway dedupe store", () => {
+        const rows = load();
+        if (rows.some((row) => row.key === key)) return false;
+        const next = [...rows, { key, claimedAt: now() }];
+        if (next.length > cap) next.splice(0, next.length - cap);
+        save(next);
+        return true;
+      });
+    },
+    release(key): void {
+      withFileLock(file, "gateway dedupe store", () => {
+        const rows = load();
+        const next = rows.filter((row) => row.key !== key);
+        if (next.length !== rows.length) save(next);
+      });
+    }
+  };
 }
 
 /**

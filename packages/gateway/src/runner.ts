@@ -21,12 +21,25 @@ export const ERROR_REPLY = "⚠️ Something went wrong handling that — please
 const DEFAULT_DEDUPE_CAP = 4096;
 
 /**
+ * Atomically claims provider message identities. The claim is intentionally synchronous so admission is
+ * decided before any async gate or brain work can race another runner.
+ */
+export interface GatewayDedupeStore {
+  /** Returns true for a new key and false when the key was already retained. */
+  claim(key: string): boolean;
+  /** Releases a claim when authorization itself throws before a turn is admitted. */
+  release(key: string): void;
+}
+
+/**
  * Options for `createGatewayRunner`. Only `brain` is required; without `authorize` or `gate`, every
  * sender is denied.
  */
 export interface GatewayRunnerOptions {
   /** The conversation engine that runs each turn. */
   readonly brain: GatewayBrain;
+  /** Optional durable admission ledger. When supplied, claims survive runner restarts and are atomic across processes. */
+  readonly dedupeStore?: GatewayDedupeStore;
   /** Default: DENY everyone. Provide an allowlist to admit senders. Ignored when {@link gate} is set. */
   readonly authorize?: Authorize;
   /**
@@ -79,10 +92,10 @@ export interface GatewayHandleOptions {
  * @param options - The brain, and the access control, session mapping and telemetry.
  * @returns The runner.
  *
- * @remarks Security: every sender is denied until you pass `authorize` or `gate`. The dedupe ring lives
- * in memory, so it forgets after `dedupeCap` messages or a restart; it is not replay protection on its
- * own. The sender identity comes from the platform decode, so it is only as trustworthy as the
- * webhook's signature check.
+ * @remarks Security: every sender is denied until you pass `authorize` or `gate`. Without `dedupeStore`,
+ * the dedupe ring lives in memory and forgets after `dedupeCap` messages or a restart; pass a durable store
+ * for local-gateway replay protection. The sender identity comes from the platform decode, so it is only as
+ * trustworthy as the webhook's signature check.
  *
  * @example
  * ```ts
@@ -102,15 +115,22 @@ export function createGatewayRunner(options: GatewayRunnerOptions): GatewayRunne
   const cap = Math.max(1, options.dedupeCap ?? DEFAULT_DEDUPE_CAP);
   const emit = (e: GatewayLogEvent): void => { try { options.onEvent?.(e); } catch { /* telemetry must not break the loop */ } };
 
-  // Insertion-ordered dedupe ring: a provider messageId seen once in a chat is a duplicate (in that chat)
-  // until it ages out.
+  // Insertion-ordered in-memory fallback: a provider messageId seen once in a chat is a duplicate (in that
+  // chat) until it ages out. Local `omega gateway` supplies a durable store instead.
   const seen = new Set<string>();
-  const remember = (id: string): void => {
+  const claimDedupe = (id: string): boolean => {
+    if (options.dedupeStore !== undefined) return options.dedupeStore.claim(id);
+    if (seen.has(id)) return false;
     seen.add(id);
     if (seen.size > cap) {
       const oldest = seen.values().next().value as string | undefined;
       if (oldest !== undefined) { seen.delete(oldest); }
     }
+    return true;
+  };
+  const releaseDedupe = (id: string): void => {
+    if (options.dedupeStore !== undefined) options.dedupeStore.release(id);
+    else seen.delete(id);
   };
 
   // Per-session tail: chain each turn after the prior one for that session (no interleave).
@@ -151,11 +171,10 @@ export function createGatewayRunner(options: GatewayRunnerOptions): GatewayRunne
         const thread = event.source.threadId !== undefined ? `:t:${seg(event.source.threadId)}` : "";
         // Every segment is percent-encoded so ids holding ':' can never make two different messages collide.
         dedupeId = `${seg(event.source.platform)}:${seg(event.source.chatId)}${thread}:${seg(event.messageId)}`;
-        if (seen.has(dedupeId)) {
+        if (!claimDedupe(dedupeId)) {
           emit({ kind: "duplicate", source: event.source });
           return { status: "duplicate", sessionKey };
         }
-        remember(dedupeId);
       }
 
       // Gate: the pairing/identity gate (if wired) supersedes the binary authorize. It can allow (with a
@@ -182,7 +201,7 @@ export function createGatewayRunner(options: GatewayRunnerOptions): GatewayRunne
         }
       } catch (error) {
         // A throwing gate, authorize or resolveAccount admitted nothing: let a retry of this message run.
-        if (dedupeId !== undefined) { seen.delete(dedupeId); }
+        if (dedupeId !== undefined) { releaseDedupe(dedupeId); }
         throw error;
       }
 

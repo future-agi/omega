@@ -13,7 +13,7 @@
  * under `<omega home>/gateway/` (outside the working directory, 0700), and messages that start with `/` are answered with a refusal, not run. `--allow-all` stays refused: every
  * admitted turn runs the chat agent's tools in this working directory, so each user is named.
  */
-import { buildSessionKey, createGatewayRunner, createTelegramPoller, type GatewayBrain } from "@omega/gateway";
+import { buildSessionKey, createFsGatewayDedupeStore, createGatewayRunner, createTelegramPoller, type GatewayBrain } from "@omega/gateway";
 import { parseGatewayConfig, gatewayIsAllowed, type GatewayConfig } from "./gateway-config.js";
 import { createChatTurnRunner } from "./chat-turn.js";
 import { GATEWAY_MAX_TURN_TIMEOUT_SEC, GATEWAY_TURN_TIMEOUT_MS, createGatewaySessionBrain, isDirectMessage } from "./gateway-sessions.js";
@@ -146,6 +146,9 @@ export async function runGatewayCommand(args: readonly string[], io: ChatCommand
   let received = 0;
   const runner = createGatewayRunner({
     brain,
+    // The local gateway is restartable and may overlap during a handoff; persist admission claims so a
+    // Telegram retry cannot run the same accepted message twice.
+    dedupeStore: createFsGatewayDedupeStore(env),
     authorize: gatewayIsAllowed(config),
     // A key per message, so the runner does not hold a session's next message until the turn before it ends:
     // the brain sees every waiting message (and bounds each sender's), and its one queue keeps each session in order.
