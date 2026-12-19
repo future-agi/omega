@@ -3,6 +3,10 @@
 // The real Anthropic Messages and OpenAI Responses adapters build each request; a recording fetch keeps the
 // exact body and answers with a fixed text reply, so no request leaves the process and no model is paid for.
 // Every result is a deterministic fixture, not a live provider.
+// The recall-placement arms (recall-arms.mjs) rewrite each body inside the recording fetch, before it is
+// recorded, to where a runtime change could put the recalled memory pack; every arm of a scenario rewrites the same
+// requests of one run. Each arm reports the byte prefix and the cache-order counters (prefix-lib.mjs cacheSegments).
+// Request bytes only: no model answers, so answer quality is not measured here.
 import { performance } from "node:perf_hooks";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -16,13 +20,20 @@ import {
   ToolRegistry,
 } from "@omega/core";
 import {
+  armScenarioKey,
+  armVerdict,
+  compareCachePairs,
   comparePairs,
   counterKey,
+  parseBody,
   scenarioKey,
+  splitArmValues,
   splitScenarioValues,
+  summarizeCachePairs,
   summarizePairs,
   unmeasuredScenarios,
 } from "./prefix-lib.mjs";
+import { ARMS, CUTTING_ARMS, createRecallArm, findRecall } from "./recall-arms.mjs";
 
 export const NAME = "prompt-prefix";
 export const LABEL = "deterministic fixture, not a live provider";
@@ -123,13 +134,33 @@ function pathOf(url) {
 }
 
 /**
- * A fetch that records `{ url, body }` for each model call and answers it with a minimal JSON reply of the
- * provider's shape (one text block, no tool call). Token counting is answered and counted apart. Any other
- * URL gets a 404 and is recorded in `other`; nothing is ever sent over the network.
+ * Each arm's body for one request, by arm name. An arm that throws is left out and its first error is kept in
+ * `armErrors`, so the run and the other arms go on.
  */
-export function createRecordingFetch(provider, model) {
+function armBodiesOf(arms, body, armErrors) {
+  const bodies = {};
+  for (const arm of arms) {
+    try {
+      bodies[arm.arm] = arm.transform(body);
+    } catch (error) {
+      const reason = error instanceof Error ? `${error.name}: ${error.message}` : String(error);
+      if (!armErrors.has(arm.arm)) armErrors.set(arm.arm, reason);
+    }
+  }
+  return bodies;
+}
+
+/**
+ * A fetch that records `{ url, body, arms }` for each model call and answers it with a minimal JSON reply of the
+ * provider's shape (one text block, no tool call). `body` is the request as the adapter built it; `arms` holds the
+ * body each given recall arm (createRecallArm) rewrote it to, by arm name, made before the call is recorded. Token
+ * counting is answered and counted apart. Any other URL gets a 404 and is recorded in `other`; nothing is ever sent
+ * over the network.
+ */
+export function createRecordingFetch(provider, model, arms = []) {
   const calls = [];
   const other = [];
+  const armErrors = new Map();
   async function recordingFetch(input, init = {}) {
     const url =
       typeof input === "string"
@@ -149,11 +180,11 @@ export function createRecordingFetch(provider, model) {
       return Response.json({ input_tokens: 1 });
     }
     if (provider === "anthropic" && path.endsWith("/v1/messages")) {
-      calls.push({ url, body });
+      calls.push({ url, body, arms: armBodiesOf(arms, body, armErrors) });
       return Response.json(anthropicAnswer(model, calls.length));
     }
     if (provider === "openai" && path.endsWith("/responses")) {
-      calls.push({ url, body });
+      calls.push({ url, body, arms: armBodiesOf(arms, body, armErrors) });
       return Response.json(openaiAnswer(model, calls.length));
     }
     other.push({ url, kind: "unknown" });
@@ -162,7 +193,7 @@ export function createRecordingFetch(provider, model) {
       { status: 404 },
     );
   }
-  return { fetch: recordingFetch, calls, other };
+  return { fetch: recordingFetch, calls, other, armErrors };
 }
 
 function buildProvider(provider, fetchImpl) {
@@ -188,14 +219,45 @@ function buildProvider(provider, fetchImpl) {
   throw new TypeError(`Unknown provider ${JSON.stringify(provider)}: use "anthropic" or "openai".`);
 }
 
-/** One provider and memory mode: 6 user turns on one runtime and one session, each turn given the transcript so far. */
-export async function runScenario({ provider, memory, turns = DEFAULT_TURNS }) {
+/**
+ * One recall arm's result over the bodies it rewrote: `{ arm, applies, stats, diagnostics, error }`, and when it
+ * applies and did not fail, `cachePairs` (compareCachePairs) and `summary` (summarizeCachePairs with comparePairs
+ * over the same bodies).
+ */
+function armResultOf(provider, arm, calls, armErrors) {
+  const base = {
+    arm: arm.arm,
+    applies: arm.applies,
+    stats: { ...arm.stats },
+    diagnostics: { ...arm.diagnostics },
+  };
+  if (!arm.applies) return base;
+  const error = armErrors.get(arm.arm);
+  if (error !== undefined) return { ...base, error };
+  const bodies = calls.map((call) => call.arms[arm.arm]);
+  const cachePairs = compareCachePairs(provider, bodies);
+  const summary = summarizeCachePairs(cachePairs, comparePairs(provider, bodies));
+  return { ...base, cachePairs, summary };
+}
+
+/**
+ * One provider and memory mode: 6 user turns on one runtime and one session, each turn given the transcript so far.
+ * `arms` names the recall arms (recall-arms.mjs ARMS) that rewrite each request inside the recording fetch; their
+ * results are in `arms` of the result, and the scenario's own values stay over the bodies as the adapter built them.
+ */
+export async function runScenario({ provider, memory, turns = DEFAULT_TURNS, arms = [] }) {
   const route = ROUTES[provider];
   if (route === undefined)
     throw new TypeError(
       `Unknown provider ${JSON.stringify(provider)}: use "anthropic" or "openai".`,
     );
-  const recorder = createRecordingFetch(provider, route.model);
+  // With no skills and no learned procedures (no review authority), renderSystem leaves only the instructions and the
+  // pack, so a cut of the pack must leave exactly the instructions.
+  const recallArms = arms.map((arm) =>
+    createRecallArm(arm, provider, { staticText: INSTRUCTIONS }),
+  );
+  const recorder = createRecordingFetch(provider, route.model, recallArms);
+  const renderedSystems = [];
   const runtime = new OmegaRuntime({
     providers: new ProviderRegistry().register(buildProvider(provider, recorder.fetch)),
     tools: new ToolRegistry(),
@@ -226,6 +288,7 @@ export async function runScenario({ provider, memory, turns = DEFAULT_TURNS }) {
       currentDate: CURRENT_DATE,
     });
     perTurn.push(recorder.calls.length - before);
+    renderedSystems.push(renderedSystemText(result.messages));
     // The documented way to carry a transcript into the next run: the run's messages without the system message.
     history = result.messages.filter((message) => message.role !== "system");
   }
@@ -245,7 +308,68 @@ export async function runScenario({ provider, memory, turns = DEFAULT_TURNS }) {
     otherKinds: recorder.other.map((entry) => entry.kind),
     wallMs,
     urls: [...new Set(recorder.calls.map((call) => call.url))],
+    unrendered: unrenderedSystems(provider, bodies, perTurn, renderedSystems),
+    arms: recallArms.map((arm) => armResultOf(provider, arm, recorder.calls, recorder.armErrors)),
   };
+}
+
+/** The text of the first system message of a run's messages (renderSystem's output), or undefined. */
+function renderedSystemText(messages) {
+  const system = Array.isArray(messages)
+    ? messages.find((message) => message?.role === "system")
+    : undefined;
+  const content = system?.content;
+  if (typeof content === "string") return content;
+  if (!Array.isArray(content)) return undefined;
+  return content
+    .filter((part) => typeof part?.text === "string")
+    .map((part) => part.text)
+    .join("\n");
+}
+
+/**
+ * The text the arms cut the pack from: the OpenAI `instructions`, or the first Anthropic system text block that holds
+ * a pack (the arms cut per block). Undefined when the body holds no pack.
+ */
+function packHolderText(provider, body) {
+  if (provider === "openai") {
+    const instructions = body?.instructions;
+    return findRecall(instructions) === undefined ? undefined : instructions;
+  }
+  const system = body?.system;
+  const texts =
+    typeof system === "string"
+      ? [system]
+      : Array.isArray(system)
+        ? system.map((block) => block?.text)
+        : [];
+  return texts.find((text) => findRecall(text) !== undefined);
+}
+
+/**
+ * The requests whose text holding the pack is not the runtime's rendered system message of their turn: then other
+ * system text was joined to it, and a cut that runs to the end of the text would move that text as well.
+ * `{ count, first }`, `first` describing the first such request with a short excerpt from where the two differ.
+ */
+function unrenderedSystems(provider, bodies, perTurn, renderedSystems) {
+  const turnOf = perTurn.flatMap((calls, turn) => Array.from({ length: calls }, () => turn));
+  let count = 0;
+  let first;
+  for (const [index, body] of bodies.entries()) {
+    const text = packHolderText(provider, parseBody(body));
+    if (text === undefined) continue;
+    const rendered = renderedSystems[turnOf[index]];
+    if (text === rendered) continue;
+    count += 1;
+    if (first !== undefined) continue;
+    const expected = typeof rendered === "string" ? rendered : "";
+    let at = 0;
+    while (at < text.length && text[at] === expected[at]) at += 1;
+    const excerpt = JSON.stringify(text.slice(at, at + 80));
+    const renderedLength = typeof rendered === "string" ? String(rendered.length) : "no";
+    first = `request ${index + 1}: text of ${text.length} characters, rendered system message of ${renderedLength} characters, first difference at index ${at}: ${excerpt}`;
+  }
+  return { count, first };
 }
 
 const STATIC_NOTES = [
@@ -260,16 +384,30 @@ const STATIC_NOTES = [
   "Memory-on runs use an InMemoryMemoryStore with session scope and automatic user and assistant writes; recalled records can carry ids and dates, so their prefix ratios, prefix bytes and system checks may vary from run to run. They are reported in info, not counters; memory-on counters are structural only (requests, model calls per turn, pairs).",
 ];
 
+const ARM_NOTES = [
+  "Recall arms (<scenario>Arm<Name>, recall-arms.mjs): each rewrites every request of the scenario inside the recording fetch, before it is recorded, and all arms rewrite the same requests of one run. main sends the body unchanged; static-prefix-breakpoint (Anthropic only, n/a on OpenAI) splits the system block into the text before the pack, which carries the cache marker, then the pack and the text after it, unmarked; recall-before-input-kept moves the pack out of the system text into a <recalled-memory> text before each user turn's text and keeps each turn's first pack there on later requests; recall-at-tail-ephemeral puts this request's pack before the latest user turn's text only; recall-after-input-ephemeral puts it after the latest user turn's content (Anthropic: the last block of that message, unmarked; OpenAI: a user item after that user item); stable-heading keeps the pack in the system text and drops the version id and token estimate from its heading.",
+  "The pack is found by its heading (Memory context (<version>, estimated <n> tokens): or Memory context:) at the start of the system text or after a blank line, and runs to the procedures section or the end of the text. A request without it is sent unchanged; <arm>RecallFound counts the requests where it was found. User turns skip messages that hold only tool results and <system-reminder> turn hints.",
+  "Checks on the cut: <arm>StaticMismatch counts found packs whose cut does not leave exactly the agent instructions (this agent has no skills and no learned procedures); <arm>SystemUnrendered counts requests whose text holding the pack (the Anthropic system block, the OpenAI instructions) is not the runtime's rendered system message of that turn (other system text joined after the pack would be moved with it). A memory-on arm other than main that finds no pack, and an arm that cuts the pack with a StaticMismatch above 0, reports <arm>Measured 0.",
+  "Cache-order counters (prefix-lib.mjs cacheSegments) serialize each body in the order the provider caches it, one JSON segment per block, with cache_control left out of the bytes. The decision measure is cacheDecision: on Anthropic it is cacheLookback, the largest cache_control offset of the earlier request (where it wrote a cache entry) up to which both serializations are identical, with a cache_control block of the later request at most 20 blocks after it; on OpenAI it is the longest identical prefix cut back to whole blocks, with instructions, tools, then input items (cacheDecisionToolsFirst: tools before instructions). The decision summary leaves out a pair whose earlier request has no cache_control (<arm>DecisionPairs counts the rest). Reported but not deciding: cacheReusable (Anthropic: largest offset that is a cache_control offset of both requests with identical text up to it; OpenAI: the byte prefix, an upper bound) and cacheLookback (OpenAI: the byte prefix). Ratios divide by the later request's serialized bytes.",
+  "Decision rule, fixed before the first run (README, Decision rule): per provider, a memory-on arm meets it when its mean cacheDecision ratio is at least the same run's memory-off main mean minus 0.05 and its minimum at least the memory-off main minimum minus 0.05; on OpenAI in both assumed orders. It is undecided when the pack was found in fewer requests than every request after turn 1, or a cut check is above 0; n/a when the memory-off main arm was not measured or has no decision pair. <arm>Verdict (info) states the outcome; it is a rule over request bytes, not a measurement of a provider's cache.",
+  "The cache-order counters count request bytes only: no minimum cacheable length, no token counts, no cache lifetime or eviction, and no other body field (model, tool_choice, thinking, prompt_cache_key). The fixture prompts are far shorter than a real one. No model answers, so answer quality is not measured.",
+  "Arm ratios are info (memory-on recall content can vary run to run), except the structural counters (measured, requests, pairs, unparsedPairs, decisionPairs, recallFound, rewritten, staticMismatch, systemUnrendered); the memory-off main arm, with no recall, reports every value as a counter.",
+  "The arms move no cache marker except static-prefix-breakpoint's: the adapter's last-message marker stays on the user's own text. Before the user's text (recall-before-input-kept, recall-at-tail-ephemeral) the pack sits inside the earlier request's last cache entry, so on Anthropic recall-at-tail-ephemeral, which drops that pack on the next request, reuses at most the tools and system blocks by construction. recall-after-input-ephemeral puts the pack after the marker, so the earlier entry holds no pack. Pairs are consecutive requests only: an entry written by an older request is not counted.",
+];
+
 /**
  * Runs every provider in both memory modes. counters are deterministic (counts, bytes, ratios, 0/1): every value of a
  * memory-off scenario and the structural values of a memory-on scenario. info holds the memory-on prefix ratios,
  * prefix bytes and system checks, wall time, RSS, CPU time and descriptive strings. A scenario that fails reports
- * `<scenario>Measured: 0` and a note; run standalone, the script then exits 1.
+ * `<scenario>Measured: 0` and a note; run standalone, the script then exits 1. Each scenario also reports its recall
+ * arms (`options.arms`, default every arm of recall-arms.mjs; memory off runs main only) under
+ * `<scenario>Arm<Name>`, with the same split between counters and info.
  */
 export async function measure(options = {}) {
   const turns = options.turns ?? DEFAULT_TURNS;
   const providers = options.providers ?? DEFAULT_PROVIDERS;
   const memoryModes = options.memoryModes ?? DEFAULT_MEMORY_MODES;
+  const arms = options.arms ?? ARMS;
   const counters = { turns: turns.length };
   const info = {
     label: LABEL,
@@ -280,7 +418,7 @@ export async function measure(options = {}) {
     openaiModel: ROUTES.openai.model,
     openaiBaseUrl: ROUTES.openai.baseUrl,
   };
-  const notes = [...STATIC_NOTES];
+  const notes = [...STATIC_NOTES, ...ARM_NOTES];
   // The Anthropic adapter reads this at construction and per request; clear it for the run and restore it after.
   const serverToolsEnv = process.env[SERVER_TOOLS_ENV];
   info.anthropicServerToolsEnv =
@@ -295,7 +433,7 @@ export async function measure(options = {}) {
   const cpuStart = process.cpuUsage();
   const started = performance.now();
   try {
-    await measureScenarios({ providers, memoryModes, turns, counters, info, notes });
+    await measureScenarios({ providers, memoryModes, turns, arms, counters, info, notes });
   } finally {
     if (serverToolsEnv !== undefined) process.env[SERVER_TOOLS_ENV] = serverToolsEnv;
   }
@@ -307,12 +445,96 @@ export async function measure(options = {}) {
   return { name: NAME, counters, info, notes };
 }
 
-async function measureScenarios({ providers, memoryModes, turns, counters, info, notes }) {
+/** The per-pair cache ratios each arm lists in info, as `<arm><Name>Ratios`. */
+const ARM_RATIO_LISTS = [
+  "cacheDecision",
+  "cacheDecisionToolsFirst",
+  "cacheReusable",
+  "cacheLookback",
+];
+
+/**
+ * Reports each recall arm of one measured scenario under `armScenarioKey(scenario, arm)`. An arm that does not apply
+ * gets an info `<arm>Status` "n/a" and no counter; an arm that threw gets `<arm>Measured: 0` and a note. A memory-on
+ * arm other than main that found no pack, or a cutting arm whose cut left other static text, gets `<arm>Measured: 0`
+ * and a note too. Each memory-on arm gets an info `<arm>Verdict` against `reference`, the same provider's memory-off
+ * main summary (armVerdict).
+ */
+function reportArms({ scenario, provider, memory, result, reference }, { counters, info, notes }) {
+  const requests = result.perTurn.reduce((sum, calls) => sum + calls, 0);
+  const recallExpected = requests - (result.perTurn[0] ?? 0);
+  for (const arm of result.arms) {
+    const key = armScenarioKey(scenario, arm.arm);
+    if (!arm.applies) {
+      info[counterKey(key, "status")] = "n/a: this arm rewrites Anthropic system blocks only";
+      continue;
+    }
+    if (arm.error !== undefined) {
+      counters[counterKey(key, "measured")] = 0;
+      notes.push(`${key}: not measured: ${arm.error}`);
+      continue;
+    }
+    const split = splitArmValues(
+      key,
+      { requests: arm.stats.requests, summary: arm.summary },
+      { stable: !memory },
+    );
+    Object.assign(counters, split.counters);
+    Object.assign(info, split.info);
+    // Whether the heading matches and where the cut falls do not depend on what was recalled: counters.
+    counters[counterKey(key, "recallFound")] = arm.stats.recallFound;
+    counters[counterKey(key, "rewritten")] = arm.stats.rewritten;
+    counters[counterKey(key, "staticMismatch")] = arm.stats.staticMismatch;
+    counters[counterKey(key, "systemUnrendered")] = result.unrendered.count;
+    for (const name of ARM_RATIO_LISTS) {
+      info[counterKey(key, `${name}Ratios`)] = arm.cachePairs
+        .map((pair) => pair[`${name}Ratio`])
+        .join(",");
+    }
+    if (result.unrendered.first !== undefined)
+      info[counterKey(key, "firstUnrendered")] = result.unrendered.first;
+    if (!memory) continue;
+    if (arm.arm !== "main" && arm.stats.recallFound === 0) {
+      counters[counterKey(key, "measured")] = 0;
+      notes.push(
+        `${key}: not measured: no memory pack was found in any request, so this arm sent the bodies main sent.`,
+      );
+    }
+    const mismatch = arm.diagnostics.firstStaticMismatch;
+    if (CUTTING_ARMS.includes(arm.arm) && arm.stats.staticMismatch > 0) {
+      counters[counterKey(key, "measured")] = 0;
+      notes.push(
+        `${key}: not measured: ${arm.stats.staticMismatch} cut(s) did not leave exactly the agent instructions; first at request ${mismatch?.request}: static text of ${mismatch?.length} characters, expected ${mismatch?.expectedLength}, first difference at index ${mismatch?.firstDifference}: ${mismatch?.excerpt}.`,
+      );
+    }
+    info[counterKey(key, "verdict")] = armVerdict({
+      provider,
+      summary: arm.summary,
+      reference,
+      recallFound: arm.stats.recallFound,
+      recallExpected,
+      staticMismatch: arm.stats.staticMismatch,
+      systemUnrendered: result.unrendered.count,
+    });
+  }
+}
+
+/** The memory-off main arm's summary of a scenario result, or undefined when it was not measured. */
+function mainSummaryOf(result) {
+  const main = result.arms.find((arm) => arm.arm === "main");
+  return main?.summary;
+}
+
+async function measureScenarios({ providers, memoryModes, turns, arms, counters, info, notes }) {
+  // The memory-off main arm of each provider, the reference of the decision rule; memory off runs first by default.
+  const references = new Map();
   for (const provider of providers) {
     for (const memory of memoryModes) {
       const scenario = scenarioKey(provider, memory);
       try {
-        const result = await runScenario({ provider, memory, turns });
+        // Memory off has no recall to move: only main runs there, as the reference.
+        const scenarioArms = memory ? arms : arms.filter((arm) => arm === "main");
+        const result = await runScenario({ provider, memory, turns, arms: scenarioArms });
         // Memory-on content values are not yet known to repeat between runs, so only memory-off ones are counters.
         const split = splitScenarioValues(scenario, result, { stable: !memory });
         Object.assign(counters, split.counters);
@@ -335,6 +557,10 @@ async function measureScenarios({ providers, memoryModes, turns, counters, info,
           notes.push(
             `${scenario}: ${result.summary.unparsedPairs} pair(s) had a body that is not JSON; their system checks count as 0.`,
           );
+        const reference = memory ? references.get(provider) : undefined;
+        reportArms({ scenario, provider, memory, result, reference }, { counters, info, notes });
+        if (!memory && mainSummaryOf(result) !== undefined)
+          references.set(provider, mainSummaryOf(result));
       } catch (error) {
         counters[counterKey(scenario, "measured")] = 0;
         notes.push(
@@ -357,7 +583,49 @@ function parseArgs(argv) {
   return options;
 }
 
-/** The short human table: one row per scenario, then the notes. */
+const ARM_TABLE_FIELDS = [
+  "measured",
+  "systemIdentical",
+  "meanCacheDecisionRatio",
+  "minCacheDecisionRatio",
+  "meanCacheDecisionToolsFirstRatio",
+  "minCacheDecisionToolsFirstRatio",
+  "meanCacheReusableRatio",
+  "meanCacheLookbackRatio",
+  "meanPrefixRatio",
+  "recallFound",
+  "staticMismatch",
+  "systemUnrendered",
+  "pairs",
+  "decisionPairs",
+  "verdict",
+];
+
+/** The recall arm rows of the human table: one per arm that reported a value, n/a for an arm that does not apply. */
+function formatArmRows(result) {
+  const lines = [
+    "arm | measured | systemIdentical | mean decision (Anthropic cacheLookback, OpenAI aligned prefix) | min decision | mean decision tools-first (OpenAI) | min decision tools-first | mean cacheReusable (not deciding) | mean cacheLookback (not deciding) | mean prefixRatio | recallFound | staticMismatch | systemUnrendered | pairs | decisionPairs | verdict",
+  ];
+  for (const provider of DEFAULT_PROVIDERS) {
+    for (const memory of DEFAULT_MEMORY_MODES) {
+      for (const arm of ARMS) {
+        const key = armScenarioKey(scenarioKey(provider, memory), arm);
+        const get = (name) =>
+          result.counters[counterKey(key, name)] ?? result.info?.[counterKey(key, name)];
+        if (get("status") !== undefined) {
+          lines.push(`${key} | ${get("status")}`);
+          continue;
+        }
+        if (get("measured") === undefined) continue;
+        const cells = ARM_TABLE_FIELDS.map((name) => get(name) ?? "-");
+        lines.push(`${key} | ${cells.join(" | ")}`);
+      }
+    }
+  }
+  return lines.length > 1 ? lines : [];
+}
+
+/** The short human table: one row per scenario, then one per recall arm, then the notes. */
 export function formatTable(result) {
   const lines = [
     `Prompt prefix: ${LABEL}`,
@@ -378,6 +646,7 @@ export function formatTable(result) {
       );
     }
   }
+  lines.push(...formatArmRows(result));
   for (const note of result.notes) lines.push(`note: ${note}`);
   return `${lines.join("\n")}\n`;
 }

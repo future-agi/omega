@@ -161,7 +161,35 @@ export interface ArmFlags {
   readonly supersessionOrder?: boolean;
   readonly retrievalWeights?: Readonly<Partial<Record<RetrievalWeightField, number>>>;
   readonly kindBoosts?: Readonly<Partial<Record<MemoryKind, number>>>;
+  /**
+   * Where the LongMemEval answerer reads the recalled memories (`--context-placement`). An ANSWER-step
+   * arm, not a retrieval one: it never reaches `evalRetrievalPolicy`. Omitted keeps the runner's own
+   * request, one user message and no system message. A paired setting (`system,user`, or the A/A
+   * control `system,system`) answers every question in both arms in one run. See
+   * `memory-eval-context-placement.ts`.
+   */
+  readonly contextPlacement?: ContextPlacementSetting;
 }
+
+/** The request shapes. Omitting the flag keeps the runner's own single-message request. */
+export const CONTEXT_PLACEMENTS = ["system", "user", "guided"] as const;
+
+export type ContextPlacement = (typeof CONTEXT_PLACEMENTS)[number];
+
+/**
+ * Every `--context-placement` value: one arm, the paired A/B run, or the paired A/A control. A pair is
+ * written `system` first, so the two row files of a run always carry the same labels.
+ */
+export const CONTEXT_PLACEMENT_SETTINGS = [
+  "system",
+  "user",
+  "guided",
+  "system,user",
+  "system,guided",
+  "system,system",
+] as const;
+
+export type ContextPlacementSetting = (typeof CONTEXT_PLACEMENT_SETTINGS)[number];
 
 /** First occurrence of `--name`'s value, or `undefined`. */
 export function flagValue(argv: readonly string[], name: string): string | undefined {
@@ -384,6 +412,58 @@ function selectionRerankPoolFlag(argv: readonly string[]): number | undefined {
 }
 
 /**
+ * Parse `--context-placement`, REFUSING a bare flag, an unknown value and every combination whose
+ * answer requests this arm could not shape.
+ *
+ * The arm re-shapes ONE request: the answer prompt `buildAnswerPrompt` builds under the grounded
+ * instruction. So it refuses what would put a different request or a different instruction through
+ * the answerer (`--cited-recheck on`, `--answer-from-recalled-evidence on`, the `--answer-controls`
+ * arm), a LoCoMo lane it is not wired into, and a run without `--answer`, where it would do nothing
+ * while still reading as a deliberate arm. It also requires `--run-commit <git sha>`, because every
+ * row it writes names the code that produced it and a comparison refuses rows from two commits.
+ */
+export function contextPlacementFlag(argv: readonly string[]): ContextPlacementSetting | undefined {
+  if (!hasFlag(argv, "context-placement")) {
+    return undefined;
+  }
+  const raw = flagValue(argv, "context-placement");
+  const match = CONTEXT_PLACEMENT_SETTINGS.find((setting) => setting === raw);
+  if (match === undefined) {
+    throw new Error(
+      `--context-placement requires one of: ${CONTEXT_PLACEMENT_SETTINGS.join(", ")} ` +
+        `(got ${raw === undefined ? "nothing" : `"${raw}"`}). Omit it to keep the runner's own ` +
+        "request: one user message, no system message.",
+    );
+  }
+  const benchmarks = (flagValue(argv, "benchmarks") ?? "holdout,locomo,longmemeval")
+    .split(",")
+    .map((value) => value.trim());
+  const conflicts = [
+    hasFlag(argv, "answer") ? undefined : "a run without --answer (no answer request is sent)",
+    benchmarks.includes("locomo") ? "the locomo lane (omit it from --benchmarks)" : undefined,
+    flagValue(argv, "cited-recheck") === "on" ? "--cited-recheck on" : undefined,
+    flagValue(argv, "answer-from-recalled-evidence") === "on"
+      ? "--answer-from-recalled-evidence on"
+      : undefined,
+    hasFlag(argv, "answer-controls") ? "--answer-controls" : undefined,
+  ].filter((entry): entry is string => entry !== undefined);
+  if (conflicts.length > 0) {
+    throw new Error(
+      `--context-placement ${match} shapes the LongMemEval answer request only, and cannot run with: ` +
+        `${conflicts.join("; ")}.`,
+    );
+  }
+  const commit = flagValue(argv, "run-commit");
+  if (commit === undefined || commit.trim() === "" || commit.startsWith("--")) {
+    throw new Error(
+      `--context-placement ${match} requires --run-commit <git sha>: every row it writes carries the ` +
+        "commit, and a comparison refuses two files from different commits.",
+    );
+  }
+  return match;
+}
+
+/**
  * THE ARM, parsed once, for every CLI in this harness.
  *
  * Both CLIs call exactly this, so a flag one of them accepts is a flag the other accepts, and a
@@ -476,6 +556,7 @@ export function armFlags(argv: readonly string[]): ArmFlags {
   const echoDemotion = onOffFlag(argv, "echo-demotion", false);
   const supersessionOrder = onOffFlag(argv, "supersession-order", false);
   const { weights, kindBoosts } = retrievalWeightFlags(argv);
+  const contextPlacement = contextPlacementFlag(argv);
   return {
     ...(hasFlag(argv, "term-specificity") ? { termSpecificity: true } : {}),
     ...(lexical === undefined ? {} : { lexical }),
@@ -532,7 +613,8 @@ export function armFlags(argv: readonly string[]): ArmFlags {
     ...(echoDemotion === undefined ? {} : { echoDemotion }),
     ...(supersessionOrder === undefined ? {} : { supersessionOrder }),
     ...(weights === undefined ? {} : { retrievalWeights: weights }),
-    ...(kindBoosts === undefined ? {} : { kindBoosts })
+    ...(kindBoosts === undefined ? {} : { kindBoosts }),
+    ...(contextPlacement === undefined ? {} : { contextPlacement }),
   };
 }
 
@@ -604,6 +686,10 @@ export function armFlagUsage(): string {
       `${RETRIEVAL_WEIGHT_FIELDS.join(" | ")} | kindBoosts.<kind>`,
     "  --term-specificity            pay the keyword leg per matched term's corpus IDF",
     "  --no-graph                    disable associative recall",
+    "  --context-placement <p>       memory-eval-cli only, with --answer and --run-commit <git sha>: where",
+    "                                the LongMemEval answerer reads recalled memory. system | user (one arm),",
+    "                                or system,user | system,system (both arms for every question, one run).",
+    "                                omitted = one user message, no system message (the runner's own)",
     "",
     "  EVERY arm flag is tri-state: OMITTING it runs the PRODUCT DEFAULT and sends the store an",
     "  ABSENT KEY, so the default arm is byte-identically what a shipping caller constructs. A bare",

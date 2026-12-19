@@ -492,7 +492,7 @@ export async function main(argv: readonly string[] = process.argv.slice(2), deps
     reports.push(lane.report);
 
     if (model !== undefined) {
-      reports.push(await runLongMemEvalAnswerLane(datasets, lane.rankings, options, model, modelId, split));
+      reports.push(...(await runLongMemEvalAnswerLaneWithPlacement(datasets, lane.rankings, options, model, modelId, split, { outDir, jscore, stats, validation, reports, argv, datasetFile: loaded.sources.longmemeval })));
     }
   }
 
@@ -843,12 +843,12 @@ export async function runLongMemEvalAnswerLane(
   options: RunOptions,
   model: ReturnType<typeof liveJudgeModel>,
   modelId: string,
-  split: string
+  split: string, recorder?: ContextPlacementRecorder
 ): Promise<BenchmarkReport> {
   const startedAt = new Date().toISOString();
   const { work, ranked, fallback, meta, available } = planLongMemEvalAnswerWork(datasets, rankings);
   const fallbackIds = new Set(fallback.map((entry) => entry.questionId));
-  const attempts = await answerAll(model, work, answerOptions(options));
+  const attempts = await answerAllPlaced(model, work, answerOptions(options), contextPlacementOf(options), recorder);
   const judge: JudgeDefinition = {
     provenance: LONGMEMEVAL_OFFICIAL_JUDGE(modelId, 0, options.judgeRuns),
     buildPrompt: (request) =>
@@ -876,7 +876,7 @@ export async function runLongMemEvalAnswerLane(
           }
         ];
   });
-  const judged = await runJudge(model, judge, requests, { runs: options.judgeRuns, concurrency: options.concurrency });
+  const judged = await judgeForLane(model, judge, requests, { runs: options.judgeRuns, concurrency: options.concurrency }, recorder);
   const byType = new Map<string, number[]>();
   for (const entry of judged.graded) {
     const bucket = byType.get(entry.questionType) ?? [];
@@ -901,9 +901,9 @@ export async function runLongMemEvalAnswerLane(
     split: `${split} (answering, official judge)`,
     source: datasets[0]?.source ?? "",
     granularity: "turn",
-    systemUnderTest: `${systemUnderTest(options)} + answerer ${modelId} @ contextK=${options.contextK}`,
+    systemUnderTest: `${systemUnderTest(options)} + answerer ${modelId} @ contextK=${options.contextK}${describeContextPlacement(options, recorder)}`,
     grader: judged.provenance,
-    denominator: { scored: scores.length, available, exclusions: [] },
+    denominator: { scored: scores.length, available, exclusions: contextPlacementExclusions(recorder, available - scores.length) },
     metrics: [
       {
         name: mixName,
@@ -1063,19 +1063,6 @@ async function emit(
   process.stdout.write(`\n[memory-eval] wrote ${path.join(outDir, "report.md")}\n`);
 }
 
-// Run ONLY when this module is the process entry point. `package.json` maps the `omega-memory-eval`
-// bin straight at `dist/memory-eval-cli.js`, so `argv[1]` is this file and CLI behaviour is
-// unchanged; `realpath` keeps it true through a symlinked bin. Importing the module — which the
-// labeling regression test does — must not start a run.
-if (process.argv[1] !== undefined && pathToFileURL(realpathSync(process.argv[1])).href === import.meta.url) {
-  // Freeze the built-in prototypes before reading argv (P-POLL ruling 51; OMEGA_ALLOW_INTRINSIC_MUTATION=1 skips it, loudly).
-  hardenOmegaEntryPoint({ entry: "omega-memory-eval" });
-  main(process.argv.slice(2)).catch((error: unknown) => {
-    process.stderr.write(`memory-eval failed: ${String(error)}\n`);
-    process.exitCode = 1;
-  });
-}
-
 /**
  * Turn counted drop reasons into report exclusions, omitting the ones that did not bite.
  *
@@ -1097,4 +1084,190 @@ function exclusionsFromDrops(
     named.push({ reason: "answered but not returned by the judge", count: reference - scored });
   }
   return named;
+}
+
+// ---- --context-placement ---------------------------------------------------------------------
+//
+// Appended, with its import, below every line the docs cite by number, so no cited line moves. An
+// ES module's imports are hoisted: the names below are bound before any statement above runs.
+import {
+  answerAllPlaced,
+  answerPlacedArms,
+  assertContextPlacementJudgeGates,
+  CONTEXT_PLACEMENT_PREFLIGHT_JUDGE_OUTPUT_TOKENS,
+  contextPlacementArms,
+  contextPlacementExclusions,
+  contextPlacementNotes,
+  contextPlacementOf,
+  contextPlacementRowFile,
+  contextPlacementRows,
+  createContextPlacementRecorder,
+  describeContextPlacement,
+  fileSha256,
+  judgeForLane,
+  openContextPlacementAnswerLogs,
+  placeAnswerPrompt,
+  spendGuardedModel,
+  writeContextPlacementRows,
+  type ContextPlacementRecorder,
+} from "./memory-eval-context-placement.js";
+
+/**
+ * The LongMemEval answering lane, with `--context-placement` applied when the run set it.
+ *
+ * Omitted, this IS `runLongMemEvalAnswerLane` with the same arguments: the same requests, the same
+ * one report and no extra file. Set, it
+ *  - refuses the lane unless the judge passed this run's validation gate and its discrimination probe
+ *    scored above 0, before any answer is paid for;
+ *  - builds every arm's placed request for every question BEFORE the first answer call, so a prompt
+ *    the placement cannot split fails the run before anything is spent;
+ *  - prices the lane (every arm's answers at the answer budget, the worst case because this lane sends
+ *    no output cap, plus judging at `--judge-runs`) and refuses it over `--cost-ceiling-usd`; then
+ *    wraps the model so the lane stops once its provider-reported spend passes that ceiling;
+ *  - answers every question in every arm (`answerPlacedArms`: two arms are answered back to back over
+ *    the one retrieval, the first arm alternating by question), logging each answer as it lands;
+ *  - judges and reports each arm through `runLongMemEvalAnswerLane`, and writes one row per question
+ *    to `<out>/context-placement-<arm>.jsonl`, which `memory-eval-context-placement.ts` compares.
+ */
+async function runLongMemEvalAnswerLaneWithPlacement(
+  datasets: readonly MemoryEvalDataset[],
+  rankings: Map<string, readonly string[]>,
+  options: RunOptions,
+  model: ReturnType<typeof liveJudgeModel>,
+  modelId: string,
+  split: string,
+  run: {
+    readonly outDir: string;
+    readonly jscore: JScoreArmOptions;
+    readonly stats: LiveModelStats;
+    readonly validation: JudgeValidationResult | undefined;
+    readonly reports: readonly BenchmarkReport[];
+    readonly argv: readonly string[];
+    readonly datasetFile: string | undefined;
+  },
+): Promise<readonly BenchmarkReport[]> {
+  const setting = contextPlacementOf(options);
+  if (setting === undefined) {
+    return [await runLongMemEvalAnswerLane(datasets, rankings, options, model, modelId, split)];
+  }
+  if (options.answerControls === true) {
+    throw new Error("--context-placement does not shape the --answer-controls arm's requests.");
+  }
+  assertContextPlacementJudgeGates(run.validation, run.reports);
+  const arms = contextPlacementArms(setting);
+  const plan = planLongMemEvalAnswerWork(datasets, rankings);
+  const placedRequests = arms.flatMap((arm) =>
+    plan.work.map((job) => {
+      const built = buildAnswerPrompt(job.question, job.rankedIds, job.corpus, {
+        ...answerOptions(options),
+        ...(job.question.referenceDate !== undefined
+          ? { referenceDate: job.question.referenceDate }
+          : {}),
+      });
+      const placed = placeAnswerPrompt(built.prompt, `${job.question.text}`, arm.placement);
+      return `${placed.system}\n${placed.prompt}`;
+    }),
+  );
+  const judgePrompts = [...plan.meta.values()].map((entry) =>
+    longMemEvalJudgePrompt(
+      entry.type,
+      entry.text,
+      entry.gold,
+      "x".repeat(PREFLIGHT_ANSWER_CHARS),
+      entry.abstention,
+    ),
+  );
+  const answering = estimateJudgeCost({
+    prompts: placedRequests,
+    runs: 1,
+    price: run.jscore.price,
+    outputTokensPerVerdict: run.jscore.answererMaxOutputTokens,
+    concurrency: options.concurrency,
+  });
+  const judging = estimateJudgeCost({
+    prompts: arms.flatMap(() => judgePrompts),
+    runs: options.judgeRuns,
+    price: run.jscore.price,
+    outputTokensPerVerdict: CONTEXT_PLACEMENT_PREFLIGHT_JUDGE_OUTPUT_TOKENS,
+    concurrency: options.concurrency,
+  });
+  const preflight = totalCost([answering, judging]);
+  process.stdout.write(
+    renderCostEstimate(
+      `longmemeval answering (context placement ${setting}), n=${plan.work.length} x ${arms.length} arms`,
+      answering,
+    ),
+  );
+  process.stdout.write(
+    renderCostEstimate(
+      `longmemeval judging, n=${plan.meta.size} x ${arms.length} arms x ${options.judgeRuns} runs`,
+      judging,
+    ),
+  );
+  process.stdout.write(
+    renderCostEstimate("longmemeval answering lane TOTAL (before any answer call)", preflight),
+  );
+  const ceiling = run.jscore.costCeilingUsd;
+  if (ceiling !== undefined) {
+    assertCostCeiling(preflight, ceiling);
+  }
+  const laneModel =
+    ceiling === undefined ? model : spendGuardedModel(model, run.stats, run.jscore.price, ceiling);
+  const identity = {
+    answeredBy: modelId,
+    judgeRuns: options.judgeRuns,
+    contextK: options.contextK,
+    split,
+    datasetSha256: await fileSha256(run.datasetFile),
+    commit: flag(run.argv, "run-commit") ?? "",
+    runId: options.runId,
+  };
+  const recorders = arms.map((arm) => createContextPlacementRecorder(arm, setting));
+  const onAnswer = await openContextPlacementAnswerLogs(run.outDir, recorders);
+  const before = { calls: run.stats.calls, failures: run.stats.failures };
+  await answerPlacedArms(laneModel, plan.work, answerOptions(options), recorders, onAnswer);
+  const answeringPhase = {
+    arms: arms.length,
+    calls: run.stats.calls - before.calls,
+    failures: run.stats.failures - before.failures,
+  };
+  const reports: BenchmarkReport[] = [];
+  for (const recorder of recorders) {
+    const report = await runLongMemEvalAnswerLane(
+      datasets,
+      rankings,
+      options,
+      laneModel,
+      modelId,
+      split,
+      recorder,
+    );
+    const rows = contextPlacementRows(recorder, plan, identity);
+    const file = contextPlacementRowFile(run.outDir, recorder);
+    await writeContextPlacementRows(file, rows);
+    process.stdout.write(`[memory-eval] wrote ${file}\n`);
+    reports.push({
+      ...report,
+      notes: [
+        ...(report.notes ?? []),
+        ...contextPlacementNotes(recorder, rows, file, answeringPhase),
+      ],
+    });
+  }
+  return reports;
+}
+
+// Run ONLY when this module is the process entry point. `package.json` maps the `omega-memory-eval`
+// bin straight at `dist/memory-eval-cli.js`, so `argv[1]` is this file and CLI behaviour is
+// unchanged; `realpath` keeps it true through a symlinked bin. Importing the module — which the
+// labeling regression test does — must not start a run. This block is the file's last statement, so
+// every import, the appended `--context-placement` one included, sits above the code that starts a
+// run (`pnpm check:late-imports`).
+if (process.argv[1] !== undefined && pathToFileURL(realpathSync(process.argv[1])).href === import.meta.url) {
+  // Freeze the built-in prototypes before reading argv (P-POLL ruling 51; OMEGA_ALLOW_INTRINSIC_MUTATION=1 skips it, loudly).
+  hardenOmegaEntryPoint({ entry: "omega-memory-eval" });
+  main(process.argv.slice(2)).catch((error: unknown) => {
+    process.stderr.write(`memory-eval failed: ${String(error)}\n`);
+    process.exitCode = 1;
+  });
 }

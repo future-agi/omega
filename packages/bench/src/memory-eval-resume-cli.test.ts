@@ -48,6 +48,10 @@ describe("memory-eval-resume-cli (real process)", () => {
     expect(r.stderr).toMatch(/--state/);
     expect(run(["--dataset-root", root, "--state", path.join(root, "s"), "--benchmark", "nope"]).stderr).toMatch(/--benchmark must be/);
     expect(run(["--dataset-root", root, "--state", path.join(root, "s"), "--mode", "magic"]).stderr).toMatch(/--mode must be/);
+    // The arm table both CLIs print lists --context-placement; this CLI has no answering lane, so it refuses it.
+    const placement = run(["--dataset-root", root, "--state", path.join(root, "s"), "--answer", "--benchmarks", "longmemeval", "--run-commit", "abc1234", "--context-placement", "user"]);
+    expect(placement.status).not.toBe(0);
+    expect(placement.stderr).toMatch(/--context-placement is a memory-eval-cli answering flag/);
   }, 60_000);
   it("runs shard by shard, checkpoints each, then merges all shards into one report with a recall number", () => {
     const root = mkdtempSync(path.join(os.tmpdir(), "omega-resume-"));

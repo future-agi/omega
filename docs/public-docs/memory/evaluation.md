@@ -1333,7 +1333,7 @@ node packages/bench/dist/memory-eval-cli.js --dataset-root /path/to/datasets \
 | `--competitor-max-output-tokens <n>`, `--cost-ceiling-usd <n>`, `--price-in`, `--price-out` | none | Price the J-score run and refuse it above the ceiling before the first call ([Validate the judge](#validate-the-judge)). |
 | `--out <dir>`, `--run-id <id>` | `./memory-eval-out`, a timestamp | Where `report.md` and `report.json` go. |
 
-The arm flags change one retrieval knob each. Every one is tri-state: omitted, it runs the product default and sends no key to the store; a bare or malformed value is refused. `--help` prints them with their defaults:
+Each arm flag changes one retrieval or answering knob. Every one is tri-state: omitted, it runs the product default and sends no key to the store; a bare or malformed value is refused. `--help` prints them with their defaults:
 
 <!-- output-of: node packages/bench/dist/memory-eval-cli.js --help -->
 ```text
@@ -1372,6 +1372,10 @@ omega-memory-eval — arm flags
   --retrieval-weight <f>=<n>    repeatable. f = keywordWeight | entityWeight | tagWeight | importanceWeight | recencyWeight | exactPhraseWeight | minScore | kindBoosts.<kind>
   --term-specificity            pay the keyword leg per matched term's corpus IDF
   --no-graph                    disable associative recall
+  --context-placement <p>       memory-eval-cli only, with --answer and --run-commit <git sha>: where
+                                the LongMemEval answerer reads recalled memory. system | user (one arm),
+                                or system,user | system,system (both arms for every question, one run).
+                                omitted = one user message, no system message (the runner's own)
 
   EVERY arm flag is tri-state: OMITTING it runs the PRODUCT DEFAULT and sends the store an
   ABSENT KEY, so the default arm is byte-identically what a shipping caller constructs. A bare

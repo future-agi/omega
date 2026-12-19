@@ -91,6 +91,25 @@ export interface LiveModelStats {
   totalLatencyMs: number;
 }
 
+/** The provider-reported token counts of one successful call. */
+export interface LiveCallUsage {
+  readonly inputTokens: number;
+  readonly outputTokens: number;
+}
+
+/**
+ * What `liveJudgeModel` returns: the harness's `JudgeModel` seam, plus an optional per-call usage
+ * callback. The callback is never sent to the provider; a caller that omits it sends what it always sent.
+ */
+export interface LiveJudgeModel {
+  readonly id: string;
+  complete(input: {
+    readonly system?: string;
+    readonly prompt: string;
+    readonly onUsage?: (usage: LiveCallUsage) => void;
+  }): Promise<string>;
+}
+
 /**
  * Adapt a `ModelProvider` to the harness's `JudgeModel` seam.
  *
@@ -101,13 +120,13 @@ export interface LiveModelStats {
 export function liveJudgeModel(
   provider: ModelProvider,
   options: { readonly maxAttempts?: number; readonly stats?: LiveModelStats } = {}
-): { readonly id: string; complete(input: { system?: string; prompt: string }): Promise<string> } {
+): LiveJudgeModel {
   const requested = options.maxAttempts ?? 3;
   const maxAttempts = Number.isFinite(requested) ? Math.max(1, Math.floor(requested)) : 3;
   const stats = options.stats;
   return {
     id: provider.id,
-    async complete({ system, prompt }) {
+    async complete({ system, prompt, onUsage }) {
       const startedAt = Date.now();
       let attempts = 1;
       // The shared wrapper owns each physical attempt and binds settlement/deadline replacement
@@ -133,6 +152,10 @@ export function liveJudgeModel(
           stats.inputTokens += response.usage?.inputTokens ?? 0;
           stats.outputTokens += response.usage?.outputTokens ?? 0;
         }
+        onUsage?.({
+          inputTokens: response.usage?.inputTokens ?? 0,
+          outputTokens: response.usage?.outputTokens ?? 0
+        });
         const content = response.content;
         if (typeof content === "string") return content;
         return content

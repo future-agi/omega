@@ -82,6 +82,11 @@ async function main(): Promise<void> {
   if (modeRaw !== "hybrid" && modeRaw !== "keyword") {
     throw new Error(`--mode must be hybrid or keyword, got "${modeRaw}"`);
   }
+  // The shared arm table lists `--context-placement` for both CLIs, but it shapes the answering lane
+  // and this CLI has none: accepted here it would parse and change nothing while reading as an arm.
+  if (has(argv, "context-placement")) {
+    throw new Error("--context-placement is a memory-eval-cli answering flag; this CLI runs no answering lane.");
+  }
 
   const options: RunOptions = {
     datasetRoot,

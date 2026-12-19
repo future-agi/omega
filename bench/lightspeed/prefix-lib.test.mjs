@@ -16,6 +16,17 @@ import {
   systemTextOf,
   unmeasuredScenarios,
   utf8Length,
+  ARM_CONTENT_FIELDS,
+  alignedPrefixBytes,
+  armScenarioKey,
+  armVerdict,
+  cacheLookbackBytes,
+  cacheReusableBytes,
+  cacheSegments,
+  compareCachePairs,
+  round3,
+  splitArmValues,
+  summarizeCachePairs,
 } from "./prefix-lib.mjs";
 
 test("commonPrefixBytes counts the shared leading bytes", () => {
@@ -269,4 +280,268 @@ test("unmeasuredScenarios lists each scenario whose Measured counter is not 1", 
   assert.deepEqual(unmeasuredScenarios({ Measured: 0 }), [], "a bare suffix names no scenario");
   assert.deepEqual(unmeasuredScenarios({}), []);
   assert.deepEqual(unmeasuredScenarios(undefined), []);
+});
+
+const MARK = { type: "ephemeral", ttl: "1h" };
+const TOOL = { name: "t", description: "d", input_schema: { type: "object" } };
+
+function textBlock(text, marked) {
+  return marked ? { type: "text", text, cache_control: MARK } : { type: "text", text };
+}
+
+/**
+ * An Anthropic body as a marked request sends it: cache_control on the tool, the system block and the last message
+ * block (none with `marked` false). `turns` alternate user and assistant, starting with the user.
+ */
+function anthropicRequest(system, turns, marked = true) {
+  return {
+    model: "m",
+    max_tokens: 10,
+    messages: turns.map((text, index) => ({
+      role: index % 2 === 0 ? "user" : "assistant",
+      content: [textBlock(text, marked && index === turns.length - 1)],
+    })),
+    system: [textBlock(system, marked)],
+    tools: [marked ? { ...TOOL, cache_control: MARK } : TOOL],
+  };
+}
+
+test("cacheSegments serializes Anthropic tools, system, then message blocks, with cache_control as offsets only", () => {
+  const body = {
+    model: "m",
+    messages: [{ role: "user", content: "hi" }],
+    system: [{ type: "text", text: "S", cache_control: MARK }],
+    tools: [{ name: "t", input_schema: { type: "object" }, cache_control: MARK }],
+  };
+  const tool = '{"name":"t","input_schema":{"type":"object"}}';
+  const system = '{"type":"text","text":"S"}';
+  const message = '["user",{"type":"text","text":"hi"}]';
+  const segments = cacheSegments("anthropic", body);
+  assert.equal(segments.text, `${tool}${system}${message}`);
+  const toolEnd = utf8Length(tool);
+  const systemEnd = toolEnd + utf8Length(system);
+  assert.deepEqual(segments.ends, [toolEnd, systemEnd, systemEnd + utf8Length(message)]);
+  assert.deepEqual(segments.breakpoints, [toolEnd, systemEnd]);
+  assert.deepEqual(segments.breakpointIndexes, [0, 1]);
+  assert.equal(segments.bytes, utf8Length(segments.text));
+  // A string system is one text block, as a block array with the same text.
+  const plain = cacheSegments("anthropic", { ...body, system: "S" });
+  assert.equal(plain.text, segments.text);
+  assert.deepEqual(plain.breakpoints, [toolEnd]);
+});
+
+test("Anthropic cache reuse: an identical request reuses all of it", () => {
+  const body = anthropicRequest("S", ["hi", "ok", "next"]);
+  const prev = cacheSegments("anthropic", body);
+  const next = cacheSegments("anthropic", structuredClone(body));
+  assert.equal(cacheReusableBytes(prev, next), next.bytes);
+  assert.equal(cacheLookbackBytes(prev, next), next.bytes);
+  const [pair] = compareCachePairs("anthropic", [JSON.stringify(body), JSON.stringify(body)]);
+  assert.equal(pair.parsed, 1);
+  assert.equal(pair.canonicalBytes, next.bytes);
+  assert.equal(pair.cacheReusableRatio, 1);
+  assert.equal(pair.cacheLookbackRatio, 1);
+});
+
+test("Anthropic cache reuse: a change in the last message only stops at the system breakpoint", () => {
+  const prev = cacheSegments("anthropic", anthropicRequest("S", ["hi", "ok", "next"]));
+  const next = cacheSegments("anthropic", anthropicRequest("S", ["hi", "ok", "other"]));
+  assert.equal(next.breakpoints.length, 3);
+  assert.equal(cacheReusableBytes(prev, next), next.breakpoints[1]);
+  assert.equal(cacheLookbackBytes(prev, next), next.breakpoints[1]);
+});
+
+test("Anthropic cache reuse: a change in system stops at the tools breakpoint", () => {
+  const prev = cacheSegments("anthropic", anthropicRequest("S1", ["hi", "ok", "next"]));
+  const next = cacheSegments("anthropic", anthropicRequest("S2", ["hi", "ok", "next"]));
+  assert.equal(next.breakpoints[0], next.ends[0]);
+  assert.equal(cacheReusableBytes(prev, next), next.breakpoints[0]);
+  assert.equal(cacheLookbackBytes(prev, next), next.breakpoints[0]);
+});
+
+test("Anthropic cache reuse: without cache_control nothing is reusable, even for identical requests", () => {
+  const body = anthropicRequest("S", ["hi", "ok", "next"], false);
+  const prev = cacheSegments("anthropic", body);
+  const next = cacheSegments("anthropic", body);
+  assert.deepEqual(next.breakpoints, []);
+  assert.equal(cacheReusableBytes(prev, next), 0);
+  assert.equal(cacheLookbackBytes(prev, next), 0);
+  // A marked request after an unmarked one: the earlier one wrote no entry, so neither measure credits reuse.
+  const marked = cacheSegments("anthropic", anthropicRequest("S", ["hi", "ok", "next"]));
+  assert.equal(cacheReusableBytes(prev, marked), 0);
+  assert.equal(cacheLookbackBytes(prev, marked), 0);
+  const [pair] = compareCachePairs("anthropic", [
+    JSON.stringify(anthropicRequest("S", ["hi", "ok", "next"], false)),
+    JSON.stringify(anthropicRequest("S", ["hi", "ok", "next"])),
+  ]);
+  assert.equal(pair.earlierMarked, 0);
+  assert.equal(pair.cacheReusableBytes, 0);
+  assert.equal(pair.cacheDecisionBytes, 0);
+});
+
+test("Anthropic cache reuse: a new turn reads the earlier last-message entry only through the lookback", () => {
+  const prev = cacheSegments("anthropic", anthropicRequest("S", ["hi"]));
+  const next = cacheSegments("anthropic", anthropicRequest("S", ["hi", "ok", "next"]));
+  assert.ok(prev.bytes > next.breakpoints[1]);
+  assert.equal(cacheReusableBytes(prev, next), next.breakpoints[1], "no breakpoint of next");
+  assert.equal(cacheLookbackBytes(prev, next), prev.bytes);
+  assert.equal(cacheLookbackBytes(prev, next, 1), next.breakpoints[1], "outside the window");
+});
+
+test("OpenAI cache reuse: instructions, tools, then input items, and the longest identical prefix", () => {
+  const tool = { type: "function", name: "t", parameters: { type: "object" } };
+  const user = { role: "user", content: "hi" };
+  const first = { model: "m", instructions: "Be brief.", input: [user], tools: [tool] };
+  const segments = cacheSegments("openai", first);
+  assert.equal(
+    segments.text,
+    `${JSON.stringify("Be brief.")}${JSON.stringify(tool)}${JSON.stringify(user)}`,
+  );
+  assert.deepEqual(segments.breakpoints, []);
+  const later = [user, { role: "assistant", content: "ok" }, { role: "user", content: "next" }];
+  const second = { ...first, input: later };
+  const changed = { ...second, instructions: "Be short." };
+  const bodies = [first, second, changed].map((body) => JSON.stringify(body));
+  const pairs = compareCachePairs("openai", bodies);
+  assert.equal(pairs[0].cacheReusableBytes, segments.bytes);
+  assert.equal(pairs[0].cacheLookbackBytes, segments.bytes);
+  assert.equal(pairs[0].canonicalBytes, cacheSegments("openai", second).bytes);
+  assert.equal(pairs[1].cacheReusableBytes, utf8Length('"Be '));
+  assert.equal(pairs[1].cacheLookbackBytes, pairs[1].cacheReusableBytes);
+  // The decision measure counts whole blocks only, in both assumed orders.
+  assert.equal(pairs[0].earlierMarked, 1);
+  assert.equal(pairs[0].cacheDecisionBytes, segments.bytes);
+  assert.equal(pairs[0].cacheDecisionToolsFirstBytes, segments.bytes);
+  assert.equal(pairs[1].cacheDecisionBytes, 0, "the instructions differ inside their block");
+  assert.equal(pairs[1].cacheDecisionToolsFirstBytes, utf8Length(JSON.stringify(tool)));
+  const toolsFirst = cacheSegments("openai", first, { toolsFirst: true });
+  assert.equal(
+    toolsFirst.text,
+    `${JSON.stringify(tool)}${JSON.stringify("Be brief.")}${JSON.stringify(user)}`,
+  );
+  assert.equal(toolsFirst.bytes, segments.bytes);
+});
+
+test("alignedPrefixBytes cuts a common prefix back to the last whole segment", () => {
+  const next = { ends: [3, 7, 10] };
+  assert.equal(alignedPrefixBytes(next, 2), 0);
+  assert.equal(alignedPrefixBytes(next, 3), 3);
+  assert.equal(alignedPrefixBytes(next, 6), 3);
+  assert.equal(alignedPrefixBytes(next, 7), 7);
+  assert.equal(alignedPrefixBytes(next, 100), 10);
+  assert.equal(alignedPrefixBytes({ ends: [] }, 5), 0);
+});
+
+test("compareCachePairs marks a body that is not JSON and refuses an unknown provider", () => {
+  const [pair] = compareCachePairs("anthropic", ["{}", "not json"]);
+  assert.equal(pair.parsed, 0);
+  assert.equal(pair.cacheReusableRatio, 0);
+  assert.equal(pair.cacheLookbackRatio, 0);
+  assert.deepEqual(compareCachePairs("openai", ["{}"]), []);
+  assert.throws(() => compareCachePairs("other", []), TypeError);
+  assert.throws(() => cacheSegments("other", {}), TypeError);
+});
+
+test("summarizeCachePairs gives means, minimums and the system count, and zeros for no pair", () => {
+  const requests = [
+    anthropicRequest("S", ["hi"]),
+    anthropicRequest("S", ["hi", "ok", "next"]),
+    anthropicRequest("S2", ["hi", "ok", "next", "ok", "last"]),
+  ];
+  const bodies = requests.map((body) => JSON.stringify(body));
+  const cachePairs = compareCachePairs("anthropic", bodies);
+  const rawPairs = comparePairs("anthropic", bodies);
+  const summary = summarizeCachePairs(cachePairs, rawPairs);
+  const [first, second] = cachePairs;
+  assert.equal(summary.pairs, 2);
+  assert.equal(summary.unparsedPairs, 0);
+  assert.equal(summary.systemIdentical, 1);
+  const lookback = round3((first.cacheLookbackRatio + second.cacheLookbackRatio) / 2);
+  assert.equal(summary.meanCacheLookbackRatio, lookback);
+  const reusable = round3((first.cacheReusableRatio + second.cacheReusableRatio) / 2);
+  assert.equal(summary.meanCacheReusableRatio, reusable);
+  assert.equal(summary.minCacheLookbackRatio, second.cacheLookbackRatio);
+  assert.ok(first.cacheLookbackRatio > second.cacheLookbackRatio, "a system change cuts reuse");
+  const prefix = round3((rawPairs[0].prefixRatio + rawPairs[1].prefixRatio) / 2);
+  assert.equal(summary.meanPrefixRatio, prefix);
+  assert.equal(summary.decisionPairs, 2);
+  assert.equal(summary.meanCacheDecisionRatio, summary.meanCacheLookbackRatio);
+  const empty = summarizeCachePairs([]);
+  assert.equal(empty.pairs, 0);
+  for (const value of Object.values(empty)) assert.equal(value, 0);
+});
+
+test("summarizeCachePairs leaves a pair whose earlier request is unmarked out of the decision values", () => {
+  const requests = [
+    anthropicRequest("S", ["hi"], false),
+    anthropicRequest("S", ["hi", "ok", "next"]),
+    anthropicRequest("S", ["hi", "ok", "next", "ok", "last"]),
+  ];
+  const cachePairs = compareCachePairs("anthropic", requests.map((body) => JSON.stringify(body)));
+  assert.deepEqual(cachePairs.map((pair) => pair.earlierMarked), [0, 1]);
+  assert.ok(cachePairs[1].cacheDecisionRatio > 0);
+  const summary = summarizeCachePairs(cachePairs);
+  assert.equal(summary.pairs, 2);
+  assert.equal(summary.decisionPairs, 1);
+  assert.equal(summary.meanCacheDecisionRatio, cachePairs[1].cacheDecisionRatio);
+  assert.equal(summary.minCacheDecisionRatio, cachePairs[1].cacheDecisionRatio);
+  assert.equal(summary.minCacheLookbackRatio, 0, "the lookback values still cover every pair");
+});
+
+test("armVerdict applies the decision rule against the memory-off main reference", () => {
+  const values = (mean, min, toolsMean = mean, toolsMin = min) => ({
+    decisionPairs: 5,
+    meanCacheDecisionRatio: mean,
+    minCacheDecisionRatio: min,
+    meanCacheDecisionToolsFirstRatio: toolsMean,
+    minCacheDecisionToolsFirstRatio: toolsMin,
+  });
+  const reference = values(0.9, 0.8);
+  const base = { provider: "anthropic", reference, recallFound: 5, recallExpected: 5 };
+  const verdict = (summary, extra = {}) => armVerdict({ ...base, summary, ...extra });
+  const same = values(0.9, 0.8);
+  assert.match(verdict(values(0.85, 0.75)), /^rule met \(/, "exactly at the 0.05 margin");
+  assert.match(verdict(values(0.849, 0.75)), /^rule not met \(/);
+  assert.match(verdict(values(0.95, 0.749)), /^rule not met \(/);
+  assert.match(verdict(same, { reference: undefined }), /^n\/a: /);
+  const empty = { ...reference, decisionPairs: 0 };
+  assert.match(verdict(same, { reference: empty }), /^n\/a: /);
+  assert.match(verdict({ ...same, decisionPairs: 0 }), /^undecided: no pair/);
+  assert.match(verdict(same, { recallFound: 4 }), /^undecided: the pack was found in 4 /);
+  assert.match(verdict(same, { staticMismatch: 1 }), /^undecided: 1 request/);
+  assert.match(verdict(same, { systemUnrendered: 2 }), /^undecided: 2 request/);
+  const openai = (summary) => verdict(summary, { provider: "openai" });
+  assert.match(openai(same), /^rule met in both orders/);
+  assert.match(openai(values(0.1, 0.1)), /^rule not met in both orders/);
+  assert.match(openai(values(0.9, 0.8, 0.1, 0.1)), /^undecided: rule met with instructions/);
+  assert.match(openai(values(0.1, 0.1, 0.9, 0.8)), /^undecided: rule not met with instructions/);
+});
+
+test("armScenarioKey and splitArmValues keep content values out of counters unless stable", () => {
+  assert.equal(
+    armScenarioKey("anthropicMemoryOn", "recall-before-input-kept"),
+    "anthropicMemoryOnArmRecallBeforeInputKept",
+  );
+  assert.equal(armScenarioKey("openaiMemoryOff", "main"), "openaiMemoryOffArmMain");
+  const key = "openaiMemoryOnArmMain";
+  const summary = summarizeCachePairs([]);
+  const moving = splitArmValues(key, { requests: 6, summary }, { stable: false });
+  assert.deepEqual(Object.keys(moving.counters).sort(), [
+    "openaiMemoryOnArmMainDecisionPairs",
+    "openaiMemoryOnArmMainMeasured",
+    "openaiMemoryOnArmMainPairs",
+    "openaiMemoryOnArmMainRequests",
+    "openaiMemoryOnArmMainUnparsedPairs",
+  ]);
+  assert.deepEqual(
+    Object.keys(moving.info).sort(),
+    ARM_CONTENT_FIELDS.map((name) => counterKey(key, name)).sort(),
+  );
+  assert.equal(moving.counters.openaiMemoryOnArmMainMeasured, 1);
+  assert.equal(moving.counters.openaiMemoryOnArmMainRequests, 6);
+  assert.deepEqual(unmeasuredScenarios(moving.counters), []);
+  const stable = splitArmValues(key, { requests: 6, summary }, { stable: true });
+  assert.deepEqual(stable.info, {});
+  assert.equal(Object.keys(stable.counters).length, 5 + ARM_CONTENT_FIELDS.length);
+  for (const value of Object.values(stable.counters)) assert.equal(typeof value, "number");
 });
