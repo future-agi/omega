@@ -292,6 +292,9 @@ function deletionOutcome(outcome: SessionDeletionOutcome | boolean | void): Sess
   return typeof outcome === "object" ? outcome : { recordDeleted: outcome === true, promptsKept: false };
 }
 
+/** What no form of `/delete` removes, so a receipt never reads as if nothing were left. */
+const KEPT_RECORDS_LINE = "  Still there: recorded runs, prompts included (/trajectdb), and saved plans (.omega/plans).";
+
 const PROMPTS_KEPT_LINE = "  Its prompts are still in the prompt history: the file could not be changed.";
 
 function stringOrUndefined(value: unknown): string | undefined {
@@ -385,7 +388,7 @@ async function runDeleteAll(
   const ok = !promptsKept && sessionsCleared === records.length;
   writeOut(input.io, parsed.json
     ? `${JSON.stringify({ delete: { ok, all: true, ...(sessionsOpen > 0 ? { sessionsOpen } : {}), ...(promptsKept ? { promptsKept } : {}), projectId: input.projectId, sessionsMatched: records.length, sessionsCleared, memoryMatched: memoryRecords.length, memoryDeleted, removedMessages, currentSessionId } })}\n`
-    : `\n  Deleted project history for ${input.projectId}: ${sessionsCleared}/${records.length} session${records.length === 1 ? "" : "s"} cleared and ${memoryDeleted}/${memoryRecords.length} memory record${memoryRecords.length === 1 ? "" : "s"} erased.\n  Current transcript: ${removedMessages} message${removedMessages === 1 ? "" : "s"} removed.\n${promptsKept ? `${PROMPTS_KEPT_LINE}\n` : ""}${openLine}\n`);
+    : `\n  Deleted project history for ${input.projectId}: ${sessionsCleared}/${records.length} session${records.length === 1 ? "" : "s"} cleared and ${memoryDeleted}/${memoryRecords.length} memory record${memoryRecords.length === 1 ? "" : "s"} erased.\n  Current transcript: ${removedMessages} message${removedMessages === 1 ? "" : "s"} removed.\n${KEPT_RECORDS_LINE}\n${promptsKept ? `${PROMPTS_KEPT_LINE}\n` : ""}${openLine}\n`);
 }
 
 function createResumeSlashCommand<Ctx>(input: SessionLifecycleSlashCommandInput): ChatSlashCommand<Ctx> {
@@ -1320,6 +1323,7 @@ function formatDeleteReceipt(input: {
     "",
     `  Deleted session ${input.sessionId}: ${input.removedMessages} message${input.removedMessages === 1 ? "" : "s"} removed from the durable record${input.sessionDeleted ? " and the session record was removed" : ""}.`,
     `${input.sessionDeleted ? "  The session is gone from /sessions and the picker. " : "  /history is now empty for this session. "}Project memory and files were not deleted.`,
+    KEPT_RECORDS_LINE,
     ...(input.promptsKept === true ? [PROMPTS_KEPT_LINE] : []),
     ...(input.workflow !== undefined ? [
       `  Prior workflow: ${formatWorkflowCockpitSummary(input.workflow)}`,

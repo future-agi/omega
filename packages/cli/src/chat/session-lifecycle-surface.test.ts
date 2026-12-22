@@ -1786,7 +1786,9 @@ describe("/delete --all after this chat moved to another session", () => {
       expect(await onDisk()).not.toMatch(/ONEMARK|TWOMARK/u);
       expect(await onDisk()).toContain("OPENMARK");
       expect(removedPrompts.sort()).toEqual(["ONEMARK first", "TWOMARK second"]);
-      expect(await deleteAll("/delete --all confirm")).toContain("Kept 1 session open in another running chat.");
+      const receipt = await deleteAll("/delete --all confirm");
+      expect(receipt).toContain("Kept 1 session open in another running chat.");
+      expect(receipt).toContain("Still there: recorded runs, prompts included (/trajectdb), and saved plans (.omega/plans).");
 
       other.close();
       expect(await deleteAll("/delete --all confirm")).toContain("1/1 session cleared");
