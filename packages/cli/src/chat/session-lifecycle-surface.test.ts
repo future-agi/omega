@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { chmod, mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
@@ -1680,6 +1680,47 @@ describe("/history prompts", () => {
       expect(store.load()).toEqual([]);
       expect(JSON.parse(h.output().trim().split("\n").at(-1)!).promptHistory.removed).toBe(1);
     } finally {
+      await rm(home, { recursive: true, force: true });
+    }
+  });
+
+  it("counts what a clear removed", async () => {
+    const home = await mkdtemp(path.join(tmpdir(), "omega-prompt-history-count-"));
+    try {
+      const { fileTuiInputHistoryStore, tuiInputHistoryFilePath } = await import("./tui/input-history-store.js");
+      const store = fileTuiInputHistoryStore(tuiInputHistoryFilePath({ OMEGA_HOME: home }));
+      store.append("older");
+      store.append("newer");
+      const h = await createHarness({ env: { OMEGA_HOME: home } });
+      await h.run("/history prompts --delete 2");
+      expect(h.output()).toContain("Deleted prompt-history entry 2");
+      await h.run("/history prompts --clear");
+      expect(h.output()).toContain("Prompt history cleared (1 entry removed).");
+    } finally {
+      await rm(home, { recursive: true, force: true });
+    }
+  });
+
+  it.skipIf(process.platform === "win32" || process.getuid?.() === 0).each([
+    ["--delete 1", "Prompt-history entry 1 was not deleted"],
+    ["--clear", "Prompt history was not cleared"]
+  ])("says that %s removed nothing when the history file cannot be changed", async (flag, line) => {
+    const home = await mkdtemp(path.join(tmpdir(), "omega-prompt-history-kept-"));
+    try {
+      const { fileTuiInputHistoryStore, tuiInputHistoryFilePath } = await import("./tui/input-history-store.js");
+      const store = fileTuiInputHistoryStore(tuiInputHistoryFilePath({ OMEGA_HOME: home }));
+      store.append("kept prompt");
+      const h = await createHarness({ env: { OMEGA_HOME: home } });
+      await chmod(home, 0o500);
+      await h.run(`/history prompts ${flag}`);
+      await h.run(`/history prompts ${flag} --json`);
+      expect(h.output()).toContain(line);
+      expect(JSON.parse(h.output().trim().split("\n").at(-1)!).promptHistory).toMatchObject({
+        ok: false, reason: "write_failed", removed: 0, count: 1
+      });
+      expect(store.load()).toEqual(["kept prompt"]);
+    } finally {
+      await chmod(home, 0o700);
       await rm(home, { recursive: true, force: true });
     }
   });

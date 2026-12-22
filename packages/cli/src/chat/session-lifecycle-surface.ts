@@ -1447,6 +1447,9 @@ function formatResumeReceipt(input: ResumeReceiptInput): string {
   ].join("\n");
 }
 
+/** Why a prompt is still stored after `/history prompts --delete` or `--clear`. */
+const PROMPT_HISTORY_KEPT = "the prompt-history file could not be changed, so nothing was removed from it";
+
 function formatPromptHistoryReceipt(input: {
   readonly parsed: ParsedPromptHistoryArgs;
   readonly store: ReturnType<typeof fileTuiInputHistoryStore>;
@@ -1468,10 +1471,12 @@ function formatPromptHistoryReceipt(input: {
 
   let entries = input.store.load();
   let removed = 0;
+  // What the store says, never the request: this command removes a prompt that must not stay in the file.
+  let changed = true;
   let requestedIndex: number | undefined;
   if (input.parsed.action === "clear") {
-    removed = entries.length;
-    input.store.clear();
+    changed = input.store.clear();
+    if (changed) removed = entries.length;
     entries = input.store.load();
   } else if (input.parsed.action === "delete") {
     requestedIndex = input.parsed.index;
@@ -1486,7 +1491,8 @@ function formatPromptHistoryReceipt(input: {
     }
     // Prompt-history numbers are newest-first, while the store's edit primitive is oldest-first.
     const oldIndex = entries.length - requestedIndex;
-    if (input.store.removeAt(oldIndex)) removed = 1;
+    changed = input.store.removeAt(oldIndex);
+    if (changed) removed = 1;
     entries = input.store.load();
   }
 
@@ -1497,8 +1503,9 @@ function formatPromptHistoryReceipt(input: {
   const receipt = {
     protocol: "omega-chat-input-history/v0",
     command: "/history prompts",
-    ok: true,
+    ok: changed,
     action: input.parsed.action,
+    ...(changed ? {} : { reason: "write_failed", detail: PROMPT_HISTORY_KEPT }),
     count: entries.length,
     shown: rows.length,
     omitted: Math.max(0, entries.length - rows.length),
@@ -1508,9 +1515,13 @@ function formatPromptHistoryReceipt(input: {
     next: ["/history prompts --delete 1", "/history prompts --clear"]
   };
   if (input.parsed.json) return `${JSON.stringify({ promptHistory: receipt })}\n`;
-  if (entries.length === 0) {
+  if (!changed) {
+    const what = input.parsed.action === "clear" ? "Prompt history was not cleared" : `Prompt-history entry ${requestedIndex} was not deleted`;
+    return `\n  ${what}: ${PROMPT_HISTORY_KEPT}.\n`;
+  }
+  if (entries.length === 0 && input.parsed.action !== "delete") {
     return input.parsed.action === "clear"
-      ? "\n  Prompt history cleared (0 entries removed).\n"
+      ? `\n  Prompt history cleared (${removed} entr${removed === 1 ? "y" : "ies"} removed).\n`
       : "\n  No saved prompt history.\n  Try: type a prompt, then /history prompts\n";
   }
   const actionLine = input.parsed.action === "clear"
