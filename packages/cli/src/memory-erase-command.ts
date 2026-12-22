@@ -738,7 +738,7 @@ interface EraseTarget {
 
 /**
  * The stores an erase reads: `--store` alone when it is given, else every store memory goes to by default in this directory. Those
- * are `omega memory put` and `list`'s, `omega memory ingest`'s, the chat's (the same file unless OMEGA_CHAT_STATE_DIR is set), and the files the chat's configuration routes
+ * are `omega memory put` and `list`'s, `omega memory ingest`'s, the chat's (the same file unless another state directory is configured), and the files the chat's configuration routes
  * memory to. Only files that exist are opened; when there is none, the names stay for the refusal.
  */
 async function openEraseStores(explicit: string | undefined): Promise<ReadonlyArray<{ readonly storePath: string; readonly store: FileMemoryStore }>> {
@@ -854,8 +854,10 @@ function mediaLines(files: readonly ErasedMediaFile[], verbose: boolean): string
 
 /** Every file memory goes to by default in `cwd`, whether it exists or not: relative to `cwd` when it is in it. `args` can name another chat store. */
 async function defaultStorePaths(cwd: string, env: NodeJS.ProcessEnv, args: readonly string[]): Promise<string[]> {
-  const [{ resolveMemoryStorePath }, { loadChatConfig }] = await Promise.all([import("./chat/memory-store-path.js"), import("./chat/config.js")]);
-  const routes = loadChatConfig(cwd, env).memory?.backends ?? [];
+  const [{ resolveMemoryStorePath }, { loadChatConfig }, { withConfiguredChatStateDirectory }] = await Promise.all([import("./chat/memory-store-path.js"), import("./chat/config.js"), import("./chat/state-directory.js")]);
+  const config = loadChatConfig(cwd, env);
+  const routes = config.memory?.backends ?? [];
+  env = withConfiguredChatStateDirectory({ env }, cwd, config.stateDir).env;
   const files = [DEFAULT_STORE, CHAT_STORE, resolveMemoryStorePath([], cwd, env), resolveMemoryStorePath(args, cwd, env), ...routes.map((route) => route.path)];
   return [...new Set(files.map((file) => path.resolve(cwd, file)))].map((file) => {
     const relative = path.relative(cwd, file);

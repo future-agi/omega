@@ -44,7 +44,7 @@ any run starts, and says what it expected:
 <!-- include: docs/developer-guide/examples/03-tools.mjs#L86-L99 -->
 ```js
 // The field is `inputSchema`. A tool written with `parameters` is refused when the app is built,
-// before any run starts (packages/core/src/tools.ts:539-547).
+// before any run starts (packages/core/src/tools.ts:402-415).
 let refused;
 try {
   createOmega({
@@ -72,7 +72,7 @@ missing or is not an object is refused the same way, with a message that shows t
 
 <details><summary>Source</summary>
 
-`isClosedNoArgumentToolSchema` is `packages/core/src/runtime.ts:11271`, `packages/core/src/tools.ts:535-547`.
+`isClosedNoArgumentToolSchema` is `packages/core/src/runtime.ts:11310`, `packages/core/src/tools.ts:535-547`.
 
 </details>
 
@@ -119,7 +119,7 @@ The refusal is a failed tool result with `metadata.runtimeToolDenied: true`; `ex
 
 <details><summary>Source</summary>
 
-The refusal is built at `packages/core/src/runtime.ts:7171-7179`.
+The refusal is built at `packages/core/src/runtime.ts:7204-7212`.
 
 </details>
 

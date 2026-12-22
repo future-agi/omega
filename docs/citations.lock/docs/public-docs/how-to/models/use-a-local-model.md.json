@@ -19,7 +19,7 @@
       "packages/core/src/models.ts:8096-8110": [{ "text": "const serialized: JsonValue[] = [];", "sha": "049404616a65" }],
       "packages/core/src/models.ts:938-949": [{ "text": "/**", "sha": "370ad267906f" }],
       "packages/core/src/models.ts:950-955": [{ "text": "/**", "sha": "6bc3d8c74469" }],
-      "packages/core/src/runtime.ts:5434-5441": [{ "text": "const pidCap = pidDecision?.maxOutputTokens;", "sha": "1cc31a18067f" }],
+      "packages/core/src/runtime.ts:5467-5474": [{ "text": "const pidCap = pidDecision?.maxOutputTokens;", "sha": "1cc31a18067f" }],
       "packages/core/src/spend-budget.ts:1017-1021": [{ "text": "private missingPriceDecision(providerId: string): OmegaSpendBudgetDecision {", "sha": "e15225f29437" }]
     }
   }

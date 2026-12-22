@@ -1,7 +1,8 @@
 import path from "node:path";
+import { resolveChatStateDirectory } from "./state-directory.js";
 import { valueAfter } from "./utils.js";
 
-/** Resolve an explicit store, then the sandbox chat state dir, otherwise the workspace-local store. */
+/** Resolve an explicit store, otherwise the chat state directory (the workspace `.omega` unless one is configured). */
 export function resolveMemoryStorePath(
   args: readonly string[],
   workspaceRoot: string,
@@ -11,9 +12,5 @@ export function resolveMemoryStorePath(
   if (override !== undefined) {
     return path.resolve(workspaceRoot, override);
   }
-  const chatStateDir = env.OMEGA_CHAT_STATE_DIR?.trim();
-  if (chatStateDir !== undefined && chatStateDir.length > 0) {
-    return path.join(path.resolve(chatStateDir), "chat-memory.json");
-  }
-  return path.join(workspaceRoot, ".omega", "chat-memory.json");
+  return path.join(resolveChatStateDirectory(workspaceRoot, env), "chat-memory.json");
 }

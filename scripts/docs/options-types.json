@@ -501,7 +501,7 @@
   },
   "counts": {
     "types": 1724,
-    "fields": 13873
+    "fields": 13892
   },
   "types": [
     {
@@ -5879,6 +5879,7 @@
         "permissionController",
         "permissionEnforcement",
         "enableViewImage",
+        "pdfVisionModel",
         "terminalExecShellLines",
         "maxBinaryWriteBytes"
       ]
@@ -9762,6 +9763,16 @@
           "in": "packages/core/src/types.ts"
         },
         {
+          "name": "dockerNetwork",
+          "from": "SandboxPolicy",
+          "in": "packages/core/src/types.ts"
+        },
+        {
+          "name": "dockerSocket",
+          "from": "SandboxPolicy",
+          "in": "packages/core/src/types.ts"
+        },
+        {
           "name": "timeoutMs",
           "from": "SandboxPolicy",
           "in": "packages/core/src/types.ts"
@@ -9783,6 +9794,11 @@
         },
         {
           "name": "commandAllowlist",
+          "from": "SandboxPolicy",
+          "in": "packages/core/src/types.ts"
+        },
+        {
+          "name": "trustedCommandLines",
           "from": "SandboxPolicy",
           "in": "packages/core/src/types.ts"
         },
@@ -10230,6 +10246,7 @@
         "pollIntervalMs",
         "idleTimeoutMs",
         "maxRuns",
+        "concurrency",
         "recoverStaleAfterMs",
         "metadata"
       ]
@@ -12386,6 +12403,11 @@
           "in": "packages/core/src/personal-tools.ts"
         },
         {
+          "name": "pdfVisionModel",
+          "from": "CorePersonalToolOptions",
+          "in": "packages/core/src/personal-tools.ts"
+        },
+        {
           "name": "terminalExecShellLines",
           "from": "CorePersonalToolOptions",
           "in": "packages/core/src/personal-tools.ts"
@@ -12769,7 +12791,8 @@
         "sessionKey",
         "resolveAccount",
         "onEvent",
-        "dedupeCap"
+        "dedupeCap",
+        "dedupeStore"
       ]
     },
     {
@@ -15975,6 +15998,8 @@
         "version",
         "bytes",
         "mimeType",
+        "declaredMimeType",
+        "detectedMimeType",
         "ref"
       ]
     },
@@ -16034,6 +16059,16 @@
           "in": "packages/core/src/types.ts"
         },
         {
+          "name": "dockerNetwork",
+          "from": "SandboxPolicy",
+          "in": "packages/core/src/types.ts"
+        },
+        {
+          "name": "dockerSocket",
+          "from": "SandboxPolicy",
+          "in": "packages/core/src/types.ts"
+        },
+        {
           "name": "timeoutMs",
           "from": "SandboxPolicy",
           "in": "packages/core/src/types.ts"
@@ -16055,6 +16090,11 @@
         },
         {
           "name": "commandAllowlist",
+          "from": "SandboxPolicy",
+          "in": "packages/core/src/types.ts"
+        },
+        {
+          "name": "trustedCommandLines",
           "from": "SandboxPolicy",
           "in": "packages/core/src/types.ts"
         },
@@ -23702,7 +23742,8 @@
         "url",
         "waitUntil",
         "timeoutMs",
-        "includeScreenshot"
+        "includeScreenshot",
+        "dismissConsent"
       ]
     },
     {
@@ -29096,6 +29137,7 @@
         "pendingToolTurn",
         "receiptCarry",
         "signal",
+        "shellJobs",
         "initialToolChoice",
         "parallelToolCalls",
         "initialReasoningEffort",
@@ -36230,7 +36272,8 @@
         "wrapToolCall",
         "wrapToolExecution",
         "beforeTool",
-        "afterTool"
+        "afterTool",
+        "editsArguments"
       ]
     },
     {
@@ -36573,6 +36616,7 @@
       "fields": [
         "forbiddenPaths",
         "readOnlyPaths",
+        "protectIgnoredPaths",
         "forbiddenCommandTokens",
         "commandMutationExemptPaths",
         "commandMutationMetadataOnlyPaths",
@@ -36738,11 +36782,14 @@
         "containerWorkspaceRoot",
         "root",
         "network",
+        "dockerNetwork",
+        "dockerSocket",
         "timeoutMs",
         "env",
         "inheritEnv",
         "secretEnv",
         "commandAllowlist",
+        "trustedCommandLines",
         "commandDenylist",
         "maxOutputBytes"
       ]

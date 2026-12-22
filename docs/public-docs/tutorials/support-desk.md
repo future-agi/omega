@@ -265,7 +265,7 @@ A refused call reaches the model as the tool result `{ approval: "rejected", rea
 
 <details><summary>Source</summary>
 
-Arguments are checked against the input schema before approval (`packages/core/src/runtime.ts:7260-7303`). Which annotations need approval: `toolApprovalReason` (`packages/core/src/runtime.ts:11781-11814`). With no handler the decision is a refusal (`packages/core/src/runtime.ts:11020-11036`), and every decision is recorded as a `tool.approval.resolved` trace event (`packages/core/src/runtime.ts:11066-11078`). A refused call's result: `rejectedToolResult` (`packages/core/src/runtime.ts:11897-11918`).
+Arguments are checked against the input schema before approval (`packages/core/src/runtime.ts:7293-7336`). Which annotations need approval: `toolApprovalReason` (`packages/core/src/runtime.ts:11820-11853`). With no handler the decision is a refusal (`packages/core/src/runtime.ts:11059-11075`), and every decision is recorded as a `tool.approval.resolved` trace event (`packages/core/src/runtime.ts:11105-11117`). A refused call's result: `rejectedToolResult` (`packages/core/src/runtime.ts:11936-11957`).
 
 </details>
 
@@ -368,7 +368,7 @@ The test checks what triage was shown: one tool, `omega_handoff`, whose `agent` 
 
 <details><summary>Source</summary>
 
-`omega_handoff` is offered only to an agent with `handoffs`, with the list as its enum (`packages/core/src/runtime.ts:4863-4872`, `packages/core/src/runtime.ts:11245-11286`), and a handoff request ends the run (`packages/core/src/runtime.ts:9181-9195`). The routing loop: the `maxHandoffs` default, the approval refusal, the carried history and input, and `handoffChain` (`packages/core/src/framework.ts:1940-2055`). `tools: []` as a closed list on `app.run` (`packages/core/src/framework.ts:5235-5256`), and a missing list as every tool (`packages/core/src/tools.ts:574-590`).
+`omega_handoff` is offered only to an agent with `handoffs`, with the list as its enum (`packages/core/src/runtime.ts:4896-4905`, `packages/core/src/runtime.ts:11284-11325`), and a handoff request ends the run (`packages/core/src/runtime.ts:9220-9234`). The routing loop: the `maxHandoffs` default, the approval refusal, the carried history and input, and `handoffChain` (`packages/core/src/framework.ts:1940-2055`). `tools: []` as a closed list on `app.run` (`packages/core/src/framework.ts:5235-5256`), and a missing list as every tool (`packages/core/src/tools.ts:574-590`).
 
 </details>
 
@@ -454,7 +454,7 @@ The nine messages are the customer's question, triage's handoff call and its res
 
 <details><summary>Source</summary>
 
-The history goes between the system prompt and the new message (`packages/core/src/runtime.ts:11214-11218`), and the run's `messages` go on its result (`packages/core/src/runtime.ts:9883`). A routed hop builds its history the same way, without the system message (`packages/core/src/framework.ts:2013-2017`, `packages/core/src/framework.ts:2030-2041`, `packages/core/src/framework.ts:5166-5200`).
+The history goes between the system prompt and the new message (`packages/core/src/runtime.ts:11253-11257`), and the run's `messages` go on its result (`packages/core/src/runtime.ts:9922`). A routed hop builds its history the same way, without the system message (`packages/core/src/framework.ts:2013-2017`, `packages/core/src/framework.ts:2030-2041`, `packages/core/src/framework.ts:5166-5200`).
 
 </details>
 
@@ -588,7 +588,7 @@ The server listens on `PORT` (default 8080) and keeps conversations in `.omega/s
 
 <details><summary>Source</summary>
 
-The registry's order of checks and its answers: 503 with no secret, 401 for a bad signature, the URL check, then `202 accepted` and the turn in the background (`packages/gateway/src/webhook-registry.ts:229-232`, `packages/gateway/src/webhook-registry.ts:274-330`). The runner denies every sender without `authorize` (`packages/gateway/src/runner.ts:100`), drops a message id it has seen in the chat, and queues turns per session (`packages/gateway/src/runner.ts:148-200`). The Slack signature and its 300-second window (`packages/gateway/src/adapters/slack.ts:24`, `packages/gateway/src/adapters/slack.ts:31-46`).
+The registry's order of checks and its answers: 503 with no secret, 401 for a bad signature, the URL check, then `202 accepted` and the turn in the background (`packages/gateway/src/webhook-registry.ts:229-232`, `packages/gateway/src/webhook-registry.ts:274-330`). The runner denies every sender without `authorize` (`packages/gateway/src/runner.ts:115`), drops a message id it has seen in the chat, and queues turns per session (`packages/gateway/src/runner.ts:183-235`). The Slack signature and its 300-second window (`packages/gateway/src/adapters/slack.ts:24`, `packages/gateway/src/adapters/slack.ts:31-46`).
 
 </details>
 

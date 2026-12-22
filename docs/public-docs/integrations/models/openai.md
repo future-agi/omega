@@ -149,7 +149,7 @@ OpenAI Responses [wire names](../../components/tools-options.md#provider-wire-na
 
 <details><summary>Source</summary>
 
-The request body: `packages/core/src/models.ts:3251-3306`. Tool names: `packages/core/src/models.ts:8240-8256`. Tool calls and results as input items: `packages/core/src/models.ts:8269-8347`. The runtime streams when the provider has `stream()`: `packages/core/src/runtime.ts:10567`.
+The request body: `packages/core/src/models.ts:3251-3306`. Tool names: `packages/core/src/models.ts:8240-8256`. Tool calls and results as input items: `packages/core/src/models.ts:8269-8347`. The runtime streams when the provider has `stream()`: `packages/core/src/runtime.ts:10606`.
 
 </details>
 

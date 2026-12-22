@@ -11,9 +11,11 @@ import { ownField } from "./own-fields.js";
 import { mkdir } from "node:fs/promises";
 import path from "node:path";
 import { resolveChatUserId, resolveProjectId } from "./chat/agent-runtime.js";
+import { loadChatConfig } from "./chat/config.js";
 import { formatLiveSessions, listLiveSessions } from "./chat/live-sessions.js";
 import { listChatSessionRecords, eraseChatSessions } from "./chat-session-erasure.js";
 import { openChatSessionStore, restoreTranscript, resolveSessionStorePath } from "./chat/session-controls.js";
+import { withConfiguredChatStateDirectory } from "./chat/state-directory.js";
 import { fileTuiInputHistoryStore, tuiInputHistoryFilePath } from "./chat/tui/input-history-store.js";
 import {
   SESSION_IMPORT_SOURCES,
@@ -87,6 +89,11 @@ export async function sessionsCommand(args: readonly string[], io: SessionsComma
   return usageError(err, `Unknown omega sessions subcommand: ${first}.`);
 }
 
+/** The environment with the state directory the chat of this folder uses, so these commands open the same store. */
+function chatStateEnv(workspaceRoot: string, env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  return withConfiguredChatStateDirectory({ env }, workspaceRoot, loadChatConfig(workspaceRoot, env).stateDir).env;
+}
+
 async function runImport(
   args: readonly string[],
   ctx: { readonly out: { write(text: string): unknown }; readonly err: { write(text: string): unknown }; readonly env: NodeJS.ProcessEnv; readonly json: boolean; readonly io: SessionsCommandIo }
@@ -126,7 +133,7 @@ async function runImport(
   const home = homeFlag !== undefined ? path.resolve(homeFlag) : ctx.io.home ?? homedir();
   const scan = scanForeignSessions(from, { home, homeExplicit: homeFlag !== undefined || ctx.io.home !== undefined, env: ctx.env });
   const chatArgs: string[] = [];
-  const store = openChatSessionStore(chatArgs, workspaceRoot);
+  const store = openChatSessionStore(chatArgs, workspaceRoot, {}, chatStateEnv(workspaceRoot, ctx.env));
   const userId = resolveChatUserId(chatArgs);
   const result = await importForeignSessions({
     source: from,
@@ -172,7 +179,7 @@ async function runRemove(
   if (!confirmed) return usageError(ctx.err, "omega sessions rm requires --confirm. Nothing was erased.");
   const workspaceRoot = path.resolve(workspace ?? ctx.io.workspace ?? process.cwd());
   const sessionId = values[0]!;
-  const storePath = resolveSessionStorePath([], workspaceRoot, ctx.env);
+  const storePath = resolveSessionStorePath([], workspaceRoot, chatStateEnv(workspaceRoot, ctx.env));
   const projectId = resolveProjectId([], workspaceRoot);
   const userId = resolveChatUserId([]);
   const records = (await listChatSessionRecords(storePath)).filter((record) =>

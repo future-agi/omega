@@ -182,6 +182,8 @@ export type AcpPermissionOutcome =
 export interface AcpSessionTurn {
   readonly role: "user" | "assistant";
   text: string;
+  /** Structured user content is retained so ACP attachments can be re-sent on follow-up turns. */
+  readonly content?: string | ContentPart[];
   readonly timestamp: string;
 }
 
@@ -275,8 +277,14 @@ function normalizeAcpHistory(history: readonly AcpSessionTurn[]): AcpSessionTurn
     if (turn.role !== expectedRole) {
       normalized.push({ role: expectedRole, text: EMPTY_TURN_TEXT[expectedRole], timestamp: turn.timestamp });
     }
-    const text = turn.text.trim().length > 0 ? turn.text : EMPTY_TURN_TEXT[turn.role];
-    normalized.push({ role: turn.role, text, timestamp: turn.timestamp });
+    const empty = turn.text.trim().length === 0;
+    normalized.push({
+      role: turn.role,
+      text: empty ? EMPTY_TURN_TEXT[turn.role] : turn.text,
+      // An attachment always leaves its own line in `text`, so an empty turn has no content to keep.
+      ...(!empty && turn.content !== undefined ? { content: turn.content } : {}),
+      timestamp: turn.timestamp
+    });
     expectedRole = turn.role === "user" ? "assistant" : "user";
   }
   return normalized;
@@ -368,6 +376,38 @@ function settlePromptTurn(active: ActiveAcpPrompt): void {
   };
   active.session.history.splice(userIndex + 1, 0, assistantTurn);
   active.assistantTurn = assistantTurn;
+}
+
+/** Convert ACP prompt blocks to the multimodal content shape understood by model providers. */
+export function promptBlocksToContent(blocks: readonly AcpPromptBlock[]): string | ContentPart[] {
+  const textParts: string[] = [];
+  const images: ContentPart[] = [];
+  for (const block of blocks) {
+    if (block.type === "text") {
+      textParts.push(block.text);
+    } else if (block.type === "resource") {
+      const header = `[context: ${block.resource.uri}]`;
+      textParts.push(block.resource.text !== undefined ? `${header}\n${block.resource.text}` : header);
+    } else if (block.type === "resource_link") {
+      textParts.push(`[link: ${block.name ?? block.uri} (${block.uri})]`);
+    } else {
+      images.push({ type: "image", data: block.data, mimeType: block.mimeType });
+    }
+  }
+
+  const text = textParts.join("\n\n").trim();
+  if (images.length === 0) return text;
+  return [...(text.length > 0 ? [{ type: "text", text } satisfies ContentPart] : []), ...images];
+}
+
+function contentHasImage(content: string | ContentPart[]): boolean {
+  return Array.isArray(content) && content.some((part) => part.type === "image");
+}
+
+function withoutImages(content: string | ContentPart[]): string | ContentPart[] {
+  if (typeof content === "string") return content;
+  const remaining = content.filter((part) => part.type !== "image");
+  return remaining.length > 0 ? remaining : EMPTY_TURN_TEXT.user;
 }
 
 export interface OmegaAcpBackendOptions {
@@ -1169,12 +1209,26 @@ export function createOmegaAcpBackend(options: OmegaAcpBackendOptions = {}): Acp
       const messages: Message[] = [{ role: "system", content: systemPrompt }];
       const history = normalizeAcpHistory(ctx.session.history);
       if (history.length === 0) {
-        messages.push({ role: "user", content: extractPromptText(ctx.prompt) });
+        messages.push({ role: "user", content: promptBlocksToContent(ctx.prompt) });
       } else {
         for (const turn of history) {
-          messages.push({ role: turn.role, content: turn.text });
+          messages.push({ role: turn.role, content: turn.content ?? turn.text });
         }
       }
+
+      const hasImage = messages.some((message) => contentHasImage(message.content));
+      const supportsImages = provider.supports.includes("image");
+      if (hasImage && !supportsImages) {
+        ctx.emitUpdate({
+          sessionUpdate: "agent_message_chunk",
+          content: { type: "text", text: "The current model does not support image attachments; continuing without the image data." }
+        });
+        for (let index = 0; index < messages.length; index += 1) {
+          const message = messages[index]!;
+          messages[index] = { ...message, content: withoutImages(message.content) };
+        }
+      }
+      const modalities: Array<"text" | "image"> = hasImage && supportsImages ? ["text", "image"] : ["text"];
 
       let workspace: AcpWorkspaceToolkit | undefined;
       const usage: AcpUsageAccumulator = {};
@@ -1188,7 +1242,7 @@ export function createOmegaAcpBackend(options: OmegaAcpBackendOptions = {}): Acp
           model: provider.id,
           instructions: systemPrompt,
           tools: toolNames,
-          modalities: ["text"]
+          modalities
         };
         const toolContext: ToolExecutionContext = {
           runId: `acp:${ctx.session.sessionId}`,
@@ -1209,7 +1263,7 @@ export function createOmegaAcpBackend(options: OmegaAcpBackendOptions = {}): Acp
             agent: acpAgentSpec,
             messages,
             tools: workspace.schemas,
-            modalities: ["text"],
+            modalities,
             signal: ctx.signal
           };
           const response = await runAcpModelTurn(provider, request, ctx);
@@ -1952,7 +2006,12 @@ export class AcpServer {
       }
 
       const controller = new AbortController();
-      const userTurn: AcpSessionTurn = { role: "user", text: userText, timestamp: new Date().toISOString() };
+      const userTurn: AcpSessionTurn = {
+        role: "user",
+        text: userText,
+        content: promptBlocksToContent(prompt),
+        timestamp: new Date().toISOString()
+      };
       session.history.push(userTurn);
       const active: ActiveAcpPrompt = {
         session,

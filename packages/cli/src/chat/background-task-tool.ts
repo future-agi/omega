@@ -1,4 +1,4 @@
-import type { JsonValue, ToolDefinition } from "@omega/core";
+import type { JsonObject, JsonValue, ToolDefinition } from "@omega/core";
 import type { ChatBackgroundTaskOrigin } from "./background-task-origin.js";
 import type { ChatBackgroundScriptLaneRef } from "./background-script-lane.js";
 import type { OrchestrationRosterBinding } from "./orchestration-script-journal.js";
@@ -8,6 +8,8 @@ import { CHAT_MEMORY_MODES, isChatMemoryMode, type ChatMemoryMode } from "./memo
 export interface BackgroundTaskToolInput {
   /** Which built-in subagent lane to start. `coder` gets an isolated worktree when available. */
   readonly agent?: string;
+  /** Start the lane's isolated checkout from this local or remote git ref. */
+  readonly baseRef?: string;
   /** The background task to run. */
   readonly task?: string;
   /** Conversation context for the lane; defaults to inheriting the current chat. */
@@ -20,6 +22,10 @@ export interface BackgroundTaskToolStartSpec {
   /** Conversation context for the lane; defaults to inheriting the current chat. */
   readonly memory?: ChatMemoryMode;
   readonly origin?: ChatBackgroundTaskOrigin;
+  readonly worktreeScope?: {
+    readonly writeScope?: readonly string[];
+    readonly resourceClaims?: readonly string[];
+  };
   /** Host-only: a governed original-node retry, never accepted in the public start tool input. */
   readonly retryOfTaskId?: string;
   /** Host-only: the orchestration-script step this lane runs, so a relaunch of the run can adopt it. */
@@ -36,6 +42,8 @@ export interface BackgroundTaskToolStartSpec {
   readonly maxToolCalls?: number;
   /** Host-only: false starts the lane without the chat history. Absent means true. */
   readonly carryHistory?: boolean;
+  /** Start a new isolated checkout from this local or remote git ref. */
+  readonly baseRef?: string;
 }
 
 export interface BackgroundTaskToolStartResult {
@@ -59,6 +67,8 @@ export interface BackgroundTaskToolStartResult {
   readonly artifactOnly?: boolean;
   /** Environmental reason a write-scoped lane had no worktree (e.g. `not_git_workspace`). */
   readonly worktreeUnavailableReason?: string;
+  /** The path/resource claim admitted (or rejected) before the lane was started. */
+  readonly claim?: JsonObject;
 }
 
 export function createBackgroundTaskTool(
@@ -74,6 +84,7 @@ export function createBackgroundTaskTool(
       type: "object",
       properties: {
         agent: { type: "string", enum: ["researcher", "coder"], description: "background lane to run; default researcher" },
+        baseRef: { type: "string", description: "local or remote git ref for the isolated checkout" },
         task: { type: "string", description: "the concrete background task to run" },
         memory: { type: "string", enum: [...CHAT_MEMORY_MODES], description: "conversation context: isolate, inherit, or a bounded summary; default inherit" },
       },
@@ -101,7 +112,8 @@ export function createBackgroundTaskTool(
       if (input.memory !== undefined && !isChatMemoryMode(input.memory)) {
         return { ok: false, error: "start_background_task `memory` must be isolate, inherit, or summary." };
       }
-      const result = await start({ agentId, task, ...(input.memory !== undefined ? { memory: input.memory } : {}) });
+      const baseRef = typeof input.baseRef === "string" ? input.baseRef.trim() : "";
+      const result = await start({ agentId, task, ...(input.memory !== undefined ? { memory: input.memory } : {}), ...(baseRef.length > 0 ? { baseRef } : {}) });
       return result as unknown as JsonValue;
     },
   };

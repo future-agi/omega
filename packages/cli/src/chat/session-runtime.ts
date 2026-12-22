@@ -148,7 +148,7 @@ export async function createChatSessionRuntime(options: ChatSessionRuntimeOption
   const userId = resolveChatUserId(options.args);
   const backingSessionStore: DurableRunStore = options.incognito === true
     ? new InMemoryDurableRunStore()
-    : options.io.sessionStore ?? openChatSessionStore(options.args, options.workspaceRoot);
+    : options.io.sessionStore ?? openChatSessionStore(options.args, options.workspaceRoot, {}, options.io.env ?? process.env);
   const sessionRecord = await resolveSessionRecord(backingSessionStore, options.agent, sessionId, projectId, userId);
   const retentionNotice = await pruneChatSessionsAtLaunch(backingSessionStore, projectId, sessionId, userId, options.io.env ?? process.env);
   const sessionStore = withIncognitoSessionWrites(
