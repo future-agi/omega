@@ -13,6 +13,8 @@ import {
 } from "./custom-providers.js";
 import { CONNECT_VENDORS } from "../connect/backend.js";
 import { loadCustomProviders as loadProvidersFile } from "./custom-providers/load.js";
+import { OmegaProviderStore } from "../providers/provider-store.js";
+import { RedactedSecret } from "../connect/redacted-secret.js";
 
 const RESERVED = new Set(["anthropic", "openai", "google"]);
 
@@ -100,25 +102,59 @@ describe("loadCustomProviders (fail-soft)", () => {
     expect(loadCustomProviders({}, read(JSON.stringify({})))).toEqual([]);
   });
 
-  it("quarantines a corrupt on-disk catalog and keeps a named recovery copy", () => {
+  it("leaves a file that holds only stored provider keys where it is, with no copy and no warning", async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "omega-providers-"));
+    try {
+      const store = new OmegaProviderStore({ dir });
+      const account = await store.addAccount({
+        providerId: "acme",
+        label: "acme key",
+        authMethod: "api-key",
+        material: { kind: "api-key", secret: new RedactedSecret("stored-key-one", "acme-api-key") }
+      });
+      const before = readFileSync(store.file, "utf8");
+      const files = readdirSync(dir);
+      const notices: string[] = [];
+      expect(loadProvidersFile({ OMEGA_PROVIDERS_FILE: store.file }, undefined, (line) => notices.push(line))).toEqual([]);
+      expect(readdirSync(dir)).toEqual(files);
+      expect(readFileSync(store.file, "utf8")).toBe(before);
+      expect(notices).toEqual([]);
+      expect(await store.accountsFor("acme")).toMatchObject([{ id: account.id }]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it.each([
+    ["bad JSON", "{not json", "not valid JSON"],
+    ["a `providers` value that is not a list", JSON.stringify({ providers: "nope", secrets: { a: "b" } }), "not a list"]
+  ])("warns once about %s and leaves the file where it is", (_name, contents, reason) => {
     const dir = mkdtempSync(path.join(tmpdir(), "omega-providers-"));
     try {
       const file = path.join(dir, "providers.json");
       const env = { OMEGA_PROVIDERS_FILE: file };
-      const good = JSON.stringify({ providers: [valid] });
-      writeFileSync(file, good);
-      expect(loadProvidersFile(env).map((provider) => provider.id)).toEqual(["local-llama"]);
-      const recovery = `${file}.last-known-good`;
-      expect(readFileSync(recovery, "utf8")).toBe(good);
-
-      writeFileSync(file, "{not json");
+      writeFileSync(file, contents);
       const notices: string[] = [];
-      expect(loadProvidersFile(env, undefined, (line) => notices.push(line))).toEqual([]);
-      const quarantined = readdirSync(dir).find((name) => name.startsWith("providers.json.corrupt-"));
-      expect(quarantined).toBeDefined();
-      expect(readFileSync(path.join(dir, quarantined!), "utf8")).toBe("{not json");
+      for (let reads = 0; reads < 2; reads += 1) {
+        expect(loadProvidersFile(env, undefined, (line) => notices.push(line))).toEqual([]);
+      }
+      expect(readdirSync(dir)).toEqual(["providers.json"]);
+      expect(readFileSync(file, "utf8")).toBe(contents);
+      expect(notices).toHaveLength(1);
       expect(notices[0]).toContain(file);
-      expect(notices[0]).toContain(recovery);
+      expect(notices[0]).toContain(reason);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("writes no copy of a catalog it reads, which may hold stored keys as well", () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "omega-providers-"));
+    try {
+      const file = path.join(dir, "providers.json");
+      writeFileSync(file, JSON.stringify({ providers: [valid], secrets: { a: "b" } }));
+      expect(loadProvidersFile({ OMEGA_PROVIDERS_FILE: file }).map((provider) => provider.id)).toEqual(["local-llama"]);
+      expect(readdirSync(dir)).toEqual(["providers.json"]);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
