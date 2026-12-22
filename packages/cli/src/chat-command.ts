@@ -62,6 +62,8 @@ import {
 } from "./chat/session-controls.js";
 import {
   formatContinueResolutionFailure,
+  chatSessionLossLine,
+  liveChatSessionLoss,
   liveChatSessionRef,
   resolveLiveChatSessionRecordId,
   parseChatContinueFlag,
@@ -3667,7 +3669,10 @@ async function runChatCommand(
     if (turn > 0 && !incognito && !sessionRecord.id.startsWith("chat-ephemeral-")) {
       // A one-shot names its own --backend and --model: a bare --continue reopens on the configured default backend.
       const oneShotResume = io.oneShot === true ? oneShotFailureContext(cfgArgs, model, finalSessionId, sessionRecord.id).resume : undefined;
-      writeOut(io, oneShotResume !== undefined
+      const loss = liveChatSessionLoss(sessionStore);
+      writeOut(io, loss !== undefined
+        ? chatSessionLossLine(loss, finalSessionId)
+        : oneShotResume !== undefined
         ? `session saved — continue it: ${oneShotResume}\n`
         : `session saved — resume: omega chat --continue (or --session ${finalSessionId})\n`);
     }

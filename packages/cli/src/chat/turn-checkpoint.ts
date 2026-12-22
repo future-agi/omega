@@ -289,7 +289,8 @@ export async function checkpointCompletedTurn(input: CompletedTurnCheckpointInpu
   }
   input.history.push({ role: "assistant", content: input.assistantContent });
   const transcript = await persistTranscript(input.sessionStore, input.sessionRecordId, input.history);
-  const sessionFields = !transcript.saved && transcript.warning !== undefined ? { sessionWarning: transcript.warning } : {};
+  const sessionLine = transcript.warning ?? transcript.notice;
+  const sessionFields = sessionLine !== undefined ? { sessionWarning: sessionLine } : {};
 
   if (
     input.correction !== undefined

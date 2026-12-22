@@ -13,7 +13,9 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { recordDirectoryTrustDecision } from "../directory-trust.js";
-import { openChatSessionStore } from "../session-controls.js";
+import { openChatSessionStore, SESSION_SAVED_AGAIN_NOTICE } from "../session-controls.js";
+import { deleteChatSessionRecord } from "../session-store-v2.js";
+import { currentLiveChatSessionLoss } from "../session-switch.js";
 import { createLiveTuiController } from "./live-controller.js";
 import { tuiTurnQueueOf } from "./turn-queue.js";
 import type { ChatTuiController, TuiEventHandlers, TuiMessage, TuiStatus } from "./types.js";
@@ -209,6 +211,35 @@ describe("the TUI memory store follows chat.memory.backends", () => {
     },
     60_000,
   );
+
+  it("saves the chat again with its next turn when another window removed it, and says so", async () => {
+    const io = {
+      env: { ...process.env, OMEGA_HOME: brainDir },
+      provider: new ScriptedProvider(),
+      workspace: workspaceRoot,
+    };
+    const args = ["--model", "fixture", "--brain-dir", brainDir, "--project", "removed-project"];
+    const c = collector();
+    controller = createLiveTuiController({ io, args, workspaceRoot });
+    await controller.start(c.handlers);
+    controller.submit("The first message.");
+    await vi.waitFor(() => expect(settled(c.status)).toBe(1), { timeout: 20_000 });
+    const otherWindow = openChatSessionStore(args, workspaceRoot, {}, io.env);
+    const saved = async () => JSON.stringify((await otherWindow.list()).map((r) => r.metadata));
+    await vi.waitFor(async () => expect(await saved()).toContain("The first message."));
+    for (const record of await otherWindow.list())
+      await deleteChatSessionRecord(otherWindow, record.id);
+    expect(currentLiveChatSessionLoss()).toBe("record-removed");
+
+    controller.submit("The second message.");
+    await vi.waitFor(() => expect(settled(c.status)).toBe(2), { timeout: 20_000 });
+    await vi.waitFor(() =>
+      expect(c.messages.filter((m) => m.text === SESSION_SAVED_AGAIN_NOTICE)).toHaveLength(1),
+    );
+    expect(await saved()).toContain("The first message.");
+    expect(await saved()).toContain("The second message.");
+    expect(currentLiveChatSessionLoss()).toBeUndefined();
+  }, 60_000);
 
   it("refuses /ingest once the running chat turns incognito, and saves no copy of the file", async () => {
     const document = path.join(workspaceRoot, "report.pdf");

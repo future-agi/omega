@@ -32,7 +32,8 @@ import {
 } from "./workflow-cockpit-summary.js";
 import { chatStyle, sectionRule } from "./theme.js";
 import { replaceControlCharsWithSpaces, sanitizeExternalTerminalText } from "./terminal-text-sanitizer.js";
-import { liveChatSessionRef, resolveLiveChatSessionRecordId } from "./session-switch.js";
+import { liveChatSessionRef, noteChatSessionSave, resolveLiveChatSessionRecordId } from "./session-switch.js";
+import { rememberSessionRecord, saveRemovedSessionAgain, sessionRecordDeletedHere } from "./session-record-recovery.js";
 import { ChatSessionStoreV2, type ChatSessionRecordLookup } from "./session-store-v2.js";
 import { boundIdentifier, createBoundedPrefixedIdentifier, trimEdgeHyphens } from "../identifiers.js";
 import { ownField } from "../own-fields.js";
@@ -412,7 +413,13 @@ export function restoreTranscript(record: DurableRunRecord): Message[] {
 export interface TranscriptPersistResult {
   readonly saved: boolean;
   readonly warning?: string;
+  /** Set when the saved record was gone and this write created it again. */
+  readonly notice?: string;
 }
+
+/** What a chat says when its record was removed underneath it and the chat is saved again. */
+export const SESSION_SAVED_AGAIN_NOTICE =
+  "this chat's saved session was removed outside this chat (another window, or a session limit), so it was saved again with its whole transcript; /delete confirm removes it";
 
 /** A lock or contention failure of the session store, which a short retry can get past. */
 function isTransientTranscriptStoreError(error: unknown): boolean {
@@ -456,22 +463,36 @@ export async function persistTranscriptToRecord(
   history: readonly Message[],
   usage?: ChatUsageAccounting
 ): Promise<TranscriptPersistResult> {
+  const result = await writeTranscript(store, recordId, history, usage);
+  noteChatSessionSave(store, recordId, result.saved);
+  return result;
+}
+
+async function writeTranscript(
+  store: DurableRunStore,
+  recordId: string,
+  history: readonly Message[],
+  usage: ChatUsageAccounting | undefined
+): Promise<TranscriptPersistResult> {
   const transcript: PersistedTranscriptMessage[] = transcriptMessages(history);
+  const metadata: JsonObject = {
+    [CHAT_TRANSCRIPT_METADATA_KEY]: transcript as unknown as JsonValue,
+    ...(usage !== undefined ? { [CHAT_USAGE_ACCOUNTING_METADATA_KEY]: usage as unknown as JsonValue } : {})
+  };
   const maxAttempts = 5;
   for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
     try {
-      await store.update(recordId, {
-        metadata: {
-          [CHAT_TRANSCRIPT_METADATA_KEY]: transcript as unknown as JsonValue,
-          ...(usage !== undefined ? { [CHAT_USAGE_ACCOUNTING_METADATA_KEY]: usage as unknown as JsonValue } : {})
-        }
-      });
+      rememberSessionRecord(store, await store.update(recordId, { metadata }));
       return { saved: true };
     } catch (error) {
       if (attempt < maxAttempts - 1 && isTransientTranscriptStoreError(error)) {
         const backoffMs = Math.floor((60 * (attempt + 1)) * (0.5 + Math.random()));
         await new Promise((resolve) => setTimeout(resolve, backoffMs));
         continue;
+      }
+      if (sessionRecordDeletedHere(store, recordId)) return { saved: false };
+      if (transcript.length > 0 && (await saveRemovedSessionAgain(store, recordId, metadata).catch(() => undefined)) !== undefined) {
+        return { saved: true, notice: SESSION_SAVED_AGAIN_NOTICE };
       }
       return {
         saved: false,
@@ -663,7 +684,7 @@ export async function persistTuiTurnQueue(
   }
   const previous = byRecord.get(recordId) ?? Promise.resolve();
   const next = previous.then(async () => {
-    await store.update(recordId, { metadata: { [CHAT_TUI_TURN_QUEUE_METADATA_KEY]: queue as import("@omega/core").JsonValue } });
+    rememberSessionRecord(store, await store.update(recordId, { metadata: { [CHAT_TUI_TURN_QUEUE_METADATA_KEY]: queue as import("@omega/core").JsonValue } }));
   }).catch(() => undefined);
   byRecord.set(recordId, next);
   await next;
@@ -798,9 +819,9 @@ export async function persistSessionTitle(
 ): Promise<void> {
   const normalized = normalizeSessionTitle(title);
   try {
-    await store.update(resolveLiveChatSessionRecordId(store, recordId), {
+    rememberSessionRecord(store, await store.update(resolveLiveChatSessionRecordId(store, recordId), {
       metadata: { [CHAT_SESSION_TITLE_METADATA_KEY]: normalized === undefined ? null : normalized }
-    });
+    }));
   } catch {
     // Title durability is best-effort; the live session keeps its in-memory title either way.
   }
@@ -1149,6 +1170,7 @@ export async function createForkedSession(
         ...sessionUserMetadata(userId)
       }
     });
+    rememberSessionRecord(store, record);
     return { ok: true, sessionId, durableRunId: record.id, forkedFrom: baseSessionId, turns: countTurns(history) };
   } catch (error) {
     return {
@@ -1818,6 +1840,7 @@ export async function loadSessionTranscript(
   if (record === undefined) {
     return { ok: false };
   }
+  rememberSessionRecord(store, record);
   const title = restoreSessionTitle(record);
   const usage = restoreChatUsageAccounting(record);
   return {

@@ -14,6 +14,7 @@
  * — never clobbers newer v2 state) and crash-safe (receipt LAST); the legacy file is never touched.
  */
 import { createHash } from "node:crypto";
+import { existsSync } from "node:fs";
 import { chmod, lstat, mkdir, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import {
@@ -32,6 +33,7 @@ import {
 } from "@omega/core";
 import { ensureOmegaDirGitignoreFor } from "./omega-dir-gitignore.js";
 import type { ChatSessionRetentionStore } from "./session-retention.js";
+import { forgetSessionRecord } from "./session-record-recovery.js";
 import { assertHeldSecretAdmission, knownSecretValues, stringifyRedacted } from "../connect/known-secret-values.js";
 
 export const CHAT_SESSION_INDEX_PROTOCOL = "omega-chat-session-index/v1" as const;
@@ -131,6 +133,11 @@ export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLoo
   async get(id: string): Promise<DurableRunRecord | undefined> {
     await this.ensureReady();
     return this.readRecordFile(chatSessionRecordFileName(id));
+  }
+
+  /** Whether the record's file is there, asked on the way out of a chat, where nothing can wait. */
+  recordPresent(id: string): boolean {
+    return existsSync(path.join(this.recordsDir, chatSessionRecordFileName(id)));
   }
 
   /** Remove one record, its derived index row, and any legacy copy left by migration. */
@@ -526,7 +533,10 @@ async function readJsonArray(filePath: string): Promise<unknown[] | undefined> {
 /** Remove a session record when the backing store supports the v2 deletion capability. */
 export async function deleteChatSessionRecord(store: DurableRunStore, recordId: string): Promise<boolean> {
   const candidate = store as Partial<ChatSessionRecordDeletion>;
-  return typeof candidate.deleteRecord === "function" ? candidate.deleteRecord.call(store, recordId) : false;
+  if (typeof candidate.deleteRecord !== "function") return false;
+  const deleted = await candidate.deleteRecord.call(store, recordId);
+  if (deleted) forgetSessionRecord(store, recordId);
+  return deleted;
 }
 
 function isMissingFileError(error: unknown): boolean {

@@ -4169,6 +4169,14 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   // settle frame; this lane keeps each turn's writes landing in order, behind the previous turn's,
   // and lets the fold wait for them so its own folded transcript write is the last word.
   const postTurnWork = createSerialLane();
+  // A turn's transcript write. A chat that is not being saved says so once, until a write works again.
+  let unsavedTurnSaid = false;
+  const saveTurnTranscript = async (...target: Parameters<typeof persistTranscriptToRecord>): Promise<void> => {
+    const result = await persistTranscriptToRecord(...target);
+    const line = result.notice ?? (unsavedTurnSaid ? undefined : result.warning);
+    if (result.saved || result.warning !== undefined) unsavedTurnSaid = !result.saved;
+    if (line !== undefined && !stopped) handlers?.onMessage({ id: `session-save-${createIdentifierSuffix()}`, role: "system", text: line });
+  };
   // The post-turn stage's own `/compact` runs (the 70% forecast's dry-run, the 90% fold) go through
   // the same cancellable dispatch a typed command gets: their own output scope, and a ticket that
   // interrupt() and stop() abort, so Esc reaches the fold's summary call. They never hold the busy
@@ -7936,7 +7944,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           const checkpointRecordId = resolveLiveChatSessionRecordId(sessionStore, sessionRecordId);
           const checkpointHistory = [...history];
           const checkpointUsage = currentUsageAccountingFn();
-          void postTurnWork.run(() => persistTranscriptToRecord(checkpointStore, checkpointRecordId, checkpointHistory, checkpointUsage));
+          void postTurnWork.run(() => saveTurnTranscript(checkpointStore, checkpointRecordId, checkpointHistory, checkpointUsage));
         };
         // SOC-S2 — lanes' calls reach the session's tokens as they finish, and the next turn's sentinel reading.
         const sessionSpend = createChatSessionSpend({
@@ -13170,7 +13178,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                       historyCharCount.replace(history);
                     }
                   }
-                  await persistTranscriptToRecord(checkpointStore, checkpointRecordId, checkpointHistory, checkpointUsage);
+                  await saveTurnTranscript(checkpointStore, checkpointRecordId, checkpointHistory, checkpointUsage);
                   assertControllerHeldAdmission();
                 },
               });
@@ -13995,7 +14003,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         const interruptRecordId = resolveLiveChatSessionRecordId(sessionStore, sessionRecordId);
         const interruptHistory = [...history];
         const interruptUsage = currentUsageAccountingFn();
-        void postTurnWork.run(() => persistTranscriptToRecord(interruptStore, interruptRecordId, interruptHistory, interruptUsage));
+        void postTurnWork.run(() => saveTurnTranscript(interruptStore, interruptRecordId, interruptHistory, interruptUsage));
       }
       // Finding 3 — DISOWN the in-flight turn: its late-settling finally must not finalize a
       // successor's stream, post its abort error, flip the HUD back to "ready", or emit the settle

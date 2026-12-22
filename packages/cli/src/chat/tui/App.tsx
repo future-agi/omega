@@ -127,7 +127,7 @@ import { sessionCostBudgetFromEnv, stepChatEffort } from "../operator-effort.js"
 import { isChatNativeEffortLevel } from "../model-effort-profile.js";
 import { modelAwareSlashArgChoices } from "./effort-slash-args.js";
 import type { ChatSessionSummary } from "../session-controls.js"; import { formatTranscriptTurnCount, resumedTurnCount } from "../transcript-turns.js";
-import { currentLiveChatSessionRef } from "../session-switch.js";
+import { chatSessionLossLine, currentLiveChatSessionLoss, currentLiveChatSessionRef } from "../session-switch.js";
 import { renderKeybindings } from "./keybindings.js";
 import { editLineInEditor, type EditLineInEditorOptions } from "../input-source.js";
 import { clipboardEmptyMessage, readSystemClipboard, type TuiClipboardContent, type TuiClipboardReader } from "./clipboard.js";
@@ -2172,7 +2172,8 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           if (exitStats !== undefined) { parts.push(`${exitStats}\n`); }
         }
         if (durable && hasSavedTurn) {
-          parts.push(`session saved — resume: omega chat --continue (or --session ${liveSession.sessionId})\n`);
+          const loss = currentLiveChatSessionLoss();
+          parts.push(loss !== undefined ? chatSessionLossLine(loss, liveSession.sessionId) : `session saved — resume: omega chat --continue (or --session ${liveSession.sessionId})\n`);
         } else if (!durable && hasSavedTurn) {
           parts.push("session not saved — the session store was unavailable this run, so there is nothing to resume\n");
         }

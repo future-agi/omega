@@ -34,6 +34,7 @@ import {
   countTurns,
   restoreTranscript
 } from "./session-controls.js";
+import { rememberSessionRecord } from "./session-record-recovery.js";
 import type { ChatLiveSessionRef } from "./session-switch.js";
 import { createBoundedPrefixedIdentifier } from "../identifiers.js";
 import { CHAT_SESSION_USER_METADATA_KEY } from "./chat-user-id.js";
@@ -168,6 +169,7 @@ async function createFreshChatSession(
         startedBy: carryBrief === undefined ? "new-chat" : "new-chat-carry"
       }
     });
+    rememberSessionRecord(input.store, record);
     return { sessionId, recordId: record.id };
   } catch {
     return undefined;

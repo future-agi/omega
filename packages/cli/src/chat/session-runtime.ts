@@ -25,6 +25,7 @@ import {
   restoreTuiTurnQueue,
   type ChatUsageAccounting
 } from "./session-controls.js";
+import { rememberSessionRecord } from "./session-record-recovery.js";
 import { pruneChatSessionsAtLaunch } from "./session-retention.js";
 import type { ChatCommandIo, ChatResumeRecord, ChatStartupNoticeRecord } from "./types.js";
 import {
@@ -155,6 +156,7 @@ export async function createChatSessionRuntime(options: ChatSessionRuntimeOption
     backingSessionStore,
     options.isIncognito ?? (() => options.incognito === true)
   );
+  rememberSessionRecord(sessionStore, sessionRecord);
   const restored = restoreTranscript(sessionRecord);
   const history: Message[] = [...restored];
   const restoredInputHistory = restored
