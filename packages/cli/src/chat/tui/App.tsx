@@ -2171,10 +2171,12 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           });
           if (exitStats !== undefined) { parts.push(`${exitStats}\n`); }
         }
-        if (durable && hasSavedTurn) {
+        // An incognito chat saves nothing, so there is no session to resume (line mode is silent too).
+        const incognito = controller.isIncognito?.() === true;
+        if (durable && hasSavedTurn && !incognito) {
           const loss = currentLiveChatSessionLoss();
           parts.push(loss !== undefined ? chatSessionLossLine(loss, liveSession.sessionId) : `session saved — resume: omega chat --continue (or --session ${liveSession.sessionId})\n`);
-        } else if (!durable && hasSavedTurn) {
+        } else if (!durable && hasSavedTurn && !incognito) {
           parts.push("session not saved — the session store was unavailable this run, so there is nothing to resume\n");
         }
         // Zero turns: stay silent (line-mode parity) — nothing durable worth resuming, no claim to make.
