@@ -6120,7 +6120,14 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     const state = turnQueue.persistedState();
     if (!queuePersisted && state.items.length === 0) return;
     queuePersisted = true;
-    queuePersistenceWrite = persistTuiTurnQueue(queuePersistenceStore, queuePersistenceRecordId, state);
+    // `/new`, `/fork` and `/delete` move the chat to another record: the queue goes with it, so the record it
+    // left must not offer the same prompts again. (`/resume` replaces the queue and sets the id itself.)
+    const recordId = resolveLiveChatSessionRecordId(queuePersistenceStore, queuePersistenceRecordId);
+    const moved = recordId === queuePersistenceRecordId
+      ? undefined
+      : persistTuiTurnQueue(queuePersistenceStore, queuePersistenceRecordId, { ...state, items: [] });
+    queuePersistenceRecordId = recordId;
+    queuePersistenceWrite = Promise.all([moved, persistTuiTurnQueue(queuePersistenceStore, recordId, state)]).then(() => undefined);
   };
   const restorePersistedTurnQueue = (value: unknown): number => {
     const live = queuePersistenceStore === undefined ? undefined : liveChatSessionRef(queuePersistenceStore);

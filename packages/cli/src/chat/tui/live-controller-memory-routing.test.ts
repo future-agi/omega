@@ -13,6 +13,7 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { recordDirectoryTrustDecision } from "../directory-trust.js";
+import { openChatSessionStore } from "../session-controls.js";
 import { createLiveTuiController } from "./live-controller.js";
 import { tuiTurnQueueOf } from "./turn-queue.js";
 import type { ChatTuiController, TuiEventHandlers, TuiMessage, TuiStatus } from "./types.js";
@@ -155,6 +156,59 @@ describe("the TUI memory store follows chat.memory.backends", () => {
     controller = undefined;
     expect(await saved()).not.toContain("A private follow-up");
   }, 60_000);
+
+  it.each([
+    ["/new", "New chat context started"],
+    ["/delete confirm", "Deleted session"],
+  ])(
+    "saves a prompt queued after %s with the chat that goes on",
+    async (command, receipt) => {
+      const io = {
+        env: { ...process.env, OMEGA_HOME: brainDir },
+        provider: new ScriptedProvider(),
+        workspace: workspaceRoot,
+      };
+      const args = ["--model", "fixture", "--brain-dir", brainDir, "--project", "queue-project"];
+      const c = collector();
+      controller = createLiveTuiController({ io, args, workspaceRoot });
+      await controller.start(c.handlers);
+      controller.submit("The deploy window is Friday at noon.");
+      await vi.waitFor(() => expect(settled(c.status)).toBe(1), { timeout: 20_000 });
+      tuiTurnQueueOf(controller)!.add("Queued before the switch");
+      controller.dispatchSlash?.(command);
+      await vi.waitFor(() => expect(c.messages.some((m) => m.text.includes(receipt))).toBe(true), {
+        timeout: 20_000,
+      });
+      tuiTurnQueueOf(controller)!.add("Queued after the switch");
+      await controller.shutdown?.();
+      controller = undefined;
+
+      const records = await openChatSessionStore(args, workspaceRoot, {}, io.env).list();
+      const holding = records.filter((record) =>
+        JSON.stringify(record.metadata).includes("Queued after the switch"),
+      );
+      expect(holding).toHaveLength(1);
+      expect(
+        records.filter((record) =>
+          JSON.stringify(record.metadata).includes("Queued before the switch"),
+        ),
+      ).toEqual(holding);
+
+      const reopened = collector();
+      controller = createLiveTuiController({
+        io,
+        args: [...args, "--session", String(holding[0]!.metadata?.chatSessionId)],
+        workspaceRoot,
+      });
+      await controller.start(reopened.handlers);
+      expect(
+        tuiTurnQueueOf(controller)!
+          .snapshot()
+          .items.map((item) => item.input),
+      ).toEqual(["Queued before the switch", "Queued after the switch"]);
+    },
+    60_000,
+  );
 
   it("refuses /ingest once the running chat turns incognito, and saves no copy of the file", async () => {
     const document = path.join(workspaceRoot, "report.pdf");
