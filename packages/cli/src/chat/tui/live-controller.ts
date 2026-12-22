@@ -7874,9 +7874,9 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             .filter((content) => content.length > 0);
           const deleted = await deleteChatSessionRecord(session.sessionStore, record.id);
           if (!deleted) return { ok: false, sessionId: id, reason: "unsupported" };
-          fileTuiInputHistoryStore(tuiInputHistoryFilePath(options.io.env ?? process.env)).remove(prompts);
+          const promptsKept = fileTuiInputHistoryStore(tuiInputHistoryFilePath(options.io.env ?? process.env)).remove(prompts) === false;
           notifySessionDeleted({ sessionId: id, prompts });
-          return { ok: true, sessionId: id };
+          return { ok: true, sessionId: id, ...(promptsKept ? { promptsKept } : {}) };
         };
         // GATE-CMP-008 — the launch spend caps. `chatCommand` routes an interactive launch here and
         // returns early, ~500 lines above the line-mode `new ChatSentinel({ tokenBudget, costBudgetUsd })`,

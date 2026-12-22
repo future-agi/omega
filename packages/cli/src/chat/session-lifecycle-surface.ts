@@ -57,6 +57,13 @@ import {
   tuiInputHistoryFilePath
 } from "./tui/input-history-store.js";
 
+/** What a delete could remove: the session's record, and its prompts in the prompt history. */
+export interface SessionDeletionOutcome {
+  readonly recordDeleted: boolean;
+  /** The prompt-history file could not be changed, so the prompts are still in it. */
+  readonly promptsKept: boolean;
+}
+
 export interface SessionLifecycleSlashCommandInput {
   readonly io: ChatCommandIo;
   readonly json: boolean;
@@ -74,7 +81,7 @@ export interface SessionLifecycleSlashCommandInput {
   readonly history: Message[];
   readonly getLastWorkflowReceipt?: () => ChatWorkflowTurnReceipt | undefined;
   readonly afterArchive: (archivedAt: string) => Promise<void>;
-  readonly afterDelete: (event: { readonly sessionId: string; readonly prompts: readonly string[] }) => Promise<boolean | void>;
+  readonly afterDelete: (event: { readonly sessionId: string; readonly prompts: readonly string[] }) => Promise<SessionDeletionOutcome | boolean | void>;
   readonly afterResume: (turns: number) => Promise<void>;
   readonly afterFork?: (turns: number) => Promise<void> | void;
   /**
@@ -257,17 +264,24 @@ function createDeleteSlashCommand<Ctx>(input: SessionLifecycleSlashCommandInput)
       input.history.length = 0;
       await persistTranscript(input.sessionStore, targetRecordId, input.history, input.getChatUsageAccounting?.());
       await updateSessionMetadata(input.sessionStore, targetRecordId, { deletedAt: new Date().toISOString() });
-      const deleted = await input.afterDelete({ sessionId: activeSessionId, prompts });
+      const deleted = deletionOutcome(await input.afterDelete({ sessionId: activeSessionId, prompts }));
       writeOut(input.io, formatDeleteReceipt({
         json: parsed.json,
         removedMessages,
         sessionId: activeSessionId,
-        sessionDeleted: deleted === true,
+        sessionDeleted: deleted.recordDeleted,
+        promptsKept: deleted.promptsKept,
         ...(workflow !== undefined ? { workflow, workflowCleared: true } : {})
       }));
     }
   };
 }
+
+function deletionOutcome(outcome: SessionDeletionOutcome | boolean | void): SessionDeletionOutcome {
+  return typeof outcome === "object" ? outcome : { recordDeleted: outcome === true, promptsKept: false };
+}
+
+const PROMPTS_KEPT_LINE = "  Its prompts are still in the prompt history: the file could not be changed.";
 
 function stringOrUndefined(value: unknown): string | undefined {
   return typeof value === "string" ? value : undefined;
@@ -325,7 +339,7 @@ async function runDeleteAll(
     .filter((content) => content.length > 0);
   const removedMessages = input.history.length;
   input.history.length = 0;
-  const currentDeleted = (await input.afterDelete({ sessionId: currentSessionId, prompts })) === true;
+  const { recordDeleted: currentDeleted, promptsKept } = deletionOutcome(await input.afterDelete({ sessionId: currentSessionId, prompts }));
   let memoryDeleted = 0;
   if (input.memory !== undefined) {
     for (const record of memoryRecords) {
@@ -348,8 +362,8 @@ async function runDeleteAll(
     }
   }
   writeOut(input.io, parsed.json
-    ? `${JSON.stringify({ delete: { ok: true, all: true, projectId: input.projectId, sessionsMatched: records.length, sessionsCleared, memoryMatched: memoryRecords.length, memoryDeleted, removedMessages, currentSessionId } })}\n`
-    : `\n  Deleted project history for ${input.projectId}: ${sessionsCleared}/${records.length} session${records.length === 1 ? "" : "s"} cleared and ${memoryDeleted}/${memoryRecords.length} memory record${memoryRecords.length === 1 ? "" : "s"} erased.\n  Current transcript: ${removedMessages} message${removedMessages === 1 ? "" : "s"} removed.\n\n`);
+    ? `${JSON.stringify({ delete: { ok: !promptsKept, all: true, ...(promptsKept ? { promptsKept } : {}), projectId: input.projectId, sessionsMatched: records.length, sessionsCleared, memoryMatched: memoryRecords.length, memoryDeleted, removedMessages, currentSessionId } })}\n`
+    : `\n  Deleted project history for ${input.projectId}: ${sessionsCleared}/${records.length} session${records.length === 1 ? "" : "s"} cleared and ${memoryDeleted}/${memoryRecords.length} memory record${memoryRecords.length === 1 ? "" : "s"} erased.\n  Current transcript: ${removedMessages} message${removedMessages === 1 ? "" : "s"} removed.\n${promptsKept ? `${PROMPTS_KEPT_LINE}\n` : ""}\n`);
 }
 
 function createResumeSlashCommand<Ctx>(input: SessionLifecycleSlashCommandInput): ChatSlashCommand<Ctx> {
@@ -1262,15 +1276,17 @@ function formatDeleteReceipt(input: {
   /** The durable record the deletion was applied to. */
   readonly sessionId: string;
   readonly sessionDeleted?: boolean;
+  readonly promptsKept?: boolean;
   readonly workflow?: ChatWorkflowCockpitSummary;
   readonly workflowCleared?: true;
 }): string {
   const receipt = {
-    ok: true,
+    ok: input.promptsKept !== true,
     transcriptCleared: true,
     removedMessages: input.removedMessages,
     sessionId: input.sessionId,
     ...(input.sessionDeleted === true ? { sessionDeleted: true } : {}),
+    ...(input.promptsKept === true ? { promptsKept: true } : {}),
     memoryPreserved: true,
     ...(input.workflow !== undefined ? { workflow: input.workflow } : {}),
     ...(input.workflowCleared === true ? { workflowCleared: true } : {})
@@ -1282,6 +1298,7 @@ function formatDeleteReceipt(input: {
     "",
     `  Deleted session ${input.sessionId}: ${input.removedMessages} message${input.removedMessages === 1 ? "" : "s"} removed from the durable record${input.sessionDeleted ? " and the session record was removed" : ""}.`,
     `${input.sessionDeleted ? "  The session is gone from /sessions and the picker. " : "  /history is now empty for this session. "}Project memory and files were not deleted.`,
+    ...(input.promptsKept === true ? [PROMPTS_KEPT_LINE] : []),
     ...(input.workflow !== undefined ? [
       `  Prior workflow: ${formatWorkflowCockpitSummary(input.workflow)}`,
       "  Workflow receipt cleared for deleted transcript."

@@ -47,8 +47,11 @@ export interface TuiInputHistoryStore {
   readonly removeLast: (line: string) => boolean;
   /** Remove every stored entry, using an atomic replacement so other chats never write stale lines back. */
   readonly clear: () => boolean;
-  /** Remove every stored entry matching one of the supplied prompts. */
-  readonly remove: (lines: readonly string[]) => number;
+  /**
+   * Remove every stored entry matching one of the supplied prompts; the number removed. `false` when the file
+   * could not be read or changed, so they can still be in it.
+   */
+  readonly remove: (lines: readonly string[]) => number | false;
 }
 
 /** The durable history file, honoring `OMEGA_HOME` like the rest of the config system. */
@@ -351,10 +354,12 @@ export function fileTuiInputHistoryStore(
     remove: (lines) => {
       const doomed = new Set(lines.flatMap((line) => line.length > 0 ? [line, maskHistoryText(line, maskSecrets)] : []));
       if (doomed.size === 0) return 0;
+      if (!readRecords().readable) return false;
       const records = loadRecords();
       const next = records.filter((record) => !doomed.has(record.text));
       const removed = records.length - next.length;
-      if (removed === 0 || !writeRecords(next)) return 0;
+      if (removed === 0) return 0;
+      if (!writeRecords(next)) return false;
       last = next.at(-1)?.text;
       primed = true;
       return removed;

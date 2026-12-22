@@ -5713,6 +5713,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
                   dispatch({ type: "system", text: note });
                   return;
                 }
+                if (result.promptsKept === true) dispatch({ type: "system", text: "session deleted, but its prompts are still in the prompt history: the file could not be changed" });
                 return controller.listSessions?.().then((next) => setSessions(next ?? []));
               }).catch(() => dispatch({ type: "system", text: safeTuiError("TUI-SESSION-001", "Delete session") }));
             }

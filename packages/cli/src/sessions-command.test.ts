@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -63,6 +63,37 @@ describe("omega sessions", () => {
     expect(JSON.parse(io.out()).sessionDelete).toMatchObject({ ok: true, sessionId: "rm-me" });
     expect(await store.list()).toEqual([]);
     expect(fileTuiInputHistoryStore(tuiInputHistoryFilePath(env)).load()).toEqual(["keep this"]);
+  });
+
+  it.skipIf(process.platform === "win32" || process.getuid?.() === 0)("rm says so when the session's prompts could not be removed", async () => {
+    const root = mkdtempSync(path.join(os.tmpdir(), "omega-sessions-rm-kept-"));
+    roots.push(root);
+    const workspace = path.join(root, "app");
+    mkdirSync(workspace, { recursive: true });
+    const env = { HOME: path.join(root, "home"), OMEGA_HOME: path.join(root, "omega") };
+    const store = openChatSessionStore([], workspace, { notify: () => {} }, env);
+    for (const id of ["rm-text", "rm-json"]) {
+      await store.create({
+        agent: { id: "omega-chat", name: "Omega", instructions: "test", model: "fixture", sandbox: { mode: "none" } },
+        input: { input: "", sessionId: id, workspaceId: path.basename(workspace) },
+        metadata: { chatSessionId: id, projectId: path.basename(workspace), transcript: [{ role: "user", content: "sensitive prompt" }] }
+      });
+    }
+    const historyFile = tuiInputHistoryFilePath(env);
+    fileTuiInputHistoryStore(historyFile).append("sensitive prompt");
+    chmodSync(env.OMEGA_HOME, 0o500);
+    try {
+      const text = capture();
+      expect(await sessionsCommand(["rm", "rm-text", "--confirm", "--workspace", workspace], { ...text, env, workspace })).toBe(1);
+      expect(text.out()).toContain(`its prompts are still in the prompt history: ${historyFile} could not be changed`);
+      const json = capture();
+      expect(await sessionsCommand(["rm", "rm-json", "--confirm", "--workspace", workspace, "--json"], { ...json, env, workspace })).toBe(1);
+      expect(JSON.parse(json.out()).sessionDelete).toMatchObject({ ok: false, promptsKept: true, removed: 1, verified: 1 });
+      expect(await store.list()).toEqual([]);
+      expect(fileTuiInputHistoryStore(historyFile).load()).toEqual(["sensitive prompt"]);
+    } finally {
+      chmodSync(env.OMEGA_HOME, 0o700);
+    }
   });
 
   it("lists running sessions with --live", async () => {

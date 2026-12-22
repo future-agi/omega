@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -15,7 +15,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { recordDirectoryTrustDecision } from "../directory-trust.js";
 import { openChatSessionStore, SESSION_SAVED_AGAIN_NOTICE } from "../session-controls.js";
 import { deleteChatSessionRecord } from "../session-store-v2.js";
-import { currentLiveChatSessionLoss } from "../session-switch.js";
+import { currentLiveChatSessionLoss, currentLiveChatSessionRef } from "../session-switch.js";
+import { fileTuiInputHistoryStore, tuiInputHistoryFilePath } from "./input-history-store.js";
 import { createLiveTuiController } from "./live-controller.js";
 import { tuiTurnQueueOf } from "./turn-queue.js";
 import type { ChatTuiController, TuiEventHandlers, TuiMessage, TuiStatus } from "./types.js";
@@ -159,6 +160,18 @@ describe("the TUI memory store follows chat.memory.backends", () => {
     expect(await saved()).not.toContain("A private follow-up");
   }, 60_000);
 
+  // A turn settles on screen before its transcript is written.
+  const transcriptSaved = (args: string[], env: NodeJS.ProcessEnv, text: string) =>
+    vi.waitFor(
+      async () => {
+        const records = await openChatSessionStore(args, workspaceRoot, {}, env).list();
+        expect(JSON.stringify(records.map((record) => record.metadata?.transcript))).toContain(
+          text,
+        );
+      },
+      { timeout: 20_000 },
+    );
+
   it.each([
     ["/new", "New chat context started"],
     ["/delete confirm", "Deleted session"],
@@ -176,12 +189,14 @@ describe("the TUI memory store follows chat.memory.backends", () => {
       await controller.start(c.handlers);
       controller.submit("The deploy window is Friday at noon.");
       await vi.waitFor(() => expect(settled(c.status)).toBe(1), { timeout: 20_000 });
+      await transcriptSaved(args, io.env, "The deploy window");
       tuiTurnQueueOf(controller)!.add("Queued before the switch");
       controller.dispatchSlash?.(command);
       await vi.waitFor(() => expect(c.messages.some((m) => m.text.includes(receipt))).toBe(true), {
         timeout: 20_000,
       });
       tuiTurnQueueOf(controller)!.add("Queued after the switch");
+      const live = currentLiveChatSessionRef()!.sessionId;
       await controller.shutdown?.();
       controller = undefined;
 
@@ -190,6 +205,7 @@ describe("the TUI memory store follows chat.memory.backends", () => {
         JSON.stringify(record.metadata).includes("Queued after the switch"),
       );
       expect(holding).toHaveLength(1);
+      expect(holding[0]!.metadata?.chatSessionId).toBe(live);
       expect(
         records.filter((record) =>
           JSON.stringify(record.metadata).includes("Queued before the switch"),
@@ -226,20 +242,70 @@ describe("the TUI memory store follows chat.memory.backends", () => {
     await vi.waitFor(() => expect(settled(c.status)).toBe(1), { timeout: 20_000 });
     const otherWindow = openChatSessionStore(args, workspaceRoot, {}, io.env);
     const saved = async () => JSON.stringify((await otherWindow.list()).map((r) => r.metadata));
-    await vi.waitFor(async () => expect(await saved()).toContain("The first message."));
+    await vi.waitFor(async () => expect(await saved()).toContain("The first message."), {
+      timeout: 20_000,
+    });
     for (const record of await otherWindow.list())
       await deleteChatSessionRecord(otherWindow, record.id);
     expect(currentLiveChatSessionLoss()).toBe("record-removed");
 
     controller.submit("The second message.");
     await vi.waitFor(() => expect(settled(c.status)).toBe(2), { timeout: 20_000 });
-    await vi.waitFor(() =>
-      expect(c.messages.filter((m) => m.text === SESSION_SAVED_AGAIN_NOTICE)).toHaveLength(1),
+    await vi.waitFor(
+      () => expect(c.messages.filter((m) => m.text === SESSION_SAVED_AGAIN_NOTICE)).toHaveLength(1),
+      { timeout: 20_000 },
     );
     expect(await saved()).toContain("The first message.");
     expect(await saved()).toContain("The second message.");
     expect(currentLiveChatSessionLoss()).toBeUndefined();
   }, 60_000);
+
+  it.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
+    "says that a deleted session's prompts are still in a history file it cannot change",
+    async () => {
+      const io = {
+        env: { ...process.env, OMEGA_HOME: brainDir },
+        provider: new ScriptedProvider(),
+        workspace: workspaceRoot,
+      };
+      const historyFile = tuiInputHistoryFilePath(io.env);
+      fileTuiInputHistoryStore(historyFile).append("The first message.");
+      const c = collector();
+      const args = ["--model", "fixture", "--brain-dir", brainDir, "--project", "kept-prompts"];
+      controller = createLiveTuiController({ io, args, workspaceRoot });
+      await controller.start(c.handlers);
+      const firstSession = currentLiveChatSessionRef()!.sessionId;
+      controller.submit("The first message.");
+      await vi.waitFor(() => expect(settled(c.status)).toBe(1), { timeout: 20_000 });
+      await transcriptSaved(args, io.env, "The first message.");
+      controller.dispatchSlash?.("/new");
+      await vi.waitFor(
+        () => expect(currentLiveChatSessionRef()!.sessionId).not.toBe(firstSession),
+        {
+          timeout: 20_000,
+        },
+      );
+      controller.submit("The second message.");
+      await vi.waitFor(() => expect(settled(c.status)).toBe(2), { timeout: 20_000 });
+      await chmod(historyFile, 0o000);
+      expect(await controller.deleteSession!(firstSession)).toEqual({
+        ok: true,
+        sessionId: firstSession,
+        promptsKept: true,
+      });
+      controller.dispatchSlash?.("/delete confirm");
+      await vi.waitFor(
+        () =>
+          expect(
+            c.messages.some((m) => m.text.includes("prompts are still in the prompt history")),
+          ).toBe(true),
+        { timeout: 20_000 },
+      );
+      await chmod(historyFile, 0o600);
+      expect(fileTuiInputHistoryStore(historyFile).load()).toEqual(["The first message."]);
+    },
+    60_000,
+  );
 
   it("refuses /ingest once the running chat turns incognito, and saves no copy of the file", async () => {
     const document = path.join(workspaceRoot, "report.pdf");

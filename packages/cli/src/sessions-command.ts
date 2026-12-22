@@ -199,9 +199,16 @@ async function runRemove(
     .filter((message) => message.role === "user")
     .map((message) => typeof message.content === "string" ? message.content : undefined)
     .filter((content): content is string => content !== undefined && content.length > 0));
-  fileTuiInputHistoryStore(tuiInputHistoryFilePath(ctx.env)).remove(prompts);
-  const receipt = { ok: receipts.every((row) => row.verified), sessionId, removed: receipts.length, verified: receipts.filter((row) => row.verified).length };
-  ctx.out.write(ctx.json ? `${JSON.stringify({ sessionDelete: receipt })}\n` : `deleted session ${sessionId} · ${receipt.verified}/${receipt.removed} verified\n`);
+  const historyFile = tuiInputHistoryFilePath(ctx.env);
+  const promptsKept = fileTuiInputHistoryStore(historyFile).remove(prompts) === false;
+  const receipt = {
+    ok: !promptsKept && receipts.every((row) => row.verified),
+    sessionId,
+    removed: receipts.length,
+    verified: receipts.filter((row) => row.verified).length,
+    ...(promptsKept ? { promptsKept } : {})
+  };
+  ctx.out.write(ctx.json ? `${JSON.stringify({ sessionDelete: receipt })}\n` : `deleted session ${sessionId} · ${receipt.verified}/${receipt.removed} verified\n${promptsKept ? `its prompts are still in the prompt history: ${historyFile} could not be changed\n` : ""}`);
   return receipt.ok ? 0 : 1;
 }
 

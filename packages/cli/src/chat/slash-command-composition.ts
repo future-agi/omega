@@ -1217,7 +1217,7 @@ export function createChatSlashComposition(
       input.setTurn(0);
       const deletedRecordId = liveSessionRecordId();
       const deleted = await deleteChatSessionRecord(input.sessionStore, deletedRecordId);
-      fileTuiInputHistoryStore(tuiInputHistoryFilePath(io.env ?? process.env)).remove(event.prompts);
+      const promptsKept = fileTuiInputHistoryStore(tuiInputHistoryFilePath(io.env ?? process.env)).remove(event.prompts) === false;
       input.onSessionDeleted?.(event);
       if (deleted) {
         const startup = { sessionId: input.sessionId, recordId: input.sessionRecord.id };
@@ -1233,7 +1233,7 @@ export function createChatSlashComposition(
           switchLiveChatSession(input.sessionStore, { sessionId: target.sessionId, recordId: target.recordId });
         }
       }
-      return deleted;
+      return { recordDeleted: deleted, promptsKept };
     },
     afterResume: async (turns) => {
       refreshPlanContext();
