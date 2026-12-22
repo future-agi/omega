@@ -14,8 +14,11 @@ import {
   orderedChatSessionIds,
   persistSessionTitle,
   persistTranscript,
+  restoreTranscript,
   updateSessionMetadata,
   chatFailedTurnOf,
+  CHAT_SESSION_METADATA_KEY,
+  CHAT_TRANSCRIPT_METADATA_KEY,
   type ChatFailedTurnRecord,
   type ChatSessionSummary
 } from "./session-controls.js";
@@ -25,6 +28,9 @@ import {
   SESSION_SEARCH_MAX_SESSIONS,
   type SessionSearchResult
 } from "./session-search.js";
+import { sessionsOpenElsewhere } from "./live-sessions.js";
+import { CHAT_SESSION_TITLE_METADATA_KEY } from "./session-retention.js";
+import { deleteChatSessionRecord } from "./session-store-v2.js";
 import {
   bindLiveChatSession,
   liveChatSessionRef,
@@ -256,10 +262,7 @@ function createDeleteSlashCommand<Ctx>(input: SessionLifecycleSlashCommandInput)
       // the same unverifiable claim the privacy screen used to make about `/clear`.
       const targetRecordId = liveSessionRecordId(input);
       const activeSessionId = liveSessionId(input);
-      const prompts = input.history
-        .filter((message): message is Message & { readonly content: string } => message.role === "user" && typeof message.content === "string")
-        .map((message) => message.content)
-        .filter((content) => content.length > 0);
+      const prompts = userPrompts(input.history);
       const removedMessages = input.history.length;
       input.history.length = 0;
       await persistTranscript(input.sessionStore, targetRecordId, input.history, input.getChatUsageAccounting?.());
@@ -275,6 +278,14 @@ function createDeleteSlashCommand<Ctx>(input: SessionLifecycleSlashCommandInput)
       }));
     }
   };
+}
+
+/** What the user typed in a transcript, to take out of the prompt history with it. */
+function userPrompts(messages: readonly Message[]): string[] {
+  return messages
+    .filter((message): message is Message & { readonly content: string } => message.role === "user" && typeof message.content === "string")
+    .map((message) => message.content)
+    .filter((content) => content.length > 0);
 }
 
 function deletionOutcome(outcome: SessionDeletionOutcome | boolean | void): SessionDeletionOutcome {
@@ -315,12 +326,22 @@ async function runDeleteAll(
         all.findIndex((candidate) => candidate.id === record.id) === index
       );
   const currentSessionId = liveSessionId(input);
+  // Another running chat would only save its session again: those are kept, and the receipt says so.
+  const open = sessionsOpenElsewhere({ env: input.io.env ?? process.env });
+  const isOpenElsewhere = (record: DurableRunRecord): boolean => {
+    const sessionId = stringOrUndefined(record.metadata?.[CHAT_SESSION_METADATA_KEY]);
+    return sessionId !== undefined && sessionId !== currentSessionId && open.has(sessionId);
+  };
+  const doomed = records.filter((record) => !isOpenElsewhere(record));
+  const sessionsOpen = records.length - doomed.length;
+  const openLine = sessionsOpen === 0 ? "" : `  Kept ${sessionsOpen} session${sessionsOpen === 1 ? "" : "s"} open in another running chat. Close that chat, then run /delete --all confirm again.\n`;
   if (!confirmed) {
     const preview = {
       ok: false,
       preview: true,
       projectId: input.projectId,
       sessionsMatched: records.length,
+      ...(sessionsOpen > 0 ? { sessionsOpen } : {}),
       memoryMatched: memoryRecords.length,
       currentSessionId,
       next: ["/export --json (optional)", "/delete --all confirm"]
@@ -328,15 +349,12 @@ async function runDeleteAll(
     if (parsed.json) {
       writeOut(input.io, `${JSON.stringify({ delete: preview })}\n`);
     } else {
-      writeOut(input.io, `\n  Delete-all preview for project ${input.projectId}: ${records.length} session${records.length === 1 ? "" : "s"} and ${memoryRecords.length} memory record${memoryRecords.length === 1 ? "" : "s"}.\n  Export first if needed: /export --json\n  Nothing was deleted. To continue: /delete --all confirm\n\n`);
+      writeOut(input.io, `\n  Delete-all preview for project ${input.projectId}: ${records.length} session${records.length === 1 ? "" : "s"} and ${memoryRecords.length} memory record${memoryRecords.length === 1 ? "" : "s"}.\n  Export first if needed: /export --json\n  Nothing was deleted. To continue: /delete --all confirm\n${openLine.replace("Kept", "Would keep")}\n`);
     }
     return;
   }
   const currentRecordId = liveSessionRecordId(input);
-  const prompts = input.history
-    .filter((message): message is Message & { readonly content: string } => message.role === "user" && typeof message.content === "string")
-    .map((message) => message.content)
-    .filter((content) => content.length > 0);
+  const prompts = [...new Set([input.history, ...doomed.map(restoreTranscript)].flatMap(userPrompts))];
   const removedMessages = input.history.length;
   input.history.length = 0;
   const { recordDeleted: currentDeleted, promptsKept } = deletionOutcome(await input.afterDelete({ sessionId: currentSessionId, prompts }));
@@ -347,23 +365,27 @@ async function runDeleteAll(
     }
   }
   let sessionsCleared = 0;
-  for (const record of records) {
+  for (const record of doomed) {
     if (currentDeleted && record.id === currentRecordId) {
       sessionsCleared += 1;
       continue;
     }
     try {
-      const persisted = await persistTranscript(input.sessionStore, record.id, []);
-      if (!persisted.saved) continue;
-      await updateSessionMetadata(input.sessionStore, record.id, { deletedAt: new Date().toISOString() });
+      // Each record by its own id: after `/new`, `/resume` or `/fork` a write to an earlier record goes to the live one.
+      if (!(await deleteChatSessionRecord(input.sessionStore, record.id))) {
+        await input.sessionStore.update(record.id, {
+          metadata: { [CHAT_TRANSCRIPT_METADATA_KEY]: [], [CHAT_SESSION_TITLE_METADATA_KEY]: null, deletedAt: new Date().toISOString() }
+        });
+      }
       sessionsCleared += 1;
     } catch {
-      // Keep the receipt honest: a session counts only after both transcript and metadata writes succeed.
+      // Keep the receipt honest: a session counts only when its record is gone or emptied.
     }
   }
+  const ok = !promptsKept && sessionsCleared === records.length;
   writeOut(input.io, parsed.json
-    ? `${JSON.stringify({ delete: { ok: !promptsKept, all: true, ...(promptsKept ? { promptsKept } : {}), projectId: input.projectId, sessionsMatched: records.length, sessionsCleared, memoryMatched: memoryRecords.length, memoryDeleted, removedMessages, currentSessionId } })}\n`
-    : `\n  Deleted project history for ${input.projectId}: ${sessionsCleared}/${records.length} session${records.length === 1 ? "" : "s"} cleared and ${memoryDeleted}/${memoryRecords.length} memory record${memoryRecords.length === 1 ? "" : "s"} erased.\n  Current transcript: ${removedMessages} message${removedMessages === 1 ? "" : "s"} removed.\n${promptsKept ? `${PROMPTS_KEPT_LINE}\n` : ""}\n`);
+    ? `${JSON.stringify({ delete: { ok, all: true, ...(sessionsOpen > 0 ? { sessionsOpen } : {}), ...(promptsKept ? { promptsKept } : {}), projectId: input.projectId, sessionsMatched: records.length, sessionsCleared, memoryMatched: memoryRecords.length, memoryDeleted, removedMessages, currentSessionId } })}\n`
+    : `\n  Deleted project history for ${input.projectId}: ${sessionsCleared}/${records.length} session${records.length === 1 ? "" : "s"} cleared and ${memoryDeleted}/${memoryRecords.length} memory record${memoryRecords.length === 1 ? "" : "s"} erased.\n  Current transcript: ${removedMessages} message${removedMessages === 1 ? "" : "s"} removed.\n${promptsKept ? `${PROMPTS_KEPT_LINE}\n` : ""}${openLine}\n`);
 }
 
 function createResumeSlashCommand<Ctx>(input: SessionLifecycleSlashCommandInput): ChatSlashCommand<Ctx> {

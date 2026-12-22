@@ -1,4 +1,4 @@
-import { chmod, mkdtemp, readFile, rm } from "node:fs/promises";
+import { chmod, mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
@@ -17,6 +17,9 @@ import {
 import type { ChatSlashCommand } from "../chat-slash-registry.js";
 import { createSessionLifecycleSlashCommands } from "./session-lifecycle-surface.js";
 import { orderedChatSessionIds } from "./session-controls.js";
+import { registerLiveSession } from "./live-sessions.js";
+import { ChatSessionStoreV2, deleteChatSessionRecord } from "./session-store-v2.js";
+import { switchLiveChatSession } from "./session-switch.js";
 import { drainPendingSessionHandoffs, memorySessionHandoffStore, type SessionHandoffStore } from "./session-handoff.js";
 import type { ChatWorkflowTurnReceipt } from "./workflow-turn-receipt.js";
 
@@ -1722,6 +1725,75 @@ describe("/history prompts", () => {
     } finally {
       await chmod(home, 0o700);
       await rm(home, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("/delete --all after this chat moved to another session", () => {
+  it("leaves no text of any session on disk, and keeps one open in another chat", async () => {
+    const root = await mkdtemp(path.join(tmpdir(), "omega-delete-all-"));
+    try {
+      const store = new ChatSessionStoreV2(path.join(root, "state", "chat-sessions.json"), { notify: () => undefined });
+      const session = (id: string, text: string, title?: string) => store.create({
+        agent: AGENT,
+        input: { input: "", sessionId: id, workspaceId: "project-a" },
+        metadata: {
+          [CHAT_SESSION_METADATA_KEY]: id,
+          [CHAT_TRANSCRIPT_METADATA_KEY]: transcript([{ role: "user", content: text }]),
+          projectId: "project-a",
+          ...(title !== undefined ? { sessionTitle: title } : {})
+        }
+      });
+      const first = await session("first", "ONEMARK first", "ONEMARK title");
+      const second = await session("second", "TWOMARK second");
+      await session("open", "OPENMARK elsewhere");
+      const env = { OMEGA_HOME: path.join(root, "home") };
+      // The parent process stands in for the other chat: it is running, and it is not this one.
+      const other = registerLiveSession({ sessionId: "open", workspace: root, surface: "line", env, pid: process.ppid });
+      const chunks: string[] = [];
+      const removedPrompts: string[] = [];
+      const commands = createSessionLifecycleSlashCommands({
+        io: { env, stdout: { write: (text: string) => { chunks.push(text); return true; } } },
+        json: false,
+        sessionStore: store,
+        agent: AGENT,
+        sessionId: "first",
+        projectId: "project-a",
+        workspaceRoot: "/workspace",
+        sessionRecordId: first.id,
+        history: [{ role: "user", content: "TWOMARK second" }],
+        afterArchive: async () => undefined,
+        afterDelete: async ({ prompts }) => {
+          removedPrompts.push(...prompts);
+          return deleteChatSessionRecord(store, second.id);
+        },
+        afterResume: async () => undefined
+      });
+      switchLiveChatSession(store, { sessionId: "second", recordId: second.id });
+      const deleteAll = async (line: string) => {
+        chunks.length = 0;
+        await commands.find((candidate) => candidate.name === "/delete")!.run(line, {});
+        return chunks.join("");
+      };
+      const onDisk = async () => {
+        const files = await readdir(path.join(root, "state"), { recursive: true, withFileTypes: true });
+        return (await Promise.all(files.filter((file) => file.isFile()).map((file) => readFile(path.join(file.parentPath, file.name), "utf8")))).join("\n");
+      };
+      expect(await onDisk()).toContain("ONEMARK");
+
+      const json = JSON.parse(await deleteAll("/delete --all confirm --json")).delete;
+      expect(json).toMatchObject({ ok: false, sessionsMatched: 3, sessionsCleared: 2, sessionsOpen: 1 });
+      expect(await onDisk()).not.toMatch(/ONEMARK|TWOMARK/u);
+      expect(await onDisk()).toContain("OPENMARK");
+      expect(removedPrompts.sort()).toEqual(["ONEMARK first", "TWOMARK second"]);
+      expect(await deleteAll("/delete --all confirm")).toContain("Kept 1 session open in another running chat.");
+
+      other.close();
+      expect(await deleteAll("/delete --all confirm")).toContain("1/1 session cleared");
+      expect(await onDisk()).not.toContain("OPENMARK");
+      expect(await store.list()).toEqual([]);
+    } finally {
+      await rm(root, { recursive: true, force: true });
     }
   });
 });
