@@ -3455,7 +3455,7 @@ async function runChatCommand(
       ...(turnCostUsd !== undefined ? { turnCostUsd } : {}),
       ...(settledTurn.usage !== undefined ? { turnUsage: settledTurn.usage } : {}),
       ...(settledTurn.societyStops !== undefined ? { societyStops: settledTurn.societyStops } : {}),
-      sessionCost, ...takeReducedRunRefusals(reducedRunStop), traceEvents: turnTraceEvents,
+      sessionCost, ...takeReducedRunRefusals(reducedRunStop), traceEvents: turnTraceEvents, incognito,
       ...(clthFusionTelemetry !== undefined ? { fusion: clthFusionTelemetry } : {}),
       ...(!echoBackendOnly && trajectDbBridge.getStatus().droppedRemoteRecords > trajectDroppedBefore
         ? { trajectDbWarning: `TrajectDB turn span dropped (${trajectDbBridge.getStatus().lastRemoteError ?? "ingest failed"})` }
