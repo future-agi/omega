@@ -250,7 +250,7 @@ See [Automatic trace export policy](../production/observability.md#automatic-tra
 | Variable | Description | Read at | Package |
 | --- | --- | --- | --- |
 | `OMEGA_TOOL_JOURNAL_DIR` | Directory for a file tool journal that an `OmegaRuntime` or `AgentWorkflowRunner` built with no `journal` uses when no `setDefaultToolJournal` default is set: one file per runtime and one per workflow id. The runtime or runner refuses to be built when the directory cannot be created or written (`packages/core/src/tool-journal-default.ts`). | `packages/core/src/tool-journal-default.ts:86`, `packages/core/src/tool-journal-default.ts:103`; named at `packages/core/src/tool-journal-default.ts:35` | `@omega/core` |
-| `OMEGA_HOME` | Omega home directory, `~/.omega` by default. It holds stored credentials (`connect.json`), profiles, custom providers and the gateway files. | `packages/agent-server/src/acp-server.ts:949`, `packages/agent-server/src/deploy/local-revision-mac.ts:63`, `packages/cli/src/chat-command.ts:1623` (+13 more) | `@omega/agent-server`, `@omega/cli`, `@omega/core`, `@omega/gateway` |
+| `OMEGA_HOME` | Omega home directory, `~/.omega` by default. It holds stored credentials (`connect.json`), profiles, custom providers and the gateway files. | `packages/agent-server/src/acp-server.ts:949`, `packages/agent-server/src/deploy/local-revision-mac.ts:63`, `packages/cli/src/chat-command.ts:1625` (+13 more) | `@omega/agent-server`, `@omega/cli`, `@omega/core`, `@omega/gateway` |
 | `OMEGA_STORE_KEY` | Key that encrypts the run, session and approval file stores: 32 random bytes as base64 (for example from `openssl rand -base64 32`) or 64 hex characters. Unset, a per-user `store.key` in the Omega home is made on first use. Give every host or container that shares a store the same key, and keep it out of the workspace. See [Encrypted stores](../deploy/encrypted-stores.md). | `packages/core/src/store-encryption.ts:258` | `@omega/core` |
 | `OMEGA_STORE_ENCRYPTION` | `off` reads plain files again and writes the run, session and approval file stores as plain JSON, removing each store's `<file>.encrypted` marker. While encryption is on, a plain file in an encrypted store is refused. Stores already encrypted stay readable with their key. See [Encrypted stores](../deploy/encrypted-stores.md#turn-encryption-off). | `packages/core/src/store-encryption.ts:102` | `@omega/core` |
 | `OMEGA_HUB_DIR` | Folder of Omega Hub entries that `omega hub` lists, runs and checks, instead of the checkout's `hub/`. The runner files still come from the checkout the CLI runs from. | `packages/cli/src/hub/hub-runner.ts:78` | `@omega/cli` |
@@ -514,7 +514,7 @@ Behaviour switches for `omega chat` and the other interactive CLI surfaces. Seve
 | `OMEGA_EVALUATORS_TOKEN_FILE` | Path to the Studio bearer token file for `omega evaluators push` and `pull`. With neither connection flag, set this and `OMEGA_EVALUATORS_SERVER` together. A lone or empty value blocks profile fallback; leave both unset to use the active profile. | named only: `packages/cli/src/studio-connection.ts:35` | `@omega/cli` |
 | `OMEGA_CHAT_MEMORY_PROFILE` | Selects the chat recall profile when the caller supplies neither a memory policy nor a profile: `conversational-fixed50` reranks a pool of up to 50 records deterministically, and `conversational-model100` enables model selection from up to 100. An unset or unrecognized value selects `off`, which keeps ordinary chat memory enabled (`packages/cli/src/chat/agent-runtime.ts:861`, `packages/cli/src/chat/agent-runtime.ts:998-1000`). | `packages/cli/src/chat/agent-runtime.ts:861` | `@omega/cli` |
 | `OMEGA_DEPLOY_TARGET` | Selects a saved remote target for `omega deploy` ahead of the stored default; the CLI ignores it for `bundle` or when `--target`, `--control-plane`, `--platform` or `--local-docker` is explicit (`packages/cli/src/deploy-targets.ts:124`). | named only: `packages/cli/src/deploy-targets.ts:124` | `@omega/cli` |
-| `OMEGA_RECORD_TOOL_ARGUMENTS` | Set to `0` to omit tool-call argument values. `omega chat --json` keeps `argumentKeys` and `argumentDigest` but omits `arguments`. In [event streams](cli/run.md#signals) (`omega run --events` or `omega chat --json --events`), `tool.started` omits `input`. Chat also accepts `--no-record-tool-arguments`; for `omega run --events`, use this variable (`packages/cli/src/chat-command.ts:1070`, `packages/cli/src/cli-main.ts:1666`). | `packages/cli/src/chat-command.ts:1070`, `packages/cli/src/cli-main.ts:1666` | `@omega/cli` |
+| `OMEGA_RECORD_TOOL_ARGUMENTS` | Set to `0` to omit tool-call argument values. `omega chat --json` keeps `argumentKeys` and `argumentDigest` but omits `arguments`. In [event streams](cli/run.md#signals) (`omega run --events` or `omega chat --json --events`), `tool.started` omits `input`. Chat also accepts `--no-record-tool-arguments`; for `omega run --events`, use this variable (`packages/cli/src/chat-command.ts:1072`, `packages/cli/src/cli-main.ts:1666`). | `packages/cli/src/chat-command.ts:1072`, `packages/cli/src/cli-main.ts:1666` | `@omega/cli` |
 | `OMEGA_TUNNEL_COMMAND` | Selects the executable that `omega dev --tunnel` launches for its Cloudflare quick tunnel (default `cloudflared`); the value is an executable name or path, not a shell command line (`packages/cli/src/dev/dev-tunnel.ts:40`). | `packages/cli/src/dev/dev-tunnel.ts:40` | `@omega/cli` |
 | `OMEGA_BROWSER_DOWNLOADS` | `0`, `false`, `no` or `off` turns off chat's browser downloads. Unset, a file the browser downloads, up to 25 MiB, is saved in the workspace under `.omega-artifacts/browser-downloads/`, never through a linked folder. | `packages/cli/src/agent-platform-tools.ts:328`; named at `packages/cli/src/agent-platform-tools.ts:307` | `@omega/cli` |
 | `OMEGA_BROWSER_CDP_ENDPOINT` | A running Chrome or Chromium DevTools endpoint for chat's browser tools to attach to instead of launching their own browser. The agent then shares that browser's tabs, cookies and signed-in sessions, so keep the endpoint private. `browser.cdpEndpoint` in the user chat config takes precedence; a project chat config cannot set it. | `packages/cli/src/chat/browser-origin-policy.ts:37`; named at `packages/cli/src/agent-platform-tools.ts:309` | `@omega/cli` |
@@ -686,7 +686,7 @@ The scan finds these names, but they are not configuration. Omega sets them itse
 | `OMEGA_AUTONOMOUS_WRAPUP_TURNS` | `packages/core/src/pid-budget-controller.ts:196` | `@omega/core` |
 | `OMEGA_AUTO_UPDATE` | `packages/cli/src/update/auto-update.ts:70`, `packages/cli/src/update/auto-update.ts:85`; named at `packages/cli/src/update/auto-update.ts:19` | `@omega/cli` |
 | `OMEGA_BACKEND` | `packages/agent-server/src/acp-server.ts:998` | `@omega/agent-server` |
-| `OMEGA_BASE_URL` | `packages/sandbox-hosted-provider/src/omega.ts:513`; named at `packages/cli/src/chat-command.ts:1042`, `packages/cli/src/chat/managed-settings.ts:855` (+2 more) | `@omega/cli`, `@omega/sandbox-hosted-provider` |
+| `OMEGA_BASE_URL` | `packages/sandbox-hosted-provider/src/omega.ts:513`; named at `packages/cli/src/chat-command.ts:1044`, `packages/cli/src/chat/managed-settings.ts:855` (+2 more) | `@omega/cli`, `@omega/sandbox-hosted-provider` |
 | `OMEGA_BRIDGE_CHILD_GID` | named only: `packages/studio-adapter-bridge/src/postgres-host.ts:26` | `@omega/studio-adapter-bridge` |
 | `OMEGA_BRIDGE_CHILD_UID` | named only: `packages/studio-adapter-bridge/src/postgres-host.ts:25` | `@omega/studio-adapter-bridge` |
 | `OMEGA_BRIDGE_DEPLOY_DECLARED_ENV` | named only: `packages/studio-adapter-bridge/src/process.ts:961` | `@omega/studio-adapter-bridge` |
@@ -698,14 +698,14 @@ The scan finds these names, but they are not configuration. Omega sets them itse
 | `OMEGA_BRIDGE_POSTGRES_URI_PATH` | named only: `packages/studio-adapter-bridge/src/postgres-host.ts:21` | `@omega/studio-adapter-bridge` |
 | `OMEGA_CHAT_ALLOWED_FETCH_DOMAINS` | named only: `packages/cli/src/chat/web-fetch-egress-gate.ts:11` | `@omega/cli` |
 | `OMEGA_CHAT_SECRET_ENV` | `packages/cli/src/chat/sandbox-policy.ts:118`; named at `packages/cli/src/chat/sandbox-policy.ts:111` | `@omega/cli` |
-| `OMEGA_CHAT_SESSION_MAX_AGE_DAYS` | `packages/cli/src/chat/session-retention.ts:56` | `@omega/cli` |
-| `OMEGA_CHAT_SESSION_MAX_BYTES` | `packages/cli/src/chat/session-retention.ts:58` | `@omega/cli` |
-| `OMEGA_CHAT_SESSION_MAX_COUNT` | `packages/cli/src/chat/session-retention.ts:57` | `@omega/cli` |
-| `OMEGA_CHAT_SESSION_WARNING_BYTES` | `packages/cli/src/chat/session-retention.ts:60` | `@omega/cli` |
+| `OMEGA_CHAT_SESSION_MAX_AGE_DAYS` | `packages/cli/src/chat/session-retention.ts:58` | `@omega/cli` |
+| `OMEGA_CHAT_SESSION_MAX_BYTES` | `packages/cli/src/chat/session-retention.ts:60` | `@omega/cli` |
+| `OMEGA_CHAT_SESSION_MAX_COUNT` | `packages/cli/src/chat/session-retention.ts:59` | `@omega/cli` |
+| `OMEGA_CHAT_SESSION_WARNING_BYTES` | `packages/cli/src/chat/session-retention.ts:62` | `@omega/cli` |
 | `OMEGA_CHAT_STATE_DIR` | `packages/cli/src/chat/state-directory.ts:75`; named at `packages/cli/src/chat/state-directory.ts:13` | `@omega/cli` |
 | `OMEGA_CODE_ACT_JOURNAL` | `packages/core/src/code-act.ts:187` | `@omega/core` |
 | `OMEGA_CONSOLE_URL` | `packages/cli/src/fleet-command.ts:1356`, `packages/sdk/src/fleet.ts:741` | `@omega/cli`, `@omega/sdk` |
-| `OMEGA_CONTEXT_WINDOW` | `packages/cli/src/chat/gateway-billed-cost.ts:533`, `packages/cli/src/chat/gateway-billed-cost.ts:534`; named at `packages/cli/src/chat-command.ts:738` | `@omega/cli` |
+| `OMEGA_CONTEXT_WINDOW` | `packages/cli/src/chat/gateway-billed-cost.ts:533`, `packages/cli/src/chat/gateway-billed-cost.ts:534`; named at `packages/cli/src/chat-command.ts:740` | `@omega/cli` |
 | `OMEGA_CONTRACT_VERIFIER` | `packages/cli/src/chat/headless-contract-verifier.ts:36`, `packages/cli/src/chat/headless-contract-verifier.ts:60`; named at `packages/cli/src/chat/headless-contract-verifier.ts:16` | `@omega/cli` |
 | `OMEGA_CONTRACT_VERIFIER_EXEC` | `packages/cli/src/chat/headless-contract-verifier.ts:88` | `@omega/cli` |
 | `OMEGA_CUSTOM_API_KEY` | named only: `packages/cli/src/auth/oauth.ts:130` | `@omega/cli` |
@@ -738,7 +738,7 @@ The scan finds these names, but they are not configuration. Omega sets them itse
 | `OMEGA_LOCAL_DEPLOY_KEY` | `packages/agent-server/src/deploy/local-revision-mac.ts:184`, `packages/agent-server/src/deploy/local-revision-mac.ts:232` | `@omega/agent-server` |
 | `OMEGA_MANAGED_POLICY_CACHE_PATH` | named only: `packages/cli/src/chat/managed-settings.ts:274`, `packages/cli/src/chat/managed-settings.ts:764` | `@omega/cli` |
 | `OMEGA_MANAGED_SETTINGS_PATH` | named only: `packages/cli/src/chat/managed-settings.ts:30`, `packages/cli/src/chat/managed-settings.ts:269`, `packages/cli/src/chat/managed-settings.ts:759` | `@omega/cli` |
-| `OMEGA_MAX_OUTPUT_TOKENS` | `packages/cli/src/chat/gateway-billed-cost.ts:461`, `packages/core/src/pid-budget-controller.ts:177`; named at `packages/cli/src/chat-command.ts:739` | `@omega/cli`, `@omega/core` |
+| `OMEGA_MAX_OUTPUT_TOKENS` | `packages/cli/src/chat/gateway-billed-cost.ts:461`, `packages/core/src/pid-budget-controller.ts:177`; named at `packages/cli/src/chat-command.ts:741` | `@omega/cli`, `@omega/core` |
 | `OMEGA_MEMORY_FILE_ENCRYPTION` | `packages/cli/src/user-data-migration.ts:233`, `packages/cli/src/user-data-migration.ts:462`; named at `packages/cli/src/user-data-migration-probe.ts:54` | `@omega/cli` |
 | `OMEGA_MEMORY_PROXY_UPSTREAM` | `packages/cli/src/memory-living-command.ts:383` | `@omega/cli` |
 | `OMEGA_MEMORY_SELECTOR_TIMEOUT_MS` | `packages/core/src/agent-memory-recall.ts:20` | `@omega/core` |
@@ -787,7 +787,7 @@ The scan finds these names, but they are not configuration. Omega sets them itse
 | `OMEGA_TRAJECTDB_API_KEY` | `packages/cli/src/chat/trajectdb-bridge.ts:709`, `packages/core/src/trajectdb-client.ts:664`; named at `packages/core/src/default-trace-sink.ts:124` | `@omega/cli`, `@omega/core` |
 | `OMEGA_TRAJECTDB_AUTODETECT` | `packages/cli/src/chat/trajectdb-bridge.ts:710` | `@omega/cli` |
 | `OMEGA_TRAJECTDB_RECALL` | `packages/cli/src/chat/trajectdb-bridge.ts:719` | `@omega/cli` |
-| `OMEGA_TRAJECTDB_URL` | `packages/cli/src/chat/trajectdb-bridge.ts:705`, `packages/core/src/trajectdb-client.ts:656`; named at `packages/cli/src/chat-command.ts:1631` (+2 more) | `@omega/cli`, `@omega/core` |
+| `OMEGA_TRAJECTDB_URL` | `packages/cli/src/chat/trajectdb-bridge.ts:705`, `packages/core/src/trajectdb-client.ts:656`; named at `packages/cli/src/chat-command.ts:1633` (+2 more) | `@omega/cli`, `@omega/core` |
 | `OMEGA_TUI_APPROVAL_TIMEOUT_MS` | `packages/cli/src/chat/orchestration-script-remote-approval.ts:33` | `@omega/cli` |
 | `OMEGA_VERIFY_MODE` | `packages/cli/src/chat/verify-tree.ts:321` | `@omega/cli` |
 | `OMEGA_VERIFY_TREE_MODE` | `packages/cli/src/chat/verify-tree.ts:321`; named at `packages/cli/src/chat/verify-tree.ts:35` | `@omega/cli` |

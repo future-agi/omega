@@ -102,7 +102,7 @@ In the local full-screen TUI, `/learn` and `/correct` submit text as a model mes
 
 <details><summary>Source</summary>
 
-The commands, aliases and usage lines are the chat's own registry, printed by `/commands --all --json` ([Slash commands](slash-commands.md)). `--continue` resolves before the surface starts, `packages/cli/src/chat-command.ts:618-642`. The pressure thresholds are in `packages/cli/src/chat/auto-compaction.ts`.
+The commands, aliases and usage lines are the chat's own registry, printed by `/commands --all --json` ([Slash commands](slash-commands.md)). `--continue` resolves before the surface starts, `packages/cli/src/chat-command.ts:620-644`. The pressure thresholds are in `packages/cli/src/chat/auto-compaction.ts`.
 
 </details>
 
@@ -116,11 +116,11 @@ A session record keeps your messages and replies, including personal data as typ
 
 The memory write gate does not screen session records, so a masked-memory notice does not mean a session record was redacted.
 
-Saved sessions stay until you remove them: by default, a launch removes none. `/sessions prune` removes sessions older than 90 days, then the oldest beyond 100 sessions and beyond 50 MiB in total. `/sessions prune --dry-run` shows what it would remove. The current, titled (`/title`) and pinned sessions are never removed, and sessions without a message do not count toward the 100 sessions or the 50 MiB. A session open in another running chat is not protected: a prune, or a limit you set, can remove it.
+Saved sessions stay until you remove them: by default, a launch removes none. `/sessions prune` removes sessions older than 90 days, then the oldest beyond 100 sessions and beyond 50 MiB in total. `/sessions prune --dry-run` shows what it would remove. The current, titled (`/title`) and pinned sessions, and a session open in another running chat, are never removed, and sessions without a message do not count toward the 100 sessions or the 50 MiB. If the saved record of a running chat is removed anyway, the chat saves itself again, with its whole transcript, after its next turn, and says so.
 
 To change a limit, set `OMEGA_CHAT_SESSION_MAX_AGE_DAYS`, `OMEGA_CHAT_SESSION_MAX_COUNT` or `OMEGA_CHAT_SESSION_MAX_BYTES`. Each one you set also applies at every chat launch, on its own, and the chat then says how many sessions it removed. `0` turns a limit off, also for `/sessions prune`. `/sessions` warns above 40 MiB; `OMEGA_CHAT_SESSION_WARNING_BYTES` changes that.
 
-`/delete confirm` permanently removes the current session record and its prompts from input history. In the picker, press Ctrl+D on a saved session and then Enter to remove it, or run `omega sessions rm <session-id> --confirm`. A deleted or pruned session record is removed from the v2 store and its derived index; an older `.omega/chat-sessions.json` copy is removed too when present.
+`/delete confirm` permanently removes the current session record and its prompts from input history. In the picker, press Ctrl+D on a saved session and then Enter to remove it, or run `omega sessions rm <session-id> --confirm`. Both refuse a session open in another running chat. `/delete --all confirm` removes every saved session of the project, their prompts in input history and the project's memory; it keeps a session open in another running chat and says so. A deleted or pruned session record is removed from the v2 store and its derived index; an older `.omega/chat-sessions.json` copy is removed too when present. If the input history cannot be changed, the receipt says the prompts are still in it, and `omega sessions rm` exits 1.
 
 If the workspace was upgraded from an earlier Omega, an older copy of any record not yet selected for pruning stays in `.omega/chat-sessions.json`.
 
@@ -128,7 +128,7 @@ If you started chat with `--session-store <path>`, the records are beside that f
 
 <details><summary>Source</summary>
 
-The store layout, atomic 0600 writes, quarantine, lock, deletion and retention deletion: `packages/cli/src/chat/session-store-v2.ts`. The policy and protected-record rules are in `packages/cli/src/chat/session-retention.ts`; `/sessions prune` is in `packages/cli/src/chat/sessions-surface.ts`. The self-ignoring `.omega/.gitignore` is written at `packages/cli/src/chat-command.ts:769-770`. Every record and index write is masked by shape and by selected credential values of at least 8 characters from the environment and connect store, at `packages/cli/src/chat/session-store-v2.ts` and `packages/cli/src/connect/known-secret-values.ts:14-32`. `/delete` wires session deletion at `packages/cli/src/chat/slash-command-composition.ts`.
+The store layout, atomic 0600 writes, quarantine, lock, deletion and retention deletion: `packages/cli/src/chat/session-store-v2.ts`. The policy and protected-record rules are in `packages/cli/src/chat/session-retention.ts`; `/sessions prune` is in `packages/cli/src/chat/sessions-surface.ts`. The self-ignoring `.omega/.gitignore` is written at `packages/cli/src/chat-command.ts:771-772`. Every record and index write is masked by shape and by selected credential values of at least 8 characters from the environment and connect store, at `packages/cli/src/chat/session-store-v2.ts` and `packages/cli/src/connect/known-secret-values.ts:14-32`. `/delete` wires session deletion at `packages/cli/src/chat/slash-command-composition.ts`.
 
 </details>
 
@@ -144,7 +144,7 @@ An entry over 64 KiB is not stored, and a line repeated right after itself is st
 
 <details><summary>Source</summary>
 
-The file and its limits: `packages/cli/src/chat/tui/input-history-store.ts:21-26`, `packages/cli/src/chat/tui/input-history-store.ts:53-56` and `packages/cli/src/chat/tui/input-history-store.ts:285-313`; `OMEGA_HOME` and `OMEGA_PROFILE` resolve at `packages/cli/src/connect/store.ts:195-200` and `packages/cli/src/connect/store.ts:221-225`. The full-screen interface stores the expanded paste at `packages/cli/src/chat/tui/App.tsx:868-894`, a draft cleared with Ctrl-C at `packages/cli/src/chat/tui/App.tsx:895-899` (called at `packages/cli/src/chat/tui/App.tsx:3062-3070`) and the draft left at exit at `packages/cli/src/chat/tui/App.tsx:2465-2476`.
+The file and its limits: `packages/cli/src/chat/tui/input-history-store.ts:21-26`, `packages/cli/src/chat/tui/input-history-store.ts:56-59` and `packages/cli/src/chat/tui/input-history-store.ts:288-316`; `OMEGA_HOME` and `OMEGA_PROFILE` resolve at `packages/cli/src/connect/store.ts:195-200` and `packages/cli/src/connect/store.ts:221-225`. The full-screen interface stores the expanded paste at `packages/cli/src/chat/tui/App.tsx:868-894`, a draft cleared with Ctrl-C at `packages/cli/src/chat/tui/App.tsx:895-899` (called at `packages/cli/src/chat/tui/App.tsx:3065-3073`) and the draft left at exit at `packages/cli/src/chat/tui/App.tsx:2468-2479`.
 
 </details>
 
@@ -178,7 +178,7 @@ For a dropped summary that line is `[Earlier conversation summary — reference 
 
 <details><summary>Source</summary>
 
-The percentage: `packages/cli/src/chat/auto-compaction.ts:71-89`, `packages/cli/src/chat-command.ts:3295-3296`, `packages/cli/src/chat/tui/context-ledger.ts:187-189`, `packages/core/src/context-budget.ts:39-52`. Dropped history and its note: `packages/core/src/runtime-context-manager.ts:1006-1052`, `packages/core/src/context-view-window.ts:49-66`, `packages/core/src/context-dropped-digest.ts:23`.
+The percentage: `packages/cli/src/chat/auto-compaction.ts:71-89`, `packages/cli/src/chat-command.ts:3297-3298`, `packages/cli/src/chat/tui/context-ledger.ts:187-189`, `packages/core/src/context-budget.ts:39-52`. Dropped history and its note: `packages/core/src/runtime-context-manager.ts:1006-1052`, `packages/core/src/context-view-window.ts:49-66`, `packages/core/src/context-dropped-digest.ts:23`.
 
 </details>
 
@@ -195,7 +195,7 @@ For project instructions, adding files to context and what the model sees after 
 
 <details><summary>Source</summary>
 
-Title matching: `packages/cli/src/chat-command.ts:618-642`. Quarantine and index rebuild: `packages/cli/src/chat/session-store-v2.ts:11-14`. A compaction that is stopped, returns an empty summary or races another change folds nothing: `packages/cli/src/chat/slash-command-composition.ts:1888-2060`.
+Title matching: `packages/cli/src/chat-command.ts:620-644`. Quarantine and index rebuild: `packages/cli/src/chat/session-store-v2.ts:11-14`. A compaction that is stopped, returns an empty summary or races another change folds nothing: `packages/cli/src/chat/slash-command-composition.ts:1888-2060`.
 
 </details>
 
