@@ -13,6 +13,7 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { recordDirectoryTrustDecision } from "../directory-trust.js";
+import { registerLiveSession } from "../live-sessions.js";
 import { openChatSessionStore, SESSION_SAVED_AGAIN_NOTICE } from "../session-controls.js";
 import { deleteChatSessionRecord } from "../session-store-v2.js";
 import { currentLiveChatSessionLoss, currentLiveChatSessionRef } from "../session-switch.js";
@@ -288,6 +289,20 @@ describe("the TUI memory store follows chat.memory.backends", () => {
       controller.submit("The second message.");
       await vi.waitFor(() => expect(settled(c.status)).toBe(2), { timeout: 20_000 });
       await chmod(historyFile, 0o000);
+      // The parent process stands in for another chat with that session open.
+      const live = registerLiveSession({
+        sessionId: firstSession,
+        workspace: workspaceRoot,
+        surface: "fullscreen",
+        env: io.env,
+        pid: process.ppid,
+      });
+      expect(await controller.deleteSession!(firstSession)).toEqual({
+        ok: false,
+        sessionId: firstSession,
+        reason: "open_elsewhere",
+      });
+      live.close();
       expect(await controller.deleteSession!(firstSession)).toEqual({
         ok: true,
         sessionId: firstSession,

@@ -714,6 +714,7 @@ import {
   type ChatSessionSummary,
   type ChatUsageAccounting
 } from "../session-controls.js";
+import { sessionsOpenElsewhere } from "../live-sessions.js";
 import { deleteChatSessionRecord } from "../session-store-v2.js";
 import { fileTuiInputHistoryStore, tuiInputHistoryFilePath } from "./input-history-store.js";
 import { createSessionSearchTool } from "../session-search.js"; import { formatTuiRecallSourcesLine, sessionSearchRecall } from "../session-search-recall-line.js";
@@ -7868,6 +7869,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           if (id === currentSessionId()) return { ok: false, sessionId: id, reason: "current_session" };
           const record = findChatSessionRecord(await session.sessionStore.list(), id, session.projectId, userId);
           if (record === undefined) return { ok: false, sessionId: id, reason: "not_found" };
+          if (sessionsOpenElsewhere({ env: options.io.env ?? process.env }).has(id)) return { ok: false, sessionId: id, reason: "open_elsewhere" };
           const prompts = restoreTranscript(record)
             .filter((message): message is Message & { readonly content: string } => message.role === "user" && typeof message.content === "string")
             .map((message) => message.content)

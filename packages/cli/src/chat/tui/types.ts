@@ -475,7 +475,7 @@ export interface TuiSessionDeletedEvent {
 export interface TuiSessionDeletionResult {
   readonly ok: boolean;
   readonly sessionId: string;
-  readonly reason?: "not_found" | "current_session" | "unsupported";
+  readonly reason?: "not_found" | "current_session" | "open_elsewhere" | "unsupported";
   /** The session is deleted, but the prompt-history file could not be changed and still holds its prompts. */
   readonly promptsKept?: boolean;
 }

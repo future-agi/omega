@@ -1,5 +1,10 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { InMemoryDurableRunStore, type AgentSpec, type DurableRunRecord } from "@omega/core";
+import { registerLiveSession } from "./live-sessions.js";
+import { bindLiveChatSession, switchLiveChatSession } from "./session-switch.js";
 import {
   DEFAULT_CHAT_SESSION_RETENTION_POLICY,
   planChatSessionRetention,
@@ -40,6 +45,43 @@ function record(
 }
 
 describe("chat session retention", () => {
+  it("keeps a session that is open in another running chat, and the one this chat moved to", async () => {
+    const root = mkdtempSync(path.join(tmpdir(), "omega-retention-open-"));
+    try {
+      const env = { OMEGA_HOME: root };
+      const store = new InMemoryDurableRunStore();
+      const removed: string[] = [];
+      Object.assign(store, {
+        removeSessionRecords: async (ids: readonly string[]) => {
+          removed.push(...ids);
+          return ids.length;
+        },
+      });
+      const day = "2026-01-01T00:00:00.000Z";
+      const records = ["startup", "moved-to", "open", "closed"].map((id) => record(id, id, day));
+      bindLiveChatSession(store, { sessionId: "startup", recordId: "startup" });
+      switchLiveChatSession(store, { sessionId: "moved-to", recordId: "moved-to" });
+      // The parent process stands in for the other chat: it is running, and it is not this one.
+      registerLiveSession({
+        sessionId: "open",
+        workspace: root,
+        surface: "line",
+        env,
+        pid: process.ppid,
+      });
+      const policy = { ...DEFAULT_CHAT_SESSION_RETENTION_POLICY, maxCount: 1 };
+      const result = await pruneChatSessions(store, "project-a", "startup", undefined, {
+        env,
+        policy,
+        records,
+      });
+      expect(removed).toEqual(["closed"]);
+      expect(result.protectedSessions).toBe(3);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
   it("selects old and over-count records while protecting current, titled and pinned sessions", () => {
     const records = [
       record("current", "current", "2026-12-19T00:00:00.000Z"),

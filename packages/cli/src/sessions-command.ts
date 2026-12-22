@@ -12,7 +12,7 @@ import { mkdir } from "node:fs/promises";
 import path from "node:path";
 import { resolveChatUserId, resolveProjectId } from "./chat/agent-runtime.js";
 import { loadChatConfig } from "./chat/config.js";
-import { formatLiveSessions, listLiveSessions } from "./chat/live-sessions.js";
+import { formatLiveSessions, listLiveSessions, sessionsOpenElsewhere } from "./chat/live-sessions.js";
 import { listChatSessionRecords, eraseChatSessions } from "./chat-session-erasure.js";
 import { openChatSessionStore, restoreTranscript, resolveSessionStorePath } from "./chat/session-controls.js";
 import { withConfiguredChatStateDirectory } from "./chat/state-directory.js";
@@ -55,6 +55,7 @@ export function sessionsHelpText(): string {
     "        sessions are skipped, and a session you continued in Omega is never overwritten.",
     "        Open an imported session with omega chat --session <id>, or /sessions then /resume <n> in chat.",
     "rm      Permanently removes one saved chat session and its prompts from input history. Requires --confirm.",
+    "        A session that is open in a running chat is refused.",
     "--live  Lists the omega chat sessions running on this machine: state, cost so far, pending approvals,",
     "        session id and folder. In chat, /sessions live shows the same list.",
     ""
@@ -190,6 +191,12 @@ async function runRemove(
   if (records.length === 0) {
     const body = { ok: false, sessionId, reason: "not_found" as const };
     ctx.out.write(ctx.json ? `${JSON.stringify({ sessionDelete: body })}\n` : `session ${sessionId} was not found\n`);
+    return 1;
+  }
+  const open = sessionsOpenElsewhere({ env: ctx.env }).get(sessionId);
+  if (open !== undefined) {
+    const body = { ok: false, sessionId, reason: "open_in_a_chat" as const, pid: open.pid };
+    ctx.out.write(ctx.json ? `${JSON.stringify({ sessionDelete: body })}\n` : `session ${sessionId} is open in a running chat (pid ${open.pid}, ${open.workspace}). Close that chat first. Nothing was erased.\n`);
     return 1;
   }
   const receiptDir = path.join(path.dirname(storePath), "erase-receipts");

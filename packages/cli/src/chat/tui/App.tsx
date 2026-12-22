@@ -5707,6 +5707,8 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
                 if (!result.ok) {
                   const note = result.reason === "current_session"
                     ? "the current session cannot be deleted from the picker — use /delete confirm"
+                    : result.reason === "open_elsewhere"
+                    ? "that session is open in another chat — close that chat first"
                     : result.reason === "not_found"
                       ? "that session is already gone"
                       : "session deletion is unavailable";

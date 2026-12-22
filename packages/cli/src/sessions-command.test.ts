@@ -65,6 +65,35 @@ describe("omega sessions", () => {
     expect(fileTuiInputHistoryStore(tuiInputHistoryFilePath(env)).load()).toEqual(["keep this"]);
   });
 
+  it("rm refuses a session that is open in a running chat", async () => {
+    const root = mkdtempSync(path.join(os.tmpdir(), "omega-sessions-rm-open-"));
+    roots.push(root);
+    const workspace = path.join(root, "app");
+    mkdirSync(workspace, { recursive: true });
+    const env = { HOME: path.join(root, "home"), OMEGA_HOME: path.join(root, "omega") };
+    const store = openChatSessionStore([], workspace, { notify: () => {} }, env);
+    await store.create({
+      agent: { id: "omega-chat", name: "Omega", instructions: "test", model: "fixture", sandbox: { mode: "none" } },
+      input: { input: "", sessionId: "open-one", workspaceId: path.basename(workspace) },
+      metadata: { chatSessionId: "open-one", projectId: path.basename(workspace), transcript: [{ role: "user", content: "hello" }] }
+    });
+    // The parent process stands in for the other chat: it is running, and it is not this one.
+    const live = registerLiveSession({ sessionId: "open-one", workspace, surface: "fullscreen", env, pid: process.ppid });
+    const rm = async (...flags: string[]) => {
+      const io = capture();
+      const code = await sessionsCommand(["rm", "open-one", "--confirm", "--workspace", workspace, ...flags], { ...io, env, workspace });
+      return { code, out: io.out() };
+    };
+    expect(await rm()).toMatchObject({ code: 1, out: expect.stringContaining("is open in a running chat") });
+    const json = await rm("--json");
+    expect(json.code).toBe(1);
+    expect(JSON.parse(json.out).sessionDelete).toEqual({ ok: false, sessionId: "open-one", reason: "open_in_a_chat", pid: process.ppid });
+    expect(await store.list()).toHaveLength(1);
+    live.close();
+    expect((await rm()).code).toBe(0);
+    expect(await store.list()).toEqual([]);
+  });
+
   it.skipIf(process.platform === "win32" || process.getuid?.() === 0)("rm says so when the session's prompts could not be removed", async () => {
     const root = mkdtempSync(path.join(os.tmpdir(), "omega-sessions-rm-kept-"));
     roots.push(root);

@@ -1,7 +1,9 @@
 import type { DurableRunRecord, DurableRunStore } from "@omega/core";
 import { CHAT_SESSION_USER_METADATA_KEY, sessionUserMatches } from "./chat-user-id.js";
 import { ownField } from "../own-fields.js";
+import { sessionsOpenElsewhere } from "./live-sessions.js";
 import { CHAT_TUI_TURN_QUEUE_METADATA_KEY } from "./session-controls.js";
+import { liveChatSessionRef } from "./session-switch.js";
 
 export const CHAT_SESSION_RETENTION_PROTOCOL = "omega-chat-session-retention/v1" as const;
 export const CHAT_SESSION_TITLE_METADATA_KEY = "sessionTitle" as const;
@@ -70,6 +72,7 @@ export function planChatSessionRetention(
   userId: string | undefined,
   policy: ChatSessionRetentionPolicy = DEFAULT_CHAT_SESSION_RETENTION_POLICY,
   now = new Date(),
+  open: ReadonlySet<string> = new Set(),
 ): ChatSessionRetentionPlan {
   const scoped = records.filter((record) => isProjectSession(record, projectId, userId));
   // Every launch saves a session before its first message. Those hold no chat, so they neither count
@@ -79,7 +82,11 @@ export function planChatSessionRetention(
     .sort((left, right) => activity(left).localeCompare(activity(right)));
   const protectedIds = new Set(
     scoped
-      .filter((record) => isProtectedSession(record, currentSessionId))
+      .filter(
+        (record) =>
+          isProtectedSession(record, currentSessionId) ||
+          open.has(record.metadata?.chatSessionId as string),
+      )
       .map((record) => record.id),
   );
   const sizes = new Map(scoped.map((record) => [record.id, recordSizeBytes(record)]));
@@ -153,7 +160,14 @@ export async function pruneChatSessions(
   } = {},
 ): Promise<ChatSessionRetentionResult> {
   const records = options.records ?? (await store.list());
-  const policy = options.policy ?? chatSessionRetentionPolicy(options.env ?? process.env);
+  const env = options.env ?? process.env;
+  const policy = options.policy ?? chatSessionRetentionPolicy(env);
+  // `/resume`, `/fork` and `/new` move this chat to another session than the one it started with.
+  const live = liveChatSessionRef(store)?.sessionId;
+  const open = new Set([
+    ...sessionsOpenElsewhere({ env }).keys(),
+    ...(live === undefined ? [] : [live]),
+  ]);
   const plan = planChatSessionRetention(
     records,
     projectId,
@@ -161,6 +175,7 @@ export async function pruneChatSessions(
     userId,
     policy,
     options.now,
+    open,
   );
   const maintenance = store as Partial<ChatSessionRetentionStore>;
   const unsupported = typeof maintenance.removeSessionRecords !== "function";
@@ -192,7 +207,10 @@ export async function pruneChatSessionsAtLaunch(
   ];
   if (settings.length === 0) return undefined;
   try {
-    const { removed } = await pruneChatSessions(store, projectId, sessionId, userId, { policy });
+    const { removed } = await pruneChatSessions(store, projectId, sessionId, userId, {
+      env,
+      policy,
+    });
     if (removed === 0) return undefined;
     return `Removed ${removed} saved session${removed === 1 ? "" : "s"} over the limit you set. To keep every session, unset ${settings.join(", ")}.`;
   } catch {
