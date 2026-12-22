@@ -449,6 +449,7 @@ describe("ACP Server (JSON-RPC 2.0 over stdio)", () => {
   });
 
   it("never sends the provider an empty turn after a reply cancelled before its first chunk", async () => {
+    const root = realpathSync(mkdtempSync(path.join(os.tmpdir(), "omega-acp-empty-turn-")));
     const sent: Array<ReadonlyArray<{ role: string; content: unknown }>> = [];
     let started = false;
     const provider = {
@@ -467,7 +468,7 @@ describe("ACP Server (JSON-RPC 2.0 over stdio)", () => {
 
     h.send({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: 1 } });
     await h.waitFor((msgs) => msgs.find((m) => m.id === 1));
-    h.send({ jsonrpc: "2.0", id: 2, method: "session/new", params: { cwd: "/workspace" } });
+    h.send({ jsonrpc: "2.0", id: 2, method: "session/new", params: { cwd: root } });
     const { sessionId } = (await h.waitFor((msgs) => msgs.find((m) => m.id === 2))).result as { sessionId: string };
     h.send({ jsonrpc: "2.0", id: 3, method: "session/prompt", params: { sessionId, prompt: [{ type: "text", text: "first" }] } });
     await h.waitFor(() => started ? ({ jsonrpc: "2.0" } as RpcMessage) : undefined);
@@ -481,6 +482,7 @@ describe("ACP Server (JSON-RPC 2.0 over stdio)", () => {
     for (const message of second) {
       expect(typeof message.content === "string" && message.content.trim().length > 0).toBe(true);
     }
+    rmSync(root, { recursive: true, force: true });
   });
 
   it("forks and rewinds sessions through methods and slash prompts", async () => {
