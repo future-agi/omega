@@ -44,7 +44,7 @@ export function renderSocietyChildHandoffs(handoffs: readonly SocietyChildHandof
         artifact: excerpt(handoff.artifact, limit),
       })),
     };
-    const rendered = GUIDANCE + JSON.stringify(data);
+    const rendered = GUIDANCE + (handoffs.some((handoff) => handoff.terminationReason.includes(SOCIETY_STOPPED_BY)) ? STOPPED_GUIDANCE : "") + JSON.stringify(data);
     if (rendered.length <= maxChars) return rendered;
     // Bound even adversarial escaping and large criterion counts: shorter texts, then fewer criteria. If metadata alone is
     // too large, retain fewer children and report that omission; never cut serialized JSON into invalid data.
@@ -53,3 +53,7 @@ export function renderSocietyChildHandoffs(handoffs: readonly SocietyChildHandof
   }
 }
 import { textStart } from "./society-text-cut.js";
+
+const STOPPED_GUIDANCE = "Work that a child's terminationReason lists as stopped was stopped by the user: it stays undone. Do not plan it, do it or investigate it.\n";
+// Imported last (imports are hoisted) so the lines above do not move.
+import { SOCIETY_STOPPED_BY } from "./society-tree-stopped-parts.js";

@@ -135,7 +135,7 @@ export interface SocietyMemberCopiesRun {
    * nodes; `confirm` shows the card (absent: nobody can approve, so nothing is applied).
    */
   settle(input: {
-    readonly reports: readonly SocietyWorkDirectoryReport[];
+    readonly reports: readonly SocietyWorkDirectoryReport[]; readonly stopped?: readonly SocietyUnfinishedPart[];
     readonly confirm?: (request: ChatConfirmRequest) => Promise<boolean>;
   }): Promise<SocietyMemberCopiesOutcome>;
   /** On an error: what stayed, in one status line. Nothing is applied. */
@@ -265,7 +265,7 @@ export function societyMemberCopiesApprovalRequest(input: {
   /** Staged changes that cannot be applied as the user's tree is now, with why. */
   readonly blocked?: readonly SocietyWorkDirectoryMergeFailure[];
   /** Members' changes that are not in the staged copy, with why. */
-  readonly leftOut?: readonly SocietyWorkDirectoryMergeFailure[];
+  readonly leftOut?: readonly SocietyWorkDirectoryMergeFailure[]; /** The parts the user stopped. */ readonly stopped?: readonly SocietyUnfinishedPart[];
   /** Where work that was not merged is: the copies and files kept in the run's folder. */
   readonly keptWork?: readonly string[];
 }): ChatConfirmRequest {
@@ -279,7 +279,7 @@ export function societyMemberCopiesApprovalRequest(input: {
     ...diff.removed.map((relative) => `  removed  ${relative}`),
   ];
   if (diffSize(diff) === 0) lines.push("  (none)");
-  const { blocked = [], leftOut = [], keptWork = [] } = input;
+  const { blocked = [], leftOut = [], keptWork = [] } = input; lines.push(...stoppedLines(input.stopped ?? []));
   const named = (what: string) => (failure: SocietyWorkDirectoryMergeFailure): string => `  ${what} ${shownName(failure.path)}: ${shownName(failure.reason)}`;
   if (blocked.length > 0) {
     lines.push(`Cannot be applied (${blocked.length}): your tree keeps these paths, unless what stops them is gone when you approve.`);
@@ -459,7 +459,7 @@ export async function startSocietyMemberCopies(input: { readonly workspaceRoot: 
       return { workDirectory: folder.path, memberWorkDirectories: { parentDirectory: folder.members, ...input.limits } };
     },
     stagedDiff,
-    settle: async ({ reports, confirm }) => {
+    settle: async ({ reports, confirm, stopped }) => {
       // A team the tree grew after the root's own turn settles before the run ends: its work comes back here.
       for (const [nodeId, folder] of folders) if (folder.path === stagingRoot) await mergeSettledTeamsInto(nodeId);
       await removeTeams();
@@ -499,7 +499,7 @@ export async function startSocietyMemberCopies(input: { readonly workspaceRoot: 
         return { runId, mergedCopies, diff, conflicts, asked: false, approved: false, applied: [], heldBack: [], ...(leftOut.length > 0 ? { leftOut } : {}),
           ...(keep ? { kept: runDirectory } : {}), status: `${mergeLine(mergedCopies, conflicts)} ${why}, so nothing was applied.${leftOutLine}${left}` };
       }
-      const request = societyMemberCopiesApprovalRequest({ run, diff, conflicts, mergedCopies, blocked, leftOut, keptWork });
+      const request = societyMemberCopiesApprovalRequest({ run, diff, conflicts, mergedCopies, blocked, leftOut, keptWork, ...(stopped !== undefined ? { stopped } : {}) });
       let approved = false;
       if (confirm !== undefined) {
         try { approved = (await confirm(request)) === true; } catch { approved = false; }
@@ -649,3 +649,13 @@ async function unreportedWork(folders: readonly string[], reports: readonly Soci
     (await readdir(folder).catch(() => [])).filter((name) => name.startsWith("omega-society-")).map((name) => path.join(folder, name))));
   return found.flat().filter((left) => !named.has(left)).sort();
 }
+/** The card's lines for the parts the user stopped: they are not done, and approving the card does not start them. */
+function stoppedLines(stopped: readonly SocietyUnfinishedPart[]): string[] {
+  if (stopped.length === 0) return [];
+  return [
+    `Stopped by you, so not done (${stopped.length}): approving does not start ${stopped.length === 1 ? "it" : "them"} again.`,
+    ...stopped.map((part) => `  not done ${shownName(cutForDisplay(part.part, 160))}${part.stopped === "waits" ? " (it needs a stopped part)" : ""}`),
+  ];
+}
+// Imported last (imports are hoisted) so the lines above do not move.
+import type { SocietyUnfinishedPart } from "./unfinished-parts.js";

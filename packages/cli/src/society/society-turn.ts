@@ -505,9 +505,9 @@ async function runBoundedSocietyChatTurn(input: SocietyChatTurnInput, bound: Ela
   const result = budgetStop === undefined ? run : { ...run, stoppedEarly: budgetStop };
   const spendStop = result.stoppedEarly !== undefined ? provider.ledger.stopReason() : undefined;
   if (spendStop !== undefined) input.spend?.stopped?.(spendStop);
-  let finalText = result.text; // SYNTHESIZE one answer: the engine joins parts with "\n---\n"; chat wants one coherent reply.
+  const stoppedParts = (result.unfinished ?? []).filter((part) => part.stopped !== undefined), stoppedInstruction = societyStoppedInstruction(stoppedParts); let finalText = result.text; // SYNTHESIZE one answer: the engine joins parts with "\n---\n"; chat wants one coherent reply.
   if (partCount >= 2 && result.stoppedEarly === undefined && input.signal?.aborted !== true) {
-    const synthesized = await afterCopies(bound, result, (signal) => synthesizeAnswer(provider, input.text, result.text, signal));
+    const synthesized = await afterCopies(bound, result, (signal) => synthesizeAnswer(provider, stoppedInstruction === undefined ? input.text : `${input.text}\n\n${stoppedInstruction}`, result.text, signal));
     if (synthesized !== undefined) {
       finalText = synthesized;
     }
@@ -520,7 +520,7 @@ async function runBoundedSocietyChatTurn(input: SocietyChatTurnInput, bound: Ela
     finalText = finalText.trim().length > 0
       ? `${finalText}\n\n_Partial result: the team stopped early (${result.stoppedEarly})._`
       : `I stopped before producing an answer: the team stopped early (${result.stoppedEarly}), and no member returned anything usable. Ask me again, or narrow the task.`; finalText = withUnfinishedNote(finalText, result.unfinished ?? []);
-  }
+  } else if (stoppedParts.length > 0) finalText = withUnfinishedNote(finalText, stoppedParts).trimStart(); // named on every ending, also when no member finished
   // Keep the tree's `final` consistent with the answer we actually return (callers settle on `text`).
   const finalTree: SocietyTree = finalText === result.text ? result.tree : { ...result.tree, final: finalText };
 
@@ -537,7 +537,9 @@ async function runBoundedSocietyChatTurn(input: SocietyChatTurnInput, bound: Ela
   //    and its reason are on the result (`brainContribution`), for every brain implementation alike.
   let brainContribution: BrainWriteResult | undefined;
   const reachesBrain = input.brain !== undefined && result.stoppedEarly === undefined && input.signal?.aborted !== true;
-  if (reachesBrain && result.planSubstituted === true) {
+  if (reachesBrain && stoppedParts.length > 0) {
+    brainContribution = { written: false, reason: "a part was stopped, so the answer is not complete and is not saved" };
+  } else if (reachesBrain && result.planSubstituted === true) {
     brainContribution = { written: false, reason: SOCIETY_PLAN_SUBSTITUTED_BRAIN_SKIP };
   } else if (reachesBrain && !worthContributing(finalText)) {
     brainContribution = { written: false, reason: "the answer is too short or an error, so it is not saved" };
@@ -616,7 +618,7 @@ async function runBoundedSocietyChatTurn(input: SocietyChatTurnInput, bound: Ela
     members: provider.ledger.participants(),
     execution: diagnostics.snapshot(result.stoppedEarly !== undefined ? "failed" : "returned", provider.totals(), societyNestedRuntimeUsage(input.workerExecutor !== undefined, provider.ledger.memberRunnerReported())),
     ...(recapMesh !== undefined ? { mesh: recapMesh } : {}),
-    ...(result.stoppedEarly !== undefined ? { deliverable: false, ...(result.finishedWithoutPlan === true ? { partsMissing: result.stoppedEarly } : {}), ...(result.unfinished !== undefined ? { unfinished: result.unfinished } : {}) } : {}), ...(spendStop !== undefined ? { spendStop } : {}),
+    ...(result.stoppedEarly !== undefined ? { deliverable: false, ...(result.finishedWithoutPlan === true ? { partsMissing: result.stoppedEarly } : {}), } : {}), ...(result.unfinished !== undefined ? { unfinished: result.unfinished } : {}), ...(spendStop !== undefined ? { spendStop } : {}),
     ...(result.planSubstituted === true ? { planSubstituted: true as const } : {}),
     ...(brainContribution !== undefined ? { brainContribution } : {}), ...(result.memberCopies !== undefined ? { memberCopies: result.memberCopies } : {}),
     candidateReconciliation,
@@ -762,11 +764,11 @@ function withSocietyTeamsPartialResult(work: readonly SocietyFinishedWork[]): ty
 export interface SocietyChatTurnResult {
   /** With `deliverable` false: the turn ended by itself with an answer, and only this is missing: parts of the request (elastic), or a plan, whose call failed. */
   readonly partsMissing?: string;
-  /** On a turn that stopped before it was done: the parts of the request nobody finished, by name, each with its reason. */
+  /** The parts of the request nobody finished, by name, each with its reason: on a turn that stopped before it was done, or that the user stopped (`stopped`). */
   readonly unfinished?: readonly SocietyUnfinishedPart[];
 }
 // Imported last (imports are hoisted) so the lines above do not move.
-import { createSocietyPlanLog, societyUnfinishedNote, type SocietyFinishedWork, type SocietyPlanLog, type SocietyUnfinishedPart } from "./unfinished-parts.js";
+import { createSocietyPlanLog, societyStoppedInstruction, societyUnfinishedNote, type SocietyFinishedWork, type SocietyPlanLog, type SocietyUnfinishedPart } from "./unfinished-parts.js";
 
 /** The members' host tools, merged into the `SocietyChatTurnInput` declared above (declared here so the cited lines keep their numbers). */
 export interface SocietyChatTurnInput {

@@ -11701,7 +11701,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             // non-answer (GAIA lane-19: 36/46 tasks failed exactly this way after a provider
             // brownout failed every member). `deliverable === false` marks those exits; an empty
             // text is the older merge-pending no-fold case.
-            const societyHasCandidate = society.text.trim().length > 0;
+            const societyHasCandidate = society.text.trim().length > 0, stoppedParts = (society.unfinished ?? []).filter((part) => part.stopped !== undefined);
             const societyHasDeliverable = societyHasCandidate && society.deliverable !== false;
             const societyDiversityGate = sourceDiversityGate(evidenceLedger, society.text);
             const societyNeedsEvidenceFinalization =
@@ -11806,7 +11806,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                 : society.text.trim().length > 0
                   ? "The team stopped before an accepted integrated deliverable (see the recap above) — synthesizing its completed work directly instead."
                   : "The society finished its members but didn't fold a single final answer (the run stopped at merge-pending — common in a non-git workspace). Synthesizing the completed work directly instead.";
-              h.onMessage({ id: `soc-nofinal-${turn}`, role: "system", text: recap !== undefined ? `${recap}\n\n${note}` : note });
+              const stoppedInstruction = societyStoppedInstruction(stoppedParts), stoppedNote = societyStoppedNote(stoppedParts); h.onMessage({ id: `soc-nofinal-${turn}`, role: "system", text: [recap, note, stoppedNote].filter((line) => line !== undefined).join("\n\n") });
               if (finalizationReceipts.length > 0) {
                 // The gate receipts (source diversity, response scope, answer contract, candidate
                 // reconciliation/resolution) are the controller's notes to the model: /verbose-only,
@@ -11846,7 +11846,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                       ),
                     })]
                   : []),
-                finalizationReceipts.length > 0
+                ...(stoppedInstruction !== undefined ? [stoppedInstruction] : []), finalizationReceipts.length > 0
                   ? "Use the completed society work as a bounded candidate, resolve conflicts, and return one complete integrated answer."
                   : "Use the completed society work as a bounded candidate. Resolve conflicts and missing links, use remaining tools only for genuinely unresolved evidence, and return one complete integrated answer.",
               ].join("\n");
@@ -17167,3 +17167,5 @@ function schedulesUnreadableText(error: unknown): string {
 }
 import { type AskedModel, askedModel } from "../refused-model-advice.js"; // last, so no line above moves
 import { sayMapServersOnce } from "./map-servers-notice.js";
+// Imported last (imports are hoisted) so the lines above do not move.
+import { societyStoppedInstruction, societyStoppedNote } from "../../society/unfinished-parts.js";
