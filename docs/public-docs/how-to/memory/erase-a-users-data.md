@@ -291,7 +291,7 @@ See [Erase a record](../../memory/cli.md#erase-a-record) for CLI use. Disabling 
 | From the command line | Run |
 | --- | --- |
 | Erase the records a user owns as one request, one receipt per record in `.omega/erase-receipts/`; exit 3 when a receipt reads `verified=false` ([Erase a user's records](../../memory/cli.md#erase-a-users-records)) | `omega memory erase --user alice --org-id shop --reason "GDPR Art. 17 request REQ-88" --requested-by dpo@shop.example` |
-| Erase a user's records and the local records of past chat turns (trajectories) that name the user; with `--org-id` those stay, because they name no organization, and the last line counts them | `omega memory erase --user dana --store .omega/chat-memory.json` |
+| Erase a user's records and the local records of past chat turns (trajectories) that name the user, from every project; with `--org-id` those stay, because they name no organization, and the last line counts them | `omega memory erase --user dana --store .omega/chat-memory.json` |
 | List those records first and erase nothing | `omega memory erase --user alice --org-id shop --dry-run` |
 | Re-check the receipt folder against the store later, for example after a restart; exit 3 when a receipt fails ([Erase a user's records](../../memory/cli.md#erase-a-users-records)) | `omega memory erase --verify-receipts --receipt-dir .omega/erase-receipts` |
 | Erase what somebody stored through an `omega chat` project without `--user`: `--user` here matches `ownerId` only, and such a chat stores the project as `workspaceId` with no owner | `omega memory erase --workspace-id <project> --sessions <a,b> --store .omega/chat-memory.json` |
@@ -302,7 +302,7 @@ See [Erase a record](../../memory/cli.md#erase-a-record) for CLI use. Disabling 
 
 | The erase does not reach | What to do |
 | --- | --- |
-| Copies on a TrajectDB server. The last line names the address of a server that a chat sent records of past turns to, or that is set (`OMEGA_TRAJECTDB_URL`, `TRAJECTDB_URL`, or `trajectdb.url` in the config). The exit status stays 0 | Ask whoever runs that server to remove them. A server that an earlier release found by itself is not named: check `http://127.0.0.1:8090` if you ran one |
+| Copies on a TrajectDB server. The last line names the address of a server that a chat sent records of past turns to, or that is set (`OMEGA_TRAJECTDB_URL`, `TRAJECTDB_URL`, or `chat.trajectdb.url` in `~/.omega/config.json`). The exit status stays 0 | Ask whoever runs that server to remove them. A server that an earlier release found by itself is not named: check `http://127.0.0.1:8090` if you ran one |
 | Pages made with `/share` from an erased session. The last line counts them with `--transcripts` | `/share revoke <id>` in the chat |
 | Tasks handed over with `/offload` or `/cloud` from an erased session: the task and the end of the conversation. The last line counts them with `--transcripts` | They stay in `.omega/handoff-runs.json` |
 | Files the chat wrote in the project, such as an `/export` or a `/deep-research` report. The erase does not look for them | Delete them yourself |

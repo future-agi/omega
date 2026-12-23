@@ -291,7 +291,7 @@ With `--tenancy multi-tenant` it also refuses an owner, workspace, agent or sess
 <!-- fields -->
 | Name | Type | Default | Description |
 | --- | --- | --- | --- |
-| `--user <id>` (`--owner-id`, `--user-id`) | string | none | Select the records whose `ownerId` is this id. It does not match `workspaceId`: an `omega chat` project is `--workspace-id`. |
+| `--user <id>` (`--owner-id`, `--user-id`) | string | none | Select the records whose `ownerId` is this id, and, without `--org-id`, the local trajectories of that user from every project. It does not match `workspaceId`: an `omega chat` project is `--workspace-id`. |
 | `--workspace-id <id>` | string | none | Select the records of this workspace. |
 | `--sessions <a,b>` (`--session-id <id>`, repeatable) | comma-separated list | none | Select the records of these sessions that name no other owner and no other workspace. A session id is not unique across users, so another owner's record in a session of the same name is left. |
 | `--org-id <org>` | string | none | Keep only the selected records of this organization. It selects nothing on its own. |
@@ -309,7 +309,7 @@ With `--tenancy multi-tenant` it also refuses an owner, workspace, agent or sess
 
 The command reads no `--tenancy`, `--all-tenants` or `--no-cascade`: it refuses them, and any other flag it does not read, with the `unknown-flag` refusal every `omega memory` command prints. It refuses a positional argument or a field given two different values (such as `--user ada --user-id bob`) with `MEMORY_ERASE_FLAG_REFUSED`. Each is exit 2 and erases nothing.
 
-With no selector it refuses with `MEMORY_ERASE_NO_SELECTOR`, exit 2. An empty selection is `MEMORY_ERASE_NO_RECORDS`, exit 1. A receipt folder that cannot be created or written is `MEMORY_ERASE_RECEIPT_DIR`, a file with records of past turns that cannot be read is `MEMORY_ERASE_TRAJECTORIES` (a `--user` erase without `--transcripts` that matches a record goes on, names the file and exits 3), and a file of scheduled tasks that cannot be read is `MEMORY_ERASE_SCHEDULED_TASKS`; all three exit 1 before anything is erased. A receipt that reads `verified=false` makes the exit status 3. The transcript and every exit status are on [The omega memory CLI](cli.md#erase-a-users-records).
+With no selector it refuses with `MEMORY_ERASE_NO_SELECTOR`, exit 2. An empty selection is `MEMORY_ERASE_NO_RECORDS`, exit 1. A receipt folder that cannot be created or written is `MEMORY_ERASE_RECEIPT_DIR`, a file with records of past turns that cannot be read is `MEMORY_ERASE_TRAJECTORIES` (a `--user` erase without `--transcripts` that matches a record goes on, names the file, in `--json` as `trajectoryFilesFailed`, and exits 3), and a file of scheduled tasks that cannot be read is `MEMORY_ERASE_SCHEDULED_TASKS`; all three exit 1 before anything is erased. A receipt that reads `verified=false` makes the exit status 3. The transcript and every exit status are on [The omega memory CLI](cli.md#erase-a-users-records).
 
 ## `audit-global`
 

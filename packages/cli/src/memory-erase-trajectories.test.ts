@@ -345,4 +345,74 @@ describe("omega memory erase and the records of past turns", () => {
       "handoff-runs.json cannot be read",
     );
   });
+
+  it("a --store file that does not exist ends with 1 and erases nothing", async () => {
+    await turn("dana one", "s1", "dana");
+    for (const more of [[], ["--dry-run"], ["--json"], ["--blocks"], ["--transcripts"]]) {
+      const result = await erase("--user", "dana", ...more);
+      expect([more, result.code]).toEqual([more, 1]);
+      expect(result.stdout + result.stderr).toContain("Check the selector and --store");
+    }
+    expect(await left()).toEqual(["dana one"]);
+  });
+
+  it("without a --store file, --transcripts still erases a saved session that matches", async () => {
+    await session("s1", "dana");
+    await turn("dana one", "s1", "dana");
+    expect((await erase("--user", "dana", "--transcripts")).code).toBe(0);
+    expect(await left()).toEqual([]);
+  });
+
+  it("a store with no record of the user: only past turns go, exit 0, and the answer says to check --store", async () => {
+    await remember("lee");
+    await turn("dana one", "s1", "dana");
+    const preview = await erase("--user", "dana", "--dry-run", "--json");
+    const hint = expect.stringContaining("check the selector and --store") as unknown;
+    expect(JSON.parse(preview.stdout)).toMatchObject({ matched: 0, trajectoriesMatched: 1, hint });
+    const result = await erase("--user", "dana");
+    expect([result.code, result.stdout]).toEqual([0, hint]);
+    expect(await left()).toEqual([]);
+  });
+
+  it("--json names the file it could not erase from, also in --dry-run", async () => {
+    await remember("dana");
+    const file = path.join(omega, "trajectories.jsonl");
+    await mkdir(file);
+    const failed = { trajectoryFilesFailed: [{ file, code: "EISDIR" }] };
+    const preview = await erase("--user", "dana", "--dry-run", "--json");
+    expect([preview.code, JSON.parse(preview.stdout)]).toEqual([
+      0,
+      expect.objectContaining(failed),
+    ]);
+    const result = await erase("--user", "dana", "--json");
+    expect([result.code, JSON.parse(result.stdout)]).toEqual([3, expect.objectContaining(failed)]);
+  });
+
+  it("--org-id with no matching record says that the past turns stay", async () => {
+    await remember("lee");
+    await turn("dana one", "s1", "dana");
+    const result = await erase("--user", "dana", "--org-id", "org-a");
+    expect([result.code, result.stderr]).toEqual([
+      1,
+      expect.stringContaining("Not erased: 1 trajectory"),
+    ]);
+  });
+
+  it("a damaged share index and a session id that looks like a key do not hide what stays", async () => {
+    const id = ["sk", "s1234567890abcdefghij"].join("-");
+    await session(id, "dana");
+    createChatShare({
+      sessionId: id,
+      workspace: folder,
+      messages: [{ role: "user", content: "SYNTH" }],
+    });
+    expect((await erase("--user", "dana", "--blocks", "--transcripts")).last).toContain(
+      "1 shared page",
+    );
+    await session("s1", "dana");
+    await writeFile(path.join(omega, "shares", "index.json"), "{");
+    expect((await erase("--user", "dana", "--blocks", "--transcripts")).last).toContain(
+      "index.json cannot be read",
+    );
+  });
 });
