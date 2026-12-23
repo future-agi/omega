@@ -26,33 +26,11 @@ import {
 } from "./default-model-notice.js";
 import { GATEWAY_FALLBACK_MODEL } from "./gateway-billed-cost.js";
 import { checkManagedModelPolicy, loadManagedSettings } from "./managed-settings.js";
+import { MODEL_REFUSALS } from "./model-refusals.js";
 import { defaultModelIn190, oldDefaultModel } from "./old-default-models.js";
 import { resolveChatRequestedReasoningEffort } from "./reasoning-effort-provider.js";
 
 export { isVendorAddress };
-
-/**
- * How a provider says that this account can not use the model it was asked for, as the provider's own page prints it
- * (read 2026-12-23). A wrong key (401), a limit (429), an empty balance (402) or any other bad request is not in the list.
- */
-const MODEL_REFUSALS: readonly (readonly [status: number, body: RegExp])[] = [
-  // platform.claude.com/docs/en/manage-claude/api-and-data-retention#model-specific-data-retention-requirements
-  [400, /must have data retention enabled/],
-  // OpenAI for a ChatGPT sign-in whose plan or workspace does not have the model: github.com/openai/codex/issues/14190.
-  [400, /model is not supported when using Codex with a ChatGPT account/],
-  // The same page and platform.claude.com/docs/en/api/errors: not_found_error. OpenAI, developers.openai.com/api/docs/guides/error-codes,
-  // and Qwen, alibabacloud.com/help/en/model-studio/error-code: model_not_found. Poe, creator.poe.com/docs/external-applications/openai-compatible-api: not_found_error.
-  [404, /"(?:code|type)"\s*:\s*"(?:model_not_found|ModelNotFound|not_found_error)"/],
-  // Qwen, the same page: the workspace of the key may not call the model.
-  [403, /Model\.AccessDenied|Model access denied/],
-  // OpenAI for a project that may not use the model: community.openai.com/t/989589 and /t/1371814. Its other 403s have another code.
-  [403, /"code"\s*:\s*"model_not_found"/],
-  // docs.z.ai/api-reference/api-code: Unknown Model.
-  [400, /"code"\s*:\s*"?1211\b/],
-  // openrouter.ai/docs/api/reference/errors-and-debugging: `error.code` is the HTTP status, and 404 is "The requested resource
-  // (model, file, etc.) does not exist". A chat request names no resource but the model.
-  [404, /"code"\s*:\s*404\b/],
-];
 
 /** Whether the provider refused the model itself for this account, and did nothing. */
 function isModelRefusal(error: unknown): boolean {
