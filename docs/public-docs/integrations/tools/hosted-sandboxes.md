@@ -231,6 +231,8 @@ node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/inte
 
 With a key, `e2b.ts` prints the same line from a real sandbox.
 
+Commands run as the sandbox's `user`, and the files Omega writes belong to that user, also when your `template` names another default user.
+
 <details><summary>Source</summary>
 
 On the real E2B service the example printed `6 * 7 in the sandbox -> 42`. The key-gated conformance test (`packages/sandbox-hosted-provider/src/e2b.live.test.ts`) passed 10 of 10 cases: the sandbox was ready in 0.2 s to 0.3 s, the ten cases took 5.5 s, and a list by metadata afterwards showed no sandbox left.
