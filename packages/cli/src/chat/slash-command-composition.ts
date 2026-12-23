@@ -739,7 +739,7 @@ export function createChatSlashComposition(
   const rewindCheckpoints = input.rewindCheckpoints ?? rewindCheckpointStoreForApp(input.app);
   const resetChatContext = async (carryBrief?: string): Promise<NewChatResetTarget> => {
     input.history.length = 0;
-    input.invalidateContextLedger?.();
+    input.invalidateContextLedger?.(); input.operatorState.approvedToolCalls.clear();
     historyCharCount.clear();
     input.editUndoStack.length = 0;
     input.editRedoStack.length = 0;
@@ -1261,7 +1261,7 @@ export function createChatSlashComposition(
       input.operatorState.archivedAt = archivedAt;
     },
     afterDelete: async (event) => {
-      input.invalidateContextLedger?.();
+      input.invalidateContextLedger?.(); input.operatorState.approvedToolCalls.clear();
       historyCharCount.clear();
       input.resetChatUsageAccounting?.();
       input.editUndoStack.length = 0;
@@ -1295,7 +1295,7 @@ export function createChatSlashComposition(
       return { recordDeleted: deleted, ...prompts, turnRecords };
     },
     afterResume: async (turns) => {
-      refreshPlanContext();
+      refreshPlanContext(); input.operatorState.approvedToolCalls.clear();
       historyCharCount.replace(input.history);
       input.setLastAssistantMessage(latestAssistantMessageText(input.history));
       input.setLastRunOutput(undefined);
@@ -1362,7 +1362,7 @@ export function createChatSlashComposition(
     history: input.history,
     getLastWorkflowReceipt: input.getLastWorkflowReceipt,
     afterFreshStart: async (turns) => {
-      input.invalidateContextLedger?.();
+      input.invalidateContextLedger?.(); input.operatorState.approvedToolCalls.clear();
       historyCharCount.replace(input.history);
       input.editUndoStack.length = 0;
       input.editRedoStack.length = 0;

@@ -1547,7 +1547,7 @@ async function runChatCommand(
   // In-session only.
   const runtimePermissionMode = () => permissionModeForChatRun(operatorState.permissionMode);
   const sessionEgressHostSources = new Map<string, Set<EgressHostSource>>();
-  const approveTool = notingOwnEdits(makeChatApproveTool(promptIo, isTty, mentionSandbox, json, () => operatorState.approvedCommandPrefixes, (path, before, after, callId, bytes) => {
+  const approveTool = notingOwnEdits(makeChatApproveTool({ ...promptIo, sessionToolApprovals: operatorState.approvedToolCalls }, isTty, mentionSandbox, json, () => operatorState.approvedCommandPrefixes, (path, before, after, callId, bytes) => {
     editUndoStack.push(approvedEdit(workspaceRoot, path, before, after, callId, bytes));
     endRedo(editUndoStack.at(-1)!, editRedoStack); // a new edit invalidates the redo history
   }, (prefix) => {

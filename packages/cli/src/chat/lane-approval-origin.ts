@@ -61,3 +61,8 @@ export function laneAwareConfirm(confirm: ChatConfirm): ChatConfirm {
     return true;
   };
 }
+
+/** True while a background lane or a society member asks, also through a gate of its own: the chat's answers are not for it. */
+export function asksAsLane(): boolean {
+  return laneAsking.getStore() !== undefined;
+}

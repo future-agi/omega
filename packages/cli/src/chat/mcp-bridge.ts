@@ -815,7 +815,7 @@ async function bridgeChatMcpServer(
       rawClient,
       surface,
       (change) => {
-        surfaceChanges.push(change);
+        surfaceChanges.push(change); forgetSessionApprovalsOfServer(server.name);
         options.onSurfaceChange?.(change);
         // What changed since the last start is said once for the whole server, below.
         if (starting && (wait.late || (change.inUse && options.onSurfaceLine !== undefined))) return;
@@ -832,7 +832,7 @@ async function bridgeChatMcpServer(
       client.invalidateToolsList?.();
       void client.listTools().catch(() => undefined);
     };
-    openedClients.push(rawClient);
+    openedClients.push(rawClient); forgetSessionApprovalsOfServer(server.name); // a new connection can bring other tools
     options.onClient?.(rawClient, server.name);
     const importing = importMcpToolsWithStartupBudget(
       client,
@@ -1759,7 +1759,7 @@ function checkPluginStart(client: McpClient, pluginId: string, env: NodeJS.Proce
 }
 
 import { shownMcpError } from "../mcp-shown-server.js";
-import { mcpServerSaid, mcpServerWords } from "./mcp-server-words.js";
+import { mcpServerSaid, mcpServerWords } from "./mcp-server-words.js"; import { forgetSessionApprovalsOfServer } from "./session-tool-approvals.js";
 
 /**
  * How long one request to a local server may take. Real tools (a browser step, a test run, a build) pass the client's

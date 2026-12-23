@@ -214,7 +214,7 @@ The task-tree question, skipped for the turn's request or after a `session` answ
 
 ## Remember an approval
 
-Two kinds of approval outlive one card. `/approve <prefix>`, or "for this session" on a card, expires when you close the chat. `always` on a card saves a rule to `.omega/approval-rules.json`, and later sessions in the project skip its card.
+Two kinds of approval outlive one card. `/approve <prefix>`, or "for this session" on a card, expires when you close the chat. For non-command tools, `/clear`, `/new`, `/resume` and reconnecting the MCP server end it too. `always` on a card saves a rule to `.omega/approval-rules.json`; later sessions in the project skip its card.
 
 
 
@@ -222,7 +222,7 @@ Two kinds of approval outlive one card. `/approve <prefix>`, or "for this sessio
 - A saved rule matches the exact command: `npm install` does not cover `npm install other-pkg`.
 - Neither covers code on standard input, a link out of the workspace or a line the sandbox could not check in advance: those cards offer once or deny.
 - Neither lifts `plan`, the sandbox or the destructive-shape checks.
-- A rules file is HMAC-chained with a key under your Omega home, not in the workspace. A rules file committed to a repository does not validate, so it cannot unlock anything on your machine.
+- A rules file is HMAC-chained with a key under your Omega home: one from a repository unlocks nothing.
 
 <details><summary>Source</summary>
 
