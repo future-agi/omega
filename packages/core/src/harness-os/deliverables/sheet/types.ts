@@ -24,6 +24,7 @@
 // The house model port + the generator contract are owned by the framework's `deliverables/types.ts` (frozen).
 // Re-export `GeminiPort` here so the plugin's own modules import one consistent name from `./types.js`.
 export type { GeminiPort } from "../types.js";
+import type { DeliverableFactsInput } from "../facts.js";
 
 /** Protocol/version stamp on every {@link SheetSpec}. Bump on a breaking shape change. */
 export const SHEET_SPEC_VERSION = "omega-sheet-spec/v1" as const;
@@ -91,11 +92,11 @@ export interface SheetSpec {
 }
 
 /** Request to generate a spreadsheet. Only `prompt` is required; the rest steer genre/shape. */
-export interface SheetGenerationInput {
+export interface SheetGenerationInput extends DeliverableFactsInput {
   /** The brief. Free text — e.g. "a 12-month SaaS financial model with MRR, costs, and runway". */
   readonly prompt: string;
   /** Preferred genre ("financial model", "plan", "roster", "budget"). Folded into the prompt + carried to meta. */
   readonly sheetType?: string;
-  /** Rough target number of data rows (clamped to a sane range). The generator aims for this depth. */
+  /** Rough number of data rows. A made-up row is never added to reach it. */
   readonly rows?: number;
 }

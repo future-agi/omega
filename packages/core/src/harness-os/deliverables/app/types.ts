@@ -5,6 +5,8 @@
 // deliverable store serves/shares like any other artifact. (Server DB + payments are a separate hosting concern;
 // a client-persisted CRUD app is a real, complete app for the vast majority of "build me a tool for X" requests.)
 
+import type { DeliverableFactsInput } from "../facts.js";
+
 export type AppFieldType = "text" | "textarea" | "number" | "date" | "checkbox" | "select";
 
 export interface AppField {
@@ -40,7 +42,7 @@ export interface AppSpec {
 }
 
 /** The generation-time input: the brief plus optional appearance steering (mirrors the site engine's input). */
-export interface AppGenerationInput {
+export interface AppGenerationInput extends DeliverableFactsInput {
   /** The brief — what the app is for ("a habit tracker", "a CRM for my freelance clients"). */
   readonly prompt: string;
   /** Preferred appearance mode. */

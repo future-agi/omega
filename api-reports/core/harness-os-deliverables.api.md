@@ -634,7 +634,6 @@ export interface DeliverableComparisonVersion {
 export interface DeliverableCreateRequest {
     // (undocumented)
     readonly kind: DeliverableKind;
-    // (undocumented)
     readonly options?: Record<string, unknown>;
     readonly parentId?: string;
     readonly prompt?: string;

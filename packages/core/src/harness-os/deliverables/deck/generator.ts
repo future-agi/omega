@@ -13,6 +13,7 @@
  * model dependency (the framework's `GeminiPort` IS `ModelProvider`).
  */
 
+import { readFacts } from "../facts.js";
 import type { DeliverableGenerator, GeminiPort } from "../types.js";
 import { DeckError } from "./errors.js";
 import { generateDeckSpec } from "./spec.js";
@@ -78,7 +79,8 @@ export function deckInputFromOptions(prompt: string, options: Record<string, unk
     ...(typeof opts.preset === "string" ? { preset: opts.preset as DeckPalettePreset } : {}),
     ...(opts.mode === "dark" || opts.mode === "light" ? { mode: opts.mode } : {}),
     ...(typeof opts.style === "string" ? { style: opts.style } : {}),
-    ...(typeof opts.audience === "string" ? { audience: opts.audience } : {})
+    ...(typeof opts.audience === "string" ? { audience: opts.audience } : {}),
+    ...readFacts(opts)
   };
 }
 

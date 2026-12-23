@@ -5,6 +5,19 @@
 // (real pre-production value), marked mediaUnavailable — never a fake clip, never a hard fail. Content-addressed.
 
 import type { ModelRequest, ContentPart } from "../../../types.js";
+import {
+  BUSINESS_RULE,
+  EXAMPLE_RULE,
+  FACTS_RULE,
+  capped,
+  factsTitle,
+  factsTurn,
+  normalizeFacts,
+  notesHtml,
+  readFacts,
+  type DeliverableFacts,
+  type DeliverableFactsInput
+} from "../facts.js";
 import type { DeliverableGenerator, GeminiPort } from "../types.js";
 import { DeliverableError } from "../errors.js";
 
@@ -36,7 +49,7 @@ export const videoGenerator: DeliverableGenerator<VideoSpec> = {
   kind: "video",
 
   async generate(input, deps): Promise<{ title: string; spec: VideoSpec }> {
-    const pre = await generatePreProduction(deps.gemini, input.prompt);
+    const pre = await generatePreProduction(deps.gemini, input.prompt, readFacts(input.options));
     let clip: VideoSpec["clip"];
     let mediaUnavailable = true;
     if (deps.video !== undefined && pre.shots[0] !== undefined) {
@@ -56,7 +69,8 @@ export const videoGenerator: DeliverableGenerator<VideoSpec> = {
       script: pre.script,
       shots: pre.shots,
       ...(clip !== undefined ? { clip } : {}),
-      metadata: { prompt: input.prompt, generator: "omega-video/v1", ...(mediaUnavailable ? { mediaUnavailable: true } : {}) }
+      metadata: { prompt: input.prompt, generator: "omega-video/v1", ...(mediaUnavailable ? { mediaUnavailable: true } : {}) },
+      ...pre.facts
     };
     return { title: pre.title, spec };
   },
@@ -77,28 +91,29 @@ export const videoGenerator: DeliverableGenerator<VideoSpec> = {
 };
 
 interface PreProduction {
+  readonly facts: DeliverableFacts;
   readonly title: string;
   readonly logline: string;
   readonly script: string;
   readonly shots: readonly VideoShot[];
 }
 
-async function generatePreProduction(gemini: GeminiPort, brief: string): Promise<PreProduction> {
+async function generatePreProduction(gemini: GeminiPort, brief: string, input: DeliverableFactsInput): Promise<PreProduction> {
   const request: ModelRequest = {
     agent: { id: "video-preprod", instructions: "" } as ModelRequest["agent"],
     messages: [
-      { role: "system", content: "You are a video director. For the brief, return ONLY JSON: { \"title\": string, \"logline\": string, \"script\": string (voiceover/narration), \"shots\": [{ \"description\": string, \"prompt\": string (a vivid, self-contained video-generation prompt for this shot), \"durationSeconds\": number }] (2-6) }. No prose, no code fences." },
-      { role: "user", content: `Video brief: ${brief}` }
+      { role: "system", content: "You are a video director. For the brief, return ONLY JSON: { \"title\": string, \"logline\": string, \"script\": string (voiceover/narration), \"shots\": [{ \"description\": string, \"prompt\": string (a vivid, self-contained video-generation prompt for this shot), \"durationSeconds\": number }] (2-6) }. No prose, no code fences.\n\n" + [FACTS_RULE, BUSINESS_RULE, EXAMPLE_RULE].join("\n") },
+      { role: "user", content: [`Video brief: ${brief}`, ...factsTurn(input)].join("\n") }
     ],
     tools: [],
     modalities: ["text"],
     temperature: 0.7
   };
   const response = await gemini.generate(request);
-  return normalize(extractJson(contentToText(response.content)), brief);
+  return normalize(extractJson(contentToText(response.content)), brief, input);
 }
 
-function normalize(raw: unknown, brief: string): PreProduction {
+function normalize(raw: unknown, brief: string, input: DeliverableFactsInput): PreProduction {
   const obj = isRecord(raw) ? raw : {};
   const title = typeof obj.title === "string" && obj.title.trim() ? obj.title.trim() : deriveTitle(brief);
   const logline = typeof obj.logline === "string" ? obj.logline.trim() : "";
@@ -107,7 +122,6 @@ function normalize(raw: unknown, brief: string): PreProduction {
   const rawShots = Array.isArray(obj.shots) ? obj.shots : [];
   let n = 1;
   for (const shot of rawShots) {
-    if (shots.length >= MAX_SHOTS) break; // cap the KEPT shots, so a prompt-less entry cannot use up a slot
     if (isRecord(shot) && typeof shot.prompt === "string" && shot.prompt.trim()) {
       shots.push({
         n,
@@ -119,7 +133,10 @@ function normalize(raw: unknown, brief: string): PreProduction {
     }
   }
   if (shots.length === 0) shots.push({ n: 1, description: "Establishing shot", prompt: `Cinematic establishing shot for: ${brief}` });
-  return { title, logline, script, shots };
+  const cut: string[] = [];
+  const kept = capped(shots, MAX_SHOTS, "shots", cut); // cap the KEPT shots, so a prompt-less entry cannot use up a slot
+  const facts = normalizeFacts(obj, input, cut);
+  return { title: factsTitle(title, facts), logline, script, shots: kept, facts };
 }
 
 function renderVideoHtml(spec: VideoSpec): string {
@@ -134,7 +151,7 @@ function renderVideoHtml(spec: VideoSpec): string {
 .script{white-space:pre-wrap;background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:16px;margin:20px 0;color:var(--dim)}
 .empty{border:1px dashed var(--line);border-radius:12px;padding:20px 24px;color:var(--dim)}.shot{border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin-top:14px}
 .shot .sn{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--accent);font-weight:700}.shot strong{display:block;margin:4px 0}.shot p{margin:6px 0 0;color:var(--dim)}
-</style></head><body><div class="wrap"><div class="kick">Video</div><h1>${escapeHtml(spec.title)}</h1><p class="log">${escapeHtml(spec.logline)}</p>
+</style></head><body><div class="wrap"><div class="kick">Video</div><h1>${escapeHtml(spec.title)}</h1>${notesHtml(spec)}<p class="log">${escapeHtml(spec.logline)}</p>
 ${player}${spec.script ? `<div class="script">${escapeHtml(spec.script)}</div>` : ""}<div class="shots">${shots}</div></div></body></html>`;
 }
 

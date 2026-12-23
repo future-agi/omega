@@ -15,6 +15,8 @@
  * deterministic spec ⇒ a stable `sha256` ⇒ a reproducible, verifiable deliverable.
  */
 
+import type { DeliverableFactsInput } from "../facts.js";
+
 /** Protocol/version stamp on every {@link DocSpec}. Bump on a breaking shape change. */
 export const DOC_SPEC_VERSION = "omega-doc-spec/v1" as const;
 
@@ -131,7 +133,7 @@ export interface DocSpec {
 }
 
 /** Request to generate a document. Only `prompt` is required; the rest steer genre/length/tone. */
-export interface DocGenerationInput {
+export interface DocGenerationInput extends DeliverableFactsInput {
   /** The brief. Free text — e.g. "a product requirements doc for a mobile checkout feature". */
   readonly prompt: string;
   /** Preferred document genre ("PRD", "report", "spec", "brief"). Folded into the prompt + carried to metadata. */

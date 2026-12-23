@@ -11,6 +11,7 @@
  * the slide→shape mapping + final assembly.
  */
 
+import { deliverableNotes } from "../facts.js";
 import { createZip, type ZipEntry } from "./zip.js";
 import {
   contentTypesXml,
@@ -89,7 +90,8 @@ function slideShapes(slide: DeckSlide, spec: DeckSpec, t: ResolvedPptxTheme, ind
       return join([
         accentRule(ids, th, 900000),
         textBox(ids, "Title", MX, 2300000, CW, 2000000, [para([run(slide.title, 5400, th.ink, th.headingFont, true)])], { anchor: "t" }),
-        slide.subtitle ? textBox(ids, "Subtitle", MX, 4350000, CW, 1200000, [para([run(slide.subtitle, 2400, th.muted, th.bodyFont)])]) : ""
+        slide.subtitle ? textBox(ids, "Subtitle", MX, 4350000, CW, 1200000, [para([run(slide.subtitle, 2400, th.muted, th.bodyFont)])]) : "",
+        index === 0 ? textBox(ids, "Notes", MX, 5650000, CW, 900000, deliverableNotes(spec).map((note) => para([run(note, 1200, th.muted, th.bodyFont)]))) : ""
       ]);
     case "section":
       return join([

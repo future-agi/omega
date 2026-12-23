@@ -16,6 +16,7 @@
  * deterministic given the same input (no timestamps, no randomness), so a normalized spec is stable to hash.
  */
 
+import { capped, factsTitle, normalizeFacts } from "../facts.js";
 import type {
   ResearchCitation,
   ResearchFinding,
@@ -32,6 +33,8 @@ export const MAX_SECTIONS = 24;
 export const MAX_FINDINGS_PER_SECTION = 40;
 export const MAX_CITATIONS_PER_FINDING = 16;
 export const MAX_SOURCES = 200;
+/** The title under which a report cites the source text of the request itself. */
+export const SOURCE_TEXT_TITLE = "Source text";
 /** Hard caps on free text so one pathological field cannot blow up the render/store. */
 const MAX_CLAIM_CHARS = 400;
 const MAX_DETAIL_CHARS = 4000;
@@ -97,7 +100,8 @@ export function normalizeResearchSpec(raw: unknown, options: NormalizeResearchOp
     title;
 
   // Sections come first so we can fold their sources into the consolidated list.
-  let sections = normalizeSections(obj.sections ?? obj.parts ?? obj.themes ?? obj.body);
+  const cut: string[] = [];
+  let sections = normalizeSections(obj.sections ?? obj.parts ?? obj.themes ?? obj.body, cut);
 
   // Consolidate sources: top-level (if any) first, then finding sources in document order, deduped by key.
   const sources = consolidateSources(obj.sources ?? obj.references ?? obj.citations, sections);
@@ -118,43 +122,45 @@ export function normalizeResearchSpec(raw: unknown, options: NormalizeResearchOp
   }
 
   const metadata = buildMetadata(obj.metadata, input, options.generator, question);
+  const named = normalizeFacts(obj, input, cut);
+  const facts =
+    input !== undefined && named.example !== true && sources.length === 0
+      ? { ...named, missing: [...new Set([...(named.missing ?? []), "sources"])] }
+      : named;
 
   return {
     version: RESEARCH_SPEC_VERSION,
-    title,
+    title: factsTitle(title, facts),
     question,
     summary,
     sections,
     sources,
-    ...(metadata !== undefined ? { metadata } : {})
+    ...(metadata !== undefined ? { metadata } : {}),
+    ...facts
   };
 }
 
 /** Coerce a loose list of sections into well-formed {@link ResearchSection}s, dropping empties + capping count. */
-function normalizeSections(raw: unknown): ResearchSection[] {
+function normalizeSections(raw: unknown, cut: string[]): ResearchSection[] {
   if (!Array.isArray(raw)) {
     return [];
   }
-  const sections: ResearchSection[] = [];
-  for (const entry of raw) {
-    if (sections.length >= MAX_SECTIONS) {
-      break;
-    }
-    const section = normalizeSection(entry);
-    if (section !== undefined) {
-      sections.push(section);
-    }
-  }
-  return sections;
+  const sections = raw.map((entry) => normalizeSection(entry, cut)).filter((section): section is ResearchSection => section !== undefined);
+  return capped(sections, MAX_SECTIONS, "sections", cut);
 }
 
-function normalizeSection(raw: unknown): ResearchSection | undefined {
+function normalizeSection(raw: unknown, cut: string[]): ResearchSection | undefined {
   if (!isRecord(raw)) {
     return undefined;
   }
   const heading = cap(firstNonEmpty(str(raw.heading), str(raw.title), str(raw.theme), str(raw.name)), MAX_HEADING_CHARS);
   const summary = cap(str(raw.summary ?? raw.focus ?? raw.intro ?? raw.overview), MAX_DETAIL_CHARS);
-  const findings = normalizeFindings(raw.findings ?? raw.points ?? raw.items ?? raw.claims ?? raw.bullets);
+  const findings = capped(
+    normalizeFindings(raw.findings ?? raw.points ?? raw.items ?? raw.claims ?? raw.bullets),
+    MAX_FINDINGS_PER_SECTION,
+    `findings under "${heading ?? "Findings"}"`,
+    cut
+  );
   if (heading === undefined && findings.length === 0) {
     return undefined;
   }
@@ -165,16 +171,13 @@ function normalizeSection(raw: unknown): ResearchSection | undefined {
   };
 }
 
-/** Coerce a loose list of findings into well-formed {@link ResearchFinding}s, dropping empties + capping count. */
+/** Coerce a loose list of findings into well-formed {@link ResearchFinding}s, dropping empties. */
 function normalizeFindings(raw: unknown): ResearchFinding[] {
   if (!Array.isArray(raw)) {
     return [];
   }
   const findings: ResearchFinding[] = [];
   for (const entry of raw) {
-    if (findings.length >= MAX_FINDINGS_PER_SECTION) {
-      break;
-    }
     const finding = normalizeFinding(entry);
     if (finding !== undefined) {
       findings.push(finding);

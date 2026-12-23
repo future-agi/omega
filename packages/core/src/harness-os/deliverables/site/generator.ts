@@ -17,6 +17,7 @@
 
 import type { AgentSpec, ModelRequest } from "../../../types.js";
 import type { DeliverableGenerator, GeminiPort } from "../types.js";
+import { readFacts, type DeliverableFactsInput } from "../facts.js";
 import { SiteError } from "./errors.js";
 import { normalizeSiteSpec } from "./normalize.js";
 import { siteSystemPrompt, siteUserPrompt } from "./prompt.js";
@@ -83,7 +84,7 @@ export async function generateSiteSpec(
     throw new SiteError("generation_failed", "The model did not return a JSON site object.", { sample: text.slice(0, 240) });
   }
   return normalizeSiteSpec(parsed, {
-    input: { prompt, ...(input.preset ? { preset: input.preset } : {}), ...(input.mode ? { mode: input.mode } : {}) },
+    input: { ...input, prompt },
     generator: gemini.id
   });
 }
@@ -128,7 +129,7 @@ export const siteGenerator: DeliverableGenerator<SiteSpec> = {
 /** Read the engine-specific generation hints off the loosely-typed `options` bag. */
 function readInput(options: Record<string, unknown> | undefined): Omit<SiteGenerationInput, "prompt"> {
   if (options === undefined) return {};
-  const out: { preset?: SitePalettePreset; mode?: SiteThemeMode; style?: string; pageCount?: number } = {};
+  const out: { preset?: SitePalettePreset; mode?: SiteThemeMode; style?: string; pageCount?: number } & DeliverableFactsInput = { ...readFacts(options) };
   if (isSitePalettePreset(options.preset)) out.preset = options.preset;
   if (options.mode === "dark" || options.mode === "light") out.mode = options.mode;
   if (typeof options.style === "string" && options.style.trim().length > 0) out.style = options.style.trim();

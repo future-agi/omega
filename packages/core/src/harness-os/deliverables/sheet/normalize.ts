@@ -10,6 +10,7 @@
  * is stable to hash and content-address — the provable identity.
  */
 
+import { capped, factsTitle, normalizeFacts, type DeliverableFactsInput } from "../facts.js";
 import { repairSheetFormulas } from "./repair.js";
 import type { CellValue, SheetColumn, SheetColumnType, SheetSpec, SheetSpecMetadata, SheetTab } from "./types.js";
 import { SHEET_SPEC_VERSION } from "./types.js";
@@ -28,17 +29,30 @@ const COLUMN_TYPES: ReadonlySet<SheetColumnType> = new Set([
   "formula"
 ]);
 
-/** Repair any object into a valid {@link SheetSpec}. Empty sheets are dropped; never throws. */
-export function normalizeSheetSpec(
-  input: unknown,
-  context: { input?: { prompt?: string; sheetType?: string }; generator?: string } = {}
-): SheetSpec {
+/** What {@link normalizeSheetSpec} knows next to the raw object. */
+interface NormalizeSheetContext {
+  readonly input?: { readonly prompt?: string; readonly sheetType?: string } & DeliverableFactsInput;
+  readonly generator?: string;
+}
+
+/**
+ * Repair any object into a valid {@link SheetSpec}; never throws. A sheet without columns is dropped, and so is one
+ * without rows, unless there is no data at all: then the empty columns stay, and `missing` says what is needed.
+ */
+export function normalizeSheetSpec(input: unknown, context: NormalizeSheetContext = {}): SheetSpec {
   const obj = isRecord(input) ? input : {};
   const rawSheets = Array.isArray(obj.sheets) ? obj.sheets : [];
-  const sheets = rawSheets
-    .slice(0, MAX_SHEETS)
-    .map((sheet, index) => normalizeSheet(sheet, index))
+  const cut: string[] = [];
+  const structured = capped(rawSheets, MAX_SHEETS, "sheets", cut)
+    .map((sheet, index) => normalizeSheet(sheet, index, cut))
     .filter((sheet): sheet is SheetTab => sheet !== undefined);
+  const named = normalizeFacts(obj, context.input, cut);
+  const filled = structured.filter((sheet) => sheet.rows.length > 0);
+  const sheets = named.missing !== undefined || filled.length === 0 ? structured : filled;
+  const facts =
+    filled.length === 0 && sheets.length > 0 && named.missing === undefined
+      ? { ...named, missing: sheets.map((sheet) => `the rows of "${sheet.name}"`) }
+      : named;
 
   const title = cleanString(obj.title) ?? cleanString(context.input?.prompt)?.slice(0, 80) ?? "Untitled sheet";
   const subtitle = cleanString(obj.subtitle);
@@ -46,23 +60,23 @@ export function normalizeSheetSpec(
 
   return {
     version: SHEET_SPEC_VERSION,
-    title,
+    title: factsTitle(title, facts),
     ...(subtitle !== undefined ? { subtitle } : {}),
     sheets,
-    ...(metadata !== undefined ? { metadata } : {})
+    ...(metadata !== undefined ? { metadata } : {}),
+    ...facts
   };
 }
 
-/** Normalize one tab; returns undefined when it has no usable columns+rows (so it gets dropped). */
-function normalizeSheet(input: unknown, index: number): SheetTab | undefined {
+/** Normalize one tab; returns undefined when it has no columns (so it gets dropped). */
+function normalizeSheet(input: unknown, index: number, cut: string[]): SheetTab | undefined {
   const obj = isRecord(input) ? input : {};
-  const columns = (Array.isArray(obj.columns) ? obj.columns : []).slice(0, MAX_COLUMNS).map(normalizeColumn);
+  const name = cleanString(obj.name) ?? `Sheet ${index + 1}`;
+  const rawColumns = Array.isArray(obj.columns) ? obj.columns : [];
+  const columns = capped(rawColumns, MAX_COLUMNS, `columns of the sheet "${name}"`, cut).map(normalizeColumn);
   if (columns.length === 0) return undefined;
   const rawRows = Array.isArray(obj.rows) ? obj.rows : [];
-  const rows = rawRows.slice(0, MAX_ROWS).map((row) => normalizeRow(row, columns.length));
-  if (rows.length === 0) return undefined;
-
-  const name = cleanString(obj.name) ?? `Sheet ${index + 1}`;
+  const rows = capped(rawRows, MAX_ROWS, `rows of the sheet "${name}"`, cut).map((row) => normalizeRow(row, columns.length));
   const note = cleanString(obj.note);
   const formulas = normalizeFormulas(obj.formulas);
   // Validate + repair every formula against THIS grid so no error token (`#ERR!`/`#NAME?`/…) can reach the
@@ -128,10 +142,7 @@ function normalizeFormulas(input: unknown): Record<string, string> | undefined {
   return Object.keys(out).length > 0 ? out : undefined;
 }
 
-function normalizeMetadata(
-  input: unknown,
-  context: { input?: { prompt?: string; sheetType?: string }; generator?: string }
-): SheetSpecMetadata | undefined {
+function normalizeMetadata(input: unknown, context: NormalizeSheetContext): SheetSpecMetadata | undefined {
   const obj = isRecord(input) ? input : {};
   const prompt = cleanString(obj.prompt) ?? cleanString(context.input?.prompt);
   const sheetType = cleanString(obj.sheetType) ?? cleanString(context.input?.sheetType);

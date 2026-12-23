@@ -15,6 +15,8 @@
  * so the identity of a site is a cryptographic fact about its content, provable offline.
  */
 
+import type { DeliverableFactsInput } from "../facts.js";
+
 /** Protocol/version stamp on every {@link SiteSpec}. Bump on a breaking shape change. */
 export const SITE_SPEC_VERSION = "omega-site-spec/v1" as const;
 
@@ -200,7 +202,7 @@ export interface SiteSpec {
 }
 
 /** Request to generate a site. Only `prompt` is required; the rest steer style/scale. */
-export interface SiteGenerationInput {
+export interface SiteGenerationInput extends DeliverableFactsInput {
   /** The brief. Free text — e.g. "a landing page for a weekend coffee pop-up". */
   readonly prompt: string;
   /** Preferred visual preset. */

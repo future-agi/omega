@@ -10,6 +10,7 @@
  * is stable to hash and content-address.
  */
 
+import { capped, factsTitle, normalizeFacts } from "../facts.js";
 import type {
   DeckBullet,
   DeckGenerationInput,
@@ -66,25 +67,30 @@ export function normalizeDeckSpec(raw: unknown, options: NormalizeDeckOptions = 
   const theme = resolveDeckTheme(preset, mode);
 
   const rawSlides = Array.isArray(obj.slides) ? obj.slides : [];
-  let slides = rawSlides.map((slide, index) => normalizeSlide(slide, index)).filter((s): s is DeckSlide => s !== undefined);
+  const cut: string[] = [];
+  let slides = rawSlides.map((slide, index) => normalizeSlide(slide, index, cut)).filter((s): s is DeckSlide => s !== undefined);
   slides = enforceDeckShape(slides, title, subtitle);
-  slides = clampSlides(slides);
+  slides = clampSlides(slides, cut);
   // Positional, stable ids after all shape edits so the renderer + editor share one id space.
   slides = slides.map((slide, index) => ({ ...slide, id: `s${index + 1}` }));
 
   const metadata = buildMetadata(obj.metadata, input, options.generator);
+  const facts = normalizeFacts(obj, input, cut);
+  // The cover carries its own title, and that is the one people see.
+  slides[0] = { ...slides[0]!, title: factsTitle(slides[0]!.title, facts) };
 
   return {
     version: DECK_SPEC_VERSION,
-    title,
+    title: factsTitle(title, facts),
     ...(subtitle !== undefined ? { subtitle } : {}),
     theme,
     slides,
-    ...(metadata !== undefined ? { metadata } : {})
+    ...(metadata !== undefined ? { metadata } : {}),
+    ...facts
   };
 }
 
-function normalizeSlide(raw: unknown, index: number): DeckSlide | undefined {
+function normalizeSlide(raw: unknown, index: number, cut: string[]): DeckSlide | undefined {
   if (!isRecord(raw)) {
     return undefined;
   }
@@ -94,8 +100,8 @@ function normalizeSlide(raw: unknown, index: number): DeckSlide | undefined {
     return undefined;
   }
   const sections = normalizeSections(raw.sections ?? raw.columns ?? raw.body, raw.bullets, layout);
-  const metrics = normalizeMetrics(raw.metrics ?? raw.stats ?? raw.kpis);
-  const roadmap = normalizeRoadmap(raw.roadmap ?? raw.phases ?? raw.timeline);
+  const metrics = capped(normalizeMetrics(raw.metrics ?? raw.stats ?? raw.kpis), 4, `figures on the slide "${title}"`, cut);
+  const roadmap = capped(normalizeRoadmap(raw.roadmap ?? raw.phases ?? raw.timeline), 6, `phases on the slide "${title}"`, cut);
 
   const slide: DeckSlide = {
     id: `s${index + 1}`,
@@ -211,7 +217,7 @@ function normalizeMetrics(raw: unknown): DeckMetric[] {
       metrics.push({ value, label });
     }
   }
-  return metrics.slice(0, 4);
+  return metrics;
 }
 
 function normalizeRoadmap(raw: unknown): DeckRoadmapPhase[] {
@@ -233,7 +239,7 @@ function normalizeRoadmap(raw: unknown): DeckRoadmapPhase[] {
       });
     }
   }
-  return phases.slice(0, 6);
+  return phases;
 }
 
 /** Guarantee a cover-first, closing-last deck with no empty middle content slides. */
@@ -267,7 +273,7 @@ function hasRenderableContent(slide: DeckSlide): boolean {
   return sectionBullets || (slide.metrics ?? []).length > 0 || (slide.roadmap ?? []).length > 0;
 }
 
-function clampSlides(slides: readonly DeckSlide[]): DeckSlide[] {
+function clampSlides(slides: readonly DeckSlide[], cut: string[]): DeckSlide[] {
   if (slides.length <= MAX_DECK_SLIDES) {
     // Pad up to the floor with a generic content slide only if we truly have too few (rare after shape enforce).
     if (slides.length >= MIN_DECK_SLIDES) {
@@ -289,7 +295,7 @@ function clampSlides(slides: readonly DeckSlide[]): DeckSlide[] {
   // Too many: keep the cover, the closing, and the strongest middle slides up to the cap.
   const cover = slides[0]!;
   const closing = slides[slides.length - 1]!;
-  const middle = slides.slice(1, -1).slice(0, MAX_DECK_SLIDES - 2);
+  const middle = capped(slides.slice(1, -1), MAX_DECK_SLIDES - 2, "slides", cut);
   return [cover, ...middle, closing];
 }
 

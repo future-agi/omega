@@ -13,6 +13,8 @@
  * Vertex Gemini `ModelProvider`), consumed directly by `./spec.ts` and `./generator.ts`.
  */
 
+import type { DeliverableFactsInput } from "../facts.js";
+
 /** Protocol/version stamp on every {@link VizSpec}. Bump on a breaking shape change. */
 export const VIZ_SPEC_VERSION = "omega-viz-spec/v1" as const;
 
@@ -108,7 +110,7 @@ export interface VizSpec {
 }
 
 /** Request to generate a dashboard. Only `prompt` is required; the rest steer count/style/mode. */
-export interface VizGenerationInput {
+export interface VizGenerationInput extends DeliverableFactsInput {
   /** The topic / brief — e.g. "a startup's 2025 revenue by quarter and by segment". */
   readonly prompt: string;
   /** Preferred default light/dark mode for the rendered dashboard. */

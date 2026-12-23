@@ -5,12 +5,26 @@
 // provider wired, the concept + prompts still generate and render, marked `imagesUnavailable` — never a fake.
 
 import type { ModelRequest, ContentPart } from "../../../types.js";
+import {
+  BUSINESS_RULE,
+  EXAMPLE_RULE,
+  FACTS_RULE,
+  factsTitle,
+  factsTurn,
+  normalizeFacts,
+  capped,
+  notesHtml,
+  readFacts,
+  type DeliverableFacts,
+  type DeliverableFactsInput
+} from "../facts.js";
 import type { DeliverableGenerator, GeminiPort, ImagePort } from "../types.js";
 import { DeliverableError } from "../errors.js";
 import { DESIGN_SPEC_VERSION, type DesignImage, type DesignSpec, type DesignSwatch } from "./types.js";
 
 /** The bounded concept the model returns: enough to drive Imagen + a gallery, never unbounded. */
 interface DesignConcept {
+  readonly facts: DeliverableFacts;
   readonly title: string;
   readonly concept: string;
   readonly palette: readonly DesignSwatch[];
@@ -23,7 +37,7 @@ export const designGenerator: DeliverableGenerator<DesignSpec> = {
   kind: "design",
 
   async generate(input, deps): Promise<{ title: string; spec: DesignSpec }> {
-    const concept = await generateConcept(deps.gemini, input.prompt);
+    const concept = await generateConcept(deps.gemini, input.prompt, readFacts(input.options));
     const images: DesignImage[] = [];
     let imagesUnavailable = false;
 
@@ -67,7 +81,8 @@ export const designGenerator: DeliverableGenerator<DesignSpec> = {
         prompt: input.prompt,
         generator: "omega-design/v1",
         ...(imagesUnavailable ? { imagesUnavailable: true } : {})
-      }
+      },
+      ...concept.facts
     };
     return { title: concept.title, spec };
   },
@@ -94,19 +109,19 @@ export const designGenerator: DeliverableGenerator<DesignSpec> = {
 
 // --- concept generation (Gemini) ---
 
-async function generateConcept(gemini: GeminiPort, brief: string): Promise<DesignConcept> {
+async function generateConcept(gemini: GeminiPort, brief: string, input: DeliverableFactsInput): Promise<DesignConcept> {
   const request: ModelRequest = {
     agent: { id: "design-concept", instructions: "" } as ModelRequest["agent"],
     messages: [
       { role: "system", content: conceptSystemPrompt() },
-      { role: "user", content: `Design brief: ${brief}` }
+      { role: "user", content: [`Design brief: ${brief}`, ...factsTurn(input)].join("\n") }
     ],
     tools: [],
     modalities: ["text"],
     temperature: 0.7
   };
   const response = await gemini.generate(request);
-  return normalizeConcept(extractJson(contentToText(response.content)), brief);
+  return normalizeConcept(extractJson(contentToText(response.content)), brief, input);
 }
 
 function conceptSystemPrompt(): string {
@@ -115,11 +130,15 @@ function conceptSystemPrompt(): string {
     "object (no prose, no code fences) of this exact shape:",
     '{ "title": string, "concept": string (2-4 sentences of rationale), "palette": [{ "name": string, "hex": "#rrggbb" }] (3-6),',
     '  "assets": [{ "prompt": string (a rich, concrete image-generation prompt for THIS asset), "caption": string, "aspectRatio": "1:1"|"16:9"|"9:16"|"4:3"|"3:4" }] (1-4) }',
-    "Each asset prompt must be self-contained and vivid (subject, style, composition, lighting, palette). Keep it tasteful and brand-safe."
+    "Each asset prompt must be self-contained and vivid (subject, style, composition, lighting, palette). Keep it tasteful and brand-safe.",
+    "",
+    FACTS_RULE,
+    BUSINESS_RULE,
+    EXAMPLE_RULE
   ].join("\n");
 }
 
-function normalizeConcept(raw: unknown, brief: string): DesignConcept {
+function normalizeConcept(raw: unknown, brief: string, input: DeliverableFactsInput): DesignConcept {
   const obj = isRecord(raw) ? raw : {};
   const title = typeof obj.title === "string" && obj.title.trim().length > 0 ? obj.title.trim() : deriveTitle(brief);
   const concept = typeof obj.concept === "string" ? obj.concept.trim() : "";
@@ -132,8 +151,9 @@ function normalizeConcept(raw: unknown, brief: string): DesignConcept {
     }
   }
   const assets: { prompt: string; caption?: string; aspectRatio?: string }[] = [];
+  const cut: string[] = [];
   const rawAssets = Array.isArray(obj.assets) ? obj.assets : [];
-  for (const asset of rawAssets.slice(0, MAX_ASSETS)) {
+  for (const asset of capped(rawAssets, MAX_ASSETS, "pictures", cut)) {
     if (isRecord(asset) && typeof asset.prompt === "string" && asset.prompt.trim().length > 0) {
       assets.push({
         prompt: asset.prompt.trim(),
@@ -146,7 +166,8 @@ function normalizeConcept(raw: unknown, brief: string): DesignConcept {
   if (assets.length === 0) {
     assets.push({ prompt: `A polished, professional visual for: ${brief}. Clean composition, tasteful palette, high detail.`, aspectRatio: "1:1" });
   }
-  return { title, concept, palette, assets };
+  const facts = normalizeFacts(obj, input, cut);
+  return { title: factsTitle(title, facts), concept, palette, assets, facts };
 }
 
 // --- render ---
@@ -177,7 +198,7 @@ h1{font-size:34px;margin:6px 0 10px}.concept{color:var(--dim);max-width:60ch}.pa
 .asset{margin:0;border:1px solid var(--line);border-radius:14px;overflow:hidden;background:#fff}.asset img{display:block;width:100%;height:auto}
 figcaption{padding:10px 12px;font-size:13px;color:var(--dim)}.empty{border:1px dashed var(--line);border-radius:12px;padding:20px 24px;color:var(--dim);margin-top:24px}
 .prompts{display:grid;gap:14px;margin-top:18px}.prompt{border:1px solid var(--line);border-radius:12px;padding:14px 16px}.prompt .pn{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--accent);font-weight:700}.prompt strong{display:block;margin:4px 0}.prompt p{margin:6px 0 0;color:var(--dim)}
-</style></head><body><div class="wrap"><div class="kick">Design</div><h1>${escapeHtml(spec.title)}</h1>
+</style></head><body><div class="wrap"><div class="kick">Design</div><h1>${escapeHtml(spec.title)}</h1>${notesHtml(spec)}
 <p class="concept">${escapeHtml(spec.concept)}</p>${swatches ? `<div class="pal">${swatches}</div>` : ""}
 <div class="grid">${gallery}</div></div></body></html>`;
 }
