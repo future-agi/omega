@@ -50,7 +50,7 @@
       "packages/cli/src/chat/skill-files.ts:312-353": [{ "text": "/** A project SKILL.md that directory trust withholds: named by its folder and path; the file is not opened. */", "sha": "ed2019755f2b" }],
       "packages/cli/src/chat/subagents.ts:32-115": [{ "text": "export const CHAT_SUBAGENTS: readonly ChatSubAgentDescriptor[] = [", "sha": "7088d127a566" }],
       "packages/cli/src/chat/subagents.ts:80-82": [{ "text": "const named = descriptor.toolNames === undefined ? tools : tools.filter((tool) => descriptor.toolNames!.includes(tool.name));", "sha": "0cc112de5e0d" }],
-      "packages/cli/src/chat/tui/App.tsx:4250-4281": [{ "text": "modelRegistry: (argv) => { modelRegistrySlash.start(argv, line); }, mcpAdd: (argv) => {", "sha": "25b9bacee342" }],
+      "packages/cli/src/chat/tui/App.tsx:4256-4287": [{ "text": "modelRegistry: (argv) => { modelRegistrySlash.start(argv, line); }, mcpAdd: (argv) => {", "sha": "25b9bacee342" }],
       "packages/cli/src/chat/tui/live-controller.ts:6045": [{ "text": "// Esc/Ctrl-C on the foreground turn must abort a delegated society run too (all member lanes),", "sha": "a9666b0a9d6c" }],
       "packages/cli/src/chat/tui/live-controller.ts:6051-6053": [{ "text": "// or idle delegate call — the exact lanes an operator most needs described.", "sha": "660b7dc72033" }],
       "packages/cli/src/chat/tui/live-controller.ts:6054": [{ "text": "provider: startupProvider, workspaceRoot: options.workspaceRoot,", "sha": "68d7fae62910" }],

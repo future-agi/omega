@@ -230,7 +230,7 @@ import {
   tuiSteerOf,
   type TuiSteerController,
 } from "../steer-delivery.js";
-import { collapsePaste, expandPastePlaceholders, type CollapsedPaste } from "./paste-collapse.js";
+import { collapsePaste, expandPastePlaceholders, pastesIn, samePastes, type CollapsedPaste } from "./paste-collapse.js";
 import { deliverClipboardText } from "../clipboard-delivery.js";
 import { useLiveState } from "./live-state.js";
 import {
@@ -739,12 +739,24 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   // double-Esc immediately after submit). Keep the current value in a ref too so recall does not
   // depend on render timing under a busy event loop.
   const historyRef = useRef<readonly string[]>(history);
-  const recordInputHistory = (entry: string): void => {
+  // The payloads behind the paste tokens of `history[index]`, for lines THIS session remembered in token form (see
+  // `rememberInputLine`). ↑/⌃R/double-Esc give back the short token, so the payload must come back with it or "sent in
+  // full" would be a lie on the second send. By position, not by text: two lines can read the same and hold other pastes.
+  const historyPastesRef = useRef(new Map<number, readonly CollapsedPaste[]>());
+  const historyPastes = useCallback((index: number) => historyPastesRef.current.get(index) ?? [], []);
+  const recordInputHistory = (entry: string, pastes: readonly CollapsedPaste[] = []): void => {
     const current = historyRef.current;
-    if (current[current.length - 1] === entry) {
+    if (current[current.length - 1] === entry && samePastes(historyPastes(current.length - 1), pastes)) {
       return;
     }
     const next = [...current, entry];
+    if (pastes.length > 0) historyPastesRef.current.set(current.length, pastes);
+    // Beyond the limit an old line keeps its paste as plain text, never a token with nothing behind it.
+    for (const [index, held] of historyPastesRef.current) {
+      if (historyPastesRef.current.size <= RECALLED_PASTE_LINES_MAX) break;
+      next[index] = expandPastePlaceholders(next[index] ?? "", held).text;
+      historyPastesRef.current.delete(index);
+    }
     historyRef.current = next;
     setHistory(next);
   };
@@ -763,10 +775,6 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   // W1-13 — payloads behind the composer's atomic `[pasted N lines — sent in full]` tokens, in
   // paste order (capped — a draft can't reasonably hold more). Swapped back in at submit; cleared
   // with the draft (submit always empties the composer, so leftover entries are dead either way).
-  // The payloads behind the tokens of lines THIS session remembered in token form (see
-  // `rememberInputLine`), keyed by the exact line. ↑/⌃R/double-Esc give back the short token, so the
-  // payload must come back with it or "sent in full" would be a lie on the second send.
-  const recalledPastesRef = useRef(new Map<string, readonly CollapsedPaste[]>());
   /**
    * Remember one line in the ↑ history and the durable store, and return what it stands for with every
    * paste token expanded. In THIS session the line is remembered as it was on screen: a big paste
@@ -779,15 +787,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     const expansion = expandPastePlaceholders(line, ledger);
     const full = expansion.text;
     if (expansion.expanded > 0) {
-      const recalled = recalledPastesRef.current;
-      recalled.delete(line);
-      recalled.set(line, ledger.filter((entry) => line.includes(entry.placeholder)));
-      while (recalled.size > RECALLED_PASTE_LINES_MAX) {
-        const oldest = recalled.keys().next().value;
-        if (oldest === undefined) { break; }
-        recalled.delete(oldest);
-      }
-      recordInputHistory(line);
+      recordInputHistory(line, pastesIn(line, ledger));
     } else {
       recordInputHistory(full);
     }
@@ -799,14 +799,19 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     if (draft.trim().length > 0) rememberInputLine(draft);
     composerDraft.clear();
   };
-  /** A recalled line's paste payloads go back in the ledger, so its tokens expand when it is sent. */
-  const restoreRecalledPastes = (line: string): void => {
-    const entries = recalledPastesRef.current.get(line);
-    if (entries === undefined || entries.length === 0) { return; }
-    composerDraft.setPastes([
-      ...composerDraft.pastes().filter((entry) => !entries.includes(entry)),
-      ...entries
-    ].slice(-PASTE_LEDGER_MAX));
+  /**
+   * A recalled line's paste payloads go back in the ledger, so its tokens expand when it is sent. `later`: how many
+   * lines that read the same were sent after it.
+   */
+  const restoreRecalledPastes = (line: string, later = 0): void => {
+    const lines = historyRef.current.flatMap((entry, index) => (entry === line ? [index] : []));
+    composerDraft.setPastes(historyPastes(lines.at(-1 - later) ?? -1));
+  };
+  const addPaste = (paste: CollapsedPaste): void => {
+    const draft = liveInput();
+    const pastes = [...composerDraft.pastes(), paste];
+    // Entries whose token left the draft go first; what the draft shows always keeps its payload.
+    composerDraft.setPastes(pastes.filter((entry, index) => index >= pastes.length - PASTE_LEDGER_MAX || draft.includes(entry.placeholder)));
   };
   // W2-06 — a probed `/mcp add` success leaves a one-shot "bridge now? [Y/n/select]" offer; the
   // NEXT submitted line answers it (any non-answer input dismisses it and routes normally).
@@ -1495,6 +1500,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         return;
       }
       setMessageDraft(trimmed);
+      restoreRecalledPastes(trimmed);
       setInput(trimmed);
     });
   };
@@ -2411,7 +2417,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       }
       const collapsed = collapsePaste(text, liveInput());
       if (collapsed !== undefined) {
-        composerDraft.setPastes([...composerDraft.pastes(), collapsed].slice(-PASTE_LEDGER_MAX));
+        addPaste(collapsed);
       }
       composerDraft.edit(`${draft}${lead}${collapsed?.placeholder ?? text}`);
       dispatch({ type: "system", text: `✓ clipboard pasted into the prompt (${text.length} chars) — edit it, then ⏎ to send` });
@@ -4510,8 +4516,8 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   submitRef.current = submit;
   const submitQuestionRef = useRef(submitSlashAnswer);
   submitQuestionRef.current = submitSlashAnswer;
-  const restorePastesRef = useRef(restoreRecalledPastes);
-  restorePastesRef.current = restoreRecalledPastes;
+  const addPasteRef = useRef(addPaste);
+  addPasteRef.current = addPaste;
   const slashQuestionIdRef = useRef(slashQuestion?.id);
   slashQuestionIdRef.current = slashQuestion?.id;
 
@@ -4522,9 +4528,8 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       setSlashAnswer({ ...live, draft: next });
     } else {
       composerDraft.edit(next);
-      restorePastesRef.current(liveInput());
     }
-  }, [composerDraft, liveInput]);
+  }, [composerDraft]);
   const stableComposerSubmit = useCallback((text: string, options?: ComposerSubmitOptions) => {
     submitRef.current(text, options);
   }, []);
@@ -4541,9 +4546,9 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   const stableQuickHelp = useCallback(() => setQuickHelpOpen(true), []);
   const stablePasteCollapsed = useCallback((paste: CollapsedPaste) => {
     if (liveSlashAnswer() === undefined) {
-      composerDraft.setPastes([...composerDraft.pastes(), paste].slice(-PASTE_LEDGER_MAX));
+      addPasteRef.current(paste);
     }
-  }, [composerDraft]);
+  }, []);
   const historySearchBinding = useMemo(() => resolvedKeymap.get("history-search"), [resolvedKeymap]);
   const clipboardBinding = useMemo(() => resolvedKeymap.get("clipboard-paste"), [resolvedKeymap]);
 
@@ -5715,7 +5720,8 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
             ...(messageDraft !== undefined ? { messageDraft } : {}),
             ...(controller.listPathEntries !== undefined ? { listPathEntries: controller.listPathEntries } : {}),
             onQuickHelp: stableQuickHelp,
-            onPasteCollapsed: stablePasteCollapsed
+            onPasteCollapsed: stablePasteCollapsed, onPastesRestored: composerDraft.setPastes, historyPastes,
+            pasteLedger: composerDraft.pastes
           } : {})}
           readClipboard={readClipboard}
           slashArgChoiceOverrides={modelAwareSlashArgChoices(state.status)}

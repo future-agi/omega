@@ -59,8 +59,10 @@ import {
 } from "../../input-completion.js";
 import {
   collapsePaste,
+  pastesIn,
   placeholderSpanAfter,
   placeholderSpanBefore,
+  renumberPastes,
   splitPastePlaceholders,
   type CollapsedPaste
 } from "../paste-collapse.js";
@@ -473,6 +475,12 @@ export interface ComposerProps extends WithTheme {
    * insert verbatim (no ledger to keep the token's promise true).
    */
   readonly onPasteCollapsed?: (paste: CollapsedPaste) => void;
+  /** The payloads behind the paste tokens of the draft. */
+  readonly pasteLedger?: () => readonly CollapsedPaste[];
+  /** The draft now shows text from elsewhere (history, undo): these are the pastes behind its tokens. */
+  readonly onPastesRestored?: (pastes: readonly CollapsedPaste[]) => void;
+  /** The pastes behind the tokens of `history[index]`. */
+  readonly historyPastes?: (index: number) => readonly CollapsedPaste[];
   /**
    * W2-13 — a bare `?` typed into an EMPTY composer pops the state-aware quick-help sheet. Only an
    * empty buffer triggers it (a `?` mid-text is left untouched); absent ⇒ `?` types verbatim.
@@ -991,6 +999,9 @@ export const Composer = memo(function Composer({
   historySearchBinding = DEFAULT_SEARCH_BINDING,
   clipboardBinding = DEFAULT_CLIPBOARD_BINDING,
   onPasteCollapsed,
+  pasteLedger,
+  onPastesRestored,
+  historyPastes,
   onQuickHelp,
   onEscapeConsumed,
   messageDraft,
@@ -1102,6 +1113,17 @@ export const Composer = memo(function Composer({
   // Set true right before an undo/redo restore so `emitChange` doesn't re-record that restore as a
   // brand-new edit (which would clobber the redo branch and make undo/redo un-cyclable).
   const suppressRecord = useRef(false);
+  // A token reads the same for two pastes of one size, so text that leaves the box and comes back (undo, a cut,
+  // a trip through history) brings its own payloads. `shownPastes` are those of the draft as it is now.
+  const shownPastes = useRef<readonly CollapsedPaste[]>([]);
+  const parkedPastes = useRef<readonly CollapsedPaste[]>([]);
+  const killedPastes = useRef<readonly CollapsedPaste[]>([]);
+  const livePastes = (): readonly CollapsedPaste[] => pasteLedger?.() ?? [];
+  const insertAgain = (text: string, pastes: readonly CollapsedPaste[], draft: string): string => {
+    const again = renumberPastes(text, pastes, draft);
+    for (const paste of again.pastes) { onPasteCollapsed?.(paste); }
+    return again.text;
+  };
   const emitChange = (next: string): void => {
     // W4-06 — snapshot the state BEFORE every value change so `⌃Z` can walk back through it. This is
     // the single choke point every edit path (reducer, clipboard, menus, vim, yank) flows through.
@@ -1112,7 +1134,8 @@ export const Composer = memo(function Composer({
     } else {
       editHistory.current = record(editHistory.current, {
         value: draftRef.current.value,
-        cursor: draftRef.current.cursor
+        cursor: draftRef.current.cursor,
+        pastes: shownPastes.current
       });
     }
     // T1 — commit to the ref BEFORE handing the value up. The next keystroke may arrive before React
@@ -1123,6 +1146,7 @@ export const Composer = memo(function Composer({
     draftRef.current = { ...draftRef.current, value: next, draft: undefined };
     emittedRef.current = [...emittedRef.current, next].slice(-EMITTED_MEMORY);
     onChange(next);
+    shownPastes.current = livePastes();
   };
   // The parent wrote the draft: adopt it. W5-01 — an externally written draft also ends any
   // parking: the line no longer belongs to the sentence the user was writing before they reached
@@ -1135,8 +1159,9 @@ export const Composer = memo(function Composer({
   const adoptExternalDraft = (next: string): void => {
     const replaced = draftRef.current;
     if (replaced.value.length > 0 && replaced.value !== next) {
-      editHistory.current = record(editHistory.current, { value: replaced.value, cursor: replaced.cursor });
+      editHistory.current = record(editHistory.current, { value: replaced.value, cursor: replaced.cursor, pastes: shownPastes.current });
     }
+    shownPastes.current = livePastes();
     draftRef.current = { ...draftRef.current, value: next, draft: undefined };
     emittedRef.current = [];
     setCursor(next.length);
@@ -1399,6 +1424,7 @@ export const Composer = memo(function Composer({
       else if (action.kind === "cancel") { setHistorySearch(undefined); }
       else if (action.kind === "accept") {
         setHistorySearch(undefined);
+        if (action.index !== undefined) { onPastesRestored?.(historyPastes?.(action.index) ?? []); }
         emitChange(action.value);
         setCursor(action.value.length);
       }
@@ -1432,8 +1458,9 @@ export const Composer = memo(function Composer({
     // and a yanked paste-collapse token stays atomic — its exact token substring re-matches the W1-13
     // span/render helpers, so the cursor still steps over it as one unit.
     if (key.ctrl && input === "y") {
-      const yanked = yankLatest(killRing.current);
-      if (yanked !== undefined && yanked.length > 0) {
+      const cut = yankLatest(killRing.current);
+      if (cut !== undefined && cut.length > 0) {
+        const yanked = insertAgain(cut, killedPastes.current, value);
         const next = value.slice(0, curCursor) + yanked + value.slice(curCursor);
         emitChange(next); // records the pre-yank state → ⌃Z removes the yank in one atomic step
         setCursor(curCursor + yanked.length);
@@ -1447,11 +1474,12 @@ export const Composer = memo(function Composer({
     const isRedo = input === "\x1f" || (key.ctrl && !key.meta && (input === "_" || input === "/" || (key.shift && input === "-")));
     if (isUndo || isRedo) {
       const step = isUndo
-        ? undo(editHistory.current, { value, cursor: curCursor })
-        : redo(editHistory.current, { value, cursor: curCursor });
+        ? undo(editHistory.current, { value, cursor: curCursor, pastes: livePastes() })
+        : redo(editHistory.current, { value, cursor: curCursor, pastes: livePastes() });
       if (step !== undefined) {
         editHistory.current = step.history;
         suppressRecord.current = true;
+        onPastesRestored?.(step.snapshot.pastes ?? []);
         emitChange(step.snapshot.value);
         setCursor(step.snapshot.cursor);
       }
@@ -1783,6 +1811,16 @@ export const Composer = memo(function Composer({
     // W4-06 — a ⌃K/⌃U/⌃W cut lands on the kill ring so ⌃Y can yank it back (the ring survives submit).
     if (result.killed !== undefined) {
       killRing.current = kill(killRing.current, result.killed);
+      if (result.killed.length > 0) { killedPastes.current = pastesIn(result.killed, livePastes()); }
+    }
+    // Only a move through history brings back the pastes of an earlier line; typing the same words does not.
+    if (result.historyIndex !== historyIndex) {
+      if (historyIndex === 0) { parkedPastes.current = livePastes(); }
+      if (result.historyIndex > 0) {
+        onPastesRestored?.(historyPastes?.(history.length - result.historyIndex) ?? []);
+      } else if (key.downArrow) {
+        onPastesRestored?.(parkedPastes.current);
+      }
     }
     if (result.historyIndex !== historyIndex) {
       setHistoryIndex(result.historyIndex);
