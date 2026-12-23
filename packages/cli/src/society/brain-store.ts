@@ -308,8 +308,8 @@ export function createFileBrain(dir: string, shared: boolean, embedder?: BatchMe
                 metadata: {
                   goal: c.goal,
                   verification: c.executionVerified ? "executed" : "self-assessed",
-                  source: c.provenance.source,
-                  ...(c.provenance.sessionId !== undefined ? { sessionId: c.provenance.sessionId } : {}), ...(ownField(c.provenance, "memoryId") !== undefined ? { memoryId: ownField(c.provenance, "memoryId")! } : {}),
+                  source: provenance.source,
+                  ...(ownField(provenance, "sessionId") !== undefined ? { sessionId: ownField(provenance, "sessionId")! } : {}), ...(ownField(provenance, "memoryId") !== undefined ? { memoryId: ownField(provenance, "memoryId")! } : {}),
                 },
               });
               // Each string is masked, never the serialized text: a rule that ate a quote's escape would corrupt the file.
@@ -335,7 +335,7 @@ export function createFileBrain(dir: string, shared: boolean, embedder?: BatchMe
                 inputHash: inputHashOf(c.goal),
                 output: snapshotForBrain(c.artifact), // masked by the store (redactValues), which marks the record sanitized when it changes
                 certificateKind: "execute",
-                evidence: c.provenance.source,
+                evidence: provenance.source,
               } as const; assertHeldSecretAdmission(); mem.saveVerified(entry);
               return true;
             }),

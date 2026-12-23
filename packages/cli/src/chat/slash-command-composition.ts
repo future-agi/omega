@@ -1216,7 +1216,7 @@ export function createChatSlashComposition(
     sessionId: input.sessionId,
     projectId: input.projectId,
     ...(input.userId !== undefined ? { userId: input.userId } : {}),
-    workspaceRoot: input.workspaceRoot, args: input.args, recordedRuns: () => { const status = input.trajectDb?.getStatus(); return status === undefined ? undefined : { storePath: status.storePath, ...(status.connected && status.url !== undefined ? { url: status.url } : {}) }; },
+    workspaceRoot: input.workspaceRoot, args: input.args, recordedRuns: () => { const status = input.trajectDb?.getStatus(); const url = status?.connected === true ? ownField(status, "url") : undefined; return status === undefined ? undefined : { storePath: status.storePath, ...(url !== undefined ? { url } : {}) }; },
     sessionRecordId: input.sessionRecord.id,
     history: input.history,
     getChatUsageAccounting: input.getChatUsageAccounting,

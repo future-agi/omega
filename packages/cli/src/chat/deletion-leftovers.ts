@@ -2,6 +2,7 @@
 import { readdirSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
+import { ownField } from "../own-fields.js";
 import { defaultTrajectDbStorePath } from "./trajectdb-bridge.js";
 
 export interface DeletionLeftoversInput {
@@ -17,10 +18,11 @@ export interface DeletionLeftoversInput {
 /** Each kind that is there, in words, with its place. Empty when there is none. */
 export function deletionLeftovers(input: DeletionLeftoversInput): readonly string[] {
   const { workspaceRoot, env } = input;
-  const runs = [input.runs?.storePath ?? defaultTrajectDbStorePath(env, input.userId)]
+  const url = input.runs === undefined ? undefined : ownField(input.runs, "url");
+  const runs = [input.runs?.storePath ?? defaultTrajectDbStorePath(env, ownField(input, "userId"))]
     .filter(hasText)
     .map(shownPath);
-  if (input.runs?.url !== undefined) runs.push(input.runs.url);
+  if (url !== undefined) runs.push(url);
   return [
     ...(runs.length > 0
       ? [`recorded runs, prompts included (/trajectdb, ${runs.join(", ")})`]

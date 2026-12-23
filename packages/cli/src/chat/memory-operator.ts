@@ -226,9 +226,10 @@ export async function planForgetTargets(
 /** Memories of ingested documents that match a `/forget` query. `/forget` erases remembered facts only, so its answer names these. */
 export async function matchingDocumentMemories(store: MemoryStore, query: string, ctx: MemoryProjectScope): Promise<readonly MemoryRecord[]> {
   if (query.trim().length === 0) return [];
+  const userId = ownField(ctx, "userId");
   return (await store.list())
-    .filter((record) => record.workspaceId === ctx.projectId && (record.scope !== "user" || (ctx.userId !== undefined && record.ownerId === ctx.userId)))
-    .filter((record) => isDocumentMemory(record) && !hasOtherOwner(record, ctx.userId) && recordMatchesRecallQuery(record, query));
+    .filter((record) => ownField(record, "workspaceId") === ctx.projectId && (record.scope !== "user" || (userId !== undefined && ownField(record, "ownerId") === userId)))
+    .filter((record) => isDocumentMemory(record) && !hasOtherOwner(record, userId) && recordMatchesRecallQuery(record, query));
 }
 
 function isDocumentMemory(record: MemoryRecord): boolean {
@@ -441,7 +442,7 @@ export async function findForgetTargets(
       });
       const matched = hits
         .map((hit) => hit.record)
-        .filter((record) => isUserFactRecord(record) && recordBelongsToProject(record, ctx) && !hasOtherOwner(record, ctx.userId) && recordMatchesRecallQuery(record, needle))
+        .filter((record) => isUserFactRecord(record) && recordBelongsToProject(record, ctx) && !hasOtherOwner(record, ownField(ctx, "userId")) && recordMatchesRecallQuery(record, needle))
         .slice(0, FORGET_MAX_MATCHES);
       if (matched.length > 0) {
         return matched;
@@ -451,7 +452,7 @@ export async function findForgetTargets(
     }
   }
   return (await listProjectMemoryRecords(store, ctx))
-    .filter((record) => isUserFactRecord(record) && !hasOtherOwner(record, ctx.userId) && recordMatchesRecallQuery(record, needle))
+    .filter((record) => isUserFactRecord(record) && !hasOtherOwner(record, ownField(ctx, "userId")) && recordMatchesRecallQuery(record, needle))
     .slice(0, FORGET_MAX_MATCHES);
 }
 

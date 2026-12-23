@@ -48,25 +48,26 @@ export function projectMemoriesOf(
   stored: readonly MemoryRecord[],
   person: MemoryPerson,
 ): ProjectMemories {
+  const userId = ownField(person, "userId");
   const shared = new Map<string, number>();
   const keep = (word: string) => void shared.set(word, (shared.get(word) ?? 0) + 1);
   let ownerless = 0;
   const own = stored.filter((record) => {
     const workspaceId = ownField(record, "workspaceId");
-    const other = hasOtherOwner(record, person.userId);
+    const other = hasOtherOwner(record, userId);
     switch (ownField(record, "scope")) {
       case "workspace":
         if (workspaceId !== person.projectId) return false;
         if (other) keep("workspace");
         if (other) return false;
-        if (person.userId === undefined || isOwnFact(record, person)) return true;
+        if (userId === undefined || isOwnFact(record, person)) return true;
         ownerless += 1;
         return false;
       case "user":
         return (
           workspaceId === person.projectId &&
-          person.userId !== undefined &&
-          ownField(record, "ownerId") === person.userId
+          userId !== undefined &&
+          ownField(record, "ownerId") === userId
         );
       case "session":
         if (workspaceId !== person.projectId || other) return false;
@@ -90,7 +91,7 @@ function isOwnTurn(record: MemoryRecord, person: MemoryPerson): boolean {
   if (person.openSessions.has(sessionId)) return false;
   if (typeof ownField(record, "ownerId") === "string" || person.ownSessions.has(sessionId))
     return true;
-  return person.userId === undefined && !person.otherSessions.has(sessionId);
+  return ownField(person, "userId") === undefined && !person.otherSessions.has(sessionId);
 }
 
 /** Whether a chat that names no user would delete this turn with no owner. */
@@ -103,7 +104,7 @@ function isUnnamedTurn(record: MemoryRecord, person: MemoryPerson): boolean {
 /** A workspace fact a named person owns, or that names one of the person's chats. */
 function isOwnFact(record: MemoryRecord, person: MemoryPerson): boolean {
   return (
-    ownField(record, "ownerId") === person.userId ||
+    ownField(record, "ownerId") === ownField(person, "userId") ||
     person.ownSessions.has(ownField(record, "sessionId") ?? "")
   );
 }

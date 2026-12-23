@@ -53,7 +53,7 @@ import {
 import { eraseMediaFiles, type ErasedMediaFile } from "./memory-erase-media.js"; import type { ChatFilesPlace, ForgottenFiles } from "./chat/forget-original-files.js"; import type { MemoryStore } from "@omega/core";
 import { MEMORY_ERASE_USAGE } from "./memory-erase-usage.js";
 import { maskEchoedValue } from "./environment-variable-name.js";
-import { parseStrictFlags, refuseStrictFlags, type StrictFlagTable } from "./strict-flags.js";
+import { parseStrictFlags, refuseStrictFlags, type StrictFlagTable } from "./strict-flags.js"; import { ownField } from "./own-fields.js";
 
 interface MemoryEraseIo {
   readonly stdout: { write(chunk: string): unknown };
@@ -381,7 +381,7 @@ function heldTextSignature(first: Awaited<ReturnType<typeof verifiablyDeleteMemo
 
 /** Whether `other` is in the very scope of `target`: the operation-log entries a verify of `target` reads. */
 function sameScope(other: MemoryRecord, target: MemoryRecord): boolean {
-  return (["scope", "orgId", "ownerId", "agentId", "workspaceId", "sessionId"] as const).every((field) => other[field] === target[field]);
+  return (["scope", "orgId", "ownerId", "agentId", "workspaceId", "sessionId"] as const).every((field) => ownField(other, field) === ownField(target, field));
 }
 
 /** Whether `other` shares the workspace or the owner of `target`. */

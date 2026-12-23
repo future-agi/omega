@@ -328,7 +328,7 @@ export async function verifiablyDeleteMemory(
   const remoteFailureDetails: string[] = [];
   if (remoteMirrors.length > 0) {
     const targetTenantId =
-      target?.orgId ?? target?.workspaceId ?? target?.ownerId ?? target?.agentId;
+      target === undefined ? undefined : ownField(target, "orgId") ?? ownField(target, "workspaceId") ?? ownField(target, "ownerId") ?? ownField(target, "agentId");
     const targetContentSample =
       target !== undefined ? contentString(target.content) : undefined;
     const hadEpisodeMeta =
