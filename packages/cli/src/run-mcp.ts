@@ -526,7 +526,8 @@ export function createRunMcpApprovalHandler(options: {
     approval: ToolApprovalRequest,
     context: RuntimeContext,
     requiredRequestId?: string,
-    admits: (grant: PermissionGrantRecord) => boolean = given
+    admits: (grant: PermissionGrantRecord) => boolean = given,
+    refused?: (grant: PermissionGrantRecord) => void
   ): Promise<ToolApprovalDecision | undefined> => {
     const userId = Object.hasOwn(context, "userId") ? context.userId : undefined;
     const workspaceId = Object.hasOwn(context, "workspaceId") ? context.workspaceId : undefined;
@@ -538,10 +539,12 @@ export function createRunMcpApprovalHandler(options: {
       ...(workspaceId !== undefined ? { workspaceId } : {}),
       reason: "Consumed by omega run CLI approval.",
       match: (grant, reqRecord) => {
-        if (!admits(grant)) return false;
-        if (requiredRequestId !== undefined) return grant.requestId === requiredRequestId;
         const metadata = reqRecord !== undefined && Object.hasOwn(reqRecord, "metadata") ? reqRecord.metadata : undefined;
-        return metadata !== undefined && Object.hasOwn(metadata, "omegaRunMcpReview") && metadata.omegaRunMcpReview === true;
+        const covers = requiredRequestId !== undefined
+          ? grant.requestId === requiredRequestId
+          : metadata !== undefined && Object.hasOwn(metadata, "omegaRunMcpReview") && metadata.omegaRunMcpReview === true;
+        if (covers && !admits(grant)) refused?.(grant);
+        return covers && admits(grant);
       }
     });
     if (consumed === undefined) return undefined;
@@ -569,7 +572,8 @@ export function createRunMcpApprovalHandler(options: {
       if (consumedActive !== undefined) return consumedActive;
     }
 
-    const consumed = await consumeQueuedGrant(approval, context);
+    const unused: PermissionGrantRecord[] = [];
+    const consumed = await consumeQueuedGrant(approval, context, undefined, given, (grant) => { unused.push(grant); });
     if (consumed !== undefined) return consumed;
 
     // What is in the store now is not an answer to the question this run is about to ask.
@@ -586,7 +590,7 @@ export function createRunMcpApprovalHandler(options: {
     const withheldNote = withheld === undefined
       ? ""
       : ` A standing grant (${withheld.duration}) covers it, but this directory is running REDUCED (directory trust), which withholds remembered approvals; to use it, trust this directory: run \`${TRUST_DIRECTORY_COMMAND}\` in it.`;
-    const other = withheld === undefined ? await notGiven.activeGrantForToolApproval(approval, context) : undefined;
+    const other = withheld === undefined ? unused[0] ?? await notGiven.activeGrantForToolApproval(approval, context) : undefined;
     const cause = `Tool ${toolLabel} requires approval (request ${requestId}).${withheldNote}${other === undefined ? "" : notGivenNote(yes(other), options.storePath)}`;
     if (json) {
       stderr(`${JSON.stringify({ code: MCP_APPROVAL_REQUESTED, requestId, toolName: toolLabel, cause, next: nextCmd })}\n`);
@@ -648,7 +652,7 @@ function notGivenNote(whose: PermissionYes, storePath: string): string {
   const shown = shellWord(storePath, undefined);
   const why = whose === "elsewhere"
     ? "was given for another folder"
-    : "was not given in this folder on this computer, or it is from an earlier release";
+    : "is not signed for this folder on this computer (one from an earlier release never is)";
   const trust = whose === "elsewhere" ? "" : ` trust this folder: run \`${TRUST_DIRECTORY_COMMAND}\` in it, at a terminal,`;
   return ` An approval in ${shown} covers it, but it ${why}, so it is not used. Approve the call here,${trust} or name the file with \`--permission-store ${shown}\`.`;
 }
