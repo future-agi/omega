@@ -43,7 +43,7 @@ function couldProvide(server: OmegaMcpServerConfig, missing: readonly string[]):
 type McpIo = { readonly env?: NodeJS.ProcessEnv; readonly stderr?: (text: string) => void };
 
 /** Loads the user-scope servers `omega mcp add` recorded and connects them, with the client chat builds. */
-async function connectUserScope(env: NodeJS.ProcessEnv, stderr: (text: string) => void, announceEmpty: boolean, only?: (server: OmegaMcpServerConfig) => boolean, json = false): Promise<OmegaMcpTools> {
+async function connectUserScope(env: NodeJS.ProcessEnv, stderr: (text: string) => void, announceEmpty: boolean, only?: (server: OmegaMcpServerConfig) => boolean, json = false, needed: readonly string[] = []): Promise<OmegaMcpTools> {
   const configured = await userScopeServers(env);
   const servers = only === undefined ? configured : configured.filter(only);
   if (only !== undefined && servers.length === 0 && announceEmpty) {
@@ -53,13 +53,13 @@ async function connectUserScope(env: NodeJS.ProcessEnv, stderr: (text: string) =
   // stored MCP secrets and `omega mcp login` tokens.
   const connection = await connectOmegaMcpServers(servers, {
     env,
-    clientFactory: ({ transport, ...server }: OmegaMcpServerConfig) => createChatMcpClient({
+    clientFactory: ({ transport, ...server }: OmegaMcpServerConfig) => answersInTime(couldProvide(server, needed) ? undefined : server, createChatMcpClient({
       ...server,
       // Chat config has no "websocket" value: a ws:// or wss:// URL picks that transport by itself.
       ...(transport !== undefined && transport !== "websocket" ? { transport } : {}),
       ...(server.env !== undefined ? { env: { ...server.env } } : {}),
       ...(server.headers !== undefined ? { headers: { ...server.headers } } : {})
-    }, env)
+    }, env))
   }).catch((error: unknown) => { latchMcpCredentialAdmissionRefusal(error); throw error; });
   if (configured.length === 0 && announceEmpty) {
     stderr(`mcp: no user-scope servers in ${userChatConfigPath(env)} (add one with \`omega mcp add\`)\n`);
@@ -99,7 +99,7 @@ export async function connectRunMcpServers(
     return undefined;
   }
   const missing = mode === "auto" ? io.missing : undefined; // auto: only servers that could provide a missing tool; config: all
-  return connectUserScope(env, stderr, needed, missing === undefined ? undefined : (server) => couldProvide(server, missing), args.includes("--json"));
+  return connectUserScope(env, stderr, needed, missing === undefined ? undefined : (server) => couldProvide(server, missing), args.includes("--json"), io.missing);
 }
 
 /**
@@ -630,6 +630,8 @@ export function createRunMcpApprovalHandler(options: {
 // Imported last (hoisted) so the lines above keep their numbers.
 import { existsSync } from "node:fs";
 import { readJsonFileSync } from "./json-file.js";
+import type { McpClient } from "@omega/core";
+import { MCP_MAP_SERVER_WAIT_MS } from "./chat/mcp-bridge.js";
 import { mcpServerEntries } from "./mcp-written-servers.js";
 
 /** The user-scope servers as core reads them from Omega's list, and those of a map written the way other tools write it. */
@@ -639,7 +641,28 @@ async function userScopeServers(env: NodeJS.ProcessEnv): Promise<OmegaMcpServerC
   if (!existsSync(configPath)) return listed;
   const written = (readJsonFileSync(configPath) as { readonly mcpServers?: unknown } | null)?.mcpServers;
   const entries = mcpServerEntries(written) as OmegaMcpServerConfig[];
-  if (!Array.isArray(written)) return entries;
+  if (!Array.isArray(written)) return entries.map((server) => ({ ...server, fromMap: true }));
   const off = new Set(entries.flatMap((entry) => (entry?.enabled === false ? [entry.name] : [])));
   return listed.map((server) => (off.has(server.name) ? { ...server, enabled: false } : server));
+}
+
+/**
+ * With `--mcp config` every server starts, also one that no tool of the spec needs. One written as a map did not start in
+ * 1.9.0, so it may not hold a run that does without it: it is given up when it does not answer in time.
+ */
+function answersInTime(server: (OmegaMcpServerConfig & { readonly fromMap?: true }) | undefined, client: McpClient): McpClient {
+  if (server?.fromMap !== true) return client;
+  const listTools = client.listTools.bind(client);
+  client.listTools = async (...args: Parameters<McpClient["listTools"]>) => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<never>((_resolve, reject) => {
+      timer = setTimeout(() => reject(new Error(`did not answer within ${MCP_MAP_SERVER_WAIT_MS / 1_000} seconds, so this run goes on without it (omega mcp test ${server.name} waits longer)`)), MCP_MAP_SERVER_WAIT_MS);
+    });
+    try {
+      return await Promise.race([listTools(...args), late]);
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+  return client;
 }

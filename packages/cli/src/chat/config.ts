@@ -55,6 +55,8 @@ export interface ChatMcpServerConfig {
   readonly enabledTools?: readonly string[];
   /** Plugin identifier when this MCP server was contributed by an installed `omega plugins` package. */
   readonly pluginId?: string;
+  /** Written in the map form, which 1.9.0 did not read; set by the loader, never read from a config file or saved. */
+  readonly fromMap?: true;
   /** 1.9.0 or earlier approved the plugin, so a tool that the server changes stays in use; never read from user config. */
   readonly approvedEarlier?: true;
   /** In-memory launch policy for an installed plugin's stdio server; never read from user config. */
@@ -512,7 +514,7 @@ export function pickChatConfig(raw: Record<string, unknown> | undefined): ChatCo
         if (fault !== undefined) continue;
         if (typeof e.name === "string" && (typeof e.command === "string" || typeof e.url === "string")) {
           servers.push({
-            name: e.name,
+            name: e.name, ...(Array.isArray(chat.mcpServers) ? {} : { fromMap: true }),
             ...(typeof e.command === "string" ? { command: e.command } : {}),
             ...(Array.isArray(e.args) ? { args: e.args.filter((a): a is string => typeof a === "string") } : {}),
             ...(typeof e.cwd === "string" ? { cwd: e.cwd } : {}),
@@ -1042,7 +1044,7 @@ export function mergeChatConfigs(user: ChatConfig, project: ChatConfig): ChatCon
   // servers are trusted; project-declared servers are dropped with a loud warning (copy one to user scope to opt in).
   if (project.mcpServers !== undefined && project.mcpServers.length > 0) {
     diagnostics.push({
-      code: "safety-floor",
+      code: project.mcpServers[0]?.fromMap === true ? "server-left-out" : "safety-floor", // nothing was said of a map in 1.9.0: not in a script's output
       source: "project",
       path: "mcpServers",
       message: `Project chat config declared ${project.mcpServers.length} MCP server(s); ignored for safety (project-scope MCP servers are never auto-spawned). Add them to ~/.omega/config.json to trust them.`

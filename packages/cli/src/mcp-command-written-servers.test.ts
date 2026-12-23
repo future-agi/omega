@@ -65,6 +65,7 @@ describe("a map of servers, as other tools write it", () => {
     const chat = pickChatConfig(settings()).mcpServers ?? [];
     expect(chat.map((server) => server.name)).toEqual(servers.map((server) => server.name));
     expect(chat[0]).toEqual({
+      fromMap: true,
       name: "files",
       command: "npx",
       args: ["-y", "files-server"],

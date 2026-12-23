@@ -6540,7 +6540,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       // MCP servers have their own time budget, so the time spent on them never counts against the startup deadline.
       let connectingMcpServers: readonly ChatMcpConnectingServer[] = []; const startupMcpClients: McpClient[] = [];
       const loadStartupMcpTools: typeof loadChatMcpTools = async (servers, io, bridgeOptions) => {
-        if (stopped || startupTimedOut) return { tools: [], notes: [], diagnostics: [] }; clearStartupTimeout(); disposeToolRuntime = () => closeMcpClients(startupMcpClients); // until the runtime that owns them exists
+        if (stopped || startupTimedOut) return { tools: [], notes: [], diagnostics: [] }; clearStartupTimeout(); if (options.headless !== true) sayMapServersOnce(servers, io.env ?? process.env, h); disposeToolRuntime = () => closeMcpClients(startupMcpClients); // until the runtime that owns them exists
         try {
           // Headless runs have nobody to tell that a server joined late: they wait for every server's own budget.
           const waitMs = options.mcpStartupWaitMs ?? (options.headless === true ? undefined : TUI_MCP_STARTUP_WAIT_MS);
@@ -16715,3 +16715,4 @@ import { membersAskedFor, plannedTeamText } from "../../society/member-shares.js
 function declaredSocietyLimit(value: number | undefined): number | string | null {
   return value === undefined ? null : Number.isFinite(value) ? value : "unlimited";
 }
+import { sayMapServersOnce } from "./map-servers-notice.js";
