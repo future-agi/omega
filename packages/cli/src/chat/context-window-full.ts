@@ -8,6 +8,10 @@
 export const CONTEXT_WINDOW_FULL_FIX =
   "Type /compact to shorten the chat, send a shorter message, or type /new to start a fresh chat.";
 
+/** Why a typed `/compact` folded nothing when even the summary request was too long. */
+export const COMPACT_CHAT_TOO_LONG =
+  "the chat is too long for the model to summarize in one request — /new starts a fresh chat";
+
 const OVERFLOW_TEXT: readonly RegExp[] = [
   /^(?:[A-Za-z]*Error: )?Model request to \S+ is too large: /u,
   /\bcontext_length_exceeded\b/iu,

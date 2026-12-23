@@ -1,7 +1,9 @@
+import { OmegaFinalResponseRequiredError } from "@omega/core";
 import { describe, expect, it } from "vitest";
 import { decorateTurnError } from "./auth-error-hint.js";
+import { formatCompactReceipt } from "./compact-surface.js";
 import { compactSummaryFailure } from "./compact-summary-failure.js";
-import { isContextWindowFullError } from "./context-window-full.js";
+import { COMPACT_CHAT_TOO_LONG, isContextWindowFullError } from "./context-window-full.js";
 import { buildOneShotTurnFailure } from "./one-shot-turn-failure.js";
 import { formatTuiTurnError } from "./tui/turn-error-copy.js";
 import { knownTurnFailureHeadline } from "./turn-failure-headlines.js";
@@ -99,11 +101,33 @@ describe("a /compact whose summary call fails", () => {
       "the chat is too long for the model to summarize in one request — /new starts a fresh chat",
     );
     expect(compactSummaryFailure(new Error("401 unauthorized: sk-XYZ"), undefined).failed).toBe(
-      "the AI provider rejected the current credential — try /compact again or switch model with /model",
+      "the AI provider rejected the current credential — type /login to sign in again or choose an API key",
+    );
+    expect(compactSummaryFailure(new Error("fetch failed"), undefined).failed).toBe(
+      "couldn't reach the AI provider — try /compact again or switch model with /model",
+    );
+    const revoked = "401 token_revoked: OAuth token has been revoked";
+    expect(compactSummaryFailure(new Error(revoked), undefined).failed).toMatch(
+      / — type \/login to sign in again, then type \/compact again$/u,
     );
     expect(compactSummaryFailure(new Error("weird sk-XYZ"), undefined).failed).toBe(
       "the model call for the summary failed — try /compact again or switch model with /model",
     );
+  });
+
+  it("says when the summary was cut off", () => {
+    const cut = new OmegaFinalResponseRequiredError("output_truncated", 1);
+    expect(compactSummaryFailure(cut, undefined).failed).toBe(
+      "the summary was cut off at the model's output limit — try /compact again or switch model with /model",
+    );
+  });
+
+  it("does not send the person back to /compact when only a new chat helps", () => {
+    const card = (reason: string) =>
+      formatCompactReceipt({ status: "refused", reason, runtime: {}, request: {} } as never, false);
+    expect(card(COMPACT_CHAT_TOO_LONG)).toContain("Next: /new starts a fresh chat");
+    expect(card(COMPACT_CHAT_TOO_LONG)).not.toContain("/compact tries again");
+    expect(card("the summary came back empty")).toContain("Next: /compact tries again");
   });
 
   it("throws a stop on", () => {
