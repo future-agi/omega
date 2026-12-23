@@ -48,7 +48,7 @@ import { toOtelSpans } from "./otel-export.js";
 import { encodeOtlpProtobuf } from "./otel-protobuf.js";
 import type { OtlpKeyValue, OtlpSpan } from "./otel-export.js";
 import type { TraceEvent, TraceSink } from "./types.js";
-import { updateOpenCalls } from "./trace-call-lifecycle.js";
+import { endsWorkflow, openOtherRunStarts, updateOpenCalls } from "./trace-call-lifecycle.js";
 import { continuationBatch, continuationSpan, forgetContinuations } from "./otel-egress-continuation.js";
 import { genAiContentBySpan, genAiEvaluationEventsBySpan } from "./otel-genai-content.js";
 import { registerTraceEventDetailConsumer, releaseTraceEventDetail } from "./trace-detail.js";
@@ -338,11 +338,11 @@ interface TraceBuffer {
   openCalls: TraceEvent[];
 }
 
-/** A child agent ending must not discard its enclosing workflow's remote parent context. */
-function hasOpenRemoteRun(events: readonly TraceEvent[]): boolean {
-  const ended = new Set(events.filter((event) => OTEL_RUN_TERMINAL_KINDS.has(event.kind) ||
-    event.kind === "workflow.finished" || event.kind === "workflow.failed").map((event) => event.runId));
-  return events.some((event) => (event.kind === "run.started" || event.kind === "workflow.started") &&
+/** Whether a run still goes on that must not be cut in two: a workflow (or another run with no `run.started`), or an
+ * agent run under a caller's span. A child agent ending must not end the trace its workflow still writes to. */
+function hasOpenRun(events: readonly TraceEvent[]): boolean {
+  const ended = new Set(events.filter((event) => OTEL_RUN_TERMINAL_KINDS.has(event.kind)).map((event) => event.runId));
+  return openOtherRunStarts(events).length > 0 || events.some((event) => event.kind === "run.started" &&
     Object.hasOwn(event.data, "traceParent") && event.data.traceParent !== undefined && !ended.has(event.runId));
 }
 
@@ -576,10 +576,10 @@ export class OtelEgressSink implements TraceSink {
       this.queuedCount += 1;
       this.enforceQueueBound();
 
-      // A completed run releases its own calls. If another run shares this trace, keep its open
-      // calls whole too. A custom encoder decides for itself which events to hold back.
-      if (OTEL_RUN_TERMINAL_KINDS.has(event.kind) &&
-          (this.encodeTrace !== undefined || (buffer.openCalls.length === 0 && !hasOpenRemoteRun(buffer.events)))) {
+      // A completed run releases its own calls. If another run shares this trace, keep its open calls whole too. A
+      // custom encoder decides for itself which events to hold back, once no workflow around the run still goes on.
+      if ((OTEL_RUN_TERMINAL_KINDS.has(event.kind) || endsWorkflow(event)) && (this.encodeTrace !== undefined
+          ? openOtherRunStarts(buffer.events).length === 0 : buffer.openCalls.length === 0 && !hasOpenRun(buffer.events))) {
         const completed = this.takeTrace(event.traceId);
         if (completed !== undefined) this.track(this.deliver(completed.events, false, completed.firstSeenMs));
         if (this.traces.size === 0) this.clearTimer();
@@ -853,7 +853,7 @@ export class OtelEgressSink implements TraceSink {
       if (buffer === undefined) continue;
       // A trace waiting on a model or tool call is not idle: shipping it now would split that call.
       // An `encodeTrace` decides for itself what to hold back (the Future AGI sink holds open spans).
-      const idle = (this.encodeTrace !== undefined || (buffer.openCalls.length === 0 && !hasOpenRemoteRun(buffer.events))) && at - buffer.lastSeenMs >= this.flushIntervalMs;
+      const idle = (this.encodeTrace !== undefined || (buffer.openCalls.length === 0 && !hasOpenRun(buffer.events))) && at - buffer.lastSeenMs >= this.flushIntervalMs;
       const tooOld = at - buffer.firstSeenMs >= this.maxTraceAgeMs;
       if (!idle && !tooOld) continue;
       const taken = this.takeTrace(traceId);

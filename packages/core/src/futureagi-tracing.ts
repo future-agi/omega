@@ -23,7 +23,7 @@
  * that wants to choose when to send.
  */
 
-import { CompositeTraceSink, toOpenTelemetryGenAISpans } from "./tracing.js";
+import { CompositeTraceSink } from "./tracing.js";
 import { OtelEgressSink, resolveTracesUrl, toOtlpWireId, type OtelEgressEncodedRequest, type OtelEgressRetryPolicy, type OtelEgressStats, type OtlpTraceExportRequest } from "./otel-egress.js";
 import { futureAgiOpenSpanStarts } from "./futureagi-open-spans.js";
 import { encodeFutureAgiTrace, futureAgiProjectName, type FutureAgiSpanOptions } from "./futureagi-spans.js";
@@ -160,7 +160,7 @@ const PROJECT_MEMORY = 1_000;
 export class FutureAgiTraceSink implements TraceSink {
   private readonly egress: OtelEgressSink;
   private readonly releaseDetail: () => void;
-  private readonly projects = new Map<string, string>();
+  private readonly projects = new Map<string, { readonly name: string; readonly workflow?: string }>();
   private readonly spanOptions: FutureAgiSpanOptions;
 
   /**
@@ -188,14 +188,15 @@ export class FutureAgiTraceSink implements TraceSink {
         // A span that has not ended (a slow model or tool call that outlived the idle interval) is
         // held back with its start event and sent once, whole, when its end arrives. `final` (flush
         // and the exit flush) sends everything as it is. The run's root span keeps its timeline meanwhile (RunTimelines).
-        const unique = uniqueEvents(events);
+        const unended = timeline.unended(events);
+        const unique = uniqueEvents([...unended.ended, ...events]);
         const hold = final ? [] : futureAgiOpenSpanStarts(unique);
         const held = new Set(hold);
         try {
           const projectName = fixedProject || this.projectFor(unique);
           // The held events still name each run's session, so a part sent while its run is open does too.
           const sent = unique.filter((event) => !held.has(event));
-          return { requests: timeline.encode(sent, hold, () => encodeFutureAgiTrace(sent, { ...this.spanOptions, projectName }, hold)), hold };
+          return { requests: timeline.encode(sent, [...hold, ...unended.open, ...timeline.keepUnended(sent)], () => encodeFutureAgiTrace(sent, { ...this.spanOptions, projectName }, hold)), hold };
         } finally {
           // A held event keeps its content for the part that sends its span.
           for (const event of events) if (!held.has(event)) releaseTraceEventDetail(event);
@@ -248,11 +249,13 @@ export class FutureAgiTraceSink implements TraceSink {
    * outlived the idle flush) keeps the name its first part was sent under.
    */
   private projectFor(events: readonly TraceEvent[]): string {
-    const traceId = events[0]?.traceId ?? "";
-    const named = events.some((event) => event.kind === "run.started") ? futureAgiProjectName(events) : this.projects.get(traceId);
-    const project = named ?? futureAgiProjectName(events);
+    const traceId = events[0]?.traceId ?? "", known = this.projects.get(traceId);
+    // A workflow's top span is in its last part: every part of its trace goes to the same project.
+    const workflow = known?.workflow ?? events.find((event) => event.kind === "workflow.started")?.runId, inWorkflow = known !== undefined && workflow !== undefined;
+    const project = (!inWorkflow && events.some((event) => event.kind === "run.started") ? undefined : known?.name) ?? futureAgiProjectName(events);
+    const goesOn = workflow !== undefined && !events.some((event) => event.runId === workflow && endsWorkflow(event));
     this.projects.delete(traceId);
-    this.projects.set(traceId, project);
+    this.projects.set(traceId, { name: project, ...(goesOn ? { workflow } : {}) });
     if (this.projects.size > PROJECT_MEMORY) this.projects.delete(this.projects.keys().next().value as string);
     return project;
   }
@@ -472,6 +475,7 @@ interface KeptTimeline {
 /** The timelines kept for the root spans of a sink's open runs. */
 class RunTimelines {
   private readonly runs = new Map<string, KeptTimeline>();
+  private readonly starts = new Map<string, TraceEvent[]>();
   private readonly limit: number;
   private kept = 0;
 
@@ -499,11 +503,41 @@ class RunTimelines {
 
   /** Lets go of the kept timeline of each run whose `run.started` is among `events`. */
   forget(events: readonly TraceEvent[]): void {
-    for (const event of events) if (event.kind === "run.started") this.take(runKey(event));
+    for (const event of events) if (startsRun(event)) this.take(runKey(event));
+  }
+
+  /**
+   * The starts kept by {@link keepUnended} of the runs in `events`. `ended`: runs these events end, so their root span
+   * goes out once more, whole, under the same id. `open`: the runs that still go on.
+   */
+  unended(events: readonly TraceEvent[]): { readonly ended: readonly TraceEvent[]; readonly open: readonly TraceEvent[] } {
+    const ended: TraceEvent[] = [], open: TraceEvent[] = [];
+    for (const key of new Set(events.map(runKey))) {
+      const starts = this.starts.get(key) ?? [];
+      const ends = starts.length > 0 && events.some((event) => leavesRun(starts[0]!, event));
+      (ends ? ended : open).push(...starts);
+      if (ends) this.starts.delete(key);
+    }
+    return { ended, open };
+  }
+
+  /**
+   * Keeps the start of each workflow, or other run with no `run.started`, that `sent` carries before the run ended (a
+   * flush), for the newest 1,000 runs. An agent run's root span sent open is not sent again.
+   */
+  keepUnended(sent: readonly TraceEvent[]): TraceEvent[] {
+    const starts = openOtherRunStarts(sent);
+    for (const start of starts) {
+      const key = runKey(start);
+      this.starts.set(key, [...(this.starts.get(key) ?? []), start]);
+      const oldest = this.starts.keys().next().value;
+      if (this.starts.size > PROJECT_MEMORY && oldest !== undefined) { this.starts.delete(oldest); this.take(oldest); }
+    }
+    return starts;
   }
 
   private keep(sent: readonly TraceEvent[], held: readonly TraceEvent[]): void {
-    const open = new Set(held.filter((event) => event.kind === "run.started").map(runKey));
+    const open = new Set(held.filter(startsRun).map(runKey));
     if (open.size === 0) return;
     for (const event of sent) {
       const key = runKey(event);
@@ -534,10 +568,10 @@ class RunTimelines {
   private attach(requests: OtelEgressEncodedRequest[], sent: readonly TraceEvent[]): OtelEgressEncodedRequest[] {
     const roots = new Map<string, KeptTimeline>();
     for (const event of sent) {
-      if (event.kind !== "run.started") continue;
+      if (!startsRun(event)) continue;
       const run = this.take(runKey(event));
-      const root = run === undefined ? undefined : toOpenTelemetryGenAISpans([event])[0];
-      if (run !== undefined && root !== undefined) roots.set(wireSpanKey(toOtlpWireId(root.traceId, 32), toOtlpWireId(root.spanId, 16)), run);
+      // An agent run's root span under a caller's span is sent as it is.
+      if (run !== undefined && !(event.kind === "run.started" && event.data.traceParent !== undefined)) roots.set(wireSpanKey(toOtlpWireId(event.traceId, 32), toOtlpWireId(traceRunSpanId(event.runId), 16)), run);
     }
     if (roots.size === 0) return requests;
     const sentIds = new Set(sent.map((event) => event.id));
@@ -556,7 +590,7 @@ function withKeptTimelines(
     scopeSpans: resource.scopeSpans.map((scope) => ({
       ...scope,
       spans: scope.spans.map((span) => {
-        const run = span.parentSpanId === undefined ? roots.get(wireSpanKey(span.traceId, span.spanId)) : undefined;
+        const run = roots.get(wireSpanKey(span.traceId, span.spanId));
         if (run === undefined) return span;
         changed = true;
         return withTimeline(span, run, sentIds);
@@ -574,7 +608,7 @@ function withTimeline(span: OtlpSpan, run: KeptTimeline, sentIds: ReadonlySet<st
   const seen = new Set(sentIds);
   const ranked: Array<{ event: OtlpSpanEvent; rank: number }> = (span.events ?? []).map((event) => ({
     event,
-    rank: event.name === "omega.run.started" ? 0 : 2
+    rank: event.name === "omega.run.started" || event.name === "omega.workflow.started" ? 0 : 2
   }));
   for (const entry of run.entries) {
     if (seen.has(entry.id)) continue;
@@ -613,3 +647,5 @@ function compareNanos(a: string, b: string): number {
 }
 
 import type { OtlpSpan, OtlpSpanEvent } from "./otel-export.js";
+import { traceRunSpanId } from "./otel-genai-spans.js";
+import { endsWorkflow, leavesRun, startsRun, openOtherRunStarts } from "./trace-call-lifecycle.js";

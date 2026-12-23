@@ -182,12 +182,22 @@ function otherRunEnd(event: TraceEvent): "OK" | "ERROR" | "UNSET" | "paused" | u
   }
 }
 
+/** Whether a workflow run ended here or paused: no more events come for it, so its trace can be sent at once. */
+export function endsWorkflow(event: TraceEvent): boolean {
+  return event.kind === "workflow.finished" || event.kind === "workflow.failed" || event.kind === "workflow.waiting";
+}
+
 /** Where a run with no `run.started` stands after some of its events. */
 export interface OtherRunState {
   readonly start: TraceEvent;
   readonly operation: string;
   /** Absent while the run goes on. */
   readonly end?: { readonly event: TraceEvent; readonly status: "OK" | "ERROR" | "UNSET" } | { readonly event: TraceEvent; readonly status: "paused" };
+}
+
+/** Whether `event` is the start of a run of any kind but an eval suite. */
+export function startsRun(event: TraceEvent): boolean {
+  return event.kind === "run.started" || otherRunOperation(event) !== undefined;
 }
 
 /** Reads one run's events, in time order. `undefined` for an agent run and an eval suite. */
@@ -205,6 +215,26 @@ export function otherRunState(runEvents: readonly TraceEvent[]): OtherRunState |
   }
   if (start === undefined) return undefined;
   return { start, operation: otherRunOperation(start)!, ...(end === undefined ? {} : { end }) };
+}
+
+/** The start events of every run with no `run.started` that still goes on: not ended and not paused. */
+export function openOtherRunStarts(events: readonly TraceEvent[]): TraceEvent[] {
+  const byRun = new Map<string, TraceEvent[]>();
+  for (const event of events) {
+    const runEvents = byRun.get(event.runId);
+    if (runEvents === undefined) byRun.set(event.runId, [event]);
+    else runEvents.push(event);
+  }
+  return [...byRun.values()].flatMap((runEvents) => {
+    const state = otherRunState(runEvents);
+    return state === undefined || state.end !== undefined ? [] : [state.start];
+  });
+}
+
+/** Whether `event` ends the run `start` opened, or pauses a run that is not an agent run. */
+export function leavesRun(start: TraceEvent, event: TraceEvent): boolean {
+  if (event.runId !== start.runId) return false;
+  return isRunTerminalEvent(event) || (start.kind !== "run.started" && otherRunEnd(event) !== undefined);
 }
 
 function own(event: TraceEvent, key: string): JsonValue | undefined {

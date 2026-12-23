@@ -1,5 +1,5 @@
 /**
- * A workflow run, which has no `run.started`, gets exactly one top span, and every other span's
+ * A workflow run, which has no `run.started`, gets exactly one top span, whole or sent in pieces, and every other span's
  * parent is in the trace or is the caller's span. What an agent run, an eval suite and a traced() span export is pinned byte for byte.
  */
 import { createHash } from "node:crypto";
@@ -39,6 +39,8 @@ function events(
   }));
 }
 const at = (second: number) => new Date(Date.UTC(2026, 0, 1, 0, 0, second)).toISOString();
+const nanos = (second: number) =>
+  (BigInt(Date.UTC(2026, 0, 1, 0, 0, second)) * 1_000_000n).toString();
 const attribute = (span: OtlpSpan | undefined, key: string) => {
   const value = span?.attributes.find((entry) => entry.key === key)?.value;
   return value === undefined ? undefined : Object.values(value)[0];
@@ -483,5 +485,139 @@ describe("runs inside a workflow", () => {
         "invoke_workflow outer",
       ]);
     }
+  });
+});
+
+describe("a workflow sent in pieces", () => {
+  const steps = [
+    ["workflow.started", { workflowId: "report", traceParent: CALLER }],
+    ["tool.started", { name: "look", callId: "c" }],
+    ["tool.finished", { name: "look", callId: "c", ok: true }],
+    ["workflow.checkpointed"],
+    ["workflow.checkpointed"],
+    ["workflow.finished"],
+  ] as const;
+
+  it.each([1, 2, 3, 4, 5])(
+    "has one top span with the real end when a flush came after event %i",
+    async (cut) => {
+      const run = events(...steps);
+      const { sink, stored, posts, flush, close } = collector();
+      for (const entry of run.slice(0, cut)) await sink.record(entry);
+      await flush();
+      for (const kind of ["otlp", "futureAgi"] as const) {
+        const first = posts(kind)
+          .flat()
+          .find((span) => span.name === "invoke_workflow report");
+        expect([first?.status.code, attribute(first, "omega.trace.partial")]).toEqual([0, true]);
+      }
+      for (const entry of run.slice(cut)) {
+        await sink.record(entry);
+        await flush();
+      }
+      close();
+      for (const kind of ["otlp", "futureAgi"] as const) {
+        const [top] = expectWholeTraces(stored(kind), CALLER.spanId);
+        expect(top).toMatchObject({
+          name: "invoke_workflow report",
+          startTimeUnixNano: nanos(0),
+          endTimeUnixNano: nanos(5),
+          status: { code: 1 },
+        });
+        expect(attribute(top, "omega.trace.partial")).toBeUndefined();
+        expect(stored(kind)).toHaveLength(4);
+      }
+      // Future AGI replaces a span by its id: the last one has the whole timeline.
+      expect(
+        expectWholeTraces(stored("futureAgi"), CALLER.spanId)[0]!.events!.map(
+          (event) => event.name,
+        ),
+      ).toEqual(run.map((event) => `omega.${event.kind}`));
+    },
+  );
+
+  it("ends its top span when an agent step in the same trace ended just before it", async () => {
+    const { spans } = await exported(workflow("report", agentStep("write")), {
+      traceParent: CALLER,
+    });
+    for (const stored of spans) {
+      const [top] = expectWholeTraces(stored, CALLER.spanId);
+      expect([top!.status.code, attribute(top, "omega.trace.partial")]).toEqual([1, undefined]);
+    }
+  });
+
+  it("waits for the workflow's end instead of sending its trace while a long step is quiet", async () => {
+    let now = 0;
+    const bodies: string[] = [];
+    const egress = new OtelEgressSink({
+      endpoint: "http://127.0.0.1:4318",
+      flushOnExit: false,
+      flushIntervalMs: 5,
+      now: () => now,
+      maxTraceAgeMs: 1_000,
+      fetch: async (_url, init) => {
+        bodies.push(String(init?.body));
+        return new Response("{}", { status: 200 });
+      },
+    });
+    const idle = async () => {
+      now += 100;
+      await new Promise((resolve) => setTimeout(resolve, 25));
+    };
+    const run = events(
+      ["workflow.started", { workflowId: "report" }],
+      ["workflow.step.started"],
+      ["workflow.finished"],
+    );
+    egress.record(run[0]!);
+    egress.record(run[1]!);
+    await idle();
+    expect(bodies).toHaveLength(0);
+    egress.record(run[2]!);
+    await idle();
+    egress.close();
+    expect(bodies).toHaveLength(1);
+  });
+
+  it("keeps every part of a workflow's trace in one Future AGI project", async () => {
+    const projects: string[] = [];
+    const futureAgi = new FutureAgiTraceSink({
+      apiKey: "fake",
+      secretKey: "fake",
+      url: "http://127.0.0.1:4318/fi",
+      flushOnExit: false,
+      flushIntervalMs: 60_000,
+      fetch: async (_url, init) => {
+        const body = JSON.parse(String(init?.body)) as {
+          resourceSpans: Array<{
+            resource: { attributes: Array<{ key: string; value: { stringValue: string } }> };
+          }>;
+        };
+        projects.push(
+          ...body.resourceSpans.map(
+            (entry) =>
+              entry.resource.attributes.find((item) => item.key === "project_name")!.value
+                .stringValue,
+          ),
+        );
+        return new Response("{}", { status: 200 });
+      },
+    });
+    const inner = (id: string) =>
+      [
+        ["run.started", { agentId: id, traceParent: CALLER }, id],
+        ["run.finished", {}, id],
+      ] as const;
+    for (const entry of events(
+      ["workflow.started", { workflowId: "report", traceParent: CALLER }],
+      ...inner("first"),
+      ...inner("second"),
+      ["workflow.finished"],
+    )) {
+      futureAgi.record(entry);
+      if (entry.kind.endsWith(".finished")) await futureAgi.flush();
+    }
+    futureAgi.close();
+    expect(projects).toEqual(["first", "first", "first"]);
   });
 });

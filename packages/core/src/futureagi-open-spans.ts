@@ -7,14 +7,15 @@
  * module names those start events. Pure: no I/O.
  */
 
-import { OTEL_RUN_TERMINAL_KINDS } from "./otel-egress.js";
 import { isSameToolCall } from "./tool-call-pairing.js";
+import { isRunTerminalEvent, openOtherRunStarts } from "./trace-call-lifecycle.js";
 import { toOpenTelemetryGenAISpans } from "./tracing.js";
 import type { JsonValue, TraceEvent } from "./types.js";
 
 /**
  * The events that start a span which has not ended yet, in a run that has not ended: the
- * `run.started` of a run with no `run.finished`, `run.failed` or `run.cancelled`, and each
+ * `run.started` of a run with no `run.finished`, `run.failed` or `run.cancelled`, the start of a workflow (or another
+ * run with no `run.started`) that still goes on, and each
  * `model.requested` or `tool.started` whose response or finish has not arrived. The pairing is the
  * canonical one (`toOpenTelemetryGenAISpans`): a span is open when it maps with status `UNSET`.
  *
@@ -23,8 +24,10 @@ import type { JsonValue, TraceEvent } from "./types.js";
  */
 export function futureAgiOpenSpanStarts(events: readonly TraceEvent[]): TraceEvent[] {
   const sorted = [...events].sort((a, b) => a.timestamp.localeCompare(b.timestamp));
-  const endedRuns = new Set(sorted.filter((event) => OTEL_RUN_TERMINAL_KINDS.has(event.kind)).map((event) => event.runId));
-  const starts: TraceEvent[] = [];
+  // A paused workflow has ended for this process: what it left open goes out as it is.
+  const endedRuns = new Set(sorted.filter((event) => isRunTerminalEvent(event) || event.kind === "workflow.waiting")
+    .map((event) => event.runId));
+  const starts = openOtherRunStarts(sorted);
   for (const span of toOpenTelemetryGenAISpans(sorted)) {
     const runId = stringOf(span.attributes["omega.run.id"]);
     if (span.status.code !== "UNSET" || runId === undefined || endedRuns.has(runId)) continue;

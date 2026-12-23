@@ -307,9 +307,9 @@ export async function main(collector = "http://localhost:4318") {
 
 #### `flushIntervalMs`, `maxTraceAgeMs` and `now`
 
-A trace normally goes out when its run ends. If several runs share a trace, the default encoding waits while another run still has a model or tool call open. Two limits send a trace that has not ended:
+A trace normally goes out when its agent or workflow run ends. If several runs share a trace, the default encoding waits while another run still has a model or tool call open. Two limits send a trace that has not ended:
 
-- `flushIntervalMs` (default 5000): a trace with no new event for this long, and no model or tool call still open, is sent. A trace waiting on a slow model call is held, so the call is not split.
+- `flushIntervalMs` (default 5000): a trace with no new event for this long, and no model or tool call still open, is sent. A trace waiting on a slow model call is held, so the call is not split. So is the trace of a workflow that has not ended or paused.
 - `maxTraceAgeMs` (default 300000, five minutes; `OMEGA_OTEL_MAX_TRACE_AGE_MS` from the environment): a trace this old is sent, even while events still arrive.
 
 `model.stream.failed` closes the matching model call; `model.stream.retracted` reopens that request when the stream recovers, and `tool.finished` closes the matching tool call even when `ok` is false (a thrown error, timeout or denied approval). A denied tool that did not start does not close another call. `run.finished`, `run.failed` and `run.cancelled` close every call still open in that run. Failed and abandoned calls export as complete spans with error status, ending at the failure or run-terminal event; a failure does not make the trace wait for the age limit. A retracted failure does not end the model span: it ends at the later response, unretracted failure or run-terminal event.
