@@ -203,4 +203,27 @@ describe("which models a rule of the admin's model policy is about", () => {
     }
     expect(allowed("allowlist", full, full, "claude-code")).toBe(true);
   });
+
+  it("reads the short names of Claude Code's models under the denylist rules", () => {
+    const full = canonicalizeModelAlias("anthropic", "sonnet");
+    const rules = [`anthropic/${full}`, `anthropic:${full}`, full, `claude-code/${full}`];
+    const names = ["anthropic/sonnet", "Anthropic/Sonnet", "anthropic:sonnet"];
+    for (const rule of [...rules, "anthropic/*", "sonnet", "claude-code/sonnet"]) {
+      expect(allowed("denylist", rule, "sonnet", "claude-code"), rule).toBe(false);
+      for (const name of [...names, "claude-code/anthropic/sonnet"])
+        expect(allowed("denylist", rule, name, "claude-code"), `${name} ${rule}`).toBe(false);
+    }
+    expect(allowed("denylist", `claude-code/${full}`, `anthropic/${full}`, "claude-code")).toBe(
+      false,
+    );
+    const others = [canonicalizeModelAlias("anthropic", "opus"), "anthropic/opus", "openai/*"];
+    for (const rule of [...others, "openai/sonnet"])
+      for (const name of names)
+        expect(allowed("denylist", rule, name, "claude-code"), `${name} ${rule}`).toBe(true);
+    // An allowlist rule permits what it did before.
+    for (const name of names)
+      for (const rule of [...rules, "sonnet"])
+        expect(allowed("allowlist", rule, name, "claude-code"), `${name} ${rule}`).toBe(false);
+    expect(allowed("allowlist", "anthropic/*", "anthropic/sonnet", "claude-code")).toBe(true);
+  });
 });
