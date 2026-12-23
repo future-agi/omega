@@ -6,6 +6,7 @@
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { encodeFutureAgiTrace } from "./futureagi-spans.js";
+import { futureAgiOpenSpanStarts } from "./futureagi-open-spans.js";
 import { FutureAgiTraceSink } from "./futureagi-tracing.js";
 import { OtelEgressSink, resolveOtelEgressFromEnv } from "./otel-egress.js";
 import { toOtelSpans, type OtlpSpan } from "./otel-export.js";
@@ -643,6 +644,43 @@ describe("a workflow sent in pieces", () => {
     },
   );
 
+  it.each(["workflow.finished", "workflow.failed", "workflow.waiting"])(
+    "goes out at %s, without a flush",
+    async (last) => {
+      const { sink, posts, close } = collector();
+      const run = events(["workflow.started", { workflowId: "report" }], [last]);
+      await sink.record(run[0]!);
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      expect([posts("otlp"), posts("futureAgi")]).toEqual([[], []]);
+      await sink.record(run[1]!);
+      await expect.poll(() => [posts("otlp").length, posts("futureAgi").length]).toEqual([1, 1]);
+      close();
+    },
+  );
+
+  it("holds nothing back once the workflow paused", () => {
+    const run = events(
+      ["workflow.started", { workflowId: "report" }],
+      ["tool.started", { name: "look", callId: "c" }],
+      ["workflow.waiting"],
+    );
+    expect(futureAgiOpenSpanStarts(run.slice(0, 2))).toEqual(run.slice(0, 2));
+    expect(futureAgiOpenSpanStarts(run)).toEqual([]);
+  });
+
+  it("lists its start first in Future AGI when every event has the same time", async () => {
+    const run = events(...steps).map((entry) => ({ ...entry, timestamp: at(0) }));
+    const { sink, stored, flush, close } = collector();
+    for (const entry of run.slice(0, 3)) await sink.record(entry);
+    await flush();
+    for (const entry of run.slice(3)) await sink.record(entry);
+    await flush();
+    close();
+    expect(
+      expectWholeTraces(stored("futureAgi"), CALLER.spanId)[0]!.events!.map((event) => event.name),
+    ).toEqual(run.map((event) => `omega.${event.kind}`));
+  });
+
   it("ends its top span when an agent step in the same trace ended just before it", async () => {
     const { spans } = await exported(workflow("report", agentStep("write")), {
       traceParent: CALLER,
@@ -838,20 +876,30 @@ describe("the other runs that have no run.started", () => {
 
   it.each(kinds)("%s has one top span, whole or in pieces", async (_name, run, name, code) => {
     for (let cut = 0; cut < run.length; cut += 1) {
-      const { sink, stored, flush, close } = collector();
+      const { sink, stored, posts, flush, close } = collector();
       for (const entry of run.slice(0, cut)) await sink.record(entry);
       await flush();
       for (const entry of run.slice(cut)) await sink.record(entry);
       await flush();
       close();
+      const whole = toOtelSpans(run);
       for (const kind of ["otlp", "futureAgi"] as const) {
         const [top] = expectWholeTraces(stored(kind));
-        expect([top!.name, top!.status.code, top!.endTimeUnixNano]).toEqual([
-          name,
-          code,
-          nanos(run.length - 1),
-        ]);
+        expect([top!.name, top!.status.code, top!.startTimeUnixNano, top!.endTimeUnixNano]).toEqual(
+          [name, code, whole[0]!.startTimeUnixNano, nanos(run.length - 1)],
+        );
       }
+      // Over OTLP only the top span goes out twice.
+      const sent = posts("otlp")
+        .flat()
+        .map((span) => span.name)
+        .filter((item) => item !== name);
+      expect(sent.sort()).toEqual(
+        whole
+          .slice(1)
+          .map((span) => span.name)
+          .sort(),
+      );
     }
   });
 
