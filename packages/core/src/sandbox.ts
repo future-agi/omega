@@ -7981,9 +7981,9 @@ const REMOTE_VIRTUAL_ROOT = "/omega-remote-workspace";
  * `onViolation` fires as in Docker. The approver is called with a copy of the policy's fields as `this`. `run` passes no `options` (ask and
  * report); `inspectCommand` passes `{ ask: false, report: false }`, as Docker's inspection does: the approver and the run's gate are never
  * asked, a line the gate would be asked about comes back in `requiresApproval`, and `onViolation` is not called. Only an own `false` turns
- * either off.
+ * either off. What the guard could not read comes back in `unresolved`, by Docker's rule; `run` ignores it.
  */
-async function assertRemoteCommandLinePolicy(policy: SandboxPolicy, command: SandboxRunCommand, options?: RemoteSandboxLinePreflightOptions): Promise<RemoteSandboxLinePreflightResult> {
+async function assertRemoteCommandLinePolicy(policy: SandboxPolicy, command: SandboxRunCommand, options?: RemoteSandboxLinePreflightOptions): Promise<RemoteSandboxLinePreflightResult & Partial<Pick<DockerPreflightResult, "unresolved">>> {
   const ask = options === undefined || ownField(options, "ask") !== false;
   const report = options === undefined || ownField(options, "report") !== false;
   const wide = policy as LocalSandboxPolicy;
@@ -7993,13 +7993,13 @@ async function assertRemoteCommandLinePolicy(policy: SandboxPolicy, command: San
   if (antiLeak === undefined && commandApproval === undefined && programLists === undefined) return {};
   command = ownRunCommand(command);
   assertSandboxForbiddenCommandTokens(antiLeak, command, report);
-  const { requiresApproval } = await assertDockerCommandLineNotDenied({
+  const { requiresApproval, unresolved } = await assertDockerCommandLineNotDenied({
     mode: "docker", image: "remote", root: REMOTE_VIRTUAL_ROOT, ...programLists,
     ...(antiLeak !== undefined ? { antiLeak } : {}),
     ...(commandApproval !== undefined ? { commandApproval } : {}),
     ...(commandApprover !== undefined ? { commandApprover } : {})
   }, command, { ask, report });
-  return requiresApproval !== undefined ? { requiresApproval } : {};
+  return { unresolved, ...(requiresApproval !== undefined ? { requiresApproval } : {}) };
 }
 
 // The host Docker CLI receives literal argv, including container env assignments and commands.
