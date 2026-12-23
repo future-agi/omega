@@ -55,7 +55,7 @@ async function seeded(name: string, count = 6) {
   } as never);
   return { file, store, ids, bo: bo.id };
 }
-/** Without the ids and times. The count of redacted entries is lower in one write: the entry of a removed link never holds its text. */
+/** Without the ids and times, and with the names of the owner marks: each store has its own key. The count of redacted entries is lower in one write: the entry of a removed link never holds its text. */
 const plain = (receipts: readonly MemoryDeletionReceipt[]) =>
   receipts.map(
     ({
@@ -64,12 +64,14 @@ const plain = (receipts: readonly MemoryDeletionReceipt[]) =>
       recordId: _id,
       cascadedLinkIds,
       auditEntriesRedacted,
+      ownerMark,
       ...rest
     }) => ({
       ...rest,
       links: cascadedLinkIds.length,
       redacted: auditEntriesRedacted > 0,
       digest: contentSha256 !== undefined,
+      marks: Object.keys(ownerMark ?? {}),
     }),
   );
 
