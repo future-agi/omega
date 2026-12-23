@@ -113,7 +113,7 @@ describe("S8 omega memory erase: the dry run counts the ids it does not print, a
 
   it("(c) one erased record's text put back under another record: that receipt fails by id, exit 3, and the summary counts it", { timeout: 120_000 }, async () => {
     const { file, receipts, dana } = await erasedFolder();
-    const copy = await put(new FileMemoryStore(file), { ownerId: "fay", sessionId: "fay-1", content: `${TEXT} #2` });
+    const copy = await put(new FileMemoryStore(file), { ownerId: "dana", sessionId: "dana-4", content: `${TEXT} #2` });
     const result = await run(["erase", "--verify-receipts", "--store", file, "--receipt-dir", receipts]);
     expect(result.error?.message).toBeUndefined();
     // RED at BASE: --verify-receipts is an unknown flag (exit 2).
@@ -166,7 +166,7 @@ describe("S8 omega memory erase: the dry run counts the ids it does not print, a
   it("(h) a verified receipt whose text is later put back as a tag of another record fails, by id, exit 3", { timeout: 120_000 }, async () => {
     // RED at 7319f2eb: the re-check reads only whole-content copies, so this receipt read verified, exit 0.
     const clean = await erasedFolder();
-    const tagCopy = await put(new FileMemoryStore(clean.file), { ownerId: "gil", sessionId: "gil-1", content: "SYNTH other", tags: [`${TEXT} #1`] });
+    const tagCopy = await put(new FileMemoryStore(clean.file), { ownerId: "dana", sessionId: "dana-4", content: "SYNTH other", tags: [`${TEXT} #1`] });
     const later = await run(["erase", "--verify-receipts", "--store", clean.file, "--receipt-dir", clean.receipts]);
     expect(later.code, later.stdout).toBe(3);
     expect(later.stdout).toContain(`  memory ${clean.dana[0]}: a copy is held by record ${tagCopy}; 1 operation-log entry holds its text · VERIFY FAILED ✗\n`);
@@ -346,10 +346,10 @@ describe("--verify-receipts counts a copy by the rule of the erase itself", () =
   });
 
   it.each([
-    ["of the same person", { ownerId: "dana" }],
-    ["of nobody, in the workspace", { workspaceId: "ws" }],
-    ["of nobody, in the session", { sessionId: "s1" }]
-  ])("a copy saved later fails it: %s", async (_whose, fields) => {
+    ["of the same person", { scope: "user", ownerId: "dana" }],
+    ["of nobody, in the workspace", { scope: "workspace", workspaceId: "ws" }],
+    ["of nobody, in the session", { scope: "session", sessionId: "s1" }]
+  ] as const)("a copy saved later fails it: %s", async (_whose, fields) => {
     const { file, verify } = await sharedWords();
     const copy = await put(new FileMemoryStore(file), { ...fields, content: SAME });
     const checked = await verify();
@@ -360,7 +360,7 @@ describe("--verify-receipts counts a copy by the rule of the erase itself", () =
   it.each([0, 1])("another person's record made from an erased one fails it (%i)", async (source) => {
     const { file, dana, verify } = await sharedWords();
     const metadata = { consolidatedFrom: [dana[source]!] };
-    await put(new FileMemoryStore(file), { ownerId: "ezra", orgId: "org", content: SAME, metadata });
+    await put(new FileMemoryStore(file), { scope: "user", ownerId: "ezra", orgId: "org", content: SAME, metadata });
     expect((await verify()).code).toBe(3);
   });
 
