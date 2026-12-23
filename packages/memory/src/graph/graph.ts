@@ -311,9 +311,9 @@ export function createMemoryGraphIndex(options: MemoryGraphIndexOptions = {}): M
       }
 
       // Phase 4 — new entity → memories already indexed. The mirror of phase 3, and the half that
-      // makes ingestion order irrelevant: a thing named for the first time TODAY is still found in
-      // everything written about it before it had a name the extractor could see.
-      for (const lexeme of discovered) {
+      // makes ingestion order irrelevant: a thing named for the first time TODAY is still found in what was
+      // written before. Phase 3 settled this batch's own memories, so without older ones nothing is left.
+      for (const lexeme of sourceEntities.size > fresh.length ? discovered : []) {
         for (const resolved of resolver.resolveLexeme(lexeme)) {
           const mentioned = sourceEntities.get(resolved.sourceId);
           if (mentioned !== undefined) {
