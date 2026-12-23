@@ -105,3 +105,28 @@ describe("sampling settings on a model that takes none", () => {
     expect(await notSent(claude("claude-opus-5-6").provider, {})).toBeUndefined();
   });
 });
+
+describe("a thinking budget on a model that takes none", () => {
+  it.each([[{ thinkingBudget: 40_000 }, {}], [{}, { thinkingBudget: 40_000 }]])("becomes adaptive thinking with the same room (provider %j, request %j)", async (options, extra) => {
+    const { bodies, provider } = claude("claude-opus-5-6", undefined, options);
+    await expect(provider.generate(request({ ...extra, toolChoice: "required" }))).resolves.toMatchObject({ content: "ok" });
+    expect(bodies[0]!.thinking).toMatchObject({ type: "adaptive" });
+    expect(bodies[0]!.thinking).not.toHaveProperty("budget_tokens");
+    expect(bodies[0]!.max_tokens).toBe(48_192);
+    expect(bodies[0]!.output_config).toBeUndefined();
+  });
+
+  it("does not stop a request with a smaller output limit", async () => {
+    const { bodies, provider } = claude("claude-opus-5-6", undefined, { thinkingBudget: 4096 });
+    await expect(provider.generate(request({ maxOutputTokens: 2000 }))).resolves.toMatchObject({ content: "ok" });
+    expect(bodies[0]!.max_tokens).toBe(2000);
+  });
+
+  it("is named in the trace, and still sent to a model that takes it", async () => {
+    expect(await notSent(claude("claude-opus-5-6", undefined, { thinkingBudget: 4096 }).provider, {})).toEqual(["thinkingBudget"]);
+    expect(await notSent(claude("claude-opus-5-6", undefined, { thinkingEffort: "low" }).provider, {})).toBeUndefined();
+    const { bodies, provider } = claude("claude-sonnet-4-5", undefined, { thinkingBudget: 4096 });
+    await provider.generate(request()).catch(() => {});
+    expect(bodies[0]!.thinking).toEqual({ type: "enabled", budget_tokens: 4096 });
+  });
+});

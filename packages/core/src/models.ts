@@ -4665,7 +4665,7 @@ export class AnthropicMessagesProvider implements ModelProvider {
     }
     const manualThinking = typeof options.thinkingBudget === "number" && options.thinkingBudget >= 1024
       && (typeof options.thinkingEffort !== "string" || options.thinkingEffort === "")
-      && isAnthropicApiBaseUrl((options.baseUrl ?? "https://api.anthropic.com").replace(/\/$/, ""));
+      && isAnthropicApiBaseUrl((options.baseUrl ?? "https://api.anthropic.com").replace(/\/$/, "")) && !anthropicRefusesSampling(options.model);
     this.interleavedBeta = (interleaved ?? manualThinking) === true;
     this.betas = this.computeBetas();
     const cacheTtl: unknown = options.promptCacheTtl;
@@ -5206,7 +5206,9 @@ export class AnthropicMessagesProvider implements ModelProvider {
     // Why the default server tools are not on this request: the agent lists no tools (reporting only; the request is as built).
     const leftOut = this.serverTools.length === 0 && this.defaultServerTools.length > 0 && !hint.hardBudget && !this.hardBudgeted &&
       serverTools.every((name) => !this.defaultServerTools.some((tool) => tool.name === name)) && offersNoServerTools(request.agent);
-    const notSent = anthropicNotSent(request, this.options.model, { topK: this.topK });
+    // Adaptive thinking with no effort is only sent in place of a budget the model refuses.
+    const budgetRefused = isObject(ownField(body, "thinking")) && (ownField(body, "thinking") as JsonObject).type === "adaptive" && ownField(ownField(body, "output_config") ?? {}, "effort") === undefined;
+    const notSent = [...anthropicNotSent(request, this.options.model, { topK: this.topK }), ...(budgetRefused ? ["thinkingBudget"] : [])];
     if (betas.length === 0 && edits.length === 0 && ttl === undefined && serverTools.length === 0 && optedOut.length === 0 && notSent.length === 0) return { appliedDefaults: undefined, ...counts };
     const outputConfig = ownField(body, "output_config");
     const effort = isObject(outputConfig) && typeof ownField(outputConfig, "effort") === "string" ? String(ownField(outputConfig, "effort")) : undefined;
@@ -5471,11 +5473,14 @@ export class AnthropicMessagesProvider implements ModelProvider {
     const thinkingEffort = typeof requestThinkingEffort === "string" && requestThinkingEffort.length > 0
       ? requestThinkingEffort
       : undefined;
-    const adaptiveThinking = thinkingEffort !== undefined;
-    const budgetThinking = !requestExplicitlySuppressesThinking
-      && !adaptiveThinking
+    const budgetSet = !requestExplicitlySuppressesThinking
+      && thinkingEffort === undefined
       && typeof thinkingBudget === "number"
       && thinkingBudget >= 1024;
+    // A model that refuses a budget decides itself how much to think; the room a budget would get is kept.
+    const budgetRefused = budgetSet && anthropicRefusesSampling(this.options.model);
+    const adaptiveThinking = thinkingEffort !== undefined || budgetRefused;
+    const budgetThinking = budgetSet && !budgetRefused;
     const thinkingOn = adaptiveThinking || budgetThinking;
     const baseMax = this.options.maxTokens ?? 4096;
     // Extended thinking shares the `max_tokens` budget with the VISIBLE answer. Adaptive thinking
@@ -5490,7 +5495,7 @@ export class AnthropicMessagesProvider implements ModelProvider {
     const configuredMaxTokens = budgetThinking
       ? Math.max(baseMax, (thinkingBudget ?? 0) + 8192)
       : adaptiveThinking
-        ? Math.max(baseMax, adaptiveFloor)
+        ? Math.max(baseMax, adaptiveFloor, budgetRefused ? thinkingBudget! + 8192 : 0)
         : baseMax;
     const maxTokens = resolvedOutputTokenCap(request.maxOutputTokens, configuredMaxTokens, this.id)!;
     // Anthropic rejects a request whose max_tokens does not exceed thinking.budget_tokens. A smaller cap
