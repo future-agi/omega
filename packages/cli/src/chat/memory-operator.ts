@@ -3,7 +3,7 @@
  * One list / remember / forget / search contract so the two surfaces cannot drift.
  * Does not rewrite the core memory store.
  */
-import type { JsonObject, MemoryRecord, MemoryStore } from "@omega/core";
+import { hasOtherOwner } from "./own-project-memories.js"; import type { JsonObject, MemoryRecord, MemoryStore } from "@omega/core";
 import { checkMemoryDurability, maskedMemoryWrite, verifiablyDeleteMemory } from "@omega/core";
 import { formatLivingMemoryStatusLine, type LivingMemoryTelemetry } from "./living-memory-bridge.js";
 import { ownField } from "../own-fields.js";
@@ -409,7 +409,7 @@ export async function findForgetTargets(
       });
       const matched = hits
         .map((hit) => hit.record)
-        .filter((record) => isUserFactRecord(record) && recordBelongsToProject(record, ctx) && recordMatchesRecallQuery(record, needle))
+        .filter((record) => isUserFactRecord(record) && recordBelongsToProject(record, ctx) && !hasOtherOwner(record, ctx.userId) && recordMatchesRecallQuery(record, needle))
         .slice(0, FORGET_MAX_MATCHES);
       if (matched.length > 0) {
         return matched;
@@ -419,7 +419,7 @@ export async function findForgetTargets(
     }
   }
   return (await listProjectMemoryRecords(store, ctx))
-    .filter((record) => isUserFactRecord(record) && recordMatchesRecallQuery(record, needle))
+    .filter((record) => isUserFactRecord(record) && !hasOtherOwner(record, ctx.userId) && recordMatchesRecallQuery(record, needle))
     .slice(0, FORGET_MAX_MATCHES);
 }
 

@@ -46,7 +46,7 @@ import {
 } from "./session-handoff.js";
 import { isScheduleDaemonAlive, readScheduleDaemonHeartbeat, resolveScheduleDaemonHeartbeatPath } from "../schedule-daemon.js";
 import type { ChatCommandIo } from "./types.js"; import { COMPACT_SUMMARY_HEADER, readableCompactSummary } from "./auto-compaction.js"; import { sanitizeExternalTerminalText } from "./terminal-text-sanitizer.js"; import { countTranscriptTurns, isCompactionSummaryMessage, opensTranscriptTurn, summarizedTurnsFields, summarizedTurnsSuffix, transcriptRowTurns, type TranscriptRowTurn, type TranscriptTurnCount } from "./transcript-turns.js"; import { isRuntimeSteeringText } from "./tui/resumed-transcript.js";
-import { writeOut } from "./utils.js";
+import { writeOut } from "./utils.js"; import { resolveMemoryStorePath } from "./memory-store-path.js"; import { hasOtherOwner, projectMemoriesOf, sharedCount, sharedKeptLines, storeArgument } from "./own-project-memories.js";
 import {
   buildWorkflowCockpitSummary,
   formatWorkflowCockpitSummary, formatWorkflowCockpitSummaryForUser,
@@ -324,12 +324,9 @@ async function runDeleteAll(
   // A session store or memory store can be shared by several users (`--user`): purge only this chat
   // user's sessions and user memory, never another user's.
   const userId = ownField(input, "userId");
-  let records: DurableRunRecord[];
+  let saved: DurableRunRecord[];
   try {
-    records = (await input.sessionStore.list()).filter((record) =>
-      record.metadata?.projectId === input.projectId &&
-      sessionUserMatches(stringOrUndefined(ownField(record.metadata ?? {}, CHAT_SESSION_USER_METADATA_KEY)), userId)
-    );
+    saved = (await input.sessionStore.list()).filter((record) => record.metadata?.projectId === input.projectId);
   } catch {
     writeDeleteAllRefusal(input, parsed, "sessions");
     return;
@@ -344,13 +341,18 @@ async function runDeleteAll(
   const currentSessionId = liveSessionId(input);
   // Another running chat would only save its session again: those are kept, and the receipt says so.
   const open = sessionsOpenElsewhere({ env: input.io.env ?? process.env });
-  const memoryRecords = stored.filter((record) => {
-    if (ownField(record, "workspaceId") !== input.projectId) return false;
-    const scope = ownField(record, "scope"), ownerId = ownField(record, "ownerId"), sessionId = ownField(record, "sessionId");
-    if (scope === "user") return userId !== undefined && ownerId === userId;
-    // The turns a chat keeps for its own session: not those of another user, nor of a session that is kept.
-    return scope !== "session" || ((ownerId === undefined || ownerId === userId) && (typeof sessionId !== "string" || sessionId === currentSessionId || !open.has(sessionId)));
+  const isOwn = (record: DurableRunRecord): boolean => sessionUserMatches(stringOrUndefined(ownField(record.metadata ?? {}, CHAT_SESSION_USER_METADATA_KEY)), userId);
+  const records = saved.filter(isOwn);
+  const idsOf = (list: readonly DurableRunRecord[]) => list.flatMap((record) => stringOrUndefined(record.metadata?.[CHAT_SESSION_METADATA_KEY]) ?? []);
+  const { own: memoryRecords, shared } = projectMemoriesOf(stored, {
+    projectId: input.projectId,
+    ...(userId !== undefined ? { userId } : {}),
+    ownSessions: new Set([currentSessionId, ...idsOf(records)]),
+    otherSessions: new Set(idsOf(saved.filter((record) => !isOwn(record)))),
+    openSessions: new Set([...open.keys()].filter((sessionId) => sessionId !== currentSessionId))
   });
+  const memoryFile = storeArgument(resolveMemoryStorePath(input.args ?? [], input.workspaceRoot, input.io.env ?? process.env), input.workspaceRoot);
+  const sharedLines = sharedKeptLines(shared, memoryFile).map((line) => `${line}\n`).join(""), sharedFields = shared.size > 0 ? { sharedMemoryKept: sharedCount(shared) } : {};
   const isOpenElsewhere = (record: DurableRunRecord): boolean => {
     const sessionId = stringOrUndefined(record.metadata?.[CHAT_SESSION_METADATA_KEY]);
     return sessionId !== undefined && sessionId !== currentSessionId && open.has(sessionId);
@@ -368,13 +370,14 @@ async function runDeleteAll(
       sessionsMatched: records.length,
       ...(sessionsOpen > 0 ? { sessionsOpen } : {}),
       memoryMatched: memoryRecords.length,
+      ...sharedFields,
       currentSessionId,
       next: ["/export --json (optional)", "/delete --all confirm"]
     };
     if (parsed.json) {
       writeOut(input.io, `${JSON.stringify({ delete: preview })}\n`);
     } else {
-      writeOut(input.io, `\n  Delete-all preview for project ${input.projectId}: ${records.length} session${records.length === 1 ? "" : "s"} and ${memoryRecords.length} memory record${memoryRecords.length === 1 ? "" : "s"}.\n  Export first if needed: /export --json\n${wouldErase.map((line) => `${line}\n`).join("")}  Nothing was deleted. To continue: /delete --all confirm\n${openLine.replace("Kept", "Would keep")}\n`);
+      writeOut(input.io, `\n  Delete-all preview for project ${input.projectId}: ${records.length} session${records.length === 1 ? "" : "s"} and ${memoryRecords.length} memory record${memoryRecords.length === 1 ? "" : "s"}.\n  Export first if needed: /export --json\n${wouldErase.map((line) => `${line}\n`).join("")}${sharedLines.replace(" is kept.", " would be kept.").replace(" are kept.", " would be kept.")}  Nothing was deleted. To continue: /delete --all confirm\n${openLine.replace("Kept", "Would keep")}\n`);
     }
     return;
   }
@@ -399,13 +402,13 @@ async function runDeleteAll(
   }
   const sessionsCleared = await countCleared(input.sessionStore, doomed);
   const memoryDeleted = memoryRecords.length - memory.left;
-  const notes = await brainNotesLeft(doomed, place), leftovers = [...leftoversOf(input), ...(await blocksLeft(input))];
+  const notes = await brainNotesLeft(doomed, place), leftovers = [...leftoversOf(input), ...(await blocksLeft(input, memoryFile))];
   const noteLines = notes.map(({ file, count }) => `  Still there: ${count} note${count === 1 ? "" : "s"} from these sessions in the shared brain (${file}).\n`).join("");
   const memoryLines = memory.lines.map((line) => `${line}\n`).join("");
   const ok = !promptsKept && incomplete !== true && sessionsCleared === records.length && memory.left === 0 && memory.kept === 0 && notes.length === 0 && leftovers.length === 0;
   writeOut(input.io, parsed.json
-    ? `${JSON.stringify({ delete: { ok, all: true, ...(sessionsOpen > 0 ? { sessionsOpen } : {}), ...(promptsKept ? { promptsKept } : {}), ...(promptsUnattributed > 0 ? { promptsUnattributed } : {}), projectId: input.projectId, sessionsMatched: records.length, sessionsCleared, memoryMatched: memoryRecords.length, memoryDeleted, ...(memory.lines.length > 0 ? { memoryNotes: memory.lines.map((line) => line.trim()) } : {}), ...(notes.length > 0 ? { brainNotes: notes } : {}), ...(leftovers.length > 0 ? { stillThere: leftovers } : {}), removedMessages, currentSessionId } })}\n`
-    : `\n  Deleted project history for ${input.projectId}: ${sessionsCleared}/${records.length} session${records.length === 1 ? "" : "s"} cleared and ${memoryDeleted}/${memoryRecords.length} memory record${memoryRecords.length === 1 ? "" : "s"} erased.\n  Current transcript: ${removedMessages} message${removedMessages === 1 ? "" : "s"} removed.\n${memoryLines}${stillThereLines(leftovers).map((line) => `${line}\n`).join("")}${noteLines}${promptsKept ? `${PROMPTS_KEPT_LINE}\n` : ""}${promptsUnattributed > 0 ? `  ${unattributedPromptsLine(promptsUnattributed)}\n` : ""}${openLine}\n`);
+    ? `${JSON.stringify({ delete: { ok, all: true, ...(sessionsOpen > 0 ? { sessionsOpen } : {}), ...(promptsKept ? { promptsKept } : {}), ...(promptsUnattributed > 0 ? { promptsUnattributed } : {}), projectId: input.projectId, sessionsMatched: records.length, sessionsCleared, memoryMatched: memoryRecords.length, memoryDeleted, ...sharedFields, ...(memory.lines.length > 0 ? { memoryNotes: memory.lines.map((line) => line.trim()) } : {}), ...(notes.length > 0 ? { brainNotes: notes } : {}), ...(leftovers.length > 0 ? { stillThere: leftovers } : {}), removedMessages, currentSessionId } })}\n`
+    : `\n  Deleted project history for ${input.projectId}: ${sessionsCleared}/${records.length} session${records.length === 1 ? "" : "s"} cleared and ${memoryDeleted}/${memoryRecords.length} memory record${memoryRecords.length === 1 ? "" : "s"} erased.\n  Current transcript: ${removedMessages} message${removedMessages === 1 ? "" : "s"} removed.\n${memoryLines}${sharedLines}${stillThereLines(leftovers).map((line) => `${line}\n`).join("")}${noteLines}${promptsKept ? `${PROMPTS_KEPT_LINE}\n` : ""}${promptsUnattributed > 0 ? `  ${unattributedPromptsLine(promptsUnattributed)}\n` : ""}${openLine}\n`);
 }
 
 /** A shorter text is looked for in the memory store's log only as a whole value: it can be a part of any other. */
@@ -435,7 +438,8 @@ async function deleteAllMemories(
   const logged = new Set<string>();
   try {
     stored = new Set((await memory.list()).map(({ id }) => id));
-    log = isMemoryConnector(memory) ? JSON.stringify(await memory.listOperations(), (_key, value: unknown) => (typeof value === "string" ? (logged.add(value), value) : value)) : "";
+    // A memory that stays may hold the same text: its own entries say nothing about the deleted ones.
+    log = isMemoryConnector(memory) ? JSON.stringify((await memory.listOperations()).filter(({ memoryId }) => memoryId === undefined || !stored.has(memoryId)), (_key, value: unknown) => (typeof value === "string" ? (logged.add(value), value) : value)) : "";
   } catch {
     return { left: records.length, kept: 0, lines: ["  The memory store could not be read again, so no memory is counted as erased."] };
   }
@@ -459,11 +463,13 @@ async function countCleared(store: DurableRunStore, doomed: readonly DurableRunR
   }
 }
 
-/** The project's memory blocks: another command erases them. */
-async function blocksLeft(input: SessionLifecycleSlashCommandInput): Promise<readonly string[]> {
+/** The project's memory blocks that no other person or project owns: another command erases them. */
+async function blocksLeft(input: SessionLifecycleSlashCommandInput, memoryFile: string): Promise<readonly string[]> {
   if (input.memory === undefined || !isMemoryConnector(input.memory)) return [];
-  const blocks = (await input.memory.listBlocks().catch(() => [])).filter((block) => ownField(block, "workspaceId") === input.projectId).length;
-  return blocks === 0 ? [] : [`${blocks} memory block${blocks === 1 ? "" : "s"} (omega memory erase --workspace-id ${input.projectId} --blocks)`];
+  const blocks = (await input.memory.listBlocks().catch(() => [])).filter((block) =>
+    ownField(block, "workspaceId") === input.projectId && ["workspace", "session", "user"].includes(block.scope) && !hasOtherOwner(block, ownField(input, "userId"))
+  ).length;
+  return blocks === 0 ? [] : [`${blocks} memory block${blocks === 1 ? "" : "s"} (omega memory block delete <id> --store ${memoryFile})`];
 }
 
 async function brainNotesLeft(doomed: readonly DurableRunRecord[], place: ChatFilesPlace): Promise<readonly { readonly file: string; readonly count: number }[]> {
