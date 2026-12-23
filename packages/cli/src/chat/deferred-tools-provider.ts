@@ -246,6 +246,9 @@ function uniquePromptSections(lines: readonly string[]): string[] {
 
 function loadedInstructionsMetadata(lines: readonly string[]): NonNullable<Message["metadata"]> {
   return {
+    // Sent as part of the message or tool result before it, where servers refuse a system message behind a tool's result.
+    omegaTurnHint: true,
+    omegaTurnHintInline: true,
     [PROMPT_SECTION_METADATA_KEY]: {
       protocol: PROMPT_SECTION_PROTOCOL,
       hashes: lines.map(promptSectionHash),
