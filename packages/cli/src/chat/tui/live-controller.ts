@@ -9033,6 +9033,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             : undefined;
         liveTrajectDb = createTrajectDbBridge({
           workspaceRoot: options.workspaceRoot,
+          projectId: session.projectId,
           env: liveEnv,
           ...(userId !== undefined ? { userId } : {}),
           ...(rt.config.trajectdb !== undefined ? { config: rt.config.trajectdb } : {}),

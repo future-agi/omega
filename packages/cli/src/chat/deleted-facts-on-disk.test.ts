@@ -517,8 +517,45 @@ describe("after /delete --all confirm no file holds a remembered fact", () => {
     expect(filesWith("pangolin")).toEqual([RUNS]);
   }, 120_000);
 
+  /** The rows as releases wrote them that did not name the project. */
+  const earlierRows = (): void => {
+    const file = path.join(root, RUNS);
+    const rows = readFileSync(file, "utf8");
+    writeFileSync(file, rows.replace(/,"projectKey":"project-key:[0-9a-f]{64}"/gu, ""));
+  };
+
+  it.each(["/delete confirm", "/delete --all confirm"])(
+    "%s tells the recorded turns of two projects of the folder apart by the project they name",
+    async (command) => {
+      const named = ["--session", "kinkajou"];
+      await lineChat(["the other pangolin"], new RememberModel(), [
+        ...named,
+        "--project",
+        "p-other",
+      ]);
+      const text = await lineChat(
+        ["the first pangolin", `${command} --json`],
+        new RememberModel(),
+        named,
+      );
+      const answer = JSON.parse(text.split("\n").find((line) => line.startsWith('{"delete"'))!);
+      expect(answer.delete).toMatchObject({ ok: true, turnRecordsErased: 1 });
+      expect(answer.delete).not.toHaveProperty("turnRecordsUnclear");
+      expect(filesWith("the first pangolin")).toEqual([]);
+      expect(filesWith("the other pangolin")).toContain(RUNS);
+      // A folder in another place with the same project id has rows of its own.
+      const rows = readFileSync(path.join(root, RUNS), "utf8");
+      const moved = rows.replaceAll(workspace, path.join(root, "before"));
+      writeFileSync(path.join(root, RUNS), moved);
+      const other = [...named, "--project", "p-other"];
+      expect(await lineChat([command], new RememberModel(), other)).toContain("in another folder");
+      expect(readFileSync(path.join(root, RUNS), "utf8")).toBe(moved);
+    },
+    120_000,
+  );
+
   it.each(["/delete confirm --json", "/delete --all confirm --json"])(
-    "%s keeps the recorded turns of a session with the same name in another project of the folder",
+    "%s keeps the recorded turns of a session with the same name in another project of the folder, when they name no project",
     async (command) => {
       const named = ["--session", "kinkajou"];
       await lineChat(["the other pangolin"], new RememberModel(), [
@@ -527,7 +564,7 @@ describe("after /delete --all confirm no file holds a remembered fact", () => {
         "p-other",
       ]);
       const answer = async (steps: string[], args: string[]): Promise<Record<string, unknown>> => {
-        const text = await lineChat([...steps, command], new RememberModel(), args);
+        const text = await lineChat([...steps, earlierRows, command], new RememberModel(), args);
         return JSON.parse(text.split("\n").find((line) => line.startsWith('{"delete"'))!).delete;
       };
       // Neither row says which project it is of: both stay, and the answer counts them.
@@ -564,17 +601,27 @@ describe("after /delete --all confirm no file holds a remembered fact", () => {
       });
     const deleteOne = async (): Promise<Record<string, unknown>> => {
       const text = await lineChat(
-        ["the open pangolin", "/delete confirm --json"],
+        ["the open pangolin", earlierRows, "/delete confirm --json"],
         new RememberModel(),
         ["--session", "kinkajou", "--shared"],
       );
       return JSON.parse(text.split("\n").find((line) => line.startsWith('{"delete"'))!).delete;
     };
+    // An older chat of the name in another folder does not hide it.
+    const older = registerLiveSession({
+      sessionId: "kinkajou",
+      workspace: root,
+      surface: "line",
+      env: process.env,
+      pid: 1,
+      now: () => new Date(Date.now() - 60_000),
+    });
     const window = open(workspace);
     const kept = { ok: false, turnRecordsErased: 0, turnRecordsUnclear: 1 };
     expect(await deleteOne()).toMatchObject(kept);
     expect(filesWith("the open pangolin")).toEqual([RUNS]);
     window.close();
+    older.close();
     // A chat in another folder has rows of its own.
     const elsewhere = open(root);
     expect(await deleteOne()).toMatchObject({ turnRecordsErased: 2 });
@@ -589,7 +636,7 @@ describe("after /delete --all confirm no file holds a remembered fact", () => {
       const [record] = filesWith("the other pangolin").filter((name) => name.includes("records"));
       const file = path.join(root, record!);
       const text = await lineChat(
-        ["the first pangolin", () => chmodSync(file, 0o000), "/delete confirm --json"],
+        ["the first pangolin", earlierRows, () => chmodSync(file, 0o000), "/delete confirm --json"],
         new RememberModel(),
         ["--session", "kinkajou"],
       );

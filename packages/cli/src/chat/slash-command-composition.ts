@@ -1435,6 +1435,7 @@ export function createChatSlashComposition(
   });
   const trajectDbBridge = input.trajectDb ?? createTrajectDbBridge({
     workspaceRoot: input.workspaceRoot,
+    projectId: input.projectId,
     env: io.env ?? process.env,
     ...(ownField(input, "userId") !== undefined ? { userId: ownField(input, "userId")! } : {}),
     ...(input.config.trajectdb !== undefined ? { config: input.config.trajectdb } : {}),

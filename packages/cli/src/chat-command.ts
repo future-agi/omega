@@ -1714,6 +1714,7 @@ async function runChatCommand(
     && effectiveEnv["TRAJECTDB_URL"] === undefined;
   const trajectDbBridge = createTrajectDbBridge({
     workspaceRoot,
+    projectId: toolWorkspaceId,
     env: effectiveEnv,
     ...(userId !== undefined ? { userId } : {}),
     ...(config.trajectdb !== undefined ? { config: config.trajectdb } : {}),

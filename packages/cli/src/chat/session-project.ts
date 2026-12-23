@@ -17,6 +17,11 @@ export function sessionProjectKey(projectId: string): string {
   return `${PREFIX}${createHash("sha256").update(projectId).digest("hex")}`;
 }
 
+/** The hash of the project `ref` names: a project id, or a {@link sessionProjectRef} that is the hash already. */
+export function projectKeyOfRef(ref: string): string {
+  return ref.startsWith(PREFIX) ? ref : sessionProjectKey(ref);
+}
+
 /** `record` with the hash of its project id, when `mask` changes the id. A hash that is there stays: it was made from the real id. */
 export function withSessionProjectKey(
   record: DurableRunRecord,
