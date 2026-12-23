@@ -10,7 +10,7 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createChatMemoryStore } from "./chat-memory-policy.js";
 import { createRoutedChatMemoryStore } from "./routed-memory-store.js";
-import { createSessionLifecycleSlashCommands } from "./session-lifecycle-surface.js";
+import { createSessionLifecycleSlashCommands, textsHeldIn } from "./session-lifecycle-surface.js";
 
 const AGENT: AgentSpec = {
   id: "omega-chat",
@@ -121,6 +121,17 @@ async function deleteAll(memory: MemoryStore, options: { json?: true; stop?: tru
 /** How often a memory file is written. */
 const countWrites = () =>
   vi.spyOn(FileMemoryStore.prototype as unknown as { flush: () => Promise<void> }, "flush");
+
+it("finds a deleted text in the log as a part of a value, and a short one only as a whole value", () => {
+  const values = new Set([
+    "the note says: call Ana at noon",
+    "yes",
+    "a long value, yes",
+    "call Bo",
+  ]);
+  const texts = ["call Ana at noon", "call Ana at night", "yes", "note", "call Bo"];
+  expect([...textsHeldIn(values, texts)].sort()).toEqual(["call Ana at noon", "call Bo", "yes"]);
+});
 
 describe("/delete --all in a memory file", () => {
   it("writes the file once for 500 memories, and keeps those of another owner", {

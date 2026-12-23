@@ -7,7 +7,7 @@ import {
   verifiablyDeleteMemory,
   type MemoryDeletionReceipt,
 } from "./memory-deletion.js";
-import { FileMemoryStore } from "./stores/memory.js";
+import { eraseMemoryRecords, FileMemoryStore } from "./stores/memory.js";
 
 const TEXT = "quokka-text";
 const OPTIONS = { embedder: null, selector: null } as never;
@@ -74,6 +74,26 @@ const plain = (receipts: readonly MemoryDeletionReceipt[]) =>
   );
 
 describe("verifiablyDeleteMemories on a file store", () => {
+  it("reads an entry of the log as often for a large set as for a small one", async () => {
+    const reads: number[] = [];
+    for (const count of [10, 80]) {
+      const { store, ids } = await seeded(`${count}.json`, count);
+      let seen = 0;
+      const log = (store as unknown as { operations: object[] }).operations;
+      const ofBo = log.findIndex((entry) => JSON.stringify(entry).includes("a fact of bo"));
+      log[ofBo] = new Proxy(log[ofBo]!, {
+        getOwnPropertyDescriptor: (entry, key) => {
+          seen += 1;
+          return Reflect.getOwnPropertyDescriptor(entry, key);
+        },
+      });
+      expect(await eraseMemoryRecords(store, ids)).toHaveLength(count);
+      expect(seen, "the counted entry is the one the erase reads").toBeGreaterThan(0);
+      reads.push(seen);
+    }
+    expect(reads[1]).toBeLessThan(reads[0]! * 2);
+  });
+
   it("writes the file once and gives the receipts that erasing one after another gives", async () => {
     const one = await seeded("one.json"),
       all = await seeded("all.json");

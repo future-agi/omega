@@ -445,6 +445,29 @@ async function runDeleteAll(
 /** A shorter text is looked for in the memory store's log only as a whole value: it can be a part of any other. */
 const LOG_MATCH_MIN = 8;
 
+/** Which of `texts` one of `values` is, or holds as a part when the text is long enough. One pass over the values, however many texts there are. */
+export function textsHeldIn(values: ReadonlySet<string>, texts: readonly string[]): ReadonlySet<string> {
+  const found = new Set<string>(), byStart = new Map<string, Set<string>>();
+  for (const text of texts) {
+    if (values.has(text)) found.add(text);
+    if (text.length < LOG_MATCH_MIN) continue;
+    const start = text.slice(0, LOG_MATCH_MIN), same = byStart.get(start);
+    if (same === undefined) byStart.set(start, new Set([text]));
+    else same.add(text);
+  }
+  if (byStart.size === 0) return found;
+  for (const value of values) {
+    for (let at = 0; at + LOG_MATCH_MIN <= value.length; at += 1) {
+      const same = byStart.get(value.slice(at, at + LOG_MATCH_MIN));
+      if (same === undefined) continue;
+      for (const text of same) {
+        if (!found.has(text) && value.startsWith(text, at)) found.add(text);
+      }
+    }
+  }
+  return found;
+}
+
 /**
  * Deletes the project's memories, with their original files and their copies in the shared brain. `left` is how many the store still
  * holds when it is read again, `kept` how many of the deleted ones have a file or a copy that stays; `lines` names those.
@@ -489,8 +512,9 @@ async function deleteAllMemories(
   for (const { file, operations } of logs) {
     const values = new Set<string>();
     // A memory that stays may hold the same text: its own entries say nothing about the deleted ones.
-    const text = JSON.stringify(operations.filter(({ memoryId }) => memoryId === undefined || !stays.has(memoryId)), (_key, value: unknown) => (typeof value === "string" ? (values.add(value), value) : value));
-    const held = deleted.filter(({ content }) => values.has(content) || (content.length >= LOG_MATCH_MIN && text.includes(JSON.stringify(content).slice(1, -1))));
+    JSON.stringify(operations.filter(({ memoryId }) => memoryId === undefined || !stays.has(memoryId)), (key, value: unknown) => { values.add(key); if (typeof value === "string") values.add(value); return value; });
+    const found = textsHeldIn(values, deleted.map(({ content }) => content));
+    const held = deleted.filter(({ content }) => found.has(content));
     for (const { id } of held) unverified.add(id);
     if (held.length > 0) notes.push(`  ${held.length} of the erased memory records could not be verified: the log of ${file} still holds the text.`);
   }
