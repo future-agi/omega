@@ -2879,16 +2879,15 @@ async function signOutStore(rest: readonly string[], env: NodeJS.ProcessEnv, per
   return keyStoreFor(named.kind === "vendor" ? named.vendor : "anthropic", env);
 }
 
-/** After a sign-out: names the key files that Omega goes on reading. Omega did not write them, so it does not delete them. */
+/** After a sign-out: names the key files that Omega goes on reading, after the variable that comes first. Omega did not write them, so it does not delete them. */
 async function noteKeyFilesLeft(rest: readonly string[], homes: readonly string[], env: NodeJS.ProcessEnv, stderr: { write(text: string): unknown }): Promise<void> {
   const named = resolveVendorArgument(rest, undefined, env);
   const vendors = hasFlag(rest, "--all") ? CONNECT_VENDORS : named.kind === "vendor" ? [named.vendor] : named.kind === "none" ? ["anthropic" as const] : [];
   for (const vendor of vendors) {
-    for (const home of homes) {
-      for (const file of await providerKeyFiles(home, vendor, VENDOR_PROFILES[vendor]?.aliases ?? [])) {
-        stderr.write(`omega: ${keyFileLeftNote(vendor, file)}\n`);
-      }
-    }
+    const files = (await Promise.all(homes.map((home) => providerKeyFiles(home, vendor, VENDOR_PROFILES[vendor]?.aliases ?? [])))).flat();
+    const variable = files.length === 0 ? undefined : vendorEnvApiKey(vendor, env)?.envVar;
+    if (variable !== undefined) stderr.write(`omega: ${variable} is set in the environment, so Omega goes on using its key for ${vendor}. Unset it to stop that.\n`);
+    for (const file of files) stderr.write(`omega: ${keyFileLeftNote(vendor, file, false, variable)}\n`);
   }
 }
 

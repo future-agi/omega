@@ -16236,7 +16236,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           : [`${variable} is still set in the environment, so ${vendor} stays available here.`];
       });
       const files = (await Promise.all([...vendors].map(async (vendor) => (await providerKeyFiles(keyHomeInUse(vendor).keyHome ?? keyStore().dir, vendor, VENDOR_PROFILES[vendor as ConnectVendor]?.aliases ?? []))
-        .map((file) => keyFileLeftNote(vendor, file, now?.vendor === vendor && now.source === "key-file"))))).flat();
+        .map((file) => keyFileLeftNote(vendor, file, now?.vendor === vendor && now.source === "key-file", environmentKeyName(vendor, controllerEnv)))))).flat();
       const notes = [...(stopped ? ["The running answer stops here; its text so far is kept."] : []), ...(cleared.note !== undefined ? [cleared.note] : []), ...left, ...files];
       return { invalidatedActive: cleared.invalidatedActive, ...(notes.length > 0 ? { note: notes.join(" ") } : {}) };
     },

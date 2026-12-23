@@ -1186,7 +1186,7 @@ google  Google (Gemini)
 - `omega provider add <provider>` asks for the key at a terminal; `--key-stdin` reads it from standard input. `--key <value>` warns, because the key shows in the process list and shell history. `--endpoint`, `--label` and `--default` are optional.
 - `omega provider check <provider>/<model>` says which credential a reference would use: `account`, `env` (the vendor's variable), `key-file` or `keyless`. [`--live`](../help/troubleshooting/diagnostics.md#omega-provider-check-shows-which-key-a-model-would-use) checks the key with the vendor. It exits 1 with `no_credential` when there is none.
 - `omega provider capabilities <provider>/<model>` lists what the route is known to support and where each answer comes from. `omega provider catalog [<provider>]` lists every provider, endpoint and model the CLI can route to.
-- `omega provider default <provider> <account>` sets the account a provider uses, and `omega provider remove <account>` deletes one.
+- `omega provider default <provider> <account>` sets the account a provider uses, and `omega provider remove <account>` deletes one. When a chat takes another key first, `default` names it. With a [key file](../chat/setup-and-login.md) in the same home it changes nothing and exits 1.
 
 `omega chat --model <provider>/<model>` uses these accounts. `runAgent` and the other APIs of `@omega/core` do not read them: in code, the key comes from the environment or from `apiKey`.
 

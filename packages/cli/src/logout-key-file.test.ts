@@ -21,9 +21,13 @@ function home(...files: readonly string[]) {
 }
 
 async function logout(dir: string, ...args: readonly string[]) {
+  return logoutWith({}, dir, ...args);
+}
+
+async function logoutWith(more: NodeJS.ProcessEnv, dir: string, ...args: readonly string[]) {
   let [out, err] = ["", ""];
   const code = await authCommand(["logout", ...args], {
-    env: { HOME: dir, OMEGA_HOME: dir, OMEGA_TELEMETRY: "0" },
+    env: { HOME: dir, OMEGA_HOME: dir, OMEGA_TELEMETRY: "0", ...more },
     isTty: false,
     workspaceRoot: dir,
     stdout: { write: (text: string) => ((out += text), true) },
@@ -58,6 +62,18 @@ describe("omega logout with a key file in the home", () => {
     const all = await logout(dir, "--all");
     expect(all.code).toBe(0);
     expect(all.err).toContain(left(dir, "openai.key", "openai"));
+    expect(all.err).toContain(left(dir, "groq.key", "groq"));
+  });
+
+  it("names the variable first when both are there, because Omega uses that key", async () => {
+    const dir = home("openai.key", "groq.key");
+    const variable =
+      "omega: OPENAI_API_KEY is set in the environment, so Omega goes on using its key for openai. Unset it to stop that.\n";
+    const file = `omega: The key file ${path.join(dir, "openai.key")} is still there too, and Omega uses its key for openai when OPENAI_API_KEY is not set. Delete the file to stop that.\n`;
+    const env = { OPENAI_API_KEY: KEY };
+    expect((await logoutWith(env, dir, "openai")).err).toBe(variable + file);
+    const all = await logoutWith(env, dir, "--all");
+    expect(all.err).toContain(variable + file);
     expect(all.err).toContain(left(dir, "groq.key", "groq"));
   });
 

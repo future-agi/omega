@@ -127,8 +127,18 @@ export function holdsKeyFor(vendor: string, home: string): boolean {
   );
 }
 
-/** After a sign-out from `vendor`: its key file is still read. `inUse` when an open chat sends that key now. */
-export function keyFileLeftNote(vendor: string, file: string, inUse = false): string {
+/**
+ * After a sign-out from `vendor`: its key file is still read. `inUse` when an open chat sends that key now. `variable` is
+ * the environment variable that a chat takes first.
+ */
+export function keyFileLeftNote(
+  vendor: string,
+  file: string,
+  inUse = false,
+  variable?: string,
+): string {
+  if (variable !== undefined && !inUse)
+    return `The key file ${oneLine(file)} is still there too, and Omega uses its key for ${vendor} when ${variable} is not set. Delete the file to stop that.`;
   return `The key file ${oneLine(file)} is still there, so ${inUse ? "this chat" : "Omega"} goes on using its key for ${vendor}. Delete the file to stop that.`;
 }
 
