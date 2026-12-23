@@ -25,7 +25,13 @@ describe("a provider the person added that does not have the model", () => {
     });
     await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
     const baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}/v1`;
-    const provider = { id: "stub", kind: "openai-compatible", baseUrl, apiKeyEnv: "STUB_KEY" };
+    const provider = {
+      id: "stub",
+      kind: "openai-compatible",
+      baseUrl,
+      apiKeyEnv: "STUB_KEY",
+      defaultModel: "kimi",
+    };
     writeFileSync(path.join(home, "providers.json"), JSON.stringify({ providers: [provider] }));
     process.env = {
       PATH: saved.PATH,
