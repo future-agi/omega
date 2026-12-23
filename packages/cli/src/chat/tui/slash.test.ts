@@ -578,6 +578,12 @@ describe("routeChatSubmit", () => {
     expect(routeChatSubmit("/sessions", h)).toBe("sessions");
     expect(routeChatSubmit("/resume", h)).toBe("sessions");
   });
+  it.each(["/sessions prune", "/sessions prune confirm", "/sessions prune --dry-run", "/sessions live"])("routes %s to the backend command", (line) => {
+    const h = spyHandlers();
+    expect(routeChatSubmit(line, h)).toBe("passthrough");
+    expect(h.calls.backendSlash).toEqual([line]);
+    expect(h.calls.sessions).toBeUndefined();
+  });
   it("routes /resume <n|session-id> to the backend lifecycle resolver instead of dropping the target (finding 25)", () => {
     // The advertised argument form must really switch — the picker is only for the bare command.
     const byIndex = spyHandlers();

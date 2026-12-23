@@ -7,8 +7,10 @@ import { chatCommand } from "../chat-command.js";
 import { memoryDreamCommand } from "../memory-dream-command.js";
 import { freshChatRoot, startScriptedModel } from "./chat-forge-scripted.test-helper.js";
 import { createChatMemoryStore, withChatMemoryWritePolicy } from "./chat-memory-policy.js";
+import { withChatUserMemory } from "./chat-user-memory.js";
 import { recordDirectoryTrustDecision } from "./directory-trust.js";
 import { withKnownCredentialMemoryWrites } from "./known-credential-memory.js";
+import { withIncognitoMemoryWrites } from "./memory-tools.js";
 import { createLiveTuiController } from "./tui/live-controller.js";
 import type { TuiMessage } from "./tui/types.js";
 
@@ -252,6 +254,11 @@ it("the wrappers chat puts around a memory store answer for every member of the 
     withKnownCredentialMemoryWrites(store, chat.env),
     withChatMemoryWritePolicy(store),
     withKnownCredentialMemoryWrites(withChatMemoryWritePolicy(store), chat.env),
+    withIncognitoMemoryWrites(store, () => false),
+    withChatUserMemory(
+      withIncognitoMemoryWrites(store, () => false),
+      "bob",
+    ),
   ])
     for (const key of Reflect.ownKeys(store))
       expect(

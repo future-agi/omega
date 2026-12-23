@@ -18,6 +18,7 @@ import { formatWorkflowLaneProgress } from "./workflow-lane-progress.js";
 import { workflowLaneProgressChip } from "./tui/workflow-live-chip.js";
 import { sanitizeExternalTerminalText, stringifyTerminalSafeJson } from "./terminal-text-sanitizer.js";
 import { formatWorkflowCockpitSummary, type ChatWorkflowCockpitSummary } from "./workflow-cockpit-summary.js";
+import { isChatMemoryMode, type ChatMemoryMode } from "./memory-mode.js";
 import { CHAT_TASK_SOURCE_PROTOCOL, taskSourceItemSnapshot, type ChatTaskSourceError, type ChatTaskSourceItem } from "./task-source.js";
 import { backgroundTaskMergeReview } from "./background-merge-review.js";
 import {
@@ -145,6 +146,7 @@ export interface ChatTeamTask {
   readonly agent: string;
   readonly task: string;
   readonly carriedTurns: number;
+  readonly memoryMode?: ChatMemoryMode;
   readonly startedAt: string;
   readonly completedAt?: string;
   readonly artifactId?: string;
@@ -211,6 +213,7 @@ export interface ChatBackgroundTask {
   status: ChatBackgroundTaskStatus;
   startedAt: string;
   carriedTurns: number;
+  memoryMode?: ChatMemoryMode;
   promise: Promise<void>;
   completedAt?: string;
   result?: string;
@@ -281,7 +284,7 @@ export interface ChatBackgroundArtifactProvenanceInput {
 }
 
 export type ParsedBackgroundCommand =
-  | { readonly ok: true; readonly agent: ChatSubAgentDescriptor; readonly task: string; readonly tries: number; readonly baseRef?: string }
+  | { readonly ok: true; readonly agent: ChatSubAgentDescriptor; readonly task: string; readonly memory: ChatMemoryMode; readonly tries: number; readonly baseRef?: string }
   | { readonly ok: false; readonly reason: string };
 
 export function parseBackgroundCommand(
@@ -293,6 +296,7 @@ export function parseBackgroundCommand(
     return { ok: false, reason: "missing_task" };
   }
   let baseRef: string | undefined;
+  let memory: ChatMemoryMode = "inherit";
   const taskTokens: string[] = [];
   for (let index = 0; index < tokens.length; index += 1) {
     const token = tokens[index]!;
@@ -307,6 +311,19 @@ export function parseBackgroundCommand(
       const value = token.slice(token.indexOf("=") + 1);
       if (value.length === 0) return { ok: false, reason: `${token.slice(0, token.indexOf("="))}_needs_ref` };
       baseRef = value;
+      continue;
+    }
+    if (token === "--memory") {
+      const value = tokens[index + 1];
+      if (!isChatMemoryMode(value)) return { ok: false, reason: "invalid_memory_mode" };
+      memory = value;
+      index += 1;
+      continue;
+    }
+    if (token.startsWith("--memory=")) {
+      const value = token.slice("--memory=".length);
+      if (!isChatMemoryMode(value)) return { ok: false, reason: "invalid_memory_mode" };
+      memory = value;
       continue;
     }
     taskTokens.push(token);
@@ -344,7 +361,7 @@ export function parseBackgroundCommand(
     return { ok: false, reason: "tries_requires_coder" };
   }
   const task = words.join(" ").trim();
-  return task.length > 0 ? { ok: true, agent, task, tries, ...(baseRef !== undefined ? { baseRef } : {}) } : { ok: false, reason: "missing_task" };
+  return task.length > 0 ? { ok: true, agent, task, memory, tries, ...(baseRef !== undefined ? { baseRef } : {}) } : { ok: false, reason: "missing_task" };
 }
 
 export function formatBackgroundUsage(
@@ -353,7 +370,7 @@ export function formatBackgroundUsage(
   reason: string
 ): string {
   const roster = agents.map((agent) => agent.id).join("|");
-  const usage = `/background [${roster}] [--from <ref>] [--tries 1..3] <task>`;
+  const usage = `/background [${roster}] [--memory isolate|inherit|summary] [--from <ref>] [--tries 1..3] <task>`;
   if (json) {
     return `${JSON.stringify({ background: { protocol: BACKGROUND_LANE_PROTOCOL, ok: false, reason, usage } })}\n`;
   }
@@ -409,12 +426,13 @@ export function formatBackgroundStarted(
   if (json) {
     // W1-10 — artifactOnly is a per-lane fact, not a constant: a worktree lane WRITES files in its
     // isolated checkout, so claiming artifactOnly:true next to a worktree object was a contradiction.
-    return `${JSON.stringify({ background: { protocol: BACKGROUND_LANE_PROTOCOL, ok: true, id: task.id, agent: task.target, task: task.task, status: task.status, artifactOnly: task.worktree === undefined, scope: descriptor.scope, ...(task.worktree !== undefined ? { worktree: task.worktree } : {}) } })}\n`;
+    return `${JSON.stringify({ background: { protocol: BACKGROUND_LANE_PROTOCOL, ok: true, id: task.id, agent: task.target, task: task.task, status: task.status, artifactOnly: task.worktree === undefined, scope: descriptor.scope, ...(task.memoryMode !== undefined ? { memory: task.memoryMode } : {}), ...(task.worktree !== undefined ? { worktree: task.worktree } : {}) } })}\n`;
   }
   return [
     "",
     `  background task ${task.id} started → ${descriptor.name} (${descriptor.scope}${task.worktree !== undefined ? ", isolated worktree" : ", artifact-only"})`,
     `    task     : ${task.task}`,
+    `    memory   : ${task.memoryMode ?? "inherit"}`,
     `    carried  : ${task.carriedTurns} prior turn(s)`,
     ...(task.worktree !== undefined
       ? [
@@ -572,10 +590,11 @@ export function formatBackgroundTasks(
     const execution = backgroundObjectField(task, "executionReceipt")
       ?? backgroundObjectField(backgroundObjectField(task, "workflowRun"), "executionReceipt");
     const receipt = execution !== undefined ? `\n      execution: ${executionReceiptSummary(execution)}` : "";
+    const memory = task.memoryMode === undefined ? "" : `\n      memory  : ${task.memoryMode}`;
     const bestOf = task.bestOf?.role === "group"
       ? `\n      best-of : ${task.bestOf.tries} attempts · winner ${task.bestOf.winnerId ?? "pending"} · ${task.bestOf.attempts?.filter((attempt) => attempt.passed).length ?? 0} passed`
       : "";
-    return `    ${task.id.padEnd(6)} ${task.status.padEnd(7)} ${task.target.padEnd(10)} ${truncateOneLine(task.task, 76)}\n      attention: ${attention.state}${tail}${task.status === "running" ? "" : checkoutLine(task, "      checkout: ")}${baseBehind}${bestOf}${source}${receipt}${workflowLaneRows(task)}`;
+    return `    ${task.id.padEnd(6)} ${task.status.padEnd(7)} ${task.target.padEnd(10)} ${truncateOneLine(task.task, 76)}\n      attention: ${attention.state}${memory}${tail}${task.status === "running" ? "" : checkoutLine(task, "      checkout: ")}${baseBehind}${bestOf}${source}${receipt}${workflowLaneRows(task)}`;
   }).join("\n");
   const externalRows = externalTasks.map((task) => {
     const id = sanitizeExternalTerminalText(taskSourceItemSnapshot(task).id as string);
@@ -740,6 +759,7 @@ export function backgroundTaskFromRecord(
       : record.status,
     startedAt: record.startedAt,
     carriedTurns: record.carriedTurns,
+    ...(record.memoryMode !== undefined ? { memoryMode: record.memoryMode } : {}),
     promise: Promise.resolve(),
     ...(record.completedAt !== undefined ? { completedAt: record.completedAt } : {}),
     ...(record.result !== undefined ? { result: record.result } : {}),
@@ -789,6 +809,7 @@ export function backgroundTaskToRecord(task: ChatBackgroundTask): ChatSessionBac
     status: task.status,
     startedAt: task.startedAt,
     carriedTurns: task.carriedTurns,
+    ...(task.memoryMode !== undefined ? { memoryMode: task.memoryMode } : {}),
     ...(task.completedAt !== undefined ? { completedAt: task.completedAt } : {}),
     ...(task.result !== undefined ? { result: task.result } : {}),
     ...(task.error !== undefined ? { error: task.error } : {}),
@@ -1457,6 +1478,7 @@ function toTeamTask(task: ChatBackgroundTask): ChatTeamTask {
     agent: task.target,
     task: task.task,
     carriedTurns: task.carriedTurns,
+    ...(task.memoryMode !== undefined ? { memoryMode: task.memoryMode } : {}),
     startedAt: task.startedAt,
     ...(task.completedAt !== undefined ? { completedAt: task.completedAt } : {}),
     ...(task.artifact?.id !== undefined ? { artifactId: task.artifact.id } : {}),

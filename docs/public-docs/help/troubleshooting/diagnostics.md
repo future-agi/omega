@@ -141,7 +141,7 @@ $ cat .omega/chat.config.json
 
 <details><summary>Source</summary>
 
-`echo` answers `Echo: ` and your last message (`packages/core/src/models.ts:612-620`). The check and the repair: `packages/cli/src/doctor/checks.ts:211-235`, `packages/cli/src/doctor/fixes.ts:31-51`, `packages/cli/src/doctor/doctor-command.ts:222-237`.
+`echo` answers `Echo: ` and your last message (`packages/core/src/models.ts:613-621`). The check and the repair: `packages/cli/src/doctor/checks.ts:211-235`, `packages/cli/src/doctor/fixes.ts:31-51`, `packages/cli/src/doctor/doctor-command.ts:222-237`.
 
 </details>
 
@@ -403,7 +403,7 @@ With both FI credentials nonblank and no off switch (`OMEGA_FI_TRACING` off, `OM
 
 <details><summary>Source</summary>
 
-Current attachment, including for an explicit `trace`: `packages/core/src/runtime.ts:2382-2385`, `packages/core/src/futureagi-tracing.ts:326-333`; agents harness gate: `packages/agent-harness/src/agents/create.ts:169,196-199`.
+Current attachment, including for an explicit `trace`: `packages/core/src/runtime.ts:2392-2395`, `packages/core/src/futureagi-tracing.ts:326-333`; agents harness gate: `packages/agent-harness/src/agents/create.ts:169,196-199`.
 
 </details>
 

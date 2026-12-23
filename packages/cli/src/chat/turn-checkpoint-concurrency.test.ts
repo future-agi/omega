@@ -254,6 +254,19 @@ describe("checkpointCompletedTurn concurrency and busy-project resilience", () =
     });
     expect(JSON.parse(folderJsonOut).sessionWarning).toBe("not saved to session memory: its folder is not writable");
 
+    // An incognito chat refuses the run's memory writes on purpose: that is not a failure to report.
+    let incognitoTextOut = "";
+    renderSuccessfulTurnOutput({
+      ...baseRender,
+      sessionWarning: undefined,
+      incognito: true,
+      traceEvents: ["session", "workspace"].map((scope) => ({ id: `e-${scope}`, traceId: "t-1", runId: "r-busy", timestamp: new Date().toISOString(), kind: "memory.write.failed", data: { scope, error: "writes are disabled" } })),
+      json: false,
+      io: { stdout: { write: (chunk: string) => { incognitoTextOut += chunk; } } } as any
+    });
+    expect(incognitoTextOut).toContain("ok 2");
+    expect(incognitoTextOut).not.toContain("not saved to");
+
     // A failed maintenance sweep or session digest is housekeeping, not this turn's write: no "not saved" line.
     const housekeeping = [
       { id: "e-2", traceId: "t-1", runId: "r-busy", timestamp: new Date().toISOString(), kind: "memory.write.failed", data: { operation: "maintenance", error: "Timed out waiting for the memory dispatch lease" } },

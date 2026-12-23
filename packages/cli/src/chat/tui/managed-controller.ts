@@ -324,6 +324,29 @@ function errorStatus(error: unknown): number | undefined {
   return typeof record?.status === "number" ? record.status : undefined;
 }
 
+function isGoogleApiKeyAuthenticationFailure(error: unknown): boolean {
+  if (errorStatus(error) !== 400) return false;
+  const record = asRecord(error);
+  const message = typeof record?.message === "string" ? record.message.toLowerCase() : "";
+  if (
+    message.includes("api key not valid")
+    || message.includes("api key expired")
+    // Google's OpenAI-compatible endpoint (Omega's route) has no API_KEY_INVALID reason: a bad or empty key
+    // gets "Please pass a valid API key", and no key at all "Missing or invalid Authorization header.".
+    || message.includes("please pass a valid api key")
+    || message.includes("invalid authorization header")
+  ) return true;
+  const details = record?.details;
+  return Array.isArray(details) && details.some((detail) => {
+    const reason = asRecord(detail)?.reason;
+    return typeof reason === "string" && (reason === "API_KEY_INVALID" || reason === "API_KEY_EXPIRED");
+  });
+}
+
+function isAuthenticationFailure(error: unknown): boolean {
+  return errorStatus(error) === 401 || isGoogleApiKeyAuthenticationFailure(error);
+}
+
 function isKnownCreateFailure(error: unknown): boolean {
   const status = errorStatus(error);
   // A 408/429/5xx can follow a request that reached the daemon, so retain the key for reconciliation.
@@ -332,8 +355,8 @@ function isKnownCreateFailure(error: unknown): boolean {
 
 /** Do not surface remote response text: it can echo a bearer or a secret-bearing tool argument. */
 function safeFailure(operation: string, error: unknown): string {
+  if (isAuthenticationFailure(error)) return `managed daemon rejected credentials while trying to ${operation}`;
   switch (errorStatus(error)) {
-    case 401: return `managed daemon rejected credentials while trying to ${operation}`;
     case 403: return `managed daemon refused ${operation} for this conversation owner`;
     case 404: return `managed conversation is no longer available while trying to ${operation}`;
     default: return `managed daemon could not ${operation}`;
@@ -518,6 +541,7 @@ export function createManagedTuiController(options: ManagedTuiControllerOptions)
   let runStatus: ManagedConversationStatus | undefined;
   let phase: string | undefined;
   let currentTool: string | undefined;
+  let streamStalled = false;
   let stopped = false;
   let cancelConfirmed = false;
   let stream: ManagedRunStream | undefined;
@@ -564,6 +588,7 @@ export function createManagedTuiController(options: ManagedTuiControllerOptions)
     ...(runStatus !== undefined ? { runStatus } : {}),
     ...(phase !== undefined ? { phase } : {}),
     ...(currentTool !== undefined ? { currentTool } : {}),
+    ...(streamStalled ? { stalled: true } : {}),
     ...(browser !== undefined ? { browser } : {}),
     artifacts: [...artifacts.values()],
     pendingAttachments,
@@ -622,6 +647,7 @@ export function createManagedTuiController(options: ManagedTuiControllerOptions)
     runStatus = conversation.status;
     phase = conversation.phase;
     currentTool = conversation.currentTool;
+    streamStalled = false;
     emitStatus({
       busy: isBusy(conversation.status, conversation.phase),
       statusLabel: statusLabel(conversation.status, conversation.phase),
@@ -792,6 +818,7 @@ export function createManagedTuiController(options: ManagedTuiControllerOptions)
     if (stopped) return;
     const event = frame.event;
     if (event.conversationId !== activeConversationId) return;
+    streamStalled = false;
     if (cancelConfirmed && (
       event.type === "approval_request" ||
       event.type === "approval_resolved" ||
@@ -1004,11 +1031,26 @@ export function createManagedTuiController(options: ManagedTuiControllerOptions)
         sequence = cursor;
         persistCursor();
       },
-      onReconnect: () => {
+      onReconnect: ({ idle }) => {
         streamReplayPending = true;
-        emitStatus({ statusLabel: "reconnecting managed task" });
+        // A run waiting on the user's approval is quiet by design: its idle probe changes nothing on screen.
+        if (idle === true && runStatus === "waiting_approval") return;
+        emitStatus({
+          statusLabel: streamStalled
+            ? "managed task stalled; reconnecting — press esc to cancel"
+            : "reconnecting managed task"
+        });
       },
-      onGap: () => emitStatus({ statusLabel: "recovering managed task stream" }),
+      onStalled: () => {
+        if (runStatus === "waiting_approval") return;
+        streamStalled = true;
+        emitStatus({ statusLabel: "managed task stalled — press esc to cancel" });
+      },
+      onGap: () => emitStatus({
+        statusLabel: streamStalled
+          ? "managed task stalled; recovering — press esc to cancel"
+          : "recovering managed task stream"
+      }),
       onTerminalError: (error) => {
         if (stopped) return;
         emitSystem(safeFailure("keep the managed task stream connected", error));
@@ -1045,6 +1087,7 @@ export function createManagedTuiController(options: ManagedTuiControllerOptions)
   const resetConversationProjection = (): void => {
     stream?.stop();
     stream = undefined;
+    streamStalled = false;
     cancelConfirmed = false;
     streamReplayPending = false;
     streamedText = "";

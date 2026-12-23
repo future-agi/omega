@@ -41,7 +41,7 @@
       "packages/memory/src/backends/memory-neo4j.ts:336": [{ "text": "return searchAdmittedMemory(records, admitted, query, {", "sha": "61683c84b5b2" }],
       "packages/memory/src/backends/memory-pgvector.ts:474": [{ "text": "return searchAdmittedMemory(records, admitted, query, {", "sha": "61683c84b5b2" }],
       "packages/memory/src/backends/memory-qdrant.ts:372": [{ "text": "return searchAdmittedMemory(records, admitted, query, {", "sha": "61683c84b5b2" }],
-      "packages/memory/src/stores/memory.ts:11765-11771": [{ "text": "export function admittedMemoryRecords(", "sha": "7b9cdd0189c6" }],
+      "packages/memory/src/stores/memory.ts:11765-11771": [{ "text": "export function admittedMemoryRecords(", "sha": "16e1cb367299" }],
       "packages/memory/src/stores/memory.ts:11844-11877": [{ "text": "/** Store attempts share discovery dependencies with gist; direct callers validate only supplied records. */", "sha": "add7cf2ecbe3" }],
       "packages/memory/src/stores/memory.ts:12937-12940": [{ "text": "export function memoryAdmissionVerdict(record: MemoryRecord, query: MemoryQuery): MemoryAdmissionVerdict {", "sha": "a28f26b1208e" }],
       "packages/memory/src/stores/memory.ts:12973-12979": [{ "text": "if (!matchesScopedIdentity(record, query)) {", "sha": "e75c26a416b8" }]

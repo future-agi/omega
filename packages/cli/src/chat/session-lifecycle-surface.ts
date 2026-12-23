@@ -1,8 +1,11 @@
 import { lstat, mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
-import type { AgentSpec, DurableRunRecord, DurableRunStore, Message } from "@omega/core";
+import { eraseMemoryRecords, isMemoryConnector, type AgentSpec, type DurableRunRecord, type DurableRunStore, type MemoryOperation, type MemoryRecord, type MemoryStore, type Message } from "@omega/core";
 import { slashToken, type ChatSlashCommand } from "../chat-slash-registry.js";
 import { formatControlReceipt } from "./operator-state.js";
+import { ownField } from "../own-fields.js";
+import { memoryFileProblem, memoryFileRefusal, type MemoryFileProblem } from "../memory-file-problem.js";
+import { CHAT_SESSION_USER_METADATA_KEY, sessionUserMatches } from "./chat-user-id.js";
 import {
   countTurns,
   listChatSessionSummaries,
@@ -14,8 +17,11 @@ import {
   loadSessionTranscript,
   persistSessionTitle,
   persistTranscript,
+  restoreTranscript,
   updateSessionMetadata,
   chatFailedTurnOf,
+  CHAT_SESSION_METADATA_KEY,
+  CHAT_TRANSCRIPT_METADATA_KEY,
   failedTurnCard,
   type ChatFailedTurnRecord,
   type ChatSessionSummary
@@ -26,6 +32,9 @@ import {
   SESSION_SEARCH_MAX_SESSIONS,
   type SessionSearchResult
 } from "./session-search.js";
+import { deletedPromptSession, transcriptPrompts } from "./deleted-prompt-session.js"; import { deletionLeftovers, stillThereLines } from "./deletion-leftovers.js"; import { sessionsOpenElsewhere } from "./live-sessions.js"; import { eraseForgottenFiles, type ChatFilesPlace } from "./forget-original-files.js";
+import { CHAT_SESSION_TITLE_METADATA_KEY } from "./session-retention.js";
+import { deleteChatSessionRecord } from "./session-store-v2.js"; import { storableSessionName } from "./session-name.js"; import { sessionIsOfProject, sessionMayBeOfProject, sessionProjectIsUnclear } from "./session-project.js";
 import {
   bindLiveChatSession,
   liveChatSessionRef,
@@ -43,7 +52,7 @@ import {
 } from "./session-handoff.js";
 import { isScheduleDaemonAlive, readScheduleDaemonHeartbeat, resolveScheduleDaemonHeartbeatPath } from "../schedule-daemon.js";
 import type { ChatCommandIo } from "./types.js"; import { COMPACT_SUMMARY_HEADER, readableCompactSummary } from "./auto-compaction.js"; import { sanitizeExternalTerminalText } from "./terminal-text-sanitizer.js"; import { answeredTurns, countTranscriptTurns, failedTurnsFields, failedTurnsSuffix, isCompactionSummaryMessage, opensTranscriptTurn, summarizedTurnsFields, summarizedTurnsSuffix, transcriptRowTurns, type TranscriptRowTurn, type TranscriptTurnCount } from "./transcript-turns.js"; import { isRuntimeSteeringText } from "./tui/resumed-transcript.js";
-import { textAndBytes, writeOut } from "./utils.js";
+import { textAndBytes, writeOut } from "./utils.js"; import { resolveMemoryStorePath } from "./memory-store-path.js"; import { unfilteredChatMemory } from "./chat-user-memory.js"; import { chatMemoryFiles } from "./routed-memory-store.js"; import { hasOtherOwner, projectMemoriesOf, sharedCount, ownerlessKeptLines, sharedKeptLines, storeArgument } from "./own-project-memories.js";
 import { sessionOpenElsewhereNote } from "./live-sessions.js";
 import { sessionRouteChangeNote, type ChatSessionRoute } from "./session-route.js";
 import { answerCaveatOf } from "./answer-caveat.js";
@@ -55,6 +64,26 @@ import {
 import type { ChatWorkflowTurnReceipt } from "./workflow-turn-receipt.js"; import type { TurnRecordErasure } from "./trajectory-erasure.js";
 import type { ChatTaskTreeReceiptRecord } from "./task-tree-receipts-tool.js";
 import type { ChatSessionIndexLookup } from "./session-store-v2.js";
+import {
+  fileTuiInputHistoryStore,
+  INPUT_HISTORY_CAP,
+  INPUT_HISTORY_MAX_ENTRY_BYTES,
+  INPUT_HISTORY_MAX_FILE_BYTES,
+  readTuiInputHistorySettings, unattributedPromptsLine, type DeletedPromptSession,
+  tuiInputHistoryFilePath
+} from "./tui/input-history-store.js";
+
+/** What a delete could remove: the session's record, and its prompts in the prompt history. */
+export interface SessionDeletionOutcome {
+  readonly recordDeleted: boolean;
+  /** The prompt-history file could not be changed, so the prompts are still in it. */
+  readonly promptsKept: boolean;
+  /** Entries of the prompt history that name no session, or another one, and may be from the deleted ones; `incomplete` when some of those certainly were not looked for by text. */
+  readonly promptsUnattributed?: number;
+  readonly incomplete?: boolean;
+  /** What happened to the records of the past turns. */
+  readonly turnRecords?: TurnRecordErasure;
+}
 
 export interface SessionLifecycleSlashCommandInput {
   readonly io: ChatCommandIo;
@@ -62,10 +91,11 @@ export interface SessionLifecycleSlashCommandInput {
   readonly getRoute?: () => ChatSessionRoute; /** Line mode: `/model` cannot change the provider (session-route.ts `SessionRouteRelaunch`). */ readonly routeNeedsRelaunch?: boolean;
   readonly json: boolean;
   readonly sessionStore: DurableRunStore;
+  readonly memory?: MemoryStore;
   readonly agent: AgentSpec;
   readonly sessionId: string;
   readonly projectId: string; /** The chat's user: sessions listed, searched and resumed are that user's. */ readonly userId?: string;
-  readonly workspaceRoot: string;
+  readonly workspaceRoot: string; /** Where this chat records its runs. */ readonly recordedRuns?: () => { readonly storePath: string; readonly url?: string } | undefined; /** The chat's arguments: they can name the memory store and the shared brain. */ readonly args?: readonly string[];
   readonly sessionRecordId: string;
   readonly getChatUsageAccounting?: (() => import("./session-controls.js").ChatUsageAccounting | undefined) | undefined;
   readonly resetChatUsageAccounting?: (() => void) | undefined;
@@ -74,7 +104,7 @@ export interface SessionLifecycleSlashCommandInput {
   readonly history: Message[];
   readonly getLastWorkflowReceipt?: () => ChatWorkflowTurnReceipt | undefined;
   readonly afterArchive: (archivedAt: string) => Promise<void>;
-  /** Its value says what happened to the records of the session's past turns. */ readonly afterDelete: () => Promise<void | TurnRecordErasure>;
+  readonly afterDelete: (event: { readonly sessionId: string; /** The current session, and with `--all` the others that are deleted. */ readonly sessions: readonly DeletedPromptSession[]; readonly all?: boolean; /** The sessions other running chats have open. */ readonly openSessions?: ReadonlySet<string> }) => Promise<SessionDeletionOutcome | boolean | void>;
   readonly afterResume: (turns: number) => Promise<void>;
   readonly afterFork?: (turns: number) => Promise<void> | void;
   /**
@@ -213,12 +243,22 @@ function createArchiveSlashCommand<Ctx>(input: SessionLifecycleSlashCommandInput
 function createDeleteSlashCommand<Ctx>(input: SessionLifecycleSlashCommandInput): ChatSlashCommand<Ctx> {
   return {
     name: "/delete",
-    summary: "clear this session transcript - requires /delete confirm",
+    summary: "clear this session or preview a project-wide purge - /delete confirm | /delete --all [confirm]",
     acceptsArgs: true,
     source: "builtin",
     match: (line) => slashToken(line) === "/delete",
     run: async (line) => {
       const parsed = parseLifecycleArgs(line, input.json);
+      const all = parsed.values.includes("--all");
+      const confirmAll = all && parsed.values.includes("confirm");
+      if (all) {
+        if (parsed.values.some((value) => value !== "--all" && value !== "confirm") || (parsed.values.filter((value) => value === "confirm").length > 1)) {
+          writeOut(input.io, formatLifecycleArgumentError("/delete", parsed, "/delete --all [confirm] --json"));
+          return;
+        }
+        await runDeleteAll(wholeStore(input), parsed, confirmAll);
+        return;
+      }
       if (parsed.values.length === 0) {
         writeOut(input.io, formatLifecycleMissingArgumentError("/delete", parsed, {
           detail: "missing confirmation",
@@ -239,19 +279,292 @@ function createDeleteSlashCommand<Ctx>(input: SessionLifecycleSlashCommandInput)
       // the same unverifiable claim the privacy screen used to make about `/clear`.
       const targetRecordId = liveSessionRecordId(input);
       const activeSessionId = liveSessionId(input);
+      const doomed = await currentPromptSession(input);
       const removedMessages = input.history.length;
       input.history.length = 0;
-      const turnRecords = (await input.afterDelete()) ?? { turnRecordsErased: 0 };
       await persistTranscript(input.sessionStore, targetRecordId, input.history, input.getChatUsageAccounting?.(), { replace: true });
       await updateSessionMetadata(input.sessionStore, targetRecordId, { deletedAt: new Date().toISOString() });
+      const deleted = deletionOutcome(await input.afterDelete({ sessionId: activeSessionId, sessions: [doomed] }));
       writeOut(input.io, formatDeleteReceipt({
         json: parsed.json,
-        removedMessages, turnRecords,
-        sessionId: activeSessionId,
+        removedMessages, turnRecords: deleted.turnRecords ?? { turnRecordsErased: 0 },
+        sessionId: activeSessionId, userId: ownField(input, "userId"),
+        sessionDeleted: deleted.recordDeleted, sameNameLeft: await sameNameLeft(input, activeSessionId),
+        promptsKept: deleted.promptsKept,
+        promptsUnattributed: deleted.promptsUnattributed ?? 0,
+        promptsIncomplete: deleted.incomplete === true,
+        leftovers: leftoversOf(input, deleted.turnRecords, [doomed.id]),
         ...(workflow !== undefined ? { workflow, workflowCleared: true } : {})
       }));
     }
   };
+}
+
+/** The saved sessions with messages that are, or may be, the deleted one: read from the store after the delete. */
+async function sameNameLeft(input: SessionLifecycleSlashCommandInput, sessionId: string): Promise<number | "unread"> {
+  const records = await input.sessionStore.list().catch(() => undefined);
+  return records === undefined ? "unread" : records.filter((record) => record.metadata?.[CHAT_SESSION_METADATA_KEY] === sessionId && sessionMayBeOfProject(record, input.projectId) && restoreTranscript(record).length > 0 &&
+    sessionUserMatches(stringOrUndefined(ownField(record.metadata ?? {}, CHAT_SESSION_USER_METADATA_KEY)), ownField(input, "userId"))).length;
+}
+
+/** The live session, for the prompt history to lose what was typed in it. */
+async function currentPromptSession(input: SessionLifecycleSlashCommandInput): Promise<DeletedPromptSession> {
+  const record = await input.sessionStore.get(liveSessionRecordId(input)).catch(() => undefined);
+  return { id: liveSessionId(input), recordId: liveSessionRecordId(input), ...(record !== undefined ? { createdAt: record.createdAt } : {}), ...transcriptPrompts(input.history) };
+}
+
+function deletionOutcome(outcome: SessionDeletionOutcome | boolean | void): SessionDeletionOutcome {
+  return typeof outcome === "object" ? outcome : { recordDeleted: outcome === true, promptsKept: false };
+}
+
+/** What no form of `/delete` removes and is there now. */
+function leftoversOf(input: SessionLifecycleSlashCommandInput, turnRecords: TurnRecordErasure | undefined, sessionNames: readonly string[]): readonly string[] {
+  const userId = ownField(input, "userId"), runs = input.recordedRuns?.();
+  return deletionLeftovers({ sessionNames, runsErased: turnRecords !== undefined, workspaceRoot: input.workspaceRoot, env: input.io.env ?? process.env, ...(userId !== undefined ? { userId } : {}), ...(runs !== undefined ? { runs } : {}) });
+}
+
+const PROMPTS_KEPT_LINE = "  Its prompts are still in the prompt history: the file could not be changed. /history prompts --clear empties it.";
+
+function stringOrUndefined(value: unknown): string | undefined {
+  return typeof value === "string" ? value : undefined;
+}
+
+/** What cannot be read cannot be counted or deleted: nothing is, so that no receipt covers records it did not see. */
+function writeDeleteAllRefusal(input: SessionLifecycleSlashCommandInput, parsed: ParsedLifecycleArgs, unread: "sessions" | "memory", problem?: MemoryFileProblem): void {
+  const what = unread === "sessions" ? "The saved sessions" : "The project's memory";
+  writeOut(input.io, parsed.json
+    ? `${JSON.stringify({ delete: { ok: false, all: true, projectId: input.projectId, reason: problem?.reason ?? `${unread}_unreadable` } })}\n`
+    : problem !== undefined ? `\n  ${problem.text}\n  Nothing was deleted: no session and no memory.\n\n` : `\n  ${what} could not be read, so nothing was deleted. Check who may read the files under .omega, then run /delete --all again.\n\n`);
+}
+
+/** `/delete --all` picks its records itself, from the whole store: what other users' records hold decides which files and facts stay. */
+function wholeStore(input: SessionLifecycleSlashCommandInput): SessionLifecycleSlashCommandInput {
+  return input.memory === undefined ? input : { ...input, memory: unfilteredChatMemory(input.memory) };
+}
+
+async function runDeleteAll(
+  input: SessionLifecycleSlashCommandInput,
+  parsed: ParsedLifecycleArgs,
+  confirmed: boolean
+): Promise<void> {
+  // A session store or memory store can be shared by several users (`--user`): purge only this chat
+  // user's sessions and user memory, never another user's.
+  const userId = ownField(input, "userId");
+  let saved: DurableRunRecord[], unclear: DurableRunRecord[];
+  try {
+    const all = await input.sessionStore.list();
+    saved = all.filter((record) => sessionIsOfProject(record, input.projectId));
+    unclear = all.filter((record) => sessionProjectIsUnclear(record, input.projectId) && record.id !== liveSessionRecordId(input));
+  } catch {
+    writeDeleteAllRefusal(input, parsed, "sessions");
+    return;
+  }
+  let stored: MemoryRecord[];
+  const byFile: { readonly file: string | undefined; readonly records: readonly MemoryRecord[] }[] = [];
+  try {
+    // Each file by itself first: the list of a routed memory leaves out a file that cannot be read.
+    if (input.memory !== undefined) for (const { store, path: file } of chatMemoryFiles(input.memory)) byFile.push({ file, records: await store.list() });
+    stored = input.memory === undefined ? [] : await input.memory.list();
+  } catch (error) {
+    writeDeleteAllRefusal(input, parsed, "memory", memoryFileProblem(error));
+    return;
+  }
+  const currentSessionId = liveSessionId(input);
+  // Another running chat would only save its session again: those are kept, and the receipt says so.
+  const open = sessionsOpenElsewhere({ env: input.io.env ?? process.env });
+  const isOwn = (record: DurableRunRecord): boolean => sessionUserMatches(stringOrUndefined(ownField(record.metadata ?? {}, CHAT_SESSION_USER_METADATA_KEY)), userId);
+  const isUnnamed = (record: DurableRunRecord): boolean => sessionUserMatches(stringOrUndefined(ownField(record.metadata ?? {}, CHAT_SESSION_USER_METADATA_KEY)), undefined);
+  const records = saved.filter(isOwn);
+  // Saved by an earlier version under a masked project name: they can be another folder's, so they stay and are counted.
+  const sessionsUnclear = unclear.filter(isOwn).length, unclearFields = sessionsUnclear > 0 ? { sessionsUnclear } : {};
+  const idsOf = (list: readonly DurableRunRecord[]) => list.flatMap((record) => stringOrUndefined(record.metadata?.[CHAT_SESSION_METADATA_KEY]) ?? []);
+  const person = {
+    projectId: input.projectId,
+    ...(userId !== undefined ? { userId } : {}),
+    ownSessions: new Set([currentSessionId, ...idsOf(records)]),
+    otherSessions: new Set(idsOf(saved.filter((record) => !isOwn(record)))),
+    unnamedSessions: new Set(idsOf(saved.filter(isUnnamed))),
+    openSessions: new Set([...open.keys()].filter((sessionId) => sessionId !== currentSessionId))
+  };
+  const { own: memoryRecords, shared, ownerless } = projectMemoriesOf(stored, person);
+  // A file that is only read keeps its memories: say so before an original file, a copy or a session goes.
+  const doomedIds = new Set(memoryRecords.map(({ id }) => id));
+  const refusal = input.memory === undefined ? undefined : chatMemoryFiles(input.memory).flatMap(({ store }, at) => (byFile[at]!.records.some(({ id }) => doomedIds.has(id)) ? memoryFileRefusal(store, "write") ?? [] : []))[0];
+  if (refusal !== undefined) {
+    writeDeleteAllRefusal(input, parsed, "memory", memoryFileProblem(refusal));
+    return;
+  }
+  const memoryFile = storeArgument(resolveMemoryStorePath(input.args ?? [], input.workspaceRoot, input.io.env ?? process.env), input.workspaceRoot);
+  const sharedFiles = byFile.filter(({ records: held }) => projectMemoriesOf(held, person).shared.size > 0).map(({ file }) => (file === undefined ? memoryFile : storeArgument(file, input.workspaceRoot))).join(" or ");
+  const sharedLines = [...sharedKeptLines(shared, sharedFiles), ...ownerlessKeptLines(ownerless)].map((line) => `${line}\n`).join(""), sharedFields = { ...(shared.size > 0 ? { sharedMemoryKept: sharedCount(shared) } : {}), ...(ownerless > 0 ? { ownerlessMemoryKept: ownerless } : {}) };
+  const isOpenElsewhere = (record: DurableRunRecord): boolean => {
+    const sessionId = stringOrUndefined(record.metadata?.[CHAT_SESSION_METADATA_KEY]);
+    return sessionId !== undefined && sessionId !== currentSessionId && open.has(sessionId);
+  };
+  const doomed = records.filter((record) => !isOpenElsewhere(record));
+  const sessionsOpen = records.length - doomed.length;
+  const openLine = sessionsOpen === 0 ? "" : `  Kept ${sessionsOpen} session${sessionsOpen === 1 ? "" : "s"} open in another running chat. Close that chat, then run /delete --all confirm again.\n`;
+  const unclearLine = sessionsUnclear === 0 ? "" : `  Kept ${sessionsUnclear} session${sessionsUnclear === 1 ? "" : "s"} an earlier Omega saved without a readable project name: ${sessionsUnclear === 1 ? "it" : "they"} can be another folder's. To erase one: omega sessions rm <session-id> --confirm${userId === undefined ? "" : ` --user ${userId}`} (/sessions shows the ids).\n`;
+  const place = { workspaceRoot: input.workspaceRoot, args: input.args ?? [], env: input.io.env ?? process.env };
+  if (!confirmed) {
+    const wouldErase = input.memory === undefined ? [] : (await eraseForgottenFiles(memoryRecords, input.memory, place, true)).lines;
+    const preview = {
+      ok: false,
+      preview: true,
+      projectId: input.projectId,
+      sessionsMatched: records.length,
+      ...(sessionsOpen > 0 ? { sessionsOpen } : {}), ...unclearFields,
+      memoryMatched: memoryRecords.length,
+      ...sharedFields,
+      currentSessionId,
+      next: ["/export --json (optional)", "/delete --all confirm"]
+    };
+    if (parsed.json) {
+      writeOut(input.io, `${JSON.stringify({ delete: preview })}\n`);
+    } else {
+      writeOut(input.io, `\n  Delete-all preview for project ${input.projectId}: ${records.length} session${records.length === 1 ? "" : "s"} and ${memoryRecords.length} memory record${memoryRecords.length === 1 ? "" : "s"}.\n  Export first if needed: /export --json\n${wouldErase.map((line) => `${line}\n`).join("")}${sharedLines.replaceAll(/ (?:is|are) kept(?=[.:])/gu, " would be kept")}  Nothing was deleted. To continue: /delete --all confirm\n${openLine.replace("Kept", "Would keep")}${unclearLine.replace("Kept", "Would keep")}\n`);
+    }
+    return;
+  }
+  // The memories first: whose turns they are is read from the saved sessions, so a second /delete --all can finish a stopped one.
+  const memory = await deleteAllMemories(input.memory, memoryRecords, place);
+  if (memory.left > 0) {
+    writeOut(input.io, parsed.json
+      ? `${JSON.stringify({ delete: { ok: false, all: true, reason: "memory_not_deleted", projectId: input.projectId, sessionsMatched: records.length, sessionsCleared: 0, memoryMatched: memoryRecords.length, memoryDeleted: memoryRecords.length - memory.left, ...sharedFields, ...(memory.lines.length > 0 ? { memoryNotes: memory.lines.map((line) => line.trim()) } : {}), currentSessionId } })}\n`
+      : `\n  Stopped: ${memory.left} of ${memoryRecords.length} memory records are still there or could not be checked, so every session and prompt is kept. Run /delete --all confirm again.\n${memory.lines.map((line) => `${line}\n`).join("")}\n`);
+    return;
+  }
+  const currentRecordId = liveSessionRecordId(input);
+  const sessions = [await currentPromptSession(input), ...doomed.map((record) => deletedPromptSession(record, stringOrUndefined(record.metadata?.[CHAT_SESSION_METADATA_KEY]) ?? record.id))];
+  const removedMessages = input.history.length;
+  input.history.length = 0;
+  const { recordDeleted: currentDeleted, promptsKept, promptsUnattributed = 0, incomplete, turnRecords } = deletionOutcome(await input.afterDelete({ sessionId: currentSessionId, sessions, all: true, openSessions: person.openSessions }));
+  for (const record of doomed) {
+    if (currentDeleted && record.id === currentRecordId) continue;
+    try {
+      // Each record by its own id: after `/new`, `/resume` or `/fork` a write to an earlier record goes to the live one.
+      if (!(await deleteChatSessionRecord(input.sessionStore, record.id))) {
+        await input.sessionStore.update(record.id, {
+          metadata: { [CHAT_TRANSCRIPT_METADATA_KEY]: [], [CHAT_SESSION_TITLE_METADATA_KEY]: null, deletedAt: new Date().toISOString() }
+        });
+      }
+    } catch {
+      // Counted below, from what the store still holds.
+    }
+  }
+  const sessionsCleared = await countCleared(input.sessionStore, doomed);
+  const memoryDeleted = memoryRecords.length - memory.left;
+  const notes = await brainNotesLeft(doomed, place), leftovers = [...leftoversOf(input, turnRecords, sessions.map(({ id }) => id)), ...(await blocksLeft(input, memoryFile))];
+  const noteLines = notes.map(({ file, count }) => `  Still there: ${count} note${count === 1 ? "" : "s"} from these sessions in the shared brain (${file}; delete them there).\n`).join("");
+  const memoryLines = memory.lines.map((line) => `${line}\n`).join("");
+  const ok = !promptsKept && incomplete !== true && sessionsUnclear === 0 && sessionsCleared === records.length && memory.left === 0 && memory.kept === 0 && notes.length === 0 && leftovers.length === 0 && !turnRecordsLeft(turnRecords);
+  writeOut(input.io, parsed.json
+    ? `${JSON.stringify({ delete: { ok, all: true, ...(sessionsOpen > 0 ? { sessionsOpen } : {}), ...unclearFields, ...(promptsKept ? { promptsKept } : {}), ...(promptsUnattributed > 0 ? { promptsUnattributed } : {}), projectId: input.projectId, sessionsMatched: records.length, sessionsCleared, memoryMatched: memoryRecords.length, memoryDeleted, ...sharedFields, ...(memory.lines.length > 0 ? { memoryNotes: memory.lines.map((line) => line.trim()) } : {}), ...(notes.length > 0 ? { brainNotes: notes } : {}), ...(leftovers.length > 0 ? { stillThere: leftovers } : {}), ...turnRecordFields(turnRecords), removedMessages, currentSessionId } })}\n`
+    : `\n  Deleted project history for ${input.projectId}: ${sessionsCleared}/${records.length} session${records.length === 1 ? "" : "s"} cleared and ${memoryDeleted}/${memoryRecords.length} memory record${memoryRecords.length === 1 ? "" : "s"} erased.\n  Current transcript: ${removedMessages} message${removedMessages === 1 ? "" : "s"} removed.\n${turnRecordLines(turnRecords, "their").map((line) => `${line}\n`).join("")}${memoryLines}${sharedLines}${stillThereLines(leftovers).map((line) => `${line}\n`).join("")}${noteLines}${promptsKept ? `${PROMPTS_KEPT_LINE}\n` : ""}${promptsUnattributed > 0 ? `  ${unattributedPromptsLine(promptsUnattributed)}\n` : ""}${openLine}${unclearLine}\n`);
+}
+
+/** A shorter text is looked for in the memory store's log only as a whole value: it can be a part of any other. */
+const LOG_MATCH_MIN = 8;
+
+/** Which of `texts` one of `values` is, or holds as a part when the text is long enough. One pass over the values, however many texts there are. */
+export function textsHeldIn(values: ReadonlySet<string>, texts: readonly string[]): ReadonlySet<string> {
+  const found = new Set<string>(), byStart = new Map<string, Set<string>>();
+  for (const text of texts) {
+    if (values.has(text)) found.add(text);
+    if (text.length < LOG_MATCH_MIN) continue;
+    const start = text.slice(0, LOG_MATCH_MIN), same = byStart.get(start);
+    if (same === undefined) byStart.set(start, new Set([text]));
+    else same.add(text);
+  }
+  if (byStart.size === 0) return found;
+  for (const value of values) {
+    for (let at = 0; at + LOG_MATCH_MIN <= value.length; at += 1) {
+      const same = byStart.get(value.slice(at, at + LOG_MATCH_MIN));
+      if (same === undefined) continue;
+      for (const text of same) {
+        if (!found.has(text) && value.startsWith(text, at)) found.add(text);
+      }
+    }
+  }
+  return found;
+}
+
+/**
+ * Deletes the project's memories, with their original files and their copies in the shared brain. `left` is how many the store still
+ * holds when it is read again, `kept` how many of the deleted ones have a file or a copy that stays; `lines` names those.
+ */
+async function deleteAllMemories(
+  memory: MemoryStore | undefined,
+  records: readonly MemoryRecord[],
+  place: ChatFilesPlace
+): Promise<{ readonly left: number; readonly kept: number; readonly lines: readonly string[] }> {
+  if (memory === undefined || records.length === 0) return { left: 0, kept: 0, lines: [] };
+  // Files and copies before the memories that name them, so that nothing is lost sight of when this stops in between.
+  const { kept, lines } = await eraseForgottenFiles(records, memory, place, false, true);
+  const files = chatMemoryFiles(memory), ids = records.map(({ id }) => id), notes: string[] = [];
+  const nameOf = (file: string | undefined): string => storeArgument(file ?? resolveMemoryStorePath(place.args, place.workspaceRoot, place.env), place.workspaceRoot);
+  for (const { store } of files) {
+    try {
+      // One write of a file for all of them: it holds every one of them, or none.
+      await eraseMemoryRecords(store, ids);
+    } catch {
+      // Counted below, from what the file still holds.
+    }
+  }
+  // What each file holds now, read again: a memory counts as erased only when every file could be read.
+  const left = new Set<string>(), unread: string[] = [], logs: { readonly file: string; readonly operations: readonly MemoryOperation[] }[] = [], stays = new Set<string>();
+  for (const { store, path: file } of files) {
+    try {
+      const stored = await store.list();
+      const operations = isMemoryConnector(store) ? await store.listOperations() : [];
+      for (const { id } of stored) stays.add(id);
+      const here = ids.filter((id) => stored.some((record) => record.id === id));
+      for (const id of here) left.add(id);
+      if (here.length > 0) notes.push(`  Still there: ${here.length} memory record${here.length === 1 ? "" : "s"} in ${nameOf(file)}, which could not be changed.`);
+      logs.push({ file: nameOf(file), operations });
+    } catch {
+      unread.push(nameOf(file));
+    }
+  }
+  if (unread.length > 0) {
+    return { left: records.length, kept: 0, lines: [...lines, ...notes, ...unread.map((file) => `  ${file} could not be read again, so no memory is counted as erased.`)] };
+  }
+  const deleted = records.filter(({ id }) => !left.has(id)), unverified = new Set<string>();
+  for (const { file, operations } of logs) {
+    const values = new Set<string>();
+    // A memory that stays may hold the same text: its own entries say nothing about the deleted ones.
+    JSON.stringify(operations.filter(({ memoryId }) => memoryId === undefined || !stays.has(memoryId)), (key, value: unknown) => { values.add(key); if (typeof value === "string") values.add(value); return value; });
+    const found = textsHeldIn(values, deleted.map(({ content }) => content));
+    const held = deleted.filter(({ content }) => found.has(content));
+    for (const { id } of held) unverified.add(id);
+    if (held.length > 0) notes.push(`  ${held.length} of the erased memory records could not be verified: the log of ${file} still holds the text.`);
+  }
+  return { left: left.size, kept: kept.size + unverified.size, lines: [...lines, ...notes] };
+}
+
+/** How many of `doomed` are gone from the store, or empty in one that keeps the record. Read after the deletion; 0 when it cannot be. */
+async function countCleared(store: DurableRunStore, doomed: readonly DurableRunRecord[]): Promise<number> {
+  try {
+    const stored = new Map((await store.list()).map((record) => [record.id, record]));
+    return doomed.filter(({ id }) => { const record = stored.get(id); return record === undefined || restoreTranscript(record).length === 0; }).length;
+  } catch {
+    return 0;
+  }
+}
+
+/** The project's memory blocks that no other person or project owns: another command erases them. */
+async function blocksLeft(input: SessionLifecycleSlashCommandInput, memoryFile: string): Promise<readonly string[]> {
+  if (input.memory === undefined || !isMemoryConnector(input.memory)) return [];
+  const blocks = (await input.memory.listBlocks().catch(() => [])).filter((block) =>
+    ownField(block, "workspaceId") === input.projectId && ["workspace", "session", "user"].includes(block.scope) && !hasOtherOwner(block, ownField(input, "userId"))
+  ).length;
+  return blocks === 0 ? [] : [`${blocks} memory block${blocks === 1 ? "" : "s"} (omega memory block delete <id> --store ${memoryFile})`];
+}
+
+async function brainNotesLeft(doomed: readonly DurableRunRecord[], place: ChatFilesPlace): Promise<readonly { readonly file: string; readonly count: number }[]> {
+  const sessionIds = new Set(doomed.flatMap((record) => stringOrUndefined(record.metadata?.[CHAT_SESSION_METADATA_KEY]) ?? []));
+  const { brainNotesOfSessions } = await import("./forget-brain-copies.js");
+  return brainNotesOfSessions(sessionIds, place);
 }
 
 function createResumeSlashCommand<Ctx>(input: SessionLifecycleSlashCommandInput): ChatSlashCommand<Ctx> {
@@ -299,7 +612,7 @@ function createResumeSlashCommand<Ctx>(input: SessionLifecycleSlashCommandInput)
       const requested = parsed.values[0] ?? "";
       // Session picker: a bare positive integer resolves to the 1-based position in the newest-first
       // /sessions list (so `/resume 1` = most recent), in addition to an explicit session id.
-      let target = requested;
+      let target = storableSessionName(requested);
       if (/^\d+$/.test(requested)) {
         const index = Number.parseInt(requested, 10);
         let ids: readonly string[] = [];
@@ -394,6 +707,19 @@ function createHistorySlashCommand<Ctx>(input: SessionLifecycleSlashCommandInput
       const workflow = input.getLastWorkflowReceipt !== undefined
         ? buildWorkflowCockpitSummary(input.getLastWorkflowReceipt())
         : undefined;
+      if (parsed.promptHistory !== undefined) {
+        writeOut(input.io, formatPromptHistoryReceipt({
+          parsed: parsed.promptHistory,
+          store: fileTuiInputHistoryStore(
+            tuiInputHistoryFilePath(input.io.env ?? process.env),
+            INPUT_HISTORY_CAP,
+            INPUT_HISTORY_MAX_ENTRY_BYTES,
+            INPUT_HISTORY_MAX_FILE_BYTES,
+            readTuiInputHistorySettings(input.io.env ?? process.env)
+          )
+        }));
+        return;
+      }
       // W2-09: `--all` searches EVERY saved session in the store (id/title/content, with snippets),
       // not just the live transcript. The current session id is the post-switch truth (finding 31).
       if (parsed.all) {
@@ -1004,6 +1330,14 @@ function parseLifecycleArgs(line: string, globalJson: boolean): ParsedLifecycleA
   };
 }
 
+interface ParsedPromptHistoryArgs {
+  readonly action: "list" | "clear" | "delete";
+  readonly json: boolean;
+  /** User-facing index, newest entry first. */
+  readonly index?: number;
+  readonly error?: string;
+}
+
 function parseForkTurn(value: string): number | undefined {
   if (!/^\d+$/u.test(value)) return undefined;
   const turn = Number(value);
@@ -1032,20 +1366,57 @@ interface ParsedHistoryArgs {
   /** W2-09: `--all` searches every saved session, not just the live transcript. */
   readonly all: boolean;
   readonly args: readonly string[];
+  readonly promptHistory?: ParsedPromptHistoryArgs;
 }
 
 const HISTORY_RESULT_LIMIT = 12;
+
+function parsePromptHistoryArgs(args: readonly string[], globalJson: boolean): ParsedPromptHistoryArgs | undefined {
+  if (args[0]?.toLowerCase() !== "prompts") return undefined;
+  const json = globalJson || args.includes("--json");
+  let action: ParsedPromptHistoryArgs["action"] = "list";
+  let index: number | undefined;
+  let error: string | undefined;
+  for (let cursor = 1; cursor < args.length; cursor += 1) {
+    const arg = args[cursor]!.toLowerCase();
+    if (arg === "--json") continue;
+    if (arg === "--clear" || arg === "clear") {
+      if (action !== "list") error = "choose either --clear or --delete <n>, not both";
+      action = "clear";
+      continue;
+    }
+    if (arg === "--delete" || arg === "--remove" || arg === "delete" || arg === "remove") {
+      if (action !== "list") error = "choose either --clear or --delete <n>, not both";
+      action = "delete";
+      const rawIndex = args[++cursor];
+      if (rawIndex === undefined || !/^\d+$/u.test(rawIndex)) {
+        error = "--delete expects a positive newest-first entry number";
+      } else {
+        index = Number(rawIndex);
+        if (!Number.isSafeInteger(index) || index < 1) error = "--delete expects a positive newest-first entry number";
+      }
+      continue;
+    }
+    error = `unknown option ${args[cursor]}`;
+  }
+  if (action === "delete" && index === undefined && error === undefined) {
+    error = "--delete expects a positive newest-first entry number";
+  }
+  return { action, json, ...(index !== undefined ? { index } : {}), ...(error !== undefined ? { error } : {}) };
+}
 
 function parseHistoryArgs(line: string, globalJson: boolean): ParsedHistoryArgs {
   const args = line.trim().split(/\s+/).slice(1);
   const json = globalJson || args.includes("--json");
   const all = args.includes("--all");
+  const promptHistory = parsePromptHistoryArgs(args, globalJson);
   const query = args.filter((arg) => arg !== "--json" && arg !== "--all").join(" ").trim();
   return {
-    ...(query.length > 0 ? { query } : {}),
+    ...(query.length > 0 && promptHistory === undefined ? { query } : {}),
     json,
     all,
-    args
+    args,
+    ...(promptHistory !== undefined ? { promptHistory } : {})
   };
 }
 
@@ -1156,15 +1527,26 @@ function formatDeleteReceipt(input: {
   /** How many messages the stored transcript held before it was emptied (OMEGA-QA-045). */
   readonly removedMessages: number; readonly turnRecords: TurnRecordErasure;
   /** The durable record the deletion was applied to. */
-  readonly sessionId: string;
+  readonly sessionId: string; readonly userId?: string | undefined;
+  readonly sessionDeleted?: boolean;
+  /** Saved sessions of the same name that still hold messages, or "unread" when the store could not be read again. */
+  readonly sameNameLeft: number | "unread";
+  readonly promptsKept?: boolean;
+  readonly promptsUnattributed?: number;
+  readonly promptsIncomplete?: boolean;
+  readonly leftovers: readonly string[];
   readonly workflow?: ChatWorkflowCockpitSummary;
   readonly workflowCleared?: true;
 }): string {
+  const left = input.sameNameLeft;
   const receipt = {
-    ok: true,
-    transcriptCleared: true,
-    removedMessages: input.removedMessages, ...(input.turnRecords.turnRecordsErased > 0 || input.turnRecords.turnRecordsUnclear !== undefined || input.turnRecords.turnRecordsKept !== undefined ? input.turnRecords : {}),
+    ok: input.promptsKept !== true && input.promptsIncomplete !== true && left === 0 && !turnRecordsLeft(input.turnRecords),
+    transcriptCleared: left === 0,
+    removedMessages: input.removedMessages, ...(left === "unread" ? { sessionsUnread: true } : left > 0 ? { sessionsLeft: left } : {}), ...turnRecordFields(input.turnRecords),
     sessionId: input.sessionId,
+    ...(input.sessionDeleted === true ? { sessionDeleted: true } : {}),
+    ...(input.promptsKept === true ? { promptsKept: true } : {}), ...((input.promptsUnattributed ?? 0) > 0 ? { promptsUnattributed: input.promptsUnattributed } : {}),
+    ...(input.leftovers.length > 0 ? { stillThere: input.leftovers } : {}),
     memoryPreserved: true,
     ...(input.workflow !== undefined ? { workflow: input.workflow } : {}),
     ...(input.workflowCleared === true ? { workflowCleared: true } : {})
@@ -1174,8 +1556,14 @@ function formatDeleteReceipt(input: {
   }
   return [
     "",
-    `  Deleted the stored transcript of session ${input.sessionId}: ${input.removedMessages} message${input.removedMessages === 1 ? "" : "s"} removed from the durable record.`, ...turnRecordLines(input.turnRecords),
-    "  /history is now empty for this session. Project memory and files were not deleted.",
+    input.removedMessages === 0
+      ? `  Session ${input.sessionId} had no saved messages, so none were deleted.${input.sessionDeleted ? " Its empty record was removed." : ""}`
+      : `  Deleted session ${input.sessionId}: ${input.removedMessages} message${input.removedMessages === 1 ? "" : "s"} removed from the durable record${input.sessionDeleted ? " and the session record was removed" : ""}.`,
+    ...(left === "unread" ? ["  The saved sessions could not be read again, so whether another one has this name was not checked."] : left > 0 ? [`  Still there: ${left} saved session${left === 1 ? "" : "s"} named ${input.sessionId} with messages. To erase ${left === 1 ? "it" : "them"}: omega sessions rm ${input.sessionId} --confirm${input.userId === undefined ? "" : ` --user ${input.userId}`}`] : []),
+    ...turnRecordLines(input.turnRecords),
+    `${left !== 0 ? "  " : input.sessionDeleted ? "  The session is gone from /sessions and the picker. " : "  /history is now empty for this session. "}Project memory and files were not deleted.`,
+    ...stillThereLines(input.leftovers),
+    ...(input.promptsKept === true ? [PROMPTS_KEPT_LINE] : []), ...((input.promptsUnattributed ?? 0) > 0 ? [`  ${unattributedPromptsLine(input.promptsUnattributed!)}`] : []),
     ...(input.workflow !== undefined ? [
       `  Prior workflow: ${formatWorkflowCockpitSummary(input.workflow)}`,
       "  Workflow receipt cleared for deleted transcript."
@@ -1337,6 +1725,98 @@ function formatResumeReceipt(input: ResumeReceiptInput): string {
       `  Prior workflow: ${formatWorkflowCockpitSummaryForUser(input.workflow)}`,
       "  Workflow receipt cleared for resumed context."
     ] : []),
+    ""
+  ].join("\n");
+}
+
+/** Why a prompt is still stored after `/history prompts --delete` or `--clear`. */
+const PROMPT_HISTORY_KEPT = "the prompt-history file could not be changed, so nothing was removed from it";
+
+function formatPromptHistoryReceipt(input: {
+  readonly parsed: ParsedPromptHistoryArgs;
+  readonly store: ReturnType<typeof fileTuiInputHistoryStore>;
+}): string {
+  const valid = "/history prompts [--clear | --delete <n>] --json";
+  if (input.parsed.error !== undefined) {
+    if (input.parsed.json) {
+      return `${JSON.stringify({ commandError: {
+        protocol: "omega-chat-command-error/v0",
+        input: "/history prompts",
+        token: "/history",
+        reason: "invalid-arguments",
+        detail: input.parsed.error,
+        valid
+      } })}\n`;
+    }
+    return `\n  Command not run: ${input.parsed.error}.\n  Try: ${valid}\n`;
+  }
+
+  let entries = input.store.load();
+  let removed = 0;
+  // What the store says, never the request: this command removes a prompt that must not stay in the file.
+  let changed = true;
+  let requestedIndex: number | undefined;
+  if (input.parsed.action === "clear") {
+    changed = input.store.clear();
+    if (changed) removed = entries.length;
+    entries = input.store.load();
+  } else if (input.parsed.action === "delete") {
+    requestedIndex = input.parsed.index;
+    if (requestedIndex === undefined || requestedIndex > entries.length) {
+      const detail = requestedIndex === undefined
+        ? "missing entry number"
+        : `no prompt history entry ${requestedIndex}; there are ${entries.length}`;
+      if (input.parsed.json) {
+        return `${JSON.stringify({ promptHistory: { ok: false, action: "delete", reason: "index_out_of_range", requestedIndex, count: entries.length, detail } })}\n`;
+      }
+      return `\n  Command not run: ${detail}.\n  Try: /history prompts --delete 1\n`;
+    }
+    // Prompt-history numbers are newest-first, while the store's edit primitive is oldest-first.
+    const oldIndex = entries.length - requestedIndex;
+    changed = input.store.removeAt(oldIndex);
+    if (changed) removed = 1;
+    entries = input.store.load();
+  }
+
+  const rows = [...entries].reverse().slice(0, HISTORY_RESULT_LIMIT).map((text, index) => ({
+    index: index + 1,
+    text
+  }));
+  const receipt = {
+    protocol: "omega-chat-input-history/v0",
+    command: "/history prompts",
+    ok: changed,
+    action: input.parsed.action,
+    ...(changed ? {} : { reason: "write_failed", detail: PROMPT_HISTORY_KEPT }),
+    count: entries.length,
+    shown: rows.length,
+    omitted: Math.max(0, entries.length - rows.length),
+    ...(requestedIndex !== undefined ? { requestedIndex } : {}),
+    ...(input.parsed.action !== "list" ? { removed } : {}),
+    entries: rows,
+    next: ["/history prompts --delete 1", "/history prompts --clear"]
+  };
+  if (input.parsed.json) return `${JSON.stringify({ promptHistory: receipt })}\n`;
+  if (!changed) {
+    const what = input.parsed.action === "clear" ? "Prompt history was not cleared" : `Prompt-history entry ${requestedIndex} was not deleted`;
+    return `\n  ${what}: ${PROMPT_HISTORY_KEPT}.\n`;
+  }
+  if (entries.length === 0 && input.parsed.action !== "delete") {
+    return input.parsed.action === "clear"
+      ? `\n  Prompt history cleared (${removed} entr${removed === 1 ? "y" : "ies"} removed).\n`
+      : "\n  No saved prompt history.\n  Try: type a prompt, then /history prompts\n";
+  }
+  const actionLine = input.parsed.action === "clear"
+    ? `  Prompt history cleared (${removed} entr${removed === 1 ? "y" : "ies"} removed).`
+    : input.parsed.action === "delete"
+      ? `  Deleted prompt-history entry ${requestedIndex} (newest first).`
+      : `  Prompt history: ${entries.length} entr${entries.length === 1 ? "y" : "ies"} (newest first).`;
+  return [
+    "",
+    actionLine,
+    ...rows.map((row) => `    ${String(row.index).padStart(2)}  ${truncate(sanitizeExternalTerminalText(row.text).replace(/\n/g, "⏎"), 160)}`),
+    "",
+    "  Delete one: /history prompts --delete <number> · clear all: /history prompts --clear",
     ""
   ].join("\n");
 }
@@ -1811,10 +2291,24 @@ function formatLifecycleMissingArgumentError(
 }
 
 /** The receipt's line about the records of the session's past turns; none when there were none. */
-function turnRecordLines({ turnRecordsErased, turnRecordsUnclear = 0, turnRecordsKept }: TurnRecordErasure): string[] {
-  if (turnRecordsKept !== undefined) return [`  The records of its past turns could not be erased (${turnRecordsKept}). They are still in trajectories.jsonl.`];
+/** `whose`: "its" for one deleted session, "their" for several. */
+function turnRecordLines(records: TurnRecordErasure | undefined, whose: "its" | "their" = "its"): string[] {
+  const { turnRecordsErased = 0, turnRecordsUnclear = 0, turnRecordsElsewhere = 0, turnRecordsOpen = 0, turnRecordsKept } = records ?? {};
+  if (turnRecordsKept !== undefined) return [`  The records of ${whose} past turns could not be erased (${turnRecordsKept}). They are still in trajectories.jsonl (/trajectdb shows where): delete their lines there.`];
+  const one = whose === "its";
   return [
-    ...(turnRecordsErased > 0 ? [`  Erased ${turnRecordsErased} record${turnRecordsErased === 1 ? "" : "s"} of its past turns.`] : []),
-    ...(turnRecordsUnclear > 0 ? [`  ${turnRecordsUnclear} record${turnRecordsUnclear === 1 ? "" : "s"} of past turns may be this session's, but the name in ${turnRecordsUnclear === 1 ? "it" : "them"} is masked or cut, and other sessions can share that name. Not erased: still in trajectories.jsonl.`] : [])
+    ...(turnRecordsErased > 0 ? [`  Erased ${turnRecordsErased} record${turnRecordsErased === 1 ? "" : "s"} of ${whose} past turns.`] : []),
+    ...(turnRecordsUnclear > 0 ? [`  ${turnRecordsUnclear} record${turnRecordsUnclear === 1 ? "" : "s"} of past turns may be ${one ? "this session's" : "from these sessions"}, but the folder, session or user name in ${turnRecordsUnclear === 1 ? "it" : "them"} is masked or cut (a folder in another home, a name like a key, a very long name), and other sessions can share that name. Not erased: still in trajectories.jsonl (/trajectdb shows where); delete the lines that are yours there.`] : []),
+    ...(turnRecordsElsewhere > 0 ? [`  ${turnRecordsElsewhere} record${turnRecordsElsewhere === 1 ? "" : "s"} of past turns name${turnRecordsElsewhere === 1 ? "s" : ""} ${one ? "this session" : "these sessions"} in another folder: another project's, or this one's from before it was moved. Not erased: still in trajectories.jsonl (/trajectdb shows where); delete the lines that are yours there.`] : []),
+    ...(turnRecordsOpen > 0 ? [`  Kept ${turnRecordsOpen} record${turnRecordsOpen === 1 ? "" : "s"} of past turns in trajectories.jsonl: a session of the same name is open in another running chat. Close that chat, then run /delete --all confirm again.`] : [])
   ];
+}
+
+/** Whether records of the deleted sessions' turns are, or may be, still on disk. */
+function turnRecordsLeft(records: TurnRecordErasure | undefined): boolean {
+  return records !== undefined && [records.turnRecordsKept, records.turnRecordsUnclear, records.turnRecordsElsewhere, records.turnRecordsOpen].some((left) => left !== undefined);
+}
+
+function turnRecordFields(records: TurnRecordErasure | undefined): TurnRecordErasure | Record<string, never> {
+  return records !== undefined && (records.turnRecordsErased > 0 || turnRecordsLeft(records)) ? records : {};
 }

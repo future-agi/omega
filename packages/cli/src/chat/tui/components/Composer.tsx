@@ -512,6 +512,8 @@ export interface ComposerProps extends WithTheme {
    * Ctrl-G belong to the search while it's active; Ink runs every active useInput for each key).
    */
   readonly onHistorySearchActive?: (active: boolean) => void;
+  /** Ctrl-D while reverse-searching removes the selected durable input-history entry. */
+  readonly onHistoryDelete?: (value: string, index: number) => void;
   /**
    * I6 — Ctrl-V: read the system clipboard. Text inserts at the cursor; an image inserts an `@path`
    * mention (the submit path attaches it as a real file). Absent ⇒ Ctrl-V is inert (tests, no TTY).
@@ -1131,6 +1133,7 @@ export const Composer = memo(function Composer({
   skillMentionNames = [],
   columns,
   onHistorySearchActive,
+  onHistoryDelete,
   readClipboard,
   vimEnabled = false,
   historySearchBinding = DEFAULT_SEARCH_BINDING,
@@ -1776,6 +1779,10 @@ export const Composer = memo(function Composer({
       const action = historySearchAction(historySearch, input, key, history);
       if (action.kind === "update") { setHistorySearch(action.state); }
       else if (action.kind === "cancel") { setHistorySearch(undefined); }
+      else if (action.kind === "delete") {
+        onHistoryDelete?.(action.value, action.index);
+        setHistorySearch(undefined);
+      }
       else if (action.kind === "accept") {
         setHistorySearch(undefined);
         if (action.index !== undefined) { onPastesRestored?.(historyPastes?.(action.index) ?? []); }
@@ -2490,7 +2497,11 @@ export const Composer = memo(function Composer({
       : RETURN_KEY;
   };
   const applyEvents = (events: readonly TerminalInputEvent[], input: string, key: InputKey): void => {
+    let entered = false;
     for (const event of events) {
+      const again = entered && event.kind === "submit" && draftRef.current.value === "";
+      entered = event.kind === "submit";
+      if (again) { continue; } // the Enter before it took the text; the App may have put it back since
       if (event.kind === "raw" && isComposerCtrlEnterSequence(input)) {
         // xterm modifyOtherKeys Ctrl+Enter (`[27;5;13~`) reaches us as raw text with no flags.
         handleChunk("", enterKey(true));
@@ -2629,7 +2640,11 @@ export const Composer = memo(function Composer({
       onKey(input, key);
       return;
     }
+    let entered = false;
     for (const step of steps) {
+      const again = entered && step.kind === "enter" && draftRef.current.value === "";
+      entered = step.kind === "enter";
+      if (again) { continue; } // the Enter before it took the text; the App may have put it back since
       if (step.kind === "text") { onKey(step.text, PLAIN_KEY); }
       else if (step.kind === "erase") { onKey("", ERASE_KEY); }
       else if (step.kind === "control") { onKey(step.key, { ...PLAIN_KEY, ctrl: true }); }
@@ -2819,7 +2834,7 @@ export const Composer = memo(function Composer({
             against a 70-column budget — so a caller that asked for a narrow frame did not get one. */}
         <Text color={theme.muted} wrap="truncate-end">
           {historySearch !== undefined
-            ? historySearchHint(history, historySearch)
+            ? `${historySearchHint(history, historySearch)} · ⌃D delete`
             : footerNotice !== undefined
               ? footerNotice
             : slashOpen || slashArgOpen || mentionOpen
@@ -2831,7 +2846,7 @@ export const Composer = memo(function Composer({
                   ? `↑/↓ choose · ⇥ fill in · ${enterHint}${slashArgAll > slashArgMatches.length ? ` · ${slashArgMatches.length} of ${slashArgAll}` : ""} · esc dismiss`
                   : "↑/↓ select · ⇥/⏎ insert path · esc dismiss"
               : messageDraft !== undefined && value === messageDraft
-                ? `${value.trim().split(/\s+/)[0] ?? value} is not a command · ⏎ send this as a message · edit to change it`
+                ? value.trim().startsWith("/") ? `${value.trim().split(/\s+/)[0] ?? value} is not a command · ⏎ send this as a message · edit to change it` : "not sent: a key is in this message · ⏎ send it as it is · edit to take it out"
               : slashHintEntry !== undefined
                 ? `⏎ run command · keep typing args${attachmentsEnabled ? " · @ files" : ""} · esc dismiss`
                 : slashNoMatchToken !== undefined

@@ -24,9 +24,19 @@ export interface ChatLiveSessionRef {
   readonly recordId: string;
 }
 
+/** Why the live session cannot be resumed as it stands: its record is gone, or its last save failed. */
+export type ChatSessionLoss = "record-removed" | "last-save-failed";
+
+/** A store that can say at once whether a record is there (ChatSessionStoreV2). */
+interface RecordPresenceProbe {
+  recordPresent(id: string): boolean;
+}
+
 interface LiveSessionState {
   sessionId: string;
   recordId: string;
+  readonly store: object;
+  lastSaveFailed: boolean;
   /** Record ids that WERE the live record before a switch — persists carrying them are redirected. */
   readonly aliasRecordIds: Set<string>;
 }
@@ -40,6 +50,8 @@ export function bindLiveChatSession(store: object, ref: ChatLiveSessionRef): voi
   const state: LiveSessionState = {
     sessionId: ref.sessionId,
     recordId: ref.recordId,
+    store,
+    lastSaveFailed: false,
     aliasRecordIds: new Set<string>()
   };
   liveSessionsByStore.set(store, state);
@@ -66,6 +78,7 @@ export function switchLiveChatSession(store: object, target: ChatLiveSessionRef,
   const previous: ChatLiveSessionRef = { sessionId: state.sessionId, recordId: state.recordId };
   if (state.recordId !== target.recordId) {
     state.aliasRecordIds.add(state.recordId);
+    state.lastSaveFailed = false;
   }
   state.sessionId = target.sessionId;
   state.recordId = target.recordId;
@@ -83,6 +96,37 @@ export function resolveLiveChatSessionRecordId(store: object, recordId: string):
     return recordId;
   }
   return state.aliasRecordIds.has(recordId) ? state.recordId : recordId;
+}
+
+/** Record whether the last transcript write of the live session reached the store; another session's is ignored. */
+export function noteChatSessionSave(store: object, recordId: string, saved: boolean): void {
+  const state = liveSessionsByStore.get(store);
+  if (state !== undefined && resolveLiveChatSessionRecordId(store, recordId) === state.recordId) state.lastSaveFailed = !saved;
+}
+
+function sessionLoss(state: LiveSessionState | undefined): ChatSessionLoss | undefined {
+  if (state === undefined) return undefined;
+  if (state.recordId.startsWith("chat-ephemeral-")) return undefined; // the session store could not be opened: there never was a record
+  const probe = state.store as Partial<RecordPresenceProbe>;
+  if (typeof probe.recordPresent === "function" && !probe.recordPresent.call(state.store, state.recordId)) return "record-removed";
+  return state.lastSaveFailed ? "last-save-failed" : undefined;
+}
+
+/** Why "session saved" would be false for this store's live session, or `undefined` when it is true. */
+export function liveChatSessionLoss(store: object): ChatSessionLoss | undefined {
+  return sessionLoss(liveSessionsByStore.get(store));
+}
+
+/** The same for the most recently bound live session (the TUI exit epilogue). */
+export function currentLiveChatSessionLoss(): ChatSessionLoss | undefined {
+  return sessionLoss(lastBoundLiveSession);
+}
+
+/** The exit line for a session that was not saved as it stands. */
+export function chatSessionLossLine(loss: ChatSessionLoss, sessionId: string): string {
+  return loss === "record-removed"
+    ? "session not saved — its saved record was removed while this chat was open, so there is nothing to resume\n"
+    : `session not fully saved — the last write to the session store failed, so omega chat --session ${sessionId} can miss the latest turns\n`;
 }
 
 /** The most recently bound live session id in this process (TUI exit epilogue; honest post-switch). */

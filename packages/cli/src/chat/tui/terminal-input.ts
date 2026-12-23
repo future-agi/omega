@@ -300,10 +300,10 @@ function decodePlainRun(run: string, nextToMarker: boolean, pastesAreMarked: boo
 export const TERMINAL_REPLY_WINDOW_MS = 3_000;
 
 const REPLY_ESC = "\x1b";
-/** A DA1 answer (`ESC [ ? <params> c`): never a key, at any time. */
-const DA1_REPLY_EVENT = /^\x1b\[\?[0-9;]*c$/;
-/** A DA1 answer whose ESC Ink delivered alone (a read split right after it). */
-const DA1_REPLY_STRIPPED = /^\[\?[0-9;]*c$/;
+/** A device attributes answer (DA1 `ESC [ ? <params> c`, DA2 `ESC [ > <params> c`): never a key, at any time. */
+const DA_REPLY_EVENT = /^\x1b\[[?>][0-9;]*c$/;
+/** Such an answer whose ESC Ink delivered alone (a read split right after it). */
+const DA_REPLY_STRIPPED = /^\[[?>][0-9;]*c$/;
 /** The OSC introducer as Ink emits it: its own event, ESC attached. */
 const OSC_OPEN_EVENT = "\x1b]";
 /** String Terminator (`ESC \`) as Ink emits it: its own event. */
@@ -331,7 +331,7 @@ export interface TerminalReplyFilter {
 /**
  * Drops a terminal's late answers to the background query before any key handler sees them (X12).
  *
- * - A DA1 answer (`ESC [ ? … c`) is dropped whenever it comes: no key produces it.
+ * - A device attributes answer (`ESC [ ? … c`, `ESC [ > … c`) goes to `onAttributes` whenever it comes: no key produces it.
  * - While armed, an `ESC ]` event opens an OSC reply. Its payload (`11;rgb:…`) and its terminator (BEL
  *   at the end of the payload event, or the `ESC \` event) are dropped with it; anything after a BEL
  *   in the same event is kept. A payload event that arrives with its ESC already split off (`]11;…`),
@@ -348,7 +348,7 @@ export interface TerminalReplyFilter {
  *
  * Pure state machine; `now` is injectable for tests.
  */
-export function createTerminalReplyFilter(options: { readonly windowMs?: number; readonly now?: () => number } = {}): TerminalReplyFilter {
+export function createTerminalReplyFilter(options: { readonly windowMs?: number; readonly now?: () => number; readonly onAttributes?: (reply: string) => void } = {}): TerminalReplyFilter {
   const now = options.now ?? (() => Date.now());
   const closesAt = now() + (options.windowMs ?? TERMINAL_REPLY_WINDOW_MS);
   /** `open`: `ESC ]` seen, payload not yet; `body`: inside the payload; `esc`: a lone ESC inside it. */
@@ -384,8 +384,8 @@ export function createTerminalReplyFilter(options: { readonly windowMs?: number;
 
   return {
     filter(event) {
-      if (DA1_REPLY_EVENT.test(event)) {
-        return undefined;
+      if (DA_REPLY_EVENT.test(event)) {
+        return void options.onAttributes?.(event);
       }
       if (state === "idle") {
         if (!armed()) {
@@ -400,7 +400,7 @@ export function createTerminalReplyFilter(options: { readonly windowMs?: number;
           swallowed = 0;
           return payload(event);
         }
-        return DA1_REPLY_STRIPPED.test(event) ? undefined : deliver(event);
+        return DA_REPLY_STRIPPED.test(event) ? void options.onAttributes?.(event) : deliver(event);
       }
       if (state === "esc") {
         state = "idle"; // the lone ESC was the first half of a split terminator, or the reply is over

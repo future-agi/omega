@@ -114,7 +114,7 @@ Validation runs before any approval gate, so a person is not asked about a call 
 
 <details><summary>Source</summary>
 
-`tool()` expands the map form into an object schema with every key required and `additionalProperties: false` (`packages/core/src/framework.ts:3336-3341`, `packages/core/src/framework.ts:3419-3421`, `packages/core/src/framework.ts:5308-5337`). The runtime validates each call and sends a refusal to the model as `{ ok: false, error }` (`packages/core/src/runtime.ts:7288-7331`), before it asks for approval (`packages/core/src/runtime.ts:7750-7754`); the message is built in `packages/core/src/tools.ts:645-653`.
+`tool()` expands the map form into an object schema with every key required and `additionalProperties: false` (`packages/core/src/framework.ts:3336-3341`, `packages/core/src/framework.ts:3419-3421`, `packages/core/src/framework.ts:5308-5337`). The runtime validates each call and sends a refusal to the model as `{ ok: false, error }` (`packages/core/src/runtime.ts:7319-7362`), before it asks for approval (`packages/core/src/runtime.ts:7781-7785`); the message is built in `packages/core/src/tools.ts:652-660`.
 
 </details>
 
@@ -139,7 +139,7 @@ The call returns `ok: false` with `Invalid input for quote_order: input.quantity
 
 <details><summary>Source</summary>
 
-`validateToolInput` defaults to `true` and applies to the registry the runtime creates (`packages/core/src/runtime.ts:2110-2121`, `packages/core/src/runtime.ts:2367`); a list of tools goes into a validating registry and a registry is used as given (`packages/core/src/framework.ts:5515-5527`). A registry you construct validates only with `validateInput` (`packages/core/src/tools.ts:515-519`).
+`validateToolInput` defaults to `true` and applies to the registry the runtime creates (`packages/core/src/runtime.ts:2114-2125`, `packages/core/src/runtime.ts:2377`); a list of tools goes into a validating registry and a registry is used as given (`packages/core/src/framework.ts:5515-5527`). A registry you construct validates only with `validateInput` (`packages/core/src/tools.ts:520-524`).
 
 </details>
 
@@ -164,7 +164,7 @@ The keywords the validator checks (`packages/core/src/tool-contract.ts:61-68`, `
 
 <details><summary>Source</summary>
 
-The allowlist refusal, made before validation (`packages/core/src/runtime.ts:7020-7053`).
+The allowlist refusal, made before validation (`packages/core/src/runtime.ts:7051-7084`).
 
 </details>
 

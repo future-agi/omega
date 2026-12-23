@@ -143,10 +143,10 @@ const TRAJECTORIES = /(?:^|\/)trajectories\.jsonl$/;
 const CONVERSATION_AS_TYPED: readonly { readonly file: RegExp; readonly isMessage: (at: readonly (string | number)[]) => boolean }[] = [
   { file: /^\.omega\/chat-sessions\.v2\/records\/[^/]+\.json$/, isMessage: (at) => at.length === 4 && at[0] === "metadata" && at[1] === "transcript" && typeof at[2] === "number" && at[3] === "content" },
   { file: /^\.omega\/chat-input-history\.jsonl$/, isMessage: (at) => at.length === 2 && typeof at[0] === "number" && at[1] === "text" },
-  // The session picker's label: the first message as typed, one bounded line (erasure drops the row with the record).
-  { file: /^\.omega\/chat-sessions\.v2\/index\.json$/, isMessage: (at) => at.length === 3 && at[0] === "entries" && typeof at[1] === "number" && at[2] === "firstMessage" },
   // The record of a past turn: what was asked, and the lessons made from it. Keys are masked there; other text stays as typed.
-  { file: TRAJECTORIES, isMessage: (at) => typeof at[0] === "number" && (at.length === 2 && at[1] === "goal" || at.length === 3 && at[1] === "lessons") }
+  { file: TRAJECTORIES, isMessage: (at) => typeof at[0] === "number" && (at.length === 2 && at[1] === "goal" || at.length === 3 && at[1] === "lessons") },
+  // The session picker's label: the first message as typed, one bounded line (erasure drops the row with the record).
+  { file: /^\.omega\/chat-sessions\.v2\/index\.json$/, isMessage: (at) => at.length === 3 && at[0] === "entries" && typeof at[1] === "number" && at[2] === "firstMessage" }
 ];
 
 function filesUnder(root: string, out: string[] = []): string[] {

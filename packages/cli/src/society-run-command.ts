@@ -130,7 +130,7 @@ export async function resolveSocietyModel(
   const config = withoutSavedRetryOff(saved); // its maxRetries applies with and without --model
   if (spec === undefined) {
     // As omega chat with no flags (chat/startup-runtime.ts): the saved config becomes its --backend/--model.
-    const savedArgs = augmentArgsWithConfig([], config);
+    const savedArgs = augmentArgsWithConfig([], config, env);
     const choice = await storedChatChoice(savedArgs, env);
     const chat = await resolveChatBackend({ env }, choice === undefined ? savedArgs : [...savedArgs, "--backend", choice.vendor], { config: saved }); // as loaded: a note about its model belongs to it
     if (!chat.ok) return { ok: false, message: chat.message };

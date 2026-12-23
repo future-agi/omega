@@ -42,7 +42,10 @@ Read this page to look up an option. The use cases, each with a tested example, 
 | `onTurnLimit` | `"finalize"` \| `"error"` | No | — | At the numeric turn boundary, "finalize" (default) requests a tool-free answer and sets RunOutput.stopReason to "turn_limit". "error" throws OmegaRunLimitExceededError with code OMEGA_TURN_LIMIT instead of requesting that answer. This option affects only the numeric turn limit. Ignored when unboundedTurns is true. |
 | `modelRetry` | `boolean` \| `RuntimeModelRetryOptions` | No | — | Bounded run-level retry of transient model provider/transport failures (`HTTP 500/502/503/504`, reset/refused/timed-out connections, pre-output stream interruptions, and `upstream_stalled`). Enabled by default (up to 3 retries, full-jitter exponential backoff 2s–20s) unless `false` or `OMEGA_MODEL_RETRY=off\|0\|false`. Never retries 4xx errors, aborted runs, One-Key replay-forbidden failures, or streams that have already produced output. |
 | `unboundedTurns` | `boolean` | No | — | Explicitly remove the runtime turn boundary. This is intentionally separate from `maxTurns`: callers must opt in rather than using a numeric sentinel that can later become a real cap. |
-| `toolTimeoutMs` | `number` | No | — | The longest one tool call may run, in milliseconds. A call still running then gets a failed result (`Tool <name> timed out after <n> ms.`), the model sees that error, and the call's `context.signal` is aborted so a tool that honours it stops. A tool's own `annotations.timeoutMs` wins. No limit when absent. |
+| `toolTimeoutMs` | `number` | No | — | The default time one tool call may run, in milliseconds. A call still running then gets a failed result and its `context.signal` is aborted so a tool that honours it stops. No limit when absent. |
+| `toolTimeoutMsByTool` | `Readonly<Record<string, number>>` | No | — | Per-tool defaults. These take precedence over `toolTimeoutMs`, while annotations still win. |
+| `toolMaxTimeoutMs` | `number` | No | — | Hard ceiling for every tool timeout, including annotations and model-provided requests. |
+| `toolMaxTimeoutMsByTool` | `Readonly<Record<string, number>>` | No | — | Per-tool hard ceilings, keyed by registered tool name. |
 | `toolMediaBudget` | `Partial<ToolMediaAdmissionLimits>` | No | `{ maxParts: 16, maxEncodedBytes: 16 MiB }` | How much tool media (screenshots, images) a run keeps in the model's view: at most `maxParts` parts and `maxEncodedBytes` bytes of them as JSON, counted across the whole run, since every later request resends them. Media from a tool whose `resultMediaRetention` is `"recent"` (the computer tools) makes room for newer media by leaving the model's context oldest first, so such a tool can be called any number of times; other media past the budget is refused. A field left out keeps its default. Each limit is a whole number of 0 or more. |
 | `sandboxFactory` | `SandboxFactory` | No | — | Builds the sandbox for each run from the agent spec, the run input and the run context. When absent, `createSandbox(agent.sandbox)`. |
 | `executedVerifierSandboxFactory` | `SandboxFactory` | No | — | Optional host-owned sandbox view used only by executed specification verification. Managed runtimes use this to inspect the task workspace without charging verifier checks to the agent's syscall principal. It must reference the same isolated workspace as `sandboxFactory`. When absent, verification uses the run's main sandbox. |
@@ -118,7 +121,7 @@ Read this page to look up an option. The use cases, each with a tested example, 
 
 <details><summary>Source</summary>
 
-`packages/core/src/runtime.ts:1646-1647`, `packages/core/src/runtime.ts:2765-2770`, `packages/core/src/artifact-service.ts:483-504`, `packages/core/src/types.ts:1765-1769`.
+`packages/core/src/runtime.ts:1646-1647`, `packages/core/src/runtime.ts:2796-2801`, `packages/core/src/artifact-service.ts:483-504`, `packages/core/src/types.ts:1765-1769`.
 
 </details>
 
@@ -126,7 +129,7 @@ Read this page to look up an option. The use cases, each with a tested example, 
 
 <details><summary>Source</summary>
 
-`packages/core/src/runtime-middleware.ts:264-279`, `packages/core/src/runtime-middleware.ts:420-440`, `packages/core/src/runtime.ts:2468`, `packages/core/src/runtime.ts:4631-4658`, `packages/core/src/runtime.ts:6117-6125`, `packages/core/src/runtime.ts:6126-6175`, `packages/core/src/model-call-limit-exit.test.ts:303-316`.
+`packages/core/src/runtime-middleware.ts:264-279`, `packages/core/src/runtime-middleware.ts:420-440`, `packages/core/src/runtime.ts:2499`, `packages/core/src/runtime.ts:4662-4689`, `packages/core/src/runtime.ts:6148-6156`, `packages/core/src/runtime.ts:6157-6206`, `packages/core/src/model-call-limit-exit.test.ts:303-316`.
 
 </details>
 
@@ -134,7 +137,7 @@ Read this page to look up an option. The use cases, each with a tested example, 
 
 <details><summary>Source</summary>
 
-`packages/core/src/runtime.ts:1711-1712`, `packages/core/src/runtime-procedural-instructions.ts:45-70`, `packages/core/src/runtime-procedural-instructions.ts:139-141`, `packages/core/src/runtime.ts:11220-11224`.
+`packages/core/src/runtime.ts:1711-1712`, `packages/core/src/runtime-procedural-instructions.ts:45-70`, `packages/core/src/runtime-procedural-instructions.ts:139-141`, `packages/core/src/runtime.ts:11275-11279`.
 
 </details>
 
@@ -142,7 +145,7 @@ Read this page to look up an option. The use cases, each with a tested example, 
 
 <details><summary>Source</summary>
 
-Declaration (`packages/core/src/runtime.ts:1655-1656`); view binding and final commit (`packages/core/src/runtime.ts:2872-2878`, `packages/core/src/runtime.ts:10048-10057`); store contract and key routing (`packages/core/src/scoped-session-state.ts:26-49`, `packages/core/src/scoped-session-state.ts:240-275`).
+Declaration (`packages/core/src/runtime.ts:1655-1656`); view binding and final commit (`packages/core/src/runtime.ts:2903-2909`, `packages/core/src/runtime.ts:10103-10112`); store contract and key routing (`packages/core/src/scoped-session-state.ts:26-49`, `packages/core/src/scoped-session-state.ts:240-275`).
 
 </details>
 
@@ -150,7 +153,7 @@ Declaration (`packages/core/src/runtime.ts:1655-1656`); view binding and final c
 
 <details><summary>Source</summary>
 
-Declaration and default (`packages/core/src/runtime.ts:1657-1658`, `packages/core/src/runtime.ts:2374`); binding (`packages/core/src/runtime.ts:2872-2878`); identity validation and partitioning (`packages/core/src/scoped-session-state.ts:77-91`, `packages/core/src/scoped-session-state.ts:200-207`).
+Declaration and default (`packages/core/src/runtime.ts:1657-1658`, `packages/core/src/runtime.ts:2384`); binding (`packages/core/src/runtime.ts:2903-2909`); identity validation and partitioning (`packages/core/src/scoped-session-state.ts:77-91`, `packages/core/src/scoped-session-state.ts:200-207`).
 
 </details>
 
@@ -158,7 +161,7 @@ Declaration and default (`packages/core/src/runtime.ts:1657-1658`, `packages/cor
 
 <details><summary>Source</summary>
 
-Declaration (`packages/core/src/runtime.ts:1661-1662`); accepted capture and fact dispatch (`packages/core/src/runtime.ts:9730-9787`, `packages/core/src/runtime.ts:9844-9874`); stored-source validation, deadline and failure handling (`packages/memory/src/ingest/pipeline.ts:645-685`, `packages/memory/src/ingest/pipeline.ts:848-854`).
+Declaration (`packages/core/src/runtime.ts:1661-1662`); accepted capture and fact dispatch (`packages/core/src/runtime.ts:9785-9842`, `packages/core/src/runtime.ts:9899-9929`); stored-source validation, deadline and failure handling (`packages/memory/src/ingest/pipeline.ts:645-685`, `packages/memory/src/ingest/pipeline.ts:848-854`).
 
 </details>
 
@@ -166,7 +169,7 @@ Declaration (`packages/core/src/runtime.ts:1661-1662`); accepted capture and fac
 
 <details><summary>Source</summary>
 
-Declaration and constructor validation (`packages/core/src/runtime.ts:1663-1664`, `packages/core/src/runtime.ts:2377`); bounds and deadline (`packages/memory/src/ingest/pipeline.ts:242-256`, `packages/memory/src/ingest/pipeline.ts:677-685`).
+Declaration and constructor validation (`packages/core/src/runtime.ts:1663-1664`, `packages/core/src/runtime.ts:2387`); bounds and deadline (`packages/memory/src/ingest/pipeline.ts:242-256`, `packages/memory/src/ingest/pipeline.ts:677-685`).
 
 </details>
 
@@ -174,7 +177,7 @@ Declaration and constructor validation (`packages/core/src/runtime.ts:1663-1664`
 
 <details><summary>Source</summary>
 
-Declaration and default (`packages/core/src/runtime.ts:1665-1666`, `packages/core/src/runtime.ts:2378`); speaker matching (`packages/core/src/runtime.ts:9746-9755`); participant validation and window admission (`packages/memory/src/extract/conversation-facts.ts:93-108`, `packages/memory/src/extract/conversation-facts.ts:127-150`).
+Declaration and default (`packages/core/src/runtime.ts:1665-1666`, `packages/core/src/runtime.ts:2388`); speaker matching (`packages/core/src/runtime.ts:9801-9810`); participant validation and window admission (`packages/memory/src/extract/conversation-facts.ts:93-108`, `packages/memory/src/extract/conversation-facts.ts:127-150`).
 
 </details>
 
@@ -184,7 +187,7 @@ Declaration and default (`packages/core/src/runtime.ts:1665-1666`, `packages/cor
 
 <details><summary>Source</summary>
 
-Declaration and default (`packages/core/src/runtime.ts:1708-1714`, `packages/core/src/runtime.ts:2390`); boundary handling (`packages/core/src/runtime.ts:4569-4578`, `packages/core/src/runtime.ts:9568-9570`).
+Declaration and default (`packages/core/src/runtime.ts:1708-1714`, `packages/core/src/runtime.ts:2400`); boundary handling (`packages/core/src/runtime.ts:4600-4609`, `packages/core/src/runtime.ts:9623-9625`).
 
 </details>
 
@@ -199,7 +202,7 @@ A registry is shared by every run of the runtime. Register a tool twice and the 
 
 <details><summary>Source</summary>
 
-The defaults are resolved in the constructor (`packages/core/src/runtime.ts:2366-2370`).
+The defaults are resolved in the constructor (`packages/core/src/runtime.ts:2376-2380`).
 
 </details>
 
@@ -213,7 +216,7 @@ The defaults are resolved in the constructor (`packages/core/src/runtime.ts:2366
 
 <details><summary>Source</summary>
 
-`packages/core/src/runtime.ts:9259`, `packages/core/src/runtime.ts:12953-12994`, `packages/memory/src/memory-maintenance.ts:21-31`, `packages/memory/src/memory-maintenance.ts:70-97`, `packages/memory/src/memory-decay-eviction.ts:62-85`.
+`packages/core/src/runtime.ts:9314`, `packages/core/src/runtime.ts:13008-13049`, `packages/memory/src/memory-maintenance.ts:21-31`, `packages/memory/src/memory-maintenance.ts:70-97`, `packages/memory/src/memory-decay-eviction.ts:62-85`.
 
 </details>
 
@@ -284,7 +287,7 @@ The approval gate still applies on top of either. [Pre-action authorizers](appro
 
 <details><summary>Source</summary>
 
-The registry is built in the constructor (`packages/core/src/runtime.ts:2465`) and refuses a repeated id (`packages/core/src/guardrails.ts:161`).
+The registry is built in the constructor (`packages/core/src/runtime.ts:2496`) and refuses a repeated id (`packages/core/src/guardrails.ts:161`).
 
 </details>
 
@@ -299,6 +302,8 @@ The registry is built in the constructor (`packages/core/src/runtime.ts:2465`) a
 ### Tool time limit: toolTimeoutMs
 
 `toolTimeoutMs` sets the longest one tool call may run, in milliseconds; there is no limit by default. A call still running at the limit becomes a failed result, `Tool <name> timed out after <n> ms.`, which the model reads like any other tool error, and the call's `context.signal` is aborted so a tool that passes it on stops (an MCP tool tells its server to cancel). A tool's own `annotations.timeoutMs` wins over it. Set it when a tool that hangs must not hold the run; a body that ignores the signal keeps running in the background. See [Tools](tools-options.md#defining-a-tool). Example: [tool time limit](agents-options.md#tool-time-limit-tooltimeoutms).
+
+`toolTimeoutMsByTool` gives one tool its own default in place of `toolTimeoutMs`, keyed by the registered tool name; a tool's `annotations.timeoutMs` still wins over both. `toolMaxTimeoutMs` is a hard ceiling that also clamps that annotation and a `timeoutMs` the model asks for, and `toolMaxTimeoutMsByTool` sets the ceiling for one tool. Neither has a default. A call stopped by a configured limit fails with `Tool <name> timed out after <n> ms. Limit: <setting>.` (for example `chat.toolMaxTimeoutMs`), and its result's `metadata.timeoutLimitSource` names the same setting. A value that is not a positive number of milliseconds throws when the runtime is created. Set a ceiling when a model must not be able to give a tool longer than you allow.
 
 ### Tool media: toolMediaBudget
 
@@ -413,7 +418,7 @@ The test also checks that no request reached the vendor in the refused runs, and
 
 <details><summary>Source</summary>
 
-The two refusals, before the provider is wrapped for the run (`packages/core/src/runtime.ts:3211-3233`).
+The two refusals, before the provider is wrapped for the run (`packages/core/src/runtime.ts:3242-3264`).
 
 </details>
 
@@ -512,7 +517,7 @@ The test checks that the transcription endpoint was called once and that the cha
 
 <details><summary>Source</summary>
 
-The route lookup (`packages/core/src/runtime.ts:2485-2517`); the recommendation (`packages/core/src/optimization.ts:244-326`); the in-memory store, where a saved policy starts as a candidate (`packages/core/src/model-route-policies.ts:275-335`, `packages/core/src/model-route-policies.ts:517-529`); the transcription step (`packages/core/src/runtime.ts:10070-10108`).
+The route lookup (`packages/core/src/runtime.ts:2516-2548`); the recommendation (`packages/core/src/optimization.ts:244-326`); the in-memory store, where a saved policy starts as a candidate (`packages/core/src/model-route-policies.ts:275-335`, `packages/core/src/model-route-policies.ts:517-529`); the transcription step (`packages/core/src/runtime.ts:10125-10163`).
 
 </details>
 
@@ -638,7 +643,7 @@ The test also checks the defaults without options, the provider id in a failed r
 
 <details><summary>Source</summary>
 
-The inputs (`packages/core/src/speech.ts:30-66`), the options (`packages/core/src/speech.ts:177-198`) and the provider (`packages/core/src/speech.ts:214-279`); what the runtime passes to `transcribe` (`packages/core/src/runtime.ts:10096-10100`).
+The inputs (`packages/core/src/speech.ts:30-66`), the options (`packages/core/src/speech.ts:177-198`) and the provider (`packages/core/src/speech.ts:214-279`); what the runtime passes to `transcribe` (`packages/core/src/runtime.ts:10151-10155`).
 
 </details>
 
@@ -837,7 +842,7 @@ Each run made one model request: no verifier model was called. The test also che
 
 <details><summary>Source</summary>
 
-The two forms (`packages/core/src/adversarial-verify.ts:576-697`) and the model-backed verifier (`packages/core/src/adversarial-verify.ts:494-574`). Exhaustion under each policy, and the refuted receipt (`packages/core/src/runtime.ts:3462-3543`). The executed-spec verifier fails open on an error unless `onError` is `"block"` (`packages/core/src/spec-grounded-verify.ts:2881-2884`). When the official grader decides (`packages/core/src/runtime.ts:795-808`, `packages/core/src/runtime.ts:3606-3625`), and what the run records (`packages/core/src/runtime.ts:3673-3686`).
+The two forms (`packages/core/src/adversarial-verify.ts:576-697`) and the model-backed verifier (`packages/core/src/adversarial-verify.ts:494-574`). Exhaustion under each policy, and the refuted receipt (`packages/core/src/runtime.ts:3493-3574`). The executed-spec verifier fails open on an error unless `onError` is `"block"` (`packages/core/src/spec-grounded-verify.ts:2881-2884`). When the official grader decides (`packages/core/src/runtime.ts:795-808`, `packages/core/src/runtime.ts:3637-3656`), and what the run records (`packages/core/src/runtime.ts:3704-3717`).
 
 </details>
 
@@ -939,7 +944,7 @@ The test also checks that the prompt carries the task, the claim, the evidence a
 
 <details><summary>Source</summary>
 
-The input (`packages/core/src/adversarial-verify.ts:38-93`); the prompt (`packages/core/src/adversarial-verify.ts:388-455`); how a reply is read (`packages/core/src/adversarial-verify.ts:458-492`, `packages/core/src/adversarial-verify-judgement.ts:37-39`); the options and the error handling (`packages/core/src/adversarial-verify.ts:494-574`); what the runtime passes (`packages/core/src/runtime.ts:3337-3349`) and its evidence (`packages/core/src/runtime-adversarial-evidence.ts:61-90`). The run-shape fields and their prompt line (`packages/core/src/adversarial-verify.ts:737-771`), and how the runtime sets them and each call's `mutating` (`packages/core/src/runtime.ts:13102-13151`).
+The input (`packages/core/src/adversarial-verify.ts:38-93`); the prompt (`packages/core/src/adversarial-verify.ts:388-455`); how a reply is read (`packages/core/src/adversarial-verify.ts:458-492`, `packages/core/src/adversarial-verify-judgement.ts:37-39`); the options and the error handling (`packages/core/src/adversarial-verify.ts:494-574`); what the runtime passes (`packages/core/src/runtime.ts:3368-3380`) and its evidence (`packages/core/src/runtime-adversarial-evidence.ts:61-90`). The run-shape fields and their prompt line (`packages/core/src/adversarial-verify.ts:737-771`), and how the runtime sets them and each call's `mutating` (`packages/core/src/runtime.ts:13157-13206`).
 
 </details>
 
@@ -1037,7 +1042,7 @@ The status check fails on the first two calls. Each helper showed up where its s
 
 <details><summary>Source</summary>
 
-The option descriptions (`packages/core/src/runtime.ts:2025-2109`). The helpers run before the model request (`packages/core/src/runtime.ts:4969-5184`) and after the turn's tool calls (`packages/core/src/runtime.ts:9394-9507`, `packages/core/src/runtime.ts:9627-9937`), and each hint is added as a system message.
+The option descriptions (`packages/core/src/runtime.ts:2029-2113`). The helpers run before the model request (`packages/core/src/runtime.ts:5000-5215`) and after the turn's tool calls (`packages/core/src/runtime.ts:9449-9562`, `packages/core/src/runtime.ts:9682-9992`), and each hint is added as a system message.
 
 </details>
 
@@ -1160,7 +1165,7 @@ The test also checks that the same seed and turns give the same results, and tha
 
 <details><summary>Source</summary>
 
-The options and the input (`packages/core/src/runtime-curiosity.ts:50-112`); the turn's error (`packages/core/src/runtime-curiosity.ts:153-158`); construction and `observeTurn` (`packages/core/src/runtime-curiosity.ts:235-259`, `packages/core/src/runtime-curiosity.ts:280-357`) and the hint (`packages/core/src/runtime-curiosity.ts:373-379`). In the engine, the budget and the clock are stored and never read (`packages/core/src/intrinsic-curiosity.ts:490-507`), the seed and the proposal (`packages/core/src/intrinsic-curiosity.ts:601-603`, `packages/core/src/intrinsic-curiosity.ts:699-705`) and its id (`packages/core/src/intrinsic-curiosity.ts:349-356`). What the runtime reports (`packages/core/src/runtime.ts:9431-9460`).
+The options and the input (`packages/core/src/runtime-curiosity.ts:50-112`); the turn's error (`packages/core/src/runtime-curiosity.ts:153-158`); construction and `observeTurn` (`packages/core/src/runtime-curiosity.ts:235-259`, `packages/core/src/runtime-curiosity.ts:280-357`) and the hint (`packages/core/src/runtime-curiosity.ts:373-379`). In the engine, the budget and the clock are stored and never read (`packages/core/src/intrinsic-curiosity.ts:490-507`), the seed and the proposal (`packages/core/src/intrinsic-curiosity.ts:601-603`, `packages/core/src/intrinsic-curiosity.ts:699-705`) and its id (`packages/core/src/intrinsic-curiosity.ts:349-356`). What the runtime reports (`packages/core/src/runtime.ts:9486-9515`).
 
 </details>
 
@@ -1271,7 +1276,7 @@ The test also checks that the same action failing twice reads as `freeze-break`,
 
 <details><summary>Source</summary>
 
-The options and the input (`packages/core/src/war-pressure.ts:429-474`); the window and the threshold (`packages/core/src/war-pressure.ts:499-560`); what the runtime reports (`packages/core/src/runtime.ts:9500-9550`) and the hints per regime (`packages/core/src/runtime.ts:11694-11705`).
+The options and the input (`packages/core/src/war-pressure.ts:429-474`); the window and the threshold (`packages/core/src/war-pressure.ts:499-560`); what the runtime reports (`packages/core/src/runtime.ts:9555-9605`) and the hints per regime (`packages/core/src/runtime.ts:11749-11760`).
 
 </details>
 
@@ -1394,7 +1399,7 @@ The test also checks that a failure with no `defect` becomes a pitfall filed und
 
 <details><summary>Source</summary>
 
-The options and the input (`packages/core/src/runtime-tool-skill.ts:64-140`); construction (`packages/core/src/runtime-tool-skill.ts:354-370`), outcomes (`packages/core/src/runtime-tool-skill.ts:382-445`) and recall (`packages/core/src/runtime-tool-skill.ts:446-499`); the clock port is declared and never called (`packages/core/src/tool-skill.ts:191-192`). What the runtime recalls and reports (`packages/core/src/runtime.ts:5178-5189`, `packages/core/src/runtime.ts:9554-9565`).
+The options and the input (`packages/core/src/runtime-tool-skill.ts:64-140`); construction (`packages/core/src/runtime-tool-skill.ts:354-370`), outcomes (`packages/core/src/runtime-tool-skill.ts:382-445`) and recall (`packages/core/src/runtime-tool-skill.ts:446-499`); the clock port is declared and never called (`packages/core/src/tool-skill.ts:191-192`). What the runtime recalls and reports (`packages/core/src/runtime.ts:5209-5220`, `packages/core/src/runtime.ts:9609-9620`).
 
 </details>
 
@@ -1525,7 +1530,7 @@ The test also checks the defaults (a threshold of 0.4, five results, three searc
 
 <details><summary>Source</summary>
 
-The options and the input (`packages/core/src/runtime-foraging.ts:28-87`); the gate, the budget, the query and the search (`packages/core/src/runtime-foraging.ts:127-204`); the confidence, the persistence and the ranking (`packages/core/src/runtime-foraging.ts:211-277`) and the hint (`packages/core/src/runtime-foraging.ts:280-292`). What the runtime passes (`packages/core/src/runtime.ts:9467-9497`).
+The options and the input (`packages/core/src/runtime-foraging.ts:28-87`); the gate, the budget, the query and the search (`packages/core/src/runtime-foraging.ts:127-204`); the confidence, the persistence and the ranking (`packages/core/src/runtime-foraging.ts:211-277`) and the hint (`packages/core/src/runtime-foraging.ts:280-292`). What the runtime passes (`packages/core/src/runtime.ts:9522-9552`).
 
 </details>
 
@@ -1626,7 +1631,7 @@ The test also checks that `enabled: false` gives no profile, and that `layeredMe
 
 <details><summary>Source</summary>
 
-The options (`packages/core/src/embodiment-profile.ts:239-305`) and how each builds its part (`packages/core/src/embodiment-profile.ts:408-470`); the stall rule (`packages/core/src/embodied-curiosity-loop.ts:85-147`); the scope a turn uses (`packages/core/src/embodiment-profile.ts:548-550`); the memory options and when they consolidate (`packages/core/src/embodied-memory-loop.ts:63-110`, `packages/core/src/embodied-memory-loop.ts:229-230`, `packages/core/src/embodied-memory-loop.ts:332-356`). What a run calls: recall and exploration (`packages/core/src/runtime.ts:5093-5133`), and the episode with its progress (`packages/core/src/runtime.ts:9394-9468`).
+The options (`packages/core/src/embodiment-profile.ts:239-305`) and how each builds its part (`packages/core/src/embodiment-profile.ts:408-470`); the stall rule (`packages/core/src/embodied-curiosity-loop.ts:85-147`); the scope a turn uses (`packages/core/src/embodiment-profile.ts:548-550`); the memory options and when they consolidate (`packages/core/src/embodied-memory-loop.ts:63-110`, `packages/core/src/embodied-memory-loop.ts:229-230`, `packages/core/src/embodied-memory-loop.ts:332-356`). What a run calls: recall and exploration (`packages/core/src/runtime.ts:5124-5164`), and the episode with its progress (`packages/core/src/runtime.ts:9449-9523`).
 
 </details>
 
@@ -1867,7 +1872,7 @@ The support bot recalls its two password memories; a minute after it was written
 
 <details><summary>Source</summary>
 
-The options (`packages/core/src/embodiment-profile.ts:291-305`, `packages/core/src/embodied-layered-memory.ts:80-93`) and how the profile builds the backend and inherits its options (`packages/core/src/embodiment-profile.ts:418-424`, `packages/core/src/embodiment-profile.ts:588-603`). Turns go to the layered scopes (`packages/core/src/embodiment-profile.ts:449-455`, `packages/core/src/embodiment-profile.ts:486-495`), in `scopeFor`'s scope (`packages/core/src/embodiment-profile.ts:548-565`), and `promoteMemory` exists only with the backend (`packages/core/src/embodiment-profile.ts:569-583`). A run's turns name no scope (`packages/core/src/runtime.ts:5100-5103`, `packages/core/src/runtime.ts:9061-9075`). The gate, the copy and the rollback (`packages/core/src/memory-layers.ts:337-409`); one shared state for every agent (`packages/core/src/embodied-layered-memory.ts:180-220`) and the tenant check against the agent's own policy (`packages/core/src/memory-layers.ts:486-499`).
+The options (`packages/core/src/embodiment-profile.ts:291-305`, `packages/core/src/embodied-layered-memory.ts:80-93`) and how the profile builds the backend and inherits its options (`packages/core/src/embodiment-profile.ts:418-424`, `packages/core/src/embodiment-profile.ts:588-603`). Turns go to the layered scopes (`packages/core/src/embodiment-profile.ts:449-455`, `packages/core/src/embodiment-profile.ts:486-495`), in `scopeFor`'s scope (`packages/core/src/embodiment-profile.ts:548-565`), and `promoteMemory` exists only with the backend (`packages/core/src/embodiment-profile.ts:569-583`). A run's turns name no scope (`packages/core/src/runtime.ts:5131-5134`, `packages/core/src/runtime.ts:9116-9130`). The gate, the copy and the rollback (`packages/core/src/memory-layers.ts:337-409`); one shared state for every agent (`packages/core/src/embodied-layered-memory.ts:180-220`) and the tenant check against the agent's own policy (`packages/core/src/memory-layers.ts:486-499`).
 
 </details>
 
@@ -2095,7 +2100,7 @@ With the defaults the unrelated invoice memory is still recalled; `tau` drops it
 
 <details><summary>Source</summary>
 
-Tombstone retention and purge (`packages/core/src/brain-memory.ts:353`, `packages/core/src/brain-memory.ts:434-438`, `packages/core/src/brain-memory.ts:849-859`, `packages/core/src/brain-memory.ts:878`). The options and defaults (`packages/core/src/memory-lifecycle.ts:104-139`, `packages/core/src/brain-memory.ts:177-240`, `packages/core/src/brain-memory.ts:326-359`) and where each is read (`packages/core/src/brain-memory.ts:425-439`, `packages/core/src/memory-lifecycle.ts:285-290`). A recall reinforces its top hits (`packages/core/src/memory-lifecycle.ts:330-349`, `packages/core/src/embodied-memory-loop.ts:251-265`); the loop's own clock (`packages/core/src/embodied-memory-loop.ts:224-228`). The score, the threshold, recency and association (`packages/core/src/brain-memory.ts:540-669`); storing, importance and surprise (`packages/core/src/brain-memory.ts:447-517`); reinforcement and decay (`packages/core/src/brain-memory.ts:673-880`, `packages/core/src/memory-lifecycle.ts:373-390`). The similarity ports (`packages/core/src/brain-memory.ts:122-172`). The loop marks episodes `episodic` (`packages/core/src/embodied-memory-loop.ts:282-329`), and consolidation writes `semantic` (`packages/core/src/memory-lifecycle.ts:558-569`). A run's episode importances (`packages/core/src/runtime.ts:6690-6705`, `packages/core/src/runtime.ts:9061-9075`).
+Tombstone retention and purge (`packages/core/src/brain-memory.ts:353`, `packages/core/src/brain-memory.ts:434-438`, `packages/core/src/brain-memory.ts:849-859`, `packages/core/src/brain-memory.ts:878`). The options and defaults (`packages/core/src/memory-lifecycle.ts:104-139`, `packages/core/src/brain-memory.ts:177-240`, `packages/core/src/brain-memory.ts:326-359`) and where each is read (`packages/core/src/brain-memory.ts:425-439`, `packages/core/src/memory-lifecycle.ts:285-290`). A recall reinforces its top hits (`packages/core/src/memory-lifecycle.ts:330-349`, `packages/core/src/embodied-memory-loop.ts:251-265`); the loop's own clock (`packages/core/src/embodied-memory-loop.ts:224-228`). The score, the threshold, recency and association (`packages/core/src/brain-memory.ts:540-669`); storing, importance and surprise (`packages/core/src/brain-memory.ts:447-517`); reinforcement and decay (`packages/core/src/brain-memory.ts:673-880`, `packages/core/src/memory-lifecycle.ts:373-390`). The similarity ports (`packages/core/src/brain-memory.ts:122-172`). The loop marks episodes `episodic` (`packages/core/src/embodied-memory-loop.ts:282-329`), and consolidation writes `semantic` (`packages/core/src/memory-lifecycle.ts:558-569`). A run's episode importances (`packages/core/src/runtime.ts:6721-6736`, `packages/core/src/runtime.ts:9116-9130`).
 
 </details>
 
@@ -2223,7 +2228,7 @@ The test also checks that the best success rate wins, that a tool at exactly 0.8
 
 <details><summary>Source</summary>
 
-The methods and their options (`packages/core/src/embodied-tool-loop.ts:94-158`, `packages/core/src/embodied-tool-loop.ts:172-296`, `packages/core/src/tool-composition.ts:202-229`, `packages/core/src/tool-composition.ts:598-605`, `packages/core/src/tool-forge.ts:105-134`, `packages/core/src/tool-forge.ts:245-267`). Recommendation and chaining (`packages/core/src/tool-composition.ts:254-316`, `packages/core/src/tool-composition.ts:629-684`); the proposals (`packages/core/src/tool-forge.ts:286-324`, `packages/core/src/tool-forge.ts:339-380`). What a run calls (`packages/core/src/runtime.ts:9091-9121`).
+The methods and their options (`packages/core/src/embodied-tool-loop.ts:94-158`, `packages/core/src/embodied-tool-loop.ts:172-296`, `packages/core/src/tool-composition.ts:202-229`, `packages/core/src/tool-composition.ts:598-605`, `packages/core/src/tool-forge.ts:105-134`, `packages/core/src/tool-forge.ts:245-267`). Recommendation and chaining (`packages/core/src/tool-composition.ts:254-316`, `packages/core/src/tool-composition.ts:629-684`); the proposals (`packages/core/src/tool-forge.ts:286-324`, `packages/core/src/tool-forge.ts:339-380`). What a run calls (`packages/core/src/runtime.ts:9146-9176`).
 
 </details>
 
@@ -2265,7 +2270,7 @@ A forged tool's code runs in your process by default, not in the sandbox. Give t
 
 <details><summary>Source</summary>
 
-The constructor registers forge controls when an engine is set (`packages/core/src/runtime.ts:2445-2459`). Before the first request, the runtime offers the forge's tools whose names are available and whose registration succeeds (`packages/core/src/runtime.ts:4518-4520`, `packages/core/src/forge-run-offer.ts:58-111`). Forged bodies run in-process unless the generated runtime or `pureBodiesInSandbox` selects a sandbox (`packages/core/src/tool-forge-loop.ts:145-166`, `packages/core/src/forge-pure-in-sandbox.ts:34-37`).
+The constructor registers forge controls when an engine is set (`packages/core/src/runtime.ts:2455-2490`). Before the first request, the runtime offers the forge's tools whose names are available and whose registration succeeds (`packages/core/src/runtime.ts:4549-4551`, `packages/core/src/forge-run-offer.ts:58-111`). Forged bodies run in-process unless the generated runtime or `pureBodiesInSandbox` selects a sandbox (`packages/core/src/tool-forge-loop.ts:145-166`, `packages/core/src/forge-pure-in-sandbox.ts:34-37`).
 
 </details>
 
@@ -2544,7 +2549,7 @@ verify fails                 slow (routine_low_risk, escalated)
 
 <details><summary>Source</summary>
 
-The model call under `dualProcess` (`packages/core/src/runtime.ts:5710-5771`) and the routing defaults (`packages/core/src/dual-process.ts:77-123`); the order of the checks (`packages/core/src/dual-process.ts:181-217`); `verify` runs only on a fast decision with a check available (`packages/core/src/dual-process.ts:341-347`).
+The model call under `dualProcess` (`packages/core/src/runtime.ts:5741-5802`) and the routing defaults (`packages/core/src/dual-process.ts:77-123`); the order of the checks (`packages/core/src/dual-process.ts:181-217`); `verify` runs only on a fast decision with a check available (`packages/core/src/dual-process.ts:341-347`).
 
 </details>
 
@@ -2657,7 +2662,7 @@ The options of one `runtime.run(agent, input, options)` call, as the runtime API
 
 <details><summary>Source</summary>
 
-`packages/core/src/runtime.ts:1526-1531`, `packages/core/src/runtime.ts:2648`, `packages/core/src/runtime.ts:6262-6272`.
+`packages/core/src/runtime.ts:1526-1531`, `packages/core/src/runtime.ts:2679`, `packages/core/src/runtime.ts:6293-6303`.
 
 </details>
 
@@ -2691,7 +2696,7 @@ When a qualified proposal gets a text-only draft that is not sent back, the run 
 
 <details><summary>Source</summary>
 
-`packages/core/src/runtime.ts:678-697`, `packages/core/src/runtime.ts:2653-2657`, `packages/core/src/runtime.ts:6541-6592`, `packages/core/src/runtime.ts:5552-5568`, `packages/core/src/runtime.ts:4408-4475`.
+`packages/core/src/runtime.ts:678-697`, `packages/core/src/runtime.ts:2684-2688`, `packages/core/src/runtime.ts:6572-6623`, `packages/core/src/runtime.ts:5583-5599`, `packages/core/src/runtime.ts:4439-4506`.
 
 </details>
 
@@ -2702,7 +2707,7 @@ When a qualified proposal gets a text-only draft that is not sent back, the run 
 
 <details><summary>Source</summary>
 
-`packages/core/src/runtime.ts:1465-1470`, `packages/core/src/runtime.ts:5472`, `packages/core/src/types.ts:390-399`, `packages/core/src/models.ts:1700-1702`, `packages/core/src/models.ts:1832-1836`, `packages/core/src/models.ts:3352-3354`, `packages/core/src/bedrock-converse.ts:171`, `packages/core/src/parallel-tool-calls.ts:4-8`.
+`packages/core/src/runtime.ts:1465-1470`, `packages/core/src/runtime.ts:5503`, `packages/core/src/types.ts:390-399`, `packages/core/src/models.ts:1717-1719`, `packages/core/src/models.ts:1849-1853`, `packages/core/src/models.ts:3369-3371`, `packages/core/src/bedrock-converse.ts:171`, `packages/core/src/parallel-tool-calls.ts:4-8`.
 
 </details>
 
@@ -2710,7 +2715,7 @@ When a qualified proposal gets a text-only draft that is not sent back, the run 
 
 <details><summary>Source</summary>
 
-Declaration (`packages/core/src/runtime.ts:1366-1371`); registry dispatch and exception handling (`packages/core/src/tools.ts:667-697`, `packages/core/src/tools.ts:912-940`); terminal retry policy (`packages/core/src/tool-retry.ts:53-64`).
+Declaration (`packages/core/src/runtime.ts:1366-1371`); registry dispatch and exception handling (`packages/core/src/tools.ts:674-704`, `packages/core/src/tools.ts:926-954`); terminal retry policy (`packages/core/src/tool-retry.ts:53-64`).
 
 </details>
 
@@ -2718,7 +2723,7 @@ Declaration (`packages/core/src/runtime.ts:1366-1371`); registry dispatch and ex
 
 <details><summary>Source</summary>
 
-Declaration (`packages/core/src/runtime.ts:1372-1373`); dispatch (`packages/core/src/tools.ts:684-691`); defaults, validation, eligibility and retry termination (`packages/core/src/tool-retry.ts:8-71`, `packages/core/src/tool-retry.ts:93-101`).
+Declaration (`packages/core/src/runtime.ts:1372-1373`); dispatch (`packages/core/src/tools.ts:691-698`); defaults, validation, eligibility and retry termination (`packages/core/src/tool-retry.ts:8-71`, `packages/core/src/tool-retry.ts:93-101`).
 
 </details>
 
@@ -2726,7 +2731,7 @@ Declaration (`packages/core/src/runtime.ts:1372-1373`); dispatch (`packages/core
 
 <details><summary>Source</summary>
 
-Declaration (`packages/core/src/runtime.ts:1374-1375`); response and collection checks (`packages/core/src/runtime.ts:5687-5692`, `packages/core/src/runtime.ts:5373-5384`, `packages/core/src/runtime.ts:6012-6013`); error fields and marked failures (`packages/core/src/model-refusal.ts:1-31`).
+Declaration (`packages/core/src/runtime.ts:1374-1375`); response and collection checks (`packages/core/src/runtime.ts:5718-5723`, `packages/core/src/runtime.ts:5404-5415`, `packages/core/src/runtime.ts:6043-6044`); error fields and marked failures (`packages/core/src/model-refusal.ts:1-31`).
 
 </details>
 
@@ -2746,7 +2751,7 @@ If the parent calls an agent tool whose child does not register the chosen model
 
 <details><summary>Source</summary>
 
-`completionAudit`: `packages/core/src/runtime.ts:1515-1528`, `packages/core/src/runtime.ts:2607-2611`, `packages/core/src/runtime.ts:4752-4757`, `packages/core/src/runtime.ts:6299-6325`, `packages/core/src/runtime.ts:6815-6839`, `packages/core/src/runtime.ts:9709-9711`, `packages/core/src/completion-audit.ts:19-96`. `outputTruncation`: `packages/core/src/runtime.ts:2612-2614`, `packages/core/src/runtime.ts:9649-9662`, `packages/core/src/runtime.ts:13020-13037`, `packages/core/src/output-byte-cap.ts:10-21`. `runContext`: `packages/core/src/runtime.ts:2498-2499`, `packages/core/src/runtime.ts:3053-3055`, `packages/core/src/runtime.ts:7830-7832`, `packages/core/src/runtime.ts:13040-13047`, `packages/core/src/runtime-run-context.ts:8-20`.
+`completionAudit`: `packages/core/src/runtime.ts:1515-1528`, `packages/core/src/runtime.ts:2638-2642`, `packages/core/src/runtime.ts:4783-4788`, `packages/core/src/runtime.ts:6330-6356`, `packages/core/src/runtime.ts:6846-6870`, `packages/core/src/runtime.ts:9764-9766`, `packages/core/src/completion-audit.ts:19-96`. `outputTruncation`: `packages/core/src/runtime.ts:2643-2645`, `packages/core/src/runtime.ts:9704-9717`, `packages/core/src/runtime.ts:13075-13092`, `packages/core/src/output-byte-cap.ts:10-21`. `runContext`: `packages/core/src/runtime.ts:2529-2530`, `packages/core/src/runtime.ts:3084-3086`, `packages/core/src/runtime.ts:7861-7863`, `packages/core/src/runtime.ts:13095-13102`, `packages/core/src/runtime-run-context.ts:8-20`.
 
 </details>
 
@@ -2758,7 +2763,7 @@ Use it only with a display that honors provisional flags and removes a draft on 
 
 <details><summary>Source</summary>
 
-Option contract and own-property eligibility: `packages/core/src/runtime.ts:12593-12614`. Output-check precedence: `packages/core/src/runtime.ts:5650-5655`. Wrapper forwarding allowlist: `packages/core/src/framework.ts:608-649`.
+Option contract and own-property eligibility: `packages/core/src/runtime.ts:12648-12669`. Output-check precedence: `packages/core/src/runtime.ts:5681-5686`. Wrapper forwarding allowlist: `packages/core/src/framework.ts:608-649`.
 
 </details>
 
@@ -2780,7 +2785,7 @@ The `on…` options are runtime hooks. Each is absent by default and awaited whe
 
 <details><summary>Source</summary>
 
-The hooks (`packages/core/src/runtime.ts:1372-1416`, `packages/core/src/runtime.ts:12746-12757`); the first-dispatch check (`packages/core/src/runtime.ts:13566-13627`); the guard that keeps the two execution hooks from failing a run (`packages/core/src/runtime.ts:6329-6354`). [Events and hooks](events-and-hooks.md#how-it-behaves-under-failure) cites where each other hook is awaited.
+The hooks (`packages/core/src/runtime.ts:1372-1416`, `packages/core/src/runtime.ts:12801-12812`); the first-dispatch check (`packages/core/src/runtime.ts:13621-13682`); the guard that keeps the two execution hooks from failing a run (`packages/core/src/runtime.ts:6360-6385`). [Events and hooks](events-and-hooks.md#how-it-behaves-under-failure) cites where each other hook is awaited.
 
 </details>
 
@@ -2919,7 +2924,7 @@ The test also checks that the request after the refused call allows no tool call
 
 <details><summary>Source</summary>
 
-The options (`packages/core/src/runtime.ts:1471-1482`) and the claim's shape (`packages/core/src/runtime.ts:1307-1326`); the positive-integer check (`packages/core/src/runtime.ts:2775-2778`); the claim, its validation and the order with `maxToolCalls` (`packages/core/src/runtime.ts:6807-6863`); the failed result and what the model receives (`packages/core/src/runtime.ts:6952-7000`).
+The options (`packages/core/src/runtime.ts:1471-1482`) and the claim's shape (`packages/core/src/runtime.ts:1307-1326`); the positive-integer check (`packages/core/src/runtime.ts:2806-2809`); the claim, its validation and the order with `maxToolCalls` (`packages/core/src/runtime.ts:6838-6894`); the failed result and what the model receives (`packages/core/src/runtime.ts:6983-7031`).
 
 </details>
 
@@ -3130,7 +3135,7 @@ Nothing was rewritten in this run, so the carry is empty. The test checks that i
 
 <details><summary>Source</summary>
 
-The carry on a checkpoint (`packages/core/src/runtime.ts:1341-1347`) and the option (`packages/core/src/runtime.ts:1435-1440`); the run's ledger, seeded from the option (`packages/core/src/runtime.ts:3910`, `packages/core/src/society-receipt-carry.ts:97-127`).
+The carry on a checkpoint (`packages/core/src/runtime.ts:1341-1347`) and the option (`packages/core/src/runtime.ts:1435-1440`); the run's ledger, seeded from the option (`packages/core/src/runtime.ts:3941`, `packages/core/src/society-receipt-carry.ts:97-127`).
 
 </details>
 
@@ -3213,7 +3218,7 @@ opted out episode written: false, curiosity observed: false, verifier calls: 0, 
 
 <details><summary>Source</summary>
 
-The options (`packages/core/src/runtime.ts:1490-1515`); where each flag takes effect (`packages/core/src/runtime.ts:4179-4184`, `packages/core/src/runtime.ts:9061-9080`, `packages/core/src/runtime.ts:9431`, `packages/core/src/runtime.ts:9521`).
+The options (`packages/core/src/runtime.ts:1490-1515`); where each flag takes effect (`packages/core/src/runtime.ts:4210-4215`, `packages/core/src/runtime.ts:9116-9135`, `packages/core/src/runtime.ts:9486`, `packages/core/src/runtime.ts:9576`).
 
 </details>
 
@@ -3235,7 +3240,7 @@ The outcome is on `RunOutput.metadata.completionContract`: `status` (`met`, `unm
 
 <details><summary>Source</summary>
 
-The option (`packages/core/src/runtime.ts:1522`) and its validation at the start of `run` (`packages/core/src/runtime.ts:2779-2781`); when a turn can be sent back, which also decides `provisional` (`packages/core/src/runtime.ts:5538-5544`, `packages/core/src/runtime.ts:5226`); the check on a text-only turn (`packages/core/src/runtime.ts:6456-6491`); the receipt (`packages/core/src/runtime.ts:9673-9681`). The contract and receipt types (`packages/core/src/completion-contract.ts`), the per-run state and the continuation message (`packages/core/src/runtime-completion-contract.ts`), the sandbox listing (`packages/core/src/completion-file-presence.ts`) and which strings count as named files (`packages/core/src/completion-claimed-files.ts`). The app-level forwarding (`packages/core/src/framework.ts:612-649`). The managed task field (`packages/core/src/harness-os/managed/types.ts:417`), its check before any model call and the receipt read back (`packages/core/src/harness-os/managed/agent-loop/completion-contract.ts`), the root run's option (`packages/core/src/harness-os/managed/agent-loop/executor.ts:2695`) and the result field (`packages/core/src/harness-os/managed/types.ts:780`).
+The option (`packages/core/src/runtime.ts:1522`) and its validation at the start of `run` (`packages/core/src/runtime.ts:2810-2812`); when a turn can be sent back, which also decides `provisional` (`packages/core/src/runtime.ts:5569-5575`, `packages/core/src/runtime.ts:5257`); the check on a text-only turn (`packages/core/src/runtime.ts:6487-6522`); the receipt (`packages/core/src/runtime.ts:9728-9736`). The contract and receipt types (`packages/core/src/completion-contract.ts`), the per-run state and the continuation message (`packages/core/src/runtime-completion-contract.ts`), the sandbox listing (`packages/core/src/completion-file-presence.ts`) and which strings count as named files (`packages/core/src/completion-claimed-files.ts`). The app-level forwarding (`packages/core/src/framework.ts:612-649`). The managed task field (`packages/core/src/harness-os/managed/types.ts:417`), its check before any model call and the receipt read back (`packages/core/src/harness-os/managed/agent-loop/completion-contract.ts`), the root run's option (`packages/core/src/harness-os/managed/agent-loop/executor.ts:2695`) and the result field (`packages/core/src/harness-os/managed/types.ts:780`).
 
 </details>
 

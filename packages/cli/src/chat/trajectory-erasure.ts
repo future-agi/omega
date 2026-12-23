@@ -17,6 +17,13 @@ import path from "node:path";
 import { writeFileAtomicSync } from "@omega/core";
 import { ownField } from "../own-fields.js";
 import { loadChatConfig } from "./config.js";
+import { storableSessionName } from "./session-name.js";
+import {
+  deletedTurnRecordsFile,
+  noteTurnsLeft,
+  sessionsWithTurnsLeft,
+  type RowSession,
+} from "./deleted-turn-records.js";
 import {
   defaultTrajectDbStorePath,
   earlierTrajectoryUserId,
@@ -56,7 +63,8 @@ export class TrajectoryFileError extends Error {
 }
 
 interface TrajectoryPlaces {
-  readonly memoryStorePath: string;
+  /** The memory store, or each store of the erase. */
+  readonly memoryStorePath: string | readonly string[];
   readonly workspaceRoot: string;
   readonly env: NodeJS.ProcessEnv;
 }
@@ -71,7 +79,9 @@ function sharedFiles({ memoryStorePath, workspaceRoot, env }: TrajectoryPlaces):
   }
   return [
     defaultTrajectDbStorePath(env),
-    path.join(path.dirname(path.resolve(memoryStorePath)), "trajectories.jsonl"),
+    ...[memoryStorePath]
+      .flat()
+      .map((store) => path.join(path.dirname(path.resolve(store)), "trajectories.jsonl")),
     ...(configured !== undefined ? [configured] : []),
   ];
 }
@@ -79,7 +89,7 @@ function sharedFiles({ memoryStorePath, workspaceRoot, env }: TrajectoryPlaces):
 /**
  * How many trajectories there still are of these chat sessions. An erase by session or project leaves them, and counts them by
  * session and user only: a saved session does not name the folder a row names, so rows of another project's session with the
- * same id are counted too.
+ * same id are counted too. So are the user's rows with a masked id, when a session that an earlier release saved with one is erased.
  */
 export function countSessionTrajectories(
   sessions: readonly { readonly sessionId: string; readonly userId: string | undefined }[],
@@ -102,14 +112,24 @@ export function countSessionTrajectories(
       key(sessionId, userId === undefined ? undefined : trajectoryUserId(userId)),
     ),
   );
+  const ofRenamed = new Set(
+    sessions
+      .filter(({ sessionId }) => STANDS_FOR_MASKED.test(sessionId))
+      .map(({ userId }) => key(userId === undefined ? undefined : trajectoryUserId(userId))),
+  );
   const files = distinct([
     ...sharedFiles(places),
     ...users.map((own) => defaultTrajectDbStorePath(places.env, own)),
   ]);
-  return files.reduce(
-    (sum, file) => sum + countRows(file, (row) => wanted.has(key(row("sessionId"), row("userId")))),
-    0,
-  );
+  const isLeft: RowRule = (row) => {
+    const name = row("sessionId"),
+      user = row("userId");
+    return (
+      wanted.has(key(name, user)) ||
+      (typeof name === "string" && ofRenamed.has(key(user)) && isMaskedName(name))
+    );
+  };
+  return files.reduce((sum, file) => sum + countRows(file, isLeft), 0);
 }
 
 /** The trajectories of `userId`: in the user's own file, the shared default, the one beside the memory store and the configured one. */
@@ -157,20 +177,23 @@ export function findUserTrajectories(
  * and from the default files, which a chat with another store path may have copied rows from. These files hold the rows of every
  * project, and a session id is unique neither across projects nor across users, so only rows of the same project folder and the
  * same user (or of no user) go. A row whose session, user or folder name is masked or cut may be another session's: it stays
- * and is counted in `unclear`.
+ * and is counted in `unclear`. A row that names the session and another folder stays too, and is counted in `elsewhere`: it is another
+ * project's, or this one's from before its folder was moved. `stays` gets the name of each session that has, or may have, such rows.
  */
 export function eraseSessionTrajectories(
-  sessionIds: readonly string[],
+  sessions: readonly RowSession[],
   options: {
     readonly file: string;
     readonly workspaceRoot: string;
     readonly userId: string | undefined;
     readonly env: NodeJS.ProcessEnv;
+    readonly stays?: (name: string) => void;
   },
-): { readonly erased: number; readonly unclear: number } {
-  const { file, workspaceRoot, userId, env } = options,
-    ids = new Set<unknown>(sessionIds.filter((id) => trajectorySessionId(id) === id)),
-    stored = new Set<unknown>(sessionIds.map(trajectorySessionId)),
+): { readonly erased: number; readonly unclear: number; readonly elsewhere?: number } {
+  const { file, workspaceRoot, userId, env, stays } = options,
+    ids = new Set<unknown>(sessions.filter(({ own }) => own).map(({ name }) => name)),
+    stored = new Set<unknown>(sessions.map(({ name }) => name)),
+    renamed = sessions.map(({ name }) => name).filter((name) => STANDS_FOR_MASKED.test(name)),
     workspace = trajectoryWorkspace(workspaceRoot),
     clearFolder = storedFolderIsClear(workspaceRoot, env),
     own = userId === undefined ? undefined : trajectoryUserId(userId),
@@ -186,14 +209,47 @@ export function eraseSessionTrajectories(
     ids.has(row("sessionId")) &&
     row("workspace") === workspace &&
     row("userId") === own;
+  /**
+   * The deleted sessions a row may be of. An earlier release stored a name that looks like a key masked, in the session, in the
+   * row or in the session alone.
+   */
+  const namesOf = (name: unknown): readonly string[] => [
+    ...(typeof name === "string" && stored.has(name) ? [name] : []),
+    ...(typeof name === "string" && renamed.length > 0 && isMaskedName(name) ? renamed : []),
+  ];
   const mayBeOurs: RowRule = (row) =>
-    stored.has(row("sessionId")) &&
+    namesOf(row("sessionId")).length > 0 &&
     row("workspace") === workspace &&
     (row("userId") === own || row("userId") === earlier);
   const sum = (work: (item: string) => number): number =>
     distinct(files).reduce((total, item) => total + work(item), 0);
   const erased = sum((item) => eraseRows(item, goes));
-  return { erased, unclear: sum((item) => countRows(item, mayBeOurs)) };
+  const ofAnotherFolder: RowRule = (row) =>
+    ids.has(row("sessionId")) && row("workspace") !== workspace && row("userId") === own;
+  const noted =
+    (rule: RowRule): RowRule =>
+    (row) => {
+      if (!rule(row)) return false;
+      for (const name of namesOf(row("sessionId"))) stays?.(name);
+      return true;
+    };
+  const unclear = sum((item) => countRows(item, noted(mayBeOurs))),
+    elsewhere = sum((item) => countRows(item, noted(ofAnotherFolder)));
+  return { erased, unclear, ...(elsewhere > 0 ? { elsewhere } : {}) };
+}
+
+/** Whether the session store keeps `name` masked, or did. */
+function isMaskedName(name: string): boolean {
+  return name.includes("[redacted") || storableSessionName(name) !== name;
+}
+
+/** What a session whose name looks like a key goes by: the hash of the name, or the id of a record that was saved with it masked. */
+const STANDS_FOR_MASKED = /^(?:session-[0-9a-f]{32}$|durable_run_)/u;
+
+/** A session by the name its rows have: masked when it looks like a key, cut when it is very long. */
+export function rowSession(sessionId: string): RowSession {
+  const name = trajectorySessionId(sessionId);
+  return { name, own: name === sessionId };
 }
 
 /**
@@ -229,10 +285,18 @@ function realFolder(folder: string): string {
 export interface TurnRecordErasure {
   readonly turnRecordsErased: number;
   readonly turnRecordsUnclear?: number;
+  /** Rows that name a deleted session and another folder. */
+  readonly turnRecordsElsewhere?: number;
+  /** Rows an earlier delete left that name a session another running chat has open now. */
+  readonly turnRecordsOpen?: number;
   readonly turnRecordsKept?: string;
 }
 
-/** {@link eraseSessionTrajectories} for `/delete`, which empties the transcript also when a file of the records cannot be read or changed. */
+/**
+ * {@link eraseSessionTrajectories} for `/delete`, which empties the transcript also when a file of the records cannot be read or
+ * changed. The sessions that keep records are noted, and with `all` those an earlier delete noted are looked for again. One that
+ * is in `openSessions` is not: a chat that is open under the name has rows of its own by now. Its rows are counted and its note stays.
+ */
 export function eraseTurnRecords(
   sessionIds: readonly string[],
   options: {
@@ -240,18 +304,62 @@ export function eraseTurnRecords(
     readonly workspaceRoot: string;
     readonly userId: string | undefined;
     readonly env: NodeJS.ProcessEnv;
+    readonly all?: boolean;
+    /** The sessions other running chats have open. */
+    readonly openSessions?: ReadonlySet<string>;
   },
 ): TurnRecordErasure {
+  const { workspaceRoot, userId, env } = options,
+    notes = deletedTurnRecordsFile(workspaceRoot, env),
+    user = userId === undefined ? undefined : trajectoryUserId(userId),
+    deleted = sessionIds.map(rowSession),
+    noted = options.all === true ? sessionsWithTurnsLeft(notes, user) : [],
+    openNames = new Set([...(options.openSessions ?? [])].map((id) => rowSession(id).name)),
+    isOpen = ({ name }: RowSession): boolean =>
+      openNames.has(name) && !deleted.some((session) => session.name === name),
+    sessions = [...deleted, ...noted.filter((session) => !isOpen(session))],
+    left = new Set<string>();
   try {
-    const { erased, unclear } = eraseSessionTrajectories(sessionIds, options);
+    const {
+      erased,
+      unclear,
+      elsewhere = 0,
+    } = eraseSessionTrajectories(sessions, {
+      ...options,
+      stays: (name) => left.add(name),
+    });
+    noteTurnsLeft(notes, user, sessions, left);
+    const open = countRowsOf(noted.filter(isOpen), user, [
+      options.file,
+      defaultTrajectDbStorePath(env),
+      ...(user !== undefined ? [defaultTrajectDbStorePath(env, user)] : []),
+    ]);
     return {
       turnRecordsErased: erased,
       ...(unclear > 0 ? { turnRecordsUnclear: unclear } : {}),
+      ...(elsewhere > 0 ? { turnRecordsElsewhere: elsewhere } : {}),
+      ...(open > 0 ? { turnRecordsOpen: open } : {}),
     };
   } catch (error) {
     if (!(error instanceof TrajectoryFileError)) throw error;
+    noteTurnsLeft(notes, user, sessions, new Set(sessions.map(({ name }) => name)));
     return { turnRecordsErased: 0, turnRecordsKept: error.code };
   }
+}
+
+/** How many rows of `files` name one of `sessions` and the user, in any folder. */
+function countRowsOf(
+  sessions: readonly RowSession[],
+  user: string | undefined,
+  files: readonly string[],
+): number {
+  if (sessions.length === 0) return 0;
+  const names = new Set<unknown>(sessions.map(({ name }) => name));
+  return distinct(files).reduce(
+    (sum, file) =>
+      sum + countRows(file, (row) => names.has(row("sessionId")) && row("userId") === user),
+    0,
+  );
 }
 
 /** Whether a row goes, by its fields; a line that is no JSON object has none. */

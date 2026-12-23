@@ -43,7 +43,7 @@ Run agents on a model you deployed in Azure OpenAI or Azure AI Foundry by writin
 
 <details><summary>Source</summary>
 
-The route and the variables it reads: `packages/core/src/models.ts:7217`, `packages/core/src/azure-openai-provider.ts:205-230`. The URL, the `api-version` default and the v1 endpoint: `packages/core/src/azure-openai-endpoint.ts:24`, `packages/core/src/azure-openai-endpoint.ts:86-124`. The `api-key` header and the bearer token: `packages/core/src/azure-openai-endpoint.ts:138-144`. What the provider supports and how it bills: `packages/core/src/azure-openai-provider.ts:118-125`. Temperature and the output cap: `packages/core/src/runtime.ts:5473-5475`, `packages/core/src/runtime.ts:5449-5456`, renamed at `packages/core/src/azure-openai-provider.ts:262-265`. The body, tool names, images, streaming and usage are the Chat Completions provider's: `packages/core/src/azure-openai-provider.ts:156-166`, `packages/core/src/models.ts:8216-8241`, `packages/core/src/models.ts:7807-7816`, `packages/core/src/models.ts:8950-9056`. Declines: `packages/core/src/models.ts:1329-1335`, `packages/core/src/models.ts:9105-9114`. The body fields Azure adds: `packages/core/src/azure-openai-provider.ts:259-268`. The rows are asserted by `packages/core/src/azure-openai.test.ts:1-405` and `examples/docs/integrations/models/im2/azure-openai.test.ts:1-96`.
+The route and the variables it reads: `packages/core/src/models.ts:7234`, `packages/core/src/azure-openai-provider.ts:205-230`. The URL, the `api-version` default and the v1 endpoint: `packages/core/src/azure-openai-endpoint.ts:24`, `packages/core/src/azure-openai-endpoint.ts:86-124`. The `api-key` header and the bearer token: `packages/core/src/azure-openai-endpoint.ts:138-144`. What the provider supports and how it bills: `packages/core/src/azure-openai-provider.ts:118-125`. Temperature and the output cap: `packages/core/src/runtime.ts:5504-5506`, `packages/core/src/runtime.ts:5480-5487`, renamed at `packages/core/src/azure-openai-provider.ts:262-265`. The body, tool names, images, streaming and usage are the Chat Completions provider's: `packages/core/src/azure-openai-provider.ts:156-166`, `packages/core/src/models.ts:8233-8258`, `packages/core/src/models.ts:7824-7833`, `packages/core/src/models.ts:8967-9077`. Declines: `packages/core/src/models.ts:1330-1337`, `packages/core/src/models.ts:9126-9135`. The body fields Azure adds: `packages/core/src/azure-openai-provider.ts:259-268`. The rows are asserted by `packages/core/src/azure-openai.test.ts:1-405` and `examples/docs/integrations/models/im2/azure-openai.test.ts:1-96`.
 
 </details>
 
@@ -209,7 +209,7 @@ AZURE_OPENAI_DEPLOYMENT=my-gpt-4o node --import tsx --test examples/docs/integra
 
 <details><summary>Source</summary>
 
-`packages/core/src/azure-openai-provider.ts:205-230`, `packages/core/src/models.ts:7252-7257`, `packages/core/src/models.ts:7298-7311`.
+`packages/core/src/azure-openai-provider.ts:205-230`, `packages/core/src/models.ts:7269-7274`, `packages/core/src/models.ts:7315-7328`.
 
 </details>
 
@@ -224,7 +224,7 @@ AZURE_OPENAI_DEPLOYMENT=my-gpt-4o node --import tsx --test examples/docs/integra
 
 <details><summary>Source</summary>
 
-The options: `packages/core/src/models.ts:6996-7097`. What the route passes on: `packages/core/src/azure-openai-provider.ts:205-230`. The provider keeps the `fetch` it was built with: `packages/core/src/azure-openai-provider.ts:161`. The `oneKey` option: `packages/core/src/models.ts:10211-10222`. Azure's exclusion and the explicit gateway route: `packages/core/src/one-key-gateway.ts:518-579`.
+The options: `packages/core/src/models.ts:7013-7114`. What the route passes on: `packages/core/src/azure-openai-provider.ts:205-230`. The provider keeps the `fetch` it was built with: `packages/core/src/azure-openai-provider.ts:161`. The `oneKey` option: `packages/core/src/models.ts:10257-10268`. Azure's exclusion and the explicit gateway route: `packages/core/src/one-key-gateway.ts:518-579`.
 
 </details>
 
@@ -323,7 +323,7 @@ Azure's reasoning models accept only `max_completion_tokens`, and every current 
 
 <details><summary>Source</summary>
 
-The fields the provider passes on: `packages/core/src/azure-openai-provider.ts:156-166`. The cap field: `packages/core/src/azure-openai-provider.ts:259-268`. Temperature comes from the run's `modelSettings`, then the spec; the output cap comes from a spend budget, `modelSettings.maxOutputTokens` or `pidBudgetController`, the lowest when several are set: `packages/core/src/runtime.ts:5449-5486`. The idle limit and the wall clock: `packages/core/src/models.ts:303`, `packages/core/src/model-call-deadline.ts:78-329`. Each row is asserted by `packages/core/src/azure-openai.test.ts:1-405`.
+The fields the provider passes on: `packages/core/src/azure-openai-provider.ts:156-166`. The cap field: `packages/core/src/azure-openai-provider.ts:259-268`. Temperature comes from the run's `modelSettings`, then the spec; the output cap comes from a spend budget, `modelSettings.maxOutputTokens` or `pidBudgetController`, the lowest when several are set: `packages/core/src/runtime.ts:5480-5517`. The idle limit and the wall clock: `packages/core/src/models.ts:304`, `packages/core/src/model-call-deadline.ts:78-329`. Each row is asserted by `packages/core/src/azure-openai.test.ts:1-405`.
 
 </details>
 
@@ -441,7 +441,7 @@ The endpoint checks: `packages/core/src/azure-openai-provider.ts:212-217`, `pack
 
 <details><summary>Source</summary>
 
-What the route reads: `packages/core/src/azure-openai-provider.ts:205-230`. The body fields: `packages/core/src/azure-openai-provider.ts:259-268`, `packages/core/src/models.ts:1654-1722`. The run's output cap: `packages/core/src/runtime.ts:5449-5456`; the inner provider gets no `defaultMaxOutputTokens`: `packages/core/src/azure-openai-provider.ts:156-166`. What the provider reads from a reply: `packages/core/src/models.ts:1318-1376`, `packages/core/src/models.ts:8765-8833`.
+What the route reads: `packages/core/src/azure-openai-provider.ts:205-230`. The body fields: `packages/core/src/azure-openai-provider.ts:259-268`, `packages/core/src/models.ts:1671-1739`. The run's output cap: `packages/core/src/runtime.ts:5480-5487`; the inner provider gets no `defaultMaxOutputTokens`: `packages/core/src/azure-openai-provider.ts:156-166`. What the provider reads from a reply: `packages/core/src/models.ts:1319-1379`, `packages/core/src/models.ts:8782-8850`.
 
 </details>
 

@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { Buffer } from "node:buffer";
+import { existsSync, lstatSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { TextDecoder } from "node:util";
 import type { Worker } from "node:worker_threads";
@@ -778,6 +779,8 @@ export interface ChatOperatingEnvironment {
   readonly answerFromRecalledEvidence?: boolean;
   /** A host's explicit policy wins over profile defaults and the answer opt-in; no untrusted prompt chooses these fields. */
   readonly memoryPolicy?: MemoryPolicy;
+  /** Configured `memoryPolicy` scopes and kinds, applied on top of the resolved recall profile. */
+  readonly memoryOverrides?: Partial<Pick<MemoryPolicy, "scopes" | "kinds">>;
   readonly cwd?: string;
   readonly platform?: string;
   readonly date?: string;
@@ -885,7 +888,8 @@ export function chatAgent(
   const memory = environment?.memoryPolicy ?? chatMemoryPolicy(
     environment?.memoryProfile ?? resolveChatMemoryProfile(process.env["OMEGA_CHAT_MEMORY_PROFILE"]),
     environment === undefined ? undefined : ownField(environment, "answerFromRecalledEvidence"),
-    environment?.userId
+    environment?.userId,
+    environment?.memoryOverrides
   );
   // One renderer for the chat prompt and for society members' prompts: capability guidance, the
   // not-in-memory wording when memory is on, the environment (coordination limited to tools the reader is
@@ -1033,13 +1037,17 @@ export function resolveChatMemoryProfile(value: string | undefined): ChatMemoryP
 export function chatMemoryPolicy(
   profile: ChatMemoryProfile = "off",
   answerFromRecalledEvidence?: boolean,
-  userId?: string
+  userId?: string,
+  overrides?: Partial<Pick<MemoryPolicy, "scopes" | "kinds">>
 ): MemoryPolicy {
   const conversation = profile === "conversational-fixed50" || profile === "conversational-model100";
   return {
     enabled: true,
     // session stays first, so automatic writes stay session scope with the run's owner (runtime.ts:10499).
-    scopes: userId !== undefined && userId.length > 0 ? ["session", "user", "workspace"] : ["session", "workspace"],
+    scopes: overrides?.scopes !== undefined
+      ? [...overrides.scopes]
+      : userId !== undefined && userId.length > 0 ? ["session", "user", "workspace"] : ["session", "workspace"],
+    ...(overrides?.kinds !== undefined ? { kinds: [...overrides.kinds] } : {}),
     topK: conversation ? 10 : 8,
     ...(conversation ? { contextBudget: 2048 } : {}),
     ...(conversation || answerFromRecalledEvidence !== undefined ? {
@@ -1060,17 +1068,9 @@ export function chatMemoryPolicy(
   };
 }
 
-export function resolveMemoryStorePath(
-  args: readonly string[],
-  workspaceRoot: string,
-  env: NodeJS.ProcessEnv = process.env
-): string {
-  const override = valueAfter(args, "--memory-store");
-  if (override !== undefined) {
-    return path.resolve(workspaceRoot, override);
-  }
-  return path.join(resolveChatStateDirectory(workspaceRoot, env), "chat-memory.json");
-}
+export { resolveMemoryStorePath } from "./memory-store-path.js";
+
+const WORKSPACE_ID_FILE = "workspace-id";
 
 export function resolveProjectId(args: readonly string[], workspaceRoot: string): string {
   const override = valueAfter(args, "--project") ?? valueAfter(args, "--workspace-id");
@@ -1079,15 +1079,90 @@ export function resolveProjectId(args: readonly string[], workspaceRoot: string)
   }
   const resolvedRoot = path.resolve(workspaceRoot);
   const base = path.basename(resolvedRoot) || "default-project";
-  // Workspace-local stores are already isolated by directory and historically used the basename.
+  // Workspace-local stores are already isolated by directory. Persisting the historical basename
+  // beside those stores means a rename keeps the same project identity instead of stranding sessions.
   // Shared store overrides need a collision-safe, stable identity for same-named workspaces.
   const sharedStore = valueAfter(args, "--memory-store") !== undefined ||
     valueAfter(args, "--session-store") !== undefined;
   if (!sharedStore) {
-    return base;
+    return resolveWorkspaceId(resolvedRoot, base);
   }
   const rootHash = createHash("sha256").update(resolvedRoot).digest("hex").slice(0, 12);
   return `${base}-${rootHash}`;
+}
+
+function resolveWorkspaceId(workspaceRoot: string, fallback: string): string {
+  const omegaDir = path.join(workspaceRoot, ".omega");
+  const identityFile = path.join(omegaDir, WORKSPACE_ID_FILE);
+  const persisted = readWorkspaceId(identityFile);
+  if (persisted !== undefined) {
+    return persisted;
+  }
+
+  // A missing workspace (common in pure helper tests) must stay side-effect free. Runtime
+  // workspaces get the marker created before their first session is written.
+  try {
+    if (!existsSync(workspaceRoot) || !lstatSync(workspaceRoot).isDirectory()) {
+      return fallback;
+    }
+    mkdirSync(omegaDir, { recursive: true, mode: 0o700 });
+    if (!lstatSync(omegaDir).isDirectory()) {
+      return fallback;
+    }
+    const legacyId = readLegacyWorkspaceId(omegaDir);
+    writeFileSync(identityFile, `${legacyId ?? fallback}\n`, { encoding: "utf8", flag: "wx", mode: 0o600 });
+  } catch {
+    // Read-only workspaces and concurrent first launches retain the legacy in-memory fallback.
+  }
+  return readWorkspaceId(identityFile) ?? fallback;
+}
+
+function readLegacyWorkspaceId(omegaDir: string): string | undefined {
+  const files = [
+    path.join(omegaDir, "chat-sessions.json"),
+    path.join(omegaDir, "chat-sessions.v2", "index.json")
+  ];
+  const ids = new Set<string>();
+  for (const file of files) {
+    try {
+      collectWorkspaceIds(JSON.parse(readFileSync(file, "utf8")) as unknown, ids);
+    } catch {
+      // A missing or corrupt store cannot safely establish an alias; use the current basename.
+    }
+  }
+  return ids.size === 1 ? [...ids][0] : undefined;
+}
+
+function collectWorkspaceIds(value: unknown, ids: Set<string>): void {
+  if (Array.isArray(value)) {
+    for (const entry of value) collectWorkspaceIds(entry, ids);
+    return;
+  }
+  if (value === null || typeof value !== "object") return;
+  const record = value as Record<string, unknown>;
+  for (const candidate of [
+    record.projectId,
+    ownField(record.metadata, "projectId"),
+    ownField(record.input, "workspaceId")
+  ]) {
+    if (typeof candidate === "string" && isWorkspaceId(candidate)) ids.add(candidate);
+  }
+  if (Array.isArray(record.entries)) {
+    for (const entry of record.entries) collectWorkspaceIds(entry, ids);
+  }
+}
+
+function readWorkspaceId(identityFile: string): string | undefined {
+  try {
+    const value = readFileSync(identityFile, "utf8").trim();
+    return isWorkspaceId(value) ? value : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function isWorkspaceId(value: string): boolean {
+  return value.length > 0 && value.length <= 200 && !/[\u0000-\u001f\u007f]/.test(value);
 }
 
 /** the chat's `--user` (alias `--user-id`), or undefined when absent; launch refuses a bad value first. */

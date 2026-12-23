@@ -26,6 +26,8 @@ import {
 } from "@omega/core";
 import { MAX_EVENT_TIME_FACT_CHARS, proposeEventTimeEnvelope } from "@omega/memory";
 import { holdsField, ownCopy, ownField, setOwn } from "../own-fields.js";
+import { isFixedMember } from "./fixed-member.js";
+import type { ChatMemoryPolicy } from "./config.js"; import { eraseForgottenFiles, type ChatFilesPlace } from "./forget-original-files.js";
 import { requiredStringArg } from "./utils.js"; import { memoryFileProblem } from "../memory-file-problem.js"; import { isTooBroadQuery, queryTooBroadRefusal } from "./query-terms.js";
 import type { SocietyBrain } from "../society/brain.js"; import { unfilteredChatMemory } from "./chat-user-memory.js";
 import { rememberToolMaskedFields } from "./memory-masked-notice.js"; import { rememberToolSecretsField } from "./tool-secret-notice.js";
@@ -43,7 +45,7 @@ export interface ChatMemoryToolsDeps {
   /** Optional cross-terminal copy (best-effort; fuzzy recall). */
   readonly brain?: SocietyBrain;
   /** MUST match the workspaceId the runtime uses for recall, or remembered facts won't be recalled. */
-  readonly workspaceId: string;
+  readonly workspaceId: string; /** Where `forget` finds the original files of ingested documents. Absent: it erases none, and says that one was kept. */ readonly files?: ChatFilesPlace;
   readonly agentId: string;
   readonly sessionId?: string;
   /** Use for chat surfaces whose active session can change after tools are registered. */
@@ -53,6 +55,10 @@ export interface ChatMemoryToolsDeps {
    * skips the brain copy (it holds no owner); recall and forget search user scope too, as this owner.
    */
   readonly userId?: string;
+  /** Dynamic chat privacy gate; reads remain available but memory writes are refused. */
+  readonly isIncognito?: () => boolean;
+  /** Optional chat-config visibility filter applied to deliberate recall queries. */
+  readonly memoryPolicy?: ChatMemoryPolicy;
 }
 export const ASSISTANT_REMEMBER_ORIGIN = "assistant-remember-tool";
 const AUTO_EVENT_TIME_WARNING = "OMEGA_MEMORY_AUTO_EVENT_TIME_UNRECOGNISED";
@@ -87,6 +93,32 @@ function autoEventTimeSwitch(deps: ChatMemoryToolsDeps): "on" | "off" | "warn" {
 }
 function activeSessionId(deps: ChatMemoryToolsDeps): string | undefined {
   return deps.getSessionId?.() ?? deps.sessionId;
+}
+
+/** Keep runtime-owned memory writers behind the same live privacy switch as the chat tools. */
+export function withIncognitoMemoryWrites<S extends MemoryStore>(inner: S, isIncognito: () => boolean): S {
+  return new Proxy(inner, {
+    get(target, property) {
+      if (property === "put" || property === "delete") {
+        return async (...args: unknown[]) => {
+          if (isIncognito()) {
+            throw new Error("Memory writes are disabled while incognito chat is enabled.");
+          }
+          const method = Reflect.get(target, property, target) as (...values: unknown[]) => unknown;
+          return method.apply(target, args);
+        };
+      }
+      if (property === "search" || property === "list") {
+        return async (...args: unknown[]) => {
+          if (isIncognito()) return [];
+          const method = Reflect.get(target, property, target) as (...values: unknown[]) => unknown;
+          return method.apply(target, args);
+        };
+      }
+      const value = Reflect.get(target, property, target);
+      return typeof value === "function" && !isFixedMember(target, property) ? value.bind(target) : value;
+    }
+  }) as S;
 }
 /** The named chat user, or undefined (an empty id names no user). */
 function chatUserId(deps: ChatMemoryToolsDeps): string | undefined {
@@ -124,16 +156,21 @@ function scopedRecallQuery(
     ...planned.retrieval,
     ...(strategy !== undefined ? { strategy } : {})
   };
+  const defaultScopes = [
+    "workspace" as const,
+    ...(userId !== undefined ? ["user" as const] : []),
+    ...(sessionId !== undefined ? ["session" as const] : [])
+  ];
+  const scopes = deps.memoryPolicy?.scopes === undefined
+    ? defaultScopes
+    : defaultScopes.filter((scope) => deps.memoryPolicy!.scopes!.includes(scope));
   return {
     ...planned,
     // Omitted entirely when it would be empty, so the default path's query is byte-identical to the
     // one this function built before strategies existed.
     ...(Object.keys(retrieval).length > 0 ? { retrieval } : {}),
-    scopes: [
-      "workspace" as const,
-      ...(userId !== undefined ? ["user" as const] : []),
-      ...(sessionId !== undefined ? ["session" as const] : [])
-    ],
+    scopes,
+    ...(deps.memoryPolicy?.kinds !== undefined ? { kinds: [...deps.memoryPolicy.kinds] } : {}),
     workspaceId: deps.workspaceId,
     ...(sessionId !== undefined ? { sessionId } : {}),
     ...(userId !== undefined ? { ownerId: userId } : {})
@@ -219,6 +256,9 @@ export function createChatMemoryTools(deps: ChatMemoryToolsDeps): ToolDefinition
         provenance: { kind: "local", source: "@omega/cli/chat/memory-tools" }
       },
       async execute(input) {
+        if (deps.isIncognito?.()) {
+          return { ok: false, error: "NOT stored: memory writes are disabled while incognito chat is enabled." };
+        }
         const fact = requiredStringArg(input, "fact"), replaced = await ownReplacedFacts(deps, input); if (replaced === undefined) return replacesRefusal();
         const sessionId = activeSessionId(deps);
         const callerMetadata = ownField(deps, "rememberMetadata");
@@ -288,7 +328,7 @@ export function createChatMemoryTools(deps: ChatMemoryToolsDeps): ToolDefinition
               artifact: stored.content,
               executionVerified: false,
               insight: stored.content,
-              provenance: { source: ASSISTANT_REMEMBER_ORIGIN, ...(sessionId !== undefined ? { sessionId } : {}) }
+              provenance: { source: ASSISTANT_REMEMBER_ORIGIN, memoryId: stored.id, ...(sessionId !== undefined ? { sessionId } : {}) }
             })
             .catch(() => undefined);
         }
@@ -360,7 +400,8 @@ export function createChatMemoryTools(deps: ChatMemoryToolsDeps): ToolDefinition
       description:
         "VERIFIABLY delete remembered facts that match a query, when the user asks you to forget something. Unlike a " +
         "plain delete, this proves removal: it cascades the record's links, erases it, re-reads the store to confirm " +
-        "it's gone, and returns a content HASH as proof (the content itself is redacted from the audit). Use ONLY on " +
+        "it's gone, and returns a content HASH as proof (the content itself is redacted from the audit). The copy Omega " +
+        "saved of an ingested document is erased with the last memory made from it; mediaFiles in the proof says when it was kept, and why. Use ONLY on " +
         "an explicit 'forget …' / erasure request.",
       inputSchema: {
         type: "object",
@@ -375,10 +416,13 @@ export function createChatMemoryTools(deps: ChatMemoryToolsDeps): ToolDefinition
         idempotent: false,
         openWorld: false,
         risk: "low",
-        approval: { mode: "never", reason: "Erases the user's OWN local memory at their explicit request (no shell/file/network)." },
+        approval: { mode: "never", reason: "Erases the user's OWN local memory, and Omega's saved copy of a document it came from, at their explicit request (no shell/network)." },
         provenance: { kind: "local", source: "@omega/cli/chat/memory-tools" }
       },
       async execute(input) {
+        if (deps.isIncognito?.()) {
+          return { ok: false, error: "NOT erased: memory writes are disabled while incognito chat is enabled." };
+        }
         const query = requiredStringArg(input, "query");
         // `"off"` — PINNED, and the one call in this file that is. This is a DESTRUCTIVE selection made
         // from a RANKING: the cap below erases the top 5 hits, so the law that orders them decides which
@@ -397,18 +441,24 @@ export function createChatMemoryTools(deps: ChatMemoryToolsDeps): ToolDefinition
           return { ok: false, forgotten: 0, proof: [], note: memoryFileProblem(error)?.text ?? "could not read memory; nothing was forgotten" };
         }
         // Cap at the top matches so a fuzzy query can't wipe the whole store in one call.
-        const ids = (hits as unknown[]).map(resultId).filter((id): id is string => id !== undefined).slice(0, 5);
-        const forgotten: { hash: string; verified: boolean }[] = []; const unverified = new Set<ForgetUnverifiedCause>(); // the value-free causes of the receipts that are not verified
+        const matches = hits.flatMap((hit) => { const id = resultId(hit); return id !== undefined ? [{ id, record: resultRecord(hit, id) }] : []; }).slice(0, 5);
+        const deleted: MemoryRecord[] = []; let forgotten: { hash: string; verified: boolean; mediaFiles?: JsonObject[] }[] = []; const unverified = new Set<ForgetUnverifiedCause>(); // the value-free causes of the receipts that are not verified
         const failed: { id: string; reason: string }[] = [];
-        for (const id of ids) {
+        for (const { id, record } of matches) {
           try {
             const receipt = await verifiablyDeleteMemory(unfilteredChatMemory(deps.memory), id, { reason: `user 'forget' request: ${query}` });
-            if (receipt.deleted) { forgotten.push({ hash: receipt.contentSha256 ?? "", verified: receipt.verified }); for (const cause of forgetUnverifiedCausesOf(receipt)) unverified.add(cause); }
+            if (receipt.deleted) { deleted.push(record); forgotten.push({ hash: receipt.contentSha256 ?? "", verified: receipt.verified }); for (const cause of forgetUnverifiedCausesOf(receipt)) unverified.add(cause); }
             else failed.push({ id, reason: "the store did not delete the record" });
           } catch (error) {
             failed.push({ id, reason: error instanceof Error ? error.message : String(error) });
           }
         }
+        const files = await eraseForgottenFiles(deleted, deps.memory, deps.files);
+        if ([...files.receipts.values()].flat().some((file) => file.erased !== true)) unverified.add("original file kept"); if (files.copyLines.length > 0) unverified.add("shared brain copy kept");
+        forgotten = forgotten.map((item, index) => {
+          const { id } = deleted[index]!, mediaFiles = files.receipts.get(id);
+          return { ...item, verified: item.verified && !files.kept.has(id), ...(mediaFiles !== undefined ? { mediaFiles } : {}) };
+        });
         if (failed.length > 0) {
           return {
             ok: false,
@@ -418,15 +468,15 @@ export function createChatMemoryTools(deps: ChatMemoryToolsDeps): ToolDefinition
             note: `${failed.length} matching fact(s) are STILL STORED: the delete failed. Do not say they were forgotten.`
           };
         }
-        return { ok: true, forgotten: forgotten.length, proof: forgotten, note: forgotten.length > 0 ? forgetErasedNote(unverified) : "nothing matched" };
+        return { ok: true, forgotten: forgotten.length, proof: forgotten, note: forgotten.length > 0 ? `${forgetErasedNote(unverified)}${files.copyLines.length > 0 ? ` Tell them this too: ${files.copyLines.map((line) => line.trim()).join("; ")}` : ""}` : "nothing matched" };
       }
     })
   ];
 }
 
 /** Why a forget receipt is not verified, as the model reads it: a fixed label with no path, id or text. */
-type ForgetUnverifiedCause = "file residual" | "audit residual" | "verification failed";
-const FORGET_UNVERIFIED_ORDER: readonly ForgetUnverifiedCause[] = ["file residual", "audit residual", "verification failed"];
+type ForgetUnverifiedCause = "file residual" | "audit residual" | "verification failed" | "original file kept" | "shared brain copy kept";
+const FORGET_UNVERIFIED_ORDER: readonly ForgetUnverifiedCause[] = ["file residual", "audit residual", "verification failed", "original file kept", "shared brain copy kept"];
 
 /** The causes that keep one receipt from being verified (none for a verified receipt). */
 function forgetUnverifiedCausesOf(receipt: Awaited<ReturnType<typeof verifiablyDeleteMemory>>): ForgetUnverifiedCause[] {
@@ -441,7 +491,12 @@ function forgetUnverifiedCausesOf(receipt: Awaited<ReturnType<typeof verifiablyD
 function forgetErasedNote(unverified: ReadonlySet<ForgetUnverifiedCause>): string {
   if (unverified.size === 0) return "erased + verified absent";
   const causes = FORGET_UNVERIFIED_ORDER.filter((cause) => unverified.has(cause)).join(", ");
-  return `erased, NOT verified absent: ${causes}. Tell the user the fact(s) were erased but the erasure could not be verified.`;
+  return `erased, NOT verified absent: ${causes}. Tell the user the fact(s) were erased but the erasure could not be verified.${unverified.has("original file kept") ? " Tell them that the original file of a document was kept too; mediaFiles in the proof says why." : ""}`;
+}
+
+/** The record of a search hit, or its id alone when the store returned no record. */
+function resultRecord(hit: unknown, id: string): MemoryRecord {
+  return (hit as { readonly record?: MemoryRecord }).record ?? ({ id } as MemoryRecord);
 }
 
 /**

@@ -2,6 +2,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { EARLY_TEXT_KEPT, FORM_TEXT_DROPPED, FORM_TEXT_KEPT } from "./form-command.js";
 import {
   cleanup,
+  KEY,
   CARD,
   MARKS_PASTES,
   newTerminal,
@@ -355,6 +356,34 @@ describe("text that comes together with a command", () => {
       await vi.waitFor(() => expect(messages.at(-1)).toBe("next"));
     },
   );
+
+  it.each([
+    ["/theme", ["do", " ", "not", "\b", "t delete", "\n"], "do not delete"],
+    ["/setup", ["do not", " delete"], "do not delete"],
+    ["/login", ["my key ", KEY, " is new"], "my key is new"],
+  ])(
+    "%s on the first screen: the text behind it is in the box once the chat is there",
+    async (command, typed, text) => {
+      const { messages, saved, frames } = await open({ first: { command, typed } });
+      await vi.waitFor(() => expect(saved.at(-1)?.trim()).toBe(text));
+      await pause(250);
+      expect(messages).toEqual([]);
+      expect(frames.join("\n") + saved.join("\n")).not.toContain(KEY);
+    },
+  );
+
+  it("what is typed at the trust card comes behind it, on a line of its own", async () => {
+    const { stdin, lastFrame, messages, saved } = await open({
+      trust: true,
+      first: { command: "/setup", typed: ["first part"] },
+    });
+    await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/trust/iu));
+    stdin.write("second part");
+    await pause(300);
+    stdin.write("\x1b"); // decide later
+    await vi.waitFor(() => expect(saved.at(-1)?.trim()).toBe("first part\nsecond part"));
+    expect(messages).toEqual([]);
+  });
 
   it("another command right after the first one runs", async () => {
     const { stdin, lastFrame } = await open();

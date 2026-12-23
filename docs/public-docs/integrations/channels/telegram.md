@@ -452,7 +452,9 @@ export async function main(botToken = process.env.TELEGRAM_BOT_TOKEN ?? "") {
 | `startupRetries` | `number` | No | — | Number of bounded retries for a network failure while validating the token. Default 2; auth failures are not retried. |
 | `statusIntervalMs` | `number` | No | — | Do not report the same poll error more often than this interval. A changed cause is reported immediately. Default 10000. |
 | `sleep` | `(ms: number) => Promise<void>` | No | — | Injected sleep (tests pass immediate). Default: real setTimeout. |
+| `retry` | `SendRetryOptions` | No | — | Bounded retry for refused final reply chunks. Defaults to the shared retry policy. |
 | `onDispatchError` | `(event: MessageEvent, error: unknown) => void` | No | — | Called when a message's dispatch throws, or when its reply could not be delivered (the message is dropped, at-most-once), so the loss is observable. |
+| `onDeliveryError` | `(error, context) => …` | No | — | Called when Telegram refuses part of a reply after retrying. A default error log is emitted when absent. |
 | `onStatus` | `(status: TelegramPollerStatus) => void` | No | — | Called for startup, connection, and reconnect diagnostics. A throwing callback is ignored. |
 | `concurrentDispatch` | `boolean` | No | — | Start each message's delivery without waiting for earlier ones (default false), so a slow turn does not hold later messages. An update is confirmed to Telegram only once its delivery and every earlier one have settled. |
 
@@ -551,7 +553,7 @@ export async function main(botToken = process.env.TELEGRAM_BOT_TOKEN ?? "") {
 
 <details><summary>Source</summary>
 
-`pollTelegramOnce` is `packages/gateway/src/adapters/telegram.ts:306-329`, and its input is `packages/gateway/src/adapters/telegram.ts:269-280`.
+`pollTelegramOnce` is `packages/gateway/src/adapters/telegram.ts:310-333`, and its input is `packages/gateway/src/adapters/telegram.ts:273-284`.
 
 </details>
 
@@ -567,7 +569,7 @@ export async function main(botToken = process.env.TELEGRAM_BOT_TOKEN ?? "") {
 
 <details><summary>Source</summary>
 
-A dispatch that throws is passed to `onDispatchError`, and `pollTelegramOnce` still returns the offset past its update, so the message is not fetched again (`packages/gateway/src/adapters/telegram.ts:306-329`). A poll that throws makes the loop wait and poll again; only `onStatus` hears of it (`packages/gateway/src/adapters/telegram.ts:433-457`). The runner computes the session key and remembers the message id before the access check; when `gate`, `authorize` or `resolveAccount` throws, it forgets the id and throws out of `handle` (`packages/gateway/src/runner.ts:257-303`).
+A dispatch that throws is passed to `onDispatchError`, and `pollTelegramOnce` still returns the offset past its update, so the message is not fetched again (`packages/gateway/src/adapters/telegram.ts:310-333`). A poll that throws makes the loop wait and poll again; only `onStatus` and the poller's `getStatus()` tell of it (`packages/gateway/src/adapters/telegram.ts:486-507`). The runner computes the session key and remembers the message id before the access check; when `gate`, `authorize` or `resolveAccount` throws, it forgets the id and throws out of `handle` (`packages/gateway/src/runner.ts:239-285`).
 
 </details>
 

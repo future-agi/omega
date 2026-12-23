@@ -43,7 +43,7 @@ Run agents on xAI's Grok models by writing `xai:<model>`, or its alias `grok:<mo
 
 <details><summary>Source</summary>
 
-The route and its key variable: `packages/core/src/models.ts:6961-6976`. Temperature and the output cap: `packages/core/src/runtime.ts:5473-5475`, `packages/core/src/runtime.ts:5449-5456`, `packages/core/src/models.ts:1714-1719`. The `grok` alias: `packages/core/src/models.ts:6972-6973`. The provider the prefix builds: `packages/core/src/models.ts:7244-7263`. What the provider supports and how it bills: `packages/core/src/models.ts:1136-1145`. Tool names: `packages/core/src/models.ts:8216-8236`. Images: `packages/core/src/models.ts:7808-7817`. Declines: `packages/core/src/models.ts:1328-1335`, `packages/core/src/models.ts:9105-9114`. Usage: `packages/core/src/models.ts:8765-8833`. Structured output: the contract is appended to the instructions, `packages/core/src/framework.ts:5444-5466`; `runJson` checks the reply, `packages/core/src/framework.ts:5272-5293`; the request body has a `response_format` only from a provider built with `nativeStructuredOutput`, which the prefix leaves off, `packages/core/src/models.ts:1654-1722`. The matrix is asserted by `examples/docs/integrations/models/im2/capabilities.test.ts:1-130`.
+The route and its key variable: `packages/core/src/models.ts:6978-6993`. Temperature and the output cap: `packages/core/src/runtime.ts:5504-5506`, `packages/core/src/runtime.ts:5480-5487`, `packages/core/src/models.ts:1731-1736`. The `grok` alias: `packages/core/src/models.ts:6989-6990`. The provider the prefix builds: `packages/core/src/models.ts:7261-7280`. What the provider supports and how it bills: `packages/core/src/models.ts:1137-1146`. Tool names: `packages/core/src/models.ts:8233-8253`. Images: `packages/core/src/models.ts:7825-7834`. Declines: `packages/core/src/models.ts:1329-1337`, `packages/core/src/models.ts:9126-9135`. Usage: `packages/core/src/models.ts:8782-8850`. Structured output: the contract is appended to the instructions, `packages/core/src/framework.ts:5444-5466`; `runJson` checks the reply, `packages/core/src/framework.ts:5272-5293`; the request body has a `response_format` only from a provider built with `nativeStructuredOutput`, which the prefix leaves off, `packages/core/src/models.ts:1671-1739`. The matrix is asserted by `examples/docs/integrations/models/im2/capabilities.test.ts:1-130`.
 
 </details>
 
@@ -99,7 +99,7 @@ stand-in saw: POST /v1/chat/completions, model grok-4.3, the key as a bearer tok
 
 <details><summary>Source</summary>
 
-The key is read when the provider is built, and no header is sent without one: `packages/core/src/models.ts:7225-7226`, `packages/core/src/models.ts:1261-1266`. `runAgent` builds the provider: `packages/core/src/framework.ts:2989-2995`. The smoke command's Chat Completions provider and exit code: `packages/cli/src/model-command.ts:977-1003`, `packages/cli/src/model-smoke-exit-code.ts:18-40`.
+The key is read when the provider is built, and no header is sent without one: `packages/core/src/models.ts:7242-7243`, `packages/core/src/models.ts:1262-1267`. `runAgent` builds the provider: `packages/core/src/framework.ts:2989-2995`. The smoke command's Chat Completions provider and exit code: `packages/cli/src/model-command.ts:977-1003`, `packages/cli/src/model-smoke-exit-code.ts:18-40`.
 
 </details>
 
@@ -225,7 +225,7 @@ XAI_API_KEY=<your key> node --import tsx --test examples/docs/integrations/model
 
 <details><summary>Source</summary>
 
-`packages/core/src/models.ts:7297-7311`, `packages/core/src/models.ts:1632-1633`, `packages/core/src/models.ts:7247-7263`.
+`packages/core/src/models.ts:7314-7328`, `packages/core/src/models.ts:1649-1650`, `packages/core/src/models.ts:7264-7280`.
 
 </details>
 
@@ -272,7 +272,7 @@ The test checks the `Authorization` header of each request: the vault key over t
 
 <details><summary>Source</summary>
 
-The options and where the key is read: `packages/core/src/models.ts:6996-7097`, `packages/core/src/models.ts:6961-6976`, `packages/core/src/models.ts:7225-7226`. Only `runAgent` builds a provider from the model string: `packages/core/src/framework.ts:2989-2995`. The provider keeps the `fetch` it was built with: `packages/core/src/models.ts:1160-1177`. `oneKey` and the gateway provider: `packages/core/src/models.ts:10209-10255`. Gateway selection and validation: `packages/core/src/one-key-gateway.ts:518-560`. Catalogue ids and the missing-model error: `packages/core/src/one-key-gateway.ts:390-398`, `packages/core/src/one-key-gateway.ts:1006-1022`.
+The options and where the key is read: `packages/core/src/models.ts:7013-7114`, `packages/core/src/models.ts:6978-6993`, `packages/core/src/models.ts:7242-7243`. Only `runAgent` builds a provider from the model string: `packages/core/src/framework.ts:2989-2995`. The provider keeps the `fetch` it was built with: `packages/core/src/models.ts:1161-1178`. `oneKey` and the gateway provider: `packages/core/src/models.ts:10255-10301`. Gateway selection and validation: `packages/core/src/one-key-gateway.ts:518-560`. Catalogue ids and the missing-model error: `packages/core/src/one-key-gateway.ts:390-398`, `packages/core/src/one-key-gateway.ts:1006-1022`.
 
 </details>
 
@@ -336,7 +336,7 @@ The test checks that `temperature: 0.2` and `max_tokens: 512` are in the request
 
 <details><summary>Source</summary>
 
-`chatCompletionsModel` passes its options to the same provider and reads no variable: `packages/core/src/framework.ts:4354-4364`. The request body: `packages/core/src/models.ts:1654-1722`. Temperature comes from the run's `modelSettings`, then the spec; the output cap comes from a spend budget, `modelSettings.maxOutputTokens` or `pidBudgetController`, the lowest when several are set: `packages/core/src/runtime.ts:5449-5486`, else from `defaultMaxOutputTokens`: `packages/core/src/models.ts:1714-1719`. The idle limit and the wall clock: `packages/core/src/models.ts:295-303`, `packages/core/src/model-call-deadline.ts:78-325`. A provider with no price refuses the call: `packages/core/src/spend-budget.ts:1017-1025`.
+`chatCompletionsModel` passes its options to the same provider and reads no variable: `packages/core/src/framework.ts:4354-4364`. The request body: `packages/core/src/models.ts:1671-1739`. Temperature comes from the run's `modelSettings`, then the spec; the output cap comes from a spend budget, `modelSettings.maxOutputTokens` or `pidBudgetController`, the lowest when several are set: `packages/core/src/runtime.ts:5480-5517`, else from `defaultMaxOutputTokens`: `packages/core/src/models.ts:1731-1736`. The idle limit and the wall clock: `packages/core/src/models.ts:296-304`, `packages/core/src/model-call-deadline.ts:78-325`. A provider with no price refuses the call: `packages/core/src/spend-budget.ts:1017-1025`.
 
 </details>
 
@@ -374,7 +374,7 @@ The HTTP error: `packages/core/src/models.ts:1306-1308`, `packages/core/src/mode
 
 <details><summary>Source</summary>
 
-The body fields the provider can send: `packages/core/src/models.ts:1654-1722`. The run's output cap and `top_p`: `packages/core/src/runtime.ts:5449-5456`, `packages/core/src/runtime.ts:5476`, else `defaultMaxOutputTokens`: `packages/core/src/models.ts:1714-1719`. What it reads from a reply: `packages/core/src/models.ts:1318-1376`, `packages/core/src/models.ts:8950-9056`. The error: `packages/core/src/models.ts:1306-1308`.
+The body fields the provider can send: `packages/core/src/models.ts:1671-1739`. The run's output cap and `top_p`: `packages/core/src/runtime.ts:5480-5487`, `packages/core/src/runtime.ts:5507`, else `defaultMaxOutputTokens`: `packages/core/src/models.ts:1731-1736`. What it reads from a reply: `packages/core/src/models.ts:1319-1379`, `packages/core/src/models.ts:8967-9077`. The error: `packages/core/src/models.ts:1307-1309`.
 
 </details>
 

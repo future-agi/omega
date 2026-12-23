@@ -67,7 +67,7 @@ The live run passes `maxTurns: 1`, so it usually makes two model calls, and it r
 
 <details><summary>Source</summary>
 
-`openai-compatible:` in the live helper: `packages/core/src/testing/live-model.ts:144-151`. The provider class each vendor prefix builds: `packages/core/src/models.ts:6966-6976` and `packages/core/src/models.ts:7227-7263`. `vertex:` builds a `ChatCompletionsCompatibleProvider` too: `packages/core/src/vertex-auth.ts:249-270`.
+`openai-compatible:` in the live helper: `packages/core/src/testing/live-model.ts:144-151`. The provider class each vendor prefix builds: `packages/core/src/models.ts:6983-6993` and `packages/core/src/models.ts:7244-7280`. `vertex:` builds a `ChatCompletionsCompatibleProvider` too: `packages/core/src/vertex-auth.ts:249-270`.
 
 </details>
 <!-- /tabs -->
@@ -108,7 +108,7 @@ The runtime streams whenever a provider can, so each request carries `stream: tr
 
 <details><summary>Source</summary>
 
-`chatCompletionsModel` and its placeholder default: `packages/core/src/framework.ts:4354-4364`. The request URL: `packages/core/src/models.ts:1086-1088`. The bearer header, from `token()` or `apiKey`: `packages/core/src/models.ts:1261-1266`. The streaming body fields: `packages/core/src/models.ts:1705-1721`. The runtime streams unless `streaming` is `"off"`: `packages/core/src/runtime.ts:10582`.
+`chatCompletionsModel` and its placeholder default: `packages/core/src/framework.ts:4354-4364`. The request URL: `packages/core/src/models.ts:1087-1089`. The bearer header, from `token()` or `apiKey`: `packages/core/src/models.ts:1262-1267`. The streaming body fields: `packages/core/src/models.ts:1722-1738`. The runtime streams unless `streaming` is `"off"`: `packages/core/src/runtime.ts:10637`.
 
 </details>
 
@@ -144,7 +144,7 @@ Omega's provider catalog records Ollama at `http://localhost:11434/v1` and LM St
 
 <details><summary>Source</summary>
 
-`createVertexGeminiProvider` builds a `ChatCompletionsCompatibleProvider` on Vertex AI's `openapi` endpoint with a token source (`packages/core/src/vertex-auth.ts:249-270`). The environment variables: `packages/model-chat-provider/src/index.ts:117-128` and `packages/cli/src/chat/backend-resolution.ts:390-401`. The catalog entries: `packages/core/src/model-registry/builtin-providers.ts:399-411`. The provider class each live prefix builds: `packages/core/src/models.ts:6966-6976`, `packages/core/src/models.ts:7227-7263` and `packages/core/src/testing/live-model.ts:144-151`.
+`createVertexGeminiProvider` builds a `ChatCompletionsCompatibleProvider` on Vertex AI's `openapi` endpoint with a token source (`packages/core/src/vertex-auth.ts:249-270`). The environment variables: `packages/model-chat-provider/src/index.ts:117-128` and `packages/cli/src/chat/backend-resolution.ts:390-401`. The catalog entries: `packages/core/src/model-registry/builtin-providers.ts:399-411`. The provider class each live prefix builds: `packages/core/src/models.ts:6983-6993`, `packages/core/src/models.ts:7244-7280` and `packages/core/src/testing/live-model.ts:144-151`.
 
 </details>
 
@@ -196,7 +196,7 @@ The recipe imports `@future-agi/omega-model-chat-provider` directly by its publi
 
 <details><summary>Source</summary>
 
-The package passes every option but its own descriptor fields to the core provider (`packages/model-chat-provider/src/index.ts:68-85`). `streamOptions`: `packages/core/src/models.ts:831-838`.
+The package passes every option but its own descriptor fields to the core provider (`packages/model-chat-provider/src/index.ts:68-85`). `streamOptions`: `packages/core/src/models.ts:832-839`.
 
 </details>
 
@@ -244,7 +244,7 @@ The provider id default and the `Provider:` line: `packages/cli/src/cli-main.ts:
 
 <details><summary>Source</summary>
 
-The zero-config vendors: `packages/core/src/models.ts:10090`, with the native-protocol ones from `packages/core/src/native-protocol-routes.ts:32-43`. The provider declares `billing: "paid"` (`packages/core/src/models.ts:1144-1145`), and the budget refuses an unpriced paid provider (`packages/core/src/spend-budget.ts:1017-1024`). The default deadline: `packages/core/src/models.ts:295-303`.
+The zero-config vendors: `packages/core/src/models.ts:10136`, with the native-protocol ones from `packages/core/src/native-protocol-routes.ts:32-43`. The provider declares `billing: "paid"` (`packages/core/src/models.ts:1145-1146`), and the budget refuses an unpriced paid provider (`packages/core/src/spend-budget.ts:1017-1024`). The default deadline: `packages/core/src/models.ts:296-304`.
 
 </details>
 

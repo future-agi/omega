@@ -5,6 +5,7 @@
  * and VS Code / Cursor can drive Omega sessions natively over stdin/stdout:
  *   - `initialize`
  *   - `session/new` / `session/list` / `session/load` / `session/set_mode`
+ *   - `session/fork` / `session/rewind`
  *   - `session/prompt` (with streaming `session/update` text, thoughts, tool calls, and diff notifications)
  *   - bidirectional `session/request_permission` (server -> client request with AbortSignal support)
  *   - `session/cancel` (immediate cooperative cancellation via AbortController)
@@ -207,19 +208,23 @@ export interface AcpPermissionRequest {
 export type AcpPermissionOutcome =
   { readonly outcome: "selected"; readonly optionId: string } | { readonly outcome: "cancelled" };
 
+/** One user or assistant turn kept in an ACP session's history. */
+export interface AcpSessionTurn {
+  readonly role: "user" | "assistant";
+  text: string;
+  /** Structured user content is retained so ACP attachments can be re-sent on follow-up turns. */
+  readonly content?: string | ContentPart[];
+  readonly timestamp: string;
+}
+
 export interface AcpSessionRecord {
   readonly sessionId: string;
   readonly cwd: string;
   mode: AcpSessionMode;
   readonly mcpServers: ReadonlyArray<Record<string, unknown>>;
-  readonly history: Array<{
-    readonly role: "user" | "assistant";
-    readonly text: string;
-    /** Structured user content is retained so ACP attachments can be re-sent on follow-up turns. */
-    readonly content?: string | ContentPart[];
-    readonly timestamp: string;
-  }>;
+  readonly history: AcpSessionTurn[];
   readonly createdAt: string;
+  readonly forkedFrom?: string;
   updatedAt: string;
 }
 
@@ -373,6 +378,128 @@ export function extractPromptText(blocks: readonly AcpPromptBlock[]): string {
     }
   }
   return parts.join("\n\n").trim();
+}
+
+/**
+ * Stands in for a turn with no text (a reply cancelled before its first chunk, a text-less reply, or a
+ * missing turn between two of the same role): providers such as Anthropic and Gemini reject an empty
+ * message, which would fail every later prompt in the session.
+ */
+const EMPTY_TURN_TEXT: Readonly<Record<AcpSessionTurn["role"], string>> = {
+  user: "[no message]",
+  assistant: "[no response]"
+};
+
+function normalizeAcpHistory(history: readonly AcpSessionTurn[]): AcpSessionTurn[] {
+  const normalized: AcpSessionTurn[] = [];
+  let expectedRole: AcpSessionTurn["role"] = "user";
+  for (const turn of history) {
+    if (turn.role !== expectedRole) {
+      normalized.push({ role: expectedRole, text: EMPTY_TURN_TEXT[expectedRole], timestamp: turn.timestamp });
+    }
+    const empty = turn.text.trim().length === 0;
+    normalized.push({
+      role: turn.role,
+      text: empty ? EMPTY_TURN_TEXT[turn.role] : turn.text,
+      // An attachment always leaves its own line in `text`, so an empty turn has no content to keep.
+      ...(!empty && turn.content !== undefined ? { content: turn.content } : {}),
+      timestamp: turn.timestamp
+    });
+    expectedRole = turn.role === "user" ? "assistant" : "user";
+  }
+  return normalized;
+}
+
+function parseRewindCount(value: unknown): number | undefined {
+  if (value === undefined) return 1;
+  if (typeof value === "number") {
+    return Number.isSafeInteger(value) && value > 0 ? value : undefined;
+  }
+  if (typeof value === "string" && /^\d+$/u.test(value)) {
+    const count = Number(value);
+    return Number.isSafeInteger(count) && count > 0 ? count : undefined;
+  }
+  return undefined;
+}
+
+function parsePromptCommand(text: string): "fork" | { readonly kind: "rewind"; readonly count: number } | undefined {
+  const match = /^(\/fork|\/rewind|\/checkpoint)(?:\s+(.*))?$/u.exec(text);
+  if (!match) return undefined;
+  const command = match[1];
+  const argument = match[2]?.trim();
+  if (command === "/fork") return argument === undefined || argument.length === 0 ? "fork" : undefined;
+  return { kind: "rewind", count: parseRewindCount(argument) ?? 0 };
+}
+
+function createForkedSession(session: AcpSessionRecord): AcpSessionRecord {
+  const createdAt = new Date().toISOString();
+  return {
+    sessionId: `acp_${randomUUID()}`,
+    cwd: session.cwd,
+    mode: session.mode,
+    mcpServers: session.mcpServers.map((server) => ({ ...server })),
+    history: session.history.map((turn) => ({ ...turn })),
+    createdAt,
+    updatedAt: createdAt,
+    forkedFrom: session.sessionId
+  };
+}
+
+/** What a rewind removed from an ACP session and how many messages remain. */
+export interface AcpRewindResult {
+  readonly removedTurns: number;
+  readonly removedMessages: number;
+  readonly remainingMessages: number;
+}
+
+function rewindSession(session: AcpSessionRecord, turnsToRemove: number): AcpRewindResult {
+  const before = session.history.length;
+  let removedTurns = 0;
+  while (removedTurns < turnsToRemove) {
+    let userIndex = -1;
+    for (let index = session.history.length - 1; index >= 0; index -= 1) {
+      if (session.history[index]?.role === "user") {
+        userIndex = index;
+        break;
+      }
+    }
+    if (userIndex < 0) break;
+    session.history.splice(userIndex);
+    removedTurns += 1;
+  }
+  if (removedTurns > 0) session.updatedAt = new Date().toISOString();
+  return {
+    removedTurns,
+    removedMessages: before - session.history.length,
+    remainingMessages: session.history.length
+  };
+}
+
+interface ActiveAcpPrompt {
+  readonly session: AcpSessionRecord;
+  readonly controller: AbortController;
+  readonly userTurn: AcpSessionTurn;
+  readonly assistantChunks: string[];
+  assistantTurn?: AcpSessionTurn;
+}
+
+function settlePromptTurn(active: ActiveAcpPrompt): void {
+  const text = active.assistantChunks.join("");
+  if (active.assistantTurn !== undefined) {
+    const assistantIndex = active.session.history.indexOf(active.assistantTurn);
+    if (assistantIndex >= 0) active.assistantTurn.text = text;
+    return;
+  }
+  const userIndex = active.session.history.indexOf(active.userTurn);
+  if (userIndex < 0) return;
+  const assistantTurn: AcpSessionTurn = {
+    role: "assistant",
+    text,
+    timestamp: new Date().toISOString()
+  };
+  active.session.history.splice(userIndex + 1, 0, assistantTurn);
+  active.session.updatedAt = assistantTurn.timestamp;
+  active.assistantTurn = assistantTurn;
 }
 
 /** Convert ACP prompt blocks to the multimodal content shape understood by model providers. */
@@ -1585,10 +1712,14 @@ export function createOmegaAcpBackend(options: OmegaAcpBackendOptions = {}): Acp
         `You are Omega, an expert AI software engineering assistant operating via ACP in workspace "${ctx.session.cwd}" (mode: ${ctx.session.mode}). ` +
           "This ACP slice is read-only: inspect and search workspace files, but never claim to edit, delete, or execute anything.";
       const messages: Message[] = [{ role: "system", content: systemPrompt }];
-      for (const turn of ctx.session.history)
-        messages.push({ role: turn.role, content: turn.content ?? turn.text });
-      if (messages.length === 1)
+      const history = normalizeAcpHistory(ctx.session.history);
+      if (history.length === 0) {
         messages.push({ role: "user", content: promptBlocksToContent(ctx.prompt) });
+      } else {
+        for (const turn of history) {
+          messages.push({ role: turn.role, content: turn.content ?? turn.text });
+        }
+      }
 
       const hasImage = messages.some((message) => contentHasImage(message.content));
       const supportsImages = provider.supports.includes("image");
@@ -1773,7 +1904,7 @@ export class AcpServer {
   private initialized = false;
   private closed = false;
   private readonly sessions = new Map<string, AcpSessionRecord>();
-  private readonly activeControllers = new Map<string, AbortController>();
+  private readonly activePrompts = new Map<string, ActiveAcpPrompt>();
   private readonly pendingClientRequests = new Map<JsonRpcId, PendingClientRequest>();
   private nextServerRequestId = 1;
   private buffer = Buffer.alloc(0);
@@ -1838,10 +1969,11 @@ export class AcpServer {
       // ignore streams without pause/unref
     }
 
-    for (const controller of this.activeControllers.values()) {
-      controller.abort(new Error("ACP server closed"));
+    for (const active of this.activePrompts.values()) {
+      active.controller.abort(new Error("ACP server closed"));
+      settlePromptTurn(active);
     }
-    this.activeControllers.clear();
+    this.activePrompts.clear();
 
     for (const [id, pending] of this.pendingClientRequests.entries()) {
       if (pending.timer !== undefined) clearTimeout(pending.timer);
@@ -2327,6 +2459,58 @@ export class AcpServer {
       return;
     }
 
+    if (method === "session/fork") {
+      const sessionId = Object.hasOwn(params, "sessionId") && typeof params["sessionId"] === "string" ? params["sessionId"] : "";
+      const session = this.findSession(sessionId);
+      if (!session) {
+        if (id !== undefined) {
+          this.sendError(id, ACP_ERROR_CODES.SESSION_NOT_FOUND, `Unknown sessionId: ${sessionId}`);
+        }
+        return;
+      }
+      const fork = createForkedSession(session);
+      this.sessions.set(fork.sessionId, fork);
+      this.persistSession(fork);
+      if (id !== undefined) {
+        this.sendResponse(id, {
+          sessionId: fork.sessionId,
+          forkedFrom: session.sessionId,
+          modes: { currentModeId: fork.mode }
+        });
+      }
+      return;
+    }
+
+    if (method === "session/rewind" || method === "session/checkpoint") {
+      const sessionId = Object.hasOwn(params, "sessionId") && typeof params["sessionId"] === "string" ? params["sessionId"] : "";
+      const session = this.findSession(sessionId);
+      if (!session) {
+        if (id !== undefined) {
+          this.sendError(id, ACP_ERROR_CODES.SESSION_NOT_FOUND, `Unknown sessionId: ${sessionId}`);
+        }
+        return;
+      }
+      const count = parseRewindCount(params["turns"] ?? params["count"]);
+      if (count === undefined) {
+        if (id !== undefined) {
+          this.sendError(id, ACP_ERROR_CODES.INVALID_PARAMS, "session/rewind requires a positive integer 'turns'");
+        }
+        return;
+      }
+      const active = this.activePrompts.get(sessionId);
+      if (active !== undefined) {
+        active.controller.abort(new Error("Rewound by client via session/rewind"));
+        settlePromptTurn(active);
+        this.activePrompts.delete(sessionId);
+      }
+      const result = rewindSession(session, count);
+      this.persistSession(session); // the removed turns leave the stored session too
+      if (id !== undefined) {
+        this.sendResponse(id, { sessionId, ...result });
+      }
+      return;
+    }
+
     if (method === "session/list") {
       const requestedCwd = params["cwd"];
       if (requestedCwd !== undefined && typeof requestedCwd !== "string") {
@@ -2409,9 +2593,10 @@ export class AcpServer {
 
     if (method === "session/cancel") {
       const sessionId = typeof params["sessionId"] === "string" ? params["sessionId"] : "";
-      const active = this.activeControllers.get(sessionId);
+      const active = this.activePrompts.get(sessionId);
       if (active !== undefined) {
-        active.abort(new Error("Cancelled by client via session/cancel"));
+        active.controller.abort(new Error("Cancelled by client via session/cancel"));
+        settlePromptTurn(active);
       }
       if (id !== undefined) {
         this.sendResponse(id, { cancelled: active !== undefined });
@@ -2451,25 +2636,73 @@ export class AcpServer {
         return;
       }
 
+      const userText = extractPromptText(prompt);
+      if (userText.length === 0) {
+        if (id !== undefined) {
+          this.sendError(id, ACP_ERROR_CODES.INVALID_PARAMS, "session/prompt must contain text or an attachment");
+        }
+        return;
+      }
+
+      const promptCommand = parsePromptCommand(userText);
+      if (promptCommand === "fork") {
+        const fork = createForkedSession(session);
+        this.sessions.set(fork.sessionId, fork);
+        this.persistSession(fork);
+        if (id !== undefined) {
+          this.sendResponse(id, {
+            stopReason: "end_turn",
+            sessionId: fork.sessionId,
+            forkedFrom: session.sessionId
+          });
+        }
+        return;
+      }
+      if (promptCommand !== undefined) {
+        if (promptCommand.count < 1) {
+          if (id !== undefined) {
+            this.sendError(id, ACP_ERROR_CODES.INVALID_PARAMS, "session/rewind requires a positive integer turn count");
+          }
+          return;
+        }
+        const active = this.activePrompts.get(sessionId);
+        if (active !== undefined) {
+          active.controller.abort(new Error("Rewound by client via session/rewind"));
+          settlePromptTurn(active);
+          this.activePrompts.delete(sessionId);
+        }
+        const result = rewindSession(session, promptCommand.count);
+        this.persistSession(session); // the removed turns leave the stored session too
+        if (id !== undefined) {
+          this.sendResponse(id, { stopReason: "end_turn", sessionId, ...result });
+        }
+        return;
+      }
+
       // Abort any stale turn for the same session before starting a new turn.
-      const prevController = this.activeControllers.get(sessionId);
-      if (prevController !== undefined) {
-        prevController.abort(new Error("Superseded by newer session/prompt"));
+      const previous = this.activePrompts.get(sessionId);
+      if (previous !== undefined) {
+        previous.controller.abort(new Error("Superseded by newer session/prompt"));
+        settlePromptTurn(previous);
+        this.activePrompts.delete(sessionId);
       }
 
       const controller = new AbortController();
-      this.activeControllers.set(sessionId, controller);
-
-      const userText = extractPromptText(prompt);
-      const userTimestamp = new Date().toISOString();
-      session.history.push({
+      const userTurn: AcpSessionTurn = {
         role: "user",
         text: userText,
         content: promptBlocksToContent(prompt),
-        timestamp: userTimestamp,
-      });
-      session.updatedAt = userTimestamp;
-      const assistantChunks: string[] = [];
+        timestamp: new Date().toISOString(),
+      };
+      session.history.push(userTurn);
+      session.updatedAt = userTurn.timestamp;
+      const active: ActiveAcpPrompt = {
+        session,
+        controller,
+        userTurn,
+        assistantChunks: [],
+      };
+      this.activePrompts.set(sessionId, active);
 
       try {
         const result = await this.backend.runPrompt({
@@ -2478,7 +2711,7 @@ export class AcpServer {
           signal: controller.signal,
           emitUpdate: (update) => {
             if (update.sessionUpdate === "agent_message_chunk") {
-              assistantChunks.push(update.content.text);
+              active.assistantChunks.push(update.content.text);
             }
             this.sendNotification("session/update", {
               sessionId,
@@ -2511,12 +2744,7 @@ export class AcpServer {
           },
         });
 
-        const joined = assistantChunks.join("");
-        if (joined.length > 0) {
-          const assistantTimestamp = new Date().toISOString();
-          session.history.push({ role: "assistant", text: joined, timestamp: assistantTimestamp });
-          session.updatedAt = assistantTimestamp;
-        }
+        settlePromptTurn(active);
 
         if (id !== undefined) {
           this.sendResponse(id, {
@@ -2525,6 +2753,7 @@ export class AcpServer {
           });
         }
       } catch (error: unknown) {
+        settlePromptTurn(active);
         if (controller.signal.aborted) {
           if (id !== undefined) {
             this.sendResponse(id, { stopReason: "cancelled" });
@@ -2537,8 +2766,8 @@ export class AcpServer {
           );
         }
       } finally {
-        if (this.activeControllers.get(sessionId) === controller) {
-          this.activeControllers.delete(sessionId);
+        if (this.activePrompts.get(sessionId) === active) {
+          this.activePrompts.delete(sessionId);
         }
         this.persistSession(session);
       }

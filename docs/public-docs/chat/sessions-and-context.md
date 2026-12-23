@@ -116,29 +116,45 @@ For recall, the chat also copies each turn's question and answer, and a one-line
 
 A session record keeps your messages and replies, including personal data as typed. On save, the session store masks known credential patterns and credential values of at least eight characters from its environment and from every key saved on this machine. Unknown credentials can remain as typed, and an answer can show a short saved key: one of fewer than 12 characters in the full-screen chat, and one of fewer than 16 in line mode or `-p` output. A key is masked as it was saved, and as JSON text or a web address writes it. One written in base64 or in hex, or with its letters in another case, is not masked.
 
-The memory write gate does not screen session records, so a masked-memory notice does not mean a session record was redacted. Project memory and the session record keep a long message whole. When a message over 2,000 characters (a pasted log, say) is recalled, the model gets a note about it: its length, its start, its end and the part that matches the question. Records have no size or age limit and stay unless you delete them: `/delete confirm` empties the current session's stored transcript and erases the local records of its past turns (`/clear` and `/new` do neither), or delete the session's file under `.omega/chat-sessions.v2/records/`.
+The memory write gate does not screen session records, so a masked-memory notice does not mean a session record was redacted. Project memory and the session record keep a long message whole. When a message over 2,000 characters (a pasted log, say) is recalled, the model gets a note about it: its length, its start, its end and the part that matches the question.
 
-If the workspace was upgraded from an earlier Omega, an older copy of its transcripts also stays in `.omega/chat-sessions.json`; delete that file too.
+Saved sessions stay until you remove them: by default, a launch removes none. These commands remove them:
+
+| Command | Removes | Keeps |
+| --- | --- | --- |
+| `/delete confirm` | The current session, its prompts in input history (also what a compaction folded) and the local records of its past turns | The project's memory, which also holds chat turns |
+| Ctrl+D, then Enter, in the picker | The selected session and its prompts in input history | A session open in another running chat; the records of its past turns |
+| `omega sessions rm <session-id> --confirm` | The named session and its prompts in input history; `--user <id>` says whose, when several users have one of that name | A session open in a running chat; the records of its past turns |
+| `/delete --all confirm` | Every session of the project with its prompts and turn records, your memories of the project (its workspace facts, your user facts, the turns of your chats), the original files `/ingest` saved, and copies of remembered facts in the shared brain (`~/.omega/brain`) | Sessions open in another running chat; organisation and agent facts; facts of another user; in a chat with `--user`, memories without an owner |
+| `/sessions prune` | Sessions older than 90 days, then the oldest beyond 100 sessions and beyond 50 MiB in total; it shows them first, and `/sessions prune confirm` removes them | The current, titled (`/title`) and pinned sessions, and those open in another running chat; sessions without a message do not count |
+
+The receipt names what is still on disk, such as saved plans, uploaded files, recorded runs, and turn records that can be another session's; `/delete --all confirm --json` then answers `ok: false`, and so does `/delete confirm --json` when turn records are left. Sessions whose turn records are left are noted in `.omega/deleted-turn-records.json`, and a later `/delete --all confirm` looks for them again. It erases the memories first; if it stops in between, run it again. If it cannot read the sessions or the memory, it deletes nothing. Entries an earlier Omega saved in the input history name no session: the receipt counts those that may be from what was deleted, and lines with the same words that another session typed. If the input history cannot be changed, the receipt says so, and `omega sessions rm` exits 1.
+
+The store saves a folder or session name that looks like a key as a hash. Sessions an earlier Omega saved in such a folder have no hash: you can open them, and `/delete --all confirm` keeps and counts them.
+
+If a session limit removes the saved record of a running chat, the chat saves itself again after its next turn. If a person deletes it from another window, the chat is no longer saved, but later prompts still go to the input history and the recorded runs. It says so in both cases.
+
+To change a pruning limit, set `OMEGA_CHAT_SESSION_MAX_AGE_DAYS`, `OMEGA_CHAT_SESSION_MAX_COUNT` or `OMEGA_CHAT_SESSION_MAX_BYTES`. Each one you set also applies at every chat launch. `0` turns a limit off, also for `/sessions prune`. `/sessions` warns above 40 MiB; `OMEGA_CHAT_SESSION_WARNING_BYTES` changes that.
+
+If the workspace was upgraded from an earlier Omega, an older copy of any record not yet selected for pruning stays in `.omega/chat-sessions.json`.
 
 If you started chat with `--session-store <path>`, the records are beside that file, in the same name with `.v2/records/` in place of `.json` (for `s.json`, `s.v2/records/`), and `<path>` itself holds only the older copy. There is no setting to turn session saving off, and no memory screening on save, in this release.
 
 <details><summary>Source</summary>
 
-The store layout, atomic 0600 writes, quarantine and lock: `packages/cli/src/chat/session-store-v2.ts:1-15`. The self-ignoring `.omega/.gitignore` is written at `packages/cli/src/chat-command.ts:804-805`. Every record and index write is masked by shape and by selected credential values of at least 8 characters from the environment and from every key saved on this machine (the connect store, saved providers, the sign-in file and key files), at `packages/cli/src/chat/session-store-v2.ts:700-771` and `packages/cli/src/connect/known-secret-values.ts:14-77`. `/delete confirm` empties the stored transcript at `packages/cli/src/chat/session-lifecycle-surface.ts:241-245`.
+The store layout, atomic 0600 writes, quarantine, lock, deletion and retention deletion: `packages/cli/src/chat/session-store-v2.ts`. The policy and protected-record rules are in `packages/cli/src/chat/session-retention.ts`; `/sessions prune` is in `packages/cli/src/chat/sessions-surface.ts`. The self-ignoring `.omega/.gitignore` is written at `packages/cli/src/chat-command.ts:795-796`. Every record and index write is masked by shape and by selected credential values of at least 8 characters from the environment and from every key saved on this machine (the connect store, saved providers, the sign-in file and key files), at `packages/cli/src/chat/session-store-v2.ts` and `packages/cli/src/connect/known-secret-values.ts:16-35`. `/delete` wires session deletion at `packages/cli/src/chat/slash-command-composition.ts`.
 
 </details>
 
 ### Input history
 
-The full-screen chat saves the lines you submit to `chat-input-history.jsonl`, with surrounding whitespace trimmed and nothing else changed, secrets included. It does not save an answer to an open slash-command question or `/attach`. It also skips an answer to an MCP bridge offer, a line you send with Ctrl+S while a turn is running, and `/pause` and `/resume` while chat is driving a managed task.
+The full-screen chat saves the lines you submit to `chat-input-history.jsonl`, with surrounding whitespace trimmed. Secret-looking strings are masked before they are written, using Omega's shared secret detector. It does not save an answer to an open slash-command question or `/attach`. It also skips an answer to an MCP bridge offer, a line you send with Ctrl+S while a turn is running, and `/pause` and `/resume` while chat is driving a managed task.
 
-The file is under `OMEGA_HOME` (`~/.omega/chat-input-history.jsonl` by default; with `OMEGA_PROFILE`, in that profile's directory), so ↑ and ⌃R can recall its lines in a later session. It includes prompts, `!` shell lines and slash commands, a paste in full, a draft you clear with Ctrl-C, and a draft still in the composer when you exit, so a key you paste is kept as typed. Nothing masks this file.
+The file is under `OMEGA_HOME` (`~/.omega/chat-input-history.jsonl` by default; with `OMEGA_PROFILE`, in that profile's directory), so ↑ and ⌃R can recall its lines in a later session. It includes prompts, `!` shell lines and slash commands, a paste in full, a draft you clear with Ctrl-C, and a draft still in the composer when you exit. While reverse-searching, Ctrl-D removes the selected entry; `/history prompts` lists entries, `/history prompts --delete <number>` removes one (newest first), and `/history prompts --clear` removes all entries.
 
-Each open chat trims the file once its own running count passes 1,064 lines or 4 MiB. A trim keeps the newest entries that fit within both 1,000 entries and 4 MiB. With several chats open at once, the file can grow past these limits before one of them trims it.
+Each open chat trims the file to the newest 1,000 entries and 4 MiB. Configure retention in `~/.omega/config.json` under `chat.inputHistory`: `{ "retention": { "days": 30 } }` keeps recent days, `{ "retention": { "count": 200 } }` keeps a count, and `{ "retention": "off" }` disables and clears prompt history. `maskSecrets: false` can opt out of masking when needed. The file replacements are atomic, so clearing from one chat does not resurrect an older snapshot from another chat.
 
-An entry over 64 KiB is not stored, a line repeated right after itself is stored once, and nothing removes an entry by age. The file is created readable only by you (`0600`). To clear it, delete the file while no full-screen chat is running; `/clear`, `/new` and `/delete confirm` do not touch it.
-
-There is no setting to turn it off in this release. Line mode writes no history file. Within one run, the arrow keys recall up to 1,000 earlier lines, also those of a resumed session.
+An entry over 64 KiB is not stored, and a line repeated right after itself is stored once. The file is created readable only by you (`0600`). `/clear` and `/new` do not touch it. Deleting a session removes its submitted prompts from this file; other sessions keep theirs, also one of the same name. Line mode writes no history file. Within one run, the arrow keys recall entries allowed by the retention policy, also those of a resumed session.
 
 <details><summary>Source</summary>
 

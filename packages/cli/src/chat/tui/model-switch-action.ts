@@ -15,17 +15,19 @@ import type {
 } from "./types.js";
 
 /**
- * W1-06 — a successful live switch also persists the choice to the project chat config (the same
- * writer the onboarding wizard was built around), so the NEXT launch starts on it. `savedForProject`
- * is set only when that write actually landed — the "(saved for this project)" receipt must be true.
+ * A model switch can be temporary for this TUI session or saved as the next project default.
+ * `savedForProject` remains for the existing receipt contract; `scope` makes the choice explicit.
  */
 export type TuiModelSwitchOutcome = TuiModelSwitchResult & {
   readonly savedForProject?: boolean;
+  readonly scope?: "session" | "project";
 };
 
 export interface TuiModelSwitchPersistOptions {
   /** Absent (e.g. bare test mounts) → the switch stays session-only and nothing claims durability. */
   readonly workspaceRoot?: string;
+  /** Skip the project write for an explicit `/model … --session` or picker session-only choice. */
+  readonly sessionOnly?: boolean;
   /** Injectable for tests; defaults to the real project-config writer {@link setProjectChatModelChoice}. */
   readonly persistModelChoice?: (workspaceRoot: string, backend: string, model: string) => void;
 }
@@ -54,6 +56,19 @@ export type TuiModelSwitchAction =
 export function typedModelName(query: string | undefined, modelId: string | undefined): string | undefined {
   const typed = query?.trim().split(/\s+/).pop();
   return modelId !== undefined && typed !== undefined && typed.length > 0 && typed !== modelId ? typed : undefined;
+}
+
+export interface TuiModelPickerQuery {
+  readonly target?: string;
+  readonly sessionOnly: boolean;
+}
+
+/** Parse the TUI-only persistence flag without making it part of a model id. */
+export function parseTuiModelPickerQuery(query: string | undefined): TuiModelPickerQuery {
+  const words = query?.trim().split(/\s+/u).filter(Boolean) ?? [];
+  const sessionOnly = words.includes("--session");
+  const target = words.filter((word) => word !== "--session").join(" ").trim();
+  return { sessionOnly, ...(target.length > 0 ? { target } : {}) };
 }
 
 /**
@@ -190,18 +205,26 @@ function persistSwitchOutcome(
   persist: TuiModelSwitchPersistOptions,
   named: boolean,
 ): TuiModelSwitchOutcome {
-  if (!result.ok || persist.workspaceRoot === undefined) {
+  if (!result.ok) {
     return result;
+  }
+  if (persist.sessionOnly === true || persist.workspaceRoot === undefined) {
+    return { ...result, scope: "session" };
   }
   try {
     if (persist.persistModelChoice !== undefined) persist.persistModelChoice(persist.workspaceRoot, result.vendor, result.model);
     else setProjectChatModelChoice(persist.workspaceRoot, result.vendor, result.model, named);
-    return { ...result, savedForProject: true };
+    return { ...result, savedForProject: true, scope: "project" };
   } catch {
-    // Fail-soft: the live switch already succeeded; only durability was lost — so no "(saved)" claim.
-    return result;
+    // Fail-soft: the live switch already succeeded; the project default was not changed.
+    return { ...result, scope: "session" };
   }
 }
+
+const savedWhere = (result: TuiModelSwitchOutcome & { readonly ok: true }): string =>
+  result.savedForProject === true
+    ? " (saved for this project)"
+    : result.scope === "session" ? " (session only; project default unchanged)" : "";
 
 /**
  * The line a finished switch prints, with the model as {@link modelWithProvider} and the status line write it. When the
@@ -214,7 +237,7 @@ export function modelSwitchedLine(
   const { vendor, model } = result;
   const shown = modelWithProvider(model, vendor);
   const moved = vendor !== from && vendor !== "echo" && shown === model && !model.startsWith(`${vendor}/`);
-  return `✓ model → ${moved ? `${vendor}/${model}` : shown}${result.savedForProject === true ? " (saved for this project)" : ""}`;
+  return `✓ model → ${moved ? `${vendor}/${model}` : shown}${savedWhere(result)}`;
 }
 // Imported last (imports are hoisted) so the line numbers above stay put.
 import { modelWithProvider } from "../session-model-label.js";

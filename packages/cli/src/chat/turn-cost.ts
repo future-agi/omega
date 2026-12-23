@@ -36,6 +36,7 @@ import { createUsageCountingProvider } from "../society/usage-counter.js";
 import { callsOfUsage, ModelCallAccount, type ModelCallRecord, type ModelCallTerms } from "./model-call-account.js";
 import { routeBilling } from "../providers/resolve-selection.js";
 import { gatewayTurnCost } from "./gateway-billed-cost.js"; import { ownCallPrice, ownPriceTargets } from "./own-model-price.js";
+import type { ChatRequestMetric } from "./request-metrics.js";
 import type { ChatRequestLedgerRow } from "./request-ledger.js";
 
 /** Why a turn on a subscription login (ChatGPT account, Claude subscription) has no USD figure. */
@@ -426,6 +427,8 @@ export interface ChatSessionCost {
   unpricedTurns?: number;
   /** Why those turns had none, each reason once, in the order first seen. */
   unpricedReasons?: string[];
+  /** Bounded per-request timing and throughput rows shown by `/stats`. */
+  requestMetrics?: ChatRequestMetric[];
   /** Request-level accounting; absent only for sessions created before this ledger shipped. */
   usage?: ChatSessionUsageBreakdown | undefined;
   /** Physical requests from the most recently settled turn, for `/cost --json`. */

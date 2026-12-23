@@ -11536,7 +11536,7 @@ describe("chatCommand (X7 /init + command palette)", () => {
     expect(text).toContain("Forked 1 turn");
     // OMEGA-QA-045 — the receipt names the record and the message count it removed, instead of the
     // bare "Session transcript cleared" that could not be checked.
-    expect(text).toContain("Deleted the stored transcript of session");
+    expect(text).toContain("Deleted session child-session");
     expect(text).toContain("removed from the durable record");
     expect(text).toContain("/history is now empty for this session");
     expect(text).toContain("↺ switched to session x-session-controls — new turns save there.");
@@ -13948,7 +13948,7 @@ describe("chatCommand (X18 /sessions — resumable session picker)", () => {
     expect(parsed.sessions.some((s) => s.id === "json-sess" && s.current)).toBe(true);
     expect(parsed.next.resume).toBe("omega chat --session <id>");
     expect(parsed.next.handoff).toBe("/handoff --json");
-    expect(text).toContain("Command not run: /sessions only accepts --json, --all and live.");
+    expect(text).toContain("Command not run: /sessions only accepts --json, --all, live and prune [confirm].");
     expect(text).toContain("Extra arguments: now");
     const errorLine = text.split("\n").find((item) => item.startsWith("{\"commandError\":"));
     expect(errorLine, "a /sessions invalid-args JSON line was emitted").toBeDefined();
@@ -13959,8 +13959,8 @@ describe("chatCommand (X18 /sessions — resumable session picker)", () => {
         token: "/sessions",
         reason: "unexpected-arguments",
         args: "now --json",
-        valid: ["--json", "--all", "live"],
-        examples: ["/sessions --json", "/sessions --all", "/sessions live"]
+        valid: ["--json", "--all", "live", "prune", "confirm", "--dry-run"],
+        examples: ["/sessions --json", "/sessions --all", "/sessions prune"]
       })
     });
     expect(provider.lastUserInput).toBe("");

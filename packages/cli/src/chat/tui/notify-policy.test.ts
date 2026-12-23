@@ -4,12 +4,47 @@ import {
   NOTIFY_EVENT_KINDS,
   NOTIFY_PREVIEW_CHARS,
   decideTurnNotification,
+  maskNotifyEvent,
   notifyEventEnabled,
-  turnFailureHeadline
+  turnFailureHeadline,
+  type TuiNotifyEvent
 } from "./notify-policy.js";
 import { decorateTurnError } from "../auth-error-hint.js";
 import { formatTuiTurnError } from "./turn-error-copy.js";
 import { formatTuiTurnFailure, HostRejectedAnswerError } from "./turn-failure-disposition.js";
+
+describe("notification text is masked before it leaves the chat", () => {
+  const value = "sk-live-FAKE" + "0123456789abcdefABCDEF0123";
+  const turn = { elapsedMs: LONG_TURN_NOTIFY_MS, toolCalls: 1 };
+  const events: readonly TuiNotifyEvent[] = [
+    { kind: "approval", command: `echo (echo_echo) text="${value}"` },
+    { kind: "turn-complete", ...turn, replyPreview: `the value is ${value}` },
+    { kind: "turn-failed", ...turn, headline: `refused ${value}` },
+    { kind: "lane-settled", laneId: "bg-1", status: "done", task: `use ${value} here` },
+    { kind: "schedule-fired", taskId: "s1", prompt: `call with ${value}` },
+  ];
+
+  it.each(events)("$kind: message and event text show no value", (event) => {
+    const decision = decideTurnNotification(event)!;
+    expect(decision.message).toContain("[redacted");
+    expect(decision.message).not.toContain("FAKE");
+    expect(JSON.stringify(maskNotifyEvent(event))).not.toContain("FAKE");
+  });
+
+  it("masks before cutting, so a cut never leaves the start of a value", () => {
+    const pad = "x ".repeat(NOTIFY_PREVIEW_CHARS / 2 - 8);
+    const out = decideTurnNotification({ kind: "turn-complete", ...turn, replyPreview: `${pad}${value}` });
+    expect(out?.message).not.toMatch(/sk-|FAKE/);
+  });
+
+  it("masks what the approval card masks, and keeps ordinary commands, paths and commit ids", () => {
+    const shown = (command: string): string => decideTurnNotification({ kind: "approval", command })!.message;
+    expect(shown("deploy --password hunter2")).not.toContain("hunter2");
+    expect(shown("psql postgres://u:hunter2@db.example/x")).not.toContain("hunter2");
+    const plain = "git show 357c5bf29d9b4eac44d0052a59f08c981f4687b8 -- packages/cli/src/App2.tsx";
+    expect(shown(plain)).toBe(`Omega needs approval: ${plain}`);
+  });
+});
 
 describe("decideTurnNotification (W1-04)", () => {
   it("stays silent for a quick, tool-less turn (the user never left)", () => {

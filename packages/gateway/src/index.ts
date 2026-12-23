@@ -102,12 +102,14 @@ export {
   buildSendMessageRequest,
   pollTelegramOnce,
   TELEGRAM_ALLOWED_UPDATES,
+  TELEGRAM_POLL_DEADLINE_MARGIN_MS,
   createTelegramAdapter,
   createTelegramPoller,
   type TelegramUpdate,
   type TelegramAdapterOptions,
   type TelegramPoller,
   type TelegramPollerOptions,
+  type TelegramPollerHealth,
   type TelegramPollerStatus
 } from "./adapters/telegram.js";
 export {

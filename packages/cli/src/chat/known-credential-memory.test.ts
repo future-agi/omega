@@ -4,6 +4,7 @@ import path from "node:path";
 import * as ts from "typescript";
 import {
   FileMemoryStore,
+  InMemoryMemoryStore,
   InMemoryTraceSink,
   persistAutomaticConversationMemoryRecord,
   type MemoryStore
@@ -11,7 +12,8 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { hasFlag } from "./utils.js";
 import { rememberVerifiedUserFact } from "./memory-operator.js";
-import { createChatMemoryTools } from "./memory-tools.js";
+import { createChatMemoryTools, withIncognitoMemoryWrites } from "./memory-tools.js";
+import { createRoutedChatMemoryStore } from "./routed-memory-store.js";
 
 const credentials = vi.hoisted(() => ({ values: [] as string[] }));
 vi.mock("../connect/known-secret-values.js", async (importOriginal) => {
@@ -47,8 +49,7 @@ async function composedStore(surface: "line" | "tui", readNamedMemory: boolean, 
   function visit(node: ts.Node): void {
     if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.name.text === name &&
         node.initializer !== undefined &&
-        (node.initializer.getText(source).includes("createChatMemoryStore(") ||
-          node.initializer.getText(source).includes("new FileMemoryStore("))) {
+        /createChatMemoryStore\(|createRoutedChatMemoryStore\(|new FileMemoryStore\(/u.test(node.initializer.getText(source))) {
       matches.push(node.initializer);
     }
     ts.forEachChild(node, visit);
@@ -58,7 +59,9 @@ async function composedStore(surface: "line" | "tui", readNamedMemory: boolean, 
   const io = { env: {} };
   const args = namedMemory ? ["--memory-store", path.join(directory, "chat-memory.json")] : [];
   const bindings: Record<string, unknown> = {
-    FileMemoryStore, io, args, workspaceRoot: directory, readNamedMemory, namedMemory, hasFlag,
+    FileMemoryStore, InMemoryMemoryStore, createRoutedChatMemoryStore, withIncognitoMemoryWrites,
+    incognito: false, config: {}, rt: { config: {} }, handlers: undefined, createIdentifierSuffix: () => "fixture",
+    io, args, workspaceRoot: directory, readNamedMemory, namedMemory, hasFlag,
     options: { io, args, workspaceRoot: directory },
     resolveMemoryStorePath: () => path.join(directory, "chat-memory.json"),
     resolvedChatMemoryPath: path.join(directory, "chat-memory.json"),

@@ -114,10 +114,10 @@ A run with a memory policy does two things with the store
 
 <details><summary>Source</summary>
 
-- `packages/core/src/runtime.ts:9793-9806`
+- `packages/core/src/runtime.ts:9848-9861`
 - `packages/core/src/contexts.ts:242-254`
-- `packages/core/src/runtime.ts:9827-9842`
-- `packages/core/src/runtime.ts:9768`
+- `packages/core/src/runtime.ts:9882-9897`
+- `packages/core/src/runtime.ts:9823`
 
 </details>
 

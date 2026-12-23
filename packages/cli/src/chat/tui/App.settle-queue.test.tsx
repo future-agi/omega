@@ -9,6 +9,8 @@
  *     behind the user's back.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { InMemoryDurableRunStore, type JsonObject } from "@omega/core";
+import { CHAT_TUI_TURN_QUEUE_METADATA_KEY } from "../session-controls.js";
 import { ChatApp } from "./App.js";
 import { createTrackedInkRenderer } from "./ink-test-renderer.test-helper.js";
 import { createTuiTurnQueue, type TuiTurnQueue } from "./turn-queue.js";
@@ -136,6 +138,62 @@ describe("settle lane — startup ready frame drains what was typed while starti
     expect(submitted).toEqual([]);
     expect(turnQueue.size()).toBe(1);
   });
+});
+
+describe("settle lane — App + REAL controller: a message sent while the chat starts", () => {
+  const savedQueue = (text: string) => {
+    const queue = createTuiTurnQueue();
+    queue.add(text);
+    return JSON.parse(JSON.stringify(queue.persistedState())) as JsonObject;
+  };
+  const reached = (provider: { readonly requests: Parameters<typeof lastUserText>[0][] }, text: string): boolean =>
+    provider.requests.some((request) => lastUserText(request) === text);
+
+  it("reaches the model, whether it was typed before the chat opened or into its message box", async () => {
+    for (const how of ["before the chat opened", "into the message box"]) {
+      const { controller, provider } = await createPressureController({ autoFold: false });
+      const text = `typed ${how}`;
+      const view = render(
+        <ChatApp
+          controller={controller}
+          initialStatus={{ ...STATUS, busy: true, statusLabel: "starting" }}
+          columns={120}
+          {...(how === "before the chat opened" ? { initialSubmits: [{ text }] } : {})}
+        />,
+      );
+      const queue = (controller as unknown as { turnQueue: TuiTurnQueue }).turnQueue;
+      if (how === "into the message box") {
+        view.stdin.write(text);
+        view.stdin.write("\r");
+      }
+      await vi.waitFor(() => expect(queue.size(), how).toBe(1), { interval: 5 }); // the chat still starts
+      await vi.waitFor(() => expect(reached(provider, text), view.lastFrame()).toBe(true), { timeout: 30_000 });
+      expect(queue.size()).toBe(0);
+      expect(view.frames.join("\n")).toContain(text);
+    }
+  }, 90_000);
+
+  it("reaches the model in a resumed session too, and the prompts saved with that session stay held", async () => {
+    const store = new InMemoryDurableRunStore();
+    const args = ["--session", "saved-session"];
+    const first = await createPressureController({ autoFold: false, store, args });
+    await first.controller.start(collector().handlers);
+    const [record] = await store.list();
+    await store.update(record!.id, { metadata: { [CHAT_TUI_TURN_QUEUE_METADATA_KEY]: savedQueue("saved last time") } });
+    await first.controller.shutdown?.();
+
+    const { controller, provider } = await createPressureController({
+      autoFold: false,
+      store,
+      args,
+      workspaceRoot: first.workspaceRoot,
+    });
+    render(<ChatApp controller={controller} initialStatus={STATUS} columns={120} initialSubmits={[{ text: "typed early" }]} />);
+    await vi.waitFor(() => expect(reached(provider, "typed early")).toBe(true), { timeout: 30_000 });
+    const queue = (controller as unknown as { turnQueue: TuiTurnQueue }).turnQueue;
+    expect(queue.snapshot().items.map((item) => item.input)).toEqual(["saved last time"]);
+    expect(reached(provider, "saved last time")).toBe(false);
+  }, 90_000);
 });
 
 describe("settle lane — prompts restored from an earlier session stay held", () => {

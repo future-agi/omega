@@ -6548,7 +6548,7 @@ function fixtureInput(input: {
     chatVendor: undefined,
     app: {
       runtime: {
-        providers: { register: () => undefined },
+        providers: { has: () => false, register: () => undefined },
         run: async (_spec: unknown, runInput: { input: string }) => {
           input.onRuntimeRun?.(runInput.input);
           return { id: "run-fixture", content: input.runtimeOutput ?? "model output" };
@@ -6787,7 +6787,7 @@ describe("slash commands honour the dispatching command's stop signal (Esc / Ctr
   ): ChatSlashCompositionInput {
     return {
       ...base,
-      app: { runtime: { providers: { register: () => undefined }, run: async (_spec: unknown, runInput: RunInputSeen) => run(runInput) } },
+      app: { runtime: { providers: { has: () => false, register: () => undefined }, run: async (_spec: unknown, runInput: RunInputSeen) => run(runInput) } },
       ...(getSignal !== undefined ? { getSignal } : {}),
     } as unknown as ChatSlashCompositionInput;
   }
@@ -7173,7 +7173,7 @@ describe("chat /compact helper requests carry no known credential (manual and au
     const out = capture();
     const histories: (readonly Message[] | undefined)[] = [];
     const input = leakyInput(out, {
-      app: { runtime: { providers: { register: () => undefined }, run: async (_spec: unknown, runInput: { history?: readonly Message[] }) => {
+      app: { runtime: { providers: { has: () => false, register: () => undefined }, run: async (_spec: unknown, runInput: { history?: readonly Message[] }) => {
         histories.push(runInput.history);
         return { id: "run-summary", content: "SUMMARY-TEXT" };
       } } }
@@ -7191,7 +7191,7 @@ describe("chat /compact helper requests carry no known credential (manual and au
     const requests: ModelRequest[] = [];
     const helper = { id: "fixture-provider", supports: ["text"], async generate(request: ModelRequest) { requests.push(request); return { content: "SUMMARY-TEXT" }; } };
     const input = leakyInput(out, {
-      app: { runtime: { providers: { register: () => undefined, get: () => helper }, run: async () => { throw new Error("automatic folds dispatch the helper directly"); } } }
+      app: { runtime: { providers: { has: () => false, register: () => undefined, get: () => helper }, run: async () => { throw new Error("automatic folds dispatch the helper directly"); } } }
     });
     const runtime = createChatSlashComposition(input);
     await expect(runtime.registry.dispatch("/compact --keep 1", { ...runtime.context, autoCompactionSignal: new AbortController().signal })).resolves.toBe(true);
@@ -7215,7 +7215,7 @@ describe("chat automatic fold helper spend reaches /cost and the session budget"
     const spend = createChatSessionSpend({ cost: base.sessionCost, getModel: () => "fixture-provider", tokenBudget: 1000 });
     const helper = { id: "fixture-provider", supports: ["text"], async generate() { return { content: "SUMMARY-TEXT", usage }; } };
     const input = { ...base, getSessionSpend: () => spend,
-      app: { runtime: { providers: { register: () => undefined, get: () => helper }, run, trace: { record: async () => undefined } } } } as unknown as ChatSlashCompositionInput;
+      app: { runtime: { providers: { has: () => false, register: () => undefined, get: () => helper }, run, trace: { record: async () => undefined } } } } as unknown as ChatSlashCompositionInput;
     return { input, spend, cost: base.sessionCost };
   }
 
@@ -7309,7 +7309,7 @@ describe("/btw in the chat composition", () => {
       ],
       getSessionSpend: () => spend,
       sessionStore: { ...base.sessionStore, save: async (record: unknown) => { saves.push(record); } },
-      app: { runtime: { providers: { register: () => undefined }, run } }
+      app: { runtime: { providers: { has: () => false, register: () => undefined }, run } }
     } as unknown as ChatSlashCompositionInput;
     const historyBefore = structuredClone(input.history);
     const runtime = createChatSlashComposition(input);

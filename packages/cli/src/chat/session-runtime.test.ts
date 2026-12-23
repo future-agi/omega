@@ -7,7 +7,11 @@ import {
   type AgentSpec,
   type JsonObject
 } from "@omega/core";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { ChatSessionStoreV2 } from "./session-store-v2.js";
 import {
   CHAT_RSI_AGENT_SPEC_METADATA_KEY
 } from "./rsi-session.js";
@@ -90,6 +94,49 @@ describe("chat session runtime", () => {
       chatSessionId: "s1",
       projectId: "p1"
     });
+  });
+
+  it("keeps an incognito session entirely out of the injected durable store", async () => {
+    const durableStore = new InMemoryDurableRunStore();
+    const runtime = await createChatSessionRuntime({
+      args: ["--session", "private-session", "--project", "project"],
+      workspaceRoot: "/work/project",
+      io: { sessionStore: durableStore },
+      agent,
+      rsiEnabled: false,
+      incognito: true
+    });
+
+    expect(runtime.history).toEqual([]);
+    expect(runtime.sessionRecord.id).not.toBe("");
+    expect(await durableStore.list()).toEqual([]);
+    expect(await runtime.sessionStore.list()).toHaveLength(1);
+  });
+
+  it("writes nothing more to the saved record once a running chat turns incognito", async () => {
+    const root = mkdtempSync(path.join(tmpdir(), "omega-turns-incognito-"));
+    try {
+      let incognito = false;
+      const runtime = await createChatSessionRuntime({
+        args: ["--session", "s1", "--project", "p1"],
+        workspaceRoot: root,
+        io: { sessionStore: new ChatSessionStoreV2(path.join(root, "chat-sessions.json")) },
+        agent,
+        rsiEnabled: false,
+        isIncognito: () => incognito
+      });
+      const id = runtime.sessionRecord.id;
+      const history = [{ role: "user" as const, content: "the saved question" }, { role: "assistant" as const, content: "ok" }];
+      expect(await persistTranscriptToRecord(runtime.sessionStore, id, history)).toEqual({ saved: true });
+      incognito = true;
+      history.push({ role: "user", content: "the private question" }, { role: "assistant", content: "ok" });
+      expect((await persistTranscriptToRecord(runtime.sessionStore, id, history)).saved).toBe(false);
+      const saved = JSON.stringify(await runtime.sessionStore.get(id));
+      expect(saved).toContain("the saved question");
+      expect(saved).not.toContain("the private question");
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 
   it("restores valid cumulative usage and saves transcript plus usage in one checkpoint", async () => {
