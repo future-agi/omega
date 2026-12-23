@@ -538,7 +538,8 @@ interface VerifiedReceiptFile {
  * `omega memory erase --verify-receipts [--receipt-dir <dir>] [--store <path>]`: every `*.json` receipt in the folder is re-checked
  * against the store as it reads at the call, with the memory package's recheckMemoryDeletionReceipt (the id is absent, and no live
  * record or operation-log entry holds the receipt's keyed digest). One line per receipt that fails, then `N receipts re-checked: M
- * verified`; exit 0 when every receipt verifies, 3 otherwise. Value-free: ids and counts. Nothing is erased or written.
+ * verified`; exit 0 when every receipt verifies, 3 otherwise. Another person's own copy of the text does not count, as in the erase
+ * itself (the receipt's `ownerMark`); for a receipt of an earlier release, which has no mark, it does. Value-free: ids and counts. Nothing is erased or written.
  * The receipt of a chat session is checked against `--session-store` instead (chat-session-receipt.ts).
  */
 async function memoryEraseVerifyReceipts(io: MemoryEraseIo, json: boolean, values: ReadonlyArray<readonly [string, string]>, switches: ReadonlySet<string>, last: (...flags: string[]) => string | undefined): Promise<number> {
@@ -564,13 +565,13 @@ async function memoryEraseVerifyReceipts(io: MemoryEraseIo, json: boolean, value
     return refuse(io, json, memoryEraseRefusal("MEMORY_ERASE_STORE", `The store ${shown(path.basename(storePath))} does not exist or cannot be read, so no receipt can be re-checked against it.`, "Pass --store with the store the receipts were written from."), 1);
   }
   let store: FileMemoryStore | undefined;
-  const checked: VerifiedReceiptFile[] = [];
+  const checked: VerifiedReceiptFile[] = [], erasedIds = names.map((name) => name.slice(0, -".json".length)); // a record made from any of them counts as a copy
   for (const file of names) {
     const chat = chats.get(file);
     if (chat !== undefined) { checked.push({ file, chat }); continue; }
     const receipt = await readReceiptFile(path.join(receiptDir, file));
     const idOnly = receipt?.recordId !== undefined && receipt.found === false && receipt.contentSha256 === undefined;
-    checked.push(receipt === undefined ? { file } : { file, result: await recheckMemoryDeletionReceipt((store ??= openMemoryFile(storePath)), receipt), ...(idOnly ? { idOnly } : {}) });
+    checked.push(receipt === undefined ? { file } : { file, result: await recheckMemoryDeletionReceipt((store ??= openMemoryFile(storePath)), { ...receipt, erasedIds }), ...(idOnly ? { idOnly } : {}) });
   }
   const isVerified = (entry: VerifiedReceiptFile): boolean => (entry.chat ?? entry.result)?.verified === true, failed = checked.filter((entry) => !isVerified(entry));
   const verified = checked.length - failed.length, stores = [...(chats.size < names.length ? [storePath] : []), ...(chats.size > 0 ? [sessionStorePath] : [])].map((file) => shown(path.basename(file))).join(" and ");
@@ -588,7 +589,7 @@ async function memoryEraseVerifyReceipts(io: MemoryEraseIo, json: boolean, value
 }
 
 /** The receipt fields the re-check reads, from a JSON file `omega memory erase` wrote, or `undefined` when it is not one. */
-async function readReceiptFile(file: string): Promise<{ readonly recordId?: string; readonly blockId?: string; readonly found?: boolean; readonly contentSha256?: string; readonly verified?: boolean; readonly textCause?: true } | undefined> {
+async function readReceiptFile(file: string): Promise<{ readonly recordId?: string; readonly blockId?: string; readonly found?: boolean; readonly contentSha256?: string; readonly ownerMark?: unknown; readonly verified?: boolean; readonly textCause?: true } | undefined> {
   let parsed: unknown;
   try {
     parsed = JSON.parse(await readFile(file, "utf8"));
@@ -601,7 +602,7 @@ async function readReceiptFile(file: string): Promise<{ readonly recordId?: stri
   if (own("protocol") !== "omega-memory-deletion/v0") return undefined;
   const recordId = own("recordId"), blockId = own("blockId"), found = own("found"), contentSha256 = own("contentSha256"), verified = own("verified") === true;
   if (typeof recordId === "string" && recordId !== "") {
-    return { recordId, verified, ...(typeof found === "boolean" ? { found } : {}), ...(typeof contentSha256 === "string" ? { contentSha256 } : {}), ...(found !== false && (own("auditContentResidual") === true || typeof own("auditVerificationReason") === "string") ? { textCause: true } : {}) };
+    return { recordId, verified, ...(typeof found === "boolean" ? { found } : {}), ...(typeof contentSha256 === "string" ? { contentSha256 } : {}), ownerMark: own("ownerMark"), ...(found !== false && (own("auditContentResidual") === true || typeof own("auditVerificationReason") === "string") ? { textCause: true } : {}) };
   }
   return typeof blockId === "string" && blockId !== "" ? { blockId, verified } : undefined;
 }
