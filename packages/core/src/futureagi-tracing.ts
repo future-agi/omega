@@ -523,10 +523,10 @@ class RunTimelines {
 
   /**
    * Keeps the start of each workflow, or other run with no `run.started`, that `sent` carries before the run ended (a
-   * flush), for the newest 1,000 runs. An agent run's root span sent open is not sent again.
+   * flush, or a pause), for the newest 1,000 runs. An agent run's root span sent open is not sent again.
    */
   keepUnended(sent: readonly TraceEvent[]): TraceEvent[] {
-    const starts = openOtherRunStarts(sent);
+    const starts = openOtherRunStarts(sent, true);
     for (const start of starts) {
       const key = runKey(start);
       this.starts.set(key, [...(this.starts.get(key) ?? []), start]);

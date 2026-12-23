@@ -48,7 +48,7 @@ import { toOtelSpans } from "./otel-export.js";
 import { encodeOtlpProtobuf } from "./otel-protobuf.js";
 import type { OtlpKeyValue, OtlpSpan } from "./otel-export.js";
 import type { TraceEvent, TraceSink } from "./types.js";
-import { endsWorkflow, openOtherRunStarts, updateOpenCalls } from "./trace-call-lifecycle.js";
+import { endsWorkflow, openOtherRunStarts, otherRunOperation, updateOpenCalls } from "./trace-call-lifecycle.js";
 import { continuationBatch, continuationSpan, forgetContinuations } from "./otel-egress-continuation.js";
 import { genAiContentBySpan, genAiEvaluationEventsBySpan } from "./otel-genai-content.js";
 import { registerTraceEventDetailConsumer, releaseTraceEventDetail } from "./trace-detail.js";
@@ -621,7 +621,7 @@ export class OtelEgressSink implements TraceSink {
     let decision = this.samplingDecisions.get(event.traceId);
     if (decision === undefined) {
       const sampled = traceIsSampled(event.traceId, this.sampleRatio);
-      if (event.kind !== "run.started" && event.kind !== "workflow.started") return undefined;
+      if (event.kind !== "run.started" && otherRunOperation(event) === undefined) return undefined;
       const parent = Object.hasOwn(event.data, "traceParent") ? event.data.traceParent : undefined;
       decision = {
         sampled: parent !== null && typeof parent === "object" && !Array.isArray(parent) &&
@@ -902,7 +902,7 @@ export class OtelEgressSink implements TraceSink {
    */
   private encodeOtlp(batch: readonly TraceEvent[]): OtelTransportRequest[] {
     const continued = continuationBatch(this, batch, { bound: this.maxQueue, now: this.now(), maxAgeMs: 4 * this.maxTraceAgeMs });
-    const spans = toOtelSpans(continued.events).map((span) => continuationSpan(span, continued));
+    const spans = toOtelSpans(continued.events).filter((span) => !continued.carried.has(span.spanId)).map((span) => continuationSpan(span, continued));
     if (spans.length === 0) return [];
     const content = this.releaseDetail ? genAiContentBySpan(continued.events) : undefined;
     const evaluations = genAiEvaluationEventsBySpan(batch, this.releaseDetail !== undefined);

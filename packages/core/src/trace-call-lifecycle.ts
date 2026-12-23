@@ -163,21 +163,54 @@ export function updateOpenCalls(openCalls: TraceEvent[], event: TraceEvent, even
 
 /**
  * The runs that have no `run.started`: what the top span of each is called, by the event that starts it. An eval suite
- * is not among them: the span mapping gives it its own root.
+ * is not among them: the span mapping gives it its own root. A run that only waits in a queue has not started.
  */
 export function otherRunOperation(event: TraceEvent): string | undefined {
   switch (event.kind) {
     case "workflow.started": return "invoke_workflow";
+    case "simulation.started": return "simulation";
+    case "optimization.started":
+    case "optimization.generate.started": return "optimization";
+    case "run.queued":
+    case "run.dispatching": return "durable_run";
+    // An agent run records `run.resumed` too, inside the run its `run.started` opened.
+    case "run.resumed": return own(event, "previousStatus") === undefined ? undefined : "durable_run";
+    // A society that records its phases, and a command subagent with no parent run, are runs of their own.
+    case "agent.society.decision": return societyPhase(event, "started") && event.runId === event.traceId ? "society" : undefined;
+    case "subagent.started": return own(event, "subagentRunId") === event.runId ? "subagent" : undefined;
+    case "subagent.refused": return own(event, "sessionId") === event.runId ? "subagent" : undefined;
     default: return undefined;
   }
+}
+
+/** Whether `event` is that boundary of a society's outermost phase: the whole task, or its execution. */
+function societyPhase(event: TraceEvent, boundary: "started" | "finished"): boolean {
+  const phase = own(event, "phase");
+  return own(event, "type") === "society.phase" && own(event, "boundary") === boundary && (phase === "task" || phase === "execution");
 }
 
 /** How `event` leaves its run: ended with a span status, `paused`, or `undefined` while the run goes on. */
 function otherRunEnd(event: TraceEvent): "OK" | "ERROR" | "UNSET" | "paused" | undefined {
   switch (event.kind) {
-    case "workflow.finished": return "OK";
+    case "workflow.finished":
+    case "simulation.finished":
+    case "optimization.finished":
+    case "optimization.generate.finished":
+    case "run.finished": return "OK";
     case "workflow.failed": return own(event, "stopReason") === "cancelled" ? "UNSET" : "ERROR";
-    case "workflow.waiting": return "paused";
+    case "run.failed": return "ERROR";
+    case "run.cancelled": return "UNSET";
+    case "workflow.waiting":
+    case "run.paused": return "paused";
+    case "agent.society.decision":
+      if (!societyPhase(event, "finished")) return undefined;
+      return own(event, "outcome") === "success" ? "OK" : own(event, "outcome") === "abort" ? "UNSET" : "ERROR";
+    // A subagent under a parent run records these in that run, which they do not end.
+    case "subagent.refused": return own(event, "sessionId") === event.runId ? "ERROR" : undefined;
+    case "subagent.finished": return own(event, "id") === event.runId ? "OK" : undefined;
+    case "subagent.failed":
+    case "subagent.timed_out": return own(event, "id") === event.runId ? "ERROR" : undefined;
+    case "subagent.cancelled": return own(event, "id") === event.runId ? "UNSET" : undefined;
     default: return undefined;
   }
 }
@@ -191,7 +224,7 @@ export function endsWorkflow(event: TraceEvent): boolean {
 export interface OtherRunState {
   readonly start: TraceEvent;
   readonly operation: string;
-  /** Absent while the run goes on. */
+  /** Absent while the run goes on; a run picked up again after it paused or failed goes on. */
   readonly end?: { readonly event: TraceEvent; readonly status: "OK" | "ERROR" | "UNSET" } | { readonly event: TraceEvent; readonly status: "paused" };
 }
 
@@ -200,25 +233,29 @@ export function startsRun(event: TraceEvent): boolean {
   return event.kind === "run.started" || otherRunOperation(event) !== undefined;
 }
 
-/** Reads one run's events, in time order. `undefined` for an agent run and an eval suite. */
+/** Reads one run's events, in time order. `undefined` for an agent run, an eval suite and a run still in its queue. */
 export function otherRunState(runEvents: readonly TraceEvent[]): OtherRunState | undefined {
   let start: TraceEvent | undefined;
   let end: OtherRunState["end"];
+  let begun = false;
   for (const event of runEvents) {
     if (event.kind === "run.started") return undefined;
     if (otherRunOperation(event) !== undefined) {
       start ??= event;
       end = undefined;
+      begun ||= event.kind !== "run.queued";
     }
     const status = otherRunEnd(event);
     if (status !== undefined) end = { event, status };
   }
-  if (start === undefined) return undefined;
+  const ended = end !== undefined && end.status !== "paused";
+  if (start === undefined || (!begun && !ended)) return undefined;
   return { start, operation: otherRunOperation(start)!, ...(end === undefined ? {} : { end }) };
 }
 
-/** The start events of every run with no `run.started` that still goes on: not ended and not paused. */
-export function openOtherRunStarts(events: readonly TraceEvent[]): TraceEvent[] {
+/** The start events of every run with no `run.started` that still goes on: dispatched, not ended and not paused. With
+ * `orWaiting`, a durable run that is paused or in its queue too: it goes on under the same id. */
+export function openOtherRunStarts(events: readonly TraceEvent[], orWaiting = false): TraceEvent[] {
   const byRun = new Map<string, TraceEvent[]>();
   for (const event of events) {
     const runEvents = byRun.get(event.runId);
@@ -227,7 +264,9 @@ export function openOtherRunStarts(events: readonly TraceEvent[]): TraceEvent[] 
   }
   return [...byRun.values()].flatMap((runEvents) => {
     const state = otherRunState(runEvents);
-    return state === undefined || state.end !== undefined ? [] : [state.start];
+    const queued = state === undefined && !runEvents.some((event) => event.kind === "run.started");
+    const open = state === undefined ? queued && orWaiting : state.end === undefined || (orWaiting && state.end.event.kind === "run.paused");
+    return open ? runEvents.filter((event) => otherRunOperation(event) !== undefined) : [];
   });
 }
 

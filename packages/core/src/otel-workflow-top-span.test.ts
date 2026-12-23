@@ -1,12 +1,13 @@
 /**
- * A workflow run, which has no `run.started`, gets exactly one top span, whole or sent in pieces, and every other span's
- * parent is in the trace or is the caller's span. What an agent run, an eval suite and a traced() span export is pinned byte for byte.
+ * A run with no `run.started` (a workflow, a simulation, an optimization, a durable run, a society, a stand-alone
+ * subagent) gets exactly one top span, whole or sent in pieces, and every other span's parent is in the trace or is the
+ * caller's span. What an agent run, an eval suite and a traced() span export is pinned byte for byte.
  */
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { encodeFutureAgiTrace } from "./futureagi-spans.js";
 import { FutureAgiTraceSink } from "./futureagi-tracing.js";
-import { OtelEgressSink } from "./otel-egress.js";
+import { OtelEgressSink, resolveOtelEgressFromEnv } from "./otel-egress.js";
 import { toOtelSpans, type OtlpSpan } from "./otel-export.js";
 import { OmegaRuntime } from "./runtime.js";
 import { ProviderRegistry } from "./models.js";
@@ -619,5 +620,167 @@ describe("a workflow sent in pieces", () => {
     }
     futureAgi.close();
     expect(projects).toEqual(["first", "first", "first"]);
+  });
+});
+
+describe("the other runs that have no run.started", () => {
+  const society = (
+    boundary: string,
+    phase: string,
+    data: JsonObject = {},
+  ): readonly [string, JsonObject, string] => [
+    "agent.society.decision",
+    { type: "society.phase", societyId: "crew", phase, boundary, ...data },
+    TRACE,
+  ];
+  const kinds: ReadonlyArray<readonly [string, TraceEvent[], string, number]> = [
+    [
+      "a simulation",
+      events(
+        ["simulation.started", { scenarioId: "refund" }],
+        ["simulation.turn.finished"],
+        ["simulation.finished"],
+      ),
+      "simulation refund",
+      1,
+    ],
+    [
+      "an optimization",
+      events(
+        ["optimization.started"],
+        ["optimization.candidate.finished"],
+        ["optimization.finished"],
+      ),
+      "optimization",
+      1,
+    ],
+    [
+      "a prompt optimization",
+      events(
+        ["optimization.generate.started"],
+        ["optimization.generate.round"],
+        ["optimization.generate.finished"],
+      ),
+      "optimization",
+      1,
+    ],
+    [
+      "a durable run",
+      events(
+        ["run.queued", { agentId: "writer" }],
+        ["run.dispatching", { agentId: "writer" }],
+        ["run.finished"],
+      ),
+      "durable_run writer",
+      1,
+    ],
+    [
+      "a durable run that failed",
+      events(
+        ["run.dispatching", { agentId: "writer" }],
+        ["run.checkpointed"],
+        ["run.failed", { error: "down" }],
+      ),
+      "durable_run writer",
+      2,
+    ],
+    [
+      "a durable run paused and resumed",
+      events(
+        ["run.dispatching", { agentId: "writer" }],
+        ["run.paused"],
+        ["run.resumed", { agentId: "writer", previousStatus: "paused" }],
+        ["run.finished"],
+      ),
+      "durable_run writer",
+      1,
+    ],
+    [
+      "a durable run cancelled in its queue",
+      events(["run.queued", { agentId: "writer" }], ["run.cancelled"]),
+      "durable_run writer",
+      0,
+    ],
+    [
+      "a society",
+      events(
+        society("started", "execution"),
+        society("started", "member"),
+        society("finished", "member", { outcome: "failure" }),
+        society("finished", "execution", { outcome: "success" }),
+      ),
+      "society crew",
+      1,
+    ],
+    [
+      "a stand-alone subagent",
+      events(
+        ["agent.task.delegated"],
+        ["subagent.started", { subagentRunId: "w", profileId: "p" }],
+        ["subagent.timed_out", { id: "w" }],
+      ),
+      "subagent p",
+      2,
+    ],
+    [
+      "a refused stand-alone subagent",
+      events(["subagent.refused", { sessionId: "w", profileId: "p" }]),
+      "subagent p",
+      2,
+    ],
+  ];
+
+  it.each(kinds)("%s has one top span, whole or in pieces", async (_name, run, name, code) => {
+    for (let cut = 0; cut < run.length; cut += 1) {
+      const { sink, stored, flush, close } = collector();
+      for (const entry of run.slice(0, cut)) await sink.record(entry);
+      await flush();
+      for (const entry of run.slice(cut)) await sink.record(entry);
+      await flush();
+      close();
+      for (const kind of ["otlp", "futureAgi"] as const) {
+        const [top] = expectWholeTraces(stored(kind));
+        expect([top!.name, top!.status.code, top!.endTimeUnixNano]).toEqual([
+          name,
+          code,
+          nanos(run.length - 1),
+        ]);
+      }
+    }
+  });
+
+  it("a durable run in its queue sends no top span that could replace its worker's", () => {
+    expect(
+      toOtelSpans(events(["run.queued", { agentId: "writer" }])).map((span) => span.name),
+    ).toEqual(["run.queued"]);
+  });
+
+  it("decide a parent-based sampler's trace at their start, not at the exit flush", () => {
+    const sink = resolveOtelEgressFromEnv(
+      {
+        OTEL_EXPORTER_OTLP_ENDPOINT: "http://127.0.0.1:4318",
+        OTEL_TRACES_SAMPLER: "parentbased_always_off",
+      },
+      { flushOnExit: false },
+    )!;
+    sink.record(events(["simulation.started", { scenarioId: "refund" }])[0]!);
+    expect(sink.stats().dropped.sampled_out).toBe(1);
+    sink.close();
+  });
+
+  it("a subagent under a parent run neither starts nor ends that run", () => {
+    const spans = toOpenTelemetryGenAISpans(
+      events(
+        ["workflow.started", { workflowId: "report" }],
+        ["subagent.started", { subagentRunId: "sub" }],
+        ["subagent.failed", { id: "sub" }],
+        ["workflow.finished"],
+      ),
+    );
+    expect(spans.map((span) => [span.name, span.status.code])).toEqual([
+      ["invoke_workflow report", "OK"],
+      ["subagent.started", "OK"],
+      ["subagent.failed", "OK"],
+    ]);
   });
 });

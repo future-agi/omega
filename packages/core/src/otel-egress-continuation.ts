@@ -32,7 +32,9 @@ const KEPT_DATA_FIELDS: Readonly<Record<string, readonly string[]>> = {
     "serverAddress", "serverPort"
   ],
   "tool.started": ["name", "callId", "toolDescription", "annotations"],
-  "workflow.started": ["workflowId", "traceParent"]
+  "workflow.started": ["workflowId", "traceParent"], "simulation.started": ["scenarioId", "agentId"],
+  "run.queued": ["agentId"], "run.dispatching": ["agentId"], "run.resumed": ["agentId", "previousStatus"],
+  "agent.society.decision": ["type", "phase", "boundary", "societyId"], "subagent.started": ["subagentRunId", "profileId"]
 };
 
 interface ContinuationState {
@@ -47,6 +49,8 @@ export interface ContinuationBatch {
   readonly roots: ReadonlyMap<string, readonly TraceEvent[]>;
   /** Span ids of calls re-sent with their late end. */
   readonly calls: ReadonlySet<string>;
+  /** Point spans of the re-sent starts (`run.queued`, `simulation.started`): an earlier batch carried them. */
+  readonly carried: ReadonlySet<string>;
 }
 
 /** The limits on what a sink keeps, and its clock. */
@@ -97,7 +101,7 @@ export function continuationBatch(sink: object, batch: readonly TraceEvent[], li
   continuations.set(sink, traces);
   const resent: TraceEvent[] = [];
   const roots = new Map<string, TraceEvent[]>();
-  const calls = new Set<string>();
+  const calls = new Set<string>(), carried = new Set<string>();
   for (const traceId of new Set(batch.map((event) => event.traceId))) {
     const own = batch.filter((event) => event.traceId === traceId);
     const prior: ContinuationState = traces.get(traceId) ?? { starts: new Map<string, TraceEvent>(), calls: [] };
@@ -115,6 +119,7 @@ export function continuationBatch(sink: object, batch: readonly TraceEvent[], li
       if (!ends || own.some((event) => event.runId === runId && event.kind === "run.started")) continue;
       roots.set(traceRunSpanId(runId), [start, ...late.filter((call) => call.runId === runId)]);
       late.push(start);
+      carried.add(traceEventSpanId(start));
     }
     // What stays kept: starts of runs that have not ended, and calls still open after this batch.
     const events = [...late, ...own].sort((a, b) => a.timestamp.localeCompare(b.timestamp));
@@ -124,7 +129,7 @@ export function continuationBatch(sink: object, batch: readonly TraceEvent[], li
       updateOpenCalls(open, event, events);
       if (event.kind === "run.started" || (otherRunOperation(event) !== undefined && !starts.has(event.runId))) starts.set(event.runId, event);
       const start = starts.get(event.runId);
-      if (start !== undefined && leavesRun(start, event)) starts.delete(event.runId);
+      if (start !== undefined && event.kind !== "run.paused" && leavesRun(start, event)) starts.delete(event.runId);
     }
     traces.delete(traceId);
     const kept: ContinuationState = {
@@ -135,7 +140,7 @@ export function continuationBatch(sink: object, batch: readonly TraceEvent[], li
     resent.push(...late);
   }
   forgetOld(traces, limits);
-  return { events: resent.length === 0 ? batch : [...resent, ...batch], roots, calls };
+  return { events: resent.length === 0 ? batch : [...resent, ...batch], roots, calls, carried };
 }
 
 /** Drop starts kept too long, then the oldest traces' starts past the bound. */
