@@ -271,6 +271,29 @@ describe("chat upload attachment store (the cli's resolveUploadAttachment)", () 
   });
 });
 
+describe("two chats of one folder share the saved uploads", () => {
+  it("keeps the uploads of both, and a delete in one removes nothing of the other", () => {
+    const root = mkdtempSync(path.join(os.tmpdir(), "omega-shared-uploads-"));
+    try {
+      const first = createChatUploadAttachmentStore({ persistenceRoot: root });
+      const second = createChatUploadAttachmentStore({ persistenceRoot: root });
+      const names = (store: typeof first) => store.listSaved!().map(({ name }) => name).sort();
+      first.add({ ...PNG, name: "one.png" });
+      second.add({ ...PNG, name: "two.png" });
+      expect(names(first)).toEqual(["one.png", "two.png"]);
+      first.add({ ...PNG, name: "three.png" });
+      expect(names(createChatUploadAttachmentStore({ persistenceRoot: root }))).toEqual(["one.png", "three.png", "two.png"]);
+      expect(second.queueSaved!("three.png")).toBe(true);
+      expect(second.deleteSaved!("one.png")).toBe(true);
+      expect(names(first)).toEqual(["three.png", "two.png"]);
+      const kept = readdirSync(root).filter((name) => name.endsWith(".bin"));
+      expect(kept, "no file without an entry").toHaveLength(2);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+});
+
 describe("the approval card for browser_upload_file names the file", () => {
   const request = (toolName: string, args: Record<string, unknown>): ToolApprovalRequest =>
     ({ toolName, arguments: args, annotations: { readOnly: false, destructive: true, openWorld: true } }) as unknown as ToolApprovalRequest;

@@ -16,12 +16,13 @@
  *
  * When `persistenceRoot` is supplied, the same validated files are also kept in a small local artifact library.
  * The current-turn resolver remains ephemeral, while `/artifacts` can list, open, re-attach and delete the durable
- * copies. The catalog and files are written with owner-only permissions and never trust a persisted path.
+ * copies. The catalog and files are written with owner-only permissions and never trust a persisted path. Two chats
+ * of one folder share the library: each change is made under a lock, on the catalog as it is on disk.
  */
 import { randomUUID } from "node:crypto";
 import { closeSync, constants, lstatSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import type { ToolApprovalDecision, ToolApprovalRequest } from "@omega/core";
+import { withFileLockSync, type ToolApprovalDecision, type ToolApprovalRequest } from "@omega/core";
 import { containedWorkspaceDir } from "./contained-workspace-dir.js";
 
 /** The largest file the store keeps, in bytes: the browser provider's upload cap (10 MiB). */
@@ -159,12 +160,15 @@ export function createChatUploadAttachmentStore(options: ChatUploadAttachmentSto
   const saved = new Map<string, PersistedAttachment>();
   const queued: ChatUploadAttachmentInput[] = [];
 
-  if (persistenceRoot !== undefined && catalogPath !== undefined) {
+  /** Takes the catalog as it is on disk: another chat of this folder may have changed it. */
+  const readCatalog = (): void => {
+    if (persistenceRoot === undefined || catalogPath === undefined) return;
     try {
       const raw: unknown = JSON.parse(readFileSync(catalogPath, "utf8"));
       const entries = raw !== null && typeof raw === "object" && Array.isArray((raw as { entries?: unknown }).entries)
         ? (raw as { entries: unknown[] }).entries
         : [];
+      saved.clear();
       for (const value of entries) {
         if (validPersistedAttachment(value, persistenceRoot)) {
           const entry = value as PersistedAttachment;
@@ -175,7 +179,18 @@ export function createChatUploadAttachmentStore(options: ChatUploadAttachmentSto
     } catch {
       // A corrupt or half-written catalog must not prevent chat from starting. New uploads rebuild it.
     }
-  }
+  };
+  readCatalog();
+
+  /** Runs `change` on the catalog as it is on disk, with no other chat of this folder between the read and the write. */
+  const changeCatalog = <T>(change: () => T): T => {
+    if (persistenceRoot === undefined || catalogPath === undefined) return change();
+    mkdirSync(persistenceRoot, { recursive: true, mode: 0o700 });
+    return withFileLockSync(`${catalogPath}.lock`, () => {
+      readCatalog();
+      return change();
+    });
+  };
 
   const writeCatalog = (): void => {
     if (persistenceRoot === undefined || catalogPath === undefined) return;
@@ -192,7 +207,6 @@ export function createChatUploadAttachmentStore(options: ChatUploadAttachmentSto
   const persist = (file: ChatUploadAttachment): void => {
     // The library refuses to load a file over the upload cap, so a larger one stays with this turn only.
     if (persistenceRoot === undefined || file.bytes.byteLength > CHAT_UPLOAD_ATTACHMENT_MAX_BYTES || options.persistUploads?.() === false) return;
-    const previous = saved.get(file.name);
     const entry: PersistedAttachment = {
       file: `${randomUUID()}.bin`,
       name: file.name,
@@ -204,24 +218,25 @@ export function createChatUploadAttachmentStore(options: ChatUploadAttachmentSto
     try {
       mkdirSync(persistenceRoot, { recursive: true, mode: 0o700 });
       writeFileSync(target, file.bytes, { flag: "wx", mode: 0o600 });
-      saved.set(entry.name, entry);
-      const all = sortSaved(saved.values());
-      for (const stale of all.slice(CHAT_SAVED_ATTACHMENT_MAX_COUNT)) {
-        saved.delete(stale.name);
-        try { rmSync(path.join(persistenceRoot, stale.file), { force: true }); } catch { /* best effort */ }
-      }
-      writeCatalog();
-      if (previous !== undefined && previous.file !== entry.file) {
-        try { rmSync(path.join(persistenceRoot, previous.file), { force: true }); } catch { /* best effort */ }
-      }
+      changeCatalog(() => {
+        const replaced = saved.get(entry.name);
+        saved.set(entry.name, entry);
+        const stale = sortSaved(saved.values()).slice(CHAT_SAVED_ATTACHMENT_MAX_COUNT);
+        for (const { name } of stale) saved.delete(name);
+        writeCatalog();
+        // The files go after the catalog that no longer names them.
+        for (const old of [...stale, ...(replaced !== undefined ? [replaced] : [])]) {
+          try { rmSync(path.join(persistenceRoot, old.file), { force: true }); } catch { /* best effort */ }
+        }
+      });
     } catch {
-      saved.set(file.name, previous as PersistedAttachment);
-      if (previous === undefined) saved.delete(file.name);
+      readCatalog();
       try { rmSync(target, { force: true }); } catch { /* best effort */ }
     }
   };
 
   const readSaved = (name: string): ChatUploadAttachmentInput | undefined => {
+    readCatalog();
     const entry = saved.get(name);
     if (entry === undefined || persistenceRoot === undefined) return undefined;
     try {
@@ -270,6 +285,7 @@ export function createChatUploadAttachmentStore(options: ChatUploadAttachmentSto
       files.clear();
     },
     listSaved() {
+      readCatalog();
       return sortSaved(saved.values()).map(savedView);
     },
     queueSaved(name) {
@@ -299,16 +315,24 @@ export function createChatUploadAttachmentStore(options: ChatUploadAttachmentSto
       }
     },
     deleteSaved(name) {
-      const entry = saved.get(name);
-      if (entry === undefined || persistenceRoot === undefined) return false;
-      saved.delete(name);
+      if (persistenceRoot === undefined) return false;
       try {
-        writeCatalog();
-        rmSync(path.join(persistenceRoot, entry.file), { force: true });
-        return true;
+        return changeCatalog(() => {
+          const entry = saved.get(name);
+          if (entry === undefined) return false;
+          saved.delete(name);
+          writeCatalog();
+          try {
+            rmSync(path.join(persistenceRoot, entry.file), { force: true });
+          } catch (error) {
+            saved.set(name, entry);
+            writeCatalog();
+            throw error;
+          }
+          return true;
+        });
       } catch {
-        saved.set(name, entry);
-        try { writeCatalog(); } catch { /* best effort */ }
+        readCatalog();
         return false;
       }
     },
