@@ -308,7 +308,7 @@ describe.skipIf(process.platform === "win32")("private files on Windows", () => 
     rights.shared.add(mcpSecretsPath(env));
     const server = { name: "docs", url: "https://mcp.example/mcp", authTokenEnv: "FIXTURE" };
     expect(describeMcpProbeAuth(server, env)).toMatch(/^bearer FIXTURE \(saved keys cannot be read: other people may be able/u);
-    const row = { id: "mcp-config", group: "config", label: "MCP", expected: "x", status: "ok", measured: "1 server(s) configured" } as const;
+    const row = { id: "mcp-config", group: "mcp", label: "MCP config", expected: "x", status: "ok", measured: "1 server(s) configured" } as const;
     const [checked] = applyDoctorMcpRemoteState([row], [server], env);
     expect(checked).toMatchObject({ status: "warn", measured: expect.stringContaining("saved keys cannot be read: other people may be able") });
     const loaded = await loadChatMcpTools([server], { env }, { hintSurface: "line" });

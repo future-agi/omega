@@ -832,7 +832,7 @@ export async function main(args = process.argv.slice(2)): Promise<void> {
   const command = args[0];
   // The application factory owns this surface; do not install chat/host defaults first.
   if (command === "agents") {
-    const { runOmegaAgentsCli } = await import("@omega/agent-harness/agents"); process.exitCode = await runOmegaAgentsCli(args.slice(1), { explain: (await import("./agents-cli-text.js")).explainAgentsMessage });
+    const { runOmegaAgentsCli } = await import("@omega/agent-harness/agents"); process.exitCode = await runOmegaAgentsCli(Object.assign(args.slice(1), { [Symbol.for("omega.agents-cli.explain")]: (await import("./agents-cli-text.js")).explainAgentsMessage }));
     return;
   }
   // `sandbox.mode: "remote"` in any spec this process runs: E2B and Daytona machines (keys from the environment).

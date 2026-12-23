@@ -173,14 +173,17 @@ function contextualHelp(command: string | undefined): string {
     : command === "purge" ? purgeHelp + run + memoryHelp + ending : OMEGA_AGENTS_HELP);
 }
 
-/** How the program that hosts this command line words a message, and the `failure` it adds to a `--json` result. */
-export interface OmegaAgentsCliHost {
-  readonly explain?: (message: string) => { readonly line: string; readonly failure?: { readonly [key: string]: string } };
+type Explained = { readonly line: string; readonly failure?: { readonly [key: string]: string } };
+
+/** The program that hosts this command line may word its messages: a function under this symbol on `argv`. No argument, so the published signature stays. */
+function hostExplain(argv: readonly string[]): (message: string) => Explained {
+  const explain: unknown = Reflect.get(argv, Symbol.for("omega.agents-cli.explain"));
+  return typeof explain === "function" ? (explain as (message: string) => Explained) : (message) => ({ line: message });
 }
 
 /** Shared CLI entry point; neither CLI owns another execution loop. */
-export async function runOmegaAgentsCli(argv: readonly string[], host: OmegaAgentsCliHost = {}): Promise<number> {
-  const explain = host.explain ?? ((message: string): { readonly line: string; readonly failure?: { readonly [key: string]: string } } => ({ line: message }));
+export async function runOmegaAgentsCli(argv: readonly string[]): Promise<number> {
+  const explain = hostExplain(argv);
   if (argv.length === 0 || argv.includes("--help") || argv.includes("-h") || (argv.length === 1 && argv[0] === "help")) { process.stdout.write(contextualHelp(argv[0])); return 0; }
   if (argv[0] === "memory") return runMemoryListCli(argv.slice(1));
   const command = argv[0] === "run" || argv[0] === "purge" ? argv[0] : "run";
