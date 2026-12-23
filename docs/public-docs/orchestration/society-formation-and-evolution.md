@@ -448,7 +448,7 @@ export async function main(model = process.env.OMEGA_LIVE_MODEL ?? "openai:gpt-6
   };
   const run = await runAgent(lead, "Is 2.4.0 ready to ship?");
   const [notice, answer] = String(run.content).split("\n\n"); // (2)
-  console.log(`notice: ${notice?.slice(0, 96)}...`);
+  console.log(`notice: ${notice}`);
   console.log(`model's answer: ${answer}`);
 
   const failed = JSON.stringify({ ok: false, executionSucceeded: false });
@@ -475,13 +475,13 @@ export async function main(model = process.env.OMEGA_LIVE_MODEL ?? "openai:gpt-6
 
 <!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/gaps/gap-talk/society/qualification-output.ts -->
 ```text
-notice: _Verification notice — derived by the Omega runtime from this run's own receipts, not written by...
+notice: _Note: the team's work for this answer could not be confirmed, so check the answer before you rely on it._
 model's answer: The team confirmed 2.4.0 is ready to ship.
 after a compaction and a resume: 1 failed delegation
 a run without delegation results: no notice
 ```
 
-The notice is built from counts only, not from tool text, and the result's `metadata.societyAnswerQualification` holds the same record. The transcript keeps the model's words. A run whose tool results carry no receipts and no failed delegation is left exactly as it was. `delegate_to_society` returns these shapes, and so can any tool of yours; see [Let a model delegate](../how-to/multi-agent/let-a-model-delegate.md).
+The sentence names the member and its part when `delegate_to_society` says whose they are, as short plain words; the text of any other tool never reaches it. When something else in the run was refused or not confirmed, such as a second hand-off or another tool's delegation, the same sentence says so after the named part. The result's `metadata.societyAnswerQualification` holds the full record: the counts, `notice` with the full finding in words, and `answerNotice` with the sentence. The transcript keeps the model's words. A run whose tool results carry no receipts and no failed delegation is left exactly as it was. `delegate_to_society` returns these shapes, and so can any tool of yours; see [Let a model delegate](../how-to/multi-agent/let-a-model-delegate.md).
 
 <details><summary>Source</summary>
 
@@ -713,7 +713,7 @@ Bid failures (`packages/core/src/society-emergence.ts:335-346`); `seedSociety` c
 > - A member with no outcomes in a round counts as fitness 0 and can be flagged as the weakest.
 > - With a `lessonEvidenceGate`, the returned lessons carry the gate's verdict, while the society's own knowledge ledger keeps them as proposals.
 > - Only `runSocietyTree` with `specialistAdmission` calls `admitSpecialist`, and no engine calls `planElasticScaling`; otherwise you call them.
-> - The answer notice counts receipts, not dispatched members, so a member that did not run is not in its total.
+> - The counts on the record are of receipts, not of dispatched members, so a member that did not run is not in the total. The sentence above the answer still names its part.
 
 ## Related
 

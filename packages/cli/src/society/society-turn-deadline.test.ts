@@ -107,7 +107,7 @@ it("says so when the society's planner returned no usable plan", async () => {
   expect(result.planSubstituted).toBe(true);
   // The fallback lanes finished, so the answer is a partial deliverable, with a note that says how it was made.
   expect(result.deliverable).not.toBe(false);
-  expect(result.text).toContain("_Note: no usable plan came back for at least one team of this society, so that team ran the runtime's own fallback lanes, built from the request, instead of a plan._");
+  expect(result.text).toContain("_Note: no usable plan came back for part of this work, so the team split your request in a standard way. Check that the answer covers all you asked for._");
   expect(result.text.endsWith(SOCIETY_PLAN_SUBSTITUTED_NOTE)).toBe(true);
   expect(result.tree.final).toBe(result.text);
 });

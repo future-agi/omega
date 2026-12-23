@@ -74,14 +74,7 @@ export interface ExecutedLane {
  * by the name. A lane the run did not record resolves to `undefined`, never to a guess.
  */
 export function executedLanes(root: NodeResult): ExecutedLane[] {
-  const objectiveByLane = new Map<string, string>();
-  const collect = (node: NodeResult): void => {
-    for (const dispatched of node.runResult.dispatchedSubtasks ?? []) {
-      objectiveByLane.set(`${node.runResult.societyId}\0${dispatched.id}`, dispatched.objective);
-    }
-    for (const child of node.subResults.values()) collect(child);
-  };
-  collect(root);
+  const objectiveByLane = dispatchedObjectives(root);
 
   return completedMemberResults(root).filter((member) => member["status"] === "succeeded").map((member): ExecutedLane => {
     const societyId = typeof member["societyId"] === "string" ? member["societyId"] : "";
@@ -211,3 +204,49 @@ export function collectCriterionChecks(root: NodeResult): JsonObject[] {
   walk(root);
   return [...collected.values()];
 }
+
+/** Every planned lane of a tree result with the objective it was dispatched with, by `societyId\0subtaskId`. */
+function dispatchedObjectives(root: NodeResult): Map<string, string> {
+  const objectiveByLane = new Map<string, string>();
+  const collect = (node: NodeResult): void => {
+    for (const dispatched of node.runResult.dispatchedSubtasks ?? []) {
+      objectiveByLane.set(`${node.runResult.societyId}\0${dispatched.id}`, dispatched.objective);
+    }
+    for (const child of node.subResults.values()) collect(child);
+  };
+  collect(root);
+  return objectiveByLane;
+}
+
+const laneOf = (member: JsonObject): string => `${String(ownField(member, "societyId"))}\0${String(ownField(member, "subtaskId"))}`;
+
+/**
+ * The planned parts of a delegation that nobody finished or that could not be confirmed, in plan order: the
+ * member's name (left out when nobody worked on the part, or its name is not known), the first line of what it was
+ * asked to do, and `failed`, `not_run` or `unconfirmed`. `confirmed` are the members whose part stands. In front
+ * of them stand `goals`, each once: what was not confirmed as a whole, whatever its members did.
+ */
+export function unconfirmedParts(
+  root: NodeResult,
+  confirmed: readonly JsonObject[],
+  members: readonly JsonObject[],
+  names: ReadonlyMap<string, string>,
+  goals: readonly string[] = []
+): JsonObject[] {
+  const settled = new Set(confirmed.map(laneOf));
+  const byLane = new Map(members.map((member) => [laneOf(member), member]));
+  const firstLine = (words: string): string => (words.trim().split("\n")[0] ?? "").slice(0, 200);
+  const lanes = [...dispatchedObjectives(root)].filter(([lane]) => !settled.has(lane)).map(([lane, objective]): JsonObject => {
+    const member = byLane.get(lane);
+    const name = member === undefined ? undefined : names.get(String(ownField(member, "memberId")));
+    return {
+      ...(name !== undefined ? { member: name } : {}),
+      part: firstLine(objective),
+      status: member === undefined ? "not_run" : ownField(member, "status") === "failed" ? "failed" : "unconfirmed",
+    };
+  });
+  return [...[...new Set(goals)].map((goal) => ({ part: firstLine(goal), status: "unconfirmed" })), ...lanes];
+}
+
+// Imported last (hoisted) so the lines above keep their numbers.
+import { ownField } from "./own-fields.js";

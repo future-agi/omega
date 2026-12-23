@@ -1,6 +1,6 @@
 // A delegation whose member lane fails, or whose shared memory degrades, must tell the lead so in the tool result.
 import { describe, expect, it, vi } from "vitest";
-import { createDelegateSocietyTool } from "./delegate-society-tool.js";
+import { createDelegateSocietyTool, type DelegateSocietyOptions } from "./delegate-society-tool.js";
 import { InMemoryTraceSink, OmegaRuntime, ProviderRegistry, ToolRegistry, defineTool } from "./index.js";
 import { InMemorySharedMemoryPlanePersistence, type SharedMemoryPlaneScopeKey, type SharedMemoryPlaneSnapshot } from "./shared-memory-plane.js";
 import { createMockDecompositionProvider } from "./society-runtime.js";
@@ -101,5 +101,56 @@ describe("delegate_to_society reports failure honestly", () => {
     expect(failures.map((f) => f["code"])).toContain("persistence_write_failed");
     expect(failures.some((f) => String(f["message"]).includes("persistence backend offline"))).toBe(true);
     expect(out["ok"]).toBe(false);
+  });
+
+  it("names a lane whose text lacks what its criterion quotes as unconfirmed", async () => {
+    const tool = createDelegateSocietyTool({
+      workerProvider: worker,
+      emergenceProvider: createMockEmergenceProvider(),
+      decompositionProvider: createMockDecompositionProvider([
+        { id: "gather", objective: "gather the facts", role: "explore", dependsOn: [], successCriterion: 'exactly "gather"' },
+        { id: "write", objective: "write the module", role: "implement", dependsOn: [], successCriterion: 'exactly "signed"' }
+      ]),
+      defaultDepth: 0,
+      workerExecutor: async ({ subtaskId }) => `done ${subtaskId}`,
+    });
+    const out = asObject(await tool.execute!({ task: "build auth module" } as JsonObject, CTX));
+    expect((out["unconfirmedParts"] as JsonObject[]).map(({ part, status }) => [part, status])).toEqual([["write the module", "unconfirmed"]]);
+  });
+
+  it("names the goal when its check said no or its memory was lost, also next to a lane that failed", async () => {
+    const parts = async (options: Partial<DelegateSocietyOptions>, broken: string[] = []) => {
+      const tool = createDelegateSocietyTool({
+        workerProvider: worker,
+        emergenceProvider: createMockEmergenceProvider(),
+        decompositionProvider: plan,
+        defaultDepth: 0,
+        workerExecutor: async ({ subtaskId }) => {
+          if (broken.includes(subtaskId)) throw new Error("disk quota exceeded");
+          return `done ${subtaskId}`;
+        },
+        ...options,
+      });
+      const out = asObject(await tool.execute!({ task: "build auth module" } as JsonObject, CTX));
+      return ((out["unconfirmedParts"] ?? []) as JsonObject[]).map((part) => `${String(part["part"])}: ${String(part["status"])}`);
+    };
+    class Offline extends InMemorySharedMemoryPlanePersistence {
+      override async save(): Promise<void> {
+        throw new Error("persistence backend offline");
+      }
+    }
+    const goal = "build auth module: unconfirmed";
+    const failed = await parts({}, ["write"]);
+    expect(failed).toHaveLength(1);
+    expect(failed[0]).toMatch(/: failed$/);
+
+    const verifyNode = async () => ({ ok: false, reason: "wrong" });
+    expect(await parts({ verifyNode })).toEqual([goal]);
+    expect(await parts({ verifyNode }, ["write"])).toEqual([goal, ...failed]);
+    expect(await parts({ verifyNode: async () => { throw new Error("check down"); } }, ["write"])).toEqual([goal, ...failed]);
+    expect(await parts({ verifyNode: async () => ({ ok: true }) }, ["write"])).toEqual(failed);
+
+    const sharedMemory = { tenantId: "tenant-a", persistence: new Offline(), required: true };
+    expect(await parts({ sharedMemory }, ["write"])).toEqual([goal, ...failed]);
   });
 });

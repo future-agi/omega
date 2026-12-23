@@ -2412,8 +2412,8 @@ export function lanes(result: DelegationResult): string[] {
 | `termination` | `SocietyRuntimeOptions["termination"]` | No | — | Optional live-run termination policy. `maxSubtaskRuns` also sets the root charter's `budget.steps`, so it is the most subtask runs the delegation makes: 20 when unset (the runtime's default), and a helper team the tree grows gets half. Must be a non-negative safe integer; the tool throws `RangeError` when it is built otherwise. |
 | `sharedMemory` | `SocietyRuntimeOptions["sharedMemory"]` | No | — | Host-owned managed shared-memory binding; never exposed in the tool input schema. |
 | `minimumMemberResults` | `number` | No | `2` | The fewest lanes a plan needs, passed to each society as its `minimumSubtasks` and never below 2. Defaults to 2. A plan with fewer lanes is replaced by fallback lanes, and the answer says `planSubstituted: true`. |
-| `fanOutAdmission` | `boolean` | No | — | Fan-out admission, on when unset: a call that carries `children` (lanes the model names itself, each with an id, goal, specialist role, independence, scope and success criterion) is admitted or refused before any member runs. The tool admits at most one such delegation, at depth 1, of at most `DELEGATE_SOCIETY_ADMISSION_MAX_CHILDREN` (8) children; a single or rejected proposal returns control to the root without invoking the society engine. A call with only `task` runs the society as it does without admission. `true` makes `children` required (a task-only call returns to the root, and the input schema drops `depth`, `roles` and `maxAgents`); `false` turns admission off and the input schema no longer lists `children`. |
-| `fanOutAdmissionGate` | `(delegationId: string) => Promise<boolean>` | No | — | Optional host-supplied one-delegation gate. Managed callers bind this to the persisted task tree so rebuilding the tool on resume cannot reset admission. The stable delegation id is derived from the runtime tool-call id; true also permits an idempotent replay of that same invocation. |
+| `fanOutAdmission` | `boolean` | No | — | Fan-out admission, on when unset: a call that carries `children` (lanes the model names itself, each with an id, goal, specialist role, independence, scope and success criterion) is admitted or refused before any member runs, at depth 1 and with at most `DELEGATE_SOCIETY_ADMISSION_MAX_CHILDREN` (8) children. Each new proposal is a new delegation; the same one twice in one run of the lead is refused, so it is not paid twice. A single or rejected proposal returns control to the root without invoking the society engine. A call with only `task` runs the society as it does without admission. `true` makes `children` required (a task-only call returns to the root, and the input schema drops `depth`, `roles` and `maxAgents`); `false` turns admission off and the input schema no longer lists `children`. |
+| `fanOutAdmissionGate` | `(delegationId: string) => Promise<boolean>` | No | — | Optional host-supplied gate: the host decides how many delegations a task may have, one running at a time. Managed callers bind this to the persisted task tree so rebuilding the tool on resume cannot reset admission. The stable delegation id is derived from the runtime tool-call id; true also permits an idempotent replay of that same invocation. |
 | `memberWorkspaceIsolation` | `"shared-workspace"` \| `"read-only-lanes"` | No | `"shared-workspace"` | How the HOST confines an admitted member's workspace access. This is a claim about the executor, so only the surface that builds `workerExecutor` may set it; admission cannot discover it. |
 | `workerExecutor` | `SocietyRuntimeOptions["workerExecutor"]` | No | — | Pluggable tool-capable MEMBER EXECUTOR, forwarded verbatim to the engine (SocietyRuntimeOptions.workerExecutor): each subtask runs through it instead of the text-only runAgent worker. When the worker provider is bound to a hard spend budget, `workerExecutorSpendLedgerId` must name the same ledger or the engine refuses to run. For a managed fixed or allowed-list subagent policy, use `createManagedSocietyWorker` with the task's nested runtime. |
 | `workerCriterionVerifier` | `SocietyRuntimeOptions["workerCriterionVerifier"]` | No | — | Optional trusted host criterion verifier. When installed, member prose/tool success remains advisory until the runtime issues a receipt bound to the exact child criterion and canonical tool evidence. |
@@ -2727,7 +2727,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-The bounds (`packages/core/src/delegate-society-tool.ts:526-559`), the metadata (`packages/core/src/delegate-society-tool.ts:595-608`) and the termination reason on the result (`packages/core/src/delegate-society-tool.ts:1088`).
+The bounds (`packages/core/src/delegate-society-tool.ts:526-559`), the metadata (`packages/core/src/delegate-society-tool.ts:595-608`) and the termination reason on the result (`packages/core/src/delegate-society-tool.ts:1129`).
 
 </details>
 
@@ -2895,17 +2895,17 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-What `executionSucceeded` requires and the answer constraint (`packages/core/src/delegate-society-tool.ts:978-1066`).
+What `executionSucceeded` requires and the answer constraint (`packages/core/src/delegate-society-tool.ts:1010-1107`).
 
 </details>
 
 ### Fan-out admission: fanOutAdmission, memberWorkspaceIsolation and fanOutAdmissionGate
 
-Fan-out admission is on by default. When the model's call carries `children`, the model names the lanes itself: 2 to 8 of them (`admissionMaxChildren`, any whole number of at least 2, or `Infinity`). Each child has an `id`, a `goal`, a specialist `role`, `independent: true` and a `scope`. Its `successCriterion` uses the word "exactly" and quotes text the member's tool output must contain. The tool admits or refuses the plan before any member runs, and one tool admits one delegation. An admitted plan runs at depth 0, with `"direct"` assignment and no peer round. A call with only `task` skips admission and runs the society as before, and a call that carries `children` cannot also set `depth`, `roles` or `maxAgents`. `fanOutAdmission: true`, as below, makes `children` required, so a task-only call returns to the root; `fanOutAdmission: false` turns admission off and drops `children` from the input schema.
+Fan-out admission is on by default. When the model's call carries `children`, the model names the lanes itself: 2 to 8 of them (`admissionMaxChildren`, any whole number of at least 2, or `Infinity`). Each child has an `id`, a `goal`, a specialist `role`, `independent: true` and a `scope`. Its `successCriterion` uses the word "exactly" and quotes text the member's tool output must contain. The tool admits or refuses the plan before any member runs. Each new proposal is a new delegation. The same proposal twice in one run of the lead is refused with `delegation-limit`, so it is not paid twice, and a durable run that resumes replays a finished delegation from its journal. Every delegation counts against the budgets of the run. An admitted plan runs at depth 0, with `"direct"` assignment and no peer round. A call with only `task` skips admission and runs the society as before, and a call that carries `children` cannot also set `depth`, `roles` or `maxAgents`. `fanOutAdmission: true`, as below, makes `children` required, so a task-only call returns to the root; `fanOutAdmission: false` turns admission off and drops `children` from the input schema.
 
 `memberWorkspaceIsolation` is your claim about the executor. With `"shared-workspace"`, the default, members share one workspace: a lane that may change files, such as a `fix` role, makes the whole plan run one lane at a time, and so do lanes whose scopes overlap. With `"read-only-lanes"`, you promise no member can write, and the plan keeps its width.
 
-`fanOutAdmissionGate` lets the host check a delegation id against its own admission records when a tool is rebuilt. It receives an id derived from the tool call's id and returns whether that delegation may run; return `true` again for the same id so a replay runs. A call with no call id is refused.
+`fanOutAdmissionGate` lets the host decide how many delegations a task may have, and check a delegation id against its own admission records when a tool is rebuilt. It receives an id derived from the tool call's id and returns whether that delegation may run; return `true` again for the same id so a replay runs. A call with no call id is refused, and so is a second one while the first still runs.
 
 <!-- include: examples/docs/orchestration/society/options/DelegateSocietyOptions/admission.ts#L3-L64 -->
 ```ts
@@ -2995,7 +2995,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-The gate and the one-delegation rule (`packages/core/src/delegate-society-tool.ts:656-717`), admission and isolation (`packages/core/src/delegate-society-tool.ts:1342-1536`), and the mutating-lane check (`packages/core/src/delegate-society-tool.ts:1856-1859`).
+The gate and the refusal of a repeat (`packages/core/src/delegate-society-tool.ts:658-740`), admission and isolation (`packages/core/src/delegate-society-tool.ts:1385-1579`), and the mutating-lane check (`packages/core/src/delegate-society-tool.ts:1899-1902`).
 
 </details>
 
@@ -3118,7 +3118,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-How these fields reach the tree (`packages/core/src/delegate-society-tool.ts:844-867`), the identity taken from the call id (`packages/core/src/delegate-society-tool.ts:2011-2024`), the replay events and counts (`packages/core/src/delegate-society-tool.ts:1083`, `:1102`), and the failure result (`packages/core/src/delegate-society-tool.ts:1127-1139`).
+How these fields reach the tree (`packages/core/src/delegate-society-tool.ts:876-899`), the identity taken from the call id (`packages/core/src/delegate-society-tool.ts:2054-2067`), the replay events and counts (`packages/core/src/delegate-society-tool.ts:1124`, `:1102`), and the failure result (`packages/core/src/delegate-society-tool.ts:1168-1180`).
 
 </details>
 

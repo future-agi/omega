@@ -57,9 +57,10 @@
  *
  * For the same reason the walk carries a second, independent trigger: a delegation result that
  * declares its own failure via `answerConstraint`. A future delegation that reports failure without
- * emitting receipts still qualifies the answer. Neither trigger copies tool-supplied TEXT into the
- * answer — only bounded integers reach the notice — so a forged or hostile tool result cannot inject
- * prose into what the user reads.
+ * emitting receipts still qualifies the answer. Neither trigger copies tool-supplied TEXT into `notice`:
+ * only bounded integers reach it. The sentence above the answer (`answerNotice`) also names whose part it
+ * is and what it was, from the `unconfirmedParts` of a `delegate_to_society` result only, never of another
+ * tool, and cut to short plain words (`plainWords`): no markup, link or line break gets through.
  *
  * ## What it is blind to, stated plainly
  *
@@ -128,15 +129,16 @@
  * the capability exists and the surface cannot reach it. The notice is therefore prepended to
  * `RunOutput.content` (which the managed agent loop turns into `ManagedTaskResult.finalMessage`, and
  * which every SDK and TUI surface reads), and PREPENDED rather than appended so an answer-truncation
- * pass that trims the tail cannot drop it. It opens by saying it was derived by the runtime, so no
- * reader can mistake it for the agent's own words. `RunOutput.messages` deliberately keeps the model's
- * verbatim text: the transcript must record what the model actually said.
+ * pass that trims the tail cannot drop it. What stands there is `answerNotice`, one short sentence for a
+ * person that opens with "Note:"; the full finding is `notice` on the record. `RunOutput.messages`
+ * deliberately keeps the model's verbatim text: the transcript must record what the model actually said.
  */
 
 import {
   OMEGA_SOCIETY_CRITERION_VERIFICATION_PROTOCOL,
   verifySocietyCriterionReceipt,
 } from "./society-criterion-receipt.js";
+import { ownField } from "./own-fields.js";
 import type { ContentPart, JsonObject, JsonValue, Message, ToolResult } from "./types.js";
 
 export const OMEGA_SOCIETY_ANSWER_QUALIFICATION_PROTOCOL =
@@ -177,8 +179,13 @@ export interface SocietyAnswerQualification {
   readonly failedDelegations: number;
   /** True when the bounded walk gave up before enumerating every node. */
   readonly enumerationTruncated: boolean;
-  /** The host-authored line the runtime prepends to the answer. Contains no tool-supplied text. */
+  /** The full finding in words, for a log or a program. Contains no tool-supplied text. */
   readonly notice: string;
+  /**
+   * The short sentence the runtime puts in front of the answer: which part of a team's work was not finished or not
+   * confirmed, and whose it was. Absent on a record saved before it existed; `notice` stood in front of that answer.
+   */
+  readonly answerNotice?: string;
 }
 
 interface ReceiptTally {
@@ -203,6 +210,110 @@ interface ReceiptTally {
    * receipts would make the guard fall silent exactly when it has most to say.
    */
   carriedReceiptsDropped: boolean;
+  /** What the failed `delegate_to_society` results say was not finished or not confirmed, in plain words. */
+  readonly parts: UnconfirmedPart[];
+  /** Where in the run the results stand whose failure `parts` names: a scope's receipts say nothing more. */
+  readonly namedScopes: Set<string>;
+  /** Delegations refused before any member ran. */
+  refusedDelegations: number;
+  /** Something else was not confirmed, and no part has its name: a hand-off that broke, another tool's, a broken receipt. */
+  otherUnconfirmed: boolean;
+}
+
+interface UnconfirmedPart {
+  readonly member?: string;
+  readonly part: string;
+  readonly unfinished: boolean;
+  /** The entry as the result holds it: the same one from a later hand-off is not listed again. */
+  readonly entry: string;
+}
+
+const DELEGATE_SOCIETY_TOOL_NAME = "delegate_to_society";
+/** How many parts the sentence names; the others are counted. */
+const MAX_NAMED_PARTS = 3;
+
+/**
+ * Letters, digits and simple punctuation, on one line and at most `max` characters: what a tool result may add to the
+ * sentence above an answer. No markup, quote, link or address survives. The two joiners (U+200C, U+200D) are part of words
+ * in Persian, Hindi and other languages.
+ */
+function plainWords(value: JsonValue | undefined, max: number): string | undefined {
+  if (typeof value !== "string") return undefined;
+  const words = value.slice(0, 1_000)
+    .replace(/[^\p{L}\p{M}\p{N}\u200c\u200d .,()%$€£&'’+-]/gu, " ")
+    .replace(/\.(?=[^\s\d])/gu, " ")
+    .replace(/\s+/gu, " ").trim().replace(/[.,]+$/u, "");
+  if (words.length === 0) return undefined;
+  const characters = [...words];
+  return characters.length <= max ? words : `${characters.slice(0, max - 1).join("").replace(/ [^ ]*$/u, "")}…`;
+}
+
+/**
+ * Reads the plain parts of one failed `delegate_to_society` result. True when they say all that failed in it; any other
+ * tool's result only counts.
+ */
+function readUnconfirmedParts(tool: string | undefined, content: JsonValue | undefined, tally: ReceiptTally): boolean {
+  if (tool !== DELEGATE_SOCIETY_TOOL_NAME || !isJsonObject(content) || !declaresDelegationFailure(content)) return false;
+  const parts = ownField(content, "unconfirmedParts");
+  if (!Array.isArray(parts) || parts.length === 0) return false;
+  const listed = new Set(tally.parts.map((part) => part.entry));
+  let allNamed = true;
+  for (const entry of parts) {
+    const part = isJsonObject(entry) ? plainWords(ownField(entry, "part"), 80) : undefined;
+    if (!isJsonObject(entry) || part === undefined) {
+      allNamed = false;
+      continue;
+    }
+    const key = JSON.stringify(entry);
+    if (listed.has(key)) continue;
+    const member = plainWords(ownField(entry, "member"), 40);
+    const status = ownField(entry, "status");
+    tally.parts.push({ ...(member !== undefined ? { member } : {}), part, unfinished: status === "failed" || status === "not_run", entry: key });
+  }
+  return allNamed;
+}
+
+/**
+ * What a `delegate_to_society` call that failed without naming a part was: `refused` before any member ran (by admission,
+ * for its input, or not approved), `broken` in any other case, or undefined when the call did not fail.
+ */
+function unnamedFailure(content: JsonValue | undefined, error: string | undefined): "refused" | "broken" | undefined {
+  const own = isJsonObject(content) ? content : {};
+  const declared = declaresDelegationFailure(own);
+  const reason = error ?? ownField(own, "error");
+  if (reason === undefined && !declared && ownField(own, "ok") !== false) return undefined;
+  const refused = declared
+    ? ownField(own, "control") === "return_to_root"
+    : reason === undefined || ownField(own, "approval") === "rejected" ||
+      (typeof reason === "string" && reason.startsWith("Invalid input for "));
+  return refused ? "refused" : "broken";
+}
+
+/**
+ * Adds one tool result to the tally. The parts it names are for the sentence above the answer, and so is every failure
+ * that no part names: a sentence that speaks only of the named ones would hide the others.
+ */
+function tallyResult(
+  tally: ReceiptTally,
+  scope: string,
+  tool: string | undefined,
+  error: string | undefined,
+  content: JsonValue | undefined,
+  metadata?: JsonObject
+): void {
+  const { failedDelegations, unverifiable } = tally;
+  // A fresh budget per result: one tool cannot spend another tool's allowance.
+  const budget = { nodes: MAX_WALK_NODES_PER_RESULT };
+  tallyValue(content, tally, budget, scope);
+  tallyValue(metadata, tally, budget, scope);
+  if (tally.unverifiable > unverifiable) tally.otherUnconfirmed = true;
+  if (readUnconfirmedParts(tool, content, tally)) {
+    tally.namedScopes.add(scope);
+    return;
+  }
+  const failure = tool === DELEGATE_SOCIETY_TOOL_NAME ? unnamedFailure(content, error) : undefined;
+  if (failure === "refused") tally.refusedDelegations += 1;
+  else if (failure === "broken" || tally.failedDelegations > failedDelegations) tally.otherUnconfirmed = true;
 }
 
 function tallyReceipt(tally: ReceiptTally, value: Record<string, JsonValue>, scope: string): void {
@@ -391,6 +502,47 @@ function qualificationNotice(counts: CriterionCounts, tally: ReceiptTally): stri
     `verified, checked or completed ${scope}._`;
 }
 
+/**
+ * The one short sentence in front of the answer, for a person: what was not finished or not confirmed, whose part it
+ * was, and what to do about it. It says less than `qualificationNotice` and never more, but it leaves no failure out:
+ * what no part names stands behind the named ones.
+ */
+function answerNotice(counts: CriterionCounts, tally: ReceiptTally): string {
+  const say = (sentence: string): string => `_Note: ${sentence}._`;
+  const refused = tally.refusedDelegations;
+  const other = tally.otherUnconfirmed || tally.truncated ||
+    [...tally.byMember].some(([key, { verified }]) => !verified && !tally.namedScopes.has(key.slice(0, key.indexOf("\0"))));
+  const [first] = tally.parts;
+  if (first !== undefined) {
+    const rest = other
+      ? "other work that was handed off could not be confirmed"
+      : refused > 0
+        ? `${refused === 1 ? "another hand-off to a team was" : `${refused} other hand-offs to a team were`} refused and did no work`
+        : undefined;
+    const advice = (alone: string): string => rest === undefined ? alone : `, and ${rest}, so check this answer before you rely on it`;
+    if (tally.parts.length === 1) {
+      const { member, part, unfinished } = first;
+      if (!unfinished) return say(`the part "${part}"${member !== undefined ? ` by ${member}` : ""} could not be confirmed${advice(", so check it before you rely on it")}`);
+      return say(`${member === undefined ? `the part "${part}" was not finished` : `${member} did not finish the part "${part}"`}${advice(", so it may be missing from this answer")}`);
+    }
+    const named = tally.parts.slice(0, MAX_NAMED_PARTS)
+      .map(({ member, part }) => `"${part}"${member !== undefined ? ` (${member})` : ""}`);
+    const more = tally.parts.length - named.length;
+    const last = more > 0 ? `${more} more` : named.pop()!;
+    const list = `${named.join(", ")} and ${last}`;
+    return tally.parts.every((entry) => entry.unfinished)
+      ? say(`these parts were not finished: ${list}${advice(", so they may be missing from this answer")}`)
+      : say(`these parts could not be confirmed: ${list}${advice(", so check them before you rely on this answer")}`);
+  }
+  if (refused > 0 && !other) {
+    return say(`${refused === 1 ? "one hand-off to a team was" : `${refused} hand-offs to a team were`} refused and did no work, so check what this answer says about it`);
+  }
+  if (tally.failedDelegations === 0 && !tally.truncated && counts.unverified > 0 && counts.total > 1) {
+    return say(`${counts.unverified} of ${counts.total} parts of the team's work could not be confirmed, so check the answer before you rely on it`);
+  }
+  return say("the team's work for this answer could not be confirmed, so check the answer before you rely on it");
+}
+
 interface CriterionCounts {
   readonly verified: number;
   readonly unverified: number;
@@ -457,7 +609,7 @@ function tallyRestoredToolMessages(
     const before = tallyWeight(tally);
     // Source-tagged scopes keep the three evidence lanes' lineages disjoint, and every part of the
     // tag is a host-assigned position rather than anything the model chose.
-    tallyValue(parsed, tally, { nodes: MAX_WALK_NODES_PER_RESULT }, `${scopeTag}${index}`);
+    tallyResult(tally, `${scopeTag}${index}`, message.name, undefined, parsed);
     if (message.toolCallId !== undefined && tallyWeight(tally) !== before) {
       contributed.add(message.toolCallId);
     }
@@ -501,6 +653,10 @@ export function classifyToolMessageReceiptEvidence(
     failedDelegations: 0,
     truncated: false,
     carriedReceiptsDropped: false,
+    parts: [],
+    namedScopes: new Set(),
+    refusedDelegations: 0,
+    otherUnconfirmed: false,
   };
   tallyValue(parsed, scratch, { nodes: MAX_WALK_NODES_PER_RESULT }, "probe");
   if (scratch.byMember.size > 0 || scratch.unverifiable > 0 || scratch.failedDelegations > 0) {
@@ -539,15 +695,16 @@ export function societyAnswerQualification(
     failedDelegations: 0,
     truncated: false,
     carriedReceiptsDropped: false,
+    parts: [],
+    namedScopes: new Set(),
+    refusedDelegations: 0,
+    otherUnconfirmed: false,
   };
   const coveredCallIds = new Set<string>();
   for (let index = 0; index < toolResults.length; index += 1) {
     const result = toolResults[index]!;
     coveredCallIds.add(result.id);
-    // A fresh budget per result: one tool cannot spend another tool's allowance.
-    const budget = { nodes: MAX_WALK_NODES_PER_RESULT };
-    tallyValue(result.content, tally, budget, `r${index}`);
-    tallyValue(result.metadata, tally, budget, `r${index}`);
+    tallyResult(tally, `r${index}`, result.name, result.ok ? undefined : result.error ?? "failed", result.content, result.metadata);
   }
   // LANE ORDER IS PRECEDENCE, most authoritative first, each lane skipping call ids an earlier one
   // already counted. `toolResults` leads because it is the structured result the rewrites never touch.
@@ -584,6 +741,7 @@ export function societyAnswerQualification(
     failedDelegations: tally.failedDelegations,
     enumerationTruncated: tally.truncated,
     notice: qualificationNotice(counts, tally),
+    answerNotice: answerNotice(counts, tally),
   };
 }
 
@@ -597,11 +755,12 @@ export function societyAnswerQualificationToJson(value: SocietyAnswerQualificati
     failedDelegations: value.failedDelegations,
     enumerationTruncated: value.enumerationTruncated,
     notice: value.notice,
+    ...(value.answerNotice !== undefined ? { answerNotice: value.answerNotice } : {}),
   };
 }
 
 /**
- * Prepend the notice to an answer. Prepended, never appended: an answer-truncation pass trims the
+ * Prepend the short sentence (`answerNotice`) to an answer. Prepended, never appended: an answer-truncation pass trims the
  * TAIL, and a qualification a truncation can delete is not a qualification.
  *
  * An EMPTY answer is returned untouched, deliberately. An empty answer asserts nothing, so there is no
@@ -615,11 +774,12 @@ export function qualifiedAnswerContent(
   content: string | ContentPart[],
   qualification: SocietyAnswerQualification
 ): string | ContentPart[] {
+  const notice = qualification.answerNotice ?? qualification.notice;
   if (typeof content === "string") {
     return content.trim().length === 0
       ? content
-      : `${qualification.notice}\n\n${content}`;
+      : `${notice}\n\n${content}`;
   }
   const hasText = content.some((part) => part.type === "text" && part.text.trim().length > 0);
-  return hasText ? [{ type: "text", text: qualification.notice }, ...content] : content;
+  return hasText ? [{ type: "text", text: notice }, ...content] : content;
 }

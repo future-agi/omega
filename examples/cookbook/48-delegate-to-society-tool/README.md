@@ -39,7 +39,7 @@ fan-out admission:
   a role outside the specialist set: refused by the input schema: Invalid input for delegate_to_society: input.children.0.role must be one of "explore", "implement", "test", "fix", "package", "review". Fix the arguments and call the tool again.
   a criterion with no quoted text: rejected (uncheckable-criterion); control returns to the lead; nothing ran
   two valid lanes: admitted (accepted); ran pricing, limits; executionSucceeded=true
-  a second delegation: rejected (delegation-limit); control returns to the lead; nothing ran
+  the same proposal again: rejected (delegation-limit); control returns to the lead; nothing ran
 ```
 <!-- tab: Your provider -->
 > [!CAUTION]
@@ -139,7 +139,7 @@ The factory checks its own options: a `defaultDepth` outside 0 to 3, `defaultRol
 
 <details><summary>Source</summary>
 
-The factory, its defaults and its checks: `packages/core/src/delegate-society-tool.ts:483-541`. The default roles and depth: `packages/core/src/delegate-society-tool.ts:181-189`. The input schema: `packages/core/src/delegate-society-tool.ts:1211-1256`. The tree run: `packages/core/src/delegate-society-tool.ts:869-882`.
+The factory, its defaults and its checks: `packages/core/src/delegate-society-tool.ts:483-541`. The default roles and depth: `packages/core/src/delegate-society-tool.ts:181-189`. The input schema: `packages/core/src/delegate-society-tool.ts:1254-1299`. The tree run: `packages/core/src/delegate-society-tool.ts:901-914`.
 
 </details>
 
@@ -186,7 +186,7 @@ The lead is a normal agent with the tool in its `tools`, and whether it delegate
 
 The event stream is left out unless you build the tool with `includeReplayEvents: true`. For live progress, pass `onSocietyEvent`.
 
-When a lane fails, the result says `ok: false` and carries an `answerConstraint` that names the lane and its error, such as `1 member lane failed: limits (429 rate limited)`, and tells the model not to claim success. The runtime does not rely on the model to obey: it prefixes the lead's final answer with `_Verification notice — derived by the Omega runtime from this run's own receipts …`.
+When a lane fails, the result says `ok: false` and carries an `answerConstraint` that names the lane and its error, such as `1 member lane failed: limits (429 rate limited)`, and tells the model not to claim success. The runtime does not rely on the model to obey: it puts one sentence in front of the lead's final answer, such as `_Note: Explore did not finish the part "…", so it may be missing from this answer._`. A second delegation that was refused or not confirmed is named in the same sentence.
 
 <details><summary>Source</summary>
 
@@ -199,8 +199,8 @@ The result and `executionSucceeded`: `packages/core/src/delegate-society-tool.ts
 <!-- include: examples/cookbook/48-delegate-to-society-tool/index.mjs#L85-L118 -->
 ```js
 // 4. Fan-out admission. The model must name 2-8 lanes, each with a specialist role, a scope and a
-//    success criterion that quotes the exact text a member's tools should return. One tool instance
-//    admits one delegation. The scripted lead sends five proposals, one per turn.
+//    success criterion that quotes the exact text a member's tools should return. A second
+//    delegation runs when it is a different one. The scripted lead sends five proposals, one per turn.
 export const lane = (id, goal, extra = {}) => ({
   id,
   goal,
@@ -217,7 +217,7 @@ export const PROPOSALS = [
   ["a role outside the specialist set", { task: TASK, children: [lane("pricing", "Read the pricing page", { role: "researcher" }), lane("limits", "Read the limits page")] }],
   ["a criterion with no quoted text", { task: TASK, children: [lane("pricing", "Read the pricing page", { successCriterion: "a thorough summary" }), lane("limits", "Read the limits page")] }],
   ["two valid lanes", { task: TASK, children: [lane("pricing", "Read the pricing page"), lane("limits", "Read the limits page")] }],
-  ["a second delegation", { task: TASK, children: [lane("pricing", "Read the pricing page"), lane("limits", "Read the limits page")] }]
+  ["the same proposal again", { task: TASK, children: [lane("pricing", "Read the pricing page"), lane("limits", "Read the limits page")] }]
 ];
 
 export async function runAdmissionDrill({ worker = scriptedModel({ id: "scripted-members", turns: [() => "pricing.md: Starter $10/month", () => "limits.md: Starter 3 seats"] }) } = {}) {
@@ -240,7 +240,7 @@ The default tool, with no `fanOutAdmission` set, also takes `children` next to `
 2. **A role outside the specialist set.** The input schema refuses `researcher` before the tool runs, so the lead sees `Invalid input for delegate_to_society: …`.
 3. **A criterion with no quoted text.** Admission refuses `a thorough summary` with `uncheckable-criterion`. A criterion must say `exactly` and quote the text the member's tools should return.
 4. **Two valid lanes.** Admitted as `fan_out`. The lanes run in parallel, one member call each, and the `admission` receipt lists `admittedChildIds` and `executedChildIds`.
-5. **A second delegation.** Refused with `delegation-limit`: one tool object admits one delegation. Refusals 1 and 3 did not use it up, which is why proposal 4 was admitted.
+5. **The same proposal again.** Refused with `delegation-limit`: the same delegation is not run, or paid, twice in one run. A different proposal is a new delegation and runs.
 
 A refused proposal costs no member call, so the drill makes two member calls in all.
 
@@ -248,7 +248,7 @@ A refused proposal costs no member call, so the drill makes two member calls in 
 
 <details><summary>Source</summary>
 
-The fan-out input schema and the roles: `packages/core/src/delegate-society-tool.ts:160-169`, `packages/core/src/delegate-society-tool.ts:1259-1340`. The one-delegation check: `packages/core/src/delegate-society-tool.ts:658-665`. Single and refused proposals: `packages/core/src/delegate-society-tool.ts:1382-1393`, `packages/core/src/delegate-society-tool.ts:1416-1436`, `packages/core/src/delegate-society-tool.ts:1881-1903`. Workspace isolation: `packages/core/src/delegate-society-tool.ts:1499-1510`, `packages/core/src/delegate-society-tool.ts:1707-1722`.
+The fan-out input schema and the roles: `packages/core/src/delegate-society-tool.ts:160-169`, `packages/core/src/delegate-society-tool.ts:1302-1383`. The refusal of a repeat: `packages/core/src/delegate-society-tool.ts:676-690`. Single and refused proposals: `packages/core/src/delegate-society-tool.ts:1425-1436`, `packages/core/src/delegate-society-tool.ts:1459-1479`, `packages/core/src/delegate-society-tool.ts:1924-1946`. Workspace isolation: `packages/core/src/delegate-society-tool.ts:1542-1553`, `packages/core/src/delegate-society-tool.ts:1750-1765`.
 
 </details>
 
@@ -258,7 +258,7 @@ The fan-out input schema and the roles: `packages/core/src/delegate-society-tool
 
 - the lead is offered `delegate_to_society` with only `task` required, calls it once, and gets `executionSucceeded: true` with both lanes' artifacts merged;
 - there are two member calls, one per lane, each offered no tools, and the lead's answer is built from the tool result it was shown;
-- when one lane's model call fails with `429 rate limited`, the result says `ok: false`, lists that lane as `failed` with its error, and the lead's answer starts with the runtime's verification notice;
+- when one lane's model call fails with `429 rate limited`, the result says `ok: false`, lists that lane as `failed` with its error, and the lead's answer starts with one sentence that says which part is missing;
 - a model that asks for `depth: 5` gets the schema refusal `input.depth must be <= 3`, and no member runs;
 - `defaultDepth: 4` and `maxConcurrentSubtasks: 0` throw when the tool is built, and `maxConcurrentSubtasks: 33` builds it;
 - the five proposals give `single`, a schema refusal, `uncheckable-criterion`, `fan_out` with both lanes run in parallel, and `delegation-limit`, and each admitted member is told its scope and that its lane is read-only.
@@ -286,9 +286,9 @@ The fan-out input schema and the roles: `packages/core/src/delegate-society-tool
 >
 >   Pass a `workerExecutor` to give members tools.
 >
-> - The one-delegation limit belongs to the tool object, not to a run.
+> - The number of delegations has no limit of its own.
 >
->   Build a new fan-out tool for each root task, and pass `fanOutAdmissionGate` to check admission against records managed by the host.
+>   Give the run a budget, or pass `fanOutAdmissionGate` to decide each one against records managed by the host.
 >
 > - Only a call through an agent's tool registry is checked against the input schema.
 >
@@ -300,13 +300,13 @@ The fan-out input schema and the roles: `packages/core/src/delegate-society-tool
 >
 <details><summary>Source</summary>
 
-The depth clamp in `execute`: `packages/core/src/delegate-society-tool.ts:722-726`. Criterion receipts are read only when a verifier produced them, and otherwise the quoted-text checks, which mark a lane `criterion_unmet`: `packages/core/src/delegate-society-tool.ts:889-904`; the quoted-text check: `packages/core/src/society-runtime.ts:4653-4679`. `workerExecutor` and `workerCriterionVerifier` are passed to the society: `packages/core/src/delegate-society-tool.ts:826-828`. The one-delegation gate and `fanOutAdmissionGate`: `packages/core/src/delegate-society-tool.ts:654-716`. The peer-check default: `packages/core/src/delegate-society-tool.ts:492`, `packages/core/src/delegate-society-tool.ts:788`.
+The depth clamp in `execute`: `packages/core/src/delegate-society-tool.ts:722-726`. Criterion receipts are read only when a verifier produced them, and otherwise the quoted-text checks, which mark a lane `criterion_unmet`: `packages/core/src/delegate-society-tool.ts:889-904`; the quoted-text check: `packages/core/src/society-runtime.ts:4653-4679`. `workerExecutor` and `workerCriterionVerifier` are passed to the society: `packages/core/src/delegate-society-tool.ts:826-828`. The refusal of a repeat and `fanOutAdmissionGate`: `packages/core/src/delegate-society-tool.ts:654-716`. The peer-check default: `packages/core/src/delegate-society-tool.ts:492`, `packages/core/src/delegate-society-tool.ts:788`.
 
 </details>
 
 ## Try this
 
-- In `runAdmissionDrill`, move the "two valid lanes" proposal to the top of `PROPOSALS`. It is admitted, and every later proposal that reaches the tool is refused with `delegation-limit`, because that check runs before any other.
+- In `runAdmissionDrill`, move the "two valid lanes" proposal to the top of `PROPOSALS`. It is admitted, the repeat at the end is still refused with `delegation-limit`, and the other refusals keep their own reasons.
 - Give the drill's `limits` lane `{ role: "implement" }` and remove `memberWorkspaceIsolation`. The `admission` receipt reads `parallel: false`, `concurrency: 1`, because a lane that may change files serialises the plan.
 - Add `includeReplayEvents: true` to `createSocietyTool`. The result gains an `events` array of `agent.task.delegated` and `agent.task.completed` records.
 

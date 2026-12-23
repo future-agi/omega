@@ -79,16 +79,19 @@ describe("delegate_to_society: managed fan-out refusals", () => {
     expect(calls.n).toBe(0);
   });
 
-  it("one tool instance admits ONE delegation; a second call is refused", async () => {
+  it("one tool instance refuses the same delegation twice and runs a different one", async () => {
     const calls = { n: 0 };
     const t = tool({ calls });
     const first = asObject(await t.execute!({ task: TASK, children: [good("a"), good("b")] } as unknown as JsonObject, CTX));
     expect(first["ok"]).toBe(true);
     const ran = calls.n;
     expect(ran).toBeGreaterThan(0);
-    const second = asObject(await t.execute!({ task: TASK, children: [good("c"), good("d")] } as unknown as JsonObject, CTX));
-    expect(admission(second)).toMatchObject({ decision: "rejected", reason: "delegation-limit" });
+    const same = asObject(await t.execute!({ task: TASK, children: [good("a"), good("b")] } as unknown as JsonObject, CTX));
+    expect(admission(same)).toMatchObject({ decision: "rejected", reason: "delegation-limit" });
     expect(calls.n).toBe(ran);
+    const second = asObject(await t.execute!({ task: TASK, children: [good("c"), good("d")] } as unknown as JsonObject, CTX));
+    expect(second["ok"]).toBe(true);
+    expect(calls.n).toBe(2 * ran);
   });
 
   it("a durable admission gate needs a stable call identity, fails closed when it throws, and refuses a different delegation", async () => {

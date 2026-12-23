@@ -314,7 +314,7 @@ The recorded plan is the JSON a model writes when the society asks for one. Seve
 
 The test checks what each was sent. A member gets its subtask's objective, the subtask's contract and the results of the subtasks it depends on. It does not see the whole goal, so the planner has to write the facts a subtask needs into its objective. `pick` was sent the `cost` and `schedule` results.
 
-If a member's model call fails, the delegation reports it: `executionSucceeded` is `false`, and an `answerConstraint` names the failed subtask. Rather than rely on the lead to pass that on, the runtime puts a notice in front of the lead's answer, `_Verification notice — derived by the Omega runtime from this run's own receipts…`, and the test checks it with a 429 from the `schedule` member.
+If a member's model call fails, the delegation reports it: `executionSucceeded` is `false`, and an `answerConstraint` names the failed subtask. Rather than rely on the lead to pass that on, the runtime puts one sentence in front of the lead's answer, `_Note: these parts were not finished: "…" (Schedule checker) and "…", so they may be missing from this answer._`, and the test checks it with a 429 from the `schedule` member.
 
 In Deep Agents, the supervisor's model calls `task()` for each piece of work it hands to a subagent. Several `task()` calls in one turn run in parallel, and the supervisor waits for the subagent to finish. Here the lead makes one call, and the society plans the subtasks, the order they need and which of them run at the same time.
 
@@ -404,15 +404,15 @@ When the lanes run, a quoted criterion is checked against the member's answer: `
 
 - **Proposal 1, one lane.** Admission answers `single` and hands the work back to the lead. This is not an error, and nothing runs.
 - **Proposal 2, a role outside the six.** The tool's input schema refuses `buyer`, so the tool does not run.
-- **Proposal 5, a second delegation.** One tool object admits one delegation, so the lead cannot keep splitting. Proposals 1 and 3 did not use it up.
+- **Proposal 5, the same one again.** The same delegation is not run twice. A different one would run.
 
 </details>
 
-A proposal admission rejects (3 and 5 here) counts as a delegation that did not succeed, and a `single` answer does not. So the lead's final answer carries the notice from step 2, although proposal 4 ran.
+A proposal admission rejects (3 and 5) counts as a delegation that did not succeed, and a `single` answer does not. So a sentence above the lead's answer says that three hand-offs were refused, 2 included, although proposal 4 ran.
 
 <details><summary>Source</summary>
 
-The specialist roles and the fan-out input: `packages/core/src/delegate-society-tool.ts:160-167`, `packages/core/src/delegate-society-tool.ts:1260-1340`. The one-delegation check: `packages/core/src/delegate-society-tool.ts:658-665`. Single and rejected proposals: `packages/core/src/delegate-society-tool.ts:1385-1395`, `packages/core/src/delegate-society-tool.ts:1416-1436`, and the `ok` each returns: `packages/core/src/delegate-society-tool.ts:1881-1885`. What admission accepts as a criterion: `packages/core/src/society-criterion-contract.ts:87-91`. The verifier matches tool evidence and runs only when configured: `packages/core/src/society-runtime.ts:2092-2101`, `packages/core/src/society-runtime.ts:4627`; without it, a quoted criterion is checked against the member's answer: `packages/core/src/society-runtime.ts:4653-4679`; its receipts join the result only then: `packages/core/src/delegate-society-tool.ts:1075-1078`. Which results count as a failed delegation: `packages/core/src/society-answer-qualification.ts:273-277`. Workspace isolation: `packages/core/src/delegate-society-tool.ts:1499-1510`.
+The specialist roles and the fan-out input: `packages/core/src/delegate-society-tool.ts:160-167`, `packages/core/src/delegate-society-tool.ts:1260-1340`. The refusal of a repeat: `packages/core/src/delegate-society-tool.ts:658-665`. Single and rejected proposals: `packages/core/src/delegate-society-tool.ts:1385-1395`, `packages/core/src/delegate-society-tool.ts:1416-1436`, and the `ok` each returns: `packages/core/src/delegate-society-tool.ts:1881-1885`. What admission accepts as a criterion: `packages/core/src/society-criterion-contract.ts:87-91`. The verifier matches tool evidence and runs only when configured: `packages/core/src/society-runtime.ts:2092-2101`, `packages/core/src/society-runtime.ts:4627`; without it, a quoted criterion is checked against the member's answer: `packages/core/src/society-runtime.ts:4653-4679`; its receipts join the result only then: `packages/core/src/delegate-society-tool.ts:1075-1078`. Which results count as a failed delegation: `packages/core/src/society-answer-qualification.ts:273-277`. Workspace isolation: `packages/core/src/delegate-society-tool.ts:1499-1510`.
 
 </details>
 

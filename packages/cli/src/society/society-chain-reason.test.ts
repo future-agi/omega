@@ -82,7 +82,7 @@ describe("a fixed-society chat turn whose planner gave a chain without its reaso
     expect(result.planSubstituted).toBe(true);
     expect(result.deliverable).not.toBe(false);
     expect(result.execution?.outcome).toBe("returned");
-    expect(SOCIETY_CHAIN_WITHOUT_REASON_NOTE).toContain("without the planner's reason");
+    expect(SOCIETY_CHAIN_WITHOUT_REASON_NOTE).toContain("gave no reason, so it was not used");
     expect(result.text.endsWith(`${SOCIETY_PLAN_SUBSTITUTED_NOTE}\n\n${SOCIETY_CHAIN_WITHOUT_REASON_NOTE}`)).toBe(true);
   });
 

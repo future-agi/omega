@@ -52,7 +52,7 @@ import {
   deriveCandidates,
   deriveCandidatesForRoles,
   deriveSuccessCriteria,
-  executedLanes,
+  executedLanes, unconfirmedParts,
   type ExecutedLane,
 } from "./delegate-society-derive.js";
 import { verifySocietyCriterionReceipt } from "./society-runtime.js";
@@ -281,17 +281,17 @@ export interface DelegateSocietyOptions {
   /**
    * Fan-out admission, on when unset: a call that carries `children` (lanes the model names itself, each with an
    * id, goal, specialist role, independence, scope and success criterion) is admitted or refused before any member
-   * runs. The tool admits at most one such delegation, at depth 1, of at most
-   * `DELEGATE_SOCIETY_ADMISSION_MAX_CHILDREN` (8) children; a single or rejected proposal returns control to the
-   * root without invoking the society engine. A call with only `task` runs the society as it does without
+   * runs, at depth 1 and with at most `DELEGATE_SOCIETY_ADMISSION_MAX_CHILDREN` (8) children. Each new proposal is a new
+   * delegation; the same one twice in one run of the lead is refused, so it is not paid twice. A single or rejected proposal
+   * returns control to the root without invoking the society engine. A call with only `task` runs the society as it does without
    * admission. `true` makes `children` required (a task-only call returns to the root, and the input schema drops
    * `depth`, `roles` and `maxAgents`); `false` turns admission off and the input schema no longer lists `children`.
    */
   readonly fanOutAdmission?: boolean;
   /**
-   * Optional host-supplied one-delegation gate. Managed callers bind this to the persisted task tree
-   * so rebuilding the tool on resume cannot reset admission. The stable delegation id is derived
-   * from the runtime tool-call id; true also permits an idempotent replay of that same invocation.
+   * Optional host-supplied gate: the host decides how many delegations a task may have, one running at a time.
+   * Managed callers bind this to the persisted task tree so rebuilding the tool on resume cannot reset admission.
+   * The stable delegation id is derived from the runtime tool-call id; true also permits an idempotent replay of that same invocation.
    */
   readonly fanOutAdmissionGate?: (delegationId: string) => Promise<boolean>;
   /**
@@ -557,7 +557,7 @@ export function createDelegateSocietyTool(
   if (!Number.isSafeInteger(rootSteps) || rootSteps < 0) {
     throw new RangeError(`delegate_to_society termination.maxSubtaskRuns must be a non-negative safe integer, got ${String(rootSteps)}.`);
   }
-  let admittedDelegationId: string | undefined;
+  const started = { delegations: new Set<string>(), gatedOneRuns: false }; // so the same one is not run and paid twice
   // Unset, admission runs only for a call that carries `children`; `true` requires them; `false` ignores them.
   const admission: DelegateSocietyAdmissionMode = fanOutAdmission === true
     ? "required"
@@ -589,7 +589,7 @@ export function createDelegateSocietyTool(
         "identity, and tree-shape metrics." +
         (admission === "proposals"
           ? ` To name the lanes yourself, pass ${childCountRule(bounds.admissionMaxChildren)} \`children\` instead of \`roles\`, \`depth\` and \`maxAgents\`: the ` +
-            "tool admits or refuses that proposal before any member runs, and admits one proposal per tool."
+            "tool admits or refuses that proposal before any member runs. A different proposal is a new delegation; do not send the same one twice in a turn."
           : ""),
     inputSchema: delegateSocietyInputSchema(admission, bounds),
     annotations: {
@@ -613,13 +613,15 @@ export function createDelegateSocietyTool(
         ...(admission === "proposals" ? {
           fanOutPolicyVersion: FAN_OUT_POLICY_CONTRACT_VERSION,
           maxChildren: advertisedCount(bounds.admissionMaxChildren),
-          maxDelegations: 1,
+          // A host gate decides its own number, so none is claimed for it.
+          ...(fanOutAdmissionGate === undefined ? { maxDelegations: "unlimited" } : {}),
         } : {}),
         ...(requiredAdmission ? {
           fanOutAdmission: true,
           fanOutPolicyVersion: FAN_OUT_POLICY_CONTRACT_VERSION,
           maxChildren: advertisedCount(bounds.admissionMaxChildren),
-          maxDelegations: 1,
+          // A host gate decides its own number, so none is claimed for it.
+          ...(fanOutAdmissionGate === undefined ? { maxDelegations: "unlimited" } : {}),
           assignmentPolicy: "direct",
           maxPeerRounds: 0,
         } : {}),
@@ -655,14 +657,6 @@ export function createDelegateSocietyTool(
       // On by default: a proposal is admitted or refused; a task-only call skips admission and runs as before.
       if (requiredAdmission || (admission === "proposals" && input.children !== undefined)) {
         const proposedChildren = Array.isArray(input.children) ? input.children.length : 0;
-        if (admittedDelegationId !== undefined) {
-          return fanOutControlToRoot({
-            decision: "rejected",
-            reason: "delegation-limit",
-            proposedChildren,
-            detail: "This root-scoped delegate_to_society instance already admitted one delegation.",
-          });
-        }
         if (input.depth !== undefined || input.roles !== undefined || input.maxAgents !== undefined) {
           return fanOutControlToRoot({
             decision: "rejected",
@@ -679,6 +673,21 @@ export function createDelegateSocietyTool(
         );
         if (prepared.kind === "control") return prepared.result;
         const delegationId = callIdentity?.runId ?? runId;
+        // The run of the lead with the proposal. A durable resume is the tool journal's part, not this set's.
+        const delegationKey = createHash("sha256")
+          .update(JSON.stringify([toolContext?.runId ?? null, task, prepared.plan.children]))
+          .digest("hex");
+        if (
+          started.delegations.has(delegationKey) ||
+          (fanOutAdmissionGate !== undefined && delegationId !== undefined && started.delegations.has(delegationId))
+        ) {
+          return fanOutControlToRoot({
+            decision: "rejected",
+            reason: "delegation-limit",
+            proposedChildren,
+            detail: "This same delegation was already started in this run and is not run twice; use the result of the first call.",
+          });
+        }
         if (fanOutAdmissionGate !== undefined) {
           if (delegationId === undefined) {
             return fanOutControlToRoot({
@@ -688,13 +697,22 @@ export function createDelegateSocietyTool(
               detail: "Managed fan-out requires a stable runtime tool-call identity.",
             });
           }
+          if (started.gatedOneRuns) {
+            return fanOutControlToRoot({
+              decision: "rejected",
+              reason: "delegation-limit",
+              proposedChildren,
+              detail: "Another delegation of this task is still running; ask again when it has ended.",
+            });
+          }
           // Reserve this tool instance before awaiting the host gate so concurrent calls cannot both pass
           // while the first society root is still being persisted by its beforeNode lifecycle hook.
-          admittedDelegationId = delegationId;
+          started.gatedOneRuns = true;
           let admitted: boolean;
           try {
             admitted = await fanOutAdmissionGate(delegationId);
           } catch {
+            started.gatedOneRuns = false;
             return fanOutControlToRoot({
               decision: "rejected",
               reason: "admission-gate-failed",
@@ -703,6 +721,7 @@ export function createDelegateSocietyTool(
             });
           }
           if (!admitted) {
+            started.gatedOneRuns = false;
             return fanOutControlToRoot({
               decision: "rejected",
               reason: "delegation-limit",
@@ -710,8 +729,12 @@ export function createDelegateSocietyTool(
               detail: "This managed task already has a different durable society delegation.",
             });
           }
-        } else {
-          admittedDelegationId = delegationId ?? "local-delegation";
+          started.delegations.add(delegationId);
+        }
+        started.delegations.add(delegationKey);
+        for (const oldest of started.delegations) {
+          if (started.delegations.size <= MAX_REMEMBERED_DELEGATIONS) break;
+          started.delegations.delete(oldest);
         }
         admittedFanOut = prepared.plan;
       }
@@ -841,11 +864,20 @@ export function createDelegateSocietyTool(
           })),
       };
 
+      // The goals `verifyNode` did not accept when it was last asked, by node: a failed lane must not hide them.
+      const rejectedGoals = new Map<string, string>();
+      const checkNode: RunSocietyTreeOptions["verifyNode"] = verifyNode && (async (node) => {
+        rejectedGoals.set(node.nodeId, node.goal);
+        const verdict = await verifyNode(node);
+        if (verdict?.ok) rejectedGoals.delete(node.nodeId);
+        return verdict;
+      });
+
       const treeOptions: RunSocietyTreeOptions = {
         runtimeOptions,
         spanOfControl: bounds.teamSeats,
         maxFlatRoleSlots: maxAgents === undefined ? maxFlatRoleSlots : Math.max(maxFlatRoleSlots, Math.min(maxAgents, bounds.teamSeats)),
-        ...(verifyNode !== undefined ? { verifyNode } : {}),
+        ...(checkNode !== undefined ? { verifyNode: checkNode } : {}),
         ...(mesh !== undefined ? { mesh } : {}),
         ...(onSocietyEvent !== undefined ? { onEvent: onSocietyEvent } : {}),
         ...(beforeNode !== undefined ? { beforeNode } : {}),
@@ -997,7 +1029,16 @@ export function createDelegateSocietyTool(
           // And when a member lane FAILED (its worker threw), that is the reason to state, not the
           // criteria: blaming unverified criteria when no verifier was even installed sends the reader
           // after the wrong cause.
+          // `unconfirmedParts` says it for a person: whose part, and what it was. The notice above the answer reads it.
           ...(executionSucceeded ? {} : {
+            unconfirmedParts: unconfirmedParts(
+              rootResult,
+              memberResults.filter((member) => ownField(member, "status") === "succeeded"),
+              allMemberResults,
+              new Map(candidates.map((candidate) => [candidate.id, candidate.name])),
+              // The goal as a whole, when a check of it said no or the memory its members had to share was lost.
+              rootResult.succeeded && !sharedMemoryDegraded ? [] : [...rejectedGoals.values(), ...(sharedMemoryDegraded ? [task] : [])]
+            ),
             answerConstraint: ((): string => {
               const verified = latestCriterionReceipts.filter((receipt) =>
                 receipt.status === "verified" && verifySocietyCriterionReceipt(receipt)
@@ -1137,6 +1178,8 @@ export function createDelegateSocietyTool(
           ...(err instanceof ManagedSocietyMemberModelDenied ? { failureCode: err.code } : {}),
           message: `delegate_to_society failed: ${message}`,
         } satisfies JsonObject;
+      } finally {
+        if (admittedFanOut !== undefined) started.gatedOneRuns = false;
       }
     },
   };
@@ -1415,8 +1458,8 @@ function prepareFanOutAdmission(
   // A criterion the host verifier structurally cannot confirm makes its lane advisory no matter how well
   // the member works, so it is caught HERE, where the author can still fix it. The gate is defined by the
   // verifier's own claim parser, so "checkable" is not a second opinion — it is the same question.
-  // This rejection does not consume the one-delegation gate (that is reserved by the caller only after a
-  // successful prepare), so the root may re-author and delegate again.
+  // This rejection is not remembered as a started delegation (the caller does that only after a successful
+  // prepare), so the root may re-author and delegate again.
   const uncheckable = children.filter((child) => !societyCriterionIsMachineCheckable(child.successCriterion));
   if (uncheckable.length > 0) {
     return {
@@ -2093,6 +2136,8 @@ function roleCountRule(maxRoles: number): string {
   return Number.isFinite(maxRoles) ? `1-${maxRoles}` : "at least 1";
 }
 
+/** How many started delegations one tool remembers, to refuse the same one twice. A served tool lives long, so the oldest is forgotten. */
+const MAX_REMEMBERED_DELEGATIONS = 1_000;
 /** How many children a proposal may name, as the tool says it: `2-8`, or `2 or more` with no limit. */
 function childCountRule(maxChildren: number): string {
   return Number.isFinite(maxChildren) ? `2-${maxChildren}` : "2 or more";

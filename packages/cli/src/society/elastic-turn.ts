@@ -116,8 +116,8 @@ export const MAX_MINIMUM_INDEPENDENT_MEMBERS = 3;
  * whole-task unit because the decomposer returned no units (`planSubstituted`): the request was not split.
  */
 export const SOCIETY_ELASTIC_WHOLE_TASK_NOTE =
-  "_Note: no usable split came back for at least one round of this team, so that round ran the runtime's own " +
-  "whole-task unit, one member on the entire request, instead of a plan._";
+  "_Note: no usable split came back for this work, so one member worked on your whole request at least once " +
+  "instead of a team._";
 
 /**
  * A decomposer is correct to return one unit for an inherently sequential/single-answer request,

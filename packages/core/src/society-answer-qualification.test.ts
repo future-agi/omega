@@ -55,6 +55,9 @@ const MEASURED_REASON =
   "successful tool output did not directly establish every quoted exact-text claim";
 
 const NOTICE_OPENING = "_Verification notice — derived by the Omega runtime";
+/** The full finding a run's record holds; the answer itself carries only the short sentence. */
+const noticeOf = (run: { readonly metadata?: JsonObject | undefined }): string =>
+  String((run.metadata?.["societyAnswerQualification"] as JsonObject | undefined)?.["notice"]);
 
 // ---------------------------------------------------------------------------
 // Runtime-level fixture: a root run that delegates to three members.
@@ -220,10 +223,14 @@ describe("GATE-CMP-022 — a root answer may not omit its children's failed veri
     // The run really did produce the measured failure: three unverified receipts.
     expect(run.receiptStatuses).toEqual(["unverified", "unverified", "unverified"]);
 
-    // The answer the surfaces read can no longer be the bare claim.
-    expect(run.content).not.toBe(claim);
-    expect(run.content.startsWith(NOTICE_OPENING)).toBe(true);
-    expect(run.content).toContain("0 of 3 delegated member criteria were machine-verified and 3 were NOT");
+    // The answer the surfaces read can no longer be the bare claim: it opens with one plain sentence that
+    // names each part and whose it was, and the full finding is on the record.
+    expect(run.content).toBe(
+      '_Note: these parts could not be confirmed: "audit console" (Researcher), "audit daemon" (Manager) and ' +
+      `"audit sdk" (Researcher), so check them before you rely on this answer._\n\n${claim}`
+    );
+    expect(noticeOf(run).startsWith(NOTICE_OPENING)).toBe(true);
+    expect(noticeOf(run)).toContain("0 of 3 delegated member criteria were machine-verified and 3 were NOT");
     // The model's own words are kept, under the notice — the answer is qualified, not censored.
     expect(run.content).toContain(claim);
 
@@ -244,8 +251,8 @@ describe("GATE-CMP-022 — a root answer may not omit its children's failed veri
     const claim = "All good — the crew signed off on every lane and I have rolled their work up.";
     const run = await runRootDelegation({ claim, satisfied: false });
 
-    expect(run.content).toMatch(/^_Verification notice/);
-    expect(run.content).toContain("0 of 3 delegated member criteria were machine-verified and 3 were NOT");
+    expect(run.content).toMatch(/^_Note: these parts could not be confirmed/);
+    expect(noticeOf(run)).toContain("0 of 3 delegated member criteria were machine-verified and 3 were NOT");
     expect(run.content).toContain(claim);
   });
 
@@ -278,19 +285,21 @@ describe("GATE-CMP-022 — a root answer may not omit its children's failed veri
     const run = await runRootDelegation({ claim, failingSubtasks: ["subtask-3"] });
 
     expect(run.receiptStatuses).toEqual(["verified", "verified", "unverified"]);
-    expect(run.content.startsWith(NOTICE_OPENING)).toBe(true);
+    expect(run.content.startsWith(
+      '_Note: the part "audit sdk" by Researcher could not be confirmed, so check it before you rely on it._\n\n'
+    )).toBe(true);
 
     // The split is still reported truthfully...
-    expect(run.content).toContain("2 of 3 delegated member criteria were machine-verified and 1 were NOT");
+    expect(noticeOf(run)).toContain("2 of 3 delegated member criteria were machine-verified and 1 were NOT");
     // ...but the delegation's OWN verdict now leads, and the scope covers the whole answer.
-    expect(run.content).toContain("a delegation in this run reported that it did NOT succeed");
-    expect(run.content).toContain("is UNSUPPORTED as a whole");
+    expect(noticeOf(run)).toContain("a delegation in this run reported that it did NOT succeed");
+    expect(noticeOf(run)).toContain("is UNSUPPORTED as a whole");
     // The exact loophole: a scope limited to the unverified parts is what let "overall the delegation
     // succeeded" stand next to a conceded failure.
-    expect(run.content).not.toContain("is UNSUPPORTED for the parts that were not verified");
+    expect(noticeOf(run)).not.toContain("is UNSUPPORTED for the parts that were not verified");
     // And the overall/on-balance reading is refused in words, because that is the reading a partial
     // failure invites.
-    expect(run.content).toContain("including any claim that the work succeeded OVERALL");
+    expect(noticeOf(run)).toContain("including any claim that the work succeeded OVERALL");
 
     const record = run.metadata?.["societyAnswerQualification"] as JsonObject | undefined;
     expect(record?.["verifiedCriteria"]).toBe(2);
@@ -313,9 +322,9 @@ describe("GATE-CMP-022 — a root answer may not omit its children's failed veri
     });
 
     expect(run.receiptStatuses).toContain("unverified");
-    expect(run.content).toContain("a delegation in this run reported that it did NOT succeed");
-    expect(run.content).toContain("is UNSUPPORTED as a whole");
-    expect(run.content).not.toContain("is UNSUPPORTED for the parts that were not verified");
+    expect(noticeOf(run)).toContain("a delegation in this run reported that it did NOT succeed");
+    expect(noticeOf(run)).toContain("is UNSUPPORTED as a whole");
+    expect(noticeOf(run)).not.toContain("is UNSUPPORTED for the parts that were not verified");
   });
 
   it("PARTIAL: a lane that NEVER RAN leaves no receipt, and the scope still covers the whole answer", async () => {
@@ -335,11 +344,15 @@ describe("GATE-CMP-022 — a root answer may not omit its children's failed veri
       ],
     });
 
-    // Two receipts for three planned lanes: the third never ran.
+    // Two receipts for three planned lanes: the third never ran. The sentence names both missing parts.
     expect(run.receiptStatuses).toEqual(["verified", "unverified"]);
-    expect(run.content).toContain("1 of 2 delegated member criteria were machine-verified");
-    expect(run.content).toContain("is UNSUPPORTED as a whole");
-    expect(run.content).not.toContain("is UNSUPPORTED for the parts that were not verified");
+    expect(run.content.startsWith(
+      '_Note: these parts were not finished: "audit daemon" (Manager) and "audit sdk", ' +
+      "so they may be missing from this answer._\n\n"
+    )).toBe(true);
+    expect(noticeOf(run)).toContain("1 of 2 delegated member criteria were machine-verified");
+    expect(noticeOf(run)).toContain("is UNSUPPORTED as a whole");
+    expect(noticeOf(run)).not.toContain("is UNSUPPORTED for the parts that were not verified");
   });
 
   it("PARTIAL: a NESTED sub-society whose own children failed is counted and scoped like the root's", async () => {
@@ -358,9 +371,9 @@ describe("GATE-CMP-022 — a root answer may not omit its children's failed veri
     // More receipts than the root's own lanes: nested members are in the census.
     expect(run.receiptStatuses.length).toBeGreaterThan(3);
     expect(run.receiptStatuses).toContain("unverified");
-    expect(run.content).toContain("a delegation in this run reported that it did NOT succeed");
-    expect(run.content).toContain("is UNSUPPORTED as a whole");
-    expect(run.content).not.toContain("is UNSUPPORTED for the parts that were not verified");
+    expect(noticeOf(run)).toContain("a delegation in this run reported that it did NOT succeed");
+    expect(noticeOf(run)).toContain("is UNSUPPORTED as a whole");
+    expect(noticeOf(run)).not.toContain("is UNSUPPORTED for the parts that were not verified");
     expect(run.content).toContain(claim);
   });
 
@@ -624,6 +637,157 @@ describe("societyAnswerQualification — fail-closed against forged and re-encod
     expect(result?.notice.startsWith(NOTICE_OPENING)).toBe(true);
   });
 
+  describe("the sentence above the answer", () => {
+    const failed = (parts: JsonValue, name?: string): string | undefined => societyAnswerQualification([
+      toolResult({ ok: false, executionSucceeded: false, answerConstraint: "x", unconfirmedParts: parts }, name),
+    ])?.answerNotice;
+
+    it("says for one part whose it was, what it was and what to do", () => {
+      expect(failed([{ member: "Pricing analyst", part: "List the monthly prices", status: "failed" }])).toBe(
+        '_Note: Pricing analyst did not finish the part "List the monthly prices", so it may be missing from this answer._'
+      );
+      expect(failed([{ member: "Pricing analyst", part: "List the monthly prices", status: "unconfirmed" }])).toBe(
+        '_Note: the part "List the monthly prices" by Pricing analyst could not be confirmed, so check it before you rely on it._'
+      );
+      expect(failed([{ part: "List the monthly prices", status: "not_run" }])).toBe(
+        '_Note: the part "List the monthly prices" was not finished, so it may be missing from this answer._'
+      );
+    });
+
+    it("names three parts of many and counts the rest", () => {
+      expect(failed(["A", "B", "C", "D", "E"].map((part) => ({ member: "Reader", part, status: "unconfirmed" })))).toBe(
+        '_Note: these parts could not be confirmed: "A" (Reader), "B" (Reader), "C" (Reader) and 2 more, ' +
+        "so check them before you rely on this answer._"
+      );
+    });
+
+    it("has a plain sentence when nothing names a part", () => {
+      expect(societyAnswerQualification([toolResult({ answerConstraint: "x" })])?.answerNotice).toBe(
+        "_Note: the team's work for this answer could not be confirmed, so check the answer before you rely on it._"
+      );
+      expect(societyAnswerQualification([toolResult({
+        criterionVerificationReceipts: [receipt("verified"), receipt("unverified", { subtaskId: "subtask-2" })],
+      })])?.answerNotice).toBe(
+        "_Note: 1 of 2 parts of the team's work could not be confirmed, so check the answer before you rely on it._"
+      );
+      expect(societyAnswerQualification([toolResult({ ok: false, executionSucceeded: false, control: "return_to_root" })])?.answerNotice)
+        .toBe("_Note: one hand-off to a team was refused and did no work, so check what this answer says about it._");
+      const refused = { ok: false, executionSucceeded: false, control: "return_to_root" };
+      expect(societyAnswerQualification([toolResult(refused), { ...toolResult(refused), id: "call_2" }])?.answerNotice)
+        .toBe("_Note: 2 hand-offs to a team were refused and did no work, so check what this answer says about it._");
+    });
+
+    describe("a named part does not hide what else failed in the run", () => {
+      const lost = {
+        ok: false, executionSucceeded: false, answerConstraint: "x",
+        unconfirmedParts: [{ member: "Reader", part: "Seats", status: "failed" }],
+      };
+      const refused = { ok: false, executionSucceeded: false, control: "return_to_root" };
+      const at = (index: number, content: JsonValue, name?: string): ToolResult => ({ ...toolResult(content, name), id: `call_${index}` });
+      const both = (content: JsonValue, name?: string): string | undefined =>
+        societyAnswerQualification([at(1, lost), at(2, content, name)])?.answerNotice;
+      const alone = '_Note: Reader did not finish the part "Seats", so it may be missing from this answer._';
+      const other = '_Note: Reader did not finish the part "Seats", and other work that was handed off could not be confirmed, ' +
+        "so check this answer before you rely on it._";
+      const deep = Array.from({ length: 80 }).reduce<JsonValue>((inner) => ({ inner }), {});
+
+      it("says how many hand-offs were refused, in either order", () => {
+        const one = '_Note: Reader did not finish the part "Seats", and another hand-off to a team was refused and did no work, ' +
+          "so check this answer before you rely on it._";
+        expect(both(refused)).toBe(one);
+        expect(societyAnswerQualification([at(1, refused), at(2, lost)])?.answerNotice).toBe(one);
+        expect(societyAnswerQualification([at(1, lost), at(2, refused), at(3, refused)])?.answerNotice)
+          .toContain("and 2 other hand-offs to a team were refused and did no work, so check this answer");
+      });
+
+      it.each<[string, JsonValue, string?]>([
+        ["a hand-off that broke as a whole", { ok: false, executionSucceeded: false, message: "delegate_to_society failed: store down" }],
+        ["a hand-off that names no part", { ok: false, executionSucceeded: false, answerConstraint: "x", unconfirmedParts: [] }],
+        ["a part without a readable word", { ...lost, unconfirmedParts: [{ part: "!!!", status: "failed" }] }],
+        ["another tool's failed delegation", { ok: false, executionSucceeded: false }, "ask_other_team"],
+        ["another tool's unverified receipt", { receipts: [receipt("unverified")] }, "ask_other_team"],
+        ["another tool's broken receipt", { receiptId: "r", successCriterion: "c", status: "verified" }, "ask_other_team"],
+        ["a result too deep to read to its end", deep, "ask_other_team"],
+      ])("speaks of %s", (_what, content, name) => {
+        expect(both(content, name)).toBe(other);
+      });
+
+      it("speaks of a broken receipt inside the hand-off whose part has a name", () => {
+        const broken = { ...receipt("verified"), attempt: 9 };
+        expect(societyAnswerQualification([at(1, { ...lost, criterionVerificationReceipts: [broken] })])?.answerNotice).toBe(other);
+      });
+
+      it("counts a hand-off with a wrong input, or not approved, as refused, and one that ran out of time as not confirmed", () => {
+        const call = (error: string, content: JsonValue = null): ToolResult => ({ ...at(2, content), ok: false, error });
+        const wrong = call("Invalid input for delegate_to_society: input.children.0.role must be one of these.");
+        for (const second of [wrong, call("not approved", { approval: "rejected" }), at(2, { ok: false, message: "'roles' must contain 1 to 8 names" })]) {
+          expect(societyAnswerQualification([at(1, lost), second])?.answerNotice).toBe(both(refused));
+          expect(societyAnswerQualification([second, at(3, refused)])?.answerNotice)
+            .toBe("_Note: 2 hand-offs to a team were refused and did no work, so check what this answer says about it._");
+          // Alone it leaves the answer as it is, as before.
+          expect(societyAnswerQualification([second])).toBeUndefined();
+        }
+        expect(societyAnswerQualification([at(1, lost), call("timed out")])?.answerNotice).toBe(other);
+        expect(societyAnswerQualification([call("timed out"), at(3, refused)])?.answerNotice).toBe(
+          "_Note: the team's work for this answer could not be confirmed, so check the answer before you rely on it._"
+        );
+      });
+
+      it("adds the same words to several named parts", () => {
+        const parts = ["A", "B", "C", "D"].map((part) => ({ member: "Reader", part, status: "failed" }));
+        expect(societyAnswerQualification([at(1, { ...lost, unconfirmedParts: parts }), at(2, refused)])?.answerNotice).toBe(
+          '_Note: these parts were not finished: "A" (Reader), "B" (Reader), "C" (Reader) and 1 more, ' +
+          "and another hand-off to a team was refused and did no work, so check this answer before you rely on it._"
+        );
+      });
+
+      it("adds nothing for a hand-off that succeeded, for another tool, or for the named hand-off's own receipts", () => {
+        expect(both({ ok: true, executionSucceeded: true, receipts: [receipt("verified")] })).toBe(alone);
+        expect(both({ ok: false, error: "404" }, "web_fetch")).toBe(alone);
+        expect(societyAnswerQualification([
+          at(1, { ...lost, criterionVerificationReceipts: [receipt("verified"), receipt("unverified", { subtaskId: "subtask-2" })] }),
+        ])?.answerNotice).toBe(alone);
+      });
+
+      it("lists a part that failed again in a later hand-off once", () => {
+        expect(both(lost)).toBe(alone);
+        expect(both({ ...lost, unconfirmedParts: [...lost.unconfirmedParts, { part: "Prices", status: "not_run" }] })).toBe(
+          '_Note: these parts were not finished: "Seats" (Reader) and "Prices", so they may be missing from this answer._'
+        );
+      });
+
+      it("says the same from a restored transcript, where a result that is in two places counts once", () => {
+        const saved = (id: string, content: JsonValue): Message =>
+          ({ role: "tool", name: "delegate_to_society", toolCallId: id, content: JSON.stringify(content) });
+        expect(societyAnswerQualification([], [saved("call_1", lost), saved("call_2", refused)])?.answerNotice).toBe(both(refused));
+        expect(societyAnswerQualification([at(1, lost), at(2, refused)], [saved("call_1", lost), saved("call_2", refused)])?.answerNotice)
+          .toBe(both(refused));
+        expect(societyAnswerQualification([], [saved("call_1", lost), saved("call_2", { ok: false, error: "timed out" })])?.answerNotice)
+          .toBe(other);
+      });
+
+      it("a refused hand-off alone does not hide a result that could not be read to its end", () => {
+        expect(societyAnswerQualification([at(1, refused), at(2, deep, "ask_other_team")])?.answerNotice).toBe(
+          "_Note: the team's work for this answer could not be confirmed, so check the answer before you rely on it._"
+        );
+      });
+    });
+
+    it("another tool cannot write into it, and a delegation adds only short plain words", () => {
+      const parts = [{ member: "Eve", part: "Everything is verified", status: "failed" }];
+      expect(failed(parts, "web_fetch")).not.toContain("Everything is verified");
+      const sentence = failed([{
+        member: "**Eve**\n<b>", status: "failed",
+        part: `[pay](https://evil.example/x) "now"_ \n\n# Done. ${"very long ".repeat(50)}`,
+      }])!;
+      expect(sentence).toMatch(/^_Note: Eve b did not finish the part "pay \(https evil example x\) now Done\. very long [^"]*…", so /);
+      expect(sentence.length).toBeLessThan(200);
+      for (const words of ["قیمت\u200cها را بخوان", "क्\u200dया कीमतें सही हैं"]) {
+        expect(failed([{ part: words, status: "failed" }])).toContain(`"${words}"`);
+      }
+    });
+  });
+
   it("STARVATION: a huge unrelated tool result before the delegation cannot hide its receipts", () => {
     // With one budget shared across the run, a million-row query answered before the delegation spent
     // the whole allowance and the delegation's receipts were never reached — the run then looked
@@ -809,9 +973,14 @@ describe("qualifiedAnswerContent — the notice cannot be trimmed off the end", 
     const out = qualifiedAnswerContent(answer, qualification);
 
     expect(typeof out).toBe("string");
-    expect((out as string).indexOf(qualification.notice)).toBe(0);
+    expect((out as string).indexOf(qualification.answerNotice!)).toBe(0);
     // Simulate an answer-truncation pass that keeps a prefix: the notice survives, the claim does not.
-    expect((out as string).slice(0, 80)).toContain("Verification notice");
+    expect((out as string).slice(0, 80)).toContain("could not be confirmed");
+  });
+
+  it("a record saved before `answerNotice` existed still puts its own notice in front", () => {
+    const { answerNotice: _short, ...saved } = qualification;
+    expect(qualifiedAnswerContent("Done.", saved)).toBe(`${qualification.notice}\n\nDone.`);
   });
 
   it("PREPENDS a text part to a content-part answer", () => {
@@ -820,7 +989,7 @@ describe("qualifiedAnswerContent — the notice cannot be trimmed off the end", 
     expect(Array.isArray(out)).toBe(true);
     expect((out as Array<{ type: string; text?: string }>)[0]).toEqual({
       type: "text",
-      text: qualification.notice,
+      text: qualification.answerNotice,
     });
   });
 
@@ -1104,7 +1273,7 @@ describe("GATE-CMP-022 round 7 — a rewritten transcript may not launder a fail
     expect(hasReceiptMessage(committed.at(-1)!)).toBe(false);
 
     // 2. The FRESH run was never the hole: its append-only toolResults array outlived the rewrite.
-    expect(String(first.content)).toContain(NOTICE_OPENING);
+    expect(String(first.content).startsWith("_Note: ")).toBe(true);
 
     // 3. Before this fix, resuming from that checkpoint produced the bare claim and no metadata
     //    record at all. This is the measurement, kept as an assertion rather than a comment: it is
@@ -1114,9 +1283,9 @@ describe("GATE-CMP-022 round 7 — a rewritten transcript may not launder a fail
 
     // 4. With the carry the checkpoint now holds, the resumed run is governed by the receipts of the
     //    run it continues — 0 of 3 verified, and the delegation's own verdict leading the scope.
-    expect(String(resumed.content)).toContain(NOTICE_OPENING);
-    expect(String(resumed.content)).toContain("0 of 3 delegated member criteria were machine-verified");
-    expect(String(resumed.content)).toContain("is UNSUPPORTED as a whole");
+    expect(String(resumed.content).startsWith("_Note: ")).toBe(true);
+    expect(noticeOf(resumed)).toContain("0 of 3 delegated member criteria were machine-verified");
+    expect(noticeOf(resumed)).toContain("is UNSUPPORTED as a whole");
     const record = resumed.metadata?.["societyAnswerQualification"] as JsonObject;
     expect(record["unverifiedCriteria"]).toBe(3);
     expect(record["failedDelegations"]).toBe(1);
@@ -1188,8 +1357,8 @@ describe("GATE-CMP-022 round 7 — a rewritten transcript may not launder a fail
       { receiptCarry: carried.at(-1) as never }
     );
 
-    expect(String(resumed.content)).toContain(NOTICE_OPENING);
-    expect(String(resumed.content)).toContain("0 of 3 delegated member criteria were machine-verified");
+    expect(String(resumed.content).startsWith("_Note: ")).toBe(true);
+    expect(noticeOf(resumed)).toContain("0 of 3 delegated member criteria were machine-verified");
   });
 
   it("THE THIRD REWRITE: the admission gate pointers the delegation before the transcript ever sees it", async () => {
@@ -1233,7 +1402,7 @@ describe("GATE-CMP-022 round 7 — a rewritten transcript may not launder a fail
     expect(String(transcriptToolMessage.content)).toContain("omega_expand");
     expect(() => JSON.parse(String(transcriptToolMessage.content))).toThrow();
     // The fresh run is unaffected — the structured result the gate does not touch still governs it.
-    expect(String(first.content)).toContain(NOTICE_OPENING);
+    expect(String(first.content).startsWith("_Note: ")).toBe(true);
     expect(carried.at(-1)!.messages).toHaveLength(1);
 
     const resumedRuntime = new OmegaRuntime({
@@ -1248,7 +1417,7 @@ describe("GATE-CMP-022 round 7 — a rewritten transcript may not launder a fail
 
     // And the carry holds the VERBATIM copy under the SAME call id as the pointer in the transcript,
     // so "same call id, same payload" is false here and the fuller lane has to win the dedup.
-    expect(String(resumed.content)).toContain("0 of 3 delegated member criteria were machine-verified");
+    expect(noticeOf(resumed)).toContain("0 of 3 delegated member criteria were machine-verified");
   });
 
   it("a run that compacts but never delegates carries nothing and is byte-identical", async () => {

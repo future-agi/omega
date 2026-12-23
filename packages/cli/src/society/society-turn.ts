@@ -341,8 +341,8 @@ export const MEMBER_SEARCH_QUERY_GUIDANCE =
  * the runtime's own fallback lanes because its planner returned no usable plan (`planSubstituted`).
  */
 export const SOCIETY_PLAN_SUBSTITUTED_NOTE =
-  "_Note: no usable plan came back for at least one team of this society, so that team ran the runtime's own " +
-  "fallback lanes, built from the request, instead of a plan._";
+  "_Note: no usable plan came back for part of this work, so the team split your request in a standard way. " +
+  "Check that the answer covers all you asked for._";
 
 /** The environment variable that sets the fixed-society turn's total wall clock, in milliseconds. */
 export const OMEGA_SOCIETY_MAX_WALL_CLOCK_MS_ENV = "OMEGA_SOCIETY_MAX_WALL_CLOCK_MS" as const;
@@ -639,8 +639,8 @@ import { cutForDisplay } from "../display-cut.js";
  * with the planner's reason why its steps cannot run side by side (core's `requireChainReason`, on by default).
  */
 export const SOCIETY_CHAIN_WITHOUT_REASON_NOTE =
-  "_Note: the plan that came back was a chain (each step waiting on the one before it) without the planner's reason " +
-  "why its steps could not run side by side, so it was not used._";
+  "_Note: the plan that came back had each step wait for the one before it and gave no reason, " +
+  "so it was not used._";
 
 /** The opt-in member-copies fields, merged into the `SocietyChatTurnInput` declared above (declared here so the cited lines keep their numbers). */
 export interface SocietyChatTurnInput {

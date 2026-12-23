@@ -150,7 +150,7 @@ LIMITS: Starter 3 seats, Team 20 seats, Business unlimited seats.
 
 The run made four model calls: the lead's two and one per lane. The test also checks that the lead was offered only `delegate_to_society`, with `task` required, and that each member was offered no tools.
 
-When a lane's model call fails, the tool still returns: `executionSucceeded` is `false`, and an `answerConstraint` names the failed lane and tells the model not to claim success. The runtime does not rely on the model: it starts the lead's answer with a verification notice. The test pins both.
+When a lane's model call fails, the tool still returns: `executionSucceeded` is `false`, and an `answerConstraint` names the failed lane and tells the model not to claim success. The runtime also names the missing part above the answer. The test pins both.
 
 <details><summary>Source</summary>
 
@@ -180,11 +180,11 @@ export function admittedTool() {
 1. The call takes `task` and 2 to 8 `children`. Each child has an `id`, a `goal`, a role such as `explore` or `review`, `independent`, a `scope`, and a `successCriterion` with the word `exactly` and the quoted text its output must contain.
 2. Your promise that no member can write to the shared workspace, which keeps admitted lanes parallel. The default, `"shared-workspace"`, runs them one at a time when a lane may change files.
 
-The test sends four proposals through a lead: a `single` lane and an uncheckable criterion hand control back with nothing run, two valid lanes run, and a second delegation is refused (`delegation-limit`).
+The test sends four proposals through a lead: a `single` lane and an uncheckable criterion hand control back with nothing run, two valid lanes run, and their repeat is refused (`delegation-limit`). A different proposal runs.
 
 <details><summary>Source</summary>
 
-The fan-out input (`packages/core/src/delegate-society-tool.ts:1186-1257`). Admission: a single lane (`packages/core/src/delegate-society-tool.ts:1385-1395`), an uncheckable criterion (`packages/core/src/delegate-society-tool.ts:1420-1427`), and the one-delegation limit (`packages/core/src/delegate-society-tool.ts:658-665`). `memberWorkspaceIsolation` (`packages/core/src/delegate-society-tool.ts:297-310`).
+The fan-out input (`packages/core/src/delegate-society-tool.ts:1229-1300`). Admission: a single lane (`packages/core/src/delegate-society-tool.ts:1428-1438`), an uncheckable criterion (`packages/core/src/delegate-society-tool.ts:1463-1470`), and the refusal of a repeat (`packages/core/src/delegate-society-tool.ts:676-690`). `memberWorkspaceIsolation` (`packages/core/src/delegate-society-tool.ts:297-310`).
 
 </details>
 
