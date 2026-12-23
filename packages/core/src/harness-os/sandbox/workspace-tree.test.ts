@@ -273,3 +273,16 @@ describe.skipIf(process.platform === "win32").each(["local", "container"] as con
     });
   },
 );
+
+describe.skipIf(process.platform === "win32")("while a workspace is filled", () => {
+  const modeOf = async (name: string): Promise<number> =>
+    (await stat(path.join(base, "ws", name))).mode & 0o777;
+
+  it("makes a file and a folder private before their own rights are set", async () => {
+    // Not something to write: the file stays as it was made.
+    const files = { "folder/secret": 1 as unknown as string };
+    const rights = { fileModes: { "folder/secret": 0o600 }, directoryModes: { folder: 0o700 } };
+    await expect(seed(files, rights)).rejects.toMatchObject({ code: "ERR_INVALID_ARG_TYPE" });
+    expect([await modeOf("folder"), await modeOf("folder/secret")]).toEqual([0o700, 0o600]);
+  });
+});
