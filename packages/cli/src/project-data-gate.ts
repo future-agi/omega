@@ -571,7 +571,7 @@ export function placeOf(from: string, rest: string): PlaceOfFile | undefined {
         continue;
       }
       const next = path.join(at, name);
-      const info = lstatSync(next, { throwIfNoEntry: false });
+      const info = entryAt(next);
       if (info === undefined || !info.isSymbolicLink()) {
         at = next;
         continue;
@@ -655,3 +655,14 @@ export function memoryLeftNotice(filePath: string, env: NodeJS.ProcessEnv): stri
   const store = isLink(file) ? (memoryPlace(file, env) ?? file) : nearPath(file); // a memory file that is a link itself is never opened by that name
   return `The memory in ${shownPath(file)} is left as it is: ${link === file ? "it" : shownPath(link)} is a link to ${printableLine(place ?? "a place that cannot be read")}, outside this project. To include it, name it with \`${withPath("--store", store)}\`.`;
 }
+
+/** What is at `file`, without following a link; undefined when nothing is there, also when a name before it is a plain file. */
+function entryAt(file: string): Stats | undefined {
+  try {
+    return lstatSync(file, { throwIfNoEntry: false });
+  } catch (error) {
+    if (error instanceof Error && "code" in error && error.code === "ENOTDIR") return undefined;
+    throw error;
+  }
+}
+import type { Stats } from "node:fs";
