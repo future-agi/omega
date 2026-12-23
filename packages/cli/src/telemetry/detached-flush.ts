@@ -194,6 +194,7 @@ export async function postTelemetryBatch(
     return false;
   } finally {
     clearTimeout(timer);
+    controller.abort(); // the reply's body is not read: left open, it would keep the process alive
   }
 }
 

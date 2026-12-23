@@ -13,6 +13,7 @@ import {
 } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
+import type { AddressInfo } from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -515,6 +516,29 @@ describe("detached telemetry flush", () => {
       expect(queueFiles(env)).toEqual([]);
     } finally {
       await server.close();
+    }
+  });
+
+  it("does not wait for the rest of a reply that never ends", async () => {
+    let closed = 0;
+    const server = createServer((req, res) => {
+      req.resume();
+      res.on("close", () => (closed += 1));
+      res.writeHead(200).write("{");
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const { port } = server.address() as AddressInfo;
+    try {
+      const env = await home({ OMEGA_POSTHOG_HOST: `http://127.0.0.1:${port}` });
+      await exitUnderPid1(env, "doctor");
+      await expect.poll(() => closed).toBe(1);
+      appendToTelemetryQueue([withId("run")], env);
+      expect(await runTelemetryFlushChild({ env, allowInTest: true })).toBe(1);
+      await expect.poll(() => closed).toBe(2);
+      expect(queueFiles(env)).toEqual([]); // and the events count as delivered
+    } finally {
+      server.closeAllConnections();
+      await new Promise((resolve) => server.close(resolve));
     }
   });
 
