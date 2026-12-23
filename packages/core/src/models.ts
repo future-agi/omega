@@ -4830,16 +4830,31 @@ export class AnthropicMessagesProvider implements ModelProvider {
 
   /** Makes one `/v1/messages` call and returns the whole response. */
   async generate(unmaskedRequest: ModelRequest): Promise<ModelResponse> { const request = maskRequestWithReasoning(unmaskedRequest, 1024);
-    const providerRequest = projectModelRequestForProviderToolResultMedia(this, request);
-    const response = await this.send(
-      providerRequest,
-      false,
-      modelCall(this.fetchImpl, providerRequest.signal, this.options, DEFAULT_MODEL_REQUEST_TIMEOUT_MS)
-    );
-    const raw = (await response.json()) as JsonObject;
-    assertNoDeniedProviderSearch(providerRequest.agent, this.id, raw, this.vendorQualifiedId);
-    assertNoDeniedMcpToolUse(providerRequest.agent, this.id, raw);
-    return this.parseMessage(raw, providerRequest.tools, this.continuesCompaction(response));
+    let providerRequest = projectModelRequestForProviderToolResultMedia(this, request);
+    let discarded: ModelUsage | undefined;
+    for (let resent = false; ; resent = true) {
+      const response = await this.send(
+        providerRequest,
+        false,
+        modelCall(this.fetchImpl, providerRequest.signal, this.options, DEFAULT_MODEL_REQUEST_TIMEOUT_MS)
+      );
+      const raw = (await response.json()) as JsonObject;
+      assertNoDeniedProviderSearch(providerRequest.agent, this.id, raw, this.vendorQualifiedId);
+      assertNoDeniedMcpToolUse(providerRequest.agent, this.id, raw);
+      const parsed = this.parseMessage(raw, providerRequest.tools, this.continuesCompaction(response));
+      if (raw.stop_reason !== ANTHROPIC_SCHEMA_FAILURE) {
+        const both = withDiscardedReply(parsed.usage, discarded);
+        return both.metadata === undefined ? parsed : { ...parsed, ...both, metadata: { ...(parsed.metadata ?? {}), ...both.metadata } };
+      }
+      // Nothing of this reply is used. The request goes out once more when the caller's retries allow it.
+      if (resent || !this.mayResendAfterSchemaFailure(providerRequest, response)) throw anthropicSchemaFailure(this.id);
+      discarded = parsed.usage ?? {};
+      providerRequest = refreshProviderRequestMask(providerRequest);
+    }
+  }
+
+  private mayResendAfterSchemaFailure(request: ModelRequest, response: Response): boolean {
+    return request.signal?.aborted !== true && !isOneKeyResendForbidden(response) && takeModelResend();
   }
 
   /** Maps one `/v1/messages` answer to a response; `tools` are the request's, for restoring tool names. */
@@ -4864,10 +4879,28 @@ export class AnthropicMessagesProvider implements ModelProvider {
 
   /**
    * Makes one streaming `/v1/messages` call and yields its events. Throws when the response has no
-   * body.
+   * body. A reply that missed its required format is withdrawn with `model.stream.retracted` before any of its tool calls
+   * is reported, and the request is sent once more when the caller's retries allow it.
    */
   async *stream(unmaskedRequest: ModelRequest): AsyncIterable<ModelStreamEvent> { const request = maskRequestWithReasoning(unmaskedRequest, 1024);
-    const providerRequest = projectModelRequestForProviderToolResultMedia(this, request);
+    let providerRequest = projectModelRequestForProviderToolResultMedia(this, request);
+    let discarded: ModelUsage | undefined;
+    for (let resent = false; ; resent = true) {
+      const failed = yield* this.streamReply(providerRequest, discarded);
+      if (failed === undefined) return;
+      const again = !resent && this.mayResendAfterSchemaFailure(providerRequest, failed.response);
+      yield {
+        kind: "model.stream.retracted",
+        metadata: { reason: ANTHROPIC_SCHEMA_FAILURE, providerId: this.id, ...(again ? { retry: 1, maxRetries: 1 } : {}) }
+      };
+      if (!again) throw anthropicSchemaFailure(this.id);
+      discarded = failed.usage ?? {};
+      providerRequest = refreshProviderRequestMask(providerRequest);
+    }
+  }
+
+  /** One streamed reply. Returns its response and usage when it missed its required format, else undefined after `model.stream.completed`. */
+  private async *streamReply(providerRequest: ModelRequest, discarded: ModelUsage | undefined): AsyncGenerator<ModelStreamEvent, { readonly response: Response; readonly usage: ModelUsage | undefined } | undefined, undefined> {
     const call = modelCall(this.fetchImpl, providerRequest.signal, this.options, DEFAULT_MODEL_REQUEST_TIMEOUT_MS, { providerId: this.id });
     const signal = call.signal;
     const response = await this.send(providerRequest, true, call);
@@ -4898,6 +4931,8 @@ export class AnthropicMessagesProvider implements ModelProvider {
     if (!state.finished) {
       throw new ModelStreamInterruptedError(this.id, "anthropic.messages", "message_stop");
     }
+    const replyUsage = this.readsCompactionUsage() ? withAnthropicCompactionUsage(normalizeModelUsage(state.usage), state.usage) : normalizeModelUsage(state.usage);
+    if (state.stopReasonValue() === ANTHROPIC_SCHEMA_FAILURE) return { response, usage: replyUsage };
 
     const toolCalls = state.toolCalls().map((toolCall) => adaptClientToolCall({
       ...toolCall,
@@ -4928,8 +4963,10 @@ export class AnthropicMessagesProvider implements ModelProvider {
       ...anthropicStopSequenceMetadata(state.stopReasonValue(), state.stopSequenceValue()),
       ...(contextReport !== undefined ? { contextManagement: contextReport } : {})
     };
-    const responseMetadata = Object.keys(merged).length > 0 ? merged : undefined;
-    const completedUsage = this.readsCompactionUsage() ? withAnthropicCompactionUsage(normalizeModelUsage(state.usage), state.usage) : normalizeModelUsage(state.usage);
+    const both = withDiscardedReply(replyUsage, discarded);
+    const withDiscarded = { ...merged, ...both.metadata };
+    const responseMetadata = Object.keys(withDiscarded).length > 0 ? withDiscarded : undefined;
+    const completedUsage = both.usage ?? replyUsage;
     const decline = state.decline();
     yield {
       kind: "model.stream.completed",
@@ -4949,6 +4986,7 @@ export class AnthropicMessagesProvider implements ModelProvider {
         ...(state.usage ? { usage: state.usage } : {})
       }
     };
+    return undefined;
   }
 
   /**
@@ -10609,6 +10647,7 @@ function declareOpenRouterAnthropicCacheDefault(provider: ChatCompletionsCompati
 import { capDefaultModelOutputAllowance } from "./default-output-allowance.js";
 import { ThinkingBinding, anthropicBindsThinking } from "./anthropic-thinking-binding.js";
 import { takeModelResend } from "./model-resend-allowance.js";
+import { ANTHROPIC_SCHEMA_FAILURE, anthropicSchemaFailure, withDiscardedReply } from "./anthropic-schema-failure.js";
 
 /** Local model servers refuse a tool whose schema has no `properties` object ("properties must be an object"), which a tool without arguments may leave out. */
 function withToolProperties(schema: JsonObject): JsonObject {

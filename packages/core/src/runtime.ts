@@ -6093,7 +6093,7 @@ export class OmegaRuntime {
             });
           streamCollected = true;
           if (verifierDraftForTurn !== undefined) verifierDraftForTurn.snapshot(response); foldReportedUsage(response.usage);
-          contextOverflowGuard.observeUsage(response.usage?.inputTokens);
+          contextOverflowGuard.observeUsage(requestInputTokens(response));
           lastTurnOutputTokens = (response.usage?.outputTokens ?? 0) + (response.usage?.reasoningTokens ?? 0);
           lastTurnReasoningTokens = response.usage?.reasoningTokens;
           // Usage is internal; the response hook can publish content or tool arguments externally.
@@ -13607,6 +13607,7 @@ function adversarialVerifyPriorHistoryToolCalls(
 }
 import { middlewareModelCallRoom } from "./model-call-room.js";
 import { middlewareToolCallRoomsFit } from "./tool-call-room.js";
+import { requestInputTokens } from "./anthropic-schema-failure.js";
 import type { OmegaPreActionAuthorizationInput } from "./pre-action-authorization.js";
 
 /** Opt-in run option: keep string tool results raw instead of double-JSON-encoding them. */

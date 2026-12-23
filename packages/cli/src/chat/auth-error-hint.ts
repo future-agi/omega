@@ -18,7 +18,8 @@ export const CLASSIFIED_TURN_FAILURE_HEADLINES = Object.freeze({
   tools: "Message failed: this model can't use tools, and Omega works with them.",
   toolsOff: "Message failed: the model server has tool calls turned off.",
   modelPrivacy: "Message failed: the privacy settings of your OpenRouter account block this model.",
-  modelRequest: "Message failed: this model cannot take the request."
+  modelRequest: "Message failed: this model cannot take the request.",
+  format: "Message failed: Claude's reply did not match the required format, so nothing in it was used."
 } as const);
 
 export type ClassifiedTurnFailureHeadline = (typeof CLASSIFIED_TURN_FAILURE_HEADLINES)[keyof typeof CLASSIFIED_TURN_FAILURE_HEADLINES];
@@ -161,6 +162,11 @@ export function isSafetyRefusalError(message: string): boolean {
   );
 }
 
+/** True when Claude's reply missed the format it was asked for, and the one resend (when allowed) did too. */
+export function isReplyFormatError(message: string): boolean {
+  return message.includes("schema_enforcement_failed");
+}
+
 /** True when a streaming model response stalled before completing (M10K-005). */
 export function isStreamStallError(message: string): boolean {
   const m = message.toLowerCase();
@@ -258,6 +264,7 @@ function withDetails(lines: readonly string[]): string {
  * and the withholding notice last. Unclassified errors keep the existing model-selection action.
  */
 export function decorateTurnError(message: string): string { if (isContextWindowFullError(message)) return withDetails([CLASSIFIED_TURN_FAILURE_HEADLINES.window, `Fix: ${CONTEXT_WINDOW_FULL_FIX}`]);
+  if (isReplyFormatError(message)) return withDetails([CLASSIFIED_TURN_FAILURE_HEADLINES.format, "Fix: send the message again."]);
   if (isRevokedOAuthError(message)) {
     return withDetails([
       CLASSIFIED_TURN_FAILURE_HEADLINES.revoked,

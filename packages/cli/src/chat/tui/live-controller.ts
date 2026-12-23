@@ -412,6 +412,7 @@ import {
 import {
   createProvisionalStreamDraft,
   createReplaceableStreamDraft,
+  SCHEMA_FAILURE_REASON,
   STREAM_CUT_AFTER_OUTPUT_REASON,
   streamRetractionReason,
   type ProvisionalStreamWithdrawal,
@@ -8398,7 +8399,19 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                 }
               } else if (event.kind === "model.stream.retracted") {
                 const retractionReason = streamRetractionReason(event.metadata);
-                if (retractionReason === STREAM_CUT_AFTER_OUTPUT_REASON) {
+                if (retractionReason === SCHEMA_FAILURE_REASON) {
+                  // Claude's reply missed the format it was asked for. Its text leaves the live region and none of its
+                  // tool calls ran; the provider sends the call once more when the retries allow it.
+                  const again = typeof event.metadata?.retry === "number";
+                  const withdrawal = withdrawRetractedStreamDraft(
+                    replaceableStreamDraft, event, h, `Claude's reply did not match the required format; it was withdrawn${again ? " and is being sent again" : ""}.`,
+                  );
+                  provisionalStreamDraft.withdraw(retractionReason, turnAcc.length, uiSettledLen);
+                  if (outstandingForegroundToolCalls.size > 0) {
+                    settleOutstandingForegroundToolCalls("Not run: the reply did not match the required format.");
+                  }
+                  if (again && withdrawal !== undefined) h.onStatus?.({ statusLabel: "↻ asking again — replacing a reply that missed its format" });
+                } else if (retractionReason === STREAM_CUT_AFTER_OUTPUT_REASON) {
                   // The runtime sends the cut call once more: the cut attempt's text (provisional or not) leaves the
                   // live region and the accumulator, so the resend replaces it instead of following it.
                   const withdrawal = withdrawRetractedStreamDraft(
