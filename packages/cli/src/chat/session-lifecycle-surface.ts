@@ -2264,7 +2264,7 @@ function turnRecordLines(records: TurnRecordErasure | undefined, whose: "its" | 
   const one = whose === "its";
   return [
     ...(turnRecordsErased > 0 ? [`  Erased ${turnRecordsErased} record${turnRecordsErased === 1 ? "" : "s"} of ${whose} past turns.`] : []),
-    ...(turnRecordsUnclear > 0 ? [`  ${turnRecordsUnclear} record${turnRecordsUnclear === 1 ? "" : "s"} of past turns may be ${one ? "this session's" : "from these sessions"}, but the name in ${turnRecordsUnclear === 1 ? "it" : "them"} is masked or cut, and other sessions can share that name. Not erased: still in trajectories.jsonl.`] : []),
+    ...(turnRecordsUnclear > 0 ? [`  ${turnRecordsUnclear} record${turnRecordsUnclear === 1 ? "" : "s"} of past turns may be ${one ? "this session's" : "from these sessions"}, but the folder, session or user name in ${turnRecordsUnclear === 1 ? "it" : "them"} is masked or cut (a folder in another home, a name like a key, a very long name), and other sessions can share that name. Not erased: still in trajectories.jsonl.`] : []),
     ...(turnRecordsElsewhere > 0 ? [`  ${turnRecordsElsewhere} record${turnRecordsElsewhere === 1 ? "" : "s"} of past turns name${turnRecordsElsewhere === 1 ? "s" : ""} ${one ? "this session" : "these sessions"} in another folder: another project's, or this one's from before it was moved. Not erased: still in trajectories.jsonl.`] : [])
   ];
 }

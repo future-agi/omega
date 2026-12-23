@@ -1135,7 +1135,7 @@ describe("omega chat with several users in one project", () => {
     await lineChat(at, undefined, ids[1], [PROMPT]);
     const { text } = await lineChat(at, undefined, ids[0], [PROMPT, "/delete confirm"]);
     expect(text).toContain(
-      "2 records of past turns may be this session's, but the name in them is masked or cut",
+      "2 records of past turns may be this session's, but the folder, session or user name in them is masked or cut",
     );
     expect(text).not.toContain("of its past turns.");
     const file = path.join(path.dirname(at.file), "trajectories.jsonl");
