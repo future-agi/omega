@@ -741,7 +741,7 @@ export async function applyWrapToolMiddleware(
   call: ToolCall,
   context: RuntimeMiddlewareContext,
   terminal: (call: ToolCall) => Promise<ToolResult>,
-  options?: ApplyWrapToolMiddlewareOptions
+  options?: ApplyWrapToolMiddlewareOptions, track: TrackToolNext = (run) => run()
 ): Promise<ToolResult> {
   let next = terminal;
   for (const entry of [...middleware].reverse()) {
@@ -782,7 +782,7 @@ export async function applyWrapToolMiddleware(
       const wrapContext: RuntimeMiddlewareToolWrapContext = canDeclareExecuted
         ? { ...context, declareToolExecuted: () => { options!.onExternalToolExecuted!(); } }
         : context;
-      const result = await applyMiddlewareHook(callback, entry, [input, proceed, wrapContext]);
+      const result = await applyMiddlewareHook(callback, entry, [input, (edit) => track(() => proceed(edit)), wrapContext]);
       if (!isObject(result) || typeof result.ok !== "boolean" || !("content" in result)) {
         throw invalid(entry.name, "wrapToolCall", "a tool result with ok and content");
       }
@@ -800,7 +800,7 @@ export async function applyWrapToolExecutionMiddleware(
   middleware: readonly RuntimeMiddleware[],
   call: ToolCall,
   context: RuntimeMiddlewareToolExecutionContext,
-  terminal: () => Promise<ToolResult>
+  terminal: () => Promise<ToolResult>, track: TrackToolNext = (run) => run()
 ): Promise<ToolResult> {
   let next = terminal;
   for (const entry of [...middleware].reverse()) {
@@ -811,7 +811,7 @@ export async function applyWrapToolExecutionMiddleware(
       // A copy per hook: a hook that changes the object it got changes neither what the tool runs with nor what the
       // other hooks see.
       const seen: ToolCall = { id: call.id, name: call.name, arguments: structuredClone(call.arguments) };
-      const result = await applyMiddlewareHook(callback, entry, [seen, () => inner(), context]);
+      const result = await applyMiddlewareHook(callback, entry, [seen, () => track(inner), context]);
       if (!isObject(result) || typeof result.ok !== "boolean" || !("content" in result)) {
         throw invalid(entry.name, "wrapToolExecution", "a tool result with ok and content");
       }
@@ -986,3 +986,6 @@ export async function applyUneditedBeforeToolMiddleware(
 }
 
 import { canonicalJson } from "./canonical-json.js";
+
+/** Runs each `next` of a tool hook, so the runtime knows when none is running any more. */
+type TrackToolNext = (run: () => Promise<ToolResult>) => Promise<ToolResult>;

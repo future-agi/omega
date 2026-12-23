@@ -7765,7 +7765,7 @@ export class OmegaRuntime {
             readonly idempotencyKey: string;
             readonly identity: RuntimeToolJournalStepIdentity;
           };
-          let journalExecution: JournalResolution | undefined;
+          let journalExecution: JournalResolution | undefined; let hookFailure = false; // a tool hook made the call fail, and the tool (no part of it, for one that paused) did not and will not run
           // A call that paused the run with a ToolSuspension continues from the state it journaled.
           let resumedSuspension: JsonObject | undefined;
           let resumedArguments: JsonObject | undefined;
@@ -8699,7 +8699,7 @@ export class OmegaRuntime {
             let executionBodyEntered = false;
             let executionRequested = false;
             let retryingAfterTool = false;
-            let toolFailureRaised = false;
+            let toolFailureRaised = false; let openNexts = 0; const trackNext = async (run: () => Promise<ToolResult>): Promise<ToolResult> => { openNexts += 1; try { return await run(); } finally { openNexts -= 1; } };
             const enterToolExecutionBody = async (): Promise<boolean> => {
               if (toolFailureRaised) return false;
               if (!executionBodyEntered) {
@@ -8895,7 +8895,7 @@ export class OmegaRuntime {
                 throwIfRuntimeAborted(runSignal);
                 if (toolFailureRaised) return settledBeforeExecution();
                 return run(own);
-              });
+              }, trackNext);
             let physicalToolExecuted = false;
             const hostExternalExecAllowed = new Set(this.hostMiddleware);
             const executeToolChecked = async (runArguments: JsonObject): Promise<ToolResult> => {
@@ -8966,7 +8966,7 @@ export class OmegaRuntime {
                   // A host wrap that ran the tool elsewhere is an execution: a later wrapper failure is not retried
                   // on resume as a failure from before the tool ran.
                   onExternalToolExecuted: () => { physicalToolExecuted = true; executionRequested = true; }
-                }
+                }, trackNext
               )
               : executeToolChecked(runCall.arguments);
             result = await (toolStarted === undefined ? executeToolWrapped()
@@ -8983,8 +8983,7 @@ export class OmegaRuntime {
               };
             }
             if (sourceTimestamps) resultProducedAtMs = Date.now();
-            // Returned failures follow the ordinary result path. This is the exact
-            // physical settlement boundary. Fire before journal/projection/admission bookkeeping:
+            // Returned failures follow the ordinary result path. This is the exact physical settlement boundary. Fire before journal/projection/admission bookkeeping:
             // a later host/storage failure must not leave an already-finished call looking active.
             if (executionBodyEntered) {
               await invokeLifecycleHook(
@@ -9032,6 +9031,7 @@ export class OmegaRuntime {
               result = toolMediaWindow.readmit(result, applied.value);
               resultEditedBy = applied.editedBy;
             }
+            hookFailure = journalExecution !== undefined && !result.ok && !physicalToolExecuted && openNexts === 0 && resumedSuspension === undefined; if (hookFailure) toolFailureRaised = true; // a `next` called from now on does not run the tool
             if (argumentsEditedBy.length > 0 || resultEditedBy.length > 0 || !physicalToolExecuted) {
               result = {
                 ...result,
@@ -9051,9 +9051,9 @@ export class OmegaRuntime {
             });
           } else if (writeRepeatMemoryKey !== undefined && result.ok && runCall === call) writeRepeatResults.set(writeRepeatMemoryKey, call.id); // the write ran (approved as asked) and succeeded
 
-          // Journal the succeeded result so a resume can replay it without re-firing.
-          if (activeJournal !== undefined && journalIdentity !== undefined && result.ok && !journalMediaBypass) {
-            const journalStore = activeJournal.store as OmegaDurableTaskJournalStore;
+          // Journal the succeeded result, or a hook's failure for a tool that never ran, so a resume can replay it without re-firing.
+          if (activeJournal !== undefined && journalIdentity !== undefined && (result.ok || hookFailure) && !journalMediaBypass) {
+            const journalStore = activeJournal.store as OmegaDurableTaskJournalStore; const screened = (value: JsonValue): JsonValue => (hookFailure && this.redactToolResultSecrets ? screenToolResultSecrets(value).value : value); // a hook's failure is kept as the model reads it
             const journalTaskId = activeJournal.runId;
             const journalEpochId = journalEpochFor(activeJournal);
             const idempotencyKey = runtimeToolJournalIdempotencyKey({
@@ -9061,30 +9061,30 @@ export class OmegaRuntime {
               epochId: journalEpochId,
               stepId: journalIdentity.stepId
             }, journalIdentity.tenancy); // and the run's ids: runs with other ids under one runId never share an entry
-            await journalStore.save({
+            await saveJournalResult(hookFailure, () => journalStore.save({
               taskId: journalTaskId,
               epochId: journalEpochId,
               stepId: journalIdentity.stepId,
               idempotencyKey,
               stepKind: "activity",
-              status: "succeeded",
+              status: result.ok ? "succeeded" : "failed", ...(!result.ok && result.error !== undefined ? { error: maskedEventErrorText(screened(result.error) as string) } : {}),
               input: journalIdentity.input,
-              result: result.content as JsonValue,
+              result: screened(result.content as JsonValue),
               metadata: {
                 ...journalIdentity.metadata,
                 ...(resultEditedBy.length > 0 ? { resultEditedBy: [...resultEditedBy] } : {}), ...(editedForModel !== undefined ? approvalEditJournalMetadata(editedForModel, declaredField(approval, "reason"), result) : {}),
                 ...(heldMetadataField(result, "toolExecuted") === false ? { toolExecuted: false } : {}),
                 ...(heldMetadataField(result, "wrapAnswered") === true ? { wrapAnswered: true } : {}),
-                ...(result.media !== undefined && result.media.length > 0
+                ...(result.ok && result.media !== undefined && result.media.length > 0
                   ? { toolResultMediaNotPersisted: true }
                   : {})
               }
-            });
+            }));
             result = {
               ...result,
               metadata: {
                 ...(result.metadata ?? {}),
-                ...(result.media !== undefined && result.media.length > 0
+                ...(result.ok && result.media !== undefined && result.media.length > 0
                   ? { toolResultMediaNotPersisted: true }
                   : {}),
                 idempotencyKey,
@@ -13902,7 +13902,7 @@ function tracedErrorField(ok: boolean, error: string | undefined): JsonObject {
 function isReplayableMiddlewareFailureRecord(existing: RuntimeJournalRecord): boolean {
   return (
     existing.status === "failed" &&
-    heldMetadataField(existing, "suppliedByMiddleware") === true &&
+    (heldMetadataField(existing, "suppliedByMiddleware") === true || heldMetadataField(existing, "wrapAnswered") === true) &&
     heldMetadataField(existing, "toolExecuted") === false
   );
 }
@@ -13957,7 +13957,7 @@ async function replayMiddlewareSuppliedFailure(params: {
   const replayedContent: JsonValue = rawResult !== undefined ? (rawResult as JsonValue) : null;
   const rawError = ownField(existing, "error");
   const replayedError = typeof rawError === "string" ? rawError : undefined;
-  const replayedSuppliedBy = heldMetadataField(existing, "resultSuppliedBy");
+  const replayedSuppliedBy = heldMetadataField(existing, "resultSuppliedBy"); const answeredBy = heldMetadataField(existing, "wrapAnswered") === true ? { wrapAnswered: true } : { suppliedByMiddleware: true };
   const replayedResult: ToolResult = {
     id: call.id,
     name: call.name,
@@ -13966,7 +13966,7 @@ async function replayMiddlewareSuppliedFailure(params: {
     ...(replayedError !== undefined ? { error: replayedError } : {}),
     metadata: {
       replayed: true,
-      suppliedByMiddleware: true,
+      ...answeredBy,
       toolExecuted: false,
       ...(Array.isArray(replayedSuppliedBy) &&
       replayedSuppliedBy.length > 0 &&
@@ -13993,7 +13993,7 @@ async function replayMiddlewareSuppliedFailure(params: {
       journalStepId: existing.stepId,
       toolFingerprint,
       occurrence: journalIdentity.occurrence,
-      suppliedByMiddleware: true,
+      ...answeredBy,
       toolExecuted: false,
       ...journaledMiddlewareEdits(existing.metadata),
       ...(replayedApprovalEdit(existing.metadata)?.trace ?? {})
@@ -14555,3 +14555,12 @@ function isConversationSummary(message: Message): boolean {
 
 // After every line the docs cite: what a repeated call of one of Omega's own reading tools does.
 import { looksAgainOnRepeat, modelStillHasResult, repeatedContentDigest } from "./repeat-look-again.js";
+
+/** Saves a tool result in the journal. A hook's failure the store cannot write leaves the step recorded as started. */
+async function saveJournalResult(hookFailure: boolean, save: () => Promise<unknown>): Promise<void> {
+  try {
+    await save();
+  } catch (error) {
+    if (!hookFailure) throw error;
+  }
+}
