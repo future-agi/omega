@@ -196,7 +196,7 @@ For project instructions, adding files to context, several chats in one project 
 
 <details><summary>Source</summary>
 
-Title matching: `packages/cli/src/chat-command.ts:645-669`. Quarantine and index rebuild: `packages/cli/src/chat/session-store-v2.ts:11-14`. A compaction that is stopped, returns an empty summary or races another change folds nothing: `packages/cli/src/chat/slash-command-composition.ts:1871-2111`.
+Title matching: `packages/cli/src/chat-command.ts:645-669`. Quarantine and index rebuild: `packages/cli/src/chat/session-store-v2.ts:11-14`. A compaction that is stopped, returns an empty summary or races another change folds nothing: `packages/cli/src/chat/slash-command-composition.ts:1875-2115`.
 
 </details>
 

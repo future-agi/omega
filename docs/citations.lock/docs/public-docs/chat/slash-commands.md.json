@@ -4,7 +4,7 @@
   "docs": {
     "docs/public-docs/chat/slash-commands.md": {
       "packages/cli/src/chat-slash-registry.ts:321": [{ "text": "export class ChatSlashRegistry<Ctx> {", "sha": "a5619918d355" }],
-      "packages/cli/src/chat/agent-control-surface.ts:35-87": [{ "text": "export function createAgentControlSlashCommand<Ctx>(", "sha": "8f69feb127e8" }],
+      "packages/cli/src/chat/agent-control-surface.ts:35-87": [{ "text": "export function createAgentControlSlashCommand<Ctx>(", "sha": "3a66f1288885" }],
       "packages/cli/src/chat/auth-actions.ts:28": [{ "text": "export const API_KEY_VENDORS: readonly ConnectVendor[] = CONNECT_API_KEY_VENDORS;", "sha": "35b53ff2275c" }],
       "packages/cli/src/chat/auth-actions.ts:61-68": [{ "text": "export function modelPickNeedsApiKey(option: ModelPickCredentialState | undefined): boolean {", "sha": "1c26f1eff4a0" }],
       "packages/cli/src/chat/auth-surface.ts:162-209": [{ "text": "export function buildAuthReceipt(", "sha": "662a178198f1" }],
