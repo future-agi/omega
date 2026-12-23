@@ -251,9 +251,9 @@ export class FutureAgiTraceSink implements TraceSink {
   private projectFor(events: readonly TraceEvent[]): string {
     const traceId = events[0]?.traceId ?? "", known = this.projects.get(traceId);
     // A workflow's top span is in its last part: every part of its trace goes to the same project.
-    const workflow = known?.workflow ?? events.find((event) => event.kind === "workflow.started")?.runId, inWorkflow = known !== undefined && workflow !== undefined;
+    const workflow = known?.workflow ?? events.find((event) => otherRunOperation(event) !== undefined)?.runId, inWorkflow = known !== undefined && workflow !== undefined;
     const project = (!inWorkflow && events.some((event) => event.kind === "run.started") ? undefined : known?.name) ?? futureAgiProjectName(events);
-    const goesOn = workflow !== undefined && !events.some((event) => event.runId === workflow && endsWorkflow(event));
+    const goesOn = workflow !== undefined && !events.some((event) => event.runId === workflow && leavesRun(event, event));
     this.projects.delete(traceId);
     this.projects.set(traceId, { name: project, ...(goesOn ? { workflow } : {}) });
     if (this.projects.size > PROJECT_MEMORY) this.projects.delete(this.projects.keys().next().value as string);
@@ -648,4 +648,4 @@ function compareNanos(a: string, b: string): number {
 
 import type { OtlpSpan, OtlpSpanEvent } from "./otel-export.js";
 import { traceRunSpanId } from "./otel-genai-spans.js";
-import { endsWorkflow, leavesRun, startsRun, openOtherRunStarts } from "./trace-call-lifecycle.js";
+import { leavesRun, openOtherRunStarts, otherRunOperation, startsRun } from "./trace-call-lifecycle.js";

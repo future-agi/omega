@@ -48,7 +48,7 @@ import { toOtelSpans } from "./otel-export.js";
 import { encodeOtlpProtobuf } from "./otel-protobuf.js";
 import type { OtlpKeyValue, OtlpSpan } from "./otel-export.js";
 import type { TraceEvent, TraceSink } from "./types.js";
-import { endsWorkflow, openOtherRunStarts, otherRunOperation, updateOpenCalls } from "./trace-call-lifecycle.js";
+import { endsWorkflow, hasOpenOtherRun, otherRunOperation, updateOpenCalls } from "./trace-call-lifecycle.js";
 import { continuationBatch, continuationSpan, forgetContinuations } from "./otel-egress-continuation.js";
 import { genAiContentBySpan, genAiEvaluationEventsBySpan, genAiRunErrorsBySpan } from "./otel-genai-content.js";
 import { registerTraceEventDetailConsumer, releaseTraceEventDetail } from "./trace-detail.js";
@@ -246,8 +246,8 @@ export interface OtelEgressOptions {
    */
   readonly flushOnExit?: boolean;
   /**
-   * Replaces the request encoding for one trace. It receives every buffered event of the trace and
-   * returns the POST bodies to send, each with the number of spans it carries (for the `exported`
+   * Replaces the request encoding for one trace. It receives every buffered event of the trace (a long
+   * workflow under a caller's trace comes in pieces of whole agent runs) and returns the POST bodies to send, each with the number of spans it carries (for the `exported`
    * counter). When it is set, the default OTLP mapping and {@link attributeAllowlist} are NOT applied:
    * the encoder owns what leaves the process. An encoder that throws counts every event of the trace
    * as a `post_failed` drop. The Future AGI sink uses it to send its own span shape.
@@ -331,7 +331,7 @@ const parentBasedSinks = new WeakSet<OtelEgressSink>();
 const genAiMetrics = new WeakMap<OtelEgressSink, NonNullable<ReturnType<typeof startOtelGenAiMetrics>>>();
 
 /** One trace's buffered events, and the model or tool calls in it that are still open. */
-interface TraceBuffer {
+interface TraceBuffer extends PieceBuffer {
   events: TraceEvent[];
   firstSeenMs: number;
   lastSeenMs: number;
@@ -342,7 +342,7 @@ interface TraceBuffer {
  * agent run under a caller's span. A child agent ending must not end the trace its workflow still writes to. */
 function hasOpenRun(events: readonly TraceEvent[]): boolean {
   const ended = new Set(events.filter((event) => OTEL_RUN_TERMINAL_KINDS.has(event.kind)).map((event) => event.runId));
-  return openOtherRunStarts(events).length > 0 || events.some((event) => event.kind === "run.started" &&
+  return hasOpenOtherRun(events) || events.some((event) => event.kind === "run.started" &&
     Object.hasOwn(event.data, "traceParent") && event.data.traceParent !== undefined && !ended.has(event.runId));
 }
 
@@ -579,15 +579,15 @@ export class OtelEgressSink implements TraceSink {
       // A completed run releases its own calls. If another run shares this trace, keep its open calls whole too. A
       // custom encoder decides for itself which events to hold back, once no workflow around the run still goes on.
       if ((OTEL_RUN_TERMINAL_KINDS.has(event.kind) || endsWorkflow(event)) && (this.encodeTrace !== undefined
-          ? openOtherRunStarts(buffer.events).length === 0 : buffer.openCalls.length === 0 && !hasOpenRun(buffer.events))) {
+          ? !hasOpenOtherRun(buffer.events) : buffer.openCalls.length === 0 && !hasOpenRun(buffer.events))) {
         const completed = this.takeTrace(event.traceId);
         if (completed !== undefined) this.track(this.deliver(completed.events, false, completed.firstSeenMs));
         if (this.traces.size === 0) this.clearTimer();
         return;
       }
-      // A trace that never terminates — a long-lived chat session, a crashed run — must not be held
-      // forever. The interval flush ships what exists; those spans may lack their pair, and that is a
-      // deliberate second-best rather than an unbounded wait.
+      if (this.encodeTrace !== undefined) sendPiece(this.traces, event, this.queuedCount, this.maxQueue, (piece, firstSeenMs) => {
+        this.queuedCount -= piece.length; this.track(this.deliver(piece, false, firstSeenMs, false));
+      }); // A trace that never ends (a long chat session, a crashed run) is not held forever: the timer ships what exists.
       this.scheduleFlush();
     } catch {
       // A telemetry sink may not be the reason a drive fails. There is nowhere safe to report from
@@ -875,8 +875,8 @@ export class OtelEgressSink implements TraceSink {
    * may hold events back, and they return to the buffer before anything is posted.
    */
   private async deliver(batch: readonly TraceEvent[], final: boolean, firstSeenMs = this.now(), deferEncoding = true): Promise<void> {
-    // Invariant 4: defer record's encoder work so the run returns first. Idle timers encode
-    // immediately to return held starts before another event can take the trace's buffer.
+    // Invariant 4: defer record's encoder work so the run returns first. Idle timers and pieces encode
+    // immediately (a few milliseconds) to return held starts before another event can take the trace's buffer.
     if (deferEncoding) await new Promise<void>((resolve) => setImmediate(resolve));
     let requests: readonly OtelEgressEncodedRequest[]; let sentEvents = batch.length; // Held events count when sent.
     try {
@@ -1143,3 +1143,5 @@ function digitsPositiveInt(raw: string | undefined, fallback: number): number {
   const parsed = Number(raw);
   return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : fallback;
 }
+
+import { sendPiece, type PieceBuffer } from "./otel-egress-pieces.js";

@@ -199,7 +199,7 @@ function futureAgiSpans(
   // A caller encoding one span at a time passes a run's root events alone with the whole trace as context: the root's
   // run-level cost then comes from that run's context events, so it equals the whole-trace encoding.
   // An event passed twice (the same `id`) counts once, first occurrence wins, as in groupByTrace.
-  const contextRuns = new Map<string, TraceEvent[]>(), contextIds = new Set<string>();
+  const runs = groupByRun(sorted), contextRuns = new Map<string, TraceEvent[]>(), contextIds = new Set<string>();
   for (const event of context) {
     const runId = Object.hasOwn(event, "runId") ? event.runId : undefined;
     if (typeof runId !== "string" || contextIds.has(event.id)) continue;
@@ -216,13 +216,14 @@ function futureAgiSpans(
     const span = runRoot && runContext !== undefined
       ? { ...rawSpan, attributes: { ...rawSpan.attributes, ...runCostAttributes(byTime(runContext)) } }
       : error !== undefined && isOtherRunRoot(rawSpan) ? { ...rawSpan, status: { code: "ERROR" as const, message: error } } : rawSpan;
-    const encoded = encodeSpan(span, sorted, content, options.deployment, sessions);
+    const encoded = encodeSpan(span, (typeof runId === "string" ? runs.get(runId) : undefined) ?? [], content, options.deployment, sessions);
     return evaluations.has(span.spanId) ? { ...encoded, events: [
       ...(encoded.events ?? []).filter((event) => event.name !== "gen_ai.evaluation.result"), ...evaluations.get(span.spanId)!
     ] } : encoded;
   });
 }
 
+/** `events`: those of the span's own run, in time order. */
 function encodeSpan(
   span: OTelGenAISpan & Pick<OtlpSpan, "traceState">, events: readonly TraceEvent[], content: ContentEncoder, deployment: DeploymentIdentity | undefined, sessions: ReadonlyMap<string, string>
 ): OtlpSpan {
@@ -462,4 +463,4 @@ function isOtherRunRoot(span: OTelGenAISpan): boolean {
   return operation !== "invoke_agent" && operation !== "eval" && span.spanId === traceRunSpanId(stringOf(ownField(span.attributes, "omega.run.id")) ?? "");
 }
 
-import { otherRunErrors } from "./trace-call-lifecycle.js";
+import { groupByRun, otherRunErrors } from "./trace-call-lifecycle.js";

@@ -264,6 +264,15 @@ export function openOtherRunStarts(events: readonly TraceEvent[], orWaiting = fa
   });
 }
 
+/** Whether {@link openOtherRunStarts} finds any. Reads the run `events` starts with first: in a workflow's trace that is the workflow. */
+export function hasOpenOtherRun(events: readonly TraceEvent[]): boolean {
+  const first = events[0];
+  if (first === undefined) return false;
+  if (otherRunOperation(first) !== undefined && first.kind !== "run.queued" &&
+      !events.some((event) => event.runId === first.runId && (event.kind === "run.started" || otherRunEnd(event) !== undefined))) return true;
+  return openOtherRunStarts(events).length > 0;
+}
+
 /**
  * The recorded error text of each failed run with no `run.started`, by run id. It is the real message of the tool, model
  * or provider, which can quote content: only an exporter that captures content may send it.
@@ -278,13 +287,18 @@ export function otherRunErrors(events: readonly TraceEvent[]): Map<string, strin
 
 /** The events of each run, in their order. */
 function eventsByRun(events: readonly TraceEvent[]): TraceEvent[][] {
+  return [...groupByRun(events).values()];
+}
+
+/** The events of each run by its id, in their order. */
+export function groupByRun(events: readonly TraceEvent[]): Map<string, TraceEvent[]> {
   const byRun = new Map<string, TraceEvent[]>();
   for (const event of events) {
     const runEvents = byRun.get(event.runId);
     if (runEvents === undefined) byRun.set(event.runId, [event]);
     else runEvents.push(event);
   }
-  return [...byRun.values()];
+  return byRun;
 }
 
 /** Whether `event` ends the run `start` opened, or pauses a run that is not an agent run. */

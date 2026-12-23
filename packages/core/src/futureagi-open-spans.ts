@@ -8,7 +8,7 @@
  */
 
 import { isSameToolCall } from "./tool-call-pairing.js";
-import { isRunTerminalEvent, openOtherRunStarts } from "./trace-call-lifecycle.js";
+import { groupByRun, isRunTerminalEvent, openOtherRunStarts } from "./trace-call-lifecycle.js";
 import { toOpenTelemetryGenAISpans } from "./tracing.js";
 import type { JsonValue, TraceEvent } from "./types.js";
 
@@ -27,16 +27,16 @@ export function futureAgiOpenSpanStarts(events: readonly TraceEvent[]): TraceEve
   // A paused workflow has ended for this process: what it left open goes out as it is.
   const endedRuns = new Set(sorted.filter((event) => isRunTerminalEvent(event) || event.kind === "workflow.waiting")
     .map((event) => event.runId));
-  const starts = openOtherRunStarts(sorted);
+  const starts = new Set(openOtherRunStarts(sorted)), runs = groupByRun(sorted);
   for (const span of toOpenTelemetryGenAISpans(sorted)) {
     const runId = stringOf(span.attributes["omega.run.id"]);
     if (span.status.code !== "UNSET" || runId === undefined || endedRuns.has(runId)) continue;
-    const operation = stringOf(span.attributes["gen_ai.operation.name"]);
+    const runEvents = runs.get(runId) ?? [], operation = stringOf(span.attributes["gen_ai.operation.name"]);
     const start =
       operation === "invoke_agent" || span.parentSpanId === undefined
-        ? sorted.find((event) => event.runId === runId && event.kind === "run.started")
+        ? runEvents.find((event) => event.runId === runId && event.kind === "run.started")
         : operation === "chat"
-          ? sorted.find(
+          ? runEvents.find(
               (event) =>
                 event.runId === runId &&
                 event.kind === "model.requested" &&
@@ -44,7 +44,7 @@ export function futureAgiOpenSpanStarts(events: readonly TraceEvent[]): TraceEve
                 event.data.turn === span.attributes["omega.turn"]
             )
           : operation === "execute_tool"
-            ? sorted.find(
+            ? runEvents.find(
                 (event) =>
                   event.runId === runId &&
                   event.kind === "tool.started" &&
@@ -52,9 +52,9 @@ export function futureAgiOpenSpanStarts(events: readonly TraceEvent[]): TraceEve
                   isSameToolCall(event.data, { callId: span.attributes["omega.tool.call_id"], name: span.attributes["gen_ai.tool.name"] })
               )
             : undefined;
-    if (start !== undefined && !starts.includes(start)) starts.push(start);
+    if (start !== undefined) starts.add(start);
   }
-  return starts;
+  return [...starts];
 }
 
 function stringOf(value: JsonValue | undefined): string | undefined {
