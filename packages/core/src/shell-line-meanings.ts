@@ -148,11 +148,12 @@ export function noteRenames(
 /** Programs that make their last operand from the ones before it. */
 const COPIES = /^(?:cp|mv|ln|link|install)$/;
 
-/** Note the file a command makes from the launcher's own program, copied or linked. `isLauncher` reads one source. */
+/** Note the file a command makes from the launcher's own program, copied or linked. `isLauncher` reads one source, `pathsOf` a new name that may be a variable's. */
 export function noteCopies(
   { texts, literals, writes }: OmegaShellCommandWordDetails,
   copies: Set<string>,
   isLauncher: (text: string) => boolean,
+  pathsOf: (text: string) => readonly string[],
 ): void {
   const program = literals[0]?.slice(literals[0].lastIndexOf("/") + 1) ?? "";
   const isCat = program === "cat" && writes !== undefined;
@@ -160,7 +161,7 @@ export function noteCopies(
   const operands = texts.slice(1).filter((text) => !text.startsWith("-"));
   const made = isCat ? writes : operands.splice(-1);
   if (!operands.some(isLauncher)) return;
-  for (const file of made) {
+  for (const file of made.flatMap(pathsOf)) {
     const name = file.slice(file.lastIndexOf("/") + 1).toLowerCase();
     if (name !== "" && !EXPANDS.test(name)) copies.add(name);
   }

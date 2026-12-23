@@ -386,14 +386,18 @@ function readsAsDeployment(command: string, depth: number, found?: LineFindings)
   const launches = (word: string | undefined, runtime: boolean): boolean => isOmegaLauncher(word, runtime) || (word !== undefined && renames !== undefined && (renames.launchers.has(word) || (renames.copies.size > 0 && renames.copies.has(baseName(word)))));
   // The launcher's own file as a copy names it: by its path, by a variable's, or as what a lookup prints (`$(command -v omega)`).
   let looksUp: boolean | undefined;
-  const isOwnFile = (text: string): boolean => {
-    // Only the end of a path tells whose it is, so a value counts with what it leaves open (`o=$PWD/bin/omega; cp $o x`).
+  // A path as the line shows it. Only its end tells whose it is, so a value counts with what it leaves open (`o=$PWD/bin/omega; cp $o x`).
+  const pathsOf = (text: string): string[] => {
     const paths = new Set([text]);
     for (let round = 0, before = 0; round < 3 && paths.size > before && paths.size <= 64; round++) {
       before = paths.size;
       for (const path of [...paths]) for (const filled of filledIn(path, (name) => assigned.get(name) ?? [])) paths.add(filled);
     }
-    return [...paths].some((path) => isOwnProgram(path) || renames?.copies.has(baseName(path)) === true)
+    return [...paths];
+  };
+  const isOwnFile = (text: string): boolean => {
+    const paths = pathsOf(text);
+    return paths.some((path) => isOwnProgram(path) || renames?.copies.has(baseName(path)) === true)
       || ([...paths, ...reads(text).flatMap((name) => assigned.get(name) ?? [])].some((value) => /\$\(…\)|`/.test(value)) && (looksUp ??= commands.some(looksUpOwnProgram)));
   };
   const deploys = (word: string | undefined): boolean => word?.toLowerCase() === "deploy" || (word !== undefined && renames?.words.has(word) === true);
@@ -404,7 +408,7 @@ function readsAsDeployment(command: string, depth: number, found?: LineFindings)
     const literals = lexed.literals.map((literal, index) => literal ?? resolve(lexed.texts[index]!, lexed.splits[index] === true, prints ? false : hidden));
     const words = { ...lexed, literals };
     if (found !== undefined && noteRenames(words, found.renames, renameReader(readsLine))) found.programSearch = true;
-    if (found !== undefined) noteCopies(words, found.renames.copies, isOwnFile);
+    if (found !== undefined) noteCopies(words, found.renames.copies, isOwnFile, pathsOf);
     const { texts, splits } = words;
     let spells: boolean | undefined; // a guess about unknown words holds unless the command's words, spelled out, show no deploy
     const spellsDeploy = (): boolean => spells ??= spelled(lexed)?.every((argv) => !isDeploymentChange(formatOmegaShellArgv(argv), depth + 1, found)) !== true;
