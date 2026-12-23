@@ -31,6 +31,7 @@ export {
   type CrashScrubOptions,
   type ScrubbedCrashReport,
 } from "./crash-scrub.js";
+export { namedProject, passOnNamedProject } from "./named-project.js";
 export {
   appendToTelemetryQueue,
   clearTelemetryQueue,

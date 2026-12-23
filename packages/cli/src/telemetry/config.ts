@@ -194,12 +194,12 @@ export function writeTelemetryState(
   }
 }
 
-function configOff(env: NodeJS.ProcessEnv, workspaceRoots: readonly string[]): "config_opt_out" | "config_unreadable" | undefined {
+function configOff(env: NodeJS.ProcessEnv, workspaceRoots: readonly string[]): ReturnType<typeof filesOff> {
+  const projects = [...currentDirectory(), ...workspaceRoots].map(projectConfigPath);
+  return filesOff([path.join(omegaHomeDirectory(env), "config.json"), ...projects]);
+}
+function filesOff(candidates: readonly string[]): "config_opt_out" | "config_unreadable" | undefined {
   let unreadable = false;
-  const candidates = [
-    path.join(omegaHomeDirectory(env), "config.json"),
-    ...[...currentDirectory(), ...workspaceRoots].map((root) => path.join(root, ".omega", "chat.config.json")),
-  ];
   for (const candidate of candidates) {
     const rec = readJsonRecord(candidate);
     if (rec === null) unreadable = true;
@@ -323,6 +323,15 @@ export function maybeConsumeFirstRunTelemetryNotice(
   };
   writeTelemetryState(next, env);
   return FIRST_RUN_TELEMETRY_NOTICE;
+}
+
+function projectConfigPath(root: string): string {
+  return path.join(root, ".omega", "chat.config.json");
+}
+
+/** Whether this project's own file turns telemetry off, or cannot be read, whatever the other switches say. */
+export function projectTurnsTelemetryOff(root: string): boolean {
+  return filesOff([projectConfigPath(root)]) !== undefined;
 }
 
 /** The folder the command runs in is a project too, whether or not the caller names one. */

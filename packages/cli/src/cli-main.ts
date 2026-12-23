@@ -12051,8 +12051,8 @@ async function withCliTelemetry(args: string[], fn: () => Promise<void>): Promis
   const command = args[0];
   const isJsonCli = args.includes("--json");
   const telemetryMod = await import("./telemetry/index.js");
-  // `"telemetry": false` counts in the project the command works in, here or behind --workspace.
-  const workspaceRoot = valueAfter(args, "--workspace") ?? args.find((arg) => arg.startsWith("--workspace="))?.slice("--workspace=".length);
+  const startsServer = telemetrySurfaceForCommand(telemetryMod.sanitizeCliSubcommand(command)) === "agent-server"; // `"telemetry": false` counts in the project the command works in, here or behind a flag.
+  const workspaceRoot = telemetryMod.namedProject(args, startsServer);
   const telemetry = telemetryMod.getTelemetryClient({
     env: process.env,
     version: cliVersion(),
@@ -12074,7 +12074,7 @@ async function withCliTelemetry(args: string[], fn: () => Promise<void>): Promis
     }
   }
   const safeSubcommand = telemetryMod.sanitizeCliSubcommand(command);
-  const surface = telemetrySurfaceForCommand(safeSubcommand);
+  const surface = telemetrySurfaceForCommand(safeSubcommand); if (startsServer) telemetryMod.passOnNamedProject(workspaceRoot, process.env);
   if (telemetry.isEnabled()) {
     telemetryMod.installCrashHook({ subcommand: safeSubcommand, surface, start: "standard", version: cliVersion(), ...(workspaceRoot !== undefined ? { workspaceRoot } : {}), sender: () => telemetryMod });
   }
