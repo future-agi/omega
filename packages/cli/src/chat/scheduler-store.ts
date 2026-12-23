@@ -95,7 +95,8 @@ export function userScheduledTaskStore(inner: ScheduledTaskStore, userId: string
     },
     update,
     get problem() { return inner.problem ?? ""; },
-    get skipped() { return inner.skipped ?? 0; }
+    get skipped() { return inner.skipped ?? 0; },
+    onlyHere: (id) => inner.onlyHere?.(id) === true
   };
 }
 
@@ -109,18 +110,7 @@ function folderScheduledTaskStore(workspaceRoot: string, env?: NodeJS.ProcessEnv
     }
     return session;
   }
-  const file = new FileScheduledTaskStore(resolveScheduledTaskStorePath(workspaceRoot));
-  const session = untrustedSessionSchedules.get(key);
-  if (session !== undefined) {
-    file.load(); // a file that cannot be read is said here, and keeps the tasks for the next try
-    const carried = file.update((held) => {
-      const ids = new Set(held.map((task) => task.id));
-      const added = session.load().filter((task) => !ids.has(task.id));
-      return added.length === 0 ? held : [...held, ...added];
-    });
-    if (carried !== undefined) untrustedSessionSchedules.delete(key);
-  }
-  return file;
+  return new TrustedFolderScheduledTaskStore(key, env ?? process.env);
 }
 
 /**
@@ -130,10 +120,9 @@ function folderScheduledTaskStore(workspaceRoot: string, env?: NodeJS.ProcessEnv
 export function droppedSchedulesNotice(workspaceRoot: string, env?: NodeJS.ProcessEnv): string | undefined {
   const key = path.resolve(workspaceRoot);
   if (!untrustedSessionSchedules.has(key)) return undefined;
-  let trusted = true;
-  try { trusted = folderScheduledTaskStore(workspaceRoot, env) instanceof FileScheduledTaskStore; } catch (error) {
-    if (!(error instanceof ScheduledTasksUnreadableError)) throw error;
-  }
+  const store = folderScheduledTaskStore(workspaceRoot, env);
+  const trusted = store instanceof TrustedFolderScheduledTaskStore;
+  if (trusted) store.carry();
   const count = untrustedSessionSchedules.get(key)?.load().filter(isActiveScheduledTask).length ?? 0;
   if (count === 0) return undefined;
   return `${count} scheduled task${count === 1 ? "" : "s"} will not run: ${trusted
@@ -234,3 +223,84 @@ function unreadable(cause: unknown, file: string): Error {
 
 /** The scheduled-task file is there and cannot be read; the message names the reason and the file. */
 export class ScheduledTasksUnreadableError extends Error {}
+
+/** How long the file is left alone after this process's tasks could not be written into it. */
+const CARRY_RETRY_MS = 30_000;
+const carryFailed = new Map<string, { readonly at: number; readonly problem: string }>();
+
+/**
+ * The file of a trusted folder, with the tasks this process made before the folder was trusted. They go into the file
+ * with the first write that works. Until then only this window lists and runs them; a task of the file is not changed
+ * without being written.
+ */
+class TrustedFolderScheduledTaskStore extends FileScheduledTaskStore {
+  private readonly session: InMemoryScheduledTaskStore | undefined;
+  constructor(private readonly folder: string, private readonly env: NodeJS.ProcessEnv) {
+    super(resolveScheduledTaskStorePath(folder));
+    this.session = untrustedSessionSchedules.get(folder);
+  }
+
+  override load(): readonly ScheduledTask[] {
+    const failed = this.failedNow();
+    if (failed === undefined) this.carry();
+    else this.problem ||= failed.problem;
+    return this.withHeld(super.load());
+  }
+
+  /** Write the tasks of this process into the file now. */
+  carry(): void {
+    if (this.held().length > 0) this.write((tasks) => tasks);
+  }
+
+  override update(change: (tasks: readonly ScheduledTask[]) => readonly ScheduledTask[]): readonly ScheduledTask[] | undefined {
+    if (this.held().length === 0) return super.update(change);
+    if (this.failedNow() === undefined) return this.write(change) ?? this.changeHeld(change);
+    return this.changeHeld(change) ?? this.write(change);
+  }
+
+  onlyHere(id: string): boolean {
+    return this.held().some((task) => task.id === id);
+  }
+
+  private write(change: (tasks: readonly ScheduledTask[]) => readonly ScheduledTask[]): readonly ScheduledTask[] | undefined {
+    // The person can have stopped trusting the folder since: then nothing of this chat goes into it.
+    if (!workspaceOmegaStoresTrusted({ workspaceRoot: this.folder, env: this.env })) return undefined;
+    const saved = super.update((tasks) => change(this.withHeld(tasks)));
+    if (saved === undefined) carryFailed.set(this.folder, { at: Date.now(), problem: this.problem });
+    else {
+      this.session?.save([]);
+      carryFailed.delete(this.folder);
+    }
+    return saved;
+  }
+
+  /** A change of tasks that only this process knows, made without the file; undefined when it changes others too. */
+  private changeHeld(change: (tasks: readonly ScheduledTask[]) => readonly ScheduledTask[]): readonly ScheduledTask[] | undefined {
+    let all: readonly ScheduledTask[];
+    try { all = this.withHeld(super.load()); } catch { return undefined; }
+    const next = change(all);
+    const others = (tasks: readonly ScheduledTask[]) => tasks.filter((task) => !this.onlyHere(task.id));
+    const before = new Set(others(all));
+    const after = others(next);
+    if (after.length !== before.size || after.some((task) => !before.has(task))) return undefined;
+    this.session?.save(next.filter((task) => this.onlyHere(task.id)));
+    return next;
+  }
+
+  private failedNow(): { readonly problem: string } | undefined {
+    const failed = carryFailed.get(this.folder);
+    return failed !== undefined && Math.abs(Date.now() - failed.at) < CARRY_RETRY_MS ? failed : undefined;
+  }
+
+  private held(): readonly ScheduledTask[] {
+    return this.session?.load() ?? [];
+  }
+
+  private withHeld(stored: readonly ScheduledTask[]): readonly ScheduledTask[] {
+    const ids = new Set(stored.map((task) => task.id));
+    const held = this.held().filter((task) => !ids.has(task.id));
+    if (held.length === 0) return stored;
+    this.gone = false; // these tasks are what this folder has, also without a file
+    return [...stored, ...held];
+  }
+}

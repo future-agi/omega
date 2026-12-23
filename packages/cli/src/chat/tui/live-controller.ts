@@ -5570,7 +5570,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         onMonitorStopped: (task, reason) => {
           handlers?.onMessage({ id: `sched-stop-${task.id}-${createIdentifierSuffix()}`, role: "system", text: `⚠ monitor ${task.id} stopped: ${reason}${howToConfirmMonitor(task, reason)}` });
         },
-        store: workspaceScheduledTaskStore(options.workspaceRoot, options.io.env ?? process.env, resolveChatUserId(options.args))
+        ...(schedulerService !== undefined ? { previous: schedulerService } : {}), store: workspaceScheduledTaskStore(options.workspaceRoot, options.io.env ?? process.env, resolveChatUserId(options.args))
       }); schedulerBuiltTrusted = trustedNow;
     }
     return schedulerService;

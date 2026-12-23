@@ -2371,7 +2371,7 @@ async function runChatCommand(
   // scheduled prompts fire as real turns. Keep them separate from operator input so they cannot
   // enter the multiline assembler, active-turn command queue, or physical approval reader.
   // A surface beacon tells the schedule daemon to defer while this terminal owns firing.
-  const scheduledPrompts: { readonly id: string; readonly prompt: string }[] = []; const scheduleStore = () => workspaceScheduledTaskStore(workspaceRoot, io.env ?? process.env, userId); const personAtTerminal = !json && isTty && stdinIsTerminal && io.oneShot !== true; const scheduledRuns = new ScheduledRuns((reason) => { const notice = scheduleNotSavedNotice(reason); if (json) (io.stderr ?? process.stderr).write(`${notice}\n`); else writeOut(io, `\n  ${notice}\n`); });
+  const scheduledPrompts: { readonly id: string; readonly prompt: string }[] = []; const scheduleStore = () => workspaceScheduledTaskStore(workspaceRoot, io.env ?? process.env, userId); const personAtTerminal = !json && isTty && stdinIsTerminal && io.oneShot !== true; const sayOfSchedules = (notice: string): void => { if (json) (io.stderr ?? process.stderr).write(`${notice}\n`); else writeOut(io, `\n  ${notice}\n`); }; const scheduledRuns = new ScheduledRuns((reason) => sayOfSchedules(scheduleNotSavedNotice(reason)));
   const markScheduleSurfaceAlive = createScheduleSurfaceBeaconWriter({ workspaceRoot, surface: "chat-line", env: io.env ?? process.env });
   const reportedScheduleRefusals = new Map<string, string>();
   let lastScheduleTickAt = 0;
@@ -2391,7 +2391,7 @@ async function runChatCommand(
       if (notice !== undefined && !json) writeOut(io, `\n  ${notice}\n`);
     }
     try {
-      if (personAtTerminal) for (const task of scheduledRuns.cutOff(scheduleStore(), nowMs, processIsGone)) writeOut(io, `\n  ${scheduleCutOffNotice(task)}\n`);
+      if (personAtTerminal) for (const task of scheduledRuns.cutOff(scheduleStore(), nowMs, processIsGone)) writeOut(io, `\n  ${scheduleCutOffNotice(task)}\n`); const folderSchedules = scheduleStore(); for (const task of scheduledRuns.keptHere(folderSchedules, folderSchedules.load())) sayOfSchedules(scheduleKeptInWindowNotice(task, folderSchedules.problem ?? ""));
       await drainDueScheduledTaskStore({
         store: scheduleStore(), runs: scheduledRuns, now: nowMs,
         admit: (task) => {
@@ -4110,7 +4110,7 @@ function createCapturingTraceSink(
 
 // (appended so no line above moves): `omega chat --worktree <name>`, the live session view and the `/cd` relaunch.
 import { recordEarlierMcpServersAtStart } from "./chat/mcp-earlier-servers.js";
-import { anotherChatNotice, liveSessionMessagingEnabled, olderWindowExitNote, processIsGone, registerLiveSession, sessionOpenElsewhereNote } from "./chat/live-sessions.js"; import { scheduleCutOffNotice, scheduleNotSavedNotice } from "./chat/schedule-surface.js";
+import { anotherChatNotice, liveSessionMessagingEnabled, olderWindowExitNote, processIsGone, registerLiveSession, sessionOpenElsewhereNote } from "./chat/live-sessions.js"; import { scheduleCutOffNotice, scheduleKeptInWindowNotice, scheduleNotSavedNotice } from "./chat/schedule-surface.js";
 import { saveTranscriptsOnClose, turnsRemovedNote } from "./chat/session-controls.js";
 import { redactVisibleCredentialAndPathText } from "./chat/sensitive-text-redaction.js";
 import { DEMO_ANSWER_LINE, dropRefusedEnvKeys, personAtTerminal, personAutoChoice, rememberChatVendor } from "./chat/unnamed-model.js";
