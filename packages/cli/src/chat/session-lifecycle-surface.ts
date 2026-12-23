@@ -31,7 +31,7 @@ import {
 } from "./session-search.js";
 import { deletedPromptSession, transcriptPrompts } from "./deleted-prompt-session.js"; import { deletionLeftovers, stillThereLines } from "./deletion-leftovers.js"; import { sessionsOpenElsewhere } from "./live-sessions.js"; import { eraseForgottenFiles, type ChatFilesPlace } from "./forget-original-files.js";
 import { CHAT_SESSION_TITLE_METADATA_KEY } from "./session-retention.js";
-import { deleteChatSessionRecord } from "./session-store-v2.js"; import { sessionIsOfProject, sessionMayBeOfProject, sessionProjectIsUnclear } from "./session-project.js";
+import { deleteChatSessionRecord } from "./session-store-v2.js"; import { storableSessionName } from "./session-name.js"; import { sessionIsOfProject, sessionMayBeOfProject, sessionProjectIsUnclear } from "./session-project.js";
 import {
   bindLiveChatSession,
   liveChatSessionRef,
@@ -598,7 +598,7 @@ function createResumeSlashCommand<Ctx>(input: SessionLifecycleSlashCommandInput)
       const requested = parsed.values[0] ?? "";
       // Session picker: a bare positive integer resolves to the 1-based position in the newest-first
       // /sessions list (so `/resume 1` = most recent), in addition to an explicit session id.
-      let target = requested;
+      let target = storableSessionName(requested);
       if (/^\d+$/.test(requested)) {
         const index = Number.parseInt(requested, 10);
         let ids: readonly string[] = [];

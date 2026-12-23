@@ -36,7 +36,7 @@ import { liveChatSessionRef, noteChatSessionSave, resolveLiveChatSessionRecordId
 import { rememberSessionRecord, saveRemovedSessionAgain, sessionRecordDeletedHere } from "./session-record-recovery.js";
 import { ChatSessionStoreV2, type ChatSessionRecordLookup } from "./session-store-v2.js";
 import { boundIdentifier, createBoundedPrefixedIdentifier, trimEdgeHyphens } from "../identifiers.js";
-import { ownField } from "../own-fields.js"; import { sessionMayBeOfProject, sessionProjectRef, sessionProjectRefs } from "./session-project.js";
+import { ownField } from "../own-fields.js"; import { storableSessionName } from "./session-name.js"; import { sessionMayBeOfProject, sessionProjectRef, sessionProjectRefs } from "./session-project.js";
 import {
   COMPACTED_TURNS_METADATA_KEY,
   compactedTurnsOf,
@@ -1242,7 +1242,7 @@ function sanitizeChatSessionId(value: string): string | undefined {
     return undefined;
   }
   const safe = trimEdgeHyphens(trimmed.replace(/[^a-zA-Z0-9._:-]+/g, "-"));
-  return safe.length > 0 ? boundIdentifier(safe, 80) : undefined;
+  return safe.length > 0 ? boundIdentifier(storableSessionName(safe), 80) : undefined;
 }
 
 function transcriptMessages(history: readonly Message[]): PersistedTranscriptMessage[] {

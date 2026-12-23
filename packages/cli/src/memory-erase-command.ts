@@ -167,7 +167,7 @@ export async function memoryEraseCommand(rawArgs: readonly string[], io: MemoryE
   }
   const last = (...flags: string[]): string | undefined => values.filter(([flag]) => flags.includes(flag)).at(-1)?.[1]; if (switches.has("--verify-receipts")) return memoryEraseVerifyReceipts(io, json, values, switches, last); // re-check a receipt folder
   const sessionIds = [...new Set(values.flatMap(([flag, value]) =>
-    flag === "--sessions" ? value.split(",").map((part) => part.trim()).filter(Boolean) : flag === "--session-id" ? [value] : []))];
+    flag === "--sessions" ? value.split(",").map((part) => part.trim()).filter(Boolean) : flag === "--session-id" ? [value] : []).flatMap((id) => [id, storableSessionName(id)]))]; // a name like a key is saved as its hash
   const ownerId = last("--user", "--owner-id", "--user-id");
   const workspaceId = last("--workspace-id");
   const orgId = last("--org-id");
@@ -987,7 +987,7 @@ function brainCopiesBody(copies: BrainCopiesErased, recordId?: string): { readon
 }
 
 import type { BrainCopiesErased } from "./chat/forget-brain-copies.js";
-import { tuiInputHistoryFilePath } from "./chat/tui/input-history-store.js";
+import { tuiInputHistoryFilePath } from "./chat/tui/input-history-store.js"; import { storableSessionName } from "./chat/session-name.js";
 
 // ---- the user's local trajectories go with the user's saved sessions (chat/trajectory-erasure.ts) ----
 

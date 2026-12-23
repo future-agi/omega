@@ -31,7 +31,7 @@ import path from "node:path";
 import { isDurableRunRecord, withFileStoreLock, type DurableRunRecord, type JsonObject, type Message } from "@omega/core";
 import { CHAT_SESSION_USER_METADATA_KEY } from "./chat/chat-user-id.js";
 import { CHAT_SESSION_METADATA_KEY, countTurns, loadSessionTranscript, restoreTranscript } from "./chat/session-controls.js";
-import { sessionIsOfProject, sessionProjectRef, sessionProjectRefs } from "./chat/session-project.js"; import { CHAT_SESSION_INDEX_PROTOCOL, ChatSessionStoreV2, chatSessionRecordFileName, chatSessionStoreV2Root } from "./chat/session-store-v2.js";
+import { withOwnSessionName } from "./chat/session-name.js"; import { sessionIsOfProject, sessionProjectRef, sessionProjectRefs } from "./chat/session-project.js"; import { CHAT_SESSION_INDEX_PROTOCOL, ChatSessionStoreV2, chatSessionRecordFileName, chatSessionStoreV2Root } from "./chat/session-store-v2.js";
 import { removeSessionPrompts, unattributedPromptsLine } from "./chat/tui/input-history-store.js"; import { deletedPromptSession } from "./chat/deleted-prompt-session.js";
 
 /** The session store `omega chat` writes when no `--session-store` is given, relative to the current folder. */
@@ -98,7 +98,7 @@ export async function listChatSessionRecords(storePath: string): Promise<Durable
   }
   const legacy = await readJson(storePath);
   if (Array.isArray(legacy)) for (const row of legacy) if (isDurableRunRecord(row) && !byId.has(row.id)) byId.set(row.id, row);
-  return [...byId.values()]
+  return [...byId.values()].map(withOwnSessionName)
     .filter((record) => metadataString(record.metadata, CHAT_SESSION_METADATA_KEY) !== undefined)
     .sort((left, right) => left.createdAt.localeCompare(right.createdAt));
 }

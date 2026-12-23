@@ -14,7 +14,7 @@ import { resolveChatUserId, resolveProjectId } from "./chat/agent-runtime.js";
 import { loadChatConfig } from "./chat/config.js";
 import { formatLiveSessions, listLiveSessions, sessionsOpenElsewhere } from "./chat/live-sessions.js";
 import { chatSessionPromptLines, chatSessionsFullyErased, listChatSessionRecords, eraseChatSessions, unreadableChatSessionFiles } from "./chat-session-erasure.js"; import { deletionLeftovers, stillThereLines } from "./chat/deletion-leftovers.js"; import { resolveMemoryStorePath } from "./chat/memory-store-path.js";
-import { sessionIsOfProject, sessionProjectRef } from "./chat/session-project.js"; import { openChatSessionStore, restoreTranscript, resolveSessionStorePath } from "./chat/session-controls.js";
+import { storableSessionName } from "./chat/session-name.js"; import { sessionIsOfProject, sessionProjectRef } from "./chat/session-project.js"; import { openChatSessionStore, restoreTranscript, resolveSessionStorePath } from "./chat/session-controls.js";
 import { withConfiguredChatStateDirectory } from "./chat/state-directory.js";
 import { tuiInputHistoryFilePath } from "./chat/tui/input-history-store.js";
 import {
@@ -179,7 +179,7 @@ async function runRemove(
   if (values.length !== 1) return usageError(ctx.err, "omega sessions rm needs exactly one <session-id>.");
   if (!confirmed) return usageError(ctx.err, "omega sessions rm requires --confirm. Nothing was erased.");
   const workspaceRoot = path.resolve(workspace ?? ctx.io.workspace ?? process.cwd());
-  const sessionId = values[0]!;
+  const sessionId = storableSessionName(values[0]!);
   const storePath = resolveSessionStorePath([], workspaceRoot, chatStateEnv(workspaceRoot, ctx.env));
   const projectId = resolveProjectId([], workspaceRoot);
   const userId = resolveChatUserId([]);

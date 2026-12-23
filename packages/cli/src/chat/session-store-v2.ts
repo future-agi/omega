@@ -39,7 +39,7 @@ import { forgetSessionRecord } from "./session-record-recovery.js";
 import { LIVING_BRIEF_MARKER } from "../living-brief-marker.js";
 import { assertHeldSecretAdmission, createRedactionMemo, knownSecretValues, sameSecretValues, stringifyRedacted } from "../connect/known-secret-values.js";
 import { ownField } from "../own-fields.js";
-import { withSessionProjectKey } from "./session-project.js";
+import { withSessionProjectKey } from "./session-project.js"; import { withOwnSessionName } from "./session-name.js";
 
 export const CHAT_SESSION_INDEX_PROTOCOL = "omega-chat-session-index/v1" as const;
 export const CHAT_SESSION_MIGRATION_PROTOCOL = "omega-chat-session-store-migration/v1" as const;
@@ -417,7 +417,7 @@ export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLoo
     try {
       const parsed = JSON.parse(await readFile(filePath, "utf8")) as unknown;
       if (isDurableRunRecord(parsed)) {
-        return parsed;
+        return withOwnSessionName(parsed);
       }
     } catch (error) {
       if (isMissingFileError(error)) {
