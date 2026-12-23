@@ -41,6 +41,21 @@ export async function confinedRealPaths(ctx: WorkspaceFileContext, paths: readon
   return output.length === 0 ? [] : output.split("\n");
 }
 
+/** The ordinary permission bits of each file, in the order of `paths`; undefined where the sandbox does not tell. */
+export async function filePermissions(ctx: WorkspaceFileContext, paths: readonly string[]): Promise<Array<number | undefined>> {
+  if (paths.length === 0) return [];
+  const script = `for f in ${paths.map(shq).join(" ")}; do printf '%s;' "$(stat -c %a -- "$f" 2>/dev/null)"; done`;
+  const modes = (await runPlain(ctx, script, "read permissions")).split(";");
+  return paths.map((_, index) => /^[0-7]{1,4}$/.test(modes[index] ?? "") ? Number.parseInt(modes[index]!, 8) & 0o777 : undefined);
+}
+
+/** Set the permissions of files this provider has just written, as path to mode. */
+export async function setFilePermissions(ctx: WorkspaceFileContext, modes: ReadonlyMap<string, number>): Promise<void> {
+  if (modes.size === 0) return;
+  const script = ["set -e", ...[...modes].map(([path, mode]) => `chmod ${mode.toString(8)} -- ${shq(resolveInside(ctx.rootDir, path))}`)].join("\n");
+  await runPlain(ctx, script, "set permissions");
+}
+
 /** Read one file's bytes. A missing file, or one whose real path leaves the root, is `invalid_workspace`/`path_escape`. */
 export async function readConfined(ctx: WorkspaceFileContext, path: string): Promise<Uint8Array> {
   const target = resolveInside(ctx.rootDir, path);
