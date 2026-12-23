@@ -3418,8 +3418,8 @@ export class OmegaRuntime {
           activeAdversarialVerify.mode === "injected" &&
           activeAdversarialVerify.exhaustion === "deliver_refuted" &&
           !evidenceUnobtainable;
-        // Under that policy a final check that made no judgement at all (the verifier's model call
-        // failed) refuted nothing. The answer is delivered with its own last judgement: the
+        // Under that policy a check that made no judgement (its model call failed, or its reply held no
+        // verdict) refuted nothing: no repair round, the answer is delivered with its last judgement, the
         // refutation an earlier check made of this same text when no state-changing tool has run
         // since (a repair resubmitted it unchanged and changed nothing) or, otherwise, an
         // abstention. `mutating` counts every tool not declared read-only, and serial read-only
@@ -3448,7 +3448,7 @@ export class OmegaRuntime {
           // one-pass posture). Honoured only where exhaustion delivers the answer with a caveat,
           // so it can never fail a run sooner than the declared repair budget would.
           const repairsSpent =
-            finalizationOnly ||
+            finalizationOnly || unjudgedOnExhaustion ||
             (deliversRefutedOnExhaustion && verdict.repair === "none") ||
             adversarialVerifyRetries >= adversarialVerifyMaxRetries;
           // `continueOnRefutation` (on by default): a judged refutation that would be delivered goes back
@@ -3470,7 +3470,7 @@ export class OmegaRuntime {
           // the repair failed.
           let rolledBackAdversarialCheckpointId: string | undefined;
           if (workspaceTransactions !== undefined && mutatingToolCalls > 0) {
-            if (exhausted && !evidenceUnobtainable && adversarialVerifyRetries > 0 && lastAdversarialPreRepairCheckpointId !== undefined && mutatingToolCalls > lastAdversarialPreRepairMutationCount) {
+            if (exhausted && !evidenceUnobtainable && !unjudgedOnExhaustion && adversarialVerifyRetries > 0 && lastAdversarialPreRepairCheckpointId !== undefined && mutatingToolCalls > lastAdversarialPreRepairMutationCount) {
               try {
                 const rollback = workspaceTransactions.rollback(lastAdversarialPreRepairCheckpointId);
                 if (rollback.ok) {

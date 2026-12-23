@@ -101,12 +101,33 @@ describe("createModelAdversarialVerifier", () => {
         verifierError: "Error"
       });
     }
-    // A reply with words but no verdict is still the verifier's own refutation, under either policy.
+    // A reply with words but neither a verdict nor a flaw is not a call that failed: it is still not accepted
+    // under either policy (a hard gate stops on it), and typed as no judgement, so nobody reads it as a flaw.
     for (const onError of ["accept", "block"] as const) {
       const words = await createModelAdversarialVerifier({ generate: async () => "Looks fine to me, null aside.", onError }).verify(input);
-      expect(words).toMatchObject({ accept: false, verdict: "uncertain" });
-      expect(words.verificationUnavailable).toBeUndefined();
+      expect(words).toMatchObject({ accept: false, verdict: "uncertain", verificationUnavailable: "verifier_judgement" });
+      expect(words.verifierError).toBeUndefined();
     }
+  });
+
+  it("reads a verdict written with quotes or emphasis, and a flaw without a verdict word", async () => {
+    const read = async (reply: string) => await createModelAdversarialVerifier({ generate: async () => reply }).verify(input);
+    for (const reply of ["**VERDICT:** CORRECT", "**Verdict: correct**", "- `VERDICT`: `CORRECT`", '{"verdict":"CORRECT"}', '{ "verdict" : "correct", "flaw": null }']) {
+      expect(await read(reply), reply).toMatchObject({ accept: true, verdict: "likely_correct" });
+      expect((await read(reply)).verificationUnavailable, reply).toBeUndefined();
+    }
+    for (const reply of ["**VERDICT:** WRONG\nFLAW: off by one", '{"verdict":"WRONG"}', "VERDICT: CORRECT\nFLAW: x\nVERDICT: **WRONG**"]) {
+      expect(await read(reply), reply).toMatchObject({ accept: false, verdict: "likely_wrong" });
+      expect((await read(reply)).verificationUnavailable, reply).toBeUndefined();
+    }
+    expect(await read("VERDICT: INCORRECT")).toMatchObject({ accept: false });
+    expect((await read("VERDICT: INCORRECT")).verificationUnavailable).toBeUndefined();
+    for (const reply of ["VERDICT", "VERDICT: CORRECTNESS is hard to judge", "My verdict: the answer looks fine."]) {
+      expect(await read(reply), reply).toMatchObject({ accept: false, verificationUnavailable: "verifier_judgement" });
+    }
+    const flaw = await read("FLAW: the file was never written");
+    expect(flaw).toMatchObject({ accept: false, refutation: "the file was never written" });
+    expect(flaw.verificationUnavailable).toBeUndefined();
   });
 
   it("the prompt sent is built from the input: task, claim, evidence and an empty claim notice", async () => {

@@ -701,7 +701,7 @@ The option takes one of two forms:
 - `maxRetries` (default 2) bounds the repairs after a refutation.
 - `exhaustion` sets what happens when every repair was refuted: `"deliver_refuted"` returns the last answer with a receipt that marks it refuted; `"fail_closed"` throws and discards the answer. The default is `"deliver_refuted"`, and `"fail_closed"` for a verifier whose `kind` is `"executed"` (`createExecutedAdversarialVerifier` sets it; `createModelAdversarialVerifier` sets `"model_skeptic"`). Pass `exhaustion: "fail_closed"` where an unconfirmed answer must not count, as in a release or benchmark run.
 
-  When the last check made no judgement because the verifier's model call failed (a provider error, a timeout, a refused spend budget), `"deliver_refuted"` marks the answer `abstained` instead, with capability `verifier_judgement` and `retries`. The exception is an earlier check that refuted that same text with no tool that can change state run since. `"fail_closed"` still throws.
+  A check that made no judgement is no refutation: the verifier's model call failed (a provider error, a timeout, a refused spend budget) or its reply held no verdict. `"deliver_refuted"` then returns the answer at once, with no repair, and marks it `abstained`, with capability `verifier_judgement` and `retries`. The exception is an earlier check that refuted that same text with no tool that can change state run since. `"fail_closed"` spends the repairs and throws.
 
 A verifier can be your own object with a `verify` method. This one checks the total, and both runs get the same wrong answer twice:
 
@@ -855,8 +855,8 @@ The two forms (`packages/core/src/adversarial-verify.ts:576-697`) and the model-
 <!-- /fields -->
 
 - **`generate`** takes the prompt and returns the reply text. It is the only place the verifier calls a model.
-- The reply decides. It is accepted only when it holds `VERDICT: CORRECT` and not `VERDICT: WRONG`. Any other reply refutes the answer: its `FLAW:` line goes back to the agent, or a stock sentence when it has none. A reply that repeats the prompt's own instructions is treated as no judgement: the answer is accepted and marked as not verified. A reply with no text, empty or `null`, counts as a failed call.
-- **`onError`** (default `"accept"`) decides what a `generate` that throws, or returns no text, does. Either way the verdict carries `verificationUnavailable: "verifier_judgement"`: no judgement was made. With `"accept"` the answer goes through with an `abstained` receipt that carries `retries`, so a verifier whose model is down lets every answer through, marked unverified. With `"block"` the answer is refused with `adversarial verifier errored (fail-closed)` and the run repairs; when its retries run out, `"fail_closed"` fails the run and `"deliver_refuted"` returns the answer `abstained`. Use `"block"` when an unverified answer must not count.
+- The reply decides. It is accepted only when it holds `VERDICT: CORRECT` and not `VERDICT: WRONG`; quotes, bold and lower case around the words do not matter. `VERDICT: WRONG`, `VERDICT: UNCERTAIN` or a `FLAW:` line refutes the answer: the flaw goes back to the agent, or a stock sentence when there is none. A reply with neither, such as prose or a reply cut short, is no judgement: the verdict does not accept the answer and carries `verificationUnavailable: "verifier_judgement"`, so `"deliver_refuted"` returns the answer `abstained` and `"fail_closed"` fails the run. A reply that repeats the prompt's own instructions is no judgement either: the answer is accepted and marked as not verified. A reply with no text, empty or `null`, counts as a failed call.
+- **`onError`** (default `"accept"`) decides what a `generate` that throws, or returns no text, does. Either way the verdict carries `verificationUnavailable: "verifier_judgement"`: no judgement was made. With `"accept"` the answer goes through with an `abstained` receipt that carries `retries`, so a verifier whose model is down lets every answer through, marked unverified. With `"block"` the answer is refused with `adversarial verifier errored (fail-closed)`: `"fail_closed"` repairs and then fails the run, and `"deliver_refuted"` returns the answer `abstained` at once. Use `"block"` with `exhaustion: "fail_closed"` when an unverified answer must not count.
 
 <!-- fields: AdversarialVerifyInput -->
 
@@ -922,7 +922,7 @@ export async function main() {
 <!-- annotations -->
 1. One input, verified five ways. The approval rejection adds its own section to the prompt.
 2. The only reply that accepts.
-3. No verdict: refuted, with the stock flaw.
+3. No verdict: not accepted. The result also carries `verificationUnavailable: "verifier_judgement"`, so a run does not count it as a flaw.
 4. The default `onError: "accept"`: the answer goes through.
 5. The answer is refuted instead.
 

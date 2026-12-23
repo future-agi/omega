@@ -112,13 +112,13 @@ export interface AdversarialVerifyResult {
    *   so no check ever ran. Not a containment control and not a security boundary; see
    *   `verificationEvidenceUnobtainable`.
    * - `verifier_judgement` — the verifier returned no judgement at all: its model call failed (a
-   *   provider error, a timeout, a refused spend budget, a reply with no text), or the provider
+   *   provider error, a timeout, a refused spend budget, a reply with no text or no verdict), or the provider
    *   handed back the skeptic's own instructions instead of assessing the solution (see
    *   `adversarialVerifyResponseWithheldJudgement`). Nothing was examined, so it is never a found
    *   flaw: with `accept: true` the run records an abstention, not a pass; with `accept: false` (a
-   *   failed call under `onError: "block"`) it still spends repair rounds, and a run that delivers
-   *   on exhaustion records an abstention, or the refutation an earlier check made of that same
-   *   answer when no state-changing tool call has run since, never a refutation of its own.
+   *   failed call under `onError: "block"`) a `fail_closed` run spends its repair rounds and fails, and a
+   *   `deliver_refuted` run delivers at once: an abstention, or the refutation an earlier check made of that
+   *   same answer when no state-changing tool call has run since, never a refutation of its own.
    * - `verifiable_contract` — the TASK published nothing to verify against: a conversational turn
    *   states no contract, names no deliverable and asserts no postcondition, so a skeptic asked to
    *   refute it can only invent a specification. The verifier is deliberately not consulted, which
@@ -270,7 +270,7 @@ export function adversarialVerificationAbstentionClaim(
     isolated_source_dependencies: "the required source dependencies cannot be reproduced in an isolated verifier",
     executable_witness: "the task published no check the verifier could execute, so no check ran",
     verifier_judgement:
-      "the verifier returned no judgement — its model call failed, or the provider replayed the verifier's own instructions instead of assessing the solution",
+      "the verifier returned no judgement — its model call failed, its reply held no verdict, or the provider replayed the verifier's own instructions instead of assessing the solution",
     verifiable_contract:
       "the turn stated no contract, deliverable or postcondition for a verifier to check against, so no check was attempted",
     declined_task:
@@ -454,7 +454,7 @@ export function buildAdversarialVerifyPrompt(input: AdversarialVerifyInput): str
   ].join("\n");
 }
 
-/** Parse the verifier's response. Fail-closed: an unparseable/uncertain verdict does NOT accept. */
+/** Parse the verifier's response. An uncertain verdict does NOT accept; a reply with no verdict does not either, and is typed `verifier_judgement`. */
 export function parseAdversarialVerifyResult(text: string): AdversarialVerifyResult {
   // BEFORE reading a verdict: is this a judgement at all? The prompt states the verdict legend and
   // a `FLAW:` placeholder, so a response that replays the prompt parses as `VERDICT: WRONG` with
@@ -473,18 +473,23 @@ export function parseAdversarialVerifyResult(text: string): AdversarialVerifyRes
   }
   const upper = text.toUpperCase();
   // A word boundary: `CORRECTION NEEDED` and `CORRECTNESS NOT SHOWN` are not a CORRECT verdict.
-  const correct = /VERDICT:\s*CORRECT(?![A-Z])/.test(upper);
-  const wrong = /VERDICT:\s*WRONG/.test(upper);
+  // Markdown or quote marks around the words (`**Verdict:** correct`, `{"verdict":"CORRECT"}`) are still that verdict.
+  const correct = /VERDICT["'*_`\s]*:["'*_`\s]*CORRECT(?![A-Z])/.test(upper);
+  const wrong = /VERDICT["'*_`\s]*:["'*_`\s]*WRONG/.test(upper);
   const flawMatch = /FLAW:\s*(.+)/i.exec(text);
   const refutation = flawMatch?.[1]?.trim();
   if (correct && !wrong) {
     return { protocol: OMEGA_ADVERSARIAL_VERIFY_PROTOCOL, verdict: "likely_correct", accept: true };
   }
   const verdict: AdversarialVerdict = wrong ? "likely_wrong" : "uncertain";
+  // No verdict of the legend and no flaw (prose, a reply cut short): nothing was judged. It still does not accept here,
+  // so a `fail_closed` run refuses it as before; a run that delivers records it as abstained, never as refuted.
+  const unreadable = !(refutation !== undefined && refutation.length > 0) && !/VERDICT["'*_`\s]*:["'*_`\s]*(?:WRONG|INCORRECT|UNCERTAIN)/.test(upper);
   return {
     protocol: OMEGA_ADVERSARIAL_VERIFY_PROTOCOL,
     verdict,
     accept: false,
+    ...(unreadable ? { verificationUnavailable: "verifier_judgement" as const } : {}),
     ...(refutation !== undefined && refutation.length > 0
       ? { refutation }
       : { refutation: "The independent verifier could not confirm the task is fully and verifiably solved." })
@@ -581,9 +586,9 @@ export function createModelAdversarialVerifier(options: ModelAdversarialVerifier
  * - `deliver_refuted` (the default for every other verifier): finish with the final answer and a `refuted` receipt whose `claim` a surface
  *   shows beside it. For an interactive surface, where the work (a file edit, a command) has usually
  *   already happened: failing the turn would hide completed work behind "Message failed" while
- *   leaving its effects in place. Nothing is reported as verified. A final check that made no
+ *   leaving its effects in place. Nothing is reported as verified. A check that made no
  *   judgement at all (`verificationUnavailable: "verifier_judgement"`, e.g. the verifier's model
- *   call failed) refuted nothing, so that answer is delivered with an `abstained` receipt that
+ *   call failed) refuted nothing, so that answer is delivered at once with an `abstained` receipt that
  *   carries `retries` instead — unless an earlier check refuted that same answer and no
  *   state-changing tool call has run since (a repair resubmitted it unchanged and changed nothing),
  *   whose refutation stays its `refuted` receipt. A tool call not declared read-only, or a serial
@@ -608,7 +613,7 @@ export interface InjectedAdversarialVerifyRuntimeOptions {
   /**
    * What happens when the retries run out and the answer is still refuted: `"fail_closed"` fails the
    * run, and `"deliver_refuted"` returns the answer with a `refuted` receipt, or an `abstained` one
-   * when no check judged that answer (the verifier's model call failed). See
+   * when no check judged that answer (the verifier's model call failed or gave no verdict). See
    * {@link AdversarialVerifyExhaustionPolicy}. A verifier whose `kind` is `"executed"` defaults to `"fail_closed"`.
    *
    * @default "deliver_refuted"

@@ -75,10 +75,10 @@ export interface ModelSkepticAdversarialVerifyConfig extends AdversarialVerifyCo
    * - `deliver_refuted` (default): return the answer with a `refuted` receipt (surfaced as
    *   `AgentTaskResult.verification`). The skeptic runs nothing; its verdict is one model's opinion.
    *   Measured on 2026-10-15/16, 55–91% of its post-repair rejections were code that passed every
-   *   benchmark test, and on GSM8K it erased 54 of grok-4.20's 100 answers. A skeptic whose last
-   *   model call failed (a provider error, a timeout, a refused spend budget) judged nothing, so that
-   *   answer arrives with an `abstained` receipt instead, or with the `refuted` receipt an earlier
-   *   check gave it when the repair resubmitted it unchanged.
+   *   benchmark test, and on GSM8K it erased 54 of grok-4.20's 100 answers. A skeptic whose
+   *   model call failed (a provider error, a timeout, a refused spend budget) or gave no verdict judged
+   *   nothing, so that answer arrives at once with an `abstained` receipt instead, or with the `refuted`
+   *   receipt an earlier check gave it when the repair resubmitted it unchanged.
    * - `fail_closed`: discard the answer and fail the run. Use it only where an unconfirmed answer
    *   must never count; executed-spec verification is the posture for that.
    */
