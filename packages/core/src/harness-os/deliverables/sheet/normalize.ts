@@ -37,7 +37,8 @@ interface NormalizeSheetContext {
 
 /**
  * Repair any object into a valid {@link SheetSpec}; never throws. A sheet without columns is dropped, and so is one
- * without rows, unless there is no data at all: then the empty columns stay, and `missing` says what is needed.
+ * without rows, unless the object itself names what is `missing`: then the empty columns stay. Only its author knows
+ * whether data was missing or got lost, so nothing here claims it, and an example is never empty.
  */
 export function normalizeSheetSpec(input: unknown, context: NormalizeSheetContext = {}): SheetSpec {
   const obj = isRecord(input) ? input : {};
@@ -46,13 +47,13 @@ export function normalizeSheetSpec(input: unknown, context: NormalizeSheetContex
   const structured = capped(rawSheets, MAX_SHEETS, "sheets", cut)
     .map((sheet, index) => normalizeSheet(sheet, index, cut))
     .filter((sheet): sheet is SheetTab => sheet !== undefined);
-  const named = normalizeFacts(obj, context.input, cut);
-  const filled = structured.filter((sheet) => sheet.rows.length > 0);
-  const sheets = named.missing !== undefined || filled.length === 0 ? structured : filled;
-  const facts =
-    filled.length === 0 && sheets.length > 0 && named.missing === undefined
-      ? { ...named, missing: sheets.map((sheet) => `the rows of "${sheet.name}"`) }
-      : named;
+  const named = normalizeFacts(obj, context.input);
+  const sheets = structured.filter((sheet) => {
+    const kept = sheet.rows.length > 0 || (named.missing !== undefined && named.example !== true);
+    if (!kept) cut.push(`the sheet "${sheet.name}" (it came without rows)`);
+    return kept;
+  });
+  const facts = normalizeFacts(obj, context.input, cut);
 
   const title = cleanString(obj.title) ?? cleanString(context.input?.prompt)?.slice(0, 80) ?? "Untitled sheet";
   const subtitle = cleanString(obj.subtitle);

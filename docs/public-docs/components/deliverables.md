@@ -425,7 +425,7 @@ Every store error is a `DeliverableError` with a `code`:
 | `duplicate_kind` | `register` for a kind that already has an engine, without `replace: true` |
 | `invalid_request` | An unknown kind, an empty prompt with no `spec`, an id that is not `sha256-<64 hex>`, or `parentId` without `spec` |
 | `not_found` | No stored spec has that id |
-| `generation_failed` | The model call failed, its reply held no JSON the engine could read, a generator returned no `{ title, spec }`, or `render` threw on the spec: in every case nothing is stored, `has(id)` is false and `get(id)` is `not_found` |
+| `generation_failed` | The model call failed, its reply held no JSON the engine could read, a sheet or dashboard came back empty without naming what is missing, a generator returned no `{ title, spec }`, or `render` threw on the spec: in every case nothing is stored, `has(id)` is false and `get(id)` is `not_found` |
 | `integrity_failed` | The stored spec file hashes to a value other than its id (edited or damaged on disk); not served |
 | `unsupported_format` | The engine cannot export that format, such as PDF with no renderer or PNG for a `viz` |
 | `lineage_conflict`, `invalid_lineage` | A `parentId` of another kind, or a version chain that is malformed or crosses roots |

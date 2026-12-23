@@ -339,19 +339,74 @@ describe("a brief without data", () => {
     });
     expect((spec as SheetSpec).sheets[0]).toMatchObject({ name: "Preise", rows: [] });
     expect(html).toContain("Not given: die Preise.");
-    expect(
-      (await make("sheet", { title: "Preise", sheets: [{ name: "Preise", columns, rows: [] }] }))
-        .spec.missing,
-    ).toEqual(['the rows of "Preise"']);
   });
 
-  it("names the values of a chart that has none, instead of a failed dashboard", async () => {
+  it("shows a dashboard without charts when the reply names the values that are missing", async () => {
     const { spec, html } = await make("viz", {
       title: "Sales",
       charts: [{ type: "bar", title: "Sales by month", series: [{ name: "Sales", points: [] }] }],
+      missing: ["the sales of each month"],
     });
-    expect(spec.missing).toEqual(['the values of "Sales by month"']);
+    expect(spec.missing).toEqual(["the sales of each month"]);
+    expect(html).toContain("Not given: the sales of each month.");
     expect(html).toContain("Sales by month");
+  });
+});
+
+describe("a reply that lost the data", () => {
+  const columns = [{ header: "Name", type: "text" }];
+  const sheet = (tab: object) => ({
+    title: "Orders",
+    sheets: [{ name: "Orders", columns, ...tab }],
+  });
+  const chart = (data: object) => ({
+    title: "Sales",
+    charts: [{ type: "bar", title: "Sales by month", ...data }],
+  });
+  const missing = ["the prices"];
+  const example = { example: true };
+
+  it.each([
+    ["sheet", "no rows", sheet({ rows: [] }), { source: table(300) }],
+    ["sheet", "the cells under another key", sheet({ data: [["A"]] }), { source: table(300) }],
+    ["sheet", "an example without rows", { ...sheet({ rows: [] }), missing }, example],
+    [
+      "viz",
+      "the points under another key",
+      chart({ data: [{ x: "Jan", y: 1 }] }),
+      { source: "Jan;1" },
+    ],
+    ["viz", "an example without points", { ...chart({ series: [] }), missing }, example],
+  ] as const)(
+    "%s: %s is an error as in 1.9.0, and no file is stored",
+    async (kind, _, reply, options) => {
+      const registry = createDeliverableRegistry();
+      registry.register(GENERATORS[kind]);
+      const store = createDeliverableStore({
+        artifactFs: createArtifactFs({ root: mkdtempSync(join(tmpdir(), "omega-facts-")) }),
+        registry,
+        gemini: recorder(reply).provider,
+      });
+      await expect(store.create({ kind, prompt: "our orders", options })).rejects.toMatchObject({
+        code: "generation_failed",
+        message: expect.stringMatching(/had no populated sheet|has no renderable chart/),
+      });
+      expect(await store.list()).toEqual([]);
+    },
+  );
+
+  it("names a sheet or a chart that is dropped beside others, and does not call it missing", async () => {
+    const filled = { name: "Towns", columns, rows: [["A"]] };
+    const sheets = [filled, ...sheet({ rows: [] }).sheets];
+    const workbook = await make("sheet", { title: "O", sheets });
+    expect(deliverableNotes(workbook.spec)).toEqual([
+      'Left out: the sheet "Orders" (it came without rows).',
+    ]);
+    expect((workbook.spec as SheetSpec).sheets.map((tab) => tab.name)).toEqual(["Towns"]);
+    const charts = [...REPLY.charts, ...chart({ data: [{ x: "Jan", y: 1 }] }).charts];
+    expect(deliverableNotes((await make("viz", { title: "V", charts })).spec)).toEqual([
+      'Left out: the chart "Sales by month" (it came without a number that can be read).',
+    ]);
   });
 });
 

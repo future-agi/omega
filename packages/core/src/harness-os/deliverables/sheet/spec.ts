@@ -36,7 +36,7 @@ const SHEET_AGENT: AgentSpec = {
 /**
  * Generate + normalize a {@link SheetSpec} from a brief using the injected provider. Throws {@link SheetError}
  * `generation_failed` when neither the reply nor the one repair reply holds JSON, and `invalid_spec` when the normalized
- * workbook has no sheet at all. A sheet without rows is kept only when the spec names what is missing.
+ * workbook has no sheet left. A sheet without rows is kept only when the reply itself names what is missing.
  */
 export async function generateSheetSpec(
   provider: GeminiPort,

@@ -4,7 +4,7 @@
  * Repair any loose object (a model's JSON, an edited spec) into a valid, deterministic {@link VizSpec}. The
  * generator optimizes for depth over schema compliance, so this is the safety net: it coerces numeric strings,
  * assigns stable ids, caps series to the palette's 8 slots (folding the rest into "Other" for a pie), clamps the
- * chart count, and names a chart without numbers as missing. Deterministic + timestamp-free so identical input => identical spec bytes.
+ * chart count, and names a chart that it drops. Deterministic + timestamp-free so identical input => identical spec bytes.
  */
 
 import { capped, factsTitle, normalizeFacts } from "../facts.js";
@@ -39,8 +39,9 @@ export interface NormalizeContext {
 }
 
 /**
- * Normalize an arbitrary object into a valid {@link VizSpec}. A chart without numbers is dropped and its values are named
- * in `missing`. Throws {@link VizError} `invalid_spec` when there is neither a chart nor a name for what is missing.
+ * Normalize an arbitrary object into a valid {@link VizSpec}. A chart without numbers is dropped and named in `leftOut`.
+ * Throws {@link VizError} `invalid_spec` when no chart is left, unless the object itself names what is `missing`: a
+ * dashboard without charts then shows that. An example is never empty.
  */
 export function normalizeVizSpec(raw: unknown, ctx: NormalizeContext = {}): VizSpec {
   const obj = isRecord(raw) ? raw : {};
@@ -48,14 +49,12 @@ export function normalizeVizSpec(raw: unknown, ctx: NormalizeContext = {}): VizS
   const rawCharts = asArray(obj.charts);
   const normalized = rawCharts.map((c, i) => normalizeChart(c, i, cut));
   const charts = capped(normalized.filter((c): c is VizChart => c !== undefined), MAX_CHARTS, "charts", cut);
-  const named = normalizeFacts(obj, ctx.input, cut);
-  const empty = rawCharts.flatMap((c, i) => {
+  rawCharts.forEach((c, i) => {
     const chartTitle = normalized[i] === undefined && isRecord(c) ? cleanString(c.title) : undefined;
-    return chartTitle !== undefined ? [`the values of "${chartTitle}"`] : [];
+    if (chartTitle !== undefined) cut.push(`the chart "${chartTitle}" (it came without a number that can be read)`);
   });
-  const missing = [...new Set([...(named.missing ?? []), ...empty])];
-  const facts = { ...named, ...(missing.length > 0 ? { missing } : {}) };
-  if (charts.length === 0 && missing.length === 0) {
+  const facts = normalizeFacts(obj, ctx.input, cut);
+  if (charts.length === 0 && (facts.missing === undefined || facts.example === true)) {
     throw new VizError("invalid_spec", "The dashboard has no renderable chart (every chart lacked numeric data).");
   }
   const title = cleanString(obj.title) ?? deriveTitle(ctx.input?.prompt) ?? "Dashboard";
