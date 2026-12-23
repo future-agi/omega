@@ -16,7 +16,9 @@ export const CLASSIFIED_TURN_FAILURE_HEADLINES = Object.freeze({
   stalled: "Message failed: the model stream stalled before finishing.",
   network: "Message failed: couldn't reach the AI provider.", window: "Message failed: this chat is longer than the model can read at once.",
   tools: "Message failed: this model can't use tools, and Omega works with them.",
-  toolsOff: "Message failed: the model server has tool calls turned off."
+  toolsOff: "Message failed: the model server has tool calls turned off.",
+  modelPrivacy: "Message failed: the privacy settings of your OpenRouter account block this model.",
+  modelRequest: "Message failed: this model cannot take the request."
 } as const);
 
 export type ClassifiedTurnFailureHeadline = (typeof CLASSIFIED_TURN_FAILURE_HEADLINES)[keyof typeof CLASSIFIED_TURN_FAILURE_HEADLINES];
@@ -320,6 +322,13 @@ export function decorateTurnError(message: string): string { if (isContextWindow
       `Fix: ${tools === "server" ? TOOL_CALLS_ON_FIX : "type /model to pick one that can"}, then resend.`
     ]);
   }
+  const refusal = modelRequestRefusal(message);
+  if (refusal !== undefined) {
+    return withDetails([
+      refusal === "privacy" ? CLASSIFIED_TURN_FAILURE_HEADLINES.modelPrivacy : CLASSIFIED_TURN_FAILURE_HEADLINES.modelRequest,
+      MODEL_REQUEST_REFUSAL_FIX[refusal]
+    ]);
+  }
   return withDetails([
     "Message failed.",
     "Use /model to choose another model."
@@ -335,7 +344,7 @@ const TLS_CERTIFICATE_VERIFICATION_MESSAGES: readonly RegExp[] = [
   /unable to (?:get local issuer certificate|verify (?:the )?(?:first )?certificate)/iu,
   /hostname\/(?:ip )?does not match certificate/iu
 ];
-import { regExpReplace, regExpTest } from "../own-fields.js"; import { CONTEXT_WINDOW_FULL_FIX, isContextWindowFullError } from "./context-window-full.js";
+import { regExpReplace, regExpTest } from "../own-fields.js"; import { MODEL_REQUEST_REFUSAL_FIX, modelRequestRefusal } from "./model-request-refusal.js"; import { CONTEXT_WINDOW_FULL_FIX, isContextWindowFullError } from "./context-window-full.js";
 
 /**
  * A failed reply without what it only quotes: Groq returns the model's attempt in `failed_generation`, and a validation

@@ -76,7 +76,9 @@ export function classifyOneShotTurnFailure(reply: string): OneShotTurnFailureCau
 
 export function buildOneShotTurnFailure(input: OneShotTurnFailureInput): OneShotTurnFailure {
   const kind = classifyOneShotTurnFailure(input.message);
-  const detail = oneShotFailureDetail(input.message);
+  const refusal = kind === "model-not-found" ? modelRequestRefusal(input.message) : undefined;
+  const refused = refusal === undefined ? undefined : modelRequestRefusalAdvice(refusal, input.model);
+  const detail = refused?.detail ?? oneShotFailureDetail(input.message);
   const entry = chatProviderCatalogEntryForBackend(input.backend);
   const backend = entry?.backend ?? input.backend?.trim().toLowerCase();
   const name = backend ?? "the model backend";
@@ -93,6 +95,7 @@ export function buildOneShotTurnFailure(input: OneShotTurnFailureInput): OneShot
             ? { fix: `${name} refused the credential. Point ${entry.apiKeyEnv} at a service-account key file that can use this model, ${again}.`, next: [] }
             : { fix: `${name} refused the credential. Fix it, ${again}.`, next: [] };
       case "model-not-found":
+        if (refused !== undefined) return { fix: refused.fix, next: [...refused.next] };
         return backend === "ollama"
           ? { fix: `Ollama has no model named "${input.model}". Download it with \`ollama pull ${input.model}\`, or pick one that \`ollama list\` shows, ${again}.`, next: [`ollama pull ${input.model}`, "ollama list"] }
           : { fix: `${name} has no model named "${input.model}". \`omega models\` lists the model ids this install knows; run this command again with one of them.`, next: ["omega models"] };
@@ -221,4 +224,4 @@ function errorPage(flat: string): string | undefined {
   return status === undefined ? undefined : `${status} with a web page in place of an answer`;
 }
 
-import { wholeModelId } from "../providers/typed-model-id.js"; import { vendorReplyMessage } from "../model-network-error.js"; // last, so the documented line numbers above stay right
+import { modelRequestRefusal, modelRequestRefusalAdvice } from "./model-request-refusal.js"; import { wholeModelId } from "../providers/typed-model-id.js"; import { vendorReplyMessage } from "../model-network-error.js"; // last, so the documented line numbers above stay right
