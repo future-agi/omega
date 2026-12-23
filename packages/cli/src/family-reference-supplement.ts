@@ -270,7 +270,7 @@ export const SUPPLEMENTAL_FAMILY_REFERENCES: readonly SupplementalFamilyReferenc
       "omega provider <list|catalog|add|edit|rotate|remove|default|capabilities|check>",
       "omega provider edit <accountId> [--label <name>] [--endpoint <id>]   change an account label or endpoint in place",
       "omega provider rotate <accountId> [--key-stdin]   check and replace an account's stored API key",
-      "omega provider check <vendor>/<model> [--live]   the key a route binds; --live asks the vendor (active, refused or unreachable)",
+      "omega provider check <vendor>/<model> [--live] [--show-headers]   the key a route binds, also for a provider of your own; --live asks the vendor (active, refused or unreachable); --show-headers lists the headers sent, values hidden",
       "omega provider add --openai-compatible <base-url> [--id <id>] [--auth-env NAME|--key-stdin|--keyless] [--header Name=Value|Name=env:VAR] [--discover] [--project] [--json]   a custom endpoint in ~/.omega/models.json",
       "omega provider confirm <id> --base-url <address> [--json]   use a provider of this project's .omega/models.json; the address must be the file's",
       "omega provider discover <id> [--json]   list a custom provider's /models into ~/.omega/models.json",

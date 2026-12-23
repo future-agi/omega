@@ -23,11 +23,14 @@ beforeEach(async () => {
   env = { OMEGA_HOME: home, PATH: process.env.PATH ?? "" };
   store = new OmegaProviderStore({ env });
   asked = [];
-  answer = { status: 200, body: { data: [{ id: "chat-1" }, { id: "vendor/chat-2" }] } };
+  answer = { status: 200, body: undefined };
   server = createServer((request, response) => {
     asked.push({ url: request.url ?? "", key: request.headers.authorization });
-    response.writeHead(answer.status, { "content-type": "application/json" });
-    response.end(JSON.stringify(answer.body));
+    const type = answer.status === 200 ? "text/event-stream" : "application/json";
+    response.writeHead(answer.status, { "content-type": type });
+    if (answer.status !== 200) return void response.end(JSON.stringify(answer.body));
+    const choice = { index: 0, delta: { content: "ok" }, finish_reason: "stop" };
+    response.end(`data: ${JSON.stringify({ choices: [choice] })}\n\ndata: [DONE]\n\n`);
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}/v1`;
@@ -81,7 +84,7 @@ describe("omega provider check of a custom provider's model", () => {
     expect(await run("check", "acme/chat-1")).toEqual({
       code: 0,
       err: "",
-      out: `key found  acme/chat-1  url=${origin}  credential=env (ACME_KEY)  (not checked with acme; add --live to check it)\n`,
+      out: `key found  acme/chat-1  url=${origin}  credential=env (ACME_KEY)  (not checked with acme; add --live to send a small request)\n`,
     });
     expect(asked).toEqual([]);
   });
@@ -107,7 +110,7 @@ describe("omega provider check of a custom provider's model", () => {
     for (const ref of ["acme/vendor/chat-2", "acme:vendor/chat-2", "ACME/vendor/chat-2"]) {
       const { code, out } = await run("check", ref);
       expect(code, ref).toBe(0);
-      expect(out, ref).toBe(`ok  acme/vendor/chat-2  url=${origin}  credential=keyless\n`);
+      expect(out, ref).toBe(`ok  acme/vendor/chat-2  url=${origin}  credential=keyless  (nothing was sent; add --live to send a small request)\n`);
     }
   });
 
@@ -151,24 +154,25 @@ describe("omega provider check of a custom provider's model", () => {
     const active = await run("check", "acme/chat-1", "--live");
     expect(active.code).toBe(0);
     expect(active.out).toBe(
-      `active  acme/chat-1  url=${origin}  credential=env (ACME_KEY)  (acme answered GET ${origin}/models with 2 models)\n`,
+      `active  acme/chat-1  url=${origin}  credential=env (ACME_KEY)  (acme answered a small request with one tool: 200)\n`,
     );
-    expect(asked).toEqual([{ url: "/v1/models", key: `Bearer ${KEY}` }]);
+    expect(active.err).toContain("Your provider may charge for it.");
+    expect(asked).toEqual([{ url: "/v1/chat/completions", key: `Bearer ${KEY}` }]);
 
-    const unlisted = await run("check", "acme/tts-1", "--live");
+    const unlisted = await run("check", "acme/chat-9", "--live");
     expect(unlisted.code).toBe(0);
-    expect(unlisted.out).toContain('Its server does not list "tts-1"');
+    expect(unlisted.out).toContain('"chat-9" is not one of the 3 models listed for acme');
 
     answer = { status: 401, body: { error: { message: "bad key" } } };
     const refused = await run("check", "acme/chat-1", "--live");
     expect(refused.code).toBe(1);
     expect(refused.out).toMatch(/^refused {2}acme\/chat-1 /);
-    expect(refused.out).toContain("HTTP 401");
+    expect(refused.out).toContain("status=HTTP 401");
 
     answer = { status: 500, body: {} };
     const broken = await run("check", "acme/chat-1", "--live");
     expect(broken.code).toBe(1);
-    expect(broken.out).toMatch(/^not checked {2}acme\/chat-1 /);
+    expect(broken.out).toMatch(/^failed {2}acme\/chat-1 /);
   });
 
   it("reads a provider in providers.json too", async () => {
@@ -186,12 +190,12 @@ describe("omega provider check of a custom provider's model", () => {
     const found = await run("check", "corp/m1");
     expect(found.code).toBe(0);
     expect(found.out).toBe(
-      "key found  corp/m1  credential=env (CORP_KEY)  (not checked with corp)\n",
+      "key found  corp/m1  credential=env (CORP_KEY)  (not checked with corp; add --live to send a small request)\n",
     );
-    const live = await run("check", "corp/m1", "--live");
-    expect(live.code).toBe(1);
-    expect(live.err).toContain("--live does not check a provider from");
     expect(asked).toEqual([]);
+    const live = await run("check", "corp/m1", "--live");
+    expect(live.out).toMatch(/^active {2}corp\/m1 /u);
+    expect(asked).toEqual([{ url: "/v1/chat/completions", key: `Bearer ${KEY}` }]);
   });
 
   it("says why a provider that is listed cannot be used", async () => {
@@ -300,9 +304,15 @@ describe("a reference that names no added provider", () => {
     for (const sub of ["check", "capabilities"]) {
       for (const ref of ["nope/chat-1", "gpt-4o"])
         expect((await run(sub, ref)).code, `${sub} ${ref}`).toBe(1);
-      const alone = await run(sub, "acme");
-      expect(alone.code, sub).toBe(1);
-      expect(alone.err, sub).toContain(`omega provider ${sub} acme/chat-1`);
     }
+    const alone = await run("capabilities", "acme");
+    expect(alone.code).toBe(1);
+    expect(alone.err).toContain("omega provider capabilities acme/chat-1");
+  });
+
+  it("is checked with its default model when it names a provider alone", async () => {
+    writeModels("none");
+    for (const ref of ["acme", "acme/"])
+      expect((await run("check", ref)).out, ref).toMatch(/^ok {2}acme\/chat-1 /u);
   });
 });

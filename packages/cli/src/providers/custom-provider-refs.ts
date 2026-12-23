@@ -24,7 +24,8 @@ import {
   overlayProviderKey,
 } from "../connect/model-registry-providers.js";
 import { maskEchoedSpan } from "../environment-variable-name.js";
-import { askCustomProvider, type ModelRegistryCommandIo } from "../models-registry-command.js";
+import type { ModelRegistryCommandIo } from "../models-registry-command.js";
+import { showCustomProviderHeaders, tryCustomProvider } from "./custom-provider-check.js";
 
 export interface CustomProviderRefIo extends ModelRegistryCommandIo {
   readonly registry: ModelRegistry;
@@ -36,8 +37,15 @@ const REF_COMMANDS = new Map([
   ["caps", "capabilities"],
 ]);
 
-const custom = (env: NodeJS.ProcessEnv, id: string): CustomProviderDef | undefined =>
-  loadCustomProviders(env).find((def) => def.id.toLowerCase() === id.toLowerCase());
+/** The provider that `typed` names or starts with. The longest id that fits, since an id can hold a slash. */
+function named(env: NodeJS.ProcessEnv, typed: string): CustomProviderDef | undefined {
+  const lower = typed.toLowerCase();
+  const fits = (id: string) =>
+    lower === id || lower.startsWith(`${id}/`) || lower.startsWith(`${id}:`);
+  return loadCustomProviders(env)
+    .filter((def) => fits(def.id.toLowerCase()))
+    .sort((a, b) => b.id.length - a.id.length)[0];
+}
 
 /**
  * The exit code of `check`, `capabilities` or `catalog` when the argument names a provider the person added, or one
@@ -57,11 +65,13 @@ export async function customProviderRefCommand(
     (io.stderr ?? io.stdout ?? process.stderr).write(`${line}\n`);
     return 1;
   };
-  const at = sub === "catalog" ? -1 : raw.search(/[/:]/);
-  const name = (at < 0 ? raw : raw.slice(0, at)).trim();
-  const modelId = at < 0 ? "" : raw.slice(at + 1).trim();
+  const typed = raw.trim();
+  const name = (sub === "catalog" ? typed : typed.split(/[/:]/u)[0]!).trim();
   if (io.registry.providerId(name.toLowerCase()) !== undefined) return undefined;
-  const def = custom(env, name);
+  const def =
+    sub === "catalog"
+      ? loadCustomProviders(env).find(({ id }) => id.toLowerCase() === name.toLowerCase())
+      : named(env, typed);
   if (def === undefined) {
     const problem = notInUse(name, env);
     if (sub === "catalog") {
@@ -80,12 +90,14 @@ export async function customProviderRefCommand(
     else customCatalogLines(def).forEach(write);
     return 0;
   }
+  const model = typed.slice(def.id.length + 1).trim();
+  const modelId = model === "" && sub === "check" ? (def.defaultModel ?? "") : model;
   if (modelId === "")
     return warn(
       `"${maskEchoedSpan(raw)}" names a provider but no model. Add one, for example: omega provider ${sub} ${def.id}/${def.defaultModel ?? "<model>"}`,
     );
   if (sub === "check")
-    return await check(def, modelId, args.includes("--live"), { ...io, env }, write, warn);
+    return await check(def, modelId, args, { ...io, env }, write, warn);
   capabilities(def, modelId, env, args.includes("--json"), write);
   return 0;
 }
@@ -115,7 +127,7 @@ const urlOf = (def: CustomProviderDef): string | undefined =>
 async function check(
   def: CustomProviderDef,
   modelId: string,
-  live: boolean,
+  args: readonly string[],
   io: CustomProviderRefIo & { readonly env: NodeJS.ProcessEnv },
   write: (line: string) => unknown,
   warn: (line: string) => 1,
@@ -138,32 +150,30 @@ async function check(
   const name = `${def.id}/${modelId}${url !== undefined ? `  url=${url}` : ""}  ${credential}`;
   const say = (line: string): unknown => write(maskEchoedSpan(line));
   const note = unlisted(def, modelId);
-  if (!live) {
-    const offer = url !== undefined ? "; add --live to check it" : "";
-    say(
-      def.keyless === true
-        ? `ok  ${name}`
-        : `key found  ${name}  (not checked with ${def.id}${offer})`,
-    );
-    if (note !== undefined) write(note);
-    return 0;
+  const request = {
+    definition: def,
+    model: modelId,
+    subject: name,
+    env,
+    ...(io.fetch !== undefined ? { fetch: io.fetch } : {}),
+    write,
+    warn,
+  };
+  if (args.includes("--show-headers")) {
+    const code = await showCustomProviderHeaders(request);
+    if (code !== 0) return code;
   }
-  if (url === undefined)
-    return warn(
-      `--live does not check a provider from ${customProvidersPath(env)}. Nothing was sent; without --live, check says where the key comes from.`,
-    );
-  const answer = await askCustomProvider(def.id, io);
-  if (!answer.ok) {
-    say(`${answer.refused ? "refused" : "not checked"}  ${name}`);
-    say(answer.reason);
-    return 1;
+  if (args.includes("--live")) {
+    const code = await tryCustomProvider(request);
+    if (code === 0 && note !== undefined) write(note);
+    return code;
   }
-  const count = answer.modelIds.length;
   say(
-    `active  ${name}  (${def.id} answered GET ${answer.url} with ${count} model${count === 1 ? "" : "s"})`,
+    def.keyless === true
+      ? `ok  ${name}  (nothing was sent; add --live to send a small request)`
+      : `key found  ${name}  (not checked with ${def.id}; add --live to send a small request)`,
   );
-  if (!answer.modelIds.includes(modelId))
-    write(`Its server does not list "${maskEchoedSpan(modelId)}", so a run on it may be refused.`);
+  if (note !== undefined) write(note);
   return 0;
 }
 

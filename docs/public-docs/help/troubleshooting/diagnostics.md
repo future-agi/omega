@@ -192,6 +192,49 @@ The listing is `packages/cli/src/startup-fast-path.ts:572-622`, and the preview 
 
 </details>
 
+## omega provider check --live tries a provider of your own
+
+<!-- verified-by: packages/cli/src/providers/custom-provider-check.test.ts -->
+```bash
+omega provider check my-vllm --live             # its default model
+omega provider check my-vllm/qwen3 --live
+```
+
+`--live` sends a small request with the fields and headers of a chat turn, for at most 256 output tokens. As in chat, it can be sent again, for example to an endpoint that has no `/responses` route or refuses `prompt_cache_key`. The check stops after 60 seconds or 1 MB and follows no redirect. Your provider may charge.
+
+- `active` (exit 0): the endpoint answered with text or a tool call, or up to the output limit, or its model or a filter declined the question, which the line then says.
+- `refused`, `unreachable` or `failed` (exit 1): the `Diagnosis:` line has status, cause and next step. For a refused parameter it adds the setting or chat option that leaves it out, if any.
+
+For any provider, `--live` sends nothing for a model that a managed policy refuses (exit 2), nor to another computer with `OMEGA_LOCAL_ONLY=1`.
+
+**Related:** [Model registry](../../reference/configuration.md#model-registry-modelsjson)
+
+<details><summary>Source</summary>
+
+`packages/cli/src/providers/custom-provider-check.ts`, `packages/cli/src/providers/provider-check-setting.ts`, `packages/cli/src/providers/local-only-check.ts`.
+
+</details>
+
+## omega provider check --show-headers lists what chat sends
+
+<!-- verified-by: packages/cli/src/providers/custom-provider-check.test.ts -->
+```bash
+omega provider check my-vllm --show-headers
+omega provider check openai/gpt-5.4 --show-headers
+```
+
+It lists the headers of a request that `omega chat` sends to that provider itself (not through the Future AGI gateway), your own or a built-in one. Values are hidden, and nothing is sent. A header whose variable is not set is named as not sent.
+
+With `OPENAI_BASE_URL` set it also names `session_id` for a model that is asked over `/responses`: only a chat with openai as its backend sends that header there (`--backend openai`, or saved).
+
+**Related:** [Model registry](../../reference/configuration.md#model-registry-modelsjson)
+
+<details><summary>Source</summary>
+
+`packages/cli/src/providers/custom-provider-check.ts`.
+
+</details>
+
 ## omega provider check shows which key a model would use
 
 <!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/help/troubleshooting/hl1/diagnostics/transcripts.ts provider-check -->

@@ -1,0 +1,92 @@
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { setManagedSettingsSystemPathForTests } from "../chat/managed-settings.js";
+import { ModelPolicyRefusedError } from "../model-policy.js";
+import { OmegaProviderStore } from "./provider-store.js";
+import { providersCommand } from "./providers-command.js";
+
+// What may stop `omega provider check --live` before it sends anything: the managed model policy, and local-only mode.
+
+let dir: string;
+let realFetch: typeof fetch;
+let requests: string[];
+
+beforeEach(() => {
+  dir = mkdtempSync(path.join(tmpdir(), "omega-provider-check-policy-"));
+  requests = [];
+  realFetch = globalThis.fetch;
+  globalThis.fetch = (async (input: string | URL | Request) => {
+    requests.push(String(input instanceof Request ? input.url : input));
+    return Response.json({ data: [] });
+  }) as typeof fetch;
+});
+
+afterEach(() => {
+  setManagedSettingsSystemPathForTests(undefined);
+  globalThis.fetch = realFetch;
+  rmSync(dir, { recursive: true, force: true });
+});
+
+async function check(args: readonly string[], env: NodeJS.ProcessEnv = {}) {
+  const lines: string[] = [];
+  const write = { write: (chunk: string) => lines.push(chunk) };
+  const code = await providersCommand(["check", ...args], {
+    stdout: write,
+    stderr: write,
+    env: { OMEGA_HOME: dir, OPENAI_API_KEY: "sk-fake-policy-0000", ...env },
+    store: new OmegaProviderStore({ dir, env: {} }),
+    cacheDir: dir,
+  });
+  return { code, text: lines.join("") };
+}
+
+function managed(denylist: readonly string[]): void {
+  const file = path.join(dir, "managed.json");
+  writeFileSync(
+    file,
+    JSON.stringify({ protocol: "omega-managed-settings/v1", models: { denylist } }),
+    { mode: 0o600 },
+  );
+  setManagedSettingsSystemPathForTests(file);
+}
+
+describe("omega provider check --live under a managed model policy", () => {
+  it("sends nothing for a model the policy refuses", async () => {
+    managed(["openai/*"]);
+    await expect(check(["openai/gpt-4o-mini", "--live"])).rejects.toThrow(ModelPolicyRefusedError);
+    expect(requests).toEqual([]);
+  });
+
+  it("still names the key without --live, which sends nothing", async () => {
+    managed(["openai/*"]);
+    expect((await check(["openai/gpt-4o-mini"])).text).toContain(
+      "key found  openai/api/gpt-4o-mini",
+    );
+    expect(requests).toEqual([]);
+  });
+
+  it("checks a model the policy allows", async () => {
+    managed(["anthropic/*"]);
+    expect((await check(["openai/gpt-4o-mini", "--live"])).code).toBe(0);
+    expect(requests).toHaveLength(1);
+  });
+});
+
+describe("omega provider check --live in local-only mode", () => {
+  it("sends nothing to another computer, and says why", async () => {
+    const { code, text } = await check(["openai/gpt-4o-mini", "--live"], { OMEGA_LOCAL_ONLY: "1" });
+    expect(code).toBe(1);
+    expect(text).toContain(
+      "OMEGA_LOCAL_ONLY is set and this address is not on this computer, so nothing was sent.",
+    );
+    expect(requests).toEqual([]);
+  });
+
+  it("checks a server on this computer", async () => {
+    const env = { OMEGA_LOCAL_ONLY: "1", OPENAI_BASE_URL: "http://127.0.0.1:9/v1" };
+    expect((await check(["openai/gpt-4o-mini", "--live"], env)).code).toBe(0);
+    expect(requests).toEqual(["http://127.0.0.1:9/v1/models"]);
+  });
+});

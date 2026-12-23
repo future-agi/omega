@@ -9,7 +9,7 @@
  *   omega providers remove <accountId>
  *   omega providers default <provider> <accountId>
  *   omega providers capabilities <ref>         what a route can do, and WHY we believe it
- *   omega providers check <ref> [--live]       the key a route binds (sends nothing; --live asks the vendor)
+ *   omega providers check <ref> [--live] [--show-headers]   the key a route binds (sends nothing; --live asks the provider)
  *
  * ARGV DISCIPLINE: `--key-stdin` and the masked prompt are the supported ways to supply a key.
  * `--key <value>` is accepted (scripts exist) but WARNS, because argv is visible in `ps` output and
@@ -93,7 +93,7 @@ const PROVIDERS_USAGE = [
   "  remove        remove a provider account, or a custom provider by id (alias: rm)",
   "  default       set the default provider account",
   "  capabilities  show a provider's resolved capabilities (alias: caps)",
-  "  check         resolve a model reference to its key (add --live to check the key with the vendor)",
+  "  check         resolve a model reference to its key (add --live to check it with the vendor or your own endpoint, --show-headers to list the headers sent)",
   "",
   "  (`omega providers` is the same command. discover <id> lists a custom provider's /models into ~/.omega/models.json; confirm <id> --base-url <address> puts a provider of this project's file in use.)",
   ""
@@ -680,8 +680,9 @@ async function check(input: {
 }): Promise<number> {
   const raw = input.args.slice(1).find((arg) => !arg.startsWith("--"));
   const live = input.args.includes("--live");
+  const showHeaders = input.args.includes("--show-headers");
   if (raw === undefined) {
-    input.warn("Usage: omega provider check <provider>/<endpoint>/<model> [--live]");
+    input.warn("Usage: omega provider check <provider>/<endpoint>/<model> [--live] [--show-headers]");
     return 1;
   }
   const parsed = parseModelRef(raw, {
@@ -692,15 +693,22 @@ async function check(input: {
     input.warn(`"${maskEchoedSpan(raw)}" is not a qualified model reference.${exampleReference(raw, input.registry, "check")}`);
     return 1;
   }
+  if (live) requirePermittedModel(input.env, parsed.ref.modelId, parsed.ref.providerId);
+  const wire = showHeaders ? recordedNotSent() : undefined;
   const resolution = await resolveModelSelection({
     selection: { ref: withWholeModelId(parsed.ref, input.registry) },
     ...(input.store !== undefined ? { store: input.store } : {}),
     registry: input.registry,
-    env: input.env
+    env: input.env,
+    ...(wire !== undefined ? { fetch: wire.fetch } : {})
   });
   if (!resolution.ok) {
     input.warn(`${maskEchoedSpan(resolution.code)}: ${maskEchoedSpan(resolution.message)}`);
     return 1;
+  }
+  if (wire !== undefined) {
+    const { providerId: vendor, modelId: model } = resolution.route.ref;
+    for (const line of await builtInHeaderLines({ provider: resolution.provider, wire, vendor, model, env: input.env })) input.write(maskEchoedSpan(line));
   }
   const route = resolution.route.ref;
   const name = `${route.providerId}/${route.endpointId}/${route.modelId}`;
@@ -744,6 +752,11 @@ async function check(input: {
     input.write(maskEchoedSpan(mismatch));
     return 1;
   }
+  const blocked = localOnlyCheckRefusal(target.baseUrl, input.env);
+  if (blocked !== undefined) {
+    input.warn(blocked);
+    return 1;
+  }
   const key = await boundApiKeyForLiveCheck({ selection: { ref: withWholeModelId(parsed.ref, input.registry) }, ...(input.store !== undefined ? { store: input.store } : {}), registry: input.registry, env: input.env });
   if (key === undefined) {
     input.warn(`--live checks API keys; the credential for ${maskEchoedSpan(name)} (${maskEchoedSpan(resolution.credentialSource)}) is not one.`);
@@ -768,6 +781,9 @@ import { maskEchoedSpan } from "../environment-variable-name.js";
 import { addedProviderCatalogLines, customProviderRefCommand } from "./custom-provider-refs.js";
 import { keyUnlessStored, misplacedApiKey } from "../auth/pasted-api-key.js";
 import { vendorForBackend } from "../connect/vendor-metadata.js";
+import { requirePermittedModel } from "../model-policy.js";
+import { builtInHeaderLines, recordedNotSent } from "./custom-provider-check.js";
+import { localOnlyCheckRefusal } from "./local-only-check.js";
 import { closestProviderNames } from "../provider-name-refusal.js";
 import { withWholeModelId } from "./typed-model-id.js";
 import { customProvidersListJson, customProvidersListLines, isProvidersRegistryInvocation, providersRegistryCommand } from "../models-registry-command.js";
@@ -776,7 +792,7 @@ import { apiKeyRefusalNotice, incompleteApiKeyNotice } from "../chat/auth-action
 /** The commands on a provider the person added: `add --openai-compatible …`, `discover`, `remove`, and `check`, `capabilities`, `catalog` of one. */
 async function customProviderCommand(args: readonly string[], io: ProvidersCommandIo, registry: ModelRegistry): Promise<number | undefined> {
   const registryIo = { stdout: io.stdout, ...(io.stderr !== undefined ? { stderr: io.stderr } : {}), ...(io.env !== undefined ? { env: io.env } : {}), ...(io.store !== undefined ? { store: io.store } : {}), ...(io.readStdin !== undefined ? { readStdin: io.readStdin } : {}) };
-  return isProvidersRegistryInvocation(args, registryIo) ? await providersRegistryCommand(args, registryIo) : await customProviderRefCommand(args, { ...registryIo, registry });
+  return isProvidersRegistryInvocation(args, registryIo) ? await providersRegistryCommand(args, registryIo) : await customProviderRefCommand(args, { ...registryIo, ...(io.fetch !== undefined ? { fetch: io.fetch } : {}), registry });
 }
 
 /** `{ custom: [...] }` for `omega providers list --json` when models.json defines providers; `{}` otherwise (the shape is unchanged). */

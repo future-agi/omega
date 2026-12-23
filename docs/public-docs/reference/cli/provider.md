@@ -12,7 +12,7 @@ omega provider <list|catalog|add|edit|rotate|remove|default|capabilities|check>
 
 ## Options and usage
 
-Accepted flags: `--live`.
+Accepted flags: `--live`, `--show-headers`.
 
 Run `omega provider --help` for interactive option descriptions and defaults without performing writes or network calls.
 
