@@ -49,7 +49,7 @@ const MASKED_EVENT_ERROR_TEXT_SITES: readonly MaskedCallSiteSpec[] = [
   { file: "realtime.ts", count: 1, summary: "realtime.response.cancelled and realtime.response.failed event error" },
   { file: "runs.ts", count: 2, summary: "executeClaim durable run failure message passed to finishRetryAttempt and failRun, and the public fail entry's caller text" },
   { file: "runtime-memory-write-screen.ts", count: 1, summary: "putLearnedMemory MEMORY_WRITE_BLOCKED refusal reason on memory.write.rejected" },
-  { file: "runtime.ts", count: 3, summary: "model.context_overflow.trimmed providerError, runRuntimeSessionDigests memory.write.failed error, and the failed journal record of a middleware-supplied tool result" },
+  { file: "runtime.ts", count: 4, summary: "model.context_overflow.trimmed providerError, runRuntimeSessionDigests memory.write.failed error, and the failed journal records of a middleware-supplied tool result and of a tool hook's failure before the tool ran" },
   { file: "shell-background-jobs.ts", count: 2, summary: "launch rejected background job error; job text a host shows" },
   { file: "simulation.ts", count: 1, summary: "recordError error of the simulation.finished event a thrown simulation ends with" },
   { file: "streaming.ts", count: 1, summary: "modelStreamEventToJson error serializer" },
