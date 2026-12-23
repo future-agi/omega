@@ -218,14 +218,17 @@ export function hostConfinesWrites(platform: string = process.platform, root = "
   }
 }
 
-/** The folder a chat with these arguments works in; every one that is named, should there be more. */
+/**
+ * Every folder a chat with these arguments may work in: the current one and each that is named, in either form. Which of
+ * them it takes is decided later, for example when the name stands in the message behind `--`, so all of them count.
+ */
 function chatWorkspaces(args: readonly string[], cwd: string): string[] {
   const named = args.flatMap((arg, index) => {
     if (arg === "--workspace") return [args[index + 1] ?? ""];
     return arg.startsWith("--workspace=") ? [arg.slice("--workspace=".length)] : [];
   });
   // The chat takes a flag in place of the folder as no folder.
-  return (named.length === 0 ? [""] : named).map((folder) =>
+  return ["", ...named].map((folder) =>
     realpathSync(path.resolve(cwd, folder.startsWith("-") ? "" : folder)),
   );
 }
