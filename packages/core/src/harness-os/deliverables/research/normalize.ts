@@ -14,9 +14,14 @@
  * Dedupe + citation matching share {@link sourceKey} (the trimmed lowercase `url`, else the trimmed lowercase
  * `title`), so a finding's citation always resolves to the same `[n]` the sources list shows. The output is
  * deterministic given the same input (no timestamps, no randomness), so a normalized spec is stable to hash.
+ *
+ * ## Only sources that were given
+ *
+ * When the request is known, a source stays only when its link or its title stands in the brief or in the source text:
+ * nothing in this engine opens a page, so any other source comes from the memory of the model.
  */
 
-import { capped, factsTitle, normalizeFacts } from "../facts.js";
+import { capped, factsTitle, normalizeFacts, type DeliverableFactsInput } from "../facts.js";
 import type {
   ResearchCitation,
   ResearchFinding,
@@ -101,14 +106,15 @@ export function normalizeResearchSpec(raw: unknown, options: NormalizeResearchOp
 
   // Sections come first so we can fold their sources into the consolidated list.
   const cut: string[] = [];
-  let sections = normalizeSections(obj.sections ?? obj.parts ?? obj.themes ?? obj.body, cut);
+  const gate = givenSourceGate(input, obj.example === true);
+  let sections = normalizeSections(obj.sections ?? obj.parts ?? obj.themes ?? obj.body, cut).map(gate.section);
 
   // Consolidate sources: top-level (if any) first, then finding sources in document order, deduped by key.
-  const sources = consolidateSources(obj.sources ?? obj.references ?? obj.citations, sections);
+  const sources = consolidateSources(obj.sources ?? obj.references ?? obj.citations, sections, gate.source);
 
   const summary: string =
     firstNonEmpty(
-      cap(str(obj.summary ?? obj.executiveSummary ?? obj.overview ?? obj.abstract ?? obj.tldr), MAX_SUMMARY_CHARS),
+      gate.text(cap(str(obj.summary ?? obj.executiveSummary ?? obj.overview ?? obj.abstract ?? obj.tldr), MAX_SUMMARY_CHARS)),
       synthesizeSummary(sections, question, input)
     ) ?? `This report investigates: ${question}.`;
 
@@ -122,6 +128,10 @@ export function normalizeResearchSpec(raw: unknown, options: NormalizeResearchOp
   }
 
   const metadata = buildMetadata(obj.metadata, input, options.generator, question);
+  const removed = gate.removed();
+  if (removed > 0) {
+    cut.push(`${removed} source${removed === 1 ? "" : "s"} that nobody gave`);
+  }
   const named = normalizeFacts(obj, input, cut);
   const facts =
     input !== undefined && named.example !== true && sources.length === 0
@@ -138,6 +148,68 @@ export function normalizeResearchSpec(raw: unknown, options: NormalizeResearchOp
     ...(metadata !== undefined ? { metadata } : {}),
     ...facts
   };
+}
+
+/** What decides over the sources of a report. Without a request (a caller's own draft) everything stays. */
+interface SourceGate {
+  /** The source when it was given (without a link that was not given), else undefined. */
+  source<T extends ResearchSource>(source: T): T | undefined;
+  /** A text without the links that nobody gave; their labels stay. */
+  text(text: string | undefined): string | undefined;
+  section(section: ResearchSection): ResearchSection;
+  /** How many different sources were taken out. */
+  removed(): number;
+}
+
+function givenSourceGate(input: (DeliverableFactsInput & { readonly prompt: string }) | undefined, example: boolean): SourceGate {
+  const open = input === undefined || example || input.example === true;
+  const given = open ? "" : flat(`${input.prompt}\n${input.source ?? ""}`);
+  const refused = new Set<string>();
+  const hasUrl = (url: string): boolean => {
+    const bare = escapeRegExp(flat(url).replace(/^https?:\/\//, "").replace(/^www\./, "").replace(/\/+$/, ""));
+    return new RegExp(`(?<![\\w.-])(?:www\\.)?${bare}/?(?![\\w/?&=%#~+-]|\\.\\w)`).test(given);
+  };
+  const hasTitle = (title: string): boolean =>
+    (input?.source !== undefined && title === SOURCE_TEXT_TITLE) ||
+    new RegExp(`(?<![a-z0-9])${escapeRegExp(flat(title))}(?![a-z0-9])`).test(given);
+
+  const source = <T extends ResearchSource>(entry: T): T | undefined => {
+    const url = Object.hasOwn(entry, "url") ? entry.url : undefined;
+    if (open || (url !== undefined && hasUrl(url))) return entry;
+    if (!isUrl(entry.title) && hasTitle(entry.title)) {
+      return Object.fromEntries(Object.entries(entry).filter(([field]) => field !== "url")) as unknown as T;
+    }
+    refused.add(sourceKey(entry));
+    return undefined;
+  };
+  const text = (value: string | undefined): string | undefined =>
+    open ? value : value?.replace(/\[([^\]]*)\]\((https?:\/\/[^)\s]*)\)/gi, (link, label: string, url: string) => (hasUrl(url) ? link : label));
+
+  return {
+    source,
+    text,
+    section: (section) =>
+      open
+        ? section
+        : {
+            ...section,
+            ...(section.summary !== undefined ? { summary: text(section.summary)! } : {}),
+            findings: section.findings.map(({ sources, ...finding }) => {
+              const kept = (sources ?? []).map(source).filter((entry): entry is ResearchCitation => entry !== undefined);
+              return { ...finding, claim: text(finding.claim)!, detail: text(finding.detail)!, ...(kept.length > 0 ? { sources: kept } : {}) };
+            })
+          },
+    removed: () => refused.size
+  };
+}
+
+/** One line of lower case text, so that a title is found across line breaks. */
+function flat(text: string): string {
+  return text.toLowerCase().replace(/\s+/g, " ").trim();
+}
+
+function escapeRegExp(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
 /** Coerce a loose list of sections into well-formed {@link ResearchSection}s, dropping empties + capping count. */
@@ -265,7 +337,11 @@ function normalizeCitation(raw: unknown): ResearchCitation | undefined {
  * document order, deduped by {@link sourceKey}. A later occurrence enriches a bare entry with a `note`/`url` it
  * lacked. This is the numbered list the citations index against.
  */
-function consolidateSources(topLevel: unknown, sections: readonly ResearchSection[]): ResearchSource[] {
+function consolidateSources(
+  topLevel: unknown,
+  sections: readonly ResearchSection[],
+  given: (source: ResearchSource) => ResearchSource | undefined
+): ResearchSource[] {
   const byKey = new Map<string, { title: string; url?: string; note?: string }>();
   const order: string[] = [];
 
@@ -285,7 +361,8 @@ function consolidateSources(topLevel: unknown, sections: readonly ResearchSectio
   if (Array.isArray(topLevel)) {
     for (const entry of topLevel) {
       if (order.length >= MAX_SOURCES) break;
-      const s = normalizeSource(entry);
+      const listed = normalizeSource(entry);
+      const s = listed !== undefined ? given(listed) : undefined;
       if (s !== undefined) {
         add(s.title, s.url, s.note);
       }

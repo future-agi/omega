@@ -330,3 +330,63 @@ describe("research generator (DeliverableGenerator adapter)", () => {
     expect(input).toMatchObject({ prompt: "brief", focus: "cost", depth: "Executive", audience: "CTOs", sections: 5 });
   });
 });
+
+describe("research sources", () => {
+  const report = (sources: object[], text = "Text.") => ({
+    title: "R",
+    question: "Q",
+    summary: text,
+    sections: [{ heading: "H", summary: text, findings: [{ claim: "C", detail: text, sources }] }],
+    sources
+  });
+  const input = {
+    prompt: "What changed? See https://www.example.org/report-2025/ and the Annual\nReport of the club.",
+    source: "Jahresbericht 2025: https://example.org/a?b=1. Die 会議録 liegt bei."
+  };
+  const titles = (sources: object[], given: object = input): string[] =>
+    normalizeResearchSpec(report(sources), { input: given as typeof input }).sources.map((s) => `${s.title}|${s.url ?? "-"}`);
+
+  it("keeps a source whose link was given, however it is written", () => {
+    expect(titles([{ title: "A", url: "http://example.org/report-2025" }, { title: "B", url: "https://example.org/a?b=1" }])).toEqual([
+      "A|http://example.org/report-2025",
+      "B|https://example.org/a?b=1"
+    ]);
+  });
+
+  it("drops a link that only looks like a given one, and one from memory", () => {
+    const made = ["https://example.org/report", "https://example.org", "https://example.org/a?b=12", "https://sub.example.org/report-2025", "https://reports.test/outlook"];
+    const spec = normalizeResearchSpec(report(made.map((url, i) => ({ title: `Outlook ${i}`, url }))), { input });
+    expect(spec.sources).toEqual([]);
+    expect(spec.sections[0]!.findings[0]!.sources).toBeUndefined();
+    expect(spec.missing).toEqual(["sources"]);
+    expect(spec.leftOut).toEqual(["5 sources that nobody gave"]);
+    expect(renderResearchHtml(spec)).toContain("Not given: sources.");
+  });
+
+  it("keeps a given title without the link that was added to it, in any script", () => {
+    expect(titles([{ title: "Annual Report", url: "https://made.test/x" }, { title: "会議録" }, { title: "Jahresbericht" }, { title: "Report Annual" }])).toEqual([
+      "Annual Report|-",
+      "会議録|-",
+      "Jahresbericht|-"
+    ]);
+  });
+
+  it("cites the source text itself only when there is one", () => {
+    expect(titles([{ title: "Source text" }])).toEqual(["Source text|-"]);
+    expect(titles([{ title: "Source text" }], { prompt: "What changed?" })).toEqual([]);
+  });
+
+  it("takes a link that nobody gave out of the text and keeps its words", () => {
+    const text = "See [the plan](https://made.test/plan) and [the page](https://example.org/a?b=1).";
+    const spec = normalizeResearchSpec(report([], text), { input });
+    const cleaned = "See the plan and [the page](https://example.org/a?b=1).";
+    expect([spec.summary, spec.sections[0]!.summary, spec.sections[0]!.findings[0]!.detail]).toEqual([cleaned, cleaned, cleaned]);
+  });
+
+  it("leaves an example, and a report that the caller wrote, as they are", () => {
+    const made = [{ title: "Outlook", url: "https://reports.test/outlook" }];
+    expect(titles(made, { prompt: "an example report", example: true })).toHaveLength(1);
+    expect(normalizeResearchSpec(report(made)).sources).toHaveLength(1);
+    expect(normalizeResearchSpec(report([])).missing).toBeUndefined();
+  });
+});
