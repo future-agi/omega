@@ -416,6 +416,52 @@ describe("after /delete --all confirm no file holds a remembered fact", () => {
     expect(answer).not.toHaveProperty("stillThere");
   }, 120_000);
 
+  /** What `/delete --all confirm --json` answers in a new chat. */
+  const deleteAllAgain = async (args: readonly string[] = []): Promise<Record<string, unknown>> => {
+    const text = await lineChat(["/delete --all confirm --json"], new RememberModel(), args);
+    return JSON.parse(text.split("\n").find((line) => line.startsWith('{"delete"'))!)
+      .delete as Record<string, unknown>;
+  };
+
+  it("a second delete of everything still names the recorded turns the first one left", async () => {
+    // The rows of a session from before its folder was moved: nothing of the session itself is left to find them by.
+    await lineChat(["the moved pangolin"], new RememberModel(), ["--session", "kinkajou"]);
+    const rows = readFileSync(path.join(root, RUNS), "utf8");
+    writeFileSync(path.join(root, RUNS), rows.replaceAll(workspace, path.join(root, "before")));
+    expect(filesWith("pangolin")).toContain(RUNS);
+    const left = { ok: false, turnRecordsErased: 0, turnRecordsElsewhere: 1 };
+    expect(await deleteAllAgain()).toMatchObject(left);
+    expect(await deleteAllAgain()).toMatchObject(left);
+    // Another user's delete says nothing about them.
+    expect(await deleteAllAgain(["--user", "dana"])).not.toHaveProperty("turnRecordsElsewhere");
+    expect(await deleteAllAgain()).toMatchObject(left);
+    expect(filesWith("pangolin")).toEqual([RUNS]);
+    // Moved back, they are this project's, and they go.
+    writeFileSync(path.join(root, RUNS), rows);
+    expect(await deleteAllAgain()).toMatchObject({ ok: true, turnRecordsErased: 1 });
+    expect(filesWith("pangolin")).toEqual([]);
+    expect(filesWith("kinkajou")).toEqual([]);
+    expect(await deleteAllAgain()).not.toHaveProperty("turnRecordsErased");
+  }, 120_000);
+
+  it.runIf(process.getuid?.() !== 0)(
+    "a second delete of everything erases the recorded turns the first one could not read",
+    async () => {
+      const file = path.join(root, RUNS);
+      const text = await lineChat([
+        "the fourth pangolin",
+        () => chmodSync(file, 0o000),
+        "/delete confirm",
+      ]);
+      expect(text).toContain("The records of its past turns could not be erased (EACCES).");
+      expect(await deleteAllAgain()).toMatchObject({ ok: false, turnRecordsKept: "EACCES" });
+      chmodSync(file, 0o600);
+      expect(await deleteAllAgain()).toMatchObject({ ok: true, turnRecordsErased: 1 });
+      expect(filesWith("pangolin")).toEqual([]);
+    },
+    120_000,
+  );
+
   it.runIf(process.getuid?.() !== 0)(
     "says that the recorded turns are still there when their file cannot be read",
     async () => {

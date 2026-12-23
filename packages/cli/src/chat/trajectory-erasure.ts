@@ -18,6 +18,12 @@ import { writeFileAtomicSync } from "@omega/core";
 import { ownField } from "../own-fields.js";
 import { loadChatConfig } from "./config.js";
 import {
+  deletedTurnRecordsFile,
+  noteTurnsLeft,
+  sessionsWithTurnsLeft,
+  type RowSession,
+} from "./deleted-turn-records.js";
+import {
   defaultTrajectDbStorePath,
   earlierTrajectoryUserId,
   trajectorySessionId,
@@ -154,20 +160,22 @@ export function findUserTrajectories(userId: string, places: TrajectoryPlaces): 
  * project, and a session id is unique neither across projects nor across users, so only rows of the same project folder and the
  * same user (or of no user) go. A row whose session, user or folder name is masked or cut may be another session's: it stays
  * and is counted in `unclear`. A row that names the session and another folder stays too, and is counted in `elsewhere`: it is another
- * project's, or this one's from before its folder was moved.
+ * project's, or this one's from before its folder was moved. `stays` gets the name of each session that has, or may have, such rows.
  */
 export function eraseSessionTrajectories(
-  sessionIds: readonly string[],
+  sessions: readonly RowSession[],
   options: {
     readonly file: string;
     readonly workspaceRoot: string;
     readonly userId: string | undefined;
     readonly env: NodeJS.ProcessEnv;
+    readonly stays?: (name: string) => void;
   },
 ): { readonly erased: number; readonly unclear: number; readonly elsewhere?: number } {
-  const { file, workspaceRoot, userId, env } = options,
-    ids = new Set<unknown>(sessionIds.filter((id) => trajectorySessionId(id) === id)),
-    stored = new Set<unknown>(sessionIds.map(trajectorySessionId)),
+  const { file, workspaceRoot, userId, env, stays } = options,
+    ids = new Set<unknown>(sessions.filter(({ own }) => own).map(({ name }) => name)),
+    stored = new Set<unknown>(sessions.map(({ name }) => name)),
+    renamed = sessions.map(({ name }) => name).filter((name) => STANDS_FOR_MASKED.test(name)),
     workspace = trajectoryWorkspace(workspaceRoot),
     clearFolder = storedFolderIsClear(workspaceRoot, env),
     own = userId === undefined ? undefined : trajectoryUserId(userId),
@@ -183,8 +191,13 @@ export function eraseSessionTrajectories(
     ids.has(row("sessionId")) &&
     row("workspace") === workspace &&
     row("userId") === own;
+  /** The deleted sessions a row may be of. An earlier release stored a name that looks like a key masked. */
+  const namesOf = (name: unknown): readonly string[] => [
+    ...(typeof name === "string" && stored.has(name) ? [name] : []),
+    ...(typeof name === "string" && name.includes("[redacted") ? renamed : []),
+  ];
   const mayBeOurs: RowRule = (row) =>
-    stored.has(row("sessionId")) &&
+    namesOf(row("sessionId")).length > 0 &&
     row("workspace") === workspace &&
     (row("userId") === own || row("userId") === earlier);
   const sum = (work: (item: string) => number): number =>
@@ -192,9 +205,25 @@ export function eraseSessionTrajectories(
   const erased = sum((item) => eraseRows(item, goes));
   const ofAnotherFolder: RowRule = (row) =>
     ids.has(row("sessionId")) && row("workspace") !== workspace && row("userId") === own;
-  const unclear = sum((item) => countRows(item, mayBeOurs)),
-    elsewhere = sum((item) => countRows(item, ofAnotherFolder));
+  const noted =
+    (rule: RowRule): RowRule =>
+    (row) => {
+      if (!rule(row)) return false;
+      for (const name of namesOf(row("sessionId"))) stays?.(name);
+      return true;
+    };
+  const unclear = sum((item) => countRows(item, noted(mayBeOurs))),
+    elsewhere = sum((item) => countRows(item, noted(ofAnotherFolder)));
   return { erased, unclear, ...(elsewhere > 0 ? { elsewhere } : {}) };
+}
+
+/** What a session whose name looks like a key goes by: the hash of the name, or the id of a record that was saved with it masked. */
+const STANDS_FOR_MASKED = /^(?:session-[0-9a-f]{32}$|durable_run_)/u;
+
+/** A session by the name its rows have: masked when it looks like a key, cut when it is very long. */
+export function rowSession(sessionId: string): RowSession {
+  const name = trajectorySessionId(sessionId);
+  return { name, own: name === sessionId };
 }
 
 /**
@@ -235,7 +264,10 @@ export interface TurnRecordErasure {
   readonly turnRecordsKept?: string;
 }
 
-/** {@link eraseSessionTrajectories} for `/delete`, which empties the transcript also when a file of the records cannot be read or changed. */
+/**
+ * {@link eraseSessionTrajectories} for `/delete`, which empties the transcript also when a file of the records cannot be read or
+ * changed. The sessions that keep records are noted, and with `all` those an earlier delete noted are looked for again.
+ */
 export function eraseTurnRecords(
   sessionIds: readonly string[],
   options: {
@@ -243,10 +275,27 @@ export function eraseTurnRecords(
     readonly workspaceRoot: string;
     readonly userId: string | undefined;
     readonly env: NodeJS.ProcessEnv;
+    readonly all?: boolean;
   },
 ): TurnRecordErasure {
+  const { workspaceRoot, userId, env } = options,
+    notes = deletedTurnRecordsFile(workspaceRoot, env),
+    user = userId === undefined ? undefined : trajectoryUserId(userId),
+    sessions = [
+      ...sessionIds.map(rowSession),
+      ...(options.all === true ? sessionsWithTurnsLeft(notes, user) : []),
+    ],
+    left = new Set<string>();
   try {
-    const { erased, unclear, elsewhere = 0 } = eraseSessionTrajectories(sessionIds, options);
+    const {
+      erased,
+      unclear,
+      elsewhere = 0,
+    } = eraseSessionTrajectories(sessions, {
+      ...options,
+      stays: (name) => left.add(name),
+    });
+    noteTurnsLeft(notes, user, sessions, left);
     return {
       turnRecordsErased: erased,
       ...(unclear > 0 ? { turnRecordsUnclear: unclear } : {}),
@@ -254,6 +303,7 @@ export function eraseTurnRecords(
     };
   } catch (error) {
     if (!(error instanceof TrajectoryFileError)) throw error;
+    noteTurnsLeft(notes, user, sessions, new Set(sessions.map(({ name }) => name)));
     return { turnRecordsErased: 0, turnRecordsKept: error.code };
   }
 }

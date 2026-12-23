@@ -50,7 +50,11 @@ import {
   trajectoryWorkspace,
   type TrajectDbRemoteTransport,
 } from "./trajectdb-bridge.js";
-import { eraseSessionTrajectories, findUserTrajectories } from "./trajectory-erasure.js";
+import {
+  eraseSessionTrajectories,
+  findUserTrajectories,
+  rowSession,
+} from "./trajectory-erasure.js";
 import { createLiveTuiController } from "./tui/live-controller.js";
 import type { TuiEventHandlers, TuiStatus } from "./tui/types.js";
 
@@ -1128,17 +1132,22 @@ describe("omega chat with several users in one project", () => {
 
   it("/delete says when turn records may be the session's but their name is masked, and keeps them", async () => {
     const at = place(),
-      ids = ["dana", "lee"].map((name) => ["sk", `${name}1234567890abcdef`].join("-")) as [
-        string,
-        string,
-      ];
-    await lineChat(at, undefined, ids[1], [PROMPT]);
-    const { text } = await lineChat(at, undefined, ids[0], [PROMPT, "/delete confirm"]);
+      file = path.join(path.dirname(at.file), "trajectories.jsonl"),
+      [mine, other] = ["dana", "lee"].map((name) =>
+        ["sk", `${name}1234567890abcdef`].join("-"),
+      ) as [string, string];
+    await lineChat(at, undefined, mine, [PROMPT]);
+    await lineChat(at, undefined, other, [PROMPT]);
+    // As an earlier release wrote them: both rows name the session `[redacted-key]`.
+    writeFileSync(
+      file,
+      readFileSync(file, "utf8").replace(/session-[0-9a-f]{32}/gu, "[redacted-key]"),
+    );
+    const { text } = await lineChat(at, undefined, mine, [PROMPT, "/delete confirm"]);
+    expect(text).toContain("Erased 1 record of its past turns.");
     expect(text).toContain(
       "2 records of past turns may be this session's, but the folder, session or user name in them is masked or cut",
     );
-    expect(text).not.toContain("of its past turns.");
-    const file = path.join(path.dirname(at.file), "trajectories.jsonl");
     expect(readFileSync(file, "utf8").trim().split("\n")).toHaveLength(2);
   }, 120_000);
 
@@ -1188,7 +1197,7 @@ describe("omega chat with several users in one project", () => {
       file = path.join(at.env.HOME!, "rows.jsonl");
     writeFileSync(file, `${JSON.stringify({ sessionId: "main", workspace: stored })}\n`);
     expect(
-      eraseSessionTrajectories(["main"], {
+      eraseSessionTrajectories([rowSession("main")], {
         file,
         workspaceRoot,
         userId: undefined,
@@ -1209,7 +1218,7 @@ describe("omega chat with several users in one project", () => {
     expect(workspace).toMatch(/~\/app$/u);
     writeFileSync(file, `${JSON.stringify({ sessionId: "main", workspace })}\n`);
     expect(
-      eraseSessionTrajectories(["main"], {
+      eraseSessionTrajectories([rowSession("main")], {
         file,
         workspaceRoot,
         userId: undefined,

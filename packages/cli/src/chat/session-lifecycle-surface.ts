@@ -95,7 +95,7 @@ export interface SessionLifecycleSlashCommandInput {
   readonly history: Message[];
   readonly getLastWorkflowReceipt?: () => ChatWorkflowTurnReceipt | undefined;
   readonly afterArchive: (archivedAt: string) => Promise<void>;
-  readonly afterDelete: (event: { readonly sessionId: string; /** The current session, and with `--all` the others that are deleted. */ readonly sessions: readonly DeletedPromptSession[] }) => Promise<SessionDeletionOutcome | boolean | void>;
+  readonly afterDelete: (event: { readonly sessionId: string; /** The current session, and with `--all` the others that are deleted. */ readonly sessions: readonly DeletedPromptSession[]; readonly all?: boolean }) => Promise<SessionDeletionOutcome | boolean | void>;
   readonly afterResume: (turns: number) => Promise<void>;
   readonly afterFork?: (turns: number) => Promise<void> | void;
   /**
@@ -429,7 +429,7 @@ async function runDeleteAll(
   const sessions = [await currentPromptSession(input), ...doomed.map((record) => deletedPromptSession(record, stringOrUndefined(record.metadata?.[CHAT_SESSION_METADATA_KEY]) ?? record.id))];
   const removedMessages = input.history.length;
   input.history.length = 0;
-  const { recordDeleted: currentDeleted, promptsKept, promptsUnattributed = 0, incomplete, turnRecords } = deletionOutcome(await input.afterDelete({ sessionId: currentSessionId, sessions }));
+  const { recordDeleted: currentDeleted, promptsKept, promptsUnattributed = 0, incomplete, turnRecords } = deletionOutcome(await input.afterDelete({ sessionId: currentSessionId, sessions, all: true }));
   for (const record of doomed) {
     if (currentDeleted && record.id === currentRecordId) continue;
     try {
