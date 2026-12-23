@@ -146,6 +146,69 @@ describe("a key that a chat takes before an added account", () => {
     expect((await plain.run("list")).out).toMatch(new RegExp(`^ {2}\\* ${plain.two} `, "mu"));
   });
 
+  it.each<{ places: Place[]; accounts: boolean; uses?: string }>([
+    { places: ["sign-in"], accounts: false },
+    {
+      places: ["sign-in", "variable", "file"],
+      accounts: true,
+      uses: "OPENAI_API_KEY from the environment",
+    },
+    { places: ["sign-in", "file"], accounts: true, uses: "the key file FILE" },
+    { places: ["sign-in"], accounts: true, uses: "the account ONE" },
+  ])(
+    "`default` says which key goes before a ChatGPT sign-in: %j",
+    async ({ places, accounts, uses }) => {
+      const { env, store, one, two, file, run, stored } = await home(...places);
+      if (!accounts) for (const id of [one, two]) await store.removeAccount(id);
+      const signIn = (await store.accountsFor("openai")).find(
+        ({ authMethod }) => authMethod === "oauth",
+      )!;
+      const place = uses?.replace("FILE", file).replace("ONE", one);
+      expect(await run("default", "openai", signIn.id)).toEqual({
+        code: 0,
+        out: `openai now defaults to ${signIn.id}.\n`,
+        err:
+          place === undefined
+            ? ""
+            : `omega: \`omega chat --model openai/<model>\` still uses an API key (${place}), not the ChatGPT sign-in. To use the sign-in, start with: omega chat --backend openai\n`,
+      });
+      expect(await stored()).toBe(signIn.id);
+
+      const byName = await resolveModelSelection({
+        selection: { ref: { providerId: "openai", endpointId: "api", modelId: "gpt-4o-mini" } },
+        registry: builtinModelRegistry(),
+        env,
+      });
+      const sources = {
+        env: "OPENAI_API_KEY from the environment",
+        "key-file": ofFile(file),
+        account: "",
+      };
+      expect(byName.ok && byName.account?.authMethod !== "oauth").toBe(place !== undefined);
+      if (byName.ok && place !== undefined)
+        expect(
+          sources[byName.credentialSource as "env"] || `the account ${byName.account?.id}`,
+        ).toBe(place);
+      const byVendor = await resolveConnectBackend({ vendor: "openai", env });
+      expect(byVendor.ok && providerCredential(byVendor.provider)?.place).toBe("connect");
+    },
+  );
+
+  it("`default` says it once for a sign-in that another store holds", async () => {
+    const { run, store } = await home("variable");
+    const { id } = await store.addAccount({
+      providerId: "openai",
+      label: "sign-in",
+      authMethod: "oauth",
+      endpointId: "codex",
+      material: { kind: "oauth", access: new RedactedSecret(KEY("access")) },
+    });
+    const { code, err } = await run("default", "openai", id);
+    expect(code).toBe(0);
+    expect(err).toContain("Every other chat uses OPENAI_API_KEY from the environment for openai.");
+    expect(err).not.toContain("still uses");
+  });
+
   it("`add` says it for an account that becomes the default", async () => {
     const { run, file } = await home("file");
     const first = `omega: Chats use ${ofFile(file)} for openai`;

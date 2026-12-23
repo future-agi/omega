@@ -666,6 +666,8 @@ async function setDefault(input: {
   }
   input.write(`${providerId} now defaults to ${accountId}.`);
   if (first !== undefined) input.warn(`omega: ${first} ${keysBeforeAdvice(before!)}`);
+  const signIn = before === undefined ? undefined : signInNotUsedText(before);
+  if (signIn !== undefined) input.warn(`omega: ${signIn}`);
   return 0;
 }
 
@@ -913,6 +915,6 @@ async function accountsHint(input: { readonly store: OmegaProviderStore }, name:
 }
 import { accountStore, defaultNotUsed, noteAccountHome, noteSavedProfileHome } from "../chat/key-stores.js"; // appended so no line above moves
 import { regExpTest } from "../own-fields.js";
-import { type KeysBefore, keysBeforeAccount, keysBeforeAdvice, keysBeforeText, neverUsed } from "./keys-before-accounts.js";
+import { type KeysBefore, keysBeforeAccount, keysBeforeAdvice, keysBeforeText, neverUsed, signInNotUsedText } from "./keys-before-accounts.js";
 
 type KeysBeforeOf = (account: ProviderAccount) => Promise<KeysBefore>;

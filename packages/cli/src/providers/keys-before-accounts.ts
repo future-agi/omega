@@ -1,6 +1,6 @@
 import path from "node:path";
 import type { ModelRegistry } from "@omega/core";
-import { keyStoreFor } from "../chat/key-stores.js";
+import { keyStoreFor, providerStoreFor } from "../chat/key-stores.js";
 import { providerKeyFiles } from "../connect/key-file.js";
 import { isConnectVendor, isUnusedClaudeToken, OmegaConnectStore } from "../connect/store.js";
 import { vendorApiKeyEnvNames, VENDOR_PROFILES } from "../connect/vendor-metadata.js";
@@ -26,6 +26,8 @@ export interface KeysBefore {
   readonly named: readonly KeyBefore[];
   /** For every other chat. The same as `named` for a provider that only `--model` reaches. */
   readonly other: readonly KeyBefore[];
+  /** The account is a ChatGPT sign-in, and `--model openai/<model>` uses this API key instead. */
+  readonly keyNotSignIn?: string | undefined;
 }
 
 export async function keysBeforeAccount(input: {
@@ -55,12 +57,18 @@ export async function keysBeforeAccount(input: {
     );
 
   const envVar = provider?.authMethods.find((method) => method.envVar !== undefined)?.envVar;
-  const named = account.authMethod.startsWith("oauth")
-    ? []
-    : [
-        ...variables(envVar, ...(providerId === "anthropic" ? ["ANTHROPIC_AUTH_TOKEN"] : [])),
-        ...(await fileIn(accountsDir, provider?.aliases)),
-      ];
+  const keys = [
+    ...variables(envVar, ...(providerId === "anthropic" ? ["ANTHROPIC_AUTH_TOKEN"] : [])),
+    ...(await fileIn(accountsDir, provider?.aliases)),
+  ];
+  const signedIn = account.authMethod.startsWith("oauth");
+  const named = signedIn ? [] : keys;
+  const keyNotSignIn =
+    signedIn && providerId === "openai"
+      ? keys[0] !== undefined
+        ? keyText(keys[0])
+        : await savedKeyAccount(input.store ?? providerStoreFor(providerId, env))
+      : undefined;
   if (vendor === undefined) return { providerId, named, other: named };
 
   const saved = (await connect.load().catch(() => undefined))?.credentials[vendor];
@@ -74,13 +82,32 @@ export async function keysBeforeAccount(input: {
   // With its own address and key in the environment, OpenAI's sign-in is not used.
   const ownAddress =
     vendor === "openai" && env.OPENAI_BASE_URL?.trim() && env.OPENAI_API_KEY?.trim();
-  if (signIn && !ownAddress) return { providerId, named, other: login };
+  if (signIn && !ownAddress) return { providerId, named, other: login, keyNotSignIn };
   const others = [
     ...variables(...vendorApiKeyEnvNames(vendor)),
     ...(await fileIn(connect.dir, VENDOR_PROFILES[vendor]?.aliases)),
     ...login,
   ];
-  return { providerId, named, other: others };
+  return { providerId, named, other: others, keyNotSignIn };
+}
+
+/** The added account whose API key `--model openai/<model>` uses while the default is a sign-in: the first one. */
+async function savedKeyAccount(store: OmegaProviderStore): Promise<string | undefined> {
+  const found = (await store.list()).accounts.find(
+    ({ providerId, authMethod, endpointId }) =>
+      providerId === "openai" && authMethod === "api-key" && (endpointId ?? "api") === "api",
+  );
+  return found && `the account ${found.id}`;
+}
+
+/** Says that `--model openai/<model>` does not use the sign-in, unless {@link keysBeforeText} says it already. */
+export function signInNotUsedText({ other, keyNotSignIn }: KeysBefore): string | undefined {
+  const [first] = other;
+  if (keyNotSignIn === undefined || (first !== undefined && keyText(first) === keyNotSignIn))
+    return undefined;
+  const wayOut =
+    first === undefined ? " To use the sign-in, start with: omega chat --backend openai" : "";
+  return `\`omega chat --model openai/<model>\` still uses an API key (${keyNotSignIn}), not the ChatGPT sign-in.${wayOut}`;
 }
 
 /** Whether no chat uses the account, also when no variable is set. */
