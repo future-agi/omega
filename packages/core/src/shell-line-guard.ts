@@ -40,7 +40,7 @@ import { mayNotOpen, parseShellSteps, type ShellEvent } from "./shell-line-comma
 import { expandShellWord, arithmeticHasSideEffects, type ShellExpansionScope, type ShellParamValue } from "./shell-line-expand.js";
 import { lexShellLine, plainText, type ShellToken, type ShellWord } from "./shell-line-lexer.js";
 import { exclusionOperands, literalShellField, shellFieldInfo, ShellPathTracker, type ShellFieldInfo } from "./shell-line-paths.js";
-import { checkLauncherAssignment, checkShellPrograms, CODE_VARIABLES, LAUNCHER_VARIABLE_ASSIGNMENT, type ShellProgramHost } from "./shell-line-programs.js";
+import { checkLauncherAssignment, checkShellPrograms, CODE_VARIABLES, LAUNCHER_VARIABLE_ASSIGNMENT, onlyIgnoresSignals, type ShellProgramHost } from "./shell-line-programs.js";
 import { gitTargetIsProtected } from "./shell-line-git-writes.js";
 import { CODE_VARIABLE_MENTION, DIGIT_VARIABLES, QUOTED_SUBSTITUTION, SET_BY_THE_SHELL, assignmentTargets, collectFunctionNames, collectShellVariableFacts, readsItsOwnAssignment, variablesRead, type ShellVariableFacts } from "./shell-line-variables.js";
 import { SHELL_PROGRAMS, scanShellInvocation } from "./shell-line-wrappers.js";
@@ -398,7 +398,7 @@ class ShellLineWalk implements ShellProgramHost {
     for (const field of fields) await this.checkPath(field, { excluded: excluded.has(field) });
     for (const field of opened) await this.checkPath(field, { opened: true });
     const effectiveStdin = stdin ?? ownField(this.policy, "stdin");
-    await checkShellPrograms(this, fields, 0, effectiveStdin);
+    await checkShellPrograms(this, fields, 0, effectiveStdin, false, false, onlyIgnoresSignals(event.words));
     const home = this.param("HOME", { positional: undefined });
     await this.paths.trackCd(fields, home.kind === "text" ? home.text : undefined, /\bCDPATH\b/.test(this.rawAll));
     const out: Array<readonly [string, string | undefined]> = [];

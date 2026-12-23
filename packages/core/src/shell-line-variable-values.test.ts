@@ -166,3 +166,37 @@ describe("a variable the shell fills in itself, and a builtin it may not have", 
     expect(matchGlobSegment(segment!, ".other", true, false)).toBe(false);
   });
 });
+
+describe("an action of `trap`", () => {
+  it.each([
+    'trap "" TERM',
+    "trap '' INT TERM",
+    '(trap "" TERM; sleep 1) & sleep 2',
+    "if true; then trap '' 2; fi",
+  ])("%s runs nothing later, so nothing is asked", async (line) => {
+    expect(await check(line)).toBe("clean");
+    expect(await check(line, {}, "sh")).toBe("clean");
+  });
+
+  it.each([
+    "trap 'echo a' TERM",
+    'trap "$ACTION" TERM',
+    'trap ""$ACTION TERM',
+    'trap "" TERM; trap "$ACTION" INT',
+    "trap '' $SIGNALS",
+    "trap $NOTHING '' TERM",
+    `trap {"",'x;prog;#'} EXIT`,
+    "trap $'\\0;prog' EXIT",
+    "trap $'' EXIT",
+    `BASH_REMATCH=; [[ prog =~ .* ]]; trap "$BASH_REMATCH" EXIT`,
+  ])("%s may run something later, so it is asked about", async (line) => {
+    expect(await check(line)).not.toBe("clean");
+    expect(await check(line, {}, "sh")).not.toBe("clean");
+  });
+
+  it("is refused when it runs a denied program", async () => {
+    expect(await check("trap '' TERM; trap prog INT")).toBe("refused");
+    expect(await check("trap ''prog INT")).toBe("refused");
+    expect(await check("trap() { prog; }; trap '' TERM")).toBe("refused");
+  });
+});

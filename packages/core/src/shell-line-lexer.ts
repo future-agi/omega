@@ -60,6 +60,9 @@ export interface ShellLexResult {
   readonly anomalies: readonly string[];
 }
 
+/** The part of a `''` or a `""` that the line writes in just these two characters. It is compared by identity: `$''` or an empty value never is it. */
+export const EMPTY_QUOTES: ShellPart = Object.freeze({ kind: "text", text: "", quoted: true });
+
 const MAX_NESTING = 16;
 const PLAIN_PARAM = /^(?:[A-Za-z_][A-Za-z0-9_]*|[0-9]+|[@*#?$!\-])$/;
 const REDIRECT_AT = /^(?:[0-9]+|\{[A-Za-z_][A-Za-z0-9_]*\})?(<<<|<<-|<<|<>|<&|<|>>|>\||>&|>)/;
@@ -203,6 +206,7 @@ class Lexer {
         continue;
       }
       if (WORD_BREAK.has(ch)) break;
+      if ((ch === "'" || ch === "\"") && src[this.i + 1] === ch) { flush(); this.i += 2; parts.push(EMPTY_QUOTES); continue; }
       if (ch === "\\") {
         const next = src[this.i + 1];
         if (next === "\n") { this.i += 2; continue; }
