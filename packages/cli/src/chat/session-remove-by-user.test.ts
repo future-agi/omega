@@ -81,7 +81,9 @@ async function remove(...args: readonly string[]): Promise<{ code: number; text:
 describe("omega sessions rm with one session name for several users", () => {
   it("takes the session of the chat with no user, and with --user that user's", async () => {
     await chats("ann", "bob", "nobody");
-    expect((await remove("--json")).code).toBe(0);
+    const first = await remove("--json");
+    expect(first.code).toBe(0);
+    expect(JSON.parse(first.text).sessionDelete.keptForUsers).toEqual(["ann", "bob"]);
     expect(whoIsLeft()).toEqual(["ann", "bob"]);
     expect((await remove("--user", "bob", "--json")).text).toContain('"removed":1');
     expect(whoIsLeft()).toEqual(["ann"]);
@@ -114,8 +116,15 @@ describe("omega sessions rm with one session name for several users", () => {
   });
 
   it("needs no --user when one person has the name", async () => {
+    await chats("nobody");
+    await remove("--json");
     await chats("ann");
-    expect((await remove("--json")).code).toBe(0);
+    const { code, text } = await remove("--json");
+    expect(code).toBe(0);
     expect(whoIsLeft()).toEqual([]);
+    // What is left is that person's, not the records of the chats with no user.
+    const { stillThere, ...receipt } = JSON.parse(text).sessionDelete;
+    expect(receipt).not.toHaveProperty("keptForUsers");
+    expect(stillThere.join()).toContain(path.join("trajectories", "users", "ann"));
   });
 });

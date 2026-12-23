@@ -229,7 +229,10 @@ async function runRemove(
   const receiptDir = path.join(path.dirname(storePath), "erase-receipts");
   await mkdir(receiptDir, { recursive: true });
   const receipts = await eraseChatSessions(storePath, records, receiptDir, { reason: "session deletion", requestedBy: "omega sessions rm", env: ctx.env });
-  const leftovers = deletionLeftovers({ workspaceRoot, env: ctx.env, memoryFile: resolveMemoryStorePath([], workspaceRoot, chatStateEnv(workspaceRoot, ctx.env)), ...(userId !== undefined ? { userId } : {}) });
+  const memoryFile = resolveMemoryStorePath([], workspaceRoot, chatStateEnv(workspaceRoot, ctx.env));
+  // Of the person whose session it was, also when no `--user` named one.
+  const leftovers = [...new Set([...new Set(records.map(userOf))].flatMap((user) => deletionLeftovers({ workspaceRoot, env: ctx.env, memoryFile, ...(typeof user === "string" ? { userId: user } : {}) })))];
+  const keptForUsers = nameless.length === 0 ? [] : [...new Set(inProject.map(userOf).filter((user) => typeof user === "string"))].sort();
   const { promptsKept, promptsUnattributed } = receipts[0]!;
   const receipt = {
     ok: chatSessionsFullyErased(receipts),
@@ -238,9 +241,10 @@ async function runRemove(
     verified: receipts.filter((row) => row.verified).length,
     ...(promptsKept === true ? { promptsKept } : {}),
     ...(promptsUnattributed !== undefined ? { promptsUnattributed } : {}),
-    ...(leftovers.length > 0 ? { stillThere: [...leftovers] } : {})
+    ...(leftovers.length > 0 ? { stillThere: leftovers } : {}),
+    ...(keptForUsers.length > 0 ? { keptForUsers } : {})
   };
-  ctx.out.write(ctx.json ? `${JSON.stringify({ sessionDelete: receipt })}\n` : `deleted session ${sessionId} · ${receipt.verified}/${receipt.removed} verified\n${[...chatSessionPromptLines(receipts, tuiInputHistoryFilePath(ctx.env)), ...stillThereLines(leftovers).map((line) => line.trim())].map((line) => `${line}\n`).join("")}`);
+  ctx.out.write(ctx.json ? `${JSON.stringify({ sessionDelete: receipt })}\n` : `deleted session ${sessionId} · ${receipt.verified}/${receipt.removed} verified\n${[...chatSessionPromptLines(receipts, tuiInputHistoryFilePath(ctx.env)), ...stillThereLines(leftovers).map((line) => line.trim()), ...(keptForUsers.length > 0 ? [`Kept the session of that name of: ${keptForUsers.join(", ")}. --user <name> erases one.`] : [])].map((line) => `${line}\n`).join("")}`);
   return receipt.ok ? 0 : 1;
 }
 
