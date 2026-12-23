@@ -584,7 +584,7 @@ async function memoryEraseVerifyReceipts(io: MemoryEraseIo, json: boolean, value
   }, [
     ...failed.map((entry) => `  ${entry.chat !== undefined ? failedChatReceiptLine(entry.chat, entry.file, entry.unreadStore) : failedReceiptLine(entry)}`),
     `${checked.length} receipt${checked.length === 1 ? "" : "s"} re-checked: ${verified} verified (${shownDir} against ${stores})`,
-    ...idOnlyLine(checked), ...chatReceiptLines(checked),
+    ...idOnlyLine(checked), ...chatReceiptLines(checked, sessionStores[1]),
     ...(failed.some((entry) => entry.chat === undefined) ? ["Next: erase each copy named above, write a new receipt with omega memory delete <id> --erase --receipt-out <receipt-dir>/<id>.json, then run omega memory erase --verify-receipts again"] : [])
   ]);
   return verified === checked.length ? 0 : ERASE_EXIT_UNVERIFIED;
@@ -709,13 +709,13 @@ function failedChatReceiptLine(check: ChatSessionReceiptCheck, file: string, unr
   ];
   return `chat session ${shown(check.sessionId)}: ${causes.join("; ")} · VERIFY FAILED ✗`;
 }
-/** What the check of chat sessions leaves out, and the way on for one that failed. */
-function chatReceiptLines(checked: readonly VerifiedReceiptFile[]): string[] {
+/** What the check of chat sessions leaves out, and the way on for one that failed. `apart` is the store of the chats kept in the Omega home, when there is one. */
+function chatReceiptLines(checked: readonly VerifiedReceiptFile[], apart: string | undefined): string[] {
   const chats = checked.flatMap(({ chat }) => (chat === undefined ? [] : [chat]));
   const gone = chats.filter((chat) => chat.verified).length;
   return [
     ...(gone > 0 ? [`${gone} chat session${gone === 1 ? " is" : "s are"} gone from the store. A copy of the words under another session is not looked for: the receipt holds no digest of them`] : []),
-    ...(chats.some((chat) => !chat.storeRead) ? ["Next: pass --session-store with the chat session store of the erase"] : []),
+    ...(chats.some((chat) => !chat.storeRead) ? [`Next: pass --session-store with the chat session store of the erase${apart === undefined || checked.some(({ unreadStore }) => unreadStore === apart) ? "" : `. The chats of this folder that were kept in the Omega home are in ${apart}`}`] : []),
     ...(chats.some((chat) => chat.idPresent) ? ["Next: run the erase with --transcripts again for each chat session that is in the store again; it writes a new receipt"] : []),
     ...(chats.some((chat) => !chat.idPresent && (chat.receiptChanged || chat.receiptUnverified)) ? ["Next: the receipt of a chat session that is gone is not written again. Erase what still holds its words, then move the receipt that failed out of the folder"] : [])
   ];
