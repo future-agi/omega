@@ -3,6 +3,7 @@ import { agent, createOmega } from "./index.js";
 import { AnthropicMessagesProvider } from "./models.js";
 import { createAnthropicMessageBatches } from "./anthropic-message-batches.js";
 import { createRetryingModelProvider } from "./model-retry.js";
+import { collectModelStream } from "./streaming.js";
 import { requestInputTokens } from "./anthropic-schema-failure.js";
 import type { JsonObject, ModelRequest, ModelStreamEvent } from "./types.js";
 
@@ -116,11 +117,7 @@ describe("a Claude reply that stops with schema_enforcement_failed", () => {
   it("is thrown away and asked for once more, with the usage of both replies", async () => {
     const { fetch, bodies } = stub(FAILED, GOOD);
     const response = await claude(fetch).generate(request);
-    expect(response).toMatchObject({
-      content: "ok",
-      usage: { inputTokens: 200, outputTokens: 40 },
-      metadata: { discardedReply: { reason: "schema_enforcement_failed", inputTokens: 100 } },
-    });
+    expect(response).toMatchObject({ content: "ok", usage: { inputTokens: 200, outputTokens: 40 }, metadata: { discardedReply: { reason: "schema_enforcement_failed", inputTokens: 100, outputTokens: 20 } } });
     expect(response.toolCalls).toBeUndefined();
     expect(requestInputTokens(response)).toBe(100);
     expect(bodies).toHaveLength(2);
@@ -234,6 +231,32 @@ describe("a Claude reply that stops with schema_enforcement_failed", () => {
     expect(live.bodies).toHaveLength(sent);
     expect(events.at(-1)).toMatchObject({ kind: "model.stream.retracted" });
     expect(events.at(-1)!.metadata).not.toHaveProperty("retry");
+  });
+
+  it("does not make a streamed run drop old tool results", async () => {
+    // Seven files of about 3,000 tokens each in a window of 30,000: everything fits. The seventh request is sent twice.
+    const read = (id: number): Reply => ({ content: [{ type: "tool_use", id: `t${id}`, name: "read", input: { path: `doc-${id}` } }], stop: "tool_use" });
+    const replies = [read(1), read(2), read(3), read(4), read(5), read(6), FAILED, read(7), GOOD];
+    const bodies: string[] = [];
+    const fetch = (async (_url: unknown, init: RequestInit) => {
+      const body = String(init.body);
+      bodies.push(body);
+      const events = await sse(replies[bodies.length - 1]!).text();
+      return new Response(events.replace('"input_tokens":100', `"input_tokens":${Math.ceil(body.length / 4)}`), { headers: { "content-type": "text/event-stream" } });
+    }) as typeof globalThis.fetch;
+    const file = { name: "read", description: "Reads a file", inputSchema: { type: "object", properties: { path: { type: "string" } }, required: ["path"], additionalProperties: false }, execute: (input: { path: string }) => `text of ${input.path}: ${"x".repeat(12_000)}` };
+    const provider = Object.assign(claude(fetch), { limits: { inputTokens: { value: 30_000 } } });
+    const omega = createOmega({ streaming: "auto", maxTurns: 12, providers: [provider], tools: [file], agents: [agent({ id: "a", name: "A", instructions: "Read them.", model: "anthropic:c" })] } as never);
+    expect((await omega.run("Read all seven files.")).content).toBe("ok");
+    expect(bodies).toHaveLength(9);
+    expect([1, 2, 3, 4, 5, 6, 7].filter((id) => bodies.at(-1)!.includes(`text of doc-${id}:`))).toEqual([1, 2, 3, 4, 5, 6, 7]);
+  });
+
+  it("does not count as part of the request's size once a stream is collected", async () => {
+    const { fetch } = stub(FAILED, GOOD);
+    const response = await collectModelStream(claude(fetch).stream(request));
+    expect(response.usage).toMatchObject({ inputTokens: 200, outputTokens: 40 });
+    expect(requestInputTokens(response)).toBe(100);
   });
 
   it("is not sent again once the caller stopped", async () => {

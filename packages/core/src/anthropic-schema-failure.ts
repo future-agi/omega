@@ -35,20 +35,13 @@ export function ranAtAnthropic(content: unknown): boolean {
 /** Response fields for a reply that came after a discarded one: the usage of both, as both are billed, and the discarded part. */
 export function withDiscardedReply(
   usage: ModelUsage | undefined,
-  discarded: ModelUsage | undefined,
-): {
-  readonly usage?: ModelUsage;
-  readonly metadata?: {
-    readonly discardedReply: { readonly reason: string; readonly inputTokens: number };
-  };
-} {
+  discarded: ModelUsage | undefined
+): { readonly usage?: ModelUsage; readonly metadata?: { readonly discardedReply: { readonly reason: string; readonly inputTokens: number; readonly outputTokens: number } } } {
   if (discarded === undefined) return {};
   const total = sumModelUsage([usage, discarded]);
   return {
     ...(total !== undefined ? { usage: total } : {}),
-    metadata: {
-      discardedReply: { reason: ANTHROPIC_SCHEMA_FAILURE, inputTokens: discarded.inputTokens ?? 0 },
-    },
+    metadata: { discardedReply: { reason: ANTHROPIC_SCHEMA_FAILURE, inputTokens: discarded.inputTokens ?? 0, outputTokens: discarded.outputTokens ?? 0 } }
   };
 }
 

@@ -9781,7 +9781,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               }
               // Per-call usage is value-free accounting, so it reaches the context ledger even when the
               // runtime holds this call's stream (its completed event may never be published).
-              const promptTokens = response.usage?.inputTokens;
+              const promptTokens = requestTokens(response);
               if (!signal.aborted && typeof promptTokens === "number") {
                 contextLedger.reportTurnPromptTokens(promptTokens);
               }
@@ -9896,7 +9896,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                 thinkingText.settle();
                 // Per-call usage includes internal tool traffic that transcript character counts
                 // cannot see, so it is the authoritative in-flight context floor.
-                const promptTokens = (event as { response?: { usage?: { inputTokens?: number } } }).response?.usage?.inputTokens;
+                const promptTokens = requestTokens((event as { response?: Parameters<typeof requestTokens>[0] }).response);
                 if (typeof promptTokens === "number") {
                   contextLedger.reportTurnPromptTokens(promptTokens);
                 }
@@ -16945,6 +16945,7 @@ import { isCompactionSummaryMessage } from "../transcript-turns.js";
 import { isRuntimeSteeringText } from "./resumed-transcript.js";
 import { createLivingMemoryCoordinator, selectRecalledPlaybooks, type CaptureTaskEpisodeResult, type LivingMemoryCoordinator } from "../living-memory-bridge.js";
 import { chatSurfaceOperatorToolNames, computeMcpSmartRoutingPlan, type McpSmartRoutingPlan } from "../mcp-tool-selection.js";
+import { requestTokens } from "../request-size.js";
 import { createTrajectDbBridge, formatPriorTrajectoriesHint, type TrajectDbBridge } from "../trajectdb-bridge.js";
 import { ownField } from "../../own-fields.js"; import { ChatTurnPrompts, keepsOneSystemPrompt } from "../stable-prompt.js";
 import {

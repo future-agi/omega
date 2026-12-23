@@ -213,6 +213,7 @@ import { createHarnessStatusTool } from "./chat/harness-status-tool.js";
 import { createOrganismStatusTool } from "./chat/organism-status-tool.js";
 import { createComponentStatusTool } from "./chat/component-status-tool.js";
 import { createRealtimeStatusTool } from "./chat/realtime-status-tool.js";
+import { contextTokensAfter } from "./chat/request-size.js";
 import { createSafetyStatusTool } from "./chat/safety-status-tool.js";
 import {
   collectProjectInstructions,
@@ -3046,7 +3047,7 @@ async function runChatCommand(
           runContext: json || io.oneShot === true || !isInteractiveChatIo(io) ? {} : { explorationBudget: createChatExplorationBudget(turnInquiryText) }, // a script reads as often as it asks to, as in 1.9.0
           // A multi-call run's total usage is spend, not the size of one context window.
           onModelResponse: (response) => {
-            lastCallContextTokens = (response.usage?.inputTokens ?? 0) + (response.usage?.outputTokens ?? 0);
+            lastCallContextTokens = contextTokensAfter(response);
           },
           onModelStreamEvent: hooks.onModelStreamEvent, onToolExecutionStarted: (call) => changesBefore?.toolStarts(app.runtime.tools.get(call.name)),
           onToolExecutionSettled: (result, { call }) => instructionFileEvents.record(liveSessionId, result, call),
