@@ -594,3 +594,51 @@ export function placeOf(from: string, rest: string): PlaceOfFile | undefined {
   }
   return linkedAt === undefined ? { place: at, links } : { place: at, linkedAt, links };
 }
+
+/**
+ * Whether a link leads `filePath`, in the `.omega/` of a git worktree, into the `.omega/` of a trusted checkout of the same repository. Omega makes such
+ * links when it sets a worktree up (`link` in `.omega/worktree.json`), and the worktree has no trust decision of its own.
+ */
+export function linkedFromTrustedCheckout(filePath: string, env: NodeJS.ProcessEnv): boolean {
+  const file = path.resolve(filePath);
+  const worktree = projectFolderOf(file, env);
+  const place = memoryPlace(file, env);
+  const checkout = place === undefined ? undefined : projectFolderOf(place, env);
+  if (worktree === undefined || checkout === undefined) return false;
+  try {
+    const shared = gitFolderOfWorktree(realPathOr(worktree));
+    if (shared === undefined || shared !== gitFolderOf(checkout)) return false;
+  } catch {
+    return false; // not there, or it cannot be read
+  }
+  return directoryTrustAllowsRelaxations({ workspaceRoot: checkout, env });
+}
+
+/** The git folder of the checkout at `top`: its own, or the one it shares as a worktree. */
+function gitFolderOf(top: string): string | undefined {
+  const own = path.join(top, ".git");
+  return lstatSync(own).isDirectory() ? realpathSync.native(own) : gitFolderOfWorktree(top);
+}
+
+/**
+ * The git folder that the worktree at `top` shares with its repository. Read in both directions, since a folder can bring any `.git` file: that file names
+ * an entry in the repository's `worktrees/`, and the entry must name this file. Undefined when it does not; throws when a file is missing.
+ */
+function gitFolderOfWorktree(top: string): string | undefined {
+  const own = path.join(top, ".git");
+  const named = /^gitdir: (.+?)\r?\n?$/u.exec(shortFile(own))?.[1];
+  if (named === undefined) return undefined;
+  const entry = realpathSync.native(path.resolve(top, named));
+  const back = path.resolve(entry, shortFile(path.join(entry, "gitdir")).trim());
+  if (realpathSync.native(back) !== realpathSync.native(own)) return undefined;
+  const shared = realpathSync.native(
+    path.resolve(entry, shortFile(path.join(entry, "commondir")).trim()),
+  );
+  return path.dirname(entry) === path.join(shared, "worktrees") ? shared : undefined;
+}
+
+/** The text of a small file of git; empty for a link, a folder, a pipe or a large file. */
+function shortFile(file: string): string {
+  const info = lstatSync(file);
+  return info.isFile() && info.size <= 64 * 1024 ? readFileSync(file, "utf8") : "";
+}

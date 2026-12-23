@@ -397,9 +397,9 @@ function isJournalEntryShape(value: unknown): value is SkillJournalEntry {
   );
 }
 
-/** Why the skills of a folder nobody has trusted are neither used nor changed: a link leads their file to another project. */
+/** Why the skills of a folder nobody has trusted are neither used nor changed: a link leads their file to another project. A worktree of a trusted project uses that project's. */
 function skillsHeld(file: string, env: NodeJS.ProcessEnv): string | undefined {
   const left = behindLink(file, env);
-  return left === undefined ? undefined : `${left}; to use the skills there, trust this folder with ${trustCommandFor(file, env)}`;
+  return left === undefined || linkedFromTrustedCheckout(file, env) ? undefined : `${left}; to use the skills there, trust this folder with ${trustCommandFor(file, env)}`;
 }
-import { behindLink, trustCommandFor } from "../project-data-gate.js";
+import { behindLink, linkedFromTrustedCheckout, trustCommandFor } from "../project-data-gate.js";
