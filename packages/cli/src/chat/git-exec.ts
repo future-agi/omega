@@ -38,6 +38,8 @@ export interface GitExecOptions {
    * the same index, or a copy of it.
    */
   readonly readings?: Map<string, Promise<unknown>>;
+  /** Counts `timeoutMs` from git's last output, not from the start: for a call that prints a line for each file. */
+  readonly idleTimeout?: boolean;
   /** Exit codes that still return stdout, such as `git diff --no-index` returning 1 for differences. */
   readonly allowedExitCodes?: readonly number[];
   /** Ends git at once, and its group with it. */
@@ -133,6 +135,7 @@ function spawnGit(args: readonly string[], options: GitExecOptions, named = args
     child.stdin?.on("error", () => undefined).end(options.input);
     child.stdout?.on("data", (chunk: Buffer) => {
       stdoutBytes += chunk.length;
+      if (options.idleTimeout === true) timer.refresh();
       if (stdoutBytes > maxBufferBytes) {
         killGroup();
         settle(new GitExecError(`output exceeded ${maxBufferBytes} bytes — ${label}`, false, undefined, stderr));

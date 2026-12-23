@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
+import fs, { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import {
@@ -42,6 +43,8 @@ function initTempGitRepo(): string {
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  syncBuiltinESMExports();
   for (const dir of tempDirs.splice(0)) {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -50,8 +53,16 @@ afterEach(() => {
 describe.skipIf(process.platform === "win32")("a save of files that git tracks", () => {
   const FILES = { "a.txt": "one\n", "b.txt": "b\n", "line\nbreak.txt": "c\n", "dir/d.bin": "\0\r\n" };
 
+  /** What the file system says of itself. The temporary folder can be a memory disk, where every file is read at each save. */
+  const fileSystem = (type: number): void => {
+    const real = fs.statfsSync;
+    vi.spyOn(fs, "statfsSync").mockImplementation(((folder: string) => Object.assign(real(folder), { type })) as typeof fs.statfsSync);
+    syncBuiltinESMExports();
+  };
+
   /** A repository, its store, the names git reads at each save, and a clock: a file has to be a minute old to count as unchanged. */
   function saves() {
+    fileSystem(0xef53);
     const repo = initTempGitRepo();
     mkdirSync(path.join(repo, "dir"));
     for (const [name, text] of Object.entries(FILES)) writeFileSync(path.join(repo, name), text);
@@ -123,6 +134,45 @@ describe.skipIf(process.platform === "win32")("a save of files that git tracks",
     later(5);
     expect(await read()).toEqual(ALL);
     expect(await read()).toEqual([]);
+  });
+
+  it("reads every file at each save where a change can keep its dates", async () => {
+    const { later, read } = saves();
+    fileSystem(0x01021994);
+    later(5);
+    expect(await read()).toEqual(ALL);
+    expect(await read()).toEqual(ALL);
+  });
+
+  it("reads every file at each save where the change time only repeats the date", async () => {
+    const { later, read } = saves();
+    const real = fs.lstatSync;
+    vi.spyOn(fs, "lstatSync").mockImplementation(((file: string, options?: { bigint: true }) => {
+      const stat = real(file, options) as fs.BigIntStats;
+      return Object.assign(stat, { ctimeMs: stat.mtimeMs, ctimeNs: stat.mtimeNs });
+    }) as typeof fs.lstatSync);
+    syncBuiltinESMExports();
+    later(5);
+    expect(await read()).toEqual(ALL);
+    expect(await read()).toEqual(ALL);
+  });
+
+  it("gives up when git says nothing for the time limit, however many files there are", async () => {
+    const repo = initTempGitRepo();
+    for (let at = 0; at < 300; at += 1) writeFileSync(path.join(repo, `f${at}`), `${at}\n`);
+    execFileSync("git", ["add", "-A"], { cwd: repo });
+    const real = execFileSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).trim();
+    const bin = makeTempDir("omega-rewind-bin-");
+    const hashing = (command: string): void => writeFileSync(path.join(bin, "git"), `#!/bin/sh\ncase "$*" in\n*hash-object*) ${command};;\n*) exec '${real}' "$@";;\nesac\n`, { mode: 0o755 });
+    vi.stubEnv("PATH", `${bin}:${process.env.PATH}`);
+    const store = createRewindCheckpointStore({ workspaceRoot: repo, timeoutMs: 1_000 });
+    hashing(`'${real}' "$@" | { n=0; while read -r id; do echo "$id"; n=$((n+1)); [ $((n % 100)) = 0 ] && sleep 0.7; done; true; }`);
+    expect((await store.captureCheckpoint()).treeOid).toMatch(/^[0-9a-f]{40}$/u);
+    hashing("sleep 30");
+    writeFileSync(path.join(repo, "f1"), "new\n");
+    const before = performance.now();
+    await expect(store.captureCheckpoint()).rejects.toThrow("timed out after 1s");
+    expect(performance.now() - before).toBeLessThan(5_000);
   });
 
   it("stores every file again when git has lost one, and once a day", async () => {
