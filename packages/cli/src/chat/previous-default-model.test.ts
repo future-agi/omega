@@ -53,6 +53,18 @@ const REFUSALS: readonly [
       ),
     },
   ],
+  // A project that may not use the model: https://community.openai.com/t/989589 and https://community.openai.com/t/1371814
+  [
+    "openai",
+    "gpt-4o",
+    {
+      status: 403,
+      body: openAiError(
+        "model_not_found",
+        "Project `proj_1` does not have access to model `gpt-6.2-sol`",
+      ),
+    },
+  ],
   // https://www.alibabacloud.com/help/en/model-studio/error-code
   [
     "qwen",
@@ -191,6 +203,32 @@ describe("a default model that the provider refuses for this account", () => {
     const provider = await connect("anthropic", { status, body });
     await expect(ask(provider)).rejects.toThrow(String(status));
     expect(new Set(models())).toEqual(new Set(["claude-opus-5-6"]));
+    expect(lines).toEqual([]);
+  });
+
+  it.each([
+    [
+      "unsupported_country_region_territory",
+      "Country, region, or territory not supported",
+      "request_forbidden",
+    ],
+    [
+      "billing_not_active",
+      "Your account is not active, please check your billing details on our website.",
+      "billing_not_active",
+    ],
+    [
+      null,
+      "You have insufficient permissions for this operation. Missing scopes: model.request.",
+      "invalid_request_error",
+    ],
+  ])("OpenAI's 403 %s goes to the person as it is", async (code, message, type) => {
+    const provider = await connect("openai", {
+      status: 403,
+      body: openAiError(code, message, type),
+    });
+    await expect(ask(provider)).rejects.toThrow(message);
+    expect(new Set(models())).toEqual(new Set(["gpt-6.2-sol"]));
     expect(lines).toEqual([]);
   });
 

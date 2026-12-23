@@ -31,6 +31,8 @@ const MODEL_REFUSALS: readonly (readonly [status: number, body: RegExp])[] = [
   [404, /"(?:code|type)"\s*:\s*"(?:model_not_found|ModelNotFound|not_found_error)"/],
   // Qwen, the same page: the workspace of the key may not call the model.
   [403, /Model\.AccessDenied|Model access denied/],
+  // OpenAI for a project that may not use the model: community.openai.com/t/989589 and /t/1371814. Its other 403s have another code.
+  [403, /"code"\s*:\s*"model_not_found"/],
   // docs.z.ai/api-reference/api-code: Unknown Model.
   [400, /"code"\s*:\s*"?1211\b/],
 ];
