@@ -196,12 +196,18 @@ export function withoutRefusedTools(
       }
     }
   };
+  /** Settled at the last event, not after it: a caller that has the answer reads no further. */
+  const streamWithout = async function* (request: ModelRequest): AsyncIterable<ModelStreamEvent> {
+    for await (const event of inner.stream!(request)) {
+      if (event.kind === "model.stream.completed") confirmed();
+      yield event;
+    }
+  };
   const stream = async function* (request: ModelRequest): AsyncIterable<ModelStreamEvent> {
     const sent = first(request);
     if (sent.tools !== true) {
       try {
-        yield* inner.stream!(sent.request);
-        if (sent.stripped === true) confirmed();
+        yield* sent.stripped === true ? streamWithout(sent.request) : inner.stream!(sent.request);
       } catch (error) {
         throw sent.stripped === true ? cleared(request, error, error) : error;
       }
@@ -218,8 +224,7 @@ export function withoutRefusedTools(
       const retry = begun ? undefined : again(request, error);
       if (retry === undefined) throw error;
       try {
-        yield* inner.stream!(retry);
-        confirmed();
+        yield* streamWithout(retry);
       } catch (second) {
         throw cleared(request, second, error);
       }

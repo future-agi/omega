@@ -313,6 +313,16 @@ describe("withoutRefusedTools", () => {
     expect(model.refused()).toBe(false);
   });
 
+  it("a caller that stops reading at the answer leaves the same knowledge behind", async () => {
+    const { provider, sent } = failing(whenOffered(() => badRequest(422, "no")));
+    const model = withoutRefusedTools(provider);
+    for (let call = 0; call < 2; call += 1)
+      for await (const event of model.provider.stream!(request))
+        if (event.kind === "model.stream.completed") break;
+    expect(sent).toEqual([1, 0, 0]);
+    expect(model.note()).toContain("a request with tools failed");
+  });
+
   it("where nothing is sent twice, the call after a failed one goes without tools", async () => {
     const { provider, sent } = failing(whenOffered(() => badRequest(500, "Internal Server Error")));
     const model = withoutRefusedTools(provider, true);
