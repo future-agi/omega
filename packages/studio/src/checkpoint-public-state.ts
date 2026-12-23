@@ -20,10 +20,17 @@ export function planningCheckpointState<T extends JsonValue | undefined | null>(
  * A stored run event as a stream serves it: every core checkpoint it carries has the public state. A checkpoint is known by the slot it
  * sits in, and not by its shape: an event's `checkpoint`, the `checkpoints` of a run output, and the same inside the `step` (or `steps`) of a
  * nested graph's `childRuns`. Everything else (a node's `output` and `input`, a step's data) is a graph's own value and is served as it is.
- * The stored event is not changed.
+ * A tool call's start is served without the note, beside the call, that a person changed its arguments (calls/step-hooks.ts):
+ * the chat reads that note from the stored event, and the published event has no field for it. The stored event is not changed.
  */
 export function publicStreamEvent<T extends JsonValue>(event: T): T {
-  return publicSlots(event) as T;
+  return withoutEditNote(publicSlots(event)) as T;
+}
+
+function withoutEditNote(event: JsonValue): JsonValue {
+  if (!isRecord(event) || event.kind !== "studio.tool.started" || !isRecord(event.metadata) || !Object.hasOwn(event.metadata, "argumentsEdited")) return event;
+  const { argumentsEdited: _note, ...metadata } = event.metadata;
+  return { ...event, metadata };
 }
 
 type Json = Record<string, JsonValue>;

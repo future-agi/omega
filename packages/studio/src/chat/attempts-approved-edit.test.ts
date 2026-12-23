@@ -4,7 +4,9 @@ import path from "node:path";
 import { agent, createOmega, InMemoryTraceSink, tool, type JsonObject } from "@omega/core";
 import { functionModel } from "@omega/core/testing";
 import {
+  STUDIO_COMPONENT_SCHEMAS,
   StudioClient,
+  validateStudioJsonSchema,
   withStudioToken,
   type StudioChatAgentMessage,
   type StudioInterrupt,
@@ -176,7 +178,17 @@ async function approvedChat(options: {
   await sent;
   const reply = (await client.chat(thread.id)).transcript.at(-1) as StudioChatAgentMessage;
   expect(reply.toolCalls).toMatchObject([{ id: "call-1", ok: true }]);
-  return { ran, shown: reply.toolCalls[0]!.arguments };
+  // The start of the call as the run's event stream sends it to a client.
+  const stream = await fetch(
+    `${server.url}/studio/v1/runs/${encodeURIComponent(reply.runId)}/stream`,
+    withStudioToken(server.token),
+  );
+  const started = (await stream.text())
+    .split("\n")
+    .filter((line) => line.startsWith("data:") && line.includes('"studio.tool.started"'))
+    .map((line) => JSON.parse(line.slice("data:".length)) as JsonObject);
+  expect(started).toHaveLength(1);
+  return { ran, shown: reply.toolCalls[0]!.arguments, started: started[0]! };
 }
 
 describe("a chat reply's tool call that a person approved", () => {
@@ -232,6 +244,14 @@ describe("the same over the real routes", { timeout: 30_000 }, () => {
     const chat = await approvedChat({ edits: changed });
     expect(chat.ran).toEqual([changed]);
     expect(chat.shown).toEqual(changed);
+  });
+
+  it("sends the start of a changed call in the published shape of the event", async () => {
+    const { started } = await approvedChat({ edits: changed });
+    expect(Object.keys(started.metadata as JsonObject)).toEqual(["toolCall"]);
+    const schema = { $ref: "#/components/schemas/StudioToolCallEvent" };
+    const document = { components: { schemas: STUDIO_COMPONENT_SCHEMAS } };
+    expect(validateStudioJsonSchema(schema, started, document)).toEqual([]);
   });
 
   it("does not show a value code added to a call that was approved as it is", async () => {
