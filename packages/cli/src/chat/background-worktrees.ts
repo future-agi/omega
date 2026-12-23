@@ -1,12 +1,13 @@
 import { createHash } from "node:crypto";
 import { constants, existsSync, realpathSync, rmSync } from "node:fs";
-import { copyFile, lstat, mkdir, mkdtemp, readdir, readFile, readlink, realpath, rm, stat, utimes, writeFile } from "node:fs/promises";
+import { copyFile, lstat, mkdir, mkdtemp, readdir, readFile, readlink, realpath, rename, rm, stat, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { execGit } from "./git-exec.js";
 import { resolveGitStartPoint } from "./chat-worktree.js";
 import { boundIdentifier, createIdentifierSuffix } from "../identifiers.js"; import { CHANGED_NAMES_OPTIONS, chatDiffPathspecs } from "./diff-exclusions.js"; import { ownField } from "../own-fields.js"; import { recordedDiffParts } from "./background-worktree-base.js"; import type { ChatBackgroundMergeReceipt } from "./background-tasks.js";
 import { containedWorkspaceDir } from "./contained-workspace-dir.js";
+import { LEAVING_CHECKOUT } from "./worktree-sweep.js";
 import { formatWorktreeSetupFailure, setupCreatedWorktree } from "./worktree-setup.js";
 
 /**
@@ -270,9 +271,9 @@ export function backgroundWorktreeSessionDirName(sessionId: string): string {
 }
 
 /**
- * Removes a background worktree checkout + its `omega/chat/*` branch. Best-effort and fail-soft:
- * `git worktree remove --force` first (unregisters it), then a plain `rm -rf` fallback so a broken
- * registration can't strand 136MB on disk, then `git worktree prune` to drop stale metadata.
+ * Removes a background worktree checkout + its `omega/chat/*` branch, whole or not at all: the folder
+ * gets a name that marks it as leaving in one step, `git worktree prune` drops its registration, and
+ * then its files go. False when the folder cannot be renamed; it is then as it was.
  * Every checkout this module creates MUST eventually pass through here (merge, cancel, or the
  * age sweep below) — the missing removal path is exactly what filled a 926GB disk with leaked
  * checkouts before this existed.
@@ -290,31 +291,23 @@ export async function removeBackgroundWorktree(input: {
   if (!(await isInsideBucket(path.join(worktreeBucket(), hashPath(topLevel)), input.worktree.path))) {
     return false;
   }
-  let removed = false;
-  try {
-    await execGit(["-C", topLevel, "worktree", "remove", "--force", input.worktree.path], {
-      cwd: topLevel,
-      timeoutMs: GIT_WORKTREE_REMOVE_TIMEOUT_MS
-    });
-    removed = true;
-  } catch {
-    // Unregistered or half-deleted → fall through to the filesystem removal.
-  }
+  const leaving = `${path.resolve(input.worktree.path)}${LEAVING_CHECKOUT}`;
   if (existsSync(input.worktree.path)) {
     try {
-      await rm(input.worktree.path, { recursive: true, force: true });
-      removed = true;
+      await rename(input.worktree.path, leaving);
     } catch {
-      // Still in use (e.g. a live process cwd) — the sweep gets another chance later.
+      return false; // open in another program (Windows): it stays as it is, and the sweep gets another chance later
     }
   }
+  await gitOutput(topLevel, ["worktree", "prune"]);
   if (input.worktree.branch.startsWith("omega/chat/")) {
     // A lane can commit its work, and then only its branch holds it.
     const committed = await gitOutput(topLevel, ["rev-list", "--count", "--end-of-options", `${input.worktree.baseCommit ?? input.worktree.baseRef}..${input.worktree.branch}`]);
     if (committed === "0") await gitOutput(topLevel, ["branch", "-D", input.worktree.branch]);
   }
-  await gitOutput(topLevel, ["worktree", "prune"]);
-  return removed;
+  // Last, because it takes the longest: when the process ends before this does, the next start finishes it.
+  await rm(leaving, { recursive: true, force: true }).catch(() => undefined);
+  return true;
 }
 
 /**

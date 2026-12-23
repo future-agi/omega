@@ -13,7 +13,7 @@ import {
   type ModelResponse,
 } from "@omega/core";
 import { createChatBackgroundRuntime } from "./background-runtime.js";
-import { formatBackgroundArtifact, formatBackgroundTasks } from "./background-tasks.js";
+import { formatBackgroundArtifact, formatBackgroundTasks, formatKeptWorkAtExit } from "./background-tasks.js";
 import { browserOriginPolicyFromConfig } from "./browser-origin-policy.js";
 
 // Git summarizing a finished lane's checkout takes real time, and much longer under load. Hold it
@@ -358,6 +358,14 @@ describe("chat background runtime: a lane's checkout is removed only when the la
       const tasks = formatBackgroundTasks(runtime.tasks, false);
       expect(tasks).toContain(safe ? `(remove it: git -C "${path.resolve(`/p/${name}`)}" worktree remove --force ` : "(remove it: delete that folder)");
     });
+
+    it.each(["//server/share", "\\\\server\\share"])("on Windows is not printed for %s", async (project) => {
+      const { runtime, checkout } = await finished(commitNew);
+      rmSync(path.join(checkout, ".git"));
+      writeFileSync(path.join(checkout, ".git"), `gitdir: ${project}/.git/worktrees/bg-1\n`);
+      Object.defineProperty(process, "platform", { value: "win32" });
+      expect(formatBackgroundTasks(runtime.tasks, false)).toContain("(remove it: delete that folder)");
+    });
   });
 
   it.each(work)("a cancel keeps a checkout with %s, and says why, where and how to remove it", async (_what, why, change, prepare) => {
@@ -541,6 +549,51 @@ describe("chat background runtime: a lane's checkout is removed only when the la
     await vi.waitFor(() => expect(() => process.kill(-Number(readFileSync(started, "utf8")), 0)).toThrow(), { timeout: 5_000 });
     expect(existsSync(checkout)).toBe(true);
     expect(process.listeners("exit")).toEqual(before);
+  });
+
+  it.skipIf(process.platform === "win32")("the line at exit says how many checkouts stay, and one command removes them", async () => {
+    const { lane } = await finished(commitNew);
+    const lanes = ["one", "it's two"].map((name, at) => ({ ...lane, id: `bg-${at + 1}`, worktree: { ...lane.worktree!, path: path.join(temporary, "checkouts", name) } }));
+    for (const { worktree } of lanes) mkdirSync(worktree.path, { recursive: true });
+    const said = formatKeptWorkAtExit(lanes, "s", []);
+    expect(said).toContain(`work of 2 background lanes (bg-1, bg-2) is not merged and stays in ${path.join(temporary, "checkouts")}.`);
+    execSync(/ To remove all 2: (.*)\n$/u.exec(said)![1]!, { cwd: tmpdir() });
+    expect(readdirSync(path.join(temporary, "checkouts"))).toEqual([]);
+  });
+
+  it.skipIf(process.platform === "win32")("a checkout that cannot be moved stays whole, and the cancel names the patch", async () => {
+    const { runtime, release, lane } = await coderLaneSummarizing();
+    const checkout = lane.worktree!.path;
+    writeNew(checkout);
+    const files = readdirSync(checkout);
+    chmodSync(path.dirname(checkout), 0o555);
+    const said = await runtime.cancelBackgroundTask("bg-1", false);
+    chmodSync(path.dirname(checkout), 0o755);
+    release();
+    await Promise.allSettled(runtime.tasks.map((task) => task.promise));
+    expect(readdirSync(checkout)).toEqual(files);
+    expect(git(checkout, "status", "--short")).toBe("?? new.txt");
+    expect(said).toContain("worktree not released");
+    expect(said).toContain(`saved    : ${lane.recoveryPatch!.path}`);
+  });
+
+  it.skipIf(process.platform === "win32")("a removal that did not end is finished at the next start, without a word", async () => {
+    let printed = "";
+    const { runtime, checkout, startAgain } = await finished((folder) => {
+      writeNew(folder);
+      mkdirSync(path.join(folder, "kept"));
+      writeFileSync(path.join(folder, "kept", "a.txt"), "a\n");
+      chmodSync(path.join(folder, "kept"), 0o555);
+    }, undefined, (text) => { printed += text; });
+    const leaving = `${checkout}.omega-leaving`;
+    await stderrOf(() => runtime.shutdown());
+    expect([existsSync(checkout), existsSync(leaving)]).toEqual([false, true]);
+    expect(git(workspaces[0]!, "worktree", "list").split("\n")).toHaveLength(1);
+    chmodSync(path.join(leaving, "kept"), 0o755);
+    printed = "";
+    await startAgain();
+    expect(existsSync(leaving)).toBe(false);
+    expect(printed).not.toContain("checkout");
   });
 
   it("the start-up sweep takes a new patch of an old checkout that changed since the last one", async () => {

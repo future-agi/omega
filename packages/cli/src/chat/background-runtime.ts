@@ -85,9 +85,11 @@ import { lastingMergeEdits } from "./background-merge-receipt.js";
 import { commitTaskTreeLaneBase, statusPaths, taskTreeLaneAgentId, taskTreeLaneBaseFor } from "./background-worktree-base.js";
 import {
   createWorktreeSweepFsIo,
+  LEAVING_CHECKOUT,
   resolveWorktreeSweepMaxAgeMs,
   runWorktreeSweep,
   selectOrphanedWorktrees,
+  type WorktreeSweepCandidate,
   type WorktreeSweepFsIo,
   type WorktreeSweepLaneRecord
 } from "./worktree-sweep.js";
@@ -575,7 +577,12 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
       const bucketDir = worktreeBucketDir = await backgroundWorktreeBucket(input.workspaceRoot);
       const fs = input.worktreeSweepFs ?? (bucketDir === undefined ? undefined : createWorktreeSweepFsIo({ bucketDir, sessions, workspaceRoot: input.workspaceRoot }));
       if (fs === undefined) return;
-      const candidates = fs.listCandidates();
+      const listed = fs.listCandidates();
+      const isLeaving = ({ path: checkout }: WorktreeSweepCandidate): boolean => checkout.endsWith(LEAVING_CHECKOUT);
+      for (const checkout of listed.filter(isLeaving)) { // an earlier process ended before it had removed all of it
+        try { fs.removeDirectory(checkout.path); } catch { /* the next start tries again */ }
+      }
+      const candidates = listed.filter((checkout) => !isLeaving(checkout));
       const rule = { records: laneRecords, maxAgeMs: resolveWorktreeSweepMaxAgeMs(input.io.env ?? process.env), nowMs: Date.now() };
       // An old checkout is about to go: its patch is taken again, because the checkout can have changed since.
       const patches = new Map<string, ChatBackgroundRecoveryPatch>();

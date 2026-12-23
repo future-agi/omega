@@ -1073,9 +1073,12 @@ function removeCheckoutCommand(checkout: string): string {
   const folder = path.resolve(checkout, project ?? "").replace(/[\\/]\.git$/u, "");
   const windows = process.platform === "win32";
   // The lane can write that file: a path that no quotes make safe to paste is not printed.
-  if (project === undefined || /[\p{Cc}\p{Cf}]/u.test(folder) || (windows && /["\u201c-\u201e$`%]/u.test(folder))) return "delete that folder";
-  const quoted = (name: string): string => /^[\w@%+=:,.\/-]+$/u.test(name) ? name : windows ? `"${name}"` : `'${name.replaceAll("'", "'\\''")}'`;
-  return `git -C ${quoted(folder)} worktree remove --force ${quoted(checkout)}`;
+  if (project === undefined || /[\p{Cc}\p{Cf}]/u.test(folder) || (windows && (/["\u201c-\u201e$`%]/u.test(folder) || /^[\\/]{2}/u.test(project)))) return "delete that folder";
+  return `git -C ${forShell(folder)} worktree remove --force ${forShell(checkout)}`;
+}
+
+function forShell(name: string): string {
+  return /^[\w@%+=:,.\/-]+$/u.test(name) ? name : process.platform === "win32" ? `"${name}"` : `'${name.replaceAll("'", "'\\''")}'`;
 }
 
 /**
@@ -1108,7 +1111,8 @@ export function formatKeptWorkAtExit(tasks: readonly ChatBackgroundTask[], sessi
   const patchNote = patches.length === 0 ? "" : `omega chat: work that is not merged is saved in ${patches.join(", ")}. To take it: git apply <patch>.\n`;
   if (paths.length === 0) return patchNote;
   return `${patchNote}omega chat: work of ${paths.length === 1 ? "a background lane" : `${paths.length} background lanes`} (${tasks.map((task) => task.id).join(", ")}) is not merged and stays in ${commonFolder(paths)}.` +
-    `${sessionId === undefined ? "" : ` To see or merge it: omega chat --session ${sessionId}, then /tasks.`}\n`;
+    `${sessionId === undefined ? "" : ` To see or merge it: omega chat --session ${sessionId}, then /tasks.`}` +
+    `${paths.length === 1 ? "" : ` To remove all ${paths.length}: ${process.platform === "win32" ? "cmd /c rmdir /s /q" : "rm -rf"} ${paths.map(forShell).join(" ")}`}\n`;
 }
 
 function commonFolder(paths: readonly string[]): string {

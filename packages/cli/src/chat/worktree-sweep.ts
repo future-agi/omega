@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { readdirSync, rmdirSync, rmSync, statSync, type Dirent } from "node:fs";
+import { readdirSync, renameSync, rmdirSync, rmSync, statSync, type Dirent } from "node:fs";
 import path from "node:path";
 
 /**
@@ -152,6 +152,9 @@ export function runWorktreeSweep(input: {
   return { removedCount, removedBytes, failedCount };
 }
 
+/** Ends the name of a checkout that is being removed. Its work is saved or not wanted: whoever finds one deletes it. */
+export const LEAVING_CHECKOUT = ".omega-leaving";
+
 /**
  * Real fs effects for the sweep. Layout under the root is `<repo-hash>/<session>/<taskId>`; the
  * candidates are the task directories of the given repository bucket and sessions. After deleting a
@@ -187,7 +190,9 @@ export function createWorktreeSweepFsIo(options: {
       if (!resolved.startsWith(bucketDir + path.sep)) {
         throw new Error(`refusing to delete outside this repository's worktrees: ${resolved}`);
       }
-      rmSync(resolved, { recursive: true, force: true });
+      const leaving = resolved.endsWith(LEAVING_CHECKOUT) ? resolved : `${resolved}${LEAVING_CHECKOUT}`;
+      if (leaving !== resolved) renameSync(resolved, leaving); // all of it or nothing, also when the process ends now
+      rmSync(leaving, { recursive: true, force: true });
       removeEmptyParents(resolved, path.dirname(bucketDir));
     },
     finalize: () => {
