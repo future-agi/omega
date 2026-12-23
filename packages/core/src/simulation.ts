@@ -1,5 +1,5 @@
 import { explicitNoToolsRunOptions } from "./agent-tool-allowlist.js";
-import { createId } from "./id.js";
+import { createId } from "./id.js"; import { maskedEventErrorText } from "./known-value-error-text.js";
 import { ownField } from "./own-fields.js";
 import { listTraceEvents, TRACE_READING_JUDGE_KINDS, traceUnavailableJudgeResult, validateJudges } from "./eval-judge-checks.js";
 import { createConversationTurnExecutor, evaluateJudge, type EvalJudgeResult, type EvalJudgeSpec } from "./evals.js";
@@ -130,40 +130,45 @@ export class SimulationRunner {
       })
     );
 
-    const turnResults: SimulationTurnResult[] = [];
-    const transcript = ownField(scenario, "transcript");
-    if (transcript !== undefined && transcript !== "replay" && transcript !== "independent") throw new TypeError("Scenario transcript must be \"replay\" or \"independent\".");
-    // Independent by default: no caller-built history, so a guarded turn never reaches a later agent request.
-    const execute = transcript === "replay" ? createConversationTurnExecutor(this.options)
-      : (input: RunInput) => this.options.runtime.run(this.options.agent, input, explicitNoToolsRunOptions(this.options.runtime, this.options.agent));
-    for (const [index, turn] of scenario.turns.entries()) {
-      turnResults.push(await this.runTurn(scenario, turn, sessionId, index, execute));
-    }
+    try {
+      const turnResults: SimulationTurnResult[] = [];
+      const transcript = ownField(scenario, "transcript");
+      if (transcript !== undefined && transcript !== "replay" && transcript !== "independent") throw new TypeError("Scenario transcript must be \"replay\" or \"independent\".");
+      // Independent by default: no caller-built history, so a guarded turn never reaches a later agent request.
+      const execute = transcript === "replay" ? createConversationTurnExecutor(this.options)
+        : (input: RunInput) => this.options.runtime.run(this.options.agent, input, explicitNoToolsRunOptions(this.options.runtime, this.options.agent));
+      for (const [index, turn] of scenario.turns.entries()) {
+        turnResults.push(await this.runTurn(scenario, turn, sessionId, index, execute));
+      }
 
-    const { score, passedTurns, failedTurns, passed } = aggregateTurns(turnResults);
-    const result: SimulationResult = {
-      id: scenario.id,
-      ...(scenario.name !== undefined ? { name: scenario.name } : {}),
-      passed,
-      score,
-      sessionId,
-      passedTurns,
-      failedTurns,
-      turnResults,
-      ...(scenario.metadata !== undefined ? { metadata: scenario.metadata } : {})
-    };
-
-    await this.options.runtime.trace.record(
-      traceEvent(simulationTraceId, simulationRunId, "simulation.finished", {
-        scenarioId: scenario.id,
+      const { score, passedTurns, failedTurns, passed } = aggregateTurns(turnResults);
+      const result: SimulationResult = {
+        id: scenario.id,
+        ...(scenario.name !== undefined ? { name: scenario.name } : {}),
         passed,
         score,
+        sessionId,
         passedTurns,
-        failedTurns
-      })
-    );
+        failedTurns,
+        turnResults,
+        ...(scenario.metadata !== undefined ? { metadata: scenario.metadata } : {})
+      };
 
-    return result;
+      await this.options.runtime.trace.record(
+        traceEvent(simulationTraceId, simulationRunId, "simulation.finished", {
+          scenarioId: scenario.id,
+          passed,
+          score,
+          passedTurns,
+          failedTurns
+        })
+      );
+
+      return result;
+    } catch (error) {
+      await this.recordError(simulationTraceId, simulationRunId, scenario.id, error);
+      throw error;
+    }
   }
 
   private async runUserScenario(input: UserSimulationScenario): Promise<SimulationResult> {
@@ -193,70 +198,85 @@ export class SimulationRunner {
       scenarioId: scenario.id, agentId: this.options.agent.id, sessionId,
       simulatedUser: true, maxTurns: scenario.maxTurns
     }));
-    // By default simulated turns send only the current user message, so guarded text does not reach a later request;
-    // with transcript: "replay" the shared conversation executor carries the agent's own earlier messages.
-    const plainTurn = scenario.transcript === "replay" ? createConversationTurnExecutor(this.options) : (input: RunInput) => this.options.runtime.run(this.options.agent, input,
-      explicitNoToolsRunOptions(this.options.runtime, this.options.agent));
-    for (let index = 0; index < scenario.maxTurns; index += 1) {
-      const turn: SimulationTurn = { id: `user-${index + 1}`, input: message };
-      let agentFailed = false;
-      let result: SimulationTurnResult;
-      try {
-        result = await this.runTurn(scenario, turn, sessionId, index, plainTurn, () => { agentFailed = true; });
-      } catch (error) {
-        // All runtime.run rejections (including its trace sink) are agent errors.
-        // Simulation-level judge/trace failures outside runtime.run still propagate.
-        if (!agentFailed) throw error;
-        stopReason = "agentError";
-        break;
+    try {
+      // By default simulated turns send only the current user message, so guarded text does not reach a later request;
+      // with transcript: "replay" the shared conversation executor carries the agent's own earlier messages.
+      const plainTurn = scenario.transcript === "replay" ? createConversationTurnExecutor(this.options) : (input: RunInput) => this.options.runtime.run(this.options.agent, input,
+        explicitNoToolsRunOptions(this.options.runtime, this.options.agent));
+      for (let index = 0; index < scenario.maxTurns; index += 1) {
+        const turn: SimulationTurn = { id: `user-${index + 1}`, input: message };
+        let agentFailed = false;
+        let result: SimulationTurnResult;
+        try {
+          result = await this.runTurn(scenario, turn, sessionId, index, plainTurn, () => { agentFailed = true; });
+        } catch (error) {
+          // All runtime.run rejections (including its trace sink) are agent errors.
+          // Simulation-level judge/trace failures outside runtime.run still propagate.
+          if (!agentFailed) throw error;
+          stopReason = "agentError";
+          break;
+        }
+        turnResults.push(result);
+        const answer = visibleText(result.output.content);
+        transcript.push({ role: "user", content: message }, { role: "assistant", content: answer });
+        if (index + 1 === scenario.maxTurns) break;
+        const reply = await provider.generate({
+          agent: userAgent,
+          messages: [
+            { role: "system", content: instructions },
+            { role: "user", content: `Visible conversation (oldest first):\n${JSON.stringify(transcript)}` }
+          ],
+          tools: [], toolChoice: "none", modalities: ["text"]
+        });
+        if (Object.hasOwn(reply, "decline") && ownField(reply, "decline") !== undefined) {
+          throw new Error("Simulated user model declined generation.");
+        }
+        const content = Object.hasOwn(reply, "content") ? ownField(reply, "content") : undefined;
+        if (typeof content === "string") {
+          message = content;
+        } else if (Array.isArray(content)) {
+          message = content.map((part) => {
+            const text = isObject(part) && Object.hasOwn(part, "text") ? ownField(part, "text") : undefined;
+            if (!isObject(part) || !Object.hasOwn(part, "type") || ownField(part, "type") !== "text"
+              || typeof text !== "string") {
+              throw new Error("Simulated user model must return text only.");
+            }
+            return text;
+          }).join("\n");
+        } else {
+          throw new Error("Simulated user model must return text only.");
+        }
+        if (!message.trim()) throw new Error("Simulated user model must return non-empty text.");
+        assertUserMessageLength(message);
+        if (message.trim() === "</finished>") {
+          stopReason = "finished";
+          break;
+        }
       }
-      turnResults.push(result);
-      const answer = visibleText(result.output.content);
-      transcript.push({ role: "user", content: message }, { role: "assistant", content: answer });
-      if (index + 1 === scenario.maxTurns) break;
-      const reply = await provider.generate({
-        agent: userAgent,
-        messages: [
-          { role: "system", content: instructions },
-          { role: "user", content: `Visible conversation (oldest first):\n${JSON.stringify(transcript)}` }
-        ],
-        tools: [], toolChoice: "none", modalities: ["text"]
-      });
-      if (Object.hasOwn(reply, "decline") && ownField(reply, "decline") !== undefined) {
-        throw new Error("Simulated user model declined generation.");
-      }
-      const content = Object.hasOwn(reply, "content") ? ownField(reply, "content") : undefined;
-      if (typeof content === "string") {
-        message = content;
-      } else if (Array.isArray(content)) {
-        message = content.map((part) => {
-          const text = isObject(part) && Object.hasOwn(part, "text") ? ownField(part, "text") : undefined;
-          if (!isObject(part) || !Object.hasOwn(part, "type") || ownField(part, "type") !== "text"
-            || typeof text !== "string") {
-            throw new Error("Simulated user model must return text only.");
-          }
-          return text;
-        }).join("\n");
-      } else {
-        throw new Error("Simulated user model must return text only.");
-      }
-      if (!message.trim()) throw new Error("Simulated user model must return non-empty text.");
-      assertUserMessageLength(message);
-      if (message.trim() === "</finished>") {
-        stopReason = "finished";
-        break;
-      }
+      const aggregate = aggregateTurns(turnResults, stopReason === "agentError" ? 1 : 0);
+      const result: SimulationResult = {
+        id: scenario.id, ...(scenario.name !== undefined ? { name: scenario.name } : {}),
+        ...aggregate, sessionId, turnResults,
+        metadata: { ...scenario.metadata, simulatedUser: true, stopReason }
+      };
+      await this.options.runtime.trace.record(traceEvent(simulationTraceId, simulationRunId, "simulation.finished", {
+        scenarioId: scenario.id, ...aggregate, simulatedUser: true, stopReason
+      }));
+      return result;
+    } catch (error) {
+      await this.recordError(simulationTraceId, simulationRunId, scenario.id, error);
+      throw error;
     }
-    const aggregate = aggregateTurns(turnResults, stopReason === "agentError" ? 1 : 0);
-    const result: SimulationResult = {
-      id: scenario.id, ...(scenario.name !== undefined ? { name: scenario.name } : {}),
-      ...aggregate, sessionId, turnResults,
-      metadata: { ...scenario.metadata, simulatedUser: true, stopReason }
-    };
-    await this.options.runtime.trace.record(traceEvent(simulationTraceId, simulationRunId, "simulation.finished", {
-      scenarioId: scenario.id, ...aggregate, simulatedUser: true, stopReason
-    }));
-    return result;
+  }
+
+  /** Ends a simulation that threw, so its trace does not stay open. The error thrown stays the first one. */
+  private async recordError(traceId: string, runId: string, scenarioId: string, error: unknown): Promise<void> {
+    try {
+      const text = maskedEventErrorText(error instanceof Error ? error.message : String(error));
+      await this.options.runtime.trace.record(traceEvent(traceId, runId, "simulation.finished", { scenarioId, passed: false, error: text }));
+    } catch {
+      // A sink that fails here must not hide why the simulation failed.
+    }
   }
 
   private async runTurn(

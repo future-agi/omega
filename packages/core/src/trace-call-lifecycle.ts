@@ -192,8 +192,9 @@ function societyPhase(event: TraceEvent, boundary: "started" | "finished"): bool
 /** How `event` leaves its run: ended with a span status, `paused`, or `undefined` while the run goes on. */
 function otherRunEnd(event: TraceEvent): "OK" | "ERROR" | "UNSET" | "paused" | undefined {
   switch (event.kind) {
+    // A simulation that threw ends with its error: it has no result.
+    case "simulation.finished": return own(event, "error") === undefined ? "OK" : "ERROR";
     case "workflow.finished":
-    case "simulation.finished":
     case "optimization.finished":
     case "optimization.generate.finished":
     case "run.finished": return "OK";

@@ -12,6 +12,7 @@ import { OtelEgressSink, resolveOtelEgressFromEnv } from "./otel-egress.js";
 import { toOtelSpans, type OtlpSpan } from "./otel-export.js";
 import { OmegaRuntime } from "./runtime.js";
 import { ProviderRegistry } from "./models.js";
+import { SimulationRunner } from "./simulation.js";
 import { defineTool, ToolRegistry } from "./tools.js";
 import { functionModel } from "./testing/scripted-model.js";
 import { DurableRunController, InMemoryDurableRunStore } from "./runs.js";
@@ -424,7 +425,10 @@ describe("the error text of a failed run", () => {
   const SECRET = MASKABLE.split(" ")[1]!;
 
   /** Runs `kind` with failures that quote a tool's output or the prompt, and returns what left the process. */
-  async function failing(kind: "tool" | "long" | "provider" | "durable", capture: boolean) {
+  async function failing(
+    kind: "tool" | "long" | "provider" | "durable" | "simulation",
+    capture: boolean,
+  ) {
     const { sink, bodies, stored, flush, close } = collector(capture);
     const recorded: TraceEvent[] = [];
     const trace: TraceSink = {
@@ -471,6 +475,11 @@ describe("the error text of a failed run", () => {
         trace,
       });
       await runs.start(writer, { input: QUOTED }).catch(() => undefined);
+    } else if (kind === "simulation") {
+      const turns = [{ id: "t", input: QUOTED }];
+      await expect(
+        new SimulationRunner({ runtime, agent: writer }).runScenario({ id: "refund", turns }),
+      ).rejects.toThrow(QUOTED);
     } else {
       const only = kind === "provider" ? agentStep("a") : step("a", kind);
       const run = await new AgentWorkflowRunner({ runtime, agents: [writer] }).run(
@@ -481,14 +490,19 @@ describe("the error text of a failed run", () => {
     }
     await flush();
     close();
-    const name = kind === "durable" ? "durable_run writer" : "invoke_workflow report";
+    const name =
+      kind === "durable"
+        ? "durable_run writer"
+        : kind === "simulation"
+          ? "simulation refund"
+          : "invoke_workflow report";
     const tops = (["otlp", "futureAgi"] as const).map(
       (to) => stored(to).find((span) => span.name === name)!.status,
     );
     return { recorded, bodies: [...bodies.otlp, ...bodies.futureAgi], tops };
   }
 
-  it.each(["tool", "long", "provider", "durable"] as const)(
+  it.each(["tool", "long", "provider", "durable", "simulation"] as const)(
     "stays in the process unless content is captured (%s)",
     async (kind) => {
       const { recorded, bodies, tops } = await failing(kind, false);
@@ -511,6 +525,7 @@ describe("the error text of a failed run", () => {
     ["long", QUOTED],
     ["provider", `400 invalid request: "${QUOTED}"`],
     ["durable", `400 invalid request: "${QUOTED}"`],
+    ["simulation", `400 invalid request: "${QUOTED}"`],
   ] as const)("is sent redacted and cut when content is captured (%s)", async (kind, text) => {
     const { bodies, tops } = await failing(kind, true);
     for (const { code, message } of tops) {
@@ -901,6 +916,15 @@ describe("the other runs that have no run.started", () => {
           .sort(),
       );
     }
+  });
+
+  it("a simulation that throws ends its top span with an error", () => {
+    const run = events(["simulation.started"], ["simulation.finished", { error: "" }]);
+    expect(toOpenTelemetryGenAISpans(run)[0]).toMatchObject({
+      name: "simulation unknown",
+      status: { code: "ERROR", message: "run failed" },
+    });
+    expect(futureAgiOpenSpanStarts(run)).toEqual([]);
   });
 
   it("a durable run in its queue sends no top span that could replace its worker's", () => {
