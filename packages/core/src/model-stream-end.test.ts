@@ -758,6 +758,53 @@ describe("a finish reason alone does not cut an answer that goes on", { timeout:
     expect(ms).toBeLessThan(1_200);
   });
 
+  it.each([completions, sapCore, vertex].map((wire) => [wire.name, wire] as const))(
+    "%s: the 30 seconds count from the last event, not from the start of the answer",
+    async (_name, wire) => {
+      const { response } = await readOnClock(wire, [
+        wire.text,
+        25_000,
+        wire.endNoUsage,
+        20_000,
+        wire.lateUsage,
+        HOLD,
+      ]);
+      expect(response.usage).toMatchObject({ inputTokens: 100, cacheReadInputTokens: 40 });
+    },
+  );
+
+  it.each([
+    [
+      "Chat Completions, a finish reason on every piece",
+      completions,
+      sse(delta({ content: "One, " }, "stop")),
+      sse(delta({ content: "two." }, "stop")),
+    ] as const,
+    [
+      "Chat Completions, a piece after the usage",
+      completions,
+      sse(delta({ content: "One, " })) + sse(delta({}, "stop")) + sse(usageAlone),
+      sse(delta({ content: "two." })),
+    ] as const,
+    [
+      "Chat Completions, a piece after the finish reason",
+      completions,
+      sse(delta({}, "stop")) + sse(delta({ content: "One, " })),
+      sse(delta({ content: "two." })),
+    ] as const,
+    [
+      "native Gemini, a finish reason on every piece",
+      vertex,
+      gemini([{ text: "One, " }], stop) + gemini([{ text: "" }, { text: "" }], stop),
+      gemini([{ text: "two." }], stop),
+    ] as const,
+  ])("%s: silence of any length is waited for", async (_name, wire, first, late) => {
+    const more =
+      wire === vertex ? gemini([{ text: "and " }], stop) : sse(delta({ content: "and " }));
+    const { response } = await readOnClock(wire, [first, more, 90_000, late]);
+    expect(response.content).toBe("One, and two.");
+  });
+
   it("Chat Completions: empty fields after the end are not more of the answer", async () => {
     const { ms } = await readOnClock(completions, [
       completions.text,
