@@ -205,7 +205,7 @@ import {
   type LocalServerVendor,
 } from "../../connect/local-server-probe.js";
 import { persistOnboardingProviderChoice } from "../onboarding-persistence.js";
-import { importAgentsScanText, importedProviderKeysNote, reuseExistingLogin, storeProviderApiKey } from "../auth-actions.js";
+import { apiKeyRefusalNotice, importAgentsScanText, importedProviderKeysNote, reuseExistingLogin, savedKeyNotInUseLine, storeProviderApiKey } from "../auth-actions.js";
 import { emptyTurnOutcomes } from "../turn-outcomes.js";
 import { isAuthError } from "../auth-error-hint.js";
 import { readAzureCliCredential } from "../../connect/azure-cli.js";
@@ -3225,7 +3225,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   };
   // Every completed live provider binding change advances this revision. Automatic failover uses
   // it as an ownership token so an older turn can never roll back a newer manual/onboarding route.
-  let providerBindingRevision = 0;
+  let providerBindingRevision = 0; let rebindBeforeReady: { readonly rebind: TuiResolvedProviderRebind; readonly authRoute: TuiOpenAiAuthRoute } | undefined; // a provider chosen while the session was still starting: bound again once it is up
   // Benchmark route-witness state (witness v2): the ordered history of routes that served a
   // dispatch, plus the failover-attested route keys. The witness writer consumes one attestation
   // per appended history entry; any other route change at the dispatch boundary still throws.
@@ -5642,7 +5642,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         registerProvider: registerLiveProvider,
         registerAgent: registerLiveAgent,
       });
-      const wasKeyless = keylessFallback;
+      const wasKeyless = keylessFallback; rebindBeforeReady = undefined;
       keylessFallback = false; // a real provider is bound now — the HUD stops saying "no model"
       activeBackend = rebind.vendor;
       activeProvider = rebind.vendor;
@@ -5652,7 +5652,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       sendHeldKeylessTasks(wasKeyless);
       return applied.liveRebound;
     }
-    const wasKeyless = keylessFallback;
+    const wasKeyless = keylessFallback; rebindBeforeReady = { rebind, authRoute: openAiAuthRoute };
     model = effortRebind.model;
     activeProviderId = effortRebind.providerId;
     liveProvider = effortRebind.provider;
@@ -8898,7 +8898,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             });
           }
         }
-        h.onStatus({ busy: false, statusLabel: "ready", sessionReady: true, autoModel: autoModelMode, model, requestedModel, providerId: activeProviderId, vendor: activeProvider, keylessFallback, mode: modeFn(), inputTokens: sessionInputTokens, outputTokens: sessionOutputTokens, ...effortStatusFn(), statusline: statuslineFn(), workflowReceipt: lastWorkflowReceipt, ...contextHudFields() });
+        if (rebindBeforeReady !== undefined) { applyLiveProviderRebind(rebindBeforeReady.rebind, rebindBeforeReady.authRoute); committedLiveProvider = liveProvider; } h.onStatus({ busy: false, statusLabel: "ready", sessionReady: true, autoModel: autoModelMode, model, requestedModel, providerId: activeProviderId, vendor: activeProvider, keylessFallback, mode: modeFn(), inputTokens: sessionInputTokens, outputTokens: sessionOutputTokens, ...effortStatusFn(), statusline: statuslineFn(), workflowReceipt: lastWorkflowReceipt, ...contextHudFields() });
         // X-8 — paint what was resumed, so a resumed session does not look like an empty one. Bounded:
         // a long session's full replay would push the composer off a scrollback and bury the very thing
         // the operator came back for, so the tail is shown and the rest is named, not silently dropped.
@@ -13326,10 +13326,12 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     },
 
     async loginApiKey(vendor: string, key: string) {
+      const refused = await apiKeyRefusalNotice(vendor, key, { env: options.io.env ?? process.env, ...(options.io.fetch !== undefined ? { fetch: options.io.fetch } : {}) });
+      if (refused !== undefined) return { ok: false, vendor, notice: refused, keyRefused: true as const };
       const store = new OmegaConnectStore({ env: options.io.env ?? process.env });
       const out = await storeProviderApiKey({ setCredential: (c) => store.setCredential(c), storedCredential: async (v) => (await store.load()).credentials[v] }, vendor, key);
-      if (out.ok) { handlers?.onModelOptions(modelOptions()); }
-      return out;
+      if (out.ok) { await dropRefusedEnvKeys(options.io.env ?? process.env); handlers?.onModelOptions(modelOptions()); } const notInUse = out.ok ? await savedKeyNotInUseLine(vendor, key, options.io.env ?? process.env, store.dir) : undefined;
+      return notInUse === undefined ? out : { ...out, notInUse };
     },
 
     // Phase IMPORT.2 — copy provider API keys from another agent CLI's `.env` into Omega's governed connect store
@@ -14546,4 +14548,4 @@ import {
   formatFailoverSkippedReceipt,
   type FailoverFailureReason,
 } from "../durable-turn.js";
-import { DEMO_ANSWER_LINE, rememberChatVendor, storedChatChoiceLine, type StoredChatChoice } from "../unnamed-model.js";
+import { DEMO_ANSWER_LINE, dropRefusedEnvKeys, rememberChatVendor, storedChatChoiceLine, type StoredChatChoice } from "../unnamed-model.js";

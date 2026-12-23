@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import os from "node:os";
@@ -139,6 +139,18 @@ describe("a keyless local model server in the TUI (FR-02)", () => {
     controller.stop();
   }, 30_000);
 
+  it("a provider chosen before the session is up answers the first message", async () => {
+    const { controller } = controllerFor(origin);
+    const c = collector();
+    // Bound with no runtime to bind to yet (liveRebound false): the start that follows must not put the echo back.
+    expect(await controller.switchModel?.("ollama")).toMatchObject({ ok: true, model: "stub-model:latest", liveRebound: false });
+    await controller.start(c.handlers);
+    controller.submit("hello there");
+    await vi.waitFor(() => expect([...c.deltas, ...c.messages.map((m) => m.text)].join("\n")).toContain("Hello from the local stand-in."), { timeout: 15_000 });
+    expect(seen).toContain("model=stub-model:latest");
+    controller.stop();
+  }, 30_000);
+
   it("a model the server does not have is refused with the installed list", async () => {
     const { controller } = controllerFor(origin);
     expect(await controller.switchModel?.("ollama", "llama3.3")).toEqual({
@@ -176,6 +188,20 @@ describe("a keyless local model server in the TUI (FR-02)", () => {
     const { controller, workspaceRoot } = controllerFor(origin);
     expect(await controller.completeOnboarding?.("ollama")).toMatchObject({ ok: true, backend: "ollama", model: "stub-model:latest" });
     expect(pickChatConfig(readJsonFileSafely(projectChatConfigPath(workspaceRoot)))).toMatchObject({ backend: "ollama", model: "stub-model:latest" });
+  });
+
+  it("a pasted key the provider refuses is not saved; one that is saved names the variable used before it", async () => {
+    const workspaceRoot = mkdtempSync(path.join(os.tmpdir(), "omega-pasted-key-"));
+    roots.push(workspaceRoot);
+    let status = 401;
+    const env = { OMEGA_HOME: path.join(workspaceRoot, ".home"), GROQ_API_KEY: "test-old-value", OMEGA_MODELS_DEV_REFRESH: "0", OMEGA_NO_UPDATE_CHECK: "1" } as NodeJS.ProcessEnv;
+    const controller = createLiveTuiController({ args: ["--no-society-auto"], workspaceRoot, io: { env, fetch: (async () => new Response("{}", { status })) as typeof fetch } });
+    expect(await controller.loginApiKey?.("groq", "test-new-value")).toMatchObject({ ok: false, keyRefused: true });
+    expect(existsSync(path.join(workspaceRoot, ".home", "connect.json"))).toBe(false);
+    status = 200;
+    expect(await controller.loginApiKey?.("groq", "test-new-value")).toMatchObject({ ok: true, notInUse: expect.stringContaining("GROQ_API_KEY in the environment is used first") });
+    delete env.GROQ_API_KEY;
+    expect(await controller.loginApiKey?.("groq", "test-new-value")).toEqual({ ok: true, vendor: "groq" });
   });
 
   it("a cloud vendor with no key is still refused (the App asks for its key first)", async () => {

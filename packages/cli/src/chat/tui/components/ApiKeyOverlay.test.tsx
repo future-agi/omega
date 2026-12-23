@@ -40,6 +40,11 @@ describe("apiKeyOverlayAction (pure reducer)", () => {
     expect(apiKeyOverlayAction("sk-ant-abc123\n", {})).toEqual({ kind: "append", ch: "sk-ant-abc123" });
     expect(apiKeyOverlayAction("sk-ant-abc123\r\n", {})).toEqual({ kind: "append", ch: "sk-ant-abc123" });
   });
+  it("drops the spaces copied around a key instead of rejecting the whole paste", () => {
+    expect(apiKeyOverlayAction(" sk-ant-abc123 ", {})).toEqual({ kind: "append", ch: "sk-ant-abc123" });
+    expect(apiKeyOverlayAction(" sk-ant-abc123 \n", {})).toEqual({ kind: "append", ch: "sk-ant-abc123" });
+    expect(apiKeyOverlayAction(" ", {})).toEqual({ kind: "noop" });
+  });
   it("digits 1-9 are always typed into the key, never hijacked as vendor quick-picks (BUG-005)", () => {
     expect(apiKeyOverlayAction("1", {}, true)).toEqual({ kind: "append", ch: "1" });
     expect(apiKeyOverlayAction("2", {}, true)).toEqual({ kind: "append", ch: "2" });
@@ -65,6 +70,32 @@ describe("ApiKeyOverlay (render + masking)", () => {
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("•"));
     stdin.write("\r");
     await vi.waitFor(() => expect(onSubmit).toHaveBeenCalledWith("anthropic", "sk-ant-abc123"));
+  });
+
+  it("a key whose prefix belongs to one provider is saved for that provider, not for the first row", async () => {
+    const onSubmit = vi.fn();
+    const { stdin, lastFrame } = render(<ApiKeyOverlay theme={defaultTuiTheme} onSubmit={onSubmit} />);
+    stdin.write("gsk_test");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("▸  Groq"));
+    stdin.write("\r");
+    await vi.waitFor(() => expect(onSubmit).toHaveBeenCalledWith("groq", "gsk_test"));
+  });
+
+  it("keeps the provider the user picked, whatever the key looks like", async () => {
+    const onSubmit = vi.fn();
+    const { stdin, lastFrame } = render(<ApiKeyOverlay theme={defaultTuiTheme} onSubmit={onSubmit} />);
+    stdin.write("\x1b[B");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("▸  OpenAI"));
+    stdin.write("gsk_test");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("•"));
+    stdin.write("\r");
+    await vi.waitFor(() => expect(onSubmit).toHaveBeenCalledWith("openai", "gsk_test"));
+  });
+
+  it("starts on the provider whose key was refused", () => {
+    const frame = render(<ApiKeyOverlay theme={defaultTuiTheme} startVendor="mistral" onSubmit={() => {}} />).lastFrame() ?? "";
+    expect(frame).toContain("▸  Mistral");
+    expect(frame).toContain("enter an API key");
   });
 
   it("Ctrl-C closes the overlay (it is never typed into the key)", async () => {

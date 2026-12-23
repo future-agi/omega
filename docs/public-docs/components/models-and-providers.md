@@ -1183,7 +1183,7 @@ google  Google (Gemini)
 … (3 more lines)
 ```
 
-- `omega provider add <provider> --key-stdin` reads the key from standard input. `--key <value>` also works but prints a warning, because the key shows in the process list and in shell history. `--endpoint`, `--label` and `--default` are optional.
+- `omega provider add <provider>` asks for the key at a terminal; `--key-stdin` reads it from standard input. `--key <value>` warns, because the key shows in the process list and shell history. `--endpoint`, `--label` and `--default` are optional.
 - `omega provider check <provider>/<model>` says which credential a reference would use: `account`, `env` (the vendor's variable), `key-file` or `keyless`. [`--live`](../help/troubleshooting/diagnostics.md#omega-provider-check-shows-which-key-a-model-would-use) checks the key with the vendor. It exits 1 with `no_credential` when there is none.
 - `omega provider capabilities <provider>/<model>` lists what the route is known to support and where each answer comes from. `omega provider catalog [<provider>]` lists every provider, endpoint and model the CLI can route to.
 - `omega provider default <provider> <account>` sets the account a provider uses, and `omega provider remove <account>` deletes one.

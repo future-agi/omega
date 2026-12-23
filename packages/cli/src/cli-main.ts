@@ -1329,7 +1329,7 @@ export async function main(args = process.argv.slice(2)): Promise<void> {
   if (command === "providers" || command === "provider") {
     ({ providersCommand } = await import("./providers/providers-command.js")); process.exitCode = await providersCommand(args.slice(1), {
       stdout: process.stdout,
-      stderr: process.stderr
+      stderr: process.stderr, isTty: interactive
     });
     return;
   }

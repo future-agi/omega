@@ -168,8 +168,8 @@ export function vendorApiKeyCheckEndpoint(vendor: ConnectVendor): { readonly url
     return { url: LIVE_CHECK_MODELS_URLS.openai, authHeader: "bearer" };
   }
   const profile = VENDOR_PROFILES[vendor];
-  if (profile === undefined || profile.keyless === true || profile.baseUrl === undefined) {
-    return undefined;
+  if (profile === undefined || profile.keyless === true || profile.baseUrl === undefined || vendor === "gitlab") {
+    return undefined; // GitLab: this address takes only a token exchanged at gitlab.com and would refuse a valid personal one
   }
   return { url: `${normalizeOpenAIBaseUrl(profile.baseUrl)}/models`, authHeader: "bearer" };
 }
@@ -237,6 +237,9 @@ export async function verifyVendorApiKey(
   }
   if (response.status >= 200 && response.status < 300) {
     await response.body?.cancel().catch(() => undefined);
+    if (PUBLIC_MODEL_LIST_VENDORS.has(vendor)) {
+      return { status: "unsupported", reason: `${vendor} shows its model list without a key, so this check cannot tell whether the key is right` };
+    }
     return { status: "verified", httpStatus: response.status, url: endpoint.url };
   }
   const reply = withoutKey(await replyText(response), key);
@@ -256,3 +259,8 @@ export async function verifyVendorApiKey(
     url: endpoint.url
   };
 }
+
+/** Vendors whose `/models` answers 200 to a request without any key: there a 2xx says nothing about the key. */
+const PUBLIC_MODEL_LIST_VENDORS: ReadonlySet<ConnectVendor> = new Set<ConnectVendor>([
+  "ai21", "aimlapi", "deepinfra", "featherless", "huggingface", "nvidia", "opencode", "poe", "sambanova", "sarvam"
+]);

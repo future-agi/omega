@@ -40,11 +40,28 @@ export interface ProvidersCommandIo {
   readonly cacheDir?: string;
   /** Injected for tests; defaults to reading stdin to EOF. */
   readonly readStdin?: () => Promise<string>;
+  /** A person sits at the terminal: `add` without a key asks for it with hidden input. Otherwise it never waits. */
+  readonly isTty?: boolean;
+  /** Injected for tests; defaults to the hidden prompt of `omega login`. */
+  readonly prompt?: (question: string) => Promise<string | number>;
 }
 
 function valueAfter(args: readonly string[], flag: string): string | undefined {
   const index = args.indexOf(flag);
   return index >= 0 ? args[index + 1] : undefined;
+}
+
+/** The hidden prompt of `omega login`; the exit code when the person presses Ctrl-C (130) or closes the input (1). */
+async function askHidden(question: string): Promise<string | number> {
+  const { readLine, closeInteractivePrompt, PromptInterruptedError } = await import("../auth-command.js");
+  try {
+    return await readLine(question, { masked: true });
+  } catch (error) {
+    if (error instanceof PromptInterruptedError) return error.signal === "SIGINT" ? 130 : 1;
+    throw error;
+  } finally {
+    closeInteractivePrompt();
+  }
 }
 
 async function readAllStdin(): Promise<string> {
@@ -294,6 +311,19 @@ async function addAccount(input: {
           "processes and recorded in shell history. Prefer --key-stdin."
       );
       raw = inline.trim();
+    } else if (input.io.isTty === true) {
+      const answer = await (input.io.prompt ?? askHidden)(`Paste your ${provider.id} API key (input hidden): `);
+      if (typeof answer === "number") {
+        input.warn("Cancelled; nothing stored.");
+        return answer;
+      }
+      raw = answer.trim();
+      const vendor = CONNECT_VENDORS.find((id) => id === provider.id);
+      const refusal = vendor !== undefined && endpointId === undefined ? await apiKeyRefusalNotice(vendor, raw, { env: input.io.env ?? process.env }) : undefined;
+      if (refusal !== undefined) {
+        input.warn(refusal);
+        return 1;
+      }
     }
     if (raw === undefined || raw.length === 0) {
       input.warn("No key supplied. Pipe it in: printf %s \"$KEY\" | omega provider add <provider> --key-stdin");
@@ -530,6 +560,7 @@ async function check(input: {
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { maskEchoedSpan } from "../environment-variable-name.js";
 import { customProvidersListJson, customProvidersListLines, isProvidersRegistryInvocation, providersRegistryCommand } from "../models-registry-command.js";
+import { apiKeyRefusalNotice } from "../chat/auth-actions.js";
 
 /** `omega providers add --openai-compatible …`, `discover <id>` and `remove <custom id>`: the model registry overlay's providers. */
 async function customProviderCommand(args: readonly string[], io: ProvidersCommandIo): Promise<number | undefined> {

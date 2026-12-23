@@ -515,8 +515,8 @@ export interface ChatTuiController {
    * paste (F-L04-03: Omega has no Claude plan sign-in). Returns the page's address.
    */
   openAnthropicConsole?(): Promise<{ readonly url: string }>;
-  /** Phase AUTH — persist a pasted API key for a vendor; refreshes the model list. A `notice` is shown as it is. */
-  loginApiKey?(vendor: string, key: string): Promise<{ ok: boolean; vendor?: string; reason?: string; notice?: string }>;
+  /** Phase AUTH — persist a pasted API key for a vendor; refreshes the model list. A `notice` is shown as it is; with `keyRefused` the field opens again. `notInUse` says which key is used before the saved one. */
+  loginApiKey?(vendor: string, key: string): Promise<{ ok: boolean; vendor?: string; reason?: string; notice?: string; keyRefused?: true; notInUse?: string }>;
   /**
    * Phase AUTH — browser OAuth login for a vendor (opens the system browser); refreshes the model list.
    * `hooks.confirmTerms` asks the subscription terms on the TUI's card and `hooks.onProceed` fires once they
