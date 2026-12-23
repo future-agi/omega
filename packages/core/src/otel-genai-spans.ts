@@ -751,7 +751,7 @@ function otherRunRootSpan(runId: string, runEvents: readonly TraceEvent[], keep:
 
 /** Root span ids by the id an exporter sends: a workflow step's run records that one as its `traceParent`. */
 function rootsByWireId(roots: readonly OTelGenAISpan[]): ReadonlyMap<string, string> {
-  return new Map(roots.length < 2 ? [] : roots.map((root) => [toOtlpWireId(root.spanId, 16), root.spanId]));
+  return new Map(roots.length < 2 ? [] : roots.map((root) => [otlpWireId(root.spanId, 16), root.spanId]));
 }
 
-import { toOtlpWireId } from "./otel-egress.js";
+import { otlpWireId } from "./otlp-wire-id.js";

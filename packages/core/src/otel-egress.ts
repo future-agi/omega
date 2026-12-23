@@ -34,7 +34,7 @@
  * and the POST with its retry policy are in `otel-egress-delivery.ts`.
  */
 
-import { createHash } from "node:crypto"; import { omegaVersion } from "./omega-version.js";
+import { omegaVersion } from "./omega-version.js";
 import { DEFAULT_OTEL_SERVICE_NAME, OTEL_SPAN_ATTRIBUTE_ALLOWLIST, withoutSessionAliases } from "./otel-attribute-allowlist.js";
 import {
   DEFAULT_RETRY_POLICY,
@@ -370,10 +370,10 @@ function hasOpenRun(events: readonly TraceEvent[]): boolean {
  * @returns The lowercase hex OTLP id, never all zeros. The same input always gives the same id.
  */
 export function toOtlpWireId(value: string, hexChars: 16 | 32): string {
-  if (value.length === hexChars && /^[0-9a-f]+$/.test(value) && !/^0+$/.test(value)) return value;
-  const digest = createHash("sha256").update(value).digest("hex").slice(0, hexChars);
-  // An all-zero id is invalid in OTLP and means "absent". Astronomically unlikely, cheap to exclude.
-  return /^0+$/.test(digest) ? digest.slice(0, hexChars - 1) + "1" : digest;
+  // A valid id passes through. Any other is hashed with SHA-256 and cut to length; a digest of zeros only, which OTLP
+  // reads as "absent", gets a 1 at its end.
+  // `otlp-wire-id.ts` holds the code: the span mapping needs it too, and this file imports that mapping.
+  return otlpWireId(value, hexChars);
 }
 
 /**
@@ -1145,3 +1145,4 @@ function digitsPositiveInt(raw: string | undefined, fallback: number): number {
 }
 
 import { sendPiece, type PieceBuffer } from "./otel-egress-pieces.js";
+import { otlpWireId } from "./otlp-wire-id.js";
