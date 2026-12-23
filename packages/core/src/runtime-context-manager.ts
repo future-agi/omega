@@ -85,7 +85,7 @@ import { isUserTurn } from "./context-dropped-digest.js";
 import { replayedReasoningChars } from "./chat-completions-reasoning.js";
 import type { ContextAdmissionGate } from "./context-admission.js";
 import { modelContextWindow, type ModelContextWindow } from "./model-context-window.js";
-import type { Message, ModelProvider, OmegaContextRotSignal } from "./types.js";
+import type { Message, ModelProvider, OmegaContextRotSignal } from "./types.js"; import { isStandingContextMessage, turnContextLeftOut, withStandingContext } from "./prompt-cache.js";
 
 export {
   DEFAULT_CONTEXT_WINDOW_TOKENS,
@@ -1000,17 +1000,17 @@ export class RuntimeContextManager {
       const ports = engaged ? this.options.ports : undefined;
       const leading = partitionLeadingContext(input.messages, input.anchor);
       const controlTokens = estimateTranscriptTokens(leading.controls);
-      // The admit budget bounds what the working set may occupy of the model's real
-      // window: the instructions + tool schemas + goal block already claim
-      // `totalOverheadTokens` of it. Leading controls are pinned outside the working set,
-      // so reserve their transcript cost too (floored at 25% of the window so pathological
-      // fixed overhead can never starve the transcript entirely).
+      const standing = leading.body.filter(isStandingContextMessage);
+      const standingTokens = estimateTranscriptTokens(standing);
+      // The admit budget bounds the working set to what the model's real window leaves: after the instructions, tool
+      // schemas and goal block (`totalOverheadTokens`), the leading controls and the standing context (a chat's pinned
+      // files), which always go whole. Floored at 25% of the window, so fixed overhead never starves the transcript.
       const admitWindow = Math.max(
-        windowTokens - totalOverheadTokens - controlTokens,
+        windowTokens - totalOverheadTokens - controlTokens - standingTokens,
         Math.floor(windowTokens * 0.25)
       );
-      const maxTokens = viewBudget(Math.floor(admitWindow * this.admitTokenFraction), leading.body);
-      const body = leading.body;
+      const body = standing.length > 0 ? leading.body.filter((m) => !standing.includes(m)) : leading.body;
+      const maxTokens = viewBudget(Math.floor(admitWindow * this.admitTokenFraction), body);
 
       // SUMMARY SURVIVAL (pinned PROGRESS SUMMARY): the injected summary is a `user` message
       // sitting at the FRONT of the body — i.e. the OLDEST non-anchor candidate, the exact one
@@ -1061,10 +1061,10 @@ export class RuntimeContextManager {
       // required"). If aggressive compaction OR a reseed left no conversational message, restore
       // one: the most recent user/assistant turn from the input, else a goal-restatement user msg.
       // This makes assemble() unconditionally safe to send, independent of upstream state.
-      const turnMessages = ensureConversational(repairToolPairing(withPins), input);
+      const leftOut = standing.length > 0 ? turnContextLeftOut(body, withPins) : []; const turnMessages = ensureConversational(repairToolPairing(withStandingContext(withPins, [...standing, ...leftOut])), input);
       return {
         turnMessages,
-        estTokens: assembled.estTokens + controlTokens + estimateTranscriptTokens(pinned) + (digest !== undefined ? estimateTranscriptTokens([digest]) : 0),
+        estTokens: assembled.estTokens + controlTokens + standingTokens + estimateTranscriptTokens([...pinned, ...leftOut, ...(digest !== undefined ? [digest] : [])]),
         evictedCount: assembled.evicted.length + (unbounded.length - recent.length),
         recalled: assembled.recalled,
         engaged,

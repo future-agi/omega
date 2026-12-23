@@ -387,7 +387,7 @@ function textOf(content: Message["content"]): string {
 
 /** The first line of a message that holds any text, trimmed; "(no text)" when it holds none. */
 function firstTextLine(content: Message["content"]): string {
-  return textOf(content).split("\n").map((line) => line.trim()).find((line) => line.length > 0) ?? "(no text)";
+  return textOf(content).replace(/^<recalled-memory>\n[\s\S]*?\n<\/recalled-memory>/u, "").split("\n").map((line) => line.trim()).find((line) => line.length > 0) ?? "(no text)";
 }
 
 function plural(count: number, noun: string): string {
