@@ -249,7 +249,7 @@ export async function memoryEraseCommand(rawArgs: readonly string[], io: MemoryE
     ...recheck.unverified.map((id) => `  ${heldByLine(id, recheck, firstPass.find((receipt) => receipt.recordId === id))}`),
     `${erased} erased, ${verified} verified · ${withBlocks ? blockCountWords(blockReceipts) : ""}${transcripts !== undefined ? transcripts.module.chatSessionCountWords(sessionReceipts) : ""}${receipts.length + blockReceipts.length + sessionReceipts.length} receipts in ${shownDir}`,
     ...unverifiedHints(receipts, recheck), // one line per cause, from each receipt's own cause; nothing about another owner's records
-    notErasedHereLine(withBlocks, transcripts !== undefined, [...((turns?.failed.length ?? 0) > 0 ? ["records of past turns"] : []), ...((transcripts?.masked ?? 0) > 0 ? [`${transcriptWords(transcripts!.masked)} saved under a masked user name, which may be this user's`] : []), ...((turns?.masked ?? 0) > 0 ? [`${maskedTrajectoryWords(turns!.masked)}, which may be this user's`] : []), ...await sessionTrajectoriesLeft(transcripts, storePath), ...await pastTurnsOfAnyOrg(selection, storePath), ...servers.map((server) => `any copies of past turns sent to the TrajectDB server at ${shown(server)}, which only whoever runs that server can remove`), ...((plans?.failed.length ?? 0) > 0 ? ["scheduled tasks"] : []), ...((tasks?.others ?? 0) > 0 ? [`${scheduledTaskWords(tasks!.others)} of this folder`] : [])])
+    notErasedHereLine(withBlocks, transcripts !== undefined, [...((turns?.failed.length ?? 0) > 0 ? ["records of past turns"] : []), ...((transcripts?.masked ?? 0) > 0 ? [`${transcriptWords(transcripts!.masked)} saved under a masked user name, which may be this user's`] : []), ...((turns?.masked ?? 0) > 0 ? [`${maskedTrajectoryWords(turns!.masked)}, which may be this user's`] : []), ...await sessionTrajectoriesLeft(transcripts, storePath), ...await sessionCopiesLeft(transcripts), ...await pastTurnsOfAnyOrg(selection, storePath), ...servers.map((server) => `any copies of past turns sent to the TrajectDB server at ${shown(server)}, which only whoever runs that server can remove`), ...((plans?.failed.length ?? 0) > 0 ? ["scheduled tasks"] : []), ...((tasks?.others ?? 0) > 0 ? [`${scheduledTaskWords(tasks!.others)} of this folder`] : [])])
   ]);
   return verified === receipts.length && blockReceipts.every((receipt) => receipt.verified) && sessionReceipts.every((receipt) => receipt.verified) && (turns?.failed.length ?? 0) === 0 && (plans?.failed.length ?? 0) === 0 ? 0 : ERASE_EXIT_UNVERIFIED;
 }
@@ -916,4 +916,17 @@ async function pastTurnsOfAnyOrg(selection: MemoryEraseSelection, memoryStorePat
 async function pastTurnServers(memoryStorePath: string): Promise<string[]> {
   const { trajectoryServers } = await import("./chat/trajectory-erasure.js");
   return trajectoryServers({ memoryStorePath, workspaceRoot: process.cwd(), env: process.env });
+}
+
+/** The copies a chat made of a session at the person's request: shared pages and tasks handed over. They name the session, not the user, so the last line counts them. */
+async function sessionCopiesLeft(transcripts: SelectedTranscripts | undefined): Promise<string[]> {
+  const folder = transcripts === undefined || transcripts.records.length === 0 ? undefined : await sessionFolder(transcripts.storePath);
+  if (transcripts === undefined || folder === undefined) return [];
+  const [{ listChatShares }, { fileSessionHandoffStore }] = await Promise.all([import("./chat/share-surface.js"), import("./chat/session-handoff.js")]);
+  const erased = new Set((await sessionsOf(transcripts)).map(({ sessionId }) => sessionId));
+  const pages = listChatShares(folder).filter((page) => erased.has(page.sessionId)).length;
+  const { records, chainOk } = fileSessionHandoffStore(folder).load(), tasks = records.filter((task) => erased.has(task.sessionId)).length;
+  const handed = tasks > 0 ? [`${tasks} task${tasks === 1 ? "" : "s"} handed over with /offload or /cloud (.omega/handoff-runs.json)`]
+    : chainOk ? [] : ["any tasks handed over with /offload or /cloud (.omega/handoff-runs.json cannot be read)"];
+  return [...(pages > 0 ? [`${pages} shared page${pages === 1 ? "" : "s"} (/share revoke <id> in the chat removes one)`] : []), ...handed];
 }

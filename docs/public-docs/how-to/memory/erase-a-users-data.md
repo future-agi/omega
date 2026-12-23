@@ -300,6 +300,10 @@ See [Erase a record](../../memory/cli.md#erase-a-record) for CLI use. Disabling 
 | Erase a chat project's records, blocks and saved sessions as one request; the records of past turns of those sessions go too. The last line reads `not erased here: nothing`, or counts the records of past turns and the scheduled tasks that stay | `omega memory erase --workspace-id <project> --blocks --transcripts --store .omega/chat-memory.json` |
 | Erase one block by label, with its receipt (exit 3 when it reads `verified=false`) | `omega memory block delete --label <label> --workspace-id <project> --store .omega/chat-memory.json` |
 
+With `--transcripts`, the last line also counts what a chat copied out of an erased session at the person's request: pages made with `/share` (remove one with `/share revoke <id>`) and tasks handed over with `/offload` or `/cloud`, which stay in `.omega/handoff-runs.json` with the task and the end of the conversation. Files the chat wrote in the project, such as an `/export` or a `/deep-research` report in `research/`, are project files: the erase does not look for them.
+
+End the user's open chats before you erase. A chat that is still open keeps its conversation in memory, and sends it with the next message, until it ends.
+
 Omega cannot erase on a TrajectDB server. When a chat sent records of past turns to one, or one is set (`OMEGA_TRAJECTDB_URL`, `TRAJECTDB_URL` or `trajectdb.url` in the config), the last line of the erase names its address, and the exit status stays 0. Whoever runs that server has to remove the copies there. A server on this machine that an earlier release found by itself is not known to the command: check `http://127.0.0.1:8090` if you ran one.
 
 A receipt with an `auditVerificationReason` names [what to run next](../../memory/erase-guard.md#when-a-receipt-reads-verified-false).

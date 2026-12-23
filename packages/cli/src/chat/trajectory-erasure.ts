@@ -408,7 +408,8 @@ export function findFolderTrajectories(
 export function trajectoryServers(places: TrajectoryPlaces): string[] {
   let configured: string | undefined;
   try {
-    configured = loadChatConfig(places.workspaceRoot, places.env).trajectdb?.url;
+    const { trajectdb } = loadChatConfig(places.workspaceRoot, places.env);
+    configured = trajectdb === undefined ? undefined : ownField(trajectdb, "url");
   } catch {
     /* a config that cannot be read names no server */
   }
