@@ -17,7 +17,7 @@ import {
   memoryConflictReviewToJson
 } from "@omega/core";
 import {
-  forgetUserFactsReport,
+  documentMemoriesLines, forgetUserFactsReport, matchingDocumentMemories,
   planForgetTargets,
   restoreForgottenRecords,
   type ForgetFailure, type ForgottenFact, type ShownMemory, keptFactsLine,
@@ -569,7 +569,7 @@ async function handleForget(
   if (!confirmed) {
     const plan = await planForgetTargets(ctx.memory, effectiveQuery, scope);
     if (plan.all.length === 0) {
-      writeOut(ctx.io, formatForgetReceipt({ input, ctx, query: effectiveQuery, erased: [], failed: [] }));
+      writeOut(ctx.io, formatForgetReceipt({ input, ctx, query: effectiveQuery, erased: [], failed: [], documents: await matchingDocumentMemories(ctx.memory, effectiveQuery, scope) }));
       return;
     }
     const files = await eraseForgottenFiles(plan.all, ctx.memory, ctx.files, true);
@@ -613,7 +613,7 @@ async function handleForget(
     ctx,
     query: effectiveQuery,
     erased, ...(fileLines !== undefined ? { fileLines } : {}), ...(kept !== undefined ? { kept } : {}),
-    failed
+    failed, ...(erased.length + failed.length === 0 && kept === undefined ? { documents: await matchingDocumentMemories(ctx.memory, effectiveQuery, scope) } : {})
   }));
 }
 
@@ -1654,7 +1654,7 @@ function formatForgetReceipt(input: {
   readonly ctx: TransparencyContext;
   readonly query: string;
   readonly erased: readonly ForgottenFact[]; readonly fileLines?: readonly string[];
-  readonly failed: readonly ForgetFailure[]; readonly kept?: readonly ShownMemory[];
+  readonly failed: readonly ForgetFailure[]; readonly kept?: readonly ShownMemory[]; readonly documents?: readonly MemoryRecord[];
 }): string {
   const workflow = memoryWorkflowCockpit(input.ctx);
   const keptLines = input.kept === undefined ? [] : [`  ${keptFactsLine(input.kept.length)}`];
@@ -1667,6 +1667,7 @@ function formatForgetReceipt(input: {
       erased: input.erased,
       ...(input.failed.length > 0 ? { failed: input.failed.map((item) => ({ id: item.id, content: item.content, reason: item.reason })) } : {}),
       ...(input.kept !== undefined ? { kept: input.kept } : {}),
+      ...((input.documents?.length ?? 0) > 0 ? { documents: input.documents!.map(({ id, content }) => ({ id, content })) } : {}),
       ...(workflow !== undefined ? { workflow } : {}),
       next: ["/memory --json", "/remember <fact>", "/recall"]
     }, input.erased.length > 0);
@@ -1675,6 +1676,7 @@ function formatForgetReceipt(input: {
     return ["", `  forget FAILED for ${input.failed.length} fact(s):`, ...failedLines, ...keptLines, ""].join("\n");
   }
   if (input.erased.length === 0 && keptLines.length > 0) return ["", "  Nothing was forgotten.", ...keptLines, ""].join("\n");
+  if ((input.documents?.length ?? 0) > 0) return ["", ...documentMemoriesLines(truncateText(input.query, 80), input.documents!, input.ctx.files).map((line) => `  ${line}`), ""].join("\n");
   if (input.erased.length === 0) {
     return [
       "",

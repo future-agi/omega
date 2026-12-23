@@ -724,6 +724,8 @@ export interface ChatTuiController {
    *  fixed value-free note "could not read memory; nothing was forgotten" when the memory cannot be read. `files` says what happens
    *  to the original files of the matches (the same lines on each match): `verified` is false while one is kept. With `shown`, the
    *  previewed facts, exactly those are erased; one that came or changed since is still stored and returned with `kept`. */
+  /** What `/forget` says when no fact matches: `undefined` when no ingested document does either. */
+  forgetDocumentNote?(query: string): Promise<string | undefined>;
   previewForgetUserFact?(query: string): Promise<readonly { readonly id: string; readonly content: string; readonly derived: boolean; readonly files?: readonly string[] }[]>;
   forgetUserFact?(query: string, shown?: readonly { readonly id: string; readonly content: string }[]): Promise<readonly { readonly content: string; readonly proofSha256: string; readonly verified: boolean; readonly kept?: true; readonly files?: readonly string[] }[]>;
   undoForgetUserFact?(): Promise<readonly { readonly content: string; readonly id: string }[]>;

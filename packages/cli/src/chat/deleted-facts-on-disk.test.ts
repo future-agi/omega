@@ -528,3 +528,43 @@ describe("erasing one remembered fact removes its copy in the shared brain", () 
     120_000,
   );
 });
+
+describe("/forget on the text of an ingested document says that it erases facts only", () => {
+  it("in line mode, and the command it names erases the document", async () => {
+    const document = path.join(root, "badge.pdf");
+    writeFileSync(document, PDF);
+    const saved = () =>
+      readdirSync(path.join(workspace, ".omega", "media-vault"), { recursive: true }).filter(
+        (name) => String(name).endsWith(".blob"),
+      );
+    const text = await lineChat([
+      `/ingest ${document}`,
+      "/forget badge number",
+      "/forget badge number --yes",
+      "/forget badge number --json",
+      "/forget walrus",
+    ]);
+    expect(
+      text.match(
+        /No remembered fact matches “badge number”, but a memory of an ingested document does\. \/forget erases remembered facts only, so nothing was erased\./gu,
+      ),
+    ).toHaveLength(2);
+    expect(text).toContain("Nothing matching “walrus”");
+    const [, id] = /• (\S+) {2}The badge number is 4417/u.exec(text)!;
+    expect(text).toContain(`"documents":[{"id":"${id}"`);
+    expect(text).toContain("omega memory delete <id> --erase --store .omega/chat-memory.json");
+    expect(saved()).toHaveLength(1);
+    let out = "";
+    const cwd = vi.spyOn(process, "cwd").mockReturnValue(workspace);
+    try {
+      await memoryCommand(["delete", id!, "--erase", "--store", memoryFile()], {
+        stdin: (async function* () {})(),
+        stdout: { write: (chunk: string) => ((out += chunk), true) },
+      });
+    } finally {
+      cwd.mockRestore();
+    }
+    expect(out).toMatch(/original file in \S+ erased/u);
+    expect(saved()).toEqual([]);
+  }, 120_000);
+});

@@ -3,11 +3,15 @@
  * One list / remember / forget / search contract so the two surfaces cannot drift.
  * Does not rewrite the core memory store.
  */
-import { hasOtherOwner } from "./own-project-memories.js"; import type { JsonObject, MemoryRecord, MemoryStore } from "@omega/core";
+import { existsSync } from "node:fs";
+import path from "node:path";
+import { hasOtherOwner } from "./own-project-memories.js";
+import type { JsonObject, MemoryRecord, MemoryStore } from "@omega/core";
 import { checkMemoryDurability, maskedMemoryWrite, verifiablyDeleteMemory } from "@omega/core";
 import { formatLivingMemoryStatusLine, type LivingMemoryTelemetry } from "./living-memory-bridge.js";
 import { ownField } from "../own-fields.js";
 import { eraseForgottenFiles, type ChatFilesPlace } from "./forget-original-files.js";
+import { resolveMemoryStorePath } from "./memory-store-path.js";
 
 export const MEMORY_USER_FACT_TAG = "user-fact";
 export const FORGET_MAX_MATCHES = 5;
@@ -217,6 +221,34 @@ export async function planForgetTargets(
           return direct.some((erasedFact) => derivedRecordCarriesFact(record, erasedFact));
         });
   return { direct, derived, all: [...direct, ...derived] };
+}
+
+/** Memories of ingested documents that match a `/forget` query. `/forget` erases remembered facts only, so its answer names these. */
+export async function matchingDocumentMemories(store: MemoryStore, query: string, ctx: MemoryProjectScope): Promise<readonly MemoryRecord[]> {
+  if (query.trim().length === 0) return [];
+  return (await store.list())
+    .filter((record) => record.workspaceId === ctx.projectId && (record.scope !== "user" || (ctx.userId !== undefined && record.ownerId === ctx.userId)))
+    .filter((record) => isDocumentMemory(record) && !hasOtherOwner(record, ctx.userId) && recordMatchesRecallQuery(record, query));
+}
+
+function isDocumentMemory(record: MemoryRecord): boolean {
+  const ingest = record.metadata?.ingest;
+  return typeof ingest === "object" && ingest !== null && !Array.isArray(ingest) && typeof ownField(ingest, "documentId") === "string";
+}
+
+const DOCUMENT_MEMORIES_SHOWN = 5;
+
+/** What `/forget` answers when no remembered fact matches and `documents` do. */
+export function documentMemoriesLines(query: string, documents: readonly MemoryRecord[], files: ChatFilesPlace | undefined): readonly string[] {
+  const one = documents.length === 1, more = documents.length - DOCUMENT_MEMORIES_SHOWN;
+  const store = files === undefined ? undefined : resolveMemoryStorePath(files.args, files.workspaceRoot, files.env);
+  const shown = store !== undefined && existsSync(store) ? path.relative(files!.workspaceRoot, store) || store : undefined;
+  return [
+    `No remembered fact matches “${query}”, but ${one ? "a memory of an ingested document does" : `${documents.length} memories of ingested documents do`}. /forget erases remembered facts only, so nothing was erased.`,
+    ...documents.slice(0, DOCUMENT_MEMORIES_SHOWN).map((record) => `  • ${record.id}  ${record.content.replace(/\s+/gu, " ").slice(0, 100)}`),
+    ...(more > 0 ? [`  … and ${more} more (/recall ${query})`] : []),
+    ...(shown !== undefined ? [`To erase one, with the original file: omega memory delete <id> --erase --store ${/\s/u.test(shown) ? JSON.stringify(shown) : shown}`] : [])
+  ];
 }
 
 /** Restore records captured in {@link ForgetReport.snapshots} (for `/forget undo`). */

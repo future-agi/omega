@@ -4286,6 +4286,12 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           dispatch({ type: "system", text: "◇  cancelled /forget; nothing was erased." });
           return;
         }
+        // No remembered fact matches: an ingested document may, and /forget erases none.
+        const sayNoFact = (targetQuery: string): void => {
+          const say = (note: string | undefined): void => dispatch({ type: "system", text: note === undefined ? `◇  nothing remembered matched "${targetQuery}" — /memory to see what I remember.` : `◇  ${note}` });
+          if (controller.forgetDocumentNote === undefined) say(undefined);
+          else void controller.forgetDocumentNote(targetQuery).then(say, () => say(undefined));
+        };
         const runForget = (targetQuery: string, shown?: readonly { readonly id: string; readonly content: string }[]) => {
           const fn = controller.forgetUserFact?.(targetQuery, shown);
           if (fn === undefined) {
@@ -4296,11 +4302,15 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
             const gone = answer.filter((g) => g.kept !== true), kept = answer.length - gone.length;
             const item = (g: (typeof gone)[number]) => `  • ${g.content}   ${g.verified ? "✓" : "· not confirmed"}${g.proofSha256.length > 0 ? ` proof ${g.proofSha256.slice(0, 12)}…` : ""}`;
             const confirmed = gone.filter((g) => g.verified), unconfirmed = gone.filter((g) => !g.verified);
+            if (gone.length === 0 && kept === 0) {
+              sayNoFact(targetQuery);
+              return;
+            }
             const undoHint = controller.undoForgetUserFact !== undefined ? "\n  Run /forget undo to restore." : "";
             dispatch({
               type: "system",
               text: gone.length === 0
-                ? kept > 0 ? `◇  nothing was forgotten.\n  ${keptFactsLine(kept)}` : `◇  nothing remembered matched "${targetQuery}" — /memory to see what I remember.`
+                ? `◇  nothing was forgotten.\n  ${keptFactsLine(kept)}`
                 : `◇  forgot ${gone.length} thing${gone.length === 1 ? "" : "s"}:${confirmed.length > 0 ? `\n erased + re-read-confirmed absent:\n${confirmed.map(item).join("\n")}` : ""}${unconfirmed.length > 0 ? `\n erased, not confirmed:\n${unconfirmed.map(item).join("\n")}` : ""}${(gone[0]?.files ?? []).map((line) => `\n${line}`).join("")}${kept > 0 ? `\n  ${keptFactsLine(kept)}` : ""}${undoHint}`
             });
           }).catch(() => dispatch({ type: "system", text: "◇  could not read memory; nothing was forgotten" }));
@@ -4327,7 +4337,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         }
         void controller.previewForgetUserFact(query).then((targets) => {
           if (targets.length === 0) {
-            dispatch({ type: "system", text: `◇  nothing remembered matched "${query}" — /memory to see what I remember.` });
+            sayNoFact(query);
             return;
           }
           pendingForgetRef.current = { query, shown: targets.map(({ id, content }) => ({ id, content })) };
