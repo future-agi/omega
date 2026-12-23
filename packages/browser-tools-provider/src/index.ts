@@ -6494,8 +6494,8 @@ export function resolveChromiumExecutablePath(
  * Capability probe: true iff Playwright's bundled Chromium or a supported installed system browser
  * is present. The workspace browser loader uses this for truthful capability discovery. Never throws.
  */
-export function chromiumExecutableAvailable(): boolean {
-  return resolveChromiumExecutablePath() !== undefined;
+export function chromiumExecutableAvailable(): boolean { // Playwright is loaded only when the two cheap looks do not settle it.
+  return systemChromiumExecutableCandidates(process.platform, process.env).some((candidate) => fsExistsSync(candidate)) || (playwrightChromiumInstalled() ?? resolveChromiumExecutablePath() !== undefined);
 }
 
 /** The narrow context face {@link injectPersistedStorageState} drives (a Playwright `BrowserContext` satisfies it). */
@@ -10945,3 +10945,6 @@ export function browserToolsReadiness(options: BrowserToolsReadinessOptions = {}
   }
   return { playwrightVersion, ...(chromiumExecutable !== undefined ? { chromiumExecutable } : {}), ...system };
 }
+
+// Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { playwrightChromiumInstalled } from "./playwright-chromium-installed.js";
