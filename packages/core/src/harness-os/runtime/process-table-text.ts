@@ -29,7 +29,10 @@ export interface ProcessTableText {
 }
 
 export class ProcessTableTexts {
-  private readonly events = new WeakMap<AgentProcessEvent, string>();
+  private readonly events = new WeakMap<
+    AgentProcessEvent,
+    { readonly editableText: string; readonly text: string }
+  >();
   private readonly records = new WeakMap<
     AgentProcessRecord,
     { readonly editableText: string; readonly before: string; readonly after: string }
@@ -79,11 +82,15 @@ export class ProcessTableTexts {
   private eventText(event: AgentProcessEvent): string {
     const { type, metadata } = event;
     // A charge holds its `sourceId` and `delta`, which are the kernel's own; anything more comes from a program.
-    if (metadata !== undefined && (type !== "spend_recorded" || Object.keys(metadata).length !== 2))
-      return JSON.stringify(structuredClone(event));
-    let text = this.events.get(event);
-    if (text === undefined) this.events.set(event, (text = JSON.stringify(event)));
-    return text;
+    const editable =
+      metadata !== undefined && (type !== "spend_recorded" || Object.keys(metadata).length !== 2);
+    const editableText = editable ? JSON.stringify(metadata) : "";
+    let own = this.events.get(event);
+    if (own?.editableText !== editableText) {
+      own = { editableText, text: JSON.stringify(event) };
+      this.events.set(event, own);
+    }
+    return own.text;
   }
 }
 
