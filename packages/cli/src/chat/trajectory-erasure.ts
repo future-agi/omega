@@ -261,12 +261,15 @@ export interface TurnRecordErasure {
   readonly turnRecordsUnclear?: number;
   /** Rows that name a deleted session and another folder. */
   readonly turnRecordsElsewhere?: number;
+  /** Rows an earlier delete left that name a session another running chat has open now. */
+  readonly turnRecordsOpen?: number;
   readonly turnRecordsKept?: string;
 }
 
 /**
  * {@link eraseSessionTrajectories} for `/delete`, which empties the transcript also when a file of the records cannot be read or
- * changed. The sessions that keep records are noted, and with `all` those an earlier delete noted are looked for again.
+ * changed. The sessions that keep records are noted, and with `all` those an earlier delete noted are looked for again. One that
+ * is in `openSessions` is not: a chat that is open under the name has rows of its own by now. Its rows are counted and its note stays.
  */
 export function eraseTurnRecords(
   sessionIds: readonly string[],
@@ -276,15 +279,19 @@ export function eraseTurnRecords(
     readonly userId: string | undefined;
     readonly env: NodeJS.ProcessEnv;
     readonly all?: boolean;
+    /** The sessions other running chats have open. */
+    readonly openSessions?: ReadonlySet<string>;
   },
 ): TurnRecordErasure {
   const { workspaceRoot, userId, env } = options,
     notes = deletedTurnRecordsFile(workspaceRoot, env),
     user = userId === undefined ? undefined : trajectoryUserId(userId),
-    sessions = [
-      ...sessionIds.map(rowSession),
-      ...(options.all === true ? sessionsWithTurnsLeft(notes, user) : []),
-    ],
+    deleted = sessionIds.map(rowSession),
+    noted = options.all === true ? sessionsWithTurnsLeft(notes, user) : [],
+    openNames = new Set([...(options.openSessions ?? [])].map((id) => rowSession(id).name)),
+    isOpen = ({ name }: RowSession): boolean =>
+      openNames.has(name) && !deleted.some((session) => session.name === name),
+    sessions = [...deleted, ...noted.filter((session) => !isOpen(session))],
     left = new Set<string>();
   try {
     const {
@@ -296,16 +303,37 @@ export function eraseTurnRecords(
       stays: (name) => left.add(name),
     });
     noteTurnsLeft(notes, user, sessions, left);
+    const open = countRowsOf(noted.filter(isOpen), user, [
+      options.file,
+      defaultTrajectDbStorePath(env),
+      ...(user !== undefined ? [defaultTrajectDbStorePath(env, user)] : []),
+    ]);
     return {
       turnRecordsErased: erased,
       ...(unclear > 0 ? { turnRecordsUnclear: unclear } : {}),
       ...(elsewhere > 0 ? { turnRecordsElsewhere: elsewhere } : {}),
+      ...(open > 0 ? { turnRecordsOpen: open } : {}),
     };
   } catch (error) {
     if (!(error instanceof TrajectoryFileError)) throw error;
     noteTurnsLeft(notes, user, sessions, new Set(sessions.map(({ name }) => name)));
     return { turnRecordsErased: 0, turnRecordsKept: error.code };
   }
+}
+
+/** How many rows of `files` name one of `sessions` and the user, in any folder. */
+function countRowsOf(
+  sessions: readonly RowSession[],
+  user: string | undefined,
+  files: readonly string[],
+): number {
+  if (sessions.length === 0) return 0;
+  const names = new Set<unknown>(sessions.map(({ name }) => name));
+  return distinct(files).reduce(
+    (sum, file) =>
+      sum + countRows(file, (row) => names.has(row("sessionId")) && row("userId") === user),
+    0,
+  );
 }
 
 /** Whether a row goes, by its fields; a line that is no JSON object has none. */

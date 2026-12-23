@@ -95,7 +95,7 @@ export interface SessionLifecycleSlashCommandInput {
   readonly history: Message[];
   readonly getLastWorkflowReceipt?: () => ChatWorkflowTurnReceipt | undefined;
   readonly afterArchive: (archivedAt: string) => Promise<void>;
-  readonly afterDelete: (event: { readonly sessionId: string; /** The current session, and with `--all` the others that are deleted. */ readonly sessions: readonly DeletedPromptSession[]; readonly all?: boolean }) => Promise<SessionDeletionOutcome | boolean | void>;
+  readonly afterDelete: (event: { readonly sessionId: string; /** The current session, and with `--all` the others that are deleted. */ readonly sessions: readonly DeletedPromptSession[]; readonly all?: boolean; /** The sessions other running chats have open. */ readonly openSessions?: ReadonlySet<string> }) => Promise<SessionDeletionOutcome | boolean | void>;
   readonly afterResume: (turns: number) => Promise<void>;
   readonly afterFork?: (turns: number) => Promise<void> | void;
   /**
@@ -429,7 +429,7 @@ async function runDeleteAll(
   const sessions = [await currentPromptSession(input), ...doomed.map((record) => deletedPromptSession(record, stringOrUndefined(record.metadata?.[CHAT_SESSION_METADATA_KEY]) ?? record.id))];
   const removedMessages = input.history.length;
   input.history.length = 0;
-  const { recordDeleted: currentDeleted, promptsKept, promptsUnattributed = 0, incomplete, turnRecords } = deletionOutcome(await input.afterDelete({ sessionId: currentSessionId, sessions, all: true }));
+  const { recordDeleted: currentDeleted, promptsKept, promptsUnattributed = 0, incomplete, turnRecords } = deletionOutcome(await input.afterDelete({ sessionId: currentSessionId, sessions, all: true, openSessions: person.openSessions }));
   for (const record of doomed) {
     if (currentDeleted && record.id === currentRecordId) continue;
     try {
@@ -2259,19 +2259,20 @@ function formatLifecycleMissingArgumentError(
 /** The receipt's line about the records of the session's past turns; none when there were none. */
 /** `whose`: "its" for one deleted session, "their" for several. */
 function turnRecordLines(records: TurnRecordErasure | undefined, whose: "its" | "their" = "its"): string[] {
-  const { turnRecordsErased = 0, turnRecordsUnclear = 0, turnRecordsElsewhere = 0, turnRecordsKept } = records ?? {};
+  const { turnRecordsErased = 0, turnRecordsUnclear = 0, turnRecordsElsewhere = 0, turnRecordsOpen = 0, turnRecordsKept } = records ?? {};
   if (turnRecordsKept !== undefined) return [`  The records of ${whose} past turns could not be erased (${turnRecordsKept}). They are still in trajectories.jsonl.`];
   const one = whose === "its";
   return [
     ...(turnRecordsErased > 0 ? [`  Erased ${turnRecordsErased} record${turnRecordsErased === 1 ? "" : "s"} of ${whose} past turns.`] : []),
     ...(turnRecordsUnclear > 0 ? [`  ${turnRecordsUnclear} record${turnRecordsUnclear === 1 ? "" : "s"} of past turns may be ${one ? "this session's" : "from these sessions"}, but the folder, session or user name in ${turnRecordsUnclear === 1 ? "it" : "them"} is masked or cut (a folder in another home, a name like a key, a very long name), and other sessions can share that name. Not erased: still in trajectories.jsonl.`] : []),
-    ...(turnRecordsElsewhere > 0 ? [`  ${turnRecordsElsewhere} record${turnRecordsElsewhere === 1 ? "" : "s"} of past turns name${turnRecordsElsewhere === 1 ? "s" : ""} ${one ? "this session" : "these sessions"} in another folder: another project's, or this one's from before it was moved. Not erased: still in trajectories.jsonl.`] : [])
+    ...(turnRecordsElsewhere > 0 ? [`  ${turnRecordsElsewhere} record${turnRecordsElsewhere === 1 ? "" : "s"} of past turns name${turnRecordsElsewhere === 1 ? "s" : ""} ${one ? "this session" : "these sessions"} in another folder: another project's, or this one's from before it was moved. Not erased: still in trajectories.jsonl.`] : []),
+    ...(turnRecordsOpen > 0 ? [`  Kept ${turnRecordsOpen} record${turnRecordsOpen === 1 ? "" : "s"} of past turns in trajectories.jsonl: a session of the same name is open in another running chat. Close that chat, then run /delete --all confirm again.`] : [])
   ];
 }
 
 /** Whether records of the deleted sessions' turns are, or may be, still on disk. */
 function turnRecordsLeft(records: TurnRecordErasure | undefined): boolean {
-  return records !== undefined && [records.turnRecordsKept, records.turnRecordsUnclear, records.turnRecordsElsewhere].some((left) => left !== undefined);
+  return records !== undefined && [records.turnRecordsKept, records.turnRecordsUnclear, records.turnRecordsElsewhere, records.turnRecordsOpen].some((left) => left !== undefined);
 }
 
 function turnRecordFields(records: TurnRecordErasure | undefined): TurnRecordErasure | Record<string, never> {

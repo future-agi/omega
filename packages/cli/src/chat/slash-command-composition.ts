@@ -1244,7 +1244,7 @@ export function createChatSlashComposition(
       input.setTurn(0);
       const deletedRecordId = liveSessionRecordId();
       const deleted = await deleteChatSessionRecord(input.sessionStore, deletedRecordId);
-      const turnRecords = eraseTurnRecords(event.sessions.map(({ id }) => id), { file: trajectDbBridge.storePath, workspaceRoot: input.workspaceRoot, userId: ownField(input, "userId"), env: io.env ?? process.env, all: event.all === true });
+      const turnRecords = eraseTurnRecords(event.sessions.map(({ id }) => id), { file: trajectDbBridge.storePath, workspaceRoot: input.workspaceRoot, userId: ownField(input, "userId"), env: io.env ?? process.env, all: event.all === true, ...(event.openSessions !== undefined ? { openSessions: event.openSessions } : {}) });
       const { removed, ...prompts } = removeSessionPrompts(event.sessions, io.env ?? process.env);
       input.onSessionDeleted?.({ sessionId: event.sessionId, prompts: [...event.sessions.flatMap((session) => session.prompts), ...removed] });
       if (deleted) {

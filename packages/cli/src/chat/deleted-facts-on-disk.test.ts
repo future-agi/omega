@@ -32,6 +32,7 @@ import {
 import { chatCommand } from "../chat-command.js";
 import { LIVING_BRIEF_MARKER } from "../living-memory-hook.js";
 import { memoryCommand } from "../memory-command.js";
+import { registerLiveSession } from "./live-sessions.js";
 import { createLiveTuiController } from "./tui/live-controller.js";
 import type { ChatTuiController, TuiEventHandlers, TuiStatus } from "./tui/types.js";
 
@@ -476,6 +477,37 @@ describe("after /delete --all confirm no file holds a remembered fact", () => {
     expect(filesWith("pangolin")).toEqual([]);
     expect(filesWith("kinkajou")).toEqual([]);
     expect(await deleteAllAgain()).not.toHaveProperty("turnRecordsErased");
+  }, 120_000);
+
+  it("a delete of everything keeps the recorded turns of a chat that is open under a name deleted before", async () => {
+    await lineChat(["the moved pangolin"], new RememberModel(), ["--session", "kinkajou"]);
+    const rows = readFileSync(path.join(root, RUNS), "utf8");
+    const moved = rows.replaceAll(workspace, path.join(root, "before"));
+    writeFileSync(path.join(root, RUNS), moved);
+    expect(await deleteAllAgain()).toMatchObject({ turnRecordsErased: 0, turnRecordsElsewhere: 1 });
+    // A new chat takes the name. The parent process stands in for its window.
+    await lineChat(["the open pangolin"], new RememberModel(), ["--session", "kinkajou"]);
+    const both = readFileSync(path.join(root, RUNS), "utf8");
+    const window = registerLiveSession({
+      sessionId: "kinkajou",
+      workspace,
+      surface: "line",
+      env: process.env,
+      pid: process.ppid,
+    });
+    const kept = { ok: false, turnRecordsErased: 0, turnRecordsOpen: 2 };
+    const shared = ["--shared"]; // the window is open in the same folder
+    expect(await deleteAllAgain(shared)).toMatchObject({ ...kept, sessionsOpen: 1 });
+    expect(await deleteAllAgain(shared)).toMatchObject(kept);
+    expect(readFileSync(path.join(root, RUNS), "utf8")).toContain(both);
+    expect(await lineChat(["/delete --all confirm"], new RememberModel(), shared)).toContain(
+      "Kept 2 records of past turns in trajectories.jsonl: a session of the same name is open",
+    );
+    window.close();
+    // The one from before is still named, and it stays noted.
+    const last = { ok: false, turnRecordsErased: 1, turnRecordsElsewhere: 1 };
+    expect(await deleteAllAgain()).toMatchObject(last);
+    expect(readFileSync(path.join(root, RUNS), "utf8")).toBe(moved);
   }, 120_000);
 
   it.runIf(process.getuid?.() !== 0)(
