@@ -117,7 +117,7 @@ Where each setting lives:
 
 | Name | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `captureMessageContent` | `boolean` | No | — | Opt in to redacted message/tool content (16 KiB UTF-8 per attribute). Default false; ignored with encodeTrace. |
+| `captureMessageContent` | `boolean` | No | — | Opt in to redacted message/tool content and a failed workflow's error text (16 KiB UTF-8 per value). Default false; ignored with encodeTrace. |
 | `endpoint` | `string` | Yes | — | Collector base endpoint or full traces URL. `/v1/traces` is appended when absent, unless `OtelEgressOptions.appendTracesPath` is false. |
 | `protocol` | `"http/json"` \| `"http/protobuf"` | No | `"http/json"` | Default OTLP encoding only; custom `encodeTrace` requests stay JSON. |
 | `appendTracesPath` | `boolean` | No | `true` | Whether to append `/v1/traces` to `endpoint` when it does not already end with it. Pass false to post to `endpoint` exactly as given, which is what `resolveOtelEgressFromEnv` does for `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT`, as the OpenTelemetry specification requires. |
@@ -143,6 +143,8 @@ Where each setting lives:
 <!-- /fields -->
 
 Enable `captureMessageContent` (default `false`) to export redacted model messages, system instructions, tool arguments and results through the default OTLP encoder. Each attribute holds at most 16 KiB UTF-8 JSON; oversized content gets a truncation marker, while missing details or encoding failures omit the attribute without failing the run. `attributeAllowlist` still filters it; custom `encodeTrace` ignores this option.
+
+It also puts the error text of a failed workflow, or of another failed run that is not an agent run, in the status message of the run's root span, redacted and cut to the same size. That message is not an attribute, so `attributeAllowlist` does not filter it. With the option off, the message is `run failed`.
 
 <details><summary>Source</summary>
 
@@ -675,7 +677,7 @@ The exporter maps a trace to spans in the OpenTelemetry GenAI shape:
 | --- | --- |
 | `invoke_agent <agent id>` | The run's root, carrying every run event as a span event. Failed runs are `ERROR` with the redacted message. Before `run.finished`, `run.failed` or `run.cancelled`, a running or paused trace is `UNSET` with `omega.trace.partial: true`; the terminal batch re-sends the finished root with `omega.trace.continuation: true`. |
 | `eval_suite <suite id>` | The suite's root, from `eval.suite.started` to `eval.suite.finished`, with its own point spans as children. |
-| `invoke_workflow <workflow id>` | A workflow run's root, the parent of its tool, hand-off and checkpoint spans. `OK`, `ERROR` with the redacted message, or `UNSET` when it was cancelled. A run still going or paused is `UNSET` with `omega.trace.partial: true`. It has no cost or token totals: those are on the spans of the agent runs inside, so a sum over spans counts them once. A resumed run is a new run with its own root. |
+| `invoke_workflow <workflow id>` | A workflow run's root, the parent of its tool, hand-off and checkpoint spans. `OK`, `ERROR` with the message `run failed`, or `UNSET` when it was cancelled. The real error text can quote a tool's output or a prompt, so it is sent only with [content capture](#what-leaves-the-process) on. A run still going or paused is `UNSET` with `omega.trace.partial: true`. It has no cost or token totals: those are on the spans of the agent runs inside, so a sum over spans counts them once. A resumed run is a new run with its own root. |
 | `simulation <scenario id>`, `optimization`, `durable_run <agent id>`, `society <society id>`, `subagent <profile id>` | The root of every other run that is not an agent run, with the same statuses: a simulation, an optimization, a dispatched durable run, a society with `phaseTrace` and a command subagent with no parent run. A durable run gets its root when it leaves the queue. |
 | `chat <model>` | A root child per `model.requested`, ending at `model.responded` or an unretracted `model.stream.failed`. Failed streams and calls open at run end are `ERROR`. A [context-overflow refit](../components/short-term-memory.md#long-conversations) produces two spans: the refused call (`ERROR`) and the trimmed call (`refit: "context_overflow"` on its request). |
 | `execute_tool <tool>` | One span per tool call, ending when the tool or run finishes. It is `ERROR` if the tool returned `ok: false` or the run ended first. |
@@ -1034,7 +1036,7 @@ exported: 0, failed posts: 2, dropped: 4
 | The collector answers with an error, or is down | Unaffected | Posted twice, then counted as `post_failed` |
 | The collector does not answer | Unaffected; `flush()` waits at most `requestTimeoutMs` per attempt | Aborted after `requestTimeoutMs` (10 s), retried once, then counted as `post_failed` |
 | The queue is full | Unaffected | The oldest trace is counted as `queue_full` |
-| The run fails | Rejects as usual | Root span `ERROR` with `runtime execution failed` |
+| The run fails | Rejects as usual | Root span `ERROR` with `runtime execution failed` (`run failed` for a workflow) |
 | A tool throws | Goes on; the model sees the failure | Tool span `ERROR`; `tool.finished` has `ok: false` and the error text, redacted and bounded |
 | A sink you wrote throws | Rejects with that error | [Events and hooks](../components/events-and-hooks.md#how-it-behaves-under-failure) |
 

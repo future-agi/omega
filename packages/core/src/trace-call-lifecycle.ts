@@ -256,18 +256,35 @@ export function otherRunState(runEvents: readonly TraceEvent[]): OtherRunState |
 /** The start events of every run with no `run.started` that still goes on: dispatched, not ended and not paused. With
  * `orWaiting`, a durable run that is paused or in its queue too: it goes on under the same id. */
 export function openOtherRunStarts(events: readonly TraceEvent[], orWaiting = false): TraceEvent[] {
+  return eventsByRun(events).flatMap((runEvents) => {
+    const state = otherRunState(runEvents);
+    const queued = state === undefined && !runEvents.some((event) => event.kind === "run.started");
+    const open = state === undefined ? queued && orWaiting : state.end === undefined || (orWaiting && state.end.event.kind === "run.paused");
+    return open ? runEvents.filter((event) => otherRunOperation(event) !== undefined) : [];
+  });
+}
+
+/**
+ * The recorded error text of each failed run with no `run.started`, by run id. It is the real message of the tool, model
+ * or provider, which can quote content: only an exporter that captures content may send it.
+ */
+export function otherRunErrors(events: readonly TraceEvent[]): Map<string, string> {
+  return new Map(eventsByRun(events).flatMap((runEvents) => {
+    const end = otherRunState(runEvents)?.end;
+    const error = end?.status === "ERROR" ? own(end.event, "error") : undefined;
+    return typeof error === "string" && error !== "" ? [[end!.event.runId, error] as const] : [];
+  }));
+}
+
+/** The events of each run, in their order. */
+function eventsByRun(events: readonly TraceEvent[]): TraceEvent[][] {
   const byRun = new Map<string, TraceEvent[]>();
   for (const event of events) {
     const runEvents = byRun.get(event.runId);
     if (runEvents === undefined) byRun.set(event.runId, [event]);
     else runEvents.push(event);
   }
-  return [...byRun.values()].flatMap((runEvents) => {
-    const state = otherRunState(runEvents);
-    const queued = state === undefined && !runEvents.some((event) => event.kind === "run.started");
-    const open = state === undefined ? queued && orWaiting : state.end === undefined || (orWaiting && state.end.event.kind === "run.paused");
-    return open ? runEvents.filter((event) => otherRunOperation(event) !== undefined) : [];
-  });
+  return [...byRun.values()];
 }
 
 /** Whether `event` ends the run `start` opened, or pauses a run that is not an agent run. */

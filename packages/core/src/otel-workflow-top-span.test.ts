@@ -13,7 +13,8 @@ import { OmegaRuntime } from "./runtime.js";
 import { ProviderRegistry } from "./models.js";
 import { defineTool, ToolRegistry } from "./tools.js";
 import { functionModel } from "./testing/scripted-model.js";
-import { InMemoryTraceSink, toOpenTelemetryGenAISpans } from "./tracing.js";
+import { DurableRunController, InMemoryDurableRunStore } from "./runs.js";
+import { toOpenTelemetryGenAIExport, toOpenTelemetryGenAISpans } from "./tracing.js";
 import type { AgentSpec, JsonObject, TraceEvent, TraceSink } from "./types.js";
 import {
   AgentWorkflowRunner,
@@ -47,8 +48,8 @@ const attribute = (span: OtlpSpan | undefined, key: string) => {
   return value === undefined ? undefined : Object.values(value)[0];
 };
 
-/** Both sinks with a stub collector; `posts` reads the spans of each POST. */
-function collector() {
+/** Both sinks with a stub collector; `posts` reads the spans of each POST. `capture` lets content out. */
+function collector(capture = false) {
   const bodies: Record<"otlp" | "futureAgi", string[]> = { otlp: [], futureAgi: [] };
   const answer =
     (kind: "otlp" | "futureAgi") => async (_url: unknown, init?: { body?: unknown }) => {
@@ -61,6 +62,7 @@ function collector() {
       flushOnExit: false,
       flushIntervalMs: 60_000,
       serviceVersion: "t",
+      ...(capture ? { captureMessageContent: true } : {}),
       fetch: answer("otlp"),
     }),
     futureAgi: new FutureAgiTraceSink({
@@ -70,6 +72,7 @@ function collector() {
       flushOnExit: false,
       flushIntervalMs: 60_000,
       serviceVersion: "t",
+      ...(capture ? { captureContent: true } : {}),
       fetch: answer("futureAgi"),
     }),
   };
@@ -87,6 +90,7 @@ function collector() {
   };
   return {
     sink,
+    bodies,
     posts,
     flush: async () => {
       await sinks.otlp.flush();
@@ -321,8 +325,7 @@ describe("the top span of a workflow run", () => {
       partial,
       at(1),
     ]);
-    expect(top!.status.message?.startsWith("broke with token ") ?? false).toBe(code === "ERROR");
-    expect(JSON.stringify(top!.status)).not.toContain(MASKABLE);
+    expect(top!.status.message).toBe(code === "ERROR" ? "run failed" : undefined);
   });
 
   it("carries no cost or tokens, which its agents' spans already have", () => {
@@ -412,6 +415,109 @@ describe("the top span of a workflow run", () => {
           .sort(),
       ).toEqual([0, 1]);
     }
+  });
+});
+
+describe("the error text of a failed run", () => {
+  const QUOTED = "heron violet lantern";
+  const SECRET = MASKABLE.split(" ")[1]!;
+
+  /** Runs `kind` with failures that quote a tool's output or the prompt, and returns what left the process. */
+  async function failing(kind: "tool" | "long" | "provider" | "durable", capture: boolean) {
+    const { sink, bodies, stored, flush, close } = collector(capture);
+    const recorded: TraceEvent[] = [];
+    const trace: TraceSink = {
+      record: (event) => {
+        recorded.push(event);
+        sink.record(event);
+      },
+    };
+    const refuse = (name: string, text: string) =>
+      defineTool({
+        name,
+        description: name,
+        inputSchema: { type: "object" },
+        execute: async () => {
+          throw new Error(text);
+        },
+      });
+    const model = functionModel({
+      id: "fixture",
+      respond: (request) => {
+        throw new Error(
+          `400 invalid request: ${JSON.stringify(request.messages.at(-1)?.content)} ${MASKABLE}`,
+        );
+      },
+    });
+    const writer = {
+      id: "writer",
+      name: "Writer",
+      instructions: "Answer.",
+      model: model.id,
+      sandbox: { mode: "none" },
+    } as AgentSpec;
+    const runtime = new OmegaRuntime({
+      providers: new ProviderRegistry().register(model),
+      tools: new ToolRegistry()
+        .register(refuse("tool", `refused for ${QUOTED}, ${MASKABLE}`))
+        .register(refuse("long", `${QUOTED} `.repeat(15_000))),
+      trace,
+    });
+    if (kind === "durable") {
+      const runs = new DurableRunController({
+        runtime,
+        store: new InMemoryDurableRunStore(),
+        trace,
+      });
+      await runs.start(writer, { input: QUOTED }).catch(() => undefined);
+    } else {
+      const only = kind === "provider" ? agentStep("a") : step("a", kind);
+      const run = await new AgentWorkflowRunner({ runtime, agents: [writer] }).run(
+        workflow("report", only),
+        { input: QUOTED },
+      );
+      expect(run.status).toBe("failed");
+    }
+    await flush();
+    close();
+    const name = kind === "durable" ? "durable_run writer" : "invoke_workflow report";
+    const tops = (["otlp", "futureAgi"] as const).map(
+      (to) => stored(to).find((span) => span.name === name)!.status,
+    );
+    return { recorded, bodies: [...bodies.otlp, ...bodies.futureAgi], tops };
+  }
+
+  it.each(["tool", "long", "provider", "durable"] as const)(
+    "stays in the process unless content is captured (%s)",
+    async (kind) => {
+      const { recorded, bodies, tops } = await failing(kind, false);
+      expect(JSON.stringify(recorded)).toContain(QUOTED);
+      const sent = [
+        ...bodies,
+        JSON.stringify(toOpenTelemetryGenAIExport(recorded)),
+        JSON.stringify(toOtelSpans(recorded).map((span) => span.status)),
+      ];
+      expect(sent.filter((body) => body.includes(QUOTED) || body.length > 20_000)).toEqual([]);
+      expect(tops).toEqual([
+        { code: 2, message: "run failed" },
+        { code: 2, message: "run failed" },
+      ]);
+    },
+  );
+
+  it.each([
+    ["tool", `refused for ${QUOTED}`],
+    ["long", QUOTED],
+    ["provider", `400 invalid request: "${QUOTED}"`],
+    ["durable", `400 invalid request: "${QUOTED}"`],
+  ] as const)("is sent redacted and cut when content is captured (%s)", async (kind, text) => {
+    const { bodies, tops } = await failing(kind, true);
+    for (const { code, message } of tops) {
+      expect([code, message!.slice(0, text.length)]).toEqual([2, text]);
+      expect(Buffer.byteLength(message!)).toBeLessThanOrEqual(16 * 1024);
+      expect(message!.includes("[truncated")).toBe(kind === "long");
+    }
+    expect(bodies.filter((body) => body.includes(SECRET))).toEqual([]);
   });
 });
 

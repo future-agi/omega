@@ -705,6 +705,9 @@ function firstEndByStartedId(ends: readonly TraceEvent[]): ReadonlyMap<string, T
   return first;
 }
 
+/** A failed run's status message while content is not captured: its error text may quote content. */
+export const FAILED_RUN_LABEL = "run failed";
+
 /** What a run with no `run.started` is a run of: the event field its root span is named after. */
 const OTHER_RUN_NAME_FIELDS: Readonly<Record<string, string>> = {
   invoke_workflow: "workflowId", simulation: "scenarioId", durable_run: "agentId",
@@ -715,6 +718,8 @@ const OTHER_RUN_NAME_FIELDS: Readonly<Record<string, string>> = {
  * The root of a run with no `run.started`: a workflow, a simulation, an optimization, a durable run, a society that
  * records its phases or a command subagent with no parent run. It carries no
  * cost or token totals: the agent runs inside carry their own, and a backend that adds up spans would count them twice.
+ * A failed one says only that it failed. The recorded error can quote a tool's output or a prompt, so just an exporter
+ * that captures content adds it (`otherRunErrors`).
  */
 function otherRunRootSpan(runId: string, runEvents: readonly TraceEvent[], keep: EventDataFilter): OTelGenAISpan | undefined {
   const state = otherRunState(runEvents);
@@ -723,7 +728,6 @@ function otherRunRootSpan(runId: string, runEvents: readonly TraceEvent[], keep:
   const field = OTHER_RUN_NAME_FIELDS[operation];
   const id = field === undefined ? undefined : stringAttr(ownAttr(start.data, field));
   const ended = end?.status === "paused" ? undefined : end;
-  const error = ended?.status === "ERROR" ? stringAttr(ownAttr(ended.event.data, "error")) : undefined;
   return {
     traceId: start.traceId,
     spanId: rootSpanId(runId),
@@ -732,10 +736,7 @@ function otherRunRootSpan(runId: string, runEvents: readonly TraceEvent[], keep:
     startTime: start.timestamp,
     // Not ended yet, or paused: the span's end time is only the last event seen.
     endTime: (ended?.event ?? runEvents[runEvents.length - 1] ?? start).timestamp,
-    status: {
-      code: ended?.status ?? "UNSET",
-      ...(error ? { message: redactSecretsInJsonText(redactSecretsInText(error)) } : {})
-    },
+    status: ended?.status === "ERROR" ? { code: "ERROR", message: FAILED_RUN_LABEL } : { code: ended?.status ?? "UNSET" },
     attributes: compactAttributes({
       "gen_ai.operation.name": operation,
       "gen_ai.provider.name": "omega",

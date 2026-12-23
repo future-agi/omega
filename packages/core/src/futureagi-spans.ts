@@ -27,7 +27,7 @@ import {
 } from "./otel-egress.js";
 import { OTLP_SPAN_KIND, OTLP_STATUS_CODE, type OtlpAnyValue, type OtlpKeyValue, type OtlpSpan } from "./otel-export.js"; import { omegaVersion } from "./omega-version.js";
 import { GEN_AI_DOUBLE_ATTRIBUTES, genAiToken } from "./runtime-model-response-telemetry.js";
-import { genAiTextAttr, traceRunSpanId } from "./otel-genai-spans.js";
+import { FAILED_RUN_LABEL, genAiTextAttr, traceRunSpanId } from "./otel-genai-spans.js";
 import { runCostAttributes } from "./otel-genai-cost.js";
 import { genAiEvaluationEventsBySpan } from "./otel-genai-content.js";
 import { JSON_TEXT_REDACTION_MAX_CHARS } from "./json-text-redaction.js";
@@ -45,8 +45,6 @@ import type { JsonObject, JsonValue, Message, TraceEvent } from "./types.js";
 export const FUTURE_AGI_PROJECT_TYPE = "observe" as const;
 
 const DEFAULT_PROJECT_NAME = "omega";
-/** A failed run's status message when content is not captured: its error text may quote content. */
-const FAILED_RUN_LABEL = "run failed";
 const DEFAULT_MAX_BODY_BYTES = 8 * 1024 * 1024;
 
 /** How Omega trace events become Future AGI spans. */
@@ -196,6 +194,7 @@ function futureAgiSpans(
     if (typeof value !== "string" || value.length > JSON_TEXT_REDACTION_MAX_CHARS) return event;
     return { ...event, data: { ...data, [field]: redactSecretsInText(value, { values }) } };
   });
+  const errors = content.capture ? otherRunErrors(sorted) : undefined;
   const evaluations = genAiEvaluationEventsBySpan(sorted); // captureContent's default must not opt in judge reasons.
   // A caller encoding one span at a time passes a run's root events alone with the whole trace as context: the root's
   // run-level cost then comes from that run's context events, so it equals the whole-trace encoding.
@@ -211,10 +210,12 @@ function futureAgiSpans(
   }
   return toOpenTelemetryGenAISpans(metadataEvents).map((rawSpan) => {
     const runId = rawSpan.attributes["omega.run.id"], runContext = typeof runId === "string" ? contextRuns.get(runId) : undefined;
+    const error = typeof runId === "string" ? errors?.get(runId) : undefined;
     // The run root is the run's invoke_agent span (only it carries run-level cost); a caller trace parent may parent it.
     const runRoot = rawSpan.attributes["gen_ai.operation.name"] === "invoke_agent" && Object.hasOwn(rawSpan.attributes, "omega.usage.cost_usd");
     const span = runRoot && runContext !== undefined
-      ? { ...rawSpan, attributes: { ...rawSpan.attributes, ...runCostAttributes(byTime(runContext)) } } : rawSpan;
+      ? { ...rawSpan, attributes: { ...rawSpan.attributes, ...runCostAttributes(byTime(runContext)) } }
+      : error !== undefined && isOtherRunRoot(rawSpan) ? { ...rawSpan, status: { code: "ERROR" as const, message: error } } : rawSpan;
     const encoded = encodeSpan(span, sorted, content, options.deployment, sessions);
     return evaluations.has(span.spanId) ? { ...encoded, events: [
       ...(encoded.events ?? []).filter((event) => event.name !== "gen_ai.evaluation.result"), ...evaluations.get(span.spanId)!
@@ -460,3 +461,5 @@ function isOtherRunRoot(span: OTelGenAISpan): boolean {
   const operation = ownField(span.attributes, "gen_ai.operation.name");
   return operation !== "invoke_agent" && operation !== "eval" && span.spanId === traceRunSpanId(stringOf(ownField(span.attributes, "omega.run.id")) ?? "");
 }
+
+import { otherRunErrors } from "./trace-call-lifecycle.js";

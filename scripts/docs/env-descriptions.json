@@ -429,7 +429,7 @@
     },
     "OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT": {
       "group": "Tracing",
-      "description": "`true` puts redacted GenAI message content (input and output messages, system instructions, tool arguments and results) on exported OTLP spans, each value capped at 16 KiB. Any other value or unset: no content."
+      "description": "`true` puts redacted GenAI message content (input and output messages, system instructions, tool arguments and results) and the error text of a failed workflow on exported OTLP spans, each value capped at 16 KiB. Any other value or unset: no content."
     },
     "OTEL_EXPORTER_OTLP_TRACES_PROTOCOL": {
       "group": "Tracing",

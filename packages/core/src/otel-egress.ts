@@ -50,7 +50,7 @@ import type { OtlpKeyValue, OtlpSpan } from "./otel-export.js";
 import type { TraceEvent, TraceSink } from "./types.js";
 import { endsWorkflow, openOtherRunStarts, otherRunOperation, updateOpenCalls } from "./trace-call-lifecycle.js";
 import { continuationBatch, continuationSpan, forgetContinuations } from "./otel-egress-continuation.js";
-import { genAiContentBySpan, genAiEvaluationEventsBySpan } from "./otel-genai-content.js";
+import { genAiContentBySpan, genAiEvaluationEventsBySpan, genAiRunErrorsBySpan } from "./otel-genai-content.js";
 import { registerTraceEventDetailConsumer, releaseTraceEventDetail } from "./trace-detail.js";
 import { startOtelGenAiMetrics } from "./otel-genai-metrics.js";
 
@@ -113,7 +113,7 @@ export interface OtelEgressStats {
  * `OTEL_EXPORTER_OTLP_TRACES_TIMEOUT` (or `OTEL_EXPORTER_OTLP_TIMEOUT`).
  */
 export interface OtelEgressOptions {
-  /** Opt in to redacted message/tool content (16 KiB UTF-8 per attribute). Default false; ignored with encodeTrace. */
+  /** Opt in to redacted message/tool content and a failed workflow's error text (16 KiB UTF-8 per value). Default false; ignored with encodeTrace. */
   readonly captureMessageContent?: boolean;
   /**
    * Collector base endpoint or full traces URL. `/v1/traces` is appended when absent, unless
@@ -905,8 +905,10 @@ export class OtelEgressSink implements TraceSink {
     const spans = toOtelSpans(continued.events).filter((span) => !continued.carried.has(span.spanId)).map((span) => continuationSpan(span, continued));
     if (spans.length === 0) return [];
     const content = this.releaseDetail ? genAiContentBySpan(continued.events) : undefined;
+    const errors = this.releaseDetail ? genAiRunErrorsBySpan(continued.events) : undefined;
     const evaluations = genAiEvaluationEventsBySpan(batch, this.releaseDetail !== undefined);
     const filtered = spans.map((span) => this.withAllowedAttributes({ ...span,
+      ...(errors?.has(span.spanId) ? { status: { ...span.status, message: errors.get(span.spanId)! } } : {}),
       attributes: [...span.attributes, ...(content?.get(span.spanId) ?? [])],
       ...(evaluations.has(span.spanId) ? { events: [
         ...(span.events ?? []).filter((event) => event.name !== "gen_ai.evaluation.result"), ...evaluations.get(span.spanId)!

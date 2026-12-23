@@ -133,7 +133,7 @@ Trace settings, read by the default OTLP trace exporter in the project worker:
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | Base URL when no trace-specific URL is set. Trailing slashes are removed and an existing `/v1/traces` suffix is not duplicated. No endpoint means no OTLP trace export. |
 | `OTEL_EXPORTER_OTLP_HEADERS` | Comma-separated `key=value` pairs, percent-decoded (`%20` is a space). Pairs without `=` or with an empty key are skipped; invalid percent encoding is kept literally. |
 | `OTEL_EXPORTER_OTLP_TRACES_PROTOCOL` | `http/json` (default) or `http/protobuf`; when set, even to an empty value, it takes precedence over `OTEL_EXPORTER_OTLP_PROTOCOL`. Any other value uses JSON with a warning naming only the variable. |
-| `OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT` | Exactly `true` adds message content to the OTLP exporter's chat and tool spans (`gen_ai.input.messages`, `gen_ai.output.messages`, `gen_ai.system_instructions`, `gen_ai.tool.call.arguments`, `gen_ai.tool.call.result`), redacted and capped. Off by default. |
+| `OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT` | Exactly `true` adds message content to the OTLP exporter's chat and tool spans (`gen_ai.input.messages`, `gen_ai.output.messages`, `gen_ai.system_instructions`, `gen_ai.tool.call.arguments`, `gen_ai.tool.call.result`) and the error text of a failed workflow to its top span, redacted and capped. Off by default. |
 | `OTEL_SERVICE_NAME` | Trace resource `service.name`; defaults to `omega`. |
 | `OTEL_EXPORTER_OTLP_TRACES_TIMEOUT` | Per-POST-attempt timeout in milliseconds; takes precedence over the common timeout. |
 | `OTEL_EXPORTER_OTLP_TIMEOUT` | Common timeout; traces default to **10000 ms**. |
