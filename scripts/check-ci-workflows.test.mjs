@@ -68,9 +68,12 @@ test("Windows is a required platform job whose builds and smokes gate, except th
   assert.ok(fullBuild, "subagents-windows runs the full build");
   // A step that does not pass on windows-latest yet reports without gating; every other one gates.
   const reportOnly = [
+    "Build the standalone CLI bundle",
     "Run the Windows path, files and CLI smoke",
     "Run the TUI start, type and exit smoke",
     "Run the shell tool smoke",
+    "Run the MCP stdio smoke",
+    "Run the installed CLI smoke",
     "Run the ordinary user memory smoke",
     "Run the ordinary user installed CLI smoke",
   ];

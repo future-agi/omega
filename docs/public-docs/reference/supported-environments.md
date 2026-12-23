@@ -21,7 +21,7 @@ The version-policy workflow's `node-lines` job runs the version-policy tests and
 | Operating system | Status | CI jobs |
 | --- | --- | --- |
 | Linux x64 | Tested | `verify` and `docker-image` in `.github/workflows/ci.yml`, on `ubuntu-latest` |
-| Windows x64 | Partial | `subagents-windows`, on `windows-latest`: a required setup-and-one-shell smoke plus the core and CLI subagent suites, the full build, and the native platform smoke; its path and saved-files, terminal screen, shell tool and ordinary-user steps report without gating until they have passed there |
+| Windows x64 | Partial | `subagents-windows`, on `windows-latest`: a required setup-and-one-shell smoke plus the core and CLI subagent suites, the full build, and the path containment, output encoding and update message smokes; its CLI bundle, installed CLI, MCP stdio, path and saved-files, terminal screen, shell tool and ordinary-user steps report without gating until they have passed there |
 | macOS arm64 | Partial | `platform-macos`, on `macos-latest`: the native platform smoke, which does not gate merges until it has passed there |
 | Linux arm64 | Not tested | None |
 | Android/Termux arm64 | Not tested | None; see [Termux install steps](../get-started/termux.md) |

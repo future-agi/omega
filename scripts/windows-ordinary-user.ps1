@@ -1,6 +1,7 @@
 # scripts/windows-ordinary-user.ps1 <program> [arguments]
 # Runs a program as the same user without admin rights and without the right to make symbolic links, which is how
 # most people run Omega on Windows. A CI runner has both, and passes where an ordinary user gets EPERM.
+# For CI: it turns Developer Mode off while the program runs, and a run that is killed leaves it off.
 # The program gets this process's environment, folder and output; its exit code is the exit code here.
 $ErrorActionPreference = "Stop"
 Add-Type -TypeDefinition @'
