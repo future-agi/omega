@@ -8940,8 +8940,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         // Fresh startup (nothing resumed), before any held input drains below: the same one
         // Sandbox: line the line-mode first run prints, only where chat's own shell runs here without a mount namespace or
         // the workspace's project asks for a network-none sandbox this host cannot confine (chatSandboxStartLine).
-        if (options.storedChoice !== undefined) {
-          h.onMessage({ id: "sys-stored-choice", role: "system", text: storedChatChoiceLine(options.storedChoice, model) });
+        const choiceLine = options.storedChoice !== undefined ? storedChatChoiceLine(options.storedChoice, model) : options.io.provider === undefined && !keylessFallback ? refusedKeyInUseLine(activeProvider, model, options.io.env ?? process.env) : undefined; if (choiceLine !== undefined) {
+          h.onMessage({ id: "sys-stored-choice", role: "system", text: choiceLine });
         }
         if (resumedTranscript.length === 0) {
           const networkNoneNotice = await chatSessionSandboxStartLine(options.workspaceRoot, (project) => chatSandboxNetworkHost(project, options.io.sandboxNetworkHost), chatOwnShell(options.workspaceRoot, toolRuntime, options.io), chatOrchestrationScriptsRequested(options.args, options.io.env ?? process.env));
@@ -14548,4 +14548,4 @@ import {
   formatFailoverSkippedReceipt,
   type FailoverFailureReason,
 } from "../durable-turn.js";
-import { DEMO_ANSWER_LINE, dropRefusedEnvKeys, rememberChatVendor, storedChatChoiceLine, type StoredChatChoice } from "../unnamed-model.js";
+import { DEMO_ANSWER_LINE, dropRefusedEnvKeys, refusedKeyInUseLine, rememberChatVendor, storedChatChoiceLine, type StoredChatChoice } from "../unnamed-model.js";

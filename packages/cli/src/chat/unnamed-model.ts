@@ -8,6 +8,7 @@ import {
   VENDOR_PROFILES,
   vendorApiKeyEnvNames,
   vendorEnvApiKey,
+  vendorForBackend,
 } from "../connect/vendor-metadata.js";
 import { readProviderKeyFile } from "../connect/key-file.js";
 import { resolveVertexServiceAccount } from "../connect/vertex-service-account.js";
@@ -305,6 +306,28 @@ export function optionsWithoutRefusedKeys<
     option.via === "env" && refused.has(option.vendor)
       ? { ...option, configured: false, via: "none" }
       : option,
+  );
+}
+
+/**
+ * The line for a chat that runs on a key variable the person once said no to: the command or the folder's settings name
+ * its provider, and nothing else is saved for it. Read it after the provider is resolved, when {@link dropRefusedEnvKeys}
+ * has taken out the variables that gave way.
+ */
+export function refusedKeyInUseLine(
+  backend: string | undefined,
+  model: string,
+  env: NodeJS.ProcessEnv,
+  person = startedByPerson(env),
+): string | undefined {
+  const vendor = person ? vendorForBackend(backend) : undefined;
+  if (vendor === undefined || VENDOR_PROFILES[vendor].keyless === true) return undefined;
+  const envVar = vendorEnvApiKey(vendor, env)?.envVar;
+  if (envVar === undefined || !readChatModelMemory(env).refusedEnvKeys.includes(envVar))
+    return undefined;
+  return (
+    `Using ${chatVendorName(vendor)} (${model}) with the key in ${envVar}. You said no to this key before: ` +
+    `nothing else is saved for ${chatVendorName(vendor)}. To use another key: omega login ${vendor}.`
   );
 }
 
