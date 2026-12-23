@@ -16,6 +16,7 @@ import { OmegaProviderStore } from "../providers/provider-store.js";
 import { writeChatConfigFileAtomically } from "./config.js";
 import { profileConnectStore, profileHome } from "./profiles.js";
 import { ciEnvironment } from "./directory-trust-line-card.js";
+import { takeEnvKey } from "./taken-env-keys.js";
 import type { ChatCommandIo } from "./types.js";
 import { valueAfter } from "./utils.js";
 
@@ -316,7 +317,7 @@ function startedByPerson(env: NodeJS.ProcessEnv): boolean {
  * A variable wins over a saved key everywhere ({@link storedChatChoice}). Once the person said no to it and saved
  * something else for that provider, the saved one has to answer. So the provider's key variables are taken out of `env`
  * itself: then nothing in this process reads them, and neither does an `omega` it starts, which has no terminal of its
- * own to ask. With nothing saved they stay, for a launch that names the provider. A script keeps the order it always
+ * own to ask; only a tool server that names one still gets it (`taken-env-keys.ts`). With nothing saved they stay, for a launch that names the provider. A script keeps the order it always
  * had: nobody said no for it.
  */
 export async function dropRefusedEnvKeys(
@@ -338,6 +339,6 @@ export async function dropRefusedEnvKeys(
       (await readProviderKeyFile(dir, vendor, VENDOR_PROFILES[vendor].aliases ?? [])) === undefined
     )
       continue;
-    for (const name of vendorApiKeyEnvNames(vendor)) Reflect.deleteProperty(env, name);
+    for (const name of vendorApiKeyEnvNames(vendor)) takeEnvKey(env, name);
   }
 }

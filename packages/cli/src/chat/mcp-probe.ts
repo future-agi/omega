@@ -165,7 +165,7 @@ export async function probeMcpServer(server: McpProbeTarget, io: McpProbeIo = {}
  */
 export function describeMcpProbeAuth(server: McpProbeTarget, env: NodeJS.ProcessEnv = process.env, probe?: McpProbeResult): string {
   const state = (key: string): string => {
-    const fromEnv = env[key];
+    const fromEnv = toolServerVariable(env, key);
     if (fromEnv !== undefined && fromEnv !== "") {
       return "set in env";
     }
@@ -306,3 +306,4 @@ export function mcpTestJsonReceipt(
   };
 }
 import { PrivateFileWriteError } from "./private-file-write.js"; // last, so the documented line numbers above stay
+import { toolServerVariable } from "./taken-env-keys.js"; // last, so the documented line numbers above stay

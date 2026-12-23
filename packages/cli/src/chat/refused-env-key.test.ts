@@ -8,6 +8,10 @@ import { RedactedSecret } from "../connect/redacted-secret.js";
 import { OmegaConnectStore, type ConnectVendor } from "../connect/store.js";
 import { resolveSocietyModel } from "../society-run-command.js";
 import { resolveChatBackend } from "./backend-resolution.js";
+import { mcpServerAuthState } from "./mcp-auth-state.js";
+import { resolveMcpHttpAuthToken, resolvePlaceholderEnv } from "./mcp-bridge.js";
+import { describeMcpProbeAuth } from "./mcp-probe.js";
+import { envBeforeTaking } from "./taken-env-keys.js";
 import { resolveTuiProviderRebind } from "./tui/provider-rebind.js";
 import {
   dropRefusedEnvKeys,
@@ -185,6 +189,32 @@ describe("a key variable the person said no to", () => {
     expect(env["ANTHROPIC_API_KEY"]).toBeUndefined();
     expect(env["ANTHROPIC_AUTH_TOKEN"]).toBeUndefined();
     expect(env["OPENAI_API_KEY"]).toBe("fake-refused");
+  });
+});
+
+describe("a tool server that names a refused key variable", () => {
+  it("still gets it, from the environment and as a bearer, while the chat uses the saved key", async () => {
+    const env = launch();
+    refuseEnvKey(env, "OPENAI_API_KEY");
+    await save(env);
+    expect(await keySent(env, ["--backend", "openai"])).toBe("Bearer fake-saved");
+    expect(env["OPENAI_API_KEY"]).toBeUndefined();
+    const nothingSaved = () => undefined;
+    expect(resolvePlaceholderEnv({ OPENAI_API_KEY: "" }, env, nothingSaved)).toEqual({ OPENAI_API_KEY: "fake-refused" });
+    expect(resolvePlaceholderEnv({ KEY: "${OPENAI_API_KEY}" }, env, nothingSaved)).toEqual({ KEY: "fake-refused" });
+    const remote = { name: "docs", url: "https://mcp.example/mcp", authTokenEnv: "OPENAI_API_KEY" };
+    expect(resolveMcpHttpAuthToken(remote, env, nothingSaved)).toBe("fake-refused");
+    expect(describeMcpProbeAuth(remote, env)).toBe("bearer OPENAI_API_KEY (set in env)");
+    expect(mcpServerAuthState({ name: "files", envKeys: ["OPENAI_API_KEY"] }, env).state).toBe("ready");
+  });
+
+  it("does not get one that its settings do not name, and the chat that /cd starts has them all", async () => {
+    const env = launch();
+    refuseEnvKey(env, "OPENAI_API_KEY");
+    await save(env);
+    await dropRefusedEnvKeys(env);
+    expect(resolvePlaceholderEnv({ OTHER: "" }, env, () => undefined)).toEqual({});
+    expect(envBeforeTaking(env)).toMatchObject({ OPENAI_API_KEY: "fake-refused", HOME: env["HOME"] });
   });
 });
 

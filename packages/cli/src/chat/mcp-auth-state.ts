@@ -38,7 +38,7 @@ export interface McpAuthStateResult {
 }
 
 function isSet(env: Readonly<Record<string, string | undefined>>, name: string): boolean {
-  const value = env[name];
+  const value = toolServerVariable(env, name);
   return value !== undefined && value.length > 0;
 }
 
@@ -113,3 +113,4 @@ export function mcpAuthStateTag(result: McpAuthStateResult): string {
       return "needs setup";
   }
 }
+import { toolServerVariable } from "./taken-env-keys.js"; // last, so the documented line numbers above stay

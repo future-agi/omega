@@ -709,7 +709,7 @@ export function resolveMcpHttpAuthToken(
     throw new McpOAuthError("Unauthorized", 401);
   }
   if (!server.authTokenEnv) return undefined;
-  const fromEnv = env[server.authTokenEnv];
+  const fromEnv = toolServerVariable(env, server.authTokenEnv);
   if (fromEnv !== undefined) registerMcpEnvironmentValues({ [server.authTokenEnv]: fromEnv });
   if (fromEnv) return fromEnv;
   const fromStore = secretLookup(server.authTokenEnv);
@@ -736,7 +736,7 @@ export function resolvePlaceholderEnv(
       out[key] = value; // explicit config value wins
       continue;
     }
-    const fromEnv = env[source];
+    const fromEnv = toolServerVariable(env, source);
     if (fromEnv !== undefined) registerMcpEnvironmentValues({ [key]: fromEnv, [source]: fromEnv });
     if (fromEnv !== undefined && fromEnv !== "") {
       out[key] = fromEnv; // placeholder satisfied by the environment (the shell wins) → pass it through
@@ -850,3 +850,4 @@ import { mcpServerSaid, mcpServerWords } from "./mcp-server-words.js";
  * 30-second default. Chat start still gives up after MCP_BRIDGE_STARTUP_BUDGET_MS and a test after its own wait.
  */
 const CHAT_MCP_STDIO_REQUEST_TIMEOUT_MS = 120_000;
+import { toolServerVariable } from "./taken-env-keys.js"; // last, so the documented line numbers above stay
