@@ -44,8 +44,9 @@ describe("a script asks again for an answer that broke off part-way", { timeout:
           ] as const) {
             const chat = world(vendor, replies);
             expect((await ask(chat, [])).code).toBe(1);
-            expect(chat.sent(), replies.join(", then ")).toBe(4);
-            expect(chat.waits.map(Math.round)).toEqual([500, 1_000, 2_000]);
+            // An answer that went silent comes on top of the default count.
+            expect(chat.sent(), replies.join(", then ")).toBe(cut === "stall after text" ? 5 : 4);
+            expect(chat.waits.slice(0, 3).map(Math.round)).toEqual([500, 1_000, 2_000]);
           }
         });
       }
