@@ -62,7 +62,7 @@ export const deploy = tool({
 ```
 
 <!-- annotations -->
-1. Every call goes to the approval handler. The reason is what the reviewer reads.
+1. Every call goes to the approval handler. The reviewer reads the reason.
 2. The permission an approval turns into a grant.
 3. How long the grant covers later calls: `per-call`, `workflow` (the same run), `session` or `until-revoked`. Only `until-revoked`, or `session` with the same `sessionId` passed to every run, outlives a restart.
 
@@ -77,7 +77,7 @@ export function approvalsIn(file: string) {
 ```
 
 <!-- annotations -->
-1. `FilePermissionStore` reads the file on every call and rewrites it on every change, so a separate process sees what another wrote.
+1. `FilePermissionStore` reads the file on every call and rewrites it on every change, so another process sees the change.
 
 ### Run the agent
 
@@ -110,7 +110,7 @@ export async function main(file = ".omega/tool-permissions.json") {
 
 ### Approve from the command line
 
-A reviewer lists what is waiting and approves it, in any terminal that can reach the file:
+A reviewer lists what is waiting and approves it, in any terminal that reaches the file:
 
 <!-- verified-by: examples/docs/how-to/tools/ht1/keep-approvals-across-restarts.test.ts -->
 ```bash
@@ -119,7 +119,7 @@ omega permissions approve <request-id> --reviewer ops-lead --reason "Change wind
 omega permissions grants
 ```
 
-The commands use `.omega/tool-permissions.json`; `--permission-store <file>` names another. `omega run --review` uses an approval only in the folder it was given in; one from another computer needs a trusted folder, or the file named with `--permission-store`. `approve --expires-at <ISO time>` ends the grant then. `approve --any-arguments` covers any arguments, `--match-keys <names>` covers calls sharing their values, `--match-patterns` covers a glob or range, and `--arguments '<json>'` approves others. `reject <request-id>` refuses a request; `revoke <grant-id>` ends a grant early (`grants` lists them).
+The commands use `.omega/tool-permissions.json`; `--permission-store <file>` names another. `omega run --review` uses an approval only in the folder it was given in; one from another computer needs a trusted folder or `--permission-store`. `approve --expires-at <ISO time>` ends the grant then. `approve --any-arguments` covers any arguments, `--match-keys <names>` covers calls sharing their values, `--match-patterns` covers a glob or range, and `--arguments '<json>'` approves others. `reject <request-id>` refuses a request; `revoke <grant-id>` ends a grant early.
 <!-- /steps -->
 
 <details><summary>Source</summary>
@@ -162,13 +162,13 @@ run 2, in another new process:
 deploy ok=true: {"version":"2.4.0","deployed":true}
 ```
 
-The second process shares nothing with the first but the file. Its call was covered by the grant, so `execute` ran. The test also checks the traps below: a tool with no `permissions` entry, another user, a rejected request, `--expires-at` with a past time and with text that is not a date, and a revoked grant.
+The second process shares only the file with the first. The grant covered its call, so `execute` ran. The test also checks the traps below: a tool with no `permissions` entry, another user, a rejected request, `--expires-at` with a past time and with text that is not a date, and a revoked grant.
 
 ## Variations
 
 <!-- tabs -->
 <!-- tab: Check inside the tool -->
-`createPermissionGuardedTool` puts the same check inside the tool. It holds even in an app whose approval handler approves everything, such as one that asks a person who clicks yes every time:
+`createPermissionGuardedTool` puts the same check inside the tool. It holds even when the app's approval handler approves everything:
 
 <!-- include: examples/docs/how-to/tools/ht1/keep-approvals-across-restarts.ts#L62-L65 -->
 ```ts
@@ -205,7 +205,7 @@ The CLI prints argument keys only (`packages/core/src/permissions.ts:948-979`), 
 
 ## If something goes wrong
 
-- **The restarted run is refused again after an approval.** Either the tool declares no `permissions`, so its grant is `per-call` and covers one call, or the new run's agent `id`, `userId` or `workspaceId` differs from the request's, or the new call's arguments do, and the grant was not approved with `--any-arguments`.
+- **The restarted run is refused again after an approval.** Either the tool declares no `permissions`, so its grant covers one call, or the new run's agent `id`, `userId` or `workspaceId` differs from the request's, or the new call's arguments do, and the grant was not approved with `--any-arguments`.
 - **`Permission request is already resolved: <id>`, exit status 1.** Someone already approved or rejected that request.
 - **`Tool approval is required, but no approval handler is configured.`** The run has no `approveTool`, so the call is refused without being queued.
 - [Tools and MCP troubleshooting](../../help/troubleshooting/tools-and-mcp.md) lists the other tool errors.
