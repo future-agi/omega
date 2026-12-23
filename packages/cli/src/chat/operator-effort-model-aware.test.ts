@@ -141,7 +141,7 @@ describe("/fast with the model known", () => {
     const h = harness(opus46);
     h.run("/effort high");
     expect(h.run("/fast on")).toContain(
-      "claude-opus-4-6 has no fast tier, so fast mode lowers reasoning effort to low instead. /fast off restores it.",
+      "claude-opus-4-6 has no fast tier, so fast mode lowers reasoning effort to low instead. /fast off restores it. For the fast tier: /model claude-opus-5-5 or claude-fable-5-2, then /fast on.",
     );
     expect(h.state).toMatchObject({ fastMode: true, effort: "low", fastSteering: true });
     // Steering wins over the level this model remembers, while it is on.
@@ -150,6 +150,25 @@ describe("/fast with the model known", () => {
     expect(h.state).toMatchObject({ fastMode: false, effort: "high" });
     expect(h.run("/effort")).toContain("low · medium · [high] · max");
     expect(h.state.fastTier).toBeUndefined();
+  });
+
+  it("names the models with a fast tier only at the vendor's own API, and each of them has it", () => {
+    const named = /\/model (\S+) or (\S+), then/.exec(harness(opus46).run("/fast on")) ?? [];
+    for (const model of named.slice(1))
+      expect(harness({ ...opus46, model }).run("/fast on")).toContain(`fast mode on for ${model}`);
+    expect(named).toHaveLength(3);
+    // Who follows the advice gets the effort back that stood in for the tier.
+    const h = harness(opus46);
+    h.run("/effort high");
+    h.run("/fast on");
+    h.switchTo(opus55);
+    h.run("/fast on");
+    expect(h.state).toMatchObject({ fastTier: true, fastMode: false, effort: "high" });
+    for (const route of [
+      { ...opus46, customBaseUrl: true },
+      { ...opus46, vendor: "openrouter" },
+    ])
+      expect(harness(route).run("/fast on")).not.toContain("/model");
   });
 
   it("OpenAI's API runs at the standard tier until the operator turns priority on", () => {

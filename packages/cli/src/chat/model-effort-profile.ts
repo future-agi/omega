@@ -148,6 +148,9 @@ const ANTHROPIC_FAST_MODE_MODELS: ReadonlySet<string> = new Set([
   "claude-mythos-5-2",
 ]);
 
+/** Those of them that every account can use, for a person on another Claude model who asks for fast mode. */
+const ANTHROPIC_FAST_MODE_OFFER = "claude-opus-5-5 or claude-fable-5-2";
+
 const ANTHROPIC_FAST: ChatFastTier = {
   kind: "anthropic-fast-mode",
   label: "fast mode",
@@ -204,6 +207,11 @@ function routeVendor(route: ChatEffortRoute): string | undefined {
 /** True when requests go to the vendor's own API: no proxy base URL, no aggregator in between. */
 function firstPartyRoute(route: ChatEffortRoute, vendor: string): boolean {
   return routeVendor(route) === vendor && route.customBaseUrl !== true;
+}
+
+/** The models with a fast tier that the vendor of `route` has, when the model of the route has none. */
+export function modelsWithFastTier(route: ChatEffortRoute): string | undefined {
+  return firstPartyRoute(route, "anthropic") ? ANTHROPIC_FAST_MODE_OFFER : undefined;
 }
 
 /** Levels a route can actually carry: aggregators and compatible servers stop at xhigh. */
