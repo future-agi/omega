@@ -311,7 +311,7 @@ describe("a chat on a Chat Completions route that keeps one system prompt", () =
         });
         const out = await runtime.run(
           { id: "a", name: "A", instructions: "Answer.", model: provider.id },
-          { input, history },
+          { input, history: [...history] },
           { turnContext: "Earlier work." },
         );
         expect(out.content).toBe("Answer 1.");

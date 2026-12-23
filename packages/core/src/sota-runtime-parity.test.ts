@@ -14,6 +14,7 @@ import { ContextOverflowGuard } from "./context-overflow-guard.js";
 import { createOmega } from "./index.js";
 import { ModelProviderHttpError } from "./model-provider-http-error.js";
 import { ChatCompletionsCompatibleProvider } from "./models.js";
+import { ASK_AGAIN } from "./run-turn-context.js";
 import { RuntimeContextManager } from "./runtime-context-manager.js";
 import { buildPreFinishVerifyPrompt } from "./runtime-tool-guidance.js";
 import { THINKING_ONLY_ANSWER_NUDGE, THINKING_ONLY_METADATA, THINKING_ONLY_NUDGE } from "./thinking-only-reask.js";
@@ -432,7 +433,7 @@ describe("SOTA Runtime Parity Fixes", () => {
     expect(out.content).toBe("The answer is 42.");
     expect(requests).toHaveLength(3);
     expect(requests[2]!.toolChoice).toBe("none");
-    expect(requests[2]!.messages.at(-1)).toEqual({ role: "user", content: THINKING_ONLY_ANSWER_NUDGE });
+    expect(requests[2]!.messages.at(-1)).toEqual({ role: "user", metadata: ASK_AGAIN, content: THINKING_ONLY_ANSWER_NUDGE });
     expect(THINKING_ONLY_ANSWER_NUDGE).not.toBe(THINKING_ONLY_NUDGE);
   });
 
