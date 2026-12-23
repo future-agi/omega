@@ -752,6 +752,9 @@ jobs:
           NODE_OPTIONS: --max-old-space-size=6144
         run: pnpm build
 
+      # "Build the standalone CLI bundle", "Run the MCP stdio smoke" and "Run the installed CLI smoke" report only until
+      # the first green run on windows-latest, at the latest 2026-12-31. A step that is still red then gets repaired; the
+      # date does not move. Why the installed CLI step fails there is not known yet.
       - name: Build the standalone CLI bundle
         continue-on-error: true
         timeout-minutes: 10
