@@ -1162,7 +1162,7 @@ export class ChatCompletionsCompatibleProvider implements ModelProvider {
   /** The model this adapter names in every request body (`options.model`); the trace records it as the request model. */
   readonly requestModel: string;
   private readonly fetchImpl: typeof fetch;
-  private readonly options: ChatCompletionsCompatibleOptions; private promptCacheKeyRefused = false; private outputAllowanceLimit: number | undefined; private get outputTokenField(): string { return this.options.outputTokenParameter ?? "max_tokens"; }
+  private readonly options: ChatCompletionsCompatibleOptions; private promptCacheKeyRefused = false; private readonly thinkingBinding = new ThinkingBinding(false); private outputAllowanceLimit: number | undefined; private get outputTokenField(): string { return this.options.outputTokenParameter ?? "max_tokens"; }
 
   /**
    * `options.fetch` is captured here, so a test that replaces `fetch` must do so before the provider is
@@ -1285,7 +1285,7 @@ export class ChatCompletionsCompatibleProvider implements ModelProvider {
   async generate(unmaskedRequest: ModelRequest): Promise<ModelResponse> { const request = maskChatCompletionsRequest(unmaskedRequest);
     const providerRequest = projectModelRequestForProviderToolResultMedia(this, request);
     const toolNames = this.chatToolNames(providerRequest, true);
-    const gateway = trackOneKeyGatewayResponse(outputAllowanceFallbackFetch(promptCacheKeyFallbackFetch(singlePostModelFetch(this.fetchImpl, this, unmaskedRequest, singlePostGenerate), () => { this.promptCacheKeyRefused = true; }), unmaskedRequest, this.outputTokenField, (limit) => { this.outputAllowanceLimit = limit; }));
+    const gateway = trackOneKeyGatewayResponse(outputAllowanceFallbackFetch(promptCacheKeyFallbackFetch(refusedThinkingFallbackFetch(singlePostModelFetch(this.fetchImpl, this, unmaskedRequest, singlePostGenerate), this.thinkingBinding), () => { this.promptCacheKeyRefused = true; }), unmaskedRequest, this.outputTokenField, (limit) => { this.outputAllowanceLimit = limit; }));
     const call = modelCall(gateway.fetch, providerRequest.signal, this.options, DEFAULT_MODEL_REQUEST_TIMEOUT_MS, {
       providerId: this.id,
       local: isLocalModelBaseUrl(this.options.baseUrl),
@@ -1395,7 +1395,7 @@ export class ChatCompletionsCompatibleProvider implements ModelProvider {
   async *stream(unmaskedRequest: ModelRequest): AsyncIterable<ModelStreamEvent> { const request = maskChatCompletionsRequest(unmaskedRequest);
     const providerRequest = projectModelRequestForProviderToolResultMedia(this, request);
     const toolNames = this.chatToolNames(providerRequest, true);
-    const gateway = trackOneKeyGatewayResponse(outputAllowanceFallbackFetch(promptCacheKeyFallbackFetch(singlePostModelFetch(this.fetchImpl, this, unmaskedRequest, singlePostStream), () => { this.promptCacheKeyRefused = true; }), unmaskedRequest, this.outputTokenField, (limit) => { this.outputAllowanceLimit = limit; }));
+    const gateway = trackOneKeyGatewayResponse(outputAllowanceFallbackFetch(promptCacheKeyFallbackFetch(refusedThinkingFallbackFetch(singlePostModelFetch(this.fetchImpl, this, unmaskedRequest, singlePostStream), this.thinkingBinding), () => { this.promptCacheKeyRefused = true; }), unmaskedRequest, this.outputTokenField, (limit) => { this.outputAllowanceLimit = limit; }));
     const call = modelCall(gateway.fetch, providerRequest.signal, this.options, DEFAULT_MODEL_REQUEST_TIMEOUT_MS, {
       providerId: this.id,
       local: isLocalModelBaseUrl(this.options.baseUrl)
@@ -10734,7 +10734,7 @@ function declareOpenRouterAnthropicCacheDefault(provider: ChatCompletionsCompati
 }
 import { withAddressMaskedInCopy } from "./model-address-mask.js";
 import { capDefaultModelOutputAllowance, isOwnOutputAllowance } from "./default-output-allowance.js";
-import { ThinkingBinding, anthropicBindsThinking } from "./anthropic-thinking-binding.js";
+import { ThinkingBinding, anthropicBindsThinking, refusedThinkingFallbackFetch } from "./anthropic-thinking-binding.js";
 import { takeModelResend } from "./model-resend-allowance.js";
 import { anthropicNotSent, anthropicRefusesForcedTool, anthropicRefusesSampling, withUnmetToolChoice } from "./anthropic-model-refusals.js";
 import { ANTHROPIC_SCHEMA_FAILURE, anthropicSchemaFailure, ranAtAnthropic, withDiscardedReply } from "./anthropic-schema-failure.js";
