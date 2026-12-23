@@ -25,11 +25,14 @@ describe("a Claude reply that missed its required format", () => {
     expect(box.out.replace(/\s+/gu, " ")).toContain("Turn failed. Claude's reply did not match the required format, so nothing in it was used.");
   });
 
-  it.each([[{ retry: 1 }, true], [{}, false]])("says in line mode that the text above is not used (%j)", (extra, again) => {
-    const box = io();
-    handleStreamRender({ kind: "model.stream.retracted", metadata: { reason: SCHEMA_FAILURE_REASON, ...extra } } as ModelStreamEvent, box.io, () => {});
-    expect(box.out).toContain("nothing in it is used.");
-    expect(box.out.includes("Asking again.")).toBe(again);
+  it("says in line mode that the text above is not used when it asks again, and leaves the last word to the failed turn", () => {
+    const render = (extra: object): string => {
+      const box = io();
+      handleStreamRender({ kind: "model.stream.retracted", metadata: { reason: SCHEMA_FAILURE_REASON, ...extra } } as ModelStreamEvent, box.io, () => {});
+      return box.out;
+    };
+    expect(render({ retry: 1 })).toContain("nothing in it is used. Asking again.");
+    expect(render({})).toBe("");
   });
 
   it("leaves the live region", () => {
