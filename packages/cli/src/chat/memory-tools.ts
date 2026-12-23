@@ -327,7 +327,7 @@ export function createChatMemoryTools(deps: ChatMemoryToolsDeps): ToolDefinition
               artifact: stored.content,
               executionVerified: false,
               insight: stored.content,
-              provenance: { source: ASSISTANT_REMEMBER_ORIGIN, ...(sessionId !== undefined ? { sessionId } : {}) }
+              provenance: { source: ASSISTANT_REMEMBER_ORIGIN, memoryId: stored.id, ...(sessionId !== undefined ? { sessionId } : {}) }
             })
             .catch(() => undefined);
         }
@@ -453,7 +453,7 @@ export function createChatMemoryTools(deps: ChatMemoryToolsDeps): ToolDefinition
           }
         }
         const files = await eraseForgottenFiles(deleted, deps.memory, deps.files);
-        if (files.kept.size > 0) unverified.add("original file kept");
+        if ([...files.receipts.values()].flat().some((file) => file.erased !== true)) unverified.add("original file kept"); if (files.copyLines.length > 0) unverified.add("shared brain copy kept");
         forgotten = forgotten.map((item, index) => {
           const { id } = deleted[index]!, mediaFiles = files.receipts.get(id);
           return { ...item, verified: item.verified && !files.kept.has(id), ...(mediaFiles !== undefined ? { mediaFiles } : {}) };
@@ -467,15 +467,15 @@ export function createChatMemoryTools(deps: ChatMemoryToolsDeps): ToolDefinition
             note: `${failed.length} matching fact(s) are STILL STORED: the delete failed. Do not tell the user they were forgotten.`
           };
         }
-        return { ok: true, forgotten: forgotten.length, proof: forgotten, note: forgotten.length > 0 ? forgetErasedNote(unverified) : "nothing matched" };
+        return { ok: true, forgotten: forgotten.length, proof: forgotten, note: forgotten.length > 0 ? `${forgetErasedNote(unverified)}${files.copyLines.length > 0 ? ` Tell them this too: ${files.copyLines.map((line) => line.trim()).join("; ")}` : ""}` : "nothing matched" };
       }
     })
   ];
 }
 
 /** Why a forget receipt is not verified, as the model reads it: a fixed label with no path, id or text. */
-type ForgetUnverifiedCause = "file residual" | "audit residual" | "verification failed" | "original file kept";
-const FORGET_UNVERIFIED_ORDER: readonly ForgetUnverifiedCause[] = ["file residual", "audit residual", "verification failed", "original file kept"];
+type ForgetUnverifiedCause = "file residual" | "audit residual" | "verification failed" | "original file kept" | "shared brain copy kept";
+const FORGET_UNVERIFIED_ORDER: readonly ForgetUnverifiedCause[] = ["file residual", "audit residual", "verification failed", "original file kept", "shared brain copy kept"];
 
 /** The causes that keep one receipt from being verified (none for a verified receipt). */
 function forgetUnverifiedCausesOf(receipt: Awaited<ReturnType<typeof verifiablyDeleteMemory>>): ForgetUnverifiedCause[] {

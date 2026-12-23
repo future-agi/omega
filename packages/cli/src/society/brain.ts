@@ -60,7 +60,7 @@ export interface BrainContribution {
   /** The decomposition that worked → persisted only on `executionVerified` (ground truth). */
   readonly decomposition?: readonly string[];
   /** Provenance — who/what produced this: one of {@link BRAIN_PROVENANCE_SOURCES}, a closed vocabulary (never secrets). */
-  readonly provenance: { readonly sessionId?: string; readonly source: BrainProvenanceSource };
+  readonly provenance: { readonly sessionId?: string; /** The memory this copies, so that deleting it finds the copy. */ readonly memoryId?: string; readonly source: BrainProvenanceSource };
 }
 
 export interface BrainWriteResult {

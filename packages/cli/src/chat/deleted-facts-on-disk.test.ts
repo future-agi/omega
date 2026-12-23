@@ -206,3 +206,79 @@ it.each(["/fork", "/new", "/delete confirm"])(
   },
   120_000,
 );
+
+describe("erasing one remembered fact removes its copy in the shared brain", () => {
+  const command = async (args: string[]): Promise<string> => {
+    let text = "";
+    const cwd = vi.spyOn(process, "cwd").mockReturnValue(workspace);
+    try {
+      await memoryCommand(args, {
+        stdin: (async function* () {})(),
+        stdout: { write: (chunk: string) => ((text += chunk), true) },
+      });
+    } finally {
+      cwd.mockRestore();
+    }
+    return text;
+  };
+
+  it.each([
+    ["/forget", () => lineChat(["/forget zebrafinch cage --yes"])],
+    ["the forget tool", () => lineChat(["Forget it, please."])],
+    [
+      "omega memory delete --erase",
+      async () => command(["delete", (await facts())[0]!.id, "--erase", "--store", memoryFile()]),
+    ],
+    [
+      "omega memory erase",
+      () =>
+        command([
+          "erase",
+          "--workspace-id",
+          PROJECT,
+          "--store",
+          memoryFile(),
+          "--receipt-dir",
+          path.join(root, "receipts"),
+        ]),
+    ],
+  ])(
+    "%s",
+    async (_name, erase) => {
+      await lineChat([TURNS[0]]);
+      expect(await facts()).toHaveLength(1);
+      expect(brainEntries()).toHaveLength(1);
+      const text = await erase();
+      expect(text).not.toContain("NOT erased");
+      expect(await facts()).toEqual([]);
+      expect(brainEntries()).toEqual([]);
+    },
+    120_000,
+  );
+
+  it.runIf(process.getuid?.() !== 0).each([
+    ["/forget", () => lineChat(["/forget zebrafinch cage --yes"]), "unverified"],
+    [
+      "omega memory delete --erase",
+      async () => command(["delete", (await facts())[0]!.id, "--erase", "--store", memoryFile()]),
+      "VERIFY FAILED",
+    ],
+  ])(
+    "%s says so and names the file when the copy stays",
+    async (_name, erase, verdict) => {
+      await lineChat([TURNS[0]]);
+      const folder = path.dirname(brainFile());
+      chmodSync(folder, 0o500);
+      try {
+        const text = await erase();
+        expect(text).toMatch(
+          /the copy of a remembered fact in ~\/\.omega\/brain\/insights-brain\.json NOT erased/u,
+        );
+        expect(text).toContain(verdict);
+      } finally {
+        chmodSync(folder, 0o700);
+      }
+    },
+    120_000,
+  );
+});

@@ -1,5 +1,6 @@
 /**
- * The original files of the memories a chat forgets, for `/forget` and the model's `forget` tool.
+ * What a chat forgets beside the memories themselves, for `/forget`, the model's `forget` tool and `/delete --all`: their original
+ * files, and the copies `remember` put in the shared brain.
  *
  * Both follow the rules and give the receipt of `omega memory delete <id> --erase` (memory-erase-command.ts): the file goes with
  * the last memory that uses it, and while one is kept its memories read `verified: false`. Only the wiring is here, so a chat
@@ -18,10 +19,12 @@ export interface ChatFilesPlace {
 export interface ForgottenFiles {
   /** Per memory with an original file, the `mediaFiles` of its receipt: folders, counts and reasons, no file name. */
   readonly receipts: ReadonlyMap<string, JsonObject[]>;
-  /** The memories whose file is kept: their receipts must not read verified. */
+  /** The memories whose file, or copy in the shared brain, is kept: their receipts must not read verified. */
   readonly kept: ReadonlySet<string>;
-  /** For the screen; a kept file is named with its path. Empty when no original file belongs to the memories. */
+  /** For the screen; a kept file is named with its path. Empty when nothing but the memories was erased and nothing is kept. */
   readonly lines: readonly string[];
+  /** Those of `lines` about copies in the shared brain that could not be removed. */
+  readonly copyLines: readonly string[];
 }
 
 /** What a memory made from a saved file holds: `mmv1:<tenant hash>:<sha256>`. */
@@ -37,6 +40,24 @@ export async function eraseForgottenFiles(
   place: ChatFilesPlace | undefined,
   dryRun = false,
 ): Promise<ForgottenFiles> {
+  const files = await eraseOriginalFiles(forgotten, memory, place, dryRun);
+  if (forgotten.length === 0 || place === undefined || dryRun) return { ...files, copyLines: [] };
+  const { eraseBrainCopies } = await import("./forget-brain-copies.js");
+  const copies = await eraseBrainCopies(forgotten, place);
+  return {
+    receipts: files.receipts,
+    kept: new Set([...files.kept, ...copies.kept]),
+    lines: [...files.lines, ...copies.lines],
+    copyLines: copies.lines,
+  };
+}
+
+async function eraseOriginalFiles(
+  forgotten: readonly MemoryRecord[],
+  memory: MemoryStore,
+  place: ChatFilesPlace | undefined,
+  dryRun: boolean,
+): Promise<Omit<ForgottenFiles, "copyLines">> {
   if (forgotten.length === 0) return { receipts: new Map(), kept: new Set(), lines: [] };
   if (place === undefined) return keptUnread(forgotten, "this chat does not erase original files");
   try {
@@ -48,7 +69,10 @@ export async function eraseForgottenFiles(
 }
 
 /** The answer when the folder was not read: every memory that names an original file has one that is kept. */
-function keptUnread(forgotten: readonly MemoryRecord[], reason: string): ForgottenFiles {
+function keptUnread(
+  forgotten: readonly MemoryRecord[],
+  reason: string,
+): Omit<ForgottenFiles, "copyLines"> {
   const ids = forgotten
     .filter((record) => FILE_REFERENCE.test(JSON.stringify(record)))
     .map(({ id }) => id);

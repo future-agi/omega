@@ -245,12 +245,12 @@ export async function memoryEraseCommand(rawArgs: readonly string[], io: MemoryE
   }
   // The original files of the erased records: a file that stays keeps the receipts of its records at verified=false.
   const media = await eraseSelectedMedia(targets, last("--store"), false);
-  const kept = new Set(media.filter((file) => !file.erased).flatMap((file) => file.recordIds));
+  const keptFiles = new Set(media.filter((file) => !file.erased).flatMap((file) => file.recordIds)), copies = await eraseBrainCopiesHere(records), kept = new Set([...keptFiles, ...copies.kept]);
   const entries = results.flatMap((result) => result.receipts).map((entry) => (kept.has(entry.receipt.recordId) ? { ...entry, receipt: { ...entry.receipt, verified: false } } : entry));
   const firstPass = entries.map((entry) => entry.first);
   const receipts = entries.map((entry) => entry.receipt);
   const receiptJson = entries.map(({ receipt, recheck }) => ({
-    ...memoryDeletionReceiptToJson(receipt), ...(recheck.verified.has(receipt.recordId) ? { recheck: true } : {}), ...mediaBody(media.filter((file) => file.recordIds.includes(receipt.recordId)))
+    ...memoryDeletionReceiptToJson(receipt), ...(recheck.verified.has(receipt.recordId) ? { recheck: true } : {}), ...mediaBody(media.filter((file) => file.recordIds.includes(receipt.recordId))), ...brainCopiesBody(copies, receipt.recordId)
   }));
   for (const [index, receipt] of receiptJson.entries()) {
     const file = receiptFile(entries[index]!.receipt.recordId);
@@ -271,18 +271,18 @@ export async function memoryEraseCommand(rawArgs: readonly string[], io: MemoryE
   const recheckBody = checked > 0
     ? { recheck: { checked, verified: recheckVerified, heldBy: Object.fromEntries(results.flatMap(({ recheck }) => [...recheck.heldBy])) as JsonObject } }
     : {};
-  output(io, json, { ...storeBody, selection, dryRun: false, matched: ids.length, erased, verified, receiptDir, receipts: receiptJson, ...mediaBody(media), ...recheckBody, ...(withBlocks ? { blocksMatched: blocks.length, blocksErased: blockReceipts.filter((receipt) => receipt.found).length, blocksVerified: blockReceipts.filter((receipt) => receipt.verified).length, blockReceipts } : {}), ...(transcripts !== undefined ? transcriptsBody(transcripts, sessionReceipts) : {}) }, [
+  output(io, json, { ...storeBody, selection, dryRun: false, matched: ids.length, erased, verified, receiptDir, receipts: receiptJson, ...mediaBody(media), ...brainCopiesBody(copies), ...recheckBody, ...(withBlocks ? { blocksMatched: blocks.length, blocksErased: blockReceipts.filter((receipt) => receipt.found).length, blocksVerified: blockReceipts.filter((receipt) => receipt.verified).length, blockReceipts } : {}), ...(transcripts !== undefined ? transcriptsBody(transcripts, sessionReceipts) : {}) }, [
     header,
     ...lines, ...blockReceipts.map((receipt, index) => `  ${summarizeMemoryBlockErasure(receipt, blocks[index])}`),
     ...sessionReceipts.map((receipt) => `  ${transcripts!.module.summarizeChatSessionErasure(receipt, shownValue)}`),
     ...(held > 0 ? [`  … ${held} more receipts in ${shownDir}`] : []),
     ...(checked > 0 ? [`re-checked ${checked} receipt(s) after the set: ${recheckVerified} verified`] : []),
     ...entries.filter(({ first, recheck }) => recheck.unverified.includes(first.recordId)).map(({ first, recheck }) => `  ${heldByLine(first.recordId, recheck.heldBy.get(first.recordId) ?? [], recheck.derived.includes(first.recordId), first)}`),
-    ...mediaLines(media, verbose),
+    ...mediaLines(media, verbose), ...copies.lines,
     `${erased} erased, ${verified} verified · ${withBlocks ? blockCountWords(blockReceipts) : ""}${transcripts !== undefined ? transcripts.module.chatSessionCountWords(sessionReceipts) : ""}${receipts.length + blockReceipts.length + sessionReceipts.length} receipts in ${shownDir}`,
     ...results.flatMap((result) => unverifiedHints(result.receipts.map((entry) => entry.receipt), result.recheck)), // one line per cause, from each receipt's own cause; nothing about another owner's records
-    ...(kept.size > 0 ? [`${kept.size} receipt(s) read ${KEPT_FILE_HINT}`] : []),
-    notErasedHereLine(withBlocks, transcripts !== undefined, kept.size > 0)
+    ...(keptFiles.size > 0 ? [`${keptFiles.size} receipt(s) read ${KEPT_FILE_HINT}`] : []), ...(copies.kept.size > 0 ? [`${copies.kept.size} receipt(s) read ${KEPT_COPY_HINT}`] : []),
+    notErasedHereLine(withBlocks, transcripts !== undefined, keptFiles.size > 0)
   ]);
   return verified === receipts.length && blockReceipts.every((receipt) => receipt.verified) && sessionReceipts.every((receipt) => receipt.verified) ? 0 : ERASE_EXIT_UNVERIFIED;
 }
@@ -816,10 +816,12 @@ export async function eraseOriginalFilesOfRecord(erased: MemoryDeletionReceipt, 
 }> {
   const record = before ?? ({ id: erased.recordId } as MemoryRecord);
   const media = allowed && (erased.deleted || before === undefined) ? await eraseSelectedMedia([{ storePath, store, records: [record], blocks: [] }], storePath, false) : [];
-  const kept = media.some((file) => !file.erased);
+  const copies = await eraseBrainCopiesHere(allowed && (erased.deleted || before === undefined) ? [record] : []);
+  const keptFile = media.some((file) => !file.erased);
+  const kept = keptFile || copies.kept.size > 0;
   const receipt = kept ? { ...erased, verified: false } : erased;
   const summary = kept && !erased.found ? `memory ${erased.recordId} not found (already absent) · VERIFY FAILED ✗` : summarizeMemoryDeletionReceipt(receipt);
-  return { receipt, receiptJson: { ...memoryDeletionReceiptToJson(receipt), ...mediaBody(media) }, lines: [summary, ...mediaLines(media, true), ...(kept ? [KEPT_FILE_HINT] : [])], kept };
+  return { receipt, receiptJson: { ...memoryDeletionReceiptToJson(receipt), ...mediaBody(media), ...brainCopiesBody(copies) }, lines: [summary, ...mediaLines(media, true), ...copies.lines, ...(keptFile ? [KEPT_FILE_HINT] : []), ...(copies.kept.size > 0 ? [KEPT_COPY_HINT] : [])], kept };
 }
 
 /**
@@ -876,7 +878,7 @@ const FORGET_ERASED_FILE_HINT = "  /forget undo restores the memory, not an eras
  * The original files of the memories a chat forgot, by the rules of {@link eraseSelectedMedia}: every default store is read, and the
  * chat's own `memory`, which a host may supply. A chat is no place to upgrade a store file, so one that still needs it is read as it is.
  */
-export async function eraseOriginalFilesOfForgotten(forgotten: readonly MemoryRecord[], memory: MemoryStore, place: ChatFilesPlace, dryRun: boolean): Promise<ForgottenFiles> {
+export async function eraseOriginalFilesOfForgotten(forgotten: readonly MemoryRecord[], memory: MemoryStore, place: ChatFilesPlace, dryRun: boolean): Promise<Omit<ForgottenFiles, "copyLines">> {
   const { workspaceRoot: root, env, args } = place;
   const [storePaths, { needsPlaintextMemoryMigration }] = await Promise.all([defaultStorePaths(root, env, args), import("./user-data-migration.js")]);
   const media = await eraseMediaFiles({
@@ -901,3 +903,24 @@ export async function eraseOriginalFilesOfForgotten(forgotten: readonly MemoryRe
     lines: [...mediaLines(media, true), ...(kept.size > 0 ? [FORGET_KEPT_FILE_HINT] : []), ...(media.some((file) => file.reason === undefined) ? [FORGET_ERASED_FILE_HINT] : [])]
   };
 }
+
+// ---- the copies of remembered facts in the shared brain ----
+
+/** Why a receipt with a kept copy is not verified, and what to do. */
+const KEPT_COPY_HINT = "verified=false: a copy in the shared brain named above is kept; make the file writable and run the erase again";
+
+/** Removes the copies of the erased records from the brains a chat in this directory uses. */
+async function eraseBrainCopiesHere(records: readonly MemoryRecord[]): Promise<BrainCopiesErased> {
+  if (records.length === 0) return { kept: new Set(), lines: [], files: [] };
+  const { eraseBrainCopies } = await import("./chat/forget-brain-copies.js");
+  return eraseBrainCopies(records, { workspaceRoot: process.cwd(), args: [], env: process.env });
+}
+
+/** The `brainCopies` field of the `--json` answer and of a receipt (`recordId`), or nothing when no copy is left. */
+function brainCopiesBody(copies: BrainCopiesErased, recordId?: string): { readonly brainCopies?: JsonObject[] } {
+  const files = copies.files.filter((file) => recordId === undefined || (file.recordIds as string[]).includes(recordId))
+    .map((file) => (recordId === undefined ? file : { ...file, recordIds: [recordId] }));
+  return files.length > 0 ? { brainCopies: files } : {};
+}
+
+import type { BrainCopiesErased } from "./chat/forget-brain-copies.js";

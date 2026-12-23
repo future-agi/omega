@@ -532,7 +532,9 @@ describe("(vi) without --user the chat builds what BASE built (byte-compare)", (
     expect(records.map((record) => JSON.stringify(withoutStoreFields(record)))).toEqual([BASE.rememberRecord]);
     expect(records.map((record) => Object.keys(record).join(","))).toEqual([BASE.rememberRecordKeys]);
     expect(Object.keys(result)).toEqual(["ok", "remembered", "id", "note"]);
-    expect(brain.contributions.map((contribution) => JSON.stringify(contribution))).toEqual([BASE.brainContribution]);
+    // The copy names its memory, so that deleting the fact finds it.
+    const named = BASE.brainContribution.replace('"sessionId"', `"memoryId":${JSON.stringify(records[0]!.id)},"sessionId"`);
+    expect(brain.contributions.map((contribution) => JSON.stringify(contribution))).toEqual([named]);
     await tools.find((tool) => tool.name === "recall")!.execute({ query: "dog" }, NO_CONTEXT);
     expect(queries.splice(0)).toEqual([BASE.recallQuery]);
     await tools.find((tool) => tool.name === "forget")!.execute({ query: "zebra" }, NO_CONTEXT);

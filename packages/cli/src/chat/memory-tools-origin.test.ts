@@ -54,7 +54,7 @@ describe("remember tool origin (LR-12, label only)", () => {
     expect(contribute).toHaveBeenCalledWith({
       goal: "user-stated fact", artifact: FACT,
       executionVerified: false, insight: FACT,
-      provenance: { source: "assistant-remember-tool", ...session }
+      provenance: { source: "assistant-remember-tool", ...session, memoryId: (await memory.list())[0]!.id }
     });
   });
 
@@ -69,7 +69,7 @@ describe("remember tool origin (LR-12, label only)", () => {
       sessionId = active;
       await tool.execute({ fact: `${FACT} (${active})` }, {} as Parameters<typeof tool.execute>[1]); // one fact per session, as an identical re-save writes nothing (memory-tools-remember-dedupe.test.ts)
       expect(put).toHaveBeenLastCalledWith(expect.objectContaining({ metadata: { origin: "assistant-remember-tool", sessionId: active } }));
-      expect(contribute).toHaveBeenLastCalledWith(expect.objectContaining({ provenance: { source: "assistant-remember-tool", sessionId: active } }));
+      expect(contribute).toHaveBeenLastCalledWith(expect.objectContaining({ provenance: { source: "assistant-remember-tool", sessionId: active, memoryId: expect.any(String) } }));
     }
   });
 
