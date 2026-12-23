@@ -14,6 +14,7 @@
  * checked against the denylist anyway.
  */
 import path from "node:path";
+import { regExpTest } from "./own-fields.js";
 import { arithmeticHasSideEffects } from "./shell-line-expand.js";
 import { checkGitLauncher } from "./shell-line-git.js";
 import type { GitRepositoryTarget } from "./shell-line-git-writes.js";
@@ -112,7 +113,7 @@ export function onlyIgnoresSignals(words: readonly ShellWord[]): boolean {
   };
   const [name, action, ...signals] = words;
   return written(name) === "trap" && action?.parts.length === 1 && action.parts[0] === EMPTY_QUOTES
-    && signals.length > 0 && signals.every((signal) => SIGNAL_NAME.test(written(signal) ?? ""));
+    && signals.length > 0 && signals.every((signal) => regExpTest(SIGNAL_NAME, written(signal) ?? ""));
 }
 
 /**
