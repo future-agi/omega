@@ -2,7 +2,15 @@
  * Chats in a folder whose name the session store masks: the saved session is found again, only sessions of that folder are
  * deleted, and a receipt says what is left. Each chat opens its own store on real files; a scripted model, no network.
  */
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { InMemoryMemoryStore, type DurableRunRecord, type ModelProvider } from "@omega/core";
@@ -52,22 +60,34 @@ async function* typed(lines: readonly string[]): AsyncIterable<string> {
 }
 
 /** One chat in the folder, from its start to its end, and what it printed. */
-async function chat(session: string, lines: readonly string[], more: readonly string[] = []): Promise<string> {
+async function chat(
+  session: string,
+  lines: readonly string[],
+  more: readonly string[] = [],
+): Promise<string> {
   let text = "";
-  const code = await chatCommand(["--model", "fixture", ...(session === "" ? [] : ["--session", session]), ...more], {
-    stdout: { write: (chunk: string) => ((text += chunk), true) },
-    isTty: false,
-    provider,
-    workspace,
-    memory: new InMemoryMemoryStore(),
-    stdin: typed([...lines, "/exit"]),
-  } as never);
+  const code = await chatCommand(
+    ["--model", "fixture", ...(session === "" ? [] : ["--session", session]), ...more],
+    {
+      stdout: { write: (chunk: string) => ((text += chunk), true) },
+      isTty: false,
+      provider,
+      workspace,
+      memory: new InMemoryMemoryStore(),
+      stdin: typed([...lines, "/exit"]),
+    } as never,
+  );
   expect(code).toBe(0);
   return text;
 }
 
-const recordsDir = (): string => path.join(chatSessionStoreV2Root(path.join(workspace, ".omega", "chat-sessions.json")), "records");
-const files = (): string[] => readdirSync(recordsDir()).map((name) => readFileSync(path.join(recordsDir(), name), "utf8"));
+const recordsDir = (): string =>
+  path.join(
+    chatSessionStoreV2Root(path.join(workspace, ".omega", "chat-sessions.json")),
+    "records",
+  );
+const files = (): string[] =>
+  readdirSync(recordsDir()).map((name) => readFileSync(path.join(recordsDir(), name), "utf8"));
 const holding = (text: string): number => files().filter((file) => file.includes(text)).length;
 
 /** Rewrites each saved record as an earlier version left it: the masked name alone. */
@@ -81,7 +101,11 @@ function asSavedEarlier(): void {
 }
 
 const deleteReceipt = (text: string): Record<string, unknown> =>
-  (JSON.parse(text.split("\n").find((line) => line.startsWith('{"delete"'))!) as { delete: Record<string, unknown> }).delete;
+  (
+    JSON.parse(text.split("\n").find((line) => line.startsWith('{"delete"'))!) as {
+      delete: Record<string, unknown>;
+    }
+  ).delete;
 
 describe("a chat in a folder whose name the session store masks", () => {
   it("finds its saved session in a later chat, and deletes it", async () => {
@@ -110,10 +134,14 @@ describe("a chat in a folder whose name the session store masks", () => {
     expect(holding(OTHER_KEY_LIKE)).toBe(0);
 
     expect(await chat("one", ["/history"])).not.toContain(QUESTION);
-    expect(deleteReceipt(await chat("two", ["/delete --all confirm --json"]))).not.toHaveProperty("sessionsUnclear");
+    expect(deleteReceipt(await chat("two", ["/delete --all confirm --json"]))).not.toHaveProperty(
+      "sessionsUnclear",
+    );
     const store = new ChatSessionStoreV2(path.join(workspace, ".omega", "chat-sessions.json"));
     const late = new Date(Date.now() + 1000 * 24 * 3600 * 1000);
-    await pruneChatSessions(store, resolveProjectId([], workspace), undefined, undefined, { now: late });
+    await pruneChatSessions(store, resolveProjectId([], workspace), undefined, undefined, {
+      now: late,
+    });
     expect(holding(QUESTION)).toBe(1);
 
     expect(await chat("one", ["/history"], ["--project", OTHER_KEY_LIKE])).toContain(QUESTION);
@@ -125,10 +153,14 @@ describe("a chat in a folder whose name the session store masks", () => {
     const receipt = deleteReceipt(await chat("two", ["/delete --all confirm --json"]));
     expect(receipt).toMatchObject({ ok: false, sessionsUnclear: 1 });
     expect(holding(QUESTION)).toBe(1);
-    expect(await chat("two", ["/delete --all"])).toContain("Would keep 1 session an earlier Omega saved without a readable project name");
+    expect(await chat("two", ["/delete --all"])).toContain(
+      "Would keep 1 session an earlier Omega saved without a readable project name",
+    );
 
     expect(await chat("one", ["/history"])).toContain(QUESTION);
-    expect(await chat("one", ["/delete confirm"])).toContain("Deleted session one: 2 messages removed");
+    expect(await chat("one", ["/delete confirm"])).toContain(
+      "Deleted session one: 2 messages removed",
+    );
     expect(holding(QUESTION)).toBe(0);
   });
 
@@ -137,13 +169,21 @@ describe("a chat in a folder whose name the session store masks", () => {
     await chat("one", ["the lighthouse is green"], ["--project", OTHER_KEY_LIKE]);
     let text = "";
     const out = { write: (chunk: string) => ((text += chunk), true) };
-    expect(await sessionsCommand(["rm", "one", "--confirm", "--workspace", workspace, "--json"], { stdout: out, stderr: out } as never)).toBeDefined();
+    expect(
+      await sessionsCommand(["rm", "one", "--confirm", "--workspace", workspace, "--json"], {
+        stdout: out,
+        stderr: out,
+      } as never),
+    ).toBeDefined();
     expect(text).toContain('"removed":1');
     expect([holding(QUESTION), holding("the lighthouse is green")]).toEqual([0, 1]);
   });
 
   it("does not open an earlier session of an unknown folder in a store that several folders share", () => {
-    const record = { input: { input: "", workspaceId: "[redacted]" }, metadata: { projectId: "[redacted]" } } as unknown as DurableRunRecord;
+    const record = {
+      input: { input: "", workspaceId: "[redacted]" },
+      metadata: { projectId: "[redacted]" },
+    } as unknown as DurableRunRecord;
     expect(sessionMayBeOfProject(record, KEY_LIKE)).toBe(true);
     expect(sessionMayBeOfProject(record, `${KEY_LIKE}-0123456789ab`)).toBe(false);
     expect(sessionMayBeOfProject(record, "plain-folder")).toBe(false);
@@ -160,11 +200,19 @@ describe("the receipt of /delete confirm", () => {
   it("names a saved session of the same name that is still there", async () => {
     await chat("one", [QUESTION]);
     const [name] = readdirSync(recordsDir());
-    const copy = JSON.parse(readFileSync(path.join(recordsDir(), name!), "utf8")) as Record<string, unknown>;
-    writeFileSync(path.join(recordsDir(), "run-copy.json"), JSON.stringify({ ...copy, id: "run-copy", createdAt: "2020-01-01T00:00:00.000Z" }));
+    const copy = JSON.parse(readFileSync(path.join(recordsDir(), name!), "utf8")) as Record<
+      string,
+      unknown
+    >;
+    writeFileSync(
+      path.join(recordsDir(), "run-copy.json"),
+      JSON.stringify({ ...copy, id: "run-copy", createdAt: "2020-01-01T00:00:00.000Z" }),
+    );
     const text = await chat("one", ["/delete confirm"]);
     expect(text).toContain("Still there: 1 saved session named one with messages.");
     expect(text).not.toContain("The session is gone");
-    expect(deleteReceipt(await chat("one", ["/fork two", "/delete confirm --json"]))).toMatchObject({ ok: true });
+    expect(deleteReceipt(await chat("one", ["/fork two", "/delete confirm --json"]))).toMatchObject(
+      { ok: true },
+    );
   });
 });

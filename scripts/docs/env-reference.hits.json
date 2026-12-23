@@ -2,7 +2,7 @@
   "generator": "scripts/docs/generate-env-reference.mjs",
   "scope": "packages/*/src/**/*.ts, excluding *.test.ts, packages/cli/src/chat/tui/**, the internal packages (scripts/lib/internal-packages.mjs) and packages/core/src/model-registry/models-dev-providers.ts; OMEGA_HARBOR_* in integrations/harbor/omega-entry.mjs",
   "counts": {
-    "filesScanned": 5203,
+    "filesScanned": 5204,
     "variables": 669,
     "documented": 531,
     "undocumented": 138,
@@ -3423,14 +3423,28 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/chat/session-retention.ts:58"
+        "packages/cli/src/chat/session-retention.ts:59"
       ],
       "named": [],
       "literals": [
-        "packages/cli/src/chat/session-retention.ts:204"
+        "packages/cli/src/chat/session-retention.ts:205"
       ]
     },
     "OMEGA_CHAT_SESSION_MAX_BYTES": {
+      "group": "Undocumented",
+      "documented": false,
+      "packages": [
+        "@omega/cli"
+      ],
+      "reads": [
+        "packages/cli/src/chat/session-retention.ts:61"
+      ],
+      "named": [],
+      "literals": [
+        "packages/cli/src/chat/session-retention.ts:207"
+      ]
+    },
+    "OMEGA_CHAT_SESSION_MAX_COUNT": {
       "group": "Undocumented",
       "documented": false,
       "packages": [
@@ -3444,20 +3458,6 @@
         "packages/cli/src/chat/session-retention.ts:206"
       ]
     },
-    "OMEGA_CHAT_SESSION_MAX_COUNT": {
-      "group": "Undocumented",
-      "documented": false,
-      "packages": [
-        "@omega/cli"
-      ],
-      "reads": [
-        "packages/cli/src/chat/session-retention.ts:59"
-      ],
-      "named": [],
-      "literals": [
-        "packages/cli/src/chat/session-retention.ts:205"
-      ]
-    },
     "OMEGA_CHAT_SESSION_WARNING_BYTES": {
       "group": "Undocumented",
       "documented": false,
@@ -3465,7 +3465,7 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/chat/session-retention.ts:62"
+        "packages/cli/src/chat/session-retention.ts:63"
       ],
       "named": [],
       "literals": []

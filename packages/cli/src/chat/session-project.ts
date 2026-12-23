@@ -18,10 +18,24 @@ export function sessionProjectKey(projectId: string): string {
 }
 
 /** `record` with the hash of its project id, when `mask` changes the id. A hash that is there stays: it was made from the real id. */
-export function withSessionProjectKey(record: DurableRunRecord, mask: (text: string) => string): DurableRunRecord {
+export function withSessionProjectKey(
+  record: DurableRunRecord,
+  mask: (text: string) => string,
+): DurableRunRecord {
   const projectId = storedText(record, "projectId");
-  if (projectId === undefined || storedProjectKey(record) !== undefined || mask(projectId) === projectId) return record;
-  return { ...record, metadata: { ...record.metadata, [CHAT_SESSION_PROJECT_KEY_METADATA_KEY]: sessionProjectKey(projectId) } };
+  if (
+    projectId === undefined ||
+    storedProjectKey(record) !== undefined ||
+    mask(projectId) === projectId
+  )
+    return record;
+  return {
+    ...record,
+    metadata: {
+      ...record.metadata,
+      [CHAT_SESSION_PROJECT_KEY_METADATA_KEY]: sessionProjectKey(projectId),
+    },
+  };
 }
 
 /**
@@ -41,7 +55,10 @@ export function sessionProjectRefs(record: DurableRunRecord): string[] {
 
 /** Whether `record` is a session of the project `projectId`. */
 export function sessionIsOfProject(record: DurableRunRecord, projectId: string): boolean {
-  const wanted = storedProjectKey(record) === undefined || projectId.startsWith(PREFIX) ? projectId : sessionProjectKey(projectId);
+  const wanted =
+    storedProjectKey(record) === undefined || projectId.startsWith(PREFIX)
+      ? projectId
+      : sessionProjectKey(projectId);
   const refs = sessionProjectRefs(record);
   return refs.length > 0 && refs.every((ref) => ref === wanted);
 }
@@ -49,7 +66,8 @@ export function sessionIsOfProject(record: DurableRunRecord, projectId: string):
 /** Whether `record` was saved by an earlier version under the masked name of `projectId`: it is this project's, or that of another folder named like a key. */
 export function sessionProjectIsUnclear(record: DurableRunRecord, projectId: string): boolean {
   const ids = storedProjectIds(record);
-  if (storedProjectKey(record) !== undefined || ids.length !== 1 || ids[0] === projectId) return false;
+  if (storedProjectKey(record) !== undefined || ids.length !== 1 || ids[0] === projectId)
+    return false;
   const masked = redactSecretsInText(projectId, { values: environmentSecretValues() });
   // In a store several folders share, a project id ends in a hash of its folder. Without it the name can be any folder's.
   const folderHash = /-[0-9a-f]{12}$/u.exec(projectId)?.[0] ?? "";
@@ -64,7 +82,13 @@ export function sessionMayBeOfProject(record: DurableRunRecord, projectId: strin
 /** The project ids a record names: the chat's metadata, and the input of its run. */
 function storedProjectIds(record: DurableRunRecord): string[] {
   const { workspaceId } = record.input;
-  return [...new Set([storedText(record, "projectId"), workspaceId].filter((value): value is string => typeof value === "string"))];
+  return [
+    ...new Set(
+      [storedText(record, "projectId"), workspaceId].filter(
+        (value): value is string => typeof value === "string",
+      ),
+    ),
+  ];
 }
 
 function storedProjectKey(record: DurableRunRecord): string | undefined {

@@ -703,10 +703,10 @@ The scan finds these names, but they are not configuration. Omega sets them itse
 | `OMEGA_BRIDGE_POSTGRES_URI_PATH` | named only: `packages/studio-adapter-bridge/src/postgres-host.ts:21` | `@omega/studio-adapter-bridge` |
 | `OMEGA_CHAT_ALLOWED_FETCH_DOMAINS` | named only: `packages/cli/src/chat/web-fetch-egress-gate.ts:11` | `@omega/cli` |
 | `OMEGA_CHAT_SECRET_ENV` | `packages/cli/src/chat/sandbox-policy.ts:118`; named at `packages/cli/src/chat/sandbox-policy.ts:111` | `@omega/cli` |
-| `OMEGA_CHAT_SESSION_MAX_AGE_DAYS` | `packages/cli/src/chat/session-retention.ts:58` | `@omega/cli` |
-| `OMEGA_CHAT_SESSION_MAX_BYTES` | `packages/cli/src/chat/session-retention.ts:60` | `@omega/cli` |
-| `OMEGA_CHAT_SESSION_MAX_COUNT` | `packages/cli/src/chat/session-retention.ts:59` | `@omega/cli` |
-| `OMEGA_CHAT_SESSION_WARNING_BYTES` | `packages/cli/src/chat/session-retention.ts:62` | `@omega/cli` |
+| `OMEGA_CHAT_SESSION_MAX_AGE_DAYS` | `packages/cli/src/chat/session-retention.ts:59` | `@omega/cli` |
+| `OMEGA_CHAT_SESSION_MAX_BYTES` | `packages/cli/src/chat/session-retention.ts:61` | `@omega/cli` |
+| `OMEGA_CHAT_SESSION_MAX_COUNT` | `packages/cli/src/chat/session-retention.ts:60` | `@omega/cli` |
+| `OMEGA_CHAT_SESSION_WARNING_BYTES` | `packages/cli/src/chat/session-retention.ts:63` | `@omega/cli` |
 | `OMEGA_CHAT_STATE_DIR` | `packages/cli/src/chat/state-directory.ts:75`; named at `packages/cli/src/chat/state-directory.ts:13` | `@omega/cli` |
 | `OMEGA_CODE_ACT_JOURNAL` | `packages/core/src/code-act.ts:187` | `@omega/core` |
 | `OMEGA_CONSOLE_URL` | `packages/cli/src/fleet-command.ts:1357`, `packages/sdk/src/fleet.ts:741` | `@omega/cli`, `@omega/sdk` |
