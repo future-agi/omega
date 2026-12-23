@@ -7767,7 +7767,7 @@ export class OmegaRuntime {
           };
           let journalExecution: JournalResolution | undefined; let hookFailure = false; // a tool hook made the call fail, and the tool (no part of it, for one that paused) did not and will not run
           // A call that paused the run with a ToolSuspension continues from the state it journaled.
-          let resumedSuspension: JsonObject | undefined;
+          let resumedSuspension: JsonObject | undefined; let pausedCall: JsonObject | undefined; // what its record says about the pause
           let resumedArguments: JsonObject | undefined;
           let resumeGated = false;
           let resumeReason: ReturnType<OmegaRuntime["toolApprovalPolicy"]>;
@@ -8015,7 +8015,7 @@ export class OmegaRuntime {
                     this.toolApprovalPolicy(toolDefinition, call);
                   resumeGated = resumeReason !== undefined || this.runInjectionEscalation(context, toolDefinition) !== undefined; // a tainted run's resume is gated; resolveToolApproval adds its reason once
                   if (resumeGated || reviewed === undefined || canonicalJson(reviewed) === canonicalJson(call.arguments)) {
-                    resumedSuspension = existing.metadata!.toolSuspension as JsonObject;
+                    resumedSuspension = existing.metadata!.toolSuspension as JsonObject; pausedCall = { toolSuspension: resumedSuspension, toolSuspensionCall: suspendedCall as JsonObject, ...(reviewed === undefined ? {} : { toolSuspensionArguments: reviewed }) };
                     resumedArguments = reviewed;
                   }
                 }
@@ -8805,7 +8805,7 @@ export class OmegaRuntime {
                     metadata: {
                       ...journalExecution.identity.metadata,
                       journalClaimId,
-                      wrapToolCallFailedBeforeExecution: true
+                      ...(pausedCall ?? { wrapToolCallFailedBeforeExecution: true, toolNeverStarted: true }) // a paused tool ran in part: it continues, and never starts over
                     }
                   });
                 } catch { /* The original wrapper error remains authoritative when journal save fails. */ }
