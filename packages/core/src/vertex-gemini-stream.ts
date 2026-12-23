@@ -837,7 +837,7 @@ function usageFromMetadata(value: unknown): ModelUsage | undefined {
   if (reasoning !== undefined) usage.reasoningTokens = reasoning;
   if (total !== undefined) usage.totalTokens = total;
   if (cached !== undefined && Math.min(cached, input ?? 0) > 0) usage.cacheReadInputTokens = Math.min(cached, input ?? 0);
-  return Object.keys(usage).length > 0 ? usage : undefined;
+  return Object.keys(usage).length > 0 ? noteCappedCacheReport(usage, cached ?? 0) : undefined;
 }
 
 function numberField(value: unknown): number | undefined {
@@ -1002,3 +1002,4 @@ import { refuseProviderFileReference } from "./provider-file-reference.js";
 import { guardVertexTokenSource, maskSentBearerTokens } from "./vertex-token-guard.js";
 import { maskKnownCredentialValues } from "./provider-secret-mask.js";
 import { vertexPath } from "./path-segment.js";
+import { noteCappedCacheReport } from "./spend-usage.js";

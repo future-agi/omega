@@ -117,14 +117,14 @@ const BEDROCK_KEYS = {
 const FAMILIES: Record<
   string,
   {
-    make: (usage: object, streamed: boolean) => ModelProvider;
+    make: (usage: object, streamed: boolean, options?: object) => ModelProvider;
     cached: object;
     plain: object;
     expected: object;
   }
 > = {
   "chat completions": {
-    make: (usage) =>
+    make: (usage, _streamed, options) =>
       new ChatCompletionsCompatibleProvider({
         id: "chat",
         model: "m",
@@ -156,6 +156,7 @@ const FAMILIES: Record<
                 ],
                 usage,
               }),
+        ...options,
       }),
     cached: {
       prompt_tokens: 100,
@@ -167,7 +168,7 @@ const FAMILIES: Record<
     expected: { cacheReadInputTokens: 60, cacheWriteInputTokens: 30 },
   },
   responses: {
-    make: (usage) =>
+    make: (usage, _streamed, options) =>
       new StructuredResponsesProvider({
         id: "responses",
         model: "m",
@@ -185,6 +186,7 @@ const FAMILIES: Record<
                 { type: "response.completed", response: { id: "r", status: "completed", usage } },
               ])
             : Response.json({ id: "r", output_text: "Done.", output: [], usage }),
+        ...options,
       }),
     cached: {
       input_tokens: 100,
@@ -389,6 +391,96 @@ describe("managed records carry the cached input tokens each provider family rep
       },
     );
   }
+});
+
+describe("a built-in provider whose answer reports more cached tokens than input", () => {
+  const chat = (details: object, extra: object = {}): object => ({
+    prompt_tokens: 100,
+    completion_tokens: 5,
+    total_tokens: 105,
+    prompt_tokens_details: details,
+    ...extra,
+  });
+  const responses = { input_tokens: 100, output_tokens: 5, total_tokens: 105 };
+  const vertex = { promptTokenCount: 100, candidatesTokenCount: 5, totalTokenCount: 105 };
+  const openRouter = { baseUrl: "https://openrouter.ai/api/v1" };
+  // The settled cost caps the counts at the input, dearest first: 100 read at 1, or 30 read at 1 and 70 written at 5.
+  const allRead = (100 + 40) / 1_000_000;
+  const readAndWritten = (30 + 350 + 40) / 1_000_000;
+
+  it.each([
+    ["chat completions", "read", chat({ cached_tokens: 140 }), allRead, {}],
+    [
+      "chat completions",
+      "read and written",
+      chat({ cached_tokens: 30, cache_write_tokens: 80 }),
+      readAndWritten,
+      {},
+    ],
+    [
+      "chat completions",
+      "read, with a reported cost",
+      chat({ cached_tokens: 140 }, { cost: 0.000001 }),
+      allRead,
+      openRouter,
+    ],
+    [
+      "responses",
+      "read",
+      { ...responses, input_tokens_details: { cached_tokens: 140 } },
+      allRead,
+      {},
+    ],
+    ["vertex gemini", "read", { ...vertex, cachedContentTokenCount: 140 }, allRead, {}],
+  ] as const)(
+    "%s, %s: the records leave the fields out, and the settled cost stays",
+    async (family, _label, usage, costUsd, options) => {
+      const { make } = FAMILIES[family]!;
+      for (const provider of [
+        () => make(usage, true, options),
+        () => withoutStream(make(usage, false, options)),
+      ]) {
+        const unreserved = await drive(provider(), false);
+        const reserved = await drive(provider(), true);
+        expect([unreserved.failure, reserved.failure]).toEqual([undefined, undefined]);
+        expect(unreserved.usages).toEqual([expect.objectContaining(tokens)]);
+        expect(reserved.settlements).toEqual([
+          expect.objectContaining({ outcome: "completed", conservative: false, ...tokens }),
+        ]);
+        expect(reserved.settlements[0]!.costUsd).toBeCloseTo(costUsd, 12);
+        for (const field of CACHE_FIELDS) {
+          expect(unreserved.usages[0]).not.toHaveProperty(field);
+          expect(reserved.settlements[0]).not.toHaveProperty(field);
+        }
+      }
+    },
+  );
+
+  it.each([
+    ["chat completions", chat({ cached_tokens: 100 })],
+    ["responses", { ...responses, input_tokens_details: { cached_tokens: 100 } }],
+    ["vertex gemini", { ...vertex, cachedContentTokenCount: 100 }],
+  ] as const)("%s: a prompt that is cached as a whole keeps its count", async (family, usage) => {
+    const provider = (): ModelProvider => FAMILIES[family]!.make(usage, true);
+    const all = { inputTokens: 100, cacheReadInputTokens: 100 };
+    expect((await drive(provider(), false)).usages[0]).toMatchObject(all);
+    expect((await drive(provider(), true)).settlements[0]).toMatchObject(all);
+  });
+
+  it("holds for a Responses answer whose rounds are added up", async () => {
+    // The API calls remote MCP servers on its own, so such a provider has no hard budget to settle.
+    const make = (cached_tokens: number): ModelProvider =>
+      withoutStream(
+        FAMILIES.responses!.make({ ...responses, input_tokens_details: { cached_tokens } }, false, {
+          mcpServers: [{ label: "docs", url: "https://mcp.example.test" }],
+        }),
+      );
+    expect((await drive(make(60), false)).usages[0]).toMatchObject({ cacheReadInputTokens: 60 });
+    const over = await drive(make(140), false);
+    expect(over.failure).toBeUndefined();
+    expect(over.usages).toEqual([expect.objectContaining(tokens)]);
+    expect(over.usages[0]).not.toHaveProperty("cacheReadInputTokens");
+  });
 });
 
 /** A provider the caller wrote: its usage reaches the executor as it is. */

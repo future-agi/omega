@@ -138,6 +138,24 @@ function oneHourWriteRate(price: OmegaModelPrice): number {
 }
 
 /**
+ * Usage whose provider reported more cached tokens than input. Its reader capped the counts at the input, which is what
+ * the settled cost uses; a record must not state them as reported. Kept by identity, so the usage itself does not change.
+ */
+const cappedCacheReports = new WeakSet<ModelUsage>();
+
+/** Returns `usage`, noted when `reportedCached`, the cached tokens before the cap, is more than its input. */
+export function noteCappedCacheReport(usage: ModelUsage, reportedCached: number): ModelUsage {
+  if (reportedCached > (usage.inputTokens ?? 0)) cappedCacheReports.add(usage);
+  return usage;
+}
+
+/** Returns `usage`, a copy or a sum of `parts`, noted when one of them is. */
+export function carryCappedCacheReport(parts: readonly (ModelUsage | undefined)[], usage: ModelUsage): ModelUsage {
+  if (parts.some((part) => part !== undefined && cappedCacheReports.has(part))) cappedCacheReports.add(usage);
+  return usage;
+}
+
+/**
  * The cache counts the provider reported, for a record that carries `inputTokens` as its input count. They are a
  * breakdown of that count: a report that is not (more cached than input, negative, not a whole number) gives
  * undefined, as does one with no cache count. A caller never fails the call over it.
@@ -146,6 +164,7 @@ export function cachedInputUsage(
   usage: ModelUsage | undefined,
   inputTokens: number | undefined
 ): Pick<ModelUsage, "cacheReadInputTokens" | "cacheWriteInputTokens" | "cacheWrite1hInputTokens"> | undefined {
+  if (usage !== undefined && cappedCacheReports.has(usage)) return undefined;
   const read = usage?.cacheReadInputTokens;
   const write = usage?.cacheWriteInputTokens;
   const write1h = usage?.cacheWrite1hInputTokens;
