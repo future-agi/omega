@@ -271,7 +271,7 @@ describe.each(stores)("a save of the process table shares its records, $name sto
     expect(saved()).toEqual(JSON.parse(JSON.stringify(inner.listProcesses())));
   });
 
-  it("an object the caller uses again does not change what is already recorded", () => {
+  it("an object the caller uses again does not change the events already recorded", () => {
     const { store, saved } = open();
     const kernel = loadProcessKernel({ snapshotStore: store });
     const metadata = { step: 1 };
@@ -283,10 +283,11 @@ describe.each(stores)("a save of the process table shares its records, $name sto
     kernel.pause("a", { metadata });
     metadata.step = 4;
     const [record] = saved() as AgentProcessRecord[];
+    // What the process itself was given stays the caller's object, as in 1.9.0: an edit is saved with the next save.
     expect([record!.metadata, record!.identity.metadata, record!.ref.metadata]).toEqual([
-      { step: 1 },
-      { step: 1 },
-      { step: 1 },
+      { step: 3 },
+      { step: 3 },
+      { step: 3 },
     ]);
     expect(record!.events.map((event) => event.metadata)).toEqual([
       undefined,
@@ -294,7 +295,61 @@ describe.each(stores)("a save of the process table shares its records, $name sto
       { step: 2 },
       { step: 3 },
     ]);
+    metadata.step = 3;
     expect(JSON.parse(JSON.stringify(kernel.listProcesses()))).toEqual(saved());
+  });
+
+  const edits: readonly [string, (record: AgentProcessRecord) => JsonObject][] = [
+    ["the process", (record) => record.metadata!],
+    ["its identity", (record) => record.identity.metadata!],
+    ["its ref", (record) => record.ref.metadata!],
+    ["its memory scope", (record) => record.memoryScopeRef!.metadata!],
+    ["one of its events", (record) => record.events[1]!.metadata!],
+    ["one of its charges", (record) => record.events[2]!.metadata!],
+  ];
+  it.each(edits)("metadata edited in place on %s is saved with the next save", (_name, of) => {
+    const { store, saved } = open();
+    const kernel = loadProcessKernel({ snapshotStore: store });
+    kernel.spawn({
+      id: "ended",
+      identity: { role: "worker", metadata: { team: "x" } },
+      metadata: { topic: "y" },
+      memoryScopeRef: { metadata: {} },
+    });
+    kernel.spawn({ id: "other", identity: { role: "worker" } });
+    kernel.start("ended", { metadata: { why: "z" } });
+    kernel.recordSpend("ended", { tokens: 1, sourceId: "answer" });
+    kernel.stop("ended");
+    const table = () => JSON.parse(JSON.stringify(kernel.listProcesses())) as unknown;
+    of(kernel.getProcess("ended")!).summary = "done";
+    kernel.start("other");
+    expect(of((saved() as AgentProcessRecord[])[0]!)).toMatchObject({ summary: "done" });
+    expect(saved()).toEqual(table());
+    delete of(kernel.getProcess("ended")!).summary;
+    kernel.heartbeat("other");
+    expect(of((saved() as AgentProcessRecord[])[0]!)).not.toHaveProperty("summary");
+    expect(saved()).toEqual(table());
+  });
+
+  it("metadata that no snapshot can hold is refused, and the next save works", () => {
+    const { store, saved } = open();
+    const kernel = loadProcessKernel({ snapshotStore: store });
+    const metadata = { callback: () => undefined } as unknown as JsonObject;
+    expect(() => kernel.spawn({ id: "a", identity: { role: "worker" }, metadata })).toThrow(
+      /could not be cloned/,
+    );
+    expect(kernel.listProcesses()).toEqual([]);
+    kernel.spawn({ id: "a", identity: { role: "worker" } });
+    expect(() => kernel.start("a", { metadata })).toThrow(/could not be cloned/);
+    kernel.start("a");
+    expect(saved()).toMatchObject([{ status: "running", events: [{ seq: 0 }, { seq: 1 }] }]);
+    // The same when it comes in place, on a process that is already saved.
+    kernel.spawn({ id: "b", identity: { role: "worker" }, metadata: {} });
+    const { metadata: own } = kernel.getProcess("b")!;
+    Object.assign(own!, metadata);
+    expect(() => kernel.heartbeat("a")).toThrow(/could not be cloned/);
+    delete own!.callback;
+    expect(kernel.heartbeat("a").events).toHaveLength(3);
   });
 });
 
@@ -566,6 +621,46 @@ describe("the SQLite rows of processes and events", () => {
       });
       expect(rows(databasePath)).toEqual(rewritten(kernel));
     }
+  });
+
+  it("are the same after metadata was edited in place", () => {
+    const databasePath = path.join(tempDir(), "kernel.db");
+    const kernel = loadProcessKernel({ snapshotStore: openAt(databasePath), now: () => 1_000 });
+    kernel.spawn({ id: "a", identity: { role: "worker" }, metadata: {} });
+    kernel.spawn({ id: "b", identity: { role: "worker" } });
+    kernel.start("a", { metadata: { note: "first" } });
+    kernel.recordSpend("a", { tokens: 1, sourceId: "answer" });
+    kernel.getProcess("a")!.metadata!.note = "edited";
+    kernel.start("b");
+    expect(rows(databasePath)).toEqual(rewritten(kernel));
+    kernel.getEvents("a")[1]!.metadata!.note = "edited";
+    kernel.heartbeat("b");
+    expect(rows(databasePath)).toEqual(rewritten(kernel));
+  });
+
+  it("hold no process that the newest table does not have", () => {
+    const databasePath = path.join(tempDir(), "kernel.db");
+    const store = openAt(databasePath);
+    const kernels = ["a", "b"].map((id) => {
+      const kernel = createDurableProcessKernel(
+        createAgentProcessKernel({ now: () => 1_000 }),
+        store,
+      );
+      kernel.spawn({ id, identity: { role: "worker" } });
+      return kernel;
+    });
+    for (const kernel of [...kernels, ...kernels]) {
+      kernel.markOrphans();
+      expect(rows(databasePath)).toEqual(rewritten(kernel));
+    }
+    // A snapshot of your own with one process less, then the table again.
+    const [first] = kernels;
+    first!.spawn({ id: "c", identity: { role: "worker" } });
+    const whole = first!.snapshotKernel();
+    store.saveSnapshot({ ...whole, processes: whole.processes.slice(0, 1) });
+    expect(rows(databasePath)).toMatchObject({ processes: [{ process_id: "a" }] });
+    first!.start("a");
+    expect(rows(databasePath)).toEqual(rewritten(first!));
   });
 
   it("are whole again after another program changed them, and after a save that failed", () => {

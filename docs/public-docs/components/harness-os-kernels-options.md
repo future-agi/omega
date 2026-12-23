@@ -113,7 +113,7 @@ after 90 s: killed, wallMs 90000 (budget)
 
 <details><summary>Source</summary>
 
-`packages/core/src/harness-os/process/types.ts:53-91`, `packages/core/src/harness-os/process/types.ts:170-206`, `packages/core/src/harness-os/process/kernel.ts:202-256`, `packages/core/src/harness-os/process/budget.ts:43-68`, `packages/core/src/harness-os/process/kernel.ts:357-370`, `packages/core/src/harness-os/process/tree.ts:13-18`.
+`packages/core/src/harness-os/process/types.ts:53-91`, `packages/core/src/harness-os/process/types.ts:170-206`, `packages/core/src/harness-os/process/kernel.ts:202-255`, `packages/core/src/harness-os/process/budget.ts:43-68`, `packages/core/src/harness-os/process/kernel.ts:355-368`, `packages/core/src/harness-os/process/tree.ts:13-18`.
 
 </details>
 
@@ -217,7 +217,7 @@ Every call moves a process only along this table. Any other move throws `illegal
 
 <details><summary>Source</summary>
 
-`packages/core/src/harness-os/process/types.ts:208-278`, `packages/core/src/harness-os/process/types.ts:355-362`, `packages/core/src/harness-os/sdk/process-stop.ts:143-153`, `packages/core/src/harness-os/sdk/process-stop.ts:171-182`, `packages/core/src/harness-os/process/kernel.ts:266-285`, `packages/core/src/harness-os/process/kernel.ts:311-355`, `packages/core/src/harness-os/process/kernel.ts:414-495`, `packages/core/src/harness-os/process/lifecycle.ts:26-36`, `packages/core/src/harness-os/process/tree.ts:49-58`, `packages/core/src/harness-os/process/tree.ts:177-212`.
+`packages/core/src/harness-os/process/types.ts:208-278`, `packages/core/src/harness-os/process/types.ts:355-362`, `packages/core/src/harness-os/sdk/process-stop.ts:143-153`, `packages/core/src/harness-os/sdk/process-stop.ts:171-182`, `packages/core/src/harness-os/process/kernel.ts:265-284`, `packages/core/src/harness-os/process/kernel.ts:310-353`, `packages/core/src/harness-os/process/kernel.ts:412-493`, `packages/core/src/harness-os/process/lifecycle.ts:26-36`, `packages/core/src/harness-os/process/tree.ts:49-58`, `packages/core/src/harness-os/process/tree.ts:177-212`.
 
 </details>
 
@@ -395,7 +395,7 @@ A preemption reaches running code only through the process table. A `defineAgent
 
 <details><summary>Source</summary>
 
-`packages/core/src/harness-os/process/tree.ts:61-100`, `packages/core/src/harness-os/process/tree.ts:241-308`, `packages/core/src/harness-os/process/kernel.ts:450-452`, `packages/core/src/harness-os/process/kernel.ts:511-518`, `packages/core/src/harness-os/process/snapshot.ts:33-61`, `packages/core/src/harness-os/runtime/durable-process-kernel.ts:53-83`, `packages/core/src/harness-os/runtime/durable-process-kernel.ts:119-176`, `packages/core/src/harness-os/runtime/durable-process-kernel.ts:183-209`. The controller pauses the process and defers its item: `packages/core/src/harness-os/runtime/preemption-controller.ts:112-121`; the task id is a receipt: `packages/core/src/harness-os/process-queue/scheduler.ts:181-184`.
+`packages/core/src/harness-os/process/tree.ts:61-100`, `packages/core/src/harness-os/process/tree.ts:241-308`, `packages/core/src/harness-os/process/kernel.ts:448-450`, `packages/core/src/harness-os/process/kernel.ts:509-516`, `packages/core/src/harness-os/process/snapshot.ts:33-61`, `packages/core/src/harness-os/runtime/durable-process-kernel.ts:53-83`, `packages/core/src/harness-os/runtime/durable-process-kernel.ts:119-176`, `packages/core/src/harness-os/runtime/durable-process-kernel.ts:183-209`. The controller pauses the process and defers its item: `packages/core/src/harness-os/runtime/preemption-controller.ts:112-121`; the task id is a receipt: `packages/core/src/harness-os/process-queue/scheduler.ts:181-184`.
 
 </details>
 
@@ -425,7 +425,9 @@ With neither store, `loadProcessKernel` returns an in-memory kernel. The two bui
 
 A Postgres snapshot row holds the snapshot's header and its process ids; each process record is a row of the processes table, written only when it changed, and a load rebuilds the snapshot from both. A row an earlier version wrote, with every process in it, still loads. An earlier version cannot read a row this version wrote: it refuses it rather than booting an empty kernel. [Throughput on PostgreSQL](../orchestration/scheduling-and-queues.md#throughput-on-postgresql) gives the measured figures.
 
-A save makes the text of the new events only: each store keeps the text of the records it has already written, about as much memory as the saved table is long. The SQLite and Postgres stores write only the rows of processes that changed. Two things still take longer as the table grows. The JSON file is written whole each time, and so is the row of the process that changed. The SQLite store also adds a row with the whole table for each save, because every 1.x version starts from the newest one; older rows are never read again and stay in the file. A store of your own gets copies of the records, which it can keep or edit; making them takes time for every event in the table.
+A save makes the text of the new events only: each store keeps the text of what it has already written, about as much memory as the saved table is long. The SQLite and Postgres stores write only the rows of processes that changed. Two things still take longer as the table grows. The JSON file is written whole each time, and so is the row of the process that changed. The SQLite store also adds a row with the whole table for each save, because every 1.x version starts from the newest one; older rows are never read again and stay in the file. A store of your own gets copies of the records, which it can keep, edit or freeze; making them takes time for every event in the table.
+
+Treat a record from `getProcess` or `listProcesses` as read-only, except its free-form `metadata` and its memory scope. An edit you make there in place, on the process or on one of its events, is saved with the next save of any process. The `sourceId` and `delta` of a recorded charge are the kernel's own: an edit of those is not saved.
 
 [A process tree under budget](harness-os-kernels.md#a-process-tree-under-budget) opens two SQLite stores on one file. The first boot writes; the second restores. `restoreAgentProcessKernel(snapshot)` rebuilds a kernel from a snapshot object directly, such as one `kernel.snapshotKernel()` returned; it refuses a snapshot with no version, or one this build does not know, with `unsupported_snapshot_version`. The Postgres store runs against a real PostgreSQL 16 server in `packages/core/src/harness-os/runtime/durable-stores.test.ts` (Docker) and `packages/core/src/harness-os-postgres-store-throughput.postgres.integration.test.ts` (`OMEGA_TEST_POSTGRES_URL`).
 

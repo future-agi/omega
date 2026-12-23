@@ -226,7 +226,7 @@ What the model said never enters into the verdict. The long-term lesson goes to 
 
 <details><summary>Source</summary>
 
-`recordSpend` throws `budget_exceeded` once the kernel has killed the process: `packages/core/src/harness-os/sdk/define-agent-process.ts:342`, with the budget compared at `packages/core/src/harness-os/process/kernel.ts:387`. `verify` records and promotes the receipt at once: `packages/core/src/harness-os/sdk/define-agent-process.ts:312-340`.
+`recordSpend` throws `budget_exceeded` once the kernel has killed the process: `packages/core/src/harness-os/sdk/define-agent-process.ts:342`, with the budget compared at `packages/core/src/harness-os/process/kernel.ts:385`. `verify` records and promotes the receipt at once: `packages/core/src/harness-os/sdk/define-agent-process.ts:312-340`.
 
 </details>
 

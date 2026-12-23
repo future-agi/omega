@@ -74,7 +74,7 @@ The kernel keeps one row per process and an ordered event list for it. A charge 
 
 <details><summary>Source</summary>
 
-The table, spend and the breach check: `packages/core/src/harness-os/process/kernel.ts:323-406`. Strict `>`, so spend equal to a limit is within budget: `packages/core/src/harness-os/process/budget.ts:43-68`. The lifecycle table and its end states: `packages/core/src/harness-os/process/lifecycle.ts:11`, `packages/core/src/harness-os/process/lifecycle.ts:26-36`.
+The table, spend and the breach check: `packages/core/src/harness-os/process/kernel.ts:322-404`. Strict `>`, so spend equal to a limit is within budget: `packages/core/src/harness-os/process/budget.ts:43-68`. The lifecycle table and its end states: `packages/core/src/harness-os/process/lifecycle.ts:11`, `packages/core/src/harness-os/process/lifecycle.ts:26-36`.
 
 </details>
 
@@ -251,7 +251,7 @@ Only a `running` process can be stale; `paused` and `hibernating` are quiet on p
 
 <details><summary>Source</summary>
 
-`packages/core/src/harness-os/process/budget.ts:70-78`, `packages/core/src/harness-os/process/kernel.ts:414-482`, `packages/core/src/harness-os/process/tree.ts:100-118`, `packages/core/src/harness-os/process/tree.ts:166-212`.
+`packages/core/src/harness-os/process/budget.ts:70-78`, `packages/core/src/harness-os/process/kernel.ts:412-480`, `packages/core/src/harness-os/process/tree.ts:100-118`, `packages/core/src/harness-os/process/tree.ts:166-212`.
 
 </details>
 
@@ -777,7 +777,7 @@ The process table, the machine plane, the society scheduler, managed sandboxes a
 
 <details><summary>Source</summary>
 
-`packages/core/src/harness-os/process/errors.ts:10-22`, `packages/core/src/harness-os/process/kernel.ts:323-355`, `packages/core/src/harness-os/device/failover.ts:278-331`, `packages/core/src/harness-os/machine/types.ts:269-294`, `packages/core/src/harness-os/machine/reconciler.ts:134-154`, `packages/core/src/harness-os/society/scheduler.ts:426-436`, `packages/core/src/harness-os/managed-sandbox/types.ts:554-580`, `packages/core/src/harness-os/runtime/promotion-rollback.ts:33-37`.
+`packages/core/src/harness-os/process/errors.ts:10-22`, `packages/core/src/harness-os/process/kernel.ts:322-353`, `packages/core/src/harness-os/device/failover.ts:278-331`, `packages/core/src/harness-os/machine/types.ts:269-294`, `packages/core/src/harness-os/machine/reconciler.ts:134-154`, `packages/core/src/harness-os/society/scheduler.ts:426-436`, `packages/core/src/harness-os/managed-sandbox/types.ts:554-580`, `packages/core/src/harness-os/runtime/promotion-rollback.ts:33-37`.
 
 </details>
 
@@ -799,7 +799,7 @@ The process table, the machine plane, the society scheduler, managed sandboxes a
 
 <details><summary>Source</summary>
 
-`packages/core/src/harness-os/process/kernel.ts:387-403`, `packages/core/src/harness-os-runtime.test.ts:306-344`, `packages/core/src/harness-os-runtime.test.ts:1016-1082`, `packages/core/src/harness-os-runtime.test.ts:1307-1341`, `packages/core/src/harness-os/runtime/promotion-ledger.ts:95-102`, `packages/core/src/harness-os/device/failover.ts:391-394`, `packages/core/src/harness-os/machine/placement.ts:26-30`, `packages/core/src/harness-os/runtime/create-harness-os.ts:374`, `packages/core/src/harness-os/runtime/create-harness-os.ts:485`.
+`packages/core/src/harness-os/process/kernel.ts:385-401`, `packages/core/src/harness-os-runtime.test.ts:306-344`, `packages/core/src/harness-os-runtime.test.ts:1016-1082`, `packages/core/src/harness-os-runtime.test.ts:1307-1341`, `packages/core/src/harness-os/runtime/promotion-ledger.ts:95-102`, `packages/core/src/harness-os/device/failover.ts:391-394`, `packages/core/src/harness-os/machine/placement.ts:26-30`, `packages/core/src/harness-os/runtime/create-harness-os.ts:374`, `packages/core/src/harness-os/runtime/create-harness-os.ts:485`.
 
 </details>
 

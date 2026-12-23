@@ -4,10 +4,10 @@
   "docs": {
     "examples/cookbook/44-crash-recovering-governed-process/README.md": {
       "packages/core/src/harness-os/process/budget.ts:43-68": [{ "text": "/** The first crossed budget dimension, or `undefined` when spend is within every set limit. */", "sha": "063f739e3386" }],
-      "packages/core/src/harness-os/process/kernel.ts:266-270": [{ "text": "heartbeat(id: string, options?: AgentProcessLifecycleOptions): AgentProcessRecord {", "sha": "314c12f9cba8" }],
-      "packages/core/src/harness-os/process/kernel.ts:359-362": [{ "text": "const wallClockAt = isTerminal && current.endedAt !== undefined ? Date.parse(current.endedAt) : this.now();", "sha": "9eef0a895f70" }],
-      "packages/core/src/harness-os/process/kernel.ts:387-401": [{ "text": "const breach = firstBudgetBreach(record.budget, spend);", "sha": "82044fc3ca8a" }],
-      "packages/core/src/harness-os/process/kernel.ts:414-442": [{ "text": "markStale(thresholdMs?: number, options?: MarkStaleOptions): readonly AgentProcessRecord[] {", "sha": "d8c49e0775a5" }],
+      "packages/core/src/harness-os/process/kernel.ts:265-269": [{ "text": "heartbeat(id: string, options?: AgentProcessLifecycleOptions): AgentProcessRecord {", "sha": "314c12f9cba8" }],
+      "packages/core/src/harness-os/process/kernel.ts:357-360": [{ "text": "const wallClockAt = isTerminal && current.endedAt !== undefined ? Date.parse(current.endedAt) : this.now();", "sha": "9eef0a895f70" }],
+      "packages/core/src/harness-os/process/kernel.ts:385-399": [{ "text": "const breach = firstBudgetBreach(record.budget, spend);", "sha": "82044fc3ca8a" }],
+      "packages/core/src/harness-os/process/kernel.ts:412-440": [{ "text": "markStale(thresholdMs?: number, options?: MarkStaleOptions): readonly AgentProcessRecord[] {", "sha": "d8c49e0775a5" }],
       "packages/core/src/harness-os/process/types.ts:247-253": [{ "text": "export interface MarkStaleOptions {", "sha": "be26927bad33" }],
       "packages/core/src/harness-os/runtime/create-harness-os.ts:414-420": [{ "text": "const processes = loadProcessKernel({", "sha": "d47a9cc9f807" }],
       "packages/core/src/harness-os/runtime/create-harness-os.ts:443": [{ "text": "? { filePath: path.join(rootDir, \"promotion\", \"decisions.jsonl\") }", "sha": "57019e1e45c7" }],

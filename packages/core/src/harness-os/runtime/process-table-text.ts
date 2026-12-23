@@ -2,9 +2,11 @@
 //
 // A process holds an event for every model answer it paid for, and a save writes the whole table, so making that
 // text took longer with every answer ever given. A record and its events never change once they are in the table: a
-// change makes a new record that goes on with the same events. So a record that is still the same object has the same
-// text, and a longer one needs only the text of its new events. The text is exactly what `JSON.stringify` gives.
+// change makes a new record that goes on with the same events. So the text of each is kept. Only free-form metadata
+// and the memory scope may be edited where they are: their text is made again at every save, so the edit is saved.
+// The text is exactly what `JSON.stringify` gives.
 
+import { cloneRecord } from "../process/snapshot.js";
 import { liveSnapshotRecords } from "../process/transaction.js";
 import type {
   AgentProcessEvent,
@@ -12,91 +14,109 @@ import type {
   AgentProcessRecord,
 } from "../../harness-os-process-kernel.js";
 
-interface KeptText {
-  readonly record: AgentProcessRecord;
-  readonly text: string;
-  /** Where the events stand in `text`, without their brackets. */
-  readonly eventsFrom: number;
-  readonly eventsTo: number;
+/** The text of one record: what stands before its events, the text of each event, and what stands after them. */
+export interface ProcessRecordText {
+  readonly before: string;
+  readonly events: readonly string[];
+  readonly after: string;
 }
 
 /** What one save writes: the records, the text of each, and the text of the whole snapshot. */
 export interface ProcessTableText {
-  /** True when the records are the table's own, which never change; false for any other snapshot. */
-  readonly live: boolean;
   readonly records: readonly AgentProcessRecord[];
-  textOf(record: AgentProcessRecord): string;
+  textOf(record: AgentProcessRecord): ProcessRecordText;
   snapshot(): string;
 }
 
 export class ProcessTableTexts {
-  private kept = new Map<string, KeptText>();
+  private readonly events = new WeakMap<AgentProcessEvent, string>();
+  private readonly records = new WeakMap<
+    AgentProcessRecord,
+    { readonly editableText: string; readonly before: string; readonly after: string }
+  >();
 
   read(snapshot: AgentProcessKernelSnapshot): ProcessTableText {
     const live = liveSnapshotRecords(snapshot);
     if (live === undefined) {
       // Not from a durable kernel, or somebody has read or edited it: its objects may change, so nothing is kept.
       return {
-        live: false,
         records: snapshot.processes,
-        textOf: (record) => JSON.stringify(record),
+        textOf: (record) => ({
+          ...around(record, "events"),
+          events: record.events.map((event) => JSON.stringify(event)),
+        }),
         snapshot: () => JSON.stringify(snapshot),
       };
     }
-    const next = new Map<string, KeptText>();
-    for (const record of live)
-      next.set(record.ref.id, recordText(record, this.kept.get(record.ref.id)));
-    this.kept = next;
-    const textOf = (record: AgentProcessRecord): string => next.get(record.ref.id)!.text;
+    const texts = new Map(live.map((record) => [record, this.recordText(record)]));
     return {
-      live: true,
       records: live,
-      textOf,
-      snapshot: () => objectText(snapshot, "processes", () => `[${live.map(textOf).join(",")}]`),
+      textOf: (record) => texts.get(record)!,
+      snapshot: () => {
+        const { before, after } = around(snapshot, "processes");
+        return before + [...texts.values()].map(joinRecordText).join(",") + after;
+      },
     };
+  }
+
+  private recordText(record: AgentProcessRecord): ProcessRecordText {
+    const events = record.events.map((event) => this.eventText(event));
+    const { ref, identity, metadata, memoryScopeRef } = record;
+    const editable = [metadata, identity.metadata, ref.metadata, memoryScopeRef].filter(
+      (value) => value !== undefined,
+    );
+    // The copy refuses what a snapshot cannot hold, such as a function, as `snapshotKernel` does.
+    const editableText = editable.length > 0 ? JSON.stringify(structuredClone(editable)) : "";
+    let own = this.records.get(record);
+    if (own?.editableText !== editableText) {
+      const plain = editable.length > 0 ? cloneRecord({ ...record, events: [] }) : record;
+      own = { editableText, ...around(plain, "events") };
+      this.records.set(record, own);
+    }
+    return { before: own.before, events, after: own.after };
+  }
+
+  private eventText(event: AgentProcessEvent): string {
+    const { type, metadata } = event;
+    // A charge holds its `sourceId` and `delta`, which are the kernel's own; anything more comes from a program.
+    if (metadata !== undefined && (type !== "spend_recorded" || Object.keys(metadata).length !== 2))
+      return JSON.stringify(structuredClone(event));
+    let text = this.events.get(event);
+    if (text === undefined) this.events.set(event, (text = JSON.stringify(event)));
+    return text;
   }
 }
 
-/** True when `events` goes on where `earlier` stopped. */
-export function continuesEvents(
-  events: readonly AgentProcessEvent[],
-  earlier: readonly AgentProcessEvent[],
-): boolean {
+export function joinRecordText({ before, events, after }: ProcessRecordText): string {
+  return before + events.join(",") + after;
+}
+
+export function sameRecordText(one: ProcessRecordText, other: ProcessRecordText): boolean {
   return (
-    earlier.length <= events.length && earlier.every((event, index) => event === events[index])
+    one.before === other.before &&
+    one.after === other.after &&
+    one.events.length === other.events.length &&
+    continuesEvents(one, other)
   );
 }
 
-function recordText(record: AgentProcessRecord, kept: KeptText | undefined): KeptText {
-  if (kept?.record === record) return kept;
-  const goesOn = kept !== undefined && continuesEvents(record.events, kept.record.events);
-  const known = goesOn ? kept.record.events.length : 0;
-  let events = goesOn ? kept.text.slice(kept.eventsFrom, kept.eventsTo) : "";
-  const added = record.events
-    .slice(known)
-    .map((event) => JSON.stringify(event))
-    .join(",");
-  if (added.length > 0) events += events.length > 0 ? `,${added}` : added;
-  let eventsFrom = 0;
-  const text = objectText(record, "events", (before) => {
-    eventsFrom = before + 1;
-    return `[${events}]`;
-  });
-  return { record, text, eventsFrom, eventsTo: eventsFrom + events.length };
+/** True when the events of `text` go on where those of `earlier` stopped. */
+export function continuesEvents(text: ProcessRecordText, earlier: ProcessRecordText): boolean {
+  return earlier.events.every((event, index) => event === text.events[index]);
 }
 
-/** `JSON.stringify(value)` for a plain object, with the text of one field given: `field` is told how much stands before it. */
-function objectText(value: object, name: string, field: (before: number) => string): string {
-  let text = "{";
-  for (const key of Object.keys(value)) {
-    const start = `${text.length > 1 ? "," : ""}${JSON.stringify(key)}:`;
-    if (key === name) {
-      text += start;
-      text += field(text.length);
-      continue;
-    }
-    const part = JSON.stringify((value as Record<string, unknown>)[key]) as string | undefined;
-    if (part !== undefined) text += start + part;
-  }
-  return `${text}}`;
+/** `JSON.stringify(value)` without the items of its list `name`: what stands before the first and after the last. */
+function around(value: object, name: string): { before: string; after: string } {
+  const names = Object.keys(value);
+  const at = names.indexOf(name);
+  const fields = (some: readonly string[]): string =>
+    JSON.stringify(
+      Object.fromEntries(some.map((key) => [key, (value as Record<string, unknown>)[key]])),
+    ).slice(1, -1);
+  const before = fields(names.slice(0, at));
+  const after = fields(names.slice(at + 1));
+  return {
+    before: `{${before}${before && ","}${JSON.stringify(name)}:[`,
+    after: `]${after && ","}${after}}`,
+  };
 }

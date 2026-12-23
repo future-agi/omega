@@ -249,10 +249,9 @@ class ProcessKernel implements AgentProcessKernel {
       toStatus: "starting",
       reason: `Spawned as ${identity.role}.`
     });
-    const spawned = this.ownCopy(withEvent);
-    this.processes.set(id, spawned);
+    this.processes.set(id, withEvent);
     this.spendSourcesByProcess.set(id, new Map());
-    return spawned;
+    return withEvent;
   }
 
   start(id: string, options?: AgentProcessLifecycleOptions): AgentProcessRecord {
@@ -328,8 +327,7 @@ class ProcessKernel implements AgentProcessKernel {
     let sourceIndex: Map<string, NormalizedSpendDelta> | undefined;
     if (sourceId !== undefined) {
       sourceIndex = this.requireSpendSourceIndex(id);
-      const added = this.addedSpendSources?.find((source) => source.index === sourceIndex && source.sourceId === sourceId);
-      const prior = added?.delta ?? sourceIndex.get(sourceId);
+      const prior = sourceIndex.get(sourceId);
       if (prior !== undefined) {
         const normalizedDelta = normalizeRecordSpendDelta(delta);
         if (!sameNormalizedSpendDelta(prior, normalizedDelta)) {
@@ -578,15 +576,11 @@ class ProcessKernel implements AgentProcessKernel {
     record: AgentProcessRecord,
     input: Omit<AgentProcessEvent, "protocol" | "id" | "seq" | "processId" | "at">
   ): AgentProcessRecord {
-    return appendProcessEvent(record, input.metadata === undefined ? input : { ...input, metadata: this.ownCopy(input.metadata) }, () => this.iso());
-  }
-
-  /**
-   * What a caller hands to a durable kernel (metadata, a memory scope) is copied once, when it comes in. The records
-   * are shared from then on, so a caller who uses the same object again would change what is already recorded.
-   */
-  private ownCopy<T>(value: T): T {
-    return this.addedSpendSources === undefined ? value : structuredClone(value);
+    // A durable kernel records what the call was given: a caller who uses the same object for the next call must not
+    // change an event that is already recorded.
+    const durable = this.addedSpendSources !== undefined;
+    const event = durable && input.metadata !== undefined ? { ...input, metadata: structuredClone(input.metadata) } : input;
+    return appendProcessEvent(record, event, () => this.iso());
   }
 
   private require(id: string): AgentProcessRecord {
