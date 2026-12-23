@@ -971,7 +971,7 @@ A quarantined record's importance should be at most `MEMORY_QUARANTINE_MAX_IMPOR
 
 A conversation fact (a record `ingestMemoryConversation` or a runtime with a `conversationFactWriter` derives from turns) holds its values in its content and in `metadata.fact`. The write gate screens both.
 
-**Before a derived fact is stored**, the gate screens its content and these `metadata.fact` fields: `object`, `eventTime.phrase`, every `sourceSpans[].quote`, `canonicalKey`, `relation`, `subject`, `subjectId` and each `participants[]` id and name:
+**Before a derived fact is stored**, the gate screens its content and these `metadata.fact` fields: `object`, `eventTime.phrase`, every `sourceSpans[].quote`, `canonicalKey`, `relation`, `subject`, `subjectId` and each `participants[]` id and name. Digits in the shape of a card or phone number are not personal data in the ids among them ([Ids of records](write-guards-scanning.md#ids-of-records)):
 
 - A detected secret pattern in any of them refuses the fact.
 - Personal data the gate masks in any of them drops the fact. It is not masked and kept: a masked object turns distinct values into one placeholder, and masked quotes stop matching the turns they cite.

@@ -5,7 +5,8 @@
  * found by a masked id. Those checks are left out for these fields alone. Keys, tokens, passwords and email addresses are
  * looked for in an id too, and a field named `id` in a person's own free data is not one of these fields.
  */
-import type { GuardFinding } from "./types.js";
+import type { MemoryWriteGate } from "./gate.js";
+import type { GuardFinding, MemoryWriteCandidate } from "./types.js";
 
 /** The names of fields that point to another record: in a learned lesson's metadata and in a memory tool's answer. */
 export const RECORD_LINK_FIELDS: ReadonlySet<string> = new Set([
@@ -62,4 +63,69 @@ export function onlyDigitShapes(findings: readonly GuardFinding[]): boolean {
   return (
     findings.length > 0 && findings.every((finding) => DIGIT_SHAPE_DETECTORS.has(finding.detector))
   );
+}
+
+/**
+ * Whether a scan of one field of a conversation fact found only the digits of an id in it: the `id` of a participant, and
+ * in `subjectId` and `canonicalKey`, two lists written as JSON, the ids of the conversation, participant, session, turn
+ * and record. The words of the fact that stand in the same list are scanned again without the ids.
+ *
+ * @param path - Where the text is, such as `metadata.fact.subjectId` or `metadata.fact.participants[0].id`.
+ */
+export function onlyFactIdDigits(
+  gate: MemoryWriteGate,
+  scope: MemoryWriteCandidate["scope"],
+  path: string,
+  text: string,
+  findings: readonly GuardFinding[],
+): boolean {
+  if (!onlyDigitShapes(findings)) return false;
+  if (path.startsWith("metadata.fact.participants")) return path.endsWith(".id");
+  const words =
+    path === "metadata.fact.subjectId"
+      ? subjectWords(text)
+      : path === "metadata.fact.canonicalKey"
+        ? keyWords(text)
+        : undefined;
+  return (
+    words !== undefined &&
+    gate.screen({ scope, content: { text: JSON.stringify(words) } }).findings.length === 0
+  );
+}
+
+/** The person's words in a fact's `subjectId`, `[conversation, kind, participant or words]`; `undefined` for another form. */
+function subjectWords(text: unknown): readonly unknown[] | undefined {
+  const list = jsonList(text);
+  if (list?.length !== 3) return undefined;
+  if (list[1] === "participant" || list[1] === "assistant") return [];
+  return list[1] === "mention" ? [list[2]] : undefined;
+}
+
+/** The person's words in a fact's `canonicalKey`: all of it but the ids in its subject and in the event it names. */
+function keyWords(text: string): readonly unknown[] | undefined {
+  const list = jsonList(text);
+  const subject = subjectWords(list?.[1]);
+  if (list?.length !== 8 || subject === undefined) return undefined;
+  const event = jsonList(list[4]);
+  // An event is `[session, turn]`, `[phrase, time, turn]` or `[session, [[record, start, end, quote], ...]]`.
+  const words =
+    event === undefined
+      ? [list[4]]
+      : Array.isArray(event[1])
+        ? event[1].map((span: unknown) => (Array.isArray(span) ? span[3] : span))
+        : event.length === 2
+          ? []
+          : event.slice(0, 2);
+  return [...subject, list[2], list[3], ...words];
+}
+
+/** The list a text holds as JSON, or `undefined`. */
+function jsonList(text: unknown): readonly unknown[] | undefined {
+  if (typeof text !== "string") return undefined;
+  try {
+    const value: unknown = JSON.parse(text);
+    return Array.isArray(value) ? value : undefined;
+  } catch {
+    return undefined;
+  }
 }

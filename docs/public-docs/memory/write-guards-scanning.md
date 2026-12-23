@@ -177,6 +177,7 @@ A program can use plain digits as an id, and an id made from a hash can hold a l
 | --- | --- |
 | The answers of the `omega memory mcp` tools | `id`, `recordId`, `sourceRecordIds` and the other id fields Omega puts in the answer |
 | The `metadata` of an item in a learning store | The fields that point to another record, such as `sourceTraceId`, `sourceRunIds`, `suiteId` and `workflowId`, at the top of the metadata. `evidenceRefs` can hold free text and is checked in full |
+| `metadata.fact` of a conversation fact | The `id` of a participant, and the ids of the conversation, participant, session, turn and record in `subjectId` and `canonicalKey`. The words of the fact in the same fields are checked in full |
 
 Every other check still runs on an id: a key, a token or an email address used as an id is masked. The text of a memory, its tags and a field called `id` inside your own data are checked in full, and so is an id you give to `omega_forget` when no record has it.
 

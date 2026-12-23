@@ -542,12 +542,12 @@ function screenFactMetadataWrite<T extends RecordInput>(gate: MemoryWriteGate, s
   const scope = { protocol: OMEGA_MEMORY_SCOPE_REF_PROTOCOL as typeof OMEGA_MEMORY_SCOPE_REF_PROTOCOL, id: ownField(source, "sessionId") ?? ownField(source, "workspaceId") ?? ownField(source, "ownerId") ?? ownField(source, "agentId") ?? ownField(source, "orgId") ?? source.scope, scope: source.scope };
   const findings: JsonValue[] = [];
   let masked = false;
-  const screen = (text: JsonValue | undefined, path: string): JsonValue | undefined => {
+  const screen = (text: JsonValue | undefined, path: string, part = ""): JsonValue | undefined => {
     if (typeof text !== "string") return text;
     const screened = gate.screen({ scope, content: { text } });
     if (screened.blocked) throw new MemoryWriteBlockedError(screened.blockedBy);
     const out = screened.content.text ?? text;
-    if (out === text) return text;
+    if (out === text || onlyFactIdDigits(gate, scope, path + part, text, screened.findings)) return text;
     masked = true;
     const block = plainObject(screened.guardMetadata[MEMORY_GUARD_METADATA_KEY]);
     for (const entry of Array.isArray(block?.findings) ? block.findings : []) {
@@ -573,7 +573,7 @@ function screenFactMetadataWrite<T extends RecordInput>(gate: MemoryWriteGate, s
       if (item === undefined) return entry;
       const own = ownDataCopy(item);
       accessor ||= own.accessor;
-      for (const field of keys) if (Object.hasOwn(own.copy, field)) own.copy[field] = screen(own.copy[field], path) as JsonValue;
+      for (const field of keys) if (Object.hasOwn(own.copy, field)) own.copy[field] = screen(own.copy[field], path, `.${field}`) as JsonValue;
       return own.copy;
     });
   };
@@ -666,7 +666,7 @@ function refuseBlockedFactField(
     });
   }
   const out = screened.content.text ?? text;
-  if (out !== text) {
+  if (out !== text && !onlyFactIdDigits(gate, scope, path, text, screened.findings)) {
     if (exempt(record)) return;
     const piiDetectors = Array.from(new Set(screened.findings.filter((finding) => finding.class === "pii").map((finding) => finding.detector)));
     const blockedBy = piiDetectors.length > 0 ? piiDetectors : ["pii"];
@@ -727,4 +727,4 @@ function refuseBlockedFactFields(
 }
 
 // The fields that hold ids, and which findings on them are only the shape of digits. At the end for the same reason.
-import { RECORD_LINK_FIELDS, onlyDigitShapes } from "../guards/record-id-fields.js";
+import { RECORD_LINK_FIELDS, onlyDigitShapes, onlyFactIdDigits } from "../guards/record-id-fields.js";
