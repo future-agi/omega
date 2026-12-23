@@ -356,31 +356,175 @@ describe("withoutRefusedTools", () => {
   });
 });
 
+describe("a model that calls a tool and then refuses its result", () => {
+  const user = (content: string) => ({ role: "user" as const, content });
+  const exchange = [
+    {
+      role: "assistant" as const,
+      content: "Reading it.",
+      toolCalls: [{ id: "c1", name: "file_read", arguments: {} }],
+    },
+    { role: "tool" as const, name: "file_read", toolCallId: "c1", content: "hello" },
+  ];
+  const system = { role: "system" as const, content: "You are a member." };
+  const asking = (messages: ModelRequest["messages"], tools = [{ name: "file_read" }]) =>
+    ({ messages, tools }) as unknown as ModelRequest;
+  const start = asking([system, user("Read it.")]);
+  const after = asking([system, user("Read it."), ...exchange]);
+  const holdsResult = (request: ModelRequest) =>
+    request.messages.some((message) => message.role === "tool" || message.toolCalls !== undefined);
+
+  /** Refuses every request that holds a tool's result, offered tools or not, and counts what it was sent. */
+  function refusingResults(status = 400, make?: () => Error) {
+    const sent: string[] = [];
+    const requests: ModelRequest[] = [];
+    const generate = async (request: ModelRequest) => {
+      requests.push(request);
+      sent.push(
+        `${request.tools.length > 0 ? "tools" : "none"}${holdsResult(request) ? "+result" : ""}`,
+      );
+      const text = "Conversation roles must alternate user/assistant/user/assistant/...";
+      if (holdsResult(request))
+        throw (
+          make?.() ??
+          Object.assign(new Error(`Model provider m failed: ${status} ${text}`), { status })
+        );
+      return response;
+    };
+    const provider: ModelProvider = {
+      id: "m",
+      supports: ["text"],
+      generate,
+      stream: async function* (request): AsyncIterable<ModelStreamEvent> {
+        yield {
+          kind: "model.stream.completed",
+          response: await generate(request),
+        } as ModelStreamEvent;
+      },
+    };
+    return { provider, sent, requests };
+  }
+  const ask = {
+    generate: async (provider: ModelProvider, request: ModelRequest) =>
+      void (await provider.generate(request)),
+    stream: async (provider: ModelProvider, request: ModelRequest) => {
+      for await (const _event of provider.stream!(request));
+    },
+  };
+
+  it.each(["generate", "stream"] as const)(
+    "does the part again from its first message, without the call and its result, with %s",
+    async (call) => {
+      const { provider, sent, requests } = refusingResults();
+      const model = withoutRefusedTools(provider);
+      await ask[call](model.provider, start);
+      await ask[call](model.provider, after);
+      expect(sent).toEqual(["tools", "tools+result", "none"]);
+      expect(requests[2]!.messages.map((message) => message.role)).toEqual(["system", "user"]);
+      expect(requests[2]!.messages[0]!.content).toContain("you have none in this run");
+      expect(model.note()).toContain("could not read this directory");
+      // Another member, and this one's next turn, whose history still holds the exchange.
+      await ask[call](model.provider, start);
+      await ask[call](model.provider, after);
+      await ask[call](model.provider, asking([...after.messages, user("Go on.")], []));
+      expect(sent.slice(3)).toEqual(["none", "none", "none"]);
+      expect(requests.at(-1)!.messages.at(-1)!.content).toBe("Read it.\n\nGo on.");
+    },
+  );
+
+  it("a request that offers no tools and holds a result is done again as well", async () => {
+    const { provider, sent } = refusingResults(500);
+    const model = withoutRefusedTools(provider);
+    await model.provider.generate(asking(after.messages, []));
+    expect(sent).toEqual(["none+result", "none"]);
+  });
+
+  it("does not continue a stored response, which holds the exchange", async () => {
+    const { provider, requests } = refusingResults();
+    const responsesChain = { previousResponseId: "r1", newMessagesFrom: 3 };
+    await withoutRefusedTools(provider).provider.generate({ ...after, responsesChain });
+    expect(requests[0]).toHaveProperty("responsesChain");
+    expect(requests[1]).not.toHaveProperty("responsesChain");
+  });
+
+  it("control: once a member got past a result, a later failure is thrown as it was", async () => {
+    let calls = 0;
+    const provider: ModelProvider = {
+      ...refusingResults().provider,
+      async generate() {
+        if (++calls > 1)
+          throw Object.assign(new Error("Model provider m failed: 400 too long"), { status: 400 });
+        return response;
+      },
+    };
+    const model = withoutRefusedTools(provider);
+    await model.provider.generate(after);
+    await expect(model.provider.generate(after)).rejects.toThrow("too long");
+    expect(calls).toBe(2);
+  });
+
+  it("where no call is sent twice, a part whose result is refused starts over, unless the answer is about something else", async () => {
+    for (const status of [400, 500]) {
+      const { provider, sent } = refusingResults(status);
+      await withoutRefusedTools(provider, true).provider.generate(after);
+      expect(sent).toEqual(["tools+result", "none"]);
+    }
+    const coded = Object.assign(new Error("refused"), {
+      status: 400,
+      gatewayCode: "model_not_found",
+    });
+    const cut = new Error("the connection broke");
+    for (const other of [refusingResults(400, () => cut), refusingResults(400, () => coded)]) {
+      const model = withoutRefusedTools(other.provider, true);
+      await expect(model.provider.generate(after)).rejects.toThrow();
+      expect(other.sent).toEqual(["tools+result"]);
+    }
+  });
+});
+
 describe("a gateway call that is refused for its tools", { timeout: 90_000 }, () => {
   const key = ["sk", "agentcc", "society", "tools", "fixture", "12345678"].join("-");
 
   /** A local server that refuses every request that offers tools; `offered` holds how many tools each request had. */
   async function serving<T>(
-    refusal: { status: number; message: string; dispatched?: string },
+    refusal: {
+      status: number;
+      message: string;
+      dispatched?: string;
+      /** Call this tool where it is offered, and refuse every request that holds its result, not the offers. */
+      results?: boolean;
+    },
     work: (base: string, offered: number[]) => Promise<T>,
   ): Promise<T> {
     const offered: number[] = [];
     const server = createServer(async (req, res) => {
       let body = "";
       for await (const chunk of req) body += String(chunk);
-      const sent = JSON.parse(body) as { tools?: unknown[]; stream?: boolean };
+      const sent = JSON.parse(body) as {
+        tools?: { function: { name: string } }[];
+        stream?: boolean;
+        messages: { role: string }[];
+      };
       const tools = sent.tools?.length ?? 0;
       offered.push(tools);
-      const { status, message, dispatched } = refusal;
+      const { status, message, dispatched, results } = refusal;
+      const reads = sent.tools?.some((tool) => tool.function.name === "file_list") === true;
+      const holds = sent.messages.some((one) => one.role === "tool" || "tool_calls" in one);
       const say = (code: number, type: string, text: string) => {
         const header = dispatched !== undefined ? { "x-agentcc-dispatched": dispatched } : {};
         res.writeHead(code, { "content-type": type, ...header });
         res.end(text);
       };
-      const answer = { role: "assistant", content: response.content };
-      const choice = { index: 0, message: answer, delta: answer, finish_reason: "stop" };
+      const list = { name: "file_list", arguments: '{"path":"."}' };
+      const call = { index: 0, id: "c1", type: "function", function: list };
+      const calls = results === true && reads && !holds;
+      const answer = calls
+        ? { role: "assistant", content: null, tool_calls: [call] }
+        : { role: "assistant", content: response.content };
+      const finish_reason = calls ? "tool_calls" : "stop";
+      const choice = { index: 0, message: answer, delta: answer, finish_reason };
       const reply = JSON.stringify({ id: "x", choices: [choice] });
-      if (tools > 0 && status !== 200) {
+      if (results === true ? holds : tools > 0 && status !== 200) {
         say(status, "application/json", JSON.stringify({ error: { message, type: "api_error" } }));
       } else if (sent.stream) {
         say(200, "text/event-stream", `data: ${reply}\n\ndata: [DONE]\n\n`);
@@ -456,6 +600,52 @@ describe("a gateway call that is refused for its tools", { timeout: 90_000 }, ()
         expect((JSON.parse(out) as SocietyRunReport).note).toContain(
           "could not read this directory",
         );
+      });
+    },
+  );
+
+  const teams = [
+    ["fixed", []],
+    ["fixed", ["--max-agents", "1"]],
+    ["tree", []],
+    ["tree", ["--max-agents", "1"]],
+    ["elastic", []],
+    ["elastic", ["--max-agents", "1"]],
+  ] as const;
+  it.each(
+    teams.flatMap(([route, size]) =>
+      [
+        {
+          status: 400,
+          message: "Only user, assistant and system roles are supported!",
+          gateway: false,
+        },
+        {
+          status: 500,
+          message: "Conversation roles must alternate user/assistant/...",
+          gateway: false,
+        },
+        {
+          status: 400,
+          message: "Only user, assistant and system roles are supported!",
+          gateway: true,
+        },
+        { status: 500, message: "Internal Server Error", gateway: true },
+      ].map((refusal) => ({ route, size, ...refusal })),
+    ),
+  )(
+    "a server that calls a tool and refuses its result does not end the run: %j",
+    async ({ route, size, gateway, ...refusal }) => {
+      await serving({ ...refusal, results: true }, async (base) => {
+        const env = gateway
+          ? { AGENTCC_API_KEY: key, AGENTCC_BASE_URL: base }
+          : { OMEGA_MODEL_BASE_URL: base };
+        const flags = ["--model", "gateway:m", "--route", route, ...size, "--json"];
+        const { code, out, err } = await start(flags, resolveSocietyModel, env);
+        expect(code, `${out}${err}`).toBe(0);
+        const report = JSON.parse(out) as SocietyRunReport;
+        expect(report).toMatchObject({ deliverable: true, terminatedBy: null });
+        expect(report.note).toContain("could not read this directory");
       });
     },
   );

@@ -8,13 +8,18 @@
  *   key, a limit, a time-out, a server that was not reached, refused content or a cancel is followed by an answer
  *   without tools, the tools were the reason, whatever it said. Only one HTTP 500 is no proof, since no layer below
  *   sends that call again: two are.
+ * - Some servers call a tool and then refuse its result, since their chat template knows no such message. A request that
+ *   holds results is judged in the same way, apart from the offers. When it is refused, the member does its part again
+ *   from its first message, without tools: the calls and their results leave the request too, or it is refused again.
  * - The Future AGI gateway may already have charged for a call it refused, so there no call is sent twice. A member that
  *   would be offered the read tools and nothing else gets none there until a call with tools has gone out, so its answer
- *   never hangs on them; after a refused call the later ones go without tools.
+ *   never hangs on them; after a refused call the later ones go without tools. A part done again after an answer that
+ *   refused its results is another request, not that one sent twice, and is made there too.
  */
 import {
   isOneKeyFailoverForbidden,
   modelErrorHttpStatus,
+  type Message,
   type ModelProvider,
   type ModelRequest,
   type ModelStreamEvent,
@@ -106,50 +111,61 @@ export function withoutRefusedTools(
   let stripped = false;
   let held = false;
   let offeredOthers = false;
-  /** A request with tools was answered, so the model takes them: a later failure is about something else. */
-  let answered = false;
-  /** The last request with tools failed, and nobody knows yet whether the tools were why. */
-  let suspected = false;
-  let doubts = 0;
+  const offers = question();
+  const results = question();
+  const about = (request: ModelRequest) => (holdsResults(request) ? results : offers);
 
   /** The request to send first, and what its outcome says about the model. */
   const first = (request: ModelRequest) => {
-    if (request.tools.length === 0) return { request };
-    if (refused || suspected) return { request: withoutTools(request), stripped: true };
-    if (holdReads && !offeredOthers && !answered && onlyReads(request)) {
+    if (request.tools.length === 0 && !holdsResults(request)) return { request };
+    if (refused || offers.suspected || results.suspected)
+      return { request: withoutTools(request), stripped: true };
+    if (holdReads && !offeredOthers && !offers.answered && onlyReads(request)) {
       held = true;
       return { request: withoutTools(request) };
     }
     offeredOthers ||= !onlyReads(request);
     return { request, tools: true };
   };
-  /** The model answered a request with tools. */
-  const took = (): void => {
-    answered = true;
-    suspected = false;
+  /** The model answered a request with tools; one that takes their results takes the tools as well. */
+  const took = (request: ModelRequest): void => {
+    for (const asked of new Set([offers, about(request)])) {
+      asked.answered = true;
+      asked.suspected = false;
+    }
   };
   /** What to send after `error`, or undefined when the error stands. */
   const again = (request: ModelRequest, error: unknown): ModelRequest | undefined => {
+    const asked = about(request);
+    const status = modelErrorHttpStatus(error);
     if (refusesTools(error)) {
       said = refused = true;
     } else {
-      if (answered || !mayBeTheTools(request, error)) return undefined;
-      suspected = true;
-      doubts += modelErrorHttpStatus(error) === 500 ? 1 : SURE_AFTER;
+      if (asked.answered || !mayBeTheTools(request, error)) return undefined;
+      asked.suspected = true;
+      asked.doubts += status === 500 ? 1 : SURE_AFTER;
     }
-    return sendOnce || isOneKeyFailoverForbidden(error) ? undefined : withoutTools(request);
+    // Without the results it is another request. A refusal the gateway gave a code is not about them.
+    const startsOver =
+      asked === results && status !== undefined && ownField(error, "gatewayCode") === undefined;
+    if (!startsOver && (sendOnce || isOneKeyFailoverForbidden(error))) return undefined;
+    return withoutTools(request);
   };
   /** The call was answered without its tools: after a suspicion, they were the reason. */
   const confirmed = (): void => {
     stripped = true;
-    refused ||= suspected && doubts >= SURE_AFTER;
-    suspected = false;
+    for (const asked of [offers, results]) {
+      refused ||= asked.suspected && asked.doubts >= SURE_AFTER;
+      asked.suspected = false;
+    }
   };
   /** It failed too, so they were not, and the first error is the one to report. */
   const cleared = (request: ModelRequest, own: unknown, original: unknown): unknown => {
     if (refused || request.signal?.aborted === true) return own;
-    suspected = false;
-    doubts = 0;
+    for (const asked of [offers, results]) {
+      asked.suspected = false;
+      asked.doubts = 0;
+    }
     return original;
   };
 
@@ -166,7 +182,7 @@ export function withoutRefusedTools(
     }
     try {
       const response = await inner.generate(request);
-      took();
+      took(request);
       return response;
     } catch (error) {
       const retry = again(request, error);
@@ -195,7 +211,7 @@ export function withoutRefusedTools(
     try {
       for await (const event of inner.stream!(request)) {
         begun ||= event.kind !== "model.stream.started";
-        if (event.kind === "model.stream.completed") took();
+        if (event.kind === "model.stream.completed") took(request);
         yield event;
       }
     } catch (error) {
@@ -222,6 +238,20 @@ export function withoutRefusedTools(
           : undefined,
   };
 }
+
+/** What the run has seen of one kind of request: one that offers tools, or one that holds what they returned. */
+const question = () => ({
+  /** One was answered, so the model takes them: a later failure is about something else. */
+  answered: false,
+  /** The last one failed, and nobody knows yet whether the tools were why. */
+  suspected: false,
+  doubts: 0,
+});
+
+const isToolExchange = (message: Message): boolean =>
+  message.role === "tool" || (message.toolCalls?.length ?? 0) > 0;
+
+const holdsResults = (request: ModelRequest): boolean => request.messages.some(isToolExchange);
 
 function onlyReads(request: ModelRequest): boolean {
   return request.tools.every((tool) => SOCIETY_RUN_READ_TOOL_NAMES.includes(tool.name));
@@ -256,12 +286,40 @@ function withoutTools(request: ModelRequest): ModelRequest {
     toolChoice: _toolChoice,
     parallelToolCalls: _parallel,
     toolSearch: _search,
+    responsesChain,
     ...rest
   } = request;
-  const [first, ...others] = request.messages;
+  const kept = withoutToolExchanges(request.messages);
+  const [first, ...others] = kept;
   const messages =
     first?.role === "system" && typeof first.content === "string"
       ? [{ ...first, content: `${first.content}\n\n${NO_TOOLS}` }, ...others]
-      : [{ role: "system" as const, content: NO_TOOLS }, ...request.messages];
-  return { ...rest, tools: [], messages };
+      : [{ role: "system" as const, content: NO_TOOLS }, ...kept];
+  // A stored response holds the messages that were just taken out.
+  const chain = responsesChain !== undefined && kept.length === request.messages.length;
+  return { ...rest, ...(chain ? { responsesChain } : {}), tools: [], messages };
+}
+
+/** The conversation without its tool calls and their results; user messages that then meet are one, as roles must alternate. */
+function withoutToolExchanges(messages: readonly Message[]): readonly Message[] {
+  const kept: Message[] = [];
+  let cut = false;
+  for (const message of messages) {
+    if (isToolExchange(message)) {
+      cut = true;
+      continue;
+    }
+    const last = kept.at(-1);
+    if (
+      cut &&
+      last?.role === "user" &&
+      message.role === "user" &&
+      typeof last.content === "string" &&
+      typeof message.content === "string"
+    )
+      kept[kept.length - 1] = { ...last, content: `${last.content}\n\n${message.content}` };
+    else kept.push(message);
+    cut = false;
+  }
+  return kept;
 }
