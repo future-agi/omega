@@ -66,7 +66,7 @@ export OPENAI_API_KEY="<your OpenAI API key>"
 
 <details><summary>Source</summary>
 
-The routes and key variables are `MODEL_VENDOR_ROUTES` and the Anthropic branch of `createProviderFromModel` (`packages/core/src/models.ts:6969-6979`, `packages/core/src/models.ts:7193-7206`). Native Ollama and Vertex configuration: `packages/core/src/model-spec-routes.ts:37-131`; credential-variable precedence: `packages/core/src/vertex-credentials.ts:3-18`. `runAgent` builds the provider when no `providers` are passed (`packages/core/src/framework.ts:2991-2995`).
+The routes and key variables are `MODEL_VENDOR_ROUTES` and the Anthropic branch of `createProviderFromModel` (`packages/core/src/models.ts:7014-7024`, `packages/core/src/models.ts:7238-7251`). Native Ollama and Vertex configuration: `packages/core/src/model-spec-routes.ts:37-131`; credential-variable precedence: `packages/core/src/vertex-credentials.ts:3-18`. `runAgent` builds the provider when no `providers` are passed (`packages/core/src/framework.ts:2991-2995`).
 
 </details>
 
@@ -252,7 +252,7 @@ The output has the two lines of step 2's [Checkpoint](#2-put-a-cap-on-the-run): 
 
 <details><summary>Source</summary>
 
-`maxTurns` defaults to 8, and one more call without tools follows when the last turn still asks for a tool (`packages/core/src/runtime.ts:1696-1704`). Built-in prices cover only Vertex AI Gemini 3.5 Flash and, on its global route, GLM-5 on Vertex AI model-as-a-service (`packages/core/src/spend-budget.ts:107-108`, `packages/core/src/model-list-prices.ts:119-126`). With no `trace` option, the runtime writes to a file only when `OMEGA_TRACE_FILE` is set, and exports only when an OpenTelemetry endpoint is set (`packages/core/src/default-trace-sink.ts:271-309`).
+`maxTurns` defaults to 8, and one more call without tools follows when the last turn still asks for a tool (`packages/core/src/runtime.ts:1699-1707`). Built-in prices cover only Vertex AI Gemini 3.5 Flash and, on its global route, GLM-5 on Vertex AI model-as-a-service (`packages/core/src/spend-budget.ts:107-108`, `packages/core/src/model-list-prices.ts:119-126`). With no `trace` option, the runtime writes to a file only when `OMEGA_TRACE_FILE` is set, and exports only when an OpenTelemetry endpoint is set (`packages/core/src/default-trace-sink.ts:271-309`).
 
 </details>
 
@@ -310,6 +310,8 @@ The output has the two lines of step 2's [Checkpoint](#2-put-a-cap-on-the-run): 
 
 <!-- /fields -->
 
+`firstByteTimeoutMs` limits the wait for the first streamed answer byte and `streamIdleTimeoutMs` the silence between streamed answer bytes, both in milliseconds. A hosted endpoint gets 60 seconds to the first byte and 180 seconds of silence, and a local endpoint defaults each to 300 seconds; `0` turns a limit off. A run sends a stalled call once more before it fails, unless the provider runs a tool in it, as Anthropic does by default. Set the limits higher for a slow model, or lower to give up sooner.
+
 `providerDefaults` is unset by default, so a provider built from a model string keeps the defaults its route turns on. Set `serverTools`, `serviceTier`, `promptCacheTtl`, `contextManagement` or `reasoningSummary` to `false` to turn one off, or set `providerDefaults: false` to turn them all off; a field this provider does not use is ignored, and any other value throws a `TypeError`.
 
 When `runAgent` builds the provider for you, set the same option on the agent: `agent({ name, instructions, model: "anthropic:claude-sonnet-4-6", providerDefaults: false })`, or on `runAgent`'s options, which take its place for that run. It stays on the agent object and is not written to the agent spec. For a provider your app registers, set `providerDefaults` on that provider (`createProviderFromModel(model, { providerDefaults: false })`); the agent-level setting applies to providers Omega builds from a model string.
@@ -357,7 +359,7 @@ Set `oneKey: false` to keep vendor routing, or `true` to use the gateway despite
 
 <details><summary>Source</summary>
 
-Option contract: `packages/core/src/models.ts:10235-10248`. Default, forced and explicit routing: `packages/core/src/one-key-gateway.ts:518-579`. Catalogue admission before chat dispatch: `packages/core/src/one-key-gateway.ts:1006-1030`.
+Option contract: `packages/core/src/models.ts:10280-10293`. Default, forced and explicit routing: `packages/core/src/one-key-gateway.ts:518-579`. Catalogue admission before chat dispatch: `packages/core/src/one-key-gateway.ts:1006-1030`.
 
 </details>
 
@@ -365,7 +367,7 @@ Option contract: `packages/core/src/models.ts:10235-10248`. Default, forced and 
 
 <details><summary>Source</summary>
 
-Option shapes and unit-price meaning: `packages/core/src/models.ts:742-779`, `packages/core/src/models.ts:7024-7025`; direct-route forwarding and gateway rejection: `packages/core/src/models.ts:7245-7250`, `packages/core/src/models.ts:10258-10264`. Omission, wire fields and validation: `packages/core/src/open-router-options.ts:162-380`; hard-budget fallback refusal: `packages/core/src/models.ts:1183-1185`.
+Option shapes and unit-price meaning: `packages/core/src/models.ts:742-779`, `packages/core/src/models.ts:7069-7070`; direct-route forwarding and gateway rejection: `packages/core/src/models.ts:7290-7295`, `packages/core/src/models.ts:10303-10309`. Omission, wire fields and validation: `packages/core/src/open-router-options.ts:162-380`; hard-budget fallback refusal: `packages/core/src/models.ts:1202-1204`.
 
 </details>
 

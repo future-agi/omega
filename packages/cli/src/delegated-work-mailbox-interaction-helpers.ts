@@ -26,6 +26,7 @@ import {
 } from "./delegated-work-mailbox-control.js";
 import { SseDecoder, type SseEvent } from "./permission-watch.js";
 import { createIdentifierSuffix } from "./identifiers.js";
+import { omegaServerSignal } from "./omega-server-unreachable.js";
 import { pathSegment } from "./path-segment.js";
 
 interface DelegatedWorkMailboxInteractionServerAuth {
@@ -394,11 +395,13 @@ async function delegatedWorkMailboxStreamHostedWorkerControlAnswer(input: {
   url.searchParams.set("timeoutMs", String(delegatedWorkMailboxHostedWorkerControlTimeoutMs(input.args)));
   url.searchParams.set("pollMs", String(delegatedWorkMailboxHostedWorkerControlPollMs(input.args)));
 
+  const signal = omegaServerSignal();
   const response = await fetch(url, {
     headers: {
       accept: "text/event-stream",
       ...input.auth.headers
-    }
+    },
+    ...(signal !== undefined ? { signal } : {})
   });
   if (!response.ok || !response.body) {
     throw new Error(`Omega server ${url.pathname} stream failed with ${response.status}: ${await response.text()}`);
@@ -477,7 +480,7 @@ async function delegatedWorkMailboxConsumeHostedWorkerControlAnswer(
     transport: "server"
   });
   if (input.answerDelivery.requiresAck && input.answerDelivery.status !== "acknowledged" && !input.acknowledgementDisabled) {
-    return deps.acknowledgeRemoteAgentMailboxDelivery(input.serverUrl, input.auth, input.answerDelivery.id, deps.cleanCliJson({
+    const acknowledged = deps.acknowledgeRemoteAgentMailboxDelivery(input.serverUrl, input.auth, input.answerDelivery.id, deps.cleanCliJson({
       by: agentMailboxReference(input.claimerId, input.claimerKind),
       status: "handled",
       summary: `Hosted worker-control answer consumed for question delivery ${input.workerEventDelivery.id}.`,
@@ -496,6 +499,9 @@ async function delegatedWorkMailboxConsumeHostedWorkerControlAnswer(
         ...(input.liveSubagentSessionId !== undefined ? { subagentSessionId: input.liveSubagentSessionId } : {})
       }
     }));
+    return acknowledged.catch((error: unknown) => {
+      throw new Error(`the worker has the answer, but acknowledging it on the server failed: ${error instanceof Error ? error.message : String(error)}`, { cause: error });
+    });
   }
   return input.answerDelivery;
 }

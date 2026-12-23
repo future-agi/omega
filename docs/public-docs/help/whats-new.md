@@ -162,8 +162,8 @@ The Anthropic provider sends `strict: true` on each function tool whose schema t
 
 Source:
 
-- `packages/core/src/models.ts:5307-5316`
-- `packages/core/src/models.ts:10388-10393`
+- `packages/core/src/models.ts:5352-5361`
+- `packages/core/src/models.ts:10433-10438`
 - `packages/core/src/structured-output-native.ts:137-158`
 
 </details>
@@ -178,7 +178,7 @@ Source:
 
 - `packages/core/src/structured-output-native.ts:125-134`
 - `packages/core/src/structured-output-native-fallback.ts:102-132`
-- `packages/core/src/models.ts:4621-4621`
+- `packages/core/src/models.ts:4665-4665`
 
 </details>
 
@@ -313,8 +313,8 @@ A local sandbox gives its commands a private temp directory by default and point
 
 Source:
 
-- `packages/core/src/sandbox.ts:530-547`
-- `packages/core/src/sandbox.ts:701-711`
+- `packages/core/src/sandbox.ts:595-612`
+- `packages/core/src/sandbox.ts:760-770`
 - `packages/core/src/sandbox-temp-directory.ts:20-29`
 
 </details>
@@ -339,7 +339,7 @@ In local and Docker sandboxes, `commandAllowlist` is checked against every progr
 
 Source:
 
-- `packages/core/src/sandbox.ts:6861-6935`
+- `packages/core/src/sandbox.ts:6998-7072`
 
 </details>
 
@@ -356,8 +356,8 @@ Source:
 - `packages/core/src/mcp.ts:61-65`
 - `packages/core/src/mcp.ts:755-768`
 - `packages/core/src/mcp.ts:1405-1417`
-- `packages/core/src/mcp.ts:2423`
-- `packages/core/src/mcp.ts:2472-2478`
+- `packages/core/src/mcp.ts:2460`
+- `packages/core/src/mcp.ts:2509-2515`
 - `packages/core/src/mcp-registry.ts:299-305`
 
 </details>
@@ -370,8 +370,8 @@ Source:
 
 Source:
 
-- `packages/core/src/mcp.ts:3526-3530`
-- `packages/core/src/mcp.ts:4290-4306`
+- `packages/core/src/mcp.ts:3576-3580`
+- `packages/core/src/mcp.ts:4340-4356`
 - `packages/core/src/mcp-config.ts:139-143`
 - `packages/core/src/mcp-config.ts:188-197`
 - `packages/core/src/mcp-registry.ts:254-267`

@@ -102,7 +102,7 @@ A stale direct call returns `ok: false`, `error: "tool withdrawn"`, `content: { 
 
 <details><summary>Source</summary>
 
-Availability option: `packages/core/src/types.ts:2132-2141`. Model notice: `packages/core/src/tool-availability.ts:115-120`. Refusal fields: `packages/core/src/tool-availability.ts:123-130` and `packages/core/src/runtime.ts:7006-7022`.
+Availability option: `packages/core/src/types.ts:2132-2141`. Model notice: `packages/core/src/tool-availability.ts:115-120`. Refusal fields: `packages/core/src/tool-availability.ts:123-130` and `packages/core/src/runtime.ts:7018-7034`.
 
 </details>
 
@@ -162,7 +162,7 @@ These SDK calls are the same in an SDK app you run on your own server. The repla
 
 <details><summary>Source</summary>
 
-Earlier names from replay or a checkpoint: `packages/core/src/runtime.ts:2826-2850`. Route-specific carry, recording and checkpointing: `packages/core/src/tool-wire-aliases.ts:97-131`, `packages/core/src/tool-wire-aliases.ts:133-156`. Allocation and suffixes: `packages/core/src/tool-wire-aliases.ts:175-199`. Regression assertions: JSON replay `packages/core/src/tool-wire-aliases.test.ts:349-370`, full-history handoff `packages/core/src/tool-wire-aliases.test.ts:420-439`, approval `packages/core/src/tool-wire-aliases.test.ts:387-402`.
+Earlier names from replay or a checkpoint: `packages/core/src/runtime.ts:2829-2853`. Route-specific carry, recording and checkpointing: `packages/core/src/tool-wire-aliases.ts:97-131`, `packages/core/src/tool-wire-aliases.ts:133-156`. Allocation and suffixes: `packages/core/src/tool-wire-aliases.ts:175-199`. Regression assertions: JSON replay `packages/core/src/tool-wire-aliases.test.ts:349-370`, full-history handoff `packages/core/src/tool-wire-aliases.test.ts:420-439`, approval `packages/core/src/tool-wire-aliases.test.ts:387-402`.
 
 </details>
 
@@ -258,7 +258,7 @@ Agents can bring different tools under existing names. The app registry retains 
 
 <details><summary>Source</summary>
 
-The app registers each tool once and throws on a different tool under a taken name (`packages/core/src/framework-tool-registration.ts:17-30`); `registerAgent` throws only for a name from the app's `tools` or a clash inside the agent, otherwise keeps the first in the registry, and records the tools the agent brought (`packages/core/src/framework.ts:1785-1824`), which its app runs and the workflow steps that name it scope over the registry (`packages/core/src/framework.ts:8398-8400`, `packages/core/src/framework.ts:8408-8435`). A workflow run scopes the tools it brings onto the app's registry for that run (`packages/core/src/framework-tool-registration.ts:58-95`, `packages/core/src/tool-scope.ts:34-48`). `ToolRegistry.register` throws on a duplicate (`packages/core/src/tools.ts:535-538`). The OpenAI Responses provider sends a tool's `name`, `description` and `parameters` (`format` in place of `parameters` for a tool that sets it), with the name sanitized, plus its own flags such as `strict` (`packages/core/src/models.ts:3147`, `packages/core/src/models.ts:3260-3274`); the Chat Completions and Anthropic providers send the same fields, Anthropic with the schema as `input_schema`, plus their own flags such as `strict` and `cache_control`, and Anthropic sends a typed client tool (`clientTools`, such as `shell` as `bash_20250124`) with only its type and name (`packages/core/src/models.ts:1667-1679`, `packages/core/src/models.ts:5308-5316`, `packages/core/src/models.ts:10388-10393`).
+The app registers each tool once and throws on a different tool under a taken name (`packages/core/src/framework-tool-registration.ts:17-30`); `registerAgent` throws only for a name from the app's `tools` or a clash inside the agent, otherwise keeps the first in the registry, and records the tools the agent brought (`packages/core/src/framework.ts:1785-1824`), which its app runs and the workflow steps that name it scope over the registry (`packages/core/src/framework.ts:8398-8400`, `packages/core/src/framework.ts:8408-8435`). A workflow run scopes the tools it brings onto the app's registry for that run (`packages/core/src/framework-tool-registration.ts:58-95`, `packages/core/src/tool-scope.ts:34-48`). `ToolRegistry.register` throws on a duplicate (`packages/core/src/tools.ts:535-538`). The OpenAI Responses provider sends a tool's `name`, `description` and `parameters` (`format` in place of `parameters` for a tool that sets it), with the name sanitized, plus its own flags such as `strict` (`packages/core/src/models.ts:3187`, `packages/core/src/models.ts:3300-3314`); the Chat Completions and Anthropic providers send the same fields, Anthropic with the schema as `input_schema`, plus their own flags such as `strict` and `cache_control`, and Anthropic sends a typed client tool (`clientTools`, such as `shell` as `bash_20250124`) with only its type and name (`packages/core/src/models.ts:1692-1704`, `packages/core/src/models.ts:5353-5361`, `packages/core/src/models.ts:10433-10438`).
 
 </details>
 
@@ -370,7 +370,7 @@ Registering a plain tool object whose `inputSchema` is missing or not an object 
 
 <details><summary>Source</summary>
 
-The shorthand rules are in `schemaFromShorthand` and `isJsonSchemaObject` (`packages/core/src/framework.ts:5308-5350`), and `jsonObjectSchema` expands every key (`packages/core/src/framework.ts:3484-3507`). The validator's keywords are listed in `packages/core/src/tool-contract.ts:61-68`; `oneOf` and the branches it cannot decide are at `packages/core/src/tool-contract.ts:162-198`, `packages/core/src/tool-contract.ts:252-323`, and `patternProperties` keys at `packages/core/src/tool-contract.ts:448-457`; and the formats it checks in `packages/core/src/json-schema-formats.ts:53-75`. The runtime validates before approval and before `execute` (`packages/core/src/runtime.ts:7293-7336`), with a registry that validates unless `validateToolInput` is `false` (`packages/core/src/runtime.ts:2374`). `register` refuses a missing schema (`packages/core/src/tools.ts:539-547`), and `tool()` gives a tool with no `inputSchema` an empty object schema (`packages/core/src/framework.ts:3416-3422`).
+The shorthand rules are in `schemaFromShorthand` and `isJsonSchemaObject` (`packages/core/src/framework.ts:5308-5350`), and `jsonObjectSchema` expands every key (`packages/core/src/framework.ts:3484-3507`). The validator's keywords are listed in `packages/core/src/tool-contract.ts:61-68`; `oneOf` and the branches it cannot decide are at `packages/core/src/tool-contract.ts:162-198`, `packages/core/src/tool-contract.ts:252-323`, and `patternProperties` keys at `packages/core/src/tool-contract.ts:448-457`; and the formats it checks in `packages/core/src/json-schema-formats.ts:53-75`. The runtime validates before approval and before `execute` (`packages/core/src/runtime.ts:7305-7348`), with a registry that validates unless `validateToolInput` is `false` (`packages/core/src/runtime.ts:2377`). `register` refuses a missing schema (`packages/core/src/tools.ts:539-547`), and `tool()` gives a tool with no `inputSchema` an empty object schema (`packages/core/src/framework.ts:3416-3422`).
 
 </details>
 
@@ -431,7 +431,7 @@ A body that throws does not fail the run: the call becomes a failed result, and 
 
 <details><summary>Source</summary>
 
-The runtime passes the arguments with `callId` (`packages/core/src/runtime.ts:7620-7635`) and builds the context with the run's signal (`packages/core/src/runtime.ts:8209-8212`). A thrown error becomes `ok: false` (`packages/core/src/tools.ts:926-992`). The time limit and the precedence of its three settings (`packages/core/src/tools.ts:780-783`, `packages/core/src/tools.ts:799`, `packages/core/src/tool-guards.ts:73-114`), and the checks of a limit when the registry is built and a tool registered (`packages/core/src/tools.ts:525`, `packages/core/src/tools.ts:548`, `packages/core/src/tool-guards.ts:29-49`); the runtime passes `toolTimeoutMs` (`packages/core/src/runtime.ts:8364`).
+The runtime passes the arguments with `callId` (`packages/core/src/runtime.ts:7632-7647`) and builds the context with the run's signal (`packages/core/src/runtime.ts:8221-8224`). A thrown error becomes `ok: false` (`packages/core/src/tools.ts:926-992`). The time limit and the precedence of its three settings (`packages/core/src/tools.ts:780-783`, `packages/core/src/tools.ts:799`, `packages/core/src/tool-guards.ts:73-114`), and the checks of a limit when the registry is built and a tool registered (`packages/core/src/tools.ts:525`, `packages/core/src/tools.ts:548`, `packages/core/src/tool-guards.ts:29-49`); the runtime passes `toolTimeoutMs` (`packages/core/src/runtime.ts:8376`).
 
 </details>
 
@@ -488,7 +488,7 @@ The runtime passes the arguments with `callId` (`packages/core/src/runtime.ts:76
 
 <details><summary>Source</summary>
 
-Artifacts field (`packages/core/src/types.ts:1757-1761`) and its per-run binding (`packages/core/src/runtime.ts:2790-2795`, `packages/core/src/runtime.ts:8204`); suspension state and the suspendable-tool rule (`packages/core/src/tool-suspension.ts:1-5`, `packages/core/src/types.ts:1791-1796`) and its hand-back on resume (`packages/core/src/runtime.ts:8182`).
+Artifacts field (`packages/core/src/types.ts:1757-1761`) and its per-run binding (`packages/core/src/runtime.ts:2793-2798`, `packages/core/src/runtime.ts:8216`); suspension state and the suspendable-tool rule (`packages/core/src/tool-suspension.ts:1-5`, `packages/core/src/types.ts:1791-1796`) and its hand-back on resume (`packages/core/src/runtime.ts:8194`).
 
 </details>
 
@@ -514,7 +514,7 @@ Declaration (`packages/core/src/types.ts:1808-1809`); default, validation and co
 
 <details><summary>Source</summary>
 
-Declaration (`packages/core/src/types.ts:1810-1814`); runtime propagation (`packages/core/src/runtime.ts:8213-8214`) and separate result screening (`packages/core/src/runtime.ts:10924-10938`); shell reader (`packages/core/src/baseline-bash-tools.ts:277-287`), saved-copy redaction and write failure (`packages/core/src/command-output-spill.ts:153-175`), and failure notice (`packages/core/src/command-output-spill.ts:105-118`).
+Declaration (`packages/core/src/types.ts:1810-1814`); runtime propagation (`packages/core/src/runtime.ts:8225-8226`) and separate result screening (`packages/core/src/runtime.ts:10936-10950`); shell reader (`packages/core/src/baseline-bash-tools.ts:277-287`), saved-copy redaction and write failure (`packages/core/src/command-output-spill.ts:153-175`), and failure notice (`packages/core/src/command-output-spill.ts:105-118`).
 
 </details>
 
@@ -530,7 +530,7 @@ Declaration and client model choice (`packages/core/src/mcp-server.ts:31-45`); c
 
 <details><summary>Source</summary>
 
-Inherited declaration and alias (`packages/core/src/types.ts:1703-1704`, `packages/core/src/types.ts:1740-1744`); identity binding and context attachment (`packages/core/src/runtime.ts:2897-2916`); view operations and scope routing (`packages/core/src/scoped-session-state.ts:210-275`); terminal commit and discard (`packages/core/src/runtime.ts:10072-10085`).
+Inherited declaration and alias (`packages/core/src/types.ts:1703-1704`, `packages/core/src/types.ts:1740-1744`); identity binding and context attachment (`packages/core/src/runtime.ts:2900-2919`); view operations and scope routing (`packages/core/src/scoped-session-state.ts:210-275`); terminal commit and discard (`packages/core/src/runtime.ts:10084-10097`).
 
 </details>
 
@@ -546,7 +546,7 @@ The run rejects an invalid selection before its first model call with `OmegaSuba
 
 <details><summary>Source</summary>
 
-`runContext`: `packages/core/src/types.ts:2845-2849`, `packages/core/src/runtime.ts:2526-2527`, `packages/core/src/runtime.ts:3078-3080`, `packages/core/src/runtime.ts:7826-7828`, `packages/core/src/runtime-run-context.ts:8-20`. `toolCallId`: `packages/core/src/types.ts:2850-2853`, `packages/core/src/runtime.ts:7826-7828`, `packages/core/src/tools.ts:326-335`, `packages/core/src/tools.ts:790-792`, `packages/core/src/nested-tool-call.ts:165-167`, `packages/core/src/nested-tool-call.ts:221-226`. `messages`: `packages/core/src/types.ts:2854-2860`, `packages/core/src/runtime.ts:6693-6695`, `packages/core/src/runtime.ts:7892-7894`, `packages/core/src/tools.ts:828-829`, `packages/core/src/runtime-run-context.ts:22-73`, `packages/core/src/runtime.ts:7238`, `packages/core/src/runtime.ts:8630`.
+`runContext`: `packages/core/src/types.ts:2845-2849`, `packages/core/src/runtime.ts:2529-2530`, `packages/core/src/runtime.ts:3081-3083`, `packages/core/src/runtime.ts:7838-7840`, `packages/core/src/runtime-run-context.ts:8-20`. `toolCallId`: `packages/core/src/types.ts:2850-2853`, `packages/core/src/runtime.ts:7838-7840`, `packages/core/src/tools.ts:326-335`, `packages/core/src/tools.ts:790-792`, `packages/core/src/nested-tool-call.ts:165-167`, `packages/core/src/nested-tool-call.ts:221-226`. `messages`: `packages/core/src/types.ts:2854-2860`, `packages/core/src/runtime.ts:6705-6707`, `packages/core/src/runtime.ts:7904-7906`, `packages/core/src/tools.ts:828-829`, `packages/core/src/runtime-run-context.ts:22-73`, `packages/core/src/runtime.ts:7250`, `packages/core/src/runtime.ts:8642`.
 
 </details>
 
@@ -610,7 +610,7 @@ export async function main(learning?: "off") {
 
 <details><summary>Source</summary>
 
-The runtime builds the context from the run options, and makes up a session id when there is none (`packages/core/src/runtime.ts:2906-2916`, `packages/core/src/runtime.ts:2788`). `remember` screens the record with the runtime's `memoryWriteGate` when one is set, which can redact or refuse it (`packages/core/src/runtime.ts:10865-10884`), then puts it, after the write gate when the agent has a `memoryConflictPolicy`, and `learn` passes the signal to the learning engine (`packages/core/src/runtime.ts:8220-8291`), which returns nothing when learning is off or the confidence is under the floor (`packages/core/src/learning.ts:1572-1594`), 0.55 by default (`packages/core/src/learning.ts:1592`). The context's fields are declared in `packages/core/src/types.ts:1702-1815`. The recall function's type, capability check and defaults (`packages/core/src/agent-memory-recall.ts:28-60`), store dispatch (`packages/core/src/agent-memory-recall.ts:265-284`) and fallback reasons (`packages/core/src/agent-memory-recall.ts:330-380`). The runtime binds recall to its run provider and budgets (`packages/core/src/runtime.ts:4119-4186`) and supplies it to tools (`packages/core/src/runtime.ts:8205`).
+The runtime builds the context from the run options, and makes up a session id when there is none (`packages/core/src/runtime.ts:2909-2919`, `packages/core/src/runtime.ts:2791`). `remember` screens the record with the runtime's `memoryWriteGate` when one is set, which can redact or refuse it (`packages/core/src/runtime.ts:10877-10896`), then puts it, after the write gate when the agent has a `memoryConflictPolicy`, and `learn` passes the signal to the learning engine (`packages/core/src/runtime.ts:8232-8303`), which returns nothing when learning is off or the confidence is under the floor (`packages/core/src/learning.ts:1572-1594`), 0.55 by default (`packages/core/src/learning.ts:1592`). The context's fields are declared in `packages/core/src/types.ts:1702-1815`. The recall function's type, capability check and defaults (`packages/core/src/agent-memory-recall.ts:28-60`), store dispatch (`packages/core/src/agent-memory-recall.ts:265-284`) and fallback reasons (`packages/core/src/agent-memory-recall.ts:330-380`). The runtime binds recall to its run provider and budgets (`packages/core/src/runtime.ts:4122-4189`) and supplies it to tools (`packages/core/src/runtime.ts:8217`).
 
 </details>
 
@@ -735,7 +735,7 @@ The approval rule in the runtime and the MCP tool server reads `annotations`, `r
 
 <details><summary>Source</summary>
 
-A call that needs approval, or whose tool is not `readOnly`, has `repeatPolicy` or is marked serial, runs alone (`packages/core/src/runtime.ts:8782-8803`), and `toolConcurrency` sets how many of the rest run at once (`packages/core/src/runtime.ts:8805-8811`).
+A call that needs approval, or whose tool is not `readOnly`, has `repeatPolicy` or is marked serial, runs alone (`packages/core/src/runtime.ts:8794-8815`), and `toolConcurrency` sets how many of the rest run at once (`packages/core/src/runtime.ts:8817-8823`).
 
 </details>
 
@@ -788,7 +788,7 @@ The tool loop does not act on these six. The run option `contractPolicy` reads t
 
 <details><summary>Source</summary>
 
-The contract takes `risk`, `approval`, `auth`, `evidence.required` and `dataClasses` from each tool's annotations (`packages/core/src/agent-contract.ts:1085-1096`), and the policy checks them (`packages/core/src/agent-contract.ts:571-610`). The runtime evaluates the policy before the first model call (`packages/core/src/runtime.ts:3144-3154`). The importers set `title`, `openWorld` and `provenance` (`packages/core/src/openapi.ts:386-400`, `packages/core/src/mcp.ts:4479-4504`).
+The contract takes `risk`, `approval`, `auth`, `evidence.required` and `dataClasses` from each tool's annotations (`packages/core/src/agent-contract.ts:1085-1096`), and the policy checks them (`packages/core/src/agent-contract.ts:571-610`). The runtime evaluates the policy before the first model call (`packages/core/src/runtime.ts:3147-3157`). The importers set `title`, `openWorld` and `provenance` (`packages/core/src/openapi.ts:386-400`, `packages/core/src/mcp.ts:4529-4554`).
 
 </details>
 
@@ -832,7 +832,7 @@ One entry of `annotations.auth`:
 
 <details><summary>Source</summary>
 
-The OpenAPI importer builds `auth` from the security schemes (`packages/core/src/openapi.ts:1089-1116`) and `provenance` from the document (`packages/core/src/openapi.ts:396-403`, `packages/core/src/openapi.ts:310`). The MCP importer's provenance is at `packages/core/src/mcp.ts:4500-4504`, and `connectAndRegisterMcpServer` passes the server's id as `source` (`packages/core/src/mcp-registry.ts:262-267`).
+The OpenAPI importer builds `auth` from the security schemes (`packages/core/src/openapi.ts:1089-1116`) and `provenance` from the document (`packages/core/src/openapi.ts:396-403`, `packages/core/src/openapi.ts:310`). The MCP importer's provenance is at `packages/core/src/mcp.ts:4550-4554`, and `connectAndRegisterMcpServer` passes the server's id as `source` (`packages/core/src/mcp-registry.ts:262-267`).
 
 </details>
 
@@ -869,7 +869,7 @@ export const playClip = tool({
 
 <details><summary>Source</summary>
 
-The offer filter and the call check use `providerSupportsToolResultMedia` (`packages/core/src/runtime.ts:4879-4883`, `packages/core/src/runtime.ts:7233-7248`, `packages/core/src/model-provider-media.ts:15-23`). A missing required kind fails the call (`packages/core/src/tools.ts:906-913`).
+The offer filter and the call check use `providerSupportsToolResultMedia` (`packages/core/src/runtime.ts:4882-4886`, `packages/core/src/runtime.ts:7245-7260`, `packages/core/src/model-provider-media.ts:15-23`). A missing required kind fails the call (`packages/core/src/tools.ts:906-913`).
 
 </details>
 
@@ -881,7 +881,7 @@ The [computer tools](../integrations/tools/computer-use.md#long-tasks-the-screen
 
 <details><summary>Source</summary>
 
-The annotation (`packages/core/src/types.ts:2031-2040`). Only a call's final, retained media is marked replaceable (`packages/core/src/tools.ts:884-892`); the budget evicts the oldest replaceable media, just enough (`packages/core/src/tools.ts:344-454`); the runtime takes each evicted part out of the transcript before the turn's checkpoint and the next request (`packages/core/src/runtime.ts:3939-3942`, `packages/core/src/runtime.ts:4993`, `packages/core/src/runtime.ts:8979-8983`, `packages/core/src/tool-media-window.ts:152-171`). Media an `afterTool` middleware returns in place of a call's takes that call's place in the budget (`packages/core/src/runtime.ts:8564`, `packages/core/src/tool-media-window.ts:92-151`).
+The annotation (`packages/core/src/types.ts:2031-2040`). Only a call's final, retained media is marked replaceable (`packages/core/src/tools.ts:884-892`); the budget evicts the oldest replaceable media, just enough (`packages/core/src/tools.ts:344-454`); the runtime takes each evicted part out of the transcript before the turn's checkpoint and the next request (`packages/core/src/runtime.ts:3942-3945`, `packages/core/src/runtime.ts:4996`, `packages/core/src/runtime.ts:8991-8995`, `packages/core/src/tool-media-window.ts:152-171`). Media an `afterTool` middleware returns in place of a call's takes that call's place in the budget (`packages/core/src/runtime.ts:8576`, `packages/core/src/tool-media-window.ts:92-151`).
 
 </details>
 
@@ -1014,7 +1014,7 @@ If there is no transition, confirm the trace belongs to a run that offered that 
 
 <details><summary>Source</summary>
 
-Transition fields: `packages/core/src/runtime.ts:4864-4874`. Refusal fields: see the source under [`isAvailable`](#isavailable).
+Transition fields: `packages/core/src/runtime.ts:4867-4877`. Refusal fields: see the source under [`isAvailable`](#isavailable).
 
 </details>
 
@@ -1083,7 +1083,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-The option is declared in `packages/core/src/tools.ts:37-47` and checked in `validateExecution` (`packages/core/src/tools.ts:634-672`). The app keeps a registry you pass and builds its own with validation on otherwise (`packages/core/src/framework.ts:5515-5527`); so does the runtime (`packages/core/src/runtime.ts:2374`).
+The option is declared in `packages/core/src/tools.ts:37-47` and checked in `validateExecution` (`packages/core/src/tools.ts:634-672`). The app keeps a registry you pass and builds its own with validation on otherwise (`packages/core/src/framework.ts:5515-5527`); so does the runtime (`packages/core/src/runtime.ts:2377`).
 
 </details>
 
@@ -1186,7 +1186,7 @@ export async function main(context: ToolExecutionContext) {
 
 <details><summary>Source</summary>
 
-The options are declared in `packages/core/src/tools.ts:463-470`. The media sink checks the provider, then the budget (`packages/core/src/tools.ts:806-839`), measures again when the tool returns (`packages/core/src/tools.ts:855-905`) and fails a call that misses a required kind (`packages/core/src/tools.ts:906-913`). The omission metadata is built at `packages/core/src/tools.ts:789-796`. The runtime creates one budget per run and passes both options on each call (`packages/core/src/runtime.ts:3941-3942`, `packages/core/src/runtime.ts:8358-8365`).
+The options are declared in `packages/core/src/tools.ts:463-470`. The media sink checks the provider, then the budget (`packages/core/src/tools.ts:806-839`), measures again when the tool returns (`packages/core/src/tools.ts:855-905`) and fails a call that misses a required kind (`packages/core/src/tools.ts:906-913`). The omission metadata is built at `packages/core/src/tools.ts:789-796`. The runtime creates one budget per run and passes both options on each call (`packages/core/src/runtime.ts:3944-3945`, `packages/core/src/runtime.ts:8370-8377`).
 
 </details>
 

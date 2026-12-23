@@ -147,7 +147,7 @@ A policy tool that takes no arguments, such as `read_config`, is used up once it
 
 <details><summary>Source</summary>
 
-The policy applies to a `readOnly` tool unless it declares `idempotent: false`, and answers with the earlier call's id (`packages/core/src/runtime.ts:6548-6595`). A call to a tool that is not `readOnly` resets it (`packages/core/src/runtime.ts:7378-7381`). A tool with `repeatPolicy` is serial (`packages/core/src/runtime.ts:7730-7747`). The registration warning (`packages/core/src/tool-guards.ts:16-27`). A used-up no-argument tool leaves the callable set, and an empty set turns the next request into the final one (`packages/core/src/runtime.ts:4478-4537`), which adds the finalization instruction and sets `toolChoice: "none"` (`packages/core/src/runtime.ts:4775-4786`, `packages/core/src/runtime.ts:4867-4868`).
+The policy applies to a `readOnly` tool unless it declares `idempotent: false`, and answers with the earlier call's id (`packages/core/src/runtime.ts:6560-6607`). A call to a tool that is not `readOnly` resets it (`packages/core/src/runtime.ts:7390-7393`). A tool with `repeatPolicy` is serial (`packages/core/src/runtime.ts:7742-7759`). The registration warning (`packages/core/src/tool-guards.ts:16-27`). A used-up no-argument tool leaves the callable set, and an empty set turns the next request into the final one (`packages/core/src/runtime.ts:4481-4540`), which adds the finalization instruction and sets `toolChoice: "none"` (`packages/core/src/runtime.ts:4778-4789`, `packages/core/src/runtime.ts:4870-4871`).
 
 </details>
 

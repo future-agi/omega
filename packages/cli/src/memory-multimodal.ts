@@ -10,6 +10,8 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { ownField } from "./own-fields.js";
 import {
+  DEFAULT_GEMINI_MULTIMODAL_MODEL,
+  DEFAULT_OPENROUTER_MULTIMODAL_MODEL,
   FileMemoryStore,
   FileSystemMediaVault,
   createGeminiMultimodalAdapters,
@@ -26,6 +28,7 @@ import {
   type MultimodalAdapterBundle,
   type MultimodalIngestOptions
 } from "@omega/core";
+import { requirePermittedModel } from "./model-policy.js";
 
 const DEFAULT_STORE_PATH = ".omega/memory.json";
 const DEFAULT_VAULT_DIR = ".omega/media-vault";
@@ -122,6 +125,14 @@ function parseTenantFromArgs(args: readonly string[]): MediaVaultTenant {
   };
 }
 
+/** `fetch`, once the managed policy permits the model. Asked per call: a text file is ingested without one. */
+function permittedFetch(env: NodeJS.ProcessEnv, model: string, provider: string): (input: string, init?: RequestInit) => Promise<Response> {
+  return async (input, init) => {
+    requirePermittedModel(env, model, provider);
+    return globalThis.fetch(input, init);
+  };
+}
+
 function resolveAdaptersFromEnv(
   args: readonly string[],
   deps: MemoryMultimodalCommandDeps
@@ -132,6 +143,7 @@ function resolveAdaptersFromEnv(
   const geminiKey = env.GEMINI_API_KEY ?? env.GOOGLE_API_KEY;
   if (typeof geminiKey === "string" && geminiKey.trim().length > 0) {
     return createGeminiMultimodalAdapters({
+      fetch: permittedFetch(env, model ?? DEFAULT_GEMINI_MULTIMODAL_MODEL, "google"),
       apiKey: geminiKey.trim(),
       ...(model !== undefined ? { model } : {})
     });
@@ -139,6 +151,7 @@ function resolveAdaptersFromEnv(
   const openRouterKey = env.OPENROUTER_API_KEY;
   if (typeof openRouterKey === "string" && openRouterKey.trim().length > 0) {
     return createOpenRouterMultimodalAdapters({
+      fetch: permittedFetch(env, model ?? DEFAULT_OPENROUTER_MULTIMODAL_MODEL, "openrouter"),
       apiKey: openRouterKey.trim(),
       ...(model !== undefined ? { model } : {})
     });

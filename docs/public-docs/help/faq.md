@@ -32,7 +32,7 @@ Change the `model` string, for example to `anthropic:claude-sonnet-4-6`, and set
 
 <details><summary>Source</summary>
 
-The routes and their key variables: `packages/core/src/models.ts:6969-6979`; Anthropic and the fallthrough to the models.dev catalog: `packages/core/src/models.ts:7193-7221`; the catalog route and the refusal of any other prefix: `packages/core/src/models.ts:10084-10139`.
+The routes and their key variables: `packages/core/src/models.ts:7014-7024`; Anthropic and the fallthrough to the models.dev catalog: `packages/core/src/models.ts:7238-7266`; the catalog route and the refusal of any other prefix: `packages/core/src/models.ts:10129-10184`.
 
 </details>
 
@@ -80,7 +80,7 @@ A call goes to your approval handler when the tool's annotations or your host's 
 
 Yes. Ordinary JavaScript tool callbacks run in the host process and can read its `process.env`. Sandbox environment filtering applies to subprocesses launched through that sandbox, not to those callbacks.
 
-A library `LocalSandbox` gives a command a minimal environment (`PATH`, `HOME`, temp-directory and Windows system variables), plus configured `env`, host variables named in `secretEnv`, and per-command `env`. `inheritEnv: true` passes the whole environment, API keys included. This is child-environment filtering, not complete credential isolation.
+A library `LocalSandbox` gives a command a minimal environment (`PATH`, `HOME`, temp-directory and Windows system variables), plus configured `env`, host variables named in `secretEnv`, and per-command `env`. `inheritEnv: true` passes the whole environment except the provider credentials Omega knows. This is child-environment filtering, not complete credential isolation.
 
 ## Is the tool forge safe to leave on?
 

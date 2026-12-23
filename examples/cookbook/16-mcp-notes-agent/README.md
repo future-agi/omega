@@ -74,7 +74,7 @@ The live run gives the model one turn to call the notes tools (`maxTurns: 1`) an
 
 <details><summary>Source</summary>
 
-Three calls cover a tool turn, the answer turn with tools off, and the one extra no-tool turn the runtime allows when a model still asks for a tool on the answer turn (`packages/core/src/runtime.ts:6199-6263`).
+Three calls cover a tool turn, the answer turn with tools off, and the one extra no-tool turn the runtime allows when a model still asks for a tool on the answer turn (`packages/core/src/runtime.ts:6211-6275`).
 
 </details>
 
@@ -181,7 +181,7 @@ Trust never removes the gate from a tool that can write. It only lets you stop a
 
 <details><summary>Source</summary>
 
-The allowlist and catalog check: `packages/core/src/mcp-registry.ts:244`, `packages/core/src/mcp-registry.ts:250`. The import: `importMcpTools`, `packages/core/src/mcp.ts:3236`. The trust table: `mcpToolAnnotations`, `packages/core/src/mcp.ts:4139`. Chat's prefix: `packages/cli/src/chat/mcp-bridge.ts:603`.
+The allowlist and catalog check: `packages/core/src/mcp-registry.ts:244`, `packages/core/src/mcp-registry.ts:250`. The import: `importMcpTools`, `packages/core/src/mcp.ts:3286`. The trust table: `mcpToolAnnotations`, `packages/core/src/mcp.ts:4189`. Chat's prefix: `packages/cli/src/chat/mcp-bridge.ts:609`.
 
 </details>
 
@@ -240,7 +240,7 @@ When the server answers `isError: true`, the tool throws the server's text, so t
 
 <details><summary>Source</summary>
 
-The approval rule for annotated tools: `packages/core/src/runtime.ts:11820-11853`; the denial with no handler: `packages/core/src/runtime.ts:11059-11075`. An `isError` result throws: `packages/core/src/mcp.ts:4801-4839`.
+The approval rule for annotated tools: `packages/core/src/runtime.ts:11832-11865`; the denial with no handler: `packages/core/src/runtime.ts:11071-11087`. An `isError` result throws: `packages/core/src/mcp.ts:4851-4889`.
 
 </details>
 
@@ -278,7 +278,7 @@ export function registerWithCli({ notesFile, home = tempDir("omega-cookbook-16-h
 
 <details><summary>Source</summary>
 
-The command family: `packages/cli/src/mcp-command.ts:24`. The config file: `scopeFile`, `packages/cli/src/mcp-command.ts:714`, written with mode `0600` at `packages/cli/src/mcp-command.ts:839`. The masking: `packages/cli/src/mcp-command.ts:776`. The exit code of `test`: `packages/cli/src/mcp-command.ts:562`.
+The command family: `packages/cli/src/mcp-command.ts:24`. The config file: `scopeFile`, `packages/cli/src/mcp-command.ts:720`, written with mode `0600` at `packages/cli/src/mcp-command.ts:845`. The masking: `packages/cli/src/mcp-command.ts:782`. The exit code of `test`: `packages/cli/src/mcp-command.ts:562`.
 
 </details>
 
@@ -307,7 +307,7 @@ The command family: `packages/cli/src/mcp-command.ts:24`. The config file: `scop
 
 <details><summary>Source</summary>
 
-Chat passes `--trusted` on as `trustedServer`: `packages/cli/src/chat/mcp-bridge.ts:546`. Chat fills an empty env value from the shell: `packages/cli/src/chat/mcp-bridge.ts:862`, `packages/cli/src/chat/mcp-bridge.ts:941-974`. Project-scope servers are dropped: `packages/cli/src/chat/config.ts:1066-1084`.
+Chat passes `--trusted` on as `trustedServer`: `packages/cli/src/chat/mcp-bridge.ts:552`. Chat fills an empty env value from the shell: `packages/cli/src/chat/mcp-bridge.ts:868`, `packages/cli/src/chat/mcp-bridge.ts:947-980`. Project-scope servers are dropped: `packages/cli/src/chat/config.ts:1097-1115`.
 
 </details>
 

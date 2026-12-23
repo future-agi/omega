@@ -3,6 +3,12 @@
     "rm": "Erase one saved chat session and its prompts from the input history, and verify that it is gone."
   },
   "subcommandFlags": {
+    "import": {
+      "--from": "The tool to read sessions from: `claude-code` or `codex`. Its files are only read.",
+      "--all": "Also import sessions that ran in other folders.",
+      "--home": "The home folder to look for the other tool's sessions in.",
+      "--workspace": "The workspace to import the sessions into. Without it, the current directory is used."
+    },
     "rm": {
       "--confirm": "Confirm the erase. Without it the command refuses and erases nothing.",
       "--workspace": {

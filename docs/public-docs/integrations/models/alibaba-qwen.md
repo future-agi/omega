@@ -172,13 +172,15 @@ OMEGA_LIVE_MATRIX=1 DASHSCOPE_API_KEY=<value> node --import tsx --test examples/
 
 <!-- /fields -->
 
+`firstByteTimeoutMs` limits the wait for the first streamed answer byte and `streamIdleTimeoutMs` the silence between streamed answer bytes, both in milliseconds. A hosted endpoint gets 60 seconds to the first byte and 180 seconds of silence, and a local endpoint defaults each to 300 seconds; `0` turns a limit off. A run sends a stalled call once more before it fails. Set the limits higher for a slow model, or lower to give up sooner.
+
 `CreateProviderFromModelOptions.openRouter` is unset by default and configures provider selection and native model fallbacks only for direct `openrouter:` calls; leave it unset here, because this vendor ignores it rather than validating or applying it.
 
 `CreateProviderFromModelOptions.reasoningEffort` sets a default effort on `openai:` and supported built-in Chat Completions prefixes. `CreateProviderFromModelOptions.reasoningModel` marks an `openai:` model as a reasoning model even without an effort setting. Neither option configures this vendor. To request an effort from a model that supports it, set `reasoningEffort` on the agent or `modelSettings.reasoningEffort` on the run. If provider creation throws `TypeError` for either option, omit it for this vendor; a supplied effort must be a non-empty string and a supplied model flag must be a boolean.
 
 <details><summary>Source</summary>
 
-`packages/core/src/models.ts:6984-7001`, `packages/core/src/models.ts:7195-7197`, `packages/core/src/models.ts:7226-7238`.
+`packages/core/src/models.ts:7029-7046`, `packages/core/src/models.ts:7240-7242`, `packages/core/src/models.ts:7271-7283`.
 
 </details>
 
@@ -196,7 +198,7 @@ Reasoning effort, extra headers and fields Omega has no option for need `chatCom
 
 <details><summary>Source</summary>
 
-`providerDefaults` and catalog route construction: `packages/core/src/models.ts:6926-6947`, `packages/core/src/models.ts:7133-7181`, `packages/core/src/models.ts:10010-10014`, `packages/core/src/models.ts:10134-10156`. Responses-only option refusal: `packages/core/src/models.ts:7037-7057`, `packages/core/src/models.ts:7071-7073`, `packages/core/src/models.ts:7126-7128`.
+`providerDefaults` and catalog route construction: `packages/core/src/models.ts:6971-6992`, `packages/core/src/models.ts:7178-7226`, `packages/core/src/models.ts:10055-10059`, `packages/core/src/models.ts:10179-10201`. Responses-only option refusal: `packages/core/src/models.ts:7082-7102`, `packages/core/src/models.ts:7116-7118`, `packages/core/src/models.ts:7171-7173`.
 
 </details>
 

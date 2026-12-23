@@ -116,7 +116,7 @@ export async function main(toolConcurrency = 4) {
 
 <details><summary>Source</summary>
 
-A call runs alone unless its tool is `readOnly`, needs no approval, has no `repeatPolicy` and is not marked serial (`packages/core/src/runtime.ts:8782-8803`). Serial calls are barriers, and runs of the others fan out up to the limit, with results kept in input order (`packages/core/src/tool-dispatch.ts:34-57`). The default is 1 (`packages/core/src/runtime.ts:2426`).
+A call runs alone unless its tool is `readOnly`, needs no approval, has no `repeatPolicy` and is not marked serial (`packages/core/src/runtime.ts:8794-8815`). Serial calls are barriers, and runs of the others fan out up to the limit, with results kept in input order (`packages/core/src/tool-dispatch.ts:34-57`). The default is 1 (`packages/core/src/runtime.ts:2429`).
 
 </details>
 
@@ -153,7 +153,7 @@ All three fetches start before the first one ends. The save starts only after th
 
 <details><summary>Source</summary>
 
-An agent's `toolConcurrency` takes precedence over the runtime's (`packages/core/src/runtime.ts:8805-8811`); `agent()` copies its `toolConcurrency` option onto the spec (`packages/core/src/framework.ts`).
+An agent's `toolConcurrency` takes precedence over the runtime's (`packages/core/src/runtime.ts:8817-8823`); `agent()` copies its `toolConcurrency` option onto the spec (`packages/core/src/framework.ts`).
 
 </details>
 
@@ -170,7 +170,7 @@ An agent's `toolConcurrency` takes precedence over the runtime's (`packages/core
 
 <details><summary>Source</summary>
 
-The runtime dispatches the tool calls of one model response together (`packages/core/src/runtime.ts:8815-8852`).
+The runtime dispatches the tool calls of one model response together (`packages/core/src/runtime.ts:8827-8864`).
 
 </details>
 

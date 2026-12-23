@@ -152,7 +152,7 @@ A code is six characters from an alphabet without 0, O, 1, I or L, and it lives 
 
 <details><summary>Source</summary>
 
-The gate (`packages/gateway/src/gate.ts:75-108`); the home directory (`packages/gateway/src/fs-stores.ts:25-28`); the file names (`packages/gateway/src/fs-stores.ts:6-10`, `packages/gateway/src/fs-stores.ts:231-244`); the code alphabet (`packages/gateway/src/pairing.ts:42`), lifetime (`packages/gateway/src/pairing.ts:104`) and salted hash (`packages/gateway/src/pairing.ts:107`); atomic writes and modes (`packages/gateway/src/fs-stores.ts:85-93`); reads from the file each time (`packages/gateway/src/fs-stores.ts:96-104`).
+The gate (`packages/gateway/src/gate.ts:75-108`); the home directory (`packages/gateway/src/fs-stores.ts:25-28`); the file names (`packages/gateway/src/fs-stores.ts:6-10`, `packages/gateway/src/fs-stores.ts:237-250`); the code alphabet (`packages/gateway/src/pairing.ts:42`), lifetime (`packages/gateway/src/pairing.ts:104`) and salted hash (`packages/gateway/src/pairing.ts:107`); atomic writes and modes (`packages/gateway/src/fs-stores.ts:85-93`); reads from the file each time (`packages/gateway/src/fs-stores.ts:96-104`).
 
 </details>
 

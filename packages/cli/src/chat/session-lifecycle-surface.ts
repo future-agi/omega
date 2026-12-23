@@ -39,7 +39,9 @@ import {
 import {
   buildSessionHandoffTranscriptDigest,
   fileSessionHandoffStore,
+  resolveSessionHandoffRepository,
   sessionHandoffReturnReview,
+  type SessionHandoffHostedProvider,
   type SessionHandoffRecord,
   type SessionHandoffStore,
   type SessionHandoffTarget
@@ -828,26 +830,33 @@ function createOffloadSlashCommand<Ctx>(input: SessionLifecycleSlashCommandInput
   let previewed: { readonly sessionId: string; readonly instruction: string } | undefined;
   return {
     name: "/offload",
-    summary: "record a session handoff in the offload queue (executes only when a runner is armed) - /offload <task> | confirm | list | review [id]",
+    aliases: ["/cloud"],
+    summary: "queue a task to run without a terminal (/cloud: in an E2B or Daytona sandbox); this version has no runner, so it stays queued — /offload <task> | /cloud <task> | confirm | list | review [id]",
     acceptsArgs: true,
     source: "builtin",
-    match: (line) => slashToken(line) === "/offload",
+    match: (line) => slashToken(line) === "/offload" || slashToken(line) === "/cloud",
     run: async (line) => {
-      const parsed = parseOffloadArgs(line, input.json);
+      const cloudAlias = slashToken(line) === "/cloud";
+      const parsed = parseOffloadArgs(line, input.json, cloudAlias ? "hosted" : undefined);
+      if (cloudAlias && parsed.target !== "hosted") {
+        writeOut(input.io, formatOffloadError(line, parsed.json, "bad-target"));
+        return;
+      }
       const store = input.handoffStore ?? fileSessionHandoffStore(input.workspaceRoot);
-      const runnerArmed = offloadRunnerArmed(input);
+      const armedFor = (target?: SessionHandoffTarget): boolean => offloadRunnerArmed(input, target);
       if (parsed.sub === "list") {
-        writeOut(input.io, formatOffloadList(store, parsed.json, runnerArmed));
+        writeOut(input.io, formatOffloadList(store, parsed.json, armedFor));
         return;
       }
       if (parsed.sub === "review") {
-        writeOut(input.io, formatOffloadReview(store, parsed.reviewId, parsed.json, runnerArmed));
+        writeOut(input.io, formatOffloadReview(store, parsed.reviewId, parsed.json, armedFor));
         return;
       }
       if (parsed.target === undefined) {
         writeOut(input.io, formatOffloadError(line, parsed.json, "bad-target"));
         return;
       }
+      const runnerArmed = armedFor(parsed.target);
       const instruction = parsed.instruction.length > 0 ? parsed.instruction : lastUserInstruction(input.history);
       if (instruction.length === 0) {
         writeOut(input.io, formatOffloadError(line, parsed.json, "no-task"));
@@ -870,13 +879,16 @@ function createOffloadSlashCommand<Ctx>(input: SessionLifecycleSlashCommandInput
         return;
       }
       previewed = undefined;
+      const repository = await resolveSessionHandoffRepository(input.workspaceRoot);
       const { record, quarantinedTo } = store.append({
         sessionId,
         projectId: input.projectId,
         instruction,
         target: parsed.target,
         turns: countTurns(input.history),
-        transcriptDigest: buildSessionHandoffTranscriptDigest(input.history)
+        transcriptDigest: buildSessionHandoffTranscriptDigest(input.history),
+        ...(repository === undefined ? {} : repository),
+        ...(parsed.hostedProvider === undefined ? {} : { hostedProvider: parsed.hostedProvider })
       });
       writeOut(input.io, formatOffloadPushReceipt(record, store.persistent, quarantinedTo, parsed.json, runnerArmed));
     }
@@ -889,23 +901,28 @@ interface ParsedOffloadArgs {
   readonly instruction: string;
   /** undefined ⇒ an unrecognized `--target` value (push refuses). */
   readonly target: SessionHandoffTarget | undefined;
+  readonly hostedProvider?: SessionHandoffHostedProvider;
   readonly reviewId?: string;
   readonly json: boolean;
 }
 
-function parseOffloadArgs(line: string, globalJson: boolean): ParsedOffloadArgs {
+function parseOffloadArgs(line: string, globalJson: boolean, defaultTarget: SessionHandoffTarget = "daemon"): ParsedOffloadArgs {
   const args = line.trim().split(/\s+/).slice(1);
   const json = globalJson || args.includes("--json");
   const targetRaw = valueAfterFlag(args, "--target");
+  const providerRaw = valueAfterFlag(args, "--provider");
   const target: SessionHandoffTarget | undefined =
-    targetRaw === undefined ? "daemon" : targetRaw === "daemon" || targetRaw === "hosted" ? targetRaw : undefined;
+    targetRaw === undefined ? defaultTarget : targetRaw === "daemon" || targetRaw === "hosted" ? targetRaw : undefined;
+  const hostedProvider: SessionHandoffHostedProvider | undefined =
+    providerRaw === undefined ? undefined : providerRaw === "e2b" || providerRaw === "daytona" ? providerRaw : undefined;
+  const safeTarget = providerRaw !== undefined && hostedProvider === undefined ? undefined : target;
   const positional: string[] = [];
   for (let index = 0; index < args.length; index += 1) {
     const arg = args[index]!;
     if (arg === "--json") {
       continue;
     }
-    if (arg === "--target") {
+    if (arg === "--target" || arg === "--provider") {
       index += 1;
       continue;
     }
@@ -913,15 +930,15 @@ function parseOffloadArgs(line: string, globalJson: boolean): ParsedOffloadArgs 
   }
   const head = positional[0]?.toLowerCase();
   if (head === "list") {
-    return { sub: "list", instruction: "", target, json };
+    return { sub: "list", instruction: "", target: safeTarget, ...(hostedProvider === undefined ? {} : { hostedProvider }), json };
   }
   if (head === "review") {
-    return { sub: "review", instruction: "", target, json, ...(positional[1] !== undefined ? { reviewId: positional[1] } : {}) };
+    return { sub: "review", instruction: "", target: safeTarget, ...(hostedProvider === undefined ? {} : { hostedProvider }), json, ...(positional[1] !== undefined ? { reviewId: positional[1] } : {}) };
   }
   if (head === "confirm" && positional.length === 1) {
-    return { sub: "confirm", instruction: "", target, json };
+    return { sub: "confirm", instruction: "", target: safeTarget, ...(hostedProvider === undefined ? {} : { hostedProvider }), json };
   }
-  return { sub: "push", instruction: positional.join(" ").trim(), target, json };
+  return { sub: "push", instruction: positional.join(" ").trim(), target: safeTarget, ...(hostedProvider === undefined ? {} : { hostedProvider }), json };
 }
 
 function valueAfterFlag(args: readonly string[], flag: string): string | undefined {
@@ -944,7 +961,9 @@ function shortHandoffId(id: string): string {
   return id.slice(0, 8);
 }
 
-const SHIPPED_OFFLOAD_RUNNER_HINT = "omega worker --watch or omega run --spec <file> --input \"<task>\"";
+const RUN_TASK_DIRECTLY = "omega run --spec <file> --input \"<task>\"";
+/** Said wherever a task waits and no runner is alive. `omega worker` drains another queue, so it is not named here. */
+const NO_OFFLOAD_RUNNER = "This version of Omega has no runner for this queue";
 
 function formatOffloadPushReceipt(
   record: SessionHandoffRecord,
@@ -961,6 +980,9 @@ function formatOffloadPushReceipt(
         id: record.id,
         sessionId: record.sessionId,
         target: record.target,
+        ...(record.hostedProvider === undefined ? {} : { hostedProvider: record.hostedProvider }),
+        ...(record.repositoryUrl === undefined ? {} : { repositoryUrl: record.repositoryUrl }),
+        ...(record.commitSha === undefined ? {} : { commitSha: record.commitSha }),
         status: record.status,
         turns: record.turns,
         artifactOnly: true,
@@ -971,7 +993,7 @@ function formatOffloadPushReceipt(
         instruction: truncate(record.instruction, 200),
         next: runnerArmed
           ? ["/offload list", `/offload review ${short}`]
-          : ["/offload list", `/offload review ${short}`, "omega worker --watch", "omega run --spec <file> --input \"<task>\""]
+          : ["/offload list", `/offload review ${short}`, RUN_TASK_DIRECTLY]
       }
     })}\n`;
   }
@@ -979,15 +1001,15 @@ function formatOffloadPushReceipt(
     "",
     runnerArmed
       ? `  ⇢ offloaded to background queue — pending run ${short}${persistent ? " (saved)" : ""}`
-      : `  ⇢ recorded in the local handoff queue — pending ${short}${persistent ? " (saved)" : ""} (record-only; no runner is armed)`,
+      : `  ⇢ queued, not started: ${short}${persistent ? " (saved)" : ""}`,
     `  session ${record.sessionId} · ${record.turns} turn(s) · target ${record.target}`,
     `  task: "${truncate(record.instruction, 160)}"`,
     runnerArmed
       ? "  runner: armed — runs without your terminal; results return as a reviewable artifact (never a direct merge)."
-      : "  no background runner is armed in this CLI, so this handoff is record-only and will stay pending until a runner drains it.",
+      : `  ${NO_OFFLOAD_RUNNER}: the task stays queued and nothing runs it.`,
     runnerArmed
       ? `  check back: /offload list · review: /offload review ${short}`
-      : `  run directly: ${SHIPPED_OFFLOAD_RUNNER_HINT} · inspect: /offload list · review: /offload review ${short}`,
+      : `  to run it now: ${RUN_TASK_DIRECTLY} · see the queue: /offload list`,
     ...(quarantinedTo !== undefined ? [`  ⚠ a prior handoff queue failed verification — moved aside to ${quarantinedTo}`] : []),
     ...(persistent ? [] : ["  (in-memory — not saved; this build has no durable handoff queue)"]),
     ""
@@ -999,23 +1021,30 @@ function offloadAwaitsRunner(record: SessionHandoffRecord): boolean {
   return record.status === "pending" || record.status === "dispatched";
 }
 
-function offloadRunnerArmed(input: SessionLifecycleSlashCommandInput): boolean {
+/** A live daemon that runs `target` handoffs (any target when `target` is omitted). */
+function offloadRunnerArmed(input: SessionLifecycleSlashCommandInput, target: SessionHandoffTarget | undefined): boolean {
   if (input.runnerArmed !== undefined) {
     return input.runnerArmed();
   }
   try {
     const heartbeat = readScheduleDaemonHeartbeat(resolveScheduleDaemonHeartbeatPath(input.workspaceRoot));
-    const hasHandoffConsumer =
-      heartbeat !== undefined && (heartbeat as { readonly handoffConsumer?: boolean }).handoffConsumer === true;
-    return hasHandoffConsumer && isScheduleDaemonAlive(heartbeat, Date.now());
+    const targets = heartbeat?.handoffTargets ?? [];
+    const runs = target === undefined ? targets.length > 0 : targets.includes(target);
+    return heartbeat !== undefined && runs && isScheduleDaemonAlive(heartbeat, Date.now());
   } catch {
     return false;
   }
 }
 
-function formatOffloadList(store: SessionHandoffStore, json: boolean, runnerArmed: boolean): string {
+function formatOffloadList(
+  store: SessionHandoffStore,
+  json: boolean,
+  armedFor: (target?: SessionHandoffTarget) => boolean
+): string {
   const snapshot = store.load();
-  const awaiting = snapshot.records.some(offloadAwaitsRunner);
+  const awaitingRecords = snapshot.records.filter(offloadAwaitsRunner);
+  const awaiting = awaitingRecords.length > 0;
+  const runnerArmed = awaiting ? awaitingRecords.every((record) => armedFor(record.target)) : armedFor();
   if (json) {
     return `${JSON.stringify({
       offloadList: {
@@ -1044,7 +1073,7 @@ function formatOffloadList(store: SessionHandoffStore, json: boolean, runnerArme
     ...(awaiting
       ? [runnerArmed
         ? "  runner: armed — pending runs start on its next tick"
-        : `  runner: not armed — pending handoffs are record-only until a runner drains them (run directly: ${SHIPPED_OFFLOAD_RUNNER_HINT})`]
+        : `  runner: none. ${NO_OFFLOAD_RUNNER}: pending tasks stay queued and nothing runs them. To run one now: ${RUN_TASK_DIRECTLY}`]
       : []),
     ...snapshot.records.map((record, index) => `  ${index + 1}. ${shortHandoffId(record.id)} · ${record.status} · session ${record.sessionId} · ${record.target}${offloadTail(record)}`),
     ""
@@ -1077,7 +1106,7 @@ function formatOffloadReview(
   store: SessionHandoffStore,
   reviewId: string | undefined,
   json: boolean,
-  runnerArmed: boolean
+  armedFor: (target?: SessionHandoffTarget) => boolean
 ): string {
   const snapshot = store.load();
   const record = reviewId !== undefined
@@ -1092,6 +1121,7 @@ function formatOffloadReview(
       : "\n  No offloaded runs yet. /offload <task> records a session handoff in the offload queue.\n";
   }
   const review = sessionHandoffReturnReview(record);
+  const runnerArmed = armedFor(record.target);
   if (json) {
     return `${JSON.stringify({
       offloadReview: {
@@ -1102,6 +1132,7 @@ function formatOffloadReview(
         ...(offloadAwaitsRunner(record) ? { runner: runnerArmed ? "armed" : "not-armed" } : {}),
         ...(record.attempt !== undefined ? { attempt: record.attempt } : {}),
         ...(record.runId !== undefined ? { runId: record.runId } : {}),
+        ...(record.artifact !== undefined ? { artifact: record.artifact } : {}),
         ...(review !== undefined ? { review } : {}),
         ...(record.detail !== undefined ? { detail: record.detail } : {})
       }
@@ -1109,10 +1140,12 @@ function formatOffloadReview(
   }
   const short = shortHandoffId(record.id);
   if (record.status === "completed" && review !== undefined) {
+    const artifact = record.artifact;
     return [
       "",
       `  offload ${short} — completed`,
       `  ${record.runId !== undefined ? `run ${record.runId} · ` : ""}artifact ready${review.mergeReviewed ? ` (merge receipt ${review.mergeReceiptId})` : ""}`,
+      ...(artifact?.patchPath === undefined ? [] : [`  patch: ${artifact.patchPath}`]),
       "  review it like any background result: this is artifact-only — no direct merge landed.",
       ""
     ].join("\n");
@@ -1138,11 +1171,11 @@ function formatOffloadReview(
   if (retry !== undefined) {
     return `\n  offload ${short} — pending: attempt ${retry.count} did not start${retry.detail !== undefined ? `: ${retry.detail}` : ""}\n  ${runnerArmed
       ? `the runner tries it again after ${retry.retryAt}.`
-      : `no runner is armed, so nothing will retry it. Run directly with: ${SHIPPED_OFFLOAD_RUNNER_HINT}`}\n`;
+      : `${NO_OFFLOAD_RUNNER}, so nothing retries it. To run it now: ${RUN_TASK_DIRECTLY}`}\n`;
   }
   return runnerArmed
     ? `\n  offload ${short} — pending: not started yet — the runner is armed and picks it up on its next tick.\n`
-    : `\n  offload ${short} — pending: not started — no runner is armed, so this handoff is record-only and nothing is running it. Run directly with: ${SHIPPED_OFFLOAD_RUNNER_HINT}\n`;
+    : `\n  offload ${short} — pending: not started. ${NO_OFFLOAD_RUNNER}: the task stays queued and nothing runs it.\n  To run it now: ${RUN_TASK_DIRECTLY}\n`;
 }
 
 function formatOffloadConfirmRequest(
@@ -1169,12 +1202,12 @@ function formatOffloadConfirmRequest(
   return [
     "",
     changed
-      ? `  Command not run: your last message changed since the /offload preview — nothing was queued. It would now ${runnerArmed ? "push" : "record"} (target ${target}):`
-      : `  Command not run: /offload with no task would ${runnerArmed ? "push your last message to the background queue" : "record your last message in the local handoff queue (record-only; no runner is armed)"} (target ${target}):`,
+      ? `  Command not run: your last message changed since the /offload preview — nothing was queued. It would now ${runnerArmed ? "push" : "queue"} (target ${target}):`
+      : `  Command not run: /offload with no task would ${runnerArmed ? "push your last message to the background queue" : "queue your last message"} (target ${target}):`,
     `    "${truncate(instruction, 160)}"`,
     runnerArmed
       ? "  The background runner is armed and will execute it without your terminal. To push exactly that: /offload confirm · or name the task: /offload <task>"
-      : `  No background runner is armed in this CLI, so confirming records a pending handoff only (to run tasks directly: ${SHIPPED_OFFLOAD_RUNNER_HINT}). To record it: /offload confirm · or name the task: /offload <task>`,
+      : `  ${NO_OFFLOAD_RUNNER}: the task would stay queued and nothing would run it. To run it now: ${RUN_TASK_DIRECTLY}\n  To queue it anyway: /offload confirm · or name the task: /offload <task>`,
     ""
   ].join("\n");
 }
