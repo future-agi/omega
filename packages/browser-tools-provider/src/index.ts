@@ -64,7 +64,7 @@ async function loadPlaywright(): Promise<PlaywrightModule> {
         { cause: error }
       );
     }
-    throw error;
+    throw new Error(`Playwright, which the browser tools need, does not load. Repair it with \`npm i -g @future-agi/omega\`. It is installed, but: ${error instanceof Error ? error.message.split("\n", 1)[0] : String(error)}`, { cause: error });
   }
 }
 import {
