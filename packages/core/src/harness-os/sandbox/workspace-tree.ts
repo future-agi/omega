@@ -153,9 +153,9 @@ export interface WorkspaceTreeWalk {
 }
 
 /**
- * Walk a workspace. `maxEntries` bounds the files, the folders and the links, each. A link that leaves the workspace
- * and a folder that cannot be read are named in `leftOut`. `refuseLink`, when given, builds the error that any link
- * ends the walk with instead.
+ * Walk a workspace. `maxEntries` bounds the files, the folders and the links, each. A link that leaves the workspace,
+ * a folder that cannot be read, a pipe and a socket are named in `leftOut`. `refuseLink`, when given, builds the error
+ * that any link ends the walk with instead.
  */
 export async function walkWorkspaceTree(
   realRoot: string,
@@ -213,13 +213,17 @@ export async function walkWorkspaceTree(
         }
         if (entry.isSymbolicLink()) {
           if (refuseLink !== undefined) throw refuseLink(child);
-          const target = await readlink(folder.at(entry.name)).catch(() => undefined);
-          if (target === undefined) continue; // gone since the folder was read
+          const bytes = await readlink(folder.at(entry.name), "buffer").catch(() => undefined);
+          if (bytes === undefined) continue; // gone since the folder was read
+          const target = bytes.toString("utf8");
           targets.set(posix(child), target);
-          links[posix(child)] = snapshotTarget(target, place);
+          // A target that is not valid UTF-8 would come back as another one, so it is not kept.
+          const exact = Buffer.from(target, "utf8").equals(bytes);
+          links[posix(child)] = exact ? snapshotTarget(target, place) : LEAVES;
         } else if (entry.isDirectory()) stack.push(child);
-        else if (entry.isFile() && files.length < maxEntries)
-          files.push(path.join(realRoot, child));
+        else if (!entry.isFile())
+          leftOut.push({ path: posix(child) }); // a pipe, a socket or a device
+        else if (files.length < maxEntries) files.push(path.join(realRoot, child));
       }
     } finally {
       await folder.handle?.close();
@@ -237,13 +241,16 @@ export async function walkWorkspaceTree(
   return { files, tree: { directoryModes, modifiedTimes, links, leftOut } };
 }
 
-/** A target as a snapshot holds it; `/`, which leaves every workspace, for one that is neither in it nor in the image. */
+/** A target that leaves every workspace. */
+const LEAVES = "/";
+
+/** A target as a snapshot holds it; {@link LEAVES} for one that is neither in the workspace nor in the image. */
 function snapshotTarget(target: string, place: WorkspaceLinkPlace): string {
   if (!path.isAbsolute(target)) return target;
   for (const root of place.roots) {
     if (isInside(root, target)) return `${SNAPSHOT_WORKSPACE_ROOT}${target.slice(root.length)}`;
   }
-  return place.imageInterpreters && isImageInterpreter(target) ? target : "/";
+  return place.imageInterpreters && isImageInterpreter(target) ? target : LEAVES;
 }
 
 function posix(relative: string): string {

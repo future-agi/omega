@@ -2,6 +2,7 @@
  * A sandbox comes back from a snapshot with its links, its empty folders and the dates of its files, and never with a
  * link that leads out of its workspace.
  */
+import { spawnSync } from "node:child_process";
 import {
   chmod,
   lstat,
@@ -169,6 +170,27 @@ describe.skipIf(process.platform === "win32").each(["local", "container"] as con
       expect((await readdir(back.workspace!.rootDir)).sort()).toEqual(["keep.txt", "stays"]);
       await managed.destroy("leaves");
     });
+
+    it.skipIf(process.platform !== "linux")(
+      "names a pipe, and a link whose target is not valid UTF-8",
+      async () => {
+        const managed = managedOf(kind);
+        const { workspace } = await managed.allocate({ id: "odd", spec: { files: { a: "a" } } });
+        const root = workspace!.rootDir;
+        expect(spawnSync("mkfifo", [at(root, "pipe")]).status).toBe(0);
+        await symlink(Buffer.from([0x61, 0xff]), at(root, "bytes"));
+        await symlink("a\uFFFD", at(root, "letter"));
+        const slept = await managed.hibernate("odd");
+        expect(slept.snapshotRef!.metadata).toMatchObject({
+          leftOutCount: 2,
+          leftOut: ["bytes -> a\uFFFD", "pipe"],
+        });
+        const back = (await managed.resume("odd")).workspace!.rootDir;
+        expect((await readdir(back)).sort()).toEqual(["a", "letter"]);
+        expect(await readlink(at(back, "letter"))).toBe("a\uFFFD");
+        await managed.destroy("odd");
+      },
+    );
 
     it("keeps names with spaces, line breaks and letters of any language", async () => {
       const managed = managedOf(kind);

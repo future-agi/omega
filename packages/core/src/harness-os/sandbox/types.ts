@@ -335,7 +335,7 @@ export interface SandboxWorkspaceTree {
   readonly modifiedTimes?: Readonly<Record<string, number>>;
   /** The links that stay inside the workspace, as relative path to target; see `links` of {@link SandboxWorkspaceSpec}. */
   readonly links?: Readonly<Record<string, string>>;
-  /** What the workspace has besides that: links that leave it, and files and folders that cannot be read. */
+  /** What the workspace has besides that: links that leave it, pipes and sockets, and what cannot be read. */
   readonly leftOut?: readonly SandboxWorkspaceLeftOut[];
 }
 
