@@ -6,27 +6,37 @@
  * - A refused call is sent again without tools, and the member is told that it has none. A refusal is read from its
  *   words, or, on a model that has not yet answered a call with tools, from what happens: when any failure but a refused
  *   key, a limit, a time-out, a server that was not reached, refused content or a cancel is followed by an answer
- *   without tools, the tools were the reason, whatever it said. Only one HTTP 500 is no proof, since no layer below
- *   sends that call again: two are.
+ *   without tools, the tools were the reason, whatever it said.
+ * - One HTTP 500 is no refusal, and no layer below sends that call again: the same request goes once more, with its
+ *   tools. Only a second one of the same member speaks against them; two members that each got one do not.
  * - Some servers call a tool and then refuse its result, since their chat template knows no such message. A request that
  *   holds results is judged in the same way, apart from the offers. When it is refused, the member does its part again
  *   from its first message, without tools: the calls and their results leave the request too, or it is refused again.
- * - The Future AGI gateway may already have charged for a call it refused, so there no call is sent twice. A member that
- *   would be offered the read tools and nothing else gets none there until a call with tools has gone out, so its answer
- *   never hangs on them; after a refused call the later ones go without tools. A part done again after an answer that
- *   refused its results is another request, not that one sent twice, and is made there too.
+ * - A request that is too long for the model says nothing about tools, so nobody else loses them: that member alone does
+ *   its part without them, as in the point above.
+ * - The Future AGI gateway may already have charged for a call it refused, so there no call is sent twice: the first
+ *   HTTP 500 stands, and the member has its tools in the elastic route's next try. On the other routes, which make no
+ *   such try, a member that would be offered the read tools and nothing else gets none there until a call with tools has
+ *   gone out, so its answer never hangs on them, and after a refused call the later ones go without tools. A part done
+ *   again after an answer that refused its results is another request, not that one sent twice, and is made there too,
+ *   once for each member: after that its results are not sent again.
  */
 import {
   isOneKeyFailoverForbidden,
   modelErrorHttpStatus,
+  requestLimitRefusal,
   type Message,
   type ModelProvider,
   type ModelRequest,
+  type ModelResponse,
   type ModelStreamEvent,
 } from "@omega/core";
+import { isContextWindowFullError } from "../chat/context-window-full.js";
+import { cutForDisplay, maskForDisplay } from "../display-cut.js";
 import { ownField } from "../own-fields.js";
 import { societyProviderRefusal } from "./member-output-check.js";
 import { wrapModelCalls } from "./model-call-wrapper.js";
+import { memberOfCall } from "./run-failure.js";
 import { SOCIETY_RUN_READ_TOOL_NAMES } from "./run-read-tool-names.js";
 
 /** What the run's report says when its members worked without tools because the model says that it takes none. */
@@ -36,6 +46,14 @@ export const SOCIETY_RUN_NO_TOOLS_NOTE =
 /** What it says when nobody said so: requests with tools failed, and the ones without were answered. */
 export const SOCIETY_RUN_TOOLS_FAILED_NOTE =
   "a request with tools failed and was answered without them, so a member could not read this directory; check what the answer says about its files";
+
+/** What it says when the request with tools, or with what they returned, was longer than the model can read. */
+export const SOCIETY_RUN_TOO_LONG_NOTE =
+  "a member's request with tools was too long for the model and was answered without them, so that member could not read this directory; check what the answer says about its files";
+
+/** What it adds when a member did its part again through the gateway. */
+const STARTED_OVER =
+  "through the Future AGI gateway such a member starts its part over once, which is one more request";
 
 /** What it says when a member was offered none, since the gateway does not say whether the model takes them. */
 export const SOCIETY_RUN_TOOLS_NOT_OFFERED_NOTE =
@@ -70,7 +88,7 @@ const NOT_REACHED: ReadonlySet<string> = new Set([
   "EHOSTUNREACH",
   "ENETUNREACH",
 ]);
-/** An HTTP 500 can be a stray fault, and no layer below sends that call again, so it takes this many to be sure. */
+/** An HTTP 500 can be a stray fault, so it takes this many of one member to be sure. */
 const SURE_AFTER = 2;
 
 const NO_TOOLS =
@@ -97,30 +115,51 @@ export function callsFutureAgiGateway(provider: ModelProvider, env: NodeJS.Proce
 
 /**
  * `inner`, called without tools once it is known to take none (see the module comment). With `sendOnce` a refused call
- * is never sent again, only the calls after it go without tools. With `holdReads` a request that offers the read tools
- * and nothing else goes without them, until a request with other tools has gone out.
+ * is never sent again, only the calls after it go without tools. With `oneTry` the route gives a failed part no other
+ * try (all but elastic): a request that offers the read tools and nothing else goes without them, until a request with
+ * other tools has gone out, and with `sendOnce` the first HTTP 500 counts, since the member has no second one.
  */
 export function withoutRefusedTools(
   inner: ModelProvider,
   sendOnce = false,
-  holdReads = false,
+  oneTry = false,
 ): ToolsFallbackModel {
   /** The model said, or is known, to take none. */
-  let said = inner.capabilities?.toolCalling?.value === "no";
-  let refused = said;
+  let modelSays = inner.capabilities?.toolCalling?.value === "no";
+  let refused = modelSays;
   let stripped = false;
   let held = false;
+  let startedOver = false;
   let offeredOthers = false;
-  const offers = question();
-  const results = question();
-  const about = (request: ModelRequest) => (holdsResults(request) ? results : offers);
+  /** Whether the model has answered a request of each kind with its tools: a later failure is about something else. */
+  const answered = { offers: false, results: false };
+  /** Why the first request that was then answered without tools had failed. */
+  let reason: { readonly error: unknown; readonly tooLong: boolean } | undefined;
+  const members = new Map<string, MemberDoubts>();
+  const memberFor = (key: string): MemberDoubts => {
+    const known = members.get(key) ?? { offers: doubt(), results: doubt() };
+    members.set(key, known);
+    return known;
+  };
+  /** One member's own record, and the one its failures count in: the run's, where no member has a second try. */
+  const of = (request: ModelRequest) => {
+    const own = memberFor(`member ${memberOfCall(request) ?? ""}`);
+    return { own, counted: sendOnce && oneTry ? memberFor("run") : own };
+  };
+  const doubted = (member: MemberDoubts): boolean =>
+    KINDS.some(
+      (kind) =>
+        member[kind].suspect === "length" || (member[kind].suspect === "tools" && !answered[kind]),
+    );
 
   /** The request to send first, and what its outcome says about the model. */
   const first = (request: ModelRequest) => {
-    if (request.tools.length === 0 && !holdsResults(request)) return { request };
-    if (refused || offers.suspected || results.suspected)
+    const holds = holdsResults(request);
+    if (request.tools.length === 0 && !holds) return { request };
+    const { own, counted } = of(request);
+    if (refused || doubted(own) || doubted(counted) || (holds && own.startedOver === true))
       return { request: withoutTools(request), stripped: true };
-    if (holdReads && !offeredOthers && !offers.answered && onlyReads(request)) {
+    if (sendOnce && oneTry && !offeredOthers && !answered.offers && onlyReads(request)) {
       held = true;
       return { request: withoutTools(request) };
     }
@@ -129,44 +168,77 @@ export function withoutRefusedTools(
   };
   /** The model answered a request with tools; one that takes their results takes the tools as well. */
   const took = (request: ModelRequest): void => {
-    for (const asked of new Set([offers, about(request)])) {
-      asked.answered = true;
-      asked.suspected = false;
+    const { own, counted } = of(request);
+    for (const kind of new Set<Kind>(["offers", kindOf(request)])) {
+      answered[kind] = true;
+      own[kind] = doubt();
+      counted[kind] = doubt();
     }
+    delete own.reason;
+    delete counted.reason;
   };
-  /** What to send after `error`, or undefined when the error stands. */
-  const again = (request: ModelRequest, error: unknown): ModelRequest | undefined => {
-    const asked = about(request);
+  /** What to send after `error`: the request without its tools, the `request` itself once more, or nothing: it stands. */
+  const again = (
+    request: ModelRequest,
+    error: unknown,
+    resent: boolean,
+  ): ModelRequest | undefined => {
+    const kind = kindOf(request);
+    const { own, counted } = of(request);
     const status = modelErrorHttpStatus(error);
-    if (refusesTools(error)) {
-      said = refused = true;
+    const once = sendOnce || isOneKeyFailoverForbidden(error);
+    const said = refusesTools(error);
+    const tooLong = !said && isTooLong(error);
+    if (said) {
+      modelSays = refused = true;
+      reason ??= { error, tooLong };
+    } else if (!mayBeTheTools(request, error)) {
+      return undefined;
+    } else if (tooLong) {
+      own.reason ??= { error, tooLong };
+      own[kind].suspect = "length";
     } else {
-      if (asked.answered || !mayBeTheTools(request, error)) return undefined;
-      asked.suspected = true;
-      asked.doubts += status === 500 ? 1 : SURE_AFTER;
+      const stray = status === 500;
+      if (answered[kind]) return stray && !once && !resent ? request : undefined;
+      counted.reason ??= { error, tooLong };
+      counted[kind].count += stray ? 1 : SURE_AFTER;
+      if (counted[kind].count < SURE_AFTER && !(once && oneTry))
+        return once || resent ? undefined : request;
+      counted[kind].suspect = "tools";
     }
-    // Without the results it is another request. A refusal the gateway gave a code is not about them.
+    // Without the results it is another request. A refusal the gateway gave a code is not about them, unless it names
+    // the length.
     const startsOver =
-      asked === results && status !== undefined && ownField(error, "gatewayCode") === undefined;
-    if (!startsOver && (sendOnce || isOneKeyFailoverForbidden(error))) return undefined;
+      kind === "results" &&
+      status !== undefined &&
+      (tooLong || ownField(error, "gatewayCode") === undefined);
+    if (once && !startsOver) return undefined;
+    if (startsOver && (once || tooLong)) own.startedOver = true;
+    startedOver ||= startsOver && once;
     return withoutTools(request);
   };
   /** The call was answered without its tools: after a suspicion, they were the reason. */
-  const confirmed = (): void => {
+  const confirmed = (request: ModelRequest): void => {
     stripped = true;
-    for (const asked of [offers, results]) {
-      refused ||= asked.suspected && asked.doubts >= SURE_AFTER;
-      asked.suspected = false;
-    }
+    const { own, counted } = of(request);
+    for (const member of new Set([own, counted]))
+      for (const kind of KINDS) {
+        const { suspect, count } = member[kind];
+        refused ||= suspect === "tools" && !answered[kind] && count >= SURE_AFTER;
+        member[kind] = { count };
+      }
+    reason ??= own.reason ?? counted.reason;
   };
-  /** It failed too, so they were not, and the first error is the one to report. */
-  const cleared = (request: ModelRequest, own: unknown, original: unknown): unknown => {
-    if (refused || request.signal?.aborted === true) return own;
-    for (const asked of [offers, results]) {
-      asked.suspected = false;
-      asked.doubts = 0;
+  /** It failed too, so they were not: what to throw, the first error when the call began with tools. */
+  const cleared = (request: ModelRequest, latest: unknown, withTools?: unknown): unknown => {
+    if (refused || request.signal?.aborted === true) return latest;
+    const { own, counted } = of(request);
+    const first = own.reason ?? counted.reason;
+    for (const member of [own, counted]) {
+      for (const kind of KINDS) member[kind] = doubt();
+      delete member.reason;
     }
-    return original;
+    return withTools === undefined ? latest : (first?.error ?? withTools);
   };
 
   const generate: ModelProvider["generate"] = async (request) => {
@@ -174,45 +246,46 @@ export function withoutRefusedTools(
     if (sent.tools !== true) {
       try {
         const response = await inner.generate(sent.request);
-        if (sent.stripped === true) confirmed();
+        if (sent.stripped === true) confirmed(request);
         return response;
       } catch (error) {
-        throw sent.stripped === true ? cleared(request, error, error) : error;
+        throw sent.stripped === true ? cleared(request, error) : error;
       }
     }
-    try {
-      const response = await inner.generate(request);
-      took(request);
-      return response;
-    } catch (error) {
-      const retry = again(request, error);
-      if (retry === undefined) throw error;
+    const withTools = async (resent: boolean): Promise<ModelResponse> => {
       try {
-        const response = await inner.generate(retry);
-        confirmed();
+        const response = await inner.generate(request);
+        took(request);
         return response;
-      } catch (second) {
-        throw cleared(request, second, error);
+      } catch (error) {
+        const retry = again(request, error, resent);
+        if (retry === undefined) throw error;
+        if (retry === request) return withTools(true);
+        try {
+          const response = await inner.generate(retry);
+          confirmed(request);
+          return response;
+        } catch (second) {
+          throw cleared(request, second, error);
+        }
       }
-    }
+    };
+    return withTools(false);
   };
   /** Settled at the last event, not after it: a caller that has the answer reads no further. */
-  const streamWithout = async function* (request: ModelRequest): AsyncIterable<ModelStreamEvent> {
+  const streamWithout = async function* (
+    request: ModelRequest,
+    asked: ModelRequest,
+  ): AsyncIterable<ModelStreamEvent> {
     for await (const event of inner.stream!(request)) {
-      if (event.kind === "model.stream.completed") confirmed();
+      if (event.kind === "model.stream.completed") confirmed(asked);
       yield event;
     }
   };
-  const stream = async function* (request: ModelRequest): AsyncIterable<ModelStreamEvent> {
-    const sent = first(request);
-    if (sent.tools !== true) {
-      try {
-        yield* sent.stripped === true ? streamWithout(sent.request) : inner.stream!(sent.request);
-      } catch (error) {
-        throw sent.stripped === true ? cleared(request, error, error) : error;
-      }
-      return;
-    }
+  const streamWithTools = async function* (
+    request: ModelRequest,
+    resent: boolean,
+  ): AsyncIterable<ModelStreamEvent> {
     let begun = false;
     try {
       for await (const event of inner.stream!(request)) {
@@ -221,42 +294,89 @@ export function withoutRefusedTools(
         yield event;
       }
     } catch (error) {
-      const retry = begun ? undefined : again(request, error);
+      const retry = begun ? undefined : again(request, error, resent);
       if (retry === undefined) throw error;
+      if (retry === request) {
+        yield* streamWithTools(request, true);
+        return;
+      }
       try {
-        yield* streamWithout(retry);
+        yield* streamWithout(retry, request);
       } catch (second) {
         throw cleared(request, second, error);
       }
     }
   };
+  const stream = async function* (request: ModelRequest): AsyncIterable<ModelStreamEvent> {
+    const sent = first(request);
+    if (sent.tools === true) {
+      yield* streamWithTools(request, false);
+      return;
+    }
+    try {
+      yield* sent.stripped === true
+        ? streamWithout(sent.request, request)
+        : inner.stream!(sent.request);
+    } catch (error) {
+      throw sent.stripped === true ? cleared(request, error) : error;
+    }
+  };
+  const note = (): string | undefined => {
+    if (!stripped) return held ? SOCIETY_RUN_TOOLS_NOT_OFFERED_NOTE : undefined;
+    const over = startedOver ? `; ${STARTED_OVER}` : "";
+    const what = modelSays
+      ? SOCIETY_RUN_NO_TOOLS_NOTE
+      : reason?.tooLong === true
+        ? SOCIETY_RUN_TOO_LONG_NOTE
+        : SOCIETY_RUN_TOOLS_FAILED_NOTE;
+    return `${what}${over}${reason === undefined ? "" : `. The first error: ${errorLine(reason.error)}`}`;
+  };
   return {
     provider: wrapModelCalls(inner, { generate, stream }),
     refused: () => refused,
-    note: () =>
-      stripped
-        ? said
-          ? SOCIETY_RUN_NO_TOOLS_NOTE
-          : SOCIETY_RUN_TOOLS_FAILED_NOTE
-        : held
-          ? SOCIETY_RUN_TOOLS_NOT_OFFERED_NOTE
-          : undefined,
+    note,
   };
 }
 
-/** What the run has seen of one kind of request: one that offers tools, or one that holds what they returned. */
-const question = () => ({
-  /** One was answered, so the model takes them: a later failure is about something else. */
-  answered: false,
-  /** The last one failed, and nobody knows yet whether the tools were why. */
-  suspected: false,
-  doubts: 0,
-});
+/** The two kinds of request that are judged: one that offers tools, and one that holds what they returned. */
+type Kind = "offers" | "results";
+const KINDS: readonly Kind[] = ["offers", "results"];
+
+/** What is known of one member's failures of one kind. */
+interface Doubt {
+  /** The last one failed: maybe for its tools, or because it was too long with them. */
+  suspect?: "tools" | "length";
+  /** How much speaks against the tools (see {@link SURE_AFTER}). */
+  count: number;
+}
+interface MemberDoubts extends Record<Kind, Doubt> {
+  /** The first failure since a request of it was answered with tools. */
+  reason?: { readonly error: unknown; readonly tooLong: boolean };
+  /** It did its part again without tools, so what they returned is not sent again. */
+  startedOver?: boolean;
+}
+
+const doubt = (): Doubt => ({ count: 0 });
 
 const isToolExchange = (message: Message): boolean =>
   message.role === "tool" || (message.toolCalls?.length ?? 0) > 0;
 
 const holdsResults = (request: ModelRequest): boolean => request.messages.some(isToolExchange);
+const kindOf = (request: ModelRequest): Kind => (holdsResults(request) ? "results" : "offers");
+
+/** Whether the request, or what tools put into it, is longer than the model or the server takes. */
+function isTooLong(error: unknown): boolean {
+  return (
+    requestLimitRefusal(error) !== undefined ||
+    (error instanceof Error && isContextWindowFullError(error.message))
+  );
+}
+
+/** An error in one line, for a note. */
+function errorLine(error: unknown): string {
+  const text = maskForDisplay(error instanceof Error ? error.message : String(error));
+  return cutForDisplay(text.replace(/[\s\p{Cc}]+/gu, " ").trim(), 200, "…");
+}
 
 function onlyReads(request: ModelRequest): boolean {
   return request.tools.every((tool) => SOCIETY_RUN_READ_TOOL_NAMES.includes(tool.name));

@@ -59,7 +59,7 @@ export function watchSocietyModel(inner: ModelProvider): WatchedSocietyModel {
  * The member a call was made for, or undefined for the run's own steps (roles, planning, merge). Core names a model
  * member's agent `worker-<id>`; the CLI's member runners (elastic, member copies) put `society` in the metadata.
  */
-function memberOfCall(request: ModelRequest): string | undefined {
+export function memberOfCall(request: ModelRequest): string | undefined {
   const name = request.agent?.name ?? "";
   if (name.startsWith("worker-")) return name;
   const { society, unitId, memberId } = request.metadata ?? {};

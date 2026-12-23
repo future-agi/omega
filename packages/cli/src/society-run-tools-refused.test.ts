@@ -112,7 +112,9 @@ describe("omega society run on a model that takes no tools", { timeout: 90_000 }
 
   it("prints the note without --json, and prints none when the model takes tools", async () => {
     const refused = await run(refusing().provider, ["--route", "tree", "--max-agents", "1"]);
-    expect(refused.out).toMatch(/^ {2}Note {8}: the model takes no tools/mu);
+    expect(refused.out).toMatch(
+      /^ {2}Note {8}: the model takes no tools.*The first error: .*does not support tools/mu,
+    );
     const taking: ModelProvider = { ...refusing().provider, generate: async () => response };
     const { out } = await run(taking, ["--route", "tree", "--max-agents", "1", "--json"]);
     expect(JSON.parse(out)).not.toHaveProperty("note");
@@ -278,20 +280,80 @@ describe("withoutRefusedTools", () => {
     }
   });
 
-  it("one HTTP 500 may be a stray fault: tools are offered once more, and no longer after the second", async () => {
-    const { provider, sent } = failing(whenOffered(() => badRequest(500, "Internal Server Error")));
-    const model = withoutRefusedTools(provider);
-    for (let call = 0; call < 4; call += 1) await model.provider.generate(request);
-    expect(sent).toEqual([1, 0, 1, 0, 0, 0]);
-  });
+  /** The request of one member, as core names its agent. */
+  const by = (member: string) =>
+    ({ ...request, agent: { name: `worker-${member}` } }) as unknown as ModelRequest;
 
-  it("control: a stray HTTP 500 takes the tools from its own call only", async () => {
+  it.each(["generate", "stream"] as const)(
+    "one HTTP 500 may be a stray fault: the call goes once more with its tools, and without them only after a second, with %s",
+    async (call) => {
+      const failure = () => badRequest(500, "Internal Server Error");
+      const { provider, sent } = failing(whenOffered(failure));
+      const model = withoutRefusedTools(provider);
+      for (let nth = 0; nth < 3; nth += 1) await ask[call](model.provider);
+      expect(sent).toEqual([1, 1, 0, 0, 0]);
+      expect(model.note()).toContain("500 Internal Server Error");
+    },
+  );
+
+  it("control: a stray HTTP 500 takes no tools from any call", async () => {
     let calls = 0;
     const { provider, sent } = failing(() => (++calls === 1 ? badRequest(500, "boom") : undefined));
     const model = withoutRefusedTools(provider);
     for (let call = 0; call < 3; call += 1) await model.provider.generate(request);
-    expect(sent).toEqual([1, 0, 1, 1]);
+    expect(sent).toEqual([1, 1, 1, 1]);
     expect(model.refused()).toBe(false);
+    expect(model.note()).toBeUndefined();
+  });
+
+  it.each([false, true])(
+    "members that each get one HTTP 500 at the same moment keep their tools (nothing sent twice: %s)",
+    async (sendOnce) => {
+      let calls = 0;
+      const { provider, sent } = failing(() =>
+        ++calls <= 3 ? badRequest(500, "Internal Server Error") : undefined,
+      );
+      const model = withoutRefusedTools(provider, sendOnce);
+      const all = () =>
+        Promise.allSettled(["a", "b", "c"].map((name) => model.provider.generate(by(name))));
+      const first = await all();
+      expect(first.map(({ status }) => status)).toEqual(
+        Array.from({ length: 3 }, () => (sendOnce ? "rejected" : "fulfilled")),
+      );
+      await all();
+      expect(sent).toEqual(Array.from({ length: sendOnce ? 6 : 9 }, () => 1));
+      expect(model.note()).toBeUndefined();
+    },
+  );
+
+  it("an HTTP 500 on a model known to take tools goes once more, and a second one stands", async () => {
+    let calls = 0;
+    const { provider, sent } = failing(() => (++calls > 1 ? badRequest(500, "boom") : undefined));
+    const model = withoutRefusedTools(provider);
+    await model.provider.generate(request);
+    await expect(model.provider.generate(request)).rejects.toThrow("boom");
+    expect(sent).toEqual([1, 1, 1]);
+  });
+
+  it("when nothing is answered, the first error is the one that is thrown", async () => {
+    let calls = 0;
+    const { provider, sent } = failing(() => badRequest(500, `failure ${++calls}`));
+    const model = withoutRefusedTools(provider);
+    await expect(model.provider.generate(request)).rejects.toThrow("failure 1");
+    expect(sent).toEqual([1, 1, 0]);
+  });
+
+  it("a request that is too long goes without tools for that call only, and the note says why", async () => {
+    let calls = 0;
+    const tooLong = badRequest(400, "maximum context length is 4096 tokens");
+    const { provider, sent } = failing(() => (++calls === 1 ? tooLong : undefined));
+    const model = withoutRefusedTools(provider);
+    for (let call = 0; call < 2; call += 1) await model.provider.generate(request);
+    expect(sent).toEqual([1, 0, 1]);
+    expect(model.refused()).toBe(false);
+    expect(model.note()).toContain("too long for the model");
+    expect(model.note()).toContain("maximum context length is 4096 tokens");
+    expect(model.note()).not.toContain("a request with tools failed");
   });
 
   it("control: a model that answers another member's tools meanwhile takes them", async () => {
@@ -324,11 +386,24 @@ describe("withoutRefusedTools", () => {
   });
 
   it("where nothing is sent twice, the call after a failed one goes without tools", async () => {
-    const { provider, sent } = failing(whenOffered(() => badRequest(500, "Internal Server Error")));
+    const { provider, sent } = failing(whenOffered(() => badRequest(400, "Bad Request")));
     const model = withoutRefusedTools(provider, true);
-    await expect(model.provider.generate(request)).rejects.toThrow("Internal Server Error");
+    await expect(model.provider.generate(request)).rejects.toThrow("Bad Request");
     await model.provider.generate(request);
     expect(sent).toEqual([1, 0]);
+  });
+
+  it("where nothing is sent twice, only a member's second HTTP 500 takes the tools, or the first when it has no other try", async () => {
+    for (const oneTry of [false, true]) {
+      const { provider, sent } = failing(whenOffered(() => badRequest(500, "boom")));
+      const model = withoutRefusedTools(provider, true, oneTry);
+      const asking = { ...request, tools: [{ name: "ask_member" }] } as unknown as ModelRequest;
+      const tries = oneTry ? 1 : 2;
+      for (let nth = 0; nth < tries; nth += 1)
+        await expect(model.provider.generate(asking)).rejects.toThrow("boom");
+      await model.provider.generate(asking);
+      expect(sent).toEqual([...Array.from({ length: tries }, () => 1), 0]);
+    }
   });
 
   it("control: a model that has answered a call with tools takes them, so a later bad request is sent once", async () => {
@@ -446,7 +521,7 @@ describe("a model that calls a tool and then refuses its result", () => {
     const { provider, sent } = refusingResults(500);
     const model = withoutRefusedTools(provider);
     await model.provider.generate(asking(after.messages, []));
-    expect(sent).toEqual(["none+result", "none"]);
+    expect(sent).toEqual(["none+result", "none+result", "none"]);
   });
 
   it("does not continue a stored response, which holds the exchange", async () => {
@@ -473,16 +548,64 @@ describe("a model that calls a tool and then refuses its result", () => {
     expect(calls).toBe(2);
   });
 
+  it("a result that is too long: that member starts over, after several calls too, and the others keep their tools", async () => {
+    const tooLong = () =>
+      Object.assign(new Error("Model provider m failed: 400 prompt is too long"), { status: 400 });
+    const of = (member: string, messages: ModelRequest["messages"]) =>
+      ({ ...asking(messages), agent: { name: `worker-${member}` } }) as unknown as ModelRequest;
+    for (const sendOnce of [false, true]) {
+      let long = false;
+      const sent: string[] = [];
+      const model = withoutRefusedTools(
+        {
+          ...refusingResults().provider,
+          async generate(request) {
+            sent.push(
+              request.tools.length === 0 ? "none" : holdsResult(request) ? "result" : "tools",
+            );
+            if (long && holdsResult(request)) throw tooLong();
+            return response;
+          },
+        },
+        sendOnce,
+      );
+      await model.provider.generate(of("a", after.messages)); // the model takes tools and their results
+      long = true;
+      await model.provider.generate(of("a", [...after.messages, ...exchange]));
+      await model.provider.generate(of("b", start.messages));
+      expect(sent).toEqual(["result", "result", "none", "tools"]);
+      expect(model.refused()).toBe(false);
+      expect(model.note()).toContain("too long for the model");
+      expect(model.note()).toContain("prompt is too long");
+    }
+  });
+
   it("where no call is sent twice, a part whose result is refused starts over, unless the answer is about something else", async () => {
-    for (const status of [400, 500]) {
+    for (const [status, oneTry] of [
+      [400, false],
+      [400, true],
+      [500, true],
+    ] as const) {
       const { provider, sent } = refusingResults(status);
-      await withoutRefusedTools(provider, true).provider.generate(after);
+      const model = withoutRefusedTools(provider, true, oneTry);
+      const after = asking([system, user("Read it."), ...exchange], [{ name: "ask_member" }]);
+      await model.provider.generate(after);
       expect(sent).toEqual(["tools+result", "none"]);
+      expect(model.note()).toContain("starts its part over once, which is one more request");
+      // Once: what the tools returned is not sent again.
+      await model.provider.generate(after);
+      expect(sent).toEqual(["tools+result", "none", "none"]);
     }
     const coded = Object.assign(new Error("refused"), {
       status: 400,
       gatewayCode: "model_not_found",
     });
+    // On the elastic route a member has another try: one HTTP 500 stands, and the second starts the part over.
+    const { provider: elastic, sent: tries } = refusingResults(500);
+    const model = withoutRefusedTools(elastic, true);
+    await expect(model.provider.generate(after)).rejects.toThrow("500");
+    await model.provider.generate(after);
+    expect(tries).toEqual(["tools+result", "tools+result", "none"]);
     const cut = new Error("the connection broke");
     for (const other of [refusingResults(400, () => cut), refusingResults(400, () => coded)]) {
       const model = withoutRefusedTools(other.provider, true);
@@ -605,7 +728,7 @@ describe("a gateway call that is refused for its tools", { timeout: 90_000 }, ()
         expect(
           offered.filter((tools) => tools > 0),
           out,
-        ).toHaveLength(1);
+        ).toHaveLength(refusal.status === 500 ? 2 : 1);
         expect(code).toBe(0);
         expect((JSON.parse(out) as SocietyRunReport).note).toContain(
           "could not read this directory",
@@ -700,7 +823,8 @@ describe("a gateway call that is refused for its tools", { timeout: 90_000 }, ()
         const env = { OMEGA_MODEL_BASE_URL: base };
         const model = ["--model", "gateway:m"];
         const { code, out } = await start([...model, ...args], resolveSocietyModel, env);
-        expect(fromMember(offered), out).toEqual([4, 0]);
+        // One HTTP 500 may be a stray fault, so that request goes once more as it was.
+        expect(fromMember(offered), out).toEqual(refusal.status === 500 ? [4, 4, 0] : [4, 0]);
         expect(code).toBe(0);
         expect((JSON.parse(out) as SocietyRunReport).note).toContain(
           "could not read this directory",
