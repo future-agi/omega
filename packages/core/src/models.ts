@@ -8168,7 +8168,7 @@ function messagesToChatCompletionsMessages(
     }
   }
 
-  const serialized: JsonValue[] = [];
+  const inPlace = keepsReminders || messages.some(isTurnHint); /* a hint can reach a route built without the option */ const serialized: JsonValue[] = [];
   // Each pooled image keeps the text part a tool put right before it only when that part is marked as an image
   // label (`metadata.imageLabel === true`, as a screenshot's "which image is this" label is), so images from
   // parallel calls stay identifiable in the one user message. Other tool text stays out of the user role, and a
@@ -8223,7 +8223,7 @@ function messagesToChatCompletionsMessages(
       bridgeToolResultImages,
       replayReasoningContent && index >= replayCutoff,
       replayReasoningDetails && index >= replayCutoff,
-      reasoningOrigin, keepsReminders
+      reasoningOrigin, inPlace
     ));
     if (bridgeToolResultImages && message.role === "tool" && Array.isArray(message.content)) {
       message.content.forEach((part, partIndex, parts) => {

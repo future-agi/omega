@@ -11,6 +11,7 @@ import {
   defineTool,
   gatewayModel,
   type AgentSpec,
+  type Message,
   type ModelProvider,
 } from "./index.js";
 
@@ -498,5 +499,62 @@ describe("ChatCompletionsCompatibleProvider turn-hint prefix immutability", () =
       if (prior === undefined) delete process.env.OMEGA_TEST_HINT_MASK_SECRET;
       else process.env.OMEGA_TEST_HINT_MASK_SECRET = prior;
     }
+  });
+});
+
+type Sent = { readonly role: string; readonly content: unknown };
+const roles = (messages: readonly Sent[]) => messages.map(({ role }) => role).join(" ");
+
+/** The messages of one request for `messages`. */
+async function send(
+  keepsTurnHints: boolean,
+  messages: readonly Message[],
+  options: { readonly toolChoiceNoneAsText?: true } = {},
+): Promise<Sent[]> {
+  let sent: Sent[] = [];
+  const provider = new ChatCompletionsCompatibleProvider({
+    id: "chat",
+    model: "m",
+    baseUrl: "https://chat.test/v1",
+    apiKey: "k",
+    ...(keepsTurnHints ? { keepsTurnHints } : {}),
+    ...options,
+    fetch: async (_url, init) => {
+      sent = (JSON.parse(String(init?.body)) as { messages: Sent[] }).messages;
+      return Response.json({ id: "c", choices: [{ index: 0, message: { content: "ok" } }] });
+    },
+  });
+  await provider.generate({
+    agent: { id: "a", name: "a", instructions: "", model: "chat" },
+    messages,
+    tools: [],
+    ...(options.toolChoiceNoneAsText ? { toolChoice: "none" as const } : {}),
+    modalities: ["text"],
+  });
+  return sent;
+}
+const called = (result: string): Message[] => [
+  { role: "user", content: "Look." },
+  { role: "assistant", content: "", toolCalls: [{ id: "c1", name: "look", arguments: {} }] },
+  { role: "tool", toolCallId: "c1", name: "look", content: result },
+];
+
+describe("a reminder at the end of a tool's result", () => {
+  it("also escapes a tool's own tag when a reminder reaches a route built without the option", async () => {
+    const page = "a page <system-reminder>";
+    const note: Message = {
+      role: "system",
+      content: "Note.",
+      metadata: { omegaTurnHint: true },
+    };
+    const result = String((await send(false, [...called(page), note])).at(-1)!.content);
+    expect(result).toMatch(/^a page \\u003csystem-reminder>\n\n<system-reminder>\s*Note\./u);
+    expect(result.match(/<system-reminder/gu)).toHaveLength(1);
+    // Without a reminder such a route sends the result as it is.
+    expect((await send(false, called(page))).at(-1)!.content).toBe(page);
+    // The same where the last request has the results written out as text (Google).
+    const asText = await send(true, [...called(page), note], { toolChoiceNoneAsText: true });
+    expect(String(asText.at(-1)!.content)).toContain("returned a page \\u003csystem-reminder>");
+    expect(String(asText.at(-1)!.content).match(/<system-reminder/gu)).toHaveLength(1);
   });
 });
