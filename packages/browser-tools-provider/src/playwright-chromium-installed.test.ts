@@ -58,8 +58,14 @@ describe("whether Playwright's Chromium is installed, without loading Playwright
     expect(look()).toBe(false);
   });
 
-  it("leaves to Playwright what the folder does not settle", () => {
+  it.runIf(supported)("says no when only another Playwright version left its Chromium", () => {
     mkdirSync(path.join(folder, "chromium-1"));
+    expect(look()).toBe(false);
+  });
+
+  it.runIf(supported)("leaves to Playwright what the folder does not settle", () => {
+    const program = askPlaywright();
+    mkdirSync(path.join(folder, path.relative(folder, program).split(path.sep)[0] ?? ""));
     expect(look()).toBeUndefined();
     expect(look({ PLAYWRIGHT_BROWSERS_PATH: "0" })).toBeUndefined();
     expect(look({ PLAYWRIGHT_BROWSERS_PATH: "browsers" })).toBeUndefined();
@@ -75,7 +81,10 @@ describe("whether Playwright's Chromium is installed, without loading Playwright
       const env = { XDG_CACHE_HOME: undefined, LOCALAPPDATA: undefined };
       expect(playwrightChromiumInstalled({ env, home, platform, arch: "x64" })).toBe(false);
       mkdirSync(path.join(home, ...cache, "ms-playwright", "chromium-1"), { recursive: true });
-      expect(playwrightChromiumInstalled({ env, home, platform, arch: "x64" })).toBeUndefined();
+      const browsersJson = (): undefined => undefined;
+      expect(
+        playwrightChromiumInstalled({ env, home, platform, arch: "x64", browsersJson }),
+      ).toBeUndefined();
     };
     at("linux", ".cache");
     at("darwin", "Library", "Caches");

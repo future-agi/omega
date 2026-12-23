@@ -107,7 +107,10 @@ export function playwrightChromiumInstalled(
     const system = `${options.platform ?? process.platform}-${options.arch ?? process.arch}`;
     const program = Object.hasOwn(PROGRAM, system) ? PROGRAM[system] : undefined;
     if (revision === undefined || program === undefined) return undefined;
-    return existsSync(path.join(folder, `chromium-${revision}`, ...program)) ? true : undefined;
+    const own = path.join(folder, `chromium-${revision}`);
+    // Only browsers of other Playwright versions: the pinned one starts none of them.
+    if (!existsSync(own)) return false;
+    return existsSync(path.join(own, ...program)) ? true : undefined;
   } catch {
     return undefined;
   }
