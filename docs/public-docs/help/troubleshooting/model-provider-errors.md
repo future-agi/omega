@@ -28,7 +28,7 @@ cause: Model provider anthropic:claude-sonnet-4-6 failed: 401 {"type":"error","e
 $ OMEGA_MODEL_BASE_URL=http://127.0.0.1:<port>/v1 OMEGA_MODEL=my-model OMEGA_MODEL_API_KEY=wrong-key \
     omega run --spec agent.json --input "What is the capital of Portugal?" \
     --backend gateway
-Model provider gateway failed: 401 {"error":{"message":"Invalid API key","type":"invalid_request_error","code":"invalid_api_key"}}
+Omega Gateway refused the key (401: Invalid API key). Set OMEGA_MODEL_API_KEY to a valid key and run again. See https://docs.futureagi.com/docs/omega/help/troubleshooting/models-and-keys#the-model-provider-refused-the-key-401-or-403. Run with --debug for the full error.
 (exit status 1)
 ```
 
