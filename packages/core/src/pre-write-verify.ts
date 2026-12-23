@@ -41,6 +41,8 @@ export interface PreWriteVerifyOptions {
    * What happens to a state-changing call when the check gives no verdict: its request failed, or its reply was empty
    * or could not be read. `"allow"` lets the call run, and the reason on the `tool.preaction.authorized` trace event
    * says that it ran unchecked. `"refuse"` blocks it, however often the model asks; the limits above do not count these.
+   * The limits still hold: once the check has blocked as often as they allow, later calls run without a check, also
+   * with `"refuse"`.
    * Any other value throws a TypeError.
    *
    * @default "allow"
