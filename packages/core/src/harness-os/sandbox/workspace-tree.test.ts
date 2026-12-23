@@ -58,9 +58,13 @@ async function expectOutsideUntouched(): Promise<void> {
   expect((await stat(path.join(outside, "victim"))).mode & 0o777).toBe(0o600);
 }
 
-const seed = (files: Record<string, string>, options: Omit<SeedWorkspaceOptions, "refuse"> = {}) =>
+const seed = (
+  files: Record<string, string>,
+  options: Omit<SeedWorkspaceOptions, "refuse" | "linkPlace"> = {},
+) =>
   seedWorkspace(path.join(base, "ws"), files, {
     ...options,
+    linkPlace: { roots: [path.join(base, "ws")], imageInterpreters: false },
     refuse: (code, message) => new SandboxError(code, message),
   });
 
@@ -102,6 +106,39 @@ describe.skipIf(process.platform === "win32").each(["local", "container"] as con
         { files: { a: "x" }, directoryModes: { "a/b": 0o700 } },
         "invalid_workspace",
       ],
+      [
+        "a link and a file below it",
+        { files: { "a/x": "x" }, links: { a: "b" } },
+        "invalid_workspace",
+      ],
+      [
+        "a link and a folder below it",
+        { directoryModes: { "a/x": 0o700 }, links: { a: "b" } },
+        "invalid_workspace",
+      ],
+      ["a link and a link below it", { links: { a: "b", "a/x": "y" } }, "invalid_workspace"],
+      ["a link in place of a file", { files: { a: "x" }, links: { a: "b" } }, "invalid_workspace"],
+      [
+        "a link in place of a folder",
+        { directoryModes: { a: 0o700 }, links: { a: "b" } },
+        "invalid_workspace",
+      ],
+      [
+        "the same, by another spelling",
+        { files: { a: "x" }, links: { "b/../a": "c" } },
+        "invalid_workspace",
+      ],
+      ["a link name that leaves", { links: { "a/../../x": "y" } }, "path_escape"],
+      ["an absolute link name", { links: { "/tmp/omega-escape": "y" } }, "path_escape"],
+      ["a link to an absolute path", { links: { a: "/etc/passwd" } }, "path_escape"],
+      ["a link above the workspace", { links: { "b/a": "../../x" } }, "path_escape"],
+      ["a link out through another link", { links: { a: "b/x", b: ".." } }, "path_escape"],
+      ["a time for something that is not made", { modifiedTimes: { a: 0 } }, "invalid_workspace"],
+      [
+        "a time that is not one",
+        { files: { a: "x" }, modifiedTimes: { a: Number.NaN } },
+        "invalid_workspace",
+      ],
     ])(
       "refuses %s before it writes anything, and leaves no workspace",
       async (_label, spec, code) => {
@@ -129,6 +166,36 @@ describe.skipIf(process.platform === "win32")(
       await symlink(path.join(outside, "victim"), path.join(base, "ws", "y"));
       await expect(seed({ y: "PWNED" }, { fileModes: { y: 0o777 } })).rejects.toThrow();
     });
+
+    it("does not replace what is in the place of a link, and does not follow it", async () => {
+      await symlink(outside, path.join(base, "ws", "a"));
+      await expect(seed({}, { links: { a: "b" } })).rejects.toMatchObject({ code: "EEXIST" });
+      await expect(seed({}, { links: { "a/planted": "b" } })).rejects.toThrow();
+    });
+
+    it.each<[string, Omit<SeedWorkspaceOptions, "refuse" | "linkPlace">]>([
+      ["makes no link", { links: { "a/planted": "b" } }],
+      ["changes no right and no date", { directoryModes: { a: 0o777 }, modifiedTimes: { a: 0 } }],
+      ["changes no right below it", { directoryModes: { "a/below": 0o777 } }],
+    ])(
+      "%s through a folder that is replaced by a link after the files are written",
+      async (_label, options) => {
+        const ws = path.join(base, "ws");
+        await expect(
+          seed(
+            { "a/one": "1", "b/last": "2" },
+            {
+              ...options,
+              afterFile: async (index) => {
+                if (index !== 1) return;
+                await rename(path.join(ws, "a"), path.join(ws, "moved"));
+                await symlink(outside, path.join(ws, "a"));
+              },
+            },
+          ),
+        ).rejects.toThrow();
+      },
+    );
 
     it("does not follow a folder that is replaced by a link between two files", async () => {
       const ws = path.join(base, "ws");

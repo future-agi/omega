@@ -206,6 +206,9 @@ export class LocalSandboxProvider
       await seedWorkspace(resolvedRoot, spec.files ?? {}, {
         fileModes: spec.fileModes,
         directoryModes: spec.directoryModes,
+        modifiedTimes: spec.modifiedTimes,
+        links: spec.links,
+        linkPlace: { roots: [resolvedRoot], imageInterpreters: false },
         refuse: (code, message) => new SandboxError(code, message)
       });
       return workspace;
@@ -645,8 +648,10 @@ export class LocalSandboxProvider
     const rejectSymlinks = ownField(options, "rejectSymlinks") === true;
     // An attached project is the user's own folder: it is only read through its pinned root, below.
     const onWorkspaceTree = workspace.projectAttachment ? undefined : ownField(options, "onWorkspaceTree");
+    // Windows needs a special right to make a link, so there a link still ends the collection.
     const walk = onWorkspaceTree === undefined ? undefined
-      : await walkWorkspaceTree(realRoot, maxFiles, rejectSymlinks ? symlinkRefusal : undefined);
+      : await walkWorkspaceTree(realRoot, maxFiles, { roots: [realRoot, root], imageInterpreters: false },
+        rejectSymlinks && process.platform === "win32" ? symlinkRefusal : undefined);
     const matched = await resolveArtifactMatches(walk === undefined ? root : realRoot, patterns, maxFiles, rejectSymlinks, walk?.files);
     if (workspace.projectAttachment) await this.inspectSessionWorkspace(workspace);
     const refs: ArtifactRef[] = [];
@@ -658,10 +663,17 @@ export class LocalSandboxProvider
       let mode: number | undefined;
       try {
         if (workspace.projectAttachment) bytes = (await this.readWorkspaceFile(workspace, relative)).content;
-        else ({ bytes, mode } = await readWorkspaceTreeFile(realRoot, filePath));
+        else {
+          const file = await readWorkspaceTreeFile(realRoot, filePath);
+          ({ bytes, mode } = file);
+          if (walk !== undefined) walk.tree.modifiedTimes[relative.split(path.sep).join("/")] = file.modifiedMs;
+        }
       } catch (error) {
         // A file its own rights close to everybody does not stop the collection of all others.
-        if (walk !== undefined && (error as NodeJS.ErrnoException).code === "EACCES") continue;
+        if (walk !== undefined && (error as NodeJS.ErrnoException).code === "EACCES") {
+          walk.tree.leftOut.push({ path: relative.split(path.sep).join("/") });
+          continue;
+        }
         if (error instanceof SandboxError || error instanceof SessionWorkspaceError) throw error;
         throw new SandboxError("invalid_workspace", `Failed to read artifact '${relative}': ${error instanceof Error ? error.message : String(error)}`, { cause: error });
       }

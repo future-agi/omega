@@ -4,7 +4,7 @@ import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createArtifactFs } from "../../harness-os-artifact-fs.js";
 import { createContainerSandboxProvider } from "../../harness-os-sandbox-docker.js";
-import { createLocalSandboxProvider } from "../../harness-os-sandbox.js";
+import { createLocalSandboxProvider, type SandboxProvider } from "../../harness-os-sandbox.js";
 import { cleanFixture, fixture as containerFixture, type PreparationFixture } from "../sandbox-docker/removal-preparation.fixture.js";
 import { createManagedSandbox } from "./index.js";
 
@@ -23,11 +23,19 @@ function containerProviderWithoutDaemon() {
   return createContainerSandboxProvider({ baseDir: runtime.baseDir, binaryPath: runtime.runtime });
 }
 
-async function fixture(kind: "local" | "container" = "local") {
+/** A provider that can only refuse links: it does not tell what the workspace holds besides its files. */
+function withoutWorkspaceTree(provider: SandboxProvider): SandboxProvider {
+  const collect = provider.collectArtifacts.bind(provider);
+  provider.collectArtifacts = (workspace, patterns, store, { onWorkspaceTree: _untold, ...options } = {}) => collect(workspace, patterns, store, options);
+  return provider;
+}
+
+async function fixture(kind: "local" | "container" | "files only" = "files only") {
   const root = await mkdtemp(path.join(os.tmpdir(), "omega-snapshot-symlinks-"));
   roots.push(root);
   const artifacts = createArtifactFs({ root: path.join(root, "artifacts") });
-  const provider = kind === "container" ? containerProviderWithoutDaemon() : createLocalSandboxProvider({ baseDir: path.join(root, "workspaces") });
+  const local = () => createLocalSandboxProvider({ baseDir: path.join(root, "workspaces") });
+  const provider = kind === "container" ? containerProviderWithoutDaemon() : kind === "local" ? local() : withoutWorkspaceTree(local());
   // Deliberately omit workspaceIo: exercise the default public provider capture path.
   const managed = createManagedSandbox({ provider, artifacts, rootDir: path.join(root, "managed") });
   const allocated = await managed.allocate({

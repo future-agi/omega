@@ -523,6 +523,8 @@ export class ContainerSandboxProvider
         await seedHostWorkspace(workspace, ownCopy(spec.files ?? {}), {
           fileModes: spec.fileModes,
           directoryModes: spec.directoryModes,
+          modifiedTimes: spec.modifiedTimes,
+          links: spec.links,
           beforeFile: async () => { state = await ledger.assertOwner(state); },
           afterFile: async (index) => { await this.allocationCheckpoint?.(`after-seed:${String(index)}` as `after-seed:${number}`); }
         });

@@ -18035,6 +18035,10 @@ export interface CommitSnapshotManifestInput {
     // (undocumented)
     readonly entries: readonly SnapshotEntry[];
     // (undocumented)
+    readonly leftOut?: readonly SandboxWorkspaceLeftOut[];
+    // (undocumented)
+    readonly links?: readonly SnapshotLink[];
+    // (undocumented)
     readonly sandboxId: string;
     // (undocumented)
     readonly sourceWorkspaceId: string;
@@ -87033,6 +87037,13 @@ export interface SandboxWorkspaceFreezer {
 }
 
 // @public
+export interface SandboxWorkspaceLeftOut {
+    // (undocumented)
+    readonly path: string;
+    readonly target?: string;
+}
+
+// @public
 export interface SandboxWorkspacePauser {
     // (undocumented)
     pause(workspace: SandboxWorkspace): Promise<void>;
@@ -87049,6 +87060,8 @@ export interface SandboxWorkspaceSpec {
     readonly fileModes?: Readonly<Record<string, number>>;
     readonly files?: Readonly<Record<string, string | Uint8Array>>;
     readonly label?: string;
+    readonly links?: Readonly<Record<string, string>>;
+    readonly modifiedTimes?: Readonly<Record<string, number>>;
     readonly ownershipScope?: string;
     readonly prefix?: string;
 }
@@ -87056,6 +87069,9 @@ export interface SandboxWorkspaceSpec {
 // @public
 export interface SandboxWorkspaceTree {
     readonly directoryModes: Readonly<Record<string, number>>;
+    readonly leftOut?: readonly SandboxWorkspaceLeftOut[];
+    readonly links?: Readonly<Record<string, string>>;
+    readonly modifiedTimes?: Readonly<Record<string, number>>;
 }
 
 // @public
@@ -90695,6 +90711,7 @@ export const SNAPSHOT_MAX_FILES = 100000;
 // @public
 export interface SnapshotDirectory {
     readonly mode: number;
+    readonly mtimeMs?: number;
     // (undocumented)
     readonly path: string;
 }
@@ -90702,10 +90719,18 @@ export interface SnapshotDirectory {
 // @public
 export interface SnapshotEntry {
     readonly mode?: number;
+    readonly mtimeMs?: number;
     // (undocumented)
     readonly path: string;
     // (undocumented)
     readonly ref: ArtifactRef;
+}
+
+// @public
+export interface SnapshotLink {
+    // (undocumented)
+    readonly path: string;
+    readonly target: string;
 }
 
 // @public
@@ -90715,6 +90740,8 @@ export interface SnapshotManifest {
     readonly directories?: readonly SnapshotDirectory[];
     // (undocumented)
     readonly entries: readonly SnapshotEntry[];
+    readonly leftOut?: readonly SandboxWorkspaceLeftOut[];
+    readonly links?: readonly SnapshotLink[];
     // (undocumented)
     readonly protocol: typeof OMEGA_MANAGED_SANDBOX_SNAPSHOT_PROTOCOL;
     // (undocumented)
@@ -90734,7 +90761,7 @@ export function snapshotProtectedPaths(run: ShellCommandPort, paths: readonly st
 export function snapshotSocietyWorkDirectory(root: string, options: ResolvedSocietyMemberWorkDirectoryOptions): Promise<SocietyWorkDirectorySnapshot>;
 
 // @public
-export interface SnapshotWorkspaceContents extends Pick<SandboxWorkspaceSpec, "fileModes" | "directoryModes"> {
+export interface SnapshotWorkspaceContents extends Pick<SandboxWorkspaceSpec, "fileModes" | "directoryModes" | "modifiedTimes" | "links"> {
     // (undocumented)
     readonly files: Record<string, Uint8Array>;
 }

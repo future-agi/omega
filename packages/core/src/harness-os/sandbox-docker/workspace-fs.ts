@@ -47,7 +47,7 @@ import {
   type SandboxWorkspaceSpec
 } from "./types.js";
 import { collectedArtifactMetadata } from "../sandbox/collect-metadata.js";
-import { readWorkspaceTreeFile, seedWorkspace, walkWorkspaceTree, type SeedWorkspaceOptions } from "../sandbox/workspace-tree.js";
+import { readWorkspaceTreeFile, seedWorkspace, walkWorkspaceTree, type SeedWorkspaceOptions, type WorkspaceLinkPlace } from "../sandbox/workspace-tree.js";
 import { regExpReplace, regExpTest } from "../../own-fields.js"; import type { ContainerWorkspaceRemovalPreparation, ContainerWorkspaceRemovalTarget } from "./types.js"; import { ownCopy, ownField, ownJsonCopy } from "../../own-fields.js"; import type { ContainerWorkspaceAllocationCut } from "./types.js"; import { observeWorkspaceCapabilityResolution } from "./workspace-capability-observation.js";
 const DEFAULT_MAX_COLLECT_FILES = 1000;
 const VERIFICATION_COPY_BUFFER_BYTES = 64 * 1024;
@@ -526,13 +526,20 @@ export async function createHostWorkspace(params: {
   return workspace;
 }
 
+/** Links in a workspace are made and followed inside the container, where the image has its programs. */
+const CONTAINER_LINK_PLACE: WorkspaceLinkPlace = { roots: [CONTAINER_WORKSPACE_MOUNT], imageInterpreters: true };
+
 /** Seed caller files only after durable ownership has made every failure recoverable. */
 export async function seedHostWorkspace(
   workspace: SandboxWorkspace,
   files: Readonly<Record<string, string | Uint8Array>>,
-  options: Omit<SeedWorkspaceOptions, "refuse"> = {}
+  options: Omit<SeedWorkspaceOptions, "refuse" | "linkPlace"> = {}
 ): Promise<void> {
-  await seedWorkspace(workspace.rootDir, files, { ...options, refuse: (code, message) => new ContainerSandboxError(code, message) });
+  await seedWorkspace(workspace.rootDir, files, {
+    ...options,
+    linkPlace: CONTAINER_LINK_PLACE,
+    refuse: (code, message) => new ContainerSandboxError(code, message)
+  });
 }
 
 /**
@@ -864,12 +871,13 @@ export async function collectWorkspaceArtifacts(
   const realRoot = await realpath(root).catch(() => root);
   const maxFiles = positiveOr(options.maxFiles, DEFAULT_MAX_COLLECT_FILES);
   const onWorkspaceTree = ownField(options, "onWorkspaceTree");
-  const walk = onWorkspaceTree === undefined ? undefined : await walkWorkspaceTree(realRoot, maxFiles);
+  const walk = onWorkspaceTree === undefined ? undefined : await walkWorkspaceTree(realRoot, maxFiles, CONTAINER_LINK_PLACE);
   const matched = await resolveArtifactMatches(walk === undefined ? root : realRoot, patterns, maxFiles, walk?.files);
   const refs: ArtifactRef[] = [];
   for (const filePath of matched) {
-    const { bytes, mode } = await readWorkspaceTreeFile(realRoot, filePath);
+    const { bytes, mode, modifiedMs } = await readWorkspaceTreeFile(realRoot, filePath);
     const relative = path.relative(realRoot, filePath) || path.basename(filePath);
+    if (walk !== undefined) walk.tree.modifiedTimes[relative.split(path.sep).join("/")] = modifiedMs;
     const ref = await artifactFs.put(bytes, {
       kind: "file",
       label: relative,

@@ -27,6 +27,13 @@ export interface SandboxWorkspaceSpec {
   readonly fileModes?: Readonly<Record<string, number>>;
   /** Optional folders to make, an empty one too, as relative path to POSIX permissions (0000-0777), set after everything is written. */
   readonly directoryModes?: Readonly<Record<string, number>>;
+  /** Optional modification times of seeded files and of `directoryModes` folders, as relative path to milliseconds since 1970. */
+  readonly modifiedTimes?: Readonly<Record<string, number>>;
+  /**
+   * Optional symbolic links, as relative path to target, made after everything else is written. A target is relative, or
+   * absolute below `/workspace`, which stands for the root of the workspace. One that leaves the workspace is refused.
+   */
+  readonly links?: Readonly<Record<string, string>>;
   /** Durable ownership namespace used only by providers that support restart adoption. */
   readonly ownershipScope?: string;
 }
@@ -324,6 +331,19 @@ export interface SandboxExecResult {
 export interface SandboxWorkspaceTree {
   /** Every folder below the root, as relative path to POSIX permissions (0000-0777). */
   readonly directoryModes: Readonly<Record<string, number>>;
+  /** When each file and folder was last changed, as relative path to milliseconds since 1970. */
+  readonly modifiedTimes?: Readonly<Record<string, number>>;
+  /** The links that stay inside the workspace, as relative path to target; see `links` of {@link SandboxWorkspaceSpec}. */
+  readonly links?: Readonly<Record<string, string>>;
+  /** What the workspace has besides that: links that leave it, and files and folders that cannot be read. */
+  readonly leftOut?: readonly SandboxWorkspaceLeftOut[];
+}
+
+/** Something in a workspace that a snapshot does not keep. */
+export interface SandboxWorkspaceLeftOut {
+  readonly path: string;
+  /** Where it leads, when it is a link. */
+  readonly target?: string;
 }
 
 /** Options for {@link SandboxProvider.collectArtifacts}. */
@@ -332,7 +352,8 @@ export interface CollectArtifactsOptions {
   readonly maxFiles?: number;
   /**
    * Ask the local wildcard collector to reject symbolic links instead of omitting them.
-   * Used for file-only snapshots; default false preserves ordinary artifact harvesting.
+   * Used for file-only snapshots; default false preserves ordinary artifact harvesting. With `onWorkspaceTree`, links
+   * are told there instead, except on Windows.
    */
   readonly rejectSymlinks?: boolean;
   /**

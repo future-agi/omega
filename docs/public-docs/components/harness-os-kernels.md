@@ -687,7 +687,7 @@ export async function main() {
 
 <!-- annotations -->
 1. The source is the only place a secret value enters: a vault, an environment, or a token minter such as the [GitHub App provider](../deploy/remote-control-and-github.md).
-2. Hibernation snapshots the workspace's files, with the permissions of files and folders, into this content-addressed store; resume re-hashes every byte before it rebuilds the workspace.
+2. Hibernation snapshots the workspace's files, folders and links into this content-addressed store; resume re-hashes every byte before it rebuilds the workspace.
 3. The broker resolves each requested key against its grants for this workspace. The value is in the command's environment for this one command and is stored nowhere else.
 4. Any key the broker refuses stops the command before the provider runs it.
 5. Hibernating frees the workspace; the snapshot keeps the world.
