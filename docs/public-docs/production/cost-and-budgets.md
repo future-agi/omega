@@ -898,9 +898,10 @@ The chat prices a turn by how its route is billed:
 - **Every other route is billed per token**, at a vendor list price from [Vendor list prices](../integrations/models/index.md#vendor-list-prices). It has the default model, and others, of each provider that prints a price in US dollars per token. Which row a turn takes depends on the route:
   - A `vendor:model` provider id, such as the Vertex AI house route's, takes its own row. A regional Vertex AI id gets the regional rate.
   - A `--backend <vendor>` or `--model <provider>/<model>` route takes that vendor's row for the model, not another vendor's. So `gemini-3.5-flash` on the Gemini API has no USD figure, though Vertex AI lists the model, and neither has a model on a vendor the table does not list, such as Apertis or AI21.
-  - A route that names no vendor takes the one row marked "yes" under Built in whose model its provider id, or else `--model`, names, whichever vendor that row is for. Such routes are a custom endpoint from your config and a provider an embedding program passes in.
+  - A provider you added yourself takes the price in your own `~/.omega/models.json` first, when it has one, because a list price for the same model name is another vendor's.
+  - Any other route that names no vendor takes the one row marked "yes" under Built in whose model its provider id, or else `--model`, names, whichever vendor that row is for. Such routes are a custom endpoint from your config without a price of yours and a provider an embedding program passes in.
   - A turn whose model has no row costs what OpenRouter says it charged, when it says so for each call of the turn. A call on your own provider key does not count here, because OpenRouter then charges only its fee.
-  - A model with no row and no such charge takes the price in your own `~/.omega/models.json`, for a provider Omega knows and for one you added: `omega models add <model> --provider <provider> --input-price <usd> --output-price <usd>`, in US dollars per million tokens. Omega's list price wins where there is one. Your price is used as you wrote it, for cached input, long prompts and dearer tiers too. A project's `.omega/models.json` never sets a price, for `/cost` or for a budget, and when it gives the provider another address, your price is not used for it either.
+  - A model with no row and no such charge takes the price in your own `~/.omega/models.json`, for a provider Omega knows and for one you added: `omega models add <model> --provider <provider> --input-price <usd> --output-price <usd>`, in US dollars per million tokens. At a provider Omega knows, its list price wins where there is one. Both prices have to be above 0. Your price is used as you wrote it, for cached input, long prompts and dearer tiers too. A project's `.omega/models.json` never sets a price, for `/cost` or for a budget, and when it gives the provider another address, your price is not used for it either.
   - Any other turn has no USD figure, labelled `no list price known for <model>, your own models.json can set one`. When your file has a price that cannot be used, because it is 0 or the file has an error, the label says that instead.
 
 OpenAI and Claude calls are priced [one by one](../integrations/models/index.md#how-omega-chat-prices-one-call).
@@ -929,7 +930,7 @@ A USD budget cannot count a turn that has no USD figure, so the chat says so. Th
 
 While a turn has no USD figure, the sentinel's status line shows tokens and no dollars.
 
-`--max-budget-usd` does not start on a route with no USD figure (exit 2). For a model with no price, the refusal lists models of the same provider that have one, and the command that sets your own price.
+`--max-budget-usd` does not start on a route with no USD figure (exit 2). For a model with no price, the refusal lists models of the same provider that have one, and the command that sets your own price. When your own file has an error, it says to correct the file first.
 
 <details><summary>Source</summary>
 
@@ -1000,7 +1001,7 @@ The error class (`packages/core/src/spend-budget.ts:1601-1619`). Capability and 
 >
 > - Past the chat's budgets no further member of a society route or task-tree team starts (a running member finishes), but the budgets do not stop a session or the lead's turn.
 >
-> - Its USD figures are vendor list prices, or your own price for a model that has none, so a negotiated discount or a free tier does not show; on `--backend gateway` they are what the gateway reported, and a subscription login has none.
+> - Its USD figures are vendor list prices, or your own price for a model that has none and for a provider you added, so a negotiated discount or a free tier does not show; on `--backend gateway` they are what the gateway reported, and a subscription login has none.
 >
 > - Under a `block` budget, the OpenAI provider counts each image as a conservative upper bound on its tokens, up to 73,800 when it cannot read the image's size.
 >

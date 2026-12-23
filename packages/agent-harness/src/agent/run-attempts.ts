@@ -22,8 +22,8 @@ import {
 import { tmpdir } from "node:os";
 import { basename, dirname, isAbsolute, join, posix, relative, resolve, sep } from "node:path";
 import {
-  OmegaSpendBudgetExceededError, createSpendBudgetLedger, createSpendBudgetedModelProvider, keepInternalCallsOnGenerate, priceTokensUsd, registerTraceEventDetailConsumer, traceEventDetail,
-  type ModelProvider, type ModelRequest, type ModelResponse, type OmegaModelPrice, type OmegaSpendBudgetLedger, type TraceEvent, type TraceSink
+  OmegaSpendBudgetExceededError, createSpendBudgetLedger, createSpendBudgetedModelProvider, keepInternalCallsOnGenerate, knownModelPrice, modelCallPrice, priceTokensUsd, registerTraceEventDetailConsumer, traceEventDetail,
+  type ModelProvider, type ModelRequest, type ModelResponse, type OmegaModelPrice, type OmegaSpendAttemptSettlement, type OmegaSpendBudgetLedger, type TraceEvent, type TraceSink
 } from "@omega/core";
 import { planAttemptLinks } from "./attempt-link-policy.js";
 import type { AgentRunner, AgentTaskInput, AgentTaskResult } from "./contract.js";
@@ -153,8 +153,8 @@ export interface AttemptsOptions {
   /** Optional host check for `swarm: true`. Absence selects the copy's own checks. */
   readonly critic?: SwarmCritic;
   /**
-   * The sum of the cost of every attempt's model calls, priced as core's spend ledger prices them. Required. A model the ledger
-   * cannot price counts as exceeding it: the call is refused.
+   * The sum of the cost of every attempt's model calls, priced as core's spend ledger prices them, with a long prompt at its
+   * model's long-prompt list price. Required. A model the ledger cannot price counts as exceeding it: the call is refused.
    */
   readonly budgetUsd: number;
   /** Authoritative per-model USD prices for the ledger; absent: core's built-in table. */
@@ -1246,6 +1246,8 @@ interface Attempt {
   readonly calls: TracedCall[];
   readonly copy: string;
   readonly ledger: OmegaSpendBudgetLedger;
+  /** What its long prompts cost beyond the ledger's one price per model ({@link longPromptExtraUsd}). */
+  longPromptUsd: number;
   unpriced: boolean;
   startedAt: number;
   endedAt: number | undefined;
@@ -1420,7 +1422,7 @@ export async function runAttempts(factory: AttemptFactory, task: AgentTaskInput,
       stopAll("attempts budget reached");
     };
     const checkBudget = (): void => {
-      if (attempts.reduce((sum, attempt) => sum + attempt.ledger.snapshot().usd, 0) >= options.budgetUsd) crossed();
+      if (attempts.reduce((sum, attempt) => sum + spentUsd(attempt), 0) >= options.budgetUsd) crossed();
     };
     for (const attempt of attempts) {
       attempt.ledger.subscribe((event) => {
@@ -1430,6 +1432,7 @@ export async function runAttempts(factory: AttemptFactory, task: AgentTaskInput,
           if (priceTokensUsd(1, 1, event.providerId, options.priceTable) === undefined) attempt.unpriced = true;
           crossed();
         } else if (event.kind === "settled") {
+          attempt.longPromptUsd += longPromptExtraUsd(event.settlement, options.priceTable);
           // A worker call may settle late on this same ledger. Only the review's own
           // completed physical calls can fill a response trace lost to cancellation.
           const usage = reviewUsage.getStore();
@@ -1796,7 +1799,7 @@ export async function runAttempts(factory: AttemptFactory, task: AgentTaskInput,
 
   function newAttempt(index: number, copy: string): Attempt {
     const ledger = createSpendBudgetLedger({ id: `attempt-${index}`, policy: { maxRunUsd: options.budgetUsd, mode: "block", ...(options.priceTable === undefined ? {} : { priceTable: options.priceTable }) } });
-    return { index, controller: new AbortController(), calls: [], copy, ledger, unpriced: false, startedAt: Date.now(), endedAt: undefined, result: undefined,
+    return { index, controller: new AbortController(), calls: [], copy, ledger, longPromptUsd: 0, unpriced: false, startedAt: Date.now(), endedAt: undefined, result: undefined,
       step: 0, status: "running", ownCheckEvaluated: false, stopped: false, settled: false, finished: false, passed: false, zeroExits: 0, ranTests: false,
       unreadable: false };
   }
@@ -1864,7 +1867,28 @@ function flagUnsettled(attempts: readonly Attempt[], options: AttemptsOptions | 
 }
 
 function costOf(attempt: Attempt): number | null {
-  return attempt.unpriced ? null : attempt.ledger.snapshot().usd;
+  return attempt.unpriced ? null : spentUsd(attempt);
+}
+
+function spentUsd(attempt: Attempt): number {
+  return attempt.ledger.snapshot().usd + attempt.longPromptUsd;
+}
+
+/**
+ * What a call with a long prompt cost beyond the price the ledger counted it at: the ledger has one price per model, and the
+ * list's long-prompt price is higher. The charge, cached input included, is scaled by what the call's tokens cost at the two
+ * prices. A failed call keeps the ledger's reservation, an upper bound of its tokens.
+ */
+function longPromptExtraUsd(settlement: OmegaSpendAttemptSettlement, priceTable: AttemptsOptions["priceTable"]): number {
+  const id = settlement.reservation.providerId;
+  const price = priceTable === undefined ? knownModelPrice(id) : priceTable[id];
+  if (price === undefined || settlement.outcome !== "completed") return 0;
+  const { inputTokens, outputTokens } = settlement.chargedUsage;
+  const long = modelCallPrice(price, { inputTokens });
+  if (long === price) return 0;
+  const usd = (rate: OmegaModelPrice): number => priceTokensUsd(inputTokens, outputTokens, id, { [id]: rate }) ?? 0;
+  const short = usd(price);
+  return short > 0 ? Math.max(0, settlement.chargedSpend.usd * (usd(long) / short - 1)) : 0;
 }
 
 function withSummedCost(result: AgentTaskResult, attempts: readonly Attempt[]): AgentTaskResult {

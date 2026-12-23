@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { execFileSync, spawn } from "node:child_process";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { defineTool, type ModelProvider, type ModelRequest, type ModelResponse } from "@omega/core";
+import { defineTool, modelListPrice, type ModelProvider, type ModelRequest, type ModelResponse } from "@omega/core";
 import type { AgentTaskResult } from "./contract.js";
 import { createHarnessAgent } from "./create-harness-agent.js";
 import { leanProfile, resolveProfile } from "./profiles.js";
@@ -86,6 +86,25 @@ function workdirWith(files: Record<string, string> = { "seed.txt": "seed\n" }): 
 
 const PASSING = [shell("w", "printf 'exit 0\\n' > test_ok.sh"), shell("r", "bash test_ok.sh")];
 const IDLE = [shell("e", "echo hi")];
+
+describe("a model with a dearer price for long prompts", () => {
+  const priceTable = { scripted: modelListPrice("anthropic:claude-haiku-5-5")! };
+  const run = (tokens: number, budgetUsd: number) => runAttempts(
+    factoryOf([{ steps: IDLE, costUsd: tokens / 1_000_000 }]),
+    { taskId: "t", goal: "g", workdir: workdirWith() }, { attempts: 1, budgetUsd, budgetMs: 60_000, priceTable, graderPaths: [] });
+  it("counts each long prompt at that price, from its first token", async () => {
+    // Two calls. Claude Haiku 5.5: $0.10 per million input tokens up to 100,000 of them, $0.50 above.
+    const [at, above] = [await run(100_000, 5), await run(100_001, 5)];
+    expect(at.result.usage?.costUsd).toBeCloseTo(0.02, 9);
+    expect(above.result.usage?.costUsd).toBeCloseTo(0.1000010, 9);
+    expect(above.attempts.perAttempt[0]!.costUsd).toBeCloseTo(0.1000010, 9);
+  });
+  it("stops at the budget by that price", async () => {
+    const { attempts } = await run(100_001, 0.05);
+    expect(attempts.budgetStops).toBe(1);
+    expect(attempts.perAttempt[0]!.costUsd).toBeCloseTo(0.0500005, 9);
+  });
+});
 
 describe("resolveAttemptsBudget (usage errors)", () => {
   it("one attempt without a budget is the ordinary run: no budget", () => {

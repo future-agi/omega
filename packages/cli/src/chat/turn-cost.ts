@@ -11,8 +11,8 @@
  * NOT A RATE TABLE. This module owns no prices: every rate is a vendor list price from
  * `@omega/core`'s `OMEGA_MODEL_LIST_PRICES`, each with the vendor page and the date it was read, and a
  * turn is priced with core's own `accrueSpend`, so cached input, cache writes and thinking tokens are
- * charged as a spend budget charges them. A model the list does not name takes the price the person wrote for it in
- * their own `models.json` (`own-model-price.ts`), else it stays unpriced: no dollar figure is invented.
+ * charged as a spend budget charges them. A model the list does not name, and a provider the person added, take the price in
+ * their own `models.json` (`own-model-price.ts`), else the model stays unpriced: no dollar figure is invented.
  *
  * NOT EVERY ROUTE IS BILLED PER TOKEN (MA-N6-b, lead ruling 213). {@link priceChatTurn} reads how the turn's route is
  * billed before it looks for a list price: a subscription login (the ChatGPT-account Codex endpoint, a Claude
@@ -35,7 +35,7 @@ import {
 import { createUsageCountingProvider } from "../society/usage-counter.js";
 import { callsOfUsage, ModelCallAccount, type ModelCallRecord, type ModelCallTerms } from "./model-call-account.js";
 import { routeBilling } from "../providers/resolve-selection.js";
-import { gatewayTurnCost } from "./gateway-billed-cost.js"; import { ownCallPrice, ownPriceTargets } from "./own-model-price.js";
+import { gatewayTurnCost } from "./gateway-billed-cost.js"; import { addedProviderPrice, ownCallPrice, ownPriceTargets } from "./own-model-price.js";
 import type { ChatRequestLedgerRow } from "./request-ledger.js";
 
 /** Why a turn on a subscription login (ChatGPT account, Claude subscription) has no USD figure. */
@@ -270,7 +270,7 @@ export function chatRouteListPriced(providerId: string, route?: ModelProvider["r
  *   OAuth credential) is unpriced with {@link CHAT_PLAN_BILLED_REASON}, even for a model the list prices;
  * - the gateway route (`gateway`) costs what the gateway billed for the run's calls, else is unpriced with
  *   {@link CHAT_GATEWAY_NO_COST_REASON} (`gateway-billed-cost.ts`); never a list price by name;
- * - any other route is priced at its vendor's list price ({@link chatTurnPrice}), each call at the rate of its own
+ * - any other route is priced at its vendor's list price ({@link chatTurnPrice}; a provider the person added: at their own price, when there is one), each call at the rate of its own
  *   service tier and prompt length ({@link callPrice}); without a list price it costs what the vendor says it charged, when it says
  *   so for each call, else it is priced at the person's own price, else unpriced with {@link chatNoListPriceReason}.
  *
@@ -301,7 +301,7 @@ export function priceChatTurn(input: {
   if (LOCAL_ROUTE.test(input.route?.providerId ?? input.providerId)) {
     return { unpricedReason: "local usage · unpriced" };
   }
-  const listed = chatTurnPrice(input.providerId, input.model, input.route?.providerId); const charged = listed === undefined ? chargedCost(input.usage) : undefined;
+  const listed = addedProviderPrice(input.providerId, input.route) ?? chatTurnPrice(input.providerId, input.model, input.route?.providerId); const charged = listed === undefined ? chargedCost(input.usage) : undefined;
   if (charged !== undefined) return charged;
   const price = listed ?? ownCallPrice(input.providerId, input.route)?.price;
   if (price === undefined) return { unpricedReason: chatNoListPriceReason(input) };
@@ -942,10 +942,10 @@ export function formatSessionUsd(usd: number): string {
 type PricedRoute = ModelProvider["route"];
 /**
  * The price a message typed now is previewed at: the list price of the active provider's route ({@link chatModelPrice}),
- * else the person's own, else the reason there is none.
+ * else the person's own (first at a provider they added), else the reason there is none.
  */
 export function chatPreviewPrice(providerId: string, route: PricedRoute): { readonly price?: OmegaModelPrice; readonly reason?: string } {
-  const price = chatModelPrice(providerId, route?.providerId) ?? ownCallPrice(providerId, route)?.price;
+  const price = addedProviderPrice(providerId, route) ?? chatModelPrice(providerId, route?.providerId) ?? ownCallPrice(providerId, route)?.price;
   return price !== undefined ? { price } : { reason: chatNoListPriceReason({ providerId, route }) };
 }
 /** Why a per-token route has no USD figure. It names the model, and the person's own `models.json` as the way to give a price. */
