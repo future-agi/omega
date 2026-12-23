@@ -65,7 +65,7 @@ export class BundleError extends Error {
   }
 }
 
-const EXCLUDED_DIRECTORIES: Readonly<Record<string, BundleExclusionReason>> = {
+export const EXCLUDED_DIRECTORIES: Readonly<Record<string, BundleExclusionReason>> = {
   ".omega": "local-state",
   ".omega-artifacts": "local-state",
   node_modules: "dependencies",
@@ -86,39 +86,39 @@ const EXCLUDED_DIRECTORIES: Readonly<Record<string, BundleExclusionReason>> = {
   ".kube": "secret"
 };
 
+/** File names never bundled: an operating system's by exact name, the ones that commonly hold secrets in any letter case. */
+export const EXCLUDED_FILES: Readonly<Record<"os" | "kept" | "names" | "startsWith", readonly string[]>> & { readonly patterns: readonly RegExp[] } = {
+  os: [".DS_Store", "Thumbs.db"],
+  kept: [".env.example"],
+  names: [
+    ".env", ".envrc", ".dev.vars",
+    ".npmrc", ".netrc", ".pypirc", ".htpasswd",
+    "id_rsa", "id_dsa", "id_ecdsa", "id_ed25519",
+    "credentials.json", "token.json", "secrets.json", "secrets.yaml", "secrets.yml",
+    "kubeconfig", "kubeconfig.yaml", "kubeconfig.yml"
+  ],
+  startsWith: [".env.", ".dev.vars."],
+  patterns: [
+    /^credentials[^/]*\.json$/i,
+    /(?:^|[-_.])service[-_]?account(?:[-_.][^/]*)?\.json$/i,
+    /\.tfstate(?:\.backup)?$/i,
+    /\.tfvars(?:\.json)?$/i,
+    /\.(?:pem|key|p12|pfx|jks|keystore)$/i
+  ]
+};
+
 /** Why a file is never bundled, or undefined when it is. */
 export function fileExclusion(name: string): BundleExclusionReason | undefined {
-  if (name === ".DS_Store" || name === "Thumbs.db") return "os";
+  if (EXCLUDED_FILES.os.includes(name)) return "os";
   const lower = name.toLowerCase();
-  if ((lower === ".env" || lower === ".envrc" || lower.startsWith(".env.")) && lower !== ".env.example") return "secret";
-  if (lower === ".dev.vars" || lower.startsWith(".dev.vars.")) return "secret";
-  if (/^credentials[^/]*\.json$/i.test(name)) return "secret";
-  if ([
-    ".npmrc",
-    ".netrc",
-    ".pypirc",
-    ".htpasswd",
-    "id_rsa",
-    "id_dsa",
-    "id_ecdsa",
-    "id_ed25519",
-    "credentials.json",
-    "token.json",
-    "secrets.json",
-    "secrets.yaml",
-    "secrets.yml",
-    "kubeconfig",
-    "kubeconfig.yaml",
-    "kubeconfig.yml"
-  ].includes(lower)) return "secret";
-  if (/\.json$/i.test(name) && /(?:^|[-_.])service[-_]?account(?:[-_.]|$)/i.test(name.slice(0, -5))) return "secret";
-  if (/\.tfstate(?:\.backup)?$/i.test(name) || /\.tfvars(?:\.json)?$/i.test(name)) return "secret";
-  if (/\.(pem|key|p12|pfx|jks|keystore)$/i.test(name)) return "secret";
-  return undefined;
+  if (EXCLUDED_FILES.kept.includes(lower)) return undefined;
+  return EXCLUDED_FILES.names.includes(lower) || EXCLUDED_FILES.startsWith.some((start) => lower.startsWith(start)) ||
+    EXCLUDED_FILES.patterns.some((pattern) => pattern.test(name))
+    ? "secret" : undefined;
 }
 
 /** High-confidence literal secret shapes refused in bundled text files so real deploys match `--dry-run` safety. */
-const BUNDLE_CONTENT_SECRET_RULES: readonly (readonly [RegExp, string])[] = [
+export const BUNDLE_CONTENT_SECRET_RULES: readonly (readonly [RegExp, string])[] = [
   [/-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----/, "an embedded private key"],
   [/\bsk-(?:ant-|proj-|live-|test-)[A-Za-z0-9_-]{16,}/, "an API key"],
   [/\b(?:sk|rk)_live_[A-Za-z0-9]{16,}/, "a live API key"],
