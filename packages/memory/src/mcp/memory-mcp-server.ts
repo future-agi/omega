@@ -16,9 +16,12 @@
  * Works seamlessly over in-process JSON-RPC dispatch (`handleRequest`) OR HTTP (`createHttpHandler`).
  */
 
+import { randomUUID } from "node:crypto";
 import http from "node:http";
 import { DEFAULT_RECALL_RETRIEVAL } from "../default-recall-retrieval.js";
 import { scanPoison } from "../guards/poison-heuristics.js";
+import { RECORD_LINK_FIELDS, onlyDigitShapes } from "../guards/record-id-fields.js";
+import { scanSecretsAndPii } from "../guards/secret-scan.js";
 import {
   ActionEpisodeLedger,
   redactLivingText,
@@ -306,10 +309,38 @@ export const OMEGA_MCP_TOOLS: readonly McpToolDescriptor[] = [
   }
 ];
 
-function toolSuccess(payload: unknown): { readonly content: readonly [{ readonly type: "text"; readonly text: string }]; readonly isError: false } {
-  // Final defense-in-depth screen: never leak raw secrets in MCP responses
-  const rawJson = JSON.stringify(payload, null, 2);
-  const screened = redactLivingText(rawJson).text;
+/** The parts of an answer that are built here and hold ids of the store. An `id` in any other part is somebody's data. */
+const ANSWER_PARTS_WITH_IDS: ReadonlySet<string> = new Set(["results", "playbook", "profile", "page", "timeline", "issues", "remediated"]);
+
+/** An id field's value, with each id that is only taken for a card or phone number replaced by a stand-in kept in `held`. */
+function holdDigitIds(value: unknown, held: Map<string, string>): unknown {
+  if (Array.isArray(value)) return value.map((entry) => holdDigitIds(entry, held));
+  if (typeof value !== "string" || !onlyDigitShapes(scanSecretsAndPii(value))) return value;
+  const standIn = `mem_${randomUUID()}`;
+  held.set(standIn, value);
+  return standIn;
+}
+
+/** A copy of an answer whose id fields went through {@link holdDigitIds}. */
+function holdAnswerIds(part: unknown, held: Map<string, string>): unknown {
+  if (Array.isArray(part)) return part.map((entry) => holdAnswerIds(entry, held));
+  if (part === null || typeof part !== "object") return part;
+  return Object.fromEntries(Object.entries(part).map(([name, value]) => [
+    name,
+    name === "id" || name === "fingerprint" || RECORD_LINK_FIELDS.has(name)
+      ? holdDigitIds(value, held)
+      : ANSWER_PARTS_WITH_IDS.has(name) ? holdAnswerIds(value, held) : value
+  ]));
+}
+
+/** `storeIds` is false for an answer whose id is only the caller's own word, not the id of a record. */
+function toolSuccess(payload: unknown, storeIds = true): { readonly content: readonly [{ readonly type: "text"; readonly text: string }]; readonly isError: false } {
+  // Final defense-in-depth screen: never leak raw secrets in MCP responses. The ids of records come back as they are,
+  // so the caller can get, change and forget a record by the id it was shown.
+  const held = new Map<string, string>();
+  const rawJson = JSON.stringify(storeIds ? holdAnswerIds(payload, held) : payload, null, 2);
+  let screened = redactLivingText(rawJson).text;
+  for (const [standIn, id] of held) screened = screened.replaceAll(standIn, () => JSON.stringify(id).slice(1, -1));
   return {
     content: [{ type: "text", text: screened }],
     isError: false
@@ -826,7 +857,7 @@ export class OmegaMemoryMcpServer {
             erased: false,
             cryptographicErasure: true,
             reason: "Record not found within caller's tenant boundary."
-          });
+          }, false);
         }
         const erased = await this.store.delete(recordId, {
           identity: resolved.identity,
