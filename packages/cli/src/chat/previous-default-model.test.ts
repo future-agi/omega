@@ -1,7 +1,14 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { modelContextWindow, type ModelProvider, type ModelStreamEvent } from "@omega/core";
+import {
+  agent,
+  createOmega,
+  InMemoryTraceSink,
+  modelContextWindow,
+  type ModelProvider,
+  type ModelStreamEvent,
+} from "@omega/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { wrapCliModelRetry } from "../backend-provider.js";
 import { CONNECT_VENDORS } from "../connect/backend.js";
@@ -360,6 +367,32 @@ describe("a default model that the provider refuses for this account", () => {
     const named = await connect("openai", RETENTION, { model: "gpt-6.2-sol", refused: [] });
     expect(named.limits?.inputTokens).toBeUndefined(); // as in 1.9.0
   });
+
+  it.each([[[]], [undefined]])(
+    "the trace tells what the default does not take (refused: %j)",
+    async (refused) => {
+      const inner = await connect("anthropic", RETENTION, refused !== undefined ? { refused } : {});
+      const provider = wrapCliModelRetry(inner, {});
+      const trace = new InMemoryTraceSink();
+      const spec = agent({
+        id: "a",
+        name: "A",
+        instructions: "Answer.",
+        model: provider.id,
+        temperature: 0.2,
+      });
+      const omega = createOmega({ streaming: "off", trace, providers: [provider], agents: [spec] });
+      for (const input of ["one", "two"]) await omega.runtime.run(omega.getAgent("a"), { input });
+      const requested = trace.events.filter((event) => event.kind === "model.requested");
+      expect(requested).toHaveLength(2);
+      for (const event of requested)
+        expect(event.data.appliedDefaults).toMatchObject({
+          provider: "anthropic",
+          notSent: ["temperature"],
+        });
+      expect(sent.some((body) => "temperature" in body)).toBe(false);
+    },
+  );
 
   it("the request and the budget are those of the model that answers", async () => {
     const [, , refusal] = REFUSALS[2]!;
