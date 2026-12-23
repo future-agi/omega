@@ -288,7 +288,9 @@ export function withStandingContext(messages: readonly Message[], standing: read
  * A conversation with standing context as Chat Completions servers take it. Some refuse a system message behind an
  * answer (Mistral), some every one but the first message, and some two user messages in a row. So each system message
  * behind the standing context goes into a user message, marked as a reminder like a kept turn hint, and user messages
- * in a row become one. A conversation without standing context is serialized as it came.
+ * in a row become one. Only a message with parts, such as an image, stays apart from the standing context: joined, it
+ * would turn that text into a part, and the request would no longer start with the bytes of the next one. A
+ * conversation without standing context is serialized as it came.
  */
 export function serializeWithStandingContext(
   messages: readonly Message[],
@@ -304,7 +306,8 @@ export function serializeWithStandingContext(
   const out: JsonValue[] = [];
   for (const message of serialize(reminders)) {
     const last = out.at(-1);
-    if (!wireObject(message) || !wireObject(last) || message.role !== "user" || last.role !== "user") out.push(message);
+    const apart = out.length === at + 1 && wireObject(message) && typeof message.content !== "string";
+    if (apart || !wireObject(message) || !wireObject(last) || message.role !== "user" || last.role !== "user") out.push(message);
     else out[out.length - 1] = { ...last, content: joinedContent(last.content, message.content) };
   }
   return out;

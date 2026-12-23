@@ -18,7 +18,7 @@ import { snapshotModelRequestOptions } from "./model-request-option-snapshot.js"
 import { readResponsesTruncation } from "./model-request-truncation.js";
 import { carryAppliedDefaultsReader, modelServerEndpoints, parseGenAiServerEndpoint, providerAppliedDefaultsReaders } from "./trace-context/active-embedding-recorder.js";
 import type { ProviderAppliedDefaultsReader } from "./trace-context/embedding-telemetry-fields.js";
-import { OMEGA_STABLE_CACHE_BREAKPOINT_KEY, chatCompletionsPromptCacheKeyField, promptCacheKeyField, promptCacheBreakpoints, promptCacheDiagnosticMask, promptCacheHttpError, serializeWithStandingContext, withOpenRouterCacheBreakpoints, geminiBodyWritesCache, hardBudgetCacheWriteChecks } from "./prompt-cache.js";
+import { OMEGA_STABLE_CACHE_BREAKPOINT_KEY, chatCompletionsPromptCacheKeyField, promptCacheKeyField, promptCacheBreakpoints, promptCacheDiagnosticMask, promptCacheHttpError, isStandingContextMessage, serializeWithStandingContext, withOpenRouterCacheBreakpoints, geminiBodyWritesCache, hardBudgetCacheWriteChecks } from "./prompt-cache.js";
 import { THINKING_ONLY_METADATA } from "./thinking-only-reask.js";
 import { declareRequestServiceTier, maskRequestWithReasoning, readRequestReasoning, readRequestSpeed } from "./model-request-reasoning.js";
 import { OMEGA_MODEL_PROVIDER_PHYSICAL_MAP, OMEGA_MODEL_PROVIDER_SERVER_TOOL_ROUTE, OMEGA_MODEL_PROVIDER_SPEND_BINDING } from "./types.js";
@@ -8201,6 +8201,7 @@ function messagesToChatCompletionsMessages(
     pendingImages = [];
   };
 
+  let standingAt = -1;
   for (let index = 0; index < messages.length; index += 1) {
     const message = messages[index]!;
     if (bridgeToolResultImages && message.role !== "tool") flushImages();
@@ -8215,7 +8216,9 @@ function messagesToChatCompletionsMessages(
       appendChatCompletionsInlineReminder(serialized, hints, maskOrigin);
       continue;
     }
-    if (!inPlace || !askAgainInToolResult(serialized, message, maskOrigin)) pushChatCompletionsMessage(serialized, inPlace, messageToChatCompletionsMessage(
+    // A question with parts, such as an image, keeps a message of its own behind the pinned files (serializeWithStandingContext).
+    const joins = inPlace && !(Array.isArray(message.content) && standingAt === serialized.length - 1);
+    if (!inPlace || !askAgainInToolResult(serialized, message, maskOrigin)) pushChatCompletionsMessage(serialized, joins, messageToChatCompletionsMessage(
       message,
       toolNameForward,
       nativeAudio,
@@ -8227,6 +8230,7 @@ function messagesToChatCompletionsMessages(
       replayReasoningDetails && index >= replayCutoff,
       reasoningOrigin, inPlace
     ));
+    if (isStandingContextMessage(message)) standingAt = serialized.length - 1;
     if (bridgeToolResultImages && message.role === "tool" && Array.isArray(message.content)) {
       message.content.forEach((part, partIndex, parts) => {
         if (part.type !== "image") return;

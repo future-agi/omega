@@ -256,36 +256,58 @@ describe("standing context over Chat Completions", () => {
       "user",
       "assistant",
       "tool",
-      "user",
     ]);
     expect(wire[1]!.content).toBe(`${PIN}\n\n${reminder("Goal: ship")}\n\nOne?`);
     expect(wire[3]!.content).toBe(`${reminder(String(turnContext.content))}\n\nTwo?`);
-    expect(wire[5]!.content).toBe("part 1");
-    expect(wire[6]!.content).toBe(reminder("Budget is low"));
+    expect(wire[5]!.content).toBe(`part 1\n\n${reminder("Budget is low")}`);
   });
 
-  it("keeps an image of the question, and masks a key in what it moves", async () => {
-    const key = "known-secret-value-0123456789";
-    const remove = registerKnownSecretValuesSource(() => [key]);
-    try {
-      const wire = await onTheWire([
-        system,
-        pin,
-        { ...turnContext, content: `Token ${key}` },
-        {
-          role: "user",
-          content: [
-            { type: "text", text: "What is this?" },
-            { type: "image", mimeType: "image/png", data: "AA==" },
-          ],
-        },
-      ]);
-      expect(wire).toHaveLength(2);
-      expect(wire[1]!.content).toEqual([
-        { type: "text", text: `${PIN}\n\n${reminder("Token [redacted]")}` },
+  it("keeps the images of a question, which never change how the files are sent", async () => {
+    const image: Message = {
+      role: "user",
+      content: [
         { type: "text", text: "What is this?" },
-        { type: "image_url", image_url: { url: "data:image/png;base64,AA==" } },
-      ]);
+        { type: "image", mimeType: "image/png", data: "AA==" },
+      ],
+    };
+    const parts = [
+      { type: "text", text: "What is this?" },
+      { type: "image_url", image_url: { url: "data:image/png;base64,AA==" } },
+    ];
+    const about = reminder(String(turnContext.content));
+    // The first question has the image; the next request holds it as text.
+    const first = await onTheWire([system, pin, turnContext, image]);
+    const text: Message = { role: "user", content: "What is this?" };
+    const second = await onTheWire([
+      system,
+      pin,
+      text,
+      { role: "assistant", content: "A cat." },
+      turnContext,
+      image,
+    ]);
+    expect(first.slice(1)).toEqual([
+      { role: "user", content: `${PIN}\n\n${about}` },
+      { role: "user", content: parts },
+    ]);
+    const upToPinEnd = (wire: unknown) =>
+      JSON.stringify(wire).split("line 299 of the pinned file")[0];
+    expect(upToPinEnd(second)).toBe(upToPinEnd(first));
+    expect(second).toHaveLength(4);
+    expect(second[3]!.content).toEqual([{ type: "text", text: about }, ...parts]);
+  });
+
+  it("masks a key in what it moves, and withholds it when the known keys cannot be read", async () => {
+    const key = "known-secret-value-0123456789";
+    const turns = [system, pin, { ...turnContext, content: `Token ${key}` }, conversation(1)[0]!];
+    let remove = registerKnownSecretValuesSource(() => [key]);
+    try {
+      expect((await onTheWire(turns))[1]!.content).toContain(reminder("Token [redacted]"));
+      remove();
+      remove = registerKnownSecretValuesSource(() => ({ values: [], complete: false }));
+      const withheld = String((await onTheWire(turns))[1]!.content);
+      expect(withheld).not.toContain("Token");
+      expect(withheld).toContain("turn 0: ");
     } finally {
       remove();
       resetKnownSecretValuesSourcesForTests();
