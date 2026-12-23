@@ -178,7 +178,7 @@ export function oneShotFailureContext(
  */
 function accountSignInCommand(args: readonly string[], backend: string | undefined, env: NodeJS.ProcessEnv): string | undefined {
   const entry = chatProviderCatalogEntryForBackend(backend);
-  if (entry?.credential !== "omega-connect") return undefined;
+  if (entry?.credential !== "omega-connect" || entry.vendor === undefined) return undefined;
   const model = valueAfter(args, "--model")?.trim().toLowerCase() ?? "";
   if (entry.vendor === "openai" && ["openai/", "gpt/", "codex/"].some((prefix) => model.startsWith(prefix) && !model.startsWith("codex/", prefix.length))) {
     return undefined;
