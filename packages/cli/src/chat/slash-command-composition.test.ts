@@ -35,6 +35,7 @@ import {
 import { allSlashCommandEntries, resolveTuiSlash, TUI_NATIVE_COMMANDS, tuiNativeHelpCommands, unlistedSlashTokens } from "./tui/slash.js";
 import { resolveSlashMenuEnter } from "./tui/slash-menu-enter.js";
 import { computeSlashMenus } from "./tui/slash-menu-state.js";
+import { SLASH_NAMES_AFTER_1_9_0, SLASH_NAMES_THAT_RAN_ANOTHER } from "./tui/slash-newer-commands.js";
 import { restoreTranscript } from "./session-controls.js";
 import { liveChatSessionRef } from "./session-switch.js";
 import type { ChatWorkflowRouteOverride } from "./workflow-route-override.js";
@@ -133,10 +134,16 @@ describe("the composer and the command registry agree", () => {
       const picked = menus.menuMatches[0];
       if (picked === undefined) continue;
       const enter = resolveSlashMenuEnter({ typed: name, picked, fromEnter: true, navigated: false, knownTokens: known });
+      // A new name that used to run another command is filled in first; the next Enter runs it.
+      if (SLASH_NAMES_THAT_RAN_ANOTHER.has(name) && enter.kind === "complete" && enter.name === name) continue;
       if (enter.kind !== "run" || enter.text.toLowerCase() !== name) wrong.push(`${name}: ${enter.kind} ${enter.kind === "run" ? enter.text : enter.name}`);
     }
     expect(wrong, "add the name to NAMES_OUTSIDE_THE_CATALOG in tui/slash.ts").toEqual([]);
     expect(answered.size).toBeGreaterThan(300);
+    const recorded = JSON.parse(readFileSync(new URL("./tui/__fixtures__/slash-short-forms-1.9.0.json", import.meta.url), "utf8")) as { names: string };
+    const before = new Set(recorded.names.split(" "));
+    const newer = [...answered].map((name) => name.split(" ")[0] ?? name).filter((name) => name.startsWith("/") && !before.has(name));
+    expect([...new Set(newer)].sort(), "add a new name to SLASH_NAMES_AFTER_1_9_0").toEqual([...SLASH_NAMES_AFTER_1_9_0].sort());
   });
 });
 

@@ -16,6 +16,8 @@
  *    discard work or stop a turn are the exception: from a partial query Enter only fills their name.
  */
 
+import { SLASH_NAMES_THAT_RAN_ANOTHER } from "./slash-newer-commands.js";
+
 /** The menu row Enter landed on (structural — avoids importing the TUI's command info type). */
 export interface SlashMenuCandidate {
   readonly name: string;
@@ -78,6 +80,7 @@ export const SLASH_ENTER_GUARDED: ReadonlySet<string> = new Set([
  *
  *  - Tab and 1-9 put the highlighted command in the composer and wait (they never run anything);
  *  - Enter on a command typed in full runs it — the name, one of its aliases, or (F15) any known token;
+ *    a new name that used to run another command ({@link SLASH_NAMES_THAT_RAN_ANOTHER}) is filled in first;
  *  - Enter on a row the user reached — by typing a prefix of it, by its letters (`/mdl` → `/model`), or
  *    by moving the highlight — runs THAT row, which the hint line names (`⏎ run /model`). It fills the
  *    name instead when the command needs an argument first, and, from a partial query only, when the
@@ -92,6 +95,9 @@ export function resolveSlashMenuEnter(input: SlashMenuEnterInput): SlashMenuEnte
   const typed = input.typed.trim();
   const complete: SlashMenuEnterOutcome = { kind: "complete", name: input.picked.name };
   if (!input.fromEnter || typed.length === 0) {
+    return complete;
+  }
+  if (!input.navigated && equalsCommand(typed, input.picked.name) && SLASH_NAMES_THAT_RAN_ANOTHER.has(typed.toLowerCase())) {
     return complete;
   }
   if (equalsCommand(typed, input.picked.name)) {
