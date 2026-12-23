@@ -632,10 +632,107 @@ const DISPLAY_TAB = /\t/gu;
 const DISPLAY_NEWLINE = /\n/gu;
 /** CRLF or a lone CR: a newline where the output keeps newlines. */
 const DISPLAY_CARRIAGE_RETURN = /\r\n?/gu;
-/** A whole ANSI escape sequence (CSI such as SGR, OSC, DCS/SOS/PM/APC strings, their C1 introducers, two-character escapes; an unterminated string to the end): deleted whole, so neither its body shows nor a value it interleaves stays split. */
-const DISPLAY_ANSI_SEQUENCE = /(?:\u001b\[|\u009b)[0-?]*[ -/]*[@-~]|(?:\u001b[\]PX^_]|[\u0090\u0098\u009d-\u009f])[^\u0007\u001b\u009c]*(?:\u0007|\u009c|\u001b\\|$)|\u001b[@-Z\\-_]/gu;
 /** A CSI left unfinished at the very end (a read cap cut inside it): kept only for a caller whose read was capped (keepPartialEscape: token-error-body.ts's cut-tail drop), deleted otherwise; it holds no letters. */
 const DISPLAY_TRAILING_PARTIAL_CSI = /\u001b(?:\[[0-?]*[ -/]*)?$/u;
+
+/** `text` without its whole ANSI escape sequences (CSI such as SGR, OSC, DCS/SOS/PM/APC strings, their C1 introducers, two-character escapes; an unterminated string to the end): each is deleted whole, so neither its body shows nor a value it interleaves stays split. */
+function stripAnsiSequences(text: string): string {
+  const isStringIntroducer = (code: number): number => {
+    if (code === 0x90 || code === 0x98 || (code >= 0x9d && code <= 0x9f)) return 1;
+    return code === 0x1b && [0x5d, 0x50, 0x58, 0x5e, 0x5f].includes(text.charCodeAt(index + 1)) ? 2 : 0;
+  };
+  const isCsiParameter = (code: number): boolean => code >= 0x30 && code <= 0x3f;
+  const isCsiIntermediate = (code: number): boolean => code >= 0x20 && code <= 0x2f;
+  const isCsiFinal = (code: number): boolean => code >= 0x40 && code <= 0x7e;
+  const isEscapeFinal = (code: number): boolean => (code >= 0x40 && code <= 0x5a) || (code >= 0x5c && code <= 0x5f);
+  const isC1StringIntroducer = (code: number): boolean => code === 0x90 || code === 0x98 || (code >= 0x9d && code <= 0x9f);
+  const isStringEnd = (code: number): boolean => code === 0x07 || code === 0x9c;
+  let output = "";
+  let kept = 0;
+  let index = 0;
+  let failedUntil = -1;
+  const removeThrough = (end: number): void => {
+    output += text.slice(kept, index);
+    kept = end;
+    index = end;
+  };
+  while (index < text.length) {
+    // Inside a string without an end only a one-character CSI can still start a sequence.
+    if (index < failedUntil && text.charCodeAt(index) !== 0x9b) {
+      index += 1;
+      continue;
+    }
+    if (index >= failedUntil) failedUntil = -1;
+    const code = text.charCodeAt(index);
+    if (code === 0x1b) {
+      const next = text.charCodeAt(index + 1);
+      if (next === 0x5b) {
+        let cursor = index + 2;
+        while (isCsiParameter(text.charCodeAt(cursor))) cursor += 1;
+        while (isCsiIntermediate(text.charCodeAt(cursor))) cursor += 1;
+        if (isCsiFinal(text.charCodeAt(cursor))) removeThrough(cursor + 1);
+        else index += 1;
+        continue;
+      }
+      const stringLength = isStringIntroducer(code);
+      if (stringLength > 0) {
+        let cursor = index + stringLength;
+        let invalid = false;
+        for (; cursor < text.length; cursor += 1) {
+          const bodyCode = text.charCodeAt(cursor);
+          if (isStringEnd(bodyCode)) {
+            cursor += 1;
+            break;
+          }
+          if (bodyCode === 0x1b) {
+            if (text.charCodeAt(cursor + 1) === 0x5c) cursor += 2;
+            else invalid = true;
+            break;
+          }
+        }
+        if (invalid) failedUntil = cursor;
+        removeThrough(invalid ? index + stringLength : cursor);
+        continue;
+      }
+      if (isEscapeFinal(next)) removeThrough(index + 2);
+      else index += 1;
+      continue;
+    }
+    if (code === 0x9b) {
+      let cursor = index + 1;
+      while (isCsiParameter(text.charCodeAt(cursor))) cursor += 1;
+      while (isCsiIntermediate(text.charCodeAt(cursor))) cursor += 1;
+      if (isCsiFinal(text.charCodeAt(cursor))) removeThrough(cursor + 1);
+      else index += 1;
+      continue;
+    }
+    if (isC1StringIntroducer(code)) {
+      let cursor = index + 1;
+      let invalid = false;
+      for (; cursor < text.length; cursor += 1) {
+        const bodyCode = text.charCodeAt(cursor);
+        if (isStringEnd(bodyCode)) {
+          cursor += 1;
+          break;
+        }
+        if (bodyCode === 0x1b) {
+          if (text.charCodeAt(cursor + 1) === 0x5c) cursor += 2;
+          else invalid = true;
+          break;
+        }
+      }
+      if (invalid) {
+        failedUntil = cursor;
+        index += 1;
+        continue;
+      }
+      removeThrough(cursor);
+      continue;
+    }
+    index += 1;
+  }
+  return kept === 0 ? text : output + text.slice(kept);
+}
 
 /** What {@link normalisedForDisplay} keeps: tab and newline are deleted unless the output keeps them. */
 export interface DisplayNormalisation {
@@ -654,7 +751,7 @@ export interface DisplayNormalisation {
 export function normalisedForDisplay(text: string, keep: DisplayNormalisation = {}): string {
   if (isPrintableAsciiOnly(text)) return text;
   const newline = keep.keepNewline === true;
-  let out = regExpReplace(regExpReplace(text, DISPLAY_CARRIAGE_RETURN, newline ? "\n" : ""), DISPLAY_ANSI_SEQUENCE, "");
+  let out = stripAnsiSequences(regExpReplace(text, DISPLAY_CARRIAGE_RETURN, newline ? "\n" : ""));
   const partial = keep.keepPartialEscape === true ? (DISPLAY_TRAILING_PARTIAL_CSI.exec(out)?.[0] ?? "") : ""; // deleted with the rest unless the caller drops it itself (r6)
   out = `${regExpReplace(regExpReplace(out, DISPLAY_TRAILING_PARTIAL_CSI, ""), DISPLAY_INVISIBLE_CHARACTERS, "")}${partial}`;
   if (keep.keepTab !== true) out = regExpReplace(out, DISPLAY_TAB, "");

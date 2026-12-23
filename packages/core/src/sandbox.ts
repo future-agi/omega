@@ -7315,33 +7315,39 @@ function containsForbiddenCommandToken(haystack: string, token: string): boolean
   if (token === "") {
     return false;
   }
-  let offset = haystack.indexOf(token);
-  while (offset !== -1) {
-    if (!isAllowedForbiddenCommandTokenOccurrence(haystack, token, offset)) {
+  if (token !== ".git") {
+    return haystack.includes(token);
+  }
+  // Each word that holds `.git` is judged once: the search goes on after its end.
+  let read = 0;
+  for (let offset = haystack.indexOf(token); offset !== -1; offset = haystack.indexOf(token, read)) {
+    let start = offset;
+    while (start > read && !isShellWordDelimiter(haystack[start - 1])) {
+      start -= 1;
+    }
+    let end = offset;
+    while (end < haystack.length && !isShellWordDelimiter(haystack[end])) {
+      end += 1;
+    }
+    if (!isRemoteGitRepositoryUrl(trimShellQuotes(haystack.slice(start, end)))) {
       return true;
     }
-    offset = haystack.indexOf(token, offset + token.length);
+    read = end;
   }
   return false;
 }
 
-function isAllowedForbiddenCommandTokenOccurrence(haystack: string, token: string, offset: number): boolean {
-  if (token !== ".git") {
-    return false;
+/** `value` without the quote characters at its start and end. */
+function trimShellQuotes(value: string): string {
+  let start = 0;
+  while (value[start] === '"' || value[start] === "'") {
+    start += 1;
   }
-  return isRemoteGitRepositoryUrl(commandWordAt(haystack, offset));
-}
-
-function commandWordAt(line: string, offset: number): string {
-  let start = offset;
-  while (start > 0 && !isShellWordDelimiter(line[start - 1])) {
-    start -= 1;
+  let end = value.length;
+  while (end > start && (value[end - 1] === '"' || value[end - 1] === "'")) {
+    end -= 1;
   }
-  let end = offset;
-  while (end < line.length && !isShellWordDelimiter(line[end])) {
-    end += 1;
-  }
-  return line.slice(start, end).replace(/^["']+|["']+$/g, "");
+  return value.slice(start, end);
 }
 
 function isShellWordDelimiter(character: string | undefined): boolean {
@@ -7425,12 +7431,12 @@ function onlyCopiesText(token: ShellToken): boolean {
 }
 
 function normalizeCommandPathToken(rawToken: string): string | undefined {
-  const trimmed = rawToken.trim().replace(/^["']+|["']+$/g, "");
+  const trimmed = trimShellQuotes(rawToken.trim());
   if (!trimmed) {
     return undefined;
   }
   const assignmentIndex = trimmed.indexOf("=");
-  const token = assignmentIndex > 0 ? trimmed.slice(assignmentIndex + 1).replace(/^["']+|["']+$/g, "") : trimmed;
+  const token = assignmentIndex > 0 ? trimShellQuotes(trimmed.slice(assignmentIndex + 1)) : trimmed;
   if (!token || token === "." || token === "..") {
     return undefined;
   }
