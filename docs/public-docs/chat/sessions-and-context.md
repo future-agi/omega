@@ -128,9 +128,9 @@ Saved sessions stay until you remove them: by default, a launch removes none. Th
 | `/delete --all confirm` | Every session of the project with its prompts and turn records, your memories of the project (its workspace facts, your user facts, the turns of your chats), the original files `/ingest` saved, and copies of remembered facts in the shared brain (`~/.omega/brain`) | Sessions open in another running chat; organisation and agent facts; facts of another user; in a chat with `--user`, memories without an owner |
 | `/sessions prune` | Sessions older than 90 days, then the oldest beyond 100 sessions and beyond 50 MiB in total; `--dry-run` shows them first | The current, titled (`/title`) and pinned sessions, and those open in another running chat; sessions without a message do not count |
 
-The receipt is made from what is on disk after the delete. It names what stays, such as saved plans, recorded runs, and turn records that can be another session's. While something is left, `/delete --all confirm --json` answers `ok: false`. `/delete --all confirm` erases the memories first, in one write per memory file; if it stops in between, run it again. If it cannot read the sessions or the memory, it deletes nothing. Entries an earlier Omega saved in the input history name no session: the receipt counts those that may be from what was deleted. If the input history cannot be changed, the receipt says so, and `omega sessions rm` exits 1.
+The receipt names what is still on disk, such as saved plans, recorded runs, and turn records that can be another session's; `/delete --all confirm --json` then answers `ok: false`. `/delete --all confirm` erases the memories first; if it stops in between, run it again. If it cannot read the sessions or the memory, it deletes nothing. Entries an earlier Omega saved in the input history name no session: the receipt counts those that may be from what was deleted. If the input history cannot be changed, the receipt says so, and `omega sessions rm` exits 1.
 
-When the folder's name looks like a key, the store masks it and keeps a hash of it to find the folder's sessions. Sessions an earlier Omega saved there have no hash: you can still open them, and `/delete --all confirm` keeps them and counts them.
+The store saves a folder or session name that looks like a key as a hash. Sessions an earlier Omega saved in such a folder have no hash: you can open them, and `/delete --all confirm` keeps and counts them.
 
 If the saved record of a running chat is removed anyway, the chat saves itself again after its next turn, and says so.
 
@@ -138,7 +138,7 @@ To change a pruning limit, set `OMEGA_CHAT_SESSION_MAX_AGE_DAYS`, `OMEGA_CHAT_SE
 
 If the workspace was upgraded from an earlier Omega, an older copy of any record not yet selected for pruning stays in `.omega/chat-sessions.json`.
 
-If you started chat with `--session-store <path>`, the records are beside that file, in the same name with `.v2/records/` in place of `.json` (for `s.json`, `s.v2/records/`), and `<path>` itself holds only the older copy. There is no setting to turn session saving off, and no memory screening on save, in this release. `/sessions` reports a warning when the project's saved-session data is above the configured warning threshold.
+If you started chat with `--session-store <path>`, the records are beside that file, in the same name with `.v2/records/` in place of `.json` (for `s.json`, `s.v2/records/`), and `<path>` itself holds only the older copy. There is no setting to turn session saving off, and no memory screening on save, in this release.
 
 <details><summary>Source</summary>
 
