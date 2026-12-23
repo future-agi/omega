@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { agent, createOmega } from "./index.js";
+import { agent, createOmega, InMemoryTraceSink } from "./index.js";
 import { anthropicRefusesForcedTool, anthropicRefusesSampling } from "./anthropic-model-refusals.js";
 import { AnthropicMessagesProvider } from "./models.js";
 import type { JsonObject, ModelRequest } from "./types.js";
@@ -75,5 +75,33 @@ describe("a forced tool on a model that takes none", () => {
     const omega = createOmega({ streaming: "off", maxTurns: 3, providers: [provider], tools: [LOOK], agents: [spec] } as never);
     const result = await omega.runtime.run(omega.getAgent("a"), { input: "go" }, { initialToolChoice: "required" });
     expect(Object.hasOwn(result.metadata ?? {}, "toolChoiceNotMet")).toBe(unmet);
+  });
+});
+
+/** What the trace says that a run's request left out. */
+async function notSent(provider: AnthropicMessagesProvider, spec: object, settings: object = {}): Promise<unknown> {
+  const trace = new InMemoryTraceSink();
+  const omega = createOmega({ streaming: "off", trace, providers: [provider], agents: [agent({ id: "a", name: "A", instructions: "Answer.", model: "anthropic:c", ...spec })] } as never);
+  await omega.runtime.run(omega.getAgent("a"), { input: "go" }, settings);
+  return (trace.events.find((event) => event.kind === "model.requested")!.data.appliedDefaults as JsonObject | undefined)?.notSent;
+}
+
+describe("sampling settings on a model that takes none", () => {
+  it.each([[{}], [{ thinkingEffort: "medium" }]])("are left out (provider options %j)", async (options) => {
+    const { bodies, provider } = claude("claude-sonnet-5-6", undefined, { topK: 40, ...options });
+    await expect(provider.generate(request({ temperature: 0, topP: 0.5 }))).resolves.toMatchObject({ content: "ok" });
+    await expect(last(provider.stream(request({ temperature: 0, topP: 0.5 })))).resolves.toMatchObject({ content: "ok" });
+    for (const body of bodies) for (const key of ["temperature", "top_p", "top_k"]) expect(body).not.toHaveProperty(key);
+  });
+
+  it("still go to a model that takes them", async () => {
+    const { bodies, provider } = claude("claude-sonnet-4-5", undefined, { topK: 40 });
+    await provider.generate(request({ temperature: 0, topP: 0.5 })).catch(() => {});
+    expect(bodies[0]).toMatchObject({ temperature: 0, top_p: 0.5, top_k: 40 });
+  });
+
+  it("are named in the trace when the caller set them", async () => {
+    expect(await notSent(claude("claude-opus-5-6").provider, { temperature: 0.2 })).toEqual(["temperature"]);
+    expect(await notSent(claude("claude-opus-5-6").provider, {})).toBeUndefined();
   });
 });

@@ -223,7 +223,7 @@ import {
   projectRuntimeCapabilities as resolveProjectRuntimeCapabilities
 } from "./contract-registries.js";
 import { contractProviderDefaults, contractProviderDefaultsJson, formatContractProviderDefaults, keylessBackendProvider, type MissingKeyWarning } from "./contract-provider-defaults.js";
-import { RunRoutePolicyStoreMissingError, resolveRunRoutePolicyStore, routePolicyDisclosures } from "./run-route-policy.js"; import { discloseContextRepairPolicyNotices, refuseLocalWorkerRunFlags, runContextRepairPolicyOptions, runMemoryStoreFromArgs, selectRunContextRepairPolicies } from "./run-context-repair-policies.js";
+import { settingsNotSentLine } from "./settings-not-sent.js"; import { RunRoutePolicyStoreMissingError, resolveRunRoutePolicyStore, routePolicyDisclosures } from "./run-route-policy.js"; import { discloseContextRepairPolicyNotices, refuseLocalWorkerRunFlags, runContextRepairPolicyOptions, runMemoryStoreFromArgs, selectRunContextRepairPolicies } from "./run-context-repair-policies.js";
 import {
   hasWorkflowRunStoreOptOut,
   workflowRunStorePath,
@@ -1626,6 +1626,7 @@ async function runSpec(rawArgs: string[]): Promise<void> {
     return;
   }
   const discloseRoutePolicies = (): void => {
+    const leftOut = settingsNotSentLine(trace.events); if (leftOut !== undefined) process.stderr.write(`${leftOut}\n`);
     discloseContextRepairPolicyNotices(trace.events, repairPolicies); if (routePolicy === undefined) return;
     for (const line of routePolicyDisclosures(trace.events, routePolicy.path)) {
       process.stderr.write(`${line}\n`);

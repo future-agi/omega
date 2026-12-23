@@ -5552,13 +5552,14 @@ export class AnthropicMessagesProvider implements ModelProvider {
       throw new TypeError("stop must be an array of 1 to 4 non-empty strings.");
     }
     assertMcpBetaFilterable(request.agent, this.id, this.betas); // decided from the beta and the deny list, before any request is built or sent
-    if (thinkingOn && this.topK !== undefined) {
+    const noSampling = anthropicRefusesSampling(this.options.model); // the model takes none of the three: they are left out
+    if (thinkingOn && !noSampling && this.topK !== undefined) {
       throw new Error(
         `Model provider ${this.id} cannot send topK ${this.topK} with Anthropic extended thinking: Anthropic does not allow top_k ` +
         `with thinking. Remove topK, or send reasoningEffort: "" to turn thinking off for this request.`
       );
     }
-    if (thinkingOn && typeof topP === "number" && topP < 0.95) {
+    if (thinkingOn && !noSampling && typeof topP === "number" && topP < 0.95) {
       throw new Error(
         `Model provider ${this.id} cannot send top_p ${topP} with Anthropic extended thinking: Anthropic only accepts top_p ` +
         `from 0.95 to 1 with thinking. Use a value in that range, or send reasoningEffort: "" to turn thinking off for this request.`
@@ -5583,9 +5584,9 @@ export class AnthropicMessagesProvider implements ModelProvider {
       ...(container !== undefined ? { container } : {}),
       ...(toolChoice !== undefined ? { tool_choice: toolChoice } : {}),
       // Anthropic forces temperature=1 when thinking is enabled — only pass an explicit temperature when it's OFF.
-      ...(!thinkingOn && request.temperature !== undefined ? { temperature: request.temperature } : {}),
-      ...(topP !== undefined ? { top_p: topP } : {}),
-      ...(this.topK !== undefined ? { top_k: this.topK } : {}),
+      ...(!thinkingOn && !noSampling && request.temperature !== undefined ? { temperature: request.temperature } : {}),
+      ...(topP !== undefined && !noSampling ? { top_p: topP } : {}),
+      ...(this.topK !== undefined && !noSampling ? { top_k: this.topK } : {}),
       ...(stop !== undefined ? { stop_sequences: [...(stop as readonly string[])] } : {}),
       ...(() => {
         const rawKey = promptCacheKeyField(request).prompt_cache_key;
@@ -10654,7 +10655,7 @@ function declareOpenRouterAnthropicCacheDefault(provider: ChatCompletionsCompati
 import { capDefaultModelOutputAllowance } from "./default-output-allowance.js";
 import { ThinkingBinding, anthropicBindsThinking } from "./anthropic-thinking-binding.js";
 import { takeModelResend } from "./model-resend-allowance.js";
-import { anthropicNotSent, anthropicRefusesForcedTool, withUnmetToolChoice } from "./anthropic-model-refusals.js";
+import { anthropicNotSent, anthropicRefusesForcedTool, anthropicRefusesSampling, withUnmetToolChoice } from "./anthropic-model-refusals.js";
 import { ANTHROPIC_SCHEMA_FAILURE, anthropicSchemaFailure, ranAtAnthropic, withDiscardedReply } from "./anthropic-schema-failure.js";
 
 /** Local model servers refuse a tool whose schema has no `properties` object ("properties must be an object"), which a tool without arguments may leave out. */
