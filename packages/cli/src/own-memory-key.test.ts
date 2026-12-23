@@ -27,6 +27,7 @@ import { createTrajectDbBridge } from "./chat/trajectdb-bridge.js";
 import { main } from "./cli-main.js";
 import { firstStartPath, noteFirstStart } from "./first-start.js";
 import { MemoryFileHeldError } from "./memory-file-problem.js";
+import { sealedKeyId } from "./own-memory-keys.js";
 import { foreignMemoryNotice, foreignMemoryRefusal } from "./project-data-gate.js";
 import {
   heldServeMemory,
@@ -950,6 +951,25 @@ describe.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
       chmodSync(`${file}.key`, 0o600);
       expect(readFileSync(`${file}.key`, "utf8")).toBe(key);
       expect(existsSync(file)).toBe(false);
+    });
+
+    it("is not used either when its key is in the Omega home and may not be read there", async () => {
+      await memoryFromElsewhere();
+      trust();
+      const key = path.join(home, "memory-store-keys", `${sealedKeyId(file)}.key`);
+      mkdirSync(path.dirname(key), { mode: 0o700 });
+      renameSync(`${file}.key`, key);
+      const before = state();
+      chmodSync(key, 0o000);
+      const lines: string[] = [];
+      await ensureMemoryStoreMigrated(file, { notice: (line) => lines.push(line) });
+      const chat = createChatMemoryStore(file);
+      expect(lines).toHaveLength(1);
+      expect(lines[0]).toContain(`cannot be opened: permission denied for its key ${key}.`);
+      chmodSync(key, 0o600);
+      await expect(chat.put(note("one"))).rejects.toThrow(/has no project memory/u);
+      expect(state()).toEqual(before);
+      expect(readdirSync(path.dirname(key))).toEqual([path.basename(key)]);
     });
 
     it("is not the case when the environment has the key", async () => {

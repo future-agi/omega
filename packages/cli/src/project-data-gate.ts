@@ -683,7 +683,7 @@ function cannotOpen(at: string): string | undefined {
 }
 /**
  * The one line about a memory that cannot be opened, so that a chat, a run or a server goes on without it: its folder is closed to this user or is a file, or the memory
- * file or its key may not be read. Undefined when it opens or is not there yet. A key from the environment is used in place of the one beside the file.
+ * file or its key may not be read. Undefined when it opens or is not there yet. A key from the environment is used in place of the one beside the file or in the home.
  */
 export function closedMemoryNotice(
   filePath: string,
@@ -694,7 +694,8 @@ export function closedMemoryNotice(
   if (why === undefined && (ownField(env, "OMEGA_MEMORY_FILE_KEY") ?? "") === "") {
     const key = memoryKeyFile(file, env);
     const closed = key === undefined ? undefined : cannotOpen(key);
-    if (closed !== undefined) why = `${closed} for its key ${path.basename(key!)}`;
+    if (closed !== undefined)
+      why = `${closed} for its key ${path.dirname(key!) === path.dirname(file) ? path.basename(key!) : key}`;
   }
   return why === undefined
     ? undefined

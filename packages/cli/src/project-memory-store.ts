@@ -278,7 +278,7 @@ export function openNamedMemoryFile(
 ): FileMemoryStore {
   const closed = closedMemoryNotice(filePath);
   if (closed !== undefined) {
-    process.stderr.write(`${closed}\n`);
+    sayOnStderr(closed);
     return new NoProjectMemory(filePath, options);
   }
   const hold = memoryFileHold(filePath);
@@ -301,7 +301,7 @@ export function openMind(mindDir: string, named: boolean): OmegaUnifiedMind | un
   const file = path.join(mindDir, "memory.json");
   const closed = closedMemoryNotice(file);
   if (closed !== undefined) {
-    process.stderr.write(`${closed}\n`);
+    sayOnStderr(closed);
     return named ? mindWith(mindDir, new NoProjectMemory(file, { graph: true })) : undefined;
   }
   const foreign = foreignMemoryHold(file) !== undefined;
@@ -335,10 +335,11 @@ export function heldServeMemory(
   readonly memoryDreaming?: { readonly enabled: false };
 } {
   if (memoryStorePath !== undefined) {
-    sayOpenKey(memoryStorePath);
+    const closed = closedMemoryNotice(memoryStorePath) !== undefined;
+    const named = closed ? "closed" : memoryFileHold(memoryStorePath);
+    if (!closed) sayOpenKey(memoryStorePath);
     const projectMemory = openNamedMemoryFile(memoryStorePath, { graph: true });
-    const unused = projectMemory instanceof NoProjectMemory;
-    return unused || memoryFileHold(memoryStorePath) !== undefined || heldSchedule(memoryStorePath)
+    return named !== undefined || heldSchedule(memoryStorePath)
       ? { projectMemory, memoryDreaming: { enabled: false } }
       : { projectMemory };
   }
