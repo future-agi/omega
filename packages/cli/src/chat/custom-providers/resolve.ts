@@ -9,6 +9,7 @@ import {
 import { noteConnectedAddress } from "./connected-address.js"; import { noteAddedProviderModel } from "../own-model-price.js";
 import { loadCustomProviders } from "./with-overlay.js";
 import { liveOverlayModelLimits, overlayBackendUnavailable, overlayModelRoute, overlayProviderHeaders, overlayProviderKey } from "../../connect/model-registry-providers.js";
+import { toolServerVariable } from "../taken-env-keys.js";
 import type { CustomProviderDef } from "./types.js";
 import { providerAccountHeld, withProviderCredential } from "../../connect/provider-credential.js";
 import { OmegaProviderStore } from "../../providers/provider-store.js";
@@ -52,7 +53,7 @@ export async function resolveCustomProviderBackend(
   if (overlayKey !== undefined && !overlayKey.ok) {
     return { ok: false, reason: overlayKey.reason };
   }
-  const key = overlayKey !== undefined && overlayKey.ok ? overlayKey.key : env[definition.apiKeyEnv]?.trim();
+  const key = overlayKey !== undefined && overlayKey.ok ? overlayKey.key : toolServerVariable(env, definition.apiKeyEnv)?.trim();
   if (!key && definition.keyless !== true) {
     return { ok: false, reason: `${definition.label} is not configured; set ${definition.apiKeyEnv}.` };
   }

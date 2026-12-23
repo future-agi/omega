@@ -13,6 +13,8 @@ import { mcpServerAuthState } from "./mcp-auth-state.js";
 import { resolveMcpHttpAuthToken, resolvePlaceholderEnv } from "./mcp-bridge.js";
 import { describeMcpProbeAuth } from "./mcp-probe.js";
 import { resolveChatStartupRuntime } from "./startup-runtime.js";
+import { loadCustomProviders } from "./custom-providers.js";
+import { customProviderOptions } from "./custom-providers/options.js";
 import { envBeforeTaking } from "./taken-env-keys.js";
 import { resolveTuiProviderRebind } from "./tui/provider-rebind.js";
 import {
@@ -332,6 +334,22 @@ function customProvider(env: NodeJS.ProcessEnv): void {
   writeFileSync(file, JSON.stringify({ providers: [provider] }), { mode: 0o600 });
   env["OMEGA_PROVIDERS_FILE"] = file;
 }
+
+describe("a custom provider that names a refused key variable", () => {
+  it("still gets it, while OpenAI itself runs on the saved key", async () => {
+    const env = launch();
+    customProvider(env);
+    refuseEnvKey(env, "OPENAI_API_KEY");
+    await save(env);
+    expect(await keySent(env, ["--backend", "openai"])).toBe("Bearer fake-saved");
+    expect(env["OPENAI_API_KEY"]).toBeUndefined();
+    expect(await keySent(env, ["--backend", "my-proxy"])).toBe("Bearer fake-refused");
+    expect(loadCustomProviders(env).map((provider) => provider.id)).toContain("my-proxy");
+    expect(customProviderOptions(env)).toContainEqual(
+      expect.objectContaining({ vendor: "my-proxy", configured: true }),
+    );
+  });
+});
 
 describe("a tool server that names a refused key variable", () => {
   it("still gets it, from the environment and as a bearer, while the chat uses the saved key", async () => {

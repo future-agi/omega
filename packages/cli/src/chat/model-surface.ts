@@ -390,7 +390,7 @@ function modelCatalogRows(
       entry.credential === "service-account";
     const isLocalCli = entry.credential === "local-cli";
     const isCustom = entry.kind === "custom";
-    const customConfigured = isCustom && (entry.apiKeyEnv ? Boolean(env[entry.apiKeyEnv]?.trim()) : true);
+    const customConfigured = isCustom && (entry.apiKeyEnv ? Boolean(toolServerVariable(env, entry.apiKeyEnv)?.trim()) : true);
     const loginCommand = isLocal
       ? (entry.keyless === true ? "not required (start the local server)" : "not required")
       : credentialStatus === "gateway"
@@ -631,3 +631,6 @@ async function writeModelListRefresh(input: ModelSlashCommandInput, line: string
   writeOut(input.io, input.json || args.includes("--json") ? `${JSON.stringify(result, null, 2)}\n` : `${formatModelListRefresh(result)}\n`);
   return true;
 }
+
+// Imported last (imports are hoisted) so the line numbers above stay put.
+import { toolServerVariable } from "./taken-env-keys.js";
