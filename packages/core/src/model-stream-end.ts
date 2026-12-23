@@ -191,19 +191,21 @@ export class ChatAnswerEnd {
 /**
  * Where a native Gemini answer stands. It is whole when the prompt was refused, or when the usage has come after an
  * answer and its `finishReason`, in a chunk that holds nothing of the answer; with only a `finishReason` it is unsure.
- * Once more of the answer follows its `finishReason`, only the end of the stream ends it.
+ * Usage is no sign of the end on a server that has already sent some with a piece of the answer. Once more of the answer
+ * follows its `finishReason`, only the end of the stream ends it.
  */
 export class GeminiAnswerEnd {
   private answered = false;
   private finished = false;
   private misleading = false;
   private refused = false;
+  private usageAlongAnswer = false;
   private usage = false;
 
   get reached(): AnswerEnded {
     if (this.refused) return true;
     if (!this.finished || this.misleading) return false;
-    return this.usage ? true : "unsure";
+    return this.usage && !this.usageAlongAnswer ? true : "unsure";
   }
 
   /** Takes a chunk in and returns its candidates. */
@@ -218,9 +220,13 @@ export class GeminiAnswerEnd {
         Array.isArray(candidate.content.parts) &&
         candidate.content.parts.some(isAnswerPart),
     );
+    // A chunk before the last one may have a `usageMetadata` without any count.
+    const usage =
+      isJsonObject(chunk.usageMetadata) && typeof chunk.usageMetadata.totalTokenCount === "number";
     if (holdsAnswer) {
       this.answered = true;
       if (this.finished) this.misleading = true;
+      if (usage) this.usageAlongAnswer = true;
     }
     if (
       candidates.some(
@@ -228,11 +234,7 @@ export class GeminiAnswerEnd {
       )
     )
       this.finished = true;
-    this.usage =
-      !holdsAnswer &&
-      this.answered &&
-      this.finished &&
-      (this.usage || isJsonObject(chunk.usageMetadata));
+    this.usage = !holdsAnswer && this.answered && this.finished && (this.usage || usage);
     return candidates;
   }
 }

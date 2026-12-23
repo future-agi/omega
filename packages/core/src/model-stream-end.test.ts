@@ -648,6 +648,12 @@ describe("a finish reason alone does not cut an answer that goes on", { timeout:
       { content: "One." },
     ],
     [
+      "in an empty chunk ahead of a function call, with usage on every chunk",
+      [gemini([{ text: "One." }], {}, geminiUsage), gemini([], stop, geminiUsage)],
+      [gemini([functionCall(1)], {}, geminiUsage), gemini([], stop, geminiUsage)],
+      { content: "One.", toolCalls: [lookup(1, { q: 1 })] },
+    ],
+    [
       "in an empty chunk ahead of a function call",
       [gemini([{ text: "One." }]), gemini([], stop)],
       [gemini([functionCall(1)]), gemini([], stop, geminiUsage)],
@@ -745,6 +751,15 @@ describe("a finish reason alone does not cut an answer that goes on", { timeout:
       HOLD,
     ]);
     expect(response).toMatchObject({ content: "One, two.", usage: { inputTokens: 100 } });
+    expect(ms).toBeLessThan(1_200);
+  });
+
+  it("native Gemini: usage without a count on the chunks before the last one changes nothing", async () => {
+    const { ms } = await readOnClock(vertex, [
+      gemini([{ text: "Whole answer." }], {}, { usageMetadata: { trafficType: "ON_DEMAND" } }),
+      vertex.end,
+      HOLD,
+    ]);
     expect(ms).toBeLessThan(1_200);
   });
 
