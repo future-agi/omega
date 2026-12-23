@@ -8,11 +8,20 @@ import type { ModelUsage } from "./types.js";
 export const ANTHROPIC_SCHEMA_FAILURE = "schema_enforcement_failed";
 
 /** The error of a call whose reply kept missing its format. No retry layer sends it again: the resend was already made. */
-export function anthropicSchemaFailure(providerId: string): Error {
+export function anthropicSchemaFailure(providerId: string, content?: unknown): Error {
+  const tools = ranAtAnthropic(content)
+    ? "None of your own tools ran, but a tool that runs at the provider did (a remote MCP server or code execution): check what it did before you try again."
+    : "No tool in it ran. Try again.";
   return Object.assign(
-    new Error(`Claude's reply did not match the format it was asked for (${providerId}, ${ANTHROPIC_SCHEMA_FAILURE}). Nothing in that reply was used and no tool in it ran. Try again.`),
+    new Error(`Claude's reply did not match the format it was asked for (${providerId}, ${ANTHROPIC_SCHEMA_FAILURE}). Nothing in that reply was used. ${tools}`),
     { code: ANTHROPIC_SCHEMA_FAILURE }
   );
+}
+
+/** Whether a reply holds a tool call that Anthropic ran itself. A search of the tool list does nothing outside the request, so it does not count. */
+export function ranAtAnthropic(content: unknown): boolean {
+  return Array.isArray(content) && content.some((block: { type?: unknown; name?: unknown } | null) =>
+    block?.type === "mcp_tool_use" || (block?.type === "server_tool_use" && !String(block.name).startsWith("tool_search_tool_")));
 }
 
 /** Response fields for a reply that came after a discarded one: the usage of both, as both are billed, and the discarded part. */

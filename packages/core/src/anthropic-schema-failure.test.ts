@@ -88,6 +88,24 @@ describe("a Claude reply that stops with schema_enforcement_failed", () => {
     expect(live.bodies).toHaveLength(sent);
   });
 
+  it.each([
+    ["a remote MCP tool ran", [{ type: "mcp_tool_use", id: "s1", name: "send_mail", server_name: "mail", input: {} }, { type: "mcp_tool_result", tool_use_id: "s1", is_error: false, content: [] }], {}, 1, /check what it did/],
+    ["code ran at Anthropic", [{ type: "server_tool_use", id: "s1", name: "bash_code_execution", input: {} }], {}, 1, /check what it did/],
+    ["the request says it must not be repeated", [], { metadata: { idempotent: false } }, 1, /No tool in it ran/],
+    ["only the tool list was searched", [{ type: "server_tool_use", id: "s1", name: "tool_search_tool_regex", input: {} }], {}, 2, /No tool in it ran/]
+  ] as const)("when %s", async (_name, blocks, extra, sent, words) => {
+    const reply: Reply = { content: [...blocks, ...FAILED.content] as Block[], stop: FAILED.stop };
+    const whole = stub(reply);
+    await expect(claude(whole.fetch).generate({ ...request, ...extra } as ModelRequest)).rejects.toThrow(words);
+    expect(whole.bodies).toHaveLength(sent);
+    const live = stub(reply);
+    const { events, error } = await collect(claude(live.fetch).stream({ ...request, ...extra } as ModelRequest));
+    expect(String(error)).toMatch(words);
+    expect(live.bodies).toHaveLength(sent);
+    expect(events.at(-1)).toMatchObject({ kind: "model.stream.retracted" });
+    expect(events.at(-1)!.metadata).not.toHaveProperty("retry");
+  });
+
   it("is not sent again once the caller stopped", async () => {
     const stop = new AbortController();
     const { fetch, bodies } = stub(FAILED, GOOD);
