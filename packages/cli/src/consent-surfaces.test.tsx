@@ -471,6 +471,8 @@ const SURFACES: readonly Surface[] = [
     rows: true,
     show: async (text) => {
       const store = permissionStore(text);
+      vi.stubEnv("OMEGA_HOME", tmp()); // an approval is signed with a key kept there
+      undo.push(() => void vi.unstubAllEnvs());
       const decided = await stdoutOf(() =>
         permissionsCommand(["approve", "perm_1", "--permission-store", store]),
       );

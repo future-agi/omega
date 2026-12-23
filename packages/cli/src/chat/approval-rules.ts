@@ -384,3 +384,7 @@ function writeFileAtomic(file: string, content: string): void {
 import { regExpTest } from "../own-fields.js";
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { replaceFileSync } from "../replace-file.js";
+/** The key of this machine for what a person approved here; undefined when there is none yet. `make`: it is made then. */
+export function approvalKey(env: NodeJS.ProcessEnv, missing?: "make"): Buffer | undefined {
+  return missing === "make" ? loadOrCreateApprovalRulesKey(env) : readApprovalRulesKey(env);
+}

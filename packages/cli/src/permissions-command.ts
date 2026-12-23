@@ -240,7 +240,7 @@ async function permissionsDecide(args: string[], approved: boolean): Promise<num
       }
       throw error;
     });
-  printPermissionDecision({
+  await signGivenYes(storePath, result.grants); printPermissionDecision({
     path: storePath,
     result,
     json: hasFlag(args, "--json")
@@ -621,3 +621,13 @@ function storedTextLine(value: string): string {
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { CONSENT_NAME_MAX, consentText, outsideLines, printableName, terminalColumns, wrapOutside } from "./consent-text.js";
 import { replaceControlCharsWithSpaces, sanitizeExternalTerminalText } from "./chat/terminal-text-sanitizer.js";
+
+/** Signs the yes just given, so that `omega run` counts it in this folder also before the folder is trusted (permission-yes.ts). The decision is saved already. */
+async function signGivenYes(storePath: string, grants: readonly PermissionGrantRecord[]): Promise<void> {
+  try {
+    const { signPermissionYes } = await import("./permission-yes.js");
+    await signPermissionYes(new FilePermissionStore(storePath), storePath, grants);
+  } catch {
+    process.stderr.write("omega permissions: the approval is saved, but it could not be signed with the key in Omega's home directory. `omega run` uses it in a folder you trust, or with --permission-store.\n");
+  }
+}

@@ -119,7 +119,7 @@ omega permissions approve <request-id> --reviewer ops-lead --reason "Change wind
 omega permissions grants
 ```
 
-The commands use `.omega/tool-permissions.json`; `--permission-store <file>` names another. `approve --expires-at <ISO time>` ends the grant then. `approve --any-arguments` covers any arguments, `--match-keys <names>` covers calls sharing their values, `--match-patterns` covers a glob or range, and `--arguments '<json>'` approves others. `reject <request-id>` refuses a request; `revoke <grant-id>` ends a grant early (`grants` lists them).
+The commands use `.omega/tool-permissions.json`; `--permission-store <file>` names another. `omega run --review` uses an approval only in the folder it was given in; one from another computer needs a trusted folder, or the file named with `--permission-store`. `approve --expires-at <ISO time>` ends the grant then. `approve --any-arguments` covers any arguments, `--match-keys <names>` covers calls sharing their values, `--match-patterns` covers a glob or range, and `--arguments '<json>'` approves others. `reject <request-id>` refuses a request; `revoke <grant-id>` ends a grant early (`grants` lists them).
 <!-- /steps -->
 
 <details><summary>Source</summary>
