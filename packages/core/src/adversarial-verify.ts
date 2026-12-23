@@ -670,7 +670,7 @@ export interface ExecutedSpecAdversarialVerifyRuntimeOptions {
    * run, and `"deliver_refuted"` returns the answer with a `refuted` receipt whose `claim` says what the
    * check found. Under `"deliver_refuted"` only a check that ran and failed counts against the answer:
    * when the checks could not be written or run, the answer is returned at once with an `abstained`
-   * receipt, also under `onError: "block"`, or with the `refuted` receipt of an earlier check that failed when no state-changing tool has run since. `isolationUnavailable: "block"` still fails the run.
+   * receipt, also under `onError: "block"`, or with the `refuted` receipt of an earlier check that failed when no state-changing tool has run since. `isolationUnavailable: "block"`, its default, still fails the run when no isolated copy can be opened, or when one neither runs the checks nor can be removed, whatever the error.
    *
    * @default "fail_closed"
    */

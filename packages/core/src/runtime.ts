@@ -3412,7 +3412,7 @@ export class OmegaRuntime {
           judgedEntry !== undefined && judgedEntry.mutatingToolCalls === mutatingToolCalls
             ? judgedEntry.verdict
             : undefined;
-        verdict = withUnrunExecutedCheckAbstained(activeAdversarialVerify, verdict, standingRefutation !== undefined);
+        verdict = withUnrunExecutedCheckAbstained(activeAdversarialVerify, verdict, executedVerificationIsolationPolicy, standingRefutation !== undefined);
         const deferredToOfficialGrader = defersToTerminalBenchOfficialGrader(
           activeAdversarialVerify,
           verdict
@@ -14407,7 +14407,7 @@ function takeScheduledApprovalPolicy(
   return kept.answer === undefined ? undefined : { reason: toolReason() ?? kept.answer }; // "no reason" is read again, so a posture switched since placing (plan mode, REDUCED) asks, as at 1
 }
 
-import { inToolBatchScope, stampToolBatchReceipt } from "./tool-batch-trace.js";
+import { inToolBatchScope, stampToolBatchReceipt } from "./tool-batch-trace.js"; import { executedAttemptFailure } from "./executed-attempt-failure.js";
 
 /** True for a verdict that no isolated verifier attempt could be opened for; `isolationUnavailable` decides those. */
 function isolationWasUnavailable(verdict: AdversarialVerifyResult): boolean {
@@ -14419,12 +14419,22 @@ function isolationWasUnavailable(verdict: AdversarialVerifyResult): boolean {
  * An executed verifier's `verdict` under `exhaustion: "deliver_refuted"`; any other comes back as given. A
  * refusal during which no executed check failed (the checks could not be written, staged or run, or a
  * requirement has no check) found nothing wrong with the answer, so it becomes an abstention. A failed check,
- * a contradicted completion claim (which has no executed status) and an isolation the policy blocks stay. When
- * a check that did run failed before and that refutation still stands (`refutedBefore`), a check that did not
+ * a contradicted completion claim (which has no executed status) and an isolation the policy blocks stay: no
+ * usable copy of the workspace could be had, whatever error its provider threw, and `isolationPolicy` is `block`.
+ * When a check that did run failed before and that refutation still stands (`refutedBefore`), a check that did not
  * run is no judgement, never an acceptance that hides it.
  */
-function withUnrunExecutedCheckAbstained(active: ActiveAdversarialVerifier, verdict: AdversarialVerifyResult, refutedBefore: boolean): AdversarialVerifyResult {
-  if (active.mode !== "executed_spec" || active.exhaustion !== "deliver_refuted") return verdict;
+function withUnrunExecutedCheckAbstained(
+  active: ActiveAdversarialVerifier,
+  given: AdversarialVerifyResult,
+  isolationPolicy: "abstain" | "block",
+  refutedBefore: boolean
+): AdversarialVerifyResult {
+  if (active.mode !== "executed_spec" || active.exhaustion !== "deliver_refuted") return given;
+  const failure = executedAttemptFailure(given);
+  const verdict: AdversarialVerifyResult = failure !== undefined && failure.phase !== "cleanup"
+    ? { ...given, accept: isolationPolicy === "abstain", verificationUnavailable: "isolated_attempt" }
+    : given;
   const status = verdict.executedVerificationStatus;
   if (status === "failed" || (!verdict.accept && (status === undefined || isolationWasUnavailable(verdict)))) return verdict;
   if (refutedBefore && status !== "passed" && !defersToTerminalBenchOfficialGrader(active, verdict)) {

@@ -194,6 +194,13 @@ describe("a managed task whose finished answer cannot be checked", () => {
     const { result } = await runTask({ ...noCopy, verify: SERVER });
     expect(result?.status).toBe("completed");
     expect(result?.adversarialVerification).toMatchObject({ status: "abstained" });
+    // A server that delivers but requires isolation gets no answer without a copy.
+    const blocked = await runTask({
+      ...noCopy,
+      verify: { ...SERVER, isolationUnavailable: "block" },
+    });
+    expect(blocked.result?.status).toBe("failed");
+    expect(blocked.result?.finalMessage).toBeUndefined();
   });
 });
 

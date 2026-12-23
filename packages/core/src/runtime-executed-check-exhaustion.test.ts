@@ -36,6 +36,8 @@ async function run(
   extract: () => string,
   isolated = true,
   openCopy: (call: number) => void = () => {},
+  removeCopy: () => void = () => {},
+  checkPasses: (call: number) => boolean = () => false,
 ) {
   let answers = 0;
   let copies = 0;
@@ -50,9 +52,10 @@ async function run(
     },
   };
   const failed: SandboxCommandResult = { exitCode: 1, stdout: "", stderr: "", timedOut: false };
+  const passed: SandboxCommandResult = { ...failed, exitCode: 0, stdout: "OMEGA_V_OK\n" };
   const sandbox: Sandbox = {
     mode: "docker",
-    run: async () => failed,
+    run: async () => (checkPasses(copies) ? passed : failed),
     readFile: async () => "",
     writeFile: async () => {},
     listFiles: async () => [],
@@ -60,7 +63,7 @@ async function run(
       ? {
           beginExecutedVerificationAttempt: async () => {
             openCopy(++copies);
-            return { sandbox, workspaceRoot: "/app", dispose: async () => {} };
+            return { sandbox, workspaceRoot: "/app", dispose: async () => removeCopy() };
           },
         }
       : {}),
@@ -143,6 +146,54 @@ describe("executed_spec exhaustion", () => {
     expect((await run(options, contract, true, noSecondCopy)).output).toBeInstanceOf(
       AdversarialVerificationExhaustedError,
     );
+  });
+
+  it("isolationUnavailable also decides when opening the copy fails with an ordinary error", async () => {
+    const contract = () => JSON.stringify(CONTRACT);
+    const dockerDown = () => {
+      throw new Error("Cannot connect to the Docker daemon");
+    };
+    const deliver = { maxRetries: 0, exhaustion: "deliver_refuted" } as const;
+    for (const options of [
+      deliver,
+      { ...deliver, isolationUnavailable: "block" },
+      { ...deliver, isolationUnavailable: "block", onError: "block" },
+    ] as const) {
+      const { output } = await run(options, contract, true, dockerDown);
+      expect(output, JSON.stringify(options)).toBeInstanceOf(AdversarialVerificationExhaustedError);
+      expect((output as Error).message).toContain("attempt staging failed");
+    }
+    const { output } = await run(
+      { ...deliver, isolationUnavailable: "abstain", onError: "block" },
+      contract,
+      true,
+      dockerDown,
+    );
+    if (output instanceof Error) throw output;
+    expect(output.verificationVerdict).toBe("unverified");
+    expect(output.metadata.adversarialVerification).toMatchObject({
+      status: "abstained",
+      capability: "isolated_attempt",
+    });
+    // A container starts with its first command: with Docker down the copy opens, runs nothing and stays.
+    const nothingRuns = (options: Parameters<typeof run>[0]) =>
+      run(options, contract, true, () => {}, dockerDown, dockerDown);
+    const unusable = (await nothingRuns({ ...deliver, isolationUnavailable: "block" })).output;
+    expect(unusable).toBeInstanceOf(AdversarialVerificationExhaustedError);
+    expect((unusable as Error).message).toContain("execution and cleanup both failed");
+    const unchecked = (await nothingRuns({ ...deliver, isolationUnavailable: "abstain" })).output;
+    if (unchecked instanceof Error) throw unchecked;
+    expect(unchecked.metadata.adversarialVerification).toMatchObject({
+      status: "abstained",
+      capability: "isolated_attempt",
+    });
+    // A later copy that does not open is blocked too, although an earlier check failed.
+    const laterDown = (call: number) => {
+      if (call > 1) dockerDown();
+    };
+    expect(
+      (await run({ ...deliver, maxRetries: 1 }, contract, true, laterDown)).output,
+    ).toBeInstanceOf(AdversarialVerificationExhaustedError);
   });
 
   it("fails the run by default, and whenever isolationUnavailable blocks", async () => {

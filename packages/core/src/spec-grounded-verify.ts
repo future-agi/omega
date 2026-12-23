@@ -26,7 +26,7 @@ import {
   type AdversarialVerifyResult,
   type AdversarialRequirementToCheckEvidence
 } from "./adversarial-verify.js";
-import { isSandboxExecutedVerificationInconclusiveError } from "./types.js";
+import { isSandboxExecutedVerificationInconclusiveError } from "./types.js"; import { withExecutedAttemptFailure } from "./executed-attempt-failure.js";
 import { decideAcceptance } from "./verification-gate.js";
 
 export const OMEGA_SPEC_GROUNDED_VERIFY_PROTOCOL = "omega-spec-grounded-verify/v0" as const;
@@ -3122,7 +3122,7 @@ export function createExecutedAdversarialVerifier(options: ExecutedAdversarialVe
         };
       } catch (error) {
         return options.onError === "block" || error instanceof ExecutedVerificationLifecycleError
-          ? {
+          ? withExecutedAttemptFailure(error instanceof ExecutedVerificationLifecycleError ? error : undefined, {
               protocol: OMEGA_ADVERSARIAL_VERIFY_PROTOCOL,
               verdict: "uncertain",
               accept: false,
@@ -3133,7 +3133,7 @@ export function createExecutedAdversarialVerifier(options: ExecutedAdversarialVe
               refutation: error instanceof ExecutedVerificationLifecycleError
                 ? executedVerificationLifecycleRefutation(error.phase)
                 : "executed verification could not extract or run the task contract (fail-closed); error output withheld"
-            }
+            })
           : {
               protocol: OMEGA_ADVERSARIAL_VERIFY_PROTOCOL,
               verdict: "uncertain",
