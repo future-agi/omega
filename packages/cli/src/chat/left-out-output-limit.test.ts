@@ -318,7 +318,10 @@ describe("an output limit on a service that takes none", () => {
       });
       for (const { route, limit } of [
         { route: ["--backend", "openai", "--model", model], limit: backendLimit },
-        { route: ["--model", `openai/${model}`], limit: slashLimit },
+        ...["openai", "OpenAI", "gpt", "Gpt", "codex"].map((name) => ({
+          route: ["--model", `${name}/${model}`],
+          limit: slashLimit,
+        })),
       ]) {
         sent.length = 0;
         const result = await chat([...args, "hello"], {
@@ -335,13 +338,15 @@ describe("an output limit on a service that takes none", () => {
     60_000,
   );
 
-  it("keeps the built-in limit for every other way to name a model", () => {
+  it("leaves the built-in limit out only for a model named with OpenAI before the slash", () => {
     const route = { endpointId: "api", modelId: "gpt-5.5" };
     const openai = { route: { ...route, providerId: "openai" } };
-    expect(openAiRouteOutputLimit("openai/gpt-5.5", {}, openai)).toEqual({
-      disableOutputTokenCap: true,
-    });
-    expect(openAiRouteOutputLimit("gpt-5.5", {}, openai)).toEqual({});
+    for (const name of ["openai", "OpenAI", "gpt", "Gpt", "codex"])
+      expect(openAiRouteOutputLimit(`${name}/gpt-5.5`, {}, openai), name).toEqual({
+        disableOutputTokenCap: true,
+      });
+    for (const name of ["gpt-5.5", "gpt", "groq/gpt-5.5", "ft:gpt-4o/mine"])
+      expect(openAiRouteOutputLimit(name, {}, openai), name).toEqual({});
     expect(
       openAiRouteOutputLimit("openai/gpt-5.5", {}, { route: { ...route, providerId: "gateway" } }),
     ).toEqual({});

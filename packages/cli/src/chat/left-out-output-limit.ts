@@ -1,4 +1,5 @@
 import {
+  builtinModelRegistry,
   takesNoOutputCap,
   type ModelProvider,
   type PidBudgetControllerOptions,
@@ -48,6 +49,7 @@ export function createLeftOutOutputLimitNote(
 /**
  * A one-shot run gives every call a built-in output limit of 65,536 tokens when the person set none. A model named as
  * `openai/<model>` never got it, and many OpenAI models write less than that, so such a run sends only a chosen limit.
+ * The registry reads the part before the slash: `gpt/`, `codex/` and any letter case name the same provider.
  */
 export function openAiRouteOutputLimit(
   model: string,
@@ -58,7 +60,8 @@ export function openAiRouteOutputLimit(
     "OMEGA_MAX_OUTPUT_TOKENS",
   ]);
   return chosen === undefined &&
-    model.startsWith("openai/") &&
+    model.includes("/") &&
+    builtinModelRegistry().providerId(model.slice(0, model.indexOf("/"))) === "openai" &&
     provider.route?.providerId === "openai"
     ? { disableOutputTokenCap: true }
     : {};
