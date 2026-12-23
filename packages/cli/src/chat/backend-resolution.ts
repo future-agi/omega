@@ -98,8 +98,8 @@ export const KEYLESS_FALLBACK_SCRIPT_NOTICE =
   "No model is connected, so this non-interactive run was not sent. Connect one with `omega login <vendor> --api-key`, then run `omega chat --backend <vendor>`.";
 
 /** The refusal for `--model <id>` when no backend is named or configured, so the model has nowhere to run. */
-export function formatModelWithoutBackendMessage(model: string, env?: NodeJS.ProcessEnv): string { const bedrock = env !== undefined && addedProviderChoices(model, env)?.listsModel === true ? undefined : bedrockModelNamed(model);
-  return bedrock !== undefined ? `--model ${model} names no backend, and none is configured. Pass --backend bedrock --model ${bedrock}.` : addedProviderModelMessage(model, env) ?? (
+export function formatModelWithoutBackendMessage(model: string, env?: NodeJS.ProcessEnv): string { const named = env !== undefined && addedProviderChoices(model, env)?.listsModel === true ? undefined : backendNamedIn(model);
+  return named !== undefined ? `--model ${model} names no backend, and none is configured. Pass --backend ${named.backend} --model ${named.model}.` : addedProviderModelMessage(model, env) ?? (
     `--model ${model} names no backend, and none is configured. ` +
     `Pass --model <vendor>:${model} (for example --model openai:gpt-6-luna), or --backend <vendor> --model ${model}.`
   );
@@ -322,8 +322,7 @@ export async function resolveChatBackend(
     requestedModel !== undefined
       ? await resolveCanonicalModelSelection(requestedModel, io, backend, stallOptions, resolveExplicitMaxRetries(args))
       : undefined;
-  const noTypedKey = canonical === undefined || (!canonical.ok && canonical.message.startsWith("no_credential:"));
-  const signIn = noTypedKey ? await typedSignIn(requestedModel, backend, io, stallOptions, options?.onNotice) : undefined;
+  const signIn = await typedSignIn(modelForSignIn(requestedModel, canonical), backend, io, stallOptions, options?.onNotice);
   if (signIn !== undefined) return signIn;
   if (canonical !== undefined) {
     const named = canonical.ok ? chatProviderVendor(canonical.resolvedCredentialVendor) : undefined;
@@ -418,7 +417,7 @@ export async function resolveChatBackend(
   // It is never SILENT: the route bills the operator's Google Cloud project, and GOOGLE_APPLICATION_CREDENTIALS
   // is often set globally for unrelated tools. So a one-line notice goes to stderr naming the credential
   // variable, the billed project, and `--backend echo` as the offline escape hatch (see vertexHouseDefaultNotice).
-  const houseFallback = backend === undefined && vertexCredentialPresent(io.env ?? process.env);
+  const houseFallback = backend === undefined && vertexCredentialPresent(io.env ?? process.env) && backendNamedIn(requestedModel ?? "") === undefined;
   if (houseFallback) {
     const resolution = await resolveVertexChatBackend({
       env: io.env ?? process.env, totalTimeoutMs: clientModelTotalTimeoutMs(undefined, io.env ?? process.env), ...stallOptions,
@@ -627,10 +626,11 @@ export async function resolveCanonicalModelSelection(
     }
   }
   const homes = keyHomes(env), credentialHome = env.OMEGA_PROVIDERS_FILE?.trim() ? homes.base : keyHome ?? keyHomeOf(parsed.ref.providerId, homes);
+  const home = env.OMEGA_PROVIDERS_FILE?.trim() ? {} : { dir: credentialHome }, accounts = new OmegaProviderStore({ env, ...home });
   const resolution = await resolveModelSelection({
     selection: { ref: withWholeModelId(parsed.ref, registry) },
     registry,
-    store: new OmegaProviderStore({ env, ...(env.OMEGA_PROVIDERS_FILE?.trim() ? {} : { dir: credentialHome }) }),
+    store: accounts, signIn: async (account, material) => await accountSignIn(account, material, { accounts, connect: new OmegaConnectStore({ env, ...home }) }, { env, ...(io.fetch !== undefined ? { fetch: io.fetch } : {}) }),
     env,
     ...stallOptions,
     ...(io.fetch !== undefined ? { fetch: io.fetch } : {}),
@@ -773,6 +773,16 @@ function slashedShortName(model: string | undefined, args: readonly string[]): r
   return name === "gpt" && backend === undefined ? [...named, "--backend", "openai"] : named;
 }
 import { namesTheDefault } from "../connect/model-aliases.js";
+
+/**
+ * The model text to look for a ChatGPT sign-in with: as typed when no key was found for it, and for `openai/codex/<model>`, which
+ * names the sign-in, so that the one code that renews it and saves it with its account does so.
+ */
+function modelForSignIn(named: string | undefined, resolved: ChatBackendResolution | undefined): string | undefined {
+  if (resolved?.ok === true) return resolved.provider.route?.endpointId === "codex" ? `openai/${resolved.model}` : undefined;
+  return resolved?.message.startsWith("no_credential:") === false ? undefined : named;
+}
+
 /** See typed-sign-in.ts. A `--backend` that names another provider is the only one the text may go to. */
 async function typedSignIn(
   named: string | undefined,
@@ -785,3 +795,12 @@ async function typedSignIn(
   return await resolveTypedSignIn(named, backend, { env, ...(io.fetch !== undefined ? { fetch: io.fetch } : {}), totalTimeoutMs: clientModelTotalTimeoutMs(undefined, env), ...timeouts }, onNotice ?? writeStderrNotice);
 }
 import { keyBeforeSignInLine, resolveTypedSignIn } from "./typed-sign-in.js";
+import { accountSignIn } from "../connect/backend.js";
+import { OmegaConnectStore } from "../connect/store.js";
+
+/** The backend a typed `bedrock/<id>` or `vertex/<id>` means, and its model. Only `--backend` starts these two. */
+export function backendNamedIn(model: string): { readonly backend: string; readonly model: string } | undefined {
+  const bedrock = bedrockModelNamed(model), vertex = /^vertex\/(\S+)$/iu.exec(model)?.[1];
+  if (bedrock !== undefined) return { backend: "bedrock", model: bedrock };
+  return vertex !== undefined ? { backend: "vertex", model: vertex } : undefined;
+}

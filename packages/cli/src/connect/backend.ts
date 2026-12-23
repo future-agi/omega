@@ -1141,26 +1141,8 @@ export async function resolveConnectBackend(
         const rawAccess = material.access.reveal().trim();
         if (rawAccess.length > 0) {
           expectedSecrets.set(account.id, { kind: "oauth", secret: rawAccess });
-          credential = {
-            vendor,
-            authMode: "oauth",
-            secret: new RedactedSecret(rawAccess, `${vendor}-providers-v2-oauth`),
-            source: "login",
-            ...(material.refresh !== undefined ? { refreshToken: material.refresh } : {}),
-            ...(material.expiresAt !== undefined ? { expiresAt: material.expiresAt } : {})
-          };
-          // A refresh rotates the tokens in providers.json, so the next launch does not spend a refresh token
-          // the provider has already rotated. Another process that rotated them first wins.
-          rotatedOAuthPersisters.set(credential, async (expected, next) => {
-            const stored = await providerStore.resolveSecret(account.id);
-            if (stored?.kind !== "oauth" || stored.refresh?.reveal() !== expected.refreshToken?.reveal()) return;
-            await providerStore.replaceSecret(account.id, {
-              kind: "oauth",
-              access: next.secret,
-              ...(next.refreshToken !== undefined ? { refresh: next.refreshToken } : {}),
-              ...(next.expiresAt !== undefined ? { expiresAt: next.expiresAt } : {})
-            });
-            expectedSecrets.set(account.id, { kind: "oauth", secret: next.secret.reveal().trim() });
+          credential = accountSignInCredential(vendor, account.id, material, providerStore, (access) => {
+            expectedSecrets.set(account.id, { kind: "oauth", secret: access });
           });
         }
       }
@@ -1823,21 +1805,7 @@ function buildProvider(
   if (credential.authMode === "oauth") {
     const tokenManager = createOAuthTokenManager(vendor, credential, options);
     const baseFetch = options.fetch ?? fetch;
-    const oauthFetch = (async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
-      const signal = init?.signal ?? undefined;
-      await tokenManager.ensureFresh(signal);
-      const sendWithCurrent = async (token: string): Promise<Response> => {
-        const headers = new Headers(init?.headers);
-        headers.set("authorization", `Bearer ${token}`);
-        return await baseFetch(input, { ...(init ?? {}), headers });
-      };
-      const attempted = tokenManager.getToken();
-      let response = await sendWithCurrent(attempted);
-      if (response.status === 401 && await tokenManager.refreshOnUnauthorized(attempted, signal)) {
-        response = await sendWithCurrent(tokenManager.getToken());
-      }
-      return response;
-    }) as typeof fetch;
+    const oauthFetch = fetchWithSignIn(tokenManager, baseFetch);
     return withVendorToolChoiceNoneRecovery(vendor, new ChatCompletionsCompatibleProvider({
       id: model,
       model,
@@ -1902,7 +1870,7 @@ function buildProvider(
 export { DEFAULT_MODELS, API_KEY_ENV };
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
-import { regExpTest } from "../own-fields.js";
+import { ownField, regExpTest } from "../own-fields.js";
 // The stream first-byte pause for the pre-header retry wait in fetchWithRefresh.
 import { pauseModelStreamFirstByte } from "@omega/core";
 // The GitHub Copilot OAuth route sends chat requests with a Copilot API token exchanged for the stored GitHub token.
@@ -1933,3 +1901,85 @@ function modelNameToSend(
   if (!isCodexBackend(vendor, authMode) && usesOwnAddress(vendor, env)) return GPT_BEFORE;
   return defaultModelForVendor(vendor, authMode);
 }
+
+type OAuthTokenManager = ReturnType<typeof createOAuthTokenManager>;
+
+/** Sends each request with the present token of a sign-in: renewed before it expires, and once more when the vendor refuses it. */
+function fetchWithSignIn(tokenManager: OAuthTokenManager, baseFetch: typeof fetch): typeof fetch {
+  return (async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+    const signal = init?.signal ?? undefined;
+    await tokenManager.ensureFresh(signal);
+    const sendWithCurrent = async (token: string): Promise<Response> => {
+      const headers = new Headers(init?.headers);
+      headers.set("authorization", `Bearer ${token}`);
+      return await baseFetch(input, { ...(init ?? {}), headers });
+    };
+    const attempted = tokenManager.getToken();
+    let response = await sendWithCurrent(attempted);
+    if (response.status === 401 && await tokenManager.refreshOnUnauthorized(attempted, signal)) {
+      response = await sendWithCurrent(tokenManager.getToken());
+    }
+    return response;
+  }) as typeof fetch;
+}
+
+type SignInMaterial = Extract<ProviderSecretMaterial, { readonly kind: "oauth" }>;
+
+/** The sign-in of an account in providers.json. `renewed` is called with a new access token once it is saved. */
+function accountSignInCredential(
+  vendor: ConnectVendor,
+  accountId: string,
+  material: SignInMaterial,
+  accounts: OmegaProviderStore,
+  renewed?: (access: string) => void
+): ConnectCredential {
+  const credential: ConnectCredential = {
+    vendor,
+    authMode: "oauth",
+    secret: new RedactedSecret(material.access.reveal().trim(), `${vendor}-providers-v2-oauth`),
+    source: "login",
+    ...(material.refresh !== undefined ? { refreshToken: material.refresh } : {}),
+    ...(material.expiresAt !== undefined ? { expiresAt: material.expiresAt } : {})
+  };
+  // A refresh rotates the tokens in providers.json, so the next launch does not spend a refresh token
+  // the provider has already rotated. Another process that rotated them first wins.
+  rotatedOAuthPersisters.set(credential, async (expected, next) => {
+    const stored = await accounts.resolveSecret(accountId);
+    if (stored?.kind !== "oauth" || stored.refresh?.reveal() !== expected.refreshToken?.reveal()) return;
+    await accounts.replaceSecret(accountId, {
+      kind: "oauth",
+      access: next.secret,
+      ...(next.refreshToken !== undefined ? { refresh: next.refreshToken } : {}),
+      ...(next.expiresAt !== undefined ? { expiresAt: next.expiresAt } : {})
+    });
+    renewed?.(next.secret.reveal().trim());
+  });
+  return credential;
+}
+
+/**
+ * Keeps the sign-in of `account` fresh for `--model <vendor>/<model>` (providers/resolve-selection.ts), as `--backend` does. A
+ * sign-in of connect.json is read there again: the account made of it lacks the client and the addresses its login used. A
+ * ChatGPT sign-in is renewed and saved with its account (chat/typed-sign-in.ts), which this manager does not know.
+ */
+export async function accountSignIn(
+  account: ProviderAccount,
+  material: SignInMaterial,
+  stores: { readonly accounts: OmegaProviderStore; readonly connect: OmegaConnectStore },
+  options: { readonly env: NodeJS.ProcessEnv; readonly fetch?: typeof fetch }
+): Promise<AccountSignIn | undefined> {
+  const vendor = account.providerId as ConnectVendor;
+  if (vendor === "openai" || vendor === "openai-chatgpt") return undefined;
+  try {
+    const credential = ownField(account, "provenance") === "connect-v1"
+      ? (await stores.connect.load()).credentials[vendor]
+      : accountSignInCredential(vendor, account.id, material, stores.accounts);
+    if (credential?.authMode !== "oauth") return undefined;
+    const tokenManager = createOAuthTokenManager(vendor, credential, { ...options, vendor, store: stores.connect });
+    return { ...tokenManager, fetch: fetchWithSignIn(tokenManager, options.fetch ?? fetch) };
+  } catch {
+    return undefined; // Without the addresses to renew it at, the stored token is sent as it is.
+  }
+}
+import type { ProviderAccount, ProviderSecretMaterial } from "../providers/account.js";
+import type { AccountSignIn } from "../providers/resolve-selection.js";

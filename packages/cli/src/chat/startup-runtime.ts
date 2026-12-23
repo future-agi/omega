@@ -323,11 +323,11 @@ export function buildChatStartupActionableFailure(input: {
   const modelWithoutBackend = MODEL_WITHOUT_BACKEND_DETAIL.exec(detail);
   if (modelWithoutBackend !== null) {
     const model = modelWithoutBackend[1]!, added = input.env !== undefined ? addedProviderChoices(model, input.env) : undefined;
-    const bedrock = added?.listsModel === true ? undefined : bedrockModelNamed(model);
-    if (added !== undefined && bedrock === undefined) return addedProviderModelCard(model, added);
+    const named = added?.listsModel === true ? undefined : backendNamedIn(model);
+    if (added !== undefined && named === undefined) return addedProviderModelCard(model, added);
     return {
       summary: `--model ${model} names no backend, and none is configured`,
-      fixes: bedrock !== undefined ? [{ label: "next", text: `start again with --backend bedrock --model ${bedrock}` }] : [
+      fixes: named !== undefined ? [{ label: "next", text: `start again with --backend ${named.backend} --model ${named.model}` }] : [
         { label: "next", text: `start again with --model <vendor>:${model}   (for example --model openai:gpt-6-luna)` },
         { label: "or", text: `--backend <vendor> --model ${model}` }
       ]
@@ -762,7 +762,7 @@ import { projectEchoBackendDiagnostics, savedBackendFile, savedBackendNotShown }
 export const CONFIRM_PROVIDER_FIX = "omega permissions trust-directory trusted   (run it in this folder, at a terminal; it shows the address and asks)";
 import { CHAT_MODEL_PLACEHOLDER } from "./provider-catalog-data.js"; // appended so no line above moves
 import { projectModelLine } from "./project-model-notice.js";
-import { bedrockModelNamed, builtInBedrockModel } from "./bedrock-backend.js"; // appended so no line above moves
+import { backendNamedIn } from "./backend-resolution.js"; import { builtInBedrockModel } from "./bedrock-backend.js"; // appended so no line above moves
 import { withProjectProfile } from "./project-profile.js"; // appended so no line above moves
 export { withProjectProfile };
 
