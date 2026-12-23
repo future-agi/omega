@@ -716,7 +716,7 @@ import {
 } from "../session-controls.js";
 import { sessionsOpenElsewhere } from "../live-sessions.js";
 import { deleteChatSessionRecord } from "../session-store-v2.js";
-import { fileTuiInputHistoryStore, tuiInputHistoryFilePath } from "./input-history-store.js";
+import { removeSessionPrompts } from "./input-history-store.js"; import { deletedPromptSession } from "../deleted-prompt-session.js";
 import { createSessionSearchTool } from "../session-search.js"; import { formatTuiRecallSourcesLine, sessionSearchRecall } from "../session-search-recall-line.js";
 import { liveChatSessionRef, resolveLiveChatSessionRecordId, switchLiveChatSession } from "../session-switch.js";
 import { CHAT_TRACE_SINK_MAX_EVENTS, perTurnTraceSink } from "../turn-trace-sink.js";
@@ -7870,15 +7870,12 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           const record = findChatSessionRecord(await session.sessionStore.list(), id, session.projectId, userId);
           if (record === undefined) return { ok: false, sessionId: id, reason: "not_found" };
           if (sessionsOpenElsewhere({ env: options.io.env ?? process.env }).has(id)) return { ok: false, sessionId: id, reason: "open_elsewhere" };
-          const prompts = restoreTranscript(record)
-            .filter((message): message is Message & { readonly content: string } => message.role === "user" && typeof message.content === "string")
-            .map((message) => message.content)
-            .filter((content) => content.length > 0);
+          const doomed = deletedPromptSession(record, id);
           const deleted = await deleteChatSessionRecord(session.sessionStore, record.id);
           if (!deleted) return { ok: false, sessionId: id, reason: "unsupported" };
-          const promptsKept = fileTuiInputHistoryStore(tuiInputHistoryFilePath(options.io.env ?? process.env)).remove(prompts) === false;
-          notifySessionDeleted({ sessionId: id, prompts });
-          return { ok: true, sessionId: id, ...(promptsKept ? { promptsKept } : {}) };
+          const { promptsKept, promptsUnattributed, removed } = removeSessionPrompts([doomed], options.io.env ?? process.env);
+          notifySessionDeleted({ sessionId: id, prompts: [...doomed.prompts, ...removed] });
+          return { ok: true, sessionId: id, ...(promptsKept ? { promptsKept } : {}), ...(promptsUnattributed > 0 ? { promptsUnattributed } : {}) };
         };
         // GATE-CMP-008 — the launch spend caps. `chatCommand` routes an interactive launch here and
         // returns early, ~500 lines above the line-mode `new ChatSentinel({ tokenBudget, costBudgetUsd })`,

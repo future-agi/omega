@@ -58,9 +58,12 @@ describe("omega sessions", () => {
     const inputHistory = fileTuiInputHistoryStore(tuiInputHistoryFilePath(env));
     inputHistory.append("keep this");
     inputHistory.append("sensitive prompt");
+    const memoryFile = path.join(workspace, ".omega", "chat-memory.json");
+    writeFileSync(memoryFile, "{}");
     const io = capture();
     expect(await sessionsCommand(["rm", "rm-me", "--confirm", "--workspace", workspace, "--json"], { ...io, env, workspace })).toBe(0);
-    expect(JSON.parse(io.out()).sessionDelete).toMatchObject({ ok: true, sessionId: "rm-me" });
+    // It leaves the project's memory, which holds chat turns, and says so.
+    expect(JSON.parse(io.out()).sessionDelete).toMatchObject({ ok: true, sessionId: "rm-me", stillThere: [`project memory, with the chat turns it keeps (${memoryFile})`] });
     expect(await store.list()).toEqual([]);
     expect(fileTuiInputHistoryStore(tuiInputHistoryFilePath(env)).load()).toEqual(["keep this"]);
   });

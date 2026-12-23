@@ -133,7 +133,7 @@ import {
 } from "./agent-runtime.js";
 import { countTurns, resolveSessionStorePath, persistTaskTreeReceipts, persistTranscript, persistSessionTitle } from "./session-controls.js";
 import { deleteChatSessionRecord } from "./session-store-v2.js";
-import { fileTuiInputHistoryStore, tuiInputHistoryFilePath } from "./tui/input-history-store.js";
+import { removeSessionPrompts } from "./tui/input-history-store.js";
 import { resolveChatStateDirectory } from "./state-directory.js";
 import { liveChatSessionRef, switchLiveChatSession } from "./session-switch.js";
 import type { ChatTerminalInputLayer } from "./terminal-input-layer.js";
@@ -1189,7 +1189,7 @@ export function createChatSlashComposition(
     sessionId: input.sessionId,
     projectId: input.projectId,
     ...(input.userId !== undefined ? { userId: input.userId } : {}),
-    workspaceRoot: input.workspaceRoot, args: input.args,
+    workspaceRoot: input.workspaceRoot, args: input.args, recordedRuns: () => { const status = input.trajectDb?.getStatus(); return status === undefined ? undefined : { storePath: status.storePath, ...(status.connected && status.url !== undefined ? { url: status.url } : {}) }; },
     sessionRecordId: input.sessionRecord.id,
     history: input.history,
     getChatUsageAccounting: input.getChatUsageAccounting,
@@ -1217,8 +1217,8 @@ export function createChatSlashComposition(
       input.setTurn(0);
       const deletedRecordId = liveSessionRecordId();
       const deleted = await deleteChatSessionRecord(input.sessionStore, deletedRecordId);
-      const promptsKept = fileTuiInputHistoryStore(tuiInputHistoryFilePath(io.env ?? process.env)).remove(event.prompts) === false;
-      input.onSessionDeleted?.(event);
+      const { removed, ...prompts } = removeSessionPrompts(event.sessions, io.env ?? process.env);
+      input.onSessionDeleted?.({ sessionId: event.sessionId, prompts: [...event.sessions.flatMap((session) => session.prompts), ...removed] });
       if (deleted) {
         const startup = { sessionId: input.sessionId, recordId: input.sessionRecord.id };
         const target = await resolveNewChatResetTarget({
@@ -1233,7 +1233,7 @@ export function createChatSlashComposition(
           switchLiveChatSession(input.sessionStore, { sessionId: target.sessionId, recordId: target.recordId });
         }
       }
-      return { recordDeleted: deleted, promptsKept };
+      return { recordDeleted: deleted, ...prompts };
     },
     afterResume: async (turns) => {
       refreshPlanContext();

@@ -2,6 +2,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { bindLiveChatSession } from "../session-switch.js";
 import { ChatApp } from "./App.js";
 import { createTrackedInkRenderer } from "./ink-test-renderer.test-helper.js";
 import { createMockTuiController } from "./mock-controller.js";
@@ -183,6 +184,36 @@ describe("idle Ctrl-C with a draft (flow-idle-exit-with-draft, flow-exit-habits,
       await vi.waitFor(() => expect(stop).toHaveBeenCalled());
       const saved = readFileSync(path.join(home, "omega-home", "chat-input-history.jsonl"), "utf8");
       expect(saved).toContain("next I want the tests fixed");
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("a prompt in the durable input history names the chat session it was typed in", () => {
+  it("so that deleting the session finds it when the transcript no longer holds it", async () => {
+    const home = mkdtempSync(path.join(tmpdir(), "omega-history-session-"));
+    try {
+      const { controller, submitted } = recordingController();
+      const { lastFrame, stdin } = render(
+        <ChatApp controller={controller} initialStatus={STATUS} columns={110} rows={30}
+          workspaceRoot={home} env={{ OMEGA_HOME: path.join(home, "omega-home") } as NodeJS.ProcessEnv} />
+      );
+      await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+      for (const [sessionId, line] of [["chat-first", "the first plan"], ["chat-second", "the second plan"]] as const) {
+        bindLiveChatSession({}, { sessionId, recordId: `rec-${sessionId}` });
+        const sent = submitted.length;
+        stdin.write(line);
+        await vi.waitFor(() => expect(composerDraft(lastFrame() ?? "")).toBe(line));
+        await pause(COMPOSER_ALT_ENTER_MS + 20);
+        stdin.write("\r");
+        await vi.waitFor(() => expect(submitted.length).toBe(sent + 1));
+      }
+      const saved = readFileSync(path.join(home, "omega-home", "chat-input-history.jsonl"), "utf8").trim().split("\n").map((line) => JSON.parse(line) as object);
+      expect(saved).toEqual([
+        expect.objectContaining({ text: "the first plan", session: "chat-first" }),
+        expect.objectContaining({ text: "the second plan", session: "chat-second" })
+      ]);
     } finally {
       rmSync(home, { recursive: true, force: true });
     }

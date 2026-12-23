@@ -28,7 +28,7 @@ import {
   SESSION_SEARCH_MAX_SESSIONS,
   type SessionSearchResult
 } from "./session-search.js";
-import { sessionsOpenElsewhere } from "./live-sessions.js"; import { eraseForgottenFiles, type ChatFilesPlace } from "./forget-original-files.js";
+import { deletedPromptSession, transcriptPrompts } from "./deleted-prompt-session.js"; import { deletionLeftovers, stillThereLines } from "./deletion-leftovers.js"; import { sessionsOpenElsewhere } from "./live-sessions.js"; import { eraseForgottenFiles, type ChatFilesPlace } from "./forget-original-files.js";
 import { CHAT_SESSION_TITLE_METADATA_KEY } from "./session-retention.js";
 import { deleteChatSessionRecord } from "./session-store-v2.js";
 import {
@@ -59,7 +59,7 @@ import {
   INPUT_HISTORY_CAP,
   INPUT_HISTORY_MAX_ENTRY_BYTES,
   INPUT_HISTORY_MAX_FILE_BYTES,
-  readTuiInputHistorySettings,
+  readTuiInputHistorySettings, unattributedPromptsLine, type DeletedPromptSession,
   tuiInputHistoryFilePath
 } from "./tui/input-history-store.js";
 
@@ -68,6 +68,9 @@ export interface SessionDeletionOutcome {
   readonly recordDeleted: boolean;
   /** The prompt-history file could not be changed, so the prompts are still in it. */
   readonly promptsKept: boolean;
+  /** Entries of the prompt history that name no session and may be from the deleted ones; `incomplete` when some of those certainly were not looked for by text. */
+  readonly promptsUnattributed?: number;
+  readonly incomplete?: boolean;
 }
 
 export interface SessionLifecycleSlashCommandInput {
@@ -78,7 +81,7 @@ export interface SessionLifecycleSlashCommandInput {
   readonly agent: AgentSpec;
   readonly sessionId: string;
   readonly projectId: string; /** The chat's user: sessions listed, searched and resumed are that user's. */ readonly userId?: string;
-  readonly workspaceRoot: string; /** The chat's arguments: they can name the memory store and the shared brain. */ readonly args?: readonly string[];
+  readonly workspaceRoot: string; /** Where this chat records its runs. */ readonly recordedRuns?: () => { readonly storePath: string; readonly url?: string } | undefined; /** The chat's arguments: they can name the memory store and the shared brain. */ readonly args?: readonly string[];
   readonly sessionRecordId: string;
   readonly getChatUsageAccounting?: (() => import("./session-controls.js").ChatUsageAccounting | undefined) | undefined;
   readonly resetChatUsageAccounting?: (() => void) | undefined;
@@ -87,7 +90,7 @@ export interface SessionLifecycleSlashCommandInput {
   readonly history: Message[];
   readonly getLastWorkflowReceipt?: () => ChatWorkflowTurnReceipt | undefined;
   readonly afterArchive: (archivedAt: string) => Promise<void>;
-  readonly afterDelete: (event: { readonly sessionId: string; readonly prompts: readonly string[] }) => Promise<SessionDeletionOutcome | boolean | void>;
+  readonly afterDelete: (event: { readonly sessionId: string; /** The current session, and with `--all` the others that are deleted. */ readonly sessions: readonly DeletedPromptSession[] }) => Promise<SessionDeletionOutcome | boolean | void>;
   readonly afterResume: (turns: number) => Promise<void>;
   readonly afterFork?: (turns: number) => Promise<void> | void;
   /**
@@ -262,38 +265,42 @@ function createDeleteSlashCommand<Ctx>(input: SessionLifecycleSlashCommandInput)
       // the same unverifiable claim the privacy screen used to make about `/clear`.
       const targetRecordId = liveSessionRecordId(input);
       const activeSessionId = liveSessionId(input);
-      const prompts = userPrompts(input.history);
+      const doomed = await currentPromptSession(input);
       const removedMessages = input.history.length;
       input.history.length = 0;
       await persistTranscript(input.sessionStore, targetRecordId, input.history, input.getChatUsageAccounting?.());
       await updateSessionMetadata(input.sessionStore, targetRecordId, { deletedAt: new Date().toISOString() });
-      const deleted = deletionOutcome(await input.afterDelete({ sessionId: activeSessionId, prompts }));
+      const deleted = deletionOutcome(await input.afterDelete({ sessionId: activeSessionId, sessions: [doomed] }));
       writeOut(input.io, formatDeleteReceipt({
         json: parsed.json,
         removedMessages,
         sessionId: activeSessionId,
         sessionDeleted: deleted.recordDeleted,
         promptsKept: deleted.promptsKept,
+        promptsUnattributed: deleted.promptsUnattributed ?? 0,
+        promptsIncomplete: deleted.incomplete === true,
+        leftovers: leftoversOf(input),
         ...(workflow !== undefined ? { workflow, workflowCleared: true } : {})
       }));
     }
   };
 }
 
-/** What the user typed in a transcript, to take out of the prompt history with it. */
-function userPrompts(messages: readonly Message[]): string[] {
-  return messages
-    .filter((message): message is Message & { readonly content: string } => message.role === "user" && typeof message.content === "string")
-    .map((message) => message.content)
-    .filter((content) => content.length > 0);
+/** The live session, for the prompt history to lose what was typed in it. */
+async function currentPromptSession(input: SessionLifecycleSlashCommandInput): Promise<DeletedPromptSession> {
+  const record = await input.sessionStore.get(liveSessionRecordId(input)).catch(() => undefined);
+  return { id: liveSessionId(input), ...(record !== undefined ? { createdAt: record.createdAt } : {}), ...transcriptPrompts(input.history) };
 }
 
 function deletionOutcome(outcome: SessionDeletionOutcome | boolean | void): SessionDeletionOutcome {
   return typeof outcome === "object" ? outcome : { recordDeleted: outcome === true, promptsKept: false };
 }
 
-/** What no form of `/delete` removes, so a receipt never reads as if nothing were left. */
-const KEPT_RECORDS_LINE = "  Still there: recorded runs, prompts included (/trajectdb), and saved plans (.omega/plans).";
+/** What no form of `/delete` removes and is there now. */
+function leftoversOf(input: SessionLifecycleSlashCommandInput): readonly string[] {
+  const userId = ownField(input, "userId"), runs = input.recordedRuns?.();
+  return deletionLeftovers({ workspaceRoot: input.workspaceRoot, env: input.io.env ?? process.env, ...(userId !== undefined ? { userId } : {}), ...(runs !== undefined ? { runs } : {}) });
+}
 
 const PROMPTS_KEPT_LINE = "  Its prompts are still in the prompt history: the file could not be changed.";
 
@@ -372,10 +379,10 @@ async function runDeleteAll(
     return;
   }
   const currentRecordId = liveSessionRecordId(input);
-  const prompts = [...new Set([input.history, ...doomed.map(restoreTranscript)].flatMap(userPrompts))];
+  const sessions = [await currentPromptSession(input), ...doomed.map((record) => deletedPromptSession(record, stringOrUndefined(record.metadata?.[CHAT_SESSION_METADATA_KEY]) ?? record.id))];
   const removedMessages = input.history.length;
   input.history.length = 0;
-  const { recordDeleted: currentDeleted, promptsKept } = deletionOutcome(await input.afterDelete({ sessionId: currentSessionId, prompts }));
+  const { recordDeleted: currentDeleted, promptsKept, promptsUnattributed = 0, incomplete } = deletionOutcome(await input.afterDelete({ sessionId: currentSessionId, sessions }));
   const memory = await deleteAllMemories(input.memory, memoryRecords, place);
   for (const record of doomed) {
     if (currentDeleted && record.id === currentRecordId) continue;
@@ -392,13 +399,13 @@ async function runDeleteAll(
   }
   const sessionsCleared = await countCleared(input.sessionStore, doomed);
   const memoryDeleted = memoryRecords.length - memory.left;
-  const notes = await brainNotesLeft(doomed, place);
+  const notes = await brainNotesLeft(doomed, place), leftovers = [...leftoversOf(input), ...(await blocksLeft(input))];
   const noteLines = notes.map(({ file, count }) => `  Still there: ${count} note${count === 1 ? "" : "s"} from these sessions in the shared brain (${file}).\n`).join("");
   const memoryLines = memory.lines.map((line) => `${line}\n`).join("");
-  const ok = !promptsKept && sessionsCleared === records.length && memory.left === 0 && memory.kept === 0;
+  const ok = !promptsKept && incomplete !== true && sessionsCleared === records.length && memory.left === 0 && memory.kept === 0 && notes.length === 0 && leftovers.length === 0;
   writeOut(input.io, parsed.json
-    ? `${JSON.stringify({ delete: { ok, all: true, ...(sessionsOpen > 0 ? { sessionsOpen } : {}), ...(promptsKept ? { promptsKept } : {}), projectId: input.projectId, sessionsMatched: records.length, sessionsCleared, memoryMatched: memoryRecords.length, memoryDeleted, ...(memory.lines.length > 0 ? { memoryNotes: memory.lines.map((line) => line.trim()) } : {}), ...(notes.length > 0 ? { brainNotes: notes } : {}), removedMessages, currentSessionId } })}\n`
-    : `\n  Deleted project history for ${input.projectId}: ${sessionsCleared}/${records.length} session${records.length === 1 ? "" : "s"} cleared and ${memoryDeleted}/${memoryRecords.length} memory record${memoryRecords.length === 1 ? "" : "s"} erased.\n  Current transcript: ${removedMessages} message${removedMessages === 1 ? "" : "s"} removed.\n${memoryLines}${KEPT_RECORDS_LINE}\n${noteLines}${promptsKept ? `${PROMPTS_KEPT_LINE}\n` : ""}${openLine}\n`);
+    ? `${JSON.stringify({ delete: { ok, all: true, ...(sessionsOpen > 0 ? { sessionsOpen } : {}), ...(promptsKept ? { promptsKept } : {}), ...(promptsUnattributed > 0 ? { promptsUnattributed } : {}), projectId: input.projectId, sessionsMatched: records.length, sessionsCleared, memoryMatched: memoryRecords.length, memoryDeleted, ...(memory.lines.length > 0 ? { memoryNotes: memory.lines.map((line) => line.trim()) } : {}), ...(notes.length > 0 ? { brainNotes: notes } : {}), ...(leftovers.length > 0 ? { stillThere: leftovers } : {}), removedMessages, currentSessionId } })}\n`
+    : `\n  Deleted project history for ${input.projectId}: ${sessionsCleared}/${records.length} session${records.length === 1 ? "" : "s"} cleared and ${memoryDeleted}/${memoryRecords.length} memory record${memoryRecords.length === 1 ? "" : "s"} erased.\n  Current transcript: ${removedMessages} message${removedMessages === 1 ? "" : "s"} removed.\n${memoryLines}${stillThereLines(leftovers).map((line) => `${line}\n`).join("")}${noteLines}${promptsKept ? `${PROMPTS_KEPT_LINE}\n` : ""}${promptsUnattributed > 0 ? `  ${unattributedPromptsLine(promptsUnattributed)}\n` : ""}${openLine}\n`);
 }
 
 /** A shorter text is looked for in the memory store's log only as a whole value: it can be a part of any other. */
@@ -450,6 +457,13 @@ async function countCleared(store: DurableRunStore, doomed: readonly DurableRunR
   } catch {
     return 0;
   }
+}
+
+/** The project's memory blocks: another command erases them. */
+async function blocksLeft(input: SessionLifecycleSlashCommandInput): Promise<readonly string[]> {
+  if (input.memory === undefined || !isMemoryConnector(input.memory)) return [];
+  const blocks = (await input.memory.listBlocks().catch(() => [])).filter((block) => ownField(block, "workspaceId") === input.projectId).length;
+  return blocks === 0 ? [] : [`${blocks} memory block${blocks === 1 ? "" : "s"} (omega memory erase --workspace-id ${input.projectId} --blocks)`];
 }
 
 async function brainNotesLeft(doomed: readonly DurableRunRecord[], place: ChatFilesPlace): Promise<readonly { readonly file: string; readonly count: number }[]> {
@@ -1369,16 +1383,20 @@ function formatDeleteReceipt(input: {
   readonly sessionId: string;
   readonly sessionDeleted?: boolean;
   readonly promptsKept?: boolean;
+  readonly promptsUnattributed?: number;
+  readonly promptsIncomplete?: boolean;
+  readonly leftovers: readonly string[];
   readonly workflow?: ChatWorkflowCockpitSummary;
   readonly workflowCleared?: true;
 }): string {
   const receipt = {
-    ok: input.promptsKept !== true,
+    ok: input.promptsKept !== true && input.promptsIncomplete !== true,
     transcriptCleared: true,
     removedMessages: input.removedMessages,
     sessionId: input.sessionId,
     ...(input.sessionDeleted === true ? { sessionDeleted: true } : {}),
-    ...(input.promptsKept === true ? { promptsKept: true } : {}),
+    ...(input.promptsKept === true ? { promptsKept: true } : {}), ...((input.promptsUnattributed ?? 0) > 0 ? { promptsUnattributed: input.promptsUnattributed } : {}),
+    ...(input.leftovers.length > 0 ? { stillThere: input.leftovers } : {}),
     memoryPreserved: true,
     ...(input.workflow !== undefined ? { workflow: input.workflow } : {}),
     ...(input.workflowCleared === true ? { workflowCleared: true } : {})
@@ -1390,8 +1408,8 @@ function formatDeleteReceipt(input: {
     "",
     `  Deleted session ${input.sessionId}: ${input.removedMessages} message${input.removedMessages === 1 ? "" : "s"} removed from the durable record${input.sessionDeleted ? " and the session record was removed" : ""}.`,
     `${input.sessionDeleted ? "  The session is gone from /sessions and the picker. " : "  /history is now empty for this session. "}Project memory and files were not deleted.`,
-    KEPT_RECORDS_LINE,
-    ...(input.promptsKept === true ? [PROMPTS_KEPT_LINE] : []),
+    ...stillThereLines(input.leftovers),
+    ...(input.promptsKept === true ? [PROMPTS_KEPT_LINE] : []), ...((input.promptsUnattributed ?? 0) > 0 ? [`  ${unattributedPromptsLine(input.promptsUnattributed!)}`] : []),
     ...(input.workflow !== undefined ? [
       `  Prior workflow: ${formatWorkflowCockpitSummary(input.workflow)}`,
       "  Workflow receipt cleared for deleted transcript."

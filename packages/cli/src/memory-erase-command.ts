@@ -196,6 +196,9 @@ export async function memoryEraseCommand(rawArgs: readonly string[], io: MemoryE
   const storeNames = (matched.length > 0 ? matched : targets).map((target) => shown(path.basename(target.storePath))).join(matched.length > 0 ? " and " : " or ");
   const storeBody = { store: (matched[0] ?? targets[0]!).storePath, ...(targets.length > 1 ? { stores: targets.map((target) => target.storePath) } : {}) };
   const records = targets.flatMap((target) => target.records); const blocks = targets.flatMap((target) => target.blocks); const transcripts = await selectTranscripts(switches, last("--session-store"), selection); // --blocks, --transcripts
+  if (transcripts !== undefined && transcripts.unreadable.length > 0) {
+    return refuse(io, json, memoryEraseRefusal("MEMORY_ERASE_STORE", `The saved chat sessions could not all be read (${transcripts.unreadable.map(shown).join(", ")}), so it is not known which of them match. Nothing was erased.`, "Check who may read the files of the session store, then run the erase again."), 1);
+  }
   if (records.length === 0 && blocks.length === 0 && (transcripts?.records.length ?? 0) === 0) {
     return refuse(io, json, memoryEraseRefusal("MEMORY_ERASE_NO_RECORDS", `0 records erased: no record in ${storeNames}${transcripts !== undefined ? ` and no chat session in ${shown(path.basename(transcripts.storePath))}` : ""} matches (${words}).`, "Check the selector and --store; an omega chat project is --workspace-id <project>."), 1);
   }
@@ -274,7 +277,7 @@ export async function memoryEraseCommand(rawArgs: readonly string[], io: MemoryE
   output(io, json, { ...storeBody, selection, dryRun: false, matched: ids.length, erased, verified, receiptDir, receipts: receiptJson, ...mediaBody(media), ...brainCopiesBody(copies), ...recheckBody, ...(withBlocks ? { blocksMatched: blocks.length, blocksErased: blockReceipts.filter((receipt) => receipt.found).length, blocksVerified: blockReceipts.filter((receipt) => receipt.verified).length, blockReceipts } : {}), ...(transcripts !== undefined ? transcriptsBody(transcripts, sessionReceipts) : {}) }, [
     header,
     ...lines, ...blockReceipts.map((receipt, index) => `  ${summarizeMemoryBlockErasure(receipt, blocks[index])}`),
-    ...sessionReceipts.map((receipt) => `  ${transcripts!.module.summarizeChatSessionErasure(receipt, shownValue)}`),
+    ...sessionReceipts.map((receipt) => `  ${transcripts!.module.summarizeChatSessionErasure(receipt, shownValue)}`), ...(transcripts?.module.chatSessionPromptLines(sessionReceipts, shown(tuiInputHistoryFilePath())) ?? []).map((line) => `  ${line}`),
     ...(held > 0 ? [`  … ${held} more receipts in ${shownDir}`] : []),
     ...(checked > 0 ? [`re-checked ${checked} receipt(s) after the set: ${recheckVerified} verified`] : []),
     ...entries.filter(({ first, recheck }) => recheck.unverified.includes(first.recordId)).map(({ first, recheck }) => `  ${heldByLine(first.recordId, recheck.heldBy.get(first.recordId) ?? [], recheck.derived.includes(first.recordId), first)}`),
@@ -284,7 +287,7 @@ export async function memoryEraseCommand(rawArgs: readonly string[], io: MemoryE
     ...(keptFiles.size > 0 ? [`${keptFiles.size} receipt(s) read ${KEPT_FILE_HINT}`] : []), ...(copies.kept.size > 0 ? [`${copies.kept.size} receipt(s) read ${KEPT_COPY_HINT}`] : []),
     notErasedHereLine(withBlocks, transcripts !== undefined, keptFiles.size > 0)
   ]);
-  return verified === receipts.length && blockReceipts.every((receipt) => receipt.verified) && sessionReceipts.every((receipt) => receipt.verified) ? 0 : ERASE_EXIT_UNVERIFIED;
+  return verified === receipts.length && blockReceipts.every((receipt) => receipt.verified) && (transcripts === undefined || transcripts.module.chatSessionsFullyErased(sessionReceipts)) ? 0 : ERASE_EXIT_UNVERIFIED;
 }
 
 /** What the re-check after the set found: the ids it re-checked, the receipts that verified, and the live records holding a copy. */
@@ -622,6 +625,8 @@ interface SelectedTranscripts {
   readonly storePath: string;
   readonly records: Awaited<ReturnType<ChatSessionErasureModule["listChatSessionRecords"]>>;
   readonly matches: ReturnType<ChatSessionErasureModule["chatSessionMatch"]>[];
+  /** Session files that could not be read, by name. */
+  readonly unreadable: readonly string[];
 }
 
 /** The saved chat sessions `--transcripts` selects, or undefined without the flag. */
@@ -630,7 +635,7 @@ async function selectTranscripts(switches: ReadonlySet<string>, sessionStore: st
   const module = await import("./chat-session-erasure.js");
   const storePath = sessionStore ?? module.DEFAULT_CHAT_SESSION_STORE;
   const records = (await module.listChatSessionRecords(storePath)).filter((record) => module.chatSessionEraseSelects(record, selection));
-  return { module, storePath, records, matches: records.map((record) => module.chatSessionMatch(record)) };
+  return { module, storePath, records, matches: records.map((record) => module.chatSessionMatch(record)), unreadable: await module.unreadableChatSessionFiles(storePath) };
 }
 
 /** `1 chat session`, `2 chat sessions`. */
@@ -924,3 +929,4 @@ function brainCopiesBody(copies: BrainCopiesErased, recordId?: string): { readon
 }
 
 import type { BrainCopiesErased } from "./chat/forget-brain-copies.js";
+import { tuiInputHistoryFilePath } from "./chat/tui/input-history-store.js";

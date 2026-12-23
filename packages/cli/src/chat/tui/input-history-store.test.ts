@@ -207,6 +207,35 @@ describe("fileTuiInputHistoryStore", () => {
     expect(fileTuiInputHistoryStore(file()).load()).toEqual(["keep", "keep too"]);
   });
 
+  it("removes what was typed in a session, and an entry of two sessions with either of them", () => {
+    const store = fileTuiInputHistoryStore(file());
+    store.append("first", "chat-a");
+    store.append("again", "chat-a");
+    store.append("again", "chat-b");
+    store.append("other", "chat-b");
+    expect(fileTuiInputHistoryStore(file()).load()).toEqual(["first", "again", "other"]);
+    expect(store.remove([], ["chat-a"])).toBe(2);
+    expect(fileTuiInputHistoryStore(file()).load()).toEqual(["other"]);
+  });
+
+  it("names the session of a line typed again after a later entry was removed", () => {
+    const store = fileTuiInputHistoryStore(file());
+    store.append("repeat", "chat-a");
+    store.append("latest", "chat-b");
+    expect(store.removeAt(1)).toBe(true);
+    store.append("repeat", "chat-b");
+    expect(store.remove([], ["chat-b"])).toBe(1);
+    expect(fileTuiInputHistoryStore(file()).load()).toEqual([]);
+  });
+
+  it("counts the entries that name no session, from the time a session began", () => {
+    writeFileSync(file(), [{ at: "2026-12-01T00:00:00Z", text: "old" }, { at: "2026-12-03T00:00:00Z", text: "new" }, { text: "undated" }, { at: "2026-12-03T00:00:00Z", text: "named", session: "chat-a" }].map((entry) => `${JSON.stringify(entry)}\n`).join(""));
+    const store = fileTuiInputHistoryStore(file());
+    expect(store.unattributedSince("2026-12-02T00:00:00Z", false)).toBe(1);
+    expect(store.unattributedSince("2026-12-02T00:00:00Z", true)).toBe(2);
+    expect(store.unattributedSince(undefined, true)).toBe(3);
+  });
+
   it("exports the byte bounds: 64 KiB per entry · 4 MiB per file", () => {
     expect(INPUT_HISTORY_MAX_ENTRY_BYTES).toBe(64 * 1024);
     expect(INPUT_HISTORY_MAX_FILE_BYTES).toBe(4 * 1024 * 1024);

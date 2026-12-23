@@ -360,6 +360,27 @@ describe("after /delete --all confirm no file holds a remembered fact", () => {
     );
   }, 120_000);
 
+  it("leaves a prompt only in the recorded runs, which the receipt names", async () => {
+    const text = await lineChat([
+      "My salary is 90000 quokkas",
+      "hi",
+      "/delete --all confirm",
+      "/delete --all confirm --json",
+    ]);
+    const left = readdirSync(root, { recursive: true, withFileTypes: true })
+      .filter((entry) => entry.isFile())
+      .map((entry) => path.join(entry.parentPath, entry.name))
+      .filter((file) => readFileSync(file).includes("quokkas"))
+      .map((file) => path.relative(root, file));
+    expect(left).toEqual([path.join("home", ".omega", "trajectories", "trajectories.jsonl")]);
+    const runs =
+      "recorded runs, prompts included (/trajectdb, ~/.omega/trajectories/trajectories.jsonl)";
+    expect(receiptOf(text)).toContain(`Still there: ${runs}.`);
+    const answer = JSON.parse(text.split("\n").find((line) => line.startsWith('{"delete"'))!)
+      .delete as { ok: boolean; stillThere: string[] };
+    expect(answer).toMatchObject({ ok: false, stillThere: [runs] });
+  }, 120_000);
+
   it("erases the original file of an ingested document, and the preview says so", async () => {
     const document = path.join(root, "badge.pdf");
     writeFileSync(document, PDF);

@@ -249,7 +249,7 @@ import { deliverClipboardText } from "../clipboard-delivery.js";
 import { useLiveState } from "./live-state.js";
 import {
   fileTuiInputHistoryStore,
-  memoryTuiInputHistoryStore,
+  memoryTuiInputHistoryStore, unattributedPromptsLine,
   readTuiInputHistorySettings,
   tuiInputHistoryFilePath,
   type TuiInputHistoryStore,
@@ -826,7 +826,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   // An incognito chat keeps its prompts for ↑ and ⌃R in this session only, never in the durable file.
   const saveInputHistory = (line: string): void => {
     if (controller.isIncognito?.() === true) return;
-    inputHistoryStoreRef.current?.append(line);
+    inputHistoryStoreRef.current?.append(line, currentLiveChatSessionRef()?.sessionId);
   };
   const recordInputHistory = (entry: string): void => {
     const current = historyRef.current;
@@ -5717,7 +5717,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
                   dispatch({ type: "system", text: note });
                   return;
                 }
-                if (result.promptsKept === true) dispatch({ type: "system", text: "session deleted, but its prompts are still in the prompt history: the file could not be changed" });
+                if (result.promptsKept === true) dispatch({ type: "system", text: "session deleted, but its prompts are still in the prompt history: the file could not be changed" }); if ((result.promptsUnattributed ?? 0) > 0) dispatch({ type: "system", text: unattributedPromptsLine(result.promptsUnattributed!) });
                 return controller.listSessions?.().then((next) => setSessions(next ?? []));
               }).catch(() => dispatch({ type: "system", text: safeTuiError("TUI-SESSION-001", "Delete session") }));
             }

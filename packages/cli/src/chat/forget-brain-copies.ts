@@ -3,13 +3,13 @@
  * `forget` tool, `/delete --all`, `omega memory delete <id> --erase` and `omega memory erase`. The model's `remember` puts one there
  * for a fact of the project, and it must not outlive the fact.
  */
-import { homedir } from "node:os";
 import type { JsonObject, MemoryRecord } from "@omega/core";
 import {
   brainDirsOf,
   countInsightsOfSessions,
   eraseRememberedCopies,
 } from "../society/brain-store.js";
+import { shownPath } from "./deletion-leftovers.js";
 import type { ChatFilesPlace } from "./forget-original-files.js";
 
 export interface BrainCopiesErased {
@@ -54,10 +54,7 @@ export async function brainNotesOfSessions(
   const found = await Promise.all(
     brainDirsOf(place.args, place).map((dir) => countInsightsOfSessions(dir, sessionIds)),
   );
-  return found.filter(({ count }) => count > 0).map(({ file, count }) => ({ file: shownPath(file), count }));
-}
-
-function shownPath(file: string): string {
-  const home = homedir();
-  return home.length > 1 && file.startsWith(`${home}/`) ? `~${file.slice(home.length)}` : file;
+  return found
+    .filter(({ count }) => count > 0)
+    .map(({ file, count }) => ({ file: shownPath(file), count }));
 }

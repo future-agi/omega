@@ -32,7 +32,7 @@ import { isDurableRunRecord, withFileStoreLock, type DurableRunRecord, type Json
 import { CHAT_SESSION_USER_METADATA_KEY } from "./chat/chat-user-id.js";
 import { CHAT_SESSION_METADATA_KEY, countTurns, loadSessionTranscript, restoreTranscript } from "./chat/session-controls.js";
 import { CHAT_SESSION_INDEX_PROTOCOL, ChatSessionStoreV2, chatSessionRecordFileName, chatSessionStoreV2Root } from "./chat/session-store-v2.js";
-import { fileTuiInputHistoryStore, tuiInputHistoryFilePath } from "./chat/tui/input-history-store.js";
+import { removeSessionPrompts, unattributedPromptsLine } from "./chat/tui/input-history-store.js"; import { deletedPromptSession } from "./chat/deleted-prompt-session.js";
 
 /** The session store `omega chat` writes when no `--session-store` is given, relative to the current folder. */
 export const DEFAULT_CHAT_SESSION_STORE = ".omega/chat-sessions.json";
@@ -73,6 +73,12 @@ export interface ChatSessionErasureReceipt {
   /** Present when a session of another user derived from this one holds its transcript; it names no session and no user. */
   readonly heldReason?: typeof CHAT_SESSION_DERIVED_HOLDER_REASON;
   readonly verified: boolean;
+  /** Its prompts are still in the prompt history: the file could not be changed. */
+  readonly promptsKept?: true;
+  /** Entries of the prompt history that name no session and may be from the erased ones. */
+  readonly promptsUnattributed?: number;
+  /** Some of those are likely from this erase: a session was compacted, so its older prompts could not be found by their text. */
+  readonly promptsIncomplete?: true;
   readonly reason: string;
   readonly requestedBy: string;
   readonly erasedAt: string;
@@ -95,6 +101,21 @@ export async function listChatSessionRecords(storePath: string): Promise<Durable
   return [...byId.values()]
     .filter((record) => metadataString(record.metadata, CHAT_SESSION_METADATA_KEY) !== undefined)
     .sort((left, right) => left.createdAt.localeCompare(right.createdAt));
+}
+
+/** The files of the store at `storePath` that are there and cannot be read, by name: their sessions are not in {@link listChatSessionRecords}. */
+export async function unreadableChatSessionFiles(storePath: string): Promise<string[]> {
+  const recordsDir = path.join(chatSessionStoreV2Root(storePath), "records");
+  const folder = await readdir(recordsDir).then(() => [], (error: unknown) => isAbsent(error) ? [] : [recordsDir]);
+  const unread: string[] = [];
+  for (const file of [storePath, ...(await names(recordsDir)).filter((name) => name.endsWith(".json")).map((name) => path.join(recordsDir, name))]) {
+    await readFile(file).catch((error: unknown) => { if (!isAbsent(error)) unread.push(file); });
+  }
+  return [...folder, ...unread].map((file) => path.basename(file));
+}
+
+function isAbsent(error: unknown): boolean {
+  return (error as NodeJS.ErrnoException).code === "ENOENT";
 }
 
 /** Whether `record` (a chat session record) is selected; see the module comment. */
@@ -129,9 +150,10 @@ export async function eraseChatSessions(
   storePath: string,
   records: readonly DurableRunRecord[],
   receiptDir: string,
-  options: { readonly reason: string; readonly requestedBy: string }
+  options: { readonly reason: string; readonly requestedBy: string; readonly env?: NodeJS.ProcessEnv }
 ): Promise<ChatSessionErasureReceipt[]> {
   if (records.length === 0) return [];
+  const doomed = records.map((record) => deletedPromptSession(record, chatSessionMatch(record).sessionId));
   const root = chatSessionStoreV2Root(storePath);
   const recordsDir = path.join(root, "records");
   const indexPath = path.join(root, "index.json");
@@ -163,11 +185,7 @@ export async function eraseChatSessions(
     }
   });
   const stored = await storedRows(storePath);
-  const prompts = records.flatMap((record) => restoreTranscript(record)
-    .filter((message): message is Message & { readonly content: string } => message.role === "user" && typeof message.content === "string")
-    .map((message) => message.content)
-    .filter((content) => content.length > 0));
-  fileTuiInputHistoryStore(tuiInputHistoryFilePath()).remove(prompts);
+  const { promptsKept, promptsUnattributed, incomplete } = removeSessionPrompts(doomed, options.env);
   const fresh = openStore(storePath);
   const erasedAt = new Date().toISOString();
   const receipts: ChatSessionErasureReceipt[] = [];
@@ -190,6 +208,9 @@ export async function eraseChatSessions(
       heldBy,
       ...(derived ? { heldReason: CHAT_SESSION_DERIVED_HOLDER_REASON } : {}),
       verified: erased && !loads && heldBy.length === 0 && !derived,
+      ...(promptsKept ? { promptsKept: true as const } : {}),
+      ...(promptsUnattributed > 0 ? { promptsUnattributed } : {}),
+      ...(incomplete ? { promptsIncomplete: true as const } : {}),
       reason: options.reason,
       requestedBy: options.requestedBy,
       erasedAt
@@ -218,6 +239,20 @@ export function summarizeChatSessionErasure(receipt: ChatSessionErasureReceipt, 
 /** The dry run's line for a selected session: `chat session dana-1 · 2 turns`. */
 export function chatSessionMatchLine(match: ChatSessionMatch, show: (value: string) => string): string {
   return `chat session ${show(match.sessionId)} · ${turnWords(match.turns)}`;
+}
+
+/** Whether an erase of sessions left nothing it was asked to remove: every session verified, and its prompts gone from the prompt history. */
+export function chatSessionsFullyErased(receipts: readonly ChatSessionErasureReceipt[]): boolean {
+  return receipts.every((receipt) => receipt.verified && receipt.promptsKept !== true && receipt.promptsIncomplete !== true);
+}
+
+/** What the erase left of the prompts, in one line each; none when nothing is left. */
+export function chatSessionPromptLines(receipts: readonly ChatSessionErasureReceipt[], historyFile: string): readonly string[] {
+  const unattributed = receipts[0]?.promptsUnattributed ?? 0;
+  return [
+    ...(receipts.some((receipt) => receipt.promptsKept === true) ? [`its prompts are still in the prompt history: ${historyFile} could not be changed`] : []),
+    ...(unattributed > 0 ? [unattributedPromptsLine(unattributed)] : [])
+  ];
 }
 
 /** `2 chat sessions erased, 2 verified · ` for the count line. */

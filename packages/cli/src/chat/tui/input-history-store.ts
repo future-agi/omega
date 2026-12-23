@@ -32,6 +32,8 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 interface InputHistoryRecord {
   readonly text: string;
   readonly at?: string;
+  /** The chat sessions it was typed in: more than one when they typed the same line one after the other. */
+  readonly sessions?: readonly string[];
 }
 
 export interface TuiInputHistoryStore {
@@ -39,8 +41,11 @@ export interface TuiInputHistoryStore {
   readonly persistent: boolean;
   /** Stored lines, oldest → newest, at most the configured cap. */
   readonly load: () => readonly string[];
-  /** Record one submitted line. Empty lines, secret-shaped input, and consecutive duplicates are handled by policy. */
-  readonly append: (line: string) => void;
+  /**
+   * Record one submitted line, with the chat session it was typed in, so that deleting the session finds it. Empty lines,
+   * secret-shaped input, and consecutive duplicates are handled by policy.
+   */
+  readonly append: (line: string, sessionId?: string) => void;
   /** Remove one entry by its oldest → newest index. */
   readonly removeAt: (index: number) => boolean;
   /** Remove the newest entry equal to `line` (as typed or as masked). False when none is stored. */
@@ -48,10 +53,12 @@ export interface TuiInputHistoryStore {
   /** Remove every stored entry, using an atomic replacement so other chats never write stale lines back. */
   readonly clear: () => boolean;
   /**
-   * Remove every stored entry matching one of the supplied prompts; the number removed. `false` when the file
-   * could not be read or changed, so they can still be in it.
+   * Remove every stored entry that matches one of the supplied prompts or was typed in one of `sessionIds`; the number
+   * removed. `false` when the file could not be read or changed, so they can still be in it.
    */
-  readonly remove: (lines: readonly string[]) => number | false;
+  readonly remove: (lines: readonly string[], sessionIds?: readonly string[]) => number | false;
+  /** How many stored entries name no session and are not known to be older than `since`; with `undated`, entries without a time count. */
+  readonly unattributedSince: (since: string | undefined, undated: boolean) => number;
 }
 
 /** The durable history file, honoring `OMEGA_HOME` like the rest of the config system. */
@@ -150,7 +157,8 @@ function maskHistoryText(text: string, maskSecrets: boolean): string {
 function recordLine(record: InputHistoryRecord, includeTimestamp: boolean): string {
   return `${JSON.stringify({
     ...(includeTimestamp && record.at !== undefined ? { at: record.at } : {}),
-    text: record.text
+    text: record.text,
+    ...(record.sessions !== undefined ? { session: record.sessions.length === 1 ? record.sessions[0] : record.sessions } : {})
   })}\n`;
 }
 
@@ -179,14 +187,27 @@ function parseRecords(
       const at = typeof record?.at === "string" && Number.isFinite(Date.parse(record.at)) ? record.at : undefined;
       if (cutoff !== undefined && at !== undefined && Date.parse(at) < cutoff) continue;
       const text = maskHistoryText(rawText, maskSecrets);
-      if (text.length === 0 || Buffer.byteLength(text, "utf8") > maxEntryBytes || text === out.at(-1)?.text) continue;
-      out.push({ text, ...(at !== undefined ? { at } : {}) });
+      if (text.length === 0 || Buffer.byteLength(text, "utf8") > maxEntryBytes) continue;
+      const sessions = sessionsOf(record?.session), previous = out.at(-1);
+      if (text === previous?.text) {
+        out[out.length - 1] = { ...previous, ...withSessions([...(previous.sessions ?? []), ...sessions]) };
+        continue;
+      }
+      out.push({ text, ...(at !== undefined ? { at } : {}), ...withSessions(sessions) });
     } catch {
       // skip the corrupt line
     }
   }
   const limit = effectiveCap(cap, retention);
   return limit > 0 ? out.slice(-limit) : [];
+}
+
+function sessionsOf(value: unknown): readonly string[] {
+  return (Array.isArray(value) ? value : [value]).filter((id): id is string => typeof id === "string" && id.length > 0);
+}
+
+function withSessions(ids: readonly string[]): { readonly sessions?: readonly string[] } {
+  return ids.length > 0 ? { sessions: [...new Set(ids)] } : {};
 }
 
 /**
@@ -216,6 +237,8 @@ export function fileTuiInputHistoryStore(
   const now = settings.now ?? Date.now;
   const configuredCap = effectiveCap(cap, retention);
   let last: string | undefined;
+  /** The sessions the newest line names already. */
+  let lastSessions: readonly string[] = [];
   let primed = false;
   let lineCount = 0;
   let byteCount = 0;
@@ -282,6 +305,7 @@ export function fileTuiInputHistoryStore(
   const prime = (): readonly string[] => {
     const records = loadRecords();
     last = records.at(-1)?.text;
+    lastSessions = records.at(-1)?.sessions ?? [];
     primed = true;
     return records.map((record) => record.text);
   };
@@ -295,17 +319,19 @@ export function fileTuiInputHistoryStore(
   return {
     persistent: true,
     load: prime,
-    append: (line) => {
+    append: (line, sessionId) => {
       if (retention?.mode === "off" || line.length === 0 || Buffer.byteLength(line, "utf8") > maxEntryBytes) return;
       const text = maskHistoryText(line, maskSecrets);
       if (text.length === 0 || Buffer.byteLength(text, "utf8") > maxEntryBytes) return;
       if (!primed) prime();
-      if (text === last) return;
+      const sessions = sessionsOf(sessionId);
+      if (text === last && sessions.every((id) => lastSessions.includes(id))) return;
       try {
         ensurePrivateOmegaDir(path.dirname(filePath));
-        const record = { at: new Date(now()).toISOString(), text } satisfies InputHistoryRecord;
+        const record = { at: new Date(now()).toISOString(), text, ...withSessions(sessions) } satisfies InputHistoryRecord;
         const serialized = recordLine(record, true);
         appendFileSync(filePath, serialized, { mode: 0o600 });
+        lastSessions = text === last ? [...lastSessions, ...sessions] : sessions;
         last = text;
         lineCount += 1;
         byteCount += Buffer.byteLength(serialized, "utf8");
@@ -322,6 +348,7 @@ export function fileTuiInputHistoryStore(
       const saved = writeRecords(next);
       if (saved) {
         last = next.at(-1)?.text;
+        lastSessions = next.at(-1)?.sessions ?? [];
         primed = true;
       }
       return saved;
@@ -337,6 +364,7 @@ export function fileTuiInputHistoryStore(
       const saved = writeRecords(next);
       if (saved) {
         last = next.at(-1)?.text;
+        lastSessions = next.at(-1)?.sessions ?? [];
         primed = true;
       }
       return saved;
@@ -345,25 +373,31 @@ export function fileTuiInputHistoryStore(
       const saved = writeRecords([]);
       if (saved) {
         last = undefined;
+        lastSessions = [];
         lineCount = 0;
         byteCount = 0;
         primed = true;
       }
       return saved;
     },
-    remove: (lines) => {
-      const doomed = new Set(lines.flatMap((line) => line.length > 0 ? [line, maskHistoryText(line, maskSecrets)] : []));
-      if (doomed.size === 0) return 0;
+    remove: (lines, sessionIds = []) => {
+      const texts = new Set(lines.flatMap((line) => line.length > 0 ? [line, maskHistoryText(line, maskSecrets)] : []));
+      const sessions = new Set(sessionIds);
+      if (texts.size === 0 && sessions.size === 0) return 0;
+      const isDoomed = (record: InputHistoryRecord): boolean => texts.has(record.text) || record.sessions?.some((id) => sessions.has(id)) === true;
       if (!readRecords().readable) return false;
       const records = loadRecords();
-      const next = records.filter((record) => !doomed.has(record.text));
+      const next = records.filter((record) => !isDoomed(record));
       const removed = records.length - next.length;
       if (removed === 0) return 0;
       if (!writeRecords(next)) return false;
       last = next.at(-1)?.text;
+      lastSessions = next.at(-1)?.sessions ?? [];
       primed = true;
-      return removed;
-    }
+      const left = readRecords();
+      return left.readable && !left.records.some(isDoomed) ? removed : false;
+    },
+    unattributedSince: (since, undated) => unattributed(readRecords().records, since, undated)
   };
 }
 
@@ -378,18 +412,21 @@ export function memoryTuiInputHistoryStore(
   const retention = settings.retention;
   const maskSecrets = settings.maskSecrets !== false;
   const configuredCap = effectiveCap(cap, retention);
-  let entries: readonly string[] = retention?.mode === "off" ? [] : initial
+  let entries: readonly InputHistoryRecord[] = retention?.mode === "off" ? [] : initial
     .map((text) => maskHistoryText(text, maskSecrets))
     .filter((text, i, values) => text.length > 0 && text !== values[i - 1] && Buffer.byteLength(text, "utf8") <= maxEntryBytes)
-    .slice(-configuredCap);
+    .slice(-configuredCap)
+    .map((text) => ({ text }));
   return {
     persistent: false,
-    load: () => entries,
-    append: (line) => {
+    load: () => entries.map(({ text }) => text),
+    append: (line, sessionId) => {
       if (retention?.mode === "off") return;
-      const text = maskHistoryText(line, maskSecrets);
-      if (text.length === 0 || text === entries.at(-1) || Buffer.byteLength(text, "utf8") > maxEntryBytes) return;
-      entries = [...entries, text].slice(-configuredCap);
+      const text = maskHistoryText(line, maskSecrets), previous = entries.at(-1);
+      if (text.length === 0 || Buffer.byteLength(text, "utf8") > maxEntryBytes) return;
+      const repeated = text === previous?.text;
+      const sessions = withSessions([...(repeated ? previous.sessions ?? [] : []), ...sessionsOf(sessionId)]);
+      entries = [...(repeated ? entries.slice(0, -1) : entries), { text, ...sessions }].slice(-configuredCap);
     },
     removeAt: (index) => {
       if (index < 0 || index >= entries.length) return false;
@@ -399,7 +436,7 @@ export function memoryTuiInputHistoryStore(
     removeLast: (line) => {
       const matches = new Set([line, maskHistoryText(line, maskSecrets)]);
       let index = line.length === 0 ? -1 : entries.length - 1;
-      while (index >= 0 && !matches.has(entries[index]!)) index -= 1;
+      while (index >= 0 && !matches.has(entries[index]!.text)) index -= 1;
       if (index < 0) return false;
       entries = entries.filter((_entry, entryIndex) => entryIndex !== index);
       return true;
@@ -409,11 +446,55 @@ export function memoryTuiInputHistoryStore(
       entries = [];
       return changed;
     },
-    remove: (lines) => {
+    remove: (lines, sessionIds = []) => {
       const doomed = new Set(lines.flatMap((line) => line.length > 0 ? [line, maskHistoryText(line, maskSecrets)] : []));
       const before = entries.length;
-      entries = entries.filter((entry) => !doomed.has(entry));
+      entries = entries.filter((entry) => !doomed.has(entry.text) && entry.sessions?.some((id) => sessionIds.includes(id)) !== true);
       return before - entries.length;
-    }
+    },
+    unattributedSince: (since, undated) => unattributed(entries, since, undated)
   };
+}
+
+function unattributed(records: readonly InputHistoryRecord[], since: string | undefined, undated: boolean): number {
+  const start = since === undefined ? Number.NEGATIVE_INFINITY : Date.parse(since);
+  return records.filter((record) => record.sessions === undefined && (record.at === undefined ? undated : !(Date.parse(record.at) < start))).length;
+}
+
+/** A session whose prompts leave the prompt history with it. */
+export interface DeletedPromptSession {
+  readonly id: string;
+  readonly createdAt?: string;
+  /** The prompts its transcript still holds. */
+  readonly prompts: readonly string[];
+  /** Its transcript starts with a summary: older prompts are found only by the session they name. */
+  readonly compacted: boolean;
+}
+
+export interface PromptRemoval {
+  /** The file could not be read or changed, or still held one of the prompts when it was read again. */
+  readonly promptsKept: boolean;
+  /** Entries that name no session (an earlier Omega saved them) and can be from one of these. */
+  readonly promptsUnattributed: number;
+  /** One of the sessions was compacted, so an unattributed prompt of it was not found by its text. */
+  readonly incomplete: boolean;
+  /** The lines that are gone from the file. */
+  readonly removed: readonly string[];
+}
+
+/** Takes the prompts of `sessions` out of the durable history, with the user's own history settings. */
+export function removeSessionPrompts(sessions: readonly DeletedPromptSession[], env: NodeJS.ProcessEnv = process.env): PromptRemoval {
+  const store = fileTuiInputHistoryStore(tuiInputHistoryFilePath(env), undefined, undefined, undefined, readTuiInputHistorySettings(env));
+  const before = store.load();
+  const promptsKept = store.remove(sessions.flatMap(({ prompts }) => prompts), sessions.map(({ id }) => id)) === false;
+  const left = new Set(store.load());
+  const created = sessions.map(({ createdAt }) => createdAt).sort();
+  const compacted = sessions.some((session) => session.compacted);
+  const promptsUnattributed = sessions.length === 0 ? 0 : store.unattributedSince(created.includes(undefined) ? undefined : created[0], compacted);
+  return { promptsKept, promptsUnattributed, incomplete: compacted && promptsUnattributed > 0, removed: before.filter((line) => !left.has(line)) };
+}
+
+/** What a receipt says about {@link PromptRemoval.promptsUnattributed}. */
+export function unattributedPromptsLine(count: number): string {
+  return `${count} prompt${count === 1 ? "" : "s"} in the prompt history name${count === 1 ? "s" : ""} no session and may be from what was deleted: /history prompts lists the prompt history, /history prompts --clear empties it.`;
 }

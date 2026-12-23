@@ -13,10 +13,10 @@ import path from "node:path";
 import { resolveChatUserId, resolveProjectId } from "./chat/agent-runtime.js";
 import { loadChatConfig } from "./chat/config.js";
 import { formatLiveSessions, listLiveSessions, sessionsOpenElsewhere } from "./chat/live-sessions.js";
-import { listChatSessionRecords, eraseChatSessions } from "./chat-session-erasure.js";
+import { chatSessionPromptLines, chatSessionsFullyErased, listChatSessionRecords, eraseChatSessions, unreadableChatSessionFiles } from "./chat-session-erasure.js"; import { deletionLeftovers, stillThereLines } from "./chat/deletion-leftovers.js"; import { resolveMemoryStorePath } from "./chat/memory-store-path.js";
 import { openChatSessionStore, restoreTranscript, resolveSessionStorePath } from "./chat/session-controls.js";
 import { withConfiguredChatStateDirectory } from "./chat/state-directory.js";
-import { fileTuiInputHistoryStore, tuiInputHistoryFilePath } from "./chat/tui/input-history-store.js";
+import { tuiInputHistoryFilePath } from "./chat/tui/input-history-store.js";
 import {
   SESSION_IMPORT_SOURCES,
   formatSessionImportResult,
@@ -189,8 +189,9 @@ async function runRemove(
     (userId === undefined || ownField(record.metadata, "userId") === userId)
   );
   if (records.length === 0) {
-    const body = { ok: false, sessionId, reason: "not_found" as const };
-    ctx.out.write(ctx.json ? `${JSON.stringify({ sessionDelete: body })}\n` : `session ${sessionId} was not found\n`);
+    const unreadable = await unreadableChatSessionFiles(storePath);
+    const body = { ok: false, sessionId, reason: "not_found" as const, ...(unreadable.length > 0 ? { unreadable } : {}) };
+    ctx.out.write(ctx.json ? `${JSON.stringify({ sessionDelete: body })}\n` : `session ${sessionId} was not found${unreadable.length > 0 ? `, but these saved session files could not be read: ${unreadable.join(", ")}. Nothing was erased.` : ""}\n`);
     return 1;
   }
   const open = sessionsOpenElsewhere({ env: ctx.env }).get(sessionId);
@@ -201,21 +202,19 @@ async function runRemove(
   }
   const receiptDir = path.join(path.dirname(storePath), "erase-receipts");
   await mkdir(receiptDir, { recursive: true });
-  const receipts = await eraseChatSessions(storePath, records, receiptDir, { reason: "session deletion", requestedBy: "omega sessions rm" });
-  const prompts = records.flatMap((record) => restoreTranscript(record)
-    .filter((message) => message.role === "user")
-    .map((message) => typeof message.content === "string" ? message.content : undefined)
-    .filter((content): content is string => content !== undefined && content.length > 0));
-  const historyFile = tuiInputHistoryFilePath(ctx.env);
-  const promptsKept = fileTuiInputHistoryStore(historyFile).remove(prompts) === false;
+  const receipts = await eraseChatSessions(storePath, records, receiptDir, { reason: "session deletion", requestedBy: "omega sessions rm", env: ctx.env });
+  const leftovers = deletionLeftovers({ workspaceRoot, env: ctx.env, memoryFile: resolveMemoryStorePath([], workspaceRoot, chatStateEnv(workspaceRoot, ctx.env)), ...(userId !== undefined ? { userId } : {}) });
+  const { promptsKept, promptsUnattributed } = receipts[0]!;
   const receipt = {
-    ok: !promptsKept && receipts.every((row) => row.verified),
+    ok: chatSessionsFullyErased(receipts),
     sessionId,
     removed: receipts.length,
     verified: receipts.filter((row) => row.verified).length,
-    ...(promptsKept ? { promptsKept } : {})
+    ...(promptsKept === true ? { promptsKept } : {}),
+    ...(promptsUnattributed !== undefined ? { promptsUnattributed } : {}),
+    ...(leftovers.length > 0 ? { stillThere: [...leftovers] } : {})
   };
-  ctx.out.write(ctx.json ? `${JSON.stringify({ sessionDelete: receipt })}\n` : `deleted session ${sessionId} · ${receipt.verified}/${receipt.removed} verified\n${promptsKept ? `its prompts are still in the prompt history: ${historyFile} could not be changed\n` : ""}`);
+  ctx.out.write(ctx.json ? `${JSON.stringify({ sessionDelete: receipt })}\n` : `deleted session ${sessionId} · ${receipt.verified}/${receipt.removed} verified\n${[...chatSessionPromptLines(receipts, tuiInputHistoryFilePath(ctx.env)), ...stillThereLines(leftovers).map((line) => line.trim())].map((line) => `${line}\n`).join("")}`);
   return receipt.ok ? 0 : 1;
 }
 

@@ -479,7 +479,7 @@ export interface TuiSessionDeletionResult {
   readonly sessionId: string;
   readonly reason?: "not_found" | "current_session" | "open_elsewhere" | "unsupported";
   /** The session is deleted, but the prompt-history file could not be changed and still holds its prompts. */
-  readonly promptsKept?: boolean;
+  readonly promptsKept?: boolean; /** Prompts that name no session and may be from the deleted one. */ readonly promptsUnattributed?: number;
 }
 
 export interface ChatTuiController {

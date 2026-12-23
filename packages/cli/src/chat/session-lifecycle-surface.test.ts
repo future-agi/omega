@@ -1763,8 +1763,8 @@ describe("/delete --all after this chat moved to another session", () => {
         sessionRecordId: first.id,
         history: [{ role: "user", content: "TWOMARK second" }],
         afterArchive: async () => undefined,
-        afterDelete: async ({ prompts }) => {
-          removedPrompts.push(...prompts);
+        afterDelete: async ({ sessions }) => {
+          removedPrompts.push(...sessions.flatMap(({ prompts }) => prompts));
           return deleteChatSessionRecord(store, second.id);
         },
         afterResume: async () => undefined
@@ -1785,10 +1785,10 @@ describe("/delete --all after this chat moved to another session", () => {
       expect(json).toMatchObject({ ok: false, sessionsMatched: 3, sessionsCleared: 2, sessionsOpen: 1 });
       expect(await onDisk()).not.toMatch(/ONEMARK|TWOMARK/u);
       expect(await onDisk()).toContain("OPENMARK");
-      expect(removedPrompts.sort()).toEqual(["ONEMARK first", "TWOMARK second"]);
+      expect([...new Set(removedPrompts)].sort()).toEqual(["ONEMARK first", "TWOMARK second"]);
       const receipt = await deleteAll("/delete --all confirm");
       expect(receipt).toContain("Kept 1 session open in another running chat.");
-      expect(receipt).toContain("Still there: recorded runs, prompts included (/trajectdb), and saved plans (.omega/plans).");
+      expect(receipt, "no recorded run and no plan is on disk").not.toContain("Still there");
 
       other.close();
       expect(await deleteAll("/delete --all confirm")).toContain("1/1 session cleared");
@@ -1827,6 +1827,14 @@ describe("/delete --all in a store shared by several users", () => {
     });
     await note("alice");
     await note("bob");
+    const turn = (sessionId: string, content: string, ownerId?: string, workspaceId = "project-a") => memory.put({
+      scope: "session", sessionId, workspaceId, agentId: AGENT.id, content, tags: ["conversation"], importance: 0.3,
+      ...(ownerId !== undefined ? { ownerId } : {})
+    });
+    await turn("alice-session", "turn memory of alice", "alice");
+    await turn("alice-session", "turn memory without an owner");
+    await turn("bob-session", "turn memory of bob", "bob");
+    await turn("other-session", "turn memory of another project", undefined, "project-b");
     const commands = createSessionLifecycleSlashCommands({
       io: { stdout: { write: () => true } },
       json: true,
@@ -1850,5 +1858,6 @@ describe("/delete --all in a store shared by several users", () => {
     expect(bob?.metadata?.deletedAt).toBeUndefined();
     expect(bob?.metadata?.[CHAT_TRANSCRIPT_METADATA_KEY]).toEqual([{ role: "user", content: "turn of bob" }]);
     expect((await memory.list("user")).map((record) => record.content)).toEqual(["note of bob"]);
+    expect((await memory.list("session")).map((record) => record.content).sort()).toEqual(["turn memory of another project", "turn memory of bob"]);
   });
 });
