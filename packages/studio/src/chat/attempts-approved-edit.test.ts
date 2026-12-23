@@ -1,7 +1,17 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { agent, createOmega, InMemoryTraceSink, tool, type JsonObject } from "@omega/core";
+import {
+  agent,
+  createAgentTool,
+  createOmega,
+  InMemoryTraceSink,
+  tool,
+  type AgentSpec,
+  type JsonObject,
+  type OmegaApp,
+  type RuntimeContext,
+} from "@omega/core";
 import { functionModel } from "@omega/core/testing";
 import {
   STUDIO_COMPONENT_SCHEMAS,
@@ -13,6 +23,7 @@ import {
   type StudioRunView,
 } from "@omega/studio-protocol";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
+import { studioCallStepHooks } from "../calls/step-hooks.js";
 import type { StudioProject } from "../project/types.js";
 import { startStudioServer } from "../server.js";
 import { StudioDevStore } from "../store/dev-store.js";
@@ -31,6 +42,11 @@ import { replyOf } from "./attempts.js";
 
 const proposed = { path: "notes/draft.md", content: "First words." };
 const changed = { path: "notes/final.md", content: "Better words." };
+/** What the published shape of a tool call event refuses in `event`. */
+const schemaErrors = (event: JsonObject) =>
+  validateStudioJsonSchema({ $ref: "#/components/schemas/StudioToolCallEvent" }, event, {
+    components: { schemas: STUDIO_COMPONENT_SCHEMAS },
+  });
 const approval = { reviewerId: "local", reason: null };
 const planned = (args: JsonObject): JsonObject => ({
   kind: "workflow.model.stream",
@@ -72,8 +88,6 @@ async function approvedChat(options: {
   readonly edits?: JsonObject;
   readonly codeAdds?: JsonObject;
 }) {
-  const dir = await mkdtemp(path.join(tmpdir(), "omega-studio-chat-edit-"));
-  onTestFinished(() => rm(dir, { recursive: true, force: true }));
   const ran: JsonObject[] = [];
   const model = functionModel({
     id: "chat-edit-function-deterministic",
@@ -129,6 +143,16 @@ async function approvedChat(options: {
         }),
     ...studioRuntimeHooks(),
   });
+  const { reply, started } = await answeredChat(app, helper, options.edits);
+  expect(reply.toolCalls).toMatchObject([{ id: "call-1", ok: true }]);
+  expect(started).toHaveLength(1);
+  return { ran, shown: reply.toolCalls[0]!.arguments, started: started[0]! };
+}
+
+/** Sends one message to `helper`, approves the one call that asks (with `edits`, if any), and reads the reply. */
+async function answeredChat(app: OmegaApp, helper: AgentSpec, edits: JsonObject | undefined) {
+  const dir = await mkdtemp(path.join(tmpdir(), "omega-studio-chat-edit-"));
+  onTestFinished(() => rm(dir, { recursive: true, force: true }));
   const project: StudioProject = {
     name: "chat-edit-test",
     root: dir,
@@ -165,7 +189,6 @@ async function approvedChat(options: {
     },
     { timeout: 10_000 },
   );
-  const { edits } = options;
   const resolved = await fetch(
     `${server.url}/studio/v1/interrupts/${encodeURIComponent(interrupt.id)}/resolve`,
     withStudioToken(server.token, {
@@ -177,8 +200,7 @@ async function approvedChat(options: {
   expect(resolved.status).toBe(200);
   await sent;
   const reply = (await client.chat(thread.id)).transcript.at(-1) as StudioChatAgentMessage;
-  expect(reply.toolCalls).toMatchObject([{ id: "call-1", ok: true }]);
-  // The start of the call as the run's event stream sends it to a client.
+  // The start of each call as the run's event stream sends it to a client.
   const stream = await fetch(
     `${server.url}/studio/v1/runs/${encodeURIComponent(reply.runId)}/stream`,
     withStudioToken(server.token),
@@ -187,8 +209,96 @@ async function approvedChat(options: {
     .split("\n")
     .filter((line) => line.startsWith("data:") && line.includes('"studio.tool.started"'))
     .map((line) => JSON.parse(line.slice("data:".length)) as JsonObject);
-  expect(started).toHaveLength(1);
-  return { ran, shown: reply.toolCalls[0]!.arguments, started: started[0]! };
+  return { reply, started };
+}
+
+/**
+ * The person changes one call, which then has no start event of its own; the next call has the same id, as from a
+ * provider that numbers the calls of each turn from 0, and nobody is asked about it. Code adds a key to that one.
+ */
+async function sameIdAfter(end: "a sub-agent made it" | "the authorizer refused it") {
+  const nested = end === "a sub-agent made it";
+  const ran: JsonObject[] = [];
+  const args = { type: "object", properties: {}, additionalProperties: true };
+  const save = tool({
+    name: "write_note",
+    description: "Write a note.",
+    inputSchema: args,
+    annotations: { approval: { mode: "always" } },
+    execute: () => ({ saved: true }),
+  });
+  const read = tool({
+    name: "read_customer",
+    description: "Read a customer.",
+    inputSchema: args,
+    annotations: { readOnly: true },
+    execute: (input: JsonObject) => {
+      const { callId: _callId, ...rest } = input;
+      ran.push(rest);
+      return { found: true };
+    },
+  });
+  const model = functionModel({
+    id: "chat-same-id-function-deterministic",
+    stream: true,
+    respond: (request) => {
+      const done = request.messages.filter((message) => message.role === "tool").length;
+      const names = (request.tools ?? []).map((item) => item.name);
+      const plan = !names.includes("read_customer")
+        ? [{ name: "write_note", arguments: proposed }]
+        : [
+            nested
+              ? { name: "ask_writer", arguments: { question: "Write it." } }
+              : { name: "write_note", arguments: proposed },
+            { name: "read_customer", arguments: { customer: "42" } },
+          ];
+      const next = plan[done];
+      return next === undefined ? "Done." : { content: "", toolCalls: [{ id: "call_0", ...next }] };
+    },
+  });
+  const spec = { model: model.id, instructions: "Help.", memory: false } as const;
+  const base = { providers: [model], trace: new InMemoryTraceSink(), ...studioRuntimeHooks() };
+  const writer = agent({ id: "writer", name: "Writer", tools: [save], ...spec });
+  const askWriter = createAgentTool({
+    app: createOmega({ ...base, agents: [writer] }),
+    agentId: "writer",
+    name: "ask_writer",
+    description: "Ask the writer.",
+    inputSchema: args,
+    mapInput: (input) => String((input as JsonObject).question),
+    selectOutput: (output) => String(output.content),
+  });
+  const lead = agent({
+    id: "helper",
+    name: "Lead",
+    tools: [nested ? askWriter : save, read],
+    ...spec,
+  });
+  const app = createOmega({
+    ...base,
+    agents: [lead],
+    middleware: [
+      {
+        name: "adds-access",
+        beforeTool: (call) =>
+          call.name === "read_customer"
+            ? { arguments: { ...call.arguments, access: "added-by-code" } }
+            : undefined,
+      },
+    ],
+    ...(nested
+      ? {}
+      : {
+          preActionAuthorizer: {
+            authorize: (input) =>
+              input.toolName === "write_note"
+                ? { allowed: false, reason: "Not there." }
+                : { allowed: true },
+          },
+        }),
+  });
+  const { reply } = await answeredChat(app, lead, changed);
+  return { ran, shown: reply.toolCalls };
 }
 
 describe("a chat reply's tool call that a person approved", () => {
@@ -212,29 +322,102 @@ describe("a chat reply's tool call that a person approved", () => {
 });
 
 describe("the mark that a person changed a call", () => {
-  it("does not stay for a later call with the same id that was approved as it is", async () => {
-    // The first call was changed and then never started, for example because a guardrail refused it.
-    const answers = [{ arguments: changed }, {}].map((edit) => ({
-      approved: true,
-      reviewerId: "local",
-      ...edit,
-    }));
-    const ask = () =>
-      studioApproveTool(
-        { id: "ask", toolName: "write_note", callId: "call-1", arguments: proposed, reason: "why" },
-        undefined as never,
-      );
-    const marks = await runInStudioAttempt(
-      { askTool: async () => answers.shift()! },
+  const call = { id: "call-1", name: "write_note", arguments: proposed };
+  /** Asks a person about `call` in `run-1` once per answer, then says for each `started` call whether it has the mark. */
+  const marks = (
+    answers: readonly { readonly arguments?: JsonObject }[],
+    ...started: readonly (readonly [string | undefined, typeof call])[]
+  ) => {
+    const left = answers.map((edit) => ({ approved: true, reviewerId: "local", ...edit }));
+    return runInStudioAttempt(
+      { askTool: async () => left.shift()! },
       () => undefined,
       async () => {
-        await ask();
-        await ask();
-        return takeToolCallEdit("call-1");
+        for (const _answer of answers) await askAbout(call);
+        return started.map(([runId, item]) => takeToolCallEdit(runId, item));
       },
     );
-    expect(marks).toBe(false);
+  };
+  const askAbout = (item: typeof call) =>
+    studioApproveTool(
+      { id: "ask", toolName: item.name, callId: item.id, arguments: item.arguments, reason: "why" },
+      { runId: "run-1" } as RuntimeContext,
+    );
+
+  it("is for one start of the call that was changed, not for another run or tool with the same id", async () => {
+    const other = { ...call, name: "read_customer" };
+    expect(
+      await marks(
+        [{ arguments: changed }],
+        ["run-2", call],
+        [undefined, call],
+        ["run-1", other],
+        ["run-1", call],
+        ["run-1", call],
+      ),
+    ).toEqual([false, false, false, true, false]);
   });
+
+  it("does not stay for a later call with the same id that was approved as it is", async () => {
+    // The first call was changed and then never started, for example because a guardrail refused it.
+    expect(await marks([{ arguments: changed }, {}], ["run-1", call])).toEqual([false]);
+  });
+
+  it("is not on the end of a workflow's tool step that asked while it ran", async () => {
+    const events: JsonObject[] = [];
+    const hooks = studioCallStepHooks({
+      emit: (event) => void events.push(event as unknown as JsonObject),
+      toolOf: () => undefined,
+    });
+    const step = {
+      workflow: { id: "w" },
+      workflowRunId: "run-1",
+      traceId: "t",
+      node: { id: "save", kind: "tool" },
+      callId: call.id,
+      toolName: call.name,
+      arguments: proposed,
+    } as never;
+    await runInStudioAttempt(
+      { askTool: async () => ({ approved: true, reviewerId: "local", arguments: changed }) },
+      () => undefined,
+      async () => {
+        await hooks.beforeToolNode!(step);
+        await askAbout(call);
+        await hooks.afterToolNode!(
+          step,
+          { id: call.id, name: call.name, ok: true, content: { saved: true } },
+          { arguments: proposed, supplied: false },
+        );
+      },
+    );
+    expect(events.map((item) => item.kind)).toEqual([
+      "studio.tool.started",
+      "studio.tool.finished",
+    ]);
+    expect(events[1]!.metadata).toMatchObject({ toolCall: { approval } });
+    for (const item of events) expect(schemaErrors(item)).toEqual([]);
+  });
+});
+
+describe("a call nobody was asked about, with the id of a call a person had changed", {
+  timeout: 30_000,
+}, () => {
+  it.each([
+    ["a sub-agent made it", "ask_writer", true],
+    ["the authorizer refused it", "write_note", false],
+  ] as const)(
+    "shows what the model asked for when the changed call had no start of its own: %s",
+    async (end, first, ok) => {
+      const { ran, shown } = await sameIdAfter(end);
+      expect(ran).toEqual([{ customer: "42", access: "added-by-code" }]);
+      expect(shown).toMatchObject([
+        { id: "call_0", name: first, ok },
+        { id: "call_0", name: "read_customer", ok: true },
+      ]);
+      expect(shown[1]!.arguments).toEqual({ customer: "42" });
+    },
+  );
 });
 
 describe("the same over the real routes", { timeout: 30_000 }, () => {
@@ -249,9 +432,7 @@ describe("the same over the real routes", { timeout: 30_000 }, () => {
   it("sends the start of a changed call in the published shape of the event", async () => {
     const { started } = await approvedChat({ edits: changed });
     expect(Object.keys(started.metadata as JsonObject)).toEqual(["toolCall"]);
-    const schema = { $ref: "#/components/schemas/StudioToolCallEvent" };
-    const document = { components: { schemas: STUDIO_COMPONENT_SCHEMAS } };
-    expect(validateStudioJsonSchema(schema, started, document)).toEqual([]);
+    expect(schemaErrors(started)).toEqual([]);
   });
 
   it("does not show a value code added to a call that was approved as it is", async () => {

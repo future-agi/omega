@@ -107,9 +107,7 @@ export function studioCallStepHooks(options: StudioCallHookOptions): StudioCallS
     queue = queue.then(() => options.emit(event)).catch((error: unknown) => { failure ??= { error }; });
     return queue.then(() => { if (failure !== undefined) throw failure.error; });
   };
-  const tool = (kind: StudioToolCallEventKind, ctx: WorkflowStepHookContext, toolCall: StudioToolCall) =>
-    // Beside the call, for the chat reply (chat/attempts.ts): the person who approved it changed its arguments. Code that did is not named here.
-    send(kind, ctx, { toolCall, ...(toolCall.approval !== undefined && takeToolCallEdit(toolCall.callId) ? { argumentsEdited: true } : {}) });
+  const tool = (kind: StudioToolCallEventKind, ctx: WorkflowStepHookContext, toolCall: StudioToolCall) => send(kind, ctx, { toolCall });
   // The tool's own annotations only (no-proto-reads): inherited ones say nothing about this tool.
   const annotationsOf = (tool: ToolDefinition | undefined) => tool !== undefined && Object.hasOwn(tool, "annotations") ? tool.annotations : undefined;
   const tagOf = (name: string) => studioToolTag(annotationsOf(options.toolOf(name)));
@@ -191,10 +189,10 @@ export function studioCallStepHooks(options: StudioCallHookOptions): StudioCallS
         ...daemonLimit,
         onModelStreamEvent: (event, context) => context.ns !== undefined && context.ns.length > 0 ? nested.push(event, context) : models.onModelStreamEvent(event, context),
         onModelResponse: async (response, context) => { await nested.flush(); return models.onModelResponse(response, context); }, onModelFailure: models.onModelFailure,
-        onToolPlan: async (calls) => {
+        onToolPlan: async (calls, context) => {
           await options.fence?.();
           for (const call of calls) {
-            if (!independent) noteToolCallStep(call.id, ctx.node.id);
+            if (!independent) noteToolCallStep(call, ctx.node.id, context?.runId);
             planned.set(call.id, call.name);
           }
         },
@@ -203,10 +201,13 @@ export function studioCallStepHooks(options: StudioCallHookOptions): StudioCallS
           begin(ctx, call.id);
           // A direct call without the runtime's context has no child run to attribute.
           if (context?.runId !== undefined) activeTools.set(toolKey(context.runId, call.id), { ctx });
-          return tool("studio.tool.started", ctx, {
+          const toolCall: StudioToolCall = {
             callId: call.id, toolName: call.name, source: "model", tag: tagOf(call.name), arguments: keptObject(call.arguments), ...approved(call.id),
             ...askWaitOf(call.name, call.arguments), ...collecting(ctx.workflowRunId, call.name, call.arguments)
-          });
+          };
+          // Beside the call, for the chat reply (chat/attempts.ts): the person who approved it changed its arguments. Code that did is not named here.
+          const edited = !independent && takeToolCallEdit(context?.runId, call);
+          return send("studio.tool.started", ctx, { toolCall, ...(edited ? { argumentsEdited: true } : {}) });
         },
         onToolExecutionSettled: async (result, context) => {
           await nested.flush();
