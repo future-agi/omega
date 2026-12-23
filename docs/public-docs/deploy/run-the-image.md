@@ -76,13 +76,15 @@ Stopping preserves `support-data`. Start the container again when you want to se
 
 ### A second token for the platform's own calls
 
-A platform that runs a customer's agent holds only the digest of the customer's token, so it cannot call the agent itself: from a cron, for example, or from a Test button. Give the server a second token for those calls. `omega serve token --file <another file>` makes one and prints its digest; pass the digest as `OMEGA_SERVE_PLATFORM_TOKEN_DIGEST` beside `OMEGA_SERVE_TOKEN`, keep the token file on the platform's side, and send the token as `Authorization: Bearer <token>` (on the LangGraph routes `x-api-key` works too). Without the variable nothing changes: the server accepts the serve token only.
+A platform that runs a customer's agent holds only the digest of the customer's token, so it cannot call the agent itself: from a cron, for example, or from a Test button. Give the server a second token for those calls. `omega serve token --file <another file>` makes one and prints its digest; pass that printed digest (`sha256sum` of the file also counts the line end and gives a digest no token matches) as `OMEGA_SERVE_PLATFORM_TOKEN_DIGEST` beside `OMEGA_SERVE_TOKEN`, keep the token file on the platform's side, and send the token as `Authorization: Bearer <token>` (on the LangGraph routes `x-api-key` works too). Without the variable nothing changes: the server accepts the serve token only.
 
-- **Who it is.** The caller is `{ kind: "service" }`, and the serve token's caller stays `{ kind: "token" }`. [Authorization handlers](custom-auth.md) can tell them apart, and Studio's receipts record `service` instead of `token`.
-- **What it reaches.** The routes the serve token reaches, and no others. It cannot create or steer a swarm over HTTP (`/swarm/v1`); that stays with the serve token. The two tokens share one set of `Idempotency-Key` values, so give the platform's keys a prefix of their own.
-- **With a project's own sign-in** (`authenticate`) neither token admits anyone by itself: the project's rules decide. See [the platform's service identity](project-auth.md#the-platforms-service-identity).
-- **Where it goes.** The server compares digests in constant time, removes the token from the request before a route, a hook or Studio reads it, and does not log it. The project's worker and its tools do not inherit the variable.
-- **When it is wrong.** The server does not start when the value is empty, is not `sha256:<64 hex digits>`, or equals another credential digest the server holds. To stop accepting the token, remove the variable and start the server again. To change it, set the new digest and start the server again; the customer's token is not affected.
+| Question | Answer |
+| --- | --- |
+| Who is the caller? | `{ kind: "service" }`; the serve token's caller stays `{ kind: "token" }`. [Authorization handlers](custom-auth.md) can tell them apart, and Studio's receipts record `service` instead of `token`. |
+| What does it reach? | The routes the serve token reaches, and no others. It cannot create or steer a swarm over HTTP (`/swarm/v1`); that stays with the serve token. The two tokens share one set of `Idempotency-Key` values, so give the platform's keys a prefix of their own. |
+| And with a project's own sign-in (`authenticate`)? | Neither token admits anyone by itself: the project's rules decide. See [the platform's service identity](project-auth.md#the-platforms-service-identity). |
+| Where does it go? | The server compares digests in constant time, removes the token from `Authorization` and `x-api-key` before a route, a hook or Studio reads the request, and does not log it. Send it in no other header: the project's code can read those. The project's worker and its tools do not inherit the variable. JavaScript the server loads itself, such as a sign-in module or a custom route, can read the digest in the server's environment; a digest admits nobody. |
+| What if the value is wrong? | The server does not start when the value is empty, is not `sha256:<64 hex digits>`, or equals another credential digest the server holds. To stop accepting the token, remove the variable and start the server again. To change it, set the new digest and start the server again; the customer's token is not affected. |
 
 ### Health and activity
 
