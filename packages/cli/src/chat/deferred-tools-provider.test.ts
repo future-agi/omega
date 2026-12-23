@@ -211,6 +211,54 @@ describe("chat tool surface: discovery", () => {
     },
   );
 
+  it("keeps the guidance behind the result that loaded the tool while the turn goes on", () => {
+    const turn: Message[] = [
+      { role: "user", content: "What is the approval posture?" },
+      { role: "assistant", content: "", toolCalls: [{ id: "s1", name: "tool_search", arguments: { query: "approval" } }] },
+      { role: "tool", name: "tool_search", toolCallId: "s1", content: JSON.stringify({ ok: true, results: [{ name: "safety_status", score: 4 }] }) },
+    ];
+    const step = (n: number): Message[] => [
+      { role: "assistant", content: "", toolCalls: [{ id: `r${n}`, name: "file_read", arguments: { path: `f${n}` } }] },
+      { role: "tool", name: "file_read", toolCallId: `r${n}`, content: `file ${n}` },
+    ];
+    const hint: Message = { role: "system", content: "A hint of this step." };
+    const chat = { ...surface };
+    const at = (messages: Message[]): number =>
+      shapeChatToolSurfaceRequest(request(messages), chat).messages.findIndex(({ content }) => String(content).startsWith("# Loaded tools"));
+    // Index 0 is the system prompt, so the search result is message 3. A step's hint stays behind the guidance.
+    expect(at([...turn, hint])).toBe(4);
+    for (let n = 1; n <= 6; n += 1) {
+      turn.push(...step(n));
+      expect(at([...turn, hint])).toBe(4);
+      // A side request of the same chat in between does not move it.
+      expect(at([{ role: "user", content: `run safety_status ${n}` }])).toBe(2);
+    }
+    // The message it stood behind is gone, as after a compact: behind the newest one, and it stays there.
+    const later: Message[] = [{ role: "user", content: "Check safety_status again." }];
+    expect(at(later)).toBe(2);
+    expect(at([...later, ...step(7)])).toBe(2);
+  });
+
+  it("does not put the guidance between two results of one step when call ids repeat", () => {
+    const found = JSON.stringify({ ok: true, results: [{ name: "safety_status", score: 4 }] });
+    const search = { id: "call_0", name: "tool_search", arguments: { query: "approval" } };
+    const result: Message = { role: "tool", name: "tool_search", toolCallId: "call_0", content: found };
+    const first: Message[] = [
+      { role: "user", content: "What is the approval posture?" },
+      { role: "assistant", content: "", toolCalls: [search] },
+      result,
+    ];
+    const chat = { ...surface };
+    const roles = (messages: Message[]): string[] => shapeChatToolSurfaceRequest(request(messages), chat).messages.map(({ role }) => role);
+    expect(roles(first)).toEqual(["system", "user", "assistant", "tool", "developer"]);
+    const again: Message[] = [
+      { role: "assistant", content: "", toolCalls: [search, { id: "call_1", name: "file_read", arguments: { path: "a" } }] },
+      result,
+      { role: "tool", name: "file_read", toolCallId: "call_1", content: "a" },
+    ];
+    expect(roles([...first, ...again])).toEqual(["system", "user", "assistant", "tool", "assistant", "tool", "tool", "developer"]);
+  });
+
   it("recovers offered names from a clipped tool_search result", () => {
     expect(toolSearchResultNames('{"ok":true,"results":[{"name":"browser_open","score":3},{"name":"browser_cl')).toEqual(["browser_open"]);
   });

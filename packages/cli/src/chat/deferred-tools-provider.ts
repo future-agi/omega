@@ -262,13 +262,61 @@ function isLoadedInstructionsMessage(message: Message): boolean {
     (message.content === LOADED_TOOLS_HEADING || message.content.startsWith(`${LOADED_TOOLS_HEADING}\n`));
 }
 
+/** Where a loaded-tools block was first shown: its text, and the message it stands behind. */
+interface LoadedInstructionsPlace {
+  readonly content: string;
+  readonly after: Pick<Message, "role" | "toolCallId" | "content">;
+}
+
+/** The latest places of each chat's block. A few, so that a side request of the same chat does not push out the chat's own. */
+const loadedInstructionsPlaces = new WeakMap<ChatToolSurface, LoadedInstructionsPlace[]>();
+const LOADED_INSTRUCTIONS_PLACES = 8;
+
+function sameMessage(left: LoadedInstructionsPlace["after"], right: LoadedInstructionsPlace["after"]): boolean {
+  if (left.role !== right.role || left.toolCallId !== right.toolCallId) return false;
+  if (typeof left.content === "string" || typeof right.content === "string") return left.content === right.content;
+  return JSON.stringify(left.content) === JSON.stringify(right.content);
+}
+
+function lastIndexWhere(messages: readonly Message[], matches: (message: Message) => boolean): number {
+  for (let index = messages.length - 1; index >= 0; index -= 1) {
+    if (matches(messages[index]!)) return index;
+  }
+  return -1;
+}
+
+/**
+ * The index a block with this text goes to. A block stays behind the message it was first shown behind, so the start of
+ * each request is the request before it and a vendor's prompt cache holds. New text, or a message that is gone, puts it
+ * behind the last message that is not a system message.
+ */
+function loadedInstructionsIndex(messages: readonly Message[], content: string, surface: ChatToolSurface | undefined): number {
+  const places = (surface !== undefined ? loadedInstructionsPlaces.get(surface) : undefined) ?? [];
+  for (const place of places) {
+    if (place.content !== content) continue;
+    let at = lastIndexWhere(messages, (message) => sameMessage(message, place.after));
+    if (at < 0) continue;
+    // Some providers use the same call ids in every step. The block never goes between the results of one step.
+    while (messages[at + 1]?.role === "tool") at += 1;
+    return at + 1;
+  }
+  const last = lastIndexWhere(messages, (message) => message.role !== "system" && message.role !== "developer");
+  if (last < 0) return messages.length;
+  const { role, toolCallId, content: text } = messages[last]!;
+  const after = { role, content: text, ...(toolCallId !== undefined ? { toolCallId } : {}) };
+  if (surface !== undefined) {
+    loadedInstructionsPlaces.set(surface, [{ content, after }, ...places].slice(0, LOADED_INSTRUCTIONS_PLACES));
+  }
+  return last + 1;
+}
+
 /**
  * Keep one current loaded-tools block and address each line by hash. Provider wrappers can shape a
  * request more than once, and older blocks can remain in replayed messages; retaining all of them
  * quietly grows every subsequent prompt and invalidates the cacheable suffix. The latest block is
  * authoritative, so a changed tool set replaces stale guidance instead of appending it.
  */
-export function withLoadedInstructions(messages: readonly Message[], lines: readonly string[]): Message[] {
+export function withLoadedInstructions(messages: readonly Message[], lines: readonly string[], surface?: ChatToolSurface): Message[] {
   const sections = uniquePromptSections(lines);
   const loadedIndices = messages.flatMap((message, index) => isLoadedInstructionsMessage(message) ? [index] : []);
   if (sections.length === 0) {
@@ -285,7 +333,10 @@ export function withLoadedInstructions(messages: readonly Message[], lines: read
     return [...messages];
   }
   const replacement: Message = { role: "developer", content, metadata };
-  if (lastLoadedIndex === undefined) return [...messages, replacement];
+  if (lastLoadedIndex === undefined) {
+    const at = loadedInstructionsIndex(messages, content, surface);
+    return [...messages.slice(0, at), replacement, ...messages.slice(at)];
+  }
   return messages.flatMap((message, index) => {
     if (index === lastLoadedIndex) return [replacement];
     return isLoadedInstructionsMessage(message) ? [] : [message];
@@ -398,7 +449,7 @@ export function shapeChatToolSurfaceRequest(request: ModelRequest, surface: Chat
       });
   // Loaded guidance is a replaceable prompt section, not an append-only transcript entry. This
   // also removes a stale block when a later request no longer needs deferred tools.
-  const promptMessages = withLoadedInstructions(shapedMessages, lines);
+  const promptMessages = withLoadedInstructions(shapedMessages, lines, surface);
   const messagesChanged = promptMessages.length !== request.messages.length ||
     promptMessages.some((message, index) => message !== request.messages[index]);
   if (tools.length === request.tools.length && !messagesChanged) return request;
@@ -410,7 +461,7 @@ export function shapeChatToolSurfaceRequest(request: ModelRequest, surface: Chat
 }
 
 /**
- * Stateless provider wrapper applying {@link shapeChatToolSurfaceRequest}. It sits INSIDE the
+ * Provider wrapper applying {@link shapeChatToolSurfaceRequest}. It sits INSIDE the
  * organism-entry wrapper, so that wrapper still sees the full inventory it forces `run_task_tree`
  * from; only what reaches the vendor is narrowed. The runtime's callable check reads the agent's
  * full inventory, so every withheld tool remains executable.
