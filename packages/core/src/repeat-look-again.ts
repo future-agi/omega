@@ -35,11 +35,20 @@ export function repeatedContentDigest(content: JsonValue): string {
 }
 
 /**
- * Whether the model can still read what the call `callId` returned. A compaction or a fresh start takes results out of
- * the conversation; the short answer sends the model back to that result, so without it the new result is given in full.
+ * Whether the model can still read what the call `callId` returned: `sent`, the messages of the last request that went
+ * out, hold that result with its `text`. A long run's request leaves out the oldest results, and a compaction or a
+ * fresh start takes them away; the short answer sends the model back to the result, so without it the new one is given
+ * in full. The text is compared, too, because some models use the same call ids again.
  */
-export function modelStillHasResult(messages: readonly Message[], callId: string): boolean {
-  return messages.some(
-    (message) => message.role === "tool" && ownField(message, "toolCallId") === callId,
+export function modelStillHasResult(
+  sent: readonly Message[],
+  callId: string,
+  text: Message["content"] | undefined,
+): boolean {
+  return sent.some(
+    (message) =>
+      message.role === "tool" &&
+      ownField(message, "toolCallId") === callId &&
+      message.content === text,
   );
 }

@@ -4604,7 +4604,7 @@ export class OmegaRuntime {
       const forgedToolRun = await beginForgedToolRun(this.toolForgeEngine, this.tools, async (kind, data) => { await inputTrace.record(traceEvent(traceId, runId, kind, data)); }, pendingToolTurn?.index ?? 0, pendingToolTurn !== undefined); const adoptedForgedToolNames = forgedToolRun.names;
       // ── /Tool-forge run-level state ─────────────────────────────────────────
 
-      const repeatGuardResults = new Map<string, { readonly epoch: number; readonly callId: string; readonly contentDigest?: string; readonly turn?: number }>(); const turnHintMemory = newTurnHintMemory();
+      const repeatGuardResults = new Map<string, { readonly epoch: number; readonly callId: string; readonly contentDigest?: string; readonly turn?: number; readonly text?: Message["content"] }>(); let sentMessages: readonly Message[] = []; const turnHintMemory = newTurnHintMemory(); // what the last request that went out held
       let repeatGuardMutationEpoch = 0;
       let hadToolBearingTurn = false;
       let finalizationPending = false;
@@ -5982,7 +5982,7 @@ export class OmegaRuntime {
           // A completed earlier turn must not veto the next turn's authoritative false response.
           const generateRefittable = async (request: ModelRequest, callProvider: ModelProvider = provider): Promise<ModelResponse> => {
             // Keep the latest wire offers separate from the run's history, including earlier refits.
-            availabilityOffered = new Set();
+            availabilityOffered = new Set(); sentMessages = request.messages;
             for (const { name } of request.tools) {
               if (!availabilityCandidates.has(name) || syntheticToolNames.has(name) || availabilityExempt.has(name)) continue;
               availabilityOffered.add(name);
@@ -9044,7 +9044,7 @@ export class OmegaRuntime {
             }
           }
           if (runCall !== call) result = approvalEditedResult(result, call.arguments, approval); const editedForModel = runCall === call ? undefined : (await this.screenModelBoundToolResult(runCall.arguments, call, traceId, runId)) as JsonObject;
-          const contentDigest = looksAgain && result.ok && runCall === call ? repeatedContentDigest(result.content) : undefined; const unchangedSinceCallId = contentDigest !== undefined && previousRepeatGuardResult?.epoch === repeatGuardMutationEpoch && previousRepeatGuardResult.contentDigest === contentDigest && (previousRepeatGuardResult.turn === turn || modelStillHasResult(messages, previousRepeatGuardResult.callId)) ? previousRepeatGuardResult.callId : undefined; if (repeatGuardEnabled && result.ok && runCall === call && unchangedSinceCallId === undefined) {
+          const contentDigest = looksAgain && result.ok && runCall === call ? repeatedContentDigest(result.content) : undefined; const unchangedSinceCallId = contentDigest !== undefined && previousRepeatGuardResult?.epoch === repeatGuardMutationEpoch && previousRepeatGuardResult.contentDigest === contentDigest && (previousRepeatGuardResult.turn === turn || modelStillHasResult(sentMessages, previousRepeatGuardResult.callId, previousRepeatGuardResult.text)) ? previousRepeatGuardResult.callId : undefined; if (repeatGuardEnabled && result.ok && runCall === call && unchangedSinceCallId === undefined) {
             repeatGuardResults.set(repeatGuardKey, {
               epoch: repeatGuardMutationEpoch,
               callId: call.id, ...(contentDigest !== undefined ? { contentDigest, turn } : {}),
@@ -9183,7 +9183,7 @@ export class OmegaRuntime {
                   toolCallId: call.id,
                   content: [{ type: "text", text: messageContent }, ...result.media!]
                 }
-              : { role: "tool", name: result.name, toolCallId: call.id, content: messageContent };
+              : { role: "tool", name: result.name, toolCallId: call.id, content: messageContent }; if (contentDigest !== undefined && unchangedSinceCallId === undefined) repeatGuardResults.set(repeatGuardKey, { epoch: repeatGuardMutationEpoch, callId: call.id, contentDigest, turn, text: toolMessage.content });
           return {
             message: toolMessage,
             toolResult: withModelBoundError(modelBoundToolErrors, result, toolResultAsRaised(result)) // the run keeps the text a screened tool raised; the model read the screened text

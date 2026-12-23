@@ -21,7 +21,7 @@ import {
   type ToolResult,
 } from "./index.js";
 import { withBuiltInToolIdentity } from "./built-in-tool-identity.js";
-import { repeatedContentDigest } from "./repeat-look-again.js";
+import { modelStillHasResult, repeatedContentDigest } from "./repeat-look-again.js";
 
 const scratch = realpathSync(mkdtempSync(join(tmpdir(), "omega-repeat-look-")));
 afterAll(() => rmSync(scratch, { recursive: true, force: true }));
@@ -49,8 +49,10 @@ async function repeat(
     root?: string;
     journal?: ReturnType<typeof memoryJournal>;
     contextManager?: RuntimeContextManager;
-    /** Another tool that call `at` asks for instead. */
-    other?: { at: number; tool: ToolDefinition };
+    /** The model gives every call this id, as some local models do. */
+    callId?: string;
+    /** Another tool that call `at` (or each call up to `until`) asks for instead. */
+    other?: { at: number; until?: number; tool: ToolDefinition };
   } = {},
 ) {
   const requests: ModelRequest[] = [];
@@ -62,12 +64,13 @@ async function repeat(
       const call = requests.length - 1;
       if (call >= calls) return { content: "Done." };
       before(call);
-      const other = options.other?.at === call ? options.other.tool : undefined;
+      const { at, until = at } = options.other ?? { at: -1 };
+      const other = call >= at && call <= until ? options.other?.tool : undefined;
       return {
         content: "",
         toolCalls: [
           {
-            id: `c${call}`,
+            id: options.callId ?? `c${call}`,
             name: (other ?? tool).name,
             arguments: other === undefined ? args : {},
           },
@@ -83,6 +86,7 @@ async function repeat(
     providers: new ProviderRegistry().register(provider),
     tools,
     trace,
+    maxTurns: calls + 2,
     ...(options.contextManager !== undefined ? { contextManager: options.contextManager } : {}),
     ...(options.journal !== undefined
       ? { journal: { store: options.journal, runId: "repeat-look-run" } }
@@ -271,6 +275,66 @@ describe("a repeated call of one of Omega's own reading tools", () => {
       }
     },
   );
+
+  it.each([
+    { reads: 3, left: false },
+    { reads: 40, left: true },
+  ])(
+    "after $reads long reads with the default context manager the answer fits what the request still holds",
+    async ({ reads, left }) => {
+      let n = 0;
+      const read = defineTool({
+        name: "read_part",
+        description: "Reads.",
+        inputSchema: { type: "object", properties: {}, additionalProperties: false },
+        annotations: { readOnly: true },
+        execute: () => ({ part: n++, text: `line ${n} `.repeat(3_000) }),
+      });
+      const { tool } = snapshot(() => ({ state: "on" }), true);
+      const run = await repeat(tool, { of: "x" }, reads + 2, () => {}, {
+        contextManager: new RuntimeContextManager({}),
+        other: { at: 1, until: reads, tool: read },
+      });
+      const again = `c${reads + 1}`;
+      const asked = run.requests[reads + 1]!.messages.map((message) => message.toolCallId);
+      expect(asked.includes("c0")).toBe(!left);
+      expect(run.read(again)).toEqual(left ? { state: "on" } : KEPT_ANSWER("state_status", "c0"));
+    },
+  );
+
+  it.each([
+    { reads: 3, short: true },
+    { reads: 40, short: false },
+  ])(
+    "a model that gives every call the same id gets the right answer after $reads long reads",
+    async ({ reads, short }) => {
+      let n = 0;
+      const read = defineTool({
+        name: "read_part",
+        description: "Reads.",
+        inputSchema: { type: "object", properties: {}, additionalProperties: false },
+        annotations: { readOnly: true },
+        execute: () => ({ part: n++, text: `line ${n} `.repeat(3_000) }),
+      });
+      const { tool, runs } = snapshot(() => ({ state: "on" }), true);
+      const run = await repeat(tool, { of: "x" }, reads + 2, () => {}, {
+        contextManager: new RuntimeContextManager({}),
+        callId: "call_0",
+        other: { at: 1, until: reads, tool: read },
+      });
+      expect(runs()).toBe(2);
+      expect(run.output.toolResults.at(-1)!.content).toEqual(
+        short ? KEPT_ANSWER("state_status", "call_0") : { state: "on" },
+      );
+    },
+  );
+
+  it("a result counts as readable only with its own text, because call ids can come again", () => {
+    const sent = [{ role: "tool" as const, toolCallId: "call_0", content: "new" }];
+    expect(modelStillHasResult(sent, "call_0", "new")).toBe(true);
+    expect(modelStillHasResult(sent, "call_0", "old")).toBe(false);
+    expect(modelStillHasResult(sent, "call_1", "new")).toBe(false);
+  });
 
   it("two equal calls of one turn: the second gets the short answer", async () => {
     const { tool, runs } = snapshot(() => ({ state: "on" }), true);
