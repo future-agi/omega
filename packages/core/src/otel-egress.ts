@@ -904,11 +904,9 @@ export class OtelEgressSink implements TraceSink {
     const continued = continuationBatch(this, batch, { bound: this.maxQueue, now: this.now(), maxAgeMs: 4 * this.maxTraceAgeMs });
     const spans = toOtelSpans(continued.events).filter((span) => !continued.carried.has(span.spanId)).map((span) => continuationSpan(span, continued));
     if (spans.length === 0) return [];
-    const content = this.releaseDetail ? genAiContentBySpan(continued.events) : undefined;
-    const errors = this.releaseDetail ? genAiRunErrorsBySpan(continued.events) : undefined;
+    const content = this.releaseDetail ? genAiContentBySpan(continued.events) : undefined, errors = this.releaseDetail ? genAiRunErrorsBySpan(continued.events) : undefined;
     const evaluations = genAiEvaluationEventsBySpan(batch, this.releaseDetail !== undefined);
-    const filtered = spans.map((span) => this.withAllowedAttributes({ ...span,
-      ...(errors?.has(span.spanId) ? { status: { ...span.status, message: errors.get(span.spanId)! } } : {}),
+    const filtered = spans.map((span) => this.withAllowedAttributes({ ...span, ...(errors?.has(span.spanId) ? { status: { ...span.status, message: errors.get(span.spanId)! } } : {}),
       attributes: [...span.attributes, ...(content?.get(span.spanId) ?? [])],
       ...(evaluations.has(span.spanId) ? { events: [
         ...(span.events ?? []).filter((event) => event.name !== "gen_ai.evaluation.result"), ...evaluations.get(span.spanId)!
