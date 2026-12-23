@@ -122,7 +122,7 @@ const SOCIETY_ROLES: readonly string[] = ["manager", "researcher", "implementer"
 import { describePermissionMode } from "../operator-state.js";
 import { formatChatEmptyStateReceipt } from "../empty-state-next-steps.js";
 import { resolveTuiPermissionModeTarget, tuiHiddenFullAccessRefusal } from "./permission-mode-target.js";
-import { TUI_MEMORY_JSON_UNSUPPORTED } from "../memory-operator.js";
+import { TUI_MEMORY_JSON_UNSUPPORTED, keptFactsLine } from "../memory-operator.js";
 import { sessionCostBudgetFromEnv, stepChatEffort } from "../operator-effort.js";
 import { isChatNativeEffortLevel } from "../model-effort-profile.js";
 import { modelAwareSlashArgChoices } from "./effort-slash-args.js";
@@ -639,7 +639,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   // (entry.tsx always passes workspaceRoot); bare mounts (tests) get a session-only memory store so they
   // never read or write the user's real preferences — and, being non-persistent, never print "(saved)".
   const preferencesStoreRef = useRef<TuiPreferencesStore | undefined>(undefined);
-  const pendingForgetQueryRef = useRef<string | null>(null);
+  const pendingForgetRef = useRef<{ readonly query: string; readonly shown: readonly { readonly id: string; readonly content: string }[] } | null>(null);
   if (preferencesStoreRef.current === undefined) {
     preferencesStoreRef.current = workspaceRoot !== undefined
       ? fileTuiPreferencesStore(tuiPreferencesFilePath(env ?? process.env))
@@ -4202,45 +4202,47 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           return;
         }
         if (opts?.cancel === true) {
-          pendingForgetQueryRef.current = null;
+          pendingForgetRef.current = null;
           dispatch({ type: "system", text: "◇  cancelled /forget; nothing was erased." });
           return;
         }
-        const runForget = (targetQuery: string) => {
-          const fn = controller.forgetUserFact?.(targetQuery);
+        const runForget = (targetQuery: string, shown?: readonly { readonly id: string; readonly content: string }[]) => {
+          const fn = controller.forgetUserFact?.(targetQuery, shown);
           if (fn === undefined) {
           dispatch({ type: "system", text: "◇  memory isn't available in this session." });
             return;
           }
-          void fn.then((gone) => {
+          void fn.then((answer) => {
+            const gone = answer.filter((g) => g.kept !== true), kept = answer.length - gone.length;
             const item = (g: (typeof gone)[number]) => `  • ${g.content}   ${g.verified ? "✓" : "· not confirmed"}${g.proofSha256.length > 0 ? ` proof ${g.proofSha256.slice(0, 12)}…` : ""}`;
             const confirmed = gone.filter((g) => g.verified), unconfirmed = gone.filter((g) => !g.verified);
             const undoHint = controller.undoForgetUserFact !== undefined ? "\n  Run /forget undo to restore." : "";
             dispatch({
               type: "system",
               text: gone.length === 0
-                ? `◇  nothing remembered matched "${targetQuery}" — /memory to see what I remember.`
-                : `◇  forgot ${gone.length} thing${gone.length === 1 ? "" : "s"}:${confirmed.length > 0 ? `\n erased + re-read-confirmed absent:\n${confirmed.map(item).join("\n")}` : ""}${unconfirmed.length > 0 ? `\n erased, not confirmed:\n${unconfirmed.map(item).join("\n")}` : ""}${(gone[0]?.files ?? []).map((line) => `\n${line}`).join("")}${undoHint}`
+                ? kept > 0 ? `◇  nothing was forgotten.\n  ${keptFactsLine(kept)}` : `◇  nothing remembered matched "${targetQuery}" — /memory to see what I remember.`
+                : `◇  forgot ${gone.length} thing${gone.length === 1 ? "" : "s"}:${confirmed.length > 0 ? `\n erased + re-read-confirmed absent:\n${confirmed.map(item).join("\n")}` : ""}${unconfirmed.length > 0 ? `\n erased, not confirmed:\n${unconfirmed.map(item).join("\n")}` : ""}${(gone[0]?.files ?? []).map((line) => `\n${line}`).join("")}${kept > 0 ? `\n  ${keptFactsLine(kept)}` : ""}${undoHint}`
             });
           }).catch(() => dispatch({ type: "system", text: "◇  could not read memory; nothing was forgotten" }));
         };
         if (opts?.confirm === true) {
-          const pending = pendingForgetQueryRef.current;
+          const pending = pendingForgetRef.current;
           if (pending === null) {
             dispatch({ type: "system", text: "◇  no pending /forget to confirm. Run /forget <what> first." });
             return;
           }
-          pendingForgetQueryRef.current = null;
-          runForget(pending);
+          pendingForgetRef.current = null;
+          runForget(pending.query, pending.shown);
           return;
         }
         if (query === undefined || query.trim().length === 0) {
           dispatch({ type: "system", text: "◇  /forget <what> [--yes] | /forget confirm | /forget cancel | /forget undo — previews exact /recall matches before erasing. Use /memory to see what I remember." });
           return;
         }
+        const previewed = pendingForgetRef.current;
+        pendingForgetRef.current = null;
         if (opts?.yes === true || controller.previewForgetUserFact === undefined) {
-          pendingForgetQueryRef.current = null;
-          runForget(query);
+          runForget(query, previewed?.query === query ? previewed.shown : undefined); // the preview offers --yes as an answer, too
           return;
         }
         void controller.previewForgetUserFact(query).then((targets) => {
@@ -4248,7 +4250,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
             dispatch({ type: "system", text: `◇  nothing remembered matched "${query}" — /memory to see what I remember.` });
             return;
           }
-          pendingForgetQueryRef.current = query;
+          pendingForgetRef.current = { query, shown: targets.map(({ id, content }) => ({ id, content })) };
           const items = [...targets.map((t) => `  • ${t.content}${t.derived ? " [derived]" : ""}`), ...(targets[0]!.files ?? [])].join("\n");
           dispatch({
             type: "system",

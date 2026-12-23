@@ -174,6 +174,16 @@ export interface ForgetReport {
   readonly failed: readonly ForgetFailure[];
   /** Full erased records captured immediately before deletion so `/forget undo` can restore them. */
   readonly snapshots?: readonly MemoryRecord[];
+  /** Still stored: facts that came or changed after the user saw the list and said yes to it. Absent when there is none. */
+  readonly kept?: readonly ShownMemory[];
+}
+
+/** A memory as the user saw it before saying yes. */
+export type ShownMemory = Pick<MemoryRecord, "id" | "content">;
+
+/** The one line about {@link ForgetReport.kept}. */
+export function keptFactsLine(count: number): string {
+  return `${count} fact${count === 1 ? "" : "s"} came or changed after the preview and ${count === 1 ? "was" : "were"} kept; /memory shows what remains.`;
 }
 
 export interface ForgetRestoreReport {
@@ -246,16 +256,20 @@ export async function restoreForgottenRecords(
 /**
  * Erase the matching user-facts and report BOTH outcomes. A record whose delete threw, or whose receipt
  * says it was not deleted, is listed in `failed` so the caller can tell the operator it is still stored.
+ *
+ * With `shown`, the list the user said yes to, exactly those memories are erased: one that matches now but was not on the list,
+ * or whose text is no longer what was shown, stays and is reported in `kept`.
  */
 export async function forgetUserFactsReport(
   store: MemoryStore,
   query: string,
-  ctx: MemoryProjectScope
+  ctx: MemoryProjectScope,
+  shown?: readonly ShownMemory[]
 ): Promise<ForgetReport> {
   const needle = query.trim();
   if (needle.length === 0) return { erased: [], failed: [], snapshots: [] };
   const plan = await planForgetTargets(store, needle, ctx);
-  const targets = plan.all;
+  const { targets, others } = shown === undefined ? { targets: plan.all, others: [] } : splitByShown(shown, plan.all, await store.list());
   const erased: ForgottenFact[] = [];
   const failed: ForgetFailure[] = [];
   const snapshots: MemoryRecord[] = [];
@@ -274,6 +288,7 @@ export async function forgetUserFactsReport(
   }
   // After the last delete, so a document kept as several memories goes with them.
   const files = await eraseForgottenFiles(snapshots, store, ctx.files);
+  const kept = await stillStored(store, others);
   return {
     erased: erased.map((item, index) => {
       const { id } = snapshots[index]!;
@@ -282,8 +297,37 @@ export async function forgetUserFactsReport(
     }),
     failed,
     snapshots,
-    ...(files.lines.length > 0 ? { fileLines: files.lines } : {})
+    ...(files.lines.length > 0 ? { fileLines: files.lines } : {}),
+    ...(kept.length > 0 ? { kept: kept.map(({ id, content }) => ({ id, content })) } : {})
   };
+}
+
+/** `targets`: the shown memories that still read as shown. `others`: the shown ones that changed, and the matches that were not shown. */
+function splitByShown(
+  shown: readonly ShownMemory[],
+  matching: readonly MemoryRecord[],
+  stored: readonly MemoryRecord[]
+): { readonly targets: readonly MemoryRecord[]; readonly others: readonly MemoryRecord[] } {
+  const byId = new Map(stored.map((record) => [record.id, record]));
+  const shownIds = new Set(shown.map(({ id }) => id));
+  const targets: MemoryRecord[] = [];
+  const changed: MemoryRecord[] = [];
+  for (const { id, content } of shown) {
+    const record = byId.get(id);
+    if (record !== undefined) (record.content === content ? targets : changed).push(record);
+  }
+  return { targets, others: [...changed, ...matching.filter(({ id }) => !shownIds.has(id))] };
+}
+
+/** `records` without those that went with an erased one. A failed read leaves them in: the erase is done and must be reported. */
+async function stillStored(store: MemoryStore, records: readonly MemoryRecord[]): Promise<readonly MemoryRecord[]> {
+  if (records.length === 0) return [];
+  try {
+    const ids = new Set((await store.list()).map(({ id }) => id));
+    return records.filter(({ id }) => ids.has(id));
+  } catch {
+    return records;
+  }
 }
 
 /** Share of an erased fact's content terms a derived record must repeat to count as a paraphrase of it. */

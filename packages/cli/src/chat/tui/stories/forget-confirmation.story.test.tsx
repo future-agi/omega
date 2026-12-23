@@ -72,7 +72,7 @@ describe("story: /forget confirmation honesty (ChatApp)", () => {
     const controller = {
       ...base,
       async previewForgetUserFact(_query: string) {
-        return ["page one", "page two"].map((content) => ({ content, derived: false, files: ["  original file scan.blob would be erased"] }));
+        return ["page one", "page two"].map((content) => ({ id: content, content, derived: false, files: ["  original file scan.blob would be erased"] }));
       },
       async forgetUserFact(_query: string) {
         return ["page one", "page two"].map((content) => ({ content, proofSha256: "", verified: false, files: [kept] }));
@@ -89,5 +89,34 @@ describe("story: /forget confirmation honesty (ChatApp)", () => {
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("forgot 2 things"));
     expect(lastFrame()!.match(/NOT erased: another memory still uses it/gu)).toHaveLength(1);
     expect(lastFrame()).not.toContain("re-read-confirmed");
+  });
+
+  it.each(["/forget confirm", "/forget page --yes"])("passes the previewed facts on with %s, and says what was kept", async (yes) => {
+    const base = createMockTuiController({ schedule: (fn) => { fn(); } });
+    const asked: unknown[] = [];
+    const controller = {
+      ...base,
+      async previewForgetUserFact(_query: string) {
+        return [{ id: "mem-1", content: "page one", derived: false }];
+      },
+      async forgetUserFact(_query: string, shown?: readonly { readonly id: string; readonly content: string }[]) {
+        asked.push(shown);
+        return [
+          { content: "page one", proofSha256: "", verified: true },
+          { content: "page two", proofSha256: "", verified: false, kept: true as const }
+        ];
+      }
+    };
+    const { lastFrame, stdin } = render(
+      <ChatApp controller={controller} initialStatus={STORY_STATUS} columns={110} />
+    );
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+    await submitSlashLine(stdin, lastFrame, "/forget page");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Confirm with /forget confirm"));
+    await submitSlashLine(stdin, lastFrame, yes);
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("forgot 1 thing:"));
+    expect(asked).toEqual([[{ id: "mem-1", content: "page one" }]]);
+    expect(lastFrame()).toContain("1 fact came or changed after the preview and was kept");
+    expect(lastFrame()).not.toContain("page two");
   });
 });

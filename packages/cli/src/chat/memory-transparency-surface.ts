@@ -20,7 +20,7 @@ import {
   forgetUserFactsReport,
   planForgetTargets,
   restoreForgottenRecords,
-  type ForgetFailure, type ForgottenFact,
+  type ForgetFailure, type ForgottenFact, type ShownMemory, keptFactsLine,
   isLearnedConvention,
   listProjectMemoryRecords,
   recordBelongsToProject as recordBelongsToSharedProject,
@@ -166,13 +166,14 @@ interface ParsedTransparencyCommand {
 
 interface ForgetSessionState {
   lastSnapshots: MemoryRecord[];
-  pendingQuery: string | undefined;
+  /** The last preview: the query, and the memories it listed. A yes covers those and no others. */
+  pending: { readonly query: string; readonly shown: readonly ShownMemory[] } | undefined;
 }
 
 export function createMemoryTransparencySlashCommand<Ctx>(
   input: MemoryTransparencySlashCommandInput
 ): ChatSlashCommand<Ctx> {
-  const forgetState: ForgetSessionState = { lastSnapshots: [], pendingQuery: undefined };
+  const forgetState: ForgetSessionState = { lastSnapshots: [], pending: undefined };
   return {
     name: "/memory",
     aliases: ["/memories", "/learned", "/audit", "/rollback", "/remember", "/recall", "/forget"],
@@ -542,7 +543,7 @@ async function handleForget(
     return;
   }
   if (lower === "cancel") {
-    forgetState.pendingQuery = undefined;
+    forgetState.pending = undefined;
     writeOut(ctx.io, ctx.json
       ? formatMemoryTransparencyReceipt("forget", input, ctx, { action: "cancel", ok: true }, false)
       : "\n  Cancelled pending /forget; nothing was erased.\n");
@@ -550,17 +551,21 @@ async function handleForget(
   }
   let effectiveQuery = query;
   let confirmed = yes;
+  const pending = forgetState.pending;
+  // The preview offers `--yes` as an answer, too: with the same query it covers the same memories.
+  let shown = yes && pending?.query === query ? pending.shown : undefined;
   if (lower === "confirm") {
-    if (forgetState.pendingQuery === undefined) {
+    if (pending === undefined) {
       writeOut(ctx.io, ctx.json
         ? formatMemoryTransparencyReceipt("forget", input, ctx, { action: "confirm", ok: false, reason: "no_pending_forget" }, false)
         : "\n  No pending /forget to confirm. Run /forget <query> first.\n");
       return;
     }
-    effectiveQuery = forgetState.pendingQuery;
-    forgetState.pendingQuery = undefined;
+    effectiveQuery = pending.query;
+    shown = pending.shown;
     confirmed = true;
   }
+  forgetState.pending = undefined;
   if (!confirmed) {
     const plan = await planForgetTargets(ctx.memory, effectiveQuery, scope);
     if (plan.all.length === 0) {
@@ -583,9 +588,9 @@ async function handleForget(
         writeOut(ctx.io, "\n  Cancelled; nothing was forgotten.\n");
         return;
       }
-      confirmed = true;
+      shown = plan.all;
     } else {
-      forgetState.pendingQuery = effectiveQuery;
+      forgetState.pending = { query: effectiveQuery, shown: plan.all };
       writeOut(ctx.io, ctx.json
         ? formatMemoryTransparencyReceipt("forget", input, ctx, {
             query: effectiveQuery,
@@ -599,16 +604,15 @@ async function handleForget(
       return;
     }
   }
-  const { erased, failed, snapshots, fileLines } = await forgetUserFactsReport(ctx.memory, effectiveQuery, scope);
+  const { erased, failed, snapshots, fileLines, kept } = await forgetUserFactsReport(ctx.memory, effectiveQuery, scope, shown);
   if (snapshots !== undefined && snapshots.length > 0) {
     forgetState.lastSnapshots = [...snapshots];
   }
-  forgetState.pendingQuery = undefined;
   writeOut(ctx.io, formatForgetReceipt({
     input,
     ctx,
     query: effectiveQuery,
-    erased, ...(fileLines !== undefined ? { fileLines } : {}),
+    erased, ...(fileLines !== undefined ? { fileLines } : {}), ...(kept !== undefined ? { kept } : {}),
     failed
   }));
 }
@@ -1650,9 +1654,10 @@ function formatForgetReceipt(input: {
   readonly ctx: TransparencyContext;
   readonly query: string;
   readonly erased: readonly ForgottenFact[]; readonly fileLines?: readonly string[];
-  readonly failed: readonly ForgetFailure[];
+  readonly failed: readonly ForgetFailure[]; readonly kept?: readonly ShownMemory[];
 }): string {
   const workflow = memoryWorkflowCockpit(input.ctx);
+  const keptLines = input.kept === undefined ? [] : [`  ${keptFactsLine(input.kept.length)}`];
   const failedLines = input.failed.map((item) => `    ! NOT forgotten, still stored: ${truncateText(item.content, 120)} (${truncateText(item.reason, 120)})`);
   if (input.ctx.json) {
     return formatMemoryTransparencyReceipt("forget", input.input, input.ctx, {
@@ -1661,13 +1666,15 @@ function formatForgetReceipt(input: {
       count: input.erased.length,
       erased: input.erased,
       ...(input.failed.length > 0 ? { failed: input.failed.map((item) => ({ id: item.id, content: item.content, reason: item.reason })) } : {}),
+      ...(input.kept !== undefined ? { kept: input.kept } : {}),
       ...(workflow !== undefined ? { workflow } : {}),
       next: ["/memory --json", "/remember <fact>", "/recall"]
     }, input.erased.length > 0);
   }
   if (input.erased.length === 0 && input.failed.length > 0) {
-    return ["", `  forget FAILED for ${input.failed.length} fact(s):`, ...failedLines, ""].join("\n");
+    return ["", `  forget FAILED for ${input.failed.length} fact(s):`, ...failedLines, ...keptLines, ""].join("\n");
   }
+  if (input.erased.length === 0 && keptLines.length > 0) return ["", "  Nothing was forgotten.", ...keptLines, ""].join("\n");
   if (input.erased.length === 0) {
     return [
       "",
@@ -1686,6 +1693,7 @@ function formatForgetReceipt(input: {
     }),
     ...(input.fileLines ?? []).map((line) => `  ${line}`),
     ...(failedLines.length > 0 ? [`  ${input.failed.length} fact(s) could NOT be forgotten:`, ...failedLines] : []),
+    ...keptLines,
     "  Use /memory to see what remains.",
     ""
   ].join("\n");
