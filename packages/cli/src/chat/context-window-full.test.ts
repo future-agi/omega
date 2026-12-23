@@ -23,6 +23,7 @@ const FULL = [
 const OTHER = [
   "401 unauthorized",
   "429 Rate limit reached: request too large on tokens per min (TPM): Limit 30000, Requested 41000",
+  "429 Too many requests: the input is too long for your tokens per minute",
   "model returned an empty response",
   '400 {"error":{"message":"invalid request shape"}}',
   "fetch failed",
@@ -66,7 +67,7 @@ describe("a chat longer than the model can read", () => {
     const shown = screen(OWN);
     expect(shown).toContain("This chat is longer than the model can read at once.");
     expect(shown.replace(/\s+/gu, " ")).toContain(
-      "Type /compact to shorten the chat, send a shorter message, or type /new to start a fresh chat.",
+      "Type /compact to shorten a long chat, /rewind to take back a message that is too long, or /new to start a fresh chat.",
     );
     expect(shown).not.toContain("Details withheld.");
     expect(shown).not.toContain("/retry");
@@ -79,7 +80,7 @@ describe("a chat longer than the model can read", () => {
     expect(shown.split("\n")[0]).toBe(
       "Message failed: this chat is longer than the model can read at once.",
     );
-    expect(shown).toContain("Type /compact to shorten the chat");
+    expect(shown).toContain("Type /compact to shorten a long chat, /rewind to take back a message that is too long");
   });
 
   it("gives a one-message launch a fix that works from the shell", () => {
@@ -88,7 +89,9 @@ describe("a chat longer than the model can read", () => {
       model: "gpt-5.6-terra",
       sessionId: "chat-1",
     });
-    expect(failure.fix).toContain("Send a shorter message, or reopen the chat and type /compact.");
+    expect(failure.fix).toContain(
+      "Reopen the chat and type /compact, or /rewind until the long message is gone. Or send a shorter message in a new chat.",
+    );
     expect(
       buildOneShotTurnFailure({ message: "model returned an empty response", model: "m" }).fix,
     ).toContain("Fix the cause above");

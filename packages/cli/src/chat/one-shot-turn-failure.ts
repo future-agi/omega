@@ -106,7 +106,7 @@ export function buildOneShotTurnFailure(input: OneShotTurnFailureInput): OneShot
         return { fix: `The ${name} account is out of credit or quota. Add credit with the provider, ${again}.`, next: [] };
       default: {
         const message = withoutQuotedText(input.message);
-        if (isContextWindowFullError(message)) return { fix: "The chat, or this message, is longer than the model can read at once. Send a shorter message, or reopen the chat and type /compact.", next: [] };
+        if (isContextWindowFullError(message)) return { fix: "The chat, or this message, is longer than the model can read at once. Reopen the chat and type /compact, or /rewind until the long message is gone. Or send a shorter message in a new chat.", next: [] };
         const tools = toolsRefusal(message);
         if (tools === "server") return { fix: `S${TOOL_CALLS_ON_FIX.slice(1)}, ${again}.`, next: [] };
         if (tools === "model" && backend === "ollama") {
