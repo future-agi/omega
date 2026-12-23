@@ -122,4 +122,29 @@ describe("omega run with the servers of the user's settings file", () => {
     expect(stderr).toContain("mcp: silent failed: did not answer within 5 seconds");
     expect(Date.now() - started).toBeLessThan(20_000);
   }, 40_000);
+
+  it("waits 30 seconds for a server of a list, and for one of a map whose tool the agent needs", async () => {
+    const silent = { command: process.execPath, args: [path.join(home, "silent.mjs")] };
+    const started = Date.now();
+    save([{ name: "silent", ...silent }]);
+    const listed = await run("--mcp", "config");
+    save({ silent });
+    let said = "";
+    const worker = bridgeWorkerMcpServers([], new ToolRegistry(), {
+      env,
+      stderr: (text) => {
+        said += text;
+      },
+    });
+    await worker?.ensure({
+      id: "a",
+      name: "A",
+      instructions: "",
+      tools: ["silent_ping"],
+    } as unknown as AgentSpec);
+    await worker?.close();
+    expect(listed.stderr).toContain("mcp: silent failed: did not answer within 30 seconds");
+    expect(said).toContain("mcp: silent failed: did not answer within 30 seconds");
+    expect(Date.now() - started).toBeLessThan(90_000);
+  }, 120_000);
 });

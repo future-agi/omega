@@ -53,7 +53,7 @@ async function connectUserScope(env: NodeJS.ProcessEnv, stderr: (text: string) =
   // stored MCP secrets and `omega mcp login` tokens.
   const connection = await connectOmegaMcpServers(servers, {
     env,
-    clientFactory: ({ transport, ...server }: OmegaMcpServerConfig) => answersInTime(couldProvide(server, needed) ? undefined : server, createChatMcpClient({
+    clientFactory: ({ transport, ...server }: OmegaMcpServerConfig) => answersInTime(server, couldProvide(server, needed), createChatMcpClient({
       ...server,
       // Chat config has no "websocket" value: a ws:// or wss:// URL picks that transport by itself.
       ...(transport !== undefined && transport !== "websocket" ? { transport } : {}),
@@ -164,7 +164,7 @@ export function bridgeWorkerMcpServers(
         return;
       }
       for (const server of wanted) {
-        if (!connecting.has(server.name)) connecting.set(server.name, connectUserScope(env, stderr, true, (candidate) => candidate.name === server.name));
+        if (!connecting.has(server.name)) connecting.set(server.name, connectUserScope(env, stderr, true, (candidate) => candidate.name === server.name, false, missing));
         let connection: OmegaMcpTools;
         try {
           connection = await connecting.get(server.name)!;
@@ -659,17 +659,22 @@ async function writtenUserServers(env: NodeJS.ProcessEnv): Promise<OmegaMcpServe
   return listed.map((server) => (off.has(server.name) ? { ...server, enabled: false } : server));
 }
 
+/** How long a local server may take to start: one request to it may take two minutes, for tools that work that long. */
+const LOCAL_SERVER_START_MS = 30_000;
+
 /**
  * With `--mcp config` every server starts, also one that no tool of the spec needs. One written as a map did not start in
  * 1.9.0, so it may not hold a run that does without it: it is given up when it does not answer in time.
  */
-function answersInTime(server: (OmegaMcpServerConfig & { readonly fromMap?: true }) | undefined, client: McpClient): McpClient {
-  if (server?.fromMap !== true) return client;
+function answersInTime(server: OmegaMcpServerConfig & { readonly fromMap?: true }, needed: boolean, client: McpClient): McpClient {
+  const short = server.fromMap === true && !needed;
+  if (!short && server.command === undefined) return client; // a server with a URL has its own limit
+  const waitMs = short ? MCP_MAP_SERVER_WAIT_MS : LOCAL_SERVER_START_MS;
   const listTools = client.listTools.bind(client);
   client.listTools = async (...args: Parameters<McpClient["listTools"]>) => {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const late = new Promise<never>((_resolve, reject) => {
-      timer = setTimeout(() => reject(new Error(`did not answer within ${MCP_MAP_SERVER_WAIT_MS / 1_000} seconds, so this run goes on without it (omega mcp test ${server.name} waits longer)`)), MCP_MAP_SERVER_WAIT_MS);
+      timer = setTimeout(() => reject(new Error(`did not answer within ${waitMs / 1_000} seconds, so this run goes on without it (omega mcp test ${server.name} waits longer)`)), waitMs);
     });
     try {
       return await Promise.race([listTools(...args), late]);

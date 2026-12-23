@@ -40,7 +40,7 @@ const asList =
   }).mcpServers ?? [];
 
 /** Start the servers of a chat: `good` answers, `silent` never does, `gone` fails. */
-async function start(servers: typeof asMap, script: boolean) {
+async function start(servers: typeof asMap, script: boolean, toolCount = 1) {
   vi.useFakeTimers();
   const missing: string[] = [];
   const closed: string[] = [];
@@ -54,7 +54,10 @@ async function start(servers: typeof asMap, script: boolean) {
           async listTools() {
             if (name === "silent") return new Promise(() => undefined);
             if (name === "gone") throw new Error("spawn gone ENOENT");
-            return [{ name: "ping", inputSchema: { type: "object" } }];
+            return Array.from({ length: toolCount }, (_, index) => ({
+              name: index === 0 ? "ping" : `ping${index}`,
+              inputSchema: { type: "object" },
+            }));
           },
           async callTool() {
             return { content: [] };
@@ -103,6 +106,15 @@ describe("a script with MCP servers written as a map", () => {
       expect(notes).toHaveLength(4);
       expect(missing).toEqual([]);
     }
+  });
+
+  it("adds no line about tools that load on demand", async () => {
+    const fromMap = await start(asMap.slice(0, 1), true, 20);
+    vi.useRealTimers();
+    const fromList = await start(asList.slice(0, 1), true, 20);
+    expect([fromMap.smartRouting?.active, fromList.smartRouting?.active]).toEqual([true, true]);
+    expect(fromMap.notes).toEqual([]);
+    expect(fromList.notes).toContain(`  · ${fromList.smartRouting?.receipt}`);
   });
 
   it("says on stderr that managed settings block one", async () => {
