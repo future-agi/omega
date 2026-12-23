@@ -726,7 +726,7 @@ Their options are on [Consolidation and snapshots](consolidation-and-snapshots.m
 
 <details><summary>Source</summary>
 
-`packages/memory/src/memory-deletion.ts:129-205`, `packages/memory/src/mgmt/retention.ts:56-62`, `packages/memory/src/mgmt/retention.ts:69-71`, `packages/memory/src/mgmt/retention.ts:111-122`, `packages/memory/src/mgmt/types.ts:49-75`. On a store with a data key, a live record that holds the erased text keeps the receipt at `verified: false` when it has the erased record's owner, has no owner and is in the erased record's workspace or session, has no readable place, or has metadata that links it to the erased record or to another record of that owner; a record of another owner with no such link is not compared: `packages/memory/src/memory-deletion.ts:194`, `packages/memory/src/memory-deletion.ts:721-738`, `packages/memory/src/stores/memory-audit-erasure-copy.ts:1096-1101`.
+`packages/memory/src/memory-deletion.ts:129-205`, `packages/memory/src/mgmt/retention.ts:56-62`, `packages/memory/src/mgmt/retention.ts:69-71`, `packages/memory/src/mgmt/retention.ts:111-122`, `packages/memory/src/mgmt/types.ts:49-75`. On a store with a data key, a live record that holds the erased text keeps the receipt at `verified: false` when it has the erased record's owner, has no owner and is in the erased record's workspace or session, has no readable place, or has metadata that links it to the erased record or to another record of that owner; a record of another owner with no such link is not compared: `packages/memory/src/memory-deletion.ts:194`, `packages/memory/src/memory-deletion.ts:721-738`, `packages/memory/src/stores/memory-audit-erasure-copy.ts:1099-1104`.
 
 </details>
 

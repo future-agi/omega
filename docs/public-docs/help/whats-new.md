@@ -297,9 +297,9 @@ In the full-screen terminal chat, a local PNG, JPEG, GIF or WebP image you attac
 Source:
 
 - `packages/cli/src/agent-platform-tools.ts:280-323`
-- `packages/cli/src/chat/browser-upload-attachments.ts:411-438`
-- `packages/cli/src/chat/browser-upload-attachments.ts:158-256`
-- `packages/cli/src/chat/browser-upload-attachments.ts:376-404`
+- `packages/cli/src/chat/browser-upload-attachments.ts:435-462`
+- `packages/cli/src/chat/browser-upload-attachments.ts:159-271`
+- `packages/cli/src/chat/browser-upload-attachments.ts:400-428`
 
 </details>
 

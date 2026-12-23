@@ -5333,6 +5333,9 @@ export interface EntityHubSummary {
 export function erasedRecordPlace(store: unknown, id: string): ErasureIdentity | undefined;
 
 // @public
+export function eraseMemoryRecords(store: MemoryStore, ids: readonly string[]): Promise<readonly string[]>;
+
+// @public
 export function eraseRegisteredRemoteMirrors(store: MemoryStore, input: {
     readonly recordId: string;
     readonly tenantId?: string;

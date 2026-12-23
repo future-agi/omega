@@ -55,10 +55,10 @@
       "packages/core/src/futureagi-tracing.ts:326-333": [{ "text": "export function attachFutureAgiTracing(sink: TraceSink, env: Env = process.env): TraceSink {", "sha": "e117da906d54" }],
       "packages/core/src/futureagi-tracing.ts:58-82": [{ "text": "const OFF_VALUES = new Set([\"off\", \"false\", \"0\", \"no\", \"disabled\"]);", "sha": "1c95bf84f355" }],
       "packages/core/src/futureagi-tracing.ts:68-94": [{ "text": "export function resolveFutureAgiTracingConfig(env: Env = process.env): FutureAgiTracingConfig | undefined {", "sha": "ebe9b82bb1a1" }],
-      "packages/core/src/models.ts:612-620": [{ "text": "async generate(request: ModelRequest): Promise<ModelResponse> {", "sha": "3110a0aa57c2" }],
-      "packages/core/src/models.ts:7251-7252": [{ "text": "const wrapped = retryDisabled(options, modelSpec) ? provider : createRetryingModelProvider(provider, withRefusedRetry(typeof options.retry === \"object\" ? options.retry : {}));", "sha": "9e9785737ef7" }],
-      "packages/core/src/runtime.ts:2382-2384": [{ "text": "/** The resolved `adversarialVerify` option; see {@link OmegaRuntimeOptions.adversarialVerify}. */", "sha": "2206f93ce9e1" }],
-      "packages/core/src/runtime.ts:2382-2385": [{ "text": "/** The resolved `adversarialVerify` option; see {@link OmegaRuntimeOptions.adversarialVerify}. */", "sha": "16393b55828c" }]
+      "packages/core/src/models.ts:613-621": [{ "text": "async generate(request: ModelRequest): Promise<ModelResponse> {", "sha": "3110a0aa57c2" }],
+      "packages/core/src/models.ts:7268-7269": [{ "text": "const wrapped = retryDisabled(options, modelSpec) ? provider : createRetryingModelProvider(provider, withRefusedRetry(typeof options.retry === \"object\" ? options.retry : {}));", "sha": "9e9785737ef7" }],
+      "packages/core/src/runtime.ts:2392-2394": [{ "text": "/** The resolved `adversarialVerify` option; see {@link OmegaRuntimeOptions.adversarialVerify}. */", "sha": "2206f93ce9e1" }],
+      "packages/core/src/runtime.ts:2392-2395": [{ "text": "/** The resolved `adversarialVerify` option; see {@link OmegaRuntimeOptions.adversarialVerify}. */", "sha": "16393b55828c" }]
     }
   }
 }

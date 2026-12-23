@@ -268,8 +268,8 @@
       "packages/browser-tools-provider/src/workspace-binding.ts:4-28": [{ "text": "/** Trusted embedder identity. Never supplied by a browser tool or deserialized as authority. */", "sha": "baf902df0482" }],
       "packages/cli/src/agent-platform-tools.ts:182-193": [{ "text": "// Uploads are on: a host's own resolver is kept; otherwise this session's attachment store answers.", "sha": "df09e99adda7" }],
       "packages/cli/src/agent-platform-tools.ts:318-323": [{ "text": "function browserUploadsOn(options: PlatformAgentToolsOptions): boolean {", "sha": "e5cf24acfee9" }],
-      "packages/cli/src/chat/browser-upload-attachments.ts:147-323": [{ "text": "export function createChatUploadAttachmentStore(options: ChatUploadAttachmentStoreOptions = {}): ChatUploadAttachmentStore {", "sha": "d5883a0fe8c6" }],
-      "packages/cli/src/chat/browser-upload-attachments.ts:384-404": [{ "text": "export function registerTurnUploadAttachments(", "sha": "b1641146e209" }],
+      "packages/cli/src/chat/browser-upload-attachments.ts:148-347": [{ "text": "export function createChatUploadAttachmentStore(options: ChatUploadAttachmentStoreOptions = {}): ChatUploadAttachmentStore {", "sha": "a9c7d642502a" }],
+      "packages/cli/src/chat/browser-upload-attachments.ts:408-428": [{ "text": "export function registerTurnUploadAttachments(", "sha": "b1641146e209" }],
       "packages/core/src/permissions.ts:865-911": [{ "text": "* True when the tool needs a grant under these enforcement options. A tool without annotations never", "sha": "e7fc911b30c6" }],
       "packages/core/src/tool-contract.ts:215-240": [{ "text": "if (ref === \"#\") return root;", "sha": "ee56eac9b34f" }],
       "packages/core/src/tool-contract.ts:50-66": [{ "text": "export interface SchemaValidationOptions {", "sha": "cad602822584" }]

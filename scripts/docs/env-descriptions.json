@@ -821,7 +821,7 @@
     },
     "OMEGA_BROWSER_UPLOADS": {
       "group": "Chat and the terminal CLI",
-      "description": "`0`, `false`, `no` or `off` turns off chat's browser file uploads: `browser_upload_file` then fails as unavailable. Unset, an image you attach to a turn of the full-screen terminal chat can be uploaded by its attachment id during that turn (`packages/cli/src/agent-platform-tools.ts:296-300`), after an approval card that names the file (`packages/cli/src/chat/browser-upload-attachments.ts:417-438`)."
+      "description": "`0`, `false`, `no` or `off` turns off chat's browser file uploads: `browser_upload_file` then fails as unavailable. Unset, an image you attach to a turn of the full-screen terminal chat can be uploaded by its attachment id during that turn (`packages/cli/src/agent-platform-tools.ts:296-300`), after an approval card that names the file (`packages/cli/src/chat/browser-upload-attachments.ts:441-462`)."
     },
     "OMEGA_CANDIDATE_VERIFY": {
       "group": "Chat and the terminal CLI",
