@@ -143,6 +143,8 @@ describe("who is asked about a key in the environment", () => {
       options[1],
       options[2],
     ]);
+    // The provider that this chat runs on because it was named stays ready.
+    expect(optionsWithoutRefusedKeys(options, at.env, ["openai", undefined])).toEqual(options);
   });
 
   it("a launch on no provider fetches its model list without any provider key, and with everything else", () => {

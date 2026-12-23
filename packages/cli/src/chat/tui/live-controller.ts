@@ -6042,7 +6042,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   const awaitsModelChoice = (): boolean => signedOutOf !== undefined && providerCredential(liveInnerProvider) === signedOutOf;
   const modelOptions = (): readonly TuiModelOption[] => {
     const effectiveEnv = options.io.env ?? process.env;
-    const found = withProbedLocalServers(withKeysOfSavedProfile(detectAllProviderOptions(effectiveEnv), effectiveEnv, keyHomesAtStart)), base = [...found, ...bedrockRow(found)]
+    const all = withProbedLocalServers(withKeysOfSavedProfile(detectAllProviderOptions(effectiveEnv), effectiveEnv, keyHomesAtStart)); const found = startedByPerson(effectiveEnv) ? optionsWithoutRefusedKeys(all, effectiveEnv, [activeProvider, valueAfter(options.args, "--backend")]) : all, base = [...found, ...bedrockRow(found)]
       .map((option) => (option.vendor === leftToChoose && !option.configured ? { ...option, configured: true, via: "connect" as const } : option));
     const gatewayConfigured =
       activeProvider === "gateway" ||
@@ -12077,7 +12077,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                   candidateBoundaryToolNames,
                 ),
               );
-              const pickOtherVendor = () => {
+              const pickOtherVendor = (refused: ReadonlySet<string> = new Set()) => {
                 // OMEGA_BENCH_FAILOVER chain first (ordered provider:model pairs); when the
                 // chain is unset or exhausted, the registry pick keeps its existing behavior.
                 const effectiveEnv = options.io.env ?? process.env;
@@ -12118,7 +12118,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                       via: "env",
                     };
                 const failoverProvider = !failoverEnabled ? undefined : chainOption ?? pickFailoverProvider({
-                  options: optionsForFailover,
+                  options: optionsForFailover.filter((option) => !refused.has(option.vendor)),
                   currentVendor: activeProvider,
                   currentContextTokens: contextLedger.snapshot().used,
                   tried: new Set([
@@ -12181,7 +12181,9 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                     if (again) typedRetryCount.goOn();
                     return { retry: again };
                   }
-                  const { chainCandidate, chainOption, failoverProvider } = pickOtherVendor();
+                  // Nobody asked for the provider that takes over, so a refused key variable does not pay there.
+                  const { refused } = await personAutoChoice(options.io.env ?? process.env, valueAfter(options.args, "--backend"));
+                  const { chainCandidate, chainOption, failoverProvider } = pickOtherVendor(refused);
                   const decision = decideTurnRecovery({
                     error: vendorTroubleOf(error, vendorSaid),
                     // A vendor brownout (incl. quota/usage-limit exhaustion) is failover-eligible
@@ -17121,7 +17123,7 @@ import { rememberSavedValues, stringifyForSaving, valuesToMaskWhenSaving } from 
 import { namedUserRecordsLine, withChatUserBrain, withChatUserMemory } from "../chat-user-memory.js";
 import { countForgetMatchesOfNamedUsers } from "../memory-operator.js";
 import { pastedApiKey } from "../../auth/pasted-api-key.js";
-import { DEMO_ANSWER_LINE, dropRefusedEnvKeys, personAutoChoice, refusedKeyInUseLine, rememberChatVendor, storedChatChoiceLine, type StoredChatChoice } from "../unnamed-model.js";
+import { DEMO_ANSWER_LINE, dropRefusedEnvKeys, optionsWithoutRefusedKeys, personAutoChoice, refusedKeyInUseLine, rememberChatVendor, startedByPerson, storedChatChoiceLine, type StoredChatChoice } from "../unnamed-model.js";
 import { membersAskedFor, plannedTeamText } from "../../society/member-shares.js";
 
 /** A society limit in the turn's declaration, which holds JSON: a number, "unlimited" for Infinity, or null when none is set. */

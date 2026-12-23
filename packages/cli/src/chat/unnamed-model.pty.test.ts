@@ -370,4 +370,33 @@ describe("--model auto after a no to a key in the environment (real PTY)", () =>
     expect(full.failedWait, full.transcript).toBeNull();
     expect(full.keys).toEqual([]);
   }, 240_000);
+
+  it("/model with that provider asks for a key of one's own instead of using the refused one", async () => {
+    const at = await refused("fake-own");
+    const run = await drive(
+      at,
+      [
+        ["wait", "with your saved key", 60],
+        ["sleep", 3],
+        ...say("/model anthropic"),
+        ["wait", "needs an API key", 20],
+      ],
+      at.env,
+      [],
+    );
+    expect(run.failedWait, run.transcript).toBeNull();
+    expect(run.keys).toEqual([]);
+  }, 150_000);
+
+  it("no other provider takes over on the refused key when the saved one is down", async () => {
+    const at = await refused("fake-own-503");
+    const run = await drive(
+      at,
+      [["wait", "with your saved key", 60], ["sleep", 3], ...say("hello"), ["sleep", 30]],
+      at.env,
+      [],
+    );
+    expect(run.keys.length, run.transcript).toBeGreaterThan(3);
+    expect([...new Set(run.keys)]).toEqual(["fake-own-503"]);
+  }, 150_000);
 });

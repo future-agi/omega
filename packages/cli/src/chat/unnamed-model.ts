@@ -293,11 +293,19 @@ export function withoutProviderKeys(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   return Object.fromEntries(Object.entries(env).filter(([name]) => !keys.has(name)));
 }
 
-/** The model options for the setup guide: a key the person just said no to does not make its provider ready there. */
+/**
+ * The model options for the setup guide and the chat: a key the person said no to does not make its provider ready. The
+ * providers in `inUse` were named for this chat and stay as they are.
+ */
 export function optionsWithoutRefusedKeys<
   T extends { readonly vendor: string; readonly configured: boolean; readonly via?: string },
->(options: readonly T[], env: NodeJS.ProcessEnv): readonly T[] {
-  const refused = refusedVendors(env);
+>(
+  options: readonly T[],
+  env: NodeJS.ProcessEnv,
+  inUse: readonly (string | undefined)[] = [],
+): readonly T[] {
+  const used = inUse.map(vendorForBackend);
+  const refused = refusedVendors(env).filter((vendor) => !used.includes(vendor));
   if (refused.length === 0) return options;
   return options.map((option) =>
     option.via === "env" && refused.some((vendor) => vendor === option.vendor)
@@ -329,7 +337,7 @@ export function refusedKeyInUseLine(
 }
 
 /** Whether a person started this run: its input or its output is a terminal. A pipe on one side does not change who pays. */
-function startedByPerson(env: NodeJS.ProcessEnv): boolean {
+export function startedByPerson(env: NodeJS.ProcessEnv): boolean {
   return (process.stdin.isTTY === true || process.stdout.isTTY === true) && !ciEnvironment(env);
 }
 
@@ -379,7 +387,7 @@ export interface PersonAutoChoice {
 }
 
 /**
- * For `--model auto`, `/model auto`. `named` is the provider
+ * For `--model auto`, `/model auto` and the provider that takes over when another one fails. `named` is the provider
  * that `--backend` names for this chat: it stays, also on a refused variable. Both are empty for a script, which chooses
  * as it always did.
  */
