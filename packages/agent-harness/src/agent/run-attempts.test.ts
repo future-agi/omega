@@ -43,6 +43,8 @@ interface Script {
   readonly then?: "done" | "loop";
   readonly delayMs?: number;
   readonly costUsd?: number;
+  /** What each reply's usage reports beside its tokens. */
+  readonly usage?: ModelResponse["usage"];
   /** The provider's hard input-token estimate for each call (default 100). */
   readonly estimateTokens?: number;
 }
@@ -63,7 +65,7 @@ function scripted(script: Script, log: { starts: number[] }): ModelProvider {
       call += 1;
       if (script.delayMs !== undefined) await new Promise((done) => setTimeout(done, script.delayMs));
       const tokens = Math.round((script.costUsd ?? 0.001) * 1_000_000);
-      return { ...step, usage: { inputTokens: tokens, outputTokens: 0, totalTokens: tokens } };
+      return { ...step, usage: { inputTokens: tokens, outputTokens: 0, totalTokens: tokens, ...script.usage } };
     }
   };
 }
@@ -89,8 +91,8 @@ const IDLE = [shell("e", "echo hi")];
 
 describe("a model with a dearer price for long prompts", () => {
   const priceTable = { scripted: modelListPrice("anthropic:claude-haiku-5-5")! };
-  const run = (tokens: number, budgetUsd: number) => runAttempts(
-    factoryOf([{ steps: IDLE, costUsd: tokens / 1_000_000 }]),
+  const run = (tokens: number, budgetUsd: number, usage?: ModelResponse["usage"]) => runAttempts(
+    factoryOf([{ steps: IDLE, costUsd: tokens / 1_000_000, ...(usage === undefined ? {} : { usage }) }]),
     { taskId: "t", goal: "g", workdir: workdirWith() }, { attempts: 1, budgetUsd, budgetMs: 60_000, priceTable, graderPaths: [] });
   it("counts each long prompt at that price, from its first token", async () => {
     // Two calls. Claude Haiku 5.5: $0.10 per million input tokens up to 100,000 of them, $0.50 above.
@@ -98,6 +100,14 @@ describe("a model with a dearer price for long prompts", () => {
     expect(at.result.usage?.costUsd).toBeCloseTo(0.02, 9);
     expect(above.result.usage?.costUsd).toBeCloseTo(0.1000010, 9);
     expect(above.attempts.perAttempt[0]!.costUsd).toBeCloseTo(0.1000010, 9);
+  });
+  it("adds nothing to a charge the provider reported, which has that price in it", async () => {
+    const cost = async (usage: ModelResponse["usage"]) => (await run(100_001, 5, usage)).result.usage?.costUsd;
+    // Two calls each.
+    expect(await cost({ providerReportedCost: 0.06 })).toBeCloseTo(0.12, 9);
+    expect(await cost({ providerReportedCost: 0.033, cacheReadInputTokens: 50_000 })).toBeCloseTo(0.066, 9);
+    // OpenRouter's fee on an own provider key is no charge for the call.
+    expect(await cost({ providerReportedCost: 0.001, providerReportedByok: true })).toBeCloseTo(0.1000010, 9);
   });
   it("stops at the budget by that price", async () => {
     const { attempts } = await run(100_001, 0.05);

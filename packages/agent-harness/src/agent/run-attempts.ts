@@ -1877,12 +1877,13 @@ function spentUsd(attempt: Attempt): number {
 /**
  * What a call with a long prompt cost beyond the price the ledger counted it at: the ledger has one price per model, and the
  * list's long-prompt price is higher. The charge, cached input included, is scaled by what the call's tokens cost at the two
- * prices. A failed call keeps the ledger's reservation, an upper bound of its tokens.
+ * prices. A failed call keeps the ledger's reservation, an upper bound of its tokens. A charge OpenRouter reported has the
+ * long-prompt price in it already.
  */
 function longPromptExtraUsd(settlement: OmegaSpendAttemptSettlement, priceTable: AttemptsOptions["priceTable"]): number {
   const id = settlement.reservation.providerId;
   const price = priceTable === undefined ? knownModelPrice(id) : priceTable[id];
-  if (price === undefined || settlement.outcome !== "completed") return 0;
+  if (price === undefined || settlement.outcome !== "completed" || settlement.providerReportedUsd !== undefined) return 0;
   const { inputTokens, outputTokens } = settlement.chargedUsage;
   const long = modelCallPrice(price, { inputTokens });
   if (long === price) return 0;
