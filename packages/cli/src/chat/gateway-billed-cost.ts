@@ -554,10 +554,14 @@ export function createGatewayChatProvider(
   // A limit the person set (`--max-output-tokens`, OMEGA_MAX_OUTPUT_TOKENS) is sent as it is.
   const modelOutputLimit =
     modelId === "openai/gpt-4o-mini" && !env.OMEGA_MAX_OUTPUT_TOKENS?.trim() ? GATEWAY_PREVIOUS_FALLBACK_MAX_OUTPUT_TOKENS : undefined;
+  // With OMEGA_OPENAI_API_MODE=chat: OpenAI takes tools for GPT-6 Luna on Chat Completions only with reasoning off.
+  const toolsWithoutReasoning = /(?:^|\/)gpt-6-luna\b/iu.test(modelId) && resolveOpenAIApiMode(env) === "chat";
   const withinModelOutput = (request: ModelRequest): ModelRequest =>
     modelOutputLimit !== undefined && (request.maxOutputTokens ?? 0) > modelOutputLimit
       ? { ...request, maxOutputTokens: modelOutputLimit }
-      : request;
+      : toolsWithoutReasoning && (request.tools?.length ?? 0) > 0 && !request.reasoningEffort
+        ? { ...request, reasoningEffort: "none" }
+        : request;
   const defaultMaxOutputTokens = modelOutputLimit ?? resolveGatewayDefaultMaxOutputTokens(env);
   const anthropicNative = resolveGatewayAnthropicNative(env);
   const costFetch = gatewayCostRecordingFetch(options?.fetch ?? globalModelFetch()); const futureAgi = options?.futureAgi === true || env.OMEGA_MODEL_API_KEY?.trim().startsWith("sk-agentcc-") === true; const recordingFetch = futureAgi ? silentAnswerAskedOnce(costFetch) : costFetch;

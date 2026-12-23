@@ -37,6 +37,8 @@ interface SentRequest {
   readonly model?: string;
   readonly max_tokens?: number;
   readonly stream?: boolean;
+  readonly tools?: readonly unknown[];
+  readonly reasoning_effort?: string;
 }
 
 async function chat(
@@ -184,5 +186,24 @@ describe("the output limit of the gateway's fallback model before this one", () 
     const { sent } = await chat(["--model", "deepseek/deepseek-v4.1-flash", "say hi"]);
     expect(sent[0]?.model).toBe("deepseek/deepseek-v4.1-flash");
     expect(sent[0]?.max_tokens).toBeGreaterThan(MODEL_WRITES_AT_MOST);
+  }, 60_000);
+});
+
+describe("GPT-6 Luna on Chat Completions, where OpenAI takes its tools only with reasoning off", () => {
+  const CHAT_MODE = { OMEGA_OPENAI_API_MODE: "chat" };
+
+  it("is asked with reasoning off when OMEGA_OPENAI_API_MODE=chat sends the chat there", async () => {
+    const { sent } = await chat(["--model", GATEWAY_FALLBACK_MODEL, "say hi"], { env: CHAT_MODE });
+    const withTools = sent.filter((request) => (request.tools?.length ?? 0) > 0);
+    expect(withTools.length).toBeGreaterThan(0);
+    for (const request of withTools) expect(request.reasoning_effort).toBe("none");
+  }, 60_000);
+
+  it("leaves other models as they were", async () => {
+    const { sent } = await chat(["--model", "deepseek/deepseek-v4.1-flash", "say hi"], {
+      env: CHAT_MODE,
+    });
+    expect(sent.length).toBeGreaterThan(0);
+    for (const request of sent) expect(request.reasoning_effort).toBeUndefined();
   }, 60_000);
 });
