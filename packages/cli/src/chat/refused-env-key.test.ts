@@ -16,6 +16,7 @@ import { resolveChatStartupRuntime } from "./startup-runtime.js";
 import { loadCustomProviders } from "./custom-providers.js";
 import { customProviderOptions } from "./custom-providers/options.js";
 import { envBeforeTaking } from "./taken-env-keys.js";
+import { checkLiveCredentialBeforeTurn } from "./tui/live-credential-guard.js";
 import { resolveTuiProviderRebind } from "./tui/provider-rebind.js";
 import {
   dropRefusedEnvKeys,
@@ -381,6 +382,21 @@ describe("a custom provider that names a refused key variable", () => {
     expect(customProviderOptions(env)).toContainEqual(
       expect.objectContaining({ vendor: "my-proxy", configured: true }),
     );
+  });
+
+  it("does not count as signed out before a turn in the full screen", async () => {
+    const env = launch();
+    customProvider(env);
+    refuseEnvKey(env, "OPENAI_API_KEY");
+    await save(env);
+    await dropRefusedEnvKeys(env, true);
+    expect(env["OPENAI_API_KEY"]).toBeUndefined();
+    const check = await checkLiveCredentialBeforeTurn({
+      vendor: "my-proxy",
+      previousSnapshot: undefined,
+      env,
+    });
+    expect(check).toMatchObject({ status: "unchanged", snapshot: { source: "custom" } });
   });
 });
 
