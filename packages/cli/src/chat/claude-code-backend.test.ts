@@ -776,11 +776,12 @@ describe("createClaudeCodeChatProvider & resolveClaudeCodeChatBackend", () => {
     const dir = mkdtempSync(path.join(tmpdir(), "omega-claude-managed-"));
     const managedFile = path.join(dir, "managed-settings.json");
     const full = (name: string) => canonicalizeModelAlias("anthropic", name);
-    const start = async (models: object | undefined, saved?: string) => {
+    const start = async (models: object | undefined, saved?: string, env: NodeJS.ProcessEnv = {}, typed?: string) => {
       writeFileSync(managedFile, JSON.stringify(models === undefined ? {} : { models }), "utf8");
       const resolved = await resolveClaudeCodeChatBackend({
         ...(saved === undefined ? {} : { model: saved, savedModel: true }),
-        env: {} as NodeJS.ProcessEnv,
+        ...(typed === undefined ? {} : { model: typed }),
+        env,
         locateClaudeCode: () => ({ ok: true, path: "/usr/local/bin/claude" }),
       });
       return resolved.ok ? { model: resolved.model, notice: resolved.notice } : resolved.reason;
@@ -799,7 +800,7 @@ describe("createClaudeCodeChatProvider & resolveClaudeCodeChatBackend", () => {
       for (const [models, model, started] of others)
         expect(await start(models), JSON.stringify(models)).toEqual({
           model,
-          notice: expect.stringContaining(`Claude Code starts on ${started}, which your organization's model rules permit ("${CLAUDE_CODE_DEFAULT_MODEL}" is not permitted)`),
+          notice: `Claude Code's usual model "${CLAUDE_CODE_DEFAULT_MODEL}" is not permitted by your organization's model rules, so Claude Code starts on ${started}. To choose another permitted model, use --model.`,
         });
       // A saved name whose model Claude Code picks itself.
       expect(await start(undefined, "best")).toEqual({ model: "best", notice: undefined });
@@ -808,8 +809,37 @@ describe("createClaudeCodeChatProvider & resolveClaudeCodeChatBackend", () => {
         model: CLAUDE_CODE_DEFAULT_MODEL,
         notice: expect.stringContaining(`Claude Code starts on ${CLAUDE_CODE_DEFAULT_MODEL}`),
       });
-      // A saved model that the rules refuse by its name stays refused, and so does a start with nothing permitted.
-      expect(await start({ denylist: [full("sonnet")] }, "sonnet")).toContain("models.denylist");
+      // A saved model that 1.9.0 started and the rules refuse now: another one, and the line says which and why.
+      const goesOn = [
+        [{ denylist: [`*${full("sonnet").slice(-4)}`] }, "sonnet"],
+        [{ denylist: [full("sonnet")] }, "claude-code/sonnet"],
+        [{ denylist: ["claude-sonnet-4-6"] }, "us.anthropic.claude-sonnet-4-6-v1:0"],
+        [{ denylist: ["claude-code/sonnet"] }, "sonnet"],
+      ] as const;
+      for (const [models, saved] of goesOn) {
+        const went = await start(models, saved);
+        expect(went, saved).toEqual({
+          model: expect.stringMatching(/^claude-opus-/u),
+          notice: expect.stringMatching(new RegExp(`^The saved model "${saved}" is not permitted by your organization's model rules, so Claude Code starts on claude-opus-`, "u")),
+        });
+        expect(await start(models, undefined, {}, saved), `${saved}, typed`).toContain("models.denylist");
+      }
+      const pinned = { ANTHROPIC_DEFAULT_SONNET_MODEL: "claude-opus-4-1" };
+      expect(await start({ denylist: ["claude-opus-4-1"] }, "sonnet", pinned)).toEqual({
+        model: CLAUDE_CODE_DEFAULT_MODEL,
+        notice: `ANTHROPIC_DEFAULT_SONNET_MODEL sets Claude Code's model for "sonnet" to "claude-opus-4-1", which your organization's model rules don't permit, so Claude Code starts on ${CLAUDE_CODE_DEFAULT_MODEL}. To choose another permitted model, use --model.`,
+      });
+      expect(await start({ denylist: ["claude-opus-4-1"] }, undefined, pinned, "sonnet")).toContain("change that variable");
+      // One that 1.9.0 refused as well stays refused, and so does a start with nothing permitted.
+      const refusedBefore = [
+        [{ denylist: ["sonnet"] }, "sonnet"],
+        [{ denylist: ["anthropic/sonnet"] }, "sonnet"],
+        [{ allowlist: ["claude-opus-5-6"] }, "sonnet"],
+        [{ allowlist: ["claude-opus-5-6", "anthropic/sonnet"], denylist: [full("sonnet")] }, "sonnet"],
+      ] as const;
+      for (const [models, saved] of refusedBefore)
+        expect(await start(models, saved), JSON.stringify(models)).toMatch(/; it is the saved model, and --model claude-opus-\S+ chooses a permitted one\.$/u);
+      expect(await start({ denylist: ["claude-*"] }, "sonnet")).toContain("models.denylist");
       expect(await start({ denylist: ["claude-*"] })).toContain("models.denylist");
       expect(await start({ allowlist: ["openai/*"] })).toContain("not permitted by managed policy");
     } finally {

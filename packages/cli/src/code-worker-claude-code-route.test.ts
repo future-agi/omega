@@ -153,8 +153,8 @@ describe("omega code-worker --provider claude-code", () => {
     try {
       expect(start(undefined)).toEqual({ model: undefined, lines: [] });
       expect(start({ denylist: ["claude-opus-4-1"] })).toEqual({ model: usual, lines: [expect.stringContaining(`Claude Code starts on ${usual}, which`)] });
-      expect(start({ denylist: ["*opus*"] })).toEqual({ model: sonnet, lines: [expect.stringContaining(`("${usual}" is not permitted)`)] });
-      expect(start({ allowlist: ["sonnet"] })).toEqual({ model: "sonnet", lines: [expect.stringContaining("Claude Code starts on sonnet, which")] });
+      expect(start({ denylist: ["*opus*"] })).toEqual({ model: sonnet, lines: [expect.stringContaining(`"${usual}" is not permitted by your organization's model rules, so Claude Code starts on ${sonnet}`)] });
+      expect(start({ allowlist: ["sonnet"] })).toEqual({ model: "sonnet", lines: [expect.stringContaining("so Claude Code starts on sonnet.")] });
       expect(start({ allowlist: ["claude-*"] }, "sonnet")).toEqual({ model: sonnet, lines: [] });
       for (const models of [{ defaultModel: "sonnet" }, { denylist: ["openai/*"] }]) expect(start(models)).toEqual({ model: undefined, lines: [] });
       expect(() => start({ denylist: ["claude-*"] })).toThrow("models.denylist");

@@ -240,12 +240,13 @@ export function claudeCodeRunText(run: ClaudeCodeWorkerRun): string {
 export function permittedClaudeCodeModel(asked: string | undefined, env: NodeJS.ProcessEnv, notice?: (line: string) => void): string | undefined {
   const { settings, failClosed } = loadManagedSettings(env);
   if (asked === undefined && !failClosed && !rulesOnClaude(settings)) return undefined;
-  const chosen = asked === undefined ? untypedClaudeCodeModel(settings, chatProviderDefaultModel(CLAUDE_CODE_PROVIDER)) : { model: asked, instead: undefined };
+  const chosen = asked === undefined ? untypedClaudeCodeModel(settings, chatProviderDefaultModel(CLAUDE_CODE_PROVIDER), env) : { ok: true as const, model: asked };
+  if (!chosen.ok) throw new ModelPolicyRefusedError(chosen.reason);
   requirePermittedModel(env, chosen.model, CLAUDE_CODE_PROVIDER);
   const checked = checkedClaudeCodeModel(settings, chosen.model, env);
   if (!checked.ok) throw new ModelPolicyRefusedError(checked.reason);
   // Without such rules Claude Code would run a model of its own choice here, so the line names Omega's also when it is the usual one.
-  if (asked === undefined) notice?.(startedModelNotice(checked.model, chosen.instead));
+  if (asked === undefined) notice?.(startedModelNotice(checked.model, "why" in chosen ? chosen.why : undefined));
   return checked.model;
 }
 /** The environment Claude Code starts in, which keeps it on the model that was checked while model rules hold. */

@@ -49,6 +49,8 @@ export type ChatBackendResolution =
       readonly resolvedCredentialVendor?: string;
       /** Set when NO backend was requested anywhere (flag/config) and chat fell back to the offline echo provider. */
       readonly keylessFallback?: true;
+      /** `model` is one Omega chose in place of the one in the settings, which the model rules don't permit. */
+      readonly savedModelReplaced?: true;
     }
   | { readonly ok: false; readonly message: string };
 
@@ -471,12 +473,12 @@ export async function resolveChatBackend(
       cwd: io.workspace ?? process.cwd(),
       totalTimeoutMs: clientModelTotalTimeoutMs(undefined, io.env ?? process.env),
       ...(requestedModel !== undefined ? { model: requestedModel } : {}),
-      // The settings' model comes as `--model` too. Nobody typed that one, so model rules replace it and never stop the start.
+      // The settings' model comes as `--model` too. Nobody typed that one, so model rules can replace it.
       ...(requestedModel !== undefined && [options?.config?.model, options?.config && userModelForBackend(options.config, backend)].includes(requestedModel) ? { savedModel: true } : {})
     });
     if (resolution.ok && resolution.notice !== undefined) (options?.onNotice ?? writeStderrNotice)(resolution.notice);
     return resolution.ok
-      ? { ok: true, provider: resolution.provider, model: resolution.model }
+      ? { ok: true, provider: resolution.provider, model: resolution.model, ...(resolution.notice !== undefined ? { savedModelReplaced: true } : {}) }
       : { ok: false, message: resolution.reason };
   }
   if (backendId === "echo") {

@@ -6,37 +6,58 @@ import {
   claudeCodePicks,
   type ManagedSettings,
   permittedClaudeCodeModels,
+  refusedForClaudeCodeIn190,
   permitsShortClaudeName,
 } from "./managed-settings.js";
 
 /**
  * The model for a start on which nobody typed one: `saved` is the one in a settings file, `standard` the one Omega uses
- * without it. Managed model rules never stop such a start while they permit one of Claude Code's models: it goes on
- * with that one, and `instead` is the one it is not.
+ * without it. Where the rules refuse it, the start goes on with a model they permit, and `why` says so. Only a saved
+ * model that Omega 1.9.0 refused as well stops the start, and the refusal gives a permitted one.
  */
 export function untypedClaudeCodeModel(
   settings: ManagedSettings,
   standard: string,
+  env: NodeJS.ProcessEnv,
   saved?: string,
-): { readonly model: string; readonly instead?: string } {
-  const permitted = (name: string) =>
-    checkManagedModelPolicy(settings, name, "claude-code").allowed;
-  if (saved !== undefined && (!claudeCodePicks(saved) || permitted(saved))) return { model: saved };
-  if (saved === undefined && permitted(standard)) return { model: standard };
-  const model = permittedClaudeCodeModels(settings)[0];
-  if (model === undefined) return { model: saved ?? standard };
-  return { model, instead: saved ?? standard };
+):
+  | { readonly ok: true; readonly model: string; readonly why?: string }
+  | { readonly ok: false; readonly reason: string } {
+  const wanted = saved ?? standard;
+  const rules = "your organization's model rules";
+  const refused = (name: string): { readonly reason: string; readonly why: string } | undefined => {
+    const check = checkManagedModelPolicy(settings, name, "claude-code");
+    const start = checkedClaudeCodeModel(settings, name, env);
+    if (check.allowed) return start.ok ? undefined : start;
+    const which =
+      saved === undefined ? `Claude Code's usual model "${name}"` : `The saved model "${name}"`;
+    const why = claudeCodePicks(name)
+      ? `${which} can't be checked against ${rules}, because Claude Code picks it itself`
+      : `${which} is not permitted by ${rules}`;
+    return { reason: check.reason, why };
+  };
+  const refusal = refused(wanted);
+  if (refusal === undefined) return { ok: true, model: wanted };
+  const model = permittedClaudeCodeModels(settings).find(
+    (name) => checkedClaudeCodeModel(settings, name, env).ok,
+  );
+  if (model === undefined) return { ok: false, reason: refusal.reason };
+  if (saved === undefined || !refusedForClaudeCodeIn190(settings, saved))
+    return { ok: true, model, why: refusal.why };
+  // One sentence, because a chat that can't start shows only the first.
+  return {
+    ok: false,
+    reason: `${refusal.reason.replace(/\.$/u, "")}; it is the saved model, and --model ${model} chooses a permitted one.`,
+  };
 }
 
-/** The line that names the model Claude Code starts on when nobody typed one, and why it is not `instead`. */
-export function startedModelNotice(started: string, instead?: string): string {
-  const why =
-    instead === undefined
-      ? ""
-      : claudeCodePicks(instead)
-        ? ` ("${instead}" can't be checked, because Claude Code picks that model itself)`
-        : ` ("${instead}" is not permitted)`;
-  return `Claude Code starts on ${started}, which your organization's model rules permit${why}. To choose another permitted model, use --model.`;
+/** The line that names the model Claude Code starts on when nobody typed one, and `why` it is not the usual or saved one. */
+export function startedModelNotice(started: string, why?: string): string {
+  const start =
+    why === undefined
+      ? `Claude Code starts on ${started}, which your organization's model rules permit`
+      : `${why}, so Claude Code starts on ${started}`;
+  return `${start}. To choose another permitted model, use --model.`;
 }
 
 /** Whether any rule can be about Claude Code's models: an allowlist always is, a denylist rule for other vendors is not. */
@@ -61,8 +82,10 @@ function mustRunChecked(settings: ManagedSettings, name: string): boolean {
   return !checkManagedModelPolicy(settings, bare.replace(/\d.*$/u, "0"), "claude-code").allowed;
 }
 
+/** `reason` says what helps; `why` is only what is wrong, for a start that goes on with another model. */
 export type CheckedClaudeCodeModel =
-  { readonly ok: true; readonly model: string } | { readonly ok: false; readonly reason: string };
+  | { readonly ok: true; readonly model: string }
+  | { readonly ok: false; readonly reason: string; readonly why: string };
 
 /**
  * The model to start Claude Code on. Each version of Claude Code has models of its own for the short names (`sonnet`),
@@ -86,10 +109,11 @@ export function checkedClaudeCodeModel(
   const check = checkManagedModelPolicy(settings, set, "claude-code");
   if (check.allowed && /^[A-Za-z0-9]\S*$/u.test(set))
     return { ok: true, model: CONTEXT_SIZE.test(set) ? set : set + size };
-  // One sentence, because a chat that can't start shows only the first.
+  const why = `${variable} sets Claude Code's model for "${typed}" to "${set.slice(0, 64)}", which ${check.allowed ? "is no model name" : "your organization's model rules don't permit"}`;
   return {
     ok: false,
-    reason: `${variable} sets Claude Code's model for "${typed}" to "${set.slice(0, 64)}", which ${check.allowed ? "is no model name" : "your organization's model rules don't permit"}: change that variable, or name a permitted model by its full name.`,
+    reason: `${why}: change that variable, or name a permitted model by its full name.`,
+    why,
   };
 }
 const CONTEXT_SIZE = /(?:\[\dm\])+$/iu;

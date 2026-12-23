@@ -1169,15 +1169,33 @@ function withoutProviderName(id: string, providerId: string): string {
   const named = /^\s*([^\s*/:][^*/:]*)[/:]/u.exec(id);
   return named !== null && sameProvider(named[1]!, providerId) ? id.slice(named[0].length) : id;
 }
-/** A Claude Code model without the name of Claude Code or Anthropic in front or a context size (`[1m]`) at its end: `anthropic/sonnet[1m]` is `sonnet`. */
+/**
+ * A Claude model's id as a cloud writes it, as Anthropic does: `us.anthropic.claude-opus-5-6-v1:0` (Bedrock) and
+ * `claude-opus-5-6@20260801` (Vertex AI) are `claude-opus-5-6`. Any other name comes back as it is.
+ */
+function withoutCloudParts(id: string): string {
+  const named = /^(?:(?:[a-z][a-z-]{0,15}\.)?anthropic\.)?(claude-[\w.-]+?)(?:-v\d+(?::\w+)*|@[\w-]+)?$/iu.exec(id);
+  return named?.[1] ?? id;
+}
+/** A Claude Code model without the name of Claude Code or Anthropic in front, a cloud's parts of its id or a context size (`[1m]`) at its end: `anthropic/sonnet[1m]` is `sonnet`. */
 export function claudeCodeBareName(modelId: string): string {
-  return withoutProviderName(withoutProviderName(modelId, "claude-code"), "anthropic").trim().replace(/(?:\[\dm\])+$/iu, "");
+  return withoutCloudParts(withoutProviderName(withoutProviderName(modelId, "claude-code"), "anthropic").trim().replace(/(?:\[\dm\])+$/iu, ""));
 }
 /** Names Claude Code has for a model it picks itself, by its version and the account: nobody can check that model first. */
 const CLAUDE_CODE_PICKS = ["best", "default", "opusplan"];
 /** Whether `name` is such a name, however it is typed: `Best`, `claude-code/best`, `best[1m]`. */
 export function claudeCodePicks(name: string): boolean {
   return CLAUDE_CODE_PICKS.includes(claudeCodeBareName(name).toLowerCase());
+}
+/**
+ * Whether Omega 1.9.0 refused this saved model for Claude Code: it compared a denylist rule only with the name as written,
+ * alone and with `anthropic/` in front, and an allowlist rule with the name alone. A saved name that it started goes on
+ * after an update, on a permitted model.
+ */
+export function refusedForClaudeCodeIn190(settings: ManagedSettings, name: string): boolean {
+  const { allowlist, denylist = [] } = settings.models ?? {};
+  const denied = (rule: string) => matchesPolicyPattern(rule, name) || (!name.includes("/") && matchesPolicyPattern(rule, `anthropic/${name}`));
+  return denylist.some(denied) || (allowlist !== undefined && !allowlist.some((rule) => matchesPolicyPattern(rule, name)));
 }
 /**
  * The models Claude Code can be started on under these rules, the one Omega starts it on by default first: Omega's own
@@ -1285,6 +1303,9 @@ export function checkManagedModelPolicy(
   const standard = claudeCode && modelId === chatProviderCatalogEntryForBackend("claude-code")?.defaultModel;
   const permitsOwn = (rule: string): boolean => matchesPolicyPattern(rule, modelId) || (standard && covers([rule], [modelId, providerId], true));
   if (claudeCode && allowlist?.some(permitsOwn) === true) return { allowed: true };
+  // A cloud's id for a model is permitted by the rules that permit the model.
+  const typedBare = claudeCode ? withoutProviderName(modelId, providerId).trim().replace(/(?:\[\dm\])+$/iu, "") : modelId;
+  if (claudeCode && withoutCloudParts(typedBare) !== typedBare && checkManagedModelPolicy(settings, withoutCloudParts(typedBare), providerId).allowed) return { allowed: true };
   const outside = allowlist === undefined ? undefined : sent.find((name) => !covers(allowlist, name, true));
   if (allowlist === undefined || outside === undefined) return { allowed: true };
   const short = vendor === undefined ? undefined : ownShortName(claudeCode ? modelId : (typed ?? modelId), id, vendor);

@@ -1297,10 +1297,15 @@ export async function resolveClaudeCodeChatBackend(
   if (!managedLogin.allowed) {
     return { ok: false, reason: `Blocked by managed settings: ${managedLogin.reason}` };
   }
-  const { model, instead }: ReturnType<typeof untypedClaudeCodeModel> =
+  const chosen =
     asked !== undefined && options.savedModel !== true
-      ? { model: asked }
-      : untypedClaudeCodeModel(loadedManaged.settings, CLAUDE_CODE_DEFAULT_MODEL, asked);
+      ? { ok: true as const, model: asked }
+      : untypedClaudeCodeModel(loadedManaged.settings, CLAUDE_CODE_DEFAULT_MODEL, env, asked);
+  if (!chosen.ok) {
+    return { ok: false, reason: `Blocked by managed settings: ${chosen.reason}` };
+  }
+  const { model } = chosen;
+  const why = "why" in chosen ? chosen.why : undefined;
   const managedModel = checkManagedModelPolicy(loadedManaged.settings, model, CLAUDE_CODE_BACKEND);
   if (!managedModel.allowed) {
     return { ok: false, reason: `Blocked by managed settings: ${managedModel.reason}` };
@@ -1326,7 +1331,7 @@ export async function resolveClaudeCodeChatBackend(
     ...(options.spawnImpl !== undefined ? { spawnImpl: options.spawnImpl } : {}),
   });
 
-  return { ok: true, provider, model, binaryPath: found.path, ...(instead !== undefined ? { notice: startedModelNotice(checked.model, instead) } : {}) };
+  return { ok: true, provider, model, binaryPath: found.path, ...(why !== undefined ? { notice: startedModelNotice(checked.model, why) } : {}) };
 }
 
 /** Synchronous binary-only check (no subprocess) for cheap startup hints. */

@@ -71,6 +71,29 @@ describe("the model and environment Claude Code is started with under managed mo
     ).toContain("which is no model name");
   });
 
+  const pins = [
+    "us.anthropic.claude-opus-5-6-v1:0",
+    "anthropic.claude-opus-5-6",
+    "claude-opus-5-6@20260801",
+  ];
+  it("is a pinned Bedrock or Vertex AI id under an allowlist that permits its model, and only that", () => {
+    for (const id of pins) {
+      const env = { ANTHROPIC_DEFAULT_OPUS_MODEL: id };
+      expect(start({ allowlist: ["claude-*"] }, "opus", env)).toBe(id);
+      expect(
+        checkedClaudeCodeModel({ models: { allowlist: ["claude-opus-5-5"] } }, "opus", env).ok,
+      ).toBe(false);
+    }
+  });
+
+  it("is a pinned Bedrock or Vertex AI id under a denylist unless a rule is about its model", () => {
+    for (const id of pins) {
+      const env = { ANTHROPIC_DEFAULT_OPUS_MODEL: id };
+      expect(start({ denylist: ["claude-opus-4-1"] }, "opus", env)).toBe(id);
+      expect(start({ denylist: ["claude-opus-5-6"] }, "opus", env)).toContain(`to "${id}", which`);
+    }
+  });
+
   it("is named in an error about that model, before what Claude Code and the server say", () => {
     const body = JSON.stringify({ type: "error", error: { message: `model: ${full}` } });
     const told = checkedClaudeCodeModelError("sonnet", full, `API Error: 404 ${body}`);
