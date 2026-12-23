@@ -311,6 +311,8 @@ The command reads no `--tenancy`, `--all-tenants` or `--no-cascade`: it refuses 
 
 With no selector it refuses with `MEMORY_ERASE_NO_SELECTOR`, exit 2. An empty selection is `MEMORY_ERASE_NO_RECORDS`, exit 1. A receipt folder that cannot be created or written is `MEMORY_ERASE_RECEIPT_DIR`, a file with records of past turns that cannot be read is `MEMORY_ERASE_TRAJECTORIES` (a `--user` erase without `--transcripts` that matches a record goes on, names the file, in `--json` as `trajectoryFilesFailed`, and exits 3), and a file of scheduled tasks that cannot be read is `MEMORY_ERASE_SCHEDULED_TASKS`; all three exit 1 before anything is erased. A receipt that reads `verified=false` makes the exit status 3. The transcript and every exit status are on [The omega memory CLI](cli.md#erase-a-users-records).
 
+Beside the copies of remembered facts, the erase removes what a society learned from a message (`~/.omega/brain/`, or `OMEGA_BRAIN_DIR`, and `.omega/brain-solo/` here): the entries whose session and words both match what it erases. With `--json` both are counted in `brainEntriesMatched` and `brainEntriesErased`. Entries that may hold the same words and stay are `brainEntriesLeft`, by reason and with their files, and a file that cannot be read or changed is in `brainFilesFailed`, with exit status 3.
+
 ## `audit-global`
 
 `omega memory audit-global` lists, read-only, the `global` records a store that organizations share already holds. Every organization reads a `global` record, and a `"multi-tenant"` store's `put` does not write one ([Tenancy](scopes-and-tenancy-admin.md#tenancy-one-organization-or-several)), so any such record was written earlier; review those.

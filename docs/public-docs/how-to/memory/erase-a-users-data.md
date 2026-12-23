@@ -303,6 +303,7 @@ See [Erase a record](../../memory/cli.md#erase-a-record) for CLI use. Disabling 
 | The erase does not reach | What to do |
 | --- | --- |
 | Copies on a TrajectDB server. The last line names the address of a server that a chat sent records of past turns to, or that is set (`OMEGA_TRAJECTDB_URL`, `TRAJECTDB_URL`, or `chat.trajectdb.url` in `~/.omega/config.json`). The exit status stays 0 | Ask whoever runs that server to remove them. A server that an earlier release found by itself is not named: check `http://127.0.0.1:8090` if you ran one |
+| Entries of the shared brain (`~/.omega/brain/`) that cannot be matched. An entry names its chat session and no person, so what a society learned is erased only when its session and the message both match. The last line counts the other entries that name an erased session, and the checked answers and task splits, which name nothing. A folder given with `--brain-dir` is not looked at | Delete the file the last line names; that removes every entry in it. For a `--brain-dir` folder, run the erase with `OMEGA_BRAIN_DIR` set to it |
 | Pages made with `/share` from an erased session. The last line counts them with `--transcripts` | `/share revoke <id>` in the chat |
 | Tasks handed over with `/offload` or `/cloud` from an erased session: the task and the end of the conversation. The last line counts them with `--transcripts` | They stay in `.omega/handoff-runs.json` |
 | Files the chat wrote in the project, such as an `/export` or a `/deep-research` report. The erase does not look for them | Delete them yourself |
