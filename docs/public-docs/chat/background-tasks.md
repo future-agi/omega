@@ -120,8 +120,8 @@ In text-mode chat, `/workflows help` prints:
   Failed   /workflows shows "bg-1 failed" (plus "at <step>" when known);
            /task bg-1 shows the error
   Refused  "Workflow not started: /<name> (<reason>)"; most add a fix hint
-  Fix      omega workflow validate <file> checks the JSON; then /exit, start
-           omega chat again and run /<name> [input]
+  Fix      omega workflow validate <file> checks the JSON; then run
+           /<name> [input] again (an unknown /<name> needs a chat restart)
   Missing  omega chat --no-tui prints startup skip notes; with no note,
            check the directory and the .workflow.json suffix
   Setup guides: /recipe list; full receipt (JSON): /workflows --json
@@ -133,7 +133,7 @@ In text-mode chat, `/workflows help` prints:
 | `Save` | A non-default `OMEGA_PROFILE` adds `profiles/<slug>` to the Omega home. The file name is the command; see [names and directory trust](#lane-tools-and-permissions). |
 | `Run`, `Follow` | Input is text or a JSON object or array. The task ID is in the `Started` line. |
 | `Approve` | A decision takes effect at once. See [Decide a saved workflow approval](#decide-a-saved-workflow-approval-from-tasks). |
-| `Failed` | `/task <id>` shows step rows and the `error` row. Fix the cause, restart chat if you edited the file, and run `/<name>` again. |
+| `Failed` | `/task <id>` shows step rows and the `error` row. Fix the cause and run `/<name>` again; each run reads the file anew. |
 | `Refused` | No task starts. Most reasons end with a hint, such as `use omega workflow run`. |
 | `Fix` | Checks the JSON without running steps, not directory trust or chat refusals. |
 | `Missing` | Line-mode startup prints `workflows: skipped <file> (<scope>): <detail>`, or a count when the directory runs reduced: type `/trust` at a terminal, then restart chat; see [directory trust](sandbox-and-safety-trust.md#directory-trust). A file without the `.workflow.json` suffix gets no note. |
