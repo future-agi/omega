@@ -350,7 +350,6 @@ function recordingFetch(base: typeof fetch): RecordingFetch {
  */
 function privateParts(header: string, value: string): readonly string[] {
   const hidden = sentCredentialValues(header, value);
-  if (hidden.length === 0) return [];
   const credential = value.replace(/^\S+\s+/u, "");
   const login = /^Basic\s/iu.test(value) ? Buffer.from(credential, "base64").toString() : "";
   const words = value.split(/[\s;,"]+|[\w-]+=(?=[^=\s])/u).filter((word) => word.length >= 8);

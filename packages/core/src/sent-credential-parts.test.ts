@@ -108,10 +108,10 @@ describe("a header that names a route", () => {
   it.each([
     ["x-model", "openai:gpt-4.1-mini"],
     ["x-model-route", "openrouter:meta-llama/Llama-3.1-70B-Instruct"],
-    ["x-provider", "openai|gpt-4.1-mini-2025-04-14"],
+    ["x-model", "openai|gpt-4.1-mini-2025-04-14"],
     ["x-region", "aws:us-east-1"],
-  ])("hides nothing: %s: %s", (header, value) => {
-    expect(sentCredentialValues(header, value)).toEqual([]);
+  ])("is hidden as a whole only: %s: %s", (header, value) => {
+    expect(sentCredentialValues(header, value)).toEqual([value]);
   });
 
   it.each([
@@ -119,6 +119,7 @@ describe("a header that names a route", () => {
     ["x-provider-user", "openai:harbour-gate-77"],
     ["x-model-pwd", "openai:93847562"],
     ["x-region-session", "aws:ab12c-de34f-gh56i"],
+    ["x-provider", "openai:harbour-gate-7"],
     ["x-login", "azure:Harbour-2024"],
     ["x-pin", "google:93847562"],
     ["x-upstream", "mia:harbour-gate-77"],
@@ -132,6 +133,16 @@ describe("a header that names a route", () => {
       expect.arrayContaining([value, value.slice(value.indexOf(":") + 1)]),
     );
   });
+});
+
+it("hides the password behind an id with a bar, also when the password has one", () => {
+  const login = "auth0|mia:Sunflower-|77-lane";
+  for (const [header, value] of [
+    ["x-org", login],
+    ["x-api-key", login],
+    ["authorization", `Basic ${Buffer.from(login).toString("base64")}`],
+  ] as const)
+    expect(sentCredentialParts(header, value), header).toContain("Sunflower-|77-lane");
 });
 
 it("reads a long value that is no name at its end without delay", () => {
@@ -213,7 +224,7 @@ describe("a refusal that repeats a part of what was sent", () => {
       };
       for (const text of [
         "The model gpt-4.1-mini does not exist or you do not have access to it.",
-        "Model openai:gpt-4.1-mini is not available in us-east-1, try eu-west-1.",
+        "Model gpt-4.1-mini is not available in us-east-1, try eu-west-1.",
         "Cannot read service-account.json: no such file, open config.production.yaml.",
         "Unsupported API version 2025-04-14.preview, use v1.10.0 or later.",
         "getaddrinfo ENOTFOUND api.models.example (127.0.0.1:18977)",

@@ -11,7 +11,7 @@ const SHORTEST_PART = 8;
 
 const CREDENTIAL_HEADER = /auth|cookie|credential|key|password|secret|token/i;
 /** One `id:secret` or `id|secret` pair and nothing else; a URL is none. */
-const ONE_PAIR = /^[^\s:|]+(?:\||:(?!\/\/))\S+$/;
+const ONE_PAIR = /^(?:[^\s:]+:(?!\/\/)|[^\s|]+\|)\S+$/;
 /** Words, alone or joined as in `my-local-team`. */
 const WORDS = /^(?:[A-Z]?[a-z]+|[A-Z]+)(?:[-_. ](?:[A-Z]?[a-z]+|[A-Z]+))*$/;
 const ADDRESS = /^\d{1,3}(?:\.\d{1,3}){3}$/;
@@ -19,15 +19,15 @@ const ADDRESS = /^\d{1,3}(?:\.\d{1,3}){3}$/;
 const PASSPHRASE = 20;
 
 const NAME_SEGMENT = /^(?:[A-Za-z]{1,19}|\d{1,8}|[A-Za-z\d]{1,5})$/;
-const ROUTE_HEADER = /model|route|region|zone|engine|provider|deployment/i;
+const ROUTE_HEADER = /model|route|region|zone|engine|deployment/i;
 /** Words in a header name that speak of a person or a login, also beside a word of {@link ROUTE_HEADER}. */
 const PERSON_HEADER = /account|bearer|jwt|login|pass|pin|pwd|session|sig|user/i;
 const ROUTE_VENDOR =
   /^(?:anthropic|aws|azure|bedrock|cerebras|cohere|deepseek|fireworks|gcp|gemini|google|groq|huggingface|meta|mistral|moonshot|nvidia|ollama|openai|openrouter|perplexity|qwen|together|vertex|xai)$/i;
 
-/** What a header sends that has to be hidden: its value and {@link sentCredentialParts}. Nothing when it names a route. */
+/** What a header sends that has to be hidden: its value and {@link sentCredentialParts}. */
 export function sentCredentialValues(header: string, value: string): readonly string[] {
-  return namesRoute(header, value.trim()) ? [] : [value, ...sentCredentialParts(header, value)];
+  return [value, ...sentCredentialParts(header, value)];
 }
 
 /** `openai:gpt-4.1-mini` or `aws:us-east-1`: an error text that names the model or the region has to stay readable. */
@@ -68,10 +68,11 @@ export function sentCredentialParts(header: string, value: string): readonly str
   for (const unit of [credential, login, ...fields]) {
     if (named || unit === login) parts.add(unit);
     if (unit.includes("://")) continue;
-    if (regExpTest(/[:|]/, unit)) {
-      const [id, secret] = sidesOf(unit, /[:|]/);
-      parts.add(secret).add(unit.slice(Math.max(unit.lastIndexOf(":"), unit.lastIndexOf("|")) + 1));
-      if (named) parts.add(id);
+    for (const separator of [":", "|"]) {
+      if (!unit.includes(separator)) continue;
+      parts.add(unit.slice(unit.indexOf(separator) + 1));
+      parts.add(unit.slice(unit.lastIndexOf(separator) + 1));
+      if (named) parts.add(unit.slice(0, unit.indexOf(separator)));
     }
     if (named && looksLikeDottedKey(unit)) {
       parts.add(unit.slice(unit.indexOf(".") + 1)).add(unit.slice(unit.lastIndexOf(".") + 1));
