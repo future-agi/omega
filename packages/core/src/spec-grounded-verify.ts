@@ -2999,7 +2999,7 @@ export function createExecutedAdversarialVerifier(options: ExecutedAdversarialVe
         if (verificationError !== undefined) throw verificationError;
         if (result === undefined) throw new Error("executed verification returned no result");
         if (disposeError !== undefined) {
-          throw new ExecutedVerificationLifecycleError("cleanup", failedCheckOf(result));
+          throw new ExecutedVerificationLifecycleError("cleanup", failedCheckOf(result, options.treatMissingDeliverablesAsStrong === true));
         }
         const executedVerificationStatus = adversarialExecutedVerificationStatus(
           result,

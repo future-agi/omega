@@ -12,7 +12,7 @@ export interface ExecutedAttemptFailure {
    * removed either, as when Docker is down. `cleanup`: the checks ran, and only the removal of the copy failed.
    */
   readonly phase: "staging" | "cleanup" | "execution_and_cleanup";
-  /** `cleanup` only: what a decisive check that failed found. */
+  /** `cleanup` only: what the checks that failed found. */
   readonly failedCheck?: string | undefined;
 }
 
@@ -41,11 +41,17 @@ export function failedCheckText(failure: {
   return `${failure.reason}\nObserved:\n${failure.observed}`;
 }
 
-/** The refutation of a result in which a decisive check ran and failed. */
-export function failedCheckOf(result: SpecVerifyResult): string | undefined {
-  if (result.executedVerificationStatus !== "failed") return undefined;
-  return (result.failures ?? [])
-    .filter((failure) => failure.strength === "strong")
+/** What the failed checks of a result found, the missing files only when the caller counts them; undefined when none failed. */
+export function failedCheckOf(
+  result: SpecVerifyResult,
+  missingDeliverablesFail: boolean,
+): string | undefined {
+  const failed = result.failures ?? [];
+  const missing = missingDeliverablesFail
+    ? failed.filter((failure) => failure.kind === "deliverable")
+    : [];
+  if (result.executedVerificationStatus !== "failed" && missing.length === 0) return undefined;
+  return [...failed.filter((failure) => failure.strength === "strong"), ...missing]
     .map(failedCheckText)
     .join("\n\n");
 }

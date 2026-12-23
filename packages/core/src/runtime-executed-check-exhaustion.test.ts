@@ -215,6 +215,17 @@ describe("executed_spec exhaustion", () => {
       retries: 1,
       claim: `An independent check could not confirm this: the spec's stated acceptance check did not pass: \`${CHECK}\``,
     });
+    // A missing file is a failed check where the program counts it as one.
+    const missing = await run(
+      { maxRetries: 0, exhaustion: "deliver_refuted", onError: "block" },
+      () => JSON.stringify({ ...CONTRACT, deliverables: ["/app/out.txt"], statedCheck: null }),
+      ...copy,
+    );
+    if (missing.output instanceof Error) throw missing.output;
+    expect(missing.output.metadata.adversarialVerification).toMatchObject({
+      status: "refuted",
+      claim: expect.stringContaining("required deliverable missing or empty: /app/out.txt"),
+    });
     // A check that passed in a copy nobody could remove is never reported as passed.
     const passing = await run(
       { maxRetries: 1, exhaustion: "deliver_refuted" },
