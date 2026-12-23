@@ -934,6 +934,6 @@ async function sessionCopiesLeft(transcripts: SelectedTranscripts | undefined): 
 /** The last line's words for the servers: the first three addresses, and how many more. `--json` has them all. */
 function serverCopyWords(servers: readonly string[]): string[] {
   if (servers.length === 0) return [];
-  const one = servers.length === 1, more = servers.length - 3;
-  return [`any copies of past turns sent to the TrajectDB server${one ? "" : "s"} at ${servers.slice(0, 3).map(shown).join(", ")}${more > 0 ? ` and ${more} more (--json names them)` : ""}, which only whoever runs ${one ? "that server" : "those servers"} can remove`];
+  const one = servers.length === 1, more = servers.length - 3, named = servers.filter((_, index) => index < 3).map(shown).join(", ");
+  return [`any copies of past turns sent to the TrajectDB server${one ? "" : "s"} at ${named}${more > 0 ? ` and ${more} more (--json names them)` : ""}, which only whoever runs ${one ? "that server" : "those servers"} can remove`];
 }
