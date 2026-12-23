@@ -297,4 +297,58 @@ describe("telegram long-poll ingress: concurrent dispatch", () => {
     expect(errors).toEqual(["bad"]);
     expect(Math.max(...api.polls)).toBe(2);
   });
+
+  it("concurrentDispatch: stop with a grace confirms the answered update and leaves the one whose turn never settles", async () => {
+    const api = botApi([dm("quick", 1, 555), dm("hang", 2, 556)]);
+    const brain: GatewayBrain = { runTurn({ text }) { return text === "hang" ? new Promise<string>(() => undefined) : Promise.resolve(`re:${text}`); } };
+    const poller = createTelegramPoller({ botToken: BOT, runner: createGatewayRunner({ brain, authorize: () => true }), fetch: api.fetch, timeoutSec: 0, sleep: () => wait(1), concurrentDispatch: true });
+    await poller.start();
+    await expect.poll(() => api.sent).toContain("re:quick");
+    expect(await poller.stop(20)).toBe(1);
+    expect(api.polls.at(-1)).toBe(2);
+    expect(Math.max(...api.polls)).toBe(2);
+  });
+
+  it("concurrentDispatch: stop with a grace ends the wait before a retry, and reports no failed delivery", async () => {
+    const api = botApi([dm("throttled", 1)]);
+    let waiting: AbortSignal | undefined;
+    const fetch = (async (url: string, init?: RequestInit) => String(url).includes("sendMessage")
+      ? { status: 429, headers: new Headers(), json: async () => ({ ok: false, error_code: 429, description: "Too Many Requests", parameters: { retry_after: 60 } }) }
+      : api.fetch(url, init)) as unknown as typeof globalThis.fetch;
+    const failures: unknown[] = [];
+    const brain: GatewayBrain = { async runTurn({ text }) { return `re:${text}`; } };
+    const poller = createTelegramPoller({
+      botToken: BOT, runner: createGatewayRunner({ brain, authorize: () => true }), fetch, timeoutSec: 0, sleep: () => wait(1), concurrentDispatch: true,
+      retry: { sleep: (_ms, signal) => new Promise((_resolve, reject) => { waiting = signal; signal?.addEventListener("abort", () => { reject(signal.reason as Error); }); }) },
+      onDeliveryError: (error) => { failures.push(error); }, onDispatchError: (_event, error) => { failures.push(error); }
+    });
+    await poller.start();
+    await expect.poll(() => waiting).toBeDefined();
+    expect(poller.getStatus()).toMatchObject({ running: true, consecutiveFailures: 0 });
+    expect(await poller.stop(20)).toBe(1);
+    await wait(10);
+    expect(waiting!.aborted).toBe(true);
+    expect(failures).toEqual([]);
+    expect(poller.getStatus()).toMatchObject({ running: false, consecutiveFailures: 0 });
+  });
+
+  it("concurrentDispatch: stop closes the poll Telegram holds open and starts nothing a late answer brings", async () => {
+    let signal: AbortSignal | undefined;
+    let answer: (updates: TelegramUpdate[]) => void = () => undefined;
+    const seen: string[] = [];
+    const fetch = (async (url: string, init?: RequestInit) => {
+      if (!String(url).includes("getUpdates")) { return { json: async () => ({ ok: true }) }; }
+      signal = init?.signal ?? undefined;
+      return { json: async () => ({ ok: true, result: await new Promise<TelegramUpdate[]>((r) => { answer = r; }) }) };
+    }) as unknown as typeof globalThis.fetch;
+    const brain: GatewayBrain = { async runTurn({ text }) { seen.push(text); return text; } };
+    const poller = createTelegramPoller({ botToken: BOT, runner: createGatewayRunner({ brain, authorize: () => true }), fetch, concurrentDispatch: true });
+    await poller.start();
+    await expect.poll(() => signal).toBeDefined();
+    expect(await poller.stop()).toBe(0);
+    expect(signal!.aborted).toBe(true);
+    answer([dm("late", 1)]);
+    await wait(10);
+    expect(seen).toEqual([]);
+  });
 });

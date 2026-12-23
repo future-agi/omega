@@ -185,7 +185,7 @@ The recipe waits until the CLI has printed one line per queued message and every
 
 <details><summary>Source</summary>
 
-`getMe`, then the poll loop (`packages/gateway/src/adapters/telegram.ts:440-451`, `packages/gateway/src/adapters/telegram.ts:416-437`); the stop handlers (`packages/cli/src/gateway/gateway-command.ts:180-187`); a queued message's chat (`examples/cookbook/64-telegram-dm-bot/fake-telegram-bot-api.mjs:47`).
+`getMe`, then the poll loop (`packages/gateway/src/adapters/telegram.ts:447-458`, `packages/gateway/src/adapters/telegram.ts:422-444`); the stop handlers (`packages/cli/src/gateway/gateway-command.ts:180-187`); a queued message's chat (`examples/cookbook/64-telegram-dm-bot/fake-telegram-bot-api.mjs:47`).
 
 </details>
 
@@ -209,7 +209,7 @@ The command builds the gateway runner with an allowlist check on the sender's us
 
 <details><summary>Source</summary>
 
-The allowlist check (`packages/cli/src/gateway/gateway-config.ts:63-68`) and the event lines (`packages/cli/src/gateway/gateway-command.ts:161-166`); the stranger sees no typing indicator, because typing starts once the runner admits the sender (`packages/gateway/src/delivery.ts:76`, `packages/gateway/src/runner.ts:225`). The test checks the memory file and every Bot API call (`examples/cookbook/64-telegram-dm-bot/index.test.mjs:15-41`).
+The allowlist check (`packages/cli/src/gateway/gateway-config.ts:63-68`) and the event lines (`packages/cli/src/gateway/gateway-command.ts:161-166`); the stranger sees no typing indicator, because typing starts once the runner admits the sender (`packages/gateway/src/delivery.ts:76`, `packages/gateway/src/runner.ts:248`). The test checks the memory file and every Bot API call (`examples/cookbook/64-telegram-dm-bot/index.test.mjs:15-41`).
 
 </details>
 
@@ -357,7 +357,7 @@ The refusals (`packages/cli/src/gateway/gateway-command.ts:55-60`, `packages/cli
 
 <details><summary>Source</summary>
 
-Approvals denied in a DM (`packages/cli/src/gateway/chat-turn.ts:72`); `--platform` and the token (`packages/cli/src/gateway/gateway-config.ts:35-46`); turns one at a time in one process (`packages/cli/src/gateway/gateway-sessions.ts:217-245`); a failed poll sleeps and retries with no output (`packages/gateway/src/adapters/telegram.ts:375`, `packages/gateway/src/adapters/telegram.ts:416-437`).
+Approvals denied in a DM (`packages/cli/src/gateway/chat-turn.ts:72`); `--platform` and the token (`packages/cli/src/gateway/gateway-config.ts:35-46`); turns one at a time in one process (`packages/cli/src/gateway/gateway-sessions.ts:217-245`); a failed poll sleeps and retries with no output (`packages/gateway/src/adapters/telegram.ts:375`, `packages/gateway/src/adapters/telegram.ts:422-444`).
 
 </details>
 
