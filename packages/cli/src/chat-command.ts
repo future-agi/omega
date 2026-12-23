@@ -120,7 +120,7 @@ import {
 } from "./chat-command/commands.js";
 import { resolveChatCommandStartup } from "./chat-command/startup.js";
 import { chatArgsWithResume, chatLaunchError, maybeRunChatTui, shouldRouteToChatTui, unknownChatTuiFlags } from "./chat-command/tui-routing.js"; import { limitsNotInForce } from "./chat-command/protecting-flag-values.js";
-import { chatAttachmentArguments, chatPromptArgument, expandBackendModelArgument, pluginDirectoriesFromChatArgs, separateFlagValues, singleTurnInput, splitAtPromptText, withoutScriptTitle } from "./chat-command/launch-args.js"; import { PASSED_OVER_TOKEN, passedOverLines } from "./chat-command/joined-flags.js"; import { withStorableSessionName } from "./chat/session-name.js";
+import { chatAttachmentArguments, chatPromptArgument, expandBackendModelArgument, pluginDirectoriesFromChatArgs, separateFlagValues, singleTurnInput, splitAtPromptText, withoutScriptTitle } from "./chat-command/launch-args.js"; import { PASSED_OVER_TOKEN, passedOverLines, shortFlagLines } from "./chat-command/joined-flags.js"; import { withStorableSessionName } from "./chat/session-name.js";
 import { buildChatAttachmentInput, type ChatAttachmentRef } from "./chat/attachment-input.js";
 import { CHAT_TIMEOUT_EXIT_CODE, formatChatTimeout, parseChatTimeout } from "./chat/chat-timeout.js";
 import { formatUnsupportedChatSpendFlagError, unsupportedChatSpendFlags } from "./chat/spend-cap-guard.js";
@@ -4218,10 +4218,10 @@ import { holdAnswer } from "./chat/held-answer.js";
 import { chatLaunchNotes } from "./chat-command/launch-notes.js";
 import { stopStartupProgress } from "./startup-progress.js";
 
-/** One stderr line for each `--flag=value` this launch passes over; help says nothing. */
+/** One stderr line for each `--flag=value` and each letter such as `-m` this launch passes over; help says nothing. */
 function notePassedOverFlags(typedFlags: readonly string[], launch: { readonly args: readonly string[]; readonly io: ChatCommandIo }): void {
   if (chatHelpRequested(launch.args)) return;
-  const lines = passedOverLines(typedFlags, chatWorkspaceRoot(launch.args, launch.io));
+  const lines = [...passedOverLines(typedFlags, chatWorkspaceRoot(launch.args, launch.io)), ...shortFlagLines(typedFlags)];
   if (lines.length > 0) stopStartupProgress();
   for (const line of lines) (launch.io.stderr ?? process.stderr).write(line);
 }
