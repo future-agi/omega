@@ -111,6 +111,45 @@ describe("verifiablyDeleteMemories on a file store", () => {
     expect((await new FileMemoryStore(file, OPTIONS).list()).map(({ id }) => id)).toEqual([bo]);
   });
 
+  it("two sets of the same records in opposite orders both end, each with its receipts in its own order", async () => {
+    const { store, ids, bo } = await seeded("twice.json");
+    const backwards = [...ids].reverse();
+    const [first, second] = await Promise.all([
+      verifiablyDeleteMemories(store, ids),
+      verifiablyDeleteMemories(store, backwards),
+    ]);
+    expect(first.map(({ recordId }) => recordId)).toEqual(ids);
+    expect(second.map(({ recordId }) => recordId)).toEqual(backwards);
+    for (const id of ids)
+      expect(
+        [...first, ...second].filter(({ recordId, deleted }) => recordId === id && deleted),
+      ).toHaveLength(1);
+    expect((await store.list()).map(({ id }) => id)).toEqual([bo]);
+  });
+
+  it("counts a link for the first record of the caller's order, and removes the link of a record that is gone already", async () => {
+    for (const [name, turn] of [
+      ["forwards.json", (ids: string[]) => ids],
+      ["backwards.json", (ids: string[]) => [...ids].reverse()],
+    ] as const) {
+      const { store, ids, bo } = await seeded(name);
+      const between = (await store.listLinks()).find(({ targetId }) => targetId === ids[3])!.id;
+      const { id: ofGone } = await store.createLink({
+        sourceId: "mem_gone",
+        targetId: bo,
+        kind: "supports",
+      } as never);
+      const order = turn(ids);
+      const receipts = await verifiablyDeleteMemories(store, [...order, "mem_gone"]);
+      const owner = order.find((id) => id === ids[2] || id === ids[3]);
+      expect(receipts.filter((receipt) => receipt.cascadedLinkIds.includes(between))).toEqual([
+        expect.objectContaining({ recordId: owner }),
+      ]);
+      expect(receipts.at(-1)?.cascadedLinkIds).toEqual([ofGone]);
+      expect(await store.listLinks()).toEqual([]);
+    }
+  });
+
   it("erases nothing and rejects when the write fails", async () => {
     const { store, ids, file } = await seeded("full.json");
     flushes().mockRejectedValue(new Error("no space left"));

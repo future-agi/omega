@@ -261,9 +261,11 @@ export async function verifiablyDeleteMemory(
   // Cascade-remove referencing links BEFORE deleting the record (so no dangling endpoints linger).
   const cascadedLinkIds: string[] = [];
   const danglingLinkIds: string[] = [];
+  // In a set the record and its links go together, in the one write this waits for.
+  const erasedInSet = set !== undefined && await set.erased(recordId, referencingLinkIds);
   if (cascadeLinks && connector !== undefined) {
     for (const linkId of referencingLinkIds) {
-      if (set !== undefined ? set.takeLink(linkId) : await connector.deleteLink(linkId)) {
+      if (erasedInSet ? set!.ownsLink(linkId, recordId) : await connector.deleteLink(linkId)) {
         cascadedLinkIds.push(linkId);
       }
     }
@@ -272,7 +274,7 @@ export async function verifiablyDeleteMemory(
   }
 
   // Delete the record, redacting the delete-op audit content unless told otherwise.
-  const viewMark = tenantViewDeleteMark(); const deleted = (set !== undefined && await set.erased(recordId)) || await store.delete(recordId, { redactContent: redactAuditContent }); erasureViewRefusal(store, tenantViewDeletedSince(recordId, viewMark)); await eraseOwnScopeDerivedFacts(store, target, redactAuditContent, connector !== undefined, singleOrg); // P1-10: facts derived from the erased record, its own tenant and scope only
+  const viewMark = tenantViewDeleteMark(); const deleted = erasedInSet || await store.delete(recordId, { redactContent: redactAuditContent }); erasureViewRefusal(store, tenantViewDeletedSince(recordId, viewMark)); await eraseOwnScopeDerivedFacts(store, target, redactAuditContent, connector !== undefined, singleOrg); // P1-10: facts derived from the erased record, its own tenant and scope only
   // prune persisted session-digest records referencing the erased turn so quoted text is gone on disk/store.
   const digestPrune = deleted || target !== undefined
     ? await pruneSessionDigestsForErasedRecord(store, recordId, {
@@ -1001,10 +1003,15 @@ function erasesInOneWrite(store: MemoryStore, ids: readonly string[], options: V
 /** What the receipts of one set share: each reads what it needs, waits for the one write, and verifies in its turn. */
 class MemorySetErase {
   private readonly turns = new Map<string, { readonly arrived: () => void; readonly turn: Promise<boolean>; readonly go: (erased: boolean) => void; readonly fail: (error: unknown) => void }>();
-  private readonly takenLinks = new Set<string>();
-  readonly waiting: string[] = [];
+  private readonly linksOf = new Map<string, Set<string>>();
+  private gone: ReadonlySet<string> = new Set();
+  private readonly arrivedIds = new Set<string>();
 
-  constructor(private readonly store: MemoryStore) {}
+  /** `ids` in the order the caller gave them. */
+  constructor(private readonly store: MemoryStore, private readonly ids: readonly string[]) {}
+
+  /** The records whose receipts wait for the write, in the caller's order. */
+  get waiting(): string[] { return this.ids.filter((id) => this.arrivedIds.has(id)); }
 
   /** Resolves when the receipt of `id` has read everything it needs from before the erase. */
   arrival(id: string): Promise<void> {
@@ -1017,22 +1024,23 @@ class MemorySetErase {
   }
 
   /** Called by the receipt of `id` before the delete: whether the one write erased the record. One it did not (absent, or parked) is deleted by itself. */
-  async erased(id: string): Promise<boolean> {
+  async erased(id: string, linkIds: readonly string[]): Promise<boolean> {
     await pinMemoryErasureDocument(this.store, id);
     const held = this.turns.get(id)!;
-    this.waiting.push(id);
+    this.arrivedIds.add(id);
+    this.linksOf.set(id, new Set(linkIds));
     held.arrived();
     return await held.turn;
   }
 
-  /** A link goes with the first record of the set that names it, as when the records are erased one after another. */
-  takeLink(linkId: string): boolean {
-    if (this.takenLinks.has(linkId)) return false;
-    this.takenLinks.add(linkId);
-    return true;
+  /** A link counts for the first erased record, in the caller's order, that it names, as when the records are erased one after another. */
+  ownsLink(linkId: string, id: string): boolean {
+    return this.ids.find((other) => this.gone.has(other) && this.linksOf.get(other)?.has(linkId)) === id;
   }
 
-  go(id: string, erased: boolean): void { this.turns.get(id)?.go(erased); }
+  /** The write is done and `gone` went with it. */
+  written(gone: readonly string[]): void { this.gone = new Set(gone); }
+  go(id: string): void { this.turns.get(id)?.go(this.gone.has(id)); }
   fail(error: unknown): void { for (const { fail } of this.turns.values()) fail(error); }
 }
 
@@ -1040,18 +1048,20 @@ class MemorySetErase {
 async function receiptsOfSetErase(store: MemoryStore, ids: readonly string[], options: VerifiableDeleteOptions): Promise<ReadonlyMap<string, MemoryDeletionReceipt>> {
   const receipts = new Map<string, MemoryDeletionReceipt>();
   for (let start = 0; start < ids.length; start += SET_ERASE_RECORDS) {
-    const set = new MemorySetErase(store), running = new Map<string, Promise<MemoryDeletionReceipt>>();
+    const chosen = ids.slice(start, start + SET_ERASE_RECORDS), set = new MemorySetErase(store, chosen), running = new Map<string, Promise<MemoryDeletionReceipt>>();
     try {
-      // One after another up to the write and again after it: a store with many records is read by one receipt at a time.
-      for (const id of ids.slice(start, start + SET_ERASE_RECORDS)) {
+      // One after another up to the write and again after it: a store with many records is read by one receipt at a time. Each receipt
+      // holds its record's turn until the write, so every set takes the turns in the same order, whatever order it was given: two sets
+      // that share records then never wait for each other.
+      for (const id of [...chosen].sort()) {
         const arrived = set.arrival(id), receipt = receiptOfErase(store, id, options, set);
         receipt.catch(() => undefined); // awaited below
         running.set(id, receipt);
         await Promise.race([arrived, receipt]); // a receipt that ends here refused the file: its record is not erased
       }
-      const erased = new Set(await eraseMemoryRecords(store, set.waiting));
+      set.written(await eraseMemoryRecords(store, set.waiting));
       for (const [id, receipt] of running) {
-        set.go(id, erased.has(id));
+        set.go(id);
         receipts.set(id, await receipt);
       }
     } catch (error) {
