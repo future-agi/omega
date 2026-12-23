@@ -80,3 +80,40 @@ it.each([[OLD], ["amazon.nova-pro-v1:0"]])("%s is sent the settings as they are"
     expect(body.additionalModelRequestFields).toEqual({ top_k: 40 });
   }
 });
+
+describe("thinking turned off for Claude on Bedrock", () => {
+  const off = { thinking: { type: "disabled" }, anthropic_beta: ["x"] };
+
+  it.each([
+    [NEW], ["us.anthropic.claude-opus-5-5"], ["anthropic.claude-sonnet-5-6"], ["global.anthropic.claude-sonnet-5-5"],
+    ["anthropic.claude-fable-5"], ["us.anthropic.claude-fable-5-2"], ["anthropic.claude-mythos-5-1"],
+  ])("%s always thinks: it is left out", async (model) => {
+    const api = bedrock(model, { additionalModelRequestFields: off });
+    await both(api, request());
+    for (const body of api.bodies) expect(body.additionalModelRequestFields).toEqual({ anthropic_beta: ["x"] });
+    const alone = bedrock(model, { additionalModelRequestFields: { thinking: { type: "disabled" } } });
+    await both(alone, request());
+    for (const body of alone.bodies) expect(body).not.toHaveProperty("additionalModelRequestFields");
+  });
+
+  it.each([
+    [OLD], ["us.anthropic.claude-opus-4-8"], ["us.anthropic.claude-opus-5"], ["anthropic.claude-sonnet-5"], ["anthropic.claude-haiku-5-5"],
+  ])("%s is sent it as it is", async (model) => {
+    const api = bedrock(model, { additionalModelRequestFields: off });
+    await both(api, request());
+    for (const body of api.bodies) expect(body.additionalModelRequestFields).toEqual(off);
+  });
+
+  it("the trace names it, and a request without it has no such field", async () => {
+    const run = async (additionalModelRequestFields?: JsonObject): Promise<unknown> => {
+      const trace = new InMemoryTraceSink();
+      const { provider, bodies } = bedrock(NEW, additionalModelRequestFields === undefined ? {} : { additionalModelRequestFields });
+      const omega = createOmega({ streaming: "off", trace, providers: [provider], agents: [agent({ id: "a", name: "A", instructions: "Answer.", model: provider.id })] });
+      await omega.runtime.run(omega.getAgent("a"), { input: "go" });
+      for (const body of bodies) expect(body).not.toHaveProperty("additionalModelRequestFields");
+      return trace.events.find((event) => event.kind === "model.requested")!.data.appliedDefaults;
+    };
+    expect(await run({ thinking: { type: "disabled" } })).toEqual({ provider: "bedrock", notSent: ["thinkingDisabled"] });
+    expect(await run()).toBeUndefined();
+  });
+});

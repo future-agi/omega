@@ -81,17 +81,25 @@ export function anthropicNotSent(
   ];
 }
 
+/** `thinking: { type: "disabled" }`: Opus and Sonnet 5.5 and 5.6, and every Fable and Mythos 5. The other Claude models take it.
+ * Source: https://docs.aws.amazon.com/bedrock/latest/userguide/claude-messages-adaptive-thinking.html */
+const ALWAYS_THINKS = /(?:^|[./:])claude-(?:(?:opus|sonnet)-5[-.][56]|(?:fable|mythos)-5)(?![0-9])/;
+
 const isObject = (value: unknown): value is JsonObject => typeof value === "object" && value !== null && !Array.isArray(value);
 
-/** Whether `fields` ask for a fixed thinking budget. */
-const hasBudget = (fields: JsonObject | undefined): boolean =>
-  fields !== undefined && Object.hasOwn(fields, "thinking") && isObject(fields.thinking) && fields.thinking.type === "enabled";
+/** Whether `fields` ask for a fixed thinking budget ("enabled"), or for no thinking ("disabled"). */
+const asksThinking = (fields: JsonObject | undefined, type: "enabled" | "disabled"): boolean =>
+  fields !== undefined && Object.hasOwn(fields, "thinking") && isObject(fields.thinking) && fields.thinking.type === type;
 
-/** Bedrock's `additionalModelRequestFields` as `model` takes them: no sampling settings, and adaptive thinking in place of a budget. */
+/** Bedrock's `additionalModelRequestFields` as `model` takes them: no sampling settings, adaptive thinking in place of a budget, and no "disabled" where a model always thinks. */
 export function claudeFieldsOnBedrock(fields: JsonObject | undefined, model: string): JsonObject | undefined {
   if (fields === undefined || !anthropicRefusesSampling(model)) return fields;
   const { temperature: _temperature, top_p: _topP, top_k: _topK, ...rest } = fields;
-  if (!hasBudget(fields)) return rest;
+  if (asksThinking(fields, "disabled") && ALWAYS_THINKS.test(model)) {
+    const { thinking: _off, ...others } = rest;
+    return others;
+  }
+  if (!asksThinking(fields, "enabled")) return rest;
   const { budget_tokens: _budget, ...thinking } = fields.thinking as JsonObject;
   return { ...rest, thinking: { ...thinking, type: "adaptive" } };
 }
@@ -113,6 +121,7 @@ export function claudeNotSentOnBedrock(request: ModelRequest, model: string, fie
   return [...new Set([
     ...anthropicNotSent(request, model, {}).filter((name) => name !== "topP"), // Converse requests never carry topP
     ...(set("temperature") ? ["temperature"] : []), ...(set("top_p") ? ["topP"] : []), ...(set("top_k") ? ["topK"] : []),
-    ...(anthropicRefusesSampling(model) && hasBudget(fields) ? ["thinkingBudget"] : [])
+    ...(anthropicRefusesSampling(model) && asksThinking(fields, "enabled") ? ["thinkingBudget"] : []),
+    ...(ALWAYS_THINKS.test(model) && asksThinking(fields, "disabled") ? ["thinkingDisabled"] : [])
   ])];
 }
