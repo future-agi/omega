@@ -126,6 +126,8 @@ export interface ChatTurnPromptInput {
 
 export interface ChatTurnPrompt {
   readonly spec: AgentSpec;
+  /** Whether `spec` has the prompt the chat keeps for all its turns. */
+  readonly kept: boolean;
   /** `OmegaRuntimeRunOptions.turnContext` for this turn. */
   readonly turnContext?: string;
 }
@@ -144,6 +146,7 @@ export class ChatTurnPrompts {
       this.sent = undefined;
       const base = detailed ?? spec;
       return {
+        kept: false,
         spec:
           note === undefined ? base : { ...base, instructions: `${base.instructions}\n\n${note}` },
       };
@@ -167,6 +170,7 @@ export class ChatTurnPrompts {
       .filter((part): part is string => part !== undefined)
       .join("\n\n");
     return {
+      kept: true,
       spec: {
         ...spec,
         instructions: this.sent!,

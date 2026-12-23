@@ -903,6 +903,8 @@ class InputCapturingProvider implements ModelProvider {
   readonly id = "fixture-capture";
   readonly supports = ["text"] as const;
   lastUserInput = "";
+  /** The first user message of the last request. Pinned files stand there. */
+  firstUserInput = "";
   lastSystemInput = "";
   lastReasoningEffort: string | undefined;
   readonly userInputs: string[] = [];
@@ -922,6 +924,7 @@ class InputCapturingProvider implements ModelProvider {
     const users = request.messages.filter((m) => m.role === "user");
     const last = users.at(-1);
     this.lastUserInput = typeof last?.content === "string" ? last.content : "";
+    this.firstUserInput = typeof users[0]?.content === "string" ? users[0].content : "";
     this.userInputs.push(this.lastUserInput);
   }
   async generate(request: ModelRequest): Promise<ModelResponse> {
@@ -12606,8 +12609,9 @@ describe("chatCommand (X7 /init + command palette)", () => {
     });
     expect(out.text()).toContain("pinned context");
     expect(out.text()).toContain("Dropped pin.txt");
-    expect(provider.lastUserInput).toContain("READ_ONLY_MARKER_456");
-    expect(provider.lastUserInput).toContain('mode="read-only"');
+    expect(provider.firstUserInput).toContain("READ_ONLY_MARKER_456");
+    expect(provider.firstUserInput).toContain('mode="read-only"');
+    expect(provider.firstUserInput).not.toContain("PINNED_MARKER_123");
     expect(provider.lastUserInput).not.toContain("PINNED_MARKER_123");
   });
 
@@ -12659,8 +12663,8 @@ describe("chatCommand (X7 /init + command palette)", () => {
       expect.objectContaining({ path: "resume-ro.txt", mode: "read-only" })
     ]));
     expect(parsed.context.budget.pinnedContexts).toBe(2);
-    expect(provider.lastUserInput).toContain("RESUME_PIN_MARKER");
-    expect(provider.lastUserInput).toContain("RESUME_RO_MARKER");
+    expect(provider.firstUserInput).toContain("RESUME_PIN_MARKER");
+    expect(provider.firstUserInput).toContain("RESUME_RO_MARKER");
   });
 
   it("context controls accept inline JSON without extra model turns", async () => {

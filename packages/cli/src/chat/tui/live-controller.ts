@@ -123,7 +123,7 @@ import { handleQuickShell, resolveFileMentions, shellCommandTypedInChatNotice } 
 import { resolveEditorSelectionMention } from "../../ide-command.js";
 import { typedTextOf } from "./paste-collapse.js";
 import { cliVersion } from "../../cli-version.js";
-import { applyPinnedContext } from "../context-files.js";
+import { applyPinnedContext } from "../context-files.js"; import { layOutPinnedTurn } from "../pinned-turn.js";
 import { recordDiagnosticEvent } from "../local-diagnostics.js";
 import { withholdRedactedText } from "../withhold-redacted.js";
 import {
@@ -4512,7 +4512,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   let liveSelfAwarenessLearningFn: () => boolean = () => true;
   let liveVerifyTree: VerifyTreeController | undefined;
   let liveTrajectDb: TrajectDbBridge | undefined;
-  let liveTurnPriorTrajectoriesHint: string | undefined; const liveTurnPrompts = new ChatTurnPrompts();
+  let liveTurnPriorTrajectoriesHint: string | undefined; const liveTurnPrompts = new ChatTurnPrompts(); let liveTurnPinnedText = ""; // the pinned files of a direct turn (pinned-turn.ts)
   let liveLivingMemory: LivingMemoryCoordinator | undefined;
   let liveMcpSmartRoutingFn: () => McpSmartRoutingPlan | undefined = () => undefined;
   let refreshLiveSelfAwareness: (() => void) | undefined;
@@ -9587,7 +9587,9 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           const turnPrompt = liveTurnPrompts.next({ // the same system prompt every turn where the vendor caches it (stable-prompt.ts)
             spec: agent!.spec, detailed: detailedSelfAwarenessSpec, note: liveTurnPriorTrajectoriesHint, historyLength: history.length,
             keep: !strictTaskToolCap && keepsOneSystemPrompt(liveInnerProvider)
-          }), activeTurnAgentSpec = turnPrompt.spec;
+          });
+          const { spec: activeTurnAgentSpec, input: runInput } = layOutPinnedTurn(turnPrompt.spec, input, liveTurnPinnedText,
+            turnPrompt.kept ? undefined : [liveMemoryBlockSection, liveTurnPriorTrajectoriesHint]);
           const unguardedDispatchAgent = recoveryReadOnly
             ? { ...activeTurnAgentSpec, tools: [] }
             : activeTurnAgentSpec;
@@ -9721,7 +9723,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           await observeAndPersistExecutionCompositionAttestation(
             turnSurface.executionComposition
           );
-          foregroundTurnRunInputs.add(input);
+          foregroundTurnRunInputs.add(runInput);
           // Settled before any tool can run: a turn that commits must still be diffed from its start.
           await turnBaseRevision;
           const priorToolOffers = [
@@ -9731,7 +9733,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           ]; const runTurn: typeof omega.app.controller.run = (...given) => asChatTurn(() => omega.app.controller.run(...given));
           const output = await runTurn(
             dispatchAgent,
-            input,
+            runInput,
             {
             signal, ...(options.headless === true ? {} : { shellJobs: chatShellJobs.forSession(currentSessionId()) }),
             ...chatPromptCacheOptions(currentSessionId()),
@@ -11166,13 +11168,13 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               }
             }
           }
-          // Keep /add and /read-only parity with line mode: pinned files are transient model input,
-          // while the durable user turn remains the clean text above. This must happen after @mentions
-          // so a pin never gets lost when the TUI takes its separate turn path.
+          // Keep /add and /read-only parity with line mode: pinned files are transient model input, while the durable user
+          // turn remains the clean text above. After @mentions, so a pin never gets lost on the TUI's separate turn path.
+          liveTurnPinnedText = "";
           if (mentionSandbox !== undefined && pinnedContexts.length > 0) {
             const pinned = await awaitUnlessStopped(applyPinnedContext(modelInput, pinnedContexts, mentionSandbox), { signal });
             if (pinned.kind === "value") {
-              modelInput = pinned.value.input;
+              modelInput = pinned.value.input; liveTurnPinnedText = pinned.value.pinned;
               for (const notice of pinned.value.notices) {
                 h.onMessage({ id: `pinned-${createIdentifierSuffix()}`, role: "system", text: notice });
               }
@@ -11922,7 +11924,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           // Phase Q: when images loaded, send a multimodal `ContentPart[]` (text part + image parts) — else the
           // plain string. `RunInput.input` is `string | ContentPart[]`; the provider maps image parts to a real
           // vision block (Opus base64 / OpenAI data-url), so the image round-trips to the model.
-          let turnInput: RunInput["input"] = modelInput;
+          let turnInput: RunInput["input"] = modelInput; if (societyTaskTreeEntry !== undefined) liveTurnPinnedText = ""; // a task tree keeps the pinned files in its input
           if (imageParts.length > 0) {
             const parts: ChatContentPart[] = [];
             if (modelInput.trim().length > 0) { parts.push({ type: "text", text: modelInput }); }

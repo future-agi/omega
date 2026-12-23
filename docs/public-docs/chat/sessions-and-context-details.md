@@ -23,7 +23,7 @@ The file list: `packages/cli/src/instruction-files.ts:32` and `:355`; the limits
 
 ## Add files to the context, and teach conventions
 
-`/add` pins a file to every turn and `@path` attaches one to a single message. On the echo backend the reply repeats what the model was sent, so this transcript shows exactly how the files arrive. A convention taught with `/learn` in one session is listed by `/learned` in the next:
+`/add` pins a file to every turn and `@path` attaches one to a single message. On the echo backend the reply repeats your message as the model got it, so this transcript shows how a mentioned file arrives. A convention taught with `/learn` in one session is listed by `/learned` in the next:
 
 <!-- verified-by: examples/docs/chat/ch1/context.test.ts -->
 ```bash
@@ -37,7 +37,7 @@ $ omega chat --backend echo --json    # first session
 > /add README.md
   pinned README.md (editable)
 > @README.md what does this say?
-  the reply (echo repeats what the model was sent):
+  the reply (echo repeats your message as the model got it):
   | Echo: @README.md what does this say?
   |
   | Referenced files:
@@ -46,13 +46,6 @@ $ omega chat --backend echo --json    # first session
   | Issues invoices every Monday.
   |
   | </file>
-  |
-  | Pinned context:
-  | <pinned-file path="README.md" mode="editable">
-  | # Billing service
-  | Issues invoices every Monday.
-  |
-  | </pinned-file>
 > /learn always use pnpm, never npm
   learned: always use pnpm, never npm
 $ omega chat --backend echo --json    # a new session in the same project
@@ -62,7 +55,7 @@ $ omega chat --backend echo --json    # a new session in the same project
   1 record (1 convention) · scopes project 1 / session 0 · search yes · ops yes · rollback yes · no secret reads · no model turn · no network
 ```
 
-The mentioned file arrives in a `<file>` block and the pinned one in a `<pinned-file>` block after your message. The learned convention went through the memory gate ("promote") and is stored for the project, not the session, so the second session sees it. The question is not stored: a turn that only asks stays in the session transcript and writes no project note, so the project holds one record, the convention. Memory is scoped to the project and fails closed: one project's memory is not used to answer in another.
+The mentioned file arrives in a `<file>` block after your message. The pinned one is not in the echo: it goes ahead of the conversation, as a message of its own that starts `Pinned context:` and holds one `<pinned-file>` block per file. The learned convention went through the memory gate ("promote") and is stored for the project, not the session, so the second session sees it. The question is not stored: a turn that only asks stays in the session transcript and writes no project note, so the project holds one record, the convention. Memory is scoped to the project and fails closed: one project's memory is not used to answer in another.
 
 With `--json`, `/learned` and `/memory` each print one record on stdout instead of the rendered text. Both carry `protocol` (`omega-chat-memory-transparency/v0`), `command` (`learned` or `memory`), `projectId`, `sessionId`, `agentId`, `modelTurn` (`false`), a `scope` object (`projectId`, `sessionId`, `agentId`, `records`, `isolation: "fail-closed"`), a `source` object and a `safety` object (`writes`, `startsServer`, `readsSecrets`, `liveNetwork`, `modelTurn`, all `false`). The rest differs:
 
@@ -94,7 +87,7 @@ The estimate leaves out recalled memory, skills and other text the runtime adds 
 
 ## When old messages drop
 
-A long chat can leave old messages out of a request, with or without a fold. With organs on (the default; `--lean` or `--organs lean` turns them off), the context manager limits the history in each request to 60% of what its context window leaves after the instructions and tool schemas. This usually starts near 60% on the chat percentage. When the history passes that limit, the request leaves out the oldest messages, so that the rest fits half of it.
+A long chat can leave old messages out of a request, with or without a fold. With organs on (the default; `--lean` or `--organs lean` turns them off), the context manager limits the history in each request to 60% of what its context window leaves after the instructions, the tool schemas and the files you pinned. Pinned files are not left out this way. This usually starts near 60% on the chat percentage. When the history passes that limit, the request leaves out the oldest messages, so that the rest fits half of it.
 
 After a fold the adopted summary is the oldest message, so it goes first. Its window falls back to 180,000 tokens, not 128,000. They stay in the session history, and chat prints no line for the cut.
 

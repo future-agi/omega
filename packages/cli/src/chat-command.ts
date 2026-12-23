@@ -149,7 +149,7 @@ import { createOrchestrationChipLineBridge } from "./chat-command/orchestration-
 import {
   applyPinnedContext,
   type ChatPinnedContext,
-} from "./chat/context-files.js";
+} from "./chat/context-files.js"; import { layOutPinnedTurn } from "./chat/pinned-turn.js";
 import {
   handleQuickShell,
   resolveFileMentions
@@ -3027,14 +3027,14 @@ async function runChatCommand(
             : {})
         };
       }
-      atifRecorder?.beginTurn(line);
+      const pinnedTurn = layOutPinnedTurn(turnAgentSpec, runInput, workflowRun.routeControl === undefined ? contextResult.pinned : "", turnPrompt.kept ? undefined : [memoryBlockSection, preTurnTrajectHint]); turnAgentSpec = pinnedTurn.spec; atifRecorder?.beginTurn(line);
       if (json && eventsOutput === undefined) legacyTurnAwaitingRecord = { turn, line, sessionId: liveSessionId };
       // Core runs a contract verifier only when no other completion gate is set, so the claimed-file
       // check below steps aside for a one-shot run that opted into the verifier.
       const headlessContractVerifier: ReturnType<typeof chatHeadlessContractVerifierOption> = oneShot ? chatHeadlessContractVerifierOption({ oneShot, setting: resolveChatContractVerifierSetting(args, effectiveEnv), explicitlyOff: isChatContractVerifierExplicitlyOff(args, effectiveEnv), verifyGateSetting, verifyMode: verifyTreeController.getMode(), env: effectiveEnv, provider: activeProvider, workspaceRoot, checkLastRepair: resolveChatMaxRetries(cfgArgs, effectiveEnv) !== 0 && commandAsksForContractCheck(args, effectiveEnv) }) : {};
       const contractCheckWatch = createContractCheckWatch({ gateOff: oneShot && verifyGateSetting === "off" && resolveChatContractVerifierSetting(args, effectiveEnv) === "on" }); turnRuntime = await runChatCommandTurnRuntime({
         run: async (hooks) => {
-          repeatedCall = createRepeatedCallStop(io.env ?? process.env, { script: json || io.oneShot === true || !isInteractiveChatIo(io) }); let currentRunInput = runInput; const earlierAttempts: RunOutput[] = []; // a repair attempt adds to the turn's spend
+          repeatedCall = createRepeatedCallStop(io.env ?? process.env, { script: json || io.oneShot === true || !isInteractiveChatIo(io) }); let currentRunInput = pinnedTurn.input; const earlierAttempts: RunOutput[] = []; // a repair attempt adds to the turn's spend
           const keepFirst = (first: RunOutput, later: readonly RunOutput[]): RunOutput => { hooks.keepFirst(); held?.settle(); return withEarlierAttemptUsage(first, later); };
           const namedRetries = resolveExplicitMaxRetries(cfgArgs); let retriesLeft: number | undefined; // a number the person gave counts the second try too
           for (;;) {

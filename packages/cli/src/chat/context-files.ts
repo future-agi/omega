@@ -287,13 +287,14 @@ export function handleDropPinnedContext(
       : `\n  ${trimmed} was not pinned.${workflow}\n`;
 }
 
+/** `input` with the pinned files after it. `pinned` is the added text, for a turn that sends it on its own (pinned-turn.ts). */
 export async function applyPinnedContext(
   input: string,
   pins: readonly ChatPinnedContext[],
   sandbox: LocalSandbox
-): Promise<{ readonly input: string; readonly notices: readonly string[] }> {
+): Promise<{ readonly input: string; readonly pinned: string; readonly notices: readonly string[] }> {
   if (pins.length === 0) {
-    return { input, notices: [] };
+    return { input, pinned: "", notices: [] };
   }
   const blocks: string[] = [];
   const notices: string[] = [];
@@ -305,10 +306,8 @@ export async function applyPinnedContext(
     }
   }
   notices.push(`  ↳ pinned context: ${pins.length} item${pins.length === 1 ? "" : "s"}`);
-  return {
-    input: `${input}\n\nPinned context:\n${blocks.join("\n\n")}`,
-    notices
-  };
+  const pinned = `\n\nPinned context:\n${blocks.join("\n\n")}`;
+  return { input: `${input}${pinned}`, pinned, notices };
 }
 
 export async function handleListCommand(
