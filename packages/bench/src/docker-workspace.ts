@@ -3202,6 +3202,9 @@ function runHostCommand(command: HostCommand): Promise<SandboxCommandResult> {
     });
     child.on("close", settleWithCode);
 
+    // `docker exec` can end without reading its input, for example when the container is gone. Its exit code is the
+    // answer; a closed pipe with no listener would end the whole run.
+    child.stdin.on("error", () => undefined);
     if (command.stdin !== undefined) {
       child.stdin.write(command.stdin);
     }
