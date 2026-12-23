@@ -6351,16 +6351,18 @@ async function runSwarmCodeWorkerMember(
   report({ toolName: "claude-code", lastLine: "Claude Code started" });
   const maxTurns = optionalInt(args, "--max-turns");
   const model = await swarmCodeWorkerModel(args);
+  const { permittedClaudeCodeEnv, withCheckedModelNote } = await import("./code-worker-claude-code-route.js");
   // The hub chooses the task, never the directory or the permission mode: both stay this worker's own.
   const run = await runClaudeCodeWorker({
     binary: lookup.path,
     task: swarmMemberInput(lease, takeSteers()),
     cwd: process.cwd(),
+    env: permittedClaudeCodeEnv(process.env),
     signal,
     ...(model !== undefined ? { model } : {}),
     ...(maxTurns !== undefined ? { maxTurns } : {})
   });
-  if (!run.ok) throw new Error(run.reason ?? `Claude Code ended ${run.status}.`);
+  if (!run.ok) throw new Error(withCheckedModelNote(run, valueAfter(args, "--model"), model).reason ?? `Claude Code ended ${run.status}.`);
   const text = run.result?.result ?? "";
   report({ lastLine: text });
   return { output: text, transcript: JSON.stringify(run) };

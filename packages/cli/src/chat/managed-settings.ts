@@ -22,7 +22,7 @@
 import { closeSync, constants, existsSync, fstatSync, lstatSync, openSync, readFileSync, statSync, type Stats } from "node:fs";
 import path from "node:path";
 import type { SandboxNetworkPolicy, SandboxShellConfinementMode } from "@omega/core";
-import { canonicalizeModelAlias } from "../connect/model-aliases.js";
+import { canonicalizeModelAlias, modelAliasNames } from "../connect/model-aliases.js";
 import type { ConnectVendor } from "../connect/store.js";
 import { ownField } from "../own-fields.js";
 import type { ChatMcpServerConfig } from "./config.js";
@@ -1169,6 +1169,16 @@ function withoutProviderName(id: string, providerId: string): string {
   const named = /^\s*([^\s*/:][^*/:]*)[/:]/u.exec(id);
   return named !== null && sameProvider(named[1]!, providerId) ? id.slice(named[0].length) : id;
 }
+/** A Claude Code model without the name of Claude Code or Anthropic in front or a context size (`[1m]`) at its end: `anthropic/sonnet[1m]` is `sonnet`. */
+export function claudeCodeBareName(modelId: string): string {
+  return withoutProviderName(withoutProviderName(modelId, "claude-code"), "anthropic").trim().replace(/(?:\[\dm\])+$/iu, "");
+}
+/** Names Claude Code has for a model it picks itself, by its version and the account: nobody can check that model first. */
+const CLAUDE_CODE_PICKS = ["best", "default", "opusplan"];
+/** Whether a denylist rule can be about one of Anthropic's models: it names them, or no vendor and family at all (`*-5-5`). */
+function canDenyClaude(rule: string): boolean {
+  return /claude|anthropic|opus|sonnet|haiku|fable|^[*\d.\s-]+$/iu.test(rule) || modelAliasNames("anthropic").some((name) => ruleNamesModel(rule, canonicalizeModelAlias("anthropic", name), "anthropic", false));
+}
 /** A rule that names the provider by another of its names (`gemini:*` on google), under the name asked about. */
 function ruleForProvider(rule: string, providerId: string): string {
   const bare = withoutProviderName(rule, providerId);
@@ -1235,7 +1245,8 @@ export function checkManagedModelPolicy(
       // A denylist rule for Google's models covers them on Vertex too, an allowlist rule names Vertex.
       modelNames(id, provider).some(([name, by]) => (by === provider || !permits) && ruleNamesModel(rule, name, by, permits)),
     );
-  // Claude Code runs Anthropic's models, by their IDs or by a short name, which it is handed as it was typed.
+  // Claude Code runs Anthropic's models, by their IDs or by a short name, which Omega starts it on by its full name
+  // while model rules hold (`checkedClaudeCodeModel`).
   const claudeCode = providerId !== undefined && sameProvider(providerId, "claude-code");
   const id = claudeCode ? canonicalizeModelAlias("anthropic", withoutProviderName(modelId, providerId)) : modelId;
   const vendor = claudeCode ? "anthropic" : providerId;
@@ -1244,12 +1255,13 @@ export function checkManagedModelPolicy(
   // A denylist rule can name the model a short name stands for under Claude Code too: `claude-code/claude-sonnet-5-5`.
   const named: NamedModel[] = [[claudeCode ? withoutProviderName(modelId, providerId) : modelId, vendor], [id, providerId], ...(typed === undefined ? [] : [[typed, providerId] as const])];
   // And a name typed with Anthropic's in front (`anthropic/sonnet`) counts as the name after it.
-  const bare = claudeCode ? withoutProviderName(withoutProviderName(modelId, providerId), "anthropic") : modelId;
+  const bare = claudeCode ? claudeCodeBareName(modelId) : modelId;
   if (claudeCode) for (const name of [bare, canonicalizeModelAlias("anthropic", bare)]) named.push([name, vendor], [name, providerId]);
   for (const name of [...sent, ...named]) {
     const rule = denylist.find((each) => covers([each], name, false));
     if (rule !== undefined) return { allowed: false, reason: `${deniedModelReason(name[0])}${wholeVendorNote(rule, ...name)}` };
   }
+  if (claudeCode && CLAUDE_CODE_PICKS.includes(bare.toLowerCase()) && denylist.some(canDenyClaude)) return { allowed: false, reason: claudeCodePicksReason(modelId) };
   // A rule for the name as it was typed (`claude-code/*` for `claude-code/sonnet`) permits it, as in 1.9.0, and a rule
   // for Claude Code the model Omega starts it with when none is named.
   const standard = claudeCode && modelId === chatProviderCatalogEntryForBackend("claude-code")?.defaultModel;
@@ -1258,7 +1270,7 @@ export function checkManagedModelPolicy(
   const outside = allowlist === undefined ? undefined : sent.find((name) => !covers(allowlist, name, true));
   if (allowlist === undefined || outside === undefined) return { allowed: true };
   const short = vendor === undefined ? undefined : ownShortName(claudeCode ? modelId : (typed ?? modelId), id, vendor);
-  // The installed Claude Code decides which model its short name runs, so there a rule for a full ID does not permit it.
+  // For Claude Code a rule for a full ID does not permit its short name, as in 1.9.0.
   const names: NamedModel[] = [...(claudeCode ? sent.slice(0, 1) : sent), [short ?? "", vendor]];
   const permitted = short !== undefined && names.some((name) => covers(allowlist, name, true));
   return permitted ? { allowed: true } : { allowed: false, reason: modelNotPermittedReason(outside[0], allowlist) };
@@ -1322,6 +1334,8 @@ function modelNames(modelId: string, providerId: string | undefined): readonly N
   return [[modelId, providerId], [googles, providerId], [googles, "google"]];
 }
 const deniedModelReason = (model: string): string => `Model "${model}" is blocked by managed policy (models.denylist).`;
+const claudeCodePicksReason = (model: string): string =>
+  `With "${model}" Claude Code picks the model itself, so managed policy (models.denylist) can't check it. Name a permitted model by its full name instead.`;
 const modelNotPermittedReason = (model: string, allowlist: readonly string[]): string =>
   `Model "${model}" is not permitted by managed policy (allowed models: ${allowlist.join(", ")}).`;
 

@@ -180,16 +180,17 @@ export async function runClaudeCodeCodeWorker(
   }
   const cwd = path.resolve(commandCwd, parsed.values.get("--sandbox-root") ?? parsed.values.get("--cwd") ?? ".");
   await mkdir(cwd, { recursive: true });
-  const run = await runClaudeCodeWorker({
+  const ended = await runClaudeCodeWorker({
     binary: found.path,
     task,
     cwd,
-    env,
+    env: permittedClaudeCodeEnv(env),
     ...permissions,
     ...(model !== undefined ? { model } : {}),
     ...(maxTurns !== undefined ? { maxTurns } : {}),
     ...(io.signal !== undefined ? { signal: io.signal } : {})
   });
+  const run = withCheckedModelNote(ended, parsed.values.get("--model"), model);
   const outPath = parsed.values.get("--out");
   if (outPath !== undefined) {
     const file = path.resolve(commandCwd, outPath);
@@ -237,8 +238,19 @@ export function claudeCodeRunText(run: ClaudeCodeWorkerRun): string {
 export function permittedClaudeCodeModel(asked: string | undefined, env: NodeJS.ProcessEnv): string | undefined {
   const model = asked ?? (modelPolicyInForce(env) ? chatProviderDefaultModel(CLAUDE_CODE_PROVIDER) : undefined);
   if (model !== undefined) requirePermittedModel(env, model, CLAUDE_CODE_PROVIDER);
-  return model;
+  return model === undefined ? undefined : checkedClaudeCodeModel(loadManagedSettings(env).settings, model);
+}
+/** The environment Claude Code starts in, which keeps it on the model that was checked while model rules hold. */
+export function permittedClaudeCodeEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  return checkedClaudeCodeEnv(loadManagedSettings(env).settings, env);
+}
+/** A failed run whose reason also says that Claude Code was started on the full name of the model `asked` for. */
+export function withCheckedModelNote(run: ClaudeCodeWorkerRun, asked: string | undefined, model: string | undefined): ClaudeCodeWorkerRun {
+  if (run.ok || run.reason === undefined || asked === undefined || model === undefined) return run;
+  return { ...run, reason: checkedClaudeCodeModelError(asked, model, run.reason) };
 }
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { checkedClaudeCodeEnv, checkedClaudeCodeModel, checkedClaudeCodeModelError } from "./chat/claude-code-checked-model.js";
+import { loadManagedSettings } from "./chat/managed-settings.js";
 import { chatProviderDefaultModel } from "./chat/provider-catalog-data.js";
 import { modelPolicyInForce, requirePermittedModel } from "./model-policy.js";

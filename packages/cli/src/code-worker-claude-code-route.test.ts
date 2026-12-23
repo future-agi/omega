@@ -6,7 +6,9 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSy
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { setManagedSettingsSystemPathForTests } from "./chat/managed-settings.js";
 import { codeWorkerCommand } from "./code-worker-command.js";
+import { canonicalizeModelAlias } from "./connect/model-aliases.js";
 import { codeWorkerProviderFromArgs } from "./code-worker-provider-setup.js";
 
 interface FakeRecord {
@@ -110,6 +112,30 @@ describe("omega code-worker --provider claude-code", () => {
     );
     expect(result.code).toBe(1);
     expect(result.out).toContain("Reached max turns");
+  });
+
+  it("starts claude on the full name it checked when managed settings hold model rules, and says so when claude lacks it", async () => {
+    const full = canonicalizeModelAlias("anthropic", "sonnet");
+    const managed = path.join(root, "managed-settings.json");
+    const args = ["--provider", "claude-code", "--task", "fix it", "--sandbox-root", sandbox, "--model", "sonnet"];
+    const env = { PATH: bin, FAKE_CLAUDE_RECORD: record };
+    const started = (): string | undefined => {
+      const { argv } = JSON.parse(readFileSync(record, "utf8")) as FakeRecord;
+      return argv[argv.indexOf("--model") + 1];
+    };
+    writeFileSync(managed, JSON.stringify({ models: { denylist: ["openai/*"] } }));
+    writeFakeClaude(bin, { type: "result", subtype: "success", is_error: true, result: `There's an issue with the selected model (${full}).` });
+    expect((await run(args, env)).out).not.toContain("Omega start");
+    expect(started()).toBe("sonnet");
+    setManagedSettingsSystemPathForTests(managed);
+    try {
+      const { code, out } = await run(args, env);
+      expect(code).toBe(1);
+      expect(started()).toBe(full);
+      expect(out).toContain(`start Claude Code on "${full}" for "sonnet"`);
+    } finally {
+      setManagedSettingsSystemPathForTests(undefined);
+    }
   });
 
   it("--provider anthropic --auth-mode oauth is refused and points at the Claude Code route", async () => {

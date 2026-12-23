@@ -22,6 +22,7 @@ import {
 } from "@omega/code-worker-adapter";
 import { ownField, regExpTest } from "../own-fields.js";
 import { declareRouteBilling } from "../providers/resolve-selection.js";
+import { checkedClaudeCodeEnv, checkedClaudeCodeModel, checkedClaudeCodeModelError } from "./claude-code-checked-model.js";
 import {
   checkManagedLoginPolicy,
   checkManagedModelPolicy,
@@ -716,6 +717,8 @@ export type ClaudeCodeSpawnFn = (
 export interface CreateClaudeCodeChatProviderOptions extends ClaudeCodePermissionOptions {
   readonly claudePath: string;
   readonly model: string;
+  /** The model `claude` is started on when it is not `model` itself: its full name, under managed model rules. */
+  readonly startModel?: string;
   readonly cwd: string;
   readonly env: NodeJS.ProcessEnv;
   readonly totalTimeoutMs?: number;
@@ -749,6 +752,7 @@ export function createClaudeCodeChatProvider(
       `Invalid Claude Code model "${model.slice(0, 64)}": model names must start with an alphanumeric character and contain no whitespace or leading dashes.`,
     );
   }
+  const startModel = options.startModel ?? model;
   const permissionMode: ClaudeCodePermissionMode =
     options.permissionMode ?? CLAUDE_CODE_DEFAULT_PERMISSION_MODE;
   const permissionProblem = claudeCodePermissionModeProblem({
@@ -846,7 +850,7 @@ export function createClaudeCodeChatProvider(
       "--setting-sources",
       "",
       "--model",
-      model,
+      startModel,
       ...(canResume && resumeSessionId !== undefined ? ["--resume", resumeSessionId] : []),
       `--append-system-prompt=${built.systemPrompt !== undefined ? `${built.systemPrompt}\n\n` : ""}${CLAUDE_CODE_NO_TOOLS_NOTE}`,
     ];
@@ -1070,19 +1074,18 @@ export function createClaudeCodeChatProvider(
           resultEvent?.isError === true || (exitCode !== 0 && exitCode !== null) || signal !== null;
         if (failed) {
           sessions.delete(agentId);
+          const reason = formatClaudeTurnError({
+            exitCode,
+            signal,
+            ...(resultEvent?.resultText !== undefined
+              ? { resultText: resultEvent.resultText }
+              : {}),
+            ...(resultEvent?.errors !== undefined ? { errors: resultEvent.errors } : {}),
+            stderrTail,
+          });
           enqueue({
             __done: true,
-            error: new Error(
-              formatClaudeTurnError({
-                exitCode,
-                signal,
-                ...(resultEvent?.resultText !== undefined
-                  ? { resultText: resultEvent.resultText }
-                  : {}),
-                ...(resultEvent?.errors !== undefined ? { errors: resultEvent.errors } : {}),
-                stderrTail,
-              }),
-            ),
+            error: new Error(checkedClaudeCodeModelError(model, startModel, reason)),
           });
           return;
         }
@@ -1290,8 +1293,9 @@ export async function resolveClaudeCodeChatBackend(
   const provider = createClaudeCodeChatProvider({
     claudePath: found.path,
     model,
+    startModel: checkedClaudeCodeModel(loadedManaged.settings, model),
     cwd: options.cwd ?? process.cwd(),
-    env,
+    env: checkedClaudeCodeEnv(loadedManaged.settings, env),
     permissionMode: rawPermission,
     ...(options.allowAcceptEdits !== undefined
       ? { allowAcceptEdits: options.allowAcceptEdits }
