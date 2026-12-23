@@ -4,6 +4,7 @@ import { eraseMemoryRecords, isMemoryConnector, type AgentSpec, type DurableRunR
 import { slashToken, type ChatSlashCommand } from "../chat-slash-registry.js";
 import { formatControlReceipt } from "./operator-state.js";
 import { ownField } from "../own-fields.js";
+import { memoryFileProblem, memoryFileRefusal, type MemoryFileProblem } from "../memory-file-problem.js";
 import { CHAT_SESSION_USER_METADATA_KEY, sessionUserMatches } from "./chat-user-id.js";
 import {
   chatSessionSummaries,
@@ -311,11 +312,11 @@ function stringOrUndefined(value: unknown): string | undefined {
 }
 
 /** What cannot be read cannot be counted or deleted: nothing is, so that no receipt covers records it did not see. */
-function writeDeleteAllRefusal(input: SessionLifecycleSlashCommandInput, parsed: ParsedLifecycleArgs, unread: "sessions" | "memory"): void {
+function writeDeleteAllRefusal(input: SessionLifecycleSlashCommandInput, parsed: ParsedLifecycleArgs, unread: "sessions" | "memory", problem?: MemoryFileProblem): void {
   const what = unread === "sessions" ? "The saved sessions" : "The project's memory";
   writeOut(input.io, parsed.json
-    ? `${JSON.stringify({ delete: { ok: false, all: true, projectId: input.projectId, reason: `${unread}_unreadable` } })}\n`
-    : `\n  ${what} could not be read, so nothing was deleted. Check who may read the files under .omega, then run /delete --all again.\n\n`);
+    ? `${JSON.stringify({ delete: { ok: false, all: true, projectId: input.projectId, reason: problem?.reason ?? `${unread}_unreadable` } })}\n`
+    : problem !== undefined ? `\n  ${problem.text}\n  Nothing was deleted: no session and no memory.\n\n` : `\n  ${what} could not be read, so nothing was deleted. Check who may read the files under .omega, then run /delete --all again.\n\n`);
 }
 
 async function runDeleteAll(
@@ -339,8 +340,8 @@ async function runDeleteAll(
     // Each file by itself first: the list of a routed memory leaves out a file that cannot be read.
     if (input.memory !== undefined) for (const { store, path: file } of chatMemoryFiles(input.memory)) byFile.push({ file, records: await store.list() });
     stored = input.memory === undefined ? [] : await input.memory.list();
-  } catch {
-    writeDeleteAllRefusal(input, parsed, "memory");
+  } catch (error) {
+    writeDeleteAllRefusal(input, parsed, "memory", memoryFileProblem(error));
     return;
   }
   const currentSessionId = liveSessionId(input);
@@ -359,6 +360,13 @@ async function runDeleteAll(
     openSessions: new Set([...open.keys()].filter((sessionId) => sessionId !== currentSessionId))
   };
   const { own: memoryRecords, shared, ownerless } = projectMemoriesOf(stored, person);
+  // A file that is only read keeps its memories: say so before an original file, a copy or a session goes.
+  const doomedIds = new Set(memoryRecords.map(({ id }) => id));
+  const refusal = input.memory === undefined ? undefined : chatMemoryFiles(input.memory).flatMap(({ store }, at) => (byFile[at]!.records.some(({ id }) => doomedIds.has(id)) ? memoryFileRefusal(store, "write") ?? [] : []))[0];
+  if (refusal !== undefined) {
+    writeDeleteAllRefusal(input, parsed, "memory", memoryFileProblem(refusal));
+    return;
+  }
   const memoryFile = storeArgument(resolveMemoryStorePath(input.args ?? [], input.workspaceRoot, input.io.env ?? process.env), input.workspaceRoot);
   const sharedFiles = byFile.filter(({ records: held }) => projectMemoriesOf(held, person).shared.size > 0).map(({ file }) => (file === undefined ? memoryFile : storeArgument(file, input.workspaceRoot))).join(" or ");
   const sharedLines = [...sharedKeptLines(shared, sharedFiles), ...ownerlessKeptLines(ownerless)].map((line) => `${line}\n`).join(""), sharedFields = { ...(shared.size > 0 ? { sharedMemoryKept: sharedCount(shared) } : {}), ...(ownerless > 0 ? { ownerlessMemoryKept: ownerless } : {}) };
