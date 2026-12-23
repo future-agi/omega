@@ -46,7 +46,7 @@ export type ChatBackendResolution =
       /** The backend chosen when none was named and the provider carries no route that names it. */
       readonly impliedBackend?: string;
       /** Real vendor or gateway identifier whose credentials back this resolved provider (e.g. `"gateway"`, `"mistral"`). */
-      readonly resolvedCredentialVendor?: string; /** The home where its saved key was looked for (key-homes.ts). */ readonly credentialHome?: string; /** Set when `--model <provider>/<model>` named the route: a rebuild in this session names it again. */ readonly modelRoute?: ChatModelRoute; readonly loginMethod?: ManagedLoginMethod;
+      readonly resolvedCredentialVendor?: string; /** The home where its saved key was looked for (key-homes.ts). */ readonly credentialHome?: string; /** Set when `--model <provider>/<model>` named the route: a rebuild in this session names it again. */ readonly modelRoute?: ChatModelRoute; /** `--model` named no route for a key but this sign-in: the chat is the one that `--backend <impliedBackend>` starts. */ readonly foundSignIn?: true; readonly loginMethod?: ManagedLoginMethod;
       /** Set when NO backend was requested anywhere (flag/config) and chat fell back to the offline echo provider. */
       readonly keylessFallback?: true;
       /** `model` is one Omega chose in place of the one in the settings, which the model rules don't permit. */
@@ -322,7 +322,13 @@ export async function resolveChatBackend(
     requestedModel !== undefined
       ? await resolveCanonicalModelSelection(requestedModel, io, backend, stallOptions, resolveExplicitMaxRetries(args))
       : undefined;
+  const noTypedKey = canonical === undefined || (!canonical.ok && canonical.message.startsWith("no_credential:"));
+  const signIn = noTypedKey ? await typedSignIn(requestedModel, backend, io, stallOptions, options?.onNotice) : undefined;
+  if (signIn !== undefined) return signIn;
   if (canonical !== undefined) {
+    const named = canonical.ok ? chatProviderVendor(canonical.resolvedCredentialVendor) : undefined;
+    const signInLine = canonical.ok ? await keyBeforeSignInLine(named, canonical.provider, canonical.model!, io.env ?? process.env, options) : undefined;
+    if (signInLine !== undefined) (options?.onNotice ?? writeStderrNotice)(signInLine);
     return canonical.ok ? { ...canonical, modelRoute: { named: requestedModel!, modelId: canonical.model! } } : canonical;
   }
 
@@ -767,3 +773,15 @@ function slashedShortName(model: string | undefined, args: readonly string[]): r
   return name === "gpt" && backend === undefined ? [...named, "--backend", "openai"] : named;
 }
 import { namesTheDefault } from "../connect/model-aliases.js";
+/** See typed-sign-in.ts. A `--backend` that names another provider is the only one the text may go to. */
+async function typedSignIn(
+  named: string | undefined,
+  backend: string | undefined,
+  io: ChatCommandIo,
+  timeouts: ChatModelStallTimeoutOptions,
+  onNotice: ((line: string) => void) | undefined,
+): ReturnType<typeof resolveTypedSignIn> {
+  const env = io.env ?? process.env;
+  return await resolveTypedSignIn(named, backend, { env, ...(io.fetch !== undefined ? { fetch: io.fetch } : {}), totalTimeoutMs: clientModelTotalTimeoutMs(undefined, env), ...timeouts }, onNotice ?? writeStderrNotice);
+}
+import { keyBeforeSignInLine, resolveTypedSignIn } from "./typed-sign-in.js";

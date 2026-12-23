@@ -773,7 +773,7 @@ export interface ResolveConnectBackendOptions {
   /** Require the stored OpenAI OAuth session to name the ChatGPT account sent on Codex requests. */
   readonly requireChatGptAccountBinding?: boolean;
   /** Project a supported non-secret stored principal for trusted identity composition. */
-  readonly includeCredentialPrincipal?: boolean;
+  readonly includeCredentialPrincipal?: boolean; /** `model` is an ID, as in `openai/gpt-5`, and no short name. */ readonly exactModel?: boolean;
 }
 
 /**
@@ -876,7 +876,7 @@ export async function resolveConnectBackend(
   } catch {
     configuredOAuthForModel = undefined;
   }
-  const model = modelNameToSend(
+  const model = options.exactModel === true && explicitModel !== undefined ? explicitModel : modelNameToSend(
     { vendor, authMode: storedUsable?.authMode, env },
     explicitModel ?? configuredOAuthForModel?.defaultModel ?? await (await import("./local-server-probe.js")).installedLocalDefaultModel(vendor, options) ?? defaultModelForVendor(vendor, storedUsable?.authMode)
   );

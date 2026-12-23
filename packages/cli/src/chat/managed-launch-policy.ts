@@ -167,10 +167,14 @@ export function evaluateChatManagedLaunchPolicy(
   }
 
   const orgId = launchArgValue(input.args, "--org") ?? input.env["OMEGA_ORG_ID"]?.trim();
+  // Before startup the provider of `--model openai/x` stands only in the model's name.
+  const methodOf =
+    effectiveVendor ??
+    (input.preflightOnly === true ? requestedChatBackend(input.args) : undefined);
   const inferredMethod =
     input.loginMethod ??
     inferActiveManagedLoginMethod({
-      ...(effectiveVendor !== undefined ? { backend: effectiveVendor } : {}),
+      ...(methodOf !== undefined ? { backend: methodOf } : {}),
       env: input.env,
     });
   const hasAuthPolicy = managed.settings.auth !== undefined;
