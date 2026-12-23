@@ -1313,8 +1313,11 @@ export function checkManagedModelPolicy(
   const standard = claudeCode && modelId === chatProviderCatalogEntryForBackend("claude-code")?.defaultModel;
   const permitsOwn = (rule: string): boolean => matchesPolicyPattern(rule, modelId) || (standard && covers([rule], [modelId, providerId], true));
   if (claudeCode && allowlist?.some(permitsOwn) === true) return { allowed: true };
-  // A cloud's id for a model is permitted by the rules that permit the model.
   const typedBare = claudeCode ? withoutProviderName(modelId, providerId).trim().replace(/(?:\[\dm\])+$/iu, "") : modelId;
+  // A rule for all of Claude Code names every Claude model there, by the short or the full name, new and older ones too.
+  const claude = claudeCode && /^claude-(?!code$)[\w.-]+$/iu.test(canonicalizeModelAlias("anthropic", typedBare));
+  if (claude && allowlist?.some((rule) => /^\s*claude-code[:/]\*\s*$/iu.test(rule)) === true) return { allowed: true };
+  // A cloud's id for a model is permitted by the rules that permit the model.
   if (claudeCode && withoutCloudParts(typedBare) !== typedBare && checkManagedModelPolicy(settings, withoutCloudParts(typedBare), providerId).allowed) return { allowed: true };
   const outside = allowlist === undefined ? undefined : sent.find((name) => !covers(allowlist, name, true));
   if (allowlist === undefined || outside === undefined) return { allowed: true };

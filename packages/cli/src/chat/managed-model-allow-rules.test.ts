@@ -290,4 +290,25 @@ describe("which models a rule of the admin's model policy is about", () => {
       reason: 'Model "claude-sonnet-5-5" is blocked by managed policy (models.denylist): the rule "*sonnet" covers every Claude model of the family "sonnet".',
     });
   });
+
+  it("permits every Claude model at Claude Code under an allowlist rule for all of Claude Code, and nothing else more", () => {
+    const claudes = [
+      "sonnet", "Opus", "haiku", "fable", "sonnet[1m]", "claude-sonnet-5-5", "claude-opus-5-6[1m]", "claude-3-5-sonnet-20241022", "claude-nova-9",
+      "claude-code/claude-opus-4-1", "claude-code:claude-opus-4-1", "us.anthropic.claude-sonnet-4-6-v1:0", "claude-sonnet-5-5@20260801",
+    ];
+    const others = ["gpt-5.5", "openai/gpt-5.5", "anthropic/claude-opus-4-1", "acme/claude-sonnet-5-5", "corp-sonnet", "claude", "claude-code", ""];
+    const check = (models: object, name: string, provider = "claude-code") => checkManagedModelPolicy({ models }, name, provider).allowed;
+    for (const all of ["claude-code:*", "claude-code/*", " Claude-Code/* "]) {
+      for (const name of claudes) expect(check({ allowlist: [all] }, name), `${name} ${all}`).toBe(true);
+      for (const name of others) expect(check({ allowlist: [all] }, name), `${name} ${all}`).toBe(false);
+      // The denylist wins, for one model and for a family.
+      for (const [rule, denied] of [["claude-sonnet-5-5", "claude-sonnet-5-5"], ["sonnet", "claude-sonnet-4-6"], ["sonnet", "sonnet"], ["claude-code/*", "claude-opus-5-6"]] as const)
+        expect(check({ allowlist: [all], denylist: [rule] }, denied), `${denied} ${all} without ${rule}`).toBe(false);
+      expect(check({ allowlist: [all], denylist: ["sonnet"] }, "claude-opus-4-1"), all).toBe(true);
+      for (const provider of ["anthropic", "openrouter", "bedrock"]) expect(check({ allowlist: [all] }, "claude-opus-4-1", provider), provider).toBe(false);
+    }
+    // Rules for a part, for one model or without the provider stay as they are.
+    for (const rule of ["claude-code:opus*", "claude-code/opus", "claude-code/claude-opus-5-6", "claude-code", "claude-code*", "opus"])
+      expect(check({ allowlist: [rule] }, "claude-opus-4-1"), rule).toBe(false);
+  });
 });
