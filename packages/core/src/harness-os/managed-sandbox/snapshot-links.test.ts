@@ -36,6 +36,7 @@ import {
 import { OMEGA_MANAGED_SANDBOX_SNAPSHOT_PROTOCOL } from "./types.js";
 
 const OLD = new Date("2019-03-04T05:06:07.089Z");
+const BEFORE_1970 = new Date("1965-04-03T02:01:00.987Z");
 let base: string;
 let outside: string;
 let runtime: PreparationFixture;
@@ -97,17 +98,24 @@ describe.skipIf(process.platform === "win32").each(["local", "container"] as con
       for (const [name, target] of Object.entries(links(root)))
         await symlink(target, at(root, name));
       await chmod(at(root, "ro"), 0o555);
-      for (const name of ["real.txt", "empty/deep", "ro"]) await utimes(at(root, name), OLD, OLD);
+      const dates = {
+        "real.txt": OLD,
+        "empty/deep": OLD,
+        ro: OLD,
+        "ro/a": BEFORE_1970,
+        lib: BEFORE_1970,
+      };
+      for (const [name, date] of Object.entries(dates)) await utimes(at(root, name), date, date);
 
       const check = async (rootDir: string): Promise<void> => {
         for (const [name, target] of Object.entries(links(rootDir)))
           expect([name, await readlink(at(rootDir, name))]).toEqual([name, target]);
         expect(await readFile(at(rootDir, "through"), "utf8")).toBe("run");
         expect(await readdir(at(rootDir, "empty/deep"))).toEqual([]);
-        for (const name of ["real.txt", "empty/deep", "ro"])
+        for (const [name, date] of Object.entries(dates))
           expect([name, Math.round((await lstat(at(rootDir, name))).mtimeMs)]).toEqual([
             name,
-            OLD.getTime(),
+            date.getTime(),
           ]);
         expect((await lstat(at(rootDir, "ro"))).mode & 0o777).toBe(0o555);
       };

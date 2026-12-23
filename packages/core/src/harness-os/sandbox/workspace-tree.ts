@@ -136,6 +136,12 @@ function wholeMs(ms: number): number {
   return Math.floor(ms + 0.01);
 }
 
+/** As a `Date`: Node takes a negative number, a time before 1970, for the present. */
+async function setModifiedTime(handle: FileHandle, modifiedMs: number): Promise<void> {
+  const time = new Date(modifiedMs);
+  await handle.utimes(time, time);
+}
+
 /** Every regular file below `realRoot` as a full path, and what the workspace holds besides them. */
 export interface WorkspaceTreeWalk {
   readonly files: string[];
@@ -347,7 +353,7 @@ export async function seedWorkspace(
           typeof content === "string" ? Buffer.from(content, "utf8") : content,
         );
         if (mode !== undefined) await handle.chmod(mode);
-        if (modifiedMs !== undefined) await handle.utimes(modifiedMs / 1_000, modifiedMs / 1_000);
+        if (modifiedMs !== undefined) await setModifiedTime(handle, modifiedMs);
       } finally {
         await handle.close();
       }
@@ -363,7 +369,8 @@ export async function seedWorkspace(
     for (const [relative, mode] of [...folderModes].sort(([a], [b]) => depth(b) - depth(a))) {
       const { handle } = await enter(path.join(realRoot, relative));
       const modifiedMs = folderTimes.get(relative);
-      if (modifiedMs !== undefined) await handle?.utimes(modifiedMs / 1_000, modifiedMs / 1_000);
+      if (modifiedMs !== undefined && handle !== undefined)
+        await setModifiedTime(handle, modifiedMs);
       await handle?.chmod(mode);
       await leave();
     }
