@@ -813,6 +813,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     if (sessionId === previous) return;
     const current = composerDraft.snapshot();
     const hasDraft = current.text.length > 0 || current.held !== undefined || current.boundary !== undefined || current.pastes.length > 0;
+    draftSessionIdRef.current = sessionId; // first: a draft that is put back is saved again at once
     if (hasDraft) {
       saveDraft(sessionId, current);
       draftStore.clear(previous);
@@ -820,7 +821,6 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       const restored = draftStore.load(sessionId);
       if (restored !== undefined) composerDraft.restore(restored);
     }
-    draftSessionIdRef.current = sessionId;
   };
   const setInput = composerDraft.replace;
   const liveInput = composerDraft.read;

@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { bindLiveChatSession } from "../session-switch.js";
-import { tuiComposerDraftFilePath } from "./composer-draft-store.js";
+import { fileComposerDraftStore, tuiComposerDraftFilePath } from "./composer-draft-store.js";
 import { ChatApp } from "./App.js";
 import { createTrackedInkRenderer } from "./ink-test-renderer.test-helper.js";
 import { createMockTuiController } from "./mock-controller.js";
@@ -221,6 +221,30 @@ describe("a prompt in the durable input history names the chat session it was ty
       rmSync(home, { recursive: true, force: true });
     }
   });
+});
+
+it("a draft found again when the chat opens is kept under the saved record only", async () => {
+  const home = mkdtempSync(path.join(tmpdir(), "omega-draft-again-"));
+  try {
+    const env = { OMEGA_HOME: path.join(home, "omega-home") } as NodeJS.ProcessEnv;
+    const drafts = fileComposerDraftStore(env);
+    drafts.save("rec-work", { text: "the unsent plan", pastes: [] });
+    const { controller } = recordingController();
+    const start = controller.start.bind(controller);
+    controller.currentSessionId = () => "work";
+    controller.start = async (handlers) => {
+      await start(handlers);
+      handlers.onSessionId?.("work", "rec-work");
+      bindLiveChatSession({}, { sessionId: "work", recordId: "rec-work" });
+    };
+    const { lastFrame } = render(
+      <ChatApp controller={controller} initialStatus={STATUS} columns={110} rows={30} workspaceRoot={home} env={env} />
+    );
+    await vi.waitFor(() => expect(composerDraft(lastFrame() ?? "")).toBe("the unsent plan"));
+    expect(readdirSync(path.join(home, "omega-home", "composer-drafts"))).toEqual([path.basename(tuiComposerDraftFilePath("rec-work", env))]);
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
 });
 
 describe("the unsent draft of an incognito chat", () => {

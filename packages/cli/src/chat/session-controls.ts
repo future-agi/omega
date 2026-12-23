@@ -470,7 +470,7 @@ export interface TranscriptPersistResult {
 
 /** What a chat says when its session was deleted from another process: nothing it still holds is written again. */
 export const SESSION_DELETED_ELSEWHERE_NOTICE =
-  "this chat's saved session was deleted by another command or window, so this chat is not saved any more; /new starts one that is saved";
+  "this chat's saved session was deleted by another command or window, so this chat is not saved any more; what you type here still goes to the prompt history and the recorded runs; /new starts a chat that is saved";
 
 /** What a chat says when its record was removed underneath it and the chat is saved again. */
 export const SESSION_SAVED_AGAIN_NOTICE =
