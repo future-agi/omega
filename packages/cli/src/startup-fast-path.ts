@@ -318,7 +318,7 @@ function readJsonFileChecked(
  */
 export function inspectFastAuthStatus(
   env: NodeJS.ProcessEnv = process.env,
-  homeDir?: string
+  homeDir?: string, alsoVendors: readonly string[] = [] // looked up in the stores too, for a caller that asks about one vendor
 ): FastAuthStatusReport {
   const omegaHome = resolveOmegaHome(env, homeDir);
   const storePath = path.join(omegaHome, "connect.json");
@@ -344,7 +344,7 @@ export function inspectFastAuthStatus(
       ? (connectDoc["credentials"] as Record<string, Record<string, unknown>>)
       : {};
 
-  const vendors: FastAuthVendorStatus[] = FAST_VENDORS.map(([vendor, envVar]) => {
+  const vendors: FastAuthVendorStatus[] = [...FAST_VENDORS, ...alsoVendors.map((vendor) => [vendor, ""] as const)].map(([vendor, envVar]) => {
     const stored = Object.hasOwn(creds, vendor) ? creds[vendor] : undefined;
     if (stored && typeof stored === "object") {
       const secretVal = typeof stored["secret"] === "string" ? stored["secret"].trim() : "";
@@ -387,7 +387,7 @@ export function inspectFastAuthStatus(
       }
     }
     const providerAccount = providerAccounts.find(
-      (acct) => typeof acct["providerId"] === "string" && acct["providerId"].toLowerCase() === vendor && (Object.hasOwn(acct, "status") ? acct["status"] : undefined) !== "revoked"
+      (acct) => typeof acct?.["providerId"] === "string" && acct["providerId"].toLowerCase() === vendor && (Object.hasOwn(acct, "status") ? acct["status"] : undefined) !== "revoked"
     );
     if (providerAccount !== undefined) {
       const hint = typeof providerAccount["hint"] === "string" && providerAccount["hint"].trim().length > 0

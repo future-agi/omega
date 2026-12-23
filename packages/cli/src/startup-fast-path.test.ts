@@ -119,6 +119,15 @@ describe("startup-fast-path (zero-@omega/core helpers)", () => {
     expect(parsed.tosAcknowledged).toBe(true);
   });
 
+  it("skips an empty entry in the providers file", () => {
+    const dir = mkdtempSync(path.join(os.tmpdir(), "omega-fast-auth-empty-entry-"));
+    dirs.push(dir);
+    writeFileSync(path.join(dir, "providers.json"), JSON.stringify({ accounts: [null, { providerId: "xai", authMethod: "oauth" }] }), "utf8");
+    const { vendors } = inspectFastAuthStatus({ OMEGA_HOME: dir });
+    expect(vendors.find((entry) => entry.vendor === "xai")).toMatchObject({ configured: true, authMode: "oauth" });
+    expect(vendors.find((entry) => entry.vendor === "openai")).toMatchObject({ configured: false });
+  });
+
   it("reads OmegaConnectStore secret/source credentials without leaking raw secrets", () => {
     const dir = mkdtempSync(path.join(os.tmpdir(), "omega-fast-auth-secret-"));
     dirs.push(dir);

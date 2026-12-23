@@ -10,7 +10,7 @@
  * `omega chat --continue` would reopen it on the configured default backend, often the offline echo model, so the
  * resume command carries the launch's own --backend and --model. The caller exits 1.
  */
-import { VENDOR_PROFILES } from "../connect/backend.js";
+import { VENDOR_PROFILES } from "../connect/backend.js"; import { inspectFastAuthStatus } from "../startup-fast-path.js";
 import { TOOL_CALLS_ON_FIX, isAuthError, isNetworkError, isQuotaError, isRateLimitError, toolsRefusal, withoutQuotedText } from "./auth-error-hint.js";
 import { isContextWindowFullError } from "./context-window-full.js"; import { chatProviderCatalogEntryForBackend } from "./provider-catalog.js";
 import { requestedChatBackend } from "./requested-backend.js";
@@ -29,6 +29,8 @@ export interface OneShotTurnFailureInput {
   readonly sessionId?: string;
   /** The shell command that reopens that session on the launch's backend and model (see {@link oneShotFailureContext}). */
   readonly resume?: string;
+  /** The command that renews the stored account sign-in of that backend; undefined when it runs on an API key. */
+  readonly signIn?: string;
 }
 
 export interface OneShotTurnFailure {
@@ -82,6 +84,9 @@ export function buildOneShotTurnFailure(input: OneShotTurnFailureInput): OneShot
   const fixes: { fix: string; next: string[] } = (() => {
     switch (kind) {
       case "credential":
+        if (input.signIn !== undefined) {
+          return { fix: `${name} no longer accepts your sign-in. Sign in again with \`${input.signIn}\`, ${again}.`, next: [input.signIn] };
+        }
         return entry?.credential === "omega-connect"
           ? { fix: `${name} refused the key. Store a working one with \`omega login ${entry.backend} --api-key\`${entry.apiKeyEnv !== undefined ? ` (or set ${entry.apiKeyEnv})` : ""}, ${again}.`, next: [`omega login ${entry.backend} --api-key`] }
           : entry?.credential === "service-account" && entry.apiKeyEnv !== undefined
@@ -148,9 +153,11 @@ export function oneShotFailureContext(
   args: readonly string[],
   model: string,
   sessionId: string,
-  sessionRecordId: string
+  sessionRecordId: string,
+  env: NodeJS.ProcessEnv = process.env
 ): Omit<OneShotTurnFailureInput, "message"> {
   const backend = requestedChatBackend(args);
+  const signIn = accountSignInCommand(args, backend, env);
   const saved = !sessionRecordId.startsWith("chat-ephemeral-");
   const flags = (["--backend", "--model"] as const).flatMap((flag) => {
     const value = valueAfter(args, flag);
@@ -159,8 +166,26 @@ export function oneShotFailureContext(
   return {
     ...(backend !== undefined ? { backend } : {}),
     model: modelOnBackend(args, model),
+    ...(signIn !== undefined ? { signIn } : {}),
     ...(saved ? { sessionId, resume: ["omega chat --session", sessionId, ...flags].join(" ") } : {})
   };
+}
+
+/**
+ * How to renew the account sign-in stored for a backend: the way it was stored, `--oauth` or `--reuse`. Undefined
+ * when the launch sent a key instead: `--model openai/<model>` (also `gpt/` and `codex/`) runs on the OpenAI API,
+ * which takes no account. `openai/codex/<model>` and a model without a prefix run on the account.
+ */
+function accountSignInCommand(args: readonly string[], backend: string | undefined, env: NodeJS.ProcessEnv): string | undefined {
+  const entry = chatProviderCatalogEntryForBackend(backend);
+  if (entry?.credential !== "omega-connect") return undefined;
+  const model = valueAfter(args, "--model")?.trim().toLowerCase() ?? "";
+  if (entry.vendor === "openai" && ["openai/", "gpt/", "codex/"].some((prefix) => model.startsWith(prefix) && !model.startsWith("codex/", prefix.length))) {
+    return undefined;
+  }
+  const stored = inspectFastAuthStatus(env, undefined, [entry.vendor]).vendors.find((status) => status.vendor === entry.vendor);
+  if (stored?.source !== "store" || stored.authMode !== "oauth") return undefined;
+  return `omega login ${entry.backend} ${stored.credentialSource === "reuse" ? "--reuse" : "--oauth"}`;
 }
 
 /**

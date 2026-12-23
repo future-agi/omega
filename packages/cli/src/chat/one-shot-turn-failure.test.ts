@@ -1,3 +1,6 @@
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   buildOneShotTurnFailure,
@@ -92,6 +95,57 @@ describe("one-shot turn failure", () => {
     expect(buildOneShotTurnFailure({ message: ollama, backend: "ollama", model: "gemma3:1b" })).toMatchObject({ cause: { kind: "other" }, next: ["ollama pull qwen3:4b"] });
     const vllm = 'Model provider q failed: 400 {"error":{"message":"\\"auto\\" tool choice requires --enable-auto-tool-choice and --tool-call-parser to be set"}}';
     expect(buildOneShotTurnFailure({ message: vllm, backend: "local-8000", model: "q" }).fix).toContain("Start the server again with tool calls on (vLLM: --enable-auto-tool-choice");
+  });
+
+  it("asks a person who signed in with an account to sign in again, not for an API key", () => {
+    const home = mkdtempSync(path.join(os.tmpdir(), "omega-one-shot-sign-in-"));
+    const stored = (authMode: string, source: string) => ({ authMode, source, secret: "placeholder-value" });
+    try {
+      writeFileSync(path.join(home, "connect.json"), JSON.stringify({ version: 1, credentials: {
+        xai: { vendor: "xai", ...stored("oauth", "login") },
+        google: { vendor: "google", ...stored("oauth", "reuse") },
+        openai: { vendor: "openai", ...stored("apiKey", "login") }
+      } }), { encoding: "utf8", mode: 0o600 });
+      const failure = (backend: string) => buildOneShotTurnFailure({
+        ...oneShotFailureContext(["--backend", backend], "m", "chat-1", "chat-1", { OMEGA_HOME: home }),
+        message: "401 Provided authentication token is expired. Please try signing in again."
+      });
+      expect(failure("xai").fix).toBe("xai no longer accepts your sign-in. Sign in again with `omega login xai --oauth`, then run this command again.");
+      expect(failure("xai").next[0]).toBe("omega login xai --oauth");
+      expect(failure("google").next[0]).toBe("omega login google --reuse");
+      expect(failure("openai").next[0]).toBe("omega login openai --api-key");
+      expect(failure("mistral").next[0]).toBe("omega login mistral --api-key");
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
+  });
+
+  it("names the key, not the sign-in, when the launch sent the key to the OpenAI API", () => {
+    const home = mkdtempSync(path.join(os.tmpdir(), "omega-one-shot-openai-route-"));
+    const account = (vendor: string) => ({ vendor, authMode: "oauth", source: "login", secret: "placeholder-value" });
+    try {
+      writeFileSync(path.join(home, "connect.json"), JSON.stringify({ version: 1, credentials: {
+        openai: account("openai"),
+        "openai-chatgpt": account("openai-chatgpt"),
+        huggingface: account("huggingface")
+      } }), { encoding: "utf8", mode: 0o600 });
+      const next = (...args: string[]) => buildOneShotTurnFailure({
+        ...oneShotFailureContext(args, "m", "chat-1", "chat-1", { OMEGA_HOME: home }),
+        message: OPENAI_401
+      }).next[0];
+      for (const model of ["openai/gpt-4o-mini", "OpenAI/gpt-4o-mini", "gpt/gpt-4o-mini", "codex/gpt-4o-mini"]) {
+        expect(next("--backend", "openai", "--model", model), model).toBe("omega login openai --api-key");
+      }
+      expect(next("--model", "openai/gpt-4o-mini")).toBe("omega login openai --api-key");
+      for (const model of ["gpt-5.6-terra", "openai/codex/gpt-5.6-terra"]) {
+        expect(next("--backend", "openai", "--model", model), model).toBe("omega login openai --oauth");
+      }
+      expect(next("--backend", "openai")).toBe("omega login openai --oauth");
+      expect(next("--backend", "openai-chatgpt", "--model", "openai/gpt-4o-mini")).toBe("omega login openai-chatgpt --oauth");
+      expect(next("--backend", "huggingface", "--model", "openai/gpt-oss-120b")).toBe("omega login huggingface --oauth");
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
   });
 
   it("points to the saved session only when the message was saved, with a resume command for the same model", () => {
