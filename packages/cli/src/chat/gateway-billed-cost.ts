@@ -564,7 +564,7 @@ export function createGatewayChatProvider(
         : request;
   const defaultMaxOutputTokens = modelOutputLimit ?? resolveGatewayDefaultMaxOutputTokens(env);
   const anthropicNative = resolveGatewayAnthropicNative(env);
-  const costFetch = gatewayCostRecordingFetch(options?.fetch ?? globalModelFetch()); const futureAgi = options?.futureAgi === true || env.OMEGA_MODEL_API_KEY?.trim().startsWith("sk-agentcc-") === true; const recordingFetch = futureAgi ? silentAnswerAskedOnce(costFetch) : costFetch;
+  const futureAgi = options?.futureAgi === true || env.OMEGA_MODEL_API_KEY?.trim().startsWith("sk-agentcc-") === true; const modelFetch = options?.fetch ?? globalModelFetch(); const costFetch = gatewayCostRecordingFetch(futureAgi ? gatewayDispatchFetch(modelFetch, () => env.OMEGA_MODEL_API_KEY) : modelFetch); const recordingFetch = futureAgi ? silentAnswerAskedOnce(costFetch) : costFetch;
   let inner: ModelProvider;
   let endpointId: string;
   if (anthropicNative) {
@@ -673,6 +673,7 @@ export function gatewayCredential(stored: StoredGatewayAuth | undefined, env: No
 
 // Imported last (imports are hoisted) so the line numbers above stay put.
 import { modelRetryOption } from "./retry-policy.js";
+import { gatewayDispatchFetch } from "@omega/core";
 import { declareFutureAgiRoute } from "../society/tools-refused.js";
 import { silentAnswerAskedOnce } from "./gateway-silent-answer.js";
 import type { ProviderCredential } from "../connect/provider-credential.js";
