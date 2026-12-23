@@ -141,6 +141,8 @@ export function createTools(runs: string[]) {
 
 The model reads the configuration, reads it again, writes it, and reads it again. The second read does not run: the model receives a result that says `repeated: true` and names the earlier call, and `toolResults` marks it with `metadata.repeatSuppressed`. The write resets the policy, so the last read runs. The tool stays offered on every request.
 
+Omega's own tools that use this policy (`find_files`, and in `omega chat` also `file_search`, `workspace_search` and the status tools) do run again, because what they read can have changed in the meantime. When the result is the same, the model gets the short result described above; when it is not, or when the earlier result is no longer in the conversation, the model gets the result in full.
+
 Every call to a tool that has `repeatPolicy` runs alone. The policy works on any `readOnly: true` tool; declare `idempotent: false` on a read whose answer can change to turn this read form off. On any other tool it works only when the input schema has an idempotency key property, as [Repeat policy on a write tool](#repeat-policy-on-a-write-tool) describes. Registering a tool with `repeatPolicy` that gets neither form prints a Node warning, `OMEGA_TOOL_REPEAT_POLICY_INACTIVE`, once per tool name; its detail names the key property that turns the guard on. The warning counts only annotations the tool declares: inherited values neither silence nor raise it.
 
 A policy tool that takes no arguments, such as `read_config`, is used up once it has answered since the last change. When every tool the agent has is used up after a turn that called tools, the runtime asks the model for its final answer with tool calls switched off.

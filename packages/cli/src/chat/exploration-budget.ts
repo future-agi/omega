@@ -191,6 +191,27 @@ function withHint(result: JsonValue, hint: string): JsonValue {
   return Object.hasOwn(result, "hint") ? result : { ...result, hint };
 }
 
+/** The calls each budget has seen of tools whose repeats the runtime answers itself. */
+const answeredByRuntime = new WeakMap<ChatExplorationBudget, Set<string>>();
+
+/**
+ * Whether the runtime answers this repeated call itself (`repeatPolicy`): it looks again, and says "unchanged" when the
+ * result is the same. Such a repeat is no step of the exploration, so the budget neither counts nor refuses it.
+ */
+function isRepeatForRuntime(
+  budget: ChatExplorationBudget,
+  tool: ToolDefinition,
+  input: JsonObject,
+): boolean {
+  if (tool.annotations?.repeatPolicy === undefined) return false;
+  const seen = answeredByRuntime.get(budget) ?? new Set<string>();
+  answeredByRuntime.set(budget, seen);
+  const key = operationKey(tool.name, input);
+  if (seen.has(key)) return true;
+  seen.add(key);
+  return false;
+}
+
 /**
  * Attach the task budget to the file-discovery tools. Every other tool only tells the budget it ran, so a file
  * re-read after an edit is not mistaken for an unchanged route. A repeated call always looks, because another program
@@ -207,7 +228,11 @@ export function withChatExplorationBudget(tools: readonly ToolDefinition[]): Too
           try {
             return await tool.execute(input, context);
           } finally {
-            budgetFromRunContext(context.runContext)?.noteChange();
+            const budget = budgetFromRunContext(context.runContext);
+            budget?.noteChange();
+            // After a change the runtime gives a repeat in full, so it is a step of the exploration again.
+            if (budget !== undefined && tool.annotations?.readOnly !== true)
+              answeredByRuntime.delete(budget);
           }
         },
       };
@@ -216,6 +241,8 @@ export function withChatExplorationBudget(tools: readonly ToolDefinition[]): Too
       ...tool,
       async execute(input: JsonObject, context: ToolExecutionContext) {
         const budget = budgetFromRunContext(context.runContext);
+        if (budget !== undefined && isRepeatForRuntime(budget, tool, input))
+          return await tool.execute(input, context);
         const claim = budget?.claim(tool.name, input);
         const result = await tool.execute(input, context);
         const unchanged = budget?.unchanged(tool.name, input, result) === true;

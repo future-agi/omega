@@ -2138,7 +2138,7 @@ export class TrajectDBTraceSink implements TraceSink {
             : typeof data["name"] === "string"
               ? data["name"]
               : "tool";
-        const callId = typeof data["callId"] === "string" && data["callId"].length > 0 ? data["callId"] : undefined;
+        const callId = typeof data["callId"] === "string" && data["callId"].length > 0 ? data["callId"] : undefined; if (kind === "tool.repeat_suppressed" && callId !== undefined && cap.toolStartMs.has(callId)) return; // the call ran: its tool.finished follows and is its one span
         const started = (callId !== undefined ? cap.toolStartMs.get(callId) : undefined) ?? cap.toolStartMs.get(toolName);
         if (callId !== undefined) cap.toolStartMs.delete(callId);
         const latencyMs =

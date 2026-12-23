@@ -4604,7 +4604,7 @@ export class OmegaRuntime {
       const forgedToolRun = await beginForgedToolRun(this.toolForgeEngine, this.tools, async (kind, data) => { await inputTrace.record(traceEvent(traceId, runId, kind, data)); }, pendingToolTurn?.index ?? 0, pendingToolTurn !== undefined); const adoptedForgedToolNames = forgedToolRun.names;
       // ── /Tool-forge run-level state ─────────────────────────────────────────
 
-      const repeatGuardResults = new Map<string, { readonly epoch: number; readonly callId: string }>(); const turnHintMemory = newTurnHintMemory();
+      const repeatGuardResults = new Map<string, { readonly epoch: number; readonly callId: string; readonly contentDigest?: string; readonly turn?: number }>(); const turnHintMemory = newTurnHintMemory();
       let repeatGuardMutationEpoch = 0;
       let hadToolBearingTurn = false;
       let finalizationPending = false;
@@ -7700,12 +7700,11 @@ export class OmegaRuntime {
             toolAnnotation(toolDefinition, "repeatPolicy") === "reuse-until-mutation" &&
             toolAnnotation(toolDefinition, "readOnly") === true &&
             !isOrUndetermined(toolAnnotation(toolDefinition, "idempotent"), false);
-          const repeatGuardKey = repeatGuardCallKey(call.name, call.arguments);
+          const repeatGuardKey = repeatGuardCallKey(call.name, call.arguments); const looksAgain = repeatGuardEnabled && looksAgainOnRepeat(toolDefinition, call.name); // one of Omega's own tools: runs again, and says "unchanged" only when the result is the same
           const previousRepeatGuardResult = repeatGuardEnabled
             ? repeatGuardResults.get(repeatGuardKey)
             : undefined;
-          if (previousRepeatGuardResult?.epoch === repeatGuardMutationEpoch) {
-            const result: ToolResult = {
+          const repeatGuardReceipt = (priorCallId: string): ToolResult => ({
               id: call.id,
               name: call.name,
               ok: true,
@@ -7715,7 +7714,7 @@ export class OmegaRuntime {
                 tool: call.name,
                 repeated: true,
                 unchangedSincePriorCall: true,
-                priorCallId: previousRepeatGuardResult.callId,
+                priorCallId,
                 guidance:
                   "This read-only inspection already succeeded and no mutating tool has run since. " +
                   "Use the prior receipt and continue to the answer instead of calling it again."
@@ -7723,9 +7722,10 @@ export class OmegaRuntime {
               metadata: {
                 repeatSuppressed: true,
                 repeatPolicy: "reuse-until-mutation",
-                priorCallId: previousRepeatGuardResult.callId,
+                priorCallId,
               }
-            };
+            });
+          if (previousRepeatGuardResult?.epoch === repeatGuardMutationEpoch && !looksAgain) { const result = repeatGuardReceipt(previousRepeatGuardResult.callId);
             await this.trace.record(
               traceEvent(traceId, runId, "tool.repeat_suppressed", {
                 name: call.name,
@@ -9044,10 +9044,10 @@ export class OmegaRuntime {
             }
           }
           if (runCall !== call) result = approvalEditedResult(result, call.arguments, approval); const editedForModel = runCall === call ? undefined : (await this.screenModelBoundToolResult(runCall.arguments, call, traceId, runId)) as JsonObject;
-          if (repeatGuardEnabled && result.ok && runCall === call) {
+          const contentDigest = looksAgain && result.ok && runCall === call ? repeatedContentDigest(result.content) : undefined; const unchangedSinceCallId = contentDigest !== undefined && previousRepeatGuardResult?.epoch === repeatGuardMutationEpoch && previousRepeatGuardResult.contentDigest === contentDigest && (previousRepeatGuardResult.turn === turn || modelStillHasResult(messages, previousRepeatGuardResult.callId)) ? previousRepeatGuardResult.callId : undefined; if (repeatGuardEnabled && result.ok && runCall === call && unchangedSinceCallId === undefined) {
             repeatGuardResults.set(repeatGuardKey, {
               epoch: repeatGuardMutationEpoch,
-              callId: call.id,
+              callId: call.id, ...(contentDigest !== undefined ? { contentDigest, turn } : {}),
             });
           } else if (writeRepeatMemoryKey !== undefined && result.ok && runCall === call) writeRepeatResults.set(writeRepeatMemoryKey, call.id); // the write ran (approved as asked) and succeeded
 
@@ -9095,7 +9095,7 @@ export class OmegaRuntime {
             };
           }
 
-          const tracedError = result.ok ? undefined : toolErrorForTrace(result.error);
+          if (unchangedSinceCallId !== undefined) { const receipt = repeatGuardReceipt(unchangedSinceCallId); result = { ...receipt, metadata: { ...(result.metadata ?? {}), ...receipt.metadata } }; await this.trace.record(traceEvent(traceId, runId, "tool.repeat_suppressed", { name: call.name, callId: call.id, priorCallId: unchangedSinceCallId, mutationEpoch: repeatGuardMutationEpoch })); } const tracedError = result.ok ? undefined : toolErrorForTrace(result.error); // the journal above keeps the whole result, so a resumed run never replays the short answer alone
           await this.trace.record(
             withTraceEventDetail(traceEvent(traceId, runId, "tool.finished", {
               name: result.name,
@@ -14552,3 +14552,6 @@ function toolCallConcurrencySafe(tool: ToolDefinition | undefined, call: ToolCal
 function isConversationSummary(message: Message): boolean {
   return isPinnedSummaryMessage(message) && message.metadata?.omegaSyntheticTurn === "compact-summary";
 }
+
+// After every line the docs cite: what a repeated call of one of Omega's own reading tools does.
+import { looksAgainOnRepeat, modelStillHasResult, repeatedContentDigest } from "./repeat-look-again.js";
