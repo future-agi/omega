@@ -445,10 +445,10 @@ export function redactSecretsInText(text: string, options: SecretTextRedactionOp
 
 /**
  * A secret-like name or flag, then spaces or tabs on the same line, then (looked ahead, not consumed, so
- * a value that is itself a name is scanned again) a value: the command-line form of an assignment.
- */
+ * a value that is itself a name is scanned again) a value: the command-line form of an assignment. The name is a whole
+ * word, looked at once for what makes it secret-like, so a very long word costs no more than its length. */
 const COMMAND_LINE_SECRET = new RegExp(
-  String.raw`(?<![A-Za-z0-9_.-])(-{0,2}[A-Za-z0-9_.-]*(?:secret|passw(?:or)?d|passwd|pwd|api[_-]?key|access[_-]?key|private[_-]?key|auth[_-]?key|credential|tokens?(?![a-z])|_tokens?)[A-Za-z0-9_.-]*)([ \t]+)` +
+  String.raw`(?<![A-Za-z0-9_.-])(?=[A-Za-z0-9_.-]*?(?:secret|passw(?:or)?d|passwd|pwd|api[_-]?key|access[_-]?key|private[_-]?key|auth[_-]?key|credential|tokens?(?![a-z])|_tokens?))([A-Za-z0-9_.-]+)([ \t]+)` +
     String.raw`(?=(["']?)([A-Za-z0-9+/_.~!@#$%^&*-]{8,}={0,2})\3(?![A-Za-z0-9+/_.~!@#$%^&*=-]))`,
   "gi"
 );
@@ -459,12 +459,12 @@ const COMMAND_LINE_SECRET = new RegExp(
  * secret looks like (a high-entropy value with a digit; not a path, a limit or a placeholder).
  */
 function commandLineSecretFindings(text: string): GuardFinding[] {
-  const findings: GuardFinding[] = [];
+  const findings: GuardFinding[] = []; const judged = new Map<string, boolean>(); // a pair that comes again is judged once
   for (const match of regExpMatchAll(text, COMMAND_LINE_SECRET)) {
     const [whole, name, , quote, value] = match;
     if (match.index === undefined || name === undefined || value === undefined) continue;
     const asAssignment = `${regExpReplace(name, /^-+/, "")}=${value}`;
-    if (assignedValueFindings(asAssignment).length === 0) continue;
+    if (!judged.has(asAssignment)) judged.set(asAssignment, assignedValueFindings(asAssignment).length > 0); if (judged.get(asAssignment) !== true) continue;
     const start = match.index + whole.length + (quote ?? "").length;
     findings.push({ detector: "secret.assigned-value", class: "secret", span: { start, end: start + value.length }, redactedPreview: `…(${value.length} chars)` });
   }
