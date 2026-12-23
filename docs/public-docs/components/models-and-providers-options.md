@@ -724,7 +724,7 @@ export async function main(fetchThroughProxy: typeof fetch) {
 
 ### Output length and thinking
 
-- **`maxTokens`** is the `max_tokens` Anthropic requires on every request, 4,096 by default. A request that carries a smaller cap, such as one under a spend budget, sends that instead.
+- **`maxTokens`** is the `max_tokens` Anthropic requires on every request: 4,096 by default, or 32,000 for a model that thinks by default (Claude 5 and later). A request that carries a smaller cap, such as one under a spend budget, sends that instead.
 - **`thinkingBudget`** turns on extended thinking with a token budget: `thinking: { type: "enabled", budget_tokens }`. It takes effect from 1,024 tokens. `max_tokens` is raised to at least the budget plus 8,192, so the answer has room.
 - **`thinkingEffort`** turns on adaptive thinking at an effort level: `thinking: { type: "adaptive" }` and `output_config: { effort }`. It wins over `thinkingBudget`. `max_tokens` is raised to at least 32,000, or to `OMEGA_ANTHROPIC_ADAPTIVE_MAX_TOKENS` when that variable is set.
 - **`nativeStructuredOutput`** sends an agent's output schema as `output_config.format` (`json_schema`), beside the thinking `effort`. Omitted, it is on for Claude 4.5 and later at `https://api.anthropic.com` with an API key; off for Claude 3, the 4.0 models, Opus 4.1, bearer-token mode (`authMode: "oauth"`) or another base URL. Omitted, a 400 naming the format is retried once without it, and the provider stops sending it; with `true`, the 400 is the call's error. A schema with an open object, `oneOf`, `not` or a recursive `$ref` is not sent in any mode ([Native structured output](structured-output.md#native-structured-output)).
