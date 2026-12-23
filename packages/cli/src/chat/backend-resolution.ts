@@ -33,6 +33,7 @@ import {
 } from "./vertex-backend.js";
 import { resolveVertexServiceAccount } from "../connect/vertex-service-account.js";
 import type { ChatConfig } from "./config.js";
+import { userModelForBackend } from "./config-model-choice.js";
 import { defaultModelNotice } from "./default-model-notice.js"; import { resolveDefaultConnectBackend } from "./previous-default-model.js";
 import type { ChatCommandIo } from "./types.js";
 import { hasFlag, valueAfter } from "./utils.js";
@@ -469,8 +470,11 @@ export async function resolveChatBackend(
       env: io.env ?? process.env,
       cwd: io.workspace ?? process.cwd(),
       totalTimeoutMs: clientModelTotalTimeoutMs(undefined, io.env ?? process.env),
-      ...(requestedModel !== undefined ? { model: requestedModel } : {})
+      ...(requestedModel !== undefined ? { model: requestedModel } : {}),
+      // The settings' model comes as `--model` too. Nobody typed that one, so model rules replace it and never stop the start.
+      ...(requestedModel !== undefined && [options?.config?.model, options?.config && userModelForBackend(options.config, backend)].includes(requestedModel) ? { savedModel: true } : {})
     });
+    if (resolution.ok && resolution.notice !== undefined) (options?.onNotice ?? writeStderrNotice)(resolution.notice);
     return resolution.ok
       ? { ok: true, provider: resolution.provider, model: resolution.model }
       : { ok: false, message: resolution.reason };

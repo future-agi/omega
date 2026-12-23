@@ -1,4 +1,4 @@
-import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, readFileSync, writeFileSync } from "node:fs";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -553,7 +553,7 @@ describe("a model nobody typed", () => {
     });
   });
 
-  it("is refused when Claude Code would choose it: under a policy the model is named, so that it can be checked", async () => {
+  it("is a permitted one for Claude Code: under a policy the model is named, so that it can be checked", async () => {
     const claude = write(
       "claude",
       `#!${process.execPath}\nrequire("node:fs").writeFileSync(${JSON.stringify(path.join(root, "started"))}, JSON.stringify(process.argv.slice(2)));\nconsole.log(JSON.stringify({ type: "result", subtype: "success", is_error: false, result: "ok" }));\n`,
@@ -566,11 +566,12 @@ describe("a model nobody typed", () => {
         { env, cwd: root },
       );
     policy({ models: { denylist: ["anthropic/claude-opus-*"] } });
-    await expect(run([])).rejects.toThrow(
-      /^Model "claude-opus-[^"]+" is blocked by managed policy/u,
-    );
+    await expect(run([])).resolves.toBe(0);
+    const started = JSON.parse(readFileSync(path.join(root, "started"), "utf8")) as string[];
+    expect(started[started.indexOf("--model") + 1]).toMatch(/^claude-(?!opus)/u);
     await expect(run(["--model", "opus"])).rejects.toThrow(ModelPolicyRefusedError); // Claude Code's own short name for it
     policy({ models: { denylist: ["claude-code:*"] } });
+    await expect(run([])).rejects.toThrow(/^Model "claude-opus-[^"]+" is blocked by managed policy/u);
     await expect(run(["--model", "claude-haiku-4-5"])).rejects.toThrow(denied("claude-haiku-4-5"));
   });
 

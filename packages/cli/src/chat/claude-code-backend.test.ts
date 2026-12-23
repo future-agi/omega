@@ -744,25 +744,74 @@ describe("createClaudeCodeChatProvider & resolveClaudeCodeChatBackend", () => {
     setManagedSettingsSystemPathForTests(managedFile);
     try {
       for (const model of ["sonnet", "anthropic/sonnet", "claude-code/sonnet"])
-        for (const rules of [{ denylist: ["openai/*"] }, { allowlist: ["claude-code/*", "anthropic/*"] }])
-          expect((await start(rules, model)).started, `${model} ${JSON.stringify(rules)}`).toBe(full);
+        expect((await start({ denylist: ["claude-opus-4-1"] }, model)).started, model).toBe(full);
       // The name the person chose stays the one the session goes by, so a rule for it holds when it is asked again.
-      expect(await start({ allowlist: ["sonnet"] }, "sonnet")).toEqual({ started: full, keepsModel: "1", named: "sonnet", ended: "ok" });
+      expect(await start({ denylist: ["claude-opus-4-1"] }, "sonnet")).toEqual({ started: full, keepsModel: "1", named: "sonnet", ended: "ok" });
+      expect((await start({ allowlist: ["claude-*"] }, "sonnet")).started).toBe(full);
       for (const model of ["sonnet", "anthropic/sonnet", "best"])
         expect(await start(undefined, model)).toEqual({ started: model, keepsModel: undefined, named: model, ended: "ok" });
       for (const model of [full, `anthropic/${full}`, "claude-unknown-9"])
-        expect((await start({ denylist: ["openai/*"] }, model)).started).toBe(model);
+        expect((await start({ denylist: ["claude-opus-4-1"] }, model)).started).toBe(model);
+      // Rules that hold whichever model Claude Code has for the name leave it as it was typed, as in 1.9.0.
+      for (const rules of [{ defaultModel: "sonnet" }, { denylist: ["openai/*"] }, { allowlist: ["sonnet"] }])
+        expect(await start(rules, "sonnet"), JSON.stringify(rules)).toEqual({ started: "sonnet", keepsModel: undefined, named: "sonnet", ended: "ok" });
       expect((await start({ denylist: [full] }, "anthropic/sonnet")).refused).toContain("models.denylist");
       expect((await start({ denylist: ["claude-opus-*"] }, "best")).refused).toContain("Claude Code picks the model itself");
 
       const lacks = (model: string) => `There's an issue with the selected model (${model}).`;
-      const told = (await start({ denylist: ["openai/*"] }, "sonnet", lacks(full))).ended;
+      const told = (await start({ denylist: ["claude-opus-4-1"] }, "sonnet", lacks(full))).ended;
       expect(told).toContain(lacks(full));
       // At the start, because a chat shows only the first 240 characters of an error.
       expect(told?.slice(0, 200)).toContain(`start Claude Code on "${full}" for "sonnet"`);
       expect(told?.slice(0, 200)).toContain("update Claude Code or name another permitted model.");
-      expect((await start({ denylist: ["openai/*"] }, "sonnet", "Overloaded")).ended).not.toContain("Omega start");
+      expect((await start({ denylist: ["claude-opus-4-1"] }, "sonnet", "Overloaded")).ended).not.toContain("Omega start");
       expect((await start(undefined, "sonnet", lacks(full))).ended).not.toContain("Omega start");
+    } finally {
+      setManagedSettingsSystemPathForTests(undefined);
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("starts a chat for which nobody typed a model on one the managed model rules permit, and names it", async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "omega-claude-managed-"));
+    const managedFile = path.join(dir, "managed-settings.json");
+    const full = (name: string) => canonicalizeModelAlias("anthropic", name);
+    const start = async (models: object | undefined, saved?: string) => {
+      writeFileSync(managedFile, JSON.stringify(models === undefined ? {} : { models }), "utf8");
+      const resolved = await resolveClaudeCodeChatBackend({
+        ...(saved === undefined ? {} : { model: saved, savedModel: true }),
+        env: {} as NodeJS.ProcessEnv,
+        locateClaudeCode: () => ({ ok: true, path: "/usr/local/bin/claude" }),
+      });
+      return resolved.ok ? { model: resolved.model, notice: resolved.notice } : resolved.reason;
+    };
+    setManagedSettingsSystemPathForTests(managedFile);
+    try {
+      // A rule for another model, as in 1.9.0: the same model as without rules, and nothing to say.
+      for (const rule of ["claude-opus-4-1", "claude-sonnet-*", "openai/*"])
+        expect(await start({ denylist: [rule] }), rule).toEqual({ model: CLAUDE_CODE_DEFAULT_MODEL, notice: undefined });
+      // A rule for that model itself, or a list without it: another one that is permitted.
+      const others: readonly (readonly [object, string, string])[] = [
+        [{ denylist: ["*opus*"] }, full("sonnet"), full("sonnet")],
+        [{ allowlist: ["sonnet"] }, "sonnet", "sonnet"],
+        [{ allowlist: ["claude-opus-4-6"] }, "claude-opus-4-6", "claude-opus-4-6"],
+      ];
+      for (const [models, model, started] of others)
+        expect(await start(models), JSON.stringify(models)).toEqual({
+          model,
+          notice: expect.stringContaining(`Claude Code starts on ${started}, which your organization's model rules permit ("${CLAUDE_CODE_DEFAULT_MODEL}" is not permitted)`),
+        });
+      // A saved name whose model Claude Code picks itself.
+      expect(await start(undefined, "best")).toEqual({ model: "best", notice: undefined });
+      expect(await start({ denylist: ["openai/*"] }, "best")).toEqual({ model: "best", notice: undefined });
+      expect(await start({ denylist: ["claude-opus-4-1"] }, "best")).toEqual({
+        model: CLAUDE_CODE_DEFAULT_MODEL,
+        notice: expect.stringContaining(`Claude Code starts on ${CLAUDE_CODE_DEFAULT_MODEL}`),
+      });
+      // A saved model that the rules refuse by its name stays refused, and so does a start with nothing permitted.
+      expect(await start({ denylist: [full("sonnet")] }, "sonnet")).toContain("models.denylist");
+      expect(await start({ denylist: ["claude-*"] })).toContain("models.denylist");
+      expect(await start({ allowlist: ["openai/*"] })).toContain("not permitted by managed policy");
     } finally {
       setManagedSettingsSystemPathForTests(undefined);
       rmSync(dir, { recursive: true, force: true });

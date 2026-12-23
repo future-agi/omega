@@ -7,22 +7,68 @@ import {
 } from "./claude-code-checked-model.js";
 import { oneShotFailureDetail } from "./one-shot-turn-failure.js";
 
-const rules = { models: { denylist: ["openai/*"] } };
 const full = canonicalizeModelAlias("anthropic", "sonnet");
+const start = (models: object | undefined, typed: string, env: NodeJS.ProcessEnv = {}) => {
+  const checked = checkedClaudeCodeModel(models === undefined ? {} : { models }, typed, env);
+  return checked.ok ? checked.model : checked.reason;
+};
+/** Rules that hold only for the model that was checked, and rules that hold for whichever one Claude Code runs. */
+const exact = [
+  { denylist: ["claude-opus-4-1"] },
+  { denylist: ["*-9-9"] },
+  { allowlist: ["claude-*"] },
+  { allowlist: ["*sonnet-*", "claude-code/sonnet-*"] },
+];
+const loose = [
+  undefined,
+  {},
+  { defaultModel: "sonnet" },
+  { denylist: [] },
+  { denylist: ["openai/*"] },
+  { allowlist: ["sonnet"] },
+  { allowlist: ["anthropic/*"] },
+  { allowlist: ["claude-code/*"] },
+  { allowlist: ["*"] },
+];
 
 describe("the model and environment Claude Code is started with under managed model rules", () => {
-  it("is the full name of a short one, with the context size it was typed with", () => {
-    for (const typed of ["sonnet", "Sonnet", "anthropic/sonnet", "claude-code/sonnet"]) {
-      expect(checkedClaudeCodeModel(rules, typed)).toBe(full);
-      expect(checkedClaudeCodeModel(rules, `${typed}[1m]`)).toBe(`${full}[1m]`);
-    }
+  it("is the full name of a short one where a rule needs the model that was checked, with the context size typed", () => {
+    for (const models of exact)
+      for (const typed of ["sonnet", "Sonnet", "anthropic/sonnet", "claude-code/sonnet"]) {
+        expect(start(models, typed), `${typed} ${JSON.stringify(models)}`).toBe(full);
+        expect(start(models, `${typed}[1m]`)).toBe(`${full}[1m]`);
+      }
   });
 
-  it("is any other name as it was typed, and every name without model rules", () => {
+  it("is the name as it was typed where the rules permit any model Claude Code has for it, as in 1.9.0", () => {
+    const env = { ANTHROPIC_DEFAULT_SONNET_MODEL: "corp-sonnet" };
+    for (const models of loose)
+      for (const typed of ["sonnet", "Sonnet", "anthropic/sonnet", "sonnet[1m]"])
+        expect(start(models, typed, env), `${typed} ${JSON.stringify(models)}`).toBe(typed);
     for (const typed of [full, `${full}[1m]`, "claude-opus-4-1", "best", "acme/sonnet"])
-      expect(checkedClaudeCodeModel(rules, typed)).toBe(typed);
-    for (const typed of ["sonnet", "anthropic/sonnet", "sonnet[1m]"])
-      expect(checkedClaudeCodeModel({}, typed)).toBe(typed);
+      expect(start(exact[0], typed, env)).toBe(typed);
+  });
+
+  it("is the model Claude Code's own variable sets for the short name, when the rules permit that one too", () => {
+    const env = {
+      ANTHROPIC_DEFAULT_SONNET_MODEL: "corp-sonnet",
+      ANTHROPIC_DEFAULT_OPUS_MODEL: "claude-opus-4-1",
+    };
+    expect(start({ denylist: ["claude-opus-4-1"] }, "sonnet", env)).toBe("corp-sonnet");
+    expect(start({ denylist: ["claude-opus-4-1"] }, "sonnet[1m]", env)).toBe("corp-sonnet[1m]");
+    expect(start({ denylist: ["claude-opus-4-1"] }, "haiku", env)).toBe(
+      canonicalizeModelAlias("anthropic", "haiku"),
+    );
+    const refused = start({ denylist: ["claude-opus-4-1"] }, "opus", env);
+    expect(refused).toMatch(
+      /^ANTHROPIC_DEFAULT_OPUS_MODEL sets Claude Code's model for "opus" to "claude-opus-4-1", which your organization's model rules don't permit: /u,
+    );
+    expect(start({ allowlist: ["claude-*"] }, "sonnet", env)).toContain(
+      "ANTHROPIC_DEFAULT_SONNET_MODEL sets Claude Code's model",
+    );
+    expect(
+      start({ denylist: ["claude-*-1"] }, "sonnet", { ANTHROPIC_DEFAULT_SONNET_MODEL: "--x" }),
+    ).toContain("which is no model name");
   });
 
   it("is named in an error about that model, before what Claude Code and the server say", () => {
@@ -40,12 +86,29 @@ describe("the model and environment Claude Code is started with under managed mo
       expect(checkedClaudeCodeModelError(typed, full, error)).toBe(error);
   });
 
-  it("keeps Claude Code on that model only while there are model rules", () => {
+  it("keeps Claude Code on that model only where a rule needs it", () => {
     const env = { PATH: "/bin", CLAUDE_CODE_DISABLE_LEGACY_MODEL_REMAP: "0" };
-    expect(checkedClaudeCodeEnv({}, env)).toBe(env);
-    expect(checkedClaudeCodeEnv(rules, env)).toEqual({
-      PATH: "/bin",
-      CLAUDE_CODE_DISABLE_LEGACY_MODEL_REMAP: "1",
-    });
+    const kept = { PATH: "/bin", CLAUDE_CODE_DISABLE_LEGACY_MODEL_REMAP: "1" };
+    for (const models of [
+      { denylist: ["claude-opus-5-6"] },
+      { allowlist: ["claude-opus-4-1"] },
+      { allowlist: ["claude-opus-4-*"] },
+    ])
+      expect(
+        checkedClaudeCodeEnv({ models }, "claude-opus-4-1", env),
+        JSON.stringify(models),
+      ).toEqual(kept);
+    for (const models of [
+      { denylist: ["openai/*"] },
+      { allowlist: ["claude-*"] },
+      { allowlist: ["*"] },
+    ])
+      expect(checkedClaudeCodeEnv({ models }, "claude-opus-4-1", env), JSON.stringify(models)).toBe(
+        env,
+      );
+    expect(checkedClaudeCodeEnv({}, "claude-opus-4-1", env)).toBe(env);
+    expect(
+      checkedClaudeCodeEnv({ models: { denylist: ["claude-opus-5-6"] } }, undefined, env),
+    ).toBe(env);
   });
 });

@@ -249,7 +249,7 @@ describe("which models a rule of the admin's model policy is about", () => {
     const models = { denylist: ["claude-sonnet-5-6"] };
     expect(checkManagedModelPolicy({ models }, "best", "claude-code")).toEqual({
       allowed: false,
-      reason: expect.stringMatching(/Claude Code picks the model itself.*Name a permitted model by its full name/u),
+      reason: expect.stringMatching(/Claude Code picks the model itself.*such as "claude-/u),
     });
   });
 });

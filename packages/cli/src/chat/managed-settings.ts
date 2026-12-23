@@ -1175,8 +1175,26 @@ export function claudeCodeBareName(modelId: string): string {
 }
 /** Names Claude Code has for a model it picks itself, by its version and the account: nobody can check that model first. */
 const CLAUDE_CODE_PICKS = ["best", "default", "opusplan"];
+/** Whether `name` is such a name, however it is typed: `Best`, `claude-code/best`, `best[1m]`. */
+export function claudeCodePicks(name: string): boolean {
+  return CLAUDE_CODE_PICKS.includes(claudeCodeBareName(name).toLowerCase());
+}
+/**
+ * The models Claude Code can be started on under these rules, the one Omega starts it on by default first: Omega's own
+ * names for Anthropic's models, by the full ID and else by the short name, and the full IDs on the allowlist.
+ */
+export function permittedClaudeCodeModels(settings: ManagedSettings): readonly string[] {
+  const listed = (settings.models?.allowlist ?? []).filter((rule) => /^claude-[\w.-]+$/iu.test(rule));
+  const own = modelAliasNames("anthropic").flatMap((name) => [canonicalizeModelAlias("anthropic", name), name]);
+  const standard = chatProviderCatalogEntryForBackend("claude-code")?.defaultModel;
+  return [...(standard === undefined ? [] : [standard]), ...own, ...listed].filter((name) => checkManagedModelPolicy(settings, name, "claude-code").allowed);
+}
+/** Whether an allowlist rule permits a short name of Anthropic's (`sonnet`) by that name or for all their models, and not by its full ID. */
+export function permitsShortClaudeName(allowlist: readonly string[], name: string): boolean {
+  return allowlist.some((rule) => ruleNamesModel(rule, name, "anthropic", true) || (withoutProviderName(rule, "claude-code") !== rule && ruleNamesModel(rule, name, "claude-code", true)));
+}
 /** Whether a denylist rule can be about one of Anthropic's models: it names them, or no vendor and family at all (`*-5-5`). */
-function canDenyClaude(rule: string): boolean {
+export function canDenyClaude(rule: string): boolean {
   return /claude|anthropic|opus|sonnet|haiku|fable|^[*\d.\s-]+$/iu.test(rule) || modelAliasNames("anthropic").some((name) => ruleNamesModel(rule, canonicalizeModelAlias("anthropic", name), "anthropic", false));
 }
 /** A rule that names the provider by another of its names (`gemini:*` on google), under the name asked about. */
@@ -1246,7 +1264,7 @@ export function checkManagedModelPolicy(
       modelNames(id, provider).some(([name, by]) => (by === provider || !permits) && ruleNamesModel(rule, name, by, permits)),
     );
   // Claude Code runs Anthropic's models, by their IDs or by a short name, which Omega starts it on by its full name
-  // while model rules hold (`checkedClaudeCodeModel`).
+  // where a rule needs it (`checkedClaudeCodeModel`).
   const claudeCode = providerId !== undefined && sameProvider(providerId, "claude-code");
   const id = claudeCode ? canonicalizeModelAlias("anthropic", withoutProviderName(modelId, providerId)) : modelId;
   const vendor = claudeCode ? "anthropic" : providerId;
@@ -1261,7 +1279,7 @@ export function checkManagedModelPolicy(
     const rule = denylist.find((each) => covers([each], name, false));
     if (rule !== undefined) return { allowed: false, reason: `${deniedModelReason(name[0])}${wholeVendorNote(rule, ...name)}` };
   }
-  if (claudeCode && CLAUDE_CODE_PICKS.includes(bare.toLowerCase()) && denylist.some(canDenyClaude)) return { allowed: false, reason: claudeCodePicksReason(modelId) };
+  if (claudeCode && claudeCodePicks(bare) && denylist.some(canDenyClaude)) return { allowed: false, reason: claudeCodePicksReason(modelId, permittedClaudeCodeModels(settings)[0]) };
   // A rule for the name as it was typed (`claude-code/*` for `claude-code/sonnet`) permits it, as in 1.9.0, and a rule
   // for Claude Code the model Omega starts it with when none is named.
   const standard = claudeCode && modelId === chatProviderCatalogEntryForBackend("claude-code")?.defaultModel;
@@ -1334,8 +1352,8 @@ function modelNames(modelId: string, providerId: string | undefined): readonly N
   return [[modelId, providerId], [googles, providerId], [googles, "google"]];
 }
 const deniedModelReason = (model: string): string => `Model "${model}" is blocked by managed policy (models.denylist).`;
-const claudeCodePicksReason = (model: string): string =>
-  `With "${model}" Claude Code picks the model itself, so managed policy (models.denylist) can't check it. Name a permitted model by its full name instead.`;
+const claudeCodePicksReason = (model: string, permitted: string | undefined): string =>
+  `With "${model}" Claude Code picks the model itself, so managed policy (models.denylist) can't check it.${permitted === undefined ? "" : ` Name a permitted model instead, such as "${permitted}".`}`;
 const modelNotPermittedReason = (model: string, allowlist: readonly string[]): string =>
   `Model "${model}" is not permitted by managed policy (allowed models: ${allowlist.join(", ")}).`;
 

@@ -22,7 +22,13 @@ import {
 } from "@omega/code-worker-adapter";
 import { ownField, regExpTest } from "../own-fields.js";
 import { declareRouteBilling } from "../providers/resolve-selection.js";
-import { checkedClaudeCodeEnv, checkedClaudeCodeModel, checkedClaudeCodeModelError } from "./claude-code-checked-model.js";
+import {
+  checkedClaudeCodeEnv,
+  checkedClaudeCodeModel,
+  checkedClaudeCodeModelError,
+  startedModelNotice,
+  untypedClaudeCodeModel,
+} from "./claude-code-checked-model.js";
 import {
   checkManagedLoginPolicy,
   checkManagedModelPolicy,
@@ -1219,11 +1225,15 @@ export type ClaudeCodeChatBackendResolution =
       readonly provider: ModelProvider;
       readonly model: string;
       readonly binaryPath: string;
+      /** The line to show when managed model rules made Omega choose the model. */
+      readonly notice?: string;
     }
   | { readonly ok: false; readonly reason: string };
 
 export interface ResolveClaudeCodeChatBackendOptions extends ClaudeCodePermissionOptions {
   readonly model?: string;
+  /** `model` comes from a settings file and nobody typed it for this start. */
+  readonly savedModel?: boolean;
   readonly env: NodeJS.ProcessEnv;
   readonly cwd?: string;
   readonly explicitPath?: string;
@@ -1263,11 +1273,12 @@ export async function resolveClaudeCodeChatBackend(
     return { ok: false, reason: permissionProblem };
   }
 
-  const model = options.model?.trim() || CLAUDE_CODE_DEFAULT_MODEL;
-  if (!isValidClaudeModel(model)) {
+  const asked = options.model?.trim() || undefined;
+  const wanted = asked ?? CLAUDE_CODE_DEFAULT_MODEL;
+  if (!isValidClaudeModel(wanted)) {
     return {
       ok: false,
-      reason: `Invalid Claude Code model "${model.slice(0, 64)}": model names must start with an alphanumeric character and contain no whitespace or leading dashes.`,
+      reason: `Invalid Claude Code model "${wanted.slice(0, 64)}": model names must start with an alphanumeric character and contain no whitespace or leading dashes.`,
     };
   }
   const loadedManaged = loadManagedSettings(env);
@@ -1286,16 +1297,24 @@ export async function resolveClaudeCodeChatBackend(
   if (!managedLogin.allowed) {
     return { ok: false, reason: `Blocked by managed settings: ${managedLogin.reason}` };
   }
+  const { model, instead }: ReturnType<typeof untypedClaudeCodeModel> =
+    asked !== undefined && options.savedModel !== true
+      ? { model: asked }
+      : untypedClaudeCodeModel(loadedManaged.settings, CLAUDE_CODE_DEFAULT_MODEL, asked);
   const managedModel = checkManagedModelPolicy(loadedManaged.settings, model, CLAUDE_CODE_BACKEND);
   if (!managedModel.allowed) {
     return { ok: false, reason: `Blocked by managed settings: ${managedModel.reason}` };
   }
+  const checked = checkedClaudeCodeModel(loadedManaged.settings, model, env);
+  if (!checked.ok) {
+    return { ok: false, reason: `Blocked by managed settings: ${checked.reason}` };
+  }
   const provider = createClaudeCodeChatProvider({
     claudePath: found.path,
     model,
-    startModel: checkedClaudeCodeModel(loadedManaged.settings, model),
+    startModel: checked.model,
     cwd: options.cwd ?? process.cwd(),
-    env: checkedClaudeCodeEnv(loadedManaged.settings, env),
+    env: checkedClaudeCodeEnv(loadedManaged.settings, checked.model, env),
     permissionMode: rawPermission,
     ...(options.allowAcceptEdits !== undefined
       ? { allowAcceptEdits: options.allowAcceptEdits }
@@ -1307,7 +1326,7 @@ export async function resolveClaudeCodeChatBackend(
     ...(options.spawnImpl !== undefined ? { spawnImpl: options.spawnImpl } : {}),
   });
 
-  return { ok: true, provider, model, binaryPath: found.path };
+  return { ok: true, provider, model, binaryPath: found.path, ...(instead !== undefined ? { notice: startedModelNotice(checked.model, instead) } : {}) };
 }
 
 /** Synchronous binary-only check (no subprocess) for cheap startup hints. */
