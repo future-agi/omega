@@ -315,7 +315,7 @@ embedding term is added, never substituted (`packages/memory/src/stores/memory.t
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:12456-12482`.
+`packages/memory/src/stores/memory.ts:12484-12510`.
 
 </details>
 
@@ -426,7 +426,7 @@ dashboards on it, that is the number you are looking at.
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:3539-3547`.
+`packages/memory/src/stores/memory.ts:3567-3575`.
 
 </details>
 
@@ -908,7 +908,7 @@ plainly at [§8.6](08-ingestion-connectors.md#what-is-not-there--the-honest-list
 The scorer's signature is positional and closed:
 
 ```text
-export function searchMemoryRecords(     // packages/memory/src/stores/memory.ts:11797-11804
+export function searchMemoryRecords(     // packages/memory/src/stores/memory.ts:11825-11832
   records: MemoryRecord[],
   query: MemoryQuery,
   embedding?: MemoryEmbeddingSearchOptions,
@@ -940,7 +940,7 @@ A fifth leg means, at minimum:
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:11631-11640`, `packages/memory/src/stores/memory.ts:11896-11916`, `packages/memory/src/stores/memory.ts:12618`, `packages/memory/src/stores/memory.ts:306-389`, `packages/memory/src/stores/memory.ts:3430`, `packages/memory/src/stores/memory.ts:4165`.
+`packages/memory/src/stores/memory.ts:11659-11668`, `packages/memory/src/stores/memory.ts:11924-11944`, `packages/memory/src/stores/memory.ts:12646`, `packages/memory/src/stores/memory.ts:306-389`, `packages/memory/src/stores/memory.ts:3458`, `packages/memory/src/stores/memory.ts:4193`.
 
 </details>
 
@@ -953,7 +953,7 @@ when comparing a bundle store's recall with an embedding-enabled store.
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:5001`, `packages/memory/src/stores/memory.ts:5043-5047`.
+`packages/memory/src/stores/memory.ts:5029`, `packages/memory/src/stores/memory.ts:5071-5075`.
 
 </details>
 
@@ -1014,7 +1014,7 @@ Three properties of this workaround, stated so you can judge it:
 
   <details><summary>Source</summary>
 
-  `packages/memory/src/types.ts:1145`, `packages/memory/src/stores/memory.ts:11534`.
+  `packages/memory/src/types.ts:1145`, `packages/memory/src/stores/memory.ts:11562`.
 
   </details>
 
@@ -1052,7 +1052,7 @@ export interface MemoryStore {                                    // packages/me
   delete(id: string, opts?): Promise<boolean>;                    // :282
 }
 
-export interface MemoryConnector extends MemoryStore { … }        // packages/memory/src/stores/memory.ts:2981-3026
+export interface MemoryConnector extends MemoryStore { … }        // packages/memory/src/stores/memory.ts:3009-3054
 ```
 
 `MemoryConnector` adds fourteen more methods — blocks, links, the operation log,
@@ -1067,7 +1067,7 @@ file".
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:2981-3026`, `packages/memory/src/ingest/pipeline.ts:71-80`.
+`packages/memory/src/stores/memory.ts:3009-3054`, `packages/memory/src/ingest/pipeline.ts:71-80`.
 
 </details>
 
@@ -1078,7 +1078,7 @@ present and **reports when it is not**.
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:3045-3048`, `packages/memory/src/memory-deletion.ts:171-177`.
+`packages/memory/src/stores/memory.ts:3073-3076`, `packages/memory/src/memory-deletion.ts:171-177`.
 
 </details>
 
@@ -1165,7 +1165,7 @@ current backend conformance.
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:3430`.
+`packages/memory/src/stores/memory.ts:3458`.
 
 </details>
 
@@ -1252,7 +1252,7 @@ law, and a reader who goes looking for it will not find it on the barrel.
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:12730`, `packages/memory/src/stores/memory.ts:11534`, `packages/memory/src/memory-vector-capability.ts:120`, `packages/memory/src/memory-vector-capability.ts:224`.
+`packages/memory/src/stores/memory.ts:12758`, `packages/memory/src/stores/memory.ts:11562`, `packages/memory/src/memory-vector-capability.ts:120`, `packages/memory/src/memory-vector-capability.ts:224`.
 
 </details>
 

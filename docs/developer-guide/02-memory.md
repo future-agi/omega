@@ -167,7 +167,7 @@ gets a fresh `session_…` id, so every such run starts with empty session memor
 Recall's query (`packages/core/src/contexts.ts:243-255`); the two automatic writes
 (`packages/core/src/runtime.ts:9723-9736`, `packages/core/src/runtime.ts:9757-9772`) and the
 `enabled` gate on them (`packages/core/src/runtime.ts:9698`); the session match on recall
-(`packages/memory/src/stores/memory.ts:13208-13218`); the fresh session id
+(`packages/memory/src/stores/memory.ts:13236-13246`); the fresh session id
 (`packages/core/src/runtime.ts:2754`).
 
 </details>
@@ -198,7 +198,7 @@ Recall's query (`packages/core/src/contexts.ts:243-255`); the two automatic writ
 <details><summary>Source</summary>
 
 `enabled` gates recall (`packages/core/src/contexts.ts:184`) and the automatic writes
-(`packages/core/src/runtime.ts:9695`). Recall's `kinds` filter (`packages/memory/src/stores/memory.ts:12970-12972`);
+(`packages/core/src/runtime.ts:9695`). Recall's `kinds` filter (`packages/memory/src/stores/memory.ts:12998-13000`);
 `namespace` on shared blocks (`packages/core/src/contexts.ts:714`) and the block binding rules
 (`packages/core/src/contexts.ts:716-723`); the `topK` default (`packages/core/src/contexts.ts:206`).
 
@@ -246,8 +246,8 @@ recalls `user` scope for alice sees it. Give it an `agentId` and only that agent
 
 <details><summary>Source</summary>
 
-- `packages/memory/src/stores/memory.ts:13189-13190`
-- `packages/memory/src/stores/memory.ts:13162-13170`
+- `packages/memory/src/stores/memory.ts:13217-13218`
+- `packages/memory/src/stores/memory.ts:13190-13198`
 
 </details>
 
@@ -290,7 +290,7 @@ agents' memories apart, give them different ids.
 
 <details><summary>Source</summary>
 
-- `packages/memory/src/stores/memory.ts:13162-13170`
+- `packages/memory/src/stores/memory.ts:13190-13198`
 - `packages/core/src/contexts.ts:714`
 
 </details>
@@ -307,7 +307,7 @@ store for several tenants.
 
 <details><summary>Source</summary>
 
-- `packages/memory/src/stores/memory.ts:13176-13228`
+- `packages/memory/src/stores/memory.ts:13204-13256`
 
 </details>
 

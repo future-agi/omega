@@ -289,7 +289,7 @@ file: buy milk
 
 <details><summary>Source</summary>
 
-`createSandbox` (`packages/core/src/sandbox.ts:6347-6377`); `NoopSandbox` (`packages/core/src/sandbox.ts:505-537`); the `mode` values (`packages/core/src/types.ts:1350-1357`); the `agent()` default (`packages/core/src/framework.ts:7668`).
+`createSandbox` (`packages/core/src/sandbox.ts:6349-6379`); `NoopSandbox` (`packages/core/src/sandbox.ts:505-537`); the `mode` values (`packages/core/src/types.ts:1350-1357`); the `agent()` default (`packages/core/src/framework.ts:7668`).
 
 </details>
 
@@ -536,7 +536,7 @@ The container runtime must share `root` with its VM, or the first command throws
 
 <details><summary>Source</summary>
 
-The container flags (`packages/core/src/sandbox.ts:2102-2147`); the network and environment projection (`packages/core/src/sandbox.ts:6787-6816`); the command checks in `run` (`packages/core/src/sandbox.ts:2052-2069`), with the shell-line guard for the denylist (`packages/core/src/sandbox.ts:6435-6546`); the file operations (`packages/core/src/sandbox.ts:2476-2499`, `packages/core/src/sandbox.ts:2736-2742`).
+The container flags (`packages/core/src/sandbox.ts:2102-2147`); the network and environment projection (`packages/core/src/sandbox.ts:6793-6822`); the command checks in `run` (`packages/core/src/sandbox.ts:2052-2069`), with the shell-line guard for the denylist (`packages/core/src/sandbox.ts:6437-6552`); the file operations (`packages/core/src/sandbox.ts:2476-2499`, `packages/core/src/sandbox.ts:2736-2742`).
 
 </details>
 
@@ -706,7 +706,7 @@ A refusal is thrown inside the tool body, so the call returns `ok: false` with t
 
 <details><summary>Source</summary>
 
-The messages are thrown in `packages/core/src/sandbox.ts:1646-1687`, `packages/core/src/sandbox.ts:1703-1727`, `packages/core/src/sandbox.ts:1754-1768`, `packages/core/src/sandbox.ts:6896-6941`, `packages/core/src/sandbox.ts:6528-6542` and `packages/core/src/sandbox-shell-confinement.ts:823-830`. A `git` subcommand that writes a protected `.git` is refused at `packages/core/src/shell-line-git.ts:61-72`, by the list in `packages/core/src/shell-line-git-writes.ts:77-111`; the repository it targets is decided in `packages/core/src/shell-line-git-writes.ts:113-182`.
+The messages are thrown in `packages/core/src/sandbox.ts:1646-1687`, `packages/core/src/sandbox.ts:1703-1727`, `packages/core/src/sandbox.ts:1754-1768`, `packages/core/src/sandbox.ts:6902-6947`, `packages/core/src/sandbox.ts:6534-6548` and `packages/core/src/sandbox-shell-confinement.ts:823-830`. A `git` subcommand that writes a protected `.git` is refused at `packages/core/src/shell-line-git.ts:61-72`, by the list in `packages/core/src/shell-line-git-writes.ts:77-111`; the repository it targets is decided in `packages/core/src/shell-line-git-writes.ts:113-182`.
 
 </details>
 

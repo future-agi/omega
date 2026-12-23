@@ -38,7 +38,7 @@ The table records locations measured on 2026-07-29 in the earlier `packages/core
 
 <details><summary>Source</summary>
 
-Current locations: `memoryAdmissionVerdict` at `packages/memory/src/stores/memory.ts:12678`, `matchesScopedIdentity` at `packages/memory/src/stores/memory.ts:12946`.
+Current locations: `memoryAdmissionVerdict` at `packages/memory/src/stores/memory.ts:12706`, `matchesScopedIdentity` at `packages/memory/src/stores/memory.ts:12974`.
 
 </details>
 
@@ -109,7 +109,7 @@ notice.
 - Four questions, `verifyAgainstFile`: `docs/memory/scripts/check-citations.mjs:208-238`, `docs/memory/scripts/check-citations.mjs:272-276`.
 - Fenced-quote teaching example, `MemoryScope`: `packages/memory/src/types.ts:231`.
 - Literal-string window, `ANCHOR_WINDOW`: `docs/memory/scripts/check-citations.mjs:50-51`.
-- The recall gate, `matchesScopedIdentity`: `packages/memory/src/stores/memory.ts:13171-13223`.
+- The recall gate, `matchesScopedIdentity`: `packages/memory/src/stores/memory.ts:13199-13251`.
 
 </details>
 
@@ -189,9 +189,9 @@ run or its historical measurements.
 
 ```
 caller
-  → put(record)                                  ``packages/memory/src/stores/memory.ts:3322-3337`` (in-memory) / packages/memory/src/stores/memory.ts:4019-4035 (file)
-  → createMemoryRecord                           ````````````packages/memory/src/stores/memory.ts:11157````````````      id + createdAt + updatedAt
-  → assertPersistableMemoryRecord                ```````````packages/memory/src/stores/memory.ts:11198```````````      the write/read symmetry gate
+  → put(record)                                  ``packages/memory/src/stores/memory.ts:3350-3365`` (in-memory) / packages/memory/src/stores/memory.ts:4047-4063 (file)
+  → createMemoryRecord                           ````````````packages/memory/src/stores/memory.ts:11185````````````      id + createdAt + updatedAt
+  → assertPersistableMemoryRecord                ```````````packages/memory/src/stores/memory.ts:11226```````````      the write/read symmetry gate
 ```
 
 Fenced citations were the last species added, and adding them was the single
@@ -304,7 +304,7 @@ exercise degrades to "the file still has that many lines". Every rule in
 - Case-insensitive matching: `docs/memory/scripts/check-citations.mjs:114-121`.
 - A doc comment belongs to the declaration below it: `docs/memory/scripts/check-citations.mjs:126-141`.
 - ...and vice versa: `docs/memory/scripts/check-citations.mjs:143-148`.
-- Nearest-span example, one private `flush`: `packages/memory/src/stores/memory.ts:5029`.
+- Nearest-span example, one private `flush`: `packages/memory/src/stores/memory.ts:5057`.
 
 </details>
 
@@ -432,7 +432,7 @@ has, seen from the other side.
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:11726`.
+`packages/memory/src/stores/memory.ts:11754`.
 
 </details>
 
@@ -494,7 +494,7 @@ review.
 <details><summary>Source</summary>
 
 - Suppression markers and reported count, `SUPPRESS_OFF`: `docs/memory/scripts/citation-scan.mjs:260-279`, `docs/memory/scripts/check-citations.mjs:518-521`.
-- The `matchesScopedIdentity` citation example: `packages/memory/src/stores/memory.ts:13171-13223`.
+- The `matchesScopedIdentity` citation example: `packages/memory/src/stores/memory.ts:13199-13251`.
 
 </details>
 
@@ -573,7 +573,7 @@ and described as "a real, reproducible regression on a governance axis".
 
 <details><summary>Source</summary>
 
-`agent` branch and its comment: `packages/memory/src/stores/memory.ts:13192-13200`; `queryIdMatches`: `packages/memory/src/stores/memory.ts:16071-16074`; `MEMORY_RECENCY_QUANTUM_MS`: `packages/memory/src/stores/memory.ts:15098`; the recency comment on the published instability and the pinned reference time: `packages/memory/src/stores/memory.ts:14777-14795`; `memoryRecencyScore`: `packages/memory/src/stores/memory.ts:15154-15172`; the scoring reference taken from the query (`memoryRecencyReferenceMs = memoryQueryNowMs(query)`): `packages/memory/src/stores/memory.ts:11640`.
+`agent` branch and its comment: `packages/memory/src/stores/memory.ts:13220-13228`; `queryIdMatches`: `packages/memory/src/stores/memory.ts:16099-16102`; `MEMORY_RECENCY_QUANTUM_MS`: `packages/memory/src/stores/memory.ts:15126`; the recency comment on the published instability and the pinned reference time: `packages/memory/src/stores/memory.ts:14805-14823`; `memoryRecencyScore`: `packages/memory/src/stores/memory.ts:15182-15200`; the scoring reference taken from the query (`memoryRecencyReferenceMs = memoryQueryNowMs(query)`): `packages/memory/src/stores/memory.ts:11668`.
 
 </details>
 
@@ -625,7 +625,7 @@ can be trusted to still point at the code that implements them.
 
 <details><summary>Source</summary>
 
-Induced-drift example: the input field of `memoryConsolidationRollbackApplyChecks` named `driftDiff` (`packages/memory/src/stores/memory.ts:10038`) and the `"blocked"` result of `memoryConsolidationUndoRehearsalStatus` (`packages/memory/src/stores/memory.ts:9998`).
+Induced-drift example: the input field of `memoryConsolidationRollbackApplyChecks` named `driftDiff` (`packages/memory/src/stores/memory.ts:10066`) and the `"blocked"` result of `memoryConsolidationUndoRehearsalStatus` (`packages/memory/src/stores/memory.ts:10026`).
 
 </details>
 
@@ -641,7 +641,7 @@ already do:
    <a id="source-anchor-vs-range"></a>
    <details><summary>Source</summary>
 
-   Named-symbol example: `` `matchesScopedIdentity` (`packages/memory/src/stores/memory.ts:12946-12998`) ``; path-and-range-only example: `` (`packages/memory/src/stores/memory.ts:12946-12998`) ``.
+   Named-symbol example: `` `matchesScopedIdentity` (`packages/memory/src/stores/memory.ts:12974-13026`) ``; path-and-range-only example: `` (`packages/memory/src/stores/memory.ts:12974-13026`) ``.
 
    </details>
 

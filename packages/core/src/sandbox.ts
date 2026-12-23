@@ -6200,7 +6200,9 @@ function runSpawnedCommandImmediate(options: SpawnOptions): Promise<SandboxComma
     const detached = process.platform !== "win32";
     let child: ChildProcess;
     try {
-      child = spawn(options.command, options.args, {
+      const program: McpStdioSpawnPlan = detached ? options : windowsCommandSpawn(options.command, options.args, windowsSpawnHost(options.env));
+      child = spawn(program.command, program.args, {
+        ...(program.windowsVerbatimArguments === true ? { windowsVerbatimArguments: true } : {}),
         cwd: options.cwd,
         env: options.env,
         stdio: options.channel === undefined ? ["pipe", "pipe", "pipe"] : ["pipe", "pipe", "pipe", "pipe"],
@@ -6293,7 +6295,7 @@ function runSpawnedCommandImmediate(options: SpawnOptions): Promise<SandboxComma
       const result = {
         exitCode: cancelled ? 130 : 1,
         ...output,
-        stderr: output.stderr || (cancelled ? "Command cancelled." : spawnFailureText(error, options)),
+        stderr: output.stderr || (cancelled ? "Command cancelled." : (detached ? undefined : windowsMissingCommandMessage(options.command, options.args, error, windowsSpawnHost(options.env))) ?? spawnFailureText(error, options)),
         timedOut,
         timeoutMs: options.timeoutMs,
         ...(cancelled ? { cancelled: true } : {}),
@@ -6469,6 +6471,10 @@ function terminateChild(pid: number | undefined, detached: boolean, signal: Node
   try {
     if (detached) {
       process.kill(-pid, signal);
+      return;
+    }
+    if (process.platform === "win32") {
+      killWindowsProcessTree(pid);
       return;
     }
     process.kill(pid, signal);
@@ -7606,6 +7612,8 @@ function settleOnExitAfterDrain(child: ChildProcess, settled: () => boolean, set
 // Imported last (imports are hoisted) so the line numbers above stay put.
 import type { ChildProcess } from "node:child_process";
 import { SANDBOX_REAP_TOKEN_ENV, getSandboxReapToken, reapLocalSandboxCommandGroups, trackLocalSandboxCommandGroup } from "./sandbox-orphan-reap.js";
+import type { McpStdioSpawnPlan } from "./mcp-stdio-spawn.js";
+import { killWindowsProcessTree, windowsCommandSpawn, windowsMissingCommandMessage, windowsSpawnHost } from "./windows-command-spawn.js";
 
 // The spawn observer (background shell jobs and the run-end orphan reap). At the end so that no line above it moves (the docs cite this file by line number).
 /** A run command may carry a function under this symbol: the sandbox tells it what it started (the local process id, which is also its process group id, or the Docker container id). Observation only; it changes nothing about the command. */

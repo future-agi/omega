@@ -52,7 +52,7 @@ The most human-shaped code, the activation store, is used by the embodied-memory
 
 <details><summary>Source</summary>
 
-The hybrid ranking law: `packages/memory/src/stores/memory.ts:15003-15019`. The team-memory gate's recall: `packages/memory/src/service/gate.ts:1-20`. The activation store's own description: `packages/core/src/brain-memory.ts:1-35`.
+The hybrid ranking law: `packages/memory/src/stores/memory.ts:15031-15047`. The team-memory gate's recall: `packages/memory/src/service/gate.ts:1-20`. The activation store's own description: `packages/core/src/brain-memory.ts:1-35`.
 
 </details>
 
@@ -117,7 +117,7 @@ The embedding side travels with the text: `packages/memory/src/embedding.ts:40-6
 
 <details><summary>Source</summary>
 
-`MemoryKind`: `packages/memory/src/types.ts:281`. The event kinds: `packages/memory/src/event-log/types.ts:17-25`. The kind boost defaults to 0: `packages/memory/src/stores/memory.ts:15003`.
+`MemoryKind`: `packages/memory/src/types.ts:281`. The event kinds: `packages/memory/src/event-log/types.ts:17-25`. The kind boost defaults to 0: `packages/memory/src/stores/memory.ts:15031`.
 
 </details>
 

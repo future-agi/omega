@@ -57,7 +57,7 @@ places where we spelled a human mechanism wrong and the measurement said so.
 
    <details><summary>Source</summary>
 
-   `packages/memory/src/stores/memory.ts:13295`, `packages/memory/src/service/gate.ts:355-391`.
+   `packages/memory/src/stores/memory.ts:13323`, `packages/memory/src/service/gate.ts:355-391`.
 
    </details>
 
@@ -183,7 +183,7 @@ on mixed-kind product stores.
 
 <details><summary>Source</summary>
 
-`packages/memory/src/types.ts:281`, `packages/memory/src/stores/memory.ts:14854`.
+`packages/memory/src/types.ts:281`, `packages/memory/src/stores/memory.ts:14882`.
 
 </details>
 

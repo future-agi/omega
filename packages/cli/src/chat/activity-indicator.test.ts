@@ -1,5 +1,6 @@
 import stringWidth from "string-width";
 import { describe, expect, it } from "vitest";
+import { OutputMaskStream } from "../output-mask-stream.js";
 import {
   createChatActivityIndicator,
   describeChatActivity,
@@ -206,6 +207,21 @@ describe("chat activity indicator", () => {
     expect(out.text()).toContain("\r  ⠋ thinking fixture 0s | Ctrl-C to interrupt\u001b[K");
     expect(out.text()).toContain("\r  ⠙ running file_read 0s | waiting for tool result\u001b[K");
     expect(out.text()).toContain("\r  \u001b[K");
+  });
+
+  it("clears its line in one write through the output mask, so the next text on stderr keeps its first letter", () => {
+    const mask = new OutputMaskStream({ always: [], triggers: [], gated: () => [], placeholder: "[redacted]", candidateRuns: true });
+    let screen = "";
+    const indicator = createChatActivityIndicator({
+      io: { stdout: { write: (text: string) => { screen += mask.push(text); return true; } } },
+      enabled: true,
+      label: "starting omega chat"
+    });
+    indicator.start();
+    indicator.stop();
+    screen += "No model is connected";
+    expect(screen.endsWith("\u001b[K\r  No model is connected")).toBe(true);
+    expect(mask.flush()).toBe("");
   });
 
   it("truncates activity frames to the terminal width", () => {
