@@ -643,13 +643,13 @@ export function createRunMcpApprovalHandler(options: {
   };
 }
 
-/** Why an approval that covers the call does not count, and the ways that also work without a terminal. */
+/** Why an approval that covers the call does not count, and the ways on. The first and the last also work in a script. */
 function notGivenNote(whose: PermissionYes, storePath: string): string {
   const shown = shellWord(storePath, undefined);
   const why = whose === "elsewhere"
     ? "was given for another folder"
     : "was not given in this folder on this computer, or it is from an earlier release";
-  const trust = whose === "elsewhere" ? "" : ` trust this folder: run \`${TRUST_DIRECTORY_COMMAND}\` in it,`;
+  const trust = whose === "elsewhere" ? "" : ` trust this folder: run \`${TRUST_DIRECTORY_COMMAND}\` in it, at a terminal,`;
   return ` An approval in ${shown} covers it, but it ${why}, so it is not used. Approve the call here,${trust} or name the file with \`--permission-store ${shown}\`.`;
 }
 import { permissionYes, type PermissionYes } from "./permission-yes.js";
