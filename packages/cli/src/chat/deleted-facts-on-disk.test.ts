@@ -423,6 +423,22 @@ describe("after /delete --all confirm no file holds a remembered fact", () => {
       .delete as Record<string, unknown>;
   };
 
+  it.skipIf(process.getuid?.() === 0 || process.platform === "win32")(
+    "a delete that cannot change the recorded turns does not answer ok",
+    async () => {
+      const file = path.join(root, RUNS);
+      const text = await lineChat(
+        ["the kept pangolin", () => chmodSync(file, 0o000), "/delete confirm --json"],
+        new RememberModel(),
+      );
+      chmodSync(file, 0o600);
+      const answer = JSON.parse(text.split("\n").find((line) => line.startsWith('{"delete"'))!);
+      expect(answer.delete).toMatchObject({ ok: false, turnRecordsKept: "EACCES" });
+      expect(readFileSync(file, "utf8")).toContain("pangolin");
+    },
+    120_000,
+  );
+
   it("a second delete of everything still names the recorded turns the first one left", async () => {
     // The rows of a session from before its folder was moved: nothing of the session itself is left to find them by.
     await lineChat(["the moved pangolin"], new RememberModel(), ["--session", "kinkajou"]);

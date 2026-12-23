@@ -1510,7 +1510,7 @@ function formatDeleteReceipt(input: {
 }): string {
   const left = input.sameNameLeft;
   const receipt = {
-    ok: input.promptsKept !== true && input.promptsIncomplete !== true && left === 0,
+    ok: input.promptsKept !== true && input.promptsIncomplete !== true && left === 0 && !turnRecordsLeft(input.turnRecords),
     transcriptCleared: left === 0,
     removedMessages: input.removedMessages, ...(left === "unread" ? { sessionsUnread: true } : left > 0 ? { sessionsLeft: left } : {}), ...turnRecordFields(input.turnRecords),
     sessionId: input.sessionId,
