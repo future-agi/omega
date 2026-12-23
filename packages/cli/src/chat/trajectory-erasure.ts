@@ -12,6 +12,7 @@ import {
   realpathSync,
   rmSync,
 } from "node:fs";
+import { homedir } from "node:os";
 import path from "node:path";
 import { writeFileAtomicSync } from "@omega/core";
 import { ownField } from "../own-fields.js";
@@ -151,8 +152,8 @@ export function findUserTrajectories(userId: string, places: TrajectoryPlaces): 
  * Erase the trajectories of deleted chat sessions, which hold the text of their turns: from `file`, where the chat records them,
  * and from the default files, which a chat with another store path may have copied rows from. These files hold the rows of every
  * project, and a session id is unique neither across projects nor across users, so only rows of the same project folder and the
- * same user (or of no user) go. A row whose session or user name is masked or cut may be another session's: it stays and is
- * counted in `unclear`. A row that names the session and another folder stays too, and is counted in `elsewhere`: it is another
+ * same user (or of no user) go. A row whose session, user or folder name is masked or cut may be another session's: it stays
+ * and is counted in `unclear`. A row that names the session and another folder stays too, and is counted in `elsewhere`: it is another
  * project's, or this one's from before its folder was moved.
  */
 export function eraseSessionTrajectories(
@@ -163,11 +164,12 @@ export function eraseSessionTrajectories(
     readonly userId: string | undefined;
     readonly env: NodeJS.ProcessEnv;
   },
-): { readonly erased: number; readonly unclear: number; readonly elsewhere: number } {
+): { readonly erased: number; readonly unclear: number; readonly elsewhere?: number } {
   const { file, workspaceRoot, userId, env } = options,
     ids = new Set<unknown>(sessionIds.filter((id) => trajectorySessionId(id) === id)),
     stored = new Set<unknown>(sessionIds.map(trajectorySessionId)),
     workspace = trajectoryWorkspace(workspaceRoot),
+    clearFolder = storedFolderIsClear(workspaceRoot, env),
     own = userId === undefined ? undefined : trajectoryUserId(userId),
     earlier = userId === undefined ? undefined : earlierTrajectoryUserId(userId);
   const files = [
@@ -177,7 +179,10 @@ export function eraseSessionTrajectories(
     ...(earlier !== undefined ? [defaultTrajectDbStorePath(env, earlier)] : []),
   ];
   const goes: RowRule = (row) =>
-    ids.has(row("sessionId")) && row("workspace") === workspace && row("userId") === own;
+    clearFolder &&
+    ids.has(row("sessionId")) &&
+    row("workspace") === workspace &&
+    row("userId") === own;
   const mayBeOurs: RowRule = (row) =>
     stored.has(row("sessionId")) &&
     row("workspace") === workspace &&
@@ -187,11 +192,38 @@ export function eraseSessionTrajectories(
   const erased = sum((item) => eraseRows(item, goes));
   const ofAnotherFolder: RowRule = (row) =>
     ids.has(row("sessionId")) && row("workspace") !== workspace && row("userId") === own;
-  return {
-    erased,
-    unclear: sum((item) => countRows(item, mayBeOurs)),
-    elsewhere: sum((item) => countRows(item, ofAnotherFolder)),
-  };
+  const unclear = sum((item) => countRows(item, mayBeOurs)),
+    elsewhere = sum((item) => countRows(item, ofAnotherFolder));
+  return { erased, unclear, ...(elsewhere > 0 ? { elsewhere } : {}) };
+}
+
+/**
+ * Whether the name a row stores for `workspaceRoot` stands for that folder alone. It does when the folder is stored as it is, or
+ * when only the user's own home folder in it became `~`. A folder in another home becomes `~` too, and one that looks like a key
+ * or is very long is masked or cut: other folders can share such a name.
+ */
+function storedFolderIsClear(workspaceRoot: string, env: NodeJS.ProcessEnv): boolean {
+  const stored = trajectoryWorkspace(workspaceRoot);
+  if (stored === workspaceRoot) return true;
+  const homes = [env.HOME, env.USERPROFILE, homedir()].flatMap((home) =>
+    home === undefined || home === "" ? [] : [path.resolve(home), realFolder(home)],
+  );
+  return homes.some((home) => {
+    const shown = trajectoryWorkspace(home);
+    return (
+      !shown.includes("[redacted") &&
+      (workspaceRoot === home || workspaceRoot.startsWith(`${home}${path.sep}`)) &&
+      stored === `${shown}${workspaceRoot.slice(home.length)}`
+    );
+  });
+}
+
+function realFolder(folder: string): string {
+  try {
+    return realpathSync(folder);
+  } catch {
+    return path.resolve(folder); // a home folder that is not there
+  }
 }
 
 /** What `/delete` says about the records of the past turns: how many are gone, how many may be this session's, or why they are still there. */
@@ -214,7 +246,7 @@ export function eraseTurnRecords(
   },
 ): TurnRecordErasure {
   try {
-    const { erased, unclear, elsewhere } = eraseSessionTrajectories(sessionIds, options);
+    const { erased, unclear, elsewhere = 0 } = eraseSessionTrajectories(sessionIds, options);
     return {
       turnRecordsErased: erased,
       ...(unclear > 0 ? { turnRecordsUnclear: unclear } : {}),

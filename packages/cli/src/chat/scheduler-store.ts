@@ -46,23 +46,42 @@ export function workspaceScheduledTaskStore(workspaceRoot: string, env?: NodeJS.
 
 /**
  * The tasks a chat of `userId` (undefined: a chat without `--user`) may see and run: its own, and those that name no user.
- * A save keeps every task it does not show, or that another chat added since, as the store holds it now, and gives a new task the chat's user. A task this store has shown or saved and
- * the file no longer holds was erased by somebody, so a save does not write it again.
+ * A save keeps every task it does not show, or that another chat added since, as the store holds it now. It gives a new task the chat's user, and leaves
+ * every other task with the user it had. A task this store has shown or saved and the file no longer holds was erased by somebody, so a save does not
+ * write it again.
  */
 export function userScheduledTaskStore(inner: ScheduledTaskStore, userId: string | undefined): ScheduledTaskStore {
   const ownerOf = (task: ScheduledTask): string | undefined => ownField(task, "userId");
   const shown = (task: ScheduledTask): boolean => ownerOf(task) === undefined || ownerOf(task) === userId;
-  const known = new Set<string>();
-  const seen = (tasks: readonly ScheduledTask[]): readonly ScheduledTask[] => { for (const task of tasks) known.add(task.id); return tasks; };
-  const next = (tasks: readonly ScheduledTask[], held: readonly ScheduledTask[] | undefined): readonly ScheduledTask[] => {
-    const ids = new Set(held?.map((task) => task.id)), saved = new Set(tasks.map((task) => task.id)), kept = held === undefined ? tasks : tasks.filter((task) => ids.has(task.id) || !known.has(task.id));
-    return [...(held ?? []).filter((task) => !shown(task) || (!known.has(task.id) && !saved.has(task.id))), ...seen(kept).map((task) => userId === undefined || ids.has(task.id) || ownerOf(task) !== undefined ? task : { ...task, userId })];
+  /** By id, the user of each task this store has shown or saved. The copy a scheduler keeps of a task it made names no user. */
+  const known = new Map<string, string | undefined>();
+  const seen = (tasks: readonly ScheduledTask[]): readonly ScheduledTask[] => { for (const task of tasks) known.set(task.id, ownerOf(task)); return tasks; };
+  /** What to write for `tasks`: all of it, and the part that is this chat's to change. */
+  const next = (tasks: readonly ScheduledTask[], held: readonly ScheduledTask[] | undefined): { readonly all: readonly ScheduledTask[]; readonly own: readonly ScheduledTask[] } => {
+    const there = new Map(held?.map((task) => [task.id, task] as const)), saved = new Set(tasks.map((task) => task.id));
+    const kept = held === undefined ? tasks : tasks.filter((task) => there.has(task.id) || !known.has(task.id));
+    const own = kept.map((task) => {
+      if (ownerOf(task) !== undefined) return task;
+      const same = there.get(task.id), owner = same !== undefined ? ownerOf(same) : known.has(task.id) ? known.get(task.id) : userId;
+      return owner === undefined ? task : { ...task, userId: owner };
+    });
+    return { all: [...(held ?? []).filter((task) => !shown(task) || (!known.has(task.id) && !saved.has(task.id))), ...own], own };
   };
   return {
     load: () => seen(inner.load().filter(shown)),
     save: (tasks) => {
-      if (!(inner instanceof FileScheduledTaskStore)) return inner.save(next(tasks, inner.load()));
-      try { inner.change((held) => next(tasks, held)); } catch { inner.save(next(tasks, inner.load())); /* no lock to be had: better written without one than not at all */ }
+      let own: readonly ScheduledTask[] = [];
+      const edit = (held: readonly ScheduledTask[] | undefined): readonly ScheduledTask[] => { const made = next(tasks, held); own = made.own; return made.all; };
+      try {
+        if (inner instanceof FileScheduledTaskStore) inner.change(edit);
+        else inner.save(edit(inner.load()));
+      } catch {
+        // No lock to be had: better written without one than not at all. That write can fail without a word, and only a task that is in the file is known.
+        inner.save(edit(inner.load()));
+        const written = new Set(inner.load().map((task) => task.id));
+        own = own.filter((task) => written.has(task.id));
+      }
+      seen(own);
     }
   };
 }

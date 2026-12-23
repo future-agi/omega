@@ -275,3 +275,79 @@ describe("two chats that are open at the same time", () => {
     ]);
   });
 });
+
+describe("whose a task is", () => {
+  const owners = () =>
+    (JSON.parse(readFileSync(file, "utf8")) as ScheduledTask[]).map((task) => [
+      task.prompt,
+      task.userId,
+    ]);
+
+  it("stays the user's when the chat that made it saves again, so an erase finds it", async () => {
+    const open = chat("dana");
+    const first = open.add(later("feed Biscuit"));
+    open.add(later("walk Biscuit"));
+    open.cancel(first.id);
+    expect(owners()).toEqual([
+      ["feed Biscuit", "dana"],
+      ["walk Biscuit", "dana"],
+    ]);
+    expect(chat("lee").list()).toEqual([]);
+    expect(chat(undefined).list()).toEqual([]);
+    const { lines } = await erase("--user", "dana", "--transcripts");
+    expect(lines).toContain("  2 scheduled tasks erased");
+    expect(chat("dana").list()).toEqual([]);
+  });
+
+  it("stays the user's after the task has run, so an erase finds it", async () => {
+    let now = NOW;
+    const ran: string[] = [];
+    const open = new SchedulerService({
+      now: () => now,
+      run: (task) => void ran.push(task.prompt),
+      store: userScheduledTaskStore(new FileScheduledTaskStore(file), "dana"),
+    });
+    open.add({
+      prompt: "feed Biscuit",
+      trigger: { kind: "every", intervalMs: 3_000, nextAt: NOW + 3_000 },
+    });
+    now += 3_000;
+    open.tick();
+    expect(ran).toEqual(["feed Biscuit"]);
+    expect(owners()).toEqual([["feed Biscuit", "dana"]]);
+    expect(chat("lee").list()).toEqual([]);
+    const { lines } = await erase("--user", "dana", "--transcripts");
+    expect(lines).toContain("  1 scheduled task erased");
+    expect(chat("dana").list()).toEqual([]);
+  });
+
+  it("stays nobody's when a user's chat saves it, also after the file is gone", () => {
+    chat(undefined).add(later("calibrate the Compass"));
+    const open = chat("dana");
+    open.add(later("feed Biscuit"));
+    expect(owners()).toEqual([
+      ["calibrate the Compass", undefined],
+      ["feed Biscuit", "dana"],
+    ]);
+    rmSync(file);
+    open.add(later("walk Biscuit"));
+    expect(owners()).toEqual([
+      ["calibrate the Compass", undefined],
+      ["feed Biscuit", "dana"],
+      ["walk Biscuit", "dana"],
+    ]);
+  });
+});
+
+it("a task whose write failed is written with the next save", () => {
+  const open = chat("dana");
+  open.add(later("one"));
+  vi.spyOn(FileScheduledTaskStore.prototype, "change").mockImplementationOnce(() => {
+    throw new Error("no lock");
+  });
+  vi.spyOn(FileScheduledTaskStore.prototype, "save").mockImplementationOnce(() => undefined);
+  open.add(later("two"));
+  expect(prompts()).toEqual(["one"]);
+  open.add(later("three"));
+  expect(prompts()).toEqual(["one", "two", "three"]);
+});

@@ -317,10 +317,9 @@ const SHOWN_HOLDERS = 3;
  * re-check each receipt of `firstPass` that read verified=false ONCE, after the whole set is erased: the verify of
  * `verifiablyDeleteMemory` runs again on its id. It counts as verified only when that verify passes and no live record holds the
  * erased text: the same text in any record, or a text that holds it in a record of the same workspace or owner. The erased texts
- * are the ones `records` read before the erase; they are compared in memory only and not printed. `elsewhere` holds the live
- * records of the other stores of this erase: a receipt whose text one of them holds is checked too, and reads verified=false.
- * So is a receipt that passed only because the record of this set that held its text was erased in the same write, and one that was
- * verified after the set when a live record outside the set holds its text.
+ * are the ones `records` read before the erase; they are compared in memory only and not printed. A receipt that the set erase
+ * verified after the whole set is re-checked too when a record that is still there holds the text, and then reads verified=false.
+ * `elsewhere` holds the live records of the other stores of this erase: a receipt whose text one of them holds is treated the same.
  */
 async function recheckUnverified(
   store: FileMemoryStore,
@@ -329,40 +328,49 @@ async function recheckUnverified(
   options: { readonly reason: string; readonly requestedBy: string },
   elsewhere: readonly MemoryRecord[] = []
 ): Promise<MemoryEraseRecheck> {
-  const afterSet = new Set(firstPass.filter((receipt) => receipt.verified && receipt.setErase === true).map((receipt) => receipt.recordId));
-  const outside = afterSet.size > 0 ? await store.list(undefined, { allTenants: true }) : [];
-  const copied = new Set(records.filter((target) => [...elsewhere, ...(afterSet.has(target.id) ? outside : [])].some((record) => (couldOwn(record, target) || derivedFrom(record, new Set([target.id]))) && holdsErasedText(record, target))).map((record) => record.id));
-  // A file store erases the set in one write and verifies after it, so a receipt can pass at once although a later record of the set
-  // held its text in the same scope. It gets the same look at the live records as a receipt that failed for that reason; it needs no second verify.
-  const setErased = new Set(firstPass.filter((receipt) => receipt.verified && receipt.setErase !== true && !copied.has(receipt.recordId)).map((receipt) => receipt.recordId));
-  const heldInSet = new Set(records.filter((target, index) => setErased.has(target.id) && records.some((record, at) => at > index && sameScope(record, target) && holdsErasedText(record, target))).map((record) => record.id));
-  const pending = [...new Set(firstPass.filter((receipt) => !receipt.verified || copied.has(receipt.recordId) || heldInSet.has(receipt.recordId)).map((receipt) => receipt.recordId))];
   const verified = new Map<string, Awaited<ReturnType<typeof verifiablyDeleteMemory>>>();
   const heldBy = new Map<string, readonly string[]>();
-  if (pending.length === 0) return { checked: 0, verified, unverified: [], heldBy, derived: [] };
-  const again = new Map<string, Awaited<ReturnType<typeof verifiablyDeleteMemory>>>();
-  const firstOf = new Map(firstPass.map((receipt) => [receipt.recordId, receipt]));
-  for (const recordId of pending) again.set(recordId, heldInSet.has(recordId) ? firstOf.get(recordId)! : await verifiablyDeleteMemory(store, recordId, options));
-  const live = await store.list(undefined, { allTenants: true });
-  // A parked (evicted) record is listed without its text, so one in the erased record's workspace or owner counts as a holder.
-  const parked = await store.listTombstones({ allTenants: true });
+  if (elsewhere.length === 0 && firstPass.every((receipt) => receipt.verified && receipt.setErase !== true)) return { checked: 0, verified, unverified: [], heldBy, derived: [] };
   const erased = new Map(records.map((record) => [record.id, record]));
+  const stillThere = async () => {
+    const live = await store.list(undefined, { allTenants: true });
+    // A parked (evicted) record is listed without its text, so one in the erased record's workspace or owner counts as a holder.
+    const parked = await store.listTombstones({ allTenants: true });
+    /** The records that are still there and hold, or may hold, the text of `recordId`; with `others` only those of the other stores. */
+    return (recordId: string, others = false) => {
+      const target = erased.get(recordId);
+      if (target === undefined) return [];
+      // (fi-security ruling 2026-11-30): a holder counts only when the erasure could own it or it derives from the subject; a record
+      // of another owner with no provenance link is that owner's own data, and nothing about it reaches this erase's output.
+      const subject = new Set([recordId, ...records.filter((record) => sameOwner(record, target)).map((record) => record.id)]);
+      return [
+        ...[...(others ? [] : live.filter((record) => record.id !== recordId)), ...elsewhere].filter((record) => (couldOwn(record, target) || derivedFrom(record, subject)) && holdsErasedText(record, target)),
+        ...(others ? [] : parked).filter((tombstone) => tombstone.id !== recordId && couldOwn(tombstone, target) && samePlace(tombstone, target))
+      ];
+    };
+  };
+  const afterSet = await stillThere();
+  const pending = [...new Set(firstPass.filter((receipt) => !receipt.verified || afterSet(receipt.recordId, receipt.setErase !== true).length > 0).map((receipt) => receipt.recordId))];
+  const again = new Map<string, Awaited<ReturnType<typeof verifiablyDeleteMemory>>>();
+  for (const recordId of pending) again.set(recordId, await verifiablyDeleteMemory(store, recordId, options));
+  const holdingOf = pending.length > 0 ? await stillThere() : afterSet;
+  const firstOf = new Map(firstPass.map((receipt) => [receipt.recordId, receipt]));
   const derived: string[] = [];
   for (const recordId of pending) {
-    const target = erased.get(recordId);
-    // (fi-security ruling 2026-11-30): a holder counts only when the erasure could own it or it derives from the subject; a record
-    // of another owner with no provenance link is that owner's own data, and nothing about it reaches this erase's output.
-    const subject = new Set(target === undefined ? [] : [recordId, ...records.filter((record) => sameOwner(record, target)).map((record) => record.id)]);
-    const holding = target === undefined ? [] : [
-      ...[...live.filter((record) => record.id !== recordId), ...elsewhere].filter((record) => (couldOwn(record, target) || derivedFrom(record, subject)) && holdsErasedText(record, target)),
-      ...parked.filter((tombstone) => tombstone.id !== recordId && couldOwn(tombstone, target) && samePlace(tombstone, target))
-    ];
+    const target = erased.get(recordId), holding = holdingOf(recordId);
     const holders = holding.filter((holder) => couldOwn(holder, target!)).map((holder) => holder.id); // a derived record of another owner holds the receipt and is not named
     if (holding.length > holders.length && (firstOf.get(recordId)!.verified || heldTextSignature(firstOf.get(recordId)!))) derived.push(recordId); // only a receipt that failed on held text alone is put down to a derived record
-    if (target !== undefined && (heldInSet.has(recordId) || heldTextSignature(firstOf.get(recordId)!)) && again.get(recordId)!.verified && holding.length === 0) verified.set(recordId, again.get(recordId)!);
+    if (target !== undefined && heldTextSignature(firstOf.get(recordId)!) && again.get(recordId)!.verified && holding.length === 0) verified.set(recordId, again.get(recordId)!);
     else heldBy.set(recordId, holders);
   }
   return { checked: pending.length, verified, unverified: pending.filter((recordId) => !verified.has(recordId)), heldBy, derived };
+}
+
+/** `first` as it reads after the re-check: verified=false when the set erase had verified it and a record that is still there holds the text. */
+function heldElsewhereReceipt(first: Awaited<ReturnType<typeof verifiablyDeleteMemories>>[number], recheck: MemoryEraseRecheck): Awaited<ReturnType<typeof verifiablyDeleteMemory>> {
+  if (!first.verified || !recheck.unverified.includes(first.recordId)) return first;
+  const { setErase: _afterSet, ...receipt } = first;
+  return { ...receipt, verified: false, auditContentResidual: true, auditVerificationReason: recheck.derived.includes(first.recordId) ? DERIVED_COPY_REASON : KEYED_COPY_REASON };
 }
 
 function contentText(content: MemoryRecord["content"]): string {
@@ -786,12 +794,6 @@ function receiptFileNames(receiptDir: string): (id: string) => string {
     used.set(id, count);
     return path.join(receiptDir, count === 1 ? `${id}.json` : `${id}.${count}.json`);
   };
-}
-
-/** `first`, read as verified=false when another store of the erase still holds the erased text (its own store no longer does). */
-function heldElsewhereReceipt(first: Awaited<ReturnType<typeof verifiablyDeleteMemory>>, recheck: MemoryEraseRecheck): Awaited<ReturnType<typeof verifiablyDeleteMemory>> {
-  if (!first.verified || !recheck.unverified.includes(first.recordId)) return first;
-  return { ...first, verified: false, auditContentResidual: true, auditVerificationReason: recheck.derived.includes(first.recordId) ? DERIVED_COPY_REASON : KEYED_COPY_REASON };
 }
 
 /** One receipt against several stores: it verifies when it verifies against each of them. */

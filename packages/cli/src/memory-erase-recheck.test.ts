@@ -159,18 +159,27 @@ describe("S8 omega memory erase: one re-check of a verified=false receipt after 
     expect(result.stdout).not.toContain("ZZ1160");
   });
 
-  it("(f) a copy inside the set and another one of the same owner outside it: the receipt reads verified=false and names the one outside", { timeout: 60_000 }, async () => {
+  // One copy is in the set, so the set erase verifies the fact again after the whole set; another one is still there afterwards.
+  it.each([
+    ["live, of the same owner", { ownerId: "dana" }, false],
+    ["parked, of the same owner", { ownerId: "dana" }, true],
+    ["live, of another owner, and made from the other erased record", { ownerId: "lee" }, false]
+  ])("(f) a copy inside the set and one outside it (%s): the receipt reads verified=false, exit 3", { timeout: 60_000 }, async (_, owner, parked) => {
     const { file, receipts } = await scratch();
     const store = new FileMemoryStore(file);
     const fact = await put(store, { ...remembered("dana", "dana-1", FACT), ownerId: "dana" });
-    await put(store, { ...checkpoint("dana", "dana-2", TURN), ownerId: "dana" });
-    const outside = await put(store, { ...remembered("other", "dana-3", `noted: ${FACT}`), ownerId: "dana" });
+    const held = await put(store, { ...checkpoint("dana", "dana-2", TURN), ownerId: "dana" });
+    const own = owner.ownerId === "dana", outsideText = own ? `noted: ${FACT}` : FACT;
+    const made = remembered("other", "other-1", outsideText);
+    const outside = await put(store, { ...made, ...owner, metadata: { ...made.metadata, ...(own ? {} : { consolidatedFrom: [held] }) } });
+    if (parked) expect(await store.tombstone(outside, { reason: "evict", allTenants: true, actor: { userId: "fixture-administrator" } })).toBeDefined();
     const result = await run(["erase", "--store", file, "--workspace-id", "dana", "--receipt-dir", receipts]);
     expect(result.error?.message).toBeUndefined();
     expect(result.code, "a copy is still stored").toBe(3);
-    expect(result.stdout).toContain(`  memory ${fact}: a copy is still held by record ${outside}`);
-    expect((await readReceipt(receipts, fact))["verified"]).toBe(false);
-    expect((await new FileMemoryStore(file).list()).map((record) => record.id)).toEqual([outside]);
+    expect(result.stdout.includes(`  memory ${fact}: a copy is still held by record ${outside}`), "only a record in reach is named").toBe(own);
+    const receipt = await readReceipt(receipts, fact);
+    expect(receipt["verified"]).toBe(false);
+    expect(receipt["setErase"]).toBeUndefined();
     expect(result.stdout).not.toContain("ZZ1160");
   });
 

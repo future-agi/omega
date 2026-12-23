@@ -5,6 +5,7 @@ import {
   mkdtempSync,
   readdirSync,
   readFileSync,
+  realpathSync,
   rmSync,
   statSync,
   symlinkSync,
@@ -46,9 +47,10 @@ import {
   createTrajectDbBridge,
   defaultTrajectDbStorePath,
   earlierTrajectoryUserId,
+  trajectoryWorkspace,
   type TrajectDbRemoteTransport,
 } from "./trajectdb-bridge.js";
-import { findUserTrajectories } from "./trajectory-erasure.js";
+import { eraseSessionTrajectories, findUserTrajectories } from "./trajectory-erasure.js";
 import { createLiveTuiController } from "./tui/live-controller.js";
 import type { TuiEventHandlers, TuiStatus } from "./tui/types.js";
 
@@ -1139,6 +1141,82 @@ describe("omega chat with several users in one project", () => {
     const file = path.join(path.dirname(at.file), "trajectories.jsonl");
     expect(readFileSync(file, "utf8").trim().split("\n")).toHaveLength(2);
   }, 120_000);
+
+  it("/delete keeps and names turn records when the project folder's name is masked", async () => {
+    const at = place(),
+      [mine, other] = ["dana", "lee"].map((name) => {
+        const workspace = path.join(at.workspace, ["sk", `${name}1234567890abcdef`].join("-"));
+        mkdirSync(workspace);
+        return { ...at, workspace };
+      }) as [typeof at, typeof at];
+    await lineChat(other, undefined, "main", [PROMPT]);
+    const { text } = await lineChat(mine, undefined, "main", [PROMPT, "/delete confirm"]);
+    expect(text).toContain("2 records of past turns may be this session's");
+    expect(text).not.toContain("of its past turns.");
+    const file = path.join(path.dirname(at.file), "trajectories.jsonl");
+    expect(readFileSync(file, "utf8").trim().split("\n")).toHaveLength(2);
+  }, 120_000);
+
+  // A row stores a home folder as `~`, whosever it is. The folders need not be there: a row only names them.
+  it.each([
+    ["the project is in the user's own home", "/home/user", "/home/user/work/app", "~/work/app", 1],
+    [
+      "the own home is below another folder",
+      "/data/home/user",
+      "/data/home/user/app",
+      "/data~/app",
+      1,
+    ],
+    [
+      "the own home has a blank in its name",
+      "/Users/user lee",
+      "/Users/user lee/app",
+      "~ lee/app",
+      1,
+    ],
+    ["the project is in another home", "/home/alice", "/home/user/work/app", "~/work/app", 0],
+    ["the other home only starts like the own", "/home/u", "/home/user/work/app", "~/work/app", 0],
+    [
+      "a folder in the own home looks like a key",
+      "/home/user",
+      `/home/user/${["sk", "user1234567890abcdef"].join("-")}`,
+      "~/[redacted-key]",
+      0,
+    ],
+  ])("/delete and a stored folder name: %s", (_, home, workspaceRoot, stored, erased) => {
+    const at = place(),
+      file = path.join(at.env.HOME!, "rows.jsonl");
+    writeFileSync(file, `${JSON.stringify({ sessionId: "main", workspace: stored })}\n`);
+    expect(
+      eraseSessionTrajectories(["main"], {
+        file,
+        workspaceRoot,
+        userId: undefined,
+        env: { ...at.env, HOME: home, USERPROFILE: undefined },
+      }),
+    ).toEqual({ erased, unclear: 1 - erased });
+  });
+
+  it("/delete knows the own home folder also when HOME is a symbolic link to it", () => {
+    const at = place(),
+      real = path.join(realpathSync(at.workspace), "home", "user"),
+      link = path.join(at.env.HOME!, "link"),
+      file = path.join(at.env.HOME!, "rows.jsonl"),
+      workspaceRoot = path.join(real, "app");
+    mkdirSync(workspaceRoot, { recursive: true });
+    symlinkSync(real, link);
+    const workspace = trajectoryWorkspace(workspaceRoot);
+    expect(workspace).toMatch(/~\/app$/u);
+    writeFileSync(file, `${JSON.stringify({ sessionId: "main", workspace })}\n`);
+    expect(
+      eraseSessionTrajectories(["main"], {
+        file,
+        workspaceRoot,
+        userId: undefined,
+        env: { ...at.env, HOME: link },
+      }),
+    ).toEqual({ erased: 1, unclear: 0 });
+  });
 
   it("/delete and an erase reach the file behind a symbolic link and leave the link", async () => {
     const at = place(),
