@@ -54,12 +54,12 @@ Stopping preserves `support-data`. Start the container again when you want to se
 | User | Unprivileged `node`; provision mounts writable by UID/GID 1000 with the default Node base. |
 | Store | SQLite at `/data/studio.sqlite`; writable persistent `/data`, one replica. |
 | Token | Required `OMEGA_SERVE_TOKEN`, preferably a `sha256:` digest; `--token-file` is the alternative when overriding the command. |
-| Health | Unauthenticated `GET /health`; with the serve token it also reports `activity.inFlight`. The image also has a Docker HEALTHCHECK. |
+| Health | Unauthenticated `GET /health`; with the serve token or the platform's own token it also reports `activity.inFlight`. The image also has a Docker HEALTHCHECK. |
 | Answer size | `omega serve` cuts each agent step's answer at 256 KiB (262,144 UTF-8 bytes) by default, unless the step's agent spec sets its own `outputTruncation`, and marks a cut answer `outputTruncation.reason: "byte_limit"`; `GET /studio/v1/info` reports the limit as `limits.outputTruncationBytes`. Raise it with `OMEGA_OUTPUT_TRUNCATION_BYTES`, or disable it with `0` or `off`. The cap is not redaction: it does not limit stored data, checkpoints, traces or provider logs. |
 | Stop | `omega serve` allows 20 seconds for runs to drain, then stops its worker and listener; give the orchestrator at least 30 seconds, the stop timeout Omega's own deployments use. |
 | Reserved environment | Keep the baked values for `OMEGA_DEPLOY_NAME` and `OMEGA_DEPLOY_REVISION`. Do not repurpose the run-events variables below. Set `OMEGA_SERVE_PUBLIC_ORIGIN` to the HTTPS origin callers use, so A2A cards list absolute URLs. |
 
-`OMEGA_SERVE_TOKEN`, `OMEGA_DEPLOY_NAME`, `OMEGA_DEPLOY_REVISION`, `OMEGA_DEPLOY_PUBLIC_ORIGIN`, `OMEGA_RUN_EVENTS_URL`, `OMEGA_RUN_EVENTS_KEY_ID`, `OMEGA_RUN_EVENTS_SECRET_FILE`, `OMEGA_RUN_EVENTS_SECRET`, `OMEGA_PLATFORM_CREDENTIAL_DIGEST` and `OMEGA_REVISION_CONTROL_DIGEST` are reserved by deployment settings validation. Here, **you** supply the serving token as the runtime operator, not through `omega deploy --env` or `--secret`. The server deletes the token variable after reading it, but only a digest keeps the bearer token out of the project's reach through Linux process environments.
+`OMEGA_SERVE_TOKEN`, `OMEGA_DEPLOY_NAME`, `OMEGA_DEPLOY_REVISION`, `OMEGA_DEPLOY_PUBLIC_ORIGIN`, `OMEGA_RUN_EVENTS_URL`, `OMEGA_RUN_EVENTS_KEY_ID`, `OMEGA_RUN_EVENTS_SECRET_FILE`, `OMEGA_RUN_EVENTS_SECRET`, `OMEGA_PLATFORM_CREDENTIAL_DIGEST`, `OMEGA_REVISION_CONTROL_DIGEST` and `OMEGA_SERVE_PLATFORM_TOKEN_DIGEST` are reserved by deployment settings validation. Here, **you** supply the serving token as the runtime operator, not through `omega deploy --env` or `--secret`. The server deletes the token variable after reading it, but only a digest keeps the bearer token out of the project's reach through Linux process environments.
 
 <details><summary>Source</summary>
 
@@ -69,10 +69,20 @@ Stopping preserves `support-data`. Start the container again when you want to se
 - `packages/agent-server/src/serve/token.ts:1-9`: Digest rationale and environment removal.
 - `packages/agent-server/src/serve/token.ts:45-64`; `packages/agent-server/src/serve/token.ts:79-139`: Digest, token generation and owner-only file creation used by `omega serve token`.
 - `packages/cli/src/serve-token-command.ts:111-137`: `omega serve token`: create or reuse the file, refuse a digest-only file or a line the CLI would print masked, warn on a loose reused file, print only the digest.
-- `packages/agent-server/src/deploy/protocol.ts:119-131`: Reserved names.
+- `packages/agent-server/src/deploy/protocol.ts:119-132`: Reserved names.
 - `packages/studio/src/store/sqlite.ts:332`: WAL mode.
 
 </details>
+
+### A second token for the platform's own calls
+
+A platform that runs a customer's agent holds only the digest of the customer's token, so it cannot call the agent itself: from a cron, for example, or from a Test button. Give the server a second token for those calls. `omega serve token --file <another file>` makes one and prints its digest; pass the digest as `OMEGA_SERVE_PLATFORM_TOKEN_DIGEST` beside `OMEGA_SERVE_TOKEN`, keep the token file on the platform's side, and send the token as `Authorization: Bearer <token>` (on the LangGraph routes `x-api-key` works too). Without the variable nothing changes: the server accepts the serve token only.
+
+- **Who it is.** The caller is `{ kind: "service" }`, and the serve token's caller stays `{ kind: "token" }`. [Authorization handlers](custom-auth.md) can tell them apart, and Studio's receipts record `service` instead of `token`.
+- **What it reaches.** The routes the serve token reaches, and no others. It cannot create or steer a swarm over HTTP (`/swarm/v1`); that stays with the serve token. The two tokens share one set of `Idempotency-Key` values, so give the platform's keys a prefix of their own.
+- **With a project's own sign-in** (`authenticate`) neither token admits anyone by itself: the project's rules decide. See [the platform's service identity](project-auth.md#the-platforms-service-identity).
+- **Where it goes.** The server compares digests in constant time, removes the token from the request before a route, a hook or Studio reads it, and does not log it. The project's worker and its tools do not inherit the variable.
+- **When it is wrong.** The server does not start when the value is empty, is not `sha256:<64 hex digits>`, or equals another credential digest the server holds. To stop accepting the token, remove the variable and start the server again. To change it, set the new digest and start the server again; the customer's token is not affected.
 
 ### Health and activity
 

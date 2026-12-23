@@ -35,7 +35,7 @@ Set `authenticate` to a synchronous or asynchronous function receiving request m
 
 The hook receives no body or stream; endpoint handlers retain body access. Return `{ kind: "user", id, attributes? }`, or `null`/`undefined` to reject. `id` must contain a non-whitespace character and cannot start with `dispatch:` or, after trimming and ignoring case, `service:`. Optional `attributes` must be a non-null, non-array object; recursively copied values reject cycles, non-finite numbers and unsupported object types.
 
-Hook exceptions, rejected promises and malformed identities produce generic `401 unauthorized`, without bearer-token fallback. With a hook, only the platform credential alongside the server token and without a project credential admits `{ kind: "service" }` ([the platform's service identity](project-auth.md#the-platforms-service-identity)). Without a hook, token authentication admits `{ kind: "token" }`.
+Hook exceptions, rejected promises and malformed identities produce generic `401 unauthorized`, without bearer-token fallback. With a hook, only the platform credential alongside the server token and without a project credential admits `{ kind: "service" }` ([the platform's service identity](project-auth.md#the-platforms-service-identity)). Without a hook, token authentication admits `{ kind: "token" }`, or `{ kind: "service" }` for [the platform's own token](run-the-image.md#a-second-token-for-the-platforms-own-calls).
 
 <details><summary>Source</summary>
 

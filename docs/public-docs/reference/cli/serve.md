@@ -57,6 +57,8 @@ Point the stock LangGraph SDK at the deployment base URL, without `/studio/v1`. 
 
 `omega serve token [--file <path>] [--json]` creates an owner-only (0600) bearer token file, `.omega/serve/token` in the current directory unless `--file` names another, or reuses the file when it exists. It prints only the token's `sha256:<64 hex>` digest: give the digest to a container or orchestrator as `OMEGA_SERVE_TOKEN`, and send the bearer token from the file as `Authorization: Bearer`. `--json` prints `{ "file": <absolute path>, "digest": "sha256:..." }`. The bearer token is not printed, and `OMEGA_SERVE_TOKEN` in the calling environment is not used as the token. It exits 1, printing nothing on standard output, for an unknown option, a missing `--file` value, a file that does not hold a bearer token (also one that holds only a digest), and a line the CLI would print masked: a credential-named variable in the calling shell (`OMEGA_SERVE_TOKEN`, `TOKEN_DIGEST`, `SERVE_TOKEN`, ...) that holds the digest, because the CLI hides the values of credential variables in what it prints (the error names the variable; unset it first), or a local credential store that is there but cannot be read. A reused file that group or others can read gets one warning line on standard error naming its path and mode; the mode is not changed. `omega serve --token-file` prints the same line when it starts, and still starts. See [Run the image](../../deploy/run-the-image.md).
 
+A platform that runs the server for a customer can give it a second token for its own calls, as a digest in `OMEGA_SERVE_PLATFORM_TOKEN_DIGEST`: see [A second token for the platform's own calls](../../deploy/run-the-image.md#a-second-token-for-the-platforms-own-calls).
+
 `omega serve` prints the Studio page link in one of three forms.
 
 - **A terminal on a loopback bind** (127.x, `localhost` or `::1`), with no allowed origins and a token from `--token-file` or created by the serve: `  Studio  http://127.0.0.1:<port>/#t=<token>  (opens signed in; the token stays in the fragment, which the browser does not send)`. Open the link and Studio is signed in. This line holds the token, so keep it out of shared logs.
@@ -98,6 +100,7 @@ Studio's deployment-stop controller refuses new work immediately with HTTP 503 `
 Under `omega serve`, Studio action receipts record the actor for successful writes, forks, and interrupt decisions. These are Studio action-audit records, not ground-truth verifier receipts.
 
 - Requests authenticated with the deployment's bearer token record `token` as the actor label, not the token value.
+- Requests authenticated with the platform's own token record `service`.
 - A user authenticated by custom authentication is recorded as `user:<id>` when the ID is nonempty, at most 200 printable ASCII characters, and has no leading or trailing whitespace; other IDs use `user`.
 - Scheduled firings record `cron`.
 - `omega dev` records `local`.

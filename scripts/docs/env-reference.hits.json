@@ -7501,6 +7501,24 @@
       ],
       "literals": []
     },
+    "OMEGA_SERVE_PLATFORM_TOKEN_DIGEST": {
+      "group": "Stores and paths",
+      "documented": true,
+      "packages": [
+        "@omega/agent-server"
+      ],
+      "reads": [
+        "packages/agent-server/src/serve/token.ts:209"
+      ],
+      "named": [
+        "packages/agent-server/src/deploy/protocol.ts:131",
+        "packages/agent-server/src/serve/token.ts:201"
+      ],
+      "literals": [
+        "packages/cli/src/connect/project-provider-boundary.ts:141",
+        "packages/core/src/child-env-scrub.ts:47"
+      ]
+    },
     "OMEGA_SERVE_PUBLIC_ORIGIN": {
       "group": "Stores and paths",
       "documented": true,

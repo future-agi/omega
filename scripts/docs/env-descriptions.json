@@ -1415,6 +1415,10 @@
       "group": "Stores and paths",
       "description": "The platform credential's SHA-256 digest, `sha256:<64 hex digits>`, for `omega serve` with project authentication ([the platform's service identity](../deploy/project-auth.md#the-platforms-service-identity)). A request that carries the serve token in `Authorization` and the platform credential in `x-omega-platform-authorization` is admitted as `{ kind: \"service\" }`; unset or empty, no request is. A managed deployment's platform sets it; a self-hosted operator may. A value that is not a digest stops startup. The `platformCredentialDigest` server option takes precedence. The worker that runs the project's graph does not inherit it."
     },
+    "OMEGA_SERVE_PLATFORM_TOKEN_DIGEST": {
+      "group": "Stores and paths",
+      "description": "The SHA-256 digest, `sha256:<64 hex digits>`, of a second bearer `omega serve` accepts beside its own token, for the calls of the platform that runs it ([a second token for the platform's own calls](../deploy/run-the-image.md#a-second-token-for-the-platforms-own-calls)). Its caller is `{ kind: \"service\" }` and reaches no more than the serve token does. With a project's own sign-in it admits nobody by itself. An empty or malformed value, or one equal to another credential digest the server holds, stops startup. The worker that runs the project's code does not inherit it. Unset, only the serve token is accepted."
+    },
     "OMEGA_SERVE_NO_STUDIO": {
       "group": "Stores and paths",
       "description": "`1` or `true` leaves the Studio page and its assets out of `omega serve` when neither `--studio` nor `--no-studio` is given; `omega deploy --no-studio` sets it."
