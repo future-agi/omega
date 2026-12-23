@@ -7,7 +7,7 @@
       "packages/core/src/harness-os/deliverables/app/generator.ts:135-141": [{ "text": "function readInput(options: Record<string, unknown> | undefined): Omit<AppGenerationInput, \"prompt\"> {", "sha": "5910cf20a292" }],
       "packages/core/src/harness-os/deliverables/deck/generator.ts:73-85": [{ "text": "export function deckInputFromOptions(prompt: string, options: Record<string, unknown> | undefined): DeckGenerationInput {", "sha": "0bf7df01dcf9" }],
       "packages/core/src/harness-os/deliverables/doc/generator.ts:23-37": [{ "text": "export function docInputFromOptions(prompt: string, options?: Record<string, unknown>): DocGenerationInput {", "sha": "e2e285dd1a95" }],
-      "packages/core/src/harness-os/deliverables/facts.ts:1-181": [{ "text": "/**", "sha": "01824ef1ab1f" }],
+      "packages/core/src/harness-os/deliverables/facts.ts:1-194": [{ "text": "/**", "sha": "94edea2bc7a7" }],
       "packages/core/src/harness-os/deliverables/gemini.ts:19-44": [{ "text": "export interface DeliverableGeminiConfig {", "sha": "924273adf295" }],
       "packages/core/src/harness-os/deliverables/image/generator.ts:106-108": [{ "text": "const requestedAspectRatio = cleanAspectRatio(options?.aspectRatio);", "sha": "d5f16ffd808a" }],
       "packages/core/src/harness-os/deliverables/index-store.ts:25-96": [{ "text": "const DEFAULT_OWNER_ACCOUNT_ID = \"omega-workspace\";", "sha": "895f8beeda8b" }],

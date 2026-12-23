@@ -409,7 +409,7 @@ Each engine also reads its own keys and ignores the rest; a key with the wrong t
 
 <details><summary>Source</summary>
 
-The shared rule, `source`, `example` and the two lists: `packages/core/src/harness-os/deliverables/facts.ts:1-181`. The option readers: `packages/core/src/harness-os/deliverables/deck/generator.ts:73-85`, `packages/core/src/harness-os/deliverables/site/generator.ts:130-138`, `packages/core/src/harness-os/deliverables/sheet/generator.ts:24-34`, `packages/core/src/harness-os/deliverables/viz/generator.ts:25-36`, `packages/core/src/harness-os/deliverables/doc/generator.ts:23-37`, `packages/core/src/harness-os/deliverables/research/generator.ts:23-37`, `packages/core/src/harness-os/deliverables/image/generator.ts:106-108`, `packages/core/src/harness-os/deliverables/app/generator.ts:135-141`.
+The shared rule, `source`, `example` and the two lists: `packages/core/src/harness-os/deliverables/facts.ts:1-194`. The option readers: `packages/core/src/harness-os/deliverables/deck/generator.ts:73-85`, `packages/core/src/harness-os/deliverables/site/generator.ts:130-138`, `packages/core/src/harness-os/deliverables/sheet/generator.ts:24-34`, `packages/core/src/harness-os/deliverables/viz/generator.ts:25-36`, `packages/core/src/harness-os/deliverables/doc/generator.ts:23-37`, `packages/core/src/harness-os/deliverables/research/generator.ts:23-37`, `packages/core/src/harness-os/deliverables/image/generator.ts:106-108`, `packages/core/src/harness-os/deliverables/app/generator.ts:135-141`.
 
 </details>
 

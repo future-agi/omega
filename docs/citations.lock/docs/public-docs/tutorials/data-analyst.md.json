@@ -3,7 +3,7 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/tutorials/data-analyst.md": {
-      "packages/core/src/harness-os/deliverables/facts.ts:36-55": [{ "text": "export const FACTS_RULE = [", "sha": "7b402e3fdcab" }],
+      "packages/core/src/harness-os/deliverables/facts.ts:38-57": [{ "text": "export const FACTS_RULE = [", "sha": "7b402e3fdcab" }],
       "packages/core/src/harness-os/deliverables/share.ts:48-50": [{ "text": "export function computeDeliverableId(kind: DeliverableKind, spec: unknown): string {", "sha": "8fd5c9f9fbe1" }],
       "packages/core/src/harness-os/deliverables/store.ts:209-210": [{ "text": "let canonical: string;", "sha": "5a26c59d59c4" }],
       "packages/core/src/harness-os/deliverables/store.ts:268-275": [{ "text": "// EDIT-IN-PLACE: a pre-built `spec` is persisted DIRECTLY (no generation) → a new content-addressed", "sha": "6e065c8a647c" }],
