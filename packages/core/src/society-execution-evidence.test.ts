@@ -95,6 +95,31 @@ describe("the evidence behind an execution claim", () => {
     expect(await society(tools, CLAIM)).toMatchObject({ status: "completed", state: "done" });
   });
 
+  const QUERY = "I ran the query and it returned 12 rows.";
+  it.each(["query", "db_query", "read_query", "postgres__query", "bigquery", "read_sql"])(
+    "a read-only tool that queries backs a claim of a query, and of nothing else: %s",
+    async (name) => {
+      const tools = [tool(name, readOnly)];
+      for (const answer of [QUERY, "I ran the query against the test database: 12 rows."])
+        expect(await society(tools, answer), answer).toMatchObject({ state: "done" });
+      for (const answer of [
+        CLAIM,
+        `${QUERY} ${CLAIM}`,
+        "I ran the tests and the query: all pass.",
+        "I ran the query and the tests: all pass.",
+        "I ran the query benchmark: 12 ms.",
+      ])
+        expect((await society(tools, answer)).state, answer).toBe("degraded");
+    },
+  );
+
+  it.each(["file_read", "list_queries", "get_query_history"])(
+    "control: a tool that runs no query does not back one: %s",
+    async (name) => {
+      expect((await society([tool(name, readOnly)], QUERY)).state).toBe("degraded");
+    },
+  );
+
   it("control: a read with an answer that claims no run is done", async () => {
     const answer = "The directory holds a README and a src folder.";
     expect(await society([tool("file_list", readOnly)], answer)).toMatchObject({ state: "done" });
