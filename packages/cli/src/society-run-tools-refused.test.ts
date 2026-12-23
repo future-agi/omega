@@ -166,13 +166,12 @@ describe("withoutRefusedTools", () => {
     "Model provider m failed: 400 tools.0.custom.input_schema: Field required",
     "Model provider m failed: 400 this model does not support tool_choice required",
     "Model provider m does not support required modalities: image",
-    "Model provider m failed: 429 rate limited",
-  ])("control: another error is thrown as it was: %s", async (message) => {
-    const { provider, requests } = refusing(message);
+  ])("control: words about something else are not a refusal of tools: %s", async (message) => {
+    const { provider } = refusing(message);
     const model = withoutRefusedTools(provider);
-    await expect(model.provider.generate(request)).rejects.toThrow(message);
-    expect(requests).toHaveLength(1);
-    expect(model.refused()).toBe(false);
+    await model.provider.generate(request);
+    expect(model.note()).not.toContain("the model takes no tools");
+    expect(model.note()).toContain("a request with tools failed");
   });
 
   /** A provider's typed error, whose words say nothing about tools. */
@@ -233,13 +232,93 @@ describe("withoutRefusedTools", () => {
 
   it.each([
     ["a refused key", badRequest(401)],
-    ["an unknown model", badRequest(404)],
+    ["a spent balance", badRequest(402)],
     ["a limit", badRequest(429)],
     ["refused content", badRequest(400, "blocked by the content_filter")],
+    ["refused content sent as a 500", badRequest(500, "blocked by the content_filter")],
+    ["a time-out", Object.assign(new Error("no answer in 60 s"), { name: "TimeoutError" })],
+    ["a cancel", Object.assign(new Error("cancelled"), { name: "AbortError" })],
+    [
+      "a server that was not reached",
+      new TypeError("fetch failed", {
+        cause: Object.assign(new Error("connect"), { code: "ECONNREFUSED" }),
+      }),
+    ],
   ])("control: %s is sent once", async (_name, error) => {
     const { provider, sent } = failing(() => error);
     await expect(withoutRefusedTools(provider).provider.generate(request)).rejects.toBe(error);
     expect(sent).toEqual([1]);
+  });
+
+  const whenOffered = (error: () => Error) => (offer: ModelRequest) =>
+    offer.tools.length > 0 ? error() : undefined;
+
+  it.each([
+    ["403", () => badRequest(403, "Forbidden")],
+    ["404", () => badRequest(404, "Not Found")],
+    ["502", () => badRequest(502, "Bad gateway: upstream closed the connection")],
+    ["503", () => badRequest(503, "no worker took the request")],
+    ["504", () => badRequest(504, "upstream timed out")],
+    ["an error with no status", () => new Error("the stream carried an error: internal")],
+    [
+      "a connection that broke",
+      () =>
+        new TypeError("fetch failed", {
+          cause: Object.assign(new Error("other side closed"), { code: "UND_ERR_SOCKET" }),
+        }),
+    ],
+  ])("whatever the refusal is, the call is answered without tools: %s", async (_name, error) => {
+    for (const call of ["generate", "stream"] as const) {
+      const { provider, sent } = failing(whenOffered(error));
+      const model = withoutRefusedTools(provider);
+      await ask[call](model.provider);
+      await ask[call](model.provider);
+      expect(sent).toEqual([1, 0, 0]);
+      expect(model.note()).toContain("a request with tools failed");
+    }
+  });
+
+  it("one HTTP 500 may be a stray fault: tools are offered once more, and no longer after the second", async () => {
+    const { provider, sent } = failing(whenOffered(() => badRequest(500, "Internal Server Error")));
+    const model = withoutRefusedTools(provider);
+    for (let call = 0; call < 4; call += 1) await model.provider.generate(request);
+    expect(sent).toEqual([1, 0, 1, 0, 0, 0]);
+  });
+
+  it("control: a stray HTTP 500 takes the tools from its own call only", async () => {
+    let calls = 0;
+    const { provider, sent } = failing(() => (++calls === 1 ? badRequest(500, "boom") : undefined));
+    const model = withoutRefusedTools(provider);
+    for (let call = 0; call < 3; call += 1) await model.provider.generate(request);
+    expect(sent).toEqual([1, 0, 1, 1]);
+    expect(model.refused()).toBe(false);
+  });
+
+  it("control: a model that answers another member's tools meanwhile takes them", async () => {
+    const sent: number[] = [];
+    const model = withoutRefusedTools({
+      ...refusing().provider,
+      async generate(offer) {
+        const nth = sent.push(offer.tools.length);
+        // The first fails; the second, sent at the same time, is answered before the first is sent again.
+        if (nth === 1) throw badRequest(502, "Bad gateway");
+        if (offer.tools.length === 0) await new Promise((resolve) => setTimeout(resolve, 5));
+        return response;
+      },
+    });
+    const both = [model.provider.generate(request), model.provider.generate(request)];
+    await Promise.all(both);
+    await model.provider.generate(request);
+    expect(sent.filter((tools) => tools > 0)).toHaveLength(3);
+    expect(model.refused()).toBe(false);
+  });
+
+  it("where nothing is sent twice, the call after a failed one goes without tools", async () => {
+    const { provider, sent } = failing(whenOffered(() => badRequest(500, "Internal Server Error")));
+    const model = withoutRefusedTools(provider, true);
+    await expect(model.provider.generate(request)).rejects.toThrow("Internal Server Error");
+    await model.provider.generate(request);
+    expect(sent).toEqual([1, 0]);
   });
 
   it("control: a model that has answered a call with tools takes them, so a later bad request is sent once", async () => {
@@ -328,6 +407,12 @@ describe("a gateway call that is refused for its tools", { timeout: 90_000 }, ()
   const fromMember = (offered: number[]) => offered.slice(offered.findIndex((tools) => tools > 0));
   /** Words no list of refusals holds. */
   const unknownWords = { status: 400, message: "extra inputs are not permitted" };
+  /** The same with statuses that do not say that the request was a bad one. */
+  const otherStatuses = [
+    { status: 500, message: "Internal Server Error" },
+    { status: 403, message: "Forbidden" },
+    { status: 404, message: "Not Found" },
+  ];
 
   it.each(
     refusals.flatMap((refusal) =>
@@ -356,7 +441,7 @@ describe("a gateway call that is refused for its tools", { timeout: 90_000 }, ()
     },
   );
 
-  it.each([refusals[0]!, unknownWords])(
+  it.each([refusals[0]!, unknownWords, ...otherStatuses])(
     "--route elastic with one member: the part is done again without tools: %j",
     async (refusal) => {
       await serving(refusal, async (base, offered) => {
@@ -368,7 +453,9 @@ describe("a gateway call that is refused for its tools", { timeout: 90_000 }, ()
           out,
         ).toHaveLength(1);
         expect(code).toBe(0);
-        expect((JSON.parse(out) as SocietyRunReport).note).toContain("the model takes no tools");
+        expect((JSON.parse(out) as SocietyRunReport).note).toContain(
+          "could not read this directory",
+        );
       });
     },
   );
@@ -406,7 +493,7 @@ describe("a gateway call that is refused for its tools", { timeout: 90_000 }, ()
     },
   );
 
-  it.each([refusals[0]!, unknownWords])(
+  it.each([refusals[0]!, unknownWords, ...otherStatuses])(
     "control: a run on your own server behind the gateway backend sends it again without tools: %j",
     async (refusal) => {
       await serving(refusal, async (base, offered) => {

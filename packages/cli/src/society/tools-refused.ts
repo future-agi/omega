@@ -4,25 +4,33 @@
  *
  * - A model known to take none is offered none.
  * - A refused call is sent again without tools, and the member is told that it has none. A refusal is read from its
- *   words, or, on a model that has not yet answered a call with tools, from what happens: a bad-request answer whose
- *   call then succeeds without tools was about the tools, whatever it said.
+ *   words, or, on a model that has not yet answered a call with tools, from what happens: when any failure but a refused
+ *   key, a limit, a time-out, a server that was not reached, refused content or a cancel is followed by an answer
+ *   without tools, the tools were the reason, whatever it said. Only one HTTP 500 is no proof, since no layer below
+ *   sends that call again: two are.
  * - The Future AGI gateway may already have charged for a call it refused, so there no call is sent twice. A member that
  *   would be offered the read tools and nothing else gets none there until a call with tools has gone out, so its answer
  *   never hangs on them; after a refused call the later ones go without tools.
  */
 import {
   isOneKeyFailoverForbidden,
+  modelErrorHttpStatus,
   type ModelProvider,
   type ModelRequest,
   type ModelStreamEvent,
 } from "@omega/core";
+import { ownField } from "../own-fields.js";
 import { societyProviderRefusal } from "./member-output-check.js";
 import { wrapModelCalls } from "./model-call-wrapper.js";
 import { SOCIETY_RUN_READ_TOOL_NAMES } from "./run-read-tool-names.js";
 
-/** What the run's report says when its members worked without tools because the model takes none. */
+/** What the run's report says when its members worked without tools because the model says that it takes none. */
 export const SOCIETY_RUN_NO_TOOLS_NOTE =
   "the model takes no tools, so members could not read this directory; check what the answer says about its files";
+
+/** What it says when nobody said so: requests with tools failed, and the ones without were answered. */
+export const SOCIETY_RUN_TOOLS_FAILED_NOTE =
+  "a request with tools failed and was answered without them, so a member could not read this directory; check what the answer says about its files";
 
 /** What it says when a member was offered none, since the gateway does not say whether the model takes them. */
 export const SOCIETY_RUN_TOOLS_NOT_OFFERED_NOTE =
@@ -47,13 +55,21 @@ const TOOLS_REFUSED = new RegExp(
 /** Words about one tool's schema: the model takes tools, and this one was wrong. */
 const ONE_TOOL = /\binput_schema\b/iu;
 
-/** The answers of a server that read a request and did not take it. Not a refused key, a limit or an unknown model. */
-const BAD_REQUEST: ReadonlySet<number> = new Set([400, 415, 422, 501]);
+/** Answers that are never about the tools: a refused key (401, 407) and a limit (402, 429, 529). */
+const NOT_THE_TOOLS: ReadonlySet<number> = new Set([401, 402, 407, 429, 529]);
+/** The network codes of a server that was never reached. */
+const NOT_REACHED: ReadonlySet<string> = new Set([
+  "ECONNREFUSED",
+  "ENOTFOUND",
+  "EAI_AGAIN",
+  "EHOSTUNREACH",
+  "ENETUNREACH",
+]);
+/** An HTTP 500 can be a stray fault, and no layer below sends that call again, so it takes this many to be sure. */
+const SURE_AFTER = 2;
 
-const instruction = (why: string): string =>
-  `${why}, so you have none in this run: you cannot read files, search, run anything or ask another member, whatever is said above. When the task needs something only a file holds, say that you could not read it; never guess it.`;
-const TAKES_NO_TOOLS = instruction("This model takes no tools");
-const NO_TOOLS_OFFERED = instruction("No tools could be offered to you here");
+const NO_TOOLS =
+  "No tools could be offered to you here, so you have none in this run: you cannot read files, search, run anything or ask another member, whatever is said above. When the task needs something only a file holds, say that you could not read it; never guess it.";
 
 export interface ToolsFallbackModel {
   readonly provider: ModelProvider;
@@ -84,48 +100,56 @@ export function withoutRefusedTools(
   sendOnce = false,
   holdReads = false,
 ): ToolsFallbackModel {
-  const none = inner.capabilities?.toolCalling?.value === "no";
-  let refused = none;
+  /** The model said, or is known, to take none. */
+  let said = inner.capabilities?.toolCalling?.value === "no";
+  let refused = said;
   let stripped = false;
   let held = false;
   let offeredOthers = false;
-  /** A request with tools was answered, so the model takes them: a later bad request is about something else. */
+  /** A request with tools was answered, so the model takes them: a later failure is about something else. */
   let answered = false;
-  /** The last request with tools was a bad one, and nobody knows yet whether the tools were why. */
+  /** The last request with tools failed, and nobody knows yet whether the tools were why. */
   let suspected = false;
+  let doubts = 0;
 
   /** The request to send first, and what its outcome says about the model. */
   const first = (request: ModelRequest) => {
-    if ((request.tools?.length ?? 0) === 0) return { request };
-    if (refused || suspected) {
-      stripped = true;
-      return { request: withoutTools(request, TAKES_NO_TOOLS), probing: !refused };
-    }
+    if (request.tools.length === 0) return { request };
+    if (refused || suspected) return { request: withoutTools(request), stripped: true };
     if (holdReads && !offeredOthers && !answered && onlyReads(request)) {
       held = true;
-      return { request: withoutTools(request, NO_TOOLS_OFFERED) };
+      return { request: withoutTools(request) };
     }
     offeredOthers ||= !onlyReads(request);
     return { request, tools: true };
   };
+  /** The model answered a request with tools. */
+  const took = (): void => {
+    answered = true;
+    suspected = false;
+  };
   /** What to send after `error`, or undefined when the error stands. */
   const again = (request: ModelRequest, error: unknown): ModelRequest | undefined => {
-    const said = refusesTools(error);
-    if (!said && (answered || !isBadRequest(error))) return undefined;
-    if (said) refused = true;
-    else suspected = true;
-    if (sendOnce || isOneKeyFailoverForbidden(error)) return undefined;
-    stripped = true;
-    return withoutTools(request, TAKES_NO_TOOLS);
+    if (refusesTools(error)) {
+      said = refused = true;
+    } else {
+      if (answered || !mayBeTheTools(request, error)) return undefined;
+      suspected = true;
+      doubts += modelErrorHttpStatus(error) === 500 ? 1 : SURE_AFTER;
+    }
+    return sendOnce || isOneKeyFailoverForbidden(error) ? undefined : withoutTools(request);
   };
-  /** A call without tools was answered after a suspicion: the tools were the reason. */
+  /** The call was answered without its tools: after a suspicion, they were the reason. */
   const confirmed = (): void => {
-    refused ||= suspected;
+    stripped = true;
+    refused ||= suspected && doubts >= SURE_AFTER;
+    suspected = false;
   };
   /** It failed too, so they were not, and the first error is the one to report. */
-  const cleared = (own: unknown, original: unknown): unknown => {
-    if (refused) return own;
+  const cleared = (request: ModelRequest, own: unknown, original: unknown): unknown => {
+    if (refused || request.signal?.aborted === true) return own;
     suspected = false;
+    doubts = 0;
     return original;
   };
 
@@ -134,15 +158,15 @@ export function withoutRefusedTools(
     if (sent.tools !== true) {
       try {
         const response = await inner.generate(sent.request);
-        if (sent.probing === true) confirmed();
+        if (sent.stripped === true) confirmed();
         return response;
       } catch (error) {
-        throw sent.probing === true ? cleared(error, error) : error;
+        throw sent.stripped === true ? cleared(request, error, error) : error;
       }
     }
     try {
       const response = await inner.generate(request);
-      answered = true;
+      took();
       return response;
     } catch (error) {
       const retry = again(request, error);
@@ -152,7 +176,7 @@ export function withoutRefusedTools(
         confirmed();
         return response;
       } catch (second) {
-        throw cleared(second, error);
+        throw cleared(request, second, error);
       }
     }
   };
@@ -161,9 +185,9 @@ export function withoutRefusedTools(
     if (sent.tools !== true) {
       try {
         yield* inner.stream!(sent.request);
-        if (sent.probing === true) confirmed();
+        if (sent.stripped === true) confirmed();
       } catch (error) {
-        throw sent.probing === true ? cleared(error, error) : error;
+        throw sent.stripped === true ? cleared(request, error, error) : error;
       }
       return;
     }
@@ -171,7 +195,7 @@ export function withoutRefusedTools(
     try {
       for await (const event of inner.stream!(request)) {
         begun ||= event.kind !== "model.stream.started";
-        if (event.kind === "model.stream.completed") answered = true;
+        if (event.kind === "model.stream.completed") took();
         yield event;
       }
     } catch (error) {
@@ -181,7 +205,7 @@ export function withoutRefusedTools(
         yield* inner.stream!(retry);
         confirmed();
       } catch (second) {
-        throw cleared(second, error);
+        throw cleared(request, second, error);
       }
     }
   };
@@ -189,8 +213,10 @@ export function withoutRefusedTools(
     provider: wrapModelCalls(inner, { generate, stream }),
     refused: () => refused,
     note: () =>
-      refused && stripped
-        ? SOCIETY_RUN_NO_TOOLS_NOTE
+      stripped
+        ? said
+          ? SOCIETY_RUN_NO_TOOLS_NOTE
+          : SOCIETY_RUN_TOOLS_FAILED_NOTE
         : held
           ? SOCIETY_RUN_TOOLS_NOT_OFFERED_NOTE
           : undefined,
@@ -206,20 +232,26 @@ function refusesTools(error: unknown): boolean {
   return TOOLS_REFUSED.test(message) && !ONE_TOOL.test(message);
 }
 
-/** A bad request that may be about its tools: not one the provider refused for its content, which is never sent again. */
-function isBadRequest(error: unknown): boolean {
-  const status =
-    typeof error === "object" && error !== null && Object.hasOwn(error, "status")
-      ? (error as { readonly status?: unknown }).status
-      : undefined;
-  return (
-    typeof status === "number" &&
-    BAD_REQUEST.has(status) &&
-    societyProviderRefusal(error) === undefined
-  );
+/** Whether a failure that names no tools may still be about them (see the module comment). Refused content is never sent again. */
+function mayBeTheTools(request: ModelRequest, error: unknown): boolean {
+  if (request.signal?.aborted === true || societyProviderRefusal(error) !== undefined) return false;
+  const status = modelErrorHttpStatus(error);
+  if (status !== undefined) return !NOT_THE_TOOLS.has(status);
+  return !neverAnswered(error);
 }
 
-function withoutTools(request: ModelRequest, why: string): ModelRequest {
+/** Whether the call ended with no answer that could be about its tools: it timed out, was cancelled or reached no server. */
+function neverAnswered(error: unknown): boolean {
+  let at = error;
+  for (let depth = 0; at instanceof Error && depth < 8; depth += 1) {
+    if (at.name === "TimeoutError" || at.name === "AbortError") return true;
+    if (NOT_REACHED.has(String(ownField(at, "code")))) return true;
+    at = at.cause;
+  }
+  return false;
+}
+
+function withoutTools(request: ModelRequest): ModelRequest {
   const {
     toolChoice: _toolChoice,
     parallelToolCalls: _parallel,
@@ -229,7 +261,7 @@ function withoutTools(request: ModelRequest, why: string): ModelRequest {
   const [first, ...others] = request.messages;
   const messages =
     first?.role === "system" && typeof first.content === "string"
-      ? [{ ...first, content: `${first.content}\n\n${why}` }, ...others]
-      : [{ role: "system" as const, content: why }, ...request.messages];
+      ? [{ ...first, content: `${first.content}\n\n${NO_TOOLS}` }, ...others]
+      : [{ role: "system" as const, content: NO_TOOLS }, ...request.messages];
   return { ...rest, tools: [], messages };
 }
