@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Drive `omega chat --classic` (the readline line source) under a real PTY.
 
-Usage: line_mode_pty.py <cli-index.js> <workspace> <home> <steps-json>
+Usage: line_mode_pty.py <cli-index.js> <workspace> <home> <steps-json> [<chat-args-json>]
+The chat arguments default to line mode on the echo backend.
 Each step is ["send", text] (escape sequences as \\xNN / \\n / \\t are decoded), ["wait", needle, seconds],
 ["sleep", seconds], ["exit", seconds] (wait for the child to exit and record its exit status; minus the signal number
 when a signal ended it) or ["hangup", seconds] (close the terminal, then the same; only as the last step).
@@ -20,11 +21,13 @@ env.update(HOME=home, TERM="xterm-256color", OMEGA_PRODUCT_ROOT="/nonexistent-no
 env.update(json.loads(os.environ.get("LINE_PTY_ENV", "{}")))
 name = os.environ.get("LINE_PTY_BACKEND", "echo")
 backend = ["--backend", name] + (["--model", "echo"] if name == "echo" else [])
+chat_args = json.loads(sys.argv[5]) if len(sys.argv) > 5 else ["--classic", "--no-onboarding", *backend]
 pid, fd = pty.fork()
 if pid == 0:
     os.chdir(workspace)
-    extra = json.loads(os.environ.get("LINE_PTY_ARGS", "null")) or backend
-    os.execvpe("node", ["node", cli, "chat", "--classic", "--no-onboarding", *extra], env)
+    extra = json.loads(os.environ.get("LINE_PTY_ARGS", "null"))
+    chat = chat_args if extra is None else ["--classic", "--no-onboarding", *extra]
+    os.execvpe("node", ["node", cli, "chat", *chat], env)
 fcntl.ioctl(fd, termios.TIOCSWINSZ, struct.pack("HHHH", 40, 120, 0, 0))
 buf = b""
 

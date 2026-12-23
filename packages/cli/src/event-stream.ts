@@ -111,7 +111,7 @@ export function createEventStream(write: (line: string) => void, options: { appr
   let secrets: ReturnType<typeof printedErrorSecrets> | undefined;
   let masker: ReturnType<typeof pieceMasker> | undefined, pending = "", sawAwsId = false, overflow = false;
 
-  let frames = new PrivateFrameScreen();
+  let frames = new PrivateFrameScreen(), rejectedAnswer: string | undefined;
 
   function emit(type: string, fields: JsonObject = {}, at = new Date().toISOString(), writer = write) {
     if (!finished) writer(JSON.stringify({ protocol: "omega-events/v1", type, at, ...maskKnownSecretValuesInJson(fields, "mask", type === "model.delta" ? "piece" : "field") }) + "\n");
@@ -180,6 +180,11 @@ export function createEventStream(write: (line: string) => void, options: { appr
       if (finished) return;
       close(); canBindRoot = true; outputTruncation = stopReason = undefined;
       if (attempt > 1) { ensureStarted(); emit("run.retry", { attempt }); }
+    },
+    /** The answer was rejected and a second one is asked for in a new run: the lines that follow replace `first`. */
+    askedAgain(first: string): void {
+      if (finished) return;
+      close(); canBindRoot = true; rejectedAnswer = first; emit("model.retracted");
     },
     /** A request sent again inside the run that is going on: the same record as a new attempt, without a new run. */
     retried(attempt: number): void { if (!finished) { ensureStarted(); emit("run.retry", { attempt }); } },
@@ -306,6 +311,8 @@ export function createEventStream(write: (line: string) => void, options: { appr
     finish(status: "completed" | "failed" | "interrupted", output?: string, error?: string, writeFinal?: (line: string) => void, structuredOutput?: JsonObject): void {
       if (finished) return;
       ensureStarted(); close();
+      // No second answer took its place: the first one is the text of this run again.
+      if (status !== "completed" && rejectedAnswer !== undefined) { emit("model.retracted"); pushText(rejectedAnswer); flushText(); emit("model.completed"); }
       for (const warning of warnings.splice(0)) emit("run.warning", { code: warning.code!, message: screen(warning.message!) });
       emit("run.finished", { status, ...(stopReason !== undefined ? { stop_reason: stopReason } : {}), ...(status === "completed" && outputTruncation !== undefined ? { outputTruncation } : {}), ...(output !== undefined ? { output: screen(output) } : {}), ...(error !== undefined ? { error: screen(error) } : {}), ...(structuredOutput !== undefined ? { structured_output: screen(structuredOutput) } : {}) }, undefined, writeFinal);
       finished = true;

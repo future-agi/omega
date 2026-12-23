@@ -190,10 +190,10 @@ export async function commandWayOut(
     listed.push(...new Set(found));
     then = await sandbox.inspectCommand(command, listed.map(entryFor));
   }
+  if (listed.length === 0) return undefined;
   const root = sandbox.root;
   const isOmegas = omegaFolderTest(root, chatOmegaVaultPaths(root, env));
-  if (listed.length === 0 || !listed.every((entry) => canBeListed(entry) && !isOmegas(entry)))
-    return undefined;
+  if (!listed.every((entry) => canBeListed(entry) && !isOmegas(entry))) return undefined;
   if (loadManagedSettings(env as NodeJS.ProcessEnv).settings.sandbox?.disableAllowRead === true)
     return undefined;
   const list = howToList(env, listed);

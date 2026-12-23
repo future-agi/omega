@@ -197,7 +197,9 @@ export function projectProviderConflict(
   const taken = own?.doc?.providers?.[id] !== undefined || isInProvidersFile(id, env);
   return (
     ownFileProblem(registry, env) ??
-    (taken ? ownIdConflict(id) : keyConflict(provider, registry, env))
+    (taken
+      ? `${ownIdConflict(id)} (--id <name>), or leave out --project to change your own`
+      : keyConflict(provider, registry, env))
   );
 }
 
@@ -469,7 +471,8 @@ const EARLIER_CAPABILITIES: ReadonlySet<string> = new Set(["tools", "vision", "r
 
 /** Whether an earlier version could read this file: with any of these in it, that version refused the whole file and used nothing from it. */
 function readByEarlierRelease({ path: file, format, doc }: OverlayFileState): boolean {
-  if (format === "json" && readFileSync(file, "utf8").startsWith("\uFEFF")) return false;
+  const mark = byteOrderMark(readFileSync(file));
+  if (mark === "utf16" || (mark === "utf8" && format === "json")) return false;
   const models = doc?.models ?? [];
   return (
     [doc, ...models].every((part) => part?.compaction?.fastModel === undefined) &&
@@ -732,3 +735,6 @@ export function projectProviderLine(entry: ProjectProviderEntry): string {
   const instead = entry.replaces !== undefined ? `, in place of your own at ${entry.replaces}` : "";
   return `${where} (sends ${sends.length > 0 ? sends.join(", ") : "no key"}${fixed}${instead})`;
 }
+
+// Imported last (hoisted) so the lines above keep their numbers.
+import { byteOrderMark } from "../json-file.js";

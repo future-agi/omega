@@ -1,5 +1,10 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { InMemoryDurableRunStore } from "@omega/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { RedactedSecret } from "./connect/redacted-secret.js";
+import { OmegaConnectStore } from "./connect/store.js";
 import { ownField, splitLiteral } from "./own-fields.js";
 import * as runStores from "./run-stores.js";
 import { runsSearchCommand } from "./runs-search.js";
@@ -54,6 +59,23 @@ describe("omega runs search --ai (stub provider, no network)", () => {
     expect(stubs.load).toHaveBeenCalledWith(process.cwd(), process.env);
     expect(stubs.augment).toHaveBeenCalledWith([], { backend: "fixture", model: "saved-model" }, process.env);
     expect(stubs.resolve).toHaveBeenCalledWith({ env: process.env }, ["--backend", "fixture", "--model", "saved-model"], { config: { backend: "fixture", model: "saved-model" } });
+  });
+
+  it("takes a saved provider when no backend is saved, as omega chat does; a named one still wins", async () => {
+    const home = mkdtempSync(path.join(tmpdir(), "omega-runs-search-saved-"));
+    try {
+      vi.stubEnv("OMEGA_HOME", home);
+      await new OmegaConnectStore({ dir: home }).setCredential({ vendor: "openai", authMode: "apiKey", secret: new RedactedSecret("fake-saved-key", "test"), source: "manual" });
+      stubs.augment.mockReturnValue([]);
+      fixture([record("hit")]);
+      expect((await run(["--ai", "refund", "--json"])).code).toBe(0);
+      expect(stubs.resolve.mock.lastCall?.[1]).toEqual(["--backend", "openai"]);
+      stubs.augment.mockReturnValue(["--backend", "fixture"]);
+      expect((await run(["--ai", "refund", "--json"])).code).toBe(0);
+      expect(stubs.resolve.mock.lastCall?.[1]).toEqual(["--backend", "fixture"]);
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
   });
 
   it("explicit filters override validated plan fields and are reported in the effective plan", async () => {

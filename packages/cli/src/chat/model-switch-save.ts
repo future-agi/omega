@@ -8,7 +8,7 @@ import type { ChatCommandIo } from "./types.js";
  * it is and says nothing about saving.
  */
 export function saveSwitchedModel(
-  io: Pick<ChatCommandIo, "isTty" | "oneShot" | "stdin" | "stdinIsTty">,
+  io: Pick<ChatCommandIo, "isTty" | "oneShot" | "stdin" | "stdinIsTty" | "stdout">,
   workspaceRoot: string,
   backend: string | undefined,
   model: string,

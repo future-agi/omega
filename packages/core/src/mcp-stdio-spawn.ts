@@ -9,6 +9,7 @@
  */
 import { spawn, type ChildProcess } from "node:child_process";
 import { existsSync } from "node:fs";
+import type { Socket } from "node:net";
 import path from "node:path";
 
 export interface McpStdioSpawnPlan {
@@ -153,6 +154,9 @@ export function terminateMcpStdioChild(
   child: ChildProcess,
   platform: NodeJS.Platform = process.platform,
 ): void {
+  // A process the server started (npx runs it under a shell) can outlive it and still hold this pipe: read on, but do
+  // not wait for it to close, or this process never ends.
+  (child.stderr as Socket | null)?.unref?.();
   if (
     platform === "win32" &&
     child.pid !== undefined &&

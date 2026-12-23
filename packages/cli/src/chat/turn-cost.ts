@@ -186,6 +186,27 @@ export function chatModelPrice(providerId: string, vendor?: string): OmegaModelP
 }
 
 /**
+ * Models with no long-prompt row in core's table, whose own page says that a call above this many input tokens costs twice
+ * the input and 1.5 times the output price.
+ */
+const LONG_PROMPT_ABOVE: readonly (readonly [id: RegExp, inputTokens: number])[] = [
+  [/^(?:google:|gemini:|openrouter:google\/)gemini-(?:2\.5-pro|3-pro|3-pro-preview|3\.1-pro-preview|4|4-pro)$/, 200_000],
+];
+
+/** The price of one call at `price`, a row of the list: core's {@link modelCallPrice}, or the long-prompt price above. */
+function callPrice(price: OmegaModelPrice, terms: ModelCallTerms, inputTokens: number | undefined): OmegaModelPrice {
+  const rate = modelCallPrice(price, { ...terms, inputTokens });
+  const id = OMEGA_MODEL_LIST_PRICES.find((listed) => listed.price === price)?.ids[0] ?? "";
+  if (!LONG_PROMPT_ABOVE.some(([model, above]) => model.test(id) && (inputTokens ?? 0) > above)) return rate;
+  return {
+    inputPerMillionUsd: rate.inputPerMillionUsd * 2,
+    outputPerMillionUsd: rate.outputPerMillionUsd * 1.5,
+    ...(rate.cacheReadPerMillionUsd !== undefined ? { cacheReadPerMillionUsd: rate.cacheReadPerMillionUsd * 2 } : {}),
+    ...(rate.cacheWritePerMillionUsd !== undefined ? { cacheWritePerMillionUsd: rate.cacheWritePerMillionUsd * 2 } : {}),
+  };
+}
+
+/**
  * The price of a turn on `providerId` ({@link chatModelPrice}, with `vendor` when the provider declares a route):
  * the provider's own list price, else, for a provider that names no vendor at all (no `vendor:` prefix and no
  * route, such as the gateway or a test's `fixture`), the list price of the model the chat's `--model` names. A
@@ -251,7 +272,7 @@ export function chatRouteListPriced(providerId: string, route?: ModelProvider["r
  * - the gateway route (`gateway`) costs what the gateway billed for the run's calls, else is unpriced with
  *   {@link CHAT_GATEWAY_NO_COST_REASON} (`gateway-billed-cost.ts`); never a list price by name;
  * - any other route is priced at its vendor's list price ({@link chatTurnPrice}), each call at the rate of its own
- *   service tier and prompt length (core's `modelCallPrice`); without a list price it costs what the vendor says it
+ *   service tier and prompt length ({@link callPrice}); without a list price it costs what the vendor says it
  *   charged, when it says so for each call, else it is unpriced with {@link CHAT_NO_LIST_PRICE_REASON}.
  *
  * `undefined` when the turn reported no usage (nothing to count).
@@ -284,7 +305,7 @@ export function priceChatTurn(input: {
   const price = chatTurnPrice(input.providerId, input.model, input.route?.providerId);
   if (price === undefined) return chargedCost(input.usage) ?? { unpricedReason: CHAT_NO_LIST_PRICE_REASON };
   const calls = callsOfUsage(input.usage) ?? (input.call !== undefined ? [{ usage: input.usage, terms: input.call }] : []);
-  const rated = calls.map(({ usage, terms }) => ({ usage, price: modelCallPrice(price, { ...terms, inputTokens: usage.inputTokens }) }));
+  const rated = calls.map(({ usage, terms }) => ({ usage, price: callPrice(price, terms, usage.inputTokens) }));
   // Calls that all have one rate are priced as their sum, as a usage nobody metered is, at the list price.
   const parts = rated.some((call) => call.price !== rated[0]!.price) ? rated : [{ usage: input.usage, price: rated[0]?.price ?? price }];
   let usd = 0;

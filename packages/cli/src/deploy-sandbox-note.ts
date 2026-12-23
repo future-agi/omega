@@ -7,7 +7,7 @@ function dockerSandboxSpec(project: { readonly root: string; readonly source: st
   if (project.source !== "init") return undefined;
   let spec: unknown;
   try {
-    spec = JSON.parse(readFileSync(path.join(project.root, "omega.agent.json"), "utf8"));
+    spec = readJsonFileSync(path.join(project.root, "omega.agent.json"));
   } catch {
     return undefined;
   }
@@ -48,3 +48,6 @@ function toolsCanRunCommands(root: string, spec: object): boolean {
 
 /** The short summary's row: at most one line, and 80 characters. */
 export const DEPLOY_DOCKER_SANDBOX_SHORT_LINE = "  Sandbox         docker cannot run in this container: tool commands are refused";
+
+// Imported last (hoisted) so the lines above keep their numbers.
+import { readJsonFileSync } from "./json-file.js";

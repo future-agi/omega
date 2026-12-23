@@ -256,7 +256,22 @@ describe("lines that arrive together at the prompt, without paste markers", () =
 
   it("the line break stays known while the line is edited", async () => {
     const { send, lines } = prompt();
-    await send("!echo one\rthe next message", 200, "!", 20, "\u0001", 20, "\u001b[C", 20, "x", 20, "\u007f", 20, "\r", 150);
+    await send(
+      "!echo one\rthe next message",
+      200,
+      "!",
+      20,
+      "\u0001",
+      20,
+      "\u001b[C",
+      20,
+      "x",
+      20,
+      "\u007f",
+      20,
+      "\r",
+      150,
+    );
     expect(lines).toEqual(["!echo one"]);
     await send("\r", 150);
     expect(lines).toEqual(["!echo one", "the next message!"]);
@@ -302,7 +317,11 @@ describe("lines that wait behind a command that asks for a secret", () => {
   /** A chat loop: `asks` commands open a question, `slow` lines run until released. */
   function chat(asks: readonly string[] = [], slow: readonly string[] = []) {
     const { send, output } = terminal();
-    const coordinator = createChatInputCoordinator({ isTty: true, color: false, stdout: { write: () => true } });
+    const coordinator = createChatInputCoordinator({
+      isTty: true,
+      color: false,
+      stdout: { write: () => true },
+    });
     const queue = createChatBufferedLineQueueController();
     const consumed: string[] = [];
     const source = lineSource(coordinator.promptIo, [], {
@@ -325,17 +344,34 @@ describe("lines that wait behind a command that asks for a secret", () => {
       for (let next = await iterator.next(); next.done !== true; next = await iterator.next()) {
         const line = next.value.trim();
         lines.push(line);
-        if (slow.includes(line)) await new Promise<void>((resolve) => { release = resolve; });
+        if (slow.includes(line))
+          await new Promise<void>((resolve) => {
+            release = resolve;
+          });
         if (!asks.includes(line)) continue;
         await pause(20);
-        answers.push(await coordinator.promptIo.withControlPrompt!({}, (session) => session.readLine(() => undefined)));
+        answers.push(
+          await coordinator.promptIo.withControlPrompt!({}, (session) =>
+            session.readLine(() => undefined),
+          ),
+        );
       }
     })();
     cleanup.push(() => coordinator.close());
     return { send, output, lines, answers, consumed, release: () => release() };
   }
 
-  const COMMANDS = ["/login --api-key", "/login openai --api-key", "/login", "/auth", "/mcp key DEMO_TOKEN", "/secret DEMO_TOKEN", "/setup", "/connect github", "/provider add"];
+  const COMMANDS = [
+    "/login --api-key",
+    "/login openai --api-key",
+    "/login",
+    "/auth",
+    "/mcp key DEMO_TOKEN",
+    "/secret DEMO_TOKEN",
+    "/setup",
+    "/connect github",
+    "/provider add",
+  ];
   const WAYS: readonly (readonly [string, (command: string) => readonly Step[]])[] = [
     ["in one read", (command) => [`${command}\r${TYPED}\r`]],
     ["behind a choice", (command) => [`${command}\r1\r${TYPED}\r`]],
@@ -343,7 +379,10 @@ describe("lines that wait behind a command that asks for a secret", () => {
     ["as a marked paste", (command) => [`${command}\r${START}${TYPED}${END}\r`]],
     ["in reads of their own", (command) => [`${command}\r`, 30, `${TYPED}\r`]],
   ];
-  describe.each([["asks", true], ["only answers", false]])("the command %s", (_kind, asking) => {
+  describe.each([
+    ["asks", true],
+    ["only answers", false],
+  ])("the command %s", (_kind, asking) => {
     describe.each(COMMANDS)("%s", (command) => {
       it.each(WAYS)("%s", async (_name, steps) => {
         const { send, output, lines, answers } = chat(asking ? [command] : []);

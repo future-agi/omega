@@ -1,4 +1,5 @@
 import { createInterface } from "node:readline"; import { confirmProjectProviders, projectProviderEntries, projectProviderLine } from "../connect/project-provider-boundary.js";
+import { endWithClosedTerminal } from "../broken-pipe.js";
 import {
   adoptDirectoryTrustDecision,
   buildTrustCeremony,
@@ -9,6 +10,7 @@ import {
 } from "./directory-trust.js";
 import { directoryTrustPreview, printableName } from "./directory-trust-preview.js";
 import { attachPasteInput, insertPaste } from "./pasted-input.js";
+import { ciEnvironment } from "./ci-environment.js";
 import type { ChatCommandIo } from "./types.js";
 
 /**
@@ -116,15 +118,6 @@ export function lineModeTrustCardAsks(io: ChatCommandIo, input: { readonly json:
   return io.stdin === undefined && io.isTty !== false && process.stdin.isTTY === true && process.stdout.isTTY === true;
 }
 
-/**
- * A CI run (`CI` set to anything but empty, `0` or `false`) is not asked the trust question, terminal or not: it is a
- * headless run, so the directory stays undecided (reduced) unless `--trust-directory trusted` answered in advance.
- */
-export function ciEnvironment(env: NodeJS.ProcessEnv): boolean {
-  const value = env["CI"];
-  return value !== undefined && value !== "" && value !== "0" && value.toLowerCase() !== "false";
-}
-
 /** How long the terminal must stay quiet before a question is shown, and the longest wait for that. */
 const QUIET_INPUT_MS = 60;
 const QUIET_INPUT_LIMIT_MS = 1_000;
@@ -177,7 +170,7 @@ export function lineModeTrustAnswerReader(io: ChatCommandIo, write: (text: strin
     };
   }
   return async (question) => options.freshOnly === true && !(await typedNothingToStop(process.stdin, QUIET_INPUT_MS, true)) ? undefined : await new Promise<string | undefined>((resolve) => {
-    const rl = createInterface({ input: process.stdin, output: process.stdout, terminal: true });
+    const rl = createInterface({ input: process.stdin, output: process.stdout, terminal: true }); endWithClosedTerminal(rl);
     let settled = false;
     const settle = (answer: string | undefined): void => {
       if (settled) return;

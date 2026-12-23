@@ -92,6 +92,27 @@ describe("omega providers add", () => {
     expect(account?.authMethod).toBe("none");
     expect((await store.resolveSecret(account!.id))?.kind).toBe("none");
   });
+
+  it("asks for the key at a terminal, and never waits for one in a script", async () => {
+    // No address answers here, so the check before saving cannot decide and the key is kept, as `omega login` keeps it.
+    const env = { OPENAI_BASE_URL: "http://127.0.0.1:9/v1" };
+    const asked: string[] = [];
+    const prompt = async (question: string) => { asked.push(question); return ` ${SENTINEL} `; };
+    expect(await providersCommand(["add", "openai"], io({ env, prompt }))).toBe(1);
+    expect(asked).toEqual([]);
+    expect(err.join("")).toContain("No key supplied");
+    expect(await providersCommand(["add", "openai"], io({ env, isTty: true, prompt }))).toBe(0);
+    expect(asked).toEqual(["Paste your openai API key (input hidden): "]);
+    const material = await store.resolveSecret((await store.list()).accounts[0]!.id);
+    expect(material?.kind === "api-key" && material.secret.reveal()).toBe(SENTINEL);
+    expect(all()).not.toContain(SENTINEL);
+  });
+
+  it("stores nothing when the question is left with Ctrl-C", async () => {
+    expect(await providersCommand(["add", "groq"], io({ isTty: true, prompt: async () => 130 }))).toBe(130);
+    expect((await store.list()).accounts).toEqual([]);
+    expect(err.join("")).toContain("Cancelled; nothing stored.");
+  });
 });
 
 describe("omega providers list", () => {
@@ -457,6 +478,8 @@ describe("omega provider, the way people type it", () => {
     [["login", "gemini"], "omega login google"],
     [["use", "groq"], "omega chat --backend groq"],
     [["status"], "omega provider list"],
+    [["del", "groq"], "omega provider remove <accountId>"],
+    [["delete"], "omega provider remove <accountId>"],
     [["test", "openai"], "omega provider check openai/"],
     [["check", "openai"], "omega provider check openai/"],
     [["capabilities", "openai"], "omega provider capabilities openai/"],

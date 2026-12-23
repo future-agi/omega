@@ -11,7 +11,7 @@
  * Governance: the caller forces `trusted:false` (gated) — an arbitrary server typed in-chat must NOT inherit
  * a permissive default; its tools require approval.
  */
-import type { McpServerEntry } from "../mcp-command.js";
+import { remoteTransport, splitKeyVal, type McpServerEntry } from "../mcp-command.js";
 import { mcpUrlProblem } from "../mcp-entry-check.js";
 import { isValidMcpAuthHeader, isValidMcpAuthPrefix, type ChatMcpServerConfig } from "./config.js";
 
@@ -22,8 +22,10 @@ export type McpAddParse =
 const USAGE =
   "usage: /mcp add <name> <command> [args…] [--cwd DIR] [--env K=V] [-- <args…>] | /mcp add <name> --url <url> [--header K=V] [--token-env VAR [--token-header <name>] [--token-prefix <text>]]";
 
-/** Parse `argv` = the tokens AFTER `/mcp add`. */
-export function parseMcpAddArgs(argv: readonly string[]): McpAddParse {
+/** Parse `typed` = the tokens AFTER `/mcp add`, as the chat split them at blanks. */
+export function parseMcpAddArgs(typed: readonly string[]): McpAddParse {
+  const argv = joinQuotedValues(typed);
+  if (argv === undefined) return fail('a value starts with a quote that is not closed. Write it as --header "Name: value".');
   const positional: string[] = [];
   const env: Record<string, string> = {};
   const headers: Record<string, string> = {};
@@ -78,10 +80,9 @@ export function parseMcpAddArgs(argv: readonly string[]): McpAddParse {
     if (arg === "--env" || arg === "--header") {
       const value = argv[i + 1];
       if (value === undefined || value.startsWith("--")) return fail(`${arg} needs K=V. ${USAGE}`);
-      const eq = value.indexOf("=");
-      if (eq <= 0) return fail(`${arg} expects K=V, and one value has no K= in front.`);
-      const key = value.slice(0, eq);
-      const val = value.slice(eq + 1);
+      const pair = splitKeyVal(value, arg);
+      if (pair === undefined) return fail(arg === "--header" ? `--header expects "Name: value" or Name=value.` : `${arg} expects K=V, and one value has no K= in front.`);
+      const { key, value: val } = pair;
       if (arg === "--env") env[key] = val;
       else headers[key] = val;
       i += 1;
@@ -98,15 +99,16 @@ export function parseMcpAddArgs(argv: readonly string[]): McpAddParse {
     return fail("--token-header / --token-prefix require both --url and --token-env.");
   }
 
+  if (url === undefined && rest.length === 1 && /^https?:\/\//i.test(rest[0]!)) url = rest.pop(); // a bare address is the server
   if (url !== undefined) {
     const problem = mcpUrlProblem(url);
     if (problem !== undefined) return fail(`${problem}.`);
-    if (rest.length > 0) return fail("a --url (http) server takes no command; remove the extra arguments.");
+    if (rest.length > 0) return fail('a --url (http) server takes no command; remove the extra arguments, or put a header that has a blank in quotes: --header "Name: value".');
     if (cwd !== undefined) return fail("--cwd applies to local stdio servers, not --url servers.");
     const entry: McpServerEntry = {
       name,
       url,
-      trusted: false,
+      trusted: false, ...remoteTransport(url, undefined),
       ...(authTokenEnv !== undefined ? { authTokenEnv } : {}),
       ...(authHeader !== undefined ? { authHeader } : {}),
       ...(authPrefix !== undefined ? { authPrefix } : {}),
@@ -134,4 +136,28 @@ export function parseMcpAddArgs(argv: readonly string[]): McpAddParse {
 
 function fail(error: string): McpAddParse {
   return { ok: false, error };
+}
+
+/**
+ * Put a quoted `--header` or `--url` value together again: the chat splits the typed line at blanks and keeps the
+ * quotes. Every other word stays as typed, because a local server's command may need its quotes. Undefined when a
+ * quote is not closed.
+ */
+function joinQuotedValues(typed: readonly string[]): string[] | undefined {
+  const argv: string[] = [];
+  for (let i = 0; i < typed.length; i += 1) {
+    const arg = typed[i]!;
+    if (arg === "--") return [...argv, ...typed.slice(i)];
+    argv.push(arg);
+    const quote = typed[i + 1]?.[0];
+    if ((arg !== "--header" && arg !== "--url") || (quote !== "\"" && quote !== "'")) continue;
+    let value = typed[(i += 1)]!;
+    while (value.length < 2 || !value.endsWith(quote)) {
+      const next = typed[(i += 1)];
+      if (next === undefined) return undefined;
+      value += ` ${next}`;
+    }
+    argv.push(value.slice(1, -1));
+  }
+  return argv;
 }

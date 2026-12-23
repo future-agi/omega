@@ -8,7 +8,7 @@
       "packages/core/src/bedrock-converse.ts:363-367": [{ "text": "function reasoningBlocks(metadata: JsonValue | undefined): JsonObject[] {", "sha": "97d7144abcbf" }],
       "packages/core/src/context-budget.ts:38-53": [{ "text": "", "sha": "97c7996457dd" }],
       "packages/core/src/model-provider-media.ts:11-111": [{ "text": "/**", "sha": "3a37f505509e" }],
-      "packages/core/src/model-registry/transport-flags.ts:146-168": [{ "text": "export function hostedChatRouteReadsImages(vendor: string, model: string): boolean {", "sha": "20a5bf7b37c6" }],
+      "packages/core/src/model-registry/transport-flags.ts:146-168": [{ "text": "export function hostedChatRouteReadsImages(vendor: string, model: string): boolean {", "sha": "35a88edebdc1" }],
       "packages/core/src/model-registry/transport-flags.ts:82-88": [{ "text": "export function openAiApiSupportsOriginalImageDetail(model: string): boolean {", "sha": "f277d0dffb07" }],
       "packages/core/src/models.test.ts:1173-1188": [{ "text": "it(\"never forwards Bedrock thinking blocks as extra_content (fallback off)\", async () => {", "sha": "a493f2eb2c7d" }],
       "packages/core/src/models.ts:1138-1141": [{ "text": "*", "sha": "1fe883e1d896" }, { "text": "*", "sha": "1fe883e1d896" }],

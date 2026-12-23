@@ -102,7 +102,7 @@ In the local full-screen TUI, `/learn` and `/correct` submit text as a model mes
 
 <details><summary>Source</summary>
 
-The commands, aliases and usage lines are the chat's own registry, printed by `/commands --all --json` ([Slash commands](slash-commands.md)). `--continue` resolves before the surface starts, `packages/cli/src/chat-command.ts:649-673`. The pressure thresholds are in `packages/cli/src/chat/auto-compaction.ts`.
+The commands, aliases and usage lines are the chat's own registry, printed by `/commands --all --json` ([Slash commands](slash-commands.md)). `--continue` resolves before the surface starts, `packages/cli/src/chat-command.ts:653-677`. The pressure thresholds are in `packages/cli/src/chat/auto-compaction.ts`.
 
 </details>
 
@@ -158,7 +158,7 @@ An entry over 64 KiB is not stored, and a line repeated right after itself is st
 
 <details><summary>Source</summary>
 
-The file and its limits: `packages/cli/src/chat/tui/input-history-store.ts:22-27`, `packages/cli/src/chat/tui/input-history-store.ts:66-69` and `packages/cli/src/chat/tui/input-history-store.ts:325-347`; `OMEGA_HOME` and `OMEGA_PROFILE` resolve at `packages/cli/src/connect/store.ts:197-202` and `packages/cli/src/connect/store.ts:223-227`. The full-screen interface stores the expanded paste at `packages/cli/src/chat/tui/App.tsx:958-976`, a draft cleared with Ctrl-C at `packages/cli/src/chat/tui/App.tsx:977-982` (called at `packages/cli/src/chat/tui/App.tsx:3280-3288`) and the draft left at exit at `packages/cli/src/chat/tui/App.tsx:2656-2667`.
+The file and its limits: `packages/cli/src/chat/tui/input-history-store.ts:18-22`, `packages/cli/src/chat/tui/input-history-store.ts:35-38` and `packages/cli/src/chat/tui/input-history-store.ts:110-147`; `OMEGA_HOME` and `OMEGA_PROFILE` resolve at `packages/cli/src/connect/store.ts:197-202` and `packages/cli/src/connect/store.ts:223-227`. The full-screen interface stores the expanded paste at `packages/cli/src/chat/tui/App.tsx:905-921`, a draft cleared with Ctrl-C at `packages/cli/src/chat/tui/App.tsx:922-927` (called at `packages/cli/src/chat/tui/App.tsx:3213-3221`) and the draft left at exit at `packages/cli/src/chat/tui/App.tsx:2589-2600`.
 
 </details>
 
@@ -175,7 +175,7 @@ For project instructions, adding files to context, several chats in one project 
 
 - **A title that matches nothing, or several sessions,** makes `--continue=<title>` list the candidates and exit without starting a session. Use `--session <id>` from the list.
 - **A word after a bare `--continue` that matches one session's title,** whole or in part, reopens that session, runs no turn and says so. If it matches several sessions, chat lists them and exits 1 without starting a turn. It does the same when no title matches but a saved session cannot be read.
-- **A word after a bare `--continue` that matches no title** is a prompt when you type the command at a terminal: it runs as one turn in the most recently active session. When standard input is not a terminal, as in a script, a pipe or a CI job, chat exits 1 and runs no turn. From there use `omega chat --continue -- "<prompt>"`. A session id is refused in both places: use `--session <id>`.
+- **A word after a bare `--continue` that matches no title** is a prompt when you type the command at a terminal: it runs as one turn in the most recently active session. When standard input or standard output is not a terminal, as in a script, a pipe or a CI job, chat exits 1 and runs no turn. From there use `omega chat --continue -- "<prompt>"`. A session id is refused in both places: use `--session <id>`.
 - **`omega chat --continue "<title>" "<prompt>"`** sends the prompt to the session with that title. When no title or several titles match, it exits 1 and sends nothing, so a prompt never reaches another session. `omega chat --continue -- "<prompt>"` and `omega chat --continue -p "<prompt>"` always send the prompt to the most recently active session, also from a script. A repeated `--continue` counts as one, and a word after the second one is read the same way; 1.9.0 dropped that word.
 - **Nothing to continue** (no session in this project has a saved turn): `--continue` prints `no saved sessions in this project yet — starting a new session.` and starts one. When no session has a saved turn but one was given a `/title`, the line reads `no session in this project has a saved turn yet — starting a new session (--continue="<title>" reopens a titled one).`
 - **A folder Omega cannot write to**: the chat still runs, but nothing is saved. It says so before the first turn, with the path and the system error, and again at exit. Restart with `--session-store <file>` in a folder you can write to. With `--json --events` the same text is a `run.warning` record (`code` `session_not_saved`). When the saved sessions cannot be opened, `--continue` says that instead of reporting that there are none, and `--continue=<title>` exits with code 1.
@@ -187,7 +187,7 @@ For project instructions, adding files to context, several chats in one project 
 
 <details><summary>Source</summary>
 
-Title matching: `packages/cli/src/chat-command.ts:645-669`. Quarantine and index rebuild: `packages/cli/src/chat/session-store-v2.ts:11-14`. A compaction that is stopped, returns an empty summary or races another change folds nothing: `packages/cli/src/chat/slash-command-composition.ts:1871-2116`.
+Title matching: `packages/cli/src/chat-command.ts:653-677`. Quarantine and index rebuild: `packages/cli/src/chat/session-store-v2.ts:11-14`. A compaction that is stopped, returns an empty summary or races another change folds nothing: `packages/cli/src/chat/slash-command-composition.ts:1888-2128`.
 
 </details>
 

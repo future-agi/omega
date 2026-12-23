@@ -772,7 +772,7 @@ export function formatMcpInventory(input: ChatMcpInventoryInput): string {
   if (inventory.servers.length === 0) {
     const workflow = inventory.workflow !== undefined ? `  workflow: ${formatWorkflowCockpitSummary(inventory.workflow)}\n` : "";
     // REVIEW-20 — dual-surface truth: only the interactive TUI can bridge live; line mode loads at start.
-    return "\n  No MCP servers configured. Add one:\n    omega mcp add <name> <command> [args…] [--trusted]\n    e.g. omega mcp add filesystem npx -y @modelcontextprotocol/server-filesystem /tmp\n" + workflow + "  Its tools load at the next start; in the interactive TUI, /mcp reconnect <name> bridges them live — no restart.\n\n";
+    return "\n  No MCP servers configured. Add one:\n    omega mcp add <name> <command> [args…] [--trusted]\n    e.g. omega mcp add filesystem npx -y @modelcontextprotocol/server-filesystem " + (process.platform === "win32" ? "." : "/tmp") + "\n" + workflow + "  Its tools load at the next start; in the interactive TUI, /mcp reconnect <name> bridges them live — no restart.\n\n";
   }
   const s = chatStyle(input.color === true);
   const width = Math.min(input.width ?? 60, 60);

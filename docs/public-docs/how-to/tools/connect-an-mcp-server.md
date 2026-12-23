@@ -120,7 +120,7 @@ export async function main(notesFile = ".omega/notes.json") {
 
 <details><summary>Source</summary>
 
-The allowlist check, the catalog override and the default namespace (`packages/core/src/mcp-registry.ts:210-228`, `packages/core/src/mcp-registry.ts:244-252`); trust is passed on to the importer (`packages/core/src/mcp-registry.ts:262-268`), which believes a server's hints only when it is trusted (`packages/core/src/mcp.ts:4574-4582`); the server's environment (`packages/core/src/mcp.ts:1053-1105`); `close` stops the process (`packages/core/src/mcp.ts:1651-1660`).
+The allowlist check, the catalog override and the default namespace (`packages/core/src/mcp-registry.ts:210-228`, `packages/core/src/mcp-registry.ts:244-252`); trust is passed on to the importer (`packages/core/src/mcp-registry.ts:262-268`), which believes a server's hints only when it is trusted (`packages/core/src/mcp.ts:4609-4617`); the server's environment (`packages/core/src/mcp.ts:1059-1111`); `close` stops the process (`packages/core/src/mcp.ts:1659-1669`).
 
 </details>
 

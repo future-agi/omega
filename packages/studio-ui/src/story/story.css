@@ -221,7 +221,7 @@ form.map-run { display: block; padding: 6px 16px; border-bottom: 1px solid var(-
 .turn[data-at-rest="false"]:hover .turn-actions > *, .turn[data-at-rest="false"]:focus-within .turn-actions > * { opacity: 1; pointer-events: auto; }
 /* A phone or a touch screen has no hover before a tap: the row is seen at rest. */
 @media (max-width: 599px), (pointer: coarse) {
-  .turn[data-at-rest="false"] .turn-actions > * { opacity: 1; pointer-events: auto; }
+  .turn[data-at-rest="false"] .turn-actions > :not(.turn-menu) { opacity: 1; pointer-events: auto; }
 }
 .turn-menu { position: relative; display: inline-flex; align-items: center; gap: 8px; }
 .turn-more { font-size: 16px !important; line-height: 1; letter-spacing: 1px; min-width: 24px; min-height: 24px; position: relative; }
@@ -315,6 +315,10 @@ form.map-run { display: block; padding: 6px 16px; border-bottom: 1px solid var(-
   border-bottom: 1px solid var(--border); background: var(--surface-2); color: var(--text); font: inherit; font-size: 13px; text-align: left; cursor: pointer;
 }
 .now-at:hover { background: var(--primary-soft); }
+/* Trying a call takes the whole pane: its own way back is there, and the map is one step behind it. */
+.story-pane:has([data-testid="try-call"]) > .now-at { display: none; }
+/* A finished run read raw: its events name every step, and the header's Map still leads there. */
+.story-pane:has([data-testid="event-stream"]) > .now-at[data-status="succeeded"] { display: none; }
 .now-at:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
 .now-at-label { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .now-at-word { flex: none; color: var(--text-2); }

@@ -3,6 +3,8 @@ const MAX_VIEW = 2048;
 const MAX_SOURCE = 32768;
 const MAX_REQUEST = 262144;
 const MAX_TERMS = 32;
+/** The first line chat writes above a long message it kept only in part (conversation-memory-bound.ts in the CLI). */
+const KEPT_IN_PART = /^\[long message, \d+ characters(?:, \d+ lines)?; only its start and end are kept here\]\n/;
 const words = (text: string): string[] => text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
 
 /** Call only with the admitted bounded pool. Oversize requests retain the legacy prefix. */
@@ -12,13 +14,17 @@ export function createMemorySelectionWindow(query: string, contents: readonly st
   const terms = [...new Set(words(query.slice(0, MAX_VIEW)))].slice(0, MAX_TERMS);
   if (terms.length === 0) return prefix;
   return (content) => {
+    // A message kept only in part was a long one: it gets the view the whole message had. Its first line says nothing
+    // about the subject, so it is neither scored nor shown.
+    const body = KEPT_IN_PART.exec(content)?.[0].length ?? 0;
     // The short-input fast path also makes the model adapter's second pass idempotent.
-    if (content.length <= MAX_VIEW || content.length > MAX_SOURCE) return prefix(content);
+    if ((body === 0 && content.length <= MAX_VIEW) || content.length > MAX_SOURCE) return prefix(content);
     const spans: { start: number; end: number }[] = [];
-    let start = 0;
+    let start = body;
     // Fixed boundary pattern, never a query-built regex. Source offsets remain UTF-16.
     for (const boundary of content.matchAll(/[.!?](?=\s|$)|\n/g)) {
       const end = boundary.index! + 1;
+      if (end <= body) continue;
       if (content.slice(start, end).trim().length > 0) spans.push({ start, end });
       start = end;
     }

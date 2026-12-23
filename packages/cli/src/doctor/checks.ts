@@ -91,31 +91,31 @@ export function checkNodeVersion(version: string, min = NODE_FLOOR): DoctorCheck
   return { ...base, status: "ok", measured: `Node ${version}` };
 }
 
-/** Windows needs Git and a Bash-capable environment until the chat shell can honor the user's shell. */
+/** The shell chat starts, or why it has none and what to do. */
+export type DoctorShell =
+  | { readonly executable: string }
+  | { readonly error: string; readonly fixHint: string };
+
+/** On Windows, chat runs command lines with bash and reads the project with Git. Both only warn: the rest works without them. */
 export function checkWindowsPrerequisites(
   platform: NodeJS.Platform | undefined,
-  commandOnPath: (command: string) => boolean
+  commandOnPath: (command: string) => boolean,
+  shell: DoctorShell
 ): DoctorCheckResult {
   const base = {
     id: "windows-prerequisites",
     group: "core" as const,
     label: "Windows shell prerequisites",
-    expected: "Windows: Git plus Git Bash or WSL; other platforms: no Windows prerequisites"
+    expected: "Windows: Git on PATH, and a bash that chat finds; other platforms: no Windows prerequisites"
   };
   if (platform !== "win32") return { ...base, status: "ok", measured: "not applicable" };
   const git = commandOnPath("git");
-  const bash = commandOnPath("bash");
-  const wsl = commandOnPath("wsl");
-  const shell = bash ? "Git Bash" : wsl ? "WSL" : undefined;
-  if (git && shell !== undefined) return { ...base, status: "ok", measured: `Git and ${shell} found on PATH` };
-  const missing = [!git ? "Git" : undefined, shell === undefined ? "Git Bash or WSL" : undefined]
-    .filter((item): item is string => item !== undefined);
-  return {
-    ...base,
-    status: "fail",
-    measured: `missing ${missing.join(" and ")}; install Git for Windows and use Git Bash, or install WSL`,
-    fixHint: "see the Windows prerequisites in the installation guide"
-  };
+  if (!("error" in shell)) {
+    if (!git) return { ...base, status: "warn", measured: "Git is not on PATH", fixHint: "install Git for Windows" };
+    return { ...base, status: "ok", measured: `Git and ${shell.executable} found` };
+  }
+  const why = `${shell.error}, so chat cannot run command lines${git ? "" : "; Git is not on PATH either"}`;
+  return { ...base, status: "warn", measured: why, fixHint: shell.fixHint };
 }
 
 /** A JSON file read result, injected by the command so the check stays pure. */
@@ -400,7 +400,7 @@ export interface DoctorContext {
   /** Additional credential stores (`providers.json`, `auth.json`) checked for read/parse errors. */
   readonly additionalCredentialStores?: readonly DoctorCredentialStoreFile[];
   readonly mcp: DoctorMcpInput;
-  readonly commandOnPath: (command: string) => boolean;
+  readonly commandOnPath: (command: string) => boolean; /** The shell chat runs command lines with. */ readonly shell: DoctorShell;
   readonly now: number;
   /** Browser-tools readiness; undefined reports the row as not checked. */
   readonly browser?: DoctorBrowserProbe;
@@ -412,7 +412,7 @@ export function runDoctorChecks(ctx: DoctorContext): readonly DoctorCheckResult[
     (ctx.configWarnings ?? []).filter((warning) => warning.source === source).map((warning) => warning.message);
   return [
     checkNodeVersion(ctx.nodeVersion),
-    checkWindowsPrerequisites(ctx.platform, ctx.commandOnPath),
+    checkWindowsPrerequisites(ctx.platform, ctx.commandOnPath, ctx.shell),
     checkUpdateCache(ctx.updateCacheFile, ctx.now),
     checkCredentials(
       ctx.configuredVendors,

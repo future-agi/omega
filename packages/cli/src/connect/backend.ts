@@ -878,7 +878,7 @@ export async function resolveConnectBackend(
   }
   const model = canonicalizeModelAlias(
     vendor,
-    explicitModel ?? configuredOAuthForModel?.defaultModel ?? defaultModelForVendor(vendor, storedUsable?.authMode)
+    explicitModel ?? configuredOAuthForModel?.defaultModel ?? await installedLocalDefaultModel(vendor, options) ?? defaultModelForVendor(vendor, storedUsable?.authMode)
   );
 
   if (vendor === "vertex") {
@@ -1862,7 +1862,7 @@ function buildProvider(
         instanceUrl: credential.meta?.gitlabInstanceUrl?.trim() || effectiveEnv["GITLAB_INSTANCE_URL"]?.trim() || "https://gitlab.com"
       })
     : options.fetch;
-  return withVendorToolChoiceNoneRecovery(vendor, new ChatCompletionsCompatibleProvider({
+  return withLocalContextWindow(withVendorToolChoiceNoneRecovery(vendor, new ChatCompletionsCompatibleProvider({
     id: model,
     model,
     baseUrl: compatBaseUrl,
@@ -1872,7 +1872,20 @@ function buildProvider(
       ...(options.firstByteTimeoutMs !== undefined ? { firstByteTimeoutMs: options.firstByteTimeoutMs } : {}),
       ...(options.streamIdleTimeoutMs !== undefined ? { streamIdleTimeoutMs: options.streamIdleTimeoutMs } : {}),
     ...(options.totalTimeoutMs !== undefined ? { totalTimeoutMs: options.totalTimeoutMs } : {}), ...(gitlabApiKeyFetch !== undefined ? { fetch: gitlabApiKeyFetch } : {})
-  }));
+  })));
+  function withLocalContextWindow(provider: ModelProvider): ModelProvider {
+    if (vendor !== "ollama") return provider;
+    const apiKey = credential.secret.reveal();
+    const { totalTimeoutMs, firstByteTimeoutMs, streamIdleTimeoutMs, fetch: fetchImpl } = options;
+    return withOllamaContextWindow(provider, {
+      model, baseUrl: compatBaseUrl,
+      ...(apiKey !== "local" ? { apiKey } : {}),
+      ...(totalTimeoutMs !== undefined ? { totalTimeoutMs } : {}),
+      ...(firstByteTimeoutMs !== undefined ? { firstByteTimeoutMs } : {}),
+      ...(streamIdleTimeoutMs !== undefined ? { streamIdleTimeoutMs } : {}),
+      ...(fetchImpl !== undefined ? { fetch: fetchImpl } : {})
+    });
+  }
 }
 
 export { DEFAULT_MODELS, API_KEY_ENV };
@@ -1888,3 +1901,6 @@ import {
   resolveGoogleAdcCredential
 } from "./vertex-adc.js";
 import { createGitLabOAuthFetch } from "./gitlab-token-exchange.js";
+// A local server answers with a model it has, and Ollama with a window the chat fits in.
+import { installedLocalDefaultModel } from "./local-server-probe.js";
+import { withOllamaContextWindow } from "./ollama-context.js";

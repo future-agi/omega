@@ -81,6 +81,7 @@ export const REPLACED_SITES: Readonly<Record<string, string>> = {
 export const ADDED_GATED_SITES: readonly { readonly file: string; readonly gates: string }[] = [
   { file: "chat/config.ts", gates: "the project config's setup.projectInstructions, setup.sandboxRoots and setup.commands at every config load" },
   { file: "chat/tool-runtime.ts", gates: "the project config's setup.sandboxRoots read roots, re-read when trust is withdrawn mid-session" },
+  { file: "chat/tui/first-run-login.ts", gates: "dotenvKeyLine: the first screen's offer of `omega --env-file .env chat`, which loads the folder's .env" },
   { file: "chat/startup-remediation-shell.ts", gates: "/instructions in the startup remediation shell: repo instruction files" },
   { file: "chat/setup-wizard.ts", gates: "/setup verify: repo instruction files" },
   { file: "chat/saved-workflows.ts", gates: "workspace-scoped saved workflows listed and loaded" },

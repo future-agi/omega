@@ -19,17 +19,17 @@
       "packages/cli/src/gateway/gateway-sessions.ts:206-208": [{ "text": "if (opts.slashCommandReply !== undefined && text.trimStart().startsWith(\"/\")) {", "sha": "7cb6b89374fc" }],
       "packages/cli/src/gateway/gateway-turn-policy.ts:147-148": [{ "text": "export const GATEWAY_SLASH_REFUSAL =", "sha": "f48477958800" }],
       "packages/gateway/src/adapters/echo.ts:33-53": [{ "text": "export function decodeEchoBody(rawBody: string): MessageEvent {", "sha": "db59e2b1b736" }],
-      "packages/gateway/src/adapters/telegram.ts:457-485": [{ "text": "async start(): Promise<boolean> {", "sha": "48c19d4de439" }],
-      "packages/gateway/src/runner.ts:151": [{ "text": "const authorize = options.authorize ?? (() => false);", "sha": "5d0b717f13b3" }],
+      "packages/gateway/src/adapters/telegram.ts:460-488": [{ "text": "async start(): Promise<boolean> {", "sha": "48c19d4de439" }],
+      "packages/gateway/src/runner.ts:155": [{ "text": "const authorize = options.authorize ?? (() => false);", "sha": "5d0b717f13b3" }],
       "packages/gateway/src/runner.ts:18": [{ "text": "export const ERROR_REPLY = \"⚠️ Something went wrong handling that — please try again.\";", "sha": "7f41ccfd7156" }],
-      "packages/gateway/src/runner.ts:195-220": [{ "text": "if (queuesTurns || onStart()) reply = await options.brain.runTurn({", "sha": "2eb43fb007d9" }],
-      "packages/gateway/src/runner.ts:242-257": [{ "text": "// Dedupe FIRST so a provider retry never re-runs a turn OR re-issues a pairing code. The key is scoped", "sha": "d50cd1bf538e" }],
-      "packages/gateway/src/runner.ts:275-277": [{ "text": "if (!(await authorize(event.source))) {", "sha": "d2caff46630f" }],
+      "packages/gateway/src/runner.ts:202-228": [{ "text": "if (queuesTurns || onStart()) reply = await options.brain.runTurn({", "sha": "cc0161eb6a1c" }],
+      "packages/gateway/src/runner.ts:260-275": [{ "text": "// Dedupe FIRST so a provider retry never re-runs a turn OR re-issues a pairing code. The key is scoped", "sha": "d50cd1bf538e" }],
+      "packages/gateway/src/runner.ts:293-295": [{ "text": "if (!(await authorize(event.source))) {", "sha": "d2caff46630f" }],
       "packages/gateway/src/signature.ts:46-65": [{ "text": "export function verifyHmacSignature(secret: string, rawBody: string | Uint8Array, signatureHeader: string | undefined): boolean {", "sha": "7059868a796e" }],
-      "packages/gateway/src/webhook-registry.ts:243-261": [{ "text": "event,", "sha": "ffabfc5301c3" }],
-      "packages/gateway/src/webhook-registry.ts:280-288": [{ "text": "return { status: 202, body: { ok: false, status: \"send_failed\", sessionKey: result.sessionKey, ...(result.deliveryError !== undefined ? { error: result.deliveryError } : {}) } };", "sha": "87e83a47fed1" }],
-      "packages/gateway/src/webhook-registry.ts:289-296": [{ "text": "return { status: 200, body: { ok: true, status: \"duplicate\", sessionKey: result.sessionKey } };", "sha": "fb37bb9b9473" }],
-      "packages/gateway/src/webhook-registry.ts:307-312": [{ "text": "return [...entries.keys()];", "sha": "5103665b09df" }]
+      "packages/gateway/src/webhook-registry.ts:244-262": [{ "text": "event,", "sha": "ffabfc5301c3" }],
+      "packages/gateway/src/webhook-registry.ts:287-295": [{ "text": "return { status: 202, body: { ok: false, status: \"send_failed\", sessionKey: result.sessionKey, ...(result.deliveryError !== undefined ? { error: result.deliveryError } : {}) } };", "sha": "87e83a47fed1" }],
+      "packages/gateway/src/webhook-registry.ts:296-303": [{ "text": "return { status: 200, body: { ok: true, status: \"duplicate\", sessionKey: result.sessionKey } };", "sha": "fb37bb9b9473" }],
+      "packages/gateway/src/webhook-registry.ts:347-352": [{ "text": "return [...entries.keys()];", "sha": "5103665b09df" }]
     }
   }
 }

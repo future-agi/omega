@@ -156,4 +156,21 @@ describe.skipIf(process.platform === "win32")("terminateMcpStdioChild", () => {
     terminateMcpStdioChild(child);
     expect(await once(child, "exit")).toEqual(exit);
   });
+
+  it("does not wait for standard error that a process the server started still holds", {
+    timeout: 30_000,
+  }, async () => {
+    const pipes = () =>
+      process.getActiveResourcesInfo().filter((name) => name === "PipeWrap").length;
+    const before = pipes();
+    const child = spawn("sh", ["-c", "sleep 5 & echo up >&2; wait"], {
+      stdio: ["pipe", "ignore", "pipe"],
+    });
+    await once(child.stderr, "data");
+    child.stderr.resume();
+    terminateMcpStdioChild(child);
+    await once(child, "exit");
+    expect(pipes()).toBeLessThanOrEqual(before);
+    child.stderr.destroy();
+  });
 });

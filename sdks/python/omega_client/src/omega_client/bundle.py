@@ -90,9 +90,12 @@ _CONFIG_MAX_BYTES = 1024 * 1024
 
 
 def _read_text(path):
-    # Undecodable bytes become U+FFFD and a byte-order mark is kept, as the JS client reads these files.
+    # UTF-8, or UTF-16 with its byte-order mark, as Windows writes; undecodable bytes become U+FFFD. The JS client reads these files the same way.
     with open(path, "rb") as source:
-        return source.read().decode("utf-8", "replace")
+        data = source.read()
+    if data.startswith((b"\xff\xfe", b"\xfe\xff")):
+        return data[2:].decode("utf-16-le" if data[0] == 0xFF else "utf-16-be", "replace")
+    return data.decode("utf-8", "replace").removeprefix("\ufeff")
 
 
 def _refuse_constant(name):

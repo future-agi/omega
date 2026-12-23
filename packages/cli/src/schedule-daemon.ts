@@ -20,7 +20,7 @@
  */
 import { closeSync, existsSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, writeFileSync, writeSync } from "node:fs";
 import path from "node:path";
-import { drainDueScheduledTaskStore, scheduledPromptRefusal, type ScheduledTask, type ScheduledTaskStore } from "./chat/scheduler.js";
+import { drainDueScheduledTaskStore, ScheduledRuns, scheduledPromptRefusal, type ScheduledTask, type ScheduledTaskStore } from "./chat/scheduler.js";
 import { FileScheduledTaskStore, resolveScheduledTaskStorePath, userScheduledTaskStore, workspaceOmegaStoresTrusted } from "./chat/scheduler-store.js";
 import {
   drainPendingSessionHandoffs,
@@ -280,7 +280,7 @@ export function createScheduleDaemon(deps: ScheduleDaemonDeps): ScheduleDaemon {
   let timer: ReturnType<typeof setInterval> | undefined;
   let ticks = 0;
   let firedTotal = 0;
-  let drainInFlight = false;
+  let drainInFlight = false; const runs = new ScheduledRuns((detail, task) => deps.notify?.({ kind: "schedule-fired", at: deps.now(), taskId: task.id, prompt: task.prompt, status: "not-started", detail }));
   let lockFd: number | undefined;
   const workflowDeferralNoticed = new Set<string>();
   let handoffInFlight = false;
@@ -345,7 +345,7 @@ export function createScheduleDaemon(deps: ScheduleDaemonDeps): ScheduleDaemon {
       deferredToSurface = surfaceAlive(at);
       if (!deferredToSurface && storeMayDrain()) {
         await drainDueScheduledTaskStore({
-          store,
+          store, runs,
           now: at,
           fire: async (task) => {
             // A scheduled workflow runs only in a live chat, which checks it against its saved workflows; it is

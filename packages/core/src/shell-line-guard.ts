@@ -43,7 +43,7 @@ import { charactersIn, expandShellWord, hasManyBraceWords, arithmeticHasSideEffe
 import { lexShellLine, plainText, type ShellRedirect, type ShellToken, type ShellWord } from "./shell-line-lexer.js";
 import { exclusionOperands, literalShellField, readsGitObjects, ReadingStopped, shellFieldInfo, ShellPathTracker, WORD_BREAK, type ShellFieldInfo } from "./shell-line-paths.js";
 import { insteadOfPattern, insteadOfReading, mentionedWords, mentionOfInput, messageWords, patternUse, changesFiles, readWords, showsItsInput, type PatternUse, type ShellMention } from "./shell-line-mentions.js";
-import { checkLauncherAssignment, checkShellPrograms, CODE_VARIABLES, LAUNCHER_VARIABLE_ASSIGNMENT, UNFOLLOWED_PROGRAMS, type ShellProgramHost } from "./shell-line-programs.js";
+import { checkLauncherAssignment, checkShellPrograms, CODE_VARIABLES, LAUNCHER_VARIABLE_ASSIGNMENT, onlyIgnoresSignals, UNFOLLOWED_PROGRAMS, type ShellProgramHost } from "./shell-line-programs.js";
 import { gitTargetIsProtected, type PathKind } from "./shell-line-git-writes.js";
 import { CODE_VARIABLE_MENTION, DIGIT_VARIABLES, QUOTED_SUBSTITUTION, SET_BY_THE_SHELL, assignmentTargets, collectFunctionNames, collectShellVariableFacts, readsItsOwnAssignment, variablesRead, type ShellVariableFacts } from "./shell-line-variables.js";
 import { isShellProgram, readsLinesLikeBash, scanShellInvocation, shellProgramName } from "./shell-line-wrappers.js";
@@ -709,7 +709,7 @@ class ShellLineWalk implements ShellProgramHost {
     this.gitIsCommand = this.depth === 0 && this.subDepth === 0 && path.basename(fields[0]?.literal ?? "") === "git";
     const reported = this.reports;
     try {
-      await checkShellPrograms(this, fields, 0, effectiveStdin);
+      await checkShellPrograms(this, fields, 0, effectiveStdin, false, false, onlyIgnoresSignals(event.words));
     } finally {
       this.gitIsCommand = outer;
     }

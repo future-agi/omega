@@ -118,6 +118,29 @@ describe("fast-boot strict flag allowlist and chatCommand parity", () => {
     expect(booted).toBe(false);
   });
 
+  it("reads --backend=<name> and --model=<id> like the two-word form, not as no backend at all", async () => {
+    const home = makeTempDir("omega-fb-equals-");
+    const env: NodeJS.ProcessEnv = {
+      ...process.env,
+      HOME: home,
+      OMEGA_HOME: path.join(home, ".omega"),
+    };
+    delete env["OMEGA_MANAGED_SETTINGS_PATH"];
+    delete env["OMEGA_MANAGED_POLICY_CACHE_PATH"];
+    let seen: readonly string[] = [];
+    await tryRunFastChatTui(["--backend=openai", "--model=gpt-4o-mini"], {
+      env,
+      stdinIsTty: true,
+      markOwnsProcess: () => undefined,
+      startUpdateNotice: () => undefined,
+      renderBoot: async (args) => {
+        seen = args;
+        return 0;
+      },
+    });
+    expect(seen).toEqual(["--backend", "openai", "--model", "gpt-4o-mini"]);
+  });
+
   it("accounts for every flag in CHAT_TUI_VALUE_FLAGS and CHAT_TUI_BOOL_FLAGS", async () => {
     const home = makeTempDir("omega-fb-all-");
     const env: NodeJS.ProcessEnv = {

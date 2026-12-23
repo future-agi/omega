@@ -117,6 +117,10 @@ export function createMcpSecretPlaceholders(
     return isSecretValue(name, rest) ? scheme + placeholder(name, rest) : value;
   };
 
+  /** The user name of a login. With a key in its place, or with no password after it, it is the credential. */
+  const loginName = (label: string, name: string, password: string): string =>
+    password === "" || isKeyMaterial(name) ? placeholder(label, name) : name;
+
   const assignments = (part: string): string =>
     part
       .split("&")
@@ -150,10 +154,10 @@ export function createMcpSecretPlaceholders(
     let login = "";
     if (at >= 0) {
       const colon = rest.indexOf(":");
-      login =
-        colon >= 0 && colon < at
-          ? `${rest.slice(0, colon)}:${placeholder("url_password", rest.slice(colon + 1, at))}@`
-          : `${placeholder("url_user", rest.slice(0, at))}@`;
+      const hasPassword = colon >= 0 && colon < at;
+      const name = rest.slice(0, hasPassword ? colon : at);
+      const password = hasPassword ? rest.slice(colon + 1, at) : "";
+      login = `${loginName("url_user", name, password)}${hasPassword ? ":" : ""}${placeholder("url_password", password)}@`;
     }
     const pathPart = rest
       .slice(at + 1)
@@ -280,17 +284,16 @@ export function createMcpSecretPlaceholders(
       .join("");
   };
 
-  /** `user:password`, with the password replaced; undefined for anything else, as `1000:1000` or `localhost:80`. */
+  /** `user:password`, with its credentials replaced; undefined for anything else, as `1000:1000` or `localhost:80`. */
   const login = (value: string): string | undefined => {
     const [, quote = "", user = "", password = ""] =
       /^(["']?)([^\s:"']*):([\s\S]*)\1$/u.exec(value) ?? [];
     if (URL_START.test(value) || regExpTest(FILE_PATH, value) || /^\d+$/u.test(user + password))
       return undefined;
-    if (password === "")
-      return user === "" ? undefined : `${quote}${placeholder("user", user)}:${quote}`;
+    if (user === "" && password === "") return undefined;
     if (/^\d+$/u.test(password) && /^(?:localhost|[\w-]+(?:\.[\w-]+)+)$/u.test(user))
       return undefined;
-    return `${quote}${user}:${placeholder("password", password)}${quote}`;
+    return `${quote}${loginName("user", user, password)}:${placeholder("password", password)}${quote}`;
   };
 
   /** The value of a `-p`, `-k` or `-u` of `program`, from `from` on, with its credential replaced; undefined when it has none. */
@@ -389,10 +392,10 @@ function namesProgram(arg: string, program: string, name: string): boolean {
   return program === "" || (regExpTest(LAUNCHER, program) && !regExpTest(LAUNCHER_VALUE, name));
 }
 
-/** Whether `arg` is `-u`, `-p` or `-k` with its value attached: `-uname:password`, but not `-url:x` or `-port`. */
+/** Whether `arg` is `-u`, `-p` or `-k` with its value attached: `-uname:password` or `-ukey:`, but not `-url:x` or `-port`. */
 function isAttached(arg: string): boolean {
   return (
-    /^-[uU](?!r[li]:)[^\s:=/]*:(?!\/\/)[\s\S]/u.test(arg) ||
+    /^-[uU](?!r[li]:)[^\s:=/]*:(?!\/\/)/u.test(arg) ||
     /^-[pk](?=.*[A-Za-z])(?=.*[A-Z\d])[^=/:.]{4,}$/u.test(arg)
   );
 }

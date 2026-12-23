@@ -1431,7 +1431,7 @@
       "signals": [],
       "pageSource": "omega help --all",
       "expandedUsage": [
-        "omega eval --spec omega.agent.json --suite omega.eval.json [--provider echo|chat-completions|anthropic|vertex|openai|gemini|groq|openrouter|xai|deepseek|mistral] [--provider-id <id>] [--base-url <url>] [--model <name>] [--api-key-env OMEGA_MODEL_API_KEY] [--service-account <key.json>] [--project <id>] [--location global] [--max-turns 200] [--trace-out trace.json] [--json] [--regression-out regressions.json] [--repeats N] [--concurrency N] [--fail-on-regression] [--junit <path>] [--record-run] [--eval-store <path>] [--label <label>]"
+        "omega eval --spec omega.agent.json --suite omega.eval.json [--backend <vendor>] [--provider echo|chat-completions|anthropic|vertex|openai|gemini|groq|openrouter|xai|deepseek|mistral] [--provider-id <id>] [--base-url <url>] [--model <name>] [--api-key-env OMEGA_MODEL_API_KEY] [--service-account <key.json>] [--project <id>] [--location global] [--max-turns 200] [--trace-out trace.json] [--json] [--regression-out regressions.json] [--repeats N] [--concurrency N] [--fail-on-regression] [--junit <path>] [--record-run] [--eval-store <path>] [--label <label>]"
       ],
       "collapsedUsage": []
     },

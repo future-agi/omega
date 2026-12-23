@@ -41,15 +41,31 @@ describe("checkNodeVersion (floor 22.18.0, matching the installer)", () => {
 });
 
 describe("checkWindowsPrerequisites", () => {
+  const bash = { executable: "bash" };
+  const noBash = { error: "bash was not found", fixHint: "install Git for Windows" };
   it("is not applicable away from Windows", () => {
-    expect(checkWindowsPrerequisites("linux", () => false).status).toBe("ok");
+    expect(checkWindowsPrerequisites("linux", () => false, noBash).status).toBe("ok");
   });
-  it("requires Git and a Bash-capable shell on Windows", () => {
-    const missing = checkWindowsPrerequisites("win32", () => false);
-    expect(missing.status).toBe("fail");
-    expect(missing.measured).toContain("Git Bash or WSL");
-    expect(checkWindowsPrerequisites("win32", (command) => command === "git").status).toBe("fail");
-    expect(checkWindowsPrerequisites("win32", (command) => command === "git" || command === "bash").status).toBe("ok");
+  it("passes when git is on PATH and chat finds a bash, on PATH or not", () => {
+    const row = checkWindowsPrerequisites("win32", (command) => command === "git", bash);
+    expect(row).toMatchObject({ status: "ok", measured: "Git and bash found" });
+  });
+  it("warns, and does not fail, when chat finds no bash", () => {
+    const row = checkWindowsPrerequisites("win32", (command) => command === "git", noBash);
+    expect(row).toMatchObject({ status: "warn", measured: "bash was not found, so chat cannot run command lines", fixHint: "install Git for Windows" });
+  });
+  it("warns when git, or both, are missing", () => {
+    expect(checkWindowsPrerequisites("win32", () => false, bash)).toMatchObject({ status: "warn", measured: "Git is not on PATH" });
+    const none = checkWindowsPrerequisites("win32", () => false, noBash);
+    expect(none.status).toBe("warn");
+    expect(none.measured).toContain("Git is not on PATH either");
+  });
+  it("reports the shell that OMEGA_SHELL names instead of bash", () => {
+    const executable = "D:\\tools\\bash.exe";
+    expect(checkWindowsPrerequisites("win32", (command) => command === "git", { executable })).toMatchObject({ status: "ok", measured: `Git and ${executable} found` });
+    expect(checkWindowsPrerequisites("win32", () => false, { executable })).toMatchObject({ status: "warn", measured: "Git is not on PATH" });
+    const refused = checkWindowsPrerequisites("win32", () => true, { error: "OMEGA_SHELL is pwsh, which is not bash or zsh", fixHint: "unset OMEGA_SHELL" });
+    expect(refused).toMatchObject({ status: "warn", measured: "OMEGA_SHELL is pwsh, which is not bash or zsh, so chat cannot run command lines", fixHint: "unset OMEGA_SHELL" });
   });
 });
 
@@ -234,6 +250,7 @@ describe("runDoctorChecks (the registry)", () => {
     updateCacheFile: { exists: false },
     mcp: { projectDeclared: 0 },
     commandOnPath: () => true,
+    shell: { executable: "bash" },
     now: 0
   };
   it("emits exactly DOCTOR_CHECK_IDS, in order — the contract both doctors share", () => {

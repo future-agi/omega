@@ -1,4 +1,4 @@
-import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { parseAgentSpec } from "@omega/core";
 import { directoryTrustAllowsRelaxations } from "./directory-trust.js";
@@ -104,7 +104,7 @@ function workspaceAgentIds(workspaceRoot: string): Set<string> {
     return ids;
   }
   for (const name of names) {
-    const descriptor = readWorkspaceSubagent(path.join(dir, name), (file) => readFileSync(file, "utf8"));
+    const descriptor = readWorkspaceSubagent(path.join(dir, name), readTextFileSync);
     if (descriptor !== undefined) ids.add(descriptor.id);
   }
   return ids;
@@ -113,7 +113,7 @@ function workspaceAgentIds(workspaceRoot: string): Set<string> {
 export function loadWorkspaceSubagents(workspaceRoot: string, io: WorkspaceSubagentIo = {}): readonly ChatSubAgentDescriptor[] {
   const dir = path.join(workspaceRoot, WORKSPACE_AGENTS_DIR);
   const readDir = io.readDir ?? ((d: string) => readdirSync(d));
-  const readFile = io.readFile ?? ((f: string) => readFileSync(f, "utf8"));
+  const readFile = io.readFile ?? readTextFileSync;
   const admitted: ChatSubAgentDescriptor[] = [];
   const taken = new Set(CHAT_SUBAGENTS.map((agent) => agent.id));
   let names: readonly string[] = [];
@@ -197,3 +197,6 @@ function readWorkspaceSubagent(file: string, readFile: (file: string) => string)
     return undefined;
   }
 }
+
+// Imported last (hoisted) so the lines above keep their numbers.
+import { readTextFileSync } from "../json-file.js";

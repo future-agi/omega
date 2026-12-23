@@ -1,4 +1,4 @@
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { releaseGateExitCode, releaseGateExitReason } from "./release-gate-exit.js";
 import { createPrefixedIdentifier } from "./identifiers.js";
@@ -417,7 +417,7 @@ async function releaseCreate(args: string[], io: ReleaseCommandIo, evidenceReade
   }
 
   const specPath = valueAfter(args, "--spec") ?? "omega.agent.json";
-  const agent = parseAgentSpec(JSON.parse(await readFile(specPath, "utf8")));
+  const agent = parseAgentSpec(await readJsonInput(specPath, "omega release"));
   const promptVersions = await promptVersionsFromArgs(args, agent);
   const contractPolicyName = valueAfter(args, "--contract-policy") ?? valueAfter(args, "--contractPolicy") ?? "development";
   // Same contract-readiness evaluation - and the same tool/skill registries -
@@ -611,7 +611,7 @@ async function releaseCreateRemote(args: string[], io: ReleaseCommandIo, evidenc
 
 async function releaseCreateServerBodyFromArgs(args: string[], evidenceReader: ReleaseEvidenceReader): Promise<JsonObject> {
   const specPath = valueAfter(args, "--spec") ?? "omega.agent.json";
-  const agent = parseAgentSpec(JSON.parse(await readFile(specPath, "utf8")));
+  const agent = parseAgentSpec(await readJsonInput(specPath, "omega release"));
   const appProofEvidence = await appProofReleaseEvidenceFromArgs(args, evidenceReader);
   const liveProofSuiteEvidence = await liveProofSuiteEvidenceFromArgs(args, evidenceReader);
   const prototypeReadinessPackets = await prototypeReadinessPacketsFromArgs(args, evidenceReader);
@@ -1126,7 +1126,7 @@ async function releaseA2ATrustRepairPolicyApply(
   if (planPath === undefined) {
     throw new Error("A2A trust repair policy apply requires --plan trust.policy-plan.json.");
   }
-  const plan = a2aTrustRepairQualityPolicyPlanFromJson(JSON.parse(await readFile(planPath, "utf8")) as unknown, planPath);
+  const plan = a2aTrustRepairQualityPolicyPlanFromJson(await readJsonInput(planPath, "omega release"), planPath);
   const application = applyAgentReleaseA2ATrustRepairQualityPolicyPlan(plan, definedObject({
     mode: hasFlag(args, "--execute") || hasFlag(args, "--apply") ? "apply" : "dry_run",
     actor: valueAfter(args, "--actor"),
@@ -1168,7 +1168,7 @@ async function releaseA2ATrustRepairPolicyRollback(
     throw new Error("A2A trust repair policy rollback requires --application trust.policy.json.");
   }
   const application = a2aTrustRepairQualityPolicyApplicationFromJson(
-    JSON.parse(await readFile(applicationPath, "utf8")) as unknown,
+    await readJsonInput(applicationPath, "omega release"),
     applicationPath
   );
   const rollback = rollbackAgentReleaseA2ATrustRepairQualityPolicyApplication(application, definedObject({
@@ -3574,7 +3574,7 @@ async function a2aTrustRecoveryRehearsalFromArgs(args: string[]): Promise<AgentR
   if (file === undefined) {
     return undefined;
   }
-  return a2aTrustRecoveryRehearsalsFromJson(JSON.parse(await readFile(file, "utf8")) as unknown, file)[0];
+  return a2aTrustRecoveryRehearsalsFromJson(await readJsonInput(file, "omega release"), file)[0];
 }
 
 function workflowOptimizationResultFromJson(value: unknown, source: string): WorkflowOptimizationResult {
@@ -3888,7 +3888,7 @@ async function a2aTrustRepairQualityBasePolicyFromArgs(
 ): Promise<AgentReleasePolicy | "development" | "release" | "enterprise" | undefined> {
   const policyFile = valueAfter(args, "--base-policy-file") ?? valueAfter(args, "--policy-file");
   if (policyFile !== undefined) {
-    const parsed = JSON.parse(await readFile(policyFile, "utf8")) as unknown;
+    const parsed = await readJsonInput(policyFile, "omega release");
     if (!isJsonObject(parsed)) {
       throw new Error(`A2A trust repair base policy file must contain a JSON object: ${policyFile}`);
     }
@@ -4807,7 +4807,7 @@ function flaggedValuesAfter(args: string[], flag: string): Array<readonly [strin
 }
 
 async function readReleaseEvidenceJson(reader: ReleaseEvidenceReader, flag: string, filePath: string): Promise<unknown> {
-  const value = JSON.parse(await readFile(filePath, "utf8")) as unknown;
+  const value = await readJsonInput(filePath, "omega release");
   const check = verifyOmegaEvidenceIntegrity(value);
   if (check.state === "mismatch") {
     throw new Error(`Evidence file ${filePath} (${flag}) failed its integrity check: ${check.summary}. Produce it again; a release is not created from edited evidence.`);
@@ -4896,3 +4896,6 @@ import { verifyOmegaEvidenceIntegrity, type OmegaEvidenceIntegrityState } from "
 import { withMaskedEvidenceIntegrity } from "./environment-variable-name.js";
 import { ownField } from "./own-fields.js";
 import { verdictCode } from "./telemetry/exit-reason.js";
+
+// Imported last (hoisted) so the lines above keep their numbers.
+import { readJsonInput } from "./run-spec-file.js";

@@ -744,7 +744,7 @@ function publishedProjectCore(root: string, slot: string): { readonly root: stri
   // Exactly one slot-to-store link. Any intermediate symlink, even one re-entering the store,
   // is outside this Q3 grammar. Both resolved identities must still be under the project root.
   const resolved = projectCorePath(store, destination, false);
-  if (!lstatSync(resolved).isDirectory() || realpathSync(slot) !== resolved ||
+  if (!lstatSync(resolved).isDirectory() || realpathSync.native(slot) !== resolved ||
       !insideProjectCoreTarget(root, realpathSync(store))) throw new Error();
   return { root: resolved, version };
 }
@@ -825,7 +825,7 @@ async function projectDependencyNamespaces(
   try {
     const url = new URL(fromEntryUrl);
     if (url.protocol !== "file:" || url.host !== "" || url.username !== "" || url.password !== "" || url.search !== "" || url.hash !== "") throw new Error();
-    const file = realpathSync(fileURLToPath(url));
+    const file = realpathSync.native(path.resolve(fileURLToPath(url))); // native on both sides: on Windows a typed c: and a junction that says C: are one folder; resolve: below a hidden folder new URL can keep `/dir/..`
     const root = admittedProjectCoreRoot(pathToFileURL(file).href);
     if (root === undefined || !inside(root, file) || !lstatSync(file).isFile()) throw new Error();
     // After admission: Studio's tsx pair is recomputed from this root and entry. Never throws; undefined refuses
@@ -842,7 +842,7 @@ async function projectDependencyNamespaces(
         if (insideProjectCoreTarget(root, destination)) {
           let candidateRoot: string | undefined;
           try { candidateRoot = projectCorePath(root, destination, false); } catch { candidateRoot = undefined; }
-          if (candidateRoot !== undefined && lstatSync(candidateRoot, { throwIfNoEntry: false })?.isDirectory() && realpathSync(slot) === candidateRoot) {
+          if (candidateRoot !== undefined && lstatSync(candidateRoot, { throwIfNoEntry: false })?.isDirectory() && realpathSync.native(slot) === candidateRoot) {
             const manifestFile = projectCorePath(candidateRoot, path.join(candidateRoot, "package.json"), false);
             const manifest: unknown = JSON.parse(readFileSync(manifestFile, "utf8"));
             if (manifest !== null && typeof manifest === "object" && !Array.isArray(manifest) &&

@@ -190,7 +190,7 @@ The bot starts only when this answers `"ok":true`.
 
 <details><summary>Source</summary>
 
-`packages/cli/src/gateway/gateway-command.ts:183-188` and the token check (`packages/gateway/src/adapters/telegram.ts:510-538`).
+`packages/cli/src/gateway/gateway-command.ts:183-188` and the token check (`packages/gateway/src/adapters/telegram.ts:460-488`).
 
 </details>
 <a id="the-bot-is-live-but-never-answers"></a>

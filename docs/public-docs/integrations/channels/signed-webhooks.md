@@ -673,7 +673,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-The entry and request types are `packages/gateway/src/webhook-registry.ts:34-96`. `register` validates `replayWindowSec` and replaces by name (`packages/gateway/src/webhook-registry.ts:266-272`). The adapter branch is `packages/gateway/src/webhook-registry.ts:231-251`.
+The entry and request types are `packages/gateway/src/webhook-registry.ts:34-96`. `register` validates `replayWindowSec` and replaces by name (`packages/gateway/src/webhook-registry.ts:266-274`). The adapter branch is `packages/gateway/src/webhook-registry.ts:231-251`.
 
 </details>
 

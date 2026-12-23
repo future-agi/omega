@@ -23,10 +23,10 @@ import {
   mkdirSync,
   readdirSync,
   readFileSync,
-  renameSync,
   unlinkSync,
   writeFileSync
 } from "node:fs";
+import { replaceFileSync } from "./replace-file.js";
 import path from "node:path";
 import { FileMemoryStore, isSealedMemoryFile, MemoryFileCipher } from "@omega/core";
 import { connectBaseHomeDir, connectHomeDir } from "./connect/store.js";
@@ -105,7 +105,7 @@ function writePrivateAtomic(filePath: string, content: string): void {
   const tmp = `${filePath}.${process.pid}.${randomUUID()}.tmp`;
   writeFileSync(tmp, content, { encoding: "utf8", mode: FILE_MODE });
   safeChmod(tmp, FILE_MODE);
-  renameSync(tmp, filePath);
+  replaceFileSync(tmp, filePath);
 }
 
 function formatBackupStamp(now: Date): string {
@@ -319,7 +319,7 @@ function migrateConfigJsonFile(
   }
   let parsed: unknown;
   try {
-    parsed = JSON.parse(readFileSync(resolved, "utf8"));
+    parsed = readJsonFileSync(resolved);
   } catch {
     return { status: "skipped", reason: "corrupt-json" };
   }
@@ -789,3 +789,6 @@ export function scrubConnectBackups(omegaHome: string, vendor?: string): number 
   }
   return scrubbed;
 }
+
+// Imported last (hoisted) so the lines above keep their numbers.
+import { readJsonFileSync } from "./json-file.js";

@@ -8,7 +8,7 @@
 // one is sent unchecked; allowSecretFiles sends one anyway. A symbolic link is refused rather than followed.
 
 import { createHash } from "node:crypto";
-import { closeSync, constants, fstatSync, lstatSync, openSync, readdirSync, readFileSync, readSync, realpathSync, statSync, type Stats } from "node:fs";
+import { closeSync, constants, fstatSync, lstatSync, openSync, readdirSync, readFileSync, readSync, realpathSync, statSync, type BigIntStats, type Stats } from "node:fs";
 import path from "node:path";
 import { gunzipSync } from "node:zlib";
 import { gzipDeterministic, readTar, writeTar, type TarEntry } from "./tar.js";
@@ -355,7 +355,7 @@ export function bundleProject(root: string, limits: BundleLimits = {}): ProjectB
     for (const name of names) {
       const full = path.join(directory, name);
       const rel = relative === "" ? name : `${relative}/${name}`;
-      const stat = lstatSync(full);
+      const stat = lstatSync(full, { bigint: true }); // exact: as a number, the file numbers of two neighbours on NTFS can read the same
       if (stat.isSymbolicLink()) {
         const excludedDirReason = directoryExclusion(name);
         if (excludedDirReason !== undefined) {
@@ -380,13 +380,13 @@ export function bundleProject(root: string, limits: BundleLimits = {}): ProjectB
       // between lstat and open must not smuggle an excluded file through an ordinary name.
       const fd = openSync(full, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
       try {
-        const opened = fstatSync(fd);
+        const opened = fstatSync(fd, { bigint: true });
         if (!opened.isFile() || opened.dev !== stat.dev || opened.ino !== stat.ino) throw new BundleError("A project file changed while bundling. Retry the deploy.");
         if (secretFile?.(path.join(rootReal, rel), opened)) throw new BundleError("An opened project file is excluded from its bundle.");
         const allowed = allowedSecretFiles.has(normalizeAllowSecretPath(rel));
-        const data = leaveOutEarlierBundles && !allowed && hasBundleGzipHeader(fd, opened.size) ? readFileSync(fd) : undefined;
+        const data = leaveOutEarlierBundles && !allowed && hasBundleGzipHeader(fd, Number(opened.size)) ? readFileSync(fd) : undefined;
         if (data !== undefined && isEarlierBundle(data, maxBytes, maxFiles)) { excluded.push({ path: rel, reason: "earlier-bundle" }); continue; }
-        total += opened.size;
+        total += Number(opened.size);
         if (total > maxBytes) throw new BundleError(`The project is larger than ${Math.round(maxBytes / 1024 / 1024)} MB without its excluded files; a bundle holds source, not data.`);
         if (entries.length + 1 > maxFiles) throw new BundleError(`The project has more than ${maxFiles} files; a bundle holds source, not data.`);
         const content = data ?? readFileSync(fd);
@@ -394,7 +394,7 @@ export function bundleProject(root: string, limits: BundleLimits = {}): ProjectB
         const carried = overrideApplies && rel === STUDIO_PROJECT_MANIFEST_FILE ? withBuildOverrides(content, overrides!.overrides) : content;
         const secretProblem = allowed ? undefined : bundledFileSecretProblem(rel, carried);
         if (secretProblem !== undefined) throw new BundleError(secretProblem);
-        entries.push({ path: rel, data: carried, executable: (opened.mode & 0o111) !== 0 });
+        entries.push({ path: rel, data: carried, executable: (opened.mode & 0o111n) !== 0n });
       } finally { closeSync(fd); }
     }
   };
@@ -441,8 +441,8 @@ function sha256(data: Buffer): string {
   return createHash("sha256").update(data).digest("hex");
 }
 
-function statOrUndefined(file: string): Stats | undefined {
-  try { return statSync(file, { throwIfNoEntry: false }); } catch { return undefined; }
+function statOrUndefined(file: string): BigIntStats | undefined {
+  try { return statSync(file, { bigint: true, throwIfNoEntry: false }); } catch { return undefined; }
 }
 
 /** The real path of a file that may not exist yet: its nearest existing folder resolved, the rest joined on. */

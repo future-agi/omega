@@ -34,13 +34,12 @@
 import {
   chmodSync,
   mkdirSync,
-  readFileSync,
   readdirSync,
-  renameSync,
   rmSync,
   statSync,
   writeFileSync,
 } from "node:fs";
+import { replaceFileSync } from "../replace-file.js";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
 import { isDeepStrictEqual } from "node:util";
@@ -883,17 +882,6 @@ function statKey(file: string): string {
   }
 }
 
-/**
- * A JSON syntax error without the file text V8 quotes around it (`Unexpected token 's', ..."auth": sk-…"... is not
- * valid JSON`): that text can be the start of a key pasted in by mistake, so only the token is kept.
- */
-function withoutQuotedSource(message: string): string {
-  const trimmed = message.replace(/,\s*(?:\.\.\.)?"[\s\S]*"(?:\.\.\.)?\s+is not valid JSON$/, "");
-  return regExpTest(/^(?:\.\.\.)?"[\s\S]*"(?:\.\.\.)?\s+is not valid JSON$/, trimmed)
-    ? "the text is not JSON"
-    : trimmed;
-}
-
 /** Parse overlay text as JSON or the safe YAML subset (no anchors, tags or code: core's frontmatter parser). */
 export function parseOverlayText(
   raw: string,
@@ -903,11 +891,11 @@ export function parseOverlayText(
   const text = raw.replace(/^\uFEFF/u, "");
   if (format === "json") {
     try {
-      return { ok: true, value: JSON.parse(text) as unknown };
+      return { ok: true, value: parseJsonText(text) };
     } catch (error) {
       return {
         ok: false,
-        error: `not valid JSON: ${error instanceof Error ? printable(withoutQuotedSource(error.message)) : "parse error"}`,
+        error: `not valid JSON: ${(error as Error).message}`,
       };
     }
   }
@@ -999,7 +987,7 @@ function readOverlayIn(
   }
   let text: string;
   try {
-    text = readFileSync(file, "utf8");
+    text = readTextFileSync(file);
     onText?.(text);
   } catch (error) {
     return {
@@ -1645,15 +1633,15 @@ function editedOverlayText(
     const checked = validateModelRegistryOverlay(parsed.value);
     return checked.ok ? { doc: plain(checked.doc) } : { error: checked.errors[0] ?? "not valid" };
   };
-  let raw: string;
+  let bytes: Buffer;
   try {
-    raw = readFileSync(overlay.path, "utf8");
+    bytes = readFileSync(overlay.path);
   } catch (error) {
     return { ok: false, errors: [`could not read ${overlay.path}: ${(error as NodeJS.ErrnoException).code ?? "read error"}`] };
   }
-  // Some editors start a file with a byte order mark. It is no indentation, and it stays.
-  const mark = raw.startsWith("\uFEFF") ? "\uFEFF" : "";
-  const text = raw.slice(mark.length);
+  // Some editors start a file with a byte order mark. It is no indentation, and it stays: UTF-16 becomes UTF-8 with it.
+  const mark = byteOrderMark(bytes) === undefined ? "" : "\uFEFF";
+  const text = decodeTextFile(bytes);
   if (text.trim() === "") return { ok: true, text: `${NEW_OVERLAY_YAML_HEADER}${toOverlayYaml(body)}` };
   const before = read(text).doc;
   if (before === undefined || (overlay.opened !== undefined && !isDeepStrictEqual(before, plain(overlay.opened))))
@@ -1692,7 +1680,7 @@ function isAsOpened(overlay: EditableOverlay): boolean {
   if (overlay.text === undefined) return present.length === 0;
   if (present.length !== 1 || present[0] !== path.basename(overlay.path)) return false;
   try {
-    return readFileSync(overlay.path, "utf8") === overlay.text;
+    return readTextFileSync(overlay.path) === overlay.text;
   } catch {
     return false;
   }
@@ -1727,7 +1715,7 @@ export function writeOverlay(
       rmSync(tmp, { force: true });
       return { ok: false, errors: [`${overlay.path} changed while this command ran. Run it again`] };
     }
-    renameSync(tmp, overlay.path);
+    replaceFileSync(tmp, overlay.path);
     overlay.text = next.text;
     chmodSync(overlay.path, mode);
   } catch (error) {
@@ -1753,3 +1741,7 @@ export function withoutTrailingSlashes(url: string): string {
   while (url[end - 1] === "/") end -= 1;
   return url.slice(0, end);
 }
+
+// Imported last (hoisted) so the lines above keep their numbers.
+import { readFileSync } from "node:fs";
+import { byteOrderMark, decodeTextFile, parseJsonText, readTextFileSync } from "../json-file.js";

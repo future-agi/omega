@@ -127,7 +127,9 @@ export function createChatActivityIndicator(input: ChatActivityIndicatorInput): 
     if (!rendered) return;
     rendered = false;
     const indent = "  ".slice(0, Math.max(0, chatOutputColumns(input.io) ?? 2));
-    writeOut(input.io, `\r${indent}\u001b[K`);
+    // It ends on the indent, not on the erase's own "K": the output mask holds back a letter at the end of a write (a key could
+    // start there), and the next text, often on stderr, would land inside the half-written escape and lose its first letter.
+    writeOut(input.io, `\r${indent}\u001b[K\r${indent}`);
   };
 
   const render = (): void => {

@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { constants } from "node:fs";
-import { mkdir, open, rename, rm, stat, writeFile } from "node:fs/promises";
+import { mkdir, open, rename, rm, stat, writeFile } from "node:fs/promises"; import { onceFileIsFree } from "./windows-open-file.js";
 import path from "node:path";
 import { withFileStoreLock } from "./file-store-lock.js";
 import type { TraceEvent } from "./types.js";
@@ -142,7 +142,7 @@ export class FileTraceSink implements TraceStore {
     const content = `[\n${this.events.map((item) => JSON.stringify(item)).join(",\n")}${ARRAY_CLOSE}`;
     try {
       await writeFile(tmpPath, content, { encoding: "utf8", flag: "wx", mode: 0o600 });
-      await rename(tmpPath, this.filePath);
+      await onceFileIsFree(() => rename(tmpPath, this.filePath)); // under the lock; on Windows a reader holds the file for a moment
     } catch (error) {
       await rm(tmpPath, { force: true }).catch(() => undefined);
       throw error;

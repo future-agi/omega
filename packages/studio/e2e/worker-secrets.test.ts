@@ -99,11 +99,13 @@ describe("manifest env values across reloads (built CLI; nested has no model, de
     const manifestPath = path.join(project, "omega.studio.json");
     const manifest = readFileSync(manifestPath, "utf8");
     // A value typed without its quotes: JSON.parse's own message would quote the text around it.
-    writeFileSync(manifestPath, manifest.replace('"name": "studio-fixture",', `"name": "studio-fixture",\n  "env": { "STUDIO_E2E_KEY": ${value} },`));
+    const broken = manifest.replace('"name": "studio-fixture",', `"name": "studio-fixture",\n  "env": { "STUDIO_E2E_KEY": ${value} },`);
+    writeFileSync(manifestPath, broken);
     await poll(() => dev$.events.find((event) => event.kind === "studio.worker.failed"), (event) => event !== undefined, "the load failure");
     const info = await raw(dev, "GET", "/studio/v1/info");
+    const before = broken.slice(0, broken.indexOf(value)).split("\n"); // the place is where the value starts
     expect((JSON.parse(info.text) as { worker: { problem: string } }).worker.problem)
-      .toBe("./omega.studio.json is not valid JSON: JSON Unexpected character");
+      .toBe(`./omega.studio.json is not valid JSON: JSON Unexpected character at line ${before.length} column ${before.at(-1)!.length + 1}`);
     const refused = await raw(dev, "POST", "/studio/v1/runs", { entry: "router", input: { question: "Which lane?" } });
     expect(refused.status).toBe(503);
     // Not even a prefix of the value: the redactor only knows whole values, and this one was never loaded.

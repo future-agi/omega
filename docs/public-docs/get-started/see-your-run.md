@@ -178,7 +178,7 @@ The console runs its own built-in agent and keeps its state in memory. It does n
 
 <details><summary>Source</summary>
 
-The console answers `/api/traces` from the runs it served itself, newest first (`packages/cli/src/web-command.ts:595-599`).
+The console answers `/api/traces` from the runs it served itself, newest first (`packages/cli/src/web-command.ts:596-600`).
 
 </details>
 

@@ -13,6 +13,12 @@
  * It opens after the directory-trust card is answered, never over it (trust is asked first).
  */
 
+import { readFileSync, statSync } from "node:fs";
+import path from "node:path";
+import { parseEnvFile } from "../../cli-env.js";
+import { CONNECT_VENDORS, vendorEnvApiKey } from "../../connect/backend.js";
+import { directoryTrustAllowsRelaxations } from "../directory-trust.js";
+
 /** What {@link shouldAutoOpenLoginMenu} decides from, all read at launch. */
 export interface FirstRunLoginMenuInput {
   /** The launch opens setup (`shouldOnboard`): already false for a dismissed setup or a stored login. */
@@ -40,3 +46,23 @@ export function shouldAutoOpenLoginMenu(input: FirstRunLoginMenuInput): boolean 
 /** The one line shown when the menu opens by itself. */
 export const FIRST_RUN_LOGIN_MENU_LINE =
   "no AI model is connected yet — pick a way to connect one below (esc shows the setup guide instead).";
+
+/**
+ * The line shown under it when the folder's `.env` holds a provider key: omega does not read that file on its own,
+ * and a person who put the key there was only told that no model is connected. Names the variable, never its value.
+ */
+export function dotenvKeyLine(workspaceRoot: string | undefined, env: NodeJS.ProcessEnv): string | undefined {
+  // The command loads every variable of the file (NODE_OPTIONS too), so it is offered in a trusted folder only.
+  if (workspaceRoot === undefined || !directoryTrustAllowsRelaxations({ workspaceRoot, env })) return undefined;
+  try {
+    const file = path.join(workspaceRoot, ".env");
+    const stat = statSync(file);
+    if (!stat.isFile() || stat.size > 256_000) return undefined;
+    const values = parseEnvFile(readFileSync(file, "utf8"));
+    const name = CONNECT_VENDORS.map((vendor) => vendorEnvApiKey(vendor, values)?.envVar).find((found) => found !== undefined);
+    if (name === undefined) return undefined;
+    return `${name} is in this folder's .env, which omega does not read by itself. To use it, close this chat (ctrl-c twice) and run: omega --env-file .env chat`;
+  } catch {
+    return undefined; // no .env, or not readable: nothing to say
+  }
+}

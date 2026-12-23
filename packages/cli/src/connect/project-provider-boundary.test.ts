@@ -1064,10 +1064,12 @@ describe("a provider that an earlier version already used", () => {
       [false, { models: [{ ...model, compaction: { fastModel: "m2" } }] }],
       [false, { compaction: { fastModel: "m2" } }],
       [false, { providers: { team: { ...team, capabilities: { tools: true } } } }],
-      [false, undefined],
+      [false, "utf8"],
+      [false, "utf16le"],
     ] as const) {
-      writeProject({ providers: { team }, ...text });
-      if (text === undefined) writeFileSync(file, `\uFEFF${readFileSync(file, "utf8")}`);
+      writeProject({ providers: { team }, ...(typeof text === "string" ? {} : text) });
+      if (typeof text === "string")
+        writeFileSync(file, `\uFEFF${readFileSync(file, "utf8")}`, text);
       await update();
       expect((await send("team")).sent, JSON.stringify(text)).toHaveLength(kept ? 2 : 0);
       forgetProjectProviders(project, env);

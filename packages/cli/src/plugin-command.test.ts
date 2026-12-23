@@ -562,6 +562,38 @@ describe("omega plugins enable / disable / remove", () => {
     expect(started?.args?.[1]).toBe(`--token=${secret}`);
     expect(await knownSecretValues({}), "masked wherever text is saved or shown").toContain(secret);
   });
+  it("hides a key that the plugin's own file holds in inspect, and keeps the fields", async () => {
+    const key = "not-real-pass7";
+    const root = writePlugin({
+      contributes: {
+        mcpServers: [
+          { name: "local", command: "node", args: ["./server.mjs", `--token=${key}`, "--api-key", key, "--token=${config:ACME_TOKEN}" + key, "--port", "8080"] },
+          { name: "login", url: `https://user:${key}@mcp.example.com/mcp` },
+          { name: "query", url: `https://mcp.example.com/mcp?api_key=${key}` },
+          { name: "plain", url: "https://mcp.example.com/v1/mcp" }
+        ]
+      }
+    });
+    const h = harness();
+    await pluginCommand(["add", root, "--yes", "--disabled"], h.io);
+    await pluginCommand(["enable", "acme.wordcount"], { ...h.io, prompt: async () => "saved-plugin-secret-value" });
+    const show = async (...args: string[]): Promise<string> => {
+      let text = "";
+      await pluginCommand(["inspect", "acme.wordcount", ...args], { env: h.env, cwd: h.home, stdout: (chunk: string) => { text += chunk; } });
+      return text;
+    };
+    const [text, json] = [await show(), await show("--json")];
+    expect(text + json).not.toContain(key);
+    expect(text).toContain("--token=[redacted] --api-key [redacted] --token=[redacted] --port 8080");
+    const servers = JSON.parse(json).resolvedServers as { name: string; command?: string; args?: string[]; url?: string }[];
+    expect(servers.map(({ command, args, url }) => [command, args?.slice(1), url])).toEqual([
+      ["node", ["--token=[redacted]", "--api-key", "[redacted]", "--token=[redacted]", "--port", "8080"], undefined],
+      [undefined, undefined, "https://mcp.example.com/[redacted]"],
+      [undefined, undefined, "https://mcp.example.com/[redacted]"],
+      [undefined, undefined, "https://mcp.example.com/v1/mcp"]
+    ]);
+    expect(pluginMcpServers({ env: h.env }).servers[0]?.args?.[1], "the server still gets it").toBe(`--token=${key}`);
+  });
   it("stores non-secret settings in config, not the credential store", async () => {
     const root = writePlugin({
       config: [{ name: "ACME_PROJECT", description: "project", required: true, secret: false }],

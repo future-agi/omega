@@ -731,4 +731,13 @@ describe("omega code-worker reads every flag in the space form, and reads or ref
       ["fresh", 0, "fix the --model=x flag", "Echo: fix the --model=x flag"]
     ]);
   });
+
+  it("--project beside a task is not read, and the task still runs, as in 1.9.0; its = form is refused as every other", async () => {
+    // Only the telemetry switch of `omega dev` and `omega serve` reads --project; code-worker declares it to name it.
+    const plain = await outcome(echoChat("chat"));
+    const named = await outcome(echoChat("chat", "--project", "x"));
+    expect([plain.exit, named.exit]).toEqual([0, 0]);
+    expect((JSON.parse(named.out) as { content: string }).content).toBe((JSON.parse(plain.out) as { content: string }).content);
+    expect((await outcome(echoChat("chat", "--project=x"))).error).toBe(equalsFormError("--project"));
+  });
 });

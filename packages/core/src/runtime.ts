@@ -2204,7 +2204,7 @@ interface InitialMessagePlan {
   readonly contextPack: ContextPack;
   readonly refreshBlocks?: () => Promise<ContextPack>;
   readonly capturePack: (pack: ContextPack) => Promise<ContextVersionRecord | undefined>;
-  readonly renderSystem: (pack: ContextPack) => string;
+  readonly renderSystem: (pack: ContextPack | undefined) => string; // undefined: without recalled memory
   readonly contextVersionRecord?: ContextVersionRecord;
 }
 
@@ -4251,7 +4251,7 @@ export class OmegaRuntime {
       // `actionFollowThroughProposal`); undefined otherwise. The send-back below also needs that action to be a mutating tool offered in the turn.
       const actionFollowThroughProposes = actionFollowThroughMax > 0 && pendingResponse === undefined
         ? actionFollowThroughProposal(messages) : undefined;
-      let actionFollowThroughContinuations = 0; placeRecalledMemoryInTurn(prepared, agent, pendingToolTurn === undefined); // recallPlacement "turn": after the reads of the input as the caller wrote it
+      let actionFollowThroughContinuations = 0; placeRecalledMemoryInTurn(prepared, agent, pendingToolTurn === undefined); /* recallPlacement "turn": after the reads of the input as the caller wrote it */ const runTurnContext = beginRunTurnContext(prepared, agent, registeredProvider, ownField(options, "turnContext"), pendingToolTurn === undefined); initial = runTurnContext.initial;
       // Set once this run plans or runs a tool call. A flag, not a slice of `messages`: context management rewrites the transcript in place.
       let actionFollowThroughToolCalled = false;
       // Set once a tool turn calls a proposed mutating tool: the model acted on the reply, so no skip is traced.
@@ -5176,7 +5176,7 @@ export class OmegaRuntime {
           toolGuidanceContent.length +
           clthSuffixChars +
           modelCallBudgetContent.length +
-          budgetWarningContent.length;
+          budgetWarningContent.length + (resumedToolTurn === undefined ? runTurnContext.context.missingChars(messages) : 0);
         // ONE overheadTokens semantics across all context.* trace events: STATIC overhead
         // (tool schemas ONLY — instructions are NOT counted here: they already live in the
         // transcript's seed system message, which estimateContextTokens counts on both budget
@@ -5213,7 +5213,7 @@ export class OmegaRuntime {
         // Baseline length of this turn's request BEFORE any transient hint appends — everything past this index in the
         // final turnMessages is transient (embodiment addendum, forge/curiosity/foraging/pressure hints, budget warning).
         // Measured after the appends and added to reviewTurn's prompt overhead so the budget sees the FULL request.
-        let cmTurnBaseLen = turnMessages.length;
+        let cmTurnBaseLen = turnMessages.length; if (resumedToolTurn === undefined) turnMessages = [...turnMessages, ...runTurnContext.context.missing(turnMessages)];
         // ── /Context-manager: assemble ──────────────────────────────────────
 
         if (this.embodiment !== undefined) {
@@ -11217,7 +11217,7 @@ export class OmegaRuntime {
     };
     const initial: { -readonly [Key in keyof InitialMessagePlan]: InitialMessagePlan[Key] } = {
       systemPrompt: "", messages: [], contextPack, capturePack, ...(refreshBlocks ? { refreshBlocks } : {}),
-      renderSystem: (pack) => [agent.instructions, skillInstructions, recallPlacementIsTurn(agent) && pack === contextPack ? "" : renderContextPack(pack), procedures.text].filter(Boolean).join("\n\n")
+      renderSystem: (pack) => [agent.instructions, skillInstructions, pack === undefined || (recallPlacementIs(agent, "turn") && pack === contextPack) ? "" : renderContextPack(pack), procedures.text].filter(Boolean).join("\n\n")
     };
     const captureContext = async () => {
       const captured = await capturePack(contextPack);
@@ -14148,14 +14148,14 @@ import { contractFindingAfter, contractVerificationMetadata, workedSinceFailedCh
 
 // Declared last so the lines above keep their numbers (docs cite them).
 /**
- * `MemoryPolicy.recallPlacement`: only an own data property equal to `"turn"` selects the turn placement. Inherited
+ * `MemoryPolicy.recallPlacement`: only an own data property equal to `wanted` selects that placement. Inherited
  * values, accessors (never invoked) and every other value keep `"system"`, the placement runs had before the option.
  */
-function recallPlacementIsTurn(agent: AgentSpec): boolean {
+function recallPlacementIs(agent: AgentSpec, wanted: "turn" | "hint"): boolean {
   const memory: unknown = ownField(agent, "memory");
   if (memory === null || typeof memory !== "object") return false;
   const placement = Object.getOwnPropertyDescriptor(memory, "recallPlacement");
-  return placement !== undefined && Object.hasOwn(placement, "value") && placement.value === "turn";
+  return placement !== undefined && Object.hasOwn(placement, "value") && placement.value === wanted;
 }
 
 /**
@@ -14192,7 +14192,7 @@ function placeRecalledMemoryInTurn(
   agent: AgentSpec,
   startingTranscript: boolean
 ): void {
-  if (!recallPlacementIsTurn(agent) || turnRecallBlockByTranscript.has(prepared.messages)) return; // placed once per transcript
+  if (!recallPlacementIs(agent, "turn") || turnRecallBlockByTranscript.has(prepared.messages)) return; // placed once per transcript
   const recordedTurns = conversationUserTurnsByTranscript.get(prepared.messages);
   if (recordedTurns !== undefined) conversationUserTurnsByTranscript.set(prepared.messages, recordedTurns.map(withoutRecalledMemoryBlock));
   if (!startingTranscript) {
@@ -14463,3 +14463,57 @@ function takeScheduledApprovalPolicy(
 }
 
 import { inToolBatchScope, stampToolBatchReceipt } from "./tool-batch-trace.js";
+
+import { RunTurnContext, latest as latestRunTurnContext } from "./run-turn-context.js";
+export interface OmegaRuntimeRunOptions {
+  /**
+   * Text the model reads for this run only, such as a setting that changed since the last run. On a route that keeps turn
+   * hints with prompt caching on (`ModelProvider.keepsTurnHints`) it is shown behind the run's input and kept in the
+   * run's transcript, so the system prompt, and the vendor's cache of it, stay the same from run to run. On any other
+   * route it ends the system prompt.
+   */
+  readonly turnContext?: string;
+}
+
+/**
+ * Starts the run's turn context (run-turn-context.ts): with `MemoryPolicy.recallPlacement: "hint"` the recalled memory,
+ * and with `OmegaRuntimeRunOptions.turnContext` the host's text, leave the system prompt and are shown behind the run's
+ * input. That holds only on a route that keeps turn hints with prompt caching on, the condition `keepTurnHints` reads.
+ * On any other route recalled memory stays in the system prompt, as under `"system"`, and the host's text ends it.
+ * A resumed transcript is left as it is; the entries it carries count as shown.
+ */
+function beginRunTurnContext(
+  prepared: { readonly initial: InitialMessagePlan; readonly messages: Message[] },
+  agent: AgentSpec,
+  provider: ModelProvider | undefined,
+  note: string | undefined,
+  startingTranscript: boolean
+): { readonly context: RunTurnContext; readonly initial: InitialMessagePlan } {
+  const context = new RunTurnContext();
+  const text = typeof note === "string" ? note : "";
+  const hints = provider !== undefined && ownField(provider, "keepsTurnHints") === true && ownField(agent, "promptCaching") !== false;
+  const recall = hints && recallPlacementIs(agent, "hint");
+  if (hints) context.set("note", text);
+  if (!recall && (hints || text === "")) return { context, initial: prepared.initial };
+  const { initial } = prepared;
+  const renderSystem = (pack: ContextPack | undefined): string => {
+    if (!recall) return [initial.renderSystem(pack), text].filter(Boolean).join("\n\n");
+    // A pack other than the run's first one: a memory block was edited during the run.
+    if (pack !== undefined && pack !== initial.contextPack) {
+      const block = recalledMemoryTurnBlock(pack);
+      context.set("recall", block === "" ? "" : `Memory changed during this run. This replaces the recalled memory above.\n${block}`);
+    }
+    return initial.renderSystem(undefined);
+  };
+  const systemPrompt = renderSystem(initial.contextPack);
+  if (recall) {
+    context.set("recall", startingTranscript
+      ? recalledMemoryTurnBlock(initial.contextPack)
+      : latestRunTurnContext(prepared.messages, "recall") ?? "");
+  }
+  if (startingTranscript && prepared.messages[0]?.role === "system") {
+    const { metadata: _prefix, ...system } = prepared.messages[0];
+    prepared.messages[0] = recall ? { ...system, content: systemPrompt } : { ...prepared.messages[0], content: systemPrompt };
+  }
+  return { context, initial: { ...initial, renderSystem, systemPrompt } };
+}

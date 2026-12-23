@@ -9,6 +9,7 @@ import { gateForFailure, gateForInfo, serverOfRefusal, type GateState, type Serv
 import { accountOf, setActiveAccount } from "./account.js";
 import { SERVE_TOKEN_META } from "./key-facts-copy.js";
 import { loadKeyFacts } from "./key-facts-load.js";
+import { sharedRunStreams } from "./shared-run-stream.js";
 import { keyDigest } from "./shared-stream.js";
 import { keptFromSlot } from "./token.js";
 
@@ -376,6 +377,9 @@ export class StudioConnection {
 
   private makeClient(): StudioClient {
     // The page's own client: the runs it starts are stamped as a person's Studio start, not an API client's (startedBy).
-    return new StudioClient({ baseUrl: this.baseUrl, token: this.key ?? "", fetch: (input, init) => fetch(input, init), startedIn: "graph" });
+    const client = new StudioClient({ baseUrl: this.baseUrl, token: this.key ?? "", fetch: (input, init) => fetch(input, init), startedIn: "graph" });
+    // Every part of the page that follows a run reads one server stream of it (shared-run-stream.ts).
+    client.streamRun = sharedRunStreams(client.streamRun.bind(client));
+    return client;
   }
 }

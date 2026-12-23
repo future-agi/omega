@@ -20,7 +20,16 @@ export function isRetryableHttpStatus(status: number): boolean {
 }
 
 /** A 429 that waiting cannot cure: the account is out of quota or credit, not briefly over a rate. */
-const SPENT_QUOTA = /insufficient[_ ]quota|exceeded your current quota|plan and billing|out of credits?|insufficient (?:credits?|balance|funds)|can only afford|payment required|credit balance is too low|billing[_ ](?:hard[_ ]limit|not[_ ]active)|exceeded[_ ]current[_ ]quota|used all available credits|monthly spending limit/i;
+const SPENT_QUOTA = /insufficient[_ ]quota|out of credits?|insufficient (?:credits?|balance|funds)|can only afford|payment required|credit balance is too low|billing[_ ](?:hard[_ ]limit|not[_ ]active)|exceeded[_ ]current[_ ]quota|used all available credits|monthly spending limit/i;
+/** Gemini says this of its limit per minute too: with a wait of at most five minutes and no day named, it passes. */
+const UNCLEAR_QUOTA = /exceeded your current quota|plan and billing/i;
+const PER_DAY = /per[ _-]?(?:day|week|month)/i;
+const SHORT_WAIT_MS = 5 * 60 * 1000;
+function isSpentQuota(message: string, retryAfterMs: number | undefined): boolean {
+  if (SPENT_QUOTA.test(message)) return true;
+  const passes = retryAfterMs !== undefined && retryAfterMs <= SHORT_WAIT_MS && !PER_DAY.test(message);
+  return UNCLEAR_QUOTA.test(message) && !passes;
+}
 
 /** Header-derived dispatch state. A missing field on an explicit metadata object is unknown. */
 export interface ModelProviderDispatchMetadata {
@@ -78,7 +87,7 @@ export class ModelProviderHttpError extends Error {
     }
     const identity = readGatewayAdmissionRefusal(admissionRefusal);
     if (identity !== undefined && identity.httpStatus === status) this.admissionRefusal = Object.freeze(identity);
-    this.refused = isRetryableHttpStatus(status) && !(status === 429 && SPENT_QUOTA.test(message));
+    this.refused = isRetryableHttpStatus(status) && !(status === 429 && isSpentQuota(message, retryAfterMs));
   }
 }
 

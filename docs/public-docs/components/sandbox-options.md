@@ -107,7 +107,7 @@ remote, no provider: createSandbox threw: Remote sandbox requires a provider (on
 
 <details><summary>Source</summary>
 
-`createSandbox` (`packages/core/src/sandbox.ts:6667-6697`) and the `mode` documentation (`packages/core/src/types.ts:1357-1363`).
+`createSandbox` (`packages/core/src/sandbox.ts:6671-6701`) and the `mode` documentation (`packages/core/src/types.ts:1357-1363`).
 
 </details>
 
@@ -247,7 +247,7 @@ command env        DEMO_TOKEN=unset REGION=us
 
 <details><summary>Source</summary>
 
-`buildSandboxEnvironment` and the minimal base (`packages/core/src/sandbox.ts:7074-7110`); the Docker projection (`packages/core/src/sandbox.ts:7115-7140`). The `remote` refusals: the spec check (`packages/core/src/schema.ts:2391-2395`), the sandbox's (`packages/core/src/sandbox-remote.ts:204-224`, called at `packages/core/src/sandbox-remote.ts:102`) and the mapping helpers' (`packages/sandbox-hosted-provider/src/register.ts:76-95`, called at `packages/sandbox-hosted-provider/src/register.ts:34` and `packages/sandbox-hosted-provider/src/register.ts:47`).
+`buildSandboxEnvironment` and the minimal base (`packages/core/src/sandbox.ts:7082-7118`); the Docker projection (`packages/core/src/sandbox.ts:7123-7148`). The `remote` refusals: the spec check (`packages/core/src/schema.ts:2391-2395`), the sandbox's (`packages/core/src/sandbox-remote.ts:204-224`, called at `packages/core/src/sandbox-remote.ts:102`) and the mapping helpers' (`packages/sandbox-hosted-provider/src/register.ts:76-95`, called at `packages/sandbox-hosted-provider/src/register.ts:34` and `packages/sandbox-hosted-provider/src/register.ts:47`).
 
 </details>
 
@@ -316,7 +316,7 @@ mkfs.ext4 /dev/sdb       Sandbox command is denied by policy: mkfs.ext4
 
 <details><summary>Source</summary>
 
-`assertSandboxCommandAllowed`, the allowlist check of every program the line starts (`assertEveryProgramAllowlisted`) and `commandRuleMatches` (`packages/core/src/sandbox.ts:6876-7072`).
+`assertSandboxCommandAllowed`, the allowlist check of every program the line starts (`assertEveryProgramAllowlisted`) and `commandRuleMatches` (`packages/core/src/sandbox.ts:6884-7080`).
 
 </details>
 
@@ -553,7 +553,7 @@ The test runs it on this host and on a simulated Ubuntu 24.04 with and without D
 
 <details><summary>Source</summary>
 
-The field documentation (`packages/core/src/types.ts:1389-1401`); the plan per host, the Linux probe and the seatbelt rules (`packages/core/src/sandbox-network-confinement.ts:168-299`); the measured settings and the fix (`packages/core/src/sandbox-network-fix.ts:48-225`); the host report and the docker policy (`packages/core/src/sandbox-network-host.ts:229-304`), Docker's probe and its `userns-remap` and rootless checks (`packages/core/src/sandbox-network-host.ts:154-209`); the personal-agent templates (`packages/core/src/builder.ts:550-559`, `packages/core/src/connectors.ts:1225-1229`); where `run` refuses, starts the proxy and wraps the command (`packages/core/src/sandbox.ts:1119-1122`, `packages/core/src/sandbox.ts:1162-1237`); the allowlist (`packages/core/src/sandbox-egress-allowlist.ts:39-138`) and the proxy (`packages/core/src/sandbox-egress-proxy.ts:121-190`); `dockerNetworkMode` (`packages/core/src/sandbox.ts:7142-7144`).
+The field documentation (`packages/core/src/types.ts:1389-1401`); the plan per host, the Linux probe and the seatbelt rules (`packages/core/src/sandbox-network-confinement.ts:168-299`); the measured settings and the fix (`packages/core/src/sandbox-network-fix.ts:48-225`); the host report and the docker policy (`packages/core/src/sandbox-network-host.ts:229-304`), Docker's probe and its `userns-remap` and rootless checks (`packages/core/src/sandbox-network-host.ts:154-209`); the personal-agent templates (`packages/core/src/builder.ts:550-559`, `packages/core/src/connectors.ts:1225-1229`); where `run` refuses, starts the proxy and wraps the command (`packages/core/src/sandbox.ts:1119-1122`, `packages/core/src/sandbox.ts:1162-1237`); the allowlist (`packages/core/src/sandbox-egress-allowlist.ts:39-138`) and the proxy (`packages/core/src/sandbox-egress-proxy.ts:121-190`); `dockerNetworkMode` (`packages/core/src/sandbox.ts:7150-7152`).
 
 </details>
 
@@ -792,7 +792,7 @@ The test asserts `asks first: confined_file_delete` where the shell is confined 
 
 <details><summary>Source</summary>
 
-The field (`packages/core/src/sandbox.ts:587-597`) and where the sandbox decides to ask (`packages/core/src/sandbox.ts:963-970`, `packages/core/src/sandbox.ts:6876-6888`).
+The field (`packages/core/src/sandbox.ts:587-597`) and where the sandbox decides to ask (`packages/core/src/sandbox.ts:963-970`, `packages/core/src/sandbox.ts:6884-6896`).
 
 </details>
 
@@ -1109,7 +1109,7 @@ exempt: exit 0; tests/grade.sh is now "exit 0 # patched"
 
 <details><summary>Source</summary>
 
-The two fields (`packages/core/src/sandbox.ts:324-341`); the snapshot before and the comparison after the command (`packages/core/src/sandbox.ts:991`, `packages/core/src/sandbox.ts:1024-1030`, `packages/core/src/sandbox.ts:7224-7292`); the copy and the restore (`packages/core/src/sandbox-read-only-restore.ts:59-127`).
+The two fields (`packages/core/src/sandbox.ts:324-341`); the snapshot before and the comparison after the command (`packages/core/src/sandbox.ts:991`, `packages/core/src/sandbox.ts:1024-1030`, `packages/core/src/sandbox.ts:7232-7300`); the copy and the restore (`packages/core/src/sandbox-read-only-restore.ts:59-127`).
 
 </details>
 
@@ -1505,7 +1505,7 @@ The budget is the same for every `DockerSandbox` command, the containers of its 
 
 <details><summary>Source</summary>
 
-The two fields (`packages/core/src/sandbox.ts:2132-2134`); their validation (`packages/core/src/sandbox.ts:6704-6719`, `packages/core/src/sandbox.ts:3145-3176`); a symlinked path is resolved, or a pinned one refused, when the sandbox is built (`packages/core/src/sandbox-docker-preflight.ts:46-85`), and each refusal before a call names the file (`packages/core/src/sandbox-docker-preflight.ts:88-105`); the digest is recomputed only when the file's stat signature changes (`packages/core/src/sandbox.ts:3231-3237`); the `create` flags and the network mode (`packages/core/src/sandbox.ts:2405-2447`, `packages/core/src/sandbox.ts:7142-7144`); the start budget `docker create` gets (`packages/core/src/sandbox.ts:2451-2457`, `packages/core/src/sandbox.ts:3848-3863`, `packages/core/src/sandbox.ts:6386-6390`) and the other calls' 5 seconds (`packages/core/src/sandbox.ts:3835-3846`, `packages/core/src/sandbox.ts:5411`); the checks a command gets (`packages/core/src/sandbox.ts:2353-2365`); the file operations (`packages/core/src/sandbox.ts:3026-3055`, `packages/core/src/sandbox.ts:2780-2803`).
+The two fields (`packages/core/src/sandbox.ts:2132-2134`); their validation (`packages/core/src/sandbox.ts:6708-6723`, `packages/core/src/sandbox.ts:3145-3176`); a symlinked path is resolved, or a pinned one refused, when the sandbox is built (`packages/core/src/sandbox-docker-preflight.ts:46-85`), and each refusal before a call names the file (`packages/core/src/sandbox-docker-preflight.ts:88-105`); the digest is recomputed only when the file's stat signature changes (`packages/core/src/sandbox.ts:3231-3237`); the `create` flags and the network mode (`packages/core/src/sandbox.ts:2405-2447`, `packages/core/src/sandbox.ts:7150-7152`); the start budget `docker create` gets (`packages/core/src/sandbox.ts:2451-2457`, `packages/core/src/sandbox.ts:3848-3863`, `packages/core/src/sandbox.ts:6386-6390`) and the other calls' 5 seconds (`packages/core/src/sandbox.ts:3835-3846`, `packages/core/src/sandbox.ts:5411`); the checks a command gets (`packages/core/src/sandbox.ts:2353-2365`); the file operations (`packages/core/src/sandbox.ts:3026-3055`, `packages/core/src/sandbox.ts:2780-2803`).
 
 </details>
 
@@ -1625,7 +1625,7 @@ What `run` resolves with. A command that fails, or cannot start, is a result, no
 
 <details><summary>Source</summary>
 
-The two types (`packages/core/src/types.ts:2229-2263`, `packages/core/src/types.ts:2291-2335`). `LocalSandbox.run` passes every field to the spawn (`packages/core/src/sandbox.ts:1005-1023`), after the environment is built with the command's `env` last (`packages/core/src/sandbox.ts:7074-7100`). The spawn, its cancellation, exit codes and messages (`packages/core/src/sandbox.ts:6497-6689`, `packages/core/src/sandbox.ts:6651-6665`); the output callbacks (`packages/core/src/sandbox.ts:6552-6649`); the timeout rule (`packages/core/src/sandbox.ts:6367-6380`).
+The two types (`packages/core/src/types.ts:2229-2263`, `packages/core/src/types.ts:2291-2335`). `LocalSandbox.run` passes every field to the spawn (`packages/core/src/sandbox.ts:1005-1023`), after the environment is built with the command's `env` last (`packages/core/src/sandbox.ts:7082-7108`). The spawn, its cancellation, exit codes and messages (`packages/core/src/sandbox.ts:6497-6693`, `packages/core/src/sandbox.ts:6655-6669`); the output callbacks (`packages/core/src/sandbox.ts:6556-6653`); the timeout rule (`packages/core/src/sandbox.ts:6367-6380`).
 
 </details>
 
@@ -2849,7 +2849,7 @@ The container provider's config, `startBrowserSession`'s input, the `workspaceDe
 
 <details><summary>Source</summary>
 
-The request and host-variable reads (`packages/core/src/sandbox-request.ts:1-21`), the exec input copy (`packages/core/src/harness-os/sandbox/exec.ts:321-338`), the machine provider's options and exec input (`packages/core/src/harness-os/machine/machine-exec-provider.ts:156-183`, `packages/core/src/harness-os/machine/machine-exec-provider.ts:264`) and its environment projection (`packages/core/src/harness-os/machine/machine-exec-command.ts:120-137`), `createSandbox`'s `mode` and `docker` policy (`packages/core/src/sandbox.ts:6676-6697`), `LocalSandbox`'s temp-directory options (`packages/core/src/sandbox.ts:740-742`), the isolated-verification capability check (`packages/core/src/harness-os/sandbox/types.ts:247-257`), the approval's stored command (`packages/core/src/worker-command-approval.ts:666-667`), `DockerSandbox`'s mount and image (`packages/core/src/sandbox.ts:2438-2444`), the command approval's input (`packages/core/src/worker-command-approval.ts:666-689`), the managed sandbox's capability flags (`packages/core/src/harness-os/managed/agent-loop/sandbox-adapter.ts:140-145`), and the `remote` sandbox's reads (`packages/core/src/sandbox-remote.ts:106-115`, `packages/core/src/sandbox-remote.ts:178-179`). The truncated approval's length and digest (`packages/core/src/worker-command-approval.ts:672`), the approver's context (`packages/core/src/worker-command-approval.ts:697-714`), and the whole line it is handed for a line's approval (`packages/core/src/sandbox.ts:1942`) and for a program's (`packages/core/src/sandbox.ts:1414`, `packages/core/src/sandbox.ts:6808-6812`). The hosted provider's request copies and host variables (`packages/sandbox-hosted-provider/src/own-request.ts:1-22`), its exec input and environment (`packages/sandbox-hosted-provider/src/provider.ts:148-161`), the Daytona and E2B options (`packages/sandbox-hosted-provider/src/daytona.ts:95-97`, `packages/sandbox-hosted-provider/src/e2b.ts:72-74`), the builders' copies of the provider and sandbox options (`packages/sandbox-hosted-provider/src/provider.ts:399`, `packages/sandbox-hosted-provider/src/daytona.ts:242`, `packages/sandbox-hosted-provider/src/e2b.ts:198`, `packages/sandbox-hosted-provider/src/sandbox.ts:131`, `packages/sandbox-hosted-provider/src/sandbox.ts:144`), and the container CLI's minimal variables (`packages/core/src/harness-os/sandbox-docker/run-args.ts:20-30`). The strict environment read (`packages/core/src/sandbox-request.ts:128-247`), the service starts' use of it (`packages/core/src/harness-os/sandbox-docker/service.ts:136`, `packages/core/src/harness-os/sandbox/local-provider.ts:651`, `packages/core/src/harness-os/sandbox/service.ts:97`) and `projectEnvArgs`' (`packages/core/src/harness-os/sandbox-docker/run-args.ts:192-209`); the verification attempt's options copy and its exec input's `signal` (`packages/core/src/harness-os/sandbox-docker/provider.ts:789`, `packages/core/src/harness-os/sandbox-docker/provider.ts:798`, `packages/core/src/harness-os/sandbox-docker/provider.ts:2604-2611`).
+The request and host-variable reads (`packages/core/src/sandbox-request.ts:1-21`), the exec input copy (`packages/core/src/harness-os/sandbox/exec.ts:321-338`), the machine provider's options and exec input (`packages/core/src/harness-os/machine/machine-exec-provider.ts:156-183`, `packages/core/src/harness-os/machine/machine-exec-provider.ts:264`) and its environment projection (`packages/core/src/harness-os/machine/machine-exec-command.ts:120-137`), `createSandbox`'s `mode` and `docker` policy (`packages/core/src/sandbox.ts:6680-6701`), `LocalSandbox`'s temp-directory options (`packages/core/src/sandbox.ts:740-742`), the isolated-verification capability check (`packages/core/src/harness-os/sandbox/types.ts:247-257`), the approval's stored command (`packages/core/src/worker-command-approval.ts:666-667`), `DockerSandbox`'s mount and image (`packages/core/src/sandbox.ts:2438-2444`), the command approval's input (`packages/core/src/worker-command-approval.ts:666-689`), the managed sandbox's capability flags (`packages/core/src/harness-os/managed/agent-loop/sandbox-adapter.ts:140-145`), and the `remote` sandbox's reads (`packages/core/src/sandbox-remote.ts:106-115`, `packages/core/src/sandbox-remote.ts:178-179`). The truncated approval's length and digest (`packages/core/src/worker-command-approval.ts:672`), the approver's context (`packages/core/src/worker-command-approval.ts:697-714`), and the whole line it is handed for a line's approval (`packages/core/src/sandbox.ts:1942`) and for a program's (`packages/core/src/sandbox.ts:1414`, `packages/core/src/sandbox.ts:6816-6820`). The hosted provider's request copies and host variables (`packages/sandbox-hosted-provider/src/own-request.ts:1-22`), its exec input and environment (`packages/sandbox-hosted-provider/src/provider.ts:148-161`), the Daytona and E2B options (`packages/sandbox-hosted-provider/src/daytona.ts:95-97`, `packages/sandbox-hosted-provider/src/e2b.ts:72-74`), the builders' copies of the provider and sandbox options (`packages/sandbox-hosted-provider/src/provider.ts:399`, `packages/sandbox-hosted-provider/src/daytona.ts:242`, `packages/sandbox-hosted-provider/src/e2b.ts:198`, `packages/sandbox-hosted-provider/src/sandbox.ts:131`, `packages/sandbox-hosted-provider/src/sandbox.ts:144`), and the container CLI's minimal variables (`packages/core/src/harness-os/sandbox-docker/run-args.ts:20-30`). The strict environment read (`packages/core/src/sandbox-request.ts:128-247`), the service starts' use of it (`packages/core/src/harness-os/sandbox-docker/service.ts:136`, `packages/core/src/harness-os/sandbox/local-provider.ts:651`, `packages/core/src/harness-os/sandbox/service.ts:97`) and `projectEnvArgs`' (`packages/core/src/harness-os/sandbox-docker/run-args.ts:192-209`); the verification attempt's options copy and its exec input's `signal` (`packages/core/src/harness-os/sandbox-docker/provider.ts:789`, `packages/core/src/harness-os/sandbox-docker/provider.ts:798`, `packages/core/src/harness-os/sandbox-docker/provider.ts:2604-2611`).
 
 </details>
 

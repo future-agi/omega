@@ -432,7 +432,7 @@ export async function resolveChatStartupRuntime(
   };
   const configLoad = loadChatConfigWithDiagnostics(workspaceRoot, profileResolution.env);
   const config = configLoad.config;
-  const cfgArgs = augmentArgsWithConfig(args, config, profileResolution.env); const storedChoice = io.provider === undefined ? await storedChatChoice(cfgArgs, profileResolution.env) : undefined; if (storedChoice !== undefined) cfgArgs.push("--backend", storedChoice.vendor); // a saved provider answers without a flag
+  const cfgArgs = augmentArgsWithConfig(args, config, profileResolution.env); const storedChoice = io.provider === undefined ? await (personAtTerminal(sessionIo, json) ? personChatChoice : storedChatChoice)(cfgArgs, profileResolution.env) : undefined; if (storedChoice !== undefined) cfgArgs.push("--backend", storedChoice.vendor); // a saved provider answers without a flag
   const rich = !hasFlag(cfgArgs, "--plain") && isRichChatMode(sessionIo, json);
   const usingReadline = sessionIo.stdin === undefined && Boolean(process.stdin.isTTY);
   const backend = await resolveChatBackend(sessionIo, cfgArgs, { config, chatTurns: true, ...(options.keylessScriptRefusal === true ? { keylessScriptRefusal: true } : {}), ...(options.onNotice !== undefined ? { onNotice: options.onNotice } : {}) });
@@ -512,10 +512,10 @@ export async function resolveChatStartupRuntime(
   const effectiveTypedModel = autoModel ? undefined : typedModel;
   const requested = backend.model !== undefined ? chatRequestedModel(effectiveTypedModel, backend.model) : undefined;
   const model = requested?.model ?? effectiveTypedModel ?? backend.model ?? provider.id;
-  const activeProviderId = provider.id;
+  const activeProviderId = provider.id; const choiceLine = storedChoice !== undefined ? storedChatChoiceLine(storedChoice, model) : io.provider === undefined ? refusedKeyInUseLine(requestedChatBackend(cfgArgs), model, io.env ?? process.env) : undefined;
   const requestedBackend = valueAfter(cfgArgs, "--backend")?.trim() || undefined;
   const backendId = chatProviderBackendId(valueAfter(cfgArgs, "--backend"));
-  const chatVendor = chatProviderVendor(valueAfter(cfgArgs, "--backend")); if (chatVendor !== undefined) await rememberChatVendor(profileResolution.env, chatVendor);
+  const chatVendor = chatProviderVendor(valueAfter(cfgArgs, "--backend"));
   const liveTerminalUx = buildChatStartupLiveTerminalUx({
     json,
     rich,
@@ -543,7 +543,7 @@ export async function resolveChatStartupRuntime(
       chatVendor,
       ...(backend.resolvedCredentialVendor !== undefined ? { resolvedCredentialVendor: backend.resolvedCredentialVendor } : {}),
       liveTerminalUx,
-      requestedBackend, ...(backend.impliedBackend !== undefined ? { impliedBackend: backend.impliedBackend } : {}), ...(storedChoice !== undefined ? { storedChoiceLine: storedChatChoiceLine(storedChoice, model) } : {}),
+      requestedBackend, ...(backend.impliedBackend !== undefined ? { impliedBackend: backend.impliedBackend } : {}), ...(choiceLine !== undefined ? { storedChoiceLine: choiceLine } : {}),
       keylessFallback: backend.keylessFallback === true
     }
   };
@@ -776,7 +776,7 @@ function addedProviderModelCard(model: string, added: NonNullable<ReturnType<typ
     ]
   };
 }
-import { rememberChatVendor, storedChatChoice, storedChatChoiceLine } from "./unnamed-model.js";
+import { personAtTerminal, personChatChoice, refusedKeyInUseLine, storedChatChoice, storedChatChoiceLine } from "./unnamed-model.js";
 
 /**
  * The launch chose the profile of this chat (`io.profile`), and its provider and home with it. A trust answer given
@@ -795,4 +795,10 @@ function launchProfileEnvironment(
   const own = io.profile.name, project = now.profile.name;
   onNotice(`This chat runs in the ${own} profile, because the folder was not trusted when it started. To use the project's profile, ${project}, start again once the trust answer is saved, or start with OMEGA_PROFILE=${project}.`);
   return { env, profile: io.profile, diagnostics: [] };
+}
+
+/** The environment of the profile this chat runs in: the one its launch chose, whatever trust answer came since, else the folder's. */
+export function runningChatEnvironment(workspaceRoot: string, io: Pick<ChatCommandIo, "env" | "profile">): NodeJS.ProcessEnv {
+  const env = io.env ?? process.env;
+  return io.profile !== undefined ? env : resolveChatProfileEnvironment(workspaceRoot, env).env;
 }

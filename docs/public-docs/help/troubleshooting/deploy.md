@@ -51,7 +51,7 @@ Missing --base-url or OMEGA_MODEL_BASE_URL for chat-completions provider.
 
 <details><summary>Source</summary>
 
-`packages/cli/src/cli-main.ts:7792-7801`.
+`packages/cli/src/cli-main.ts:7783-7792`.
 
 </details>
 
@@ -107,7 +107,7 @@ Exit 0: Drained 1 run; none failed.
 
 <details><summary>Source</summary>
 
-The provider id (`packages/cli/src/cli-main.ts:7792-7793`) and the worker's exit code (`packages/cli/src/worker-exit-code.ts:50-62`).
+The provider id (`packages/cli/src/cli-main.ts:7783-7784`) and the worker's exit code (`packages/cli/src/worker-exit-code.ts:50-62`).
 
 </details>
 
@@ -211,7 +211,7 @@ Refusing without acknowledgment. Re-run interactively, pass `--accept-subscripti
 
 <details><summary>Source</summary>
 
-`packages/cli/src/auth-command.ts:1788-1819`; the chat's card answers it at `packages/cli/src/chat/tui/oauth-login-relay.ts:65-111`.
+`packages/cli/src/auth-command.ts:1840-1871`; the chat's card answers it at `packages/cli/src/chat/tui/oauth-login-relay.ts:65-111`.
 
 </details>
 
@@ -238,7 +238,7 @@ ssh -L 8080:127.0.0.1:8080 you@server
 
 <details><summary>Source</summary>
 
-`packages/cli/src/web-command.ts:374-413` and `packages/cli/src/web-command.ts:539-554`.
+`packages/cli/src/web-command.ts:375-414` and `packages/cli/src/web-command.ts:540-555`.
 
 </details>
 

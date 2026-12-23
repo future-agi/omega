@@ -119,8 +119,7 @@ const plainText = (raw: string): string => raw.replace(/\r\n?/g, "\n").replace(/
  * Text and its line break in one read: a line typed quickly, or the start of a paste that a slow connection cut right
  * there. Such a line is taken once nothing followed it.
  */
-const isLine = (read: string): boolean =>
-  /^[^\u0000-\u001f\u007f-\u009f]{2,}[\r\n]+$/.test(read);
+const isLine = (read: string): boolean => /^[^\u0000-\u001f\u007f-\u009f]{2,}[\r\n]+$/.test(read);
 
 /** One read that holds a line break and then more text is a block, not a key press. Escape sequences are not text. */
 function isBlock(read: string): boolean {

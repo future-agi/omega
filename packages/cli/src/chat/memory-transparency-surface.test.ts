@@ -1327,6 +1327,15 @@ describe("memory transparency chat surface", () => {
     expect(surface.out.text()).toContain("memory store rejected the write");
   });
 
+  it("says that the folder refuses the write, and not to try again, when Omega may not write there", async () => {
+    const message = "EPERM: operation not permitted, open 'C:\\p\\.omega\\chat-memory.json.selection-dispatch.lock.0000.tmp'";
+    const memory = { async put(): Promise<never> { throw Object.assign(new Error(message), { code: "EPERM" }); } } as unknown as MemoryStore;
+    const surface = memorySurface({ memory });
+    expect(await surface.registry.dispatch("/remember keep this", undefined)).toBe(true);
+    expect(surface.out.text()).toContain("Not stored: Omega may not write in the folder of this memory file, so nothing was saved or erased. Give your account the right to write there.\n");
+    expect(surface.out.text()).not.toContain("Try again");
+  });
+
   it("explains when /remember rejects instruction-shaped content", async () => {
     const memory = {
       async put(): Promise<never> {

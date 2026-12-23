@@ -293,24 +293,24 @@ describe("how an MCP server's command is shown", () => {
   });
 
   it("is what the migration preview shows", () => {
+    // The program or the host only: the arguments and the path can hold a key.
     expect(previewed({ command: "redis-cli", args: ["-a", "pwFAKE"] })).toContain(
-      "stdio: redis-cli -a [hidden] (",
+      "stdio: redis-cli (",
     );
     expect(
       previewed({ command: "sh", args: ["-c", "fetcher -su a:pwFAKE https://a.test"] }),
-    ).toContain("stdio: sh -c [a script, not shown]");
+    ).toContain("stdio: sh (");
     expect(previewed({ url: "https://mcp.example.test/pwFAKE/mcp" })).toContain(
-      "http: https://mcp.example.test/[hidden]/mcp (",
+      "http: https://mcp.example.test (",
     );
-    // The names to replace by hand are names, and not a value that starts with "$" or a default.
     const both = previewed({ command: "srv", args: ["-p", "$pwFAKE", "${TEAM:-pwFAKE}"] });
-    expect(both).toContain("replace by hand: ${TEAM} (");
+    expect(both).toContain("stdio: srv (");
     expect(both).not.toContain("pwFAKE");
   });
 });
 
 describe("the messages that show an MCP server", () => {
-  it("omega mcp add, connect and list show no value of an option or an address; list --json keeps its fields", async () => {
+  it("omega mcp add, connect and list show no value of an option or an address; list --json keeps its fields and hides the values too", async () => {
     const home = mkdtempSync(path.join(tmpdir(), "omega-shown-list-"));
     const mcp = async (...args: string[]): Promise<string> => {
       let text = "";
@@ -336,9 +336,9 @@ describe("the messages that show an MCP server", () => {
       expect(list).toContain(`• a  →  ${shown} (http)   [gated]`);
       expect(list).not.toContain("pwFAKE");
       expect(JSON.parse(await mcp("list", "--json")).servers).toMatchObject([
-        { command: "redis-cli", args },
-        { url },
-        { url },
+        { command: "redis-cli", args: ["-h", "db", "-a", "[redacted]"] },
+        { url: "https://u:[redacted]@mcp.example.test/mcp?token=[redacted]" },
+        { url: "https://u:[redacted]@mcp.example.test/mcp?token=[redacted]" },
       ]);
     } finally {
       rmSync(home, { recursive: true, force: true });
@@ -367,6 +367,6 @@ describe("the messages that show an MCP server", () => {
     expect(
       classifyMcpFailure(page, "Unexpected token '<', \"<!doctype\" is not valid JSON", {})
         .headline,
-    ).toContain("https://mcp.example.test/[hidden] answered, but not with MCP");
+    ).toContain("https://mcp.example.test answered, but not with MCP");
   });
 });

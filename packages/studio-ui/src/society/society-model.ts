@@ -158,7 +158,8 @@ function applyFrame(board: SocietyBoardModel, frame: StudioSocietyFrame): void {
     return;
   }
   if (frame.type === "bid") {
-    board.ensureMember(frame.memberId, frame.nodeId ?? "society", { role: frame.role }, at);
+    // A bid asks for a role; only a roster gives one.
+    board.ensureMember(frame.memberId, frame.nodeId ?? "society", undefined, at);
     return;
   }
   if (frame.type === "formed") {

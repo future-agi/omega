@@ -1157,9 +1157,9 @@ function knownStartsHidden(text: string, spellings: readonly string[], atEnd: bo
 /** The longest error text that is looked at. A provider can answer with any length, and a person sees a few hundred characters. */
 const ERROR_TEXT_MAX = 65_536;
 
-/** An error's text, cut at {@link ERROR_TEXT_MAX} before anything reads it. */
+/** An error's text, cut before anything reads it: at most {@link ERROR_TEXT_MAX} characters, without the word at the mark. */
 export function boundedErrorText(text: string): string {
-  return text.length <= ERROR_TEXT_MAX ? text : `${text.slice(0, isHighSurrogate(text.charCodeAt(ERROR_TEXT_MAX - 1)) ? ERROR_TEXT_MAX - 1 : ERROR_TEXT_MAX)}\u2026`;
+  return text.length <= ERROR_TEXT_MAX ? text : `${text.slice(0, wordStart(text, ERROR_TEXT_MAX))}\u2026`;
 }
 
 function maskedWithHidden(text: string, spellings: readonly string[]): string {
@@ -1496,5 +1496,12 @@ export function pieceMasker(secrets: { readonly spellings: readonly string[]; re
     push: (piece) => whole.push(saved.push(piece)),
     flush: () => withoutTextEnd(whole.push(`${saved.flush()}${COMPLETE_TEXT_END}`) + whole.flush())
   };
+}
+
+/** Where the word at `at` starts: after a space or a double quote. Tabs and line ends can stand inside a value, so they end no word. */
+function wordStart(text: string, at: number): number {
+  let start = at;
+  while (start > 0 && text[start - 1] !== " " && text[start - 1] !== '"') start -= 1;
+  return start;
 }
 import { ownKeyFileValues } from "./connect/stored-secret-values.js";

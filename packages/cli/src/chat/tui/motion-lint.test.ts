@@ -47,6 +47,9 @@ const TIMER_ALLOWLIST: readonly string[] = [
   // Non-animation: one wake-up when the prompt cache expires, so the status bar's cold-cache warning shows on time.
   "cache-expiry-clock.ts",
   "entry.tsx",
+  // Non-animation: how long nothing may be typed after a command that can open a form before the message box takes text
+  // again. It must fire with motion off, or the box takes no text after such a command.
+  "form-command.ts",
   "live-controller.ts",
   // Non-animation: one event-loop turn between two parts of the app's load, so waiting keys are read and drawn.
   // It must run with motion off too, or typed text shows late.
@@ -107,6 +110,8 @@ const TIMER_ALLOWLIST: readonly string[] = [
   // motion is off (the same class as useApprovalAutoDeny), or a reduced-motion session would never
   // paint the streamed answer.
   "stream-event-batcher.ts",
+  // Test-only helper (never ships): the tests wait between two keys.
+  "form-command-view.test-helper.ts",
   // Test-only fixture (never ships): a session store whose transcript writes are deliberately slow.
   "settle-fixture.test-helper.ts",
 ];

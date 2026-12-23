@@ -1,7 +1,7 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import diagnosticsChannel from "node:diagnostics_channel";
 import { types as utilTypes } from "node:util";
-import { directPostTransport, keepDirectPost } from "./model-http-fetch.js";
+import { directPostTransport, keepDirectPost, sendsThroughPlainAgent } from "./model-http-fetch.js";
 import type { ModelProvider, ModelRequest } from "./types.js";
 
 type ModelMethod = ModelProvider["generate"] | NonNullable<ModelProvider["stream"]>;
@@ -76,11 +76,11 @@ export function singlePostModelFetch(fetchImpl: typeof fetch, provider: ModelPro
   if (attempt.claimed) { finish(attempt); return fetchImpl; }
   attempt.claimed = true;
   const direct = directPostTransport(fetchImpl);
-  if (!direct) return fetchImpl; ownTransportAttempts.add(attempt);
+  if (!direct) return fetchImpl;
   let sent = false;
   return (input, init) => {
     if (sent || !attempt.binding || executing.getStore() !== attempt) { finish(attempt); return fetchImpl(input, init); }
-    sent = true;
+    sent = true; if (!sendsThroughPlainAgent()) ownTransportAttempts.add(attempt);
     return direct(input, init, error => { if (attempt.binding) attempt.proof = error; });
   };
 }
@@ -418,7 +418,10 @@ export function isModelRequestConnectRefused(error: unknown): boolean {
   return false;
 }
 
-/** Attempts sent through Omega's own transport (`createModelHttpFetch`): its single-POST proof alone speaks for a refused connect. */
+/**
+ * Attempts that Omega's own transport (`createModelHttpFetch`) sent through a dispatcher other than a plain undici
+ * `Agent`: only its single-POST proof speaks for a refused connect. Through a plain one the check is that of any fetch.
+ */
 const ownTransportAttempts = new WeakSet<Attempt>();
 
 const UNINSPECTABLE = Symbol("uninspectable field");

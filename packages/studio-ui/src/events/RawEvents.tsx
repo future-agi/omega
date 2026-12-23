@@ -1,5 +1,5 @@
-// The Raw reading level (STUDIO-10X §6.4): a turn's ids, with one button that copies them all (the only place ids are
-// shown, calm rule 9), then its event stream in the modes chosen, Pretty or JSON (EventStream.tsx). A turn still running keeps
+// The Raw reading level (STUDIO-10X §6.4): a turn's ids (the only place ids are shown, calm rule 9; the stream's options hold the one
+// button that copies them all), then its event stream in the modes chosen, Pretty or JSON (EventStream.tsx). A turn still running keeps
 // adding its events as they come.
 
 import { lazy, Suspense, type ReactElement } from "react";
@@ -16,9 +16,9 @@ export function RawEvents({ runId, threadId, traceId }: { readonly runId: string
   ];
   return (
     <section className="raw-events" data-testid="raw-events">
-      <div className="raw-head"><span className="raw-title">Raw events</span><CopyIds ids={ids} /></div>
+      <div className="raw-head"><span className="raw-title">Raw events</span></div>
       <IdList ids={ids} />
-      <Suspense fallback={null}><EventStream runId={runId} /></Suspense>
+      <Suspense fallback={null}><EventStream runId={runId} more={<CopyIds ids={ids} />} /></Suspense>
     </section>
   );
 }

@@ -172,7 +172,7 @@ The refused run writes no store. `--allow-worktree-scope-conflicts` dispatches a
 
 <details><summary>Source</summary>
 
-The command's scope check (`packages/cli/src/delegated-work-dispatch-command.ts:296-315`) and the JSON parser, which also reads `items`, `tasks` or `deliveries` and takes `content`, `prompt`, `objective`, `task` or `description` as the task (`packages/core/src/delegated-work.ts:6070-6100`).
+The command's scope check (`packages/cli/src/delegated-work-dispatch-command.ts:297-316`) and the JSON parser, which also reads `items`, `tasks` or `deliveries` and takes `content`, `prompt`, `objective`, `task` or `description` as the task (`packages/core/src/delegated-work.ts:6070-6100`).
 
 </details>
 

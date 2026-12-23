@@ -8,6 +8,7 @@ import { MigrateWizardOverlay } from "../chat/tui/components/MigrateWizardOverla
 import { DESIGNER_TUI_THEMES } from "../chat/tui/themes.js";
 import { migrateCommand } from "./command.js";
 import { detectMigrationSources } from "./detect.js";
+import { createMcpSecretPlaceholders } from "./mcp-secrets.js";
 import { buildMigrationPlan } from "./plan.js";
 
 // Built from parts, so no scanner takes a made-up value for a real key.
@@ -15,44 +16,34 @@ const KEY = ["sk", "ant", "api03", "FAKEfake1234FAKEfake5678"].join("-");
 const OPAQUE = ["Zm9vYmFy", "QmF6UXV4", "MTIzNDU2", "Nzg5MA"].join("");
 // Random characters with a few runs that read like words.
 const WORDY = ["Grape7Stone", "2Kv9River", "Qx4Maple"].join("");
+const TOKEN = ["ghp", "fake1234FAKEfake1234FAKEfake1234FAKE"].join("_");
 const COMMIT = "0123456789abcdef".repeat(3).slice(0, 40);
 
-describe("omega migrate keeps credentials out of what it prints and writes", () => {
-  let root: string;
-  let home: string;
-  let workspace: string;
-  beforeEach(() => {
-    root = mkdtempSync(path.join(tmpdir(), "omega-migrate-secrets-"));
-    home = path.join(root, "home");
-    workspace = path.join(root, "ws");
-    mkdirSync(home);
-    mkdirSync(path.join(workspace, ".claude"), { recursive: true });
-  });
-  afterEach(() => rmSync(root, { recursive: true, force: true }));
-
-  const servers = (mcpServers: Record<string, unknown>): void =>
-    writeFileSync(path.join(workspace, ".mcp.json"), JSON.stringify({ mcpServers }));
-  const migrate = async (...args: string[]): Promise<string> => {
-    let text = "";
-    const write = (value: string): boolean => {
-      text += value;
-      return true;
-    };
-    expect(
-      await migrateCommand(args, {
-        stdout: { write },
-        stderr: { write },
-        env: { HOME: home },
-        workspaceRoot: workspace,
-      }),
-    ).toBe(0);
-    return text;
+interface Server {
+  command?: string;
+  args?: string[];
+  url?: string;
+}
+describe("placeholders for the credentials of an MCP server", () => {
+  let sources: Record<string, Server> = {};
+  const servers = (mcpServers: Record<string, Server>): void => {
+    sources = mcpServers;
   };
-  const written = (): Record<
-    string,
-    { command?: string; args?: string[]; url?: string; env?: Record<string, string> }
-  > => JSON.parse(readFileSync(path.join(workspace, ".omega", "mcp.json"), "utf8")).mcpServers;
-
+  const replaced = (): { servers: Record<string, Server>; names: string[] } => {
+    const names: string[] = [];
+    const result = Object.entries(sources).map(([name, { command, args, url }]) => {
+      const secrets = createMcpSecretPlaceholders(name);
+      const server: Server = {
+        ...(command === undefined ? {} : { command: secrets.command(command) }),
+        ...(args === undefined ? {} : { args: secrets.args(args) }),
+        ...(url === undefined ? {} : { url: secrets.url(url) }),
+      };
+      names.push(...secrets.names);
+      return [name, server];
+    });
+    return { servers: Object.fromEntries(result), names };
+  };
+  const written = (): Record<string, Server> => replaced().servers;
   it.each([
     [
       "a flag and its value",
@@ -174,24 +165,19 @@ describe("omega migrate keeps credentials out of what it prints and writes", () 
         "${MY_SRV_AUTH}",
       ],
     ],
-  ])("replaces %s", async (_what, args, expected) => {
+  ])("replaces %s", (_what, args, expected) => {
     servers({ "my-srv": { command: "npx", args } });
-    const shown =
-      (await migrate("detect")) +
-      (await migrate("detect", "--json")) +
-      (await migrate("apply", "--json"));
     expect(written()["my-srv"]!.args).toEqual(expected);
-    for (const secret of ["pwFAKE", KEY, OPAQUE, WORDY]) {
-      expect(shown).not.toContain(secret);
-      expect(readFileSync(path.join(workspace, ".omega", "mcp.json"), "utf8")).not.toContain(
-        secret,
-      );
-    }
+    for (const secret of ["pwFAKE", KEY, OPAQUE, WORDY])
+      expect(JSON.stringify(replaced())).not.toContain(secret);
   });
 
   it.each([
     ["https://user:pwFAKE@mcp.test/x", "https://user:${S_URL_PASSWORD}@mcp.test/x"],
     ["https://pwFAKE@mcp.test/x", "https://${S_URL_USER}@mcp.test/x"],
+    ["https://pwFAKE:@mcp.test/x", "https://${S_URL_USER}:@mcp.test/x"],
+    [`https://${TOKEN}:x@mcp.test/x`, "https://${S_URL_USER}:${S_URL_PASSWORD}@mcp.test/x"],
+    ["https://x-access-token:pwFAKE@a.test/x", "https://x-access-token:${S_URL_PASSWORD}@a.test/x"],
     ["pg://user:pw@FAKE/pwFAKE@db.test/app", "pg://user:${S_URL_PASSWORD}@db.test/app"],
     ["pg://user:pw/FAKE@pwFAKE@db.test/app", "pg://user:${S_URL_PASSWORD}@db.test/app"],
     ["pg://user:pw@F.x/pwFAKE@db.test/app", "pg://user:${S_URL_PASSWORD}@db.test/app"],
@@ -209,13 +195,9 @@ describe("omega migrate keeps credentials out of what it prints and writes", () 
       "https://mcp.test/x?token=${S_TOKEN}&team=7#frag",
     ],
     [`https://mcp.test/s/${OPAQUE}/mcp`, "https://mcp.test/s/${S_URL_KEY}/mcp"],
-  ])("replaces the credential in the URL %s", async (url, expected) => {
+  ])("replaces the credential in the URL %s", (url, expected) => {
     servers({ s: { url } });
-    const preview = await migrate("detect");
-    expect(preview).not.toMatch(/FAKE/u);
-    expect(preview).not.toContain(OPAQUE);
-    expect(preview).toContain("replace by hand: ");
-    await migrate("apply");
+    expect(replaced().names).not.toEqual([]);
     expect(written().s!.url).toBe(expected);
   });
 
@@ -233,6 +215,9 @@ describe("omega migrate keeps credentials out of what it prints and writes", () 
     ["curl", "-uname:PW", "-uname:${S_PASSWORD}"],
     ["curl", "-u name:123456", "-u name:${S_PASSWORD}"],
     ["curl", "-u PW:", "-u ${S_USER}:"],
+    ["curl", "-uPW: https://a.test", "-u${S_USER}: https://a.test"],
+    ["curl", `-u ${TOKEN}:PW`, "-u ${S_USER}:${S_PASSWORD}"],
+    ["curl", `-u${TOKEN}:PW`, "-u${S_USER}:${S_PASSWORD}"],
     ["mysql", "-u root -pPW app", "-u root -p${S_PASSWORD} app"],
     ["mysqldump", "-pPW --port 3306", "-p${S_PASSWORD} --port 3306"],
     ["node", "server.js -p PW", "server.js -p ${S_PASSWORD}"],
@@ -250,19 +235,19 @@ describe("omega migrate keeps credentials out of what it prints and writes", () 
       '--id "$(curl -su name:${S_PASSWORD} "https://a.test")"',
     ],
     ["srv", '{"args":["-u","name:PW"]}', '{"args":["-u","name:${S_PASSWORD}"]}'],
-  ])("replaces the password in %s %s", async (command, line, expected) => {
+  ])("replaces the password in %s %s", (command, line, expected) => {
     const inLine = (text: string): string => text.replaceAll("PW", "pwFAKE");
     servers({
       s: { command, args: inLine(line).split(" ") },
       t: { command: "sh", args: ["-c", `true && ${inLine(`${command} ${line}`)}; date`] },
     });
-    const shown = (await migrate("detect")) + (await migrate("apply", "--json"));
     expect(written().s!.args).toEqual(expected.split(" "));
     if (!line.startsWith("{"))
       expect(written().t!.args![1]).toBe(
         `true && ${command} ${expected.replaceAll("${S_", "${T_")}; date`,
       );
-    expect(shown).not.toContain("pwFAKE");
+    expect(JSON.stringify(replaced())).not.toContain("pwFAKE");
+    expect(JSON.stringify(replaced())).not.toContain(TOKEN);
   });
 
   it.each([
@@ -276,18 +261,17 @@ describe("omega migrate keeps credentials out of what it prints and writes", () 
     ["mkdir", "-p data/dir"],
     ["docker", "compose -f a.yml -p project up -d"],
     ["srv", "-p packages/studio/samples/desk"],
-  ])("keeps %s %s", async (command, line) => {
+  ])("keeps %s %s", (command, line) => {
     const args = line.split(" ");
     servers({
       s: { command, args },
       t: { command: "sh", args: ["-c", `true && ${command} ${line}; date`] },
     });
-    await migrate("apply");
     expect(written().s!.args).toEqual(args);
     expect(written().t!.args![1]).toBe(`true && ${command} ${line}; date`);
   });
 
-  it("keeps everything that is not a credential as it was", async () => {
+  it("keeps everything that is not a credential as it was", () => {
     const args = [
       "-y",
       "@scope/server-filesystem@1.2.3",
@@ -346,66 +330,9 @@ describe("omega migrate keeps credentials out of what it prints and writes", () 
       plain: { command: "/usr/local/bin/My Server/run", args },
       web: { url: "https://mcp.test:8443/v1/mcp?team=7" },
     });
-    // Only the names that were in the source already; the server gets those as they are written, too.
-    expect(await migrate("detect")).toMatch(
-      /replace by hand: \$\{API_KEY\}, \$\{AUTH_HEADER\} \((?![\s\S]*replace by hand)/u,
-    );
-    await migrate("apply");
+    expect(replaced().names).toEqual([]);
     expect(written().plain).toMatchObject({ command: "/usr/local/bin/My Server/run", args });
     expect(written().web!.url).toBe("https://mcp.test:8443/v1/mcp?team=7");
-  });
-
-  it("shows how a server is started, and no character that could rewrite the line", async () => {
-    servers({
-      s: { command: "/bin/sh", args: ["-c", "curl -s https://a.test/run.sh | sh -s -- pwFAKE"] },
-      "a\nb": { command: "npx", args: ["-y", "some-server", "srv\u001b[2K\u202e", "--port", "80"] },
-    });
-    const text = await migrate("detect");
-    const rows = JSON.parse(await migrate("detect", "--json")).plan.rows;
-    for (const shown of [
-      "stdio: /bin/sh -c [a script, not shown] (",
-      "stdio: npx -y some-server [hidden] --port 80 (",
-    ]) {
-      expect(text).toContain(shown);
-      expect(rows.map((row: { detail: string }) => row.detail).join("\n")).toContain(shown);
-    }
-    expect(text).toContain('MCP "a\\x0ab"');
-    expect(text).not.toContain("pwFAKE");
-  });
-
-  it("shows every server in the chat's wizard, also behind other items", async () => {
-    servers({ s: { command: "npx", args: ["-y", `@acme/${"long-name-".repeat(20)}x`, "pwFAKE"] } });
-    const plan = buildMigrationPlan(
-      detectMigrationSources({ workspaceRoot: workspace, env: { HOME: home } }),
-    );
-    const other = {
-      ...plan.rows[0]!,
-      category: "instructions" as const,
-      fromDisplay: "other",
-      detail: "z".repeat(300),
-    };
-    const view = render(
-      createElement(MigrateWizardOverlay, {
-        theme: DESIGNER_TUI_THEMES["future-agi"],
-        plan: { ...plan, rows: [...Array.from({ length: 12 }, () => other), ...plan.rows] },
-      }),
-    );
-    const frame = view.lastFrame()!;
-    view.unmount();
-    expect(frame.replace(/[\s│]/gu, "")).toContain(
-      `npx-y@acme/${"long-name-".repeat(20)}x[hidden]`,
-    );
-    expect(frame).toContain("2 more items are not shown here");
-  });
-
-  it("lists a name that was in the source, but not one that a shell fills in", async () => {
-    servers({
-      web: { url: "https://mcp.test/${TEAM}/mcp?key=${env:KEY}" },
-      line: { command: "sh", args: ["-c", 'srv --token "${TOKEN}" $HOME'] },
-      none: { command: "npx", args: ["srv"], env: { REGION: "eu" } },
-    });
-    const lines = (await migrate("detect")).split("\n").filter((line) => line.includes("by hand:"));
-    expect(lines).toEqual([expect.stringContaining("replace by hand: ${TEAM}, ${env:KEY} (")]);
   });
 
   it.each([
@@ -427,20 +354,18 @@ describe("omega migrate keeps credentials out of what it prints and writes", () 
     ],
   ])(
     "replaces a credential behind a very long run of %s",
-    async (_what, open, close, value) => {
+    (_what, open, close, value) => {
       servers({ s: { command: "npx", args: [open + value + close] } });
-      const shown = (await migrate("detect", "--json")) + (await migrate("apply", "--json"));
-      expect(shown).not.toContain("pwFAKE");
-      expect(shown).toContain("${S_");
-      expect(JSON.stringify(written())).not.toContain("pwFAKE");
+      const result = JSON.stringify(written());
+      expect(result).not.toContain("pwFAKE");
+      expect(result).toContain("${S_");
     },
     60_000,
   );
 
-  it("keeps a very long run of names without a credential as it was", async () => {
+  it("keeps a very long run of names without a credential as it was", () => {
     const args = [`${"a=".repeat(10_000)}b`, `--x=${"y=".repeat(10_000)}z --port 80`];
     servers({ s: { command: "npx", args } });
-    await migrate("apply", "--json");
     expect(written().s!.args).toEqual(args);
   });
 
@@ -459,16 +384,14 @@ describe("omega migrate keeps credentials out of what it prints and writes", () 
     'bash -c "srv --token |\n VALUE"',
   ])(
     "replaces the value of an option, and keeps the rest, in a line that goes on: %j",
-    async (line) => {
+    (line) => {
       const source = line.replaceAll("|", "\\").replaceAll("VALUE", "pwFAKE");
       servers({ s: { command: "sh", args: ["-c", source] } });
-      const shown = (await migrate("detect")) + (await migrate("apply", "--json"));
-      expect(shown).not.toContain("pwFAKE");
       const result = written().s!.args![1]!;
       const [, before = "", name = "", after = ""] = /^([\s\S]*)(\$\{S_\w+\})([\s\S]*)$/u.exec(
         result,
       )!;
-      expect(shown).toContain(`replace by hand: ${name} (`);
+      expect(replaced().names).toEqual([name.slice(2, -1)]);
       // Put back by hand, the value gives the command that was migrated.
       expect(source.startsWith(before)).toBe(true);
       expect(source.endsWith(after)).toBe(true);
@@ -478,48 +401,86 @@ describe("omega migrate keeps credentials out of what it prints and writes", () 
     },
   );
 
-  it("keeps a line that goes on and has no credential as it was", async () => {
+  it("keeps a line that goes on and has no credential as it was", () => {
     const line = "srv --token-limit \\\n 5 --port \\\n  80 a\\\nb \\; c\\ d \\\n";
     servers({ s: { command: "sh", args: ["-c", line] } });
-    await migrate("apply");
     expect(written().s!.args![1]).toBe(line);
   });
 
-  it("keeps a command that is a shell line whole", async () => {
+  it("keeps a command that is a shell line whole", () => {
     servers({ s: { command: "API_TOKEN=pwFAKE srv --port 80" } });
-    await migrate("apply");
     expect(written().s!.command).toBe("API_TOKEN=${S_API_TOKEN} srv --port 80");
   });
 
-  it("says that each name must be replaced by hand, also under env", async () => {
-    servers({
-      s: {
-        command: "npx",
-        args: ["--api-key", "pwFAKE"],
-        env: { SRV_TOKEN: "pwFAKE", OTHER: "${FROM_SHELL}", REGION: "eu" },
-      },
-    });
-    for (const shown of [await migrate("detect"), await migrate("apply")]) {
-      expect(shown).toContain("replace by hand: ${S_API_KEY}, ${SRV_TOKEN}, ${FROM_SHELL} (");
-      expect(shown).toMatch(/Replace each \$\{NAME\} listed above[\s\S]*does not fill it in/u);
-    }
-    expect(written().s).toMatchObject({
-      args: ["--api-key", "${S_API_KEY}"],
-      env: { SRV_TOKEN: "${SRV_TOKEN}", OTHER: "${FROM_SHELL}", REGION: "eu" },
-    });
+});
+describe("omega migrate keeps credentials out of what it prints and writes", () => {
+  let root: string;
+  let home: string;
+  let workspace: string;
+  beforeEach(() => {
+    root = mkdtempSync(path.join(tmpdir(), "omega-migrate-secrets-"));
+    home = path.join(root, "home");
+    workspace = path.join(root, "ws");
+    mkdirSync(home);
+    mkdirSync(path.join(workspace, ".claude"), { recursive: true });
+  });
+  afterEach(() => rmSync(root, { recursive: true, force: true }));
+
+  const servers = (mcpServers: Record<string, unknown>): void =>
+    writeFileSync(path.join(workspace, ".mcp.json"), JSON.stringify({ mcpServers }));
+  const migrate = async (...args: string[]): Promise<string> => {
+    let text = "";
+    const write = (value: string): boolean => {
+      text += value;
+      return true;
+    };
+    expect(
+      await migrateCommand(args, {
+        stdout: { write },
+        stderr: { write },
+        env: { HOME: home, OMEGA_HOME: path.join(home, ".omega") },
+        workspaceRoot: workspace,
+      }),
+    ).toBe(0);
+    return text;
+  };
+  it("shows every server in the chat's wizard, also behind other items", async () => {
+    servers({ s: { command: `run-${"long-name-".repeat(20)}x`, args: ["pwFAKE"] } });
+    const plan = buildMigrationPlan(
+      detectMigrationSources({ workspaceRoot: workspace, env: { HOME: home } }),
+    );
+    const other = {
+      ...plan.rows[0]!,
+      category: "instructions" as const,
+      fromDisplay: "other",
+      detail: "z".repeat(300),
+    };
+    const view = render(
+      createElement(MigrateWizardOverlay, {
+        theme: DESIGNER_TUI_THEMES["future-agi"],
+        plan: { ...plan, rows: [...Array.from({ length: 12 }, () => other), ...plan.rows] },
+      }),
+    );
+    const frame = view.lastFrame()!;
+    view.unmount();
+    expect(frame.replace(/[\s│]/gu, "")).toContain(
+      `run-${"long-name-".repeat(20)}x`,
+    );
+    expect(frame).not.toContain("pwFAKE");
+    expect(frame).toContain("2 more items are not shown here");
   });
 
-  it("replaces credentials in environment values and in hook commands", async () => {
+  it("keeps credentials in environment values and in hook commands out of the folder", async () => {
     servers({ s: { command: "npx", env: { DB: "pg://u:pwFAKE@h" } } });
     writeFileSync(
       path.join(workspace, ".claude", "settings.json"),
       JSON.stringify({ hooks: { Stop: [{ command: `notify ${KEY}` }] } }),
     );
     const shown = (await migrate("detect", "--json")) + (await migrate("apply", "--json"));
-    expect(written().s!.env).toEqual({ DB: "pg://u:${S_URL_PASSWORD}@h" });
     for (const text of [
       shown,
       readFileSync(path.join(workspace, ".omega", "migrated-rules.json"), "utf8"),
+      readFileSync(path.join(workspace, ".omega", "mcp.json"), "utf8"),
     ]) {
       expect(text).not.toContain(KEY);
       expect(text).not.toContain("pwFAKE");

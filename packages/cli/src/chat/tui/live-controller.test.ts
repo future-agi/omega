@@ -51,6 +51,7 @@ import { CHAT_WORKFLOW_STATUS_INSPECTION_PREFIX } from "../workflow-status-inspe
 import { nodeHasStablePermissionModel } from "../forged-tools.js";
 import { saveApprovalRule } from "../approval-rules.js";
 import type { ChatTuiController, TuiApprovalRequest, TuiEventHandlers, TuiMessage, TuiStatus, TuiTool } from "./types.js";
+import { collectStream } from "./streamed-answer.test-helper.js";
 import type { RunningProcess } from "../process-registry.js";
 import type { SocietyTree } from "../../society/contract.js";
 import { applyTuiEvent, initialTuiState, type TuiEvent } from "./state.js";
@@ -4386,9 +4387,10 @@ function collector(): { handlers: TuiEventHandlers; deltas: string[]; messages: 
   const status: Partial<TuiStatus>[] = [];
   const trees: (SocietyTree | undefined)[] = [];
   const tools: TuiTool[] = [];
+  const stream = collectStream(deltas);
   const handlers: TuiEventHandlers = {
-    onMessage: (m) => messages.push(m),
-    onStreamDelta: (t) => deltas.push(t),
+    onMessage: (m) => { messages.push(m); stream.finished(m); },
+    onStreamDelta: stream.onStreamDelta,
     onStreamEnd: () => {},
     onTool: (tool) => tools.push(tool),
     onThinking: () => {},
@@ -13881,10 +13883,13 @@ describe("live TUI controller — /processes lists running shell work (f0000)", 
     await controller.start(c.handlers);
     controller.submit("wait a little");
     let row: RunningProcess | undefined;
+    // Each look runs `ps` and reads /proc while everything else waits. At the usual 50 ms, a machine with thousands of
+    // processes does little else, and the command starts seconds late.
     await vi.waitFor(() => {
-      row = controller.listProcesses!().find((p) => p.kind === "shell" && p.status === "running" && p.label.includes("sleep"));
-      expect(row, JSON.stringify(controller.listProcesses!())).toBeDefined();
-    }, { timeout: 15_000 });
+      const rows = controller.listProcesses!();
+      row = rows.find((p) => p.kind === "shell" && p.status === "running" && p.label.includes("sleep"));
+      expect(row, JSON.stringify(rows)).toBeDefined();
+    }, { timeout: 15_000, interval: 500 });
     if (row!.id.startsWith("tool-")) {
       // The turn owns it: `k` explains the real control instead of signalling a guessed pid.
       const answer = await controller.killProcess!(row!.id);
@@ -18118,6 +18123,31 @@ describe("live controller — MCP.4 hot-reconnect (no restart)", () => {
     controller.dispatchSlash!("/tools");
     await tick();
     expect(c.messages.some((m) => m.text.includes("flaky_echo"))).toBe(true);
+  }, 30000);
+
+  it("a server that wants a sign-in leads there from /mcp reconnect and /mcp list", async () => {
+    const c = collector();
+    const controller = createLiveTuiController({
+      io: {
+        provider: new FixtureProvider("hi"),
+        memory: new InMemoryMemoryStore(),
+        workspace: process.cwd(),
+        env: { ...process.env, OMEGA_HOME: home },
+        mcpClientFactory: () =>
+          ({ async listTools() { throw new Error("MCP HTTP request failed with status 401."); }, async callTool() { return { content: [] }; } }) as McpClient
+      },
+      args: [],
+      workspaceRoot: process.cwd()
+    });
+    await controller.start(c.handlers);
+    expect(controller.addMcpServer!({ name: "docs", url: "https://docs.example/mcp" }).ok).toBe(true);
+    const res = await controller.reconnectMcp!("docs");
+    expect(res.ok).toBe(false);
+    expect(res.note).toContain("needs you to sign in — run: omega mcp login docs, then /mcp reconnect docs");
+    controller.dispatchSlash!("/mcp list");
+    await vi.waitFor(() => {
+      expect(c.messages.some((m) => m.text.includes("needs sign-in: omega mcp login docs"))).toBe(true);
+    }, { timeout: 8_000 });
   }, 30000);
 
   it("/mcp list reports a FAILED reconnect as unavailable, not the startup 'configured' (f0000)", async () => {

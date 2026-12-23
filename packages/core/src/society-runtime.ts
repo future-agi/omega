@@ -1930,7 +1930,7 @@ export interface SocietyRuntimeOptions {
    * (`SocietyRunResult.workDirectory.conflicts`, naming the path and both members): the work directory keeps the
    * bytes it had when the wave started, each member's version is saved (under `conflictsDirectory`, which the host
    * removes once it has read it), and the run is not `completed`. The paths under a conflicted path are held back
-   * too. The next wave, and a wave's next slice, starts from the merged directory, so members of different slices are not compared and cannot conflict. A wave of one subtask, and every wave at width 1, works in
+   * too. A file that goes away while its copy is read is not there, or is merged under the name it was given, and the rest is merged. A path that cannot be brought in is saved the same way (`failed[].savedPath` of the merge record). A copy that holds work which was neither merged nor saved, such as the copy of a member that was still writing when its time ran out, is not removed: `keptCopy` of its merge record names it, and the host removes it once it has read it (in a git repository with `git worktree remove --force <path>`). The next wave, and a wave's next slice, starts from the merged directory, so members of different slices are not compared and cannot conflict. A wave of one subtask, and every wave at width 1, works in
    * the work directory itself, as before, with no copy. Members that are models (`workerProvider`) get no directory.
    *
    * In a git repository each copy is the member's own detached git worktree at the work directory's HEAD, holding
@@ -2882,8 +2882,8 @@ function composeSocietyFinalAnswer(input: {
     for (const part of input.unfinished) notes.push(`- ${part.subtaskId}, owned by ${part.assignee}, ${part.state}: ${part.reason}`);
   }
   const notMerged = input.merges.flatMap((merge) => [
-    ...(merge.failed ?? []).filter((failure) => failure.arrivedLater !== true).map((failure) => `- ${failure.path} from ${merge.memberId} (${merge.subtaskId}): ${failure.reason}`),
-    ...(merge.notMerged !== undefined ? [`- nothing from ${merge.memberId} (${merge.subtaskId}): ${merge.notMerged}`] : []),
+    ...(merge.failed ?? []).filter((failure) => failure.arrivedLater !== true).map((failure) => `- ${failure.path} from ${merge.memberId} (${merge.subtaskId}): ${failure.reason}${failure.savedPath !== undefined ? `; this version is saved at ${failure.savedPath}` : ""}`),
+    ...(merge.notMerged !== undefined ? [`- nothing from ${merge.memberId} (${merge.subtaskId}): ${merge.notMerged}`] : []), ...(merge.keptCopy !== undefined ? [`- the copy ${merge.memberId} (${merge.subtaskId}) worked in is kept at ${merge.keptCopy}`] : []),
   ]);
   if (input.conflicts.length > 0 || notMerged.length > 0) {
     notes.push("Not merged into the work directory:");
@@ -5951,7 +5951,7 @@ export async function runSociety(
 
   /**
    * After an isolating wave, however it ended: bring each dispatched member's copy into the work directory, record
-   * the merges and conflicts on the result and the trace, and remove the copies. A member that did not stop when
+   * the merges and conflicts on the result and the trace, and remove the copies, but one that holds work found nowhere else (`keptCopy`). A member that did not stop when
    * its time ran out may still be writing, so its copy is not merged. Never throws, so the error that ended the wave,
    * if any, is the one the run sees.
    */
@@ -5989,14 +5989,14 @@ export async function runSociety(
       endMerge("failure");
       const reason = `the merge failed, so nothing from this copy was merged: ${error instanceof Error ? error.message : String(error)}`;
       workDirectoryMerges.push(...toMerge.map((copy): SocietyWorkDirectoryMerge => ({
-        waveIndex, subtaskId: copy.subtaskId, memberId: copy.memberId, merged: [], conflicted: [], notMerged: reason,
+        waveIndex, subtaskId: copy.subtaskId, memberId: copy.memberId, merged: [], conflicted: [], notMerged: reason, keptCopy: copy.copy.path,
         // The copy was made and used, so what it cost is still recorded; no merge time, since the merge failed.
         ...(copy.copy.copyBytes !== undefined ? { copyBytes: copy.copy.copyBytes } : {}),
         ...(copy.copy.copyMs !== undefined ? { copyMs: copy.copy.copyMs } : {}),
       })));
     } finally {
       const endCleanup = timing.start("cleanup", { waveIndex });
-      for (const [, copy] of copies) await removeSocietyWorkDirectoryCopy(copy);
+      for (const [, copy] of copies) if (!workDirectoryMerges.some((merge) => merge.keptCopy === copy.path)) await removeSocietyWorkDirectoryCopy(copy);
       endCleanup("success");
     }
     leftOutRecord.merged(workDirectoryMerges, workDirectoryConflicts); for (const merge of workDirectoryMerges.filter((record) => record.waveIndex === waveIndex)) {
@@ -6009,7 +6009,7 @@ export async function runSociety(
         merged: merge.merged.map((change) => change.path),
         conflicted: [...merge.conflicted],
         ...(merge.failed !== undefined ? { failed: merge.failed.map((failure) => failure.path) } : {}),
-        ...(merge.notMerged !== undefined ? { notMerged: merge.notMerged } : {}),
+        ...(merge.notMerged !== undefined ? { notMerged: merge.notMerged } : {}), ...(merge.keptCopy !== undefined ? { keptCopy: merge.keptCopy } : {}),
         ...(merge.commits !== undefined ? { commits: [...merge.commits] } : {}),
         ...(merge.refs !== undefined ? { refs: merge.refs.map((change) => change.ref) } : {}),
       });

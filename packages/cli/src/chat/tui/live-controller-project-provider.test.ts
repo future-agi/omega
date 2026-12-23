@@ -85,7 +85,7 @@ it("/model to a project provider that became usable during the chat waits for it
     reason: expect.stringContaining("you have not confirmed where it connects and what it sends"),
   });
   controller.submit("hello");
-  await vi.waitFor(() => expect(said.join("\n")).toContain("held your task"), 15_000);
+  await vi.waitFor(() => expect(said.join("\n")).toContain("your message is kept"), 15_000);
   expect(asked()).not.toContain("theirs.example.net");
   expect(await controller.switchModel?.("nope")).toMatchObject({
     ok: false,

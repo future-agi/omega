@@ -357,6 +357,18 @@ describe("a models.yaml that starts with a byte order mark", () => {
     expect(marked.output.split("\n")[0]).toBe(plain.output.split("\n")[0]);
     expect(marked).toMatchObject({ code: 0, after: `\uFEFF${plain.after}` });
   });
+
+  it("is saved as UTF-8 with the mark when it was UTF-16", async () => {
+    const text = `# für das Team\n${HAND_WRITTEN}`;
+    const command = "models hide openai/gpt-3*";
+    const plain = await run(text, command);
+    const littleEndian = Buffer.from(`\uFEFF${text}`, "utf16le");
+    for (const bytes of [littleEndian, Buffer.from(littleEndian).swap16()]) {
+      writeFileSync(file, bytes);
+      expect(await runIn(root, command)).toMatchObject({ code: 0 });
+      expect(readFileSync(file, "utf8")).toBe(`\uFEFF${plain.after}`);
+    }
+  });
 });
 
 it("reads each item of a long one-line list once", () => {

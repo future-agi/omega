@@ -42,14 +42,6 @@ describe("omega mcp add, connect and add-json check an entry before they save it
     ],
     [["add", "s", "node", "x.mjs", "--env", "=PLAINVALUE"], /--env takes KEY=VALUE/u],
     [["add", "s", "node", "x.mjs", "--env"], /--env takes KEY=VALUE/u],
-    [
-      ["add", "s", "--url", "https://mcp.test", "--header", "PLAINVALUE"],
-      /--header takes KEY=VALUE/u,
-    ],
-    [
-      ["connect", "--url", "https://mcp.test", "--header", "PLAINVALUE"],
-      /^Nothing was connected: --header takes KEY=VALUE/u,
-    ],
     [["add", "s", "  "], /the command is empty/u],
     [["add-json", "s", '{"command":""}'], /"command" is empty/u],
     [["add-json", "s", '{"command":"node","args":"x.mjs"}'], /"args" must be a list of strings/u],

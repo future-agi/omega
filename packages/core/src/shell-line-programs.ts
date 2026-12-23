@@ -13,10 +13,12 @@
  * are reported as `unresolvable_shell_construct` — and every word that could still be the program is
  * checked against the denylist anyway.
  */
+import { regExpTest } from "./own-fields.js";
 import { arithmeticHasSideEffects } from "./shell-line-expand.js";
 import { checkGitLauncher } from "./shell-line-git.js";
 import type { GitRepositoryTarget } from "./shell-line-git-writes.js";
 import { fieldGlobSegments, matchGlobSegment } from "./shell-line-glob.js";
+import { EMPTY_QUOTES, type ShellWord } from "./shell-line-lexer.js";
 import type { ShellFieldInfo } from "./shell-line-paths.js";
 import { COMMAND_WRAPPERS, GENERIC_LAUNCHERS, isShellProgram, argsReadProgramFromStdin, scanShellInvocation, scanWrapper, shellProgramName, stdinProgramGrammar } from "./shell-line-wrappers.js";
 import { isCodeReadingInterpreterName } from "./sandbox-command-risk.js";
@@ -96,10 +98,30 @@ export interface ShellProgramHost {
   program?(words: readonly (string | undefined)[], wrapped: boolean): void;
 }
 
+const SIGNAL_NAME = /^(?:[A-Z][A-Z0-9]*(?:[+-]\d+)?|\d+)$/i;
+
+/**
+ * Whether a command, as the line writes it, only ignores signals: `trap "" TERM` runs nothing, now or later. The words
+ * are read as written and not by their values, because what is empty here can be a command line for another shell
+ * (`$'…'`, braces) or in a variable that the shell fills in itself. After an empty action only signals follow, so a
+ * variable there (`trap "" $S`) can name another signal but nothing to run.
+ */
+export function onlyIgnoresSignals(words: readonly ShellWord[]): boolean {
+  const written = (word: ShellWord | undefined): string | undefined => {
+    const part = word?.parts.length === 1 ? word.parts[0] : undefined;
+    return part?.kind === "text" && !part.quoted ? part.text : undefined;
+  };
+  const namesSignal = ({ parts: [part, ...rest] }: ShellWord): boolean =>
+    rest.length === 0 && (part?.kind === "param" || (part?.kind === "text" && regExpTest(SIGNAL_NAME, part.text)));
+  const [name, action, ...signals] = words;
+  return written(name) === "trap" && action?.parts.length === 1 && action.parts[0] === EMPTY_QUOTES
+    && signals.length > 0 && signals.every(namesSignal);
+}
+
 /**
  * Check the program(s) a simple command starts. `stdin`: a here-document/here-string feeding it.
  * `fed`: its remaining arguments come from `xargs` input, so a wrapper left without a program
- * (`xargs env`, `xargs nice`) runs whatever the input names.
+ * (`xargs env`, `xargs nice`) runs whatever the input names. `ignoresSignals`: see `onlyIgnoresSignals`.
  */
 export async function checkShellPrograms(
   host: ShellProgramHost,
@@ -107,7 +129,8 @@ export async function checkShellPrograms(
   start: number,
   stdin: string | undefined,
   fed = false,
-  wrapped = false
+  wrapped = false,
+  ignoresSignals = false
 ): Promise<void> {
   const words = fields.map((entry) => entry.literal);
   let i = start;
@@ -142,12 +165,8 @@ export async function checkShellPrograms(
       if (stdin !== undefined) await host.nestedText([stdin], undefined, `${name} runs the commands in a file`);
       return;
     }
-    if (name === "trap" && words.length > operand + 1) {
-      // `trap "" TERM` only ignores the signal: an empty handler runs nothing. Only for `""` as written: the
-      // Bash 3.2 of macOS has no `\u`, so it runs the end of `trap $'\u0000;CMD' EXIT`, which Bash 5 reads as empty.
-      if (fields[operand]?.field.writtenEmpty !== true) await host.nestedText([words[operand]], undefined, "trap runs a command line later");
-      return;
-    }
+    if (name === "trap" && ignoresSignals && i === start) return;
+    if (name === "trap" && words.length > operand + 1) { await host.nestedText([words[operand]], undefined, "trap runs a command line later"); return; }
     if (name === "alias" || name === "enable" || (name === "hash" && words.includes("-p"))) {
       // `alias ls='rm -rf'`, `hash -p /bin/rm ls`: a later, innocent-looking name runs something else.
       host.unresolve("unresolvable_shell_construct", `${name} changes which program a later name runs`);

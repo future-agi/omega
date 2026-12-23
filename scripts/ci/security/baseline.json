@@ -2451,6 +2451,14 @@
     },
     {
       "tool": "gitleaks",
+      "fingerprint": "f6082d65211b1c3aa0ca107736b9d2910c42badde176659508d75b89b6e02c05",
+      "rule": "generic-api-key",
+      "file": "packages/cli/src/chat/session-two-windows.test.ts",
+      "reason": "A made-up value of alternating letters and digits, used to prove that a saved chat masks keys of several forms; never issued.",
+      "reviewed": "2026-12-23 author: read in commit eb71c3fa7ce2; second reviewer: a second reader of this batch, in the same commit"
+    },
+    {
+      "tool": "gitleaks",
       "fingerprint": "28ca0b5d271dd18ecf857fd620de4381183aae33b117f7dd0d6f07398e40de69",
       "rule": "generic-api-key",
       "file": "packages/cli/src/regexp-boundaries.test.ts",

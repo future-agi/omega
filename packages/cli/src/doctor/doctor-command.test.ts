@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { loadChatConfig } from "../chat/config.js";
-import { collectDoctorChecks, runDoctorCommand } from "./doctor-command.js";
+import { chosenShell, collectDoctorChecks, commandOnPath, runDoctorCommand } from "./doctor-command.js";
 import type { DoctorCheckResult } from "./checks.js";
 import { CONFINING_HOST } from "./host-sandbox.test-helper.js";
 // A broken config makes doctor load this; from source the first load alone takes seconds, so it is not in a test's time.
@@ -319,5 +319,54 @@ describe("omega doctor --online verifies API keys and plain doctor never says 'a
     expect(code).toBe(0);
     expect(out).toContain("could not verify (offline)");
     expect(out).not.toContain("✓ all good");
+  });
+});
+
+describe("commandOnPath", () => {
+  const windows = (env: NodeJS.ProcessEnv, ...files: string[]) => (command: string): boolean =>
+    commandOnPath(command, env, "win32", (file) => files.some((known) => known.toLowerCase() === file.toLowerCase()));
+  const Path = "C:\\Program Files\\Git\\cmd;C:\\nodejs\\";
+
+  it("finds Windows programs by their name without the extension", () => {
+    const found = windows({ Path, PATHEXT: ".COM;.EXE;.BAT;.CMD" }, "C:\\Program Files\\Git\\cmd\\git.exe", "C:\\nodejs\\node.exe", "C:\\nodejs\\npx.cmd");
+    expect(["git", "node", "npx", "npx.cmd", "NODE.EXE"].map(found)).toEqual([true, true, true, true, true]);
+    expect(["bash", "node.cmd", "", "  "].map(found)).toEqual([false, false, false, false]);
+  });
+  it("uses the PATHEXT of the environment, and the Windows default without one", () => {
+    expect(windows({ PATH: Path }, "C:\\nodejs\\node.exe")("node")).toBe(true);
+    expect(windows({ PATH: Path, PATHEXT: ".PS1" }, "C:\\nodejs\\node.exe")("node")).toBe(false);
+    expect(windows({ PATH: Path, PATHEXT: ".PS1" }, "C:\\nodejs\\node.ps1")("node")).toBe(true);
+  });
+  it("does not take a file without an extension for a Windows program", () => {
+    expect(windows({ Path }, "C:\\nodejs\\npx")("npx")).toBe(false);
+  });
+  it("finds a full path with and without its extension", () => {
+    const found = windows({ Path: "" }, "D:\\my tools\\server.cmd");
+    expect(["D:\\my tools\\server.cmd", "D:/my tools/server", "D:\\my tools\\server"].map((command) => found(command.replaceAll("/", "\\")))).toEqual([true, true, true]);
+    expect(found("D:\\my tools\\other")).toBe(false);
+  });
+  it("does not take a program in the current folder for an installed one", () => {
+    const anywhere = (command: string, PATH: string): boolean => commandOnPath(command, { PATH }, "win32", (file) => !/^[A-Z]:/.test(file));
+    for (const list of ["", ";", ".", ".;tools;C:\\nodejs"]) expect(anywhere("git", list), list).toBe(false);
+  });
+  it("looks for the exact name on other systems", () => {
+    const found = (command: string): boolean => commandOnPath(command, { PATH: "/usr/bin", PATHEXT: ".EXE" }, "linux", (file) => file === "/usr/bin/git" || file === "/usr/bin/node.EXE");
+    expect([found("git"), found("node"), found("/usr/bin/git")]).toEqual([true, false, true]);
+  });
+});
+
+describe("chosenShell", () => {
+  it("accepts what chat accepts and names what it refuses", () => {
+    const missing = path.join(tmpdir(), "no-such-folder", "bash");
+    expect(chosenShell({ OMEGA_SHELL: " pwsh ", PATH: "" })).toMatchObject({ error: "OMEGA_SHELL is pwsh, which is not bash or zsh", fixHint: expect.stringContaining("OMEGA_SHELL") });
+    expect(chosenShell({ OMEGA_SHELL: missing, PATH: "" })).toMatchObject({ error: `OMEGA_SHELL is ${missing}, which was not found` });
+    const folder = mkdtempSync(path.join(tmpdir(), "omega-doctor-shell-"));
+    try {
+      const executable = path.join(folder, "bash");
+      writeFileSync(executable, "", { mode: 0o755 });
+      expect(chosenShell({ OMEGA_SHELL: executable, PATH: "" })).toEqual({ executable });
+    } finally {
+      rmSync(folder, { recursive: true, force: true });
+    }
   });
 });

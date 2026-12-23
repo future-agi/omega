@@ -30,7 +30,7 @@
  */
 import { loadModelRegistry } from "../connect/model-registry-overlay.js";
 import { PROJECT_PROVIDER_UNCONFIRMED, projectProviderEntries, projectProviderLine, unconfirmedProjectProviders, type ProjectProviderEntry } from "../connect/project-provider-boundary.js";
-import { existsSync, lstatSync, readFileSync, realpathSync } from "node:fs";
+import { existsSync, lstatSync, realpathSync } from "node:fs";
 import path from "node:path";
 import { approvalRulesPath, loadApprovalRules } from "./approval-rules.js";
 import { pickChatConfig, projectChatConfigPath, readJsonFileSafely, type ChatConfig } from "./config.js";
@@ -98,7 +98,7 @@ function inspectProjectHooksForTrustInventory(workspaceRoot: string): { readonly
     if (resolvedHooks !== resolvedRoot && !resolvedHooks.startsWith(`${resolvedRoot}${path.sep}`)) {
       return { items: [".omega/hooks.json (outside workspace)"], note: "workspace .omega/hooks.json resolves outside this folder (refused)" };
     }
-    const raw = JSON.parse(readFileSync(resolvedHooks, "utf8")) as unknown;
+    const raw = readJsonFileSync(resolvedHooks);
     const parsed = parseLifecycleHooksConfig(raw);
     if (!parsed.ok && (parsed.hooksByEvent === undefined || (parsed.totalHooks ?? 0) === 0)) {
       return {
@@ -346,3 +346,6 @@ export function directoryTrustInventoryJson(inventory: DirectoryTrustInventory):
   };
 }
 import { maskForDisplay } from "../display-cut.js";
+
+// Imported last (hoisted) so the lines above keep their numbers.
+import { readJsonFileSync } from "../json-file.js";

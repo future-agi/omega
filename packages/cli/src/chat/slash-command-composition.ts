@@ -596,6 +596,7 @@ export function createChatSlashComposition(
       if (input.chatVendor === undefined && !onBuiltInBedrock()) {
         return { ok: false, reason: "This chat process was not started with a Connect backend." };
       }
+      await dropRefusedEnvKeys(io.env ?? process.env);
       const switched = permittedBackend(input.chatVendor === undefined ? await resolveTypedBedrockModel({ model: target, io, config: input.config, args: input.cfgArgs }) : await resolveConnectBackend({
         vendor: input.chatVendor,
         model: target,
@@ -2989,3 +2990,4 @@ function isCompactionStop(error: unknown, signal: AbortSignal | undefined): bool
 import { isBuiltInBedrockProvider } from "./bedrock-backend.js";
 import { resolveTypedBedrockModel } from "./bedrock-model-switch.js";
 import { saveSwitchedModel } from "./model-switch-save.js";
+import { dropRefusedEnvKeys } from "./unnamed-model.js";

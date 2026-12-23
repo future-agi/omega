@@ -642,7 +642,7 @@ async function runBoundedElasticSocietyChatTurn(input: ElasticChatTurnInput, bou
     joined = societyWorkingNotesFinalAnswer();
     deliverable = false;
   }
-  if (planSubstituted) joined = `${joined}\n\n${SOCIETY_ELASTIC_WHOLE_TASK_NOTE}`; if (deliverable && uncovered !== undefined) { deliverable = false; joined = `${joined}\n\n_Partial result: ${uncovered}._`; } // the finished work, never as a success
+  if (planSubstituted) joined = `${joined}\n\n${SOCIETY_ELASTIC_WHOLE_TASK_NOTE}`; const partsMissing = deliverable && uncovered !== undefined; if (partsMissing) { deliverable = false; joined = `${joined}\n\n_Partial result: ${uncovered}._`; } // the finished work, never as a success
   emit({ kind: "final", text: joined });
   // Lead ruling 213 (b), as on the fixed society: an accepted round that ran the core engine's own whole-task unit
   // (the decomposer returned no units, planSubstituted) is never offered to the brain, so no insight, soft prior or
@@ -685,7 +685,7 @@ async function runBoundedElasticSocietyChatTurn(input: ElasticChatTurnInput, bou
     joined += `\n\n_Partial result: ${bound.signal.reason instanceof Error ? bound.signal.reason.message : "elastic society stopped"}._`;
     emit({ kind: "final", text: joined });
   }
-  return { text: joined, tree, usage: provider.totals(), members: provider.ledger.participants(), deliverable, ...(unfinished.length > 0 ? { unfinished } : {}), ...(stoppedEarly && spendStop !== undefined ? { spendStop } : {}), candidateReconciliation: societyCandidateReconciliation({
+  return { text: joined, tree, usage: provider.totals(), members: provider.ledger.participants(), deliverable, ...(partsMissing && bound.reason() === undefined ? { partsMissing: uncovered! } : {}), ...(unfinished.length > 0 ? { unfinished } : {}), ...(stoppedEarly && spendStop !== undefined ? { spendStop } : {}), candidateReconciliation: societyCandidateReconciliation({
     workers: usableLaneOutputs.map((lane) => ({ unitId: lane.unit.id, output: lane.output })),
     synthesized: joined,
   }), ...(planSubstituted ? { planSubstituted: true as const } : {}), ...(input.splitByParts === true ? { elasticPlan: { members: lastUnits.length, maxMembers, parts: lastUnits.flatMap((u) => partsOfElasticUnit(u).map((part) => cutForDisplay(part, 160))), ...(planNote.why !== undefined ? { why: planNote.why } : {}) } } : {}),

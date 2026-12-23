@@ -60,7 +60,7 @@ export function chatHelpText(): string {
     ...helpOption("--memory-store <p>", "Memory store file (default: <workspace>/.omega/chat-memory.json)."), ...helpOption("--no-memory-blocks", "Send no project memory block to the model."),
     ...helpOption("--incognito", "Do not save this chat's transcript, memory, learning, or trajectory."),
     ...helpOption("--session-store <p>", "Transcript store file (default: <workspace>/.omega/chat-sessions.json)."),
-    ...helpOption("--plugin-dir <dir>", "Load a plugin directory for this session only; re-reads its skill files while chat runs and never changes the plugin registry."),
+    ...helpOption("--plugin-dir <dir>", "Load a plugin folder for this session only; its skill files are re-read."),
     ...helpOption("--mcp <name>", "Select a configured MCP server by name for this chat session."),
     ...helpOption("--no-learning", "Save no conventions from this session (alias: --learning off)."),
     ...helpOption("--no-learned-skills", "Load no stored skill or runbook this session: no index or load_skill tool."),
@@ -143,7 +143,7 @@ export function chatHelpText(): string {
 export const CHAT_HELP_MAX_LINE = 100;
 
 /** The approved help line budget, shared by unit and PTY help checks. It grew from 85 when every accepted flag got its line (121: `--user`). */
-export const CHAT_HELP_MAX_LINES = 172; // 172: the tool and MCP timeout flags and `--incognito` (+8). 164: `--max-output-tokens` says where it counts (+1). 163: `--text-tool-calling` (+1). 162: `--session-messaging` (+1) and `--plugin-dir <dir>` (+2). 159: SSH remote-host setup (+2). 157: `--allow-metered-failover` (+2). 155: `--from` and `--initiator` fit one line each, which pays for the added-provider rule (+2). 155: `--timeout <dur>` and `--initiator <id>` (+3). 152: `--from <ref>` and `--shared` (two lines each) and `--branch <name>` on top of 147. 147: `--retry-window <seconds>` (+3) together with `omega chat send`, `--image` and `--attach` (+5) on main's 139 lines. 145: `omega chat send`, the `--image`/`--attach` usage line and the `--image`, `--attach` options (+4) on top of `--atif-path`, `--effort`, `--context-window` and `--max-output-tokens`. 137: `--worktree <name>` (+1). 124: `--orchestration-scripts, --no-orchestration-scripts` (+1) and `--verify-gate on|off` (+1) on top of 122 (`--user` + `--no-memory-blocks`)
+export const CHAT_HELP_MAX_LINES = 172; // 172: the tool and MCP timeout flags and `--incognito` (+8). 164: `--max-output-tokens` says where it counts (+1). 163: `--text-tool-calling` (+1); `--plugin-dir <dir>` fits one line, which pays for the question about a key in the environment (+1). 162: `--session-messaging` (+1) and `--plugin-dir <dir>` (+2). 159: SSH remote-host setup (+2). 157: `--allow-metered-failover` (+2). 155: `--from` and `--initiator` fit one line each, which pays for the added-provider rule (+2). 155: `--timeout <dur>` and `--initiator <id>` (+3). 152: `--from <ref>` and `--shared` (two lines each) and `--branch <name>` on top of 147. 147: `--retry-window <seconds>` (+3) together with `omega chat send`, `--image` and `--attach` (+5) on main's 139 lines. 145: `omega chat send`, the `--image`/`--attach` usage line and the `--image`, `--attach` options (+4) on top of `--atif-path`, `--effort`, `--context-window` and `--max-output-tokens`. 137: `--worktree <name>` (+1). 124: `--orchestration-scripts, --no-orchestration-scripts` (+1) and `--verify-gate on|off` (+1) on top of 122 (`--user` + `--no-memory-blocks`)
 
 /** Option text starts in this column; a longer flag keeps its text on the same line, two spaces after it. */
 const CHAT_HELP_OPTION_INDENT = " ".repeat(23);
@@ -200,5 +200,6 @@ export const CHAT_MODEL_CHOICE_HELP: readonly string[] = [
   "OMEGA_CHAT_LIVE selects the gateway, which needs OMEGA_MODEL_BASE_URL; then a provider you signed in to or whose key you",
   "saved, with several the one used last. Otherwise the offline echo model answers; each reply says so and names the",
   "provider you added, if any. A message given as an argument, and --json, are refused with the same names instead.",
-  "An API key in the environment never picks a backend: OPENAI_API_KEY alone leaves the chat on echo until --backend openai."
+  "An API key in the environment never picks a backend by itself: with only OPENAI_API_KEY set, the chat asks once at a",
+  `terminal and remembers a yes; a script stays on echo until --backend openai. ${localServerNote()}.`
 ];

@@ -44,23 +44,27 @@ describe("the stored lesson of a failed turn", () => {
     ["plain", 100],
     ["plain", 195],
     ["plain", 250],
-  ] as const)("holds no part of a %s key that starts at character %i", async (kind, at) => {
-    const key = KEYS[kind];
-    const provider = refusing(
-      `${"the provider said no; ".repeat(12).slice(0, at - 1)} ${key} is not valid`,
-    );
-    await chatCommand(["--model", provider.id, "--no-tui", "--json", "hello"], {
-      provider,
-      stdout: { write: () => true },
-      workspace: root,
-      memory: new InMemoryMemoryStore(),
-      sessionStore: new InMemoryDurableRunStore(),
-    }).catch(() => undefined);
-    const rows = readFileSync(path.join(root, ".omega", "trajectories.jsonl"), "utf8")
-      .trim()
-      .split("\n");
-    const lessons = rows.flatMap((row) => (JSON.parse(row) as { lessons: string[] }).lessons);
-    expect(lessons.join("\n")).toContain("the provider said no;");
-    expect(lessons.join("\n")).not.toContain(key.slice(0, 3));
-  }, 60_000);
+  ] as const)(
+    "holds no part of a %s key that starts at character %i",
+    async (kind, at) => {
+      const key = KEYS[kind];
+      const provider = refusing(
+        `${"the provider said no; ".repeat(12).slice(0, at - 1)} ${key} is not valid`,
+      );
+      await chatCommand(["--model", provider.id, "--no-tui", "--json", "hello"], {
+        provider,
+        stdout: { write: () => true },
+        workspace: root,
+        memory: new InMemoryMemoryStore(),
+        sessionStore: new InMemoryDurableRunStore(),
+      }).catch(() => undefined);
+      const rows = readFileSync(path.join(root, ".omega", "trajectories.jsonl"), "utf8")
+        .trim()
+        .split("\n");
+      const lessons = rows.flatMap((row) => (JSON.parse(row) as { lessons: string[] }).lessons);
+      expect(lessons.join("\n")).toContain("the provider said no;");
+      expect(lessons.join("\n")).not.toContain(key.slice(0, 3));
+    },
+    60_000,
+  );
 });

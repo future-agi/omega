@@ -647,7 +647,7 @@ To keep a trace file instead, set `OMEGA_TRACE_FILE=<path>`, or pass a `FileTrac
 
 <details><summary>Source</summary>
 
-`omega run` tees the default transports (`packages/cli/src/cli-main.ts:1643-1652`); `--trace-out` writes the command's events when it finishes, as in `omega workflow run` (`packages/cli/src/cli-main.ts:2244-2248`). [Cookbook 57](../../../examples/cookbook/57-otlp-trace-export/README.md)'s test runs this command against a local collector.
+`omega run` tees the default transports (`packages/cli/src/cli-main.ts:1636-1645`); `--trace-out` writes the command's events when it finishes, as in `omega workflow run` (`packages/cli/src/cli-main.ts:2235-2239`). [Cookbook 57](../../../examples/cookbook/57-otlp-trace-export/README.md)'s test runs this command against a local collector.
 
 </details>
 

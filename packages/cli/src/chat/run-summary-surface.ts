@@ -80,7 +80,7 @@ export function createRunSummarySlashCommand<Ctx>(
 ): ChatSlashCommand<Ctx> {
   return {
     name: "/run-summary",
-    summary: "review this run's edits, commits, lanes, and extra files",
+    summary: "review this run's edits, commits, background tasks, and extra files",
     acceptsArgs: true,
     source: "builtin",
     match: (line) => slashToken(line) === "/run-summary",

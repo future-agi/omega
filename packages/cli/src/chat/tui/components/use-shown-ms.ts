@@ -136,7 +136,9 @@ export function usePromptClock(
     paintPending();
     at.drawn = key;
     clock.restart();
-    return afterWaitingKeys(() => { at.undrawn = false; });
+    return afterWaitingKeys(() => {
+      at.undrawn = false;
+    });
   }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => () => at.clock.stop(), [at]);
   // Something else may draw over what the person is deciding on: write all of it again every second.

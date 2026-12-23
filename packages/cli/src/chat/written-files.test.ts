@@ -109,6 +109,62 @@ describe("the files a turn reports as written", () => {
     expect(text).toContain("Applied changes recorded in 1 file(s).");
   }, 60_000);
 
+  it("leave out a write of the same content, and have a file that was refused first and written later", async () => {
+    const calls = [
+      [
+        { id: "c1", name: "file_write", arguments: { path: "edit.txt", content: LONG } },
+        { id: "c2", name: "file_write", arguments: { path: "short.txt", content: "x\n" } },
+        { id: "c3", name: "file_write", arguments: { path: "new.txt", content: "x\u0000\n" } },
+      ],
+      [
+        {
+          id: "c4",
+          name: "file_write",
+          arguments: { path: "short.txt", content: "x\n", overwrite: true },
+        },
+      ],
+    ];
+    const record = async (rounds: number) => {
+      const out: string[] = [];
+      await chatCommand(
+        ["--model", "fixture", "--no-learning", "--dangerously-allow-all-tools", "--json"],
+        {
+          stdin: (async function* () {
+            yield "change the files";
+          })(),
+          provider: {
+            id: "fixture",
+            supports: ["text"],
+            generate: async ({ messages }) => {
+              const round = messages.filter(({ role }) => role === "assistant").length;
+              return round < rounds
+                ? { content: "", toolCalls: calls[round] ?? [] }
+                : { content: "I wrote `new.txt`." };
+            },
+          },
+          stdout: { write: (value: string) => out.push(value) > 0 },
+          workspace: root,
+          memory: new InMemoryMemoryStore(),
+          sessionStore: new InMemoryDurableRunStore(),
+        },
+      );
+      const line = out
+        .join("")
+        .split("\n")
+        .find((text) => text.startsWith("{"));
+      const { completionFileCheck } = JSON.parse(line!) as {
+        completionFileCheck: Record<"written" | "missing" | "unchecked", string[]>;
+      };
+      // A slow machine may have no time left to look for a file that the answer names.
+      const { written, missing, unchecked } = completionFileCheck;
+      expect([...missing, ...unchecked]).toEqual([path.join(root, "new.txt")]);
+      return written;
+    };
+    expect(await record(1)).toEqual([]);
+    await untouched();
+    expect(await record(2)).toEqual([path.join(root, "short.txt")]);
+  }, 60_000);
+
   it.each([undefined, "good.txt"])(
     "are the same in a --json record (%s)",
     async (ok) => {
@@ -273,6 +329,9 @@ describe("the files a turn reports as written", () => {
       ),
     ).toBe(false);
     expect(changedNothing(result("edit_file", { ...patch, committed: [], rolledBack: true }))).toBe(
+      true,
+    );
+    expect(changedNothing(result("file_write", { path: "a", bytes: 1, unchanged: true }))).toBe(
       true,
     );
   });

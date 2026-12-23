@@ -62,7 +62,8 @@ describe("/mode typed in the composer", () => {
       resolveApproval() {},
       stop() {},
       permissionMode: () => "default" as const,
-      permissionModeRefusal: (mode: string) => (mode === "auto-edit" ? "no auto-edit on this computer." : undefined),
+      permissionModeRefusal: (mode: string) =>
+        mode === "auto-edit" ? "no auto-edit on this computer." : undefined,
       setPermissionMode,
     } as unknown as ChatTuiController;
     const { lastFrame, stdin } = render(
@@ -72,7 +73,9 @@ describe("/mode typed in the composer", () => {
     stdin.write("/mode auto-edit");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("auto-edit"));
     stdin.write("\r");
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Not applied: no auto-edit on this computer."));
+    await vi.waitFor(() =>
+      expect(lastFrame() ?? "").toContain("Not applied: no auto-edit on this computer."),
+    );
     expect(lastFrame() ?? "").not.toContain("permission mode →");
     expect(setPermissionMode).not.toHaveBeenCalled();
   });

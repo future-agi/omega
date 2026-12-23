@@ -82,8 +82,13 @@ describe("a chat and the turns of an earlier release", () => {
     await chat.put(turn(9));
     const kept = await heads(new FileMemoryStore(file));
     // The turns of the earlier release stay whole; a new long message is kept as a note with its start and its end.
-    expect(kept.slice(0, -1)).toEqual([FACT, ...Array.from({ length: 8 }, (_, n) => `question ${n + 1}`)]);
-    expect(kept.at(-1)).toMatch(/^\[long message, 100011 characters; only its start and end are kept here\]\nquestion 9 word/u);
+    expect(kept.slice(0, -1)).toEqual([
+      FACT,
+      ...Array.from({ length: 8 }, (_, n) => `question ${n + 1}`),
+    ]);
+    expect(kept.at(-1)).toMatch(
+      /^\[long message, 100011 characters; only its start and end are kept here\]\nquestion 9 word/u,
+    );
     expect(kept.at(-1)!.length).toBeLessThanOrEqual(2_000);
   }, 60_000);
 

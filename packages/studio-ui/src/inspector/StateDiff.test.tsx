@@ -7,26 +7,21 @@ import { StateDiff } from "./StateDiff.js";
 vi.mock("react", async (original) => (await import("../presets/actions.test-helpers.js")).hookReact(await original<typeof import("react")>()));
 let host: ActionHost | undefined;
 afterEach(() => { host?.unmount(); host = undefined; });
-const opened = (props: ComponentProps<typeof StateDiff>): string => {
-  host = new ActionHost(() => <StateDiff {...props} />);
-  click(host, "state-diff-disclosure");
-  return renderToStaticMarkup(host.tree);
-};
+const opened = (props: Omit<ComponentProps<typeof StateDiff>, "shown">): string => renderToStaticMarkup(<StateDiff {...props} shown />);
 
 describe("What changed", () => {
-  it("keeps all per-key controls unmounted behind one collapsed disclosure at rest", () => {
+  it("shows nothing until it is opened from the step's menu, then every key that changed", () => {
     const items = Array.from({ length: 12 }, (_, index) => index);
-    host = new ActionHost(() => <StateDiff before={{ nodes: [], steps: items }} after={{ nodes: items, steps: [...items, 12] }} />);
-    const html = renderToStaticMarkup(host.tree);
-    expect(html).toContain("What changed in this step");
-    expect(html.match(/<button\b/g)).toHaveLength(1);
-    expect(html).toContain('aria-expanded="false"');
-    expect(controls(host.tree, "state-diff-row")).toHaveLength(0);
-    expect(controls(host.tree, "state-diff-toggle")).toHaveLength(0);
-    click(host, "state-diff-disclosure");
+    let shown = false;
+    host = new ActionHost(() => <StateDiff before={{ nodes: [], steps: items }} after={{ nodes: items, steps: [...items, 12] }} shown={shown} />);
+    expect(renderToStaticMarkup(<>{host.tree}</>)).toBe("");
+    shown = true;
+    host.render();
+    expect(renderToStaticMarkup(host.tree)).toContain("What changed in this step");
     expect(controls(host.tree, "state-diff-row")).toHaveLength(2);
     expect(controls(host.tree, "state-diff-toggle")).toHaveLength(3);
-    click(host, "state-diff-disclosure");
+    shown = false;
+    host.render();
     expect(controls(host.tree, "state-diff-value")).toHaveLength(0);
     expect(controls(host.tree, "state-diff-toggle")).toHaveLength(0);
   });
@@ -49,14 +44,14 @@ describe("What changed", () => {
   });
 
   it("uses a quiet no-change sentence instead of an empty section for equal states", () => {
-    const html = renderToStaticMarkup(<StateDiff before={{ a: [1] }} after={{ a: [1] }} />);
+    const html = renderToStaticMarkup(<StateDiff before={{ a: [1] }} after={{ a: [1] }} shown={false} />);
     expect(html).toContain("No state change in this step.");
     expect(html).not.toContain("What changed");
     expect(html).not.toContain("<section");
   });
 
   it("says the first checkpoint has no comparison instead of claiming every key was added", () => {
-    const html = renderToStaticMarkup(<StateDiff before={undefined} after={{ answer: 42 }} />);
+    const html = renderToStaticMarkup(<StateDiff before={undefined} after={{ answer: 42 }} shown={false} />);
     expect(html).toContain("No previous saved point to compare.");
     expect(html).not.toContain("Added");
     expect(html).not.toContain("What changed");
@@ -65,8 +60,7 @@ describe("What changed", () => {
 
   it("collapses each JSON value after ten lines and Show all reveals and re-collapses it", () => {
     const items = Array.from({ length: 12 }, (_, index) => index);
-    host = new ActionHost(() => <StateDiff before={{ items: [] }} after={{ items }} />);
-    click(host, "state-diff-disclosure");
+    host = new ActionHost(() => <StateDiff before={{ items: [] }} after={{ items }} shown />);
     const text = JSON.stringify(items, null, 2);
     const shown = () => controls(host!.tree, "state-diff-value")[1]!.props.children;
     expect(shown()).toBe(text.split("\n").slice(0, 10).join("\n"));
@@ -85,16 +79,14 @@ describe("What changed", () => {
     expect(html).toContain("  7\n]");
   });
 
-  it("resets the disclosure and expanded values when the displayed checkpoint changes", () => {
+  it("resets the expanded values when the displayed checkpoint changes", () => {
     let checkpoint = "first";
-    host = new ActionHost(() => <StateDiff key={checkpoint} before={{ items: [] }} after={{ items: Array.from({ length: 12 }, (_, index) => index) }} />);
-    click(host, "state-diff-disclosure");
+    host = new ActionHost(() => <StateDiff key={checkpoint} before={{ items: [] }} after={{ items: Array.from({ length: 12 }, (_, index) => index) }} shown />);
     click(host, "state-diff-toggle");
+    expect(controls(host.tree, "state-diff-toggle")[0]!.props.children).toBe("Show less");
     checkpoint = "second";
     host.render();
-    expect(controls(host.tree, "state-diff-toggle")).toHaveLength(0);
     expect(renderToStaticMarkup(host.tree)).toContain('aria-expanded="false"');
-    click(host, "state-diff-disclosure");
     expect(controls(host.tree, "state-diff-toggle")[0]!.props.children).toBe("Show all");
   });
 

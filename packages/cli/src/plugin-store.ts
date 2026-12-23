@@ -10,7 +10,7 @@
 import { createHash } from "node:crypto";
 import { randomBytes } from "node:crypto";
 import {
-  closeSync, existsSync, fstatSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, readlinkSync, readSync, renameSync, rmSync, statSync, writeFileSync
+  closeSync, existsSync, fstatSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, readlinkSync, readSync, rmSync, statSync, writeFileSync
 } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -380,7 +380,7 @@ function readPluginManifest(root: string, beforeSandbox: boolean): OmegaPluginMa
   const manifestPath = path.join(root, OMEGA_PLUGIN_MANIFEST_FILE);
   if (existsSync(manifestPath)) {
     try {
-      const value: unknown = JSON.parse(readFileSync(manifestPath, "utf8"));
+      const value: unknown = readJsonFileSync(manifestPath);
       return parseOmegaPluginManifest(beforeSandbox ? asReadBeforeSandbox(value) : value);
     } catch (err) {
       const reason = err instanceof Error ? err.message : String(err);
@@ -579,7 +579,7 @@ export function writePluginRegistry(registry: OmegaPluginRegistry, env: NodeJS.P
   const temporary = `${file}.${process.pid}.${randomBytes(6).toString("hex")}.tmp`;
   try {
     writeFileSync(temporary, `${JSON.stringify(registry, null, 2)}\n`, { mode: 0o600 });
-    renameSync(temporary, file);
+    replaceFileSync(temporary, file);
   } catch (error) {
     rmSync(temporary, { force: true });
     throw error;
@@ -675,3 +675,6 @@ function asReadBeforeSandbox(value: unknown): unknown {
   };
 }
 import { printableLine } from "./chat/terminal-text-sanitizer.js";
+// Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { replaceFileSync } from "./replace-file.js";
+import { readJsonFileSync } from "./json-file.js";

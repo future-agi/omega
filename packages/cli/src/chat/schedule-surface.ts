@@ -10,17 +10,15 @@
 
 import { randomBytes } from "node:crypto";
 import { slashToken, type ChatSlashCommand } from "../chat-slash-registry.js";
-import { parseScheduleCommand, scheduledTaskNotRunText, type ScheduledTask } from "./scheduler.js";
+import { asksAgain, parseScheduleCommand, scheduledTaskNotRunText, type ScheduledTask } from "./scheduler.js";
 import { resolveSavedWorkflowTarget } from "./saved-workflows.js";
 import { workspaceScheduledTaskStore } from "./scheduler-store.js";
 import { ownField } from "../own-fields.js";
-import type { ChatCommandIo } from "./types.js";
+import { sanitizeExternalTerminalText } from "./terminal-text-sanitizer.js"; import type { ChatCommandIo } from "./types.js";
 import { writeOut } from "./utils.js";
 
 const SCHEDULE_PROTOCOL = "omega-chat-schedule-availability/v0";
 const LINE_MODE_SCHEDULE_SCOPE = "monitor triggers (when-file / when / when-url) need the interactive terminal; line mode supports in / at / every / on-event.";
-
-const NOT_SAVED = ".omega/scheduled-tasks.json could not be written.";
 
 /** What `/schedule` accepts in the interactive terminal — quoted, not re-implemented. */
 const SCHEDULE_USAGE = "/schedule in 5m <prompt> · every 1h <prompt> · at <iso> <prompt> · workflow /name [input] · list · cancel <id>";
@@ -72,6 +70,10 @@ export function runLineModeSchedule(
   const store = workspaceScheduledTaskStore(workspaceRoot, env, userId);
   const argv = line.trim().split(/\s+/).slice(1).filter((a) => a !== "--json");
   const reply = (payload: Record<string, unknown>, text: string): string => (json ? `${JSON.stringify({ schedule: payload })}\n` : `${text}\n`);
+  const change = (failure: string, apply: (tasks: readonly ScheduledTask[]) => readonly ScheduledTask[], done: string): string => {
+    if (store.update(apply) !== undefined) return done;
+    return reply({ error: `${failure}: ${store.problem}` }, `${failure}: ${store.problem}.`);
+  };
   const cmd = parseScheduleCommand(argv, now);
   if (cmd.kind === "error") return reply({ error: cmd.message }, cmd.message);
   if (cmd.kind === "list") {
@@ -82,9 +84,7 @@ export function runLineModeSchedule(
   }
   if (cmd.kind === "cancel") {
     if (!store.load().some((t) => t.id === cmd.id)) return reply({ error: `no task ${cmd.id}` }, `no task ${cmd.id}. /schedule list shows ids.`);
-    const saved = store.update((tasks) => tasks.map((t) => (t.id === cmd.id ? { ...t, status: "cancelled" as const } : t)));
-    if (saved === undefined) return reply({ error: NOT_SAVED }, `not cancelled: ${NOT_SAVED}`);
-    return reply({ cancelled: cmd.id }, `cancelled ${cmd.id}`);
+    return change("not cancelled", (tasks) => tasks.map((t) => (t.id === cmd.id ? { ...t, status: "cancelled" as const } : t)), reply({ cancelled: cmd.id }, `cancelled ${cmd.id}`));
   }
   if (cmd.kind === "fireEvent") {
     return reply({ error: "fire-event is interactive-only" }, "fire-event works in the interactive terminal; in line mode chain tasks with `on-event task:<id> <prompt>`.");
@@ -105,8 +105,23 @@ export function runLineModeSchedule(
   if (!lineModeSupports(task)) {
     return reply({ error: "monitor triggers need the interactive terminal" }, LINE_MODE_SCHEDULE_SCOPE);
   }
-  if (store.update((tasks) => [...tasks, task]) === undefined) return reply({ error: NOT_SAVED }, `not scheduled: ${NOT_SAVED}`);
-  return reply({ scheduled: task }, `scheduled ${describeTask(task)}`);
+  return change("not scheduled", (tasks) => [...tasks, task], reply({ scheduled: task }, `scheduled ${describeTask(task)}`));
+}
+
+/** Said once while due tasks are not started because the schedule cannot be saved. */
+export function scheduleNotSavedNotice(reason: string): string {
+  return `⏰ scheduled tasks not started: ${reason}. They start on their own once it can be saved.`;
+}
+
+/** Said when a new task could not be saved in the full-screen chat. */
+export function scheduleKeptInWindowNotice(task: ScheduledTask, reason: string): string {
+  return `⏰ scheduled task ${task.id} lives only until this window closes, unless it can be saved before then: ${reason}.`;
+}
+
+/** Said once by the next window of a person: this task's window was killed while the task ran or waited for its turn. */
+export function scheduleCutOffNotice(task: ScheduledTask, queued = false): string {
+  if (asksAgain(task)) return `⏰ scheduled task ${sanitizeExternalTerminalText(task.id)} did not run: its window closed ${task.status === "waiting" ? "before its turn. It still waits for the task before it" : "while it waited for your answer. It asks again now"}. Its prompt: ${sanitizeExternalTerminalText(task.prompt)}`;
+  return `⏰ scheduled task ${sanitizeExternalTerminalText(task.id)} was cut off: its window closed before the run ended. ${task.status === "recurring" ? "Its next run stays as planned" : queued ? "Its prompt waits in the queue: /queue shows it" : "It is not run again; schedule it anew if you still need it"}. Its prompt: ${sanitizeExternalTerminalText(task.prompt)}`;
 }
 
 export function createScheduleSlashCommand<Ctx>(

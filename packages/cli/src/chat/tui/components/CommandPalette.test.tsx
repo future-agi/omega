@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import { render } from "ink-testing-library";
 import { CommandPalette } from "./CommandPalette.js";
 import { defaultTuiTheme } from "../theme.js";
@@ -28,6 +28,11 @@ const COMMAND_CENTER_CMDS: TuiSlashCommandInfo[] = [
   { name: "/task-tree", summary: "task progress", category: "team", categoryLabel: "Agents and Background" },
   { name: "/permissions", summary: "permission settings", category: "operator", categoryLabel: "Operator Controls" },
 ];
+
+// The full command list loads its modules on first use. That is setup, not part of what a test here measures.
+beforeAll(async () => {
+  await allSlashCommandEntries();
+}, 60_000);
 
 describe("CommandPalette", () => {
   it("renders the prompt + command list with a compact detail card", () => {

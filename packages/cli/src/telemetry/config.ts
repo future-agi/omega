@@ -11,7 +11,7 @@
  * Workspace config and managed settings can only disable telemetry, never enable it.
  */
 import { randomUUID } from "node:crypto";
-import { chmodSync, lstatSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, lstatSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { loadManagedSettings, systemManagedSettingsPath } from "../chat/managed-settings.js";
@@ -186,7 +186,7 @@ export function writeTelemetryState(
     } catch {
       // ignore on platforms without POSIX chmod
     }
-    renameSync(tmpPath, filePath);
+    replaceFileSync(tmpPath, filePath);
   } catch {
     // Telemetry state persistence must never fail CLI execution.
   } finally {
@@ -380,3 +380,5 @@ function isUsableHost(host: string): boolean {
     return false;
   }
 }
+// Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { replaceFileSync } from "../replace-file.js";

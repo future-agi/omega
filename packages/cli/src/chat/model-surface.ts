@@ -21,6 +21,7 @@ import type { ChatCommandIo } from "./types.js";
 import { checkLoadedModelPolicy, loadManagedSettings } from "./managed-settings.js";
 import { canonicalizeModelAlias } from "../connect/model-aliases.js";
 import { vendorForBackend } from "../connect/vendor-metadata.js";
+import { modelIdTypedForBackend } from "../providers/typed-model-id.js";
 import { truncateText, writeOut } from "./utils.js";
 import {
   buildWorkflowCockpitSummary,
@@ -216,7 +217,7 @@ export function createModelSlashCommands<Ctx>(
         }
         const managed = loadManagedSettings(input.io.env ?? process.env);
         const canonicalTarget = canonicalManagedModelTarget(parsed.target, input.getBackend());
-        const managedModelCheck = checkLoadedModelPolicy(managed, canonicalTarget.model, canonicalTarget.provider);
+        const managedModelCheck = checkLoadedModelPolicy(managed, canonicalTarget.model, canonicalTarget.provider, undefined, parsed.target);
         if (!managedModelCheck.allowed) {
           writeOut(input.io, formatModelReceipt(buildModelReceipt(input, "failed", {
             requestedModel: parsed.target,
@@ -224,7 +225,7 @@ export function createModelSlashCommands<Ctx>(
           }), input.json || parsed.json, "model"));
           return;
         }
-        const switched = await input.switchModel(parsed.target);
+        const switched = await input.switchModel(modelIdTypedForBackend(input.getBackend(), parsed.target) ?? parsed.target);
         if (switched.ok) {
           input.autoModel?.set(false);
           // `/model fable` switches to claude-fable-5-1: the name typed stays beside that id, as at launch.
@@ -522,6 +523,8 @@ function modelWorkflowCockpit(input: ModelSlashCommandInput): ChatWorkflowCockpi
 function canonicalManagedModelTarget(target: string, backend: string): { readonly model: string; readonly provider?: string } {
   const vendor = vendorForBackend(backend);
   if (vendor === undefined) return backend === "echo" ? { model: target } : { model: target, provider: backend };
+  const named = modelIdTypedForBackend(vendor, target); // the id line mode sends for it
+  if (named !== undefined) return { model: named, provider: vendor };
   const separator = target.search(/[/:]/u);
   if (separator > 0 && separator < target.length - 1) {
     const prefix = target.slice(0, separator);

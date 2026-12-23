@@ -184,9 +184,9 @@ function callTokens(provider: ModelProvider, request: ModelRequest, response: Mo
   return { total: input + output, usage: { inputTokens: input, outputTokens: output } };
 }
 
-/** The service tier the answer names, else the one the request asked for: what the call is billed at. */
-function callTerms(provider: ModelProvider, request: ModelRequest, response: ModelResponse): ModelCallTerms {
-  const serviceTier = modelResponseServiceTier(response) ?? modelRequestServiceTier(provider, request);
+/** The service tier the answer names, else (and before there is one) the one the request asks for: what the call is billed at. */
+function callTerms(provider: ModelProvider, request: ModelRequest, response?: ModelResponse): ModelCallTerms {
+  const serviceTier = (response === undefined ? undefined : modelResponseServiceTier(response)) ?? modelRequestServiceTier(provider, request);
   return serviceTier === undefined ? {} : { serviceTier };
 }
 
@@ -217,7 +217,7 @@ export function createSocietyRunBudget(limits: SocietyRunBudgetLimits, modelId: 
       inputTokens: expectedInputTokens(request),
       outputTokens: output.expected(request.maxOutputTokens)
     };
-    const usd = costLimit === undefined || free ? 0 : listUsd(provider, usage);
+    const usd = costLimit === undefined || free ? 0 : listUsd(provider, usage, callTerms(provider, request));
     return queue.start({
       holds: [
         ...(tokenLimit === undefined ? [] : [{ of: tokenLimit, amount: tokenScale.scaled(usage.inputTokens + usage.outputTokens) }]),
@@ -248,7 +248,7 @@ export function createSocietyRunBudget(limits: SocietyRunBudgetLimits, modelId: 
     const usd = response.usage?.costUsd ?? (provider.billing === "free" ? 0 : listUsd(provider, call.usage, terms));
     const expected = { inputTokens: expectedInputTokens(request), outputTokens: call.usage.outputTokens ?? 0 };
     if (call.total > 0) tokenScale.finished(expected.inputTokens + expected.outputTokens, call.total);
-    if (costLimit !== undefined && usd > 0) costScale.finished(listUsd(provider, expected), usd);
+    if (costLimit !== undefined && usd > 0) costScale.finished(listUsd(provider, expected, callTerms(provider, request)), usd);
     spend(call.total, usd);
   };
 

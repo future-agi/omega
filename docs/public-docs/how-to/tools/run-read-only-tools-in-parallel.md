@@ -155,7 +155,7 @@ All three fetches start before the first one ends. The save starts only after th
 
 <details><summary>Source</summary>
 
-An agent's `toolConcurrency` takes precedence over the runtime's (`packages/core/src/runtime.ts:9220-9226`); `agent()` copies its `toolConcurrency` option onto the spec (`packages/core/src/framework.ts`). `omega run` builds its runtime with `toolConcurrency: 4` (`packages/cli/src/cli-main.ts:1725`), and so does the `src/index.ts` that `omega init` writes (`packages/cli/src/init-command.ts:600`). The batch fields and their rules (`packages/core/src/tool-batch-trace.ts:1-18`); a call of a batch runs in its lane (`packages/core/src/tool-batch-trace.ts:64-82`), and the fields are added to its events there (`packages/core/src/tool-batch-trace.ts:88-97`).
+An agent's `toolConcurrency` takes precedence over the runtime's (`packages/core/src/runtime.ts:9165-9171`); `agent()` copies its `toolConcurrency` option onto the spec (`packages/core/src/framework.ts`). `omega run` builds its runtime with `toolConcurrency: 4` (`packages/cli/src/cli-main.ts:1718`), and so does the `src/index.ts` that `omega init` writes (`packages/cli/src/init-command.ts:600`). The batch fields and their rules (`packages/core/src/tool-batch-trace.ts:1-18`); a call of a batch runs in its lane (`packages/core/src/tool-batch-trace.ts:64-82`), and the fields are added to its events there (`packages/core/src/tool-batch-trace.ts:88-97`).
 
 </details>
 
@@ -169,7 +169,7 @@ An agent's `toolConcurrency` takes precedence over the runtime's (`packages/core
 
 <details><summary>Source</summary>
 
-The scheduler reads `approvalRequired` last, only for a call that could otherwise run beside others, and keeps the answer (`packages/core/src/runtime.ts:9216`, `packages/core/src/runtime.ts:14395-14411`). The approval check of that call takes a reason from that answer instead of reading the callback again, unless the call's arguments changed since; after no reason it reads the callback again (`packages/core/src/runtime.ts:10992`, `packages/core/src/runtime.ts:14418-14429`).
+The scheduler reads `approvalRequired` last, only for a call that could otherwise run beside others, and keeps the answer (`packages/core/src/runtime.ts:9161`, `packages/core/src/runtime.ts:14352-14368`). The approval check of that call takes a reason from that answer instead of reading the callback again, unless the call's arguments changed since; after no reason it reads the callback again (`packages/core/src/runtime.ts:10937`, `packages/core/src/runtime.ts:14375-14386`).
 
 </details>
 

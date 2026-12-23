@@ -494,14 +494,24 @@ export function reportUnreadableInput(io: ChatCommandIo, json: boolean, failure:
 }
 
 /**
- * True when a person types the chat's input at a terminal, false for a pipe, a script or a prompt argument. An injected
- * `stdin` that does not say what it is counts as typed only under a terminal the caller declares.
+ * True when a person types the chat's input at a terminal and sees its output there, false for a pipe, a script, a prompt
+ * argument or a captured stdout: what 1.x did there must not change. An injected `stdin` that does not say what it is
+ * counts as typed only under a terminal the caller declares.
  */
 export function isTypedAtTerminal(
-  io: Pick<ChatCommandIo, "isTty" | "oneShot" | "stdin" | "stdinIsTty">,
+  io: Pick<ChatCommandIo, "isTty" | "oneShot" | "stdin" | "stdinIsTty" | "stdout">,
 ): boolean {
-  if (io.oneShot === true) return false;
+  if (io.oneShot === true || !isInteractiveChatIo(io as ChatCommandIo)) return false;
   return (
     io.stdinIsTty ?? (io.stdin !== undefined ? io.isTty === true : process.stdin.isTTY === true)
   );
+}
+
+/**
+ * A line about the turn that is not part of the answer. A person's line chat shows it on screen; for `-p` and every other
+ * script it goes to stderr, because what 1.x prints on stdout for the same answer must not change.
+ */
+export function writeBesideAnswer(io: ChatCommandIo, text: string): void {
+  if (io.oneShot !== true && isInteractiveChatIo(io)) writeOut(io, text);
+  else (io.stderr ?? process.stderr).write(text);
 }

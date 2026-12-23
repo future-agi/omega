@@ -90,13 +90,14 @@ export const FAST_VENDORS: ReadonlyArray<readonly [string, ...string[]]> = [
   ["deepinfra", "DEEPINFRA_API_KEY"],
   ["sambanova", "SAMBANOVA_API_KEY"],
   ["aimlapi", "AIMLAPI_API_KEY"],
-  ["clova", "CLOVASTUDIO_API_KEY"],
+  ["clova", "CLOVASTUDIO_API_KEY", "CLOVA_API_KEY"],
   ["featherless", "FEATHERLESS_API_KEY"],
   ["telnyx", "TELNYX_API_KEY"],
   ["apertis", "APERTIS_API_KEY"],
   ["doubleword", "DOUBLEWORD_API_KEY"],
   ["github-copilot", "GITHUB_TOKEN"],
   ["opencode", "OPENCODE_API_KEY"],
+  // Later than the rows above: a script may read the rows by their place, so a new vendor goes to the end.
   ["poe", "POE_API_KEY"],
   ["snowflake-cortex", "SNOWFLAKE_CORTEX_PAT"],
   ["azure", "AZURE_OPENAI_API_KEY"],
@@ -314,7 +315,7 @@ function readJsonFileChecked(
         };
       }
     }
-    const parsed: unknown = JSON.parse(readFileSync(fd, "utf8"));
+    const parsed: unknown = options.requirePrivatePerms === true ? JSON.parse(readFileSync(fd, "utf8")) : readJsonFileSync(fd);
     if (typeof parsed === "object" && parsed !== null && !Array.isArray(parsed)) {
       return { doc: parsed as Record<string, unknown> };
     }
@@ -449,7 +450,7 @@ function credentialFromKeyring(vendor: string, raw: unknown): FastCredentialCand
  */
 export function inspectFastAuthStatus(
   env: NodeJS.ProcessEnv = process.env,
-  homeDir?: string
+  homeDir?: string, alsoVendors: readonly string[] = [] // looked up in the stores too, for a caller that asks about one vendor
 ): FastAuthStatusReport {
   const omegaHome = resolveOmegaHome(env, homeDir);
   const storePath = path.join(omegaHome, "connect.json");
@@ -479,10 +480,10 @@ export function inspectFastAuthStatus(
   ];
   const tosAcknowledged = connectDoc?.["tosAcknowledged"] === true;
 
-  const vendors: FastAuthVendorStatus[] = FAST_VENDORS.map(([vendor, ...envVars]) => {
+  const vendors: FastAuthVendorStatus[] = [...FAST_VENDORS, ...alsoVendors.map((vendor) => [vendor] as const)].map(([vendor, ...envVars]) => {
     const connectCandidate = credentialFromConnect(vendor, creds[vendor]);
     const providerMatches = providerAccounts
-      .filter((account) => typeof account["providerId"] === "string" && account["providerId"].toLowerCase() === vendor)
+      .filter((account) => typeof account?.["providerId"] === "string" && account["providerId"].toLowerCase() === vendor)
       .sort((a, b) => {
         const defaultId = defaults[vendor];
         if (a["id"] === defaultId) return -1;
@@ -690,3 +691,6 @@ export function tryRunStartupFastPath(
   }
   return { handled: false };
 }
+
+// Imported last (hoisted) so the lines above keep their numbers.
+import { readJsonFileSync } from "./json-file.js";

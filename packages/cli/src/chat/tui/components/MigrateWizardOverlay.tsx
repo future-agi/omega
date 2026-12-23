@@ -119,6 +119,9 @@ export function MigrateWizardOverlay({
           <Text color={tokens.success} bold>{"READ-ONLY source files"}</Text>
           <Text color={tokens.muted}>{" · Timestamped backup in .omega/backups/ · 1-click rollback"}</Text>
         </Text>
+        {plan.mcpServers.length > 0 ? (
+          <Text color={tokens.muted} wrap="truncate-end">{"MCP servers also go to your own Omega settings, with the keys they use"}</Text>
+        ) : null}
       </Box>
 
       {plan.rows.length > 0 ? (

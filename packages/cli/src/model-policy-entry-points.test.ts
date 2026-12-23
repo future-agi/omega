@@ -123,6 +123,11 @@ const PLACES: Readonly<Record<string, Place>> = {
   "connect/configured-endpoint.ts > azureApiKeyProvider": [1, "passes"],
   "providers/resolve-selection.ts > buildTransport": [3, "passes"],
   "providers/resolve-selection.ts > resolveModelSelection": [2, "passes"],
+  // Sends the same, already checked model to another address of the same server.
+  "connect/ollama-context.ts > withOllamaContextWindow": [
+    1,
+    "exempt: moves the caller's model to the server's own address; the caller asks the policy",
+  ],
   // Built to read a name or a route, never called.
   "auth-command.ts > anthropicStillResolves": [
     1,

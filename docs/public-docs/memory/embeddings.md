@@ -602,7 +602,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-`search` passes the admitted records to the embedding leg (`packages/memory/src/stores/memory.ts:3376-3386`). The leg returns early for `exact` mode, sends the two sides concurrently, and caches only non-degraded vectors (`packages/memory/src/stores/memory.ts:444-492`). The side index is a private map (`packages/memory/src/stores/memory.ts:3169`).
+`search` passes the admitted records to the embedding leg (`packages/memory/src/stores/memory.ts:2413-2423`). The leg returns early for `exact` mode, sends the two sides concurrently, and caches only non-degraded vectors (`packages/memory/src/stores/memory.ts:496-544`). The side index is a private map (`packages/memory/src/stores/memory.ts:2206`).
 
 </details>
 
@@ -700,7 +700,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-An embedder with no id does not reach a durable vector store (`packages/memory/src/read/vector-index.ts:87`). The store catches an embedder failure and drops the embedding leg (`packages/memory/src/stores/memory.ts:500-515`).
+An embedder with no id does not reach a durable vector store (`packages/memory/src/read/vector-index.ts:87`). The store catches an embedder failure and drops the embedding leg (`packages/memory/src/stores/memory.ts:552-567`).
 
 </details>
 
@@ -943,7 +943,7 @@ The full signatures are on [Memory API](../reference/memory-api.md).
 
 <details><summary>Source</summary>
 
-`createVertexEmbedder` catches each chunk's failure (`packages/core/src/vertex-embedder.ts:379-407`), and so do `createAzureOpenAIEmbedder` (`packages/core/src/azure-openai-embedder.ts:188-194`) and the OpenAI-compatible, Gemini, Cohere and Bedrock embedders (`packages/core/src/fail-soft-embedder.ts:128-134`). The store's search catches an embedder failure and drops the embedding leg (`packages/memory/src/stores/memory.ts:500-515`).
+`createVertexEmbedder` catches each chunk's failure (`packages/core/src/vertex-embedder.ts:379-407`), and so do `createAzureOpenAIEmbedder` (`packages/core/src/azure-openai-embedder.ts:188-194`) and the OpenAI-compatible, Gemini, Cohere and Bedrock embedders (`packages/core/src/fail-soft-embedder.ts:128-134`). The store's search catches an embedder failure and drops the embedding leg (`packages/memory/src/stores/memory.ts:552-567`).
 
 </details>
 

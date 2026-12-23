@@ -82,7 +82,16 @@ const trust =
       }
     />
   );
-const plan = { selectedSources: ["codex"], rows: [] } as unknown as MigrationPlan;
+const plan: MigrationPlan = {
+  workspaceRoot: "/work/repo",
+  selectedSources: ["codex"],
+  rows: [],
+  targetFiles: [],
+  instructions: [],
+  mcpServers: [],
+  rulesAndHooks: [],
+  frameworkConfigs: [],
+};
 
 const KINDS: readonly Kind[] = [
   { name: "an edit, opening on once", card: edit, grant: [ENTER] },
@@ -159,6 +168,8 @@ async function mount(kind: Kind, held?: string) {
   if (held !== undefined) view.stdin.write(held);
   view.rerender(<Host>{kind.card(granted)}</Host>);
   await settle();
+  // A card that fails to draw grants nothing either, and would pass most of these tests.
+  expect(view.lastFrame()).toMatch(/[╭╔]/u);
   for (const key of kind.ask ?? []) {
     view.stdin.write(key);
     await settle();

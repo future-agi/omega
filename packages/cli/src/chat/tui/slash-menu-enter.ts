@@ -63,14 +63,14 @@ export interface SlashMenuEnterInput {
 
 /**
  * Instant commands Enter never runs from a PARTIAL query: they end the session, throw away or rewrite work,
- * memory or the session, stop or restart a turn, or run a shell command. `/e` must not quit, `/t` must not
+ * memory or the session, stop or restart a turn, run a shell command, or push a branch. `/e` must not quit, `/t` must not
  * run the tests, `/co` must not re-run a cancelled turn (`/continue`). Typed in full, or reached with the
  * arrows, they run; from a partial query Enter fills the name. (AI and workflow commands: by `turnEffect`.)
  */
 export const SLASH_ENTER_GUARDED: ReadonlySet<string> = new Set([
   "/exit", "/quit", "/q", "/logout", "/signout", "/stop", "/cancel", "/cancel-task", "/continue",
   "/clear", "/cls", "/new", "/reset", "/delete", "/forget", "/archive",
-  "/rewind", "/checkpoint", "/undo", "/redo", "/rollback", "/restart", "/test", "/lint", "/dream", "/init", "/fork",
+  "/rewind", "/checkpoint", "/checkpoint-fresh", "/undo", "/redo", "/rollback", "/restart", "/test", "/lint", "/dream", "/init", "/fork", "/pr",
 ]);
 
 /**

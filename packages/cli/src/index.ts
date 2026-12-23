@@ -214,7 +214,7 @@ function isMainModule(): boolean {
 }
 
 if (!SKIP_CLI_MAIN && isMainModule()) {
-  cli.runMainUntilExit().catch((error: unknown) => {
+  cli.runMainUntilExit().catch((caught: unknown) => { const error = cli.explainOmegaHomePermission(caught);
     cli.writeStderrUnmasked(`${error instanceof Error ? error.message : String(error)}\n${cli.boundaryRefusalDetailLines(error)}`);
     process.exitCode = 1;
   });

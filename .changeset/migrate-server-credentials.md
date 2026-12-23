@@ -2,4 +2,4 @@
 "@omega/cli": patch
 ---
 
-Fixed: `omega migrate` replaces the credentials it finds in an MCP server's command, arguments and URL with a `${NAME}`. It finds them by the name of a flag, variable, header or JSON field, or by the shape of a key. The value of `-p` or `-k`, the password in `-u name:password`, `-su name:password` or `--user name:password`, and a URL password that holds an `@`, `/`, `?` or `#` count too, also in a command that goes on over several lines; a plain number after `-p`, such as a port, stays. The rest of the entry stays as it was. Omega does not fill in a `${NAME}`: the preview lists each one that you replace by hand with the value from the source file. Credentials inside hook commands and permission rules are masked too, and `.omega/mcp.json` is readable by its owner only.
+Fixed: `omega migrate` no longer shows or writes into the project a credential from an MCP server's command, arguments or URL: the preview, `--json` and `.omega/mcp.json` name only the program or the host. Credentials inside hook commands and permission rules are masked too, and `.omega/mcp.json` is readable by its owner only.

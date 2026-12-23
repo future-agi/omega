@@ -164,6 +164,7 @@ describe("a default model that the provider refuses for this account", () => {
   afterEach(() => {
     vi.useRealTimers();
     rmSync(home, { recursive: true, force: true });
+    managed.models = undefined;
   });
 
   /** `vendor` as a start resolves it, on a provider that refuses the models of `refused` with `refusal`. */

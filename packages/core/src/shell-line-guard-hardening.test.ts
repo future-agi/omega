@@ -94,6 +94,52 @@ describe("`--` ends a wrapper's options, not its assignments or operands", () =>
   });
 });
 
+describe("an action of `trap`", () => {
+  const asked = async (text: string, shell = "bash") => {
+    const { refusal, unresolved } = await box().inspectCommand({
+      command: shell,
+      args: ["-c", text],
+    });
+    return refusal !== undefined || (unresolved ?? []).length > 0;
+  };
+
+  it.each([
+    'trap "" TERM',
+    "trap '' INT TERM",
+    '(trap "" TERM; sleep 1) & sleep 2',
+    "if true; then trap '' 2; fi",
+    `trap "" 'TERM'`,
+    `trap '' "INT" 'TERM' HUP`,
+    'trap "" $S',
+    `trap '' "$S" TERM`,
+    "for s in INT TERM; do trap '' $s; done",
+  ])("%s runs nothing later, so nothing is asked", async (text) => {
+    expect([await asked(text), await asked(text, "sh")]).toEqual([false, false]);
+  });
+
+  it.each([
+    "trap 'echo a' TERM",
+    'trap "$ACTION" TERM',
+    'trap ""$ACTION TERM',
+    'trap "" TERM; trap "$ACTION" INT',
+    `trap "" "" TERM`,
+    `trap "" 'rm f'`,
+    `trap "" $S'; rm f'`,
+    "trap $NOTHING '' TERM",
+    `BASH_REMATCH=; [[ prog =~ .* ]]; trap $BASH_REMATCH "" EXIT`,
+    "BASH_REMATCH=; [[ prog =~ .* ]]; trap $BASH_REMATCH '' EXIT",
+    `COPROC=; trap $COPROC "" EXIT`,
+    `X=; trap $X "" EXIT`,
+    `trap {"",'x;rm f;#'} EXIT`,
+    "trap $'\\0;rm f' EXIT",
+    "trap $'' EXIT",
+    `BASH_REMATCH=; [[ 'rm f' =~ .* ]]; trap "$BASH_REMATCH" EXIT`,
+    "trap() { rm f; }; trap '' TERM",
+  ])("%s may run something later, so it is asked about", async (text) => {
+    expect([await asked(text), await asked(text, "sh")]).toEqual([true, true]);
+  });
+});
+
 describe("a shell under another name or version", () => {
   const unresolved = async (command: string) =>
     (await box().inspectCommand({ command, args: ["-c", "echo a"] })).unresolved ?? [];

@@ -1724,7 +1724,7 @@ For benchmark-scale runs, evidence is imported and gated in separate steps:
 
 <details><summary>Source</summary>
 
-`packages/cli/src/cli-main.ts:7175-7212`, `packages/cli/src/cli-main.ts:6849-6884`, `packages/cli/src/cli-main.ts:10242-10247`, `packages/cli/src/cli-main.ts:10746-10748`.
+`packages/cli/src/cli-main.ts:7166-7203`, `packages/cli/src/cli-main.ts:6840-6875`, `packages/cli/src/cli-main.ts:10233-10238`, `packages/cli/src/cli-main.ts:10736-10738`.
 
 </details>
 

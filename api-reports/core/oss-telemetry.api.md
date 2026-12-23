@@ -167,7 +167,7 @@ export function resolvePostHogApiKey(options?: OssTelemetryConfigOptions): strin
 export function resolvePostHogHost(options?: OssTelemetryConfigOptions): string;
 
 // @public
-export function sanitizeOssTelemetryProperties(event: string, rawProperties: Readonly<Record<string, unknown>> | undefined, envelope: Readonly<Record<string, OssTelemetryPrimitive | undefined>>, scrubOptions?: OssTelemetryScrubOptions): Record<string, OssTelemetryPrimitive> | undefined;
+export function sanitizeOssTelemetryProperties(event: string, rawProperties: Readonly<Record<string, unknown>> | undefined, envelope: Readonly<Record<string, OssTelemetryPrimitive | undefined>>, _scrubOptions?: OssTelemetryScrubOptions): Record<string, OssTelemetryPrimitive> | undefined;
 
 // @public
 export interface ScrubbedExceptionInput {

@@ -5,6 +5,7 @@
  * It never goes into an `Error` message or a lifecycle detail, which can reach a crash report.
  */
 import type { DurableRunStore } from "@omega/core";
+import { memoryFolderRefused } from "../memory-file-problem.js";
 import { ownField } from "../own-fields.js";
 import {
   replaceControlCharsWithSpaces,
@@ -57,6 +58,8 @@ function heldMemoryFileReason(error: unknown): string | undefined {
     return "the memory file is only read";
   if (name === "MemoryFileHeldError" || text.includes("memory file is held"))
     return "the memory file is held";
+  if (memoryFolderRefused(error instanceof Error ? error.message : text))
+    return "its folder is not writable";
   return undefined;
 }
 

@@ -84,7 +84,7 @@ The deployment checker validates project paths and plans the image stages; it do
 <summary>Source</summary>
 
 - Manifest entries and bridge validation: `packages/studio-protocol/src/manifest.ts:149-214`; `packages/studio-protocol/src/manifest.ts:431-483`.
-- Project checking and relative bridge paths: `packages/agent-server/src/deploy/project-check.ts:78-157`; `packages/agent-server/src/deploy/project-check.ts:213-233`.
+- Project checking and relative bridge paths: `packages/agent-server/src/deploy/project-check.ts:78-157`; `packages/agent-server/src/deploy/project-check.ts:213-235`.
 - Bridge runtime contract: `packages/agent-server/src/deploy/dockerfile.ts:67-87`.
 
 </details>

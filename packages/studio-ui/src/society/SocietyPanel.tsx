@@ -8,7 +8,7 @@ import type { PanelTab, SocietyPanelTab } from "../router/routes.js";
 import { PanelFrame } from "../run/PanelFrame.js";
 import { PanelTabs, type PanelTabItem } from "../state/PanelTabs.js";
 import { useOptionalConnection } from "../connection/ConnectionProvider.js";
-import { bidWords, memberStateWord, messageWords, nodeWord, roleWord } from "./society-words.js";
+import { bidWords, boardMemberWord, memberStateWord, messageWords, nodeWord, roleWord } from "./society-words.js";
 
 const TABS: readonly PanelTabItem[] = [{ id: "member", label: "Member" }, { id: "messages", label: "Messages" }, { id: "cost", label: "Cost" }];
 const SOCIETY_TABS: ReadonlySet<PanelTab> = new Set(TABS.map((item) => item.id));
@@ -44,7 +44,7 @@ export function SocietyPanel({ memberId, fold, board, boardMembers, position, ta
       <PanelTabs name="society" label="Member views" tabs={TABS} current={current} select={selectTab}>
         {current === "member" && <MemberTab member={member} fold={fold} />}
         {current === "messages" && <MessagesTab member={member} fold={fold} />}
-        {current === "cost" && <CostTab member={member} boardMember={boardMember} />}
+        {current === "cost" && <CostTab member={member} boardMember={boardMember} ended={fold.ended} />}
       </PanelTabs>
       {/* Keyed by society and member, so a half-typed steer note never follows the screen to someone else. */}
       <SocietyControls key={JSON.stringify([fold.society, memberId])} {...(runId === undefined ? {} : { runId })} society={fold.society} taskId={boardMember?.taskId ?? null} ended={fold.ended} />
@@ -149,7 +149,7 @@ function MessagesTab({ member, fold }: { readonly member: StudioSocietyMemberFol
   );
 }
 
-function CostTab({ member, boardMember }: { readonly member: StudioSocietyMemberFold; readonly boardMember: SocietyBoardMember | undefined }): ReactElement {
+function CostTab({ member, boardMember, ended }: { readonly member: StudioSocietyMemberFold; readonly boardMember: SocietyBoardMember | undefined; readonly ended: boolean }): ReactElement {
   const { given, completed, failed } = member.tasks;
   return (
     <div className="inspect" data-testid="society-cost">
@@ -158,7 +158,7 @@ function CostTab({ member, boardMember }: { readonly member: StudioSocietyMember
         <dt>Output</dt><dd data-testid="society-output">{`${member.outputCharacters.toLocaleString("en-US")} characters`}</dd>
         <dt>Bids</dt><dd>{member.bids.length}</dd>
         {boardMember !== undefined && <>
-          <dt>Status</dt><dd data-testid="society-member-status">{boardMember.status}</dd>
+          <dt>Status</dt><dd data-testid="society-member-status">{boardMemberWord(boardMember, member, ended)}</dd>
           <dt>Spend</dt><dd data-testid="society-member-spend">${boardMember.spend.usd.toFixed(4)} · {boardMember.spend.tokens.toLocaleString("en-US")} tokens</dd>
           <dt>Placement</dt><dd>{boardMember.placement ?? "local"}</dd>
         </>}

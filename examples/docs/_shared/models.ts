@@ -53,6 +53,9 @@ export const MEASURED_MODELS = [
  */
 export const README_OPENAI_MODEL = "openai:gpt-6.3-astra";
 
+/** Model ids of the README's provider table that differ from the defaults above. */
+export const README_PROVIDER_TABLE_MODELS: readonly string[] = Object.freeze(["xai:grok-4", "deepseek:deepseek-chat"]);
+
 /** Default models of the CLI that its pages show: in `omega doctor` output, the list of shorthands and the price table. */
 export const CLI_DEFAULT_MODEL_IDS: readonly string[] = Object.freeze(["claude-opus-5-6", "openai:gpt-6.2-sol", "openai:gpt-6-luna"]);
 

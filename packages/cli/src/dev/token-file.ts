@@ -3,7 +3,7 @@
 // exclusively at 0600, then renamed over the path. The token never lands in an existing file (whatever its
 // mode), and a symbolic link is refused rather than followed, so its target is never written.
 
-import { chmodSync, lstatSync, renameSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, lstatSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import { randomBytes } from "node:crypto";
 import path from "node:path";
 import { acquireStudioExportLock } from "./studio-export-lock.js";
@@ -31,7 +31,7 @@ export function writeStudioTokenFile(file: string, token: string): () => void {
       chmodSync(temp, 0o600);
       // A rename replaces the directory entry (a link raced in after the check included): nothing is followed.
       const identity = lstatSync(temp, { bigint: true });
-      renameSync(temp, file);
+      replaceFileSync(temp, file);
       return ownedStudioExportCleanup(file, identity);
     } catch (error) {
       rmSync(temp, { force: true });
@@ -78,3 +78,5 @@ function ownedStudioExportCleanup(file: string, created: { readonly dev: bigint;
     closed = true;
   };
 }
+// Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { replaceFileSync } from "../replace-file.js";

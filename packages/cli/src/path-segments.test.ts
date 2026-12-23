@@ -697,6 +697,8 @@ describe("request paths in the source", () => {
     "chat/tui/workspace-controller.ts": [
       "/os/connectors/${segment(command.connectorId)}/${command.auth}",
     ],
+    // `path` is one of the words ps, show and generate; `root` is the address of the person's own server.
+    "connect/ollama-context.ts": ["${root}/api/${path}"],
     "datasets-command.ts": [
       "${api}/datasets/${encodeURIComponent(target)}/rows",
       "${api}/runs/${encodeURIComponent(second)}/test-row",
@@ -890,6 +892,7 @@ describe("request paths in the source", () => {
       "${path.basename(path.dirname(entryDir))}/${id}",
     ],
     "hub/hub-run.ts": ["${path.basename(checkout.hubDir)}/${id}"],
+    "import/settings-secrets.ts": ["${shownAddress(url)}/${REDACTED_VALUE}"],
     "living-agents-command.ts": ["encodeURIComponent(agentId)", "encodeURIComponent(tenant)"],
     "serve-command.ts": ["/a2a/${encodeURIComponent(id)}"],
     "update/package-manager-update.ts": ["${cellar}/omega/${kegVersion}/INSTALL_RECEIPT.json"],

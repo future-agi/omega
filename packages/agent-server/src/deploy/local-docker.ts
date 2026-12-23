@@ -706,7 +706,7 @@ function detectBridgeProjectRoot(root: string): true | undefined {
   try {
     const manifestPath = path.join(root, STUDIO_PROJECT_MANIFEST_FILE);
     if (!existsSync(manifestPath)) return undefined;
-    const parsed: unknown = JSON.parse(readFileSync(manifestPath, "utf8"));
+    const parsed: unknown = JSON.parse(decodeProjectText(readFileSync(manifestPath)));
     if (parsed !== null && typeof parsed === "object" && Object.hasOwn(parsed, "bridge")) {
       const bridge = (parsed as { readonly bridge?: unknown }).bridge;
       if (bridge !== undefined && bridge !== null) return true;
@@ -3236,3 +3236,6 @@ function withSettingDefaults<T extends Pick<LocalDockerDeployOptions, "env" | "s
   if (problem !== undefined) throw new LocalDeployError(problem);
   return missing.length === 0 ? given : { ...given, env: { ...Object.fromEntries(missing), ...given.env } };
 }
+
+// Imported last (imports are hoisted) so the cited line numbers above are unchanged.
+import { decodeProjectText } from "../project-text.js";

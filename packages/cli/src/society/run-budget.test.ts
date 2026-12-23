@@ -6,7 +6,7 @@
 import { describe, expect, it } from "vitest";
 import { EchoModelProvider, ModelProviderHttpError, estimateRequestTokens, modelListPrice, type ModelProvider, type ModelRequest, type ModelResponse, type ModelStreamEvent, type ModelUsage } from "@omega/core";
 import { wrapCliModelRetry } from "../backend-provider.js";
-import { formatSessionUsd } from "../chat/turn-cost.js";
+import { formatSessionUsd, priceChatTurn } from "../chat/turn-cost.js";
 import { declareRouteBilling } from "../providers/resolve-selection.js";
 import {
   createSocietyRunBudget,
@@ -335,6 +335,25 @@ describe("a call that finds no room beside the calls in flight", () => {
     expect(scripted.calls).toHaveLength(9);
     await Promise.all(calls);
     expect(budget.stopped()).toBeUndefined();
+  });
+
+  it("holds a call at the price of the service tier it asks for", async () => {
+    const tierKey = Symbol.for("omega.model-provider.request-service-tier");
+    const call = (text: string): ModelRequest => ({ ...held(text, 5), maxOutputTokens: 1_000 });
+    const route = { providerId: "openai", endpointId: "responses", modelId: "gpt-6-luna" };
+    const usd = (serviceTier?: string): number =>
+      priceChatTurn({ providerId: "gpt-6-luna", route, usage: { inputTokens: 0, outputTokens: 1_000 }, call: serviceTier === undefined ? {} : { serviceTier } })!.usd!;
+    expect(usd("priority")).toBeGreaterThan(1.5 * usd());
+    for (const [tier, together] of [[undefined, 2], ["priority", 1]] as const) {
+      const scripted = model({ inputTokens: 1, outputTokens: 1 }, { id: "gpt-6-luna", route });
+      Object.defineProperty(scripted.provider, tierKey, { value: () => tier });
+      const wrapped = createSocietyRunBudget({ costUsd: 2.5 * usd() }, "gpt-6-luna").wrap(scripted.provider);
+      const calls = [wrapped.generate(call("a")), wrapped.generate(call("b"))];
+      await new Promise((resolve) => setTimeout(resolve, 1));
+      expect(scripted.calls).toHaveLength(together);
+      await Promise.all(calls);
+      expect(scripted.calls).toHaveLength(2);
+    }
   });
 
   it("leaves when its caller stops it, and a failed call ends its hold", async () => {

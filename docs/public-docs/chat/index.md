@@ -95,13 +95,13 @@ The launch flags, from `omega chat --help`. A flag the chat does not know stops 
 | `--memory-store <path>` | path | `.omega/chat-memory.json` | Where governed memory for this project is kept |
 | `--session-store <path>` | path | records in `.omega/chat-sessions.v2/` | Where session transcripts are kept; the records go in a directory beside the path, named `<path without .json>.v2/` |
 | `--orchestration-scripts`, `--no-orchestration-scripts` | flag | off | Enable or disable experimental JavaScript orchestration scripts. The off switch wins. [Turn it on and check it](orchestration-script-runs.md#turn-it-on-and-check-it) gives both launch commands, the `/scripts list --json` check and recovery steps |
-| `--json` | flag | off | Line mode that prints one JSON record per turn or slash command. In a turn's `toolResults`, a shell command has its `exitCode` |
+| `--json` | flag | off | Line mode that prints one JSON record per turn or slash command. In a turn's `toolResults`, a shell command has its `exitCode`. A turn's `events` hold every model event, raw provider chunks too, so a long turn makes a long line; `--json --events` prints short lines without them |
 | `--no-tui`, `--classic` | flag | off | Line mode that prints text for people |
 | `--plain` | flag | on unless the session is interactive | Print text without Markdown or syntax rendering; formatting does not bypass the answer check |
 | `--tui`, `--fullscreen`, `--demo` | flag | full-screen when stdin is a terminal | Force the full-screen interface, run it in the terminal's alternate screen, or open it on a scripted offline session to look around |
 | `--onboarding`, `--getstarted`, `--no-onboarding` | flag | the wizard opens on a first run | Open the setup wizard at launch, or prevent it from opening. Line mode opens it only with `--onboarding` |
 | `--workspace-server <url>`, `--local` | URL, flag | the local project | Attach the full-screen interface to a remote workspace; `--local` (alias `--in-process`) keeps it in this process when a managed daemon is configured |
-| `--trust-directory trusted\|reduced` | choice | asked at a terminal (full-screen or line mode) in a directory with no saved decision; with no terminal, the directory runs reduced | Record the directory's trust decision, or change a saved one. A recorded decision is kept; `omega permissions trust-directory` changes it. Any other value stops the launch with exit code 2. [Sandbox and safety](sandbox-and-safety-trust.md#directory-trust) |
+| `--trust-directory trusted\|reduced` | choice | asked at a terminal (full-screen or line mode) in a directory with no saved decision; with no terminal, the directory runs reduced | Record the directory's trust decision, or change a saved one. A recorded decision is kept; `omega permissions trust-directory` changes it. Any other value changes nothing: a line on stderr names the two, and the directory keeps its saved decision. [Sandbox and safety](sandbox-and-safety-trust.md#directory-trust) |
 | `--dangerously-allow-all-tools` | flag | off | Start in `full-access`, which skips most approval prompts but does not bypass tool-specific checks. See [Permission modes](approvals-and-safety.md#permission-modes). Aliases `--yolo`, `--full-access` |
 | `--preaction-deny` | flag | off | Refuse every tool that does not declare itself read-only, in every mode. A forged, team-written or composite tool's claim, or an untrusted MCP server's, does not count. [Approvals and safety](approvals-and-safety.md#read-only-tool-sets) |
 | `--token-budget <n>`, `--cost-budget-usd <n>` | number | none | Advisory warning budgets that warn when crossed; past them a society route or task-tree team starts no further member, but they do not stop the lead's turn. A `delegate_to_society` call, `plan_task_tree` and `wide_research` are counted but not stopped |
@@ -433,7 +433,7 @@ Sources, checked 2026-09-27: [pi.dev](https://pi.dev); [the coding agent README]
 
 <details><summary>Source</summary>
 
-Unknown and spend flags: `packages/cli/src/chat-command.ts:561-609`, the refusal text `packages/cli/src/chat/spend-cap-guard.ts:1-32`. The implicit Vertex AI route and its notice: `packages/cli/src/chat/backend-resolution.ts:344-387` and `:157-171`. Headless approvals: `packages/cli/src/chat/approval-gate.ts:77-134` and `:479-497`.
+Unknown and spend flags: `packages/cli/src/chat-command.ts:565-613`, the refusal text `packages/cli/src/chat/spend-cap-guard.ts:1-32`. The implicit Vertex AI route and its notice: `packages/cli/src/chat/backend-resolution.ts:344-387` and `:157-171`. Headless approvals: `packages/cli/src/chat/approval-gate.ts:77-134` and `:479-497`.
 
 </details>
 

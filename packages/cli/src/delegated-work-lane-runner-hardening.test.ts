@@ -48,12 +48,13 @@ describe("delegated-work lane runner under crashing, killed and hung workers", (
       concurrency: 1,
       continueOnFailure: false,
       executeJob: async (_job, onDeliveryFailed) => {
-        onDeliveryFailed({ stops: false, lasts: true });
+        onDeliveryFailed({ stops: false, lasts: true, delivered: true });
         throw new Error("boom");
       }
     });
     expect(result.workerRuns.map((r) => [r.workerId, r.exitCode])).toEqual([["crash", 1]]);
     expect(result.lastingFailures).toEqual(["crash"]);
+    expect(result.failedWorkers).toEqual(["crash"]); // it delivered one job's work, and then threw
   });
 
   it("a non-Error throw is still recorded, as text", async () => {

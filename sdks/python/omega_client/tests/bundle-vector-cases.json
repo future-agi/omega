@@ -358,11 +358,37 @@
       ]
     },
     {
-      "id": "langgraph-config-with-byte-order-mark-refused",
+      "id": "langgraph-config-with-byte-order-mark",
       "files": [
         {"path": "main.py", "text": "fixture\n"},
         {"path": "langgraph.json", "text": "﻿{\"env\": \"prod.values\"}"},
         {"path": "prod.values", "text": "fixture-not-a-secret"}
+      ]
+    },
+    {
+      "id": "langgraph-config-in-utf-16",
+      "files": [
+        {"path": "main.py", "text": "fixture\n"},
+        {"path": "langgraph.json", "encoding": "utf-16-le", "text": "\ufeff{\"env\": \"prod.values\"}"},
+        {"path": "prod.values", "text": "fixture-not-a-secret"}
+      ]
+    },
+    {
+      "id": "langgraph-config-in-utf-16-without-mark-refused",
+      "files": [
+        {"path": "main.py", "text": "fixture\n"},
+        {"path": "langgraph.json", "encoding": "utf-16-le", "text": "{\"env\": \"prod.values\"}"},
+        {"path": "prod.values", "text": "fixture-not-a-secret"}
+      ]
+    },
+    {
+      "id": "ignore-files-in-utf-16",
+      "files": [
+        {"path": "main.py", "text": "fixture\n"},
+        {"path": ".dockerignore", "encoding": "utf-16-le", "text": "\ufeffa.txt\r\n"},
+        {"path": ".omegaignore", "encoding": "utf-16-be", "text": "\ufeffb.txt\r\n"},
+        {"path": "a.txt", "text": "fixture-not-a-secret"},
+        {"path": "b.txt", "text": "fixture-not-a-secret"}
       ]
     },
     {

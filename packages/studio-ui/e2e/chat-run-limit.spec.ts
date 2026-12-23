@@ -157,7 +157,7 @@ describe.each(e2eEngines())("W5 x W10 chat under --max-concurrent-runs 1 in %s (
       ]);
     }, 120_000);
 
-    it("Stop on a reply that waits queued gives Cancelled before it ever runs; the page offers Send again", async () => {
+    it("Stop on a reply that waits queued gives Stopped before it ever runs; the page offers Send again", async () => {
       const slot = await takeSlot();
       const cancels = posts.filter((pathname) => pathname.endsWith("/cancel")).length;
       const replies = await page.locator(C.agent).count();
@@ -167,7 +167,7 @@ describe.each(e2eEngines())("W5 x W10 chat under --max-concurrent-runs 1 in %s (
       const queued = (await page.locator(C.agent).last().getAttribute("data-run-id"))!;
       await page.locator(C.stop).click();
       await lastReply(page, "cancelled", false, replies + 1);
-      expect(await page.locator(C.agent).last().locator('[data-testid="chat-reply-status"]').textContent() === "Cancelled", "the queued reply reads Cancelled").toBe(true);
+      expect(await page.locator(C.agent).last().locator('[data-testid="chat-reply-status"]').textContent() === "Stopped", "the queued reply reads Stopped").toBe(true);
       expect(posts.filter((pathname) => pathname.endsWith("/cancel")).length).toBe(cancels + 1);
       const run = await runOf(queued);
       expect([run.status, run.steps]).toEqual(["cancelled", []]);

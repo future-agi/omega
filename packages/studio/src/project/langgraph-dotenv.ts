@@ -177,7 +177,7 @@ export function readConfinedEnvFileText(root: string, setting: string, subject: 
       filled += count;
     }
     if (filled > LANGGRAPH_DOTENV_MAX_BYTES) throw new Error(`${subject} file ${label} is larger than ${LANGGRAPH_DOTENV_MAX_BYTES} bytes.`);
-    text = buffer.subarray(0, filled).toString("utf8");
+    text = decodeProjectText(buffer.subarray(0, filled));
   } catch (error) {
     if (error instanceof Error && error.message.startsWith(prefix)) throw error;
     throw new Error(`${subject} file ${label} could not be read.`);
@@ -195,3 +195,6 @@ export function readConfinedEnvFileText(root: string, setting: string, subject: 
 export function readLangGraphDotenv(root: string, setting: string): Array<{ readonly key: string; readonly value: string; readonly line: number }> {
   return parseLangGraphDotenv(readConfinedEnvFileText(root, setting, "langgraph.json env"));
 }
+
+// Imported last (imports are hoisted) so the cited line numbers above are unchanged.
+import { decodeProjectText } from "./project-text.js";

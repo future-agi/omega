@@ -3,6 +3,7 @@
 //   1. At 1440 inside support-tools the header has one Deploy menu where Home's Deploy and Schedules were (they stay out of the
 //      row); it opens its Deployment list, its Deploy opens the Deploy sheet, Escape closes the list and gives focus back, and
 //      the whole flow works from the keyboard. At 390 the menu is not drawn (the ☰ menu's Deployment items are the way there).
+//      Monitor is an item of the same menu, and of the ☰ menu below 900 px. Help stays a button in the row (on a phone, in the ☰ menu).
 //   2. A support-tools turn: its agent step (assist) calls write_file, which waits for a person. The map draws the call under the
 //      assist card (Waiting for you), and once approved, Done; the card's name and the outline say it. Selecting the tool card
 //      opens assist's step on its Calls. The graph document is unchanged (one card per declared node). Light and dark shots.
@@ -123,6 +124,108 @@ describe("the Deploy menu inside an agent", () => {
     expect(await menu.getAttribute("aria-expanded")).toBe("false");
     await finish(watched);
   }, 120_000);
+
+  it.each([
+    [1440, 900, "header-deploy-menu"],
+    [800, 900, "header-menu"],
+    [390, 844, "header-menu"],
+  ])(
+    "lists Monitor inside an agent at %i px, out of the header's row, and gives focus back",
+    async (width, height, menuId) => {
+      const { watched, page } = await open("#/e/support-tools", width, height);
+      const menu = page.locator(`[data-testid="${menuId}"]`);
+      await menu.waitFor();
+      expect(await page.locator('[data-testid="monitor-open"]').isVisible()).toBe(false);
+      await menu.click();
+      const item = page.locator(`[data-testid="${menuId}-monitor"]`);
+      expect(await item.isVisible()).toBe(true);
+      await shot(page, `monitor-item-${String(width)}`);
+      await item.click();
+      await page.locator('[data-testid="monitor-sheet"]').waitFor();
+      expect(await menu.getAttribute("aria-expanded")).toBe("false");
+      await page.keyboard.press("Escape");
+      await page.locator('[data-testid="monitor-sheet"]').waitFor({ state: "detached" });
+      await expect
+        .poll(() => page.evaluate(() => document.activeElement?.getAttribute("data-testid")))
+        .toBe(menuId);
+      await finish(watched);
+    },
+    60_000,
+  );
+
+  it.each([
+    [1440, 900],
+    [800, 900],
+    [390, 844],
+  ])(
+    "keeps Help in reach inside an agent at %i px: a button in the row, on a phone in the menu button's list",
+    async (width, height) => {
+      const { watched, page } = await open("#/e/support-tools", width, height);
+      let help = page.locator('[data-testid="header-help"]');
+      if (width < 600) {
+        await page.locator('[data-testid="header-menu"]').click();
+        help = page.locator('[data-testid="header-menu-help"]');
+      }
+      await help.waitFor();
+      await help.click();
+      await page.locator('[data-testid="help-sheet"]').waitFor();
+      await page.keyboard.press("Escape");
+      await page.locator('[data-testid="help-sheet"]').waitFor({ state: "detached" });
+      await finish(watched);
+    },
+    60_000,
+  );
+
+  it("keeps the Help button in an agent's row when omega dev has stopped: there is no menu button then", async () => {
+    const own = await startDev(ws.project, ws.env);
+    const watched = await watchedContext(browser, { viewport: { width: 800, height: 900 } });
+    const page = await watched.context.newPage();
+    await page.goto(own.link);
+    await page.waitForSelector('[data-testid="studio"][data-gate="ready"]');
+    await page.evaluate(() => {
+      window.location.hash = "#/e/support-tools";
+    });
+    await page.waitForSelector('[data-testid="story"]');
+    // Its sheet is loaded when it is first opened, so it is opened once while the server is there.
+    await page.locator('[data-testid="header-help"]').click();
+    await page.locator('[data-testid="help-sheet"]').waitFor();
+    await page.keyboard.press("Escape");
+    await page.locator('[data-testid="help-sheet"]').waitFor({ state: "detached" });
+    own.child.kill("SIGKILL");
+    await own.exited;
+    await page.waitForSelector('[data-testid="studio"]:not([data-gate="ready"])', {
+      timeout: 60_000,
+    });
+    for (const width of [1440, 899, 800, 600, 390]) {
+      await page.setViewportSize({ width, height: 900 });
+      expect(await page.locator('[data-testid="header-help"]').isVisible(), `at ${width}`).toBe(
+        true,
+      );
+    }
+    await page.locator('[data-testid="header-help"]').click();
+    await page.locator('[data-testid="help-sheet"]').waitFor();
+    await watched.context.close();
+  }, 120_000);
+
+  it.each([800, 390])(
+    "gives the keyboard focus to the chats list and back to Show chats at %i px",
+    async (width) => {
+      const { watched, page } = await open("#/e/support-tools", width, 900);
+      const show = page.locator('[data-testid="header-conversations"]');
+      await show.waitFor();
+      await show.focus();
+      await page.keyboard.press("Enter");
+      const focused = () =>
+        page.evaluate(() => document.activeElement?.getAttribute("data-testid"));
+      await expect.poll(focused).toBe("rail-title");
+      expect(await show.isVisible()).toBe(false);
+      await page.locator('[data-testid="threads-rail"] [data-testid="rail-toggle"]').focus();
+      await page.keyboard.press("Enter");
+      await expect.poll(focused).toBe("header-conversations");
+      await finish(watched);
+    },
+    60_000,
+  );
 
   it("is not drawn on Home (Deploy is its own button there) nor on a phone inside an agent (the ☰ menu has it)", async () => {
     const home = await watchedContext(browser, { viewport: { width: 1440, height: 900 } });

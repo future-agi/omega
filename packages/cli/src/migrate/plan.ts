@@ -1,3 +1,6 @@
+import path from "node:path";
+import { visibleText } from "../update/registry-rollback.js";
+import { OWN_INSTRUCTIONS, sameSettings } from "./chat-takeover.js";
 import type {
   DetectedFrameworkConfig,
   DetectedInstruction,
@@ -9,8 +12,6 @@ import type {
   MigrationPlan,
   MigrationSourceId
 } from "./types.js";
-import { shownMcpServer } from "../mcp-shown-server.js";
-import { visibleText } from "../update/registry-rollback.js";
 
 /**
  * Build a deterministic, side-by-side migration plan from a detection report.
@@ -31,41 +32,42 @@ export function buildMigrationPlan(
 
   const rows: MigrationMappingRow[] = [];
   const instructions: DetectedInstruction[] = [];
-  const mcpByName = new Map<string, DetectedMcpServer>();
   const rulesAndHooks: DetectedRuleOrHook[] = [];
   const frameworkConfigs: DetectedFrameworkConfig[] = [];
   let providerPref: DetectedProviderPref | undefined;
   const targetFiles = new Set<string>();
 
+  const allServers = activeSources.flatMap((src) => src.mcpServers);
+  const mcpByName = serversByName(allServers);
+  const leftOut = allServers.filter((srv) => !sameSettings(srv, mcpByName.get(srv.name.toLowerCase())!));
+  const warnings = [...report.warnings, ...leftOut.map((srv) => leftOutLine(srv, mcpByName.get(srv.name.toLowerCase())!, report))];
+
   for (const src of activeSources) {
     for (const instr of src.instructions) {
       instructions.push(instr);
-      targetFiles.add("OMEGA.md");
+      const target = instr.own === true ? OWN_INSTRUCTIONS : "OMEGA.md";
+      targetFiles.add(target);
       rows.push({
         sourceId: src.id,
         sourceLabel: src.label,
         category: "instructions",
         fromDisplay: instr.displayPath,
-        toTarget: "OMEGA.md",
+        toTarget: target,
         detail: `${instr.lines} lines (${instr.chars} chars)`
       });
     }
 
     for (const srv of src.mcpServers) {
-      if (!mcpByName.has(srv.name)) {
-        mcpByName.set(srv.name, srv);
-      }
       targetFiles.add(".omega/mcp.json");
-      const endpoint = srv.command === undefined && srv.url === undefined ? srv.transport : shownMcpServer(srv);
+      const endpoint = srv.transport === "stdio" ? (srv.command ?? "stdio") : (srv.url ?? srv.transport);
       const envHint = srv.envKeys.length > 0 ? ` · env: ${visibleText(srv.envKeys.join(", "))}` : "";
-      const secretHint = srv.secretPlaceholders !== undefined ? ` · replace by hand: ${srv.secretPlaceholders.map((name) => `\${${name}}`).join(", ")}` : "";
       rows.push({
         sourceId: src.id,
         sourceLabel: src.label,
         category: "mcp",
         fromDisplay: `MCP "${visibleText(srv.name)}"`,
         toTarget: ".omega/mcp.json",
-        detail: `${srv.transport}: ${endpoint}${envHint}${secretHint} (trusted: false)`
+        detail: `${srv.transport}: ${visibleText(endpoint)}${envHint} (${leftOut.includes(srv) ? "left out: name taken" : "trusted: false"})`
       });
     }
 
@@ -113,6 +115,7 @@ export function buildMigrationPlan(
   }
 
   return {
+    ...(warnings.length > 0 ? { warnings } : {}),
     workspaceRoot: report.workspaceRoot,
     selectedSources: activeSources.map((s) => s.id),
     rows,
@@ -123,6 +126,25 @@ export function buildMigrationPlan(
     ...(providerPref !== undefined ? { providerPref } : {}),
     frameworkConfigs
   };
+}
+
+/** One server for each name, upper and lower case alike as in the settings. The person's own comes before the folder's. */
+function serversByName(servers: readonly DetectedMcpServer[]): Map<string, DetectedMcpServer> {
+  const byName = new Map<string, DetectedMcpServer>();
+  for (const srv of servers) {
+    const first = byName.get(srv.name.toLowerCase());
+    if (first === undefined || (first.fromFolder === true && srv.fromFolder !== true)) byName.set(srv.name.toLowerCase(), srv);
+  }
+  return byName;
+}
+
+function leftOutLine(srv: DetectedMcpServer, taken: DetectedMcpServer, report: MigrationDetectionReport): string {
+  const from = (item: DetectedMcpServer): string =>
+    item.fromFolder === true
+      ? path.relative(report.workspaceRoot, item.sourcePath)
+      : (report.sources.find((source) => source.id === item.sourceId)?.label ?? item.sourceId);
+  return `MCP server "${srv.name}" from ${from(srv)}${srv.fromFolder === true ? " in this folder" : ""} was left out: ` +
+    `${srv.fromFolder === true && taken.fromFolder !== true ? "your own one" : "another one"} from ${from(taken)} has that name. To have both, rename one and run this again.`;
 }
 
 function padRight(text: string, width: number): string {
@@ -136,7 +158,7 @@ function padRight(text: string, width: number): string {
  */
 export function formatMigrationPreview(plan: MigrationPlan, options?: { readonly dryRun?: boolean }): string {
   if (plan.rows.length === 0) {
-    return "No existing Claude Code, OpenCode, Codex, Cursor, Windsurf, or framework configs detected to migrate.\n";
+    return "No existing Claude Code, OpenCode, Codex, Cursor, Windsurf, Gemini CLI, Claude Desktop, VS Code, or framework configs detected to migrate.\n";
   }
 
   const headerMode = options?.dryRun ? "DRY RUN — no files modified" : "SIDE-BY-SIDE MIGRATION PREVIEW";
@@ -154,14 +176,6 @@ export function formatMigrationPreview(plan: MigrationPlan, options?: { readonly
   for (const row of plan.rows) {
     lines.push(
       `  ${padRight(row.sourceLabel, 14)} │ ${padRight(row.fromDisplay, 28)} → ${padRight(row.toTarget, 26)} │ ${row.detail}`
-    );
-  }
-
-  if (plan.mcpServers.some((srv) => srv.secretPlaceholders !== undefined)) {
-    lines.push(
-      "",
-      "  Replace each ${NAME} listed above in .omega/mcp.json with its value before you use the server: Omega does not fill it in",
-      "  from an environment variable. A credential that was not copied is still in the source file."
     );
   }
 

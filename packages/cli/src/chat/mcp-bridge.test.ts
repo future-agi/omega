@@ -1,7 +1,10 @@
+import type { ChildProcessWithoutNullStreams } from "node:child_process";
+import { EventEmitter } from "node:events";
 import { chmodSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { McpHttpClient, type JsonObject, type McpClient, type McpTool } from "@omega/core";
+import { PassThrough, Writable } from "node:stream";
+import { McpHttpClient, McpStdioClient, type JsonObject, type McpClient, type McpTool } from "@omega/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   createChatMcpClient,
@@ -17,6 +20,7 @@ import {
   setMcpRuntimeFailureSink,
   type ChatMcpLateTools
 } from "./mcp-bridge.js";
+import type { ChatMcpServerConfig } from "./config.js";
 import { McpProcessSupervisor } from "./mcp-supervisor.js";
 import { RedactedSecret } from "../connect/redacted-secret.js";
 import { setMcpToken } from "./mcp-token-store.js";
@@ -55,6 +59,11 @@ describe("resolvePlaceholderEnv (Phase MCP 3a — env-secret flows to stdio serv
 
   it("keeps an explicit non-empty config value as-is (config wins)", () => {
     expect(resolvePlaceholderEnv({ MODE: "fast" }, { MODE: "slow" })).toEqual({ MODE: "fast" });
+  });
+
+  it("fills a value that is a reference to another variable, and drops it while that one is not set", () => {
+    expect(resolvePlaceholderEnv({ API_TOKEN: "${TEAM_TOKEN}" }, { TEAM_TOKEN: "t" })).toEqual({ API_TOKEN: "t" });
+    expect(resolvePlaceholderEnv({ API_TOKEN: "${TEAM_TOKEN}", MODE: "a${b}" }, {})).toEqual({ MODE: "a${b}" });
   });
 
   it("mixes explicit + placeholder correctly", () => {
@@ -214,6 +223,62 @@ describe("chat MCP bridge", () => {
       for (const client of clients) await client.close?.();
       rmSync(home, { recursive: true, force: true });
     }
+  });
+
+  // A server that ends with both questions open, for its tools and its resources: the write that finds out fails.
+  const endingChild = (ends: boolean): ChildProcessWithoutNullStreams => {
+    const stdout = new PassThrough();
+    const asked = new Set<string>();
+    const child = Object.assign(new EventEmitter(), {
+      stdout,
+      stderr: new PassThrough(),
+      stdin: new Writable({
+        write(chunk: Buffer, _encoding, callback) {
+          const { id, method } = JSON.parse(chunk.toString("utf8")) as { id?: number; method: string };
+          asked.add(method);
+          if (ends && asked.has("tools/list") && asked.has("resources/list")) return void setImmediate(callback, Object.assign(new Error("write EPIPE"), { code: "EPIPE" }));
+          const result = method === "initialize"
+            ? { protocolVersion: "2025-06-18", capabilities: { tools: {}, resources: {} }, serverInfo: { name: "fixture", version: "1" } }
+            : method === "tools/list" ? { tools: [{ name: "echo", inputSchema: { type: "object" } }] } : {};
+          if (id !== undefined && !(ends && method !== "initialize")) setImmediate(() => stdout.write(`${JSON.stringify({ jsonrpc: "2.0", id, result })}\n`));
+          callback();
+        }
+      }),
+      exitCode: null as number | null,
+      signalCode: null,
+      kill: () => { child.exitCode = 3; return true; }
+    });
+    return child as unknown as ChildProcessWithoutNullStreams;
+  };
+
+  it("keeps the tools of a server whose end shows first as a failed write", async () => {
+    let started = 0;
+    const { tools, diagnostics } = await loadChatMcpTools([{ name: "demo", command: "demo-mcp" }], {
+      mcpClientFactory: () => new McpStdioClient({ command: "demo-mcp", spawn: async () => endingChild((started += 1) === 1) })
+    });
+    expect(diagnostics).toMatchObject([{ status: "imported" }]);
+    expect(tools.map((tool) => tool.name)).toEqual(["demo_echo"]);
+    expect(started).toBe(2);
+  });
+
+  it.each<[string, ChatMcpServerConfig, Error]>([
+    ["an HTTP server whose connection was reset", { name: "demo", url: "https://demo.invalid/mcp" }, Object.assign(new Error("read ECONNRESET"), { code: "ECONNRESET" })],
+    ["a server that answers with such an error of its own", { name: "demo", command: "demo-mcp" }, new Error("write EPIPE")]
+  ])("does not connect a second time to %s", async (_name, server, error) => {
+    let started = 0;
+    const { diagnostics } = await loadChatMcpTools([server], {
+      mcpClientFactory: () => {
+        started += 1;
+        return {
+          async listTools() { throw error; },
+          async getServerCapabilities() { return { resources: {} }; },
+          async listResources() { throw error; },
+          async callTool() { return {}; }
+        };
+      }
+    });
+    expect(diagnostics).toMatchObject([{ status: "unavailable" }]);
+    expect(started).toBe(1);
   });
 
   it("offers the resources tool once a server announces that its empty list changed", async () => {

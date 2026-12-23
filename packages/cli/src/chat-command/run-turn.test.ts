@@ -92,6 +92,38 @@ describe("chat command turn runtime", () => {
     expect(await written({ isTty: true, oneShot: true })).toBe(plain);
   });
 
+  it("names a web page in the reply when a request inside the turn is sent again", async () => {
+    const { io, text } = makeIo();
+    const { activity, updates } = makeActivity();
+    let sendAgain: ((error: unknown) => void) | undefined;
+    await runChatCommandTurnRuntime({
+      io,
+      activity,
+      controller: new AbortController(),
+      json: false,
+      turnRich: false,
+      turnLiveStream: false,
+      verboseTools: false,
+      maxRetries: 3,
+      resends: {
+        listen: (listener) => {
+          sendAgain = (error) => listener.waiting(1, error);
+          return () => undefined;
+        },
+      },
+      sleep: async () => undefined,
+      run: async () => {
+        sendAgain?.(
+          new Error("Model provider bedrock:amazon.nova-lite-v1:0 failed: 502 <html><body>Bad</body></html>"),
+        );
+        return makeRunOutput();
+      },
+    });
+    const detail = "502 with a web page in place of an answer";
+    expect(text()).toContain(`↻ transient error (${detail}); retrying 1/3…`);
+    expect(updates).toContainEqual({ phase: "retrying", attempt: 2, detail });
+  });
+
   it("streams text, records tool calls, renders tool results, and captures completed content", async () => {
     const { io, text } = makeIo();
     const { activity, updates, stopped } = makeActivity();

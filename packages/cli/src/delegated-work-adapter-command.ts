@@ -581,7 +581,7 @@ function uniqueCliStrings(values: readonly string[]): string[] {
 }
 
 async function readJsonFile(filePath: string): Promise<unknown> {
-  return JSON.parse(await readFile(filePath, "utf8")) as unknown;
+  return readJsonInput(filePath, "omega delegated-work");
 }
 
 async function readStdin(): Promise<string> {
@@ -659,3 +659,6 @@ function stringArray(value: unknown): string[] {
 function writeJson(value: unknown): void {
   process.stdout.write(`${JSON.stringify(value, null, 2)}\n`);
 }
+
+// Imported last (hoisted) so the lines above keep their numbers.
+import { readJsonInput } from "./run-spec-file.js";

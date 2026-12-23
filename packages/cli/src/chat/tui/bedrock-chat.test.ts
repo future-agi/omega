@@ -124,7 +124,7 @@ function world(...replies: readonly Reply[]) {
       {
         stdout: { write: (text: string) => ((out += text), true) },
         ...(lines !== undefined ? { stdin: stdin() } : {}),
-        isTty: false,
+        isTty: atTerminal,
         stdinIsTty: atTerminal,
         workspace,
         fetch: fetchStub,

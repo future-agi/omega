@@ -100,7 +100,7 @@ export function shouldRouteToGatewayLogin(args: readonly string[], env: NodeJS.P
   const firstPositional = args.find((arg) => !arg.startsWith("-"));
   if (firstPositional !== undefined) {
     const lower = firstPositional.toLowerCase();
-    if (lower === "gateway" || lower === "futureagi" || lower === "future-agi") {
+    if (normalizeProviderId(lower) === "future-agi") {
       return true;
     }
     // `omega login <vendor> --oauth --device` is a vendor OAuth device-code login, not Gateway login.
@@ -359,7 +359,7 @@ export function shouldRouteLogoutToAuth(
     if (afterDoubleDash && trimmed.startsWith("-")) {
       continue;
     }
-    if (trimmed.toLowerCase() !== "gateway") {
+    if (normalizeProviderId(trimmed) !== "future-agi") {
       return true;
     }
   }

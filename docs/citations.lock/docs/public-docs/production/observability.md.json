@@ -5,9 +5,9 @@
     "docs/public-docs/production/observability.md": {
       "packages/cli/src/attribute-command.ts:122-142": [{ "text": "// Shape 2: the RunOutput itself — wrap it", "sha": "e815ce0ac064" }],
       "packages/cli/src/attribute-command.ts:99-251": [{ "text": "/**", "sha": "be39a4ce2eba" }],
-      "packages/cli/src/cli-main.ts:1643-1652": [{ "text": "// Real-model execution: with `--backend <vendor|custom>` (+ optional `--model`), resolve a real", "sha": "68224f69cd13" }],
-      "packages/cli/src/cli-main.ts:2242-2246": [{ "text": "}", "sha": "54230ed6a020" }],
-      "packages/cli/src/trace-command.ts:160-176": [{ "text": "return includeReview && hasFlag(args, \"--check\") && !review.ready ? 1 : 0;", "sha": "993a3b563416" }],
+      "packages/cli/src/cli-main.ts:1636-1645": [{ "text": "// Real-model execution: with `--backend <vendor|custom>` (+ optional `--model`), resolve a real", "sha": "68224f69cd13" }],
+      "packages/cli/src/cli-main.ts:2235-2239": [{ "text": "}", "sha": "54230ed6a020" }],
+      "packages/cli/src/trace-command.ts:160-176": [{ "text": "return includeReview && hasFlag(args, \"--check\") && !review.ready ? 1 : 0;", "sha": "bbf80fabe008" }],
       "packages/core/src/bedrock-converse-answer.ts:192-218": [{ "text": "/**", "sha": "03839dd64d7f" }],
       "packages/core/src/causal-attribution.ts:254-272": [{ "text": "export interface AttributeRunInput {", "sha": "196ce90c9daa" }],
       "packages/core/src/causal-attribution.ts:333-491": [{ "text": "/**", "sha": "ba53c0e942a4" }],

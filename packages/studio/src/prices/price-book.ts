@@ -5,7 +5,7 @@
 // valid JSON is never overwritten: the table says why, uses the built-in rows only, and a write is refused until the
 // file is fixed or removed. A dev store in memory keeps your rows in memory.
 
-import { existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, renameSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { knownModelPrice, modelCallPrice, OMEGA_KNOWN_MODEL_PRICES, OMEGA_MODEL_LIST_PRICES, withFileLock } from "@omega/core";
 import {
@@ -191,7 +191,7 @@ function stampOf(file: string): string {
 
 function readRows(file: string, shown: string): Omit<Loaded, "stamp"> {
   let parsed: unknown;
-  try { parsed = JSON.parse(readFileSync(file, "utf8")); }
+  try { parsed = readProjectJson(file); }
   catch { return { rows: new Map(), problem: `${shown} is not valid JSON.` }; }
   const prices = (parsed as { prices?: unknown } | null)?.prices;
   if (typeof prices !== "object" || prices === null || Array.isArray(prices)) {
@@ -208,3 +208,6 @@ function readRows(file: string, shown: string): Omit<Loaded, "stamp"> {
   }
   return { rows, problem: null };
 }
+
+// Imported last (imports are hoisted) so the cited line numbers above are unchanged.
+import { readProjectJson } from "../project/project-text.js";

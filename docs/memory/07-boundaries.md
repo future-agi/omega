@@ -152,7 +152,7 @@ as "a real, reproducible regression on a governance axis".
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:14765-14766`, `packages/memory/src/stores/memory.ts:14822-14840`, `packages/memory/src/stores/memory.ts:11622-11638`, `packages/memory/src/stores/memory.ts:11632`.
+`packages/memory/src/stores/memory.ts:13802-13803`, `packages/memory/src/stores/memory.ts:13859-13877`, `packages/memory/src/stores/memory.ts:10659-10675`, `packages/memory/src/stores/memory.ts:10669`.
 
 </details>
 
@@ -304,7 +304,7 @@ read share one `readMemoryDocument` so the two cannot drift apart again.
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:9462-9485`.
+`packages/memory/src/stores/memory.ts:8499-8522`.
 
 </details>
 

@@ -161,15 +161,21 @@ Accepted flags:
 
 Run `omega delegated-work --help` for interactive option descriptions and defaults without performing writes or network calls.
 
+### When only an event or an answer is missing
+
+`omega delegated-work mailbox-run`, `worker-pool` and `dispatch-run` exit with `1` when a worker failed. When every worker did its work, but a question got no complete answer or the server did not confirm an event, they exit with `0`: the work is stored and its delivery acknowledged. A line on stderr names each missing answer or event, the acknowledgement notes it, and the worker's whole output stays in its subagent session. `mailbox-run --json` counts them in `workerAnswersIncomplete`, `workerEventsUndelivered` and `workerAnswersUndelivered`. The receipt of `worker-pool` and `dispatch-run` still lists such a worker as failed, so a script that needs every answer checks those fields.
+
+The queue goes on after such a delivery, and nothing is sent twice. It stops, and says so, when the server refuses every event of a delivery because of the sign-in (401 or 403), and without `--watch` also when the server stops answering; `--continue-on-failure` keeps it going.
+
 ### Watching mailbox workers
 
-`omega delegated-work mailbox-run --watch` keeps going when the server does not confirm a worker event or an answer to the worker, as long as the worker itself succeeded. It prints one warning line on stderr for each of them and takes the next delivery. The delivery is still acknowledged once its worker finishes, so the same paid work does not run again. A worker that fails stops the watch, also when its events were not confirmed, and the other deliveries stay queued; `--continue-on-failure` keeps it going. The command exits with code `1` when it eventually ends after an unconfirmed event or answer. Without `--watch`, it stops after that delivery. Warnings stay on stderr and are not added to `--json` output.
+`omega delegated-work mailbox-run --watch` keeps going when the server does not confirm a worker event or an answer to the worker, as long as the worker itself succeeded. It prints one warning line on stderr for each of them and takes the next delivery. The delivery is still acknowledged once its worker finishes, so the same paid work does not run again. A worker that fails stops the watch, also when its events were not confirmed, and the other deliveries stay queued; `--continue-on-failure` keeps it going. Warnings stay on stderr and are not added to `--json` output.
 
 ## Exit codes
 
 | Code | Meaning |
 | --- | --- |
-| `0` | Command succeeded (`--help` always exits `0`). |
+| `0` | Command succeeded (`--help` always exits `0`), or every worker did its work and only an event or an answer is missing. |
 | `1` | Command or target check failed at runtime. |
 
 See [Exit codes](../exit-codes.md) for command-specific exit codes.

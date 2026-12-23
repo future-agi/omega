@@ -27,7 +27,7 @@ Add work other people wrote to Omega after you have read what it will do. A plug
 
 <details><summary>Source</summary>
 
-The manifest parser and its rules (`packages/core/src/plugin-manifest.ts:21-25`, `packages/core/src/plugin-manifest.ts:433-510`); the registry path and file mode (`packages/cli/src/plugin-store.ts:97-100`, `packages/cli/src/plugin-store.ts:574-588`, `packages/cli/src/connect/store.ts:198-228`); servers resolved as untrusted (`packages/core/src/plugin-registry.ts:244-356`, `packages/core/src/mcp.ts:1716-1739`); chat's use of it (`packages/cli/src/chat/plugin-mcp-servers.ts:197-206`); the pack store defaults (`packages/cli/src/capability-packs-command.ts:922-928`).
+The manifest parser and its rules (`packages/core/src/plugin-manifest.ts:21-25`, `packages/core/src/plugin-manifest.ts:433-510`); the registry path and file mode (`packages/cli/src/plugin-store.ts:97-100`, `packages/cli/src/plugin-store.ts:574-588`, `packages/cli/src/connect/store.ts:198-228`); servers resolved as untrusted (`packages/core/src/plugin-registry.ts:247-359`, `packages/core/src/mcp.ts:1731-1755`); chat's use of it (`packages/cli/src/chat/plugin-mcp-servers.ts:197-206`); the pack store defaults (`packages/cli/src/capability-packs-command.ts:922-928`).
 
 </details>
 
@@ -124,7 +124,7 @@ disable: exit 0; remove: exit 0
 
 <details><summary>Source</summary>
 
-`add`, `list`, `inspect`, `verify`, `enable`, `disable` and `remove` (`packages/cli/src/plugin-command.ts:311-1146`); the confirmation off a terminal (`packages/cli/src/plugin-command.ts:719-739`); availability, in order: disabled, drifted or unreadable, engine mismatch, missing configuration (`packages/core/src/plugin-registry.ts:120-143`); the fingerprint (`packages/core/src/plugin-manifest.ts:621-642`, `packages/cli/src/plugin-store.ts:115-356`).
+`add`, `list`, `inspect`, `verify`, `enable`, `disable` and `remove` (`packages/cli/src/plugin-command.ts:313-1152`); the confirmation off a terminal (`packages/cli/src/plugin-command.ts:725-745`); availability, in order: disabled, drifted or unreadable, engine mismatch, missing configuration (`packages/core/src/plugin-registry.ts:121-144`); the fingerprint (`packages/core/src/plugin-manifest.ts:621-642`, `packages/cli/src/plugin-store.ts:115-356`).
 
 </details>
 
@@ -324,7 +324,7 @@ For capability pack structure and loading rules, see [Capability packs](plugins-
   - **`args`** and **`env`** may use `${pluginRoot}` and `${config:NAME}`; a `${config:NAME}` of an undeclared variable is refused. `env` names must be upper snake case.
   - **`url`** must be HTTPS, or HTTP on a loopback address; **`headers`** may use the same placeholders.
   - **`tools`** is an allowlist of the server's own tool names; without it, every tool is offered.
-- A plugin needs at least one MCP server or prompt command. **`contributes.commands`** entries each have a lowercase **`name`** and a **`prompt`**; a list with no `prompt`, such as names only, is recorded as not loaded. The prompt commands of a plugin approved by Omega 1.9.0 or earlier load once you run `omega plugins add <dir>` again.
+- A plugin needs at least one MCP server or prompt command. **`contributes.commands`** entries each have a lowercase **`name`** and a **`prompt`**; a list with no `prompt`, such as names only, is recorded as not loaded. The prompt commands of a plugin approved by a version before 1.10.0 load once you run `omega plugins add <dir>` again.
 - Any other key under `contributes`, such as `hooks`, is recorded as not loaded.
 
 <!-- include: examples/docs/integrations/ix2/plugins/manifest-rules.ts#L3-L42 -->
@@ -481,7 +481,7 @@ files changed  not started: drifted
 
 <details><summary>Source</summary>
 
-The options and the resolution (`packages/core/src/plugin-registry.ts:95-143`, `packages/core/src/plugin-registry.ts:228-356`); placeholders (`packages/core/src/plugin-manifest.ts:644-652`).
+The options and the resolution (`packages/core/src/plugin-registry.ts:96-144`, `packages/core/src/plugin-registry.ts:229-359`); placeholders (`packages/core/src/plugin-manifest.ts:644-652`).
 
 </details>
 
@@ -516,7 +516,7 @@ Every command takes `--json`, and `--store` and `--journal` to move the two file
 
 <details><summary>Source</summary>
 
-The plugin commands and their flags (`packages/cli/src/plugin-command.ts:86-334`); the walk and its caps (`packages/cli/src/plugin-store.ts:41-51`, `packages/cli/src/plugin-store.ts:115-158`); the pack commands (`packages/cli/src/capability-packs-command.ts:62-583`); read options and their defaults (`packages/cli/src/capability-packs-command.ts:844-865`, `packages/core/src/capability-packs.ts:460-466`); the help text (`packages/cli/src/capability-packs-command.ts:1038-1058`).
+The plugin commands and their flags (`packages/cli/src/plugin-command.ts:88-336`); the walk and its caps (`packages/cli/src/plugin-store.ts:41-51`, `packages/cli/src/plugin-store.ts:115-158`); the pack commands (`packages/cli/src/capability-packs-command.ts:62-583`); read options and their defaults (`packages/cli/src/capability-packs-command.ts:844-865`, `packages/core/src/capability-packs.ts:460-466`); the help text (`packages/cli/src/capability-packs-command.ts:1038-1058`).
 
 </details>
 
@@ -536,7 +536,7 @@ The plugin commands and their flags (`packages/cli/src/plugin-command.ts:86-334`
 
 <details><summary>Source</summary>
 
-Plugin failures (`packages/cli/src/plugin-command.ts:502-637`, `packages/core/src/plugin-registry.ts:252-278`); pack failures (`packages/cli/src/capability-packs-command.ts:349-367`, `packages/cli/src/capability-packs-command.ts:628-633`, `packages/cli/src/capability-packs-command.ts:757-766`, `packages/core/src/capability-packs.ts:863-886`).
+Plugin failures (`packages/cli/src/plugin-command.ts:492-640`, `packages/core/src/plugin-registry.ts:255-281`); pack failures (`packages/cli/src/capability-packs-command.ts:349-367`, `packages/cli/src/capability-packs-command.ts:628-633`, `packages/cli/src/capability-packs-command.ts:757-766`, `packages/core/src/capability-packs.ts:863-886`).
 
 </details>
 
@@ -549,7 +549,7 @@ Plugin failures (`packages/cli/src/plugin-command.ts:502-637`, `packages/core/sr
 > - Only `omega chat` starts installed plugins by itself. `omega run` and the SDK start them only through your own code.
 > - A plugin's stdio server runs in the local sandbox: it writes only to its own state folder and has no network unless its manifest lists hosts in `network`. `"confine": false` in the manifest, or a computer where that sandbox does not start (Windows, Linux without unprivileged user namespaces, and others; a short trial start decides), makes chat ask you once. After a Yes it is an ordinary process with your user's permissions; Omega then limits its environment and gates its tool calls only. After a No, and where nobody can answer, it is not started, and one line names the command that changes that. A changed or moved plugin is asked about again. `omega plugins enable <id> --unconfined` answers in advance, and `--confined` takes that back. Each copy of a plugin has its own data folder, a run without limits another one, and `omega plugins remove` deletes them.
 > - In a script, `--yes` runs servers without limits ([Options](#options)).
-> - A plugin that Omega 1.9.0 or earlier approved runs as it did there while its files are unchanged: without the sandbox, in the folder where you start `omega`, also when its manifest already had `network` or `confine`. One line says so at its first start (on stderr in a script) and in `omega plugins list` and `inspect`; `omega plugins add <dir> --confine` puts it in the sandbox. Managed `sandbox.confineMcp` confines every plugin.
+> - A plugin that a version before 1.10.0 approved runs as it did there while its files are unchanged: without the sandbox, in the folder where you start `omega`, also when its manifest already had `network` or `confine`. One line says so at its first start (on stderr in a script) and in `omega plugins list` and `inspect`; `omega plugins add <dir> --confine` puts it in the sandbox. Managed `sandbox.confineMcp` confines every plugin.
 > - A capability pack's fingerprint depends on its path, so a fingerprint from another checkout does not match.
 
 ## Related

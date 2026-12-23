@@ -1,0 +1,4 @@
+---
+"@omega/cli": patch
+---
+Changed: the managed model rules know Omega's own short names and the provider that runs an open model. An allowlist permits a model by its ID or by one of Omega's short names for it: with only `opus` on the list, `omega chat --backend anthropic --model opus` now starts, which was refused before, and `--backend claude-code --model sonnet` runs with `sonnet`. A short name that a project or a person defines does not count. A denylist rule for either name refuses, also when the short name is a saved setting. `openai:*` on a denylist covers OpenAI's models on OpenAI, on OpenRouter, through a gateway and on another provider that can pass the request on, and the refusal names the rule. It does not cover an open model that the provider runs itself, such as `openai/gpt-oss-120b` on Groq: `*gpt-oss*` or `groq:*` refuses that one.

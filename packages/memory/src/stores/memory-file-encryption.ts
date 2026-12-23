@@ -16,7 +16,7 @@
  * option, and the next save writes it sealed. `encryption: false` opts out and reads and writes clear text.
  */
 import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
-import { link, mkdir, open, rename, rm, stat } from "node:fs/promises";
+import { link, mkdir, open, rm, stat } from "node:fs/promises";
 import path from "node:path";
 import { refuseLinkedDocument, resolveStoreTarget, syncDirectory, writeSynced } from "../memory-file-durability.js";
 
@@ -360,16 +360,16 @@ export class MemoryFileCipher {
         await link(temp, published);
       } catch (error) {
         const code = (error as NodeJS.ErrnoException).code;
-        if (code !== "EPERM" && code !== "ENOSYS" && code !== "ENOTSUP" && code !== "EOPNOTSUPP") throw error;
-        // A filesystem without hard links: a rename replaces what is there, so only one writer at a time looks whether the name is free and renames.
+        if (code !== "EACCES" && code !== "EPERM" && code !== "ENOSYS" && code !== "ENOTSUP" && code !== "EOPNOTSUPP") throw error;
+        // A filesystem without hard links (Android answers EACCES): a rename replaces what is there, so only one writer at a time looks whether the name is free and renames.
         refuseKeyOthersCanRead(keyFile, await lstat(temp));
-        await rm(temp, { force: true });
+        await onceFileIsFree(() => rm(temp, { force: true }));
         await writeKeyUnderLock(held, keyFile, async () => await keyFileText(published, key));
       }
       held.refuseUnlandedSync(path.basename(keyFile), undefined);
-      await rm(temp, { force: true });
+      await onceFileIsFree(() => rm(temp, { force: true }));
       await syncDirectory(held.entry("."));
-    } catch (error) { await rm(temp, { force: true }); throw held.namedByPath(error); } finally {
+    } catch (error) { await onceFileIsFree(() => rm(temp, { force: true })); throw held.namedByPath(error); } finally {
       releaseStoreTemp(temp);
       held.closeSync();
     }
@@ -559,7 +559,7 @@ export function openMemoryTombstoneSidecar(key: Buffer, documentPath: string, ra
 }
 
 // ---- R6-F-D: the keyfile temp is held while its writer lives ----
-import { HeldStoreDirectory, holdStoreTemp, releaseStoreTemp } from "../store-file-write.js";
+import { HeldStoreDirectory, holdStoreTemp, releaseStoreTemp } from "../store-file-write.js"; import { onceFileIsFree } from "../windows-open-file.js";
 
 // ---- R6 R5-P3-a: the default key file is opened without following a link ----
 import { readStoreFileDescriptor } from "../store-file-read.js"; import { readStoreDocumentNoFollow } from "../memory-file-durability.js"; // R6 P1-1: the document read refuses a second hard link

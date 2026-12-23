@@ -22,7 +22,7 @@
       "packages/memory/src/memory-store-conformance.ts:429-431": [{ "text": "[\"legs-alive-embedding\", { ...referenceLegs, embedder: null }],", "sha": "99ba15f28d80" }],
       "packages/memory/src/memory-store-conformance.ts:535-541": [{ "text": "// -- tenancy. REAL and CANARY run for every store; CLAMP needs a vector path to be hostile through.", "sha": "ccb380795498" }],
       "packages/memory/src/memory-store-conformance.ts:606-609": [{ "text": "const canary = worlds.find((world) => world.world === \"CANARY\");", "sha": "2374dbbbba69" }],
-      "packages/memory/src/stores/memory.ts:269": [{ "text": "export interface MemoryStore {", "sha": "e053de412127" }]
+      "packages/memory/src/stores/memory.ts:321": [{ "text": "export interface MemoryStore {", "sha": "e053de412127" }]
     }
   }
 }

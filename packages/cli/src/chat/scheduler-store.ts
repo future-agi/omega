@@ -94,6 +94,7 @@ export function userScheduledTaskStore(inner: ScheduledTaskStore, userId: string
       update((stored) => [...stored.filter((task) => !seen.has(task.id) && !saved.has(task.id)), ...tasks]);
     },
     update,
+    get problem() { return inner.problem ?? ""; },
     get skipped() { return inner.skipped ?? 0; }
   };
 }
@@ -145,6 +146,8 @@ export class FileScheduledTaskStore implements ScheduledTaskStore {
   lastCorruption?: CorruptStoreFileError;
   /** Entries the last load() left out because they are not usable tasks (`isUsableScheduledTask`). */
   skipped = 0;
+  /** Why the last update() was not written. */
+  problem = "";
   /** The last read found no file, or moved a broken one aside. */
   gone = false;
   constructor(private readonly file: string) {}
@@ -202,8 +205,17 @@ export class FileScheduledTaskStore implements ScheduledTaskStore {
         if (next !== tasks) writeFileAtomicSync(this.file, JSON.stringify([...next, ...unusable], null, 2));
         return next;
       }, STORE_LOCK);
-    } catch {
+    } catch (error) {
+      this.problem = `Omega cannot save .omega/scheduled-tasks.json (${whyNotSaved(error)})`;
       return undefined; // a write failure must not crash the live session; the caller decides what it means
     }
   }
+}
+
+function whyNotSaved(error: unknown): string {
+  const { code, message } = error as NodeJS.ErrnoException;
+  if (code === "ENOSPC" || code === "EDQUOT") return "the disk is full";
+  if (code === "EROFS") return "the disk is read-only";
+  if (code === "EACCES" || code === "EPERM") return "no permission for it";
+  return code ?? (message.startsWith("Timed out") ? "another Omega window is using it" : "it could not be written");
 }

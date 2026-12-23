@@ -17,8 +17,8 @@
       "packages/memory/src/memory-explain.ts:266-290": [{ "text": "/** Read the operation log for the surfaced records, when the store keeps one. */", "sha": "cae51b898120" }],
       "packages/memory/src/memory-explain.ts:315-333": [{ "text": "const signals = result.signals ?? {};", "sha": "2e08f1529817" }],
       "packages/memory/src/memory-explain.ts:382-417": [{ "text": "export function formatMemoryRecallExplanation(explanation: MemoryRecallExplanation): string {", "sha": "6b16f8874a32" }],
-      "packages/memory/src/stores/memory.ts:11797-11821": [{ "text": "export function resolveMemoryRetrievalPlan(query: MemoryQuery): MemoryRetrievalPlan | undefined {", "sha": "716562a9cc00" }],
-      "packages/memory/src/stores/memory.ts:14950-14981": [{ "text": "const signals = policy.includeDiagnostics", "sha": "80ea4379b4b4" }],
+      "packages/memory/src/stores/memory.ts:10834-10858": [{ "text": "export function resolveMemoryRetrievalPlan(query: MemoryQuery): MemoryRetrievalPlan | undefined {", "sha": "716562a9cc00" }],
+      "packages/memory/src/stores/memory.ts:13987-14018": [{ "text": "const signals = policy.includeDiagnostics", "sha": "80ea4379b4b4" }],
       "packages/memory/src/types.ts:525-531": [{ "text": "/**", "sha": "b9d5409910a9" }]
     }
   }

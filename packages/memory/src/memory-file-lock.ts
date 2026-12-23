@@ -47,10 +47,10 @@
 import { registerInProcessFileTurn } from "./stores/memory-erasure-sync.js";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { constants } from "node:fs";
-import { open, readFile, rename, rm, stat, utimes } from "node:fs/promises";
+import { open, readFile, rename, rm, stat, utimes } from "node:fs/promises"; import { onceFileIsFree } from "./windows-open-file.js";
 import path from "node:path";
 import { randomBytes } from "node:crypto";
-import { notifyDocumentPublished, refuseLinkedTarget, resolveStorePath, resolveStoreTarget, sweepOrphanedTempFiles, syncDirectory } from "./memory-file-durability.js";
+import { notifyDocumentPublished, notifyDocumentReplacing, refuseLinkedTarget, resolveStorePath, resolveStoreTarget, sweepOrphanedTempFiles, syncDirectory } from "./memory-file-durability.js";
 /** Age past which a lock file is assumed to belong to a stopped holder and is broken. */
 export const MEMORY_FILE_LOCK_STALE_MS = 10_000;
 /** Ceiling on waiting for a lock, so a wedged path fails loudly instead of hanging a caller forever. */
@@ -318,7 +318,7 @@ export async function writeFileExclusively(
           );
         }
         refuseLinkedTarget(target); held.refuseMovedSync(); const before = held.identityOfSync(name); // the held directory is still the one its path names, immediately before the publish
-        await rename(tmpPath, target); // both names are looked up in the held directory (by path where the platform has no such lookup, see `HeldStoreDirectory`)
+        await onceFileIsFree(() => { notifyDocumentReplacing(key); return rename(tmpPath!, target); }, async () => { const ours = await stillOwnsLock(lockPath, token); refuseLinkedTarget(target); held.refuseMovedSync(); return ours && signal?.aborted !== true; }); // Windows can ask for more than one try, and every check above holds for each; both names are looked up in the held directory (by path where the platform has no such lookup, see `HeldStoreDirectory`)
         tmpPath = undefined; confirmPublished(held, name, before, options.pinnedRoot === true ? written : undefined); // and the published name in a pinned root is the temp written above
         notifyDocumentPublished(key);
         await syncDirectory(held.entry("."));
@@ -329,12 +329,12 @@ export async function writeFileExclusively(
           await handle.close().catch(() => undefined);
         }
         if (tmpPath !== undefined) {
-          await rm(tmpPath, { force: true });
+          { const left = tmpPath; await onceFileIsFree(() => rm(left, { force: true })); }
         }
         // Only release a lock that is still ours: a broken lock now belongs to another writer, and
         // removing it would hand a third writer a document nobody is guarding.
         if (await stillOwnsLock(lockPath, token)) {
-          await rm(lockPath, { force: true });
+          await onceFileIsFree(() => rm(lockPath, { force: true }));
         }
       }
       return;
@@ -354,7 +354,7 @@ export async function writeFileAtomically(filePath: string, contents: string): P
     try {
       await writeSyncedInHeldDirectory(held, tmpPath, contents);
       refuseLinkedTarget(held.entry(name)); const before = held.identityOfSync(name);
-      await rename(tmpPath, held.entry(name)); confirmPublished(held, name, before, undefined);
+      await onceFileIsFree(() => { notifyDocumentReplacing(target); return rename(tmpPath, held.entry(name)); }, async () => { refuseLinkedTarget(held.entry(name)); return true; }); confirmPublished(held, name, before, undefined);
       notifyDocumentPublished(target);
     } catch (error) {
       await rm(tmpPath, { force: true }); throw error;

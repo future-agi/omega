@@ -187,7 +187,7 @@ The recipe waits until the CLI has printed one line per queued message and every
 
 <details><summary>Source</summary>
 
-`getMe`, then the poll loop (`packages/gateway/src/adapters/telegram.ts:510-538`, `packages/gateway/src/adapters/telegram.ts:486-507`); the stop handlers (`packages/cli/src/gateway/gateway-command.ts:191-198`); a queued message's chat (`examples/cookbook/64-telegram-dm-bot/fake-telegram-bot-api.mjs:47`).
+`getMe`, then the poll loop (`packages/gateway/src/adapters/telegram.ts:460-488`, `packages/gateway/src/adapters/telegram.ts:433-457`); the stop handlers (`packages/cli/src/gateway/gateway-command.ts:191-198`); a queued message's chat (`examples/cookbook/64-telegram-dm-bot/fake-telegram-bot-api.mjs:47`).
 
 </details>
 
@@ -359,7 +359,7 @@ The refusals (`packages/cli/src/gateway/gateway-command.ts:55-60`, `packages/cli
 
 <details><summary>Source</summary>
 
-Approvals denied in a DM (`packages/cli/src/gateway/chat-turn.ts:72`); `--platform` and the token (`packages/cli/src/gateway/gateway-config.ts:35-46`); turns one at a time in one process (`packages/cli/src/gateway/gateway-sessions.ts:217-245`); a failed poll is reported, then retried after a pause (`packages/gateway/src/adapters/telegram.ts:407`, `packages/gateway/src/adapters/telegram.ts:486-507`).
+Approvals denied in a DM (`packages/cli/src/gateway/chat-turn.ts:72`); `--platform` and the token (`packages/cli/src/gateway/gateway-config.ts:35-46`); turns one at a time in one process (`packages/cli/src/gateway/gateway-sessions.ts:217-245`); a failed poll is reported, then retried after a pause (`packages/gateway/src/adapters/telegram.ts:387`, `packages/gateway/src/adapters/telegram.ts:433-457`).
 
 </details>
 

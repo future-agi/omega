@@ -1,6 +1,6 @@
 {
   "$comment": "Workspace tests (whole files or listed tests) that fail on main or under hosted GitHub Actions Linux runner conditions and are skipped by pnpm test until resolved (scripts/lib/test-quarantine.mjs). pnpm test:quarantined runs only these (with --fail-on-pass enforced in CI for deterministic entries; intermittent entries set flaky: true to stay out of --fail-on-pass). Fix or update entries and lower maxEntries before their reviewBy date; entries reading unshipped files absent from the public checkout stay quarantined until decoupled.",
-  "maxEntries": 19,
+  "maxEntries": 18,
   "entries": [
     {
       "package": "packages/agent-server",
@@ -165,17 +165,6 @@
       "package": "packages/core",
       "file": "src/memory-suite-health.test.ts",
       "reason": "Depends on unshipped files absent from the public checkout (0/0 fail). Keep quarantined until decoupled: Cannot find module '<repo>/docs/programs/memory-eval/parity/suite-run.mjs' imported from '<repo>/packages/core/src/memory...",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/253",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/core",
-      "file": "src/model-http-fetch.test.ts",
-      "tests": [
-        "createModelHttpFetch retries a refused direct dispatch within budget but not the same errno from a foreign fetch"
-      ],
-      "reason": "Fails on main (1 of 28 tests fail). First failure: createModelHttpFetch retries a refused direct dispatch within budget but not the same errno from a foreign fetch: AssertionError: expected [ Array(6) ] to deeply equal [ Array(6) ]",
       "owner": "@nik13",
       "issue": "https://github.com/future-agi/omega/issues/253",
       "reviewBy": "2027-03-16"

@@ -27,14 +27,14 @@
       "packages/memory/src/memory-explain-arithmetic.ts:83-85": [{ "text": "if (signals.embeddingScore !== undefined) {", "sha": "6c1614a027eb" }],
       "packages/memory/src/memory-explain.ts:195-256": [{ "text": "export async function explainMemoryRecall(", "sha": "2a203a767a2e" }],
       "packages/memory/src/memory-lexical-default.ts:136": [{ "text": "export const DEFAULT_MEMORY_LEXICAL_LEG = false;", "sha": "124a065e9911" }],
-      "packages/memory/src/stores/memory.ts:12687-12713": [{ "text": "}", "sha": "73882e1f5a42" }],
-      "packages/memory/src/stores/memory.ts:12786-12792": [{ "text": "return scored;", "sha": "efb703e5920d" }],
-      "packages/memory/src/stores/memory.ts:13224-13229": [{ "text": "case \"org\":", "sha": "a855ac22ae6b" }],
-      "packages/memory/src/stores/memory.ts:16071-16074": [{ "text": "function queryIdMatches(record: MemoryRecord, query: MemoryScopeIdentity, field: MemoryAdmissionIdField): boolean {", "sha": "07d9e822755b" }],
-      "packages/memory/src/stores/memory.ts:4484-4494": [{ "text": "}, signal === undefined ? {} : { signal }), pickQuery === query ? undefined : query.limit);", "sha": "e8aef464035f" }],
-      "packages/memory/src/stores/memory.ts:4532-4566": [{ "text": "* loss it produced the worst possible pairing, measured:", "sha": "2de2e1d916d8" }],
-      "packages/memory/src/stores/memory.ts:5998-6004": [{ "text": "function legacyMemoryBullet({ citation, record, score, reason }: ContextPackEntry, label = \"\", forms: ContextPackForms = {}): string {", "sha": "ff77baf8e1c5" }],
-      "packages/memory/src/stores/memory.ts:6243-6264": [{ "text": "function renderContextMemory(entry: Pick<ContextPackEntry, \"citation\" | \"record\">, forms: ContextPackForms = {}): string {", "sha": "ccf8c37a81ed" }]
+      "packages/memory/src/stores/memory.ts:11724-11750": [{ "text": "}", "sha": "73882e1f5a42" }],
+      "packages/memory/src/stores/memory.ts:11823-11829": [{ "text": "return scored;", "sha": "efb703e5920d" }],
+      "packages/memory/src/stores/memory.ts:12261-12266": [{ "text": "case \"org\":", "sha": "a855ac22ae6b" }],
+      "packages/memory/src/stores/memory.ts:15108-15111": [{ "text": "function queryIdMatches(record: MemoryRecord, query: MemoryScopeIdentity, field: MemoryAdmissionIdField): boolean {", "sha": "07d9e822755b" }],
+      "packages/memory/src/stores/memory.ts:3521-3531": [{ "text": "}, signal === undefined ? {} : { signal }), pickQuery === query ? undefined : query.limit);", "sha": "e8aef464035f" }],
+      "packages/memory/src/stores/memory.ts:3569-3603": [{ "text": "* loss it produced the worst possible pairing, measured:", "sha": "2de2e1d916d8" }],
+      "packages/memory/src/stores/memory.ts:5035-5041": [{ "text": "function legacyMemoryBullet({ citation, record, score, reason }: ContextPackEntry, label = \"\", forms: ContextPackForms = {}): string {", "sha": "ff77baf8e1c5" }],
+      "packages/memory/src/stores/memory.ts:5280-5301": [{ "text": "function renderContextMemory(entry: Pick<ContextPackEntry, \"citation\" | \"record\">, forms: ContextPackForms = {}): string {", "sha": "ccf8c37a81ed" }]
     }
   }
 }

@@ -13,8 +13,8 @@ async function* lines(): AsyncIterable<string> {}
 
 describe("saveSwitchedModel", () => {
   const cases: readonly [string, ChatCommandIo, boolean][] = [
-    ["a terminal", { stdinIsTty: true }, true],
-    ["a terminal, with the output in a file", { stdinIsTty: true, isTty: false }, true],
+    ["a terminal", { stdinIsTty: true, isTty: true }, true],
+    ["a terminal, with the output in a file", { stdinIsTty: true, isTty: false }, false],
     ["a pipe", { stdinIsTty: false }, false],
     ["a pipe, with the output on a terminal", { stdinIsTty: false, isTty: true }, false],
     ["a prompt argument at a terminal", { stdinIsTty: true, isTty: true, oneShot: true }, false],

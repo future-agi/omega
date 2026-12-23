@@ -1,5 +1,5 @@
 import { CONTEXT_COMMANDS, renderFamilyHelp } from "./family-command-lines.js";
-import { readFile } from "node:fs/promises";
+import { } from "node:fs/promises";
 import { ownField } from "./own-fields.js";
 import {
   FileContextRepairPolicyStore,
@@ -167,7 +167,7 @@ async function contextCapture(args: string[], io: ContextCommandIo): Promise<voi
   if (!input) {
     throw new Error("Usage: omega context capture --spec omega.agent.json --input <text>");
   }
-  const agent = parseAgentSpec(JSON.parse(await readFile(specPath, "utf8")));
+  const agent = parseAgentSpec(await readJsonInput(specPath, "omega context"));
   const context = contextFromArgs(args, agent);
   const memory = openNamedMemoryFile(memoryStorePathFromArgs(args));
   const pack = await assembleContextPack({
@@ -999,3 +999,6 @@ const REPAIR_POLICY_GOVERNANCE_VALUE_FLAGS = new Set([
   "--policy-store",
   "--repair-policy-record-store"
 ]);
+
+// Imported last (hoisted) so the lines above keep their numbers.
+import { readJsonInput } from "./run-spec-file.js";

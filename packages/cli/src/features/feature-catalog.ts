@@ -6,7 +6,7 @@
  * without editing source code or rebuilding.
  */
 import { randomUUID } from "node:crypto";
-import { chmodSync, existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { directoryTrustAllowsRelaxations } from "../chat/directory-trust.js";
 import { ensurePrivateOmegaDir } from "../chat/omega-dir.js";
@@ -284,7 +284,7 @@ export function prefsFilePath(env: Readonly<Record<string, string | undefined>>)
 export function readJsonObject(file: string): Record<string, unknown> {
   if (!existsSync(file)) return {};
   try {
-    const parsed = JSON.parse(readFileSync(file, "utf8")) as unknown;
+    const parsed = readJsonFileSync(file);
     return parsed !== null && typeof parsed === "object" && !Array.isArray(parsed)
       ? (parsed as Record<string, unknown>)
       : {};
@@ -295,7 +295,12 @@ export function readJsonObject(file: string): Record<string, unknown> {
 
 export function readJsonStrictForWrite(file: string): Record<string, unknown> {
   if (!existsSync(file)) return {};
-  const parsed = JSON.parse(readFileSync(file, "utf8")) as unknown;
+  let parsed: unknown;
+  try {
+    parsed = readJsonFileSync(file);
+  } catch (error) {
+    throw new Error(`Refusing to overwrite ${file}: it cannot be read (${(error as Error).message}). Fix that place in the file, then retry.`);
+  }
   if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
     throw new Error(`Refusing to overwrite ${file}: existing content is not a JSON object.`);
   }
@@ -312,7 +317,7 @@ export function writeJsonAtomically(file: string, raw: Record<string, unknown>):
 `,
     { mode: 0o600 },
   );
-  renameSync(tmp, file);
+  replaceFileSync(tmp, file);
   if (process.platform !== "win32") {
     try {
       chmodSync(file, 0o600);
@@ -608,3 +613,6 @@ export function formatFeatureValue(value: boolean | string): string {
   if (typeof value === "boolean") return value ? "on" : "off";
   return value;
 }
+// Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { replaceFileSync } from "../replace-file.js";
+import { readJsonFileSync } from "../json-file.js";

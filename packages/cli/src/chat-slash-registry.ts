@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync } from "node:fs";
+import { readdirSync } from "node:fs";
 import path from "node:path";
 import { installedPluginRoots } from "./plugin-runtime-roots.js";
 
@@ -247,7 +247,7 @@ export function discoverExtensionCommands(
 ): { readonly accepted: readonly ExtensionCommandSpec[]; readonly notes: ExtensionLoadNote[] } {
   const dir = path.join(workspaceRoot, ".omega", "slash-commands");
   const readDir = io.readDir ?? ((d: string) => readdirSync(d));
-  const readFile = io.readFile ?? ((f: string) => readFileSync(f, "utf8"));
+  const readFile = io.readFile ?? readTextFileSync;
   let files: string[] = [];
   try {
     files = readDir(dir).filter((name) => name.toLowerCase().endsWith(".json")).sort();
@@ -263,7 +263,7 @@ export function discoverExtensionCommands(
     const full = path.join(dir, file);
     let parsed: unknown;
     try {
-      parsed = JSON.parse(readFile(full));
+      parsed = parseJsonText(readFile(full));
     } catch (error) {
       notes.push({ level: "warn", message: maskCaughtErrorText(error, `slash-commands: skipped ${file} (invalid JSON: ${truncate(errorMessage(error))})`) });
       continue;
@@ -456,3 +456,6 @@ function withRegistryMetadata<Ctx>(command: ChatSlashCommand<Ctx>): ChatSlashCom
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { maskCaughtErrorText, maskEchoedSpan, maskEchoedValue } from "./environment-variable-name.js";
+
+// Imported last (hoisted) so the lines above keep their numbers.
+import { parseJsonText, readTextFileSync } from "./json-file.js";

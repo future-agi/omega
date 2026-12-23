@@ -10,17 +10,18 @@
  * factory, env, clock, timeout) — no test ever spawns a process or touches the network. Secret
  * VALUES are never read into copy: auth lines carry env-var NAMES + a set/missing verdict only.
  */
-import { isMcpCredentialAdmissionError, type McpClient } from "@omega/core";
+import { describeMcpError, isMcpCredentialAdmissionError, type McpClient } from "@omega/core";
 import { settlePluginConfinement } from "./plugin-confinement.js";
 import { createChatMcpClient, latchMcpCredentialAdmissionRefusal } from "./mcp-bridge.js";
 import {
   classifyMcpFailure,
   mcpFailureCatalogHintFor,
   mcpPlaceholderEnvKeys,
+  mcpSignInCommand,
   type McpFailureHintSurface,
   type McpFailureKind
 } from "./mcp-failure-hints.js";
-import { getMcpSecret, mcpSecretNames } from "./mcp-secrets.js";
+import { getMcpSecret, mcpSecretNames } from "./mcp-secrets.js"; import { mcpServerSaid } from "./mcp-server-words.js"; import { shownServer } from "../import/settings-secrets.js";
 
 /** The slice of a configured server the probe needs — structurally `McpServerEntry`/`ChatMcpServerConfig`. */
 export interface McpProbeTarget {
@@ -36,6 +37,8 @@ export interface McpProbeTarget {
   readonly headers?: Record<string, string>;
   readonly trusted?: boolean;
   readonly enabled?: boolean;
+  /** The entry's sign-in settings, when `omega mcp login` or `--oauth-*` saved them; only their presence is read. */
+  readonly oauth?: unknown;
 }
 
 /** Injectable io: everything with a side effect or a clock comes in from the caller. */
@@ -84,7 +87,7 @@ export interface McpAddProbeOutcome {
 }
 
 /** A hung server must not hang `/mcp add` or `omega mcp test` forever. */
-const DEFAULT_PROBE_TIMEOUT_MS = 10_000;
+const DEFAULT_PROBE_TIMEOUT_MS = 10_000, COMMAND_PROBE_TIMEOUT_MS = 60_000; // a first npx, uvx or docker start downloads the server
 
 /** Max tool names spelled out in a list line before collapsing to `+N more`. */
 const TOOL_LIST_CAP = 8;
@@ -97,8 +100,8 @@ const TOOL_LIST_CAP = 8;
 export async function probeMcpServer(server: McpProbeTarget, io: McpProbeIo = {}): Promise<McpProbeResult> {
   const env = io.env ?? process.env;
   const now = io.now ?? Date.now;
-  const timeoutMs = io.timeoutMs ?? DEFAULT_PROBE_TIMEOUT_MS;
   const transport: "stdio" | "http" = server.url !== undefined ? "http" : "stdio";
+  const timeoutMs = io.timeoutMs ?? (transport === "http" ? DEFAULT_PROBE_TIMEOUT_MS : COMMAND_PROBE_TIMEOUT_MS);
   const started = now();
   let client: McpClient | undefined;
   let timer: NodeJS.Timeout | undefined;
@@ -131,13 +134,14 @@ export async function probeMcpServer(server: McpProbeTarget, io: McpProbeIo = {}
         ...(server.command !== undefined ? { command: server.command } : {}),
         ...(server.url !== undefined ? { url: server.url } : {}),
         placeholderEnvKeys: mcpPlaceholderEnvKeys(server.env),
-        ...(server.authTokenEnv !== undefined ? { authTokenEnv: server.authTokenEnv } : {})
+        ...(server.authTokenEnv !== undefined ? { authTokenEnv: server.authTokenEnv } : {}), headerNames: Object.keys(server.headers ?? {})
       },
       raw,
       env,
       mcpFailureCatalogHintFor(server.name),
       new Set(mcpSecretNames(env)),
-      io.surface ?? "interactive"
+      io.surface ?? "interactive",
+      describeMcpError(error)
     );
     return {
       connected: false,
@@ -145,7 +149,7 @@ export async function probeMcpServer(server: McpProbeTarget, io: McpProbeIo = {}
       latencyMs: Math.max(0, now() - started),
       failure: hint.kind,
       headline: hint.headline,
-      note: hint.note,
+      note: hint.note + await mcpServerSaid(client),
       error: cutForDisplay(shownMcpError(raw, server), 120)
     };
   } finally {
@@ -162,14 +166,14 @@ export async function probeMcpServer(server: McpProbeTarget, io: McpProbeIo = {}
  * Auth summary for the probe report — env-var NAMES and a set/missing verdict only, never a value.
  * "set in secret store" = the in-chat `/mcp key` store (mcp-secrets.json) satisfies it.
  */
-export function describeMcpProbeAuth(server: McpProbeTarget, env: NodeJS.ProcessEnv = process.env): string {
+export function describeMcpProbeAuth(server: McpProbeTarget, env: NodeJS.ProcessEnv = process.env, probe?: McpProbeResult): string {
   const state = (key: string): string => {
-    const fromEnv = env[key];
+    const fromEnv = toolServerVariable(env, key);
     if (fromEnv !== undefined && fromEnv !== "") {
       return "set in env";
     }
-    const fromStore = getMcpSecret(key, env);
-    return fromStore !== undefined && fromStore !== "" ? "set in secret store" : "missing";
+    try { return getMcpSecret(key, env) !== undefined ? "set in secret store" : "missing"; }
+    catch (error) { return error instanceof PrivateFileWriteError ? `saved keys cannot be read: ${error.message.replace(/\.$/u, "")}` : "missing"; }
   };
   const parts: string[] = [];
   if (server.url !== undefined) {
@@ -179,6 +183,10 @@ export function describeMcpProbeAuth(server: McpProbeTarget, env: NodeJS.Process
     const headerCount = Object.keys(server.headers ?? {}).length;
     if (headerCount > 0) {
       parts.push(`${headerCount} custom header${headerCount === 1 ? "" : "s"}`);
+    }
+    if (server.authTokenEnv === undefined && probe !== undefined) {
+      if (!probe.connected && probe.failure === "needs-oauth") parts.push(`sign-in needed (${mcpSignInCommand(server.name)})`);
+      else if (probe.connected && Object.hasOwn(server, "oauth") && server.oauth !== undefined) parts.push("signed in");
     }
   } else {
     for (const key of mcpPlaceholderEnvKeys(server.env)) {
@@ -210,7 +218,7 @@ export function formatMcpAddProbeNote(name: string, probe: McpProbeResult): stri
   }
   return [
     `✗ "${name}" didn't connect — saved disabled (config kept; startup skips it until it works)`,
-    ...probeNoteLines(probe.note).map(laidOutLine),
+    ...probeNoteLines(probe.note.replaceAll(`/mcp reconnect ${name}`, `/mcp enable ${name}`)).map(laidOutLine), // saved disabled: only enable loads it
     `  recovery: fix it, then /mcp enable ${name} loads it — no restart · omega mcp test ${name} re-probes`
   ].join("\n");
 }
@@ -261,7 +269,7 @@ export function formatMcpTestReport(
     // An HTTP+SSE or auto server says so; the JSON receipt keeps its "http" value.
     `  transport: ${probe.transport}${Object.hasOwn(server, "url") && server.url !== undefined && (server.transport === "sse" || server.transport === "auto") ? ` (${server.transport})` : ""} · ${target}`,
     `  enabled:   ${enabled ? "yes" : `no (config kept — omega mcp enable ${server.name} re-enables)`}`,
-    `  auth:      ${describeMcpProbeAuth(server, env)}`,
+    `  auth:      ${describeMcpProbeAuth(server, env, probe)}`,
     `  status:    ${probe.connected ? "✓" : "✗"} ${formatMcpProbeStatus(probe)}`
   ];
   if (probe.connected) {
@@ -289,7 +297,7 @@ export function mcpTestJsonReceipt(
     found: true,
     transport: probe.transport,
     enabled: server.enabled !== false,
-    auth: describeMcpProbeAuth(server, env),
+    auth: describeMcpProbeAuth(server, env, probe),
     connected: probe.connected,
     latencyMs: probe.latencyMs,
     ...(probe.connected
@@ -304,8 +312,13 @@ import { CONSENT_NAME_MAX, consentText, laidOutLine } from "../consent-text.js";
 import { cutForDisplay } from "../display-cut.js";
 import { shownMcpError, shownMcpServer } from "../mcp-shown-server.js";
 
-/** A probe note is a headline and one details line: a line break inside the server's own error text stays in that line. */
+/** A probe note is a headline, one details line and what the server wrote last: a line break inside its error text stays in that line. */
 function probeNoteLines(note: string): string[] {
-  const details = note.indexOf("\n    details: ");
-  return details === -1 ? [note] : [note.slice(0, details), note.slice(details + 1)];
+  const said = note.search(/\n {4}server said: [^\n]*$/u);
+  const before = said === -1 ? note : note.slice(0, said);
+  const details = before.indexOf("\n    details: ");
+  const lines = details === -1 ? [before] : [before.slice(0, details), before.slice(details + 1)];
+  return said === -1 ? lines : [...lines, note.slice(said + 1)];
 }
+import { PrivateFileWriteError } from "./private-file-write.js"; // last, so the documented line numbers above stay
+import { toolServerVariable } from "./taken-env-keys.js"; // last, so the documented line numbers above stay

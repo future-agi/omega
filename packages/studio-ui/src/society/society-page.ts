@@ -6,14 +6,12 @@ import type { Page } from "playwright";
 export const SOCIETY_SELECTORS = {
   view: '[data-testid="entry-view"][data-entry-kind="society"]',
   canvas: '[data-testid="society-canvas"]',
-  lane: '[data-testid="society-lane"]',
   memberTable: '[data-testid="society-member-table"]',
   memberRow: '[data-testid="society-member-row"]',
   needsYou: '[data-testid="society-needs-you"]',
   member: '[data-testid="society-member"]',
   memberId: (id: string) => `[data-testid="society-member-row"][data-member-id="${id}"]`,
   node: '[data-testid="society-node"]',
-  edge: '[data-testid="society-edge"]',
   scrubber: '[data-testid="society-scrubber"]',
   range: '[data-testid="society-range"]',
   meta: '[data-testid="society-meta"]',
@@ -24,16 +22,20 @@ export const SOCIETY_SELECTORS = {
   bid: '[data-testid="society-bid"]'
 } as const;
 
-/** One member card as the DOM shows it. */
+/** One row of the member table as a reader sees it. */
 export interface SocietyMemberOnPage {
   readonly memberId: string;
-  /** The lane it sits in: its role, or "" when no roster names it. */
-  readonly role: string;
-  readonly holding: string;
-  readonly given: number;
-  readonly completed: number;
-  readonly bids: number;
-  readonly messages: number;
+  readonly name: string;
+  readonly status: string;
+  /** Its role, or "Unassigned" when no roster names it. */
+  readonly team: string;
+}
+
+/** One team box as a reader sees it: "2 members" and "1 ok · 1 running". */
+export interface SocietyTeamOnPage {
+  readonly team: string;
+  readonly size: string;
+  readonly statuses: string;
 }
 
 /** One sub-society chip as the DOM shows it. */
@@ -46,19 +48,20 @@ export interface SocietyNodeOnPage {
 }
 
 export interface SocietyOnPage {
-  readonly lanes: string[];
+  readonly teams: SocietyTeamOnPage[];
   readonly members: SocietyMemberOnPage[];
   readonly nodes: SocietyNodeOnPage[];
 }
 
-/** Every lane, member card and node chip, in DOM order. */
+/** Every team box, member row and node chip, in DOM order. */
 export function societyOnPage(page: Page): Promise<SocietyOnPage> {
   return page.evaluate(() => ({
-    lanes: [...document.querySelectorAll<HTMLElement>('[data-testid="society-lane"]')].map((lane) => lane.dataset.role ?? ""),
-    members: [...document.querySelectorAll<HTMLElement>('[data-testid="society-member-row"]')].map((card) => ({
-      memberId: card.dataset.memberId!, role: card.dataset.role ?? card.querySelector("td:nth-child(2)")?.textContent ?? "",
-      holding: card.dataset.holding ?? "", given: Number(card.dataset.given ?? 0), completed: Number(card.dataset.completed ?? 0),
-      bids: Number(card.dataset.bids ?? 0), messages: Number(card.dataset.messages ?? 0)
+    teams: [...document.querySelectorAll<HTMLElement>('[data-testid="society-rollups"] > *')].map((box) => ({
+      team: box.children[0]?.textContent ?? "", size: box.children[1]?.textContent ?? "", statuses: box.children[2]?.textContent ?? ""
+    })),
+    members: [...document.querySelectorAll<HTMLTableRowElement>('[data-testid="society-member-row"]')].map((row) => ({
+      memberId: row.dataset.memberId!, name: row.cells[0]?.textContent ?? "", status: row.cells[1]?.textContent ?? "",
+      team: row.cells[2]?.textContent ?? ""
     })),
     nodes: [...document.querySelectorAll<HTMLElement>('[data-testid="society-node"]')].map((chip) => ({
       nodeId: chip.dataset.nodeId!, parentId: chip.dataset.parentId ?? "", status: chip.dataset.status ?? "",

@@ -18,6 +18,7 @@ import {
 import { MigrateWizardOverlay, migrateWizardAction } from "../chat/tui/components/MigrateWizardOverlay.js";
 import { CONSENT_SHORTCUT_ARM_MS } from "../chat/tui/consent-gesture.js";
 import { DESIGNER_TUI_THEMES } from "../chat/tui/themes.js";
+import "../mcp-command.js"; // loaded on demand by `apply`; here, before the first test starts its clock
 
 function sha256(filePath: string): string {
   return createHash("sha256").update(readFileSync(filePath)).digest("hex");
@@ -298,7 +299,7 @@ describe("Wave-11 1-Command Zero-Friction Migrations (`omega migrate` / `/migrat
 
   it("supports CLI `omega migrate detect|apply|rollback --json` and renders MigrateWizardOverlay cleanly", async () => {
     const { workspace, home } = setupFixtureEnv();
-    const env = { ...process.env, HOME: home };
+    const env = { ...process.env, HOME: home, OMEGA_HOME: path.join(home, ".omega") };
 
     let out = "";
     const io = {

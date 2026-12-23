@@ -45,17 +45,28 @@ describe("a folder the chat cannot save in", () => {
 
   it("line mode says before the first turn that nothing will be saved, where and how to fix it", async () => {
     const workspace = unwritableWorkspace();
-    const { out } = await runLineChat(workspace, new ScriptedModel(() => "hello"), ["hi", "/exit"]);
+    let err = "";
+    const stderr = { write: (text: string) => ((err += text), true) };
+    const { out } = await runLineChat(
+      workspace,
+      new ScriptedModel(() => "hello"),
+      ["hi", "/exit"],
+      [],
+      undefined,
+      { stderr },
+    );
     const beforeReply = out.slice(0, out.indexOf("hello"));
     expect(beforeReply).toContain("This chat will not be saved and cannot be resumed:");
     expect(beforeReply).toContain(path.join(workspace, ".omega"));
     expect(beforeReply).toContain("--session-store <file>");
     expect(out).not.toContain("resume later with /resume");
     expect(out).toMatch(/not saved to session transcript: [^\n]+\(E[A-Z]+\) at /u);
-    expect(out).toMatch(
+    // A script reads stdout, so the reason that a session was not saved goes to stderr.
+    expect(err).toMatch(
       /session not saved — [^\n]+\(E[A-Z]+\) at [^\n]+, so there is nothing to resume/u,
     );
     expect(out).not.toContain("session saved");
+    expect(out).not.toContain("session not saved");
   });
 
   it("--json --events reports it on the event stream before the run ends", async () => {

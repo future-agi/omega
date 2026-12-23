@@ -204,7 +204,7 @@ export async function delegatedWorkMailboxWorkerControlResponderProfile(
     return delegatedWorkMailboxWorkerControlResponderProfileFromValue(parsed, undefined);
   }
   const profilePath = path.isAbsolute(file!) ? file! : path.resolve(cwd, file!);
-  const parsed = JSON.parse(await readFile(profilePath, "utf8")) as unknown;
+  const parsed = await readJsonInput(profilePath, "omega delegated-work");
   if (!isJsonObject(parsed)) {
     throw new Error(`Worker control responder profile must contain a JSON object: ${profilePath}`);
   }
@@ -641,3 +641,6 @@ export function delegatedWorkMailboxWorkerControlAnswerCommandMs(
   if (timeoutMs === 0) return Number.POSITIVE_INFINITY;
   return timeoutMs > 0 ? timeoutMs : 30_000; // a sandbox runs a command with an unusable deadline for its own 30 s
 }
+
+// Imported last (hoisted) so the lines above keep their numbers.
+import { readJsonInput } from "./run-spec-file.js";

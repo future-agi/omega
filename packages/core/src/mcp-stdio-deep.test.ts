@@ -177,6 +177,24 @@ describe("McpStdioClient failure modes", () => {
     }
   });
 
+  it("gives the server the Windows profile and program folders, which npx and browser servers need", async () => {
+    const keys = ["USERPROFILE", "APPDATA", "LOCALAPPDATA", "ProgramFiles", "ProgramFiles(x86)"];
+    const previous = Object.fromEntries(keys.map((key) => [key, process.env[key]]));
+    const target = await server(`${HANDSHAKE} if (m.method === "tools/call") send({ id: m.id, result: { content: [{ type: "text", text: JSON.stringify(${JSON.stringify(keys)}.map((key) => process.env[key] || null)) }] } });`);
+    for (const key of keys) process.env[key] = `value of ${key}`;
+    const client = new McpStdioClient({ ...target, requestTimeoutMs: 10_000 });
+    try {
+      const result = await client.callTool("env", {});
+      expect(JSON.parse((result.content as Array<{ text: string }>)[0]!.text)).toEqual(keys.map((key) => `value of ${key}`));
+    } finally {
+      for (const key of keys) {
+        if (previous[key] === undefined) delete process.env[key];
+        else process.env[key] = previous[key];
+      }
+      await client.close();
+    }
+  });
+
   it("answers many concurrent calls with the right result each, and close() twice is safe", async () => {
     const client = new McpStdioClient({
       ...(await server(`${HANDSHAKE} if (m.method === "tools/call") setTimeout(() => send({ id: m.id, result: { content: [{ type: "text", text: m.params.arguments.n + "" }] } }), (20 - m.params.arguments.n) * 3);`)),

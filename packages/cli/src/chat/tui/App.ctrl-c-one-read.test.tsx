@@ -6,7 +6,12 @@ import { buildTrustCeremony, directoryTrustStorePath } from "../directory-trust.
 import { ChatApp } from "./App.js";
 import { CONSENT_SHORTCUT_ARM_MS } from "./consent-gesture.js";
 import { createTrackedInkRenderer } from "./ink-test-renderer.test-helper.js";
-import type { ChatTuiController, TuiApprovalRequest, TuiEventHandlers, TuiStatus } from "./types.js";
+import type {
+  ChatTuiController,
+  TuiApprovalRequest,
+  TuiEventHandlers,
+  TuiStatus,
+} from "./types.js";
 
 // When the chat is busy for a moment, a Ctrl-C and the key next to it arrive in one read.
 const CTRL_C = "\u0003";
@@ -85,7 +90,15 @@ async function openApp(options: { readonly busy?: boolean; readonly askTrust?: b
     await wait(60);
   };
   await wait(100);
-  return { env, handlers: () => handlers, spies, interrupt, shows, press, frame: () => lastFrame() ?? "" };
+  return {
+    env,
+    handlers: () => handlers,
+    spies,
+    interrupt,
+    shows,
+    press,
+    frame: () => lastFrame() ?? "",
+  };
 }
 
 const typeLine = async (app: Awaited<ReturnType<typeof openApp>>, line: string) => {

@@ -1,0 +1,160 @@
+import { describe, expect, it } from "vitest";
+import { canonicalizeModelAlias, modelAliasNames } from "../connect/model-aliases.js";
+import { checkManagedModelPolicy } from "./managed-settings.js";
+
+const RULES =
+  "* gpt-* gpt-4o openai:* openai:gpt-4o openai/* openai/gpt-* openai/gpt-4o *:gpt-4o */gpt-4o openrouter:* openrouter/* openrouter:openai/* openrouter/openai/gpt-4o free groq:* deepinfra:* meta-llama:* meta-llama/* together:* together/* moonshotai:* moonshotai/* huggingface:* google:* google/* gemini:* vertex:* anthropic:* anthropic/* xai:* x-ai:* x-ai/* mistral:* ollama:* gateway:* corp:* corp/* corp:openai/*";
+
+/** A provider, a model, the rules that permit it in 1.9.0 (taken from a run of it), and the rules that do since. */
+const TABLE: readonly (readonly [string, string, string, string])[] = [
+  [
+    "openai",
+    "gpt-4o",
+    "* gpt-* gpt-4o openai/* openai/gpt-* openai/gpt-4o */gpt-4o",
+    "openai:* openai:gpt-4o *:gpt-4o",
+  ],
+  [
+    "openrouter",
+    "openai/gpt-4o",
+    "* openai/* openai/gpt-* openai/gpt-4o */gpt-4o",
+    "openrouter:* openrouter/* openrouter:openai/* openrouter/openai/gpt-4o",
+  ],
+  ["openrouter", "openrouter/free", "* openrouter/*", "openrouter:* free"],
+  ["openrouter", "x-ai/grok-4", "* x-ai/*", "openrouter:* openrouter/*"],
+  ["openrouter", "meta-llama/llama-3.3-70b", "* meta-llama/*", "openrouter:* openrouter/*"],
+  ["openrouter", "moonshotai/kimi-k2", "* moonshotai/*", "openrouter:* openrouter/*"],
+  ["groq", "openai/gpt-oss-20b", "* openai/* openai/gpt-*", "groq:*"],
+  ["deepinfra", "openai/gpt-oss-120b", "* openai/* openai/gpt-*", "deepinfra:*"],
+  ["together", "meta-llama/Llama-3.3-70B", "* meta-llama/*", "together:* together/*"],
+  ["huggingface", "moonshotai/Kimi-K2", "* moonshotai/*", "huggingface:*"],
+  ["moonshotai", "kimi-k2", "* moonshotai/*", "moonshotai:*"],
+  ["google", "gemini-3.5-flash", "* google/*", "google:* gemini:*"],
+  ["vertex", "gemini-3.5-flash", "*", "vertex:*"],
+  ["vertex", "google/gemini-3.5-flash", "* google/*", "vertex:*"],
+  ["anthropic", "claude-opus-5-5", "* anthropic/*", "anthropic:*"],
+  ["xai", "grok-4", "*", "xai:* x-ai:* x-ai/*"],
+  ["ollama", "mistral:7b", "* mistral:*", "ollama:*"],
+  ["ollama", "openai/gpt-oss-20b", "* openai/* openai/gpt-*", "ollama:*"],
+  ["gateway", "openai/gpt-4o", "* openai/* openai/gpt-* openai/gpt-4o */gpt-4o", "gateway:*"],
+  ["gateway", "gpt-4o", "* gpt-* gpt-4o */gpt-4o", "*:gpt-4o gateway:*"],
+  [
+    "corp",
+    "openai/gpt-4o",
+    "* openai/* openai/gpt-* openai/gpt-4o */gpt-4o",
+    "corp:* corp/* corp:openai/*",
+  ],
+  ["corp", "gpt-4o", "* gpt-* gpt-4o */gpt-4o corp/*", "*:gpt-4o corp:*"],
+];
+
+describe("which models a rule of the admin's model policy is about", () => {
+  const allowed = (list: "allowlist" | "denylist", rule: string, model: string, provider: string) =>
+    checkManagedModelPolicy({ models: { [list]: [rule] } }, model, provider).allowed;
+
+  it.each(TABLE)("%s, %s", (provider, model, before, since) => {
+    const permitting = RULES.split(" ").filter((rule) =>
+      allowed("allowlist", rule, model, provider),
+    );
+    expect(permitting.sort()).toEqual(`${before} ${since}`.trim().split(" ").sort());
+    // A denylist refuses at least what it refused in 1.9.0.
+    for (const rule of before.split(" ")) {
+      expect(allowed("denylist", rule, model, provider), rule).toBe(false);
+    }
+  });
+
+  it("permits with a colon only at the provider it names", () => {
+    for (const provider of ["openrouter", "groq", "deepinfra", "gateway", "corp", "ollama"]) {
+      for (const rule of ["openai:*", "openai:gpt-4o"]) {
+        expect(allowed("allowlist", rule, "openai/gpt-4o", provider), provider).toBe(false);
+      }
+      expect(allowed("allowlist", `${provider}:openai/*`, "openai/gpt-4o", provider)).toBe(true);
+      expect(allowed("allowlist", "openai/*", "openai/gpt-4o", provider), provider).toBe(true);
+    }
+    expect(allowed("allowlist", "openai:*", "openai/gpt-4o", "openai")).toBe(true);
+    // Nor for an id typed with a colon. A name that is no provider of Omega, and a local server's tag, are part of the id.
+    for (const provider of ["openrouter", "groq", "gateway", "corp"]) {
+      expect(allowed("allowlist", "openai:*", "openai:gpt-4o", provider), provider).toBe(false);
+      const own = provider === "corp"; // the next test
+      expect(allowed("allowlist", "openai:gpt-4o", "openai:gpt-4o", provider), provider).toBe(own);
+      for (const rule of ["openai:*", "openai:gpt-4o"]) {
+        expect(allowed("denylist", rule, "openai:gpt-4o", provider), provider).toBe(false);
+      }
+      expect(allowed("allowlist", `${provider}:*`, "openai:gpt-4o", provider), provider).toBe(true);
+      expect(allowed("allowlist", "team-a:*", "team-a:fast", provider), provider).toBe(true);
+    }
+    expect(allowed("allowlist", "mistral:*", "mistral:7b", "ollama")).toBe(true);
+  });
+
+  it("denies a Claude Code model by its full name when a short name was picked", () => {
+    const names = modelAliasNames("anthropic");
+    expect(names).toContain("sonnet");
+    for (const short of names) {
+      const full = canonicalizeModelAlias("anthropic", short);
+      for (const picked of [short, `claude-code/${short}`, full]) {
+        for (const rule of [
+          `claude-code/${full}`,
+          `claude-code:${full}`,
+          `claude-code:${full.slice(0, -1)}*`,
+        ]) {
+          expect(allowed("denylist", rule, picked, "claude-code"), `${rule}, ${picked}`).toBe(
+            false,
+          );
+        }
+        for (const name of picked === full ? [full] : [short, full]) {
+          for (const rule of [`anthropic/${name}`, `anthropic:${name}`]) {
+            expect(allowed("denylist", rule, picked, "claude-code"), `${rule}, ${picked}`).toBe(
+              false,
+            );
+          }
+        }
+        expect(allowed("denylist", "claude-code:claude-other", picked, "claude-code")).toBe(true);
+        expect(allowed("denylist", `claude-code/${full}`, full, "anthropic")).toBe(true);
+      }
+    }
+  });
+
+  it("permits a Claude Code model typed with its provider under a rule for that name, as in 1.9.0", () => {
+    const full = canonicalizeModelAlias("anthropic", "sonnet");
+    for (const picked of ["claude-code/sonnet", `claude-code/${full}`]) {
+      for (const rule of ["claude-code/*", picked, "claude-*", "*"]) {
+        expect(allowed("allowlist", rule, picked, "claude-code"), `${rule}, ${picked}`).toBe(true);
+        const models = { allowlist: [rule], denylist: [full] };
+        expect(checkManagedModelPolicy({ models }, picked, "claude-code").allowed, picked).toBe(
+          false,
+        );
+      }
+      expect(allowed("allowlist", "claude-code/opus", picked, "claude-code")).toBe(false);
+    }
+  });
+
+  it("permits a tag by its whole name at a person's own endpoint, as in 1.9.0", () => {
+    const tags = ["mistral:7b", "deepseek:r1", "qwen:7b", "llama3:8b"];
+    for (const tag of tags) {
+      for (const provider of [
+        "corp",
+        "vllm",
+        "custom",
+        "ollama-cloud",
+        "openai",
+        "ollama",
+        "lmstudio",
+      ]) {
+        expect(allowed("allowlist", tag, tag, provider), `${tag}, ${provider}`).toBe(true);
+        expect(allowed("denylist", tag, tag, provider), `${tag}, ${provider}`).toBe(false);
+        expect(allowed("allowlist", `${provider}:*`, tag, provider), `${tag}, ${provider}`).toBe(
+          true,
+        );
+        expect(allowed("allowlist", "mistral:8x7b", tag, provider), `${tag}, ${provider}`).toBe(
+          false,
+        );
+      }
+    }
+    for (const provider of ["openrouter", "huggingface", "groq", "gateway", "future-agi"]) {
+      expect(allowed("allowlist", "mistral:7b", "mistral:7b", provider), provider).toBe(false);
+    }
+    // With a star the rule is about the vendor, except on a local server.
+    for (const provider of ["corp", "vllm", "openai"]) {
+      expect(allowed("allowlist", "mistral:*", "mistral:7b", provider), provider).toBe(false);
+    }
+    expect(allowed("allowlist", "openai:*", "openai:gpt-5", "openai-chatgpt")).toBe(true);
+  });
+});

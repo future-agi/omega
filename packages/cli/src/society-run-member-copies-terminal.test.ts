@@ -41,6 +41,7 @@ beforeEach(async () => {
   await writeFile(path.join(workspace, "keep.txt"), "kept\n", "utf8");
 });
 afterEach(async () => {
+  unasked.command = undefined;
   await rm(home, { recursive: true, force: true });
   await rm(workspace, { recursive: true, force: true });
 });
@@ -159,6 +160,8 @@ function terminal(answer: (card: string) => string | undefined): Terminal {
 
 /** The environment of each sandbox an approval gate inspects commands in. */
 const gates = vi.hoisted(() => [] as { env: Readonly<Record<string, string>> }[]);
+/** A command the gate lets run unasked, as a trusted directory does for a low-risk one on a host that confines it. */
+const unasked = vi.hoisted(() => ({ command: undefined as string | undefined }));
 vi.mock("./chat/approval-gate.js", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./chat/approval-gate.js")>();
   return {
@@ -166,7 +169,11 @@ vi.mock("./chat/approval-gate.js", async (importOriginal) => {
     makeChatApproveTool: (...args: Parameters<typeof actual.makeChatApproveTool>) => {
       const policy = (args[2] as unknown as { policy: { env?: Record<string, string> } }).policy;
       gates.push({ env: policy.env ?? {} });
-      return actual.makeChatApproveTool(...args);
+      const gate = actual.makeChatApproveTool(...args);
+      return async (...call: Parameters<typeof gate>) =>
+        unasked.command !== undefined && call[0].arguments["command"] === unasked.command
+          ? { approved: true }
+          : await gate(...call);
     },
   };
 });
@@ -178,6 +185,7 @@ async function run(
   extra: readonly string[] = [],
   resolve = async (): Promise<SocietyModelResolution> => ({ ok: true, provider }),
   json = true,
+  env: NodeJS.ProcessEnv = {},
 ) {
   let out = "",
     err = "";
@@ -204,7 +212,7 @@ async function run(
           return true;
         },
       },
-      env: { HOME: home, OMEGA_HOME: home, OMEGA_BRAIN_DIR: home, NO_COLOR: "1" },
+      env: { HOME: home, OMEGA_HOME: home, OMEGA_BRAIN_DIR: home, NO_COLOR: "1", ...env },
       resolveModel: resolve,
       workspaceRoot: workspace,
       terminal: at?.io ?? { stdin: new PassThrough(), stdout: new PassThrough() },
@@ -1010,20 +1018,59 @@ describe("omega society run --member-copies at a terminal", { timeout: 90_000 },
     expect(await filesIn()).toEqual(["keep.txt"]);
   });
 
-  it("with no terminal and no host to ask, refuses before any model is resolved", async () => {
-    const resolve = vi.fn(
-      async (): Promise<SocietyModelResolution> => ({ ok: true, provider: membersThatCall({}) }),
-    );
-    const { code, err } = await run(membersThatCall({}), undefined, [], resolve);
-    expect(code).toBe(2);
-    expect(err).toContain(
-      "--member-copies asks you to approve each write and command, and there is no terminal to ask at",
-    );
-    expect(err).not.toMatch(/declined/iu);
-    expect(resolve).not.toHaveBeenCalled();
-    expect(existsSync(path.join(workspace, ".omega"))).toBe(false);
+  describe.each(["fixed", "tree"])("with nobody to answer, on --route %s", (route) => {
+    it("a refused write and command: no card, nothing changes here, and the run still delivers", async () => {
+      const results: string[] = [];
+      const provider = membersThatCall(
+        { alpha: [write("a.txt", "a\n")], beta: [shell("echo b > b.txt")] },
+        results,
+      );
+      const { code, report, err } = await run(provider, undefined, ["--route", route]);
+      expect(code).toBe(0);
+      expect(report).toMatchObject({ deliverable: true, terminatedBy: null });
+      expect(report.memberCopies).toMatchObject({ approved: false, applied: [], kept: null });
+      expect(report.memberCopies.status).toMatch(
+        /No file changed, so nothing was applied\. 2 member writes or commands were refused, as nobody could approve them here\.$/u,
+      );
+      expect(report.result.split(report.memberCopies.status)).toHaveLength(2);
+      expect(results).toHaveLength(2);
+      for (const result of results)
+        expect(result).toMatch(/requires review; non-interactive sessions|no_interactive_channel/u);
+      expect(`${results.join("\n")}${report.result}${err}`).not.toMatch(/declined|chose deny/iu);
+      expect(await filesIn()).toEqual(["keep.txt"]);
+    });
+    it("nothing to change: the result as without a refusal", async () => {
+      const { code, report } = await run(membersThatCall({ alpha: [], beta: [] }), undefined, [
+        "--route",
+        route,
+      ]);
+      expect(code).toBe(0);
+      expect(report.deliverable).toBe(true);
+      expect(report.memberCopies.status).toMatch(/No file changed, so nothing was applied\.$/u);
+    });
   });
-
+  it("with nobody to answer, changes of a command that needs no approval stay in the kept copy", async () => {
+    unasked.command = "echo b > b.txt";
+    const provider = membersThatCall({ alpha: [shell(unasked.command)], beta: [] });
+    const { code, report } = await run(provider, undefined);
+    expect(code).toBe(0);
+    expect(report).toMatchObject({ deliverable: true, terminatedBy: null });
+    expect(report.memberCopies.status).toContain(
+      "Not applied: nobody could answer the change card; your tree is as it was, and the staged copy is kept at ",
+    );
+    expect(report.memberCopies.status).not.toContain("refused");
+    expect(existsSync(path.join(report.memberCopies.kept!, "root", "b.txt"))).toBe(true);
+    expect(await filesIn()).toEqual(["keep.txt"]);
+  });
+  it("a CI run is not asked, terminal or not", async () => {
+    const at = terminal(() => undefined);
+    const provider = membersThatCall({ alpha: [write("a.txt", "a\n")], beta: [] });
+    const { code, report } = await run(provider, at, [], undefined, true, { CI: "true" });
+    expect(code).toBe(0);
+    expect(at.cards).toEqual([]);
+    expect(report.memberCopies.status).toContain("1 member write or command was refused");
+    expect(await filesIn()).toEqual(["keep.txt"]);
+  });
   it.each(["member", "end"] as const)(
     "ctrl-c at the %s card stops the run with exit 130",
     async (which) => {

@@ -4,6 +4,7 @@
  */
 
 import { pathSegment } from "./path-segment.js";
+import { sameHostFetch } from "./same-host-fetch.js";
 import type {
   SocietyRemoteControl,
   SocietyRemoteControlRequest,
@@ -32,7 +33,7 @@ export function swarmControlPath(swarmId: string, request: SocietyRemoteControlR
 
 /** Sends a society's stop, pause and steer calls to the hub that runs its members. */
 export function createSwarmHubControl(options: SwarmHubControlOptions): SocietyRemoteControl {
-  const fetchImpl = options.fetchImpl ?? fetch;
+  const fetchImpl = sameHostFetch(options.fetchImpl ?? fetch);
   return {
     async control(request) {
       const url = new URL(swarmControlPath(options.swarmId, request), options.serverUrl);

@@ -51,7 +51,7 @@ interface MemoryStore {
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:220-243`.
+`packages/memory/src/stores/memory.ts:272-295`.
 
 </details>
 
@@ -109,7 +109,7 @@ and returns a receipt ([Cookbook §19.10](19-cookbook.md#1910-verifiable-erasure
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:223-236`.
+`packages/memory/src/stores/memory.ts:275-288`.
 
 </details>
 

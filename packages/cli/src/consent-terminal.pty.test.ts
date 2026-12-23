@@ -117,7 +117,7 @@ describe("a server's address, in a window of any width", () => {
   const env = { EXAMPLE_API_KEY: VALUE };
 
   it.each([60, 80, 160])(
-    "%d columns: mcp list, mcp test and plugins add show the same text",
+    "%d columns: mcp list, mcp test and plugins add show where it points, and never its value",
     async (columns) => {
       const { root, work } = machine();
       writeFileSync(
@@ -135,17 +135,18 @@ describe("a server's address, in a window of any width", () => {
           contributes: { mcpServers: [{ name: "far", transport: "http", url }] },
         }),
       );
-      for (const [args, until] of [
-        [["mcp", "list", "--scope", "project"], "never auto-load"],
-        [["mcp", "test", "far", "--scope", "project"], "retry:"],
-        [["plugins", "add", work], "[y/N]"],
+      const listed = "http://127.0.0.1:9/sse?wwwwwwwww=[hidden]";
+      for (const [args, until, address] of [
+        [["mcp", "list", "--scope", "project"], "never auto-load", listed],
+        [["mcp", "test", "far", "--scope", "project"], "retry:", listed],
+        [["plugins", "add", work], "[y/N]", "http://127.0.0.1:9/sse?wwwwwwwww=[redacted]"],
       ] as const) {
         const { rows } = await drive({
           ...{ args, cwd: work, root, env, size: [columns, 40] },
           steps: [["wait", until, 90], ["quiet", 0.6, 10], ["mark"]],
         });
         const shown = compact(rows.map(({ text }) => text));
-        expect(shown, args.join(" ")).toMatch(/wwwwwwwww=\[(redacted|hidden)\]/);
+        expect(shown, args.join(" ")).toContain(address);
         for (let at = 0; at + 8 <= VALUE.length; at += 1) {
           expect(shown, args.join(" ")).not.toContain(VALUE.slice(at, at + 8));
         }

@@ -500,8 +500,8 @@
     ]
   },
   "counts": {
-    "types": 1725,
-    "fields": 13958
+    "types": 1727,
+    "fields": 13978
   },
   "types": [
     {
@@ -13734,6 +13734,11 @@
           "in": "packages/core/src/runtime.ts"
         },
         {
+          "name": "toolRateLimits",
+          "from": "OmegaRuntimeOptions",
+          "in": "packages/core/src/runtime.ts"
+        },
+        {
           "name": "maxModelCalls",
           "from": "RuntimeMiddlewareOptions",
           "in": "packages/core/src/runtime-middleware.ts"
@@ -17640,7 +17645,7 @@
       "id": "MemoryConsolidationApplyOptions",
       "name": "MemoryConsolidationApplyOptions",
       "module": "@omega/memory",
-      "declaredIn": "packages/memory/src/stores/memory.ts",
+      "declaredIn": "packages/memory/src/stores/memory-consolidation-types.ts",
       "reachedFrom": "applyMemoryConsolidationReceipt(options) (@omega/memory API used on a docs page)",
       "fields": [
         "memory",
@@ -17663,7 +17668,7 @@
       "id": "MemoryConsolidationApplyRehearsalOptions",
       "name": "MemoryConsolidationApplyRehearsalOptions",
       "module": "@omega/memory",
-      "declaredIn": "packages/memory/src/stores/memory.ts",
+      "declaredIn": "packages/memory/src/stores/memory-consolidation-types.ts",
       "reachedFrom": "rehearseMemoryConsolidationApply(options) (@omega/memory API used on a docs page)",
       "fields": [
         "now",
@@ -17717,7 +17722,7 @@
       "id": "MemoryConsolidationCycleOptions",
       "name": "MemoryConsolidationCycleOptions",
       "module": "@omega/memory",
-      "declaredIn": "packages/memory/src/stores/memory.ts",
+      "declaredIn": "packages/memory/src/stores/memory-consolidation-types.ts",
       "reachedFrom": "runMemoryConsolidationCycle(options) (@omega/memory API used on a docs page)",
       "fields": [
         "memory",
@@ -17741,7 +17746,7 @@
       "id": "MemoryConsolidationOptions",
       "name": "MemoryConsolidationOptions",
       "module": "@omega/memory",
-      "declaredIn": "packages/memory/src/stores/memory.ts",
+      "declaredIn": "packages/memory/src/stores/memory-consolidation-types.ts",
       "reachedFrom": "createMemoryConsolidationPlanFromBundle(options) (@omega/memory API used on a docs page)",
       "fields": [
         "now",
@@ -17759,7 +17764,7 @@
       "id": "MemoryConsolidationReceiptFilter",
       "name": "MemoryConsolidationReceiptFilter",
       "module": "@omega/memory",
-      "declaredIn": "packages/memory/src/stores/memory.ts",
+      "declaredIn": "packages/memory/src/stores/memory-consolidation-types.ts",
       "reachedFrom": "new FileMemoryConsolidationReceiptStore().latest(filter) (@omega/memory API used on a docs page)",
       "fields": [
         "scheduleId",
@@ -17779,7 +17784,7 @@
       "id": "MemoryConsolidationReceiptOptions",
       "name": "MemoryConsolidationReceiptOptions",
       "module": "@omega/memory",
-      "declaredIn": "packages/memory/src/stores/memory.ts",
+      "declaredIn": "packages/memory/src/stores/memory-consolidation-types.ts",
       "reachedFrom": "createMemoryConsolidationReceipt(options) (@omega/memory API used on a docs page)",
       "fields": [
         "now",
@@ -17800,7 +17805,7 @@
       "id": "MemoryConsolidationRecordWritePlanOptions",
       "name": "MemoryConsolidationRecordWritePlanOptions",
       "module": "@omega/memory",
-      "declaredIn": "packages/memory/src/stores/memory.ts",
+      "declaredIn": "packages/memory/src/stores/memory-consolidation-types.ts",
       "reachedFrom": "createMemoryConsolidationPlanForRecordWrite(options) (@omega/memory API used on a docs page)",
       "fields": [
         "recordId",
@@ -17808,47 +17813,47 @@
         {
           "name": "now",
           "from": "MemoryConsolidationOptions",
-          "in": "packages/memory/src/stores/memory.ts"
+          "in": "packages/memory/src/stores/memory-consolidation-types.ts"
         },
         {
           "name": "maxWorkingMemoryAgeMs",
           "from": "MemoryConsolidationOptions",
-          "in": "packages/memory/src/stores/memory.ts"
+          "in": "packages/memory/src/stores/memory-consolidation-types.ts"
         },
         {
           "name": "maxEpisodicAgeMs",
           "from": "MemoryConsolidationOptions",
-          "in": "packages/memory/src/stores/memory.ts"
+          "in": "packages/memory/src/stores/memory-consolidation-types.ts"
         },
         {
           "name": "lowImportanceThreshold",
           "from": "MemoryConsolidationOptions",
-          "in": "packages/memory/src/stores/memory.ts"
+          "in": "packages/memory/src/stores/memory-consolidation-types.ts"
         },
         {
           "name": "replayImportanceThreshold",
           "from": "MemoryConsolidationOptions",
-          "in": "packages/memory/src/stores/memory.ts"
+          "in": "packages/memory/src/stores/memory-consolidation-types.ts"
         },
         {
           "name": "pruneDuplicateContent",
           "from": "MemoryConsolidationOptions",
-          "in": "packages/memory/src/stores/memory.ts"
+          "in": "packages/memory/src/stores/memory-consolidation-types.ts"
         },
         {
           "name": "reviewerId",
           "from": "MemoryConsolidationOptions",
-          "in": "packages/memory/src/stores/memory.ts"
+          "in": "packages/memory/src/stores/memory-consolidation-types.ts"
         },
         {
           "name": "reason",
           "from": "MemoryConsolidationOptions",
-          "in": "packages/memory/src/stores/memory.ts"
+          "in": "packages/memory/src/stores/memory-consolidation-types.ts"
         },
         {
           "name": "metadata",
           "from": "MemoryConsolidationOptions",
-          "in": "packages/memory/src/stores/memory.ts"
+          "in": "packages/memory/src/stores/memory-consolidation-types.ts"
         }
       ]
     },
@@ -17856,7 +17861,7 @@
       "id": "MemoryConsolidationRollbackApplyFilter",
       "name": "MemoryConsolidationRollbackApplyFilter",
       "module": "@omega/memory",
-      "declaredIn": "packages/memory/src/stores/memory.ts",
+      "declaredIn": "packages/memory/src/stores/memory-consolidation-types.ts",
       "reachedFrom": "new FileMemoryConsolidationRollbackApplyStore().latest(filter) (@omega/memory API used on a docs page)",
       "fields": [
         "receiptId",
@@ -17875,7 +17880,7 @@
       "id": "MemoryConsolidationRollbackApplyOptions",
       "name": "MemoryConsolidationRollbackApplyOptions",
       "module": "@omega/memory",
-      "declaredIn": "packages/memory/src/stores/memory.ts",
+      "declaredIn": "packages/memory/src/stores/memory-consolidation-types.ts",
       "reachedFrom": "applyMemoryConsolidationRollback(options) (@omega/memory API used on a docs page)",
       "fields": [
         "memory",
@@ -17906,7 +17911,7 @@
       "id": "MemoryConsolidationRollbackApplyProofReceiptOptions",
       "name": "MemoryConsolidationRollbackApplyProofReceiptOptions",
       "module": "@omega/memory",
-      "declaredIn": "packages/memory/src/stores/memory.ts",
+      "declaredIn": "packages/memory/src/stores/memory-consolidation-types.ts",
       "reachedFrom": "createMemoryConsolidationRollbackApplyProofReceipt(options) (@omega/memory API used on a docs page)",
       "fields": [
         "generatedAt",
@@ -17918,7 +17923,7 @@
       "id": "MemoryConsolidationUndoRehearsalOptions",
       "name": "MemoryConsolidationUndoRehearsalOptions",
       "module": "@omega/memory",
-      "declaredIn": "packages/memory/src/stores/memory.ts",
+      "declaredIn": "packages/memory/src/stores/memory-consolidation-types.ts",
       "reachedFrom": "rehearseMemoryConsolidationUndo(options) (@omega/memory API used on a docs page)",
       "fields": [
         "now",
@@ -18940,7 +18945,7 @@
       "id": "MemoryRestCyclePressureOptions",
       "name": "MemoryRestCyclePressureOptions",
       "module": "@omega/memory",
-      "declaredIn": "packages/memory/src/stores/memory.ts",
+      "declaredIn": "packages/memory/src/stores/memory-consolidation-types.ts",
       "reachedFrom": "createMemoryRestCyclePressureFromBundle(options) (@omega/memory API used on a docs page)",
       "fields": [
         "scheduleId",
@@ -18950,47 +18955,47 @@
         {
           "name": "now",
           "from": "MemoryConsolidationOptions",
-          "in": "packages/memory/src/stores/memory.ts"
+          "in": "packages/memory/src/stores/memory-consolidation-types.ts"
         },
         {
           "name": "maxWorkingMemoryAgeMs",
           "from": "MemoryConsolidationOptions",
-          "in": "packages/memory/src/stores/memory.ts"
+          "in": "packages/memory/src/stores/memory-consolidation-types.ts"
         },
         {
           "name": "maxEpisodicAgeMs",
           "from": "MemoryConsolidationOptions",
-          "in": "packages/memory/src/stores/memory.ts"
+          "in": "packages/memory/src/stores/memory-consolidation-types.ts"
         },
         {
           "name": "lowImportanceThreshold",
           "from": "MemoryConsolidationOptions",
-          "in": "packages/memory/src/stores/memory.ts"
+          "in": "packages/memory/src/stores/memory-consolidation-types.ts"
         },
         {
           "name": "replayImportanceThreshold",
           "from": "MemoryConsolidationOptions",
-          "in": "packages/memory/src/stores/memory.ts"
+          "in": "packages/memory/src/stores/memory-consolidation-types.ts"
         },
         {
           "name": "pruneDuplicateContent",
           "from": "MemoryConsolidationOptions",
-          "in": "packages/memory/src/stores/memory.ts"
+          "in": "packages/memory/src/stores/memory-consolidation-types.ts"
         },
         {
           "name": "reviewerId",
           "from": "MemoryConsolidationOptions",
-          "in": "packages/memory/src/stores/memory.ts"
+          "in": "packages/memory/src/stores/memory-consolidation-types.ts"
         },
         {
           "name": "reason",
           "from": "MemoryConsolidationOptions",
-          "in": "packages/memory/src/stores/memory.ts"
+          "in": "packages/memory/src/stores/memory-consolidation-types.ts"
         },
         {
           "name": "metadata",
           "from": "MemoryConsolidationOptions",
-          "in": "packages/memory/src/stores/memory.ts"
+          "in": "packages/memory/src/stores/memory-consolidation-types.ts"
         }
       ]
     },
@@ -22449,6 +22454,11 @@
           "in": "packages/core/src/runtime.ts"
         },
         {
+          "name": "toolRateLimits",
+          "from": "OmegaRuntimeOptions",
+          "in": "packages/core/src/runtime.ts"
+        },
+        {
           "name": "maxModelCalls",
           "from": "RuntimeMiddlewareOptions",
           "in": "packages/core/src/runtime-middleware.ts"
@@ -22869,6 +22879,11 @@
         },
         {
           "name": "memoryModel",
+          "from": "OmegaRuntimeOptions",
+          "in": "packages/core/src/runtime.ts"
+        },
+        {
+          "name": "toolRateLimits",
           "from": "OmegaRuntimeOptions",
           "in": "packages/core/src/runtime.ts"
         },
@@ -26652,7 +26667,24 @@
         "enabled",
         "enabledTools",
         "disabledTools",
-        "deferLoading"
+        "deferLoading",
+        {
+          "name": "rateLimits",
+          "from": "OmegaMcpServerConfig",
+          "in": "packages/core/src/mcp-config.ts"
+        }
+      ]
+    },
+    {
+      "id": "OmegaMcpServerRateLimits",
+      "name": "OmegaMcpServerRateLimits",
+      "module": "@omega/core",
+      "declaredIn": "packages/core/src/mcp-config.ts",
+      "reachedFrom": "OmegaMcpServerConfig.rateLimits",
+      "fields": [
+        "maxConcurrentCalls",
+        "apiKey",
+        "apiKeyMaxConcurrentCalls"
       ]
     },
     {
@@ -29272,6 +29304,11 @@
         },
         {
           "name": "memoryModel",
+          "from": "OmegaRuntimeOptions",
+          "in": "packages/core/src/runtime.ts"
+        },
+        {
+          "name": "toolRateLimits",
           "from": "OmegaRuntimeOptions",
           "in": "packages/core/src/runtime.ts"
         },
@@ -35747,6 +35784,11 @@
           "in": "packages/core/src/runtime.ts"
         },
         {
+          "name": "toolRateLimits",
+          "from": "OmegaRuntimeOptions",
+          "in": "packages/core/src/runtime.ts"
+        },
+        {
           "name": "maxModelCalls",
           "from": "RuntimeMiddlewareOptions",
           "in": "packages/core/src/runtime-middleware.ts"
@@ -36836,6 +36878,7 @@
       "fields": [
         "forbiddenPaths",
         "forbiddenNames",
+        "readOnlyNames",
         "readOnlyPaths",
         "protectIgnoredPaths",
         "forbiddenCommandTokens",
@@ -40395,7 +40438,12 @@
       "reachedFrom": "createToolMediaAdmissionBudget(limits) (@omega/core API imported by a docs example)",
       "fields": [
         "maxParts",
-        "maxEncodedBytes"
+        "maxEncodedBytes",
+        {
+          "name": "evictToParts",
+          "from": "ToolMediaAdmissionLimits",
+          "in": "packages/core/src/tools.ts"
+        }
       ]
     },
     {
@@ -40470,6 +40518,24 @@
         "method",
         "path",
         "version"
+      ]
+    },
+    {
+      "id": "ToolRateLimitsOptions",
+      "name": "ToolRateLimitsOptions",
+      "module": "@omega/core",
+      "declaredIn": "packages/core/src/tool-rate-limits.ts",
+      "reachedFrom": "GovernedBrowserRunOptions.toolRateLimits",
+      "fields": [
+        "perServer",
+        "perApiKey",
+        "serverApiKeys",
+        "rateLimitRetries",
+        "maxRetryDelayMs",
+        "baseRetryDelayMs",
+        "now",
+        "sleep",
+        "random"
       ]
     },
     {

@@ -52,7 +52,12 @@ afterEach(() => {
 
 const userFile = () => path.join(home, "config.json");
 const projectFile = () => path.join(workspace, ".omega", "chat.config.json");
-const read = (file: string): Record<string, unknown> => JSON.parse(readFileSync(file, "utf8"));
+/** A settings file without its schema version, which every new file starts with. */
+const read = (file: string): Record<string, unknown> => {
+  const settings = JSON.parse(readFileSync(file, "utf8"));
+  delete settings._configVersion;
+  return settings;
+};
 const write = (file: string, value: unknown) => writeFileSync(file, JSON.stringify(value));
 
 /** One start of a chat: `interactive` hands notices to the chat, a script gets them on stderr. */

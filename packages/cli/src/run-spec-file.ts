@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { mkdir, readFile } from "node:fs/promises";
+import { mkdir } from "node:fs/promises";
 import path from "node:path";
 import { modelRetryEnabled, namedModelRetries, type AgentSpec } from "@omega/core";
 import { createProviderFromModel, NATIVE_PROTOCOL_VENDOR_INFO, type CreateProviderFromModelOptions, type ModelProvider, type ModelRetryOptions } from "@omega/core";
@@ -118,34 +118,21 @@ export async function prepareRunSpecSandbox(agent: AgentSpec, specPath: string):
   return { ...agent, sandbox: { ...sandbox, root } };
 }
 
-/**
- * Produce a safe JSON parse failure reason without echoing raw file content prefixes
- * (V8's `SyntaxError.message` includes leading file bytes such as `Unexpected token '#', "##\\n# User "...`).
- */
-export function sanitizeJsonParseError(error: unknown): string {
-  const message = error instanceof Error ? error.message : "";
-  if (/^Unexpected end of JSON input/i.test(message)) {
-    return "unexpected end of JSON input";
-  }
-  const location = /\bat position \d+(?: \(line \d+ column \d+\))?|\bat line \d+ column \d+/i.exec(message)?.[0];
-  return location !== undefined ? `invalid JSON syntax ${location}` : "invalid JSON syntax";
-}
-
 /** Read the spec for `omega run` (or `command`), naming the file and the `--spec` flag when it is missing or is not JSON. */
 export async function readRunSpecJson(specPath: string, command = "omega run"): Promise<unknown> {
   let text: string;
   try {
-    text = await readFile(specPath, "utf8");
+    text = await readTextFile(specPath);
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") {
-      throw withExitReason(new Error(`${command}: cannot read the agent spec ${specPath}: no such file. Pass --spec <file> (default omega.agent.json).${specHereHint(command)}`), "file_not_found");
+      throw withExitReason(new Error(`${command}: cannot read the agent spec ${specPath}: no such file. Pass --spec <file> (default omega.agent.json).${specPath === "omega.agent.json" ? " This folder has no agent project. To create one, type: omega init my-agent. To chat without one, type: omega chat" : specHereHint(command)}`), "file_not_found");
     }
     throw error;
   }
   try {
-    return JSON.parse(text.replace(/^\uFEFF/u, "")); // a UTF-8 BOM (Notepad, PowerShell) is not JSON syntax
+    return parseJsonText(text);
   } catch (error) {
-    throw withExitReason(new Error(`${command}: the agent spec ${specPath} is not valid JSON: ${sanitizeJsonParseError(error)}`), "invalid_spec");
+    throw withExitReason(new Error(`${command}: the agent spec ${specPath} is not valid JSON: ${(error as Error).message}`), "invalid_spec");
   }
 }
 
@@ -194,16 +181,16 @@ import { maskCaughtErrorText } from "./environment-variable-name.js";
 import { clientModelTotalTimeoutMs } from "./model-total-timeout.js";
 
 /**
- * Read a JSON file named on the command line of `command`. A leading UTF-8 BOM (Notepad, PowerShell) is dropped. Invalid
- * JSON is reported by file name and position only: V8's own message quotes the start of the file. A missing file keeps
+ * Read a JSON file named on the command line of `command`, in any encoding Windows saves it in (json-file.ts). Invalid
+ * JSON is reported by file name, place and fix only: V8's own message quotes the start of the file. A missing file keeps
  * its ENOENT error.
  */
 export async function readJsonInput(filePath: string, command: string): Promise<unknown> {
-  const text = await readFile(filePath, "utf8");
+  const text = await readTextFile(filePath);
   try {
-    return JSON.parse(text.replace(/^\uFEFF/u, ""));
+    return parseJsonText(text);
   } catch (error) {
-    throw new Error(`${command}: invalid JSON in ${filePath}: ${sanitizeJsonParseError(error)}`);
+    throw new Error(`${command}: invalid JSON in ${filePath}: ${(error as Error).message}`);
   }
 }
 /**
@@ -216,3 +203,4 @@ export function coreRouteModelId(backend: string, model: string): string {
   const named = lead === `${backend.toLowerCase()}:` || lead === "bedrock/" && backend.toLowerCase() === "bedrock";
   return named && model.length > lead.length ? model.slice(lead.length) : model;
 }
+import { parseJsonText, readTextFile } from "./json-file.js";

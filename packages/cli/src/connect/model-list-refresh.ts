@@ -832,6 +832,8 @@ export async function modelsRefreshCommand(
     );
     return 2;
   }
+  const { dropRefusedEnvKeys } = await import("../chat/unnamed-model.js");
+  await dropRefusedEnvKeys((io.env as NodeJS.ProcessEnv | undefined) ?? process.env);
   const result = await refreshModelList({
     trigger: "manual",
     ...(io.env !== undefined ? { env: io.env as NodeJS.ProcessEnv } : {}),

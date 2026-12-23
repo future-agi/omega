@@ -93,7 +93,7 @@ NOTES_FILE=$PWD/notes.json omega plugins list
 
 <details><summary>Source</summary>
 
-`add`, `verify`, `enable` and `list` (`packages/cli/src/plugin-command.ts:336-697`, `packages/cli/src/plugin-command.ts:924-1104`); `tools` becomes the server's tool allowlist in `omega chat` (`packages/core/src/plugin-registry.ts:308`, `packages/cli/src/chat/mcp-tool-selection.ts:88-101`); the confirmation off a terminal (`packages/cli/src/plugin-command.ts:719-739`); the order of the availability checks, disabled first (`packages/core/src/plugin-registry.ts:120-142`); the fingerprint check (`packages/cli/src/plugin-store.ts:462-479`).
+`add`, `verify`, `enable` and `list` (`packages/cli/src/plugin-command.ts:338-703`, `packages/cli/src/plugin-command.ts:930-1110`); `tools` becomes the server's tool allowlist in `omega chat` (`packages/core/src/plugin-registry.ts:311`, `packages/cli/src/chat/mcp-tool-selection.ts:88-101`); the confirmation off a terminal (`packages/cli/src/plugin-command.ts:725-745`); the order of the availability checks, disabled first (`packages/core/src/plugin-registry.ts:121-143`); the fingerprint check (`packages/cli/src/plugin-store.ts:462-479`).
 
 </details>
 
@@ -175,7 +175,7 @@ The registry, `plugins.json` in Omega home, is owner-readable only. After editin
 
 <details><summary>Source</summary>
 
-`disable` and `remove` (`packages/cli/src/plugin-command.ts:1034-1146`); the registry path and its file mode (`packages/cli/src/plugin-store.ts:96-99`, `packages/cli/src/plugin-store.ts:573-587`).
+`disable` and `remove` (`packages/cli/src/plugin-command.ts:1040-1152`); the registry path and its file mode (`packages/cli/src/plugin-store.ts:96-99`, `packages/cli/src/plugin-store.ts:573-587`).
 
 </details>
 
@@ -188,12 +188,12 @@ The registry, `plugins.json` in Omega home, is owner-readable only. After editin
 > - `.omega`, `.git`, `.hg` and `.svn` are left out. In `node_modules`, links are recorded by their target and not followed. Over 2,000 packages, 20,000 files, 256 MiB or 12 levels is refused.
 > - A record made before dependencies were covered is checked without them unless you run `omega plugins verify --repin`, which trusts what `node_modules` holds then.
 > - A sandboxed server keeps its data in `~/.omega-mcp-state` and cannot read your private folders.
-> - A plugin added [by a script](../../integrations/plugins-and-packs.md#options) or approved by Omega 1.9.0 or earlier stays outside the sandbox while unchanged; `omega plugins add <dir> --confine` puts it in.
+> - A plugin added [by a script](../../integrations/plugins-and-packs.md#options) or approved by a version before 1.10.0 stays outside the sandbox while unchanged; `omega plugins add <dir> --confine` puts it in.
 > - Outside the sandbox a server has your user's permissions, a minimal environment and the variables its manifest grants.
 
 <details><summary>Source</summary>
 
-`add` resolves its argument as a directory on disk (`packages/cli/src/plugin-command.ts:477-483`). The directories the fingerprint skips, and its size caps (`packages/cli/src/plugin-store.ts:41-51`, `packages/cli/src/plugin-store.ts:115-158`), and the dependency walk with its caps (`packages/cli/src/plugin-store.ts:182-296`); fingerprint verification and `--repin` (`packages/cli/src/plugin-store.ts:366-443`, `packages/cli/src/plugin-command.ts:935-992`). A plugin's server environment is built from its manifest's `env` (`packages/core/src/plugin-registry.ts:274-276`), and `omega chat` starts a stdio server with only a minimal environment plus that (`packages/cli/src/chat/mcp-bridge.ts:1352-1361`, `packages/core/src/mcp.ts:1053-1114`). `omega chat` resolves plugins with the fingerprint check at startup (`packages/cli/src/chat/plugin-mcp-servers.ts:181-206`).
+`add` resolves its argument as a directory on disk (`packages/cli/src/plugin-command.ts:467-473`). The directories the fingerprint skips, and its size caps (`packages/cli/src/plugin-store.ts:41-51`, `packages/cli/src/plugin-store.ts:115-158`), and the dependency walk with its caps (`packages/cli/src/plugin-store.ts:182-296`); fingerprint verification and `--repin` (`packages/cli/src/plugin-store.ts:366-443`, `packages/cli/src/plugin-command.ts:941-998`). A plugin's server environment is built from its manifest's `env` (`packages/core/src/plugin-registry.ts:277-279`), and `omega chat` starts a stdio server with only a minimal environment plus that (`packages/cli/src/chat/mcp-bridge.ts:1381-1390`, `packages/core/src/mcp.ts:1059-1120`). `omega chat` resolves plugins with the fingerprint check at startup (`packages/cli/src/chat/plugin-mcp-servers.ts:181-206`).
 
 </details>
 
@@ -207,7 +207,7 @@ The registry, `plugins.json` in Omega home, is owner-readable only. After editin
 
 <details><summary>Source</summary>
 
-The availability lines (`packages/core/src/plugin-registry.ts:153-160`); the refusal to install and its reasons (`packages/cli/src/plugin-command.ts:531-532`, `packages/cli/src/plugin-store.ts:146-152`, `packages/cli/src/plugin-store.ts:405-421`); an unknown id (`packages/cli/src/plugin-command.ts:1084`).
+The availability lines (`packages/core/src/plugin-registry.ts:154-161`); the refusal to install and its reasons (`packages/cli/src/plugin-command.ts:521-522`, `packages/cli/src/plugin-store.ts:146-152`, `packages/cli/src/plugin-store.ts:405-421`); an unknown id (`packages/cli/src/plugin-command.ts:1090`).
 
 </details>
 

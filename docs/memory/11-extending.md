@@ -93,7 +93,7 @@ test is named.
 Event-log persistence: `MemoryEventStore` at `packages/memory/src/event-log/event-log.ts:123`.
 Ingestion connector: `MemorySourceConnector` at `packages/memory/src/ingest/connector-types.ts:188-197`.
 
-`packages/memory/src/stores/memory.ts:258-284`.
+`packages/memory/src/stores/memory.ts:310-336`.
 
 `packages/memory/src/ingest/pipeline.ts:83-132`, `packages/memory/src/ingest/pipeline.ts:937-944`.
 
@@ -210,7 +210,7 @@ to every text in an `embedMany` batch, because a provider request carries one
 
 - **You are never called for a record the query may not see.** The store passes
   the ADMITTED set, not the store (`packages/memory/src/stores/memory.ts`, and the reasoning at
-  `:414-417`). A vector index is another route to a record, so it gets the same
+  `:466-469`). A vector index is another route to a record, so it gets the same
   boundary.
 - **The ordinary embedding leg batches each SIDE separately.** The query is
   embedded as `"query"` and uncached records as `"document"`, concurrently
@@ -227,7 +227,7 @@ to every text in an `embedMany` batch, because a provider request carries one
 
   <details><summary>Source</summary>
 
-  `packages/memory/src/embedding.ts:397-400`, `packages/memory/src/stores/memory.ts:394-467`, `packages/memory/src/stores/memory.ts:486-540`, `packages/memory/src/stores/memory.ts:448-450`, `packages/memory/src/stores/memory.ts:403-405`, `packages/memory/src/embedding.ts:367-392`.
+  `packages/memory/src/embedding.ts:397-400`, `packages/memory/src/stores/memory.ts:446-519`, `packages/memory/src/stores/memory.ts:538-592`, `packages/memory/src/stores/memory.ts:500-502`, `packages/memory/src/stores/memory.ts:455-457`, `packages/memory/src/embedding.ts:367-392`.
 
   </details>
 
@@ -315,7 +315,7 @@ embedding term is added, never substituted (`packages/memory/src/stores/memory.t
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:12456-12482`.
+`packages/memory/src/stores/memory.ts:11493-11519`.
 
 </details>
 
@@ -379,7 +379,7 @@ three sequential embeds is the cheap outcome.
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:478-506`.
+`packages/memory/src/stores/memory.ts:530-558`.
 
 </details>
 
@@ -416,7 +416,7 @@ The store publishes those vectors after revalidation
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:496-506`, `packages/memory/src/stores/memory.ts:684-696`.
+`packages/memory/src/stores/memory.ts:548-558`, `packages/memory/src/stores/memory.ts:736-748`.
 
 </details>
 
@@ -426,7 +426,7 @@ dashboards on it, that is the number you are looking at.
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:3539-3547`.
+`packages/memory/src/stores/memory.ts:2576-2584`.
 
 </details>
 
@@ -908,7 +908,7 @@ plainly at [§8.6](08-ingestion-connectors.md#what-is-not-there--the-honest-list
 The scorer's signature is positional and closed:
 
 ```text
-export function searchMemoryRecords(     // packages/memory/src/stores/memory.ts:11797-11804
+export function searchMemoryRecords(     // packages/memory/src/stores/memory.ts:10834-10841
   records: MemoryRecord[],
   query: MemoryQuery,
   embedding?: MemoryEmbeddingSearchOptions,
@@ -940,7 +940,7 @@ A fifth leg means, at minimum:
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:11631-11640`, `packages/memory/src/stores/memory.ts:11896-11916`, `packages/memory/src/stores/memory.ts:12618`, `packages/memory/src/stores/memory.ts:306-389`, `packages/memory/src/stores/memory.ts:3430`, `packages/memory/src/stores/memory.ts:4165`.
+`packages/memory/src/stores/memory.ts:10668-10677`, `packages/memory/src/stores/memory.ts:10933-10953`, `packages/memory/src/stores/memory.ts:11655`, `packages/memory/src/stores/memory.ts:358-441`, `packages/memory/src/stores/memory.ts:2467`, `packages/memory/src/stores/memory.ts:3202`.
 
 </details>
 
@@ -953,7 +953,7 @@ when comparing a bundle store's recall with an embedding-enabled store.
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:5001`, `packages/memory/src/stores/memory.ts:5043-5047`.
+`packages/memory/src/stores/memory.ts:4038`, `packages/memory/src/stores/memory.ts:4080-4084`.
 
 </details>
 
@@ -966,7 +966,7 @@ A record with no signal from any leg is filtered out before you see it:
 
 ```text
 const minScore = retrieval.minScore ?? 0;                                  // `:11885`
-if (combined.score > minScore || (minScore === 0 && combined.score > 0)) { // :12196
+if (combined.score > minScore || (minScore === 0 && combined.score > 0)) { // :11221
 ```
 
 Set `minScore` **negative** and the filter admits score-`0` records — which gives
@@ -1014,7 +1014,7 @@ Three properties of this workaround, stated so you can judge it:
 
   <details><summary>Source</summary>
 
-  `packages/memory/src/types.ts:1145`, `packages/memory/src/stores/memory.ts:11534`.
+  `packages/memory/src/types.ts:1145`, `packages/memory/src/stores/memory.ts:10571`.
 
   </details>
 
@@ -1045,14 +1045,14 @@ need the entity term at 4.5", which is one field.
 ### 11.5.1 There are two interfaces and you probably want the smaller one
 
 ```text
-export interface MemoryStore {                                    // packages/memory/src/stores/memory.ts:258-284
-  put(record, opts?): Promise<MemoryRecord>;                      // :272-275
-  search(query: MemoryQuery, selection?): Promise<MemorySearchResult[]>; // :278
-  list(scope?: MemoryScope, options?): Promise<MemoryRecord[]>;   // :277
-  delete(id: string, opts?): Promise<boolean>;                    // :282
+export interface MemoryStore {                                    // packages/memory/src/stores/memory.ts:310-336
+  put(record, opts?): Promise<MemoryRecord>;                      // :326-329
+  search(query: MemoryQuery, selection?): Promise<MemorySearchResult[]>; // :332
+  list(scope?: MemoryScope, options?): Promise<MemoryRecord[]>;   // :341
+  delete(id: string, opts?): Promise<boolean>;                    // :346
 }
 
-export interface MemoryConnector extends MemoryStore { … }        // packages/memory/src/stores/memory.ts:2981-3026
+export interface MemoryConnector extends MemoryStore { … }        // packages/memory/src/stores/memory.ts:2018-2063
 ```
 
 `MemoryConnector` adds fourteen more methods — blocks, links, the operation log,
@@ -1067,18 +1067,18 @@ file".
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:2981-3026`, `packages/memory/src/ingest/pipeline.ts:71-80`.
+`packages/memory/src/stores/memory.ts:2018-2063`, `packages/memory/src/ingest/pipeline.ts:71-80`.
 
 </details>
 
 Two optional capabilities are detected structurally rather than declared:
 `SupportsMemoryOperationRedaction` (`packages/memory/src/stores/memory.ts`), probed by
-`supportsMemoryOperationRedaction` (`:3096`) — verifiable deletion uses it when
+`supportsMemoryOperationRedaction` (`:2133`) — verifiable deletion uses it when
 present and **reports when it is not**.
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:3045-3048`, `packages/memory/src/memory-deletion.ts:171-177`.
+`packages/memory/src/stores/memory.ts:2082-2085`, `packages/memory/src/memory-deletion.ts:171-177`.
 
 </details>
 
@@ -1165,7 +1165,7 @@ current backend conformance.
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:3430`.
+`packages/memory/src/stores/memory.ts:2467`.
 
 </details>
 
@@ -1209,7 +1209,7 @@ accident of the order the three legs were written.
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:438-513`.
+`packages/memory/src/stores/memory.ts:490-565`.
 
 </details>
 
@@ -1223,7 +1223,7 @@ exported, but exposing this helper alone would not supply that owner-side logic.
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:438-513`, `packages/memory/src/stores/memory.ts:684-696`.
+`packages/memory/src/stores/memory.ts:490-565`, `packages/memory/src/stores/memory.ts:736-748`.
 
 </details>
 
@@ -1240,7 +1240,7 @@ has to copy. The one `export` keyword is still the fix.
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:438-513`.
+`packages/memory/src/stores/memory.ts:490-565`.
 
 </details>
 
@@ -1252,7 +1252,7 @@ law, and a reader who goes looking for it will not find it on the barrel.
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:12730`, `packages/memory/src/stores/memory.ts:11534`, `packages/memory/src/memory-vector-capability.ts:120`, `packages/memory/src/memory-vector-capability.ts:224`.
+`packages/memory/src/stores/memory.ts:11767`, `packages/memory/src/stores/memory.ts:10571`, `packages/memory/src/memory-vector-capability.ts:120`, `packages/memory/src/memory-vector-capability.ts:224`.
 
 </details>
 
@@ -1277,7 +1277,7 @@ The identity helpers are `memoryRecordsVisibleToCaller` (`packages/memory/src/st
 (`packages/memory/src/stores/memory-tenant-gate.ts:75-83`), `memoryCallerList` (`packages/memory/src/stores/memory-tenant-gate.ts:209`), `memoryCallerQuery` (`packages/memory/src/stores/memory-tenant-gate.ts:230`) and `memoryCallerRecord`, which a store's `put` calls first (`packages/memory/src/stores/memory-tenant-gate.ts:443`); the kit's identity arms are `memoryStoreIdentityArms`
 (`packages/memory/src/memory-store-conformance-identity.ts:37`).
 
-`packages/memory/src/stores/memory.ts:258-284`.
+`packages/memory/src/stores/memory.ts:310-336`.
 
 </details>
 
@@ -1991,7 +1991,7 @@ The output above records the earlier defect, not the current cascade. `FALLBACK_
 
   <details><summary>Source</summary>
 
-  `packages/memory/src/stores/memory.ts:306-389`, `packages/memory/src/extract/types.ts:317-322`.
+  `packages/memory/src/stores/memory.ts:358-441`, `packages/memory/src/extract/types.ts:317-322`.
 
   </details>
 
@@ -2361,7 +2361,7 @@ the property that makes this seam safe to open even though it is not open yet.
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:337-346`.
+`packages/memory/src/stores/memory.ts:389-398`.
 
 </details>
 
@@ -2424,15 +2424,15 @@ real time, and two are one-line fixes.
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:438-513`.
+`packages/memory/src/stores/memory.ts:490-565`.
 
 </details>
 
-**Finding 9's reachability caveat is now closed.** §3 says all six symbols are exported and links to the current anchor (`docs/memory/03-using-it.md:29-37`). Its remaining `MemoryStore` citation still names line 180 (`docs/memory/03-using-it.md:43-51`); the current declaration is `packages/memory/src/stores/memory.ts`. The old `:76` reference records a historical defect, not the declaration's current location.
+**Finding 9's reachability caveat is now closed.** §3 says all six symbols are exported and links to the current anchor (`docs/memory/03-using-it.md:29-37`). Its remaining `MemoryStore` citation still names line 180 (`docs/memory/03-using-it.md:43-51`); the current declaration is `packages/memory/src/stores/memory.ts`. The old `:128` reference records a historical defect, not the declaration's current location.
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:258-284`.
+`packages/memory/src/stores/memory.ts:310-336`.
 
 </details>
 

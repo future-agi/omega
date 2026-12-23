@@ -6,6 +6,6 @@
 "@omega/bench": patch
 ---
 
-Fixed: Windows-style relative paths now work in plugin launchers, deploy bridge checks, Studio TypeScript diagnostics and red-green evidence. Home-directory shortening now handles native Windows paths. The Windows CI job also exercises path handling, saved files and CLI startup with a local model stub.
+Fixed: on Windows, relative paths written with a backslash work for the programs of plugins and for the bridge command that `omega deploy` checks. Omega Studio names the file and line of a TypeScript syntax error there, and the welcome screen of the chat shows your home folder as `~`.
 
-Upgrade: no configuration changes are required. Existing command forms, output and saved-file formats remain compatible; plugin package names, URLs and flag values remain unchanged.
+Upgrade: nothing to change.

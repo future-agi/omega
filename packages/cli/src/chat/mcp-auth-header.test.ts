@@ -14,6 +14,7 @@ import { getMcpSecret } from "./mcp-secrets.js";
 vi.mock("./mcp-secrets.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./mcp-secrets.js")>()),
   getMcpSecret: vi.fn(),
+  makeMcpHomePrivate: vi.fn(),
   mcpSecretNames: vi.fn(() => []),
   prepareSecretsHome: vi.fn()
 }));

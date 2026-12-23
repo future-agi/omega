@@ -96,7 +96,7 @@ describe("login/logout flag validation, interactive input safety, and MCP home r
       ...makeIo({ stdout: setupOut.stdout, stderr: setupErr.stdout, isTty: true }),
       prompt: async () => setupAnswers.shift() ?? "",
     });
-    expect(setupCode).toBe(0);
+    expect(setupCode).toBe(2); // leaving after a mistake keeps the exit code of the mistake
     expect(setupOut.text()).toContain("looks like an API key");
     expect(`${setupOut.text()}${setupErr.text()}`).not.toContain(hexKey);
 
@@ -1610,5 +1610,275 @@ describe("login/logout flag validation, interactive input safety, and MCP home r
     // A dash-prefixed word after `--` is not a vendor and stays on gateway logout.
     expect(shouldRouteLogoutToAuth(["--", "--quiet"], gwEnv)).toBe(false);
     expect(shouldRouteLogoutToAuth(["--", "openai"], gwEnv)).toBe(true);
+  });
+
+  it("routes all Future AGI gateway aliases on omega logout and supports --json across gateway, vendor, --all, and error paths", async () => {
+    expect(shouldRouteLogoutToAuth(["gateway"])).toBe(false);
+    expect(shouldRouteLogoutToAuth(["future-agi"])).toBe(false);
+    expect(shouldRouteLogoutToAuth(["futureagi"])).toBe(false);
+    expect(shouldRouteLogoutToAuth(["FUTURE-AGI"])).toBe(false);
+    expect(shouldRouteLogoutToAuth(["future-agi", "--json"])).toBe(false);
+    expect(shouldRouteLogoutToAuth(["futureagi", "--json"])).toBe(false);
+    expect(shouldRouteLogoutToAuth(["openai", "--json"])).toBe(true);
+    expect(shouldRouteLogoutToAuth(["--all", "--json"])).toBe(true);
+    expect(shouldRouteLogoutToAuth(["unknown-xyz", "--json"])).toBe(true);
+
+    const env = { OMEGA_HOME: home } as NodeJS.ProcessEnv;
+    const store = new OmegaConnectStore({ dir: home });
+    const stubFetch = (async () => new Response("{}", { status: 200 })) as typeof fetch;
+    const seedGateway = (): void => {
+      saveGatewayAuth(
+        {
+          gatewayUrl: "https://gateway.example.com",
+          authMode: "device",
+          accessToken: fakeKey("gw", "alias", "token", "445566"),
+          savedAt: new Date().toISOString(),
+          user: { id: "u1", email: "user@example.com", name: "User" },
+          org: { id: "o1", name: "Org", plan: "pro" },
+        },
+        env,
+      );
+    };
+    const seedOpenAi = async (): Promise<void> => {
+      await store.setCredential({
+        vendor: "openai",
+        authMode: "apiKey",
+        secret: new RedactedSecret(
+          fakeKey("sk", "openai", "logout", "json", "112233"),
+          "openai-apiKey",
+        ),
+      });
+    };
+
+    // 1. Every Future AGI spelling (`future-agi`, `futureagi`, `gateway`) signs out of gateway in text & --json modes.
+    await seedOpenAi();
+    for (const alias of ["future-agi", "futureagi", "gateway"] as const) {
+      seedGateway();
+      const textOut = capture();
+      const textErr = capture();
+      expect(
+        await runCliLogoutCommand([alias], {
+          stdout: textOut.stdout,
+          stderr: textErr.stdout,
+          env,
+          isTty: false,
+          fetchImpl: stubFetch,
+        }),
+      ).toBe(0);
+      expect(loadGatewayAuth(env)).toBeUndefined();
+      expect((await store.load()).credentials.openai).toBeDefined();
+      expect(textOut.text()).toContain("Logged out");
+
+      seedGateway();
+      const jsonOut = capture();
+      const jsonErr = capture();
+      expect(
+        await runCliLogoutCommand([alias, "--json"], {
+          stdout: jsonOut.stdout,
+          stderr: jsonErr.stdout,
+          env,
+          isTty: false,
+          fetchImpl: stubFetch,
+        }),
+      ).toBe(0);
+      expect(jsonErr.text()).toBe("");
+      expect(JSON.parse(jsonOut.text())).toEqual({
+        ok: true,
+        loggedOut: true,
+        revokedRemote: true,
+        removedLocal: true,
+      });
+
+      const emptyOut = capture();
+      expect(
+        await runCliLogoutCommand([alias, "--json"], {
+          stdout: emptyOut.stdout,
+          stderr: capture().stdout,
+          env,
+          isTty: false,
+          fetchImpl: stubFetch,
+        }),
+      ).toBe(0);
+      expect(JSON.parse(emptyOut.text())).toEqual({
+        ok: true,
+        loggedOut: false,
+        message: "Not logged in.",
+      });
+    }
+
+    // 2. `omega auth logout future-agi --json` and `omega logout --provider futureagi --json` also work.
+    for (const args of [
+      ["logout", "future-agi", "--json"],
+      ["logout", "--provider", "futureagi", "--json"],
+    ] as const) {
+      seedGateway();
+      const out = capture();
+      const err = capture();
+      expect(
+        await authCommand(args, {
+          stdout: out.stdout,
+          stderr: err.stdout,
+          env,
+          isTty: false,
+          fetch: stubFetch,
+        }),
+      ).toBe(0);
+      expect(err.text()).toBe("");
+      expect(JSON.parse(out.text())).toEqual({
+        ok: true,
+        loggedOut: true,
+        revokedRemote: true,
+        removedLocal: true,
+        removed: ["gateway"],
+      });
+      expect(loadGatewayAuth(env)).toBeUndefined();
+    }
+
+    // 3. `omega logout openai --json` (stored and empty) + non-JSON text mode unchanged.
+    const vendorJsonOut = capture();
+    const vendorJsonErr = capture();
+    expect(
+      await runCliLogoutCommand(["openai", "--json"], {
+        stdout: vendorJsonOut.stdout,
+        stderr: vendorJsonErr.stdout,
+        env,
+        isTty: false,
+        fetchImpl: stubFetch,
+      }),
+    ).toBe(0);
+    expect(vendorJsonErr.text()).toBe("");
+    expect(JSON.parse(vendorJsonOut.text())).toEqual({
+      ok: true,
+      loggedOut: true,
+      revokedRemote: false,
+      removedLocal: true,
+      vendor: "openai",
+      removed: ["openai"],
+    });
+    expect((await store.load()).credentials.openai).toBeUndefined();
+
+    const vendorEmptyJsonOut = capture();
+    expect(
+      await runCliLogoutCommand(["openai", "--json"], {
+        stdout: vendorEmptyJsonOut.stdout,
+        stderr: capture().stdout,
+        env,
+        isTty: false,
+        fetchImpl: stubFetch,
+      }),
+    ).toBe(0);
+    expect(JSON.parse(vendorEmptyJsonOut.text())).toEqual({
+      ok: true,
+      loggedOut: false,
+      revokedRemote: false,
+      removedLocal: false,
+      vendor: "openai",
+      removed: [],
+      message: "No openai credential stored; nothing removed.",
+    });
+
+    await seedOpenAi();
+    const vendorTextOut = capture();
+    expect(
+      await runCliLogoutCommand(["openai"], {
+        stdout: vendorTextOut.stdout,
+        stderr: capture().stdout,
+        env,
+        isTty: false,
+        fetchImpl: stubFetch,
+      }),
+    ).toBe(0);
+    expect(vendorTextOut.text()).toContain("Removed openai credential");
+
+    // 4. `omega logout --all --json` (stored and empty).
+    await seedOpenAi();
+    seedGateway();
+    const allJsonOut = capture();
+    const allJsonErr = capture();
+    expect(
+      await runCliLogoutCommand(["--all", "--json"], {
+        stdout: allJsonOut.stdout,
+        stderr: allJsonErr.stdout,
+        env,
+        isTty: false,
+        fetchImpl: stubFetch,
+      }),
+    ).toBe(0);
+    expect(allJsonErr.text()).toBe("");
+    const allParsed = JSON.parse(allJsonOut.text()) as {
+      ok: boolean;
+      loggedOut: boolean;
+      revokedRemote: boolean;
+      removedLocal: boolean;
+      removed: string[];
+    };
+    expect(allParsed.ok).toBe(true);
+    expect(allParsed.loggedOut).toBe(true);
+    expect(allParsed.revokedRemote).toBe(true);
+    expect(allParsed.removedLocal).toBe(true);
+    expect(allParsed.removed).toContain("openai");
+    expect(allParsed.removed).toContain("gateway");
+
+    const allEmptyOut = capture();
+    expect(
+      await runCliLogoutCommand(["--all", "--json"], {
+        stdout: allEmptyOut.stdout,
+        stderr: capture().stdout,
+        env,
+        isTty: false,
+        fetchImpl: stubFetch,
+      }),
+    ).toBe(0);
+    expect(JSON.parse(allEmptyOut.text())).toEqual({
+      ok: true,
+      loggedOut: false,
+      revokedRemote: false,
+      removedLocal: false,
+      removed: [],
+      message: "No stored credentials; nothing removed.",
+    });
+
+    // 5. `--json` error paths preserve exit code 2 and emit a single structured JSON error object.
+    const unknownOut = capture();
+    const unknownErr = capture();
+    expect(
+      await runCliLogoutCommand(["unknown-xyz", "--json"], {
+        stdout: unknownOut.stdout,
+        stderr: unknownErr.stdout,
+        env,
+        isTty: false,
+        fetchImpl: stubFetch,
+      }),
+    ).toBe(2);
+    expect(unknownErr.text()).toBe("");
+    const unknownParsed = JSON.parse(unknownOut.text()) as {
+      ok: boolean;
+      loggedOut: boolean;
+      error: string;
+    };
+    expect(unknownParsed.ok).toBe(false);
+    expect(unknownParsed.loggedOut).toBe(false);
+    expect(unknownParsed.error).toContain("Unsupported vendor");
+
+    const badFlagOut = capture();
+    const badFlagErr = capture();
+    expect(
+      await runCliLogoutCommand(["--all", "--bogus", "--json"], {
+        stdout: badFlagOut.stdout,
+        stderr: badFlagErr.stdout,
+        env,
+        isTty: false,
+        fetchImpl: stubFetch,
+      }),
+    ).toBe(2);
+    expect(badFlagErr.text()).toBe("");
+    const badFlagParsed = JSON.parse(badFlagOut.text()) as {
+      ok: boolean;
+      loggedOut: boolean;
+      error: string;
+    };
+    expect(badFlagParsed.ok).toBe(false);
+    expect(badFlagParsed.loggedOut).toBe(false);
+    expect(badFlagParsed.error).toContain("Unknown logout option");
   });
 });

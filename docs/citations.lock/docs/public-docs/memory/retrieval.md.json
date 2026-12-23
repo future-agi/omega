@@ -12,18 +12,18 @@
       "packages/memory/src/memory-lexical-recall.ts:221-360": [{ "text": "export function lexicalLegCanDiscriminate(", "sha": "e4896b6c5464" }],
       "packages/memory/src/rank/fusion.ts:171-307": [{ "text": "export function fuseRankedLegs(legs: readonly RankedLeg[], options: FusionOptions = {}): FusedHit[] {", "sha": "da96d1764c3e" }],
       "packages/memory/src/stores/memory-store-guards.ts:87-95": [{ "text": "export function memoryQueryNowMs(query: Pick<MemoryQuery, \"now\">): number {", "sha": "aab400cf4897" }],
-      "packages/memory/src/stores/memory.ts:11804-11811": [{ "text": "// see its flag either: no explanation stamp, byte-identical to the flag off.", "sha": "ca440b62449b" }],
-      "packages/memory/src/stores/memory.ts:11910-12606": [{ "text": "function scoreAndOrderMemoryRecords(", "sha": "e2c3be242d6b" }],
-      "packages/memory/src/stores/memory.ts:12123-12147": [{ "text": "// SUPERSESSION BY LINK. A record that names another in `metadata.supersedes` replaces it for recall,", "sha": "49a288d21395" }],
-      "packages/memory/src/stores/memory.ts:12366-12491": [{ "text": "// Coverage re-ranking, when the chosen law asked for it. It runs AFTER the score sort and BEFORE the", "sha": "6bf08a4cc01c" }],
-      "packages/memory/src/stores/memory.ts:12553-12555": [{ "text": "const windowRows = foldAndCut(applyConversationFactValidityPreference(applyMemorySelectionRerank(demoteSupersededMemoryCandidates(demoteMemoryEchoCandidates(promoted, query, echoAdmitted, query.limit ?? DEFAULT_MEMORY_SEARCH_LIMIT, searchTokens, echoed), query), query.retrieval, query.text), query), (rows) => {", "sha": "6664f5aa8691" }],
-      "packages/memory/src/stores/memory.ts:12687-12873": [{ "text": "}", "sha": "9b3072f638ca" }],
-      "packages/memory/src/stores/memory.ts:15066-15141": [{ "text": "weights: cleanObject({", "sha": "ee1c1ff2eb1e" }],
-      "packages/memory/src/stores/memory.ts:15314-15356": [{ "text": "const epoch = this.observationEpoch;", "sha": "e600e23bbc9b" }],
-      "packages/memory/src/stores/memory.ts:3527-3588": [{ "text": "async search(given: MemoryQuery, selection?: { readonly selector?: MemorySelector; readonly pickLimit?: number }): Promise<MemorySearchResult[]> {", "sha": "92c2994c55c3" }],
-      "packages/memory/src/stores/memory.ts:3547-3565": [{ "text": "const plan = resolveMemoryRetrievalPlan(query);", "sha": "3e3465331f3f" }],
-      "packages/memory/src/stores/memory.ts:403-410": [{ "text": "function resolveMemoryGraphRecall(", "sha": "585954299060" }],
-      "packages/memory/src/stores/memory.ts:711": [{ "text": "const DEFAULT_MEMORY_SEARCH_LIMIT = 8;", "sha": "fd39db56d6b8" }]
+      "packages/memory/src/stores/memory.ts:10841-10848": [{ "text": "// see its flag either: no explanation stamp, byte-identical to the flag off.", "sha": "ca440b62449b" }],
+      "packages/memory/src/stores/memory.ts:10947-11643": [{ "text": "function scoreAndOrderMemoryRecords(", "sha": "e2c3be242d6b" }],
+      "packages/memory/src/stores/memory.ts:11160-11184": [{ "text": "// SUPERSESSION BY LINK. A record that names another in `metadata.supersedes` replaces it for recall,", "sha": "49a288d21395" }],
+      "packages/memory/src/stores/memory.ts:11403-11528": [{ "text": "// Coverage re-ranking, when the chosen law asked for it. It runs AFTER the score sort and BEFORE the", "sha": "6bf08a4cc01c" }],
+      "packages/memory/src/stores/memory.ts:11590-11592": [{ "text": "const windowRows = foldAndCut(applyConversationFactValidityPreference(applyMemorySelectionRerank(demoteSupersededMemoryCandidates(demoteMemoryEchoCandidates(promoted, query, echoAdmitted, query.limit ?? DEFAULT_MEMORY_SEARCH_LIMIT, searchTokens, echoed), query), query.retrieval, query.text), query), (rows) => {", "sha": "6664f5aa8691" }],
+      "packages/memory/src/stores/memory.ts:11724-11910": [{ "text": "}", "sha": "9b3072f638ca" }],
+      "packages/memory/src/stores/memory.ts:14103-14178": [{ "text": "weights: cleanObject({", "sha": "ee1c1ff2eb1e" }],
+      "packages/memory/src/stores/memory.ts:14351-14393": [{ "text": "const epoch = this.observationEpoch;", "sha": "e600e23bbc9b" }],
+      "packages/memory/src/stores/memory.ts:2564-2625": [{ "text": "async search(given: MemoryQuery, selection?: { readonly selector?: MemorySelector; readonly pickLimit?: number }): Promise<MemorySearchResult[]> {", "sha": "92c2994c55c3" }],
+      "packages/memory/src/stores/memory.ts:2584-2602": [{ "text": "const plan = resolveMemoryRetrievalPlan(query);", "sha": "3e3465331f3f" }],
+      "packages/memory/src/stores/memory.ts:455-462": [{ "text": "function resolveMemoryGraphRecall(", "sha": "585954299060" }],
+      "packages/memory/src/stores/memory.ts:763": [{ "text": "const DEFAULT_MEMORY_SEARCH_LIMIT = 8;", "sha": "fd39db56d6b8" }]
     }
   }
 }

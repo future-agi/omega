@@ -59,6 +59,18 @@ describe("modelProviderHttpError", () => {
     for (const status of [502, 503, 504, 408, 409]) expect((await modelProviderHttpError("x", reply(status))).refused).toBe(true);
   });
 
+  it("is refused, not spent, when a quota without a code of its own comes with a short wait", async () => {
+    const said = "You exceeded your current quota, please check your plan and billing details.";
+    const refused = async (wait: string | undefined, code?: string) =>
+      (await modelProviderHttpError("x", reply(429, wait === undefined ? {} : { "retry-after": wait }, JSON.stringify({ error: { message: said, code } })))).refused;
+    expect(await refused("2")).toBe(true);
+    expect(await refused("300")).toBe(true);
+    expect(await refused("301")).toBe(false);
+    expect(await refused(undefined)).toBe(false);
+    expect(await refused("2", "insufficient_quota")).toBe(false);
+    expect(await refused("2", "GenerateRequestsPerDayPerProject")).toBe(false);
+  });
+
   it("a bare retry wrapper resends nothing until the caller opts in", async () => {
     let calls = 0;
     const inner: ModelProvider = { id: "f", supports: ["text"], async generate() { calls += 1; throw await modelProviderHttpError("f", reply(429)); } };

@@ -35,7 +35,7 @@ import {
   resolveGitRootAsync,
 } from "../directory-trust.js";
 import { applyDirectoryTrustArgv, trustCeremonyNeededAfterArgv } from "../directory-trust-argv.js";
-import { ciEnvironment } from "../directory-trust-line-card.js";
+import { ciEnvironment } from "../ci-environment.js";
 import { detectProviders } from "../onboarding-wizard.js";
 import { requestIdeBridgeApproval } from "../../ide-command.js";
 import { defaultModelForVendor, VENDOR_PROFILES, vendorForBackend } from "../../connect/backend.js";
@@ -672,20 +672,20 @@ export async function prepareChatTuiLaunch(
   // already set up — used both to skip re-onboarding in fresh projects AND to launch directly on that
   // stored provider when neither `--backend` nor `config.json` specifies one (Day-0 `omega setup` /
   // `omega login` -> `omega chat` must never fall back to offline `echo` + `offline echo — /login`).
-  // `storedChatChoice` picks among several the one used last, the same one line mode picks, and the
+  // `personChatChoice` picks among several the one used last, the same one line mode picks, and the
   // chat's first line says which. A chat somewhere else (a remote workspace, a managed daemon) keeps
   // the model of that place.
   let globalCredentialStored = false;
   let storedChoice: StoredChatChoice | undefined;
   if (savedVendors !== undefined) {
-    globalCredentialStored = savedVendors.size > 0;
+    globalCredentialStored = savedVendors.size > 0 || agreedEnvKey(managedEnv) !== undefined;
     // A provider named without a model runs on its default: show that, not the "echo" placeholder.
     const named = remoteWorkspace === undefined ? vendorForBackend(backend) : undefined;
     if (named !== undefined && valueAfter(cfgArgs, "--model") === undefined) {
       model = managedEnv[VENDOR_PROFILES[named].modelEnv]?.trim() || defaultModelForVendor(named, savedVendors.get(named));
     }
     if (remoteWorkspace === undefined && !managedDaemonConfigured) {
-      storedChoice = await storedChatChoice(cfgArgs, managedEnv);
+      storedChoice = await personChatChoice(cfgArgs, managedEnv);
     }
   }
   if (storedChoice !== undefined) {
@@ -693,6 +693,8 @@ export async function prepareChatTuiLaunch(
     model = defaultModelForVendor(storedChoice.vendor, storedChoice.authMode);
     cfgArgs.push("--backend", storedChoice.vendor);
   }
+  // No provider was chosen for this chat, so the launch sends no key of the environment anywhere, not even for a list.
+  const runsOnNoProvider = model === "echo" && (backend === undefined || backend === "echo") && !globalCredentialStored && !chatRouteNamed([], managedEnv);
   const onboarding = shouldOnboard(
     args,
     io.env ?? process.env,
@@ -806,7 +808,7 @@ export async function prepareChatTuiLaunch(
           )
     : createLiveTuiController({
         io: controllerIo,
-        args: cfgArgs, ...(storedChoice !== undefined ? { storedChoice } : {}),
+        args: cfgArgs, labelsDemo: true, ...(storedChoice !== undefined ? { storedChoice } : {}),
         workspaceRoot: path.resolve(workspaceRoot),
         ...(lifecycleObservers.length > 0
           ? { onLifecycleEvent: (event: LiveControllerLifecycleEvent) => {
@@ -913,7 +915,7 @@ export async function prepareChatTuiLaunch(
       controller,
       initialStatus,
       theme: launchTheme,
-      onboarding, fromTerminal: true,
+      onboarding, fromTerminal: true, ...(runsOnNoProvider ? { modelListEnv: withoutProviderKeys(managedEnv) } : {}),
       // First run with nothing to talk to: the login menu opens by itself once trust is answered.
       ...(launchAutoOpensLoginMenu({ onboarding, args, env: io.env ?? process.env, savedRoute: config })
         ? { autoOpenLoginMenu: true }
@@ -1154,4 +1156,4 @@ function lastFrameWritten(output: TuiLifecycleOutput): Promise<void> {
  */
 const RELAUNCH_SHUTDOWN_TIMEOUT_MS = 6_000;
 
-import { storedChatChoice, storedChatVendors, type StoredChatChoice } from "../unnamed-model.js";
+import { agreedEnvKey, chatRouteNamed, personChatChoice, storedChatVendors, withoutProviderKeys, type StoredChatChoice } from "../unnamed-model.js";

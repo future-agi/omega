@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, writeFileSync } from "node:fs";
 import { ensurePrivateOmegaDir } from "../config.js";
 import path from "node:path";
 import { connectHomeDir } from "../../connect/store.js";
@@ -184,7 +184,7 @@ export function fileTuiPreferencesStore(
   const readRaw = (): Record<string, unknown> => {
     try {
       if (!existsSync(filePath)) return {};
-      const parsed = JSON.parse(readFileSync(filePath, "utf8")) as unknown;
+      const parsed = readJsonFileSync(filePath);
       return parsed !== null && typeof parsed === "object" && !Array.isArray(parsed)
         ? (parsed as Record<string, unknown>)
         : {};
@@ -327,3 +327,6 @@ export function noColorThemeNotice(name: string): string {
 
 /** The chat config's vim preference, for {@link seedTuiAppearance}'s `configVim` (OT-FIX-TUI-2). */
 export { readChatConfigVimPreference } from "./display-preferences.js";
+
+// Imported last (hoisted) so the lines above keep their numbers.
+import { readJsonFileSync } from "../../json-file.js";

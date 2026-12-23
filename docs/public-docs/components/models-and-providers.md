@@ -354,7 +354,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-The options and defaults: `packages/core/src/model-retry.ts:40-46`, `packages/core/src/model-retry.ts:112-226`. Jitter validation and the default random source: `packages/core/src/model-retry.ts:390-394`; the capped exponential delay, jitter and vendor floor: `packages/core/src/model-retry.ts:376-382`, `packages/core/src/model-retry.ts:348-357`. What counts as transient: `packages/core/src/model-retry.ts:334-356`, `packages/core/src/model-retry.ts:707-709`. The replay-safe rule and the retry loop: `packages/core/src/model-retry.ts:390-532`. Stream output barriers and the one-shot replacement decision: `packages/core/src/model-retry.ts:534-589`. The HTTP providers throw a `ModelProviderHttpError`, with the status in its `status` field and the status and body in its message: `packages/core/src/model-provider-http-error.ts:134-152`, `packages/core/src/models.ts:4999`, `packages/core/src/model-provider-http-error.ts:39-83`.
+The options and defaults: `packages/core/src/model-retry.ts:40-46`, `packages/core/src/model-retry.ts:112-226`. Jitter validation and the default random source: `packages/core/src/model-retry.ts:390-394`; the capped exponential delay, jitter and vendor floor: `packages/core/src/model-retry.ts:376-382`, `packages/core/src/model-retry.ts:348-357`. What counts as transient: `packages/core/src/model-retry.ts:334-356`, `packages/core/src/model-retry.ts:707-709`. The replay-safe rule and the retry loop: `packages/core/src/model-retry.ts:390-532`. Stream output barriers and the one-shot replacement decision: `packages/core/src/model-retry.ts:534-589`. The HTTP providers throw a `ModelProviderHttpError`, with the status in its `status` field and the status and body in its message: `packages/core/src/model-provider-http-error.ts:143-161`, `packages/core/src/models.ts:4982`, `packages/core/src/model-provider-http-error.ts:48-92`.
 
 </details>
 
@@ -1183,7 +1183,7 @@ google  Google (Gemini)
 … (3 more lines)
 ```
 
-- `omega provider add <provider> --key-stdin` reads the key from standard input. `--key <value>` also works but prints a warning, because the key shows in the process list and in shell history. `--endpoint`, `--label` and `--default` are optional.
+- `omega provider add <provider>` asks for the key at a terminal; `--key-stdin` reads it from standard input. `--key <value>` warns, because the key shows in the process list and shell history. `--endpoint`, `--label` and `--default` are optional.
 - `omega provider check <provider>/<model>` says which credential a reference would use: `account`, `env` (the vendor's variable), `key-file` or `keyless`. [`--live`](../help/troubleshooting/diagnostics.md#omega-provider-check-shows-which-key-a-model-would-use) checks the key with the vendor. It exits 1 with `no_credential` when there is none.
 - `omega provider capabilities <provider>/<model>` lists what the route is known to support and where each answer comes from. `omega provider catalog [<provider>]` lists every provider, endpoint and model the CLI can route to.
 - `omega provider default <provider> <account>` sets the account a provider uses, and `omega provider remove <account>` deletes one.
@@ -1192,7 +1192,7 @@ google  Google (Gemini)
 
 <details><summary>Source</summary>
 
-`packages/cli/src/providers/providers-command.ts:82-692`, `packages/cli/src/providers/resolve-selection.ts:1-16`, `packages/cli/src/chat/backend-resolution.ts:511-575`.
+`packages/cli/src/providers/providers-command.ts:86-697`, `packages/cli/src/providers/resolve-selection.ts:1-16`, `packages/cli/src/chat/backend-resolution.ts:511-575`.
 
 </details>
 

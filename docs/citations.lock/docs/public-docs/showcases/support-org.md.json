@@ -25,7 +25,7 @@
       "packages/core/src/workflow.ts:3807-3817": [{ "text": "function toRunInput(value: JsonValue | ContentPart[], input: AgentWorkflowRunInput, compiledFlow: boolean): RunInput {", "sha": "cc6a5340a527" }],
       "packages/memory/src/backends/memory-pgvector.ts:458-482": [{ "text": "async search(given: MemoryQuery, selection?: { readonly selector?: MemorySelector; readonly pickLimit?: number }): Promise<MemorySearchResult[]> {", "sha": "0a59dc49c734" }],
       "packages/memory/src/backends/memory-pgvector.ts:647-664": [{ "text": "/**", "sha": "3350268cab7e" }],
-      "packages/memory/src/stores/memory.ts:265-295": [{ "text": "/**", "sha": "af7eb7834a60" }]
+      "packages/memory/src/stores/memory.ts:317-347": [{ "text": "/**", "sha": "af7eb7834a60" }]
     }
   }
 }

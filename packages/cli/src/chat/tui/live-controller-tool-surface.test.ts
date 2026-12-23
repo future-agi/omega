@@ -23,6 +23,7 @@ import {
 } from "@omega/core";
 import { createLiveTuiController } from "./live-controller.js";
 import type { ChatTuiController, TuiEventHandlers, TuiMessage } from "./types.js";
+import { collectStream } from "./streamed-answer.test-helper.js";
 import { useOwnOmegaHome } from "../own-omega-home.test-helper.js";
 
 useOwnOmegaHome();
@@ -93,9 +94,10 @@ class ScriptedProvider implements ModelProvider {
 }
 
 function handlers(messages: TuiMessage[], deltas: string[]): TuiEventHandlers {
+  const stream = collectStream(deltas);
   return {
-    onMessage: (message) => messages.push(message),
-    onStreamDelta: (text) => deltas.push(text),
+    onMessage: (message) => { messages.push(message); stream.finished(message); },
+    onStreamDelta: stream.onStreamDelta,
     onStreamEnd: () => {},
     onTool: () => {},
     onThinking: () => {},

@@ -136,7 +136,7 @@ Each store takes its options when it is built. [Full reference](../reference/mem
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:318-324`, `packages/memory/src/stores/memory.ts:3387-3423`, `packages/memory/src/stores/memory.ts:4163-4183`, `packages/memory/src/stores/memory.ts:11127-11136`, `packages/memory/src/temporal/source-time-envelope.ts:5-47`, `packages/memory/src/temporal/envelope.ts:187-192`, `packages/memory/src/temporal/types.ts:66`.
+`packages/memory/src/stores/memory.ts:370-376`, `packages/memory/src/stores/memory.ts:2424-2460`, `packages/memory/src/stores/memory.ts:3200-3220`, `packages/memory/src/stores/memory.ts:10164-10173`, `packages/memory/src/temporal/source-time-envelope.ts:5-47`, `packages/memory/src/temporal/envelope.ts:187-192`, `packages/memory/src/temporal/types.ts:66`.
 
 </details>
 
@@ -364,7 +364,7 @@ No part of Omega sets a limit. Only a store you open with `automaticRecordLimit`
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:318-324`, `packages/memory/src/backends/memory-sqlite-vector.ts:237-239`.
+`packages/memory/src/stores/memory.ts:370-376`, `packages/memory/src/backends/memory-sqlite-vector.ts:237-239`.
 
 </details>
 
@@ -746,7 +746,7 @@ For `MemoryBlockCreateInput`, `MemoryBlockUpdateInput`, `MemoryLinkCreateInput`,
 
 <details><summary>Source</summary>
 
-The retrieval-leg options and their defaults: `packages/memory/src/stores/memory.ts:311-400`; each store resolves them in its constructor (`packages/memory/src/stores/memory.ts:3351-3385`, `packages/memory/src/stores/memory.ts:4132-4166`). An omitted embedder or selector takes the process default: `packages/memory/src/memory-embedding-default.ts:106-134`, `packages/memory/src/memory-selection-default.ts:76-84`; the CLI installs the default embedder at `packages/cli/src/model-resolver.ts:170-182`. The BM25 leg counts only admitted records and stays silent when the query's words are equally rare: `packages/memory/src/memory-lexical-recall.ts:221-227`, `packages/memory/src/memory-lexical-recall.ts:273-285`. `SqliteVectorStoreOptions`, the prefix check and `open`: `packages/memory/src/backends/memory-sqlite-vector.ts:93-124`, `packages/memory/src/backends/memory-sqlite-vector.ts:174-208`; `indexVectors` and `close`: `packages/memory/src/backends/memory-sqlite-vector.ts:343-382`, `packages/memory/src/backends/memory-sqlite-vector.ts:428-434`. The core store's options and open, which creates the directory: `packages/core/src/sqlite.ts:212-223`, `packages/core/src/sqlite.ts:2493-2521`; the vector store opens the path as given: `packages/memory/src/backends/memory-sqlite-vector.ts:126-148`; the core store's [search](../../../packages/core/src/sqlite.ts) passes SQL candidates to the shared admission and ranking helper. `MemoryStoreMutationOptions`: `packages/memory/src/stores/memory.ts:229-248`; the actor on the entry: `packages/memory/src/stores/memory.ts:3959-3964`; the delete entry with and without redaction: `packages/memory/src/stores/memory.ts:3705-3724`, `packages/memory/src/stores/memory.ts:4532-4566`; the `allTenants` audit it replaces: `packages/memory/src/stores/memory-tenant-gate.ts:412-439`; the core store's delete: `packages/core/src/sqlite.ts:420-444`. `MemoryQuery`: `packages/memory/src/types.ts:1034-1134`.
+The retrieval-leg options and their defaults: `packages/memory/src/stores/memory.ts:363-452`; each store resolves them in its constructor (`packages/memory/src/stores/memory.ts:2388-2422`, `packages/memory/src/stores/memory.ts:3169-3203`). An omitted embedder or selector takes the process default: `packages/memory/src/memory-embedding-default.ts:106-134`, `packages/memory/src/memory-selection-default.ts:76-84`; the CLI installs the default embedder at `packages/cli/src/model-resolver.ts:170-182`. The BM25 leg counts only admitted records and stays silent when the query's words are equally rare: `packages/memory/src/memory-lexical-recall.ts:221-227`, `packages/memory/src/memory-lexical-recall.ts:273-285`. `SqliteVectorStoreOptions`, the prefix check and `open`: `packages/memory/src/backends/memory-sqlite-vector.ts:93-124`, `packages/memory/src/backends/memory-sqlite-vector.ts:174-208`; `indexVectors` and `close`: `packages/memory/src/backends/memory-sqlite-vector.ts:343-382`, `packages/memory/src/backends/memory-sqlite-vector.ts:428-434`. The core store's options and open, which creates the directory: `packages/core/src/sqlite.ts:212-223`, `packages/core/src/sqlite.ts:2493-2521`; the vector store opens the path as given: `packages/memory/src/backends/memory-sqlite-vector.ts:126-148`; the core store's [search](../../../packages/core/src/sqlite.ts) passes SQL candidates to the shared admission and ranking helper. `MemoryStoreMutationOptions`: `packages/memory/src/stores/memory.ts:281-300`; the actor on the entry: `packages/memory/src/stores/memory.ts:2996-3001`; the delete entry with and without redaction: `packages/memory/src/stores/memory.ts:2742-2761`, `packages/memory/src/stores/memory.ts:3569-3603`; the `allTenants` audit it replaces: `packages/memory/src/stores/memory-tenant-gate.ts:412-439`; the core store's delete: `packages/core/src/sqlite.ts:420-444`. `MemoryQuery`: `packages/memory/src/types.ts:1034-1134`.
 
 </details>
 
@@ -809,7 +809,7 @@ Its second argument is a `MemoryStoreWriteGateOptions`, the write-gate field eve
 
 <details><summary>Source</summary>
 
-`MemoryStore`: `packages/memory/src/stores/memory.ts:266-289`. `createMemoryRecord`: `packages/memory/src/stores/memory.ts:11127-11136`. `list` and `delete` in the in-memory store: `packages/memory/src/stores/memory.ts:3654-3724`.
+`MemoryStore`: `packages/memory/src/stores/memory.ts:318-341`. `createMemoryRecord`: `packages/memory/src/stores/memory.ts:10164-10173`. `list` and `delete` in the in-memory store: `packages/memory/src/stores/memory.ts:2691-2761`.
 
 </details>
 
@@ -879,7 +879,7 @@ Before either check, `put` and `createMemoryRecord` refuse a record whose `owner
 
 <details><summary>Source</summary>
 
-The check: `packages/memory/src/stores/memory.ts:11169-11186`, with required-field diagnostics at `packages/memory/src/stores/memory.ts:11389-11416`, the tenant-id rule at `packages/memory/src/stores/memory.ts:11351-11378` and the load rule at `packages/memory/src/stores/memory.ts:13320-13341`. `createMemoryRecord` assigns the id and timestamps at `packages/memory/src/stores/memory.ts:11127-11136`; the typed record fields are at `packages/memory/src/types.ts:238-273`.
+The check: `packages/memory/src/stores/memory.ts:10206-10223`, with required-field diagnostics at `packages/memory/src/stores/memory.ts:10426-10453`, the tenant-id rule at `packages/memory/src/stores/memory.ts:10388-10415` and the load rule at `packages/memory/src/stores/memory.ts:12357-12378`. `createMemoryRecord` assigns the id and timestamps at `packages/memory/src/stores/memory.ts:10164-10173`; the typed record fields are at `packages/memory/src/types.ts:238-273`.
 
 </details>
 
@@ -932,7 +932,7 @@ Serves the embedding, BM25 and graph legs from SQLite. It implements `MemoryStor
 
 <details><summary>Source</summary>
 
-The capability flags: `packages/memory/src/stores/memory.ts:3740-3761`, `packages/memory/src/stores/memory.ts:4638-4665`, `packages/core/src/sqlite.ts:488-506`, `packages/memory/src/backends/memory-sqlite-vector.ts:218-235`. The default store: `packages/core/src/runtime.ts:2433`. The file document: `packages/memory/src/stores/memory.ts:5078-5090`; one read per instance: `packages/memory/src/stores/memory.ts:4968-5003`; `isDurable`: `packages/memory/src/stores/memory.ts:4542-4559`; `checkMemoryDurability`: `packages/memory/src/stores/memory.ts:11706-11713`. The vector store's `put`, `delete` and search: `packages/memory/src/backends/memory-sqlite-vector.ts:237-315`.
+The capability flags: `packages/memory/src/stores/memory.ts:2777-2798`, `packages/memory/src/stores/memory.ts:3675-3702`, `packages/core/src/sqlite.ts:488-506`, `packages/memory/src/backends/memory-sqlite-vector.ts:218-235`. The default store: `packages/core/src/runtime.ts:2423`. The file document: `packages/memory/src/stores/memory.ts:4115-4127`; one read per instance: `packages/memory/src/stores/memory.ts:4005-4040`; `isDurable`: `packages/memory/src/stores/memory.ts:3579-3596`; `checkMemoryDurability`: `packages/memory/src/stores/memory.ts:10743-10750`. The vector store's `put`, `delete` and search: `packages/memory/src/backends/memory-sqlite-vector.ts:237-315`.
 
 </details>
 
@@ -986,7 +986,7 @@ A writer waits at most 30 seconds for the lock, and a lock whose holder stopped 
 
 <details><summary>Source</summary>
 
-The write inside the lock: `packages/memory/src/stores/memory.ts:5021-5074`. The reload on read: `packages/memory/src/stores/memory.ts:4939-4974`. Adopting the file's current document: `packages/memory/src/stores/memory.ts:5125-5151`. The lock file, temporary path, time limits and `MemoryFileLockError`: `packages/memory/src/memory-file-lock.ts:54-109`, `packages/memory/src/memory-file-lock.ts:272-319`. The stale read is checked by `examples/docs/memory/stores/concurrent-writers.test.ts`.
+The write inside the lock: `packages/memory/src/stores/memory.ts:4058-4111`. The reload on read: `packages/memory/src/stores/memory.ts:3976-4011`. Adopting the file's current document: `packages/memory/src/stores/memory.ts:4162-4188`. The lock file, temporary path, time limits and `MemoryFileLockError`: `packages/memory/src/memory-file-lock.ts:54-109`, `packages/memory/src/memory-file-lock.ts:272-319`. The stale read is checked by `examples/docs/memory/stores/concurrent-writers.test.ts`.
 
 </details>
 
@@ -1027,7 +1027,7 @@ async function describeStore(store: MemoryStore) {
 
 <details><summary>Source</summary>
 
-`MemoryConnector`: `packages/memory/src/stores/memory.ts:3011-3056`; `isMemoryConnector`: `packages/memory/src/stores/memory.ts:11687-11698`; the capability type: `packages/memory/src/stores/memory.ts:1162-1192`; the read-only bundle store: `packages/memory/src/stores/memory.ts:5203`, `packages/memory/src/stores/memory.ts:5242-5291`. The three extra methods of the in-memory store: `packages/memory/src/stores/memory.ts:3472-3493`, `packages/memory/src/stores/memory.ts:3643-3652`, `packages/memory/src/stores/memory.ts:3726-3728`. The SQLite store's: `packages/core/src/sqlite.ts:459-462`.
+`MemoryConnector`: `packages/memory/src/stores/memory.ts:2048-2093`; `isMemoryConnector`: `packages/memory/src/stores/memory.ts:10724-10735`; the capability type: `packages/memory/src/stores/memory.ts:1210-1240`; the read-only bundle store: `packages/memory/src/stores/memory.ts:4240`, `packages/memory/src/stores/memory.ts:4279-4328`. The three extra methods of the in-memory store: `packages/memory/src/stores/memory.ts:2509-2530`, `packages/memory/src/stores/memory.ts:2680-2689`, `packages/memory/src/stores/memory.ts:2763-2765`. The SQLite store's: `packages/core/src/sqlite.ts:459-462`.
 
 </details>
 
@@ -1051,7 +1051,7 @@ The log is for audit and replay. It is not hash-chained as it is written, becaus
 
 <details><summary>Source</summary>
 
-The kinds and the entry: `packages/memory/src/stores/memory.ts:1232-1276`. Redaction keeps fingerprints: `packages/memory/src/stores/memory.ts:3100-3110`. The hash chain and its check: `packages/memory/src/stores/memory-operation-chain.ts:103-120`, `packages/memory/src/stores/memory-operation-chain.ts:122-166`.
+The kinds and the entry: `packages/memory/src/stores/memory.ts:1280-1324`. Redaction keeps fingerprints: `packages/memory/src/stores/memory.ts:2137-2147`. The hash chain and its check: `packages/memory/src/stores/memory-operation-chain.ts:103-120`, `packages/memory/src/stores/memory-operation-chain.ts:122-166`.
 
 </details>
 
@@ -1076,7 +1076,7 @@ The kinds and the entry: `packages/memory/src/stores/memory.ts:1232-1276`. Redac
 
 <details><summary>Source</summary>
 
-Block errors: `packages/core/src/sqlite.ts:515-523`. A collection that is not a list: `packages/memory/src/stores/memory-file-document.ts:92-100`. Reading the file can surface a parse error (`packages/memory/src/stores/memory.ts:5077-5079`); `isDurable` catches it (`packages/memory/src/stores/memory.ts:4513-4530`); `restoreSnapshot` can replace a parse failure or a damaged document but rejects a foreign document (`packages/memory/src/stores/memory.ts:4849-4875`), checked by `packages/memory/src/memory-file-document.test.ts`. The core SQLite store filters its SQL candidates through `isMemoryRecord` in [search](../../../packages/core/src/sqlite.ts), pinned in `packages/core/src/sqlite.test.ts`. The `node:sqlite` errors: `packages/core/src/sqlite.ts:2523-2534`, `packages/memory/src/backends/memory-sqlite-vector.ts:129-138`. The vector source falls back: `packages/memory/src/memory-vector-capability.ts:231-264`.
+Block errors: `packages/core/src/sqlite.ts:515-523`. A collection that is not a list: `packages/memory/src/stores/memory-file-document.ts:92-100`. Reading the file can surface a parse error (`packages/memory/src/stores/memory.ts:4114-4116`); `isDurable` catches it (`packages/memory/src/stores/memory.ts:3550-3567`); `restoreSnapshot` can replace a parse failure or a damaged document but rejects a foreign document (`packages/memory/src/stores/memory.ts:3886-3912`), checked by `packages/memory/src/memory-file-document.test.ts`. The core SQLite store filters its SQL candidates through `isMemoryRecord` in [search](../../../packages/core/src/sqlite.ts), pinned in `packages/core/src/sqlite.test.ts`. The `node:sqlite` errors: `packages/core/src/sqlite.ts:2523-2534`, `packages/memory/src/backends/memory-sqlite-vector.ts:129-138`. The vector source falls back: `packages/memory/src/memory-vector-capability.ts:231-264`.
 
 </details>
 

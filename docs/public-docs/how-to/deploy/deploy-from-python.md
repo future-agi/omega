@@ -17,7 +17,7 @@ Create, read and roll back deployments from Python, and choose their region, wit
 
 ## Before you start
 
-- Python 3.10 or newer with the client installed from a checkout: `pip install ./sdks/python/omega_client`. From PyPI, use `omega-client` 1.9.3 or newer, which applies the upload rules below.
+- Python 3.10 or newer with the client installed from a checkout: `pip install ./sdks/python/omega_client`. From PyPI, use `omega-client` 1.10.0 or newer, which applies the upload rules below.
 - A control plane URL and workspace token, read here from `CONTROL_PLANE` and `OMEGA_CONTROL_PLANE_TOKEN`.
 - A project folder that `omega deploy` accepts.
 
@@ -58,7 +58,7 @@ def deploy_folder(client, name, folder, save_access_token, poll_seconds=2.0):
     return view
 ```
 
-`create_from_directory` bundles the folder as the JavaScript bundler does, then sends one create. It leaves out local state (`.omega`), installed dependencies (`node_modules`, `.venv`), build output (`dist`), version control, files that commonly hold secrets (`.env`, keys, `secrets/`), the dotenv file `langgraph.json` names, what `.dockerignore` and `.omegaignore` list, and an earlier bundle. It logs those names as a warning; `bundle_project(folder).excluded` adds each reason.
+`create_from_directory` bundles the folder as the JavaScript bundler does, then sends one create. It leaves out local state (`.omega`), installed dependencies (`node_modules`, `.venv`), build output (`dist`), version control, files that commonly hold secrets (`.env`, keys, `secrets/`), the dotenv file `langgraph.json` names, what `.dockerignore` and `.omegaignore` list, and an earlier bundle. It logs those names; `bundle_project(folder).excluded` adds each reason.
 
 A file whose text looks like a private key, a provider key or a connection URI with a password raises `BundleError` before any request, as in `omega deploy`. A placeholder password, such as `{pw}` or `${PW}`, is no secret. `*.example`, `*.sample` and `*.template` files are not checked; `allow_secret_files=["tests/fixture.txt"]` skips the files it names, or sends a named earlier bundle.
 

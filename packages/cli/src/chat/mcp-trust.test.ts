@@ -306,6 +306,18 @@ for await (const line of createInterface({ input: process.stdin })) {
     expect((await start("Two.")).tools).toBe(0);
   });
 
+  it.each(["utf8", "utf16le"] as const)(
+    "is recorded from a config that starts with a byte order mark (%s)",
+    (encoding) => {
+      setUpEarlier("mine");
+      writeFileSync(config(), `\uFEFF${readFileSync(config(), "utf8")}`, encoding);
+      recordEarlierMcpServers(env);
+      expect(
+        JSON.parse(readFileSync(path.join(box, "omega", "mcp-servers.json"), "utf8")),
+      ).toMatchObject({ earlier: ["mine"], accepted: [] });
+    },
+  );
+
   it("is held back when managed settings pin the tools", async () => {
     setUpEarlier("mine");
     await start("One.");

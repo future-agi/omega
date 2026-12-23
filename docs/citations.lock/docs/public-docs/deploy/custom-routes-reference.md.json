@@ -7,7 +7,7 @@
       "packages/agent-server/src/serve/front-server.ts:1113-1117": [{ "text": "let forwarded = false;", "sha": "ed5761514f64" }],
       "packages/agent-server/src/serve/mounts/custom.ts:12-18": [{ "text": "type Declaration = { module: string; export: string };", "sha": "dcdf02647a2c" }],
       "packages/agent-server/src/serve/mounts/custom.ts:16-17": [{ "text": "type Handler = (request: Request) => Response | Promise<Response>;", "sha": "3d8c290ac765" }],
-      "packages/agent-server/src/serve/mounts/custom.ts:189-237": [{ "text": "const http = parseStudioProjectManifest(existsSync(manifest) ? JSON.parse(await readFile(manifest, \"utf8\")) : { entries: [] }).http ?? {};", "sha": "b2125312d9d4" }],
+      "packages/agent-server/src/serve/mounts/custom.ts:189-237": [{ "text": "const http = parseStudioProjectManifest(existsSync(manifest) ? JSON.parse(decodeProjectText(await readFile(manifest))) : { entries: [] }).http ?? {};", "sha": "cd8c8feabe57" }],
       "packages/agent-server/src/serve/mounts/custom.ts:228-277": [{ "text": "for (const item of declarations) {", "sha": "5eaa2ed9b433" }],
       "packages/agent-server/src/serve/mounts/custom.ts:25-50": [{ "text": "const LIMIT = 1024 * 1024;", "sha": "52ab72986f7d" }],
       "packages/agent-server/src/serve/mounts/custom.ts:32-39": [{ "text": "function check(condition: unknown): asserts condition {", "sha": "5afae303a12f" }],

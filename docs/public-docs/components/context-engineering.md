@@ -1221,7 +1221,7 @@ The packing functions at a glance:
 
 <details><summary>Source</summary>
 
-The runtime assembles the pack from the policy's scopes, `topK` (when unset, 10 with no retrieval policy or one holding only assembly options, and 8 with any other) and `contextBudget` (`packages/core/src/contexts.ts:181-353`). `buildContextPack` and the rendering are in `packages/memory/src/stores/memory.ts:6075-6286`. `packContext` drops tombstoned and redacted candidates and packs whole items (`packages/memory/src/read/packer.ts:68-120`); `renderCitations` is in `packages/memory/src/read/citation.ts:82-84`.
+The runtime assembles the pack from the policy's scopes, `topK` (when unset, 10 with no retrieval policy or one holding only assembly options, and 8 with any other) and `contextBudget` (`packages/core/src/contexts.ts:181-353`). `buildContextPack` and the rendering are in `packages/memory/src/stores/memory.ts:5112-5323`. `packContext` drops tombstoned and redacted candidates and packs whole items (`packages/memory/src/read/packer.ts:68-120`); `renderCitations` is in `packages/memory/src/read/citation.ts:82-84`.
 
 </details>
 
@@ -1510,7 +1510,7 @@ A running `omega serve`, `omega chat` session or `omega worker --watch` applies 
 
 <details><summary>Source</summary>
 
-The runtime reads the store before each run's context assembly and records the citation (`packages/core/src/runtime.ts:9917-9950`, `packages/core/src/contexts.ts:4219-4252`). The policy chosen (`packages/core/src/contexts.ts:4051-4082`) and the context it pins (`packages/core/src/contexts.ts:4100-4200`). The binding, the quarantine and the run's org and user (`packages/core/src/contexts.ts:4377-4425`); the cross-user opt-in and the retire receipt (`packages/core/src/contexts.ts:4492-4550`, `packages/core/src/contexts.ts:4591-4615`). The CLI's stores (`packages/cli/src/run-context-repair-policies.ts:55-70`), a context store without a policy store (`packages/cli/src/run-context-repair-policies.ts:147-155`), and `omega serve`'s worker (`packages/studio/src/worker/exec.ts:88-91`). A file store reads its file again when it changed (`packages/core/src/contexts.ts:1947-1970`, `packages/core/src/contexts.ts:4706-4729`).
+The runtime reads the store before each run's context assembly and records the citation (`packages/core/src/runtime.ts:9862-9895`, `packages/core/src/contexts.ts:4219-4252`). The policy chosen (`packages/core/src/contexts.ts:4051-4082`) and the context it pins (`packages/core/src/contexts.ts:4100-4200`). The binding, the quarantine and the run's org and user (`packages/core/src/contexts.ts:4377-4425`); the cross-user opt-in and the retire receipt (`packages/core/src/contexts.ts:4492-4550`, `packages/core/src/contexts.ts:4591-4615`). The CLI's stores (`packages/cli/src/run-context-repair-policies.ts:55-70`), a context store without a policy store (`packages/cli/src/run-context-repair-policies.ts:147-155`), and `omega serve`'s worker (`packages/studio/src/worker/exec.ts:94-97`). A file store reads its file again when it changed (`packages/core/src/contexts.ts:1947-1970`, `packages/core/src/contexts.ts:4706-4729`).
 
 </details>
 

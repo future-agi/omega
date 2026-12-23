@@ -343,7 +343,7 @@ export function HomeScreen({ navigate, beforeSend, onHelp }: { readonly navigate
                     </button>
                   )}
                   {live && (
-                    <button type="button" className="text-button" data-testid="home-orientation-dismiss" onClick={dismissOrientation}>
+                    <button type="button" className="link-button" data-testid="home-orientation-dismiss" onClick={dismissOrientation}>
                       Dismiss
                     </button>
                   )}

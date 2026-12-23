@@ -25,13 +25,13 @@
  * tool: the risk classifier and the escalation rules run for every monitor command.
  */
 import {
-  classifyOmegaCommandRisk, rateAskedLine,
+  classifyOmegaCommandRisk,
   type SandboxCommandInspection,
   type SandboxRunCommand,
   writtenOutAdvice
 } from "@omega/core";
-import { QUICK_SHELL_ESCALATIONS, SHELL_LINE_ESCALATIONS, terminalCommandEscalation } from "./approval-gate.js";
-import type { MonitorCheck, ScheduleTrigger } from "./scheduler.js";
+import { rateLineWhereItRuns } from "./shell-confinement-posture.js"; import { QUICK_SHELL_ESCALATIONS, SHELL_LINE_ESCALATIONS, terminalCommandEscalation } from "./approval-gate.js";
+import { parseScheduleCommand, type MonitorCheck, type ScheduledTask, type ScheduleTrigger } from "./scheduler.js";
 import type { ChatConfirmRequest } from "./types.js";
 import { unfinishedLine } from "./unfinished-line.js";
 
@@ -47,7 +47,7 @@ export interface MonitorAdmissionDeps {
   /** The sandbox's `inspectCommand`; undefined while the sandbox is not ready. */
   readonly inspect: ((command: SandboxRunCommand) => Promise<SandboxCommandInspection>) | undefined;
   /** Ask the operator; undefined when this surface cannot ask. */
-  readonly confirm: ((request: ChatConfirmRequest) => Promise<boolean>) | undefined;
+  readonly confirm: ((request: ChatConfirmRequest) => Promise<boolean>) | undefined; /** Whether commands run in a kernel sandbox. */ readonly isConfined?: boolean;
 }
 
 type CommandCheck = Extract<MonitorCheck, { kind: "command" }>;
@@ -108,7 +108,7 @@ export async function admitScheduleTrigger(trigger: ScheduleTrigger, deps: Monit
     throw new ScheduleRefusedError("not scheduled: the monitor command deletes files (rm), which is asked every time — a monitor runs unattended on every tick, so it cannot carry one.");
   }
   const base = monitorCommandFactors(command, inspection, origin); // what a tick, with nobody there, grades again
-  const factors = deps.confirm === undefined ? base : [...new Set([...base, ...rateAskedLine(() => monitorCommandFactors(command, inspection, origin))])];
+  const factors = deps.confirm === undefined ? base : [...new Set([...base, ...rateLineWhereItRuns(deps.isConfined === true, () => monitorCommandFactors(command, inspection, origin))])];
   if (factors.length > 0) {
     const factor = factors[0]!;
     if (deps.confirm === undefined) {
@@ -134,6 +134,25 @@ export async function admitScheduleTrigger(trigger: ScheduleTrigger, deps: Monit
 /** What a tick may do with a command monitor: run it, or stop the monitor for a stated reason. */
 export type MonitorTickVerdict = { readonly run: true } | { readonly run: false; readonly stop: string };
 
+/** The end of a stop reason that a new confirmation can solve; {@link howToConfirmMonitor} says what to type for it. */
+const RECREATE = "re-create it to confirm.";
+
+/**
+ * What to type to create a stopped command monitor again and be asked about it. The line itself is given only when
+ * `/schedule` reads the same command and prompt from it: it joins its words with single spaces.
+ */
+export function howToConfirmMonitor(task: Pick<ScheduledTask, "prompt" | "trigger">, reason: string): string {
+  if (!reason.includes(RECREATE) || task.trigger.kind !== "monitor" || task.trigger.check.kind !== "command") return "";
+  const { command } = task.trigger.check;
+  const args = `when ${command} then ${task.prompt}`;
+  const read = parseScheduleCommand(args.split(/\s+/u), 0);
+  const same = read.kind === "create" && read.prompt === task.prompt && read.trigger.kind === "monitor"
+    && read.trigger.check.kind === "command" && read.trigger.check.command === command && !/\p{C}/u.test(args); // nothing hidden in it
+  return same
+    ? `\nTo confirm it, type: /schedule ${args}`
+    : "\nTo confirm it, type: /schedule when <its command> then <its prompt>";
+}
+
 /**
  * Re-inspect a command monitor before this tick spawns it. A refusal stops it; so does any factor
  * the operator did not confirm on this machine — the filesystem changed under it, or it was not admitted
@@ -158,10 +177,10 @@ export async function checkMonitorTick(
     return {
       run: false,
       stop: (local !== undefined
-        ? `the command needs a confirmation it did not have when it was admitted (${unconfirmed}) — re-create it to confirm.`
+        ? `the command needs a confirmation it did not have when it was admitted (${unconfirmed}) — ${RECREATE}`
         : check.confirmed === undefined
-          ? `it was created before monitor commands were checked and needs a confirmation (${unconfirmed}) — re-create it to confirm.`
-          : `it needs a confirmation (${unconfirmed}) that was not given on this machine; a confirmation stored in the scheduled-tasks file does not count — re-create it to confirm.`)
+          ? `it was created before monitor commands were checked and needs a confirmation (${unconfirmed}) — ${RECREATE}`
+          : `it needs a confirmation (${unconfirmed}) that was not given on this machine; a confirmation stored in the scheduled-tasks file does not count — ${RECREATE}`)
         + (part === undefined ? "" : ` What was not clear: ${part}.`)
     };
   }

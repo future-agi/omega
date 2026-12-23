@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { connectHomeDir } from "../../connect/store.js";
 
@@ -195,7 +195,7 @@ export function fileTuiKeymapStore(filePath = tuiKeymapFilePath()): TuiKeymapSto
     load: () => {
       try {
         if (!existsSync(filePath)) return {};
-        const parsed: unknown = JSON.parse(readFileSync(filePath, "utf8"));
+        const parsed: unknown = readJsonFileSync(filePath);
         if (parsed === null || typeof parsed !== "object") return {};
         const out: Record<string, string> = {};
         for (const [k, v] of Object.entries(parsed)) {
@@ -282,3 +282,6 @@ export function metaChordActs(
   }
   return false;
 }
+
+// Imported last (hoisted) so the lines above keep their numbers.
+import { readJsonFileSync } from "../../json-file.js";

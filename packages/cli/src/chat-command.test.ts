@@ -10068,7 +10068,12 @@ describe("chatCommand (X7 /init + command palette)", () => {
       workspace,
       memory: new InMemoryMemoryStore(),
       sessionStore,
-      stdin: scriptedLines(["/background researcher inspect the docs", "/tasks", "/tasks --json", "/task bg-1 --json", "/exit"])
+      stdin: (async function* () {
+        yield "/background researcher inspect the docs";
+        // The lane runs beside the chat: /tasks can only show its result once it has ended.
+        await vi.waitFor(async () => expect(JSON.stringify((await sessionStore.list()).map((item) => item.metadata?.backgroundTasks ?? []))).toContain('"status":"done"'), { timeout: 20_000 });
+        yield* scriptedLines(["/tasks", "/tasks --json", "/task bg-1 --json", "/exit"]);
+      })()
     });
     const text = out.text();
     expect(text).toContain("background task bg-1 started");
@@ -10156,7 +10161,7 @@ describe("chatCommand (X7 /init + command palette)", () => {
     expect(parsedTask.teamArtifact.mergePolicy).toMatchObject({ mergeThroughMain: true, autoMerge: false });
     expect(provider.lastUserInput).toContain("Run this as a background Researcher lane");
     expect(provider.lastUserInput).toContain("artifact-only");
-  });
+  }, 30_000);
 
   it("agent-callable start_background_task is approval-gated and starts a durable background lane", async () => {
     class AgentBackgroundToolProvider implements ModelProvider {
@@ -10898,9 +10903,9 @@ describe("chatCommand (X7 /init + command palette)", () => {
     // resume-as-stale contract the previous test relies on.
     const sessionStore = new InMemoryDurableRunStore();
     const hangingProvider = new HangingProvider();
-    const out = capture();
+    const out = capture(); const beside = capture();
     await chatCommand(["--model", "fixture-hang", "--session", "x-exit-detach"], {
-      stdout: out.stdout,
+      stdout: out.stdout, stderr: beside.stdout,
       isTty: false,
       provider: hangingProvider,
       workspace,
@@ -10909,8 +10914,10 @@ describe("chatCommand (X7 /init + command palette)", () => {
       stdin: scriptedLines(["/background researcher hold the lane open", "/exit"])
     });
     expect(out.text()).toContain("background task bg-1 started");
-    expect(out.text()).toContain("background lane still running: bg-1");
-    expect(out.text()).toContain("resume: /resume-task bg-1");
+    // A script's stdout stays as it was: what the exit stops is told on stderr.
+    expect(beside.text()).toContain("background lane still running: bg-1");
+    expect(beside.text()).toContain("resume: /resume-task bg-1");
+    expect(out.text()).not.toContain("still running");
     // The durable task record was NOT cancelled on exit: it stays resumable-as-stale next session
     // (the runtime-level detach test proves the lane's transport is aborted at this point).
     const record = (await sessionStore.list()).find((item) => item.metadata?.chatSessionId === "x-exit-detach");
@@ -11536,7 +11543,7 @@ describe("chatCommand (X7 /init + command palette)", () => {
     expect(text).toContain("Restored 1 turn(s).");
     expect(text).toContain("archive:");
     // W1-12 exit hint: quitting prints a paste-ready resume command for the live session.
-    expect(text).toContain("session saved — resume: omega chat --continue --model fixture-capture (or --session x-session-controls --model fixture-capture)");
+    expect(text).toContain("session saved — resume: omega chat --continue (or --session x-session-controls)");
     const records = await store.list();
     expect(records.some((record) => record.metadata?.chatSessionId === "child-session")).toBe(true);
   });
@@ -11686,9 +11693,9 @@ describe("chatCommand (X7 /init + command palette)", () => {
 
     // --continue "<title or part of one>" → that session, as before, and the output says so. No turn runs.
     const word = async (args: readonly string[], sessionStore: unknown = store) => {
-      const out = capture();
+      const out = capture(); const beside = capture();
       const code = await chatCommand(["--model", "fixture-capture", ...args], {
-        stdout: out.stdout,
+        stdout: out.stdout, stderr: beside.stdout,
         isTty: false,
         provider,
         workspace,
@@ -11696,16 +11703,16 @@ describe("chatCommand (X7 /init + command palette)", () => {
         sessionStore: sessionStore as InMemoryDurableRunStore,
         stdin: scriptedLines(["/exit"])
       });
-      return { code, text: out.text() };
+      return { code, text: out.text(), beside: beside.text() };
     };
     provider.lastUserInput = "";
     const byWord = await word(["--continue", "Parser Fix"]);
     expect(byWord.code).toBe(0);
-    expect(byWord.text).toContain('Reopening session cont-titled: "Parser Fix" matches its title "parser fix".');
+    expect(byWord.beside).toContain('Reopening session cont-titled: "Parser Fix" matches its title "parser fix".');
     expect(byWord.text).toContain("session cont-titled");
     const byPart = await word(["--continue", "parser"]);
     expect(byPart.code).toBe(0);
-    expect(byPart.text).toContain('Reopening session cont-titled: "parser" matches its title "parser fix".');
+    expect(byPart.beside).toContain('Reopening session cont-titled: "parser" matches its title "parser fix".');
     expect(provider.lastUserInput).toBe("");
     // Sessions that cannot be read are refused before a turn runs.
     const unreadable = await word(["--continue", "add a test"], new Proxy(store, {
@@ -11719,16 +11726,24 @@ describe("chatCommand (X7 /init + command palette)", () => {
     expect(provider.lastUserInput).toContain("parser fix");
 
     // --continue "<prompt>" → the prompt runs as one turn in the newest session.
-    const prompted = capture();
-    const promptedCode = await chatCommand(["--model", "fixture-capture", "--continue", "fix the failing test"], {
-      stdout: prompted.stdout,
-      isTty: false,
-      provider,
-      workspace,
-      memory: new InMemoryMemoryStore(),
-      sessionStore: store,
-      stdinIsTty: true // typed at a terminal
-    });
+    provider.lastUserInput = "";
+    const atTerminal = async (outputIsTerminal: boolean) => {
+      const out = capture();
+      const code = await chatCommand(["--no-tui", "--model", "fixture-capture", "--continue", "fix the failing test"], {
+        stdout: out.stdout,
+        isTty: outputIsTerminal,
+        provider,
+        workspace,
+        memory: new InMemoryMemoryStore(),
+        sessionStore: store,
+        stdinIsTty: true // typed at a terminal
+      });
+      return { code, out };
+    };
+    // With the output captured it is a script's launch: refused without a turn, as in 1.9.0.
+    expect((await atTerminal(false)).code).toBe(1);
+    expect(provider.lastUserInput).toBe("");
+    const { code: promptedCode, out: prompted } = await atTerminal(true);
     expect(prompted.text()).not.toContain("no saved session titled");
     expect(promptedCode).toBe(0);
     expect(provider.lastUserInput).toContain("fix the failing test");
@@ -11754,7 +11769,9 @@ describe("chatCommand (X7 /init + command palette)", () => {
     provider.lastUserInput = "";
     const wordAmbiguous = await word(["--continue", "parser"]);
     expect(wordAmbiguous.code).toBe(1);
-    expect(wordAmbiguous.text).toMatch(/matches the titles of 2 saved sessions\. No turn ran\.\n(?: {3}· cont-titled(?:-2)? {2}"parser fix(?: v2)?"\n){2}/u);
+    // A script reads 1.9.0's text on stdout; what to do instead is beside it.
+    expect(wordAmbiguous.text).toMatch(/^\n {2}--continue "parser" matches 2 sessions:\n(?: {3}· cont-titled(?:-2)? {2}"parser fix(?: v2)?" {2}\S+\n){2} {2}pick one: omega chat --session <id> · most recently active: omega chat --continue\n$/u);
+    expect(wordAmbiguous.beside).toMatch(/matches the titles of 2 saved sessions\. No turn ran\.\n(?: {3}· cont-titled(?:-2)? {2}"parser fix(?: v2)?"\n){2}/u);
     expect(provider.lastUserInput).toBe("");
 
     // No saved sessions at all → honest notice, fresh session, clean exit.
@@ -14422,7 +14439,7 @@ describe("chatCommand (Phase 1A interactive loop)", () => {
         status: turn=2 | status=ready | model=fixture | session=snap-session | project=omega-chat-fixture-ws | ctx=4msg/0pin | tok=0 | cost=n/a | bg=0
 
       session snap-session ended (2 turns).
-      session saved — resume: omega chat --continue --model fixture (or --session snap-session --model fixture)
+      session saved — resume: omega chat --continue (or --session snap-session)
       "
     `);
 

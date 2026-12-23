@@ -168,6 +168,9 @@
 .map-canvas .map-minimap .react-flow__minimap-node { fill: var(--border-strong); stroke: none; }
 .map-canvas .map-minimap .react-flow__minimap-mask { fill: color-mix(in srgb, var(--bg) 70%, transparent); stroke: var(--primary); stroke-width: 1; }
 @media (max-width: 599px) {
+  /* A 52 graph unit target (44 px at the map's 0.85 floor), as the card's action chips are. It grows up over the words it opens, so it
+     stays clear of the pause ring on the card's lower edge. */
+  .map-instructions-more { height: 52px; margin-block: -15px -7px; }
   /* A row along the pane's bottom, so the four 44 px controls leave the cards in view. */
   .map-canvas .react-flow__panel.map-controls { flex-direction: row; top: auto; bottom: 0; right: auto; left: 0; margin: 0 8px 8px; }
   .map-control { min-width: 44px; height: 44px; }

@@ -31,8 +31,8 @@
       "packages/core/src/sandbox.ts:1123-1126": [{ "text": "const cwd = this.resolveInsideRoot(command.cwd ?? \".\");", "sha": "66d96ed5d89a" }],
       "packages/core/src/sandbox.ts:1816-1857": [{ "text": "}", "sha": "d3507fdc0a6e" }],
       "packages/core/src/sandbox.ts:1916-1944": [{ "text": "* Returns the whole line it graded, and whether `commandApprover` approved it; `undefined` without a policy.", "sha": "8fe57ae4f148" }],
-      "packages/core/src/sandbox.ts:7070-7096": [{ "text": "}", "sha": "dfef8ad30d6a" }],
-      "packages/core/src/sandbox.ts:7098-7106": [{ "text": "* (its script or input is code the guard never reads); a spawned shell that runs a script or its", "sha": "4b87261bb67e" }],
+      "packages/core/src/sandbox.ts:7078-7104": [{ "text": "}", "sha": "dfef8ad30d6a" }],
+      "packages/core/src/sandbox.ts:7106-7114": [{ "text": "* (its script or input is code the guard never reads); a spawned shell that runs a script or its", "sha": "4b87261bb67e" }],
       "packages/core/src/worker-command-approval.ts:619-659": [{ "text": "*/", "sha": "aead3d8c4cec" }]
     }
   }

@@ -412,7 +412,7 @@ async function retentionSubcommand(
   // Load the receipts file — fail-closed on any I/O or parse error.
   let raw: string;
   try {
-    raw = await readFile(receiptsPath, "utf8");
+    raw = await readTextFile(receiptsPath);
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     io.stdout.write(`error: could not read receipts file "${maskEchoedValue(receiptsPath)}": ${maskEchoedValue(msg)}\n`);
@@ -717,3 +717,6 @@ function modelCallFailure(reason: string, baseModel: string, scoring: heldOut.Le
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { maskEchoedSpan, maskEchoedValue } from "./environment-variable-name.js";
+
+// Imported last (hoisted) so the lines above keep their numbers.
+import { readTextFile } from "./json-file.js";

@@ -26,7 +26,7 @@ const MAX_STATUS_CHARS = 16_000;
 export interface ChatBackgroundWorktree {
   readonly path: string;
   readonly branch: string;
-  readonly baseRef: string;
+  readonly baseRef: string; /** The commit an operator's base ref named at the start: the ref can move. */ readonly baseCommit?: string;
   readonly createdAt: string;
   readonly status?: string;
   readonly diffStat?: string;
@@ -65,14 +65,14 @@ export async function exportBackgroundWorktreePatch(input: {
     }
     // Patch text is kept byte for byte (a trimmed trailing blank context line corrupts the hunk), and any
     // git read that fails means no patch at all: the caller then keeps the checkout instead of deleting it.
-    const tracked = await gitOutput(input.worktree.path, ["diff", "--binary", "--no-ext-diff", "HEAD", "--"], GIT_DIFF_TIMEOUT_MS, [], false);
+    const tracked = await gitOutput(input.worktree.path, ["diff", "--binary", "--no-ext-diff", "--no-textconv", "--no-color", "--submodule=short", "--ignore-submodules=none", "HEAD", "--"], GIT_DIFF_TIMEOUT_MS, [], false);
     const untrackedList = await gitOutput(input.worktree.path, ["ls-files", "--others", "--exclude-standard", "-z"], GIT_METADATA_TIMEOUT_MS, [], false);
-    if (tracked === undefined || untrackedList === undefined) {
+    if (tracked === undefined || untrackedList === undefined || /^[-+]Subproject commit /mu.test(tracked)) { // not what is inside it
       return undefined;
     }
     const untracked = untrackedList.split("\0").filter((file) => file.length > 0);
     const untrackedPatches = await Promise.all(untracked.map((file) =>
-      gitOutput(input.worktree.path, ["diff", "--binary", "--no-ext-diff", "--no-index", "--", "/dev/null", file], GIT_DIFF_TIMEOUT_MS, [1], false)
+      gitOutput(input.worktree.path, ["diff", "--binary", "--no-ext-diff", "--no-textconv", "--no-color", "--no-index", "--", "/dev/null", file], GIT_DIFF_TIMEOUT_MS, [1], false)
     ));
     if (untrackedPatches.some((patch) => patch === undefined)) {
       return undefined;
@@ -159,7 +159,7 @@ export async function prepareBackgroundWorktree(input: {
   } catch (error) {
     // A failed or timed-out add can leave a half-made checkout and its branch behind; release both
     // so the lane degrades cleanly and a retry is not refused with `worktree_path_exists`.
-    await removeBackgroundWorktree({ workspaceRoot: topLevel, worktree: { path: root, branch } }).catch(() => false);
+    await removeBackgroundWorktree({ workspaceRoot: topLevel, worktree: { path: root, branch, baseRef: startPoint } }).catch(() => false);
     return { ok: false, reason: errorSummary(error) };
   }
   const setup = await setupCreatedWorktree({
@@ -169,7 +169,7 @@ export async function prepareBackgroundWorktree(input: {
     created: true
   });
   if (!setup.ok) {
-    await removeBackgroundWorktree({ workspaceRoot: topLevel, worktree: { path: root, branch } }).catch(() => false);
+    await removeBackgroundWorktree({ workspaceRoot: topLevel, worktree: { path: root, branch, baseRef: startPoint } }).catch(() => false);
     return { ok: false, reason: formatWorktreeSetupFailure(setup) };
   }
   return {
@@ -178,6 +178,7 @@ export async function prepareBackgroundWorktree(input: {
       path: root,
       branch,
       baseRef,
+      ...(input.baseRef !== undefined ? { baseCommit: startPoint } : {}),
       createdAt: new Date().toISOString(),
       ...(input.base !== undefined ? { baseFrom: input.base.from } : {})
     }
@@ -205,7 +206,7 @@ export function backgroundWorktreeSessionDirName(sessionId: string): string {
  */
 export async function removeBackgroundWorktree(input: {
   readonly workspaceRoot: string;
-  readonly worktree: Pick<ChatBackgroundWorktree, "path" | "branch">;
+  readonly worktree: Pick<ChatBackgroundWorktree, "path" | "branch" | "baseRef" | "baseCommit">;
 }): Promise<boolean> {
   const topLevel = await gitOutput(input.workspaceRoot, ["rev-parse", "--show-toplevel"]);
   if (topLevel === undefined) {
@@ -235,7 +236,9 @@ export async function removeBackgroundWorktree(input: {
     }
   }
   if (input.worktree.branch.startsWith("omega/chat/")) {
-    await gitOutput(topLevel, ["branch", "-D", input.worktree.branch]);
+    // A lane can commit its work, and then only its branch holds it.
+    const committed = await gitOutput(topLevel, ["rev-list", "--count", "--end-of-options", `${input.worktree.baseCommit ?? input.worktree.baseRef}..${input.worktree.branch}`]);
+    if (committed === "0") await gitOutput(topLevel, ["branch", "-D", input.worktree.branch]);
   }
   await gitOutput(topLevel, ["worktree", "prune"]);
   return removed;
@@ -306,7 +309,7 @@ export async function summarizeBackgroundWorktree(worktree: ChatBackgroundWorktr
     return worktree;
   }
   const [everyFile, trackedStat, trackedDiff, commit, changed, untracked] = await Promise.all([
-    gitOutput(worktree.path, ["status", "--short", "--untracked-files=all"]),
+    gitOutput(worktree.path, ["status", "--short", "--untracked-files=all", "--ignore-submodules=none"]),
     gitOutput(worktree.path, ["diff", "--stat", "HEAD"], GIT_DIFF_TIMEOUT_MS),
     gitOutput(worktree.path, [...DIFF_FOR_RECORD, "HEAD", "--", ".", ...await chatDiffPathspecs(worktree.path, (matching) => gitOutput(worktree.path, ["diff", "HEAD", ...CHANGED_NAMES_OPTIONS, ...matching], GIT_DIFF_TIMEOUT_MS, [], false))], GIT_DIFF_TIMEOUT_MS),
     gitOutput(worktree.path, ["rev-parse", "HEAD"]),
@@ -315,9 +318,14 @@ export async function summarizeBackgroundWorktree(worktree: ChatBackgroundWorktr
   ]);
   const listed = everyFile !== undefined && everyFile.length <= MAX_STATUS_CHARS;
   const added = listed && /^\?\? /mu.test(everyFile) ? await newFilesDiff(worktree.path) : undefined;
+  const status = listed ? everyFile : await gitOutput(worktree.path, ["status", "--short", "--untracked-files=normal", "--ignore-submodules=none"]);
+  const committed = await gitOutput(worktree.path, ["rev-list", "--oneline", "--max-count=20", "--end-of-options", `${worktree.baseCommit ?? worktree.baseRef}..HEAD`]);
   return {
     ...worktree,
-    status: (listed ? everyFile : await gitOutput(worktree.path, ["status", "--short", "--untracked-files=normal"])) ?? "",
+    // An empty status says that the lane changed nothing, and its checkout is then removed: never on a guess.
+    status: status === undefined || committed === undefined
+      ? "git could not say what this lane changed, so its checkout is kept"
+      : [status, ...(committed === "" ? [] : [`committed in the lane:\n${committed}`])].filter((part) => part !== "").join("\n"),
     diffStat: added?.stat ?? trackedStat ?? "",
     diffSummary: truncate([trackedDiff, added?.diff].filter((part) => part !== undefined && part.length > 0).join("\n"), 6000),
     ...(commit !== undefined ? { commit } : {}),

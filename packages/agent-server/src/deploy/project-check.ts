@@ -182,7 +182,7 @@ function checkLocalLangGraphEnv(root: string): void {
 function javaScriptGraphsOnly(root: string): boolean {
   let graphs: unknown;
   try {
-    const parsed: unknown = JSON.parse(readFileSync(path.join(root, "langgraph.json"), "utf8"));
+    const parsed: unknown = JSON.parse(decodeProjectText(readFileSync(path.join(root, "langgraph.json"))));
     graphs = parsed !== null && typeof parsed === "object" && !Array.isArray(parsed) && Object.hasOwn(parsed, "graphs") ? (parsed as Record<string, unknown>)["graphs"] : undefined;
   } catch { return false; }
   if (graphs === null || typeof graphs !== "object" || Array.isArray(graphs)) return false;
@@ -247,3 +247,6 @@ function withProjectCause(error: DeployProjectError, cause: unknown): DeployProj
   if (cause !== undefined) Object.defineProperty(error, "cause", { value: cause, configurable: true, writable: true });
   return error;
 }
+
+// Imported last (imports are hoisted) so the cited line numbers above are unchanged.
+import { decodeProjectText } from "../project-text.js";

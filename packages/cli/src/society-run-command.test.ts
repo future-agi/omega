@@ -17,6 +17,8 @@ import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { ModelProvider, ModelRequest, ModelResponse, SwarmDispatchHubClient, SwarmDispatchRequest, SwarmMemberUsage } from "@omega/core";
 import { resolveChatBackend } from "./chat/backend-resolution.js";
+import { RedactedSecret } from "./connect/redacted-secret.js";
+import { OmegaConnectStore } from "./connect/store.js";
 import { runSociety } from "./society/run-society.js";
 import { societyCommand, type SocietyCommandIo } from "./society-command.js";
 import { resolveSocietyModel, type SocietyModelResolution } from "./society-run-command.js";
@@ -210,6 +212,15 @@ describe("HIGH-2 without --model, the model omega chat uses with no flags", () =
     const saved = await resolveSocietyModel(undefined, env, home.workspace);
     expect(saved.ok && saved.provider.id).toBe(chat.provider.id);
     expect(chat.provider.id).not.toBe("echo");
+  });
+
+  it("takes a saved provider when no backend is saved, as omega chat does", async () => {
+    const home = await freshHome();
+    await new OmegaConnectStore({ dir: home.omegaHome }).setCredential({ vendor: "openai", authMode: "apiKey", secret: new RedactedSecret("fake-saved-key", "test"), source: "manual" });
+    const chat = await resolveChatBackend({ env: home.env }, ["--backend", "openai"]);
+    if (!chat.ok) throw new Error(chat.message);
+    const saved = await resolveSocietyModel(undefined, home.env, home.workspace);
+    expect(saved.ok && saved.provider.id).toBe(chat.provider.id);
   });
 
   it("a model saved with the backend goes with it, and an explicit --model still wins", async () => {

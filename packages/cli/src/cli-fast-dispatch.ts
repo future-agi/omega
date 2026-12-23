@@ -143,7 +143,7 @@ function handleClosedStdio(): void {
 export async function tryRunFastCommand(args: readonly string[]): Promise<boolean> {
   handleClosedStdio();
   const command = args[0];
-  if (command === undefined) return false;
+  if (command === undefined || asksInsteadOfRunning(args)) return false; // `omega logout --version` is cli-main's to answer
   const rest = args.slice(1);
   const interactive = process.stdin.isTTY === true; if (!args.some((arg) => arg === "--help" || arg === "-h" || arg === "help")) (await import("./first-start.js")).noteFirstStart(process.env);
 
@@ -361,3 +361,6 @@ export async function tryRunFastCommand(args: readonly string[]): Promise<boolea
 
   return false;
 }
+
+// Imported last (imports are hoisted) so the lines above keep the numbers the docs cite.
+import { asksInsteadOfRunning } from "./typed-command.js";

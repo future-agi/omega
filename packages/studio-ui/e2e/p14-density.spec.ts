@@ -23,7 +23,7 @@ import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Browser, Page } from "playwright";
 import { STUDIO_SELECTORS as S, showOptional, takenEdgeIds, toggleStepRaw, turnAction } from "../src/testing/page-objects.js";
-import { AT_REST_BUDGET, density, RUNNING_BUDGET, type Density } from "./density.js";
+import { AT_REST_BUDGET, CHATS_LIST_BUDGET, density, RUNNING_BUDGET, type Density } from "./density.js";
 import { e2eEngines, killAllDevServers, launchEngine, startDev, watchedContext, workspace, type DevServer, type EngineName, type WatchedContext } from "./harness.js";
 import { axeSerious, evidenceDir } from "./u2-support.js";
 
@@ -80,12 +80,14 @@ describe.each(e2eEngines())("P14 the density budget in %s (built omega dev; func
         return true;
       }, { width: size.width, workspace: state !== "home" });
       await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
-      const found = await density(page);
+      const found = await density(page, { chatsOpened: state === "conversations" });
       counts[state]![size.width] = found;
       // Compare lives in the Tests sheet (⋯ > Tests…, read-only at 390): no state at rest says it on the page itself.
       if (size.width === 390) expect(await page.locator("body").innerText(), `${state} at 390 says nothing of Compare at rest`).not.toMatch(/\bCompare\b/);
       await page.screenshot({ path: path.join(evidenceDir(), `p14-${engine}-${state}-${size.width}.png`) });
       expect(found.count, `${state} at ${size.width}: ${found.counted.join(", ")}`).toBeLessThanOrEqual(budget);
+      // The chats list the person opened (the state "conversations") is an area of its own, counted apart from the work.
+      expect(found.chats.length, `${state} at ${size.width}, the chats list: ${found.chats.join(", ")}`).toBeLessThanOrEqual(CHATS_LIST_BUDGET);
     }
     if (sizes.length > 1) {
       await page.setViewportSize({ ...SIZES[0] });
@@ -167,6 +169,24 @@ describe.each(e2eEngines())("P14 the density budget in %s (built omega dev; func
     expect(await page.locator('[data-testid="step-told"] button, [data-testid="step-did"] button').count(), "nothing folded behind a button").toBe(0);
     expect(await page.locator('[data-testid="step-view-raw-toggle"]').count(), "Show raw events is in the ⋯").toBe(0);
     await measure(page, "step-view", AT_REST_BUDGET);
+    // Show what changed in this step opens under all the rest of the step: the reader is taken to it, and Hide gives the ⋯ its focus back.
+    for (const size of [SIZES[2], SIZES[0]]) {
+      await page.setViewportSize({ ...size });
+      const focused = () => page.evaluate(() => document.activeElement?.getAttribute("data-testid"));
+      const fromMenu = async () => {
+        await page.locator('[data-testid="step-menu"]').click();
+        await page.locator('[data-testid="step-view-changes"]').click();
+      };
+      await fromMenu();
+      await expect.poll(focused, { message: `${size.width}: the opened part has the focus` }).toBe("state-diff-title");
+      expect(await page.locator('[data-testid="state-diff-row"]').first().evaluate((row) => {
+        const { top } = row.getBoundingClientRect();
+        return top >= 0 && top < window.innerHeight;
+      }), `${size.width}: its first change is in the window`).toBe(true);
+      await fromMenu();
+      await expect.poll(focused, { message: `${size.width}: closed, the focus is on the ⋯` }).toBe("step-menu");
+      expect(await page.locator('[data-testid="step-state-diff"]').count()).toBe(0);
+    }
     // Every call shown, under "LLM calls (N)" with no toggle (S2-TRACE: it took Show every call's place): each opens as a
     // page with no toggle of its own (rule 14), and none says an id (rule 9).
     await page.waitForSelector('[data-testid="step-view-calls"]');
@@ -229,7 +249,8 @@ describe.each(e2eEngines())("P14 the density budget in %s (built omega dev; func
     await page.mouse.move(2, 2);
     await measure(page, "run-again", AT_REST_BUDGET);
     // Timing swaps the map pane (§6.14): the canvas out of sight, nothing over it, steps by their names, no id or path.
-    await page.waitForSelector('[data-edge-id][data-taken="true"]');
+    // Attached, not visible: a straight edge's box has no width, and Playwright calls such an element hidden.
+    await page.waitForSelector('[data-edge-id][data-taken="true"]', { state: "attached" });
     const edgesBefore = await takenEdgeIds(page);
     expect(edgesBefore.length, "the map draws the turn's path").toBeGreaterThan(0);
     await turnAction(page, "timing");
@@ -313,8 +334,9 @@ describe.each(e2eEngines())("P14 the density budget in %s (built omega dev; func
     });
     expect(search.needs, "the search field's placeholder fits").toBeLessThanOrEqual(search.room);
     expect(await page.locator('[data-testid="thread-run"] .thread-run-name').evaluateAll((rows) =>
-      rows.map((row) => (row as HTMLElement).innerText.replace(/^[↻⑂⧉]\s*/, "").trim())))
-      .toEqual(["Turn 1", "Turn 2", "Turn 3 · Branch 1", "Turn 3 · Branch 2", "Turn 3 · Branch 3"]);
+      // The name alone: the marks before it (the open run's, a fork's) are elements of their own.
+      rows.map((row) => [...row.childNodes].filter((node) => node.nodeType === Node.TEXT_NODE).map((node) => node.textContent).join("").trim())))
+      .toEqual(["Turn 1", "Turn 2", "Turn 3 · Branch 1 · Original", "Turn 3 · Branch 2", "Turn 3 · Branch 3"]);
     expect(await page.locator('[data-testid="threads-rail"] [data-testid="stateless-toggle"], [data-testid="thread-new"]').count(), "no footer").toBe(0);
     expect(rail, `§4 words: ${JSON.stringify(rail)}`).not.toMatch(/[Ss]tateless|\brun \d|[Tt]hread/);
     await page.mouse.move(2, 2);

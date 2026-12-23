@@ -17,8 +17,8 @@
       "packages/core/src/sandbox.ts:3145-3153": [{ "text": "const configuredPath = typeof configured === \"string\" ? configured : configured.path;", "sha": "303fce6daf1d" }],
       "packages/core/src/sandbox.ts:3227-3230": [{ "text": "if (this.expectedDevice !== undefined &&", "sha": "010b71201004" }],
       "packages/core/src/sandbox.ts:650-652": [{ "text": "async run(): Promise<SandboxCommandResult> {", "sha": "c7d7dc267339" }],
-      "packages/core/src/sandbox.ts:7102-7110": [{ "text": "* arguments name; and a builtin other than the few free ones, or any builtin name behind a wrapper", "sha": "50a118340623" }],
-      "packages/core/src/sandbox.ts:7142-7144": [{ "text": "const options = argv.slice(1, scan.command ?? argv.length);", "sha": "71e3e9c32857" }],
+      "packages/core/src/sandbox.ts:7110-7118": [{ "text": "* arguments name; and a builtin other than the few free ones, or any builtin name behind a wrapper", "sha": "50a118340623" }],
+      "packages/core/src/sandbox.ts:7150-7152": [{ "text": "const options = argv.slice(1, scan.command ?? argv.length);", "sha": "71e3e9c32857" }],
       "packages/core/src/worker-command-approval.ts:635": [{ "text": "const maxRisk = ownField(policy, \"autoApproveMaxRisk\") ?? \"moderate\";", "sha": "2781a8bb7a62" }],
       "packages/core/src/worker-command-approval.ts:638-657": [{ "text": "", "sha": "f63db38e9133" }]
     }

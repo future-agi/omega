@@ -121,13 +121,21 @@ describe("commands run after the last file edit", () => {
       memoriesWritten: [],
       traceId: "trace-1",
     };
+    let beside = "";
     const render = (json: boolean): string => {
       let text = "";
+      beside = "";
       renderSuccessfulTurnOutput({
         io: {
           stdout: {
             write: (chunk: string) => {
               text += chunk;
+              return true;
+            },
+          },
+          stderr: {
+            write: (chunk: string) => {
+              beside += chunk;
               return true;
             },
           },
@@ -154,6 +162,8 @@ describe("commands run after the last file edit", () => {
       lastEdit: { tool: "edit_file", path: "src/b.ts" },
       commands: [],
     });
-    expect(render(false)).toContain("Commands run after the last file edit: none");
+    // Beside the answer: a script reads the answer from stdout.
+    expect(render(false)).not.toContain("Commands run after");
+    expect(beside).toBe("  Commands run after the last file edit: none\n");
   });
 });

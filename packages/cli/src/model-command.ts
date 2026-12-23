@@ -1,6 +1,6 @@
 import { MODEL_COMMANDS, renderFamilyHelp } from "./family-command-lines.js";
 import { requestsHelp } from "./cli-command-help.js";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { modelSmokeExitVerdict } from "./model-smoke-exit-code.js";
 import { importUserModule } from "@omega/studio";
@@ -854,7 +854,7 @@ async function modelSmokeEnvironment(
 async function modelSmokeSuiteConfigFromArgs(args: readonly string[]): Promise<ModelProviderSmokeSuiteConfig> {
   const configPath = valueAfter(args, "--config") ?? valueAfter(args, "--suite");
   if (configPath !== undefined) {
-    const value = JSON.parse(await readFile(configPath, "utf8")) as unknown;
+    const value = await readJsonInput(configPath, "omega model");
     return modelSmokeSuiteConfigFromJson(value, configPath);
   }
   const provider = valueAfter(args, "--provider") ?? firstPositionalArg(args, MODEL_PROVIDER_SMOKE_SUITE_VALUE_FLAGS) ?? "echo";
@@ -1091,7 +1091,7 @@ async function modelRoutePolicyApply(args: readonly string[], io: ModelCommandIo
   if (recommendationFile === undefined) {
     throw new Error("Usage: omega model route-policy apply --recommendation .omega/model-route-policy.json [--status accepted] [--store .omega/model-route-policies.json]");
   }
-  const recommendation = modelRouteRecommendationFromJson(JSON.parse(await readFile(recommendationFile, "utf8")) as unknown, recommendationFile);
+  const recommendation = modelRouteRecommendationFromJson(await readJsonInput(recommendationFile, "omega model"), recommendationFile);
   const minConfidence = numberAfter(args, "--min-confidence");
   const status = modelRoutePolicyPromotionStatusFromArg(valueAfter(args, "--status")) ?? "accepted";
   const plan = planModelRoutePolicyApplication({
@@ -1230,7 +1230,7 @@ async function modelRoutePolicyRollback(args: readonly string[], io: ModelComman
   const storePath = modelRoutePolicyStorePath(args);
   const store = new FileModelRoutePolicyStore(storePath);
   const current = await requireModelRoutePolicyRecord(store, id);
-  const rehearsal = modelRoutePolicyRollbackRehearsalFromJson(JSON.parse(await readFile(rehearsalFile, "utf8")) as unknown, rehearsalFile);
+  const rehearsal = modelRoutePolicyRollbackRehearsalFromJson(await readJsonInput(rehearsalFile, "omega model"), rehearsalFile);
   const rollbackId = valueAfter(args, "--rollback-policy-id") ?? rehearsal.rollbackPolicyRecordId ?? current.previousVersionId;
   if (rollbackId === undefined) {
     throw new Error(`Model route policy ${current.id} has no rollback policy reference.`);
@@ -1500,7 +1500,7 @@ function printModelRoutePolicyRecord(input: {
 }
 
 async function readTraceEvents(filePath: string): Promise<TraceEvent[]> {
-  const parsed = JSON.parse(await readFile(filePath, "utf8")) as unknown;
+  const parsed = await readJsonInput(filePath, "omega model");
   const events = Array.isArray(parsed)
     ? parsed
     : isRecord(parsed) && Array.isArray(parsed.events)
@@ -1751,3 +1751,6 @@ import { isEnvironmentVariableName, maskCaughtErrorText, maskEchoedSpan } from "
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { withOmegaEvidenceIntegrity } from "@omega/core";
 import { requirePermittedModel } from "./model-policy.js";
+
+// Imported last (hoisted) so the lines above keep their numbers.
+import { readJsonInput } from "./run-spec-file.js";

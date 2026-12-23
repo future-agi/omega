@@ -5,7 +5,7 @@ Pass `authenticate` (identity) and `auth` (authorization) to `startAgentServer`.
 
 <details><summary>Source</summary>
 
-Programmatic options and configuration exclusivity: `packages/agent-server/src/serve/agent-server.ts:124-143`; `packages/agent-server/src/serve/agent-server.ts:263-268`. Hook types: `packages/agent-server/src/serve/auth/actions.ts:278-328`; `packages/agent-server/src/serve/auth/actions.ts:524-531`.
+Programmatic options and configuration exclusivity: `packages/agent-server/src/serve/agent-server.ts:124-143`; `packages/agent-server/src/serve/agent-server.ts:265-270`. Hook types: `packages/agent-server/src/serve/auth/actions.ts:278-328`; `packages/agent-server/src/serve/auth/actions.ts:524-531`.
 
 </details>
 
@@ -51,7 +51,7 @@ The policy rules, the operation each permission covers and the `filter` rules ar
 
 <details><summary>Source</summary>
 
-Server API, handle and forwarding: `packages/agent-server/src/index.ts:5-14`; `packages/agent-server/src/serve/agent-server.ts:176-206`; `packages/agent-server/src/serve/agent-server.ts:228-256`; `packages/agent-server/src/serve/agent-server.ts:518-521`; `packages/agent-server/src/serve/agent-server.ts:640-646`.
+Server API, handle and forwarding: `packages/agent-server/src/index.ts:5-14`; `packages/agent-server/src/serve/agent-server.ts:178-208`; `packages/agent-server/src/serve/agent-server.ts:230-258`; `packages/agent-server/src/serve/agent-server.ts:521-524`; `packages/agent-server/src/serve/agent-server.ts:643-649`.
 
 </details>
 

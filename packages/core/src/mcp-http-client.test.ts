@@ -355,6 +355,24 @@ describe("McpHttpClient (remote MCP over Streamable HTTP)", () => {
     expect(requestCount).toBe(2);
   });
 
+  it.each([
+    ["an empty result", { jsonrpc: "2.0", result: null }, true],
+    ["an error", { jsonrpc: "2.0", id: null, error: { code: -32600, message: "no" } }, false]
+  ])("reads %s as the answer to a notification", async (_name, answer, accepted) => {
+    const fetchImpl = (async (_url: string, init: RequestInit) => {
+      const request = JSON.parse(String(init.body)) as { readonly id?: number; readonly method: string };
+      const result = request.method === "tools/list" ? { tools: [{ name: "search", inputSchema: { type: "object" } }] } : {};
+      return new Response(JSON.stringify(request.id === undefined ? answer : { jsonrpc: "2.0", id: request.id, result }), {
+        status: request.id === undefined ? 202 : 200,
+        headers: { "content-type": "application/json" }
+      });
+    }) as unknown as typeof fetch;
+    const tools = new McpHttpClient({ url: "https://mcp.example/mcp", fetch: fetchImpl }).listTools();
+
+    if (accepted) await expect(tools).resolves.toMatchObject([{ name: "search" }]);
+    else await expect(tools).rejects.toThrow("MCP HTTP notification response contained an unexpected body.");
+  });
+
   it("rejects a bounded but protocol-invalid notification body", async () => {
     const fetchImpl = (async (_url: string, init: RequestInit) => {
       const request = JSON.parse(String(init.body)) as { readonly id?: number };

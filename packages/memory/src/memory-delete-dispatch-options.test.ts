@@ -17,18 +17,21 @@ const hooks = vi.hoisted(() => ({
 vi.mock("node:fs/promises", async (importOriginal) => {
   const actual = await importOriginal<typeof import("node:fs/promises")>();
   const { storePathOf } = await import("./held-directory.test-support.js");
+  const takingLease = async (at: unknown, take: () => Promise<void>): Promise<void> => {
+    const target = storePathOf(at);
+    try {
+      await take();
+      if (target === hooks.dispatchPath) hooks.acquired += 1;
+    } catch (error) {
+      if (target === hooks.dispatchPath && (error as NodeJS.ErrnoException).code === "EEXIST") hooks.contended?.();
+      throw error;
+    }
+  };
   return {
     ...actual,
-    async symlink(...args: Parameters<typeof actual.symlink>) {
-      const target = storePathOf(args[1]);
-      try {
-        await actual.symlink(...args);
-        if (target === hooks.dispatchPath) hooks.acquired += 1;
-      } catch (error) {
-        if (target === hooks.dispatchPath && (error as NodeJS.ErrnoException).code === "EEXIST") hooks.contended?.();
-        throw error;
-      }
-    },
+    // Windows takes the lease with a hard link instead.
+    symlink: (...args: Parameters<typeof actual.symlink>) => takingLease(args[1], () => actual.symlink(...args)),
+    link: (...args: Parameters<typeof actual.link>) => takingLease(args[1], () => actual.link(...args)),
     async readFile(...args: Parameters<typeof actual.readFile>) {
       const target = storePathOf(args[0]);
       const bytes = await actual.readFile(...args);

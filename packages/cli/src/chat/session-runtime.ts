@@ -41,7 +41,7 @@ export { persistTranscriptToRecord, restoreChatUsageAccounting };
 import { restoreRsiAgentSpec } from "./rsi-session.js";
 import { countTranscriptTurns, failedTurnsFields, summarizedTurnsFields, type TranscriptTurnCount } from "./transcript-turns.js";
 import { createPrefixedIdentifier } from "../identifiers.js";
-import { valueAfter, writeOut } from "./utils.js";
+import { isInteractiveChatIo } from "./terminal-io.js"; import { valueAfter, writeOut } from "./utils.js";
 
 export const CHAT_EXECUTION_COMPOSITION_ATTESTATION_METADATA_KEY =
   "executionCompositionAttestation" as const;
@@ -424,7 +424,7 @@ export function renderChatSessionStart(options: RenderChatSessionStartOptions): 
         color: resolveChatColor(options.io),
         ...(options.keylessFallback === true ? { keylessFallback: true } : {}),
         ...(options.requestedModel !== undefined ? { requestedModel: options.requestedModel } : {}),
-        ...(options.io.oneShot === true ? { oneShot: true } : {}),
+        ...(options.io.oneShot === true ? { oneShot: true } : {}), ...(isInteractiveChatIo(options.io) ? {} : { script: true }),
         ...(options.notSavedReason !== undefined ? { unsaved: true } : {})
       })
     );

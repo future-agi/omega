@@ -88,7 +88,7 @@ export async function findUserData(
 
 <details><summary>Source</summary>
 
-Without an `identity`, `list()` filters by scope only in a `"single-org"` store (`packages/memory/src/stores/memory.ts:4484-4494`).
+Without an `identity`, `list()` filters by scope only in a `"single-org"` store (`packages/memory/src/stores/memory.ts:3521-3531`).
 
 </details>
 
@@ -210,7 +210,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-The file holds records, links and operations in one document (`packages/memory/src/stores/memory.ts:5049-5059`), and a scrub rewrites it (`packages/memory/src/stores/memory.ts:4568-4580`).
+The file holds records, links and operations in one document (`packages/memory/src/stores/memory.ts:4086-4096`), and a scrub rewrites it (`packages/memory/src/stores/memory.ts:3605-3617`).
 
 </details>
 <!-- /steps -->
@@ -235,7 +235,7 @@ Alice’s records and their link are gone. Neither file contains the phone numbe
 
 <details><summary>Source</summary>
 
-A delete without redaction keeps the record in its log entry (`packages/memory/src/stores/memory.ts:4554-4561`).
+A delete without redaction keeps the record in its log entry (`packages/memory/src/stores/memory.ts:3591-3598`).
 
 </details>
 
@@ -280,7 +280,7 @@ This procedure covers one store, not snapshots, exports, backups, derived record
 
 <details><summary>Source</summary>
 
-`packages/memory/src/memory-deletion.ts:148-195`. `put` stores a copy made by `createMemoryRecord` (`packages/memory/src/stores/memory.ts:3387-3423`), which mints a new id (`packages/memory/src/stores/memory.ts:11128-11136`).
+`packages/memory/src/memory-deletion.ts:148-195`. `put` stores a copy made by `createMemoryRecord` (`packages/memory/src/stores/memory.ts:2424-2460`), which mints a new id (`packages/memory/src/stores/memory.ts:10165-10173`).
 
 </details>
 

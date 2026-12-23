@@ -49,3 +49,16 @@ export function installBrokenPipeHandlers(
     stream.on("error", (error) => handleError(stream, error));
   }
 }
+
+/**
+ * Node sets the terminal back to its normal mode when a readline question ends. On a terminal that is already gone the
+ * interface reports that as `setRawMode EIO`, which nothing handled. The interface still closes, so its question ends
+ * as at the end of the input. Any other error still throws.
+ */
+export function endWithClosedTerminal(readline: ErrorEventStream): void {
+  readline.on("error", (error) => {
+    if (!isReaderGone(error)) {
+      throw error;
+    }
+  });
+}

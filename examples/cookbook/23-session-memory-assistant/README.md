@@ -102,7 +102,7 @@ Before the run, the runtime searches the store with the user's input as the quer
 
 <details><summary>Source</summary>
 
-Recall is skipped unless the policy is enabled with a scope, and searches with the run's identity and `topK` (`packages/core/src/contexts.ts:184-258`). The automatic writes and their fields are at `packages/core/src/runtime.ts:9844-9897`. The session admission rule requires a matching session id and equal owners, with both owners absent counting as equal (`packages/memory/src/stores/memory.ts:13239-13249`). `memory: false` and `"off"` disable memory (`packages/core/src/framework.ts:7665-7667`). An enabled policy whose `scopes` list `session` gets the working-memory block and its update tool unless `workingMemory` is `false` (`packages/memory/src/types.ts:88-89`).
+Recall is skipped unless the policy is enabled with a scope, and searches with the run's identity and `topK` (`packages/core/src/contexts.ts:184-258`). The automatic writes and their fields are at `packages/core/src/runtime.ts:9789-9842`. The session admission rule requires a matching session id and equal owners, with both owners absent counting as equal (`packages/memory/src/stores/memory.ts:12276-12286`). `memory: false` and `"off"` disable memory (`packages/core/src/framework.ts:7665-7667`). An enabled policy whose `scopes` list `session` gets the working-memory block and its update tool unless `workingMemory` is `false` (`packages/memory/src/types.ts:88-89`).
 
 </details>
 
@@ -168,7 +168,7 @@ The user's question stays the only user message, which is why the scripted turn 
 
 <details><summary>Source</summary>
 
-The system message: `packages/core/src/runtime.ts:10909-10915`. The rendered block: `packages/memory/src/stores/memory.ts:5679-5704`.
+The system message: `packages/core/src/runtime.ts:10854-10860`. The rendered block: `packages/memory/src/stores/memory.ts:4716-4741`.
 
 </details>
 
@@ -210,7 +210,7 @@ Pass the same `sessionId` on every turn. Without one, the runtime mints a new `s
 
 <details><summary>Source</summary>
 
-The presets write the same session records: `packages/core/src/framework.ts:7677-7688`. No default embedder unless one is installed: `packages/memory/src/memory-embedding-default.ts:106-109`; BM25 off by default: `packages/memory/src/memory-lexical-default.ts:136`, `packages/memory/src/stores/memory.ts:358-369`.
+The presets write the same session records: `packages/core/src/framework.ts:7677-7688`. No default embedder unless one is installed: `packages/memory/src/memory-embedding-default.ts:106-109`; BM25 off by default: `packages/memory/src/memory-lexical-default.ts:136`, `packages/memory/src/stores/memory.ts:410-421`.
 
 </details>
 

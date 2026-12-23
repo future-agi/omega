@@ -136,7 +136,7 @@ omega eval --spec omega.agent.json --suite omega.eval.json \
 
 <details><summary>Source</summary>
 
-The command, its default spec path and its exit code: `packages/cli/src/cli-main.ts:6183-6245`. The provider flags and the endpoint variables: `packages/cli/src/cli-main.ts:7792-7815`. Suite judges run before the case's: `packages/core/src/evals.ts:362`. A case's score is the weighted mean of its judges, and a failed required judge fails the case: `packages/core/src/evals.ts:451-453`, with `required` defaulting to true at `packages/core/src/evals.ts:103-108`. The suite score is the mean of the cases: `packages/core/src/evals.ts:379`. The JSON fields: `packages/core/src/evals.ts:534-574`.
+The command, its default spec path and its exit code: `packages/cli/src/cli-main.ts:6174-6236`. The provider flags and the endpoint variables: `packages/cli/src/cli-main.ts:7783-7806`. Suite judges run before the case's: `packages/core/src/evals.ts:362`. A case's score is the weighted mean of its judges, and a failed required judge fails the case: `packages/core/src/evals.ts:451-453`, with `required` defaulting to true at `packages/core/src/evals.ts:103-108`. The suite score is the mean of the cases: `packages/core/src/evals.ts:379`. The JSON fields: `packages/core/src/evals.ts:534-574`.
 
 </details>
 
@@ -196,7 +196,7 @@ Add `--regression-out regressions.eval.json` to write the failed cases as a suit
 
 <details><summary>Source</summary>
 
-The `echo` provider is the default: `packages/cli/src/cli-main.ts:7785-7790`, and it answers `Echo: <last user message>`: `packages/core/src/models.ts:612-621`. The Anthropic flags and key: `packages/cli/src/cli-main.ts:7817-7843`. `app.evaluate` takes an `EvalSuite` or the shorthand form: `packages/core/src/framework.ts:1153`, `packages/core/src/framework.ts:2471-2483`.
+The `echo` provider is the default: `packages/cli/src/cli-main.ts:7776-7781`, and it answers `Echo: <last user message>`: `packages/core/src/models.ts:611-620`. The Anthropic flags and key: `packages/cli/src/cli-main.ts:7808-7834`. `app.evaluate` takes an `EvalSuite` or the shorthand form: `packages/core/src/framework.ts:1153`, `packages/core/src/framework.ts:2471-2483`.
 
 </details>
 
@@ -216,7 +216,7 @@ Each case runs once, in order, unless `repeats` is set: `packages/core/src/evals
 
 ## If something goes wrong
 
-- **`No provider is registered for model 'openai:gpt-4o-mini'. Register a provider matching the agent's model id: providers: [model] for createOmega/runAgent, or registry.register(model) on a ProviderRegistry for createAgentContract/OmegaRuntime. runAgent's providerFromModel is consulted only for vendor:model ids when no providers are given.`** `--provider-id` is missing or differs from the spec's `model`. Pass the spec's `model` as `--provider-id`.
+- **`No provider is registered for model 'openai:gpt-4o-mini'.`** `--provider-id` is missing or differs from the spec's `model`. Pass the spec's `model` as `--provider-id`.
 - **`Missing --base-url or OMEGA_MODEL_BASE_URL for chat-completions provider.`** Set `OMEGA_MODEL_BASE_URL`, or pass `--base-url`.
 - [Evals and releases](../../help/troubleshooting/evals-and-releases.md): a suite that does not load, or a judge that fails.
 

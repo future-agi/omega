@@ -789,6 +789,7 @@ import { regExpExec } from "../../own-fields.js";
 import { pasteMarkers, type PasteMarkers } from "./paste-markers.js";
 
 let lastInputAt = 0;
+let inputCount = 0;
 let quietBefore = Number.POSITIVE_INFINITY;
 
 /** A key or a paste goes to the key handlers now; the terminal's own reports do not count. */
@@ -796,10 +797,11 @@ function notePerson(): void {
   const now = Date.now();
   quietBefore = now - lastInputAt;
   lastInputAt = now;
+  inputCount += 1;
 }
 
-/** When the last key or paste came, whoever got it: the message box, a form or a card. */
-export const terminalInputAt = (): number => lastInputAt;
+/** How many keys and pastes have been read, whoever got them. Unlike a time, it does not depend on how fast this process runs. */
+export const terminalInputCount = (): number => inputCount;
 
 /** How long nothing had come before the key that the handlers get now (ms). */
 export const terminalQuietBefore = (): number => quietBefore;

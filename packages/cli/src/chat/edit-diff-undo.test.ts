@@ -17,7 +17,7 @@ import {
   type JsonValue,
   type ToolExecutionContext,
 } from "@omega/core";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   NOT_EXACT,
   diffEditOf,
@@ -26,7 +26,7 @@ import {
   undoDiffTurn,
   type DiffEdit,
 } from "./edit-diff-undo.js";
-import { CHANGED_SINCE, NOT_IN_WORKSPACE } from "./edit-undo-copy.js";
+import { CHANGED_SINCE, NOT_IN_WORKSPACE, keepCopy } from "./edit-undo-copy.js";
 
 const tools = createCoreAgentToolkit();
 let root = "";
@@ -351,6 +351,34 @@ describe("/undo --force and /redo --force from a diff", () => {
     expect(redoDiffFiles(undone, root, true).left).toEqual([]);
     expect(bytes()!.toString()).toBe("one\nmine\n");
     expect(copies().sort()).toEqual(["mine again\n", "one\nmine\n"]);
+  });
+
+  it("keep every copy of a file that is copied more than once in the same millisecond", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: Date.UTC(2026, 0, 2, 3, 4, 5, 6) });
+    try {
+      await write("one\n");
+      writeFileSync(at("a.txt"), "one\nmine\n");
+      const { undone, copies: first } = force();
+      writeFileSync(at("a.txt"), "mine again\n");
+      const { left, copies: second } = redoDiffFiles(undone, root, true);
+      expect(left).toEqual([]);
+      expect(bytes()!.toString()).toBe("one\nmine\n");
+      writeFileSync(at("a.txt"), "a third time\n");
+      const kept = [...first, ...second, keepCopy(root, at("a.txt"))];
+      const time = "2026-01-02T03-04-05-006Z";
+      expect(kept).toEqual(
+        [`${time}-a.txt`, `${time}-2-a.txt`, `${time}-3-a.txt`].map(
+          (name) => `.omega/undo-copies/${name}`,
+        ),
+      );
+      expect(kept.map((name) => readFileSync(at(name), "utf8"))).toEqual([
+        "one\nmine\n",
+        "mine again\n",
+        "a third time\n",
+      ]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("never write a file that cannot be rebuilt exactly", async () => {

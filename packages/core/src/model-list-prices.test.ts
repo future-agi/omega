@@ -363,6 +363,11 @@ describe("the price of one call", () => {
     expect(rate("openai:gpt-6.3-astra", call)).toEqual(expected);
   });
 
+  it("prices the default OpenAI model, gpt-6.2-sol, by its long-prompt and Fast rows", () => {
+    const [id, long] = ["openai:gpt-6.2-sol", { inputTokens: 272_001 }];
+    expect([rate(id, { inputTokens: 272_000 }), rate(id, long), rate(id, { serviceTier: "priority" }), rate(id, { serviceTier: "priority", ...long })]).toEqual([[2, 10], [4, 15], [4, 20], [8, 30]]);
+  });
+
   it("takes the dearer guess where OpenAI prints no rate, and leaves every other vendor's price alone", () => {
     // No Fast row: twice the standard price. No long-prompt Fast rate: twice the long-prompt price.
     expect(modelCallPrice(modelListPrice("openai:gpt-5.4-nano")!, { serviceTier: "priority" })).toEqual({ inputPerMillionUsd: 0.4, outputPerMillionUsd: 2.5, cacheReadPerMillionUsd: 0.04 });

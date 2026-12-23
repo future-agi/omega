@@ -15,6 +15,8 @@ import {
   resolveMcpHttpAuthToken,
 } from "./mcp-bridge.js";
 import { logoutMcpServer, refreshMcpServerToken } from "./mcp-oauth.js";
+import { describeMcpProbeAuth } from "./mcp-probe.js";
+import { applyDoctorMcpRemoteState } from "../doctor/mcp-sign-in.js";
 import {
   deleteMcpSecret,
   getMcpSecret,
@@ -351,6 +353,32 @@ describe.skipIf(process.platform === "win32")("private files on Windows", () => 
     expect(mcpSecretNames(env)).toEqual([]);
     expect(mcpStoreNotes(env)).toEqual([expect.stringMatching(/^other people may be able/u)]);
     expect(mcpStoreNotes(env, false)).toEqual([]);
+  });
+
+  it("says that the saved keys cannot be read, not that a key is missing", async () => {
+    setMcpSecret("FIXTURE", "one", env);
+    fs.appendFileSync(mcpSecretsPath(env), " ");
+    rights.shared.add(mcpSecretsPath(env));
+    const server = { name: "docs", url: "https://mcp.example/mcp", authTokenEnv: "FIXTURE" };
+    expect(describeMcpProbeAuth(server, env)).toMatch(
+      /^bearer FIXTURE \(saved keys cannot be read: other people may be able/u,
+    );
+    const row = {
+      id: "mcp-config",
+      group: "mcp",
+      label: "MCP config",
+      expected: "x",
+      status: "ok",
+      measured: "1 server(s) configured",
+    } as const;
+    const [checked] = applyDoctorMcpRemoteState([row], [server], env);
+    expect(checked).toMatchObject({
+      status: "warn",
+      measured: expect.stringContaining("saved keys cannot be read: other people may be able"),
+    });
+    const loaded = await loadChatMcpTools([server], { env }, { hintSurface: "line" });
+    expect(loaded.tools).toEqual([]);
+    expect(loaded.notes.join("\n")).toContain("other people may be able");
   });
 
   it("removes no login and spends no refresh token when the receipt cannot be written", async () => {

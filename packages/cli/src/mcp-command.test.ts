@@ -66,7 +66,7 @@ describe("omega mcp command", () => {
     expect(await mcpCommand(command.split(" "), io())).toBe(1);
     expect(await readFile(cfg(), "utf8")).toBe(text);
     expect(await readdir(path.dirname(cfg()))).toEqual(["chat.config.json"]);
-    expect(out.join("")).toMatch(/^omega mcp: refusing to overwrite .*not valid JSON/);
+    expect(out.join("")).toContain(`${cfg()} is not valid JSON, so nothing was written: `);
   });
 
   it("adds to a blank config file", async () => {
@@ -350,6 +350,23 @@ describe("omega mcp command", () => {
     });
   });
 
+  it("shows where the literal -- goes, quoted on Windows, where PowerShell drops a bare one", async () => {
+    const line = ["add", "browser", "npx", "@playwright/mcp@latest", "--headless", "--scope", "project"];
+    expect(await mcpCommand(line, { ...io(), platform: "linux" })).toBe(2);
+    expect(out.join("")).toContain("omega mcp add <name> -- <command> --port 8080\n");
+    out.length = 0;
+    expect(await mcpCommand(line, { ...io(), platform: "win32" })).toBe(2);
+    expect(out.join("")).toContain('omega mcp add <name> "--" <command> --port 8080   (keep the quotes: PowerShell drops a bare --)');
+  });
+
+  it("gives an example that works on each system", async () => {
+    await mcpCommand(["list", "--scope", "project"], { ...io(), platform: "win32" });
+    expect(out.join("")).toContain("server-filesystem .\n");
+    out.length = 0;
+    await mcpCommand(["list", "--scope", "project"], { ...io(), platform: "linux" });
+    expect(out.join("")).toContain("server-filesystem /tmp\n");
+  });
+
   it("add-json rejects unknown flags outside the JSON blob", async () => {
     const { access } = await import("node:fs/promises");
     const code = await mcpCommand(
@@ -404,11 +421,17 @@ describe("omega mcp command", () => {
     { command: "sh", args: ["-c", "sqlcmd -Q 'select 1; go' -P p4ss\\ Fake\\ 17"], shown: ["-c", "sqlcmd -Q 'select 1; go' -P [redacted]"] },
     { command: "srv", args: ["-a", "all", "-P", "8080", 'X="a b"'], shown: ["-a", "all", "-P", "8080", 'X="a b"'] },
     { command: "redis-cli -a p4ss-Fake-15", args: ["ping"], shown: ["ping"], line: "redis-cli -a [redacted]" }
-  ])("`get` shows the password option of $command $args to a person as $shown", async ({ command, args, shown, line }) => {
+  ])("`get` shows the password option of $command $args as $shown, in text and in JSON", async ({ command, args, shown, line }) => {
     await mkdir(path.dirname(cfg()), { recursive: true });
-    await writeFile(cfg(), JSON.stringify({ mcpServers: [{ name: "db", command, args }] }));
+    const saved = JSON.stringify({ mcpServers: [{ name: "db", command, args }] });
+    await writeFile(cfg(), saved);
+    const server = { name: "db", command: line ?? command, args: shown };
     expect(await mcpCommand(["get", "db", "--scope", "project"], io())).toBe(0);
-    expect(JSON.parse(out.join(""))).toEqual({ name: "db", command: line ?? command, args: shown });
+    expect(JSON.parse(out.join(""))).toEqual(server);
+    out.length = 0;
+    expect(await mcpCommand(["get", "db", "--scope", "project", "--json"], io())).toBe(0);
+    expect(JSON.parse(out.join("")).server).toEqual(server);
+    expect(await readFile(cfg(), "utf8")).toBe(saved);
   });
 
   it.each([{ args: "x" }, { args: null }, { args: [1, "--token", "t0k-Fake-05"] }, { env: null }, { url: 7 }])(

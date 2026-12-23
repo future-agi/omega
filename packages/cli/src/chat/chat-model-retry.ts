@@ -30,6 +30,14 @@ interface ScriptCall {
 
 const scriptCall = new AsyncLocalStorage<ScriptCall>();
 
+/** How often the requests of a run may still be sent again, all together. */
+const resendsLeft = new AsyncLocalStorage<{ left: number }>();
+
+/** `run`, whose model requests are sent again `most` times in all at the most; undefined leaves each request its own count. */
+export function withResendLimit<T>(most: number | undefined, run: () => T): T {
+  return most === undefined ? run() : resendsLeft.run({ left: most }, run);
+}
+
 const isAnswerText = (event: ModelStreamEvent): boolean =>
   event.kind === "model.stream.delta" && contentToText(event.content).length > 0;
 
@@ -68,7 +76,10 @@ export function sendOnceAfterText(leaf: ModelProvider): void {
         yield event;
       }
     } catch (error) {
-      const spent = call !== undefined && call.sends > call.most;
+      const limit = resendsLeft.getStore();
+      const spent =
+        (call !== undefined && call.sends > call.most) || (limit !== undefined && limit.left <= 0);
+      if (limit !== undefined) limit.left -= 1;
       if (call !== undefined && begun && !whole && !spent)
         call.cut = isTransientChatError(error) ? { error } : undefined;
       throw begun || spent ? markModelTransportFinal(error, (call?.sends ?? 1) > 1) : error;

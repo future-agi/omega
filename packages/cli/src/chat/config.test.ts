@@ -4,12 +4,14 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { applyConfigMigrations, CURRENT_CONFIG_VERSION } from "./config-migrations.js";
 import * as directoryTrust from "./directory-trust.js";
 import {
   augmentArgsWithConfig,
   pickChatConfig,
   loadChatConfigWithDiagnostics,
   mergeChatConfigs,
+  persistDefaultUserChatBackend,
   projectChatConfigPath,
   readChatConfigFileForWrite,
   readJsonFileSafely,
@@ -149,6 +151,15 @@ describe("chat config setup policy fields", () => {
     } finally {
       vi.restoreAllMocks();
     }
+  });
+
+  it("a settings file made by the first login or setup has nothing to upgrade at the first chat", () => {
+    const homeDir = makeWorkspace(), workspaceRoot = makeWorkspace();
+    expect(persistDefaultUserChatBackend(homeDir, "openai", "gpt-5.4")).toBe(true);
+    const file = path.join(homeDir, "config.json"), written = readFileSync(file, "utf8");
+    expect(applyConfigMigrations(JSON.parse(written)).changed).toBe(false);
+    expect(loadChatConfigWithDiagnostics(workspaceRoot, { OMEGA_HOME: homeDir }).config).toMatchObject({ backend: "openai", model: "gpt-5.4" });
+    expect(readFileSync(file, "utf8")).toBe(written);
   });
 
   it.each([undefined, 4])("uses only home instruction limits (%s) in reduced mode", (maxFileChars) => {
@@ -748,10 +759,11 @@ describe("chat config cross-process read-modify-write locking", () => {
     await new Promise((resolve) => setTimeout(resolve, 20));
     await Promise.all([first, runWriter("second")]);
 
-    expect(JSON.parse(readFileSync(file, "utf8"))).toEqual({ chat: { first: true, second: true } });
+    const _configVersion = CURRENT_CONFIG_VERSION; // the writer that makes the file stamps it
+    expect(JSON.parse(readFileSync(file, "utf8"))).toEqual({ _configVersion, chat: { first: true, second: true } });
     // Either writer may take the lock first (child start-up time varies); the backup is the state the
     // later writer replaced, which holds only the earlier writer's change.
-    expect([{ chat: { first: true } }, { chat: { second: true } }]).toContainEqual(JSON.parse(readFileSync(`${file}.bak`, "utf8")));
+    expect([{ _configVersion, chat: { first: true } }, { _configVersion, chat: { second: true } }]).toContainEqual(JSON.parse(readFileSync(`${file}.bak`, "utf8")));
   }, 10_000);
 });
 

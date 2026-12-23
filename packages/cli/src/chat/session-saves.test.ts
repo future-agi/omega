@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   noteTranscriptNotSaved,
   noteTranscriptOnDisk,
+  sessionExitForScript,
   sessionExitLine,
   unansweredMessageNote,
 } from "./session-saves.js";
@@ -112,6 +113,21 @@ describe("the exit line", () => {
     );
   });
 
+  it("a script reads the line of 1.x on stdout, and the rest on stderr", () => {
+    const plainResume = `${resume} (or --session s1)`;
+    const named = `${resume} --backend px (or --session s1 --backend px)`;
+    noteTranscriptOnDisk("r3", [{ role: "user" }]);
+    expect(sessionExitForScript({ recordId: "r3", resume: named, plainResume })).toEqual({
+      stdout: "session saved — resume: omega chat --continue (or --session s1)\n",
+      stderr: `with the same model — ${named}\n`,
+    });
+    expect(sessionExitForScript({ recordId: "r3", resume: plainResume, plainResume }).stderr).toBe("");
+    noteTranscriptNotSaved("r4", "disk full (ENOSPC)");
+    expect(sessionExitForScript({ recordId: "r4", resume: named, plainResume })).toEqual({
+      stdout: "",
+      stderr: "session not saved — disk full (ENOSPC), so there is nothing to resume\n",
+    });
+  });
   it("the brief a carried session starts with is not an unanswered message", async () => {
     const workspace = sessionWorkspace();
     const model = new ScriptedModel(() => "answer");

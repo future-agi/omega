@@ -82,8 +82,7 @@ export function argvAssertsReducedTrust(args: readonly string[]): boolean {
  *
  * Returns `{}` when the flag is absent — the ordinary case, which must run the ceremony. Returns
  * `{ error }` when the flag is present but unusable (missing value, unknown value, or two different
- * values). `omega chat` stops on it with exit 2 before anything starts, and no caller may read it as
- * consent.
+ * values); the caller reports it, and no caller may read it as consent.
  */
 export function readDirectoryTrustArgv(args: readonly string[]): DirectoryTrustArgvAssertion {
   const values: string[] = [];
@@ -156,15 +155,16 @@ const OMEGA_TOOL_CALL_ENV = "OMEGA_TOOL_CALL";
  * re-decision of one already recorded, which comes back with a `notice` naming its receipt.
  *
  * A no-op — reported as such by an empty result — when the flag is absent or the directory already has
- * the asserted decision. A malformed assertion is never a decision: the ceremony runs. Changing `reduced`
+ * the asserted decision. A malformed assertion is never a decision: an undecided directory is asked about (or runs
+ * reduced), and a recorded decision stays in use. Changing `reduced`
  * to `trusted` without a terminal, or under an Omega tool call, is refused with an `error` and changes
  * nothing. A VALID assertion whose write fails is still the operator's answer: it applies to this process
  * (`decisionInHand`) and the failure comes back as `error`, never swallowed.
  */
 export function applyDirectoryTrustArgv(input: ApplyDirectoryTrustArgvInput): ApplyDirectoryTrustArgvResult {
   const assertion = readDirectoryTrustArgv(input.args);
-  if (assertion.error !== undefined) return { error: assertion.error };
   const env = input.env ?? process.env; const kept = () => { const notice = keepProvidersOfEarlierRelease(input.workspaceRoot, env); return notice !== undefined ? { notice: printableText(notice) } : {}; };
+  if (assertion.error !== undefined) return { ...kept(), error: assertion.error };
   if (assertion.decision === undefined) return kept();
   const previous = shouldRunDirectoryTrustCeremony({ workspaceRoot: input.workspaceRoot, env })
     ? undefined

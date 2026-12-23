@@ -35,6 +35,7 @@ import {
   othersMayReach,
   runPackageManagerUpdate,
   unclearSessions,
+  stepLine,
   type PackageManagerInstall,
   type PackageManagerSeams,
   type PackageManagerStep,
@@ -1455,5 +1456,13 @@ describe("the chat-launch refresh for package-manager installs", () => {
           );
       }
     }
+  });
+});
+
+describe("the command to run yourself", () => {
+  it("names npm.cmd on Windows, which PowerShell runs under its default policy", () => {
+    const step: PackageManagerStep = { tool: "npm", prefix: "/opt/npm", packageName: "omega" };
+    expect(stepLine(step, "win32").split(" ")[0]).toBe("npm.cmd");
+    expect(stepLine(step, "linux").split(" ")[0]).toBe("npm");
   });
 });

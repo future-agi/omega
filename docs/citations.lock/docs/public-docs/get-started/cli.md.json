@@ -3,10 +3,10 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/get-started/cli.md": {
-      "packages/cli/src/auth-claude-routes.ts:102-133": [{ "text": "/**", "sha": "4c5197695f2d" }],
-      "packages/cli/src/auth-claude-routes.ts:69-95": [{ "text": "export async function readAnthropicConsoleKey(context: ClaudeRouteContext): Promise<string | undefined> {", "sha": "639ea50e842f" }],
-      "packages/cli/src/auth-command.ts:1798-1802": [{ "text": "}", "sha": "2d7ceb459c47" }],
-      "packages/cli/src/auth-command.ts:1826-1855": [{ "text": "async function ensureTosAcknowledged(", "sha": "7c15b0e22589" }],
+      "packages/cli/src/auth-claude-routes.ts:69-90": [{ "text": "export async function readAnthropicConsoleKey(context: ClaudeRouteContext): Promise<string | undefined> {", "sha": "11c18e877f88" }],
+      "packages/cli/src/auth-claude-routes.ts:97-128": [{ "text": "/**", "sha": "4c5197695f2d" }],
+      "packages/cli/src/auth-command.ts:1850-1854": [{ "text": "}", "sha": "2d7ceb459c47" }],
+      "packages/cli/src/auth-command.ts:1878-1907": [{ "text": "async function ensureTosAcknowledged(", "sha": "7c15b0e22589" }],
       "packages/cli/src/cli-main.ts:1524-1543": [{ "text": "const { sandboxCommand } = await import(\"./sandbox-command.js\");", "sha": "90c94529c895" }],
       "packages/cli/src/cli-main.ts:1578": [{ "text": "if (command === \"evaluators\") {", "sha": "064b9284e9fd" }],
       "packages/cli/src/connect/store.ts:132-135": [{ "text": "const STORE_FILE = \"connect.json\";", "sha": "e861d0a6ff32" }],

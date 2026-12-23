@@ -558,6 +558,12 @@ describe("an edit that failed is not a change", () => {
     return { files: changedFilesFromToolResults(toolResults, dir), verdict: receipt.verdict, codes: receipt.findings.map((f) => f.code), diffFiles: receipt.diff?.filesChanged };
   }
 
+  it("an edit whose saved text is not the intended one did change its file", () => {
+    const content = { ok: false, path: "a.js", verification: { status: "mismatch" } };
+    const results = [{ id: "m", name: "edit_file", ok: true, content }] as unknown as ToolResult[];
+    expect(changedFilesFromToolResults(results, "/w")).toEqual(["a.js"]);
+  });
+
   it("nothing is verified when it is all that happened", async () => {
     expect(await check([failed("a.js")])).toEqual({ files: [], verdict: "skipped", codes: [], diffFiles: undefined });
   });

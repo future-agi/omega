@@ -7,10 +7,11 @@
  * the first chat, or the first change `omega mcp` makes), and those the person added or accepted after that (`accepted`).
  * A list that cannot be read makes no server an earlier one.
  */
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync } from "node:fs";
 import path from "node:path";
 import { connectHomeDir } from "../connect/store.js";
 import { changeHomeRecord, readHomeRecord } from "../home-record.js";
+import { readJsonFileSync } from "../json-file.js";
 import { pickChatConfig, userChatConfigPath } from "./config.js";
 const PROTOCOL = "omega-mcp-servers/v1";
 interface McpServerRecord {
@@ -37,9 +38,7 @@ function configuredServerNames(env: NodeJS.ProcessEnv): readonly string[] | unde
   const file = userChatConfigPath(env);
   if (!existsSync(file)) return [];
   try {
-    const servers = pickChatConfig(
-      JSON.parse(readFileSync(file, "utf8")) as Record<string, unknown>,
-    ).mcpServers;
+    const servers = pickChatConfig(readJsonFileSync(file) as Record<string, unknown>).mcpServers;
     return (servers ?? []).map((server) => nameKey(server.name));
   } catch {
     return undefined;

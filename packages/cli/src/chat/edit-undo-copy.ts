@@ -35,9 +35,18 @@ export function keepCopy(workspaceRoot: string, file: string): string {
     const directory = path.join(realpathSync(workspaceRoot), ...COPIES_DIR.split("/"));
     mkdirSync(directory, { recursive: true, mode: 0o700 });
     if (realpathSync(directory) !== directory) throw new Error(`${COPIES_DIR} is a link`);
-    const name = `${new Date().toISOString().replace(/[:.]/gu, "-")}-${path.basename(file)}`;
-    writeFileSync(path.join(directory, name), readFileSync(file), { flag: "wx", mode: 0o600 });
-    return `${COPIES_DIR}/${name}`;
+    const time = new Date().toISOString().replace(/[:.]/gu, "-");
+    const bytes = readFileSync(file);
+    for (let count = 1; ; count += 1) {
+      const name = `${time}${count === 1 ? "" : `-${count}`}-${path.basename(file)}`;
+      try {
+        writeFileSync(path.join(directory, name), bytes, { flag: "wx", mode: 0o600 });
+        return `${COPIES_DIR}/${name}`;
+      } catch (error) {
+        // Another copy from the same millisecond has this name: it stays, and this one takes the next.
+        if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+      }
+    }
   } catch (error) {
     throw new Error(
       `no copy of the file could be kept (${error instanceof Error ? error.message : String(error)})`,

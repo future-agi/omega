@@ -528,6 +528,22 @@ describe("text Omega did not write is cleaned in one order", () => {
     expect(failedTurnMessage(new Error("Refused word"))).toBe("Refused word");
   });
 
+  it("an error text that is cut ends before the word at the mark", () => {
+    const hidden = `${SAVED.slice(0, 6)}\u200b${SAVED.slice(6)}`;
+    const other = "Unknown7Value3Of9No2Saved5Key8Here4";
+    for (const word of [hidden, other, `${other}\n${other}`]) {
+      for (const shown of [1, 5, 20, word.length]) {
+        for (const before of ["Refused key ", 'Refused {"key":"']) {
+          const start = `${"word ".repeat(20_000).slice(0, 65_536 - shown - before.length)}${before}`;
+          const message = failedTurnMessage(new Error(`${start}${word} and more`));
+          expect(message).toBe(`${start}\u2026`);
+          expect(safeTuiErrorDetail(new Error(`${start}${word} and more`))).not.toContain(word.slice(0, 5));
+        }
+      }
+    }
+    expect(failedTurnMessage(new Error("x".repeat(70_000)))).toBe("\u2026");
+  });
+
   it.each([...Array(SAVED.length - 4).keys()].map((at) => at + 4))(
     "a replaced value cut after %i characters is hidden",
     (length) => {

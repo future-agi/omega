@@ -5,7 +5,7 @@
  * No fix descriptor carries a model id. A default model is not saved, so a newer default applies later; where one
  * has to be (savesDefaultModel), it comes from `VENDOR_PROFILES` (via `vendorDefaultModel`) at write time.
  */
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { vendorDefaultModel } from "./checks.js";
 
@@ -35,7 +35,7 @@ export function applyChatBackendFix(configPath: string, vendor: string, user: Ch
   }
   try {
     const existed = existsSync(configPath);
-    const raw = existed ? readFileSync(configPath, "utf8") : "{}";
+    const raw = existed ? readTextFileSync(configPath) : "{}";
     const config = JSON.parse(raw) as Record<string, unknown>;
     mkdirSync(path.dirname(configPath), { recursive: true });
     const backupPath = existed ? `${configPath}.bak` : undefined;
@@ -67,3 +67,6 @@ function savesDefaultModel(user: ChatConfig, repaired: Record<string, unknown>, 
   if (model === undefined) return false;
   return model === "echo" || backend === undefined || chatProviderBackendId(backend) !== chatProviderBackendId(vendor);
 }
+
+// Imported last (hoisted) so the lines above keep their numbers.
+import { readTextFileSync } from "../json-file.js";

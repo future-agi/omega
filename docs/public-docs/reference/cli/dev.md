@@ -112,8 +112,8 @@ If the marker appears, confirm `content-lane-off` on that server. If the check s
 
 <details><summary>Source</summary>
 
-- `packages/cli/src/dev/dev-start.ts:237`: The copy is written only when `--token-file` is given, after the server is listening.
-- `packages/cli/src/dev/dev-start.ts:245`: The cleanup removes the export on shutdown.
+- `packages/cli/src/dev/dev-start.ts:238`: The copy is written only when `--token-file` is given, after the server is listening.
+- `packages/cli/src/dev/dev-start.ts:246`: The cleanup removes the export on shutdown.
 - `packages/cli/src/dev/token-file.ts:15-34`: Lock, symbolic-link refusal, exclusive 0600 temp file, rename over the path.
 - `packages/cli/src/dev/token-file.ts:62-78`: Removal only when the file is the one this start created.
 - `packages/cli/src/dev/dev-print.ts:71`: The startup line names the file and does not print the key.

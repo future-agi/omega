@@ -1091,7 +1091,7 @@ function chatCompletionsPostUrl(baseUrl: string): string {
 /**
  * Recursively ensures every JSON Schema `type: "array"` node declares `items` before sending
  * function tool definitions to OpenAI-compatible Chat Completions endpoints (many providers either
- * reject missing `items` with HTTP 400 or constrain array arguments to `[]`).
+ * reject missing `items` with HTTP 400 or constrain array arguments to `[]`). A tool without arguments gets empty `properties`.
  */
 export function normalizeChatToolParameterSchema(schema: JsonObject): JsonObject {
   const visit = (node: unknown): unknown => {
@@ -1105,8 +1105,8 @@ export function normalizeChatToolParameterSchema(schema: JsonObject): JsonObject
         for (const [pk, pv] of Object.entries(v as Record<string, unknown>)) {
           props[pk] = visit(pv);
         }
-        out[k] = props;
-      } else if (k === "$defs" || k === "definitions") {
+        out[k] = props; // Anything but a map (null, [] or text from a hand-made schema) is no parameter list, and llama.cpp refuses the request for it.
+      } else if (k === "properties") { out[k] = {}; } else if (k === "$defs" || k === "definitions") {
         if (v !== null && typeof v === "object" && !Array.isArray(v)) {
           const defs: Record<string, unknown> = {};
           for (const [dk, dv] of Object.entries(v as Record<string, unknown>)) {
@@ -1129,7 +1129,7 @@ export function normalizeChatToolParameterSchema(schema: JsonObject): JsonObject
     }
     return out;
   };
-  return visit(schema) as JsonObject;
+  return withToolProperties(visit(schema) as JsonObject);
 }
 
 /**
@@ -10672,3 +10672,11 @@ function declareOpenRouterAnthropicCacheDefault(provider: ChatCompletionsCompati
 }
 import { withAddressMaskedInCopy } from "./model-address-mask.js";
 import { capDefaultModelOutputAllowance, isOwnOutputAllowance } from "./default-output-allowance.js";
+
+/** Local model servers refuse a tool whose schema has no `properties` object ("properties must be an object"), which a tool without arguments may leave out. */
+function withToolProperties(schema: JsonObject): JsonObject {
+  const properties = ownField(schema, "properties"), type = ownField(schema, "type");
+  if (properties !== null && typeof properties === "object" && !Array.isArray(properties)) return schema;
+  if (type !== "object" && (type !== undefined || ["anyOf", "oneOf", "allOf", "$ref"].some((key) => Object.hasOwn(schema, key)))) return schema;
+  return { ...schema, type: "object", properties: {} };
+}

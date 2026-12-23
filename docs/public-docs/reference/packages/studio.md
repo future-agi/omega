@@ -66,6 +66,7 @@ npm install @future-agi/omega-studio@1.9.0
 | `StudioSessionKeys` | class | Which model providers have a credential, read from an environment by variable name (never a value), and the keys given for one session (omega dev only). omega serve passes the environment its worker runs with. | `packages/studio/src/keys/session-keys.ts` |
 | `StudioWorkerExited` | class | The worker executing an attempt exited (it crashed, was killed, or was restarted for a reload). | `packages/studio/src/worker/dev-control.ts` |
 | `StudioWorkerHost` | class | — | `packages/studio/src/worker/host.ts` |
+| `becomeInstalledCommand` | function | End this process and become `command`, the `omega` command of the install this process runs from: what the person's next `omega` would start. | `packages/studio/src/module-scope.ts` |
 | `cancelAdmissionTicket` | function | Cancels a pending ticket on request; false unless it was pending. | `packages/studio/src/store/revision-tickets.ts` |
 | `checkStudioRunStoreUrl` | function | Throws a value-free StudioRunStoreUrlError unless `url` is a postgres:// or postgresql:// URL that names host, port, user, database and sslmode (postgresClientConfig), so a bad URL is refused at start, before anything connects. | `packages/studio/src/runs/run-store-url.ts` |
 | `checkoutCommand` | function | One of `CHECKOUT_COMMANDS`, to run with the Omega checkout the caller is built in as its working directory (`root`); refused anywhere else, so no package manager ever runs in a directory a user (or a stranger's files above it) supplies. | `packages/studio/src/module-scope.ts` |
@@ -88,6 +89,7 @@ npm install @future-agi/omega-studio@1.9.0
 | `hubNodeCommand` | function | The command that runs `args` with this Node for a verified or downloaded Hub entry root; held paths are refused. | `packages/studio/src/module-scope.ts` |
 | `importUserModule` | function | Import a module the user named (see `userModuleUrl`). | `packages/studio/src/module-scope.ts` |
 | `importedLangGraphAuth` | function | The `auth.path` of the root langgraph.json that executes as Python graphs, or undefined when it declares none (or the file is missing). | `packages/studio/src/project/foreign-sources.ts` |
+| `installedCommandProblem` | function | Why `becomeInstalledCommand` could not start `command`, or undefined. | `packages/studio/src/module-scope.ts` |
 | `isShownName` | function | Whether a key or name read from a file may be shown: it has the safe name shape and does not look like a credential. | `packages/studio/src/project/parse-error.ts` |
 | `issueAdmissionTicket` | function | Issues a pending ticket for a request, in the same IMMEDIATE transaction that proves the runtime holds the current admission and an unexpired lease. | `packages/studio/src/store/revision-tickets.ts` |
 | `jsonParseReason` | function | Why JSON.parse refused `text`, as "JSON <reason> at line N column M" or "JSON <reason>": the reason is the parser's own when it is on JSON_REASONS, "Unexpected character" for any "Unexpected token …", else "syntax error". | `packages/studio/src/project/parse-error.ts` |
@@ -181,6 +183,7 @@ npm install @future-agi/omega-studio@1.9.0
 | `MAX_HOPS` | const | How far above the calling module its package.json may be (a bundle chunk: 1; a workspace dist file: 3). | `packages/studio/src/module-scope.ts` |
 | `ModuleScopeError` | class | — | `packages/studio/src/module-scope.ts` |
 | `PUBLISHED_CORE` | const | — | `packages/studio/src/module-scope.ts` |
+| `becomeInstalledCommand` | function | End this process and become `command`, the `omega` command of the install this process runs from: what the person's next `omega` would start. | `packages/studio/src/module-scope.ts` |
 | `checkoutCommand` | function | One of `CHECKOUT_COMMANDS`, to run with the Omega checkout the caller is built in as its working directory (`root`); refused anywhere else, so no package manager ever runs in a directory a user (or a stranger's files above it) supplies. | `packages/studio/src/module-scope.ts` |
 | `checkoutNodeCommand` | function | The command that runs `args` with this Node in the Omega checkout the caller is built in; refused anywhere else. | `packages/studio/src/module-scope.ts` |
 | `confinedScriptNodeCommand` | function | The command that runs one script with this Node, for a sandbox to run in the folder that holds the script. | `packages/studio/src/module-scope.ts` |
@@ -194,6 +197,7 @@ npm install @future-agi/omega-studio@1.9.0
 | `importProjectDependency` | function | — | `packages/studio/src/module-scope.ts` |
 | `importProjectDependencyWithAuthority` | function | Worker-private project-core route: the same unchanged G1 checks, only with this worker's bootstrap capability. | `packages/studio/src/module-scope.ts` |
 | `importUserModule` | function | Import a module the user named (see `userModuleUrl`). | `packages/studio/src/module-scope.ts` |
+| `installedCommandProblem` | function | Why `becomeInstalledCommand` could not start `command`, or undefined. | `packages/studio/src/module-scope.ts` |
 | `keptPackageCommand` | function | The command that runs, with this Node, the `omega` bin of the copy `omega update --yes` kept beside the caller's own package (`keptPackageDir`); `dir` must be that directory. | `packages/studio/src/module-scope.ts` |
 | `keptPackageDir` | function | Where `omega update --yes` keeps the package directory it replaced: its hidden sibling `.<name>.previous`. | `packages/studio/src/module-scope.ts` |
 | `loadWorkerCoreNamespace` | function | Only core-origin's native-file path calls this with its own resolved URL. | `packages/studio/src/module-scope.ts` |

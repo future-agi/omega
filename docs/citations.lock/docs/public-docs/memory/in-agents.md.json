@@ -43,9 +43,9 @@
       "packages/memory/src/memory-operational-provenance.ts:8": [{ "text": "export const OPERATIONAL_LESSON_SCOPE = \"agent\" as const;", "sha": "db1e55cc3254" }],
       "packages/memory/src/stores/memory-store-write-gate.ts:111-134": [{ "text": "export function screenMemoryRecordWrite<T extends RecordInput>(option: MemoryStoreWriteGateOption | undefined, record: T): T {", "sha": "3b3103b5fa6d" }],
       "packages/memory/src/stores/memory-write-snapshot.ts:21-62": [{ "text": "export function memoryWriteSnapshot<T extends object>(record: T, content: unknown, change?: { readonly metadata: JsonObject }): T {", "sha": "381ce59efecd" }],
-      "packages/memory/src/stores/memory.ts:11706-11713": [{ "text": "/** Verify a record survived the write, preferring disk and naming the weaker check when it must. */", "sha": "617302f4eb8f" }],
-      "packages/memory/src/stores/memory.ts:6048-6102": [{ "text": "function summarizeLegacyContextPack(pack: ContextPack): JsonObject {", "sha": "d45a2a34b2ac" }],
-      "packages/memory/src/stores/memory.ts:6317-6375": [{ "text": "/** Returns pack/version, budget and retrieval diagnostics with entry IDs and tags rather than record content. */", "sha": "46e058080795" }],
+      "packages/memory/src/stores/memory.ts:10743-10750": [{ "text": "/** Verify a record survived the write, preferring disk and naming the weaker check when it must. */", "sha": "617302f4eb8f" }],
+      "packages/memory/src/stores/memory.ts:5085-5139": [{ "text": "function summarizeLegacyContextPack(pack: ContextPack): JsonObject {", "sha": "d45a2a34b2ac" }],
+      "packages/memory/src/stores/memory.ts:5354-5412": [{ "text": "/** Returns pack/version, budget and retrieval diagnostics with entry IDs and tags rather than record content. */", "sha": "46e058080795" }],
       "packages/memory/src/types.ts:167-174": [{ "text": "/** Default-on learned system instructions; still requires host-configured proceduralInstructionApprovals.", "sha": "af14a7a194e5" }],
       "packages/memory/src/types.ts:175-179": [{ "text": "/**", "sha": "db34a606d2f5" }],
       "packages/memory/src/types.ts:208-222": [{ "text": "/**", "sha": "c0fab9d153d1" }]

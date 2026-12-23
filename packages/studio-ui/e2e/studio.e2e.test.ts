@@ -241,7 +241,7 @@ describe.each(e2eEngines())("Omega Studio page in %s (built omega dev; router us
     await watched.context.close();
   }, 90_000);
 
-  it("Cancel during route shows Cancelled, not Failed", async () => {
+  it("Cancel during route shows Stopped, not Failed", async () => {
     const { watched, page } = await openPage();
     await page.goto(dev.link);
     await page.waitForSelector(`${S.entriesHome}[data-state="ready"]`);
@@ -251,9 +251,9 @@ describe.each(e2eEngines())("Omega Studio page in %s (built omega dev; router us
     await page.locator(S.runAction).click();
     await waitForRunStatus(page, "cancelled");
     await page.waitForSelector('[data-node-id="route"][data-status="cancelled"]');
-    expect(await page.locator(S.runStatus).textContent()).toBe("Cancelled");
+    expect(await page.locator(S.runStatus).textContent()).toBe("Stopped");
     expect(Object.values(await nodeStatuses(page))).not.toContain("failed");
-    // The story says so too: the turn, its steps and its run line say Cancelled, never Failed.
+    // The story says so too: the turn, its steps and its run line say Stopped, never Failed.
     await page.waitForSelector('[data-testid="turn"][data-status="cancelled"]');
     expect(await page.locator('[data-testid="story"]').textContent()).not.toContain("Failed");
     expect(await page.locator('[data-testid="step-row"][data-status="failed"]').count()).toBe(0);

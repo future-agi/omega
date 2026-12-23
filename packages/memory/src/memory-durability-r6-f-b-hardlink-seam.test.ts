@@ -67,7 +67,8 @@ function openFilesIn(dir: string): string[] | undefined {
 }
 
 describe("R6 F-B: a hardlink made right before any document publish of an erase leaves the receipt unverified", () => {
-  it("each document publish of the erase, linked right before its rename, gives hardlinked_store_file", async () => {
+  // Windows does not replace an open file, so the erase cannot see a name that is linked after its last look: known-issues.md, "Store-file cases an erase receipt does not report".
+  it.skipIf(process.platform === "win32")("each document publish of the erase, linked right before its rename, gives hardlinked_store_file", async () => {
     const probe = await fresh();
     inject.watch = probe.file;
     const clean = await verifiablyDeleteMemory(probe.store, probe.ana.id, FAST);
@@ -87,7 +88,7 @@ describe("R6 F-B: a hardlink made right before any document publish of an erase 
     }
   });
 
-  it("the first publish's link keeps the erased text under the other name, and the receipt says so", async () => {
+  it.skipIf(process.platform === "win32")("the first publish's link keeps the erased text under the other name, and the receipt says so", async () => {
     const at = await fresh();
     inject.watch = at.file; inject.linkAt = 1; inject.linkName = at.link;
     const receipt = await verifiablyDeleteMemory(at.store, at.ana.id, FAST);

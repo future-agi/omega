@@ -10,8 +10,10 @@ import {
   buildChatStartupActionableFailure,
   chatHelpRequested,
   formatChatStartupActionableFailure,
-  resolveChatStartupRuntime
+  resolveChatStartupRuntime,
+  runningChatEnvironment
 } from "./startup-runtime.js";
+import { rememberChatVendor, storedChatChoice } from "./unnamed-model.js";
 import { formatModelWithoutBackendMessage } from "./backend-resolution.js";
 import { resolveChatProfileEnvironment } from "./config.js";
 import { holdDirectoryTrustForSession, recordDirectoryTrustDecision, savedDirectoryTrustDecision } from "./directory-trust.js";
@@ -620,6 +622,24 @@ describe("chat startup runtime", () => {
       const second = await start([], workspace, next);
       expect(second.resolved).toMatchObject({ ok: true, runtime: { chatVendor: "openai" } });
       expect(second.notices).toEqual([]);
+    });
+
+    it("remembers the provider that answered in the profile of the launch", async () => {
+      const { workspace, env } = await project();
+      const launch = resolveChatProfileEnvironment(workspace, env);
+      recordDirectoryTrustDecision({ workspaceRoot: workspace, decision: "trusted", sessionId: "test", env });
+      const work = resolveChatProfileEnvironment(workspace, env);
+      expect(work.profile).toEqual({ name: "work", source: "project" });
+      for (const { env: home } of [launch, work]) {
+        await new OmegaConnectStore({ dir: home.OMEGA_HOME! }).setCredential({ vendor: "mistral", authMode: "apiKey", secret: new RedactedSecret("fake-mistral-saved", "test"), source: "manual" });
+      }
+      const before = (await storedChatChoice([], work.env))?.vendor;
+      const answered = (await storedChatChoice([], launch.env))?.vendor === "mistral" ? "groq" : "mistral";
+
+      await rememberChatVendor(runningChatEnvironment(workspace, { env: launch.env, profile: launch.profile }), answered);
+      expect((await storedChatChoice([], launch.env))?.vendor).toBe(answered);
+      expect((await storedChatChoice([], work.env))?.vendor).toBe(before);
+      expect(runningChatEnvironment(workspace, { env })).toEqual(work.env); // a caller that chose no profile
     });
 
     it("tells a script on stderr", async () => {

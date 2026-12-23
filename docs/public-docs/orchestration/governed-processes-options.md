@@ -450,7 +450,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-The release gate translates recorded gates to `medium` or `weak` receipts and defaults to `medium` (`packages/core/src/harness-os/runtime/release-gate.ts:57-88`, `:179-216`). `minTrustTier` joins the contract's tier in `resolveRequiredTrustTier` (`packages/core/src/harness-os/promotion/internal.ts:37-54`). The harness forwards both (`packages/core/src/harness-os/sdk/define-harness.ts:86-103`).
+The release gate translates recorded gates to `medium` or `weak` receipts and defaults to `medium` (`packages/core/src/harness-os/runtime/release-gate.ts:57-88`, `:179-218`). `minTrustTier` joins the contract's tier in `resolveRequiredTrustTier` (`packages/core/src/harness-os/promotion/internal.ts:37-54`). The harness forwards both (`packages/core/src/harness-os/sdk/define-harness.ts:86-103`).
 
 </details>
 

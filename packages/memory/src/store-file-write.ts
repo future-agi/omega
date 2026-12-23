@@ -303,9 +303,18 @@ function wantedByWatch(target: string): boolean {
   return false;
 }
 
+/** The old inode of a change: a descriptor on it, or on Windows whether it had a second name. Windows refuses a rename over an open file, so the link count is read right before the change there. */
+export type ReplacedStoreFile = number | { readonly linked: boolean };
+
+/** Whether `file` has more than one name. A link count that cannot be read counts as one; a file that is not there has none. */
+export function hasSecondName(file: string): boolean {
+  try { return lstatSync(file).nlink > 1; } catch (error) { return (error as NodeJS.ErrnoException).code !== "ENOENT"; }
+}
+
 /** Before a rename over `target` or an unlink of it: a read-only, no-follow, non-blocking descriptor on the inode it names, when a follower wants `target` (none otherwise). */
-export function holdReplacedStoreFile(target: string): number | undefined {
+export function holdReplacedStoreFile(target: string): ReplacedStoreFile | undefined {
   if (replacedStoreFileWatches.size === 0 || !wantedByWatch(target)) return undefined;
+  if (process.platform === "win32") { return { linked: hasSecondName(target) }; }
   try { return openSync(target, constants.O_RDONLY | constants.O_NOFOLLOW | (constants.O_NONBLOCK ?? 0)); } catch { return undefined; } // no file yet: nothing to take away
 }
 
@@ -313,11 +322,14 @@ export function holdReplacedStoreFile(target: string): number | undefined {
  * After the rename or unlink: close the held descriptor. When the change `landed`, the held descriptor names the old inode only, so a link count above
  * zero means another name still holds the old bytes, and the followers of `target` are told (a descriptor that cannot be read counts as linked).
  */
-export function settleReplacedStoreFile(target: string, fd: number | undefined, landed: boolean): void {
-  if (fd === undefined) return;
+export function settleReplacedStoreFile(target: string, held: ReplacedStoreFile | undefined, landed: boolean): void {
+  if (held === undefined) return;
   let linked: boolean;
-  try { linked = fstatSync(fd).nlink > 0; } catch { linked = true; }
-  try { closeSync(fd); } catch { /* closed already */ }
+  if (typeof held === "object") linked = held.linked;
+  else {
+    try { linked = fstatSync(held).nlink > 0; } catch { linked = true; }
+    try { closeSync(held); } catch { /* closed already */ }
+  }
   if (!landed || !linked) return;
   for (const watch of replacedStoreFileWatches) { try { if (watch.wants(target)) watch.linked(target); } catch { /* the change landed */ } }
 }
@@ -519,6 +531,11 @@ function entryIs(entry: string, opened: { readonly dev: number; readonly ino: nu
   try { return sameIdentity(lstatSync(entry), opened); } catch { return false; }
 }
 
+/** What a look at a file says about its identity, with the file number unrounded. */
+function exactIdentity(stats: { readonly dev: bigint; readonly ino: bigint }): StoreEntryIdentity {
+  return { dev: Number(stats.dev), ino: Number(stats.ino), exactIno: stats.ino };
+}
+
 function sameIdentity(a: { readonly dev: number; readonly ino: number }, b: { readonly dev: number; readonly ino: number }): boolean {
   return a.dev === b.dev && a.ino === b.ino;
 }
@@ -610,7 +627,7 @@ const DIRECTORY_MOVED_AWAY = "The directory this store used was moved away, not 
 const ERASE_ELSEWHERE = "The memory store directory moved while a file in it was erased, so the erase is not reported as done. Erase again once the directory is back at its path, and check the directory that took its place: a file with the same name there may have been removed.";
 
 /** The device and inode of a file or a directory. */
-export interface StoreEntryIdentity { readonly dev: number; readonly ino: number }
+export interface StoreEntryIdentity { readonly dev: number; readonly ino: number; /** The file number unrounded: on NTFS it is often above 2^53, where two neighbours read as one `ino`. */ readonly exactIno?: bigint }
 
 /**
  * Whether lookups through `/proc/self/fd/<fd>` reach the directory `dirFd` holds: decided once per process, by walking into it and comparing the device
@@ -690,7 +707,7 @@ export class HeldStoreDirectory {
   /** What `name` holds before a rename onto it (a link is not followed), for {@link refuseUnlandedSync}; undefined when there is no such entry. */
   identityOfSync(name: string): StoreEntryIdentity | undefined {
     const kept = this.keepNumber(name);
-    try { const stats = kept === undefined ? lstatSync(this.entry(name)) : fstatSync(kept); return { dev: stats.dev, ino: stats.ino }; } catch { return undefined; }
+    try { const stats = kept === undefined ? lstatSync(this.entry(name), { bigint: true }) : fstatSync(kept, { bigint: true }); return exactIdentity(stats); } catch { return undefined; }
   }
 
   /** Whether `name` is there for an open to find: a link whose target is gone is not. */
@@ -747,8 +764,8 @@ export class HeldStoreDirectory {
     if (this.route !== undefined) return;
     this.refuseMovedSync("replace");
     let now: StoreEntryIdentity | undefined;
-    try { now = lstatSync(this.entry(name)); } catch { now = undefined; }
-    if (now === undefined || (before !== undefined && sameIdentity(now, before))) throw new StoreFileRefusedError("outside_store_root", "replace");
+    try { now = exactIdentity(lstatSync(this.entry(name), { bigint: true })); } catch { now = undefined; }
+    if (now === undefined || (before !== undefined && sameIdentity(now, before) && now.exactIno === before.exactIno)) throw new StoreFileRefusedError("outside_store_root", "replace");
   }
 
   /** After an open for reading, before a byte is read: by path, throw unless the path still names this directory (through the descriptor the open cannot leave it). */

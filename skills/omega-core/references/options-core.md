@@ -4160,7 +4160,7 @@ Fields: `generate`, `onError`.
 
 Import from `@future-agi/omega-core`; declared in `packages/core/src/model-retry.ts`; reached from `ModelRetryOptions.connectionBackoff`.
 
-Fields: `floorMs`, `maxResends`.
+Fields: `floorMs`, `maxResends`, `includeCallerRule`.
 
 ## ModelDecline
 
@@ -7238,7 +7238,7 @@ Fields: `instanceUrl`, `token`, `getToken`, `apiVersion`, `fetch`, `timeoutMs`, 
 
 Import from `@future-agi/omega-core`; declared in `packages/core/src/sandbox.ts`; reached from `DockerSandboxPolicy.antiLeak`.
 
-Fields: `forbiddenPaths`, `forbiddenNames`, `readOnlyPaths`, `protectIgnoredPaths`, `forbiddenCommandTokens`, `commandMutationExemptPaths`, `commandMutationMetadataOnlyPaths`, `onViolation`.
+Fields: `forbiddenPaths`, `forbiddenNames`, `readOnlyNames`, `readOnlyPaths`, `protectIgnoredPaths`, `forbiddenCommandTokens`, `commandMutationExemptPaths`, `commandMutationMetadataOnlyPaths`, `onViolation`.
 
 ## SandboxBoundedListEntriesOptions
 

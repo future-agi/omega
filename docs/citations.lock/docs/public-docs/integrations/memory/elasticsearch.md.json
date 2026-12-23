@@ -21,11 +21,11 @@
       "packages/memory/src/backends/memory-elastic.ts:429-447": [{ "text": "async search(given: MemoryQuery, selection?: { readonly selector?: MemorySelector; readonly pickLimit?: number }): Promise<MemorySearchResult[]> {", "sha": "f3daba298756" }],
       "packages/memory/src/backends/memory-elastic.ts:481-528": [{ "text": "async indexVectors(): Promise<number> {", "sha": "cd88a9170b20" }],
       "packages/memory/src/backends/memory-elastic.ts:534-593": [{ "text": "async vectorSearch(given: MemoryVectorSearchRequest): Promise<MemoryVectorSearchResponse | undefined> { const request = memoryVectorSearchRequest(given); // S4c round 2: its record ids and scopes through the one boundary, before the backend", "sha": "1ef5f5c2a9ac" }],
-      "packages/memory/src/stores/memory.ts:10511-10519": [{ "text": "intervalMs: input.dueState.intervalMs,", "sha": "306eb1999436" }],
-      "packages/memory/src/stores/memory.ts:278-287": [{ "text": "/** Return the records the query may see, ranked. The query's scope and tenant rules apply; a `multi-tenant` store first checks its ids name one tenant.", "sha": "a6e67c0245f8" }],
-      "packages/memory/src/stores/memory.ts:312-318": [{ "text": "/**", "sha": "c79f193032d8" }],
-      "packages/memory/src/stores/memory.ts:5786-5788": [{ "text": "const CONTEXT_PACK_HEADER = \"Memory context:\";", "sha": "45289caa8e74" }],
-      "packages/memory/src/stores/memory.ts:6304-6305": [{ "text": "const memoryHeader = resolvedFacts === undefined ? CONTEXT_PACK_MEMORY_HEADER : CONTEXT_PACK_MEMORY_HEADER_RESOLVED, memories = rows.length === 0 ? \"\" : [memoryHeader, ...(times ? [ordered.conflict ? MEMORY_RECORD_TIMES_LINE : MEMORY_RECORD_TIMES_DATES_LINE] : []), ...rows].join(\"\\n\");", "sha": "ccd31508b53d" }],
+      "packages/memory/src/stores/memory.ts:330-339": [{ "text": "/** Return the records the query may see, ranked. The query's scope and tenant rules apply; a `multi-tenant` store first checks its ids name one tenant.", "sha": "a6e67c0245f8" }],
+      "packages/memory/src/stores/memory.ts:364-370": [{ "text": "/**", "sha": "c79f193032d8" }],
+      "packages/memory/src/stores/memory.ts:4823-4825": [{ "text": "const CONTEXT_PACK_HEADER = \"Memory context:\";", "sha": "45289caa8e74" }],
+      "packages/memory/src/stores/memory.ts:5341-5342": [{ "text": "const memoryHeader = resolvedFacts === undefined ? CONTEXT_PACK_MEMORY_HEADER : CONTEXT_PACK_MEMORY_HEADER_RESOLVED, memories = rows.length === 0 ? \"\" : [memoryHeader, ...(times ? [ordered.conflict ? MEMORY_RECORD_TIMES_LINE : MEMORY_RECORD_TIMES_DATES_LINE] : []), ...rows].join(\"\\n\");", "sha": "ccd31508b53d" }],
+      "packages/memory/src/stores/memory.ts:9548-9556": [{ "text": "intervalMs: input.dueState.intervalMs,", "sha": "306eb1999436" }],
       "packages/memory/src/types.ts:873-877": [{ "text": "* `signals.factSourceFusion.factIds` (present whenever the arm folds a fact, in every mode); a fact with no such", "sha": "b0b4d9ec465d" }],
       "packages/memory/src/types.ts:916-920": [{ "text": "readonly gistAnchors?: number;", "sha": "01331691f7dc" }, { "text": "readonly gistAnchors?: number;", "sha": "01331691f7dc" }]
     }

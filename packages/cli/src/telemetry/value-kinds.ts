@@ -152,7 +152,7 @@ export const KNOWN_TERMINALS = words(`
 /** The words public model ids are made of: families, makers, sizes and variants. */
 const MODEL_WORDS = words(`
   claude opus sonnet haiku fable instant gpt chatgpt oss codex sol terra astra luna davinci
-  gemini gemma flash pro ultra nano mini lite deepseek chat reasoner coder prover qwen qwq qvq max plus turbo long vl omni
+  gemini gemma flash flashx pro ultra nano mini lite deepseek chat reasoner coder prover qwen qwq qvq max plus turbo long vl omni
   audio kimi moonshot moonshotai glm zai org minimax minimaxai mistral mistralai mixtral ministral magistral codestral
   devstral pixtral large medium small tiny llama meta maverick scout guard grok xai fast code build command cohere aya north
   jamba labs nova amazon micro premier titan phi microsoft nemotron nvidia super sonar perplexity deep research reasoning

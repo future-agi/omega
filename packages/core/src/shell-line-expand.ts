@@ -23,8 +23,6 @@ export interface ShellField {
   readonly pieces: readonly ShellPiece[];
   /** An unquoted unknown value: bash may split it into several words or drop it entirely. */
   readonly unstable: boolean;
-  /** The word is `''` or `""` in the line itself, so every shell reads it as empty. */
-  readonly writtenEmpty?: true;
 }
 
 export type ShellParamValue =
@@ -74,7 +72,6 @@ export function expandShellWord(word: ShellWord, scope: ShellExpansionScope, ass
     const value = atoms.slice(equals + 1);
     return [assignmentField(tilde(value, scope, true))];
   }
-  if (isWrittenEmpty(word)) return [{ pieces: [{ kind: "lit", text: "", glob: false }], unstable: false, writtenEmpty: true }];
   const words: Atom[][] = [];
   const braced = withOneValueSequencesRead(atoms);
   const most = scope.manyWords === undefined ? MAX_BRACE_WORDS : MOST_BRACE_WORDS;
@@ -86,10 +83,6 @@ export function expandShellWord(word: ShellWord, scope: ShellExpansionScope, ass
   }
   if (words.length > 1) scope.spend?.(words.reduce((sum, expanded) => sum + charactersOf(expanded), 0));
   return words.flatMap((expanded) => splitFields(tilde(expanded, scope, false), scope.ifsMayChange));
-}
-
-function isWrittenEmpty(word: ShellWord): boolean {
-  return word.parts.length > 0 && word.parts.every((part) => part.kind === "text" && part.quoted && part.text === "" && part.decodedEmpty !== true);
 }
 
 function toAtoms(parts: readonly ShellPart[], scope: ShellExpansionScope): Atom[] {

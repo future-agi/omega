@@ -79,6 +79,8 @@ const unreadable = `Model "openai:gpt-blocked" is blocked because managed settin
 let root = "";
 const previousCwd = process.cwd();
 const closing: (() => Promise<unknown>)[] = [];
+/** What the server under test printed. */
+const lines: string[] = [];
 const policy = (value: unknown): void => {
   const file = path.join(root, "managed-settings.json");
   writeFileSync(file, typeof value === "string" ? value : JSON.stringify(value), { mode: 0o600 });
@@ -98,6 +100,7 @@ afterAll(async () => {
 });
 beforeEach(() => {
   requested.length = 0;
+  lines.length = 0;
   root = realpathSync(mkdtempSync(path.join(tmpdir(), "omega-model-policy-servers-")));
   mkdirSync(path.join(root, "home"), { mode: 0o700 });
   const env = {
@@ -176,7 +179,6 @@ async function serve(folder = project()): Promise<Served> {
   const tokenFile = path.join(root, "token");
   writeFileSync(tokenFile, TOKEN, { mode: 0o600 });
   const stop = new AbortController();
-  const lines: string[] = [];
   const print = (line: string) => lines.push(line);
   const running = serveCommand(
     ["--project", folder, "--port", String(port), "--token-file", tokenFile, "--grace-ms", "0"],
@@ -200,7 +202,7 @@ async function serve(folder = project()): Promise<Served> {
 async function dev(folder = project()): Promise<Served> {
   const handle = await startStudioDev(
     parseStudioDevArgs(["--project", folder, "--port", "0"], folder),
-    { print: () => undefined },
+    { print: (line) => lines.push(line) },
   );
   closing.push(() => handle.close());
   return { url: handle.server.url, token: handle.key.key };
@@ -274,7 +276,9 @@ describe("a server whose project names a model the managed policy refuses", () =
         policy(rules);
         // "Try this call" sends one recorded call again, without a run. First, so that no run has asked the policy yet.
         const tried = await api(served, `/${before.json.id}/calls/${String(callId)}/try`, {});
-        expect(tried.json).toMatchObject({ error: { code: "model_unavailable", message: words } });
+        expect(tried.json).toMatchObject({
+          error: { code: "model_unavailable", message: words },
+        });
         const refused = await api(served, "", RUN);
         expect(refused.json.status, words).toBe("failed");
         expect(refused.text).toContain(JSON.stringify(words).slice(1, -1));
@@ -288,6 +292,34 @@ describe("a server whose project names a model the managed policy refuses", () =
       expect(requested).toEqual(["gpt-blocked"]);
     },
     120_000,
+  );
+  it.each(SERVERS)(
+    "%s names the refused model when it starts, and says nothing without a rule for it",
+    async (name, start) => {
+      const said = () =>
+        lines.filter((line) => line.endsWith(" Runs that use it fail and send nothing."));
+      const prefix = name === "omega serve" ? "omega serve: " : "";
+      project();
+      for (const [rules, words] of [
+        [DENY, denied],
+        [ALLOW, notAllowed],
+        ["{ not json", unreadable],
+      ] as const) {
+        policy(rules);
+        await start(path.join(root, "project"));
+        await vi.waitFor(() => expect(said()).not.toEqual([]), { timeout: 20_000 });
+        expect(new Set(said())).toEqual(
+          new Set([`${prefix}${words} Runs that use it fail and send nothing.`]),
+        );
+        for (const close of closing.splice(0)) await close();
+        lines.length = 0;
+      }
+      policy({ models: { denylist: ["gpt-other"] } });
+      const served = await start(path.join(root, "project"));
+      expect((await api(served, "", RUN)).json.status).toBe("succeeded");
+      expect(said()).toEqual([]);
+    },
+    180_000,
   );
 });
 
@@ -436,7 +468,7 @@ describe("the names a rule can use", () => {
       ]);
   });
 
-  it("covers Google's models on Vertex, with or without a region", () => {
+  it("denies Google's models on Vertex too, with or without a region", () => {
     for (const model of [
       "gemini-3.5-flash",
       "gemini-3.5-flash@global",
@@ -455,10 +487,12 @@ describe("the names a rule can use", () => {
         "vertex:gemini-3.5-flash",
         "vertex:*",
       ]) {
-        expect(refuses(rule, model, "vertex"), `${rule} on ${model}`).toEqual([true, true]);
+        // An allowlist permits them there by the model's id or by the name of Vertex.
+        const permits = !/^(?:google|gemini)[:/]/u.test(rule) || rule === model;
+        expect(refuses(rule, model, "vertex"), `${rule} on ${model}`).toEqual([true, permits]);
         expect(refuses(rule, `vertex:${model}`), `${rule} on vertex:${model}`).toEqual([
           true,
-          true,
+          permits,
         ]);
       }
     }

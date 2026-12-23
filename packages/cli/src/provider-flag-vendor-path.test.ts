@@ -26,7 +26,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { API_KEY_ENV, CONNECT_VENDORS, vendorForBackend } from "./connect/backend.js";
 import { OmegaConnectStore, type ConnectVendor } from "./connect/store.js";
 import { LOCAL_SERVER_VENDORS } from "./connect/vendor-argument.js";
-import { vendorApiKeyCheckEndpoint } from "./providers/live-key-check.js";
+import { PUBLIC_MODEL_LIST_VENDORS, vendorApiKeyCheckEndpoint } from "./providers/live-key-check.js";
 
 const SRC = path.dirname(fileURLToPath(import.meta.url));
 const REPO = path.resolve(SRC, "..", "..", "..");
@@ -207,7 +207,9 @@ describe("lead ruling 410 Q1: omega setup and omega connect --provider <a vendor
       const check = vendorApiKeyCheckEndpoint(vendor)?.url;
       for (const url of ran.keyChecks) expect(url).toBe(check);
       expect(ran.keyChecks.length).toBeLessThanOrEqual(1);
-      if (check !== undefined) {
+      if (PUBLIC_MODEL_LIST_VENDORS.has(vendor)) {
+        expect(ran.stdout).toContain(`\u2713 Stored ${vendor} API key (saved unverified \u2014 ${vendor} shows its model list without a key`);
+      } else if (check !== undefined) {
         expect(ran.stdout).toContain(`\u2713 Stored ${vendor} API key.`);
       } else {
         expect(ran.stdout).toContain(`\u2713 Stored ${vendor} API key (saved unverified`);

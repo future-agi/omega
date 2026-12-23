@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readTextFileSync } from "../../json-file.js";
 import { CONNECT_VENDORS } from "../../connect/backend.js";
 import { customProvidersPath } from "./path.js";
 import { normalizeCustomProvider } from "./normalize.js";
@@ -26,7 +26,7 @@ function readProvidersFile(
 
 /** Why the person's own providers.json, though it is there, does not say which providers are theirs. */
 export function customProvidersProblem(env: NodeJS.ProcessEnv = process.env): string | undefined {
-  return readProvidersFile(env, (p) => readFileSync(p, "utf8")).problem;
+  return readProvidersFile(env, readTextFileSync).problem;
 }
 
 export type CustomProviderLoadNotice = (line: string) => void;
@@ -46,7 +46,7 @@ export function loadCustomProviders(
   notice: CustomProviderLoadNotice = defaultNotice,
 ): readonly CustomProviderDef[] {
   const file = customProvidersPath(env);
-  const { parsed, problem: unread } = readProvidersFile(env, read ?? ((p) => readFileSync(p, "utf8")));
+  const { parsed, problem: unread } = readProvidersFile(env, read ?? readTextFileSync);
   const list = (parsed as { providers?: unknown } | null | undefined)?.providers;
   const problem = unread !== undefined ? `it ${unread}` : list !== undefined && !Array.isArray(list) ? "`providers` is not a list" : undefined;
   if (problem !== undefined && read === undefined && !warnedFiles.has(file)) {

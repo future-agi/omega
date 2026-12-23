@@ -131,7 +131,7 @@
       "packages/core/src/models.ts:7204": [{ "text": "", "sha": "e3b0c44298fc" }],
       "packages/core/src/models.ts:7240": [{ "text": "}", "sha": "d10b36aa74a5" }],
       "packages/core/src/models.ts:7276-7290": [{ "text": "const apiKey = options.apiKey ?? (env.ANTHROPIC_API_KEY?.trim() || env.ANTHROPIC_AUTH_TOKEN?.trim() || \"\");", "sha": "9fb2a242a446" }],
-      "packages/core/src/openai-responses-state.ts:107-133": [{ "text": "/** The chain to send for this call, or the reason the whole history goes (absent for a first call). */", "sha": "501e0379aaf7" }],
+      "packages/core/src/openai-responses-state.ts:115-141": [{ "text": "/** The chain to send for this call, or the reason the whole history goes (absent for a first call). */", "sha": "501e0379aaf7" }],
       "packages/core/src/operation-authorization.ts:352-361": [{ "text": "function grantMatches(grant: OmegaAccessGrant, request: OmegaOperationRequest): boolean {", "sha": "4cd805a88689" }],
       "packages/core/src/operation-authorization.ts:82-110": [{ "text": "export function authorizeOmegaOperation(", "sha": "29f7b26e8ba9" }],
       "packages/core/src/otel-genai-spans.ts:92-109": [{ "text": "const parents = new Map(sorted.filter((event) => event.kind === \"run.started\" || event.kind === \"workflow.started\")", "sha": "e6c83f66020e" }, { "text": "const parents = new Map(sorted.filter((event) => event.kind === \"run.started\" || event.kind === \"workflow.started\")", "sha": "e6c83f66020e" }, { "text": "const parents = new Map(sorted.filter((event) => event.kind === \"run.started\" || event.kind === \"workflow.started\")", "sha": "e6c83f66020e" }],
@@ -269,7 +269,7 @@
       "packages/memory/src/memory-decay-eviction.ts:63-80": [{ "text": "/** Whether a record is eligible for an eviction verdict at all: the exemptions above. */", "sha": "bb264af8284a" }],
       "packages/memory/src/memory-maintenance.ts:22-34": [{ "text": "export async function runMemoryMaintenance(store: MemoryStore, options: MemoryMaintenanceOptions = {}): Promise<MemoryMaintenanceResult> {", "sha": "38501b853ca5" }],
       "packages/memory/src/memory-maintenance.ts:70-97": [{ "text": "export async function runMemoryMaintenanceIfDue(store: MemoryStore, options: MemoryMaintenanceScheduleOptions = {}): Promise<MemoryMaintenanceIfDueResult> {", "sha": "013a3d74b2d3" }],
-      "packages/memory/src/stores/memory.ts:13873-13899": [{ "text": "const maxOpenContradictions = Math.max(0, options.maxOpenContradictions ?? 0);", "sha": "8c89ed020834" }]
+      "packages/memory/src/stores/memory.ts:12910-12936": [{ "text": "const maxOpenContradictions = Math.max(0, options.maxOpenContradictions ?? 0);", "sha": "8c89ed020834" }]
     }
   }
 }

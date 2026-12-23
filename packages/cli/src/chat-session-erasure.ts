@@ -548,3 +548,4 @@ function holdsAuthoredErasedTurn(other: readonly Message[], erased: readonly Mes
     message.role === "user" && typeof message.content === "string" && chatTurnAuthorOf(message) === erasedOwner && erasedUserTexts.has(message.content)
   );
 }
+// Imported last (imports are hoisted) so the line numbers above are unchanged.

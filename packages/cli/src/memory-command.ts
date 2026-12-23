@@ -2822,7 +2822,7 @@ function metadataFromArgs(args: string[], flag = "--metadata"): JsonObject | und
 }
 
 async function readMemorySnapshotBundle(filePath: string): Promise<MemorySnapshotBundle> {
-  const parsed = JSON.parse(await readFile(filePath, "utf8")) as unknown;
+  const parsed = await readJsonInput(filePath, "omega memory");
   if (!isJsonObject(parsed) || typeof parsed.id !== "string" || typeof parsed.fingerprint !== "string" || !isJsonObject(parsed.snapshot)) {
     throw new Error(`File does not contain a memory snapshot bundle: ${filePath}`);
   }
@@ -2833,7 +2833,7 @@ async function readMemorySnapshotBundle(filePath: string): Promise<MemorySnapsho
 }
 
 async function readMemoryConsolidationPlan(filePath: string): Promise<MemoryConsolidationPlan> {
-  const parsed = JSON.parse(await readFile(filePath, "utf8")) as unknown;
+  const parsed = await readJsonInput(filePath, "omega memory");
   const plan = isJsonObject(parsed) && isJsonObject(parsed.plan) ? parsed.plan : parsed;
   if (!isMemoryConsolidationPlan(plan)) {
     throw new Error(`File does not contain a memory consolidation plan: ${filePath}`);
@@ -2842,7 +2842,7 @@ async function readMemoryConsolidationPlan(filePath: string): Promise<MemoryCons
 }
 
 async function readMemoryConsolidationReceipt(filePath: string): Promise<MemoryConsolidationReceipt> {
-  const parsed = JSON.parse(await readFile(filePath, "utf8")) as unknown;
+  const parsed = await readJsonInput(filePath, "omega memory");
   const receipt = isJsonObject(parsed) && isJsonObject(parsed.receipt) ? parsed.receipt : parsed;
   if (!isMemoryConsolidationReceipt(receipt)) {
     throw new Error(`File does not contain a memory consolidation receipt: ${filePath}`);
@@ -2851,7 +2851,7 @@ async function readMemoryConsolidationReceipt(filePath: string): Promise<MemoryC
 }
 
 async function readMemoryConsolidationApplyRehearsal(filePath: string): Promise<MemoryConsolidationApplyRehearsal> {
-  const parsed = JSON.parse(await readFile(filePath, "utf8")) as unknown;
+  const parsed = await readJsonInput(filePath, "omega memory");
   const rehearsal = isJsonObject(parsed) && isJsonObject(parsed.rehearsal) ? parsed.rehearsal : parsed;
   if (!isMemoryConsolidationApplyRehearsal(rehearsal)) {
     throw new Error(`File does not contain a memory consolidation apply rehearsal: ${filePath}`);
@@ -2860,7 +2860,7 @@ async function readMemoryConsolidationApplyRehearsal(filePath: string): Promise<
 }
 
 async function readMemoryConsolidationApplyResult(filePath: string): Promise<MemoryConsolidationApplyResult> {
-  const parsed = JSON.parse(await readFile(filePath, "utf8")) as unknown;
+  const parsed = await readJsonInput(filePath, "omega memory");
   const result = isJsonObject(parsed) && isJsonObject(parsed.result) ? parsed.result : parsed;
   if (!isMemoryConsolidationApplyResult(result)) {
     throw new Error(`File does not contain a memory consolidation apply result: ${filePath}`);
@@ -2869,7 +2869,7 @@ async function readMemoryConsolidationApplyResult(filePath: string): Promise<Mem
 }
 
 async function readMemoryConsolidationUndoRehearsal(filePath: string): Promise<MemoryConsolidationUndoRehearsal> {
-  const parsed = JSON.parse(await readFile(filePath, "utf8")) as unknown;
+  const parsed = await readJsonInput(filePath, "omega memory");
   const rehearsal = isJsonObject(parsed) && isJsonObject(parsed.rehearsal) ? parsed.rehearsal : parsed;
   if (!isMemoryConsolidationUndoRehearsal(rehearsal)) {
     throw new Error(`File does not contain a memory consolidation undo rehearsal: ${filePath}`);
@@ -4037,3 +4037,6 @@ function memoryListOwnerText(record: MemoryRecord): string {
   const owner = ownField(record, "ownerId");
   return typeof owner === "string" && owner.length > 0 ? ` (user ${maskEchoedValue(owner.replace(/[\u0000-\u001f\u007f-\u009f]/gu, ""))})` : "";
 }
+
+// Imported last (hoisted) so the lines above keep their numbers.
+import { readJsonInput } from "./run-spec-file.js";

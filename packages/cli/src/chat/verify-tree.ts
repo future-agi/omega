@@ -440,6 +440,7 @@ export function changedNothing(result: ToolResult): boolean {
   if (result.ok === false) return true;
   const content = recordOf(result.content);
   if (content === undefined || !MUTATING_TOOL_NAMES.has(result.name)) return false;
+  if (ownField(content, "unchanged") === true) return true; // a write of the bytes that were there
   if (ownField(content, "ok") !== false || ownField(content, "editApplied") === true) return false;
   // A patch over several files that could not be put back.
   const committed = ownField(content, "committed");
@@ -453,11 +454,21 @@ export function changedFilesFromToolResults(
   toolResults: readonly ToolResult[] | undefined,
   workspaceRoot: string
 ): string[] {
-  return extractChangedFilesFromToolResults(toolResults?.filter((result) => !changedNothing(result)), workspaceRoot);
+  return filesNamedByToolResults(toolResults?.filter((result) => !changedNothing(result)), workspaceRoot);
 }
 
-/** Workspace-relative file paths that tool results name as mutated, also those of an edit that failed. */
+/** Workspace-relative file paths that tool results name as written, without those of a refused or failed edit. */
 export function extractChangedFilesFromToolResults(
+  toolResults: readonly ToolResult[] | undefined,
+  workspaceRoot: string
+): string[] {
+  const written = (result: ToolResult): boolean =>
+    !changedNothing(result) || (result.ok !== false && ownField(recordOf(result.content) ?? {}, "unchanged") === true);
+  return filesNamedByToolResults(toolResults?.filter(written), workspaceRoot);
+}
+
+/** Every file path that tool results name, also those of an edit that failed. */
+function filesNamedByToolResults(
   toolResults: readonly ToolResult[] | undefined,
   workspaceRoot: string
 ): string[] {
@@ -861,7 +872,7 @@ export async function runFastVerifyGate(input: RunFastVerifyGateInput): Promise<
 
   // No file changed, but a code edit was tried and the checks then failed: the failure is still reported.
   const triedEditChecksFailed = readVerificationSignal(resultsAfterLastEdit(input.toolResults ?? [])).state === "failed"
-    && extractChangedFilesFromToolResults(input.toolResults, input.workspaceRoot).some((file) => CODE_FILE_EXT_RE.test(file));
+    && filesNamedByToolResults(input.toolResults, input.workspaceRoot).some((file) => CODE_FILE_EXT_RE.test(file));
   if (stats.length === 0 && inferredFiles.length === 0 && !triedEditChecksFailed) {
     return finalizeReceipt({
       id,

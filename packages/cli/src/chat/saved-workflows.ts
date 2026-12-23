@@ -178,7 +178,7 @@ export function parseSavedWorkflowText(raw: string): SavedWorkflowFileResult {
   }
   let json: unknown;
   try {
-    json = JSON.parse(raw);
+    json = parseJsonText(raw);
   } catch (error) {
     return { ok: false, reason: "invalid_json", detail: `not valid JSON: ${errorMessage(error)}` };
   }
@@ -239,7 +239,7 @@ function readWorkflowFile(file: string): string {
       if (count === 0) break;
       length += count;
     }
-    return buffer.toString("utf8", 0, length);
+    return decodeTextFile(buffer.subarray(0, length));
   } finally {
     closeSync(fd);
   }
@@ -257,3 +257,6 @@ function errorMessage(error: unknown): string {
   const text = error instanceof Error ? error.message : String(error);
   return text.length > 160 ? `${text.slice(0, 159)}…` : text;
 }
+
+// Imported last (hoisted) so the lines above keep their numbers.
+import { decodeTextFile, parseJsonText } from "../json-file.js";

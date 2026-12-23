@@ -6,6 +6,7 @@ import { createInterface, emitKeypressEvents, type AsyncCompleter, type Key } fr
 import { CHAT_COMMAND_STOP_COMMANDS } from "../chat-command/commands.js";
 import { assembleMultilineInputLines } from "./input-buffer.js";
 import { readStdinLinesBounded } from "../stdin-input.js";
+import { endWithClosedTerminal } from "../broken-pipe.js";
 import {
   completeSlashCommand,
   type ChatCompletionSource
@@ -279,7 +280,7 @@ function interactiveLineSource(
       else callback(error, result);
     });
   };
-  const rl = createInterface({ input, output: process.stdout, terminal: true, historySize: 1000, completer });
+  const rl = createInterface({ input, output: process.stdout, terminal: true, historySize: 1000, completer }); endWithClosedTerminal(rl);
   const editor = rl as Pick<EditableReadline, "line" | "cursor">;
   const initialHistory = readlineHistoryFromInputs(options.history ?? [], 1000);
   if (initialHistory.length > 0) {

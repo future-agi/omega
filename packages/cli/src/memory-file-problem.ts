@@ -41,8 +41,21 @@ export class MemoryFileHeldError extends Error {
   }
 }
 export interface MemoryFileProblem {
-  readonly reason: "memory-held" | "memory-read-only" | "memory-unreadable";
+  readonly reason:
+    | "memory-held"
+    | "memory-read-only"
+    | "memory-unreadable"
+    | "memory-folder-not-writable";
   readonly text: string;
+}
+/**
+ * Whether `message` is the system's refusal to make the store's lease, which every write does first, in the folder of the memory file. It names a lock,
+ * but nobody holds one: Omega may not write in that folder, and trying again does not help.
+ */
+export function memoryFolderRefused(message: string): boolean {
+  return /^(?:EPERM|EACCES|EROFS): [^']*, (?:symlink|open) '.*\.selection-dispatch\.lock/su.test(
+    message,
+  );
 }
 /** What `error` says about the memory file, or undefined for an error about something else. */
 export function memoryFileProblem(error: unknown): MemoryFileProblem | undefined {
@@ -50,6 +63,11 @@ export function memoryFileProblem(error: unknown): MemoryFileProblem | undefined
   if (error instanceof MemoryFileHeldError) return { reason: "memory-held", text: error.message };
   if (error instanceof MemoryFileReadOnlyError)
     return { reason: "memory-read-only", text: error.message };
+  if (memoryFolderRefused(error.message))
+    return {
+      reason: "memory-folder-not-writable",
+      text: "Omega may not write in the folder of this memory file, so nothing was saved or erased. Give your account the right to write there.",
+    };
   // The store's own error for a file that is damaged, or whose key is missing or another one. @omega/core is not loaded here, so it is known by name.
   return error.name === "MemoryFileKeyError"
     ? { reason: "memory-unreadable", text: error.message }

@@ -30,7 +30,7 @@ describe("what a failed turn sends to the chat", () => {
   it("keeps a classified failure's headline and leaves the raw details to the terminal", () => {
     const decorated = [
       "Message failed: couldn't reach the AI provider.",
-      "Fix: check your internet connection and resend.",
+      "Fix: check your internet connection, or start your local model server, and resend.",
       "details: fetch failed: connect ECONNREFUSED http://10.0.0.5:8080/v1/chat/completions"
     ].join("\n");
     const reply = chatReplyForFailedTurn(decorated);
@@ -56,7 +56,7 @@ describe("what a failed turn sends to the chat", () => {
 
 describe("withheld details and exact classified headlines", () => {
   it.each(["", "Details withheld.", "details: ", "details:    "])("never promises terminal details for %j", (tail) => {
-    const reply = `Message failed: couldn't reach the AI provider.\nFix: check your internet connection and resend.\n${tail}`;
+    const reply = `Message failed: couldn't reach the AI provider.\nFix: check your internet connection, or start your local model server, and resend.\n${tail}`;
     expect(chatReplyForFailedTurn(reply)).toEqual({ chat: "Message failed: couldn't reach the AI provider.", log: reply });
   });
 

@@ -86,6 +86,8 @@ export interface ScheduledTask {
   readonly userId?: string;
   /** Set when the last fire did not run, until one does. The schedule lists show it. */
   readonly notRun?: ScheduledTaskNotRun;
+  /** Whose run of this task has not ended yet. */
+  readonly takenBy?: readonly ScheduledRunOwner[];
 }
 
 /** Why Omega's continuation prompt did not run (`scheduled-continuation.ts`). */
@@ -331,6 +333,8 @@ export interface ScheduledTaskStore {
    * argument to write nothing. Returns the stored list, or undefined when it could not be written.
    */
   update(change: (tasks: readonly ScheduledTask[]) => readonly ScheduledTask[]): readonly ScheduledTask[] | undefined;
+  /** Why the last `update` was not written, in plain words. */
+  readonly problem?: string;
   /** Entries the last `load()` left out because they are not usable tasks. */
   readonly skipped?: number;
 }
@@ -357,11 +361,11 @@ export class InMemoryScheduledTaskStore implements ScheduledTaskStore {
  * Used by the schedule daemon (`omega personal`) and by line-mode chat's per-input tick, so a
  * schedule created in any surface fires in whichever process looks at the store next.
  *
- * Semantics: fresh-load the store, fire every clock-due task (once/every) through `fire`, advance
- * each handled task (`afterFire`), then fire event-chained tasks (`task:<id>`) transitively, and
- * persist ONLY if something advanced. An admission refusal advances the schedule without running
- * the task or firing its completion event. A thrown `fire` leaves its task due for retry and does
- * not block other due tasks. Monitor tasks are deliberately
+ * Semantics: fresh-load the store, take every clock-due task (once/every) with the tasks that wait
+ * for its `task:<id>` event (`ScheduledRuns.take`: saved first, so a task that cannot be saved is not
+ * fired), then fire the due ones and after them the waiting ones. An admission refusal advances the
+ * schedule without running the task or firing its completion event. A thrown `fire` leaves its task due
+ * for retry and does not block other due tasks. Monitor tasks are deliberately
  * out of scope here (they need an evaluator; the live TUI's SchedulerService owns them).
  */
 /**
@@ -399,49 +403,31 @@ export async function drainDueScheduledTaskStore(options: {
   readonly now: number;
   /** Allow a due task to run. A refusal advances its schedule but does not emit a completion event. */
   readonly admit?: (task: ScheduledTask) => boolean;
-  readonly fire: (task: ScheduledTask) => void | Promise<void>;
+  /** Run a taken task. "queued" says that the caller runs it later and settles it (`ScheduledRuns.settle`) then. */
+  readonly fire: (task: ScheduledTask) => void | "queued" | Promise<void | "queued">;
+  /** What this window or daemon has taken; pass the same one on every drain. */
+  readonly runs?: ScheduledRuns;
 }): Promise<readonly ScheduledTask[]> {
-  const tasks = [...options.store.load()];
-  const byId = new Map(tasks.map((task) => [task.id, task] as const));
-  const handledIds = new Set<string>();
-  const refusedIds = new Set<string>();
+  const { store, now, runs = new ScheduledRuns() } = options;
   const fired: ScheduledTask[] = [];
-  const queue = dueTasks(tasks, options.now).map((task) => task.id);
-  while (queue.length > 0) {
-    const id = queue.shift()!;
-    if (handledIds.has(id)) continue;
-    const task = byId.get(id);
-    if (task === undefined) continue;
-    let admitted: boolean;
+  const pass = runs.pass(store, now, options.admit);
+  const fire = async (task: ScheduledTask): Promise<void> => {
+    if (!pass.starts(task)) return;
     try {
-      admitted = options.admit?.(task) !== false;
-      if (admitted) await options.fire(task);
+      if (await options.fire(task) !== "queued") runs.settleOne(store, now, task);
+      fired.push(task);
     } catch {
-      continue; // failed fire: stays due, retried on the next drain; never blocks siblings
+      pass.didNotRun(task); // stays due, retried on the next drain; never blocks siblings
     }
-    handledIds.add(id);
-    byId.set(id, afterFire(task, options.now, admitted));
-    if (!admitted) {
-      refusedIds.add(id);
-      continue;
-    }
-    fired.push(task);
-    // Completion event `task:<id>` — event-deferred tasks chain off it (same rule as SchedulerService).
-    for (const candidate of byId.values()) {
-      if (
-        candidate.trigger.kind === "event" &&
-        candidate.status === "waiting" &&
-        candidate.trigger.event === `task:${id}` &&
-        !handledIds.has(candidate.id)
-      ) {
-        queue.push(candidate.id);
-      }
-    }
+  };
+  const chained: ScheduledTask[] = [];
+  for (const due of dueTasks(store.load(), now)) {
+    const [task, ...waiting] = runs.take(store, due, now) ?? [];
+    if (task === undefined) continue;
+    await fire(task);
+    chained.push(...waiting);
   }
-  if (handledIds.size > 0) {
-    // A fire can take minutes: advance the tasks as they are stored now, so what was added or cancelled meanwhile stays.
-    options.store.update((stored) => stored.map((task) => handledIds.has(task.id) && task.status !== "cancelled" ? afterFire(task, options.now, !refusedIds.has(task.id)) : task));
-  }
+  for (const task of chained) await fire(task);
   return fired;
 }
 
@@ -457,6 +443,10 @@ export interface SchedulerServiceDeps {
    * ends the monitor (cancelled) and is reported through `onMonitorStopped`; a throw is "not met".
    */
   readonly evaluateMonitor?: (check: MonitorCheck) => Promise<boolean | MonitorStop>;
+  /** Due tasks are not run because the store cannot be saved: say so, with the reason (once, see `ScheduledRuns`). */
+  readonly onPersistenceFailure?: (reason: string) => void;
+  /** A new task could not be saved, with the reason: only this window knows it and runs it. */
+  readonly onKeptInWindow?: (task: ScheduledTask, reason: string) => void;
   /** A monitor was stopped by its evaluator (e.g. the sandbox refused its command) — say so visibly. */
   readonly onMonitorStopped?: (task: ScheduledTask, reason: string) => void;
   /** Persistence (defaults to in-memory). */
@@ -470,32 +460,40 @@ const OTHER_WINDOW_GRACE_MS = 5_000;
 
 /**
  * Fires the due tasks of a store on tick(), and persists every mutation. The store is shared with the project's other
- * windows: the list is read again before each use, and a task fires here only after this window advanced it.
+ * windows: the list is read again before each use, and a task fires here only after this window saved that it took it.
  */
 export class SchedulerService {
   private readonly store: ScheduledTaskStore;
   private readonly idGen: () => string;
-  /** The stored list as last read, or this window's own list while the store cannot be written. */
+  /** The stored list as last read. */
   private tasks: readonly ScheduledTask[];
-  private unsaved = false;
-  /** The list as the store last gave it, to tell what other windows changed while this one could not write. */
-  private stored: readonly ScheduledTask[];
   /** The monitors and events this window handles: those created here or already stored at start. */
   private readonly own: Set<string>;
   private readonly window = randomUUID();
   /** Since when this window has seen another window's task ready to fire. */
   private readonly readySince = new Map<string, { readonly fireCount: number; readonly at: number }>();
   private monitorTickInFlight = false;
+  private readonly runs: ScheduledRuns;
+  /** Tasks that could not be saved yet. No other window sees them, so their marks can stay in memory too. */
+  private readonly unsaved: { readonly store: InMemoryScheduledTaskStore; readonly runs: ScheduledRuns };
+  /** Tasks whose event or condition came while the store could not be saved. */
+  private readonly owed = new Map<string, ScheduledTask>();
+  /** Tasks of killed windows that this window asks about again. */
+  private readonly again = new Set<string>();
 
   constructor(private readonly deps: SchedulerServiceDeps) {
     this.store = deps.store ?? new InMemoryScheduledTaskStore();
     this.idGen = deps.idGen ?? (() => `sch_${randomUUID()}`);
-    this.tasks = this.stored = this.store.load();
+    this.tasks = this.store.load();
     this.own = new Set(this.tasks.map((task) => task.id));
+    const ran = new Map<string, number>();
+    this.runs = new ScheduledRuns(deps.onPersistenceFailure, this.window, ran);
+    this.unsaved = { store: new InMemoryScheduledTaskStore(), runs: new ScheduledRuns(undefined, this.window, ran) };
   }
 
   list(): readonly ScheduledTask[] {
-    return [...this.current()];
+    try { this.tasks = this.store.load(); } catch { /* the file cannot be read now: what was last read; a due task says why it does not start */ }
+    return [...this.tasks, ...this.unsaved.store.load()];
   }
 
   add(spec: { readonly prompt: string; readonly workflow?: ScheduledWorkflowTarget; readonly trigger: ScheduleTrigger }): ScheduledTask {
@@ -515,29 +513,43 @@ export class SchedulerService {
       window: this.window
     };
     this.own.add(task.id);
-    this.change((tasks) => [...tasks, task]);
+    const append = (tasks: readonly ScheduledTask[]) => [...tasks, task];
+    if (!this.change(append)) {
+      this.unsaved.store.update(append);
+      this.deps.onKeptInWindow?.(task, problemOf(this.store));
+    }
     return task;
   }
 
+  /** Throws, in plain words, when the change could not be saved. */
   cancel(id: string): boolean {
-    return this.cancelWhere((task) => task.id === id && task.status !== "cancelled").length > 0;
+    let found = false;
+    const saved = this.change((tasks) => {
+      found = tasks.some((task) => task.id === id && task.status !== "cancelled");
+      return found ? tasks.map((task) => (task.id === id ? { ...task, status: "cancelled" as const } : task)) : tasks;
+    });
+    if (!saved && this.isUnsaved(id)) return this.unsaved.store.update((tasks) => tasks.map((task) => (task.id === id ? { ...task, status: "cancelled" as const } : task))).length > 0;
+    if (!saved) throw new Error(`not cancelled: ${problemOf(this.store)}.`);
+    return found;
   }
 
   /** Say on a task that its last fire did not run, and why. */
   markNotRun(id: string, notRun: ScheduledTaskNotRun): void {
-    this.change((tasks) => tasks.map((t) => (t.id === id ? { ...t, notRun } : t)));
+    this.placeOf(id).store.update((tasks) => tasks.map((t) => (t.id === id ? { ...t, notRun } : t)));
   }
 
   /** Fire every task due at `now` (+ any downstream event-chained tasks), advance/expire, persist. */
   tick(): readonly ScheduledTask[] {
     const now = this.deps.now();
-    const isDue = (task: ScheduledTask): boolean => dueTasks([task], now).length > 0 && this.firesHere(task, now);
-    return this.fireWithChaining(this.current().filter(isDue), isDue);
+    this.runs.retryPutBacks(this.store);
+    if (this.unsaved.store.load().length > 0) this.change((tasks) => tasks, (all) => this.runs.save(this.store, now, all));
+    const due = dueTasks(this.list(), now).filter((task) => this.firesHere(task, now));
+    return this.fireWithChaining([...due, ...this.owed.values()]);
   }
 
   /** Whether this window fires `task`, which is ready: at once when it is its own, else once its window had its time. */
   private firesHere(task: ScheduledTask, now: number): boolean {
-    if (task.window === this.window) return true;
+    if (task.window === this.window || this.again.has(task.id)) return true;
     const seen = this.readySince.get(task.id);
     if (seen?.fireCount === task.fireCount) return now - seen.at >= OTHER_WINDOW_GRACE_MS;
     this.readySince.set(task.id, { fireCount: task.fireCount, at: now });
@@ -549,46 +561,75 @@ export class SchedulerService {
    * fired (transitively). Idempotent w.r.t. already-fired tasks (they don't re-fire).
    */
   fireEvent(name: string): readonly ScheduledTask[] {
-    const isWaiting = (t: ScheduledTask): boolean =>
-      this.own.has(t.id) && t.trigger.kind === "event" && t.status === "waiting" && t.trigger.event === name;
-    return this.fireWithChaining(this.current().filter(isWaiting), isWaiting);
+    return this.fireWithChaining(this.list().filter(
+      (t) => this.own.has(t.id) && t.trigger.kind === "event" && t.status === "waiting" && t.trigger.event === name
+    ));
   }
 
   /**
-   * Advance the tasks that are still `ready` in the store, run the admitted ones, then emit completion events
-   * `task:<id>` only for tasks that ran. Recurses through the chain; terminates because each event task fires once.
+   * Take each task with those that wait for its completion event `task:<id>`, then run the taken ones that are admitted:
+   * first the given tasks, after them the waiting ones. What cannot be saved as taken is not run and stays due.
    */
-  private fireWithChaining(toFire: readonly ScheduledTask[], ready: (task: ScheduledTask) => boolean): readonly ScheduledTask[] {
+  private fireWithChaining(toFire: readonly ScheduledTask[]): readonly ScheduledTask[] {
     if (toFire.length === 0) return [];
-    const ids = new Set(toFire.map((t) => t.id));
     const now = this.deps.now();
-    // Advance first: a task another window advanced meanwhile is no longer ready, so it fires in one window only.
-    // Whether it runs is not known yet, so it keeps the reason an earlier fire did not.
-    let claimed: readonly ScheduledTask[] = [];
-    this.change((tasks) => {
-      claimed = tasks.filter((t) => ids.has(t.id) && ready(t));
-      const advanced = new Map(claimed.map((t) => [t.id, { ...afterFire(t, now, false), window: this.window }] as const));
-      return claimed.length === 0 ? tasks : tasks.map((t) => advanced.get(t.id) ?? t);
-    });
+    const saved = this.runs.pass(this.store, now, this.deps.admit);
+    const unsaved = this.unsaved.runs.pass(this.unsaved.store, now, this.deps.admit);
     const ran: ScheduledTask[] = [];
     const failures: unknown[] = [];
-    for (const task of claimed) {
-      if (this.deps.admit?.(task) === false) continue;
-      // Before the run, which can start a turn that says again why it does not go on.
-      if (task.notRun !== undefined) this.change((tasks) => tasks.map((t) => (t.id === task.id ? withoutNotRun(t) : t)));
+    const run = (task: ScheduledTask): void => {
+      const pass = this.isUnsaved(task.id) ? unsaved : saved;
+      if (!pass.starts(task)) return;
       try {
         this.deps.run(task);
         ran.push(task);
       } catch (error) {
         failures.push(error);
-        // It did not run: put it back, so the next tick tries again.
-        this.change((tasks) => tasks.map((t) => (t.id === task.id && t.status !== "cancelled" ? task : t)));
+        pass.didNotRun(task); // put back, so the next tick tries again
       }
+    };
+    const chained: ScheduledTask[] = [];
+    for (const due of toFire) {
+      const { store, runs } = this.placeOf(due.id);
+      const taken = runs.take(store, due, now);
+      if (taken === undefined) {
+        if (nextFireOf(due) === undefined) this.owed.set(due.id, due); // nothing else says again that it is due
+        continue;
+      }
+      this.owed.delete(due.id);
+      const [task, ...waiting] = taken;
+      if (task === undefined) continue;
+      this.again.delete(task.id);
+      run(task);
+      chained.push(...waiting);
     }
-    const downstream: ScheduledTask[] = [];
-    for (const task of ran) downstream.push(...this.fireEvent(`task:${task.id}`));
+    for (const task of chained) run(task);
+    // Taken together are only tasks kept in one place: a saved task can wait for one that is not saved, and the other way.
+    const downstream = ran.flatMap((task) => this.fireEvent(`task:${task.id}`));
     if (failures.length > 0) throw failures[0];
     return [...ran, ...downstream];
+  }
+
+  /** The runs this window took have ended, except those `running` still names. */
+  settle(running: (task: ScheduledTask) => boolean): void {
+    this.runs.settle(this.store, this.deps.now(), running);
+    this.unsaved.runs.settle(this.unsaved.store, this.deps.now(), running);
+  }
+
+  /** The tasks whose window was killed before their run ended, each named once. One that still asks is due again here. */
+  cutOff(isGone: (owner: ScheduledRunOwner) => boolean): readonly ScheduledTask[] {
+    const lost = this.runs.cutOff(this.store, this.deps.now(), isGone);
+    for (const task of lost.filter(asksAgain)) {
+      this.own.add(task.id);
+      this.again.add(task.id);
+    }
+    return lost;
+  }
+
+  /** The approval card of the tasks `running` names opened, or was answered (`ScheduledRuns.setAsking`). */
+  setAsking(running: (task: ScheduledTask) => boolean, asking: boolean): string | undefined {
+    if (this.unsaved.store.load().some((task) => task.takenBy !== undefined && running(task))) return undefined; // only this window knows it
+    return this.runs.setAsking(this.store, running, asking);
   }
 
   /**
@@ -601,7 +642,7 @@ export class SchedulerService {
     // Re-entrancy guard: a slow probe (e.g. a command monitor running a build) must not pile up across ticks.
     if (this.monitorTickInFlight) return [];
     const isMonitoring = (t: ScheduledTask): boolean => this.own.has(t.id) && t.trigger.kind === "monitor" && t.status === "monitoring";
-    const monitors = this.current().filter(isMonitoring);
+    const monitors = this.list().filter((task) => isMonitoring(task) && !this.owed.has(task.id));
     if (monitors.length === 0) return [];
     this.monitorTickInFlight = true;
     try {
@@ -617,53 +658,230 @@ export class SchedulerService {
           // a failing probe is "not met", not a crash
         }
       }
-      if (stopped.length > 0) {
+      for (const [task, reason] of stopped) {
         // A refused monitor is over: cancel it (persisted) and say why, instead of retrying it forever.
-        const ids = new Set(stopped.map(([task]) => task.id));
-        const cancelled = new Set(this.cancelWhere((t) => ids.has(t.id) && isMonitoring(t)));
-        for (const [task, reason] of stopped) {
-          if (!cancelled.has(task.id)) continue; // cancelled or fired elsewhere meanwhile
-          try { this.deps.onMonitorStopped?.(task, reason); } catch { /* a reporting failure must not break the tick */ }
+        try {
+          if (!this.list().some((other) => other.id === task.id && isMonitoring(other)) || !this.cancel(task.id)) continue; // cancelled or fired elsewhere meanwhile
+        } catch {
+          this.own.delete(task.id); // not saved, but over in this window all the same
         }
+        try { this.deps.onMonitorStopped?.(task, reason); } catch { /* a reporting failure must not break the tick */ }
       }
-      return this.fireWithChaining(met, isMonitoring);
+      return this.fireWithChaining(met);
     } finally {
       this.monitorTickInFlight = false;
     }
   }
 
-  private cancelWhere(matches: (task: ScheduledTask) => boolean): readonly string[] {
-    let ids: readonly string[] = [];
-    this.change((tasks) => {
-      ids = tasks.filter(matches).map((task) => task.id);
-      return ids.length === 0 ? tasks : tasks.map((task) => (matches(task) ? { ...task, status: "cancelled" as const } : task));
+  /** Save a change together with the tasks that could not be saved before, by `save` when given. */
+  private change(next: (tasks: readonly ScheduledTask[]) => readonly ScheduledTask[], save = (all: typeof next): boolean => this.store.update(all) !== undefined): boolean {
+    const late = this.unsaved.store.load();
+    if (!save((tasks) => next(late.length === 0 ? tasks : [...tasks, ...late]))) return false;
+    if (late.length > 0) this.unsaved.store.save([]);
+    return true;
+  }
+
+  private isUnsaved(id: string): boolean {
+    return this.unsaved.store.load().some((task) => task.id === id);
+  }
+
+  private placeOf(id: string): { readonly store: ScheduledTaskStore; readonly runs: ScheduledRuns } {
+    return this.isUnsaved(id) ? this.unsaved : { store: this.store, runs: this.runs };
+  }
+}
+
+/** A process that took a run: its pid, and a time at which it was already running (a pid is used again later). */
+export interface ScheduledRunOwner {
+  readonly pid: number;
+  readonly startedAt: string;
+  /** Its first approval card is open and nothing has been done yet. */
+  readonly asking?: true;
+}
+
+const THIS_PROCESS: ScheduledRunOwner = { pid: process.pid, startedAt: new Date().toISOString() };
+const isThisProcess = (owner: ScheduledRunOwner): boolean => owner.pid === THIS_PROCESS.pid && owner.startedAt === THIS_PROCESS.startedAt;
+/** The store file is loaded unchecked, so its marks are read as data. */
+const ownersOf = (task: ScheduledTask): readonly ScheduledRunOwner[] =>
+  Array.isArray(task.takenBy) ? task.takenBy.filter((owner) => typeof owner?.pid === "number" && typeof owner.startedAt === "string") : [];
+/** The task with these owners; no mark at all once every run has ended. */
+const ownedBy = (task: ScheduledTask, owners: readonly ScheduledRunOwner[]): ScheduledTask => {
+  const { takenBy: _ended, ...rest } = task;
+  return owners.length > 0 ? { ...rest, takenBy: owners.slice(-8) } : rest;
+};
+const problemOf = (store: ScheduledTaskStore): string => store.problem || "Omega cannot save the schedule";
+
+/** A lost task that `cutOff` made due again, or that waits again for such a task. */
+export const asksAgain = (task: ScheduledTask): boolean => task.status === "pending" || task.status === "waiting";
+
+/** After a save that failed, the store is left alone for this long. */
+const SAVE_RETRY_MS = 30_000;
+
+/**
+ * What one chat window (or daemon) has taken to run. A run starts only after `take` has saved, under the store's lock,
+ * that the task is taken, so windows and processes never run the same due time twice and a store that cannot be written
+ * starts nothing.
+ */
+export class ScheduledRuns {
+  private failedAt: number | undefined;
+  private problem = "";
+  private told = false;
+  /** Taken tasks that did not run and could not be put back yet. */
+  private readonly toPutBack = new Map<string, ScheduledTask>();
+
+  /**
+   * `onPersistenceFailure` gets the reason once, and again only after a take has worked in between. A taken task belongs
+   * to `window` from then on. `ran` is the latest due time run here, by task: a store file put back from a copy does not
+   * run it again.
+   */
+  constructor(
+    private readonly onPersistenceFailure?: (reason: string, due: ScheduledTask) => void,
+    private readonly window?: string,
+    private readonly ran = new Map<string, number>()
+  ) {}
+
+  /**
+   * Take `due` and, transitively, the tasks waiting for its `task:<id>` event. Returns the tasks to start now, in order
+   * (none when another window was faster), or undefined when it could not be saved. Whether they run is not known yet, so
+   * they keep the reason an earlier fire did not.
+   */
+  take(store: ScheduledTaskStore, due: ScheduledTask, now: number): readonly ScheduledTask[] | undefined {
+    let taken: ScheduledTask[] = [];
+    const saved = this.save(store, now, (tasks) => {
+      taken = [];
+      const byId = new Map(tasks.map((task) => [task.id, task] as const));
+      const first = byId.get(due.id);
+      if (first === undefined || !(first.status === "waiting" || first.status === "monitoring" || dueTasks([first], now).length > 0)) return tasks;
+      const queue = [first];
+      for (const task of queue) {
+        const next: ScheduledTask = { ...afterFire(task, now, false), ...(this.window !== undefined ? { window: this.window } : {}) };
+        byId.set(task.id, next);
+        if ((nextFireOf(task) ?? Infinity) <= (this.ran.get(task.id) ?? -Infinity)) continue;
+        byId.set(task.id, ownedBy(next, [...ownersOf(task).filter((owner) => !isThisProcess(owner)), THIS_PROCESS]));
+        taken.push(task);
+        queue.push(...[...byId.values()].filter((other) => other.trigger.kind === "event" && other.status === "waiting" && other.trigger.event === `task:${task.id}`));
+      }
+      return tasks.map((task) => byId.get(task.id) ?? task);
     });
-    return ids;
+    if (!saved) {
+      if (!this.told) this.onPersistenceFailure?.(this.problem, due);
+      this.told = true;
+      return undefined;
+    }
+    if (taken.length > 0) this.told = false;
+    for (const task of taken) this.ran.set(task.id, nextFireOf(task) ?? -Infinity);
+    return taken;
   }
 
-  private current(): readonly ScheduledTask[] {
-    if (!this.unsaved) this.tasks = this.stored = this.store.load();
-    return this.tasks;
+  /**
+   * One pass over taken tasks: `starts` says whether a taken task runs now, outside the store's lock because `admit` may
+   * itself save why it does not. A task that waited for one that did not run waits again.
+   */
+  pass(store: ScheduledTaskStore, now: number, admit: (task: ScheduledTask) => boolean = () => true): {
+    readonly starts: (task: ScheduledTask) => boolean;
+    readonly didNotRun: (task: ScheduledTask) => void;
+  } {
+    const notRun = new Set<string>();
+    const didNotRun = (task: ScheduledTask): void => {
+      notRun.add(`task:${task.id}`);
+      this.putBack(store, task);
+    };
+    const starts = (task: ScheduledTask): boolean => {
+      if (task.trigger.kind === "event" && notRun.has(task.trigger.event)) {
+        didNotRun(task);
+        return false;
+      }
+      if (!admit(task)) {
+        notRun.add(`task:${task.id}`);
+        this.settleOne(store, now, task);
+        return false;
+      }
+      // Before the run, which can start a turn that says again why it does not go on.
+      if (task.notRun !== undefined) store.update((tasks) => tasks.map((other) => (other.id === task.id ? withoutNotRun(other) : other)));
+      return true;
+    };
+    return { starts, didNotRun };
   }
 
-  /** Apply `next` to the stored list; while the store cannot be written, to this window's copy, stored with the next change. */
-  private change(next: (tasks: readonly ScheduledTask[]) => readonly ScheduledTask[]): void {
-    const stored = this.store.update((tasks) => next(this.unsaved ? this.withOwnChanges(tasks) : tasks));
-    this.tasks = stored ?? next(this.tasks);
-    this.stored = stored ?? this.stored;
-    this.unsaved = stored === undefined;
+  /** The run did not start after all: the task is due (or waiting) as before. */
+  private putBack(store: ScheduledTaskStore, task: ScheduledTask): void {
+    this.ran.delete(task.id);
+    const back = store.update((tasks) => tasks.map((other) => (other.id === task.id && other.status !== "cancelled" && other.fireCount === task.fireCount + 1 ? task : other)));
+    if (back === undefined) this.toPutBack.set(task.id, task);
+    else this.toPutBack.delete(task.id);
   }
 
-  /** The stored list with what this window changed and could not write. A task another window ran or cancelled meanwhile stays as stored. */
-  private withOwnChanges(tasks: readonly ScheduledTask[]): readonly ScheduledTask[] {
-    const now = new Map(tasks.map((task) => [task.id, task] as const));
-    const before = new Map(this.stored.map((task) => [task.id, task] as const));
-    const mine = this.tasks.map((task) => {
-      const there = now.get(task.id);
-      const changed = there !== undefined && (there.status === "cancelled" || there.fireCount !== (before.get(task.id)?.fireCount ?? 0));
-      return changed && task.status !== "cancelled" ? there : task;
+  /** Put back what a full disk kept as taken, although it never ran. */
+  retryPutBacks(store: ScheduledTaskStore): void {
+    for (const task of [...this.toPutBack.values()]) this.putBack(store, task);
+  }
+
+  /** The run of this one task has ended, or never began. */
+  settleOne(store: ScheduledTaskStore, now: number, task: ScheduledTask): void {
+    this.settle(store, now, (other) => other.id !== task.id);
+  }
+
+  /** Take this process's mark off its tasks, except those `running` still names. */
+  settle(store: ScheduledTaskStore, now: number, running: (task: ScheduledTask) => boolean): void {
+    const ended = (task: ScheduledTask): boolean => ownersOf(task).some(isThisProcess) && !running(task);
+    try {
+      if (this.ran.size === 0 || !store.load().some(ended)) return;
+    } catch {
+      return; // the file cannot be read: the marks stay
+    }
+    this.save(store, now, (tasks) => tasks.map((task) => (ended(task) ? ownedBy(task, ownersOf(task).filter((owner) => !isThisProcess(owner))) : task)));
+  }
+
+  /**
+   * Save that the first approval card of a run is open, or that the run goes on. A one-time task whose window is killed
+   * at that card is not used up. Returns the reason when it could not be saved.
+   */
+  setAsking(store: ScheduledTaskStore, running: (task: ScheduledTask) => boolean, asking: boolean): string | undefined {
+    const mark: ScheduledRunOwner = asking ? { ...THIS_PROCESS, asking } : THIS_PROCESS;
+    const marked = (task: ScheduledTask): boolean => ownersOf(task).some(isThisProcess) && running(task);
+    try {
+      if (!store.load().some(marked)) return undefined;
+    } catch { /* the update says why the file cannot be read */ }
+    const saved = store.update((tasks) => tasks.map((task) => marked(task)
+      ? ownedBy(task, ownersOf(task).map((owner) => (isThisProcess(owner) ? mark : owner))) : task));
+    return saved === undefined ? problemOf(store) : undefined;
+  }
+
+  /**
+   * The tasks whose process has gone before their run ended. Their marks come off, so one window names each of them. A
+   * one-time task that was still asking is due again, and the tasks taken with it wait for it again.
+   */
+  cutOff(store: ScheduledTaskStore, now: number, isGone: (owner: ScheduledRunOwner) => boolean): readonly ScheduledTask[] {
+    const lost = (task: ScheduledTask): boolean => ownersOf(task).some(isGone);
+    try {
+      if (!store.load().some(lost)) return [];
+    } catch {
+      return []; // the file cannot be read: a due task says why it does not start
+    }
+    let found: readonly ScheduledTask[] = [];
+    const done = this.save(store, now, (saved) => {
+      const again = new Set(saved.filter((task) => task.status === "fired" && ownersOf(task).some((owner) => owner.asking === true && isGone(owner))).map((task) => task.id));
+      const waits = (task: ScheduledTask): boolean => task.status === "fired" && task.trigger.kind === "event" && lost(task) && again.has(task.trigger.event.slice("task:".length));
+      for (const id of again) for (const task of saved) if (waits(task) && task.trigger.kind === "event" && task.trigger.event === `task:${id}`) again.add(task.id);
+      const next = saved.map((task): ScheduledTask => {
+        if (!lost(task)) return task;
+        const rest = ownedBy(task, ownersOf(task).filter((owner) => !isGone(owner)));
+        if (!again.has(task.id)) return rest;
+        const before = { ...rest, fireCount: Math.max(0, task.fireCount - 1) };
+        // What it was triggered by has happened, so it is due now; only a task that waits for another one waits again.
+        return waits(task) ? { ...before, status: "waiting" } : { ...before, status: "pending", trigger: task.trigger.kind === "once" ? task.trigger : { kind: "once", at: task.lastFiredAt ?? now } };
+      });
+      found = next.filter((_task, index) => lost(saved[index]!));
+      return next;
     });
-    const known = new Set(this.tasks.map((task) => task.id));
-    return [...mine, ...tasks.filter((task) => !known.has(task.id))];
+    return done ? found : []; // not saved: the marks are still there for a later look
+  }
+
+  /** Change the store, or say that it could not be written; after that it is left alone for a while. */
+  save(store: ScheduledTaskStore, now: number, change: (tasks: readonly ScheduledTask[]) => readonly ScheduledTask[]): boolean {
+    if (this.failedAt !== undefined && Math.abs(now - this.failedAt) < SAVE_RETRY_MS) return false;
+    const saved = store.update(change) !== undefined;
+    this.failedAt = saved ? undefined : now;
+    if (!saved) this.problem = problemOf(store);
+    return saved;
   }
 }

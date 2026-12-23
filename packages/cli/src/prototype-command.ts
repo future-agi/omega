@@ -1,4 +1,4 @@
-import { access, mkdir, readFile, writeFile } from "node:fs/promises";
+import { access, mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import {
   OMEGA_NO_UI_ARTIFACT_PRODUCER_PLAN_PROTOCOL,
@@ -909,7 +909,7 @@ async function readJsonObjectIfExists(filePath: string): Promise<JsonObject | un
 }
 
 async function readJsonObjectFile(filePath: string): Promise<JsonObject> {
-  const parsed = JSON.parse(await readFile(filePath, "utf8")) as unknown;
+  const parsed = await readJsonInput(filePath, "omega prototype");
   if (!isJsonObject(parsed)) {
     throw new Error(`${filePath} must contain a JSON object.`);
   }
@@ -1334,3 +1334,6 @@ function shellQuote(value: string): string {
 function isJsonObject(value: unknown): value is JsonObject {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
+
+// Imported last (hoisted) so the lines above keep their numbers.
+import { readJsonInput } from "./run-spec-file.js";

@@ -18,7 +18,7 @@ import {
   decorateTurnError,
   formatTlsSetupCard,
   isNetworkError,
-  isTlsCertificateVerificationError,
+  isTlsCertificateVerificationError, withoutQuotedText,
   providerTurnDiagnostic,
   providerUsageStatusFromError,
 } from "../auth-error-hint.js";
@@ -125,7 +125,7 @@ export function formatTuiTurnError(error: unknown): string {
     ].join("\n");
   }
   const cause = causeText(error);
-  const diagnostic = providerTurnDiagnostic(error);
+  const diagnostic = providerTurnDiagnostic(error, `${withoutQuotedText(cause)} ${providerReason(error)}`);
   const addDiagnostic = (text: string): string => {
     if (diagnostic === undefined) return text;
     const detailsMarker = "\nDetails withheld.";
@@ -183,7 +183,7 @@ export function formatTuiTurnError(error: unknown): string {
       `[${TUI_TURN_CODE}]`
     ].join("\n");
   }
-  return `${addDiagnostic(decorateTurnError(cause, providerUsageStatusFromError(error)))}\n[${TUI_TURN_CODE}]`;
+  return `${addDiagnostic(decorateTurnError(`${withoutQuotedText(cause)} ${providerReason(error)}`, providerUsageStatusFromError(error), cause))}\n[${TUI_TURN_CODE}]`; // the reason can stand late in a long reply
 }
 
 const TUI_CRASH_CODE = "TUI-CRASH-001";
@@ -559,3 +559,28 @@ export function formatTuiToolRanThenRefused(toolName: string, error: string): st
     `${putBack ? "That path was put back. Everything else the command changed stays." : "What the command changed stays."} Check its changes before you go on. Type /sandbox to see what this session may read, write and run.`
   ].join("\n");
 }
+
+/**
+ * What a provider's reply says about the failure, from anywhere in it: its codes, the names of the quotas Google counts,
+ * and its own sentence. Nothing else, because the rest can be the model's or the person's own words. Only for choosing
+ * the copy; it is not masked.
+ */
+function providerReason(error: unknown): string {
+  const body = regExpExec(/\d{3}\s*(\{.*\}|\[.*\])/su, error instanceof Error ? error.message : String(error))?.[1];
+  if (body === undefined) return "";
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(body);
+  } catch {
+    return "";
+  }
+  const outer: unknown = Array.isArray(parsed) ? parsed[0] : parsed;
+  const field = (value: unknown, key: string): unknown => (value === null || value === undefined ? undefined : ownField(value, key));
+  const codes = [outer, field(outer, "error")].flatMap((part) => ["code", "type", "status"].map((key) => field(part, key)));
+  const quotas = regExpMatchAll(body, /"quotaId"\s*:\s*"([^"]*)"/gu).map((match) => match[1]);
+  return withoutQuotedText([...codes, ...quotas, vendorReplyMessage(parsed)].filter((part) => typeof part === "string" || typeof part === "number").join(" "));
+}
+
+// Last, so the documented line numbers above stay right.
+import { vendorReplyMessage } from "../../model-network-error.js";
+import { ownField, regExpExec, regExpMatchAll } from "../../own-fields.js";

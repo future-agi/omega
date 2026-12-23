@@ -13,18 +13,18 @@
       "packages/core/src/types.ts:1531": [{ "text": "readonly userId?: string;", "sha": "00ba8e43acb9" }],
       "packages/core/src/types.ts:1721-1722": [{ "text": "/** The user the run acts for, from `RunInput.userId`. */", "sha": "465a5360a1b8" }],
       "packages/core/src/types.ts:1776-1781": [{ "text": "/**", "sha": "365d663b593d" }],
-      "packages/memory/src/stores/memory.ts:11157-11165": [{ "text": "export function createMemoryRecord(record: Omit<MemoryRecord, \"id\" | \"createdAt\" | \"updatedAt\">, put?: MemoryStoreWriteGateOptions): MemoryRecord {", "sha": "aa6a1a65fd1e" }],
-      "packages/memory/src/stores/memory.ts:11198-11215": [{ "text": "export function assertPersistableMemoryRecord(record: MemoryRecord): MemoryRecord {", "sha": "2a3e861de53d" }],
-      "packages/memory/src/stores/memory.ts:11233-11252": [{ "text": "function memoryRecordPersistenceDefect(record: MemoryRecord): string | undefined {", "sha": "b4b1211aa766" }],
-      "packages/memory/src/stores/memory.ts:11380-11407": [{ "text": "function memoryRecordTenantBindingDefect(record: Partial<MemoryRecord>): string | undefined {", "sha": "7b4935d0744b" }],
-      "packages/memory/src/stores/memory.ts:12106-12109": [{ "text": "// `mode: \"exact\"` is excluded on the same rule `termSpecificity` states: literal lookup stays", "sha": "665c2f0f4931" }],
-      "packages/memory/src/stores/memory.ts:12123-12129": [{ "text": "// SUPERSESSION BY LINK. A record that names another in `metadata.supersedes` replaces it for recall,", "sha": "c05c48579e90" }],
-      "packages/memory/src/stores/memory.ts:12174": [{ "text": ": combineWithLexicalScore(associated, record, lexical, retrieval);", "sha": "6e3b6da49393" }],
-      "packages/memory/src/stores/memory.ts:13161-13174": [{ "text": "", "sha": "48f1a37fc3f3" }],
-      "packages/memory/src/stores/memory.ts:13193-13198": [{ "text": "const ids = admissionQueryView(query), fields = [", "sha": "1f9a2ed457e7" }],
-      "packages/memory/src/stores/memory.ts:13220-13221": [{ "text": "case \"user\":", "sha": "c0c05b915e25" }],
-      "packages/memory/src/stores/memory.ts:13351-13372": [{ "text": "export function isMemoryRecord(value: unknown): value is MemoryRecord {", "sha": "20e049a607f5" }],
-      "packages/memory/src/stores/memory.ts:269-289": [{ "text": "export interface MemoryStore {", "sha": "d39115204b79" }]
+      "packages/memory/src/stores/memory.ts:10194-10202": [{ "text": "export function createMemoryRecord(record: Omit<MemoryRecord, \"id\" | \"createdAt\" | \"updatedAt\">, put?: MemoryStoreWriteGateOptions): MemoryRecord {", "sha": "aa6a1a65fd1e" }],
+      "packages/memory/src/stores/memory.ts:10235-10252": [{ "text": "export function assertPersistableMemoryRecord(record: MemoryRecord): MemoryRecord {", "sha": "2a3e861de53d" }],
+      "packages/memory/src/stores/memory.ts:10270-10289": [{ "text": "function memoryRecordPersistenceDefect(record: MemoryRecord): string | undefined {", "sha": "b4b1211aa766" }],
+      "packages/memory/src/stores/memory.ts:10417-10444": [{ "text": "function memoryRecordTenantBindingDefect(record: Partial<MemoryRecord>): string | undefined {", "sha": "7b4935d0744b" }],
+      "packages/memory/src/stores/memory.ts:11143-11146": [{ "text": "// `mode: \"exact\"` is excluded on the same rule `termSpecificity` states: literal lookup stays", "sha": "665c2f0f4931" }],
+      "packages/memory/src/stores/memory.ts:11160-11166": [{ "text": "// SUPERSESSION BY LINK. A record that names another in `metadata.supersedes` replaces it for recall,", "sha": "c05c48579e90" }],
+      "packages/memory/src/stores/memory.ts:11211": [{ "text": ": combineWithLexicalScore(associated, record, lexical, retrieval);", "sha": "6e3b6da49393" }],
+      "packages/memory/src/stores/memory.ts:12198-12211": [{ "text": "", "sha": "48f1a37fc3f3" }],
+      "packages/memory/src/stores/memory.ts:12230-12235": [{ "text": "const ids = admissionQueryView(query), fields = [", "sha": "1f9a2ed457e7" }],
+      "packages/memory/src/stores/memory.ts:12257-12258": [{ "text": "case \"user\":", "sha": "c0c05b915e25" }],
+      "packages/memory/src/stores/memory.ts:12388-12409": [{ "text": "export function isMemoryRecord(value: unknown): value is MemoryRecord {", "sha": "20e049a607f5" }],
+      "packages/memory/src/stores/memory.ts:321-341": [{ "text": "export interface MemoryStore {", "sha": "d39115204b79" }]
     }
   }
 }

@@ -114,11 +114,12 @@ describe("omega serve after omega init's printed steps, on the packed and instal
     const init = ok(run(path.join(prefix, "bin", "omega"), ["init", "demo", "--sandbox", "none"], start), "installed omega init demo");
     let cwd = start;
     const steps = nextSteps(init);
-    expect(steps).toContain("omega dev");
+    expect(steps).toEqual(expect.arrayContaining(["npm install", "omega dev"]));
     for (const step of steps) {
       if (step.startsWith("cd ")) { cwd = unquote(step.slice(3)); continue; }
       // Studio stays up until it is stopped; what the steps around it leave behind is what omega serve needs.
-      if (step === "omega dev" || step === "omega chat" || step.startsWith("omega deploy") || step.startsWith("docker ")) continue;
+      // The dependencies come from the registry, where a version that is not released yet is missing. omega serve needs none.
+      if (step === "npm install" || step === "omega dev" || step === "omega chat" || step.startsWith("omega deploy") || step.startsWith("docker ")) continue;
       ok(run("bash", ["-c", step], cwd), step);
     }
     const served = await serveUntilReady("omega serve --token-file .omega/serve/token --create-token-file --port 0", cwd);

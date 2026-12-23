@@ -14,7 +14,7 @@
 import path from "node:path";
 import type { ScanFs } from "./scan-fs.js";
 import { nodeScanFs } from "./scan-fs.js";
-import { normalizeMcpServerMap } from "./mcp-normalize.js";
+import { normalizeMcpServerMap, type McpReferenceContext } from "./mcp-normalize.js";
 import { readInstructionFile } from "./read-helpers.js";
 import { parseTomlLite, tomlString, type TomlTable } from "./toml-lite.js";
 import type { AgentImportables, ImportedInstruction, ImportedMcpServer, ImportedModelPref } from "./types.js";
@@ -47,11 +47,11 @@ function readConfigToml(fs: ScanFs, codexHome: string): TomlTable | undefined {
 }
 
 /** Read the `[mcp_servers.*]` tables from a parsed config into normalized servers. */
-export function readCodexMcpServers(fs: ScanFs, codexHome: string): ImportedMcpServer[] {
+export function readCodexMcpServers(fs: ScanFs, codexHome: string, context?: McpReferenceContext): ImportedMcpServer[] {
   const config = readConfigToml(fs, codexHome);
   // Codex uses `mcp_servers`; accept `mcpServers` too in case a config mixes spellings.
   const table = (config?.mcp_servers ?? config?.mcpServers) as unknown;
-  return normalizeMcpServerMap(table);
+  return normalizeMcpServerMap(table, context);
 }
 
 /** Read `~/.codex/AGENTS.md` as a normalized instruction block. */
@@ -83,7 +83,7 @@ export function readCodexImportables(options: CodexReadOptions): AgentImportable
   const fs = options.fs ?? nodeScanFs();
   const codexHome = resolveCodexHome(options);
   const installed = fs.isDirectory(codexHome) || fs.isFile(path.join(codexHome, "config.toml"));
-  const mcpServers = readCodexMcpServers(fs, codexHome);
+  const mcpServers = readCodexMcpServers(fs, codexHome, options.env === undefined ? undefined : { env: options.env, home: options.home, eitherTransport: false });
   const instructions = readCodexInstructions(fs, codexHome);
   const modelPref = readCodexModelPref(fs, codexHome);
   const credentials = fs.isNonEmptyFile(path.join(codexHome, "auth.json")) ? "present" : "none";

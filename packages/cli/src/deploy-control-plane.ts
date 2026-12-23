@@ -333,7 +333,7 @@ async function buildNoticeLines(
  */
 function sentControlPlaneSettings(root: string): boolean {
   try {
-    const raw: unknown = JSON.parse(readFileSync(path.join(root, "langgraph.json"), "utf8"));
+    const raw: unknown = readJsonFileSync(path.join(root, "langgraph.json"));
     return (
       raw !== null &&
       typeof raw === "object" &&
@@ -343,5 +343,5 @@ function sentControlPlaneSettings(root: string): boolean {
     return false;
   }
 }
-import { readFileSync } from "node:fs";
+import { readJsonFileSync } from "./json-file.js";
 import path from "node:path";

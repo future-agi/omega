@@ -3,7 +3,8 @@ import { constants } from "node:fs";
 import { access, cp, lstat, mkdir, readFile, readdir, symlink } from "node:fs/promises";
 import path from "node:path";
 import { isProviderCredentialEnvName, isSensitiveSecretFieldName } from "@omega/core";
-import { startCache } from "../compile-cache-folder.js"; import { execGit } from "./git-exec.js";
+import { startCache } from "../compile-cache-folder.js";
+import { execGit } from "./git-exec.js";
 import { directoryTrustAllowsRelaxations } from "./directory-trust.js";
 import { HOOK_ENV_ALLOWLIST, runWorkspaceLifecycleHooks } from "./lifecycle-hooks.js";
 
@@ -398,7 +399,8 @@ function runSetupCommand(
       shell: false,
       stdio: ["ignore", "pipe", "pipe"],
       detached: process.platform !== "win32",
-    }); const ended = startCache()?.started(); // the project's setup runs without a sandbox
+    });
+    const ended = startCache()?.started(); // the project's setup runs without a sandbox
     const output: Buffer[] = [];
     let bytes = 0;
     const capture = (chunk: Buffer): void => {
@@ -423,7 +425,8 @@ function runSetupCommand(
     }, SETUP_TIMEOUT_MS);
     const finish = (error?: Error): void => {
       if (settled) return;
-      settled = true; ended?.(true);
+      settled = true;
+      ended?.(true);
       clearTimeout(timer);
       if (error !== undefined) reject(error);
       else resolve();

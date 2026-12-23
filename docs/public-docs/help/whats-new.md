@@ -221,8 +221,8 @@ Source:
 
 - `packages/memory/src/stores/memory-read-log.ts:1-11`
 - `packages/memory/src/stores/memory-read-log.ts:80-93`
-- `packages/memory/src/stores/memory.ts:3354-3355`
-- `packages/memory/src/stores/memory.ts:3427-3437`
+- `packages/memory/src/stores/memory.ts:2391-2392`
+- `packages/memory/src/stores/memory.ts:2464-2474`
 
 </details>
 
@@ -269,8 +269,8 @@ Source:
 Source:
 
 - `packages/cli/src/society-run-command.ts:1-24`
-- `packages/cli/src/society-run-command.ts:46-55`
-- `packages/cli/src/society-run-command.ts:238-375`
+- `packages/cli/src/society-run-command.ts:47-56`
+- `packages/cli/src/society-run-command.ts:240-377`
 
 </details>
 
@@ -283,7 +283,7 @@ Source:
 Source:
 
 - `packages/cli/src/serve-token-command.ts:13-45`
-- `packages/cli/src/serve-token-command.ts:110-144`
+- `packages/cli/src/serve-token-command.ts:110-139`
 - `packages/cli/src/cli-main.ts:1514`
 
 </details>
@@ -339,7 +339,7 @@ In local and Docker sandboxes, `commandAllowlist` is checked against every progr
 
 Source:
 
-- `packages/core/src/sandbox.ts:7090-7164`
+- `packages/core/src/sandbox.ts:7098-7172`
 
 </details>
 
@@ -354,10 +354,10 @@ MCP stdio and HTTP clients accept `cacheToolsList: true`, so callers that share 
 Source:
 
 - `packages/core/src/mcp.ts:73-77`
-- `packages/core/src/mcp.ts:769-782`
-- `packages/core/src/mcp.ts:1438-1450`
-- `packages/core/src/mcp.ts:2509`
-- `packages/core/src/mcp.ts:2558-2564`
+- `packages/core/src/mcp.ts:775-788`
+- `packages/core/src/mcp.ts:1446-1458`
+- `packages/core/src/mcp.ts:2534`
+- `packages/core/src/mcp.ts:2583-2589`
 - `packages/core/src/mcp-registry.ts:299-305`
 
 </details>
@@ -370,8 +370,8 @@ Source:
 
 Source:
 
-- `packages/core/src/mcp.ts:3631-3635`
-- `packages/core/src/mcp.ts:4395-4411`
+- `packages/core/src/mcp.ts:3666-3670`
+- `packages/core/src/mcp.ts:4430-4446`
 - `packages/core/src/mcp-config.ts:139-143`
 - `packages/core/src/mcp-config.ts:188-197`
 - `packages/core/src/mcp-registry.ts:254-267`

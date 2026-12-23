@@ -148,7 +148,12 @@ export function writeServeTokenFile(file: string, token: string): void {
 
 function readTokenFile(file: string): Pick<ServeToken, "digest" | "token"> {
   if (!statSync(file).isFile()) throw new ServeTokenError(`The token file ${file} is not a file.`);
-  const value = tokenOrDigest(readFileSync(file, "utf8"));
+  const bytes = readFileSync(file);
+  const value = tokenOrDigest(bytes.toString("utf8"));
+  // Windows PowerShell's `>` writes UTF-16. The other commands read this file as UTF-8, so it is not decoded here either.
+  if (value === undefined && ((bytes[0] === 0xff && bytes[1] === 0xfe) || (bytes[0] === 0xfe && bytes[1] === 0xff))) {
+    throw new ServeTokenError(`The token file ${file} is saved as UTF-16, as > in Windows PowerShell writes it. Delete it and start omega serve with --token-file <path> --create-token-file: it then writes the file itself.`);
+  }
   if (value === undefined) throw new ServeTokenError(`The token file ${file} does not hold a token. ${HOW}`);
   return value;
 }

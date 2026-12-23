@@ -160,7 +160,7 @@ Declaration: `packages/core/src/society-runtime.ts:1924-1953`; validation: `pack
 
 <details><summary>Source</summary>
 
-Declaration: `packages/core/src/society-runtime.ts:1955-1971`; conditional resolver: `packages/core/src/society-runtime.ts:3135-3137`; defaults and validation: `packages/core/src/society-work-directory.ts:302-355`; copy-failure fallback: `packages/core/src/society-runtime.ts:5925-5950`.
+Declaration: `packages/core/src/society-runtime.ts:1955-1971`; conditional resolver: `packages/core/src/society-runtime.ts:3135-3137`; defaults and validation: `packages/core/src/society-work-directory.ts:315-368`; copy-failure fallback: `packages/core/src/society-runtime.ts:5925-5950`.
 
 </details>
 

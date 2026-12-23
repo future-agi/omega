@@ -76,7 +76,8 @@ describe("omega chat --continue with a title and a prompt", () => {
     };
     const code = await chatCommand(["--model", "fixture-capture", ...args], {
       stdout,
-      isTty: false,
+      stderr: stdout,
+      isTty: stdinIsTty,
       provider,
       workspace,
       memory: new InMemoryMemoryStore(),

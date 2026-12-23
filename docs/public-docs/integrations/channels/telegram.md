@@ -40,7 +40,7 @@ Put an agent in Telegram. Run it behind a webhook with the gateway's Telegram ad
 
 <details><summary>Source</summary>
 
-The adapter, the decoder and the poller are `packages/gateway/src/adapters/telegram.ts:21-668`: the secret-token check (`packages/gateway/src/adapters/telegram.ts:69-72`), the text-only decode (`packages/gateway/src/adapters/telegram.ts:43-58`), `reply_parameters` (`packages/gateway/src/adapters/telegram.ts:75-91`) and the 4096 limit (`packages/gateway/src/adapters/telegram.ts:24`). The adapter formats through `formatMessage` and sets `parse_mode` on text that holds markup (`packages/gateway/src/adapters/telegram.ts:128-267`).
+The adapter, the decoder and the poller are `packages/gateway/src/adapters/telegram.ts:20-615`: the secret-token check (`packages/gateway/src/adapters/telegram.ts:68-71`), the text-only decode (`packages/gateway/src/adapters/telegram.ts:42-57`), `reply_parameters` (`packages/gateway/src/adapters/telegram.ts:74-90`) and the 4096 limit (`packages/gateway/src/adapters/telegram.ts:23`). The adapter formats through `formatMessage` and sets `parse_mode` on text that holds markup (`packages/gateway/src/adapters/telegram.ts:127-266`).
 
 </details>
 
@@ -324,7 +324,7 @@ The poller is built from exported pieces, which you can use on their own:
 
 <details><summary>Source</summary>
 
-The poller is `packages/gateway/src/adapters/telegram.ts:404-544`, with `getMe` at `packages/gateway/src/adapters/telegram.ts:510-538` and one update at a time through `deliverStreaming` at `packages/gateway/src/adapters/telegram.ts:465-507`. `pollTelegramOnce` is `packages/gateway/src/adapters/telegram.ts:310-333`.
+The poller is `packages/gateway/src/adapters/telegram.ts:384-491`, with `getMe` at `packages/gateway/src/adapters/telegram.ts:460-488` and one update at a time through `deliverStreaming` at `packages/gateway/src/adapters/telegram.ts:427-457`. `pollTelegramOnce` is `packages/gateway/src/adapters/telegram.ts:306-329`.
 
 </details>
 
@@ -512,7 +512,7 @@ export async function main(botToken = process.env.TELEGRAM_BOT_TOKEN ?? "") {
 
 <details><summary>Source</summary>
 
-The adapter is `packages/gateway/src/adapters/telegram.ts:128-267`, with the "not modified" case at `packages/gateway/src/adapters/telegram.ts:207-210`. The poller's defaults are `packages/gateway/src/adapters/telegram.ts:405-410`, the retry loop is `packages/gateway/src/adapters/telegram.ts:486-507`, and the `getUpdates` URL is `packages/gateway/src/adapters/telegram.ts:311`.
+The adapter is `packages/gateway/src/adapters/telegram.ts:127-266`, with the "not modified" case at `packages/gateway/src/adapters/telegram.ts:206-209`. The poller's defaults are `packages/gateway/src/adapters/telegram.ts:385-390`, the retry loop is `packages/gateway/src/adapters/telegram.ts:433-457`, and the `getUpdates` URL is `packages/gateway/src/adapters/telegram.ts:307`.
 
 </details>
 

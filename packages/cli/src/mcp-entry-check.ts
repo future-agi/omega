@@ -4,16 +4,30 @@
  * that may be a credential. A leaf module (no imports).
  */
 
-/** Why `url` cannot be a server's address, or undefined when it can. `<placeholder>` parts are left for `omega doctor`. */
-export function mcpUrlProblem(url: string, field = "--url"): string | undefined {
+/**
+ * Why `url` cannot be a server's address, or undefined when it can. `<placeholder>` parts are left for `omega doctor`.
+ * With `shown`, which hides what may be a credential, an address that only misses its https:// is offered whole.
+ */
+export function mcpUrlProblem(
+  url: string,
+  field = "--url",
+  shown?: (url: string) => string,
+): string | undefined {
   const address = url.trim();
+  // What the client can call as typed is fine: `http:127.0.0.1:4401/mcp` too.
+  if (URL.canParse(address) && /^(?:https?|wss?):$/u.test(new URL(address).protocol)) return undefined;
   if (!/^(?:https?|wss?):\/\//iu.test(address)) {
     const scheme = /^([a-z][a-z0-9+.-]*):(?!\d)/iu.exec(address)?.[1];
-    return scheme === undefined
-      ? `${field} takes an http:// or https:// address; start it with https:// (or http:// for a local server)`
-      : `${field} takes an http:// or https:// address, or ws:// or wss:// for a WebSocket server, not ${scheme}:`;
+    if (scheme !== undefined)
+      return `${field} takes an http:// or https:// address, or ws:// or wss:// for a WebSocket server, not ${scheme}:`;
+    const typed = `${field} takes an http:// or https:// address`;
+    const start = "start it with https:// (or http:// for a local server)";
+    const looksWhole = /^[a-z0-9-]+(?:\.[a-z0-9-]+)+(?::\d+)?(?:\/|$)/iu.test(address);
+    return shown !== undefined && looksWhole
+      ? `${typed}. Did you mean ${shown(`https://${address}`)} ? If so, ${start}`
+      : `${typed}; ${start}`;
   }
-  return URL.canParse(address) || /[<>{}]/u.test(address)
+  return /[<>{}]/u.test(address)
     ? undefined
     : `${field} is not a complete address, such as https://example.com/mcp`;
 }

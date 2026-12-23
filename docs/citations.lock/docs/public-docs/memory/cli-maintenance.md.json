@@ -13,8 +13,8 @@
       "packages/memory/src/memory-operational-lesson-sweep.ts:147-207": [{ "text": "export async function sweepLegacyOperationalLessons(", "sha": "b236711365da" }],
       "packages/memory/src/memory-operational-lessons.ts:45-62": [{ "text": "/**", "sha": "c5f3fb41e930" }],
       "packages/memory/src/memory-operational-provenance.ts:27-55": [{ "text": "function distillerProvenanceValid(record: MemoryRecord): boolean {", "sha": "11b00782ca4b" }],
-      "packages/memory/src/stores/memory.ts:16200-16238": [{ "text": "* Port round 4b (ATTACK 9 after S4c): `copy`, S4c's governance-ids copy of an apply's or rollback's options, with the", "sha": "1b3c9f67ffb7" }],
-      "packages/memory/src/stores/memory.ts:16438-16443": [{ "text": "\"applyFileMemoryConsolidationBatch\", \"recordId\");", "sha": "607d5c510d34" }]
+      "packages/memory/src/stores/memory.ts:15237-15275": [{ "text": "* Port round 4b (ATTACK 9 after S4c): `copy`, S4c's governance-ids copy of an apply's or rollback's options, with the", "sha": "1b3c9f67ffb7" }],
+      "packages/memory/src/stores/memory.ts:15475-15480": [{ "text": "\"applyFileMemoryConsolidationBatch\", \"recordId\");", "sha": "607d5c510d34" }]
     }
   }
 }

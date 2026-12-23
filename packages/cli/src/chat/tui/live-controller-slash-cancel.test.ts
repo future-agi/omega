@@ -25,6 +25,7 @@ import {
 } from "@omega/core";
 import { createLiveTuiController } from "./live-controller.js";
 import type { ChatTuiController, TuiEventHandlers, TuiMessage, TuiStatus } from "./types.js";
+import { collectStream } from "./streamed-answer.test-helper.js";
 import type { SlashQuestionChannel } from "../slash-question-channel.js";
 import { useOwnOmegaHome } from "../own-omega-home.test-helper.js";
 
@@ -51,9 +52,10 @@ function collector(): { handlers: TuiEventHandlers; messages: TuiMessage[]; stat
   const messages: TuiMessage[] = [];
   const status: Partial<TuiStatus>[] = [];
   const deltas: string[] = [];
+  const stream = collectStream(deltas);
   const handlers: TuiEventHandlers = {
-    onMessage: (m) => messages.push(m),
-    onStreamDelta: (t) => deltas.push(t),
+    onMessage: (m) => { messages.push(m); stream.finished(m); },
+    onStreamDelta: stream.onStreamDelta,
     onStreamEnd: () => {},
     onTool: () => {},
     onThinking: () => {},

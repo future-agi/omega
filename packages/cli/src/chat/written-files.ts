@@ -37,7 +37,7 @@ export function writtenFilesFromToolResults(
     }
     const content = fields(result.content);
     // A failed patch, or an edit whose saved text is not the intended one, stays out: it did not end as written.
-    if (content === undefined) continue;
+    if (content === undefined || ownField(content, "unchanged") === true) continue;
     if (ownField(content, "ok") === false && ownField(content, "editApplied") !== true) continue;
     // A patch over several files names them in `committed`.
     const committed = ownField(content, "committed");

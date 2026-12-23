@@ -439,11 +439,14 @@ describe.skipIf(process.platform === "win32")("live activity in a real terminal"
           "the line counting while the provider is unreachable",
           15_000,
         );
-        // The status line is cut at the terminal's width, so only the start of the reason is matched.
+        // The status line is cut at the terminal's width, so the reason is read in the message above it.
         await session.until(
-          /✗ failed after \d+s — couldn/, // the clock may need two digits, which cuts the reason sooner
+          /✗ failed after \d+s — /,
           "the unreachable-provider failure and its reason",
           120_000,
+        );
+        expect(await session.viewport()).toContain(
+          "Message failed: couldn't reach the AI provider.",
         );
       } finally {
         await startListening();
@@ -452,7 +455,7 @@ describe.skipIf(process.platform === "win32")("live activity in a real terminal"
       // A provider that rate-limits every request: the turn fails and the status line says why.
       await session.submit("FAIL-ANSWER please");
       await session.until(
-        /✗ failed after \d+s — the AI provider/,
+        /✗ failed after \d+s — the /,
         "the rate-limit failure and its reason",
         120_000,
       );

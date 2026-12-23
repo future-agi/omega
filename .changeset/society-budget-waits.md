@@ -7,8 +7,6 @@ Fixed: a society with a budget spends about that budget and finishes what it pay
 
 Fixed: with a budget, a team that has its plan works before the next team plans, and the teams that plan at once hold at most a tenth of the money left (one is always allowed). The money ends in finished parts and not in plans. The teams and parts that did not run are named, as before.
 
-Fixed: when `--max-budget-usd` stops a turn in the full-screen chat, the screen says that the budget is used up and how to go on. It said "Message failed. Use /model to choose another model."
-
 Added: `createSocietyRunLimiter(n, { startedTeamsFirst: true })` gives a waiting turn to a team that has begun before a new team's planning; a tree whose charters set `budget.tokens` does so by itself. `createSpendQueue()`, `createOutputEstimate()`, `createSpendScale()` and `expectedInputTokens(request)` let a host hold and wait for budget room in the same way, and `isSocietyPlanningCall(request)` says whether a model call plans a society. `SocietyTokenBudget` takes an optional `start`, which asks for a call's place.
 
 Upgrade: nothing to change. With `budget.tokens` set, calls that ran side by side can now run one after the other near the end of the budget, and the first teams finish before the last ones plan. The time a call waits for its budget counts against the run's time limit (`--max-seconds`, `maxWallClockMs`), not against a member's (`perSubtaskMs`, `--member-timeout`). Code that implements `SocietyTokenBudget` itself keeps its old behavior, a check before each call and no wait, until it adds `start`.

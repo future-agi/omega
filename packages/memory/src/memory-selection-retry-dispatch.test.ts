@@ -1,4 +1,4 @@
-import { readlinkSync } from "node:fs";
+import { readFileSync, readlinkSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -33,7 +33,7 @@ describe.each(["memory", "file"] as const)("%s same-request retry authorization"
     let mutationComplete = false;
     const options = { provider: { async generate(input: MemorySelectionModelRequest) {
       seen.push(input);
-      if (file !== undefined) leaseOwners.push(readlinkSync(`${file}.selection-dispatch.lock`));
+      if (file !== undefined) leaseOwners.push(process.platform === "win32" ? readFileSync(`${file}.selection-dispatch.lock`, "utf8") : readlinkSync(`${file}.selection-dispatch.lock`));
       if (seen.length === 1) {
         if (mode === "delete" || mode === "replace") expect(await writer.delete(victim.id)).toBe(true);
         if (mode === "replace") await writer.applyConsolidationWrite({ ...victim, content: "ledger replacement" });

@@ -21,7 +21,7 @@
  */
 
 export type ShellPart =
-  | { readonly kind: "text"; readonly text: string; readonly quoted: boolean; /** Empty only as Bash 5 decodes a `$'…'`: an older Bash or another shell can read text here. */ readonly decodedEmpty?: true }
+  | { readonly kind: "text"; readonly text: string; readonly quoted: boolean }
   /** `$NAME`, `${NAME}`, `$1`, `${10}`, `$@`, `$*`, `$#`, `$?`, `$$`, `$!`, `$-`, `$0`. */
   | { readonly kind: "param"; readonly name: string; readonly quoted: boolean }
   /** `${…}` with an operator (`${X:-y}`, `${#X}`, `${X/a/b}`, `${!X}`…): `text` is what is between the braces. */
@@ -70,6 +70,9 @@ export interface ShellLexResult {
   /** The same for the words of its `$(…)` and `<(…)`. */
   readonly innerSpans: ReadonlyMap<ShellWord, readonly [start: number, end: number]>;
 }
+
+/** The part of a `''` or a `""` that the line writes in just these two characters. It is compared by identity: `$''` or an empty value never is it. */
+export const EMPTY_QUOTES: ShellPart = Object.freeze({ kind: "text", text: "", quoted: true });
 
 const MAX_NESTING = 16;
 const PLAIN_PARAM = /^(?:[A-Za-z_][A-Za-z0-9_]*|[0-9]+|[@*#?$!\-])$/;
@@ -234,6 +237,7 @@ class Lexer {
         continue;
       }
       if (WORD_BREAK.has(ch)) break;
+      if ((ch === "'" || ch === "\"") && src[this.i + 1] === ch) { flush(); this.i += 2; parts.push(EMPTY_QUOTES); continue; }
       if (ch === "\\") {
         const next = src[this.i + 1];
         if (next === "\n") { this.i += 2; continue; }
@@ -243,7 +247,7 @@ class Lexer {
         continue;
       }
       if (ch === "'") { flush(); this.i += 1; parts.push({ kind: "text", text: this.until("'", "single quote"), quoted: true }); continue; }
-      if (ch === "$" && src[this.i + 1] === "'") { flush(); this.i += 2; const decoded = this.ansiC(); parts.push({ kind: "text", text: decoded, quoted: true, ...(decoded === "" ? { decodedEmpty: true as const } : {}) }); continue; }
+      if (ch === "$" && src[this.i + 1] === "'") { flush(); this.i += 2; parts.push({ kind: "text", text: this.ansiC(), quoted: true }); continue; }
       if (ch === "\"" || (ch === "$" && src[this.i + 1] === "\"")) {
         flush();
         this.i += ch === "$" ? 2 : 1;

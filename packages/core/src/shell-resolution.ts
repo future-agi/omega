@@ -2,6 +2,7 @@
 import { accessSync, constants, statSync } from "node:fs";
 import path from "node:path";
 import { shellProgramName } from "./shell-line-wrappers.js";
+import { NO_WINDOWS_BASH, windowsBash, windowsSpawnHost } from "./windows-command-spawn.js";
 
 /** The shells Omega can run commands with. */
 export const SUPPORTED_SHELL_NAMES = ["bash", "zsh"] as const;
@@ -123,7 +124,9 @@ function checkedShell(
       source,
       trimmed,
       source === "default"
-        ? `Omega runs command lines with ${name}, and ${name} was not found. Install ${name}, or set OMEGA_SHELL to another bash or zsh, such as OMEGA_SHELL=/bin/zsh.`
+        ? process.platform === "win32"
+          ? NO_WINDOWS_BASH
+          : `Omega runs command lines with ${name}, and ${name} was not found. Install ${name}, or set OMEGA_SHELL to another bash or zsh, such as OMEGA_SHELL=/bin/zsh.`
         : `Shell ${JSON.stringify(trimmed)} from ${source} was not found or is not executable. Install ${name}, set OMEGA_SHELL to an executable bash/zsh path, or unset OMEGA_SHELL.`,
     );
   }
@@ -136,7 +139,7 @@ function checkedShell(
  * bash runs them, on every host: models write bash, and the same line can mean something else in zsh. The login
  * shell (SHELL) is therefore not read. OMEGA_SHELL is the one way to choose zsh or another bash, and fails loudly
  * when it is unsupported or missing. The bash default is checked too, so a host without bash gets an actionable
- * error instead of an opaque spawn failure.
+ * error instead of an opaque spawn failure. On Windows it is the bash the local sandbox starts, on PATH or not.
  */
 export function resolveShell(options: ShellResolutionOptions = {}): ResolvedShell {
   const env = options.env ?? process.env;
@@ -146,7 +149,11 @@ export function resolveShell(options: ShellResolutionOptions = {}): ResolvedShel
   if (override !== undefined && override.length > 0) {
     return checkedShell(override, "OMEGA_SHELL", hasExecutable);
   }
-  return checkedShell(DEFAULT_SHELL, "default", hasExecutable);
+  const hasDefault =
+    options.hasExecutable === undefined && process.platform === "win32"
+      ? () => windowsBash(windowsSpawnHost(env)) !== undefined
+      : hasExecutable;
+  return checkedShell(DEFAULT_SHELL, "default", hasDefault);
 }
 
 /**

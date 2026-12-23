@@ -62,7 +62,7 @@ then redactMemoryOperations: content in []
 
 <details><summary>Source</summary>
 
-`MemoryStoreMutationOptions.redactContent`: `packages/memory/src/stores/memory.ts:229-248`. The delete entry: `packages/memory/src/stores/memory.ts:3715-3721`. The redaction transform: `packages/memory/src/stores/memory.ts:3100-3125`. The digest: `packages/memory/src/stores/memory-store-guards.ts:120-136`. The SQLite store's delete and scrub: `packages/core/src/sqlite.ts:420-486`.
+`MemoryStoreMutationOptions.redactContent`: `packages/memory/src/stores/memory.ts:281-300`. The delete entry: `packages/memory/src/stores/memory.ts:2752-2758`. The redaction transform: `packages/memory/src/stores/memory.ts:2137-2162`. The digest: `packages/memory/src/stores/memory-store-guards.ts:120-136`. The SQLite store's delete and scrub: `packages/core/src/sqlite.ts:420-486`.
 
 </details>
 
@@ -108,7 +108,7 @@ A deployment operator clears the entries: `omega memory quarantine clear --store
 
 The clear capability is held in a table inside the store module, keyed by the file-store prototype, and is not a property of anything: a forwarding wrapper, a Proxy or a tenant view that copies or binds the store's properties gets no clear, and `Reflect.ownKeys` of the store and its prototype list no clear key. The clear checks its caller itself. It takes the file store object (one with its own `filePath`), not a Proxy or another object, and an `actorKind` of `operator` or `service`, read once; the audit entry records that checked value. It lists the damaged entries once, inside its locked step, and the audit `count` and the removals both use that one list. A path with no memory document is refused before anything else, dry run included, so the clear creates no document and no key. An entry it cannot remove gives an error with no path, entry name or count; the clear goes on with the other entries and syncs the directories before it throws. `omega memory quarantine clear` has no default store: without `--store` it stops with a usage error that names `--store`.
 
-An erase also checks each publish of the document. In every locked step of an erase in progress, the step holds a read-only, no-follow descriptor on the document it is about to replace, and after the rename it reads the old inode's link count. A name linked to the old document between the step's check and its rename keeps the old bytes, so the receipt gets `hardlinked_store_file`; a descriptor that cannot be read counts as linked. The descriptor is closed after the publish, and also when the step publishes nothing or fails. The erasing process follows its own renames over, and unlinks of, the tombstone sidecar the same way, and a name linked to the old sidecar gives `hardlinked_store_file`; see [Store-file cases an erase receipt does not report](../help/known-issues.md#store-file-cases-an-erase-receipt-does-not-report) for what the receipt does not report.
+An erase also checks each publish of the document. In every locked step of an erase in progress, the step holds a read-only, no-follow descriptor on the document it is about to replace, and after the rename it reads the old inode's link count. A name linked to the old document between the step's check and its rename keeps the old bytes, so the receipt gets `hardlinked_store_file`; a descriptor that cannot be read counts as linked. The descriptor is closed after the publish, and also when the step publishes nothing or fails. Windows does not replace an open file, so there the step reads the link count right before the rename instead, and a name linked between that look and the rename is not reported. The erasing process follows its own renames over, and unlinks of, the tombstone sidecar the same way, and a name linked to the old sidecar gives `hardlinked_store_file`; see [Store-file cases an erase receipt does not report](../help/known-issues.md#store-file-cases-an-erase-receipt-does-not-report) for what the receipt does not report.
 
 The identity pins belong to one `verifiablyDeleteMemory` call. Its receipt reads only the pins its own delete made and removes none, and every pin of the call is dropped when the call returns or throws, so the pins held at any moment are those of the calls in progress. A lookup of the same id from another call (another tenant view's erase, a plain `store.delete`, or a direct residual lookup) reads no pin of an erase in progress, so that erase's receipt still reports a document swapped during it. A plain `store.delete` outside `verifiablyDeleteMemory` makes no pin.
 
@@ -320,6 +320,6 @@ Keep personal data you may have to erase out of the event log, and delete or re-
 
 <details><summary>Source</summary>
 
-The restore entry: `packages/memory/src/stores/memory.ts:3935-3940`. The event log keeps the original line: `packages/memory/src/mgmt/export.ts:1-11`. The event log's vector cache: `packages/memory/src/event-log/vector-store.ts:1-45`.
+The restore entry: `packages/memory/src/stores/memory.ts:2972-2977`. The event log keeps the original line: `packages/memory/src/mgmt/export.ts:1-11`. The event log's vector cache: `packages/memory/src/event-log/vector-store.ts:1-45`.
 
 </details>

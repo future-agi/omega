@@ -22,9 +22,9 @@
       "packages/memory/src/ingest/pipeline.ts:312-319": [{ "text": "const value: unknown = Object.getOwnPropertyDescriptor(record, key)!.value;", "sha": "30c3a40cd8e4" }],
       "packages/memory/src/ingest/pipeline.ts:435-456": [{ "text": "if (key === \"assistantStatements\") continue;", "sha": "fe6df2caf10f" }, { "text": "if (key === \"assistantStatements\") continue;", "sha": "fe6df2caf10f" }],
       "packages/memory/src/ingest/pipeline.ts:461-498": [{ "text": "if (seen.has(key)) continue;", "sha": "f138b6025021" }],
-      "packages/memory/src/stores/memory.ts:13193-13198": [{ "text": "const ids = admissionQueryView(query), fields = [", "sha": "1f9a2ed457e7" }],
-      "packages/memory/src/stores/memory.ts:5938": [{ "text": "citation: `mem:${result.record.id}`,", "sha": "f78f26ed444e" }],
-      "packages/memory/src/stores/memory.ts:6140": [{ "text": "const citation = `mem:${result.record.id}`;", "sha": "10bd2fd29e04" }]
+      "packages/memory/src/stores/memory.ts:12230-12235": [{ "text": "const ids = admissionQueryView(query), fields = [", "sha": "1f9a2ed457e7" }],
+      "packages/memory/src/stores/memory.ts:4975": [{ "text": "citation: `mem:${result.record.id}`,", "sha": "f78f26ed444e" }],
+      "packages/memory/src/stores/memory.ts:5177": [{ "text": "const citation = `mem:${result.record.id}`;", "sha": "10bd2fd29e04" }]
     }
   }
 }

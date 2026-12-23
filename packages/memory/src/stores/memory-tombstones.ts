@@ -100,7 +100,7 @@
 import { closeSync, constants as fsConstants, existsSync, fstatSync, fsyncSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { lstat, readdir } from "node:fs/promises";
 import { types as utilTypes } from "node:util";
-import { StoreDirectoryPin, StoreFileRefusedError, removeEntryNoFollowSync, renameStoreEntrySync, storeRootPin, unlinkStoreEntrySync, unlinkStoreFileSync, watchReplacedStoreFiles, writeStoreFileSync } from "../store-file-write.js";
+import { StoreDirectoryPin, StoreFileRefusedError, hasSecondName, removeEntryNoFollowSync, renameStoreEntrySync, storeRootPin, unlinkStoreEntrySync, unlinkStoreFileSync, watchReplacedStoreFiles, writeStoreFileSync } from "../store-file-write.js";
 import { MemoryFileKeyError, isSealedMemoryFile, memoryFileKeyId, openMemoryTombstoneSidecar, sealMemoryTombstoneSidecar, sealedMemoryFileDocumentId, sealedMemoryFileKeyId } from "./memory-file-encryption.js";
 import { MemoryFileLockError, currentMemoryFileLockKey } from "../memory-file-lock.js";
 import path from "node:path";
@@ -108,7 +108,7 @@ import { holdsField, ownField } from "../internal/own-fields.js"; import { MEMOR
 import { refuseBlockedMemoryWrites } from "./memory-store-write-gate.js";
 import { heldTombstoneAuditEntryIds, MEMORY_TOMBSTONE_AUDIT_ENTRY_IDS, memoryOperationMentionedIds, tombstoneAuditMetadata } from "./memory-audit-erasure.js"; import { erasedRecordPlace, erasureCloseAudit, erasureIdentityOf, erasureOwnDeletePlace, erasureOwnEntryWritable, noteErasedRecordPlace, ERASURE_TENANT_REDACTION_GUARD, erasureCallViaTenantView, type ErasureIdentity } from "./memory-audit-erasure-copy.js";
 import { createHmac, randomBytes } from "node:crypto";
-import { isStoreTempName, onDocumentPublished, resolveStorePathSync, resolveStoreTargetSync } from "../memory-file-durability.js";
+import { isStoreTempName, onDocumentPublished, onDocumentReplacing, resolveStorePathSync, resolveStoreTargetSync } from "../memory-file-durability.js";
 import type { JsonObject, MemoryRecord, MemoryScope } from "../types.js";
 import type { MemoryOperation } from "./memory.js";
 import {
@@ -2416,6 +2416,7 @@ const heldOldDocuments = new Map<object, { readonly real: string; readonly fd: n
 /** Inside a locked step with an erase pin on `real`: hold a descriptor on the document the step is about to replace (a missing document holds none). */
 function holdOldDocument(store: object, real: string): void {
   releaseOldDocument(store);
+  if (process.platform === "win32") return; // Windows refuses a rename over an open file: the link count is read right before the rename instead, below
   let fd: number;
   try { fd = openSync(real, fsConstants.O_RDONLY | (fsConstants.O_NOFOLLOW ?? 0)); } catch { return; } // no document yet, or a link (refused by the step itself)
   heldOldDocuments.set(store, { real, fd });
@@ -2438,6 +2439,12 @@ onDocumentPublished((real) => {
     releaseOldDocument(store);
     if (linked) for (const pin of pinsOf()) if (pin.real === real) pin.hardlinked = true;
   }
+});
+
+/** On Windows, right before a document publish of this process: a second name of the old document marks every erase in progress on it. */
+onDocumentReplacing((real) => {
+  if (process.platform !== "win32" || documentPins.size === 0 || !hasSecondName(real)) return;
+  for (const pin of pinsOf()) if (pin.real === real) pin.hardlinked = true;
 });
 
 // Its import is at the file top: a test transform that does not hoist imports would run a module-scope use before it.

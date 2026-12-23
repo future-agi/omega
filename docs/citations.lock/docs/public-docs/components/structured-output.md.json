@@ -91,7 +91,7 @@
       "packages/core/src/runtime.ts:6139-6141": [{ "text": "const refitWire = await prepareRefitCall(retryMessages, refit?.trim !== undefined ? \"context_overflow\" : \"tool_result_media\");", "sha": "4a61b0644a2e" }],
       "packages/core/src/runtime.ts:6410-6420": [{ "text": "const result: ToolResult = {", "sha": "2f41d2209d97" }],
       "packages/core/src/runtime.ts:6454": [{ "text": "// A reply the provider stopped at the context window: none of its tool calls may run (a call can be cut anywhere), and the run", "sha": "2e946e95ab77" }],
-      "packages/core/src/runtime.ts:7617-7632": [{ "text": "// reading a schema error about fields it did send.", "sha": "26c8e38338ff" }, { "text": "// reading a schema error about fields it did send.", "sha": "26c8e38338ff" }],
+      "packages/core/src/runtime.ts:7617-7632": [{ "text": "// reading a schema error about fields it did send.", "sha": "a441febd8e17" }, { "text": "// reading a schema error about fields it did send.", "sha": "a441febd8e17" }],
       "packages/core/src/runtime.ts:7830-7832": [{ "text": "}, responseIdentity.tenancy);", "sha": "e26c3f14c8a4" }],
       "packages/core/src/runtime.ts:906-943": [{ "text": "value = (error as Record<string, unknown>)[field];", "sha": "fd95757a1d90" }],
       "packages/core/src/runtime.ts:9188-9194": [{ "text": "}", "sha": "36b4ad982318" }],

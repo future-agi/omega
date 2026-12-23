@@ -175,12 +175,12 @@ describe("omega chat --json event stream", () => {
     }) + "\n");
   });
 
-  it("names the session in each turn record and leaves raw provider chunks out of it", async () => {
+  it("names the session in each turn record and keeps every kind of model event 1.x wrote", async () => {
     const chatty: ModelProvider = {
       id: "fixture", supports: ["text"],
       async generate() { return { content: "hello" }; },
       async *stream(): AsyncIterable<ModelStreamEvent> {
-        for (let i = 0; i < 50; i += 1) yield { kind: "model.stream.raw", raw: { chunk: i, padding: "x".repeat(200) } };
+        for (let i = 0; i < 2; i += 1) yield { kind: "model.stream.raw", raw: { chunk: i, padding: "x".repeat(200) } };
         yield { kind: "model.stream.tool_call_delta", toolCallDelta: { index: 0, argumentsDelta: "{" } };
         yield { kind: "model.stream.delta", content: "hello" };
         yield { kind: "model.stream.completed", response: { content: "hello" } };
@@ -190,9 +190,8 @@ describe("omega chat --json event stream", () => {
     const [record] = records(stdout);
     expect(record.sessionId).toBe("fixture");
     expect(record.events.map((event: { kind: string }) => event.kind)).toEqual([
-      "model.stream.started", "model.stream.delta", "model.stream.completed"
+      "model.stream.started", "model.stream.raw", "model.stream.raw", "model.stream.tool_call_delta", "model.stream.delta", "model.stream.completed"
     ]);
-    expect(stdout).not.toContain("padding");
   });
 
   it("names the session in the first --events record, so a script can continue it", async () => {

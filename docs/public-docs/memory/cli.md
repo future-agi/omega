@@ -123,7 +123,7 @@ Every public command: omega help --all
 
 <details><summary>Source</summary>
 
-The default store paths are `packages/cli/src/memory-command.ts:148-150`, and every subcommand opens its store through `storePathFromArgs`, `packages/cli/src/memory-command.ts:2192-2198`. The list flags are parsed by `flagList`, `packages/cli/src/memory-command.ts:2939-2944`. `omega chat` opens `.omega/chat-memory.json` by default, `packages/cli/src/chat-command.ts:1251-1261`.
+The default store paths are `packages/cli/src/memory-command.ts:148-150`, and every subcommand opens its store through `storePathFromArgs`, `packages/cli/src/memory-command.ts:2168-2174`. The list flags are parsed by `flagList`, `packages/cli/src/memory-command.ts:2915-2920`. `omega chat` opens `.omega/chat-memory.json` by default, `packages/cli/src/chat-command.ts:1256-1266`.
 
 </details>
 
@@ -816,7 +816,7 @@ A block write whose content is longer than the block limit is refused too, with 
 
 <details><summary>Source</summary>
 
-A thrown error is printed on stderr with exit status 1 by `packages/cli/src/index.ts:156-161`. The scope refusals are built in `packages/cli/src/memory-scope-binding.ts:79-108` and `packages/cli/src/memory-scope-binding.ts:222-247`, and rendered as JSON under `--json` by `packages/cli/src/memory-command.ts:3022-3042`. The `rest-cycle` exit statuses are `packages/cli/src/memory-command.ts:1575-1618` and, for a plan that does not match the store, `packages/cli/src/memory-command.ts:1641-1649`. The watch mode exit statuses and cleanup are in `packages/cli/src/memory-command.ts:1491-1558`. `lessons sweep` and `purge-expired` exit 1 when a record fails, `packages/cli/src/memory-command.ts:1221` and `packages/cli/src/memory-command.ts:1243`.
+A thrown error is printed on stderr with exit status 1 by `packages/cli/src/index.ts:158-163`. The scope refusals are built in `packages/cli/src/memory-scope-binding.ts:79-108` and `packages/cli/src/memory-scope-binding.ts:222-247`, and rendered as JSON under `--json` by `packages/cli/src/memory-command.ts:2998-3018`. The `rest-cycle` exit statuses are `packages/cli/src/memory-command.ts:1551-1594` and, for a plan that does not match the store, `packages/cli/src/memory-command.ts:1617-1625`. The watch mode exit statuses and cleanup are in `packages/cli/src/memory-command.ts:1467-1534`. `lessons sweep` and `purge-expired` exit 1 when a record fails, `packages/cli/src/memory-command.ts:1197` and `packages/cli/src/memory-command.ts:1219`.
 
 </details>
 

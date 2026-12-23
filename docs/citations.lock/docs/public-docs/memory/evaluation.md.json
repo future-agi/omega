@@ -9,7 +9,7 @@
       "packages/bench/src/memory-eval-cli.ts:291-298": [{ "text": "concurrency: Number(flag(argv, \"concurrency\") ?? \"4\"),", "sha": "121a504d4d5d" }],
       "packages/bench/src/memory-eval-cli.ts:343-370": [{ "text": "// ---- judge validation: the grader is measured BEFORE it grades ------------------------------", "sha": "0f50c4fb0686" }],
       "packages/bench/src/memory-eval-cli.ts:594-629": [{ "text": "// ---- COST PREFLIGHT: say what it costs BEFORE spending it ------------------------------------", "sha": "9260ef2c5c61" }],
-      "packages/bench/src/memory-eval-embedder.ts:123-180": [{ "text": "const VERTEX_SA_ENV = [\"OMEGA_VERTEX_CREDS\", \"OMEGA_VERTEX_SA\", \"GOOGLE_APPLICATION_CREDENTIALS\"] as const;", "sha": "9f9d553efe4e" }],
+      "packages/bench/src/memory-eval-embedder.ts:124-181": [{ "text": "const VERTEX_SA_ENV = [\"OMEGA_VERTEX_CREDS\", \"OMEGA_VERTEX_SA\", \"GOOGLE_APPLICATION_CREDENTIALS\"] as const;", "sha": "bf2497ab39f4" }],
       "packages/bench/src/memory-eval-provider.ts:79-120": [{ "text": "export async function resolveMemoryEvalProvider(", "sha": "cd9686d27bcd" }],
       "packages/bench/src/memory-eval-run.ts:288-294": [{ "text": "export async function createEvalStore(options: RunOptions): Promise<{ readonly store: MemoryStore; release(): Promise<void> }> {", "sha": "d109c9b5a411" }],
       "packages/bench/src/memory-eval-run.ts:714-736": [{ "text": "// The LoCoMo token-F1 port is labelled a substitute.", "sha": "45553ceef658" }],
@@ -46,7 +46,7 @@
       "packages/memory/src/eval/types.ts:290-296": [{ "text": "* that wants a single number has to pick one benchmark and say which, which is the point.", "sha": "810d26414607" }],
       "packages/memory/src/eval/types.ts:313-332": [{ "text": "}", "sha": "cec3817c6163" }],
       "packages/memory/src/index.ts:30": [{ "text": "export * from \"./eval/index.js\";", "sha": "87e684d01dad" }],
-      "packages/memory/src/stores/memory.ts:976": [{ "text": "const previous = memoryReplyGateWindow;", "sha": "90cae2eb65ea" }]
+      "packages/memory/src/stores/memory.ts:1024": [{ "text": "const previous = memoryReplyGateWindow;", "sha": "90cae2eb65ea" }]
     }
   }
 }

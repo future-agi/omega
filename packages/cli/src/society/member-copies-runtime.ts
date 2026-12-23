@@ -203,11 +203,12 @@ export function createSocietyRunMemberCopies(input: SocietyRunToolRuntimeInput &
     const declinedWritePaths = declinedWrites.get(root) ?? [];
     declinedWrites.set(root, declinedWritePaths);
     const approveTool = chatGate(input, sessionId, root, { ...ioFor(root), getControlPromptSignal: () => signal });
-    const gate = enforceDeclinedWrites({
+    // With nobody to ask, no one declined anything: the gate's own refusal and its reason stand.
+    const gate = isTty || input.io.confirm !== undefined ? enforceDeclinedWrites({
       approveTool,
       declinedWritePaths,
       workspaceRoot: root,
-    });
+    }) : approveTool;
     return async (request, context) => {
       const decision = await gate(request, context);
       if (!decision.approved) refused += 1;

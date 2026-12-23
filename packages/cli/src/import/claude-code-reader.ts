@@ -20,7 +20,7 @@
 import path from "node:path";
 import type { ScanFs } from "./scan-fs.js";
 import { nodeScanFs } from "./scan-fs.js";
-import { normalizeMcpServerMap } from "./mcp-normalize.js";
+import { normalizeMcpServerMap, type McpReferenceContext } from "./mcp-normalize.js";
 import { countAgentDefinitionFiles, readInstructionFile, readJsonFile } from "./read-helpers.js";
 import type { AgentImportables, ImportedInstruction, ImportedMcpServer, ImportedModelPref } from "./types.js";
 
@@ -28,6 +28,15 @@ export interface ClaudeCodeReadOptions {
   /** The home directory to resolve `~/.claude` and `~/.claude.json` under. */
   readonly home: string;
   readonly fs?: ScanFs;
+  readonly env?: Readonly<Record<string, string | undefined>>;
+  /** With it, servers that belong to another project's folder stay there. */
+  readonly workspaceRoot?: string;
+}
+
+/** `~/.claude.json` names a project by its path, on Windows with forward slashes. */
+function sameFolder(a: string, b: string): boolean {
+  const plain = (folder: string): string => path.resolve(folder).replace(/\\/g, "/").replace(/\/+$/, "");
+  return process.platform === "win32" ? plain(a).toLowerCase() === plain(b).toLowerCase() : plain(a) === plain(b);
 }
 
 function asRecord(value: unknown): Record<string, unknown> | undefined {
@@ -37,23 +46,32 @@ function asRecord(value: unknown): Record<string, unknown> | undefined {
 }
 
 /** Read the user-scope + per-project `mcpServers` from `~/.claude.json`, de-duplicated by server name. */
-export function readClaudeCodeMcpServers(fs: ScanFs, home: string): ImportedMcpServer[] {
-  const doc = asRecord(readJsonFile(fs, path.join(home, ".claude.json")));
+export function readClaudeCodeMcpServers(
+  fs: ScanFs,
+  home: string,
+  context?: McpReferenceContext,
+  warnings: string[] = []
+): ImportedMcpServer[] {
+  const workspaceRoot = context?.workspaceRoot;
+  const doc = asRecord(readJsonFile(fs, path.join(home, ".claude.json"), warnings));
   if (doc === undefined) {
     return [];
   }
   const byName = new Map<string, ImportedMcpServer>();
-  for (const server of normalizeMcpServerMap(doc.mcpServers)) {
+  for (const server of normalizeMcpServerMap(doc.mcpServers, context)) {
     byName.set(server.name, server);
   }
   const projects = asRecord(doc.projects);
   if (projects !== undefined) {
-    for (const projectCfg of Object.values(projects)) {
+    for (const [folder, projectCfg] of Object.entries(projects)) {
       const rec = asRecord(projectCfg);
       if (rec === undefined) {
         continue;
       }
-      for (const server of normalizeMcpServerMap(rec.mcpServers)) {
+      if (workspaceRoot !== undefined && !sameFolder(folder, workspaceRoot)) {
+        continue;
+      }
+      for (const server of normalizeMcpServerMap(rec.mcpServers, context)) {
         // User-scope servers win over project duplicates (first-write-wins on the same name).
         if (!byName.has(server.name)) {
           byName.set(server.name, server);
@@ -71,8 +89,8 @@ export function readClaudeCodeInstructions(fs: ScanFs, home: string): ImportedIn
 }
 
 /** Read the active model from `~/.claude/settings.json` (`model`), when present. */
-export function readClaudeCodeModelPref(fs: ScanFs, home: string): ImportedModelPref | undefined {
-  const settings = asRecord(readJsonFile(fs, path.join(home, ".claude", "settings.json")));
+export function readClaudeCodeModelPref(fs: ScanFs, home: string, warnings: string[] = []): ImportedModelPref | undefined {
+  const settings = asRecord(readJsonFile(fs, path.join(home, ".claude", "settings.json"), warnings));
   const model = settings !== undefined && typeof settings.model === "string" ? settings.model.trim() : "";
   if (model.length === 0) {
     return undefined;
@@ -86,9 +104,11 @@ export function readClaudeCodeImportables(options: ClaudeCodeReadOptions): Agent
   const home = options.home;
   const configDir = path.join(home, ".claude");
   const installed = fs.isDirectory(configDir) || fs.isFile(path.join(home, ".claude.json"));
-  const mcpServers = readClaudeCodeMcpServers(fs, home);
+  const warnings: string[] = [];
+  const context = options.env === undefined ? undefined : { env: options.env, home, ...(options.workspaceRoot !== undefined ? { workspaceRoot: options.workspaceRoot } : {}) };
+  const mcpServers = readClaudeCodeMcpServers(fs, home, context, warnings);
   const instructions = readClaudeCodeInstructions(fs, home);
-  const modelPref = readClaudeCodeModelPref(fs, home);
+  const modelPref = readClaudeCodeModelPref(fs, home, warnings);
   const subagents = countAgentDefinitionFiles(fs, path.join(configDir, "agents"));
   const credentials = fs.isNonEmptyFile(path.join(configDir, ".credentials.json")) ? "present" : "none";
   return {
@@ -101,6 +121,6 @@ export function readClaudeCodeImportables(options: ClaudeCodeReadOptions): Agent
     instructions,
     ...(modelPref !== undefined ? { modelPref } : {}),
     subagents,
-    warnings: []
+    warnings
   };
 }

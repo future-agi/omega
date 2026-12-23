@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { mcpServerAuthState, mcpAuthStateTag } from "./mcp-auth-state.js";
+import { mcpAuthStateAfterConnect, mcpServerAuthState, mcpAuthStateTag } from "./mcp-auth-state.js";
 
 describe("mcpServerAuthState", () => {
   it("a server needing no credentials is ready", () => {
@@ -71,5 +71,13 @@ describe("mcpServerAuthState", () => {
     expect(mcpAuthStateTag({ state: "needs-key", requiresEnv: ["A"], missingEnv: ["A"] })).toContain("A");
     expect(mcpAuthStateTag({ state: "needs-oauth", requiresEnv: [], missingEnv: [] })).toMatch(/oauth/i);
     expect(mcpAuthStateTag({ state: "local-setup", requiresEnv: [], missingEnv: [] })).toMatch(/setup/i);
+  });
+
+  it("what the server answered wins over a config that names no key", () => {
+    const configured = mcpServerAuthState({ name: "docs", envKeys: [] }, {});
+    expect(mcpAuthStateTag(mcpAuthStateAfterConnect(configured, undefined, "omega mcp login docs"))).toBe("auth ok");
+    expect(mcpAuthStateTag(mcpAuthStateAfterConnect(configured, "timeout", "omega mcp login docs"))).toBe("auth ok");
+    expect(mcpAuthStateTag(mcpAuthStateAfterConnect(configured, "needs-oauth", "omega mcp login docs"))).toBe("needs sign-in: omega mcp login docs");
+    expect(mcpAuthStateTag(mcpAuthStateAfterConnect(configured, "needs-key", "omega mcp login docs"))).toBe("key refused");
   });
 });

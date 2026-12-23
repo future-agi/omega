@@ -356,6 +356,7 @@ export function nodeTerminalBackgroundIo(
         listener(typeof chunk === "string" ? chunk : chunk.toString("latin1"));
       };
       stdin.on("data", onData);
+      stdin.resume(); // a reader before us may have paused it; unread, the wait below would keep nothing alive and the chat would end
       return () => {
         stdin.off("data", onData);
         stdin.pause();

@@ -84,7 +84,7 @@ export async function loadOmegaMcpServers(
   const file = options.configPath ?? omegaUserConfigPath(options.env ?? process.env);
   let text: string;
   try {
-    text = await readFile(file, "utf8");
+    text = decodeConfigText(await readFile(file));
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") return [];
     throw error;
@@ -348,7 +348,7 @@ export async function loadOmegaMcpToolRateLimits(
   const file = options.configPath ?? omegaUserConfigPath(options.env ?? process.env);
   let text: string;
   try {
-    text = await readFile(file, "utf8");
+    text = decodeConfigText(await readFile(file));
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
     throw error;
@@ -361,4 +361,10 @@ export async function loadOmegaMcpToolRateLimits(
   }
   const entries = raw !== null && typeof raw === "object" ? (raw as { mcpServers?: unknown }).mcpServers : undefined;
   return Array.isArray(entries) ? omegaMcpToolRateLimits(entries) : undefined;
+}
+
+/** Windows PowerShell saves UTF-16, or UTF-8 with a byte order mark; the mark says which and is not part of the text. */
+function decodeConfigText(bytes: Uint8Array): string {
+  const encoding = bytes[0] === 0xff && bytes[1] === 0xfe ? "utf-16le" : bytes[0] === 0xfe && bytes[1] === 0xff ? "utf-16be" : "utf-8";
+  return new TextDecoder(encoding).decode(bytes);
 }

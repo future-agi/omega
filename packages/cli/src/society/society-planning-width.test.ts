@@ -588,35 +588,71 @@ describe("omega society run", () => {
     for (const home of homes.splice(0)) await rm(home, { recursive: true, force: true });
   });
   for (const route of ["fixed", "tree"] as const) {
-    it(`--route ${route}: a plan that could not be made exits 1 and says why`, async () => {
+    it(`--route ${route}: an answer made without a plan exits 0 and says why, and 1 when a member failed too`, async () => {
       const home = await mkdtemp(path.join(tmpdir(), "omega-society-plan-"));
       homes.push(home);
-      const { provider } = teamsModel({ cannotPlan: ["root"] });
-      let out = "";
-      const code = await societyCommand(
-        ["run", "--goal", "Inspect it all", "--route", route, "--json"],
-        {
-          stdout: {
-            write: (chunk: string) => {
-              out += chunk;
-              return true;
+      const run = async (memberFails: boolean) => {
+        const { provider } = teamsModel({ cannotPlan: ["root"] });
+        let out = "";
+        let err = "";
+        let members = 0;
+        const answering: ModelProvider = {
+          ...provider,
+          async generate(request) {
+            const prompt = promptOf(request);
+            const member = /Complete subtask/u.test(prompt);
+            if (member) members += 1;
+            if (memberFails && member && members === 1)
+              throw Object.assign(new Error("cannot be inspected"), { status: 400 });
+            return await provider.generate(request);
+          },
+        };
+        const code = await societyCommand(
+          ["run", "--goal", "Inspect it all", "--route", route, "--json"],
+          {
+            stdout: {
+              write: (chunk: string) => {
+                out += chunk;
+                return true;
+              },
             },
+            stderr: {
+              write: (chunk: string) => {
+                err += chunk;
+                return true;
+              },
+            },
+            env: {
+              HOME: home,
+              OMEGA_HOME: path.join(home, ".omega"),
+              OMEGA_BRAIN_DIR: path.join(home, "brain"),
+            },
+            resolveModel: async () => ({ ok: true, provider: answering }),
           },
-          stderr: { write: () => true },
-          env: {
-            HOME: home,
-            OMEGA_HOME: path.join(home, ".omega"),
-            OMEGA_BRAIN_DIR: path.join(home, "brain"),
-          },
-          resolveModel: async () => ({ ok: true, provider }),
-        },
-      );
-      const report = JSON.parse(out) as { deliverable: boolean; terminatedBy: string };
-      expect(code).toBe(1);
-      expect(report.deliverable).toBe(false);
-      expect(report.terminatedBy).toContain(
-        "no plan was made: the planning call failed: the planner is not available",
-      );
+        );
+        const report = JSON.parse(out) as {
+          deliverable: boolean;
+          terminatedBy: string;
+          result: string;
+        };
+        return { code, err, members, report };
+      };
+      const why = "no plan was made: the planning call failed: the planner is not available";
+      const done = await run(false);
+      expect(done.members).toBeGreaterThan(0);
+      expect(done.code, done.err).toBe(0);
+      expect(done.report.deliverable).toBe(false);
+      expect(done.report.terminatedBy).toContain(why);
+      expect(done.report.result).toContain("All areas are inspected.");
+      const said = done.err.split("\n").filter((line) => line.includes("the planning call failed"));
+      expect(said).toEqual([
+        `society run: the result is not complete: ${done.report.terminatedBy}`,
+      ]);
+
+      const failed = await run(true);
+      expect(failed.code, failed.err).toBe(1);
+      expect(failed.report.deliverable).toBe(false);
+      expect(failed.err).not.toContain("the result is not complete");
     }, 60_000);
   }
 });

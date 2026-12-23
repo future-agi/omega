@@ -187,7 +187,7 @@ export async function startStudioDev(args: StudioDevArgs, options: StudioDevStar
   const loadedSince = Date.now();
   const worker = await StudioWorkerHost.start({
     target, root, reload: args.reload, ...(deployment.workerEnv === undefined ? {} : { env: deployment.workerEnv }), ...(args.inspectPort === undefined ? {} : { inspectPort: args.inspectPort }),
-    ...(args.pythonDebug === undefined ? {} : { pythonDebug: args.pythonDebug }), contentLane: args.contentLane !== "off", modelRefusal: servedModelRefusal(process.env)
+    ...(args.pythonDebug === undefined ? {} : { pythonDebug: args.pythonDebug }), contentLane: args.contentLane !== "off", modelRefusal: servedModelRefusal(process.env, undefined, options.print)
   });
   let devStore: StudioDevStore | undefined;
   let runEvents: { stop(): Promise<void> } | undefined;
