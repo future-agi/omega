@@ -134,6 +134,23 @@ describe("SURF-09 omega society run (s1-society-run)", () => {
     }
   });
 
+  it("a flag the run does not read, or one without its value, is one JSON object with --json too", async () => {
+    for (const [args, message] of [
+      [["--rolse", "x", "--json"], /^unknown option --rolse\./u],
+      [["--goal", "x", "--json", "--model"], /^--model needs a value\.$/u],
+      [["--goal", "x", "--json=1", "--json"], /^--json takes no value \(got --json=1\)\.$/u]
+    ] as const) {
+      const c = cap();
+      expect(await societyCommand(["run", ...args], c.io), args.join(" ")).toBe(2);
+      const printed = JSON.parse(c.out()) as { deliverable: boolean; error: string };
+      expect(printed).toEqual({ deliverable: false, error: expect.stringMatching(message) as string });
+      expect(c.err()).toBe(`omega society run: ${printed.error}\n`);
+      const text = cap();
+      expect(await societyCommand(["run", ...args.filter((arg) => arg !== "--json")], text.io)).toBe(2);
+      expect(text.out()).toBe("");
+    }
+  });
+
   it("is a subcommand: with no model in a fresh home it exits 2 and names --model", async () => {
     const c = cap();
     expect(await societyCommand(["run", "--goal", "x"], c.io)).toBe(2);

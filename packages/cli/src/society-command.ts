@@ -555,7 +555,8 @@ export async function societyCommand(
     return await dispatchSociety(args, io, out, err);
   } catch (error) {
     if (!(error instanceof SocietyUsageError)) throw error;
-    err.write(`${maskCaughtErrorText(error, error.message)}\n`);
+    const message = maskCaughtErrorText(error, error.message); err.write(`${message}\n`);
+    if (args[0] === "run" && hasFlag(args, "--json")) out.write(`${JSON.stringify({ deliverable: false, error: message.replace(/^omega society run: /u, "") }, null, 2)}\n`); // as every other refusal of a run
     return 2;
   }
 }
