@@ -276,7 +276,7 @@ function protocolTokenAtStart(value: string): ProtocolToken | undefined {
 function isProtocolPrefix(value: string, atMessageStart: boolean): boolean {
   return (
     TOKEN_PREFIXES.some((token) => token.startsWith(value)) ||
-    (value.startsWith("<|") && /^[A-Za-z0-9_.:-]*$/.test(value.slice(2))) ||
+    (value.startsWith("<|") && /^[A-Za-z0-9_.:-]*\|?$/.test(value.slice(2))) ||
     (value.startsWith("<function=") &&
       /^[A-Za-z0-9_.:-]*$/.test(value.slice("<function=".length))) ||
     (atMessageStart && isFunctionMarkerPrefix(value))

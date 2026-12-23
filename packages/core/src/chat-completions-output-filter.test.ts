@@ -58,6 +58,17 @@ function provider(fetchImpl: typeof fetch): ChatCompletionsCompatibleProvider {
 }
 
 describe("Chat Completions protocol output filter", () => {
+  it("removes a control token at every place a chunk can end in it", () => {
+    const text = "Hello<|im_end|>";
+    for (let at = 1; at < text.length; at += 1) {
+      const filter = new ChatCompletionsOutputFilter();
+      filter.accept(text.slice(0, at));
+      filter.accept(text.slice(at));
+      filter.finish();
+      expect(filter.result().content, `split at ${at}`).toBe("Hello");
+    }
+  });
+
   it("keeps split think tags out of content and strips chat-template headers", () => {
     const filter = new ChatCompletionsOutputFilter();
     for (const chunk of [
