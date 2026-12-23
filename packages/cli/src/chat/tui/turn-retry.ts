@@ -385,13 +385,13 @@ export function turnRetryReason(error: unknown): string {
   return "transient error";
 }
 
-/** HUD status line for a retry wait: `↻ retrying 1/2 — rate limited, waiting 1.2s`. */
+/** HUD status line for a retry wait: `↻ retrying 1/2 — rate limited, waiting 1.2s`. No count while nothing was counted yet, see {@link RunTurnWithRetryOptions.isFree}. */
 export function formatTurnRetryStatus(wait: TurnRetryWait): string {
-  const progress = wait.windowRemainingMs === undefined ? `${wait.retry}/${wait.maxRetries}` : `${wait.retry}`;
+  const progress = wait.retry === 0 ? "" : wait.windowRemainingMs === undefined ? ` ${wait.retry}/${wait.maxRetries}` : ` ${wait.retry}`;
   const remaining = wait.windowRemainingMs === undefined
     ? ""
     : `, ${formatDelaySeconds(wait.windowRemainingMs)} left`;
-  return `↻ retrying ${progress} — ${wait.reason}, waiting ${formatDelaySeconds(wait.delayMs)}${remaining}`;
+  return `↻ retrying${progress} — ${wait.reason}, waiting ${formatDelaySeconds(wait.delayMs)}${remaining}`;
 }
 
 /**
