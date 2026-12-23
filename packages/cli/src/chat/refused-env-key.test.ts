@@ -195,17 +195,25 @@ describe("a key variable the person said no to", () => {
 
 describe("a chat that still runs on a refused key variable", () => {
   const start = async (env: NodeJS.ProcessEnv, args: readonly string[]) => {
-    const started = await resolveChatStartupRuntime(args, { env, workspace: env["HOME"]!, fetch: answer });
+    const started = await resolveChatStartupRuntime(args, {
+      env,
+      workspace: env["HOME"]!,
+      fetch: answer,
+    });
     if (!started.ok) throw new Error(started.message);
     return started.runtime.storedChoiceLine;
   };
-  const line = /^Using OpenAI \(gpt-4o\) with the key in OPENAI_API_KEY\. You said no to this key before/u;
+  const line =
+    /^Using OpenAI \(gpt-4o\) with the key in OPENAI_API_KEY\. You said no to this key before/u;
 
   it("says so when the folder's settings name its provider and the saved key is gone", async () => {
     const env = launch();
     refuseEnvKey(env, "OPENAI_API_KEY");
     mkdirSync(path.join(env["HOME"]!, ".omega"), { recursive: true });
-    writeFileSync(path.join(env["HOME"]!, ".omega", "chat.config.json"), JSON.stringify({ backend: "openai", model: "gpt-4o" }));
+    writeFileSync(
+      path.join(env["HOME"]!, ".omega", "chat.config.json"),
+      JSON.stringify({ backend: "openai", model: "gpt-4o" }),
+    );
     expect(await start(env, [])).toMatch(line);
     await save(env);
     expect(await start(env, [])).toBeUndefined();
@@ -230,12 +238,18 @@ describe("a tool server that names a refused key variable", () => {
     expect(await keySent(env, ["--backend", "openai"])).toBe("Bearer fake-saved");
     expect(env["OPENAI_API_KEY"]).toBeUndefined();
     const nothingSaved = () => undefined;
-    expect(resolvePlaceholderEnv({ OPENAI_API_KEY: "" }, env, nothingSaved)).toEqual({ OPENAI_API_KEY: "fake-refused" });
-    expect(resolvePlaceholderEnv({ KEY: "${OPENAI_API_KEY}" }, env, nothingSaved)).toEqual({ KEY: "fake-refused" });
+    expect(resolvePlaceholderEnv({ OPENAI_API_KEY: "" }, env, nothingSaved)).toEqual({
+      OPENAI_API_KEY: "fake-refused",
+    });
+    expect(resolvePlaceholderEnv({ KEY: "${OPENAI_API_KEY}" }, env, nothingSaved)).toEqual({
+      KEY: "fake-refused",
+    });
     const remote = { name: "docs", url: "https://mcp.example/mcp", authTokenEnv: "OPENAI_API_KEY" };
     expect(resolveMcpHttpAuthToken(remote, env, nothingSaved)).toBe("fake-refused");
     expect(describeMcpProbeAuth(remote, env)).toBe("bearer OPENAI_API_KEY (set in env)");
-    expect(mcpServerAuthState({ name: "files", envKeys: ["OPENAI_API_KEY"] }, env).state).toBe("ready");
+    expect(mcpServerAuthState({ name: "files", envKeys: ["OPENAI_API_KEY"] }, env).state).toBe(
+      "ready",
+    );
   });
 
   it("does not get one that its settings do not name, and the chat that /cd starts has them all", async () => {
@@ -244,7 +258,10 @@ describe("a tool server that names a refused key variable", () => {
     await save(env);
     await dropRefusedEnvKeys(env);
     expect(resolvePlaceholderEnv({ OTHER: "" }, env, () => undefined)).toEqual({});
-    expect(envBeforeTaking(env)).toMatchObject({ OPENAI_API_KEY: "fake-refused", HOME: env["HOME"] });
+    expect(envBeforeTaking(env)).toMatchObject({
+      OPENAI_API_KEY: "fake-refused",
+      HOME: env["HOME"],
+    });
   });
 });
 

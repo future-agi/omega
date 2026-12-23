@@ -166,7 +166,9 @@ export async function applyDoctorOnlineMcpChecks(
     entries,
     {
       signIn: failed("needs-oauth"),
-      refused: failed("needs-key").filter((name) => !unset.missingKeys.some((key) => key.name === name)),
+      refused: failed("needs-key").filter(
+        (name) => !unset.missingKeys.some((key) => key.name === name),
+      ),
       ...unset,
     },
     `${reached} of ${servers.length} remote answered${down.length > 0 ? `, no answer: ${down.join(", ")} (omega mcp test ${down[0]})` : ""}`,
