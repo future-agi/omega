@@ -169,6 +169,7 @@ interface BinaryPart extends ContentPartBase {
 interface CollectArtifactsOptions {
     readonly label?: string;
     readonly maxFiles?: number;
+    readonly onWorkspaceTree?: (tree: SandboxWorkspaceTree) => void;
     readonly rejectSymlinks?: boolean;
 }
 
@@ -1170,11 +1171,17 @@ interface SandboxWorkspace {
 // @public
 interface SandboxWorkspaceSpec {
     readonly baseDir?: string;
+    readonly directoryModes?: Readonly<Record<string, number>>;
     readonly fileModes?: Readonly<Record<string, number>>;
     readonly files?: Readonly<Record<string, string | Uint8Array>>;
     readonly label?: string;
     readonly ownershipScope?: string;
     readonly prefix?: string;
+}
+
+// @public
+interface SandboxWorkspaceTree {
+    readonly directoryModes: Readonly<Record<string, number>>;
 }
 
 // @public

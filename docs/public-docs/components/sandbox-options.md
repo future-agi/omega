@@ -1918,6 +1918,7 @@ The argument of `provider.createWorkspace(spec)`, which makes a fresh workspace 
 | `baseDir` | `string` | No | — | The directory the workspace is created under. When absent, the provider's `baseDir`. |
 | `files` | `Readonly<Record<string, string \| Uint8Array>>` | No | — | Files written into the new workspace, as relative path to contents. |
 | `fileModes` | `Readonly<Record<string, number>>` | No | — | Optional POSIX permissions (0000-0777) for seeded files; apply after writing, independent of umask. |
+| `directoryModes` | `Readonly<Record<string, number>>` | No | — | Optional folders to make, an empty one too, as relative path to POSIX permissions (0000-0777), set after everything is written. |
 | `ownershipScope` | `string` | No | — | Durable ownership namespace used only by providers that support restart adoption. |
 
 <!-- /fields -->
@@ -1926,7 +1927,8 @@ The argument of `provider.createWorkspace(spec)`, which makes a fresh workspace 
 - **`prefix`** starts the directory's name, and a random suffix follows. The local provider uses `omega-sbx-` when absent, replaces characters other than letters, digits, `.`, `_` and `-` with `-`, and adds a trailing `-`.
 - **`label`** is copied onto the returned handle as `workspace.label`. The provider does nothing else with it.
 - **`files`** are written into the workspace before the handle is returned, as text or bytes by relative path. A path that leaves the workspace fails with `Sandbox path escapes workspace root`, and the half-made workspace is removed.
-- **`fileModes`** maps seeded file paths to integer POSIX permissions from `0o000` to `0o777`. The local provider applies each mode with `chmod` after writing, independently of umask. Omit a path or the whole map to keep normal file-creation permissions; entries without a matching `files` key are ignored. Set a mode when restoring executable files or exact snapshot permissions. Invalid modes reject creation with `SandboxError` code `invalid_workspace`; write or permission failures also reject, and the provider attempts workspace cleanup. This describes the local provider; confirm support before relying on modes with another provider.
+- **`fileModes`** maps seeded file paths to integer POSIX permissions from `0o000` to `0o777`. The local and the container provider apply each mode with `chmod` after writing, independently of umask. Omit a path or the whole map to keep normal file-creation permissions; entries without a matching `files` key are ignored. Set a mode when restoring executable files or exact snapshot permissions. Invalid modes reject creation with the code `invalid_workspace` before anything is written; write or permission failures also reject, and the provider attempts workspace cleanup. Confirm support before relying on modes with another provider.
+- **`directoryModes`** makes folders, empty ones too, and gives each its POSIX permissions from `0o000` to `0o777`. The local and the container provider set them last, after every file is written, so a folder can be read-only. A folder that is not named gets normal permissions. A name that is also a file, or lies below one, rejects creation with `invalid_workspace`. On Windows the folders are made and the permissions are ignored.
 - **`ownershipScope`** names who owns the workspace, such as a tenant or a session. The local provider writes it, with a random recovery token, to an ownership record in `.omega-sandbox-ownership/` under the base, and records `"local"` when it is absent. A provider started after a restart adopts a saved handle only when the adopter names the same base and scope; otherwise `adoptWorkspace` throws a `SandboxError` with the code `workspace_recovery_refused`.
 - **Set `ownershipScope`** whenever workspaces of different owners share a base, so a handle saved for one owner cannot be adopted under another's name. It must be 1 to 256 characters, with no surrounding spaces or control characters.
 
@@ -2664,11 +2666,13 @@ Two more calls take options on either provider. `provider.collectArtifacts(works
 | --- | --- | --- | --- | --- |
 | `maxFiles` | `number` | No | — | Max number of files to collect (bounds a wildcard walk). Default 1000. |
 | `rejectSymlinks` | `boolean` | No | — | Ask the local wildcard collector to reject symbolic links instead of omitting them. Used for file-only snapshots; default false preserves ordinary artifact harvesting. |
+| `onWorkspaceTree` | `(tree: SandboxWorkspaceTree) => void` | No | — | Asks a wildcard collection for what the files alone do not say. A provider that can tell calls it once, with the whole workspace, before `collectArtifacts` resolves; the local and the container provider do. |
 | `label` | `string` | No | — | A label stamped on every collected artifact as `metadata.sourceLabel`, so the artifacts of one command can be found later. `runGovernedCommand` passes its `label`. Providers that ignore it still work; the built-in local, container and machine providers record it. |
 
 <!-- /fields -->
 
 - **`rejectSymlinks`** defaults to `false`: the local wildcard collector omits symbolic links. Set it to `true` for a file-only snapshot that should fail rather than silently omit links. Encountering a link during the bounded wildcard walk throws `SandboxError` code `invalid_workspace`, even if that link would not match the pattern. This is not a complete-tree audit: `maxFiles` bounds the walk, and literal-path collection does not use this switch. The container collector does not forward it.
+- **`onWorkspaceTree`** is called once, with the whole workspace and not only with what the patterns match, before the call resolves: `directoryModes` holds every folder with its POSIX permissions, in the form `createWorkspace` takes them. The local and the container provider call it, except for an attached project. The metadata of each file they collect holds its permissions as `mode`.
 
 <details><summary>Source</summary>
 

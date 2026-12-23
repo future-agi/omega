@@ -17658,6 +17658,7 @@ export function collapseTerminalProgressAndRepeats(text: string, options?: Salie
 export interface CollectArtifactsOptions {
     readonly label?: string;
     readonly maxFiles?: number;
+    readonly onWorkspaceTree?: (tree: SandboxWorkspaceTree) => void;
     readonly rejectSymlinks?: boolean;
 }
 
@@ -18029,6 +18030,8 @@ export interface CommitSnapshotManifestInput {
     readonly artifacts: ArtifactFS;
     // (undocumented)
     readonly createdAt: string;
+    // (undocumented)
+    readonly directories?: readonly SnapshotDirectory[];
     // (undocumented)
     readonly entries: readonly SnapshotEntry[];
     // (undocumented)
@@ -82639,6 +82642,9 @@ export interface RestoreSnapshotIdentity {
 }
 
 // @public
+export function restoreSnapshotWorkspace(artifacts: ArtifactFS, snapshotRef: ArtifactRef, expected?: RestoreSnapshotIdentity): Promise<SnapshotWorkspaceContents>;
+
+// @public
 export function resumeNamedTeam(approvalId: string, decision: ToolApprovalDecision): Promise<NamedTeamRunResult>;
 
 // @public (undocumented)
@@ -87039,11 +87045,17 @@ export interface SandboxWorkspacePauser {
 // @public
 export interface SandboxWorkspaceSpec {
     readonly baseDir?: string;
+    readonly directoryModes?: Readonly<Record<string, number>>;
     readonly fileModes?: Readonly<Record<string, number>>;
     readonly files?: Readonly<Record<string, string | Uint8Array>>;
     readonly label?: string;
     readonly ownershipScope?: string;
     readonly prefix?: string;
+}
+
+// @public
+export interface SandboxWorkspaceTree {
+    readonly directoryModes: Readonly<Record<string, number>>;
 }
 
 // @public
@@ -90681,6 +90693,13 @@ export interface SmartsheetToolsOptions {
 export const SNAPSHOT_MAX_FILES = 100000;
 
 // @public
+export interface SnapshotDirectory {
+    readonly mode: number;
+    // (undocumented)
+    readonly path: string;
+}
+
+// @public
 export interface SnapshotEntry {
     readonly mode?: number;
     // (undocumented)
@@ -90693,6 +90712,7 @@ export interface SnapshotEntry {
 export interface SnapshotManifest {
     // (undocumented)
     readonly createdAt: string;
+    readonly directories?: readonly SnapshotDirectory[];
     // (undocumented)
     readonly entries: readonly SnapshotEntry[];
     // (undocumented)
@@ -90712,6 +90732,12 @@ export function snapshotProtectedPaths(run: ShellCommandPort, paths: readonly st
 
 // @public
 export function snapshotSocietyWorkDirectory(root: string, options: ResolvedSocietyMemberWorkDirectoryOptions): Promise<SocietyWorkDirectorySnapshot>;
+
+// @public
+export interface SnapshotWorkspaceContents extends Pick<SandboxWorkspaceSpec, "fileModes" | "directoryModes"> {
+    // (undocumented)
+    readonly files: Record<string, Uint8Array>;
+}
 
 // @public
 export function snapshotWorkspaceFingerprints(workspaceRoot: string, options?: {

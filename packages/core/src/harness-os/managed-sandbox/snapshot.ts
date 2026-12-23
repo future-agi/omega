@@ -21,6 +21,10 @@
  * registry only references hashes. This is format portability; this implementation
  * does not provide distributed artifact replication or remote-provider evidence.
  *
+ * The folders of the workspace, empty ones too, are listed in the manifest itself with their rights, so they are
+ * covered by the same address. A manifest without them (saved by an older Omega, or by a provider that does not
+ * tell) restores the files alone.
+ *
  * NOTE (provider coupling): capture reads each file's workspace-relative path from
  * the collected ref's `metadata.relativePath` (falling back to `label`), which is
  * the harvest convention every {@link SandboxProvider} in this OS follows. The
@@ -31,7 +35,8 @@ import { ManagedSandboxError, OMEGA_MANAGED_SANDBOX_SNAPSHOT_PROTOCOL } from "./
 import type { ArtifactFS } from "../../harness-os-artifact-fs.js";
 import { OMEGA_ARTIFACT_REF_PROTOCOL, type ArtifactRef } from "../../harness-os-contracts.js";
 import type { JsonObject } from "../../types.js";
-import type { SandboxProvider, SandboxWorkspace } from "../../harness-os-sandbox.js";
+import type { SandboxProvider, SandboxWorkspace, SandboxWorkspaceSpec, SandboxWorkspaceTree } from "../../harness-os-sandbox.js";
+import { conflictingPath } from "../sandbox/workspace-tree.js";
 import {
   DEFAULT_MANAGED_SANDBOX_TENANT_ID,
   isManagedSandboxIdentifier,
@@ -42,12 +47,11 @@ import { isIsoTimestamp } from "./state-validation.js";
 /**
  * Glob set that harvests EVERY file in a workspace. `*` -> `^[^/]*$` matches
  * top-level files; `**\/*` -> `^.*\/[^/]*$` matches nested files; their union is
- * the whole tree. (Empty directories carry no bytes and are intentionally not
- * captured - a snapshot preserves file CONTENT, not empty scaffolding.)
+ * the whole tree. The folders come through `onWorkspaceTree`.
  */
 const SNAPSHOT_GLOBS = ["*", "**/*"] as const;
 
-/** Generous per-snapshot file-count bound for the provider's collection walk (and the workspace I/O default). */
+/** Generous per-snapshot bound on the files, and as high a one on the folders, for the provider's collection walk (and the workspace I/O default). */
 export const SNAPSHOT_MAX_FILES = 100_000;
 
 /** One file in a snapshot manifest: its workspace-relative path and its content-addressed ref. */
@@ -56,6 +60,13 @@ export interface SnapshotEntry {
   readonly ref: ArtifactRef;
   /** Optional POSIX permission bits (0000-0777); absent in legacy snapshots. */
   readonly mode?: number;
+}
+
+/** One folder in a snapshot manifest. */
+export interface SnapshotDirectory {
+  readonly path: string;
+  /** POSIX permission bits (0000-0777). */
+  readonly mode: number;
 }
 
 /** The manifest that IS the snapshot bundle: a self-describing, path-keyed set of file refs. */
@@ -67,6 +78,8 @@ export interface SnapshotManifest {
   readonly sourceWorkspaceId: string;
   readonly createdAt: string;
   readonly entries: readonly SnapshotEntry[];
+  /** Every folder of the workspace, sorted by path. Absent when it has none, and in older snapshots. */
+  readonly directories?: readonly SnapshotDirectory[];
 }
 
 /** Dependencies for {@link captureSnapshot}. */
@@ -89,11 +102,13 @@ export interface CaptureSnapshotInput {
 export async function captureSnapshot(input: CaptureSnapshotInput): Promise<ArtifactRef> {
   const { provider, artifacts, workspace, sandboxId, createdAt } = input;
   const tenantId = managedSandboxTenantId(declaredManagedSandboxTenantId(input, "The snapshot capture input")); // rule R
+  let tree: SandboxWorkspaceTree | undefined;
   const collected: unknown = await provider.collectArtifacts(workspace, SNAPSHOT_GLOBS, artifacts, {
     // Ask for one extra file so a capped provider walk cannot look complete.
     maxFiles: SNAPSHOT_MAX_FILES + 1,
     // The file-only manifest cannot restore symlinks. Refuse before lifecycle cleanup.
-    rejectSymlinks: true
+    rejectSymlinks: true,
+    onWorkspaceTree: (found) => { tree = found; }
   });
   if (!Array.isArray(collected)) {
     throw new ManagedSandboxError("provider_invalid", `Provider '${provider.kind}' returned a malformed snapshot collection.`);
@@ -125,7 +140,17 @@ export async function captureSnapshot(input: CaptureSnapshotInput): Promise<Arti
     seenPaths.add(entryPath);
     entries.push({ path: entryPath, ref, ...(mode !== undefined ? { mode } : {}) });
   }
-  return commitSnapshotManifest({ artifacts, tenantId, sandboxId, sourceWorkspaceId: workspace.id, createdAt, entries });
+  const directories = capturedDirectories(tree, sandboxId);
+  return commitSnapshotManifest({ artifacts, tenantId, sandboxId, sourceWorkspaceId: workspace.id, createdAt, entries, directories });
+}
+
+/** The folders the provider told of. One whose name a snapshot cannot hold is left out, as is a link. */
+function capturedDirectories(tree: SandboxWorkspaceTree | undefined, sandboxId: string): SnapshotDirectory[] {
+  const modes = Object.entries((tree === undefined ? undefined : ownField(tree, "directoryModes")) ?? {});
+  if (modes.length > SNAPSHOT_MAX_FILES) {
+    throw new ManagedSandboxError("snapshot_too_large", `Snapshot of '${sandboxId}' has more than ${SNAPSHOT_MAX_FILES} folders.`);
+  }
+  return modes.filter(([folder]) => isSafeSnapshotPath(folder)).map(([folder, mode]) => ({ path: folder, mode: snapshotMode(mode)! }));
 }
 
 /** Input to {@link commitSnapshotManifest}: the already-stored, already-verified file entries. */
@@ -136,6 +161,7 @@ export interface CommitSnapshotManifestInput {
   readonly sourceWorkspaceId: string;
   readonly createdAt: string;
   readonly entries: readonly SnapshotEntry[];
+  readonly directories?: readonly SnapshotDirectory[];
 }
 
 /**
@@ -148,14 +174,16 @@ export async function commitSnapshotManifest(input: CommitSnapshotManifestInput)
   const tenantId = managedSandboxTenantId(declaredManagedSandboxTenantId(input, "The snapshot manifest input")); // rule R
   // Sort by path so the manifest bytes are order-independent: two snapshots of the
   // same file set produce the same manifest, maximizing bundle-level dedup.
-  const entries = [...input.entries].sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+  const entries = [...input.entries].sort(byPath);
+  const directories = [...(ownField(input, "directories") ?? [])].sort(byPath);
   const manifest: SnapshotManifest = {
     protocol: OMEGA_MANAGED_SANDBOX_SNAPSHOT_PROTOCOL,
     tenantId,
     sandboxId,
     sourceWorkspaceId,
     createdAt,
-    entries
+    entries,
+    ...(directories.length > 0 ? { directories } : {})
   };
   const serialized = JSON.stringify(manifest);
   const snapshotRef = await artifacts.put(serialized, {
@@ -181,6 +209,10 @@ export async function commitSnapshotManifest(input: CommitSnapshotManifestInput)
   return snapshotRef;
 }
 
+function byPath(a: { readonly path: string }, b: { readonly path: string }): number {
+  return a.path < b.path ? -1 : a.path > b.path ? 1 : 0;
+}
+
 export interface RestoreSnapshotIdentity {
   readonly tenantId: string;
   readonly sandboxId: string;
@@ -202,6 +234,28 @@ export async function restoreSnapshotFiles(
   expected?: RestoreSnapshotIdentity,
   fileModes?: Record<string, number>
 ): Promise<Record<string, Uint8Array>> {
+  const contents = await restoreSnapshotWorkspace(artifacts, snapshotRef, expected);
+  if (fileModes !== undefined) {
+    for (const [filePath, mode] of Object.entries(contents.fileModes ?? {})) setOwn(fileModes, filePath, mode);
+  }
+  return contents.files;
+}
+
+/** What a snapshot holds, as the fields of the workspace spec that make it again. */
+export interface SnapshotWorkspaceContents extends Pick<SandboxWorkspaceSpec, "fileModes" | "directoryModes"> {
+  readonly files: Record<string, Uint8Array>;
+}
+
+/**
+ * Read a whole snapshot bundle as {@link restoreSnapshotFiles} does, with everything else it holds. Spread the result
+ * into the `spec` of `allocate` or `createWorkspace` to make the same workspace again, for example for a copy of a
+ * sandbox: a field that a later version adds then comes along.
+ */
+export async function restoreSnapshotWorkspace(
+  artifacts: ArtifactFS,
+  snapshotRef: ArtifactRef,
+  expected?: RestoreSnapshotIdentity
+): Promise<SnapshotWorkspaceContents> {
   const manifest = await readManifest(artifacts, snapshotRef);
   if (expected !== undefined) {
     const expectedTenantId = managedSandboxTenantId(declaredManagedSandboxTenantId(expected, "The snapshot restore identity")); // rule R
@@ -233,10 +287,34 @@ export async function restoreSnapshotFiles(
       );
     }
   }
-  if (fileModes !== undefined) {
-    for (const [filePath, mode] of Object.entries(modes)) setOwn(fileModes, filePath, mode);
+  const directoryModes = manifestDirectories(manifest, seenPaths, snapshotRef.id);
+  return {
+    files,
+    ...(Object.keys(modes).length > 0 ? { fileModes: modes } : {}),
+    ...(Object.keys(directoryModes).length > 0 ? { directoryModes } : {})
+  };
+}
+
+/** The folders of a manifest, refused unless each has a safe path of its own that no file is in the way of. */
+function manifestDirectories(manifest: SnapshotManifest, files: ReadonlySet<string>, snapshotId: string): Record<string, number> {
+  const modes = Object.create(null) as Record<string, number>;
+  const directories: unknown = ownField(manifest, "directories") ?? [];
+  if (!Array.isArray(directories) || directories.length > SNAPSHOT_MAX_FILES) {
+    throw new ManagedSandboxError("snapshot_corrupt", `Snapshot manifest ${snapshotId} has an unexpected shape.`);
   }
-  return files;
+  for (const directory of directories as readonly unknown[]) {
+    const folder = directory === null ? undefined : ownField(directory, "path");
+    const mode = directory === null ? undefined : snapshotMode(ownField(directory, "mode"));
+    if (!isSafeSnapshotPath(folder) || mode === undefined || Object.hasOwn(modes, folder)) {
+      throw new ManagedSandboxError("snapshot_corrupt", `Snapshot manifest has a malformed folder for ${snapshotId}.`);
+    }
+    modes[folder] = mode;
+  }
+  const conflict = conflictingPath(files, Object.keys(modes), "/");
+  if (conflict !== undefined) {
+    throw new ManagedSandboxError("snapshot_corrupt", `Snapshot manifest ${snapshotId} has '${conflict}' as a file and as a folder.`);
+  }
+  return modes;
 }
 
 /** Fetch + parse the manifest artifact, mapping any integrity/shape failure to `snapshot_corrupt`. */

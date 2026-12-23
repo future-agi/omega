@@ -25,6 +25,8 @@ export interface SandboxWorkspaceSpec {
   readonly files?: Readonly<Record<string, string | Uint8Array>>;
   /** Optional POSIX permissions (0000-0777) for seeded files; apply after writing, independent of umask. */
   readonly fileModes?: Readonly<Record<string, number>>;
+  /** Optional folders to make, an empty one too, as relative path to POSIX permissions (0000-0777), set after everything is written. */
+  readonly directoryModes?: Readonly<Record<string, number>>;
   /** Durable ownership namespace used only by providers that support restart adoption. */
   readonly ownershipScope?: string;
 }
@@ -318,6 +320,12 @@ export interface SandboxExecResult {
   readonly ociLifecycle?: SandboxOciExecLifecycleEvidence;
 }
 
+/** What a workspace holds besides the bytes of its files, as a snapshot keeps it. */
+export interface SandboxWorkspaceTree {
+  /** Every folder below the root, as relative path to POSIX permissions (0000-0777). */
+  readonly directoryModes: Readonly<Record<string, number>>;
+}
+
 /** Options for {@link SandboxProvider.collectArtifacts}. */
 export interface CollectArtifactsOptions {
   /** Max number of files to collect (bounds a wildcard walk). Default 1000. */
@@ -327,6 +335,11 @@ export interface CollectArtifactsOptions {
    * Used for file-only snapshots; default false preserves ordinary artifact harvesting.
    */
   readonly rejectSymlinks?: boolean;
+  /**
+   * Asks a wildcard collection for what the files alone do not say. A provider that can tell calls it once, with the
+   * whole workspace, before `collectArtifacts` resolves; the local and the container provider do.
+   */
+  readonly onWorkspaceTree?: (tree: SandboxWorkspaceTree) => void;
   /**
    * A label stamped on every collected artifact as `metadata.sourceLabel`, so the artifacts of one
    * command can be found later. `runGovernedCommand` passes its `label`. Providers that ignore it

@@ -772,7 +772,7 @@ export async function main() {
 
 - `id`, required. An id in use, or destroyed, throws `duplicate_id`.
 - `label`, which label-scoped secret grants match.
-- `spec` for the new workspace: `files`, `prefix`, `baseDir`, `label` and `ownershipScope`.
+- `spec` for the new workspace: the fields of [SandboxWorkspaceSpec](sandbox-options.md#sandboxworkspacespec), such as `files`, `fileModes`, `directoryModes` and `prefix`.
 
 `exec(id, input)` takes the sandbox command fields in [SandboxExecInput](sandbox-options.md) plus `secretKeys`, the names of the secrets this command needs.
 
@@ -829,6 +829,8 @@ export async function main() {
 
 - **`tenantId`** is the isolation line between tenants that share a directory or a state store: a runtime for `globex` does not see `acme`'s sandbox.
 - **`rootDir` or `stateStore`** configures where registry and meter records are written. A sandbox is carried across a restart by hibernation: its files are in the artifact store, and `resume` rebuilds a fresh workspace from them.
+- **What a snapshot keeps.** With the local and the container provider: every file with its permissions, and every folder, an empty one too, with its permissions. Only the ordinary read, write and run permissions are kept, never the set-user, set-group or sticky bit. With `workspaceIo`, files and their permissions. A snapshot saved by an older Omega restores what it holds.
+- **A copy from a snapshot.** `restoreSnapshotWorkspace(artifacts, snapshotRef, { tenantId, sandboxId })` checks a whole snapshot and returns all it holds as fields of a workspace spec: `allocate({ id: "copy", spec: { ...contents } })` makes the same workspace again under another name. `restoreSnapshotFiles` returns the files alone, and their permissions when you pass it an object for them.
 - **`secretBroker`** is required for any `secretKeys`. [SecretBrokerOptions](#secretbrokeroptions) covers the grants.
 - **The meter.** Without a `stateStore`, the sandbox keeps its meter with `createManagedSandboxMeterStore({ rootDir, tenantId })`. It appends one line per charge to `meter.jsonl` under `rootDir`, or keeps it in memory without one, and adds the lines back up on the next start. A malformed line other than a torn last one stops it from opening with `corrupt_state`. `report(id)` returns `execCount`, `wallMs`, `outputBytes`, `serviceWallMs` and `serviceCount`.
 - **Host readings.** Once a reading has been charged with `meterResources(id, { cpuSeconds, memoryGiBSeconds, eventId })`, `report(id)` also returns `cpuSeconds`, `memoryGiBSeconds`, `resourceSampleCount` and `resourceUpdatedAt`. Whoever owns the container takes the reading from the host (the cgroup's `cpu.stat` and memory). An `eventId` is scoped to its sandbox: a repeated one is charged once, even across a restart, and other sandboxes may reuse it. A reading that would overflow the meter throws `invalid_options`. A reading is not activity, so it does not keep a sandbox from going idle in any case.

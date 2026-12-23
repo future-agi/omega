@@ -173,7 +173,8 @@ export async function createWorkspaceWithFiles(input: CreateWorkspaceWithFilesIn
   if (io === undefined || files === undefined || Object.keys(files).length === 0) {
     return createValidatedWorkspace(provider, spec);
   }
-  const { files: _files, fileModes, ...emptySpec } = spec;
+  // The I/O interface carries files and their rights only.
+  const { files: _files, fileModes, directoryModes: _directoryModes, ...emptySpec } = spec;
   for (const filePath of Object.keys(files)) {
     if (!isSafeSnapshotPath(filePath)) {
       throw new ManagedSandboxError("invalid_options", `Refusing to write an unsafe workspace path '${filePath}'.`);

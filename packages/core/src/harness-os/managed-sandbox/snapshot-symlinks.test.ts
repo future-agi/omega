@@ -3,20 +3,31 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createArtifactFs } from "../../harness-os-artifact-fs.js";
+import { createContainerSandboxProvider } from "../../harness-os-sandbox-docker.js";
 import { createLocalSandboxProvider } from "../../harness-os-sandbox.js";
+import { cleanFixture, fixture as containerFixture, type PreparationFixture } from "../sandbox-docker/removal-preparation.fixture.js";
 import { createManagedSandbox } from "./index.js";
 
 const roots: string[] = [];
+const runtimes: PreparationFixture[] = [];
 afterEach(async () => {
   vi.restoreAllMocks();
   for (const root of roots.splice(0)) await rm(root, { recursive: true, force: true });
+  for (const runtime of runtimes.splice(0)) cleanFixture(runtime);
 });
 
-async function fixture() {
+/** The container provider with a stand-in for the Docker command: a container only mounts the folder on this host. */
+function containerProviderWithoutDaemon() {
+  const runtime = containerFixture();
+  runtimes.push(runtime);
+  return createContainerSandboxProvider({ baseDir: runtime.baseDir, binaryPath: runtime.runtime });
+}
+
+async function fixture(kind: "local" | "container" = "local") {
   const root = await mkdtemp(path.join(os.tmpdir(), "omega-snapshot-symlinks-"));
   roots.push(root);
   const artifacts = createArtifactFs({ root: path.join(root, "artifacts") });
-  const provider = createLocalSandboxProvider({ baseDir: path.join(root, "workspaces") });
+  const provider = kind === "container" ? containerProviderWithoutDaemon() : createLocalSandboxProvider({ baseDir: path.join(root, "workspaces") });
   // Deliberately omit workspaceIo: exercise the default public provider capture path.
   const managed = createManagedSandbox({ provider, artifacts, rootDir: path.join(root, "managed") });
   const allocated = await managed.allocate({
@@ -97,8 +108,8 @@ describe("W4-A05-3 file-only snapshots must not silently discard symlinks", () =
     }
   });
 
-  it.skipIf(process.platform === "win32")("keeps ordinary wildcard and literal artifact harvesting unchanged", async () => {
-    const f = await fixture();
+  it.skipIf(process.platform === "win32").each(["local", "container"] as const)("keeps ordinary wildcard and literal artifact harvesting unchanged: %s", async (kind) => {
+    const f = await fixture(kind);
     try {
       await symlink("real.txt", path.join(f.workspace.rootDir, "alias.txt"));
       const refs = await f.provider.collectArtifacts(f.workspace, ["*", "**/*"], f.artifacts, {

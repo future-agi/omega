@@ -33,7 +33,6 @@ import type { FileHandle } from "node:fs/promises";
 import { createHash, randomBytes } from "node:crypto";
 import os from "node:os";
 import path from "node:path";
-import { mkdirInside, readFileInside, replaceFileInside } from "../../confined-file-io.js";
 import { createId } from "../../id.js";
 import type { ArtifactFS } from "../../harness-os-artifact-fs.js";
 import type { ArtifactRef } from "../../harness-os-contracts.js";
@@ -48,6 +47,7 @@ import {
   type SandboxWorkspaceSpec
 } from "./types.js";
 import { collectedArtifactMetadata } from "../sandbox/collect-metadata.js";
+import { readWorkspaceTreeFile, seedWorkspace, walkWorkspaceTree, type SeedWorkspaceOptions } from "../sandbox/workspace-tree.js";
 import { regExpReplace, regExpTest } from "../../own-fields.js"; import type { ContainerWorkspaceRemovalPreparation, ContainerWorkspaceRemovalTarget } from "./types.js"; import { ownCopy, ownField, ownJsonCopy } from "../../own-fields.js"; import type { ContainerWorkspaceAllocationCut } from "./types.js"; import { observeWorkspaceCapabilityResolution } from "./workspace-capability-observation.js";
 const DEFAULT_MAX_COLLECT_FILES = 1000;
 const VERIFICATION_COPY_BUFFER_BYTES = 64 * 1024;
@@ -529,15 +529,10 @@ export async function createHostWorkspace(params: {
 /** Seed caller files only after durable ownership has made every failure recoverable. */
 export async function seedHostWorkspace(
   workspace: SandboxWorkspace,
-  files: Readonly<Record<string, string | Uint8Array>>
+  files: Readonly<Record<string, string | Uint8Array>>,
+  options: Omit<SeedWorkspaceOptions, "refuse"> = {}
 ): Promise<void> {
-  for (const [relPath, content] of Object.entries(files)) {
-    const rootDir = workspace.rootDir;
-    const resolved = resolveInsideRoot(rootDir, relPath);
-    // Level by level and through the pinned parent: a link planted in the workspace is refused, never written through.
-    await mkdirInside(rootDir, path.dirname(resolved), { strict: true });
-    await replaceFileInside(rootDir, resolved, (handle) => handle.writeFile(typeof content === "string" ? Buffer.from(content, "utf8") : content));
-  }
+  await seedWorkspace(workspace.rootDir, files, { ...options, refuse: (code, message) => new ContainerSandboxError(code, message) });
 }
 
 /**
@@ -868,19 +863,21 @@ export async function collectWorkspaceArtifacts(
   const root = path.resolve(workspace.rootDir);
   const realRoot = await realpath(root).catch(() => root);
   const maxFiles = positiveOr(options.maxFiles, DEFAULT_MAX_COLLECT_FILES);
-  const matched = await resolveArtifactMatches(root, patterns, maxFiles);
+  const onWorkspaceTree = ownField(options, "onWorkspaceTree");
+  const walk = onWorkspaceTree === undefined ? undefined : await walkWorkspaceTree(realRoot, maxFiles);
+  const matched = await resolveArtifactMatches(walk === undefined ? root : realRoot, patterns, maxFiles, walk?.files);
   const refs: ArtifactRef[] = [];
   for (const filePath of matched) {
-    // Read through a descriptor proven to be under the root: a path swapped after matching is refused.
-    const bytes = await readFileInside(realRoot, filePath);
+    const { bytes, mode } = await readWorkspaceTreeFile(realRoot, filePath);
     const relative = path.relative(realRoot, filePath) || path.basename(filePath);
     const ref = await artifactFs.put(bytes, {
       kind: "file",
       label: relative,
-      metadata: collectedArtifactMetadata(workspace.id, relative, options) as JsonObject
+      metadata: { ...collectedArtifactMetadata(workspace.id, relative, options), mode } as JsonObject
     });
     refs.push(ref);
   }
+  if (walk !== undefined) onWorkspaceTree?.(walk.tree);
   return refs;
 }
 
@@ -1914,7 +1911,7 @@ function assertDestroyable(resolved: string, baseDir: string): void {
   }
 }
 
-async function resolveArtifactMatches(root: string, patterns: readonly string[], maxFiles: number): Promise<string[]> {
+async function resolveArtifactMatches(root: string, patterns: readonly string[], maxFiles: number, walked?: readonly string[]): Promise<string[]> {
   const out: string[] = [];
   const seen = new Set<string>();
   const add = (candidate: string): void => {
@@ -1923,7 +1920,7 @@ async function resolveArtifactMatches(root: string, patterns: readonly string[],
       out.push(candidate);
     }
   };
-  let tree: string[] | undefined;
+  let tree: readonly string[] | undefined = walked;
   for (const pattern of patterns) {
     if (!pattern || pattern.trim().length === 0) {
       continue;
@@ -1936,7 +1933,7 @@ async function resolveArtifactMatches(root: string, patterns: readonly string[],
       for (const filePath of tree) {
         const relative = path.relative(root, filePath).split(path.sep).join("/");
         if (regex.test(relative)) {
-          const safe = await confineToRoot(root, filePath);
+          const safe = walked !== undefined ? filePath : await confineToRoot(root, filePath);
           if (safe !== undefined) {
             add(safe);
           }

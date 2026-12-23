@@ -24,7 +24,7 @@
  *
  * exec on a hibernated/destroyed/unknown id -> typed error (never a silent
  * allocate); resume from a tampered/missing snapshot -> typed error with the
- * sandbox left hibernated and its ref retained (see `restoreSnapshotFiles`);
+ * sandbox left hibernated and its ref retained (see `restoreSnapshotWorkspace`);
  * re-allocating a live or tombstoned id -> `duplicate_id`.
  */
 import { nowIso as defaultNowIso } from "../../id.js";
@@ -55,7 +55,7 @@ import { createManagedSandboxMeterStore, managedSandboxOutputBytes, meterManaged
 import { createManagedSandboxRegistry } from "./registry.js";
 import { createManagedServiceIntentRegistry } from "./service-intent.js";
 import { createManagedServiceController } from "./service-controller.js";
-import { restoreSnapshotFiles } from "./snapshot.js";
+import { restoreSnapshotWorkspace } from "./snapshot.js";
 import { captureWorkspace, createWorkspaceWithFiles, resolveWorkspaceIoLimits, type ManagedWorkspaceIo } from "./workspace-io.js";
 import {
   managedSandboxId,
@@ -455,8 +455,7 @@ export function createManagedSandbox(deps: ManagedSandboxOptions): ManagedSandbo
       if (record.snapshotRef === undefined) {
         throw new ManagedSandboxError("no_snapshot", `Managed sandbox '${canonicalId}' has no snapshot to resume from.`);
       }
-      const fileModes = Object.create(null) as Record<string, number>;
-      const files = await restoreSnapshotFiles(artifacts, record.snapshotRef, { tenantId, sandboxId: canonicalId }, fileModes);
+      const contents = await restoreSnapshotWorkspace(artifacts, record.snapshotRef, { tenantId, sandboxId: canonicalId });
       const workspace = await createWorkspaceWithFiles({
         provider,
         io: workspaceIo,
@@ -465,8 +464,7 @@ export function createManagedSandbox(deps: ManagedSandboxOptions): ManagedSandbo
         sandboxId: canonicalId,
         purpose: "restore",
         spec: {
-          files,
-          ...(Object.keys(fileModes).length > 0 ? { fileModes } : {}),
+          ...contents,
           ...(record.label !== undefined ? { label: record.label } : {}),
           ...(approvedBaseDir !== undefined ? { baseDir: approvedBaseDir } : {}),
           ownershipScope: tenantId
