@@ -11,7 +11,7 @@ import type { McpSmartRoutingPlan } from "./mcp-tool-selection.js";
 import { offeredChatCommands } from "./command-retirement.js";
 import { mcpAuthStateAfterConnect, mcpServerAuthState, mcpAuthStateTag, type McpAuthStateResult } from "./mcp-auth-state.js";
 import { connectorByConfiguredName } from "./connectors.js";
-import { storedMcpSecretNames } from "./mcp-stored-secrets.js"; import { mcpStoreNotes } from "./mcp-token-store.js";
+import { mcpSecretNames } from "./mcp-secrets.js"; import { mcpStoreNotes } from "./mcp-token-store.js";
 import type { ChatKeymapMode } from "./operator-state.js";
 import { buildWorkflowCockpitSummary } from "./workflow-cockpit-summary.js";
 import type { ChatWorkflowTurnReceipt } from "./workflow-turn-receipt.js";
@@ -714,7 +714,7 @@ function formatMcpInventoryAction(
     // Phase MCP slice 2/3b: per-server auth-state (names + presence only — never a secret value). A secret the
     // user stored in-chat (mcp-secrets) counts as satisfied, so a stored server shows `ready`, not `needs-key`.
     const env = input.io.env ?? process.env;
-    const stored = new Set(storedMcpSecretNames(env));
+    const stored = new Set(mcpSecretNames(env));
     const authByServer = new Map<string, McpAuthStateResult>(
       inventory.servers.map((server) => {
         const catalog = inventoryRecipe(server); const failure = diagnostics.mcpDiagnostics?.find((entry) => entry.name === server.name)?.failure;

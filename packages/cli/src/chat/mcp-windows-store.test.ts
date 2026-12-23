@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { McpClient } from "@omega/core";
 import { loadChatMcpTools } from "./mcp-bridge.js";
 import { describeMcpProbeAuth, probeMcpServer } from "./mcp-probe.js";
-import { storedMcpSecret, storedMcpSecretNames } from "./mcp-stored-secrets.js";
+import { getMcpSecret, mcpSecretNames } from "./mcp-secrets.js";
 
 const platform = Object.getOwnPropertyDescriptor(process, "platform")!;
 let home: string;
@@ -29,10 +29,10 @@ const failing = (): McpClient => ({
   },
 });
 
-describe("a server that does not start on Windows, where no secret can be saved", () => {
-  it("reads the refused store as empty", () => {
-    expect(storedMcpSecret("API_KEY", env)).toBeUndefined();
-    expect(storedMcpSecretNames(env)).toEqual([]);
+describe("a server that does not start on Windows", () => {
+  it("reads a store without a file as empty", () => {
+    expect(getMcpSecret("API_KEY", env)).toBeUndefined();
+    expect(mcpSecretNames(env)).toEqual([]);
   });
 
   it("is reported by the chat bridge, and the other servers still load", async () => {

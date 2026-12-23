@@ -20,7 +20,7 @@ import {
   type McpFailureHintSurface,
   type McpFailureKind
 } from "./mcp-failure-hints.js";
-import { storedMcpSecret, storedMcpSecretNames } from "./mcp-stored-secrets.js"; import { mcpServerSaid } from "./mcp-server-words.js";
+import { getMcpSecret, mcpSecretNames } from "./mcp-secrets.js"; import { mcpServerSaid } from "./mcp-server-words.js";
 
 /** The slice of a configured server the probe needs — structurally `McpServerEntry`/`ChatMcpServerConfig`. */
 export interface McpProbeTarget {
@@ -136,7 +136,7 @@ export async function probeMcpServer(server: McpProbeTarget, io: McpProbeIo = {}
       raw,
       env,
       mcpFailureCatalogHintFor(server.name),
-      new Set(storedMcpSecretNames(env)),
+      new Set(mcpSecretNames(env)),
       io.surface ?? "interactive",
       describeMcpError(error)
     );
@@ -169,8 +169,8 @@ export function describeMcpProbeAuth(server: McpProbeTarget, env: NodeJS.Process
     if (fromEnv !== undefined && fromEnv !== "") {
       return "set in env";
     }
-    const fromStore = storedMcpSecret(key, env);
-    return fromStore !== undefined && fromStore !== "" ? "set in secret store" : "missing";
+    try { return getMcpSecret(key, env) !== undefined ? "set in secret store" : "missing"; }
+    catch (error) { return error instanceof PrivateFileWriteError ? `saved keys cannot be read: ${error.message.replace(/\.$/u, "")}` : "missing"; }
   };
   const parts: string[] = [];
   if (server.url !== undefined) {
@@ -305,3 +305,4 @@ export function mcpTestJsonReceipt(
     safety: { secretValuesPrinted: false, serverKeptRunning: false }
   };
 }
+import { PrivateFileWriteError } from "./private-file-write.js"; // last, so the documented line numbers above stay

@@ -5,7 +5,8 @@
 import type { McpClient } from "@omega/core";
 import { probeMcpServer, type McpProbeTarget } from "../chat/mcp-probe.js";
 import { resolveMcpServerBinding, type McpOAuthServerEntry } from "../chat/mcp-oauth.js";
-import { storedMcpSecret } from "../chat/mcp-stored-secrets.js";
+import { getMcpSecret } from "../chat/mcp-secrets.js";
+import { PrivateFileWriteError } from "../chat/private-file-write.js";
 import { getMcpBearerToken } from "../chat/mcp-token-store.js";
 import { mcpSignInCommand } from "../chat/mcp-failure-hints.js";
 import { ownField } from "../own-fields.js";
@@ -19,6 +20,8 @@ export interface DoctorMcpRemoteState {
   readonly refused: readonly string[];
   /** Servers whose key variable is not set. */
   readonly missingKeys: readonly { readonly name: string; readonly variable: string }[];
+  /** Why the file with the saved keys may not be used, in the words the chat shows. */
+  readonly unreadable?: string;
 }
 
 /** The enabled remote entries, as the chat would connect to them. */
@@ -36,13 +39,17 @@ function remoteEntries(
 function missingKeys(
   servers: readonly McpProbeTarget[],
   env: NodeJS.ProcessEnv,
-): DoctorMcpRemoteState["missingKeys"] {
-  return servers.flatMap((server) => {
+): Pick<DoctorMcpRemoteState, "missingKeys" | "unreadable"> {
+  const wanted = servers.flatMap((server) => {
     const variable = ownField(server, "authTokenEnv");
-    return typeof variable === "string" && !env[variable] && !storedMcpSecret(variable, env)
-      ? [{ name: server.name, variable }]
-      : [];
+    return typeof variable === "string" && !env[variable] ? [{ name: server.name, variable }] : [];
   });
+  try {
+    return { missingKeys: wanted.filter(({ variable }) => !getMcpSecret(variable, env)) };
+  } catch (error) {
+    if (!(error instanceof PrivateFileWriteError)) throw error;
+    return { missingKeys: wanted, unreadable: error.message };
+  }
 }
 
 function savedState(
@@ -57,7 +64,7 @@ function savedState(
   return {
     signIn: signedOut.map((server) => server.name),
     refused: [],
-    missingKeys: missingKeys(servers, env),
+    ...missingKeys(servers, env),
   };
 }
 
@@ -77,6 +84,7 @@ function withState(
           `key not set: ${state.missingKeys.map(({ name, variable }) => `${name} (${variable})`).join(", ")}`,
         ]
       : []),
+    ...(state.unreadable !== undefined ? [`saved keys cannot be read: ${state.unreadable}`] : []),
   ];
   return results.map((result) => {
     if (result.id !== "mcp-config" || !result.measured.startsWith(configured)) return result;
@@ -158,8 +166,8 @@ export async function applyDoctorOnlineMcpChecks(
     entries,
     {
       signIn: failed("needs-oauth"),
-      refused: failed("needs-key").filter((name) => !unset.some((key) => key.name === name)),
-      missingKeys: unset,
+      refused: failed("needs-key").filter((name) => !unset.missingKeys.some((key) => key.name === name)),
+      ...unset,
     },
     `${reached} of ${servers.length} remote answered${down.length > 0 ? `, no answer: ${down.join(", ")} (omega mcp test ${down[0]})` : ""}`,
   );

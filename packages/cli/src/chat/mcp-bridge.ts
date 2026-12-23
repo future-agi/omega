@@ -23,7 +23,7 @@ import {
   type McpFailureHintSurface,
   type McpFailureKind
 } from "./mcp-failure-hints.js";
-import { storedMcpSecret, storedMcpSecretNames } from "./mcp-stored-secrets.js";
+import { getMcpSecret, mcpSecretNames } from "./mcp-secrets.js";
 import { ownField } from "../own-fields.js";
 import {
   computeMcpSmartRoutingPlan,
@@ -485,7 +485,7 @@ async function bridgeChatMcpServer(
     const shown = describeMcpError(error);
     const detail = shown.slice(0, 120);
     options.supervisor?.observeFailure(server.name, detail);
-    storedSecretNamesCache.value ??= new Set(storedMcpSecretNames(env));
+    storedSecretNamesCache.value ??= new Set(mcpSecretNames(env));
     const hint = classifyMcpFailure(
       {
         name: server.name,
@@ -619,7 +619,7 @@ export function createChatMcpClient(server: ChatMcpServerConfig, env: NodeJS.Pro
   registerMcpEnvironmentValues(server.env ?? {});
   // Phase MCP 3b — a credential the user stored in-chat (mcp-secrets.json) fills a referenced env var that the
   // shell didn't set. Checked AFTER process.env (the shell still wins), so nothing changes for env-set users.
-  const secretLookup = (name: string): string | undefined => storedMcpSecret(name, env);
+  const secretLookup = (name: string): string | undefined => getMcpSecret(name, env);
   if (server.url) {
     if ((server.authHeader !== undefined && !isValidMcpAuthHeader(server.authHeader))
       || (server.authPrefix !== undefined && !isValidMcpAuthPrefix(server.authPrefix))) {
