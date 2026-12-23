@@ -249,10 +249,18 @@ function readsAsDeployment(command: string, depth: number, found?: LineFindings)
     return isDeploymentChange(text, depth + 1, found) || (spaced !== text && isDeploymentChange(spaced, depth + 1, found));
   };
   const assigned = new Map<string, string[]>();
-  const assign = (name: string, value: string): void => {
+  // What each variable holds as the line goes, read from left to right, and every such text put together from others (`x="$n $d"; x+=y`).
+  const latest = new Map<string, string | undefined>(), made = new Map<string, string[]>();
+  const assign = (name: string, value: string, appended?: string): void => {
     const values = assigned.get(name);
     if (values === undefined) assigned.set(name, [value]);
     else values.push(value);
+    const before = appended === undefined ? "" : latest.has(name) ? latest.get(name) : "", added = appended ?? value;
+    const text = /[$`]/.test(added) ? filledIn(added, (other) => [latest.get(other) ?? []].flat())[0] : added;
+    if (before !== undefined && text !== undefined) spendShellReading(before.length + text.length);
+    const whole = before === undefined || text === undefined || /[$`]/.test(text) ? undefined : before + text;
+    latest.set(name, whole);
+    if (whole !== undefined && whole !== value) made.set(name, [...(made.get(name) ?? []), whole]);
   };
   const fed = new Set<string>();
   for (const [, name, value] of command.matchAll(PLAIN_DEFAULT)) assign(name!, value!);
@@ -265,7 +273,8 @@ function readsAsDeployment(command: string, depth: number, found?: LineFindings)
       if (match === null) continue;
       const value = text.slice(match[0].length);
       if (script(value)) return true;
-      assign(match[1]!, match[2] !== undefined || match[3] === "+" ? "$" : value); // an element or an appended value is not the whole value
+      if (match[2] === undefined && match[3] === "+") assign(match[1]!, "$", value);
+      else assign(match[1]!, match[2] !== undefined ? "$" : value); // an element or an appended value is not the whole value
     }
     // `printf -v c FORMAT …` (or `-vc`) sets c to text the line spells, through the format's escapes and its arguments.
     const option = literals[0] === "printf" ? /^-v(.*)$/s.exec(literals[1] ?? "") : null;
@@ -325,10 +334,27 @@ function readsAsDeployment(command: string, depth: number, found?: LineFindings)
     return plain;
   };
   /** Each plain value the line shows for a variable, whatever else may set it. */
-  const shownValues = (name: string): string[] => (assigned.get(name) ?? []).flatMap((value) => {
+  const plainlyShown = (name: string): string[] => (assigned.get(name) ?? []).flatMap((value) => {
     const whole = /^\$\{([A-Za-z_][A-Za-z0-9_]*)\}$/.exec(value)?.[1];
     return whole !== undefined ? plainValues(whole) ?? [] : /[$`]/.test(value) ? [] : [value];
   });
+  /** The same with the texts put together from other variables, in the line's order and, four deep, in any (a function, a loop). */
+  const shown = new Map<string, string[]>();
+  const shownValues = (name: string, seen = 0): string[] => {
+    const key = `${seen} ${name}`;
+    let values = shown.get(key);
+    if (values === undefined) {
+      const composed = seen > 3 ? [] : (assigned.get(name) ?? []).flatMap((value) => /[$`]/.test(value) ? filledIn(value, (other) => shownValues(other, seen + 1)) : []);
+      values = [...new Set([...plainlyShown(name), ...(made.get(name) ?? []), ...composed.filter((text) => !/[$`]/.test(text))])];
+      shown.set(key, values);
+    }
+    return values;
+  };
+  /** A text as each script it may be; past the limit of {@link filledIn}, by the plain values and by the last ones. */
+  const scriptsOf = (text: string): string[] => {
+    const all = filledIn(text, shownValues);
+    return all.length > 0 ? all : [...filledIn(text, plainlyShown), ...filledIn(text, (name) => [latest.get(name) ?? []].flat())];
+  };
   // The words a command runs for each value its variables may hold, when every word it does not spell is text and
   // `${NAME}` reads of plain values; an unquoted read splits on whitespace (`FLAGS='-v -x'; pytest $FLAGS`).
   const spelled = ({ texts, literals, splits }: OmegaShellCommandWordDetails): string[][] | undefined => {
@@ -402,7 +428,7 @@ function readsAsDeployment(command: string, depth: number, found?: LineFindings)
         if (literals[i] === undefined) {
           const glob = (index: number): boolean => literals[index] === undefined && !/[$`]|<\(/.test(texts[index] ?? "$");
           if (deploys(literals[sub])) return true;
-          if (INPUT_RUNNERS.has(program) && filledIn(texts[i]!, shownValues).some((filled) => isOmegaLauncher(filled, runtime))) return true;
+          if (INPUT_RUNNERS.has(program) && scriptsOf(texts[i]!).some((filled) => isOmegaLauncher(filled, runtime))) return true;
           if (((splits[i] === true && splitsLine(texts[i]!))
             || (unknownSub && (glob(i) || glob(sub) || fromLine(texts[i]) || fromLine(texts[sub])))) && spellsDeploy()) return true;
           continue;
@@ -423,9 +449,9 @@ function readsAsDeployment(command: string, depth: number, found?: LineFindings)
     if (texts.some((text) => spellsDeploymentChange(text) || script(text))) return true;
     // A script put together from values the line shows: `n=omega; d=deploy; sh -c "$n $d"`.
     const scripts = TEXT_PROGRAMS.has(program) && texts.length > 2 ? [...texts, texts.slice(1).join(" ")] : texts; // what it prints is one text
-    if (assigned.size > 0 && scripts.some((text, index) => lexed.literals[index] === undefined && filledIn(text, shownValues).some((filled) => script(filled)))) return true;
+    if (assigned.size > 0 && scripts.some((text, index) => lexed.literals[index] === undefined && scriptsOf(text).some((filled) => script(filled)))) return true;
   }
-  if (assigned.size > 0 && inputs.some((text) => filledIn(text, shownValues).some((filled) => script(filled)))) return true;
+  if (assigned.size > 0 && inputs.some((text) => scriptsOf(text).some((filled) => script(filled)))) return true;
   if (!spellsDeploymentChange(command)) return false;
   // On a plain line every `omega deploy` in the text is one of the commands read above.
   return !(exemptSeen && !anomalies && !/[`$]|[<>]\(|<</.test(command));
@@ -1233,8 +1259,14 @@ function filledIn(text: string, shownValues: (name: string) => string[]): string
   for (const name of names) {
     const values = [...new Set(shownValues(name))];
     if (values.length === 0 || filled.length * values.length > 64) return [];
-    spendShellReading(filled.length * values.length * text.length);
-    filled = filled.flatMap((one) => values.map((value) => one.replaceAll(`\${${name}}`, () => value)));
+    const read = `\${${name}}`;
+    filled = filled.flatMap((one) => {
+      const parts = one.split(read);
+      return values.map((value) => {
+        spendShellReading(one.length + (parts.length - 1) * value.length); // before the text is made: values of values grow fast
+        return parts.join(value);
+      });
+    });
   }
   return filled;
 }
