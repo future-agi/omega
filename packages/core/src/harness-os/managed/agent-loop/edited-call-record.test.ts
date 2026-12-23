@@ -173,6 +173,27 @@ describe("managed record of a call a person changed before approving it", {
     expect(targets).toEqual([JSON.stringify(CHANGED), JSON.stringify(CHANGED)]);
   });
 
+  // The published types forbid these; a host written in JavaScript can still send them.
+  it.each([
+    ["no arguments object", null],
+    ["an array", [undefined]],
+    ["arguments the tool does not take", { command: 5 }],
+  ])(
+    "keeps the proposed target, and the task goes on, when the runtime refuses the edit: %s",
+    async (label, args) => {
+      const run = await edited(`refused-${label.replaceAll(" ", "-")}`, [
+        approvedWith(args as unknown as JsonObject),
+      ]);
+      const { provider, requests } = proposing("terminal_exec", PROPOSED);
+      expect((await run.run(provider)).kind).toBe("completed");
+      expect(run.started).toEqual([]);
+      const reply = requests.at(-1)!.messages.find((message) => message.role === "tool")!;
+      expect(String(reply.content)).toContain("edited arguments");
+      const finished = run.observed.filter((o) => o.kind === "tool.finished");
+      expect(finished.map((o) => o.target)).toEqual([JSON.stringify(PROPOSED)]);
+    },
+  );
+
   it("tells the model what ran in the result and leaves the model's own message as it was", async () => {
     const run = await edited("model", [approvedWith(CHANGED)]);
     const { provider, requests } = proposing("terminal_exec", PROPOSED);
