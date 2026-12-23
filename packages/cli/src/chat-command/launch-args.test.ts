@@ -105,6 +105,7 @@ describe("separateFlagValues", () => {
     for (const limit of ["--max-turns", "--max-retries", "--token-budget", "--cost-budget-usd", "--context-window", "--max-output-tokens", "--learning"]) {
       expect(passedOverLines([`${limit}=1`], "/here")[0], limit).toContain(" is NOT in force: ");
     }
+    expect(passedOverLines(["--learning=on"], "/here")[0]).toContain(" Write --learning on|off.");
     expect(passedOverLines(["--workspace=/other"], "/here")[0]).toContain("This chat works in /here. Write --workspace <dir>.");
     expect(passedOverLines(["--backend=x", "--model=m", "--continue=t", "--user=u"], "/here")).toEqual([]);
   });

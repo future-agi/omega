@@ -27,7 +27,7 @@ const PASSED_OVER: ReadonlyMap<string, TwoWordForm> = new Map<string, TwoWordFor
   ["--forged-tool-store", ["<file>"]],
   ["--effort", ["<level>"]],
   ["--reasoning-effort", ["<level>"]],
-  ["--learning", ["off", "limit"]],
+  ["--learning", ["on|off", "limit"]],
   ["--max-turns", ["<n>", "limit"]],
   ["--max-retries", ["<n>", "limit"]],
   ["--token-budget", ["<n>", "limit"]],
