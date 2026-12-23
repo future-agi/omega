@@ -425,6 +425,50 @@ describe("runs inside a workflow", () => {
     agentStep("last"),
   );
 
+  it("hang below it in a caller's trace, whose only top span is the workflow's", async () => {
+    const { run, spans } = await exported(outer, {
+      input: { items: ["one", "two"] },
+      traceParent: CALLER,
+    });
+    expect(run.status).toBe("succeeded");
+    for (const stored of spans) {
+      const top = expectWholeTraces(stored, CALLER.spanId)[0]!;
+      expect(top.name).toBe("invoke_workflow outer");
+      const children = stored.filter((span) => span.name === "invoke_workflow child");
+      expect(children.map((span) => span.parentSpanId)).toEqual([
+        top.spanId,
+        top.spanId,
+        top.spanId,
+      ]);
+      expect(
+        stored
+          .filter((span) => span.name === "invoke_agent writer")
+          .map((span) => span.parentSpanId)
+          .sort(),
+      ).toEqual([...children.map((span) => span.spanId), top.spanId].sort());
+    }
+  });
+
+  it("get a W3C id as their caller's span, and the span mapping still finds the workflow's span", async () => {
+    const recorded: TraceEvent[] = [];
+    await runner({
+      record: (event) => {
+        recorded.push(event);
+      },
+    }).run(outer, { input: { items: ["one"] }, traceParent: CALLER });
+    const callers = recorded
+      .filter((event) => event.kind === "run.started" || event.kind === "workflow.started")
+      .map((event) => (event.data.traceParent as JsonObject).spanId);
+    expect(callers.filter((id) => !/^[0-9a-f]{16}$/.test(String(id)))).toEqual([]);
+    const spans = toOpenTelemetryGenAISpans(recorded),
+      ids = new Set(spans.map((span) => span.spanId));
+    expect(
+      spans
+        .filter((span) => !ids.has(span.parentSpanId ?? ""))
+        .map((span) => [span.name, span.parentSpanId]),
+    ).toEqual([["invoke_workflow outer", CALLER.spanId]]);
+  });
+
   it("keep a trace of their own without a caller's trace, each with one top span", async () => {
     const { run, spans } = await exported(outer, { input: { items: ["one", "two"] } });
     expect(run.status).toBe("succeeded");

@@ -60,7 +60,7 @@ import {
   WorkflowChildRunLimitError,
   runBounded,
   usesIsolatedChildSession,
-  workflowStateBarrierFromCheckpoint,
+  stepTraceParent, workflowStateBarrierFromCheckpoint,
   type WorkflowStateBarrier,
   type WorkflowParentLink
 } from "./workflow-nested.js";
@@ -2645,7 +2645,7 @@ export class AgentWorkflowRunner {
       // A matched route's context lease cuts the shared memory blocks the step reads to the ones it lends.
       const agent = leasedRunSpec(multiAgentRunSpec(this.resolveAgent(node), this.agents.size > 1 || runsSeveralAgents(this.agents.keys(), workflow)), routeLimits);
       const stepHistory = resolveWorkflowAgentHistory(node, this.runtime.providers.has(agent.model) ? this.runtime.providers.get(agent.model) : undefined);
-      const baseRunInput = toRunInput(nodeInput, input, compiledAgentFlows.has(workflow));
+      const baseRunInput = toRunInput(nodeInput, input, compiledAgentFlows.has(workflow), workflowRunId);
       const runInput = stepHistory === undefined ? baseRunInput : { ...baseRunInput, history: stepHistory };
       // An explicit `tools: []` means "no tools" here too, as it does on the app.run paths. Without the
       // strict allowlist the runtime would offer every registered tool to the step, including ones with
@@ -3804,14 +3804,14 @@ function callerWorkflowInput(input: AgentWorkflowRunInput): AgentWorkflowRunInpu
   return normalized;
 }
 
-function toRunInput(value: JsonValue | ContentPart[], input: AgentWorkflowRunInput, compiledFlow: boolean): RunInput {
+function toRunInput(value: JsonValue | ContentPart[], input: AgentWorkflowRunInput, compiledFlow: boolean, workflowRunId: string): RunInput {
   return {
     input: Array.isArray(value) && value.every(isContentPart) ? value : valueToText(value, compiledFlow),
     ...(ownField(input, "sessionId") !== undefined ? { sessionId: ownField(input, "sessionId")! } : {}), // the workflow run's ids, never Object.prototype's (P-POLL PP-48)
     ...(workflowScopeId(input, "userId") !== undefined ? { userId: workflowScopeId(input, "userId")! } : {}), ...(ownField(input, "orgId") !== undefined ? { orgId: ownField(input, "orgId")! } : {}),
     ...(workflowScopeId(input, "workspaceId") !== undefined ? { workspaceId: workflowScopeId(input, "workspaceId")! } : {}),
     ...(input.metadata !== undefined ? { metadata: input.metadata } : {}),
-    ...(ownField(input, "traceParent") !== undefined ? { traceParent: ownField(input, "traceParent")! } : {}),
+    ...stepTraceParent(input, workflowRunId),
     ...(input.signal !== undefined ? { signal: input.signal } : {})
   };
 }

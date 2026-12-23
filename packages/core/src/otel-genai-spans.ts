@@ -91,13 +91,13 @@ export function toOpenTelemetryGenAISpans(events: readonly TraceEvent[], options
 
   const parents = new Map(sorted.filter((event) => event.kind === "run.started" || event.kind === "workflow.started")
     .map((event) => [event.runId, Object.hasOwn(event.data, "traceParent") ? objectAttr(event.data.traceParent) : undefined] as const));
-  const localIds = new Set(spans.map((span) => span.spanId));
+  const localIds = new Set(spans.map((span) => span.spanId)), localRoots = rootsByWireId(rootSpans);
   const sessions = new Map(rootSpans.map((span) => [span.attributes["omega.run.id"], stringAttr(span.attributes["session.id"])]));
   return spans.map((original) => {
     const sessionId = sessions.get(original.attributes["omega.run.id"]);
     const span = sessionId ? { ...original, attributes: { ...original.attributes, "gen_ai.conversation.id": sessionId } } : original;
     const parent = parents.get(stringAttr(span.attributes["omega.run.id"]) ?? "");
-    const parentSpanId = stringAttr(parent?.spanId);
+    const callerSpanId = stringAttr(parent?.spanId), parentSpanId = localRoots.get(callerSpanId ?? "") ?? callerSpanId;
     if (parentSpanId === undefined) return span;
     const traceState = stringAttr(parent?.traceState);
     return {
@@ -737,3 +737,10 @@ function otherRunRootSpan(runId: string, runEvents: readonly TraceEvent[], keep:
     events: timelineEvents(runEvents, keep)
   };
 }
+
+/** Root span ids by the id an exporter sends: a workflow step's run records that one as its `traceParent`. */
+function rootsByWireId(roots: readonly OTelGenAISpan[]): ReadonlyMap<string, string> {
+  return new Map(roots.length < 2 ? [] : roots.map((root) => [toOtlpWireId(root.spanId, 16), root.spanId]));
+}
+
+import { toOtlpWireId } from "./otel-egress.js";
