@@ -1333,7 +1333,7 @@ function withPreviousModel(provider: ModelProvider, previous: ModelProvider, acc
   };
   const stream = provider.stream?.bind(provider);
   return {
-    ...provider,
+    ...provider, id: provider.id, // a getter, which a spread leaves out unless the retry is around the provider
     generate: async (request) => {
       if (!refused) {
         try {
