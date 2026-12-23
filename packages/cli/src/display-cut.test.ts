@@ -2459,7 +2459,7 @@ const CLASSIFIED: readonly (readonly [string, string, string, number, readonly s
 ["providers/custom-provider-refs.ts", "const shown = def.models.slice(0, 6).join(\", \");", "not-display", 1, ["BC-504"]],
 // permission-yes.ts:71: takes the folder's half of a signature, to compare it; no text comes out.
 ["permission-yes.ts", "const folder = signed.slice(0, 64);", "not-display", 1, ["BC-505"]],
-// memory-erase-command.ts:570: takes the ".json" off the names of the receipts; the ids are whole.
+// memory-erase-command.ts:620: takes the ".json" off the names of the receipts; the ids are whole.
 ["memory-erase-command.ts", "const checked: VerifiedReceiptFile[] = [], erasedIds = names.map((name) => name.slice(0, -\".json\".length)); // a record made from any of them counts as a copy", "not-display", 1, ["BC-506"]]
 ];
 /** Census sites bound to the helpers, with the helper calls each file holds (cutForDisplay/cutShaped/maskCutText/maskCapturedCut/maskForDisplay/displayText). */
