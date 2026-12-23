@@ -3110,6 +3110,11 @@ function normalizedRuntimeControlText(value: string): string {
     .toLowerCase();
 }
 
+/** How many lines of normalized provider text begin with a `final answer:` label. */
+export function countFinalAnswerLabels(normalizedText: string): number {
+  return [...normalizedText.matchAll(/(?:^|\n)[^\S\n]*final\s+answer\s*:/gu)].length;
+}
+
 function structuredToolPreviewArgs(args: unknown): Record<string, unknown> | undefined {
   let parsed = args;
   if (typeof args === "string") {
@@ -13617,11 +13622,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                 const normalizedTerminalProviderText = normalizedRuntimeControlText(
                   terminalProviderText,
                 );
-                const finalAnswerCandidateCount = [
-                  ...normalizedTerminalProviderText.matchAll(
-                    /(?:^|\n)\s*final\s+answer\s*:/gu,
-                  ),
-                ].length;
+                const finalAnswerCandidateCount = countFinalAnswerLabels(normalizedTerminalProviderText);
                 const providerAnswerExposesRuntimeControl = issuedCandidateResolutionGenerationTokens.some(
                   (token) => normalizedTerminalProviderText.includes(normalizedRuntimeControlText(token)),
                 )

@@ -7993,6 +7993,14 @@ describe("live TUI controller (real runtime turn)", () => {
       caseName: "returns two conflicting FINAL ANSWER candidates",
       postToolAnswer: ["FINAL ANSWER: 999", "FINAL ANSWER: 20"].join("\n"),
     },
+    {
+      caseName: "breaks the line inside the first of two labels",
+      postToolAnswer: "FINAL\nANSWER: 999\nFINAL ANSWER: 20",
+    },
+    {
+      caseName: "leaves an unfinished label between two answers",
+      postToolAnswer: "FINAL ANSWER: 999\n\nFinal answer\nFINAL ANSWER: 20",
+    },
   ])("fails a supported typed submission closed when it $caseName", async ({ postToolAnswer }) => {
     const provider = new SupportedCandidateResolutionProvider();
     provider.typedPostToolAnswer = postToolAnswer;
