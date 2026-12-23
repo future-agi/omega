@@ -12,6 +12,7 @@
  */
 import { constants, type BigIntStats } from "node:fs";
 import {
+  chmod,
   lstat,
   link,
   mkdtemp,
@@ -1060,6 +1061,7 @@ async function removeQuarantinedWorkspacePortable(
     throw new ContainerSandboxError("unsafe_destroy", "Workspace trash pathname changed before portable removal.");
   }
   await assertContainerWorkspaceDeletionCapability(capability);
+  await makeReadOnlyFoldersWritable(trashPath);
   try {
     await rm(trashPath, { recursive: true, force: false, maxRetries: 2, retryDelay: 25 });
   } catch (error) {
@@ -1088,6 +1090,7 @@ async function removeDirectoryContentsByDescriptor(directory: FileHandle, rootMo
         throw new ContainerSandboxError("unsafe_destroy", "Workspace trash contains a nested mount boundary.");
       }
       if (opened.isDirectory() && !opened.isSymbolicLink()) {
+        await makeReadOnlyFolderWritable(fdPath(child.fd), opened);
         await removeDirectoryContentsByDescriptor(child, rootMountId, afterEntryRemoval);
         const after = await lstatIfPresent(entryPath);
         if (after === undefined || !sameFilesystemNode(opened, after)) {
@@ -2549,4 +2552,23 @@ export type CleanupContainerWorkspaceDeletionCapability = VerifiedContainerWorks
 };
 function isCleanupDeletionCapability(capability: VerifiedContainerWorkspaceDeletionCapability): capability is CleanupContainerWorkspaceDeletionCapability {
   return cleanupDeletionCapabilities.has(capability);
+}
+
+/**
+ * Give the owner write on a folder that a program made read-only (`chmod 555`, as the Go module cache does), so its
+ * entries can be removed. A folder nobody can read stays as it is: that needs the installed removal preparation.
+ */
+async function makeReadOnlyFolderWritable(folder: string, info: BigIntStats): Promise<void> {
+  // A folder of another user refuses the change; removing its entries then says why.
+  if ((info.mode & 0o700n) === 0o500n) await chmod(folder, Number(info.mode & 0o777n) | 0o200).catch(() => undefined);
+}
+
+/** The same for every folder below `folder`, where folders cannot be reached through a descriptor. Links are not followed. */
+async function makeReadOnlyFoldersWritable(folder: string): Promise<void> {
+  const info = await lstat(folder, { bigint: true });
+  if (!info.isDirectory()) return;
+  await makeReadOnlyFolderWritable(folder, info);
+  for (const entry of await readdir(folder, { withFileTypes: true }).catch(() => [])) {
+    if (entry.isDirectory()) await makeReadOnlyFoldersWritable(path.join(folder, entry.name));
+  }
 }
