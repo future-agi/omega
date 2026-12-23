@@ -354,7 +354,7 @@ export interface ChatAppProps {
   /** Test seam: how long an approval decision may go unacknowledged (defaults to 15s). */
   readonly approvalSubmitTimeoutMs?: number;
   /** Draft typed during fast-boot before the full controller finished hydrating. */
-  readonly initialDraft?: string; /** Started by a person in a terminal, who may have typed ahead: the setup guide ignores Enter in its first moment. */ readonly fromTerminal?: boolean;
+  readonly initialDraft?: string; /** Started by a person in a terminal, who may have typed ahead: the setup guide ignores Enter in its first moment. */ readonly fromTerminal?: boolean; /** What the model list of this launch may use instead of the environment. */ readonly modelListEnv?: NodeJS.ProcessEnv;
   /** Prompts submitted during fast-boot before the full controller finished hydrating. */
   readonly initialSubmits?: readonly { readonly text: string; readonly options?: ComposerSubmitOptions }[];
   /** The launch's session-only motion level (`OMEGA_REDUCED_MOTION`, a non-TTY stdout); beats the saved `/motion`. */
@@ -570,7 +570,7 @@ const LiveWorkingIndicator = memo(function LiveWorkingIndicator({
   );
 });
 
-export function ChatApp({ controller, initialStatus, theme: themeProp = defaultTuiTheme, onboarding = false, fromTerminal = false, autoOpenLoginMenu = false, trustCeremony: launchTrustCeremony, columns, rows: rowsProp, fullscreen = false, plain = false, workspaceRoot, env, dispatchBackend, editInEditor, keymapStore, copyToClipboard, readClipboard = readSystemClipboard, detectReusableLogins: detectReusableLoginsProp, approvalSubmitTimeoutMs, initialDraft, initialSubmits, motionOverride, onRenderCrash }: ChatAppProps) {
+export function ChatApp({ controller, initialStatus, theme: themeProp = defaultTuiTheme, onboarding = false, fromTerminal = false, modelListEnv, autoOpenLoginMenu = false, trustCeremony: launchTrustCeremony, columns, rows: rowsProp, fullscreen = false, plain = false, workspaceRoot, env, dispatchBackend, editInEditor, keymapStore, copyToClipboard, readClipboard = readSystemClipboard, detectReusableLogins: detectReusableLoginsProp, approvalSubmitTimeoutMs, initialDraft, initialSubmits, motionOverride, onRenderCrash }: ChatAppProps) {
   const remoteIdentity = controller.controllerIdentity?.kind === "remote"
     ? controller.controllerIdentity
     : undefined;
@@ -894,7 +894,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     setProcesses(rows);
     return rows;
   };
-  const [authOverlayOpen, setAuthOverlayOpen] = useState(false); const loginMenuUnaskedRef = useRef(false); const keyFieldUnaskedRef = useRef(false); const keyFieldTextRef = useRef(""); const openLoginMenuUnasked = (): void => { loginMenuUnaskedRef.current = true; keyFieldTextRef.current = ""; setAuthOverlayOpen(true); }; const pendingLogin = usePendingLogin(controller.cancelOAuthLogin !== undefined ? () => controller.cancelOAuthLogin!() : undefined); // the waiting browser/device login's status line, Esc and /login cancel
+  const [authOverlayOpen, setAuthOverlayOpen] = useState(false); const setupOptions = useMemo(() => optionsWithoutRefusedKeys(state.modelOptions, env ?? process.env), [state.modelOptions, env]); const loginMenuUnaskedRef = useRef(false); const keyFieldUnaskedRef = useRef(false); const keyFieldTextRef = useRef(""); const openLoginMenuUnasked = (): void => { loginMenuUnaskedRef.current = true; keyFieldTextRef.current = ""; setAuthOverlayOpen(true); }; const pendingLogin = usePendingLogin(controller.cancelOAuthLogin !== undefined ? () => controller.cancelOAuthLogin!() : undefined); // the waiting browser/device login's status line, Esc and /login cancel
   const [gatewayAuth, setGatewayAuth] = useState<StoredGatewayAuth | undefined>(() => loadGatewayAuth(env));
   const [gatewayBillingSnap, setGatewayBillingSnap] = useState(() => getLatestGatewayBillingSnapshot());
   const [creditsOverlay, setCreditsOverlay] = useState<GatewayCreditsResponse | undefined>(undefined);
@@ -1450,7 +1450,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   // fresher ids. Never blocks and never throws (refreshModelList is fail-soft; OMEGA_OFFLINE=1 makes no request).
   useEffect(() => {
     if (remoteIdentity === undefined) {
-      void loadModelListRefresh().then((m) => m.refreshModelList({ trigger: "startup" }));
+      void loadModelListRefresh().then((m) => m.refreshModelList({ trigger: "startup", env: modelListEnv ?? withoutRefusedEnvKeys(process.env) }));
     }
   }, [remoteIdentity]);
 
@@ -3024,6 +3024,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       deferControllerSubmitUntilInkFlush(() => {
         try {
           controller.submit(payload);
+          if (state.status.keylessFallback === true && controller.signInRefusal === undefined) openLoginMenuUnasked(); // the message is kept and sent once a model is connected
         } catch (error) {
           dispatch({ type: "system", text: safeTuiError("TUI-TURN-001", "Starting the turn", error) });
         } finally {
@@ -4815,7 +4816,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           theme={theme}
           columns={cols}
           rows={rows}
-          options={state.modelOptions}
+          options={setupOptions}
           connectors={connectors} {...foundLoginRows} messageWaits={composerDraft.hasNonWhitespace}
           {...(remoteOrigin !== undefined ? { remoteOrigin } : {})}
           {...(onboardingNotice !== undefined ? { notice: onboardingNotice } : {})}
@@ -4827,7 +4828,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           onPickModel={(vendor) => {
             // TUI-B06 (FR-03): a provider with no key opens the key field for it; saving the key completes
             // setup with it (the API-key overlay's onboarding path below).
-            if (controller.signInRefusal === undefined && controller.loginApiKey !== undefined && modelPickNeedsApiKey(state.modelOptions.find((o) => o.vendor === vendor))) {
+            if (controller.signInRefusal === undefined && controller.loginApiKey !== undefined && modelPickNeedsApiKey(setupOptions.find((o) => o.vendor === vendor))) {
               setApiKeyPick({ vendor });
               setApiKeyOverlayOpen(true);
               return;
@@ -4850,7 +4851,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
             runBackendSlash("/init");
           }}
           onFinish={() => {
-            const configured = state.modelOptions.find((o) => o.configured);
+            const configured = setupOptions.find((o) => o.configured);
             setOnboardingNotice(undefined);
             dispatch({ type: "onboarding", show: false });
             // W1-11 (finding 27) — finishing on the LAST step (Enter or `s`) is an explicit exit
@@ -4867,7 +4868,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           onQuickStart={() => {
             // Express path: adopt the best already-configured model and drop straight into chat.
             // (The wizard only offers this when a configured model exists; this guard is a fallback.)
-            const pick = pickQuickStartModelOption(state.modelOptions);
+            const pick = pickQuickStartModelOption(setupOptions);
             if (pick === undefined) {
               dispatch({ type: "system", text: "no AI model is connected yet — press L to log in (about a minute)." });
               return;
@@ -5847,3 +5848,4 @@ import { createModelRegistrySlash, runModelRegistryArgv } from "./model-registry
 import { useFoundLoginRows } from "./start-with-found-login.js";
 import { foundLoginRefusal } from "./found-login-rows.js";
 import { useFoundLogins } from "./use-found-logins.js";
+import { optionsWithoutRefusedKeys, withoutRefusedEnvKeys } from "../unnamed-model.js";

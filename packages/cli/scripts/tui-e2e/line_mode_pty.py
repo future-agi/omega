@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Drive `omega chat --classic` (the readline line source) under a real PTY.
 
-Usage: line_mode_pty.py <cli-index.js> <workspace> <home> <steps-json>
+Usage: line_mode_pty.py <cli-index.js> <workspace> <home> <steps-json> [<chat-args-json>]
+The chat arguments default to line mode on the echo backend.
 Each step is ["send", text] (escape sequences as \\xNN / \\n / \\t are decoded) or ["wait", needle, seconds].
 Prints a JSON object { "ok": bool, "transcript": str }. Exits 0 when every wait was met.
 """
@@ -9,13 +10,14 @@ import fcntl, json, os, pty, re, select, struct, sys, termios, time
 
 cli, workspace, home, steps_json = sys.argv[1:5]
 steps = json.loads(steps_json)
+chat_args = json.loads(sys.argv[5]) if len(sys.argv) > 5 else ["--classic", "--no-onboarding", "--backend", "echo", "--model", "echo"]
 env = {k: v for k, v in os.environ.items() if k in ("PATH", "LANG")}
 env.update(HOME=home, TERM="xterm-256color", OMEGA_PRODUCT_ROOT="/nonexistent-noee", NO_COLOR="1")
 env.update(json.loads(os.environ.get("LINE_PTY_ENV", "{}")))
 pid, fd = pty.fork()
 if pid == 0:
     os.chdir(workspace)
-    os.execvpe("node", ["node", cli, "chat", "--classic", "--no-onboarding", "--backend", "echo", "--model", "echo"], env)
+    os.execvpe("node", ["node", cli, "chat", *chat_args], env)
 fcntl.ioctl(fd, termios.TIOCSWINSZ, struct.pack("HHHH", 40, 120, 0, 0))
 buf = b""
 

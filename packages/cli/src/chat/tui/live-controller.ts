@@ -1785,6 +1785,8 @@ export interface LiveControllerOptions {
   readonly headless?: boolean;
   /** Opt-in automatic per-turn model selection mode. */
   readonly autoModel?: boolean;
+  /** A person reads this chat: every answer of the offline echo they chose is followed by a line that says it is a demo. */
+  readonly labelsDemo?: boolean;
   /** The saved provider this chat runs on because nothing named one; its first line says which (`unnamed-model.ts`). */
   readonly storedChoice?: StoredChatChoice;
 }
@@ -3206,16 +3208,16 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   // Set at start(); any successful provider rebind (login/model switch/onboarding) clears it.
   let keylessFallback = false;
   // Tasks typed while no model was connected (`keylessFallback === true`): held unsent (never routed to Echo)
-  // and offered to send once after `/login`, `/getstarted`, or `/model` connects a real provider.
+  // and sent once `/login`, `/getstarted`, or `/model` connects a real provider.
   const heldKeylessTasks: string[] = [];
-  const offerHeldKeylessTaskIfAny = (wasKeyless: boolean): void => {
+  const sendHeldKeylessTasks = (wasKeyless: boolean): void => {
     if (!wasKeyless || heldKeylessTasks.length === 0) return;
-    const first = heldKeylessTasks[0]!;
-    const preview = first.length > 80 ? `${first.slice(0, 77)}...` : first;
-    handlers?.onMessage({
-      id: `sys-keyless-offer-${createIdentifierSuffix()}`,
-      role: "system",
-      text: `Model connected — send your held task ("${preview}") with /continue (or /send-held).`
+    // After the caller's own status frame: the first held message runs now, the others follow in the turn queue.
+    setImmediate(() => {
+      if (stopped || keylessFallback) return;
+      const rest = heldKeylessTasks.splice(1);
+      if (controller.resumeInterrupted?.() !== true) return;
+      for (const text of rest) turnQueue.add(text, text, { echoOnDrain: false });
     });
   };
   // Every completed live provider binding change advances this revision. Automatic failover uses
@@ -5644,7 +5646,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       activeProviderSource = rebind.source === "connect" ? "connect" : "other";
       activeOpenAiAuthRoute = openAiAuthRoute;
       providerBindingRevision += 1;
-      offerHeldKeylessTaskIfAny(wasKeyless);
+      sendHeldKeylessTasks(wasKeyless);
       return applied.liveRebound;
     }
     const wasKeyless = keylessFallback;
@@ -5657,7 +5659,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     activeProviderSource = rebind.source === "connect" ? "connect" : "other";
     activeOpenAiAuthRoute = openAiAuthRoute;
     providerBindingRevision += 1;
-    offerHeldKeylessTaskIfAny(wasKeyless);
+    sendHeldKeylessTasks(wasKeyless);
     return false;
   };
   const bindLiveProviderRebind = async (rebind: TuiResolvedProviderRebind): Promise<boolean> => {
@@ -5776,7 +5778,6 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       mode: modeFn(),
       ...effortStatusFn(),
     });
-    if (switchOptions.automatic !== true) await rememberChatVendor(options.io.env ?? process.env, resolved.rebind.vendor);
     return {
       ok: true,
       vendor: resolved.rebind.vendor,
@@ -9056,7 +9057,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         h.onMessage({
           id: `sys-keyless-${createIdentifierSuffix()}`,
           role: "system",
-          text: "Offline echo only — held your task (not sent to Echo). Connect a provider with /login or /getstarted, or switch with /model, then run /continue (or /send-held) to send it."
+          text: "No AI model is connected yet, so your message is kept. Pick a way to connect one below (or /login, /model); your message is sent as soon as a model is connected."
         });
         h.onStatus({ busy: false, statusLabel: "offline echo — /login" });
         return;
@@ -12471,6 +12472,12 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             // `settledTurn` marks this frame as a GENUINE completion — the only trigger the App's
             // queue drain accepts (findings 9/29: interrupt and mid-turn slash frames never carry it).
             const operatorFields = { mode: modeFn(), ...effortStatusFn(), statusline: statuslineFn() };
+            if (options.labelsDemo === true && !keylessFallback && activeProviderId === "echo" && !signal.aborted) {
+              h.onMessage({ id: `sys-demo-${createIdentifierSuffix()}`, role: "system", text: DEMO_ANSWER_LINE });
+            }
+            if (strictTaskFinalityProven && turnError === undefined && !signal.aborted) {
+              void rememberChatVendor(options.io.env ?? process.env, activeProvider); // it answered
+            }
             if (strictTaskFinalityProven) {
               // The 90% auto-fold claims the busy period BEFORE this frame, so the frame already
               // says so: no settle for the fold to take back in the same tick.
@@ -14535,4 +14542,4 @@ import {
   formatFailoverSkippedReceipt,
   type FailoverFailureReason,
 } from "../durable-turn.js";
-import { rememberChatVendor, storedChatChoiceLine, type StoredChatChoice } from "../unnamed-model.js";
+import { DEMO_ANSWER_LINE, rememberChatVendor, storedChatChoiceLine, type StoredChatChoice } from "../unnamed-model.js";

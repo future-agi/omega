@@ -420,11 +420,15 @@ A model the server does not have, a server with no models and a server that does
 
 A provider you signed in to, or whose key you saved with `omega login`, answers a plain `omega chat` in the full screen, with `--no-tui`, from piped input, with a prompt argument and with `--json`. The chat's first line says which, for example `Using OpenAI (gpt-4o) with your saved key.` A script reads that line on stderr. With several saved providers it is the one you used last, else the first in the order `omega setup` lists them, and the line says how to change it. `--backend`, `--model` and a backend saved in the chat config come first, and `--backend echo` stays offline.
 
+A key that is only in the environment is not a choice, because it costs money on a provider you did not pick. At a terminal the chat asks once: `Found OPENAI_API_KEY. Use OpenAI (gpt-4o)? Enter yes, Esc no`. Enter uses it and remembers the variable's name, so later chats at a terminal do not ask. Esc opens setup, and the variable is not asked about again. `--no-onboarding` asks nothing. A script, piped input, a prompt argument, `--json` and a CI run are never asked and do not use the key: name it with `--backend openai`.
+
 ### When no model is in use
 
 Closing the setup chooser with Esc says what the chat runs. With no model in use and a key in your environment, its last sentence is `OpenAI key found (OPENAI_API_KEY), not in use — /model openai to use it.` A key saved by `omega login` reads `credential found (saved in Omega)` instead, and a running local server `is running`. With a model in use, it is `<provider> is ready.`
 
-With no model in use, each reply starts with a line that names the key it found, such as `` Using offline echo (no --backend given). Found OPENAI_API_KEY in the environment: run `omega chat --backend openai` to use it. `` The key itself is not printed.
+A message you send with no model connected is not answered by the offline echo. At a terminal it is kept and leads into setup: the full screen opens the login menu, and `--no-tui` runs `omega setup`. Once a model is connected the message is sent by itself. When setup connects nothing, `--no-tui` prints the message back and exits 1.
+
+The offline echo runs only when you ask for it with `--backend echo`; at a terminal, each of its answers is followed by a line that says it is a demo. Piped input without a model still gets a labelled echo, where each reply starts with a line that names the key it found, such as `` Using offline echo (no --backend given). Found OPENAI_API_KEY in the environment: run `omega chat --backend openai` to use it. `` The key itself is not printed.
 
 ### `omega setup` with a local server
 

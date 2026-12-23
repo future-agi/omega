@@ -181,14 +181,15 @@ describe("which saved provider a plain chat uses", () => {
   it("the memory holds names only, and only of a provider that is saved", async () => {
     const at = await setup({ groq: "apiKey" });
     await rememberChatVendor(at.env, "openai");
-    expect(readChatModelMemory(at.env)).toEqual({ envKeys: [] });
+    expect(readChatModelMemory(at.env)).toEqual({ envKeys: [], refusedEnvKeys: [] });
     await rememberChatVendor(at.env, "groq");
     expect(JSON.parse(readFileSync(path.join(at.home, "chat-model-choice.json"), "utf8"))).toEqual({
       lastVendor: "groq",
       envKeys: [],
+      refusedEnvKeys: [],
     });
     writeFileSync(path.join(at.home, "chat-model-choice.json"), "{ not json");
-    expect(readChatModelMemory(at.env)).toEqual({ envKeys: [] });
+    expect(readChatModelMemory(at.env)).toEqual({ envKeys: [], refusedEnvKeys: [] });
     expect((await storedChatChoice([], at.env))?.vendor).toBe("groq");
   });
 
@@ -201,9 +202,6 @@ describe("which saved provider a plain chat uses", () => {
       expect(chatRouteNamed(args, at.env), args.join(" ")).toBe(true);
       expect(await storedChatChoice(args, at.env), args.join(" ")).toBeUndefined();
     }
-    expect(await storedChatChoice(["--backend=echo"], at.env)).toBeUndefined();
-    expect(await storedChatChoice(["--backend=openai"], at.env)).toBeUndefined();
-    expect((await storedChatChoice(["--backend=groq"], at.env))?.vendor).toBe("groq");
     expect(await storedChatChoice([], { ...at.env, OMEGA_CHAT_LIVE: "1" })).toBeUndefined();
   });
 
@@ -239,6 +237,9 @@ describe("a saved key answers on every line-mode surface without a flag", () => 
     for (const args of [
       ["--backend", "echo", "hello"],
       ["--model", "echo", "hello"],
+      ["--backend=echo", "hello"],
+      ["--model=echo", "hello"],
+      ["--demo", "hello"],
     ]) {
       const run = await chat(at, args);
       expect(run.code, run.out).toBe(0);
@@ -247,6 +248,14 @@ describe("a saved key answers on every line-mode surface without a flag", () => 
     }
     writeFileSync(path.join(at.home, "config.json"), '{"backend":"echo"}');
     expect((await chat(at, ["hello"])).out).toContain("Echo: hello");
+    // A backend saved by `omega login` must not answer for the echo model or the demo either.
+    writeFileSync(path.join(at.home, "config.json"), '{"backend":"openai"}');
+    for (const args of [
+      ["--model", "echo", "hello"],
+      ["--demo", "hello"],
+    ]) {
+      expect((await chat(at, args)).out, args.join(" ")).toContain("Echo: hello");
+    }
     expect(asked).toEqual([]);
   }, 60_000);
 
@@ -259,6 +268,25 @@ describe("a saved key answers on every line-mode surface without a flag", () => 
       "run `omega chat --backend openai` to use it.",
     );
     expect(asked).toEqual([]);
+  }, 60_000);
+
+  it("--model=x is read as --model x: the model named is the one asked, not the saved provider's default", async () => {
+    const at = await setup({ openai: "apiKey", groq: "apiKey" });
+    expect((await chat(at, ["--backend=openai", "--model=gpt-4o-mini", "hello"])).out).toContain(
+      "a real answer",
+    );
+    expect(asked.length).toBeGreaterThan(0);
+    expect(asked.every((entry) => entry.includes('"model":"gpt-4o-mini"'))).toBe(true);
+  }, 60_000);
+
+  it("the provider used last is one that answered, not one that refused the key", async () => {
+    const at = await setup({ openai: "apiKey", groq: "apiKey" });
+    status = 401;
+    await chat(at, ["--backend", "openai", "hello"]);
+    expect(readChatModelMemory(at.env).lastVendor).toBeUndefined();
+    status = 200;
+    await chat(at, ["--backend", "openai", "hello"]);
+    expect(readChatModelMemory(at.env).lastVendor).toBe("openai");
   }, 60_000);
 
   it("a chat that ran on echo is resumed on the saved key", async () => {
@@ -293,6 +321,9 @@ describe("a saved key answers on every line-mode surface without a flag", () => 
     expect(run.code).toBe(1);
     expect(run.out + run.err).not.toContain("Echo:");
     expect(run.out + run.err).toMatch(/omega login openai/u);
+    const piped = await chat(at, [], { piped: "hello\n" });
+    expect(piped.out).not.toContain("Echo:");
+    expect(piped.out).toContain("The provider refused your sign-in or key.");
   }, 60_000);
 
   it("the start result carries the line, so the choice is said once and only when nothing named a model", async () => {

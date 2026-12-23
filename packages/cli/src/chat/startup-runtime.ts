@@ -444,7 +444,7 @@ export async function resolveChatStartupRuntime(
   const workspaceRoot = chatWorkspaceRoot(args, io);
   const configLoad = loadChatConfigWithDiagnostics(workspaceRoot, io.env);
   const config = configLoad.config;
-  const cfgArgs = augmentArgsWithConfig(args, config); const storedChoice = io.provider === undefined ? await storedChatChoice(cfgArgs, io.env ?? process.env) : undefined; if (storedChoice !== undefined) cfgArgs.push("--backend", storedChoice.vendor); // a saved provider answers without a flag
+  const cfgArgs = augmentArgsWithConfig(args, config); const storedChoice = io.provider === undefined ? await (personAtTerminal(io, json) ? personChatChoice : storedChatChoice)(cfgArgs, io.env ?? process.env) : undefined; if (storedChoice !== undefined) cfgArgs.push("--backend", storedChoice.vendor); // a saved provider answers without a flag
   const rich = !hasFlag(cfgArgs, "--plain") && isRichChatMode(io, json);
   const usingReadline = io.stdin === undefined && Boolean(process.stdin.isTTY);
   const backend = await resolveChatBackend(io, cfgArgs, { config, ...(options.keylessScriptRefusal === true ? { keylessScriptRefusal: true } : {}), ...(options.onNotice !== undefined ? { onNotice: options.onNotice } : {}) });
@@ -525,7 +525,7 @@ export async function resolveChatStartupRuntime(
   const activeProviderId = provider.id;
   const requestedBackend = valueAfter(cfgArgs, "--backend")?.trim() || undefined;
   const backendId = chatProviderBackendId(valueAfter(cfgArgs, "--backend"));
-  const chatVendor = chatProviderVendor(valueAfter(cfgArgs, "--backend")); if (chatVendor !== undefined) await rememberChatVendor(io.env ?? process.env, chatVendor);
+  const chatVendor = chatProviderVendor(valueAfter(cfgArgs, "--backend"));
   const liveTerminalUx = buildChatStartupLiveTerminalUx({
     json,
     rich,
@@ -762,4 +762,4 @@ export function chatBackendNameForCard(backend: string, shown: (name: string) =>
   return name !== undefined ? shown(name) : notShown(providerNameNotShown("backend"));
 }
 import { augmentChatArgsWithMemoryBlocksConfig } from "./memory-block-flag.js"; // L4k, appended so no line above moves
-import { rememberChatVendor, storedChatChoice, storedChatChoiceLine } from "./unnamed-model.js";
+import { personAtTerminal, personChatChoice, storedChatChoice, storedChatChoiceLine } from "./unnamed-model.js";

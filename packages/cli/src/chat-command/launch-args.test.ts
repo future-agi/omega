@@ -6,6 +6,20 @@ import { fileURLToPath } from "node:url";
 import { afterAll, describe, expect, it } from "vitest";
 import { chatPromptArgument, expandBackendModelArgument, singleTurnInput } from "./launch-args.js";
 
+describe("expandBackendModelArgument: the glued form and the echo model", () => {
+  it("reads --backend=x and --model=x as --backend x and --model x, and leaves prompt text after -- alone", () => {
+    expect(expandBackendModelArgument(["--backend=echo", "hi"])).toEqual(["--backend", "echo", "hi"]);
+    expect(expandBackendModelArgument(["--model=openai:gpt-4o"])).toEqual(["--backend", "openai", "--model", "gpt-4o"]);
+    expect(expandBackendModelArgument(["--backend="])).toEqual(["--backend="]);
+    expect(expandBackendModelArgument(["--", "--model=echo"])).toEqual(["--", "--model=echo"]);
+  });
+
+  it("--model echo names the echo backend, so a saved backend does not answer for it", () => {
+    expect(expandBackendModelArgument(["--model", "echo"])).toEqual(["--backend", "echo", "--model", "echo"]);
+    expect(expandBackendModelArgument(["--backend", "groq", "--model", "echo"])).toEqual(["--backend", "groq", "--model", "echo"]);
+  });
+});
+
 describe("chatPromptArgument", () => {
   it("collects the positional tokens into one prompt and keeps the flags", () => {
     expect(chatPromptArgument(["--json", "hello"])).toEqual({ text: "hello", rest: ["--json"] });

@@ -105,15 +105,28 @@ export async function* singleTurnInput(text: string): AsyncIterable<string> {
  * unchanged: an explicit `--backend` wins, and a colon inside a bare model id (`qwen2.5:3b`) is not a
  * backend name.
  */
-export function expandBackendModelArgument(args: readonly string[]): readonly string[] {
+export function expandBackendModelArgument(launchArgs: readonly string[]): readonly string[] {
+  const args = splitGluedModelFlags(launchArgs);
   if (args.includes("--backend") || args.some((arg) => arg.startsWith("--backend="))) {
     return args;
   }
   const index = args.indexOf("--model");
   const value = index >= 0 ? args[index + 1] : undefined;
+  // The echo model needs no backend, so a backend saved in the chat config must not answer (and bill) for it.
+  if (value === "echo") return [...args.slice(0, index), "--backend", "echo", ...args.slice(index)];
   const match = value === undefined ? null : /^([A-Za-z0-9._-]+):(\S.*)$/u.exec(value);
   if (match === null || chatProviderCatalogEntryForBackend(match[1]) === undefined) {
     return args;
   }
   return [...args.slice(0, index), "--backend", match[1]!, "--model", match[2]!, ...args.slice(index + 2)];
+}
+
+/** `--backend=x` and `--model=x` as `--backend x` and `--model x`, the form every reader below the launch check takes. */
+function splitGluedModelFlags(args: readonly string[]): readonly string[] {
+  if (!args.some((arg) => /^--(?:backend|model)=/u.test(arg))) return args;
+  const end = args.indexOf("--");
+  return args.flatMap((arg, index) => {
+    const glued = end >= 0 && index > end ? null : /^(--backend|--model)=(.*\S.*)$/u.exec(arg);
+    return glued === null ? [arg] : [glued[1]!, glued[2]!];
+  });
 }

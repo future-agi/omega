@@ -9,7 +9,7 @@ import { chatLaunchError, shouldRouteToChatTui } from "../../chat-command/tui-ro
 import { chatPromptArgument, expandBackendModelArgument } from "../../chat-command/launch-args.js";
 import { maybeShowChatUpdateNotice } from "../../chat-command/update-notice.js";
 import { chatProviderCatalogEntryForBackend } from "../provider-catalog-data.js";
-import { CONNECT_VENDORS, DEFAULT_MODELS } from "../../connect/vendor-metadata.js";
+import { CONNECT_VENDORS, DEFAULT_MODELS, vendorEnvApiKey } from "../../connect/vendor-metadata.js";
 import { useComposerDraft } from "./composer-draft.js";
 import { Branding } from "./components/Branding.js";
 import { Composer, type ComposerSubmitOptions } from "./components/Composer.js";
@@ -565,6 +565,12 @@ export async function tryRunFastChatTui(
   }
   if (!hasFastBootKnownBackend(expandedArgs, env)) {
     return false;
+  }
+
+  // A key only in the environment is asked about once, in one plain line before the full screen (env-key-question.ts).
+  if (CONNECT_VENDORS.some((vendor) => vendorEnvApiKey(vendor, env) !== undefined)) {
+    const { envKeyToAsk } = await import("../../chat-command/env-key-question.js");
+    if (await envKeyToAsk(expandedArgs, { env }) !== undefined) return false;
   }
 
   // The fast path IS the bin: claim process ownership so `/cd` relaunch and `omega sessions --live`

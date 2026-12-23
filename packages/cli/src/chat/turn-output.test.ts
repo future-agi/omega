@@ -315,6 +315,19 @@ describe("failed turn output", () => {
     expect(text).not.toContain("safety:");
   });
 
+  it("a refused sign-in or key says so and leads to signing in, not to a retry", () => {
+    const out = capture();
+    renderFailedTurnOutput({
+      io: { stdout: out.stdout }, json: false, turn: 1, line: "hello", attempt: 1, maxAttempts: 4,
+      message: 'Model provider gpt-4o failed: 401 {"error":{"message":"Incorrect API key provided: sk-fake."}}'
+    });
+    const text = out.text();
+    expect(text).toContain("  Turn failed. The provider refused your sign-in or key.\n  /login shows how to sign in again.");
+    expect(text.replace(/\s+/gu, " ")).toContain("Then `omega chat --continue` picks this session up.");
+    expect(text).not.toContain("/retry");
+    expect(text).not.toContain("sk-fake");
+  });
+
   it("withholds multiline provider errors in human failures", () => {
     const out = capture();
     const longMessage = `first line\n${"x".repeat(260)}\nsecret-ish tail should not render in human output`;

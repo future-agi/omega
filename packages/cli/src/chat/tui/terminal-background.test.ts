@@ -348,7 +348,7 @@ describe("TERM=dumb or a stream that is not a terminal never asks and never wait
   function launchStreams(stdinTTY: boolean, stdoutTTY: boolean) {
     const writes: string[] = [];
     const stdin = Object.assign(new EventEmitter(), {
-      isTTY: stdinTTY, isRaw: false, setRawMode: () => stdin, pause: () => stdin,
+      isTTY: stdinTTY, isRaw: false, setRawMode: () => stdin, resume: () => stdin, pause: () => stdin,
     });
     const stdout = { isTTY: stdoutTTY, write: (data: string) => { writes.push(data); return true; } };
     return { stdin: stdin as unknown as NodeJS.ReadStream, stdout: stdout as unknown as NodeJS.WriteStream, writes };
@@ -416,7 +416,7 @@ describe("ruling 272 — an explicitly chosen theme wins whether or not detectio
   ) {
     vi.useFakeTimers();
     const writes: string[] = [];
-    const stdin = Object.assign(new EventEmitter(), { isTTY: true, isRaw: false, setRawMode: () => stdin, pause: () => stdin });
+    const stdin = Object.assign(new EventEmitter(), { isTTY: true, isRaw: false, setRawMode: () => stdin, resume: () => stdin, pause: () => stdin });
     const stdout = {
       isTTY: true,
       write: (data: string) => {
@@ -516,6 +516,7 @@ describe("nodeTerminalBackgroundIo (adapter surface)", () => {
       isTTY: true, isRaw,
       setRawMode(mode: boolean) { modes.push(mode); stdin.isRaw = mode; return stdin; },
       pause() { paused = true; return stdin; },
+      resume() { paused = false; return stdin; },
     });
     return { stdin, modes, paused: () => paused };
   };
@@ -529,6 +530,13 @@ describe("nodeTerminalBackgroundIo (adapter surface)", () => {
     expect(tty.stdin.isRaw).toBe(true);
     expect(tty.paused()).toBe(true);
     expect(tty.stdin.listenerCount("data")).toBe(0);
+  });
+
+  it("reads a stdin an earlier question paused, so the launch does not run dry", () => {
+    const tty = ttyStdin(false);
+    tty.stdin.pause();
+    nodeTerminalBackgroundIo(tty.stdin as unknown as NodeJS.ReadStream, ttyStdout).subscribe(() => {});
+    expect(tty.paused()).toBe(false);
   });
 
   it("does not touch the mode of a stdin that was already raw", () => {

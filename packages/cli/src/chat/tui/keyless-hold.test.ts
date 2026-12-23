@@ -5,13 +5,13 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { Message } from "@omega/core";
 import { createLiveTuiController } from "./live-controller.js";
 
-describe("keyless fallback holds first task without Echo and offers it once after connecting a real model", () => {
+describe("keyless fallback holds first task without Echo and sends it by itself once a real model is connected", () => {
   const dirs: string[] = [];
   afterEach(() => {
     for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
   });
 
-  it("holds input without Echo, offers to send after connecting a real provider, runs it once, and never puts Echo text into model history", async () => {
+  it("holds input without Echo, sends it after connecting a real provider, runs it once, and never puts Echo text into model history", async () => {
     const home = mkdtempSync(path.join(tmpdir(), "omega-keyless-home-"));
     const workspace = mkdtempSync(path.join(tmpdir(), "omega-keyless-ws-"));
     dirs.push(home, workspace);
@@ -107,22 +107,15 @@ describe("keyless fallback holds first task without Echo and offers it once afte
         false,
       );
       expect(messages.some((m) => m.role === "assistant")).toBe(false);
-      expect(messages.some((m) => /held your task/i.test(m.text))).toBe(true);
+      expect(messages.some((m) => /your message is kept/i.test(m.text))).toBe(true);
       expect(seenHistories).toHaveLength(0);
 
       // 2. Connect a real model (simulating post-/login provider rebind).
       env["FAKE_PAID_KEY"] = "fake-paid-secret-key";
       const switched = await controller.switchModel?.("fake-paid", "paid-model-1");
       expect(switched?.ok).toBe(true);
-      expect(
-        messages.some((m) =>
-          /Model connected.*held task.*test message without a model/i.test(m.text),
-        ),
-      ).toBe(true);
-      expect(controller.hasInterruptedTurn?.()).toBe(true);
 
-      // 3. Send the held task via /continue (must run ONCE).
-      controller.dispatchSlash?.("/continue");
+      // 3. The held task is sent by itself, ONCE.
       for (let i = 0; i < 100; i += 1) {
         if (!busy && seenHistories.length > 0) break;
         await new Promise((r) => setTimeout(r, 30));
