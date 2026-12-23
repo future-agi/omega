@@ -280,7 +280,7 @@ function askWaitFrom(tool: ToolDefinition | undefined, args: unknown): Pick<Stud
   return { askWait: { timeoutMs, limit: limits.maxPerRun } };
 }
 
-function keptObject(value: JsonObject): JsonObject {
+export function keptObject(value: JsonObject): JsonObject {
   const { callId: _callId, ...args } = value as JsonObject & { callId?: unknown };
   const kept = keptJson(args);
   return typeof kept === "object" && kept !== null && !Array.isArray(kept) ? kept : {};

@@ -19,7 +19,7 @@ After you approve a tool call with edits in **Chat**, look above the message box
 
 To check a reply in the transcript, open **⋯** (**More**) beside **Chat** and **Graph** and select **Show tool calls** if the rows are hidden. Expand the row for the tool by its name and read **Arguments**. With content capture off, expanding the row in a fresh tab looks up the decision for that call.
 
-If the decision is unavailable, the row may show only the originally requested arguments. Check the **Run record** for the decision and edited argument names. See [Why some values are hidden in the Run record](cli/dev.md#why-some-values-are-hidden-in-the-run-record) for how to open it and for the labels Studio uses for withheld values and instructions.
+The row shows the arguments the call ran with. With content capture off and the decision unavailable, it may show only the originally requested ones. Check the **Run record** for the decision and edited argument names. See [Why some values are hidden in the Run record](cli/dev.md#why-some-values-are-hidden-in-the-run-record) for how to open it and for the labels Studio uses for withheld values and instructions.
 
 ### Approve an edited amount in the form or Raw JSON
 
