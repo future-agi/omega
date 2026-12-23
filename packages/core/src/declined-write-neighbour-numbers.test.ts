@@ -28,8 +28,13 @@ afterEach(async () => {
 
 it("declines only the declined file, not a file whose number is next to it", async () => {
   root = await mkdtemp(path.join(tmpdir(), "omega-declined-neighbours-"));
-  for (const name of ["a.txt", "declined.txt", "b.txt"]) await writeFile(path.join(root, name), "x");
+  for (const name of ["a.txt", "declined.txt", "b.txt"])
+    await writeFile(path.join(root, name), "x");
   const ledger = createDeclinedWriteLedger([], root);
   ledger.decline(["declined.txt"]);
-  expect(["declined.txt", "a.txt", "b.txt"].map((name) => ledger.isDeclined(name))).toEqual([true, false, false]);
+  expect(["declined.txt", "a.txt", "b.txt"].map((name) => ledger.isDeclined(name))).toEqual([
+    true,
+    false,
+    false,
+  ]);
 });

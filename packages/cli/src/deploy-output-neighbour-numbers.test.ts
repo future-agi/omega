@@ -14,9 +14,16 @@ let root: string;
 beforeEach(() => {
   root = fs.mkdtempSync(path.join(tmpdir(), "omega-output-neighbours-"));
   const numbers = new Map<bigint, bigint>();
-  for (const [name, read] of Object.entries(real) as [string, (at: never, options?: object) => { ino: number | bigint } | undefined][]) {
-    (fs as unknown as Record<string, unknown>)[name] = (at: never, options?: { bigint?: boolean }) => {
-      const stat = read(at, options), exact = read(at, { ...options, bigint: true })?.ino as bigint;
+  for (const [name, read] of Object.entries(real) as [
+    string,
+    (at: never, options?: object) => { ino: number | bigint } | undefined,
+  ][]) {
+    (fs as unknown as Record<string, unknown>)[name] = (
+      at: never,
+      options?: { bigint?: boolean },
+    ) => {
+      const stat = read(at, options),
+        exact = read(at, { ...options, bigint: true })?.ino as bigint;
       if (stat === undefined) return undefined;
       if (!numbers.has(exact)) numbers.set(exact, FIRST + BigInt(numbers.size));
       const ino = numbers.get(exact) as bigint;
@@ -33,11 +40,24 @@ afterEach(() => {
 });
 
 it("replaces an earlier output whose number is next to the credential file's, and never the credential file", () => {
-  const [before, credential, after] = ["before.tgz", "credential.json", "after.tgz"].map((name) => path.join(root, name)) as [string, string, string];
-  for (const file of [before, credential, after]) { fs.writeFileSync(file, "old"); fs.statSync(file); }
-  withBundleSecretFiles(() => [credential], () => {
-    for (const file of [before, after]) writeDeployOutput(file, "new", deployOutputDestination(file, true));
-    expect(() => deployOutputDestination(credential, true)).toThrow("overwrite an excluded file");
-  });
-  expect([before, credential, after].map((file) => fs.readFileSync(file, "utf8"))).toEqual(["new", "old", "new"]);
+  const [before, credential, after] = ["before.tgz", "credential.json", "after.tgz"].map((name) =>
+    path.join(root, name),
+  ) as [string, string, string];
+  for (const file of [before, credential, after]) {
+    fs.writeFileSync(file, "old");
+    fs.statSync(file);
+  }
+  withBundleSecretFiles(
+    () => [credential],
+    () => {
+      for (const file of [before, after])
+        writeDeployOutput(file, "new", deployOutputDestination(file, true));
+      expect(() => deployOutputDestination(credential, true)).toThrow("overwrite an excluded file");
+    },
+  );
+  expect([before, credential, after].map((file) => fs.readFileSync(file, "utf8"))).toEqual([
+    "new",
+    "old",
+    "new",
+  ]);
 });

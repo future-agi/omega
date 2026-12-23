@@ -31,17 +31,30 @@ beforeEach(async () => {
   // `at` is the place of the options in the call.
   const wrap = (owner: object, name: string, at: number, sync: boolean) => {
     const read = (owner as Record<string, Read>)[name] as Read;
-    const exactly = (args: unknown[]) => Object.assign([...args], { [at]: { ...(args[at] as object | undefined), bigint: true } });
+    const exactly = (args: unknown[]) =>
+      Object.assign([...args], { [at]: { ...(args[at] as object | undefined), bigint: true } });
     (owner as Record<string, unknown>)[name] = sync
-      ? function (this: unknown, ...args: unknown[]) { return number(read.apply(this, args) as Seen, read.apply(this, exactly(args)) as Seen); }
-      : async function (this: unknown, ...args: unknown[]) { return number(await read.apply(this, args) as Seen, await read.apply(this, exactly(args)) as Seen); };
-    undo.push(() => { (owner as Record<string, unknown>)[name] = read; });
+      ? function (this: unknown, ...args: unknown[]) {
+          return number(read.apply(this, args) as Seen, read.apply(this, exactly(args)) as Seen);
+        }
+      : async function (this: unknown, ...args: unknown[]) {
+          return number(
+            (await read.apply(this, args)) as Seen,
+            (await read.apply(this, exactly(args))) as Seen,
+          );
+        };
+    undo.push(() => {
+      (owner as Record<string, unknown>)[name] = read;
+    });
   };
   for (const name of ["statSync", "lstatSync", "fstatSync"]) wrap(fs, name, 1, true);
   for (const name of ["stat", "lstat"]) wrap(fs.promises, name, 1, false);
   wrap(handles, "stat", 0, false);
   syncBuiltinESMExports();
-  restore = () => { for (const back of undo) back(); syncBuiltinESMExports(); };
+  restore = () => {
+    for (const back of undo) back();
+    syncBuiltinESMExports();
+  };
 });
 afterEach(() => {
   restore();
@@ -49,20 +62,47 @@ afterEach(() => {
 });
 
 it("keeps only the credential file from the agent, not a file whose number is next to it", async () => {
-  const names = ["a.txt", "credential.json", "b.txt"], credential = path.join(root, "credential.json");
-  for (const name of names) { fs.writeFileSync(path.join(root, name), name); fs.statSync(path.join(root, name)); }
+  const names = ["a.txt", "credential.json", "b.txt"],
+    credential = path.join(root, "credential.json");
+  for (const name of names) {
+    fs.writeFileSync(path.join(root, name), name);
+    fs.statSync(path.join(root, name));
+  }
   const { signal } = new AbortController();
   const workspace = createAgentWorkspace(root, signal, [credential]);
-  expect([await workspace.readFile("a.txt"), await workspace.readFile("b.txt")]).toEqual(["a.txt", "b.txt"]);
-  await expect(workspace.readFile("credential.json")).rejects.toThrow("Protected workspace path refused");
+  expect([await workspace.readFile("a.txt"), await workspace.readFile("b.txt")]).toEqual([
+    "a.txt",
+    "b.txt",
+  ]);
+  await expect(workspace.readFile("credential.json")).rejects.toThrow(
+    "Protected workspace path refused",
+  );
 
-  const stage = await stageWorkspace({ workspaceRoot: root, outputDir: "out", protectedFiles: [credential], signal });
-  expect(fs.readdirSync(stage.src).filter((name) => names.includes(name)).sort()).toEqual(["a.txt", "b.txt"]);
+  const stage = await stageWorkspace({
+    workspaceRoot: root,
+    outputDir: "out",
+    protectedFiles: [credential],
+    signal,
+  });
+  expect(
+    fs
+      .readdirSync(stage.src)
+      .filter((name) => names.includes(name))
+      .sort(),
+  ).toEqual(["a.txt", "b.txt"]);
 });
 
 it("writes into the output folder itself when its name is given in other letter case, not into the folder next to it", async (context) => {
-  for (const name of ["a", "out", "b"]) { fs.mkdirSync(path.join(root, name)); fs.statSync(path.join(root, name)); }
+  for (const name of ["a", "out", "b"]) {
+    fs.mkdirSync(path.join(root, name));
+    fs.statSync(path.join(root, name));
+  }
   if (!fs.existsSync(path.join(root, "OUT"))) context.skip();
-  const stage = await stageWorkspace({ workspaceRoot: root, outputDir: "OUT", protectedFiles: [], signal: new AbortController().signal });
+  const stage = await stageWorkspace({
+    workspaceRoot: root,
+    outputDir: "OUT",
+    protectedFiles: [],
+    signal: new AbortController().signal,
+  });
   expect(stage.outputDir).toBe("out");
 });
