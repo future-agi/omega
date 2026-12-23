@@ -412,8 +412,8 @@ interface ChatSessionRow { readonly id: string; readonly createdAt: string; read
  */
 async function chatSessionRows(storePath: string, out: (text: string) => void, err: (text: string) => void, noRuns: boolean): Promise<void> {
   const folder = path.dirname(storePath);
-  if (!existsSync(path.join(folder, "chat-sessions.v2"))) return;
-  const { chatsPlace } = await import("./chat/chats-place.js"); // the chats of a link that is held are not listed
+  // The chats of a link that is held are not listed; those kept apart from them are, whether or not the folder has a store.
+  const { chatsPlace } = await import("./chat/chats-place.js");
   const own = path.resolve(folder, "chat-sessions.json"), place = chatsPlace(own, process.env);
   const sessions = place === own ? path.join(folder, "chat-sessions.v2") : place.replace(/\.json$/u, ".v2");
   if (!existsSync(sessions)) return;
