@@ -113,6 +113,74 @@ it("a run that was at its card when the folder was no longer trusted does not ru
   expect(ran).toEqual(["one"]);
 });
 
+it.each(["no", "yes"])(
+  "a run at its card is over after a %s, also when the chat was opened before the folder was trusted and has another task since",
+  (answer) => {
+    const opened = scheduler();
+    decide("trusted");
+    const before = scheduler(opened);
+    before.add(once("one"));
+    before.tick();
+    before.setAsking(all, true);
+    decide("reduced");
+    const after = scheduler(before);
+    after.add(once("only in this chat", 3_600_000));
+    if (answer === "yes")
+      expect(after.setAsking((task) => task.prompt === "one", false)).toBeUndefined();
+    after.settle(none);
+    expect(inFile().map((task) => [task.prompt, task.takenBy])).toEqual([["one", undefined]]);
+    decide("trusted");
+    expect(nextWindow()).toEqual([]);
+    expect(ran).toEqual(["one"]);
+  },
+);
+
+it("a task whose start failed while the file could not be written is put back when the folder's trust changed since", () => {
+  decide("trusted");
+  let writable = (): void => {};
+  let starts = false;
+  const run = (task: ScheduledTask): void => {
+    if (starts) return void ran.push(task.prompt);
+    writable = cannotWrite();
+    throw new Error("the turn did not start");
+  };
+  const before = scheduler(undefined, { run });
+  before.add(once("one"));
+  expect(() => before.tick()).toThrow("the turn did not start");
+  decide("reduced");
+  const after = scheduler(before, { run });
+  after.settle(none);
+  writable();
+  vi.setSystemTime(START + 32_000);
+  after.tick();
+  expect(inFile()).toMatchObject([{ status: "pending", fireCount: 0 }]);
+  starts = true;
+  decide("trusted");
+  nextWindow();
+  expect(ran).toEqual(["one"]);
+});
+
+it("line mode takes its mark off a task of the file when the folder is no longer trusted at the end of the run", async () => {
+  decide("trusted");
+  const trusted = workspaceScheduledTaskStore(root, env);
+  scheduler().add(once("one"));
+  const runs = new ScheduledRuns();
+  const fire = (task: ScheduledTask): "queued" => {
+    ran.push(task.prompt);
+    return "queued";
+  };
+  await drainDueScheduledTaskStore({ store: trusted, runs, now: Date.now(), fire });
+  expect(inFile()[0]?.takenBy).toHaveLength(1);
+  decide("reduced");
+  runs.settle(workspaceScheduledTaskStore(root, env), Date.now(), all);
+  expect(inFile()[0]?.takenBy).toHaveLength(1);
+  runs.settle(workspaceScheduledTaskStore(root, env), Date.now(), none);
+  expect(inFile()[0]).not.toHaveProperty("takenBy");
+  decide("trusted");
+  expect(nextWindow()).toEqual([]);
+  expect(ran).toEqual(["one"]);
+});
+
 it("a task made before the folder was trusted runs on time, not after the pause for another window's task", () => {
   const before = scheduler();
   before.add(once("one", 1_000));

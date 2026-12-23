@@ -253,7 +253,8 @@ class TrustedFolderScheduledTaskStore extends FileScheduledTaskStore {
   }
 
   override update(change: (tasks: readonly ScheduledTask[]) => readonly ScheduledTask[]): readonly ScheduledTask[] | undefined {
-    if (this.held().length === 0) return super.update(change);
+    // No longer trusted: the scheduler that took a run from the file still takes its mark off, and the tasks held here stay here.
+    if (this.held().length === 0 || !this.trusted()) return super.update(change);
     if (this.failedNow() === undefined) return this.write(change) ?? this.changeHeld(change);
     return this.changeHeld(change) ?? this.write(change);
   }
@@ -264,7 +265,7 @@ class TrustedFolderScheduledTaskStore extends FileScheduledTaskStore {
 
   private write(change: (tasks: readonly ScheduledTask[]) => readonly ScheduledTask[]): readonly ScheduledTask[] | undefined {
     // The person can have stopped trusting the folder since: then nothing of this chat goes into it.
-    if (!workspaceOmegaStoresTrusted({ workspaceRoot: this.folder, env: this.env })) return undefined;
+    if (!this.trusted()) return undefined;
     const saved = super.update((tasks) => change(this.withHeld(tasks)));
     if (saved === undefined) carryFailed.set(this.folder, { at: Date.now(), problem: this.problem });
     else {
@@ -285,6 +286,10 @@ class TrustedFolderScheduledTaskStore extends FileScheduledTaskStore {
     if (after.length !== before.size || after.some((task) => !before.has(task))) return undefined;
     this.session?.save(next.filter((task) => this.onlyHere(task.id)));
     return next;
+  }
+
+  private trusted(): boolean {
+    return workspaceOmegaStoresTrusted({ workspaceRoot: this.folder, env: this.env });
   }
 
   private failedNow(): { readonly problem: string } | undefined {

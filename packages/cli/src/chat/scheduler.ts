@@ -556,7 +556,7 @@ export class SchedulerService {
   /** Fire every task due at `now` (+ any downstream event-chained tasks), advance/expire, persist. */
   tick(): readonly ScheduledTask[] {
     const now = this.deps.now();
-    this.runs.retryPutBacks(this.store);
+    this.retryPutBacks();
     if (this.unsaved.store.load().length > 0) this.change((tasks) => tasks, (all) => this.runs.save(this.store, now, all));
     const listed = this.list();
     for (const task of this.runs.keptHere(this.store, listed)) this.deps.onKeptInWindow?.(task, problemOf(this.store));
@@ -635,7 +635,13 @@ export class SchedulerService {
     this.unsaved.runs.settle(this.unsaved.store, this.deps.now(), running);
   }
 
-  /** Whether a run that this scheduler or one before it took still has its mark. */
+  /** Put back what could not be saved as not run, also what a scheduler before this one took. */
+  private retryPutBacks(): void {
+    this.previous?.retryPutBacks();
+    this.runs.retryPutBacks(this.store);
+  }
+
+  /** Whether a run that this scheduler or one before it took still has its mark, or is still to be put back. */
   private hasRuns(): boolean {
     return this.previous !== undefined || this.runs.marked(this.store);
   }
@@ -752,6 +758,8 @@ export class ScheduledRuns {
   private told = false;
   /** Taken tasks that did not run and could not be put back yet. */
   private readonly toPutBack = new Map<string, ScheduledTask>();
+  /** The stores this took runs from: when the folder's trust changes, a later settle is given another one. */
+  private readonly takenIn = new Set<ScheduledTaskStore>();
   /** The tasks `keptHere` has given. */
   private readonly toldKept = new Set<string>();
 
@@ -794,7 +802,10 @@ export class ScheduledRuns {
       this.told = true;
       return undefined;
     }
-    if (taken.length > 0) this.told = false;
+    if (taken.length > 0) {
+      this.told = false;
+      this.takenIn.add(store);
+    }
     for (const task of taken) this.ran.set(task.id, nextFireOf(task) ?? -Infinity);
     return taken;
   }
@@ -854,8 +865,9 @@ export class ScheduledRuns {
     return kept;
   }
 
-  /** Whether a task in the store still has this process's mark. */
+  /** Whether a task in the store still has this process's mark, or is still to be put back. */
   marked(store: ScheduledTaskStore): boolean {
+    if (this.toPutBack.size > 0) return true;
     try {
       return this.ran.size > 0 && store.load().some((task) => ownersOf(task).some(isThisProcess));
     } catch {
@@ -865,6 +877,14 @@ export class ScheduledRuns {
 
   /** Take this process's mark off its tasks, except those `running` still names. */
   settle(store: ScheduledTaskStore, now: number, running: (task: ScheduledTask) => boolean): void {
+    for (const other of this.takenIn) {
+      if (other !== store) this.settleIn(other, now, running);
+      if (!this.marked(other)) this.takenIn.delete(other);
+    }
+    this.settleIn(store, now, running);
+  }
+
+  private settleIn(store: ScheduledTaskStore, now: number, running: (task: ScheduledTask) => boolean): void {
     const ended = (task: ScheduledTask): boolean => ownersOf(task).some(isThisProcess) && !running(task);
     let done: readonly ScheduledTask[];
     try {
