@@ -4,6 +4,7 @@ import { codexOfferedModels } from "../connect/codex-models.js";
 import { canonicalizeModelAlias, modelAliasNames } from "../connect/model-aliases.js";
 import { catalogModelIdsForVendor } from "../connect/models-dev.js";
 import type { ConnectVendor } from "../connect/store.js";
+import type { PersonAutoChoice } from "./unnamed-model.js";
 
 export type AutoModelTier = "fast" | "balanced" | "frontier" | "multimodal";
 
@@ -494,6 +495,8 @@ export function buildLineModeAutoModelCandidates(input: {
   readonly env: NodeJS.ProcessEnv;
   readonly activeVendor?: string;
   readonly pinnedVendor?: string;
+  /** What the person at this terminal saved and refused (`personAutoChoice`); absent for a script. */
+  readonly own?: PersonAutoChoice;
   readonly isUnusedClaudeToken: (vendor: ConnectVendor, authMode?: "oauth" | "apiKey") => boolean;
   readonly catalogModelsForVendor: (
     vendor: string,
@@ -513,8 +516,13 @@ export function buildLineModeAutoModelCandidates(input: {
   return (Object.keys(VENDOR_PROFILES) as ConnectVendor[]).map((vendor) => {
     const profile = VENDOR_PROFILES[vendor];
     const cred = Object.hasOwn(input.storeCreds, vendor) ? input.storeCreds[vendor] : undefined;
-    const hasCred = cred !== undefined && !input.isUnusedClaudeToken(vendor, cred.authMode);
-    const hasEnv = Boolean(profile.apiKeyEnv && input.env[profile.apiKeyEnv]?.trim()) || ((resolvedPinned ?? resolvedActive) === vendor && vendorEnvApiKey(vendor, input.env) !== undefined);
+    const authMode = cred?.authMode ?? input.own?.saved.get(vendor);
+    const hasCred =
+      (cred !== undefined && !input.isUnusedClaudeToken(vendor, cred.authMode)) ||
+      input.own?.saved.has(vendor) === true;
+    const hasEnv =
+      (Boolean(profile.apiKeyEnv && input.env[profile.apiKeyEnv]?.trim()) || ((resolvedPinned ?? resolvedActive) === vendor && vendorEnvApiKey(vendor, input.env) !== undefined)) &&
+      input.own?.refused.has(vendor) !== true;
     const probedLocalModels =
       profile.keyless === true
         ? rememberedLocalServerModels(vendor, profile.defaultModel)
@@ -530,8 +538,8 @@ export function buildLineModeAutoModelCandidates(input: {
       vendor,
       configured,
       defaultModel: probedLocalModels?.[0] ?? profile.defaultModel,
-      ...(cred?.authMode !== undefined ? { authMode: cred.authMode } : {}),
-      models: probedLocalModels ?? input.catalogModelsForVendor(vendor, cred?.authMode),
+      ...(authMode !== undefined ? { authMode } : {}),
+      models: probedLocalModels ?? input.catalogModelsForVendor(vendor, authMode),
     };
   });
 }

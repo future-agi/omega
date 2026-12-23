@@ -229,6 +229,13 @@ function savedLaunchArgs(args: readonly string[], io: ChatCommandIo): readonly s
   }
 }
 
+/** `--model auto` names no provider: whether one is there now is decided without it. */
+function withoutAutoModel(args: readonly string[]): readonly string[] {
+  if (valueAfter(args, "--model")?.trim().toLowerCase() !== "auto") return args;
+  const at = args.indexOf("--model");
+  return args.filter((_, index) => index !== at && index !== at + 1);
+}
+
 /** `omega setup` for line mode, without a key the person said no to. `--add`: it asks even when another one is ready. */
 async function runTerminalSetup(args: readonly string[], io: ChatCommandIo): Promise<number> {
   const { setupCommand } = await import("../setup-command.js");
@@ -253,7 +260,7 @@ export async function setupForHeldMessage(
   );
   await runTerminalSetup(args, io);
   const env = io.env ?? process.env;
-  const saved = savedLaunchArgs(args, io);
+  const saved = withoutAutoModel(savedLaunchArgs(args, io));
   if (chatRouteNamed(saved, env) || (await personChatChoice(saved, env)) !== undefined) return true;
   process.stdout.write(
     `\n  No model was connected, so this message was not sent:\n  ${message}\n  Connect one with \`omega setup\`, or try the offline demo with \`omega chat --backend echo\`.\n`,

@@ -82,9 +82,9 @@ export function envKeyFallbackNotice(vendor: ConnectVendor, envVarName?: string)
 }
 
 /** The first vendor (in catalog order) whose API-key variable is set; local servers (no key needed) are skipped. */
-export function firstEnvKeyVendor(env: NodeJS.ProcessEnv): ConnectVendor | undefined {
+export function firstEnvKeyVendor(env: NodeJS.ProcessEnv, leftOut?: ReadonlySet<string>): ConnectVendor | undefined {
   return vendorsByEnvKey(env).find((vendor) =>
-    VENDOR_PROFILES[vendor].keyless !== true && vendorEnvApiKey(vendor, env) !== undefined);
+    VENDOR_PROFILES[vendor].keyless !== true && leftOut?.has(vendor) !== true && vendorEnvApiKey(vendor, env) !== undefined);
 }
 
 /**
@@ -497,8 +497,8 @@ export async function resolveChatBackend(
     const explicitEchoModel = requestedModel !== undefined && chatProviderBackendId(requestedModel, "") === "echo";
     if (backend === undefined && !explicitEchoModel) {
       if (autoModelRequested) {
-        const stored = await firstStoredVendor(io.env ?? process.env);
-        const envKey = stored === undefined ? firstEnvKeyVendor(io.env ?? process.env) : undefined;
+        const own = await personAutoChoice(io.env ?? process.env); const stored = await firstStoredVendor(io.env ?? process.env) ?? CONNECT_VENDORS.find((vendor) => own.saved.has(vendor));
+        const envKey = stored === undefined ? firstEnvKeyVendor(io.env ?? process.env, own.refused) : undefined;
         const autoVendor = stored ?? envKey;
         if (autoVendor !== undefined) {
           const autoResolution = await resolveDefaultConnectBackend({
@@ -516,10 +516,12 @@ export async function resolveChatBackend(
             message: `--model auto could not use configured vendor "${autoVendor}": ${autoResolution.reason}`
           };
         }
-        return {
-          ok: false,
-          message: addedProviderAutoMessage(io.env ?? process.env) ?? "--model auto requires a configured vendor, and none is connected. Run `omega login <vendor> --api-key` (or set a provider API key env var), or omit --model to use the offline echo fallback."
-        };
+        // A provider the person added is named with the flags that use it.
+        const added = own.refused.size === 0 ? addedProviderAutoMessage(io.env ?? process.env) : undefined;
+        // A person's chat goes on below as without `--model auto`: it starts with no model and leads into setup.
+        if (added !== undefined || !personAtTerminal(io, hasFlag(args, "--json"))) {
+          return { ok: false, message: added ?? (own.refused.size > 0 ? AUTO_MODEL_REFUSED_KEYS : AUTO_MODEL_NOTHING_CONNECTED) };
+        }
       }
       // A model the operator NAMED never runs on echo: with no backend to send it to, `--model gpt-4o-mini`
       // answered "Echo: …" and exited 0, so a script could not tell it had not reached a model.
@@ -732,7 +734,7 @@ function addedProviderEchoNotice(env: NodeJS.ProcessEnv): string | undefined {
   const hint = addedProviderHint("", env);
   return hint !== undefined ? `Using offline echo (no --backend given). ${hint}` : undefined;
 }
-import { dropRefusedEnvKeys } from "./unnamed-model.js";
+import { dropRefusedEnvKeys, personAtTerminal, personAutoChoice } from "./unnamed-model.js";
 import { keyHomeOf, keyHomes } from "./key-homes.js";
 import { gatewayCredential } from "./gateway-billed-cost.js";
 import { withProviderCredential } from "../connect/provider-credential.js";
@@ -743,3 +745,9 @@ export interface ChatModelRoute {
   readonly named: string;
   readonly modelId: string;
 }
+
+/** The refusals for `--model auto` with nothing to choose from: nothing is set up, or only a key the person said no to. */
+const AUTO_MODEL_NOTHING_CONNECTED =
+  "--model auto requires a configured vendor, and none is connected. Run `omega login <vendor> --api-key` (or set a provider API key env var), or omit --model to use the offline echo fallback.";
+const AUTO_MODEL_REFUSED_KEYS =
+  "--model auto found only a key you said no to, and nothing else is saved, so nothing was sent. Connect a provider with `omega login <vendor> --api-key`, or name the one to use with --backend.";

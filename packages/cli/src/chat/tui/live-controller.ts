@@ -6394,7 +6394,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     modelId: string | undefined,
     statusLabel: string,
     switchOptions: {
-      readonly automatic?: boolean; readonly requestedName?: string; // the name typed (`fable`), kept beside the id
+      readonly automatic?: boolean; readonly saved?: boolean /* a key is saved, also where the options do not show it */; readonly requestedName?: string; // the name typed (`fable`), kept beside the id
       readonly beforeApply?: () => boolean;
       readonly afterApply?: () => void;
     } = {},
@@ -6435,7 +6435,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     if (local !== undefined && !local.ok) {
       return { ok: false, reason: local.reason };
     }
-    if (local === undefined && opt.credential !== "local-cli" && !opt.configured) { const earlyPolicy = checkManagedModelPolicy(earlyManaged.settings, modelId ?? opt.defaultModel, vendor); if (!earlyPolicy.allowed) return { ok: false, reason: earlyPolicy.reason };
+    if (local === undefined && opt.credential !== "local-cli" && !opt.configured && switchOptions.saved !== true) { const earlyPolicy = checkManagedModelPolicy(earlyManaged.settings, modelId ?? opt.defaultModel, vendor); if (!earlyPolicy.allowed) return { ok: false, reason: earlyPolicy.reason };
       const effectiveEnv = options.io.env ?? process.env;
       const customDef = loadCustomProviders(effectiveEnv)
         .find((provider) => provider.id.toLowerCase() === opt.vendor.toLowerCase());
@@ -10997,10 +10997,10 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             // this turn so "that's wrong" cannot be treated as an ordinary short prompt.
             autoModelOutcomes.noteUserCorrection(routeText);
             const escalation = autoModelOutcomes.takeEscalation();
-            const explicitBackend = valueAfter(options.args, "--backend")?.trim();
+            const explicitBackend = valueAfter(options.args, "--backend")?.trim(); const own = await personAutoChoice(options.io.env ?? process.env, explicitBackend);
             const candidates = modelOptions().map((opt) => ({
               vendor: opt.vendor,
-              configured: usableUnasked(opt, [activeProvider, explicitBackend]),
+              configured: (usableUnasked(opt, [activeProvider, explicitBackend]) && !own.refused.has(opt.vendor)) || own.saved.has(opt.vendor),
               defaultModel: opt.defaultModel,
               ...(opt.authMode !== undefined ? { authMode: opt.authMode } : {}),
               models: catalogModelsForVendor(opt.vendor, opt.authMode),
@@ -11020,7 +11020,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             let finalAutoPick = autoPick;
             if (autoPick.switched && !signal.aborted && ownsTurn()) {
               const switchRes = await switchLiveModel(autoPick.vendor, autoPick.model, "auto model", {
-                automatic: true,
+                automatic: true, saved: own.saved.has(autoPick.vendor),
                 beforeApply: ownsTurn,
               });
               if (!switchRes.ok) {
@@ -17121,7 +17121,7 @@ import { rememberSavedValues, stringifyForSaving, valuesToMaskWhenSaving } from 
 import { namedUserRecordsLine, withChatUserBrain, withChatUserMemory } from "../chat-user-memory.js";
 import { countForgetMatchesOfNamedUsers } from "../memory-operator.js";
 import { pastedApiKey } from "../../auth/pasted-api-key.js";
-import { DEMO_ANSWER_LINE, dropRefusedEnvKeys, refusedKeyInUseLine, rememberChatVendor, storedChatChoiceLine, type StoredChatChoice } from "../unnamed-model.js";
+import { DEMO_ANSWER_LINE, dropRefusedEnvKeys, personAutoChoice, refusedKeyInUseLine, rememberChatVendor, storedChatChoiceLine, type StoredChatChoice } from "../unnamed-model.js";
 import { membersAskedFor, plannedTeamText } from "../../society/member-shares.js";
 
 /** A society limit in the turn's declaration, which holds JSON: a number, "unlimited" for Infinity, or null when none is set. */

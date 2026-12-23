@@ -297,16 +297,10 @@ export function withoutProviderKeys(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
 export function optionsWithoutRefusedKeys<
   T extends { readonly vendor: string; readonly configured: boolean; readonly via?: string },
 >(options: readonly T[], env: NodeJS.ProcessEnv): readonly T[] {
-  const left = withoutRefusedEnvKeys(env);
-  if (left === env) return options;
-  const refused = new Set<string>(
-    CONNECT_VENDORS.filter(
-      (vendor) =>
-        vendorEnvApiKey(vendor, env) !== undefined && vendorEnvApiKey(vendor, left) === undefined,
-    ),
-  );
+  const refused = refusedVendors(env);
+  if (refused.length === 0) return options;
   return options.map((option) =>
-    option.via === "env" && refused.has(option.vendor)
+    option.via === "env" && refused.some((vendor) => vendor === option.vendor)
       ? { ...option, configured: false, via: "none" }
       : option,
   );
@@ -350,12 +344,7 @@ export async function dropRefusedEnvKeys(
   env: NodeJS.ProcessEnv,
   person = startedByPerson(env),
 ): Promise<void> {
-  const refused = person ? readChatModelMemory(env).refusedEnvKeys : [];
-  if (refused.length === 0) return;
-  const asked = CONNECT_VENDORS.filter((vendor) => {
-    const key = VENDOR_PROFILES[vendor].keyless === true ? undefined : vendorEnvApiKey(vendor, env);
-    return key !== undefined && refused.includes(key.envVar);
-  });
+  const asked = person ? refusedVendors(env) : [];
   if (asked.length === 0) return;
   const saved = await storedChatVendors(env);
   const { dir } = profileConnectStore(env);
@@ -367,4 +356,52 @@ export async function dropRefusedEnvKeys(
       continue;
     for (const name of vendorApiKeyEnvNames(vendor)) takeEnvKey(env, name);
   }
+}
+
+/** The providers that would run on a key variable the person said no to. */
+function refusedVendors(env: NodeJS.ProcessEnv): readonly ConnectVendor[] {
+  const refused = readChatModelMemory(env).refusedEnvKeys;
+  if (refused.length === 0) return [];
+  return CONNECT_VENDORS.filter((vendor) => {
+    const profile = VENDOR_PROFILES[vendor];
+    // A subscription's profile names its vendor's variable too, but never signs in with it.
+    const envVar = vendorEnvApiKey(vendor, env)?.envVar ?? profile.apiKeyEnv;
+    return profile.keyless !== true && refused.includes(envVar) && Boolean(env[envVar]?.trim());
+  });
+}
+
+/** What a person's own choices change where Omega chooses the provider itself. */
+export interface PersonAutoChoice {
+  /** Every provider they saved a key or sign-in for, also with `omega providers add`. */
+  readonly saved: ReadonlyMap<string, ConnectAuthMode>;
+  /** The providers that are left out: only a key variable they said no to would pay there. Also their own custom ones. */
+  readonly refused: ReadonlySet<string>;
+}
+
+/**
+ * For `--model auto`, `/model auto`. `named` is the provider
+ * that `--backend` names for this chat: it stays, also on a refused variable. Both are empty for a script, which chooses
+ * as it always did.
+ */
+export async function personAutoChoice(
+  env: NodeJS.ProcessEnv,
+  named?: string,
+  person = startedByPerson(env),
+): Promise<PersonAutoChoice> {
+  if (!person) return { saved: new Map(), refused: new Set() };
+  await dropRefusedEnvKeys(env, person);
+  const saved = await storedChatVendors(env);
+  const refused = new Set<string>(
+    refusedVendors(env).filter(
+      (vendor) => !saved.has(vendor) && vendor !== vendorForBackend(named),
+    ),
+  );
+  const { refusedEnvKeys } = readChatModelMemory(env);
+  if (refusedEnvKeys.length > 0) {
+    const { loadCustomProviders } = await import("./custom-providers.js");
+    for (const { id, apiKeyEnv } of loadCustomProviders(env))
+      if (refusedEnvKeys.includes(apiKeyEnv) && id.toLowerCase() !== named?.toLowerCase())
+        refused.add(id);
+  }
+  return { saved, refused };
 }
