@@ -11,6 +11,8 @@ export interface DeletionLeftoversInput {
   readonly userId?: string;
   /** The memory file, when this deletion leaves the memories: they hold the turns of the chat. */
   readonly memoryFile?: string;
+  /** The recorded runs of the deleted sessions are erased from the files here, and the receipt says how many. */
+  readonly runsErased?: boolean;
   /** Where this chat records its runs, when it knows. */
   readonly runs?: { readonly storePath: string; readonly url?: string };
 }
@@ -19,7 +21,11 @@ export interface DeletionLeftoversInput {
 export function deletionLeftovers(input: DeletionLeftoversInput): readonly string[] {
   const { workspaceRoot, env } = input;
   const url = input.runs === undefined ? undefined : ownField(input.runs, "url");
-  const runs = [input.runs?.storePath ?? defaultTrajectDbStorePath(env, ownField(input, "userId"))]
+  const runs = (
+    input.runsErased === true
+      ? []
+      : [input.runs?.storePath ?? defaultTrajectDbStorePath(env, ownField(input, "userId"))]
+  )
     .filter(hasText)
     .map(shownPath);
   if (url !== undefined) runs.push(url);

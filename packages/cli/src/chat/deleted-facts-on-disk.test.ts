@@ -115,15 +115,18 @@ class RememberModel implements ModelProvider {
   }
 }
 
-/** Every file under the project and the home that holds the fact, relative to the test's folder. */
-function filesWithTheFact(): string[] {
+/** Every file under the projects and the home that holds `text`, relative to the test's folder. */
+function filesWith(text: string): string[] {
   return readdirSync(root, { recursive: true, withFileTypes: true })
     .filter((entry) => entry.isFile())
     .map((entry) => path.join(entry.parentPath, entry.name))
-    .filter((file) => readFileSync(file).includes(NEEDLE))
+    .filter((file) => readFileSync(file).includes(text))
     .map((file) => path.relative(root, file))
     .sort();
 }
+
+const filesWithTheFact = () => filesWith(NEEDLE);
+const RUNS = path.join("home", ".omega", "trajectories", "trajectories.jsonl");
 
 const TURNS = ["Please note where the key is.", "What did I ask you?"] as const;
 const brainFile = () => path.join(root, "home", ".omega", "brain", "insights-brain.json");
@@ -159,6 +162,7 @@ async function lineChat(
   steps: readonly (string | (() => unknown))[],
   model = new RememberModel(),
   args: readonly string[] = [],
+  folder = workspace,
 ): Promise<string> {
   let text = "";
   const code = await chatCommand(
@@ -174,7 +178,7 @@ async function lineChat(
       isTty: false,
       color: false,
       env,
-      workspace,
+      workspace: folder,
       provider: model,
     },
   );
@@ -379,6 +383,56 @@ describe("after /delete --all confirm no file holds a remembered fact", () => {
     expect(answer).toMatchObject({ ok: true });
     expect(answer).not.toHaveProperty("stillThere");
   }, 120_000);
+
+  it("erases the recorded turns of every session it removed, and leaves those of a kept session", async () => {
+    // The other project has a session of the same name, and its turns are in the same file.
+    const other = path.join(root, "other");
+    mkdirSync(other);
+    execFileSync("git", ["-C", other, "init", "--quiet"], { stdio: "ignore" });
+    const named = ["--session", "main"];
+    await lineChat(["the kept quagga"], new RememberModel(), named, other);
+    const text = await lineChat(
+      [
+        "the first pangolin",
+        "/new",
+        "the second pangolin",
+        () => expect(filesWith("pangolin")).toContain(RUNS),
+        "/delete --all confirm --json",
+      ],
+      new RememberModel(),
+      named,
+    );
+    expect(filesWith("pangolin")).toEqual([]);
+    expect(await memoryStillHolds("pangolin")).toBe(false);
+    expect(filesWith("quagga")).toContain(RUNS);
+    const answer = JSON.parse(text.split("\n").find((line) => line.startsWith('{"delete"'))!)
+      .delete as Record<string, unknown>;
+    expect(answer).toMatchObject({
+      ok: false,
+      sessionsCleared: 2,
+      turnRecordsErased: 2,
+      turnRecordsElsewhere: 1,
+    });
+    expect(answer).not.toHaveProperty("stillThere");
+  }, 120_000);
+
+  it.runIf(process.getuid?.() !== 0)(
+    "says that the recorded turns are still there when their file cannot be read",
+    async () => {
+      const file = path.join(root, RUNS);
+      const text = await lineChat([
+        "the third pangolin",
+        () => chmodSync(file, 0o000),
+        "/delete --all confirm",
+      ]);
+      chmodSync(file, 0o600);
+      expect(receiptOf(text)).toContain(
+        "The records of their past turns could not be erased (EACCES).",
+      );
+      expect(filesWith("pangolin")).toEqual([RUNS]);
+    },
+    120_000,
+  );
 
   it("erases the original file of an ingested document, and the preview says so", async () => {
     const document = path.join(root, "badge.pdf");

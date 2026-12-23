@@ -152,7 +152,8 @@ export function findUserTrajectories(userId: string, places: TrajectoryPlaces): 
  * and from the default files, which a chat with another store path may have copied rows from. These files hold the rows of every
  * project, and a session id is unique neither across projects nor across users, so only rows of the same project folder and the
  * same user (or of no user) go. A row whose session or user name is masked or cut may be another session's: it stays and is
- * counted in `unclear`.
+ * counted in `unclear`. A row that names the session and another folder stays too, and is counted in `elsewhere`: it is another
+ * project's, or this one's from before its folder was moved.
  */
 export function eraseSessionTrajectories(
   sessionIds: readonly string[],
@@ -162,7 +163,7 @@ export function eraseSessionTrajectories(
     readonly userId: string | undefined;
     readonly env: NodeJS.ProcessEnv;
   },
-): { readonly erased: number; readonly unclear: number } {
+): { readonly erased: number; readonly unclear: number; readonly elsewhere: number } {
   const { file, workspaceRoot, userId, env } = options,
     ids = new Set<unknown>(sessionIds.filter((id) => trajectorySessionId(id) === id)),
     stored = new Set<unknown>(sessionIds.map(trajectorySessionId)),
@@ -184,13 +185,21 @@ export function eraseSessionTrajectories(
   const sum = (work: (item: string) => number): number =>
     distinct(files).reduce((total, item) => total + work(item), 0);
   const erased = sum((item) => eraseRows(item, goes));
-  return { erased, unclear: sum((item) => countRows(item, mayBeOurs)) };
+  const ofAnotherFolder: RowRule = (row) =>
+    ids.has(row("sessionId")) && row("workspace") !== workspace && row("userId") === own;
+  return {
+    erased,
+    unclear: sum((item) => countRows(item, mayBeOurs)),
+    elsewhere: sum((item) => countRows(item, ofAnotherFolder)),
+  };
 }
 
 /** What `/delete` says about the records of the past turns: how many are gone, how many may be this session's, or why they are still there. */
 export interface TurnRecordErasure {
   readonly turnRecordsErased: number;
   readonly turnRecordsUnclear?: number;
+  /** Rows that name a deleted session and another folder. */
+  readonly turnRecordsElsewhere?: number;
   readonly turnRecordsKept?: string;
 }
 
@@ -205,10 +214,11 @@ export function eraseTurnRecords(
   },
 ): TurnRecordErasure {
   try {
-    const { erased, unclear } = eraseSessionTrajectories(sessionIds, options);
+    const { erased, unclear, elsewhere } = eraseSessionTrajectories(sessionIds, options);
     return {
       turnRecordsErased: erased,
       ...(unclear > 0 ? { turnRecordsUnclear: unclear } : {}),
+      ...(elsewhere > 0 ? { turnRecordsElsewhere: elsewhere } : {}),
     };
   } catch (error) {
     if (!(error instanceof TrajectoryFileError)) throw error;
