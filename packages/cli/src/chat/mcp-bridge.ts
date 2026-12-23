@@ -1423,8 +1423,8 @@ function currentMcpOAuthEntry(server: ChatMcpServerConfig, env: NodeJS.ProcessEn
   if ("oauth" in server) return direct;
   const raw = readJsonFileSafely(userChatConfigPath(env));
   const chat = raw?.chat !== null && typeof raw?.chat === "object" ? raw.chat as Record<string, unknown> : raw;
-  if (!Array.isArray(chat?.mcpServers)) return direct;
-  const matches = chat.mcpServers.filter((value: unknown): value is McpOAuthServerEntry =>
+  if (chat === undefined) return direct;
+  const matches = mcpServerEntries(chat.mcpServers).filter((value: unknown): value is McpOAuthServerEntry =>
     value !== null && typeof value === "object" && (value as McpOAuthServerEntry).name === server.name);
   if (matches.length !== 1) return direct;
   const match = matches[0]!;
@@ -1747,3 +1747,6 @@ import { mcpServerSaid, mcpServerWords } from "./mcp-server-words.js";
  */
 const CHAT_MCP_STDIO_REQUEST_TIMEOUT_MS = 120_000;
 import { toolServerVariable } from "./taken-env-keys.js"; // last, so the documented line numbers above stay
+
+// Imported last (hoisted) so the lines above keep their numbers.
+import { mcpServerEntries } from "../mcp-written-servers.js";

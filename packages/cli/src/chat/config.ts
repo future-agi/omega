@@ -500,9 +500,9 @@ export function pickChatConfig(raw: Record<string, unknown> | undefined): ChatCo
   if (sandbox !== undefined) {
     out.sandbox = sandbox;
   }
-  if (Array.isArray(chat.mcpServers)) {
+  if (chat.mcpServers !== undefined) {
     const servers: ChatMcpServerConfig[] = [];
-    for (const entry of chat.mcpServers) {
+    for (const entry of mcpServerEntries(chat.mcpServers)) {
       if (entry !== null && typeof entry === "object") {
         const e = entry as Record<string, unknown>;
         // Refuse the entry rather than silently changing an invalid auth scheme to Bearer.
@@ -1864,3 +1864,6 @@ function allowReadDiagnostics(user: ChatConfig, project: ChatConfig): ChatConfig
 }
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { parseJsonText, readJsonFileSync, readTextFileSync } from "../json-file.js";
+
+// Imported last (hoisted) so the lines above keep their numbers.
+import { mcpServerEntries } from "../mcp-written-servers.js";
