@@ -3,6 +3,7 @@
  * the same person. Until the person trusts the folder the chats there are neither shown nor continued, and new ones are kept in the Omega home.
  */
 import { createHash } from "node:crypto";
+import { type Dirent, readdirSync } from "node:fs";
 import path from "node:path";
 import { connectHomeDir } from "../connect/store.js";
 import { chatsApartNotice, chatsLeadOutside } from "../project-data-gate.js";
@@ -10,8 +11,25 @@ import { chatsApartNotice, chatsLeadOutside } from "../project-data-gate.js";
 /** The project stores that this process opened apart: such a chat stays where it began, also when the folder is trusted meanwhile. */
 const openedApart = new Map<string, string>();
 
-/** The single file of an older chat, and the folder of the chats beside it (session-store-v2.ts). */
-const filesOf = (own: string): [string, string] => [own, own.replace(/\.json$/u, ".v2")];
+/** The single file of an older chat, the folder of the chats beside it (session-store-v2.ts), and every link in that folder. */
+function filesOf(own: string): [string, ...string[]] {
+  const store = own.replace(/\.json$/u, ".v2");
+  return [own, store, ...linksIn(store)];
+}
+
+function linksIn(folder: string): string[] {
+  let entries: Dirent[];
+  try {
+    entries = readdirSync(folder, { withFileTypes: true });
+  } catch {
+    return []; // not there, or the store itself says why it cannot be read
+  }
+  return entries.flatMap((entry) => {
+    const at = path.join(folder, entry.name);
+    if (entry.isSymbolicLink()) return [at];
+    return entry.isDirectory() ? linksIn(at) : [];
+  });
+}
 
 /** The store of a project's chats: `own` (`<project>/.omega/chat-sessions.json`), or one in the Omega home while a link leads that out of the project. */
 export function chatsPlace(own: string, env: NodeJS.ProcessEnv): string {

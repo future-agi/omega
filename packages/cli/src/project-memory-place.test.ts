@@ -126,6 +126,20 @@ describe("a memory that a link leads out of a folder nobody has trusted", () => 
     await expectHeld();
   });
 
+  it.skipIf(process.platform === "win32")(
+    "is not used when only a file beside it is a link",
+    async () => {
+      const chat = createChatMemoryStore(memoryOf(other));
+      await chat.put(note("own"));
+      const beside = `${memoryOf(other)}.tombstones.json`;
+      rmSync(beside, { force: true });
+      symlinkSync(`${memoryOf(mine)}.tombstones.json`, beside);
+      await expectHeld();
+      rmSync(beside);
+      expect(await contents(chat)).toEqual(["own"]);
+    },
+  );
+
   it("is not used through more than one link", async () => {
     symlinkSync(mine, path.join(other, "docs"), LINK);
     share(path.join(other, "docs", ".omega"));

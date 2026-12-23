@@ -250,7 +250,7 @@ export function foreignMemoryHold(
 ): "came-with-project" | undefined {
   const file = path.resolve(filePath);
   if (!waitsForTrust(file, env)) return undefined;
-  if (liesOutside(file, env)) return "came-with-project";
+  if (memoryLeadsOutside(file, env)) return "came-with-project";
   if ((ownField(env, "OMEGA_MEMORY_FILE_KEY") ?? "") !== "")
     return clearTextBeside(file).some((name) => trackedByGit([name], env) !== undefined)
       ? "came-with-project"
@@ -389,7 +389,7 @@ export function memoryLeadsOutside(
   filePath: string,
   env: NodeJS.ProcessEnv = process.env,
 ): boolean {
-  return liesOutside(path.resolve(filePath), env);
+  return linksOfMemory(path.resolve(filePath)).some((file) => liesOutside(file, env));
 }
 /** Why such a memory is not simply the person's own. */
 function whereFrom(file: string, env: NodeJS.ProcessEnv): string {
@@ -487,6 +487,19 @@ import { earlierReleaseEnd } from "./first-start.js";
 import { isOwnMemoryPlace, noteOwnMemoryPlace } from "./own-memory-keys.js";
 import { readlinkSync } from "node:fs";
 import { printableLine } from "./chat/terminal-text-sanitizer.js";
+
+/** The memory file, and each file beside it that is a link of its own. */
+function linksOfMemory(file: string): readonly string[] {
+  const beside = [...BESIDE_MEMORY.map((ending) => `${file}${ending}`), ...clearTextBeside(file)];
+  return [file, ...beside.filter(isLink)];
+}
+function isLink(file: string): boolean {
+  try {
+    return lstatSync(file).isSymbolicLink();
+  } catch {
+    return false;
+  }
+}
 
 /** `file`, which lies in `directory`, as git is asked for it: by its path in the repository, in any case where the disk does not tell them apart. */
 function pathspec(repository: string, directory: string, file: string): string {
