@@ -15483,7 +15483,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         const persisted = persistOnboardingProviderChoice({
           workspaceRoot: options.workspaceRoot,
           backend: resolved.rebind.vendor,
-          model: resolved.rebind.model, modelNamed: modelId === undefined && named !== undefined,
+          model: resolved.rebind.model, modelNamed: modelId === undefined && named !== undefined, modelPicked: modelId !== undefined,
         });
         const liveRebound = startNow || await bindLiveProviderRebind(resolved.rebind);
         handlers?.onStatus({

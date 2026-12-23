@@ -1,5 +1,6 @@
 import path from "node:path";
 import { augmentArgsWithConfig, loadChatConfig } from "../chat/config.js";
+import { startModel } from "../chat/start-default-model.js";
 import type { ChatCommandIo } from "../chat/types.js";
 import {
   agreedEnvKey,
@@ -15,7 +16,6 @@ import {
   type EnvKey,
 } from "../chat/unnamed-model.js";
 import { hasFlag, valueAfter } from "../chat/utils.js";
-import { defaultModelForVendor } from "../connect/backend.js";
 import type { ConnectVendor } from "../connect/store.js";
 import { VENDOR_PROFILES, vendorEnvApiKey, vendorsByEnvKey } from "../connect/vendor-metadata.js";
 import { stopStartupProgress } from "../startup-progress.js";
@@ -77,7 +77,7 @@ export async function envKeyToAsk(
 /** `Found OPENAI_API_KEY. Use OpenAI (gpt-6.2-sol)? Enter yes, Esc no`, and the host when a base URL sends the key elsewhere. */
 export function envKeyQuestion(key: EnvKey, env: NodeJS.ProcessEnv): string {
   const host = customHost(key.vendor, env);
-  return `Found ${key.envVar}. Use ${chatVendorName(key.vendor)}${host === undefined ? "" : ` at ${host}`} (${envKeyModel(key.vendor, env)})? Enter yes, Esc no `;
+  return `Found ${key.envVar}. Use ${chatVendorName(key.vendor)}${host === undefined ? "" : ` at ${host}`} (${startModel(key.vendor, "apiKey", env)})? Enter yes, Esc no `;
 }
 
 function customHost(vendor: ConnectVendor, env: NodeJS.ProcessEnv): string | undefined {
@@ -88,10 +88,6 @@ function customHost(vendor: ConnectVendor, env: NodeJS.ProcessEnv): string | und
         ? env["ANTHROPIC_BASE_URL"]
         : undefined;
   return url !== undefined && URL.canParse(url.trim()) ? new URL(url.trim()).host : undefined;
-}
-
-function envKeyModel(vendor: ConnectVendor, env: NodeJS.ProcessEnv): string {
-  return env[VENDOR_PROFILES[vendor].modelEnv]?.trim() || defaultModelForVendor(vendor, "apiKey");
 }
 
 /** The terminal the question is read from; `process.stdin` and `process.stdout` in the CLI. */

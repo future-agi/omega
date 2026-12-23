@@ -38,7 +38,7 @@ import { applyDirectoryTrustArgv, trustCeremonyNeededAfterArgv } from "../direct
 import { ciEnvironment } from "../ci-environment.js";
 import { detectProviders } from "../onboarding-wizard.js";
 import { requestIdeBridgeApproval } from "../../ide-command.js";
-import { defaultModelForVendor, VENDOR_PROFILES, vendorForBackend } from "../../connect/backend.js";
+import { vendorForBackend } from "../../connect/backend.js";
 import { fileTuiPreferencesStore, tuiPreferencesFilePath } from "./preferences.js";
 import { chatLaunchWorkspaceRoot } from "../workspace-root.js";
 import {
@@ -682,7 +682,7 @@ export async function prepareChatTuiLaunch(
     // A provider named without a model runs on its default: show that, not the "echo" placeholder.
     const named = remoteWorkspace === undefined ? vendorForBackend(backend) : undefined;
     if (named !== undefined && valueAfter(cfgArgs, "--model") === undefined) {
-      model = managedEnv[VENDOR_PROFILES[named].modelEnv]?.trim() || defaultModelForVendor(named, savedVendors.get(named));
+      model = startModel(named, savedVendors.get(named), managedEnv);
     }
     if (remoteWorkspace === undefined && !managedDaemonConfigured) {
       storedChoice = await personChatChoice(cfgArgs, managedEnv);
@@ -690,7 +690,7 @@ export async function prepareChatTuiLaunch(
   }
   if (storedChoice !== undefined) {
     backend = storedChoice.vendor;
-    model = defaultModelForVendor(storedChoice.vendor, storedChoice.authMode);
+    model = startModel(storedChoice.vendor, storedChoice.authMode, managedEnv);
     cfgArgs.push("--backend", storedChoice.vendor);
   }
   // No provider was chosen for this chat, so the launch sends no key of the environment anywhere, not even for a list.
@@ -1214,6 +1214,7 @@ const RELAUNCH_SHUTDOWN_TIMEOUT_MS = 6_000;
 
 import { agreedEnvKey, chatRouteNamed, personChatChoice, storedChatVendors, withoutProviderKeys, type StoredChatChoice } from "../unnamed-model.js";
 
+import { startModel } from "../start-default-model.js";
 import { closeOnUncaughtError } from "./uncaught-error-exit.js";
 
 /** How long a closing chat waits until its crash report is handed over. */

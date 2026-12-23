@@ -1,5 +1,5 @@
 import { chatProviderCatalogEntryForBackend, chatProviderVendor } from "./chat/provider-catalog.js";
-import { defaultModelForVendor, VENDOR_PROFILES } from "./connect/backend.js";
+import { startModel } from "./chat/start-default-model.js";
 import { canonicalizeModelAlias } from "./connect/model-aliases.js";
 import { omegaDocsUrl } from "./docs-urls.js";
 
@@ -14,8 +14,7 @@ export const NO_KEY_DOCS = omegaDocsUrl("help/troubleshooting/models-and-keys#no
 export function providerCheckSentence(backend: string | undefined, model: string | undefined, env: NodeJS.ProcessEnv): string | undefined {
   const vendor = chatProviderVendor(backend);
   if (vendor === undefined) return undefined;
-  const fromEnv = env[VENDOR_PROFILES[vendor].modelEnv]?.trim() || undefined;
-  const used = canonicalizeModelAlias(vendor, model ?? fromEnv ?? defaultModelForVendor(vendor));
+  const used = canonicalizeModelAlias(vendor, model ?? startModel(vendor, undefined, env));
   return `Check it: \`omega provider check ${vendor}/${used} --live\`.`;
 }
 

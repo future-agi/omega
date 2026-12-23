@@ -204,7 +204,7 @@ function connectProviderStatuses(
       label: profile.label,
       // Auth-aware default: openai+oauth (Codex) advertises its own default, not the api-key one — so the
       // picker passes a model the ChatGPT-account backend actually accepts.
-      defaultModel: defaultModelForVendor(vendor, authMode),
+      defaultModel: hasEnv || hasConnect ? defaultAtStart(vendor, defaultModelForVendor(vendor, authMode), env) : defaultModelForVendor(vendor, authMode),
       apiKeyEnv: profile.apiKeyEnv,
       configured: hasEnv || hasConnect,
       via: hasConnect ? "connect" : hasEnv ? "env" : keyless ? "local" : "none",
@@ -458,7 +458,7 @@ async function applyProvider(input: OnboardingWizardInput, vendor: string, reque
     : house ?? added ?? VENDOR_PROFILES[match as ConnectVendor];
   const profileLabel = profile.label;
   const profileKeyEnv = profile.apiKeyEnv;
-  const named = requestedModel ?? input.namedModel?.(match), model = named ?? profile.defaultModel;
+  const named = requestedModel ?? input.namedModel?.(match), model = named ?? (isClaudeCode || house !== undefined || added !== undefined ? profile.defaultModel : defaultAtStart(match as ConnectVendor, profile.defaultModel, input.env ?? process.env));
   // Checked before anything is saved or switched.
   const refusal = checkCurrentModelPolicy(input.env ?? process.env, model, match);
   if (!refusal.allowed) {
@@ -491,7 +491,7 @@ async function applyProvider(input: OnboardingWizardInput, vendor: string, reque
     persistOnboardingProviderChoice({
       workspaceRoot,
       backend,
-      model: selectedModel, modelNamed: requestedModel === undefined && named !== undefined,
+      model: selectedModel, modelNamed: requestedModel === undefined && named !== undefined, modelPicked: requestedModel !== undefined,
       configured,
       ...(input.now !== undefined ? { now: input.now } : {})
     }));
@@ -698,3 +698,4 @@ export function createOnboardingSlashCommands<Ctx>(input: OnboardingWizardInput)
 import { checkCurrentModelPolicy } from "./managed-settings.js";
 import path from "node:path";
 import { savedProfileHomeDir } from "../connect/store.js";
+import { defaultAtStart } from "./start-default-model.js";

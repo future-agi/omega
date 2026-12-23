@@ -65,9 +65,9 @@ export const DOCTOR_CHECK_IDS = [
   "user-config", "browser"
 ] as const;
 
-/** The CURRENT default model for a vendor, derived from `VENDOR_PROFILES` at call time. */
-export function vendorDefaultModel(vendor: string): string | undefined {
-  return (VENDOR_PROFILES as Record<string, { readonly defaultModel: string } | undefined>)[vendor]?.defaultModel;
+/** The model a chat on this vendor uses NOW when nobody names one (`defaultAtStart`), derived at call time. */
+export function vendorDefaultModel(vendor: string, env: NodeJS.ProcessEnv = process.env): string | undefined {
+  return CONNECT_VENDORS.filter((known) => known === vendor).map((known) => defaultAtStart(known, VENDOR_PROFILES[known].defaultModel, env))[0];
 }
 
 // ── core ────────────────────────────────────────────────────────────────────────────────────────
@@ -738,3 +738,4 @@ export function checkModelRegistry(files: readonly OverlayFileState[]): DoctorCh
 
 import type { OverlayFileState } from "../connect/model-registry-overlay.js";
 import { registryFileErrors } from "../connect/model-registry-problem.js";
+import { defaultAtStart } from "../chat/start-default-model.js";

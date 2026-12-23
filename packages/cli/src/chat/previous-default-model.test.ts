@@ -22,6 +22,7 @@ import {
   wrapEachDefault,
 } from "./previous-default-model.js";
 import { defaultModelIn190, oldDefaultModel } from "./old-default-models.js";
+import { startModel } from "./start-default-model.js";
 import { priceChatTurn } from "./turn-cost.js";
 
 /** The managed settings of the machine; the file itself has to belong to root. */
@@ -287,6 +288,7 @@ describe("a default model that the provider refuses for this account", () => {
         for (const models of [{ allowlist: [before] }, { denylist: [defaultModel] }]) {
           managed.models = models;
           await ask(await connect(vendor, RETENTION, { refused: [] }));
+          expect(startModel(vendor, "apiKey", {})).toBe(before);
         }
         expect(sent.map((body) => body.model)).toEqual([before, before]);
         expect(lines).toEqual([
@@ -334,6 +336,7 @@ describe("a default model that the provider refuses for this account", () => {
   ] as const)("%s with %s=%s starts on %s", async (vendor, variable, address, model) => {
     await ask(await connect(vendor, RETENTION, { env: { [variable]: address }, refused: [] }));
     expect(models()).toEqual([model]);
+    expect(startModel(vendor, "apiKey", { [variable]: address })).toBe(model);
     expect(lines).toEqual([]);
   });
 

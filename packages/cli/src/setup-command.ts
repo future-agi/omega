@@ -589,10 +589,9 @@ function setupReadyLine(
   const config = loadChatConfig(workspaceRoot, env);
   const configured = config.backend !== undefined && vendorForBackend(config.backend) === vendor;
   const model = (configured ? config.model?.trim() : undefined)
-    || env[VENDOR_PROFILES[vendor].modelEnv]?.trim()
-    || defaultModelForVendor(vendor, authMode);
+    || startModel(vendor, authMode, env);
   const next = configured ? "omega chat" : `omega chat --backend ${vendor}`;
-  const ended = defaultModelNotice({ config, vendor, requested: undefined, used: model, standard: model, interactive: false, env });
+  const ended = defaultModelNotice({ config, vendor, requested: undefined, used: model, standard: defaultModelForVendor(vendor, authMode), interactive: false, env });
   return `${ended !== undefined ? `${ended}\n` : ""}Ready. Model: ${model} (change with /model). Next: ${next}\n`;
 }
 
@@ -1744,6 +1743,7 @@ function writeHeadlessModelPolicyBlock(
   return 1;
 }
 import { exitFor, noteExitReason, verdictCode } from "./telemetry/exit-reason.js";
+import { startModel } from "./chat/start-default-model.js";
 import { incompleteApiKeyReason, pastedApiKey } from "./auth/pasted-api-key.js";
 import { noteSavedProfileHome, savedKeyStore } from "./chat/key-stores.js"; // appended so no line above moves
 import { chatConfigHome } from "./chat/config.js";

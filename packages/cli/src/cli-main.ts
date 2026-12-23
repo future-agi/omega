@@ -2110,14 +2110,14 @@ async function contractSpec(args: string[]): Promise<number> {
       // The model is the one a keyed run resolves: --model, then the vendor's OMEGA_<VENDOR>_MODEL, then its default. A native
       // vendor @omega/core routes (cohere, bedrock, ...) takes --model and names its key variables in NATIVE_PROTOCOL_VENDOR_INFO.
       const { chatProviderVendor } = await import("./chat/provider-catalog.js");
-      const { API_KEY_ENV, VENDOR_PROFILES, defaultModelForVendor } = await import("./connect/backend.js");
+      const { API_KEY_ENV } = await import("./connect/backend.js");
       const { canonicalizeModelAlias } = await import("./connect/model-aliases.js");
       const backend = valueAfter(args, "--backend");
       const vendor = chatProviderVendor(backend);
       const native = vendor === undefined ? NATIVE_PROTOCOL_VENDOR_INFO.find((entry) => entry.vendor === backend?.toLowerCase()) : undefined;
-      const envModel = vendor === undefined ? undefined : process.env[VENDOR_PROFILES[vendor].modelEnv]?.trim() || undefined;
+      const { startModel } = await import("./chat/start-default-model.js");
       const keyless = vendor !== undefined
-        ? keylessBackendProvider(vendor, canonicalizeModelAlias(vendor, valueAfter(args, "--model") ?? envModel ?? defaultModelForVendor(vendor)), resolved.message, API_KEY_ENV[vendor], undefined)
+        ? keylessBackendProvider(vendor, canonicalizeModelAlias(vendor, valueAfter(args, "--model") ?? startModel(vendor, undefined, process.env)), resolved.message, API_KEY_ENV[vendor], undefined)
         : native !== undefined && native.requiredEnv.length === 1
           ? keylessBackendProvider(native.vendor, valueAfter(args, "--model"), resolved.message, native.requiredEnv[0], undefined)
           : undefined;

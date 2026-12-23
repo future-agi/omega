@@ -16,7 +16,7 @@ import {
   type ResolveConnectBackendOptions,
 } from "../connect/backend.js";
 import { GPT_BEFORE, namesTheDefault } from "../connect/model-aliases.js";
-import { isVendorAddress, usesOwnAddress } from "../connect/own-address.js";
+import { isVendorAddress } from "../connect/own-address.js";
 import { VENDOR_PROFILES } from "../connect/vendor-metadata.js";
 import { telemetryHttpStatus } from "../telemetry/schema.js";
 import {
@@ -27,8 +27,8 @@ import {
 import { GATEWAY_FALLBACK_MODEL } from "./gateway-billed-cost.js";
 import { checkManagedModelPolicy, loadManagedSettings } from "./managed-settings.js";
 import { MODEL_REFUSALS } from "./model-refusals.js";
-import { defaultModelIn190, oldDefaultModel } from "./old-default-models.js";
 import { resolveChatRequestedReasoningEffort } from "./reasoning-effort-provider.js";
+import { earlierDefault, isAllowed } from "./start-default-model.js";
 
 export { isVendorAddress };
 
@@ -231,14 +231,6 @@ function requestFor(provider: ModelProvider, model: string, request: ModelReques
   return { ...rest, ...(effort !== undefined ? { reasoningEffort: effort } : {}) };
 }
 
-/** Whether the managed settings of this machine allow `model`. */
-function isAllowed(vendor: string, model: string, env: NodeJS.ProcessEnv): boolean {
-  const managed = loadManagedSettings(env);
-  return (
-    managed.failClosed !== true && checkManagedModelPolicy(managed.settings, model, vendor).allowed
-  );
-}
-
 /** Where a start says which default it uses. */
 interface DefaultStart {
   readonly key: string;
@@ -367,29 +359,15 @@ export async function resolveDefaultConnectBackend(
       ? resolved
       : await withNextChatGptModels(resolved, options, notice);
   }
-  const model = defaultModelIn190(vendor);
-  const old = model === undefined ? undefined : oldDefaultModel(vendor, model);
-  const own = usesOwnAddress(vendor, env);
-  if (
-    !resolved.ok ||
-    options.model !== undefined ||
-    (env[profile.modelEnv]?.trim() ?? "") !== "" ||
-    resolved.model !== profile.defaultModel ||
-    model === undefined ||
-    old === undefined ||
-    (old.ended && !own)
-  )
-    return resolved;
-  if (!isAllowed(vendor, model, env)) return resolved;
+  if (!resolved.ok || options.model !== undefined) return resolved;
+  const earlier = earlierDefault(vendor, resolved.model, env);
+  if (earlier === undefined) return resolved;
+  const { model, because } = earlier;
   const before = await resolveConnectBackend({ ...options, model });
   if (!before.ok) return resolved;
   const told = { key: vendor, vendor, label: profile.label, env, notice };
-  if (
-    own ||
-    isRefusedDefaultModel(vendor, resolved.model, env) ||
-    isWithheldDefault(resolved.model, model, told)
-  )
-    return before;
+  if (because === "not allowed") isWithheldDefault(resolved.model, model, told); // says so once
+  if (because !== "if refused") return before;
   return { ...resolved, provider: withPreviousDefault(resolved, before, told) };
 }
 
