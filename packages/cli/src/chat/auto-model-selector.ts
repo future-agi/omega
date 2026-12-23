@@ -217,6 +217,8 @@ export function createAutoModelOutcomeTracker(maxRecent = 100): AutoModelOutcome
     },
   };
 }
+/** Models that make pictures, video, speech or embeddings, by their names: they do not answer a chat. */
+const NOT_FOR_CHAT_RE = /(?:^|[/-])(?:image|imagine|video|tts|whisper|embed|embedding)(?:$|[/-])/iu;
 
 function isConnectVendorName(vendor: string): vendor is ConnectVendor {
   return Object.hasOwn(VENDOR_PROFILES, vendor);
@@ -459,6 +461,7 @@ export function selectAutoModelForTurn(input: {
       candidate.vendor.toLowerCase() === input.currentVendor.toLowerCase();
     for (const modelId of models) {
       if (input.excludeModel !== undefined && modelId === input.excludeModel) continue;
+      if (modelId !== candidate.defaultModel && NOT_FOR_CHAT_RE.test(modelId)) continue;
       const score = scoreModelForTier(
         candidate.vendor,
         modelId,

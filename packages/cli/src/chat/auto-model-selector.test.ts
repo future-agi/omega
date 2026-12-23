@@ -165,6 +165,20 @@ describe("auto-model-selector (item 3)", () => {
     expect(unconfiguredPin.switched).toBe(false);
   });
 
+  it("never picks a model for pictures, video or speech, however fast its name sounds", () => {
+    const pick = (vendor: string, defaultModel: string, models: readonly string[]) =>
+      selectAutoModelForTurn({
+        prompt: "hello",
+        candidates: [{ vendor, configured: true, defaultModel, models }],
+        currentVendor: vendor,
+        currentModel: defaultModel,
+      }).model;
+    expect(pick("xai", "grok-4", ["grok-4", "grok-imagine-video-1.5-lite"])).toBe("grok-4");
+    expect(
+      pick("google", "gemini-pro", ["gemini-flash-image", "gemini-flash-tts", "gemini-flash-lite"]),
+    ).toBe("gemini-flash-lite");
+  });
+
   it("keeps a Gemini 3.x flash default on fast and balanced turns instead of moving to a 2.5 flash variant", () => {
     // A Gemini 3.x flash model is a fast/balanced model, not a frontier one, so the vendor default
     // (gemini-3.5-flash-lite) must not lose to gemini-2.5-flash-image just because only 2.5 flash ids
