@@ -155,11 +155,17 @@ export function createGitGuard(run: RunGit) {
     options: GitExecOptions,
     readIt: () => Promise<T>,
   ): Promise<T> {
-    const key = JSON.stringify([what, directory, options.env]);
+    // An index or an object folder of its own changes no setting.
+    const env =
+      what === "nested"
+        ? options.env
+        : Object.entries(options.env ?? {}).filter(([name]) => !/INDEX|OBJECT/u.test(name));
+    const key = JSON.stringify([what, directory, env]);
+    const { readings = beingRead } = options;
     const reading =
-      (beingRead.get(key) as Promise<T> | undefined) ??
-      readIt().finally(() => beingRead.delete(key));
-    beingRead.set(key, reading);
+      (readings.get(key) as Promise<T> | undefined) ??
+      readIt().finally(() => options.readings ?? beingRead.delete(key));
+    readings.set(key, reading);
     return reading;
   }
 

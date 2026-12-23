@@ -80,9 +80,10 @@ export async function exportBackgroundWorktreePatch(input: {
   };
   if (unfinishedPatches.add(end).size === 1) process.on("exit", endUnfinishedPatches);
   try {
+    const readings = new Map<string, Promise<unknown>>();
     const git = (args: readonly string[], env: Readonly<Record<string, string>> = {}) => execGit(
       ["-C", checkout, "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", ...args],
-      { cwd: checkout, timeoutMs: GIT_DIFF_TIMEOUT_MS, maxBufferBytes: GIT_DIFF_MAX_BUFFER_BYTES, env, signal: ended.signal }
+      { cwd: checkout, timeoutMs: GIT_DIFF_TIMEOUT_MS, maxBufferBytes: GIT_DIFF_MAX_BUFFER_BYTES, env, signal: ended.signal, readings }
     );
     const [above, base = "", ...places] = (await git(["rev-parse", "--show-prefix", "HEAD^{tree}", "--git-path", "index", "--git-path", "objects"])).split("\n");
     if (above !== "") return undefined; // git answers for a folder above
@@ -130,7 +131,7 @@ export async function exportBackgroundWorktreePatch(input: {
     if ((await stat(draft)).size > GIT_DIFF_MAX_BUFFER_BYTES) return undefined;
     const patch = await readFile(draft);
     if (/^[-+]Subproject commit /mu.test(patch.toString("latin1"))) return undefined; // not what is inside it
-    const ignored = await ignoredInWorktree(checkout);
+    const ignored = await ignoredInWorktree(checkout, readings);
     // git apply skips the lines before the first file.
     const content = Buffer.concat([Buffer.from(ignored === "" ? "" : `Ignored by git, so not in this patch: ${ignored}\n\n`), patch]);
     await writeFile(draft, content);
@@ -371,9 +372,9 @@ export async function sweepStaleBackgroundWorktrees(input: {
 }
 
 /** Names what git ignores in a checkout: no patch and no branch holds it, and it goes with the checkout. */
-export async function ignoredInWorktree(checkout: string): Promise<string> {
+export async function ignoredInWorktree(checkout: string, readings?: Map<string, Promise<unknown>>): Promise<string> {
   if (!isBackgroundWorktreePath(checkout)) return "";
-  const status = await gitOutput(checkout, ["status", "--porcelain", "--ignored", "--untracked-files=normal"], GIT_DIFF_TIMEOUT_MS) ?? "";
+  const status = await gitOutput(checkout, ["status", "--porcelain", "--ignored", "--untracked-files=normal"], GIT_DIFF_TIMEOUT_MS, [], true, undefined, readings) ?? "";
   const names = status.split("\n").filter((line) => line.startsWith("!! ")).map((line) => line.slice(3));
   return [...names.slice(0, 5), ...(names.length > 5 ? [`and ${names.length - 5} more`] : [])].join(", ");
 }
@@ -392,7 +393,8 @@ export async function reasonToKeepWorktree(input: {
   const { path: checkout, branch } = input.worktree;
   const baseRef = input.worktree.baseCommit ?? input.worktree.baseRef;
   if (!isBackgroundWorktreePath(checkout)) return undefined; // not made here: no git runs in it, and its removal is refused
-  const read = (args: readonly string[], timeoutMs = GIT_METADATA_TIMEOUT_MS) => gitOutput(checkout, args, Math.min(timeoutMs, input.withinMs ?? timeoutMs));
+  const readings = new Map<string, Promise<unknown>>();
+  const read = (args: readonly string[], timeoutMs = GIT_METADATA_TIMEOUT_MS) => gitOutput(checkout, args, Math.min(timeoutMs, input.withinMs ?? timeoutMs), [], true, undefined, readings);
   try {
     if ((await readdir(checkout)).length === 0) return undefined;
   } catch (error) {
@@ -640,7 +642,8 @@ async function gitOutput(
   timeoutMs: number = GIT_METADATA_TIMEOUT_MS,
   allowedExitCodes: readonly number[] = [],
   trim = true,
-  env?: Readonly<Record<string, string>>
+  env?: Readonly<Record<string, string>>,
+  readings?: Map<string, Promise<unknown>>
 ): Promise<string | undefined> {
   try {
     const output = await execGit(["-C", cwd, ...args], {
@@ -648,7 +651,8 @@ async function gitOutput(
       timeoutMs,
       maxBufferBytes: GIT_DIFF_MAX_BUFFER_BYTES,
       ...(allowedExitCodes.length > 0 ? { allowedExitCodes } : {}),
-      ...(env !== undefined ? { env } : {})
+      ...(env !== undefined ? { env } : {}),
+      ...(readings !== undefined ? { readings } : {})
     });
     return trim ? output.trim() : output;
   } catch {

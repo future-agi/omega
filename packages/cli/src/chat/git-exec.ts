@@ -31,6 +31,11 @@ export interface GitExecOptions {
   readonly input?: string;
   /** Runs the project's own hooks, for a call the person asked for. */
   readonly projectHooks?: boolean;
+  /**
+   * Holds what was read of the project's settings, so that each call does not read them again. One for a few calls
+   * right after each other, while no program of the project or the model runs that could change them.
+   */
+  readonly readings?: Map<string, Promise<unknown>>;
   /** Exit codes that still return stdout, such as `git diff --no-index` returning 1 for differences. */
   readonly allowedExitCodes?: readonly number[];
   /** Ends git at once, and its group with it. */
