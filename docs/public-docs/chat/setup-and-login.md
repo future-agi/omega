@@ -210,7 +210,7 @@ The vendors, their aliases, key and model variables, default models and wire for
 
 When you name no model, a backend uses the newest generally available model of its line, in about the same price range; the [provider list](../integrations/models/index.md) has each one. When that default changes, the next interactive chat says so in one line. `/model`, `--model` and `OMEGA_<VENDOR>_MODEL` name another model. When the provider answers that your account cannot use the new default, Omega goes on with the previous one, says so in one line and remembers it; a model you named is never replaced. With `OPENAI_BASE_URL` or `ANTHROPIC_BASE_URL` at a server of your own, the default stays `gpt-4o` or `claude-opus-5-5`, because that server may not have the new one: name the model it serves.
 
-OpenAI bills a request with more than 272,000 input tokens at a higher price, so the defaults `gpt-6.2-sol` and OpenRouter's `openai/gpt-6-luna` are given no longer prompt. `--max-budget-usd` counts the higher price either way.
+OpenAI bills a request with more than 272,000 input tokens at a higher price, and OpenRouter one with 272,000 or more, so the defaults `gpt-6.2-sol` and OpenRouter's `openai/gpt-6-luna` are given only prompts at the lower price. `--max-budget-usd` counts the higher price either way.
 
 ### Model shorthands
 
@@ -505,7 +505,7 @@ First full-screen launch in an unconfigured project opens six steps: welcome, si
 
 <details><summary>Source</summary>
 
-`omega setup` and its headless flags: `packages/cli/src/setup-command.ts:164-178`. When the wizard opens: `shouldOnboard`, `packages/cli/src/chat/tui/entry.tsx:547-577`, with the stored credential checked at `packages/cli/src/chat/tui/entry.tsx:678-689` and `packages/cli/src/connect/store.ts:601-606`. Its steps: `packages/cli/src/chat/onboarding-steps.ts:24-32`.
+`omega setup` and its headless flags: `packages/cli/src/setup-command.ts:164-178`. When the wizard opens: `shouldOnboard`, `packages/cli/src/chat/tui/entry.tsx:611-641`, with the stored credential checked at `packages/cli/src/chat/tui/entry.tsx:742-753` and `packages/cli/src/connect/store.ts:601-606`. Its steps: `packages/cli/src/chat/onboarding-steps.ts:24-32`.
 
 </details>
 

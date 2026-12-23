@@ -116,7 +116,7 @@ export async function main(toolConcurrency = 4) {
 
 <details><summary>Source</summary>
 
-A call runs alone unless its tool is `readOnly`, needs no approval, has no `repeatPolicy` and is not marked serial (`packages/core/src/runtime.ts:9146-9163`). Serial calls are barriers, and runs of the others fan out up to the limit, with results kept in input order (`packages/core/src/tool-dispatch.ts:34-57`). The default is 1 (`packages/core/src/runtime.ts:2471`).
+A call runs alone unless its tool is `readOnly`, needs no approval, has no `repeatPolicy` and is not marked serial (`packages/core/src/runtime.ts:9201-9218`). Serial calls are barriers, and runs of the others fan out up to the limit, with results kept in input order (`packages/core/src/tool-dispatch.ts:34-57`). The default is 1 (`packages/core/src/runtime.ts:2502`).
 
 </details>
 
@@ -180,7 +180,7 @@ The scheduler reads `approvalRequired` last, only for a call that could otherwis
 
 <details><summary>Source</summary>
 
-The runtime dispatches the tool calls of one model response together (`packages/core/src/runtime.ts:9190-9227`).
+The runtime dispatches the tool calls of one model response together (`packages/core/src/runtime.ts:9245-9282`).
 
 </details>
 

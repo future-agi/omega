@@ -43,7 +43,7 @@ Run agents on any model OpenRouter routes to by writing `openrouter:<provider>/<
 
 <details><summary>Source</summary>
 
-The route and its key variable: `packages/core/src/models.ts:6971`. Temperature and the output cap: `packages/core/src/runtime.ts:5473-5475`, `packages/core/src/runtime.ts:5449-5456`, `packages/core/src/models.ts:1714-1719`. The first colon splits the prefix from the model name: `packages/core/src/models.ts:7182-7184`. The provider the prefix builds: `packages/core/src/models.ts:7244-7263`. What the provider supports and how it bills: `packages/core/src/models.ts:1140-1145`. Tool names: `packages/core/src/models.ts:8216-8236`. Images: `packages/core/src/models.ts:7807-7816`. Declines: `packages/core/src/models.ts:1042-1056`, `packages/core/src/models.ts:1329-1335`, `packages/core/src/models.ts:9105-9114`. Usage: `packages/core/src/models.ts:8765-8833`. Structured output: the contract is appended to the instructions, `packages/core/src/framework.ts:5438-5466`; `runJson` checks the reply, `packages/core/src/framework.ts:5272-5293`; the request body has a `response_format` with a `json_schema` from a provider built with `nativeStructuredOutput`, which the prefix turns on by default, `packages/core/src/models.ts:1654-1722`. The matrix is asserted by `examples/docs/integrations/models/im2/capabilities.test.ts:1-130`.
+The route and its key variable: `packages/core/src/models.ts:6988`. Temperature and the output cap: `packages/core/src/runtime.ts:5504-5506`, `packages/core/src/runtime.ts:5480-5487`, `packages/core/src/models.ts:1731-1736`. The first colon splits the prefix from the model name: `packages/core/src/models.ts:7199-7201`. The provider the prefix builds: `packages/core/src/models.ts:7261-7280`. What the provider supports and how it bills: `packages/core/src/models.ts:1141-1146`. Tool names: `packages/core/src/models.ts:8233-8253`. Images: `packages/core/src/models.ts:7824-7833`. Declines: `packages/core/src/models.ts:1043-1057`, `packages/core/src/models.ts:1330-1337`, `packages/core/src/models.ts:9126-9135`. Usage: `packages/core/src/models.ts:8782-8850`. Structured output: the contract is appended to the instructions, `packages/core/src/framework.ts:5438-5466`; `runJson` checks the reply, `packages/core/src/framework.ts:5272-5293`; the request body has a `response_format` with a `json_schema` from a provider built with `nativeStructuredOutput`, which the prefix turns on by default, `packages/core/src/models.ts:1671-1739`. The matrix is asserted by `examples/docs/integrations/models/im2/capabilities.test.ts:1-130`.
 
 </details>
 
@@ -99,7 +99,7 @@ stand-in saw: POST /api/v1/chat/completions, model qwen/qwen3-coder, the key as 
 
 <details><summary>Source</summary>
 
-The key is read when the provider is built, and no header is sent without one: `packages/core/src/models.ts:7225-7226`, `packages/core/src/models.ts:1261-1266`. `runAgent` builds the provider: `packages/core/src/framework.ts:2989-2995`. The smoke command's Chat Completions provider and exit code: `packages/cli/src/model-command.ts:977-1003`, `packages/cli/src/model-smoke-exit-code.ts:18-40`.
+The key is read when the provider is built, and no header is sent without one: `packages/core/src/models.ts:7242-7243`, `packages/core/src/models.ts:1262-1267`. `runAgent` builds the provider: `packages/core/src/framework.ts:2989-2995`. The smoke command's Chat Completions provider and exit code: `packages/cli/src/model-command.ts:977-1003`, `packages/cli/src/model-smoke-exit-code.ts:18-40`.
 
 </details>
 
@@ -238,7 +238,7 @@ On a direct `openrouter:` call, a request that sends a response schema (`nativeS
 
 <details><summary>Source</summary>
 
-`packages/core/src/models.ts:7272-7295`, `packages/core/src/models.ts:7021-7022`, `packages/core/src/models.ts:7298-7306`, `packages/core/src/open-router-options.ts:7-57`, `packages/core/src/open-router-options.ts:33-57`, `packages/core/src/open-router-options.ts:210-236`, `packages/core/src/models.ts:741-776`, `packages/core/src/models.ts:1610-1652`, `packages/core/src/models.ts:10233-10238`.
+`packages/core/src/models.ts:7289-7312`, `packages/core/src/models.ts:7038-7039`, `packages/core/src/models.ts:7315-7323`, `packages/core/src/open-router-options.ts:7-57`, `packages/core/src/open-router-options.ts:33-57`, `packages/core/src/open-router-options.ts:210-236`, `packages/core/src/models.ts:742-777`, `packages/core/src/models.ts:1627-1669`, `packages/core/src/models.ts:10279-10284`.
 
 </details>
 
@@ -246,7 +246,7 @@ On a direct `openrouter:` call, a request that sends a response schema (`nativeS
 
 <details><summary>Source</summary>
 
-`preset`: `packages/core/src/models.ts:779-783`, `packages/core/src/open-router-options.ts:191-200`. The model name after the first colon is sent as written: `packages/core/src/models.ts:7182-7184`. Hard-budget refusals: `packages/core/src/models.ts:1198-1232`. Pinned by `packages/core/src/open-router-presets-variants.test.ts:1-245`.
+`preset`: `packages/core/src/models.ts:780-784`, `packages/core/src/open-router-options.ts:191-200`. The model name after the first colon is sent as written: `packages/core/src/models.ts:7199-7201`. Hard-budget refusals: `packages/core/src/models.ts:1199-1233`. Pinned by `packages/core/src/open-router-presets-variants.test.ts:1-245`.
 
 </details>
 
@@ -293,7 +293,7 @@ The test checks the `Authorization` header of each request: the vault key over t
 
 <details><summary>Source</summary>
 
-The options and where the key is read: `packages/core/src/models.ts:6996-7097`, `packages/core/src/models.ts:6966-6976`, `packages/core/src/models.ts:7225-7226`. Only `runAgent` builds a provider from the model string: `packages/core/src/framework.ts:2989-2995`. The provider keeps the `fetch` it was built with: `packages/core/src/models.ts:1160-1177`. `oneKey` and the gateway provider: `packages/core/src/models.ts:10209-10255`. Gateway selection and validation: `packages/core/src/one-key-gateway.ts:518-560`. Catalogue ids and the missing-model error: `packages/core/src/one-key-gateway.ts:390-398`, `packages/core/src/one-key-gateway.ts:1006-1022`.
+The options and where the key is read: `packages/core/src/models.ts:7013-7114`, `packages/core/src/models.ts:6983-6993`, `packages/core/src/models.ts:7242-7243`. Only `runAgent` builds a provider from the model string: `packages/core/src/framework.ts:2989-2995`. The provider keeps the `fetch` it was built with: `packages/core/src/models.ts:1161-1178`. `oneKey` and the gateway provider: `packages/core/src/models.ts:10255-10301`. Gateway selection and validation: `packages/core/src/one-key-gateway.ts:518-560`. Catalogue ids and the missing-model error: `packages/core/src/one-key-gateway.ts:390-398`, `packages/core/src/one-key-gateway.ts:1006-1022`.
 
 </details>
 
@@ -360,7 +360,7 @@ The test checks that `temperature: 0.2` and `max_tokens: 512` are in the request
 
 <details><summary>Source</summary>
 
-`chatCompletionsModel` passes its options to the same provider and reads no variable: `packages/core/src/framework.ts:4354-4364`. The request body: `packages/core/src/models.ts:1654-1722`. Temperature comes from `modelSettings.temperature`, else the spec, and the output cap from a spend budget, `modelSettings.maxOutputTokens` or `pidBudgetController`, the lowest when several are set: `packages/core/src/runtime.ts:5449-5494`, else from `defaultMaxOutputTokens`: `packages/core/src/models.ts:1714-1719`. The idle limit and the wall clock: `packages/core/src/models.ts:303`, `packages/core/src/model-call-deadline.ts:78-325`. A provider with no price refuses the call: `packages/core/src/spend-budget.ts:1017-1025`.
+`chatCompletionsModel` passes its options to the same provider and reads no variable: `packages/core/src/framework.ts:4354-4364`. The request body: `packages/core/src/models.ts:1671-1739`. Temperature comes from `modelSettings.temperature`, else the spec, and the output cap from a spend budget, `modelSettings.maxOutputTokens` or `pidBudgetController`, the lowest when several are set: `packages/core/src/runtime.ts:5480-5525`, else from `defaultMaxOutputTokens`: `packages/core/src/models.ts:1731-1736`. The idle limit and the wall clock: `packages/core/src/models.ts:304`, `packages/core/src/model-call-deadline.ts:78-325`. A provider with no price refuses the call: `packages/core/src/spend-budget.ts:1017-1025`.
 
 </details>
 
@@ -401,14 +401,14 @@ The HTTP error: `packages/core/src/models.ts:1306-1308`, `packages/core/src/mode
 | The model that answered | On the direct route, `response.metadata.servedModel`, `servedProvider` and `generationId` hold the `model`, `provider` and `id` of OpenRouter's reply, on generate and on stream. A field the reply does not carry as a string is left out |
 | `reasoning_details` | The typed reasoning blocks OpenRouter returns with tool calls (generate and stream), an empty array included, ride on the first tool call and go back as received, in order, on that assistant message. This holds on the direct route and behind a meter or relay URL, because it keys on what the response carried; a `reasoning` string goes back in `reasoning`. Nothing is sent unless the response carried them, and `replayReasoningContent: false` turns it off off the direct route |
 | Output length | Without a spend budget, a run's `modelSettings.maxOutputTokens` or `pidBudgetController`, or `defaultMaxOutputTokens` on `chatCompletionsModel`, no `max_tokens` is sent, so the length of an answer is OpenRouter's default for the model |
-| Prices | A spend budget has no built-in price for OpenRouter models and needs your price for each model id. `omega chat` prices `google/gemini-3.5-flash` at OpenRouter's list price ([Vendor list prices](index.md#vendor-list-prices)), and no other OpenRouter model |
+| Prices | A spend budget and `omega chat` know the OpenRouter models in [Vendor list prices](index.md#vendor-list-prices), at OpenRouter's list price. A spend budget needs your price for any other model id |
 | Reasoning and usage | Reasoning text is not returned. `usage` carries input, output and total tokens, `cacheReadInputTokens` for `prompt_tokens_details.cached_tokens` and `cacheWriteInputTokens` for `prompt_tokens_details.cache_write_tokens`. On the direct `https://openrouter.ai/api/v1` route it also carries `providerReportedCost` for the `cost` OpenRouter reports, and `providerReportedByok` for `is_byok`. A spend budget charges a call the larger of your price table and `providerReportedCost`, and a BYOK call at the price table. A spend budget charges cache writes at your price's `cacheWritePerMillionUsd`, and at the input rate when the price has none |
 | Sampling, JSON and server tools | `top_p`, `stop`, `seed`, `frequency_penalty`, `presence_penalty`, `logprobs` and `top_logprobs` are sent only when the `ModelRequest` sets `topP`, `stop`, `seed`, `frequencyPenalty`, `presencePenalty`, `logprobs` or `topLogprobs` (which needs `logprobs: true`), in a provider wrapper or a direct provider call; they are not agent options. A JSON schema goes out as `response_format` only with `nativeStructuredOutput: true`; otherwise [Structured output](../../components/structured-output.md) checks a reply after the call. The one server-side tool sent is OpenRouter's web search, through `openRouter.webSearch` |
 | Rate limits and retries | No rate limiter is on by default. `withModelRateLimit(provider, createModelRateLimiter({ requestsPerSecond, burst }))` limits requests per second, not tokens, inside one process, across every provider that shares the limiter. A request the vendor refused (a `429` that is not a spent quota, `408`, `409`, `502`, `503`, `504` or `529`) is sent again up to three times; `retry: false` turns that off ([Retry failed calls](../../components/models-and-providers.md#retry-failed-calls)) |
 
 <details><summary>Source</summary>
 
-The body fields the provider can send: `packages/core/src/models.ts:1654-1722`; the run's output cap: `packages/core/src/runtime.ts:5449-5456`, else `defaultMaxOutputTokens`: `packages/core/src/models.ts:1714-1719`; the sampling fields `packages/core/src/chat-completions-sampling.ts:18-50` and log probabilities `packages/core/src/models.ts:8835-8843`; the `openRouter` fields, sent only to `https://openrouter.ai/api/v1`, `packages/core/src/open-router-options.ts:161-380`; a JSON schema only when `nativeStructuredOutput` is on, `packages/core/src/structured-output-native.ts:162-165`. What it reads from a reply: `packages/core/src/models.ts:1318-1376`, `packages/core/src/models.ts:8765-8833`; the cache-write count and reported cost on the direct route, `packages/core/src/models.ts:1582-1597`; how a budget prices cache writes, `packages/core/src/spend-budget.ts:65-105`. The rate limiter: `packages/core/src/model-rate-limiter.ts:34-79`. The error: `packages/core/src/models.ts:1306-1308`, `packages/core/src/models.ts:1430-1432`.
+The body fields the provider can send: `packages/core/src/models.ts:1671-1739`; the run's output cap: `packages/core/src/runtime.ts:5480-5487`, else `defaultMaxOutputTokens`: `packages/core/src/models.ts:1731-1736`; the sampling fields `packages/core/src/chat-completions-sampling.ts:18-50` and log probabilities `packages/core/src/models.ts:8852-8860`; the `openRouter` fields, sent only to `https://openrouter.ai/api/v1`, `packages/core/src/open-router-options.ts:161-380`; a JSON schema only when `nativeStructuredOutput` is on, `packages/core/src/structured-output-native.ts:162-165`. What it reads from a reply: `packages/core/src/models.ts:1319-1379`, `packages/core/src/models.ts:8782-8850`; the cache-write count and reported cost on the direct route, `packages/core/src/models.ts:1599-1614`; how a budget prices cache writes, `packages/core/src/spend-budget.ts:65-105`. The rate limiter: `packages/core/src/model-rate-limiter.ts:34-79`. The error: `packages/core/src/models.ts:1307-1309`, `packages/core/src/models.ts:1436-1438`.
 
 </details>
 

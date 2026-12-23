@@ -246,9 +246,9 @@ describe("B7 recorded S2 route-aware pricing composition", () => {
     providerId = "unlisted:model";
     const settled = spend.settleTurn(usage);
     expect(settled.costUsd).toBeCloseTo(0.00177, 12);
-    expect(settled.unpricedReason).toBe("price unknown for this model");
+    expect(settled.unpricedReason).toBe("no list price known for unlisted:model");
     expect(cost.unpricedTurns).toBe(1);
-    expect(cost.unpricedReasons).toEqual(["price unknown for this model"]);
+    expect(cost.unpricedReasons).toEqual(["no list price known for unlisted:model"]);
   });
 
   it("counts a side call when it settles, not what it was expected to cost", () => {

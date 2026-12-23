@@ -360,4 +360,21 @@ describe("a time limit on work that waits for its budget", () => {
     createWorkClock(1_000).stop();
     expect(vi.getTimerCount()).toBe(0);
   });
+
+  it("leaves no timer behind when a call begins to wait after the clock was stopped", async () => {
+    useFakeTime();
+    const clock = createWorkClock(1_000, 60_000);
+    const b = budget(1);
+    b.ask("a", 1);
+    const wait = () =>
+      b.queue.start({ holds: [{ of: b.of, amount: 1 }], refusal: () => undefined });
+    clock.run(() => {
+      clock.stop();
+      void wait();
+    });
+    expect(clock.waited()).toBe(true);
+    expect(vi.getTimerCount()).toBe(0);
+    await b.end("a", 0);
+    expect(vi.getTimerCount()).toBe(0);
+  });
 });

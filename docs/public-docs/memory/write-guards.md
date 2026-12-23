@@ -945,7 +945,7 @@ A quarantined record's importance should be at most `MEMORY_QUARANTINE_MAX_IMPOR
 
 <details><summary>Source</summary>
 
-`packages/memory/src/guards/gate.ts:119-139`, `packages/core/src/harness-os/runtime/guarded-memory.ts:42-47`, `packages/core/src/runtime.ts:11714-11731`.
+`packages/memory/src/guards/gate.ts:119-139`, `packages/core/src/harness-os/runtime/guarded-memory.ts:42-47`, `packages/core/src/runtime.ts:11769-11786`.
 
 </details>
 
@@ -984,7 +984,7 @@ Neither is stored. `conversationFactScreenCounts(receipt.rawRecords)` returns th
 
 <details><summary>Source</summary>
 
-`packages/memory/src/ingest/pipeline.ts:1387-1443`, `packages/memory/src/stores/memory-store-write-gate.ts:509-596`, `packages/memory/src/ingest/types.ts:308-314`, `packages/core/src/runtime.ts:8997`, `packages/core/src/runtime.ts:9023`.
+`packages/memory/src/ingest/pipeline.ts:1387-1443`, `packages/memory/src/stores/memory-store-write-gate.ts:509-596`, `packages/memory/src/ingest/types.ts:308-314`, `packages/core/src/runtime.ts:9052`, `packages/core/src/runtime.ts:9078`.
 
 </details>
 

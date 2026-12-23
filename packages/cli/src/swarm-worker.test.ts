@@ -19,7 +19,7 @@ import {
   type ModelRequest,
 } from "@omega/core";
 import { createMockEmergenceProvider, functionModel } from "@omega/core/testing";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { createSwarmHubClient } from "./omega-server-client.js";
 import { runSwarmHarnessMember, runSwarmWorker, swarmMemberInput } from "./swarm-worker.js";
 
@@ -30,9 +30,10 @@ afterEach(async () => {
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
 });
 
-async function localHub(leaseVisibilityMs?: number): Promise<LoopbackSwarmHub> {
+async function localHub(leaseVisibilityMs?: number, now?: () => number): Promise<LoopbackSwarmHub> {
   const local = await startLoopbackSwarmHub({
     ownerId: "hub-test",
+    ...(now === undefined ? {} : { now }),
     ...(leaseVisibilityMs === undefined
       ? {}
       : { queue: createWorkQueue({ leaseVisibilityMs, takeoverGrace: true }) }),
@@ -225,6 +226,318 @@ describe("omega worker --swarm against a local hub", () => {
     expect(local.hub.progressOf("alpha")).toMatchObject([
       { status: "failed", lastLine: "the build broke at step two" },
     ]);
+  });
+
+  const refused = () =>
+    Object.assign(new TypeError("fetch failed"), {
+      cause: Object.assign(new Error("connect ECONNREFUSED"), { code: "ECONNREFUSED" }),
+    });
+
+  it("hands its members back uncounted while its model is away, and goes on by itself when it answers", async () => {
+    const local = await localHub();
+    enqueueMembers(local, 6);
+    const attempts: number[] = [];
+    const said: string[] = [];
+    let tries = 0;
+    const back = Date.now() + 2_500;
+    const result = await runSwarmWorker({
+      hub: createSwarmHubClient({ serverUrl: local.url, swarmId: "alpha", token: TOKEN }),
+      workerId: "worker-a",
+      slots: 3,
+      onModel: (message) => said.push(message),
+      runMember: async (lease) => {
+        tries += 1;
+        if (Date.now() < back) throw refused();
+        attempts.push(lease.item.attempts);
+        return { output: "done", transcript: "" };
+      },
+    });
+    expect(local.hub.results("alpha").map((one) => one.status)).toEqual(Array(6).fill("done"));
+    expect(attempts).toEqual(Array(6).fill(0)); // none of the member's own runs was used
+    expect(tries).toBeLessThanOrEqual(6 + 5); // three at first, then one after 1 s and one after 2 s more
+    expect(said).toEqual([
+      expect.stringContaining("The model does not answer this worker (fetch failed)"),
+      expect.stringContaining("The model answers again"),
+    ]);
+    expect(result.runs.filter((run) => run.status === "completed")).toHaveLength(6);
+  }, 20_000);
+
+  it("leaves the members of a worker without its model to another worker", async () => {
+    const local = await localHub();
+    enqueueMembers(local, 12);
+    const stop = new AbortController();
+    const worker = (
+      workerId: string,
+      runMember: () => Promise<{ output: string; transcript: string }>,
+    ) =>
+      runSwarmWorker({
+        hub: createSwarmHubClient({ serverUrl: local.url, swarmId: "alpha", token: TOKEN }),
+        workerId,
+        slots: 2,
+        watch: true,
+        signal: stop.signal,
+        runMember,
+      });
+    const without = worker("without", async () => {
+      throw refused();
+    });
+    const withModel = worker("with", async () => {
+      await sleep(100);
+      return { output: "done", transcript: "" };
+    });
+    await until(() => (local.hub.results("alpha").length === 12 ? true : undefined));
+    stop.abort();
+    expect(local.hub.results("alpha").map((one) => one.status)).toEqual(Array(12).fill("done"));
+    expect((await withModel).runs.filter((run) => run.status === "completed")).toHaveLength(12);
+    expect((await without).runs.length).toBeLessThanOrEqual(2 + 5);
+  }, 20_000);
+
+  it.each([
+    ["five members", 5, 401],
+    ["one member", 1, 404],
+  ])(
+    "fails %s with the model's error when no other worker is there",
+    async (_, count, status) => {
+      let skipped = 0;
+      const local = await localHub(undefined, () => Date.now() + skipped);
+      enqueueMembers(local, count);
+      const refusedAt: number[] = [];
+      const started = Date.now();
+      await runSwarmWorker({
+        hub: createSwarmHubClient({ serverUrl: local.url, swarmId: "alpha", token: TOKEN }),
+        workerId: "worker-a",
+        slots: 1,
+        runMember: async () => {
+          // Half a minute passes on the hub's clock while the worker waits to try its model again.
+          if (refusedAt.push(Date.now()) === 1) setTimeout(() => (skipped = 31_000), 300);
+          throw Object.assign(new Error("refused by the model"), { status });
+        },
+      });
+      expect(local.hub.results("alpha")).toMatchObject(
+        Array(count).fill({ status: "failed", error: "refused by the model" }),
+      );
+      expect(refusedAt).toHaveLength(count + 1);
+      expect(Date.now() - started).toBeLessThan(8_000); // one wait, then none
+    },
+    20_000,
+  );
+
+  it.each([
+    ["fails the last member when the model answered the others and never this one", true],
+    ["waits with the last member while the model cannot be reached at all", false],
+  ])(
+    "%s",
+    async (_, answeredByGateway) => {
+      let skipped = 0;
+      const real = Date.now;
+      const clock = vi.spyOn(Date, "now").mockImplementation(() => real() + skipped);
+      cleanups.push(async () => clock.mockRestore());
+      const local = await localHub();
+      enqueueMembers(local, 3);
+      const said: string[] = [];
+      let done = 0;
+      let last: string | undefined;
+      let tries = 0;
+      await runSwarmWorker({
+        hub: createSwarmHubClient({ serverUrl: local.url, swarmId: "alpha", token: TOKEN }),
+        workerId: "worker-a",
+        slots: 1,
+        onModel: (message) => said.push(message),
+        runMember: async (lease) => {
+          last ??= done === 2 ? lease.item.id : undefined;
+          if (lease.item.id !== last) {
+            done += 1;
+            return { output: "done", transcript: "" };
+          }
+          tries += 1;
+          if (!answeredByGateway && tries === 4) return { output: "done", transcript: "" };
+          if (tries < 3) setTimeout(() => (skipped += 61_000), 300); // a minute passes before the next try
+          throw answeredByGateway
+            ? Object.assign(new Error("bad gateway"), { status: 502 })
+            : refused();
+        },
+      });
+      const settled = local.hub.results("alpha");
+      expect(settled.slice(0, 2).map((one) => one.status)).toEqual(["done", "done"]);
+      expect(settled[2]).toMatchObject(
+        answeredByGateway ? { status: "failed", error: "bad gateway" } : { status: "done" },
+      );
+      expect(tries).toBe(answeredByGateway ? 3 : 4);
+      expect(said).toHaveLength(answeredByGateway ? 1 : 2);
+    },
+    20_000,
+  );
+
+  it("waits with every open member while the gateway is down for minutes after an answer", async () => {
+    let skipped = 0;
+    const real = Date.now;
+    const clock = vi.spyOn(Date, "now").mockImplementation(() => real() + skipped);
+    cleanups.push(async () => clock.mockRestore());
+    const local = await localHub();
+    enqueueMembers(local, 3);
+    let answered = 0;
+    let refusedCalls = 0;
+    await runSwarmWorker({
+      hub: createSwarmHubClient({ serverUrl: local.url, swarmId: "alpha", token: TOKEN }),
+      workerId: "worker-a",
+      slots: 1,
+      runMember: async () => {
+        if (answered === 1 && refusedCalls < 4) {
+          refusedCalls += 1;
+          setTimeout(() => (skipped += 61_000), 300); // the gateway is down for four minutes
+          throw Object.assign(new Error("bad gateway"), { status: 503 });
+        }
+        answered += 1;
+        return { output: "done", transcript: "" };
+      },
+    });
+    expect(local.hub.results("alpha").map((one) => one.status)).toEqual(Array(3).fill("done"));
+  }, 40_000);
+
+  it("fails a member that the model alone does not answer, and runs the others", async () => {
+    const local = await localHub();
+    enqueueMembers(local, 5);
+    const result = await runSwarmWorker({
+      hub: createSwarmHubClient({ serverUrl: local.url, swarmId: "alpha", token: TOKEN }),
+      workerId: "worker-a",
+      slots: 1,
+      runMember: async (lease) => {
+        if (lease.item.subtaskId === "member-1")
+          throw Object.assign(new Error("bad gateway"), { status: 502 });
+        return { output: "done", transcript: "" };
+      },
+    });
+    const settled = local.hub.results("alpha");
+    expect(settled.filter((one) => one.status === "done")).toHaveLength(4);
+    expect(settled.filter((one) => one.status === "failed")).toMatchObject([
+      { taskId: "alpha/node-1/member-1", error: "bad gateway" },
+    ]);
+    expect(result.runs.filter((run) => run.status === "handed-back")).toHaveLength(1);
+  }, 20_000);
+
+  describe("known values in the texts of a member", () => {
+    const known = "kv7Qm2Xt9Lp4Rz8Wn3Bc6Hd1Jf5Gs0Ya7Ue2Io";
+    const lines = "alpha7Qm2Xt9Lp4\nbravo8Wn3Bc6Hd1\ncharly5Gs0Ya7Ue2Io";
+    const spaced = "delta4Rz8Wn3 echo6Hd1Jf5G foxtrot7Ue2Io";
+
+    /** Runs one member and returns what the hub keeps of its error, its progress and its transcript. */
+    async function kept(member: {
+      readonly line?: string;
+      readonly error?: string;
+      readonly transcript?: string;
+    }) {
+      vi.stubEnv("ACME_API_KEY", known);
+      vi.stubEnv("ACME_PRIVATE_KEY", lines);
+      vi.stubEnv("ACME_PASSWORD", spaced);
+      cleanups.push(() => void vi.unstubAllEnvs());
+      const local = await localHub();
+      enqueueMembers(local, 1);
+      const result = await runSwarmWorker({
+        hub: createSwarmHubClient({ serverUrl: local.url, swarmId: "alpha", token: TOKEN }),
+        workerId: "worker-a",
+        slots: 1,
+        progressIntervalMs: 20,
+        runMember: async (_lease, _signal, report) => {
+          if (member.line !== undefined) report({ lastLine: member.line });
+          if (member.error !== undefined) throw new Error(member.error);
+          return { output: "ok", transcript: member.transcript ?? "" };
+        },
+      });
+      const transcript = result.runs[0]?.transcriptArtifactId;
+      return {
+        ...(member.transcript !== undefined && transcript !== undefined
+          ? { transcript: await local.hub.readTranscript("alpha", transcript) }
+          : {}),
+        runError: result.runs[0]?.error,
+        error: local.hub.results("alpha")[0]?.error,
+        lastLine: local.hub.progressOf("alpha")[0]?.lastLine,
+      };
+    }
+
+    it("keeps no part of one that the length limit cuts", async () => {
+      const line = "y ".repeat(90);
+      expect((await kept({ line: `${line}${known} tail` })).lastLine).toBe(
+        `${line}[redacted] tail`,
+      );
+      const long = "x ".repeat(1_990);
+      const failed = await kept({ error: `${long}${known} tail` });
+      expect(failed.error).toBe(`${long}[redacted] tail`);
+      expect(failed.runError).toBe(failed.error);
+      expect((await kept({ error: `${line}${known} tail` })).lastLine).toBe(
+        `${line}[redacted] tail`,
+      );
+    });
+
+    it("masks one of several lines", async () => {
+      expect((await kept({ line: `bad ${lines}\nend` })).lastLine).toBe("bad [redacted] end");
+      expect(await kept({ error: `bad ${lines}\nend` })).toEqual({
+        runError: "bad [redacted] end",
+        error: "bad [redacted] end",
+        lastLine: "bad [redacted] end",
+      });
+    });
+
+    it("masks one in what is said and stored when the model is away", async () => {
+      vi.stubEnv("ACME_API_KEY", known);
+      cleanups.push(() => void vi.unstubAllEnvs());
+      const local = await localHub();
+      enqueueMembers(local, 1);
+      const said: string[] = [];
+      let tries = 0;
+      const result = await runSwarmWorker({
+        hub: createSwarmHubClient({ serverUrl: local.url, swarmId: "alpha", token: TOKEN }),
+        workerId: "worker-a",
+        slots: 1,
+        onModel: (message) => said.push(message),
+        runMember: async () => {
+          tries += 1;
+          if (tries === 1) throw Object.assign(new Error(`no answer ${known}`), { status: 503 });
+          return { output: "done", transcript: "" };
+        },
+      });
+      expect(said[0]).toContain("(no answer [redacted])");
+      expect(result.runs[0]).toMatchObject({
+        status: "handed-back",
+        error: "no answer [redacted]",
+      });
+    }, 20_000);
+
+    // Compared outside expect: a failure would print 8 Mi characters.
+    describe("in a transcript at its length limit", () => {
+      const limit = 8 * 1024 * 1024;
+      const note = `\n[transcript cut at ${limit} characters]`;
+
+      it("keeps no part of one that the limit cuts", async () => {
+        const rest = "v".repeat(100_000);
+        // The mask is 28 characters shorter than the value, and the text ends that much before the limit.
+        const cut = await kept({ transcript: `${"w".repeat(limit - 20)}${known}${rest}` });
+        expect(cut.transcript?.slice(limit - 33)).toBe(`wwwww${note}`);
+        const before = await kept({ transcript: `${"w".repeat(limit - 60)}${known}${rest}` });
+        expect(before.transcript?.slice(limit - 65)).toBe(
+          `wwwww[redacted]${"v".repeat(22)}${note}`,
+        );
+      });
+
+      it("keeps no part of any when the text is full of them", async () => {
+        const { transcript } = await kept({ transcript: `${known} `.repeat(limit / 32) });
+        expect(transcript?.includes(known.slice(0, 4))).toBe(false);
+        expect(transcript?.endsWith(note)).toBe(true);
+        expect((transcript?.length ?? 0) > limit / 5).toBe(true);
+      });
+
+      it("does not say it was cut when the masked text fits", async () => {
+        const { transcript } = await kept({ transcript: `${"w".repeat(limit - 20)}${known}` });
+        expect(transcript?.slice(limit - 25)).toBe("wwwww[redacted]");
+      });
+    });
+
+    it("masks one that the folding completes at the length limit", async () => {
+      const line = "z ".repeat(90);
+      const wrapped = spaced.replaceAll(" ", "\n  ");
+      expect((await kept({ line: `${line}${wrapped} tail` })).lastLine).toBe(
+        `${line}[redacted] tail`,
+      );
+    });
   });
 
   it("hands in a finished member again after a dropped connection, and fails one whose result the hub refuses", async () => {

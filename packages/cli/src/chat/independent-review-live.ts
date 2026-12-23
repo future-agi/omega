@@ -40,11 +40,10 @@ export interface LiveIndependentReviewOptions {
   readonly sessionId?: () => string;
   /** The cancel signal of the command that starts the review, read as it starts. */
   readonly signal?: () => AbortSignal | undefined;
-  /** The most time one review may take. Default 5 minutes. */
+  /** The most time one review may take, see `INDEPENDENT_REVIEW_DEFAULT_TIMEOUT_MS`. */
   readonly timeoutMs?: number;
 }
 
-const REVIEW_TIMEOUT_MS = 5 * 60_000;
 /** What the reviewer may use: the files of the workspace, and nothing that knows the author's chats or reaches the web. */
 const REVIEWER_TOOLS: ReadonlySet<string> = new Set([
   "file_list",
@@ -82,13 +81,14 @@ export function createLiveIndependentReviewRunner(
     if (leftOut === undefined) {
       return { ok: false, reason: "git could not list all changed files" };
     }
+    const newFiles = diff.leftOut === undefined ? "" : `. ${diff.leftOut.replace(/\.$/u, "")}`;
     if (!diff.ok || diff.diff === undefined || diff.diff.trim().length === 0) {
       return {
         ok: false,
         reason: !diff.ok
           ? (diff.reason ?? "git diff unavailable")
           : leftOut.length > 0
-            ? `only files that chat does not read have changed (${fileList(leftOut)})`
+            ? `only files that the reviewer does not read have changed (${fileList(leftOut)})${newFiles}`
             : "the diff is empty",
       };
     }
@@ -113,11 +113,12 @@ export function createLiveIndependentReviewRunner(
           options,
           reviewTask(delegateRequest, rubric, code),
           diffParts(delegateRequest.diff).map((part) => part.file),
+          delegateRequest.signal,
         );
         const verdict = readCodedVerdict(answer.text, code);
         const why =
           answer.unfinished ??
-          unseenPart(delegateRequest) ??
+          unseenPart(delegateRequest, newFiles) ??
           (hasUnclearBlocking(answer.text)
             ? "the reviewer's answer may have a blocking finding"
             : undefined);
@@ -144,6 +145,7 @@ export function createLiveIndependentReviewRunner(
             ...(leftOut.length > 0 ? { leftOutFiles: leftOut } : {}),
             stat: diff.stat ?? { files: 0, insertions: 0, deletions: 0 },
             promptCharCap: INDEPENDENT_REVIEW_DIFF_CHAR_CAP,
+            ...(options.timeoutMs !== undefined ? { timeoutMs: options.timeoutMs } : {}),
           },
           delegate,
           reviewer: { label: "independent reviewer", freshContext: true, model: provider.id },
@@ -238,7 +240,7 @@ const plainGit: GitRunner = (args, cwd) => {
 };
 
 /**
- * The changed files that are not in `shown`: protected ones, and new ones git could not read. Omega's own state is ignored by git.
+ * The changed files that are not in `shown`: protected ones, and new ones, which a diff for a model does not have. Omega's own state is ignored by git.
  * Undefined when git cannot list them.
  */
 async function leftOutFiles(
@@ -248,7 +250,7 @@ async function leftOutFiles(
 ): Promise<readonly string[] | undefined> {
   const names = (text: string): string[] => diffParts(text).map((part) => part.file);
   const inDiff = new Set(names(shown));
-  const all = await computeReviewDiff(root, scope, plainGit); // read here only, never sent
+  const all = await computeReviewDiff(root, scope, plainGit, async () => []); // read here only, never sent
   const untracked =
     scope.mode === "uncommitted"
       ? await Promise.resolve(plainGit(UNTRACKED_FILES, root)).catch(() => undefined)
@@ -265,12 +267,15 @@ function fenceFor(text: string): string {
   return "`".repeat(Math.max(3, longest + 1));
 }
 
-function unseenPart(request: IndependentReviewDelegateRequest): string | undefined {
+function unseenPart(
+  request: IndependentReviewDelegateRequest,
+  newFiles: string,
+): string | undefined {
   if (request.unreadFiles === undefined) return undefined;
   const long = request.truncated
     ? ". The change is too long for one review: review it in smaller parts, for example with --staged or --commit <ref>"
     : "";
-  return `not all of the change was read, so it cannot be approved. Not read, or not to the end: ${fileList(request.unreadFiles)}${long}`;
+  return `not all of the change was read, so it cannot be approved. Not read, or not to the end: ${fileList(request.unreadFiles)}${newFiles}${long}`;
 }
 
 interface ReviewerAnswer {
@@ -284,6 +289,7 @@ async function askReviewer(
   options: LiveIndependentReviewOptions,
   task: ReviewTask,
   files: readonly string[],
+  timeout: AbortSignal,
 ): Promise<ReviewerAnswer> {
   const binding = options.delegateSociety.memberBinding();
   if (binding === undefined) throw new NoReviewVerdict("the reviewer is not ready yet");
@@ -298,7 +304,6 @@ async function askReviewer(
     tools: tools.map((tool) => tool.name),
     toolConcurrency: 4,
   };
-  const timeout = AbortSignal.timeout(options.timeoutMs ?? REVIEW_TIMEOUT_MS);
   const stop = options.signal?.();
   const signal = stop === undefined ? timeout : AbortSignal.any([stop, timeout]);
   const userId = ownField(binding, "userId");

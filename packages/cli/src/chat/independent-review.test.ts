@@ -324,6 +324,40 @@ describe("runIndependentReview", () => {
     expect(result.receipt.blockingCount).toBe(0);
   });
 
+  it.each([
+    ["never answers", () => new Promise<IndependentReviewDelegateOutput>(() => {})],
+    [
+      "ignores the abort and approves later",
+      () => new Promise<IndependentReviewDelegateOutput>((resolve) => setTimeout(() => resolve({ text: "", verdict: "pass" }), 60))
+    ]
+  ])("ends without a verdict and stores nothing when the delegate %s", async (_name, answer) => {
+    let signal: AbortSignal | undefined;
+    const stored: unknown[] = [];
+    const run = runIndependentReview({
+      request: request({ timeoutMs: 20 }),
+      delegate: {
+        review(asked) {
+          signal = asked.signal;
+          return answer();
+        }
+      },
+      reviewer: { label: "delegate", freshContext: true },
+      artifactSink: { store: async (verdict) => (stored.push(verdict), { id: "x" }) }
+    });
+    await expect(run).rejects.toThrow(NoReviewVerdict);
+    await expect(run).rejects.toThrow("the reviewer did not finish in time");
+    expect(signal?.aborted).toBe(true);
+    await new Promise((resolve) => setTimeout(resolve, 80));
+    expect(stored).toEqual([]);
+  });
+
+  it("says how long the reviewer took", async () => {
+    const { delegate } = delegateReturning({ text: "", verdict: "pass" });
+    const result = await runIndependentReview({ request: request(), delegate, reviewer: { label: "delegate", freshContext: true } });
+    expect(result.receipt.elapsedMs).toBeGreaterThanOrEqual(0);
+    expect(result.human).toMatch(/ {2}elapsed: [\d.]+ s\n/u);
+  });
+
   it("does not claim fresh context when the caller says the delegate was not fresh", async () => {
     const { delegate } = delegateReturning({ text: "", verdict: "pass" });
     const result = await runIndependentReview({

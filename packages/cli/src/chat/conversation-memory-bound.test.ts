@@ -72,10 +72,8 @@ describe("a long paste as the first message", () => {
       [],
       memory,
     );
-    const kept = (await memory.list()).map((record) => record.content);
-    expect(kept.some((text) => text.startsWith("[long message, "))).toBe(true);
-    expect(Math.max(...kept.map((text) => text.length))).toBeLessThanOrEqual(
-      MAX_CONVERSATION_MEMORY_CHARS,
+    expect((await memory.list()).map((record) => record.content)).toContain(
+      LOG.replaceAll("\n", " "),
     );
     const later = new ScriptedModel(() => "ok");
     await runLineChat(
@@ -143,6 +141,76 @@ describe("a long paste as the first message", () => {
       importance: 0.9,
     });
     expect(saved.content).toBe(LOG);
+  });
+});
+
+/** A paste of `length` lines with one fact, `at` a share of the way through it. */
+const FACT = "The staging database moves to port 7411.";
+const paste = (at: number, length = 400): string => {
+  const lines = Array.from({ length }, (_, line) => `step ${line} finished without a remark.`);
+  lines.splice(Math.round(at * length), 0, FACT);
+  return lines.join("\n");
+};
+
+describe("a fact inside a long message", () => {
+  it.each([0, 0.02, 0.5, 0.97, 1])(
+    "is recalled in a later session, %s of the way through",
+    async (at) => {
+      const workspace = sessionWorkspace();
+      const memory = new InMemoryMemoryStore();
+      const text = paste(at).replaceAll("\n", " ");
+      const answer = new ScriptedModel(() => "read it");
+      await runLineChat(workspace, answer, [text, "/exit"], [], memory);
+      const later = new ScriptedModel(() => "ok");
+      const question = "Which port does the staging database use?";
+      await runLineChat(workspace, later, [question, "/exit"], [], memory);
+      const sent = JSON.stringify(later.requests[0]!.messages);
+      expect(sent).toContain(FACT);
+      expect(sent).not.toContain("step 100 finished");
+    },
+  );
+
+  it("takes no more room than a note without a matching part", async () => {
+    const query = "Which port does the staging database use?";
+    for (const at of [0.03, 0.3, 0.5, 0.8, 0.95]) {
+      const note = conversationMemoryText(paste(at, 4_000), query);
+      expect(note).toContain(FACT);
+      expect(note).toMatch(
+        /^\[long message, [^\]]*the part that matches are kept here\]\nstep 0 /u,
+      );
+      expect(note.trimEnd().endsWith("step 3999 finished without a remark.")).toBe(true);
+      expect(note.length).toBeLessThanOrEqual(1_700);
+      expect(conversationMemoryText(note, query)).toBe(note);
+    }
+  });
+
+  it("is found by its rarer words, not by those of every line", () => {
+    const text = paste(0.5).replaceAll("finished without a remark", "of the log is what it was");
+    expect(conversationMemoryText(text, "What is the port of the staging databases?")).toContain(
+      FACT,
+    );
+  });
+
+  it("is found when the question shares only the word that every line has", () => {
+    const text = paste(0.5).replaceAll("step", "staging step");
+    expect(conversationMemoryText(text, "Where do I reach the staging machines?")).toContain(FACT);
+  });
+
+  it("does not hide a second match when the first stands at the start", () => {
+    const text = `The staging port changed.\n${paste(0.5)}`;
+    expect(conversationMemoryText(text, "Which port does staging use?")).toContain(FACT);
+  });
+
+  it("is found in a script without spaces between words", () => {
+    const filler = "今日は特に変わったことはありませんでした。".repeat(200);
+    const text = `${filler}検証用データベースのポートは7411です。${filler}`;
+    expect(conversationMemoryText(text, "データベースのポートは何番ですか")).toContain("7411");
+  });
+
+  it("shows no part of one long unbroken value", () => {
+    const value = `port${"Zx9".repeat(400)}`;
+    const text = `${"nothing here. ".repeat(100)}port ${value} port. ${"nothing here. ".repeat(100)}`;
+    expect(conversationMemoryText(text, "which port?")).not.toContain("Zx9");
   });
 });
 

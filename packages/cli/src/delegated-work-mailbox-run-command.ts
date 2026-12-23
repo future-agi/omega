@@ -214,7 +214,7 @@ export async function delegatedWorkMailboxRunCommand(
   const startedAt = new Date(startedAtMs).toISOString();
   let idlePolls = 0;
   let stopReason: DelegatedWorkMailboxStopReason = "idle";
-  let failure = false, workerFailed = false, stops = false; // stops: a failure that may meet the next delivery too
+  let failure = false, workerFailed = false, stops = false, signInRefusedTasks = 0; // stops: a failure that may meet the next delivery too
 
   while (loop.maxDeliveries === undefined || results.length < loop.maxDeliveries) {
     const session = await mailboxStore.getSession(sessionId);
@@ -372,7 +372,7 @@ export async function delegatedWorkMailboxRunCommand(
       subagentSession = await supervisor.wait(started.id);
       if (workerEventParser !== undefined) {
         await workerEventParser.close();
-        warnOfUndeliveredWorkerEvents(workerEventParser, subagentSession.id, subagentSessionStorePath);
+        signInRefusedTasks = warnOfUndeliveredWorkerEvents(workerEventParser, subagentSession.id, subagentSessionStorePath, signInRefusedTasks);
       }
     } finally {
       supervisor.dispose();
@@ -480,12 +480,12 @@ export async function delegatedWorkMailboxRunCommand(
     });
     results.push(result);
     if (subagentSession.status !== "succeeded" || undeliveredNote !== "") {
-      failure = true; const delivered = subagentSession.status === "succeeded"; workerFailed ||= !delivered; const stopsHere = !delivered || workerEventParser?.gaveUp === true || workerEventParser?.signInRefused === true; stops ||= stopsHere; deps.onDeliveryFailed?.({ stops, lasts: ackStatus !== "failed" && ackStatus !== "blocked", delivered });
+      failure = true; const delivered = subagentSession.status === "succeeded"; workerFailed ||= !delivered; const stopsHere = !delivered || workerEventParser?.gaveUp === true; stops ||= stopsHere; deps.onDeliveryFailed?.({ stops, lasts: ackStatus !== "failed" && ackStatus !== "blocked", delivered });
       // The queue goes on when the worker succeeded and only an event of it was refused: the delivery is acknowledged, so
-      // its paid work does not run again. A failed worker, a refused sign-in and a silent server (without --watch) stop it.
-      const watchesOn = loop.watch && delivered && mailboxRefused(workerEventParser) && workerEventParser?.signInRefused !== true;
+      // its paid work does not run again. A failed worker and a silent server (without --watch) stop it.
+      const watchesOn = loop.watch && delivered && mailboxRefused(workerEventParser);
       if (stopsHere && !watchesOn && !hasFlag(args, "--continue-on-failure")) {
-        stopReason = "failure"; if (delivered && (loop.maxDeliveries === undefined || results.length < loop.maxDeliveries)) warnOfStoppedQueue(workerEventParser?.signInRefused === true);
+        stopReason = "failure"; if (delivered && (loop.maxDeliveries === undefined || results.length < loop.maxDeliveries)) warnOfStoppedQueue();
         break;
       }
     }
@@ -530,7 +530,7 @@ export async function delegatedWorkMailboxRunCommand(
       process.stdout.write(`Mailbox delivery processed: record=${record.id ?? "unknown"} session=${subagentSession.id ?? "unknown"} status=${subagentSession.status ?? record.status ?? "unknown"}\n`);
     }
   }
-  return mailboxRunExitCode(failure, workerFailed, deps);
+  sumUpSignInRefusals(signInRefusedTasks); return mailboxRunExitCode(failure, workerFailed, deps);
 }
 
 async function delegatedWorkMailboxRunRemote(
@@ -585,7 +585,7 @@ async function delegatedWorkMailboxRunRemote(
   const startedAt = new Date(startedAtMs).toISOString();
   let idlePolls = 0;
   let stopReason: DelegatedWorkMailboxStopReason = "idle";
-  let failure = false, workerFailed = false, stops = false; // stops: a failure that may meet the next delivery too
+  let failure = false, workerFailed = false, stops = false, signInRefusedTasks = 0; // stops: a failure that may meet the next delivery too
 
   while (loop.maxDeliveries === undefined || results.length < loop.maxDeliveries) {
     const session = await getRemoteAgentMailboxSession(serverUrl, auth, sessionId);
@@ -777,7 +777,7 @@ async function delegatedWorkMailboxRunRemote(
       subagentSession = await supervisor.wait(started.id);
       if (workerEventParser !== undefined) {
         await workerEventParser.close();
-        warnOfUndeliveredWorkerEvents(workerEventParser, subagentSession.id, subagentSessionStorePath);
+        signInRefusedTasks = warnOfUndeliveredWorkerEvents(workerEventParser, subagentSession.id, subagentSessionStorePath, signInRefusedTasks);
       }
     } finally {
       supervisor.dispose();
@@ -888,12 +888,12 @@ async function delegatedWorkMailboxRunRemote(
     });
     results.push(result);
     if (subagentSession.status !== "succeeded" || undeliveredNote !== "") {
-      failure = true; const delivered = subagentSession.status === "succeeded"; workerFailed ||= !delivered; const stopsHere = !delivered || workerEventParser?.gaveUp === true || workerEventParser?.signInRefused === true; stops ||= stopsHere; deps.onDeliveryFailed?.({ stops, lasts: ackStatus !== "failed" && ackStatus !== "blocked", delivered });
+      failure = true; const delivered = subagentSession.status === "succeeded"; workerFailed ||= !delivered; const stopsHere = !delivered || workerEventParser?.gaveUp === true; stops ||= stopsHere; deps.onDeliveryFailed?.({ stops, lasts: ackStatus !== "failed" && ackStatus !== "blocked", delivered });
       // The queue goes on when the worker succeeded and only an event of it was refused: the delivery is acknowledged, so
-      // its paid work does not run again. A failed worker, a refused sign-in and a silent server (without --watch) stop it.
-      const watchesOn = loop.watch && delivered && mailboxRefused(workerEventParser) && workerEventParser?.signInRefused !== true;
+      // its paid work does not run again. A failed worker and a silent server (without --watch) stop it.
+      const watchesOn = loop.watch && delivered && mailboxRefused(workerEventParser);
       if (stopsHere && !watchesOn && !hasFlag(args, "--continue-on-failure")) {
-        stopReason = "failure"; if (delivered && (loop.maxDeliveries === undefined || results.length < loop.maxDeliveries)) warnOfStoppedQueue(workerEventParser?.signInRefused === true);
+        stopReason = "failure"; if (delivered && (loop.maxDeliveries === undefined || results.length < loop.maxDeliveries)) warnOfStoppedQueue();
         break;
       }
     }
@@ -937,7 +937,7 @@ async function delegatedWorkMailboxRunRemote(
       process.stdout.write(`Hosted mailbox delivery processed: record=${record.id ?? "unknown"} session=${subagentSession.id ?? "unknown"} status=${subagentSession.status ?? record.status ?? "unknown"}\n`);
     }
   }
-  return mailboxRunExitCode(failure, workerFailed, deps);
+  sumUpSignInRefusals(signInRefusedTasks); return mailboxRunExitCode(failure, workerFailed, deps);
 }
 
 /** Binds the server requests made while one event is delivered to the parser's signal, so that giving up on the event stops them. */
@@ -960,7 +960,7 @@ function reachingAnswer(
   };
 }
 
-type UndeliveredWorkerEvents = Pick<DelegatedWorkMailboxWorkerEventStreamParser, "errors" | "undelivered" | "undeliveredAnswers" | "unfinishedAnswers">;
+type UndeliveredWorkerEvents = Pick<DelegatedWorkMailboxWorkerEventStreamParser, "errors" | "undelivered" | "signInRefused" | "undeliveredAnswers" | "unfinishedAnswers">;
 
 /** "" when everything was confirmed. */
 function undeliveredWorkerEventsNote(parser: UndeliveredWorkerEvents | undefined): string {
@@ -992,9 +992,20 @@ function warnOfUnfinishedAnswer(delivery: AgentMailboxDelivery, question: JsonVa
   );
 }
 
-/** Says once per unconfirmed event or answer, on stderr, without adding anything to JSON output. */
-function warnOfUndeliveredWorkerEvents(parser: UndeliveredWorkerEvents, subagentSessionId: string, storePath: string): void {
-  const events = new Set(parser.undelivered);
+/**
+ * Says once per unconfirmed event or answer, on stderr, without adding anything to JSON output. Events refused because of the
+ * sign-in are said once per run: the next ones meet the same. Gives back how many tasks of the run had such events.
+ */
+function warnOfUndeliveredWorkerEvents(parser: UndeliveredWorkerEvents, subagentSessionId: string, storePath: string, signInRefusedTasks: number): number {
+  const refused = new Set(parser.signInRefused);
+  if (refused.size > 0 && signInRefusedTasks === 0) {
+    process.stderr.write(
+      "omega delegated-work mailbox-run: the server refused this worker's events (401 or 403), so they are not stored there. Its tasks are still acknowledged. " +
+      `Check what the key for --server may do. The output of each worker is kept in its subagent session (${storePath}).\n`
+    );
+  }
+  const tasks = signInRefusedTasks + (refused.size > 0 ? 1 : 0);
+  const events = new Set(parser.undelivered.filter((event) => !refused.has(event)));
   const answers = new Set(parser.undeliveredAnswers);
   for (const error of parser.errors) {
     const kind = events.has(error) ? "worker event" : answers.has(error) ? "answer to the worker" : undefined;
@@ -1004,8 +1015,16 @@ function warnOfUndeliveredWorkerEvents(parser: UndeliveredWorkerEvents, subagent
       `${displayText(error.reason.trim(), { max: 1_000, suffix: "...", keepTab: true, keepNewline: true })}\n`
     );
   }
-  if (events.size === 0 && answers.size === 0) return;
-  process.stderr.write(`The worker's output is kept in subagent session ${subagentSessionId} (${storePath}).\n`);
+  if (events.size > 0 || answers.size > 0) process.stderr.write(`The worker's output is kept in subagent session ${subagentSessionId} (${storePath}).\n`);
+  return tasks;
+}
+
+function sumUpSignInRefusals(tasks: number): void {
+  if (tasks === 0) return;
+  process.stderr.write(
+    `omega delegated-work mailbox-run: ${tasks} ${tasks === 1 ? "task was" : "tasks were"} acknowledged, but the server refused events of ${tasks === 1 ? "its worker" : "their workers"} (401 or 403), so those are not stored. ` +
+    "Check what the key for --server may do.\n"
+  );
 }
 
 /**
@@ -1017,13 +1036,10 @@ function mailboxRunExitCode(failure: boolean, workerFailed: boolean, deps: Deleg
 }
 
 /** The run then ends with 0, so nothing else says that work can be left. */
-function warnOfStoppedQueue(signInRefused: boolean): void {
+function warnOfStoppedQueue(): void {
   process.stderr.write(
     "omega delegated-work mailbox-run: stopped here, so deliveries still in the queue were not taken: " +
-    (signInRefused
-      ? "the server refused every event of this delivery because of the sign-in (401 or 403) and would refuse the next ones too. Check the credentials for --server"
-      : "the server stopped answering. Check the server") +
-    ", then run the command again.\n"
+    "the server stopped answering. Check the server, then run the command again.\n"
   );
 }
 

@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { ANTHROPIC_FAST_MODE_ROWS, OPENAI_CALL_RATE_ROWS, OPENROUTER_GEMINI_CACHE_STORAGE, OPENROUTER_LONG_PROMPT_OVERRIDES, VENDOR_PRICE_PAGES, type VendorPriceField, type VendorPricePageSnapshot, type VendorPriceRowSnapshot } from "./model-list-prices.fixture.js";
-import { modelCallPrice, modelListPrice, OMEGA_MODEL_CALL_RATES, OMEGA_MODEL_LIST_PRICES, VERTEX_REGION_PLACEHOLDER, type OmegaModelListPrice } from "./model-list-prices.js";
+import { LONG_PROMPT_ROWS, TELNYX_PRIORITY_ROW } from "./provider-list-prices.fixture.js"; import { modelCallPrice, modelListPrice, OMEGA_MODEL_CALL_RATES, OMEGA_MODEL_LIST_PRICES, VERTEX_REGION_PLACEHOLDER, type OmegaModelListPrice } from "./model-list-prices.js";
 import { knownModelPrice, OMEGA_KNOWN_MODEL_PRICES, type OmegaModelPrice } from "./spend-budget.js";
 
 function snapshotPrice(row: VendorPriceRowSnapshot): OmegaModelPrice {
@@ -36,8 +36,8 @@ function printedAtItsPlace(page: VendorPricePageSnapshot, row: VendorPriceRowSna
     expect(cells, `${row.row}: line ${at.line} has one cell per column`).toHaveLength(page.columns!.length);
     text = cells[page.columns!.indexOf(at.column)]!;
   }
-  const match = new RegExp(at.pattern ?? "\\$([0-9]+(?:\\.[0-9]+)?)").exec(text);
-  return match === null ? undefined : Number(match[1]);
+  const match = new RegExp(at.pattern ?? page.amount ?? "\\$([0-9]+(?:\\.[0-9]+)?)").exec(text);
+  return match === null ? undefined : perMillion(page, match[1]!);
 }
 
 /** The snapshot table (a page, or one table of a page read once) that holds a list entry's row, and the row (see withAnthropicWriteRate). */
@@ -67,7 +67,7 @@ describe("vendor list prices match the pinned snapshot of each vendor's price pa
   it("every value in the snapshot is printed in its row's quoted page text", () => {
     for (const page of VENDOR_PRICE_PAGES) {
       for (const row of page.rows) {
-        const printed = [...row.quote.join("\n").matchAll(/\$([0-9]+(?:\.[0-9]+)?)/g)].map((match) => Number(match[1]));
+        const printed = [...row.quote.join("\n").matchAll(page.amount !== undefined ? new RegExp(page.amount, "g") : /\$([0-9]+(?:\.[0-9]+)?)/g)].map((match) => perMillion(page, match[1]!));
         for (const value of Object.values(snapshotPrice(row))) {
           expect(printed, `${page.vendor}: ${row.row} prints no $${value}`).toContain(value);
         }
@@ -202,7 +202,7 @@ describe("the two readers of the list", () => {
     expect(modelListPrice("claude:claude-sonnet-4-6")).toEqual(modelListPrice("anthropic:claude-sonnet-4-6"));
     expect(modelListPrice("vertex:gemini-3.5-flash@us-central1")?.inputPerMillionUsd).toBe(1.65);
     expect(modelListPrice("vertex:gemini-3.5-flash@<region>")).toBeUndefined();
-    for (const unlisted of ["google:gemini-3.5-flash", "vertex:gemini-3.5-pro", "openai:gpt-5.5", "openai:gpt-4o-2024-05-13", "anthropic:claude-haiku-5-5", "gemini-3.5-flash", "toString"]) {
+    for (const unlisted of ["google:gemini-3.5-flash", "vertex:gemini-3.5-pro", "openai:gpt-5.5-pro", "openai:gpt-4o-2024-05-13", "google:gemini-3.8-flash", "gemini-3.5-flash", "toString"]) {
       expect(modelListPrice(unlisted), unlisted).toBeUndefined();
     }
   });
@@ -211,9 +211,9 @@ describe("the two readers of the list", () => {
 // Declared last so the lines above keep their numbers (docs cite them).
 /** The Anthropic page's snapshot row for the model an `openrouter:anthropic/*` entry names, or undefined. */
 function anthropicRowFor(listed: OmegaModelListPrice): VendorPriceRowSnapshot | undefined {
-  const anthropic = VENDOR_PRICE_PAGES.find((page) => page.vendor === "Anthropic")!;
+  const rows = VENDOR_PRICE_PAGES.filter((page) => page.vendor === "Anthropic").flatMap((page) => page.rows);
   const names = listed.ids.map((id) => id.slice("openrouter:anthropic/".length).replaceAll(".", "-"));
-  return anthropic.rows.find((row) => names.some((name) => row.ids.includes(`anthropic:${name}`) || row.ids.includes(`anthropic:${name}-0`)));
+  return rows.find((row) => names.some((name) => row.ids.includes(`anthropic:${name}`) || row.ids.includes(`anthropic:${name}-0`)));
 }
 
 /**
@@ -231,14 +231,13 @@ function withAnthropicWriteRate(listed: OmegaModelListPrice, row: VendorPriceRow
 
 describe("OpenRouter Anthropic cache writes", () => {
   it("every openrouter:anthropic/* entry carries the 5-minute write rate Anthropic's page prints for the same model", () => {
-    const anthropicPage = VENDOR_PRICE_PAGES.find((page) => page.vendor === "Anthropic")!;
     const entries = OMEGA_MODEL_LIST_PRICES.filter((listed) => listed.ids.every((id) => id.startsWith("openrouter:anthropic/")));
-    expect(entries).toHaveLength(8);
+    expect(entries).toHaveLength(9);
     for (const listed of entries) {
       const anthropic = anthropicRowFor(listed);
       expect(anthropic, listed.ids[0]).toBeDefined();
       expect(listed.price.inputPerMillionUsd, listed.ids[0]).toBe(anthropic!.inputPerMillionUsd);
-      expect(listed.price.cacheWritePerMillionUsd, listed.ids[0]).toBe(printedAtItsPlace(anthropicPage, anthropic!, "cacheWritePerMillionUsd"));
+      expect(listed.price.cacheWritePerMillionUsd, listed.ids[0]).toBe(printedAtItsPlace(VENDOR_PRICE_PAGES.find((page) => page.rows.includes(anthropic!))!, anthropic!, "cacheWritePerMillionUsd"));
       expect(listed.price.cacheWritePerMillionUsd, listed.ids[0]).toBe(listed.price.inputPerMillionUsd * 1.25);
     }
     expect(knownModelPrice("openrouter:anthropic/claude-sonnet-4.5")).toEqual({ inputPerMillionUsd: 3, outputPerMillionUsd: 15, cacheReadPerMillionUsd: 0.3, cacheWritePerMillionUsd: 3.75 });
@@ -332,11 +331,21 @@ describe("the price of one call", () => {
         cacheReadPerMillionUsd: cached(listed.price.cacheReadPerMillionUsd!), cacheWritePerMillionUsd: cached(listed.price.cacheWritePerMillionUsd!)
       } };
     }
+    for (const { id, from, words, quote, cells } of LONG_PROMPT_ROWS) {
+      const [input, output, cacheRead, cacheWrite] = cells.map((cell) => Number(/^\$([0-9.]+)/.exec(tableCells(quote)[cell]!)?.[1]));
+      expect(quote, id).toContain(words);
+      expect(words, id).toContain(from === 200_000 ? "≥ 200k" : `over ${(from - 1).toLocaleString("en-US")}`);
+      expected[id] = { ...(expected[id] as object | undefined), longFrom: from, long: {
+        inputPerMillionUsd: input, outputPerMillionUsd: output, cacheReadPerMillionUsd: cacheRead, ...(cacheWrite !== undefined ? { cacheWritePerMillionUsd: cacheWrite } : {})
+      } };
+    }
+    const [input, cacheRead, output] = [...TELNYX_PRIORITY_ROW.quote.matchAll(/\$([0-9.]+)/g)].map((match) => Number(match[1]));
+    expected[TELNYX_PRIORITY_ROW.id] = { fast: { inputPerMillionUsd: input, outputPerMillionUsd: output, cacheReadPerMillionUsd: cacheRead } };
     for (const { model, overrides } of OPENROUTER_LONG_PROMPT_OVERRIDES) {
       const [row, ...others] = JSON.parse(overrides) as { min_prompt_tokens: number; prompt: string; completion: string; input_cache_read: string; input_cache_write?: string }[];
       expect([row!.min_prompt_tokens, others.length], model).toEqual([272_000, 0]);
       const million = (perToken: string): number => Number((Number(perToken) * 1_000_000).toFixed(9));
-      expected[`openrouter:${model}`] = { long: {
+      expected[`openrouter:${model}`] = { longFrom: row!.min_prompt_tokens, long: {
         inputPerMillionUsd: million(row!.prompt), outputPerMillionUsd: million(row!.completion), cacheReadPerMillionUsd: million(row!.input_cache_read),
         ...(row!.input_cache_write !== undefined ? { cacheWritePerMillionUsd: million(row!.input_cache_write) } : {})
       } };
@@ -377,7 +386,9 @@ describe("the price of one call", () => {
     expect(rate("openrouter:openai/gpt-5.4", { inputTokens: 300_000 })).toEqual([5, 22.5]);
     expect(rate("openrouter:openai/gpt-5.4", { serviceTier: "priority", inputTokens: 300_000 })).toEqual([5, 22.5]);
     expect(rate("openai:gpt-4o", { serviceTier: "priority", inputTokens: 300_000 })).toEqual([4.25, 17]);
-    for (const listed of OMEGA_MODEL_LIST_PRICES.filter((candidate) => !/openai/.test(candidate.ids[0]!))) {
+    const oneRate = OMEGA_MODEL_LIST_PRICES.filter((candidate) => /^(?:vertex|vertex-maas|google|deepseek|openrouter):/.test(candidate.ids[0]!) && !candidate.ids[0]!.startsWith("openrouter:openai/"));
+    expect(oneRate.length).toBeGreaterThan(20);
+    for (const listed of oneRate) {
       expect(modelCallPrice(listed.price, { serviceTier: "priority", inputTokens: 900_000 }), listed.ids[0]).toBe(listed.price);
     }
     const own: OmegaModelPrice = { inputPerMillionUsd: 1, outputPerMillionUsd: 2 };
@@ -404,3 +415,7 @@ describe("the price of one call", () => {
     }
   });
 });
+/** A printed amount in US dollars per million tokens. */
+function perMillion(page: VendorPricePageSnapshot, amount: string): number {
+  return page.perTokenAmounts === true ? Number((Number(amount) * 1_000_000).toFixed(9)) : Number(amount);
+}

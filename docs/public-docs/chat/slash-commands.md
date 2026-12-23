@@ -71,7 +71,7 @@ Matching and its order are `filterSlashEntries` (`packages/cli/src/chat/tui/comp
 - **Safety:** `/mode`, `/permissions`, `/approve`, `/sandbox`. See [Approvals and safety](approvals-and-safety.md).
 - **A team of agents:** `/agents`, `/delegate`, `/background`, `/tasks`, `/merge-task`, `/task-tree`, `/route`, `/society`. See [Background tasks and task trees](background-tasks.md).
 - **Memory:** `/memory`, `/learned`, `/correct`, `/why`.
-- **Tools and settings:** `/mcp`, `/tools`, `/skills`, `/theme`, `/notifications`, [`/schedule`](background-tasks.md#scheduled-tasks-run-prompt-text-only). See [MCP servers, plugins and skills](mcp-plugins-and-skills.md) and [Customize the terminal agent](customize.md).
+- **Tools and settings:** `/mcp`, `/tools`, `/skills`, `/theme`, `/notifications`, `/failover`, [`/schedule`](background-tasks.md#scheduled-tasks-run-prompt-text-only). See [MCP servers, plugins and skills](mcp-plugins-and-skills.md) and [Customize the terminal agent](customize.md).
 
 ## Script the chat
 
@@ -108,7 +108,7 @@ The chat prints six JSON receipts, keyed `model`, `mode`, `permissions`, `privac
 
 ## Every command
 
-The tables list 161 commands in nine groups and use the registry's summaries. In a default chat session, `/help --json` reports `home.inventory.total: 172`, and each registered saved workflow adds one to that total. Some commands run when typed but are not listed:
+The tables list 161 commands in nine groups and use the registry's summaries. In a default chat session, `/help --json` reports `home.inventory.total: 176`, and each registered saved workflow adds one to that total. Some commands run when typed but are not listed:
 
 - The names below come from other terminal agents and do nothing in Omega's line mode, so no menu, palette, completion or `/help all` offers them. Typed, each prints one line that names what to use instead, for example `/yolo → /mode full-access lets Omega act without asking; or start it with omega chat --yolo`, and changes nothing. With `--json`, each prints a receipt with `status: "guidance-only"`.
   - Providers and your account: `/setup-vertex`, `/setup-bedrock`, `/claude-api`, `/usage-credits`, `/upgrade`, `/passes`, `/stickers`, `/privacy-settings`, `/profile`
@@ -271,6 +271,7 @@ Run `/tasks` for lane IDs and `/task <id>` for one lane’s result. See [Backgro
 | Command | Aliases | What it does | Effect |
 | --- | --- | --- | --- |
 | `/memory` | `/memories`, `/learned`, `/audit`, `/rollback`, `/remember`, `/recall`, `/forget` | what Omega remembers in this project — search and audit (scoped, fail-closed) | instant |
+| `/ingest` |  | ingest a document into this chat's memory — `/ingest <file>` | instant |
 | `/learned` |  | saved project conventions, with provenance | instant |
 | `/correct` | `/learn` | submit a convention to the model | asks the AI |
 | `/audit` |  | provenance + op-history for a record id (`/audit <id>`) | instant |
@@ -302,6 +303,7 @@ Run `/tasks` for lane IDs and `/task <id>` for one lane’s result. See [Backgro
 | Command | Aliases | What it does | Effect |
 | --- | --- | --- | --- |
 | `/config` |  | show effective non-secret chat config | instant |
+| `/failover` |  | show or change provider failover — `/failover [on\|off\|chain=<provider:model,...>]` | instant |
 | `/settings` |  | show effective settings (alias of `/config`) | instant |
 | `/language` | `/lang`, `/locale` | choose the chat language — `/language auto\|en\|es\|fr\|de\|pt-BR\|ja\|zh-CN` | instant |
 | `/debug-config` |  | structured config/debug settings snapshot | instant |
@@ -313,7 +315,7 @@ Run `/tasks` for lane IDs and `/task <id>` for one lane’s result. See [Backgro
 | `/channels` | `/channel`, `/messaging-status`, `/remotes` | ways to hand work off — terminal and manual channels | instant |
 | `/notifications` | `/notify-status`, `/presence` | notification and presence status for terminal, tasks, and messaging | instant |
 | `/login` | `/signin`, `/auth` | how to connect a provider — prints the omega login commands (the full-screen terminal opens the sign-in menu) | instant |
-| `/instructions` | `/project-instructions`, `/rules` | show or reload project instruction sources — `/instructions [reload]` | instant |
+| `/instructions` | `/project-instructions`, `/rules`, `/guidance` | show or reload project instruction sources — `/instructions [reload]` | instant |
 | `/sandbox-add-read-dir` | `/add-dir` | record an extra read directory request — `/sandbox-add-read-dir <path>` | instant |
 | `/approve` |  | approve a shell command prefix for this session — `/approve <command>` | instant |
 | `/logout` | `/signout` | how to log out of connected providers | instant |

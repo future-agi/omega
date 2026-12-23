@@ -61,6 +61,7 @@ describe("Living Memory + Dreaming + TrajectDB end-to-end synergy", () => {
     const trajectDb = createTrajectDbBridge({
       workspaceRoot: ws,
       storePath: storeFile,
+      env: { OMEGA_HOME: path.dirname(storeFile) },
       autoDetect: false
     });
     const coordinator = createLivingMemoryCoordinator({

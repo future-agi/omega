@@ -305,8 +305,8 @@ export async function startStudioDev(args: StudioDevArgs, options: StudioDevStar
     void closePromise.then(resolveWait, rejectWait);
     return closePromise;
   };
-  const stop = () => { void close().catch(() => undefined); };
-  for (const signal of STOP_SIGNALS) process.once(signal, stop);
+  const stop = () => { stopHandling(STOP_SIGNALS, stop); void close().catch(() => undefined); };
+  for (const signal of STOP_SIGNALS) process.on(signal, stop);
   const runtimeOrigins = originPolicy;
   return { server: serving, root, key, worker, close, wait,
     ...(runtimeOrigins === undefined ? {} : { allowRuntimeOrigin: (origin: string) => {
@@ -383,8 +383,8 @@ async function startObservedStudioDev(args: StudioDevArgs, _options: StudioDevSt
     });
     void closePromise.then(resolveWait, rejectWait); return closePromise;
   };
-  const stop = () => { void close().catch(() => undefined); };
-  for (const signal of STOP_SIGNALS) process.once(signal, stop);
+  const stop = () => { stopHandling(STOP_SIGNALS, stop); void close().catch(() => undefined); };
+  for (const signal of STOP_SIGNALS) process.on(signal, stop);
   try {
     const target: StudioWorkerTarget = args.workflowPath !== undefined
       ? { kind: "workflow", modulePath: args.workflowPath, cwd: process.cwd() } : { kind: "project", path: args.projectPath };
@@ -393,7 +393,7 @@ async function startObservedStudioDev(args: StudioDevArgs, _options: StudioDevSt
     ensureOmegaIgnored(root);
     removeStaleStudioOpenPage(root);
     const watched = args.workflowPath === undefined ? root : path.dirname(args.workflowPath);
-    observation.setShutdown(stop); healthy();
+    observation.setShutdown(() => { void close().catch(() => undefined); }); healthy();
     const loadedSince = Date.now();
     worker = await StudioWorkerHost.start({ target, root, reload: args.reload, ...(deployment.workerEnv === undefined ? {} : { env: deployment.workerEnv }),
       ...(args.inspectPort === undefined ? {} : { inspectPort: args.inspectPort }), ...(args.pythonDebug === undefined ? {} : { pythonDebug: args.pythonDebug }), contentLane: args.contentLane !== "off", observation: observation.options, modelRefusal: servedModelRefusal(process.env, () => undefined) }); // its host captures stderr
@@ -526,3 +526,6 @@ function insideDirectory(root: string, directory: string): (relative: string) =>
   if (relative === "" || relative.startsWith("..") || path.isAbsolute(relative)) return () => false;
   return (file) => file === relative || file.startsWith(`${relative}/`);
 }
+
+// Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { stopHandling } from "../second-signal.js";

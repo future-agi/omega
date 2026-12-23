@@ -2602,6 +2602,20 @@ describe("ChatApp — exit epilogue truthfulness (finding 32)", () => {
     );
   });
 
+  it("claims no saved session after an incognito chat", async () => {
+    bindLiveChatSession({}, { sessionId: "chat-epilogue-incognito", recordId: "rec-epilogue-incognito" });
+    const controller = { ...createExitProbeController(), isIncognito: () => true };
+    const { frames } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} />);
+    await tick();
+    controller.fire((h) => h.onMessage({ id: "u1", role: "user", text: "a private question" }));
+    await tick();
+    controller.fire((h) => h.onExit());
+    await pause();
+    expect(frames.join("\n")).toContain("a private question");
+    expect(frames.join("\n")).not.toContain("session saved");
+    expect(frames.join("\n")).not.toContain("--continue");
+  });
+
   it("stays silent on a zero-turn exit — slash echoes are not saved turns (line-mode parity)", async () => {
     bindLiveChatSession({}, { sessionId: "chat-epilogue-empty", recordId: "rec-epilogue-empty" });
     const controller = createExitProbeController();

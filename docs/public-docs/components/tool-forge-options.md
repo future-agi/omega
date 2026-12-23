@@ -936,7 +936,7 @@ What an instance learns stays in memory: pass the same instance to every run tha
 
 <details><summary>Source</summary>
 
-The options (`packages/core/src/runtime-tool-skill.ts:64-140`); outcomes, recall and the summary (`packages/core/src/runtime-tool-skill.ts:324-536`); hints from a failure and a success, and the learned values (`packages/core/src/runtime-tool-skill.ts:586-644`, `packages/core/src/runtime-tool-skill.ts:724-751`); the hint text (`packages/core/src/runtime-tool-skill.ts:809-837`). The clock and id ports (`packages/core/src/runtime-tool-skill.ts:361-362`); only the id is called (`packages/core/src/tool-skill.ts:348`, `packages/core/src/runtime-tool-skill.ts:715`). The runtime asks with the agent's `tools` list and reports each call (`packages/core/src/runtime.ts:5174-5188`, `packages/core/src/runtime.ts:9552-9565`), with the arguments as one JSON-like object of sorted, JSON-encoded names and values, `{"name":value,...}` (`packages/core/src/runtime.ts:11640-11654`). The repeat check (`packages/core/src/tool-skill.ts:259-373`).
+The options (`packages/core/src/runtime-tool-skill.ts:64-140`); outcomes, recall and the summary (`packages/core/src/runtime-tool-skill.ts:324-536`); hints from a failure and a success, and the learned values (`packages/core/src/runtime-tool-skill.ts:586-644`, `packages/core/src/runtime-tool-skill.ts:724-751`); the hint text (`packages/core/src/runtime-tool-skill.ts:809-837`). The clock and id ports (`packages/core/src/runtime-tool-skill.ts:361-362`); only the id is called (`packages/core/src/tool-skill.ts:348`, `packages/core/src/runtime-tool-skill.ts:715`). The runtime asks with the agent's `tools` list and reports each call (`packages/core/src/runtime.ts:5205-5219`, `packages/core/src/runtime.ts:9607-9620`), with the arguments as one JSON-like object of sorted, JSON-encoded names and values, `{"name":value,...}` (`packages/core/src/runtime.ts:11695-11709`). The repeat check (`packages/core/src/tool-skill.ts:259-373`).
 
 </details>
 
@@ -1678,7 +1678,7 @@ next decision: use
 
 <details><summary>Source</summary>
 
-`packages/core/src/build-loop.ts:96-291`; the library and chaining (`packages/core/src/tool-composition.ts:67-105`, `packages/core/src/tool-composition.ts:202-316`, `packages/core/src/tool-composition.ts:441-684`, `packages/core/src/tool-composition.ts:755-814`); a composed tool's annotations and the checks each step goes through (`packages/core/src/attached-tool-annotations.ts:52-101`, `packages/core/src/nested-tool-call.ts:82-97`, `packages/core/src/nested-tool-call.ts:168-293`).
+`packages/core/src/build-loop.ts:96-291`; the library and chaining (`packages/core/src/tool-composition.ts:67-105`, `packages/core/src/tool-composition.ts:202-316`, `packages/core/src/tool-composition.ts:441-684`, `packages/core/src/tool-composition.ts:755-814`); a composed tool's annotations and the checks each step goes through (`packages/core/src/attached-tool-annotations.ts:52-101`, `packages/core/src/nested-tool-call.ts:82-97`, `packages/core/src/nested-tool-call.ts:178-310`).
 
 </details>
 
@@ -1735,7 +1735,7 @@ open_incident              -> forge
 
 <details><summary>Source</summary>
 
-`packages/core/src/build-loop.ts:220-291`; `packages/core/src/tool-composition.ts:629-684`, `packages/core/src/tool-composition.ts:755-814`; the suggestion is `packages/core/src/runtime.ts:9091-9121`.
+`packages/core/src/build-loop.ts:220-291`; `packages/core/src/tool-composition.ts:629-684`, `packages/core/src/tool-composition.ts:755-814`; the suggestion is `packages/core/src/runtime.ts:9146-9176`.
 
 </details>
 
@@ -1914,7 +1914,7 @@ tool_search({ names: ["open_incident"] }): {"ok":true,"query":"","count":1,"resu
 
 <details><summary>Source</summary>
 
-`packages/cli/src/chat/help-text.ts:67-71`, `packages/cli/src/chat/omega-runtime.ts:462-464`, `packages/cli/src/chat/omega-runtime.ts:1060-1106`, `packages/cli/src/chat/chat-forge-wiring.ts:322-443`, `packages/cli/src/chat/forge-surface.ts:222-231`, `packages/cli/src/code-worker-chat-runtime.ts:295-316`, `packages/cli/src/code-worker-chat-runtime.ts:461-465`, `packages/cli/src/code-worker-chat-runtime.ts:541-564`, `packages/cli/src/code-worker-tool-forge.ts:79-130`, `packages/cli/src/forge-embedder-consent.ts:53-66`, `packages/cli/src/code-worker-forged-tool-approval.ts:62-212`, `packages/cli/src/code-worker-chat-runtime.ts:1734-1738`, `packages/cli/src/code-worker-chat-runtime.ts:1750-1761`, `packages/cli/src/chat/forge-sandbox.ts:87-101`, `packages/cli/src/chat/forge-sandbox.ts:8-74`, `packages/cli/src/chat/forge-governed-wiring.ts:30-105`, `packages/cli/src/chat/tui/slash.ts:153`, `packages/cli/src/chat/forged-tools.ts:1-28`, `packages/cli/src/chat/forged-tools-store.ts:1-16`, `packages/cli/src/chat/forged-tools-store.ts:54-93`, `packages/cli/src/chat/forged-tool-tests.ts:1-123` (the budget refusal at `:147-153`).
+`packages/cli/src/chat/help-text.ts:68-72`, `packages/cli/src/chat/omega-runtime.ts:466-468`, `packages/cli/src/chat/omega-runtime.ts:1064-1110`, `packages/cli/src/chat/chat-forge-wiring.ts:322-443`, `packages/cli/src/chat/forge-surface.ts:222-231`, `packages/cli/src/code-worker-chat-runtime.ts:295-316`, `packages/cli/src/code-worker-chat-runtime.ts:461-465`, `packages/cli/src/code-worker-chat-runtime.ts:541-564`, `packages/cli/src/code-worker-tool-forge.ts:79-130`, `packages/cli/src/forge-embedder-consent.ts:53-66`, `packages/cli/src/code-worker-forged-tool-approval.ts:62-212`, `packages/cli/src/code-worker-chat-runtime.ts:1734-1738`, `packages/cli/src/code-worker-chat-runtime.ts:1750-1761`, `packages/cli/src/chat/forge-sandbox.ts:87-101`, `packages/cli/src/chat/forge-sandbox.ts:8-74`, `packages/cli/src/chat/forge-governed-wiring.ts:30-105`, `packages/cli/src/chat/tui/slash.ts:153`, `packages/cli/src/chat/forged-tools.ts:1-28`, `packages/cli/src/chat/forged-tools-store.ts:1-16`, `packages/cli/src/chat/forged-tools-store.ts:54-93`, `packages/cli/src/chat/forged-tool-tests.ts:1-123` (the budget refusal at `:147-153`).
 
 </details>
 

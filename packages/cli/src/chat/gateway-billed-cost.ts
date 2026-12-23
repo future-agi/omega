@@ -532,10 +532,10 @@ export function resolveGatewayAnthropicBaseUrl(env: NodeJS.ProcessEnv): string {
   return raw.replace(/\/+$/, "").replace(/\/v1(?:\/messages)?$/, "");
 }
 
-function parseOptionalPositiveTimeoutMs(raw: string | undefined): number | undefined {
+function parseOptionalTimeoutMs(raw: string | undefined): number | undefined {
   if (raw === undefined || raw.trim() === "") return undefined;
   const parsed = Number(raw);
-  return Number.isFinite(parsed) && parsed > 0 ? Math.floor(parsed) : undefined;
+  return Number.isFinite(parsed) ? Math.floor(parsed) : undefined;
 }
 
 export function createGatewayChatProvider(
@@ -565,13 +565,13 @@ export function createGatewayChatProvider(
   let endpointId: string;
   if (anthropicNative) {
     const providerId = env.OMEGA_MODEL_PROVIDER_ID?.trim() || "gateway";
-    // Keep the legacy generic idle deadline for environment-only configuration, but do not turn a
-    // first-byte-only override into a body-idle deadline. The two explicit limits are independent.
-    const timeoutMs =
-      options?.streamIdleTimeoutMs ??
-      parseOptionalPositiveTimeoutMs(env.OMEGA_MODEL_STREAM_IDLE_TIMEOUT_MS) ??
-      (options?.firstByteTimeoutMs === undefined ? parseOptionalPositiveTimeoutMs(env.OMEGA_MODEL_FIRST_BYTE_TIMEOUT_MS) : undefined);
-    const totalTimeoutMs = parseOptionalPositiveTimeoutMs(env.OMEGA_MODEL_TOTAL_TIMEOUT_MS);
+    // An explicit option wins over the environment. 0 turns a watchdog off, so it also reaches the
+    // provider's general idle option; otherwise the provider's built-in default would win. A
+    // first-byte-only option does not become a body-idle deadline.
+    const streamIdleTimeoutMs = options?.streamIdleTimeoutMs ?? parseOptionalTimeoutMs(env.OMEGA_MODEL_STREAM_IDLE_TIMEOUT_MS);
+    const firstByteTimeoutMs = options?.firstByteTimeoutMs ?? parseOptionalTimeoutMs(env.OMEGA_MODEL_FIRST_BYTE_TIMEOUT_MS);
+    const timeoutMs = streamIdleTimeoutMs ?? (options?.firstByteTimeoutMs === undefined ? firstByteTimeoutMs : undefined);
+    const totalTimeoutMs = parseOptionalTimeoutMs(env.OMEGA_MODEL_TOTAL_TIMEOUT_MS);
     inner = new AnthropicMessagesProvider({
       id: providerId,
       model: modelId,
@@ -582,9 +582,9 @@ export function createGatewayChatProvider(
       promptCaching: true,
       fetch: recordingFetch,
       ...(timeoutMs !== undefined ? { timeoutMs } : {}),
-      ...(totalTimeoutMs !== undefined ? { totalTimeoutMs } : {}),
-      ...(options?.firstByteTimeoutMs !== undefined ? { firstByteTimeoutMs: options.firstByteTimeoutMs } : {}),
-      ...(options?.streamIdleTimeoutMs !== undefined ? { streamIdleTimeoutMs: options.streamIdleTimeoutMs } : {})
+      ...(firstByteTimeoutMs !== undefined ? { firstByteTimeoutMs } : {}),
+      ...(streamIdleTimeoutMs !== undefined ? { streamIdleTimeoutMs } : {}),
+      ...(totalTimeoutMs !== undefined ? { totalTimeoutMs } : {})
     });
     endpointId = "messages";
   } else {
@@ -660,7 +660,16 @@ export function createGatewayChatProvider(
   );
 }
 
+/** Where the key of a gateway provider was read: the saved gateway sign-in `stored`, or the environment. */
+export function gatewayCredential(stored: StoredGatewayAuth | undefined, env: NodeJS.ProcessEnv): ProviderCredential {
+  return stored === undefined
+    ? { vendor: "gateway", source: "env", place: "env", held: async () => true }
+    : { vendor: "gateway", source: "store", place: "gateway", held: async () => loadGatewayAuth(env)?.accessToken === stored.accessToken };
+}
+
 // Imported last (imports are hoisted) so the line numbers above stay put.
 import { modelRetryOption } from "./retry-policy.js";
 import { declareFutureAgiRoute } from "../society/tools-refused.js";
 import { silentAnswerAskedOnce } from "./gateway-silent-answer.js";
+import type { ProviderCredential } from "../connect/provider-credential.js";
+import { loadGatewayAuth, type StoredGatewayAuth } from "../gateway-auth-store.js";

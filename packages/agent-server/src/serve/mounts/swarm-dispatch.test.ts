@@ -100,6 +100,62 @@ describe("remote society members on the swarm hub", () => {
     ).toBeUndefined();
   });
 
+  it("runs parts whose ids are too long for the hub, each as its own member", async () => {
+    const hub = createSwarmHub();
+    hubs.push(hub);
+    const execute = createSwarmDispatchExecutor(createSwarmHubDispatchClient(hub, { pollMs: 5 }), {
+      swarmId: "swarm-long",
+    });
+    const long = "compare-the-limiters-".repeat(20);
+    const ids = [`${long}1`, `${long}2`, "two\nlines"];
+    const runs = ids.map((id) =>
+      execute({
+        societyId: "society",
+        subtaskId: id,
+        objective: `objective ${ids.indexOf(id)}`,
+        assignee: "member",
+        meshInbox: "",
+        context: context(id, "implement"),
+      }),
+    );
+    for (const _ of ids) {
+      const { leaseId, fence, item } = await leaseNext(hub, "swarm-long");
+      const artifact = String(item.payload.objective);
+      hub.complete({ swarmId: "swarm-long", leaseId, fence, result: { artifact } });
+    }
+    expect(await Promise.all(runs)).toEqual(["objective 0", "objective 1", "objective 2"]);
+  });
+
+  it("keeps a finished answer for the member that waits to join it, whatever the operator retries", async () => {
+    const hub = createSwarmHub();
+    hubs.push(hub);
+    const swarmId = "swarm-join";
+    const add = (subtaskId: string, payload: Parameters<SwarmHub["enqueue"]>[0]["payload"]) =>
+      hub.enqueue({ swarmId, nodeId: "root", subtaskId, kind: "society.subtask", payload });
+    add("a", { objective: "a" });
+    const { leaseId, fence } = await leaseNext(hub, swarmId);
+    hub.complete({ swarmId, leaseId, fence, result: { artifact: "answer a" } });
+    const [{ sequence }] = hub.results(swarmId) as [{ sequence: number }];
+    add("join", { objective: "join", meshInbox: [{ answer: sequence, from: 0, to: 8 }] });
+
+    const retry = {
+      swarmId,
+      scope: "member",
+      targetId: "a",
+      action: "retry",
+      actor: "op",
+    } as const;
+    expect(hub.control({ ...retry, reason: "look again" })).toMatchObject({
+      status: "not_running",
+    });
+    add("a", { objective: "a" }); // the planner names it again: the same key never runs twice
+    const join = await leaseNext(hub, swarmId);
+    expect(join.item.subtaskId).toBe("join");
+    expect(
+      hub.answers({ swarmId, workerId: "worker-1", leaseId: join.leaseId, fence: join.fence }),
+    ).toEqual(["answer a"]);
+  });
+
   it("retries a lost worker's subtask and still settles the member once", async () => {
     const hub = createSwarmHub();
     hubs.push(hub);
@@ -142,6 +198,77 @@ describe("remote society members on the swarm hub", () => {
     });
 
     await expect(result).resolves.toBe("second worker");
+  });
+
+  it("offers a member given back unrun to another worker first, and counts no run", async () => {
+    const hub = createSwarmHub();
+    hubs.push(hub);
+    const swarmId = "swarm-back";
+    const add = (subtaskId: string) =>
+      hub.enqueue({
+        swarmId,
+        nodeId: "root",
+        subtaskId,
+        kind: "society.subtask",
+        payload: { objective: subtaskId },
+      });
+    const next = async (workerId: string) => (await hub.lease({ swarmId, workerId, waitMs: 0 }))!;
+    add("a");
+    add("b");
+    const first = await next("away");
+    const { leaseId, fence } = first;
+    hub.fail({ swarmId, leaseId, fence, error: "connection refused", notRun: true });
+    expect(hub.results(swarmId)).toEqual([]);
+
+    const second = await next("away");
+    expect(second.item.id).not.toBe(first.item.id); // another member while there is one
+    hub.fail({
+      swarmId,
+      leaseId: second.leaseId,
+      fence: second.fence,
+      error: "connection refused",
+      notRun: true,
+    });
+    const taken = [await next("away"), await next("healthy")];
+    expect(taken.map(({ item }) => item.id).sort()).toEqual([first.item.id, second.item.id].sort());
+    expect(taken.map(({ item }) => item.attempts)).toEqual([0, 0]);
+  });
+
+  it("fails a member that only another worker could run when no such worker is there", async () => {
+    let at = 1_000;
+    const hub = createSwarmHub({ now: () => at });
+    hubs.push(hub);
+    const swarmId = "swarm-lone";
+    for (const [subtaskId, labels] of [["a"], ["b"], ["c", { gpu: "yes" }]] as const)
+      hub.enqueue({
+        swarmId,
+        nodeId: "root",
+        subtaskId,
+        kind: "society.subtask",
+        payload: { objective: subtaskId },
+        ...(labels === undefined ? {} : { labels }),
+      });
+    const labels = { gpu: "yes" };
+    const next = async (workerId: string, offered?: Record<string, string>) =>
+      (await hub.lease({ swarmId, workerId, waitMs: 0, ...(offered && { labels: offered }) }))!;
+    const refuse = ({ leaseId, fence }: SwarmLease): string =>
+      hub.fail({ swarmId, leaseId, fence, error: "401", notRun: true, otherWorker: true }).state;
+
+    expect(refuse(await next("refused", labels))).toBe("queued"); // another worker may still come
+    const busy = await next("healthy");
+    at += 25_000;
+    hub.heartbeat({ swarmId, workerId: "healthy", leases: [busy] });
+    at += 25_000;
+    const left = [await next("refused", labels), await next("refused", labels)];
+    const [forAny, forGpu] =
+      left[0]!.item.subtaskId === "c" ? [left[1]!, left[0]!] : [left[0]!, left[1]!];
+    expect(refuse(forAny)).toBe("queued"); // the other worker is busy, and takes it later
+    expect(refuse(forGpu)).toBe("failed"); // nobody else has what it needs
+    expect(hub.results(swarmId)).toMatchObject([{ status: "failed", error: "401" }]);
+
+    refuse(busy); // the other worker is refused too
+    at += 30_000;
+    expect(refuse(await next("refused"))).toBe("failed");
   });
 
   it("does not retry a failure the member declared", async () => {

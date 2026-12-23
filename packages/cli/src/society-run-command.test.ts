@@ -345,6 +345,20 @@ describe("--swarm runs the members on a swarm hub's workers", () => {
     expect((JSON.parse(spent.out) as RunReport).terminatedBy).toMatch(/^stopped at the token budget: \d+ of 30000 tokens used/u);
   });
 
+  it("names the model error its members waited with when it stops at its time limit", async () => {
+    const client: SwarmDispatchHubClient = {
+      enqueue: () => undefined,
+      waitForResult: ({ signal }) => new Promise((_, reject) => signal?.addEventListener("abort", () => reject(signal.reason), { once: true })),
+      modelAway: () => "HTTP 503:\n bad gateway"
+    };
+    for (const route of ["fixed", "tree"] as const) {
+      const result = await run(["--goal", GOAL, "--route", route, ...SWARM, "--max-seconds", "2", "--json"], { env: SWARM_ENV, resolveModel: routeModel(route === "tree" ? TREE_ANSWER : ANSWER, 3).resolveModel, connectSwarm: async () => client });
+      expect(result.code, route).toBe(1);
+      expect((JSON.parse(result.out) as RunReport).terminatedBy, route).toBe("stopped at the 2 s time limit (--max-seconds). A worker could not use its model: HTTP 503: bad gateway");
+      expect(result.err, route).toContain("A worker could not use its model: HTTP 503: bad gateway\n");
+    }
+  }, 30_000);
+
   it("refuses a run --swarm cannot serve, before any model resolves", async () => {
     const hub = fakeSwarmHub();
     const cases: Array<[readonly string[], NodeJS.ProcessEnv, string]> = [

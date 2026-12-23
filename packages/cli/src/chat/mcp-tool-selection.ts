@@ -322,9 +322,15 @@ export const MCP_SMART_ROUTING_TOOL_THRESHOLD = 12;
 
 /**
  * Annotation metadata key on the resource and prompt tools the bridge adds to a server's own tools. They never
- * count towards the threshold, so a server's resources cannot push the servers' own tools out of a request.
+ * count towards the threshold, so a server's resources cannot push the servers' own tools out of a request. When they
+ * and the own tools together pass it, only they are deferred.
  */
 export const MCP_CONTEXT_TOOL_METADATA_KEY = "mcpContextTool";
+
+function isMcpContextTool(tool: McpSmartRoutingToolDescriptor): boolean {
+  const metadata = Object.hasOwn(tool, "annotations") ? tool.annotations?.metadata : undefined;
+  return metadata !== undefined && Object.hasOwn(metadata, MCP_CONTEXT_TOOL_METADATA_KEY);
+}
 
 export interface McpSmartRoutingServerHint {
   readonly name: string;
@@ -381,10 +387,7 @@ export function computeMcpSmartRoutingPlan(input: {
 }): McpSmartRoutingPlan {
   const threshold = Math.max(1, input.threshold ?? MCP_SMART_ROUTING_TOOL_THRESHOLD);
   const totalMcpTools = input.mcpTools.length;
-  const countedMcpTools = input.mcpTools.filter((tool) => {
-    const metadata = Object.hasOwn(tool, "annotations") ? tool.annotations?.metadata : undefined;
-    return metadata === undefined || !Object.hasOwn(metadata, MCP_CONTEXT_TOOL_METADATA_KEY);
-  }).length;
+  const countedMcpTools = input.mcpTools.filter((tool) => !isMcpContextTool(tool)).length;
   const tokenByName = new Map<string, number>();
   let fullSchemaTokens = 0;
   for (const tool of input.mcpTools) {
@@ -447,8 +450,9 @@ export function computeMcpSmartRoutingPlan(input: {
   );
 
   const overThreshold = countedMcpTools > threshold;
+  const deferContextTools = totalMcpTools > threshold && countedMcpTools < totalMcpTools;
   const hasExplicitDefer = forcedDeferPrefixes.size > 0;
-  if (!overThreshold && !hasExplicitDefer) {
+  if (!overThreshold && !deferContextTools && !hasExplicitDefer) {
     return buildPlan(false, allNames, [], "standby");
   }
 
@@ -462,7 +466,7 @@ export function computeMcpSmartRoutingPlan(input: {
       continue;
     }
     const explicitlyDeferred = [...forcedDeferPrefixes].some((prefix) => lower.startsWith(prefix));
-    if (overThreshold || explicitlyDeferred) {
+    if (overThreshold || explicitlyDeferred || (deferContextTools && isMcpContextTool(tool))) {
       deferredToolNames.push(tool.name);
     } else {
       eagerToolNames.push(tool.name);
@@ -479,7 +483,9 @@ export function computeMcpSmartRoutingPlan(input: {
     deferredToolNames,
     overThreshold
       ? `auto-enabled (${countedMcpTools} MCP tools > ${threshold} threshold)`
-      : "enabled by server deferLoading: true"
+      : deferContextTools
+        ? `auto-enabled for resource and prompt tools (${totalMcpTools} MCP tools > ${threshold} threshold)`
+        : "enabled by server deferLoading: true"
   );
 }
 

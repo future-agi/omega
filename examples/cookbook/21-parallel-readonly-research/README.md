@@ -109,7 +109,7 @@ import { isLive, lastToolOutputs, liveOrScripted, toolOutputs } from "@omega/cor
 
 <details><summary>Source</summary>
 
-The projection is applied to the tool message only, and a suppressed repeat sends its receipt unprojected: `packages/core/src/runtime.ts:8635-8639`. The field's contract: `packages/core/src/types.ts:2128-2132`. The repeat guard, its three conditions, its metadata, its trace event and the receipt: `packages/core/src/runtime.ts:7332-7380`, documented at `packages/core/src/types.ts:2049-2058`.
+The projection is applied to the tool message only, and a suppressed repeat sends its receipt unprojected: `packages/core/src/runtime.ts:8674-8678`. The field's contract: `packages/core/src/types.ts:2128-2132`. The repeat guard, its three conditions, its metadata, its trace event and the receipt: `packages/core/src/runtime.ts:7363-7411`, documented at `packages/core/src/types.ts:2049-2058`.
 
 </details>
 
@@ -155,7 +155,7 @@ Running any tool that is not `readOnly` also clears the repeat guard. A search a
 
 <details><summary>Source</summary>
 
-Which calls are serial: `packages/core/src/runtime.ts:8730-8779`. The dispatcher's barriers, bounded fan-out and input-order results: `packages/core/src/tool-dispatch.ts:34-59`. A tool that is not `readOnly` clears the guard when it runs: `packages/core/src/runtime.ts:8330-8333`.
+Which calls are serial: `packages/core/src/runtime.ts:8785-8834`. The dispatcher's barriers, bounded fan-out and input-order results: `packages/core/src/tool-dispatch.ts:34-59`. A tool that is not `readOnly` clears the guard when it runs: `packages/core/src/runtime.ts:8361-8364`.
 
 </details>
 
@@ -244,7 +244,7 @@ Once the cap is reached, the next model request has `toolChoice: "none"`, so the
 
 <details><summary>Source</summary>
 
-The runtime option and its default of 1: `packages/core/src/runtime.ts:1904-1915`, `packages/core/src/runtime.ts:2419`. The agent override: `packages/core/src/types.ts:1161-1168`, applied at `packages/core/src/runtime.ts:8784-8787`. `maxToolCalls`: documented at `packages/core/src/runtime.ts:1485-1490`, checked at `packages/core/src/runtime.ts:2829-2831`, counted per plan at `packages/core/src/runtime.ts:6802-6810`, skipped calls at `packages/core/src/runtime.ts:6952-7000`, the answer turn at `packages/core/src/runtime.ts:6865-6884` and `packages/core/src/runtime.ts:5333-5337`. `app.run()` forwards the run options: `packages/core/src/framework.ts:1889-1893`, `packages/core/src/framework.ts:5227-5233`, and ends in `runtime.run()`: `packages/core/src/canonical-agent-controller.ts:173`.
+The runtime option and its default of 1: `packages/core/src/runtime.ts:1908-1919`, `packages/core/src/runtime.ts:2429`. The agent override: `packages/core/src/types.ts:1161-1168`, applied at `packages/core/src/runtime.ts:8839-8842`. `maxToolCalls`: documented at `packages/core/src/runtime.ts:1485-1490`, checked at `packages/core/src/runtime.ts:2860-2862`, counted per plan at `packages/core/src/runtime.ts:6833-6841`, skipped calls at `packages/core/src/runtime.ts:6983-7031`, the answer turn at `packages/core/src/runtime.ts:6896-6915` and `packages/core/src/runtime.ts:5364-5368`. `app.run()` forwards the run options: `packages/core/src/framework.ts:1889-1893`, `packages/core/src/framework.ts:5227-5233`, and ends in `runtime.run()`: `packages/core/src/canonical-agent-controller.ts:173`.
 
 </details>
 
@@ -258,7 +258,7 @@ The runtime option and its default of 1: `packages/core/src/runtime.ts:1904-1915
 
 <details><summary>Source</summary>
 
-Options that `app.run()` recognises: `packages/core/src/framework.ts:7727-7735`; an unknown agent id throws: `packages/core/src/framework.ts:1826-1840`. The count is kept per run and reserved when the plan arrives: `packages/core/src/runtime.ts:4580`, `packages/core/src/runtime.ts:6802-6810`.
+Options that `app.run()` recognises: `packages/core/src/framework.ts:7727-7735`; an unknown agent id throws: `packages/core/src/framework.ts:1826-1840`. The count is kept per run and reserved when the plan arrives: `packages/core/src/runtime.ts:4611`, `packages/core/src/runtime.ts:6833-6841`.
 
 </details>
 

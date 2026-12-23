@@ -816,6 +816,7 @@ describe("chat, hooks, MCP, doctor, deploy, and TrajectDB hardening regressions"
       storePath: path.join(ws, "trajectories.jsonl"),
       env: {
         OMEGA_TRAJECTDB_URL: `http://127.0.0.1:${port}`,
+        OMEGA_HOME: ws,
       },
     });
 
@@ -845,6 +846,7 @@ describe("chat, hooks, MCP, doctor, deploy, and TrajectDB hardening regressions"
       storePath: path.join(deadWs, "trajectories.jsonl"),
       env: {
         OMEGA_TRAJECTDB_URL: "http://127.0.0.1:1",
+        OMEGA_HOME: deadWs,
       },
     });
     await deadBridge.recordTurn({

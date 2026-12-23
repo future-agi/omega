@@ -4,12 +4,10 @@
  * A form is on screen once React has drawn it, and the keys pressed after that are for it. What was typed before
  * that is for nobody yet, so the box takes nothing more after such a command until the App has seen what the command
  * did ({@link createFormInputHold}). Then it goes to the box, and no Enter that came with it sends it. Text with the
- * shape of a key goes to no box ({@link keysIn}). In a terminal that is not known to mark pastes the lines wait in
- * the box; there the box ends with the command ({@link cutAfterFormCommand}).
+ * shape of a key goes to no box ({@link keysIn}). In a terminal that is not known to mark pastes the command waits in
+ * the box for its own Enter ({@link cutAfterFormCommand}), and the text goes below it in the same way.
  */
 
-import { redactSecretsInText } from "@omega/core";
-import { hasSecretShape } from "../../environment-variable-name.js";
 import { regExpTest } from "../../own-fields.js";
 import { CONSENT_SHORTCUT_ARM_MS } from "./consent-gesture.js";
 import { afterWaitingKeys, createReadingClock } from "./reading-clock.js";
@@ -135,10 +133,22 @@ export function asksForSecret(line: string): boolean {
 }
 
 /** Does this line open a field for one secret, so that nothing else can be meant for it? */
-function asksOnlyForSecret(line: string): boolean {
+export function asksOnlyForSecret(line: string): boolean {
   if (!line.trimStart().startsWith("/")) return false;
   const { kind } = resolveTuiSlash(line);
   return kind === "secret" || kind === "mcpKey";
+}
+
+/**
+ * Does this line ask for a key as such? What is typed after it is for its field. In a terminal that is not known to mark
+ * pastes it runs at its Enter as well: waiting for more of a paste would put the first letters of the key elsewhere.
+ */
+export function asksForKeyAtOnce(line: string): boolean {
+  if (!line.trimStart().startsWith("/")) return false;
+  const action = resolveTuiSlash(line);
+  if (action.kind === "modelRegistry")
+    return action.argv[0] === "providers" && /^(?:add|rotate)$/u.test(action.argv[1] ?? "");
+  return action.kind === "login" || asksOnlyForSecret(line);
 }
 
 const KEY_START = /^(?:sk|pk|rk|whsec|ghp|gho|glpat|hf|gsk|xai|nvapi|csk|fw|tvly|r8|pplx)[-_]/iu;
@@ -170,16 +180,29 @@ function isRandomWord(word: string): boolean {
   return runs.some((run) => isRandom(run, regExpTest(KEY_START, word) ? 12 : 16));
 }
 
+/** The words that begin as a key does. That is all the first screen can see: it starts without @omega/core. */
+const maskKeyStarts = (text: string): string =>
+  text.replace(/\S{20,}/gu, (word) => (regExpTest(KEY_START, word) ? "" : word));
+let maskSecrets = maskKeyStarts;
+
+/** The App brings the rules of @omega/core for a secret in a text. All boxes use them from then on. */
+export function maskSecretsWith(mask: (text: string) => string): void {
+  maskSecrets = mask;
+}
+
+/** Are the rules of {@link maskSecretsWith} there? */
+export const seesAllKeys = (): boolean => maskSecrets !== maskKeyStarts;
+
 /** No rule for a secret goes on over this, so every word is looked at alone, and all of them in one pass. */
 const BETWEEN_WORDS = "\n;\n";
 
-/** Which of these words is a secret by itself ({@link hasSecretShape})? */
+/** Which of these words is a secret by itself? */
 function secretWords(words: readonly string[]): readonly boolean[] {
   const text = words.join(BETWEEN_WORDS);
-  const masked = redactSecretsInText(text);
+  const masked = maskSecrets(text);
   if (masked === text) return words.map(() => false);
   const shown = masked.split(BETWEEN_WORDS);
-  if (shown.length !== words.length) return words.map(hasSecretShape);
+  if (shown.length !== words.length) return words.map((word) => maskSecrets(word) !== word);
   return words.map((word, at) => word !== shown[at]);
 }
 
@@ -203,7 +226,7 @@ export function keysIn(text: string): readonly Part[] {
   const secret = secretWords(found);
   const keys = words.filter((_, at) => secret[at] === true || isRandomWord(found[at] ?? ""));
   if (keys.length > 0) return keys;
-  const masked = redactSecretsInText(text);
+  const masked = maskSecrets(text);
   if (masked === text) return keys;
   let from = 0;
   while (from < text.length && text[from] === masked[from]) from += 1;
@@ -251,6 +274,13 @@ export function afterQuietInput(more: () => void, quiet: () => void): () => void
 export const FORM_TEXT_DROPPED =
   "Text that followed a command that can open a form was not used. Type it again.";
 
+/** What the first screen says about text behind a command that runs when the chat is ready. */
+export const FORM_TEXT_WAITS = "This text goes in the message box after the command has run.";
+
+/** The same for a command with a field for one secret ({@link asksOnlyForSecret}) that still waits for its Enter. */
+export const SECRET_COMMAND_WAITS =
+  "Text that followed a command was not used. Press Enter, then type the secret.";
+
 /** What the chat says when it left out a part of the text only. */
 export const KEY_LEFT_OUT =
   "Something that looks like a key was left out. The rest is in the message box. It was not sent.";
@@ -280,8 +310,8 @@ export interface EarlyText {
   readonly holds: (draft: string) => boolean;
 }
 
-/** `onKept` runs when Enter did not send, once for all of them in that time. */
-export function createEarlyText(onKept: () => void): EarlyText {
+/** `onKept` runs when Enter did not send `draft`. `first`: nothing was said about it yet in that time. */
+export function createEarlyText(onKept: (draft: string, first: boolean) => void): EarlyText {
   const clock = createReadingClock(CONSENT_SHORTCUT_ARM_MS);
   let waits = false; // the command is one of those after which it goes on
   let replaying = false; // `kept` runs
@@ -319,7 +349,7 @@ export function createEarlyText(onKept: () => void): EarlyText {
         setImmediate(() => {
           early = false; // another Enter of the same read does not send it either
         });
-      if (!told || !now) onKept();
+      onKept(draft, !told || !now);
       told = true;
       return true;
     },
@@ -327,7 +357,7 @@ export function createEarlyText(onKept: () => void): EarlyText {
 }
 
 /**
- * The part of `text` the box may take when it is put behind `before`: up to and with the first line that
+ * The part of `text` the box may take at once when it is put behind `before`: up to and with the first line that
  * can open a form. `undefined` when no line with a line break after it can, and the box takes all of it.
  */
 export function cutAfterFormCommand(

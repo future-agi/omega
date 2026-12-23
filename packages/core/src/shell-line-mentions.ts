@@ -507,8 +507,9 @@ const NAMES_FILES = /^(?:-\w*[LRlr]|--(?:dereference|files|recursive))/;
 const FIND_ACTS = /^-(?:exec|ok|delete|fprint|fls|files0)/;
 const SED_READS =
   /^(?:(?:(?:\d+|\$)(?:,(?:\d+|\$))?|\/[^/\\\n]*\/)[dpq]|s([/#,|])(?:(?!\1)[^\\\n])*\1(?:(?!\1)[^\\\n])*\1[Ig\dp]*)$/;
-/** Options of `cp` that copy what is in a file. `-a`, `-d` and `-P` copy a link as a link, which still leads to the file. */
+/** Options of `cp` that copy what is in a file. `-a`, `-d` and `-P` copy a link as a link, which still leads to the file, and so do `-r` and `-R` without `-L`. */
 const COPY_ONLY = /^(?:-[LRTfinprv]+|--(?:force|no-clobber|recursive|update|verbose))$/;
+const COPIES_FOLDERS = /^(?:-\w*[Rr]|--recursive$)/;
 const GIT_READS =
   /^(?:blame|cat-file|describe|diff|for-each-ref|grep|log|ls-files|ls-tree|rev-list|rev-parse|shortlog|show|show-ref|status)$/;
 const GIT_CONFIG_READS = /^(?:-l|--(?:get|get-all|get-regexp|list))$/;
@@ -570,7 +571,9 @@ export function readWords(
     }
     case "cp":
       return writesLast(known) &&
-        known.every((word) => !word.startsWith("-") || COPY_ONLY.test(word))
+        known.every((word) => !word.startsWith("-") || COPY_ONLY.test(word)) &&
+        (known.some((word) => /^-\w*L/.test(word)) ||
+          !known.some((word) => COPIES_FOLDERS.test(word)))
         ? new Set([...all()].slice(0, -1))
         : none;
     default:

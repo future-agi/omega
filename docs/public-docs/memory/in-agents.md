@@ -135,7 +135,7 @@ Set a policy as `memory` on `agent()` or on an `AgentSpec`. `agent()` also takes
 
 <details><summary>Source</summary>
 
-`packages/memory/src/types.ts:208-222`, `packages/core/src/runtime.ts:2570-2572`, `packages/core/src/runtime.ts:2607-2609`, `packages/core/src/runtime.ts:5129-5133`, `packages/core/src/runtime.ts:10217-10231`, `packages/core/src/runtime.ts:8936-8950`, `packages/core/src/runtime.ts:8959-8996`.
+`packages/memory/src/types.ts:208-222`, `packages/core/src/runtime.ts:2601-2603`, `packages/core/src/runtime.ts:2638-2640`, `packages/core/src/runtime.ts:5160-5164`, `packages/core/src/runtime.ts:10272-10286`, `packages/core/src/runtime.ts:8991-9005`, `packages/core/src/runtime.ts:9014-9051`.
 
 </details>
 
@@ -435,7 +435,7 @@ The identity of a run decides which tenant-bound records it may recall and whose
 
 <details><summary>Source</summary>
 
-The declaration is `packages/core/src/types.ts:1465-1471`; the runtime chooses the trace id at `packages/core/src/runtime.ts:2574-2575` and records the parent at `packages/core/src/runtime.ts:2867-2872`. Export parenting is `packages/core/src/otel-genai-spans.ts:92-108`, and outgoing tool headers use the caller's flag and state at `packages/core/src/trace-context/active-trace-headers.ts:83-88`.
+The declaration is `packages/core/src/types.ts:1465-1471`; the runtime chooses the trace id at `packages/core/src/runtime.ts:2605-2606` and records the parent at `packages/core/src/runtime.ts:2898-2903`. Export parenting is `packages/core/src/otel-genai-spans.ts:92-108`, and outgoing tool headers use the caller's flag and state at `packages/core/src/trace-context/active-trace-headers.ts:83-88`.
 
 </details>
 
@@ -790,7 +790,7 @@ Every store, and the database-backed backends, is covered on [Stores](stores.md)
 
 <details><summary>Source</summary>
 
-The runtime's default store: `packages/core/src/runtime.ts:2249`. `runAgent` builds a new app for each call: `packages/core/src/framework.ts:2949-2974`.
+The runtime's default store: `packages/core/src/runtime.ts:2253`. `runAgent` builds a new app for each call: `packages/core/src/framework.ts:2949-2974`.
 
 </details>
 
@@ -811,7 +811,7 @@ The refusal messages of `put` are listed on [Stores](stores.md#what-put-refuses)
 
 <details><summary>Source</summary>
 
-Recall catches a store error around the search and records it as `recallError`: `packages/core/src/contexts.ts:240-270`. The automatic writes await `put`: `packages/core/src/runtime.ts:10133-10176`. A blocked automatic write is traced and returns nothing: `packages/core/src/runtime.ts:12147-12157`. A `"multi-tenant"` store's refusal of a learning promotion or a `remember` is traced at `packages/core/src/runtime.ts:12297-12307`, from `packages/core/src/runtime.ts:3684` and `packages/core/src/runtime.ts:7330`.
+Recall catches a store error around the search and records it as `recallError`: `packages/core/src/contexts.ts:240-270`. The automatic writes await `put`: `packages/core/src/runtime.ts:10188-10231`. A blocked automatic write is traced and returns nothing: `packages/core/src/runtime.ts:12202-12212`. A `"multi-tenant"` store's refusal of a learning promotion or a `remember` is traced at `packages/core/src/runtime.ts:12352-12362`, from `packages/core/src/runtime.ts:3715` and `packages/core/src/runtime.ts:7361`.
 
 </details>
 

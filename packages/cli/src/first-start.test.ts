@@ -7,6 +7,7 @@ import {
   readdirSync,
   readFileSync,
   realpathSync,
+  renameSync,
   rmSync,
   symlinkSync,
   utimesSync,
@@ -15,7 +16,8 @@ import {
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createTrajectDbBridge } from "./chat/trajectdb-bridge.js";
 import {
   earlierReleaseEnd,
   firstStartPath,
@@ -23,6 +25,15 @@ import {
   unchangedSinceEarlierRelease,
 } from "./first-start.js";
 
+const links = vi.hoisted(() => ({ refused: false }));
+vi.mock("node:fs", async (original) => {
+  const real = await original<typeof import("node:fs")>();
+  const linkSync: typeof real.linkSync = (from, to) => {
+    if (links.refused) throw Object.assign(new Error("EPERM: no hard links"), { code: "EPERM" });
+    real.linkSync(from, to);
+  };
+  return { ...real, linkSync, default: { ...real, linkSync } };
+});
 const LATER = 3_600_000;
 let root: string;
 let env: NodeJS.ProcessEnv;
@@ -34,6 +45,7 @@ beforeEach(() => {
   env = { OMEGA_HOME: home };
 });
 afterEach(() => {
+  links.refused = false;
   if (existsSync(home)) chmodSync(home, 0o700);
   rmSync(root, { recursive: true, force: true });
 });
@@ -67,6 +79,111 @@ describe("the first start of this release", () => {
     expect(earlierReleaseEnd(env)).toBeUndefined();
     noteFirstStart(env, { installedAt: Date.now() + LATER });
     expect(earlierReleaseEnd(env)).toBeUndefined();
+  });
+
+  /** The line a chat turn leaves in the home. */
+  const chat = (at: string[] = [], line: object = {}): void => {
+    const folder = path.join(home, ...at, "trajectories");
+    mkdirSync(folder, { recursive: true });
+    const turn = { id: "t", workspace: "/p", timestamp: "2026-12-01T00:00:00.000Z", ...line };
+    writeFileSync(path.join(folder, "trajectories.jsonl"), `{ cut\n${JSON.stringify(turn)}\n`);
+  };
+  /** The program was there before the home: it was copied to this computer, or mounted in a container. */
+  const start = (): void => noteFirstStart(env, { installedAt: Date.now() - LATER });
+
+  it("is known for a home that is younger than this program and holds a chat of before", () => {
+    chat();
+    start();
+    expect(earlierReleaseEnd(env)).toBeTypeOf("number");
+  });
+
+  it("is known from a chat of a profile", () => {
+    chat(["profiles", "work"]);
+    start();
+    expect(earlierReleaseEnd(env)).toBeTypeOf("number");
+  });
+
+  it.each<[string, () => void]>([
+    [
+      "what other commands leave",
+      () => {
+        usedHome();
+        for (const name of ["telemetry.json", "connect.json", "chat-input-history.jsonl"])
+          writeFileSync(path.join(home, name), "{}\n");
+        mkdirSync(path.join(home, "trajectories"));
+      },
+    ],
+    ["a line that lies in the future", () => chat([], { timestamp: "2999-01-01T00:00:00.000Z" })],
+    ["a line without a time", () => chat([], { timestamp: "soon" })],
+    ["a line that is no chat turn", () => chat([], { workspace: 1 })],
+    [
+      "a chat that a link brings in from elsewhere",
+      () => {
+        chat();
+        renameSync(path.join(home, "trajectories"), path.join(root, "project"));
+        symlinkSync(path.join(root, "project"), path.join(home, "trajectories"), "junction");
+      },
+    ],
+  ])("is not known from %s", (_name, fill) => {
+    fill();
+    start();
+    expect(existsSync(firstStartPath(env))).toBe(true);
+    expect(earlierReleaseEnd(env)).toBeUndefined();
+  });
+
+  it("is written once on a disk without hard links too", () => {
+    links.refused = true;
+    usedHome();
+    start();
+    chat();
+    start();
+    expect(earlierReleaseEnd(env)).toBeUndefined();
+    expect(readdirSync(home).sort()).toEqual(["first-start.json", "trajectories"]);
+  });
+
+  it("keeps the time of the start, whatever time the chats have", () => {
+    chat();
+    const now = Date.now();
+    noteFirstStart(env, { now, installedAt: now - LATER });
+    expect(earlierReleaseEnd(env)).toBe(now);
+  });
+
+  it("is written before the first chat turn of this release, so that one is never an earlier release's", async () => {
+    const turn = { goal: "g", model: "m", workspace: root, status: "completed" as const };
+    for (const storePath of [undefined, path.join(root, "link", "trajectories.jsonl")]) {
+      noteFirstStart(env); // no home yet
+      if (storePath !== undefined) {
+        mkdirSync(path.join(home, "trajectories"), { recursive: true });
+        symlinkSync(path.join(home, "trajectories"), path.dirname(storePath), "junction");
+      }
+      const store = {
+        env,
+        workspaceRoot: root,
+        autoDetect: false,
+        ...(storePath === undefined ? {} : { storePath }),
+      };
+      await createTrajectDbBridge(store).recordTurn(turn);
+      expect(readFileSync(path.join(home, "trajectories", "trajectories.jsonl"), "utf8")).toContain(
+        '"goal":"g"',
+      );
+      // The program is killed here: nothing it does at its end runs. This is the next start.
+      expect(JSON.parse(readFileSync(firstStartPath(env), "utf8"))).toMatchObject({
+        earlierHome: false,
+      });
+      start();
+      expect(earlierReleaseEnd(env)).toBeUndefined();
+      rmSync(home, { recursive: true });
+    }
+  });
+
+  it("is not written for a chat that is kept outside the home", async () => {
+    mkdirSync(home);
+    const turn = { goal: "g", model: "m", workspace: root, status: "completed" as const };
+    const storePath = path.join(root, "elsewhere", "trajectories.jsonl");
+    const store = { env, workspaceRoot: root, autoDetect: false, storePath };
+    await createTrajectDbBridge(store).recordTurn(turn);
+    expect(existsSync(storePath)).toBe(true);
+    expect(readdirSync(home)).toEqual([]);
   });
 
   it("does not create a home", () => {

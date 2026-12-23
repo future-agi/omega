@@ -1,9 +1,10 @@
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { chmod, mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   InMemoryDurableRunStore,
+  InMemoryMemoryStore,
   type AgentSpec,
   type DurableRunCheckpoint,
   type DurableRunCreate,
@@ -16,7 +17,9 @@ import {
 import type { ChatSlashCommand } from "../chat-slash-registry.js";
 import { createSessionLifecycleSlashCommands } from "./session-lifecycle-surface.js";
 import { orderedChatSessionIds } from "./session-controls.js";
-import { ChatSessionStoreV2 } from "./session-store-v2.js";
+import { registerLiveSession } from "./live-sessions.js";
+import { ChatSessionStoreV2, deleteChatSessionRecord } from "./session-store-v2.js";
+import { switchLiveChatSession } from "./session-switch.js";
 import { drainPendingSessionHandoffs, memorySessionHandoffStore, type SessionHandoffStore } from "./session-handoff.js";
 import type { ChatWorkflowTurnReceipt } from "./workflow-turn-receipt.js";
 
@@ -80,6 +83,7 @@ interface Harness {
 interface HarnessOptions {
   readonly globalJson?: boolean;
   readonly workspaceRoot?: string;
+  readonly env?: NodeJS.ProcessEnv;
   readonly getLastWorkflowReceipt?: () => ChatWorkflowTurnReceipt | undefined;
   readonly handoffStore?: SessionHandoffStore;
   readonly runnerArmed?: () => boolean;
@@ -110,7 +114,7 @@ async function createHarness(options: boolean | HarnessOptions = false): Promise
     restoredTaskTreeReceiptIds: [] as string[]
   };
   const commands = createSessionLifecycleSlashCommands({
-    io: { stdout: { write: (value: string) => { chunks.push(value); return true; } } },
+    io: { ...(typeof options !== "boolean" && options.env !== undefined ? { env: options.env } : {}), stdout: { write: (value: string) => { chunks.push(value); return true; } } },
     json: globalJson,
     sessionStore: store,
     agent: AGENT,
@@ -1713,5 +1717,205 @@ describe("/offload — session handoff to the personal service", () => {
     expect(unknown.output()).toContain("failed (may have started): connection dropped");
     await unknown.run("/offload review");
     expect(unknown.output()).toContain("it may have started, so it was not retried — check for work it left behind before you re-run: /offload fix the parser");
+  });
+});
+
+describe("/history prompts", () => {
+  it("lists, deletes newest-first, and clears durable prompt history", async () => {
+    const home = await mkdtemp(path.join(tmpdir(), "omega-prompt-history-home-"));
+    try {
+      const h = await createHarness({ env: { OMEGA_HOME: home } });
+      const { fileTuiInputHistoryStore, tuiInputHistoryFilePath } = await import("./tui/input-history-store.js");
+      const store = fileTuiInputHistoryStore(tuiInputHistoryFilePath({ OMEGA_HOME: home }));
+      store.append("older");
+      store.append("newer");
+
+      await h.run("/history prompts --json");
+      expect(JSON.parse(h.output()).promptHistory.entries).toEqual([
+        { index: 1, text: "newer" },
+        { index: 2, text: "older" }
+      ]);
+      await h.run("/history prompts --delete 1 --json");
+      expect(store.load()).toEqual(["older"]);
+      await h.run("/history prompts --clear --json");
+      expect(store.load()).toEqual([]);
+      expect(JSON.parse(h.output().trim().split("\n").at(-1)!).promptHistory.removed).toBe(1);
+    } finally {
+      await rm(home, { recursive: true, force: true });
+    }
+  });
+
+  it("counts what a clear removed", async () => {
+    const home = await mkdtemp(path.join(tmpdir(), "omega-prompt-history-count-"));
+    try {
+      const { fileTuiInputHistoryStore, tuiInputHistoryFilePath } = await import("./tui/input-history-store.js");
+      const store = fileTuiInputHistoryStore(tuiInputHistoryFilePath({ OMEGA_HOME: home }));
+      store.append("older");
+      store.append("newer");
+      const h = await createHarness({ env: { OMEGA_HOME: home } });
+      await h.run("/history prompts --delete 2");
+      expect(h.output()).toContain("Deleted prompt-history entry 2");
+      await h.run("/history prompts --clear");
+      expect(h.output()).toContain("Prompt history cleared (1 entry removed).");
+    } finally {
+      await rm(home, { recursive: true, force: true });
+    }
+  });
+
+  it.skipIf(process.platform === "win32" || process.getuid?.() === 0).each([
+    ["--delete 1", "Prompt-history entry 1 was not deleted"],
+    ["--clear", "Prompt history was not cleared"]
+  ])("says that %s removed nothing when the history file cannot be changed", async (flag, line) => {
+    const home = await mkdtemp(path.join(tmpdir(), "omega-prompt-history-kept-"));
+    try {
+      const { fileTuiInputHistoryStore, tuiInputHistoryFilePath } = await import("./tui/input-history-store.js");
+      const store = fileTuiInputHistoryStore(tuiInputHistoryFilePath({ OMEGA_HOME: home }));
+      store.append("kept prompt");
+      const h = await createHarness({ env: { OMEGA_HOME: home } });
+      await chmod(home, 0o500);
+      await h.run(`/history prompts ${flag}`);
+      await h.run(`/history prompts ${flag} --json`);
+      expect(h.output()).toContain(line);
+      expect(JSON.parse(h.output().trim().split("\n").at(-1)!).promptHistory).toMatchObject({
+        ok: false, reason: "write_failed", removed: 0, count: 1
+      });
+      expect(store.load()).toEqual(["kept prompt"]);
+    } finally {
+      await chmod(home, 0o700);
+      await rm(home, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("/delete --all after this chat moved to another session", () => {
+  it("leaves no text of any session on disk, and keeps one open in another chat", async () => {
+    const root = await mkdtemp(path.join(tmpdir(), "omega-delete-all-"));
+    try {
+      const store = new ChatSessionStoreV2(path.join(root, "state", "chat-sessions.json"), { notify: () => undefined });
+      const session = (id: string, text: string, title?: string) => store.create({
+        agent: AGENT,
+        input: { input: "", sessionId: id, workspaceId: "project-a" },
+        metadata: {
+          [CHAT_SESSION_METADATA_KEY]: id,
+          [CHAT_TRANSCRIPT_METADATA_KEY]: transcript([{ role: "user", content: text }]),
+          projectId: "project-a",
+          ...(title !== undefined ? { sessionTitle: title } : {})
+        }
+      });
+      const first = await session("first", "ONEMARK first", "ONEMARK title");
+      const second = await session("second", "TWOMARK second");
+      await session("open", "OPENMARK elsewhere");
+      const env = { OMEGA_HOME: path.join(root, "home") };
+      // The parent process stands in for the other chat: it is running, and it is not this one.
+      const other = registerLiveSession({ sessionId: "open", workspace: root, surface: "line", env, pid: process.ppid });
+      const chunks: string[] = [];
+      const removedPrompts: string[] = [];
+      const commands = createSessionLifecycleSlashCommands({
+        io: { env, stdout: { write: (text: string) => { chunks.push(text); return true; } } },
+        json: false,
+        sessionStore: store,
+        agent: AGENT,
+        sessionId: "first",
+        projectId: "project-a",
+        workspaceRoot: "/workspace",
+        sessionRecordId: first.id,
+        history: [{ role: "user", content: "TWOMARK second" }],
+        afterArchive: async () => undefined,
+        afterDelete: async ({ sessions }) => {
+          removedPrompts.push(...sessions.flatMap(({ prompts }) => prompts));
+          return deleteChatSessionRecord(store, second.id);
+        },
+        afterResume: async () => undefined
+      });
+      switchLiveChatSession(store, { sessionId: "second", recordId: second.id });
+      const deleteAll = async (line: string) => {
+        chunks.length = 0;
+        await commands.find((candidate) => candidate.name === "/delete")!.run(line, {});
+        return chunks.join("");
+      };
+      const onDisk = async () => {
+        const files = await readdir(path.join(root, "state"), { recursive: true, withFileTypes: true });
+        return (await Promise.all(files.filter((file) => file.isFile()).map((file) => readFile(path.join(file.parentPath, file.name), "utf8")))).join("\n");
+      };
+      expect(await onDisk()).toContain("ONEMARK");
+
+      const json = JSON.parse(await deleteAll("/delete --all confirm --json")).delete;
+      expect(json).toMatchObject({ ok: false, sessionsMatched: 3, sessionsCleared: 2, sessionsOpen: 1 });
+      expect(await onDisk()).not.toMatch(/ONEMARK|TWOMARK/u);
+      expect(await onDisk()).toContain("OPENMARK");
+      expect([...new Set(removedPrompts)].sort()).toEqual(["ONEMARK first", "TWOMARK second"]);
+      const receipt = await deleteAll("/delete --all confirm");
+      expect(receipt).toContain("Kept 1 session open in another running chat.");
+      expect(receipt, "no recorded run and no plan is on disk").not.toContain("Still there");
+
+      other.close();
+      expect(await deleteAll("/delete --all confirm")).toContain("1/1 session cleared");
+      expect(await onDisk()).not.toContain("OPENMARK");
+      expect(await store.list()).toEqual([]);
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("/delete --all in a store shared by several users", () => {
+  it("clears only this user's sessions and user memory", async () => {
+    const store = new InMemoryDurableRunStore();
+    const session = (id: string, userId: string) => store.create({
+      agent: AGENT,
+      input: { input: "", sessionId: id, workspaceId: "project-a" },
+      metadata: {
+        [CHAT_SESSION_METADATA_KEY]: id,
+        [CHAT_TRANSCRIPT_METADATA_KEY]: transcript([{ role: "user", content: `turn of ${userId}` }]),
+        projectId: "project-a",
+        userId
+      }
+    });
+    const mine = await session("alice-session", "alice");
+    const theirs = await session("bob-session", "bob");
+    const memory = new InMemoryMemoryStore();
+    const note = (ownerId: string) => memory.put({
+      scope: "user",
+      ownerId,
+      workspaceId: "project-a",
+      agentId: AGENT.id,
+      content: `note of ${ownerId}`,
+      tags: [],
+      importance: 0.5
+    });
+    await note("alice");
+    await note("bob");
+    const turn = (sessionId: string, content: string, ownerId?: string, workspaceId = "project-a") => memory.put({
+      scope: "session", sessionId, workspaceId, agentId: AGENT.id, content, tags: ["conversation"], importance: 0.3,
+      ...(ownerId !== undefined ? { ownerId } : {})
+    });
+    await turn("alice-session", "turn memory of alice", "alice");
+    await turn("alice-session", "turn memory without an owner");
+    await turn("bob-session", "turn memory of bob", "bob");
+    await turn("other-session", "turn memory of another project", undefined, "project-b");
+    const commands = createSessionLifecycleSlashCommands({
+      io: { stdout: { write: () => true } },
+      json: true,
+      sessionStore: store,
+      agent: AGENT,
+      sessionId: "alice-session",
+      projectId: "project-a",
+      userId: "alice",
+      workspaceRoot: "/workspace",
+      sessionRecordId: mine.id,
+      history: [],
+      memory,
+      afterArchive: async () => undefined,
+      afterDelete: async () => true,
+      afterResume: async () => undefined
+    });
+    const deleteCommand = commands.find((candidate) => candidate.name === "/delete")!;
+    await deleteCommand.run("/delete --all confirm", {});
+
+    const bob = await store.get(theirs.id);
+    expect(bob?.metadata?.deletedAt).toBeUndefined();
+    expect(bob?.metadata?.[CHAT_TRANSCRIPT_METADATA_KEY]).toEqual([{ role: "user", content: "turn of bob" }]);
+    expect((await memory.list("user")).map((record) => record.content)).toEqual(["note of bob"]);
+    expect((await memory.list("session")).map((record) => record.content).sort()).toEqual(["turn memory of another project", "turn memory of bob"]);
   });
 });

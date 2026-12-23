@@ -62,7 +62,7 @@ export function unknownBackendMessage(input: {
   readonly env: NodeJS.ProcessEnv;
   readonly source?: string;
   readonly notShown?: string;
-  readonly hint?: string;
+  readonly hint?: string; readonly projectRoot?: string;
 }): string {
   return unknownProviderMessage({
     lead: input.lead,
@@ -71,8 +71,18 @@ export function unknownBackendMessage(input: {
     ...(input.notShown !== undefined ? { notShown: input.notShown } : {}),
     typed: input.typed,
     known: chatBackendNames(input.env),
-    ...(input.hint !== undefined ? { hint: input.hint } : {})
+    ...backendHint(input)
   });
 }
 
 export { UNKNOWN_PROVIDER_EXIT_CODE };
+
+// Last, so the lines the docs cite above stay where they are.
+import { currentRegistryFileProblem } from "./connect/model-registry-problem.js";
+
+/** The hint, after the mistake in a models.json that may hide the name (`projectRoot`: whose, default the current folder's). */
+function backendHint(input: { readonly typed: string; readonly env: NodeJS.ProcessEnv; readonly hint?: string; readonly projectRoot?: string }): { hint?: string } {
+  const problem = currentRegistryFileProblem(input.typed, { env: input.env, ...(input.projectRoot !== undefined ? { projectRoot: input.projectRoot } : {}) });
+  const hint = [problem, input.hint].filter((text) => text !== undefined).join(" ");
+  return hint !== "" ? { hint } : {};
+}

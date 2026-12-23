@@ -24,6 +24,8 @@ export interface ChatRelaunchRequest {
   readonly restart?: { readonly command: string; readonly note: string };
   /** Its environment, when it is not the one of this chat: the profile of a project stays behind with that project. */
   readonly env?: NodeJS.ProcessEnv;
+  /** The saved record of the chat that opens: its unsent text is kept under it (tui/composer-draft-store.ts). */
+  readonly recordId?: string;
   /** One line for the terminal, before the new chat opens. */
   readonly note?: string;
 }

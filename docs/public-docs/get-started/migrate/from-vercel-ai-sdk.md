@@ -97,7 +97,7 @@ Each row links the Omega page that documents the feature, and the AI SDK page it
 
 <details><summary>Source</summary>
 
-A model request carries the conversation, the tools offered in that turn, the tool choice (`auto`, `none` or `required`) and the run's abort signal (`packages/core/src/types.ts:363-468`). The registry keeps each provider under its `id` (`packages/core/src/models.ts:315-323`). A speech provider has `transcribe` and `synthesize` (`packages/core/src/speech.ts:127-146`).
+A model request carries the conversation, the tools offered in that turn, the tool choice (`auto`, `none` or `required`) and the run's abort signal (`packages/core/src/types.ts:363-468`). The registry keeps each provider under its `id` (`packages/core/src/models.ts:316-324`). A speech provider has `transcribe` and `synthesize` (`packages/core/src/speech.ts:127-146`).
 
 </details>
 
@@ -1068,7 +1068,7 @@ The wrapper copies only `id` and `supports`. It has no `stream` method, so the r
 
 <details><summary>Source</summary>
 
-A tool choice is `auto`, `none` or `required` (`packages/core/src/types.ts:360-361`). The runtime sets `none` on its final call (`required` when a structured-output tool must answer) and on the answer-only retry after a thinking-only reply, and otherwise only from `initialToolChoice`, on the first request (`packages/core/src/runtime.ts:1459-1464`, `packages/core/src/runtime.ts:5465-5471`). The Responses API provider refuses `required` with no tools (`packages/core/src/models.ts:3278-3280`). The options of `app.run` carry no tool choice (`packages/core/src/types.ts:1501-1557`, `packages/core/src/framework.ts:612-629`, `packages/core/src/framework.ts:651-686`). The runtime streams only from a provider with a `stream` method (`packages/core/src/streaming.ts:40-42`, `packages/core/src/runtime.ts:10582`). A spend budget refuses a provider that does not declare `honorsMaxOutputTokens` or `hardBudget` (`packages/core/src/spend-budget.ts:783-796`).
+A tool choice is `auto`, `none` or `required` (`packages/core/src/types.ts:360-361`). The runtime sets `none` on its final call (`required` when a structured-output tool must answer) and on the answer-only retry after a thinking-only reply, and otherwise only from `initialToolChoice`, on the first request (`packages/core/src/runtime.ts:1459-1464`, `packages/core/src/runtime.ts:5496-5502`). The Responses API provider refuses `required` with no tools (`packages/core/src/models.ts:3295-3297`). The options of `app.run` carry no tool choice (`packages/core/src/types.ts:1501-1557`, `packages/core/src/framework.ts:612-629`, `packages/core/src/framework.ts:651-686`). The runtime streams only from a provider with a `stream` method (`packages/core/src/streaming.ts:40-42`, `packages/core/src/runtime.ts:10637`). A spend budget refuses a provider that does not declare `honorsMaxOutputTokens` or `hardBudget` (`packages/core/src/spend-budget.ts:783-796`).
 
 </details>
 

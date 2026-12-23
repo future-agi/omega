@@ -171,6 +171,8 @@ export interface RenderSuccessfulTurnOutputInput {
   readonly trajectDbWarning?: string;
   readonly memoryWarning?: string;
   readonly sessionWarning?: string;
+  /** The chat is incognito: the run's memory writes were refused on purpose, so they are not reported as failed. */
+  readonly incognito?: boolean;
 }
 
 export function buildTurnFailureRecovery(input: {
@@ -317,7 +319,7 @@ function formatFailureState(failure: ChatTurnFailureRecovery["failure"]): string
 
 /** The turn's "not saved to ..." warnings: the checkpoint's own, and the runtime's failed automatic conversation writes. */
 export function turnSaveWarnings(
-  input: Pick<RenderSuccessfulTurnOutputInput, "traceEvents" | "memoryWarning" | "sessionWarning">
+  input: Pick<RenderSuccessfulTurnOutputInput, "traceEvents" | "memoryWarning" | "sessionWarning" | "incognito">
 ): { readonly memoryWarning?: string; readonly sessionWarning?: string } {
   // The runtime's automatic conversation writes report a failure only as a `memory.write.failed` trace event
   // (packages/core/src/runtime.ts); the turn says so instead of dropping it silently. Only a record write
@@ -325,7 +327,7 @@ export function turnSaveWarnings(
   // mean this turn was not saved, so they never print a "not saved" line.
   const eventDatum = (event: ToolSecretTraceEvent, key: string): unknown =>
     event.data !== null && typeof event.data === "object" ? Object.getOwnPropertyDescriptor(event.data, key)?.value : undefined;
-  const failedMemoryWrites = (input.traceEvents ?? []).filter((event) => event.kind === "memory.write.failed" && typeof eventDatum(event, "scope") === "string");
+  const failedMemoryWrites = input.incognito === true ? [] : (input.traceEvents ?? []).filter((event) => event.kind === "memory.write.failed" && typeof eventDatum(event, "scope") === "string");
   const failedSessionWrites = failedMemoryWrites.filter((event) => eventDatum(event, "scope") === "session");
   const failedProjectWrites = failedMemoryWrites.filter((event) => eventDatum(event, "scope") !== "session");
   const effectiveMemoryWarning = input.memoryWarning ?? (failedProjectWrites.length > 0 ? `not saved to project memory: ${memoryWriteFailureReason(failedProjectWrites)}` : undefined);

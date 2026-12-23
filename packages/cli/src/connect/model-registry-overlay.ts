@@ -845,6 +845,8 @@ export interface OverlayFileState {
   /** Validation or read errors; a file with any is not applied. */
   readonly errors: readonly string[];
   readonly doc?: ModelRegistryOverlayDocument;
+  /** The provider ids the file lists, also when it has errors; absent when it is missing or cannot be parsed. */
+  readonly providerIds?: readonly string[];
   /**
    * A project file in a folder that is not trusted (`/trust`): its models, hidden models and compaction are not
    * applied, and its providers are listed but stay inactive. Set by {@link loadModelRegistry}.
@@ -1018,16 +1020,19 @@ function readOverlayIn(
   const parsed = parseOverlayText(text, format);
   if (!parsed.ok) return { layer, path: file, format, exists: true, errors: [parsed.error] };
   const validation = validateModelRegistryOverlay(parsed.value);
+  const listed = isPlainObject(parsed.value) ? own(parsed.value, "providers") : undefined;
+  const providerIds = isPlainObject(listed) ? Object.keys(listed) : [];
   const refused = Object.entries(
     (layer === "project" && validation.ok && validation.doc.providers) || {},
   ).flatMap(([id, provider]) => {
     const problem = baseUrlCharacterProblem(provider.baseUrl);
     return problem !== undefined ? [`providers.${id}.baseUrl: ${problem}`] : [];
   });
-  if (refused.length > 0) return { layer, path: file, format, exists: true, errors: refused };
+  if (refused.length > 0)
+    return { layer, path: file, format, exists: true, errors: refused, providerIds };
   return validation.ok
-    ? { layer, path: file, format, exists: true, errors: [], doc: validation.doc }
-    : { layer, path: file, format, exists: true, errors: validation.errors };
+    ? { layer, path: file, format, exists: true, errors: [], doc: validation.doc, providerIds }
+    : { layer, path: file, format, exists: true, errors: validation.errors, providerIds };
 }
 
 // ---------------------------------------------------------------------------------------------------------------

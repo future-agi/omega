@@ -1040,6 +1040,23 @@ describe("a provider that an earlier version already used", () => {
     await refused();
   });
 
+  it("nor on a home known by its chats alone, when the file came after the update", async () => {
+    trust();
+    writeProject({ providers: { team } });
+    const chats = path.join(String(env["OMEGA_HOME"]), "trajectories");
+    mkdirSync(chats, { recursive: true });
+    const turn = { id: "trj-1", workspace: "/elsewhere", timestamp: "2026-01-01T00:00:00.000Z" };
+    writeFileSync(path.join(chats, "trajectories.jsonl"), `${JSON.stringify(turn)}\n`);
+    await later();
+    rmSync(firstStartPath(env), { force: true });
+    noteFirstStart(env, { installedAt: 0 });
+    await later();
+    expect((await send("team")).sent).toHaveLength(2);
+    writeProject({ providers: { team } });
+    forgetProjectProviders(project, env);
+    expect((await send("team")).sent).toEqual([]);
+  });
+
   it("nor when this release made the home, also after its next update", async () => {
     writeProject({ providers: { team: { ...team, auth: { env: "OPENAI_API_KEY" } } } });
     env = { ...env, OMEGA_HOME: path.join(root, "new-home") };

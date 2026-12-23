@@ -1,3 +1,5 @@
+import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import type {
@@ -368,6 +370,9 @@ describe("chat agent runtime helpers", () => {
     expect(resolveMemoryStorePath(["--memory-store", "/var/tmp/memory.json"], "/work/omega")).toBe(
       path.resolve("/var/tmp/memory.json")
     );
+
+    // A --user chat keeps the workspace-local stores and project id, so its earlier sessions and memory stay visible.
+    expect(resolveMemoryStorePath(["--user", "alice"], "/work/omega", {})).toBe(path.join("/work/omega", ".omega", "chat-memory.json"));
   });
 
   it("creates a visualization tool on the normal chat surface", () => {
@@ -424,6 +429,40 @@ describe("chat agent runtime helpers", () => {
       path: path.resolve(projA, "custom/forge.json"),
       explicit: true
     });
+  });
+
+  it("keeps a workspace project id when the folder is renamed", () => {
+    const root = mkdtempSync(path.join(tmpdir(), "omega-workspace-id-"));
+    const before = path.join(root, "before");
+    const after = path.join(root, "after");
+    try {
+      mkdirSync(before, { recursive: true });
+      const projectId = resolveProjectId([], before);
+      expect(readFileSync(path.join(before, ".omega", "workspace-id"), "utf8").trim()).toBe(projectId);
+
+      renameSync(before, after);
+      expect(resolveProjectId([], after)).toBe(projectId);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("adopts a legacy session project id when a workspace moved before upgrade", () => {
+    const root = mkdtempSync(path.join(tmpdir(), "omega-legacy-workspace-"));
+    const before = path.join(root, "before");
+    const after = path.join(root, "after");
+    try {
+      mkdirSync(path.join(before, ".omega"), { recursive: true });
+      writeFileSync(path.join(before, ".omega", "chat-sessions.json"), JSON.stringify([
+        { input: { workspaceId: "legacy-project" }, metadata: { projectId: "legacy-project" } }
+      ]));
+      renameSync(before, after);
+
+      expect(resolveProjectId([], after)).toBe("legacy-project");
+      expect(readFileSync(path.join(after, ".omega", "workspace-id"), "utf8").trim()).toBe("legacy-project");
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 
   it("keys public state roots by the absolute workspace path", () => {
@@ -562,6 +601,26 @@ describe("chat agent runtime helpers", () => {
     expect(agent.spec.instructions).toContain("Project rules go here.");
     expect(agent.spec.memory).toEqual(chatMemoryPolicy());
     expect(agent.spec.toolConcurrency).toBe(4);
+  });
+
+  it("applies configured scopes and kinds on top of the recall profile instead of replacing it", () => {
+    const unconfigured = chatAgent("model-x", [], undefined, { memoryProfile: "conversational-fixed50" }).spec.memory;
+    expect(unconfigured).toEqual(chatMemoryPolicy("conversational-fixed50"));
+    expect(unconfigured).toMatchObject({ topK: 10, contextBudget: 2048 });
+    const configured = chatAgent("model-x", [], undefined, {
+      memoryProfile: "conversational-fixed50",
+      memoryOverrides: { scopes: ["workspace"], kinds: ["semantic"] }
+    }).spec.memory;
+    expect(configured).toEqual({ ...unconfigured, scopes: ["workspace"], kinds: ["semantic"] });
+    const previous = process.env["OMEGA_CHAT_MEMORY_PROFILE"];
+    process.env["OMEGA_CHAT_MEMORY_PROFILE"] = "conversational-fixed50";
+    try {
+      const fromEnv = chatAgent("model-x", [], undefined, { cwd: "/w" }).spec.memory;
+      expect(fromEnv).toMatchObject({ topK: 10, contextBudget: 2048, retrieval: { replyPromotion: true } });
+    } finally {
+      if (previous === undefined) delete process.env["OMEGA_CHAT_MEMORY_PROFILE"];
+      else process.env["OMEGA_CHAT_MEMORY_PROFILE"] = previous;
+    }
   });
 
   it.each(["off", "conversational-fixed50", "conversational-model100"] as const)("keeps evidence answering opt-in for the %s chat profile", (memoryProfile) => {

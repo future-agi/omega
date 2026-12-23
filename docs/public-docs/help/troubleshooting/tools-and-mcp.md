@@ -36,7 +36,7 @@ export const getOrder = tool({
 
 <details><summary>Source</summary>
 
-`packages/core/src/tools.ts:528-545`.
+`packages/core/src/tools.ts:535-552`.
 
 </details>
 
@@ -57,7 +57,7 @@ Error: Tool already registered: get_order
 
 <details><summary>Source</summary>
 
-`packages/core/src/tools.ts:528-531`. The app's check (`packages/core/src/framework-tool-registration.ts:17-30`), the workflow rule (`packages/core/src/framework-tool-registration.ts:58-95`) and the agent rule (`packages/core/src/framework.ts:1792-1823`).
+`packages/core/src/tools.ts:535-538`. The app's check (`packages/core/src/framework-tool-registration.ts:17-30`), the workflow rule (`packages/core/src/framework-tool-registration.ts:58-95`) and the agent rule (`packages/core/src/framework.ts:1792-1823`).
 
 </details>
 
@@ -78,7 +78,7 @@ get_order ok=false error=Invalid input for get_order: input.orderId must be a st
 
 <details><summary>Source</summary>
 
-`packages/core/src/tools.ts:631-665`.
+`packages/core/src/tools.ts:638-672`.
 
 </details>
 
@@ -99,7 +99,7 @@ lookup_order ok=false error=tool 'lookup_order' is not permitted for agent 'orde
 
 <details><summary>Source</summary>
 
-`packages/core/src/runtime.ts:7199-7208`.
+`packages/core/src/runtime.ts:7230-7239`.
 
 </details>
 
@@ -129,7 +129,7 @@ Example result and trace data. `data.name` is the registered tool name, not the 
 
 <details><summary>Source</summary>
 
-Transition fields: `packages/core/src/types.ts:2633-2638` and `packages/core/src/runtime.ts:4846-4856`. Direct result: `packages/core/src/tool-availability.ts:123-130`. Refusal traces: `packages/core/src/runtime.ts:7001-7017` and `packages/core/src/nested-tool-call.ts:181-192`.
+Transition fields: `packages/core/src/types.ts:2633-2638` and `packages/core/src/runtime.ts:4877-4887`. Direct result: `packages/core/src/tool-availability.ts:123-130`. Refusal traces: `packages/core/src/runtime.ts:7032-7048` and `packages/core/src/nested-tool-call.ts:191-202`.
 
 </details>
 
@@ -198,7 +198,7 @@ For outer ID `call_1`, a refused child's `data` can be `{"name":"notes_search","
 
 <details><summary>Source</summary>
 
-Child IDs and refusal trace: `packages/core/src/nested-tool-call.ts:168-192`.
+Child IDs and refusal trace: `packages/core/src/nested-tool-call.ts:178-202`.
 
 </details>
 
@@ -388,7 +388,7 @@ export async function main(input = "Check order 42, then refund order A-1.") {
 
 <details><summary>Source</summary>
 
-A destructive tool with no `approval` policy needs approval (`packages/core/src/runtime.ts:11822-11826`); with no handler, the call is refused (`packages/core/src/runtime.ts:11035-11051`).
+A destructive tool with no `approval` policy needs approval (`packages/core/src/runtime.ts:11877-11881`); with no handler, the call is refused (`packages/core/src/runtime.ts:11090-11106`).
 
 </details>
 

@@ -17,6 +17,9 @@ export const INDEPENDENT_REVIEW_RECEIPT_PROTOCOL = "omega-independent-review-rec
 /** Default cap on the diff embedded in the delegate prompt so a huge diff cannot blow its context. */
 export const INDEPENDENT_REVIEW_DIFF_CHAR_CAP = 120_000;
 
+/** How long a review may take. After that it has no verdict. */
+export const INDEPENDENT_REVIEW_DEFAULT_TIMEOUT_MS = 5 * 60_000;
+
 export type IndependentReviewVerdict = "pass" | "fail";
 export type IndependentReviewFindingSeverity = "blocking" | "warning" | "info";
 
@@ -74,6 +77,8 @@ export interface IndependentReviewReceipt {
     /** The changed files the reviewer did not read, or not to their end. */
     readonly unreadFiles?: readonly string[];
   };
+  /** How long the reviewer took. */
+  readonly elapsedMs?: number;
   readonly verdict: IndependentReviewVerdict;
   readonly passed: boolean;
   readonly findings: readonly IndependentReviewFinding[];
@@ -94,6 +99,8 @@ export interface IndependentReviewRequest {
   readonly leftOutFiles?: readonly string[];
   /** Cap on the diff shown to the delegate; the hash still covers the full diff. */
   readonly promptCharCap?: number;
+  /** The most time to wait for the delegate. */
+  readonly timeoutMs?: number;
 }
 
 export interface IndependentReviewDelegateRequest {
@@ -107,6 +114,8 @@ export interface IndependentReviewDelegateRequest {
   readonly truncated: boolean;
   /** The changed files that `diff` does not show, or not to their end. */
   readonly unreadFiles?: readonly string[];
+  /** Aborted when the time is up; a delegate passes it to its model call. */
+  readonly signal: AbortSignal;
 }
 
 export interface IndependentReviewDelegateOutput {
@@ -269,6 +278,7 @@ export interface BuildIndependentReviewReceiptInput {
   readonly scope: string;
   readonly focus?: string;
   readonly reviewer: IndependentReviewReviewer;
+  readonly elapsedMs?: number;
   readonly verdict: IndependentReviewVerdict;
   readonly findings: readonly IndependentReviewFinding[];
   readonly summary: string;
@@ -303,6 +313,7 @@ export function buildIndependentReviewReceipt(input: BuildIndependentReviewRecei
       truncated: input.truncated,
       ...(input.unreadFiles !== undefined ? { unreadFiles: input.unreadFiles } : {})
     },
+    ...(input.elapsedMs !== undefined ? { elapsedMs: input.elapsedMs } : {}),
     verdict: input.verdict,
     passed: input.verdict === "pass",
     findings,
@@ -346,7 +357,8 @@ export function fileList(files: readonly string[]): string {
 /**
  * Orchestrate an independent review: hash the full diff, hand a capped copy to the fresh-context
  * delegate, derive a typed verdict, persist it as an artifact (best-effort, honestly recorded), and
- * return the receipt in both machine and human forms.
+ * return the receipt in both machine and human forms. A delegate that does not answer in time gives no verdict, also
+ * when it ignores the abort: then there is no receipt, and a later answer counts for nothing.
  */
 export async function runIndependentReview(input: RunIndependentReviewInput): Promise<IndependentReviewRunResult> {
   const now = input.now ?? (() => new Date());
@@ -359,15 +371,18 @@ export async function runIndependentReview(input: RunIndependentReviewInput): Pr
   const unreadFiles = [...new Set([...filesNotShown(fullDiff, cap), ...(input.request.leftOutFiles ?? [])])];
   const unread = unreadFiles.length > 0 ? { unreadFiles } : {};
 
-  const output = await input.delegate.review({
+  const startedAt = Date.now();
+  const output = await withinTime(input.request.timeoutMs ?? INDEPENDENT_REVIEW_DEFAULT_TIMEOUT_MS, (signal) => input.delegate.review({
     diff: reviewedDiff,
     diffHash,
     scope: input.request.scope,
     ...(input.request.focus !== undefined ? { focus: input.request.focus } : {}),
     stat: input.request.stat,
     truncated,
-    ...unread
-  });
+    ...unread,
+    signal
+  }));
+  const elapsedMs = Math.max(0, Date.now() - startedAt);
 
   const { verdict, findings, summary } = deriveIndependentReviewVerdict(output);
   const resolvedModel = output.model ?? input.reviewer.model;
@@ -398,6 +413,7 @@ export async function runIndependentReview(input: RunIndependentReviewInput): Pr
     scope: input.request.scope,
     ...(input.request.focus !== undefined ? { focus: input.request.focus } : {}),
     reviewer,
+    elapsedMs,
     verdict,
     findings,
     summary,
@@ -410,6 +426,30 @@ export async function runIndependentReview(input: RunIndependentReviewInput): Pr
     json: `${JSON.stringify({ independentReview: receipt })}\n`,
     human: formatIndependentReviewReceipt(receipt)
   };
+}
+
+/** Runs `work` with a signal for its deadline, and ends with {@link NoReviewVerdict} when that passes first. */
+async function withinTime<T>(timeoutMs: number, work: (signal: AbortSignal) => Promise<T>): Promise<T> {
+  if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) {
+    throw new RangeError("Independent review timeoutMs must be a finite number greater than zero");
+  }
+  const controller = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<never>((_resolve, reject) => {
+    timer = setTimeout(() => {
+      reject(new NoReviewVerdict("the reviewer did not finish in time"));
+      controller.abort();
+    }, timeoutMs);
+  });
+  try {
+    return await Promise.race([late, work(controller.signal)]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function formatSeconds(milliseconds: number): string {
+  return `${Number((milliseconds / 1_000).toFixed(1))} s`;
 }
 
 async function storeVerdict(
@@ -443,6 +483,7 @@ export function formatIndependentReviewReceipt(receipt: IndependentReviewReceipt
     `  ${glyph} independent review: ${verdictWord} · ${context} reviewer`,
     `  diff: sha256 ${receipt.diff.hash.slice(0, 12)} · ${receipt.diff.files} file${receipt.diff.files === 1 ? "" : "s"}, +${receipt.diff.insertions}/-${receipt.diff.deletions} (${receipt.scope})`,
     ...(receipt.diff.unreadFiles !== undefined ? [`  not read, or not to its end: ${fileList(receipt.diff.unreadFiles)}`] : []),
+    ...(receipt.elapsedMs !== undefined ? [`  elapsed: ${formatSeconds(receipt.elapsedMs)}`] : []),
     `  summary: ${receipt.summary}`
   ];
   if (receipt.findings.length > 0) {

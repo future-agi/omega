@@ -12,6 +12,7 @@ import { replaceControlCharsWithSpaces } from "../../terminal-text-sanitizer.js"
 import { receiptCellWidth } from "../receipt-layout.js";
 import { modelPickerAction } from "./ModelPicker.js";
 import { parseMouseEvent } from "../mouse.js";
+import { CONSENT_SHORTCUT_ARM_MS } from "../consent-gesture.js";
 import { filterChunkText, usePickerInput } from "../picker-input.js";
 
 /** A short, human relative age for an ISO timestamp (pure — `now` injected for tests). */
@@ -212,6 +213,8 @@ export interface SessionPickerProps extends WithTheme {
   readonly columns?: number;
   readonly onResume: (id: string) => void;
   readonly onCancel: () => void;
+  /** Delete a selected session after the picker’s two-key confirmation gesture. */
+  readonly onDelete?: (id: string) => void;
   /**
    * W2-09: load a session's transcript for the Ctrl+E peek (the App wires the controller's
    * `loadSessionTranscript`). When absent, the peek key is neither advertised nor handled.
@@ -243,19 +246,21 @@ type SessionPickerKey = Partial<Pick<Key, "upArrow" | "downArrow" | "return" | "
  * those keys (an Enter inside a bracketed paste is text). Single `useInput` owner, reusing the model
  * picker's pure key machine for select/move/cancel.
  */
-export function SessionPicker({ theme, sessions, now, columns, onResume, onCancel, loadPeek }: SessionPickerProps) {
+export function SessionPicker({ theme, sessions, now, columns, onResume, onCancel, onDelete, loadPeek }: SessionPickerProps) {
   const [sel, setSelState] = useState(0);
   const [query, setQueryState] = useState("");
   const [peek, setPeekState] = useState<PeekState | undefined>(undefined);
+  const [deletePendingId, setDeletePendingIdState] = useState<string | undefined>(undefined);
   // Key handling reads the picker's state from `live`, written the moment a key changes it, never
   // from this render's closure. Ink subscribes the input handler in a passive effect after each
   // render, so a key that lands between a state change and that effect (Enter right after a typed
   // filter, a digit right after a letter, Esc right after Ctrl+E) reaches the previous render's
   // handler. Read from `live`, every key acts on the state the keys before it produced.
-  const live = useRef<{ query: string; sel: number; peek: PeekState | undefined }>({
+  const live = useRef<{ query: string; sel: number; peek: PeekState | undefined; deletePending: { readonly id: string; readonly armedAt: number } | undefined }>({
     query: "",
     sel: 0,
-    peek: undefined
+    peek: undefined,
+    deletePending: undefined
   });
   const setQuery = (next: (current: string) => string): void => {
     live.current.query = next(live.current.query);
@@ -268,6 +273,10 @@ export function SessionPicker({ theme, sessions, now, columns, onResume, onCance
   const setPeek = (next: (current: PeekState | undefined) => PeekState | undefined): void => {
     live.current.peek = next(live.current.peek);
     setPeekState(live.current.peek);
+  };
+  const setDeletePending = (pending: { readonly id: string; readonly armedAt: number } | undefined): void => {
+    live.current.deletePending = pending;
+    setDeletePendingIdState(pending?.id);
   };
   const { stdout } = useStdout();
   const clock = now ?? Date.now();
@@ -314,7 +323,20 @@ export function SessionPicker({ theme, sessions, now, columns, onResume, onCance
       }
       return false;
     }
-    // Esc closes an open peek first; only an Esc with no peek open cancels the picker (audit PWR-15).
+    // A permanent delete takes two different keys: Ctrl+D arms it on the highlighted session, and Enter
+    // confirms it once the warning has been on screen for the consent arm window. A held or repeated key
+    // can never confirm, and every other key (Esc included) only disarms it.
+    const pendingDelete = live.current.deletePending;
+    if (pendingDelete !== undefined) {
+      if (key.return !== true) {
+        setDeletePending(undefined);
+      } else if (Date.now() - pendingDelete.armedAt >= CONSENT_SHORTCUT_ARM_MS) {
+        setDeletePending(undefined);
+        onDelete?.(pendingDelete.id);
+      }
+      return false;
+    }
+    // Esc closes an open peek; only a clean Esc cancels the picker.
     if (key.escape === true && live.current.peek !== undefined) {
       setPeek(() => undefined);
       return false;
@@ -342,6 +364,13 @@ export function SessionPicker({ theme, sessions, now, columns, onResume, onCance
             ? { id: target.id, lines: [], loading: false }
             : prev);
         });
+      return false;
+    }
+    if (onDelete !== undefined && key.ctrl === true && ch === "d") {
+      const target = liveVisible()[live.current.sel];
+      if (target !== undefined) {
+        setDeletePending({ id: target.id, armedAt: Date.now() });
+      }
       return false;
     }
     if (key.backspace === true || key.delete === true) {
@@ -384,6 +413,9 @@ export function SessionPicker({ theme, sessions, now, columns, onResume, onCance
       <Text bold color={theme.accent}>{"resume a session"}</Text>
       {query.length > 0 ? (
         <Text color={theme.muted}>{`filter: ${query} · ${filtered.length} match${filtered.length === 1 ? "" : "es"}`}</Text>
+      ) : null}
+      {deletePendingId !== undefined ? (
+        <Text color={theme.warn}>{`enter permanently deletes ${shortSessionId(deletePendingId)} · any other key cancels`}</Text>
       ) : null}
       <Box flexDirection="column" marginTop={1}>
         {listed.length === 0 ? (
@@ -428,7 +460,7 @@ export function SessionPicker({ theme, sessions, now, columns, onResume, onCance
       ) : null}
       <Box marginTop={1}>
         <Text color={theme.dim}>
-          {`↑/↓ select · type to filter · enter resume${loadPeek !== undefined ? " · ctrl+e peek" : ""} · esc ${peek !== undefined ? "close peek" : "cancel"}`}
+          {`↑/↓ select · type to filter · enter resume${loadPeek !== undefined ? " · ctrl+e peek" : ""}${onDelete !== undefined ? " · ctrl+d delete" : ""} · esc ${deletePendingId !== undefined ? "cancel delete" : peek !== undefined ? "close peek" : "cancel"}`}
         </Text>
       </Box>
     </Box>

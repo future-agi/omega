@@ -63,6 +63,9 @@ const TIMER_ALLOWLIST: readonly string[] = [
   // Non-animation: the Ctrl-Z suspend restores the TUI when the stop was dropped (an orphaned process
   // group), so the screen and raw mode come back with motion off too.
   "suspend-to-shell.ts",
+  // Non-animation: how long the first part of the terminal's answer waits for the rest. An Esc that could be that first
+  // part must still become the Esc key with motion off.
+  "split-answer.ts",
   // Non-animation: the live society tree's rate limit. Its trailing flush forwards the newest tree
   // (a member that just started) and must fire with motion off, or Society Watch shows 0 members.
   "society-tree-throttle.ts",
@@ -114,6 +117,8 @@ const TIMER_ALLOWLIST: readonly string[] = [
   "form-command-view.test-helper.ts",
   // Test-only fixture (never ships): a session store whose transcript writes are deliberately slow.
   "settle-fixture.test-helper.ts",
+  // Test-only (never ships): the waits of the chat tests that run in a pseudo-terminal.
+  "chat-pty.test-helper.ts",
 ];
 
 /** The animation components this packet routed through motion.ts — they must stay raw-timer-free forever. */

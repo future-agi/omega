@@ -13,6 +13,9 @@ import type { ManagedStreamFrame } from "./managed-stream.js";
 import type { TuiApprovalRequest, TuiEventHandlers, TuiStatus, TuiTool } from "./types.js";
 import { approvalEnterDefault } from "./components/approval-default-tier.js";
 
+const GOOGLE_OPENAI_COMPAT_BAD_KEY_BODY = '[{"error":{"code":400,"message":"Please pass a valid API key","status":"INVALID_ARGUMENT"}}]';
+const GOOGLE_OPENAI_COMPAT_NO_KEY_BODY = '[{"error":{"code":400,"message":"Missing or invalid Authorization header.","status":"INVALID_ARGUMENT"}}]';
+
 const CONVERSATION = { id: "conversation-1", status: "active" as const, phase: "thinking" };
 
 function frame(sequence: number, type: string, extra: Record<string, unknown> = {}): ManagedStreamFrame {
@@ -214,6 +217,60 @@ describe("managed TUI controller", () => {
     );
     expect(controller.setSocietyMode).toBeUndefined();
     expect(controller.societyMode).toBeUndefined();
+    controller.stop();
+  });
+
+  it("shows a stalled managed stream while keeping cancel available", async () => {
+    const pending = pendingFrames();
+    const sink = handlers();
+    const cancel = vi.fn(async () => ({}));
+    const controller = createManagedTuiController({
+      client: client({
+        streamEvents: () => pending.stream,
+        cancel,
+        controlStatus: async () => ({ runStatus: "canceled" as const })
+      }),
+      workspaceRoot: "/tmp/project",
+      stateStore: memoryStore(),
+      stream: { idleDeadlineMs: 10, sleep: async () => undefined }
+    });
+
+    await controller.start(sink.value);
+    controller.submit("watch the remote run");
+    await new Promise<void>((resolve) => setTimeout(resolve, 25));
+
+    const stalled = sink.statuses.find((status) => status.statusLabel?.includes("stalled"));
+    expect(stalled?.statusLabel).toContain("press esc to cancel");
+    expect(stalled?.managed?.stalled).toBe(true);
+
+    controller.interrupt();
+    await flush();
+    expect(cancel).toHaveBeenCalledTimes(1);
+    controller.stop();
+  });
+
+  it("keeps a quiet managed run open past several idle deadlines with the default reconnect budget", async () => {
+    const sink = handlers();
+    const onExit = vi.fn();
+    let connections = 0;
+    const controller = createManagedTuiController({
+      client: client({
+        streamEvents: () => {
+          connections += 1;
+          return pendingFrames().stream;
+        }
+      }),
+      workspaceRoot: "/tmp/project",
+      stateStore: memoryStore(),
+      stream: { idleDeadlineMs: 5, sleep: async () => undefined }
+    });
+
+    await controller.start({ ...sink.value, onExit });
+    controller.submit("wait on a long tool");
+    await vi.waitFor(() => expect(connections).toBeGreaterThan(8));
+
+    expect(onExit).not.toHaveBeenCalled();
+    expect(sink.statuses.some((status) => status.statusLabel === "managed stream disconnected")).toBe(false);
     controller.stop();
   });
 
@@ -1029,6 +1086,81 @@ describe("managed TUI controller", () => {
     expect(result).toMatchObject({ ok: false, action: "cancel" });
     expect(sink.messages.at(-1)?.text).toBe("managed daemon refused cancel for this conversation owner");
     expect(sink.statuses.at(-1)?.managed?.runStatus).toBe("active");
+    controller.stop();
+  });
+
+  it.each(["API_KEY_INVALID", "API_KEY_EXPIRED"] as const)(
+    "shows the credential hint for Google's %s response",
+    async (reason) => {
+      const sdk = client({
+        cancel: async () => {
+          throw { status: 400, message: "INVALID_ARGUMENT", details: [{ reason }] };
+        }
+      });
+      const sink = handlers();
+      const controller = createManagedTuiController({ client: sdk, workspaceRoot: "/tmp/project", stateStore: memoryStore() });
+      await controller.start(sink.value);
+      controller.submit("do the work");
+      await flush();
+
+      await controller.controlManagedTask!("cancel");
+
+      expect(sink.messages.at(-1)?.text).toBe("managed daemon rejected credentials while trying to cancel");
+      controller.stop();
+    },
+  );
+
+  it.each([
+    ["a bad key", `400 ${GOOGLE_OPENAI_COMPAT_BAD_KEY_BODY}`],
+    ["an empty key (raw body as the message)", GOOGLE_OPENAI_COMPAT_BAD_KEY_BODY],
+    ["no key", `400 ${GOOGLE_OPENAI_COMPAT_NO_KEY_BODY}`],
+  ])("shows the credential hint for Google's OpenAI-compatible 400 on %s", async (_label, message) => {
+    const sdk = client({
+      cancel: async () => { throw { status: 400, message }; }
+    });
+    const sink = handlers();
+    const controller = createManagedTuiController({ client: sdk, workspaceRoot: "/tmp/project", stateStore: memoryStore() });
+    await controller.start(sink.value);
+    controller.submit("do the work");
+    await flush();
+
+    await controller.controlManagedTask!("cancel");
+
+    expect(sink.messages.at(-1)?.text).toBe("managed daemon rejected credentials while trying to cancel");
+    controller.stop();
+  });
+
+  it("does not show the credential hint for another provider's 400 without the key phrase", async () => {
+    const sdk = client({
+      cancel: async () => {
+        throw { status: 400, message: '400 {"error":{"message":"Invalid value for model","type":"invalid_request_error"}}' };
+      }
+    });
+    const sink = handlers();
+    const controller = createManagedTuiController({ client: sdk, workspaceRoot: "/tmp/project", stateStore: memoryStore() });
+    await controller.start(sink.value);
+    controller.submit("do the work");
+    await flush();
+
+    await controller.controlManagedTask!("cancel");
+
+    expect(sink.messages.at(-1)?.text).toBe("managed daemon could not cancel");
+    controller.stop();
+  });
+
+  it("does not treat a plain managed 400 as an authentication failure", async () => {
+    const sdk = client({
+      cancel: async () => { throw { status: 400, message: "INVALID_ARGUMENT" }; }
+    });
+    const sink = handlers();
+    const controller = createManagedTuiController({ client: sdk, workspaceRoot: "/tmp/project", stateStore: memoryStore() });
+    await controller.start(sink.value);
+    controller.submit("do the work");
+    await flush();
+
+    await controller.controlManagedTask!("cancel");
+
+    expect(sink.messages.at(-1)?.text).toBe("managed daemon could not cancel");
     controller.stop();
   });
 

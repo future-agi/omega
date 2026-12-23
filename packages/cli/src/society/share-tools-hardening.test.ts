@@ -6,7 +6,7 @@ import { createSandboxCapabilityRunner, type SandboxCommandResult, type SandboxR
 import { societyShareToolsSandbox } from "./share-tools-sandbox.js";
 
 const NO_CODEGEN = "--disallow-code-generation-from-strings";
-const JITLESS_PROBE = "process.stdout.write(typeof WebAssembly + ',' + require('node:vm').runInNewContext('typeof WebAssembly'))";
+const WASM_PROBE = "process.stdout.write(typeof WebAssembly + ',' + require('node:vm').runInNewContext('typeof WebAssembly'))";
 let root: string;
 beforeEach(() => { root = realpathSync(mkdtempSync(path.join(os.tmpdir(), "share-hardening-"))); });
 afterEach(() => { rmSync(root, { recursive: true, force: true }); });
@@ -23,17 +23,19 @@ describe("shared capability hardening composes with confinement", () => {
     expect(commands[2]).toMatchObject({ command: process.execPath, args: ["--permission", `--allow-fs-read=${root}`, NO_CODEGEN, wasmFlag, "tool.mjs"] });
   });
 
-  it("admits only the fixed jitless availability probe, still confined", async () => {
+  it.each(["--no-expose-wasm", "--jitless"])("admits only the fixed WebAssembly probe with %s, still confined", async (wasmFlag) => {
     const commands: SandboxRunCommand[] = [];
     const sandbox = societyShareToolsSandbox({ root, platform: "linux", warn: () => {}, spawn: async (command) => {
       commands.push(command);
       return { exitCode: 0, stdout: commands.length <= 2 ? '["24.11.0",false]' : "undefined,undefined", stderr: "", timedOut: false };
     } });
-    expect((await sandbox.run({ command: "node", args: [NO_CODEGEN, "--jitless", "-e", JITLESS_PROBE] })).stdout).toBe("undefined,undefined");
-    expect(commands[2]?.args).toEqual(["--permission", `--allow-fs-read=${root}`, NO_CODEGEN, "--jitless", "-e", JITLESS_PROBE]);
+    expect((await sandbox.run({ command: "node", args: [NO_CODEGEN, wasmFlag, "-e", WASM_PROBE] })).stdout).toBe("undefined,undefined");
+    expect(commands[2]?.args).toEqual(["--permission", `--allow-fs-read=${root}`, NO_CODEGEN, wasmFlag, "-e", WASM_PROBE]);
     for (const args of [
       [NO_CODEGEN, "--jitless", "-e", "1"],
-      [NO_CODEGEN, "--no-expose-wasm", "-e", JITLESS_PROBE],
+      [NO_CODEGEN, "--no-expose-wasm", "-e", "1"],
+      [NO_CODEGEN, "--no-expose-wasm", "-e", WASM_PROBE, "extra"],
+      [NO_CODEGEN, "-e", WASM_PROBE],
       [NO_CODEGEN, "--jitless", "--allow-fs-read=/", "tool.mjs"],
       [NO_CODEGEN, "--jitless", "--require", "tool.mjs"],
       [NO_CODEGEN, "--jitless", "../outside.mjs"],

@@ -12,6 +12,20 @@ const KINDS: readonly RunTurnContextKind[] = ["recall", "note"];
 /** The `<` of the end tag that the Anthropic and Bedrock adapters write behind a turn hint. */
 const BLOCK_END = /<(?=\s*\/\s*system-reminder\b)/giu;
 
+/** The text of a turn hint without that end tag, so a route that sends the hint as one tagged block sends all of it there. */
+export function turnHintText(text: string): string {
+  return text.replace(BLOCK_END, "\\u003c");
+}
+
+/** The content of a turn hint, each text of it as {@link turnHintText} gives it. */
+export function turnHintContent(content: Message["content"]): Message["content"] {
+  if (typeof content === "string") return turnHintText(content);
+  if (!Array.isArray(content)) return content;
+  return content.map((part) =>
+    part.type === "text" ? { ...part, text: turnHintText(part.text) } : part,
+  );
+}
+
 /** The kind of run context `message` carries (`metadata.omegaTurnContext`), or undefined for any other message. */
 export function runTurnContextKind(message: Message): RunTurnContextKind | undefined {
   if (message.role !== "system") return undefined;
@@ -32,7 +46,7 @@ export class RunTurnContext {
   /** Sets the text of `kind`; an empty text removes the entry. A route may send it as one tagged block, so it holds no end tag. */
   set(kind: RunTurnContextKind, text: string): void {
     if (text === "") this.entries.delete(kind);
-    else this.entries.set(kind, text.replace(BLOCK_END, "\\u003c"));
+    else this.entries.set(kind, turnHintText(text));
   }
 
   /** The entries `messages` does not carry with their present text, in a fixed order. */

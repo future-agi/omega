@@ -1,6 +1,7 @@
 import path from "node:path";
 import {
   assertLiveOmegaExecutionCompositionAttestation,
+  InMemoryDurableRunStore,
   omegaExecutionCompositionAttestationToJson,
   parseOmegaExecutionCompositionAttestationJson,
   type AgentSpec,
@@ -25,6 +26,8 @@ import {
   restoreTuiTurnQueue,
   type ChatUsageAccounting
 } from "./session-controls.js";
+import { rememberSessionRecord } from "./session-record-recovery.js";
+import { pruneChatSessionsAtLaunch } from "./session-retention.js";
 import type { ChatSessionRoute } from "./session-route.js";
 import { sessionNotSavedNotice } from "./save-failure.js";
 import type { ChatCommandIo, ChatResumeRecord, ChatStartupNoticeRecord } from "./types.js";
@@ -74,6 +77,9 @@ export interface ChatSessionRuntimeOptions {
   readonly io: ChatCommandIo;
   readonly agent: AgentSpec;
   readonly rsiEnabled: boolean;
+  /** Incognito chats use an in-memory session store and never touch the workspace transcript file. */
+  readonly incognito?: boolean;
+  readonly isIncognito?: () => boolean;
 }
 
 export interface ChatSessionRuntime {
@@ -95,6 +101,8 @@ export interface ChatSessionRuntime {
   readonly restoredTitle?: string;
   /** Additive cumulative spend restored from the session record, when valid. */
   readonly restoredUsage?: ChatUsageAccounting;
+  /** Set when the session limits the user set removed saved sessions at this launch. */
+  readonly retentionNotice?: string;
   /** TUI follow-ups held at shutdown, restored as a visible queue. */
   readonly restoredTuiTurnQueue?: unknown;
 }
@@ -126,17 +134,46 @@ export interface RenderChatSessionStartOptions {
   readonly previousRoute?: ChatSessionRoute | undefined;
   /** Another running chat has this session open (live-sessions.ts `sessionOpenElsewhereNote`). */
   readonly openElsewhereNote?: string | undefined;
+  /** An older version wrote over turns of this session (session-controls.ts `turnsRemovedNote`). */
+  readonly turnsRemovedNote?: string | undefined;
   /** Why this session has no saved record (save-failure.ts); printed before the first turn. */
   readonly notSavedReason?: string | undefined;
+}
+
+function withIncognitoSessionWrites(store: DurableRunStore, isIncognito: () => boolean): DurableRunStore {
+  return new Proxy(store, {
+    get(target, property) {
+      const value = Reflect.get(target, property, target);
+      if (typeof value !== "function") return value;
+      if (property === "create" || property === "update" || property === "updateFrom" || property === "checkpoint") {
+        return (...args: unknown[]) => {
+          if (isIncognito()) {
+            throw new Error("Session writes are disabled while incognito chat is enabled.");
+          }
+          return value.apply(target, args);
+        };
+      }
+      return value.bind(target);
+    }
+  });
 }
 
 export async function createChatSessionRuntime(options: ChatSessionRuntimeOptions): Promise<ChatSessionRuntime> {
   const sessionId = valueAfter(options.args, "--session") ?? createPrefixedIdentifier("chat");
   const projectId = resolveProjectId(options.args, options.workspaceRoot);
   const userId = resolveChatUserId(options.args);
-  const sessionStore: DurableRunStore = options.io.sessionStore
-    ?? openChatSessionStore(options.args, options.workspaceRoot, {}, options.io.env ?? process.env);
+  const backingSessionStore: DurableRunStore = options.incognito === true
+    ? new InMemoryDurableRunStore()
+    : options.io.sessionStore ?? openChatSessionStore(options.args, options.workspaceRoot, {}, options.io.env ?? process.env);
+  // One store object from the start: what is known of a session is kept by the store it was opened with. The record of an
+  // incognito chat is made in its own store in memory, and nothing is written after that.
+  let opened = false;
+  const isIncognito = options.isIncognito ?? (() => options.incognito === true);
+  const sessionStore = withIncognitoSessionWrites(backingSessionStore, () => opened && isIncognito());
   const sessionRecord = await resolveSessionRecord(sessionStore, options.agent, sessionId, projectId, userId);
+  const retentionNotice = await pruneChatSessionsAtLaunch(sessionStore, projectId, sessionId, userId, options.io.env ?? process.env);
+  opened = true;
+  rememberSessionRecord(sessionStore, sessionRecord);
   const restored = restoreTranscript(sessionRecord);
   adoptSavedTranscript(sessionStore, sessionRecord);
   const history: Message[] = [...restored];
@@ -162,6 +199,7 @@ export async function createChatSessionRuntime(options: ChatSessionRuntimeOption
     ...(restoredRsiSpec !== undefined ? { restoredRsiSpec } : {}),
     ...(restoredTitle !== undefined ? { restoredTitle } : {}),
     ...(restoredUsage !== undefined ? { restoredUsage } : {}),
+    ...(retentionNotice !== undefined ? { retentionNotice } : {}),
     restoredTuiTurnQueue: restoreTuiTurnQueue(sessionRecord)
   };
 }
@@ -399,6 +437,7 @@ export function renderChatSessionStart(options: RenderChatSessionStartOptions): 
       writeOut(options.io, `  ${sessionNotSavedNotice(options.notSavedReason)}\n`);
     }
     if (options.openElsewhereNote !== undefined) writeOut(options.io, `  ${options.openElsewhereNote}\n`);
+    if (options.turnsRemovedNote !== undefined) writeOut(options.io, `  ${options.turnsRemovedNote}\n`);
     if (resumedSomething(options)) {
       if (options.routeNote !== undefined) writeOut(options.io, `  ${options.routeNote}\n`);
       writeOut(options.io, renderResumeMarker(options.sessionId, resumeTurnCount(options), options.durableRunId));

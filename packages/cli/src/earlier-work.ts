@@ -20,10 +20,12 @@ import { ownField } from "./own-fields.js";
 /** The oldest lines are the first ones, so a very long file is read from its start. */
 const MOST_BYTES = 32 * 1024 * 1024;
 /** `inner` is `outer` or lies in it. */
-function isWithin(outer: string, inner: string): boolean {
+export function isWithin(outer: string, inner: string): boolean {
   const relative = path.relative(outer, inner);
   return relative !== ".." && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative);
 }
+/** Enough for the first lines of a file: a line is a few hundred bytes, a very long one some thousands. */
+const FIRST_BYTES = 256 * 1024;
 /** A path as those lines have it: they do not name the person. */
 function withoutPerson(folder: string): string {
   return folder
@@ -61,19 +63,24 @@ function recordFiles(home: string): readonly string[] {
 }
 /** The open of a named pipe would wait for a writer; with this it returns, and a pipe is no file to read. */
 const WITHOUT_WAITING = process.platform === "win32" ? 0 : constants.O_NONBLOCK;
-function startOf(file: string): string {
+function startOf(file: string, most = MOST_BYTES): string {
   const open = openSync(file, constants.O_RDONLY | WITHOUT_WAITING);
   try {
     const info = fstatSync(open);
     if (!info.isFile()) return "";
-    const bytes = Buffer.alloc(Math.min(info.size, MOST_BYTES));
+    const bytes = Buffer.alloc(Math.min(info.size, most));
     return bytes.toString("utf8", 0, readSync(open, bytes, 0, bytes.length, 0));
   } finally {
     closeSync(open);
   }
 }
-/** Whether a line from before `end` names one of `folders`. Lines are only ever added, so the first later one ends the search. */
-function namesFolder(text: string, folders: ReadonlySet<string>, end: number): boolean {
+/** Whether a line from before `end`, and not from before `start`, names one of `folders`. Lines are only ever added, so the first later one ends the search. */
+function namesFolder(
+  text: string,
+  folders: ReadonlySet<string>,
+  end: number,
+  start: number,
+): boolean {
   // Most files do not name the folder at all, and that is known without reading each line.
   const asWritten = sameName(text);
   if (![...folders].some((folder) => asWritten.includes(sameName(JSON.stringify(folder)))))
@@ -90,18 +97,65 @@ function namesFolder(text: string, folders: ReadonlySet<string>, end: number): b
     const time = typeof at === "string" ? Date.parse(at) : Number.NaN;
     if (time >= end) return false;
     const workspace = ownField(entry, "workspace");
-    if (time < end && typeof workspace === "string" && folders.has(sameName(workspace)))
+    if (
+      time >= start &&
+      time < end &&
+      typeof workspace === "string" &&
+      folders.has(sameName(workspace))
+    )
       return true;
   }
   return false;
 }
+/** Whether `line` is the one a chat turn leaves, from before `now` (ms). */
+function isTurnBefore(line: string, now: number): boolean {
+  try {
+    const entry: unknown = JSON.parse(line);
+    if (entry === null || typeof entry !== "object") return false;
+    const [id, workspace, at] = ["id", "workspace", "timestamp"].map((name) =>
+      ownField(entry, name),
+    );
+    return (
+      typeof id === "string" &&
+      typeof workspace === "string" &&
+      typeof at === "string" &&
+      Date.parse(at) < now
+    );
+  } catch {
+    return false; // cut or damaged
+  }
+}
+/**
+ * Whether a chat ran on this Omega home before `now` (ms), in whatever folder. This release writes when it first ran before it adds such a line
+ * (`trajectdb-bridge.ts`), so on a home without that record the line is an earlier release's. A file a link brings in from elsewhere does not count.
+ */
+export function chattedBefore(now: number, env: NodeJS.ProcessEnv = process.env): boolean {
+  try {
+    const home = realpathSync.native(connectBaseHomeDir(env));
+    return recordFiles(home).some((file) => {
+      try {
+        return (
+          isWithin(home, realpathSync.native(file)) &&
+          startOf(file, FIRST_BYTES)
+            .split("\n")
+            .some((line) => isTurnBefore(line, now))
+        );
+      } catch {
+        return false;
+      }
+    });
+  } catch {
+    return false;
+  }
+}
 const sameName = (folder: string): string =>
   process.platform === "win32" ? folder.toLowerCase() : folder;
-/** Whether the Omega home says that this person worked in exactly `folder` before `end` (ms). Not when that home lies in the folder: it may have come with it. */
+/** Whether the Omega home says that this person worked in exactly `folder` before `end` (ms), and since `start`. Not when that home lies in the folder: it may have come with it. */
 export function workedInBefore(
   folder: string,
   end: number,
   env: NodeJS.ProcessEnv = process.env,
+  start = 0,
 ): boolean {
   try {
     const real = realpathSync.native(folder);
@@ -118,7 +172,8 @@ export function workedInBefore(
     return recordFiles(home).some((file) => {
       try {
         return (
-          !isWithin(real, realpathSync.native(file)) && namesFolder(startOf(file), folders, end)
+          !isWithin(real, realpathSync.native(file)) &&
+          namesFolder(startOf(file), folders, end, start)
         );
       } catch {
         return false;

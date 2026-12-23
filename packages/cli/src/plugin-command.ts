@@ -833,7 +833,7 @@ async function inspectPlugin(args: readonly string[], io: PluginCommandIo, out: 
     name: server.name,
     transport: server.url !== undefined ? "http" : "stdio",
     // The same text as `omega mcp list`: a key in an argument or an address is hidden.
-    ...shownServer({ ...(server.command !== undefined ? { command: server.command, args: server.args ?? [] } : {}), url: server.url }),
+    ...shownServer({ ...(server.command !== undefined ? { command: server.command, args: server.args ?? [] } : {}), url: ownField(server, "url") }),
     // Names only. A resolved env VALUE can be a live secret and never leaves this process.
     envKeys: Object.keys(server.env ?? {}).sort(),
     trusted: server.trusted,

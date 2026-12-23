@@ -64,7 +64,7 @@
       "packages/memory/src/memory-vector-capability.ts:224-287": [{ "text": "export async function resolveMemoryVectorSearchOptions(", "sha": "34d82f0f9ebe" }],
       "packages/memory/src/stores/memory.ts:10202-10208": [{ "text": "readonly diff: MemorySnapshotBundleDiff;", "sha": "16866afbcdf0" }],
       "packages/memory/src/stores/memory.ts:10242-10284": [{ "text": "...(input.driftDiff !== undefined ? { driftItems: memorySnapshotBundleDiffChangeCount(input.driftDiff) } : {}),", "sha": "36712f2f4623" }],
-      "packages/memory/src/stores/memory.ts:11765-11771": [{ "text": "export function admittedMemoryRecords(", "sha": "7b9cdd0189c6" }],
+      "packages/memory/src/stores/memory.ts:11765-11771": [{ "text": "export function admittedMemoryRecords(", "sha": "16e1cb367299" }],
       "packages/memory/src/stores/memory.ts:13176-13228": [{ "text": "// caller that adds an argument gains no reach across organizations. The tenant gate's list and audited delete pass their", "sha": "678c53f22922" }],
       "packages/memory/src/stores/memory.ts:15355-15387": [{ "text": "export async function searchAdmittedMemory(", "sha": "0da8cfacfb43" }],
       "packages/memory/src/stores/memory.ts:278-282": [{ "text": "/** Return the records the query may see, ranked. The query's scope and tenant rules apply; a `multi-tenant` store first checks its ids name one tenant.", "sha": "fa6b3fd27ef2" }],

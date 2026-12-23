@@ -68,6 +68,20 @@ function exactLease(state: { readonly leaseId?: string; readonly generation?: nu
 }
 
 describe("PlaywrightBrowserSessionProvider - bounded takeover concurrency", () => {
+  it("drives a session of another browser inside a drive, and still refuses a second session of the same one", async () => {
+    const make = () => createPlaywrightBrowserSessionProvider({ page: fakePage(), artifactSink: createInMemoryBrowserArtifactSink(), clock: () => 0 });
+    const first = make();
+    const second = make();
+    await openSessions(first, "session-a", "session-b");
+    await openSessions(second, "session-b");
+    await first.withSession("session-a", async () => {
+      await expect(second.withSession("session-b", async () => {
+        await expect(first.withSession("session-b", async () => "bound")).rejects.toMatchObject({ code: "invalid_input" });
+        return first.withSession("session-a", async () => "joined");
+      })).resolves.toBe("joined");
+    });
+  });
+
   it("rejects foreign drive/takeover/end before callback or bind, then admits the session after handback", async () => {
     const page = fakePage();
     const provider = createPlaywrightBrowserSessionProvider({

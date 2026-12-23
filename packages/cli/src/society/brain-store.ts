@@ -308,8 +308,8 @@ export function createFileBrain(dir: string, shared: boolean, embedder?: BatchMe
                 metadata: {
                   goal: c.goal,
                   verification: c.executionVerified ? "executed" : "self-assessed",
-                  source: c.provenance.source,
-                  ...(c.provenance.sessionId !== undefined ? { sessionId: c.provenance.sessionId } : {}),
+                  source: provenance.source,
+                  ...(ownField(provenance, "sessionId") !== undefined ? { sessionId: ownField(provenance, "sessionId")! } : {}), ...(ownField(provenance, "memoryId") !== undefined ? { memoryId: ownField(provenance, "memoryId")! } : {}),
                 },
               });
               // Each string is masked, never the serialized text: a rule that ate a quote's escape would corrupt the file.
@@ -335,7 +335,7 @@ export function createFileBrain(dir: string, shared: boolean, embedder?: BatchMe
                 inputHash: inputHashOf(c.goal),
                 output: snapshotForBrain(c.artifact), // masked by the store (redactValues), which marks the record sanitized when it changes
                 certificateKind: "execute",
-                evidence: c.provenance.source,
+                evidence: provenance.source,
               } as const; assertHeldSecretAdmission(); mem.saveVerified(entry);
               return true;
             }),
@@ -428,3 +428,97 @@ import type { FileVerifiedTreeMemoryOptions } from "@omega/core";
 import { BRAIN_PROVENANCE_SOURCES } from "./brain.js";
 import { ownField } from "../own-fields.js";
 import { stringifyForSaving, valuesToMaskWhenSaving } from "../saved-text-masking.js";
+
+// ---- the copies of remembered facts, when the facts are deleted (appended, so that no line above moves) ----
+
+/** The label `remember` writes on its copy (chat/memory-tools.ts). */
+const REMEMBER_SOURCE: BrainProvenanceSource = "assistant-remember-tool";
+
+const UNCHANGED = "the file could not be read or changed";
+
+/** What an insights file still holds after {@link eraseRememberedCopies}: read again from disk, not taken from the removal. */
+export interface RememberedCopiesLeft {
+  readonly file: string;
+  /** The memories whose copy is still there, or may be when the file cannot be read. */
+  readonly memoryIds: readonly string[];
+  readonly reason: string;
+}
+
+/** Every folder a brain of this project can be in: the one the arguments name, the machine's, and a `--solo` one that is no link. */
+export function brainDirsOf(args: readonly string[], opts: ResolveBrainDirOptions = {}): readonly string[] {
+  const solo = resolveBrainDir(["--solo"], opts).dir;
+  const linked = [path.dirname(solo), solo].some(isSymlink);
+  return [...new Set([resolveBrainDir(args, opts).dir, resolveBrainDir([], opts).dir, solo])].filter((dir) => dir !== solo || !linked);
+}
+
+/**
+ * Takes the copies `remember` made of `facts` out of the insights file in `dir`. A copy is matched by the id of its memory; one
+ * saved before copies named it, by its source, its session and its text. Copies of other facts, of other sessions, and notes from
+ * other sources stay. Never throws: a copy that stays is in the answer, which is undefined when none does.
+ */
+export async function eraseRememberedCopies(dir: string, facts: readonly MemoryRecord[]): Promise<RememberedCopiesLeft | undefined> {
+  const file = path.join(dir, "insights-brain.json");
+  const left = (memoryIds: readonly string[], reason: string) => (memoryIds.length === 0 ? undefined : { file, memoryIds, reason });
+  // Only `remember` makes copies: when the file cannot be read, no other memory is said to have one.
+  const mayHaveCopy = facts.filter((fact) => factField(fact, "origin") === REMEMBER_SOURCE).map(({ id }) => id);
+  if (facts.length === 0 || !isPresent(file)) return undefined;
+  try {
+    return await withFileStoreLock(file, "society brain insights", async () => {
+      const secrets = await valuesToMaskWhenSaving();
+      const masked = (text: string): string => JSON.parse(stringifyForSaving(text, secrets)) as string;
+      const wanted = facts.map((fact) => ({ id: fact.id, sessionId: factField(fact, "sessionId"), texts: typeof fact.content === "string" ? [fact.content, masked(fact.content)] : [] }));
+      const memoryOf = (entry: BrainMemoryState["entries"][number]): string | undefined => {
+        if (factField(entry.record, "source") !== REMEMBER_SOURCE) return undefined;
+        const memoryId = factField(entry.record, "memoryId"), sessionId = factField(entry.record, "sessionId");
+        return wanted.find((fact) => (memoryId !== undefined ? fact.id === memoryId : sessionId !== undefined && fact.sessionId === sessionId && fact.texts.includes(entry.record.content)))?.id;
+      };
+      const read = async (): Promise<BrainMemoryState> => {
+        const backend = new BrainMemoryBackend();
+        backend.importState(JSON.parse(await readOwnFile(file)) as BrainMemoryState);
+        return backend.exportState();
+      };
+      const copies = (state: BrainMemoryState) => state.entries.flatMap((entry) => { const memoryId = memoryOf(entry); return memoryId === undefined ? [] : [{ id: entry.record.id, memoryId }]; });
+      const before = await read();
+      const found = copies(before);
+      if (found.length === 0) return undefined;
+      try {
+        const backend = new BrainMemoryBackend();
+        backend.importState(before);
+        backend.erase(found.map(({ id }) => id));
+        const text = stringifyForSaving(backend.exportState(), secrets); assertHeldSecretAdmission();
+        writeFileAtomicSync(file, text);
+      } catch {
+        // The answer comes from the read below.
+      }
+      return left([...new Set(copies(await read()).map(({ memoryId }) => memoryId))], UNCHANGED);
+    });
+  } catch {
+    return left(mayHaveCopy, UNCHANGED);
+  }
+}
+
+/** How many notes the insights file in `dir` holds from the chat sessions `sessionIds`. 0 when it cannot be read. */
+export async function countInsightsOfSessions(dir: string, sessionIds: ReadonlySet<string>): Promise<{ readonly file: string; readonly count: number }> {
+  const file = path.join(dir, "insights-brain.json");
+  const entries = await softAsync(async () => (JSON.parse(await readOwnFile(file)) as BrainMemoryState).entries, []);
+  return { file, count: Array.isArray(entries) ? entries.filter((entry) => sessionIds.has(factField(entry.record, "sessionId") ?? "")).length : 0 };
+}
+
+/** A text field of a record's metadata. */
+function factField(record: Pick<MemoryRecord, "metadata">, field: string): string | undefined {
+  const value: unknown = record.metadata === undefined || record.metadata === null ? undefined : ownField(record.metadata, field);
+  return typeof value === "string" && value.length > 0 ? value : undefined;
+}
+
+/** Whether anything is at `file`; a place that cannot be looked at counts, so that the read reports it. */
+function isPresent(file: string): boolean {
+  try {
+    lstatSync(file);
+    return true;
+  } catch (error) {
+    return !["ENOENT", "ENOTDIR"].includes((error as NodeJS.ErrnoException).code ?? "");
+  }
+}
+
+import type { MemoryRecord } from "@omega/core";
+import type { BrainProvenanceSource } from "./brain.js";

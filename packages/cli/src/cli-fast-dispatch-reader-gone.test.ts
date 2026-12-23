@@ -1,5 +1,8 @@
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { tryRunFastCommand } from "./cli-fast-dispatch.js";
+import { useOwnOmegaHome } from "./chat/own-omega-home.test-helper.js";
+
+useOwnOmegaHome();
 
 type ErrorListener = (error: NodeJS.ErrnoException) => void;
 
@@ -18,7 +21,12 @@ describe("fast commands when the reader goes away", () => {
       process[name]
         .listeners("error")
         .filter((listener) => !before[name].includes(listener)) as ErrorListener[];
+    // EIO means "the terminal is gone" only on a terminal; on a redirected stream it is a disk error.
+    const isTTY = { stdout: process.stdout.isTTY, stderr: process.stderr.isTTY };
+    process.stdout.isTTY = process.stderr.isTTY = true;
     onTestFinished(() => {
+      Object.assign(process.stdout, { isTTY: isTTY.stdout });
+      Object.assign(process.stderr, { isTTY: isTTY.stderr });
       for (const name of ["stdout", "stderr"] as const)
         for (const listener of added(name)) process[name].off("error", listener);
       vi.restoreAllMocks();

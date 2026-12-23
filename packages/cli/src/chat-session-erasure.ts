@@ -31,7 +31,8 @@ import path from "node:path";
 import { isDurableRunRecord, renameWithRetry, withFileStoreLock, type DurableRunRecord, type JsonObject, type Message } from "@omega/core";
 import { CHAT_SESSION_USER_METADATA_KEY } from "./chat/chat-user-id.js";
 import { CHAT_SESSION_METADATA_KEY, countTurns, loadSessionTranscript, restoreTranscript } from "./chat/session-controls.js";
-import { CHAT_SESSION_INDEX_PROTOCOL, ChatSessionStoreV2, chatSessionRecordFileName, chatSessionStoreV2Root, LinkedChatSessionStoreError, refuseLinkedChatSessionStore } from "./chat/session-store-v2.js";
+import { withOwnSessionName } from "./chat/session-name.js"; import { sessionIsOfProject, sessionProjectRef, sessionProjectRefs } from "./chat/session-project.js"; import { CHAT_SESSION_INDEX_PROTOCOL, ChatSessionStoreV2, chatSessionRecordFileName, chatSessionStoreV2Root, LinkedChatSessionStoreError, refuseLinkedChatSessionStore } from "./chat/session-store-v2.js";
+import { removeSessionPrompts, unattributedPromptsLine } from "./chat/tui/input-history-store.js"; import { deletedPromptSession } from "./chat/deleted-prompt-session.js"; import { noteDeletedRecords } from "./chat/deleted-session-records.js";
 import { TOOL_OUTPUT_DIRECTORY, savedToolOutputFiles, toolOutputSessionDirectory } from "./chat/tui/tool-output-artifacts.js";
 
 /** The session store `omega chat` writes when no `--session-store` is given, relative to the current folder. */
@@ -75,6 +76,12 @@ export interface ChatSessionErasureReceipt {
   /** Present when a session of another user derived from this one holds its transcript; it names no session and no user. */
   readonly heldReason?: typeof CHAT_SESSION_DERIVED_HOLDER_REASON;
   readonly verified: boolean;
+  /** Its prompts are still in the prompt history: the file could not be changed. */
+  readonly promptsKept?: true;
+  /** Entries of the prompt history that name no session, or another one, and may be from the erased ones. */
+  readonly promptsUnattributed?: number;
+  /** Some of those are likely from this erase: a session was compacted, so its older prompts could not be found by their text. */
+  readonly promptsIncomplete?: true;
   readonly reason: string;
   readonly requestedBy: string;
   readonly erasedAt: string;
@@ -94,9 +101,24 @@ export async function listChatSessionRecords(storePath: string): Promise<Durable
   }
   const legacy = await readJson(storePath);
   if (Array.isArray(legacy)) for (const row of legacy) if (isDurableRunRecord(row) && !byId.has(row.id)) byId.set(row.id, row);
-  return [...byId.values()]
+  return [...byId.values()].map(withOwnSessionName)
     .filter((record) => metadataString(record.metadata, CHAT_SESSION_METADATA_KEY) !== undefined)
     .sort((left, right) => left.createdAt.localeCompare(right.createdAt));
+}
+
+/** The files of the store at `storePath` that are there and cannot be read, by name: their sessions are not in {@link listChatSessionRecords}. */
+export async function unreadableChatSessionFiles(storePath: string): Promise<string[]> {
+  const recordsDir = path.join(chatSessionStoreV2Root(storePath), "records");
+  const folder = await readdir(recordsDir).then(() => [], (error: unknown) => isAbsent(error) ? [] : [recordsDir]);
+  const unread: string[] = [];
+  for (const file of [storePath, ...(await names(recordsDir)).filter((name) => name.endsWith(".json")).map((name) => path.join(recordsDir, name))]) {
+    await readFile(file).catch((error: unknown) => { if (!isAbsent(error)) unread.push(file); });
+  }
+  return [...folder, ...unread].map((file) => path.basename(file));
+}
+
+function isAbsent(error: unknown): boolean {
+  return (error as NodeJS.ErrnoException).code === "ENOENT";
 }
 
 /** Whether `record` (a chat session record) is selected; see the module comment. */
@@ -104,13 +126,12 @@ export function chatSessionEraseSelects(record: DurableRunRecord, selection: Cha
   const sessionId = metadataString(record.metadata, CHAT_SESSION_METADATA_KEY);
   if (sessionId === undefined) return false;
   const userId = nonEmpty(metadataString(record.metadata, CHAT_SESSION_USER_METADATA_KEY));
-  const projects = projectIds(record);
-  const ofProject = (workspaceId: string): boolean => projects.length > 0 && projects.every((project) => project === workspaceId);
+  const ofProject = (workspaceId: string): boolean => sessionIsOfProject(record, workspaceId);
   if (selection.ownerId !== undefined && userId === selection.ownerId) return true;
   if (selection.workspaceId !== undefined && ofProject(selection.workspaceId)) return true;
   return (selection.sessionIds ?? []).includes(sessionId)
     && (userId === undefined || userId === selection.ownerId)
-    && (selection.workspaceId === undefined || projects.length === 0 || ofProject(selection.workspaceId));
+    && (selection.workspaceId === undefined || sessionProjectRefs(record).length === 0 || ofProject(selection.workspaceId));
 }
 
 export function chatSessionMatch(record: DurableRunRecord): ChatSessionMatch {
@@ -129,11 +150,17 @@ export async function chatSessionMatchesWithOutputs(storePath: string, records: 
     if (error instanceof LinkedChatSessionStoreError) return error.message;
     throw error;
   }
+  const others = await otherSessionNames(storePath, new Set(records.map(({ id }) => id)));
   return records.map((record) => {
     const match = chatSessionMatch(record);
-    const files = savedToolOutputFiles(path.join(root, TOOL_OUTPUT_DIRECTORY), match.sessionId, record);
+    const files = savedToolOutputFiles(path.join(root, TOOL_OUTPUT_DIRECTORY), others.has(match.sessionId) ? "" : match.sessionId, record);
     return files.length === 0 ? match : { ...match, savedOutputs: files.map((file) => path.relative(root, file)) };
   });
+}
+
+/** The names of the sessions of the store that `ids` leaves. */
+async function otherSessionNames(storePath: string, ids: ReadonlySet<string>): Promise<ReadonlySet<string>> {
+  return new Set((await listChatSessionRecords(storePath)).filter(({ id }) => !ids.has(id)).map((record) => chatSessionMatch(record).sessionId));
 }
 
 /** The receipt file of a session record: `<recordId>.json`, or the store's own safe file name for an id that is not one. */
@@ -150,15 +177,17 @@ export async function eraseChatSessions(
   storePath: string,
   records: readonly DurableRunRecord[],
   receiptDir: string,
-  options: { readonly reason: string; readonly requestedBy: string }
+  options: { readonly reason: string; readonly requestedBy: string; readonly env?: NodeJS.ProcessEnv }
 ): Promise<ChatSessionErasureReceipt[]> {
   if (records.length === 0) return [];
+  const doomed = records.map((record) => deletedPromptSession(record, chatSessionMatch(record).sessionId));
   const root = chatSessionStoreV2Root(storePath);
   const recordsDir = path.join(root, "records");
   const indexPath = path.join(root, "index.json");
   const ids = new Set(records.map((record) => record.id));
   await withFileStoreLock(indexPath, STORE_NAME, async () => {
     await refuseLinkedChatSessionStore(root);
+    noteDeletedRecords(root, [...ids]);
     for (const record of records) await rm(path.join(recordsDir, chatSessionRecordFileName(record.id)), { force: true });
     // A record file stored under another name goes too: each remaining record file is read for its id.
     for (const name of (await names(recordsDir)).filter((file) => file.endsWith(".json"))) {
@@ -180,8 +209,10 @@ export async function eraseChatSessions(
     // The complete long tool outputs a session saved beside the store go with it: the files the dry run names, then the
     // session's own folder (a folder that is a link is removed as a link; what it points at stays).
     const toolOutputRoot = path.join(root, TOOL_OUTPUT_DIRECTORY);
+    // A session that stays can have the same name, and then the folder is its too: only the files the record lists go.
+    const others = await otherSessionNames(storePath, ids);
     for (const record of records) {
-      const sessionId = chatSessionMatch(record).sessionId;
+      const { sessionId: name } = chatSessionMatch(record), sessionId = others.has(name) ? "" : name;
       for (const file of savedToolOutputFiles(toolOutputRoot, sessionId, record)) await rm(file, { force: true });
       if (sessionId !== "") await rm(toolOutputSessionDirectory(toolOutputRoot, sessionId), { recursive: true, force: true });
     }
@@ -195,15 +226,15 @@ export async function eraseChatSessions(
     }
   });
   const stored = await storedRows(storePath);
+  const { promptsKept, promptsUnattributed, incomplete } = removeSessionPrompts(doomed, options.env);
   const fresh = openStore(storePath);
   const erasedAt = new Date().toISOString();
   const receipts: ChatSessionErasureReceipt[] = [];
   for (const record of records) {
     const match = chatSessionMatch(record);
     const erased = (await fresh.get(record.id)) === undefined && !stored.records.some((row) => row.id === record.id);
-    const projects = projectIds(record);
     const userId = nonEmpty(metadataString(record.metadata, CHAT_SESSION_USER_METADATA_KEY));
-    const loaded = await loadSessionTranscript(fresh, match.sessionId, projects.length === 1 ? projects[0] : undefined, userId);
+    const loaded = await loadSessionTranscript(fresh, match.sessionId, sessionProjectRef(record), userId);
     const loads = loaded.ok && loaded.recordId === record.id;
     const { heldBy, derived } = holdersOf(record, stored, records);
     const receipt: ChatSessionErasureReceipt = {
@@ -217,6 +248,9 @@ export async function eraseChatSessions(
       heldBy,
       ...(derived ? { heldReason: CHAT_SESSION_DERIVED_HOLDER_REASON } : {}),
       verified: erased && !loads && heldBy.length === 0 && !derived,
+      ...(promptsKept ? { promptsKept: true as const } : {}),
+      ...(promptsUnattributed > 0 ? { promptsUnattributed } : {}),
+      ...(incomplete ? { promptsIncomplete: true as const } : {}),
       reason: options.reason,
       requestedBy: options.requestedBy,
       erasedAt
@@ -245,6 +279,20 @@ export function summarizeChatSessionErasure(receipt: ChatSessionErasureReceipt, 
 /** The dry run's line for a selected session: `chat session dana-1 · 2 turns`. */
 export function chatSessionMatchLine(match: ChatSessionMatch, show: (value: string) => string): string {
   return `chat session ${show(match.sessionId)} · ${turnWords(match.turns)}`;
+}
+
+/** Whether an erase of sessions left nothing it was asked to remove: every session verified, and its prompts gone from the prompt history. */
+export function chatSessionsFullyErased(receipts: readonly ChatSessionErasureReceipt[]): boolean {
+  return receipts.every((receipt) => receipt.verified && receipt.promptsKept !== true && receipt.promptsIncomplete !== true);
+}
+
+/** What the erase left of the prompts, in one line each; none when nothing is left. */
+export function chatSessionPromptLines(receipts: readonly ChatSessionErasureReceipt[], historyFile: string): readonly string[] {
+  const unattributed = receipts[0]?.promptsUnattributed ?? 0;
+  return [
+    ...(receipts.some((receipt) => receipt.promptsKept === true) ? [`its prompts are still in the prompt history: ${historyFile} could not be changed; delete the file to remove them`] : []),
+    ...(unattributed > 0 ? [unattributedPromptsLine(unattributed)] : [])
+  ];
 }
 
 /** The dry run's lines for the saved output of a selected session: `chat session dana-1 · saved output tool-output/…/….txt`. */
@@ -340,11 +388,6 @@ function openStore(storePath: string): ChatSessionStoreV2 {
   return new ChatSessionStoreV2(storePath, { notify: () => undefined });
 }
 
-function projectIds(record: DurableRunRecord): string[] {
-  const fromMetadata = metadataString(record.metadata, "projectId");
-  return [...new Set([fromMetadata, record.input.workspaceId].filter((value): value is string => value !== undefined))];
-}
-
 function metadataString(metadata: JsonObject | undefined, key: string): string | undefined {
   const value = metadata?.[key];
   return typeof value === "string" ? value : undefined;
@@ -396,7 +439,7 @@ interface SessionPlace {
 }
 
 function sessionPlace(record: DurableRunRecord): SessionPlace {
-  const projects = projectIds(record);
+  const projects = sessionProjectRefs(record);
   return {
     owner: nonEmpty(metadataString(record.metadata, CHAT_SESSION_USER_METADATA_KEY)) ?? "",
     workspace: projects.length === 1 ? projects[0]! : "",
@@ -419,7 +462,7 @@ function sessionCouldOwn(erased: SessionPlace, other: SessionPlace): boolean {
 
 /** Whether two session records can share a project: they name a project in common, or either names none (its place cannot be told). */
 function sameProject(left: DurableRunRecord, right: DurableRunRecord): boolean {
-  const ours = projectIds(left), theirs = projectIds(right);
+  const ours = sessionProjectRefs(left), theirs = sessionProjectRefs(right);
   return ours.length === 0 || theirs.length === 0 || theirs.some((project) => ours.includes(project));
 }
 

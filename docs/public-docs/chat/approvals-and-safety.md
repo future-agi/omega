@@ -112,7 +112,7 @@ In the default mode the listing and the saved fact ran; the `chmod`, the write a
 | `/browser auto\|approve` | command | `auto` | Whether read-only browser steps run without a card. Full-screen interface |
 | `OMEGA_SHELL_CONFINEMENT` | `auto`, `required`, `off` | `auto` | Shell kernel confinement (macOS Seatbelt; Linux Landlock) |
 | `OMEGA_SHELL_KERNEL_READABLE` | paths | none | Secret protected paths, such as `.ssh`, the confined shell may read but still not write |
-| `--cost-budget-usd <n>`, `--token-budget <n>` | number | none | Warn when the session passes the budget; past it, a society route or task-tree team starts no further member, and the budget does not stop the lead's turn. A `delegate_to_society` call, `plan_task_tree` and `wide_research` are counted but not stopped |
+| `--cost-budget-usd <n>`, `--token-budget <n>` | number | none | Warn when the session passes the budget; past it, a society route, task-tree team or `delegate_to_society` call starts no further member, and the budget does not stop the lead's turn. `plan_task_tree` and `wide_research` are counted but not stopped |
 | `--max-turns <n>` | whole number | no cap | The most model and tool rounds one turn may take |
 | `/privacy diagnostics on\|off` | command | off | The local diagnostics ledger. It records the timing of each full-screen chat turn, which `/doctor perf` reads, with no prompt or answer text; nothing in it leaves your machine |
 | `OMEGA_NO_UPDATE_CHECK=1`, `OMEGA_OFFLINE=1`, `OMEGA_TRAJECTDB_AUTODETECT=0` | environment | unset | Turn off the three automatic network requests the CLI makes (update check, model catalog refresh, and local TrajectDB loopback health probe) |
@@ -371,7 +371,7 @@ Headless decisions: `packages/cli/src/chat/approval-gate.ts:96-124`, `:774-792`,
 >
 > - In a trusted directory, an unflagged low-risk shell line runs on its own outside `plan`, and so do Git overwrites such as `git checkout <path>` and `git branch -f`.
 >
-> - Past a budget in chat (`--cost-budget-usd`, `--token-budget`), no further society member starts (a running member finishes) and the budget does not stop the lead's turn; a `delegate_to_society` call, `plan_task_tree` and `wide_research` are counted but not stopped by them.
+> - Past a budget in chat (`--cost-budget-usd`, `--token-budget`), no further society member starts, in a `delegate_to_society` call too (a running model call finishes), and the budget does not stop the lead's turn; `plan_task_tree` and `wide_research` are counted but not stopped.
 >
 > - In line mode, a trust log that fails verification withholds session approvals and saved rules without printing why.
 >

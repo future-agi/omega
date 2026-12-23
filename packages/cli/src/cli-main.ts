@@ -1854,7 +1854,7 @@ async function runSpec(rawArgs: string[]): Promise<void> {
     discloseRoutePolicies();
     const answer = withOutputTruncationNotice(renderContent(output.content), output);
     if (livingLearningEnabled && valueAfter(args, "--memory-store") !== undefined) {
-      const { deriveClosedLoopOutcome, recordClosedLoopActionEpisode } = await import("./living-memory-hook.js");
+      const { deriveClosedLoopOutcome, flushLivingReconciliations, recordClosedLoopActionEpisode } = await import("./living-memory-hook.js");
       await recordClosedLoopActionEpisode({
         memory: runMemory,
         tenant: livingTenant,
@@ -1866,6 +1866,8 @@ async function runSpec(rawArgs: string[]): Promise<void> {
         traceEvents: trace.events,
         toolResults: output.toolResults
       });
+      // One run, so nothing batches after it: reconcile its recovered episode before the process exits.
+      await flushLivingReconciliations(runMemory);
     }
     if (events !== undefined) {
       events.turn(output.usage, output.usage?.costUsd);
@@ -6287,6 +6289,7 @@ async function swarmWorker(
       signal: stop.signal,
       // Claude Code (and the fake) take a member's whole input when it starts; only the harness runtime can add a note later.
       steerable: !hasFlag(args, "--code-worker") && !hasFlag(args, "--fake-executor"),
+      onModel: (message) => process.stderr.write(`${message}\n`),
       runMember
     });
     printSwarmWorkerResult(result, hasFlag(args, "--json"));
@@ -9208,7 +9211,8 @@ function printWorkerResult(input: {
 }
 
 function swarmWorkerExitCode(result: SwarmWorkerResult): number {
-  return result.stoppedReason === "unauthorized" || result.runs.some((run) => run.status !== "completed") ? 1 : 0;
+  const runs = result.runs.filter((run) => run.status !== "handed-back");
+  return result.stoppedReason === "unauthorized" || runs.some((run) => run.status !== "completed") || (runs.length === 0 && result.runs.length > 0) ? 1 : 0;
 }
 
 function printSwarmWorkerResult(result: SwarmWorkerResult, json: boolean): void {
@@ -10493,6 +10497,7 @@ ${renderFamilyReference(PERMISSIONS_COMMANDS)}
   omega chat --worktree <name>   start the chat in a git worktree of this repo (made on first use, reopened after)
   omega chat send --session <id> [--json] "<prompt>"   submit a prompt to a running local TUI session
   omega sessions import --from claude-code|codex [--all] [--dry-run] [--home <dir>] [--workspace <dir>] [--json]
+  omega sessions rm <session-id> --confirm [--user <id>] [--workspace <dir>] [--json]
   omega sessions --live [--json]   list the chat sessions running on this machine (state, cost, pending approvals)
   omega sessions inspect <session-id> [--workspace <dir>] [--json]
   omega sessions message <session-id> --text <message> [--workspace <dir>] [--json]

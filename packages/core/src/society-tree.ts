@@ -1590,6 +1590,18 @@ interface TreeExecutionBudget {
 const treeExecutionBudgets = new WeakMap<RunSocietyTreeOptions, TreeExecutionBudget>();
 /** The one specialist role each grown-specialist helper node fills, by node id (EMG-07). */
 const grownSpecialistRoles = new WeakMap<RunSocietyTreeOptions, Map<string, SocietyRole>>();
+/** What each helper node goes on from, by node id: its parent's plan with the finished parts' answers. */
+const nodeContinuations = new WeakMap<RunSocietyTreeOptions, Map<string, SocietyContinuation>>();
+
+/** The options of a helper that goes on with its parent's plan: the same team, and a grown specialist when it has one. */
+function continuationOptions(options: RunSocietyTreeOptions, nodeId: string): Partial<SocietyRuntimeOptions> {
+  const from = nodeContinuations.get(options)?.get(nodeId);
+  if (from === undefined) return {};
+  const specialist = grownSpecialistRoles.get(options)?.get(nodeId);
+  const added = specialist !== undefined && !from.roles.some((role) => role.name === specialist.name) ? [specialist] : [];
+  return { roles: [...from.roles, ...added], ...(from.childHandoffs !== undefined ? { childHandoffs: from.childHandoffs } : {}),
+    ...{ [SOCIETY_CONTINUATION]: from } };
+}
 
 /**
  * A node's role options: a grown specialist's helper fills its one specialist role; every other node also offers,
@@ -2027,6 +2039,7 @@ async function executeNodeTree(
         };
       }),
     } : {}),
+    ...continuationOptions(options, updatedNode.id),
     // Every model call is counted on the tree ledger (society-tree-budget.ts). The tree's own capability scorer is
     // not a model and is not counted.
     ...(nodeEmergenceProvider !== undefined
@@ -2212,7 +2225,10 @@ async function executeNodeTree(
       // span); otherwise the naming call would buy nothing.
       const helperCanGrow = updatedNode.charter.budget.depthRemaining - 1 > 0 && candidates.length > 0 &&
         pendingChildSocieties(updatedNode).length < treeSpanLimit(options);
-      const specialist = growth.kind === "add-specialist" && helperCanGrow
+      // A run with finished parts is gone on with: the helper gets the same plan and does only what is open. A new role
+      // is worth its naming call only when a part is planned again.
+      const from = societyContinuationOf(runResult);
+      const specialist = growth.kind === "add-specialist" && helperCanGrow && (from === undefined || from.replan.size > 0)
         ? await onTreeStep(options, signal, () => planGrownSpecialist({
           goal: updatedNode.charter.goal,
           runResult,
@@ -2230,11 +2246,12 @@ async function executeNodeTree(
       // deadline; the parent's runtime options (tools, approval, tenant, shared memory) and its authorityScope.
       const helperTokens = specialist === null ? 0 : helperTokenBudget(updatedNode.charter.budget.tokens, tokenBudget);
       const helpCharter: Charter = {
-        goal: (specialist?.subGoal ?? `Resolve the unmet goal (the team struggled — ${struggleNote}): ${updatedNode.charter.goal}`)
+        goal: (from !== undefined ? continuationGoal(from) : specialist?.subGoal ?? `Resolve the unmet goal (the team struggled — ${struggleNote}): ${updatedNode.charter.goal}`)
           + (namedChildren.length > 0 ? ` ${failedChildrenCharterNote(namedChildren)}` : ""),
         successCriteria: updatedNode.charter.successCriteria,
         budget: {
-          steps: Math.max(1, Math.ceil(updatedNode.charter.budget.steps / 2)),
+          steps: Math.max(1, Math.ceil(updatedNode.charter.budget.steps / 2),
+            from === undefined ? 0 : Math.min(updatedNode.charter.budget.steps, from.plan.length - from.finished.size)),
           ...(helperTokens !== undefined ? { tokens: helperTokens } : {}),
           depthRemaining: updatedNode.charter.budget.depthRemaining - 1,
         },
@@ -2245,6 +2262,7 @@ async function executeNodeTree(
         growth: growth.kind,
         reason: growth.reason,
         trigger: "grow-on-struggle",
+        ...(from !== undefined ? { continues: updatedNode.id, partsOpen: from.plan.length - from.finished.size, partsKept: from.finished.size } : {}),
         ...(specialist
           ? {
               specialistRole: specialist.role.name,
@@ -2260,6 +2278,10 @@ async function executeNodeTree(
           const roles = grownSpecialistRoles.get(options) ?? new Map<string, SocietyRole>();
           roles.set(helpChild.id, specialist.role);
           grownSpecialistRoles.set(options, roles);
+        }
+        if (from !== undefined) {
+          const nodes = nodeContinuations.get(options) ?? new Map<string, SocietyContinuation>();
+          nodeContinuations.set(options, nodes.set(helpChild.id, from));
         }
         updatedNode = addSubSociety(updatedNode, helpChild);
         const delegateTask = delegateDown(updatedNode.manager.endpoint, { id: helpChild.id }, helpCharter, undefined, nowIsoFn);
@@ -2328,7 +2350,9 @@ async function executeNodeTree(
     .map((r) => r.mergedArtifact)
     .filter((a) => a.length > 0);
 
-  const combinedArtifact = [runResult.mergedArtifact, ...subArtifacts]
+  // A helper that went on with this node's plan hands back this node's finished answers with its own.
+  const goneOn = [...subResults.values()].some((sub) => sub.runResult.continues?.societyId === runResult.societyId);
+  const combinedArtifact = [goneOn ? "" : runResult.mergedArtifact, ...subArtifacts]
     .filter((a) => a.length > 0)
     .join("\n---\n");
 
@@ -2933,6 +2957,7 @@ async function offTurnWhilePaused(state: SocietyTreeControlState, input: Society
   if (!state.stopReasons.has(laneOf(input))) await takeTurnBack();
 }
 // Imports for the run-wide member limit, at the end so the lines above do not move.
+import { continuationGoal, SOCIETY_CONTINUATION, societyContinuationOf, type SocietyContinuation } from "./society-continuation.js";
 import {
   currentSocietyRunAdmission,
   currentSocietyRunLimiter,

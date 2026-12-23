@@ -11,6 +11,7 @@ import type {
   MessageRole
 } from "@omega/core";
 import type { ChatPinnedContext } from "./context-files.js";
+import { isChatMemoryMode, type ChatMemoryMode } from "./memory-mode.js";
 import type { BackgroundBestOfAttemptSummary, BackgroundBestOfMetadata, BackgroundVerification } from "./background-best-of-n.js";
 import { resolveChatStateDirectory } from "./state-directory.js";
 import {
@@ -32,24 +33,28 @@ import {
   type ChatWorkflowCockpitSummary
 } from "./workflow-cockpit-summary.js";
 import { chatStyle, sectionRule } from "./theme.js";
+import { replaceControlCharsWithSpaces, sanitizeExternalTerminalText } from "./terminal-text-sanitizer.js";
 import { chatSessionFirstMessage } from "./session-first-message.js";
-import { liveChatSessionRef, resolveLiveChatSessionRecordId } from "./session-switch.js";
+import { liveChatSessionRef, noteChatSessionSave, resolveLiveChatSessionRecordId } from "./session-switch.js";
+import { rememberSessionRecord, saveRemovedSessionAgain, sessionRecordDeletedHere, sessionRecordWasDeleted } from "./session-record-recovery.js";
 import {
   ChatSessionStoreV2,
   peekChatSessionRecords,
   type ChatSessionIndexEntry,
   type ChatSessionIndexLookup,
-  type ChatSessionRecordLookup
+  type ChatSessionRecordLookup,
+  olderVersionRemovedTurns,
+  olderVersionSavedAt,
 } from "./session-store-v2.js";
 import { answerCaveatOf, validAnswerCaveat, withAnswerCaveat } from "./answer-caveat.js";
 import { decorateTurnError } from "./auth-error-hint.js";
-import { noteTranscriptNotSaved, noteTranscriptOnDisk, noteTurnsFromAnotherWindow } from "./session-saves.js";
+import { noteOlderWindow, noteTranscriptNotSaved, noteTranscriptOnDisk, noteTranscriptSaveRuns, noteTurnsFromAnotherWindow } from "./session-saves.js";
 import { savedSessionRoute, sessionRouteMetadata, type ChatSessionRoute } from "./session-route.js";
 import { isSteerIntoRunningTurn } from "./steer-delivery.js";
-import { mergeTranscript, type TranscriptSync } from "./transcript-merge.js";
+import { mergeTranscript, withRowsWrittenOver, type TranscriptSync } from "./transcript-merge.js";
 import { noteSessionStoreAvailable, noteSessionStoreUnavailable, saveFailureReason } from "./save-failure.js";
 import { boundIdentifier, createBoundedPrefixedIdentifier, trimEdgeHyphens } from "../identifiers.js";
-import { ownField } from "../own-fields.js";
+import { ownField } from "../own-fields.js"; import { storableSessionName } from "./session-name.js"; import { indexedSession, sessionMayBeOfProject, sessionProjectRef, sessionProjectRefs } from "./session-project.js";
 import {
   COMPACTED_TURNS_METADATA_KEY,
   compactedTurnsOf,
@@ -73,6 +78,8 @@ export type { ChatFailedTurnRecord } from "./turn-checkpoint.js";
 export const CHAT_SESSION_METADATA_KEY = "chatSessionId";
 /** The metadata key under which a chat session's ordered turn transcript is persisted (JSON array). */
 export const CHAT_TRANSCRIPT_METADATA_KEY = "transcript";
+/** When the transcript last changed. `updatedAt` moves on with every other write to the record too. */
+export const CHAT_LAST_MESSAGE_AT_METADATA_KEY = "lastMessageAt";
 export const CHAT_FAILED_TURN_METADATA_KEY = "omegaFailedTurn";
 export const CHAT_FAILED_TURN_PROTOCOL = "omega-chat-failed-turn/v1" as const;
 export const CHAT_FAILED_TURN_VERSION = 1 as const;
@@ -210,6 +217,7 @@ export interface ChatSessionBackgroundTaskRecord {
   readonly status: "running" | "done" | "failed" | "stale" | "cancelled";
   readonly startedAt: string;
   readonly carriedTurns: number;
+  readonly memoryMode?: ChatMemoryMode;
   readonly completedAt?: string;
   readonly result?: string;
   readonly error?: string;
@@ -328,7 +336,7 @@ async function findSessionRecord(
         projectId !== undefined &&
         indexed !== undefined &&
         metadataString(indexed.metadata, CHAT_SESSION_METADATA_KEY) === sessionId &&
-        sessionRecordBelongsToProject(indexed, projectId) &&
+        sessionMayBeOfProject(indexed, projectId) &&
         sessionRecordBelongsToUser(indexed, userId)
       ) {
         return indexed;
@@ -345,7 +353,7 @@ async function findSessionRecord(
   }
   const candidates = records
     .filter((record) => metadataString(record.metadata, CHAT_SESSION_METADATA_KEY) === sessionId)
-    .filter((record) => projectId === undefined || sessionRecordBelongsToProject(record, projectId))
+    .filter((record) => projectId === undefined || sessionMayBeOfProject(record, projectId))
     .filter((record) => sessionRecordBelongsToUser(record, userId))
     .sort((left, right) => right.createdAt.localeCompare(left.createdAt));
   if (projectId === undefined && distinctSessionProjectKeys(candidates).size > 1) {
@@ -363,7 +371,7 @@ export function findChatSessionRecord(
 ): DurableRunRecord | undefined {
   const candidates = records.filter((record) =>
     metadataString(record.metadata, CHAT_SESSION_METADATA_KEY) === sessionId &&
-    (projectId === undefined || sessionRecordBelongsToProject(record, projectId)) &&
+    (projectId === undefined || sessionMayBeOfProject(record, projectId)) &&
     sessionRecordBelongsToUser(record, userId)
   );
   if (projectId === undefined && distinctSessionProjectKeys(candidates).size > 1) {
@@ -490,7 +498,17 @@ function restoreTranscriptRow(entry: unknown): Message | undefined {
 export interface TranscriptPersistResult {
   readonly saved: boolean;
   readonly warning?: string;
+  /** Set when the saved record was gone and this write created it again. */
+  readonly notice?: string;
 }
+
+/** What a chat says when its session was deleted from another process: nothing it still holds is written again. */
+export const SESSION_DELETED_ELSEWHERE_NOTICE =
+  "this chat's saved session was deleted by another command or window, so this chat is not saved any more; what you type here still goes to the prompt history and the recorded runs; /new starts a chat that is saved";
+
+/** What a chat says when its record was removed underneath it and the chat is saved again. */
+export const SESSION_SAVED_AGAIN_NOTICE =
+  "this chat's saved session was removed outside this chat (a session limit, or its files were lost), so it was saved again with its whole transcript; /delete confirm removes it";
 
 /** A lock or contention failure of the session store, which a short retry can get past. */
 function isTransientTranscriptStoreError(error: unknown): boolean {
@@ -542,12 +560,71 @@ export async function persistTranscriptToRecord(
   const run = saves.queue.then(async () => {
     if (options?.replace === true) saves.sync = undefined;
     const result = await writeTranscript(store, recordId, transcript, usage, saves, options?.route);
+    saves.failed = result.saved ? undefined : { transcript, usage, route: options?.route };
     if (result.saved) noteTranscriptOnDisk(recordId, transcript);
-    else noteTranscriptNotSaved(recordId, result.warning ?? "write failed");
+    else noteTranscriptNotSaved(recordId, transcript, result.warning ?? "write failed");
+    noteChatSessionSave(store, recordId, result.saved);
     return result;
   });
+  noteTranscriptSaveRuns(recordId, run);
   saves.queue = run.then(() => undefined, () => undefined);
   return run;
+}
+
+/**
+ * The last saves when a chat closes, for every session it wrote. A session is written when its newest save failed,
+ * because there can be space again, and when an older version saved it after this window: that save wrote over this
+ * window's turns.
+ */
+export async function saveTranscriptsOnClose(store: DurableRunStore): Promise<void> {
+  await Promise.all([...(savesByStore.get(store) ?? [])].map(([recordId, saves]) => {
+    const run = saves.queue.then(async () => {
+      const save = saves.failed ?? (await turnsWrittenOver(store, recordId, saves));
+      if (save === undefined) return;
+      const { transcript, usage, route } = save;
+      const result = await writeTranscript(store, recordId, transcript, usage, saves, route);
+      noteChatSessionSave(store, recordId, result.saved);
+      if (result.saved) noteTranscriptOnDisk(recordId, transcript);
+      else noteTranscriptNotSaved(recordId, transcript, result.warning ?? "write failed");
+    });
+    noteTranscriptSaveRuns(recordId, run);
+    saves.queue = run.then(() => undefined, () => undefined);
+    return saves.queue;
+  }));
+}
+
+/** This window's turns, when an older version saved the record after this window did and rows are missing there. */
+async function turnsWrittenOver(store: DurableRunStore, recordId: string, saves: TranscriptSaves): Promise<TranscriptSave | undefined> {
+  if (saves.sync === undefined || saves.wrote !== true || !canReadModifyWrite(store)) return undefined;
+  const record = await store.get(recordId).catch(() => undefined);
+  if (record === undefined || rowsPutBack(record, saves) === undefined) return undefined;
+  return { transcript: saves.sync.mine.map((row) => JSON.parse(row) as PersistedTranscriptMessage) };
+}
+
+/** The saved rows with the ones an older version wrote over; undefined when it changed nothing this window knows. */
+function rowsPutBack(record: DurableRunRecord, saves: TranscriptSaves): string[] | undefined {
+  const older = olderVersionSavedAt(record);
+  if (saves.sync === undefined || saves.syncedAt === undefined || older === undefined || older <= saves.syncedAt) return undefined;
+  const disk = savedRows(record).map((row) => JSON.stringify(row));
+  // `/delete` leaves its time in the record. One from before this window's last look has nothing to do with its rows.
+  const deletedAt = record.metadata?.["deletedAt"];
+  const rows = withRowsWrittenOver(saves.sync.disk, disk, {
+    isUser: (row) => restoreTranscriptRow(JSON.parse(row))?.role === "user",
+    emptied: disk.length === 0 || (typeof deletedAt === "string" && deletedAt > saves.syncedAt),
+    // 1.9.0 keeps of a row its role, text, author and the turns of a summary, whose text it reads back in quotation marks.
+    sameMessage: (row) => {
+      const { role, content, author } = JSON.parse(row) as Partial<PersistedTranscriptMessage>;
+      return JSON.stringify([role, role === "user" && typeof content === "string" ? fenceRestoredCompactSummary(content) : content, author]);
+    },
+  });
+  return rows.length === disk.length && rows.every((row, index) => row === disk[index]) ? undefined : rows;
+}
+
+/** What a chat says when it opens a record that an older version saved over a newer window's turns. */
+export function turnsRemovedNote(record: DurableRunRecord): string | undefined {
+  return olderVersionRemovedTurns(record)
+    ? "An older version of Omega saved this session last. Messages sent from a newer window can be missing here."
+    : undefined;
 }
 
 export interface TranscriptPersistOptions {
@@ -557,10 +634,22 @@ export interface TranscriptPersistOptions {
   readonly route?: ChatSessionRoute;
 }
 
+interface TranscriptSave {
+  readonly transcript: readonly PersistedTranscriptMessage[];
+  readonly usage?: ChatUsageAccounting | undefined;
+  readonly route?: ChatSessionRoute | undefined;
+}
+
 interface TranscriptSaves {
   queue: Promise<void>;
+  /** The newest save, while it is not on disk. */
+  failed?: TranscriptSave | undefined;
   /** Absent until this process has loaded or saved the transcript; the first save then writes it whole. */
   sync: TranscriptSync | undefined;
+  /** `updatedAt` of the record at that moment. */
+  syncedAt?: string;
+  /** This window saved the session. One that only opened it has nothing to put back. */
+  wrote?: boolean;
 }
 
 const savesByStore = new WeakMap<DurableRunStore, Map<string, TranscriptSaves>>();
@@ -590,7 +679,9 @@ export function adoptSavedTranscript(store: DurableRunStore, record: DurableRunR
       at.push(index);
     }
   });
-  transcriptSaves(store, record.id).sync = { mine, at, disk: rows.map((row) => JSON.stringify(row)) };
+  const saves = transcriptSaves(store, record.id);
+  saves.sync = { mine, at, disk: rows.map((row) => JSON.stringify(row)) };
+  saves.syncedAt = record.updatedAt;
   noteTranscriptOnDisk(record.id, restoreTranscript(record));
 }
 
@@ -608,24 +699,31 @@ async function storeTranscript(
   transcript: readonly PersistedTranscriptMessage[],
   metadata: JsonObject,
   saves: TranscriptSaves
-): Promise<void> {
+): Promise<DurableRunRecord> {
   const own = transcript as unknown as JsonValue[];
   if (!canReadModifyWrite(store)) {
-    await store.update(recordId, { metadata: { ...metadata, [CHAT_TRANSCRIPT_METADATA_KEY]: own } });
-    return;
+    return store.update(recordId, { metadata: { ...metadata, [CHAT_TRANSCRIPT_METADATA_KEY]: own, [CHAT_LAST_MESSAGE_AT_METADATA_KEY]: new Date().toISOString() } });
   }
   const mine = own.map((row) => JSON.stringify(row));
   let at: readonly (number | undefined)[] = mine.map((_, index) => index);
   let asked = true;
   let fromAnotherWindow = false;
+  let writtenOver = false;
   let sessionId: string | undefined;
   const written = await store.updateFrom(recordId, (current) => {
     let rows: JsonValue[] = own;
+    const before = savedRows(current);
     if (saves.sync !== undefined) {
-      const disk = savedRows(current);
+      let disk = before;
+      let diskRows = disk.map((row) => JSON.stringify(row));
+      const whole = rowsPutBack(current, saves);
+      if (whole !== undefined) {
+        writtenOver = whole.length > diskRows.length;
+        [disk, diskRows] = [whole.map((row) => JSON.parse(row) as JsonValue), whole];
+      }
       const merged = mergeTranscript(
         saves.sync,
-        disk.map((row) => JSON.stringify(row)),
+        diskRows,
         mine,
         (index) => restoreTranscriptRow(disk[index])?.role === "user",
         (index) => {
@@ -639,10 +737,15 @@ async function storeTranscript(
       fromAnotherWindow = merged.foreign.length > 0 || merged.rewrittenElsewhere;
       sessionId = metadataString(current.metadata, CHAT_SESSION_METADATA_KEY);
     }
-    return { metadata: { ...metadata, [CHAT_TRANSCRIPT_METADATA_KEY]: rows } };
+    const same = rows.length === before.length && rows.every((row, index) => JSON.stringify(row) === JSON.stringify(before[index]));
+    return { metadata: { ...metadata, [CHAT_TRANSCRIPT_METADATA_KEY]: rows, ...(same ? {} : { [CHAT_LAST_MESSAGE_AT_METADATA_KEY]: new Date().toISOString() }) } };
   });
   saves.sync = { mine, at, asked, disk: savedRows(written).map((row) => JSON.stringify(row)) };
-  if (fromAnotherWindow && sessionId !== undefined) noteTurnsFromAnotherWindow(store, recordId, sessionId);
+  saves.syncedAt = written.updatedAt;
+  saves.wrote = true;
+  if (writtenOver) noteOlderWindow(store, recordId);
+  else if (fromAnotherWindow && sessionId !== undefined) noteTurnsFromAnotherWindow(store, recordId, sessionId);
+  return written;
 }
 
 async function writeTranscript(
@@ -653,16 +756,26 @@ async function writeTranscript(
   saves: TranscriptSaves,
   route: ChatSessionRoute | undefined
 ): Promise<TranscriptPersistResult> {
+  const metadata: JsonObject = {
+    [CHAT_TRANSCRIPT_METADATA_KEY]: transcript as unknown as JsonValue,
+    ...(usage !== undefined ? { [CHAT_USAGE_ACCOUNTING_METADATA_KEY]: usage as unknown as JsonValue } : {}),
+    ...sessionRouteMetadata(route)
+  };
   const maxAttempts = 5;
   for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
     try {
-      await storeTranscript(store, recordId, transcript, { ...(usage !== undefined ? { [CHAT_USAGE_ACCOUNTING_METADATA_KEY]: usage as unknown as JsonValue } : {}), ...sessionRouteMetadata(route) }, saves);
+      rememberSessionRecord(store, await storeTranscript(store, recordId, transcript, metadata, saves));
       return { saved: true };
     } catch (error) {
       if (attempt < maxAttempts - 1 && isTransientTranscriptStoreError(error)) {
         const backoffMs = Math.floor((60 * (attempt + 1)) * (0.5 + Math.random()));
         await new Promise((resolve) => setTimeout(resolve, backoffMs));
         continue;
+      }
+      if (sessionRecordDeletedHere(store, recordId)) return { saved: false };
+      if (sessionRecordWasDeleted(store, recordId)) return { saved: false, warning: SESSION_DELETED_ELSEWHERE_NOTICE };
+      if (transcript.length > 0 && (await saveRemovedSessionAgain(store, recordId, { ...metadata, [CHAT_LAST_MESSAGE_AT_METADATA_KEY]: new Date().toISOString() }).catch(() => undefined)) !== undefined) {
+        return { saved: true, notice: SESSION_SAVED_AGAIN_NOTICE };
       }
       return {
         saved: false,
@@ -854,7 +967,7 @@ export async function persistTuiTurnQueue(
   }
   const previous = byRecord.get(recordId) ?? Promise.resolve();
   const next = previous.then(async () => {
-    await store.update(recordId, { metadata: { [CHAT_TUI_TURN_QUEUE_METADATA_KEY]: queue as import("@omega/core").JsonValue } });
+    rememberSessionRecord(store, await store.update(recordId, { metadata: { [CHAT_TUI_TURN_QUEUE_METADATA_KEY]: queue as import("@omega/core").JsonValue } }));
   }).catch(() => undefined);
   byRecord.set(recordId, next);
   await next;
@@ -991,9 +1104,9 @@ export async function persistSessionTitle(
 ): Promise<void> {
   const normalized = normalizeSessionTitle(title);
   try {
-    await store.update(resolveLiveChatSessionRecordId(store, recordId), {
+    rememberSessionRecord(store, await store.update(resolveLiveChatSessionRecordId(store, recordId), {
       metadata: { [CHAT_SESSION_TITLE_METADATA_KEY]: normalized === undefined ? null : normalized }
-    });
+    }));
   } catch {
     // Title durability is best-effort; the live session keeps its in-memory title either way.
   }
@@ -1015,7 +1128,7 @@ function normalizeSessionTitle(title: string | undefined): string | undefined {
  */
 export function orderedChatSessionIds(records: readonly DurableRunRecord[], projectId: string, userId?: string): string[] {
   return records
-    .filter((record) => metadataString(record.metadata, "projectId") === projectId &&
+    .filter((record) => sessionMayBeOfProject(record, projectId) &&
       metadataString(record.metadata, CHAT_SESSION_METADATA_KEY) !== undefined &&
       sessionRecordBelongsToUser(record, userId))
     .slice()
@@ -1158,7 +1271,7 @@ export function chatSessionSummaries(
   userId?: string
 ): ChatSessionSummary[] {
   return records
-    .filter((record) => metadataString(record.metadata, "projectId") === currentProjectId &&
+    .filter((record) => sessionMayBeOfProject(record, currentProjectId) &&
       metadataString(record.metadata, CHAT_SESSION_METADATA_KEY) !== undefined &&
       sessionRecordBelongsToUser(record, userId))
     .map((record) => {
@@ -1208,7 +1321,7 @@ function chatSessionSummariesFromIndex(
   userId?: string
 ): ChatSessionSummary[] {
   return entries
-    .filter((entry) => entry.chatSessionId !== undefined && entry.projectId === currentProjectId && sessionUserMatches(Object.hasOwn(entry, "userId") ? entry.userId : undefined, userId))
+    .filter((entry) => entry.chatSessionId !== undefined && sessionMayBeOfProject(indexedSession(entry), currentProjectId) && sessionUserMatches(Object.hasOwn(entry, "userId") ? entry.userId : undefined, userId))
     .map((entry) => ({
       id: entry.chatSessionId!,
       turns: entry.turns,
@@ -1373,6 +1486,11 @@ export async function createForkedSession(
   if (existing !== undefined) {
     return { ok: false, sessionId, forkedFrom: baseSessionId, turns: countTurns(history), reason: "session_exists" };
   }
+  // A copy of a deleted session would write what was deleted again.
+  const live = liveChatSessionRef(store);
+  if (history.length > 0 && live !== undefined && !sessionRecordDeletedHere(store, live.recordId) && sessionRecordWasDeleted(store, live.recordId)) {
+    return { ok: false, sessionId, forkedFrom: baseSessionId, turns: countTurns(history), reason: SESSION_DELETED_ELSEWHERE_NOTICE };
+  }
   try {
     const record = await store.create({
       agent,
@@ -1391,6 +1509,7 @@ export async function createForkedSession(
         ...sessionUserMetadata(userId)
       }
     });
+    rememberSessionRecord(store, record);
     return { ok: true, sessionId, durableRunId: record.id, forkedFrom: baseSessionId, turns: countTurns(history) };
   } catch (error) {
     return {
@@ -1409,7 +1528,7 @@ function sanitizeChatSessionId(value: string): string | undefined {
     return undefined;
   }
   const safe = trimEdgeHyphens(trimmed.replace(/[^a-zA-Z0-9._:-]+/g, "-"));
-  return safe.length > 0 ? boundIdentifier(safe, 80) : undefined;
+  return safe.length > 0 ? boundIdentifier(storableSessionName(safe), 80) : undefined;
 }
 
 function transcriptMessages(history: readonly Message[]): PersistedTranscriptMessage[] {
@@ -1663,6 +1782,8 @@ function normalizeBackgroundTaskRecords(
     const transcript = parseLaneTranscript(ownField(record, "transcript"));
     const workflowRun = parseBackgroundWorkflowRunRef(ownField(record, "workflowRun"));
     const scriptLane = parseBackgroundScriptLaneRef(ownField(record, "scriptLane"));
+    const persistedMemoryMode = ownField(record, "memoryMode");
+    const memoryMode: ChatMemoryMode | undefined = isChatMemoryMode(persistedMemoryMode) ? persistedMemoryMode : undefined;
     const bestOf = parseBackgroundBestOfMetadata(ownField(record, "bestOf"));
     const briefQuestion = ownField(record, "briefQuestion");
     normalized.push({
@@ -1672,6 +1793,7 @@ function normalizeBackgroundTaskRecords(
       status: record.status,
       startedAt: record.startedAt,
       carriedTurns: normalizeNonNegativeInt(record.carriedTurns),
+      ...(memoryMode !== undefined ? { memoryMode } : {}),
       ...(record.completedAt !== undefined ? { completedAt: record.completedAt } : {}),
       ...(record.result !== undefined ? { result: record.result } : {}),
       ...(record.error !== undefined ? { error: record.error } : {}),
@@ -1720,6 +1842,8 @@ function parseBackgroundTaskRecord(value: unknown): ChatSessionBackgroundTaskRec
   const transcript = parseLaneTranscript(ownField(entry, "transcript"));
   const workflowRun = parseBackgroundWorkflowRunRef(ownField(entry, "workflowRun"));
   const scriptLane = parseBackgroundScriptLaneRef(ownField(entry, "scriptLane"));
+  const persistedMemoryMode = ownField(entry, "memoryMode");
+  const memoryMode: ChatMemoryMode | undefined = isChatMemoryMode(persistedMemoryMode) ? persistedMemoryMode : undefined;
   const bestOf = parseBackgroundBestOfMetadata(ownField(entry, "bestOf"));
   const briefQuestion = ownField(entry, "briefQuestion");
   if (
@@ -1738,6 +1862,7 @@ function parseBackgroundTaskRecord(value: unknown): ChatSessionBackgroundTaskRec
     status: invalidOrigin && status === "running" ? "stale" : status,
     startedAt,
     carriedTurns: carriedTurns === undefined ? 0 : normalizeNonNegativeInt(carriedTurns),
+    ...(memoryMode !== undefined ? { memoryMode } : {}),
     ...(completedAt !== undefined ? { completedAt } : {}),
     ...(result !== undefined ? { result } : {}),
     ...(error !== undefined ? { error } : invalidOrigin
@@ -2129,6 +2254,7 @@ export async function loadSessionTranscript(
   if (record === undefined) {
     return { ok: false };
   }
+  rememberSessionRecord(store, record);
   const title = restoreSessionTitle(record);
   const usage = restoreChatUsageAccounting(record);
   const loaded: ChatSessionLoadResult = {
@@ -2152,6 +2278,12 @@ export function loadedSessionRoute(loaded: ChatSessionLoadResult): ChatSessionRo
 
 const loadedRecords = new WeakMap<ChatSessionLoadResult, DurableRunRecord>();
 
+/** `turnsRemovedNote` of a loaded session. */
+export function loadedTurnsRemovedNote(loaded: ChatSessionLoadResult): string | undefined {
+  const record = loadedRecords.get(loaded);
+  return record === undefined ? undefined : turnsRemovedNote(record);
+}
+
 /** `adoptSavedTranscript` for a loaded session: the record exactly as it was read, not as another window left it since. */
 export function adoptLoadedTranscript(store: DurableRunStore, loaded: ChatSessionLoadResult): void {
   const record = loadedRecords.get(loaded);
@@ -2165,31 +2297,15 @@ async function boundSessionProjectId(store: DurableRunStore): Promise<string | n
   }
   try {
     const record = await store.get(live.recordId);
-    return record === undefined ? null : sessionRecordProjectId(record) ?? null;
+    return record === undefined ? null : sessionProjectRef(record) ?? null;
   } catch {
     return null;
   }
 }
 
-function sessionRecordBelongsToProject(record: DurableRunRecord, projectId: string): boolean {
-  const projectIds = sessionRecordProjectIds(record);
-  return projectIds.length > 0 && projectIds.every((candidate) => candidate === projectId);
-}
-
-function sessionRecordProjectId(record: DurableRunRecord): string | undefined {
-  const projectIds = sessionRecordProjectIds(record);
-  return projectIds.length === 1 ? projectIds[0] : undefined;
-}
-
-function sessionRecordProjectIds(record: DurableRunRecord): string[] {
-  const metadataProjectId = metadataString(record.metadata, "projectId");
-  const inputProjectId = record.input.workspaceId;
-  return [...new Set([metadataProjectId, inputProjectId].filter((value): value is string => value !== undefined))];
-}
-
 function distinctSessionProjectKeys(records: readonly DurableRunRecord[]): Set<string> {
   return new Set(records.map((record) => {
-    const projectIds = sessionRecordProjectIds(record);
+    const projectIds = sessionProjectRefs(record);
     return projectIds.length === 0 ? "none:" : `ids:${projectIds.slice().sort().join("\u0000")}`;
   }));
 }

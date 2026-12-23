@@ -123,7 +123,7 @@ export async function ask({ store, model, userId, sessionId, question, tools }) 
 
 <details><summary>Source</summary>
 
-The automatic write scope is chosen by `automaticConversationWriteScope`, which tries `session` first: `packages/core/src/runtime.ts:12360-12372`. The `personal` preset: `packages/core/src/framework.ts:7681-7683`.
+The automatic write scope is chosen by `automaticConversationWriteScope`, which tries `session` first: `packages/core/src/runtime.ts:12415-12427`. The `personal` preset: `packages/core/src/framework.ts:7681-7683`.
 
 </details>
 
@@ -192,7 +192,7 @@ Every tool body gets a context with the run's `userId`, `sessionId`, `orgId` and
 
 <details><summary>Source</summary>
 
-The tool context: `packages/core/src/types.ts:1754-1823`. `remember`: `packages/core/src/runtime.ts:8220-8277`. The write gate is on by default: `packages/core/src/runtime.ts:2323`, `packages/core/src/runtime-memory-write-screen.ts:24-35`.
+The tool context: `packages/core/src/types.ts:1754-1823`. `remember`: `packages/core/src/runtime.ts:8251-8308`. The write gate is on by default: `packages/core/src/runtime.ts:2333`, `packages/core/src/runtime-memory-write-screen.ts:24-35`.
 
 </details>
 

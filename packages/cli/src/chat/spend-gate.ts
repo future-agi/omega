@@ -7,8 +7,8 @@
  * and what the calls already running still cost, and no work is dropped while money is left (core's `createSpendQueue`).
  *
  * - `--token-budget` and `--cost-budget-usd` stop the societies that run on the session's spend (a society route, a
- *   task-tree team), not the lead: only their calls wait for them or are refused by them. The lead's calls and the other
- *   side calls, `delegate_to_society`'s with them, hold their cost, so those societies see it.
+ *   task-tree team, a `delegate_to_society` call), not the lead: only their calls wait for them or are refused by them.
+ *   The lead's calls and the other side calls hold their cost, so those societies see it.
  * - `--max-budget-usd` is a hard cap: every call waits for it and is refused by it.
  * - Calls a society's members make go before a new team's planning, so the money ends in finished parts.
  * - A call with no list price holds what its provider's finished calls cost on average, as far as that is known (a

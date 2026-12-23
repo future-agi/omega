@@ -13,7 +13,7 @@
       "packages/core/src/delegate-society-tool.ts:1881-1885": [{ "text": "function fanOutControlToRoot(input: FanOutControlInput): JsonObject {", "sha": "1528ddb6e06f" }],
       "packages/core/src/delegate-society-tool.ts:236-243": [{ "text": "/**", "sha": "559a743e10a6" }],
       "packages/core/src/delegate-society-tool.ts:369-373": [{ "text": "* The lead run's tool-approval settings, handed to every member as `SocietyRuntimeOptions.memberApproval`", "sha": "cb4bfa2988bd" }],
-      "packages/core/src/delegate-society-tool.ts:483-524": [{ "text": "export function createDelegateSocietyTool(", "sha": "d542743ef8b3" }],
+      "packages/core/src/delegate-society-tool.ts:483-524": [{ "text": "export function createDelegateSocietyTool(", "sha": "5ecbfd2af33f" }],
       "packages/core/src/delegate-society-tool.ts:595-598": [{ "text": "annotations: {", "sha": "d52ceed98625" }],
       "packages/core/src/delegate-society-tool.ts:658-665": [{ "text": "if (admittedDelegationId !== undefined) {", "sha": "55b41f0cef7d" }],
       "packages/core/src/delegate-society-tool.ts:827": [{ "text": "...(memberApproval !== undefined ? { memberApproval } : {}),", "sha": "ba68ddf5f7ad" }],

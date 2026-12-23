@@ -339,6 +339,7 @@ export function createWorkClock(ms: number, atMost: number = Number.POSITIVE_INF
   let timer: ReturnType<typeof setTimeout> | undefined;
   const arm = (): void => {
     clearTimeout(timer);
+    if (stopped) return; // A call can begin or end its wait after the work is over.
     const workLeft = waiting > 0 ? Number.POSITIVE_INFINITY : ms + waitedMs - since();
     const left = Math.min(workLeft, atMost - since());
     if (left === Number.POSITIVE_INFINITY) return;
@@ -360,7 +361,7 @@ export function createWorkClock(ms: number, atMost: number = Number.POSITIVE_INF
       waiting -= 1;
       if (waiting > 0) return;
       waitedMs += since() - waitingSince;
-      if (!stopped) arm();
+      arm();
     },
   };
   let stopped = false;

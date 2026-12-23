@@ -244,15 +244,29 @@ describe("the independent review of a diff", () => {
     expect(stored).toBe(false);
   });
 
-  it("reads new files, and does not count Omega's own", async () => {
+  it("reads the new files that git was told of, and does not count Omega's own", async () => {
     const files = {
       "new/b.txt": "three\n",
       ".omega/.gitignore": OMEGA_DIR_GITIGNORE_CONTENT,
       ".omega/chat-memory.json": "{}\n",
     };
-    const { result, runs } = await review((code) => `VERDICT ${code}: pass`, { files });
+    const { result, runs } = await review((code) => `VERDICT ${code}: pass`, {
+      files,
+      prepare: (git) => git("add", "-N", "new/b.txt"),
+    });
     expect(result).toMatchObject({ ok: true, receipt: { verdict: "pass" } });
     expect(String(runs[0]!.input.input)).toContain("+three");
+  });
+
+  it("names a new file and how to put it in, and does not approve", async () => {
+    const files = { "new/b.txt": "three\n" };
+    const { result, stored, runs } = await review((code) => `VERDICT ${code}: pass`, { files });
+    expect(result).toMatchObject({ ok: false, noVerdict: true });
+    expect(result.reason).toContain(
+      "Not read, or not to the end: new/b.txt. 1 new file is not in this review; `git add -N <file>` puts it in",
+    );
+    expect(String(runs[0]!.input.input)).not.toContain("+three");
+    expect(stored).toBe(false);
   });
 
   it("reads the new files of the whole repository when chat runs in a folder of it", async () => {
@@ -260,6 +274,7 @@ describe("the independent review of a diff", () => {
     const { result, runs } = await review((code) => `VERDICT ${code}: pass`, {
       files,
       folder: "pkg",
+      prepare: (git) => git("add", "-N", "pkg/b.txt", "top.txt"),
     });
     expect(result).toMatchObject({ ok: true, receipt: { verdict: "pass" } });
     for (const line of ["+two", "+three", "+four"]) {
@@ -270,6 +285,8 @@ describe("the independent review of a diff", () => {
       folder: "pkg",
     });
     expect(kept.result.reason).toContain("other/.env");
+    expect(kept.result.reason).toContain("../top.txt");
+    expect(kept.result.reason).toContain("2 new files are not in this review");
     expect(String(kept.runs[0]!.input.input)).not.toContain("value-of-the-file");
   });
 

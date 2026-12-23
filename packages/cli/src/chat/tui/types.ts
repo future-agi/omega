@@ -325,6 +325,8 @@ export interface TuiManagedState {
   readonly runStatus?: "active" | "waiting_approval" | "done" | "error" | "canceled";
   readonly phase?: string;
   readonly currentTool?: string;
+  /** True while the remote event stream missed its heartbeat deadline; cancel remains available. */
+  readonly stalled?: boolean;
   readonly browser?: TuiManagedLink;
   readonly artifacts: readonly TuiManagedArtifactLink[];
   /** Current composer selection, applied to the next managed create or follow-up only. */
@@ -498,6 +500,21 @@ export interface TuiTranscriptEditResult {
  * A real controller wraps the existing chat backend (agent runtime, slash registry, tools); a mock
  * controller (scripted events) powers render tests + the first integration milestone.
  */
+export interface TuiSessionDeletedEvent {
+  readonly sessionId: string;
+  readonly prompts: readonly string[];
+}
+
+export interface TuiSessionDeletionResult {
+  readonly ok: boolean;
+  readonly sessionId: string;
+  readonly reason?: "not_found" | "current_session" | "open_elsewhere" | "unsupported";
+  /** The session is deleted, but the prompt-history file could not be changed and still holds its prompts. */
+  readonly promptsKept?: boolean; /** Prompts that name no session, or another one, and may be from the deleted one. */ readonly promptsUnattributed?: number;
+  /** What the delete does not remove and is on disk, in words. */
+  readonly stillThere?: readonly string[];
+}
+
 export interface ChatTuiController {
   /**
    * Omitted by legacy/local controllers. Remote controllers expose a sanitized origin so the App never
@@ -589,7 +606,9 @@ export interface ChatTuiController {
   /** Refuse every menu sign-in before opening a browser, reading credentials or showing key entry. */
   readonly signInRefusal?: string;
   /** Label used when the App settles its own backend work; absent means the ordinary ready label. */
-  readonly idleStatusLabel?: string;
+  readonly idleStatusLabel?: string | undefined;
+  /** Whether the chat is incognito now (launched with `--incognito` or switched by `/incognito`). */
+  isIncognito?(): boolean;
   /**
    * Open the Anthropic Console's API-keys page in the system browser, so the user can create a key to
    * paste (F-L04-03: Omega has no Claude plan sign-in). Returns the page's address.
@@ -687,6 +706,10 @@ export interface ChatTuiController {
   onScheduledFire?(cb: (prompt: string, origin: "scheduled", workflow?: ScheduledWorkflowTarget) => void): void;
   /** List this project's persisted sessions (for the resume picker, SE1). */
   listSessions?(): Promise<readonly ChatSessionSummary[]>;
+  /** Delete a non-current persisted session from the picker after its confirmation gesture. */
+  deleteSession?(id: string): Promise<TuiSessionDeletionResult>;
+  /** Subscribe the composer to hard-deletion events so recall drops deleted prompts immediately. */
+  subscribeSessionDeleted?(listener: (event: TuiSessionDeletedEvent) => void): () => void;
   /** the id of the session this controller runs now (local controllers), for the live session view. */
   currentSessionId?(): string;
   /** Load a session's transcript as TUI messages (for resume reload, SE1b). */
@@ -744,9 +767,13 @@ export interface ChatTuiController {
   searchProjectMemory?(query: string): Promise<string>;
   /** Verifiably erase the remembered user-facts matching `query` (R15, `/forget`); resolves to what was erased +
    *  a SHA-256 proof per record (re-read-confirmed absent). Capped; only deletes deliberate user-facts. Rejects with the
-   *  fixed value-free note "could not read memory; nothing was forgotten" when the memory cannot be read. */
-  previewForgetUserFact?(query: string): Promise<readonly { readonly content: string; readonly derived: boolean }[]>;
-  forgetUserFact?(query: string): Promise<readonly { readonly content: string; readonly proofSha256: string; readonly verified: boolean }[]>;
+   *  fixed value-free note "could not read memory; nothing was forgotten" when the memory cannot be read. `files` says what happens
+   *  to the original files of the matches (the same lines on each match): `verified` is false while one is kept. With `shown`, the
+   *  previewed facts, exactly those are erased; one that came or changed since is still stored and returned with `kept`. */
+  /** What `/forget` says when no fact matches: `undefined` when no ingested document does either. */
+  forgetDocumentNote?(query: string): Promise<string | undefined>;
+  previewForgetUserFact?(query: string): Promise<readonly { readonly id: string; readonly content: string; readonly derived: boolean; readonly files?: readonly string[] }[]>;
+  forgetUserFact?(query: string, shown?: readonly { readonly id: string; readonly content: string }[]): Promise<readonly { readonly content: string; readonly proofSha256: string; readonly verified: boolean; readonly kept?: true; readonly files?: readonly string[] }[]>;
   undoForgetUserFact?(): Promise<readonly { readonly content: string; readonly id: string }[]>;
   /** Durably persist a deliberate user-fact (D4, `/remember <fact>`) and read it back before reporting success;
    *  returns the stored content and optional masking notice; `ok` requires confirmed presence. */
@@ -786,11 +813,16 @@ export interface ChatTuiController {
   setBrowserAutonomy?(mode: "auto" | "approve"): void;
   /** True when initial provider startup failed (TUI-STARTUP-001) and no live session is active. */
   hasStartupFailure?(): boolean;
-  /** Invalidate active in-memory provider credentials after sign-out or credential removal. */
+  /**
+   * After a sign-out removed the credentials of `removedVendors`: stop every request that would still send one of them.
+   * `note` says what the chat does now, and names an environment variable that still holds a key of these vendors.
+   */
   invalidateCredentials?(removedVendors: readonly string[]): Promise<{
     readonly invalidatedActive: boolean;
     readonly note?: string;
   }>;
+  /** The key or sign-in of this chat is gone and another one is left: the model in use has to be chosen again to use that one. */
+  awaitsModelChoice?(): boolean;
   /** Retry provider startup in-process after fixing credentials (e.g. via /login or /retry-start). */
   retryStart?(overrideVendor?: string, overrideModel?: string): Promise<{ ok: boolean; reason?: string }>;
   /**
@@ -856,7 +888,7 @@ export interface TuiEventHandlers {
     readonly operator?: boolean;
   }): void;
   /** The controller has finished binding the durable session identity. */
-  onSessionId?(sessionId: string): void;
+  onSessionId?(sessionId: string, recordId: string): void;
   onExit(): void;
 }
 

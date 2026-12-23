@@ -8,6 +8,7 @@
  * `ask_member` / `delegate_to_member` calls with the planner's own runtime functions.
  */
 
+import { createHash } from "node:crypto";
 import {
   OMEGA_REMOTE_FAN_OUT_MAX_CONCURRENCY,
   resolveRemoteFanOutConcurrency,
@@ -110,6 +111,8 @@ export interface SwarmDispatchHubClient {
   ): Promise<SwarmDispatchResult | string>;
   /** The planner stopped waiting for this item: it must not start, and a worker already running it must stop. */
   cancel?(request: Pick<SwarmDispatchRequest, "swarmId" | "idempotencyKey">): unknown;
+  /** Why members wait now: the model error a worker last handed one back with, until a worker's model answers. */
+  modelAway?(): string | undefined;
   /** Routes the remote member's asks and delegations to `handler` until the returned function is called. */
   serveRelay?(idempotencyKey: string, handler: SwarmMemberRelayHandler): () => void;
 }
@@ -189,6 +192,13 @@ function effectIdOf(input: SwarmDispatchExecutorInput): string {
   if (peerReview !== undefined) return `${input.subtaskId}~review-${peerReview.round}`;
   if (debate !== undefined) return `${input.subtaskId}~debate-${debate.round}~${input.assignee}`;
   return input.subtaskId;
+}
+
+/** The id as a hub takes it: one line of at most 256 characters. Another one keeps its start and gets a hash of the whole. */
+function hubIdOf(id: string): string {
+  const line = id.replace(/[\s\u0000-\u001f\u007f]+/gu, " ").trim();
+  if (line === id && id.length <= 256) return id;
+  return `${line.slice(0, 200)}~${createHash("sha256").update(id).digest("hex").slice(0, 16)}`;
 }
 
 /** A JSON copy: closures and the abort signal never reach the hub. */
@@ -305,7 +315,7 @@ export function createSwarmDispatchExecutor(
   return (input) => {
     const swarmId = options.swarmId ?? input.societyId;
     const nodeId = input.nodeId ?? input.societyId;
-    const subtaskId = effectIdOf(input);
+    const subtaskId = hubIdOf(effectIdOf(input));
     const idempotencyKey = `${swarmId}/${nodeId}/${subtaskId}`;
     const existing = calls.get(idempotencyKey);
     const abandoned = (): void => void calls.delete(idempotencyKey);

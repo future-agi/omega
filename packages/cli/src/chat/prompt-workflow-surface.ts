@@ -15,6 +15,7 @@ import {
   type ReviewScope
 } from "./git-diff.js";
 import { CHAT_DIFF_LEFT_OUT, chatDiffPathspecs } from "./diff-exclusions.js";
+import { isTypedAtTerminal } from "./terminal-io.js";
 import type { IndependentReviewRunner } from "./independent-review.js";
 import { textStart } from "../society/text-start.js";
 
@@ -59,6 +60,13 @@ function withScopedReview(
   return scoped instanceof Promise ? scoped.then(then) : then(scoped);
 }
 
+/** A line for the person, not for the model. A script gets it on stderr: its stdout holds what it held in 1.9.0. */
+function tellNewFilesLeftOut(io: ChatCommandIo, line: string | undefined): void {
+  if (line === undefined) return;
+  if (isTypedAtTerminal(io)) writeOut(io, `  ${line}\n`);
+  else (io.stderr ?? process.stderr).write(`${line}\n`);
+}
+
 async function buildDiffScopedReview(
   io: ChatCommandIo,
   json: boolean,
@@ -73,6 +81,7 @@ async function buildDiffScopedReview(
       const why = result.ok ? "the diff is empty" : (result.reason ?? "git diff unavailable");
       writeOut(io, `\n  /review ${scopeLabel}: ${why}; reviewing the freeform scope instead.\n`);
     }
+    tellNewFilesLeftOut(io, result.leftOut);
     const fallbackScope = scope.rest.length > 0 ? scope.rest : `the ${scopeLabel} changes`;
     return { prompt: builder(fallbackScope), args: scopeLabel };
   }
@@ -90,6 +99,7 @@ async function buildDiffScopedReview(
       writeOut(io, `  …  (${renderLines.length - REVIEW_DIFF_RENDER_LINE_CAP} more diff lines hidden — the review still sees the full diff)\n`);
     }
   }
+  tellNewFilesLeftOut(io, result.leftOut);
   const focus = scope.rest.length > 0 ? `${scope.rest} (scope: ${scopeLabel})` : `the ${scopeLabel} diff below`;
   const cappedDiff = result.diff.length > REVIEW_DIFF_PROMPT_CHAR_CAP
     ? `${result.diff.slice(0, REVIEW_DIFF_PROMPT_CHAR_CAP)}\n… (diff truncated; use governed git tools to read the rest)`

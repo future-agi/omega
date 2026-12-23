@@ -56,7 +56,7 @@ export async function seedShop(store: FileMemoryStore) {
 
 <details><summary>Source</summary>
 
-The automatic write of a user message: `packages/core/src/runtime.ts:9793-9806`.
+The automatic write of a user message: `packages/core/src/runtime.ts:9848-9861`.
 
 </details>
 
@@ -159,7 +159,7 @@ export async function eraseUser(
 
 <details><summary>Source</summary>
 
-Links, delete with redaction, log scrub and re-read: `packages/memory/src/memory-deletion.ts:125-177`, `packages/memory/src/memory-deletion.ts:184-193`. The receipt's fields: `packages/memory/src/memory-deletion.ts:200-217`. On a store with a data key, a live record that holds the erased text keeps the receipt at `verified: false` when it has the erased record's owner, has no owner and is in the erased record's workspace or session, has no readable place, or has metadata that links it to the erased record or to another record of that owner; a record of another owner with no such link is not compared: `packages/memory/src/memory-deletion.ts:194`, `packages/memory/src/memory-deletion.ts:721-738`, `packages/memory/src/stores/memory-audit-erasure-copy.ts:1096-1101`. The keyed digest: `packages/memory/src/memory-deletion.ts:279-288`, `packages/memory/src/stores/memory-audit-digests.ts:85-101`.
+Links, delete with redaction, log scrub and re-read: `packages/memory/src/memory-deletion.ts:125-177`, `packages/memory/src/memory-deletion.ts:184-193`. The receipt's fields: `packages/memory/src/memory-deletion.ts:200-217`. On a store with a data key, a live record that holds the erased text keeps the receipt at `verified: false` when it has the erased record's owner, has no owner and is in the erased record's workspace or session, has no readable place, or has metadata that links it to the erased record or to another record of that owner; a record of another owner with no such link is not compared: `packages/memory/src/memory-deletion.ts:194`, `packages/memory/src/memory-deletion.ts:723-740`, `packages/memory/src/stores/memory-audit-erasure-copy.ts:1099-1104`. The keyed digest: `packages/memory/src/memory-deletion.ts:281-290`, `packages/memory/src/stores/memory-audit-digests.ts:85-101`.
 
 </details>
 
@@ -303,7 +303,7 @@ A receipt with an `auditVerificationReason` names [what to run next](../../memor
 
 <details><summary>Source</summary>
 
-The CLI calls `verifiablyDeleteMemory` for `--verify` and `--erase` (`packages/cli/src/memory-command.ts:737-781`). What each option leaves behind, and how the receipt reports it: `packages/memory/src/memory-deletion.ts:28-45`, `packages/memory/src/memory-deletion.ts:148-195`.
+The CLI calls `verifiablyDeleteMemory` for `--verify` and `--erase` (`packages/cli/src/memory-command.ts:761-805`). What each option leaves behind, and how the receipt reports it: `packages/memory/src/memory-deletion.ts:28-45`, `packages/memory/src/memory-deletion.ts:148-195`.
 
 </details>
 

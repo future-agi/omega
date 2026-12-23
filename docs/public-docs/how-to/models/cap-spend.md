@@ -104,7 +104,7 @@ export async function main(maxRunUsd = 0.01) {
 
 <details><summary>Source</summary>
 
-The runtime wraps the run's provider in a budget ledger when `spendBudget` is set in its default `block` mode (`packages/core/src/runtime.ts:3975-3989`). Before each call the ledger estimates the input, prices it, and either sends the call with an output limit or refuses it (`packages/core/src/spend-budget.ts:775-921`). A price comes from your `priceTable` by the provider's id, or from the built-in table only when you pass none (`packages/core/src/spend-budget.ts:108-140`, `packages/core/src/spend-budget.ts:666-672`, `packages/core/src/spend-budget.ts:1005-1007`). Each settled call carries `costUsd` (`packages/core/src/spend-budget.ts:1417-1431`), and the run adds it up (`packages/core/src/runtime.ts:4082-4093`). The error and its fields: `packages/core/src/spend-budget.ts:1596-1619`. Each call's output allowance is the request's own limit, else `reserveOutputTokens`, else one derived from a valid output limit the provider declares or, without one, 8,192 tokens when the provider declares reasoning support, else 1,024 (`packages/core/src/spend-budget.ts:1469-1500`).
+The runtime wraps the run's provider in a budget ledger when `spendBudget` is set in its default `block` mode (`packages/core/src/runtime.ts:4006-4020`). Before each call the ledger estimates the input, prices it, and either sends the call with an output limit or refuses it (`packages/core/src/spend-budget.ts:775-921`). A price comes from your `priceTable` by the provider's id, or from the built-in table only when you pass none (`packages/core/src/spend-budget.ts:108-140`, `packages/core/src/spend-budget.ts:666-672`, `packages/core/src/spend-budget.ts:1005-1007`). Each settled call carries `costUsd` (`packages/core/src/spend-budget.ts:1417-1431`), and the run adds it up (`packages/core/src/runtime.ts:4113-4124`). The error and its fields: `packages/core/src/spend-budget.ts:1596-1619`. Each call's output allowance is the request's own limit, else `reserveOutputTokens`, else one derived from a valid output limit the provider declares or, without one, 8,192 tokens when the provider declares reasoning support, else 1,024 (`packages/core/src/spend-budget.ts:1469-1500`).
 
 </details>
 
@@ -170,7 +170,7 @@ export async function warnOnly(maxRunUsd: number) {
 1. No output limit is sent, and `usage` carries no `costUsd`.
 2. One event per call over the cap, with `limit`, `projected` and `reason` in its `data`.
 
-**In the terminal chat.** `--cost-budget-usd <n>` warns only ([details](../../production/cost-and-budgets.md#costs-in-the-terminal-chat)); `--max-budget-usd <n>` enforces a hard USD cap across lead, delegates, verifiers and retries (exit 3; refuses unpriced routes).
+**In the terminal chat.** `--cost-budget-usd <n>` warns only ([details](../../production/cost-and-budgets.md#costs-in-the-terminal-chat)); `--max-budget-usd <n>` enforces a hard USD cap across lead, delegates, verifiers and retries (exit 3). It refuses a route with no price, and says how to [give your own](../../production/cost-and-budgets.md#costs-in-the-terminal-chat).
 
 <details><summary>Source</summary>
 
@@ -189,7 +189,7 @@ A token-only policy with no price refuses as `capability` (`packages/core/src/sp
 
 <details><summary>Source</summary>
 
-The Responses provider's image bound (`packages/core/src/models.ts:2463-2505`, `packages/core/src/image-token-bound.ts:1-60`). Anthropic's image and PDF bounds (`packages/core/src/models.ts:4618-4644`, `packages/core/src/models.ts:5911-5937`, `packages/core/src/anthropic-media-token-bound.ts:1-89`). Cached tokens at their own rates (`packages/core/src/spend-budget.ts:45-105`).
+The Responses provider's image bound (`packages/core/src/models.ts:2480-2522`, `packages/core/src/image-token-bound.ts:1-60`). Anthropic's image and PDF bounds (`packages/core/src/models.ts:4635-4661`, `packages/core/src/models.ts:5928-5954`, `packages/core/src/anthropic-media-token-bound.ts:1-89`). Cached tokens at their own rates (`packages/core/src/spend-budget.ts:45-105`).
 
 </details>
 

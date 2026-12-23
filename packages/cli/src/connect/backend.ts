@@ -803,10 +803,10 @@ export type ConnectBackendResolution =
 
 /**
  * The input a default model is given when nobody named a model: the tokens its list price covers. A longer prompt is billed at twice
- * the price (developers.openai.com/api/docs/models/gpt-6.2-sol). A model that a person named is not limited here.
+ * the price (developers.openai.com/api/docs/models/gpt-6.2-sol), on OpenRouter from 272,000 tokens on. A model that a person named is not limited here.
  */
 const DEFAULT_MODEL_INPUT_TOKENS: Readonly<Record<string, number>> = {
-  "openai/gpt-6.2-sol": 272_000, "openai/gpt-6-luna": 272_000, "openrouter/openai/gpt-6-luna": 272_000, "gateway/openai/gpt-6-luna": 272_000
+  "openai/gpt-6.2-sol": 272_000, "openai/gpt-6-luna": 272_000, "openrouter/openai/gpt-6-luna": 271_999, "gateway/openai/gpt-6-luna": 272_000
 };
 
 export function defaultModelLimits(vendor: string, model: string): ModelLimits {
@@ -905,7 +905,7 @@ export async function resolveConnectBackend(
       initialAccessToken: resolved.token.accessToken,
       initialExpiresAt: resolved.token.expiresAt
     });
-    const provider = createVertexGeminiStreamingProvider({
+    const provider = withProviderCredential(createVertexGeminiStreamingProvider({
       model,
       project,
       location: env.GOOGLE_CLOUD_LOCATION?.trim() || "global",
@@ -914,7 +914,7 @@ export async function resolveConnectBackend(
       ...(options.firstByteTimeoutMs !== undefined ? { firstByteTimeoutMs: options.firstByteTimeoutMs } : {}),
       ...(options.streamIdleTimeoutMs !== undefined ? { streamIdleTimeoutMs: options.streamIdleTimeoutMs } : {}),
       ...(options.fetch !== undefined ? { fetch: options.fetch } : {})
-    });
+    }), storedVertex === undefined ? undefined : { vendor, source: "store", authMode: "oauth", place: "connect", held: () => connectCredentialHeld(store, vendor, storedVertex) });
     return { ok: true, provider, authMode: "oauth", source: "store", model };
   }
 
@@ -962,7 +962,7 @@ export async function resolveConnectBackend(
         ? await send(tokenManager.getToken())
         : response;
     }) as typeof fetch;
-    const provider = new ChatCompletionsCompatibleProvider({
+    const provider = withProviderCredential(new ChatCompletionsCompatibleProvider({
       id: model,
       model,
       baseUrl: configuredOAuth.inferenceBaseUrl ?? "",
@@ -971,7 +971,7 @@ export async function resolveConnectBackend(
       ...(options.firstByteTimeoutMs !== undefined ? { firstByteTimeoutMs: options.firstByteTimeoutMs } : {}),
       ...(options.streamIdleTimeoutMs !== undefined ? { streamIdleTimeoutMs: options.streamIdleTimeoutMs } : {}),
       fetch: oauthFetch
-    });
+    }), { vendor, source: "store", authMode: "oauth", place: "connect", held: () => connectCredentialHeld(store, vendor, storedUsable) });
     return { ok: true, provider, authMode: "oauth", source: "store", model };
   }
 
@@ -1036,7 +1036,7 @@ export async function resolveConnectBackend(
   /** Every credential source converges here before a provider leaves Connect. */
   const credentialResolution = (
     credential: ConnectCredential,
-    source: "store" | "env" | "key-file" | "local"
+    source: "store" | "env" | "key-file" | "local", held: () => Promise<boolean> = () => connectCredentialHeld(store, vendor, credential), place = source === "store" ? "connect" : source
   ): ConnectBackendResolution => {
     if (
       options.requireChatGptAccountBinding === true &&
@@ -1056,7 +1056,7 @@ export async function resolveConnectBackend(
       : undefined;
     return {
       ok: true,
-      provider: routed.provider,
+      provider: withProviderCredential(routed.provider, source === "local" ? undefined : { vendor, source, authMode: credential.authMode, place, held }),
       authMode: credential.authMode,
       source,
       model,
@@ -1086,7 +1086,7 @@ export async function resolveConnectBackend(
       secret: new RedactedSecret(envKey, `${vendor}-apiKey-env`),
       source: "manual"
     };
-    return credentialResolution(credential, "env");
+    return credentialResolution(credential, "env", async () => true);
   }
 
   // Tier 3: the zero-setup key file (`<store dir>/<vendor>.key`). Read from the store's own dir so
@@ -1099,7 +1099,7 @@ export async function resolveConnectBackend(
       secret: new RedactedSecret(fileKey, `${vendor}-apiKey-key-file`),
       source: "manual"
     };
-    return credentialResolution(credential, "key-file");
+    return credentialResolution(credential, "key-file", async () => await readProviderKeyFile(store.dir, vendor, VENDOR_PROFILES[vendor]?.aliases ?? []) === fileKey);
   }
 
   // Tier 4: a stored API KEY (`omega login`). Below env/key-file on purpose: a dead persisted key must not
@@ -1186,6 +1186,13 @@ export async function resolveConnectBackend(
           return currentSecret.length > 0 && currentSecret === expected.secret;
         },
       });
+      // The provider itself asks before each request whether the account it is about to use is still saved.
+      withProviderCredential(provider, { vendor, source: "store", authMode: primaryAuthMode, place: "accounts", account: candidates[0]!.account, held: async () => {
+        for (const { account, authMode } of candidates) {
+          if (await providerAccountHeld(providerStore, account.id, authMode === "oauth" ? undefined : expectedSecrets.get(account.id)?.secret)) return true;
+        }
+        return false;
+      } });
       return { ok: true, provider, authMode: primaryAuthMode, source: "store", model };
     }
   } catch {
@@ -1226,7 +1233,11 @@ export async function resolveConnectBackend(
           }, env);
         });
       }
-      return credentialResolution(credential, "store");
+      return credentialResolution(credential, "store", async () => {
+        const saved = loadAuthKeyring(env).providers[vendor as keyof typeof keyring.providers];
+        // A sign-in's tokens change with every refresh; a key counts by its value.
+        return authMode === "oauth" ? saved?.authMethod?.includes("oauth") === true : saved?.accessToken?.trim() === token;
+      }, "keyring");
     }
   } catch {
     // Best-effort fallback.
@@ -1904,3 +1915,5 @@ import { createGitLabOAuthFetch } from "./gitlab-token-exchange.js";
 // A local server answers with a model it has, and Ollama with a window the chat fits in.
 import { installedLocalDefaultModel } from "./local-server-probe.js";
 import { withOllamaContextWindow } from "./ollama-context.js";
+// The live chat asks these whether the credential a provider sends is still saved.
+import { connectCredentialHeld, providerAccountHeld, withProviderCredential } from "./provider-credential.js";

@@ -30,21 +30,23 @@ const codeOf = (error: unknown): string => {
 };
 /** The two files a task of this project can be in: that of the folder the command runs in, and the one beside the memory store. */
 function taskFiles(options: {
-  readonly memoryStorePath: string;
+  readonly memoryStorePath: string | readonly string[];
   readonly workspaceRoot: string;
 }): string[] {
   const here = path.resolve(resolveScheduledTaskStorePath(options.workspaceRoot));
   return [
     ...new Set([
       here,
-      path.join(path.dirname(path.resolve(options.memoryStorePath)), path.basename(here)),
+      ...[options.memoryStorePath]
+        .flat()
+        .map((store) => path.join(path.dirname(path.resolve(store)), path.basename(here))),
     ]),
   ];
 }
 /** The tasks that name `userId`. Changes nothing. Throws a {@link ScheduledTaskFileError} for a file that cannot be read: it may hold some. */
 export function findUserScheduledTasks(
   userId: string,
-  options: { readonly memoryStorePath: string; readonly workspaceRoot: string },
+  options: { readonly memoryStorePath: string | readonly string[]; readonly workspaceRoot: string },
 ): UserScheduledTasks {
   /** A row is as it was read from the file, so it may be anything. */
   const isOfUser = (task: ScheduledTask | null): boolean =>
@@ -75,7 +77,7 @@ export function findUserScheduledTasks(
 }
 /** How many tasks the two files hold, of whichever user. */
 export function countScheduledTasks(options: {
-  readonly memoryStorePath: string;
+  readonly memoryStorePath: string | readonly string[];
   readonly workspaceRoot: string;
 }): number {
   return taskFiles(options).reduce((sum, file) => sum + tasksIn(file).length, 0);

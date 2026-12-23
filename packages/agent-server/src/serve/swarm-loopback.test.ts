@@ -122,6 +122,14 @@ describe("the swarm routes over HTTP", () => {
 
     for (let index = 0; index < 4; index += 1) await settle(`large-${index}`, "x".repeat(5 << 20));
     expect(await page(rest.at(-1)!)).toHaveLength(2); // 8 MiB is passed by the second of 5 MiB
+
+    // Only what a page sends is read: a result that is gone by the time the reader gets to it was never held.
+    const unread = hub.hub.eachResult("alpha", rest.at(-1)!)[Symbol.iterator]();
+    expect(unread.next().value).toMatchObject({ taskId: "alpha/n/large-0" });
+    await settle("late", "done");
+    expect([...{ [Symbol.iterator]: () => unread }].map((result) => result.taskId).at(-1)).toBe(
+      "alpha/n/late",
+    );
   });
 
   it("trusts a proxy's https only when the operator set an https public origin, and never the Host", async () => {

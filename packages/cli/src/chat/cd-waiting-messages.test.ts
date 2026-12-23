@@ -39,8 +39,9 @@ function fixture() {
   const queue = createTuiTurnQueue();
   const move = (note?: string) =>
     requestChatRelaunch({
-      args: ["--workspace", target, "--session", "chat-2"],
+      args: ["--workspace", target, "--session", "chat"],
       cwd: target,
+      recordId: "record-2",
       ...(note !== undefined ? { note } : {}),
     });
   return { target, env, queue, move };
@@ -51,11 +52,11 @@ describe("messages that wait when /cd ends the chat", () => {
     const { env, queue, move } = fixture();
     queue.add("first");
     queue.add("second");
-    fileComposerDraftStore(env).save("chat-1", { text: "half a line", pastes: [] });
+    fileComposerDraftStore(env).save("record-1", { text: "half a line", pastes: [] });
     move("This chat runs in the default profile now.");
-    moveWaitingMessages(queue, "chat-1", env);
-    expect(fileComposerDraftStore(env).load("chat-2")?.text).toBe("first\nsecond\nhalf a line");
-    expect(fileComposerDraftStore(env).load("chat-1")).toBeUndefined();
+    moveWaitingMessages(queue, "record-1", env);
+    expect(fileComposerDraftStore(env).load("record-2")?.text).toBe("first\nsecond\nhalf a line");
+    expect(fileComposerDraftStore(env).load("record-1")).toBeUndefined();
     expect(queue.size()).toBe(0); // the old session would send them when it is opened again
     expect(pendingChatRelaunch()?.note).toBe(
       "This chat runs in the default profile now. 2 messages were still waiting: not sent, now in the message box.",
@@ -77,11 +78,11 @@ describe("messages that wait when /cd ends the chat", () => {
     });
     queue.add("first");
     move();
-    moveWaitingMessages(queue, "chat-1", env);
-    expect(fileComposerDraftStore({ ...env, OMEGA_PROFILE: "work" }).load("chat-2")?.text).toBe(
+    moveWaitingMessages(queue, "record-1", env);
+    expect(fileComposerDraftStore({ ...env, OMEGA_PROFILE: "work" }).load("record-2")?.text).toBe(
       "first",
     );
-    expect(fileComposerDraftStore(env).load("chat-2")).toBeUndefined();
+    expect(fileComposerDraftStore(env).load("record-2")).toBeUndefined();
   });
 
   it("are shown when the box can not hold them, and a waiting command is named", () => {
@@ -89,22 +90,31 @@ describe("messages that wait when /cd ends the chat", () => {
     queue.add("x".repeat(1_100_000));
     queue.add("/status", "/status", { run: "slash" });
     move();
-    moveWaitingMessages(queue, "chat-1", env);
+    moveWaitingMessages(queue, "record-1", env);
     const note = pendingChatRelaunch()?.note ?? "";
     expect(note).toMatch(/^1 message was still waiting and not sent:\n {2}x{100}/u);
     expect(note).toMatch(/ Not run: \/status$/u);
+  });
+
+  it("are shown when the new chat has no saved record, and nothing is kept under the session name", () => {
+    const { target, env, queue } = fixture();
+    queue.add("first");
+    requestChatRelaunch({ args: ["--session", "chat"], cwd: target });
+    moveWaitingMessages(queue, "record-1", env);
+    expect(pendingChatRelaunch()?.note).toBe("1 message was still waiting and not sent:\n  first");
+    expect(fileComposerDraftStore(env).load("chat")).toBeUndefined();
   });
 
   it("nothing waits: nothing is said, and unsent text still goes along", () => {
     const { env, queue, move } = fixture();
     move();
     const before = pendingChatRelaunch();
-    moveWaitingMessages(queue, "chat-1", env);
+    moveWaitingMessages(queue, "record-1", env);
     expect(pendingChatRelaunch()).toEqual(before);
-    fileComposerDraftStore(env).save("chat-1", { text: "half a line", pastes: [] });
-    moveWaitingMessages(queue, "chat-1", env);
+    fileComposerDraftStore(env).save("record-1", { text: "half a line", pastes: [] });
+    moveWaitingMessages(queue, "record-1", env);
     expect(pendingChatRelaunch()).toEqual(before);
-    expect(fileComposerDraftStore(env).load("chat-2")?.text).toBe("half a line");
+    expect(fileComposerDraftStore(env).load("record-2")?.text).toBe("half a line");
   });
 
   it("line mode shows them", () => {
@@ -126,9 +136,9 @@ describe("messages that wait when /cd ends the chat", () => {
     const request = { args: ["--session", "chat-1"], cwd: target, restart };
     queue.add("first");
     requestChatRelaunch(request);
-    moveWaitingMessages(queue, "chat-1", env);
+    moveWaitingMessages(queue, "record-1", env);
     expect(queue.size()).toBe(1);
-    expect(fileComposerDraftStore(env).load("chat-1")).toBeUndefined();
+    expect(fileComposerDraftStore(env).load("record-1")).toBeUndefined();
     expect(pendingChatRelaunch()).toEqual(request);
 
     showWaitingLines(["first"]);

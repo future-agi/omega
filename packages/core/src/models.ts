@@ -13,6 +13,7 @@ import { openRouterChunkCode, withOpenRouterCreditsHint } from "./open-router-er
 import { openRouterBilledUsage, type OpenRouterBilledUsage } from "./open-router-usage.js";
 import { AUTO_ROUTER_MODEL, openRouterAppAttributionEnvOff, openRouterAppHeaders, openRouterBody, withAutoRequireParameters } from "./open-router-options.js";
 import { chatCompletionsSampling, maskChatCompletionsRequest } from "./chat-completions-sampling.js";
+import { CHAT_COMPLETIONS_PROTOCOL_NOTICE, ChatCompletionsOutputFilter, filterChatCompletionsOutput } from "./chat-completions-output-filter.js";
 import { snapshotModelRequestOptions } from "./model-request-option-snapshot.js";
 import { readResponsesTruncation } from "./model-request-truncation.js";
 import { carryAppliedDefaultsReader, modelServerEndpoints, parseGenAiServerEndpoint, providerAppliedDefaultsReaders } from "./trace-context/active-embedding-recorder.js";
@@ -1328,7 +1329,8 @@ export class ChatCompletionsCompatibleProvider implements ModelProvider {
     const message = choice?.message as JsonObject | undefined;
     const refusal = typeof message?.refusal === "string" ? message.refusal : undefined;
     const text = (typeof message?.content === "string" ? message.content : "") + (refusal ?? "");
-    const content = this.withImageOutput(text, message?.images);
+    const filtered = filterChatCompletionsOutput(text);
+    const content = this.withImageOutput(filtered.content, message?.images);
     const rawToolCalls = Array.isArray(message?.tool_calls) ? message.tool_calls : [];
     const usage = this.chatUsage(raw.usage);
     // Only typed provider signals count: never classify the model's answer prose.
@@ -1355,7 +1357,15 @@ export class ChatCompletionsCompatibleProvider implements ModelProvider {
     });
     // Reasoning with no answer and no tool call: the runtime asks again (thinking-only-reask.ts).
     const thinkingOnly = typeof content === "string" && content.trim().length === 0 && toolCalls.length === 0 && decline === undefined
-      && this.options.thinkingOnlyReask !== false && chatCompletionsHasReasoning(message);
+      && this.options.thinkingOnlyReask !== false && (chatCompletionsHasReasoning(message) || filtered.protocolResidue);
+    const reasoning = [
+      ...((reasoningText: string) => reasoningText.length > 0 ? [{ text: reasoningText }] : [])(isObject(message) ? extractChatCompletionsReasoningText(
+        ownField(message, "reasoning_content"),
+        ownField(message, "reasoning"),
+        ownField(message, "reasoning_details")
+      ) : ""),
+      ...(filtered.reasoning.length > 0 ? [{ text: filtered.reasoning }] : [])
+    ];
     return {
       content,
       toolCalls: this.replaysReasoning()
@@ -1365,19 +1375,15 @@ export class ChatCompletionsCompatibleProvider implements ModelProvider {
           ...(isObject(message) && typeof ownField(message, "reasoning_content") === "string" ? { reasoningContent: ownField(message, "reasoning_content") as string } : {})
         }), this.reasoningOrigin())
         : toolCalls,
-      ...((reasoningText: string) => typedContentFields(
-        reasoningText.length > 0 ? [{ text: reasoningText }] : [],
-        []
-      ))(isObject(message) ? extractChatCompletionsReasoningText(
-        ownField(message, "reasoning_content"),
-        ownField(message, "reasoning"),
-        ownField(message, "reasoning_details")
-      ) : ""),
+      ...typedContentFields(reasoning, []),
       ...(logprobs !== undefined ? { logprobs } : {}),
       ...(usage !== undefined ? { usage } : {}),
       ...(decline !== undefined ? { decline } : {}),
       ...(gatewayEvidence !== undefined ? { gatewayEvidence } : {}),
-      ...this.servedMetadata(raw.id, raw.model, raw.provider, thinkingOnly ? THINKING_ONLY_METADATA : undefined),
+      ...this.servedMetadata(raw.id, raw.model, raw.provider, {
+        ...(filtered.protocolResidue ? { protocolNotice: CHAT_COMPLETIONS_PROTOCOL_NOTICE } : {}),
+        ...(thinkingOnly ? THINKING_ONLY_METADATA : {})
+      }),
       raw
     };
     } catch (error) {
@@ -1475,6 +1481,9 @@ export class ChatCompletionsCompatibleProvider implements ModelProvider {
     if (!sawDone && !state.finished) {
       throw withOneKeyGatewayEvidence(new ModelStreamInterruptedError(this.id, "chat.completions", "a finish_reason or [DONE]"), gatewayEvidence);
     }
+    for (const event of state.finish()) {
+      yield event;
+    }
 
     // A call the stream never named cannot be run: fail the turn here, before any tool call or completion escapes.
     const nameless = state.namelessToolCallError(this.id);
@@ -1505,20 +1514,28 @@ export class ChatCompletionsCompatibleProvider implements ModelProvider {
 
     const usage = this.chatUsage(state.usage);
     const decline = state.decline();
+    const thinkingOnly = state.content.trim().length === 0 && toolCalls.length === 0 && decline === undefined
+      && this.options.thinkingOnlyReask !== false && (state.sawReasoning || state.protocolResidue);
+    const reasoning = [
+      ...((reasoningText: string) => reasoningText.length > 0 ? [{ text: reasoningText }] : [])(
+        extractChatCompletionsReasoningText(state.reasoning, state.reasoningText, state.sawReasoningDetails ? state.reasoningDetails : undefined)
+      ),
+      ...(state.protocolReasoning.length > 0 ? [{ text: state.protocolReasoning }] : [])
+    ];
     yield {
       kind: "model.stream.completed",
       response: {
         content: this.withImageOutput(state.content, state.images),
         ...(toolCalls.length ? { toolCalls } : {}),
-        ...((reasoningText: string) => typedContentFields(
-          reasoningText.length > 0 ? [{ text: reasoningText }] : [],
-          []
-        ))(extractChatCompletionsReasoningText(state.reasoning, state.reasoningText, state.sawReasoningDetails ? state.reasoningDetails : undefined)),
+        ...typedContentFields(reasoning, []),
         ...(state.logprobs !== undefined ? { logprobs: state.logprobs } : {}),
         ...(usage !== undefined ? { usage } : {}),
         ...(decline !== undefined ? { decline } : {}),
         ...(gatewayEvidence !== undefined ? { gatewayEvidence } : {}),
-        ...this.servedMetadata(state.completionId, state.servedModel, state.servedProvider, state.content.trim().length === 0 && toolCalls.length === 0 && decline === undefined && state.sawReasoning && this.options.thinkingOnlyReask !== false ? THINKING_ONLY_METADATA : undefined),
+        ...this.servedMetadata(state.completionId, state.servedModel, state.servedProvider, {
+          ...(state.protocolResidue ? { protocolNotice: CHAT_COMPLETIONS_PROTOCOL_NOTICE } : {}),
+          ...(thinkingOnly ? THINKING_ONLY_METADATA : {})
+        }),
         raw: state.rawSummary()
       },
       metadata: {
@@ -4617,6 +4634,8 @@ export class AnthropicMessagesProvider implements ModelProvider {
   private readonly toolSearch: "regex" | "bm25" | false | undefined;
   /** Whether documents and search results carry `citations: { enabled: true }` unless a part says otherwise. */
   private readonly citations: boolean;
+  /** Keeps a changed conversation from being refused for its old thinking blocks (`anthropic-thinking-binding.ts`). */
+  private readonly thinkingBinding: ThinkingBinding;
 
   /** Whether this route takes a server tool type in `tools` (see {@link OMEGA_MODEL_PROVIDER_SERVER_TOOL_ROUTE}): Anthropic's API, or `toolChoiceControls`. */
   get [OMEGA_MODEL_PROVIDER_SERVER_TOOL_ROUTE](): boolean {
@@ -4629,6 +4648,7 @@ export class AnthropicMessagesProvider implements ModelProvider {
     const explicitContext = ownField(options, "contextManagement") !== undefined;
     this.contextManagement = explicitContext ? readAnthropicContextManagement(options) : onAnthropicApi ? ANTHROPIC_DEFAULT_CONTEXT_MANAGEMENT : undefined;
     this.contextIsDefault = !explicitContext && this.contextManagement !== undefined;
+    this.thinkingBinding = new ThinkingBinding(onAnthropicApi && anthropicBindsThinking(options.model));
     const topK: unknown = ownField(options, "topK");
     if (topK !== undefined && (typeof topK !== "number" || !Number.isSafeInteger(topK) || topK < 0)) {
       throw new TypeError(`Model provider ${options.id} topK must be a whole number of at least 0.`);
@@ -5035,7 +5055,7 @@ export class AnthropicMessagesProvider implements ModelProvider {
     let defaultsRetried = false;
     while (true) {
       if (attempt > 0) request = refreshProviderRequestMask(request);
-      const { response, tokens, token, headers } = await this.sendOnce(request, stream, call, count);
+      const { response, tokens, token, headers, body } = await this.sendOnce(request, stream, call, count);
       if (response.ok) {
         return response;
       }
@@ -5044,10 +5064,15 @@ export class AnthropicMessagesProvider implements ModelProvider {
         await this.refreshAfterUnauthorized(token);
         continue;
       }
+      const thinkingRefused = response.status === 400 && this.thinkingBinding.learn(await response.clone().text().catch(() => ""), body);
+      if (thinkingRefused && !isOneKeyResendForbidden(response) && (count !== undefined || takeModelResend())) {
+        request = refreshProviderRequestMask(request);
+        continue;
+      }
       if (count !== undefined) throw withKeyErrorMessage(this, await anthropicCountTokensError(this.id, response), (text) => modelFailureDiagnosticMask(request, headers, token)(text));
       // A 400 that names a feature this provider turned on by default is retried once without it; the provider then stops
       // sending it. A feature the caller set is kept, and a second failure is the error as it came.
-      if (response.status === 400 && !defaultsRetried && !isOneKeyResendForbidden(response)) {
+      if (response.status === 400 && !thinkingRefused && !defaultsRetried && !isOneKeyResendForbidden(response)) {
         const undo = this.dropRefusedDefaults(await response.clone().text().catch(() => ""), this.activeServerTools(request).length > 0);
         if (undo !== undefined) {
           defaultsRetried = true;
@@ -5063,10 +5088,11 @@ export class AnthropicMessagesProvider implements ModelProvider {
   }
 
   /** One POST of `/v1/messages`, with the token resolved fresh. */
-  private async sendOnce(request: ModelRequest, stream: boolean, call: ModelCall, count?: AnthropicCountSink): Promise<{ readonly response: Response; readonly tokens: readonly string[]; readonly token: string; readonly headers: Readonly<Record<string, string>> }> {
+  private async sendOnce(request: ModelRequest, stream: boolean, call: ModelCall, count?: AnthropicCountSink): Promise<{ readonly response: Response; readonly tokens: readonly string[]; readonly token: string; readonly headers: Readonly<Record<string, string>>; readonly body: JsonObject }> {
     const { body: withTokens, tokens } = await this.withMcpTokens(count === undefined ? this.body(request, stream, false, true) : this.countBody(request, count));
     const body = JSON.stringify(withTokens);
-    const { headers: baseHeaders, token } = await this.buildHeaders(stream);
+    const { headers: builtHeaders, token } = await this.buildHeaders(stream);
+    const baseHeaders = this.thinkingBinding.headers(builtHeaders, withTokens);
     const rawCacheKey = promptCacheKeyField(request).prompt_cache_key;
     const cacheKey = typeof rawCacheKey === "string" && rawCacheKey.trim().length > 0 ? rawCacheKey.trim() : undefined;
     const resolvedBaseHeaders = mergeProviderDefaultHeaders(baseHeaders, undefined, cacheKey);
@@ -5079,7 +5105,7 @@ export class AnthropicMessagesProvider implements ModelProvider {
       body,
       ...signalInit(call.signal)
     });
-    return { response, tokens, token, headers };
+    return { response, tokens, token, headers, body: withTokens };
   }
 
   /** The body with each MCP server's token resolved for this request; the token is in the outgoing body only. */
@@ -5158,7 +5184,7 @@ export class AnthropicMessagesProvider implements ModelProvider {
     const dropped = hint.hardBudget && this.serverTools.length === 0
       ? server.filter((entry) => this.defaultServerTools.some((tool) => tool.name === ownField(entry, "name"))) : [];
     const serverTools = server.filter((entry) => !dropped.includes(entry)).map((entry) => String(ownField(entry, "name")));
-    const headers = this.extraHeaders();
+    const headers = this.thinkingBinding.headers(this.extraHeaders(), body);
     const betaName = Object.keys(headers).find((key) => key.toLowerCase() === "anthropic-beta");
     const betas = betaName === undefined ? [] : String(headers[betaName]).split(",").map((value) => value.trim()).filter((value) => value !== "");
     const managed = ownField(body, "context_management");
@@ -5344,10 +5370,11 @@ export class AnthropicMessagesProvider implements ModelProvider {
       citations: this.citations,
       clientTools: toolNames.client
     };
-    const { system, messages } = splitAnthropicSystemWithTurnHints(
+    const { system, messages: allMessages } = splitAnthropicSystemWithTurnHints(
       request.messages, toolNames.forward, nativeAudio, nativeVideo,
       this.keepsTurnHints && !agentCachingOff, anthropicMidConversationSystem(this.options.model), replay
     );
+    const messages = this.thinkingBinding.withoutRefused(allMessages);
     const systemBlocks: JsonValue[] = [];
     // The agent's own system prompt is the only system text, in every auth mode (F-L04-03,
     // decision D1). No Claude Code system block is ever added: the `oauth` mode used to lead
@@ -5531,7 +5558,7 @@ export class AnthropicMessagesProvider implements ModelProvider {
     return {
       model: this.options.model,
       max_tokens: maxTokens,
-      ...(adaptiveThinking ? { thinking: { type: "adaptive" } } : {}),
+      ...(adaptiveThinking ? { thinking: { type: "adaptive", ...(batch ? {} : this.thinkingBinding.setting()) } } : {}),
       ...(budgetThinking ? { thinking: { type: "enabled", budget_tokens: thinkingBudget } } : {}),
       // Adaptive thinking's effort goes in `output_config`, which also carries the native structured
       // output format; anthropicOutputConfigField builds the one object for both.
@@ -9041,6 +9068,10 @@ function openRouterImageParts(images: unknown, providerId: string): ContentPart[
 class ChatCompletionStreamState {
   logprobs: NonNullable<ModelResponse["logprobs"]>[number][] | undefined;
   content = "";
+  private readonly outputFilter = new ChatCompletionsOutputFilter();
+  /** Inline `<think>` text moved out of the answer by the protocol filter. */
+  protocolReasoning = "";
+  protocolResidue = false;
 
   /** The request's answer byte limit, when set: text past it is not kept in `content` (memory only; events stay whole). */
   private readonly byteCounter: OutputByteCounter | undefined;
@@ -9127,11 +9158,21 @@ class ChatCompletionStreamState {
       const refusal = typeof delta?.refusal === "string" ? delta.refusal : undefined;
       if (refusal !== undefined) this.refused = true;
       const content = (typeof delta?.content === "string" ? delta.content : "") + (refusal ?? "");
-      if (content) {
-        this.appendContent(content);
+      const filtered = this.outputFilter.accept(content);
+      if (filtered.protocolResidue) this.protocolResidue = true;
+      if (filtered.reasoning.length > 0) {
+        this.protocolReasoning += filtered.reasoning;
+        events.push({
+          kind: "model.stream.reasoning",
+          content: filtered.reasoning,
+          metadata: { source: "chat.completions.inline-think" }
+        });
+      }
+      if (filtered.content.length > 0) {
+        this.appendContent(filtered.content);
         events.push({
           kind: "model.stream.delta",
-          content,
+          content: filtered.content,
           metadata: {
             source: "chat.completions.delta",
             ...(typeof rawChoice.index === "number" ? { choiceIndex: rawChoice.index } : {})
@@ -9148,6 +9189,21 @@ class ChatCompletionStreamState {
           }
         }
       }
+    }
+    return events;
+  }
+
+  finish(): ModelStreamEvent[] {
+    const filtered = this.outputFilter.finish();
+    if (filtered.protocolResidue) this.protocolResidue = true;
+    const events: ModelStreamEvent[] = [];
+    if (filtered.reasoning.length > 0) {
+      this.protocolReasoning += filtered.reasoning;
+      events.push({ kind: "model.stream.reasoning", content: filtered.reasoning, metadata: { source: "chat.completions.inline-think" } });
+    }
+    if (filtered.content.length > 0) {
+      this.appendContent(filtered.content);
+      events.push({ kind: "model.stream.delta", content: filtered.content, metadata: { source: "chat.completions.delta" } });
     }
     return events;
   }
@@ -10626,6 +10682,8 @@ function declareOpenRouterAnthropicCacheDefault(provider: ChatCompletionsCompati
 }
 import { withAddressMaskedInCopy } from "./model-address-mask.js";
 import { capDefaultModelOutputAllowance, isOwnOutputAllowance } from "./default-output-allowance.js";
+import { ThinkingBinding, anthropicBindsThinking } from "./anthropic-thinking-binding.js";
+import { takeModelResend } from "./model-resend-allowance.js";
 
 /** Local model servers refuse a tool whose schema has no `properties` object ("properties must be an object"), which a tool without arguments may leave out. */
 function withToolProperties(schema: JsonObject): JsonObject {

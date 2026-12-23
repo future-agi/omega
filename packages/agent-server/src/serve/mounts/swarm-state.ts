@@ -211,16 +211,19 @@ export class SwarmResultStore {
     return row === undefined ? undefined : settledOf(row);
   }
 
-  /** Settled members after `sequence`, oldest first: at most `limit` of them, or all. */
-  after(swarmId: string, sequence: number, limit = -1): readonly SwarmSettledItem[] {
-    return this.db
-      .all(
-        "SELECT * FROM omega_swarm_results WHERE swarm_id = ? AND seq > ? ORDER BY seq LIMIT ?",
+  /** Settled members after `sequence`, oldest first. Each is read when the caller gets to it: one may hold 32 MiB. */
+  *after(swarmId: string, sequence: number): Generator<SwarmSettledItem, void> {
+    for (let last = sequence; ; ) {
+      const row = this.db.get(
+        "SELECT * FROM omega_swarm_results WHERE swarm_id = ? AND seq > ? ORDER BY seq LIMIT 1",
         swarmId,
-        sequence,
-        limit,
-      )
-      .map(settledOf);
+        last,
+      );
+      if (row === undefined) return;
+      const settled = settledOf(row);
+      last = settled.sequence;
+      yield settled;
+    }
   }
 
   /** The settled members a control names: a squad, or a member by key, item id, `node/subtask` or subtask id. */

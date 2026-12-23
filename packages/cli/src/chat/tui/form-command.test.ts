@@ -12,9 +12,21 @@ import {
   cutAfterFormCommand,
   formOpening,
   keysIn,
+  maskSecretsWith,
+  seesAllKeys,
 } from "./form-command.js";
 
 const CHAT = fileURLToPath(new URL("..", import.meta.url));
+
+describe("keys on the first screen", () => {
+  it("are words that begin as a key does, until the App brings the rules of the core", () => {
+    const text = `use ${"sk-" + "live-abcdefghijklmnopqrst"} or AKIA${"ABCDEFGHIJKLMNOP"} now`;
+    const found = () => keysIn(text).map(({ start, end }) => text.slice(start, end));
+    expect([seesAllKeys(), found()]).toEqual([false, ["sk-live-abcdefghijklmnopqrst"]]);
+    maskSecretsWith(redactSecretsInText);
+    expect([seesAllKeys(), found().length]).toEqual([true, 2]);
+  });
+});
 
 describe("commands that can open a form", () => {
   it.each([
@@ -216,7 +228,10 @@ describe("createEarlyText", () => {
       text.holds("/model"),
     ]).toEqual([true, true, false, false]);
     vi.advanceTimersByTime(1_000);
-    expect([text.holds("a message"), kept.mock.calls.length]).toEqual([false, 1]);
+    expect([text.holds("a message"), kept.mock.calls.map((call) => call[1])]).toEqual([
+      false,
+      [true, false],
+    ]);
   });
 
   it.each([

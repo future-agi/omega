@@ -121,10 +121,10 @@ $ node test.mjs
 > hello
   Echo: hello
 $ ls -A .omega
-  .gitignore chat-memory.json chat-memory.json.key chat-memory.json.tombstones.json chat-sessions.v2
+  .gitignore chat-memory.json chat-memory.json.key chat-memory.json.tombstones.json chat-sessions.v2 workspace-id
 ```
 
-The chat keeps its state in the project, under `.omega/`: governed memory in `chat-memory.json`, sealed at rest with the key in `chat-memory.json.key` (or `OMEGA_MEMORY_FILE_KEY`; read it with `omega memory list --store .omega/chat-memory.json`; a sealed store keeps no read log), records parked for recovery in `chat-memory.json.tombstones.json`, one file per session in `chat-sessions.v2`, and a `.gitignore` that keeps that state out of git.
+The chat keeps its state in the project, under `.omega/`: governed memory in `chat-memory.json`, sealed at rest with the key in `chat-memory.json.key` (or `OMEGA_MEMORY_FILE_KEY`; read it with `omega memory list --store .omega/chat-memory.json`; a sealed store keeps no read log), records parked for recovery in `chat-memory.json.tombstones.json`, one file per session in `chat-sessions.v2`, the project's name in `workspace-id` (kept after a rename), and a `.gitignore` that keeps that state out of git.
 
 <details><summary>Source</summary>
 
@@ -529,7 +529,7 @@ To work through the steps by hand, start the chat with a backend from step 2 and
 > - The sub-agent roster is `researcher`, `coder` and the valid AgentSpec JSON files under `.omega/agents` (none in a directory you ran reduced). In the full-screen terminal, `/background <spec id> <task>` still starts a `researcher` lane with the whole text as its task; use line mode (`--no-tui`) to run a lane as a workspace agent.
 > - The chat's task tree does not re-plan, merge on its own or claim verification, and background lanes skip the chat's answer checker unless `OMEGA_BACKGROUND_LANE_VERIFY=1` is set.
 > - On macOS Seatbelt confines shell writes and secret-path reads; on Linux 5.13+ Landlock confines shell writes only, and hosts without Landlock fall back to command-line checks.
-> - Past a chat budget (`--cost-budget-usd`, `--token-budget`), a society route or task-tree team starts no further member, and the budget does not stop the lead's turn; a `delegate_to_society` call, `plan_task_tree` and `wide_research` are counted but not stopped.
+> - Past a chat budget (`--cost-budget-usd`, `--token-budget`), a society route, task-tree team or `delegate_to_society` call starts no further member, and the budget does not stop the lead's turn; `plan_task_tree` and `wide_research` are counted but not stopped.
 > - The CLI package is `@future-agi/omega`; these examples use a built checkout.
 
 <details><summary>Source</summary>

@@ -1,4 +1,4 @@
-import { AsyncLocalStorage } from "node:async_hooks";
+import { AsyncScope } from "../async-scope.js";
 import {
   RuntimeToolForge,
   agentAnswerRefusesTask,
@@ -85,6 +85,10 @@ export interface ChatOmegaRuntimeOptions extends ChatForgeHostOptions {
   readonly getProvider?: () => ModelProvider;
   readonly model: string;
   readonly tools: readonly ToolDefinition[];
+  readonly toolTimeoutMs?: number;
+  readonly toolTimeoutMsByTool?: Readonly<Record<string, number>>;
+  readonly toolMaxTimeoutMs?: number;
+  readonly toolMaxTimeoutMsByTool?: Readonly<Record<string, number>>;
   /**
    * Tools the operator enabled explicitly (MCP servers, forged tools, simulator fixtures). The default
    * core tool surface always sends them; every other non-core tool in `tools` is deferred.
@@ -765,8 +769,8 @@ export function createChatModelSkepticVerifier(options: {
  */
 function bindChatRuntimeRunSignal(
   app: ReturnType<typeof createOmega>,
-  activeRunSignal: AsyncLocalStorage<AbortSignal | undefined>,
-  activeRunIdentity: AsyncLocalStorage<ChatTurnCompletionEvidenceRun | undefined>,
+  activeRunSignal: AsyncScope<AbortSignal | undefined>,
+  activeRunIdentity: AsyncScope<ChatTurnCompletionEvidenceRun | undefined>,
 ): void {
   const runtime = app.runtime;
   const run = runtime.run.bind(runtime);
@@ -967,8 +971,8 @@ export function createChatOmegaRuntime(options: ChatOmegaRuntimeOptions): ChatOm
     throw new Error("Terminal-Bench release mode prohibits --max-turns; its run must remain unbounded.");
   }
   const chatMaxTurns = resolveChatMaxTurns(options.cfgArgs, CHAT_ALPHA_PARITY_PROFILE.maxTurns);
-  const activeRunSignal = new AsyncLocalStorage<AbortSignal | undefined>();
-  const activeRunIdentity = new AsyncLocalStorage<ChatTurnCompletionEvidenceRun | undefined>();
+  const activeRunSignal = new AsyncScope<AbortSignal | undefined>();
+  const activeRunIdentity = new AsyncScope<ChatTurnCompletionEvidenceRun | undefined>();
   // THE benchmark predicate (completion-audit-posture.ts), shared with the completion audit. A
   // benchmark assembly's verifier contract is exact, so a turn review never reaches its skeptic.
   const benchmarkAssembly = chatBenchmarkAssembly(options);
@@ -1326,6 +1330,10 @@ export function createChatOmegaRuntime(options: ChatOmegaRuntimeOptions): ChatOm
     ) : (forgeWiring?.approvalRequired(approvalOptions.approvalRequired) ?? approvalOptions.approvalRequired), options.trustAllowsAutoApprovals, toolForgeEngine),
     trace: options.trace,
     maxTurns: chatMaxTurns,
+    ...(options.toolTimeoutMs !== undefined ? { toolTimeoutMs: options.toolTimeoutMs } : {}),
+    ...(options.toolTimeoutMsByTool !== undefined ? { toolTimeoutMsByTool: options.toolTimeoutMsByTool } : {}),
+    ...(options.toolMaxTimeoutMs !== undefined ? { toolMaxTimeoutMs: options.toolMaxTimeoutMs } : {}),
+    ...(options.toolMaxTimeoutMsByTool !== undefined ? { toolMaxTimeoutMsByTool: options.toolMaxTimeoutMsByTool } : {}),
     ...(options.unboundedTurns === true ? { unboundedTurns: true } : {}),
     ...(CHAT_ALPHA_PARITY_COST_OPTIONS.compactTurnHints ? { compactTurnHints: true } : {}),
     toolConcurrency: CHAT_ALPHA_PARITY_PROFILE.toolConcurrency,
