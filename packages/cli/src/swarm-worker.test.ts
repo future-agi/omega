@@ -21,7 +21,12 @@ import {
 import { createMockEmergenceProvider, functionModel } from "@omega/core/testing";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createSwarmHubClient } from "./omega-server-client.js";
-import { runSwarmHarnessMember, runSwarmWorker, swarmMemberInput } from "./swarm-worker.js";
+import {
+  runSwarmHarnessMember,
+  runSwarmWorker,
+  swarmMemberInput,
+  swarmTranscript,
+} from "./swarm-worker.js";
 
 const TOKEN = "swarm-token-for-tests";
 const bin = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "dist", "index.js");
@@ -316,6 +321,46 @@ describe("omega worker --swarm against a local hub", () => {
         const { transcript } = await kept({ transcript: `${"w".repeat(limit - 20)}${known}` });
         expect(transcript?.slice(limit - 25)).toBe("wwwww[redacted]");
       });
+    });
+
+    // Made up, and not known to the worker: only its shape says that it is a key.
+    const shaped = `sk-ant-api03-${"Zq7Lm2Xv9Kp4Rt8W".repeat(4)}`;
+
+    it("masks a key by its shape in the error, the progress line and the transcript", async () => {
+      expect((await kept({ line: `use ${shaped} now` })).lastLine).not.toContain("Zq7L");
+      const failed = await kept({ error: `401 for ${shaped}\n  at login` });
+      for (const text of [failed.error, failed.runError, failed.lastLine]) {
+        expect(text).toMatch(/^401 for \S*\[redacted\]\S* at login$/u);
+      }
+      const line = swarmTranscript([
+        {
+          text: `"quoted" ${shaped}\nend`,
+          tokens: { inputTokens: 12 },
+          known: `x ${known}`,
+        },
+      ]);
+      expect(JSON.parse(line)).toMatchObject({
+        tokens: { inputTokens: 12 },
+        known: "x [redacted]",
+      });
+      expect(line).toContain('\\"quoted\\" ');
+      expect(line).not.toContain("Zq7L");
+    });
+
+    it("leaves out entries far above the size limit of a transcript", () => {
+      const entry = { text: "w".repeat(2 * 1024 * 1024) };
+      const lines = swarmTranscript(Array.from({ length: 40 }, () => entry)).split("\n");
+      expect(lines.length).toBe(8);
+      expect(lines.every((line) => line === JSON.stringify(entry))).toBe(true);
+    });
+
+    it("reads only the start of a long answer, and shows no part of a key there", async () => {
+      const answer = "u ".repeat(4 * 1024 * 1024);
+      const { lastLine } = await kept({ line: `first ${known} ${answer}` });
+      expect(lastLine).toBe(`first [redacted] ${answer}`.slice(0, 200));
+      // Almost only spaces: the line ends where the start does, and a key across that place is not shown.
+      const cut = await kept({ line: `a${" ".repeat(1_600 + 4_096 - 10)}${known}${answer}` });
+      expect(cut.lastLine).toBe("a");
     });
 
     it("masks one that the folding completes at the length limit", async () => {

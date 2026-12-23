@@ -5,6 +5,7 @@
 import {
   knownSecretValuesNow,
   maskKnownCredentialValues,
+  redactSecretsInText,
   secretValueSpellings,
   societySteerMessage,
   type AgentSpec,
@@ -24,6 +25,7 @@ import {
   type SwarmSteerNote,
   type SwarmWorkLease,
 } from "./omega-server-client.js";
+import { regExpTest } from "./own-fields.js";
 
 /** A remote worker sends at most one progress update per member per second. */
 export const SWARM_PROGRESS_INTERVAL_MS = 1_000;
@@ -111,6 +113,8 @@ const unauthorized = (error: unknown): boolean =>
 const leaseGone = (error: unknown): boolean =>
   error instanceof SwarmLeaseLost ||
   (error instanceof OmegaServerHttpError && (error.status === 404 || error.status === 409));
+/** More than a private key is long: that much at the end of a text that was cut is dropped, as a part of a key is not recognised. */
+const CUT_EDGE_CHARS = 4_096;
 /** `text` without the credential values this process knows; withheld whole when they cannot be masked. */
 function withoutKnownValues(text: string): string {
   try {
@@ -119,14 +123,16 @@ function withoutKnownValues(text: string): string {
     return "Text withheld.";
   }
 }
+/** `text` without the known values, then without what has the shape of a credential. */
+const withoutKeys = (text: string): string => redactSecretsInText(withoutKnownValues(text));
 /**
- * The first `chars` characters of `text`, on one line. Known values go first: the post masks them too, but it no longer
+ * The first `chars` characters of `text`, on one line. Keys go first: the post masks known values too, but it no longer
  * recognises one that was cut or whose line breaks were folded. Folding can also complete one, so they are looked for
- * again before the cut.
+ * again before the cut. Of a long text only the start is read, as it can be a member's whole answer.
  */
 const shortLine = (text: string, chars: number): string =>
-  withoutKnownValues(
-    withoutKnownValues(text)
+  withoutKeys(
+    withoutKeys(maskedHead(text, 8 * chars).text)
       .replace(/[\s\u0000-\u001f\u007f]+/gu, " ")
       .trim(),
   ).slice(0, chars);
@@ -467,9 +473,7 @@ export async function runSwarmHarnessMember(
   report({ lastLine: text });
   return {
     output: text,
-    transcript: [...trace.events, { kind: "run.output", output }]
-      .map((line) => JSON.stringify(line))
-      .join("\n"),
+    transcript: swarmTranscript([...trace.events, { kind: "run.output", output }]),
     ...(trace.usage !== undefined ? { usage: trace.usage } : {}),
   };
 }
@@ -485,23 +489,53 @@ function abortable<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
 }
 
 /**
- * The head of a long transcript, known values masked before the cut; the post masks one that fits. Only the head and an
- * edge after it are read. A value the edge's end cuts is not recognised, but it starts in the last characters read, no
- * further back than the longest value is long. That much is never kept: twice as much, as a mask can lengthen a text.
+ * About the first `chars` characters of `text`, known values masked; `whole` when nothing was left out. Only the head
+ * and an edge after it are read. A value the edge's end cuts is not recognised, but it starts in the last characters
+ * read, no further back than the longest value is long. That much is never kept: twice as much, as a mask can lengthen
+ * a text.
  */
+function maskedHead(
+  text: string,
+  chars: number,
+): { readonly text: string; readonly whole: boolean } {
+  let edge = CUT_EDGE_CHARS;
+  try {
+    edge = Math.max(edge, 2 * (secretValueSpellings(knownSecretValuesNow())[0]?.length ?? 0)); // longest first
+  } catch {
+    return { text: "Text withheld.", whole: true };
+  }
+  const whole = text.length <= chars + edge;
+  const masked = withoutKnownValues(whole ? text : text.slice(0, chars + edge));
+  return { text: whole ? masked : masked.slice(0, Math.max(0, masked.length - edge)), whole };
+}
+
+/** The head of a long transcript, known values masked before the cut; the post masks one that fits. */
 function clipTranscript(transcript: string): string {
   if (transcript.length <= TRANSCRIPT_CHARS) return transcript;
-  let edge: number;
-  try {
-    edge = 2 * (secretValueSpellings(knownSecretValuesNow())[0]?.length ?? 0); // longest first
-  } catch {
-    return "Text withheld.";
+  const { text, whole } = maskedHead(transcript, TRANSCRIPT_CHARS);
+  if (whole && text.length <= TRANSCRIPT_CHARS) return text;
+  return `${text.slice(0, TRANSCRIPT_CHARS)}\n[transcript cut at ${TRANSCRIPT_CHARS} characters]`;
+}
+
+/** A text too short for a key, or a time. */
+const NO_KEY = /^(?:.{0,7}|[\d:.TZ-]+)$/su;
+
+/**
+ * A member's transcript, a line per entry, without keys in its texts. What is far above the size limit is left out here:
+ * it is cut anyway, and masking it would hold up the heartbeats.
+ */
+export function swarmTranscript(entries: Iterable<unknown>): string {
+  const lines: string[] = [];
+  let chars = 0;
+  for (const entry of entries) {
+    if (chars > 2 * TRANSCRIPT_CHARS) break;
+    const line = JSON.stringify(entry, (_name, item: unknown) =>
+      typeof item === "string" && !regExpTest(NO_KEY, item) ? withoutKeys(item) : item,
+    );
+    lines.push(line);
+    chars += line.length + 1;
   }
-  const readWhole = transcript.length <= TRANSCRIPT_CHARS + edge;
-  const masked = withoutKnownValues(transcript.slice(0, TRANSCRIPT_CHARS + edge));
-  if (readWhole && masked.length <= TRANSCRIPT_CHARS) return masked;
-  const end = readWhole ? TRANSCRIPT_CHARS : Math.min(TRANSCRIPT_CHARS, masked.length - edge);
-  return `${masked.slice(0, Math.max(0, end))}\n[transcript cut at ${TRANSCRIPT_CHARS} characters]`;
+  return lines.join("\n");
 }
 
 /**
