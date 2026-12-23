@@ -23,21 +23,27 @@ describe("the detectors a masked text needs", () => {
     for (const text of texts) {
       const all = scanSecretsAndPii(text);
       for (const id of new Set(SECRET_AND_PII_DETECTORS.map((detector) => detector.id))) {
-        const alone = SECRET_AND_PII_DETECTORS.filter((detector) => detector.id === id).flatMap((detector) => [...detector.scan(text)]);
+        const alone = SECRET_AND_PII_DETECTORS.filter((detector) => detector.id === id).flatMap(
+          (detector) => [...detector.scan(text)],
+        );
         expect(alone, `${id} in ${text}`).toEqual(all.filter((finding) => finding.detector === id));
       }
     }
   });
 
   it("masks the assigned value and does not run the detectors whose findings it drops", () => {
-    const others = SECRET_AND_PII_DETECTORS.filter((detector) => detector.id !== ASSIGNED).map((detector) => vi.spyOn(detector, "scan"));
+    const others = SECRET_AND_PII_DETECTORS.filter((detector) => detector.id !== ASSIGNED).map(
+      (detector) => vi.spyOn(detector, "scan"),
+    );
     for (const text of texts.slice(0, 4)) {
       const out = redactSecretsInText(text);
       expect(out).not.toContain(generated);
       expect(out).toContain(`[REDACTED:${ASSIGNED}]`);
     }
     expect(redactSecretsInText(texts[4]!)).toBe(texts[4]);
-    expect(redactSecretsInText(`omega login --password ${generated}`)).toBe(`omega login --password [REDACTED:${ASSIGNED}]`);
+    expect(redactSecretsInText(`omega login --password ${generated}`)).toBe(
+      `omega login --password [REDACTED:${ASSIGNED}]`,
+    );
     for (const scan of others) expect(scan).not.toHaveBeenCalled();
   });
 
