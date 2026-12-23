@@ -50,7 +50,7 @@ it.each([true, false])("captures own answer getters once for the decision (%s) a
   });
   expect(result).toStrictEqual({
     decision: { approved, reason: "reason-1", reviewerId: "reviewer-1", arguments: { edited: true } },
-    approval: approved ? { approval: { reason: "reason-1", reviewerId: "reviewer-1" }, argumentsEdited: true } : undefined,
+    approval: approved ? { reason: "reason-1", reviewerId: "reviewer-1" } : undefined,
     consumed: undefined
   });
   expect([reasons, reviewers]).toEqual([1, 1]);
@@ -59,7 +59,7 @@ it.each([true, false])("captures own answer getters once for the decision (%s) a
 it("keeps own empty and undefined metadata semantics without falling back to a prototype", async () => {
   expect(await answerInAttempt({ approved: true, reason: "", reviewerId: "local" })).toStrictEqual({
     decision: { approved: true, reason: "", reviewerId: "local" },
-    approval: { approval: { reason: "", reviewerId: "local" } }, consumed: undefined
+    approval: { reason: "", reviewerId: "local" }, consumed: undefined
   });
   expect(await answerInAttempt({ approved: true, reason: "checked", reviewerId: "" })).toStrictEqual({
     decision: { approved: true, reason: "checked", reviewerId: "" }, approval: undefined, consumed: undefined
@@ -88,7 +88,7 @@ it("does not add prototype provenance to a no-reason human approval or a deseria
     }
   }
   expect(results).toStrictEqual([
-    { decision: { approved: true, reviewerId: "local" }, approval: { approval: { reviewerId: "local", reason: null } }, consumed: undefined },
+    { decision: { approved: true, reviewerId: "local" }, approval: { reviewerId: "local", reason: null }, consumed: undefined },
     { decision: { approved: false, reason: "Nobody can approve tool calls in this run." }, approval: undefined, consumed: undefined }
   ]);
   expect(Object.hasOwn(results[0]!.decision, "reason")).toBe(false);

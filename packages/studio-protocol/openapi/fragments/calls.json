@@ -401,9 +401,6 @@
         "approval": {
           "$ref": "#/components/schemas/StudioToolCallApproval"
         },
-        "argumentsEdited": {
-          "const": true
-        },
         "ask": {
           "$ref": "#/components/schemas/StudioAskOutcome"
         },

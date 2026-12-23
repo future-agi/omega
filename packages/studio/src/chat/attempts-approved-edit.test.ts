@@ -14,7 +14,12 @@ import { describe, expect, it, onTestFinished, vi } from "vitest";
 import type { StudioProject } from "../project/types.js";
 import { startStudioServer } from "../server.js";
 import { StudioDevStore } from "../store/dev-store.js";
-import { studioRuntimeHooks } from "../tool-approvals/attempt-scope.js";
+import {
+  runInStudioAttempt,
+  studioApproveTool,
+  studioRuntimeHooks,
+  takeToolCallEdit,
+} from "../tool-approvals/attempt-scope.js";
 import { loadChatAgentEntry } from "./agent-kind.js";
 import { replyOf } from "./attempts.js";
 
@@ -31,10 +36,13 @@ const planned = (args: JsonObject): JsonObject => ({
   turn: 0,
   metadata: { chat: { toolCall: { id: "call-1", name: "write_note", arguments: args } } },
 });
-const event = (kind: string, fields: JsonObject): JsonObject => ({
+const event = (kind: string, fields: JsonObject, edited = false): JsonObject => ({
   kind,
   nodeId: "planner",
-  metadata: { toolCall: { callId: "call-1", toolName: "write_note", ...fields } },
+  metadata: {
+    toolCall: { callId: "call-1", toolName: "write_note", ...fields },
+    ...(edited ? { argumentsEdited: true } : {}),
+  },
 });
 const view = {
   status: "succeeded",
@@ -50,10 +58,10 @@ const view = {
     },
   ],
 } as unknown as StudioRunView;
-const shown = (plan: JsonObject, started: JsonObject) =>
+const shown = (plan: JsonObject, started: JsonObject, edited = false) =>
   replyOf(view, [
     planned(plan),
-    event("studio.tool.started", started),
+    event("studio.tool.started", started, edited),
     event("studio.tool.finished", { ok: true, result: { saved: true } }),
   ]).toolCalls.map((call) => call.arguments);
 
@@ -173,23 +181,47 @@ async function approvedChat(options: {
 
 describe("a chat reply's tool call that a person approved", () => {
   it("shows the arguments it ran with when the person changed them", () => {
-    expect(shown(proposed, { arguments: changed, approval, argumentsEdited: true })).toEqual([
-      changed,
-    ]);
+    expect(shown(proposed, { arguments: changed, approval }, true)).toEqual([changed]);
   });
 
   it("shows the start of changed arguments too long to keep", () => {
     const cut = { studioTruncated: true, preview: '{"path":"notes/final.md"', characters: 16_001 };
-    expect(shown(proposed, { arguments: cut, approval, argumentsEdited: true })).toEqual([cut]);
+    expect(shown(proposed, { arguments: cut, approval }, true)).toEqual([cut]);
   });
 
   it("keeps the model's own arguments when they were not changed, or the record holds no arguments", () => {
     expect(shown(proposed, { arguments: changed })).toEqual([proposed]);
-    expect(shown(proposed, { approval, argumentsEdited: true })).toEqual([proposed]);
+    expect(shown(proposed, { approval }, true)).toEqual([proposed]);
   });
 
   it("reads a run recorded before the start event said that a person changed the call as it always did", () => {
     expect(shown(proposed, { arguments: changed, approval })).toEqual([proposed]);
+  });
+});
+
+describe("the mark that a person changed a call", () => {
+  it("does not stay for a later call with the same id that was approved as it is", async () => {
+    // The first call was changed and then never started, for example because a guardrail refused it.
+    const answers = [{ arguments: changed }, {}].map((edit) => ({
+      approved: true,
+      reviewerId: "local",
+      ...edit,
+    }));
+    const ask = () =>
+      studioApproveTool(
+        { id: "ask", toolName: "write_note", callId: "call-1", arguments: proposed, reason: "why" },
+        undefined as never,
+      );
+    const marks = await runInStudioAttempt(
+      { askTool: async () => answers.shift()! },
+      () => undefined,
+      async () => {
+        await ask();
+        await ask();
+        return takeToolCallEdit("call-1");
+      },
+    );
+    expect(marks).toBe(false);
   });
 });
 

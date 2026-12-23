@@ -10,7 +10,7 @@
 
 import { AsyncLocalStorage } from "node:async_hooks";
 import { createId, type JsonObject, type ToolApprovalDecision, type ToolApprovalHandler } from "@omega/core";
-import { studioToolTag, type StudioToolCall, type StudioToolTag } from "@omega/studio-protocol";
+import { studioToolTag, type StudioToolCallApproval, type StudioToolTag } from "@omega/studio-protocol";
 
 /** One tool call that waits for a person, as it crosses to whoever answers it. Only JSON. */
 export interface StudioToolAsk {
@@ -58,15 +58,14 @@ export interface StudioRuntimeHooks {
   readonly approveTool: ToolApprovalHandler;
 }
 
-/** What a call's own record keeps of its approval. */
-type ToolCallApprovalFields = Pick<StudioToolCall, "approval" | "argumentsEdited">;
-
 interface AttemptScope {
   readonly calls: StudioAttemptCalls;
   /** Tool call ids to the step that planned them (an agent step's model). */
   readonly nodeOfCall: Map<string, string>;
-  /** Tool call ids to who approved them and whether with changed arguments, until the call's record takes it. */
-  readonly approvals: Map<string, ToolCallApprovalFields>;
+  /** Tool call ids to who approved them, until the call's record takes it. */
+  readonly approvals: Map<string, StudioToolCallApproval>;
+  /** Ids of the approved tool calls whose arguments the person changed, until the call's record takes it. */
+  readonly edited: Set<string>;
   readonly toolSchema: (name: string) => JsonObject | undefined;
 }
 
@@ -74,7 +73,7 @@ const scopes = new AsyncLocalStorage<AttemptScope>();
 
 /** Runs one attempt with its channel; `toolSchema` names a tool's argument schema for the typed form. */
 export function runInStudioAttempt<T>(calls: StudioAttemptCalls, toolSchema: (name: string) => JsonObject | undefined, run: () => T): T {
-  return scopes.run({ calls, nodeOfCall: new Map(), approvals: new Map(), toolSchema }, run);
+  return scopes.run({ calls, nodeOfCall: new Map(), approvals: new Map(), edited: new Set(), toolSchema }, run);
 }
 
 /** Records which step planned a tool call (called from the attempt's agent step hooks). */
@@ -82,12 +81,17 @@ export function noteToolCallStep(callId: string, nodeId: string): void {
   scopes.getStore()?.nodeOfCall.set(callId, nodeId);
 }
 
-/** This call's approval in the attempt, once (the call's record keeps it); undefined when it did not ask. */
-export function takeToolCallApproval(callId: string): ToolCallApprovalFields | undefined {
+/** Who approved this call of the attempt and why, once (the call's record keeps it); undefined when it did not ask. */
+export function takeToolCallApproval(callId: string): StudioToolCallApproval | undefined {
   const approvals = scopes.getStore()?.approvals;
   const approval = approvals?.get(callId);
   approvals?.delete(callId);
   return approval;
+}
+
+/** Whether the person who approved this call of the attempt changed its arguments, once (the call's record keeps it). */
+export function takeToolCallEdit(callId: string): boolean {
+  return scopes.getStore()?.edited.delete(callId) === true;
 }
 
 /**
@@ -117,7 +121,9 @@ export const studioApproveTool: ToolApprovalHandler = async (request) => {
   // Only there when the person changed the arguments they were asked about (registry.ts `editedArguments`).
   const edits = Object.hasOwn(answer, "arguments") ? answer.arguments : undefined;
   if (answer.approved && reviewerId !== undefined && reviewerId !== "") {
-    scope.approvals.set(request.callId, { approval: { reviewerId, reason: reason ?? null }, ...(edits === undefined ? {} : { argumentsEdited: true }) });
+    scope.approvals.set(request.callId, { reviewerId, reason: reason ?? null });
+    if (edits === undefined) scope.edited.delete(request.callId); // an earlier call with this id
+    else scope.edited.add(request.callId);
   }
   const decision: ToolApprovalDecision = {
     approved: answer.approved,

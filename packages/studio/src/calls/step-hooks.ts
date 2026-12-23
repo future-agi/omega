@@ -28,7 +28,7 @@ import {
   type StudioAskCollectedBy, type StudioToolCallEventKind
 } from "@omega/studio-protocol";
 import type { StudioProviderLookup } from "../prices/local-model.js";
-import { noteToolCallStep, takeToolCallApproval } from "../tool-approvals/attempt-scope.js";
+import { noteToolCallStep, takeToolCallApproval, takeToolCallEdit } from "../tool-approvals/attempt-scope.js";
 import { askIdOf, isAskCollection, scopedToolCallKey } from "./ask-collections.js";
 import { studioRunNamespace } from "../stream/modes/subgraph-tap.js";
 import { agentToolModelCallRunOptions, DELTA_FLUSH_MS, MAX_CALL_TEXT, modelCallRunOptions, text } from "./model-calls.js";
@@ -82,7 +82,7 @@ export function forgetStudioRunAsks(runId: string): void {
 }
 
 type Kind = StudioToolCallEventKind | typeof STUDIO_MODEL_CALL_EVENT_KIND | typeof STUDIO_MODEL_DELTA_EVENT_KIND | typeof STUDIO_MODEL_GATEWAY_EVENT_KIND;
-type Metadata = { toolCall: StudioToolCall } | { modelCall: StudioModelCall; parentToolCallId?: string }
+type Metadata = { toolCall: StudioToolCall; argumentsEdited?: true } | { modelCall: StudioModelCall; parentToolCallId?: string }
   | { modelDelta: StudioModelDelta } | { gatewayRequest: StudioGatewayRequest };
 
 type StudioCallStepHooks = WorkflowStepHooks & { runWithAgentToolCalls<T>(run: () => Promise<T>): Promise<T> };
@@ -107,7 +107,9 @@ export function studioCallStepHooks(options: StudioCallHookOptions): StudioCallS
     queue = queue.then(() => options.emit(event)).catch((error: unknown) => { failure ??= { error }; });
     return queue.then(() => { if (failure !== undefined) throw failure.error; });
   };
-  const tool = (kind: StudioToolCallEventKind, ctx: WorkflowStepHookContext, toolCall: StudioToolCall) => send(kind, ctx, { toolCall });
+  const tool = (kind: StudioToolCallEventKind, ctx: WorkflowStepHookContext, toolCall: StudioToolCall) =>
+    // Beside the call, for the chat reply (chat/attempts.ts): the person who approved it changed its arguments. Code that did is not named here.
+    send(kind, ctx, { toolCall, ...(toolCall.approval !== undefined && takeToolCallEdit(toolCall.callId) ? { argumentsEdited: true } : {}) });
   // The tool's own annotations only (no-proto-reads): inherited ones say nothing about this tool.
   const annotationsOf = (tool: ToolDefinition | undefined) => tool !== undefined && Object.hasOwn(tool, "annotations") ? tool.annotations : undefined;
   const tagOf = (name: string) => studioToolTag(annotationsOf(options.toolOf(name)));
@@ -119,7 +121,10 @@ export function studioCallStepHooks(options: StudioCallHookOptions): StudioCallS
     // Keep the join key on either content lane, but only for an open handle this run already recorded.
     return askId !== undefined && openAsks.get(runId)?.has(askId) ? { askId } : {};
   };
-  const approved = (callId: string): Pick<StudioToolCall, "approval" | "argumentsEdited"> => (independent ? undefined : takeToolCallApproval(callId)) ?? {};
+  const approved = (callId: string): Pick<StudioToolCall, "approval"> => {
+    const approval = independent ? undefined : takeToolCallApproval(callId);
+    return approval === undefined ? {} : { approval };
+  };
   /** An ask_agent call's open ask is noted; an ask_agent_result call that returned how a noted ask ended collects it. */
   const collects = (runId: string, toolName: string, callId: string, begun: number | undefined, askId: string, open: boolean): StudioAskCollectedBy | undefined => {
     if (toolName === "ask_agent") {

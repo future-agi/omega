@@ -105,22 +105,6 @@ describe("tool calls in the protocol", () => {
     expect(isStudioToolCallEventKind("workflow.step.started")).toBe(false);
   });
 
-  it("a started call says when the person who approved it changed its arguments; any other value than true is refused by both", () => {
-    const started = (fields: object) => ({
-      ...event, kind: "studio.tool.started",
-      metadata: { toolCall: { callId: "call_write_1", toolName: "write_file", source: "model", tag: null, arguments: { path: "a.md" }, approval: { reviewerId: "local", reason: null }, ...fields } }
-    });
-    const schema = STUDIO_COMPONENT_SCHEMAS.StudioToolCallEvent!;
-    for (const good of [started({}), started({ argumentsEdited: true })]) {
-      expect(parseStudioToolCallEvent(good)).toEqual(good);
-      expect(validateStudioJsonSchema(schema, good, document)).toEqual([]);
-    }
-    for (const argumentsEdited of [false, "yes", null]) {
-      expect(() => parseStudioToolCallEvent(started({ argumentsEdited }))).toThrow(/argumentsEdited/);
-      expect(validateStudioJsonSchema(schema, started({ argumentsEdited }), document)).not.toEqual([]);
-    }
-  });
-
   it("a resolve request may carry edits, which must be a JSON object", () => {
     expect(parseStudioInterruptResolveRequest({ decision: "approve", edits: { path: "a.txt" } }).edits).toEqual({ path: "a.txt" });
     expect(() => parseStudioInterruptResolveRequest({ decision: "approve", edits: "a.txt" })).toThrow(/edits must be a JSON object/);
