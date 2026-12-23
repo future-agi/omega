@@ -35,17 +35,22 @@ export function createSaveSnapshot(capturedAt: string, records: readonly AgentPr
     capturedAt,
     processes: []
   };
-  const settle = (processes: readonly AgentProcessRecord[]): readonly AgentProcessRecord[] => {
-    liveRecords.delete(snapshot);
-    Object.defineProperty(snapshot, "processes", { value: processes, writable: true, enumerable: true, configurable: true });
-    return processes;
-  };
+  let given: readonly AgentProcessRecord[] | undefined;
   Object.defineProperty(snapshot, "processes", {
-    get: () => settle(records.map(cloneRecord)),
-    set: settle,
+    get: () => {
+      liveRecords.delete(snapshot);
+      return (given ??= records.map(cloneRecord));
+    },
+    set: (processes: readonly AgentProcessRecord[]) => {
+      if (Object.isFrozen(snapshot)) throw new TypeError("Cannot assign to read only property 'processes' of a frozen snapshot");
+      liveRecords.delete(snapshot);
+      given = processes;
+    },
     enumerable: true,
     configurable: true
   });
+  // Printed, it shows its records like any other object.
+  Object.defineProperty(snapshot, Symbol.for("nodejs.util.inspect.custom"), { value: () => ({ ...snapshot }) });
   liveRecords.set(snapshot, records);
   return snapshot;
 }

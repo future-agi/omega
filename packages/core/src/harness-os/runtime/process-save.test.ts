@@ -2,6 +2,7 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { inspect } from "node:util";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   createAgentProcessKernel,
@@ -321,6 +322,59 @@ describe("a store of your own still gets copies", () => {
       ["a", "redacted"],
     ]);
     expect(Object.keys(kept[1]!)).toEqual(["protocol", "version", "capturedAt", "processes"]);
+  });
+
+  const texts: string[] = [];
+  const kept: AgentProcessKernelSnapshot[] = [];
+  const ways: readonly [string, (snapshot: AgentProcessKernelSnapshot) => void][] = [
+    ["freezes it and makes the text", (s) => void texts.push(JSON.stringify(Object.freeze(s)))],
+    ["seals it and makes the text", (s) => void texts.push(JSON.stringify(Object.seal(s)))],
+    ["freezes it and reads it later", (s) => void kept.push(Object.freeze(s))],
+    [
+      "freezes it with everything in it, from the outside in",
+      (s) => {
+        deepFreeze(s);
+        kept.push(s);
+      },
+    ],
+  ];
+  it.each(ways)("works when the store %s", (_name, saveSnapshot) => {
+    texts.length = 0;
+    kept.length = 0;
+    const kernel = createDurableProcessKernel(createAgentProcessKernel(), {
+      loadSnapshot: () => undefined,
+      saveSnapshot,
+    });
+    kernel.spawn({ id: "a", identity: { role: "worker" } });
+    kernel.start("a");
+    kernel.recordSpend("a", { tokens: 3, sourceId: "answer" });
+    const saved =
+      texts.length > 0 ? texts.map((text) => JSON.parse(text) as AgentProcessKernelSnapshot) : kept;
+    expect(saved.map(({ processes: [record] }) => [record!.status, record!.spend.tokens])).toEqual([
+      ["starting", 0],
+      ["running", 0],
+      ["running", 3],
+    ]);
+    expect(saved[2]!.processes).toEqual(kernel.listProcesses());
+  });
+
+  it("can freeze the snapshot and hand it to a built-in store, print it, and not edit it after that", () => {
+    const file = path.join(tempDir(), "kernel.snapshot.json");
+    const inner = createFileProcessKernelSnapshotStore(file);
+    let frozen: AgentProcessKernelSnapshot | undefined;
+    const kernel = createDurableProcessKernel(createAgentProcessKernel(), {
+      loadSnapshot: () => inner.loadSnapshot(),
+      saveSnapshot: (snapshot) => {
+        frozen = Object.freeze(snapshot);
+        inner.saveSnapshot(frozen);
+      },
+    });
+    kernel.spawn({ id: "a", identity: { role: "worker" } });
+    expect(readFileSync(file, "utf8")).toBe(`${JSON.stringify(frozen)}\n`);
+    expect(() => {
+      (frozen as { processes: unknown }).processes = [];
+    }).toThrow(TypeError);
+    expect(inspect(frozen, { depth: 4 })).toContain("role: 'worker'");
   });
 
   it("a wrapper around a built-in store decides what is written", () => {
