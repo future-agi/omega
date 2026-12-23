@@ -4114,7 +4114,7 @@ export class OmegaRuntime {
         if (into === usageAccum) failedRunUsage = { ...usageAccum } as Record<string, number>;
       };
       const recallMemory = createAgentMemoryRecall({
-        agent: selectionAgent, provider: runProvider,
+        agent: selectionAgent, provider: runProvider, budgeted: this.spendBudget !== undefined || spendBudgetLedgerForProvider(registeredProvider) !== undefined,
         ...(runSignal === undefined ? {} : { signal: runSignal }),
         beforeModel: async (request) => this.hostMiddleware.length === 0 ? request
           : (await applyBeforeModelMiddleware(this.callControls.middleware, request, middlewareContext(activeBudgetTurn), memorySelectionRequestData)).value,
