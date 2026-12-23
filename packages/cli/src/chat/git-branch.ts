@@ -1,4 +1,5 @@
 import { execFile, execFileSync } from "node:child_process";
+import { NO_GIT_PROGRAMS } from "./git-programs.js";
 
 /**
  * Resolve the current git branch for the workspace, for the live HUD/statusline.
@@ -30,7 +31,7 @@ function defaultNow(): number {
 
 function readBranch(workspaceRoot: string): string | undefined {
   try {
-    const out = execFileSync("git", ["rev-parse", "--abbrev-ref", "HEAD"], {
+    const out = execFileSync("git", [...NO_GIT_PROGRAMS, "rev-parse", "--abbrev-ref", "HEAD"], {
       cwd: workspaceRoot,
       encoding: "utf8",
       stdio: ["ignore", "pipe", "ignore"],
@@ -42,7 +43,7 @@ function readBranch(workspaceRoot: string): string | undefined {
     // `--abbrev-ref HEAD` reports the literal "HEAD" when detached; surface that as a readable label.
     if (out === "HEAD") {
       try {
-        const sha = execFileSync("git", ["rev-parse", "--short", "HEAD"], {
+        const sha = execFileSync("git", [...NO_GIT_PROGRAMS, "rev-parse", "--short", "HEAD"], {
           cwd: workspaceRoot,
           encoding: "utf8",
           stdio: ["ignore", "pipe", "ignore"],
@@ -63,7 +64,7 @@ function runGitAsync(workspaceRoot: string, args: readonly string[]): Promise<st
   return new Promise((resolve) => {
     execFile(
       "git",
-      [...args],
+      [...NO_GIT_PROGRAMS, ...args],
       {
         cwd: workspaceRoot,
         encoding: "utf8",

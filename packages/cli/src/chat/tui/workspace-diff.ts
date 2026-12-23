@@ -21,9 +21,9 @@
  * appear in `git diff`, so a write there shows only as a path this turn's tools wrote that is absent
  * from the diff; and a git that does not answer within the timeout yields the one-line account.
  */
-import { execFile } from "node:child_process";
 import { LocalSandbox } from "@omega/core";
 import { chatSandboxPolicy } from "../sandbox-policy.js"; import { CHANGED_NAMES_OPTIONS, CHAT_DIFF_LEFT_OUT, chatDiffExclusions, chatDiffPathspecs, hasChatForbiddenName } from "../diff-exclusions.js";
+import { execGit } from "../git-exec.js";
 import { safeTuiText } from "./error-safety.js";
 import { isTestVerdictPath } from "./red-green-mutation.js";
 
@@ -63,14 +63,11 @@ interface FileDiff {
 }
 
 function git(root: string, args: readonly string[], timeout = GIT_TIMEOUT_MS): Promise<string> {
-  return new Promise((resolve, reject) => {
-    execFile("git", ["--no-optional-locks", "-c", "core.quotepath=off", ...args], {
-      cwd: root,
-      timeout,
-      maxBuffer: GIT_MAX_BUFFER,
-      encoding: "utf8",
-      env: { ...process.env, GIT_OPTIONAL_LOCKS: "0", GIT_PAGER: "cat", LC_ALL: "C" },
-    }, (error, stdout) => (error ? reject(error) : resolve(stdout)));
+  return execGit(["--no-optional-locks", "-c", "core.quotepath=off", ...args], {
+    cwd: root,
+    timeoutMs: timeout,
+    maxBufferBytes: GIT_MAX_BUFFER,
+    env: { GIT_OPTIONAL_LOCKS: "0", GIT_PAGER: "cat", LC_ALL: "C" },
   });
 }
 

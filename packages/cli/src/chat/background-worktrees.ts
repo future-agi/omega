@@ -704,7 +704,10 @@ function truncate(value: string, maxChars: number): string {
 
 function errorSummary(error: unknown): string {
   if (error instanceof Error) {
-    return error.message.slice(0, 160);
+    return error instanceof GitProgramRefusal ? error.message : error.message.slice(0, 160);
   }
   return String(error).slice(0, 160);
 }
+
+// Imported last (imports are hoisted) so the line numbers above, which the docs cite, keep their place.
+import { GitProgramRefusal } from "./git-programs.js";

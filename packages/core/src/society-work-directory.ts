@@ -73,7 +73,7 @@ import {
   access, chmod, copyFile, lstat, mkdir, mkdtemp, open, readdir, readlink, realpath, rename, rm, rmdir, stat, symlink, type FileHandle, unlink,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { basename, dirname, join } from "node:path"; import { getSystemErrorMap } from "node:util";
+import { basename, dirname, join, resolve as resolvePath } from "node:path"; import { getSystemErrorMap } from "node:util";
 
 /** How a society makes its members' own copies of its work directory. */
 export interface SocietyMemberWorkDirectoryOptions {
@@ -380,20 +380,64 @@ function errorCode(error: unknown): string | undefined {
 
 /**
  * Runs `git -C cwd ...args` with hooks off and without the caller's repository variables. Resolves its standard
- * output; rejects with git's first line of error text.
+ * output; rejects with git's first line of error text. Git fetches nothing: a project can name the program for it.
  */
-function runGit(cwd: string, args: readonly string[]): Promise<string> {
+async function runGit(cwd: string, args: readonly string[]): Promise<string> {
+  // Of these calls, only the two that write the index or a ref run hooks.
+  const runsHooks = args[0] === "read-tree" || args[1] === "add";
+  return runGitAsGiven(cwd, runsHooks ? [...await withoutNamedHooks(cwd), ...args] : args);
+}
+
+/**
+ * The options that switch off the hooks named in git's settings (git 2.54 and later), which `core.hooksPath` does not
+ * cover: those at `root`, and those a settings file adds under a condition, which a worktree about to be made may meet.
+ */
+async function withoutNamedHooks(root: string): Promise<string[]> {
+  const hooks = new Set<string>();
+  const seen = new Set<string>();
+  const ask = async (...args: string[]): Promise<string[]> => (await runGitAsGiven(root, ["config", "--null", ...args]).catch((error: Error) => {
+    if ((error.cause as { readonly code?: unknown }).code === 1) return ""; // No such setting.
+    throw error;
+  })).split("\0");
+  const add = (settings: readonly string[]): void => {
+    for (const setting of settings) {
+      const name = /^hook\.(.*)\.command$/su.exec(setting.split("\n", 1)[0]!)?.[1];
+      // `-c` splits at the first "=".
+      if (name?.includes("=") === true) throw new Error("a hook named in the git settings cannot be switched off");
+      if (name !== undefined) hooks.add(name);
+    }
+  };
+  const readFileAndIncluded = async (file: string): Promise<void> => {
+    if (seen.has(file)) return;
+    seen.add(file);
+    add(await ask("--file", file, "--list"));
+    for (const setting of await ask("--file", file, "--type=path", "--get-regexp", "^include(if\\..*)?\\.path$")) {
+      const included = resolvePath(dirname(file), setting.slice(setting.indexOf("\n") + 1));
+      if (setting !== "" && await lstatIfPresent(included) !== undefined) await readFileAndIncluded(included);
+    }
+  };
+  const settings = await ask("--show-origin", "--get-regexp", "^(hook|includeif)\\.");
+  add(settings.filter((_field, index) => index % 2 === 1));
+  for (const [index, setting] of settings.entries()) {
+    const origin = settings[index - 1];
+    if (index % 2 === 1 && setting.startsWith("includeif.") && origin?.startsWith("file:") === true)
+      await readFileAndIncluded(resolvePath(root, origin.slice("file:".length)));
+  }
+  return [...hooks].flatMap((name) => ["-c", `hook.${name}.enabled=false`]);
+}
+
+function runGitAsGiven(cwd: string, args: readonly string[]): Promise<string> {
   const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !GIT_LOCATION_VARIABLES.has(key)));
   return new Promise((resolve, reject) => {
     execFile("git", ["-C", cwd, "-c", "core.hooksPath=/dev/null", ...args],
-      { env, timeout: GIT_TIMEOUT_MS, maxBuffer: 16 * 1024 * 1024, encoding: "utf8" },
+      { env: { ...env, GIT_ALLOW_PROTOCOL: "none" }, timeout: GIT_TIMEOUT_MS, maxBuffer: 16 * 1024 * 1024, encoding: "utf8" },
       (error, stdout, stderr) => {
         if (error === null) {
           resolve(String(stdout));
           return;
         }
         const detail = String(stderr).trim().split("\n")[0] ?? "";
-        reject(new Error(`git ${args.slice(0, 2).join(" ")} failed: ${detail.length > 0 ? detail : error.message}`));
+        reject(new Error(`git ${args.slice(0, 2).join(" ")} failed: ${detail.length > 0 ? detail : error.message}`, { cause: error }));
       });
   });
 }

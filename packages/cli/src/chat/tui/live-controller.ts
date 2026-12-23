@@ -16644,8 +16644,9 @@ export async function gitCheckIgnoredPaths(
       resolve(result);
     };
     try {
-      const child = spawn("git", ["check-ignore", "--stdin", "-z"], {
+      const child = spawn("git", [...NO_GIT_PROGRAMS, "check-ignore", "--stdin", "-z"], {
         cwd: workspaceRoot,
+        env: { ...process.env, ...NO_GIT_FETCH },
         stdio: ["pipe", "pipe", "ignore"]
       });
       const chunks: Buffer[] = [];
@@ -16786,3 +16787,4 @@ function declaredSocietyLimit(value: number | undefined): number | string | null
   return value === undefined ? null : Number.isFinite(value) ? value : "unlimited";
 }
 import { createChatSpendGate, type ChatSpendGate } from "../spend-gate.js";
+import { NO_GIT_FETCH, NO_GIT_PROGRAMS } from "../git-programs.js";
