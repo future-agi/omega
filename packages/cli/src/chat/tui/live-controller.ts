@@ -554,7 +554,7 @@ import { createChatBackgroundRuntime, permissionModeForChatRun } from "../backgr
 import { createChatHealthRuntime } from "../health-runtime.js";
 import { createChatSlashComposition } from "../slash-command-composition.js";
 import { ensureChatPlanContext, saveChatPlanProposal } from "../plan-file.js";
-import { createLiveIndependentReviewRunner } from "../independent-review-live.js";
+// `/review --independent` has no fresh-context reviewer in this build (see createChatSlashComposition below).
 import { loadGatewayAuth } from "../../gateway-auth-store.js";
 import { createHistoryCharCount } from "./history-char-count.js";
 import { liveHistoryContext } from "./history-window.js";
@@ -8900,12 +8900,12 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
 
         const composition = createChatSlashComposition({
           args: options.args, cfgArgs, io: captureIo, promptIo: captureIo, json: false, isTty: true,
-          independentReviewer: createLiveIndependentReviewRunner({
-            workspaceRoot: options.workspaceRoot,
-            provider: () => committedLiveProvider ?? startupProvider,
-            delegateSociety: delegateSocietyWiring,
-            sessionId: currentSessionId,
-          }),
+          // `/review --independent`: the fresh-context reviewer is not part of this build. The flag says so
+          // and queues a normal review in this conversation. Its runner is ../independent-review-live.ts; to
+          // wire it, pass it here as `independentReviewer`, made with the workspace root, the provider that
+          // answers now (so a review follows a `/model` switch), the delegation wiring and the id of the
+          // session it is asked in.
+          //
           // Esc / Ctrl-C / /stop: the dispatching command's own cancel, read from its scope at call
           // time — never a global, so a `/cost` beside a `/delegate` cannot pick up the other's stop.
           getSignal: () => commandScopes.current()?.signal,
