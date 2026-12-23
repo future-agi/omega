@@ -8,7 +8,7 @@
       "packages/core/src/adversarial-verify.ts:388-455": [{ "text": "function turnEvidencePromptLines(evidence: AdversarialVerifyTurnEvidence | undefined): string[] {", "sha": "135fa3a61bea" }],
       "packages/core/src/adversarial-verify.ts:458-497": [{ "text": "export function parseAdversarialVerifyResult(text: string): AdversarialVerifyResult {", "sha": "f1bf0dfd4e1b" }],
       "packages/core/src/adversarial-verify.ts:499-579": [{ "text": "export interface ModelAdversarialVerifierOptions {", "sha": "0f4257ccd815" }, { "text": "export interface ModelAdversarialVerifierOptions {", "sha": "0f4257ccd815" }],
-      "packages/core/src/adversarial-verify.ts:581-712": [{ "text": "/**", "sha": "7ebb37082912" }],
+      "packages/core/src/adversarial-verify.ts:581-712": [{ "text": "/**", "sha": "1e58bf1c60bb" }],
       "packages/core/src/adversarial-verify.ts:752-786": [{ "text": "/**", "sha": "dac781b724d6" }],
       "packages/core/src/artifact-service.ts:483-504": [{ "text": "function checkedScope(scope: ArtifactScope): ArtifactScope {", "sha": "a9752056d7c6" }],
       "packages/core/src/bedrock-converse.ts:171": [{ "text": "rejectParallelToolCalls(request, options.providerId);", "sha": "0ea79f1311cd" }],

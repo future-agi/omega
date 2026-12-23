@@ -31,7 +31,7 @@
       "packages/core/src/spec-grounded-verify.ts:1084-1097": [{ "text": "const STRONG_PROPERTY_KINDS: ReadonlySet<SpecProperty[\"kind\"]> = new Set([", "sha": "80446615162a" }],
       "packages/core/src/spec-grounded-verify.ts:1612-1614": [{ "text": "function publicSpecContains(value: string, sourceSpec?: string): boolean {", "sha": "dacee1fc0e86" }],
       "packages/core/src/spec-grounded-verify.ts:1808-1830": [{ "text": "export function parseContract(text: string | undefined, sourceSpec?: string): SpecContract | undefined {", "sha": "12d1396cf0b4" }],
-      "packages/core/src/spec-grounded-verify.ts:2870-3146": [{ "text": "export interface ExecutedAdversarialVerifierOptions {", "sha": "5aa442be327f" }],
+      "packages/core/src/spec-grounded-verify.ts:2870-3146": [{ "text": "export interface ExecutedAdversarialVerifierOptions {", "sha": "dcdffd3a972f" }],
       "packages/core/src/spec-grounded-verify.ts:2919-2948": [{ "text": "const contractCache = new Map<string, SpecContract>();", "sha": "5e366e4a03fe" }],
       "packages/core/src/tool-use-eval.ts:137-142": [{ "text": "const DEFAULT_PENALTIES: Record<ToolUseDefectKind, number> = {", "sha": "0628d4ac04a3" }],
       "packages/core/src/tool-use-eval.ts:496-502": [{ "text": "function makeCallSignature(result: ToolResult): string {", "sha": "ff2a135f27db" }],
