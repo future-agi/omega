@@ -123,6 +123,7 @@ export function expandBackendModelArgument(launchArgs: readonly string[]): reado
 
 /** `--backend=<name>` and `--model=<id>` as two arguments: chat accepted the one-word form at launch and then read neither. */
 export function splitBackendAndModelFlags(args: readonly string[]): readonly string[] {
+  if (!args.some((arg) => /^--(?:backend|model)=/u.test(arg))) return args;
   const end = args.indexOf("--");
   return args.flatMap((token, index) => {
     const inline = end >= 0 && index >= end ? null : /^(--backend|--model)=(.*\S.*)$/su.exec(token);
