@@ -370,7 +370,7 @@ Without `example`, an engine asks the model for only what the prompt and `source
 | Spec field | What it holds |
 | --- | --- |
 | `missing` | What the file needs and nobody gave, such as the prices of a price list. A prompt without data gives a file with titles and columns only, and this list. A `sheet` or `viz` reply with neither data nor this list is `generation_failed`: the data got lost, so ask again. |
-| `leftOut` | What was given and is not in the file, such as the rows after the 500th of a sheet, or sources of a report that nobody gave. |
+| `leftOut` | What was given and is not in the file, such as the rows after the 500th of a sheet, or how many sources and links of a report were taken out because they are not in the prompt or in `source`. |
 
 `deliverableNotes(spec)` returns both lists, and the note of an example, as sentences. Put them into the answer of the tool that made the file, so that the person can send what is missing. An Excel export has them on a tab named `Notes`; a CSV export holds the rows only.
 

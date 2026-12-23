@@ -358,9 +358,15 @@ describe("research sources", () => {
     const spec = normalizeResearchSpec(report(made.map((url, i) => ({ title: `Outlook ${i}`, url }))), { input });
     expect(spec.sources).toEqual([]);
     expect(spec.sections[0]!.findings[0]!.sources).toBeUndefined();
-    expect(spec.missing).toEqual(["sources"]);
-    expect(spec.leftOut).toEqual(["5 sources that nobody gave"]);
-    expect(renderResearchHtml(spec)).toContain("Not given: sources.");
+    // The link and the titles that were given are not called missing: the report just names none of them.
+    expect(spec.missing).toBeUndefined();
+    expect(spec.leftOut).toEqual([
+      "5 sources or links not found in the brief or the source text",
+      "the given sources (no finding names one)"
+    ]);
+    const nothingGiven = normalizeResearchSpec(report(made.slice(0, 1).map((url) => ({ title: "Outlook", url }))), { input: { prompt: "What changed?" } });
+    expect([nothingGiven.missing, nothingGiven.leftOut]).toEqual([["sources"], ["1 source or link not found in the brief or the source text"]]);
+    expect(renderResearchHtml(nothingGiven)).toContain("Not given: sources.");
   });
 
   it("keeps a given title without the link that was added to it, in any script", () => {
@@ -376,11 +382,117 @@ describe("research sources", () => {
     expect(titles([{ title: "Source text" }], { prompt: "What changed?" })).toEqual([]);
   });
 
-  it("takes a link that nobody gave out of the text and keeps its words", () => {
-    const text = "See [the plan](https://made.test/plan) and [the page](https://example.org/a?b=1).";
-    const spec = normalizeResearchSpec(report([], text), { input });
-    const cleaned = "See the plan and [the page](https://example.org/a?b=1).";
-    expect([spec.summary, spec.sections[0]!.summary, spec.sections[0]!.findings[0]!.detail]).toEqual([cleaned, cleaned, cleaned]);
+  it("keeps a given link that is written in another way", () => {
+    const source = "<a href='https://a.test/x?a=1&amp;b=2'> https://a.test/wiki/Müller doi:10.1000/abc “Peter’s Report” " + "Übersicht".normalize("NFD");
+    expect(
+      titles(
+        [
+          { title: "A", url: "https://a.test/x?a=1&b=2" },
+          { title: "B", url: "https://a.test/wiki/M%C3%BCller" },
+          { title: "C", url: "https://doi.org/10.1000/abc" },
+          { title: `"Peter's Report"` },
+          { title: "Übersicht" },
+          { title: "D", url: "https://a.test/wiki/M" }
+        ],
+        { prompt: "What changed?", source }
+      )
+    ).toHaveLength(5);
+    expect(titles([{ title: "E", url: "https://club.test" }], { prompt: "Write to me@club.test" })).toEqual([]);
+  });
+
+  it("names the sources that a limit cuts, and gives no slot to one that is not given", () => {
+    const made = Array.from({ length: 20 }, (_, i) => ({ title: `Outlook ${i}` }));
+    const papers = Array.from({ length: 230 }, (_, i) => ({ title: `Paper ${i}.`, url: `https://papers.test/${i}` }));
+    const spec = normalizeResearchSpec(
+      { ...report(papers), sections: [{ heading: "H", findings: [{ claim: "C", detail: "D", sources: [...made, ...papers.slice(0, 30)] }] }] },
+      { input: { prompt: "What changed?", source: papers.map((paper) => paper.url).join("\n") } }
+    );
+    expect(spec.sources).toHaveLength(200);
+    expect(spec.sections[0]!.findings[0]!.sources?.map((source) => source.title)).toEqual(papers.slice(0, 16).map((paper) => paper.title));
+    expect(spec.leftOut).toEqual([
+      '14 of 30 sources of the finding "C" (the limit is 16)',
+      "30 of 230 sources (the limit is 200)",
+      "20 sources or links not found in the brief or the source text"
+    ]);
+  });
+
+  describe("a link in a text", () => {
+    const FIELDS = ["title", "question", "summary", "heading", "section summary", "claim", "detail", "note", "source title", "missing", "leftOut"] as const;
+    const made = (field: (typeof FIELDS)[number], value: string) => {
+      const at = (name: (typeof FIELDS)[number]): string => (name === field ? value : "Plain.");
+      return normalizeResearchSpec(
+        {
+          title: at("title"),
+          question: at("question"),
+          summary: at("summary"),
+          sections: [{ heading: at("heading"), summary: at("section summary"), findings: [{ claim: at("claim"), detail: at("detail"), sources: ["Annual Report"] }] }],
+          sources: [{ title: "Annual Report", note: at("note") }, { title: at("source title"), url: "https://example.org/a?b=1" }],
+          missing: [at("missing")],
+          leftOut: [at("leftOut")]
+        },
+        { input }
+      );
+    };
+    const everywhere = (spec: ResearchSpec): string => JSON.stringify(spec) + renderResearchHtml(spec) + researchSpecToMarkdown(spec);
+
+    it.each(FIELDS)("goes out of the %s when nobody gave it, and is counted", (field) => {
+      for (const link of [
+        "[the plan](https://made.test/plan)",
+        '[the plan](https://made.test/plan "Plan")',
+        "[the plan]( <https://made.test/plan> )",
+        "![the plan](https://made.test/plan.png)",
+        "[https://made.test/plan](https://made.test/plan)",
+        "<https://made.test/plan>",
+        "(https://made.test/plan)",
+        "HTTPS://made.test/plan_(b)",
+        "www.made.test/plan"
+      ]) {
+        const spec = made(field, `See ${link}.`);
+        expect(everywhere(spec)).not.toMatch(/made\.test/i);
+        expect(spec.leftOut).toContain("1 source or link not found in the brief or the source text");
+      }
+    });
+
+    it.each(FIELDS)("stays in the %s when it was given", (field) => {
+      for (const link of ["[the page](https://example.org/a?b=1)", "https://example.org/a?b=1", "<https://example.org/a?b=1>", "(www.example.org/report-2025)"]) {
+        const spec = made(field, `See ${link}.`);
+        expect(JSON.stringify(spec)).toContain(`See ${link}.`);
+        expect(JSON.stringify(spec.leftOut)).not.toContain("not found");
+      }
+    });
+
+    it.each([
+      ["See [the plan](https://made.test/r_(b)) now.", "See the plan now."],
+      ["See https://made.test/plan, page 2.", "See, page 2."],
+      ["Grown (https://made.test/plan) since May.", "Grown since May."],
+      ["**https://made.test/plan** and `a[0](b)`", "**** and `a[0](b)`"],
+      ["詳細はhttps://made.test/planを見て。", "詳細はを見て。"],
+      ["[a [b]](https://made.test/plan) and [c](https://example.org/a?b=1)", "a [b] and [c](https://example.org/a?b=1)"],
+      ["[https://made.test/plan](https://example.org/a?b=1)", "[https://example.org/a?b=1](https://example.org/a?b=1)"]
+    ])("leaves the words around it: %s", (text, left) => {
+      expect(made("detail", text).sections[0]!.findings[0]!.detail).toBe(left);
+    });
+
+    it("counts a link once, also when a source and several texts name it", () => {
+      const link = "https://made.test/plan";
+      const spec = normalizeResearchSpec(report([{ title: "Plan", url: link }], `See [it](${link}) and ${link}.`), { input });
+      expect(spec.leftOut?.[0]).toBe("1 source or link not found in the brief or the source text");
+    });
+
+    it("falls back when a field held nothing but the link", () => {
+      const spec = normalizeResearchSpec(
+        { title: "https://made.test/a", summary: "https://made.test/a", sections: [{ heading: "https://made.test/a", findings: [{ claim: "https://made.test/a", detail: "It grew." }] }] },
+        { input: { prompt: "the growth of the club" } }
+      );
+      expect(spec).toMatchObject({ title: "The growth of the club", sections: [{ heading: "Findings", findings: [{ claim: "It grew.", detail: "It grew." }] }] });
+      expect(spec.summary).toContain("the growth of the club");
+    });
+
+    it("reads a long reply without delay", () => {
+      const start = performance.now();
+      normalizeResearchSpec(report([], "[a ".repeat(4000) + "](https://made.test/".repeat(4000) + "(".repeat(4000)), { input });
+      expect(performance.now() - start).toBeLessThan(5000);
+    });
   });
 
   it("leaves an example, and a report that the caller wrote, as they are", () => {
