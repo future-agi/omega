@@ -45,6 +45,7 @@ const MASKED_EVENT_ERROR_TEXT_SITES: readonly MaskedCallSiteSpec[] = [
   { file: "harness-os/managed/agent-loop/nested-runtime.ts", count: 1, summary: "executeAndCommitNestedRun failed child checkpoint error" },
   { file: "harness-os/runtime/society-dispatch.ts", count: 3, summary: "createSocietyDispatch failLeaseForRetry and completeDispatch queue.fail error" },
   { file: "model-route-drift-worker.ts", count: 2, summary: "runModelRoutePolicyDriftWorkerCycle failed-cycle run record error and summary error" },
+  { file: "named-team-lead.ts", count: 1, summary: "plainTeamText: a member's error or last words in the team's answer and in what the joining member reads" },
   { file: "online-eval-worker.ts", count: 2, summary: "runAgentReleaseOnlineEvalWorkerCycle failed-cycle run record error and summary error" },
   { file: "realtime.ts", count: 1, summary: "realtime.response.cancelled and realtime.response.failed event error" },
   { file: "runs.ts", count: 2, summary: "executeClaim durable run failure message passed to finishRetryAttempt and failRun, and the public fail entry's caller text" },
@@ -901,8 +902,8 @@ describe("event error text masking census", () => {
     coreWriters = scanErrorWriters(coreSources);
   }, 120_000); // whole-tree TypeScript scan across packages/core/src; vitest default timeout is 5 s
 
-  it("counts all 37 maskedEventErrorText sites in core production sources", () => {
-    expect(MASKED_EVENT_ERROR_TEXT_SITES.reduce((sum, entry) => sum + entry.count, 0)).toBe(37);
+  it("counts all 38 maskedEventErrorText sites in core production sources", () => {
+    expect(MASKED_EVENT_ERROR_TEXT_SITES.reduce((sum, entry) => sum + entry.count, 0)).toBe(38);
     const mismatches = diffMaskedCallSites(scanMaskedEventErrorTextSites(coreSources));
     expect(mismatches, `maskedEventErrorText site drift:\n${mismatches.join("\n")}`).toEqual([]);
   });

@@ -15,6 +15,7 @@ import { describe, expect, it } from "vitest";
 import {
   decomposeTbTask,
   planSocietyDispatch,
+  rowsWithOwnIds,
   OMEGA_TB_TASK_DECOMPOSITION_PROTOCOL,
   type TbTaskDecomposition,
   type TbTaskDecompositionSociety,
@@ -607,5 +608,53 @@ describe("planSocietyDispatch — structural guarantees", () => {
     expect(plan.waves[0]).toContain("subtask-1");
     expect(plan.waves[1]).toContain("subtask-2");
     expect(plan.waves[2]).toContain("subtask-3");
+  });
+});
+
+describe("rowsWithOwnIds", () => {
+  const plan = (...rows: readonly [id: unknown, ...dependsOn: unknown[]][]) =>
+    rowsWithOwnIds(rows.map(([id, ...dependsOn], place) => ({ id, dependsOn, objective: `part ${place}` })));
+  const read = (planned: ReturnType<typeof plan>) =>
+    planned.rows.map((row) => { const { id, dependsOn } = row as { id: unknown; dependsOn: unknown[] }; return [id, ...dependsOn]; });
+
+  it("gives back a plan whose ids are all different as it is", () => {
+    const rows = [{ id: "a" }, { id: "b", dependsOn: ["a"] }, null, "text", { objective: "no id" }, { objective: "no id" }];
+    expect(rowsWithOwnIds(rows).rows).toBe(rows);
+    expect(rowsWithOwnIds(rows).writtenIds.size).toBe(0);
+  });
+
+  it("gives a repeated id an id that no other part has", () => {
+    const planned = plan(["a"], ["a-2"], ["a"], ["a"]);
+    expect(read(planned)).toEqual([["a"], ["a-2"], ["a-3"], ["a-4"]]);
+    expect([...planned.writtenIds]).toEqual([["a-3", "a"], ["a-4", "a"]]);
+  });
+
+  it("lets a part wait for all the parts before it that have the id it waits for", () => {
+    expect(read(plan(["a"], ["b", "a"], ["a", "a"], ["c", "a", "b"]))).toEqual([["a"], ["b", "a"], ["a-2", "a"], ["c", "a", "a-2", "b"]]);
+  });
+
+  it("closes no circle in a plan where a part waits for a later one", () => {
+    // The second "a" waits for "c", so "c" must not wait for it.
+    expect(read(plan(["a"], ["a", "c"], ["c", "a"]))).toEqual([["a"], ["a-2", "c"], ["c", "a"]]);
+  });
+
+  it("runs both parts of a plan of any society, and says so", async () => {
+    const diagnostics: DecompositionDiagnostic[] = [];
+    const part = (objective: string) => ({ id: "subtask-1", objective, role: "explore", dependsOn: [] });
+    const decomposition = await decomposeTbTask({
+      taskInstruction: "Count both docks and then compare them step by step",
+      preferDecomposition: true,
+      model: {
+        id: "scripted", supports: ["text"], billing: "free",
+        generate: async () => ({ content: JSON.stringify({ mode: "society", subtasks: [part("Count dock A"), part("Count dock B")] }) }),
+      },
+      onDiagnostic: (diagnostic) => diagnostics.push(diagnostic),
+    });
+    expect(decomposition).toMatchObject({ mode: "society", subtasks: [
+      { id: "subtask-1", objective: "Count dock A" }, { id: "subtask-1-2", objective: "Count dock B" },
+    ] });
+    expect(diagnostics).toEqual([{
+      code: "child-id-repeated", message: "subtask id subtask-1 was already used; this part runs as subtask-1-2", subtaskId: "subtask-1-2",
+    }]);
   });
 });

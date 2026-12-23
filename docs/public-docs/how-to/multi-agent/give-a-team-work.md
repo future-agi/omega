@@ -17,6 +17,13 @@ See `NamedTeamSnapshot` in `packages/core/src/named-team.ts`.
 
 </details>
 
+| Step of a run | What `runNamedTeam` does | What you do |
+| --- | --- | --- |
+| Plan | The planner reads each member's name and whole description, and gives every member the task needs its own part. The same question about five regions goes to the five members that stand for them; a small question goes to one member. A member can get several parts, for example one for each language, and each of them runs; a part that [repeats another](../../orchestration/society-options.md#parts-that-repeat-another) for the same member runs once. When two parts got the same id, the second gets one of its own and runs too. | Leave `planner.roles` out, so that every member can be asked: with fewer roles than members, the others are left out. To bound the number of parts, set `limits.maxSubtaskRuns`. |
+| Ask a member | `objective` is the member's own part. `context.wholeRequest` holds the whole task, with its data and rules, marked as background. A task longer than half of the planner model's context window is cut in the middle, and the text says so. | Pass `objective` and `context` on to the member. The cut knows only the planner model: when a member runs on a model with a smaller window, shorten `context.wholeRequest` for it. |
+| Join the answers | The integration `objective` lists who answered, who did not finish and who was not asked, and tells the joining member to speak for nobody else. | Pass the integration `objective` on whole, with `joinedArtifact`. |
+| Say what is missing | The run is `partial` when a planned part failed, did not run or could not be used (a wrong shape, an unknown role), or when the lead did not join the parts. It is also `partial` when the task names a member that has no part and gave no answer. A member the planner leaves out in the task's own words, or for which it says that another part or the joining answers, does not count; in doubt the run is `completed`. `output` says what is missing, one line each. | Read `status`. Ask for what is missing in a new run. To leave a member out, say so in the task. |
+
 ## Steps
 
 <!-- steps -->
@@ -114,7 +121,7 @@ Forward the member id, objective, context and cancellation signal from `executeM
 
 ### Choose a planner and record the trace
 
-`planner.decompositionProvider` is required; configure a [provider](../../components/models-and-providers.md), as `main` does below. `integrator` is an optional assertion about the runtime's chosen member, not a selector. `limits` forwards society termination guards; `recordTo` receives trace events under your correlation `runId`.
+`planner.decompositionProvider` is required; configure a [provider](../../components/models-and-providers.md), as `main` does below. `integrator` is the member that leads the team and joins the parts; unset, [the team's own words](../../orchestration/handoffs-and-teams.md#the-lead-of-a-named-team) say who. `limits` forwards society termination guards; `recordTo` receives trace events under your correlation `runId`.
 
 <!-- include: examples/docs/how-to/multi-agent/give-a-team-work.ts#L72-L82 -->
 ```ts
@@ -122,7 +129,7 @@ Forward the member id, objective, context and cancellation signal from `executeM
   const options: NamedTeamRunOptions = {
     loadTeam, executeMember,
     planner: { decompositionProvider: providers.planner, roles },
-    integrator: "critic", // Assert the runtime's choice; do not select it.
+    integrator: "critic", // The lead: it joins the parts into the one answer.
     limits: { maxWallClockMs: 120_000, perSubtaskMs: 30_000 },
     runId: "docs-release-run",
     recordTo: { sink: { record(event) { recorded.push(event); } } },
@@ -140,7 +147,7 @@ Forward the member id, objective, context and cancellation signal from `executeM
 
 Read `status` before accepting `output`: non-empty text can accompany `partial` or `failed`.
 
-- Without cancellation, `output` is the runtime's final answer. It can contain an integrated answer, completion or failure notes, or both. If there is no final answer, the adapter returns the merged artifacts.
+- Without cancellation, `output` is the lead's answer, then one sentence for each part that is not finished, with the member's name and the reason.
 - When cancellation returns a snapshot, `output` is the merged artifact text available at the time of the abort, not a final answer.
 
 `leftOutParts` names planned parts that [repeat another](../../orchestration/society-options.md#parts-that-repeat-another).
@@ -219,7 +226,7 @@ A call that needs approval returns the run as `waiting` with one `pendingApprova
 
 <details><summary>Source</summary>
 
-`runNamedTeam` in `packages/core/src/named-team.ts` chooses between the final answer and the abort snapshot. `composeSocietyFinalAnswer` in `packages/core/src/society-runtime.ts` adds unfinished-work and integration notes. The cancellation and recording cases are in `packages/core/src/named-team.test.ts`.
+`runNamedTeam` in `packages/core/src/named-team.ts` chooses between the final answer and the abort snapshot. `namedTeamLead`, `planTeamJoin` and `composeTeamAnswer` in `packages/core/src/named-team-lead.ts` choose the lead, who joins and the words for what is missing. The cancellation and recording cases are in `packages/core/src/named-team.test.ts`.
 
 </details>
 
@@ -248,8 +255,8 @@ To run the assertions instead, omit `--example` and put `--test` before the test
 
 - **Team not found:** check the host's project scope and returned snapshot id. An empty roster, duplicate ids or blank task also reject before members run.
 - **Unexpected planner owner:** an out-of-roster assignee cannot reach `executeMember`; a planner's owner field is not permission to discover another runner.
-- **Integration assertion differs:** integration fails rather than switching members. Inspect the trace; remove `integrator` if you do not need the assertion.
-- **Failed or cancelled attempt:** a returned string counts as completed; return `{ output, status }` to preserve a member-reported `failed` or `cancelled` outcome. A thrown error is recorded as `error`, or `cancelled` after abort.
+- **The wrong member writes the answer:** set `integrator`.
+- **Failed or cancelled attempt:** a returned string counts as completed; return `{ output, status }` to preserve a member-reported `failed` or `cancelled` outcome. A thrown error is recorded as `error`, or `cancelled` after abort. Throw an `Error`, or an object with a `message`, so the answer can say the reason. For an `output` that is not a string, see [what the others read](../../orchestration/handoffs-and-teams.md#the-lead-of-a-named-team).
 - **Run stays waiting:** a member tool call needs a decision. Call `resumeNamedTeam` with its `approvalId`.
 - **Cancelled trace sink fails:** `traceRecordError` reports the recording failure while the partial result is still available. This guarantee applies to the cancellation path.
 

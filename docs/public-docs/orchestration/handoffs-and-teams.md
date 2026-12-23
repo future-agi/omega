@@ -320,6 +320,28 @@ By default each later agent gets the original input and the previous answer (`ha
 
 </details>
 
+## The lead of a named team
+
+In a [named team](../how-to/multi-agent/give-a-team-work.md) (`runNamedTeam`) the lead joins the finished parts into the one answer. The lead is `integrator` when you set it. Otherwise it is the member the team itself calls its lead, chair, coordinator or decider: the snapshot's `metadata.lead` (a member's id or name), a member's name or id, the team's own name or `description`, a member's capabilities, in that order. A `metadata.lead` that names nobody in the roster is passed over. When nothing says so, it is the first member of the roster. The trace's `society-integrator` event says who was asked to join.
+
+- **The lead already wrote the closing part.** When the plan ends with a part of the lead that puts the others together, that text is the answer, and no further call is made.
+- **The lead did not finish.** When its part or the joining step failed, was denied or ran out of time, one other member that finished its part is asked once instead. The run is `partial`. Nobody else is asked when the lead had already written a `package` part from the parts of others: its text then comes first in the answer.
+- **Nobody could join.** The finished parts are the answer, in plan order, each under its member's name, with the lead's conclusion first when it wrote one from the others.
+
+Only the roster's own members are asked. The joining step keeps to what is left of `limits.maxWallClockMs`. The answer names each part that is not finished in one sentence, for example that a person denied a step, and its last line says what to do next.
+
+What looks like a credential in a member's error (a key or token in a known form, a password in an address) is written as `[redacted]` there and in what the other members read, but a secret in another form stays, so keep secrets out of error texts; `memberResults` keeps the error as the member gave it.
+
+When a member throws an object, only its own `message` is passed on, or the texts of a list, never the other fields, such as a server's headers. A failed or cancelled `output` is passed on when it is a string or a list with texts, never as any other object. A completed `output` that is not a string is read as text: a list of only text parts as its texts, any other list or object as JSON, an empty one as no answer; a model's thinking parts are left out.
+
+A run does not survive a restart of its process: start it again. The same finished parts give the same choice of who joins, so a host that keeps its members' answers by run, member, part and `attempt` does not pay for the joining twice.
+
+<details><summary>Source</summary>
+
+`namedTeamLead`, `planTeamJoin` and `composeTeamAnswer` in `packages/core/src/named-team-lead.ts`; the cases are in `packages/core/src/named-team-lead.test.ts`.
+
+</details>
+
 ## How it behaves under failure
 
 | What happens | What you get |

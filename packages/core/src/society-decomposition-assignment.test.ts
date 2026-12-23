@@ -348,6 +348,23 @@ describe("R1 — fallback lanes are materially different or there is only one", 
     }
     expect(kept({ successCriterion: "every investor of 2024 is listed" })).toEqual(["a", "b"]);
     expect(kept({ owner: "member-2" })).toEqual(["a", "b"]);
+    // A program's own lanes can hold anything: a number is its digits, an object its content, also without a prototype.
+    const bare = (value: object): object => Object.assign(Object.create(null) as object, value);
+    expect(kept({ owner: bare({ id: "member-1" }) })).toEqual(["a", "b"]);
+    expect(kept({ dependsOn: [bare({ id: "z" })] })).toEqual(["a", "b"]);
+    const lanes = (one: object, two: object): unknown[] => dedupeSubtasksByObjective([
+      { id: 1, objective, successCriterion: "1 is done", ...one },
+      { id: 2, objective, successCriterion: "2 is done", ...two },
+    ] as unknown as { id: string; objective: string }[]).map((s) => s.id);
+    expect(lanes({ owner: 7, dependsOn: [3] }, { owner: "7", dependsOn: ["3"] })).toEqual([1]);
+    expect(lanes({ owner: bare({ id: 7 }) }, { owner: { id: 7 } })).toEqual([1]);
+    expect(lanes({ owner: { id: 7 } }, { owner: { id: 8 } })).toEqual([1, 2]);
+    expect(lanes({ dependsOn: "3" }, { dependsOn: 3 })).toEqual([1]);
+    expect(lanes({ successCriterion: 5 }, { successCriterion: "5" })).toEqual([1]);
+    // What waits for the repeat waits for the one that runs, whatever the type of its id.
+    expect(dedupeSubtasksByObjective([
+      { id: 1, objective }, { id: 2, objective }, { id: 3, objective: "Join", dependsOn: [1] }, { id: 4, objective: "Join", dependsOn: [2] },
+    ] as unknown as { id: string; objective: string }[]).map((s) => s.id)).toEqual([1, 3]);
     expect(kept({ dependsOn: [] })).toEqual(["a", "b"]);
   });
 

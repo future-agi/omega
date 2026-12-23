@@ -144,7 +144,20 @@ describe("a named team runs every part the lead planned", () => {
     const result = await run({ ...limited.options, limits: { maxSubtaskRuns: 20 } });
     expect(limited.seen.calls).toHaveLength(20);
     expect(result.status).toBe("partial");
-    expect(result.output).toContain("subtask-40");
+    expect(result.output).toContain(
+      '- Eve, "Count the crates of dock AN": it did not start, because the run reached its limit of 20 parts (maxSubtaskRuns).',
+    );
+  });
+
+  it("keeps every other limit the host sets", async () => {
+    const { options, seen } = teamRun(
+      FIVE,
+      parts(["Count dock A", "Count dock B"], (n) => (n === 1 ? { dependsOn: ["subtask-1"] } : {})),
+    );
+    const result = await run({ ...options, limits: { maxRounds: 1 } });
+    expect(seen.calls).toHaveLength(1);
+    expect(result.status).toBe("partial");
+    expect(result.output).toContain("the run reached its limit of 1 round (maxRounds)");
   });
 
   it.each([
@@ -281,7 +294,7 @@ describe("a named team runs every part the lead planned", () => {
     const result = await run(options);
     expect(result.status).toBe("completed");
     for (const member of members)
-      expect(seen.planner[0]).toContain(`id=${member.id} | role: ${member.name} (`);
+      expect(seen.planner[0]).toContain(`id=${member.id} | name: ${member.name} | `);
     expect(seen.calls.map((call) => call.memberId)).toEqual(["member-3"]);
   });
 });

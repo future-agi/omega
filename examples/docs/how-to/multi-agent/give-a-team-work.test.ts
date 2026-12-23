@@ -170,9 +170,9 @@ test("out-of-roster planner owners never reach the host executor", async (t) => 
     ...plan, subtasks: [{ ...plan.subtasks[0], owner: "outside-roster" }],
   })] });
   const execute = t.mock.fn(options.executeMember);
-  const { integrator: _assertion, ...withoutAssertion } = options;
+  const { integrator: _lead, ...withoutLead } = options;
   const result = await runNamedTeam("release-team", task, {
-    ...withoutAssertion, executeMember: execute,
+    ...withoutLead, executeMember: execute,
     planner: { ...options.planner, decompositionProvider: planner },
   });
   assert.ok(execute.mock.callCount() > 0);
@@ -181,16 +181,15 @@ test("out-of-roster planner owners never reach the host executor", async (t) => 
   assert.ok(Object.values(result.memberResults).every((row) => roster.has(row.memberId)));
 });
 
-test("integrator asserts rather than selects, and an out-of-roster assertion rejects", async (t) => {
+test("integrator is the lead that joins, and an out-of-roster one rejects", async (t) => {
   const { options } = fixture();
   const execute = t.mock.fn(options.executeMember);
   const result = await runNamedTeam("release-team", task, {
     ...options, integrator: "researcher", executeMember: execute,
   });
-  assert.equal(result.status, "partial");
-  assert.ok(execute.mock.calls.every(({ arguments: [, input] }) => input.kind === "subtask"));
-  assert.match(result.output, /researcher/);
-  assert.match(result.output, /critic/);
+  assert.equal(result.status, "completed");
+  assert.deepEqual(execute.mock.calls.filter(({ arguments: [, input] }) => input.kind === "integration")
+    .map(({ arguments: [id] }) => id), ["researcher"]);
   await assert.rejects(runNamedTeam("release-team", task, {
     ...options, integrator: "outside-roster",
   }), /integrator must be a roster member/);
@@ -224,18 +223,22 @@ test("truncated writing and declined integration keep their text as failed attem
     truncatedTurn,
     truncatedTurn,
     { content: declined, decline: { kind: "classifier_refusal", providerReason: "refusal" } },
+    { content: declined, decline: { kind: "classifier_refusal", providerReason: "refusal" } },
   ] });
   const { options } = createExample({ planner, members });
   const result = await runNamedTeam("release-team", task, options);
   assert.equal(result.status, "partial");
   assert.deepEqual(Object.values(result.memberResults).map((row) =>
-    [row.subtaskId, row.status, row.output]), [
-    ["research", "completed", research],
-    ["write", "failed", truncated],
-    ["$integration", "failed", declined],
+    [row.memberId, row.subtaskId, row.status, row.output]), [
+    ["researcher", "research", "completed", research],
+    ["writer", "write", "failed", truncated],
+    ["critic", "$integration", "failed", declined],
+    ["researcher", "$integration", "failed", declined],
   ]);
-  assert.match(result.output, /Not done \(1 of 2 parts\)/);
-  assert.match(result.output, /The parts were not integrated/);
+  assert.ok(result.output.startsWith(`Researcher:\n${research}`));
+  assert.match(result.output, /Partly done: 1 of 2 parts is finished\./);
+  assert.match(result.output, /Writer, ".*": it said that its part is not complete/);
+  assert.match(result.output, /Critic could not put the parts together/);
 });
 
 test("a failed writer leaves research available to the unchanged integration runner", async (t) => {
@@ -256,7 +259,7 @@ test("a failed writer leaves research available to the unchanged integration run
   assert.deepEqual(requests, []);
   assert.equal(result.status, "partial");
   assert.ok(result.output.startsWith(`Release summary: ${research} Writing is unfinished.`));
-  assert.match(result.output, /Not done \(1 of 2 parts\)/);
+  assert.match(result.output, /Writer, ".*": it stopped with an error: Writer unavailable\./);
   const rows = Object.values(result.memberResults);
   assert.equal(rows.find((row) => row.memberId === "researcher")?.output, research);
   assert.deepEqual(rows.filter((row) => row.status === "error").map((row) => row.memberId),

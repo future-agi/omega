@@ -128,7 +128,9 @@ export interface DecompositionDiagnostic {
     | "role-normalized"
     | "child-rejected-unknown-role"
     | "child-rejected-malformed"
+    /** Not reported any more: a part with an id that is already used gets an id of its own (`child-id-repeated`). */
     | "child-rejected-duplicate-id"
+    | "child-id-repeated"
     | "child-rejected-duplicate-objective"
     | "dependency-dropped"
     | "plan-too-small"
@@ -491,6 +493,8 @@ export function dedupeSubtasksByObjective<
  * and the parts it waits for. A caller's own lanes can hold anything under the last two names. */
 interface ComparedPart {
   readonly id: string;
+  /** The id the planner wrote, when another part has it too and this one got its own. */
+  readonly writtenId?: string | undefined;
   readonly objective: string;
   readonly successCriterion?: string;
   readonly owner?: unknown;
@@ -500,7 +504,7 @@ interface ComparedPart {
 /** Parse and validate model response text into a TbTaskDecomposition. Fail-closed. */
 function parseDecompositionResponse(
   text: string,
-  onDiagnostic?: DecompositionDiagnosticSink
+  onDiagnostic?: DecompositionDiagnosticSink, team?: NamedTeamPlan
 ): TbTaskDecomposition {
   // Extract JSON from the response (model might wrap it in backticks)
   const jsonMatch = /\{(?<!\{[\s\S]*?\{)[\s\S]*\}/.exec(text);
@@ -524,9 +528,18 @@ function parseDecompositionResponse(
     return { mode: "single" };
   }
 
-  const rawSubtasks = obj["subtasks"];
-  if (!Array.isArray(rawSubtasks) || rawSubtasks.length === 0) {
+  const plannedRows = obj["subtasks"];
+  if (!Array.isArray(plannedRows) || plannedRows.length === 0) {
     return { mode: "single" };
+  }
+  // No planned part is lost because the planner gave its id to another one too.
+  const { rows: rawSubtasks, writtenIds } = rowsWithOwnIds(plannedRows as unknown[]);
+  for (const [id, written] of writtenIds) {
+    emitDiagnostic(onDiagnostic, {
+      code: "child-id-repeated",
+      message: `subtask id ${plainLine(written)} was already used; this part runs as ${plainLine(id)}`,
+      subtaskId: id,
+    });
   }
 
   const parsedSubtasks: OrderedSubtask[] = [];
@@ -582,14 +595,6 @@ function parseDecompositionResponse(
         subtaskId: id,
       });
     }
-    if (seenIds.has(id)) {
-      emitDiagnostic(onDiagnostic, {
-        code: "child-rejected-duplicate-id",
-        message: `subtask id ${id} already used; duplicate rejected`,
-        subtaskId: id,
-      });
-      continue;
-    }
     seenIds.add(id);
     if (typeof s["owner"] === "string") owners.set(id, s["owner"].trim());
     parsedSubtasks.push({ id, objective, role, dependsOn, successCriterion });
@@ -600,9 +605,14 @@ function parseDecompositionResponse(
   }
 
   // The same work must never be dispatched twice. A part that waited for a repeat waits for the part that runs.
-  const repeats = repeatedParts(parsedSubtasks.map((subtask) => ({ ...subtask, owner: owners.get(subtask.id) ?? "" })), onDiagnostic);
+  const repeats = repeatedParts(parsedSubtasks.map((subtask) => ({
+    ...subtask,
+    owner: owners.get(subtask.id) ?? "",
+    writtenId: writtenIds.get(subtask.id),
+  })), onDiagnostic);
   const runsAs = new Map([...repeats].map(([place, first]) => [parsedSubtasks[place]!.id, first.id]));
   const deduped = parsedSubtasks.filter((subtask) => !runsAs.has(subtask.id));
+  for (const [repeat, first] of runsAs) team?.repeats.set(repeat, first);
 
   // Validate dependency references. A dep on a REJECTED child is dropped (that
   // child is gone, not unknowable); a dep on an id that was never in the plan at
@@ -754,7 +764,7 @@ export async function decomposeTbTask(input: DecomposeTbTaskInput): Promise<TbTa
   const decomposition = parseDecompositionResponse(responseText, (diagnostic) => {
     if (diagnostic.code.startsWith("child-rejected-")) rejectedChildren += 1;
     emitDiagnostic(input.onDiagnostic, diagnostic);
-  });
+  }, namedTeamPlanOf(input));
 
   // A plan smaller than the caller's minimum (by default one subtask, which has no benefit over a single
   // agent) is treated as single, and the diagnostic says why. Without it, runSociety's caller sees its plan
@@ -922,10 +932,13 @@ function repeatedParts<T extends ComparedPart>(parts: readonly T[], onDiagnostic
   for (const [place, part] of parts.entries()) {
     // "part-2 is done" says no more than "part-1 is done". In a longer criterion the id can be the name of the work, so it counts.
     const written = comparedText(String(part.successCriterion ?? ""));
-    const id = `${comparedText(String(part.id))} `;
-    const criterion = written.startsWith(id) && SAYS_ONLY_DONE.test(written.slice(id.length)) ? "" : written;
-    const waitsFor = [...new Set([part.dependsOn ?? []].flat().map((id) => runsAs.get(String(id)) ?? String(id)))].sort();
-    const key = JSON.stringify([comparedText(part.objective), criterion, String(part.owner ?? ""), waitsFor]);
+    const saysOnlyDone = [part.id, part.writtenId ?? part.id].some((planned) => {
+      const id = `${comparedText(String(planned))} `;
+      return written.startsWith(id) && SAYS_ONLY_DONE.test(written.slice(id.length));
+    });
+    const criterion = saysOnlyDone ? "" : written;
+    const waitsFor = [...new Set([part.dependsOn ?? []].flat().map((id) => runsAs.get(textOfAny(id)) ?? textOfAny(id)))].sort();
+    const key = JSON.stringify([comparedText(part.objective), criterion, textOfAny(part.owner ?? ""), waitsFor]);
     const first = firstByKey.get(key);
     if (first === undefined) {
       firstByKey.set(key, part);
@@ -972,3 +985,70 @@ function comparedText(text: string): string {
     .filter((word) => word.length > 0)
     .join(" ");
 }
+
+/** Any value as a text to compare: an object as its JSON, for String() makes all objects alike and throws on one without a prototype. */
+function textOfAny(value: unknown): string {
+  if (typeof value !== "object" || value === null) return String(value);
+  try {
+    return JSON.stringify(value) ?? "";
+  } catch {
+    return "";
+  }
+}
+
+/**
+ * A plan's rows, each with an id that no other row has: the second "subtask-1" becomes "subtask-1-2". `writtenIds` holds
+ * the new ids with the one the planner wrote.
+ *
+ * A row that waits for an id with several parts waits for each of them that stands before it, else for the first. In a
+ * plan where a part waits for a later one it waits for the first only, as more could close a circle.
+ */
+export function rowsWithOwnIds(rows: readonly unknown[]): {
+  readonly rows: readonly unknown[];
+  readonly writtenIds: ReadonlyMap<string, string>;
+} {
+  const idOf = (row: unknown): string => {
+    const id = typeof row === "object" && row !== null ? (row as { readonly id?: unknown }).id : undefined;
+    return typeof id === "string" ? id : "";
+  };
+  const writtenIds = new Map<string, string>();
+  const placesOf = new Map<string, number[]>();
+  for (const [place, row] of rows.entries()) {
+    const id = idOf(row);
+    if (id === "") continue;
+    const places = placesOf.get(id);
+    if (places === undefined) placesOf.set(id, [place]);
+    else places.push(place);
+  }
+  if ([...placesOf.values()].every((places) => places.length === 1)) return { rows, writtenIds };
+  const taken = new Set(placesOf.keys());
+  const ownIds = rows.map(idOf);
+  for (const [id, places] of placesOf) {
+    let count = 1;
+    for (const place of places.slice(1)) {
+      do count += 1; while (taken.has(`${id}-${count}`));
+      ownIds[place] = `${id}-${count}`;
+      taken.add(ownIds[place]);
+      writtenIds.set(ownIds[place], id);
+    }
+  }
+  const waitsFor = (row: unknown): unknown[] => {
+    const dependsOn = typeof row === "object" && row !== null ? (row as { readonly dependsOn?: unknown }).dependsOn : undefined;
+    return Array.isArray(dependsOn) ? dependsOn : [];
+  };
+  const inOrder = rows.every((row, place) => waitsFor(row).every((id) => (placesOf.get(String(id))?.[0] ?? -1) < place));
+  return {
+    writtenIds,
+    rows: rows.map((row, place) => {
+      if (ownIds[place] === "") return row;
+      const dependsOn = waitsFor(row).flatMap((id) => {
+        const places = typeof id === "string" ? placesOf.get(id) ?? [] : [];
+        return places.length < 2 || !inOrder ? [id] : places.filter((other) => other < place).map((other) => ownIds[other]);
+      });
+      return { ...(row as object), id: ownIds[place], ...(dependsOn.length > 0 ? { dependsOn } : {}) };
+    }),
+  };
+}
+
+// Declared here, after the rest of the module, so the line numbers above are unchanged.
+import { namedTeamPlanOf, type NamedTeamPlan } from "./named-team-plan.js";
