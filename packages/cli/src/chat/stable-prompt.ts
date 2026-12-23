@@ -25,12 +25,14 @@ export const DETAILED_SECTION_HEADING =
 
 /**
  * Whether the chat keeps one system prompt on `provider`'s route: every route that leaves a turn's own text where it was
- * shown (`ModelProvider.keepsTurnHints`), at the vendor's address, a gateway or the user's own address. A subscription
- * sign-in keeps the prompt composed for each turn.
+ * shown (`ModelProvider.keepsTurnHints`), at the vendor's address, a gateway or the user's own address, and the ChatGPT
+ * sign-in. Any other subscription sign-in keeps the prompt composed for each turn.
  */
 export function keepsOneSystemPrompt(provider: ModelProvider | undefined): boolean {
   if (provider === undefined || ownField(provider, "keepsTurnHints") !== true) return false;
-  return routeBilling(provider.route) !== "plan";
+  const { route } = provider;
+  if (route?.providerId === "openai" && route.endpointId === "codex") return true;
+  return routeBilling(route) !== "plan";
 }
 
 /** The first and last line of the settings part of a composed prompt, or undefined when it has none. */

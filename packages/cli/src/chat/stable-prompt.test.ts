@@ -173,8 +173,10 @@ describe("the routes that keep one system prompt", () => {
     expect(keepsOneSystemPrompt(undefined)).toBe(false);
   });
 
-  it("are not a subscription sign-in", () => {
-    expect(keepsOneSystemPrompt(provider(at("openai", "codex")))).toBe(false);
+  it("are the ChatGPT sign-in, and no other subscription sign-in", () => {
+    const chatGpt = at("openai", "codex");
+    declareRouteBilling(chatGpt, "plan");
+    expect(keepsOneSystemPrompt(provider(chatGpt))).toBe(true);
     const claude = at("anthropic");
     declareRouteBilling(claude, "plan");
     expect(keepsOneSystemPrompt(provider(claude))).toBe(false);
