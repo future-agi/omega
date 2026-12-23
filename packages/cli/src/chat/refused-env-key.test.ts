@@ -286,6 +286,25 @@ describe("--model auto for a person who said no to a key variable", () => {
     expect(await keySent(env, ["--model", "auto"])).toBe("Bearer fake-other");
   });
 
+  it("goes on with the next provider when a saved key can not start its own", async () => {
+    // Snowflake needs the name of an account beside the key, and here there is none.
+    const auto = ["--model", "auto"];
+    const env = launch({ SNOWFLAKE_CORTEX_PAT: "fake-pat" });
+    refuseEnvKey(env, "OPENAI_API_KEY");
+    await add(env, "snowflake-cortex");
+    expect(await resolveChatBackend({ env, fetch: answer }, auto)).toEqual({
+      ok: false,
+      message: expect.stringMatching(/^--model auto could not use .* "snowflake-cortex": /u),
+    });
+    expect(sent).toEqual([]);
+    env["OPENCODE_API_KEY"] = "fake-variable";
+    expect(await keySent(env, auto)).toBe("Bearer fake-variable");
+    Reflect.deleteProperty(env, "OPENCODE_API_KEY");
+    await add(env, "opencode");
+    expect(await keySent(env, auto)).toBe("Bearer fake-saved");
+    expect(hosts).toEqual(["opencode.ai", "opencode.ai"]);
+  });
+
   it("stays on the provider that --backend names", async () => {
     const env = launch();
     refuseEnvKey(env, "OPENAI_API_KEY");

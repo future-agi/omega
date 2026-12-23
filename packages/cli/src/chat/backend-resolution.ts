@@ -497,25 +497,25 @@ export async function resolveChatBackend(
     const explicitEchoModel = requestedModel !== undefined && chatProviderBackendId(requestedModel, "") === "echo";
     if (backend === undefined && !explicitEchoModel) {
       if (autoModelRequested) {
-        const own = await personAutoChoice(io.env ?? process.env); const stored = await firstStoredVendor(io.env ?? process.env) ?? CONNECT_VENDORS.find((vendor) => own.saved.has(vendor));
-        const envKey = stored === undefined ? firstEnvKeyVendor(io.env ?? process.env, own.refused) : undefined;
-        const autoVendor = stored ?? envKey;
-        if (autoVendor !== undefined) {
+        const own = await personAutoChoice(io.env ?? process.env); const stored = await firstStoredVendor(io.env ?? process.env);
+        // A key from `omega providers add` can not always start its provider (Azure needs its resource name too): then the next one is tried, and last a key variable.
+        const saved = stored !== undefined ? [stored] : CONNECT_VENDORS.filter((vendor) => own.saved.has(vendor));
+        const envKey = stored === undefined ? firstEnvKeyVendor(io.env ?? process.env, new Set([...own.refused, ...saved])) : undefined;
+        let failure: string | undefined;
+        for (const autoVendor of envKey !== undefined ? [...saved, envKey] : saved) {
           const autoResolution = await resolveDefaultConnectBackend({
             vendor: autoVendor,
             store: profileConnectStore(io.env ?? process.env),
             ...(io.env !== undefined ? { env: io.env } : {}),
             totalTimeoutMs: clientModelTotalTimeoutMs(undefined, io.env ?? process.env),
             ...stallOptions,
-          }, options?.onNotice ?? writeStderrNotice);
+          }, options?.onNotice ?? writeStderrNotice).catch((error: unknown) => { if (own.saved.size === 0) throw error; return { ok: false as const, reason: error instanceof Error ? error.message : String(error) }; });
           if (autoResolution.ok) {
             return { ok: true, provider: autoResolution.provider, model: autoResolution.model, resolvedCredentialVendor: autoVendor, credentialHome: keyHomes(io.env ?? process.env).own };
           }
-          return {
-            ok: false,
-            message: `--model auto could not use configured vendor "${autoVendor}": ${autoResolution.reason}`
-          };
+          failure ??= `--model auto could not use configured vendor "${autoVendor}": ${autoResolution.reason}`;
         }
+        if (failure !== undefined) return { ok: false, message: failure };
         // A provider the person added is named with the flags that use it.
         const added = own.refused.size === 0 ? addedProviderAutoMessage(io.env ?? process.env) : undefined;
         // A person's chat goes on below as without `--model auto`: it starts with no model and leads into setup.
