@@ -292,7 +292,7 @@ export const VENDOR_PROFILES: Record<ConnectVendor, VendorProfile> = {
   clova: {
     label: "Naver CLOVA Studio",
     defaultModel: "HCX-005",
-    apiKeyEnv: "CLOVASTUDIO_API_KEY",
+    apiKeyEnv: "CLOVASTUDIO_API_KEY", apiKeyEnvAliases: ["CLOVA_API_KEY"],
     modelEnv: "OMEGA_CLOVA_MODEL",
     kind: "openai-compatible",
     baseUrl: "https://clovastudio.stream.ntruss.com/v1/openai",

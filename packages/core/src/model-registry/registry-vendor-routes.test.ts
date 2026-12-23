@@ -81,6 +81,15 @@ describe("vendors only Omega's table routes", () => {
     expect(provider.id).toBe(`${prefix}:org/probe-model:v1`);
   });
 
+  it.each([
+    [{ CLOVA_API_KEY: "k-two" }, "Bearer k-two"],
+    [{ CLOVA_API_KEY: "k-two", CLOVASTUDIO_API_KEY: "k-one" }, "Bearer k-one"],
+  ])("clova: takes its key from CLOVA_API_KEY too, after CLOVASTUDIO_API_KEY", async (env, sent) => {
+    const { seen, fetch } = recorder();
+    await createProviderFromModel("clova:HCX-005", { env, fetch }).generate(request());
+    expect(seen[0]!.headers.authorization).toBe(sent);
+  });
+
   it.each(DIRECT)("%s: streams text deltas from server-sent events", async (prefix, _base, keyEnv) => {
     const { seen, fetch } = recorder();
     const provider = createProviderFromModel(`${prefix}:m`, { env: { [keyEnv]: "k" }, fetch });
@@ -97,7 +106,7 @@ describe("vendors only Omega's table routes", () => {
   it.each(DIRECT)("%s: with no key, nothing is sent and the error names the variable to set", async (prefix, _base, keyEnv) => {
     const { seen, fetch } = recorder(() => new Response("unauthorized", { status: 401 }));
     const provider = createProviderFromModel(`${prefix}:m`, { env: {}, fetch });
-    await expect(provider.generate(request())).rejects.toThrow(`Set ${keyEnv} and run again`);
+    await expect(provider.generate(request())).rejects.toThrow(`Set ${prefix === "clova" ? "CLOVASTUDIO_API_KEY or CLOVA_API_KEY" : keyEnv} and run again`);
     expect(seen).toHaveLength(0);
   });
 

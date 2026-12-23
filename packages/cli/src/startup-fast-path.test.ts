@@ -3,6 +3,7 @@ import { chmodSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSyn
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { CONNECT_VENDORS, vendorApiKeyEnvNames, vendorEnvApiKey } from "./connect/vendor-metadata.js";
 import {
   canUseStartupFastPath,
   formatFastAuthStatus,
@@ -352,5 +353,51 @@ describe("startup-fast-path (zero-@omega/core helpers)", () => {
     const text = formatFastAuthStatus(report);
     expect(text).toContain("kept in quarantine");
     expect(text).toContain("omega chat --backend claude-code");
+  });
+});
+
+describe("omega auth status --json and the variables a chat reads its key from", () => {
+  const home = path.join(os.tmpdir(), "omega-auth-status-no-such-home");
+  const rows = (env: NodeJS.ProcessEnv) => inspectFastAuthStatus({ OMEGA_HOME: home, ...env }).vendors;
+  // What 1.9.0 printed, in its order. Scripts read these rows; a new vendor goes behind them.
+  const ROWS_OF_190 = [
+    "anthropic", "openai", "google", "groq", "openrouter", "xai", "deepseek", "mistral", "qwen", "moonshot", "zai",
+    "nvidia", "together", "fireworks", "cerebras", "perplexity", "ollama", "lmstudio", "huggingface", "baseten",
+    "nebius", "upstage", "ai21", "siliconflow", "sarvam", "deepinfra", "sambanova", "aimlapi", "clova", "featherless",
+    "telnyx", "apertis", "doubleword", "github-copilot", "opencode",
+  ];
+
+  it("starts with the rows of 1.9.0, in the same order and with the same fields", () => {
+    const now = rows({});
+    expect(now.slice(0, ROWS_OF_190.length)).toEqual(
+      ROWS_OF_190.map((vendor) => ({ vendor, configured: false, source: "none" })),
+    );
+    expect(now.slice(ROWS_OF_190.length).map((row) => row.vendor)).toEqual([
+      "poe", "snowflake-cortex", "azure", "gitlab", "digitalocean",
+    ]);
+  });
+
+  it.each(["CLOVASTUDIO_API_KEY", "CLOVA_API_KEY"])("knows a CLOVA key in %s, and the chat uses it", (name) => {
+    const env = { [name]: "placeholder-key" };
+    expect(rows(env).find((row) => row.vendor === "clova")).toEqual({
+      vendor: "clova", configured: true, source: "env", authMode: "apiKey", envVar: name,
+    });
+    expect(vendorEnvApiKey("clova", env)).toEqual({ envVar: name, value: "placeholder-key" });
+  });
+
+  it("names the variable a CLOVA request takes when both are set", () => {
+    const env = { CLOVA_API_KEY: "placeholder-two", CLOVASTUDIO_API_KEY: "placeholder-one" };
+    expect(rows(env).find((row) => row.vendor === "clova")?.envVar).toBe("CLOVASTUDIO_API_KEY");
+    expect(vendorEnvApiKey("clova", env)?.value).toBe("placeholder-one");
+  });
+
+  it("has every variable of the vendor table, first one first", () => {
+    for (const vendor of CONNECT_VENDORS) {
+      const names = vendorApiKeyEnvNames(vendor);
+      for (const [place, name] of names.entries()) {
+        const env = Object.fromEntries(names.slice(place).map((later) => [later, "placeholder-key"]));
+        expect(rows(env).find((row) => row.vendor === vendor), name).toMatchObject({ source: "env", envVar: name });
+      }
+    }
   });
 });

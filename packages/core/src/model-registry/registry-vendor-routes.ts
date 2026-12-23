@@ -127,7 +127,7 @@ export function registryVendorRoute(vendor: string): RegistryVendorRoute | undef
   const endpoint = BUILTIN_ENDPOINTS.find((candidate) => candidate.providerId === provider.id && candidate.id === "api" && candidate.transport === "chat-completions");
   if (endpoint === undefined) return undefined;
   const primaryKey = provider.authMethods.find((method) => method.envVar !== undefined)?.envVar;
-  const keyEnv = primaryKey !== undefined ? [primaryKey] : [];
+  const keyEnv = primaryKey !== undefined ? [primaryKey, ...(provider.id === "clova" ? ["CLOVA_API_KEY"] : [])] : []; // The second name is the one `omega auth status` showed first; `omega chat` reads both too.
   return {
     kind: "direct",
     vendor: provider.id,
