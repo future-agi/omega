@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { ThinkingBinding, refusedThinkingFallbackFetch } from "./anthropic-thinking-binding.js";
 import { AnthropicMessagesProvider, ChatCompletionsCompatibleProvider } from "./models.js";
 import { BedrockConverseProvider } from "./bedrock-provider.js";
 import { createRetryingModelProvider } from "./model-retry.js";
@@ -425,6 +426,38 @@ describe("thinking a Chat Completions route hands on", () => {
       turn(createRetryingModelProvider(provider, { maxRetries: 0, ...noWait })),
     ).rejects.toThrow("400");
     expect(bodies).toHaveLength(2);
+  });
+
+  it("remembers a refused block by a short name, however long its signature is", () => {
+    const binding = new ThinkingBinding(false);
+    const messages = [
+      {
+        role: "assistant",
+        content: "a",
+        reasoning_details: [{ type: "reasoning.text", signature: "s".repeat(1_000_000) }],
+      },
+    ];
+    expect(binding.learn(REFUSED, { messages })).toBe(true);
+    expect([...binding["refused"]].map((key) => key.length)).toEqual([44]);
+    expect(binding.withoutRefused(messages)).toEqual([{ role: "assistant", content: "a" }]);
+  });
+
+  it("does not read the request again while nothing was refused", async () => {
+    const messages = [{ role: "assistant", content: "a", reasoning_details: [] }];
+    const init = { method: "POST", body: JSON.stringify({ messages }) };
+    const send = vi.fn(async () => Response.json({}));
+    const parse = vi.spyOn(JSON, "parse");
+    try {
+      const wrapped = refusedThinkingFallbackFetch(
+        send as unknown as typeof fetch,
+        new ThinkingBinding(false),
+      );
+      await wrapped("https://route.test", init);
+      expect(parse).not.toHaveBeenCalled();
+    } finally {
+      parse.mockRestore();
+    }
+    expect(send.mock.calls).toEqual([["https://route.test", init]]);
   });
 
   it("leaves any other refusal and its thinking alone", async () => {

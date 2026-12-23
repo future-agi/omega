@@ -9,6 +9,7 @@
  * The same goes for a Chat Completions route that hands Claude's thinking on (`reasoning_details`, as OpenRouter does).
  * Source: https://platform.claude.com/docs/en/build-with-claude/preserved-thinking
  */
+import { createHash } from "node:crypto";
 import { takeModelResend } from "./model-resend-allowance.js";
 import { isOneKeyResendForbidden } from "./one-key-gateway-evidence.js";
 import type { JsonObject, JsonValue } from "./types.js";
@@ -32,6 +33,11 @@ export class ThinkingBinding {
   /** `asks`: the route takes the `block_binding` setting. */
   constructor(private asks: boolean) {}
 
+  /** Whether any block was refused so far: until then `withoutRefused` changes nothing. */
+  get knowsRefused(): boolean {
+    return this.refused.size > 0;
+  }
+
   /** The addition to `thinking: { type: "adaptive" }`. The API refuses it with any other thinking type. */
   setting(): JsonObject {
     return this.asks ? { block_binding: { prefix_mismatch_behavior: "drop_block" } } : {};
@@ -50,7 +56,10 @@ export class ThinkingBinding {
     return { ...headers, [name]: [...new Set([...present, BINDING_BETA])].join(",") };
   }
 
-  /** `messages` without the thinking blocks a route refused; the same array when there are none. */
+  /**
+   * `messages` without the thinking blocks a route refused; the same array when there are none. A Chat Completions message
+   * loses all its thinking when one block of it was refused: Claude takes no gap in the middle.
+   */
   withoutRefused<T extends JsonValue>(messages: T[]): T[] {
     if (this.refused.size === 0) return messages;
     return messages.flatMap((message) => {
@@ -111,8 +120,10 @@ export function refusedThinkingFallbackFetch(
   ): Promise<Response> => {
     if (typeof init?.body !== "string" || !init.body.includes('"reasoning_details"'))
       return fetchImpl(input, init);
-    const body = JSON.parse(init.body) as JsonObject;
+    const text = init.body;
     const send = (): Promise<Response> => {
+      if (!binding.knowsRefused) return fetchImpl(input, init);
+      const body = JSON.parse(text) as JsonObject;
       const messages = binding.withoutRefused(body.messages as JsonValue[]);
       return fetchImpl(
         input,
@@ -132,7 +143,9 @@ export function refusedThinkingFallbackFetch(
       .clone()
       .text()
       .catch(() => "");
-    return binding.learn(answer, body) && takeModelResend() ? send() : response;
+    return binding.learn(answer, JSON.parse(text) as JsonObject) && takeModelResend()
+      ? send()
+      : response;
   };
   return fallback as typeof fetch;
 }
@@ -148,7 +161,7 @@ function hasSetting(body: JsonObject): boolean {
   return isObject(body.thinking) && body.thinking.block_binding !== undefined;
 }
 
-/** What names a thinking block: its signature, or the data of a redacted one. Reads the Messages, the Bedrock Converse and the Chat Completions shape. */
+/** What names a thinking block: a hash of its signature, which can be many KB, or of the data of a redacted one. Reads the Messages, the Bedrock Converse and the Chat Completions shape. */
 function thinkingKey(block: JsonValue): string | undefined {
   if (!isObject(block)) return undefined;
   const converse = isObject(block.reasoningContent) ? block.reasoningContent : undefined;
@@ -161,7 +174,9 @@ function thinkingKey(block: JsonValue): string | undefined {
         : block.type === "reasoning.text"
           ? block.signature
           : (text?.signature ?? converse?.redactedContent);
-  return typeof key === "string" && key !== "" ? key : undefined;
+  return typeof key === "string" && key !== ""
+    ? createHash("sha256").update(key).digest("base64")
+    : undefined;
 }
 
 function isObject(value: unknown): value is JsonObject {
