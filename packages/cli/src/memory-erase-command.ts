@@ -278,7 +278,7 @@ export async function memoryEraseCommand(rawArgs: readonly string[], io: MemoryE
   const held = receipts.length - lines.length;
   const checked = results.reduce((sum, { recheck }) => sum + recheck.checked, 0), recheckVerified = results.reduce((sum, { recheck }) => sum + recheck.verified.size, 0);
   const recheckBody = checked > 0
-    ? { recheck: { checked, verified: recheckVerified, heldBy: Object.fromEntries(results.flatMap(({ recheck }) => [...recheck.heldBy])) as JsonObject } }
+    ? { recheck: { checked, verified: recheckVerified, heldBy: Object.fromEntries(results.flatMap(({ recheck }) => [...recheck.heldBy])) as JsonObject, ...(results.some(({ recheck }) => recheck.parked.size > 0) ? { parked: [...new Set(results.flatMap(({ recheck }) => [...recheck.parked]))] } : {}) } }
     : {};
   output(io, json, { ...storeBody, selection, dryRun: false, matched: ids.length, erased, verified, receiptDir, receipts: receiptJson, ...mediaBody(media), ...brainCopiesBody(copies), ...recheckBody, ...(withBlocks ? { blocksMatched: blocks.length, blocksErased: blockReceipts.filter((receipt) => receipt.found).length, blocksVerified: blockReceipts.filter((receipt) => receipt.verified).length, blockReceipts } : {}), ...(transcripts !== undefined ? transcriptsBody(transcripts, sessionReceipts) : {}), ...trajectoriesBody(trajectories, trajectoriesErased, turns?.masked), ...scheduledTasksBody(tasks, tasksErased) }, [
     header,
@@ -287,7 +287,7 @@ export async function memoryEraseCommand(rawArgs: readonly string[], io: MemoryE
     ...(held > 0 ? [`  … ${held} more receipts in ${shownDir}`] : []),
     ...(trajectoriesErased > 0 ? [`  ${trajectoryWords(trajectoriesErased)} (records of past turns) erased`] : []), ...(turns?.failed ?? []).map((failure) => `  the records of past turns in ${shown(failure.file)} could not be erased (${failure.code})`), ...(tasksErased > 0 ? [`  ${scheduledTaskWords(tasksErased)} erased`] : []), ...(plans?.failed ?? []).map((failure) => `  the scheduled tasks in ${shown(failure.file)} could not be erased (${failure.code})`),
     ...(checked > 0 ? [`re-checked ${checked} receipt(s) after the set: ${recheckVerified} verified`] : []),
-    ...entries.filter(({ first, recheck }) => recheck.unverified.includes(first.recordId)).map(({ first, recheck }) => `  ${heldByLine(first.recordId, recheck.heldBy.get(first.recordId) ?? [], recheck.derived.includes(first.recordId), first)}`),
+    ...entries.filter(({ first, recheck }) => recheck.unverified.includes(first.recordId)).map(({ first, recheck }) => `  ${heldByLine(first.recordId, recheck, first)}`),
     ...mediaLines(media, verbose), ...copies.lines,
     `${erased} erased, ${verified} verified · ${withBlocks ? blockCountWords(blockReceipts) : ""}${transcripts !== undefined ? transcripts.module.chatSessionCountWords(sessionReceipts) : ""}${receipts.length + blockReceipts.length + sessionReceipts.length} receipts in ${shownDir}`,
     ...results.flatMap((result) => unverifiedHints(result.receipts.map((entry) => entry.receipt), result.recheck)), // one line per cause, from each receipt's own cause; nothing about another owner's records
@@ -304,8 +304,12 @@ interface MemoryEraseRecheck {
   readonly verified: ReadonlyMap<string, Awaited<ReturnType<typeof verifiablyDeleteMemory>>>;
   /** The re-checked ids that still read verified=false, in receipt order. */
   readonly unverified: readonly string[];
-  /** recordId -> the ids of the live records that hold its erased text (ids only, no text). Every unverified id has an entry. */
+  /** recordId -> the ids of the records that hold its erased text, or may hold it when in `parked` (ids only). Every unverified id has an entry. */
   readonly heldBy: ReadonlyMap<string, readonly string[]>;
+  /** The ids in `heldBy` of parked records: they are listed without their text, so each only may hold a copy. */
+  readonly parked: ReadonlySet<string>;
+  /** The re-checked ids whose first receipt names no other cause, that verified again, and that only a parked record in reach keeps from counting as verified. */
+  readonly unconfirmed: ReadonlySet<string>;
   /** the re-checked ids whose erased text only a record derived from them, of another owner, holds; that record is not named here. */
   readonly derived: readonly string[];
 }
@@ -330,8 +334,9 @@ async function recheckUnverified(
 ): Promise<MemoryEraseRecheck> {
   const verified = new Map<string, Awaited<ReturnType<typeof verifiablyDeleteMemory>>>();
   const heldBy = new Map<string, readonly string[]>();
-  if (elsewhere.length === 0 && firstPass.every((receipt) => receipt.verified && receipt.setErase !== true)) return { checked: 0, verified, unverified: [], heldBy, derived: [] };
+  if (elsewhere.length === 0 && firstPass.every((receipt) => receipt.verified && receipt.setErase !== true)) return { checked: 0, verified, unverified: [], heldBy, parked: new Set(), unconfirmed: new Set(), derived: [] };
   const erased = new Map(records.map((record) => [record.id, record]));
+  const subjectOf = idsByOwner(records);
   const stillThere = async () => {
     const live = await store.list(undefined, { allTenants: true });
     // A parked (evicted) record is listed without its text, so one in the erased record's workspace or owner counts as a holder.
@@ -339,38 +344,45 @@ async function recheckUnverified(
     /** The records that are still there and hold, or may hold, the text of `recordId`; with `others` only those of the other stores. */
     return (recordId: string, others = false) => {
       const target = erased.get(recordId);
-      if (target === undefined) return [];
+      if (target === undefined) return { live: [], parked: [] };
       // (fi-security ruling 2026-11-30): a holder counts only when the erasure could own it or it derives from the subject; a record
       // of another owner with no provenance link is that owner's own data, and nothing about it reaches this erase's output.
-      const subject = new Set([recordId, ...records.filter((record) => sameOwner(record, target)).map((record) => record.id)]);
-      return [
-        ...[...(others ? [] : live.filter((record) => record.id !== recordId)), ...elsewhere].filter((record) => (couldOwn(record, target) || derivedFrom(record, subject)) && holdsErasedText(record, target)),
-        ...(others ? [] : parked).filter((tombstone) => tombstone.id !== recordId && couldOwn(tombstone, target) && samePlace(tombstone, target))
-      ];
+      const subject = subjectOf(target);
+      return {
+        live: [...(others ? [] : live.filter((record) => record.id !== recordId)), ...elsewhere].filter((record) => (couldOwn(record, target) || derivedFrom(record, subject)) && holdsErasedText(record, target)),
+        parked: (others ? [] : parked).filter((tombstone) => tombstone.id !== recordId && couldOwn(tombstone, target) && samePlace(tombstone, target)).map((tombstone) => tombstone.id)
+      };
     };
   };
   const afterSet = await stillThere();
-  const pending = [...new Set(firstPass.filter((receipt) => !receipt.verified || afterSet(receipt.recordId, receipt.setErase !== true).length > 0).map((receipt) => receipt.recordId))];
+  const anyAfterSet = (recordId: string, others: boolean) => { const found = afterSet(recordId, others); return found.live.length + found.parked.length > 0; };
+  const pending = [...new Set(firstPass.filter((receipt) => !receipt.verified || anyAfterSet(receipt.recordId, receipt.setErase !== true)).map((receipt) => receipt.recordId))];
   const again = new Map<string, Awaited<ReturnType<typeof verifiablyDeleteMemory>>>();
   for (const recordId of pending) again.set(recordId, await verifiablyDeleteMemory(store, recordId, options));
   const holdingOf = pending.length > 0 ? await stillThere() : afterSet;
   const firstOf = new Map(firstPass.map((receipt) => [receipt.recordId, receipt]));
-  const derived: string[] = [];
+  const derived: string[] = [], parked = new Set<string>(), unconfirmed = new Set<string>();
   for (const recordId of pending) {
     const target = erased.get(recordId), holding = holdingOf(recordId);
-    const holders = holding.filter((holder) => couldOwn(holder, target!)).map((holder) => holder.id); // a derived record of another owner holds the receipt and is not named
-    if (holding.length > holders.length && (firstOf.get(recordId)!.verified || heldTextSignature(firstOf.get(recordId)!))) derived.push(recordId); // only a receipt that failed on held text alone is put down to a derived record
-    if (target !== undefined && heldTextSignature(firstOf.get(recordId)!) && again.get(recordId)!.verified && holding.length === 0) verified.set(recordId, again.get(recordId)!);
-    else heldBy.set(recordId, holders);
+    const inReach = holding.live.filter((holder) => couldOwn(holder, target!)).map((holder) => holder.id); // a derived record of another owner holds the receipt and is not named
+    if (holding.live.length > inReach.length && (firstOf.get(recordId)!.verified || heldTextSignature(firstOf.get(recordId)!))) derived.push(recordId); // only a receipt that failed on held text alone is put down to a derived record
+    if (target !== undefined && heldTextSignature(firstOf.get(recordId)!) && again.get(recordId)!.verified && holding.live.length + holding.parked.length === 0) verified.set(recordId, again.get(recordId)!);
+    else {
+      heldBy.set(recordId, [...inReach, ...holding.parked]);
+      for (const id of holding.parked) parked.add(id);
+      const first = firstOf.get(recordId)!; // the second verify passes for an id that is gone: another cause of the first receipt stays the cause
+      if ((first.verified || heldTextSignature(first)) && again.get(recordId)!.verified && holding.live.length === 0 && holding.parked.length > 0) unconfirmed.add(recordId);
+    }
   }
-  return { checked: pending.length, verified, unverified: pending.filter((recordId) => !verified.has(recordId)), heldBy, derived };
+  return { checked: pending.length, verified, unverified: pending.filter((recordId) => !verified.has(recordId)), heldBy, parked, unconfirmed, derived };
 }
 
 /** `first` as it reads after the re-check: verified=false when the set erase had verified it and a record that is still there holds the text. */
 function heldElsewhereReceipt(first: Awaited<ReturnType<typeof verifiablyDeleteMemories>>[number], recheck: MemoryEraseRecheck): Awaited<ReturnType<typeof verifiablyDeleteMemory>> {
   if (!first.verified || !recheck.unverified.includes(first.recordId)) return first;
   const { setErase: _afterSet, ...receipt } = first;
-  return { ...receipt, verified: false, auditContentResidual: true, auditVerificationReason: recheck.derived.includes(first.recordId) ? DERIVED_COPY_REASON : KEYED_COPY_REASON };
+  const reason = recheck.derived.includes(first.recordId) ? DERIVED_COPY_REASON : recheck.unconfirmed.has(first.recordId) ? PARKED_COPY_REASON : KEYED_COPY_REASON;
+  return { ...receipt, verified: false, auditContentResidual: true, auditVerificationReason: reason };
 }
 
 function contentText(content: MemoryRecord["content"]): string {
@@ -386,6 +398,8 @@ const HELD_TEXT_REASON = "Erasure is incomplete: an operation-log entry in the e
 /** Memory's MEMORY_ERASED_KEYED_COPY_REASON and MEMORY_ERASED_DERIVED_COPY_REASON, the reasons of a copy held by another record. */
 const KEYED_COPY_REASON = "Erasure is incomplete: another record of the erased record's owner, workspace or session still holds the erased text.";
 const DERIVED_COPY_REASON = "Erasure is incomplete: a record derived from the erased record still holds the erased text.";
+/** The reason of a receipt that only a parked record keeps from verifying: it is listed without its text, so a copy is possible, not found. */
+const PARKED_COPY_REASON = "Erasure is not confirmed: a parked record of the erased record's owner, workspace or session may still hold the erased text.";
 
 /**
  * Whether `first` failed only because another entry held the erased text: found and deleted, no dangling link, no file residue,
@@ -434,13 +448,15 @@ function recheckedLine(first: Awaited<ReturnType<typeof verifiablyDeleteMemory>>
  * else a record derived from the erased record (not named); else the operation-log reason in user words; else that no live record
  * holds a copy.
  */
-function heldByLine(recordId: string, holders: readonly string[], derived = false, first?: Awaited<ReturnType<typeof verifiablyDeleteMemory>>): string {
-  if (holders.length === 0 && (derived || first?.auditVerificationReason === DERIVED_COPY_REASON)) return `memory ${recordId}: ${ERASE_LINE_DERIVED}`;
-  if (holders.length === 0 && first?.auditVerificationReason === HELD_TEXT_REASON) return `memory ${recordId}: ${ERASE_LINE_OPERATION_LOG}`;
-  if (holders.length === 0) return `memory ${recordId}: verified=false after the re-check, with no live record holding a copy; its receipt names the cause`;
-  const named = holders.slice(0, SHOWN_HOLDERS).join(", ");
-  const more = holders.length > SHOWN_HOLDERS ? ` and ${holders.length - SHOWN_HOLDERS} more` : "";
-  return `memory ${recordId}: a copy is still held by record ${named}${more}`;
+function heldByLine(recordId: string, recheck: MemoryEraseRecheck, first?: Awaited<ReturnType<typeof verifiablyDeleteMemory>>): string {
+  const named = (ids: readonly string[]) => `${ids.slice(0, SHOWN_HOLDERS).join(", ")}${ids.length > SHOWN_HOLDERS ? ` and ${ids.length - SHOWN_HOLDERS} more` : ""}`;
+  const holders = recheck.heldBy.get(recordId) ?? [], holding = holders.filter((id) => !recheck.parked.has(id)), possible = holders.filter((id) => recheck.parked.has(id));
+  if (recheck.unconfirmed.has(recordId)) return `memory ${recordId}: a copy may be held by parked record ${named(possible)}; the text of a parked record is not read here`;
+  const also = possible.length > 0 ? `; a copy may be held by parked record ${named(possible)} too` : "";
+  if (holding.length > 0) return `memory ${recordId}: a copy is still held by record ${named(holding)}${also}`;
+  if (recheck.derived.includes(recordId) || first?.auditVerificationReason === DERIVED_COPY_REASON) return `memory ${recordId}: ${ERASE_LINE_DERIVED}${also}`;
+  if (first?.auditVerificationReason === HELD_TEXT_REASON) return `memory ${recordId}: ${ERASE_LINE_OPERATION_LOG}${also}`;
+  return `memory ${recordId}: verified=false after the re-check, with no live record holding a copy; its receipt names the cause${also}`;
 }
 
 /** The kinds line 1 names, in this order. */
@@ -712,6 +728,22 @@ function idOf(value: unknown): string {
   return typeof value === "string" ? value : "";
 }
 
+/** For a target, the ids of the records of its owner (`sameOwner`). Built once per owner and organization, not once per target. */
+function idsByOwner(records: readonly MemoryRecord[]): (target: MemoryRecord) => ReadonlySet<string> {
+  const ofOwner = new Map<string, MemoryRecord[]>(), known = new Map<string, ReadonlySet<string>>();
+  for (const record of records) {
+    const owner = idOf(ownField(record, "ownerId")), list = ofOwner.get(owner);
+    if (list === undefined) ofOwner.set(owner, [record]);
+    else list.push(record);
+  }
+  return (target) => {
+    const owner = idOf(ownField(target, "ownerId")), key = JSON.stringify([owner, idOf(ownField(target, "orgId"))]);
+    const ids = known.get(key) ?? new Set((ofOwner.get(owner) ?? []).filter((record) => sameOwner(record, target)).map((record) => record.id));
+    known.set(key, ids);
+    return ids;
+  };
+}
+
 /** Whether `other` is not of a known other organization and has the owner of `target` (two records with no owner share the absent owner). */
 function sameOwner(other: { readonly ownerId?: string; readonly orgId?: string }, target: MemoryRecord): boolean {
   return !(idOf(other.orgId) !== "" && idOf(target.orgId) !== "" && other.orgId !== target.orgId) && idOf(other.ownerId) === idOf(target.ownerId);
@@ -745,16 +777,18 @@ function derivedFrom(record: MemoryRecord, subject: ReadonlySet<string>): boolea
  * every receipt verified.
  */
 function unverifiedHints(receipts: ReadonlyArray<Awaited<ReturnType<typeof verifiablyDeleteMemory>>>, recheck: MemoryEraseRecheck): string[] {
-  const counts = { reach: 0, derived: 0, log: 0, rest: 0 };
+  const counts = { reach: 0, parked: 0, derived: 0, log: 0, rest: 0 };
   for (const receipt of receipts) {
     if (receipt.verified) continue;
-    if ((recheck.heldBy.get(receipt.recordId)?.length ?? 0) > 0) counts.reach += 1;
+    if (recheck.unconfirmed.has(receipt.recordId)) counts.parked += 1;
+    else if (recheck.heldBy.get(receipt.recordId)?.some((id) => !recheck.parked.has(id)) === true) counts.reach += 1;
     else if (recheck.derived.includes(receipt.recordId) || receipt.auditVerificationReason === DERIVED_COPY_REASON) counts.derived += 1;
     else if (receipt.auditVerificationReason === HELD_TEXT_REASON) counts.log += 1;
     else counts.rest += 1;
   }
   return [
     ...(counts.reach > 0 ? [`${counts.reach} receipt(s) read verified=false: another record outside this request holds the same text; erase it too, then re-check with omega memory delete <id> --erase`] : []),
+    ...(counts.parked > 0 ? [`${counts.parked} receipt(s) read verified=false: a parked record outside this request may hold the same text, and its text is not read here; if you do not need that record, erase it too, then re-check with omega memory delete <id> --erase`] : []),
     ...(counts.derived > 0 ? [`${counts.derived} receipt(s) read verified=false: a record derived from the erased record still holds its text; re-check with omega memory delete <id> --erase`] : []),
     ...(counts.log > 0 ? [`${counts.log} receipt(s) read verified=false: an operation-log entry in the erased record's place still names it or holds its text; re-check with omega memory delete <id> --erase`] : []),
     ...(counts.rest > 0 ? [`${counts.rest} receipt(s) read verified=false: each receipt names its cause; re-check with omega memory delete <id> --erase`] : [])
