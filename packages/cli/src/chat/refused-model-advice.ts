@@ -1,8 +1,8 @@
 import type { ModelProvider } from "@omega/core";
 import { defaultModelForVendor } from "../connect/backend.js";
-import { usesOwnAddress } from "../connect/own-address.js";
 import type { ConnectVendor } from "../connect/store.js";
 import { isAuthError, isModelUnavailableError, withoutQuotedText } from "./auth-error-hint.js";
+import { asksOwnServer } from "./config.js";
 import { checkManagedModelPolicy, loadManagedSettings } from "./managed-settings.js";
 import { namesModelRefusal } from "./model-refusals.js";
 import { oldDefaultModel } from "./old-default-models.js";
@@ -53,7 +53,7 @@ export function refusedModelAdvice(
   if (!namesModelRefusal(said) && (isAuthError(said) || !isModelUnavailableError(said)))
     return undefined;
   const entry = chatProviderCatalogEntryForBackend(asked.provider);
-  const own = entry?.vendor !== undefined && usesOwnAddress(entry.vendor, asked.env);
+  const own = entry?.vendor !== undefined && asksOwnServer(entry.vendor, asked.env);
   const model = safeTuiDetailText(asked.model, 120);
   const name = own
     ? "Your model server"

@@ -1,7 +1,7 @@
 import { defaultModelForVendor } from "../connect/backend.js";
-import { usesOwnAddress } from "../connect/own-address.js";
 import type { ConnectCredential, ConnectVendor } from "../connect/store.js";
 import { VENDOR_PROFILES } from "../connect/vendor-metadata.js";
+import { asksOwnServer } from "./config.js";
 import { isRefusedDefaultModel } from "./default-model-notice.js";
 import { checkManagedModelPolicy, loadManagedSettings } from "./managed-settings.js";
 import { defaultModelIn190, oldDefaultModel } from "./old-default-models.js";
@@ -29,7 +29,7 @@ export function earlierDefault(
   const profile = VENDOR_PROFILES[vendor];
   const model = defaultModelIn190(vendor);
   const old = model === undefined ? undefined : oldDefaultModel(vendor, model);
-  const own = usesOwnAddress(vendor, env);
+  const own = asksOwnServer(vendor, env);
   if (
     (env[profile.modelEnv]?.trim() ?? "") !== "" ||
     standard !== profile.defaultModel ||

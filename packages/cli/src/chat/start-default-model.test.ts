@@ -51,6 +51,16 @@ describe("the default model that is named before a chat runs is the one the chat
     expect(named({ OPENAI_BASE_URL: OWN })).toEqual(all(before));
   });
 
+  it("the one of a ChatGPT sign-in, which goes to an address of one's own only with a key", () => {
+    const env = { HOME: home, OMEGA_HOME: home, OPENAI_BASE_URL: OWN };
+    expect(startModel("openai-chatgpt", "oauth", env)).toBe(
+      VENDOR_PROFILES["openai-chatgpt"].defaultModel,
+    );
+    expect(startModel("openai-chatgpt", "apiKey", { ...env, OPENAI_API_KEY: "fake-key" })).toBe(
+      defaultModelIn190("openai-chatgpt"),
+    );
+  });
+
   it("the one before it after the provider refused the default for this account", () => {
     rememberRefusedDefaultModel("openai", now, { OMEGA_HOME: home });
     expect(named({})).toEqual(all(before));
