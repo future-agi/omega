@@ -148,6 +148,7 @@ import {
 import { isAgentLoopAwaitingApproval } from "./errors.js";
 import { assertManagedCompletionContract, runOutputCompletionContract } from "./completion-contract.js";
 import { commitTurnEvidence } from "./evidence.js";
+import { rememberRanCall } from "./ran-call.js";
 import { createWorkspaceArtifactHarvest } from "./workspace-artifacts/harvest.js";
 import {
   resolveWorkspaceArtifactHarvestOptions,
@@ -177,6 +178,7 @@ import {
 } from "./surface-declaration.js";
 import { ToolOutputCaptureBudget } from "./tool-output.js";
 import { modelProviderDeclaration } from "../../../model-provider-declaration.js";
+import { ownField } from "../../../own-fields.js";
 import {
   bindManagedMemberModelScope,
   bindManagedSocietyNestedRuntime,
@@ -2277,16 +2279,28 @@ async function runAgentGoal(
       })
     : undefined;
 
+  const noteToolTarget = (callId: string, toolName: string, args: JsonObject): void => {
+    if (observations === undefined) return;
+    const [command, summary] = managedToolCommand(toolName, args);
+    observations.noteToolTarget(callId, summary.length > 0 ? summary : command);
+  };
   // P-C3 (per-agent approval posture): the agent's approvalPolicy drives how RISKY actions are handled for
   // THIS agent. `require_approval` routes them through the human approval bridge (durable suspend/resume);
   // `deny` refuses them outright — an immediate, model-repairable blocked result with NO human in the loop, so
   // a deny-policy agent can never take a risky action even when an operator would have approved it. The runtime
   // only consults `approveTool` for threshold-risky calls, so `deny` refuses exactly those and leaves non-risky
   // tools untouched.
+  const approvalBridge = ctx.spec.approvalPolicy.riskyActions === "deny" ? undefined : createApprovalBridge(taskCtx);
   const approveTool =
-    ctx.spec.approvalPolicy.riskyActions === "deny"
+    approvalBridge === undefined
       ? denyRiskyToolHandler(ctx.spec.id)
-      : createApprovalBridge(taskCtx).handler;
+      : async (request: ToolApprovalRequest): Promise<ToolApprovalDecision> => {
+          const decision = await approvalBridge.handler(request);
+          // A person changed the arguments: what follows acts on those, not on the ones the model proposed.
+          const edited = ownField(decision, "arguments");
+          if (edited !== undefined) noteToolTarget(request.callId, request.toolName, edited);
+          return decision;
+        };
 
   // P-14: build the syscall table + effect broker BEFORE the sandbox, so the sandbox's ACTUAL fs/exec effects are
   // brokered through it (real interposition — the effect is gated + receipted, not the tool's self-declared
@@ -2576,8 +2590,9 @@ async function runAgentGoal(
           ...(nestedCheckpointState?.receiptCarry !== undefined
             ? { receiptCarry: nestedCheckpointState.receiptCarry }
             : {}),
-          onToolResult: (result) => {
+          onToolResult: (result, { call }) => {
             nestedResultsByCallId.set(result.id, result);
+            rememberRanCall(result, call);
             allMemberResults.set(result.id, result);
           },
           onTurnCommitted: async ({ index, messages, receiptCarry }) => {
@@ -2627,12 +2642,7 @@ async function runAgentGoal(
       toolActivity.reserveTurn(runtimeContext.sessionId, calls);
       // Register each call's target before dispatch, using the same bounded/redacted projection as the
       // durable step feed, so concurrent same-name tool cards remain distinguishable and correlatable.
-      if (observations !== undefined) {
-        for (const call of calls) {
-          const [command, summary] = managedToolCommand(call.name, call.arguments);
-          observations.noteToolTarget(call.id, summary.length > 0 ? summary : command);
-        }
-      }
+      for (const call of calls) noteToolTarget(call.id, call.name, call.arguments);
     },
     onModelStreamEvent: (event, streamContext) => {
       if (event.kind === "model.stream.reasoning" && event.content !== undefined) {
@@ -2655,8 +2665,9 @@ async function runAgentGoal(
       rootResponseModel = observedModel;
       latestCompletedModelTurn = responseContext.turn;
     },
-    onToolResult: (result) => {
+    onToolResult: (result, { call }) => {
       resultsByCallId.set(result.id, result);
+      rememberRanCall(result, call);
     },
     onToolApprovalPending: ({ index, messages, receiptCarry }) => {
       const attribution = checkpointMemberModelAttribution();
