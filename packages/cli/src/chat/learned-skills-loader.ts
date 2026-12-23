@@ -184,7 +184,7 @@ export async function loadLearnedSkillSet(options: LoadLearnedSkillsOptions): Pr
       const name = oneLine(String(skill?.name ?? ""), 80);
       const source = `.omega/skills.json (pack ${pack.record.id})`;
       if (!pack.live) {
-        skipped.push({ name, kind: "signed skill", source, reason: pack.record.active ? packs.held ?? `its signature does not verify here: ${pack.verification.blockedReason ?? "unverified"}` : "it is deactivated" });
+        skipped.push({ name, kind: "signed skill", source, reason: pack.record.active ? `its signature does not verify here: ${pack.verification.blockedReason ?? "unverified"}` : "it is deactivated" });
         continue;
       }
       entries.push({ name, kind: "signed skill", description: oneLine(skill.description, DESCRIPTION_MAX_CHARS), body: skill.instructions ?? skill.description, source, admission: `signature verified (key ${ownField(pack.record.artifact, "provenance")?.keyFingerprint ?? "?"})` });
