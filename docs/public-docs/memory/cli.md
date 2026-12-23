@@ -384,7 +384,7 @@ Next: erase each copy named above, write a new receipt with omega memory delete 
 | Exit status | When |
 | --- | --- |
 | 0 | At least one record, or one record of past turns (trajectory) of the `--user`, matched, all of them were erased and every receipt reads verified, or `--dry-run` found a match |
-| 1 | Nothing matched, or the `--store` file does not exist and no chat session matched, and nothing was erased (`MEMORY_ERASE_NO_RECORDS`; the same answer whether the selection has records in another organization or none), or the command failed |
+| 1 | Nothing matched, or the `--store` file does not exist and no chat session or scheduled task matched, and nothing was erased (`MEMORY_ERASE_NO_RECORDS`; the same answer whether the selection has records in another organization or none), or the command failed |
 | 2 | A usage refusal: no selector (`MEMORY_ERASE_NO_SELECTOR`), a record id or a field given two different values (`MEMORY_ERASE_FLAG_REFUSED`), or a flag it does not read, such as `--tenancy`, `--all-tenants` or `--no-cascade` (the `unknown-flag` refusal every `omega memory` command prints); [the refusal codes](#how-it-behaves-under-failure) |
 | 3 | Records (or, with `--blocks`, blocks, and with `--transcripts`, chat sessions) were erased and at least one receipt reads `verified=false` after the re-check, or a file with records of past turns (or scheduled tasks) could not be read or changed. The answer names that file, in `--json` as `trajectoryFilesFailed`. Everything else was erased: a result to act on, not a refusal. Repair the file, then run the same erase again |
 
