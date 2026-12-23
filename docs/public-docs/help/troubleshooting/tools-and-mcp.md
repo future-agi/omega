@@ -216,7 +216,7 @@ A stale call refused for withdrawal displays `Tool <name>: tool withdrawn. Check
 
 <details><summary>Source</summary>
 
-Outage row: `packages/cli/src/chat/status-formatters.ts:156-158`. Status list and tool card: `packages/cli/src/chat/process-registry.ts:205-223` and `packages/cli/src/chat/tui/tool-output-preview.ts:436-438`. Reconnect: `packages/cli/src/chat/tui/live-controller.ts:7654-7659`, `packages/cli/src/chat/tui/live-controller.ts:7667-7675`, `packages/cli/src/chat/tui/live-controller.ts:7691-7699`, and `packages/cli/src/chat/tui/error-safety.ts:76-79`. Trace sink: `packages/cli/src/chat/tui/live-controller.ts:7233`.
+Outage row: `packages/cli/src/chat/status-formatters.ts:156-158`. Status list and tool card: `packages/cli/src/chat/process-registry.ts:205-223` and `packages/cli/src/chat/tui/tool-output-preview.ts:436-438`. Reconnect: `packages/cli/src/chat/tui/live-controller.ts:7660-7665`, `packages/cli/src/chat/tui/live-controller.ts:7673-7681`, `packages/cli/src/chat/tui/live-controller.ts:7697-7705`, and `packages/cli/src/chat/tui/error-safety.ts:76-79`. Trace sink: `packages/cli/src/chat/tui/live-controller.ts:7239`.
 
 </details>
 
@@ -226,7 +226,7 @@ For a user-configured server, `/mcp disable <name>` reports `✓ disabled "<name
 
 <details><summary>Source</summary>
 
-Disable and enable receipts: `packages/cli/src/chat/tui/mcp-toggle.ts:89-115`. Disabled-entry reconnect response: `packages/cli/src/chat/tui/live-controller.ts:7600-7607`. Live unload: `packages/cli/src/chat/tui/live-controller.ts:7722-7751`.
+Disable and enable receipts: `packages/cli/src/chat/tui/mcp-toggle.ts:89-115`. Disabled-entry reconnect response: `packages/cli/src/chat/tui/live-controller.ts:7606-7613`. Live unload: `packages/cli/src/chat/tui/live-controller.ts:7728-7757`.
 
 </details>
 
@@ -274,7 +274,7 @@ If the entry is not in the user list, check for a [project entry](#probe-a-proje
 
 <details><summary>Source</summary>
 
-Missing name response and reconnect scope: `packages/cli/src/mcp-command.ts:552-559`, `packages/cli/src/chat/tui/live-controller.ts:7584-7587`.
+Missing name response and reconnect scope: `packages/cli/src/mcp-command.ts:552-559`, `packages/cli/src/chat/tui/live-controller.ts:7590-7593`.
 
 </details>
 

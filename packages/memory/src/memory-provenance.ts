@@ -216,10 +216,10 @@ export function createProvenanceStampingMemoryStore<S extends MemoryStore>(
         };
       }
       const value = Reflect.get(target, prop, receiver);
-      return typeof value === "function" ? (value as (...a: unknown[]) => unknown).bind(target) : value;
+      return typeof value === "function" && !isFixedMember(target, prop) ? (value as (...a: unknown[]) => unknown).bind(target) : value;
     }
   }) as S;
 }
 
 // The own-property read (P-POLL B2). At the end so that no line above it moves (the docs cite these files by line number).
-import { ownField, setOwn } from "./internal/own-fields.js";
+import { ownField, setOwn } from "./internal/own-fields.js"; import { isFixedMember } from "./internal/fixed-member.js";

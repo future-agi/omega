@@ -7,7 +7,7 @@
       "packages/cli/src/chat-command.ts:3110": [{ "text": "interrupted: true, ...takeReducedRunRefusals(reducedRunStop) // a refusal before the interrupt is in this turn's record", "sha": "bb42ae53db4c" }],
       "packages/cli/src/chat-command.ts:3199": [{ "text": "if (reducedStop !== undefined) renderReducedRunStop({ io: legacyRecordIo, json, turn, line, stop: reducedStop });", "sha": "25a1788c744f" }],
       "packages/cli/src/chat-command.ts:3261": [{ "text": "oneShotFailed = oneShot || reducedStop !== undefined;", "sha": "d0e73c736d45" }],
-      "packages/cli/src/chat-command.ts:3510": [{ "text": "sessionCost, ...takeReducedRunRefusals(reducedRunStop), traceEvents: turnTraceEvents, incognito,", "sha": "13a3f9985f85" }],
+      "packages/cli/src/chat-command.ts:3503": [{ "text": "sessionCost, ...takeReducedRunRefusals(reducedRunStop), traceEvents: turnTraceEvents, incognito,", "sha": "13a3f9985f85" }],
       "packages/cli/src/chat-command.ts:672-740": [{ "text": "// U1: on a real interactive launch, print an INSTANT cached \"update available\" notice and refresh in the", "sha": "47b0bbc2c442" }],
       "packages/cli/src/chat/approval-gate.ts:1176-1224": [{ "text": "// §6.1 auto-run tiers: a low command runs without a confirmation prompt UNLESS the safety net flagged it, or", "sha": "a5b77d9937ad" }],
       "packages/cli/src/chat/approval-gate.ts:2649-2663": [{ "text": "export function chatApprovalRequirement(", "sha": "676506646102" }],

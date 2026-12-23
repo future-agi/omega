@@ -16,10 +16,10 @@
       "packages/memory/src/stores/memory-audit-digests.ts:85-101": [{ "text": "export function memoryErasedDigester(dataKey: Buffer | undefined): MemoryErasedDigester {", "sha": "8beb683799ec" }],
       "packages/memory/src/stores/memory-audit-erasure-copy.ts:1099-1104": [{ "text": "export function erasureCouldOwn(erased: ErasureIdentity, other: ErasureIdentity): boolean {", "sha": "344769a72a42" }],
       "packages/memory/src/stores/memory.ts:11128-11136": [{ "text": "} else {", "sha": "e8a3e7275104" }],
-      "packages/memory/src/stores/memory.ts:3387-3423": [{ "text": "async put(", "sha": "3f82cba669fa" }],
+      "packages/memory/src/stores/memory.ts:3387-3423": [{ "text": "async put(", "sha": "d4617eb8d53c" }],
       "packages/memory/src/stores/memory.ts:4484-4494": [{ "text": "}, signal === undefined ? {} : { signal }), pickQuery === query ? undefined : query.limit);", "sha": "e8aef464035f" }],
       "packages/memory/src/stores/memory.ts:4554-4561": [{ "text": "return false;", "sha": "f44acead4c1a" }],
-      "packages/memory/src/stores/memory.ts:4568-4580": [{ "text": "await this.load(); if (!memoryDeleteCallMayDelete(call, this.records.get(id))) return false; // an identity-scoped call stops here alike for an absent id and another tenant's, with no lock taken", "sha": "6a57866460d9" }],
+      "packages/memory/src/stores/memory.ts:4568-4580": [{ "text": "await this.load(); if (!memoryDeleteCallMayDelete(call, this.records.get(id)) || (dreamOfThisWrite() !== undefined && !this.records.has(id))) return false; // an identity-scoped call stops here alike for an absent id and another tenant's, with no lock taken", "sha": "53aff2a63ad4" }],
       "packages/memory/src/stores/memory.ts:5049-5059": [{ "text": "/** Publish and reconcile while holding the outer dispatch -> publication lease. */", "sha": "c7b811c12516" }]
     }
   }

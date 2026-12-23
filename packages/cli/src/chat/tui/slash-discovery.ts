@@ -274,7 +274,7 @@ const SLASH_MENU_GROUP_BY_TOKEN: Readonly<Record<string, SlashMenuGroupId>> = {
   "/actions": "session", "/setup": "settings", "/instructions": "files", "/init": "basics",
   "/activity": "session", "/queue": "session", "/changelog": "more", "/offload": "agents", "/forge": "apps",
   "/privacy": "settings", "/profiles": "settings", "/terminal-setup": "settings", "/debug-config": "settings",
-  "/sandbox-add-read-dir": "settings", "/trust": "settings",
+  "/sandbox-add-read-dir": "settings", "/trust": "settings", "/permission-profile": "settings",
   "/add": "files", "/mention": "files", "/read-only": "files", "/drop": "files", "/map": "files",
   "/map-refresh": "files", "/load": "files", "/save": "files", "/ls": "files", "/context": "files",
   "/copy-context": "files", "/image": "files", "/cd": "files",

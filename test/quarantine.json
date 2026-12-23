@@ -1,6 +1,6 @@
 {
   "$comment": "Workspace tests (whole files or listed tests) that fail on main or under hosted GitHub Actions Linux runner conditions and are skipped by pnpm test until resolved (scripts/lib/test-quarantine.mjs). pnpm test:quarantined runs only these (with --fail-on-pass enforced in CI for deterministic entries; intermittent entries set flaky: true to stay out of --fail-on-pass). Fix or update entries and lower maxEntries before their reviewBy date; entries reading unshipped files absent from the public checkout stay quarantined until decoupled.",
-  "maxEntries": 49,
+  "maxEntries": 46,
   "entries": [
     {
       "package": "packages/agent-server",
@@ -11,18 +11,6 @@
       "reason": "Fails on main (1 of 16 tests fail). First failure: the recorded LangGraph frames are LangGraph's today langgraph-wire-messages-oracle.py reproduces the fixture: AssertionError: NOT_RUN: OMEGA_CLOUD_PROCESS_TESTS=1 and LANGGRAPH_STATELESS_VENV (a venv with langgraph) are required; absence...",
       "owner": "@nik13",
       "issue": "https://github.com/future-agi/omega/issues/249",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/cli",
-      "file": "src/chat/chat-user-id.test.ts",
-      "tests": [
-        "chat --user: dana and lee in one project (line mode) (iii) a chat with no --user and --session <dana's session id> restores none of dana's transcript",
-        "(iv) dedupe and erase-user on a sealed FileMemoryStore (iv) a dana turn \"My dog is Biscuit.\" whose model remembers the same sentence leaves ONE record; erasing ownerId dana verifies on the first pass"
-      ],
-      "reason": "Fails on main (2 of 41 tests fail). First failure: chat --user: dana and lee in one project (line mode) (iii) a chat with no --user and --session <dana's session id> restores none of dana's transcript: AssertionError: expected '[[{\"role\":\"system\",\"content\":\"# Who y…' not to cont...",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/251",
       "reviewBy": "2027-03-16"
     },
     {
@@ -157,18 +145,6 @@
         "answer-time selection through Connect and line-mode Chat does not invoke a value accessor to discover effort support"
       ],
       "reason": "Fails on main (4 of 9 tests fail). First failure: answer-time selection through Connect and line-mode Chat does not promote a negative resolved effort claim: AssertionError: expected 2048 to be 256 // Object.is equality",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/251",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/cli",
-      "file": "src/chat/slash-command-composition.test.ts",
-      "tests": [
-        "fullscreen /help and the command registry agree /help all names every registered command once, and every name it lists runs",
-        "catalog and registry agree (GATE-TUI-001..004) every registered command the operator can discover is in the menu's entry list"
-      ],
-      "reason": "Fails on main (2 of 138 tests fail): /permission-profile is registered in the command registry without matching entries in /help or the menu list.",
       "owner": "@nik13",
       "issue": "https://github.com/future-agi/omega/issues/251",
       "reviewBy": "2027-03-16"
@@ -464,17 +440,6 @@
       "package": "packages/cli",
       "file": "src/hub/hub-check.test.ts",
       "reason": "Fails/times out (>600s) on main and triggers the home-write guard (~/.omega created under started HOME) in the serial Hub group.",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/251",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/cli",
-      "file": "src/memory-nothing-of-a-value-stored.test.ts",
-      "tests": [
-        "every file omega chat leaves, after its writes, holds nothing of a value but the conversation as typed the TUI, rendered on the live controller with a File store in the workspace: a typed message, a remembered fact and a cleared draft"
-      ],
-      "reason": "Fails on main (1 of 23 tests fails): every file omega chat leaves, after its writes, holds nothing of a value but the conversation as typed the TUI, rendered on the live controller with a File store in the workspace: a typed message, a remembered fact and a cleared draft",
       "owner": "@nik13",
       "issue": "https://github.com/future-agi/omega/issues/251",
       "reviewBy": "2027-03-16"

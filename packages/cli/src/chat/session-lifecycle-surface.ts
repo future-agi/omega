@@ -49,13 +49,13 @@ import {
 } from "./session-handoff.js";
 import { isScheduleDaemonAlive, readScheduleDaemonHeartbeat, resolveScheduleDaemonHeartbeatPath } from "../schedule-daemon.js";
 import type { ChatCommandIo } from "./types.js"; import { COMPACT_SUMMARY_HEADER, readableCompactSummary } from "./auto-compaction.js"; import { sanitizeExternalTerminalText } from "./terminal-text-sanitizer.js"; import { countTranscriptTurns, isCompactionSummaryMessage, opensTranscriptTurn, summarizedTurnsFields, summarizedTurnsSuffix, transcriptRowTurns, type TranscriptRowTurn, type TranscriptTurnCount } from "./transcript-turns.js"; import { isRuntimeSteeringText } from "./tui/resumed-transcript.js";
-import { writeOut } from "./utils.js"; import { resolveMemoryStorePath } from "./memory-store-path.js"; import { chatMemoryFiles } from "./routed-memory-store.js"; import { hasOtherOwner, projectMemoriesOf, sharedCount, ownerlessKeptLines, sharedKeptLines, storeArgument } from "./own-project-memories.js";
+import { writeOut } from "./utils.js"; import { resolveMemoryStorePath } from "./memory-store-path.js"; import { unfilteredChatMemory } from "./chat-user-memory.js"; import { chatMemoryFiles } from "./routed-memory-store.js"; import { hasOtherOwner, projectMemoriesOf, sharedCount, ownerlessKeptLines, sharedKeptLines, storeArgument } from "./own-project-memories.js";
 import {
   buildWorkflowCockpitSummary,
   formatWorkflowCockpitSummary, formatWorkflowCockpitSummaryForUser,
   type ChatWorkflowCockpitSummary
 } from "./workflow-cockpit-summary.js";
-import type { ChatWorkflowTurnReceipt } from "./workflow-turn-receipt.js";
+import type { ChatWorkflowTurnReceipt } from "./workflow-turn-receipt.js"; import type { TurnRecordErasure } from "./trajectory-erasure.js";
 import type { ChatTaskTreeReceiptRecord } from "./task-tree-receipts-tool.js";
 import {
   fileTuiInputHistoryStore,
@@ -74,6 +74,8 @@ export interface SessionDeletionOutcome {
   /** Entries of the prompt history that name no session and may be from the deleted ones; `incomplete` when some of those certainly were not looked for by text. */
   readonly promptsUnattributed?: number;
   readonly incomplete?: boolean;
+  /** What happened to the records of the past turns. */
+  readonly turnRecords?: TurnRecordErasure;
 }
 
 export interface SessionLifecycleSlashCommandInput {
@@ -245,7 +247,7 @@ function createDeleteSlashCommand<Ctx>(input: SessionLifecycleSlashCommandInput)
           writeOut(input.io, formatLifecycleArgumentError("/delete", parsed, "/delete --all [confirm] --json"));
           return;
         }
-        await runDeleteAll(input, parsed, confirmAll);
+        await runDeleteAll(wholeStore(input), parsed, confirmAll);
         return;
       }
       if (parsed.values.length === 0) {
@@ -276,7 +278,7 @@ function createDeleteSlashCommand<Ctx>(input: SessionLifecycleSlashCommandInput)
       const deleted = deletionOutcome(await input.afterDelete({ sessionId: activeSessionId, sessions: [doomed] }));
       writeOut(input.io, formatDeleteReceipt({
         json: parsed.json,
-        removedMessages,
+        removedMessages, turnRecords: deleted.turnRecords ?? { turnRecordsErased: 0 },
         sessionId: activeSessionId,
         sessionDeleted: deleted.recordDeleted,
         promptsKept: deleted.promptsKept,
@@ -317,6 +319,11 @@ function writeDeleteAllRefusal(input: SessionLifecycleSlashCommandInput, parsed:
   writeOut(input.io, parsed.json
     ? `${JSON.stringify({ delete: { ok: false, all: true, projectId: input.projectId, reason: problem?.reason ?? `${unread}_unreadable` } })}\n`
     : problem !== undefined ? `\n  ${problem.text}\n  Nothing was deleted: no session and no memory.\n\n` : `\n  ${what} could not be read, so nothing was deleted. Check who may read the files under .omega, then run /delete --all again.\n\n`);
+}
+
+/** `/delete --all` picks its records itself, from the whole store: what other users' records hold decides which files and facts stay. */
+function wholeStore(input: SessionLifecycleSlashCommandInput): SessionLifecycleSlashCommandInput {
+  return input.memory === undefined ? input : { ...input, memory: unfilteredChatMemory(input.memory) };
 }
 
 async function runDeleteAll(
@@ -1452,7 +1459,7 @@ function formatArchiveReceipt(input: {
 function formatDeleteReceipt(input: {
   readonly json: boolean;
   /** How many messages the stored transcript held before it was emptied (OMEGA-QA-045). */
-  readonly removedMessages: number;
+  readonly removedMessages: number; readonly turnRecords: TurnRecordErasure;
   /** The durable record the deletion was applied to. */
   readonly sessionId: string;
   readonly sessionDeleted?: boolean;
@@ -1466,7 +1473,7 @@ function formatDeleteReceipt(input: {
   const receipt = {
     ok: input.promptsKept !== true && input.promptsIncomplete !== true,
     transcriptCleared: true,
-    removedMessages: input.removedMessages,
+    removedMessages: input.removedMessages, ...(input.turnRecords.turnRecordsErased > 0 || input.turnRecords.turnRecordsUnclear !== undefined || input.turnRecords.turnRecordsKept !== undefined ? input.turnRecords : {}),
     sessionId: input.sessionId,
     ...(input.sessionDeleted === true ? { sessionDeleted: true } : {}),
     ...(input.promptsKept === true ? { promptsKept: true } : {}), ...((input.promptsUnattributed ?? 0) > 0 ? { promptsUnattributed: input.promptsUnattributed } : {}),
@@ -1480,7 +1487,7 @@ function formatDeleteReceipt(input: {
   }
   return [
     "",
-    `  Deleted session ${input.sessionId}: ${input.removedMessages} message${input.removedMessages === 1 ? "" : "s"} removed from the durable record${input.sessionDeleted ? " and the session record was removed" : ""}.`,
+    `  Deleted session ${input.sessionId}: ${input.removedMessages} message${input.removedMessages === 1 ? "" : "s"} removed from the durable record${input.sessionDeleted ? " and the session record was removed" : ""}.`, ...turnRecordLines(input.turnRecords),
     `${input.sessionDeleted ? "  The session is gone from /sessions and the picker. " : "  /history is now empty for this session. "}Project memory and files were not deleted.`,
     ...stillThereLines(input.leftovers),
     ...(input.promptsKept === true ? [PROMPTS_KEPT_LINE] : []), ...((input.promptsUnattributed ?? 0) > 0 ? [`  ${unattributedPromptsLine(input.promptsUnattributed!)}`] : []),
@@ -2204,4 +2211,13 @@ function formatLifecycleMissingArgumentError(
     `  Search: /help ${command.slice(1)}`,
     ""
   ].join("\n");
+}
+
+/** The receipt's line about the records of the session's past turns; none when there were none. */
+function turnRecordLines({ turnRecordsErased, turnRecordsUnclear = 0, turnRecordsKept }: TurnRecordErasure): string[] {
+  if (turnRecordsKept !== undefined) return [`  The records of its past turns could not be erased (${turnRecordsKept}). They are still in trajectories.jsonl.`];
+  return [
+    ...(turnRecordsErased > 0 ? [`  Erased ${turnRecordsErased} record${turnRecordsErased === 1 ? "" : "s"} of its past turns.`] : []),
+    ...(turnRecordsUnclear > 0 ? [`  ${turnRecordsUnclear} record${turnRecordsUnclear === 1 ? "" : "s"} of past turns may be this session's, but the name in ${turnRecordsUnclear === 1 ? "it" : "them"} is masked or cut, and other sessions can share that name. Not erased: still in trajectories.jsonl.`] : [])
+  ];
 }

@@ -28,7 +28,7 @@ import { MAX_EVENT_TIME_FACT_CHARS, proposeEventTimeEnvelope } from "@omega/memo
 import { holdsField, ownCopy, ownField, setOwn } from "../own-fields.js";
 import type { ChatMemoryPolicy } from "./config.js"; import { eraseForgottenFiles, type ChatFilesPlace } from "./forget-original-files.js";
 import { requiredStringArg } from "./utils.js"; import { memoryFileProblem } from "../memory-file-problem.js"; import { isTooBroadQuery, queryTooBroadRefusal } from "./query-terms.js";
-import type { SocietyBrain } from "../society/brain.js";
+import type { SocietyBrain } from "../society/brain.js"; import { unfilteredChatMemory } from "./chat-user-memory.js";
 import { rememberToolMaskedFields } from "./memory-masked-notice.js"; import { rememberToolSecretsField } from "./tool-secret-notice.js";
 export interface ChatMemoryToolsDeps {
   readonly memory: MemoryStore;
@@ -445,7 +445,7 @@ export function createChatMemoryTools(deps: ChatMemoryToolsDeps): ToolDefinition
         const failed: { id: string; reason: string }[] = [];
         for (const { id, record } of matches) {
           try {
-            const receipt = await verifiablyDeleteMemory(deps.memory, id, { reason: `user 'forget' request: ${query}` });
+            const receipt = await verifiablyDeleteMemory(unfilteredChatMemory(deps.memory), id, { reason: `user 'forget' request: ${query}` });
             if (receipt.deleted) { deleted.push(record); forgotten.push({ hash: receipt.contentSha256 ?? "", verified: receipt.verified }); for (const cause of forgetUnverifiedCausesOf(receipt)) unverified.add(cause); }
             else failed.push({ id, reason: "the store did not delete the record" });
           } catch (error) {

@@ -63,7 +63,7 @@ async function readReceipt(dir: string, id: string): Promise<Record<string, unkn
 }
 
 describe("S8 omega memory erase: one re-check of a verified=false receipt after the set, and the records by kind", () => {
-  it("(a) the copy is inside the set: the fact's first-pass receipt reads verified=false, the re-check after the set verifies, exit 0", { timeout: 60_000 }, async () => {
+  it("(a) the copy is inside the set, in a longer text: both receipts verify with the set, with no re-check line, exit 0", { timeout: 60_000 }, async () => {
     const { file, receipts } = await scratch();
     const store = new FileMemoryStore(file);
     // The l4gl1 shape: the chat remembered the fact in session dana-1, and session dana-2 stored the turn that holds it.
@@ -71,14 +71,13 @@ describe("S8 omega memory erase: one re-check of a verified=false receipt after 
     const held = await put(store, checkpoint("dana", "dana-2", TURN));
     const result = await run(["erase", "--store", file, "--workspace-id", "dana", "--receipt-dir", receipts]);
     expect(result.error?.message).toBeUndefined();
-    // RED at BASE: no re-check, so the fact's receipt stays verified=false and the command exits 3.
-    expect(result.code, "every receipt verifies after the re-check").toBe(0);
-    expect(result.stdout).toContain("re-checked 1 receipt(s) after the set: 1 verified");
+    expect(result.code, "every receipt verifies").toBe(0);
+    expect(result.stdout).not.toContain("re-checked");
     expect(result.stdout).toContain("2 erased, 2 verified");
     expect(result.stdout).not.toContain("read verified=false");
     const receipt = await readReceipt(receipts, fact);
-    expect(receipt, "the re-check receipt replaces the first").toMatchObject({ recordId: fact, verified: true, recheck: true });
-    expect((await readReceipt(receipts, held))["recheck"], "a receipt verified on the first pass is not re-checked").toBeUndefined();
+    expect(receipt, "the set erase verified the fact again").toMatchObject({ recordId: fact, verified: true, setErase: true });
+    for (const id of [fact, held]) expect((await readReceipt(receipts, id))["recheck"]).toBeUndefined();
     expect(await new FileMemoryStore(file).list()).toEqual([]);
     expect(result.stdout, "no record text on stdout").not.toContain("ZZ1160");
     const json = await scratch();
@@ -86,7 +85,8 @@ describe("S8 omega memory erase: one re-check of a verified=false receipt after 
     await put(jsonStore, remembered("dana", "dana-1", FACT));
     await put(jsonStore, checkpoint("dana", "dana-2", TURN));
     const body = JSON.parse((await run(["erase", "--store", json.file, "--workspace-id", "dana", "--receipt-dir", json.receipts, "--json"])).stdout) as Record<string, unknown>;
-    expect(body).toMatchObject({ matched: 2, erased: 2, verified: 2, recheck: { checked: 1, verified: 1, heldBy: {} } });
+    expect(body).toMatchObject({ matched: 2, erased: 2, verified: 2 });
+    expect(body["recheck"]).toBeUndefined();
   });
 
   it("(b) the copy is outside the selection and still stored: the re-check reads verified=false, exit 3, the holding record is named, nothing is marked verified", { timeout: 60_000 }, async () => {

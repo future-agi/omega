@@ -221,6 +221,44 @@ describe("automaticRecordLimit after a dream", { timeout: 60_000 }, () => {
     expect(mentions(await allText(dir, file))).toHaveLength(4);
   });
 
+  it("takes trimmed records out of the copies of a dream that was stopped, and its rollback brings none back", async () => {
+    const { dir, file, store, receipts } = await project();
+    for (let n = 1; n <= 4; n += 1) {
+      const said = `the quartzmodule part ${n} parser lives in the src folder`;
+      const turn = { ...question(n), content: said };
+      await store.put(turn);
+      await store.put({
+        ...turn,
+        content: `You said ${said}.`,
+        metadata: { ...turn.metadata, turnRole: "assistant" },
+      });
+    }
+    const before = new Map((await store.list()).map((record) => [record.id, record]));
+    const other = new FileMemoryStore(file, { automaticRecordLimit: LIMIT });
+    const receiptStore = new FileDreamReceiptStore(receipts, { keyStore: other });
+    receiptStore.save = () => {
+      const gone = () => Promise.reject(new Error("the process is gone"));
+      Object.assign(other, { flush: gone, load: gone });
+      return gone();
+    };
+    await expect(
+      new DreamingEngine({ store: other, receiptStore }).runDreamCycle(),
+    ).rejects.toThrow("the process is gone");
+    const copies = async () => mentions(await allText(`${receipts}.undo`, file));
+    expect(await copies()).toHaveLength(4);
+    const engine = new DreamingEngine({ store });
+    const [stopped] = await engine.history();
+    for (let n = 5; n <= 9; n += 1) await store.put(question(n));
+    const left = (await store.list()).filter((record) => before.has(record.id));
+    expect(left).toHaveLength(LIMIT - 5);
+    expect(await copies()).toEqual(mentions(left.map((record) => record.content).join()));
+    await engine.rollbackDreamCycle(stopped!.dreamId);
+    const after = await store.list();
+    expect(after).toHaveLength(LIMIT);
+    for (const { id } of left)
+      expect(after.find((record) => record.id === id)).toEqual(before.get(id));
+    expect(mentions(await allText(dir, file))).toHaveLength(2);
+  });
   it("does not save a record in the undo that was erased while the dream ran", async () => {
     const { dir, file, store, receipts } = await project();
     for (let n = 1; n <= 3; n += 1) await store.put(episode(n));

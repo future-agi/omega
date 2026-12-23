@@ -494,7 +494,7 @@ export async function main(file = "memory.json") {
 
 <details><summary>Source</summary>
 
-The proxy intercepts only `explain` and binds every other function to the wrapped store (`packages/memory/src/memory-explain.ts:176-187`).
+The proxy intercepts only `explain` and forwards every other member to the wrapped store (`packages/memory/src/memory-explain.ts:176-187`).
 
 </details>
 

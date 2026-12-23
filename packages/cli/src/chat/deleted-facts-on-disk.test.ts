@@ -360,7 +360,7 @@ describe("after /delete --all confirm no file holds a remembered fact", () => {
     );
   }, 120_000);
 
-  it("leaves a prompt only in the recorded runs, which the receipt names", async () => {
+  it("leaves a prompt in no file, the recorded turns included", async () => {
     const text = await lineChat([
       "My salary is 90000 quokkas",
       "hi",
@@ -372,13 +372,12 @@ describe("after /delete --all confirm no file holds a remembered fact", () => {
       .map((entry) => path.join(entry.parentPath, entry.name))
       .filter((file) => readFileSync(file).includes("quokkas"))
       .map((file) => path.relative(root, file));
-    expect(left).toEqual([path.join("home", ".omega", "trajectories", "trajectories.jsonl")]);
-    const runs =
-      "recorded runs, prompts included (/trajectdb, ~/.omega/trajectories/trajectories.jsonl)";
-    expect(receiptOf(text)).toContain(`Still there: ${runs}.`);
+    expect(left).toEqual([]);
+    expect(receiptOf(text)).not.toContain("Still there");
     const answer = JSON.parse(text.split("\n").find((line) => line.startsWith('{"delete"'))!)
-      .delete as { ok: boolean; stillThere: string[] };
-    expect(answer).toMatchObject({ ok: false, stillThere: [runs] });
+      .delete as { ok: boolean };
+    expect(answer).toMatchObject({ ok: true });
+    expect(answer).not.toHaveProperty("stillThere");
   }, 120_000);
 
   it("erases the original file of an ingested document, and the preview says so", async () => {

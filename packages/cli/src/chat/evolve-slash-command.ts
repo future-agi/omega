@@ -6,12 +6,13 @@ import {
   type AgentSpec,
   type AgentSpecModificationCriteria,
   type AgentSpecModificationSignals,
-  type LivingTenantBinding,
   type MemoryStore
 } from "@omega/core";
 import type { ChatSlashCommand } from "../chat-slash-registry.js";
 import type { ChatCommandIo } from "./types.js";
 import { writeOut } from "./utils.js";
+import { ownField } from "../own-fields.js";
+import { chatLivingTenant } from "./living-memory-bridge.js";
 
 export interface EvolveSlashCommandInput {
   readonly memory: MemoryStore;
@@ -68,13 +69,7 @@ export function createEvolveSlashCommand<Ctx>(input: EvolveSlashCommandInput): C
       }
       const spec = input.getAgentSpec();
       const nowIso = new Date().toISOString();
-      const tenant: LivingTenantBinding = {
-        scope: "workspace",
-        workspaceId: input.workspaceId,
-        agentId: spec.id,
-        ...(input.userId !== undefined ? { ownerId: input.userId } : {}),
-        strict: false
-      };
+      const tenant = chatLivingTenant({ workspaceId: input.workspaceId, agentId: spec.id, userId: ownField(input, "userId") });
 
       const episodes = await listActionEpisodes(input.memory, tenant, { limit: 200 });
       const playbooks = await listProceduralPlaybooks(input.memory, tenant);

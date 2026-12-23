@@ -223,7 +223,7 @@ describe("CommandPalette", () => {
     expect(new Set(seen).size).toBe(14);
   });
 
-  it("ranks a name match first when searching: perm → /permissions, then the /permission-mode alias of /mode", async () => {
+  it("ranks name matches first when searching: perm → /permissions, /permission-profile, then the /permission-mode alias of /mode", async () => {
     const commands = await allSlashCommandEntries();
     const { lastFrame, stdin } = render(
       <CommandPalette theme={defaultTuiTheme} commands={commands} onSelect={() => {}} onCancel={() => {}} columns={100} rows={40} />
@@ -233,7 +233,7 @@ describe("CommandPalette", () => {
     const names = (lastFrame() ?? "").split("\n")
       .map((line) => /^│ (?:▸ | {2})(\/[\w-]+)/u.exec(line)?.[1])
       .filter((name): name is string => name !== undefined);
-    expect(names.slice(0, 2)).toEqual(["/permissions", "/mode"]);
+    expect(names.slice(0, 3)).toEqual(["/permissions", "/permission-profile", "/mode"]);
     expect(names).not.toContain("/experimental");
     expect(names).not.toContain("/fewer-permission-prompts");
   });

@@ -9,7 +9,7 @@
       "packages/core/src/runtime.ts:10338-10340": [{ "text": "...(initial.contextPack.entries.length > 0", "sha": "6d04bcf6e147" }],
       "packages/core/src/runtime.ts:11152-11173": [{ "text": "const contextPack = await assembleRunContextPack({", "sha": "59255008c2f7" }],
       "packages/memory/src/memory-explain-arithmetic.ts:65-72": [{ "text": "} else if (mode === \"exact\") {", "sha": "f9a8d4373287" }],
-      "packages/memory/src/memory-explain.ts:176-187": [{ "text": "export function createExplainableMemoryStore<S extends MemoryStore>(inner: S): ExplainableMemoryStore<S> {", "sha": "c673c5836c8c" }],
+      "packages/memory/src/memory-explain.ts:176-187": [{ "text": "export function createExplainableMemoryStore<S extends MemoryStore>(inner: S): ExplainableMemoryStore<S> {", "sha": "6b449f7a7c87" }],
       "packages/memory/src/memory-explain.ts:195-256": [{ "text": "export async function explainMemoryRecall(", "sha": "2a203a767a2e" }],
       "packages/memory/src/memory-explain.ts:200-206": [{ "text": "const now = options.now ?? (() => new Date().toISOString());", "sha": "221ec6e7bbb2" }],
       "packages/memory/src/memory-explain.ts:224-227": [{ "text": "if (!visible) {", "sha": "9b8fc8a935e3" }],

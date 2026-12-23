@@ -30,6 +30,7 @@ export type DreamingErrorCode =
   | "DREAM_RECEIPT_NOT_FOUND"
   | "DREAM_ALREADY_ROLLED_BACK"
   | "DREAM_NOT_REVERSIBLE"
+  | "DREAM_UNDO_TOO_LARGE"
   | "DREAM_INVALID_SCHEDULE"
   | "DREAM_INVALID_OPTIONS"
   | "DREAM_ROLLBACK_FAILED";
@@ -139,6 +140,11 @@ export interface DreamCycleOptions {
   readonly synthesizer?: DreamSynthesizer;
   /** Optional actor attribution recorded in receipts and operations. */
   readonly actorId?: string;
+  /**
+   * Run only with an undo. A dream that would change more than an undo can hold stops with `DREAM_UNDO_TOO_LARGE` and takes back what it did.
+   * Default: false; such a dream then runs on and its receipt is not `reversible`.
+   */
+  readonly requireUndo?: boolean;
   /** Trigger source recorded on the receipt. */
   readonly trigger?: "manual" | "cron" | "idle" | "api" | "cli" | "tui";
   /** Optional path to the backing FileMemoryStore JSON file for lockfile + byte-exact file restore. */

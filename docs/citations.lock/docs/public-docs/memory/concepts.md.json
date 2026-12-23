@@ -49,7 +49,7 @@
       "packages/memory/src/stores/memory.ts:15039-15047": [{ "text": "const score =", "sha": "631e24a607e6" }],
       "packages/memory/src/stores/memory.ts:15174-15181": [{ "text": "function memoryRecordEntities(record: MemoryRecord): string[] {", "sha": "4f98e75eaf16" }],
       "packages/memory/src/stores/memory.ts:266": [{ "text": "* The four operations every memory store implements. Stores with blocks, links and an operation log", "sha": "904717aa45cc" }],
-      "packages/memory/src/stores/memory.ts:3387-3423": [{ "text": "async put(", "sha": "3f82cba669fa" }],
+      "packages/memory/src/stores/memory.ts:3387-3423": [{ "text": "async put(", "sha": "d4617eb8d53c" }],
       "packages/memory/src/stores/memory.ts:3516-3566": [{ "text": "this.gistEmbeddingIndex.delete(saved.id);", "sha": "9fb872fb59b8" }],
       "packages/memory/src/stores/memory.ts:3533-3565": [{ "text": "private async searchUnlogged(given: MemoryQuery, selection?: { readonly selector?: MemorySelector; readonly pickLimit?: number }): Promise<MemorySearchResult[]> {", "sha": "04435e40c4a8" }],
       "packages/memory/src/stores/memory.ts:532": [{ "text": "...(embedder.id !== undefined ? { embedderId: embedder.id } : {})", "sha": "b79c55b4c7f6" }],

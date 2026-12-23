@@ -611,6 +611,7 @@ interface DreamCycleOptions {
     readonly minClusterSize?: number;
     readonly minSessionsForLesson?: number;
     readonly now?: () => string;
+    readonly requireUndo?: boolean;
     readonly scope?: MemoryScope;
     readonly signals?: ReadonlyMap<string, ReconciliationSignal>;
     readonly stateDir?: string;

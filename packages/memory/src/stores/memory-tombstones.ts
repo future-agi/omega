@@ -117,7 +117,7 @@ import {
   memoryDiscardHeldDeleteCall, memoryCallerList,
   memoryDeleteCallMayDelete, type MemoryDeleteOptions
 } from "./memory-tenant-gate.js";
-import { AsyncLocalStorage } from "node:async_hooks";
+import { AsyncLocalStorage } from "node:async_hooks"; import { dreamMayChange, dreamOfThisWrite } from "../dreaming/dream-write.js";
 import { memoryErasedDigester, type MemoryErasedDigester } from "./memory-audit-digests.js";
 import { chainReanchorBatch, chainReanchorBatchSupport, chainReanchorDeferredIds, chainReanchorReason, memoryChainReanchorMetadata, memoryChainReanchorSeal, memoryRewriteChange, memoryStoreAuditKey } from "./memory-chain-reanchor.js";
 import { readStoreFileDescriptorSync } from "../store-file-read.js"; import { MEMORY_READ_LOG_DEFAULT_MAX_ENTRIES, MemoryReadLogSidecar } from "./memory-read-log.js";
@@ -1196,7 +1196,7 @@ export function installMemoryTombstones(inMemory: Ctor, file: Ctor, hooks: Memor
       await mutate(this, () => {
       const existing = this.records.get(id);
       if (existing === undefined || !memoryDeleteCallMayDelete(call, existing)) throw declined;
-      if (onlyIf !== undefined && !onlyIf(structuredClone(existing))) throw declined; // the caller's re-check, on the record as the lock finds it
+      if (onlyIf !== undefined && !onlyIf(structuredClone(existing))) throw declined; if (!dreamMayChange("tombstone", existing, undefined, this.records)) throw declined; // the caller's re-check, on the record as the lock finds it
       const entries = layer.entries();
       const entry: TombstoneEntry = { record: structuredClone(existing), tombstonedAt: stamp, reason };
       entries.set(id, entry);
@@ -1519,7 +1519,7 @@ export function installMemoryTombstones(inMemory: Ctor, file: Ctor, hooks: Memor
       }
     });
     const eraseWithTombstone = async function (this: StoreInternals, id: string, options: MemoryDeleteOptions | undefined, captured: ReturnType<typeof memoryCaptureDeleteCall<Promise<boolean>>>): Promise<boolean> {
-        const live = await captured.result;
+        const live = await captured.result; if (!live && dreamOfThisWrite() !== undefined) return false; // a dream leaves a record that is not as it saw it, parked or not
         await conformSidecar(this, false, true); // this erase removes its own parked copy itself, in the order below; it removes the moved-aside files of every erased id once, in its own entry, at its end
         const layer = { ...layerOf(this), entries: () => tolerantEntries(this) }; // a sidecar that cannot be read holds no copy this erase can remove
         // Every erase or delete, on every path below, first removes the parked copies an earlier interrupted erase left behind.

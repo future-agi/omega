@@ -17,6 +17,7 @@ import {
   memoryConflictReviewToJson
 } from "@omega/core";
 import {
+  countForgetMatchesOfNamedUsers,
   documentMemoriesLines, forgetUserFactsReport, matchingDocumentMemories,
   planForgetTargets,
   restoreForgottenRecords,
@@ -39,7 +40,7 @@ import type {
 } from "./types.js";
 import { chatOutputColumns } from "./terminal-io.js"; import { memoryFileProblem, memoryFileRefusal } from "../memory-file-problem.js";
 import { type ChatStyle, chatStyle, resolveChatColor, sectionRule } from "./theme.js";
-import { oneLine, truncateText, writeOut } from "./utils.js"; import { memoryRankingPhrase } from "../memory-ranking-words.js";
+import { namedUserRecordsLine } from "./chat-user-memory.js"; import { oneLine, truncateText, writeOut } from "./utils.js"; import { memoryRankingPhrase } from "../memory-ranking-words.js";
 import {
   buildWorkflowCockpitSummary,
   formatWorkflowCockpitSummary,
@@ -569,7 +570,7 @@ async function handleForget(
   if (!confirmed) {
     const plan = await planForgetTargets(ctx.memory, effectiveQuery, scope);
     if (plan.all.length === 0) {
-      writeOut(ctx.io, formatForgetReceipt({ input, ctx, query: effectiveQuery, erased: [], failed: [], documents: await matchingDocumentMemories(ctx.memory, effectiveQuery, scope) }));
+      writeOut(ctx.io, formatForgetReceipt({ input, ctx, query: effectiveQuery, erased: [], failed: [], documents: await matchingDocumentMemories(ctx.memory, effectiveQuery, scope), ofNamedUsers: await countForgetMatchesOfNamedUsers(ctx.memory, effectiveQuery, scope) }));
       return;
     }
     const files = await eraseForgottenFiles(plan.all, ctx.memory, ctx.files, true);
@@ -613,7 +614,8 @@ async function handleForget(
     ctx,
     query: effectiveQuery,
     erased, ...(fileLines !== undefined ? { fileLines } : {}), ...(kept !== undefined ? { kept } : {}),
-    failed, ...(erased.length + failed.length === 0 && kept === undefined ? { documents: await matchingDocumentMemories(ctx.memory, effectiveQuery, scope) } : {})
+    failed, ...(erased.length + failed.length === 0 && kept === undefined ? { documents: await matchingDocumentMemories(ctx.memory, effectiveQuery, scope) } : {}),
+    ofNamedUsers: await countForgetMatchesOfNamedUsers(ctx.memory, effectiveQuery, scope)
   }));
 }
 
@@ -1655,7 +1657,10 @@ function formatForgetReceipt(input: {
   readonly query: string;
   readonly erased: readonly ForgottenFact[]; readonly fileLines?: readonly string[];
   readonly failed: readonly ForgetFailure[]; readonly kept?: readonly ShownMemory[]; readonly documents?: readonly MemoryRecord[];
+  /** Matching records that name a user, which a chat without `--user` neither uses nor erases. */
+  readonly ofNamedUsers: number;
 }): string {
+  const namedUsers = input.ofNamedUsers > 0 ? [`  ${namedUserRecordsLine(input.ofNamedUsers)}`] : [];
   const workflow = memoryWorkflowCockpit(input.ctx);
   const keptLines = input.kept === undefined ? [] : [`  ${keptFactsLine(input.kept.length)}`];
   const failedLines = input.failed.map((item) => `    ! NOT forgotten, still stored: ${truncateText(item.content, 120)} (${truncateText(item.reason, 120)})`);
@@ -1668,19 +1673,21 @@ function formatForgetReceipt(input: {
       ...(input.failed.length > 0 ? { failed: input.failed.map((item) => ({ id: item.id, content: item.content, reason: item.reason })) } : {}),
       ...(input.kept !== undefined ? { kept: input.kept } : {}),
       ...((input.documents?.length ?? 0) > 0 ? { documents: input.documents!.map(({ id, content }) => ({ id, content })) } : {}),
+      ...(input.ofNamedUsers > 0 ? { matchesOfNamedUsers: input.ofNamedUsers } : {}),
       ...(workflow !== undefined ? { workflow } : {}),
       next: ["/memory --json", "/remember <fact>", "/recall"]
     }, input.erased.length > 0);
   }
   if (input.erased.length === 0 && input.failed.length > 0) {
-    return ["", `  forget FAILED for ${input.failed.length} fact(s):`, ...failedLines, ...keptLines, ""].join("\n");
+    return ["", `  forget FAILED for ${input.failed.length} fact(s):`, ...failedLines, ...keptLines, ...namedUsers, ""].join("\n");
   }
-  if (input.erased.length === 0 && keptLines.length > 0) return ["", "  Nothing was forgotten.", ...keptLines, ""].join("\n");
-  if ((input.documents?.length ?? 0) > 0) return ["", ...documentMemoriesLines(truncateText(input.query, 80), input.documents!, input.ctx.files).map((line) => `  ${line}`), ""].join("\n");
+  if (input.erased.length === 0 && keptLines.length > 0) return ["", "  Nothing was forgotten.", ...keptLines, ...namedUsers, ""].join("\n");
+  if ((input.documents?.length ?? 0) > 0) return ["", ...documentMemoriesLines(truncateText(input.query, 80), input.documents!, input.ctx.files).map((line) => `  ${line}`), ...namedUsers, ""].join("\n");
   if (input.erased.length === 0) {
     return [
       "",
       `  Nothing matching “${truncateText(input.query, 80)}” in remembered user-facts.`,
+      ...namedUsers,
       "  Try: /memory",
       ""
     ].join("\n");
@@ -1696,6 +1703,7 @@ function formatForgetReceipt(input: {
     ...(input.fileLines ?? []).map((line) => `  ${line}`),
     ...(failedLines.length > 0 ? [`  ${input.failed.length} fact(s) could NOT be forgotten:`, ...failedLines] : []),
     ...keptLines,
+    ...namedUsers,
     "  Use /memory to see what remains.",
     ""
   ].join("\n");

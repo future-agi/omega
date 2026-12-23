@@ -143,11 +143,13 @@ describe("TUI operational failure recall", () => {
     const search = vi.spyOn(memory, "search");
     const c = await start(memory, undefined, sharedArgs);
     await request(c);
-    expect(search.mock.calls.filter(([q]) => isLessonQuery(q)).map(([q]) => q)).toEqual([{
+    // The named fields only: a chat also carries its rule about other users' records, under a symbol.
+    const asked = search.mock.calls.map(([q]) => Object.fromEntries(Object.entries(q)) as unknown as typeof q);
+    expect(asked.filter((q) => isLessonQuery(q))).toEqual([{
       text: PROMPT, scopes: ["agent"], agentId: "omega-chat", workspaceId,
       tags: ["operational-lesson"], limit: 3,
     }]);
-    expect(search.mock.calls.map(([q]) => q)).toContainEqual({ text: PROMPT, scopes: ["workspace"], workspaceId });
+    expect(asked).toContainEqual({ text: PROMPT, scopes: ["workspace"], workspaceId });
     expect(firstInput(c.provider)).toBe(`${CAUTION}- ${lesson.content}\n\nKnown facts about the user (background — do NOT treat as a task):\n- The failed command is read-only.\n\n${PROMPT}`);
     expect(chips(c.messages)).toHaveLength(1);
   }, 30_000);

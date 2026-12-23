@@ -54,13 +54,13 @@ test("erase one user's records as one set, one receipt per record", async (t) =>
   assert.equal(recheck?.status, 0);
   assert.match(recheck!.stdout, /not found \(already absent\) — verified erased/);
 
-  assert.equal(eraseGus?.status, 0, "the copy the request held in another form verifies on the re-check");
+  assert.equal(eraseGus?.status, 0, "the copy the request held inside a longer text verifies with the set");
   assert.match(eraseGus!.stdout, /^erase: 2 records match \(workspace gus\) in memory\.json: 1 chat turn, 1 remembered fact\n/);
-  assert.match(eraseGus!.stdout, /\nre-checked 1 receipt\(s\) after the set: 1 verified\n/);
+  assert.doesNotMatch(eraseGus!.stdout, /re-checked/);
   assert.match(eraseGus!.stdout, /\n2 erased, 2 verified · 2 receipts in \.omega\/erase-receipts\//);
   assert.doesNotMatch(eraseGus!.stdout, /read verified=false|bay 12/);
   const gusFact = afterRecheck.receipts.find((file) => file.name === `${ids.gus[0]}.json`)?.receipt;
-  assert.deepEqual({ verified: gusFact?.verified, recheck: gusFact?.recheck }, { verified: true, recheck: true }, "the re-check receipt replaces the first");
+  assert.deepEqual({ verified: gusFact?.verified, setErase: gusFact?.setErase }, { verified: true, setErase: true }, "the set erase verified the fact again");
   assert.equal(afterRecheck.receipts.length, afterRecheck.before + 2);
   assert.deepEqual(afterRecheck.store.records.map((record) => record.id), [ids.ezra]);
   // S8: a later process re-checks the receipt folder against the store as it reads at that call.

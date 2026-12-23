@@ -17,7 +17,7 @@
       "packages/memory/src/stores/memory.ts:12908-12959": [{ "text": "* reporting a bare absence. `tenant_identity` is the fail-closed cross-tenant boundary", "sha": "0864cccef5dc" }],
       "packages/memory/src/stores/memory.ts:13154-13159": [{ "text": "/** The caller's workspace id. Needed to see `workspace`-scoped records. */", "sha": "8ac40cdd4b77" }],
       "packages/memory/src/stores/memory.ts:13176-13228": [{ "text": "// caller that adds an argument gains no reach across organizations. The tenant gate's list and audited delete pass their", "sha": "678c53f22922" }],
-      "packages/memory/src/stores/memory.ts:3654-3707": [{ "text": "if (this.embedder === undefined) {", "sha": "2c303726a9f4" }]
+      "packages/memory/src/stores/memory.ts:3654-3707": [{ "text": "if (this.embedder === undefined) {", "sha": "9ad8128b7769" }]
     }
   }
 }

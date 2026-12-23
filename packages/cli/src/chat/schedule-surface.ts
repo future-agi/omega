@@ -13,6 +13,7 @@ import { slashToken, type ChatSlashCommand } from "../chat-slash-registry.js";
 import { parseScheduleCommand, type ScheduledTask } from "./scheduler.js";
 import { resolveSavedWorkflowTarget } from "./saved-workflows.js";
 import { workspaceScheduledTaskStore } from "./scheduler-store.js";
+import { ownField } from "../own-fields.js";
 import type { ChatCommandIo } from "./types.js";
 import { writeOut } from "./utils.js";
 
@@ -33,6 +34,8 @@ export interface ScheduleSlashCommandInput {
    * store the line-mode tick (and the schedule daemon) drains. Without it the command only reports availability.
    */
   readonly workspaceRoot?: string;
+  /** The chat's `--user`: it sees its own tasks and those that name no user, and a task it creates is its own. */
+  readonly userId?: string;
   /** The slash registry's live reservation check, so a workflow can never target a built-in command. */
   readonly isReservedWorkflowCommand?: (command: string) => boolean;
   readonly now?: () => number;
@@ -60,9 +63,10 @@ export function runLineModeSchedule(
   json: boolean,
   now: number,
   env?: NodeJS.ProcessEnv,
-  isReservedWorkflowCommand: (command: string) => boolean = () => false
+  isReservedWorkflowCommand: (command: string) => boolean = () => false,
+  userId?: string
 ): string {
-  const store = workspaceScheduledTaskStore(workspaceRoot, env);
+  const store = workspaceScheduledTaskStore(workspaceRoot, env, userId);
   const argv = line.trim().split(/\s+/).slice(1).filter((a) => a !== "--json");
   const reply = (payload: Record<string, unknown>, text: string): string => (json ? `${JSON.stringify({ schedule: payload })}\n` : `${text}\n`);
   const cmd = parseScheduleCommand(argv, now);
@@ -115,7 +119,7 @@ export function createScheduleSlashCommand<Ctx>(
       const json = input.json || /(^|\s)--json(\s|$)/u.test(line);
       const args = line.trim().split(/\s+/).filter((a) => a !== "--json");
       if (input.workspaceRoot !== undefined && args.length > 1) {
-        writeOut(input.io, runLineModeSchedule(input.workspaceRoot, line, json, (input.now ?? Date.now)(), input.io.env ?? process.env, input.isReservedWorkflowCommand ?? (() => false)));
+        writeOut(input.io, runLineModeSchedule(input.workspaceRoot, line, json, (input.now ?? Date.now)(), input.io.env ?? process.env, input.isReservedWorkflowCommand ?? (() => false), ownField(input, "userId")));
         return;
       }
       writeOut(input.io, formatScheduleAvailabilityReceipt(json, input.workspaceRoot !== undefined));

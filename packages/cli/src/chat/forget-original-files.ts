@@ -7,6 +7,7 @@
  * loads the erase code when something is forgotten and not before.
  */
 import type { JsonObject, MemoryRecord, MemoryStore } from "@omega/core";
+import { unfilteredChatMemory } from "./chat-user-memory.js";
 
 /** Where the chat runs: the memory stores and the folder of original files are found from it. */
 export interface ChatFilesPlace {
@@ -65,7 +66,13 @@ async function eraseOriginalFiles(
   if (place === undefined) return keptUnread(forgotten, "this chat does not erase original files");
   try {
     const { eraseOriginalFilesOfForgotten } = await import("../memory-erase-command.js");
-    return await eraseOriginalFilesOfForgotten(forgotten, memory, place, dryRun, leaving);
+    return await eraseOriginalFilesOfForgotten(
+      forgotten,
+      unfilteredChatMemory(memory), // a file another user's memory uses stays
+      place,
+      dryRun,
+      leaving,
+    );
   } catch {
     return keptUnread(forgotten, "it could not be checked");
   }

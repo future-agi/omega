@@ -28,7 +28,7 @@ import { ensureMemoryStoreMigrated, needsPlaintextMemoryMigration } from "./user
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import {
-  MemoryRestCycleRunner,
+  MemoryRestCycleRunner, memoryAdmissionVerdict,
   readBitemporalEnvelope,
   createTenantScopedMemoryStore, maskedMemoryWrite, memoryCallerMayDelete, resolveMemoryTenancy,
   type MemoryScopeIdentity, type MemoryTenancy,
@@ -610,7 +610,7 @@ async function memoryList(args: string[], io: MemoryCommandIo): Promise<void> {
     args,
     { store: storePathFromArgs(args), allTenants, count: records.length, records },
     [...(allTenants ? [MEMORY_LIST_ALL_TENANTS_LINE] : []), ...(records.length === 0 ? memoryListEmptyLine(args) : []), ...records.map((record) => {
-      const base = `${record.id} ${record.scope}${record.kind ? `/${record.kind}` : ""} ${record.content}${replacedByText(marks.get(record.id))}`;
+      const base = `${record.id} ${record.scope}${record.kind ? `/${record.kind}` : ""} ${record.content}${replacedByText(marks.get(record.id))}${ownerId === undefined ? memoryListOwnerText(record) : ""}`;
       return showProvenance ? `${base}\n    ${summarizeMemoryProvenance(record)}` : base;
     })]
   );
@@ -738,7 +738,7 @@ async function memorySearch(args: string[], io: MemoryCommandIo): Promise<number
   if (unboundRefusal !== undefined) {
     return refuseScopeQuery(io, args, "memory search", unboundRefusal);
   }
-  output(
+  const ofNamedUsers = tenancy === "single-org" && ownerId === undefined ? memoryRecordsOfNamedUsers(await store.list(), queryInput) : 0; output(
     io,
     args,
     {
@@ -749,15 +749,15 @@ async function memorySearch(args: string[], io: MemoryCommandIo): Promise<number
       ...(inferredWorkspace !== undefined ? { inferredWorkspaceId: inferredWorkspace } : {}),
       ...(reachability !== undefined
         ? { unreachableScopes: reachability.unreachable, hint: reachability.message }
-        : {})
+        : {}), ...(ofNamedUsers > 0 ? { recordsOfNamedUsers: ofNamedUsers } : {})
     },
     [
       ...(inferredWorkspace !== undefined
         ? [`searched workspace ${maskEchoedValue(inferredWorkspace)} (this folder's name); --workspace-id picks another`]
         : []),
       ...lawLine,
-      ...results.map((result) => `${result.score.toFixed(2)} ${result.record.id} ${result.record.content}${memorySearchTurnLabel(result.record)}`),
-      ...(reachability !== undefined ? [reachability.message] : results.length === 0 ? memorySearchEmptyLine(args) : []) // an empty result says so
+      ...results.map((result) => `${result.score.toFixed(2)} ${result.record.id} ${result.record.content}${memorySearchTurnLabel(result.record)}${ownerId === undefined ? memoryListOwnerText(result.record) : ""}`),
+      ...(reachability !== undefined ? [reachability.message] : results.length === 0 ? memorySearchEmptyLine(args) : []), ...(ofNamedUsers > 0 ? [memoryNamedUsersLine(ofNamedUsers)] : []) // an empty result says so
     ]
   );
   return 0;
@@ -4015,4 +4015,26 @@ async function validateMemoryLinkCreateInput(
     throw new Error(`Memory link target not found: ${targetId}`);
   }
   return { ...input, sourceId, targetId };
+}
+
+/**
+ * How many stored records a search that names no user leaves out only because they name one, as the records at user scope
+ * and what Omega notes by itself in a chat with `--user`. The text is not compared, so the count is of records a search
+ * with `--user <id>` can reach, not of matches.
+ */
+function memoryRecordsOfNamedUsers(records: readonly MemoryRecord[], query: MemoryQuery): number {
+  return records.filter((record) => {
+    const owner = ownField(record, "ownerId");
+    return typeof owner === "string" && owner.length > 0 && !memoryAdmissionVerdict(record, query).admitted && memoryAdmissionVerdict(record, { ...query, ownerId: owner }).admitted;
+  }).length;
+}
+
+function memoryNamedUsersLine(count: number): string {
+  return `${count} record${count === 1 ? "" : "s"} of named users ${count === 1 ? "is" : "are"} not searched: add --user <id> to search one user's; omega memory list shows whose they are`;
+}
+
+/** The user a listed record belongs to, for the person who reads the whole store. */
+function memoryListOwnerText(record: MemoryRecord): string {
+  const owner = ownField(record, "ownerId");
+  return typeof owner === "string" && owner.length > 0 ? ` (user ${maskEchoedValue(owner.replace(/[\u0000-\u001f\u007f-\u009f]/gu, ""))})` : "";
 }

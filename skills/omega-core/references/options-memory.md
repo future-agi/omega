@@ -206,7 +206,7 @@ Fields: `eventEmbeddings`, `similarityThreshold`, `linkage`, `summaryContent`, `
 
 Import from `@future-agi/omega-memory`; declared in `packages/memory/src/dreaming/types.ts`; reached from `new DreamingEngine().runDreamCycle(options) (@future-agi/omega-memory API used on a docs page)`.
 
-Fields: `dryRun`, `maxCostUsd`, `maxTokens`, `costPer1kTokensUsd`, `now`, `idFactory`, `clusterer`, `minClusterSize`, `tagSimilarityThreshold`, `signals`, `conflictPolicy`, `highStakesImportance`, `autoResolveReliabilityMargin`, `ambiguousRecencyWindowMs`, `echoDemotionDelta`, `minSessionsForLesson`, `decayConfig`, `decayEviction`, `maxEvictions`, `maxPurges`, `scope`, `eventLog`, `eventLogCompactionDecayAgeMs`, `synthesizer`, `actorId`, `trigger`, `storeFilePath`, `stateDir`, `lockTtlMs`.
+Fields: `dryRun`, `maxCostUsd`, `maxTokens`, `costPer1kTokensUsd`, `now`, `idFactory`, `clusterer`, `minClusterSize`, `tagSimilarityThreshold`, `signals`, `conflictPolicy`, `highStakesImportance`, `autoResolveReliabilityMargin`, `ambiguousRecencyWindowMs`, `echoDemotionDelta`, `minSessionsForLesson`, `decayConfig`, `decayEviction`, `maxEvictions`, `maxPurges`, `scope`, `eventLog`, `eventLogCompactionDecayAgeMs`, `synthesizer`, `actorId`, `requireUndo`, `trigger`, `storeFilePath`, `stateDir`, `lockTtlMs`.
 
 ## DreamingEngineOptions
 

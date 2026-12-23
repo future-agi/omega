@@ -4,7 +4,7 @@
   "docs": {
     "examples/cookbook/30-gdpr-erasure/README.md": {
       "packages/cli/src/memory-command.ts:2192-2198": [{ "text": "async function memoryConsolidationRollbackGet(args: string[], io: MemoryCommandIo): Promise<void> {", "sha": "f216716aa386" }],
-      "packages/cli/src/memory-command.ts:760-805": [{ "text": "...(reachability !== undefined ? [reachability.message] : results.length === 0 ? memorySearchEmptyLine(args) : []) // an empty result says so", "sha": "3a1c95e9fdab" }],
+      "packages/cli/src/memory-command.ts:760-805": [{ "text": "...(reachability !== undefined ? [reachability.message] : results.length === 0 ? memorySearchEmptyLine(args) : []), ...(ofNamedUsers > 0 ? [memoryNamedUsersLine(ofNamedUsers)] : []) // an empty result says so", "sha": "b0ad46781fe6" }],
       "packages/core/src/runtime.ts:10846-10850": [{ "text": "if (requestFailed && onFailure !== undefined) await failed();", "sha": "16cea5713e3e" }],
       "packages/core/src/runtime.ts:9791-9819": [{ "text": "receiptCarry.harvest(messages, review.compactedMessages);", "sha": "ae1b06e8f2c6" }],
       "packages/core/src/runtime.ts:9826-9839": [{ "text": "reason: review.decision.reason", "sha": "fd2600caab70" }],
@@ -32,7 +32,7 @@
       "packages/memory/src/stores/memory.ts:3100-3110": [{ "text": "/**", "sha": "7be5ebf13617" }],
       "packages/memory/src/stores/memory.ts:3116-3120": [{ "text": "if (!((includeLinks || op.memoryId === memoryId) && mayWrite(op) && memoryOperationHasErasureContent(op, memoryId, tombstoneAuditEntryIds) && (op.memoryId !== undefined || !op.kind.startsWith(\"snapshot.\") || snapshotWritable(op)))) {", "sha": "b259e30e70c7" }],
       "packages/memory/src/stores/memory.ts:4429-4435": [{ "text": "(selecting || epoch !== this.adoptions) ? Array.from(this.records.values()) : records, liveAdmitted);", "sha": "b62db63ea68d" }],
-      "packages/memory/src/stores/memory.ts:4568-4580": [{ "text": "await this.load(); if (!memoryDeleteCallMayDelete(call, this.records.get(id))) return false; // an identity-scoped call stops here alike for an absent id and another tenant's, with no lock taken", "sha": "6a57866460d9" }],
+      "packages/memory/src/stores/memory.ts:4568-4580": [{ "text": "await this.load(); if (!memoryDeleteCallMayDelete(call, this.records.get(id)) || (dreamOfThisWrite() !== undefined && !this.records.has(id))) return false; // an identity-scoped call stops here alike for an absent id and another tenant's, with no lock taken", "sha": "53aff2a63ad4" }],
       "packages/memory/src/stores/memory.ts:6288-6294": [{ "text": "if (grouping.others.length > 0) lines.push(MEMORY_SESSION_OTHERS_HEADER, ...order(grouping.others).map((entry) => row(entry)));", "sha": "d6b6ba1ba9e1" }]
     }
   }

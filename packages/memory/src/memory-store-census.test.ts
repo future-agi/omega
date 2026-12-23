@@ -555,6 +555,7 @@ const METADATA_NOT_ID: Readonly<Record<string, string>> = {
   tombstoneAuditMark: "the key of an earlier release's tombstone mark, which an import removes from the entries it brings; no code compares it, and it is not an identity",
   allTenants: "the audit flag of an administrator's delete, written by the store from a call the gate read; not an identity",
   deletedCount: "a count in an audit entry, not an identity",
+  dreamId: "the dream that wrote a merged memory, compared as text with the one dream a rollback undoes; it names no record, owner, session or scope",
   op: "the name of a repair entry's operation (`parked_copy_repair`) that the store writes itself; it is compared with a literal and is not an identity",
   reason: "the reason (`live_wins` or `erased`) of a repair entry that the store writes itself; it is compared with a literal and is not an identity",
   idHashes: "the keyed hashes of a repair entry, compared with the store's own hash of one id; the entry holds no id",

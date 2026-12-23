@@ -111,7 +111,7 @@ import {
   createTrajectDbBridge,
   createTrajectDbSlashCommand,
   type TrajectDbBridge
-} from "./trajectdb-bridge.js";
+} from "./trajectdb-bridge.js"; import { eraseTurnRecords } from "./trajectory-erasure.js";
 import type { VerifyTreeController } from "./verify-tree.js";
 import { createTeamSlashCommands } from "./team-surface.js";
 import { createBackgroundLaneSlashCommands } from "./background-lane-surface.js";
@@ -1244,6 +1244,7 @@ export function createChatSlashComposition(
       input.setTurn(0);
       const deletedRecordId = liveSessionRecordId();
       const deleted = await deleteChatSessionRecord(input.sessionStore, deletedRecordId);
+      const turnRecords = eraseTurnRecords([event.sessionId], { file: trajectDbBridge.storePath, workspaceRoot: input.workspaceRoot, userId: ownField(input, "userId"), env: io.env ?? process.env });
       const { removed, ...prompts } = removeSessionPrompts(event.sessions, io.env ?? process.env);
       input.onSessionDeleted?.({ sessionId: event.sessionId, prompts: [...event.sessions.flatMap((session) => session.prompts), ...removed] });
       if (deleted) {
@@ -1260,7 +1261,7 @@ export function createChatSlashComposition(
           switchLiveChatSession(input.sessionStore, { sessionId: target.sessionId, recordId: target.recordId });
         }
       }
-      return { recordDeleted: deleted, ...prompts };
+      return { recordDeleted: deleted, ...prompts, turnRecords };
     },
     afterResume: async (turns) => {
       refreshPlanContext();
@@ -1391,7 +1392,7 @@ export function createChatSlashComposition(
     io
   });
   const memoryDreamSlashCommand = createDreamSlashCommand<ChatSlashContext>({
-    memory: input.memory,
+    memory: input.memory, userId: ownField(input, "userId"),
     json: input.json,
     io: io,
     stateDir: path.join(input.workspaceRoot, ".omega"),
@@ -1681,7 +1682,7 @@ export function createChatSlashComposition(
       ...(input.surfaceCommands !== undefined ? { getSurfaceCommands: () => input.surfaceCommands ?? [] } : {})
     },
     artifacts: createArtifactsSlashCommand<ChatSlashContext>({ io, json: input.json, ...(input.uploadAttachments !== undefined ? { store: input.uploadAttachments } : {}) }),
-    scheduleWorkspaceRoot: input.workspaceRoot,
+    scheduleWorkspaceRoot: input.workspaceRoot, ...(ownField(input, "userId") !== undefined ? { scheduleUserId: ownField(input, "userId")! } : {}),
     isReservedWorkflowCommand: (command) => {
       if (runtime === undefined) return false;
       return savedWorkflowTokenReserved(runtime.registry, command);

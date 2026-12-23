@@ -8,7 +8,7 @@
       "packages/memory/src/stores/memory.ts:13131-13151": [{ "text": "* `not-yet-known` / `no-longer-believed`.", "sha": "5e6540b2f0f1" }],
       "packages/memory/src/stores/memory.ts:285-294": [{ "text": "/**", "sha": "d8bbc2f1fe56" }],
       "packages/memory/src/stores/memory.ts:3523-3525": [{ "text": "});", "sha": "240ef73ff756" }],
-      "packages/memory/src/stores/memory.ts:3654-3724": [{ "text": "if (this.embedder === undefined) {", "sha": "643ab8169a7a" }]
+      "packages/memory/src/stores/memory.ts:3654-3724": [{ "text": "if (this.embedder === undefined) {", "sha": "d813d3dbe138" }]
     }
   }
 }

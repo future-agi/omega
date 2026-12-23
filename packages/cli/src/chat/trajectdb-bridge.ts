@@ -14,7 +14,7 @@
  *   `inspect <id>`, `connect <url>`, `recall on|off`.
  */
 import { createHash, randomUUID } from "node:crypto";
-import { appendFileSync, existsSync, mkdirSync, readFileSync, statSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import {
   deriveTrajectTraceId,
@@ -530,12 +530,14 @@ function createDefaultTrajectDbTransport(): TrajectDbRemoteTransport {
         const endMs = Date.parse(record.timestamp) || Date.now();
         const startMs = Math.max(0, endMs - record.durationMs);
         const recSessionId = ownField(record, "sessionId");
+        const recUserId = ownField(record, "userId");
         await client.ingestSpan({
           trace_id: traceId,
           name: "omega.chat.turn",
           kind: "agent",
           agent_name: "omega-chat",
           ...(recSessionId !== undefined ? { session_id: recSessionId } : {}),
+          ...(recUserId !== undefined ? { user_id: recUserId } : {}),
           model: record.model,
           start_ns: startMs * 1_000_000,
           end_ns: endMs * 1_000_000,
@@ -567,6 +569,7 @@ function createDefaultTrajectDbTransport(): TrajectDbRemoteTransport {
           await client.putMemory({
             tier: "episodic",
             agent_name: "omega-chat",
+            ...(recUserId !== undefined ? { user_id: recUserId } : {}),
             content: lesson,
             source_trace_id: traceId,
             tags: ["omega-chat", "lesson", record.status],
@@ -595,12 +598,18 @@ function createDefaultTrajectDbTransport(): TrajectDbRemoteTransport {
   };
 }
 
+/** The user a row names: the id itself, or a digest of an id the redaction or the length limit would make equal to another. */
+export function trajectoryUserId(userId: string): string {
+  const id = userId.trim(), shown = sanitizeText(id, 120);
+  return shown === id ? id : `user-${createHash("sha256").update(id).digest("hex").slice(0, 24)}`;
+}
+
 /** Create a live TrajectDB bridge with zero-config local JSONL fallback and optional Rust TrajectDB sync. */
 export function createTrajectDbBridge(options: CreateTrajectDbBridgeOptions): TrajectDbBridge {
   const env = options.env ?? process.env;
   const rawUserId = ownField(options, "userId");
   const scopedUserId = typeof rawUserId === "string" && rawUserId.trim().length > 0
-    ? sanitizeText(rawUserId, 120)
+    ? trajectoryUserId(rawUserId)
     : undefined;
   const storePath = options.storePath
     ?? (options.config !== undefined && Object.hasOwn(options.config, "storePath") && typeof options.config.storePath === "string"
@@ -669,10 +678,21 @@ export function createTrajectDbBridge(options: CreateTrajectDbBridgeOptions): Tr
   let cachedTotalCount = 0;
   let cachedWorkspaceCount = 0;
   const readAllScopedLocalTrajectories = (): ChatTrajectoryRecord[] => {
-    const parsed = readLocalTrajectories(storePath);
-    return scopedUserId === undefined
-      ? parsed
-      : parsed.filter((r) => ownField(r, "userId") === scopedUserId);
+    return readLocalTrajectories(storePath).filter((r) => ownField(r, "userId") === scopedUserId);
+  };
+  /** The trace ids of every trajectory on this machine that names a user: the server's search answers without an owner. */
+  const namedUserTraceIds = (): ReadonlySet<string> => {
+    const usersDir = path.join(path.dirname(legacyDefaultStorePath), "users");
+    let userFiles: string[] = [];
+    try {
+      userFiles = readdirSync(usersDir).filter((name) => name.endsWith(".jsonl")).map((name) => path.join(usersDir, name));
+    } catch {
+      // No user has a store of their own here.
+    }
+    return new Set([...new Set([storePath, legacyDefaultStorePath, ...userFiles])]
+      .flatMap((file) => readLocalTrajectories(file))
+      .filter((r) => ownField(r, "userId") !== undefined)
+      .flatMap((r) => [r.id, deriveTrajectTraceId(r.id)]));
   };
   const loadScopedLocalTrajectories = (): ChatTrajectoryRecord[] => {
     try {
@@ -825,7 +845,7 @@ export function createTrajectDbBridge(options: CreateTrajectDbBridgeOptions): Tr
     async recordTurn(input: RecordChatTrajectoryInput): Promise<ChatTrajectoryRecord> {
       const record = sanitizeTrajectoryRecord({
         ...input,
-        ...(scopedUserId !== undefined && ownField(input, "userId") === undefined ? { userId: scopedUserId } : {})
+        ...(scopedUserId !== undefined ? { userId: scopedUserId } : {})
       });
       lastRecordedId = record.id;
       try {
@@ -888,6 +908,7 @@ export function createTrajectDbBridge(options: CreateTrajectDbBridgeOptions): Tr
       }
       const remoteHits = await transport.searchHybrid(activeUrl, query, limit, apiKey).catch(() => []);
       if (remoteHits.length === 0) return localHits;
+      const ofNamedUsers = scopedUserId === undefined ? namedUserTraceIds() : new Set<string>();
       const byId = new Map<string, TrajectorySearchHit>();
       for (const hit of localHits) {
         byId.set(hit.record.id, hit);
@@ -905,7 +926,7 @@ export function createTrajectDbBridge(options: CreateTrajectDbBridgeOptions): Tr
             sameWorkspace: path.resolve(localMatch.workspace) === path.resolve(workspace),
             source: "remote"
           });
-        } else if (scopedUserId === undefined && typeof remote.preview === "string" && remote.preview.trim().length > 0) {
+        } else if (scopedUserId === undefined && !ofNamedUsers.has(remote.trace_id) && typeof remote.preview === "string" && remote.preview.trim().length > 0) {
           const synthetic: ChatTrajectoryRecord = {
             id: remote.trace_id.slice(0, 16),
             workspace: "remote",
@@ -1284,4 +1305,19 @@ export function createTrajectDbSlashCommand<Ctx>(
       }
     }
   };
+}
+
+/** The name releases up to 1.9.0 wrote for the user: {@link trajectoryUserId}'s, or a masked one that other masked ids share. */
+export function earlierTrajectoryUserId(userId: string): string {
+  return sanitizeText(userId.trim(), 120);
+}
+
+/** A project folder as a row names it: redacted and shortened. */
+export function trajectoryWorkspace(workspaceRoot: string): string {
+  return sanitizeText(workspaceRoot, 320);
+}
+
+/** A session id as a row names it. An id that looks like a key or is very long is masked or cut there, and other such ids may share that name. */
+export function trajectorySessionId(sessionId: string): string {
+  return sanitizeText(sessionId, 120);
 }

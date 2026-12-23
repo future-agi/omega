@@ -4661,6 +4661,7 @@ export interface DreamCycleOptions {
     readonly minClusterSize?: number;
     readonly minSessionsForLesson?: number;
     readonly now?: () => string;
+    readonly requireUndo?: boolean;
     readonly scope?: MemoryScope;
     readonly signals?: ReadonlyMap<string, ReconciliationSignal>;
     readonly stateDir?: string;
@@ -4773,7 +4774,7 @@ export class DreamingError extends Error {
 }
 
 // @public
-export type DreamingErrorCode = "DREAM_LOCKED" | "DREAM_RECEIPT_NOT_FOUND" | "DREAM_ALREADY_ROLLED_BACK" | "DREAM_NOT_REVERSIBLE" | "DREAM_INVALID_SCHEDULE" | "DREAM_INVALID_OPTIONS" | "DREAM_ROLLBACK_FAILED";
+export type DreamingErrorCode = "DREAM_LOCKED" | "DREAM_RECEIPT_NOT_FOUND" | "DREAM_ALREADY_ROLLED_BACK" | "DREAM_NOT_REVERSIBLE" | "DREAM_UNDO_TOO_LARGE" | "DREAM_INVALID_SCHEDULE" | "DREAM_INVALID_OPTIONS" | "DREAM_ROLLBACK_FAILED";
 
 // @public
 export interface DreamMetrics {
@@ -4969,7 +4970,11 @@ interface DreamRollbackStorePatch {
         readonly userId?: string;
     };
     // (undocumented)
+    readonly deleteAfterSha256?: Readonly<Record<string, string>>;
+    // (undocumented)
     readonly deleteIds: readonly string[];
+    // (undocumented)
+    readonly erasuresOfDream?: Readonly<Record<string, number>>;
     // (undocumented)
     readonly restorePurged: readonly MemoryRecord[];
     // (undocumented)

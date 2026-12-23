@@ -1365,7 +1365,7 @@ omega memory team grant <path> <principal> --rights read,write [--no-inherit] [-
 omega memory team revoke <path> <principal> [--rights write] [--root .omega] [--as admin] [--json]
 omega memory team grants <path> [--root .omega] [--json]
 omega memory team access <path> <principal> --right read [--root .omega] [--json]
-omega memory dream run [--store .omega/memory.json] [--dry-run] [--max-cost <usd>] [--max-tokens <n>] [--scope workspace] [--json]
+omega memory dream run [--store .omega/memory.json] [--dry-run] [--max-cost <usd>] [--max-tokens <n>] [--scope workspace] [--without-undo] [--json]
 omega memory dream schedule [--store .omega/memory.json] [--cron "0 3 * * *"] [--idle-after <duration>] [--max-cost <usd>] [--max-tokens <n>] [--enable|--disable] [--json]
 omega memory dream status [--store .omega/memory.json] [--json]
 omega memory dream history [--store .omega/memory.json] [--limit 20] [--json]

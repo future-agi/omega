@@ -9,7 +9,7 @@ import { hasOtherOwner } from "./own-project-memories.js";
 import type { JsonObject, MemoryRecord, MemoryStore } from "@omega/core";
 import { checkMemoryDurability, maskedMemoryWrite, verifiablyDeleteMemory } from "@omega/core";
 import { formatLivingMemoryStatusLine, type LivingMemoryTelemetry } from "./living-memory-bridge.js";
-import { ownField } from "../own-fields.js"; import { memoryFileProblem } from "../memory-file-problem.js";
+import { ownField } from "../own-fields.js"; import { chatUserMayUse, countNamedUserRecords, unfilteredChatMemory } from "./chat-user-memory.js"; import { memoryFileProblem } from "../memory-file-problem.js";
 import { eraseForgottenFiles, type ChatFilesPlace } from "./forget-original-files.js";
 import { resolveMemoryStorePath } from "./memory-store-path.js";
 
@@ -70,7 +70,7 @@ export function recordBelongsToProject(record: MemoryRecord, ctx: MemoryProjectS
   }
   switch (record.scope) {
     case "workspace":
-      return record.workspaceId !== undefined && record.workspaceId === ctx.projectId;
+      return record.workspaceId !== undefined && record.workspaceId === ctx.projectId && chatUserMayUse(record, ownField(ctx, "userId"));
     case "session":
       return (record.sessionId === undefined || record.sessionId === ctx.sessionId) && ownerMatches(record, ctx);
     case "user":
@@ -308,7 +308,7 @@ export async function forgetUserFactsReport(
   const snapshots: MemoryRecord[] = [];
   for (const record of targets) {
     try {
-      const receipt = await verifiablyDeleteMemory(store, record.id, { reason: `user /forget: ${needle}` });
+      const receipt = await verifiablyDeleteMemory(unfilteredChatMemory(store), record.id, { reason: `user /forget: ${needle}` });
       if (receipt.deleted) {
         erased.push({ content: record.content, proofSha256: receipt.contentSha256 ?? "", verified: receipt.verified });
         snapshots.push(record);
@@ -592,4 +592,11 @@ export function userScopedQuery<S extends string>(
   ctx: { readonly userId?: string }
 ): { scopes: (S | "user")[]; ownerId?: string } {
   return ctx.userId !== undefined ? { scopes: [...scopes, "user"], ownerId: ctx.userId } : { scopes: [...scopes] };
+}
+
+/** For a chat without `--user`: how many records of this project that match a `/forget` query name a user, so `/forget` leaves them. */
+export async function countForgetMatchesOfNamedUsers(store: MemoryStore, query: string, ctx: Pick<MemoryProjectScope, "projectId" | "userId">): Promise<number> {
+  const needle = query.trim();
+  if (needle.length === 0) return 0;
+  return countNamedUserRecords(store, ownField(ctx, "userId"), (record) => ownField(record, "workspaceId") === ctx.projectId && recordMatchesRecallQuery(record, needle));
 }

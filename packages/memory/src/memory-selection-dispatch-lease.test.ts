@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { lstat, lutimes, mkdir, mkdtemp, readFile, readlink, realpath, rm, symlink, utimes } from "node:fs/promises";
+import { lstat, lutimes, mkdir, mkdtemp, readdir, readFile, readlink, realpath, rm, symlink, utimes } from "node:fs/promises";
 import { hostname, tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -356,6 +356,45 @@ describe("file read-to-dispatch lease", () => {
     } finally { await rm(directory, { recursive: true, force: true }); }
   });
 
+  it.each(["names the process", "was made by an earlier release", "was cleared by a process that was stopped, too"])("clears the lease of a gone process whose clearing was stopped, when the claim %s", async (claimed) => {
+    const directory = await mkdtemp(join(tmpdir(), "selection-dispatch-claim-"));
+    try {
+      const file = join(directory, "memory.json");
+      const writer = new FileMemoryStore(file, { selector: null, embedder: null, encryption: false });
+      const records = await seed(writer);
+      const lock = `${await realpath(file)}.selection-dispatch.lock`;
+      const gone = async (n: number) => {
+        const child = spawn(process.execPath, ["-e", ""], { stdio: "ignore" });
+        await new Promise((done) => child.once("exit", done));
+        return `omega-memory-dispatch-v1-${await localDomain()}-${child.pid}-${String(n).repeat(8)}-0000-0000-0000-000000000000`;
+      };
+      const [owner, clearer, second] = [await gone(1), await gone(2), await gone(3)];
+      await symlink(owner, lock);
+      if (claimed === "was made by an earlier release") await mkdir(`${lock}.reap-${owner}`);
+      else await symlink(clearer, `${lock}.reap-${owner}`);
+      if (claimed.endsWith("too")) await symlink(second, `${lock}.reap-${clearer}`);
+      const others = [writer, new FileMemoryStore(file, { selector: null, embedder: null, encryption: false })];
+      const removed = await Promise.all([0, 1, 2, 3].map((n) => others[n % 2]!.delete(records[n]!.id, { lockTimeoutMs: 10_000 })));
+      expect(removed).toEqual([true, true, true, true]);
+      expect((await readdir(directory)).filter((name) => name.includes(".lock"))).toEqual([]);
+    } finally { await rm(directory, { recursive: true, force: true }); }
+  }, 30_000);
+  it("waits for a process that is clearing a lease and is still there", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "selection-dispatch-claim-"));
+    const child = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { stdio: "ignore" });
+    try {
+      const file = join(directory, "memory.json");
+      const writer = new FileMemoryStore(file, { selector: null, embedder: null, encryption: false });
+      const records = await seed(writer);
+      const lock = `${await realpath(file)}.selection-dispatch.lock`;
+      const token = async (pid: number) => `omega-memory-dispatch-v1-${await localDomain()}-${pid}-00000000-0000-0000-0000-000000000000`;
+      const owner = await token(4194305);
+      await symlink(owner, lock);
+      await symlink(await token(child.pid!), `${lock}.reap-${owner}`);
+      await expect(writer.delete(records[0]!.id, { lockTimeoutMs: 200 })).rejects.toMatchObject({ code: "MEMORY_LOCK_TIMEOUT" });
+      expect(await readlink(lock)).toBe(owner);
+    } finally { child.kill("SIGKILL"); await rm(directory, { recursive: true, force: true }); }
+  });
   it("does not steal an old unknown dispatch lease and bounds the writer wait", async () => {
     const directory = await mkdtemp(join(tmpdir(), "selection-dispatch-orphan-"));
     try {

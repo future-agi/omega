@@ -7638,7 +7638,7 @@
   {"id":"typescript:omega-core/index/SqliteDurableRunStore","kind":"class","signature":"a68973760df4e0c1","doc":"d977faae908c87ee","documented":true,"deprecated":false,"edition":"oss","importPaths":["@omega/core"]},
   {"id":"typescript:omega-core/index/SqliteEvalRegistry","kind":"class","signature":"008e52a420bc1063","doc":"fea14d959dae7359","documented":true,"deprecated":false,"edition":"oss","importPaths":["@omega/core"]},
   {"id":"typescript:omega-core/index/SqliteLearningStore","kind":"class","signature":"3a582a12bb744194","doc":"e3b0c44298fc1c14","documented":false,"deprecated":false,"edition":"oss","importPaths":["@omega/core"]},
-  {"id":"typescript:omega-core/index/SqliteMemoryStore","kind":"class","signature":"1eb823382e664640","doc":"fb3be99bac4357ce","documented":false,"deprecated":false,"edition":"oss","importPaths":["@omega/core"]},
+  {"id":"typescript:omega-core/index/SqliteMemoryStore","kind":"class","signature":"7d43b2cb41dc9cb5","doc":"fb3be99bac4357ce","documented":false,"deprecated":false,"edition":"oss","importPaths":["@omega/core"]},
   {"id":"typescript:omega-core/index/SqliteMemoryStoreOptions","kind":"interface","signature":"d9c89373ff096335","doc":"2865620409ef6ef5","documented":true,"deprecated":false,"edition":"oss","importPaths":["@omega/core"]},
   {"id":"typescript:omega-core/index/SqliteModelResponseCache","kind":"class","signature":"3f6687a72aa25ae5","doc":"8fc5a762532fff96","documented":true,"deprecated":false,"edition":"oss","importPaths":["@omega/core"]},
   {"id":"typescript:omega-core/index/SqliteModelResponseCacheOptions","kind":"interface","signature":"8f368a69985b9ce2","doc":"3b39dcdfba31a6c0","documented":true,"deprecated":false,"edition":"oss","importPaths":["@omega/core"]},

@@ -54,7 +54,7 @@
       "packages/memory/src/memory-promotion-queue.ts:404-498": [{ "text": "/**", "sha": "034b6c5f94f9" }],
       "packages/memory/src/memory-promotion-queue.ts:459-470": [{ "text": "fingerprint: candidate.fingerprint,", "sha": "a3d0d5d9e8ee" }],
       "packages/memory/src/memory-provenance.ts:1-16": [{ "text": "/**", "sha": "c3d22f227e1e" }],
-      "packages/memory/src/memory-provenance.ts:195-222": [{ "text": "/**", "sha": "a85d39d2649d" }],
+      "packages/memory/src/memory-provenance.ts:195-222": [{ "text": "/**", "sha": "b329fbccb4dc" }],
       "packages/memory/src/memory-provenance.ts:46-175": [{ "text": "/** Where a memory write originated. `unknown` is the honest default when a caller does not say. */", "sha": "35338ba87f49" }],
       "packages/memory/src/memory-review-authority.ts:1-24": [{ "text": "/**", "sha": "63da2ada393e" }],
       "packages/memory/src/memory-review-authority.ts:102-132": [{ "text": "/**", "sha": "f0aae0018aa8" }],

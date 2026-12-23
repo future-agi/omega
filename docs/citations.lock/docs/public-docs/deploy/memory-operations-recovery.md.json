@@ -30,7 +30,7 @@
       "packages/memory/src/mgmt/types.ts:100-102": [{ "text": "export function canonicalSha256(value: unknown): string {", "sha": "efb9252d8101" }],
       "packages/memory/src/stores/memory-file-document.ts:56-123": [{ "text": "export function parseMemoryFileDocument<R, B, L, O>(", "sha": "833a8a12273e" }],
       "packages/memory/src/stores/memory-file-encryption.ts:241-248": [{ "text": "/** The document in `raw` as parsed JSON: an empty file is a new store (`{}`), anything else goes through {@link open}. */", "sha": "979b56392aec" }],
-      "packages/memory/src/stores/memory.ts:4330-4334": [{ "text": "if (current === undefined) throw noWrite;", "sha": "1ccee7c712e8" }],
+      "packages/memory/src/stores/memory.ts:4912": [{ "text": "}, { replaceDocument: true, readFirst: options.expectedStateFingerprint !== undefined || !priorDocumentUnreadable });", "sha": "ae05aabbe748" }],
       "packages/memory/src/stores/memory.ts:4989": [{ "text": "this.adoptFileState(documentState(document));", "sha": "6f67a7ffc97a" }],
       "packages/memory/src/stores/memory.ts:5046-5059": [{ "text": "if (this.adoptions === adoptions) this.writtenStamp = stamp !== undefined && stamp === publishedStamp ? stamp : undefined;", "sha": "4081a6e349fc" }],
       "packages/memory/src/stores/memory.ts:5049-5062": [{ "text": "/** Publish and reconcile while holding the outer dispatch -> publication lease. */", "sha": "dbce677d244e" }],

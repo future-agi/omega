@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { recordDirectoryTrustDecision } from "./chat/directory-trust.js";
 import { main } from "./cli-main.js";
 import { MemoryFileReadOnlyError } from "./memory-file-problem.js";
+import { memoryDreamCommand } from "./memory-dream-command.js";
 import { heldServeMemory, openMemoryFile, ReadOnlyMemoryFile } from "./project-memory-store.js";
 import { runMemoryStoreFromArgs } from "./run-context-repair-policies.js";
 
@@ -92,6 +93,13 @@ describe("a clear-text memory file that is only read", () => {
     expect(readdirSync(path.dirname(file))).toEqual(["memory.json"]);
   });
 
+  it("is not dreamt over, and gets no dream schedule", async () => {
+    for (const command of [["run"], ["schedule", "--enable"], ["rollback", "dream_x"]])
+      await expect(memoryDreamCommand([...command, "--store", file])).rejects.toThrow(
+        MemoryFileReadOnlyError,
+      );
+    expect(readdirSync(path.dirname(file))).toEqual(["memory.json"]);
+  });
   it("stops every method of the store that writes the file", () => {
     const own = Object.getOwnPropertyDescriptors(ReadOnlyMemoryFile.prototype);
     const writing = Object.entries(Object.getOwnPropertyDescriptors(FileMemoryStore.prototype))

@@ -501,7 +501,7 @@
   },
   "counts": {
     "types": 1724,
-    "fields": 13933
+    "fields": 13934
   },
   "types": [
     {
@@ -9986,6 +9986,7 @@
         "eventLogCompactionDecayAgeMs",
         "synthesizer",
         "actorId",
+        "requireUndo",
         "trigger",
         "storeFilePath",
         "stateDir",

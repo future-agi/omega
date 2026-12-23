@@ -3,9 +3,10 @@
  * single JSON array at `<workspaceRoot>/.omega/scheduled-tasks.json`, matching the chat-memory store convention.
  * Only a missing file reads as empty; a corrupt one is quarantined as <file>.corrupt-<ts> (data kept) and recorded on lastCorruption.
  */
-import { existsSync } from "node:fs";
+import { existsSync, mkdirSync } from "node:fs";
 import path from "node:path";
-import { CorruptStoreFileError, readJsonFileOrQuarantine, writeFileAtomicSync } from "@omega/core";
+import { CorruptStoreFileError, readJsonFileOrQuarantine, withFileLockSync, writeFileAtomicSync } from "@omega/core";
+import { ownField } from "../own-fields.js";
 import { directoryTrustAllowsRelaxations } from "./directory-trust.js";
 import { InMemoryScheduledTaskStore, type ScheduledTask, type ScheduledTaskStore } from "./scheduler.js";
 
@@ -39,7 +40,34 @@ const untrustedSessionSchedules = new Map<string, InMemoryScheduledTaskStore>();
  * the file once the folder is trusted. In any other folder it is a session-only store: the file is not read, so its
  * tasks do not fire and its monitors do not run, and nothing is written into it.
  */
-export function workspaceScheduledTaskStore(workspaceRoot: string, env?: NodeJS.ProcessEnv): ScheduledTaskStore {
+export function workspaceScheduledTaskStore(workspaceRoot: string, env?: NodeJS.ProcessEnv, userId?: string): ScheduledTaskStore {
+  return userScheduledTaskStore(folderScheduledTaskStore(workspaceRoot, env), userId);
+}
+
+/**
+ * The tasks a chat of `userId` (undefined: a chat without `--user`) may see and run: its own, and those that name no user.
+ * A save keeps every task it does not show, or that another chat added since, as the store holds it now, and gives a new task the chat's user. A task this store has shown or saved and
+ * the file no longer holds was erased by somebody, so a save does not write it again.
+ */
+export function userScheduledTaskStore(inner: ScheduledTaskStore, userId: string | undefined): ScheduledTaskStore {
+  const ownerOf = (task: ScheduledTask): string | undefined => ownField(task, "userId");
+  const shown = (task: ScheduledTask): boolean => ownerOf(task) === undefined || ownerOf(task) === userId;
+  const known = new Set<string>();
+  const seen = (tasks: readonly ScheduledTask[]): readonly ScheduledTask[] => { for (const task of tasks) known.add(task.id); return tasks; };
+  const next = (tasks: readonly ScheduledTask[], held: readonly ScheduledTask[] | undefined): readonly ScheduledTask[] => {
+    const ids = new Set(held?.map((task) => task.id)), saved = new Set(tasks.map((task) => task.id)), kept = held === undefined ? tasks : tasks.filter((task) => ids.has(task.id) || !known.has(task.id));
+    return [...(held ?? []).filter((task) => !shown(task) || (!known.has(task.id) && !saved.has(task.id))), ...seen(kept).map((task) => userId === undefined || ids.has(task.id) || ownerOf(task) !== undefined ? task : { ...task, userId })];
+  };
+  return {
+    load: () => seen(inner.load().filter(shown)),
+    save: (tasks) => {
+      if (!(inner instanceof FileScheduledTaskStore)) return inner.save(next(tasks, inner.load()));
+      try { inner.change((held) => next(tasks, held)); } catch { inner.save(next(tasks, inner.load())); /* no lock to be had: better written without one than not at all */ }
+    }
+  };
+}
+
+function folderScheduledTaskStore(workspaceRoot: string, env?: NodeJS.ProcessEnv): ScheduledTaskStore {
   const key = path.resolve(workspaceRoot);
   if (!workspaceOmegaStoresTrusted({ workspaceRoot, env: env ?? process.env })) {
     let session = untrustedSessionSchedules.get(key);
@@ -78,6 +106,22 @@ export class FileScheduledTaskStore implements ScheduledTaskStore {
     return Array.isArray(parsed) ? (parsed as ScheduledTask[]) : [];
   }
 
+  /**
+   * Read the tasks and write what `edit` makes of them, under a lock, so that what another process saves meanwhile is not lost. `edit` gets undefined when
+   * there is no file or it could not be read (it is then moved aside), and returns undefined to write nothing. Throws when the file cannot be written.
+   */
+  change(edit: (held: readonly ScheduledTask[] | undefined) => readonly ScheduledTask[] | undefined): void {
+    mkdirSync(path.dirname(this.file), { recursive: true });
+    withFileLockSync(`${this.file}.lock`, () => {
+      let held: unknown;
+      try { held = readJsonFileOrQuarantine(this.file); } catch (e) {
+        if (!(e instanceof CorruptStoreFileError)) throw e;
+        this.lastCorruption = e;
+      }
+      const tasks = edit(Array.isArray(held) ? (held as ScheduledTask[]) : undefined);
+      if (tasks !== undefined) writeFileAtomicSync(this.file, JSON.stringify(tasks, null, 2));
+    }, { timeoutMs: 2_000 });
+  }
   save(tasks: readonly ScheduledTask[]): void {
     try {
       // A blind overwrite must never destroy a corrupt file: quarantine it first, then write atomically.

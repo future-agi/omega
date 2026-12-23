@@ -131,6 +131,7 @@ const COMMANDS = [
   "/dream",
   "/dream rollback some-id",
 ];
+const DREAMS = ["/dream status", "/dream history"];
 const WRITING = ["/remember The build runs at noon.", "/dream", "/dream rollback some-id"];
 const files = (chat: Project): string[] => readdirSync(path.dirname(chat.file)).sort();
 describe("line mode", () => {
@@ -138,7 +139,8 @@ describe("line mode", () => {
     for (const json of [false, true])
       it(`${state}${json ? " with --json" : ""}: every memory command says why, and the chat goes on`, async () => {
         const chat = await project(state);
-        const lines = COMMANDS.map((line) => (json ? `${line} --json` : line));
+        const commands = state === "damaged" ? COMMANDS : [...COMMANDS, ...DREAMS];
+        const lines = commands.map((line) => (json ? `${line} --json` : line));
         const { code, all, said } = await lineChat(chat, [...lines, QUESTION]);
         for (const [index, line] of lines.entries()) {
           const text = said[index]!;
@@ -294,7 +296,13 @@ describe("the full screen", () => {
       expect((await controller.rememberUserFact!("The build runs at noon.")).reason).toContain(why);
       await expect(controller.previewForgetUserFact!("deploy")).rejects.toThrow(why);
       await expect(controller.forgetUserFact!("deploy")).rejects.toThrow(why);
-      for (const line of ["/memory conflicts", "/learned", "/audit x", "/dream"]) {
+      for (const line of [
+        "/memory conflicts",
+        "/learned",
+        "/audit x",
+        "/dream",
+        ...(state === "held" ? DREAMS : []),
+      ]) {
         const before = messages.length;
         controller.dispatchSlash!(line);
         await vi.waitFor(

@@ -75,6 +75,8 @@ export interface ScheduledTask {
   readonly createdAt: number;
   readonly lastFiredAt?: number;
   readonly fireCount: number;
+  /** The `--user` whose chat created it: only that user's chats see it and run it. Absent: every chat of the folder. */
+  readonly userId?: string;
 }
 
 export type ScheduleCommand =

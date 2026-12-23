@@ -8,7 +8,7 @@
 import { FileMemoryStore, type MemoryStore } from "@omega/core";
 import { createMemoryWriteGate, screenMemoryRecordFactWrite } from "@omega/memory";
 import { HeldMemoryFile, memoryFileHold, ReadOnlyMemoryFile } from "../project-memory-store.js";
-import { noteChatMemoryOpened } from "../user-data-migration.js";
+import { noteChatMemoryOpened } from "../user-data-migration.js"; import { isFixedMember } from "./fixed-member.js";
 
 export const CHAT_MEMORY_STORE_OPTIONS = {
   graph: true,
@@ -53,7 +53,7 @@ export function withChatMemoryWritePolicy<S extends MemoryStore>(inner: S): S {
           target.put(screenMemoryRecordFactWrite(gate, record), opts);
       }
       const value = Reflect.get(target, property, receiver);
-      return typeof value === "function"
+      return typeof value === "function" && !isFixedMember(target, property)
         ? (value as (...args: unknown[]) => unknown).bind(target)
         : value;
     },
