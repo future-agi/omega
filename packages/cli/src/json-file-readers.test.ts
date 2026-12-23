@@ -119,9 +119,11 @@ describe("files written by Windows PowerShell or Notepad", () => {
         out += text;
       },
     };
-    await expect(mcpCommand(["add", "two", "node", "server.js"], io)).rejects.toThrow(
-      /config\.json: the existing file is not valid JSON.*line 4 column 1\): remove the comma before it/u,
+    expect(await mcpCommand(["add", "two", "node", "server.js"], io)).toBe(1);
+    expect(out).toMatch(
+      /config\.json is not valid JSON, so nothing was written: .*line 4 column 1\): remove the comma before it/u,
     );
+    out = "";
     expect(readFileSync(configFile, "utf8")).toBe(broken);
     expect(await mcpCommand(["list"], io)).toBe(0);
     expect(out).toContain("config.json cannot be read");

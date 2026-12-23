@@ -29,7 +29,7 @@ describe("omega mcp add and the settings file it changes", () => {
     const { code, text } = await add();
     expect(code).toBe(1);
     expect(text).toBe(
-      `${file} is not valid JSON, so nothing was written. Correct that file, then run this again.\n`,
+      `${file} is not valid JSON, so nothing was written: unexpected end of JSON input: a closing }, ] or " is missing. Correct that file, then run this again.\n`,
     );
     expect(readFileSync(file, "utf8")).toBe(written);
   });

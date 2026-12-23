@@ -72,8 +72,8 @@ export type Scope = "user" | "project";
 
 /** The settings file is there but is no JSON: writing to it would lose what a person has in it. */
 export class McpSettingsUnreadableError extends Error {
-  constructor(readonly file: string) {
-    super("the Omega settings file is not valid JSON, so nothing was written");
+  constructor(readonly file: string, readonly reason: string) {
+    super(`the Omega settings file is not valid JSON, so nothing was written: ${reason}`);
     this.name = "McpSettingsUnreadableError";
   }
 }
@@ -83,7 +83,7 @@ export async function mcpCommand(args: readonly string[], io: McpCommandIo = {})
     return await runMcpCommand(args, io);
   } catch (error) {
     if (!(error instanceof McpSettingsUnreadableError)) throw error;
-    (io.stdout ?? ((t: string) => process.stdout.write(t)))(`${error.file} is not valid JSON, so nothing was written. Correct that file, then run this again.\n`);
+    (io.stdout ?? ((t: string) => process.stdout.write(t)))(`${error.file} is not valid JSON, so nothing was written: ${error.reason}. Correct that file, then run this again.\n`);
     return 1;
   }
 }
@@ -733,8 +733,8 @@ function readRawToChange(file: string): Record<string, unknown> {
   }
   try {
     if (text.trim() !== "") parseJsonText(text);
-  } catch {
-    throw new McpSettingsUnreadableError(file);
+  } catch (error) {
+    throw new McpSettingsUnreadableError(file, (error as Error).message);
   }
   return readChatConfigFileForWrite(file); // refuses JSON that is no object: writing over it would lose what is in it
 }
