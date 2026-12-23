@@ -1186,7 +1186,8 @@ import { ownField, regExpTest } from "../../own-fields.js";
 import { isDaemonNeverReached } from "./daemon-reach.js";
 import { DOCKER_DAEMON_SECURITY_OPTIONS_ARGS, dockerDaemonUserModeFromSecurityOptions, podmanUserModeFromInfo, type DockerDaemonUserMode } from "../../docker-daemon-user-mode.js";
 import { containerRuntimeFromExecutable, type ContainerRuntime } from "../../container-runtime.js";
-import { buildCliEnv } from "./run-args.js";
+import { buildCliEnv, ownContainerPolicy, type ResolvedContainerPolicy } from "./run-args.js";
+import { buildFolderEnvArgs } from "./build-folder.js";
 
 /**
  * Read-only counterpart of the exact-label absence proof in removeWorkspaceContainers.
@@ -1214,5 +1215,23 @@ export async function assertWorkspaceAllocationRuntimeAbsent(
   // nonempty output all refuse. In particular, a capped whitespace prefix cannot hide an ID.
   if (result.exitCode !== 0 || result.timedOut || result.spawnFailed || result.stdout !== "") {
     throw new Error("Allocation runtime absence is unproved.");
+  }
+}
+
+/**
+ * {@link buildFolderEnvArgs} for the image `policy` starts: `--env` would replace a value the image sets, so the image is
+ * asked first. `undefined` when it does not answer, as before its first pull: that container starts without them.
+ */
+export async function imageBuildFolderEnvArgs(binaryPath: string, policy: ResolvedContainerPolicy): Promise<string[] | undefined> {
+  const { image, readOnlyRootfs } = ownContainerPolicy(policy);
+  if (!readOnlyRootfs) return [];
+  const result = await runContainerCli(binaryPath, ["image", "inspect", "--format", "{{json .Config.Env}}", image], buildCliEnv([]));
+  if (result.exitCode !== 0 || result.timedOut || result.spawnFailed) return undefined;
+  try {
+    const entries: unknown = JSON.parse(result.stdout) ?? [];
+    if (!Array.isArray(entries)) return undefined;
+    return buildFolderEnvArgs(new Set(entries.map((entry) => String(entry).split("=", 1)[0]!)));
+  } catch {
+    return undefined;
   }
 }

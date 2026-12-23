@@ -259,7 +259,7 @@ export class ContainerSandboxProvider
   private readonly allocationCheckpoint: ((cut: ContainerWorkspaceAllocationCut) => Promise<void>) | undefined;
   get workspaceCleanupBaseDir(): string { return this.baseDir; }
   readonly workspaceCleanupOwnershipScope = "container";
-  private readonly serviceManager: ContainerServiceManager;
+  private readonly serviceManager: ContainerServiceManager; private buildFolderEnvArgs: readonly string[] | undefined = undefined; // unset until the image has said once what it sets
   private readonly providerId: string;
   private readonly baseDir: string;
   /** The container CLI, not checked yet: start it as `binaryPath`. */
@@ -893,7 +893,7 @@ export class ContainerSandboxProvider
         {
           network: "none",
           containerWorkdir: workdir,
-          envArgs: [...imageEnvArgs, ...verifierEnvironment.args],
+          envArgs: [...imageEnvArgs, ...(this.policy.readOnlyRootfs ? buildFolderEnvArgs() : []), ...verifierEnvironment.args],
           cliEnvKeys: verifierEnvironment.cliEnvKeys,
           allowExtraRunArgs: false
         }
@@ -990,7 +990,7 @@ export class ContainerSandboxProvider
       workspaceHostRoot: rootDir,
       containerWorkdir: workdir,
       network,
-      envArgs: environment.args,
+      envArgs: options.envArgs === undefined ? [...(this.buildFolderEnvArgs ??= await imageBuildFolderEnvArgs(this.binaryPath, launchPolicy)) ?? [], ...environment.args] : environment.args,
       // Keep this exact container long enough to inspect its runtime-issued identity, timestamps,
       // image ID, and applied limits. It is explicitly reaped and absence-checked below.
       removeOnExit: false,
@@ -3016,3 +3016,6 @@ export function createPooledContainerSandboxProvider(
   recordContainerSandboxPool(provider, scope);
   return provider;
 }
+
+import { buildFolderEnvArgs } from "./build-folder.js";
+import { imageBuildFolderEnvArgs } from "./container-exec.js";

@@ -1,0 +1,207 @@
+import {
+  chmodSync,
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { SandboxWorkspace } from "../../harness-os-sandbox.js";
+import {
+  buildRunArgs,
+  buildServiceRunArgs,
+  createContainerSandboxProvider,
+  type ContainerSandboxProvider,
+  type ResolvedContainerPolicy,
+} from "./index.js";
+
+const POLICY: ResolvedContainerPolicy = {
+  binaryPath: "docker",
+  image: "alpine:latest",
+  network: "none",
+  memory: "512m",
+  cpus: "1",
+  pidsLimit: 256,
+  readOnlyRootfs: true,
+  tmpfsSize: "64m",
+  capDropAll: true,
+  noNewPrivileges: true,
+};
+const RUN = {
+  containerName: "c",
+  workspaceId: "w",
+  providerId: "p",
+  ownershipNonce: "o",
+  launchNonce: "l",
+  workspaceHostRoot: "/srv/w",
+  containerWorkdir: "/workspace",
+  network: "none",
+  envArgs: [],
+  command: "true",
+  commandArgs: [],
+} as const;
+const SERVICE = {
+  containerName: "c",
+  workspaceId: "w",
+  providerId: "p",
+  ownershipNonce: "o",
+  launchNonce: "l",
+  serviceId: "s",
+  workspaceHostRoot: "/srv/w",
+  workdir: "/workspace",
+  ports: [80],
+  envArgs: [],
+  command: "true",
+  commandArgs: [],
+} as const;
+const GO_ENV = ["GOTMPDIR=/omega-build", "GOCACHE=/omega-build/go-cache"];
+
+/** The values given to `flag` in `argv`, in order. */
+const values = (argv: readonly string[], flag: string): string[] =>
+  argv.flatMap((arg, index) => (arg === flag ? [argv[index + 1]!] : []));
+
+describe("the writable places of a read-only container", () => {
+  it.each([
+    ["a command", (policy: ResolvedContainerPolicy) => buildRunArgs(policy, RUN)],
+    ["a service", (policy: ResolvedContainerPolicy) => buildServiceRunArgs(policy, SERVICE)],
+  ])(
+    "gives %s a build folder programs may start from, and leaves /tmp without that permission",
+    (_name, build) => {
+      expect(values(build(POLICY), "--tmpfs")).toEqual([
+        "/tmp:rw,size=64m",
+        "/omega-build:rw,exec,nosuid,nodev,size=256m",
+      ]);
+      expect(values(build({ ...POLICY, tmpfsSize: "1g" }), "--tmpfs")).toEqual([
+        "/tmp:rw,size=1g",
+        "/omega-build:rw,exec,nosuid,nodev,size=4g",
+      ]);
+      expect(values(build({ ...POLICY, readOnlyRootfs: false }), "--tmpfs")).toEqual([]);
+    },
+  );
+});
+
+// A stand-in container CLI: it answers `image inspect` from a file, and records the arguments of each `run`, which it fails.
+describe.skipIf(process.platform === "win32")("Go's build folder variables", () => {
+  let dir: string;
+  let provider: ContainerSandboxProvider;
+  let workspace: SandboxWorkspace;
+
+  beforeEach(async () => {
+    dir = realpathSync(mkdtempSync(path.join(os.tmpdir(), "omega-build-folder-")));
+    const cli = path.join(dir, "docker");
+    writeFileSync(
+      cli,
+      [
+        "#!/bin/sh",
+        `cd ${JSON.stringify(dir)}`,
+        'case "$1" in',
+        "  image) echo asked >> asked; cat image-env;;",
+        '  run) printf "%s\\n" "$@" > run; exit 125;;',
+        "esac",
+        "",
+      ].join("\n"),
+    );
+    chmodSync(cli, 0o755);
+    provider = createContainerSandboxProvider({
+      baseDir: path.join(dir, "workspaces"),
+      binaryPath: cli,
+      user: "1000:1000",
+    });
+    workspace = await provider.createWorkspace({ prefix: "build-folder" });
+  });
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  const imageSets = (env: readonly string[] | null): void =>
+    writeFileSync(path.join(dir, "image-env"), `${JSON.stringify(env)}\n`);
+  const recorded = (): string[] =>
+    values(readFileSync(path.join(dir, "run"), "utf8").split("\n"), "--env");
+  const envOf = async (
+    input: {
+      readonly env?: Record<string, string>;
+      readonly envPassthrough?: readonly string[];
+    } = {},
+  ): Promise<string[]> => {
+    await provider
+      .exec(workspace, { command: "go", args: ["test"], ...input })
+      .catch(() => undefined);
+    return recorded();
+  };
+
+  it("are set for an image that names neither, and the image is asked once", async () => {
+    imageSets(["PATH=/usr/bin", "GOPATH=/go"]);
+    expect(await envOf()).toEqual(GO_ENV);
+    expect(await envOf()).toEqual(GO_ENV);
+    expect(readFileSync(path.join(dir, "asked"), "utf8")).toBe("asked\n");
+  });
+
+  it("leave a value of the image alone", async () => {
+    imageSets(["GOCACHE=/tmp/.cache/go-build"]);
+    expect(await envOf()).toEqual(["GOTMPDIR=/omega-build"]);
+  });
+
+  it("come before the person's own values, so those win", async () => {
+    imageSets(null);
+    vi.stubEnv("GOTMPDIR", "/workspace/tmp");
+    expect(
+      await envOf({ env: { GOCACHE: "/workspace/cache" }, envPassthrough: ["GOTMPDIR"] }),
+    ).toEqual([...GO_ENV, "GOCACHE=/workspace/cache", "GOTMPDIR"]);
+  });
+
+  it("stay away while the image cannot say what it sets, and come once it can", async () => {
+    expect(await envOf()).toEqual([]);
+    imageSets(["PATH=/usr/bin"]);
+    expect(await envOf()).toEqual(GO_ENV);
+  });
+
+  it("are not set where the root filesystem is writable, and the image is not asked", async () => {
+    imageSets([]);
+    provider = createContainerSandboxProvider({
+      baseDir: path.join(dir, "writable"),
+      binaryPath: path.join(dir, "docker"),
+      user: "1000:1000",
+      readOnlyRootfs: false,
+    });
+    workspace = await provider.createWorkspace({ prefix: "build-folder" });
+    expect(await envOf()).toEqual([]);
+    expect(existsSync(path.join(dir, "asked"))).toBe(false);
+  });
+
+  it("reach a service too", async () => {
+    imageSets(["GOTMPDIR=/image"]);
+    await provider
+      .startService(workspace, {
+        id: "web",
+        command: "go",
+        argv: ["run", "."],
+        ports: [{ containerPort: 80 }],
+        env: { PORT: "80" },
+      })
+      .catch(() => undefined);
+    expect(recorded()).toEqual(["GOCACHE=/omega-build/go-cache", "PORT=80"]);
+  });
+
+  it.skipIf(process.platform !== "linux")(
+    "reach a verifier attempt, which blanks what the image sets",
+    async () => {
+      imageSets(["GOCACHE=/tmp/.cache/go-build"]);
+      const attempt = await provider.beginIsolatedVerificationAttempt(workspace);
+      await attempt
+        .exec({ command: "go", args: ["test"], env: { CI: "1" } })
+        .catch(() => undefined);
+      expect(recorded()).toEqual([
+        "GOCACHE=",
+        expect.stringMatching(/^PATH=/),
+        "HOME=/tmp",
+        ...GO_ENV,
+        "CI=1",
+      ]);
+    },
+  );
+});
