@@ -348,7 +348,7 @@ export async function resolveChatBackend(
       // A bare `--model <id>` typo silently ran on the provider's default model — refuse legibly
       // when the catalog knows this provider's model set (unknown-provider catalogs skip: a custom
       // or self-hosted endpoint can serve names we have never heard of). Checks the id Connect runs, a
-      // shorthand resolved (`fable` is claude-fable-5-1), bare or prefixed (`openai/gpt-5-nano`).
+      // shorthand resolved (`fable` is claude-fable-5-2), bare or prefixed (`openai/gpt-5-nano`).
       const backed = await catalogBackedRegistry({ env: io.env ?? process.env });
       const registry = backed.registry;
       const providerId = registry.providerId(vendor);
@@ -674,7 +674,7 @@ export function isGatewayEndpointMissing(message: string): boolean {
 /**
  * The `--model` catalog refusal. A name the shorthand table does not list is refused as typed, with
  * {@link formatUnknownModelMessage}. A shorthand is checked as the id it names, so its refusal names that id and
- * the shorthand typed (`--backend anthropic --model fable` with a catalog that lacks claude-fable-5-1).
+ * the shorthand typed (`--backend anthropic --model fable` with a catalog that lacks claude-fable-5-2).
  */
 function catalogMissMessage(typed: string, checked: string, providerId: string): string {
   return checked === typed

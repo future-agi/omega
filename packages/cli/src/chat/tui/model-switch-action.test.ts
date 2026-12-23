@@ -39,12 +39,12 @@ describe("startTuiModelSwitch", () => {
   });
 
   it("lead ruling 266: hands the controller the name typed, and only then", async () => {
-    const switchModel = vi.fn(async () => ({ ok: true as const, vendor: "anthropic", model: "claude-fable-5-1", providerId: "claude-fable-5-1" }));
-    const action = startTuiModelSwitch({ switchModel }, "anthropic", "claude-fable-5-1", {}, "fable");
+    const switchModel = vi.fn(async () => ({ ok: true as const, vendor: "anthropic", model: "claude-fable-5-2", providerId: "claude-fable-5-2" }));
+    const action = startTuiModelSwitch({ switchModel }, "anthropic", "claude-fable-5-2", {}, "fable");
     if (action.kind === "controller-switch") await action.result;
-    expect(switchModel).toHaveBeenCalledWith("anthropic", "claude-fable-5-1", "fable");
-    startTuiModelSwitch({ switchModel }, "anthropic", "claude-fable-5-1");
-    expect(switchModel).toHaveBeenLastCalledWith("anthropic", "claude-fable-5-1");
+    expect(switchModel).toHaveBeenCalledWith("anthropic", "claude-fable-5-2", "fable");
+    startTuiModelSwitch({ switchModel }, "anthropic", "claude-fable-5-2");
+    expect(switchModel).toHaveBeenLastCalledWith("anthropic", "claude-fable-5-2");
   });
 });
 
@@ -61,8 +61,8 @@ describe("parseTuiModelPickerQuery", () => {
 
 describe("typedModelName", () => {
   it("is the model name typed when the switch goes to another id", () => {
-    expect(typedModelName("fable", "claude-fable-5-1")).toBe("fable");
-    expect(typedModelName("  FABLE ", "claude-fable-5-1")).toBe("FABLE");
+    expect(typedModelName("fable", "claude-fable-5-2")).toBe("fable");
+    expect(typedModelName("  FABLE ", "claude-fable-5-2")).toBe("FABLE");
     expect(typedModelName("GPT-5.5-MINI", "gpt-5.5-mini")).toBe("GPT-5.5-MINI");
   });
 

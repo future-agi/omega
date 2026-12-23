@@ -155,7 +155,7 @@ How a row reads its page:
 | `deepseek-coder` | 180,000, the default: DeepSeek's docs state no window for the API's 2024 id | [DeepSeek change log](https://api-docs.deepseek.com/updates/) |
 | `deepseek-llm-7b-base`, `deepseek-llm-7b-chat`, `deepseek-llm-67b-base`, `deepseek-llm-67b-chat` | 4,096: "Sequence Length" 4096 | [DeepSeek LLM](https://github.com/deepseek-ai/DeepSeek-LLM) |
 | `DeepSeek-V2-Lite`, `DeepSeek-V2-Lite-Chat` | 32,000: "Context Length" 32k | [DeepSeek-V2-Lite](https://huggingface.co/deepseek-ai/DeepSeek-V2-Lite) |
-| `claude-fable-5-1`, `anthropic.claude-fable-5-1` | 1,000,000: "Context window 1M tokens" | [Claude models overview](https://platform.claude.com/docs/en/models/overview), which gives the Bedrock id |
+| `claude-fable-5-2`, `global.anthropic.claude-fable-5-2`; `claude-fable-5-1`, `anthropic.claude-fable-5-1` | 1,000,000: "Context window 1M tokens" | [Claude models overview](https://platform.claude.com/docs/en/models/overview), which gives the Bedrock id |
 | `claude-fable-5`, `anthropic.claude-fable-5` | 1,000,000: "Context window 1M tokens" | [Claude Fable 5](https://platform.claude.com/docs/en/models/fable-5/overview), which gives the Bedrock id |
 | `sarvam-105b` | 128,000: "128K tokens" | [Sarvam chat completion](https://docs.sarvam.ai/api-reference-docs/chat-completion/overview) |
 | `sarvam-105b-conversations` | 32,000: "32K tokens" | [Sarvam chat completion](https://docs.sarvam.ai/api-reference-docs/chat-completion/overview) |

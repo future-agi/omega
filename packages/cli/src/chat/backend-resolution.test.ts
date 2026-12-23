@@ -412,7 +412,7 @@ describe("--model validation against the provider catalog", () => {
 describe("a --model shorthand is checked against the catalog as the id it names", () => {
   // A models.dev cache is a fixture file under a fresh OMEGA_HOME; nothing is fetched. The key files hold a fixture
   // built from constants, which must never reach a refusal. At 5761599db the check read the TYPED name, so with a
-  // cache present `--model fable` was refused though Connect runs it as claude-fable-5-1.
+  // cache present `--model fable` was refused though Connect runs it as claude-fable-5-2.
   const FIXTURE_KEY = ["fixture", "catalog", "credential"].join("-");
   function shorthandHome(anthropicIds: readonly string[]): string {
     const dir = mkdtempSync(path.join(tmpdir(), "omega-shorthand-catalog-"));
@@ -433,7 +433,7 @@ describe("a --model shorthand is checked against the catalog as the id it names"
     );
     return dir;
   }
-  const FULL_ANTHROPIC = ["claude-fable-5-1", "claude-opus-5-6", "claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5", "claude-opus-4-8", "claude-sonnet-4-6", "claude-haiku-4-5-20251001"];
+  const FULL_ANTHROPIC = ["claude-fable-5-2", "claude-opus-5-6", "claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5", "claude-opus-4-8", "claude-sonnet-4-6", "claude-haiku-4-5-20251001"];
 
   async function launch(home: string, backend: string, model: string) {
     return await resolveChatBackend({ env: { OMEGA_HOME: home } as NodeJS.ProcessEnv }, ["--backend", backend, "--model", model]);
@@ -443,8 +443,8 @@ describe("a --model shorthand is checked against the catalog as the id it names"
     const home = shorthandHome(FULL_ANTHROPIC);
     try {
       for (const [backend, typed, canonical] of [
-        ["anthropic", "fable", "claude-fable-5-1"],
-        ["anthropic", "FABLE", "claude-fable-5-1"],
+        ["anthropic", "fable", "claude-fable-5-2"],
+        ["anthropic", "FABLE", "claude-fable-5-2"],
         ["anthropic", "opus", "claude-opus-5-6"],
         ["openai", "gpt5", "gpt-5.5"],
         ["openai", "4o", "gpt-4o"],
@@ -487,7 +487,7 @@ describe("a --model shorthand is checked against the catalog as the id it names"
     const home = shorthandHome(FULL_ANTHROPIC);
     try {
       // The last row is the bare form of an id the catalog lists only with its vendor prefix.
-      for (const [backend, id] of [["anthropic", "claude-fable-5-1"], ["anthropic", "claude-opus-4-8"], ["openai", "gpt-5.5"], ["groq", "gpt-oss-20b"]] as const) {
+      for (const [backend, id] of [["anthropic", "claude-fable-5-2"], ["anthropic", "claude-opus-4-8"], ["openai", "gpt-5.5"], ["groq", "gpt-oss-20b"]] as const) {
         const resolved = await launch(home, backend, id);
         expect(resolved.ok, id).toBe(true);
         if (resolved.ok) expect(resolved.model).toBe(id);
@@ -498,19 +498,19 @@ describe("a --model shorthand is checked against the catalog as the id it names"
   });
 
   it("a shorthand whose id the catalog lacks is refused naming that id and the shorthand typed", async () => {
-    // Simulate a catalog (both disk cache and bundled fallback) that omits claude-fable-5-1 so `fable` is refused.
+    // Simulate a catalog (both disk cache and bundled fallback) that omits claude-fable-5-2 so `fable` is refused.
     const spy = vi.spyOn(modelsDev, "catalogModelIdsForVendor").mockReturnValue(["claude-opus-4-8"]);
     const home = shorthandHome(["claude-opus-4-8"]);
     try {
       const resolved = await launch(home, "anthropic", "fable");
       expect(resolved.ok).toBe(false);
       if (!resolved.ok) {
-        expect(resolved.message).toContain('Unknown model "claude-fable-5-1" for provider "anthropic" (the shorthand "fable" names it).');
+        expect(resolved.message).toContain('Unknown model "claude-fable-5-2" for provider "anthropic" (the shorthand "fable" names it).');
         expect(resolved.message).toContain("drop --model");
         expect(resolved.message).not.toContain(FIXTURE_KEY);
         expect(isUnknownModelResolutionMessage(resolved.message)).toBe(true);
         // Lead ruling 266 (the -e verify's LOW-1): the lifted line keeps the shorthand clause, so the text start names both.
-        expect(extractUnknownModelLine(resolved.message)).toBe('Unknown model "claude-fable-5-1" for provider "anthropic" (the shorthand "fable" names it)');
+        expect(extractUnknownModelLine(resolved.message)).toBe('Unknown model "claude-fable-5-2" for provider "anthropic" (the shorthand "fable" names it)');
       }
     } finally {
       spy.mockRestore();

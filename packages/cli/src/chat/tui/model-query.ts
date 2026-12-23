@@ -22,7 +22,7 @@ import { modelIdTypedForBackend, wholeModelId } from "../../providers/typed-mode
  *                              vendor that is not connected lists it, and another provider is, the picker, with a
  *                              note that names both: a bare name never opens another vendor's key field
  *   /model <shorthand>       → switch the active backend to the id the shorthand names, as line mode does
- *                              (`/model fable` on anthropic is claude-fable-5-1; connect/model-aliases.ts)
+ *                              (`/model fable` on anthropic is claude-fable-5-2; connect/model-aliases.ts)
  *   anything else            → a switch when the chat is on Bedrock and it is a Bedrock id or ARN; else the picker, with a note that says why; a provider not in use → its reason and the step
  */
 export type TypedModelTarget =

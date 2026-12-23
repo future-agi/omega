@@ -132,11 +132,11 @@ export type TuiWorkflowStatus = ChatWorkflowStatus;
 
 /** The live status the bottom HUD renders. */
 export interface TuiStatus {
-  /** The id the session runs (`claude-fable-5-1`); the picker's current marker and the prices read it. */
+  /** The id the session runs (`claude-fable-5-2`); the picker's current marker and the prices read it. */
   readonly model: string;
   /**
    * The name typed for the session's model and the id it named (`--model fable`, `/model fable`). The HUD shows it
-   * beside {@link model} while that id is current: `fable-5-1 (from fable)`.
+   * beside {@link model} while that id is current: `fable-5-2 (from fable)`.
    */
   readonly requestedModel?: ChatRequestedModel | undefined;
   readonly providerId?: string;

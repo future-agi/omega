@@ -218,16 +218,16 @@ On the backends below, `/model <name>` takes a shorthand, in any letter case, an
 
 In the full-screen terminal, a single name that is a backend, or a model id the picker lists, keeps that meaning. A name that is none of these and no shorthand of your backend opens the picker with a note. For another backend's shorthand, name that backend first, as in `/model anthropic fable`. In a chat on OpenRouter or the gateway, a name such as `openai/...` or `anthropic/...` is a model there, so `/model openai/gpt-5.5` stays; `/model openai:gpt-5.5` or `/model openai gpt-5.5` moves the chat to OpenAI. The line after a switch names the provider the chat moved to. In a chat on Amazon Bedrock, `/model` also takes a Bedrock model id or ARN, such as `/model amazon.nova-pro-v1:0`.
 
-The session names the model a shorthand stands for, with the shorthand beside it. After `--model fable` or `/model fable`, `/status` reads `model: claude-fable-5-1 (from fable)`, and in line mode `/model` reads `current   : claude-fable-5-1 (from fable)`. The full-screen status line drops the `claude-` prefix, as it does for every Claude model, and reads `fable-5-1 (from fable)`; so does the line-mode welcome line after `--model fable`. A model id typed in full has no `(from …)`. When the provider is not the one that makes the model, that line puts it first, such as `ollama/qwen2.5:3b`, on a terminal of 80 columns or more. A name too long for the line loses its middle first, such as `gateway/…/llama-3.1-70b`, so the permission mode stays in view.
+The session names the model a shorthand stands for, with the shorthand beside it. After `--model fable` or `/model fable`, `/status` reads `model: claude-fable-5-2 (from fable)`, and in line mode `/model` reads `current   : claude-fable-5-2 (from fable)`. The full-screen status line drops the `claude-` prefix, as it does for every Claude model, and reads `fable-5-2 (from fable)`; so does the line-mode welcome line after `--model fable`. A model id typed in full has no `(from …)`. When the provider is not the one that makes the model, that line puts it first, such as `ollama/qwen2.5:3b`, on a terminal of 80 columns or more. A name too long for the line loses its middle first, such as `gateway/…/llama-3.1-70b`, so the permission mode stays in view.
 
-In `/model --json` under `current`, and in `/status --json`, `model` is `claude-fable-5-1` and `requestedModel` is `fable`; `requestedModel` is absent when you typed the id itself or no `--model`. In line mode and budgets, the turn’s price uses `claude-fable-5-1`.
+In `/model --json` under `current`, and in `/status --json`, `model` is `claude-fable-5-2` and `requestedModel` is `fable`; `requestedModel` is absent when you typed the id itself or no `--model`. In line mode and budgets, the turn’s price uses `claude-fable-5-2`.
 
 | Backend | Shorthands | Model |
 | --- | --- | --- |
 | `anthropic` | `opus` | `claude-opus-5-6` |
-| `anthropic` | `sonnet` | `claude-sonnet-5-5` |
+| `anthropic` | `sonnet` | `claude-sonnet-5-6` |
 | `anthropic` | `haiku` | `claude-haiku-5-5` |
-| `anthropic` | `fable` | `claude-fable-5-1`: Claude Fable 5.1, the newest Claude Fable. For Claude Fable 5, give its id, `claude-fable-5` |
+| `anthropic` | `fable` | `claude-fable-5-2`: Claude Fable 5.2, the newest Claude Fable. For Claude Fable 5, give its id, `claude-fable-5` |
 | `openai` | `gpt`, `gpt-5`, `gpt5` | `gpt-5.5` |
 | `openai` | `4o`, `gpt-4o` | `gpt-4o` |
 | `google` | `gemini`, `gemini-flash` | `gemini-3.5-flash-lite` |
@@ -244,7 +244,7 @@ In `/model --json` under `current`, and in `/status --json`, `model` is `claude-
 | `perplexity` | `sonar-pro` | `sonar-pro` |
 | `perplexity` | `sonar-reasoning` | `sonar-reasoning-pro` |
 
-Omega's model-window table assigns Claude Fable 5.1 a 1,000,000-token window when lookup reaches that entry; usable provider-declared input/context limits and an explicit `windowMax` take precedence ([Models with a window of their own](../components/context-engineering-options.md#models-with-a-window-of-their-own)). In the default flagship mode, chat's `alpha-parity-v1` context manager uses the selected provider's live limits and model route. If no usable declared, catalog or family window is found, the fallback is 180,000 tokens. A `/model` switch is reflected on the next assembly, review or window read; a changed token window or resolved model clears derived request-view cuts without rewriting the saved conversation. This sizing does not enable transcript summarization. `omega chat --lean` does not build this context-manager organ ([Long conversations](../components/short-term-memory.md#long-conversations)).
+Omega's model-window table assigns Claude Fable 5.2 a 1,000,000-token window when lookup reaches that entry; usable provider-declared input/context limits and an explicit `windowMax` take precedence ([Models with a window of their own](../components/context-engineering-options.md#models-with-a-window-of-their-own)). In the default flagship mode, chat's `alpha-parity-v1` context manager uses the selected provider's live limits and model route. If no usable declared, catalog or family window is found, the fallback is 180,000 tokens. A `/model` switch is reflected on the next assembly, review or window read; a changed token window or resolved model clears derived request-view cuts without rewriting the saved conversation. This sizing does not enable transcript summarization. `omega chat --lean` does not build this context-manager organ ([Long conversations](../components/short-term-memory.md#long-conversations)).
 
 <details><summary>Source</summary>
 

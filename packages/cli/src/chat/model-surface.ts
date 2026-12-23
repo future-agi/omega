@@ -49,7 +49,7 @@ export interface ChatModelReceipt {
     readonly authHint: string;
   };
   readonly current: {
-    /** The id the session runs (`claude-fable-5-1`). */
+    /** The id the session runs (`claude-fable-5-2`). */
     readonly model: string;
     /** The name typed for it when that name is another one (`fable` for `--model fable` or `/model fable`); else absent. */
     readonly requestedModel?: string;
@@ -119,7 +119,7 @@ export type ChatModelSwitchResult =
 
 /**
  * Where a session keeps the name typed for its model and the id it resolved to. A `/model <name>`
- * switch sets it; `/model` and `/status` read it to show `claude-fable-5-1 (from fable)`.
+ * switch sets it; `/model` and `/status` read it to show `claude-fable-5-2 (from fable)`.
  */
 export interface ChatRequestedModelSlot {
   readonly get: () => ChatRequestedModel | undefined;
@@ -228,7 +228,7 @@ export function createModelSlashCommands<Ctx>(
         const switched = await input.switchModel(modelIdTypedForBackend(input.getBackend(), parsed.target) ?? parsed.target);
         if (switched.ok) {
           input.autoModel?.set(false);
-          // `/model fable` switches to claude-fable-5-1: the name typed stays beside that id, as at launch.
+          // `/model fable` switches to claude-fable-5-2: the name typed stays beside that id, as at launch.
           input.requestedModel?.set(chatRequestedModel(parsed.target, switched.model));
         }
         writeOut(input.io, formatModelReceipt(buildModelReceipt(input, switched.ok ? "switched" : "failed", {

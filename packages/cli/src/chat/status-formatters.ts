@@ -1965,7 +1965,7 @@ export function formatSocietyStatus(input: ChatSocietyStatusInput): string {
 export interface ChatSessionStatus {
   readonly sessionId: string;
   readonly agentId: string;
-  /** The id the session runs (`claude-fable-5-1`). */
+  /** The id the session runs (`claude-fable-5-2`). */
   readonly model: string;
   /** The name typed for the session's model and the id it named; shown beside {@link model} while that id is current. */
   readonly requestedModel?: ChatRequestedModel | undefined;

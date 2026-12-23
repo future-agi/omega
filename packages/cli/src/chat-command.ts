@@ -829,7 +829,7 @@ async function runChatCommand(
     keylessFallback
   } = startup.runtime; if (startup.runtime.projectModelLine !== undefined) (io.stderr ?? process.stderr).write(`${startup.runtime.projectModelLine}\n`);
   const pluginDirectories = pluginDirectoriesFromChatArgs(args, workspaceRoot);
-  // `model` is the session's model: the id the backend resolved (`claude-fable-5-1` for `--model fable`), which prices turns;
+  // `model` is the session's model: the id the backend resolved (`claude-fable-5-2` for `--model fable`), which prices turns;
   // `requestedModel` keeps the name typed for it. Turns route through `activeProviderId`, so an echo session can show a name it never registers.
   let { model, activeProviderId } = startup.runtime;
   const launchModel = model;

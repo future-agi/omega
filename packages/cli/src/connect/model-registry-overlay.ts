@@ -1417,7 +1417,7 @@ export function overlaySessionVendor(provider: string | undefined, backend?: str
 
 /**
  * The overlay window a chat session measures against: the entry for its model, else the entry for the id its route
- * sends (`--model fable` sends `claude-fable-5-1`). Both are looked up under the session's `vendor`.
+ * sends (`--model fable` sends `claude-fable-5-2`). Both are looked up under the session's `vendor`.
  */
 export function overlaySessionContextWindow(
   model: string,

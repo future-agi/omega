@@ -10,18 +10,18 @@ import type { ConnectVendor } from "./store.js";
  * Matching trims the input and ignores letter case. A name the table does not list is returned unchanged; a listed
  * one comes back as the table's id, even when it already is one in another case (`GPT-4O` becomes `gpt-4o`).
  *
- * `fable` names the newest Claude Fable, Claude Fable 5.1 (`claude-fable-5-1`), whose window Anthropic's pages give as
+ * `fable` names the newest Claude Fable, Claude Fable 5.2 (`claude-fable-5-2`), whose window Anthropic's pages give as
  * 1M tokens; Claude Fable 5, a legacy model, is reached by its id, `claude-fable-5`. The setup page's table of
  * shorthands (docs/public-docs/chat/setup-and-login.md, "Model shorthands") lists every entry.
  */
 const MODEL_ALIASES: Partial<Record<ConnectVendor, Readonly<Record<string, string>>>> = {
   anthropic: {
     opus: "claude-opus-5-6",
-    sonnet: "claude-sonnet-5-5",
+    sonnet: "claude-sonnet-5-6",
     haiku: "claude-haiku-5-5",
-    // The newest Claude Fable: its page (platform.claude.com/docs/en/models/fable-5-1/overview, read 2026-10-24) gives
-    // "Status Active (latest)", and Claude Fable 5's page "Active (legacy)" with "Migrate to Claude Fable 5.1".
-    fable: "claude-fable-5-1",
+    // The models overview (platform.claude.com/docs/en/models/overview, read 2026-12-23) lists `claude-sonnet-5-6` and
+    // `claude-fable-5-2` as the current Claude Sonnet and Claude Fable.
+    fable: "claude-fable-5-2",
   },
   openai: {
     gpt: "gpt-5.5",

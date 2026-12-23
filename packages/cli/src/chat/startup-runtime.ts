@@ -157,7 +157,7 @@ export interface ChatStartupRuntime {
   readonly usingReadline: boolean;
   readonly provider: ModelProvider;
   /**
-   * The session's model: the id the backend resolved (`claude-fable-5-1` for `--model fable`), else the `--model`
+   * The session's model: the id the backend resolved (`claude-fable-5-2` for `--model fable`), else the `--model`
    * value, else the provider id. Pricing, the route and the saved session read it.
    */
   readonly model: string;
@@ -165,7 +165,7 @@ export interface ChatStartupRuntime {
   readonly autoModel?: boolean;
   /**
    * The `--model` name as typed (trimmed) when it names a different id than {@link model} (`fable`), else absent.
-   * A person reads both as `claude-fable-5-1 (from fable)` (`session-model-label.ts`).
+   * A person reads both as `claude-fable-5-2 (from fable)` (`session-model-label.ts`).
    */
   readonly requestedModel?: string; /** With `--json`: the line of `projectModelLine`. */ readonly projectModelLine?: string;
   readonly activeProviderId: string;
@@ -336,7 +336,7 @@ export function buildChatStartupActionableFailure(input: {
   if (isUnknownModelResolutionMessage(detail)) {
     const { model, provider, shorthand } = unknownModelParts(detail, input);
     return {
-      // `--model fable` with a catalog that lacks claude-fable-5-1 names that id and the shorthand typed for it.
+      // `--model fable` with a catalog that lacks claude-fable-5-2 names that id and the shorthand typed for it.
       summary: `model "${model}" is not available on ${provider}${shorthand !== undefined ? ` (the shorthand "${shorthand}" names it)` : ""}`,
       fixes: [
         { label: "next", text: `start again without --model (uses ${provider}'s default)` },
@@ -503,7 +503,7 @@ export async function resolveChatStartupRuntime(
     };
   }
   const provider = backend.provider;
-  // The id the backend resolved wins over the typed name it came from (`--model fable` runs claude-fable-5-1), so
+  // The id the backend resolved wins over the typed name it came from (`--model fable` runs claude-fable-5-2), so
   // everything keyed by the model reads that id. A full id, a route that names it, or no resolved id keeps the
   // `--model` value as it was. It is read trimmed, and an empty one counts as not given, so the gateway's header names
   // the id it sends for a padded or empty `--model` too.

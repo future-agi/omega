@@ -57,8 +57,8 @@ describe("Anthropic prompt caching keeps a turn's hints out of the system prompt
     expect(provider("claude-opus-5-5", { promptCaching: false }).instance.keepsTurnHints).toBe(false);
   });
 
-  it("sends hints in place as one system entry on a model with mid-conversation system messages; an approval instruction stays in system", async () => {
-    const { instance, sent } = provider("claude-opus-5-5");
+  it.each(["claude-opus-5-5", "claude-sonnet-5-6"])("sends hints in place as one system entry on %s, a model with mid-conversation system messages; an approval instruction stays in system", async (model) => {
+    const { instance, sent } = provider(model);
     await instance.generate(request([{ role: "system", content: APPROVAL }, hint(BUDGET), hint(CURIOSITY)]));
     const body = sent[0];
     expect(systemText(body)).toContain("You are the coding agent.");

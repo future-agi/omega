@@ -908,10 +908,10 @@ describe("the session's model is the id the backend resolved, with the name type
     });
   }
 
-  it("--backend anthropic --model fable runs claude-fable-5-1 and keeps `fable` as the name typed (at 6b5988032 the model was `fable`)", async () => {
+  it("--backend anthropic --model fable runs claude-fable-5-2 and keeps `fable` as the name typed (at 6b5988032 the model was `fable`)", async () => {
     const home = labelHome();
     for (const [backend, typed, id] of [
-      ["anthropic", "fable", "claude-fable-5-1"],
+      ["anthropic", "fable", "claude-fable-5-2"],
       ["anthropic", "opus", "claude-opus-5-6"],
       ["openai", "GPT-4O", "gpt-4o"]
     ] as const) {
@@ -930,7 +930,7 @@ describe("the session's model is the id the backend resolved, with the name type
   it("control: a full id typed as itself, a route that names the id, and no --model have no typed name", async () => {
     const home = labelHome();
     for (const [args, id] of [
-      [["--backend", "anthropic", "--model", "claude-fable-5-1"], "claude-fable-5-1"],
+      [["--backend", "anthropic", "--model", "claude-fable-5-2"], "claude-fable-5-2"],
       [["--backend", "openai", "--model", "gpt-5.5"], "gpt-5.5"],
       [["--backend", "anthropic"], "claude-opus-5-6"]
     ] as const) {
@@ -942,7 +942,7 @@ describe("the session's model is the id the backend resolved, with the name type
       expect.soft(formatChatModelLabel(resolved.runtime.model, resolved.runtime.requestedModel)).toBe(id);
     }
     // A route ref names the id with its provider: the session keeps the ref, as before, and shows no suffix.
-    expect(chatRequestedModel("anthropic/claude-fable-5-1", "claude-fable-5-1")).toBeUndefined();
+    expect(chatRequestedModel("anthropic/claude-fable-5-2", "claude-fable-5-2")).toBeUndefined();
   });
 
   it("control: an injected provider (no resolved id) keeps the --model value as the session's model", async () => {
@@ -975,11 +975,11 @@ describe("the session's model is the id the backend resolved, with the name type
     }
     expect(resolved.ok).toBe(false);
     if (resolved.ok) return;
-    const clause = 'model "claude-fable-5-1" is not available on anthropic (the shorthand "fable" names it)';
+    const clause = 'model "claude-fable-5-2" is not available on anthropic (the shorthand "fable" names it)';
     expect(resolved.actionable.summary).toBe(clause);
     expect(formatChatStartupActionableFailure(resolved.actionable)).toContain(`✗ ${clause}`);
     // The text start lifts the resolver's line above the receipt, clause included.
-    expect(resolved.message.split("\n")[0]).toBe('Unknown model "claude-fable-5-1" for provider "anthropic" (the shorthand "fable" names it)');
+    expect(resolved.message.split("\n")[0]).toBe('Unknown model "claude-fable-5-2" for provider "anthropic" (the shorthand "fable" names it)');
     expect(resolved.message).not.toContain(FIXTURE_KEY);
   });
 

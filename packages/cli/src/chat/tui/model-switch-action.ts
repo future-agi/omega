@@ -51,7 +51,7 @@ export type TuiModelSwitchAction =
 
 /**
  * The model name typed in `/model <query>` when the switch goes to another id (`fable` in `/model fable`, which
- * switches to claude-fable-5-1); `undefined` for a backend's default or a name that is the id itself.
+ * switches to claude-fable-5-2); `undefined` for a backend's default or a name that is the id itself.
  */
 export function typedModelName(query: string | undefined, modelId: string | undefined): string | undefined {
   const typed = query?.trim().split(/\s+/).pop();
@@ -72,8 +72,8 @@ export function parseTuiModelPickerQuery(query: string | undefined): TuiModelPic
 }
 
 /**
- * `requestedName` is the model name a person typed (`fable` for `/model fable`, which switches to claude-fable-5-1).
- * The controller keeps it beside the id, so the HUD reads `fable-5-1 (from fable)` as it does after `--model fable`.
+ * `requestedName` is the model name a person typed (`fable` for `/model fable`, which switches to claude-fable-5-2).
+ * The controller keeps it beside the id, so the HUD reads `fable-5-2 (from fable)` as it does after `--model fable`.
  */
 export function startTuiModelSwitch(
   controller: Pick<ChatTuiController, "switchModel" | "selectModel" | "dispatchSlash">,

@@ -112,7 +112,7 @@ export interface RenderChatSessionStartOptions {
   readonly io: ChatCommandIo;
   readonly json: boolean;
   readonly agentId: string;
-  /** The id the session runs (`claude-fable-5-1`). */
+  /** The id the session runs (`claude-fable-5-2`). */
   readonly model: string;
   /** The `--model` name typed for it when that name is another one (`fable`); the welcome shows it beside the id. */
   readonly requestedModel?: string | undefined;

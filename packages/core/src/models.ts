@@ -5671,10 +5671,10 @@ function anthropicSupportsToolSearch(model: string): boolean {
 
 /**
  * Models that accept a `role: "system"` entry inside `messages` (mid-conversation system messages): Claude Opus 5.5, Opus
- * 5 and Opus 4.8, the Fable and Mythos 5 models, Sonnet 5.5 and Haiku 5.5. Not Sonnet 5 or earlier models.
+ * 5 and Opus 4.8, the Fable and Mythos 5 models, Sonnet 5.6 and 5.5, and Haiku 5.5. Not Sonnet 5 or earlier models.
  */
 function anthropicMidConversationSystem(model: string): boolean {
-  return /(?:^|[./:])claude-(?:opus-(?:5|4-8)|fable-5|mythos-5|sonnet-5-5|haiku-5-5)(?![0-9])/.test(model);
+  return /(?:^|[./:])claude-(?:opus-(?:5|4-8)|fable-5|mythos-5|sonnet-5-[56]|haiku-5-5)(?![0-9])/.test(model);
 }
 
 /** Whether a message is a turn hint the runtime kept in the transcript (`metadata.omegaTurnHint`, runtime.ts keepTurnHints). */

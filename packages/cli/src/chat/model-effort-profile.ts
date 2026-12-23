@@ -259,9 +259,9 @@ function claudeProfile(route: ChatEffortRoute, label: string): ChatModelEffortPr
     return noLevels(route.model, family, "Poe lists no effort levels for its Claude models, so /effort has nothing to set on them");
   }
   const levels = version.major === 4 && version.minor === 6 ? WITH_MAX_NO_XHIGH : FULL;
-  // The vendor's own default: medium on Fable 5.2, the 5.5 models, Opus 5.6 and Sonnet 5.6, high elsewhere.
+  // The vendor's own default: medium on Opus 5.5 and 5.6, Sonnet 5.6 and Haiku 5.5, high elsewhere (models overview, read 2026-12-23).
   const modelDefault: ChatNativeReasoningEffort =
-    /claude-(?:opus|sonnet|haiku)-5-[56]|claude-fable-5-2/.test(label) ? "medium" : "high";
+    /claude-(?:(?:opus|haiku)-5-[56]|sonnet-5-6)/.test(label) ? "medium" : "high";
   return {
     model: route.model,
     levels: forRoute(route, levels, "anthropic"),

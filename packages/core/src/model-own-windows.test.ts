@@ -103,6 +103,8 @@ const OWN_WINDOWS: ReadonlyArray<readonly [id: string, tokens: number]> = [
   ["DeepSeek-V2-Lite-Chat", 32_000],
   // Anthropic: "Context window 1M tokens" for Claude Fable 5.1, under its Claude API and Amazon Bedrock ids (lead ruling 10-24).
   ["claude-fable-5-1", 1_000_000],
+  ["claude-fable-5-2", 1_000_000],
+  ["global.anthropic.claude-fable-5-2", 1_000_000],
   ["anthropic.claude-fable-5-1", 1_000_000],
   // Anthropic: "Context window 1M tokens" on Claude Fable 5's own page, under its Claude API and Amazon Bedrock ids.
   ["claude-fable-5", 1_000_000],
@@ -249,6 +251,7 @@ describe("MODEL_FAMILY_WINDOWS: models with a window of their own", () => {
       ["OpenRouter:OpenAI/GPT-5-Chat", 128_000],
       [routed("openai", "openrouter", "openai/gpt-5-chat"), 128_000],
       ["anthropic:claude-fable-5-1", 1_000_000],
+      ["anthropic:claude-fable-5-2", 1_000_000],
       ["bedrock:anthropic.claude-fable-5-1", 1_000_000],
       ["bedrock:us.anthropic.claude-fable-5-1", 1_000_000],
       ["vertex-anthropic:claude-fable-5-1", 1_000_000],
@@ -313,7 +316,7 @@ describe("MODEL_FAMILY_WINDOWS: models with a window of their own", () => {
     }
   });
 
-  it.each(["claude-fable-5-1", "claude-fable-5"])("sends a 240,000-token conversation to %s whole", async (fableId) => {
+  it.each(["claude-fable-5-2", "claude-fable-5-1", "claude-fable-5"])("sends a 240,000-token conversation to %s whole", async (fableId) => {
     const seen: Message[][] = [];
     const fable: ModelProvider = {
       id: fableId,

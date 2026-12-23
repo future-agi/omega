@@ -437,7 +437,7 @@ A model a refresh added reads `new` in its provider's list for 7 days, and a mod
 
 ### A model id the catalog does not know
 
-A model id the catalog does not know for the chosen vendor is refused at launch, with `/model` and `omega models` as the fix. A [shorthand](setup-and-login.md#model-shorthands) is checked as the model it names, and its refusal names both: `model "claude-fable-5-1" is not available on anthropic (the shorthand "fable" names it)`.
+A model id the catalog does not know for the chosen vendor is refused at launch, with `/model` and `omega models` as the fix. A [shorthand](setup-and-login.md#model-shorthands) is checked as the model it names, and its refusal names both: `model "claude-fable-5-2" is not available on anthropic (the shorthand "fable" names it)`.
 
 <details><summary>Source</summary>
 

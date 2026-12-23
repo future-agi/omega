@@ -20,7 +20,7 @@ export const HOUSE_MODEL = "vertex:gemini-3.5-flash";
 
 /** Standard vendor models automatically selected when no Vertex credentials are configured. */
 export const SAMPLE_VENDOR_MODELS = [
-  { provider: "anthropic", model: "anthropic:claude-sonnet-5-5", envKeys: ["ANTHROPIC_API_KEY"] },
+  { provider: "anthropic", model: "anthropic:claude-sonnet-5-6", envKeys: ["ANTHROPIC_API_KEY"] },
   { provider: "openai", model: `openai:${OPENAI_DEFAULT_MODELS.small}`, envKeys: ["OPENAI_API_KEY"] },
   { provider: "google", model: "google:gemini-3.5-flash-lite", envKeys: ["GEMINI_API_KEY", "GOOGLE_API_KEY"] },
   { provider: "openrouter", model: `openrouter:openai/${OPENAI_DEFAULT_MODELS.small}`, envKeys: ["OPENROUTER_API_KEY"] },
