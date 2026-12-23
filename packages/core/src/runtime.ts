@@ -9725,8 +9725,8 @@ export class OmegaRuntime {
             // The attempt's receipts do NOT die with it: an abandoned attempt whose delegation failed
             // is still a failed delegation this run must not claim it confirmed.
             receiptCarry.harvest(messages, review.freshStartMessages);
-            messages.length = 0;
-            messages.push(...freshStartReseedMessages(messages, review.freshStartMessages));
+            const summaries = messages.filter(isConversationSummary); messages.length = 0;
+            messages.push(...freshStartReseedMessages(messages, review.freshStartMessages, summaries));
             // The brief is the fresh attempt's starting point, never the context-overflow guard's to cut.
             contextOverflowRunStart = messages.length;
             // Reset run-level turn trackers so the fresh attempt starts clean.
@@ -13499,8 +13499,8 @@ function freshStartConversationTurns(messages: readonly Message[]): Message[] {
   return [first, ...tail].map((content) => ({ role: "user" as const, content }));
 }
 
-function freshStartReseedMessages(messages: readonly Message[], freshStartMessages: readonly Message[]): Message[] {
-  const kept = withTurnRecallBlock(messages, freshStartConversationTurns(messages));
+function freshStartReseedMessages(messages: readonly Message[], freshStartMessages: readonly Message[], summaries: readonly Message[]): Message[] {
+  const kept = [...summaries, ...withTurnRecallBlock(messages, freshStartConversationTurns(messages))];
   if (kept.length === 0 || freshStartMessages.length === 0) return [...freshStartMessages];
   return [...freshStartMessages.slice(0, -1), ...kept, freshStartMessages.at(-1)!];
 }
@@ -14461,4 +14461,9 @@ function beginRunTurnContext(
     prepared.messages[0] = recall ? { ...system, content: systemPrompt } : { ...prepared.messages[0], content: systemPrompt };
   }
   return { context, initial: { ...initial, renderSystem, systemPrompt } };
+}
+
+/** The pinned summary of a chat's compacted turns, which a fresh start keeps; not the progress summary of the run itself. */
+function isConversationSummary(message: Message): boolean {
+  return isPinnedSummaryMessage(message) && message.metadata?.omegaSyntheticTurn === "compact-summary";
 }

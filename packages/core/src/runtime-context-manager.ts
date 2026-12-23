@@ -1009,7 +1009,7 @@ export class RuntimeContextManager {
         windowTokens - totalOverheadTokens - controlTokens,
         Math.floor(windowTokens * 0.25)
       );
-      const maxTokens = Math.floor(admitWindow * this.admitTokenFraction);
+      const maxTokens = viewBudget(Math.floor(admitWindow * this.admitTokenFraction), leading.body);
       const body = leading.body;
 
       // SUMMARY SURVIVAL (pinned PROGRESS SUMMARY): the injected summary is a `user` message
@@ -1064,7 +1064,7 @@ export class RuntimeContextManager {
       const turnMessages = ensureConversational(repairToolPairing(withPins), input);
       return {
         turnMessages,
-        estTokens: assembled.estTokens + controlTokens + (digest !== undefined ? estimateTranscriptTokens([digest]) : 0),
+        estTokens: assembled.estTokens + controlTokens + estimateTranscriptTokens(pinned) + (digest !== undefined ? estimateTranscriptTokens([digest]) : 0),
         evictedCount: assembled.evicted.length + (unbounded.length - recent.length),
         recalled: assembled.recalled,
         engaged,
@@ -1499,4 +1499,13 @@ function escapeRoleHeaders(text: string): string {
     }
     return text[closer] === "]" ? "\\[" : bracket;
   });
+}
+
+/**
+ * What the working set may hold beside the pinned messages of `body`, which go out on top of it. They take at most half
+ * of `budget`, so a large pinned summary cannot push the newest messages out.
+ */
+function viewBudget(budget: number, body: readonly Message[]): number {
+  const pinned = body.filter((message) => isPinnedSummaryMessage(message));
+  return pinned.length === 0 ? budget : Math.max(budget - estimateTranscriptTokens(pinned), Math.floor(budget / 2));
 }
