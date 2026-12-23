@@ -269,6 +269,16 @@ describe("the independent review of a diff", () => {
     expect(stored).toBe(false);
   });
 
+  it("says how to put a new file in, also when the reviewer rejects the change", async () => {
+    const reply = (code: string) => `VERDICT ${code}: fail`;
+    const line = "  1 new file is not in this review; `git add -N <file>` puts it in.\n";
+    const { result } = await review(reply, { files: { "new/b.txt": "three\n" } });
+    expect(result.receipt).toMatchObject({ verdict: "fail" });
+    expect(result.human).toContain("not read, or not to its end: new/b.txt");
+    expect(result.human?.endsWith(line)).toBe(true);
+    expect((await review(reply)).result.human).not.toContain("not in this review");
+  });
+
   it("reads the new files of the whole repository when chat runs in a folder of it", async () => {
     const files = { "pkg/b.txt": "three\n", "top.txt": "four\n" };
     const { result, runs } = await review((code) => `VERDICT ${code}: pass`, {

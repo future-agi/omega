@@ -165,9 +165,9 @@ export function createLiveIndependentReviewRunner(
         ...(run.answer !== undefined ? { answer: run.answer } : {}),
       };
     }
-    return request.json
-      ? { ok: true, receipt: run.receipt, json: run.json }
-      : { ok: true, receipt: run.receipt, human: run.human };
+    if (request.json) return { ok: true, receipt: run.receipt, json: run.json };
+    const human = diff.leftOut === undefined ? run.human : `${run.human}  ${diff.leftOut}\n`;
+    return { ok: true, receipt: run.receipt, human };
   };
 }
 
