@@ -940,7 +940,7 @@ export {
   secretValueSpellings, secretValueSpellingsOf, secretValueSpellingsWithPercentForm,
   type KnownSecretValueAdmission, type KnownSecretValuesSource, type ProviderTextPiece
 } from "./provider-secret-mask.js";
-export { sentCredentialParts, sentCredentialValues } from "./sent-credential-parts.js";
+export { namesRoute as sentValueNamesRoute, sentCredentialParts, sentCredentialValues } from "./sent-credential-parts.js";
 // One canonical masked form for JSON documents that are re-read and re-written (the society brain files).
 export * from "./json-canonical-redaction.js";
 

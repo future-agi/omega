@@ -31,7 +31,7 @@ export function sentCredentialValues(header: string, value: string): readonly st
 }
 
 /** `openai:gpt-4.1-mini` or `aws:us-east-1`: an error text that names the model or the region has to stay readable. */
-function namesRoute(header: string, text: string): boolean {
+export function namesRoute(header: string, text: string): boolean {
   if (!regExpTest(ROUTE_HEADER, header) || !regExpTest(ONE_PAIR, text)) return false;
   if (regExpTest(CREDENTIAL_HEADER, header) || regExpTest(PERSON_HEADER, header)) return false;
   const [vendor, target] = sidesOf(text, /[:|]/);
