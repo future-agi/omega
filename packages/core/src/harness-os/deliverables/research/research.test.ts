@@ -379,6 +379,10 @@ describe("research sources", () => {
     expect(spec.leftOut).toEqual(["1 source or link not found in the brief or the source text"]);
   });
 
+  it("keeps a given link that stands in the place of the title", () => {
+    expect(titles([{ title: "https://example.org/a?b=1" }, { title: "https://made.test/x" }, { title: "https://例え.test/x" }, { title: "https://www.example.org/report-2025/会議" }])).toEqual(["https://example.org/a?b=1|-"]);
+  });
+
   it("cites the source text itself only when there is one", () => {
     expect(titles([{ title: "Source text" }])).toEqual(["Source text|-"]);
     expect(titles([{ title: "Source text" }], { prompt: "What changed?" })).toEqual([]);
@@ -453,7 +457,8 @@ describe("research sources", () => {
         "<https://made.test/plan>",
         "(https://made.test/plan)",
         "HTTPS://made.test/plan_(b)",
-        "www.made.test/plan"
+        "www.made.test/plan",
+        "https://例え.made.test/plan"
       ]) {
         const spec = made(field, `See ${link}.`);
         expect(everywhere(spec)).not.toMatch(/made\.test/i);

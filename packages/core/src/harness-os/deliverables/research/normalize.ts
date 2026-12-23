@@ -168,8 +168,13 @@ interface SourceGate {
 /** Scripts written without spaces, so that the next word can stand right behind a link. */
 const NO_SPACES = String.raw`\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Script=Thai}`;
 const SCHEME = String.raw`(?:https?:\/\/|(?<![\p{L}\p{N}_.\/-])www\.)`;
-/** An address inside of a sentence, up to a blank, a quote or an East Asian mark. Brackets belong to it only in pairs. */
-const BARE = String.raw`${SCHEME}(?:[^\s<>()[\]{}"|\\^${"`"}\u3000-\u303f\uff01-\uff20“”„«»…${NO_SPACES}]|\([^\s<>()]*\))+`;
+const ENDS = String.raw`\s<>()[\]{}"|\\^${"`"}\u3000-\u303f\uff01-\uff20“”„«»…`;
+const PATH = String.raw`(?:[^${ENDS}${NO_SPACES}]|\([^\s<>()]*\))`;
+/**
+ * An address inside of a sentence, up to a blank, a quote or an East Asian mark or letter. Such a letter belongs to it
+ * only in a host that begins with one, and brackets only in pairs.
+ */
+const BARE = String.raw`${SCHEME}(?:(?=[${NO_SPACES}])[^${ENDS}/]+${PATH}*|${PATH}+)`;
 /** `[label](address "title")`, `(address)`, `<address>` and an address without anything around it. */
 const LINK = new RegExp(
   [
@@ -200,7 +205,7 @@ function givenSourceGate(input: ResearchGenerationInput | undefined, example: bo
     const url = Object.hasOwn(entry, "url") ? entry.url : undefined;
     if (url !== undefined && hasUrl(url)) return entry;
     if (url !== undefined) refused.add(sourceKey({ url }));
-    if (!isUrl(entry.title) && hasTitle(entry.title)) {
+    if (isUrl(entry.title) ? hasUrl(entry.title) : hasTitle(entry.title)) {
       return Object.fromEntries(Object.entries(entry).filter(([field]) => field !== "url")) as unknown as T;
     }
     refused.add(sourceKey(entry));
