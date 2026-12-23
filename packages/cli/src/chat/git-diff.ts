@@ -87,7 +87,7 @@ export type GitRunner = (args: readonly string[], cwd: string) => string | Promi
  * thread that renders the TUI, and `execFileSync` froze it (no spinner, dropped keys) for every git
  * call — up to five `rev-parse` probes for a bare `--base`, and more to classify a failure.
  */
-const defaultGitRunner: GitRunner = (args, cwd) =>
+export const defaultGitRunner: GitRunner = (args, cwd) =>
   execGit(args, {
     cwd,
     timeoutMs: 5_000,
@@ -108,7 +108,7 @@ function untrackedDiffArgs(path: string): readonly string[] {
   return ["diff", "--no-index", "--no-ext-diff", "--", "/dev/null", path];
 }
 
-const UNTRACKED_FILES: readonly string[] = ["ls-files", "--others", "--exclude-standard", "-z"];
+export const UNTRACKED_FILES: readonly string[] = ["ls-files", "--others", "--exclude-standard", "-z"];
 
 /** Add the files Git has not tracked yet to a working-tree diff; `pathspecs` leaves out the same paths as in that diff. */
 async function includeUntrackedDiffs(

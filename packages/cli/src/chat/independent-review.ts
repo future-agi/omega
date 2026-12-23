@@ -3,19 +3,19 @@ import { parseIndependentReviewText } from "./independent-review-parse.js";
 
 /**
  * Independent reviewer (W3-13). `/review --independent` routes the current diff through a
- * FRESH-CONTEXT society delegate — a reviewer that shares no conversation history with the author
+ * FRESH-CONTEXT delegate — a reviewer that shares no conversation history with the author
  * turn, so its verdict is an independent second opinion rather than the same model grading its own
  * work. The verdict is a typed receipt bound to the sha-256 hash of the exact diff reviewed, stored
  * in the artifact store (see `createDelegatedWorkArtifactSink` in `independent-review-artifact-sink`).
  * Everything here is pure and injectable: the delegate and the artifact sink are supplied by the
- * caller (a fake delegate + an in-memory store in tests, a real society spawn + the on-disk store
+ * caller (a fake delegate + an in-memory store in tests, a real reviewer run + the on-disk store
  * when wired live), so no network is required to exercise the engine.
  */
 
 export const INDEPENDENT_REVIEW_RECEIPT_PROTOCOL = "omega-independent-review-receipt/v0" as const;
 
 /** Default cap on the diff embedded in the delegate prompt so a huge diff cannot blow its context. */
-export const INDEPENDENT_REVIEW_DIFF_CHAR_CAP = 24_000;
+export const INDEPENDENT_REVIEW_DIFF_CHAR_CAP = 120_000;
 
 export type IndependentReviewVerdict = "pass" | "fail";
 export type IndependentReviewFindingSeverity = "blocking" | "warning" | "info";
@@ -71,6 +71,8 @@ export interface IndependentReviewReceipt {
     readonly chars: number;
     readonly reviewedChars: number;
     readonly truncated: boolean;
+    /** The changed files the reviewer did not read, or not to their end. */
+    readonly unreadFiles?: readonly string[];
   };
   readonly verdict: IndependentReviewVerdict;
   readonly passed: boolean;
@@ -88,6 +90,8 @@ export interface IndependentReviewRequest {
   readonly scope: string;
   readonly focus?: string;
   readonly stat: IndependentReviewStat;
+  /** Changed files that `diff` leaves out. */
+  readonly leftOutFiles?: readonly string[];
   /** Cap on the diff shown to the delegate; the hash still covers the full diff. */
   readonly promptCharCap?: number;
 }
@@ -101,12 +105,17 @@ export interface IndependentReviewDelegateRequest {
   readonly focus?: string;
   readonly stat: IndependentReviewStat;
   readonly truncated: boolean;
+  /** The changed files that `diff` does not show, or not to their end. */
+  readonly unreadFiles?: readonly string[];
 }
 
 export interface IndependentReviewDelegateOutput {
-  /** The delegate's raw review text (parsed when structured fields are absent). */
+  /** The delegate's raw review text: findings and summary are read from it when absent here, a verdict never. */
   readonly text: string;
+  /** What the reviewer decided. Absent: it gave no verdict, and only a blocking finding makes one ("fail"). */
   readonly verdict?: IndependentReviewVerdict;
+  /** Why there is no verdict, in words for the person, when `verdict` is absent for a known reason. */
+  readonly noVerdictReason?: string;
   readonly findings?: readonly IndependentReviewFinding[];
   readonly summary?: string;
   readonly model?: string;
@@ -161,9 +170,14 @@ export interface IndependentReviewRunnerRequest {
   readonly rubric?: string;
 }
 
-/** Surface-facing result. `ok:false` (with `reason`) means no diff was available to review. */
+/**
+ * Surface-facing result. `ok:false` (with `reason`) means no diff was available to review, or, with `noVerdict`, that
+ * the reviewer gave no verdict; `answer` is then what it did say.
+ */
 export interface IndependentReviewRunnerResult {
   readonly ok: boolean;
+  readonly noVerdict?: true;
+  readonly answer?: string;
   readonly human?: string;
   readonly json?: string;
   readonly receipt?: IndependentReviewReceipt;
@@ -172,12 +186,15 @@ export interface IndependentReviewRunnerResult {
 
 /**
  * The `/review --independent` entry point wired at the live seam: it resolves the diff for the scope,
- * spawns a fresh-context society delegate, runs the review, and stores the verdict artifact. Injected
+ * runs a fresh-context reviewer over it, and stores the verdict artifact. Injected
  * so the slash surface stays pure and no network is needed in tests.
  */
 export type IndependentReviewRunner = (
   request: IndependentReviewRunnerRequest
 ) => Promise<IndependentReviewRunnerResult>;
+
+/** The one separate reviewer, as its tool rows name it. */
+export const INDEPENDENT_REVIEWER_ID = "independent-reviewer";
 
 /** sha-256 hex of the diff bytes — the identity the verdict is bound to. */
 export function computeDiffHash(diff: string): string {
@@ -190,7 +207,21 @@ const SEVERITY_ORDER: Record<IndependentReviewFindingSeverity, number> = {
   info: 2
 };
 
-/** Resolve verdict + findings + summary from structured delegate output, falling back to its text. */
+/** The review ended without a verdict, so there is none to report or to store. */
+export class NoReviewVerdict extends Error {
+  constructor(
+    reason: string,
+    /** What the reviewer did answer. */
+    readonly answer?: string
+  ) {
+    super(reason);
+  }
+}
+
+/**
+ * Resolve verdict + findings + summary from the delegate's output. A blocking finding is always a "fail", and only the
+ * delegate's own `verdict` can be a "pass". Throws {@link NoReviewVerdict} when there is neither.
+ */
 export function deriveIndependentReviewVerdict(output: IndependentReviewDelegateOutput): {
   readonly verdict: IndependentReviewVerdict;
   readonly findings: readonly IndependentReviewFinding[];
@@ -199,7 +230,10 @@ export function deriveIndependentReviewVerdict(output: IndependentReviewDelegate
   const parsed = parseIndependentReviewText(output.text ?? "");
   const findings = normalizeFindings(output.findings ?? parsed.findings);
   const blocking = findings.some((finding) => finding.severity === "blocking");
-  const verdict = output.verdict ?? parsed.verdict ?? (blocking ? "fail" : "pass");
+  const verdict = blocking ? "fail" : output.verdict;
+  if (verdict === undefined) {
+    throw new NoReviewVerdict(output.noVerdictReason ?? "the reviewer's answer has no clear verdict", output.text);
+  }
   const summary = firstNonEmpty([
     output.summary,
     parsed.summary,
@@ -231,6 +265,7 @@ export interface BuildIndependentReviewReceiptInput {
   readonly diffChars: number;
   readonly reviewedChars: number;
   readonly truncated: boolean;
+  readonly unreadFiles?: readonly string[];
   readonly scope: string;
   readonly focus?: string;
   readonly reviewer: IndependentReviewReviewer;
@@ -265,7 +300,8 @@ export function buildIndependentReviewReceipt(input: BuildIndependentReviewRecei
       deletions: input.stat.deletions,
       chars: input.diffChars,
       reviewedChars: input.reviewedChars,
-      truncated: input.truncated
+      truncated: input.truncated,
+      ...(input.unreadFiles !== undefined ? { unreadFiles: input.unreadFiles } : {})
     },
     verdict: input.verdict,
     passed: input.verdict === "pass",
@@ -275,6 +311,36 @@ export function buildIndependentReviewReceipt(input: BuildIndependentReviewRecei
     summary: input.summary,
     artifact: input.artifact
   };
+}
+
+/** The files of a git diff in its order, each with its part of the text. */
+export function diffParts(diff: string): readonly { readonly file: string; readonly text: string; readonly end: number }[] {
+  // Only "\n" ends a line of git's own: a changed line can have any other line break in it.
+  const starts = [...diff.matchAll(/(?<![^\n])diff --git ([^\n]+)/gu)];
+  return starts.map((match, index) => {
+    const end = starts[index + 1]?.index ?? diff.length;
+    return {
+      file: /^"?a\/([^\n]+?)"? "?b\/\1"?$/u.exec(match[1]!)?.[1] ?? match[1]!,
+      text: diff.slice(match.index, end),
+      end
+    };
+  });
+}
+
+/** What git shows in place of a change it does not print: a binary file, or another repository's commit. */
+const CHANGE_NOT_SHOWN = /(?<![^\n])(?:Binary files [^\n]* differ|GIT binary patch|(?:index \S+|new file mode|deleted file mode) 160000)(?![^\n])/u;
+
+/** The files whose change is not whole within the first `chars` characters of a git diff. */
+export function filesNotShown(diff: string, chars: number): readonly string[] {
+  return diffParts(diff)
+    .filter((part) => part.end > chars || CHANGE_NOT_SHOWN.test(part.text.split("\n@@ ")[0]!))
+    .map((part) => part.file);
+}
+
+/** File names for one line of text: the first ten, and how many more there are. */
+export function fileList(files: readonly string[]): string {
+  const more = files.length - 10;
+  return `${files.slice(0, 10).join(", ")}${more > 0 ? ` and ${more} more` : ""}`;
 }
 
 /**
@@ -290,6 +356,8 @@ export async function runIndependentReview(input: RunIndependentReviewInput): Pr
   const cap = input.request.promptCharCap ?? INDEPENDENT_REVIEW_DIFF_CHAR_CAP;
   const reviewedDiff = fullDiff.length > cap ? fullDiff.slice(0, cap) : fullDiff;
   const truncated = reviewedDiff.length < fullDiff.length;
+  const unreadFiles = [...new Set([...filesNotShown(fullDiff, cap), ...(input.request.leftOutFiles ?? [])])];
+  const unread = unreadFiles.length > 0 ? { unreadFiles } : {};
 
   const output = await input.delegate.review({
     diff: reviewedDiff,
@@ -297,7 +365,8 @@ export async function runIndependentReview(input: RunIndependentReviewInput): Pr
     scope: input.request.scope,
     ...(input.request.focus !== undefined ? { focus: input.request.focus } : {}),
     stat: input.request.stat,
-    truncated
+    truncated,
+    ...unread
   });
 
   const { verdict, findings, summary } = deriveIndependentReviewVerdict(output);
@@ -325,6 +394,7 @@ export async function runIndependentReview(input: RunIndependentReviewInput): Pr
     diffChars: fullDiff.length,
     reviewedChars: reviewedDiff.length,
     truncated,
+    ...unread,
     scope: input.request.scope,
     ...(input.request.focus !== undefined ? { focus: input.request.focus } : {}),
     reviewer,
@@ -370,14 +440,15 @@ export function formatIndependentReviewReceipt(receipt: IndependentReviewReceipt
   const context = receipt.reviewer.freshContext ? "fresh-context" : "shared-context";
   const lines: string[] = [
     "",
-    `  ${glyph} independent review: ${verdictWord} · ${context} society delegate`,
+    `  ${glyph} independent review: ${verdictWord} · ${context} reviewer`,
     `  diff: sha256 ${receipt.diff.hash.slice(0, 12)} · ${receipt.diff.files} file${receipt.diff.files === 1 ? "" : "s"}, +${receipt.diff.insertions}/-${receipt.diff.deletions} (${receipt.scope})`,
+    ...(receipt.diff.unreadFiles !== undefined ? [`  not read, or not to its end: ${fileList(receipt.diff.unreadFiles)}`] : []),
     `  summary: ${receipt.summary}`
   ];
   if (receipt.findings.length > 0) {
     lines.push(`  findings (${receipt.findingCount}, ${receipt.blockingCount} blocking):`);
     for (const finding of receipt.findings.slice(0, 12)) {
-      const where = finding.file !== undefined
+      const where = finding.file !== undefined && !finding.summary.includes(`${finding.file}:${finding.line ?? ""}`)
         ? ` (${finding.file}${finding.line !== undefined ? `:${finding.line}` : ""})`
         : "";
       lines.push(`    • [${finding.severity}] ${finding.summary}${where}`);

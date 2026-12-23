@@ -1,17 +1,22 @@
+import { societyMemberToolEventToToolResult } from "./elastic-member-tool-events.js";
 import { describe, expect, it } from "vitest";
 import { InMemoryOmegaDelegatedWorkArtifactStore } from "@omega/core";
 import {
   buildIndependentReviewReceipt,
   computeDiffHash,
   deriveIndependentReviewVerdict,
+  fileList,
+  diffParts,
+  filesNotShown,
   formatIndependentReviewReceipt,
+  NoReviewVerdict,
   runIndependentReview,
   type IndependentReviewDelegate,
   type IndependentReviewDelegateOutput,
   type IndependentReviewDelegateRequest,
   type IndependentReviewRequest
 } from "./independent-review.js";
-import { parseIndependentReviewText } from "./independent-review-parse.js";
+import { hasUnclearBlocking, parseIndependentReviewText, readCodedVerdict } from "./independent-review-parse.js";
 import { createDelegatedWorkArtifactSink } from "./independent-review-artifact-sink.js";
 import {
   createPromptWorkflowSlashCommands,
@@ -62,7 +67,7 @@ describe("computeDiffHash", () => {
 });
 
 describe("parseIndependentReviewText", () => {
-  it("extracts verdict, findings, and summary from free text", () => {
+  it("extracts findings and summary from free text", () => {
     const parsed = parseIndependentReviewText(
       [
         "Summary: parser change looks risky",
@@ -73,7 +78,7 @@ describe("parseIndependentReviewText", () => {
         "not a finding line"
       ].join("\n")
     );
-    expect(parsed.verdict).toBe("fail");
+    expect(parsed).not.toHaveProperty("verdict");
     expect(parsed.summary).toBe("parser change looks risky");
     expect(parsed.findings).toEqual([
       { severity: "blocking", summary: "off-by-one in loop bound src/app.ts:7", file: "src/app.ts", line: 7 },
@@ -82,10 +87,97 @@ describe("parseIndependentReviewText", () => {
     ]);
   });
 
-  it("recognizes approval synonyms as pass", () => {
-    expect(parseIndependentReviewText("verdict: approved").verdict).toBe("pass");
-    expect(parseIndependentReviewText("Result - LGTM").verdict).toBe("pass");
-    expect(parseIndependentReviewText("no verdict line").verdict).toBeUndefined();
+});
+
+describe("blocking findings in other forms", () => {
+  it.each([
+    "- **[blocking]** boom a.ts:1",
+    "- **Blocking:** boom a.ts:1",
+    "**Blocking** — boom a.ts:1",
+    "1. `[critical]` boom a.ts:1",
+    "### [Blocking] boom a.ts:1",
+    "- [blocking] No check of the input a.ts:1",
+    "> - [blocking] boom a.ts:1",
+    "+ [blocking] boom a.ts:1",
+    "– [blocking] boom a.ts:1",
+    "- [ ] [blocking] boom a.ts:1"
+  ])("reads %j", (line) => {
+    expect(parseIndependentReviewText(line).findings.map((finding) => finding.severity)).toEqual(["blocking"]);
+  });
+  it.each([
+    "| [blocking] | boom | a.ts:1 |",
+    "**- [blocking]** boom a.ts:1",
+    "| [blocking] | returns 0 |",
+    "| High | boom | a.ts:1 |",
+    "| 1 | high | boom |",
+    "- Severity: **high** - boom",
+    "- (high) boom",
+    "No critical check of these findings",
+    "## Blocking findings",
+    "Severity: [ blocking ] boom",
+    "- Severity: blocking - boom",
+    "- (blocking) boom",
+    "- [blocker] boom",
+    "- [blocking]",
+    "- a.ts:1 [blocking] boom",
+    "- [warning] boom [blocking]",
+    "No critical check of the input a.ts:1"
+  ])("finds %j unclear", (line) => {
+    expect(hasUnclearBlocking(line)).toBe(true);
+    expect(readCodedVerdict(`${line}\nVERDICT a1b2c3d4e5f6: pass`, "a1b2c3d4e5f6")).toBeUndefined();
+  });
+  it.each(["No blocking findings.", "Blocking findings: none", "Blocking: none", "- [blocking] n/a", "| Blocking | 0 |", "- [critical] No issues found.", "There are no blocking or critical issues.", "It is not blocking.", "No high or critical findings.", "High: none", "- [warning] high memory use a.ts:1", "SUMMARY: a high-level change", "- **[warning]** a blocking call in a loop a.ts:1", "- [blocking] none", "- [warning] a non-blocking call blocks"])("has nothing in %j", (line) => {
+    expect(hasUnclearBlocking(line)).toBe(false);
+    expect(parseIndependentReviewText(line).findings.some((finding) => finding.severity === "blocking")).toBe(false);
+  });
+});
+
+describe("the tool rows of the reviewer", () => {
+  it.each([
+    ["independent-reviewer", "reviewer:file_read"],
+    ["member-1", "society:file_read"]
+  ])("names those of %s %s", (memberId, name) => {
+    const result = { id: "1", name: "file_read", ok: true, content: "" };
+    expect(societyMemberToolEventToToolResult({ memberId, subtaskId: "s", objective: "o", result }).name).toBe(name);
+  });
+});
+
+describe("another verdict in the answer", () => {
+  it.each(["Final verdict: fail", "1. VERDICT: fail", "| VERDICT | fail |", "My verdict is fail."])("does not pass beside %j", (line) => {
+    expect(readCodedVerdict(`${line}\nVERDICT a1b2c3d4e5f6: pass`, "a1b2c3d4e5f6")).toBeUndefined();
+  });
+});
+
+describe("readCodedVerdict", () => {
+  it.each([
+    ["SUMMARY: fine\nVERDICT a1b2c3: pass", "pass"],
+    ["SUMMARY: fine\n\n**VERDICT a1b2c3: pass**\n", "pass"],
+    ["## Verdict `A1B2C3`: Pass.", "pass"],
+    ["The verdict line of the parser changed.\nVERDICT a1b2c3: pass", undefined],
+    ["VERDICT a1b2c3: fail", "fail"],
+    ["VERDICT a1b2c3: fail\nVERDICT a1b2c3: pass", "fail"],
+    ["VERDICT a1b2c3: pass\nVERDICT a1b2c3: fail", "fail"]
+  ])("reads %j as %s", (text, verdict) => {
+    expect(readCodedVerdict(text, "a1b2c3")).toBe(verdict);
+  });
+
+  it.each([
+    "",
+    "LGTM",
+    "VERDICT: pass",
+    "Result: pass",
+    "VERDICT 999999: pass",
+    "VERDICT a1b2c3: pass|fail",
+    "VERDICT a1b2c3: pass or fail",
+    "VERDICT a1b2c3: pass, but the tests are missing",
+    "VERDICT a1b2c3: passed with doubts",
+    "I would write VERDICT a1b2c3: pass",
+    "VERDICT a1b2c3: pass\nOne more thing: I did not read b.ts.",
+    "VERDICT: fail\nVERDICT a1b2c3: pass",
+    "- verdict: unsure\nVERDICT a1b2c3: pass",
+    "Use a1b2c3 for a pass.\nVERDICT a1b2c3: pass"
+  ])("reads no verdict in %j", (text) => {
+    expect(readCodedVerdict(text, "a1b2c3")).toBeUndefined();
   });
 });
 
@@ -112,10 +204,18 @@ describe("deriveIndependentReviewVerdict", () => {
     expect(derived.summary).toContain("requested changes");
   });
 
-  it("derives pass when there are no blocking findings", () => {
-    const derived = deriveIndependentReviewVerdict({ text: "- info: tiny nit" });
+  it("keeps the reviewer's pass when there is no blocking finding", () => {
+    const derived = deriveIndependentReviewVerdict({ text: "- info: tiny nit", verdict: "pass" });
     expect(derived.verdict).toBe("pass");
     expect(derived.summary).toContain("no blocking issues");
+  });
+
+  it("makes a blocking finding a fail, also beside a pass", () => {
+    expect(deriveIndependentReviewVerdict({ text: "- [blocking] boom", verdict: "pass" }).verdict).toBe("fail");
+  });
+
+  it.each(["", "- info: tiny nit", "VERDICT: pass", "Result: LGTM"])("gives no verdict for the text %j alone", (text) => {
+    expect(() => deriveIndependentReviewVerdict({ text })).toThrow(NoReviewVerdict);
   });
 });
 
@@ -157,7 +257,8 @@ describe("runIndependentReview", () => {
     const store = new InMemoryOmegaDelegatedWorkArtifactStore();
     const sink = createDelegatedWorkArtifactSink(store);
     const { delegate, seen } = delegateReturning({
-      text: "VERDICT: fail",
+      text: "",
+      verdict: "fail",
       findings: [{ severity: "blocking", summary: "leak in handler src/app.ts:7", file: "src/app.ts", line: 7 }],
       model: "gemini-3.5-flash"
     });
@@ -194,7 +295,7 @@ describe("runIndependentReview", () => {
 
   it("hashes the full diff but only shows the delegate a capped copy", async () => {
     const bigDiff = `${SAMPLE_DIFF}\n${"+x".repeat(20_000)}`;
-    const { delegate, seen } = delegateReturning({ text: "VERDICT: pass" });
+    const { delegate, seen } = delegateReturning({ text: "", verdict: "pass" });
     const result = await runIndependentReview({
       request: request({ diff: bigDiff, promptCharCap: 100 }),
       delegate,
@@ -212,7 +313,7 @@ describe("runIndependentReview", () => {
   });
 
   it("records a passing verdict when the delegate approves and no blocking finding exists", async () => {
-    const { delegate } = delegateReturning({ text: "VERDICT: approved\n- info: tiny nit" });
+    const { delegate } = delegateReturning({ text: "- info: tiny nit", verdict: "pass" });
     const result = await runIndependentReview({
       request: request(),
       delegate,
@@ -224,7 +325,7 @@ describe("runIndependentReview", () => {
   });
 
   it("does not claim fresh context when the caller says the delegate was not fresh", async () => {
-    const { delegate } = delegateReturning({ text: "VERDICT: pass" });
+    const { delegate } = delegateReturning({ text: "", verdict: "pass" });
     const result = await runIndependentReview({
       request: request(),
       delegate,
@@ -232,6 +333,41 @@ describe("runIndependentReview", () => {
     });
     expect(result.receipt.reviewer.freshContext).toBe(false);
     expect(formatIndependentReviewReceipt(result.receipt)).toContain("shared-context");
+  });
+});
+
+describe("filesNotShown", () => {
+  const part = (name: string, body: string): string => `diff --git a/${name} b/${name}
+${body}
+`;
+  const diff = `${part("a.ts", "+1")}${part("dir/b c.ts", "+22")}${part("d.ts", "+diff --git a/no b/no")}`;
+  it("names each file that is not whole within the first characters", () => {
+    expect(filesNotShown(diff, diff.length)).toEqual([]);
+    expect(filesNotShown(diff, diff.length - 1)).toEqual(["d.ts"]);
+    expect(filesNotShown(diff, part("a.ts", "+1").length)).toEqual(["dir/b c.ts", "d.ts"]);
+    expect(filesNotShown(diff, 3)).toEqual(["a.ts", "dir/b c.ts", "d.ts"]);
+  });
+  it.each([
+    ["a binary file", "Binary files a/x.png and b/x.png differ"],
+    ["a binary patch", "GIT binary patch\nliteral 3"],
+    ["another repository's commit", "index 1111111..2222222 160000\n--- a/x.png\n+++ b/x.png\n@@ -1 +1 @@\n-Subproject commit 1\n+Subproject commit 2"]
+  ])("names %s", (_name, body) => {
+    const text = `${part("a.ts", "+1")}${part("x.png", body)}`;
+    expect(filesNotShown(text, text.length)).toEqual(["x.png"]);
+  });
+  it.each(["\r", "\u2028", "\u2029"])("does not take a changed line with the break %j for git's own", (end) => {
+    const text = part("a.ts", `@@ -1 +1,2 @@\n+x${end}diff --git a/b.ts b/b.ts${end}+y`);
+    expect(diffParts(text).map((one) => one.file)).toEqual(["a.ts"]);
+    const binary = part(`x${end}.png`, `Binary files a/x${end}.png and b/x${end}.png differ`);
+    expect(filesNotShown(binary, binary.length)).toHaveLength(1);
+  });
+  it("takes the text of a change for what it is", () => {
+    const text = part("notes.md", "index 1..2 100644\n@@ -1 +1,2 @@\n+Binary files a and b differ\n Binary files a and b differ");
+    expect(filesNotShown(text, text.length)).toEqual([]);
+  });
+  it("lists ten names and counts the rest", () => {
+    expect(fileList(["a", "b"])).toBe("a, b");
+    expect(fileList(Array.from({ length: 12 }, (_, i) => `f${i}`))).toMatch(/f9 and 2 more$/u);
   });
 });
 
@@ -259,14 +395,14 @@ describe("createDelegatedWorkArtifactSink", () => {
 
 describe("formatIndependentReviewReceipt", () => {
   it("renders a pass verdict with fresh-context attribution", async () => {
-    const { delegate } = delegateReturning({ text: "VERDICT: pass" });
+    const { delegate } = delegateReturning({ text: "", verdict: "pass" });
     const result = await runIndependentReview({
       request: request(),
       delegate,
       reviewer: { label: "delegate", freshContext: true }
     });
     const human = formatIndependentReviewReceipt(result.receipt);
-    expect(human).toContain("✓ independent review: pass · fresh-context society delegate");
+    expect(human).toContain("✓ independent review: pass · fresh-context reviewer");
     expect(human).toContain("findings: none");
   });
 
@@ -374,6 +510,23 @@ describe("/review --independent surface routing", () => {
     expect(h.ctx.pendingTurnInput).toBeUndefined();
   });
 
+  it("says that there is no verdict, why, and what the reviewer said", async () => {
+    const reason = "the reviewer's answer has no clear verdict";
+    const runner: IndependentReviewRunner = async () => ({ ok: false, noVerdict: true, reason, answer: "Looks fine to me." });
+    const human = surfaceHarness(runner);
+    await human.run("/review --independent");
+    expect(human.out.text()).toContain("--independent: no verdict. The reviewer's answer has no clear verdict.");
+    expect(human.out.text()).toContain("This is not an approval, and no receipt was stored.");
+    expect(human.out.text()).toContain("    Looks fine to me.");
+    expect(human.ctx.pendingTurnInput).toBeUndefined();
+
+    const json = surfaceHarness(runner);
+    await json.run("/review --independent --json");
+    expect(JSON.parse(json.out.text())).toEqual({
+      independentReview: { verdict: null, passed: false, reason, answer: "Looks fine to me." }
+    });
+  });
+
   it("degrades honestly to a normal queued review when no independent reviewer is wired", async () => {
     const h = surfaceHarness();
 
@@ -385,7 +538,7 @@ describe("/review --independent surface routing", () => {
     // fresh-context reviewer, so the note says that, and the card stops offering the flag as a next step.
     expect(text).not.toContain("in interactive chat");
     expect(text).not.toContain("isn't available on this surface");
-    expect(text).toContain("the fresh-context reviewer isn't part of this build");
+    expect(text).toContain("the fresh-context reviewer runs only in the full-screen chat");
     expect(text).toContain("not an independent verdict");
     expect(text).not.toMatch(/after: [^\n]*--independent/);
     // still does something useful: queues the normal review prompt
