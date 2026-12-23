@@ -159,7 +159,7 @@ export interface SocietyRunMember {
   readonly role: string;
   readonly nodeId: string;
   readonly status: string;
-  /** Short failure reason when status is "failed". */
+  /** Short failure reason when the member did not succeed. */
   readonly reason?: string;
 }
 
@@ -222,12 +222,12 @@ function reasonInText(text: string): string | undefined {
   return /I stopped before (?:producing an answer|completing the answer): ([^\n(]+?)(?: \(|\.(?:\s|$))/u.exec(text)?.[1]?.trim();
 }
 
-function membersOf(tree: SocietyTree): SocietyRunMember[] {
+export function membersOf(tree: SocietyTree): SocietyRunMember[] {
   const members: SocietyRunMember[] = [];
   for (const node of tree.nodes.values()) {
     for (const agent of node.agents) {
       // One reason source: the status line, --json and the stderr "failed:" line all use societyRunFailureReason.
-      const reason = agent.status === "failed" ? societyRunFailureReason(agent.activity) : undefined;
+      const reason = societyMemberFailed(agent.status) ? societyRunFailureReason(agent.activity) : undefined;
       addSocietyRunMember(members, { id: agent.id, role: agent.label, nodeId: node.id, status: agent.status, ...(reason !== undefined ? { reason } : {}), ...(agent.attempts !== undefined ? { attempts: agent.attempts } : {}) });
     }
   }
@@ -351,7 +351,7 @@ export async function runSocietyRunSubcommand(args: readonly string[], io: Socie
     : atTimeLimit ? societyRunTimeLimitStop(limitSeconds) : runnerReason ?? "no deliverable";
   const members = membersOf(outcome.tree);
   // No member finished and a member's last call failed: that failure is the reason, whatever the runner made of it.
-  const failure = outcome.deliverable || interrupted || budgetStop !== undefined || members.some((member) => member.status !== "failed") ? undefined : watched.memberFailure();
+  const failure = outcome.deliverable || interrupted || budgetStop !== undefined || members.some((member) => !societyMemberFailed(member.status)) ? undefined : watched.memberFailure();
   const error = failure !== undefined ? await societyModelFailureText(failure.error, { spec, model: modelId, env: io.env }) : undefined;
   const report: SocietyRunReport = {
     route,
@@ -1071,7 +1071,7 @@ function addSocietyRunMember(members: SocietyRunMember[], row: SocietyRunMember)
     return;
   }
   const earlier = members[seen]!;
-  const attempts = earlier.status === "failed" ? (earlier.attempts ?? 1) + (row.attempts ?? 1) : Math.max(earlier.attempts ?? 1, row.attempts ?? 1);
+  const attempts = societyMemberFailed(earlier.status) ? (earlier.attempts ?? 1) + (row.attempts ?? 1) : Math.max(earlier.attempts ?? 1, row.attempts ?? 1);
   members[seen] = { ...row, ...(attempts > 1 ? { attempts } : {}) };
 }
 /** The undone parts, merged into the types declared above (declared here so the lines above do not move). */
@@ -1126,6 +1126,11 @@ const SOCIETY_RUN_VERIFIED_SCOPE = "the check ran the answer's own code in an em
 export function societyTreeSandboxKind(sandboxMode: SocietyRunSandboxMode, env: NodeJS.ProcessEnv, dockerReachable: () => boolean = isDockerDaemonReachable): "docker" | "local" {
   if (sandboxMode !== "auto") return sandboxMode;
   return !societyVerifiesOnThisMachine(env) && env.OMEGA_SOCIETY_SANDBOX !== "local" && env.VITEST === undefined && dockerReachable() ? "docker" : "local";
+}
+
+/** Whether a member ended without success: every state but `ok` and `running`, so that a new kind of failure counts too. */
+export function societyMemberFailed(status: string): boolean {
+  return status !== "ok" && status !== "running";
 }
 
 /** Whether the person chose to run answers' code on this machine: `OMEGA_SOCIETY_VERIFY_UNCONFINED=1`, read as the check reads it. */
