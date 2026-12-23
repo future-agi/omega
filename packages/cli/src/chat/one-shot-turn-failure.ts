@@ -196,7 +196,8 @@ function accountSignInCommand(args: readonly string[], backend: string | undefin
 function modelOnBackend(args: readonly string[], model: string): string {
   const slash = model.indexOf("/");
   if (valueAfter(args, "--backend") !== undefined || slash <= 0) return model;
-  return chatProviderCatalogEntryForBackend(model.slice(0, slash)) !== undefined ? model.slice(slash + 1) : model;
+  const entry = chatProviderCatalogEntryForBackend(model.slice(0, slash));
+  return entry === undefined ? model : wholeModelId(entry.vendor ?? entry.backend, model.slice(slash + 1)) ?? model.slice(slash + 1);
 }
 
 /** A flag value as a shell word: bare when it is plain, single-quoted otherwise. */
@@ -220,4 +221,4 @@ function errorPage(flat: string): string | undefined {
   return status === undefined ? undefined : `${status} with a web page in place of an answer`;
 }
 
-import { vendorReplyMessage } from "../model-network-error.js"; // last, so the documented line numbers above stay right
+import { wholeModelId } from "../providers/typed-model-id.js"; import { vendorReplyMessage } from "../model-network-error.js"; // last, so the documented line numbers above stay right
