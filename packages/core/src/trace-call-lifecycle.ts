@@ -197,7 +197,7 @@ function otherRunEnd(event: TraceEvent): "OK" | "ERROR" | "UNSET" | "paused" | u
     case "optimization.finished":
     case "optimization.generate.finished":
     case "run.finished": return "OK";
-    case "workflow.failed": return own(event, "stopReason") === "cancelled" ? "UNSET" : "ERROR";
+    case "workflow.failed": return cancelled(event) ? "UNSET" : "ERROR";
     case "run.failed": return "ERROR";
     case "run.cancelled": return "UNSET";
     case "workflow.waiting":
@@ -296,3 +296,11 @@ export function leavesRun(start: TraceEvent, event: TraceEvent): boolean {
 function own(event: TraceEvent, key: string): JsonValue | undefined {
   return Object.hasOwn(event.data, key) ? event.data[key] : undefined;
 }
+
+/** A pattern and not `=== "cancelled"`: this file compiles early, and the literal here would reorder a union in the published types. */
+function cancelled(event: TraceEvent): boolean {
+  const reason = own(event, "stopReason");
+  return typeof reason === "string" && regExpTest(/^cancelled$/, reason);
+}
+
+import { regExpTest } from "./own-fields.js";
