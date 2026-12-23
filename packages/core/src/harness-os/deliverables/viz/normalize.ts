@@ -26,7 +26,7 @@ import {
 
 /** Hard bounds. */
 export const MAX_CHARTS = 6;
-export const MAX_POINTS = 60;
+export const MAX_POINTS = 500;
 
 const CHART_TYPES: ReadonlySet<string> = new Set(["bar", "line", "area", "pie", "scatter"]);
 const VALUE_FORMATS: ReadonlySet<string> = new Set(["number", "compact", "currency", "percent"]);

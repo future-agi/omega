@@ -23,9 +23,9 @@ import { DOC_SPEC_VERSION } from "./types.js";
 
 /** Clamp bounds — enough to be a real document, capped so a runaway model output stays presentable. */
 export const MAX_DOC_BLOCKS = 240;
-export const MAX_TABLE_COLS = 8;
-export const MAX_TABLE_ROWS = 40;
-export const MAX_LIST_ITEMS = 40;
+export const MAX_TABLE_COLS = 20;
+export const MAX_TABLE_ROWS = 500;
+export const MAX_LIST_ITEMS = 500;
 const MAX_LIST_DEPTH = 3;
 
 const CALLOUT_TONES: readonly DocCalloutTone[] = ["info", "note", "success", "warn"];

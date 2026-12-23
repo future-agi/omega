@@ -374,13 +374,14 @@ describe("a limit that cuts something says so", () => {
     expect(html).toContain("Left out: 1 of 9 sheets (the limit is 8); ");
   });
 
-  it("doc: a larger table names what is cut", async () => {
+  it("doc: a table of 300 rows stays whole, and a larger one names what is cut", async () => {
     const doc = (n: number) => ({
       title: "D",
       blocks: [{ kind: "table", caption: "Orders", columns: ["n"], rows: rows(n) }],
     });
+    expect((await make("doc", doc(300))).spec.leftOut).toBeUndefined();
     expect((await make("doc", doc(600))).spec.leftOut).toEqual([
-      '560 of 600 rows of the table "Orders" (the limit is 40)',
+      '100 of 600 rows of the table "Orders" (the limit is 500)',
     ]);
   });
 
@@ -393,7 +394,7 @@ describe("a limit that cuts something says so", () => {
           charts: [{ type: "line", title: "Days", series: [{ name: "s", points }] }],
         })
       ).spec.leftOut,
-    ).toEqual(['460 of 520 points of "Days" (the limit is 60)']);
+    ).toEqual(['20 of 520 points of "Days" (the limit is 500)']);
     expect(
       (
         await make("viz", {

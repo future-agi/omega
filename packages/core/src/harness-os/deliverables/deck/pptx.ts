@@ -177,7 +177,7 @@ function metricsRow(ids: Counter, slide: DeckSlide, t: ResolvedPptxTheme): strin
 }
 
 function roadmapRow(ids: Counter, slide: DeckSlide, t: ResolvedPptxTheme): string {
-  const phases = (slide.roadmap ?? []).slice(0, 5);
+  const phases = (slide.roadmap ?? []).slice(0, 6);
   if (phases.length === 0) return bulletsBody(ids, slide, t);
   const gap = 360000;
   const colW = Math.floor((CW - gap * (phases.length - 1)) / phases.length);
