@@ -642,3 +642,13 @@ function shortFile(file: string): string {
   const info = lstatSync(file);
   return info.isFile() && info.size <= 64 * 1024 ? readFileSync(file, "utf8") : "";
 }
+
+/** The one line of an erase about a memory it was not given and that a link leads out of a project nobody has trusted: it stays. Undefined for any other. */
+export function memoryLeftNotice(filePath: string, env: NodeJS.ProcessEnv): string | undefined {
+  const file = path.resolve(filePath);
+  if (!waitsForTrust(file, env)) return undefined;
+  const link = linksOfMemory(file).find((one) => liesOutside(one, env));
+  if (link === undefined) return undefined;
+  const place = printableLine(memoryPlace(link, env) ?? "a place that cannot be read");
+  return `The memory in ${shownPath(file)} is left as it is: ${link === file ? "it" : shownPath(link)} is a link to ${place}, outside this project. To include it, name it with \`${withPath("--store", nearPath(file))}\`.`;
+}
