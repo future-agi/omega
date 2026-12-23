@@ -25,6 +25,7 @@ vi.mock("node:fs/promises", async (load) => {
 
 import { withFileStoreLock } from "./file-store-lock.js";
 import { FileTraceSink } from "./file-trace-sink.js";
+import { onceFileIsFree } from "./windows-open-file.js";
 
 const platform = Object.getOwnPropertyDescriptor(process, "platform")!;
 
@@ -85,5 +86,23 @@ describe("a store that another process looks at on Windows", () => {
       data: {},
     } as never);
     expect(await new FileTraceSink(file).list("t")).toHaveLength(1);
+  });
+
+  it("reads the clock only once an operation is refused", async () => {
+    Object.defineProperty(process, "platform", { ...platform, value: "win32" });
+    const now = vi.spyOn(Date, "now");
+    try {
+      await onceFileIsFree(async () => undefined);
+      expect(now).not.toHaveBeenCalled();
+      let held = true;
+      await onceFileIsFree(async () => {
+        if (!held) return;
+        held = false;
+        throw Object.assign(new Error("EPERM"), { code: "EPERM" });
+      });
+      expect(now).toHaveBeenCalled();
+    } finally {
+      now.mockRestore();
+    }
   });
 });

@@ -31,6 +31,7 @@ vi.mock("node:fs/promises", async (load) => {
 });
 
 import { writeFileAtomically, writeFileExclusively } from "./memory-file-lock.js";
+import { onceFileIsFree } from "./windows-open-file.js";
 
 const platform = Object.getOwnPropertyDescriptor(process, "platform")!;
 const on = (value: NodeJS.Platform) =>
@@ -100,5 +101,23 @@ describe("a memory file that another program has open on Windows", () => {
     setTimeout(() => closeSync(reader), 150);
     await writeFileExclusively(file, async () => "new");
     expect(await readFile(file, "utf8")).toBe("new");
+  });
+
+  it("reads the clock only once an operation is refused", async () => {
+    Object.defineProperty(process, "platform", { ...platform, value: "win32" });
+    const now = vi.spyOn(Date, "now");
+    try {
+      await onceFileIsFree(async () => undefined);
+      expect(now).not.toHaveBeenCalled();
+      let held = true;
+      await onceFileIsFree(async () => {
+        if (!held) return;
+        held = false;
+        throw Object.assign(new Error("EPERM"), { code: "EPERM" });
+      });
+      expect(now).toHaveBeenCalled();
+    } finally {
+      now.mockRestore();
+    }
   });
 });

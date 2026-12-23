@@ -14,7 +14,7 @@ export async function onceFileIsFree(
   operation: () => Promise<void>,
   still?: () => Promise<boolean>,
 ): Promise<void> {
-  const deadline = Date.now() + PATIENCE_MS;
+  let deadline: number | undefined; // Set at the first refusal, so an operation that is not refused never reads the clock.
   for (;;) {
     try {
       return await operation();
@@ -22,7 +22,7 @@ export async function onceFileIsFree(
       if (
         process.platform !== "win32" ||
         !HELD_OPEN.has((error as NodeJS.ErrnoException).code) ||
-        Date.now() >= deadline
+        Date.now() >= (deadline ??= Date.now() + PATIENCE_MS)
       )
         throw error;
       await sleep(PAUSE_MS);
