@@ -170,6 +170,8 @@ export class BedrockConverseProvider implements ModelProvider {
   // ES private fields: unlike TypeScript `private`, they are invisible to JSON.stringify and util.inspect,
   // so the resolved key or credentials cannot leak from a provider that has made a call.
   #resolvedAuth: Promise<BedrockAuth> | undefined;
+  /** Leaves out the thinking blocks Bedrock refused (`anthropic-thinking-binding.ts`); the setting is never sent here. */
+  readonly #thinkingBinding = new ThinkingBinding(false);
   #resolvedRegion: Promise<string> | undefined;
 
   constructor(options: BedrockProviderOptions) {
@@ -290,7 +292,7 @@ export class BedrockConverseProvider implements ModelProvider {
   }
 
   private body(request: ModelRequest, stream: boolean, names?: ReturnType<typeof bedrockToolNameMaps>): JsonObject {
-    return bedrockConverseBody(request, {
+    const body = bedrockConverseBody(request, {
       providerId: this.id,
       traits: this.traits,
       promptCacheSupport: this.promptCacheSupport,
@@ -302,6 +304,7 @@ export class BedrockConverseProvider implements ModelProvider {
         : {}),
       ...(this.guardrail !== undefined ? { guardrailConfig: bedrockGuardrailConfig(this.guardrail, stream) } : {})
     }, names);
+    return { ...body, messages: this.#thinkingBinding.withoutRefused(body.messages as JsonValue[]) };
   }
 
   private async send(operation: "converse" | "converse-stream", body: JsonObject, call: ModelCall): Promise<Response> {
@@ -329,7 +332,11 @@ export class BedrockConverseProvider implements ModelProvider {
     if (!response.ok) {
       if (response.status === 401 || response.status === 403) this.#resolvedAuth = undefined;
       const type = (response.headers.get("x-amzn-errortype") ?? "").split(":")[0];
-      throw await modelProviderHttpError(this.id, response, type ? `${type} ` : "");
+      const failure = await modelProviderHttpError(this.id, response, type ? `${type} ` : "");
+      if (response.status === 400 && this.#thinkingBinding.learn(failure.message, body) && takeModelResend()) {
+        return this.send(operation, { ...body, messages: this.#thinkingBinding.withoutRefused(body.messages as JsonValue[]) }, call);
+      }
+      throw failure;
     }
     return response;
   }
@@ -521,6 +528,8 @@ function withPromptCacheNotes(
 
 // Imported last as well, for the same reason.
 import { promptCacheBreakpoints, requestPromptCache } from "./prompt-cache.js";
+import { ThinkingBinding } from "./anthropic-thinking-binding.js";
+import { takeModelResend } from "./model-resend-allowance.js";
 import { ownField } from "./own-fields.js";
 import { pathSegment } from "./path-segment.js";
 
