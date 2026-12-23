@@ -473,8 +473,12 @@ export function parseAdversarialVerifyResult(text: string): AdversarialVerifyRes
   }
   const upper = text.toUpperCase();
   // A word boundary: `CORRECTION NEEDED` and `CORRECTNESS NOT SHOWN` are not a CORRECT verdict.
-  // Markdown or quote marks around the words (`**Verdict:** correct`, `{"verdict":"CORRECT"}`) are still that verdict.
-  const correct = /VERDICT["'*_`\s]*:["'*_`\s]*CORRECT(?![A-Z])/.test(upper);
+  // Markdown or quote marks around the words (`**Verdict:** correct`, `{"verdict":"CORRECT"}`) are still that verdict,
+  // but only when it stands alone (not the start of a sentence, or one of the choices) and no flaw or other verdict is named.
+  const rejects = /VERDICT["'*_`\s:#–—-]+(?:WRONG|INCORRECT|NOT CORRECT|UNCERTAIN|FAIL)/.test(upper);
+  const namesFlaw = !/^(?:(?:NONE|NO FLAWS?)(?: FOUND)?|NO|NULL|N\/A|NOTHING|-)?[\s"'*_`.,[\]{}]*$/.test(/\bFLAWS?["'*_`]*\s*:["'*_`\s]*(.*)/.exec(upper)?.[1] ?? "");
+  const correct = /VERDICT:\s*CORRECT(?![A-Z])/.test(upper) ||
+    (!rejects && !namesFlaw && /VERDICT["'*_`\s]*:["'*_`\s]*CORRECT(?:["'*_`.!]*[^\S\n]*(?:\n|$)|"\s*[,}])/.test(upper));
   const wrong = /VERDICT["'*_`\s]*:["'*_`\s]*WRONG/.test(upper);
   const flawMatch = /FLAW:\s*(.+)/i.exec(text);
   const refutation = flawMatch?.[1]?.trim();
@@ -484,7 +488,7 @@ export function parseAdversarialVerifyResult(text: string): AdversarialVerifyRes
   const verdict: AdversarialVerdict = wrong ? "likely_wrong" : "uncertain";
   // No verdict of the legend and no flaw (prose, a reply cut short): nothing was judged. It still does not accept here,
   // so a `fail_closed` run refuses it as before; a run that delivers records it as abstained, never as refuted.
-  const unreadable = !(refutation !== undefined && refutation.length > 0) && !/VERDICT["'*_`\s]*:["'*_`\s]*(?:WRONG|INCORRECT|UNCERTAIN)/.test(upper);
+  const unreadable = !namesFlaw && !rejects;
   return {
     protocol: OMEGA_ADVERSARIAL_VERIFY_PROTOCOL,
     verdict,

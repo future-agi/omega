@@ -120,11 +120,27 @@ describe("createModelAdversarialVerifier", () => {
       expect(await read(reply), reply).toMatchObject({ accept: false, verdict: "likely_wrong" });
       expect((await read(reply)).verificationUnavailable, reply).toBeUndefined();
     }
-    expect(await read("VERDICT: INCORRECT")).toMatchObject({ accept: false });
-    expect((await read("VERDICT: INCORRECT")).verificationUnavailable).toBeUndefined();
+    // A rejection in other words is still one, so the agent gets its repair round.
+    for (const reply of ["VERDICT: INCORRECT", "VERDICT: FAILED", "Verdict - wrong", "### Verdict\n\n**Not correct**"]) {
+      expect(await read(reply), reply).toMatchObject({ accept: false });
+      expect((await read(reply)).verificationUnavailable, reply).toBeUndefined();
+    }
     for (const reply of ["VERDICT", "VERDICT: CORRECTNESS is hard to judge", "My verdict: the answer looks fine."]) {
       expect(await read(reply), reply).toMatchObject({ accept: false, verificationUnavailable: "verifier_judgement" });
     }
+    // Marks around the words never make a pass of a sentence, a choice of verdicts, or a reply that names a flaw.
+    for (const reply of [
+      "**Verdict:** Correct rounding was not applied.",
+      "**Verdict:** correct\nFLAW: the second file is empty",
+      '{"verdict":"CORRECT","flaw":"the second file is empty"}',
+      "I will reply VERDICT: `CORRECT` or `WRONG` after the check.",
+      "**Verdict:** correct\n**Verdict:** uncertain"
+    ]) {
+      expect(await read(reply), reply).toMatchObject({ accept: false });
+    }
+    expect(await read("**Verdict:** correct\n**Flaw:** none found")).toMatchObject({ accept: true });
+    // The plain form is read as it always was.
+    expect(await read("VERDICT: CORRECT, as far as the output shows\nFLAW: none")).toMatchObject({ accept: true });
     const flaw = await read("FLAW: the file was never written");
     expect(flaw).toMatchObject({ accept: false, refutation: "the file was never written" });
     expect(flaw.verificationUnavailable).toBeUndefined();
