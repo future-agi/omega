@@ -100,13 +100,13 @@ async function remember(ownerId: string, orgId?: string): Promise<void> {
   } as Parameters<FileMemoryStore["put"]>[0]);
 }
 
-async function session(sessionId: string, userId?: string): Promise<void> {
+async function session(sessionId: string, userId?: string, project = "shop"): Promise<void> {
   const store = new ChatSessionStoreV2(path.join(omega, "chat-sessions.json"), {
     notify: () => undefined,
   });
-  const record = await resolveSessionRecord(store, AGENT, sessionId, "shop", userId);
+  const record = await resolveSessionRecord(store, AGENT, sessionId, project, userId);
   await persistTranscript(store, record.id, [
-    { role: "user", content: `SYNTH ${sessionId}` },
+    { role: "user", content: `SYNTH ${project} ${sessionId} ${userId}` },
     { role: "assistant", content: "Noted." },
   ]);
 }
@@ -389,6 +389,26 @@ describe("omega memory erase and the records of past turns", () => {
     expect([result.code, JSON.parse(result.stdout)]).toEqual([3, expect.objectContaining(failed)]);
   });
 
+  it("keeps the turns when another project of the folder has a session with the same id and user", async () => {
+    for (const user of [undefined, "dana"]) {
+      await session("s1", user, "a");
+      await session("s1", user, "b");
+      await session("s2", user, "a");
+      await turn(`of a or b, ${user}`, "s1", user);
+      await turn(`of a, ${user}`, "s2", user);
+    }
+    const result = await erase("--workspace-id", "a", "--blocks", "--transcripts");
+    expect([result.code, await left()]).toEqual([0, ["of a or b, dana", "of a or b, undefined"]]);
+    expect(result.last).toContain(
+      "2 trajectories (records of past turns) of the erased chat sessions",
+    );
+    // The other project's session goes too: now nobody else can have them.
+    expect((await erase("--workspace-id", "b", "--blocks", "--transcripts")).last).toBe(
+      "not erased here: nothing",
+    );
+    expect(await left()).toEqual([]);
+  });
+
   it("--org-id with no matching record says that the past turns stay", async () => {
     await remember("lee");
     await turn("dana one", "s1", "dana");
@@ -479,7 +499,10 @@ describe("omega memory erase without --store and the records of past turns", () 
     for (const file of beside) await writeFile(file, rows.join(""));
 
     const none = await plain("--user", "dana");
-    expect([none.code, none.stderr]).toEqual([1, expect.stringContaining("0 records erased")]);
+    expect([none.code, none.stderr]).toEqual([
+      1,
+      expect.stringContaining("Not erased: 3 trajectories (records of past turns) of this user."),
+    ]);
     expect(await left()).toEqual(["dana at home", "lee at home"]);
 
     await put(path.join(omega, "memory.json"), "dana");
