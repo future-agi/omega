@@ -1,9 +1,10 @@
 /** Shared call pairing for the idle-flush guard and the GenAI span mapping. Pure: no I/O. */
 import { callIdOf, isSameToolCall } from "./tool-call-pairing.js";
-import type { JsonObject, TraceEvent } from "./types.js";
+import type { JsonObject, JsonValue, TraceEvent } from "./types.js";
 
 export function isRunTerminalEvent(event: TraceEvent): boolean {
-  return event.kind === "run.finished" || event.kind === "run.failed" || event.kind === "run.cancelled";
+  return event.kind === "run.finished" || event.kind === "run.failed" || event.kind === "run.cancelled" ||
+    event.kind === "workflow.finished" || event.kind === "workflow.failed";
 }
 
 export function closesModelCall(started: TraceEvent, event: TraceEvent): boolean {
@@ -158,4 +159,54 @@ export function updateOpenCalls(openCalls: TraceEvent[], event: TraceEvent, even
       : closesToolCall(started, event));
     if (index >= 0) openCalls.splice(index, 1);
   }
+}
+
+/**
+ * The runs that have no `run.started`: what the top span of each is called, by the event that starts it. An eval suite
+ * is not among them: the span mapping gives it its own root.
+ */
+export function otherRunOperation(event: TraceEvent): string | undefined {
+  switch (event.kind) {
+    case "workflow.started": return "invoke_workflow";
+    default: return undefined;
+  }
+}
+
+/** How `event` leaves its run: ended with a span status, `paused`, or `undefined` while the run goes on. */
+function otherRunEnd(event: TraceEvent): "OK" | "ERROR" | "UNSET" | "paused" | undefined {
+  switch (event.kind) {
+    case "workflow.finished": return "OK";
+    case "workflow.failed": return own(event, "stopReason") === "cancelled" ? "UNSET" : "ERROR";
+    case "workflow.waiting": return "paused";
+    default: return undefined;
+  }
+}
+
+/** Where a run with no `run.started` stands after some of its events. */
+export interface OtherRunState {
+  readonly start: TraceEvent;
+  readonly operation: string;
+  /** Absent while the run goes on. */
+  readonly end?: { readonly event: TraceEvent; readonly status: "OK" | "ERROR" | "UNSET" } | { readonly event: TraceEvent; readonly status: "paused" };
+}
+
+/** Reads one run's events, in time order. `undefined` for an agent run and an eval suite. */
+export function otherRunState(runEvents: readonly TraceEvent[]): OtherRunState | undefined {
+  let start: TraceEvent | undefined;
+  let end: OtherRunState["end"];
+  for (const event of runEvents) {
+    if (event.kind === "run.started") return undefined;
+    if (otherRunOperation(event) !== undefined) {
+      start ??= event;
+      end = undefined;
+    }
+    const status = otherRunEnd(event);
+    if (status !== undefined) end = { event, status };
+  }
+  if (start === undefined) return undefined;
+  return { start, operation: otherRunOperation(start)!, ...(end === undefined ? {} : { end }) };
+}
+
+function own(event: TraceEvent, key: string): JsonValue | undefined {
+  return Object.hasOwn(event.data, key) ? event.data[key] : undefined;
 }

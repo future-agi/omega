@@ -158,6 +158,7 @@ The spans use the attribute names of Future AGI's traceAI SDKs:
 | Span | `fi.span.kind` | Attributes |
 | --- | --- | --- |
 | The run (`invoke_agent <agent id>`) | `AGENT` | `gen_ai.agent.id`, `gen_ai.agent.name`, `session.id`, `user.id` (with content on), `input.value` (the user turn), `output.value` (the answer) |
+| A workflow run (`invoke_workflow <workflow id>`) | `CHAIN` | `omega.run.id`; no cost or tokens, which are on the agent runs inside |
 | A model call (`chat <model>`) | `LLM` | `llm.model_name` and `llm.provider` of the provider that answered, the route a model router took or else the provider the run called (from `openai:gpt-4o-mini`: `gpt-4o-mini` and `openai`; an id with no `vendor:` prefix gives the model name only), `llm.token_count.prompt`, `.completion` and `.total`, `llm.invocation_parameters`, `llm.input_messages.N.message.role` / `.content` / `.tool_calls.M.tool_call.*` (the system messages and the newest messages, [up to a limit](#content-and-redaction)), `llm.output_messages.0.message.*`, `input.value` (the same messages as JSON), `output.value` |
 | A tool call (`execute_tool <name>`) | `TOOL` | `tool.name`, `tool.description` (with content on), `input.value` (the arguments), `output.value` (the result, or the error) |
 | A memory recall | `RETRIEVER` | `output.value` (the event's data) |

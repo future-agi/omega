@@ -27,7 +27,7 @@ import {
 } from "./otel-egress.js";
 import { OTLP_SPAN_KIND, OTLP_STATUS_CODE, type OtlpAnyValue, type OtlpKeyValue, type OtlpSpan } from "./otel-export.js"; import { omegaVersion } from "./omega-version.js";
 import { GEN_AI_DOUBLE_ATTRIBUTES, genAiToken } from "./runtime-model-response-telemetry.js";
-import { genAiTextAttr } from "./otel-genai-spans.js";
+import { genAiTextAttr, traceRunSpanId } from "./otel-genai-spans.js";
 import { runCostAttributes } from "./otel-genai-cost.js";
 import { genAiEvaluationEventsBySpan } from "./otel-genai-content.js";
 import { JSON_TEXT_REDACTION_MAX_CHARS } from "./json-text-redaction.js";
@@ -227,6 +227,7 @@ function encodeSpan(
 ): OtlpSpan {
   const operation = stringOf(ownField(span.attributes, "gen_ai.operation.name"));
   const own = operation === "evaluate" ? { ...baseAttributes(span), "fi.span.kind": "EVALUATOR" } :
+    isOtherRunRoot(span) ? { ...baseAttributes(span), "fi.span.kind": "CHAIN" } :
     operation === "retrieval"
       // Measured recalls carry only sanitized attributes, never raw event data even with content capture.
       ? { ...baseAttributes(span), "fi.span.kind": "RETRIEVER" }
@@ -452,4 +453,10 @@ function numberOf(value: JsonValue | undefined): number | undefined {
 
 function objectOf(value: JsonValue | undefined): JsonObject | undefined {
   return value !== null && typeof value === "object" && !Array.isArray(value) ? value : undefined;
+}
+
+/** The root of a workflow, or of another run with no `run.started`: a CHAIN, as an agent run's root is the AGENT. */
+function isOtherRunRoot(span: OTelGenAISpan): boolean {
+  const operation = ownField(span.attributes, "gen_ai.operation.name");
+  return operation !== "invoke_agent" && operation !== "eval" && span.spanId === traceRunSpanId(stringOf(ownField(span.attributes, "omega.run.id")) ?? "");
 }

@@ -63,7 +63,7 @@ describe("inbound W3C trace parenting", () => {
     expect(encoded.find((span) => span.name === "invoke_agent fixture")?.parentSpanId).toBe(PARENT);
   });
 
-  it("parents tool-only workflow top spans to the caller instead of a missing local root", () => {
+  it("parents a tool-only workflow's top span to the caller and its other spans to that top span", () => {
     const events = [
       event("start", "workflow.started", { workflowId: "fixture", traceParent: remote }),
       event("tool", "tool.started", { name: "fixture", callId: "c" }),
@@ -71,8 +71,8 @@ describe("inbound W3C trace parenting", () => {
       event("checkpoint", "workflow.checkpointed"), event("end", "workflow.finished")
     ];
     const spans: Span[] = toOtelSpans(events);
-    expect(spans.map((span) => span.name)).toEqual(["execute_tool fixture", "workflow.checkpointed"]);
-    for (const span of spans) expect(span).toMatchObject({ traceId: TRACE, parentSpanId: PARENT, traceState: STATE });
+    expect(spans.map((span) => span.name)).toEqual(["invoke_workflow fixture", "execute_tool fixture", "workflow.checkpointed"]);
+    for (const span of spans) expect(span).toMatchObject({ traceId: TRACE, parentSpanId: span === spans[0] ? PARENT : spans[0]!.spanId, traceState: STATE });
   });
 
   it("CONTROL: pins the parentless agent mapping when no remote context exists", () => {
@@ -238,8 +238,10 @@ describe("inbound W3C trace parenting", () => {
       sink.record(event("finished", "workflow.finished", {}, "w"));
       await sink.flush();
       const spans = bodies.flatMap(spansOf);
+      const top = spans.find((span) => span.name === "invoke_workflow fixture");
+      expect(top).toMatchObject({ traceId: TRACE, parentSpanId: PARENT, traceState: STATE });
       expect(spans.find((span) => span.name === "workflow.checkpointed"))
-        .toMatchObject({ traceId: TRACE, parentSpanId: PARENT, traceState: STATE });
+        .toMatchObject({ traceId: TRACE, parentSpanId: top!.spanId, traceState: STATE });
       expect(spans.find((span) => span.name === "invoke_agent fixture")?.parentSpanId).toBe(PARENT);
     } finally { sink.close(); }
   });

@@ -2035,7 +2035,7 @@ export class AgentWorkflowRunner {
         traceEvent(traceId, id, "workflow.failed", {
           workflowId: workflow.id,
           error: errorText, ...(deliberationRecordError !== undefined ? { deliberationRecordError } : {}),
-          ...(gatewayMetadata !== undefined ? { metadata: gatewayMetadata } : {}), ...(terminal.refusal !== undefined ? { outcome: terminal.status, refusal: { ...terminal.refusal } } : {})
+          ...(gatewayMetadata !== undefined ? { metadata: gatewayMetadata } : {}), ...(terminal.refusal !== undefined ? { outcome: terminal.status, refusal: { ...terminal.refusal } } : {}), ...(input.signal?.aborted === true ? { stopReason: "cancelled" } : {})
         })
       );
       await this.emit({
