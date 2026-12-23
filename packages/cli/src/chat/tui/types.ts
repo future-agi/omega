@@ -490,7 +490,7 @@ export interface TuiSessionDeletionResult {
   readonly sessionId: string;
   readonly reason?: "not_found" | "current_session" | "open_elsewhere" | "unsupported";
   /** The session is deleted, but the prompt-history file could not be changed and still holds its prompts. */
-  readonly promptsKept?: boolean; /** Prompts that name no session and may be from the deleted one. */ readonly promptsUnattributed?: number;
+  readonly promptsKept?: boolean; /** Prompts that name no session, or another one, and may be from the deleted one. */ readonly promptsUnattributed?: number;
   /** What the delete does not remove and is on disk, in words. */
   readonly stillThere?: readonly string[];
 }
@@ -832,7 +832,7 @@ export interface TuiEventHandlers {
     readonly operator?: boolean;
   }): void;
   /** The controller has finished binding the durable session identity. */
-  onSessionId?(sessionId: string): void;
+  onSessionId?(sessionId: string, recordId: string): void;
   onExit(): void;
 }
 

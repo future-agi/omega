@@ -207,15 +207,18 @@ describe("fileTuiInputHistoryStore", () => {
     expect(fileTuiInputHistoryStore(file()).load()).toEqual(["keep", "keep too"]);
   });
 
-  it("removes what was typed in a session, and an entry of two sessions with either of them", () => {
+  it("removes what was typed in a session, and leaves an entry of two sessions to the other one", () => {
     const store = fileTuiInputHistoryStore(file());
     store.append("first", "chat-a");
     store.append("again", "chat-a");
     store.append("again", "chat-b");
     store.append("other", "chat-b");
     expect(fileTuiInputHistoryStore(file()).load()).toEqual(["first", "again", "other"]);
-    expect(store.remove([], ["chat-a"])).toBe(2);
-    expect(fileTuiInputHistoryStore(file()).load()).toEqual(["other"]);
+    expect(store.remove(["first", "again", "other"], ["chat-a"])).toBe(1);
+    expect(fileTuiInputHistoryStore(file()).load()).toEqual(["again", "other"]);
+    expect(readFileSync(file(), "utf8")).not.toContain("chat-a");
+    expect(store.remove([], ["chat-b"])).toBe(2);
+    expect(fileTuiInputHistoryStore(file()).load()).toEqual([]);
   });
 
   it("names the session of a line typed again after a later entry was removed", () => {
@@ -224,6 +227,8 @@ describe("fileTuiInputHistoryStore", () => {
     store.append("latest", "chat-b");
     expect(store.removeAt(1)).toBe(true);
     store.append("repeat", "chat-b");
+    expect(store.remove([], ["chat-a"])).toBe(0);
+    expect(fileTuiInputHistoryStore(file()).load()).toEqual(["repeat"]);
     expect(store.remove([], ["chat-b"])).toBe(1);
     expect(fileTuiInputHistoryStore(file()).load()).toEqual([]);
   });

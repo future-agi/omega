@@ -7932,7 +7932,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         instructionFileEvents.restore(session.sessionId, session.sessionRecord, session.sessionStore, options.workspaceRoot);
         sessionRecordId = session.sessionRecord.id; summaryModelNote.restore(session.sessionStore, session.sessionRecord);
         activeSessionId = session.sessionId;
-        h.onSessionId?.(session.sessionId);
+        h.onSessionId?.(session.sessionId, session.sessionRecord.id);
         activeProjectId = session.projectId;
         lastAssistantMessage = session.lastAssistantMessage;
         realtimeAttachment = restoreRealtimeAttachment(session.sessionRecord);
@@ -8014,7 +8014,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           const { promptsKept, promptsUnattributed, removed } = removeSessionPrompts([doomed], options.io.env ?? process.env);
           notifySessionDeleted({ sessionId: id, prompts: [...doomed.prompts, ...removed] });
           const env = options.io.env ?? process.env, memoryFile = resolveMemoryStorePath(options.args, options.workspaceRoot, env);
-          const stillThere = deletionLeftovers({ workspaceRoot: options.workspaceRoot, env, memoryFile, ...(userId !== undefined ? { userId } : {}) });
+          const stillThere = deletionLeftovers({ sessionNames: [id], workspaceRoot: options.workspaceRoot, env, memoryFile, ...(userId !== undefined ? { userId } : {}) });
           return { ok: true, sessionId: id, ...(promptsKept ? { promptsKept } : {}), ...(promptsUnattributed > 0 ? { promptsUnattributed } : {}), ...(stillThere.length > 0 ? { stillThere } : {}) };
         };
         // GATE-CMP-008 — the launch spend caps. `chatCommand` routes an interactive launch here and

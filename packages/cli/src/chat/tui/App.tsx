@@ -795,9 +795,20 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     ...(persistedDraftRef.current !== undefined
       ? { initialDraft: persistedDraftRef.current }
       : initialDraft !== undefined ? { initialText: initialDraft } : {}),
-    onDraftChange: (draft) => saveDraft(draftSessionIdRef.current, draft),
+    onDraftChange: (draft) => {
+      // After /new, /resume or /fork the text on the screen is of the session that is open now.
+      const open = currentLiveChatSessionRef()?.recordId;
+      if (open !== undefined && open !== draftSessionIdRef.current) {
+        draftStore.clear(draftSessionIdRef.current);
+        const waiting = draftStore.load(open)?.text ?? "";
+        if (waiting.trim().length > 0) rememberInputLine(waiting);
+        draftSessionIdRef.current = open;
+      }
+      saveDraft(draftSessionIdRef.current, draft);
+    },
   });
-  const syncDraftSession = (sessionId: string): void => {
+  // From here on the draft is kept under the saved record: another user or folder can have a session of the same name.
+  const syncDraftSession = (_sessionName: string, sessionId: string): void => {
     const previous = draftSessionIdRef.current;
     if (sessionId === previous) return;
     const current = composerDraft.snapshot();
@@ -871,7 +882,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   // An incognito chat keeps its prompts for ↑ and ⌃R in this session only, never in the durable file.
   const saveInputHistory = (line: string): void => {
     if (controller.isIncognito?.() === true) return;
-    inputHistoryStoreRef.current?.append(line, currentLiveChatSessionRef()?.sessionId);
+    inputHistoryStoreRef.current?.append(line, currentLiveChatSessionRef()?.recordId);
   };
   const recordInputHistory = (entry: string): void => {
     const current = historyRef.current;
@@ -5816,7 +5827,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
                   dispatch({ type: "system", text: note });
                   return;
                 }
-                if (result.promptsKept === true) dispatch({ type: "system", text: "session deleted, but its prompts are still in the prompt history: the file could not be changed" }); if ((result.promptsUnattributed ?? 0) > 0) dispatch({ type: "system", text: unattributedPromptsLine(result.promptsUnattributed!) });
+                if (result.promptsKept === true) dispatch({ type: "system", text: "session deleted, but its prompts are still in the prompt history: the file could not be changed. /history prompts --clear empties it." }); if ((result.promptsUnattributed ?? 0) > 0) dispatch({ type: "system", text: unattributedPromptsLine(result.promptsUnattributed!) });
                 for (const line of stillThereLines(result.stillThere ?? [])) dispatch({ type: "system", text: `session deleted. ${line.trim()}` });
                 return controller.listSessions?.().then((next) => setSessions(next ?? []));
               }).catch(() => dispatch({ type: "system", text: safeTuiError("TUI-SESSION-001", "Delete session") }));

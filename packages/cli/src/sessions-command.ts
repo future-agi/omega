@@ -231,7 +231,7 @@ async function runRemove(
   const receipts = await eraseChatSessions(storePath, records, receiptDir, { reason: "session deletion", requestedBy: "omega sessions rm", env: ctx.env });
   const memoryFile = resolveMemoryStorePath([], workspaceRoot, chatStateEnv(workspaceRoot, ctx.env));
   // Of the person whose session it was, also when no `--user` named one.
-  const leftovers = [...new Set([...new Set(records.map(userOf))].flatMap((user) => deletionLeftovers({ workspaceRoot, env: ctx.env, memoryFile, ...(typeof user === "string" ? { userId: user } : {}) })))];
+  const leftovers = [...new Set([...new Set(records.map(userOf))].flatMap((user) => deletionLeftovers({ sessionNames: [sessionId], workspaceRoot, env: ctx.env, memoryFile, ...(typeof user === "string" ? { userId: user } : {}) })))];
   const keptForUsers = nameless.length === 0 ? [] : [...new Set(inProject.map(userOf).filter((user) => typeof user === "string"))].sort();
   const { promptsKept, promptsUnattributed } = receipts[0]!;
   const receipt = {

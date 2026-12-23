@@ -16,6 +16,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { sessionsCommand } from "../sessions-command.js";
+import { deletionLeftovers } from "./deletion-leftovers.js";
 import { currentLiveChatSessionRef } from "./session-switch.js";
 import { fileComposerDraftStore, tuiComposerDraftFilePath } from "./tui/composer-draft-store.js";
 import { fileTuiInputHistoryStore, tuiInputHistoryFilePath } from "./tui/input-history-store.js";
@@ -92,9 +93,9 @@ async function foldedChat(fold: "/compact" | "the automatic fold") {
   };
   const history = fileTuiInputHistoryStore(tuiInputHistoryFilePath(env));
   history.append(OTHER, "chat-other");
-  const sessionId = currentLiveChatSessionRef()!.sessionId;
+  const { sessionId, recordId } = currentLiveChatSessionRef()!;
   for (const [index, line] of TYPED.entries()) {
-    history.append(line, currentLiveChatSessionRef()?.sessionId); // as the composer does on Enter (App.composer-flows.test.tsx)
+    history.append(line, recordId); // as the composer does on Enter (App.composer-flows.test.tsx)
     if (fold !== "/compact" && index === TYPED.length - 1)
       provider.promptTokens = HIGH_PRESSURE_PROMPT_TOKENS;
     await settleTurn(controller, c, line);
@@ -121,6 +122,7 @@ async function foldedChat(fold: "/compact" | "the automatic fold") {
     stop,
     slash,
     sessionId,
+    recordId,
     records,
     historyFile,
     prompts: () => readFileSync(historyFile, "utf8"),
@@ -188,22 +190,54 @@ describe.each(["/compact", "the automatic fold"] as const)(
         const chat = await foldedChat(fold);
         expect(chat.prompts()).toContain("ONEMARK amber");
         const drafts = fileComposerDraftStore(chat.env);
-        drafts.save(chat.sessionId, { text: "UNSENTMARK a draft", pastes: [] });
+        drafts.save(chat.recordId, { text: "UNSENTMARK a draft", pastes: [] });
         drafts.save("chat-other", { text: "a draft of another session", pastes: [] });
         await remove(chat);
         expect(
-          existsSync(tuiComposerDraftFilePath(chat.sessionId, chat.env)),
+          existsSync(tuiComposerDraftFilePath(chat.recordId, chat.env)),
           "the unsent draft goes with the session",
         ).toBe(false);
         expect(drafts.load("chat-other")?.text).toBe("a draft of another session");
         expect(chat.prompts()).not.toMatch(/(?:ONE|TWO|THREE|FOUR|FIVE)MARK/u);
         expect(chat.prompts()).toContain(OTHER);
-        expect(chat.said()).not.toContain("name no session");
+        expect(chat.said()).not.toMatch(/names? no session/u);
       },
       120_000,
     );
   },
 );
+
+it.each(WAYS)(
+  "%s keeps the prompts and the draft of a session of the same name that another person or folder has",
+  async (_name, remove) => {
+    const chat = await foldedChat("/compact");
+    const history = fileTuiInputHistoryStore(chat.historyFile);
+    history.append("a plan of the other session", "record-other");
+    history.append(TYPED[0]!, "record-other");
+    const drafts = fileComposerDraftStore(chat.env);
+    drafts.save("record-other", { text: "the draft of the other session", pastes: [] });
+    drafts.save(chat.recordId, { text: "UNSENTMARK a draft", pastes: [] });
+    await remove(chat);
+    expect(chat.prompts()).toContain("a plan of the other session");
+    expect(chat.prompts().split(JSON.stringify(TYPED[0]!))).toHaveLength(2);
+    expect(drafts.load("record-other")?.text).toBe("the draft of the other session");
+    expect(existsSync(tuiComposerDraftFilePath(chat.recordId, chat.env))).toBe(false);
+  },
+  120_000,
+);
+
+it("an unsent message kept under the name of a session alone is named, not deleted", async () => {
+  const home = await mkdtemp(path.join(tmpdir(), "omega-early-draft-"));
+  registerSettleCleanup(async () => rm(home, { recursive: true, force: true }));
+  const env = { OMEGA_HOME: home } as NodeJS.ProcessEnv;
+  fileComposerDraftStore(env).save("work", {
+    text: "typed before the session was open",
+    pastes: [],
+  });
+  expect(deletionLeftovers({ workspaceRoot: home, env, sessionNames: ["work", "other"] })).toEqual([
+    expect.stringContaining(tuiComposerDraftFilePath("work", env)),
+  ]);
+});
 
 describe("prompts that name no session, saved by an earlier version, are counted and not passed over", () => {
   const forgetSessions = (chat: Chat) =>
@@ -222,7 +256,7 @@ describe("prompts that name no session, saved by an earlier version, are counted
     forgetSessions(chat);
     const { code, out } = await sessionsRm(chat);
     expect(out).toMatch(
-      /\d prompts in the prompt history name no session and may be from what was deleted/u,
+      /\d prompts in the prompt history name no session, or another one, and may be from what was deleted/u,
     );
     expect(code).toBe(1);
   }, 120_000);

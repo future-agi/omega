@@ -365,7 +365,7 @@ describe("after /delete --all confirm no file holds a remembered fact", () => {
     ]);
     expect(brainEntries().map(({ record }) => record.id)).toEqual(kept);
     expect(receiptOf(text)).toContain(
-      `Still there: 1 note from these sessions in the shared brain (${path.join("~", ".omega", "brain", "insights-brain.json")}).`,
+      `Still there: 1 note from these sessions in the shared brain (${path.join("~", ".omega", "brain", "insights-brain.json")}; delete them there).`,
     );
   }, 120_000);
 

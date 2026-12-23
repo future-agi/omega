@@ -63,7 +63,7 @@ describe("omega sessions", () => {
     const io = capture();
     expect(await sessionsCommand(["rm", "rm-me", "--confirm", "--workspace", workspace, "--json"], { ...io, env, workspace })).toBe(0);
     // It leaves the project's memory, which holds chat turns, and says so.
-    expect(JSON.parse(io.out()).sessionDelete).toMatchObject({ ok: true, sessionId: "rm-me", stillThere: [`project memory, with the chat turns it keeps (${memoryFile})`] });
+    expect(JSON.parse(io.out()).sessionDelete).toMatchObject({ ok: true, sessionId: "rm-me", stillThere: [`project memory, with the chat turns it keeps (${memoryFile}; omega memory delete <id> --erase --store <that file> removes one)`] });
     expect(await store.list()).toEqual([]);
     expect(fileTuiInputHistoryStore(tuiInputHistoryFilePath(env)).load()).toEqual(["keep this"]);
   });

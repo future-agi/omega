@@ -71,7 +71,7 @@ export interface SessionDeletionOutcome {
   readonly recordDeleted: boolean;
   /** The prompt-history file could not be changed, so the prompts are still in it. */
   readonly promptsKept: boolean;
-  /** Entries of the prompt history that name no session and may be from the deleted ones; `incomplete` when some of those certainly were not looked for by text. */
+  /** Entries of the prompt history that name no session, or another one, and may be from the deleted ones; `incomplete` when some of those certainly were not looked for by text. */
   readonly promptsUnattributed?: number;
   readonly incomplete?: boolean;
   /** What happened to the records of the past turns. */
@@ -284,7 +284,7 @@ function createDeleteSlashCommand<Ctx>(input: SessionLifecycleSlashCommandInput)
         promptsKept: deleted.promptsKept,
         promptsUnattributed: deleted.promptsUnattributed ?? 0,
         promptsIncomplete: deleted.incomplete === true,
-        leftovers: leftoversOf(input, deleted.turnRecords),
+        leftovers: leftoversOf(input, deleted.turnRecords, [doomed.id]),
         ...(workflow !== undefined ? { workflow, workflowCleared: true } : {})
       }));
     }
@@ -301,7 +301,7 @@ async function sameNameLeft(input: SessionLifecycleSlashCommandInput, sessionId:
 /** The live session, for the prompt history to lose what was typed in it. */
 async function currentPromptSession(input: SessionLifecycleSlashCommandInput): Promise<DeletedPromptSession> {
   const record = await input.sessionStore.get(liveSessionRecordId(input)).catch(() => undefined);
-  return { id: liveSessionId(input), ...(record !== undefined ? { createdAt: record.createdAt } : {}), ...transcriptPrompts(input.history) };
+  return { id: liveSessionId(input), recordId: liveSessionRecordId(input), ...(record !== undefined ? { createdAt: record.createdAt } : {}), ...transcriptPrompts(input.history) };
 }
 
 function deletionOutcome(outcome: SessionDeletionOutcome | boolean | void): SessionDeletionOutcome {
@@ -309,12 +309,12 @@ function deletionOutcome(outcome: SessionDeletionOutcome | boolean | void): Sess
 }
 
 /** What no form of `/delete` removes and is there now. */
-function leftoversOf(input: SessionLifecycleSlashCommandInput, turnRecords: TurnRecordErasure | undefined): readonly string[] {
+function leftoversOf(input: SessionLifecycleSlashCommandInput, turnRecords: TurnRecordErasure | undefined, sessionNames: readonly string[]): readonly string[] {
   const userId = ownField(input, "userId"), runs = input.recordedRuns?.();
-  return deletionLeftovers({ runsErased: turnRecords !== undefined, workspaceRoot: input.workspaceRoot, env: input.io.env ?? process.env, ...(userId !== undefined ? { userId } : {}), ...(runs !== undefined ? { runs } : {}) });
+  return deletionLeftovers({ sessionNames, runsErased: turnRecords !== undefined, workspaceRoot: input.workspaceRoot, env: input.io.env ?? process.env, ...(userId !== undefined ? { userId } : {}), ...(runs !== undefined ? { runs } : {}) });
 }
 
-const PROMPTS_KEPT_LINE = "  Its prompts are still in the prompt history: the file could not be changed.";
+const PROMPTS_KEPT_LINE = "  Its prompts are still in the prompt history: the file could not be changed. /history prompts --clear empties it.";
 
 function stringOrUndefined(value: unknown): string | undefined {
   return typeof value === "string" ? value : undefined;
@@ -445,8 +445,8 @@ async function runDeleteAll(
   }
   const sessionsCleared = await countCleared(input.sessionStore, doomed);
   const memoryDeleted = memoryRecords.length - memory.left;
-  const notes = await brainNotesLeft(doomed, place), leftovers = [...leftoversOf(input, turnRecords), ...(await blocksLeft(input, memoryFile))];
-  const noteLines = notes.map(({ file, count }) => `  Still there: ${count} note${count === 1 ? "" : "s"} from these sessions in the shared brain (${file}).\n`).join("");
+  const notes = await brainNotesLeft(doomed, place), leftovers = [...leftoversOf(input, turnRecords, sessions.map(({ id }) => id)), ...(await blocksLeft(input, memoryFile))];
+  const noteLines = notes.map(({ file, count }) => `  Still there: ${count} note${count === 1 ? "" : "s"} from these sessions in the shared brain (${file}; delete them there).\n`).join("");
   const memoryLines = memory.lines.map((line) => `${line}\n`).join("");
   const ok = !promptsKept && incomplete !== true && sessionsUnclear === 0 && sessionsCleared === records.length && memory.left === 0 && memory.kept === 0 && notes.length === 0 && leftovers.length === 0 && !turnRecordsLeft(turnRecords);
   writeOut(input.io, parsed.json
@@ -2260,12 +2260,12 @@ function formatLifecycleMissingArgumentError(
 /** `whose`: "its" for one deleted session, "their" for several. */
 function turnRecordLines(records: TurnRecordErasure | undefined, whose: "its" | "their" = "its"): string[] {
   const { turnRecordsErased = 0, turnRecordsUnclear = 0, turnRecordsElsewhere = 0, turnRecordsOpen = 0, turnRecordsKept } = records ?? {};
-  if (turnRecordsKept !== undefined) return [`  The records of ${whose} past turns could not be erased (${turnRecordsKept}). They are still in trajectories.jsonl.`];
+  if (turnRecordsKept !== undefined) return [`  The records of ${whose} past turns could not be erased (${turnRecordsKept}). They are still in trajectories.jsonl (/trajectdb shows where): delete their lines there.`];
   const one = whose === "its";
   return [
     ...(turnRecordsErased > 0 ? [`  Erased ${turnRecordsErased} record${turnRecordsErased === 1 ? "" : "s"} of ${whose} past turns.`] : []),
-    ...(turnRecordsUnclear > 0 ? [`  ${turnRecordsUnclear} record${turnRecordsUnclear === 1 ? "" : "s"} of past turns may be ${one ? "this session's" : "from these sessions"}, but the folder, session or user name in ${turnRecordsUnclear === 1 ? "it" : "them"} is masked or cut (a folder in another home, a name like a key, a very long name), and other sessions can share that name. Not erased: still in trajectories.jsonl.`] : []),
-    ...(turnRecordsElsewhere > 0 ? [`  ${turnRecordsElsewhere} record${turnRecordsElsewhere === 1 ? "" : "s"} of past turns name${turnRecordsElsewhere === 1 ? "s" : ""} ${one ? "this session" : "these sessions"} in another folder: another project's, or this one's from before it was moved. Not erased: still in trajectories.jsonl.`] : []),
+    ...(turnRecordsUnclear > 0 ? [`  ${turnRecordsUnclear} record${turnRecordsUnclear === 1 ? "" : "s"} of past turns may be ${one ? "this session's" : "from these sessions"}, but the folder, session or user name in ${turnRecordsUnclear === 1 ? "it" : "them"} is masked or cut (a folder in another home, a name like a key, a very long name), and other sessions can share that name. Not erased: still in trajectories.jsonl (/trajectdb shows where); delete the lines that are yours there.`] : []),
+    ...(turnRecordsElsewhere > 0 ? [`  ${turnRecordsElsewhere} record${turnRecordsElsewhere === 1 ? "" : "s"} of past turns name${turnRecordsElsewhere === 1 ? "s" : ""} ${one ? "this session" : "these sessions"} in another folder: another project's, or this one's from before it was moved. Not erased: still in trajectories.jsonl (/trajectdb shows where); delete the lines that are yours there.`] : []),
     ...(turnRecordsOpen > 0 ? [`  Kept ${turnRecordsOpen} record${turnRecordsOpen === 1 ? "" : "s"} of past turns in trajectories.jsonl: a session of the same name is open in another running chat. Close that chat, then run /delete --all confirm again.`] : [])
   ];
 }

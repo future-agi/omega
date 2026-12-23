@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { bindLiveChatSession } from "../session-switch.js";
+import { tuiComposerDraftFilePath } from "./composer-draft-store.js";
 import { ChatApp } from "./App.js";
 import { createTrackedInkRenderer } from "./ink-test-renderer.test-helper.js";
 import { createMockTuiController } from "./mock-controller.js";
@@ -205,14 +206,16 @@ describe("a prompt in the durable input history names the chat session it was ty
         const sent = submitted.length;
         stdin.write(line);
         await vi.waitFor(() => expect(composerDraft(lastFrame() ?? "")).toBe(line));
+        // The unsent text too: under the saved record, and only there.
+        await vi.waitFor(() => expect(readdirSync(path.join(home, "omega-home", "composer-drafts"))).toEqual([path.basename(tuiComposerDraftFilePath(`rec-${sessionId}`, {}))]));
         await pause(COMPOSER_ALT_ENTER_MS + 20);
         stdin.write("\r");
         await vi.waitFor(() => expect(submitted.length).toBe(sent + 1));
       }
       const saved = readFileSync(path.join(home, "omega-home", "chat-input-history.jsonl"), "utf8").trim().split("\n").map((line) => JSON.parse(line) as object);
       expect(saved).toEqual([
-        expect.objectContaining({ text: "the first plan", session: "chat-first" }),
-        expect.objectContaining({ text: "the second plan", session: "chat-second" })
+        expect.objectContaining({ text: "the first plan", session: "rec-chat-first" }),
+        expect.objectContaining({ text: "the second plan", session: "rec-chat-second" })
       ]);
     } finally {
       rmSync(home, { recursive: true, force: true });

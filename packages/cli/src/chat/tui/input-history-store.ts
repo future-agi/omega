@@ -43,7 +43,8 @@ export interface TuiInputHistoryStore {
   /** Stored lines, oldest → newest, at most the configured cap. */
   readonly load: () => readonly string[];
   /**
-   * Record one submitted line, with the chat session it was typed in, so that deleting the session finds it. Empty lines,
+   * Record one submitted line, with the record id of the session it was typed in, so that deleting the session finds it and
+   * not one of the same name (another user's, or in another folder). Empty lines,
    * secret-shaped input, and consecutive duplicates are handled by policy.
    */
   readonly append: (line: string, sessionId?: string) => void;
@@ -54,8 +55,9 @@ export interface TuiInputHistoryStore {
   /** Remove every stored entry, using an atomic replacement so other chats never write stale lines back. */
   readonly clear: () => boolean;
   /**
-   * Remove every stored entry that matches one of the supplied prompts or was typed in one of `sessionIds`; the number
-   * removed. `false` when the file could not be read or changed, so they can still be in it.
+   * Remove every stored entry that was typed in one of `sessionIds`, or that names no session and matches one of the supplied
+   * prompts; the number removed. An entry other sessions typed too stays for them. `false` when the file could not be read
+   * or changed, so they can still be in it.
    */
   readonly remove: (lines: readonly string[], sessionIds?: readonly string[]) => number | false;
   /** How many stored entries name no session and are not known to be older than `since`; with `undated`, entries without a time count. */
@@ -385,18 +387,17 @@ export function fileTuiInputHistoryStore(
       const texts = new Set(lines.flatMap((line) => line.length > 0 ? [line, maskHistoryText(line, maskSecrets)] : []));
       const sessions = new Set(sessionIds);
       if (texts.size === 0 && sessions.size === 0) return 0;
-      const isDoomed = (record: InputHistoryRecord): boolean => texts.has(record.text) || record.sessions?.some((id) => sessions.has(id)) === true;
+      const rest = (record: InputHistoryRecord): InputHistoryRecord | undefined => withoutSessions(record, sessions, texts);
       if (!readRecords().readable) return false;
       const records = loadRecords();
-      const next = records.filter((record) => !isDoomed(record));
-      const removed = records.length - next.length;
-      if (removed === 0) return 0;
+      const next = records.flatMap((record) => rest(record) ?? []);
+      if (next.length === records.length && next.every((record, index) => record === records[index])) return 0;
       if (!writeRecords(next)) return false;
       last = next.at(-1)?.text;
       lastSessions = next.at(-1)?.sessions ?? [];
       primed = true;
       const left = readRecords();
-      return left.readable && !left.records.some(isDoomed) ? removed : false;
+      return left.readable && left.records.every((record) => rest(record) === record) ? records.length - next.length : false;
     },
     unattributedSince: (since, undated) => unattributed(readRecords().records, since, undated)
   };
@@ -449,12 +450,20 @@ export function memoryTuiInputHistoryStore(
     },
     remove: (lines, sessionIds = []) => {
       const doomed = new Set(lines.flatMap((line) => line.length > 0 ? [line, maskHistoryText(line, maskSecrets)] : []));
-      const before = entries.length;
-      entries = entries.filter((entry) => !doomed.has(entry.text) && entry.sessions?.some((id) => sessionIds.includes(id)) !== true);
+      const before = entries.length, sessions = new Set(sessionIds);
+      entries = entries.flatMap((entry) => withoutSessions(entry, sessions, doomed) ?? []);
       return before - entries.length;
     },
     unattributedSince: (since, undated) => unattributed(entries, since, undated)
   };
+}
+
+/** What an entry is without `gone`: itself, the entry of the other sessions that typed it, or nothing. Only an entry that names no session goes by its text. */
+function withoutSessions(record: InputHistoryRecord, gone: ReadonlySet<string>, texts: ReadonlySet<string>): InputHistoryRecord | undefined {
+  if (record.sessions === undefined) return texts.has(record.text) ? undefined : record;
+  const others = record.sessions.filter((id) => !gone.has(id));
+  if (others.length === record.sessions.length) return record;
+  return others.length === 0 ? undefined : { ...record, sessions: others };
 }
 
 function unattributed(records: readonly InputHistoryRecord[], since: string | undefined, undated: boolean): number {
@@ -465,6 +474,8 @@ function unattributed(records: readonly InputHistoryRecord[], since: string | un
 /** A session whose prompts leave the prompt history with it. */
 export interface DeletedPromptSession {
   readonly id: string;
+  /** The id of its saved record: what its prompts and its draft are kept under. */
+  readonly recordId: string;
   readonly createdAt?: string;
   /** The prompts its transcript still holds. */
   readonly prompts: readonly string[];
@@ -475,7 +486,7 @@ export interface DeletedPromptSession {
 export interface PromptRemoval {
   /** The file could not be read or changed, or still held one of the prompts when it was read again. */
   readonly promptsKept: boolean;
-  /** Entries that name no session (an earlier Omega saved them) and can be from one of these. */
+  /** Entries that can be from one of these: they name no session (an earlier Omega saved them), or another one with the same words. */
   readonly promptsUnattributed: number;
   /** One of the sessions was compacted, so an unattributed prompt of it was not found by its text. */
   readonly incomplete: boolean;
@@ -485,20 +496,25 @@ export interface PromptRemoval {
 
 /** Takes the prompts of `sessions` out of the durable history, with the user's own history settings, and their unsent drafts away. */
 export function removeSessionPrompts(sessions: readonly DeletedPromptSession[], env: NodeJS.ProcessEnv = process.env): PromptRemoval {
-  const store = fileTuiInputHistoryStore(tuiInputHistoryFilePath(env), undefined, undefined, undefined, readTuiInputHistorySettings(env));
+  const settings = readTuiInputHistorySettings(env);
+  const store = fileTuiInputHistoryStore(tuiInputHistoryFilePath(env), undefined, undefined, undefined, settings);
   const before = store.load();
   const drafts = fileComposerDraftStore(env);
-  for (const { id } of sessions) drafts.clear(id);
-  const promptsKept = store.remove(sessions.flatMap(({ prompts }) => prompts), sessions.map(({ id }) => id)) === false
-    || sessions.some(({ id }) => existsSync(tuiComposerDraftFilePath(id, env)));
-  const left = new Set(store.load());
+  const ids = sessions.map(({ recordId }) => recordId), prompts = sessions.flatMap((session) => session.prompts);
+  for (const id of ids) drafts.clear(id);
+  const changed = store.remove(prompts, ids) !== false;
+  const promptsKept = !changed || ids.some((id) => existsSync(tuiComposerDraftFilePath(id, env)));
+  const lines = store.load(), left = new Set(lines);
   const created = sessions.map(({ createdAt }) => createdAt).sort();
   const compacted = sessions.some((session) => session.compacted);
-  const promptsUnattributed = sessions.length === 0 ? 0 : store.unattributedSince(created.includes(undefined) ? undefined : created[0], compacted);
-  return { promptsKept, promptsUnattributed, incomplete: compacted && promptsUnattributed > 0, removed: before.filter((line) => !left.has(line)) };
+  const nameless = sessions.length === 0 ? 0 : store.unattributedSince(created.includes(undefined) ? undefined : created[0], compacted);
+  // What is left with the words of a deleted prompt was typed in another session: a fork or an earlier record of this one, or an unrelated chat.
+  const words = new Set(prompts.flatMap((prompt) => [prompt, maskHistoryText(prompt, settings.maskSecrets !== false)]));
+  const typedElsewhere = changed ? lines.filter((line) => words.has(line)).length : 0;
+  return { promptsKept, promptsUnattributed: nameless + typedElsewhere, incomplete: compacted && nameless > 0, removed: before.filter((line) => !left.has(line)) };
 }
 
 /** What a receipt says about {@link PromptRemoval.promptsUnattributed}. */
 export function unattributedPromptsLine(count: number): string {
-  return `${count} prompt${count === 1 ? "" : "s"} in the prompt history name${count === 1 ? "s" : ""} no session and may be from what was deleted: /history prompts lists the prompt history, /history prompts --clear empties it.`;
+  return `${count} prompt${count === 1 ? "" : "s"} in the prompt history name${count === 1 ? "s" : ""} no session, or another one, and may be from what was deleted: /history prompts lists the prompt history, /history prompts --clear empties it.`;
 }

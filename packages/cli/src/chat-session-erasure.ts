@@ -75,7 +75,7 @@ export interface ChatSessionErasureReceipt {
   readonly verified: boolean;
   /** Its prompts are still in the prompt history: the file could not be changed. */
   readonly promptsKept?: true;
-  /** Entries of the prompt history that name no session and may be from the erased ones. */
+  /** Entries of the prompt history that name no session, or another one, and may be from the erased ones. */
   readonly promptsUnattributed?: number;
   /** Some of those are likely from this erase: a session was compacted, so its older prompts could not be found by their text. */
   readonly promptsIncomplete?: true;
@@ -249,7 +249,7 @@ export function chatSessionsFullyErased(receipts: readonly ChatSessionErasureRec
 export function chatSessionPromptLines(receipts: readonly ChatSessionErasureReceipt[], historyFile: string): readonly string[] {
   const unattributed = receipts[0]?.promptsUnattributed ?? 0;
   return [
-    ...(receipts.some((receipt) => receipt.promptsKept === true) ? [`its prompts are still in the prompt history: ${historyFile} could not be changed`] : []),
+    ...(receipts.some((receipt) => receipt.promptsKept === true) ? [`its prompts are still in the prompt history: ${historyFile} could not be changed; delete the file to remove them`] : []),
     ...(unattributed > 0 ? [unattributedPromptsLine(unattributed)] : [])
   ];
 }

@@ -18,5 +18,10 @@ export function transcriptPrompts(
 }
 
 export function deletedPromptSession(record: DurableRunRecord, id: string): DeletedPromptSession {
-  return { id, createdAt: record.createdAt, ...transcriptPrompts(restoreTranscript(record)) };
+  return {
+    id,
+    recordId: record.id,
+    createdAt: record.createdAt,
+    ...transcriptPrompts(restoreTranscript(record)),
+  };
 }
