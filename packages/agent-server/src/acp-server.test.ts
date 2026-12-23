@@ -454,6 +454,7 @@ describe("ACP Server (JSON-RPC 2.0 over stdio)", () => {
     let started = false;
     const provider = {
       id: "fake",
+      supports: ["text"],
       async generate(request: { messages: Array<{ role: string; content: unknown }>; signal?: AbortSignal }) {
         sent.push(request.messages.map((message) => ({ role: message.role, content: message.content })));
         if (sent.length === 1) {
