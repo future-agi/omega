@@ -76,7 +76,7 @@ describe("memory storage documentation matches the retained conversation contrac
     expect(docs).toContain("On save, the session store masks known credential patterns and selected credential values of at least eight characters from its environment and connect store. Unknown credentials can remain as typed.");
     expect(docs).toContain("a masked-memory notice does not mean a session record was redacted");
     expect(docs).toContain("Saved sessions stay until you remove them: by default, a launch removes none.");
-    expect(docs).toContain("`/delete confirm` permanently removes the current session record and everything typed in that session from input history, also what a compaction has folded.");
+    expect(docs).toContain("| `/delete confirm` | The current session, its prompts in input history (also what a compaction folded) and the local records of its past turns |");
     expect(docs).toContain("There is no setting to turn session saving off");
   });
 
