@@ -880,7 +880,13 @@ export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLoo
       let sliceEnd = 0;
       for (const text of texts) {
         // One text is masked in one go, so one that can take long is left to the write.
-        if (text.length > MASK_AHEAD_TEXT_CHARS || holdsLongWord(text) || holdsManyFlags(text)) continue;
+        if (
+          text.length > MASK_AHEAD_TEXT_CHARS ||
+          (text.length > MASK_AHEAD_HIDDEN_TEXT_CHARS && HIDDEN_CHARACTER.test(text)) ||
+          holdsLongWord(text) ||
+          holdsManyFlags(text)
+        )
+          continue;
         if (performance.now() >= sliceEnd) {
           if (!(await next())) return;
           sliceEnd = performance.now() + MASK_AHEAD_SLICE_MS;
@@ -896,6 +902,11 @@ export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLoo
 /** A key press waits for one slice at most: this long, plus the text that crosses the end of it. */
 const MASK_AHEAD_SLICE_MS = 6;
 const MASK_AHEAD_TEXT_CHARS = 32_000;
+/** The same for a text that holds a {@link HIDDEN_CHARACTER}: the rules run over it more than once. */
+const MASK_AHEAD_HIDDEN_TEXT_CHARS = 8_000;
+/** A character that shows as nothing or as an odd blank, raw or as a JSON escape. */
+const HIDDEN_CHARACTER =
+  /(?![\t\n\r])[\p{Default_Ignorable_Code_Point}\p{Cf}\p{Cc}\p{Zl}\p{Zp}\u00a0\u202f\u2800]|\\u/u;
 const LONG_WORD_CHARS = 1_000;
 const MANY_FLAGS = 500;
 

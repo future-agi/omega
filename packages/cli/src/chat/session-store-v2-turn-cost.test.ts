@@ -358,6 +358,28 @@ describe("masking an opened chat before its first save", () => {
     expect(await recordText(id)).toContain(oneWord);
   });
 
+  it.each([
+    ["a zero-width space", "\u200b"],
+    ["a no-break space", "\u00a0"],
+    ["an escape sequence", "\u001b[0m"],
+    ["a JSON escape", "\\u200b"],
+  ])("leaves a long message with %s to the save", async (_name, hidden) => {
+    const store = open();
+    const id = await start(store);
+    const long = `start ${hidden} ${"word ".repeat(1_700)}`;
+    work.strings = 0;
+    await store.maskAhead([long], always);
+    expect(work.strings).toBe(0);
+    await store.maskAhead([long.slice(0, 7_900)], always);
+    expect(work.strings).toBeGreaterThan(0);
+    work.strings = 0;
+    await store.maskAhead([`start\t\r\n ${"wörter — 日本 ".repeat(1_700)}`], always);
+    expect(work.strings).toBeGreaterThan(0);
+    await persistTranscriptToRecord(store, id, [{ role: "user", content: long }]);
+    const saved = (await store.get(id))?.metadata?.["transcript"] as unknown as Message[];
+    expect(saved[0]?.content).toContain("word word");
+  });
+
   it("masks nothing while a command runs, goes on after it, and stops for good when a turn begins", async () => {
     const answers: ChatActivity[] = [
       "busy",
