@@ -95,8 +95,8 @@ export function createDeclinedWriteLedger(backing: string[] = [], root = process
     // A command replacing a directory can also replace any declined descendant.
     if (left === right || left.startsWith(`${right}${path.sep}`)) return true;
     try {
-      const a = statSync(left);
-      const b = statSync(right);
+      const a = statSync(left, { bigint: true });
+      const b = statSync(right, { bigint: true });
       return a.dev === b.dev && a.ino === b.ino;
     } catch { return false; }
   };
