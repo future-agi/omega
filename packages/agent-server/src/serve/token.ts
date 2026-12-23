@@ -9,7 +9,7 @@
 // the token itself out of the project's reach; `omega deploy` gives its containers the digest.
 
 import { createHash, randomBytes } from "node:crypto";
-import { chmodSync, closeSync, constants, fsyncSync, lstatSync, openSync, readFileSync, statSync, writeFileSync, writeSync, mkdirSync } from "node:fs";
+import { chmodSync, closeSync, constants, fsyncSync, lstatSync, openSync, readFileSync, rmSync, statSync, writeFileSync, mkdirSync } from "node:fs";
 import path from "node:path";
 import { isStudioToken } from "@omega/studio-protocol";
 
@@ -130,11 +130,15 @@ function createServeTokenFile(file: string, token: string): boolean {
     throw error;
   }
   try {
-    writeSync(fd, `${token}\n`);
+    writeFileSync(fd, `${token}\n`);
     fsyncSync(fd);
-  } finally {
+  } catch (error) {
+    // A full disk, for example: an empty or cut file would be read, and refused, by every later start.
     closeSync(fd);
+    rmSync(file, { force: true });
+    throw error;
   }
+  closeSync(fd);
   return true;
 }
 
