@@ -99,7 +99,7 @@ describe.skipIf(process.platform === "win32")("Go's build folder variables", () 
         "#!/bin/sh",
         `cd ${JSON.stringify(dir)}`,
         'case "$1" in',
-        "  image) echo asked >> asked; cat image-env;;",
+        "  image) echo asked >> asked; if [ -e silent ]; then exec sleep 60; fi; cat image-env;;",
         '  run) printf "%s\\n" "$@" > run; exit 125;;',
         "esac",
         "",
@@ -126,6 +126,8 @@ describe.skipIf(process.platform === "win32")("Go's build folder variables", () 
     input: {
       readonly env?: Record<string, string>;
       readonly envPassthrough?: readonly string[];
+      readonly signal?: AbortSignal;
+      readonly timeoutMs?: number;
     } = {},
   ): Promise<string[]> => {
     await provider
@@ -146,12 +148,59 @@ describe.skipIf(process.platform === "win32")("Go's build folder variables", () 
     expect(await envOf()).toEqual(["GOTMPDIR=/omega-build"]);
   });
 
-  it("come before the person's own values, so those win", async () => {
+  it("leave the person's own values alone", async () => {
     imageSets(null);
     vi.stubEnv("GOTMPDIR", "/workspace/tmp");
     expect(
       await envOf({ env: { GOCACHE: "/workspace/cache" }, envPassthrough: ["GOTMPDIR"] }),
-    ).toEqual([...GO_ENV, "GOCACHE=/workspace/cache", "GOTMPDIR"]);
+    ).toEqual(["GOCACHE=/workspace/cache", "GOTMPDIR"]);
+  });
+
+  // Where Go puts its files while GOCACHE and GOTMPDIR are unset. Each row: what is set, and what Go still gets.
+  const [TMP_ENV, CACHE_ENV] = GO_ENV as [string, string];
+  const places: readonly (readonly [Record<string, string>, readonly string[]])[] = [
+    [{ HOME: "/workspace/.home" }, [TMP_ENV]],
+    [{ XDG_CACHE_HOME: "/workspace/.cache" }, [TMP_ENV]],
+    [{ XDG_CACHE_HOME: "/workspace/.cache", HOME: "/tmp" }, [TMP_ENV]],
+    [{ XDG_CACHE_HOME: "", HOME: "/workspace/.home" }, [TMP_ENV]],
+    [{ TMPDIR: "/workspace/.tmp" }, [CACHE_ENV]],
+    [{ TMPDIR: ".tmp" }, [CACHE_ENV]],
+    [{ TMPDIR: "/tmpfiles", HOME: "/data" }, []],
+    [{ HOME: "/tmp", TMPDIR: "/tmp/build/" }, GO_ENV],
+    [{ XDG_CACHE_HOME: "/tmp/.cache", HOME: "/workspace/.home" }, GO_ENV],
+    [{ HOME: "", TMPDIR: "" }, GO_ENV],
+  ];
+  it.each(places)("follow where the command sends Go's files: %j", async (env, expected) => {
+    imageSets(["PATH=/usr/bin"]);
+    const own = Object.entries(env).map(([name, value]) => `${name}=${value}`);
+    expect(await envOf({ env })).toEqual([...expected, ...own]);
+  });
+
+  it.each(places)("follow where the image sends Go's files: %j", async (env, expected) => {
+    imageSets(Object.entries(env).map(([name, value]) => `${name}=${value}`));
+    expect(await envOf()).toEqual(expected);
+  });
+
+  it("follow a place given by name only, and the command before the image, each time anew", async () => {
+    imageSets(["HOME=/workspace/.home", "TMPDIR=/workspace/.tmp"]);
+    vi.stubEnv("TMPDIR", "/tmp");
+    expect(await envOf({ env: { HOME: "/tmp" }, envPassthrough: ["TMPDIR"] })).toEqual([
+      ...GO_ENV,
+      "HOME=/tmp",
+      "TMPDIR",
+    ]);
+    expect(await envOf()).toEqual([]);
+  });
+
+  it("do not hold up a command that is cancelled or has less time than a silent image needs", async () => {
+    writeFileSync(path.join(dir, "silent"), "");
+    const startedAt = Date.now();
+    const stop = new AbortController();
+    setTimeout(() => stop.abort(), 200);
+    await provider.exec(workspace, { command: "go", signal: stop.signal }).catch(() => undefined);
+    expect(existsSync(path.join(dir, "run"))).toBe(false);
+    expect(await envOf({ timeoutMs: 200 })).toEqual([]);
+    expect(Date.now() - startedAt).toBeLessThan(4_500);
   });
 
   it("stay away while the image cannot say what it sets, and come once it can", async () => {
@@ -187,6 +236,20 @@ describe.skipIf(process.platform === "win32")("Go's build folder variables", () 
     expect(recorded()).toEqual(["GOCACHE=/omega-build/go-cache", "PORT=80"]);
   });
 
+  it("follow where a service sends Go's files", async () => {
+    imageSets(["TMPDIR=/workspace/.tmp"]);
+    await provider
+      .startService(workspace, {
+        id: "web",
+        command: "go",
+        argv: ["run", "."],
+        ports: [{ containerPort: 80 }],
+        env: { HOME: "/workspace/.home" },
+      })
+      .catch(() => undefined);
+    expect(recorded()).toEqual(["HOME=/workspace/.home"]);
+  });
+
   it.skipIf(process.platform !== "linux")(
     "reach a verifier attempt, which blanks what the image sets",
     async () => {
@@ -201,6 +264,16 @@ describe.skipIf(process.platform === "win32")("Go's build folder variables", () 
         "HOME=/tmp",
         ...GO_ENV,
         "CI=1",
+      ]);
+      await attempt
+        .exec({ command: "go", env: { HOME: "/workspace/.home", TMPDIR: "/workspace/.tmp" } })
+        .catch(() => undefined);
+      expect(recorded()).toEqual([
+        "GOCACHE=",
+        expect.stringMatching(/^PATH=/),
+        "HOME=/tmp",
+        "HOME=/workspace/.home",
+        "TMPDIR=/workspace/.tmp",
       ]);
     },
   );

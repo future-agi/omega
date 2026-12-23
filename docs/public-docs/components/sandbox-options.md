@@ -2131,7 +2131,11 @@ The type (`packages/core/src/harness-os/sandbox/types.ts:159-189`) and the scrub
 - `image` is the image every workspace runs, `alpine:latest` by default.
 - `network` is `none` by default; `bridge` and `host` open the network.
 - `memory` (`512m`), `cpus` (`1`) and `pidsLimit` (256) cap the container. Swap is pinned to `memory`, so swap is off.
-- `readOnlyRootfs` (on) mounts the image read-only with a `/tmp` tmpfs of `tmpfsSize` (`64m`), and an `/omega-build` tmpfs four times that size. Docker lets no program start from `/tmp`, while `go test` and `go run` start what they have just built, so `GOTMPDIR` and `GOCACHE` point to `/omega-build`, unless the image or the command sets them. It belongs to one container and is gone with it. For another tool that starts programs from its temporary folder, such as `cargo test` with doc tests, set `TMPDIR=/omega-build` for that command. `capDropAll` (on) drops every Linux capability, and `noNewPrivileges` (on) blocks privilege escalation. Turn one off only for an image that cannot run otherwise.
+- `readOnlyRootfs` (on) mounts the image read-only with a `/tmp` tmpfs of `tmpfsSize` (`64m`), and an `/omega-build` tmpfs four times that size. Docker lets no program start from `/tmp`, while `go test` and `go run` start what they have just built, so `GOTMPDIR` and `GOCACHE` point to `/omega-build`. It belongs to one container and is gone with it. For another tool that starts programs from its temporary folder, such as `cargo test` with doc tests, set `TMPDIR=/omega-build` for that command. `capDropAll` (on) drops every Linux capability, and `noNewPrivileges` (on) blocks privilege escalation. Turn one off only for an image that cannot run otherwise.
+  - What the image or the command's `env` says about Go's files comes first. A `GOTMPDIR` or `GOCACHE` set there is kept. `GOCACHE` is also left alone when `XDG_CACHE_HOME` or `HOME` lies outside `/tmp`, such as in the workspace, and `GOTMPDIR` when `TMPDIR` does.
+  - The provider cannot see an `export` inside the command or a value stored with `go env -w`. Set `GOCACHE` and `GOTMPDIR` in `env` instead. For an image whose `HOME` is on its read-only part, set `GOCACHE=/omega-build/go-cache`.
+  - When Go reports "no space left on device", raise `tmpfsSize`. What these folders hold counts towards `memory`.
+  - The image is asked once for each provider. After pulling another image under the same name, create a new provider.
 - `user` is the `uid:gid` to run as. Unset, Linux uses your own uid and gid so that cleanup can remove what the container wrote, macOS keeps the image's user, and `dedicated-uid` mode uses its proven uid. `null` keeps the image's user on every platform.
 - `baseDir` is where host workspaces are created, `~/.omega/container-sandboxes` by default, which Docker Desktop and Colima share with their VM; a base the VM cannot see leaves writes invisible to artifact collection.
 - `workspaceDeletion` is the authority for deleting workspaces: the private `portable` mode by default, or `dedicated-uid` with a root-owned marker file for multi-user Linux servers. [Workspace deletion](#workspace-deletion-workspacedeletion) covers both.
@@ -2428,7 +2432,7 @@ The test also checks that the `NPM_TOKEN` value reached the CLI's environment on
 
 <details><summary>Source</summary>
 
-The two fields (`packages/core/src/harness-os/sandbox-docker/types.ts:150-163`); the refusal, the network precedence, the defaults and `-i` for `stdin` (`packages/core/src/harness-os/sandbox-docker/provider.ts:941-1002`); how `env` and `envPassthrough` reach the CLI (`packages/core/src/harness-os/sandbox-docker/run-args.ts:192-235`); the working directory (`packages/core/src/harness-os/sandbox-docker/workspace-fs.ts:844-852`).
+The two fields (`packages/core/src/harness-os/sandbox-docker/types.ts:150-163`); the refusal, the network precedence, the defaults and `-i` for `stdin` (`packages/core/src/harness-os/sandbox-docker/provider.ts:941-1003`); how `env` and `envPassthrough` reach the CLI (`packages/core/src/harness-os/sandbox-docker/run-args.ts:192-235`); the working directory (`packages/core/src/harness-os/sandbox-docker/workspace-fs.ts:844-852`).
 
 </details>
 
@@ -2786,7 +2790,7 @@ Without `inheritEnv`, `LocalSandbox` adds the minimal host variables `PATH`, `HO
 
 For `createLocalSandboxProvider` it is the `envPassthrough` names and the minimal host variables `PATH`, `HOME`, `TMPDIR`, `TMP`, `TEMP`, `LANG`, `SystemRoot` and `WINDIR`.
 
-For `ContainerSandboxProvider` and the machine provider, the command in the container gets the caller's own `env` entries and the `envPassthrough` names the host sets, passed as `--env`, plus the image's own environment. `ContainerSandboxProvider` adds `GOTMPDIR` and `GOCACHE` for [Go's build folder](#containersandboxoptions) when neither the image nor the command sets them.
+For `ContainerSandboxProvider` and the machine provider, the command in the container gets the caller's own `env` entries and the `envPassthrough` names the host sets, passed as `--env`, plus the image's own environment. `ContainerSandboxProvider` adds `GOTMPDIR` and `GOCACHE` for [Go's build folder](#containersandboxoptions) when neither the image nor the command sets them or sends Go's files out of `/tmp`.
 
 The CLI's minimal variables enter only its own environment, not the container. The container CLI (`buildCliEnv`) uses `PATH`, `HOME`, `TMPDIR` and the Docker CLI's `DOCKER_HOST`, `DOCKER_CONFIG`, `DOCKER_CONTEXT`, `DOCKER_TLS_VERIFY`, `DOCKER_CERT_PATH` and `DOCKER_API_VERSION` (`MINIMAL_CLI_ENV_KEYS`). The machine CLI uses the list above (`MINIMAL_ENV_KEYS`).
 

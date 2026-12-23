@@ -134,7 +134,7 @@ export class ContainerServiceManager {
     const launchNonce = randomBytes(32).toString("hex");
     const workdir = containerWorkdir(rootDir, input.cwd ?? ".");
     const { args: envArgs, cliEnvKeys } = projectEnvArgs(serviceEnvironment(input)); // `env` and `envPassthrough` by rule R
-    const cliEnv = buildCliEnv(cliEnvKeys);
+    const cliEnv = buildCliEnv(cliEnvKeys), imageEnv = await imageBuildFolderEnv(this.binaryPath, policy);
     const runArgs = buildServiceRunArgs(policy, {
       containerName,
       workspaceId: registry.id,
@@ -145,7 +145,7 @@ export class ContainerServiceManager {
       workspaceHostRoot: rootDir,
       workdir,
       ports: ports.map((p) => p.containerPort),
-      envArgs: [...(await imageBuildFolderEnvArgs(this.binaryPath, policy)) ?? [], ...envArgs],
+      envArgs: [...(imageEnv === undefined ? [] : buildFolderEnvArgs(imageEnv, envArgs, cliEnv)), ...envArgs],
       command,
       commandArgs: [...(input.argv ?? [])]
     });
@@ -719,4 +719,5 @@ function serviceEnvironment(input: StartServiceInput): OwnEnvironmentRequest {
 // PPOLL-SANDBOX-c: imports are hoisted; they sit here so the change leaves every earlier line where it was.
 import { restrictingEnvironmentRequest, type OwnEnvironmentRequest } from "../../sandbox-request.js";
 
-import { imageBuildFolderEnvArgs } from "./container-exec.js";
+import { buildFolderEnvArgs } from "./build-folder.js";
+import { imageBuildFolderEnv } from "./container-exec.js";

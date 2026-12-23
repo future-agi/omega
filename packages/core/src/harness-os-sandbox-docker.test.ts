@@ -2410,6 +2410,9 @@ describe.skipIf(!probe.available || !HAS_TEST_DELETION_CAPABILITY)("ContainerSan
     const built = await run([`set -e; mkdir -p "$GOCACHE"; set -- "$GOTMPDIR"; ${program}; set -- "$GOCACHE"; ${program}`]);
     expect(built.stdout).toBe("started\nstarted\n");
     expect((await run(['ls -A "$GOTMPDIR"; ls -A /workspace'])).stdout).toBe("");
+    // A command that sends its files into the workspace keeps them there.
+    const own = { HOME: "/workspace/.home", TMPDIR: "/workspace/.tmp" };
+    expect((await provider.exec(workspace, { command: "sh", args: ["-c", 'echo "$GOTMPDIR,$GOCACHE"'], env: own })).stdout).toBe(",\n");
     // The folder has a limit, as /tmp has: more than its 256 MB does not fit.
     expect((await run(['dd if=/dev/zero of="$GOTMPDIR/full" bs=1M count=300 2>&1'])).stdout).toContain("No space left on device");
   }, 120_000);
