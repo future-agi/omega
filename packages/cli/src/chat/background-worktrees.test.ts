@@ -133,6 +133,16 @@ describe("background worktrees — leak-proof lifecycle", () => {
     expect(existsSync(created.value.worktree.path)).toBe(false);
   });
 
+  it("two that save the same checkout at the same time write one patch", async () => {
+    const prepared = await prepareBackgroundWorktree({ workspaceRoot: repo, sessionId: "s1", taskId: "twice" });
+    if (!prepared.ok) throw new Error(prepared.reason);
+    writeFileSync(path.join(prepared.worktree.path, "new.txt"), "new\n");
+    const save = () => exportBackgroundWorktreePatch({ workspaceRoot: repo, taskId: "bg-1", worktree: prepared.worktree });
+    const [one, other] = await Promise.all([save(), save()]);
+    expect(one?.path).toBe(other?.path);
+    expect(readdirSync(path.join(repo, ".omega", "background-recovery"))).toEqual([path.basename(one!.path)]);
+  });
+
   it("exports tracked and untracked lane edits before the checkout is removed", async () => {
     const prepared = await prepareBackgroundWorktree({ workspaceRoot: repo, sessionId: "s1", taskId: "recovery" });
     expect(prepared.ok).toBe(true);

@@ -494,6 +494,29 @@ describe("chat background runtime: a lane's checkout is removed only when the la
     expect(calls.filter((call) => / config .*--list$/u.test(call))).toHaveLength(3); // and the removal
   });
 
+  const patches = (): string[] => readdirSync(path.join(workspaces[0]!, ".omega", "background-recovery"));
+
+  it.skipIf(process.platform === "win32")("leaving the chat names the one patch made of a checkout that stays", async () => {
+    const { runtime, lane, checkout } = await finished(writeNew);
+    withoutAnswerTo("status");
+    const said = await stderrOf(() => runtime.shutdown());
+    expect(said).toContain(`stays in ${checkout}. A patch made of its files: ${lane.recoveryPatch!.path} (bg-1).`);
+    expect(patches()).toEqual([path.basename(lane.recoveryPatch!.path)]);
+  });
+
+  it.skipIf(process.platform === "win32")("no patch is written after the line at exit", async () => {
+    const { runtime, lane, checkout } = await finished(writeNew);
+    await vi.waitFor(() => expect(lane.recoveryPatch).toBeDefined(), { timeout: 10_000 });
+    writeFileSync(path.join(checkout, "later.txt"), "later\n");
+    const bin = folder();
+    const real = execSync("command -v git", { encoding: "utf8" }).trim();
+    writeFileSync(path.join(bin, "git"), `#!/bin/sh\ncase " $* " in *" apply "*) sleep 1.5;; esac\nexec '${real}' "$@"\n`, { mode: 0o755 });
+    vi.stubEnv("PATH", `${bin}:${process.env.PATH}`);
+    expect(await stderrOf(() => runtime.shutdown())).toContain(`${lane.recoveryPatch!.path} (bg-1)`);
+    await vi.waitFor(() => expect(readdirSync(temporary).filter((name) => name.startsWith("omega-lane-patch-"))).toEqual([]), { timeout: 10_000 });
+    expect(patches()).toEqual([path.basename(lane.recoveryPatch!.path)]);
+  }, 30_000);
+
   it.each([
     ["", []],
     [" with diff.noprefix on", ["diff.noprefix", "true"]],
@@ -709,5 +732,5 @@ describe("chat background runtime: a lane's checkout is removed only when the la
       expect(existsSync(checkout)).toBe(stays);
       if (change === commitNew) expect(git(workspaces.at(-1)!, "show", `${lane.artifact!.worktree!.branch}:new.txt`)).toBe("work");
     }
-  });
+  }, 30_000);
 });

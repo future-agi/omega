@@ -562,6 +562,8 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
     return reason === undefined;
   };
   const namedCheckouts = new Set<string>();
+  // What the line at exit has said to stay, by path.
+  const leftBehind = new Set<string>();
   let sweeping = false;
   const sweepOrphanedWorktrees = async (): Promise<void> => {
     if (sweeping) return;
@@ -715,10 +717,12 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
     if (task.worktree === undefined) {
       return false;
     }
+    const { path: checkout } = task.worktree;
     const recoveryPatch = await exportBackgroundWorktreePatch({
       workspaceRoot: input.workspaceRoot,
       taskId: task.id,
       worktree: task.worktree,
+      wanted: () => !leftBehind.has(checkout),
       ...(task.recoveryPatch !== undefined ? { previous: task.recoveryPatch } : {}),
       ...(readings !== undefined ? { readings } : {})
     });
@@ -809,8 +813,10 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
     const looked = checkoutsToRelease();
     // The full-screen chat ends the process 1.5 s after an exit: a lane git has not answered for by then stays, and is named.
     await Promise.all(looked.map((task) => options.releasing === true && !staysToResume(task) ? mayReleaseLane(task, { withinMs: 1_000 }) : mayRemoveCheckout(task.worktree!, { withinMs: 1_000 })));
+    const stay = backgroundTasks.filter((task) => task.worktree !== undefined && keptCheckouts.has(task.worktree.path) && existsSync(task.worktree.path));
+    for (const task of stay) leftBehind.add(task.worktree!.path);
     const note = formatKeptWorkAtExit(
-      backgroundTasks.filter((task) => task.worktree !== undefined && keptCheckouts.has(task.worktree.path) && existsSync(task.worktree.path)),
+      stay,
       input.sessionRecord.id.startsWith("chat-ephemeral-") ? undefined : input.sessionId,
       options.releasing === true ? looked.filter((task) => task.worktree !== undefined && !staysToResume(task) && !keptCheckouts.has(task.worktree.path)) : []
     );

@@ -69,6 +69,8 @@ export async function exportBackgroundWorktreePatch(input: {
   readonly previous?: ChatBackgroundRecoveryPatch;
   /** Shared with {@link reasonToKeepWorktree} when that asks about the checkout at the same time. */
   readonly readings?: Map<string, Promise<unknown>>;
+  /** Asked just before the patch is written. False: the exit has said what stays, and would leave a patch that nobody names. */
+  readonly wanted?: () => boolean;
 }): Promise<ChatBackgroundRecoveryPatch | undefined> {
   const { worktree: { path: checkout }, previous } = input;
   // A path read back from a session record may name any folder: no git runs in one this module did not make.
@@ -160,9 +162,22 @@ export async function exportBackgroundWorktreePatch(input: {
       if (/^D*$/u.test(since)) return previous;
       if (since.includes("D")) return undefined; // neither patch holds everything
     }
-    const filename = `${sanitizeRefPart(input.taskId)}-${createIdentifierSuffix()}-${hashPath(checkout).slice(0, 8)}.patch`;
-    const patchPath = path.join(recoveryDir, filename);
-    await writeFile(patchPath, content, { mode: 0o600, flag: constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW });
+    // The name follows from the content: two that save the same at the same time write one patch.
+    const name = createHash("sha256").update(content).digest("hex").slice(0, 16);
+    const patchPath = path.join(recoveryDir, `${sanitizeRefPart(input.taskId)}-${name}-${hashPath(checkout).slice(0, 8)}.patch`);
+    const isThere = async (): Promise<boolean> => existsSync(patchPath) && (await readFile(patchPath)).equals(content);
+    if (!(await isThere())) {
+      if (input.wanted?.() === false) return undefined;
+      const unfinished = `${patchPath}.${createIdentifierSuffix()}`;
+      try {
+        await writeFile(unfinished, content, { mode: 0o600, flag: constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW });
+        await rename(unfinished, patchPath);
+      } catch (error) {
+        if (!(await isThere())) throw error;
+      } finally {
+        await rm(unfinished, { force: true });
+      }
+    }
     return {
       path: patchPath,
       createdAt: new Date().toISOString(),

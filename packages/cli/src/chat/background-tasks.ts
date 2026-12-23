@@ -1148,10 +1148,14 @@ export function formatWorktreeSweepReceipt(receipt: ChatWorktreeSweepReceipt, js
 export function formatKeptWorkAtExit(tasks: readonly ChatBackgroundTask[], sessionId: string | undefined, saved: readonly ChatBackgroundTask[]): string {
   const lanes = tasks.filter((task) => task.worktree !== undefined && isBackgroundWorktreePath(task.worktree.path));
   const paths = lanes.map((task) => task.worktree!.path);
-  const patches = saved.flatMap((task) => task.recoveryPatch === undefined || task.recoveryPatch.files === 0 ? [] : [`${task.recoveryPatch.path} (${task.id})`]);
+  const patchesOf = (from: readonly ChatBackgroundTask[]): string[] =>
+    from.flatMap((task) => task.recoveryPatch === undefined || task.recoveryPatch.files === 0 ? [] : [`${task.recoveryPatch.path} (${task.id})`]);
+  const patches = patchesOf(saved);
+  const copies = patchesOf(lanes);
   const patchNote = patches.length === 0 ? "" : `omega chat: work that is not merged is saved in ${patches.join(", ")}. To take it: git apply <patch>.\n`;
   if (paths.length === 0) return patchNote;
   return `${patchNote}omega chat: work of ${paths.length === 1 ? "a background lane" : `${paths.length} background lanes`} (${lanes.map((task) => task.id).join(", ")}) is not merged and stays in ${commonFolder(paths)}.` +
+    `${copies.length === 0 ? "" : ` ${copies.length === 1 ? "A patch made of its files" : "Patches made of their files"}: ${copies.join(", ")}.`}` +
     `${sessionId === undefined ? "" : ` To see or merge it: omega chat --session ${sessionId}, then /tasks.`}` +
     `${removeAllNote(paths)}\n`;
 }
