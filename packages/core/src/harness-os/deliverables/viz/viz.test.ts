@@ -240,6 +240,6 @@ describe("viz format helpers", () => {
   });
 
   it("parses a decimal comma without changing the amount", () => {
-    expect(["1.200,50", "EUR 1.234.567,8", "12,5 %", "1 234,56 €", "-0,75", "1,5M"].map(toNumber)).toEqual([1200.5, 1234567.8, 12.5, 1234.56, -0.75, 1500000]);
+    expect(["1.200,50", "EUR 1.234.567,8", "12,5 %", "7 081,25 €", "-0,75", "1,5M"].map(toNumber)).toEqual([1200.5, 1234567.8, 12.5, 7081.25, -0.75, 1500000]);
   });
 });
