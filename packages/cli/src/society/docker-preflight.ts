@@ -8,6 +8,9 @@ import { cutForDisplay, maskForDisplay } from "../display-cut.js";
 const DAEMON_TIMEOUT_MS = 15_000;
 const PULL_TIMEOUT_MS = 10 * 60_000;
 
+/** What the command says when its report does not have the field a `--format` names. */
+const NO_SUCH_FIELD = /can't evaluate field|\btemplate:/iu;
+
 interface DockerCall {
   readonly ok: boolean;
   /** There is no docker command on the PATH. */
@@ -39,7 +42,10 @@ function docker(
 
 /** Why `--sandbox docker` cannot run an answer's code here, with what to do; undefined when Docker answers. */
 export async function dockerUnavailable(env: NodeJS.ProcessEnv): Promise<string | undefined> {
-  const info = await docker(["info", "--format", "{{.ServerVersion}}"], env, DAEMON_TIMEOUT_MS);
+  let info = await docker(["info", "--format", "{{.ServerVersion}}"], env, DAEMON_TIMEOUT_MS);
+  // Podman's `docker` has another report, without this field: ask it for the report as it is.
+  if (!info.ok && NO_SUCH_FIELD.test(info.said))
+    info = await docker(["info"], env, DAEMON_TIMEOUT_MS);
   if (info.ok) return undefined;
   const instead = "or use --sandbox auto (Docker only when it runs) or --sandbox local.";
   return info.missing

@@ -107,6 +107,21 @@ describe.skipIf(process.platform === "win32")(
       );
     });
 
+    it("takes a docker command whose report has no ServerVersion, as Podman's, when it answers", async () => {
+      const noField = `echo "Error: template: info:1:2: executing \\"info\\" at <.ServerVersion>: can't evaluate field ServerVersion in type *define.Info" >&2; exit 125`;
+      vi.stubEnv("PATH", bin + path.delimiter + (process.env.PATH ?? ""));
+      await fakeDocker(`[ "$2" = --format ] && { ${noField}; }\necho "host: here"`);
+      const up = await run(["--sandbox", "docker"]);
+      expect(up.code, up.err).toBe(0);
+      expect(await dockerLog()).toEqual(["info --format {{.ServerVersion}}", "info"]);
+      await fakeDocker(
+        `[ "$2" = --format ] && { ${noField}; }\necho "unable to connect to Podman socket" >&2; exit 125`,
+      );
+      const down = await run(["--sandbox", "docker"]);
+      expect(down.code).toBe(2);
+      expect(down.err).toContain("(unable to connect to Podman socket)");
+    });
+
     it("control: --sandbox local asks Docker nothing and runs", async () => {
       await fakeDocker("exit 1");
       const result = await run(["--sandbox", "local"]);
