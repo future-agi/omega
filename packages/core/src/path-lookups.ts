@@ -6,7 +6,15 @@
  */
 import { realpath } from "node:fs/promises";
 import path from "node:path";
+import {
+  askedNow,
+  insideRootBy,
+  NOTHING_THERE,
+  readForContainment,
+  saysNothingIsThere,
+} from "./containment-lookup.js";
 import { askDisk } from "./disk-paths.js";
+import { isPathInsideRoot } from "./path-containment.js";
 
 export type PathLookup<T> = (absolute: string) => Promise<T | undefined>;
 
@@ -86,11 +94,39 @@ export function pathLookup<T extends string>(
 /** The lookups of one check of a command line. With `remember` false, every question reads the disk. */
 export class PathReads {
   private readonly made: RememberingLookup<string>[] = [];
-  /** Where a path really leads, shared by the whole check. */
-  readonly realPath: PathLookup<string>;
+  /** Where a path really leads, or {@link NOTHING_THERE}, shared by the whole check. */
+  private readonly disk: PathLookup<string>;
+  /** What {@link disk} said of each path {@link inside} compared. */
+  private readonly compared = new Map<string, string | undefined>();
 
   constructor(private readonly remember: boolean) {
-    this.realPath = this.lookup((absolute) => realpath(absolute));
+    this.disk = this.lookup(
+      (absolute) =>
+        realpath(absolute).catch((error: unknown) => {
+          if ((error as NodeJS.ErrnoException).code === "ENOENT" || !saysNothingIsThere(error))
+            throw error;
+          return NOTHING_THERE;
+        }),
+      NOTHING_THERE,
+    );
+  }
+
+  /** Where a path really leads, shared by the whole check. */
+  readonly realPath: PathLookup<string> = async (absolute) =>
+    (await this.disk(absolute)) || undefined;
+
+  /**
+   * What `isPathInsideRoot` says, from the paths this check has read: on Windows it looks up both paths, and a check compares
+   * the same few hundreds of times.
+   */
+  async inside(root: string, candidate: string): Promise<boolean> {
+    if (!this.remember || process.platform !== "win32") return isPathInsideRoot(root, candidate);
+    const { compared, disk } = this;
+    await readForContainment(root, disk, compared);
+    await readForContainment(candidate, disk, compared);
+    return insideRootBy(root, candidate, process.platform, (spelling) =>
+      compared.has(spelling) ? compared.get(spelling) : askedNow(spelling),
+    );
   }
 
   /** {@link pathLookup}; without memory, a path that does not exist is `undefined` like any other failure. */
