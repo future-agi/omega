@@ -89,10 +89,7 @@ export function chatsToErase(
  * Every store that can hold a chat of the project whose own store is `own`, for a check that only reads: the own one, also behind a link, and the one in the
  * Omega home. One that is not there is left out, and when there is none the own one is named.
  */
-export function chatStoresOf(
-  own: string,
-  env: NodeJS.ProcessEnv,
-): readonly [string, ...string[]] {
+export function chatStoresOf(own: string, env: NodeJS.ProcessEnv): readonly [string, ...string[]] {
   const isThere = (store: string): boolean =>
     [store, storeFolder(store)].some(
       (one) => lstatSync(one, { throwIfNoEntry: false }) !== undefined,

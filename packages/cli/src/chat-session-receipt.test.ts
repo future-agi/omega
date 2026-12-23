@@ -1,12 +1,25 @@
 /** `omega memory erase --verify-receipts` on the receipts of erased chat sessions. The stores are the chat's own and the memory's, in a temp folder. */
-import { chmod, mkdir, mkdtemp, readdir, readFile, rename, rm, symlink, writeFile } from "node:fs/promises";
+import {
+  chmod,
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  rename,
+  rm,
+  symlink,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { type AgentSpec, FileMemoryStore, type Message } from "@omega/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { persistTranscript, resolveSessionRecord } from "./chat/session-controls.js";
 import { ChatSessionStoreV2, chatSessionStoreV2Root } from "./chat/session-store-v2.js";
-import { TOOL_OUTPUT_DIRECTORY, toolOutputSessionDirectory } from "./chat/tui/tool-output-artifacts.js";
+import {
+  TOOL_OUTPUT_DIRECTORY,
+  toolOutputSessionDirectory,
+} from "./chat/tui/tool-output-artifacts.js";
 import { memoryCommand } from "./memory-command.js";
 
 const AGENT: AgentSpec = { id: "chat", name: "Chat", instructions: "Chat.", model: "fixture" };

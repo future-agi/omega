@@ -966,7 +966,7 @@ function scheduledTaskWords(count: number): string {
 }
 function scheduledTasksBody(tasks: SelectedScheduledTasks | undefined, erased: number): JsonObject {
   const matched = Math.max(tasks?.count ?? 0, erased);
-  return { ...(matched === 0 ? {} : { scheduledTasksMatched: matched, scheduledTasksErased: erased }), ...(tasks?.left !== undefined ? { scheduledTasksLeft: { ...tasks.left } } : {}) };
+  return { ...(matched === 0 ? {} : { scheduledTasksMatched: matched, scheduledTasksErased: erased }), ...(tasks?.left !== undefined ? { scheduledTasksLeft: { file: tasks.left.file, ...(tasks.left.count !== undefined ? { count: tasks.left.count } : {}) } } : {}) };
 }
 
 // ---- the records of past turns go with a plain `--user` erase too: a later chat of that user is given them again ----
