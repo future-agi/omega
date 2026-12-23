@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { modelContextWindow, type ModelProvider, type ModelStreamEvent } from "@omega/core";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { wrapCliModelRetry } from "../backend-provider.js";
 import { CONNECT_VENDORS } from "../connect/backend.js";
 import type { ConnectVendor } from "../connect/store.js";
@@ -13,7 +13,21 @@ import {
   resolveDefaultConnectBackend,
   wrapEachDefault,
 } from "./previous-default-model.js";
+import { defaultModelIn190, oldDefaultModel } from "./old-default-models.js";
 import { priceChatTurn } from "./turn-cost.js";
+
+/** The managed settings of the machine; the file itself has to belong to root. */
+const managed = vi.hoisted(() => ({
+  models: undefined as { allowlist?: string[]; denylist?: string[] } | undefined,
+}));
+vi.mock("./managed-settings.js", async (original) => ({
+  ...(await original<typeof import("./managed-settings.js")>()),
+  loadManagedSettings: () => ({
+    active: managed.models !== undefined,
+    settings: managed.models === undefined ? {} : { models: managed.models },
+    errors: [],
+  }),
+}));
 
 const anthropicError = (type: string, message: string) =>
   JSON.stringify({ type: "error", error: { type, message }, request_id: "req_test" });
@@ -132,6 +146,7 @@ describe("a default model that the provider refuses for this account", () => {
     home = mkdtempSync(path.join(tmpdir(), "omega-previous-default-"));
     sent = [];
     lines = [];
+    managed.models = undefined;
   });
   afterEach(() => rmSync(home, { recursive: true, force: true }));
 
@@ -230,6 +245,48 @@ describe("a default model that the provider refuses for this account", () => {
     await expect(ask(provider)).rejects.toThrow(message);
     expect(new Set(models())).toEqual(new Set(["gpt-6.2-sol"]));
     expect(lines).toEqual([]);
+  });
+
+  describe("managed settings that do not allow the new default", () => {
+    // Every provider whose default changed since 1.9.0 and that still serves the one before. ChatGPT needs a stored sign-in.
+    const changed = CONNECT_VENDORS.flatMap((vendor) => {
+      const before = defaultModelIn190(vendor);
+      const works = before !== undefined && oldDefaultModel(vendor, before)?.ended === false;
+      if (vendor === "openai-chatgpt") return [];
+      return works ? [[vendor, before] as const] : [];
+    });
+
+    it.each(changed)(
+      "%s starts on %s when that one is allowed, and says so once",
+      async (vendor, before) => {
+        const { defaultModel } = VENDOR_PROFILES[vendor];
+        for (const models of [{ allowlist: [before] }, { denylist: [defaultModel] }]) {
+          managed.models = models;
+          await ask(await connect(vendor, RETENTION, { refused: [] }));
+        }
+        expect(sent.map((body) => body.model)).toEqual([before, before]);
+        expect(lines).toEqual([
+          `${defaultModel} is not allowed by the managed settings of this machine; using ${before}, the default before it. To choose another: --model or /model`,
+        ]);
+        managed.models = undefined; // allowed again
+        await ask(await connect(vendor, RETENTION, { refused: [] }));
+        expect(models().at(-1)).toBe(defaultModel);
+      },
+    );
+
+    it("keeps the default when the one before it is not allowed either, so the start is refused as before", async () => {
+      managed.models = { allowlist: ["another-model"] };
+      const provider = await connect("openai", RETENTION, { refused: [] });
+      expect(provider.route?.modelId).toBe("gpt-6.2-sol");
+      expect(lines).toEqual([]);
+    });
+
+    it("keeps a model that a person named, also when it is not allowed", async () => {
+      managed.models = { allowlist: ["gpt-4o"] };
+      const provider = await connect("openai", RETENTION, { model: "gpt-6.2-sol", refused: [] });
+      expect(provider.route?.modelId).toBe("gpt-6.2-sol");
+      expect(lines).toEqual([]);
+    });
   });
 
   it("a model that a person named is never replaced", async () => {

@@ -14,7 +14,11 @@ import {
 import { anthropicBaseUrlFromEnv, VENDOR_PROFILES } from "../connect/vendor-metadata.js";
 import type { ConnectVendor } from "../connect/store.js";
 import { telemetryHttpStatus } from "../telemetry/schema.js";
-import { isRefusedDefaultModel, rememberRefusedDefaultModel } from "./default-model-notice.js";
+import {
+  isRefusedDefaultModel,
+  rememberDefaultModel,
+  rememberRefusedDefaultModel,
+} from "./default-model-notice.js";
 import { checkManagedModelPolicy, loadManagedSettings } from "./managed-settings.js";
 import { defaultModelIn190, oldDefaultModel } from "./old-default-models.js";
 import { resolveChatRequestedReasoningEffort } from "./reasoning-effort-provider.js";
@@ -247,8 +251,8 @@ function usesOwnAddress(vendor: ConnectVendor, env: NodeJS.ProcessEnv): boolean 
 /**
  * {@link resolveConnectBackend} for a start on which nobody has to have named a model. A model named with a flag, a variable or
  * in the settings is used as it is. The default can go on with the default before it, when that one still works and the
- * managed settings allow it; a provider that refused the default once starts on the previous one until the default changes, and
- * so does a server at an address of the person's own.
+ * managed settings allow it; a provider that refused the default once starts on the previous one until the default changes. So
+ * does a server at an address of the person's own, and a machine whose managed settings do not allow the new default.
  */
 export async function resolveDefaultConnectBackend(
   options: ResolveConnectBackendOptions,
@@ -278,6 +282,13 @@ export async function resolveDefaultConnectBackend(
   if (!before.ok) return resolved;
   if (usesOwnAddress(vendor, env) || isRefusedDefaultModel(vendor, resolved.model, env))
     return before;
+  if (!checkManagedModelPolicy(managed.settings, resolved.model, vendor).allowed) {
+    if (rememberDefaultModel(`${vendor} not allowed`, resolved.model, env))
+      notice(
+        `${resolved.model} is not allowed by the managed settings of this machine; using ${model}, the default before it. To choose another: --model or /model`,
+      );
+    return before;
+  }
   const provider = pairDefaults(resolved.provider, before.provider, {
     model,
     inUse: false,
