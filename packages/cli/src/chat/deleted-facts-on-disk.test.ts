@@ -518,8 +518,8 @@ describe("after /delete --all confirm no file holds a remembered fact", () => {
   }, 120_000);
 
   /** The rows as releases wrote them that did not name the project. */
-  const earlierRows = (): void => {
-    const file = path.join(root, RUNS);
+  const earlierRows = (runs = RUNS): void => {
+    const file = path.join(root, runs);
     const rows = readFileSync(file, "utf8");
     writeFileSync(file, rows.replace(/,"projectKey":"project-key:[0-9a-f]{64}"/gu, ""));
   };
@@ -564,7 +564,11 @@ describe("after /delete --all confirm no file holds a remembered fact", () => {
         "p-other",
       ]);
       const answer = async (steps: string[], args: string[]): Promise<Record<string, unknown>> => {
-        const text = await lineChat([...steps, earlierRows, command], new RememberModel(), args);
+        const text = await lineChat(
+          [...steps, () => earlierRows(), command],
+          new RememberModel(),
+          args,
+        );
         return JSON.parse(text.split("\n").find((line) => line.startsWith('{"delete"'))!).delete;
       };
       // Neither row says which project it is of: both stay, and the answer counts them.
@@ -601,7 +605,7 @@ describe("after /delete --all confirm no file holds a remembered fact", () => {
       });
     const deleteOne = async (): Promise<Record<string, unknown>> => {
       const text = await lineChat(
-        ["the open pangolin", earlierRows, "/delete confirm --json"],
+        ["the open pangolin", () => earlierRows(), "/delete confirm --json"],
         new RememberModel(),
         ["--session", "kinkajou", "--shared"],
       );
@@ -636,7 +640,12 @@ describe("after /delete --all confirm no file holds a remembered fact", () => {
       const [record] = filesWith("the other pangolin").filter((name) => name.includes("records"));
       const file = path.join(root, record!);
       const text = await lineChat(
-        ["the first pangolin", earlierRows, () => chmodSync(file, 0o000), "/delete confirm --json"],
+        [
+          "the first pangolin",
+          () => earlierRows(),
+          () => chmodSync(file, 0o000),
+          "/delete confirm --json",
+        ],
         new RememberModel(),
         ["--session", "kinkajou"],
       );
@@ -651,6 +660,20 @@ describe("after /delete --all confirm no file holds a remembered fact", () => {
     },
     120_000,
   );
+
+  it("keeps the recorded turns of another project's session when the user's name looks like a key", async () => {
+    const user = ["--session", "kinkajou", "--user", ["sk", "synthetic1234567890abcdef"].join("-")];
+    await lineChat(["the other pangolin"], new RememberModel(), [...user, "--project", "p-other"]);
+    const [runs] = filesWith("the other pangolin").filter((name) => name.includes("trajectories"));
+    const text = await lineChat(
+      ["the first pangolin", () => earlierRows(runs), "/delete confirm --json"],
+      new RememberModel(),
+      user,
+    );
+    const answer = JSON.parse(text.split("\n").find((line) => line.startsWith('{"delete"'))!);
+    expect(answer.delete).toMatchObject({ ok: false, turnRecordsErased: 0, turnRecordsUnclear: 2 });
+    expect(readFileSync(path.join(root, runs!), "utf8")).toContain("the other pangolin");
+  }, 120_000);
 
   it("a note of an earlier build that names no project erases nothing", async () => {
     await lineChat(["the noted pangolin"], new RememberModel(), [

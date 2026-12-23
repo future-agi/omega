@@ -310,11 +310,14 @@ export async function otherSessionNames(options: {
     const value = ownField(record.metadata ?? {}, key);
     return typeof value === "string" ? value : undefined;
   };
+  // The store masks a user name that looks like a key: such a session can be of any user.
+  const mayBeOfUser = (name: string | undefined): boolean =>
+    sessionUserMatches(name, userId) || name?.includes("[redacted") === true;
   try {
     const saved = (await store.list()).filter(
       (record) =>
         !sessionIsOfProject(record, projectId) &&
-        sessionUserMatches(textOf(record, CHAT_SESSION_USER_METADATA_KEY), userId),
+        mayBeOfUser(textOf(record, CHAT_SESSION_USER_METADATA_KEY)),
     );
     return new Set([
       ...saved.flatMap((record) => textOf(record, "chatSessionId") ?? []),
