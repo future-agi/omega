@@ -678,11 +678,13 @@ describe("a stored reason is printed as one line of text", () => {
 });
 
 // An approval is signed with a key in the Omega home. At the end so that no line above moves.
-import { mkdtempSync, rmSync } from "node:fs";
+// The key is a fixed one: a printed line that ends like the start of a saved key is masked there, as a cut key would be, and no line here ends in "a".
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { afterEach, beforeEach } from "vitest";
 let omegaHome: string;
 beforeEach(() => {
   omegaHome = mkdtempSync(path.join(tmpdir(), "omega-permissions-home-"));
+  writeFileSync(path.join(omegaHome, "approval-rules.key"), `${"a".repeat(64)}\n`, { mode: 0o600 });
   vi.stubEnv("OMEGA_HOME", omegaHome);
 });
 afterEach(() => {
