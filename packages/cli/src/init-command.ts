@@ -1005,7 +1005,7 @@ function optionalSandboxProvider(mode: SandboxPolicy["mode"] | "auto", value: st
 
 /** The options `omega init` reads: those that take a value, and switches. */
 const INIT_VALUE_OPTIONS = new Set(["--dir", "--name", "--id", "--model", "--category", "--brief", "--sandbox", "--sandbox-provider", "--template"]);
-const INIT_SWITCHES = new Set(["--force", "--json", "--help", "-h"]);
+const INIT_SWITCHES = new Set(["--force", "--yes", "-y", "--json", "--help", "-h"]) /* --yes: accepted, init asks nothing */;
 
 /**
  * The directory arguments, after checking every option against the ones `omega init` reads. An unknown or
