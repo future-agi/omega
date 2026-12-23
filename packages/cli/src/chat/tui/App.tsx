@@ -1897,7 +1897,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   useEffect(() => {
     const out = process.stdout;
     if (out.isTTY !== true) return;
-    writeTtyControlSequence(out, BRACKETED_PASTE_ENABLE); enableKeyboardEnhance(out);
+    writeTtyControlSequence(out, BRACKETED_PASTE_ENABLE); enableKeyboardEnhance(out); askForPictures(out, env);
     return () => { disableKeyboardEnhance(out); writeTtyControlSequence(out, BRACKETED_PASTE_DISABLE); };
   }, []);
 
@@ -6951,3 +6951,4 @@ import { SocietyWaitLine } from "./components/SocietyWaitLine.js";
 import { useFoundLoginRows } from "./start-with-found-login.js";
 import { foundLoginRefusal } from "./found-login-rows.js";
 import { useFoundLogins } from "./use-found-logins.js";
+import { askForPictures } from "./terminal-pictures.js";

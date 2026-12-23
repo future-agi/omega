@@ -434,3 +434,39 @@ describe("X12 — a late answer to the background query never reaches a key hand
     expect(filter.filter(`${ESC}]`)).toBeUndefined();
   });
 });
+
+describe("the terminal's answer to a question for its name never reaches a key handler", () => {
+  const ESC = "\u001b";
+  function deliver(events: readonly string[], expected = true): { readonly keys: string[]; readonly names: string[] } {
+    const names: string[] = [];
+    let open = expected;
+    const filter = createTerminalReplyFilter({ nameReply: { expected: () => open, answered: (name) => { names.push(name); open = false; } } });
+    return { keys: events.map((event) => filter.filter(event)).filter((kept): kept is string => kept !== undefined), names };
+  }
+
+  it.each([
+    ["the way Ink splits it", [`${ESC}P`, ">|kitty(0.43.1)", `${ESC}\\`, "h", "i"]],
+    ["with its text in two reads", [`${ESC}P`, ">|kitty", "(0.43.1)", `${ESC}\\`, "h", "i"]],
+    ["with its first ESC read alone", ["P>|kitty(0.43.1)", `${ESC}\\`, "h", "i"]],
+    ["with its last ESC read alone", [`${ESC}P`, ">|kitty(0.43.1)", ESC, "\\", "h", "i"]],
+    ["ended by an 8-bit terminator", [`${ESC}P`, ">|kitty(0.43.1)\u009chi"]]
+  ])("takes it out %s", (_name, events) => {
+    const { keys, names } = deliver(events);
+    expect(names).toEqual(["kitty(0.43.1)"]);
+    expect(keys.join("")).toBe("hi");
+  });
+
+  it("takes an answer that comes after typing, and only one", () => {
+    const answer = [`${ESC}P`, ">|ghostty 1.4.0", `${ESC}\\`];
+    expect(deliver(["a", ...answer, "b", "P>|x"])).toEqual({ keys: ["a", "b", "P>|x"], names: ["ghostty 1.4.0"] });
+  });
+
+  it("delivers the same keys as before when nobody asked", () => {
+    const typed = [`${ESC}P`, ">|kitty(0.43.1)", "P>|x"];
+    expect(deliver(typed, false)).toEqual({ keys: typed, names: [] });
+  });
+
+  it("delivers Alt+Shift+P and what is typed after it", () => {
+    expect(deliver([`${ESC}P`, "a", "b"])).toEqual({ keys: ["a", "b"], names: [] });
+  });
+});

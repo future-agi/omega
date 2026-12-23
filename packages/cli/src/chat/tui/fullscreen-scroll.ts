@@ -30,10 +30,10 @@ export function estimateMessageLines(m: TuiMessage, columns = 80): number {
     }
     const out = m.tool?.output ?? "";
     const bodyLines = out.length > 0 ? Math.min(wrappedLineCount(out, columns), 10) : 0;
-    return bodyLines + 5; // card border (2) + header + summary + a margin
+    return bodyLines + 5 + (m.tool?.picture?.rows ?? 0); // card border (2) + header + summary + a margin
   }
   const text = m.text ?? "";
-  return wrappedLineCount(text, columns) + 2; // speaker header + wrapped body + top margin
+  return wrappedLineCount(text, columns) + 2 + (m.picture?.rows ?? 0); // speaker header + wrapped body + top margin
 }
 
 export interface FullscreenWindow {
