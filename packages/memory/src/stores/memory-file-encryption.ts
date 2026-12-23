@@ -429,7 +429,10 @@ export class MemoryFileCipher {
     if (keyId(key) !== id) return undefined;
     await new MemoryFileCipher(filePath, { key }).open(raw); // it opens this memory, or this throws
     const kept = writeHomeKey(id, key.toString("base64"));
-    claimKey(store, id);
+    if (!claimKey(store, id)) {
+      const earlier = claimedKeyId(store); // of a memory that was here before this one
+      if (earlier !== undefined && earlier !== id) { dropClaim(store, earlier); claimKey(store, id); }
+    }
     return { beside, kept };
   }
 

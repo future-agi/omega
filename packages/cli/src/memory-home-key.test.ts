@@ -1,4 +1,5 @@
 /** A memory whose disk gives every file the same rights: its key is copied into the Omega home, but only for a memory this person may use. */
+import { execFileSync } from "node:child_process";
 import {
   chmodSync,
   cpSync,
@@ -142,6 +143,58 @@ describe.skipIf(process.platform === "win32")("the key of a memory on such a dis
     mkdirSync(path.dirname(copy), { recursive: true });
     cpSync(file, copy);
     expect(memoryFileHold(copy)).toBe("came-with-project");
+  });
+  it.each(["a plain folder", "a repository that tracks it"])(
+    "in the home does not open a copy of the person's own memory in %s that nobody trusts",
+    async (where) => {
+      await createChatMemoryStore(file).put(note("a"));
+      onFat();
+      await chatStart();
+      rmSync(`${file}.key`);
+      const own = file;
+      const other = path.join(top, "other");
+      file = path.join(other, ".omega", "chat-memory.json");
+      mkdirSync(path.dirname(file), { recursive: true });
+      cpSync(own, file);
+      if (where !== "a plain folder") {
+        execFileSync("git", ["init", "-q"], { cwd: other });
+        execFileSync("git", ["add", "-f", ".omega/chat-memory.json"], { cwd: other });
+      }
+      const before = readFileSync(file, "utf8");
+      for (const fixed of [true, false]) {
+        disk.fixedRights = fixed;
+        expect(memoryFileHold(file)).toBe("came-with-project");
+        const [line, ...more] = await chatStart();
+        expect(more).toEqual([]);
+        expect(line).toContain("omega permissions trust-directory trusted");
+        await expect(contents(createChatMemoryStore(file))).rejects.toThrow(
+          "came with the project",
+        );
+        await expect(createChatMemoryStore(file).put(note("b"))).rejects.toThrow(
+          "came with the project",
+        );
+      }
+      expect(readFileSync(file, "utf8")).toBe(before);
+      expect(await contents(createChatMemoryStore(own))).toEqual(["a"]);
+      trust(other);
+      expect(await contents(createChatMemoryStore(file))).toEqual(["a"]);
+    },
+  );
+  it("is known for the memory at its path also when another memory was there before", async () => {
+    await createChatMemoryStore(file).put(note("a"));
+    onFat();
+    await chatStart();
+    for (const gone of [file, `${file}.key`]) rmSync(gone);
+    const made = path.join(top, "made", ".omega", "chat-memory.json");
+    disk.fixedRights = false;
+    await createChatMemoryStore(made).put(note("b"));
+    for (const ending of ["", ".key"]) cpSync(`${made}${ending}`, `${file}${ending}`);
+    onFat();
+    await chatStart();
+    rmSync(`${file}.key`);
+    expect(homeKeys()).toHaveLength(2);
+    expect(memoryFileHold(file)).toBeUndefined();
+    expect(await contents(createChatMemoryStore(file))).toEqual(["b"]);
   });
   it("in the home refuses a clear-text file in the place of the memory, as a key beside it does", async () => {
     await createChatMemoryStore(file).put(note("a"));

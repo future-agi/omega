@@ -29,6 +29,7 @@ import {
 } from "./first-start.js";
 import { ownField } from "./own-fields.js";
 import {
+  homeKeyIsForMemoryAt,
   homeKeyOfMemory,
   isOwnMemoryKey,
   keyFileBesideMemory,
@@ -215,7 +216,8 @@ export function dreamScheduleHeld(filePath: string, env: NodeJS.ProcessEnv = pro
  * Why nothing may be read from or written to the encrypted memory at `filePath` now, or undefined when it may. In a folder that is not trusted it is
  * used only with the person's own key: one from OMEGA_MEMORY_FILE_KEY, one this user's Omega made, or one that has been here since an earlier release
  * (it is written down then, so this is asked once). What git tracks came with the project, whoever made it first, unless this person worked in this
- * very folder with that earlier release; then its key is written down for this folder only.
+ * very folder with that earlier release; then its key is written down for this folder only. A key in the Omega home counts only for the memory at the
+ * path it was made for: a copy elsewhere, also on a disk that is mounted at another path, waits for the trust of its folder.
  */
 export function foreignMemoryHold(
   filePath: string,
@@ -229,6 +231,8 @@ export function foreignMemoryHold(
       : undefined;
   const keyBeside = keyFileBesideMemory(file);
   const key = keyBeside ?? homeKeyOfMemory(file, env);
+  if (keyBeside === undefined && key !== undefined && !homeKeyIsForMemoryAt(file, env))
+    return "came-with-project"; // a copy of a memory brings no key, so it is not opened with the one in the home
   const beside = BESIDE_MEMORY.map((ending) => `${file}${ending}`).filter((name) =>
     existsSync(name),
   );

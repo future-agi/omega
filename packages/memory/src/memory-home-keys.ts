@@ -1,7 +1,8 @@
 /**
  * The keys of memories on a disk that gives every file the same rights (FAT, NTFS). Other users of the computer could read a key file beside such a
  * memory, so its key is kept in the person's Omega home: `memory-store-keys/<key id>.key`. A sealed memory names its key id, so the key is found again
- * when the disk is mounted somewhere else. `<hash of the memory's path>.first/<key id>` says which key the first save at that path made.
+ * when the disk is mounted somewhere else. `<hash of the memory's path>.first/<key id>` says which key was made, or copied here, for the memory at that
+ * path; the command line opens a memory in a folder nobody trusts only with that one.
  */
 import { createHash, randomBytes } from "node:crypto";
 import {

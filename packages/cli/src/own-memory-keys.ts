@@ -91,6 +91,11 @@ const homeClaim = (filePath: string, env: NodeJS.ProcessEnv): string =>
 export function memoryHadKey(filePath: string, env: NodeJS.ProcessEnv): boolean {
   return existsSync(`${path.resolve(filePath)}.key`) || existsSync(homeClaim(filePath, env));
 }
+/** Whether the key in the Omega home was made, or copied there, for the memory at this very path. A copy of the memory in another folder names the same key. */
+export function homeKeyIsForMemoryAt(filePath: string, env: NodeJS.ProcessEnv): boolean {
+  const id = sealedKeyId(filePath);
+  return id !== undefined && existsSync(path.join(homeClaim(filePath, env), id));
+}
 /** Takes back a key that was made for a memory which was then not written. */
 export function forgetHomeKeyOf(filePath: string, env: NodeJS.ProcessEnv): void {
   const claim = homeClaim(filePath, env);
