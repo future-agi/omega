@@ -40,6 +40,16 @@ The per-call allowance is resolved in this order:
 4. If no valid limit was declared and `capabilities.reasoning.value` is `yes`, 8,192 combined tokens.
 5. Otherwise, 1,024 tokens. An unknown capability is not treated as reasoning support.
 
+A Claude model that thinks by default (Claude 5 and later) or has `thinkingEffort` set, on the Anthropic Messages
+provider, gets more when neither 1 nor 2 is set, because its thinking counts toward the limit: up to the limit the
+provider sends without a budget, which is 32,000 unless you set `maxTokens`. One call holds at most a quarter of what
+is left of the budget. Up to 8,192 tokens it may hold more, as long as a next small call still fits. A call
+that starts at the same time and would find too little left waits for a running call to end, for two minutes at most
+and never past the `deadline` of its run. A call that breaks off after it was sent, or
+finishes without a usage report, counts with all it held; later calls of that budget then hold at most 4,096 tokens. When
+about 3,000 tokens or fewer are left, steps 3 to 5 apply, and if a model that thinks by default then uses
+them all without an answer, the run ends and names the budget.
+
 In hard (`block`) mode, the remaining token/USD budget may lower **any** allowance, and a call that
 cannot afford one output token is refused. Reasoning headroom does not increase the run's spend ceiling
 or override an explicit cap. Declare a lower route limit or set `reserveOutputTokens` if an

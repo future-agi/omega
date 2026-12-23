@@ -5457,6 +5457,7 @@ export class OmegaRuntime {
             ...(outputByteLimit !== undefined ? { outputByteLimit } : {}),
             ...(promptCacheKey !== undefined && ownField(agent, "promptCaching") !== false ? { promptCache: { key: promptCacheKey } } : {}),
             ...(providerMetadata !== undefined ? { metadata: providerMetadata } : {}),
+            ...runEndsAtField(toolRunDeadline(deadlineRun, {}).deadlineAtMs ?? (context as Pick<ToolExecutionContext, "deadlineAtMs">).deadlineAtMs),
             ...(runSignal !== undefined ? { signal: runSignal } : {})
           };
           const allowedRequest: ModelRequest = runOutputAllowance === undefined
@@ -13529,6 +13530,7 @@ function withModelBoundError(errors: WeakMap<ToolResult, JsonValue>, result: Too
 }
 
 import { toolRunDeadline } from "./tool-run-deadline.js";
+import { runEndsAtField } from "./model-thinking-room.js";
 
 // Each model call of a run counts its stream-cut resends against the run's budget. Imported last so the line numbers above stay put.
 import { withStreamCutResendRun } from "./model-stream-cut-resend.js";

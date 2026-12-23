@@ -5,6 +5,7 @@ import { canonicalJson, sha256Hex } from "./canonical-json.js";
 import { carryPhysicalRouteUncertainty, physicalProviderMap } from "./model-provider-physical-map.js";
 import { holdsField, ownField, setOwn } from "./own-fields.js";
 import { linkWrappedProviderForDetection } from "./provider-detection-link.js";
+import { fitsRoomLimit, keepsForCache, keysResponseCache } from "./model-thinking-room.js";
 import {
   OMEGA_MODEL_PROVIDER_PHYSICAL_MAP,
   OMEGA_MODEL_PROVIDER_SPEND_BINDING,
@@ -151,13 +152,13 @@ export function withModelResponseCache(
       // A caller can mutate message arrays while lookup is pending. Do not use a stale
       // hit or publish the ensuing response under the request's previous digest.
       if (!requestUnchanged(id, request, key)) return abortable(() => generate(request), signal);
-      if (hit !== undefined) {
+      if (hit !== undefined && fitsRoomLimit(request, hit)) {
         const response = isolatedResponse(hit);
         signal?.throwIfAborted();
         return response;
       }
       const response = await abortable(() => generate(request), signal);
-      if (!requestUnchanged(id, request, key)) return response;
+      if (!requestUnchanged(id, request, key) || !keepsForCache(request, response)) return response;
       const stored = isolatedResponse(response);
       signal?.throwIfAborted();
       await abortable(() => cache.set(key, stored), signal);
@@ -178,7 +179,7 @@ export function withModelResponseCache(
 function requestKey(providerId: string, request: ModelRequest): string {
   const fields = Object.create(null) as Record<string, unknown>;
   for (const key of Object.keys(request)) {
-    if (key !== "signal") fields[key] = ownField(request, key);
+    if (keysResponseCache(request, key)) fields[key] = ownField(request, key);
   }
   return sha256Hex(canonicalJson({ providerId, request: copyRequestArrays(fields) }));
 }

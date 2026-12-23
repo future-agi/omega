@@ -4626,6 +4626,11 @@ export class AnthropicMessagesProvider implements ModelProvider {
     this.requestModel = options.model;
     this.fetchImpl = nativeFormatFallbackFetch(strictToolsFallbackFetch(keepModelFetchOnHost(options.fetch ?? globalModelFetch()), options), options, "output_config");
     this.hardBudget = {
+      // A model that thinks and decides itself how much needs more than the flat allowance of a budget.
+      ...thinkingRoomDeclaration(anthropicThinksByDefault(options.model), (request) => {
+        const { adaptiveThinking, budgetThinking, configuredMaxTokens } = this.thinkingOf(request);
+        return adaptiveThinking || (!budgetThinking && anthropicThinksByDefault(options.model)) ? options.maxTokens ?? configuredMaxTokens : undefined;
+      }),
       // The body counts bytes; images Anthropic fetches and PDF pages it renders are added from
       // `anthropic-media-token-bound.ts`, and a PDF that cannot be bounded is refused.
       estimateInputTokens: (request: ModelRequest) => {
@@ -5121,6 +5126,44 @@ export class AnthropicMessagesProvider implements ModelProvider {
     }
   }
 
+  /** What a request does about thinking, and the `max_tokens` it carries when it sets no limit of its own. */
+  private thinkingOf(request: ModelRequest) {
+    const { reasoningEffort, thinkingBudget: requestBudget } = readRequestReasoning(request, 1024);
+    const thinkingBudget = requestBudget ?? this.options.thinkingBudget;
+    const requestExplicitlySuppressesThinking = reasoningEffort === "";
+    const requestThinkingEffort = reasoningEffort ?? (requestBudget === undefined ? this.options.thinkingEffort : undefined);
+    const thinkingEffort = typeof requestThinkingEffort === "string" && requestThinkingEffort.length > 0
+      ? requestThinkingEffort
+      : undefined;
+    const budgetSet = !requestExplicitlySuppressesThinking
+      && thinkingEffort === undefined
+      && typeof thinkingBudget === "number"
+      && thinkingBudget >= 1024;
+    // A model that refuses a budget decides itself how much to think; the room a budget would get is kept.
+    const budgetRefused = budgetSet && anthropicRefusesSampling(this.options.model);
+    const adaptiveThinking = thinkingEffort !== undefined || budgetRefused;
+    const budgetThinking = budgetSet && !budgetRefused;
+    const thinkingOn = adaptiveThinking || budgetThinking;
+    const baseMax = this.options.maxTokens ?? 4096;
+    // Extended thinking shares the `max_tokens` budget with the VISIBLE answer. Adaptive thinking
+    // (newer models decide their own thinking depth) can spend the WHOLE budget on the thinking block
+    // and stop at `stop_reason: max_tokens` before emitting a single answer token — the caller then
+    // sees an empty reply (observed: sonnet-4.x on hard reasoning prompts streamed 57 thinking deltas,
+    // no text block, empty content). The budget_tokens path already reserves headroom (+8192); adaptive
+    // thinking got NONE (maxTokens === baseMax), so a small baseMax (default 4096) guaranteed truncation.
+    // Give adaptive thinking a generous floor so the answer is never crowded out (max_tokens is a cap,
+    // not a target — a larger cap costs nothing unless the model actually needs the room). Overridable.
+    const adaptiveFloor = Number(process.env["OMEGA_ANTHROPIC_ADAPTIVE_MAX_TOKENS"]) || 32000;
+    // A model that thinks without being asked needs that room too, unless the caller chose a limit.
+    const thinksUnasked = !thinkingOn && this.options.maxTokens === undefined && anthropicThinksByDefault(this.options.model);
+    const configuredMaxTokens = budgetThinking
+      ? Math.max(baseMax, (thinkingBudget ?? 0) + 8192)
+      : adaptiveThinking
+        ? Math.max(baseMax, adaptiveFloor, budgetRefused ? thinkingBudget! + 8192 : 0)
+        : thinksUnasked ? Math.max(baseMax, adaptiveFloor) : baseMax;
+    return { thinkingBudget, thinkingEffort, adaptiveThinking, budgetThinking, thinkingOn, configuredMaxTokens };
+  }
+
   /**
    * Which provider defaults this request carries, read from the body and the beta header this provider builds for it:
    * beta names, context-management edit names, the cache lifetime, server tool names, and the defaults a `false` option
@@ -5410,42 +5453,10 @@ export class AnthropicMessagesProvider implements ModelProvider {
     }
     // Extended thinking: newer models (opus-4.8) use ADAPTIVE thinking + output_config.effort; older ones use
     // enabled + budget_tokens. thinkingEffort (adaptive) takes precedence.
-    const { reasoningEffort, thinkingBudget: requestBudget } = readRequestReasoning(request, 1024);
+    const { thinkingBudget, thinkingEffort, adaptiveThinking, budgetThinking, thinkingOn, configuredMaxTokens } = this.thinkingOf(request);
     // Anthropic fast mode: a top-level `speed: "fast"` runs the same model at a faster output rate, at a
     // higher per-token price and on its own rate limit. Only `"fast"` is sent; `"standard"` is the default.
     const fastSpeed = readRequestSpeed(request) === "fast";
-    const thinkingBudget = requestBudget ?? this.options.thinkingBudget;
-    const requestExplicitlySuppressesThinking = reasoningEffort === "";
-    const requestThinkingEffort = reasoningEffort ?? (requestBudget === undefined ? this.options.thinkingEffort : undefined);
-    const thinkingEffort = typeof requestThinkingEffort === "string" && requestThinkingEffort.length > 0
-      ? requestThinkingEffort
-      : undefined;
-    const budgetSet = !requestExplicitlySuppressesThinking
-      && thinkingEffort === undefined
-      && typeof thinkingBudget === "number"
-      && thinkingBudget >= 1024;
-    // A model that refuses a budget decides itself how much to think; the room a budget would get is kept.
-    const budgetRefused = budgetSet && anthropicRefusesSampling(this.options.model);
-    const adaptiveThinking = thinkingEffort !== undefined || budgetRefused;
-    const budgetThinking = budgetSet && !budgetRefused;
-    const thinkingOn = adaptiveThinking || budgetThinking;
-    const baseMax = this.options.maxTokens ?? 4096;
-    // Extended thinking shares the `max_tokens` budget with the VISIBLE answer. Adaptive thinking
-    // (newer models decide their own thinking depth) can spend the WHOLE budget on the thinking block
-    // and stop at `stop_reason: max_tokens` before emitting a single answer token — the caller then
-    // sees an empty reply (observed: sonnet-4.x on hard reasoning prompts streamed 57 thinking deltas,
-    // no text block, empty content). The budget_tokens path already reserves headroom (+8192); adaptive
-    // thinking got NONE (maxTokens === baseMax), so a small baseMax (default 4096) guaranteed truncation.
-    // Give adaptive thinking a generous floor so the answer is never crowded out (max_tokens is a cap,
-    // not a target — a larger cap costs nothing unless the model actually needs the room). Overridable.
-    const adaptiveFloor = Number(process.env["OMEGA_ANTHROPIC_ADAPTIVE_MAX_TOKENS"]) || 32000;
-    // A model that thinks without being asked needs that room too, unless the caller chose a limit.
-    const thinksUnasked = !thinkingOn && this.options.maxTokens === undefined && anthropicThinksByDefault(this.options.model);
-    const configuredMaxTokens = budgetThinking
-      ? Math.max(baseMax, (thinkingBudget ?? 0) + 8192)
-      : adaptiveThinking
-        ? Math.max(baseMax, adaptiveFloor, budgetRefused ? thinkingBudget! + 8192 : 0)
-        : thinksUnasked ? Math.max(baseMax, adaptiveFloor) : baseMax;
     const maxTokens = resolvedOutputTokenCap(request.maxOutputTokens, configuredMaxTokens, this.id)!;
     // Anthropic rejects a request whose max_tokens does not exceed thinking.budget_tokens. A smaller cap
     // (a caller's maxOutputTokens, or a spend budget's per-call reserve) is refused here, before dispatch,
@@ -5523,7 +5534,7 @@ export class AnthropicMessagesProvider implements ModelProvider {
       model: this.options.model,
       max_tokens: maxTokens,
       ...(adaptiveThinking ? { thinking: { type: "adaptive", ...(batch ? {} : this.thinkingBinding.setting()) } } : {}),
-      ...(budgetThinking ? { thinking: { type: "enabled", budget_tokens: thinkingBudget } } : {}),
+      ...(budgetThinking ? { thinking: { type: "enabled", budget_tokens: thinkingBudget! } } : {}),
       // Adaptive thinking's effort goes in `output_config`, which also carries the native structured
       // output format; anthropicOutputConfigField builds the one object for both.
       ...anthropicOutputConfigField(request, this.options, this.baseUrl, adaptiveThinking ? thinkingEffort : undefined),
@@ -10720,6 +10731,7 @@ import { capDefaultModelOutputAllowance, isOwnOutputAllowance } from "./default-
 import { ThinkingBinding, anthropicBindsThinking, refusedThinkingFallbackFetch } from "./anthropic-thinking-binding.js";
 import { takeModelResend } from "./model-resend-allowance.js";
 import { anthropicNotSent, anthropicRefusesForcedTool, anthropicRefusesSampling, anthropicThinksByDefault, withUnmetToolChoice } from "./anthropic-model-refusals.js";
+import { thinkingRoomDeclaration } from "./model-thinking-room.js";
 import { ANTHROPIC_SCHEMA_FAILURE, anthropicSchemaFailure, ranAtAnthropic, withDiscardedReply } from "./anthropic-schema-failure.js";
 
 /** Local model servers refuse a tool whose schema has no `properties` object ("properties must be an object"), which a tool without arguments may leave out. */
