@@ -8,7 +8,8 @@
  *
  * `response.completed` and `message_stop` are such end events. A Chat Completions `finish_reason` and a Gemini
  * `finishReason` alone are not: some servers send one with the first of several tool calls, with every piece of text,
- * or ahead of a tool call. {@link ChatAnswerEnd} and {@link GeminiAnswerEnd} say when one of them can be believed.
+ * ahead of a tool call, or on an empty first chunk while the model still thinks. {@link ChatAnswerEnd} and
+ * {@link GeminiAnswerEnd} say when one of them can be believed.
  */
 import { readServerSentEventData, type SseStreamContext } from "./models.js";
 import { isJsonObject } from "./native-provider-support.js";
@@ -135,9 +136,13 @@ function isWholeJson(data: string): boolean {
   }
 }
 
+/** The fields of a Chat Completions delta that belong to the answer itself, and not to the thoughts before it. */
+const ANSWER_FIELDS: ReadonlySet<string> = new Set(["content", "refusal", "tool_calls", "images"]);
+
 /**
- * Where a Chat Completions answer stands. It is whole when every choice it showed has sent its `finish_reason` and the
- * usage has come, on chunks that hold nothing of the answer; without the usage it is unsure. An empty or `"null"`
+ * Where a Chat Completions answer stands. Until its first text or tool call it goes on, whatever finish reason, usage or
+ * thoughts have come. After that it is whole when every choice it showed has sent its `finish_reason` and the usage has
+ * come, on chunks that hold nothing of the answer; without the usage it is unsure. An empty or `"null"`
  * `finish_reason`, which some servers put on every chunk, is none. A server that sends a piece of the answer with a
  * `finish_reason`, or after it, does not mean the end by it: then only a chunk with the usage and no choice ends the
  * answer, besides `[DONE]` and the end of the stream. Usage beside a choice is no sign of the end either on a server
@@ -152,10 +157,10 @@ export class ChatAnswerEnd {
   private usage: "alone" | "beside a choice" | undefined;
 
   get reached(): AnswerEnded {
-    if (this.finished.size === 0 || ![...this.finished.values()].every(Boolean)) return false;
+    if (!this.answered || ![...this.finished.values()].every(Boolean)) return false;
     if (this.usage === "alone") return true;
     if (this.misleading) return false;
-    return this.usage !== undefined && this.answered && !this.usageAlongAnswer ? true : "unsure";
+    return this.usage !== undefined && !this.usageAlongAnswer ? true : "unsure";
   }
 
   /** Takes a chunk in and returns its choices. */
@@ -170,12 +175,10 @@ export class ChatAnswerEnd {
         this.finished.get(index) === true ||
         (typeof reason === "string" && reason !== "" && reason !== "null");
       this.finished.set(index, finished);
-      if (
-        isJsonObject(choice.delta) &&
-        Object.entries(choice.delta).some(([key, value]) => key !== "role" && holdsSomething(value))
-      ) {
+      for (const [key, value] of Object.entries(isJsonObject(choice.delta) ? choice.delta : {})) {
+        if (key === "role" || !holdsSomething(value)) continue;
         holdsAnswer = true;
-        this.answered = true;
+        if (ANSWER_FIELDS.has(key)) this.answered = true;
         if (finished) this.misleading = true;
       }
     }
@@ -189,8 +192,9 @@ export class ChatAnswerEnd {
 }
 
 /**
- * Where a native Gemini answer stands. It is whole when the prompt was refused, or when the usage has come after an
- * answer and its `finishReason`, in a chunk that holds nothing of the answer; with only a `finishReason` it is unsure.
+ * Where a native Gemini answer stands. It is whole when the prompt was refused. Until its first text or function call it
+ * goes on, whatever finish reason, usage or thoughts have come. After that it is whole when the usage has come with or
+ * after its `finishReason`, in a chunk that holds nothing of the answer; with only a `finishReason` it is unsure.
  * Usage is no sign of the end on a server that has already sent some with a piece of the answer. Once more of the answer
  * follows its `finishReason`, only the end of the stream ends it.
  */
@@ -204,7 +208,7 @@ export class GeminiAnswerEnd {
 
   get reached(): AnswerEnded {
     if (this.refused) return true;
-    if (!this.finished || this.misleading) return false;
+    if (!this.answered || !this.finished || this.misleading) return false;
     return this.usage && !this.usageAlongAnswer ? true : "unsure";
   }
 
@@ -213,18 +217,24 @@ export class GeminiAnswerEnd {
     const candidates = Array.isArray(chunk.candidates) ? chunk.candidates : [];
     if (isJsonObject(chunk.promptFeedback) && typeof chunk.promptFeedback.blockReason === "string")
       this.refused = true;
-    const holdsAnswer = candidates.some(
-      (candidate) =>
+    const parts = candidates
+      .flatMap((candidate) =>
         isJsonObject(candidate) &&
         isJsonObject(candidate.content) &&
-        Array.isArray(candidate.content.parts) &&
-        candidate.content.parts.some(isAnswerPart),
-    );
+        Array.isArray(candidate.content.parts)
+          ? candidate.content.parts
+          : [],
+      )
+      .filter(isAnswerPart);
+    const holdsAnswer = parts.length > 0;
+    if (
+      parts.some((part) => part.thought !== true && holdsSomething(part.text ?? part.functionCall))
+    )
+      this.answered = true;
     // A chunk before the last one may have a `usageMetadata` without any count.
     const usage =
       isJsonObject(chunk.usageMetadata) && typeof chunk.usageMetadata.totalTokenCount === "number";
     if (holdsAnswer) {
-      this.answered = true;
       if (this.finished) this.misleading = true;
       if (usage) this.usageAlongAnswer = true;
     }
@@ -234,13 +244,13 @@ export class GeminiAnswerEnd {
       )
     )
       this.finished = true;
-    this.usage = !holdsAnswer && this.answered && this.finished && (this.usage || usage);
+    this.usage = !holdsAnswer && this.finished && (this.usage || usage);
     return candidates;
   }
 }
 
 /** True for a Gemini part with something of the answer: more than the signature of the thoughts before it. */
-function isAnswerPart(part: unknown): boolean {
+function isAnswerPart(part: JsonValue): part is JsonObject {
   return (
     isJsonObject(part) &&
     Object.entries(part).some(([key, value]) => key !== "thoughtSignature" && holdsSomething(value))

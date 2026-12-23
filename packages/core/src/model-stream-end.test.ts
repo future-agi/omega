@@ -689,6 +689,85 @@ describe("a finish reason alone does not cut an answer that goes on", { timeout:
     },
   );
 
+  // Nothing of the answer has come before the pause. `first` is what the server sends ahead of it.
+  const chatUnanswered: readonly (readonly [string, readonly object[]])[] = [
+    ["alone", [delta({ role: "assistant", content: "" }, "stop")]],
+    ["with usage", [{ ...delta({ role: "assistant", content: "" }, "stop"), usage: chatUsage }]],
+    ["and the usage after it", [delta({ role: "assistant", content: "" }, "stop"), usageAlone]],
+    [
+      "after some reasoning",
+      [delta({ reasoning_content: "Hm." }), { ...delta({}, "stop"), usage: chatUsage }],
+    ],
+  ];
+  const geminiUnanswered: readonly (readonly [string, readonly string[]])[] = [
+    ["alone, two times", [gemini([], stop), gemini([], stop)]],
+    ["with usage", [gemini([], stop, geminiUsage)]],
+    [
+      "after some thoughts",
+      [gemini([{ text: "Hm.", thought: true }]), gemini([], stop, geminiUsage)],
+    ],
+  ];
+  const chatAnswer = [
+    delta({ content: "One." }),
+    delta(call(0, '{"q":1}')),
+    delta({}, "tool_calls"),
+    usageAlone,
+  ];
+  const geminiAnswer = [
+    gemini([{ text: "One." }]),
+    gemini([functionCall(1)]),
+    gemini([], stop, geminiUsage),
+  ];
+  const unanswered = [
+    ...chatUnanswered.flatMap(([name, first]) => [
+      [`Chat Completions, ${name}`, completions, first.map(sse), chatAnswer.map(sse), 0] as const,
+      [`SAP AI Core, ${name}`, sapCore, first.map(sap), chatAnswer.map(sap), 0] as const,
+    ]),
+    ...geminiUnanswered.map(
+      ([name, first]) => [`native Gemini, ${name}`, vertex, first, geminiAnswer, 1] as const,
+    ),
+  ];
+
+  it.each(unanswered)(
+    "%s: a finish reason ahead of the whole answer waits for the answer as long as it takes",
+    async (_name, wire, first, late, callId) => {
+      const { response } = await readOnClock(wire, [
+        ...first,
+        1_300,
+        ": waiting\n\n",
+        90_000,
+        ...late,
+      ]);
+      expect(response).toMatchObject({
+        content: "One.",
+        toolCalls: [lookup(callId, { q: 1 })],
+        usage: { inputTokens: 100 },
+      });
+    },
+  );
+
+  it.each([
+    [
+      "Chat Completions",
+      completions,
+      [sse(delta({}, "content_filter")), sse(usageAlone)],
+      { kind: "content_blocked", providerReason: "content_filter" },
+    ] as const,
+    [
+      "native Gemini",
+      vertex,
+      [gemini([], { finishReason: "SAFETY" }, geminiUsage)],
+      { kind: "content_blocked", providerReason: "SAFETY" },
+    ] as const,
+  ])(
+    "%s: an answer that stays empty ends when the server closes",
+    async (_name, wire, steps, decline) => {
+      const { response, ms } = await readOnClock(wire, [...steps, 40_000]);
+      expect(response).toMatchObject({ content: "", decline, usage: { inputTokens: 100 } });
+      expect(ms).toBeGreaterThanOrEqual(40_000);
+    },
+  );
+
   it.each([
     [
       "Chat Completions, no usage",
