@@ -1817,7 +1817,18 @@ async function runChatCommand(
     }
   });
   let agent = composeChatAgent(initialChatAgent);
+  let composedMode = operatorState.permissionMode; // the approval mode this prompt names
   app.registerAgent(agent);
+  /** Take a prompt composed for this chat: the refreshes before a turn know it as its own. */
+  const adoptComposedAgent = (next: ReturnType<typeof chatAgent>): void => {
+    memberBaseAgentSpec = next.spec;
+    lastLineBaseInstructions = next.spec.instructions;
+    composedMode = operatorState.permissionMode;
+    agent = composeChatAgent(next);
+    app.registerAgent(agent);
+    refreshMemberToolBridge();
+  };
+  const composeAgentAgain = (): void => adoptComposedAgent(chatAgent(activeProviderId, tools, projectInstructionText, lineChatEnvironment()));
   const renderProjectPrompt = (text: string | undefined) => chatAgent(activeProviderId, tools, text, lineChatEnvironment()).spec.instructions; const instructionTrustChanged = () => instructionTrust !== directoryTrustAllowsRelaxations({ workspaceRoot, env: io.env ?? process.env });
   const reloadProjectInstructions = (decidedHere = false): typeof projectInstructionStatus => { // decidedHere: this chat's own `/trust`; any other trust change is announced
     const trustBefore = instructionTrust, statusBefore = projectInstructionStatus; projectInstructionStatus = readProjectInstructions(true); if (!decidedHere && instructionTrust !== trustBefore) process.stderr.write(`omega chat: ${directoryTrustChangedNotice({ trusted: instructionTrust, before: statusBefore, now: projectInstructionStatus, fix: lineTrustFix })}\n`);
@@ -1889,16 +1900,7 @@ async function runChatCommand(
     activeProvider = nextProv; sayLeftOutLimit();
     model = nextModel ?? nextProv.id;
     activeProviderId = nextProv.id;
-    const nextAgent = chatAgent(
-      activeProviderId,
-      tools,
-      projectInstructionText,
-      { ...(toolSurface !== undefined ? { toolSurface } : {}), ...(userId !== undefined ? { userId } : {}) },
-    );
-    memberBaseAgentSpec = nextAgent.spec;
-    agent = composeChatAgent(nextAgent);
-    app.registerAgent(agent);
-    refreshMemberToolBridge();
+    composeAgentAgain();
   };
   onPreviousDefault(startupProvider, (next) => goOnWith(next.provider, next.model));
   refreshMemberToolBridge(); const memoryBlockSend = resolveChatMemoryBlockSend(cfgArgs); const readChatMemoryBlocks = chatScopeMemoryBlockReader(memory, () => ({ projectId, agentId: CHAT_AGENT_ID })); const refreshChatMemoryBlockSection = async (): Promise<void> => { const blocksPart = memoryBlockSend.enabled ? renderChatMemoryBlockSection(planChatMemoryBlockSend((await readChatMemoryBlocks().catch(() => undefined)) ?? [], memoryBlockSend.capTokens)) : ""; let livingPart = ""; if (resolveLearningEnabled(cfgArgs)) { try { const { hydrateAgentWithLivingBrief } = await import("./living-memory-hook.js"); const hydrated = await hydrateAgentWithLivingBrief({ agent: { ...agent.spec, instructions: "" }, memory, tenant: chatLivingTenant({ workspaceId: projectId, agentId: CHAT_AGENT_ID, userId }), enabled: true, maxTokens: 600 }); if (hydrated.injected && typeof hydrated.agent.instructions === "string") livingPart = hydrated.agent.instructions.trim(); } catch { /* fail-safe */ } } const next = [blocksPart, livingPart].filter((s) => s.length > 0).join("\n\n"); if (next === memoryBlockSection) return; memoryBlockSection = next; agent = composeChatAgent({ ...agent, spec: memberBaseAgentSpec }); app.registerAgent(agent); }; // + Wave-12 Living Wake-Up Brief: read each turn, so a block or distilled skill made mid-session reaches the next turn
@@ -2204,12 +2206,8 @@ async function runChatCommand(
     getProvider: () => activeProvider,
     setProvider: (next) => { activeProvider = next; },
     getAgent: () => agent, getMemoryBlockSend: () => memoryBlockSend,
-    setAgent: (next) => {
-      memberBaseAgentSpec = next.spec;
-      agent = composeChatAgent(next);
-      app.registerAgent(agent);
-      refreshMemberToolBridge();
-    },
+    setAgent: adoptComposedAgent,
+    getEnvironment: lineChatEnvironment,
     getProjectInstructionText: () => projectInstructionText,
     getToolSurface: () => toolSurface,
     getProjectInstructionStatus: () => (instructionTrustChanged() ? reloadProjectInstructions() : projectInstructionStatus), // a decision saved by another chat
@@ -2248,12 +2246,7 @@ async function runChatCommand(
   });
   lineSlashCommandsFn = () => slashRegistry.palette().map((entry) => entry.name);
   if (!oneShot && io.oneShot !== true && toolSurface.mode !== "lean" && memberBaseAgentSpec.instructions === lastLineBaseInstructions) {
-    const refreshed = chatAgent(activeProviderId, tools, projectInstructionText, lineChatEnvironment());
-    memberBaseAgentSpec = refreshed.spec;
-    lastLineBaseInstructions = refreshed.spec.instructions;
-    agent = composeChatAgent(refreshed);
-    app.registerAgent(agent);
-    refreshMemberToolBridge();
+    composeAgentAgain();
   }
   const dispatchLineCommand = async (line: string): Promise<boolean> => {
     const command = new AbortController();
@@ -2707,6 +2700,8 @@ async function runChatCommand(
     turn += 1;
     // A trust decision recorded since the instructions were read (another process, `omega permissions
     // trust-directory`, or a trust log that stopped verifying) applies to this turn's prompt: read them again.
+    // The approval mode may have changed as well, by `/mode` or a permission profile.
+    if (operatorState.permissionMode !== composedMode && memberBaseAgentSpec.instructions === lastLineBaseInstructions) composeAgentAgain();
     if (toolRuntime.adoptLateMcpTools(tools)) { memberBaseAgentSpec = { ...memberBaseAgentSpec, tools: tools.map((tool) => tool.name) }; agent = composeChatAgent({ ...agent, tools, spec: memberBaseAgentSpec }); app.registerAgent(agent); refreshMemberToolBridge(); } // resources or prompts a server began to offer
     if (instructionTrustChanged()) reloadProjectInstructions(); const skillsTrustedElsewhere = await refreshLearnedSkills().catch(() => []); if (skillsTrustedElsewhere.length > 0) process.stderr.write(`omega chat: Skills loaded (directory trusted): ${skillsTrustedElsewhere.join(", ")}\n`); await refreshChatMemoryBlockSection(); // this turn sends the blocks as stored at its start
 
