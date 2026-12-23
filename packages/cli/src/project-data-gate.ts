@@ -476,6 +476,17 @@ function pathspec(name: string): string {
   return `:(literal${process.platform === "linux" ? "" : ",icase"})${name}`;
 }
 
+/** The project that `filePath`, a file in an `.omega/`, belongs to: the one the person shares it from with a link of their own, else the one it is named in. */
+export function projectOfFile(filePath: string, env: NodeJS.ProcessEnv): string {
+  const file = path.resolve(filePath);
+  const named = holderOfOmegaDir(file) ?? path.dirname(file);
+  if (liesOutside(file, env)) return named;
+  const root = realPathOr(named);
+  const place = placeOf(root, path.relative(named, file))?.place;
+  if (place === undefined || isInside(place, root)) return named;
+  return holderOfOmegaDir(place) ?? named;
+}
+
 /** As many as Linux follows. */
 const MOST_LINKS = 40;
 

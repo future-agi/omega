@@ -420,6 +420,8 @@ const MAX_APPROVAL_WAIT_MS = 300_000;
 export interface RunMcpApprovalOptions {
   readonly storePath: string;
   readonly waitMs: number;
+  /** The person named the store with `--permission-store`. */
+  readonly storeNamed?: boolean;
 }
 
 function permissionApprovalMetadata(data: TraceEvent["data"]): { readonly permissionRequestId?: string; readonly permissionStatus?: string } | undefined {
@@ -462,7 +464,7 @@ export function runMcpApprovalOptions(args: readonly string[]): RunMcpApprovalOp
       throw new Error(`--approval-wait must be a whole number of milliseconds from 0 to ${MAX_APPROVAL_WAIT_MS}.`);
     }
   }
-  return { storePath, waitMs };
+  return { storePath, waitMs, storeNamed: storeIndex >= 0 };
 }
 
 /** `store` showing only the grants `keep` admits, read afresh on every lookup; requests and writes pass straight through. */
@@ -492,10 +494,13 @@ export function createRunMcpApprovalHandler(options: {
   readonly storePath: string;
   /**
    * `true` only when the run's directory is trusted: `directoryTrustAutoApprovalGate` over the run's cwd. Read on every
-   * call. A `per-call` grant still answers its one queued call, and the grant made for this run's own request while it
-   * waits (`--approval-wait`) still covers that call, whatever its duration: that is a person's answer, not a memory.
+   * call. A `per-call` grant still answers its one queued call when it was given in this folder on this computer, and the
+   * grant made for this run's own request while it waits (`--approval-wait`) still covers that call, whatever its duration:
+   * that is a person's answer, not a memory.
    */
   readonly trustAllowsAutoApprovals: () => boolean;
+  /** The person named the store: every grant in it is theirs to use, also one this computer did not sign. */
+  readonly storeNamed?: boolean;
   readonly waitMs?: number;
   readonly json?: boolean;
   readonly stderr?: (text: string) => void;
@@ -503,9 +508,14 @@ export function createRunMcpApprovalHandler(options: {
 }) {
   const store = new FilePermissionStore(options.storePath);
   const trusted = options.trustAllowsAutoApprovals;
-  // Every grant lookup sees only what the directory's trust admits; `standing` finds what it withholds, to say so.
-  const controller = new PermissionController(grantsWhere(store, (grant) => grant.duration === "per-call" || trusted()));
-  const standing = new PermissionController(grantsWhere(store, (grant) => grant.duration !== "per-call"));
+  // Whose yes it is: one given for another folder never counts here, one this computer did not sign only in a trusted folder.
+  const yes = (grant: PermissionGrantRecord): PermissionYes => (options.storeNamed === true ? "here" : permissionYes(options.storePath, grant));
+  const given = (grant: PermissionGrantRecord): boolean => { const whose = yes(grant); return whose === "here" || (whose === "unknown" && trusted()); };
+  // Every grant lookup sees only what the directory's trust admits; `standing` and `notGiven` find what is withheld, to say so.
+  const counts = (grant: PermissionGrantRecord): boolean => (grant.duration === "per-call" || trusted()) && given(grant);
+  const controller = new PermissionController(grantsWhere(store, counts));
+  const standing = new PermissionController(grantsWhere(store, (grant) => grant.duration !== "per-call" && yes(grant) !== "elsewhere"));
+  const notGiven = new PermissionController(grantsWhere(store, (grant) => !given(grant)));
   const waitMs = options.waitMs ?? 0;
   const pollIntervalMs = Math.max(10, options.pollIntervalMs ?? 50);
   const stderr = options.stderr ?? ((text: string) => { process.stderr.write(text); });
@@ -515,7 +525,8 @@ export function createRunMcpApprovalHandler(options: {
   const consumeQueuedGrant = async (
     approval: ToolApprovalRequest,
     context: RuntimeContext,
-    requiredRequestId?: string
+    requiredRequestId?: string,
+    admits: (grant: PermissionGrantRecord) => boolean = given
   ): Promise<ToolApprovalDecision | undefined> => {
     const userId = Object.hasOwn(context, "userId") ? context.userId : undefined;
     const workspaceId = Object.hasOwn(context, "workspaceId") ? context.workspaceId : undefined;
@@ -527,6 +538,7 @@ export function createRunMcpApprovalHandler(options: {
       ...(workspaceId !== undefined ? { workspaceId } : {}),
       reason: "Consumed by omega run CLI approval.",
       match: (grant, reqRecord) => {
+        if (!admits(grant)) return false;
         if (requiredRequestId !== undefined) return grant.requestId === requiredRequestId;
         const metadata = reqRecord !== undefined && Object.hasOwn(reqRecord, "metadata") ? reqRecord.metadata : undefined;
         return metadata !== undefined && Object.hasOwn(metadata, "omegaRunMcpReview") && metadata.omegaRunMcpReview === true;
@@ -560,6 +572,8 @@ export function createRunMcpApprovalHandler(options: {
     const consumed = await consumeQueuedGrant(approval, context);
     if (consumed !== undefined) return consumed;
 
+    // What is in the store now is not an answer to the question this run is about to ask.
+    const before = new Set((await store.listGrants()).map((grant) => grant.id));
     const decision = await controller.resolveToolApproval(approval, context, { metadata: { omegaRunMcpReview: true } });
     if (decision.approved) return decision;
 
@@ -572,7 +586,8 @@ export function createRunMcpApprovalHandler(options: {
     const withheldNote = withheld === undefined
       ? ""
       : ` A standing grant (${withheld.duration}) covers it, but this directory is running REDUCED (directory trust), which withholds remembered approvals; to use it, trust this directory: run \`${TRUST_DIRECTORY_COMMAND}\` in it.`;
-    const cause = `Tool ${toolLabel} requires approval (request ${requestId}).${withheldNote}`;
+    const other = withheld === undefined ? await notGiven.activeGrantForToolApproval(approval, context) : undefined;
+    const cause = `Tool ${toolLabel} requires approval (request ${requestId}).${withheldNote}${other === undefined ? "" : notGivenNote(yes(other), options.storePath)}`;
     if (json) {
       stderr(`${JSON.stringify({ code: MCP_APPROVAL_REQUESTED, requestId, toolName: toolLabel, cause, next: nextCmd })}\n`);
     } else {
@@ -587,10 +602,11 @@ export function createRunMcpApprovalHandler(options: {
       const current = await store.getRequest(requestId);
       if (current === undefined || current.status === "pending") continue;
       if (current.status === "approved") {
-        const consumedWaited = await consumeQueuedGrant(approval, context, requestId);
+        const answers = (grant: PermissionGrantRecord): boolean => given(grant) || (grant.requestId === requestId && !before.has(grant.id));
+        const consumedWaited = await consumeQueuedGrant(approval, context, requestId, answers);
         if (consumedWaited !== undefined) return consumedWaited;
         // A reduced directory withholds remembered grants, not the answer to this run's own request.
-        const answered = trusted() ? controller : new PermissionController(grantsWhere(store, (grant) => grant.requestId === requestId));
+        const answered = new PermissionController(grantsWhere(store, (grant) => counts(grant) || (grant.requestId === requestId && answers(grant))));
         const covered = await answered.activeGrantForToolApproval(approval, context);
         if (covered !== undefined && covered.duration !== "per-call") {
           return answered.resolveToolApproval(approval, context);
@@ -626,3 +642,14 @@ export function createRunMcpApprovalHandler(options: {
     return decision;
   };
 }
+
+/** Why an approval that covers the call does not count, and the ways that also work without a terminal. */
+function notGivenNote(whose: PermissionYes, storePath: string): string {
+  const shown = shellWord(storePath, undefined);
+  const why = whose === "elsewhere"
+    ? "was given for another folder"
+    : "was not given in this folder on this computer, or it is from an earlier release";
+  const trust = whose === "elsewhere" ? "" : ` trust this folder: run \`${TRUST_DIRECTORY_COMMAND}\` in it,`;
+  return ` An approval in ${shown} covers it, but it ${why}, so it is not used. Approve the call here,${trust} or name the file with \`--permission-store ${shown}\`.`;
+}
+import { permissionYes, type PermissionYes } from "./permission-yes.js";
