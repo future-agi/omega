@@ -467,6 +467,24 @@ describe("after /delete --all confirm no file holds a remembered fact", () => {
     expect(text).toContain("this chat's saved session was deleted by another command or window");
   }, 120_000);
 
+  it("names the recorded turns of a session that an earlier version saved masked, and its rows not", async () => {
+    await lineChat(["the masked pangolin"], new RememberModel(), ["--session", "kinkajou"]);
+    const file = path.join(root, RUNS);
+    const credential = ["postgres", "dev"].join("-");
+    writeFileSync(file, readFileSync(file, "utf8").replaceAll("kinkajou", `${credential}-7`));
+    const records = filesWith("kinkajou").filter((name) => name.includes("chat-sessions"));
+    for (const name of records)
+      writeFileSync(
+        path.join(root, name),
+        readFileSync(path.join(root, name), "utf8").replaceAll("kinkajou", "[redacted]-7"),
+      );
+    vi.stubEnv("DB_PASSWORD", credential);
+    const left = { ok: false, turnRecordsErased: 0, turnRecordsUnclear: 1 };
+    expect(await deleteAllAgain()).toMatchObject(left);
+    expect(await deleteAllAgain()).toMatchObject(left);
+    expect(filesWith("pangolin")).toEqual([RUNS]);
+  }, 120_000);
+
   it("a delete of everything names the uploads that stay", async () => {
     const uploads = createChatUploadAttachmentStore({
       persistenceRoot: uploadLibraryRoot(workspace),

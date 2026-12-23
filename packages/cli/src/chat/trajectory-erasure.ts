@@ -17,6 +17,7 @@ import path from "node:path";
 import { writeFileAtomicSync } from "@omega/core";
 import { ownField } from "../own-fields.js";
 import { loadChatConfig } from "./config.js";
+import { storableSessionName } from "./session-name.js";
 import {
   deletedTurnRecordsFile,
   noteTurnsLeft,
@@ -191,10 +192,13 @@ export function eraseSessionTrajectories(
     ids.has(row("sessionId")) &&
     row("workspace") === workspace &&
     row("userId") === own;
-  /** The deleted sessions a row may be of. An earlier release stored a name that looks like a key masked. */
+  /**
+   * The deleted sessions a row may be of. An earlier release stored a name that looks like a key masked, in the session, in the
+   * row or in the session alone.
+   */
   const namesOf = (name: unknown): readonly string[] => [
     ...(typeof name === "string" && stored.has(name) ? [name] : []),
-    ...(typeof name === "string" && name.includes("[redacted") ? renamed : []),
+    ...(typeof name === "string" && renamed.length > 0 && isMaskedName(name) ? renamed : []),
   ];
   const mayBeOurs: RowRule = (row) =>
     namesOf(row("sessionId")).length > 0 &&
@@ -215,6 +219,11 @@ export function eraseSessionTrajectories(
   const unclear = sum((item) => countRows(item, noted(mayBeOurs))),
     elsewhere = sum((item) => countRows(item, noted(ofAnotherFolder)));
   return { erased, unclear, ...(elsewhere > 0 ? { elsewhere } : {}) };
+}
+
+/** Whether the session store keeps `name` masked, or did. */
+function isMaskedName(name: string): boolean {
+  return name.includes("[redacted") || storableSessionName(name) !== name;
 }
 
 /** What a session whose name looks like a key goes by: the hash of the name, or the id of a record that was saved with it masked. */
