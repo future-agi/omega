@@ -53,7 +53,7 @@ function assertPlatformSmoke(name, runner) {
   for (const command of PLATFORM_SMOKE_COMMANDS) assert.match(source, new RegExp(command.replace(/[.*+?^${}()|[\\]\\\\]/g, "\\\\$&")), `${name} runs ${command}`);
 }
 
-test("Windows is a required platform job whose builds and smokes gate, except the two that do not pass there yet", () => {
+test("Windows is a required platform job whose builds and smokes gate, except those that have not passed there yet", () => {
   assertPlatformSmoke("subagents-windows", "windows-latest");
   const windows = job("subagents-windows");
   assert.doesNotMatch(windows, /^ {4}continue-on-error:/m);
@@ -67,7 +67,16 @@ test("Windows is a required platform job whose builds and smokes gate, except th
   const fullBuild = all.find((step) => /^ {8}run: pnpm build$/m.test(step.text));
   assert.ok(fullBuild, "subagents-windows runs the full build");
   // A step that does not pass on windows-latest yet reports without gating; every other one gates.
-  const reportOnly = ["Run the TUI start, type and exit smoke", "Run the shell tool smoke"];
+  const reportOnly = [
+    "Run the Windows path, files and CLI smoke",
+    "Run the TUI start, type and exit smoke",
+    "Run the shell tool smoke",
+    "Run the ordinary user memory smoke",
+    "Run the ordinary user installed CLI smoke",
+  ];
+  // The runner is an admin who may make symbolic links. Memory must also work for a user who is neither.
+  assert.match(windows, /run: scripts\/windows-ordinary-user\.ps1 node scripts\/platform-smoke\.mjs$/m);
+  assert.match(windows, /run: .*windows-ordinary-user\.ps1 .* src\/memory-dispatch-empty-lease\.test\.ts /);
   const smoke = all.filter((item) => / smoke$| bundle$/.test(item.name ?? "") && item.name !== "Run the Windows setup and one-shell smoke");
   assert.ok(smoke.length >= 8);
   for (const step of [fullBuild, ...smoke]) {

@@ -595,8 +595,8 @@ jobs:
 
   # Native platform smoke. Keep the command list identical on Windows and macOS so a platform can only become
   # tested after the same user-facing paths pass there. subagents-windows is required and keeps each subagent
-  # suite's JSON result as the subagents-windows-results artifact. Two of its steps report without gating
-  # (continue-on-error): the TUI and shell tool smokes. Drop that line when they pass on windows-latest. Every
+  # suite's JSON result as the subagents-windows-results artifact. The steps that have not passed on windows-latest
+  # yet report without gating (continue-on-error); drop that line of a step once it passes there. Every
   # step after the subagent suites has its own timeout, so a hang cannot reach the job timeout. platform-macos
   # passes on macos-latest, but is not required yet: the whole job reports without gating (job-level
   # continue-on-error), so read its own result. To require it, drop that line and add it to requiredChecks.
@@ -785,6 +785,21 @@ jobs:
       - name: Run the installed CLI smoke
         timeout-minutes: 15
         run: node scripts/platform-smoke.mjs
+
+      # The runner is an admin who may make symbolic links; most people on Windows are not. These two steps give
+      # both rights up, so they see what an ordinary user gets.
+      - name: Run the ordinary user memory smoke
+        continue-on-error: true
+        timeout-minutes: 10
+        shell: pwsh
+        working-directory: packages/memory
+        run: ../../scripts/windows-ordinary-user.ps1 node node_modules/vitest/vitest.mjs run src/memory-dispatch-empty-lease.test.ts src/memory-dispatch-lease.test.ts src/store-file-number.test.ts src/memory-erasure-windows-open-file.test.ts src/windows-open-file.test.ts
+
+      - name: Run the ordinary user installed CLI smoke
+        continue-on-error: true
+        timeout-minutes: 15
+        shell: pwsh
+        run: scripts/windows-ordinary-user.ps1 node scripts/platform-smoke.mjs
 
       - name: Keep the Windows subagent results of this run
         if: ${{ always() }}
