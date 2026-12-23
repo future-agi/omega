@@ -18,7 +18,7 @@ type Setup = {
   readonly offline?: boolean;
   readonly messages?: number;
 };
-type Answer = number | "silent" | "lost" | "lost thinking" | "whole";
+type Answer = number | "silent" | "lost" | "lost thinking" | "lost after 403 events" | "whole";
 let home: string | undefined;
 let controller: ChatTuiController | undefined;
 afterEach(async () => {
@@ -55,6 +55,8 @@ function reply(answer: Answer, signal: AbortSignal | null | undefined): Promise<
     answer === "whole"
       ? [chunk({ role: "assistant", content: "All of it." }), chunk({}, "stop")]
       : [chunk({ role: "assistant", content: "" }), chunk({ reasoning_content: "Let me see" })];
+  if (answer === "lost after 403 events")
+    while (frames.length < 403) frames.push(chunk({ reasoning_content: "." }));
   const body = new ReadableStream<Uint8Array>({
     pull(stream) {
       const next = frames.shift();
@@ -226,6 +228,14 @@ describe("a vendor in trouble whose call then ends in another way", { timeout: 9
   it("counts the next message from the start", async () => {
     // Runs in one chat: the first message uses the whole number up.
     const got = await ask([429, 429, 503], ["--max-retries", "1"], { messages: 2 });
+    expect(got).toEqual({ asked: "first second first second", answered: true });
+  });
+
+  it("asks the second vendor again after its answer was cut, however many events had come", async () => {
+    // The number of events is no status 403, which would say that the vendor refuses the key.
+    const got = await ask([429, "lost after 403 events", 429], ["--max-retries", "1"], {
+      messages: 2,
+    });
     expect(got).toEqual({ asked: "first second first second", answered: true });
   });
 

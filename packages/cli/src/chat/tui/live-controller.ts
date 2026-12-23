@@ -242,7 +242,7 @@ import { probeLocalModelMemory } from "../../connect/local-model-memory.js";
 import { persistOnboardingProviderChoice } from "../onboarding-persistence.js";
 import { apiKeyRefusalNotice, importAgentsScanText, incompleteApiKeyNotice, importedProviderKeysNote, reuseExistingLogin, savedKeyNotInUseLine, storeProviderApiKey } from "../auth-actions.js";
 import { emptyTurnOutcomes } from "../turn-outcomes.js";
-import { isAuthError, providerUsageStatusFromError, type ProviderUsageStatus } from "../auth-error-hint.js";
+import { isAuthError, providerUsageStatusFromError, type ProviderUsageStatus } from "../auth-error-hint.js"; import { withoutStreamCounts } from "../stream-counts.js";
 import { readAzureCliCredential } from "../../connect/azure-cli.js";
 import { CONNECT_OAUTH_PROVIDERS } from "../../connect/providers.js";
 import { defaultModelForVendor } from "../../connect/backend.js";
@@ -12053,7 +12053,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               transaction: ActiveAutomaticFailover,
               error: unknown,
             ): void => {
-              const failureText = error instanceof Error ? error.message : String(error); transaction.failureReason = describeFailoverFailure(error);
+              const failureText = withoutStreamCounts(error instanceof Error ? error.message : String(error)); transaction.failureReason = describeFailoverFailure(error);
               if (!isAuthError(failureText) && !/\b403\b|\bforbidden\b/iu.test(failureText)) return;
               const vendor = transaction.targetVendor.trim().toLowerCase();
               const newlyQuarantined = !quarantinedAutomaticFailoverVendors.has(vendor);
