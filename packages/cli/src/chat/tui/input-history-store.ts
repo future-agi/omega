@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { appendFileSync, existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { fileComposerDraftStore, tuiComposerDraftFilePath } from "./composer-draft-store.js";
 import { ensurePrivateOmegaDir } from "../config.js";
 import path from "node:path";
 import { connectHomeDir } from "../../connect/store.js";
@@ -482,11 +483,14 @@ export interface PromptRemoval {
   readonly removed: readonly string[];
 }
 
-/** Takes the prompts of `sessions` out of the durable history, with the user's own history settings. */
+/** Takes the prompts of `sessions` out of the durable history, with the user's own history settings, and their unsent drafts away. */
 export function removeSessionPrompts(sessions: readonly DeletedPromptSession[], env: NodeJS.ProcessEnv = process.env): PromptRemoval {
   const store = fileTuiInputHistoryStore(tuiInputHistoryFilePath(env), undefined, undefined, undefined, readTuiInputHistorySettings(env));
   const before = store.load();
-  const promptsKept = store.remove(sessions.flatMap(({ prompts }) => prompts), sessions.map(({ id }) => id)) === false;
+  const drafts = fileComposerDraftStore(env);
+  for (const { id } of sessions) drafts.clear(id);
+  const promptsKept = store.remove(sessions.flatMap(({ prompts }) => prompts), sessions.map(({ id }) => id)) === false
+    || sessions.some(({ id }) => existsSync(tuiComposerDraftFilePath(id, env)));
   const left = new Set(store.load());
   const created = sessions.map(({ createdAt }) => createdAt).sort();
   const compacted = sessions.some((session) => session.compacted);

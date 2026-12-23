@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -214,6 +214,32 @@ describe("a prompt in the durable input history names the chat session it was ty
         expect.objectContaining({ text: "the first plan", session: "chat-first" }),
         expect.objectContaining({ text: "the second plan", session: "chat-second" })
       ]);
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("the unsent draft of an incognito chat", () => {
+  it("is not saved, and a draft saved before incognito was switched on is removed", async () => {
+    const home = mkdtempSync(path.join(tmpdir(), "omega-incognito-draft-"));
+    try {
+      const { controller } = recordingController();
+      let incognito = false;
+      controller.isIncognito = () => incognito;
+      const { lastFrame, stdin } = render(
+        <ChatApp controller={controller} initialStatus={STATUS} columns={110} rows={30}
+          workspaceRoot={home} env={{ OMEGA_HOME: path.join(home, "omega-home") } as NodeJS.ProcessEnv} />
+      );
+      const folder = path.join(home, "omega-home", "composer-drafts");
+      const drafts = () => (existsSync(folder) ? readdirSync(folder) : []).map((name) => readFileSync(path.join(folder, name), "utf8")).join("");
+      await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+      stdin.write("the open");
+      await vi.waitFor(() => expect(drafts()).toContain("the open"));
+      incognito = true;
+      stdin.write(" and the private plan");
+      await vi.waitFor(() => expect(composerDraft(lastFrame() ?? "")).toBe("the open and the private plan"));
+      expect(drafts()).toBe("");
     } finally {
       rmSync(home, { recursive: true, force: true });
     }

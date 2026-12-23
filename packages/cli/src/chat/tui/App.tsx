@@ -780,6 +780,9 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   const draftStore = composerDraftStoreRef.current!;
   const draftSessionId = controller.currentSessionId?.() ?? currentLiveChatSessionRef()?.sessionId ?? "tui-session";
   const draftSessionIdRef = useRef(draftSessionId);
+  // An incognito chat keeps its draft on the screen only; one that was saved before it was switched on goes.
+  const saveDraft = (sessionId: string, draft: ComposerDraft): void =>
+    controller.isIncognito?.() === true ? draftStore.clear(sessionId) : draftStore.save(sessionId, draft);
   const persistedDraftRef = useRef<ComposerDraft | undefined>(undefined);
   if (persistedDraftRef.current === undefined) {
     persistedDraftRef.current = draftStore.load(draftSessionId);
@@ -789,7 +792,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     ...(persistedDraftRef.current !== undefined
       ? { initialDraft: persistedDraftRef.current }
       : initialDraft !== undefined ? { initialText: initialDraft } : {}),
-    onDraftChange: (draft) => draftStore.save(draftSessionIdRef.current, draft),
+    onDraftChange: (draft) => saveDraft(draftSessionIdRef.current, draft),
   });
   const syncDraftSession = (sessionId: string): void => {
     const previous = draftSessionIdRef.current;
@@ -797,7 +800,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     const current = composerDraft.snapshot();
     const hasDraft = current.text.length > 0 || current.held !== undefined || current.boundary !== undefined || current.pastes.length > 0;
     if (hasDraft) {
-      draftStore.save(sessionId, current);
+      saveDraft(sessionId, current);
       draftStore.clear(previous);
     } else {
       const restored = draftStore.load(sessionId);

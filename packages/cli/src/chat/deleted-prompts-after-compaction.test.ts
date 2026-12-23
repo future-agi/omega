@@ -3,13 +3,21 @@
  * A real controller with its own store files, folded by `/compact` or by the automatic fold, then deleted in each of the four ways.
  * A scripted model, no network, synthetic text.
  */
-import { chmodSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  writeFileSync,
+} from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { sessionsCommand } from "../sessions-command.js";
 import { currentLiveChatSessionRef } from "./session-switch.js";
+import { fileComposerDraftStore, tuiComposerDraftFilePath } from "./tui/composer-draft-store.js";
 import { fileTuiInputHistoryStore, tuiInputHistoryFilePath } from "./tui/input-history-store.js";
 import { createLiveTuiController } from "./tui/live-controller.js";
 import {
@@ -174,7 +182,15 @@ describe.each(["/compact", "the automatic fold"] as const)(
       async (_name, remove) => {
         const chat = await foldedChat(fold);
         expect(chat.prompts()).toContain("ONEMARK amber");
+        const drafts = fileComposerDraftStore(chat.env);
+        drafts.save(chat.sessionId, { text: "UNSENTMARK a draft", pastes: [] });
+        drafts.save("chat-other", { text: "a draft of another session", pastes: [] });
         await remove(chat);
+        expect(
+          existsSync(tuiComposerDraftFilePath(chat.sessionId, chat.env)),
+          "the unsent draft goes with the session",
+        ).toBe(false);
+        expect(drafts.load("chat-other")?.text).toBe("a draft of another session");
         expect(chat.prompts()).not.toMatch(/(?:ONE|TWO|THREE|FOUR|FIVE)MARK/u);
         expect(chat.prompts()).toContain(OTHER);
         expect(chat.said()).not.toContain("name no session");
