@@ -2676,6 +2676,7 @@ async function runChatCommand(
           atifRecorder?.observeTrace(event);
           hooks.onTraceEvent(event);
         }, () => app.runtime.run(turnAgentSpec, runInput, {
+          ...(maxRetries === 0 ? { modelRetry: false } : {}), // `--max-retries 0`: no model call is sent again
           // One stable run id per turn: when the turn is re-run after a transient model failure, the
           // journal replays every tool that already succeeded instead of firing it a second time.
           journal: { store: turnToolJournal, runId: durableTurnRunId({ sessionId: liveSessionId, turn }) },

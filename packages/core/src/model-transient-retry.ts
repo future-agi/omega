@@ -17,6 +17,7 @@ import { isOneKeyReplayForbidden } from "./one-key-gateway-evidence.js";
 import { errorForbidsModelResend } from "./openai-responses-mcp.js";
 import { ownField } from "./own-fields.js";
 import { isProviderMaskRefusal } from "./provider-secret-mask.js";
+import { createResendAllowance } from "./model-resend-allowance.js";
 
 /** Fixed, value-free class names recorded on `model.call.retried` trace events. */
 export type TransientModelErrorClass =
@@ -373,9 +374,11 @@ export async function retryTransientModelCall<T>(
   const { policy, signal, canRetryError, onRetry } = options;
   let retries = 0;
   for (;;) {
+    const allowance = createResendAllowance(policy.enabled ? policy.maxRetries - retries : 0);
     try {
-      return await runAttempt();
+      return await allowance.run(runAttempt);
     } catch (error) {
+      retries += allowance.taken();
       if (!policy.enabled || retries >= policy.maxRetries) throw error;
       if (isSignalAborted(signal)) throw error;
       let errorClass: TransientModelErrorClass | undefined;

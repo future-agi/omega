@@ -4599,6 +4599,8 @@ export class AnthropicMessagesProvider implements ModelProvider {
   private readonly toolSearch: "regex" | "bm25" | false | undefined;
   /** Whether documents and search results carry `citations: { enabled: true }` unless a part says otherwise. */
   private readonly citations: boolean;
+  /** Keeps a changed conversation from being refused for its old thinking blocks (`anthropic-thinking-binding.ts`). */
+  private readonly thinkingBinding: ThinkingBinding;
 
   /** Whether this route takes a server tool type in `tools` (see {@link OMEGA_MODEL_PROVIDER_SERVER_TOOL_ROUTE}): Anthropic's API, or `toolChoiceControls`. */
   get [OMEGA_MODEL_PROVIDER_SERVER_TOOL_ROUTE](): boolean {
@@ -4611,6 +4613,7 @@ export class AnthropicMessagesProvider implements ModelProvider {
     const explicitContext = ownField(options, "contextManagement") !== undefined;
     this.contextManagement = explicitContext ? readAnthropicContextManagement(options) : onAnthropicApi ? ANTHROPIC_DEFAULT_CONTEXT_MANAGEMENT : undefined;
     this.contextIsDefault = !explicitContext && this.contextManagement !== undefined;
+    this.thinkingBinding = new ThinkingBinding(onAnthropicApi && anthropicBindsThinking(options.model));
     const topK: unknown = ownField(options, "topK");
     if (topK !== undefined && (typeof topK !== "number" || !Number.isSafeInteger(topK) || topK < 0)) {
       throw new TypeError(`Model provider ${options.id} topK must be a whole number of at least 0.`);
@@ -5017,7 +5020,7 @@ export class AnthropicMessagesProvider implements ModelProvider {
     let defaultsRetried = false;
     while (true) {
       if (attempt > 0) request = refreshProviderRequestMask(request);
-      const { response, tokens, token, headers } = await this.sendOnce(request, stream, call, count);
+      const { response, tokens, token, headers, body } = await this.sendOnce(request, stream, call, count);
       if (response.ok) {
         return response;
       }
@@ -5026,10 +5029,15 @@ export class AnthropicMessagesProvider implements ModelProvider {
         await this.refreshAfterUnauthorized(token);
         continue;
       }
+      const thinkingRefused = response.status === 400 && this.thinkingBinding.learn(await response.clone().text().catch(() => ""), body);
+      if (thinkingRefused && !isOneKeyResendForbidden(response) && (count !== undefined || takeModelResend())) {
+        request = refreshProviderRequestMask(request);
+        continue;
+      }
       if (count !== undefined) throw withKeyErrorMessage(this, await anthropicCountTokensError(this.id, response), (text) => modelFailureDiagnosticMask(request, headers, token)(text));
       // A 400 that names a feature this provider turned on by default is retried once without it; the provider then stops
       // sending it. A feature the caller set is kept, and a second failure is the error as it came.
-      if (response.status === 400 && !defaultsRetried && !isOneKeyResendForbidden(response)) {
+      if (response.status === 400 && !thinkingRefused && !defaultsRetried && !isOneKeyResendForbidden(response)) {
         const undo = this.dropRefusedDefaults(await response.clone().text().catch(() => ""), this.activeServerTools(request).length > 0);
         if (undo !== undefined) {
           defaultsRetried = true;
@@ -5045,10 +5053,11 @@ export class AnthropicMessagesProvider implements ModelProvider {
   }
 
   /** One POST of `/v1/messages`, with the token resolved fresh. */
-  private async sendOnce(request: ModelRequest, stream: boolean, call: ModelCall, count?: AnthropicCountSink): Promise<{ readonly response: Response; readonly tokens: readonly string[]; readonly token: string; readonly headers: Readonly<Record<string, string>> }> {
+  private async sendOnce(request: ModelRequest, stream: boolean, call: ModelCall, count?: AnthropicCountSink): Promise<{ readonly response: Response; readonly tokens: readonly string[]; readonly token: string; readonly headers: Readonly<Record<string, string>>; readonly body: JsonObject }> {
     const { body: withTokens, tokens } = await this.withMcpTokens(count === undefined ? this.body(request, stream, false, true) : this.countBody(request, count));
     const body = JSON.stringify(withTokens);
-    const { headers: baseHeaders, token } = await this.buildHeaders(stream);
+    const { headers: builtHeaders, token } = await this.buildHeaders(stream);
+    const baseHeaders = this.thinkingBinding.headers(builtHeaders, withTokens);
     const rawCacheKey = promptCacheKeyField(request).prompt_cache_key;
     const cacheKey = typeof rawCacheKey === "string" && rawCacheKey.length > 0 ? rawCacheKey : undefined;
     const headers = cacheKey !== undefined && !isAnthropicApiBaseUrl(this.baseUrl) && baseHeaders["session_id"] === undefined
@@ -5060,7 +5069,7 @@ export class AnthropicMessagesProvider implements ModelProvider {
       body,
       ...signalInit(call.signal)
     });
-    return { response, tokens, token, headers };
+    return { response, tokens, token, headers, body: withTokens };
   }
 
   /** The body with each MCP server's token resolved for this request; the token is in the outgoing body only. */
@@ -5139,7 +5148,7 @@ export class AnthropicMessagesProvider implements ModelProvider {
     const dropped = hint.hardBudget && this.serverTools.length === 0
       ? server.filter((entry) => this.defaultServerTools.some((tool) => tool.name === ownField(entry, "name"))) : [];
     const serverTools = server.filter((entry) => !dropped.includes(entry)).map((entry) => String(ownField(entry, "name")));
-    const headers = this.extraHeaders();
+    const headers = this.thinkingBinding.headers(this.extraHeaders(), body);
     const betaName = Object.keys(headers).find((key) => key.toLowerCase() === "anthropic-beta");
     const betas = betaName === undefined ? [] : String(headers[betaName]).split(",").map((value) => value.trim()).filter((value) => value !== "");
     const managed = ownField(body, "context_management");
@@ -5325,10 +5334,11 @@ export class AnthropicMessagesProvider implements ModelProvider {
       citations: this.citations,
       clientTools: toolNames.client
     };
-    const { system, messages } = splitAnthropicSystemWithTurnHints(
+    const { system, messages: allMessages } = splitAnthropicSystemWithTurnHints(
       request.messages, toolNames.forward, nativeAudio, nativeVideo,
       this.keepsTurnHints && !agentCachingOff, anthropicMidConversationSystem(this.options.model), replay
     );
+    const messages = this.thinkingBinding.withoutRefused(allMessages);
     const systemBlocks: JsonValue[] = [];
     // The agent's own system prompt is the only system text, in every auth mode (F-L04-03,
     // decision D1). No Claude Code system block is ever added: the `oauth` mode used to lead
@@ -5512,7 +5522,7 @@ export class AnthropicMessagesProvider implements ModelProvider {
     return {
       model: this.options.model,
       max_tokens: maxTokens,
-      ...(adaptiveThinking ? { thinking: { type: "adaptive" } } : {}),
+      ...(adaptiveThinking ? { thinking: { type: "adaptive", ...(batch ? {} : this.thinkingBinding.setting()) } } : {}),
       ...(budgetThinking ? { thinking: { type: "enabled", budget_tokens: thinkingBudget } } : {}),
       // Adaptive thinking's effort goes in `output_config`, which also carries the native structured
       // output format; anthropicOutputConfigField builds the one object for both.
@@ -10597,6 +10607,8 @@ function declareOpenRouterAnthropicCacheDefault(provider: ChatCompletionsCompati
   Object.defineProperty(provider, "cacheWriteTtl", { value: "5m", enumerable: true, configurable: true });
 }
 import { capDefaultModelOutputAllowance } from "./default-output-allowance.js";
+import { ThinkingBinding, anthropicBindsThinking } from "./anthropic-thinking-binding.js";
+import { takeModelResend } from "./model-resend-allowance.js";
 
 /** Local model servers refuse a tool whose schema has no `properties` object ("properties must be an object"), which a tool without arguments may leave out. */
 function withToolProperties(schema: JsonObject): JsonObject {
