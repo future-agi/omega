@@ -110,7 +110,7 @@ export async function providersCommand(
     (io.stderr ?? io.stdout).write(`${line}\n`);
   };
   const env = io.env ?? process.env;
-  const store = io.store ?? listedProviderStore(env);
+  const store = io.store ?? accountStore(env);
   // The catalog is layered in wherever it is available; without it every model capability resolves
   // `unknown`, which is safe but uninformative. Offline-first: a missing cache is not an error.
   const registry =
@@ -125,22 +125,30 @@ export async function providersCommand(
     return 0;
   }
 
+  // With a saved profile: the line on stderr that names the home of the account.
+  const saying = async (change: () => Promise<number>, id?: string): Promise<number> => {
+    const other = await noteAccountHome(store, id);
+    const code = await change();
+    if (code === 0 && other !== undefined) warn(`omega: ${other}`);
+    if (code === 0 && sub === "add" && io.store === undefined && !env.OMEGA_PROVIDERS_FILE?.trim()) noteSavedProfileHome(env, io.stderr ?? process.stderr);
+    return code;
+  };
   switch (sub) {
     case "list":
       return await listAccounts({ args, store, env, write, json: args.includes("--json") });
     case "catalog":
       return catalog({ args, registry, env, write, json: args.includes("--json") });
     case "add":
-      return await addAccount({ args, store, registry, write, warn, io });
+      return await saying(() => addAccount({ args, store, registry, write, warn, io }));
     case "edit":
-      return await editAccount({ args, store, registry, write, warn });
+      return await saying(() => editAccount({ args, store, registry, write, warn }), args[1]);
     case "rotate":
-      return await rotateAccount({ args, store, registry, write, warn, io });
+      return await saying(() => rotateAccount({ args, store, registry, write, warn, io }), args[1]);
     case "remove":
     case "rm":
-      return await removeAccount({ args, store, write, warn });
+      return await saying(() => removeAccount({ args, store, write, warn }), args[1]);
     case "default":
-      return await setDefault({ args, store, write, warn });
+      return await saying(() => setDefault({ args, store, write, warn }), args[2]);
     case "capabilities":
     case "caps":
       return capabilities({ args, registry, write, warn, json: args.includes("--json") });
@@ -550,6 +558,11 @@ async function setDefault(input: {
     input.warn(`Usage: omega provider default <provider> <accountId>${providerId === undefined ? "" : await accountsHint(input, providerId, (id) => `omega provider default ${providerId} ${id}`)}`);
     return 1;
   }
+  const notUsed = await defaultNotUsed(input.store, providerId, accountId);
+  if (notUsed !== undefined) {
+    input.warn(notUsed);
+    return 1;
+  }
   if (!(await input.store.setDefault(providerId, accountId))) {
     input.warn(`"${maskEchoedSpan(accountId)}" is not an account for provider "${maskEchoedSpan(providerId)}".`);
     return 1;
@@ -784,4 +797,4 @@ async function accountsHint(input: { readonly store: OmegaProviderStore }, name:
   const own = (await input.store.accountsFor(name.toLowerCase()).catch(() => [])).filter((account) => Object.hasOwn(account, "provenance") && account.provenance !== "connect-v1");
   return own.length === 0 ? "" : ` ${own.length === 1 ? "Your account there" : "Your accounts there"}: ${own.map((account) => account.id).join(", ")}. Run: ${command(own[0]!.id)}`;
 }
-import { listedProviderStore } from "../chat/key-stores.js"; // appended so no line above moves
+import { accountStore, defaultNotUsed, noteAccountHome, noteSavedProfileHome } from "../chat/key-stores.js"; // appended so no line above moves
