@@ -1,5 +1,5 @@
 import { execFile, execFileSync } from "node:child_process";
-import { NO_GIT_PROGRAMS } from "./git-programs.js";
+import { NO_GIT_FETCH, NO_GIT_PROGRAMS } from "./git-programs.js";
 
 /**
  * Resolve the current git branch for the workspace, for the live HUD/statusline.
@@ -67,6 +67,7 @@ function runGitAsync(workspaceRoot: string, args: readonly string[]): Promise<st
       [...NO_GIT_PROGRAMS, ...args],
       {
         cwd: workspaceRoot,
+        env: { ...process.env, ...NO_GIT_FETCH },
         encoding: "utf8",
         timeout: 1_000,
       },

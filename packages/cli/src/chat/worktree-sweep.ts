@@ -197,6 +197,7 @@ export function createWorktreeSweepFsIo(options: {
       try {
         execFileSync("git", [...NO_GIT_PROGRAMS, "-C", options.workspaceRoot, "worktree", "prune"], {
           encoding: "utf8",
+          env: { ...process.env, ...NO_GIT_FETCH },
           stdio: ["ignore", "pipe", "pipe"]
         });
       } catch {
@@ -253,4 +254,4 @@ function removeEmptyParents(deletedPath: string, rootDir: string): void {
 }
 
 // Imported last (imports are hoisted) so the line numbers above, which the docs cite, keep their place.
-import { NO_GIT_PROGRAMS } from "./git-programs.js";
+import { NO_GIT_FETCH, NO_GIT_PROGRAMS } from "./git-programs.js";

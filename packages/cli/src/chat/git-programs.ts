@@ -163,11 +163,12 @@ export function createGitGuard(run: RunGit) {
     return reading;
   }
 
-  /** With `forCheckout`, also what the project sets under a condition that a new checkout may meet. */
+  /** `outer` is the project around a nested repository. With `forCheckout`, also what the project sets under a condition that a new checkout may meet. */
   async function readSettings(
     directory: string,
     options: GitExecOptions,
     forCheckout = false,
+    outer?: string,
   ): Promise<Settings> {
     const listed = await listSettings(directory, options);
     const all = listed.filter(({ key }) => key === "core.hookspath" || PROGRAM_SETTING.test(key));
@@ -196,7 +197,12 @@ export function createGitGuard(run: RunGit) {
       ? (await run(["--exec-path"], options)).trim()
       : undefined;
     const project = named.filter(
-      (setting) => !isAccepted(setting, [directory, top, path.dirname(common)], gitsOwn),
+      (setting) =>
+        !isAccepted(
+          setting,
+          [directory, top, path.dirname(common), ...(outer === undefined ? [] : [outer])],
+          gitsOwn,
+        ),
     );
     // Git LFS starts these itself, whoever chose Git LFS.
     return {
@@ -280,6 +286,7 @@ export function createGitGuard(run: RunGit) {
   async function readNested(
     directory: string,
     options: GitExecOptions,
+    outer?: string,
   ): Promise<readonly Setting[] | undefined> {
     const top = (
       await run(["-C", directory, "rev-parse", "--show-toplevel"], options).catch(unlessGitRefused)
@@ -320,8 +327,12 @@ export function createGitGuard(run: RunGit) {
         undefined
       )
         continue;
-      const { project } = await readSettings(nested, own);
-      const inside = await readNested(nested, { ...own, env: fetching(own.env, project) });
+      const { project } = await readSettings(nested, own, false, outer ?? top);
+      const inside = await readNested(
+        nested,
+        { ...own, env: fetching(own.env, project) },
+        outer ?? top,
+      );
       if (inside === undefined) return undefined;
       found.push(...project, ...inside);
     }
@@ -428,7 +439,8 @@ export function createGitGuard(run: RunGit) {
       );
     // Git looks into a nested repository with the options of this call, so what is left out there does not hide a change.
     for (const { key } of nested) leftOut.add(key);
-    if (nested.length > 0 && command === "diff") after.add("--submodule=short");
+    // Nor does git go into one that only a commit holds, where nothing is left out.
+    if (enters && command === "diff") after.add("--submodule=short");
     const nestedLfs = nested.some(({ key }) => key.startsWith("lfs."));
     if (nestedLfs && command !== "status" && command !== "diff")
       throw new GitProgramRefusal(
@@ -514,6 +526,9 @@ export function createGitGuard(run: RunGit) {
       for (const setting of ["clean=", "smudge=", "process=", "required=false"])
         before.push("-c", `filter.lfs.${setting}`);
     // A fetch and a hook the person asked for may use any address.
+    // `merge-tree` goes into nested repositories that only a commit holds, and what it combines is here.
+    if (command === "merge-tree")
+      return { args: guarded(before, after), env: { ...options.env, ...NO_GIT_FETCH } };
     const asked = command === "fetch" || command === "submodule" || options.projectHooks === true;
     return {
       args: guarded(before, after),

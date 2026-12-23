@@ -42,7 +42,7 @@ import {
 } from "@omega/core";
 import type { ChatConfirmRequest } from "../chat/types.js";
 import { cutForDisplay } from "../display-cut.js";
-import { NO_GIT_PROGRAMS } from "../chat/git-programs.js";
+import { NO_GIT_FETCH, NO_GIT_PROGRAMS } from "../chat/git-programs.js";
 
 /** Where a run's folder is made, relative to the workspace root. */
 export const SOCIETY_COPIES_DIRECTORY = ".omega/society-copies";
@@ -165,7 +165,7 @@ const NO_REPOSITORY_GITFILE = "gitdir: /nonexistent/omega-society-copies-hold-no
 
 function runGit(cwd: string, args: readonly string[]): Promise<void> {
   return new Promise((resolve, reject) => {
-    execFile("git", [...NO_GIT_PROGRAMS, "-C", cwd, ...args], { timeout: 120_000 }, (error) => (error === null ? resolve() : reject(error)));
+    execFile("git", [...NO_GIT_PROGRAMS, "-C", cwd, ...args], { timeout: 120_000, env: { ...process.env, ...NO_GIT_FETCH } }, (error) => (error === null ? resolve() : reject(error)));
   });
 }
 

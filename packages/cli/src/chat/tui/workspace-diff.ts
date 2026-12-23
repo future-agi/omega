@@ -140,7 +140,7 @@ export async function readWorkspaceBaseRevision(root: string | undefined): Promi
     // No commit yet (an unborn branch): fall through to the empty tree.
   }
   try {
-    const emptyTree = (await git(root, ["hash-object", "-t", "tree", "/dev/null"], BASE_REVISION_TIMEOUT_MS)).trim();
+    const emptyTree = (await git(root, ["hash-object", "-t", "tree", "--no-filters", "/dev/null"], BASE_REVISION_TIMEOUT_MS)).trim();
     return emptyTree.length > 0 ? emptyTree : undefined;
   } catch {
     return undefined;
