@@ -279,14 +279,22 @@ describe.skipIf(process.platform === "win32")("a link in a repository, with a ch
     await expectHeld();
   });
 
-  it("is the project's when git tracks it in another case and the disk does not tell them apart", async () => {
-    await linked(".omega");
-    symlinkSync(path.join(mine, ".omega"), path.join(other, ".Omega"));
-    git("add", ".Omega");
-    await updated();
-    vi.stubGlobal("process", Object.create(process, { platform: { value: "darwin" } }));
-    expect(memoryFileHold(memoryOf(other))).toBe("came-with-project");
-  });
+  // Both names side by side need a disk that tells them apart.
+  it.runIf(process.platform === "linux").each([
+    [".omega", ".Omega"],
+    [".omega/chat-memory.json", ".Omega/chat-memory.json"],
+  ])(
+    "is the project's when git tracks it in another case and the disk does not tell them apart: %s as %s",
+    async (name, tracked) => {
+      await linked(name);
+      if (name !== ".omega") mkdirSync(path.join(other, ".Omega"));
+      symlinkSync(path.join(top, "elsewhere"), path.join(other, tracked));
+      git("add", "-f", tracked);
+      await updated();
+      vi.stubGlobal("process", Object.create(process, { platform: { value: "darwin" } }));
+      expect(memoryFileHold(memoryOf(other))).toBe("came-with-project");
+    },
+  );
 
   it("is the person's when git does not track it", async () => {
     await linked(".omega");

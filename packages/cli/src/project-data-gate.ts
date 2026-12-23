@@ -95,15 +95,15 @@ function foldersOfRepository(directory: string): readonly string[] {
 
 /**
  * Whether git tracks one of `files`, which lie in one folder: undefined when it does not. The repository is the one whose `.git` is in a folder above
- * them, so one whose git folder is kept elsewhere (`--git-dir` with `--work-tree`) is not seen.
- * Where the disk takes `.Omega` for `.omega`, a name that differs only so counts as tracked too.
+ * them, so one whose git folder is kept elsewhere (`--git-dir` with `--work-tree`) is not seen. Where the disk takes `.Omega` for `.omega`, a path that differs only so counts as tracked too.
  */
 function trackedByGit(
   files: readonly [string, ...string[]],
   env: NodeJS.ProcessEnv,
 ): GitHold | undefined {
   const directory = realPathOr(path.dirname(path.resolve(files[0])));
-  if (foldersOfRepository(directory).length === 0) return undefined;
+  const repository = foldersOfRepository(directory).at(-1);
+  if (repository === undefined) return undefined;
   // GIT_DIR and its like would point git at another repository.
   const gitEnv: NodeJS.ProcessEnv = Object.fromEntries(
     Object.entries(env).filter(([name]) => !name.startsWith("GIT_")),
@@ -117,7 +117,7 @@ function trackedByGit(
         "core.fsmonitor=false",
         "ls-files",
         "--",
-        ...files.map((file) => pathspec(path.basename(file))),
+        ...files.map((file) => pathspec(repository, directory, file)),
       ],
       {
         cwd: directory,
@@ -488,9 +488,11 @@ import { isOwnMemoryPlace, noteOwnMemoryPlace } from "./own-memory-keys.js";
 import { readlinkSync } from "node:fs";
 import { printableLine } from "./chat/terminal-text-sanitizer.js";
 
-/** `name` as git is asked for it: as it is written, and in any case where the disk does not tell them apart. */
-function pathspec(name: string): string {
-  return `:(literal${process.platform === "linux" ? "" : ",icase"})${name}`;
+/** `file`, which lies in `directory`, as git is asked for it: by its path in the repository, in any case where the disk does not tell them apart. */
+function pathspec(repository: string, directory: string, file: string): string {
+  const name = path.relative(repository, path.join(directory, path.basename(file)));
+  const icase = process.platform === "linux" ? "" : ",icase";
+  return `:(top,literal${icase})${name.split(path.sep).join("/")}`;
 }
 
 /** The project that `filePath`, a file in an `.omega/`, belongs to: the one the person shares it from with a link of their own, else the one it is named in. */
