@@ -918,6 +918,12 @@ describe("a finish reason alone does not cut an answer that goes on", { timeout:
       sse(delta({ content: "two." })),
     ] as const,
     [
+      "Chat Completions, one choice of two has finished",
+      completions,
+      sse(delta({ content: "One, " }, null, 1)) + sse(delta({}, "stop", 1)),
+      sse(delta({ content: "two." })),
+    ] as const,
+    [
       "native Gemini, a finish reason on every piece",
       vertex,
       gemini([{ text: "One, " }], stop) + gemini([{ text: "" }, { text: "" }], stop),
