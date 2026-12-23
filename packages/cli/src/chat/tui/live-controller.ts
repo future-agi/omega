@@ -94,7 +94,7 @@ import { enforceDeclinedWrites, liftDeclinedWritesForNewUserTurn } from "../decl
 import { loadApprovalRules, matchApprovalRule, saveApprovalRule } from "../approval-rules.js";
 import { directoryTrustAllowsRelaxations, directoryTrustAutoApprovalGate, directoryTrustWithheldFiles, directoryTrustWithheldLine } from "../directory-trust.js";
 import { createTuiElicitationController, openElicitationQueue, type TuiElicitationController } from "../elicitation.js";
-import { handleQuickShell, resolveFileMentions } from "../input-workflow.js";
+import { handleQuickShell, resolveFileMentions, shellCommandTypedInChatNotice } from "../input-workflow.js";
 import { redactSensitiveText } from "../local-diagnostics.js";
 import { withholdRedactedText } from "../withhold-redacted.js";
 import {
@@ -9354,7 +9354,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             }
           }
           if (await instructionFileEvents.beginTurn(currentSessionId()) || liveInstructionTrustChanged()) reloadLiveProjectInstructions?.(); await refreshLiveMemoryBlockSection?.(); await liveLearnedSkillsReload; await refreshLiveLearnedSkills?.().catch(() => undefined); // this turn sends the blocks as stored at its start
-          let modelInput = submittedImageInput.refs.length > 0 ? submittedImageInput.cleanedText : text;
+          let modelInput = submittedImageInput.refs.length > 0 ? submittedImageInput.cleanedText : text; const shellNotice = shellCommandTypedInChatNotice(text); if (shellNotice !== undefined) h.onMessage({ id: `shell-cmd-${createIdentifierSuffix()}`, role: "system", text: shellNotice });
           let directContinuationHistory: Message[] | undefined;
           let directContinuationNoTools = false;
           let directContinuationAllowedToolNames: ReadonlySet<string> | undefined;

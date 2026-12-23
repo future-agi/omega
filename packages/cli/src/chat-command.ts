@@ -103,7 +103,7 @@ import {
   isHomeControlCenterCommand
 } from "./chat-command/commands.js";
 import { resolveChatCommandStartup } from "./chat-command/startup.js";
-import { chatLaunchError, maybeRunChatTui, shouldRouteToChatTui, unknownChatTuiFlags } from "./chat-command/tui-routing.js";
+import { chatArgsWithResume, chatLaunchError, maybeRunChatTui, shouldRouteToChatTui, unknownChatTuiFlags } from "./chat-command/tui-routing.js";
 import { chatPromptArgument, expandBackendModelArgument, singleTurnInput } from "./chat-command/launch-args.js";
 import { formatUnsupportedChatSpendFlagError, unsupportedChatSpendFlags } from "./chat/spend-cap-guard.js";
 import {
@@ -480,7 +480,7 @@ export async function chatCommand(
   // Set while setup holds the signal listeners and the tool runtime, before the loop's own cleanup takes
   // them over: a throw in setup releases them here.
   const setup: ChatSetupRelease = {};
-  let exitCode: number; try { const launch = await applyChatWorktreeLaunch(args, io); if (launch.exitCode !== undefined) return launch.exitCode; // --worktree <name>
+  let exitCode: number; try { const launch = await applyChatWorktreeLaunch(chatArgsWithResume(args), io); if (launch.exitCode !== undefined) return launch.exitCode; // --worktree <name>
     exitCode = await runChatCommand(launch.args, launch.io, setup);
     const held = setup.heldMessage;
     if (held !== undefined) {

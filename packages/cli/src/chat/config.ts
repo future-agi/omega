@@ -5,7 +5,7 @@ import { registerHeldSecretValues } from "../connect/known-secret-values.js";
 import { chatProviderBackendId } from "./provider-catalog.js";
 import { isOmegaDefaultModel, oldDefaultModel } from "./old-default-models.js";
 import { connectHomeDir } from "../connect/store.js";
-import { applyConfigMigrations } from "./config-migrations.js";
+import { applyConfigMigrations, CONFIG_VERSION_KEY, CURRENT_CONFIG_VERSION } from "./config-migrations.js";
 import { appendConfigHistory, loadConfigHistory, recordConfigWrite } from "./config-forensics.js";
 import { ensurePrivateOmegaDir } from "./omega-dir.js";
 import { ensureOmegaDirGitignoreFor } from "./omega-dir-gitignore.js";
@@ -916,16 +916,16 @@ export function readChatConfigFileForWrite(file: string): Record<string, unknown
 /**
  * Write a chat config document atomically (owner-only temp file + rename), so an interrupted write
  * can never leave a half-written — i.e. corrupt — chat.config.json behind: the exact file the
- * corrupt-file guard above then refuses to clobber.
+ * corrupt-file guard above then refuses to clobber. A NEW file is stamped with the current schema version, so the
+ * next start has nothing to upgrade, back up or announce.
  */
-
 
 export function writeChatConfigFileAtomically(file: string, raw: Record<string, unknown>): void {
   ensurePrivateOmegaDir(path.dirname(file));
   // Onboarding / `/model` can write this before any session store opens: keep `.omega/` out of git.
   ensureOmegaDirGitignoreFor(file);
   const tmp = `${file}.tmp-${process.pid}-${Date.now()}`;
-  writeFileSync(tmp, `${JSON.stringify(raw, null, 2)}\n`, { mode: 0o600 });
+  writeFileSync(tmp, `${JSON.stringify(existsSync(file) ? raw : { [CONFIG_VERSION_KEY]: CURRENT_CONFIG_VERSION, ...raw }, null, 2)}\n`, { mode: 0o600 });
   replaceFileSync(tmp, file);
 }
 

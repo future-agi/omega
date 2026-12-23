@@ -846,7 +846,7 @@ export async function main(args = process.argv.slice(2)): Promise<void> {
 
   // Bare `omega` → a short welcome (two steps to chat), NOT the full command wall.
   if (!command) {
-    if (!(await printFoundLoginWelcome())) printWelcome();
+    if (!(await printFoundLoginWelcome())) await printWelcome();
     return;
   }
   // `omega --version` / `-v` — report this build's version (from its own package.json, so the
@@ -9979,17 +9979,16 @@ function omegaProcess(): { readonly nodePath: string; readonly cliPath: string }
   return { nodePath: again.command, cliPath: again.args[0]! };
 }
 
-function printWelcome(): void {
-  process.stdout.write(`omega — terminal-first agent framework
-
-Get chatting in two steps:
-  1.  omega setup      connect a model (guided)
-  2.  omega chat       start the terminal chat experience
-
-  omega migrate        bring your setup from Claude Code, Cursor, Codex and others
-  omega --help         see all commands
-  omega doctor         check your environment
-`);
+async function printWelcome(): Promise<void> {
+  const { savedChatModel, welcomeText } = await import("./welcome.js");
+  // Only a person at a terminal is told which model is saved. A script or a pipe keeps reading the
+  // same two steps, whatever is configured on the machine.
+  if (process.stdout.isTTY !== true) {
+    process.stdout.write(welcomeText());
+    return;
+  }
+  const [{ loadChatConfig }, { backendCredentialPresent }] = await Promise.all([import("./chat/config.js"), import("./chat/backend-credential-present.js")]);
+  process.stdout.write(welcomeText(await savedChatModel(loadChatConfig, process.cwd(), (backend) => backendCredentialPresent(backend, process.env))));
 }
 
 /**

@@ -12,7 +12,7 @@ import {
 import { describe, expect, it } from "vitest";
 import { chatTools } from "./agent-runtime.js";
 import { makeChatApproveTool, quickShellEscalation } from "./approval-gate.js";
-import { handleQuickShell } from "./input-workflow.js";
+import { handleQuickShell, shellCommandTypedInChatNotice } from "./input-workflow.js";
 import { chatSandboxPolicy } from "./sandbox-policy.js";
 import type { ChatConfirmRequest } from "./types.js";
 import { sandboxPolicyRefusalReason } from "./approval-decline-copy.js";
@@ -415,3 +415,21 @@ function chatTerminalExec(): ToolDefinition {
   const provider: ModelProvider = { id: "fake-provider", supports: ["text"], generate: async () => ({ content: "" }) };
   return chatTools(provider).find((tool) => tool.name === "terminal_exec")!;
 }
+
+describe("an Omega shell command typed into the chat", () => {
+  it("names what to type in the chat instead, and never repeats what was typed", () => {
+    expect(shellCommandTypedInChatNotice("omega mcp add files --env TOKEN=t npx -y @scope/files ")).toBe(
+      "that is a command for your shell — here, type /mcp add …"
+    );
+    expect(shellCommandTypedInChatNotice("omega mcp list")).toMatch(/type \/mcp list$/u);
+    expect(shellCommandTypedInChatNotice("omega login openai")).toContain("type /login");
+    expect(shellCommandTypedInChatNotice("omega setup")).toContain("type /login");
+    expect(shellCommandTypedInChatNotice("omega chat --continue")).toContain("type /resume to open an earlier chat");
+  });
+
+  it("stays silent for questions, other commands and longer messages", () => {
+    for (const text of ["omega login fails, why?", "omega mcp is slow today", "omega run it", "omega", "what does omega mcp add do", "omega setup\nthen what?"]) {
+      expect(shellCommandTypedInChatNotice(text), text).toBeUndefined();
+    }
+  });
+});

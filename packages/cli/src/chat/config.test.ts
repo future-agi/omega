@@ -2,12 +2,14 @@ import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, wr
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { applyConfigMigrations } from "./config-migrations.js";
 import * as directoryTrust from "./directory-trust.js";
 import {
   augmentArgsWithConfig,
   pickChatConfig,
   loadChatConfigWithDiagnostics,
   mergeChatConfigs,
+  persistDefaultUserChatBackend,
   projectChatConfigPath,
   readChatConfigFileForWrite,
   readJsonFileSafely,
@@ -25,6 +27,15 @@ describe("chat config setup policy fields", () => {
     for (const workspace of workspaces.splice(0)) {
       rmSync(workspace, { recursive: true, force: true });
     }
+  });
+
+  it("a settings file made by the first login or setup has nothing to upgrade at the first chat", () => {
+    const homeDir = makeWorkspace(), workspaceRoot = makeWorkspace();
+    expect(persistDefaultUserChatBackend(homeDir, "openai", "gpt-5.4")).toBe(true);
+    const file = path.join(homeDir, "config.json"), written = readFileSync(file, "utf8");
+    expect(applyConfigMigrations(JSON.parse(written)).changed).toBe(false);
+    expect(loadChatConfigWithDiagnostics(workspaceRoot, { OMEGA_HOME: homeDir }).config).toMatchObject({ backend: "openai", model: "gpt-5.4" });
+    expect(readFileSync(file, "utf8")).toBe(written);
   });
 
   it.each([undefined, 4])("uses only home instruction limits (%s) in reduced mode", (maxFileChars) => {
