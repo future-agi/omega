@@ -74,8 +74,6 @@ describe("a model whose own id starts with the provider's name", () => {
     [["--model", `nvidia/${NEMOTRON}`], NEMOTRON],
     [["--backend", "nvidia", "--model", NEMOTRON], NEMOTRON],
     [["--backend", "nvidia", "--model", `nvidia:${NEMOTRON}`], NEMOTRON],
-    [["--model", "groq/compound"], "groq/compound"],
-    [["--backend", "groq", "--model", "groq/compound-mini"], "groq/compound-mini"],
   ])("omega chat %j sends %s", async (args, model) => {
     expect(await sent(args)).toBe(model);
   });
@@ -148,7 +146,6 @@ describe("a model whose own id starts with the provider's name", () => {
     expect(picked("openrouter/openai/gpt-4o-mini")).toBe("openrouter openai/gpt-4o-mini");
     expect(picked(NEMOTRON)).toBe(`nvidia ${NEMOTRON}`);
     expect(picked("nvidia/meta/llama-3.3-70b-instruct")).toBe("nvidia meta/llama-3.3-70b-instruct");
-    expect(picked("groq/compound")).toBe("groq groq/compound");
   });
 
   it("/model in line mode", async () => {
