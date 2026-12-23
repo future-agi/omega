@@ -4912,9 +4912,11 @@ function interpolateJson(value: JsonValue, root: JsonObject): JsonValue {
 }
 
 function renderTemplate(value: string, root: JsonObject): JsonValue {
-  const exact = value.match(/^\{\{\s*([^}]+?)\s*\}\}$/);
+  const exact = value.match(/^\{\{([^}]+)\}\}$/);
   if (exact) return selectWorkflowInputPath(root, exact[1]!.trim());
-  return value.replace(/\{\{\s*([^}]+?)\s*\}\}/g, (_match, rawPath: string) => {
+  // The end is optional so that an unfinished template is passed over in one step; its text stays as it is.
+  return value.replace(/\{\{([^}]+)(\}\})?/g, (match, rawPath: string, close: string | undefined) => {
+    if (close === undefined) return match;
     const path = rawPath.trim();
     if (isSharedStatePath(root, path)) return valueToText(selectWorkflowInputPath(root, path), stateJsonText);
     return valueToText(selectPath(root, path));

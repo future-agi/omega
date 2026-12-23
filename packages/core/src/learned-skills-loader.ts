@@ -147,7 +147,7 @@ function parseSkillMarkdown(raw: string): {
   let description: string | undefined;
   const ignoredPermissionKeys: string[] = [];
   for (const line of frontmatter.split(/\r?\n/)) {
-    const match = /^([A-Za-z0-9_-]+)\s*:\s*(.*)$/.exec(line.trim());
+    const match = /^([A-Za-z0-9_-]+)\s*:\s*(?!\s)(.*)$/.exec(line.trim()); // `(?!\s)`: the blanks have one place to go, so a line that does not fit is given up at once.
     if (match === null) continue;
     const key = match[1]!;
     const value = match[2]!.trim().replace(/^["']|["']$/g, "");

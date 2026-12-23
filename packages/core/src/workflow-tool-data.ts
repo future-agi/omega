@@ -38,7 +38,8 @@ interface WorkflowToolDataMemo {
 
 /** Root sections of the template root that hold no step output (see workflowStateRoot in workflow.ts). */
 const PLAIN_SECTIONS = new Set(["remainingSteps", "loops", "childSessionSeed", "toolJournalRunId", "childForkState", "gotoRun", "parentCommand"]);
-const TEMPLATE = /\{\{\s*([^}]+?)\s*\}\}/g;
+/** A `{{ path }}` template. The end is optional so that an unfinished one is passed over in one step: it is no template. */
+const TEMPLATE = /\{\{([^}]+)(\}\})?/g;
 
 /**
  * The nodes of `workflow` whose output can hold tool data, given which tools declare `returnsCommand` and what the
@@ -79,7 +80,10 @@ export function workflowToolData(
     return PLAIN_SECTIONS.has(section!) ? false : anyHeld();
   };
   const templates = (value: unknown): boolean => {
-    if (typeof value === "string") return Array.from(value.matchAll(TEMPLATE), (match) => match[1]!).some(path);
+    if (typeof value === "string") {
+      for (const match of value.matchAll(TEMPLATE)) if (match[2] !== undefined && path(match[1]!)) return true;
+      return false;
+    }
     if (Array.isArray(value)) return value.some(templates);
     if (value !== null && typeof value === "object") return Object.keys(value).some((key) => templates(ownField(value as Record<string, unknown>, key)));
     return false;

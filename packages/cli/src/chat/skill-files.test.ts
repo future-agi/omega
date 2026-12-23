@@ -14,6 +14,7 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { freshChatRoot } from "./chat-forge-scripted.test-helper.js";
 import { pluginCommand } from "../plugin-command.js";
+import { expectGrowthWithLength } from "./growth-with-length.test-helper.js";
 import { SKILL_FILE_GUIDANCE_LINE, SKILL_FILE_LIMITS, SKILL_FILE_PERMISSION_KEYS, SKILL_FILE_ROOTS, computeSkillFolderHash, discoverSkillFiles, parseSkillFileMirror, writeSkillLock } from "./skill-files.js";
 
 const disposers: (() => void)[] = [];
@@ -243,4 +244,18 @@ describe("skill-files mirror: parse and limits", () => {
     expect(lstatSync(lockFile).isSymbolicLink()).toBe(false);
     expect(Object.keys((JSON.parse(readFileSync(lockFile, "utf8")) as { skills: Record<string, unknown> }).skills)).toEqual([".claude/skills/notes"]);
   });
+});
+
+describe("long skill front matter", () => {
+  it("reads a value after many blanks in time that grows with its length", async () => {
+    const sandbox = freshChatRoot("omega-skill-long-value-");
+    disposers.push(sandbox.dispose);
+    const file = path.join(sandbox.project, ".omega", "skills", "long", "SKILL.md");
+    mkdirSync(path.dirname(file), { recursive: true });
+    await expectGrowthWithLength(async (size) => {
+      writeFileSync(file, `---\nname: ${" ".repeat(size)}x\u2028y\n---\nbody`);
+      const found = await discoverSkillFiles({ workspaceRoot: sandbox.project, env: sandbox.env, projectAllowed: true });
+      expect(found.skipped).toHaveLength(1);
+    }, 3_950);
+  }, 30_000);
 });

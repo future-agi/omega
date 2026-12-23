@@ -21,7 +21,7 @@ interface OpenBlock {
 }
 
 const ENDS_WITH_COLON = /[:：][*_\s]*$/u;
-const LIST_MARKER = /^(?:[-*+]|(\d{1,9})[.)])(?:[ \t]+(.*))?$/u;
+const LIST_MARKER = /^(?:[-*+]|(\d{1,9})[.)])(?:[ \t]+(?![ \t])(.*))?$/u; // `(?![ \t])`: the blanks have one place to go, so a line that does not fit is given up at once.
 const THEMATIC_BREAK = /^([-*_])(?:[ \t]*\1){2,}$/u;
 const FENCE_OPEN = /^(?:`{3,}(?=[^`]*$)|~{3,})/u;
 
