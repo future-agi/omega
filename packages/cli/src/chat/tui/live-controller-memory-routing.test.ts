@@ -303,7 +303,7 @@ describe("the TUI memory store follows chat.memory.backends", () => {
         reason: "open_elsewhere",
       });
       live.close();
-      expect(await controller.deleteSession!(firstSession)).toEqual({
+      expect(await controller.deleteSession!(firstSession)).toMatchObject({
         ok: true,
         sessionId: firstSession,
         promptsKept: true,

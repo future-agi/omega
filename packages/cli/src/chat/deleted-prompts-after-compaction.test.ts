@@ -160,6 +160,11 @@ const WAYS: readonly (readonly [string, (chat: Chat) => Promise<void>])[] = [
       expect(await chat.controller.deleteSession!(chat.sessionId)).toEqual({
         ok: true,
         sessionId: chat.sessionId,
+        // What it does not remove is named.
+        stillThere: [
+          expect.stringContaining("trajectories.jsonl"),
+          expect.stringContaining("project memory"),
+        ],
       });
     },
   ],

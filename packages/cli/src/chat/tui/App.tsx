@@ -1,4 +1,5 @@
 import { useComposerDraft, type ComposerDraft } from "./composer-draft.js";
+import { stillThereLines } from "../deletion-leftovers.js";
 import { fileComposerDraftStore, memoryComposerDraftStore, type ComposerDraftStore } from "./composer-draft-store.js";
 import { getProviderCredential } from "../../auth/keyring.js";
 import { ownField } from "../../own-fields.js";
@@ -5816,6 +5817,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
                   return;
                 }
                 if (result.promptsKept === true) dispatch({ type: "system", text: "session deleted, but its prompts are still in the prompt history: the file could not be changed" }); if ((result.promptsUnattributed ?? 0) > 0) dispatch({ type: "system", text: unattributedPromptsLine(result.promptsUnattributed!) });
+                for (const line of stillThereLines(result.stillThere ?? [])) dispatch({ type: "system", text: `session deleted. ${line.trim()}` });
                 return controller.listSessions?.().then((next) => setSessions(next ?? []));
               }).catch(() => dispatch({ type: "system", text: safeTuiError("TUI-SESSION-001", "Delete session") }));
             }
