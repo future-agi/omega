@@ -120,7 +120,7 @@ export function segmentHasWildcard(segment: GlobSegment): boolean {
  */
 export function matchGlobSegment(segment: GlobSegment, name: string, leadingDot: boolean, foldCase: boolean): boolean {
   if (leadingDot && name.startsWith(".")) {
-    const first = segment[0];
+    const first = segment.find((token) => token.kind !== "digits"); // a number that is not set is empty
     if (first?.kind !== "char" || first.ch !== ".") return false;
   }
   const norm = (ch: string): string => (foldCase ? ch.toLowerCase() : ch);

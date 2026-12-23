@@ -216,7 +216,8 @@ class Lexer {
       if (ch === "\"" || (ch === "$" && src[this.i + 1] === "\"")) {
         flush();
         this.i += ch === "$" ? 2 : 1;
-        parts.push(...this.expandingText("\""));
+        const inner = this.expandingText("\"");
+        parts.push(...(inner.length > 0 ? inner : [{ kind: "text" as const, text: "", quoted: true }])); // `""` is a word of its own, as `''` is
         continue;
       }
       if (ch === "`" || ch === "$") {
