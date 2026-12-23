@@ -36,7 +36,8 @@ describe.each([
   ["Omega's own", OWN],
   ["a provider's", SAVED],
 ])("a line that Omega composed, with %s key saved", (_whose, key) => {
-  const line = (end: string): string => `run=run_cli_aaaaaaaaaaaaaaaaaaaaaaaaaaaa1 call=call_${end}`;
+  const line = (end: string): string =>
+    `run=run_cli_aaaaaaaaaaaaaaaaaaaaaaaaaaaa1 call=call_${end}`;
 
   it("keeps an end of fewer than eight characters that the key begins with", () => {
     for (const length of [1, 2, 7]) {
