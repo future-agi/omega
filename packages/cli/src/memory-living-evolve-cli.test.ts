@@ -453,6 +453,9 @@ describe("living-memory-hook unit controls", () => {
     expect(hydrated.injected).toBe(true);
     expect(hydrated.agent.instructions).toContain(LIVING_BRIEF_MARKER);
     expect(hydrated.agent.instructions).toContain("# OMEGA-MEMORY");
+    // The same facts give the same text at any time: the line of the scope states no time of writing.
+    expect(hydrated.agent.instructions).toContain("> Scope: `workspace` | Token Cap: `");
+    expect(hydrated.agent.instructions).not.toContain("Generated:");
 
     // Disabled => no injection & no recording
     const disabledHydrated = await hydrateAgentWithLivingBrief({

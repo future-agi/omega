@@ -3001,7 +3001,7 @@ async function runChatCommand(
           ? composeChatAgent(chatAgent(activeProviderId, tools, projectInstructionText, lineChatEnvironment("detailed"))).spec
           : undefined,
         note: preTurnTrajectHint,
-        keep: interactiveTurn && keepsOneSystemPrompt(lineInnerProvider, io.env ?? process.env),
+        keep: interactiveTurn && keepsOneSystemPrompt(lineInnerProvider),
         historyLength: history.length
       });
       let turnAgentSpec = turnPrompt.spec;

@@ -1,6 +1,5 @@
 import { ownField } from "../own-fields.js";
 import type { AgentSpec, ModelProvider } from "@omega/core";
-import { anthropicBaseUrlFromEnv } from "../connect/vendor-metadata.js";
 import { LIVING_BRIEF_MARKER } from "../living-memory-hook.js";
 import { routeBilling } from "../providers/resolve-selection.js";
 
@@ -25,19 +24,13 @@ export const DETAILED_SECTION_HEADING =
   "For this question, the full self-awareness section, in place of the short one in your instructions:";
 
 /**
- * Whether the chat keeps one system prompt on `provider`'s route: Anthropic and OpenAI with an API key, at the vendor's
- * own address. A subscription sign-in, a gateway, a user's own address and every other vendor keep the prompt composed
- * for each turn.
+ * Whether the chat keeps one system prompt on `provider`'s route: every route that leaves a turn's own text where it was
+ * shown (`ModelProvider.keepsTurnHints`), at the vendor's address, a gateway or the user's own address. A subscription
+ * sign-in keeps the prompt composed for each turn.
  */
-export function keepsOneSystemPrompt(
-  provider: ModelProvider | undefined,
-  env: NodeJS.ProcessEnv,
-): boolean {
+export function keepsOneSystemPrompt(provider: ModelProvider | undefined): boolean {
   if (provider === undefined || ownField(provider, "keepsTurnHints") !== true) return false;
-  const route = provider.route;
-  if (route?.endpointId !== "api" || routeBilling(route) !== undefined) return false;
-  if (route.providerId === "anthropic") return anthropicBaseUrlFromEnv(env) === undefined;
-  return route.providerId === "openai" && !env.OPENAI_BASE_URL?.trim();
+  return routeBilling(provider.route) !== "plan";
 }
 
 /** The first and last line of the settings part of a composed prompt, or undefined when it has none. */
@@ -138,9 +131,13 @@ export interface ChatTurnPrompt {
 /** The system prompt a chat sends, turn by turn. One instance for each chat session. */
 export class ChatTurnPrompts {
   private sent: string | undefined;
+  private earlierLength = 0;
 
   next(input: ChatTurnPromptInput): ChatTurnPrompt {
     const { spec, detailed, note } = input;
+    // A conversation that got shorter (/compact, a rewind) is read anew by the vendor, so its prompt is composed anew.
+    const shortened = input.historyLength < this.earlierLength;
+    this.earlierLength = input.historyLength;
     if (!input.keep) {
       this.sent = undefined;
       const base = detailed ?? spec;
@@ -152,7 +149,7 @@ export class ChatTurnPrompts {
     const { prompt: composed, brief } = splitLivingBrief(spec.instructions);
     const prompt = withoutRecordCounts(composed);
     const changed =
-      this.sent === undefined || input.historyLength === 0
+      this.sent === undefined || input.historyLength === 0 || shortened
         ? undefined
         : changedStateLines(this.sent, prompt);
     if (changed === undefined) this.sent = prompt;

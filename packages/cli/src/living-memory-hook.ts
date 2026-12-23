@@ -105,7 +105,9 @@ export async function hydrateAgentWithLivingBrief(
       return { agent: options.agent, injected: false, estimatedTokens: 0 };
     }
     const baseInstructions = options.agent.instructions ?? "";
-    const injectedBlock = `${LIVING_BRIEF_MARKER}\n${brief.markdown.trim()}\n`;
+    // Without the time it was written: a brief that says the same is then the same text, and a vendor's cache of it holds.
+    const markdown = brief.markdown.trim().replace(/^(> Scope: .*?) \| Generated: `[^`\n]*`/mu, "$1");
+    const injectedBlock = `${LIVING_BRIEF_MARKER}\n${markdown}\n`;
     const nextInstructions = baseInstructions.trim().length > 0 ? `${baseInstructions}\n\n${injectedBlock}` : injectedBlock;
     return {
       agent: { ...options.agent, instructions: nextInstructions },

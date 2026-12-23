@@ -9586,7 +9586,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               : undefined;
           const turnPrompt = liveTurnPrompts.next({ // the same system prompt every turn where the vendor caches it (stable-prompt.ts)
             spec: agent!.spec, detailed: detailedSelfAwarenessSpec, note: liveTurnPriorTrajectoriesHint, historyLength: history.length,
-            keep: !strictTaskToolCap && keepsOneSystemPrompt(liveInnerProvider, options.io.env ?? process.env)
+            keep: !strictTaskToolCap && keepsOneSystemPrompt(liveInnerProvider)
           }), activeTurnAgentSpec = turnPrompt.spec;
           const unguardedDispatchAgent = recoveryReadOnly
             ? { ...activeTurnAgentSpec, tools: [] }
