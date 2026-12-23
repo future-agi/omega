@@ -257,7 +257,7 @@ export async function memoryEraseCommand(rawArgs: readonly string[], io: MemoryE
   }
   // The original files of the erased records: a file that stays keeps the receipts of its records at verified=false.
   const media = await eraseSelectedMedia(targets, last("--store"), false);
-  const keptFiles = new Set(media.filter((file) => !file.erased).flatMap((file) => file.recordIds)), copies = await eraseBrainCopiesHere(records), brainAfter = await brain.eraseNotes(), brainErased = Math.max(0, brain.found.matched - brainAfter.matched), kept = new Set([...keptFiles, ...copies.kept]);
+  const keptFiles = new Set(media.filter((file) => !file.erased).flatMap((file) => file.recordIds)), copies = await eraseBrainCopiesHere(records), brainAfter = await brain.eraseNotes(), brainErased = brainAfter.erased, kept = new Set([...keptFiles, ...copies.kept]);
   const entries = results.flatMap((result) => result.receipts).map((entry) => (kept.has(entry.receipt.recordId) ? { ...entry, receipt: { ...entry.receipt, verified: false } } : entry));
   const firstPass = entries.map((entry) => entry.first);
   const receipts = entries.map((entry) => entry.receipt);
@@ -1227,7 +1227,7 @@ function serverCopyWords(servers: readonly string[]): string[] {
 type BrainTraces = Awaited<ReturnType<typeof import("./society/brain-store.js")["findBrainTraces"]>>;
 
 /** What the brains hold of the selected records and sessions. `eraseNotes` takes the notes and answers what is there afterwards, read from the files. */
-async function selectBrainTraces(records: readonly MemoryRecord[], transcripts: SelectedTranscripts | undefined, sessionIds: readonly string[]): Promise<{ readonly found: BrainTraces; eraseNotes(): Promise<BrainTraces> }> {
+async function selectBrainTraces(records: readonly MemoryRecord[], transcripts: SelectedTranscripts | undefined, sessionIds: readonly string[]): Promise<{ readonly found: BrainTraces; eraseNotes(): Promise<BrainTraces & { readonly erased: number }> }> {
   const [{ brainDirsOf, eraseBrainNotes, findBrainTraces }, { restoreTranscript }] = await Promise.all([import("./society/brain-store.js"), import("./chat/session-controls.js")]);
   const ofRecords = records.flatMap((record) => {
     const sessionId = ownField(record, "sessionId") ?? ownField(record.metadata ?? {}, "sessionId"); // a fact or a summary of the project names its session in the metadata
@@ -1244,7 +1244,8 @@ async function selectBrainTraces(records: readonly MemoryRecord[], transcripts: 
     found,
     async eraseNotes() {
       const failed = await eraseBrainNotes(found), after = await findBrainTraces(dirs, erased);
-      return { ...after, failed: [...after.failed, ...failed.filter(({ file }) => !after.failed.some((known) => known.file === file))] };
+      const erasedIn = [...found.matchedIn].map(([file, count]) => Math.max(0, count - (after.matchedIn.get(file) ?? count))); // a file that cannot be read any more counts as nothing erased
+      return { ...after, erased: erasedIn.reduce((sum, count) => sum + count, 0), failed: [...after.failed, ...failed.filter(({ file }) => !after.failed.some((known) => known.file === file))] };
     }
   };
 }
