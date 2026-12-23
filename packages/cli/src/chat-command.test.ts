@@ -7238,7 +7238,7 @@ describe("chatCommand (X7 /init + command palette)", () => {
     expect(autonomy.autonomy.organs.societyDelegation).toBe(true);
     expect(autonomy.autonomy.safety.sandbox).toBe(true);
     expect(society.society.autonomousTool).toBe("delegate_to_society");
-    expect(society.society.manualSubagents.map((agent) => agent.id)).toEqual(["researcher", "coder"]);
+    expect(society.society.manualSubagents.map((agent) => agent.id)).toEqual(["researcher", "coder", "tutor", "writer", "design-reviewer", "data-helper"]);
   });
 
   it("/agents --json and /society --json emit inline structured records without model turns", async () => {
@@ -7312,8 +7312,8 @@ describe("chatCommand (X7 /init + command palette)", () => {
       };
     };
     expect(agents.agents.autonomousSocietyTool).toBe(true);
-    // A valid .omega/agents spec joins the roster after the built-ins (workspace-subagents.ts).
-    expect(agents.agents.roster.map((agent) => agent.id)).toEqual(["researcher", "coder", "chat-loop-reviewer"]);
+    // A valid .omega/agents spec joins the roster after the built-ins and the ready-made roles (workspace-subagents.ts).
+    expect(agents.agents.roster.map((agent) => agent.id)).toEqual(["researcher", "coder", "tutor", "writer", "design-reviewer", "data-helper", "chat-loop-reviewer"]);
     expect(agents.agents.roster[0]?.route).toBe("/delegate researcher <task>");
     expect(agents.agents.fileInventory.counts).toMatchObject({ files: 2, accepted: 1, markdownOnly: 1 });
     expect(agents.agents.fileInventory.rows).toEqual(expect.arrayContaining([
@@ -7357,14 +7357,14 @@ describe("chatCommand (X7 /init + command palette)", () => {
     // The command reference names the same roster, workspace spec included.
     expect(agents.agents.commandReference).toMatchObject({
       protocol: "omega-chat-team-command-reference/v0",
-      validAgentIds: ["researcher", "coder", "chat-loop-reviewer"],
+      validAgentIds: ["researcher", "coder", "tutor", "writer", "design-reviewer", "data-helper", "chat-loop-reviewer"],
       safeNextCommands: ["/agents --json", "/society --json", "/tasks --json"]
     });
     expect(society.society.autonomousTool).toBe("delegate_to_society");
-    expect(society.society.manualSubagents.map((agent) => agent.id)).toEqual(["researcher", "coder", "chat-loop-reviewer"]);
+    expect(society.society.manualSubagents.map((agent) => agent.id)).toEqual(["researcher", "coder", "tutor", "writer", "design-reviewer", "data-helper", "chat-loop-reviewer"]);
     expect(society.society.commandReference).toMatchObject({
       protocol: "omega-chat-team-command-reference/v0",
-      validAgentIds: ["researcher", "coder", "chat-loop-reviewer"],
+      validAgentIds: ["researcher", "coder", "tutor", "writer", "design-reviewer", "data-helper", "chat-loop-reviewer"],
       safeNextCommands: ["/agents --json", "/society --json", "/tasks --json"]
     });
     expect(out.text()).toContain("Command not run: /agents only accepts --json.");

@@ -377,14 +377,14 @@ describe("true status: chat surfaces state their true status", () => {
     expect(dispatchBehaviour(runtime, "/deep-research")).toBe("runs");
     expect(receipt.workflowEquivalent).toBe(2);
     expect(receipt.equivalents).toEqual([
-      { externalCommand: "/background", servedBy: "/background [researcher|coder] <task>" },
+      { externalCommand: "/background", servedBy: "/background [role] <task>" },
       { externalCommand: "/deep-research", servedBy: "/deep-research <question>" }
     ]);
     expect([receipt.covered, receipt.total, receipt.missing]).toEqual([67, 108, 39]); // /cd is native now
     expect(receipt.coverageRule).toBe(
       "covered counts native and native-alias rows whose command runs in this chat; a workflow-equivalent row is counted apart, as an equivalent, never as covered; guidance-only and not-available rows are missing"
     );
-    const equivalent = "2 equivalent (/background, served by /background [researcher|coder] <task>; /deep-research, served by /deep-research <question>)";
+    const equivalent = "2 equivalent (/background, served by /background [role] <task>; /deep-research, served by /deep-research <question>)";
     await runtime.registry.dispatch("/platforms --parity", runtime.context);
     await runtime.registry.dispatch("/platforms", runtime.context);
     const text = out.text();

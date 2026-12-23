@@ -118,7 +118,7 @@ The child runs only inside an OS sandbox, `bwrap` or Docker on Linux; with none,
 >
 > - The tool waits up to `waitMs` (at most ten minutes). An elapsed wait returns `paused` with `wait_elapsed` and lanes still running. A stopped turn also returns `paused`; see [Resume a failed or paused orchestration script](orchestration-script-run-checks.md#resume-a-failed-or-paused-orchestration-script) for either case. A sandbox watchdog instead fails the run with `sandbox_timeout`.
 >
-> - Only read-only agents can be called. In the full-screen terminal the roster is the built-in agents; line mode adds the workspace agents.
+> - Only read-only agents can be called. In the full-screen terminal the roster is the built-in agents; line mode adds the workspace agents. [Ready-made roles](background-tasks.md#ready-made-roles) are never in it.
 >
 > - A crash of the child process fails the run. Check the journal before relaunching.
 >

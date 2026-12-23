@@ -1143,7 +1143,7 @@ export function formatAutonomyStatus(input: ChatAutonomyStatusInput): string {
     `    workspace      : ${input.workspaceRoot}`,
     `    tools          : ${input.toolCount} available (${input.mcpToolCount} via MCP) · tool_search enabled`,
     `    memory/learn   : governed project memory ${input.learningEnabled ? "on" : "off"} · recall strip on`,
-    "    society        : delegate_to_society tool on · /delegate researcher|coder available",
+    "    society        : delegate_to_society tool on · /delegate <role> available",
     `    organs         : flagship=${input.flagshipOrgans ? "on" : "off"} · rsi=${input.rsiEnabled ? "on" : "off"} · forge=${input.forgeEnabled ? "on" : "off"}`,
     ...(input.workflow !== undefined ? [`    workflow       : ${formatWorkflowCockpitSummary(input.workflow)}`] : []),
     `    safety         : sandbox on · gate on · preaction-deny=${input.preactionDeny ? "on" : "off"}`,
@@ -1935,7 +1935,7 @@ export function formatSocietyStatus(input: ChatSocietyStatusInput): string {
       }
     })}\n`;
   }
-  const roster = manual.map((agent) => `    ${agent.id.padEnd(10)} ${agent.scope.padEnd(9)} ${agent.name}`).join("\n");
+  const roster = manual.map((agent) => `    ${agent.id.padEnd(15)} ${agent.scope.padEnd(9)} ${agent.name}`).join("\n");
   return [
     "",
     "  society:",
@@ -3630,11 +3630,11 @@ export function formatAgentControlStatus(input: {
   if (input.json) {
     return `${JSON.stringify({ agent: status })}\n`;
   }
-  const lanes = status.lanes.map((lane) => `    ${lane.id.padEnd(10)} ${lane.scope.padEnd(9)} ${lane.name}`).join("\n");
+  const lanes = status.lanes.map((lane) => `    ${lane.id.padEnd(15)} ${lane.scope.padEnd(9)} ${lane.name}`).join("\n");
   const workflow = input.workflow !== undefined
-    ? `    workflow   ${formatWorkflowCockpitSummary(input.workflow)}\n`
+    ? `    workflow        ${formatWorkflowCockpitSummary(input.workflow)}\n`
     : "";
-  return `\n  agent:\n    main       ${status.main} · ${input.model}\n    preferred  ${status.preferred}\n${workflow}${lanes}\n`;
+  return `\n  agent:\n    main            ${status.main} · ${input.model}\n    preferred       ${status.preferred}\n${workflow}${lanes}\n`;
 }
 
 export interface ChatCapabilityPosture {
@@ -4074,7 +4074,7 @@ export function formatAgentsStatus(input: ChatAgentsStatusInput): string {
     })}\n`;
   }
   const roster = agents
-    .map((agent) => `    ${agent.id.padEnd(10)} ${agent.scope.padEnd(9)} ${agent.name} · ${agent.route}`)
+    .map((agent) => `    ${agent.id.padEnd(15)} ${agent.scope.padEnd(9)} ${agent.name} · ${agent.route}`)
     .join("\n");
   return [
     "",

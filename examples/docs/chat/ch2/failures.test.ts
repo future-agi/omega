@@ -16,7 +16,7 @@ test("an agent file is listed by /agents but does not join the roster", () => {
     const [agents, delegate] = run.records;
     const [row] = at(agents, "agents.fileInventory.rows") as { id: string; launchable: boolean }[];
     assert.deepEqual([row!.id, row!.launchable], ["reviewer", false]);
-    assert.deepEqual((at(agents, "agents.roster") as { id: string }[]).map((agent) => agent.id), ["researcher", "coder"]);
+    assert.deepEqual((at(agents, "agents.roster") as { id: string }[]).map((agent) => agent.id), ["researcher", "coder", "tutor", "writer", "design-reviewer", "data-helper"]);
     assert.equal(at(delegate, "delegate.status"), "unknown-agent");
   } finally {
     ws.cleanup();
@@ -26,8 +26,8 @@ test("an agent file is listed by /agents but does not join the roster", () => {
 test("a valid AgentSpec under .omega/agents joins the roster; a directory run reduced keeps it out", () => {
   const reviewer = JSON.stringify({ id: "reviewer", name: "Reviewer", instructions: "You review diffs.", model: "echo" });
   for (const [trust, roster, status] of [
-    ["trusted", ["researcher", "coder", "reviewer"], "success"],
-    ["reduced", ["researcher", "coder"], "unknown-agent"]
+    ["trusted", ["researcher", "coder", "tutor", "writer", "design-reviewer", "data-helper", "reviewer"], "success"],
+    ["reduced", ["researcher", "coder", "tutor", "writer", "design-reviewer", "data-helper"], "unknown-agent"]
   ] as const) {
     const ws = makeWorkspace({ files: { ".omega/agents/reviewer.json": reviewer } });
     try {

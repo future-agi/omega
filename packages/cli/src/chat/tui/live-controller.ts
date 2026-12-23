@@ -705,7 +705,7 @@ import {
 } from "../stream-records.js";
 import { createFailedTurnRecord, failedTurnMessage } from "../turn-checkpoint.js";
 import { assertChatSpendCapsUnset } from "../spend-cap-guard.js";
-import { CHAT_SUBAGENTS } from "../subagents.js";
+import { CHAT_SUBAGENTS } from "../subagents.js"; import { chatSubagentsFor } from "../workspace-subagents.js";
 import {
   countTurns,
   createForkedSession,
@@ -6714,7 +6714,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           getElasticVerifyNode: () => mentionSandbox !== undefined ? createExecutionVerifier(mentionSandbox, { env: options.io.env ?? process.env }) : undefined,
           getSessionSpend: () => sessionSpendFn(),
           getSocietyMemberCopies: () => societyMemberCopies ? { memberCopies: true, workspaceRoot: options.workspaceRoot, ...(scheduleMonitorConfirm !== undefined ? { confirmMemberCopies: scheduleMonitorConfirm } : {}) } : undefined,
-          // Opt-in (--orchestration-scripts / OMEGA_ORCHESTRATION_SCRIPTS=1); the same roster the lanes run with.
+          // Opt-in (--orchestration-scripts / OMEGA_ORCHESTRATION_SCRIPTS=1); a script may start the built-in agents only.
           orchestrationScripts: {
             enabled: chatOrchestrationScriptsRequested(options.args, options.io.env ?? process.env),
             permissionMode: () => permissionModeFn(),
@@ -7031,7 +7031,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           getMcpNotes: () => toolRuntime.mcpNotes,
           getMcpDiagnostics: liveMcpDiagnostics,
           getMcpSupervision: () => mcpSupervisor.verdicts(),
-          getSubagents: () => CHAT_SUBAGENTS,
+          getSubagents: () => chatSubagentsFor(options.workspaceRoot, { env: options.io.env ?? process.env }),
           getLastWorkflowReceipt: () => lastWorkflowReceipt,
           getFlags: () => ({
             learningEnabled: resolveLearningEnabled(cfgArgs),
@@ -7047,7 +7047,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           getModel: () => model,
           getProviderId: () => activeProviderId,
           getTools: () => liveTools,
-          getSubagents: () => CHAT_SUBAGENTS,
+          getSubagents: () => chatSubagentsFor(options.workspaceRoot, { env: options.io.env ?? process.env }),
           getBrain: () => brain,
           getRouting: () => ({
             mode: resolveChatWorkflowRouteMode({
@@ -8469,7 +8469,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           projectId: session.projectId, workspaceRoot: options.workspaceRoot, verificationCommand: backgroundVerificationCommand(rt.config, options.workspaceRoot),
           ...(userId !== undefined ? { userId } : {}),
           getAgentSpec: () => agent!.spec, getHistory: () => history,
-          sleep, subagents: CHAT_SUBAGENTS,
+          sleep, getSubagents: () => chatSubagentsFor(options.workspaceRoot, { env: options.io.env ?? process.env }), getScriptSubagents: () => CHAT_SUBAGENTS,
           // GATE-CT-018 — a lane inherits the conversation's declines.
           declinedWritePaths: operatorState.declinedWritePaths,
           getToolCallBudget: () => activeTurnToolCallBudget,

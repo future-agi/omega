@@ -13,10 +13,11 @@
  * never raw stdout, and a running lane must never hold the foreground HUD busy.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { InMemoryMemoryStore, type ModelProvider, type ModelRequest, type ModelStreamEvent } from "@omega/core";
+import { recordDirectoryTrustDecision } from "../directory-trust.js";
 import { createLiveTuiController } from "./live-controller.js";
 import type { ChatTuiController, TuiEventHandlers, TuiMessage, TuiStatus } from "./types.js";
 
@@ -35,6 +36,7 @@ class GatedLaneProvider implements ModelProvider {
   readonly id = "fixture";
   readonly supports = ["text"] as const;
   laneStarted = false;
+  readonly laneAgents: string[] = [];
   private open: () => void = () => {};
   private readonly gate = new Promise<void>((resolve) => { this.open = resolve; });
   release(): void { this.open(); }
@@ -45,6 +47,7 @@ class GatedLaneProvider implements ModelProvider {
   async generate(request: ModelRequest): Promise<{ content: string }> {
     if (isSideCall(request)) return SKEPTIC;
     if (request.agent.id.startsWith("chat-sub-")) {
+      this.laneAgents.push(`${request.agent.id}: ${request.agent.name}`);
       await this.lane();
       return { content: "lane findings: inspected the docs" };
     }
@@ -56,6 +59,7 @@ class GatedLaneProvider implements ModelProvider {
       return;
     }
     if (request.agent.id.startsWith("chat-sub-")) {
+      this.laneAgents.push(`${request.agent.id}: ${request.agent.name}`);
       await this.lane();
       yield { kind: "model.stream.delta", content: "lane findings: inspected the docs" };
       yield { kind: "model.stream.completed", response: { content: "lane findings: inspected the docs" } };
@@ -90,9 +94,13 @@ const lastStatus = (frames: readonly Partial<TuiStatus>[]): Partial<TuiStatus> =
 describe("live TUI controller — a background lane's output goes through the TUI, never raw stdout", () => {
   let dir: string;
   const controllers: ChatTuiController[] = [];
-  beforeEach(async () => { dir = await mkdtemp(path.join(tmpdir(), "omega-bg-lane-")); });
+  beforeEach(async () => {
+    dir = await mkdtemp(path.join(tmpdir(), "omega-bg-lane-"));
+    vi.stubEnv("OMEGA_HOME", path.join(dir, "home"));
+  });
   afterEach(async () => {
     vi.restoreAllMocks();
+    vi.unstubAllEnvs();
     await Promise.allSettled(controllers.splice(0).map(async (controller) => {
       if (controller.shutdown !== undefined) await controller.shutdown();
       else controller.stop();
@@ -150,5 +158,24 @@ describe("live TUI controller — a background lane's output goes through the TU
     expect(lastStatus(c.status).busy).toBe(false);
 
     provider.release();
+  }, 30_000);
+
+  it("/background starts a ready-made role and the project's own role by name", async () => {
+    await mkdir(path.join(dir, ".omega", "agents"), { recursive: true });
+    await writeFile(path.join(dir, ".omega", "agents", "writer.json"), JSON.stringify({
+      id: "writer", name: "House writer", instructions: "Write in our house style.", model: "fixture"
+    }));
+    recordDirectoryTrustDecision({ workspaceRoot: dir, decision: "trusted", sessionId: "fixture-trusted", env: process.env });
+    const provider = new GatedLaneProvider();
+    provider.release();
+    const c = collector();
+    const controller = mkController(provider);
+    await controller.start(c.handlers);
+    await vi.waitFor(() => expect(lastStatus(c.status).busy).toBe(false), { timeout: 10_000 });
+
+    controller.dispatchSlash!("/background tutor explain closures");
+    await vi.waitFor(() => expect(provider.laneAgents).toEqual(["chat-sub-tutor: Tutor"]), { timeout: 10_000 });
+    controller.dispatchSlash!("/background writer draft the release note");
+    await vi.waitFor(() => expect(provider.laneAgents.slice(1)).toEqual(["chat-sub-writer: House writer"]), { timeout: 10_000 });
   }, 30_000);
 });

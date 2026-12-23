@@ -7,9 +7,10 @@ import { createChatBackgroundRuntime, type ChatBackgroundRuntimeInput } from "./
 import { createBackgroundTaskTool } from "./background-task-tool.js";
 import { browserOriginPolicyFromConfig } from "./browser-origin-policy.js";
 import { recordDirectoryTrustDecision } from "./directory-trust.js";
+import { captureOrchestrationRoster } from "./orchestration-script-journal.js";
 import { createBackgroundLaneLauncher, laneStartSpec } from "./orchestration-script-lanes.js";
 import { RUN_A, TEST_ROSTER, runTestScript } from "./orchestration-script.test-helper.js";
-import type { ChatSubAgentDescriptor } from "./subagents.js";
+import { CHAT_SUBAGENTS, type ChatSubAgentDescriptor } from "./subagents.js";
 import { chatSubagentsFor } from "./workspace-subagents.js";
 
 const SCOUT = TEST_ROSTER.find((agent) => agent.id === "scout")!;
@@ -45,7 +46,7 @@ function workspaceScout(location: ReturnType<typeof workspace>) {
 async function runtimeFixture(
   location: ReturnType<typeof workspace>,
   roster: readonly ChatSubAgentDescriptor[],
-  options: Pick<ChatBackgroundRuntimeInput, "getSubagents" | "orgPolicy"> & {
+  options: Pick<ChatBackgroundRuntimeInput, "getSubagents" | "getScriptSubagents" | "orgPolicy"> & {
     onModelCall?: () => void | Promise<void>;
     sleep?: ChatBackgroundRuntimeInput["sleep"];
   } = {}
@@ -70,6 +71,7 @@ async function runtimeFixture(
     maxRetries: 1, sleep: options.sleep ?? (async () => {}),
     subagents: roster,
     ...(options.getSubagents !== undefined ? { getSubagents: options.getSubagents } : {}),
+    ...(options.getScriptSubagents !== undefined ? { getScriptSubagents: options.getScriptSubagents } : {}),
     ...(options.orgPolicy !== undefined ? { orgPolicy: options.orgPolicy } : {})
   };
   const runtime = await createChatBackgroundRuntime(input);
@@ -154,6 +156,21 @@ describe("script lane launch guards", () => {
     expect(sleep).toHaveBeenCalledTimes(1);
     expect(result.status).toBe("failed");
     expect(result.error).toContain("unknown_agent:scout");
+    expect(generate).toHaveBeenCalledTimes(1);
+  });
+
+  it("a script approved with the built-in agents still starts its lane next to the ready-made roles", async () => {
+    const location = workspace();
+    const { runtime, generate } = await runtimeFixture(location, [], {
+      getSubagents: () => chatSubagentsFor(location.workspaceRoot, { env: location.env }),
+      getScriptSubagents: () => CHAT_SUBAGENTS
+    });
+    await expect(runtime.startBackgroundTaskFromTool(laneStartSpec(
+      { runId: RUN_A, stepId: "first", agentId: "researcher", prompt: "look", approvedRoster: captureOrchestrationRoster(CHAT_SUBAGENTS) },
+      { runId: RUN_A, carryHistory: false }
+    ))).resolves.toMatchObject({ ok: true, id: "bg-1" });
+    await Promise.all(runtime.getBackgroundTasks().map((task) => task.promise));
+    expect(runtime.getBackgroundTasks()).toMatchObject([{ id: "bg-1", status: "done" }]);
     expect(generate).toHaveBeenCalledTimes(1);
   });
 

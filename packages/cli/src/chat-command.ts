@@ -992,7 +992,7 @@ async function runChatCommand(
   let activeElasticSessionId: string | undefined;
   let elasticVerifyNode: ReturnType<typeof createExecutionVerifier> | undefined;
   const memberToolBridge = createChatCommandMemberToolBridge();
-  const getSubagents = () => chatSubagentsFor(workspaceRoot, { env: io.env ?? process.env });
+  const getSubagents = () => chatSubagentsFor(workspaceRoot, { env: io.env ?? process.env }); const getScriptSubagents = () => getSubagents().filter((agent) => agent.source !== "ready-made"); // a script approved before keeps the roster it was approved with
   const autonomyTools = createChatAutonomyTools({
     provider: reasoningProvider, workspaceRoot,
     getProvider: () => activeProvider,
@@ -1018,7 +1018,7 @@ async function runChatCommand(
     orchestrationScripts: {
       enabled: chatOrchestrationScriptsRequested(args, io.env ?? process.env),
       permissionMode: () => operatorState.permissionMode,
-      getSubagents,
+      getSubagents: getScriptSubagents,
       journalRoot: workspaceRoot,
       env: io.env ?? process.env, studioRecorder: createChatOrchestrationScriptStudioRecorder(args, io.env ?? process.env),
     },
@@ -1514,7 +1514,7 @@ async function runChatCommand(
   // rule) the moment the session ran in line mode instead of the TUI. Same decision store, same
   // constructor as the other two assemblies, read fresh per approval.
   directoryTrustAutoApprovalGate({ workspaceRoot, env: io.env ?? process.env }),
-  () => operatorState.browserAutonomy, undefined, getSubagents,
+  () => operatorState.browserAutonomy, undefined, getScriptSubagents,
   (host, kind) => { recordEgressHostSource(sessionEgressHostSources, host, kind); }), workspaceRoot, editUndoStack);
   // GATE-CT-018 — a decline binds the FILE, not just the tool call that asked. Wrapping here (rather
   // than inside the gate) keeps the refusal ABOVE every remembered approval: a saved "always" rule
@@ -2010,7 +2010,7 @@ async function runChatCommand(
     browserOriginPolicy: toolRuntime.browserOriginPolicy,
     maxRetries,
     sleep,
-    getSubagents,
+    getSubagents, getScriptSubagents,
     onLaneUsage: (usage, child) => sessionSpend.add(usage, "lanes", child), onTaskSettled: (event) => { notifyLine({ kind: "lane-settled", laneId: event.task.id, status: event.status, task: event.task.task }); if (event.status === "done" && event.task.worktree !== undefined) notifyLine({ kind: "merge-pending", taskId: event.task.id }); },
     ...(preActionAuthorizer !== undefined ? { preActionAuthorizer } : {})
   });
