@@ -39,26 +39,40 @@ const FAILING_CHECK = JSON.stringify({
   ...NO_CONTRACT,
   statedCheck: { command: CHECK, expected: { kind: "exit_zero" } },
 });
-/** The settings of a server that lets a task finish when it can make no isolated copy. */
-const SERVER = {
+/** The same check, and a required phrase nothing can check: the checking model is asked again in each round. */
+const FAILING_CHECK_AND_PHRASE = JSON.stringify({
+  ...JSON.parse(FAILING_CHECK),
+  requiredMechanisms: ["the posted timetable"],
+});
+/** A program's own settings that name no `exhaustion`: a hard gate, also when a missing copy may abstain. */
+const GATE = {
   mode: "executed_spec",
   maxRetries: 3,
   onError: "block",
   isolationUnavailable: "abstain",
 } as const;
+const HARD_GATES = [
+  GATE,
+  { ...GATE, exhaustion: "fail_closed" },
+  { ...GATE, isolationUnavailable: "block" },
+] as const;
+/** The settings of a server that says it delivers. */
+const SERVER = { ...GATE, exhaustion: "deliver_refuted" } as const;
 
 interface Task {
   /** The hard token budget of the task; none when left out. Each model call of the stub uses 5. */
   readonly maxTokens?: number;
   readonly verify: RuntimeAdversarialVerifyOptions;
-  /** The checking model's reply; a thrown error is its failed call. */
-  readonly extract: () => string;
+  /** The checking model's reply to one of its calls; a thrown error is its failed call. */
+  readonly extract: (call: number) => string;
+  /** Called before a copy for the checks is opened; a thrown error is a copy that does not open. */
+  readonly openCopy?: (call: number) => void;
   readonly tools?: Parameters<typeof createAgentLoopExecutor>[0]["buildTools"];
   /** The agent's reply to one of its own calls; the plain answer when left out. */
   readonly answer?: (call: number) => Awaited<ReturnType<ModelProvider["generate"]>>;
 }
 
-async function runTask({ verify, extract, tools, answer, maxTokens }: Task) {
+async function runTask({ verify, extract, tools, answer, maxTokens, openCopy }: Task) {
   const calls = { agent: 0, check: 0 };
   const events: TraceEvent[] = [];
   const usage = { inputTokens: 3, outputTokens: 2, totalTokens: 5 };
@@ -71,7 +85,7 @@ async function runTask({ verify, extract, tools, answer, maxTokens }: Task) {
     async generate(request) {
       if (JSON.stringify(request.messages).includes("verification-contract extractor")) {
         calls.check += 1;
-        return { content: extract(), usage };
+        return { content: extract(calls.check), usage };
       }
       calls.agent += 1;
       return { ...(answer?.(calls.agent) ?? { content: ANSWER }), usage };
@@ -83,7 +97,7 @@ async function runTask({ verify, extract, tools, answer, maxTokens }: Task) {
       yield { kind: "model.stream.completed", response };
     },
   };
-  const ctx = await taskContext(maxTokens);
+  const ctx = await taskContext(maxTokens, openCopy);
   const shown: string[] = [];
   ctx.reportAgentMessage = (delta) => shown.push(delta);
   ctx.resetAgentMessage = () => shown.splice(0);
@@ -153,18 +167,33 @@ describe("a managed task whose finished answer cannot be checked", () => {
     expect(calls).toEqual({ agent: 1, check: 0 });
   });
 
-  it("fails the task on the same call when the host asked for a hard gate", async () => {
-    for (const verify of [
-      { ...SERVER, isolationUnavailable: "block" },
-      { ...SERVER, exhaustion: "fail_closed" },
-    ] as const) {
-      const { result, calls } = await runTask({ verify, extract: undone[0]![1] });
-      expect(result?.status).toBe("failed");
-      expect(result?.failureReason).toContain(
-        "Adversarial verification rejected the final solution after 3 repair retries",
-      );
-      expect(calls).toEqual({ agent: 4, check: 4 });
+  it("fails the task on the same replies when the program asked for a hard gate", async () => {
+    for (const verify of HARD_GATES) {
+      for (const [label, extract] of undone) {
+        const { result, calls } = await runTask({ verify, extract });
+        expect(result?.status, label).toBe("failed");
+        expect(result?.finalMessage, label).toBeUndefined();
+        expect(result?.failureReason, label).toContain(
+          "Adversarial verification rejected the final solution after 3 repair retries",
+        );
+        expect(calls, label).toEqual({ agent: 4, check: 4 });
+      }
     }
+  });
+
+  it("fails a hard gate whose copy never opens, and delivers on a server that says so", async () => {
+    const noCopy = {
+      extract: () => FAILING_CHECK,
+      openCopy: () => {
+        throw new Error("no copy");
+      },
+    };
+    for (const verify of HARD_GATES) {
+      expect((await runTask({ ...noCopy, verify })).result?.status).toBe("failed");
+    }
+    const { result } = await runTask({ ...noCopy, verify: SERVER });
+    expect(result?.status).toBe("completed");
+    expect(result?.adversarialVerification).toMatchObject({ status: "abstained" });
   });
 });
 
@@ -189,11 +218,8 @@ describe("a managed task whose check still fails after its repairs", () => {
     expect(calls.agent).toBe(4);
   });
 
-  it("fails the task when the host asked for a hard gate", async () => {
-    for (const verify of [
-      { ...SERVER, isolationUnavailable: "block" },
-      { ...SERVER, exhaustion: "fail_closed" },
-    ] as const) {
+  it("fails the task when the program asked for a hard gate", async () => {
+    for (const verify of HARD_GATES) {
       const { result } = await runTask({ verify, extract: () => FAILING_CHECK });
       expect(result?.status).toBe("failed");
       expect(result?.finalMessage).toBeUndefined();
@@ -259,13 +285,17 @@ describe("a managed task whose check still fails after its repairs", () => {
   });
 });
 
-async function taskContext(maxTokens?: number): Promise<ManagedTaskExecutionContext> {
+async function taskContext(
+  maxTokens?: number,
+  openCopy?: (call: number) => void,
+): Promise<ManagedTaskExecutionContext> {
   const rootDir = await mkdtemp(path.join(tmpdir(), "omega-managed-answer-check-"));
   const copyDir = await mkdtemp(path.join(tmpdir(), "omega-managed-answer-check-copy-"));
   scratchDirs.push(rootDir, copyDir);
   const now = "2026-07-23T00:00:00.000Z";
   const workspace = { id: "workspace", rootDir, providerId: "fixture", createdAt: now };
   let memory = 0;
+  let copies = 0;
   return {
     task: {
       protocol: OMEGA_AGENT_TASK_PROTOCOL,
@@ -275,7 +305,7 @@ async function taskContext(maxTokens?: number): Promise<ManagedTaskExecutionCont
       status: "running",
       input: {
         kind: "agent-goal",
-        goal: `When does the shop open? Write the hour to /workspace/hour.txt. Acceptance check: \`${CHECK}\` must exit 0.`,
+        goal: `When does the shop open? Use the posted timetable. Write the hour to /workspace/hour.txt. Acceptance check: \`${CHECK}\` must exit 0.`,
       },
       lineage: {
         protocol: OMEGA_MANAGED_TASK_LINEAGE_PROTOCOL,
@@ -321,27 +351,30 @@ async function taskContext(maxTokens?: number): Promise<ManagedTaskExecutionCont
       exec: async () => ({ exitCode: 0, stdout: "", stderr: "", timedOut: false, durationMs: 0 }),
       collectArtifacts: async () => [],
       // The copy the checks run in: hour.txt was never written, so every check of it fails.
-      beginIsolatedVerificationAttempt: async () => ({
-        workspace: { ...workspace, id: "copy", rootDir: copyDir },
-        workspaceRoot: "/workspace",
-        exec: async (command: { args?: readonly string[] }) => {
-          const script = command.args?.join(" ") ?? "";
-          return {
-            exitCode: script.includes("hour.txt") ? 1 : 0,
-            stdout: script.includes("OMEGA_V_SNAPSHOT=")
-              ? "OMEGA_V_SNAPSHOT=/tmp/omega-executed-spec.test123\n"
-              : "",
-            stderr: "",
-            timedOut: false,
-            durationMs: 0,
-          };
-        },
-        readFile: async () => "",
-        writeFile: async () => {},
-        listFiles: async () => [],
-        deleteFile: async () => {},
-        dispose: async () => {},
-      }),
+      beginIsolatedVerificationAttempt: async () => (
+        openCopy?.(++copies),
+        {
+          workspace: { ...workspace, id: "copy", rootDir: copyDir },
+          workspaceRoot: "/workspace",
+          exec: async (command: { args?: readonly string[] }) => {
+            const script = command.args?.join(" ") ?? "";
+            return {
+              exitCode: script.includes("hour.txt") ? 1 : 0,
+              stdout: script.includes("OMEGA_V_SNAPSHOT=")
+                ? "OMEGA_V_SNAPSHOT=/tmp/omega-executed-spec.test123\n"
+                : "",
+              stderr: "",
+              timedOut: false,
+              durationMs: 0,
+            };
+          },
+          readFile: async () => "",
+          writeFile: async () => {},
+          listFiles: async () => [],
+          deleteFile: async () => {},
+          dispose: async () => {},
+        }
+      ),
     },
     artifacts: undefined,
     appendMemory: () => ({ id: `memory-${++memory}` }),

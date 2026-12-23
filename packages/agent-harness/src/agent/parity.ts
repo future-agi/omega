@@ -1267,7 +1267,9 @@ function harnessOrganConfig(
             ...(organs.adversarialVerify.mode === "executed_spec"
               ? {
                   isolationUnavailable: executedVerification.isolationUnavailable,
-                  verifierImplementationId: executedVerification.verifierImplementationId
+                  verifierImplementationId: executedVerification.verifierImplementationId,
+                  // Only when declared, like the settings below: unset is core's default, `fail_closed`.
+                  ...(organs.adversarialVerify.exhaustion !== undefined ? { exhaustion: organs.adversarialVerify.exhaustion } : {})
                 }
               : {}),
             ...(organs.adversarialVerify.onError !== undefined

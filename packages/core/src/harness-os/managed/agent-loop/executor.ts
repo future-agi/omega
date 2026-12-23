@@ -2374,7 +2374,7 @@ async function runAgentGoal(
         ...(syscallTable !== undefined ? { syscallTable, syscallPrincipal } : {}),
         // Each root/member runtime receives fresh stateful organs. Provider, ledger, tools, sandbox
         // workspace, syscall policy, and trace remain shared under the managed task envelope.
-        ...(organWiring ?? {}), ...managedExecutedVerification(organWiring)
+        ...(organWiring ?? {})
       },
       organProfileId: cfg.organProfile?.profileId ?? OMEGA_CANONICAL_AGENT_CONTROLLER_DEFAULT_ORGAN_PROFILE_ID,
       budgetMode: spendBudget?.mode ?? OMEGA_CANONICAL_AGENT_CONTROLLER_UNBOUNDED_BUDGET_MODE,
@@ -3372,22 +3372,7 @@ function trustedDeploymentVersion(ctx: ManagedTaskExecutionContext): number {
 import { maskModelRequestForProvider } from "../../../provider-secret-mask.js"; import { isOneKeyFailoverForbidden } from "../../../one-key-gateway.js";
 import { keepInternalCallsOnGenerate, overridesOnlyGenerate } from "../../../provider-generate-layer.js";
 
-/**
- * Executed checks as a managed task runs them. A host that lets an answer finish when no isolated check is
- * available (`isolationUnavailable: "abstain"`) runs no release gate, so an answer whose check failed, or could
- * not run, is not thrown away with the task: it is delivered with what the check found. A host that wants the
- * task to fail sets `exhaustion: "fail_closed"`; `isolationUnavailable: "block"` (the default) always does.
- */
-function managedExecutedVerification(
-  organs: AgentLoopCognitiveOrgans | undefined
-): Pick<AgentLoopCognitiveOrgans, "adversarialVerify"> {
-  const verify = organs?.adversarialVerify;
-  return verify?.mode === "executed_spec" && verify.isolationUnavailable === "abstain" && verify.exhaustion === undefined
-    ? { adversarialVerify: { ...verify, exhaustion: "deliver_refuted" } }
-    : {};
-}
-
-/** An answer whose executed check failed, with the one sentence that says so, for the person who reads it. */
+/** An answer delivered although its executed check failed, with the one sentence that says so, for the person who reads it. */
 function withFailedCheckSentence(out: RunOutput): RunOutput {
   const receipt = runOutputAdversarialVerification(out);
   if (receipt?.status !== "refuted" || receipt.mode !== "executed_spec") return out;

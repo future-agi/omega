@@ -1248,6 +1248,7 @@ The value of `organs.toolForgeEngine` when it is on.
 | --- | --- | --- | --- | --- |
 | `mode` | `"executed_spec"` | Yes | — | — |
 | `isolationUnavailable` | `"abstain"` \| `"block"` | Yes | — | REQUIRED, DECLARED fail-open/fail-closed policy for the case where the host can offer no disposable isolated verifier attempt. |
+| `exhaustion` | `"fail_closed"` \| `"deliver_refuted"` | No | — | What happens when the repair retries run out and an executed check still fails: `fail_closed` (default) fails the run; `deliver_refuted` returns the answer with a `refuted` receipt that says what the check found, and an answer whose checks could not be written or run with an `abstained` one, also under `onError: "block"`. |
 | `maxRetries` | `number` | Yes | — | How many times a refuted final answer goes back to the agent (each re-enters the loop). Benchmarks use 1. |
 | `onError` | `"accept"` \| `"block"` | No | — | `executed_spec` only: `block` refuses, `accept` passes an answer whose checks cannot run. The model skeptic always blocks. |
 
@@ -1255,7 +1256,7 @@ The value of `organs.toolForgeEngine` when it is on.
 
 The two values `organs.adversarialVerify` takes when it is on. `isolationUnavailable` is required in `executed_spec` mode: a profile states its own posture, and `createHarnessAgent` refuses a restatement that contradicts it.
 
-`exhaustion` (model skeptic): when repairs run out, `deliver_refuted` (the default) returns the answer with a `refuted` or `abstained` receipt; `fail_closed` throws.
+`exhaustion`: when repairs run out, `deliver_refuted` (the default of the model skeptic) returns the answer with a `refuted` or `abstained` receipt; `fail_closed` (the default of `executed_spec`) throws.
 
 <details><summary>Source</summary>
 

@@ -242,7 +242,7 @@ A profile names the same organs as switches. `buildOrgans({ organs, provider })`
 - `contextManager` takes `metacognition`, `engageMinTokens`, `windowMax` and `admitToolResults`; `curiosity` takes a `baseSeed`.
 - `toolSkill`, `toolForgeHints`, `pressure`, `embodiment`, `embodiedCuriosity` and `rotDetector` are on or off. `embodiedCuriosity` does nothing without `embodiment`.
 - `toolForgeEngine` takes `maxForgesPerRun`, and `foraging` takes `maxForagesPerRun` and `relevanceJudge`.
-- `adversarialVerify` takes `maxRetries`, in `model_skeptic` mode also `eligibility` and `compactVerdict`, and in `executed_spec` mode also `onError` and `isolationUnavailable`.
+- `adversarialVerify` takes `maxRetries`, in `model_skeptic` mode also `eligibility` and `compactVerdict`, and in `executed_spec` mode also `onError`, `isolationUnavailable` and `exhaustion`.
 
 [Organ options](organs-options.md) explains each setting and the profiles; [OrganToggles](benchmarking-options.md#organtoggles) has each switch's own table.
 

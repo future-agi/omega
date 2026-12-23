@@ -115,6 +115,13 @@ export interface ExecutedSpecAdversarialVerifyConfig extends AdversarialVerifyCo
    * code you can grep, and {@link HarnessExecutedVerificationIdentity} must agree with it.
    */
   readonly isolationUnavailable: "abstain" | "block";
+  /**
+   * What happens when the repair retries run out and an executed check still fails: `fail_closed` (default)
+   * fails the run; `deliver_refuted` returns the answer with a `refuted` receipt that says what the check
+   * found, and an answer whose checks could not be written or run with an `abstained` one, also under
+   * `onError: "block"`. `isolationUnavailable: "block"` still fails the run.
+   */
+  readonly exhaustion?: "fail_closed" | "deliver_refuted";
 }
 
 export type AdversarialVerifyConfig =
