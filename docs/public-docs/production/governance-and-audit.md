@@ -115,13 +115,13 @@ Both stores take the same arguments:
 | `signingKey` | `Buffer` | none | The key every entry's hash is computed with, as HMAC-SHA256. Without it, entries carry plain SHA-256 hashes. |
 
 - **`new InMemoryOmegaAuditLogStore(signingKey?)`** keeps the ledger in the process. Use it in tests, and when something else persists the decisions.
-- **`new FileOmegaAuditLogStore(filePath, signingKey?)`** keeps it in a file. Each `record` rewrites the file through a temporary file, syncs it to disk and renames it, one record at a time. With a key it also writes a signed height anchor to `<filePath>.anchor`. The store reads the file once and then keeps the entries and the file's text in memory, together two to three times the size of the file. Before each record it checks that the file is still the one it wrote last, by inode, size and times, and reads it again in full when it is not. The whole file is still written for each record, so a long ledger costs disk time.
+- **`new FileOmegaAuditLogStore(filePath, signingKey?)`** keeps it in a file. Each `record` rewrites the file through a temporary file, syncs it to disk and renames it, one record at a time. With a key it also writes a signed height anchor to `<filePath>.anchor`. The store reads the file once and then keeps the entries and the file's text in memory, together two to three times the size of the file. Before each record it compares the file with the text it wrote last, byte for byte, and reads it again in full when they differ. The whole file is still written for each record, so a long ledger costs disk time.
 
 Pass a `signingKey` whenever someone who can write the file must not be able to rewrite history: without it, an edit that recomputes every hash verifies ([The audit ledger](#the-audit-ledger)). Keep the key where the agent cannot read or write it, and keep it for as long as the ledger must verify, because `verifyChain()` needs the same key. Use the same key every time you open the file: entries written without one fail a keyed check.
 
 <details><summary>Source</summary>
 
-The constructors, the write path and the anchor (`packages/core/src/audit-log-store.ts:201-302`, `packages/core/src/audit-log-store.ts:407-487`); the keyed and unkeyed hashes (`packages/core/src/audit-log-store.ts:179-199`).
+The constructors, the write path and the anchor (`packages/core/src/audit-log-store.ts:201-308`, `packages/core/src/audit-log-store.ts:415-492`); the keyed and unkeyed hashes (`packages/core/src/audit-log-store.ts:179-199`).
 
 </details>
 
@@ -343,7 +343,7 @@ An unkeyed ledger catches accidents, not someone who can rewrite the file. A key
 
 <details><summary>Source</summary>
 
-The entry (`packages/core/src/audit-log-store.ts:30-58`); `verifyChain` reads the file fresh (`packages/core/src/audit-log-store.ts:319-346`); the checks, the downgrade rule and the break reasons (`packages/core/src/audit-chain-verify.ts:32-36`, `packages/core/src/audit-chain-verify.ts:91-119`).
+The entry (`packages/core/src/audit-log-store.ts:30-58`); `verifyChain` reads the file fresh (`packages/core/src/audit-log-store.ts:325-352`); the checks, the downgrade rule and the break reasons (`packages/core/src/audit-chain-verify.ts:32-36`, `packages/core/src/audit-chain-verify.ts:91-119`).
 
 </details>
 
