@@ -16,7 +16,8 @@ import type { JsonObject, Message, ModelProvider, ToolDefinition, ToolResult } f
  *
  * Read-only tools (and protocol/non-mutating tools) return `{ allowed: true }` immediately with
  * zero model calls. Hard caps (`maxBlocksPerCallSignature`, `maxBlocksPerRun`) prevent deadlocking
- * a legitimate action. Provider errors fail open so transient outages never block execution.
+ * a legitimate action. When the check cannot run, the call is allowed so a transient outage never
+ * blocks execution; `whenCheckFails: "refuse"` refuses it instead.
  */
 
 export interface PreWriteVerifyOptions {
@@ -36,6 +37,15 @@ export interface PreWriteVerifyOptions {
   readonly maxEvidenceChars?: number;
   /** Optional tool names always treated as non-mutating even without annotations. */
   readonly exemptTools?: readonly string[];
+  /**
+   * What happens to a state-changing call when the check gives no verdict: its request failed, or its reply was empty
+   * or could not be read. `"allow"` lets the call run, and the reason on the `tool.preaction.authorized` trace event
+   * says that it ran unchecked. `"refuse"` blocks it, however often the model asks; the limits above do not count these.
+   * Any other value throws a TypeError.
+   *
+   * @default "allow"
+   */
+  readonly whenCheckFails?: "allow" | "refuse";
 }
 
 export interface PreWriteVerifyStats {
@@ -45,6 +55,8 @@ export interface PreWriteVerifyStats {
   skippedReadOnly: number;
   skippedCapReached: number;
   errors: number;
+  /** State-changing calls that ran although the check gave no verdict. */
+  unchecked: number;
 }
 
 export interface ModelPreWriteAuthorizer extends OmegaPreActionAuthorizer {
@@ -137,9 +149,10 @@ function formatToolResults(toolResults: readonly ToolResult[] | undefined, maxCh
   return joined.length <= maxChars ? joined : joined.slice(-maxChars);
 }
 
-function parseVerdict(text: string): { readonly allowed: boolean; readonly reason?: string } {
+/** The verdict in the check's reply; `unread` says why there is none. */
+function parseVerdict(text: string): { readonly allowed: boolean; readonly reason?: string; readonly unread?: string } {
   const trimmed = text.trim();
-  if (!trimmed) return { allowed: true, reason: "pre-write check empty (fail-open)" };
+  if (!trimmed) return { allowed: true, unread: "empty" };
   const nonEmptyLines = trimmed
     .split(/\r?\n/u)
     .map((line) => line.replace(/^[`*\s]+|(?<![`*\s])[`*\s]+$/gu, "").trim())
@@ -159,7 +172,7 @@ function parseVerdict(text: string): { readonly allowed: boolean; readonly reaso
       return { allowed: true, reason: "pre-write check allowed" };
     }
   }
-  return { allowed: true, reason: "pre-write check allowed" };
+  return { allowed: true, unread: "unreadable" };
 }
 
 /**
@@ -172,6 +185,10 @@ export function createModelPreWriteAuthorizer(options: PreWriteVerifyOptions): M
   const maxSystemChars = Math.max(1000, Math.floor(options.maxSystemChars ?? 32_000));
   const maxEvidenceChars = Math.max(2000, Math.floor(options.maxEvidenceChars ?? 32_000));
   const exempt = new Set([...DEFAULT_EXEMPT_TOOLS, ...(options.exemptTools ?? [])]);
+  const whenCheckFails: unknown = Object.hasOwn(options, "whenCheckFails") ? options.whenCheckFails : undefined;
+  if (whenCheckFails !== undefined && whenCheckFails !== "allow" && whenCheckFails !== "refuse") {
+    throw new TypeError('createModelPreWriteAuthorizer: whenCheckFails must be "allow" or "refuse".');
+  }
 
   const blocksByRun = new Map<string, number>();
   const blocksBySig = new Map<string, number>();
@@ -181,7 +198,17 @@ export function createModelPreWriteAuthorizer(options: PreWriteVerifyOptions): M
     blocked: 0,
     skippedReadOnly: 0,
     skippedCapReached: 0,
-    errors: 0
+    errors: 0,
+    unchecked: 0
+  };
+  /** The decision on a call the check gave no verdict on. */
+  const withoutVerdict = (why: string, toolCallId: string): OmegaPreActionDecision => {
+    if (whenCheckFails === "refuse") {
+      stats.blocked += 1;
+      return { allowed: false, reason: `the check before this write gave no verdict (${why}), so the write was not made` };
+    }
+    stats.unchecked += 1;
+    return { allowed: true, reason: `pre-write check ${why} (fail-open): the write ran unchecked`, leaseId: `prewrite:err:${toolCallId}` };
   };
 
   return {
@@ -241,6 +268,7 @@ export function createModelPreWriteAuthorizer(options: PreWriteVerifyOptions): M
           ...(maxOutputTokens !== undefined ? { maxOutputTokens } : {})
         }));
         const verdict = parseVerdict(typeof response.content === "string" ? response.content : "");
+        if (verdict.unread !== undefined) return withoutVerdict(verdict.unread, input.toolCallId);
         if (verdict.allowed) {
           stats.allowed += 1;
           return { allowed: true, ...(verdict.reason !== undefined ? { reason: verdict.reason } : {}), leaseId: `prewrite:allow:${input.toolCallId}` };
@@ -251,7 +279,7 @@ export function createModelPreWriteAuthorizer(options: PreWriteVerifyOptions): M
         return { allowed: false, ...(verdict.reason !== undefined ? { reason: verdict.reason } : {}) };
       } catch {
         stats.errors += 1;
-        return { allowed: true, reason: "pre-write check error (fail-open)", leaseId: `prewrite:err:${input.toolCallId}` };
+        return withoutVerdict("error", input.toolCallId);
       }
     }
   };
