@@ -8,7 +8,7 @@ import { defaultOpenBrowser } from "./auth-command.js";
 import { forgetEarlierMcpServer, holdBackMcpServerChanges, recordEarlierMcpServers } from "./chat/mcp-earlier-servers.js";
 import { acceptMcpSurface, repinMcpSurfaceAfterApproval } from "./chat/mcp-surface.js";
 import { mergePluginMcpServers } from "./chat/plugin-mcp-servers.js";
-import { readChatConfigFileForWrite, UnreadableConfigError } from "./chat/config.js";
+import { leftOutMcpServers, readChatConfigFileForWrite, UnreadableConfigError } from "./chat/config.js";
 import { processAncestry, type ProcessEntry } from "./chat/tool-call-ancestry.js";
 import { applyMcpToolToggle, buildMcpToolChecklist, type McpToolSelectionConfig } from "./chat/mcp-tool-selection.js";
 import { ownField, regExpReplace } from "./own-fields.js";
@@ -1629,6 +1629,7 @@ function noted(code: number, args: readonly string[], io: McpCommandIo): number 
   const write = io.stderr ?? ((text: string) => process.stderr.write(text));
   if (code !== 2 && !["help", "--help", "-h", "trust"].includes(args[0] ?? "list")) {
     for (const note of writtenMcpServerNotes(mcpServersHost(readRaw(file)).mcpServers, file, maskEchoedSpan)) write(`${note}\n`);
+    for (const { message } of leftOutMcpServers(readRaw(file))) write(`note: ${message.replace("~/.omega/config.json", () => file)}\n`);
   }
   return code;
 }

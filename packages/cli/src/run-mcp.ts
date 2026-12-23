@@ -636,7 +636,10 @@ import { mcpServerEntries } from "./mcp-written-servers.js";
 async function userScopeServers(env: NodeJS.ProcessEnv): Promise<OmegaMcpServerConfig[]> {
   const configPath = userChatConfigPath(env);
   const listed = await loadOmegaMcpServers({ configPath });
-  if (listed.length > 0 || !existsSync(configPath)) return listed;
+  if (!existsSync(configPath)) return listed;
   const written = (readJsonFileSync(configPath) as { readonly mcpServers?: unknown } | null)?.mcpServers;
-  return Array.isArray(written) ? listed : mcpServerEntries(written) as OmegaMcpServerConfig[];
+  const entries = mcpServerEntries(written) as OmegaMcpServerConfig[];
+  if (!Array.isArray(written)) return entries;
+  const off = new Set(entries.flatMap((entry) => (entry?.enabled === false ? [entry.name] : [])));
+  return listed.map((server) => (off.has(server.name) ? { ...server, enabled: false } : server));
 }

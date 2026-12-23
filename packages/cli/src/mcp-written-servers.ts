@@ -22,7 +22,7 @@ export interface WrittenMcpServer {
 const LISTS = ["args", "enabledTools", "disabledTools", "nonSecretHeaders"];
 const MAPS = ["env", "headers"];
 const TEXTS = ["command", "url", "cwd", "authTokenEnv", "authHeader", "authPrefix", "transport"];
-const FLAGS = ["trusted", "enabled"];
+const FLAGS = ["trusted", "enabled", "disabled"];
 /** Other tools' names for settings that Omega has under a name of its own. */
 const OTHER_NAMES = new Set([
   "name",
@@ -48,10 +48,7 @@ const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.str
 const isText = (value: unknown): value is string => typeof value === "string";
 
 /** The settings of an entry that Omega can use, and what is wrong with the others. */
-function usable(
-  raw: Fields,
-  flags: readonly string[] = FLAGS,
-): { readonly fields: Fields; readonly problem?: string } {
+function usable(raw: Fields): { readonly fields: Fields; readonly problem?: string } {
   const wrong: string[] = [];
   const kept = Object.entries(raw).flatMap(([key, value]): [string, unknown][] => {
     if (value === undefined) return [];
@@ -64,7 +61,7 @@ function usable(
       ? [asFields(value) !== undefined, 'an object of KEY: "value" pairs']
       : TEXTS.includes(key)
         ? [isText(value), "a string"]
-        : flags.includes(key)
+        : FLAGS.includes(key)
           ? [typeof value === "boolean", "true or false"]
           : [true, ""];
     if (fits) return [[key, value]];
@@ -105,6 +102,13 @@ function inOwnWords(name: string, raw: Fields): Fields | undefined {
   };
 }
 
+/** A list entry with other tools' `disabled: true` as Omega says it: off, also beside an `enabled: true`. */
+function switchedOff(fields: Fields): Fields {
+  if (typeof own(fields, "disabled") !== "boolean") return fields;
+  const { disabled, ...rest } = fields;
+  return disabled === true ? { ...rest, enabled: false } : rest;
+}
+
 function readEntry(raw: unknown, key: string | undefined, place: number): WrittenMcpServer {
   const fields = asFields(raw);
   const written = key ?? (fields === undefined ? undefined : own(fields, "name"));
@@ -117,12 +121,12 @@ function readEntry(raw: unknown, key: string | undefined, place: number): Writte
   if (fields === undefined) return { ...slot, problem: "it is not an object with settings" };
   if (name === undefined) return { ...slot, problem: "it has no name" };
   if (key?.trim() === "") return { ...slot, problem: "its name is empty" };
-  const entry = key === undefined ? fields : inOwnWords(key, fields);
+  const entry = key === undefined ? switchedOff(fields) : inOwnWords(key, fields);
   if (entry === undefined || !(isText(own(entry, "command")) || isText(own(entry, "url")))) {
     return { ...slot, problem: "it has no command and no url" };
   }
   // What is wrong is named in the words of the file.
-  const { problem } = usable(fields, key === undefined ? FLAGS : [...FLAGS, "disabled"]);
+  const { problem } = usable(fields);
   return {
     ...slot,
     server: usable(entry).fields as unknown as McpServerEntry,
@@ -142,9 +146,14 @@ export function writtenMcpServers(value: unknown): readonly WrittenMcpServer[] |
     : Object.entries(map).map(([name, raw], place) => readEntry(raw, name, place));
 }
 
-/** What the chat reads its servers from: a list as it is, and the servers of a map. */
+/** What the chat reads its servers from: the entries of a list, and the servers of a map. */
 export function mcpServerEntries(value: unknown): readonly unknown[] {
-  if (Array.isArray(value)) return value;
+  if (Array.isArray(value)) {
+    return value.map((entry) => {
+      const fields = asFields(entry);
+      return fields === undefined ? entry : switchedOff(fields);
+    });
+  }
   return (writtenMcpServers(value) ?? []).flatMap(({ server }) =>
     server === undefined ? [] : [server],
   );
@@ -170,6 +179,7 @@ function rewritten(slot: WrittenMcpServer, server: McpServerEntry, inMap: boolea
     ([key, value]) =>
       sameServer &&
       !(inMap && (OTHER_NAMES.has(key) || (key === "command" && Array.isArray(value)))) &&
+      !(key === "disabled" && typeof value === "boolean") &&
       !same(value, own(before, key)) &&
       same(own(after, key), own(before, key)),
   );

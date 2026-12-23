@@ -224,3 +224,55 @@ it("keeps servers with names that JavaScript objects have themselves", () => {
     '{"value":{"__proto__":{"command":"a"},"constructor":{"command":"b"},"toString":{"command":"c"}}}',
   );
 });
+
+describe("`disabled` in Omega's own list", () => {
+  const entry = { name: "docs", command: "npx", args: ["docs"], note: "mine" };
+  const servers = () => settings().mcpServers;
+
+  it("keeps the server from starting, and `omega mcp enable` starts it again", async () => {
+    write({
+      mcpServers: [
+        { ...entry, disabled: true },
+        { ...entry, name: "both", enabled: true, disabled: true },
+      ],
+    });
+    expect(pickChatConfig(settings()).mcpServers?.map(({ enabled }) => enabled)).toEqual([
+      false,
+      false,
+    ]);
+    const listed = await mcp("list", "--json");
+    expect(listed.stderr).toBe("");
+    expect(
+      (JSON.parse(listed.stdout) as { servers: { enabled: boolean }[] }).servers.map(
+        ({ enabled }) => enabled,
+      ),
+    ).toEqual([false, false]);
+    expect((await mcp("enable", "docs")).code).toBe(0);
+    expect(pickChatConfig(settings()).mcpServers?.[0]?.enabled).not.toBe(false);
+    expect((servers() as object[])[0]).toEqual(entry);
+    expect((servers() as object[])[1]).toEqual({
+      ...entry,
+      name: "both",
+      enabled: true,
+      disabled: true,
+    });
+  });
+
+  it("is named when it is not true or false, and the server stays on", async () => {
+    write({ mcpServers: [{ ...entry, disabled: "true" }] });
+    const { stderr } = await mcp("list");
+    expect(stderr).toContain('"docs" ("disabled" must be true or false)');
+    expect(pickChatConfig(settings()).mcpServers?.[0]?.enabled).toBeUndefined();
+  });
+
+  it("names a server that a setting keeps from starting", async () => {
+    write({
+      mcpServers: [{ name: "docs", url: "https://docs.example/mcp", authHeader: "not a header" }],
+    });
+    const { code, stderr } = await mcp("list");
+    expect(code).toBe(0);
+    expect(stderr).toContain(
+      `MCP server "docs" in ${file} is not started: its "authHeader" setting`,
+    );
+  });
+});
