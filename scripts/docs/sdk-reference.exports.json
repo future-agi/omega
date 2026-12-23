@@ -394,7 +394,7 @@
       "source": "packages/core/src/index.ts",
       "summary": "The package root.",
       "summaryKind": "value names",
-      "valueCount": 6802,
+      "valueCount": 6803,
       "values": [
         "A2AClientError",
         "A2AHttpClient",
@@ -6283,6 +6283,7 @@
         "restoreReadOnlyPath",
         "restoreRecordedOmegaPluginManifest",
         "restoreSnapshotFiles",
+        "restoreSnapshotWorkspace",
         "resumeNamedTeam",
         "retireContextRepairPolicy",
         "retireSpecialist",
@@ -8909,7 +8910,7 @@
       "source": "packages/core/src/harness-os-managed-sandbox.ts",
       "summary": "Managed SANDBOX runtime (Phase 6C). Re-export shim: the implementation lives under `./harness-os/managed-sandbox/` (registry, lifecycle, snapshot, metering).",
       "summaryKind": "module comment",
-      "valueCount": 48,
+      "valueCount": 49,
       "values": [
         "DEFAULT_MANAGED_SANDBOX_TENANT_ID",
         "DEFAULT_WORKSPACE_IO_MAX_TOTAL_BYTES",
@@ -8957,6 +8958,7 @@
         "recordBelongsToTenant",
         "reportManagedSandboxMeter",
         "restoreSnapshotFiles",
+        "restoreSnapshotWorkspace",
         "supportsPooledWorkspaceClaim",
         "supportsWorkspaceFreeze"
       ]

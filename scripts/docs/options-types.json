@@ -501,7 +501,7 @@
   },
   "counts": {
     "types": 1726,
-    "fields": 13962
+    "fields": 13966
   },
   "types": [
     {
@@ -4669,6 +4669,7 @@
       "fields": [
         "maxFiles",
         "rejectSymlinks",
+        "onWorkspaceTree",
         "label"
       ]
     },
@@ -37104,6 +37105,9 @@
         "baseDir",
         "files",
         "fileModes",
+        "directoryModes",
+        "modifiedTimes",
+        "links",
         "ownershipScope"
       ]
     },

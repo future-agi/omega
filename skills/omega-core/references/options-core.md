@@ -1148,7 +1148,7 @@ Fields: `task`, `members`, `run`.
 
 Import from `@future-agi/omega-core`; declared in `packages/core/src/harness-os/sandbox/types.ts`; reached from `createContainerSandboxProvider().collectArtifacts(options) (@future-agi/omega-core API imported by a docs example)`.
 
-Fields: `maxFiles`, `rejectSymlinks`, `label`.
+Fields: `maxFiles`, `rejectSymlinks`, `onWorkspaceTree`, `label`.
 
 ## CollectiveKnowledgeLedgerOptions
 
@@ -7334,7 +7334,7 @@ Fields: `approvedBaseDir`, `ownershipScope`.
 
 Import from `@future-agi/omega-core`; declared in `packages/core/src/harness-os/sandbox/types.ts`; reached from `createContainerSandboxProvider().createWorkspace(spec) (@future-agi/omega-core API imported by a docs example)`.
 
-Fields: `label`, `prefix`, `baseDir`, `files`, `fileModes`, `ownershipScope`.
+Fields: `label`, `prefix`, `baseDir`, `files`, `fileModes`, `directoryModes`, `modifiedTimes`, `links`, `ownershipScope`.
 
 ## SapAiCoreChatProviderOptions
 

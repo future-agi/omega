@@ -445,7 +445,7 @@ The provider leaves `supportsHostWorkspaceFilesystem` unset, as it must when wor
 
 <details><summary>Source</summary>
 
-The provider contract (`packages/core/src/harness-os/sandbox/types.ts:390-417`) and the cases it must pass (`packages/core/src/harness-os/sandbox-conformance/cases.ts:83-230`).
+The provider contract (`packages/core/src/harness-os/sandbox/types.ts:424-451`) and the cases it must pass (`packages/core/src/harness-os/sandbox-conformance/cases.ts:83-230`).
 
 </details>
 
@@ -540,7 +540,7 @@ wrapped (forwarding-everything): 8 passed, 2 failed
 
 <details><summary>Source</summary>
 
-The provider contract (`packages/core/src/harness-os/sandbox/types.ts:389-417`) and the two environment cases (`packages/core/src/harness-os/sandbox-conformance/cases.ts:119-164`).
+The provider contract (`packages/core/src/harness-os/sandbox/types.ts:423-451`) and the two environment cases (`packages/core/src/harness-os/sandbox-conformance/cases.ts:119-164`).
 
 </details>
 
