@@ -270,7 +270,7 @@ export function chatRouteListPriced(providerId: string, route?: ModelProvider["r
  *   OAuth credential) is unpriced with {@link CHAT_PLAN_BILLED_REASON}, even for a model the list prices;
  * - the gateway route (`gateway`) costs what the gateway billed for the run's calls, else is unpriced with
  *   {@link CHAT_GATEWAY_NO_COST_REASON} (`gateway-billed-cost.ts`); never a list price by name;
- * - any other route is priced at its vendor's list price ({@link chatTurnPrice}; a provider the person added: at their own price, when there is one), each call at the rate of its own
+ * - any other route is priced at its vendor's list price ({@link chatTurnPrice}; a provider the person added: at what OpenRouter charged or else their own price, when they wrote one), each call at the rate of its own
  *   service tier and prompt length ({@link callPrice}); without a list price it costs what the vendor says it charged, when it says
  *   so, call by call; a call without a charge is priced at the person's own price, else the turn is unpriced with {@link chatNoListPriceReason}.
  *
@@ -301,8 +301,8 @@ export function priceChatTurn(input: {
   if (LOCAL_ROUTE.test(input.route?.providerId ?? input.providerId)) {
     return { unpricedReason: "local usage · unpriced" };
   }
-  const listed = addedProviderPrice(input.providerId, input.route) ?? chatTurnPrice(input.providerId, input.model, input.route?.providerId);
-  const price = listed ?? ownCallPrice(input.providerId, input.route)?.price; const charged = listed === undefined ? chargedCost(input.providerId, input.usage, price) : undefined;
+  const added = addedProviderPrice(input.providerId, input.route); const listed = added === undefined ? chatTurnPrice(input.providerId, input.model, input.route?.providerId) : undefined;
+  const price = listed ?? added ?? ownCallPrice(input.providerId, input.route)?.price; const charged = listed === undefined ? chargedCost(input.providerId, input.usage, price) : undefined;
   if (charged !== undefined) return charged;
   if (price === undefined) return { unpricedReason: chatNoListPriceReason(input) };
   const calls = callsOfUsage(input.usage) ?? (input.call !== undefined ? [{ usage: input.usage, terms: input.call }] : []);

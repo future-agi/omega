@@ -1,13 +1,14 @@
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { createProviderFromModel, type ModelProvider, type ModelRequest } from "@omega/core";
+import { ChatCompletionsCompatibleProvider, createProviderFromModel, type ModelProvider, type ModelRequest } from "@omega/core";
 import { describe, expect, it, vi } from "vitest";
 import { resetModelRegistryCache } from "../connect/model-registry-overlay.js";
 import { ChatHardBudgetExceededError, createChatHardBudgetController } from "./hard-budget.js";
 import { ModelCallAccount, type ModelCallRecord } from "./model-call-account.js";
 import { priceModelCalls } from "./model-call-cost.js";
 import { createModelCallMeter } from "./model-call-meter.js";
+import { noteAddedProviderModel } from "./own-model-price.js";
 import {
   CHAT_NO_LIST_PRICE,
   type ChatSessionCost,
@@ -23,7 +24,7 @@ const request: ModelRequest = {
 const UNLISTED = "example-lab/no-such-model";
 
 /** OpenRouter against a local stand-in that reports `usage` fields beside the token counts, one set for each call. */
-function openRouter(model: string, reported: readonly object[]): ModelProvider {
+function openRouter(model: string, reported: readonly object[], added = false): ModelProvider {
   let sent = 0;
   const fetch: typeof globalThis.fetch = async (_input, init) => {
     const usage = {
@@ -51,6 +52,8 @@ function openRouter(model: string, reported: readonly object[]): ModelProvider {
       headers: { "content-type": "text/event-stream" },
     });
   };
+  // A provider from `models.json` is built like this: it has the model as its id and declares no route.
+  if (added) return new ChatCompletionsCompatibleProvider({ id: model, model, baseUrl: "https://openrouter.ai/api/v1", apiKey: "test-key", fetch });
   return createProviderFromModel(`openrouter:${model}`, { apiKey: "test-key", env: {}, fetch });
 }
 
@@ -160,6 +163,7 @@ it("OpenRouter's charge counts call by call before the person's own price, and /
       [[{ cost: 0.01, is_byok: true, cost_details: { upstream_inference_cost: null } }], 0.12],
       [[{ cost: 0, is_byok: true, cost_details: { upstream_inference_cost: 0.2 } }], 0.2],
       [[{ cost: 0.01, is_byok: true }, { cost: 0.25 }], 0.37],
+      [[{ cost: 0, cost_details: { upstream_inference_cost: 0.3 } }], 0.3],
       // OpenRouter's page has an answer in this form, without is_byok.
       [[{ cost: 0.95, cost_details: { upstream_inference_cost: 19 } }], 19.95],
     ] as const) {
@@ -172,6 +176,30 @@ it("OpenRouter's charge counts call by call before the person's own price, and /
       for (const call of made.calls) cap.recordCall(call, call);
       expect(priceModelCalls(made.calls).usd).toBeCloseTo(usd, 9);
       expect(cap.spentUsd()).toBeCloseTo(usd, 9);
+      }
+    }
+    // The same at a provider the person added with OpenRouter's address, for a model another vendor lists.
+    const model = "gpt-4o";
+    const added = { baseUrl: "https://openrouter.ai/api/v1", auth: { env: "ROUTER_TWO_KEY" } };
+    const file = { version: 1, providers: { "router-two": added }, models: [{ provider: "router-two", id: model, pricing }] };
+    writeFileSync(path.join(home, "models.json"), JSON.stringify(file));
+    resetModelRegistryCache();
+    noteAddedProviderModel("router-two", model);
+    for (const [reported, usd] of [
+      [[{ cost: 0.25 }], 0.25],
+      [[{ cost: 0.01 }], 0.01],
+      [[{}], 0.11],
+      [[{ cost: 0.25 }, {}], 0.36],
+      [[{ cost: 0.01, is_byok: true, cost_details: { upstream_inference_cost: 0.2 } }], 0.21],
+      [[{ cost: 0.01, is_byok: true }], 0.12],
+    ] as const) {
+      for (const how of ["generate", "stream"] as const) {
+        const context = { providerId: model, model };
+        const made = await calls(openRouter(model, reported, true), reported.length, how);
+        const cap = createChatHardBudgetController({ budgetUsd: 100, getContext: () => context });
+        for (const call of made.calls) cap.recordCall(call, call);
+        expect(priceModelCalls(made.calls).usd).toBeCloseTo(usd, 9);
+        expect(cap.spentUsd()).toBeCloseTo(usd, 9);
       }
     }
     // A model with a list price keeps it, and on the person's own key the fee comes on top.
