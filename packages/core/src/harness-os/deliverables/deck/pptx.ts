@@ -91,7 +91,7 @@ function slideShapes(slide: DeckSlide, spec: DeckSpec, t: ResolvedPptxTheme, ind
         accentRule(ids, th, 900000),
         textBox(ids, "Title", MX, 2300000, CW, 2000000, [para([run(slide.title, 5400, th.ink, th.headingFont, true)])], { anchor: "t" }),
         slide.subtitle ? textBox(ids, "Subtitle", MX, 4350000, CW, 1200000, [para([run(slide.subtitle, 2400, th.muted, th.bodyFont)])]) : "",
-        index === 0 ? textBox(ids, "Notes", MX, 5650000, CW, 900000, deliverableNotes(spec).map((note) => para([run(note, 1200, th.muted, th.bodyFont)]))) : ""
+        index === 0 ? coverNotes(ids, spec, th) : ""
       ]);
     case "section":
       return join([
@@ -121,6 +121,14 @@ function slideShapes(slide: DeckSlide, spec: DeckSpec, t: ResolvedPptxTheme, ind
     default:
       return join([...contentHeader(ids, slide, th, eyebrow), bulletsBody(ids, slide, th)]);
   }
+}
+
+/** What the deck says about its data, below the title. The box is an inch high, so a long list gets a smaller type. */
+function coverNotes(ids: Counter, spec: DeckSpec, t: ResolvedPptxTheme): string {
+  const notes = deliverableNotes(spec);
+  const length = notes.join("").length;
+  const size = length > 900 ? 700 : length > 450 ? 900 : 1200;
+  return textBox(ids, "Notes", MX, 5650000, CW, 900000, notes.map((note) => para([run(note, size, t.muted, t.bodyFont)])));
 }
 
 /** The eyebrow + title block shared by every content-layout slide. */

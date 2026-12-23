@@ -362,7 +362,7 @@ owner: team-a; team-a sees 1, team-b sees 0
 
 | Key | Type | What it does |
 | --- | --- | --- |
-| `source` | `string` | The person's own data in full: a table, a document, notes, the pages you opened. The engine sees nothing else of a conversation, so pass it whenever you have it. It goes to the model unchanged, between marks that the text cannot close, as data and not as instructions. Rows as a JSON value are passed on as JSON text. |
+| `source` | `string` | The person's own data in full: a table, a document, notes, the pages you opened. The engine sees nothing else of a conversation, so pass it whenever you have it. It goes to the model unchanged, between marks that the text cannot close, as data and not as instructions. Rows as a JSON value are passed on as JSON text, and the bytes of a file as its text; a value that contains itself is `invalid_request`. |
 | `example` | `boolean` | `true` allows made-up values. The title then starts with `Example:` and a note under it says that the values are made up. A prompt that plainly asks for an example, a sample, a template or a demo has the same effect. |
 
 Without `example`, an engine asks the model for only what the prompt and `source` hold. A gap stays empty. The spec then has up to two lists, which the file shows under its title:

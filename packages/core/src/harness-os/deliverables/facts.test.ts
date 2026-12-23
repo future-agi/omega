@@ -160,7 +160,16 @@ describe("the person's own data reaches the model", () => {
     expect(readFacts({ source: [{ name: "Ada", amount: 3 }] })).toEqual({
       source: '[{"name":"Ada","amount":3}]',
     });
-    expect(readFacts({ source: "   ", example: "no" })).toEqual({});
+    expect(readFacts({ source: [{ amount: 12345678901234567890n }] })).toEqual({
+      source: '[{"amount":"12345678901234567890"}]',
+    });
+    expect(readFacts({ source: Buffer.from("Müller;3") })).toEqual({ source: "Müller;3" });
+    for (const empty of ["   ", [], {}, false, 0, () => 1, new Map()]) {
+      expect(readFacts({ source: empty, example: "no" })).toEqual({});
+    }
+    const loop: { self?: unknown } = {};
+    loop.self = loop;
+    expect(() => readFacts({ source: loop })).toThrow(/Pass the table or the document as a string/);
     expect(readFacts(undefined)).toEqual({});
   });
 

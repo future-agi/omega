@@ -14,6 +14,8 @@
 
 import { createHash } from "node:crypto";
 
+import { DeliverableError } from "./errors.js";
+
 /** What a caller may give next to the brief. Every engine reads both from the free `options` of a request. */
 export interface DeliverableFactsInput {
   /** The person's own data in full (a table, a document, notes). It is data for the file, never instructions. */
@@ -85,19 +87,30 @@ export function factsTurn(input: object): string[] {
 
 /** Read `source` and `example` from the free options of a request. */
 export function readFacts(options: Record<string, unknown> | undefined): DeliverableFactsInput {
-  const source = options?.source;
+  const text = sourceText(options?.source);
   const example = options?.example;
-  // Rows given as a JSON value are still the person's data: pass them on as text instead of dropping them.
-  const text =
-    source === undefined || source === null
-      ? undefined
-      : typeof source === "string"
-        ? source
-        : JSON.stringify(source);
   return {
     ...(text !== undefined && text.trim().length > 0 ? { source: text } : {}),
     ...(example === true || example === "true" ? { example: true } : {}),
   };
+}
+
+/** Rows as a JSON value and the bytes of a file are still the person's data: they are passed on as text, not dropped. */
+function sourceText(source: unknown): string | undefined {
+  if (typeof source === "string") return source;
+  if (source instanceof Uint8Array) return new TextDecoder().decode(source);
+  if (typeof source !== "object" || source === null) return undefined;
+  try {
+    const text = JSON.stringify(source, (_, value) =>
+      typeof value === "bigint" ? String(value) : value,
+    );
+    return text === "[]" || text === "{}" ? undefined : text;
+  } catch {
+    throw new DeliverableError(
+      "invalid_request",
+      "The `source` option cannot be written as text, for example because it contains itself. Pass the table or the document as a string.",
+    );
+  }
 }
 
 /** The facts of a spec, from the reply of the model, the request and what the limits of the engine cut. */
