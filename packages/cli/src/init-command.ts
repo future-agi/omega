@@ -1078,7 +1078,7 @@ function writeErr(io: InitCommandIo, chunk: string): void {
 function printInitHelp(io: InitCommandIo): void {
   // RC walk 3 R1: the synopsis, what it does, an example, the options, one per line, then the clone requirement.
   writeOut(io, `omega init [dir] [--model echo] [--category enterprise|personal|realtime|engineering|research] [--force] [--json]
-Scaffold an agent project (agent spec, workflow, eval, quickstart) in [dir], or this folder, ready for pnpm install and omega dev.
+Scaffold an agent project (agent spec, workflow, eval, quickstart) in [dir], or this folder, and print the commands that run it.
 Example: omega init demo --model echo
 `.trimEnd().split("\n").concat(initHelpOptionLines(),
   initHelpRequirementLines())); // the options, then the requirements (two lines, so the cited line numbers below keep)

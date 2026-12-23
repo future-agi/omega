@@ -276,7 +276,7 @@ describe("omega init --help: three lines, an Options block, then a Requirements 
     const lines = stdout.trimEnd().split("\n");
     expect(lines.slice(0, 3)).toEqual([
       "omega init [dir] [--model echo] [--category enterprise|personal|realtime|engineering|research] [--force] [--json]",
-      "Scaffold an agent project (agent spec, workflow, eval, quickstart) in [dir], or this folder, ready for pnpm install and omega dev.",
+      "Scaffold an agent project (agent spec, workflow, eval, quickstart) in [dir], or this folder, and print the commands that run it.",
       "Example: omega init demo --model echo"
     ]);
     expect(lines.indexOf("Options:")).toBe(3);
