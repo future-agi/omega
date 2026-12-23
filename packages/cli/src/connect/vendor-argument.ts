@@ -109,9 +109,40 @@ export function unknownVendorMessage(token: string, command: string, flag = "ven
   return (
     `Unsupported vendor${shown !== undefined ? ` '${shown}'` : `: ${providerNameNotShown(flag)}`}. Nothing was written; your stored credentials are unchanged.\n` +
     (closest.length > 0 ? `Closest: ${closest.join(", ")}.\n` : "") +
+    (closest.length === 0 && command === "login" ? loginNameHint(token) : "") +
     `Supported vendors: ${ids.join(" · ")}\n` +
     `Example: omega ${command} anthropic --api-key --key <value>\n`
   );
+}
+
+/** The first letters of a model's name and the vendor whose key it needs. */
+const MODEL_NAME_VENDORS: readonly (readonly [RegExp, ConnectVendor])[] = [
+  [/^(?:gpt-|chatgpt-|o[1-9](?:-|$))/u, "openai"],
+  [/^(?:claude-|sonnet|opus|haiku)/u, "anthropic"],
+  [/^gemini-/u, "google"],
+  [/^grok-/u, "xai"],
+  [/^deepseek-/u, "deepseek"],
+  [/^(?:mistral-|codestral)/u, "mistral"]
+];
+
+/** The first letters of a key that only one vendor hands out. */
+const KEY_VENDORS: readonly (readonly [string, ConnectVendor])[] = [
+  ["sk-ant-", "anthropic"], ["sk-proj-", "openai"], ["sk-or-", "openrouter"], ["AIza", "google"], ["gsk_", "groq"], ["xai-", "xai"]
+];
+
+/** One line with the command that was meant, for what people type after `omega login` that is no vendor; else "". */
+function loginNameHint(token: string): string {
+  const word = token.trim().toLowerCase();
+  if (word === "chatgpt" || word === "chat-gpt") {
+    return "For a ChatGPT plan run: omega login openai-chatgpt. For an OpenAI API key run: omega login openai\n";
+  }
+  if (["list", "ls", "status", "show"].includes(word)) return "To see what is connected run: omega auth status\n";
+  if (looksLikeSecretValue(token)) {
+    const owner = KEY_VENDORS.find(([start]) => token.startsWith(start))?.[1];
+    return `That looks like an API key. Name its vendor and paste the key when asked${owner === undefined ? ", for example" : ""}: omega login ${owner ?? "openai"}\n`;
+  }
+  const vendor = MODEL_NAME_VENDORS.find(([start]) => regExpTest(start, word))?.[1];
+  return vendor === undefined ? "" : `That is the name of a model. Connect its vendor: omega login ${vendor}\n`;
 }
 
 /** How a refusal names where `args`' vendor came from: `--provider` when that flag is given, else `vendor`. */
@@ -158,3 +189,7 @@ export function localServerNote(): string {
 export function localServerLine(): string {
   return `Local model servers, no key needed: ${LOCAL_SERVER_VENDORS.join(", ")} (run \`omega chat --backend ${LOCAL_SERVER_VENDORS[0] ?? "ollama"}\`).`;
 }
+
+// Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { looksLikeSecretValue } from "../chat/credential-value.js";
+import { regExpTest } from "../own-fields.js";

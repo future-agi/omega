@@ -316,6 +316,15 @@ describe("Wave-11 Direct Future AGI Subscription + Multi-Provider OAuth 2.0 Keyr
     expect(maskSecret("short")).toBe("••••••••");
   });
 
+  it("names the command that asks for the key when `login --provider` has none, or does not know the vendor", async () => {
+    const { multiProviderLoginCommand } = await import("./cli-commands.js");
+    for (const [args, command] of [[["--provider", "openai"], "omega login openai"], [["--provider", "groq"], "omega login groq"]] as const) {
+      const lines: string[] = [];
+      expect(await multiProviderLoginCommand(args, { stdout: { write: (text) => (lines.push(text), true) }, env: {} })).toBe(1);
+      expect(lines.join("").trimEnd().endsWith(command)).toBe(true);
+    }
+  });
+
   it("never offers or starts OAuth for Anthropic on `login --provider` and points to the API-key route", async () => {
     const env = makeEnv();
     delete env["ANTHROPIC_API_KEY"];

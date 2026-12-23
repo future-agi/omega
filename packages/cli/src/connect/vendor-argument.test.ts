@@ -116,6 +116,22 @@ describe("credential commands refuse an unknown vendor before writing (OMEGA-QA-
     expect(storeDigest()).toBe(before);
   });
 
+  it.each([
+    ["chatgpt", "omega login openai-chatgpt"],
+    ["gpt-4o", "omega login openai"],
+    ["claude-sonnet-4-5", "omega login anthropic"],
+    ["gemini-3-pro", "omega login google"],
+    ["status", "omega auth status"],
+    ["sk-ant-api03-0123456789abcdef", "omega login anthropic"]
+  ])("`omega login %s` still exits 2, names the command that was meant, and does not repeat the word", async (word, command) => {
+    const out = capture();
+    expect(await loginCommand([word], { ...io(), stdout: out.stdout })).toBe(2);
+    const lines = out.text().split("\n");
+    expect(lines[0]).toContain("Unsupported vendor");
+    expect(lines[1]).toContain(command);
+    expect(out.text()).not.toContain(word === "status" ? "'status'" : `'${word}'`);
+  });
+
   it("a key that spells a vendor alias does not silently re-target the write", async () => {
     // `--key claude-…` names no vendor; the command still uses the documented anthropic default.
     const out = capture();

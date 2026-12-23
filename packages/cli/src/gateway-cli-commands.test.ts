@@ -18,6 +18,7 @@ import {
   gatewayLoginCommand,
   gatewayLogoutCommand,
   gatewayWhoamiCommand,
+  logoutNamesVendor,
   shouldRouteToGatewayLogin
 } from "./gateway-cli-commands.js";
 
@@ -33,6 +34,13 @@ function captureOut() {
     text: () => buf
   };
 }
+
+describe("omega logout with a vendor's name", () => {
+  it("belongs to the vendor's key, not to the gateway", () => {
+    for (const args of [["openai"], ["--openai"], ["claude"]]) expect(logoutNamesVendor(args), args.join(" ")).toBe(true);
+    for (const args of [[], ["--help"], ["--json"], ["openai", "--json"], ["future-agi"]]) expect(logoutNamesVendor(args), args.join(" ")).toBe(false);
+  });
+});
 
 describe("Omega CLI product login, credits, auto-gateway routing & 0600 auth.json", () => {
   let server: Server;

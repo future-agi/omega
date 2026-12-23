@@ -1,6 +1,15 @@
-import { describe, expect, it } from "vitest";
-import { classifyLoginFailureReason } from "../auth-command.js";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { describe, expect, it, vi } from "vitest";
+import {
+  authCommand,
+  classifyLoginFailureReason,
+  PromptInterruptedError,
+} from "../auth-command.js";
 import { OAuthError, OAuthLoginCancelledError } from "../connect/oauth-flow.js";
+import { OmegaConnectStore } from "../connect/store.js";
+import { getTelemetryClient } from "./client.js";
 import { LOGIN_FAILURE_REASONS, sanitizeTelemetryProperties } from "./schema.js";
 
 describe("tui_login_completed closed-enum reason telemetry", () => {
@@ -48,6 +57,48 @@ describe("tui_login_completed closed-enum reason telemetry", () => {
     expect(
       classifyLoginFailureReason(Object.assign(new Error("permission denied"), { code: "EACCES" })),
     ).toBe("store_not_writable");
+  });
+
+  it("keeps the reason when the key is asked for again", async () => {
+    const home = mkdtempSync(path.join(tmpdir(), "omega-login-reason-"));
+    const env = { HOME: home, OMEGA_HOME: home, OMEGA_TELEMETRY: "0" };
+    const capture = vi.spyOn(getTelemetryClient({ env }), "capture").mockReturnValue(undefined);
+    const login = async (answers: string[]) => {
+      capture.mockClear();
+      const exit = await authCommand(["login", "openai"], {
+        stdout: { write: () => true },
+        env,
+        store: new OmegaConnectStore({ dir: home }),
+        isTty: true,
+        keyAttempts: 3,
+        prompt: async () => {
+          const answer = answers.shift();
+          if (answer === undefined) throw new PromptInterruptedError("SIGINT");
+          return answer;
+        },
+        fetch: (async (_url: unknown, init?: RequestInit) => {
+          const key = (init?.headers as Record<string, string>).authorization;
+          return new Response("{}", { status: key === "Bearer sk-test-right" ? 200 : 401 });
+        }) as typeof fetch,
+      });
+      expect(capture).toHaveBeenCalledTimes(1);
+      const { success, reason } = capture.mock.calls[0]![1] as Record<string, unknown>;
+      return { exit, success, reason };
+    };
+    try {
+      const refused = { exit: 1, success: false, reason: "refused_by_vendor" };
+      expect(await login(["sk-test-wrong", ""])).toEqual(refused);
+      expect(await login(["sk-test-wrong", "sk-test-wrong", "sk-test-wrong"])).toEqual(refused);
+      expect(await login(["sk-test-wrong", "sk-test-right"])).toEqual({ exit: 0, success: true });
+      expect(await login(["sk-test-wrong"])).toEqual({
+        exit: 130,
+        success: false,
+        reason: "cancelled",
+      });
+    } finally {
+      capture.mockRestore();
+      rmSync(home, { recursive: true, force: true });
+    }
   });
 
   it("does not take a missing status from Object.prototype", () => {
