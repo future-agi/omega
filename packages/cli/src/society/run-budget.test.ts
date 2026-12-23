@@ -337,6 +337,20 @@ describe("a call that finds no room beside the calls in flight", () => {
     expect(budget.stopped()).toBeUndefined();
   });
 
+  it("holds a call with a long prompt at the long-prompt price", async () => {
+    // gpt-6-luna on OpenAI: $0.10 per million input tokens up to 272,000 of them, $0.20 above.
+    const route = { providerId: "openai", endpointId: "responses", modelId: "gpt-6-luna" };
+    for (const [tokens, together] of [[270_000, 2], [274_000, 1]] as const) {
+      const scripted = model({ inputTokens: 1, outputTokens: 1 }, { id: "gpt-6-luna", route });
+      const wrapped = createSocietyRunBudget({ costUsd: (2.5 * 270_000 * 0.1) / 1e6 }, "gpt-6-luna").wrap(scripted.provider);
+      const call = (): ModelRequest => ({ ...held("x".repeat(tokens * 4), 5), maxOutputTokens: 1 });
+      const calls = [wrapped.generate(call()), wrapped.generate(call())];
+      await new Promise((resolve) => setTimeout(resolve, 1));
+      expect(scripted.calls).toHaveLength(together);
+      await Promise.all(calls);
+    }
+  });
+
   it("leaves when its caller stops it, and a failed call ends its hold", async () => {
     const budget = createSocietyRunBudget({ tokens: 1_500 }, "gemini-3.5-flash");
     const scripted = model(usage);
