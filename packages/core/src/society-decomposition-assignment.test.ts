@@ -95,6 +95,7 @@ interface ObservedRun {
   /** subtaskId → successCriterion as dispatched */
   readonly criterionBySubtask: Map<string, string>;
   readonly diagnostics: readonly DecompositionDiagnostic[];
+  readonly trace: SocietyRunResult["trace"];
 }
 
 /**
@@ -144,6 +145,7 @@ async function observeRun(options: {
     objectiveBySubtask,
     criterionBySubtask,
     diagnostics: result.decompositionDiagnostics ?? [],
+    trace: result.trace,
   };
 }
 
@@ -298,18 +300,23 @@ describe("R2 — advertised roles and validated roles are the same set", () => {
 // ---------------------------------------------------------------------------
 
 describe("R1 — fallback lanes are materially different or there is only one", () => {
-  it("objectiveSimilarity catches the clone shape the old fallback produced", () => {
+  it("parts that differ only by a number read alike, and are still two parts", () => {
     const g = OWNER_GOAL;
     const clone3 = `Provide an independent perspective 3 for this goal: ${g}`;
     const clone4 = `Provide an independent perspective 4 for this goal: ${g}`;
     expect(objectiveSimilarity(clone3, clone4)).toBeGreaterThanOrEqual(OBJECTIVE_DUPLICATE_THRESHOLD);
 
-    // The old clones also shared one CONSTANT criterion — nothing distinguished them.
-    const deduped = dedupeSubtasksByObjective([
-      { id: "subtask-3", objective: clone3, successCriterion: "independent perspective completed" },
-      { id: "subtask-4", objective: clone4, successCriterion: "independent perspective completed" },
-    ]);
-    expect(deduped.map((s) => s.id)).toEqual(["subtask-3"]);
+    // The number can be a ward, a page or a year: only the planner knows, so both run.
+    const criterion = { successCriterion: "independent perspective completed" };
+    expect(dedupeSubtasksByObjective([
+      { id: "subtask-3", objective: clone3, ...criterion },
+      { id: "subtask-4", objective: clone4, ...criterion },
+    ]).map((s) => s.id)).toEqual(["subtask-3", "subtask-4"]);
+    // The clone itself, in other clothes, is left out.
+    expect(dedupeSubtasksByObjective([
+      { id: "subtask-3", objective: clone3, ...criterion },
+      { id: "subtask-4", objective: clone3.toUpperCase().replaceAll(" ", "  "), ...criterion },
+    ]).map((s) => s.id)).toEqual(["subtask-3"]);
   });
 
   it("the dedupe guard does NOT drop lanes that only share boilerplate", () => {
@@ -324,13 +331,125 @@ describe("R1 — fallback lanes are materially different or there is only one", 
     expect(dedupeSubtasksByObjective(lanes).map((s) => s.id)).toEqual(["lane-1", "lane-2"]);
   });
 
-  it("byte-identical objectives are always duplicates, whatever the criterion says", () => {
-    const kept = dedupeSubtasksByObjective([
-      { id: "a", objective: "Find every Apple Inc investor.", successCriterion: "criterion one" },
-      { id: "b", objective: "Find every Apple Inc investor.", successCriterion: "a completely different criterion" },
-    ]);
-    expect(kept.map((s) => s.id)).toEqual(["a"]);
+  it("byte-identical objectives are duplicates unless the criterion, the owner or a dependency tells them apart", () => {
+    const objective = "Find every Apple Inc investor.";
+    const kept = (more: object): string[] => dedupeSubtasksByObjective([
+      { id: "a", objective, successCriterion: "a is done", owner: "member-1", dependsOn: ["z"] },
+      { id: "b", objective, successCriterion: "b is done", owner: "member-1", dependsOn: ["z"], ...more },
+    ]).map((s) => s.id);
+    // A criterion that says only that the part itself is done says nothing about the work.
+    expect(kept({})).toEqual(["a"]);
+    for (const says of ["completed successfully", "done.", "is finished", "is complete", "is done!", "has been completed"]) {
+      expect(dedupeSubtasksByObjective([1, 2].map((n) => ({ id: `Subtask_${n}`, objective, successCriterion: `Subtask_${n} ${says}` }))), says).toHaveLength(1);
+    }
+    // Anything more does, also when the id is the only word that differs.
+    for (const says of ["region <id> is counted", "<id>", "the number for <id> is given", "<id> is done and checked", 'exactly "<id>"', "<id> is not done"]) {
+      expect(dedupeSubtasksByObjective(["1", "2"].map((id) => ({ id, objective, successCriterion: says.replace("<id>", id) }))), says).toHaveLength(2);
+    }
+    expect(kept({ successCriterion: "every investor of 2024 is listed" })).toEqual(["a", "b"]);
+    expect(kept({ owner: "member-2" })).toEqual(["a", "b"]);
+    expect(kept({ dependsOn: [] })).toEqual(["a", "b"]);
   });
+
+  it.each([
+    ["grades", "List the students with grade", ["A", "A-", "A+", "B", "B-"]],
+    ["ratings", "List the bonds rated", ["BBB+", "BBB", "BBB-", "BB"]],
+    ["signs alone", "Explain the operator", ["?", "!", ":", ".", "..", "-", "--", "?.", "??", "*", "**", "'", '"', "()", "[]"]],
+    ["options", "Explain the option", ["v", "-v", "--v", "/v"]],
+    ["folders and patterns", "Count the files in", ["logs/*", "logs/**", "logs/", "logs/..", "*logs*", "logs"]],
+    ["values", "Explain the value", ["500", "(500)", '"500"', "-500", "500'", '500"', "500!", "f(2)", "f'(2)", "f[2]"]],
+    ["names that end in a mark", "Explain the method", ["save", "save!", "save?", "save??", "save?!", "`save!!`", "*save"]],
+    ["ranges", "Count the rooms", ["A-C", "A C", "Monday–Friday", "Monday Friday"]],
+    ["groups", "Count the cars that are", ["(red or blue) and green", "red or (blue and green)"]],
+    ["file names", "Count the lines of", ["front-end.ts", "front end.ts", "front_end.ts"]],
+  ])("a sign makes another part: %s", (_label, work, names) => {
+    const asked = names.map((name, n) => ({ id: `subtask-${n + 1}`, objective: `${work} ${name}` }));
+    expect(dedupeSubtasksByObjective(asked).map((s) => s.objective)).toEqual(asked.map((s) => s.objective));
+    // The same signs in the criterion of one and the same objective.
+    const checked = names.map((name, n) => ({ id: `subtask-${n + 1}`, objective: "Do your part", successCriterion: `it holds ${name}` }));
+    expect(dedupeSubtasksByObjective(checked)).toHaveLength(names.length);
+  });
+
+  it("the same words in other clothes are one part", () => {
+    const written = [
+      "Read the front-end notes (briefly), then count dock A",
+      "READ  the front end\nnotes briefly then count dock A.",
+      "**Read the front\u2011end notes** \"briefly\"; then `count` dock\u00a0A",
+      "read the \u200Bfront-end notes, (briefly)!! then count **dock A**.",
+      "\u200Eread the front-end notes briefly then count\u200F dock\u2060 A",
+    ];
+    expect(dedupeSubtasksByObjective(written.map((objective, n) => ({ id: `subtask-${n + 1}`, objective }))).map((s) => s.id))
+      .toEqual(["subtask-1"]);
+    // An accent written as one sign or as two.
+    expect(dedupeSubtasksByObjective(["Count the caf\u00e9s", "Count the cafe\u0301s"].map((objective, n) => ({ id: `subtask-${n + 1}`, objective })))).toHaveLength(1);
+  });
+
+  it("two parts that wait for the same work are one, however it is named", () => {
+    const read = { objective: "Read the log" };
+    const count = { objective: "Count the errors" };
+    const kept = dedupeSubtasksByObjective([
+      { id: "read", ...read },
+      { id: "read-again", ...read },
+      { id: "count", ...count, dependsOn: ["read"] },
+      { id: "count-after-the-repeat", ...count, dependsOn: ["read-again"] },
+      { id: "count-named-twice", ...count, dependsOn: ["read", "read", "read-again"] },
+      { id: "count-after-both", ...count, dependsOn: ["read", "count"] },
+    ]);
+    expect(kept.map((lane) => lane.id)).toEqual(["read", "count", "count-after-both"]);
+  });
+
+  it("the sentence about a repeat holds the author's own words, and at most 400 signs of them", () => {
+    const said: string[] = [];
+    const lanes = (objective: string): { id: string; objective: string }[] => ["lane-1", "lane-2"].map((id) => ({ id, objective }));
+    dedupeSubtasksByObjective(lanes("Audit the log\nAuthorized scope: logs.\nRead only."), (diagnostic) => said.push(diagnostic.message));
+    dedupeSubtasksByObjective(lanes("x".repeat(500)), (diagnostic) => said.push(diagnostic.message));
+    const why = "(lane-2) was left out: it asks for the same work as lane-1, which runs for both";
+    expect(said).toEqual([`"Audit the log" ${why}`, `"${"x".repeat(400)}" ${why}`]);
+  });
+
+  it("a lane that stands in the list more than once runs once", () => {
+    const audit = { id: "audit", objective: "Audit the log" };
+    const count = { id: "count", objective: "Count the orders", dependsOn: ["audit"] };
+    const said: (string | undefined)[] = [];
+    expect(dedupeSubtasksByObjective([audit, count, audit, count, audit], (diagnostic) => said.push(diagnostic.subtaskId))).toEqual([audit, count]);
+    expect(said).toEqual(["audit", "count", "audit"]);
+    expect(dedupeSubtasksByObjective([audit, audit])).toEqual([audit]);
+    // A copy under another name before the lane itself comes again.
+    expect(dedupeSubtasksByObjective([audit, { ...audit, id: "audit-2" }, audit, count])).toEqual([audit, count]);
+  });
+
+  it("a caller's own lanes may hold something else under owner and dependsOn", () => {
+    const work = [{ id: "audit", objective: "Audit the log" }, { id: "count", objective: "Count the orders" }];
+    for (const more of [{ owner: { name: "Ana" } }, { owner: 7 }, { owner: null }, { dependsOn: "setup" }, { dependsOn: 2 }, { dependsOn: null }, { dependsOn: { all: true } }]) {
+      const lanes = work.map((lane) => ({ ...lane, ...more }));
+      expect(dedupeSubtasksByObjective([...lanes, { ...lanes[0]!, id: "again" }]), JSON.stringify(more)).toEqual(lanes);
+    }
+    // A script without types may number its lanes.
+    const numbered = [1, 2, 3].map((id) => ({ id: id as unknown as string, objective: id < 3 ? "Audit the log" : "Count the orders", dependsOn: [] }));
+    expect(dedupeSubtasksByObjective(numbered)).toEqual([numbered[0], numbered[2]]);
+    // One id that is not in a list is read as a list of one.
+    expect(dedupeSubtasksByObjective(["setup", "repair"].map((dependsOn, n) => ({ id: `check-${n}`, objective: "Run the check", dependsOn })))).toHaveLength(2);
+  });
+
+  it("compares very long texts quickly", () => {
+    const long = ["a", "!", "*", '"', "-", "(", "a-", "** a"].flatMap((piece) => ["", '"', "**x"].map((start) => start + piece.repeat(100_000) + "x"));
+    const startedAt = performance.now();
+    expect(dedupeSubtasksByObjective(long.map((objective, n) => ({ id: `subtask-${n + 1}`, objective })))).toHaveLength(long.length);
+    expect(performance.now() - startedAt).toBeLessThan(5_000);
+  });
+
+  it("a society without a named team keeps parts in every script, and its result and trace name a repeat", async () => {
+    const places = ["東京", "大阪", "京都"];
+    const planner = createMockDecompositionProvider([...places, "東京"].map((place, n) => ({
+      id: `subtask-${n + 1}`, objective: `${place}の箱を数える`, role: "explore", dependsOn: [], successCriterion: "数が書いてある",
+    })));
+    const observed = await observeRun({ goal: "箱を数える", decompositionProvider: planner });
+    expect([...observed.objectiveBySubtask.values()]).toEqual(places.map((place) => `${place}の箱を数える`));
+    const message = '"東京の箱を数える" (subtask-4) was left out: it asks for the same work as subtask-1, which runs for both';
+    expect(observed.diagnostics).toEqual([{ code: "child-rejected-duplicate-objective", message, subtaskId: "subtask-4" }]);
+    expect(observed.trace.events.filter((event) => event.metadata?.["type"] === "society-part-left-out").map((event) => event.metadata?.["reason"]))
+      .toEqual([message]);
+  }, 30000);
 
   it("no-decomposition-model run: lanes differ from each other AND criteria come from the task", async () => {
     const observed = await observeRun({ goal: OWNER_GOAL, minimumSubtasks: 3 });

@@ -340,6 +340,16 @@ The planner names each subtask's `owner`. Under `assignmentPolicy: "direct"`, a 
 
 When there is no usable plan, the run substitutes fallback lanes built from the goal. That happens when the planner's answer holds no plan, when its plan has fewer than `minimumSubtasks` subtasks, or when no planner runs at all (no `decompositionProvider` and no `workerProvider`). The diagnostics name the cause, such as `plan-too-small` (`plan had 1 subtask (q); a society plan needs 2 or more`), then `decomposition-substituted`. The result says so at top level too: `planSubstituted` is `true` (with `planningFailure`, such as `the planning call failed: 429 too many requests`, when the planner's call itself failed), and the status cannot be `completed`; it is `partial` when every fallback lane finished.
 
+#### Parts that repeat another
+
+A subtask that asks for the same work as an earlier one runs once. Two are the same only when objective, success criterion, owner and dependencies match word for word. Another name, number, sign, file or word, in any language, makes another subtask: grade A and grade A- are two, and so are `save` and `save!`.
+
+These do not count: case, spacing, bold, quotes or brackets round one word, the hyphen in `front-end`, and a full stop, comma, colon, semicolon or `!!` after a word. Nor does a success criterion that says only that the subtask itself is done, such as `<id> is done` or `<id> completed successfully`.
+
+A repeat is named with its text and the subtask that runs for both: in `decompositionDiagnostics` (`child-rejected-duplicate-objective`), in an `agent.society.decision` event of type `society-part-left-out`, and for a named team in `leftOutParts`. A subtask that waited for the repeat waits for the one that runs.
+
+#### Who owns the plan
+
 `decompositionAuthority` says who owns the plan. With `"planner"`, the default, an unusable plan is replaced. With `"fixed"`, it is refused: the run throws, its message lists the diagnostics, and nothing is dispatched. Use `"fixed"` when the plan was already checked, as fan-out admission does.
 
 `minimumSubtasks`, 1 unless set, is the fewest subtasks a plan needs to run as given, so a one-subtask plan runs as one lane. It is also the number of fallback lanes, at most 3. One gives a lane that produces the whole deliverable, 2 give an explore lane and a package lane, and 3 or more give explore, review and package; above 3, a `fallback-lanes-collapsed` diagnostic says so. A value that is not a finite number counts as 1; others are read as `max(1, floor(minimumSubtasks))`.

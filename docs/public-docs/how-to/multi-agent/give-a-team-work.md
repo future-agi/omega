@@ -131,12 +131,19 @@ Forward the member id, objective, context and cancellation signal from `executeM
 }
 ```
 
+| Setting | What it does |
+| --- | --- |
+| `maxConcurrentSubtasks` | How many members work at the same time: a whole number of at least 1, and 1 unless set. A part that depends on others still waits for them. `limits`, a shared spend budget, a provider's rate limit and a cancel hold as they do one at a time. `namedTeamTools` takes it in `run`. |
+| `limits.maxSubtaskRuns` | Stops the run after this many parts. The run is then `partial`, and `output` names the parts that did not start. Unset, every part the planner makes runs. |
+
 ### Run and inspect the result
 
 Read `status` before accepting `output`: non-empty text can accompany `partial` or `failed`.
 
 - Without cancellation, `output` is the runtime's final answer. It can contain an integrated answer, completion or failure notes, or both. If there is no final answer, the adapter returns the merged artifacts.
 - When cancellation returns a snapshot, `output` is the merged artifact text available at the time of the abort, not a final answer.
+
+`leftOutParts` names planned parts that [repeat another](../../orchestration/society-options.md#parts-that-repeat-another).
 
 `memberResults` retains attempts, keyed by `JSON.stringify([memberId, subtaskId, attempt])`; integration uses `$integration`. `trace` holds society events. Check `planSubstituted` for a replaced decomposition. Live planning and wording can differ from the replay.
 

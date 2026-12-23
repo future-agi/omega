@@ -401,7 +401,7 @@ const VALID_ROLES = new Set<SubtaskRole>(SUBTASK_ROLES);
 // Objective similarity / dedupe guard
 // ---------------------------------------------------------------------------
 
-/** Objectives at or above this Jaccard token overlap are treated as the same lane. */
+/** Jaccard token overlap from which two objectives read alike. Not a reason to leave a part out: see `dedupeSubtasksByObjective`. */
 export const OBJECTIVE_DUPLICATE_THRESHOLD = 0.85;
 
 /** Lowercase, strip punctuation, collapse whitespace. */
@@ -450,51 +450,51 @@ export function objectiveSimilarity(a: string, b: string): number {
 }
 
 /**
- * Drop later subtasks whose objective is a near-duplicate of an earlier one.
- * Two near-identical objectives must NEVER both be dispatched: that is the
+ * Leave out a later part that asks for the same work as an earlier one. Two
+ * parts that are really the same must NEVER both be dispatched: that is the
  * shape of the "every member got the same subtask" failure. PURE + logged.
  *
- * A high objective overlap alone is NOT enough to drop a lane. Real fan-out
- * plans legitimately share boilerplate (scope lines, workspace policy notices),
- * which can push two genuinely different lanes past the threshold. Host-appended
- * policy text is therefore excluded from the comparison outright
- * (`authoredObjectiveText`), and for what remains:
- *   - objectives identical after normalization  → always a duplicate;
- *   - objectives merely near-identical          → duplicate only when the
- *     success criteria are interchangeable too. A lane carrying its own
- *     falsifiable criterion is doing different work and is kept.
- * Dropping real work would be worse than the defect this guard exists to stop.
+ * Two parts are the same only when nothing tells them apart. A name, number,
+ * sign, region, file, language or word that differs, in any script, makes two
+ * parts, and so does another order of the words:
+ *   - the whole objective is compared, a host's scope line included;
+ *   - `owner`, `dependsOn` and the success criterion count too, so the same
+ *     check before and after a repair is two parts. A criterion that says
+ *     only that the part itself is done ("<id> is done") tells nothing apart.
+ * What does not count: see `comparedText`. When in doubt a sign counts, for
+ * dropping real work would be worse than the defect this guard exists to stop.
+ * So parts that only read alike are kept: "Count the crates of dock A" and
+ * "... of dock B" are two parts, however long the sentence is.
+ *
+ * Each part left out is reported to `onDiagnostic` in one plain sentence with
+ * its text, its id and the id of the part that answers for both.
  */
 export function dedupeSubtasksByObjective<
-  T extends { readonly id: string; readonly objective: string; readonly successCriterion?: string }
+  T extends {
+    readonly id: string;
+    readonly objective: string;
+    readonly successCriterion?: string;
+    /** The member the part is for. The same work for another member is another part. */
+    readonly owner?: unknown;
+    /** The ids of the parts it waits for. */
+    readonly dependsOn?: unknown;
+  }
 >(
   subtasks: readonly T[],
   onDiagnostic?: DecompositionDiagnosticSink
 ): T[] {
-  const kept: T[] = [];
-  for (const subtask of subtasks) {
-    const clash = kept.find((k) => {
-      // Compare the AUTHORED objectives: a host policy suffix is identical on every lane, so it is
-      // evidence of nothing and must not push two different lanes over the threshold.
-      if (
-        objectiveSimilarity(authoredObjectiveText(k.objective), authoredObjectiveText(subtask.objective))
-          < OBJECTIVE_DUPLICATE_THRESHOLD
-      ) return false;
-      if (normalizeObjectiveText(k.objective) === normalizeObjectiveText(subtask.objective)) return true;
-      return objectiveSimilarity(k.successCriterion ?? "", subtask.successCriterion ?? "")
-        >= OBJECTIVE_DUPLICATE_THRESHOLD;
-    });
-    if (clash !== undefined) {
-      emitDiagnostic(onDiagnostic, {
-        code: "child-rejected-duplicate-objective",
-        message: `subtask ${subtask.id} objective is a near-duplicate of ${clash.id} (similarity >= ${OBJECTIVE_DUPLICATE_THRESHOLD}); dropped`,
-        subtaskId: subtask.id,
-      });
-      continue;
-    }
-    kept.push(subtask);
-  }
-  return kept;
+  const repeats = repeatedParts(subtasks, onDiagnostic);
+  return subtasks.filter((_, place) => !repeats.has(place));
+}
+
+/** What {@link repeatedParts} compares: the text of a part, its criterion, the member it is for
+ * and the parts it waits for. A caller's own lanes can hold anything under the last two names. */
+interface ComparedPart {
+  readonly id: string;
+  readonly objective: string;
+  readonly successCriterion?: string;
+  readonly owner?: unknown;
+  readonly dependsOn?: unknown;
 }
 
 /** Parse and validate model response text into a TbTaskDecomposition. Fail-closed. */
@@ -531,6 +531,8 @@ function parseDecompositionResponse(
 
   const parsedSubtasks: OrderedSubtask[] = [];
   const seenIds = new Set<string>();
+  /** The member each part is for, as the planner wrote it. */
+  const owners = new Map<string, string>();
   /** Ids that appeared in the plan but were rejected — their dependents must not fail-close. */
   const rejectedIds = new Set<string>();
 
@@ -589,6 +591,7 @@ function parseDecompositionResponse(
       continue;
     }
     seenIds.add(id);
+    if (typeof s["owner"] === "string") owners.set(id, s["owner"].trim());
     parsedSubtasks.push({ id, objective, role, dependsOn, successCriterion });
   }
 
@@ -596,14 +599,10 @@ function parseDecompositionResponse(
     return { mode: "single" };
   }
 
-  // Two near-identical objectives must never both be dispatched.
-  const deduped = dedupeSubtasksByObjective(parsedSubtasks, onDiagnostic);
-  for (const dropped of parsedSubtasks) {
-    if (!deduped.includes(dropped)) {
-      seenIds.delete(dropped.id);
-      rejectedIds.add(dropped.id);
-    }
-  }
+  // The same work must never be dispatched twice. A part that waited for a repeat waits for the part that runs.
+  const repeats = repeatedParts(parsedSubtasks.map((subtask) => ({ ...subtask, owner: owners.get(subtask.id) ?? "" })), onDiagnostic);
+  const runsAs = new Map([...repeats].map(([place, first]) => [parsedSubtasks[place]!.id, first.id]));
+  const deduped = parsedSubtasks.filter((subtask) => !runsAs.has(subtask.id));
 
   // Validate dependency references. A dep on a REJECTED child is dropped (that
   // child is gone, not unknowable); a dep on an id that was never in the plan at
@@ -611,9 +610,10 @@ function parseDecompositionResponse(
   const subtasks: OrderedSubtask[] = [];
   for (const subtask of deduped) {
     const resolvedDeps: string[] = [];
-    for (const dep of subtask.dependsOn) {
+    for (const planned of subtask.dependsOn) {
+      const dep = runsAs.get(planned) ?? planned;
       if (seenIds.has(dep)) {
-        resolvedDeps.push(dep);
+        if (!resolvedDeps.includes(dep)) resolvedDeps.push(dep);
         continue;
       }
       if (rejectedIds.has(dep)) {
@@ -905,3 +905,70 @@ export function planSocietyDispatch(decomposition: TbTaskDecompositionSociety): 
 import { spendBudgetLedgerForProvider } from "./spend-budget.js";
 import { generateViaStream } from "./streaming.js";
 import { notePlannerCallFailure } from "./planner-call-failure.js";
+
+/** A planner's text on one line, without control characters and direction marks: a host may print it to a terminal. */
+function plainLine(text: string): string {
+  return text.replace(/[\s\p{Cc}\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]+/gu, " ").trim();
+}
+
+/** What a criterion says after the part's own id when it says nothing about the work, as this parser's own default "completed successfully". */
+const SAYS_ONLY_DONE = /^(?:is |has been )?(?:done|complete|completed|finished)(?: successfully)?!?$/;
+
+/** The place in the list of each part that repeats an earlier one, with the part that answers for both. See {@link dedupeSubtasksByObjective}. */
+function repeatedParts<T extends ComparedPart>(parts: readonly T[], onDiagnostic?: DecompositionDiagnosticSink): Map<number, T> {
+  const firstByKey = new Map<string, T>();
+  const runsAs = new Map<string, string>();
+  const repeats = new Map<number, T>();
+  for (const [place, part] of parts.entries()) {
+    // "part-2 is done" says no more than "part-1 is done". In a longer criterion the id can be the name of the work, so it counts.
+    const written = comparedText(String(part.successCriterion ?? ""));
+    const id = `${comparedText(String(part.id))} `;
+    const criterion = written.startsWith(id) && SAYS_ONLY_DONE.test(written.slice(id.length)) ? "" : written;
+    const waitsFor = [...new Set([part.dependsOn ?? []].flat().map((id) => runsAs.get(String(id)) ?? String(id)))].sort();
+    const key = JSON.stringify([comparedText(part.objective), criterion, String(part.owner ?? ""), waitsFor]);
+    const first = firstByKey.get(key);
+    if (first === undefined) {
+      firstByKey.set(key, part);
+      continue;
+    }
+    repeats.set(place, first);
+    runsAs.set(String(part.id), String(first.id));
+    const objective = plainLine(authoredObjectiveText(part.objective).slice(0, 400));
+    emitDiagnostic(onDiagnostic, {
+      code: "child-rejected-duplicate-objective",
+      message: `"${objective}" (${plainLine(String(part.id))}) was left out: it asks for the same work as ${plainLine(String(first.id))}, which runs for both`,
+      subtaskId: part.id,
+    });
+  }
+  return repeats;
+}
+
+/** "listing," and "(listing)!!" without the mark. "n!", "save?", "..", "C++." and a lone ":" stay as they are. */
+const CLOSING_MARK = /(?<=[\p{L}\p{M}\p{N})"'`”’»])[.,;:…。、،؛।]$|(?<=[\p{L}\p{M}]{2}[)"'`”’»]?)!{2,}$/u;
+const BOLD = /(?<![^\s(])\*\*(?=[\p{L}\p{N}])([^*]+)(?<=\S)\*\*(?=[\s.,;:?!)…]|$)/gu;
+const QUOTES = new Map([['"', '"'], ["'", "'"], ["`", "`"], ["“", "”"], ["‘", "’"], ["«", "»"]]);
+
+/**
+ * A text with only what tells it from another, in any script. Gone are case, spacing, bold, and at the edges of a word
+ * its closing mark, the quotes round it and the brackets round letters; "front-end" is "front end". Every other sign
+ * stays, also when it is the whole word: A is not A-, -v is not v, "?" is not "!", 5' is not 5" and (500) is not 500.
+ */
+function comparedText(text: string): string {
+  return text
+    .normalize("NFC")
+    .toLowerCase()
+    .replace(/[\u200E\u200F\u2060]/g, "")
+    .replace(BOLD, "$1")
+    .split(/[\s\u200B\u200C]+/u)
+    .map((written) => {
+      const word = written.replace(CLOSING_MARK, "");
+      const inside = word.slice(1, -1);
+      const wrapped = QUOTES.get(word.charAt(0)) === word.slice(1).slice(-1)
+        ? /\p{L}/u.test(inside)
+        : word.startsWith("(") && word.endsWith(")") && /^[\p{L}\p{M}]{2,}$/u.test(inside);
+      const bare = wrapped ? inside : word;
+      return /^[\p{L}\p{M}]{2,}(?:[-\u2010\u2011][\p{L}\p{M}]{2,})+$/u.test(bare) ? bare.replace(/[-\u2010\u2011]/g, " ") : bare;
+    })
+    .filter((word) => word.length > 0)
+    .join(" ");
+}

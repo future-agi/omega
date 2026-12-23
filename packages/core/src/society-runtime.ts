@@ -7447,7 +7447,7 @@ export async function runSociety(
   // ledger as `status` and can be rebuilt from the returned trace alone: orchestration progress per work item,
   // a deliberation contribution per finished lane, and on a completed run the runtime's acceptance decision.
   // See society-run-outcome-events.ts; every event is tagged `source: "society-runtime"`.
-  const outcomeTimestamp = nowIsoFn();
+  const outcomeTimestamp = nowIsoFn(); for (const { code, subtaskId = "", message } of decompositionDiagnostics) if (code === "child-rejected-duplicate-objective" && !planSubstituted) recordRuntimeDecision({ type: "society-part-left-out", societyId, subtaskId, reason: message });
   const laneOutcomes: SocietyRunLaneOutcome[] = subtasks.flatMap((subtask) => {
     const progress = progressLedger.perSubtask.get(subtask.id);
     return progress === undefined ? [] : [{ subtaskId: subtask.id, objective: subtask.objective,

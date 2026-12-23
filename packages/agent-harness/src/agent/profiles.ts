@@ -692,7 +692,7 @@ export interface SocietyConfig {
    * unset, core assigns the part as it assigns a planned one. Unset, the planner plans the task as before.
    *
    * The list fails the task with a RangeError before the society plans or calls a model when it is empty, when a part's
-   * goal is blank, when two goals are the same once case and punctuation are ignored (core would run only the first),
+   * goal is blank, when two goals for one member are the same part to core's `dedupeSubtasksByObjective`, which would run only the first,
    * when an owner is not one of the team's candidates, or when it has more parts than `SocietyConfig.maxSubtaskRuns`
    * (default 20). "verified" mode ignores it.
    */

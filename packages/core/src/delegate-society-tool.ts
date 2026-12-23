@@ -952,7 +952,7 @@ export function createDelegateSocietyTool(
 
         // A receipt states what RAN, never what was intended. The admission receipt is composed
         // before any child work is dispatched, so on its own it is a plan; between admission and
-        // execution the decomposition can still collapse (the parser drops near-duplicate children
+        // execution the decomposition can still collapse (the parser drops children that repeat another
         // and the runtime then substitutes its own fallback lanes), and the plan-shaped receipt would
         // keep naming every admitted child as though it had executed. Measured 2026-09-11: a receipt
         // reported decision "fan_out" with admittedChildIds shard-lane-1..3 while zero shard lanes
@@ -1464,7 +1464,7 @@ function prepareFanOutAdmission(
     lanes.map(({ child, objective }) => ({
       id: child.id,
       objective,
-      successCriterion: child.successCriterion,
+      successCriterion: child.successCriterion, dependsOn: child.dependsOn,
     }))
   );
   const survivingLaneIds = new Set(survivingLanes.map((lane) => lane.id));
@@ -1488,8 +1488,8 @@ function prepareFanOutAdmission(
           `${duplicateLaneIds.length === 1 ? "restates" : "restate"} work another proposed child already ` +
           "covers, so this plan cannot be dispatched as admitted: the lanes that would run are not the " +
           "lanes named in this receipt. Nothing was dispatched and no member budget was spent. Two " +
-          "lanes count as one piece of work when their goals match after normalization, or when their " +
-          "goals are near-identical AND their success criteria are interchangeable. Re-issue this " +
+          "lanes count as one piece of work when their goal, scope, success criterion and dependencies " +
+          "are the same word for word; case, spacing, bold, quotes or brackets round one word, the hyphen in front-end, and a full stop, comma, colon, semicolon or !! after a word do not count. Re-issue this " +
           "delegation with a materially different goal and success criterion per child, or run the single " +
           "piece of work yourself instead of delegating it.",
       }),
