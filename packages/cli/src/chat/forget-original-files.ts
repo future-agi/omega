@@ -32,15 +32,17 @@ const FILE_REFERENCE = /mmv1:[a-f0-9]+:[a-f0-9]{64}/u;
 
 /**
  * Erases the original files of `forgotten`, memories already deleted from `memory`; with `dryRun`, says what a forget would do.
- * It never throws: the memories are gone by then, so a failure is reported as a kept file.
+ * It never throws: the memories are gone by then, so a failure is reported as a kept file. With `leaving` the memories are deleted right
+ * after this call, not before it: whoever is stopped in between finds them again.
  */
 export async function eraseForgottenFiles(
   forgotten: readonly MemoryRecord[],
   memory: MemoryStore,
   place: ChatFilesPlace | undefined,
   dryRun = false,
+  leaving = false,
 ): Promise<ForgottenFiles> {
-  const files = await eraseOriginalFiles(forgotten, memory, place, dryRun);
+  const files = await eraseOriginalFiles(forgotten, memory, place, dryRun, leaving);
   if (forgotten.length === 0 || place === undefined || dryRun) return { ...files, copyLines: [] };
   const { eraseBrainCopies } = await import("./forget-brain-copies.js");
   const copies = await eraseBrainCopies(forgotten, place);
@@ -57,12 +59,13 @@ async function eraseOriginalFiles(
   memory: MemoryStore,
   place: ChatFilesPlace | undefined,
   dryRun: boolean,
+  leaving: boolean,
 ): Promise<Omit<ForgottenFiles, "copyLines">> {
   if (forgotten.length === 0) return { receipts: new Map(), kept: new Set(), lines: [] };
   if (place === undefined) return keptUnread(forgotten, "this chat does not erase original files");
   try {
     const { eraseOriginalFilesOfForgotten } = await import("../memory-erase-command.js");
-    return await eraseOriginalFilesOfForgotten(forgotten, memory, place, dryRun);
+    return await eraseOriginalFilesOfForgotten(forgotten, memory, place, dryRun, leaving);
   } catch {
     return keptUnread(forgotten, "it could not be checked");
   }

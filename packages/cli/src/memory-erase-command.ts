@@ -883,7 +883,7 @@ const FORGET_ERASED_FILE_HINT = "  /forget undo restores the memory, not an eras
  * The original files of the memories a chat forgot, by the rules of {@link eraseSelectedMedia}: every default store is read, and the
  * chat's own `memory`, which a host may supply. A chat is no place to upgrade a store file, so one that still needs it is read as it is.
  */
-export async function eraseOriginalFilesOfForgotten(forgotten: readonly MemoryRecord[], memory: MemoryStore, place: ChatFilesPlace, dryRun: boolean): Promise<Omit<ForgottenFiles, "copyLines">> {
+export async function eraseOriginalFilesOfForgotten(forgotten: readonly MemoryRecord[], memory: MemoryStore, place: ChatFilesPlace, dryRun: boolean, leaving = false): Promise<Omit<ForgottenFiles, "copyLines">> {
   const { workspaceRoot: root, env, args } = place;
   const [storePaths, { needsPlaintextMemoryMigration }] = await Promise.all([defaultStorePaths(root, env, args), import("./user-data-migration.js")]);
   const media = await eraseMediaFiles({
@@ -893,7 +893,7 @@ export async function eraseOriginalFilesOfForgotten(forgotten: readonly MemoryRe
     stores: async () => [memory, ...storePaths.map((file) => path.resolve(root, file)).filter((file) => existsSync(file))
       .map((file) => new FileMemoryStore(file, needsPlaintextMemoryMigration(file, env) ? { encryption: false } : {}))],
     mayName: (record) => forgotten.some((target) => couldOwn(record, target)),
-    deleted: true,
+    deleted: true, leaving,
     dryRun
   });
   const receipts = new Map<string, JsonObject[]>();

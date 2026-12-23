@@ -907,10 +907,13 @@ function erasureDeletedLiveRecord(entry: object): boolean {
  * R-6: the store's tombstone audit-entry ids that close a parked id's life (`erasureOwnEntryWritable`'s `closeAudit`), or `undefined` where the one
  * single-organization gate holds over the store, its records, the log and `place` (no other organization can hold the id there; a file store's
  * erase of a plainly deleted id logs such an entry too, and that entry parks nothing). Read from the store, never from the log.
+ * `scan` belongs to one locked walk of the log that only redacts: once the gate held in it, no entry or record can name an organization later in
+ * the same walk, so only `place` is asked again. A gate that did not hold is always asked again.
  */
-export function erasureCloseAudit(store: unknown, place: ErasureIdentity | undefined, operations: readonly unknown[], heldRecords: (() => Iterable<unknown>) | undefined, call?: unknown): ReadonlySet<string> | undefined {
+export function erasureCloseAudit(store: unknown, place: ErasureIdentity | undefined, operations: readonly unknown[], heldRecords: (() => Iterable<unknown>) | undefined, call?: unknown, scan?: { gateHeld?: true }): ReadonlySet<string> | undefined {
   try {
-    if (heldRecords !== undefined && erasureSingleOrgGate(store, heldRecords(), operations, place, erasureCallViaTenantView(call))) return undefined;
+    if (heldRecords !== undefined && scan?.gateHeld === true && (place === undefined || place[1] === "")) return undefined;
+    if (heldRecords !== undefined && erasureSingleOrgGate(store, heldRecords(), operations, place, erasureCallViaTenantView(call))) { if (scan !== undefined) scan.gateHeld = true; return undefined; }
   } catch {
     // the gate cannot be read: multi-tenant
   }

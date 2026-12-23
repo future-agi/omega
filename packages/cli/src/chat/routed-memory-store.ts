@@ -50,6 +50,20 @@ export function chatMemoryBackendStatuses(memory: MemoryStore): readonly ChatMem
   return typeof reporter.getBackendStatuses === "function" ? reporter.getBackendStatuses() : [];
 }
 
+/** One store that takes part in a chat's memory. `path` is absent for a memory that is one store: the caller knows its file. */
+export interface ChatMemoryFile {
+  readonly store: MemoryStore;
+  readonly path?: string;
+}
+
+/** The stores behind `memory`: each routed file with the default one, or `memory` itself. */
+export function chatMemoryFiles(memory: MemoryStore): readonly ChatMemoryFile[] {
+  const routed = memory as { readonly getMemoryFiles?: () => readonly ChatMemoryFile[] };
+  return typeof routed.getMemoryFiles === "function"
+    ? routed.getMemoryFiles()
+    : [{ store: memory }];
+}
+
 interface RoutedBackend {
   readonly store: MemoryStore;
   readonly route?: ChatMemoryBackendConfig;
@@ -206,6 +220,11 @@ export class RoutedChatMemoryStore implements MemoryStore, ChatMemoryBackendRepo
       }),
     );
     return results.some(Boolean);
+  }
+
+  /** Every file by itself, for a caller that must know what each of them holds: `list` leaves out one that cannot be read. */
+  getMemoryFiles(): readonly ChatMemoryFile[] {
+    return this.backends.map(({ store, status }) => ({ store, path: status.path }));
   }
 
   private selectBackend(scope: MemoryScope, kind: MemoryKind | undefined): RoutedBackend {

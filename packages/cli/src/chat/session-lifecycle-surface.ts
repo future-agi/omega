@@ -1,6 +1,6 @@
 import { lstat, mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { isMemoryConnector, supportsMemoryOperationRedaction, type AgentSpec, type DurableRunRecord, type DurableRunStore, type MemoryRecord, type MemoryStore, type Message } from "@omega/core";
+import { eraseMemoryRecords, isMemoryConnector, type AgentSpec, type DurableRunRecord, type DurableRunStore, type MemoryOperation, type MemoryRecord, type MemoryStore, type Message } from "@omega/core";
 import { slashToken, type ChatSlashCommand } from "../chat-slash-registry.js";
 import { formatControlReceipt } from "./operator-state.js";
 import { ownField } from "../own-fields.js";
@@ -46,7 +46,7 @@ import {
 } from "./session-handoff.js";
 import { isScheduleDaemonAlive, readScheduleDaemonHeartbeat, resolveScheduleDaemonHeartbeatPath } from "../schedule-daemon.js";
 import type { ChatCommandIo } from "./types.js"; import { COMPACT_SUMMARY_HEADER, readableCompactSummary } from "./auto-compaction.js"; import { sanitizeExternalTerminalText } from "./terminal-text-sanitizer.js"; import { countTranscriptTurns, isCompactionSummaryMessage, opensTranscriptTurn, summarizedTurnsFields, summarizedTurnsSuffix, transcriptRowTurns, type TranscriptRowTurn, type TranscriptTurnCount } from "./transcript-turns.js"; import { isRuntimeSteeringText } from "./tui/resumed-transcript.js";
-import { writeOut } from "./utils.js"; import { resolveMemoryStorePath } from "./memory-store-path.js"; import { hasOtherOwner, projectMemoriesOf, sharedCount, sharedKeptLines, storeArgument } from "./own-project-memories.js";
+import { writeOut } from "./utils.js"; import { resolveMemoryStorePath } from "./memory-store-path.js"; import { chatMemoryFiles } from "./routed-memory-store.js"; import { hasOtherOwner, projectMemoriesOf, sharedCount, sharedKeptLines, storeArgument } from "./own-project-memories.js";
 import {
   buildWorkflowCockpitSummary,
   formatWorkflowCockpitSummary, formatWorkflowCockpitSummaryForUser,
@@ -332,7 +332,10 @@ async function runDeleteAll(
     return;
   }
   let stored: MemoryRecord[];
+  const byFile: { readonly file: string | undefined; readonly records: readonly MemoryRecord[] }[] = [];
   try {
+    // Each file by itself first: the list of a routed memory leaves out a file that cannot be read.
+    if (input.memory !== undefined) for (const { store, path: file } of chatMemoryFiles(input.memory)) byFile.push({ file, records: await store.list() });
     stored = input.memory === undefined ? [] : await input.memory.list();
   } catch {
     writeDeleteAllRefusal(input, parsed, "memory");
@@ -344,15 +347,17 @@ async function runDeleteAll(
   const isOwn = (record: DurableRunRecord): boolean => sessionUserMatches(stringOrUndefined(ownField(record.metadata ?? {}, CHAT_SESSION_USER_METADATA_KEY)), userId);
   const records = saved.filter(isOwn);
   const idsOf = (list: readonly DurableRunRecord[]) => list.flatMap((record) => stringOrUndefined(record.metadata?.[CHAT_SESSION_METADATA_KEY]) ?? []);
-  const { own: memoryRecords, shared } = projectMemoriesOf(stored, {
+  const person = {
     projectId: input.projectId,
     ...(userId !== undefined ? { userId } : {}),
     ownSessions: new Set([currentSessionId, ...idsOf(records)]),
     otherSessions: new Set(idsOf(saved.filter((record) => !isOwn(record)))),
     openSessions: new Set([...open.keys()].filter((sessionId) => sessionId !== currentSessionId))
-  });
+  };
+  const { own: memoryRecords, shared } = projectMemoriesOf(stored, person);
   const memoryFile = storeArgument(resolveMemoryStorePath(input.args ?? [], input.workspaceRoot, input.io.env ?? process.env), input.workspaceRoot);
-  const sharedLines = sharedKeptLines(shared, memoryFile).map((line) => `${line}\n`).join(""), sharedFields = shared.size > 0 ? { sharedMemoryKept: sharedCount(shared) } : {};
+  const sharedFiles = byFile.filter(({ records: held }) => projectMemoriesOf(held, person).shared.size > 0).map(({ file }) => (file === undefined ? memoryFile : storeArgument(file, input.workspaceRoot))).join(" or ");
+  const sharedLines = sharedKeptLines(shared, sharedFiles).map((line) => `${line}\n`).join(""), sharedFields = shared.size > 0 ? { sharedMemoryKept: sharedCount(shared) } : {};
   const isOpenElsewhere = (record: DurableRunRecord): boolean => {
     const sessionId = stringOrUndefined(record.metadata?.[CHAT_SESSION_METADATA_KEY]);
     return sessionId !== undefined && sessionId !== currentSessionId && open.has(sessionId);
@@ -381,12 +386,19 @@ async function runDeleteAll(
     }
     return;
   }
+  // The memories first: whose turns they are is read from the saved sessions, so a second /delete --all can finish a stopped one.
+  const memory = await deleteAllMemories(input.memory, memoryRecords, place);
+  if (memory.left > 0) {
+    writeOut(input.io, parsed.json
+      ? `${JSON.stringify({ delete: { ok: false, all: true, reason: "memory_not_deleted", projectId: input.projectId, sessionsMatched: records.length, sessionsCleared: 0, memoryMatched: memoryRecords.length, memoryDeleted: memoryRecords.length - memory.left, ...sharedFields, ...(memory.lines.length > 0 ? { memoryNotes: memory.lines.map((line) => line.trim()) } : {}), currentSessionId } })}\n`
+      : `\n  Stopped: ${memory.left} of ${memoryRecords.length} memory records are still there or could not be checked, so every session and prompt is kept. Run /delete --all confirm again.\n${memory.lines.map((line) => `${line}\n`).join("")}\n`);
+    return;
+  }
   const currentRecordId = liveSessionRecordId(input);
   const sessions = [await currentPromptSession(input), ...doomed.map((record) => deletedPromptSession(record, stringOrUndefined(record.metadata?.[CHAT_SESSION_METADATA_KEY]) ?? record.id))];
   const removedMessages = input.history.length;
   input.history.length = 0;
   const { recordDeleted: currentDeleted, promptsKept, promptsUnattributed = 0, incomplete } = deletionOutcome(await input.afterDelete({ sessionId: currentSessionId, sessions }));
-  const memory = await deleteAllMemories(input.memory, memoryRecords, place);
   for (const record of doomed) {
     if (currentDeleted && record.id === currentRecordId) continue;
     try {
@@ -424,33 +436,46 @@ async function deleteAllMemories(
   place: ChatFilesPlace
 ): Promise<{ readonly left: number; readonly kept: number; readonly lines: readonly string[] }> {
   if (memory === undefined || records.length === 0) return { left: 0, kept: 0, lines: [] };
-  // One pass and one check at the end: a verified erase of each record reads the whole store for each, minutes for a long history.
-  for (const { id } of records) {
+  // Files and copies before the memories that name them, so that nothing is lost sight of when this stops in between.
+  const { kept, lines } = await eraseForgottenFiles(records, memory, place, false, true);
+  const files = chatMemoryFiles(memory), ids = records.map(({ id }) => id), notes: string[] = [];
+  const nameOf = (file: string | undefined): string => storeArgument(file ?? resolveMemoryStorePath(place.args, place.workspaceRoot, place.env), place.workspaceRoot);
+  for (const { store } of files) {
     try {
-      await memory.delete(id, { redactContent: true });
-      if (supportsMemoryOperationRedaction(memory)) await memory.redactMemoryOperations(id, { includeLinks: isMemoryConnector(memory) });
+      // One write of a file for all of them: it holds every one of them, or none.
+      await eraseMemoryRecords(store, ids);
     } catch {
-      // Counted below, from what the store still holds.
+      // Counted below, from what the file still holds.
     }
   }
-  let stored: ReadonlySet<string>;
-  let log: string;
-  const logged = new Set<string>();
-  try {
-    stored = new Set((await memory.list()).map(({ id }) => id));
-    // A memory that stays may hold the same text: its own entries say nothing about the deleted ones.
-    log = isMemoryConnector(memory) ? JSON.stringify((await memory.listOperations()).filter(({ memoryId }) => memoryId === undefined || !stored.has(memoryId)), (_key, value: unknown) => (typeof value === "string" ? (logged.add(value), value) : value)) : "";
-  } catch {
-    return { left: records.length, kept: 0, lines: ["  The memory store could not be read again, so no memory is counted as erased."] };
+  // What each file holds now, read again: a memory counts as erased only when every file could be read.
+  const left = new Set<string>(), unread: string[] = [], logs: { readonly file: string; readonly operations: readonly MemoryOperation[] }[] = [], stays = new Set<string>();
+  for (const { store, path: file } of files) {
+    try {
+      const stored = await store.list();
+      const operations = isMemoryConnector(store) ? await store.listOperations() : [];
+      for (const { id } of stored) stays.add(id);
+      const here = ids.filter((id) => stored.some((record) => record.id === id));
+      for (const id of here) left.add(id);
+      if (here.length > 0) notes.push(`  Still there: ${here.length} memory record${here.length === 1 ? "" : "s"} in ${nameOf(file)}, which could not be changed.`);
+      logs.push({ file: nameOf(file), operations });
+    } catch {
+      unread.push(nameOf(file));
+    }
   }
-  const deleted = records.filter(({ id }) => !stored.has(id));
-  const { kept, lines } = await eraseForgottenFiles(deleted, memory, place);
-  const unverified = deleted.filter(({ content }) => logged.has(content) || (content.length >= LOG_MATCH_MIN && log.includes(JSON.stringify(content).slice(1, -1)))).length;
-  return {
-    left: records.length - deleted.length,
-    kept: kept.size + unverified,
-    lines: unverified === 0 ? lines : [...lines, `  ${unverified} of the erased memory records could not be verified: the memory store's log still holds the text.`]
-  };
+  if (unread.length > 0) {
+    return { left: records.length, kept: 0, lines: [...lines, ...notes, ...unread.map((file) => `  ${file} could not be read again, so no memory is counted as erased.`)] };
+  }
+  const deleted = records.filter(({ id }) => !left.has(id)), unverified = new Set<string>();
+  for (const { file, operations } of logs) {
+    const values = new Set<string>();
+    // A memory that stays may hold the same text: its own entries say nothing about the deleted ones.
+    const text = JSON.stringify(operations.filter(({ memoryId }) => memoryId === undefined || !stays.has(memoryId)), (_key, value: unknown) => (typeof value === "string" ? (values.add(value), value) : value));
+    const held = deleted.filter(({ content }) => values.has(content) || (content.length >= LOG_MATCH_MIN && text.includes(JSON.stringify(content).slice(1, -1))));
+    for (const { id } of held) unverified.add(id);
+    if (held.length > 0) notes.push(`  ${held.length} of the erased memory records could not be verified: the log of ${file} still holds the text.`);
+  }
+  return { left: left.size, kept: kept.size + unverified.size, lines: [...lines, ...notes] };
 }
 
 /** How many of `doomed` are gone from the store, or empty in one that keeps the record. Read after the deletion; 0 when it cannot be. */

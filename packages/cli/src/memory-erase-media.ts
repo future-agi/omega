@@ -81,6 +81,8 @@ export interface EraseMediaOptions {
   readonly mayName: (record: MemoryRecord) => boolean;
   /** Whether every selected record is known to be deleted, so that no operation log has to show it. */
   readonly deleted?: boolean;
+  /** The selected records are deleted right after: they count as gone although the stores still hold them. */
+  readonly leaving?: boolean;
   /** Report only: the selected records count as gone, and no file is touched. */
   readonly dryRun: boolean;
 }
@@ -184,12 +186,10 @@ async function readUses(
     for (const { memoryId } of (await store.listOperations?.({ kind: "record.delete" })) ?? [])
       if (memoryId !== undefined) deleted.add(memoryId);
   }
-  if (options.dryRun || options.deleted === true)
-    for (const { id } of options.records) deleted.add(id);
+  const gone = options.dryRun || options.leaving === true;
+  if (gone || options.deleted === true) for (const { id } of options.records) deleted.add(id);
   const others = (
-    options.dryRun
-      ? live.filter((record) => !options.records.some(({ id }) => id === record.id))
-      : live
+    gone ? live.filter((record) => !options.records.some(({ id }) => id === record.id)) : live
   ).map((record) => ({ record, text: JSON.stringify(record) }));
   return ({ ref, listed, recordIds }) => {
     if (listed === undefined) return "the list of memories that use it cannot be read";

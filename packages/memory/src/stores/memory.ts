@@ -19467,3 +19467,79 @@ async function releaseMemoryDispatchTurn(lock: string, owner: string): Promise<v
   try { if (await readlink(lock) === owner) await unlink(lock); }
   catch (error) { const code = (error as NodeJS.ErrnoException).code; if (code !== "ENOENT" && code !== "EINVAL") throw error; }
 }
+
+// ---- many records erased in one change (appended, so that no line above moves) ----
+
+const ERASE_RECORDS: unique symbol = Symbol.for("omega.memory.erase-records") as never;
+
+/**
+ * Erases the records `ids` from `store` with their operation-log text and their links, as `delete(id, { redactContent: true })` and
+ * `redactMemoryOperations(id, { includeLinks: true })` do for one, and answers the ids that were there. A `FileMemoryStore` makes it one
+ * change: it writes its file once, so a process that is stopped leaves every record or none. A store that has no such call deletes
+ * them one at a time.
+ */
+export async function eraseMemoryRecords(store: MemoryStore, ids: readonly string[]): Promise<readonly string[]> {
+  const wanted = [...new Set(ids)];
+  if (wanted.length === 0) return [];
+  const together = (store as { readonly [ERASE_RECORDS]?: unknown })[ERASE_RECORDS];
+  if (typeof together === "function") return await (together as (this: MemoryStore, ids: readonly string[]) => Promise<readonly string[]>).call(store, wanted);
+  const erased: string[] = [];
+  for (const id of wanted) {
+    if (await store.delete(id, { redactContent: true })) erased.push(id);
+    if (supportsMemoryOperationRedaction(store)) await store.redactMemoryOperations(id, { includeLinks: true });
+  }
+  return erased;
+}
+
+/** {@link eraseMemoryRecords} for a file store: everything in one locked write. */
+async function eraseFileMemoryRecords(this: FileMemoryStore, ids: readonly string[]): Promise<readonly string[]> {
+  const calls = new Map(ids.map((id) => [id, memoryAuditedDeleteCall(undefined, this["tenancy"], id)]));
+  return await runMemoryErasureCall(async () => {
+    await this["load"]();
+    if (!ids.some((id) => this["records"].has(id))) return [];
+    const key = await memoryFileAnchorKey(this["cipher"]);
+    let erased: string[] = [];
+    const linkEntries = new Map<string, number>(); // per erased id: the redacted entries of its links
+    await this["flush"](() => {
+      const records = this["records"], links = this["links"], operations = this["operations"], at = new Date().toISOString();
+      const gone = new Set<string>();
+      linkEntries.clear();
+      for (const [id, call] of calls) {
+        const existing = records.get(id);
+        if (existing === undefined || !memoryDeleteCallMayDelete(call, existing)) continue;
+        records.delete(id); this["recallPool"].remove(id); gone.add(id);
+        // On the erased list, the text of the id leaves the whole operation log in this same write.
+        this["erased"].set(id, at); noteErasedRecordPlace(this, existing, true); noteFileErasureCount(this, id);
+        this["recordOperation"]("record.delete", {
+          ...memoryDeleteAuditEntry(call), memoryId: id, loggedOrg: memoryLoggedOrg(existing), ...redactMemoryOperationContent({ before: memoryRecordToJson(existing) })
+        });
+      }
+      const cut = new Map([...links.values()].filter((link) => gone.has(link.sourceId) || gone.has(link.targetId)).map(({ id, sourceId, targetId }) => [id, gone.has(sourceId) ? sourceId : targetId]));
+      if (cut.size > 0) {
+        for (const linkId of cut.keys()) {
+          this["recordOperation"]("link.delete", { linkId, ...redactMemoryOperationContent({ before: memoryLinkToJson(links.get(linkId)!) }, memoryErasedDigester(key)) });
+          links.delete(linkId);
+        }
+        redactAndReanchor(operations, () => {
+          let redacted = 0;
+          operations.forEach((op, index) => {
+            if (op.linkId === undefined || !cut.has(op.linkId) || (op.before === undefined && op.after === undefined)) return;
+            operations[index] = redactMemoryOperationContent(op, memoryErasedDigester(key)) as MemoryOperation; redacted += 1;
+            const owner = cut.get(op.linkId)!; linkEntries.set(owner, (linkEntries.get(owner) ?? 0) + 1);
+          });
+          return redacted;
+        }, (metadata) => this["recordOperation"]("record.delete", { metadata }), chainReanchorReasonOf(undefined), key);
+      }
+      erased = [...gone];
+    });
+    for (const [id, count] of linkEntries) countErasureRedactions(this, id, count);
+    // After the write, as one delete does it: the rollback before-images, the read log, then the receipts that quote a record.
+    for (const id of erased) forgetErasedRollbackRecord(this, id);
+    if (erased.length > 0) await this["readLog"]?.erase(new Set(erased));
+    for (const id of erased) await notifyMemoryErasureListeners(this, id, this["filePath"], this);
+    return erased;
+  });
+}
+
+Object.defineProperty(FileMemoryStore.prototype, ERASE_RECORDS, { configurable: true, writable: true, value: eraseFileMemoryRecords });
+import { countErasureRedactions, runMemoryErasureCall } from "./memory-tombstones.js";
