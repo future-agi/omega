@@ -28,7 +28,7 @@ import {
 import { isQuestionOnlyUserInput } from "./chat/question-only.js";
 import { ownField } from "./own-fields.js";
 
-export const LIVING_BRIEF_MARKER = "<!-- OMEGA-LIVING-WAKEUP-BRIEF -->";
+import { LIVING_BRIEF_MARKER } from "./living-brief-marker.js"; export { LIVING_BRIEF_MARKER };
 
 /**
  * an answer that says the memory holds no such fact. Such a turn did not succeed, and recording it as

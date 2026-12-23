@@ -35,6 +35,7 @@ import { ensureOmegaDirGitignoreFor } from "./omega-dir-gitignore.js";
 import type { ChatSessionRetentionStore } from "./session-retention.js";
 import { forgetSessionRecord } from "./session-record-recovery.js";
 import { assertHeldSecretAdmission, knownSecretValues, stringifyRedacted } from "../connect/known-secret-values.js";
+import { LIVING_BRIEF_MARKER } from "../living-brief-marker.js";
 
 export const CHAT_SESSION_INDEX_PROTOCOL = "omega-chat-session-index/v1" as const;
 export const CHAT_SESSION_MIGRATION_PROTOCOL = "omega-chat-session-store-migration/v1" as const;
@@ -346,7 +347,8 @@ export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLoo
   }
 
   /** Write one record file atomically, then upsert its index row (lock held by the caller). */
-  private async writeRecordLocked(record: DurableRunRecord): Promise<void> {
+  private async writeRecordLocked(given: DurableRunRecord): Promise<void> {
+    const record = withoutLivingBrief(given);
     if (!this.ready) {
       await this.ensureDirsLocked();
     }
@@ -537,6 +539,16 @@ export async function deleteChatSessionRecord(store: DurableRunStore, recordId: 
   const deleted = await candidate.deleteRecord.call(store, recordId);
   if (deleted) forgetSessionRecord(store, recordId);
   return deleted;
+}
+
+/**
+ * The record without the memory brief a chat puts at the end of its instructions (living-memory-hook.ts). The brief quotes
+ * remembered facts and is built again on every turn, so a saved copy would only outlive the facts when they are deleted.
+ */
+function withoutLivingBrief(record: DurableRunRecord): DurableRunRecord {
+  const instructions: unknown = record.agent?.instructions;
+  const start = typeof instructions === "string" ? instructions.indexOf(LIVING_BRIEF_MARKER) : -1;
+  return start < 0 ? record : { ...record, agent: { ...record.agent, instructions: (instructions as string).slice(0, start).trimEnd() } };
 }
 
 function isMissingFileError(error: unknown): boolean {
