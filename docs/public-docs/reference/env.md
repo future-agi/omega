@@ -788,7 +788,7 @@ The scan finds these names, but they are not configuration. Omega sets them itse
 | `OMEGA_TRAJECTDB_API_KEY` | `packages/cli/src/chat/trajectdb-bridge.ts:729`, `packages/core/src/trajectdb-client.ts:664`; named at `packages/core/src/default-trace-sink.ts:124` | `@omega/cli`, `@omega/core` |
 | `OMEGA_TRAJECTDB_AUTODETECT` | `packages/cli/src/chat/trajectdb-bridge.ts:730` | `@omega/cli` |
 | `OMEGA_TRAJECTDB_RECALL` | `packages/cli/src/chat/trajectdb-bridge.ts:739` | `@omega/cli` |
-| `OMEGA_TRAJECTDB_URL` | `packages/cli/src/chat/trajectdb-bridge.ts:725`, `packages/core/src/trajectdb-client.ts:656`; named at `packages/cli/src/chat-command.ts:1634` (+2 more) | `@omega/cli`, `@omega/core` |
+| `OMEGA_TRAJECTDB_URL` | `packages/cli/src/chat/trajectdb-bridge.ts:725`, `packages/cli/src/chat/trajectory-erasure.ts:418`, `packages/core/src/trajectdb-client.ts:656` | `@omega/cli`, `@omega/core` |
 | `OMEGA_TUI_APPROVAL_TIMEOUT_MS` | `packages/cli/src/chat/orchestration-script-remote-approval.ts:34` | `@omega/cli` |
 | `OMEGA_VERIFY_MODE` | `packages/cli/src/chat/verify-tree.ts:321` | `@omega/cli` |
 | `OMEGA_VERIFY_TREE_MODE` | `packages/cli/src/chat/verify-tree.ts:321`; named at `packages/cli/src/chat/verify-tree.ts:35` | `@omega/cli` |

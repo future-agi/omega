@@ -308,6 +308,15 @@ describe("omega memory erase and the records of past turns", () => {
     expect((await erase("--user", "dana", "--blocks", "--transcripts")).last).toBe(
       `not erased here: ${at("http://a.example")} ${DOCS}`,
     );
+    await remember("dana");
+    const servers = [1, 2, 3, 4, 5].map((n) => `http://s${n}.example`);
+    await writeFile(note, JSON.stringify({ servers }));
+    const many = await erase("--user", "dana", "--json");
+    expect(JSON.parse(many.stdout)).toMatchObject({ trajectoryServers: servers });
+    await remember("dana");
+    expect((await erase("--user", "dana")).last).toContain(
+      "TrajectDB servers at http://s1.example, http://s2.example, http://s3.example and 2 more (--json names them), which only whoever runs those servers can remove",
+    );
   });
 
   it("shared pages and handed-over tasks of the erased sessions stay, and the last line counts them", async () => {
@@ -328,7 +337,7 @@ describe("omega memory erase and the records of past turns", () => {
     const result = await erase("--user", "dana", "--blocks", "--transcripts");
     expect([result.code, result.last]).toEqual([
       0,
-      `not erased here: 1 shared page (/share revoke <id> in the chat removes one) and 1 task handed over with /offload or /cloud (.omega/handoff-runs.json) ${DOCS}`,
+      `not erased here: 1 shared page of a session with an erased id (/share revoke <id> in the chat removes one) and 1 task handed over from one with /offload or /cloud (.omega/handoff-runs.json) ${DOCS}`,
     ]);
     await session("s1", "dana");
     await writeFile(path.join(omega, "handoff-runs.json"), "{");

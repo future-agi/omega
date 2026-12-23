@@ -249,7 +249,7 @@ export async function memoryEraseCommand(rawArgs: readonly string[], io: MemoryE
     ...recheck.unverified.map((id) => `  ${heldByLine(id, recheck, firstPass.find((receipt) => receipt.recordId === id))}`),
     `${erased} erased, ${verified} verified · ${withBlocks ? blockCountWords(blockReceipts) : ""}${transcripts !== undefined ? transcripts.module.chatSessionCountWords(sessionReceipts) : ""}${receipts.length + blockReceipts.length + sessionReceipts.length} receipts in ${shownDir}`,
     ...unverifiedHints(receipts, recheck), // one line per cause, from each receipt's own cause; nothing about another owner's records
-    notErasedHereLine(withBlocks, transcripts !== undefined, [...((turns?.failed.length ?? 0) > 0 ? ["records of past turns"] : []), ...((transcripts?.masked ?? 0) > 0 ? [`${transcriptWords(transcripts!.masked)} saved under a masked user name, which may be this user's`] : []), ...((turns?.masked ?? 0) > 0 ? [`${maskedTrajectoryWords(turns!.masked)}, which may be this user's`] : []), ...await sessionTrajectoriesLeft(transcripts, storePath), ...await sessionCopiesLeft(transcripts), ...await pastTurnsOfAnyOrg(selection, storePath), ...servers.map((server) => `any copies of past turns sent to the TrajectDB server at ${shown(server)}, which only whoever runs that server can remove`), ...((plans?.failed.length ?? 0) > 0 ? ["scheduled tasks"] : []), ...((tasks?.others ?? 0) > 0 ? [`${scheduledTaskWords(tasks!.others)} of this folder`] : [])])
+    notErasedHereLine(withBlocks, transcripts !== undefined, [...((turns?.failed.length ?? 0) > 0 ? ["records of past turns"] : []), ...((transcripts?.masked ?? 0) > 0 ? [`${transcriptWords(transcripts!.masked)} saved under a masked user name, which may be this user's`] : []), ...((turns?.masked ?? 0) > 0 ? [`${maskedTrajectoryWords(turns!.masked)}, which may be this user's`] : []), ...await sessionTrajectoriesLeft(transcripts, storePath), ...await sessionCopiesLeft(transcripts), ...await pastTurnsOfAnyOrg(selection, storePath), ...serverCopyWords(servers), ...((plans?.failed.length ?? 0) > 0 ? ["scheduled tasks"] : []), ...((tasks?.others ?? 0) > 0 ? [`${scheduledTaskWords(tasks!.others)} of this folder`] : [])])
   ]);
   return verified === receipts.length && blockReceipts.every((receipt) => receipt.verified) && sessionReceipts.every((receipt) => receipt.verified) && (turns?.failed.length ?? 0) === 0 && (plans?.failed.length ?? 0) === 0 ? 0 : ERASE_EXIT_UNVERIFIED;
 }
@@ -926,7 +926,14 @@ async function sessionCopiesLeft(transcripts: SelectedTranscripts | undefined): 
   const erased = new Set((await sessionsOf(transcripts)).map(({ sessionId }) => sessionId));
   const pages = listChatShares(folder).filter((page) => erased.has(page.sessionId)).length;
   const { records, chainOk } = fileSessionHandoffStore(folder).load(), tasks = records.filter((task) => erased.has(task.sessionId)).length;
-  const handed = tasks > 0 ? [`${tasks} task${tasks === 1 ? "" : "s"} handed over with /offload or /cloud (.omega/handoff-runs.json)`]
+  const handed = tasks > 0 ? [`${tasks} task${tasks === 1 ? "" : "s"} handed over from one with /offload or /cloud (.omega/handoff-runs.json)`]
     : chainOk ? [] : ["any tasks handed over with /offload or /cloud (.omega/handoff-runs.json cannot be read)"];
-  return [...(pages > 0 ? [`${pages} shared page${pages === 1 ? "" : "s"} (/share revoke <id> in the chat removes one)`] : []), ...handed];
+  return [...(pages > 0 ? [`${pages} shared page${pages === 1 ? "" : "s"} of a session with an erased id (/share revoke <id> in the chat removes one)`] : []), ...handed];
+}
+
+/** The last line's words for the servers: the first three addresses, and how many more. `--json` has them all. */
+function serverCopyWords(servers: readonly string[]): string[] {
+  if (servers.length === 0) return [];
+  const one = servers.length === 1, more = servers.length - 3;
+  return [`any copies of past turns sent to the TrajectDB server${one ? "" : "s"} at ${servers.slice(0, 3).map(shown).join(", ")}${more > 0 ? ` and ${more} more (--json names them)` : ""}, which only whoever runs ${one ? "that server" : "those servers"} can remove`];
 }

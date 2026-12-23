@@ -10,7 +10,7 @@
     "describedButNotFound": 3,
     "readOnlyByExamples": 6,
     "literalOnlyNotShown": 140,
-    "readSites": 690,
+    "readSites": 691,
     "namedSites": 867
   },
   "describedButNotFound": [
@@ -8437,6 +8437,7 @@
       ],
       "reads": [
         "packages/cli/src/chat/trajectdb-bridge.ts:725",
+        "packages/cli/src/chat/trajectory-erasure.ts:418",
         "packages/core/src/trajectdb-client.ts:656"
       ],
       "named": [
