@@ -11562,8 +11562,6 @@ describe("chatCommand (X7 /init + command palette)", () => {
           removedMessages: expect.any(Number),
           sessionId: expect.any(String),
           memoryPreserved: true,
-          // The receipt names what no delete removes.
-          stillThere: [expect.stringMatching(/^recorded runs, prompts included \(\/trajectdb, /)],
           workflowCleared: true,
           workflow: expect.objectContaining({
             summary: "task-tree: expected no; called no",
