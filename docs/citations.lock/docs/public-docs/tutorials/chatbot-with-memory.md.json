@@ -20,7 +20,7 @@
       "packages/memory/src/memory-deletion.ts:125-218": [{ "text": "allVerified: failures.length === 0,", "sha": "b6a121fe5953" }],
       "packages/memory/src/memory-deletion.ts:169-177": [{ "text": "* @default 5", "sha": "261b40fe0248" }],
       "packages/memory/src/memory-deletion.ts:194": [{ "text": "readonly cascadedLinkIds: string[];", "sha": "3d73a4d4d12e" }],
-      "packages/memory/src/memory-deletion.ts:721-738": [{ "text": "let tag = textHeld(listed), fact = ownFact(listed);", "sha": "5fcaa82cee01" }],
+      "packages/memory/src/memory-deletion.ts:723-740": [{ "text": "let tag = textHeld(listed), fact = ownFact(listed);", "sha": "5fcaa82cee01" }],
       "packages/memory/src/memory-store-conformance.ts:142-155": [{ "text": "export async function seedMemoryStoreExact(store: MemoryStore, bundle: MemorySnapshotBundle): Promise<void> {", "sha": "bab7623ce0de" }],
       "packages/memory/src/memory-store-conformance.ts:386-646": [{ "text": "export async function runMemoryStoreConformance(", "sha": "5d9e8eae7314" }],
       "packages/memory/src/stores/memory-audit-erasure-copy.ts:1099-1104": [{ "text": "export function erasureCouldOwn(erased: ErasureIdentity, other: ErasureIdentity): boolean {", "sha": "344769a72a42" }],

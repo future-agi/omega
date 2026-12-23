@@ -89007,13 +89007,13 @@ export function shellResolutionDescription(shell: ResolvedShell): string;
 
 // @public
 export class ShellResolutionError extends Error {
-    constructor(code: "unsupported" | "missing", source: Exclude<ShellResolutionSource, "default"> | "default", candidate: string, message: string);
+    constructor(code: "unsupported" | "missing", source: ShellResolutionSource, candidate: string, message: string);
     // (undocumented)
     readonly candidate: string;
     // (undocumented)
     readonly code: "unsupported" | "missing";
     // (undocumented)
-    readonly source: Exclude<ShellResolutionSource, "default"> | "default";
+    readonly source: ShellResolutionSource;
 }
 
 // @public
@@ -89027,7 +89027,7 @@ export interface ShellResolutionOptions {
 }
 
 // @public
-export type ShellResolutionSource = "OMEGA_SHELL" | "SHELL" | "default";
+export type ShellResolutionSource = "OMEGA_SHELL" | "default";
 
 // @public
 export function shellResolutionTarget(sandbox: {
@@ -92270,6 +92270,11 @@ export interface SocietyRunResult {
 // @public
 export interface SocietyRunResult {
     readonly telemetry?: SocietyRunTelemetry;
+}
+
+// @public
+export interface SocietyRunResult {
+    readonly planningFailure?: string;
 }
 
 // @public

@@ -1,6 +1,5 @@
 import path from "node:path";
 import {
-  FileMemoryStore,
   type MemoryDeleteOptions,
   type MemoryKind,
   type MemoryListOptions,
@@ -13,7 +12,8 @@ import {
 } from "@omega/core";
 import { resolveDefaultEmbedder } from "../model-resolver.js";
 import { CHAT_MEMORY_STORE_OPTIONS, createChatMemoryStore } from "./chat-memory-policy.js";
-import type { ChatMemoryBackendConfig } from "./config.js";
+import type { ChatMemoryBackendConfig, ChatMemoryConfig } from "./config.js";
+import { memoryFileProblem, memoryFileRefusal } from "../memory-file-problem.js";
 
 const DEFAULT_KIND: MemoryKind = "working";
 const CONNECTOR_METHODS = [
@@ -76,6 +76,22 @@ export interface CreateRoutedChatMemoryStoreOptions {
   readonly config?: { readonly backends?: readonly ChatMemoryBackendConfig[] };
   readonly env: NodeJS.ProcessEnv;
   readonly notice?: (line: string) => void;
+  /** A clear-text file is read in a folder that is not trusted too (chat-memory-policy.ts). */
+  readonly readBeforeTrust?: boolean;
+}
+
+/** Every file a chat's memory uses: the default one, then each routed one. */
+export function chatMemoryPaths(
+  defaultPath: string,
+  workspaceRoot: string,
+  config: ChatMemoryConfig | undefined,
+): readonly string[] {
+  return [
+    ...new Set([
+      defaultPath,
+      ...(config?.backends ?? []).map((route) => path.resolve(workspaceRoot, route.path)),
+    ]),
+  ];
 }
 
 /**
@@ -128,6 +144,15 @@ export class RoutedChatMemoryStore implements MemoryStore, ChatMemoryBackendRepo
     }
   }
 
+  /** Why one of the files cannot be used now: an answer made without it would not be the whole one. */
+  fileRefusal(use: "read" | "write"): Error | undefined {
+    for (const { store } of this.backends) {
+      const refusal = memoryFileRefusal(store, use);
+      if (refusal !== undefined) return refusal;
+    }
+    return undefined;
+  }
+
   getBackendStatuses(): readonly ChatMemoryBackendStatus[] {
     return this.backends.map(({ status }) => status);
   }
@@ -161,6 +186,7 @@ export class RoutedChatMemoryStore implements MemoryStore, ChatMemoryBackendRepo
             selection as Parameters<MemoryStore["search"]>[1],
           );
         } catch (error) {
+          if (backend === this.backends[0] && memoryFileProblem(error) !== undefined) throw error;
           this.warn(backend, "search", error);
           return [];
         }
@@ -196,6 +222,7 @@ export class RoutedChatMemoryStore implements MemoryStore, ChatMemoryBackendRepo
                 routeMatchesRecord(backend.route!, record.scope, record.kind ?? DEFAULT_KIND),
               );
         } catch (error) {
+          if (backend === this.backends[0] && memoryFileProblem(error) !== undefined) throw error;
           this.warn(backend, "list", error);
           return [];
         }
@@ -209,16 +236,24 @@ export class RoutedChatMemoryStore implements MemoryStore, ChatMemoryBackendRepo
   }
 
   async delete(id: string, opts?: MemoryDeleteOptions): Promise<boolean> {
+    let refused: unknown;
     const results = await Promise.all(
       this.backends.map(async (backend) => {
         try {
           return await backend.store.delete(id, opts);
         } catch (error) {
-          this.warn(backend, "delete", error);
+          // A file that is only read refuses every delete: that matters when it holds this record, or cannot say.
+          const holds = async (): Promise<boolean> =>
+            (await backend.store.list(undefined, { allTenants: true })).some(
+              (record) => record.id === id,
+            );
+          if (memoryFileProblem(error) === undefined) this.warn(backend, "delete", error);
+          else if (await holds().catch(() => true)) refused = error;
           return false;
         }
       }),
     );
+    if (refused !== undefined) throw refused;
     return results.some(Boolean);
   }
 
@@ -262,7 +297,11 @@ export class RoutedChatMemoryStore implements MemoryStore, ChatMemoryBackendRepo
 export function createRoutedChatMemoryStore(
   options: CreateRoutedChatMemoryStoreOptions,
 ): MemoryStore {
-  const defaultStore = createChatMemoryStore(options.defaultPath);
+  const defaultStore = createChatMemoryStore(
+    options.defaultPath,
+    options.env,
+    options.readBeforeTrust,
+  );
   const configured = options.config?.backends ?? [];
   if (configured.length === 0) return defaultStore;
 
@@ -281,7 +320,7 @@ export function createRoutedChatMemoryStore(
   for (const route of configured) {
     const storePath = path.resolve(options.workspaceRoot, route.path);
     const embedder = resolveBackendEmbedder(route.embedder, options.env, options.notice);
-    const store = new FileMemoryStore(storePath, {
+    const store = createChatMemoryStore(storePath, options.env, options.readBeforeTrust, {
       ...CHAT_MEMORY_STORE_OPTIONS,
       ...(embedder.request !== undefined ? { embedder: embedder.request } : {}),
     });

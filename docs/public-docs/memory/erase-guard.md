@@ -23,7 +23,7 @@ Run the erase with a receipt file: `omega memory delete <id> --erase --receipt-o
 
 When nothing else holds the text, the second run of the first erase prints `memory <id> not found (already absent) — verified erased`. If it reads `VERIFY FAILED ✗` again, check the next reason the same way.
 
-The sentences are defined at `packages/memory/src/stores/memory-audit-erasure-copy.ts:410`, `packages/memory/src/stores/memory-audit-erasure-copy.ts:151`, `packages/memory/src/memory-deletion.ts:401` and `packages/memory/src/stores/memory-audit-digests.ts:161`.
+The sentences are defined at `packages/memory/src/stores/memory-audit-erasure-copy.ts:410`, `packages/memory/src/stores/memory-audit-erasure-copy.ts:151`, `packages/memory/src/memory-deletion.ts:403` and `packages/memory/src/stores/memory-audit-digests.ts:161`.
 
 ## What the verify reads
 

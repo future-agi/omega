@@ -278,7 +278,7 @@ export function registerWithCli({ notesFile, home = tempDir("omega-cookbook-16-h
 
 <details><summary>Source</summary>
 
-The command family: `packages/cli/src/mcp-command.ts:24`. The config file: `scopeFile`, `packages/cli/src/mcp-command.ts:720`, written with mode `0600` at `packages/cli/src/mcp-command.ts:845`. The masking: `packages/cli/src/mcp-command.ts:782`. The exit code of `test`: `packages/cli/src/mcp-command.ts:562`.
+The command family: `packages/cli/src/mcp-command.ts:25`. The config file: `scopeFile`, `packages/cli/src/mcp-command.ts:732`, written with mode `0600` at `packages/cli/src/mcp-command.ts:857`. The masking: `packages/cli/src/mcp-command.ts:794`. The exit code of `test`: `packages/cli/src/mcp-command.ts:574`.
 
 </details>
 
@@ -307,7 +307,7 @@ The command family: `packages/cli/src/mcp-command.ts:24`. The config file: `scop
 
 <details><summary>Source</summary>
 
-Chat passes `--trusted` on as `trustedServer`: `packages/cli/src/chat/mcp-bridge.ts:552`. Chat fills an empty env value from the shell: `packages/cli/src/chat/mcp-bridge.ts:868`, `packages/cli/src/chat/mcp-bridge.ts:947-980`. Project-scope servers are dropped: `packages/cli/src/chat/config.ts:1097-1115`.
+Chat passes `--trusted` on as `trustedServer`: `packages/cli/src/chat/mcp-bridge.ts:552`. Chat fills an empty env value from the shell: `packages/cli/src/chat/mcp-bridge.ts:868`, `packages/cli/src/chat/mcp-bridge.ts:947-980`. Project-scope servers are dropped: `packages/cli/src/chat/config.ts:1111-1129`.
 
 </details>
 

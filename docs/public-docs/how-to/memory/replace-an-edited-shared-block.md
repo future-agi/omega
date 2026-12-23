@@ -64,7 +64,7 @@ export async function replaceSharedBlock(
 
 <details><summary>Source</summary>
 
-Shared editor gates and the ownerless refusal: `packages/core/src/memory-block-tools.ts:167-184`. The actor binding and write: `packages/core/src/memory-block-tools.ts:45-57`, `packages/core/src/memory-block-tools.ts:149-153`. The block erase and its receipt: `packages/memory/src/memory-deletion.ts:335-389`.
+Shared editor gates and the ownerless refusal: `packages/core/src/memory-block-tools.ts:167-184`. The actor binding and write: `packages/core/src/memory-block-tools.ts:45-57`, `packages/core/src/memory-block-tools.ts:149-153`. The block erase and its receipt: `packages/memory/src/memory-deletion.ts:337-391`.
 
 </details>
 

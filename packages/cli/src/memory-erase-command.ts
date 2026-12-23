@@ -217,7 +217,7 @@ export async function memoryEraseCommand(rawArgs: readonly string[], io: MemoryE
     ]);
     return 0;
   }
-  const reason = last("--reason") ?? DEFAULT_REASON;
+  const reason = last("--reason") ?? DEFAULT_REASON; for (const target of matched) requireWritableMemory(target.store); // before the first receipt: a file that is only read keeps its records
   const requestedBy = last("--requested-by") ?? requestedByDefault(selection);
   // The receipt folder is made and checked BEFORE anything is erased, so a folder that cannot take the receipts erases nothing.
   const receiptFile = receiptFileNames(receiptDir);
@@ -504,7 +504,7 @@ function output(io: MemoryEraseIo, json: boolean, body: unknown, lines: readonly
 }
 // (S8): `--blocks`, appended so no line above moves. Each selected block (its owner is --user, or its workspace is
 // --workspace-id) is erased with verifiablyEraseMemoryBlock after the records, and its receipt is written to <receipt-dir>/<blockId>.json.
-import { eraseMemoryBlockWithReceipt, memoryBlockShortIdOf, memoryEraseSelectsBlock, summarizeMemoryBlockErasure, writeMemoryBlockReceipt } from "./memory-block-erasure.js";
+import { eraseMemoryBlockWithReceipt, memoryBlockShortIdOf, memoryEraseSelectsBlock, summarizeMemoryBlockErasure, writeMemoryBlockReceipt } from "./memory-block-erasure.js"; import { openMemoryFile, requireWritableMemory } from "./project-memory-store.js";
 import type { MemoryBlock, MemoryBlockErasureReceipt } from "@omega/memory";
 
 async function eraseSelectedBlocks(store: FileMemoryStore, blocks: readonly MemoryBlock[], receiptFile: (id: string) => string, options: { readonly reason: string; readonly requestedBy: string }): Promise<MemoryBlockErasureReceipt[]> {
@@ -757,13 +757,13 @@ interface EraseTarget {
  * memory to. Only files that exist are opened; when there is none, the names stay for the refusal.
  */
 async function openEraseStores(explicit: string | undefined): Promise<ReadonlyArray<{ readonly storePath: string; readonly store: FileMemoryStore }>> {
-  if (explicit !== undefined) return [{ storePath: explicit, store: new FileMemoryStore(explicit) }];
+  if (explicit !== undefined) return [{ storePath: explicit, store: openMemoryFile(explicit) }];
   const [all, migration] = await Promise.all([defaultStorePaths(process.cwd(), process.env, []), import("./user-data-migration.js")]);
   const present = all.filter((file) => existsSync(file));
   for (const file of present) {
-    if (migration.needsPlaintextMemoryMigration(file, process.env)) await migration.ensureMemoryStoreMigrated(file, { env: process.env, notice: (line) => { process.stderr.write(`${line}\n`); } });
+    if (migration.needsPlaintextMemoryMigration(file, process.env)) await migration.ensureMemoryStoreMigrated(file, { env: process.env, heldUse: () => "read-only", notice: (line) => { process.stderr.write(`${line}\n`); } });
   }
-  return (present.length > 0 ? present : all).map((storePath) => ({ storePath, store: new FileMemoryStore(storePath) }));
+  return (present.length > 0 ? present : all).map((storePath) => ({ storePath, store: openMemoryFile(storePath) }));
 }
 
 /** Where each receipt goes: `<id>.json`, or `<id>.2.json` when another store of the same erase holds that id too. */

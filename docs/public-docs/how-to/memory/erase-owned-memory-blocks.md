@@ -96,7 +96,7 @@ A session-scope block's tag is hashed from a session id. So the step (1) checks 
 
 <details><summary>Source</summary>
 
-The block erase and its receipt: `packages/memory/src/memory-deletion.ts:335-389`.
+The block erase and its receipt: `packages/memory/src/memory-deletion.ts:337-391`.
 
 </details>
 

@@ -112,6 +112,8 @@ Each session is a file under `.omega/chat-sessions.v2/records/`, with a derived 
 
 Sessions belong to the workspace: two directories keep two separate histories, and `/sessions` lists only this project's.
 
+For recall, the chat also copies each turn's question and answer, and a one-line note of each task, into `.omega/chat-memory.json`. It keeps the newest 600 of these copies per project, at most about 200 turns and fewer when answers are long, and removes older ones, also from what `/dream` saved for its undo and its history. Facts saved with `/remember` do not count toward the 600 and stay until you delete them. A rule you only type as a message is part of its turn and leaves memory with it, so save what must last with `/remember`. A prompt given on the command line (`omega chat "..."`) also saves a project copy of the question and a record of its actions, which are not limited.
+
 A session record keeps your messages and replies, including personal data as typed. On save, the session store masks known credential patterns and selected credential values of at least eight characters from its environment and connect store. Unknown credentials can remain as typed.
 
 The memory write gate does not screen session records, so a masked-memory notice does not mean a session record was redacted.
@@ -128,7 +130,7 @@ If you started chat with `--session-store <path>`, the records are beside that f
 
 <details><summary>Source</summary>
 
-The store layout, atomic 0600 writes, quarantine, lock, deletion and retention deletion: `packages/cli/src/chat/session-store-v2.ts`. The policy and protected-record rules are in `packages/cli/src/chat/session-retention.ts`; `/sessions prune` is in `packages/cli/src/chat/sessions-surface.ts`. The self-ignoring `.omega/.gitignore` is written at `packages/cli/src/chat-command.ts:789-790`. Every record and index write is masked by shape and by selected credential values of at least 8 characters from the environment and connect store, at `packages/cli/src/chat/session-store-v2.ts` and `packages/cli/src/connect/known-secret-values.ts:14-32`. `/delete` wires session deletion at `packages/cli/src/chat/slash-command-composition.ts`.
+The store layout, atomic 0600 writes, quarantine, lock, deletion and retention deletion: `packages/cli/src/chat/session-store-v2.ts`. The policy and protected-record rules are in `packages/cli/src/chat/session-retention.ts`; `/sessions prune` is in `packages/cli/src/chat/sessions-surface.ts`. The self-ignoring `.omega/.gitignore` is written at `packages/cli/src/chat-command.ts:799-800`. Every record and index write is masked by shape and by selected credential values of at least 8 characters from the environment and connect store, at `packages/cli/src/chat/session-store-v2.ts` and `packages/cli/src/connect/known-secret-values.ts:14-32`. `/delete` wires session deletion at `packages/cli/src/chat/slash-command-composition.ts`.
 
 </details>
 
@@ -144,7 +146,7 @@ An entry over 64 KiB is not stored, and a line repeated right after itself is st
 
 <details><summary>Source</summary>
 
-The file and its limits: `packages/cli/src/chat/tui/input-history-store.ts:22-27`, `packages/cli/src/chat/tui/input-history-store.ts:64-67` and `packages/cli/src/chat/tui/input-history-store.ts:313-343`; `OMEGA_HOME` and `OMEGA_PROFILE` resolve at `packages/cli/src/connect/store.ts:197-202` and `packages/cli/src/connect/store.ts:223-227`. The full-screen interface stores the expanded paste at `packages/cli/src/chat/tui/App.tsx:910-936`, a draft cleared with Ctrl-C at `packages/cli/src/chat/tui/App.tsx:937-942` (called at `packages/cli/src/chat/tui/App.tsx:3131-3139`) and the draft left at exit at `packages/cli/src/chat/tui/App.tsx:2526-2537`.
+The file and its limits: `packages/cli/src/chat/tui/input-history-store.ts:22-27`, `packages/cli/src/chat/tui/input-history-store.ts:64-67` and `packages/cli/src/chat/tui/input-history-store.ts:313-343`; `OMEGA_HOME` and `OMEGA_PROFILE` resolve at `packages/cli/src/connect/store.ts:197-202` and `packages/cli/src/connect/store.ts:223-227`. The full-screen interface stores the expanded paste at `packages/cli/src/chat/tui/App.tsx:912-938`, a draft cleared with Ctrl-C at `packages/cli/src/chat/tui/App.tsx:939-944` (called at `packages/cli/src/chat/tui/App.tsx:3134-3142`) and the draft left at exit at `packages/cli/src/chat/tui/App.tsx:2528-2539`.
 
 </details>
 

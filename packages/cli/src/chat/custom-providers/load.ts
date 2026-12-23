@@ -4,6 +4,31 @@ import { customProvidersPath } from "./path.js";
 import { normalizeCustomProvider } from "./normalize.js";
 import type { CustomProviderDef } from "./types.js";
 
+/** The file's JSON, or why a file that is there gives none. A missing file gives neither. */
+function readProvidersFile(
+  env: NodeJS.ProcessEnv,
+  read: (path: string) => string,
+): { readonly parsed?: unknown; readonly problem?: string } {
+  let text: string;
+  try {
+    text = read(customProvidersPath(env));
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    return code === "ENOENT" || code === "ENOTDIR" ? {} : { problem: `cannot be read (${code ?? "unknown error"})` };
+  }
+  try {
+    // Some editors start a file with a byte order mark, which JSON does not allow.
+    return { parsed: JSON.parse(text.replace(/^\uFEFF/u, "")) as unknown };
+  } catch {
+    return { problem: "is not valid JSON" };
+  }
+}
+
+/** Why the person's own providers.json, though it is there, does not say which providers are theirs. */
+export function customProvidersProblem(env: NodeJS.ProcessEnv = process.env): string | undefined {
+  return readProvidersFile(env, (p) => readFileSync(p, "utf8")).problem;
+}
+
 export type CustomProviderLoadNotice = (line: string) => void;
 
 const defaultNotice: CustomProviderLoadNotice = (line) => process.stderr.write(`${line}\n`);
@@ -21,20 +46,9 @@ export function loadCustomProviders(
   notice: CustomProviderLoadNotice = defaultNotice,
 ): readonly CustomProviderDef[] {
   const file = customProvidersPath(env);
-  let raw: string;
-  try {
-    raw = read !== undefined ? read(file) : readFileSync(file, "utf8");
-  } catch {
-    return [];
-  }
-  let list: unknown;
-  let problem: string | undefined;
-  try {
-    list = (JSON.parse(raw) as { providers?: unknown } | null)?.providers;
-    if (list !== undefined && !Array.isArray(list)) problem = "`providers` is not a list";
-  } catch {
-    problem = "it is not valid JSON";
-  }
+  const { parsed, problem: unread } = readProvidersFile(env, read ?? ((p) => readFileSync(p, "utf8")));
+  const list = (parsed as { providers?: unknown } | null | undefined)?.providers;
+  const problem = unread !== undefined ? `it ${unread}` : list !== undefined && !Array.isArray(list) ? "`providers` is not a list" : undefined;
   if (problem !== undefined && read === undefined && !warnedFiles.has(file)) {
     warnedFiles.add(file);
     notice(`Warning: no custom provider was read from ${file}: ${problem}. The file was left as it is; stored provider keys are in it too, so fix it rather than remove it.`);
