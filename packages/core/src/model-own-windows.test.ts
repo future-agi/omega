@@ -311,7 +311,7 @@ describe("MODEL_FAMILY_WINDOWS: models with a window of their own", () => {
       expect.soft((await manager.reviewTurn(review(first))).decision.action, `${label} at ${first}`).toBe("compact");
     }
     // The new entries are anchored: an id that only contains one of these keeps the default.
-    for (const id of ["gpt-5.4-chat", "gpt-5.1-chat-mini", "my-gpt-5.1-chat", "claude-fable-50", "xclaude-fable-5", "claude-fable-5-2"]) {
+    for (const id of ["gpt-5.4-chat", "gpt-5.1-chat-mini", "my-gpt-5.1-chat", "claude-fable-50", "xclaude-fable-5", "claude-fable-5-3"]) {
       expect.soft(modelContextWindow(id), id).toEqual({ tokens: 180_000, source: "default", model: id });
     }
   });
