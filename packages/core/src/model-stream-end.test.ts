@@ -952,8 +952,8 @@ describe("a process that is busy past the second", { timeout: 20_000 }, () => {
       require("node:http").createServer((req, res) => {
         req.resume();
         res.writeHead(200, { "content-type": "text/event-stream" });
-        res.write(${JSON.stringify(completions.text + completions.endNoUsage)});
-        setTimeout(() => res.write(${JSON.stringify(completions.lateUsage)}), 500);
+        res.write(${JSON.stringify(responses.text + responses.endNoUsage)});
+        setTimeout(() => res.write(${JSON.stringify(responses.lateUsage)}), 500);
         res.on("close", () => console.log("closed"));
       }).listen(0, "127.0.0.1", function () { console.log(this.address().port); });
       setTimeout(() => process.exit(), 30000);
@@ -965,8 +965,8 @@ describe("a process that is busy past the second", { timeout: 20_000 }, () => {
       const output: string[] = [];
       child.stdout.setEncoding("utf8").on("data", (text: string) => output.push(text));
       await once(child.stdout, "data");
-      const provider = new ChatCompletionsCompatibleProvider({
-        id: "c",
+      const provider = new StructuredResponsesProvider({
+        id: "r",
         model: "m",
         baseUrl: `http://127.0.0.1:${output[0]!.trim()}/v1`,
         apiKey: "k",
@@ -976,7 +976,7 @@ describe("a process that is busy past the second", { timeout: 20_000 }, () => {
         // The end event has been taken in, and the wait for more has begun, when the process stops for 1.5 seconds.
         if (
           event.kind === "model.stream.raw" &&
-          JSON.stringify(event.raw).includes('"finish_reason":"tool_calls"')
+          JSON.stringify(event.raw).includes('"response.completed"')
         ) {
           setTimeout(
             () =>
