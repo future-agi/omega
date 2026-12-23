@@ -9,6 +9,8 @@ import {
   globalModelFetch,
   isResponsesPreferredModel,
   resolveOpenAIApiMode,
+  secretValueSpellingsOf,
+  sentCredentialParts,
   streamModelResponse,
   type ModelProvider,
   type ModelRequest,
@@ -306,7 +308,9 @@ function recordingFetch(base: typeof fetch): RecordingFetch {
     const sent: (readonly [name: string, value: string])[] = [];
     new Headers(init?.headers).forEach((value, name) => sent.push([name, value]));
     for (const [name, value] of sent)
-      if (!PUBLIC_HEADERS.has(name)) for (const part of privateParts(value)) secrets.add(part);
+      if (!PUBLIC_HEADERS.has(name))
+        for (const part of privateParts(name, value))
+          for (const form of secretValueSpellingsOf(part)) secrets.add(form);
     state.last = {
       host: new URL(url instanceof Request ? url.url : String(url)).host,
       status: undefined,
@@ -342,34 +346,15 @@ function recordingFetch(base: typeof fetch): RecordingFetch {
 
 /**
  * What of a header value an endpoint may repeat: all of it, what follows its first word (`Basic`, `Token` and the like),
- * each longer word, `name=` value or part between colons, and the same for the login that a `Basic` value encodes. What
- * follows a colon can be the secret of an `id:secret` pair, so a short one counts too. Each also as a URL writes it.
+ * the login that a `Basic` value encodes, each longer word, and the parts that a chat hides too.
  */
-function privateParts(value: string): readonly string[] {
+function privateParts(header: string, value: string): readonly string[] {
   const credential = value.replace(/^\S+\s+/u, "");
   const login = /^Basic\s/iu.test(value) ? Buffer.from(credential, "base64").toString() : "";
-  const words = value.split(/[\s;,"]+|[\w-]+=(?=[^=\s])/u);
-  const whole = [value, credential, login];
-  const afterColon = [...whole, ...words].flatMap((part) =>
-    part.includes(":")
-      ? [part.slice(part.indexOf(":") + 1), part.slice(part.lastIndexOf(":") + 1)]
-      : [],
-  );
-  const long = [...words, ...words.flatMap((word) => word.split(":"))].filter(
-    (part) => part.length >= 8,
-  );
-  return [...whole, ...afterColon, ...long]
+  const words = value.split(/[\s;,"]+|[\w-]+=(?=[^=\s])/u).filter((word) => word.length >= 8);
+  return [value, credential, login, ...words, ...sentCredentialParts(header, value)]
     .map((part) => part.trim())
-    .filter((part) => part.length >= 4)
-    .flatMap((part) => [part, ...urlForms(part)]);
-}
-
-/** `text` as a URL holds it, with the hex digits in either case; nothing when it reads the same. */
-function urlForms(text: string): readonly string[] {
-  const encoded = encodeURIComponent(text);
-  return encoded === text
-    ? []
-    : [encoded, encoded.replace(/%[0-9A-F]{2}/gu, (code) => code.toLowerCase())];
+    .filter((part) => part.length >= 4);
 }
 
 /** The reply with its texts hidden one by one, so that JSON escapes in them do not keep a value from being found. */
