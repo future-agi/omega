@@ -48,7 +48,10 @@ const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.str
 const isText = (value: unknown): value is string => typeof value === "string";
 
 /** The settings of an entry that Omega can use, and what is wrong with the others. */
-function usable(raw: Fields): { readonly fields: Fields; readonly problem?: string } {
+function usable(
+  raw: Fields,
+  flags: readonly string[] = FLAGS,
+): { readonly fields: Fields; readonly problem?: string } {
   const wrong: string[] = [];
   const kept = Object.entries(raw).flatMap(([key, value]): [string, unknown][] => {
     if (value === undefined) return [];
@@ -61,7 +64,7 @@ function usable(raw: Fields): { readonly fields: Fields; readonly problem?: stri
       ? [asFields(value) !== undefined, 'an object of KEY: "value" pairs']
       : TEXTS.includes(key)
         ? [isText(value), "a string"]
-        : FLAGS.includes(key)
+        : flags.includes(key)
           ? [typeof value === "boolean", "true or false"]
           : [true, ""];
     if (fits) return [[key, value]];
@@ -119,7 +122,7 @@ function readEntry(raw: unknown, key: string | undefined, place: number): Writte
     return { ...slot, problem: "it has no command and no url" };
   }
   // What is wrong is named in the words of the file.
-  const { problem } = usable(fields);
+  const { problem } = usable(fields, key === undefined ? FLAGS : [...FLAGS, "disabled"]);
   return {
     ...slot,
     server: usable(entry).fields as unknown as McpServerEntry,

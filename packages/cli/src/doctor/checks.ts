@@ -639,8 +639,8 @@ export function findChatConfigSchemaIssues(parsed: Record<string, unknown>, pref
     if (value === undefined) continue;
     const field = prefix ? `${prefix}.${key}` : key;
     if (key === "mcpServers") {
-      if (!Array.isArray(value)) {
-        issues.push(`${field} (expected array)`);
+      if (value === null || typeof value !== "object") {
+        issues.push(`${field} (expected a list or a map of servers)`);
       }
       continue;
     }

@@ -75,6 +75,16 @@ describe("a server entry with a setting of a wrong type", () => {
     expect((await mcp("get", "faulty")).code).toBe(0);
   });
 
+  it("names `disabled` in a map when it is not true or false", async () => {
+    const docs = { command: "npx", args: ["docs"], disabled: "true" };
+    writeFileSync(file, JSON.stringify({ mcpServers: { docs } }));
+    const { code, stderr } = await mcp("list");
+    expect(code).toBe(0);
+    expect(stderr).toBe(
+      `note: settings of a wrong type in ${file} are not used: "docs" ("disabled" must be true or false)\n`,
+    );
+  });
+
   it("keeps the setting in the file until it is changed itself", async () => {
     const entry = { name: "port", command: "npx", args: ["--port", 8080] };
     writeFileSync(file, JSON.stringify({ mcpServers: [entry, FAULTY] }));
