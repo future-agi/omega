@@ -17,7 +17,7 @@
       "packages/cli/src/chat/approval-orchestration.ts:232-243": [{ "text": "/**", "sha": "af8dbdb4e939" }],
       "packages/cli/src/chat/backend-resolution.ts:120-123": [{ "text": "", "sha": "92147c5520bc" }],
       "packages/cli/src/chat/backend-resolution.ts:379-392": [{ "text": "// and nothing else.", "sha": "69a4c9be9569" }],
-      "packages/cli/src/chat/background-merge-review.ts:13-34": [{ "text": "export function backgroundTaskMergeReview(task: ChatBackgroundTask): ChatBackgroundTaskMergeReview | undefined {", "sha": "8e7cee5683a6" }],
+      "packages/cli/src/chat/background-merge-review.ts:13-34": [{ "text": "export function backgroundTaskMergeReview(task: ChatBackgroundTask): ChatBackgroundTaskMergeReview | undefined {", "sha": "e8daf5d90536" }],
       "packages/cli/src/chat/background-runtime.ts:1041-1045": [{ "text": "// An artifact-only lane runs on the CHAT's runtime and would inherit its interactive adversarial", "sha": "9587095b1784" }],
       "packages/cli/src/chat/background-runtime.ts:1086-1087": [{ "text": "// A background agent may execute only the schemas in its scoped sub-agent definition.", "sha": "0a2c39bf2e7b" }],
       "packages/cli/src/chat/background-runtime.ts:983-986": [{ "text": "permissionMode: () => {", "sha": "6de5579edd83" }],

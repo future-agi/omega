@@ -224,11 +224,11 @@ The receipt is formatted in `packages/cli/src/chat/background-lane-surface.ts:50
 
 ## Coder lanes get their own git worktree
 
-In git, coder lanes write in temporary worktrees on `omega/chat/<session>/<task>-<uuid>` branches, starting from `HEAD` without uncommitted changes. Task-tree lanes can instead start from [dependencies' work](#dependent-lanes), including uncommitted files. The lanes do not change your working tree unless you merge; finished coder nodes require merge review to settle.
+In git, lanes that edit files (`coder`, `writer`) write in temporary worktrees on `omega/chat/<session>/<task>-<uuid>` branches, starting from `HEAD` without uncommitted changes. Task-tree lanes can instead start from [dependencies' work](#dependent-lanes), including uncommitted files. Your working tree stays unchanged until you merge: `/tasks` shows `attention: ready-to-review` and the full-screen chat `1 ready to review`.
 
 `/merge-task <id>` runs one governed turn in your main session. The agent reads the lane's artifact, inspects the workspace, and applies the change with the normal tools, so the approval gate and the sandbox decide what lands. The turn ends by answering your original request, not with the merge status alone.
 
-Chat releases a coder lane’s clean worktree when it completes, if Git permits the removal. The artifact can still show status and a diff summary.
+Chat releases a finished lane’s clean worktree, if Git permits. The artifact can still show status and a diff summary.
 
 | Command | What you see and what to do |
 | --- | --- |
