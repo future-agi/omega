@@ -3,19 +3,22 @@
  * the same person. Until the person trusts the folder the chats there are neither shown nor continued, and new ones are kept in the Omega home.
  */
 import { createHash } from "node:crypto";
-import { type Dirent, readdirSync } from "node:fs";
+import { type Dirent, existsSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { connectHomeDir } from "../connect/store.js";
-import { chatsApartNotice, chatsLeadOutside } from "../project-data-gate.js";
+import { chatsApartNotice, chatsLeadOutside, chatsLeftNotice } from "../project-data-gate.js";
 
 /** The project stores that this process opened apart: such a chat stays where it began, also when the folder is trusted meanwhile. */
 const openedApart = new Map<string, string>();
 
 /** The single file of an older chat, the folder of the chats beside it (session-store-v2.ts), and every link in that folder. */
 function filesOf(own: string): [string, ...string[]] {
-  const store = own.replace(/\.json$/u, ".v2");
+  const store = storeFolder(own);
   return [own, store, ...linksIn(store)];
 }
+
+/** The folder with one file per chat beside the single file `store`. */
+const storeFolder = (store: string): string => store.replace(/\.json$/u, ".v2");
 
 function linksIn(folder: string): string[] {
   let entries: Dirent[];
@@ -31,14 +34,19 @@ function linksIn(folder: string): string[] {
   });
 }
 
-/** The store of a project's chats: `own` (`<project>/.omega/chat-sessions.json`), or one in the Omega home while a link leads that out of the project. */
-export function chatsPlace(own: string, env: NodeJS.ProcessEnv): string {
-  const apart = path.join(
+/** The store in the Omega home for the chats of the project whose own store is `own`. */
+function apartOf(own: string, env: NodeJS.ProcessEnv): string {
+  return path.join(
     connectHomeDir(env),
     "chats-apart",
     createHash("sha256").update(own).digest("hex").slice(0, 16),
     path.basename(own),
   );
+}
+
+/** The store of a project's chats: `own` (`<project>/.omega/chat-sessions.json`), or one in the Omega home while a link leads that out of the project. */
+export function chatsPlace(own: string, env: NodeJS.ProcessEnv): string {
+  const apart = apartOf(own, env);
   if (openedApart.get(own) === apart) return apart;
   return chatsLeadOutside(filesOf(own), env) ? apart : own;
 }
@@ -51,4 +59,23 @@ export function openChatsPlace(own: string, env: NodeJS.ProcessEnv): string {
     process.stderr.write(`${chatsApartNotice(filesOf(own), place, env)}\n`);
   }
   return place;
+}
+
+/**
+ * The stores that hold the chats of the project whose own store is `own`, for an erase: that store, and the one in the Omega home when a chat was ever kept
+ * apart there, also after the folder was trusted. While a link leads the own store out of the project, it is the other project's: `left` says that it stays.
+ * One linked file in an own store is passed over by the erase itself.
+ */
+export function chatsToErase(
+  own: string,
+  env: NodeJS.ProcessEnv,
+): { readonly stores: readonly string[]; readonly left?: string } {
+  const file = path.resolve(own);
+  const folder = storeFolder(file);
+  const whole = [file, folder, path.join(folder, "records"), path.join(folder, "tool-output")] as const;
+  const apart = apartOf(file, env);
+  const kept = [apart, storeFolder(apart)].some((one) => existsSync(one)) ? [apart] : [];
+  return chatsLeadOutside(whole, env)
+    ? { stores: kept, left: chatsLeftNotice(whole, env) }
+    : { stores: [own, ...kept] };
 }

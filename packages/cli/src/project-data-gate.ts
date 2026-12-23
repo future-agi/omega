@@ -481,6 +481,15 @@ export function chatsApartNotice(
     : ` Without a terminal, name them with \`${withPath("--session-store", nearPath(files[0]))}\`.`;
   return `[omega] The saved chats in ${shownPath(file)} are a link to ${place}, outside this project. They are not used, and this chat is saved apart from them in ${printableLine(apart)}, until you trust the folder with ${trustCommandFor(file, env)} and start the chat again.${way}`;
 }
+/** The one line of an erase about chats behind such a link: they belong to the project they lie in. */
+export function chatsLeftNotice(
+  files: readonly [string, ...string[]],
+  env: NodeJS.ProcessEnv,
+): string {
+  const file = files.find((one) => liesOutside(one, env)) ?? files[0];
+  const place = printableLine(memoryPlace(file, env) ?? "a place that cannot be read");
+  return `The saved chats in ${shownPath(file)} were left as they are: they are a link to ${place}, outside this project. To erase from them too, name them with \`${withPath("--session-store", nearPath(files[0]))}\`.`;
+}
 // Imported last (imports are hoisted) so no line above moves.
 import { workedInBefore } from "./earlier-work.js";
 import { earlierReleaseEnd } from "./first-start.js";
