@@ -229,6 +229,14 @@ describe("flags only omega code-worker reads are refused by omega chat, naming t
     }
   }, 60_000);
 
+  it("a message that starts with a dash and a space is sent, as it is behind --", async () => {
+    for (const args of [["- milk and eggs"], ["--", "- milk and eggs"]]) {
+      const result = await launch(["--backend", "echo", ...args]);
+      expect(result.code, result.text).toBe(0);
+      expect(result.text).toContain("Echo: - milk and eggs");
+    }
+  }, 30_000);
+
   it("control: chat's own --max-retries and --lean still start a session", async () => {
     const result = await launch(["--backend", "echo", "--max-retries", "0", "--lean", "hello"]);
     expect(result.code, result.text).toBe(0);
