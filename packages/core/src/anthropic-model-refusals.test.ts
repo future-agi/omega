@@ -69,12 +69,15 @@ describe("a forced tool on a model that takes none", () => {
     expect(bodies[0]!.tool_choice).toEqual({ type: "any" });
   });
 
-  it.each([[[text("no")], true], [[call("look"), text("7")], false]])("is told on the run's result", async (replies, unmet) => {
+  it.each([
+    ["off", "required", [text("no")], true], ["auto", "required", [text("no")], true], ["auto", named, [text("no")], true],
+    ["off", "required", [call("look"), text("7")], false], ["auto", "required", [call("look"), text("7")], false]
+  ])("is told on the run's result (streaming %s, %j)", async (streaming, initialToolChoice, replies, unmet) => {
     const { provider } = claude("claude-opus-5-6", replies as Reply[]);
     const spec = agent({ id: "a", name: "A", instructions: "Answer.", model: "anthropic:c", tools: ["look"] });
-    const omega = createOmega({ streaming: "off", maxTurns: 3, providers: [provider], tools: [LOOK], agents: [spec] } as never);
-    const result = await omega.runtime.run(omega.getAgent("a"), { input: "go" }, { initialToolChoice: "required" });
-    expect(Object.hasOwn(result.metadata ?? {}, "toolChoiceNotMet")).toBe(unmet);
+    const omega = createOmega({ streaming, maxTurns: 3, providers: [provider], tools: [LOOK], agents: [spec] } as never);
+    const result = await omega.runtime.run(omega.getAgent("a"), { input: "go" }, { initialToolChoice } as never);
+    expect((result.metadata as JsonObject | undefined)?.toolChoiceNotMet).toEqual(unmet ? initialToolChoice : undefined);
   });
 });
 
