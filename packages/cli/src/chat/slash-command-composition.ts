@@ -520,6 +520,7 @@ export function createChatSlashComposition(
       if (input.chatVendor === undefined) {
         return { ok: false, reason: "This chat process was not started with a Connect backend." };
       }
+      await dropRefusedEnvKeys(io.env ?? process.env);
       const switched = await resolveConnectBackend({
         vendor: input.chatVendor,
         model: target,
@@ -2529,3 +2530,4 @@ function foldedTurnsLine(toSummarize: readonly Message[]): string {
 // Imported last (imports are hoisted) so the line numbers above stay put for the docs that cite them.
 import { compactionStrategyInstruction, effectiveCompactionSettings, overlaySessionContextWindow, overlaySessionVendor } from "../connect/model-registry-overlay.js";
 import { modelRegistryConfigView } from "./model-registry-config.js"; import { compactSummaryFailure } from "./compact-summary-failure.js";
+import { dropRefusedEnvKeys } from "./unnamed-model.js";

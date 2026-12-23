@@ -2535,6 +2535,7 @@ async function runChatCommand(
       });
       let finalLinePick = autoPick;
       if (autoPick.switched && Object.hasOwn(VENDOR_PROFILES, autoPick.vendor) && io.provider === undefined) {
+        await dropRefusedEnvKeys(env);
         const switched = await resolveConnectBackend({
           vendor: autoPick.vendor as ConnectVendor,
           model: autoPick.model,
@@ -3562,7 +3563,7 @@ function createCapturingTraceSink(
 }
 
 // (appended so no line above moves): `omega chat --worktree <name>`, the live session view and the `/cd` relaunch.
-import { DEMO_ANSWER_LINE, personAtTerminal, rememberChatVendor } from "./chat/unnamed-model.js";
+import { DEMO_ANSWER_LINE, dropRefusedEnvKeys, personAtTerminal, rememberChatVendor } from "./chat/unnamed-model.js";
 import { registerLiveSession } from "./chat/live-sessions.js";
 import { pendingChatRelaunch, runChatRelaunchSync, takeChatRelaunch } from "./chat/chat-relaunch.js";
 import { chatWorktreeArg, formatChatWorktreeNotice, prepareChatWorktree, withoutWorktreeAndWorkspaceArgs } from "./chat/chat-worktree.js";

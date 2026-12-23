@@ -245,7 +245,7 @@ export async function resolveChatBackend(
   if (io.provider !== undefined) {
     return { ok: true, provider: io.provider };
   }
-
+  await dropRefusedEnvKeys(io.env ?? process.env);
   const stallOptions = modelStallTimeoutOptions(options?.config);
   const backend = valueAfter(args, "--backend");
   const rawRequestedModel = valueAfter(args, "--model");
@@ -668,3 +668,4 @@ export function isKeylessFallbackRefusal(message: string): boolean {
 // Imported last (imports are hoisted) so the line numbers above stay put.
 import { clientModelTotalTimeoutMs } from "../model-total-timeout.js";
 import { resolveExplicitMaxRetries } from "./retry-policy.js";
+import { dropRefusedEnvKeys } from "./unnamed-model.js";

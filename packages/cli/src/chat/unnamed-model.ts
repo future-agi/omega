@@ -9,6 +9,7 @@ import {
   vendorApiKeyEnvNames,
   vendorEnvApiKey,
 } from "../connect/vendor-metadata.js";
+import { readProviderKeyFile } from "../connect/key-file.js";
 import { resolveVertexServiceAccount } from "../connect/vertex-service-account.js";
 import { loadGatewayAuth } from "../gateway-auth-store.js";
 import { OmegaProviderStore } from "../providers/provider-store.js";
@@ -162,6 +163,7 @@ export async function storedChatChoice(
   env: NodeJS.ProcessEnv,
 ): Promise<StoredChatChoice | undefined> {
   if (chatRouteNamed(args, env)) return undefined;
+  await dropRefusedEnvKeys(env);
   const stored = await storedChatVendors(env);
   const vendors = [...stored.keys()];
   const last = readChatModelMemory(env).lastVendor;
@@ -303,4 +305,39 @@ export function optionsWithoutRefusedKeys<
       ? { ...option, configured: false, via: "none" }
       : option,
   );
+}
+
+/** Whether a person started this run: its input or its output is a terminal. A pipe on one side does not change who pays. */
+function startedByPerson(env: NodeJS.ProcessEnv): boolean {
+  return (process.stdin.isTTY === true || process.stdout.isTTY === true) && !ciEnvironment(env);
+}
+
+/**
+ * A variable wins over a saved key everywhere ({@link storedChatChoice}). Once the person said no to it and saved
+ * something else for that provider, the saved one has to answer. So the provider's key variables are taken out of `env`
+ * itself: then nothing in this process reads them, and neither does an `omega` it starts, which has no terminal of its
+ * own to ask. With nothing saved they stay, for a launch that names the provider. A script keeps the order it always
+ * had: nobody said no for it.
+ */
+export async function dropRefusedEnvKeys(
+  env: NodeJS.ProcessEnv,
+  person = startedByPerson(env),
+): Promise<void> {
+  const refused = person ? readChatModelMemory(env).refusedEnvKeys : [];
+  if (refused.length === 0) return;
+  const asked = CONNECT_VENDORS.filter((vendor) => {
+    const key = VENDOR_PROFILES[vendor].keyless === true ? undefined : vendorEnvApiKey(vendor, env);
+    return key !== undefined && refused.includes(key.envVar);
+  });
+  if (asked.length === 0) return;
+  const saved = await storedChatVendors(env);
+  const { dir } = profileConnectStore(env);
+  for (const vendor of asked) {
+    if (
+      !saved.has(vendor) &&
+      (await readProviderKeyFile(dir, vendor, VENDOR_PROFILES[vendor].aliases ?? [])) === undefined
+    )
+      continue;
+    for (const name of vendorApiKeyEnvNames(vendor)) Reflect.deleteProperty(env, name);
+  }
 }
