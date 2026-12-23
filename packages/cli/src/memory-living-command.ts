@@ -10,7 +10,7 @@
  * Kept lazy-imported by `memory-command.ts` and `cli-main.ts` to preserve startup module graph budgets.
  */
 
-import { chmod, mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { chmod, mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { randomBytes } from "node:crypto";
 import {
@@ -136,7 +136,7 @@ async function writeAtomic0600(filePath: string, content: string): Promise<void>
   const tmpPath = path.join(dir, `.${path.basename(resolved)}.${randomBytes(6).toString("hex")}.tmp`);
   await writeFile(tmpPath, content, { encoding: "utf8", mode: 0o600 });
   await chmod(tmpPath, 0o600);
-  await rename(tmpPath, resolved);
+  await replaceFile(tmpPath, resolved);
   await chmod(resolved, 0o600);
 }
 
@@ -468,13 +468,13 @@ interface PersistedEvolutionState {
 async function loadAgentSpecForEvolve(specPath: string | undefined, agentIdHint: string | undefined): Promise<{ spec: AgentSpec; resolvedPath?: string }> {
   if (specPath !== undefined) {
     const resolved = path.resolve(specPath);
-    const raw = await readFile(resolved, "utf8");
-    const parsed = JSON.parse(raw) as AgentSpec;
+    const raw = await readTextFile(resolved);
+    const parsed = parseJsonText(raw) as AgentSpec;
     return { spec: parsed, resolvedPath: resolved };
   }
   const defaultSpecPath = path.resolve("omega.agent.json");
   try {
-    const raw = await readFile(defaultSpecPath, "utf8");
+    const raw = await readTextFile(defaultSpecPath);
     return { spec: JSON.parse(raw) as AgentSpec, resolvedPath: defaultSpecPath };
   } catch {
     const spec: AgentSpec = {
@@ -505,8 +505,8 @@ async function loadHoldoutForEvolve(
   if (holdoutPath === undefined) {
     return undefined;
   }
-  const raw = await readFile(path.resolve(holdoutPath), "utf8");
-  const parsed = JSON.parse(raw) as {
+  const raw = await readTextFile(path.resolve(holdoutPath));
+  const parsed = parseJsonText(raw) as {
     baseline?: Record<string, OmegaHoldoutResult>;
     candidate?: Record<string, OmegaHoldoutResult>;
   };
@@ -833,3 +833,6 @@ export async function evolveCommand(
   }
   return 0;
 }
+// Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { replaceFile } from "./replace-file.js";
+import { parseJsonText, readTextFile } from "./json-file.js";

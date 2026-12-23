@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { spawnUserShellCommand } from "@omega/studio";
-import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { mkdir, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import {
   FileCapabilityPackInstallStore,
@@ -1106,7 +1106,7 @@ function hasFlag(args: string[], flag: string): boolean {
 }
 
 async function readJsonFile(filePath: string): Promise<unknown> {
-  return JSON.parse(await readFile(filePath, "utf8")) as unknown;
+  return readJsonInput(filePath, "omega capability-packs");
 }
 
 function writeJson(value: unknown): void {
@@ -1138,3 +1138,6 @@ import { maskCaughtErrorText, maskEchoedSpan } from "./environment-variable-name
 import { cutForDisplay } from "./display-cut.js";
 import { StringDecoder } from "node:string_decoder";
 import { maskCapturedCut } from "./environment-variable-name.js";
+
+// Imported last (hoisted) so the lines above keep their numbers.
+import { readJsonInput } from "./run-spec-file.js";

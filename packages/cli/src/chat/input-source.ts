@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface, emitKeypressEvents, type AsyncCompleter, type Key } from "node:readline";
-import { assembleMultilineInputLines } from "./input-buffer.js";
+import { assembleMultilineInputLines } from "./input-buffer.js"; import { endWithClosedTerminal } from "../broken-pipe.js";
 import {
   completeSlashCommand,
   type ChatCompletionSource
@@ -266,7 +266,7 @@ function interactiveLineSource(
       else callback(error, result);
     });
   };
-  const rl = createInterface({ input, output: process.stdout, terminal: true, historySize: 1000, completer });
+  const rl = createInterface({ input, output: process.stdout, terminal: true, historySize: 1000, completer }); endWithClosedTerminal(rl);
   const editor = rl as Pick<EditableReadline, "line" | "cursor">;
   const initialHistory = readlineHistoryFromInputs(options.history ?? [], 1000);
   if (initialHistory.length > 0) {

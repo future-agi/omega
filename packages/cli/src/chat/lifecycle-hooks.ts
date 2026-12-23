@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { lstatSync, readFileSync, readlinkSync, realpathSync } from "node:fs";
+import { lstatSync, readlinkSync, realpathSync } from "node:fs";
 import path from "node:path";
 import {
   isSensitiveSecretFieldName,
@@ -831,7 +831,7 @@ export function loadWorkspaceLifecycleHooks(input: {
         errors: [`.omega/hooks.json exceeds ${MAX_HOOKS_CONFIG_BYTES} bytes.`]
       };
     }
-    rawText = readFileSync(resolvedPath, "utf8");
+    rawText = readTextFileSync(resolvedPath);
   } catch (error) {
     return {
       ok: false,
@@ -845,7 +845,7 @@ export function loadWorkspaceLifecycleHooks(input: {
 
   let parsedJson: unknown;
   try {
-    parsedJson = JSON.parse(rawText);
+    parsedJson = parseJsonText(rawText);
   } catch (error) {
     return {
       ok: false,
@@ -1601,3 +1601,6 @@ export function createLifecycleHookConfigWarner(
     write(warning);
   };
 }
+
+// Imported last (hoisted) so the lines above keep their numbers.
+import { parseJsonText, readTextFileSync } from "../json-file.js";

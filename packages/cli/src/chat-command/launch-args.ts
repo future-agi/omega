@@ -106,7 +106,7 @@ export async function* singleTurnInput(text: string): AsyncIterable<string> {
  * backend name.
  */
 export function expandBackendModelArgument(launchArgs: readonly string[]): readonly string[] {
-  const args = splitGluedModelFlags(launchArgs);
+  const args = splitBackendAndModelFlags(launchArgs);
   if (args.includes("--backend") || args.some((arg) => arg.startsWith("--backend="))) {
     return args;
   }
@@ -121,12 +121,11 @@ export function expandBackendModelArgument(launchArgs: readonly string[]): reado
   return [...args.slice(0, index), "--backend", match[1]!, "--model", match[2]!, ...args.slice(index + 2)];
 }
 
-/** `--backend=x` and `--model=x` as `--backend x` and `--model x`, the form every reader below the launch check takes. */
-function splitGluedModelFlags(args: readonly string[]): readonly string[] {
-  if (!args.some((arg) => /^--(?:backend|model)=/u.test(arg))) return args;
+/** `--backend=<name>` and `--model=<id>` as two arguments: chat accepted the one-word form at launch and then read neither. */
+export function splitBackendAndModelFlags(args: readonly string[]): readonly string[] {
   const end = args.indexOf("--");
-  return args.flatMap((arg, index) => {
-    const glued = end >= 0 && index > end ? null : /^(--backend|--model)=(.*\S.*)$/u.exec(arg);
-    return glued === null ? [arg] : [glued[1]!, glued[2]!];
+  return args.flatMap((token, index) => {
+    const inline = end >= 0 && index >= end ? null : /^(--backend|--model)=(.*\S.*)$/su.exec(token);
+    return inline === null ? [token] : [inline[1]!, inline[2]!];
   });
 }

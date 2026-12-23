@@ -1,4 +1,4 @@
-import { readFile } from "node:fs/promises";
+import { } from "node:fs/promises";
 import {
   createBrowserWebRtcRealtimeTransportDescriptor,
   createRealtimeRoomTransportDescriptor,
@@ -125,7 +125,7 @@ async function realtimeSessionStartBody(args: readonly string[]): Promise<JsonOb
   const job = jsonObjectArg(args, "--job-json") ?? await jsonObjectFileArg(args, "--job-file");
   const transportStats = await transportStatsFromArgs(args, false);
   return cleanJsonObject({
-    ...(agentPath !== undefined ? { agent: parseAgentSpec(JSON.parse(await readFile(agentPath, "utf8")) as unknown) } : {}),
+    ...(agentPath !== undefined ? { agent: parseAgentSpec(await readJsonInput(agentPath, "omega realtime")) } : {}),
     agentId: valueAfter(args, "--agent-id"),
     sessionId: valueAfter(args, "--session-id"),
     userId: valueAfter(args, "--user-id"),
@@ -147,7 +147,7 @@ async function realtimeInputBody(args: readonly string[]): Promise<JsonObject> {
   const input = inputJson !== undefined
     ? JSON.parse(inputJson) as JsonValue
     : inputFile !== undefined
-      ? JSON.parse(await readFile(inputFile, "utf8")) as JsonValue
+      ? await readJsonInput(inputFile, "omega realtime") as JsonValue
       : valueAfter(args, "--text") ?? valueAfter(args, "--input");
   if (input === undefined) {
     throw new Error("Realtime input requires --text, --input, --input-json, or --input-file.");
@@ -305,7 +305,7 @@ async function transportStatsFromArgs(args: readonly string[], required: boolean
   if (statsJson !== undefined || statsFile !== undefined) {
     const parsed = statsJson !== undefined
       ? JSON.parse(statsJson) as unknown
-      : JSON.parse(await readFile(statsFile!, "utf8")) as unknown;
+      : await readJsonInput(statsFile!, "omega realtime");
     const values = Array.isArray(parsed) ? parsed : [parsed];
     return values.map((item) => {
       if (!isJsonObject(item)) {
@@ -480,7 +480,7 @@ async function jsonObjectFileArg(args: readonly string[], flag: string): Promise
   if (file === undefined) {
     return undefined;
   }
-  const parsed = JSON.parse(await readFile(file, "utf8")) as unknown;
+  const parsed = await readJsonInput(file, "omega realtime");
   if (!isJsonObject(parsed)) {
     throw new Error(`${flag} must point to a JSON object.`);
   }
@@ -489,7 +489,7 @@ async function jsonObjectFileArg(args: readonly string[], flag: string): Promise
 
 async function jsonValueFileArg(args: readonly string[], flag: string): Promise<JsonValue | undefined> {
   const file = valueAfter(args, flag);
-  return file !== undefined ? JSON.parse(await readFile(file, "utf8")) as JsonValue : undefined;
+  return file !== undefined ? await readJsonInput(file, "omega realtime") as JsonValue : undefined;
 }
 
 function cleanJsonObject(value: Record<string, unknown>): JsonObject {
@@ -533,3 +533,6 @@ import { environmentVariableNameForMessage } from "./environment-variable-name.j
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { maskServerPostBody, serverAuthSecretValues } from "./omega-server-client.js";
+
+// Imported last (hoisted) so the lines above keep their numbers.
+import { readJsonInput } from "./run-spec-file.js";

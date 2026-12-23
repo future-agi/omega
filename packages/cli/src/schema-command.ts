@@ -515,7 +515,7 @@ function hasFlag(args: string[], flag: string): boolean {
 }
 
 async function readJsonFile(filePath: string): Promise<unknown> {
-  return JSON.parse(await readFile(filePath, "utf8")) as unknown;
+  return readJsonInput(filePath, "omega schema");
 }
 
 async function listRelativeFiles(rootDir: string): Promise<string[]> {
@@ -592,3 +592,6 @@ sdk-codegen generates model sources from the AgentSpec, Agent Interaction Protoc
 The python output is generated source for your own package and, with --openapi, client code for your own API, not an Omega SDK for Python.
 `);
 }
+
+// Imported last (hoisted) so the lines above keep their numbers.
+import { readJsonInput } from "./run-spec-file.js";

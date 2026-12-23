@@ -27,7 +27,7 @@
       "packages/cli/src/doctor/doctor-command.ts:155-163": [{ "text": "return { results: withInitFindings(results, workspaceRoot), chatConfigPath };", "sha": "ca4fb5ec9654" }],
       "packages/cli/src/doctor/doctor-command.ts:192-204": [{ "text": "if (unknown === undefined) return undefined;", "sha": "665052ffddd2" }],
       "packages/cli/src/doctor/doctor-command.ts:211-226": [{ "text": "const workspaceRoot = io.workspace ?? process.cwd();", "sha": "3c6e4a567c45" }],
-      "packages/cli/src/doctor/doctor-command.ts:229-235": [{ "text": "// Re-measure so the printed rows / report describe the post-fix state, not the one just repaired.", "sha": "9ec8933a8bc0" }, { "text": "// Re-measure so the printed rows / report describe the post-fix state, not the one just repaired.", "sha": "9ec8933a8bc0" }],
+      "packages/cli/src/doctor/doctor-command.ts:229-235": [{ "text": "// Re-measure so the printed rows / report describe the post-fix state, not the one just repaired.", "sha": "f361d7d50024" }, { "text": "// Re-measure so the printed rows / report describe the post-fix state, not the one just repaired.", "sha": "f361d7d50024" }],
       "packages/cli/src/doctor/doctor-command.ts:254-258": [{ "text": "writeOut(io, `    • ${r.fix.description}\\n`);", "sha": "8d3045a7b8aa" }],
       "packages/cli/src/doctor/doctor-command.ts:96-98": [{ "text": "// W2-16 moved the update-notice cache to the per-user `~/.omega/update-check.json` (start-notice", "sha": "ed9b14c451e8" }],
       "packages/cli/src/doctor/doctor-command.ts:96-99": [{ "text": "// W2-16 moved the update-notice cache to the per-user `~/.omega/update-check.json` (start-notice", "sha": "0a53b35ca654" }],

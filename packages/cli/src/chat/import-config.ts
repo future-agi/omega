@@ -14,7 +14,7 @@ import { regExpReplace, regExpTest } from "../own-fields.js";
  * SECURITY: this module reads files that contain secrets but returns only NAMES (provider ids, env-var keys, MCP
  * ids) — never a secret value. The preview is safe to render in chat scrollback.
  */
-import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { existsSync, readdirSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
 
@@ -44,7 +44,7 @@ function homeFor(tool: ImportToolId, env: NodeJS.ProcessEnv): string {
 export function readEnvKeyNames(file: string): readonly string[] {
   if (!existsSync(file)) return [];
   let raw: string;
-  try { raw = readFileSync(file, "utf8"); } catch { return []; }
+  try { raw = readTextFileSync(file); } catch { return []; }
   const keys: string[] = [];
   for (const line of raw.split("\n")) {
     const trimmed = line.trim();
@@ -74,7 +74,7 @@ export const PROVIDER_ENV_TO_VENDOR: Readonly<Record<string, string>> = {
 export function readEnv(file: string): Record<string, string> {
   if (!existsSync(file)) return {};
   let raw: string;
-  try { raw = readFileSync(file, "utf8"); } catch { return {}; }
+  try { raw = readTextFileSync(file); } catch { return {}; }
   const out: Record<string, string> = {};
   for (const line of raw.split(/\r?\n/)) {
     const trimmed = line.trim();
@@ -119,7 +119,7 @@ export function credentialLikeKeys(keys: readonly string[]): readonly string[] {
 function readJson(file: string): Record<string, unknown> | undefined {
   if (!existsSync(file)) return undefined;
   try {
-    const parsed = JSON.parse(readFileSync(file, "utf8")) as unknown;
+    const parsed = JSON.parse(readTextFileSync(file)) as unknown;
     return parsed !== null && typeof parsed === "object" && !Array.isArray(parsed) ? (parsed as Record<string, unknown>) : undefined;
   } catch {
     return undefined;
@@ -189,3 +189,6 @@ export function describeImportSource(s: ImportSource): string {
   ];
   return `${s.tool} (${s.home}) — ${parts.join(" · ")}`;
 }
+
+// Imported last (hoisted) so the lines above keep their numbers.
+import { readTextFileSync } from "../json-file.js";

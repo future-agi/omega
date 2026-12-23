@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readTextFileSync } from "../../json-file.js";
 import { CONNECT_VENDORS } from "../../connect/backend.js";
 import { customProvidersPath } from "./path.js";
 import { normalizeCustomProvider } from "./normalize.js";
@@ -6,7 +6,7 @@ import type { CustomProviderDef } from "./types.js";
 
 export function loadCustomProviders(
   env: NodeJS.ProcessEnv = process.env,
-  read: (path: string) => string = (p) => readFileSync(p, "utf8"),
+  read: (path: string) => string = readTextFileSync,
 ): readonly CustomProviderDef[] {
   let parsed: unknown;
   try {

@@ -170,7 +170,7 @@
       "packages/core/src/sandbox.ts:6098-6236": [{ "text": "const SPAWN_RESOURCE_ERROR_CODES = new Set([\"EMFILE\", \"ENFILE\", \"EAGAIN\"]);", "sha": "5b952ae1e8e3" }],
       "packages/core/src/sandbox.ts:6111-6125": [{ "text": "}", "sha": "dc27bb443c2b" }],
       "packages/core/src/sandbox.ts:617-618": [{ "text": "...(ownFieldOf(this.antiLeak, \"forbiddenPaths\") !== undefined ? { protectedPaths: ownFieldOf(this.antiLeak, \"forbiddenPaths\")! } : {}),", "sha": "805f53d76312" }],
-      "packages/core/src/sandbox.ts:6238-6330": [{ "text": "? { truncated: true, stdoutTotalBytes: out.totalBytes, stderrTotalBytes: err.totalBytes }", "sha": "93466a25cd38" }],
+      "packages/core/src/sandbox.ts:6238-6330": [{ "text": "? { truncated: true, stdoutTotalBytes: out.totalBytes, stderrTotalBytes: err.totalBytes }", "sha": "dbb71f621b84" }],
       "packages/core/src/sandbox.ts:627-639": [{ "text": "/**", "sha": "9f51f88387e2" }],
       "packages/core/src/sandbox.ts:6332-6345": [{ "text": "exitCode: cancelled ? 130 : killed !== undefined ? 137 : code ?? 1,", "sha": "8020c0735a61" }],
       "packages/core/src/sandbox.ts:6347-6377": [{ "text": "// instead of throwing a TypeError before the listener runs.", "sha": "6c19b7649263" }],

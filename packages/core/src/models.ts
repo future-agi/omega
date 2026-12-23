@@ -8877,10 +8877,10 @@ export function normalizeModelUsage(value: unknown): ModelUsage | undefined {
   const separate = pick("prompt_tokens") === undefined &&
     (raw.cache_read_input_tokens !== undefined || raw.cache_creation_input_tokens !== undefined);
   const details = pick("prompt_tokens") !== undefined ? raw.prompt_tokens_details : pick("input_tokens") !== undefined ? raw.input_tokens_details : undefined;
-  const nested = details !== null && typeof details === "object" ? (details as Record<string, unknown>).cached_tokens : undefined;
-  const reportedRead = pick("cache_read_input_tokens", "cacheReadInputTokens") ??
-    (separate || typeof nested !== "number" || !Number.isSafeInteger(nested) || nested < 0 ? undefined : nested);
-  const reportedWrite = pick("cache_creation_input_tokens", "cacheWriteInputTokens");
+  const detail = (key: string): number | undefined =>
+    !separate && details !== null && typeof details === "object" ? count((details as Record<string, unknown>)[key]) : undefined;
+  const reportedRead = pick("cache_read_input_tokens", "cacheReadInputTokens") ?? detail("cached_tokens");
+  const reportedWrite = pick("cache_creation_input_tokens", "cacheWriteInputTokens") ?? detail("cache_write_tokens");
   const cacheReadInputTokens = separate || reportedRead === undefined ? reportedRead : Math.min(reportedRead, reportedInput ?? 0);
   const cacheWriteInputTokens = separate || reportedWrite === undefined ? reportedWrite
     : Math.min(reportedWrite, (reportedInput ?? 0) - (cacheReadInputTokens ?? 0));

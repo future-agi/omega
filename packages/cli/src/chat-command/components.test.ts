@@ -95,6 +95,10 @@ describe("unknown chat launch flags fail closed (QA #6 class, mcp-command's patt
     expect(unknownChatTuiFlags(["--model", "--bogus"])).toEqual(["--bogus"]);
   });
 
+  it.each([["--print", "omega chat \"<message>\""], ["--prompt", "omega chat \"<message>\""], ["--resume", "--continue"], ["--base-url", "--backend gateway"]])("names omega chat's own way for %s", (flag, way) => {
+    expect(formatUnknownChatTuiFlagError([flag]).split("\n")[1]).toContain(way);
+  });
+
   it("excludes rejected --spend-* flags from Supported flags while retaining --cost-budget-usd", () => {
     const text = formatUnknownChatTuiFlagError(["--unknown-budget"]);
     expect(text).toContain("--cost-budget-usd");

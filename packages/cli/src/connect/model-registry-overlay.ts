@@ -30,12 +30,11 @@
 import {
   chmodSync,
   mkdirSync,
-  readFileSync,
-  renameSync,
   rmSync,
   statSync,
   writeFileSync,
 } from "node:fs";
+import { replaceFileSync } from "../replace-file.js";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
 import { parseFrontmatterYaml } from "@omega/core";
@@ -805,17 +804,6 @@ function statKey(file: string): string {
   }
 }
 
-/**
- * A JSON syntax error without the file text V8 quotes around it (`Unexpected token 's', ..."auth": sk-…"... is not
- * valid JSON`): that text can be the start of a key pasted in by mistake, so only the token is kept.
- */
-function withoutQuotedSource(message: string): string {
-  const trimmed = message.replace(/,\s*(?:\.\.\.)?"[\s\S]*"(?:\.\.\.)?\s+is not valid JSON$/, "");
-  return regExpTest(/^(?:\.\.\.)?"[\s\S]*"(?:\.\.\.)?\s+is not valid JSON$/, trimmed)
-    ? "the text is not JSON"
-    : trimmed;
-}
-
 /** Parse overlay text as JSON or the safe YAML subset (no anchors, tags or code: core's frontmatter parser). */
 export function parseOverlayText(
   text: string,
@@ -823,11 +811,11 @@ export function parseOverlayText(
 ): { readonly ok: true; readonly value: unknown } | { readonly ok: false; readonly error: string } {
   if (format === "json") {
     try {
-      return { ok: true, value: JSON.parse(text) as unknown };
+      return { ok: true, value: parseJsonText(text) };
     } catch (error) {
       return {
         ok: false,
-        error: `not valid JSON: ${error instanceof Error ? printable(withoutQuotedSource(error.message)) : "parse error"}`,
+        error: `not valid JSON: ${(error as Error).message}`,
       };
     }
   }
@@ -883,7 +871,7 @@ export function readOverlayFile(
   }
   let text: string;
   try {
-    text = readFileSync(file, "utf8");
+    text = readTextFileSync(file);
   } catch (error) {
     return {
       layer,
@@ -1403,7 +1391,7 @@ export function writeOverlay(
   try {
     mkdirSync(dir, { recursive: true, ...(overlay.layer === "global" ? { mode: 0o700 } : {}) });
     writeFileSync(tmp, text, { encoding: "utf8", mode });
-    renameSync(tmp, overlay.path);
+    replaceFileSync(tmp, overlay.path);
     chmodSync(overlay.path, mode);
   } catch (error) {
     try {
@@ -1421,3 +1409,6 @@ export function writeOverlay(
   resetModelRegistryCache();
   return { ok: true, path: overlay.path };
 }
+
+// Imported last (hoisted) so the lines above keep their numbers.
+import { parseJsonText, readTextFileSync } from "../json-file.js";

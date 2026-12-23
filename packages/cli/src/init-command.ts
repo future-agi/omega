@@ -1,6 +1,6 @@
 import { existsSync, realpathSync } from "node:fs";
 import { omegaDocsUrl } from "./docs-urls.js";
-import { LANGGRAPH_PYTHON_NEXT_COMMANDS, LANGGRAPH_PYTHON_TEMPLATE, LANGGRAPH_PYTHON_WITHOUT_UV_COMMAND, LANGGRAPH_PYTHON_WITHOUT_UV_LINE, ensureStarterDirectory, langGraphPythonStarterFiles } from "./init-langgraph-python.js";
+import { LANGGRAPH_PYTHON_NEXT_COMMANDS, LANGGRAPH_PYTHON_TEMPLATE, LANGGRAPH_PYTHON_WITHOUT_UV_COMMAND, ensureStarterDirectory, langGraphPythonNextCommands, langGraphPythonStarterFiles, langGraphPythonWithoutUvLines } from "./init-langgraph-python.js";
 import { access, mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -57,7 +57,7 @@ export interface InitCommandIo {
    * Test seam: the user's pnpm version for the install line (a string; null where no pnpm runs; undefined where it
    * could not tell). Unset, `omega init` asks `pnpm --version` (only without --json, for a pnpm project).
    */
-  readonly pnpmVersion?: () => string | null | undefined;
+  readonly pnpmVersion?: () => string | null | undefined; /** Test seam: the platform whose shells the printed commands are for. */ readonly platform?: NodeJS.Platform;
 }
 
 /** The sandbox `omega init` wrote, and the one line it printed about it. */
@@ -249,7 +249,7 @@ export async function initCommand(args: readonly string[], io: InitCommandIo = {
     { path: "skills.ts", content: skillsSource(agentSpec, dependencyPlan.rootPackage) },
     { path: "scripts/check-scaffold.ts", content: scaffoldCheckSource() },
     { path: "AGENTS.md", content: agentsMd(agentSpec, firstRun) },
-    { path: "README.md", content: readmeSource({ name, id, model, commands, runIt: initReadmeRunIt(commands, dependencyPlan), firstRun, dependencyPlan, sandboxNote: initRefusedSandboxLine(sandboxChoice), sandboxFixParts: initRefusedSandboxFixParts(sandboxChoice), sandboxHost: ownField(sandboxChoice, "host"), rerunArgs: initRerunArgs(args), dockerSandbox: initDockerRerunSandbox(requestedSandbox) }) },
+    { path: "README.md", content: readmeSource({ name, id, model, commands, runIt: initReadmeRunIt(commands, dependencyPlan, io.platform), firstRun, dependencyPlan, sandboxNote: initRefusedSandboxLine(sandboxChoice), sandboxFixParts: initRefusedSandboxFixParts(sandboxChoice), sandboxHost: ownField(sandboxChoice, "host"), rerunArgs: initRerunArgs(args, io.platform), dockerSandbox: initDockerRerunSandbox(requestedSandbox) }) },
     { path: "package.json", content: jsonContent(packageJson(name, id, dependencyPlan)) }, ...initPnpmWorkspaceFiles(dependencyPlan), // pnpm 10+ reads overrides there
     { path: "tsconfig.json", content: jsonContent(tsconfigJson()) },
     { path: ".env.example", content: envExample(modelEnvironment, agentSpec.tools ?? []) },
@@ -260,9 +260,9 @@ export async function initCommand(args: readonly string[], io: InitCommandIo = {
     ...frameworkFiles.map((file) => ({ path: file.path, content: jsonContent(file.content) }))
   ];
 
-  await mkdir(targetDir, { recursive: true }); withInitPnpmLockfile(files, realpathSync(targetDir), dependencyPlan); // after mkdir: link: versions are relative to the real folder
-  await assertWritable(files, targetDir, force);
-  await Promise.all(files.map((file) => writeInitFile(targetDir, file)));
+  await initWrite(targetDir, io.platform, () => mkdir(targetDir, { recursive: true })); withInitPnpmLockfile(files, realpathSync(targetDir), dependencyPlan); // after mkdir: link: versions are relative to the real folder
+  await assertWritable(files, targetDir, force, args, io.platform);
+  await initWrite(targetDir, io.platform, () => Promise.all(files.map((file) => writeInitFile(targetDir, file))));
   // After the files, so `.omega/` keeps the mode the files' own mkdir gave it.
   await createSandboxRoot(targetDir, agentSpec.sandbox);
 
@@ -304,11 +304,11 @@ export async function initCommand(args: readonly string[], io: InitCommandIo = {
       id,
       model,
       fileCount: files.length,
-      steps: [...changeDirectory, ...commands],
+      steps: [...initChangeDirectory(targetDir, io.platform), ...commands],
       plan: dependencyPlan, category: briefPlan.category,
       workflow, sandboxChoice, firstRun, frameworkCheck, frameworkManifest: `.omega/framework/${id}/omega.framework.json`, provisions: buildSandboxImage || dockerForHost !== undefined,
-      rerun: `omega init '${targetDir.replace(/'/g, "'\\''")}'${initRerunArgs(args)}${initDockerRerunSandbox(requestedSandbox)} --force`, noneRerun: `omega init '${targetDir.replace(/'/g, "'\\''")}'${initRerunArgs(args)} --sandbox none --force`,
-      smallerDir: initSmallerDirWord(initSmallerDirPath(targetDir)),
+      rerun: `omega init ${initPathWord(targetDir, io.platform)}${initRerunArgs(args, io.platform)}${initDockerRerunSandbox(requestedSandbox)} --force`, noneRerun: `omega init ${initPathWord(targetDir, io.platform)}${initRerunArgs(args, io.platform)} --sandbox none --force`,
+      smallerDir: initSmallerDirWord(initSmallerDirPath(targetDir), io.platform),
       pnpmVersion: dependencyPlan.packageManager === "pnpm" ? (io.pnpmVersion ?? probePnpmVersion)() : undefined
     });
   }
@@ -329,10 +329,10 @@ async function initTemplate(template: string, targetDir: string, args: readonly 
       throw new Error(`omega init: ${option} configures the TypeScript agent and does not apply to --template ${LANGGRAPH_PYTHON_TEMPLATE}. Nothing was written.`);
     }
   }
-  const files = langGraphPythonStarterFiles();
-  await ensureStarterDirectory(targetDir);
-  await assertWritable(files, targetDir, hasFlag(args, "--force"));
-  await Promise.all(files.map((file) => writeInitFile(targetDir, file)));
+  const files = langGraphPythonStarterFiles(io.platform);
+  await initWrite(targetDir, io.platform, () => ensureStarterDirectory(targetDir));
+  await assertWritable(files, targetDir, hasFlag(args, "--force"), args, io.platform);
+  await initWrite(targetDir, io.platform, () => Promise.all(files.map((file) => writeInitFile(targetDir, file))));
   const changeDirectory = targetDir === process.cwd() ? [] : [`cd '${targetDir.replace(/'/g, "'\\''")}'`];
   const commands = [...changeDirectory, ...LANGGRAPH_PYTHON_NEXT_COMMANDS];
   if (hasFlag(args, "--json")) {
@@ -340,8 +340,8 @@ async function initTemplate(template: string, targetDir: string, args: readonly 
   } else {
     writeOut(io, `Python LangGraph starter written: ${workflowApprovalDisplayText(String(targetDir))}\n`);
     writeOut(io, `Files: ${workflowApprovalDisplayText(String(files.map((file) => file.path).join(", ")))}\n`);
-    writeOut(io, "Next commands:\n"); writeInitCommandLines(io, commands);
-    writeOut(io, LANGGRAPH_PYTHON_WITHOUT_UV_LINE); writeOut(io, "omega dev opens Studio in your browser (or prints a link to open).\n");
+    writeOut(io, "Next commands:\n"); writeInitCommandLines(io, [...initChangeDirectory(targetDir, io.platform), ...langGraphPythonNextCommands(io.platform)]);
+    for (const line of langGraphPythonWithoutUvLines(io.platform)) writeOut(io, line); writeOut(io, "omega dev opens Studio in your browser (or prints a link to open).\n");
   }
   return 0;
 }
@@ -536,7 +536,7 @@ function firstRunProofForInit(firstRun: AgentBuilderFirstRunProof, id: string, m
   };
 }
 
-async function assertWritable(files: readonly InitFile[], targetDir: string, force: boolean): Promise<void> {
+async function assertWritable(files: readonly InitFile[], targetDir: string, force: boolean, args: readonly string[], platform?: NodeJS.Platform): Promise<void> {
   if (force) {
     return;
   }
@@ -551,7 +551,7 @@ async function assertWritable(files: readonly InitFile[], targetDir: string, for
     }
   }));
   if (existing.length > 0) {
-    throw new Error(`omega init would overwrite existing files: ${workflowApprovalDisplayText(String(existing.sort().join(", ")))}. Pass --force to replace them.`);
+    throw initExplained(new Error(`omega init would overwrite existing files: ${workflowApprovalDisplayText(String(existing.sort().join(", ")))}. Pass --force to replace them.`), initWouldOverwriteLines(existing, targetDir, initRerunArgs(args, platform), platform));
   }
 }
 
@@ -1038,7 +1038,7 @@ function positional(args: readonly string[]): string[] {
     if (equals === -1) index += 1;
   }
   if (values.length > 1) {
-    throw new Error(`omega init takes one directory; got ${workflowApprovalDisplayText(String(values.map((value) => JSON.stringify(value)).join(" and ")))}. Nothing was written.`);
+    throw new Error(`omega init takes one directory; got ${workflowApprovalDisplayText(String(values.map((value) => JSON.stringify(value)).join(" and ")))}. Nothing was written. If its name has a space, put it in double quotes: omega init ${workflowApprovalDisplayText(`"${values.join(" ").replace(/["']/gu, "")}"`)}`);
   }
   return values;
 }
@@ -1338,8 +1338,8 @@ function initProjectNpmrc(): InitFile {
 }
 
 /** The README's first-screen command: the same steps the human next steps print (the install, then omega dev), on one line. */
-function initReadmeRunIt(commands: readonly string[], plan: ScaffoldDependencyPlan): string {
-  return initStudioSteps(commands, `${plan.packageManager} install`).next.join(" && ");
+function initReadmeRunIt(commands: readonly string[], plan: ScaffoldDependencyPlan, platform: NodeJS.Platform = process.platform): string {
+  return initStudioSteps(commands, `${plan.packageManager} install`).next.join(platform === "win32" ? "`, then `" : " && "); // Windows PowerShell has no &&
 }
 
 /**
@@ -1452,9 +1452,9 @@ import { detectCliOrigin } from "./cli-origin.js";
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import {
-  INIT_NOT_PORTABLE_LINE, INIT_PNPM_INSTALL_NOTE, initDockerRerunSandbox, initHelpOptionLines, initHelpRequirementLines, initIsReleaseCommand, initPnpmCorepackNote,
+  INIT_NOT_PORTABLE_LINE, INIT_PNPM_INSTALL_NOTE, initChangeDirectory, initDockerRerunSandbox, initHelpOptionLines, initHelpRequirementLines, initIsReleaseCommand, initPathWord, initPnpmCorepackNote,
   initReadmeReleaseSection, initRerunArgs, initSandboxFixLine, initSandboxReadmeFixes, initSandboxRefusedLines, initSandboxShownLine, initSmallerDirWord, initSmallerShownLine, initTemplateLine,
-  probePnpmVersion
+  initWouldOverwriteLines, initWriteFailureLines, probePnpmVersion
 } from "./init-wording.js";
 
 /**
@@ -1614,14 +1614,14 @@ async function initDeclaredAgent(io: InitCommandIo, input: {
     { path: "omega.agent.json", content: jsonContent(spec) },
     { path: ".omega/first-run.json", content: jsonContent(firstRun) },
     { path: ".omega/first-run-evidence.json", content: jsonContent(firstRunEvidenceTemplate()) },
-    { path: "README.md", content: initDeclaredReadme({ name: input.name, id, model: input.model, commands, firstRun, sandboxNote: initRefusedSandboxLine(sandboxChoice), sandboxFixParts: initRefusedSandboxFixParts(sandboxChoice), sandboxHost: ownField(sandboxChoice, "host"), rerunArgs: initRerunArgs(input.args), dockerSandbox: initDockerRerunSandbox(input.requestedSandbox), buildSandboxImage }) },
+    { path: "README.md", content: initDeclaredReadme({ name: input.name, id, model: input.model, commands, firstRun, sandboxNote: initRefusedSandboxLine(sandboxChoice), sandboxFixParts: initRefusedSandboxFixParts(sandboxChoice), sandboxHost: ownField(sandboxChoice, "host"), rerunArgs: initRerunArgs(input.args, io.platform), dockerSandbox: initDockerRerunSandbox(input.requestedSandbox), buildSandboxImage }) },
     { path: ".env.example", content: envExample(input.modelEnvironment, []) },
     // Fail-closed, as the default project: ignore everything under .omega/ but the first-run files.
     { path: ".gitignore", content: ".omega/*\n!.omega/first-run.json\n!.omega/first-run-evidence.json\n.env\n" }
   ];
-  await mkdir(targetDir, { recursive: true });
-  await assertWritable(files, targetDir, input.force);
-  await Promise.all(files.map((file) => writeInitFile(targetDir, file)));
+  await initWrite(targetDir, io.platform, () => mkdir(targetDir, { recursive: true }));
+  await assertWritable(files, targetDir, input.force, input.args, io.platform);
+  await initWrite(targetDir, io.platform, () => Promise.all(files.map((file) => writeInitFile(targetDir, file))));
   await createSandboxRoot(targetDir, spec.sandbox);
 
   const changeDirectory = targetDir === process.cwd() ? [] : [`cd ${quoted}`];
@@ -1645,12 +1645,12 @@ async function initDeclaredAgent(io: InitCommandIo, input: {
     return 0;
   }
   const display = (value: string | number): string => workflowApprovalDisplayText(String(value));
-  const rerun = `omega init ${quoted}${initRerunArgs(input.args)}${initDockerRerunSandbox(input.requestedSandbox)} --force`;
-  const noneRerun = `omega init ${quoted}${initRerunArgs(input.args)} --sandbox none --force`;
+  const rerun = `omega init ${initPathWord(targetDir, io.platform)}${initRerunArgs(input.args, io.platform)}${initDockerRerunSandbox(input.requestedSandbox)} --force`;
+  const noneRerun = `omega init ${initPathWord(targetDir, io.platform)}${initRerunArgs(input.args, io.platform)} --sandbox none --force`;
   writeOut(io, `Created ${display(id)} in ${display(targetDir)} (${display(files.length)} files, ${display(input.model)} model).\n`);
   writeOut(io, `${INIT_DECLARED_LINE}\n`);
   writeOut(io, "Next:\n");
-  for (const command of [...changeDirectory, ...provision]) writeOut(io, `${initNextLine(command)}\n`);
+  for (const command of [...initChangeDirectory(targetDir, io.platform), ...provision]) writeOut(io, `${initNextLine(command)}\n`);
   for (const command of INIT_DECLARED_COMMANDS) writeOut(io, `${initNextLine(command, INIT_DECLARED_NOTES[command])}\n`);
   for (const line of initSandboxDisplayLines(sandboxChoice, rerun, noneRerun)) writeOut(io, `${initSandboxShownLine(line, line.includes(noneRerun) ? noneRerun : rerun, display, workflowApprovalHasHiddenCharacters)}\n`);
   writeOut(io, `${initChecksLine(firstRun, { passed: true, errors: 0, warnings: 0 }, `.omega/framework/${id}/omega.framework.json`)}\n`);
@@ -1722,4 +1722,27 @@ Score: ${input.firstRun.score}%
 
 ${firstRunItems}${initSandboxReadmeSection(input.sandboxNote, input.sandboxFixParts, input.sandboxHost, input.rerunArgs, input.dockerSandbox)}
 `;
+}
+
+/** What the terminal shows for a failure of init instead of its message: what happened, then the command to run, line by line. */
+const initExplanations = new WeakMap<object, readonly string[]>();
+
+/** Keeps the lines beside the error, not in it: a program that calls init still gets the original error and its message. */
+function initExplained(error: unknown, lines: readonly string[] | undefined): unknown {
+  if (lines !== undefined && typeof error === "object" && error !== null) initExplanations.set(error, lines);
+  return error;
+}
+
+/** The lines for the failure writer; undefined for a failure whose own message is shown. */
+export function initFailureLines(error: unknown): readonly string[] | undefined {
+  return typeof error === "object" && error !== null ? initExplanations.get(error) : undefined;
+}
+
+/** One writing step of init: where the folder can't be made or written, the refusal says why and what to run instead. */
+async function initWrite(targetDir: string, platform: NodeJS.Platform | undefined, write: () => Promise<unknown>): Promise<void> {
+  try {
+    await write();
+  } catch (error) {
+    throw initExplained(error, initWriteFailureLines((error as NodeJS.ErrnoException | undefined)?.code, targetDir, platform));
+  }
 }

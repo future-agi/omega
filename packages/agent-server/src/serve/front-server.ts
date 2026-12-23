@@ -193,7 +193,7 @@ const OWN_HEADERS = { "cache-control": "no-store", "x-content-type-options": "no
 
 const LOOPBACK_HOST = /^(localhost|127(\.\d{1,3}){3}|\[::1\])$/i;
 
-function trustedPublicOrigin(value: string | undefined): string | undefined {
+function trustedPublicOrigin(value: string | undefined, setting: string): string | undefined {
   if (value === undefined) return undefined;
   try {
     const url = new URL(value);
@@ -201,7 +201,7 @@ function trustedPublicOrigin(value: string | undefined): string | undefined {
     const loopback = url.protocol === "http:" && /^http:\/\/[^/?#\\\s]+\/?$/i.test(value) && LOOPBACK_HOST.test(url.hostname);
     if ((secure || loopback) && !url.username && !url.password && url.pathname === "/" && !url.search && !url.hash) return url.origin;
   } catch { /* Reject configuration without echoing its value. */ }
-  throw new Error("A2A public origin must be an absolute HTTPS origin (http only on a loopback host) without credentials, path, query or fragment.");
+  throw new Error("A2A public origin must be an absolute HTTPS origin (http only on a loopback host) without credentials, path, query or fragment. " + `Set ${setting} to https:// and your public host name, nothing after it, or leave it out: the server then runs without one.`);
 }
 
 const LOOPBACK_HOST_HEADER = /^(localhost|(127)\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})|\[::1\]):(\d{1,5})$/i;
@@ -234,18 +234,18 @@ function boundLoopbackOrigin(address: AddressInfo): string | undefined {
 }
 
 export async function startFrontServer(options: FrontServerOptions): Promise<FrontServer> {
-  // Snapshot and validate operator configuration once, before opening the listener.
+  // Snapshot and validate operator configuration once, before opening the listener. An empty variable is not set.
   // Precedence: the option, OMEGA_SERVE_PUBLIC_ORIGIN, the deploy-set OMEGA_DEPLOY_PUBLIC_ORIGIN, then (after listen) the
   // socket's bound loopback address. Never a request header. The deploy-set origin is pinned: an environment-supplied
   // origin on another host cannot redirect the cards of a deployed runtime, so it is ignored with one warning.
   const originEnv = options.env ?? process.env;
-  const deployed = trustedPublicOrigin(Object.hasOwn(originEnv, "OMEGA_DEPLOY_PUBLIC_ORIGIN") ? originEnv.OMEGA_DEPLOY_PUBLIC_ORIGIN : undefined);
-  let served = trustedPublicOrigin(Object.hasOwn(originEnv, "OMEGA_SERVE_PUBLIC_ORIGIN") ? originEnv.OMEGA_SERVE_PUBLIC_ORIGIN : undefined);
+  const deployed = trustedPublicOrigin(Object.hasOwn(originEnv, "OMEGA_DEPLOY_PUBLIC_ORIGIN") ? originEnv.OMEGA_DEPLOY_PUBLIC_ORIGIN || undefined : undefined, "OMEGA_DEPLOY_PUBLIC_ORIGIN");
+  let served = trustedPublicOrigin(Object.hasOwn(originEnv, "OMEGA_SERVE_PUBLIC_ORIGIN") ? originEnv.OMEGA_SERVE_PUBLIC_ORIGIN || undefined : undefined, "OMEGA_SERVE_PUBLIC_ORIGIN");
   if (options.publicOrigin === undefined && deployed !== undefined && served !== undefined && new URL(served).hostname !== new URL(deployed).hostname) {
     process.stderr.write("omega serve: OMEGA_SERVE_PUBLIC_ORIGIN names a different host than the deployment's origin and is ignored.\n");
     served = undefined;
   }
-  const fromOption = trustedPublicOrigin(options.publicOrigin);
+  const fromOption = trustedPublicOrigin(options.publicOrigin, "--public-origin");
   let advertised = fromOption ?? served ?? deployed;
   let source: FrontServer["publicOriginSource"] = fromOption !== undefined ? "option" : served !== undefined ? "env" : deployed !== undefined ? "deploy" : undefined;
   options = { ...options, publicOrigin: advertised, publicOriginHostGated: false };

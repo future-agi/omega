@@ -89,13 +89,13 @@ A LangGraph graph that opens in Omega Studio as it is. It calls no model and nee
 Studio starts the graph from \`.venv\` in this folder. \`.env\` is for your own code and is not read by this starter.
 `;
 
-export function langGraphPythonStarterFiles(): LangGraphPythonStarterFile[] {
+export function langGraphPythonStarterFiles(platform: NodeJS.Platform = process.platform): LangGraphPythonStarterFile[] {
   return [
     { path: "langgraph.json", content: LANGGRAPH_JSON },
     { path: "graph.py", content: GRAPH_PY },
     { path: "requirements.txt", content: REQUIREMENTS },
     { path: ".env.example", content: ENV_EXAMPLE },
-    { path: "README.md", content: README },
+    { path: "README.md", content: platform === "win32" ? README.replace(README_FIRST_STEP, README_FIRST_STEP_WINDOWS) : README },
     { path: ".gitignore", content: GITIGNORE }
   ];
 }
@@ -115,4 +115,29 @@ export const LANGGRAPH_PYTHON_WITHOUT_UV_LINE =
 
 export async function ensureStarterDirectory(targetDir: string): Promise<void> {
   await mkdir(targetDir, { recursive: true });
+}
+
+/**
+ * On Windows the steps are one command a line: Windows PowerShell has no `&&`. There is no `python3` there, and a venv
+ * keeps its programs in `Scripts`.
+ */
+const WINDOWS_UV_STEPS = ["uv venv --python 3.12", "uv pip install -r requirements.txt"] as const;
+const WINDOWS_VENV_STEPS = ["python -m venv .venv", ".venv\\Scripts\\python -m pip install -r requirements.txt"] as const;
+
+/** The README's first step, up to the second one, and the same for Windows. */
+const README_FIRST_STEP = README.slice(README.indexOf("1. Create"), README.indexOf("2. Open Studio"));
+const README_FIRST_STEP_WINDOWS = `1. Create the environment: \`${WINDOWS_UV_STEPS.join("`, then `")}\`
+   Without uv, use the standard library with Python 3.12: \`${WINDOWS_VENV_STEPS.join("`, then `")}\`.
+`;
+
+/** The human next steps after the `cd`. */
+export function langGraphPythonNextCommands(platform: NodeJS.Platform = process.platform): readonly string[] {
+  return platform === "win32" ? [...WINDOWS_UV_STEPS, "omega dev"] : LANGGRAPH_PYTHON_NEXT_COMMANDS;
+}
+
+/** The receipt's fallback for the uv steps. */
+export function langGraphPythonWithoutUvLines(platform: NodeJS.Platform = process.platform): readonly string[] {
+  return platform === "win32"
+    ? ["Without uv, in place of the two uv commands (Python 3.12):\n", ...WINDOWS_VENV_STEPS.map((step) => `  ${step}\n`)]
+    : [LANGGRAPH_PYTHON_WITHOUT_UV_LINE];
 }

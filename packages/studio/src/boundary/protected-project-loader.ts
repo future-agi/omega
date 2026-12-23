@@ -12,7 +12,7 @@ import type { JsonObject } from "@omega/core";
 
 import { bridgeChildEnvironment } from "./bridge-child-environment.js";
 import { workerSessionEnvironment } from "../worker/worker-env.js";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import {
@@ -276,7 +276,7 @@ function loaderOver(capability: BootstrapCapability, boot: BootEnvironment): Pro
         if (declaration.type !== "json") continue;
         // Explicit capabilities preserve omega run's declared/stubbed contract; no companion code is imported for them.
         if (existsSync(path.join(path.dirname(declaration.filePath), PROJECT_CAPABILITIES_FILENAME))) continue;
-        try { specs.push(JSON.parse(readFileSync(declaration.filePath, "utf8")) as unknown); } catch { /* that entry reports its JSON error */ }
+        try { specs.push(readProjectJson(declaration.filePath)); } catch { /* that entry reports its JSON error */ }
       }
       if (specs.length === 0) return undefined;
       const tools: ToolDefinition[] = [];
@@ -343,7 +343,7 @@ function loaderOver(capability: BootstrapCapability, boot: BootEnvironment): Pro
       let value: unknown;
       let exportName: string;
       if (declaration.type === "json") {
-        try { value = JSON.parse(readFileSync(declaration.filePath, "utf8")) as unknown; }
+        try { value = readProjectJson(declaration.filePath); }
         catch (error: unknown) {
           return failed(declaration, { code: "module_failed", message: `${declaration.module} is not valid JSON: ${jsonParseReason(error)}`, hint: `Fix the JSON syntax in ${declaration.module}` });
         }
@@ -723,6 +723,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 // Hoisted: a JSON entry's parse error is reported by the parser's kind of error and position only, never the file's text.
 import { jsonParseReason } from "../project/parse-error.js";
+import { readProjectJson } from "../project/project-text.js";
 
 function workflowDeclaredInputSchema(body: StudioEntryBody): JsonObject | undefined {
   const workflow = body.workflow;

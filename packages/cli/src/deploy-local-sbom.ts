@@ -23,7 +23,7 @@ export function localManagementLocation(parsed: DeployArgs): { projectRoot: stri
   if (name === undefined) {
     let projectName = path.basename(projectRoot);
     try {
-      const manifest: unknown = JSON.parse(readFileSync(path.join(projectRoot, "omega.studio.json"), "utf8"));
+      const manifest: unknown = readJsonFileSync(path.join(projectRoot, "omega.studio.json"));
       if (manifest !== null && typeof manifest === "object" && Object.hasOwn(manifest, "name") && typeof (manifest as { name: unknown }).name === "string") projectName = (manifest as { name: string }).name;
     } catch { /* A manifest is optional for local management. */ }
     name = deploymentNameFrom(projectName);
@@ -80,3 +80,6 @@ export async function localSbomCommand(parsed: DeployArgs, io: DeployCommandIo, 
   if (count > SHOWN_COMPONENTS) io.print(`  … and ${count - SHOWN_COMPONENTS} more; --json or --out <new file> lists all.`);
   return 0;
 }
+
+// Imported last (hoisted) so the lines above keep their numbers.
+import { readJsonFileSync } from "./json-file.js";

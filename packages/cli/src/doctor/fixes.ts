@@ -5,7 +5,7 @@
  * The model id is NEVER carried in a fix descriptor: it is resolved from `VENDOR_PROFILES` (via
  * `vendorDefaultModel`) at write time, so this fix structurally cannot plant a stale model id.
  */
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { vendorDefaultModel } from "./checks.js";
 
@@ -35,7 +35,7 @@ export function applyChatBackendFix(configPath: string, vendor: string): FixOutc
   }
   try {
     const existed = existsSync(configPath);
-    const raw = existed ? readFileSync(configPath, "utf8") : "{}";
+    const raw = existed ? readTextFileSync(configPath) : "{}";
     const config = JSON.parse(raw) as Record<string, unknown>;
     mkdirSync(path.dirname(configPath), { recursive: true });
     const backupPath = existed ? `${configPath}.bak` : undefined;
@@ -56,3 +56,6 @@ export function applyChatBackendFix(configPath: string, vendor: string): FixOutc
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { maskCaughtErrorText } from "../environment-variable-name.js";
+
+// Imported last (hoisted) so the lines above keep their numbers.
+import { readTextFileSync } from "../json-file.js";

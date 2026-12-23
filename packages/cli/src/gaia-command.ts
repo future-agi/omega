@@ -244,7 +244,7 @@ export async function gaiaCommand(argv: string[], options: { readonly fetchFn?: 
   // Load tasks (gold lives here, host-side — never handed to the solver).
   let tasks: GaiaTask[];
   try {
-    const parsed: unknown = JSON.parse(await readFile(tasksPath, "utf8"));
+    const parsed: unknown = parseJsonText(await readTextFile(tasksPath));
     if (!Array.isArray(parsed)) throw new Error("tasks file must be a JSON array");
     tasks = parsed as GaiaTask[];
   } catch (err) {
@@ -315,3 +315,6 @@ export async function gaiaCommand(argv: string[], options: { readonly fetchFn?: 
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { maskCaughtErrorText, maskEchoedSpan } from "./environment-variable-name.js";
+
+// Imported last (hoisted) so the lines above keep their numbers.
+import { parseJsonText, readTextFile } from "./json-file.js";

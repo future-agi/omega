@@ -15,7 +15,7 @@
  * registry named only in the lock is asked anonymously unless you logged in to that very registry.
  * A lock is a file anyone can commit to a repository you clone, so it never chooses where a token goes.
  */
-import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { matchBlocked, refreshBlocklist, type Blocklist } from "./blocklist.js";
 import { NOT_ADMITTED, RegistryClient, RegistryError, RegistryMoved, entryPath, versionPath, type RegistryEntry, type RegistryVersion } from "./client.js";
@@ -213,7 +213,7 @@ export async function outdatedCommand(options: { fix: boolean }, io: OutdatedIo)
     }
     const temp = `${lockPath}.${process.pid}.tmp`;
     writeFileSync(temp, `${JSON.stringify(lock, null, 2)}\n`);
-    renameSync(temp, lockPath);
+    replaceFileSync(temp, lockPath);
   } else if (moved.length > 0) out("Run omega hub outdated --fix to point the lock at the moved references (it never upgrades).\n");
   const bad = reports.filter((report) => report.bad).length;
   if (bad > 0) out(`${bad} of ${reports.length} hub: entr${reports.length === 1 ? "y needs" : "ies need"} attention: a yanked or removed version stays on disk until you replace it; omega hub run refuses a removed one.\n`);
@@ -225,3 +225,5 @@ import { maskCaughtErrorText } from "../../environment-variable-name.js";
 
 // Display cuts are masked as cut. Imported last (hoisted) so the lines above keep their numbers.
 import { cutShaped, DATE_SHAPE } from "../../display-cut.js";
+// Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { replaceFileSync } from "../../replace-file.js";

@@ -130,7 +130,7 @@ export function checkLocalEnvironment(projectRoot: string, selection: ReturnType
 
 export function localProjectName(projectRoot: string): string {
   try {
-    const manifest: unknown = JSON.parse(readFileSync(path.join(projectRoot, "omega.studio.json"), "utf8"));
+    const manifest: unknown = readJsonFileSync(path.join(projectRoot, "omega.studio.json"));
     if (manifest !== null && typeof manifest === "object" && Object.hasOwn(manifest, "name")) {
       const candidate = (manifest as { name: unknown }).name;
       if (typeof candidate === "string" && candidate.trim() !== "") return candidate;
@@ -1285,3 +1285,6 @@ function deploymentControl(parsed: DeployArgs, name: string, result: unknown, st
   return runControlRecord({ scope: "deployment", target: name, action: stopping ? stopField(parsed, "emergency") === true ? "emergency_stop" : "stop" : "resume",
     actor: OWN_CONTROL_ACTOR, ...(typeof reason === "string" ? { reason } : {}), at: new Date().toISOString(), result: { status: noop ? "noop" : "applied" } });
 }
+
+// Imported last (hoisted) so the lines above keep their numbers.
+import { readJsonFileSync } from "./json-file.js";

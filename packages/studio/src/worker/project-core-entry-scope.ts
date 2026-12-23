@@ -30,13 +30,13 @@ export async function withProjectCoreEntries<T>(
   let root: string;
   const entries = new Set<string>();
   try {
-    root = realpathSync(source.root);
+    root = realpathSync.native(source.root);
     for (const entry of source.declarations) {
       if (entry.type === "invalid") continue;
       const file = entry.type === "module" ? entry.modulePath : entry.filePath;
       // Keep the ordinary loader's missing-entry diagnostics; a missing file cannot be admitted.
       if (!existsSync(file)) continue;
-      const resolved = realpathSync(file);
+      const resolved = realpathSync.native(file);
       const relative = path.relative(root, resolved);
       if (relative === ".." || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative)) {
         throw new ProjectCoreAdmissionError();

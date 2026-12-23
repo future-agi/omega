@@ -31,7 +31,7 @@
       "packages/cli/src/chat/forged-tools.ts:227": [{ "text": "command: \"node\", args: [...confinement, ...networkDeny, \"--disallow-code-generation-from-strings\", \"-e\", `${tool.code}\\n${HARNESS}`, JSON.stringify(input ?? null)], timeoutMs,", "sha": "0750c978e332" }],
       "packages/cli/src/chat/forged-tools.ts:289-321": [{ "text": "/** JSON with sorted keys, so two values that differ only in key order compare (and digest) equal. */", "sha": "bb7ba829a86f" }],
       "packages/cli/src/chat/framework-status/receipts.ts:32-48": [{ "text": "const FORGE_TOOL_NAMES = [\"forge_tool\", \"improve_tool\"] as const;", "sha": "5370cb64ca9d" }],
-      "packages/cli/src/chat/mcp-failure-hints.ts:110-155": [{ "text": "/**", "sha": "1f710b270cb7" }],
+      "packages/cli/src/chat/mcp-failure-hints.ts:112-173": [{ "text": "/**", "sha": "df117a7134fa" }],
       "packages/cli/src/chat/organism-status/receipts.ts:63-78": [{ "text": "// The forge is on when the runtime offers forge_tool; improve_tool comes only with a forge that can repair", "sha": "69e319bbd438" }],
       "packages/cli/src/chat/reduced-run-stop.ts:113-133": [{ "text": "export function reducedRunStopFor(request: Pick<ToolApprovalRequest, \"toolName\" | \"annotations\">, input: ReducedRunStopInput): ReducedDirectoryRunStopped | undefined {", "sha": "90653aca4b09" }],
       "packages/cli/src/chat/reduced-run-stop.ts:39-60": [{ "text": "export class ReducedDirectoryRunStopped extends Error {", "sha": "ceb74e30494e" }],

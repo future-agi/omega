@@ -1,4 +1,4 @@
-import { readFile } from "node:fs/promises";
+import { parseJsonText, readTextFile } from "./json-file.js";
 import { parseAgentSpec, type AgentSpec, type ModelProvider, type OmegaAgent } from "@omega/core";
 import { resolveVertexChatBackend } from "./chat/vertex-backend.js";
 
@@ -16,12 +16,12 @@ import { resolveVertexChatBackend } from "./chat/vertex-backend.js";
 export async function loadWebAgentSpec(specPath: string): Promise<AgentSpec> {
   let raw: string;
   try {
-    raw = await readFile(specPath, "utf8");
+    raw = await readTextFile(specPath);
   } catch (error) {
     throw new Error(`omega web --spec could not read ${specPath}: ${error instanceof Error ? error.message : String(error)}`);
   }
   try {
-    return parseAgentSpec(JSON.parse(raw));
+    return parseAgentSpec(parseJsonText(raw));
   } catch (error) {
     throw new Error(`omega web --spec ${specPath} is not a valid agent spec: ${error instanceof Error ? error.message : String(error)}`);
   }

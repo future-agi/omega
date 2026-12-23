@@ -22,7 +22,7 @@ omega run: cannot read the agent spec omega.agent.json: no such file. Pass --spe
 
 <details><summary>Source</summary>
 
-`packages/cli/src/run-spec-file.ts:122-137` and the `runSpec` call in `packages/cli/src/cli-main.ts:903-905`.
+`packages/cli/src/json-file.ts:41-52` and the `runSpec` call in `packages/cli/src/cli-main.ts:903-905`.
 
 </details>
 

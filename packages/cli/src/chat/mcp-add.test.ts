@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { parseMcpAddArgs } from "./mcp-add.js";
+import { resolveTuiSlash } from "./tui/slash.js";
+
+/** What the chat makes of a line as a person types it. */
+function typed(line: string) {
+  const action = resolveTuiSlash(line);
+  if (action?.kind !== "mcpAdd") throw new Error("not an /mcp add line");
+  return parseMcpAddArgs(action.argv);
+}
 
 describe("parseMcpAddArgs", () => {
   it("parses a stdio server (name + command + args)", () => {
@@ -24,7 +32,7 @@ describe("parseMcpAddArgs", () => {
     expect(r.entry).toEqual({
       name: "remote",
       url: "https://mcp.example.com/sse",
-      trusted: false,
+      trusted: false, transport: "auto",
       authTokenEnv: "REMOTE_TOKEN",
       headers: { "X-Org": "omega" }
     });
@@ -79,5 +87,41 @@ describe("parseMcpAddArgs", () => {
         env: { A: "b" }
       }
     });
+  });
+
+  it("takes a bare address as the server, and a header written with a colon", () => {
+    expect(parseMcpAddArgs(["docs", "https://h.example/mcp", "--header", "X-Key: a=b"])).toEqual({
+      ok: true, entry: { name: "docs", url: "https://h.example/mcp", trusted: false, headers: { "X-Key": "a=b" } }
+    });
+    expect(parseMcpAddArgs(["old", "https://h.example/sse"])).toMatchObject({ ok: true, entry: { transport: "auto" } });
+    expect(parseMcpAddArgs(["x", "https://h.example/mcp", "more"])).toMatchObject({ ok: true, entry: { command: "https://h.example/mcp" } });
+    const nameless = parseMcpAddArgs(["docs", "https://h.example/mcp", "--header", "key-12345678"]);
+    expect(nameless).toMatchObject({ ok: false });
+    expect(JSON.stringify(nameless)).not.toContain("key-12345678");
+  });
+
+  it.each([
+    ['--url https://h.example/mcp --header "Authorization: Bearer tok-1"', { Authorization: "Bearer tok-1" }],
+    ['https://h.example/mcp --header "X-API-Key: k-1"', { "X-API-Key": "k-1" }],
+    ["--url 'https://h.example/mcp' --header 'X-API-Key: k-1' --header X-Org=omega", { "X-API-Key": "k-1", "X-Org": "omega" }],
+    ['--header "X-Org=omega" --url "https://h.example/mcp"', { "X-Org": "omega" }],
+    ['--url https://h.example/mcp --header X-Tag="omega"', { "X-Tag": '"omega"' }]
+  ])("reads a quoted value from the typed line: %s", (line, headers) => {
+    expect(typed(`/mcp add docs ${line}`)).toEqual({ ok: true, entry: { name: "docs", url: "https://h.example/mcp", trusted: false, headers } });
+  });
+
+  it("leaves the quotes of a local command alone", () => {
+    expect(typed('/mcp add x npx pkg {"a":1} "b c" --env A="b" -- --header "X: y"')).toEqual({
+      ok: true,
+      entry: { name: "x", command: "npx", trusted: false, args: ["pkg", '{"a":1}', '"b', 'c"', "--header", '"X:', 'y"'], env: { A: '"b"' } }
+    });
+  });
+
+  it("names the quotes when a header with a blank has none, and never shows its value", () => {
+    for (const header of ['"Authorization: Bearer tok-1', '"', "Authorization: Bearer tok-1"]) {
+      const refused = typed(`/mcp add docs --url https://h.example/mcp --header ${header}`);
+      expect(refused).toMatchObject({ ok: false, error: expect.stringContaining('--header "Name: value"') });
+      expect(JSON.stringify(refused)).not.toContain("tok-1");
+    }
   });
 });

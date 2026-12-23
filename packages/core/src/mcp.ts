@@ -3112,7 +3112,7 @@ export class McpHttpClient implements McpClient {
       }
       if (notification) {
         const notificationBody = await readBoundedMcpHttpText(res, this.maxResponseBytes, deadline.signal);
-        if (notificationBody.length > 0) {
+        if (notificationBody.length > 0 && !isMcpAcknowledgement(notificationBody)) {
           throw new McpHttpTransportError("MCP HTTP notification response contained an unexpected body.");
         }
         return { response: undefined, generation, epoch: responseEpoch };
@@ -6266,4 +6266,14 @@ const MCP_CLIENT_GRANTED_VALUES = new WeakMap<McpClient, () => readonly string[]
 function mcpClientGrantedValues(client: McpClient): string[] {
   const read = MCP_CLIENT_GRANTED_VALUES.get(client);
   return read === undefined ? [] : read().filter((value) => typeof value === "string" && value.length >= KNOWN_SECRET_ENV_MIN_LENGTH);
+}
+
+/** A JSON-RPC answer without an error: some servers send an empty result for a notification although nothing was asked. */
+function isMcpAcknowledgement(body: string): boolean {
+  try {
+    const answer: unknown = JSON.parse(body);
+    return isObject(answer) && answer.jsonrpc === "2.0" && !Object.hasOwn(answer, "error");
+  } catch {
+    return false;
+  }
 }

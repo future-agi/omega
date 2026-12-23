@@ -43,6 +43,8 @@ export interface McpFailureServerInfo {
   /** Env var NAMES the config leaves as empty placeholders (the user must supply these). */
   readonly placeholderEnvKeys: readonly string[];
   readonly authTokenEnv?: string;
+  /** Header names the entry sends itself (a key in a header, for example). */
+  readonly headerNames?: readonly string[];
 }
 
 /** Catalog metadata when the server matches a curated connector (adds the install/setup note). */
@@ -101,7 +103,7 @@ function isNotMcpShape(m: string): boolean {
     m.includes("invalid json") ||
     m.includes("<!doctype") ||
     m.includes("<html") ||
-    m.includes("text/html") ||
+    m.includes("text/html") || m.includes("unsupported content type") ||
     m.includes("404") ||
     m.includes("405")
   );
@@ -119,6 +121,19 @@ function reservedToolNameShape(rawError: string): { readonly mcpName: string; re
 /** The server answered with an auth rejection even though the credential names look satisfied. */
 function isAuthRejectionShape(m: string): boolean {
   return isAuthError(m) || m.includes("403") || m.includes("forbidden") || m.includes("invalid token");
+}
+
+/** The terminal command that signs in to a remote MCP server. */
+export function mcpSignInCommand(name: string): string {
+  return `omega mcp login ${name}`;
+}
+
+/**
+ * A remote server asked for a sign-in: it answered 401 to an entry that sends no key of its own, or the entry's own
+ * sign-in is missing or over (the client then says only "Unauthorized"). A 403 is a refusal a new sign-in does not fix.
+ */
+function isSignInShape(m: string, headerNames: readonly string[]): boolean {
+  return m === "unauthorized" || (headerNames.length === 0 && /\bstatus 401\b/.test(m));
 }
 
 /**
@@ -144,6 +159,9 @@ export function classifyMcpFailure(
   // The real "try again" action per surface: the TUI re-bridges live; line mode re-bridges at start.
   const thenRetry = line ? "then restart chat to re-bridge" : `then /mcp reconnect ${server.name}`;
   const retries = line ? "restart chat to retry" : `/mcp reconnect ${server.name} retries without a restart`;
+
+  // A URL entry that names no key says how it signs in by itself: a catalog recipe of the same name (its key) does not apply.
+  const recipe = transport === "http" && server.authTokenEnv === undefined ? undefined : catalog;
 
   const reserved = reservedToolNameShape(rawError);
   if (reserved !== undefined) {
@@ -171,7 +189,7 @@ export function classifyMcpFailure(
       ...(server.authTokenEnv !== undefined ? { authTokenEnv: server.authTokenEnv } : {})
     },
     env,
-    catalog,
+    recipe,
     storedSecrets
   );
   if (auth.state === "needs-key" && auth.missingEnv.length > 0) {
@@ -202,6 +220,15 @@ export function classifyMcpFailure(
     return buildHint("local-setup", `  ⚠ MCP "${server.name}" needs local setup — ${fix}`, server.name, shownError);
   }
 
+  if (transport === "http" && server.authTokenEnv === undefined && isSignInShape(m, server.headerNames ?? [])) {
+    return buildHint(
+      "needs-oauth",
+      `  ⚠ MCP "${server.name}" needs you to sign in — run: ${mcpSignInCommand(server.name)}, ${line ? "then start the chat again" : `then /mcp reconnect ${server.name}`}` +
+        ` · it takes an API key instead? omega mcp add ${server.name} --url <URL> --auth-token-env <VARIABLE>`,
+      server.name,
+      shownError
+    );
+  }
   if (isAuthRejectionShape(m)) {
     const keyName = auth.requiresEnv[0];
     const fix = keyName !== undefined
@@ -222,14 +249,14 @@ export function classifyMcpFailure(
   if (transport === "http" && isNotMcpShape(m)) {
     return buildHint(
       "not-mcp",
-      `  ⚠ MCP "${server.name}" — ${server.url} answered, but not with MCP (wrong endpoint path?) · fix the URL, ${thenRetry}`,
+      `  ⚠ MCP "${server.name}" — ${addressOrigin(server.url)} answered, but not with MCP (wrong endpoint path?) · check its address (omega mcp get ${server.name}) and fix it, ${thenRetry}`,
       server.name,
       shownError
     );
   }
   return buildHint(
     "unavailable",
-    `  ⚠ MCP "${server.name}" failed to connect · ${retries}`,
+    `  ⚠ MCP "${server.name}" ${(transport === "http" ? remoteFailureReason(m, server.name) : undefined) ?? "failed to connect"} · ${retries}`,
     server.name,
     shownError
   );
@@ -238,4 +265,19 @@ export function classifyMcpFailure(
 function buildHint(kind: McpFailureKind, headline: string, name: string, rawError: string): McpFailureHint {
   const details = `    details: MCP server '${name}' unavailable: ${rawError.slice(0, DETAIL_CAP)}`;
   return { kind, headline, details, note: `${headline}\n${details}` };
+}
+
+/** Why a remote server could not be used, in words, for the answers that no key, sign-in or other path fixes. */
+function remoteFailureReason(m: string, name: string): string | undefined {
+  const status = /\bstatus (\d{3})\b/.exec(m)?.[1];
+  if (status === "410") return "is no longer at this address (410) — look up its current one, then: omega mcp remove " + name + " and omega mcp add " + name + " --url <URL>";
+  if (status === "429") return "gets too many requests right now (429) — wait a minute";
+  if (status?.startsWith("5") === true) return `has a problem of its own right now (${status}) — wait a little`;
+  if (status === undefined && m.startsWith("mcp http request failed") || m.includes("redirects are disabled")) return `could not be reached — check its address (omega mcp get ${name}) and your network`;
+  return undefined;
+}
+
+/** The host part of an address: its path, query or user part may hold the server's key. */
+function addressOrigin(url: string | undefined): string {
+  return url !== undefined && URL.canParse(url) ? new URL(url).origin : "its address";
 }

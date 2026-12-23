@@ -1191,7 +1191,7 @@ function optionalRuntimeAdapterManifestPath(args: readonly string[]): string | u
 }
 
 async function readJsonFile(filePath: string): Promise<unknown> {
-  return JSON.parse(await readFile(filePath, "utf8")) as unknown;
+  return readJsonInput(filePath, "omega runtime-adapter");
 }
 
 async function writeJsonFile(filePath: string, value: unknown): Promise<void> {
@@ -1359,3 +1359,6 @@ type Mutable<T> = {
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { maskCaughtErrorText, maskEchoedField, maskEchoedSpan, maskEchoedValue } from "./environment-variable-name.js";
+
+// Imported last (hoisted) so the lines above keep their numbers.
+import { readJsonInput } from "./run-spec-file.js";

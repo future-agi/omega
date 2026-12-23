@@ -64,7 +64,7 @@
       "packages/cli/src/chat/tui/slash.ts:919-925": [{ "text": "if (hasReceiptFlag(trimmed)) return { kind: \"passthrough\", text: trimmed };", "sha": "6ff32a543065" }],
       "packages/cli/src/cli-main.ts:1473": [{ "text": "return;", "sha": "8beaabe25ab7" }],
       "packages/cli/src/import/index.ts:1-12": [{ "text": "/**", "sha": "eae31d880e7f" }],
-      "packages/cli/src/mcp-command.ts:144-213": [{ "text": "if (sub === \"add\") {", "sha": "508324cfeb6d" }],
+      "packages/cli/src/mcp-command.ts:144-213": [{ "text": "if (sub === \"add\") {", "sha": "2756656f9e71" }],
       "packages/cli/src/mcp-command.ts:390-428": [{ "text": "// W2-06 — `omega mcp test <name>`: live probe of ONE configured server (connect → list tools →", "sha": "90507111b5b7" }],
       "packages/cli/src/mcp-command.ts:691-695": [{ "text": "}", "sha": "5f46b14638d2" }],
       "packages/cli/src/mcp-command.ts:815-825": [{ "text": "}", "sha": "be1c3a0050df" }],

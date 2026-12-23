@@ -172,7 +172,7 @@ import {
 } from "./chat/tui-self-awareness.js";
 import { memberSafeTools } from "./society/tool-member-runner.js";
 import { createChatSessionSpend, estimateChatTurnCostUsd, priceChatTurn, type ChatSessionCost } from "./chat/turn-cost.js";
-import { createAtifTrajectoryRecorder, resolveAtifPath, resolveLaunchReasoningEffort, resolvePositiveIntLaunchOption, type AtifTrajectoryRecorder } from "./chat/atif-trajectory.js";
+import { createAtifTrajectoryRecorder, resolveAtifPath, resolveLaunchReasoningEffort, resolvePositiveIntLaunchOption, type AtifTrajectoryRecorder } from "./chat/atif-trajectory.js"; import { createLeftOutOutputLimitNote } from "./chat/left-out-output-limit.js";
 import { createRequire } from "node:module";
 import { CHAT_ALPHA_PARITY_COST_OPTIONS, createChatOmegaRuntime } from "./chat/omega-runtime.js";
 import { formatVerificationCaveat } from "./chat/interactive-verification.js";
@@ -2065,7 +2065,7 @@ async function runChatCommand(
   // follow-up line is folded as a course-correction over the preserved (partial) work, not a cold-start prompt.
   // Undefined except in the one turn immediately after an interrupt. See chat-steering.ts.
   let steerContext: SteerContext | undefined;
-  let oneShotFailed = false;
+  let oneShotFailed = false; const leftOutLimitNote = createLeftOutOutputLimitNote(args, io.env ?? process.env); const sayLeftOutLimit = (): void => { const note = leftOutLimitNote(activeProvider); if (note !== undefined) process.stderr.write(`omega chat: ${note}\n`); }; // stderr also under --json, before the turn draws
   let hardBudgetExitCode: number | undefined;
   let structuredIoExitCode: number | undefined;
   let lastTurnFailed = false;
@@ -2437,7 +2437,7 @@ async function runChatCommand(
     // GATING: the header is printed ONLY on the rich/TTY path (liveStream) so captured/--json/non-TTY
     // output is byte-identical. The test path (isTty:false) never sees this output.
     const preTurnSignal = deriveCognitionSignal(line);
-    lastCognitionClass = classifyCognition({ signal: preTurnSignal });
+    lastCognitionClass = classifyCognition({ signal: preTurnSignal }); sayLeftOutLimit();
 
     if (!json) {
       // On the readline path the input already appears as `▸ <line>`; skip the redundant `you` header.
@@ -2544,7 +2544,7 @@ async function runChatCommand(
         if (switched.ok) {
           const nextProv = decorateReasoningProvider(switched.provider);
           registerChatWorkflowRuntimeProvider(app.runtime.providers, nextProv);
-          activeProvider = nextProv;
+          activeProvider = nextProv; sayLeftOutLimit();
           model = switched.model ?? nextProv.id;
           activeProviderId = nextProv.id;
           const nextAgent = chatAgent(

@@ -158,7 +158,7 @@ describe("Studio project loading", () => {
   it("a manifest that is not valid JSON is named without the excerpt JSON.parse quotes (it may hold an env value)", async () => {
     const invalidEnvValue = ["sk", "unquoted", "1234567890"].join("-");
     const dir = await project({ "omega.studio.json": `{ "env": { "STUDIO_TEST_KEY": ${invalidEnvValue} }, "entries": [] }` });
-    expect(() => discoverStudioProject(dir)).toThrow(/^\.\/omega\.studio\.json is not valid JSON: JSON Unexpected character$/);
+    expect(() => discoverStudioProject(dir)).toThrow(/^\.\/omega\.studio\.json is not valid JSON: JSON Unexpected character at line 1 column 31$/);
   });
 
   it("--workflow is a one-entry project named after its workflow", async () => {

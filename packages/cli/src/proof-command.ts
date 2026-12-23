@@ -1,4 +1,4 @@
-import { readFile } from "node:fs/promises";
+import { } from "node:fs/promises";
 import path from "node:path";
 import {
   FileOmegaProofReceiptStore,
@@ -288,7 +288,7 @@ function proofReceiptRecordFilterFromArgs(args: readonly string[]): OmegaProofRe
 }
 
 async function readJsonFile(filePath: string): Promise<unknown> {
-  return JSON.parse(await readFile(filePath, "utf8")) as unknown;
+  return readJsonInput(filePath, "omega proof");
 }
 
 function printProofHelp(io: ProofCommandIo): void {
@@ -390,3 +390,6 @@ function proofIntegrityLine(summary: OmegaProofReceiptStatusSummary, args: reado
 function proofIntegrityRequirementMet(args: readonly string[], summary: OmegaProofReceiptStatusSummary | undefined): boolean {
   return !hasFlag(args, "--require-integrity") || summary?.integrity === "verified";
 }
+
+// Imported last (hoisted) so the lines above keep their numbers.
+import { readJsonInput } from "./run-spec-file.js";

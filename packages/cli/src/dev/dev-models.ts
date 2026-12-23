@@ -5,7 +5,7 @@
 // is made to a provider or catalogue. A model with no vendor prefix
 // (a function or test model) needs no key and is not listed.
 
-import { readFileSync } from "node:fs";
+import { readJsonFileSync, readTextFileSync } from "../json-file.js";
 import path from "node:path";
 import { describeModelRoute, VERTEX_CREDENTIAL_ENV_KEYS } from "@omega/core";
 import type { StudioProject } from "@omega/studio";
@@ -203,7 +203,7 @@ function missingVariables(missing: readonly ProjectModel[]): string {
  */
 export function declaredEnvNames(root: string): string[] {
   let manifest: unknown;
-  try { manifest = JSON.parse(readFileSync(path.join(root, "omega.studio.json"), "utf8")); } catch { return []; }
+  try { manifest = readJsonFileSync(path.join(root, "omega.studio.json")); } catch { return []; }
   if (typeof manifest !== "object" || manifest === null) return [];
   const sources = [(manifest as { env?: unknown }).env];
   const entries = (manifest as { entries?: unknown }).entries;
@@ -212,7 +212,7 @@ export function declaredEnvNames(root: string): string[] {
   for (const source of sources) {
     if (typeof source === "string") {
       let text = "";
-      try { text = readFileSync(path.resolve(root, source), "utf8"); } catch { continue; }
+      try { text = readTextFileSync(path.resolve(root, source)); } catch { continue; }
       for (const line of splitLiteral(regExpReplace(text, /\r\n/g, "\n"), "\n")) {
         const match = regExpExec(/^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*\S/, line);
         if (match !== null) names.push(match[1]!);

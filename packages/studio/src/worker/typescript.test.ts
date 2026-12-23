@@ -70,6 +70,12 @@ describe("worker TypeScript loading", () => {
     expect(none.hint).toContain("JS build step");
     expect(none.hint).not.toContain("tsx");
     expect(typeScriptLoadError(new Error("boom"), "x", "./x.ts", root, "strip-types")).toBeUndefined();
+    const windowsRoot = "C:\\work\\repo";
+    const windowsError = new SyntaxError("Parse failure");
+    windowsError.stack = `SyntaxError: Parse failure\n    at ${windowsRoot}\\entries\\broken.ts:7`;
+    expect(typeScriptLoadError(windowsError, "windows", "./entries/broken.ts", windowsRoot, "strip-types")).toMatchObject({
+      message: "Entry \"windows\": ./entries/broken.ts:7 has a syntax error: Parse failure"
+    });
   });
 });
 

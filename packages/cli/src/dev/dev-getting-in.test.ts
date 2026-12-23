@@ -133,6 +133,13 @@ describe("Studio's own port", () => {
     await expect(startOnFreePort({ kind: "exact", port: 4191 }, async (port) => { throw taken(port); }))
       .rejects.toThrow("Port 4191 is in use. Stop what holds it, or start omega dev without --port to take the next free one.");
     await expect(startOnFreePort({ kind: "default" }, async (port) => { throw taken(port); }, 2)).rejects.toThrow("Ports 4191 to 4192 are all in use");
+    // Windows keeps some ports for itself: listen answers EACCES there, and the next port is tried as for a taken one.
+    const kept = (port: number, syscall = "listen") => Object.assign(new Error(`${syscall} EACCES`), { code: "EACCES", syscall });
+    expect(await startOnFreePort({ kind: "default" }, async (port) => { if (port < 4193) throw kept(port); return port; })).toBe(4193);
+    await expect(startOnFreePort({ kind: "exact", port: 4191 }, async (port) => { throw kept(port); })).rejects.toMatchObject({
+      code: "EACCES", message: "Port 4191 is kept by the system on this machine. Start omega dev without --port to take the next free one."
+    });
+    await expect(startOnFreePort({ kind: "default" }, async (port) => { throw kept(port, "open"); })).rejects.toThrow("open EACCES");
     // An exact port a browser refuses is refused before anything starts, in the flag and in the start.
     expect(exactPortProblem(4190)).toBe("Port 4190 is on the Fetch Standard's blocked-port list: Firefox and Safari will not open Studio there. Pick another --port.");
     expect([exactPortProblem(0), exactPortProblem(4191)]).toEqual([undefined, undefined]);

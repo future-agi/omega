@@ -175,7 +175,7 @@ The settings that choose a backend and its model:
 
 A key can come from four places, and the chat checks them in a fixed order (next section). Use the environment variable in CI, a key file for one machine, and `omega login` to store it once for every project.
 
-`omega setup --provider <vendor>`, or `omega connect --provider <vendor>`, sets up that one vendor. A vendor whose key is already stored or set is reported ready. Otherwise, in a terminal, setup asks for its key straight away; `ollama` and `lmstudio` need none.
+`omega setup --provider <vendor>`, or `omega connect --provider <vendor>`, sets up that one vendor. A vendor whose key is already stored or set is reported ready. Otherwise, in a terminal, setup asks for its key straight away; `ollama` and `lmstudio` need none. In a terminal, `omega setup openai` does the same.
 
 With no terminal, a ready vendor exits 0, and so do `ollama` and `lmstudio`, with nothing stored. Any other vendor exits 2, naming `omega login <vendor> --api-key --key <key>`, which stores it, and so does every vendor that needs a key with `--add` or `--force`. With either flag, `ollama` and `lmstudio` exit 2 and say how to start their server. Checked first, `--json` or a headless flag such as `--answers` exits 2 and names the answers' `backend` instead. A `--provider` with no name after it exits 2 too.
 

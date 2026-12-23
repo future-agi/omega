@@ -47,7 +47,7 @@
 import { registerInProcessFileTurn } from "./stores/memory-erasure-sync.js";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { constants } from "node:fs";
-import { open, readFile, rename, rm, stat, utimes } from "node:fs/promises";
+import { open, readFile, rename, rm, stat, utimes } from "node:fs/promises"; import { onceFileIsFree } from "./windows-open-file.js";
 import path from "node:path";
 import { randomBytes } from "node:crypto";
 import { notifyDocumentPublished, refuseLinkedTarget, resolveStorePath, resolveStoreTarget, sweepOrphanedTempFiles, syncDirectory, writeSynced } from "./memory-file-durability.js";
@@ -318,7 +318,7 @@ export async function writeFileExclusively(
           );
         }
         refuseLinkedTarget(key); verifyPinnedRootEntry(key, tmpPath, written); // the pinned root and the temp in it are re-verified immediately before the publish
-        await rename(tmpPath, key);
+        await onceFileIsFree(() => rename(tmpPath!, key), async () => { const ours = await stillOwnsLock(lockPath, token); refuseLinkedTarget(key); verifyPinnedRootEntry(key, createdTemp!, written); return ours && signal?.aborted !== true; }); // Windows can ask for more than one try: every check above holds for each
         tmpPath = undefined; verifyPinnedRootEntry(key, key, written); // and the published name in the pinned root is the temp written above
         notifyDocumentPublished(key);
         await syncDirectory(path.dirname(key));
@@ -329,12 +329,12 @@ export async function writeFileExclusively(
           await handle.close().catch(() => undefined);
         }
         if (tmpPath !== undefined) {
-          await rm(tmpPath, { force: true });
+          { const left = tmpPath; await onceFileIsFree(() => rm(left, { force: true })); }
         }
         // Only release a lock that is still ours: a broken lock now belongs to another writer, and
         // removing it would hand a third writer a document nobody is guarding.
         if (await stillOwnsLock(lockPath, token)) {
-          await rm(lockPath, { force: true });
+          await onceFileIsFree(() => rm(lockPath, { force: true }));
         }
       }
       return;
@@ -353,7 +353,7 @@ export async function writeFileAtomically(filePath: string, contents: string): P
   try {
     await writeSynced(tmpPath, contents);
     refuseLinkedTarget(target);
-    await rename(tmpPath, target);
+    await onceFileIsFree(() => rename(tmpPath, target), async () => { refuseLinkedTarget(target); return true; });
     notifyDocumentPublished(target);
   } catch (error) {
     await rm(tmpPath, { force: true });

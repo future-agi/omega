@@ -5,7 +5,7 @@ import { randomUUID } from "node:crypto";
  * Precedence: Managed profiles > Project profiles (trusted workspace only) > User profiles > Built-in profiles.
  * Managed policy mode locks and managed tool/sandbox restrictions ALWAYS remain enforced on top of any profile.
  */
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import type { SandboxNetworkPolicy } from "@omega/core";
@@ -89,7 +89,7 @@ export function projectPermissionProfilesPath(workspaceRoot: string): string {
 
 function readProfilesFile(filePath: string, source: "user" | "project"): PermissionProfile[] {
   try {
-    const raw = readFileSync(filePath, "utf8");
+    const raw = readTextFileSync(filePath);
     const parsed: unknown = JSON.parse(raw, (key, value: unknown) =>
       FORBIDDEN_KEYS.has(key) ? undefined : value,
     );
@@ -258,6 +258,9 @@ export function saveUserPermissionProfile(
     encoding: "utf8",
     mode: 0o600,
   });
-  renameSync(tmpPath, filePath);
+  replaceFileSync(tmpPath, filePath);
   return filePath;
 }
+// Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { replaceFileSync } from "../replace-file.js";
+import { readTextFileSync } from "../json-file.js";

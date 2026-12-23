@@ -26,7 +26,7 @@
  *
  * A `--sessions` id reaches a session with no user, as a session id reaches a memory record with no owner.
  */
-import { chmod, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { chmod, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { isDurableRunRecord, withFileStoreLock, type DurableRunRecord, type JsonObject, type Message } from "@omega/core";
 import { CHAT_SESSION_USER_METADATA_KEY } from "./chat/chat-user-id.js";
@@ -333,7 +333,7 @@ async function writeJsonAtomic(file: string, value: unknown): Promise<void> {
   const temporary = `${file}.${process.pid}.erase.tmp`;
   await writeFile(temporary, `${JSON.stringify(value, null, 2)}\n`, { encoding: "utf8", mode: 0o600 });
   await chmod(temporary, 0o600).catch(() => undefined);
-  await rename(temporary, file);
+  await replaceFile(temporary, file);
 }
 
 // ---- follow-up a (fi-security ruling (A) covers session holders; the fix is scope): appended so no line above moves ----
@@ -462,3 +462,5 @@ function holdsAuthoredErasedTurn(other: readonly Message[], erased: readonly Mes
     message.role === "user" && typeof message.content === "string" && chatTurnAuthorOf(message) === erasedOwner && erasedUserTexts.has(message.content)
   );
 }
+// Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { replaceFile } from "./replace-file.js";

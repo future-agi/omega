@@ -1,4 +1,4 @@
-import { readFile } from "node:fs/promises";
+import { readTextFile } from "./json-file.js";
 import { experimentRemoteCommand, EXPERIMENT_REMOTE_USAGE } from "./experiment-remote.js";
 import { studioConnectionHelp } from "./studio-connection-help.js";
 import {
@@ -210,7 +210,7 @@ export async function experimentCommand(
   // --- Load variants file ---
   let variantsRaw: string;
   try {
-    variantsRaw = await readFile(variantsPath, "utf8");
+    variantsRaw = await readTextFile(variantsPath);
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
     err.write(`experiment run: cannot read variants file '${maskEchoedSpan(variantsPath)}': ${maskCaughtErrorText(e, msg)}\n`);
@@ -251,7 +251,7 @@ export async function experimentCommand(
   if (baselinePath) {
     let baselineRaw: string;
     try {
-      baselineRaw = await readFile(baselinePath, "utf8");
+      baselineRaw = await readTextFile(baselinePath);
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
       err.write(`experiment run: cannot read baseline file '${maskEchoedSpan(baselinePath)}': ${maskCaughtErrorText(e, msg)}\n`);

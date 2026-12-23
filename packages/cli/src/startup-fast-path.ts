@@ -295,7 +295,7 @@ function readJsonFileChecked(
         };
       }
     }
-    const parsed: unknown = JSON.parse(readFileSync(fd, "utf8"));
+    const parsed: unknown = options.requirePrivatePerms === true ? JSON.parse(readFileSync(fd, "utf8")) : readJsonFileSync(fd);
     if (typeof parsed === "object" && parsed !== null && !Array.isArray(parsed)) {
       return { doc: parsed as Record<string, unknown> };
     }
@@ -601,3 +601,6 @@ export function tryRunStartupFastPath(
   }
   return { handled: false };
 }
+
+// Imported last (hoisted) so the lines above keep their numbers.
+import { readJsonFileSync } from "./json-file.js";

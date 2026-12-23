@@ -66,7 +66,7 @@ import {
   realpathSync,
   type BigIntStats,
   type Dirent,
-  type Stats
+  type Stats, existsSync
 } from "node:fs";
 import { createHash, randomBytes } from "node:crypto";
 import {
@@ -6293,7 +6293,7 @@ function runSpawnedCommandImmediate(options: SpawnOptions): Promise<SandboxComma
       const result = {
         exitCode: cancelled ? 130 : 1,
         ...output,
-        stderr: output.stderr || (cancelled ? "Command cancelled." : error.message),
+        stderr: output.stderr || (cancelled ? "Command cancelled." : spawnFailureText(error, options)),
         timedOut,
         timeoutMs: options.timeoutMs,
         ...(cancelled ? { cancelled: true } : {}),
@@ -7308,7 +7308,7 @@ async function canonicalizeFromNearestExistingAncestor(resolved: string, mustExi
 
 function relativeToRoot(root: string, resolved: string): string {
   const relative = path.relative(root, resolved);
-  return relative === "" ? "." : relative;
+  return relative === "" ? "." : relative.split(path.sep).join("/");
 }
 
 /**
@@ -7621,4 +7621,10 @@ function withSpawnObserverOf(original: SandboxRunCommand, copy: SandboxRunComman
 }
 function notifySandboxSpawn(command: SandboxRunCommand, spawn: SandboxSpawn): void {
   try { sandboxSpawnObservers.get(command)?.(spawn); } catch { /* an observer cannot change or fail the command */ }
+}
+
+/** A missing bash (Alpine has none) is named, with the next step, after Node's own text. ENOENT also means a missing cwd, which is left as it is. */
+function spawnFailureText(error: Error, options: { readonly command: string; readonly cwd: string }): string {
+  const missing = (error as NodeJS.ErrnoException).code === "ENOENT" && options.command === "bash" && process.platform !== "win32" && existsSync(options.cwd);
+  return missing ? `${error.message}: bash is not installed, and shell commands need it. Install it with the package manager of this system (Alpine: apk add bash), then try again.` : error.message;
 }

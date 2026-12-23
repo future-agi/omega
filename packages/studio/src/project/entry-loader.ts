@@ -5,7 +5,7 @@ import type { JsonObject } from "@omega/core";
 // Studio worker it refuses first (caller-guard B2), and the worker loads through boundary/protected-project-loader.ts
 // on its own bootstrap authority.
 
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import path from "node:path";
 import { PROJECT_CAPABILITIES_FILENAME } from "@omega/core";
@@ -97,7 +97,7 @@ async function jsonCompanion(source: StudioProjectSource, importModule: ImportMo
     if (declaration.type !== "json") return [];
     // Explicit capabilities preserve omega run's declared/stubbed contract; do not import companion code for them.
     if (existsSync(path.join(path.dirname(declaration.filePath), PROJECT_CAPABILITIES_FILENAME))) return [];
-    try { return [JSON.parse(readFileSync(declaration.filePath, "utf8")) as unknown]; } catch { return []; }
+    try { return [readProjectJson(declaration.filePath)]; } catch { return []; }
   });
   return specs.length === 0 ? undefined : loadInitCompanion(source.root, specs, importModule);
 }
@@ -119,7 +119,7 @@ async function loadEntry(
   let value: unknown;
   let exportName: string;
   if (declaration.type === "json") {
-    try { value = JSON.parse(readFileSync(declaration.filePath, "utf8")); }
+    try { value = readProjectJson(declaration.filePath); }
     catch (error) {
       // JSON.parse's reason without the excerpt it may quote (an entry file can hold env values, as the manifest can), and what to fix.
       return failed(declaration, { code: "module_failed", message: `${declaration.module} is not valid JSON: ${jsonReason(error)}`,
@@ -228,3 +228,6 @@ function workflowDeclaredInputSchema(body: StudioEntryBody): JsonObject | undefi
   }
   return undefined;
 }
+
+// Imported last (imports are hoisted) so the cited line numbers above are unchanged.
+import { readProjectJson } from "./project-text.js";

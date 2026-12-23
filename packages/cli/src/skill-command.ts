@@ -175,7 +175,7 @@ export async function skillCommand(
   // --- Load and parse ---
   let raw: string;
   try {
-    raw = await readFile(artifactPath, "utf8");
+    raw = await readTextFile(artifactPath);
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
     err.write(`skill verify: cannot read file '${maskEchoedSpan(artifactPath)}': ${maskCaughtErrorText(e, msg)}\n`);
@@ -253,3 +253,6 @@ export async function skillCommand(
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { maskCaughtErrorText, maskEchoedSpan } from "./environment-variable-name.js";
+
+// Imported last (hoisted) so the lines above keep their numbers.
+import { readTextFile } from "./json-file.js";

@@ -188,7 +188,7 @@ describe("D2-INSTALL-REALPATH: a location that vanishes during resolution", () =
       };
       const statSync = (...args: unknown[]): unknown => { fault("stat", args[0]); return Reflect.apply(actual.statSync, actual, args); };
       const realpathSync = Object.assign((...args: unknown[]): unknown => { fault("realpath", args[0]); return Reflect.apply(actual.realpathSync, actual, args); },
-        { native: actual.realpathSync.native });
+        { native: (...args: unknown[]): unknown => { fault("realpath", args[0]); return Reflect.apply(actual.realpathSync.native, actual, args); } });
       return { ...actual, statSync, realpathSync };
     });
     try {

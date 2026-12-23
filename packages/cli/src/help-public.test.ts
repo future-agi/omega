@@ -249,6 +249,21 @@ describe.skipIf(!existsSync(bin))("the bin adds the hint to an unknown command (
   });
 });
 
+describe.skipIf(!existsSync(bin))("the bin answers other version and help spellings (built CLI)", () => {
+  // `logout` and `login` run on the bin's fast path (cli-fast-dispatch.ts), the others in cli-main.ts.
+  it.each([["--v"], ["logout", "--version"], ["login", "--version"], ["evolve", "--version"]])("omega %s %s prints the version", (...args) => {
+    const words = args.filter((word) => typeof word === "string");
+    const result = spawnSync(process.execPath, [bin, ...words], {
+      cwd: scratch,
+      encoding: "utf8",
+      timeout: 60_000,
+      env: { PATH: process.env.PATH ?? "/usr/bin:/bin", HOME: scratch, OMEGA_HOME: path.join(scratch, "home"), NO_COLOR: "1", OMEGA_TELEMETRY: "0", OMEGA_NO_UPDATE_CHECK: "1", NODE_NO_WARNINGS: "1" }
+    });
+    expect(result.stdout).toMatch(/^\d+\.\d+\.\d+\S*\n$/u);
+    expect(result.status).toBe(0);
+  }, 70_000);
+});
+
 describe("a family's --help lists every subcommand", () => {
   it("keeps every subcommand and its detail lines, across writes (it used to drop the internal ones)", () => {
     const filter = familyHelpFilter("release");

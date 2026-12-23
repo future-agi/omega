@@ -494,7 +494,7 @@ export interface ModelUsage {
    */
   readonly cacheReadInputTokens?: number;
   /**
-   * Prompt tokens written to the provider's prompt cache (Anthropic `cache_creation_input_tokens`, OpenRouter `prompt_tokens_details.cache_write_tokens`).
+   * Prompt tokens written to the provider's prompt cache (Anthropic `cache_creation_input_tokens`, Chat Completions `prompt_tokens_details.cache_write_tokens`, Responses `input_tokens_details.cache_write_tokens`).
    * Already inside {@link inputTokens} for built-in providers; custom providers' reported counts pass through without reconciliation.
    */
   readonly cacheWriteInputTokens?: number;

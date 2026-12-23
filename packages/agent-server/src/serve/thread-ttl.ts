@@ -23,7 +23,7 @@ export function readThreadTtlConfig(projectPath: string): ThreadTtlConfig {
     if (directory && !existsSync(file)) return importedLangGraphThreadTtl(projectPath);
     const real = realpathSync(file), relative = path.relative(root, real);
     if (relative === ".." || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative)) throw new Error();
-    raw = JSON.parse(readFileSync(real, "utf8"));
+    raw = JSON.parse(decodeProjectText(readFileSync(real)));
   } catch { throw new Error("Invalid project auth configuration"); }
   const threads = raw !== null && typeof raw === "object" && Object.hasOwn(raw, "threads")
     ? parseStudioProjectManifest({ entries: [], threads: (raw as Record<string, unknown>).threads }).threads : undefined;
@@ -56,7 +56,7 @@ function importedLangGraphThreadTtl(projectPath: string): ThreadTtlConfig {
 /** Whether langgraph.json sets checkpointer.ttl, read with own-property checks only; an unreadable file may, so it counts. */
 function mayDeclareCheckpointerTtl(file: string): boolean {
   let raw: unknown;
-  try { raw = JSON.parse(readFileSync(file, "utf8")); } catch { return true; }
+  try { raw = JSON.parse(decodeProjectText(readFileSync(file))); } catch { return true; }
   if (raw === null || typeof raw !== "object" || !Object.hasOwn(raw, "checkpointer")) return false;
   const checkpointer = (raw as Record<string, unknown>).checkpointer;
   if (checkpointer === null || typeof checkpointer !== "object" || !Object.hasOwn(checkpointer, "ttl")) return false;
@@ -138,3 +138,6 @@ export function serveThreadTtl(options: {
   schedule();
   return { stop: async () => { stopped = true; clearTimeout(timer); await pending; } };
 }
+
+// Imported last (imports are hoisted) so the cited line numbers above are unchanged.
+import { decodeProjectText } from "../project-text.js";

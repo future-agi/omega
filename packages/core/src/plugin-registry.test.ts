@@ -193,6 +193,37 @@ describe("resolveOmegaPluginMcpServers", () => {
     expect(server?.trusted).toBe(false);
   });
 
+  it("keeps package names, URLs and flag values as arguments", () => {
+    const manifest = manifestOf({
+      config: [],
+      contributes: {
+        mcpServers: [{
+          name: "filesystem",
+          command: "npx",
+          args: ["-y", "@modelcontextprotocol/server-filesystem@2026.8.31", "https://example.com/mcp", "--config=/etc/x.json", "./server.mjs"]
+        }]
+      }
+    });
+    const resolution = resolveOmegaPluginMcpServers([installed({ manifest })], { ...resolveOptions, env: {} });
+    expect(resolution.servers[0]?.args).toEqual([
+      "-y",
+      "@modelcontextprotocol/server-filesystem@2026.8.31",
+      "https://example.com/mcp",
+      "--config=/etc/x.json",
+      path.resolve("/plugins/acme-wordcount", "./server.mjs")
+    ]);
+  });
+
+  it("absolutizes Windows-style plugin commands and arguments", () => {
+    const manifest = manifestOf({
+      config: [],
+      contributes: { mcpServers: [{ name: "windows", command: "bin\\srv.exe", args: [".\\x.js"] }] }
+    });
+    const resolution = resolveOmegaPluginMcpServers([installed({ manifest })], { ...resolveOptions, env: {} });
+    expect(resolution.servers[0]?.command).toBe(path.resolve("/plugins/acme-wordcount", "bin\\srv.exe"));
+    expect(resolution.servers[0]?.args).toEqual([path.resolve("/plugins/acme-wordcount", ".\\x.js")]);
+  });
+
   it("NEVER starts a plugin whose required config is missing, and says why", () => {
     const resolution = resolveOmegaPluginMcpServers([installed()], { ...resolveOptions, env: {} });
     expect(resolution.servers).toEqual([]);

@@ -398,7 +398,7 @@ export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLoo
     assertHeldSecretAdmission();
     await writeFile(tmpPath, text, { encoding: "utf8", mode: 0o600 });
     await chmod(tmpPath, 0o600).catch(() => undefined);
-    await rename(tmpPath, filePath);
+    await replaceFile(tmpPath, filePath);
   }
 }
 
@@ -425,3 +425,5 @@ async function fileExists(filePath: string): Promise<boolean> {
 function isMissingFileError(error: unknown): boolean {
   return error instanceof Error && "code" in error && (error as NodeJS.ErrnoException).code === "ENOENT";
 }
+// Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { replaceFile } from "../replace-file.js";

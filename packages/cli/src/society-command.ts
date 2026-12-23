@@ -1,4 +1,4 @@
-import { readFile } from "node:fs/promises";
+import { readTextFile } from "./json-file.js";
 import {
   optimizeSociety,
   createModelBidderProvider,
@@ -296,7 +296,7 @@ async function loadJsonFile(
 ): Promise<{ ok: true; value: unknown } | { ok: false; exitCode: number }> {
   let raw: string;
   try {
-    raw = await readFile(filePath, "utf8");
+    raw = await readTextFile(filePath);
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
     err.write(`${context}: cannot read ${label} file '${maskEchoedSpan(filePath)}': ${maskCaughtErrorText(e, msg)}\n`);

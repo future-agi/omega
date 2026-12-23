@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { mkdir, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
 import {
   FileOmegaRuntimeAdapterRegistry,
@@ -177,7 +177,7 @@ function metadataFromArgs(args: readonly string[]): JsonObject | undefined {
 }
 
 async function readJsonObjectFile(filePath: string): Promise<JsonObject> {
-  return jsonObject(JSON.parse(await readFile(filePath, "utf8")), filePath);
+  return jsonObject(await readJsonInput(filePath, "omega portable"), filePath);
 }
 
 async function writeJsonFile(filePath: string, value: OmegaPortableTraceReplayRun): Promise<void> {
@@ -327,3 +327,6 @@ Cross-family coverage (cases from two or more transport families) is required un
 When every case carries a proof receipt, their fingerprints must match. --require-proof-receipt-equality (or spec.requireProofReceiptEquality=true) also fails cases that carry none; --skip-proof-receipt-equality (the default) lets those through.
 `);
 }
+
+// Imported last (hoisted) so the lines above keep their numbers.
+import { readJsonInput } from "./run-spec-file.js";

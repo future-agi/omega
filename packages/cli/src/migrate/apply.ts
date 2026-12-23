@@ -137,7 +137,7 @@ function readJsonRecordSafe(workspaceRoot: string, relPath: string): Record<stri
   try {
     const confined = resolveConfinedPath(workspaceRoot, relPath);
     if (!confined || !existsSync(confined)) return {};
-    const parsed: unknown = JSON.parse(readFileSync(confined, "utf8"));
+    const parsed: unknown = readJsonFileSync(confined);
     return parsed !== null && typeof parsed === "object" && !Array.isArray(parsed)
       ? (parsed as Record<string, unknown>)
       : {};
@@ -668,3 +668,6 @@ export function rollbackMigration(
     };
   }
 }
+
+// Imported last (hoisted) so the lines above keep their numbers.
+import { readJsonFileSync } from "../json-file.js";

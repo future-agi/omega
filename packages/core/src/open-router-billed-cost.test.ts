@@ -18,8 +18,6 @@ const request: ModelRequest = {
 const tokens = { prompt_tokens: 100, completion_tokens: 10, total_tokens: 110, prompt_tokens_details: { cached_tokens: 30, cache_write_tokens: 20 } };
 // Local price of the usage above: 50*2 + 30*0.2 + 20*3 + 10*8 = 246 per million = 0.000246 USD.
 const LOCAL_USD = 0.000246;
-// Without the cache write count: 70*2 + 30*0.2 + 10*8 = 226 per million.
-const LOCAL_USD_OTHER_ROUTE = 0.000226;
 
 function fixture(usage: JsonObject, baseUrl = endpoint) {
   const provider = new ChatCompletionsCompatibleProvider({
@@ -102,8 +100,7 @@ describe("OpenRouter billed cost", () => {
     it(`${mode}: another route records nothing and prices locally`, async () => {
       for (const baseUrl of ["https://compatible.example/v1", `${endpoint}/proxy`, "https://openrouter.ai.example/api/v1"]) {
         const { response, usd } = await charged({ ...tokens, cost: 0.75, is_byok: true }, stream, baseUrl);
-        // The cache write count is read on the direct route only, so its 20 tokens price at the input rate here.
-        expect(usd).toBeCloseTo(LOCAL_USD_OTHER_ROUTE, 9);
+        expect(usd).toBeCloseTo(LOCAL_USD, 9);
         expect(response.usage ?? {}).not.toHaveProperty("providerReportedCost");
         expect(response.usage ?? {}).not.toHaveProperty("providerReportedByok");
       }

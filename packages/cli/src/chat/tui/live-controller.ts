@@ -88,7 +88,7 @@ import {
   type OmegaTuiSelfAwarenessMcpServer,
 } from "../tui-self-awareness.js";
 import { TUI_NATIVE_COMMANDS, tuiNativeHelpCommands } from "./slash.js";
-import { chatApprovalPosture, chatReducedTrustNotice, makeChatApproveTool, looksUnclassifiedDestructive, looksOpaqueOrEgressCapable, quickShellEscalation, withOrchestrationScriptGateRecording } from "../approval-gate.js";
+import { chatApprovalPosture, chatReducedTrustNotice, makeChatApproveTool, looksUnclassifiedDestructive, looksOpaqueOrEgressCapable, quickShellEscalation, withOrchestrationScriptGateRecording } from "../approval-gate.js"; import { createLeftOutOutputLimitNote } from "../left-out-output-limit.js";
 import { taskTreeOrchestrationRequested } from "../approval-orchestration.js";
 import { enforceDeclinedWrites, liftDeclinedWritesForNewUserTurn } from "../declined-write-gate.js";
 import { loadApprovalRules, matchApprovalRule, saveApprovalRule } from "../approval-rules.js";
@@ -384,13 +384,13 @@ import {
   readSync,
   readFileSync,
   realpathSync,
-  renameSync,
   statSync,
   unlinkSync,
   rmSync,
   writeFileSync,
   writeSync,
 } from "node:fs";
+import { replaceFileSync } from "../../replace-file.js";
 import path from "node:path";
 import { resetTerminalTitle } from "./notify.js";
 import { turnFailureHeadline } from "./notify-policy.js";
@@ -1549,7 +1549,7 @@ function writeTuiRuntimeRouteWitness(options: {
     `.witness-${process.pid}-${randomUUID()}.tmp`,
   );
   writeFileSync(temporary, serialized, { encoding: "utf8", mode: 0o600, flag: "wx" });
-  renameSync(temporary, target);
+  replaceFileSync(temporary, target);
 }
 const GOVERNED_PROCESS_PROVENANCE_ENV = "OMEGA_TUI_GOVERNED_PROCESS";
 const GOVERNED_PROCESS_SIGTERM_GRACE_MS = 500;
@@ -3200,7 +3200,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   // witness's provider/providerId/providerSource/authMode fields. Falls back to the resolved
   // `activeBackend` when no backend was explicitly named (keyless fallback, injected provider).
   let routeWitnessBackend = "echo";
-  let activeProvider = "echo";
+  let activeProvider = "echo"; const leftOutLimitNote = createLeftOutOutputLimitNote(options.args, options.io.env ?? process.env);
   let activeProviderSource: TuiParityProviderSource = "other";
   let activeOpenAiAuthRoute: TuiOpenAiAuthRoute = { authMode: "unknown" };
   // True only for the IMPLICIT keyless echo fallback (nothing requested a backend) — the HUD's
@@ -7303,7 +7303,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           const unavailable = bridged.diagnostics.filter((d) => d.status === "unavailable");
           if (fresh.length === 0) {
             return { ok: false, note: unavailable.length > 0
-              ? safeTuiError("TUI-MCP-006", "MCP reconnect")
+              ? unavailable.find((d) => d.failure === "needs-oauth" || d.failure === "needs-key")?.note.split("\n")[0]!.trim() /* names the server and the variable, never the raw error */ ?? safeTuiError("TUI-MCP-006", "MCP reconnect")
               : "reconnect added no new tools" };
           }
           const names = wanted.map((sv) => `"${sv.name}"`).join(", ");
@@ -9416,7 +9416,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           // memory store — so remembered facts (the `remember` tool, prior sessions) would never resurface without
           // this. Prepend relevant workspace facts and this agent's own failed-tool cautions to THIS turn's model input only (transient; the stored
           // user message stays clean). Applies to normal AND society turns. Best-effort — never breaks a turn.
-          turnRecalledFactCount = 0; if (memoryStore !== undefined && !isTrivialChatPrompt(modelInput, { hasPriorAssistantTurn: turn > 0 })) {
+          const leftOutLimit = leftOutLimitNote(liveProvider); if (leftOutLimit !== undefined) h.onMessage({ id: `output-limit-${createIdentifierSuffix()}`, role: "system", text: leftOutLimit }); turnRecalledFactCount = 0; if (memoryStore !== undefined && !isTrivialChatPrompt(modelInput, { hasPriorAssistantTurn: turn > 0 })) {
             try {
               emitLifecycle("memory.recall.start");
               // Best-effort by design, so it is also BOUNDED: a slow memory backend costs this turn

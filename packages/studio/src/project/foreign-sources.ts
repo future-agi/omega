@@ -22,7 +22,7 @@ export function readForeignSources(location: string): ForeignSources {
   const read = (file: string): unknown => {
     const resolved = realpathSync(file);
     if (!isStudioForeignSourcePath(relativeTo(root, resolved))) throw new Error("Foreign sources must stay inside the project.");
-    try { return JSON.parse(readFileSync(resolved, "utf8")); }
+    try { return readProjectJson(resolved); }
     catch { throw new Error(`${path.basename(file)} is not valid JSON.`); }
   };
   const raw = read(input);
@@ -134,7 +134,7 @@ export function importedLangGraphBridge(
   }
   const config = relativeTo(root, configFile);
   let raw: unknown;
-  try { raw = JSON.parse(readFileSync(configFile, "utf8")); }
+  try { raw = readProjectJson(configFile); }
   catch {
     if (skip) { onSkipped?.(skippedConfig(unreadableFile("langgraph.json is not valid JSON.", "fix its JSON syntax"))); return undefined; }
     throw new Error(`${config} is not valid JSON.`);
@@ -303,7 +303,7 @@ export function importedLangGraphAuth(location: string, trustedRoot?: string): L
   const root = realpathSync(location);
   const configFile = path.join(root, "langgraph.json");
   let raw: unknown;
-  try { raw = JSON.parse(readFileSync(configFile, "utf8")); }
+  try { raw = readProjectJson(configFile); }
   catch (error) {
     // Only a missing file declares no auth; any other read or parse failure must not silently drop a declared auth.
     if (typeof error === "object" && error !== null && Object.hasOwn(error, "code") && (error as { code?: unknown }).code === "ENOENT") return undefined;
@@ -552,7 +552,7 @@ function nodeProjectOf(root: string): { readonly sdk: string } | { readonly modu
 /** The first Node bridge SDK the project's own package.json depends on, or undefined (no package.json, or none named). */
 function nodeBridgeSdkOf(root: string): string | undefined {
   let manifest: unknown;
-  try { manifest = JSON.parse(readFileSync(path.join(root, "package.json"), "utf8")); }
+  try { manifest = readProjectJson(path.join(root, "package.json")); }
   catch { return undefined; }
   const named = new Set<string>();
   for (const field of ["dependencies", "devDependencies", "optionalDependencies", "peerDependencies"]) {
@@ -585,3 +585,4 @@ function nodeBridgeMissing(script: string, asked: { readonly sdk: string } | { r
 
 // Imported last (imports are hoisted) so the cited line numbers above are unchanged.
 import { jsonReason } from "./manifest.js";
+import { readProjectJson } from "./project-text.js";

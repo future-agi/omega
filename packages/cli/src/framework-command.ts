@@ -69,7 +69,7 @@ function projectRootForManifest(manifestPath: string): string {
 }
 
 async function frameworkCheck(args: readonly string[], io: FrameworkCommandIo): Promise<number> {
-  const manifestPath = await frameworkCheckManifestPath(positional(args));
+  const manifestPath = await frameworkManifestPath(positional(args), "check");
   if (!manifestPath) {
     throw new Error(`Usage: ${FRAMEWORK_CHECK_USAGE}`);
   }
@@ -141,7 +141,7 @@ async function frameworkBundle(args: readonly string[], io: FrameworkCommandIo):
 }
 
 async function frameworkCommands(args: readonly string[], io: FrameworkCommandIo): Promise<number> {
-  const manifestPath = positional(args)[0];
+  const manifestPath = await frameworkManifestPath(positional(args).slice(0, 1), "commands");
   if (!manifestPath) {
     throw new Error(`Usage: ${FRAMEWORK_COMMANDS_USAGE}`);
   }
@@ -157,7 +157,7 @@ async function frameworkCommands(args: readonly string[], io: FrameworkCommandIo
 }
 
 async function frameworkStatus(args: readonly string[], io: FrameworkCommandIo): Promise<number> {
-  const manifestPath = positional(args)[0];
+  const manifestPath = await frameworkManifestPath(positional(args).slice(0, 1), "status");
   if (!manifestPath) {
     throw new Error(`Usage: ${FRAMEWORK_STATUS_USAGE}`);
   }
@@ -414,7 +414,7 @@ ${renderFamilyHelp(FRAMEWORK_COMMANDS)}
 }
 
 async function readJsonFile(filePath: string): Promise<unknown> {
-  return JSON.parse(await readFile(filePath, "utf8")) as unknown;
+  return readJsonInput(filePath, "omega framework");
 }
 
 async function readAgentSpec(filePath: string): Promise<AgentSpec> {
@@ -623,20 +623,20 @@ function receiptErrorForDisplay(error: unknown): unknown {
 
 // `omega init` once wrote `omega framework check .omega/framework/*/omega.framework.json --json` as the scaffold's
 // `framework` script. cmd.exe never expands a `*`, so on Windows the pattern itself reached `frameworkCheck` and the
-// read failed with a raw ENOENT (on POSIX too, when nothing matched). `framework check` now expands a `*` or `?` in a
+// read failed with a raw ENOENT (on POSIX too, when nothing matched). `check`, `commands` and `status` expand a `*` or `?` in a
 // path that does not exist itself, the same way on every OS. Imported last, as above, so the cited lines do not move.
 import { readdir, stat } from "node:fs/promises";
 import { regExpTester } from "./own-fields.js";
 
-/** A `framework check` pattern that names no manifest, or several. Thrown, so it exits 1 as the command's usage error does. */
+/** A manifest pattern that names no manifest, or several. Thrown, so it exits 1 as the command's usage error does. */
 class FrameworkManifestPatternError extends Error {
   readonly pattern: string;
   readonly matches: readonly string[];
-  constructor(pattern: string, matches: readonly string[]) {
+  constructor(pattern: string, matches: readonly string[], command: string) {
     super(
       matches.length === 0
-        ? `Framework manifest file not found: nothing matches ${pattern}. Pass the bundle's manifest path, for example: omega framework check .omega/framework/<id>/omega.framework.json --json`
-        : `Invalid argument: ${pattern} matches ${matches.length} framework manifests, and framework check reads one. Pass one of them:\n${matches.map((match) => `  ${match}`).join("\n")}`
+        ? `Framework manifest file not found: nothing matches ${pattern}. Pass the bundle's manifest path, for example: omega framework ${command} .omega/framework/<id>/omega.framework.json --json`
+        : `Invalid argument: ${pattern} matches ${matches.length} framework manifests, and framework ${command} reads one. Pass one of them:\n${matches.map((match) => `  ${match}`).join("\n")}`
     );
     this.name = "FrameworkManifestPatternError";
     this.pattern = pattern;
@@ -645,12 +645,12 @@ class FrameworkManifestPatternError extends Error {
 }
 
 /**
- * The manifest `framework check` reads for its arguments. Several paths are refused by name. The one argument is returned as it is when it is missing or
+ * The manifest a framework command reads for its arguments. Several paths are refused by name. The one argument is returned as it is when it is missing or
  * empty (the usage error), when it has no `*` or `?`, or when that path exists or cannot be looked at for another
  * reason than being absent (the read then fails as it always did). Otherwise it is expanded: exactly one match is
  * returned, and none or several throw FrameworkManifestPatternError, which names them. It never picks the first.
  */
-async function frameworkCheckManifestPath(paths: readonly string[]): Promise<string | undefined> {
+async function frameworkManifestPath(paths: readonly string[], command: "check" | "commands" | "status"): Promise<string | undefined> {
   if (paths.length > 1) {
     // A shell that expands the old scaffold's `.omega/framework/*/omega.framework.json` passes every match. Reading
     // only the first would report the others as checked when they were not, so several paths are refused by name.
@@ -664,7 +664,7 @@ async function frameworkCheckManifestPath(paths: readonly string[]): Promise<str
   }
   const matches = await expandFrameworkManifestPattern(requested);
   if (matches.length !== 1) {
-    throw new FrameworkManifestPatternError(requested, matches);
+    throw new FrameworkManifestPatternError(requested, matches, command);
   }
   return matches[0];
 }
@@ -764,3 +764,6 @@ async function isFrameworkManifestFile(candidate: string): Promise<boolean> {
 function isMissingPathError(error: unknown): boolean {
   return error instanceof Error && "code" in error && (error.code === "ENOENT" || error.code === "ENOTDIR");
 }
+
+// Imported last (hoisted) so the lines above keep their numbers.
+import { readJsonInput } from "./run-spec-file.js";

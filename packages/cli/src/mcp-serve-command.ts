@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { readFile } from "node:fs/promises";
+import { parseJsonText, readTextFile } from "./json-file.js";
 
 const MCP_SERVE_DEFAULT_VERSION: string = (() => {
   for (const rel of ["../package.json", "../../package.json", "./package.json"]) {
@@ -102,7 +102,7 @@ export async function mcpServeCommand(args: readonly string[], io: McpServeIo = 
   const specPath = valueAfter(args, "--spec") ?? "omega.agent.json";
   let agent: AgentSpec;
   try {
-    agent = parseAgentSpec(JSON.parse(await readFile(specPath, "utf8")));
+    agent = parseAgentSpec(parseJsonText(await readTextFile(specPath)));
   } catch (error) {
     err(`omega mcp serve: cannot read the agent spec ${maskEchoedSpan(specPath)}: ${maskCaughtErrorText(error, error instanceof Error ? error.message : String(error))}\n`);
     return 1;

@@ -1,4 +1,4 @@
-import { readFile } from "node:fs/promises";
+import { readTextFile } from "./json-file.js";
 import {
   attributeRun,
   extractMemoryReadsFromTrace,
@@ -309,7 +309,7 @@ export async function attributeCommand(
   // --- Load file ---
   let raw: string;
   try {
-    raw = await readFile(tracePath, "utf8");
+    raw = await readTextFile(tracePath);
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
     err.write(`attribute: cannot read file '${maskEchoedSpan(tracePath)}': ${maskCaughtErrorText(e, msg)}\n`);

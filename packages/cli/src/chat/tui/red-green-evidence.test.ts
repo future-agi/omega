@@ -178,6 +178,18 @@ describe("red→green evidence", () => {
     rooted.record(edit());
     rooted.record(shell("npm test", 0));
     expect(rooted.evidence()).toBeDefined();
+
+    const windows = createRedGreenEvidenceTracker({ workspaceRoot: "C:\\work\\repo" });
+    windows.record({ ...shell("npm test", 1), arguments: { command: "npm test", cwd: "C:\\work\\repo\\packages\\a" } });
+    windows.record(edit("packages/a/src/calc.js"));
+    windows.record(shell("cd 'C:\\work\\repo\\packages\\a' && npm test", 0));
+    expect(windows.evidence()).toBeDefined();
+
+    const posix = createRedGreenEvidenceTracker({ workspaceRoot: "/srv/app" });
+    posix.record(shell("cd /srv/App && npm test", 1));
+    posix.record(edit());
+    posix.record(shell("cd /srv/app && npm test", 0));
+    expect(posix.evidence()).toBeUndefined();
   });
 
   it("reads a bare `test` word as a test run only when it is the segment's own command", () => {

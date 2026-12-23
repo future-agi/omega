@@ -112,13 +112,13 @@ export function requireBundleInput(file: string, stat?: Stats, excluded = bundle
 /** Read from the checked descriptor, not from a second resolution of its pathname. */
 export function readBundleInput(file: string): string {
   const excluded = bundleSecretFiles();
-  if (!excluded) return readFileSync(file, "utf8");
+  if (!excluded) return decodeProjectText(readFileSync(file));
   const fd = openSync(file, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
   try {
     const opened = fstatSync(fd);
     if (!opened.isFile()) throw new Error("The project requires a regular file as a bundle input.");
     requireBundleInput(file, opened, excluded);
-    return readFileSync(fd, "utf8");
+    return decodeProjectText(readFileSync(fd));
   } finally { closeSync(fd); }
 }
 
@@ -145,3 +145,6 @@ export function withBundleAllowedSecretFiles<T>(paths: readonly string[], operat
 export function bundleAllowedSecretFiles(): ReadonlySet<string> | undefined {
   return allowedSecretScope.getStore();
 }
+
+// Imported last (imports are hoisted) so the cited line numbers above are unchanged.
+import { decodeProjectText } from "../project-text.js";

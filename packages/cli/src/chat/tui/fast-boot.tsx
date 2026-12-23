@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { createElement, useEffect, useRef, useState } from "react";
@@ -6,7 +6,7 @@ import { Box, render, Text, useInput, useStdout } from "ink";
 import { markBinOwnsProcess } from "../../bin-process.js";
 import { stopStartupProgress } from "../../startup-progress.js";
 import { chatLaunchError, shouldRouteToChatTui } from "../../chat-command/tui-routing.js";
-import { chatPromptArgument, expandBackendModelArgument } from "../../chat-command/launch-args.js";
+import { chatPromptArgument, expandBackendModelArgument, splitBackendAndModelFlags } from "../../chat-command/launch-args.js";
 import { maybeShowChatUpdateNotice } from "../../chat-command/update-notice.js";
 import { chatProviderCatalogEntryForBackend } from "../provider-catalog-data.js";
 import { CONNECT_VENDORS, DEFAULT_MODELS, vendorEnvApiKey } from "../../connect/vendor-metadata.js";
@@ -65,7 +65,7 @@ function ownFlagValue(args: readonly string[], flag: string): string | undefined
 function readJsonSafe(file: string): Record<string, unknown> | undefined {
   if (!existsSync(file)) return undefined;
   try {
-    const parsed = JSON.parse(readFileSync(file, "utf8")) as unknown;
+    const parsed = readJsonFileSync(file);
     return typeof parsed === "object" && parsed !== null && !Array.isArray(parsed)
       ? (parsed as Record<string, unknown>)
       : undefined;
@@ -559,7 +559,7 @@ export async function tryRunFastChatTui(
     return true;
   }
 
-  const expandedArgs = expandBackendModelArgument(rawArgs);
+  const expandedArgs = expandBackendModelArgument(splitBackendAndModelFlags(rawArgs));
   if (chatPromptArgument(expandedArgs) !== undefined) {
     return false;
   }
@@ -671,3 +671,6 @@ export async function tryRunFastChatTui(
   process.exitCode = exitCode;
   return true;
 }
+
+// Imported last (hoisted) so the lines above keep their numbers.
+import { readJsonFileSync } from "../../json-file.js";

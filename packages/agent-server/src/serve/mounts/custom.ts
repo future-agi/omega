@@ -186,7 +186,7 @@ export async function createCustomMount(projectPath: string, dataRoot?: string, 
     const directory = (await stat(projectPath)).isDirectory();
     const root = await realpath(directory ? projectPath : path.dirname(projectPath));
     const manifest = directory ? path.join(root, "omega.studio.json") : projectPath;
-    const http = parseStudioProjectManifest(existsSync(manifest) ? JSON.parse(await readFile(manifest, "utf8")) : { entries: [] }).http ?? {};
+    const http = parseStudioProjectManifest(existsSync(manifest) ? JSON.parse(decodeProjectText(await readFile(manifest))) : { entries: [] }).http ?? {};
     check(shape(http, ["routes", "mounts", "middleware", "lifespan"]));
     const lifespan = Object.hasOwn(http, "lifespan") ? http.lifespan : undefined;
     check(lifespan === undefined || (shape(lifespan, ["module", "export"]) && Object.hasOwn(lifespan, "module") && Object.hasOwn(lifespan, "export")));
@@ -452,3 +452,6 @@ export async function createCustomMount(projectPath: string, dataRoot?: string, 
     };
   } catch { await close(); throw startupFailure ?? new Error("Invalid custom HTTP configuration"); }
 }
+
+// Imported last (imports are hoisted) so the cited line numbers above are unchanged.
+import { decodeProjectText } from "../../project-text.js";

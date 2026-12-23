@@ -150,7 +150,12 @@ function windowsQuote(arg: string): string {
 
 /** The same command as one line, for printing: each argument quoted for the platform it will be pasted into. */
 export function npmRollbackLine(entry: RegistryInstallEntry, platform: NodeJS.Platform = process.platform): string {
-  return commandLine(["npm", ...npmRollbackArgs(entry)], platform);
+  return commandLine([npmWord(platform), ...npmRollbackArgs(entry)], platform);
+}
+
+/** The word a person types to start npm. PowerShell blocks plain `npm` on a new Windows; `npm.cmd` works in PowerShell, cmd and Git Bash. */
+export function npmWord(platform: NodeJS.Platform): string {
+  return platform === "win32" ? "npm.cmd" : "npm";
 }
 
 /** A command and its arguments as one line to print or paste, each argument quoted for `platform`'s shell. */

@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import { realpathSync } from "node:fs";
-import { lstat, mkdir, readFile as readFileFromDisk, rename, unlink, writeFile as writeFileToDisk } from "node:fs/promises";
+import { lstat, mkdir, readFile as readFileFromDisk, unlink, writeFile as writeFileToDisk } from "node:fs/promises";
 import path from "node:path";
 import type {
   LocalSandbox,
@@ -508,7 +508,7 @@ async function writeWorkspaceIndex(sandbox: Sandbox, content: string): Promise<v
       // O_EXCL prevents a pre-created temporary symlink from being followed. Renaming the verified
       // temporary file replaces a leaf symlink itself rather than writing through it.
       await writeFileToDisk(temporaryPath, content, { encoding: "utf8", flag: "wx", mode: 0o600 });
-      await rename(temporaryPath, indexPath);
+      await replaceFile(temporaryPath, indexPath);
     } finally {
       await unlink(temporaryPath).catch(() => undefined);
     }
@@ -1710,3 +1710,5 @@ function countTextLines(value: string): number {
 function writeOut(io: ChatContextIo, value: string): void {
   (io.stdout ?? process.stdout).write(value);
 }
+// Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { replaceFile } from "../replace-file.js";

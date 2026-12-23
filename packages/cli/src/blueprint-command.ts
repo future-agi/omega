@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { mkdir, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { parseAgentSpec, type JsonObject } from "@omega/core";
 import {
@@ -38,7 +38,7 @@ export async function blueprintCommand(args: string[]): Promise<number> {
 async function blueprintFromSpec(args: string[]): Promise<void> {
   const specPath = valueAfter(args, "--spec") ?? args[0] ?? "omega.agent.json";
   const outputPath = valueAfter(args, "--out");
-  const agent = parseAgentSpec(JSON.parse(await readFile(specPath, "utf8")));
+  const agent = parseAgentSpec(await readJsonInput(specPath, "omega blueprint"));
   const blueprintId = valueAfter(args, "--id");
   const blueprintName = valueAfter(args, "--name");
   const blueprint = createAgentBlueprintFromSpec(agent, {
@@ -76,7 +76,7 @@ async function blueprintValidate(args: string[]): Promise<number> {
   if (!blueprintPath) {
     throw new Error("Usage: omega blueprint validate <omega.blueprint.json>");
   }
-  const parsed = parseAgentBlueprint(JSON.parse(await readFile(blueprintPath, "utf8")));
+  const parsed = parseAgentBlueprint(await readJsonInput(blueprintPath, "omega blueprint"));
   const result = compileAgentBlueprint(parsed);
   printBlueprintResult({
     action: "validate",
@@ -93,7 +93,7 @@ async function blueprintCompile(args: string[]): Promise<number> {
     throw new Error("Usage: omega blueprint compile <omega.blueprint.json> --out omega.agent.json");
   }
   const outputPath = valueAfter(args, "--out");
-  const parsed = parseAgentBlueprint(JSON.parse(await readFile(blueprintPath, "utf8")));
+  const parsed = parseAgentBlueprint(await readJsonInput(blueprintPath, "omega blueprint"));
   const result = compileAgentBlueprint(parsed);
   if (result.agent && outputPath) {
     await writeJsonFile(outputPath, result.agent);
@@ -202,3 +202,6 @@ async function writeJsonFile(outputPath: string, value: unknown): Promise<void> 
     throw error;
   }
 }
+
+// Imported last (hoisted) so the lines above keep their numbers.
+import { readJsonInput } from "./run-spec-file.js";

@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { mkdir, readFile, readdir, rename, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { setTimeout as sleep } from "node:timers/promises";
+import { setTimeout as sleep } from "node:timers/promises"; import { onceFileIsFree } from "./windows-open-file.js";
 
 /**
  * A lock is a directory `<store>.lock` that always holds an `owner.json` (the holder's pid, a random token and the time it was taken).
@@ -137,7 +137,7 @@ async function takeLock(lockPath: string, queueKey: string, token: string): Prom
 async function releaseLock(lockPath: string, token: string): Promise<void> {
   const tombstone = `${lockPath}.${token}.dead`;
   try {
-    await rename(lockPath, tombstone);
+    await onceFileIsFree(() => rename(lockPath, tombstone)); // on Windows a waiting process that reads the owner record holds it for a moment
   } catch (error) {
     if (isNodeErrorCode(error, "ENOENT")) {
       return;
@@ -146,7 +146,7 @@ async function releaseLock(lockPath: string, token: string): Promise<void> {
   }
   const [, heldToken] = (await readLockOwner(tombstone)) ?? [];
   if (heldToken === token) {
-    await rm(tombstone, { recursive: true, force: true });
+    await onceFileIsFree(() => rm(tombstone, { recursive: true, force: true }));
     return;
   }
   // Not this holder's lock: another process took it after this one was judged stale. Put it back.
@@ -177,7 +177,7 @@ async function clearStaleFileStoreLock(lockPath: string, sweepOrphans = true): P
   // Take the stale lock down by renaming it, then check it is still the one judged stale: a holder may have replaced it meanwhile.
   const tombstone = `${lockPath}.${randomUUID()}.dead`;
   try {
-    await rename(lockPath, tombstone);
+    await onceFileIsFree(() => rename(lockPath, tombstone), async () => { const now = await readLockOwner(lockPath); return now?.[0] === ownerPid && now?.[1] === ownerToken; });
   } catch (error) {
     if (isNodeErrorCode(error, "ENOENT")) {
       return true;
@@ -186,7 +186,7 @@ async function clearStaleFileStoreLock(lockPath: string, sweepOrphans = true): P
   }
   const [takenPid, takenToken] = (await readLockOwner(tombstone)) ?? [];
   if (takenToken === ownerToken && takenPid === ownerPid) {
-    await rm(tombstone, { recursive: true, force: true });
+    await onceFileIsFree(() => rm(tombstone, { recursive: true, force: true }));
     return true;
   }
   await rename(tombstone, lockPath).catch(() => rm(tombstone, { recursive: true, force: true }));

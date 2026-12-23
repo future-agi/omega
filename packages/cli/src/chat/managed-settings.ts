@@ -705,7 +705,7 @@ function loadManagedSettingsFile(
         error: `Managed settings file "${filePath}" exceeds ${MAX_MANAGED_SETTINGS_BYTES} bytes.`,
       };
     }
-    const raw = readFileSync(filePath, "utf8");
+    const raw = readTextFileSync(filePath);
     const parsed = stripForbiddenKeys(raw);
     if (!isPlainObject(parsed)) {
       return {
@@ -1181,3 +1181,6 @@ export function checkManagedModePolicy(
   }
   return { allowed: true };
 }
+
+// Imported last (hoisted) so the lines above keep their numbers.
+import { readTextFileSync } from "../json-file.js";

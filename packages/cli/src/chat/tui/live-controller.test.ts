@@ -17675,6 +17675,31 @@ describe("live controller — MCP.4 hot-reconnect (no restart)", () => {
     expect(c.messages.some((m) => m.text.includes("flaky_echo"))).toBe(true);
   }, 30000);
 
+  it("a server that wants a sign-in leads there from /mcp reconnect and /mcp list", async () => {
+    const c = collector();
+    const controller = createLiveTuiController({
+      io: {
+        provider: new FixtureProvider("hi"),
+        memory: new InMemoryMemoryStore(),
+        workspace: process.cwd(),
+        env: { ...process.env, OMEGA_HOME: home },
+        mcpClientFactory: () =>
+          ({ async listTools() { throw new Error("MCP HTTP request failed with status 401."); }, async callTool() { return { content: [] }; } }) as McpClient
+      },
+      args: [],
+      workspaceRoot: process.cwd()
+    });
+    await controller.start(c.handlers);
+    expect(controller.addMcpServer!({ name: "docs", url: "https://docs.example/mcp" }).ok).toBe(true);
+    const res = await controller.reconnectMcp!("docs");
+    expect(res.ok).toBe(false);
+    expect(res.note).toContain("needs you to sign in — run: omega mcp login docs, then /mcp reconnect docs");
+    controller.dispatchSlash!("/mcp list");
+    await vi.waitFor(() => {
+      expect(c.messages.some((m) => m.text.includes("needs sign-in: omega mcp login docs"))).toBe(true);
+    }, { timeout: 8_000 });
+  }, 30000);
+
   it("/mcp list reports a FAILED reconnect as unavailable, not the startup 'configured' (f0000)", async () => {
     // Pre-fix the per-server status came from the STARTUP bridge outcomes only: a server added this
     // session whose `/mcp reconnect` just failed (TUI-MCP-006) still listed as "configured · auth ok".

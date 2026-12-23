@@ -18,7 +18,7 @@
       "packages/cli/src/connect/models-dev.ts:24-30": [{ "text": "export const MODELS_DEV_URL = \"https://models.dev/api.json\";", "sha": "4e668ed9f55e" }],
       "packages/cli/src/connect/store.ts:129-132": [{ "text": "const STORE_FILE = \"connect.json\";", "sha": "e861d0a6ff32" }],
       "packages/cli/src/connect/store.ts:173-178": [{ "text": "export function connectBaseHomeDir(env: NodeJS.ProcessEnv = process.env): string {", "sha": "aed1a9e1d1c7" }],
-      "packages/cli/src/doctor/fixes.ts:37-51": [{ "text": "const existed = existsSync(configPath);", "sha": "65a89e4ecb1f" }],
+      "packages/cli/src/doctor/fixes.ts:37-51": [{ "text": "const existed = existsSync(configPath);", "sha": "42a7716e936e" }],
       "packages/cli/src/memory-embedder-selection.ts:185-360": [{ "text": "function build(", "sha": "48ef8f41131e" }],
       "packages/cli/src/memory-embedder-selection.ts:60-66": [{ "text": "/** Every value `OMEGA_EMBEDDER` takes. */", "sha": "65d7bc327215" }],
       "packages/cli/src/model-resolver.ts:117-120": [{ "text": "/** Vertex embedding model. Default `OMEGA_EMBEDDING_MODEL` when semantic recall is on, else the adapter's smoke-proven `text-embedding-004`. */", "sha": "760f7e45c2fe" }],

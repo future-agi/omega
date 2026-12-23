@@ -9,7 +9,7 @@
 // createOmega app over the same tool registry and skills with Studio's hooks (a tool that needs a person asks the
 // one using Studio). It is no module export, so the workflow entry keeps its bare-runner path unchanged.
 
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync } from "node:fs";
 import path from "node:path";
 import {
   EchoModelProvider, OmegaRuntime, PROJECT_CAPABILITIES_FILENAME, ProviderRegistry, ToolRegistry,
@@ -30,7 +30,7 @@ export function jsonEntryModule(entryFile: string, root: string, spec: unknown):
   // Stubs name the file relative to the project, so a run's output never carries a host path.
   const declaredIn = relativeTo(root, file);
   let capabilities;
-  try { capabilities = parseProjectCapabilities(JSON.parse(readFileSync(file, "utf8")), declaredIn); }
+  try { capabilities = parseProjectCapabilities(readProjectJson(file), declaredIn); }
   catch (error) {
     const reason = error instanceof SyntaxError ? `is not valid JSON: ${jsonReason(error)}` : `cannot be used: ${(error as Error).message}`;
     throw new StudioEntryLoadFailure("invalid_entry", `${declaredIn} ${reason}`);
@@ -50,3 +50,6 @@ export function jsonEntryModule(entryFile: string, root: string, spec: unknown):
 export function jsonEntryChatApp(module: object): ((studio: StudioRuntimeHooks) => unknown) | undefined {
   return chatApps.get(module);
 }
+
+// Imported last (imports are hoisted) so the cited line numbers above are unchanged.
+import { readProjectJson } from "./project-text.js";

@@ -29,6 +29,23 @@ function hasStatusCode(message: string, code: string): boolean {
   return new RegExp(`(^|[^0-9])${code}([^0-9]|$)`).test(message);
 }
 
+/**
+ * True when a vendor's reply says in words that the key is wrong. Not every vendor answers 401: Google and xAI send a
+ * 400 and Sarvam a 403, so the status alone would call a mistyped key an unknown failure.
+ */
+export function saysKeyRefused(message: string): boolean {
+  const m = message.toLowerCase();
+  return (
+    m.includes("invalid api key") ||
+    m.includes("invalid_api_key") ||
+    m.includes("api_key_invalid") ||
+    m.includes("incorrect api key") ||
+    m.includes("pass a valid api key") ||
+    m.includes("api key not valid") ||
+    m.includes("api key expired")
+  );
+}
+
 /** True when a turn-error message looks like a provider AUTH failure (401 / invalid credentials). */
 export function isAuthError(message: string): boolean {
   const m = message.toLowerCase();
@@ -36,7 +53,7 @@ export function isAuthError(message: string): boolean {
     hasStatusCode(m, "401") ||
     m.includes("authentication_error") ||
     m.includes("invalid authentication") ||
-    m.includes("invalid api key") ||
+    saysKeyRefused(message) ||
     m.includes("unauthorized") ||
     m.includes("invalid x-api-key")
   );
@@ -64,6 +81,16 @@ export function isUsageLimitError(message: string): boolean {
   );
 }
 
+/**
+ * True when a refusal that mentions the plan or a billing page says itself that a short wait is enough. Groq links its
+ * billing page in every rate limit. Google writes "Please retry in ..." into every quota reply, so there the wait must be
+ * seconds or a few minutes, and neither a daily limit nor `limit: 0` (a model the free tier does not have) counts.
+ */
+function saysWaitIsEnough(m: string): boolean {
+  if (m.includes("please retry in ")) return regExpTest(/please retry in (?:\dm)?[\d.]+m?s/u, m) && !regExpTest(/limit: 0\b|per[ _]?day/u, m);
+  return m.includes("rate limit reached") || m.includes("rate_limit_exceeded");
+}
+
 /** True when account-level quota or credit is exhausted (an immediate retry won't help). */
 export function isQuotaError(message: string): boolean {
   const m = message.toLowerCase();
@@ -71,12 +98,16 @@ export function isQuotaError(message: string): boolean {
     isUsageLimitError(message) ||
     m.includes("insufficient_quota") ||
     m.includes("insufficient quota") ||
-    m.includes("exceeded your current quota") ||
+    ((m.includes("exceeded your current quota") || m.includes("billing")) && !saysWaitIsEnough(m)) ||
     m.includes("quota exhausted") ||
     m.includes("quota_exhausted") ||
     m.includes("out of credit") ||
     m.includes("credit balance") ||
-    m.includes("billing") ||
+    m.includes("insufficient balance") ||
+    m.includes("balance is insufficient") ||
+    m.includes("used all available credits") ||
+    m.includes("doesn't have any credits") ||
+    m.includes("arrearage") ||
     m.includes("payment required") ||
     hasStatusCode(m, "402")
   );
@@ -295,4 +326,13 @@ const TLS_CERTIFICATE_VERIFICATION_MESSAGES: readonly RegExp[] = [
   /unable to (?:get local issuer certificate|verify (?:the )?(?:first )?certificate)/iu,
   /hostname\/(?:ip )?does not match certificate/iu
 ];
-import { regExpTest } from "../own-fields.js"; import { CONTEXT_WINDOW_FULL_FIX, isContextWindowFullError } from "./context-window-full.js";
+import { regExpReplace, regExpTest } from "../own-fields.js"; import { CONTEXT_WINDOW_FULL_FIX, isContextWindowFullError } from "./context-window-full.js";
+
+/**
+ * A failed reply without what it only quotes: Groq returns the model's attempt in `failed_generation`, and a validation
+ * error returns what the person sent in `input` (`input_value=` in Python's spelling). "billing" or "401" in there says
+ * nothing about the account. A quoted JSON string goes alone; anything else is cut to the end of the text.
+ */
+export function withoutQuotedText(reply: string): string {
+  return regExpReplace(reply, /\\*["'](?:failed_generation|input)\\*["']\s*:\s*(?:"[^"\\]*(?:\\.[^"\\]*)*(?:"|$)|.*$)|\binput_value=.*$/gsu, "");
+}

@@ -33,6 +33,8 @@ export interface McpAuthStateResult {
   readonly missingEnv: readonly string[];
   /** One honest follow-up line; always routes secret entry to the governed path, never chat. */
   readonly hint?: string;
+  /** The command that signs in, when the server itself asked for a sign-in. */
+  readonly signIn?: string;
 }
 
 function isSet(env: Readonly<Record<string, string | undefined>>, name: string): boolean {
@@ -80,15 +82,33 @@ export function mcpServerAuthState(
   return { state: "ready", requiresEnv, missingEnv };
 }
 
+/**
+ * What the server itself answered when chat last connected to it, over what its config suggests: an entry whose
+ * config names no key is not "ready" when the server refused it.
+ */
+export function mcpAuthStateAfterConnect(
+  configured: McpAuthStateResult,
+  failure: string | undefined,
+  signInCommand: string
+): McpAuthStateResult {
+  if (failure === "needs-oauth") {
+    return { ...configured, state: "needs-oauth", hint: `sign in with \`${signInCommand}\``, signIn: signInCommand };
+  }
+  if (failure === "needs-key" && configured.state === "ready") {
+    return { ...configured, state: "needs-key", hint: "the server refused the key it was sent" };
+  }
+  return configured;
+}
+
 /** A short tag for the text `/mcp list` rendering. */
 export function mcpAuthStateTag(result: McpAuthStateResult): string {
   switch (result.state) {
     case "ready":
       return "auth ok";
     case "needs-key":
-      return `needs ${result.missingEnv.join(", ")}`;
+      return result.missingEnv.length > 0 ? `needs ${result.missingEnv.join(", ")}` : "key refused";
     case "needs-oauth":
-      return "needs oauth";
+      return result.signIn !== undefined ? `needs sign-in: ${result.signIn}` : "needs oauth";
     case "local-setup":
       return "needs setup";
   }

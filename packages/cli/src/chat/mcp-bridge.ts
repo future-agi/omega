@@ -491,7 +491,7 @@ async function bridgeChatMcpServer(
         ...(server.command !== undefined ? { command: server.command } : {}),
         ...(serverUrl !== undefined ? { url: serverUrl } : {}),
         placeholderEnvKeys: mcpPlaceholderEnvKeys(server.env),
-        ...(server.authTokenEnv !== undefined ? { authTokenEnv: server.authTokenEnv } : {})
+        ...(server.authTokenEnv !== undefined ? { authTokenEnv: server.authTokenEnv } : {}), headerNames: Object.keys(server.headers ?? {})
       },
       raw,
       env,

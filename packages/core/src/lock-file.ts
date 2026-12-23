@@ -24,8 +24,11 @@ import { createHash, randomBytes } from "node:crypto";
 import { closeSync, linkSync, openSync, readFileSync, statSync, unlinkSync, writeFileSync, writeSync } from "node:fs";
 import { threadId } from "node:worker_threads";
 
-/** Hard-link errors that mean "this file system cannot link", not "the lock exists". */
-const LINK_UNSUPPORTED = new Set(["EPERM", "ENOTSUP", "EOPNOTSUPP", "ENOSYS", "EXDEV", "EMLINK"]);
+/**
+ * Hard-link errors that mean "this file system cannot link", not "the lock exists". Android answers EACCES for every
+ * hard link of an app; the temporary file beside it was just written, so the directory itself is writable.
+ */
+export const LINK_UNSUPPORTED: ReadonlySet<string | undefined> = new Set(["EACCES", "EPERM", "ENOTSUP", "EOPNOTSUPP", "ENOSYS", "EXDEV", "EMLINK"]);
 
 /**
  * A takeover holds its marker for a few synchronous file operations; a marker older than this was left

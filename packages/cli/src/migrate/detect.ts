@@ -1,4 +1,4 @@
-import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { existsSync, lstatSync, readdirSync, realpathSync, statSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import type {
@@ -64,7 +64,7 @@ function readTextSafe(filePath: string, allowedRoots?: readonly string[]): strin
     if (!isConfinedNonSymlinkPath(filePath, allowedRoots)) return undefined;
     const st = statSync(filePath);
     if (!st.isFile() || st.size > 2_000_000) return undefined;
-    return readFileSync(filePath, "utf8");
+    return readTextFileSync(filePath);
   } catch {
     return undefined;
   }
@@ -702,3 +702,6 @@ export function detectMigrationSources(options: {
     totalFrameworkConfigs: sources.reduce((acc, s) => acc + s.frameworkConfigs.length, 0)
   };
 }
+
+// Imported last (hoisted) so the lines above keep their numbers.
+import { readTextFileSync } from "../json-file.js";

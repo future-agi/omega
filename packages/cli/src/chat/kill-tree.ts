@@ -30,7 +30,7 @@ export interface PsProcessRow {
 
 /** Injectable effect seams; every field has a real default (ps / process.kill / setTimeout). */
 export interface KillTreeIo {
-  /** Read the live process table (default: `ps -axo pid=,pgid=,ppid=,command=`; [] on win32/error). */
+  /** Read the live process table (default: {@link readProcessTable}; [] on win32/error). */
   readonly listProcessTable?: () => readonly PsProcessRow[];
   /** Send a signal (default `process.kill`); MUST throw for a dead pid so signal-0 aliveness works. */
   readonly kill?: (pid: number, signal: NodeJS.Signals | 0) => void;
@@ -80,16 +80,21 @@ export function readProcessTable(): PsProcessRow[] {
   if (process.platform === "win32") {
     return [];
   }
-  try {
-    const out = execFileSync("ps", ["-axo", "pid=,pgid=,ppid=,command="], {
-      encoding: "utf8",
-      timeout: 2_000,
-      maxBuffer: 4 * 1024 * 1024
-    });
-    return parsePsProcessTable(out);
-  } catch {
-    return [];
+  // The second form is for the BusyBox ps of Alpine, which has no -ax and no `command` column; the parser skips its header.
+  for (const args of [["-axo", "pid=,pgid=,ppid=,command="], ["-o", "pid,pgid,ppid,args"]]) {
+    try {
+      const out = execFileSync("ps", args, {
+        encoding: "utf8",
+        timeout: 2_000,
+        maxBuffer: 4 * 1024 * 1024,
+        stdio: ["ignore", "pipe", "ignore"] // a refused option prints ps's usage text, which would land in the chat
+      });
+      return parsePsProcessTable(out);
+    } catch {
+      // Try the next form.
+    }
   }
+  return [];
 }
 
 /**

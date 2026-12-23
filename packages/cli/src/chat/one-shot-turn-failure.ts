@@ -11,7 +11,7 @@
  * resume command carries the launch's own --backend and --model. The caller exits 1.
  */
 import { VENDOR_PROFILES } from "../connect/backend.js";
-import { isAuthError, isNetworkError, isQuotaError, isRateLimitError } from "./auth-error-hint.js";
+import { isAuthError, isNetworkError, isQuotaError, isRateLimitError, withoutQuotedText } from "./auth-error-hint.js";
 import { isContextWindowFullError } from "./context-window-full.js"; import { chatProviderCatalogEntryForBackend } from "./provider-catalog.js";
 import { requestedChatBackend } from "./requested-backend.js";
 import { safeTuiDetailText } from "./tui/error-safety.js";
@@ -42,29 +42,29 @@ export interface OneShotTurnFailure {
   readonly session?: { readonly id: string; readonly resume: string };
 }
 
-const NOT_FOUND = /(^|[^0-9])404([^0-9]|$)|not[_ ]found|unknown model|no such model|does not exist|invalid model/iu;
+const NOT_FOUND = /(^|[^0-9])404([^0-9]|$)|not[_ ]found|unknown model|no such model|does not exist|invalid model|decommissioned|reached its end of life/iu;
 
 /** The provider's own words: `401 Incorrect API key provided: ...` from `Model provider x failed: 401 {"error":{...}}`. */
 export function oneShotFailureDetail(message: string): string {
   const flat = oneLine(message);
-  const body = /(?:^|\s)(\d{3})\s*(\{.*\})\s*$/u.exec(flat);
+  const body = /(?:^|\s)(\d{3})\s*(\{.*\}|\[.*\])(\s+[A-Z].*)?\s*$/u.exec(flat);
   if (body !== null) {
     try {
       const parsed = JSON.parse(body[2]!) as { error?: { message?: unknown } | string; message?: unknown };
-      const text = typeof parsed.error === "string" ? parsed.error : parsed.error?.message ?? parsed.message;
+      const text = typeof parsed.error === "string" ? parsed.error : parsed.error?.message ?? parsed.message ?? vendorReplyMessage(parsed);
       if (typeof text === "string" && text.trim().length > 0) {
-        return truncateText(safeTuiDetailText(`${body[1]} ${oneLine(text)}`, Number.MAX_SAFE_INTEGER), 300);
+        return truncateText(safeTuiDetailText(`${body[1]} ${oneLine(text)}${body[3] === undefined ? "" : ` (${body[3].trim()})`}`, Number.MAX_SAFE_INTEGER), 300);
       }
     } catch {
       // Not JSON after all: the whole line below.
     }
   }
-  const stripped = flat.replace(/^Model provider \S+ failed:\s*/u, "");
+  const stripped = errorPage(flat) ?? flat.replace(/^Model provider \S+ failed:\s*/u, "");
   return truncateText(safeTuiDetailText(stripped.length > 0 ? stripped : "the provider returned an empty error", Number.MAX_SAFE_INTEGER), 300);
 }
 
-export function classifyOneShotTurnFailure(message: string): OneShotTurnFailureCause {
-  if (isAuthError(message)) return "credential";
+export function classifyOneShotTurnFailure(reply: string): OneShotTurnFailureCause {
+  const message = withoutQuotedText(reply); if (isAuthError(message)) return "credential";
   if (isQuotaError(message)) return "quota";
   if (isRateLimitError(message)) return "rate-limit";
   if (isNetworkError(message)) return "unreachable";
@@ -100,7 +100,7 @@ export function buildOneShotTurnFailure(input: OneShotTurnFailureInput): OneShot
       case "quota":
         return { fix: `The ${name} account is out of credit or quota. Add credit with the provider, ${again}.`, next: [] };
       default:
-        return { fix: isContextWindowFullError(input.message) ? "The chat, or this message, is longer than the model can read at once. Send a shorter message, or reopen the chat and type /compact." : `Fix the cause above, ${again}.`, next: [] };
+        return { fix: isContextWindowFullError(withoutQuotedText(input.message)) ? "The chat, or this message, is longer than the model can read at once. Send a shorter message, or reopen the chat and type /compact." : otherFailureFix(input.message, name, input.model, again), next: [] };
     }
   })();
   const resume = input.sessionId === undefined ? undefined : input.resume ?? `omega chat --session ${input.sessionId}`;
@@ -169,3 +169,21 @@ function modelOnBackend(args: readonly string[], model: string): string {
 function shellWord(value: string): string {
   return /^[A-Za-z0-9_./:@+=-]+$/u.test(value) ? value : `'${value.replace(/'/gu, "'\\''")}'`;
 }
+
+/** The next step for a failure without a class of its own: its status or wording says whether waiting, another model or the network can help. */
+function otherFailureFix(message: string, name: string, model: string, again: string): string {
+  const status = /(?:^|\bfailed: )([45]\d\d)\b/u.exec(oneLine(message))?.[1];
+  if (status?.startsWith("5") === true) return `The fault is at ${name}, or at a proxy on the way to it. Wait a minute, ${again}.`;
+  if (status === "403") return `${name} does not let this account use "${model}". Allow it in the account, or choose another model with --model, ${again}.`;
+  if (/\bstream (?:interrupted|terminated|stalled)\b/iu.test(message)) return "The connection ended before the answer was complete. Run this command again. If it happens every time, look at the network connection and any proxy.";
+  if (/no user-visible content/iu.test(message)) return "The model sent back an empty answer. Run this command again, or choose another model with --model.";
+  return `Fix the cause above, ${again}.`;
+}
+
+/** A gateway's or proxy's HTML error page, as its status alone; `undefined` for any other text. */
+function errorPage(flat: string): string | undefined {
+  const status = /(?:^|\s)(\d{3})\s*<(?:!doctype|html)\b/iu.exec(flat)?.[1];
+  return status === undefined ? undefined : `${status} with a web page in place of an answer`;
+}
+
+import { vendorReplyMessage } from "../model-network-error.js"; // last, so the documented line numbers above stay right

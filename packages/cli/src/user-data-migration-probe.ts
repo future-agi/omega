@@ -43,7 +43,7 @@ function isRegularNonSymlinkFile(filePath: string): boolean {
 function readJsonObject(filePath: string): Record<string, unknown> | undefined {
   if (!isRegularNonSymlinkFile(filePath)) return undefined;
   try {
-    const parsed: unknown = JSON.parse(readFileSync(filePath, "utf8"));
+    const parsed: unknown = readJsonFileSync(filePath);
     return isPlainObject(parsed) ? parsed : undefined;
   } catch {
     return undefined;
@@ -216,3 +216,6 @@ export function shouldStepAsideForChatFastBoot(
   }
   return false;
 }
+
+// Imported last (hoisted) so the lines above keep their numbers.
+import { readJsonFileSync } from "./json-file.js";

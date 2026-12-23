@@ -1,4 +1,4 @@
-import { readFileSync, writeFileSync } from "node:fs";
+import { writeFileSync } from "node:fs";
 import path from "node:path";
 import {
   OMEGA_SKILL_ARTIFACT_PROTOCOL,
@@ -218,11 +218,11 @@ function signDraft(input: SkillsSurfaceInput, arg: string, env: NodeJS.ProcessEn
   if (arg.length === 0) {
     return errorResult("usage: /skills sign <draft.json>");
   }
-  const readFile = input.io.readFile ?? ((file: string) => readFileSync(file, "utf8"));
+  const readFile = input.io.readFile ?? readTextFileSync;
   const writeFile = input.io.writeFile ?? ((file: string, content: string) => writeFileSync(file, content, { mode: 0o600 }));
   let parsed: unknown;
   try {
-    parsed = JSON.parse(readFile(resolvePath(input.workspaceRoot, arg)));
+    parsed = parseJsonText(readFile(resolvePath(input.workspaceRoot, arg)));
   } catch (error) {
     return errorResult(`cannot read draft '${arg}': ${messageOf(error)}`);
   }
@@ -257,10 +257,10 @@ function addArtifact(input: SkillsSurfaceInput, arg: string, env: NodeJS.Process
   if (arg.length === 0) {
     return errorResult("usage: /skills add <artifact.json>");
   }
-  const readFile = input.io.readFile ?? ((file: string) => readFileSync(file, "utf8"));
+  const readFile = input.io.readFile ?? readTextFileSync;
   let parsed: unknown;
   try {
-    parsed = JSON.parse(readFile(resolvePath(input.workspaceRoot, arg)));
+    parsed = parseJsonText(readFile(resolvePath(input.workspaceRoot, arg)));
   } catch (error) {
     return errorResult(`cannot read artifact '${arg}': ${messageOf(error)}`);
   }
@@ -400,3 +400,6 @@ function errorResult(message: string): SubResult {
 function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
+
+// Imported last (hoisted) so the lines above keep their numbers.
+import { parseJsonText, readTextFileSync } from "../json-file.js";

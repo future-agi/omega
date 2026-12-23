@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import {
   FilePromptRegistry, containsSecretPattern, createPromptVersion, diffPromptVersions, maskKnownSecretSpellings, promptVersionDiffToJson, promptVersionToJson,
@@ -239,7 +239,7 @@ async function addToStore(storePath: string, incoming: readonly PromptVersion[])
     await mkdir(path.dirname(storePath), { recursive: true });
     const tmpPath = `${storePath}.${process.pid}.tmp`;
     await writeFile(tmpPath, `${JSON.stringify({ version: 1, versions: merged }, null, 2)}\n`, "utf8");
-    await rename(tmpPath, storePath);
+    await replaceFile(tmpPath, storePath);
     return { added, local };
   });
 }
@@ -648,3 +648,5 @@ export async function promptRemoteCommand(args: readonly string[], io: PromptRem
     return 1;
   }
 }
+// Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { replaceFile } from "./replace-file.js";

@@ -60,6 +60,7 @@ import {
   type ServiceAccount
 } from "@omega/core";
 import { readFileSync, statSync } from "node:fs";
+import path from "node:path";
 
 /** Default width. Large enough that hash collisions are noise, small enough to stay cheap. */
 export const OFFLINE_EMBEDDER_DIMS = 512;
@@ -123,7 +124,7 @@ export interface EvalEmbedderFallbacks {
 const VERTEX_SA_ENV = ["OMEGA_VERTEX_CREDS", "OMEGA_VERTEX_SA", "GOOGLE_APPLICATION_CREDENTIALS"] as const;
 
 function loadServiceAccount(filePath: string | undefined): ServiceAccount | undefined {
-  if (filePath === undefined || filePath.length === 0 || !filePath.startsWith("/")) return undefined;
+  if (filePath === undefined || filePath.length === 0 || !(path.isAbsolute(filePath) || path.win32.isAbsolute(filePath))) return undefined;
   try {
     if (!statSync(filePath).isFile()) return undefined;
     const sa = JSON.parse(readFileSync(filePath, "utf8")) as Partial<ServiceAccount>;

@@ -1,4 +1,4 @@
-import { readFile } from "node:fs/promises";
+import { readTextFile } from "./json-file.js";
 
 export function parseEnvFile(content: string): Record<string, string> {
   const env: Record<string, string> = {};
@@ -26,7 +26,7 @@ export async function loadEnvFile(filePath: string | undefined): Promise<Record<
   if (filePath === undefined) {
     return {};
   }
-  return parseEnvFile(await readFile(filePath, "utf8"));
+  return parseEnvFile(await readTextFile(filePath));
 }
 
 export function envKeys(env: Readonly<Record<string, string | undefined>> | undefined): string[] {

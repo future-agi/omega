@@ -246,10 +246,12 @@ export function recordCache(cache: string, record: CacheRecord, alsoLatest: bool
   mkdirSync(cache, { recursive: true });
   const temp = `${indexPath(cache)}.${process.pid}.tmp`;
   writeFileSync(temp, `${JSON.stringify({ schema: "omega-hub-cache/v1", refs }, null, 2)}\n`);
-  renameSync(temp, indexPath(cache));
+  replaceFileSync(temp, indexPath(cache));
 }
 
 /** The record for `ref` (`publisher/name` or `publisher/name@version`) on `registry`, if a command verified it before. */
 export const lookupCache = (cache: string, registry: string, ref: string): CacheRecord | null => readIndex(cache)[keyOf(registry, ref)] ?? null;
 // P-POLL B2 close-out (R57-1): the id, source-folder and digest checks above call the RegExp methods own-fields.ts captured at load.
 import { regExpExec, regExpTest } from "../../own-fields.js";
+// Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { replaceFileSync } from "../../replace-file.js";

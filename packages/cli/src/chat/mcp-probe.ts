@@ -10,12 +10,13 @@
  * factory, env, clock, timeout) — no test ever spawns a process or touches the network. Secret
  * VALUES are never read into copy: auth lines carry env-var NAMES + a set/missing verdict only.
  */
-import { isMcpCredentialAdmissionError, type McpClient } from "@omega/core";
+import { describeMcpError, isMcpCredentialAdmissionError, type McpClient } from "@omega/core";
 import { createChatMcpClient, latchMcpCredentialAdmissionRefusal } from "./mcp-bridge.js";
 import {
   classifyMcpFailure,
   mcpFailureCatalogHintFor,
   mcpPlaceholderEnvKeys,
+  mcpSignInCommand,
   type McpFailureHintSurface,
   type McpFailureKind
 } from "./mcp-failure-hints.js";
@@ -34,6 +35,8 @@ export interface McpProbeTarget {
   readonly headers?: Record<string, string>;
   readonly trusted?: boolean;
   readonly enabled?: boolean;
+  /** The entry's sign-in settings, when `omega mcp login` or `--oauth-*` saved them; only their presence is read. */
+  readonly oauth?: unknown;
 }
 
 /** Injectable io: everything with a side effect or a clock comes in from the caller. */
@@ -128,13 +131,14 @@ export async function probeMcpServer(server: McpProbeTarget, io: McpProbeIo = {}
         ...(server.command !== undefined ? { command: server.command } : {}),
         ...(server.url !== undefined ? { url: server.url } : {}),
         placeholderEnvKeys: mcpPlaceholderEnvKeys(server.env),
-        ...(server.authTokenEnv !== undefined ? { authTokenEnv: server.authTokenEnv } : {})
+        ...(server.authTokenEnv !== undefined ? { authTokenEnv: server.authTokenEnv } : {}), headerNames: Object.keys(server.headers ?? {})
       },
       raw,
       env,
       mcpFailureCatalogHintFor(server.name),
       new Set(mcpSecretNames(env)),
-      io.surface ?? "interactive"
+      io.surface ?? "interactive",
+      describeMcpError(error)
     );
     return {
       connected: false,
@@ -159,7 +163,7 @@ export async function probeMcpServer(server: McpProbeTarget, io: McpProbeIo = {}
  * Auth summary for the probe report — env-var NAMES and a set/missing verdict only, never a value.
  * "set in secret store" = the in-chat `/mcp key` store (mcp-secrets.json) satisfies it.
  */
-export function describeMcpProbeAuth(server: McpProbeTarget, env: NodeJS.ProcessEnv = process.env): string {
+export function describeMcpProbeAuth(server: McpProbeTarget, env: NodeJS.ProcessEnv = process.env, probe?: McpProbeResult): string {
   const state = (key: string): string => {
     const fromEnv = env[key];
     if (fromEnv !== undefined && fromEnv !== "") {
@@ -176,6 +180,10 @@ export function describeMcpProbeAuth(server: McpProbeTarget, env: NodeJS.Process
     const headerCount = Object.keys(server.headers ?? {}).length;
     if (headerCount > 0) {
       parts.push(`${headerCount} custom header${headerCount === 1 ? "" : "s"}`);
+    }
+    if (server.authTokenEnv === undefined && probe !== undefined) {
+      if (!probe.connected && probe.failure === "needs-oauth") parts.push(`sign-in needed (${mcpSignInCommand(server.name)})`);
+      else if (probe.connected && Object.hasOwn(server, "oauth") && server.oauth !== undefined) parts.push("signed in");
     }
   } else {
     for (const key of mcpPlaceholderEnvKeys(server.env)) {
@@ -207,7 +215,7 @@ export function formatMcpAddProbeNote(name: string, probe: McpProbeResult): stri
   }
   return [
     `✗ "${name}" didn't connect — saved disabled (config kept; startup skips it until it works)`,
-    probe.note,
+    probe.note.replaceAll(`/mcp reconnect ${name}`, `/mcp enable ${name}`), // saved disabled: only enable loads it
     `  recovery: fix it, then /mcp enable ${name} loads it — no restart · omega mcp test ${name} re-probes`
   ].join("\n");
 }
@@ -260,7 +268,7 @@ export function formatMcpTestReport(
     // An HTTP+SSE or auto server says so; the JSON receipt keeps its "http" value.
     `  transport: ${probe.transport}${Object.hasOwn(server, "url") && server.url !== undefined && (server.transport === "sse" || server.transport === "auto") ? ` (${server.transport})` : ""} · ${target}`,
     `  enabled:   ${enabled ? "yes" : `no (config kept — omega mcp enable ${server.name} re-enables)`}`,
-    `  auth:      ${describeMcpProbeAuth(server, env)}`,
+    `  auth:      ${describeMcpProbeAuth(server, env, probe)}`,
     `  status:    ${probe.connected ? "✓" : "✗"} ${formatMcpProbeStatus(probe)}`
   ];
   if (probe.connected) {
@@ -288,7 +296,7 @@ export function mcpTestJsonReceipt(
     found: true,
     transport: probe.transport,
     enabled: server.enabled !== false,
-    auth: describeMcpProbeAuth(server, env),
+    auth: describeMcpProbeAuth(server, env, probe),
     connected: probe.connected,
     latencyMs: probe.latencyMs,
     ...(probe.connected

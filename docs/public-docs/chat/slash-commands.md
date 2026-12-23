@@ -432,7 +432,7 @@ The offline echo runs only when you ask for it with `--backend echo`; at a termi
 
 ### `omega setup` with a local server
 
-Outside the chat, `omega setup` in a terminal asks which vendor to set up. For `ollama` or `lmstudio`, Enter at the key prompt asks the server which models it has. It saves `backend` and `model` in `~/.omega/config.json`, so a later `omega chat` uses them. When that file has a `chat` block the two keys go inside it, and the rest of the file is kept.
+Outside the chat, `omega setup` in a terminal asks which vendor to set up. After an unknown vendor, a refused key or a server that is not running it says so and asks again. For `ollama` or `lmstudio`, Enter at the key prompt asks the server which models it has. It saves `backend` and `model` in `~/.omega/config.json`, so a later `omega chat` uses them. When that file has a `chat` block the two keys go inside it, and the rest of the file is kept.
 
 The model is `OMEGA_OLLAMA_MODEL` or `OMEGA_LMSTUDIO_MODEL` when that is set, and it must be installed. With neither set, it is the vendor's default when that is installed, else the first model the server lists. The command then prints, for example, `ollama is running at http://localhost:11434 (2 models installed).` and ``Saved: `omega chat` now uses ollama/qwen3:8b (~/.omega/config.json).``, with the file's full path.
 

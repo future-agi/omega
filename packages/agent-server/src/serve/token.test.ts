@@ -25,6 +25,9 @@ describe("resolveServeToken", () => {
     const file = path.join(dir, "short");
     await writeFile(file, "short\n");
     expect(() => resolveServeToken({ tokenFile: file, env: {} })).toThrow("does not hold a token");
+    // Windows PowerShell's `>` saves UTF-16: the message says so, and which command writes a file that works.
+    await writeFile(file, `\uFEFF${mintServeToken()}\r\n`, "utf16le");
+    expect(() => resolveServeToken({ tokenFile: file, env: {} })).toThrow(/is saved as UTF-16.*Delete it and start omega serve with --token-file <path> --create-token-file/);
   });
 
   it("prefers the token file, and still strips the variable", () => {

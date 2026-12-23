@@ -10,7 +10,7 @@
 import { createHash } from "node:crypto";
 import { randomBytes } from "node:crypto";
 import {
-  closeSync, fstatSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, readlinkSync, readSync, renameSync, rmSync, statSync, writeFileSync
+  closeSync, fstatSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, readlinkSync, readSync, rmSync, statSync, writeFileSync
 } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -377,7 +377,7 @@ function loadPlugin(root: string, legacyWalk: boolean, legacyDigest = false, wit
   const manifestPath = path.join(root, OMEGA_PLUGIN_MANIFEST_FILE);
   let raw: unknown;
   try {
-    raw = JSON.parse(readFileSync(manifestPath, "utf8"));
+    raw = readJsonFileSync(manifestPath);
   } catch (err) {
     const reason = err instanceof Error ? err.message : String(err);
     return { ok: false, errors: [`cannot read ${manifestPath}: ${reason}`] };
@@ -536,7 +536,7 @@ export function writePluginRegistry(registry: OmegaPluginRegistry, env: NodeJS.P
   const temporary = `${file}.${process.pid}.${randomBytes(6).toString("hex")}.tmp`;
   try {
     writeFileSync(temporary, `${JSON.stringify(registry, null, 2)}\n`, { mode: 0o600 });
-    renameSync(temporary, file);
+    replaceFileSync(temporary, file);
   } catch (error) {
     rmSync(temporary, { force: true });
     throw error;
@@ -565,3 +565,6 @@ export function installedPluginRecord(options: {
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { maskCaughtErrorText } from "./environment-variable-name.js";
+// Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { replaceFileSync } from "./replace-file.js";
+import { readJsonFileSync } from "./json-file.js";

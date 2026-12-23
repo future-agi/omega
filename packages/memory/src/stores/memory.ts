@@ -1,4 +1,4 @@
-import { mkdir, readFile, readlink, rename, rmdir, stat, symlink, unlink, writeFile } from "node:fs/promises";
+import { mkdir, readFile, readlink, rename, rmdir, stat, unlink, writeFile } from "node:fs/promises";
 import { createHash, randomUUID } from "node:crypto";
 import { hostname } from "node:os";
 import { memoryCallerQueryCopy, memoryCallerQueryTenancy, memoryRecapTenancyOf, predicatePairCaller } from "./memory-tenant-gate.js";
@@ -775,7 +775,7 @@ async function memoryDispatchDomain(): Promise<string | undefined> {
 /** Only proven local process death releases a lease, never age or a failed lookup. */
 async function reapDeadMemoryDispatchOwner(lock: string, domain: string | undefined): Promise<boolean> {
   let owner: string;
-  try { owner = await readlink(lock); }
+  try { owner = await readMemoryDispatchOwner(lock); }
   catch (cause) {
     const code = (cause as NodeJS.ErrnoException).code;
     if (code === "ENOENT") return true;
@@ -792,7 +792,7 @@ async function reapDeadMemoryDispatchOwner(lock: string, domain: string | undefi
   try { await mkdir(claim, { mode: 0o700 }); }
   catch (cause) { if ((cause as NodeJS.ErrnoException).code === "EEXIST") return false; throw cause; }
   try {
-    if (await readlink(lock) === owner) await unlink(lock);
+    if (await readMemoryDispatchOwner(lock) === owner) await onceFileIsFree(() => unlink(lock));
     return true;
   } catch (cause) { if ((cause as NodeJS.ErrnoException).code === "ENOENT") return true; throw cause; }
   finally { await rmdir(claim); }
@@ -819,7 +819,7 @@ async function withMemoryFileDispatchTurn<T>(filePath: string, call: (remainingM
   let delayMs = 1;
   for (;;) {
     if (signal?.aborted) throw aborted();
-    try { await symlink(owner, lock); break; }
+    try { await takeMemoryDispatchLock(owner, lock); break; }
     catch (cause) {
       if ((cause as NodeJS.ErrnoException).code !== "EEXIST") throw cause;
       const released = await reapDeadMemoryDispatchOwner(lock, domain);
@@ -834,7 +834,7 @@ async function withMemoryFileDispatchTurn<T>(filePath: string, call: (remainingM
     }
   }
   try { if (signal?.aborted) throw aborted(); return await call(Math.max(0, deadline - performance.now())); }
-  finally { await unlink(lock); }
+  finally { await onceFileIsFree(() => unlink(lock)); }
 }
 
 function memorySelectionLiveCheck(
@@ -16924,7 +16924,7 @@ function newestMemoryStampFirst(a: MemoryRecord, b: MemoryRecord): number {
 const NO_WRITE_GATE = Object.freeze({ writeGate: false as const });
 
 // Encryption at rest (known issue "The file store keeps clear text"); at the end so no line above moves.
-import { MemoryFileCipher, memoryFileEncryptionOption, memoryFilePlaintextMigrationOption, type FileMemoryEncryption } from "./memory-file-encryption.js";
+import { readMemoryDispatchOwner, takeMemoryDispatchLock } from "../memory-dispatch-lock.js"; import { onceFileIsFree } from "../windows-open-file.js"; import { MemoryFileCipher, memoryFileEncryptionOption, memoryFilePlaintextMigrationOption, type FileMemoryEncryption } from "./memory-file-encryption.js";
 export { MEMORY_FILE_KEY_ENV, MemoryFileCipher, MemoryFileKeyError, isSealedMemoryFile, type FileMemoryEncryption, type FileMemoryEncryptionKeySource } from "./memory-file-encryption.js";
 
 /** Options for {@link FileMemoryStore}: the shared store options plus how the file is protected at rest. */

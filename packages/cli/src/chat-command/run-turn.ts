@@ -261,7 +261,7 @@ export async function runChatCommandTurnRuntime(
     }
     if (runError !== undefined && attempt <= input.maxRetries && isTransientChatError(runError)) {
       input.activity.stop();
-      const detail = cutForDisplay(maskCaughtErrorText(runError, runError instanceof Error ? runError.message : String(runError)), 60);
+      const detail = cutForDisplay(oneShotFailureDetail(maskCaughtErrorText(runError, runError instanceof Error ? runError.message : String(runError))), 60);
       if (!input.json) {
         writeOut(input.io, `\n  ↻ transient error (${detail}); retrying ${attempt}/${input.maxRetries}…\n  `);
       }
@@ -299,3 +299,4 @@ import { maskCaughtErrorText } from "../environment-variable-name.js";
 
 // Display cuts are masked as cut. Imported last (hoisted) so the lines above keep their numbers.
 import { cutForDisplay } from "../display-cut.js";
+import { oneShotFailureDetail } from "../chat/one-shot-turn-failure.js";

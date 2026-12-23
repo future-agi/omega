@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, describe, expect, it } from "vitest";
-import { chatPromptArgument, expandBackendModelArgument, singleTurnInput } from "./launch-args.js";
+import { chatPromptArgument, expandBackendModelArgument, singleTurnInput, splitBackendAndModelFlags } from "./launch-args.js";
 
 describe("expandBackendModelArgument: the glued form and the echo model", () => {
   it("reads --backend=x and --model=x as --backend x and --model x, and leaves prompt text after -- alone", () => {
@@ -247,4 +247,15 @@ describe.skipIf(!existsSync(bin))("omega chat --json from a script (built CLI, n
     expect(result.stdout).toContain("start again with --model <vendor>:gpt-4o-mini");
     expect(result.stdout).not.toMatch(/echo could not start|<vendor>\/<model>|\/retry-start|Echo:/u);
   }, 150_000);
+});
+
+describe("splitBackendAndModelFlags", () => {
+  it("reads --backend=<name> and --model=<id> as the two-word form", () => {
+    expect(splitBackendAndModelFlags(["--backend=openai", "--model=gpt-4o-mini", "hi"])).toEqual(["--backend", "openai", "--model", "gpt-4o-mini", "hi"]);
+  });
+
+  it("leaves other flags, an empty value and everything after -- alone", () => {
+    const args = ["--max-turns=3", "--backend=", "--", "--model=x"];
+    expect(splitBackendAndModelFlags(args)).toEqual(args);
+  });
 });

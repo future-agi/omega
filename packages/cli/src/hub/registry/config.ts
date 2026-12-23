@@ -10,7 +10,7 @@
  * stored for. A registry named only in a file the command reads (a project's `.omega/hub.lock.json`)
  * gets neither, unless you logged in to that very registry. A token is never printed.
  */
-import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
@@ -72,7 +72,7 @@ export function writeLogin(env: NodeJS.ProcessEnv, login: StoredLogin): string {
   const temp = `${file}.${process.pid}.tmp`;
   writeFileSync(temp, `${JSON.stringify(login, null, 2)}\n`, { mode: 0o600 });
   chmodSync(temp, 0o600);
-  renameSync(temp, file);
+  replaceFileSync(temp, file);
   return file;
 }
 
@@ -136,3 +136,5 @@ export function resolveToken(options: { tokenFile?: string; registry: string; ch
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { maskCaughtErrorText } from "../../environment-variable-name.js";
+// Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { replaceFileSync } from "../../replace-file.js";

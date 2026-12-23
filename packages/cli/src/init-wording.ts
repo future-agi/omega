@@ -18,20 +18,20 @@ const RERUN_DROPPED_SWITCHES = new Set(["--force", "--json"]);
 
 /**
  * One shell word: bare when it is only safe characters and does not start with "-" or "=" (a bare -word reads as an
- * option; zsh expands a bare =word), else single-quoted POSIX style.
+ * option; zsh expands a bare =word), else quoted for the platform's shells (initPathWord).
  */
-export function initShellWord(value: string): string {
-  return /^[A-Za-z0-9_./:@%+][A-Za-z0-9_./:=@%+-]*$/u.test(value) ? value : `'${value.replace(/'/g, "'\\''")}'`;
+export function initShellWord(value: string, platform: NodeJS.Platform = process.platform): string {
+  return /^[A-Za-z0-9_./:@%+][A-Za-z0-9_./:=@%+-]*$/u.test(value) ? value : initPathWord(value, platform);
 }
 
 /** A re-run word: `--opt`, or `--opt=value` with only safe characters in the value, stays bare; any other word is initShellWord. */
-function initRerunWord(word: string): string {
-  return /^--[a-z][a-z-]*(=[A-Za-z0-9_./:=@%+-]*)?$/u.test(word) ? word : initShellWord(word);
+function initRerunWord(word: string, platform: NodeJS.Platform): string {
+  return /^--[a-z][a-z-]*(=[A-Za-z0-9_./:=@%+-]*)?$/u.test(word) ? word : initShellWord(word, platform);
 }
 
 /** The smaller starter's folder as one shell word, with "./" before a folder that starts with "-" so init does not read it as an option. */
-export function initSmallerDirWord(relative: string): string {
-  return initShellWord(relative.startsWith("-") ? `./${relative}` : relative);
+export function initSmallerDirWord(relative: string, platform?: NodeJS.Platform): string {
+  return initShellWord(relative.startsWith("-") ? `./${relative}` : relative, platform);
 }
 
 /** Where the re-run can't be shown as typed: the README's Sandbox section has it with the real values. */
@@ -68,7 +68,7 @@ export function initSmallerShownLine(dir: string, display: (text: string) => str
  * flags, --force and --json, in the order given. `omega init demo --model echo` gives ` --model echo`. A value given
  * as `--opt=value`, or one that starts with "-", stays one `--opt=value` word, so the re-run parses it the same way.
  */
-export function initRerunArgs(args: readonly string[]): string {
+export function initRerunArgs(args: readonly string[], platform: NodeJS.Platform = process.platform): string {
   const kept: string[] = [];
   for (let index = 0; index < args.length; index += 1) {
     const item = args[index]!;
@@ -86,7 +86,7 @@ export function initRerunArgs(args: readonly string[]): string {
     if (equals !== -1 || value.startsWith("-")) kept.push(`${option}=${value}`);
     else kept.push(option, value);
   }
-  return kept.map((word) => ` ${initRerunWord(word)}`).join("");
+  return kept.map((word) => ` ${initRerunWord(word, platform)}`).join("");
 }
 
 /** ` --sandbox auto` where the user asked for it: a Docker re-run keeps it (any other --sandbox value is dropped). */
@@ -455,3 +455,71 @@ export function initHelpRequirementLines(): string[] {
   lines.push(`  ${rest}`, "  Example: OMEGA_INIT_CORE_DEPENDENCY=file:/path/to/omega-core.tgz omega init demo --model echo");
   return lines;
 }
+
+/**
+ * A path as one word of a printed command. On Windows in double quotes, which cmd.exe, PowerShell and Git Bash all read:
+ * cmd.exe has no single quotes, so a pasted `cd 'C:\demo'` failed there. A trailing `\` would escape the closing quote,
+ * so a drive root ends in `\.`. A value with a character one of those shells reads inside double quotes (`"`, `%`, `$`,
+ * a backtick) keeps the single-quoted form, as on every other platform.
+ */
+export function initPathWord(value: string, platform: NodeJS.Platform = process.platform): string {
+  if (platform !== "win32" || /["%$`]/u.test(value)) return `'${value.replace(/'/g, "'\\''")}'`;
+  return `"${value}${value.endsWith("\\") ? "." : ""}"`;
+}
+
+/**
+ * The step into the project, or none where init ran in it. cmd.exe's `cd` does not change the drive, and `cd /d` is an
+ * error in PowerShell; `pushd` changes both in each, so it is the step to a folder on another drive.
+ */
+export function initChangeDirectory(targetDir: string, platform: NodeJS.Platform = process.platform, cwd: string = process.cwd()): readonly string[] {
+  if (targetDir === cwd) return [];
+  const otherDrive = platform === "win32" && win32.parse(targetDir).root.toLowerCase() !== win32.parse(cwd).root.toLowerCase();
+  return [`${otherDrive ? "pushd" : "cd"} ${initPathWord(targetDir, platform)}`];
+}
+
+/** The names a refusal lists; past these it counts. A scaffold has 25 files, and naming them all hid what to do next. */
+const INIT_OVERWRITE_NAMES = 5;
+
+/**
+ * The refusal where files init writes are there already, and the next step. In a folder that holds a scaffold (a second
+ * run) that is opening the project; in a folder with the person's own files (a README.md, a package.json) it is a folder
+ * for the agent, since --force would replace those files. `rest` is the person's own arguments (initRerunArgs).
+ */
+export function initWouldOverwriteLines(existing: readonly string[], targetDir: string, rest: string, platform: NodeJS.Platform = process.platform, cwd: string = process.cwd()): readonly string[] {
+  // The project's own files before the dot files, which mean less to a new person.
+  const names = [...existing].sort((a, b) => Number(a.startsWith(".")) - Number(b.startsWith(".")) || (a < b ? -1 : 1));
+  const shown = names.length <= INIT_OVERWRITE_NAMES ? names.join(", ") : `${names.slice(0, INIT_OVERWRITE_NAMES - 1).join(", ")} and ${String(names.length - INIT_OVERWRITE_NAMES + 1)} more`;
+  const refused = `omega init would overwrite existing files: ${shown}. Nothing was written.`;
+  if (existing.includes("omega.agent.json") || (existing.includes("graph.py") && existing.includes("langgraph.json"))) {
+    return [refused, "This folder already has an agent project. To open it:", ...initChangeDirectory(targetDir, platform, cwd).map((step) => `  ${step}`), "  omega dev",
+      "To start over, run the same command with --force: it replaces those files, and your changes in them are lost."];
+  }
+  const dir = initSmallerDirWord(path.relative(cwd, path.join(targetDir, "my-agent")), platform);
+  return [refused, "Give the agent a folder of its own:", `  omega init ${dir}${rest}`, "Or pass --force, which replaces those files."];
+}
+
+/**
+ * What to say where the project's folder can't be made or written, by the file system's error code; undefined for any
+ * other failure, whose own message stands. A terminal opened as another program starts it (in C:\Windows\System32, in
+ * C:\) is where most people meet the first one, so the next step goes to the person's own folder.
+ */
+export function initWriteFailureLines(code: string | undefined, targetDir: string, platform: NodeJS.Platform = process.platform, home: string = homedir()): readonly string[] | undefined {
+  const again = "  omega init my-agent";
+  // Windows reports a name it does not allow as a missing folder (ENOENT) or a bad argument (EINVAL).
+  const refused = platform !== "win32" ? undefined : targetDir.slice(win32.parse(targetDir).root.length).split(/[\\/]/u).find((name) => /[<>:"|?*]/u.test(name));
+  if (refused !== undefined) {
+    return [`omega init can't make the folder ${refused}: Windows does not allow < > : " | ? * in a name. Choose another one, for example:`, again];
+  }
+  if (code === "EPERM" || code === "EACCES" || code === "EROFS") {
+    return [`omega init can't write to ${targetDir}: you don't have permission there (${code}). Run it in a folder of your own, for example:`,
+      ...initChangeDirectory(home, platform).map((step) => `  ${step}`), again];
+  }
+  if (code === "EEXIST" || code === "ENOTDIR") {
+    return [`omega init can't make the folder ${targetDir}: a file with that name is in the way (${code}). Choose another name, for example:`, again];
+  }
+  return undefined;
+}
+
+// Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { homedir } from "node:os";
+import path, { win32 } from "node:path";

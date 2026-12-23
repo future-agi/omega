@@ -5078,7 +5078,7 @@ export class OmegaRuntime {
           pidBudgetController !== undefined &&
           resumedToolTurn === undefined &&
           !finalizationOnly
-            ? pidBudgetController.planTurn(turn)
+            ? { ...pidBudgetController.planTurn(turn), ...(provider.honorsMaxOutputTokens === false ? { maxOutputTokens: undefined } : {}) } // this route refuses capped requests: leave the controller's cap out, as 1.9.1 and 1.9.2 do
             : undefined;
         const clthSuffixChars = (epistemicAdvisory?.message.length ?? 0) + (pidDecision?.advisory?.length ?? 0);
         // The provider prompt the model reads is instructions + tool schemas + messages +
@@ -5399,9 +5399,9 @@ export class OmegaRuntime {
           // A run-level cap never raises a spend budget's per-call cap. A warn plan's cap (when present) is
           // taken here; for any hard ledger the run cap rides as a default allowance, which the ledger lowers
           // to its own per-call allowance instead of treating it as a caller override.
-          // The pacing cap is Omega's own, never the caller's: a route that takes no output cap (a ChatGPT sign-in) runs
-          // without it. A cap the caller set still goes out, and such a route refuses it.
-          const pidCap = provider.honorsMaxOutputTokens === false ? undefined : pidDecision?.maxOutputTokens;
+          // On a route that takes no output cap (a ChatGPT sign-in) the plan above already left the controller's cap out.
+          // A cap set in `modelSettings` still goes out, and such a route refuses it.
+          const pidCap = pidDecision?.maxOutputTokens;
           const baseAllowance = modelSettings?.maxOutputTokens !== undefined && pidCap !== undefined
             ? Math.min(modelSettings.maxOutputTokens, pidCap)
             : (modelSettings?.maxOutputTokens ?? pidCap);
