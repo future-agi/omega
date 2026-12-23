@@ -1181,6 +1181,11 @@ function withoutCloudParts(id: string): string {
 export function claudeCodeBareName(modelId: string): string {
   return withoutCloudParts(withoutProviderName(withoutProviderName(modelId, "claude-code"), "anthropic").trim().replace(/(?:\[\dm\])+$/iu, ""));
 }
+/** The short name of the family a Claude model's id names, wherever in the id: `sonnet` for `claude-sonnet-5-5`. */
+function claudeFamily(modelId: string): string | undefined {
+  const parts = [...modelId.toLowerCase().matchAll(/(?<![a-z\d])claude-[\w.-]+/gu)].flatMap(([id]) => id.split(/[^a-z]+/u));
+  return modelAliasNames("anthropic").find((name) => parts.includes(name));
+}
 /** Names Claude Code has for a model it picks itself, by its version and the account: nobody can check that model first. */
 const CLAUDE_CODE_PICKS = ["best", "default", "opusplan"];
 /** Whether `name` is such a name, however it is typed: `Best`, `claude-code/best`, `best[1m]`. */
@@ -1213,7 +1218,8 @@ export function permitsShortClaudeName(allowlist: readonly string[], name: strin
 }
 /** Whether a denylist rule can be about one of Anthropic's models: it names them, or no vendor and family at all (`*-5-5`). */
 export function canDenyClaude(rule: string): boolean {
-  return /claude|anthropic|opus|sonnet|haiku|fable|^[*\d.\s-]+$/iu.test(rule) || modelAliasNames("anthropic").some((name) => ruleNamesModel(rule, canonicalizeModelAlias("anthropic", name), "anthropic", false));
+  const names = modelAliasNames("anthropic").flatMap((name) => [name, canonicalizeModelAlias("anthropic", name)]);
+  return /claude|anthropic|opus|sonnet|haiku|fable|^[*\d.\s-]+$/iu.test(rule) || names.some((name) => ruleNamesModel(rule, name, "anthropic", false));
 }
 /** A rule that names the provider by another of its names (`gemini:*` on google), under the name asked about. */
 function ruleForProvider(rule: string, providerId: string): string {
@@ -1297,6 +1303,10 @@ export function checkManagedModelPolicy(
     const rule = denylist.find((each) => covers([each], name, false));
     if (rule !== undefined) return { allowed: false, reason: `${deniedModelReason(name[0])}${wholeVendorNote(rule, ...name)}` };
   }
+  // A rule for a short name (`sonnet`) is about every model of that family there, whichever way the model is named.
+  const family = claudeCode ? claudeFamily(modelId) : undefined;
+  const familyRule = family === undefined ? undefined : denylist.find((each) => [vendor, providerId].some((by) => covers([each], [family, by], false)));
+  if (familyRule !== undefined) return { allowed: false, reason: `Model "${modelId}" is blocked by managed policy (models.denylist): the rule "${familyRule}" covers every Claude model of the family "${family}".` };
   if (claudeCode && claudeCodePicks(bare) && denylist.some(canDenyClaude)) return { allowed: false, reason: claudeCodePicksReason(modelId, permittedClaudeCodeModels(settings)[0]) };
   // A rule for the name as it was typed (`claude-code/*` for `claude-code/sonnet`) permits it, as in 1.9.0, and a rule
   // for Claude Code the model Omega starts it with when none is named.

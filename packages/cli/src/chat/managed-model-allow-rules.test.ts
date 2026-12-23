@@ -270,4 +270,24 @@ describe("which models a rule of the admin's model policy is about", () => {
       for (const rule of ["claude-sonnet-*", "claude-opus-5-5", "openai/*"]) expect(allowed("denylist", rule, id, "claude-code"), `${id} ${rule}`).toBe(true);
     }
   });
+
+  it("refuses every model of a family at Claude Code under a denylist rule for its short name", () => {
+    const sonnets = [
+      "claude-sonnet-5-5", "Claude-Sonnet-4-6[1m]", "anthropic/claude-sonnet-4-20250514", "claude-code/claude-3-5-sonnet-20241022",
+      "us.anthropic.claude-sonnet-4-6-v1:0", "claude-sonnet-5-5@20260801", "arn:aws:bedrock:us-east-1:1:inference-profile/us.anthropic.claude-sonnet-4-6-v1:0",
+    ];
+    for (const rule of ["sonnet", "Sonnet", "*sonnet", "son*", "anthropic/sonnet", "anthropic:sonnet", "claude-code/sonnet", "claude-code:sonnet"]) {
+      for (const id of sonnets) expect(allowed("denylist", rule, id, "claude-code"), `${id} ${rule}`).toBe(false);
+      for (const id of ["claude-opus-5-5", "opus", "us.anthropic.claude-opus-5-6-v1:0", "corp-sonnet-proxy"])
+        expect(allowed("denylist", rule, id, "claude-code"), `${id} ${rule}`).toBe(true);
+    }
+    // A rule for one model is not about its family, and other providers and the allowlist read a short name as before.
+    for (const rule of ["claude-sonnet-4-6", "*-5-5", "openai/sonnet"]) expect(allowed("denylist", rule, "claude-sonnet-5-6", "claude-code"), rule).toBe(true);
+    expect(allowed("denylist", "sonnet", "claude-sonnet-4-6", "anthropic")).toBe(true);
+    for (const rule of ["sonnet", "anthropic/sonnet", "claude-code/sonnet"]) expect(allowed("allowlist", rule, "claude-sonnet-4-6", "claude-code"), rule).toBe(false);
+    expect(checkManagedModelPolicy({ models: { denylist: ["*sonnet"] } }, "claude-sonnet-5-5", "claude-code")).toEqual({
+      allowed: false,
+      reason: 'Model "claude-sonnet-5-5" is blocked by managed policy (models.denylist): the rule "*sonnet" covers every Claude model of the family "sonnet".',
+    });
+  });
 });
