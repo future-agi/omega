@@ -9,10 +9,13 @@ import {
   appendFileSync,
   closeSync,
   constants,
+  existsSync,
   lstatSync,
   mkdirSync,
   openSync,
+  readdirSync,
   readFileSync,
+  readSync,
   realpathSync,
   rmdirSync,
   rmSync,
@@ -25,18 +28,80 @@ import { noteFirstStart } from "./first-start.js";
 const OWN_KEYS_FILE = "memory-keys";
 const LARGEST_KEY_FILE = 1_024;
 
-/** The key file the store of `filePath` uses: beside the file a link leads to, else beside the name it was given. */
-export function memoryKeyFile(filePath: string): string | undefined {
+/** The memory file a link leads to, else the name it was given. */
+function realMemoryFile(filePath: string): string {
   const file = path.resolve(filePath);
-  let real = file;
   try {
-    real = realpathSync(file);
+    return realpathSync(file);
   } catch {
-    // The memory file is not there yet.
+    try {
+      return path.join(realpathSync(path.dirname(file)), path.basename(file)); // the memory file is not there yet
+    } catch {
+      return file;
+    }
   }
-  return [`${real}.key`, `${file}.key`].find(
+}
+/** The key file beside the memory at `filePath`: beside the file a link leads to, else beside the name it was given. */
+export function keyFileBesideMemory(filePath: string): string | undefined {
+  return [`${realMemoryFile(filePath)}.key`, `${path.resolve(filePath)}.key`].find(
     (candidate) => lstatSync(candidate, { throwIfNoEntry: false }) !== undefined,
   );
+}
+/** Where the store keeps the key of a memory whose disk gives every file the same rights (packages/memory/src/memory-home-keys.ts). */
+const homeKeys = (env: NodeJS.ProcessEnv): string =>
+  path.join(connectBaseHomeDir(env), "memory-store-keys");
+/** The first bytes of a file that can be large. */
+function headOf(file: string): string {
+  const opened = openSync(file, "r");
+  try {
+    const head = Buffer.alloc(1_024);
+    return head.toString("utf8", 0, readSync(opened, head, 0, head.length, 0));
+  } finally {
+    closeSync(opened);
+  }
+}
+/** The id of the key that the memory at `filePath` is sealed with; undefined for one that is not there or is not sealed. */
+export function sealedKeyId(filePath: string): string | undefined {
+  try {
+    return /^\s*\{\s*"omegaMemoryEncrypted"[^{}]*?"keyId"\s*:\s*"([0-9a-f]{16})"/u.exec(
+      headOf(realMemoryFile(filePath)),
+    )?.[1];
+  } catch {
+    return undefined;
+  }
+}
+/** The key in the Omega home that the memory at `filePath` is sealed with, or undefined. */
+export function homeKeyOfMemory(filePath: string, env: NodeJS.ProcessEnv): string | undefined {
+  try {
+    const id = sealedKeyId(filePath);
+    if (id === undefined) return undefined;
+    const file = path.join(homeKeys(env), `${id}.key`);
+    return lstatSync(file, { throwIfNoEntry: false })?.isFile() === true ? file : undefined;
+  } catch {
+    return undefined;
+  }
+}
+/** What says that the memory at `filePath` got its key in the Omega home. */
+const homeClaim = (filePath: string, env: NodeJS.ProcessEnv): string =>
+  path.join(
+    homeKeys(env),
+    `${createHash("sha256").update(realMemoryFile(filePath)).digest("hex").slice(0, 32)}.first`,
+  );
+/** Whether the memory at `filePath` was given a key before, so a clear-text file in its place is not its own. */
+export function memoryHadKey(filePath: string, env: NodeJS.ProcessEnv): boolean {
+  return existsSync(`${path.resolve(filePath)}.key`) || existsSync(homeClaim(filePath, env));
+}
+/** Takes back a key that was made for a memory which was then not written. */
+export function forgetHomeKeyOf(filePath: string, env: NodeJS.ProcessEnv): void {
+  const claim = homeClaim(filePath, env);
+  if (!existsSync(claim)) return;
+  for (const id of readdirSync(claim))
+    rmSync(path.join(homeKeys(env), `${id}.key`), { force: true });
+  rmSync(claim, { recursive: true, force: true });
+}
+/** The key file the store of `filePath` uses: the one beside it, else the one in the Omega home. */
+export function memoryKeyFile(filePath: string, env: NodeJS.ProcessEnv): string | undefined {
+  return keyFileBesideMemory(filePath) ?? homeKeyOfMemory(filePath, env);
 }
 
 /** With `folder`, a line that counts only for the key in that project. */

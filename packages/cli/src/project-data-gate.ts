@@ -29,10 +29,13 @@ import {
 } from "./first-start.js";
 import { ownField } from "./own-fields.js";
 import {
+  homeKeyOfMemory,
   isOwnMemoryKey,
+  keyFileBesideMemory,
   memoryKeyFile,
   noteOwnMemoryKey,
   ownMemoryKeysCanBeNoted,
+  sealedKeyId,
 } from "./own-memory-keys.js";
 
 /** `git-cannot-tell`: a repository git could not be asked about, taken as one that tracks the file. */
@@ -224,18 +227,20 @@ export function foreignMemoryHold(
     return clearTextBeside(file).some((name) => trackedByGit([name], env) !== undefined)
       ? "came-with-project"
       : undefined;
-  const key = memoryKeyFile(file);
+  const keyBeside = keyFileBesideMemory(file);
+  const key = keyBeside ?? homeKeyOfMemory(file, env);
   const beside = BESIDE_MEMORY.map((ending) => `${file}${ending}`).filter((name) =>
     existsSync(name),
   );
-  const [first, ...rest] = key === undefined ? beside : [key, ...beside];
-  if (first === undefined) return undefined;
-  const git = trackedByGit([first, ...rest], env);
+  const [first, ...rest] = keyBeside === undefined ? beside : [keyBeside, ...beside];
+  if (first === undefined && key === undefined) return undefined;
+  const git = first === undefined ? undefined : trackedByGit([first, ...rest], env);
   const project = projectFolderOf(file, env);
   if (project === undefined) return git === "tracked-by-git" ? "came-with-project" : undefined; // else a file someone keeps elsewhere in a repository
   if (key === undefined) return "came-with-project";
   if (git !== "tracked-by-git" && isOwnMemoryKey(key, env)) return undefined;
   if (isOwnMemoryKey(key, env, project)) return undefined;
+  if (keyBeside === undefined) return "came-with-project"; // a key that came into the home from another folder, once that was trusted
   noteFirstStart(env); // a home this run made itself is not one from before this release
   if (!unchangedSinceEarlierRelease(key, env)) return "came-with-project";
   if (git !== undefined && !workedInItsProjectBefore(key, env)) return "came-with-project";
@@ -247,7 +252,7 @@ export function foreignMemoryHold(
 export function memoryHasNoKeyYet(filePath: string, env: NodeJS.ProcessEnv = process.env): boolean {
   return (
     (ownField(env, "OMEGA_MEMORY_FILE_KEY") ?? "") === "" &&
-    memoryKeyFile(filePath) === undefined &&
+    memoryKeyFile(filePath, env) === undefined &&
     foldersToTrust(path.resolve(filePath), env).length > 0
   );
 }
@@ -307,28 +312,80 @@ function rightsAreFixed(file: string): boolean {
     if (probe !== undefined) rmSync(probe, { force: true });
   }
 }
+/** The key file beside a sealed memory, when other users can read it and the store so does not use it; `fixed` when chmod would not change that. */
+function openKeyFile(
+  file: string,
+  env: NodeJS.ProcessEnv,
+): { readonly key: string; readonly fixed: boolean } | undefined {
+  if (process.platform === "win32" || (ownField(env, "OMEGA_MEMORY_FILE_KEY") ?? "") !== "")
+    return undefined;
+  try {
+    const key = keyFileBesideMemory(file);
+    if (key === undefined) return undefined;
+    const info = lstatSync(key);
+    if (!info.isFile() || (info.mode & 0o077) === 0 || info.uid !== process.getuid?.())
+      return undefined;
+    const sealed =
+      existsSync(file) && /^\s*\{\s*"omegaMemoryEncrypted"/u.test(readFileSync(file, "utf8"));
+    if (existsSync(file) && !sealed) return undefined; // clear text needs no key
+    if (homeKeyOfMemory(file, env) !== undefined) return undefined; // that one is used
+    const fixed = rightsAreFixed(key);
+    return fixed && !sealed ? undefined : { key, fixed }; // the first save there makes a key in the home
+  } catch {
+    return undefined;
+  }
+}
+/** Whether the key beside this memory is to be copied into the Omega home: its disk gives every file the same rights, and the memory is not one that waits for trust. */
+export function keyBelongsInHome(filePath: string, env: NodeJS.ProcessEnv = process.env): boolean {
+  const file = path.resolve(filePath);
+  return openKeyFile(file, env)?.fixed === true && foreignMemoryHold(file, env) === undefined;
+}
+/** The one line after that copy: where the key is, and what to do with the old key file, which stays. */
+export function keyInHomeNotice(
+  filePath: string,
+  key: { readonly beside: string; readonly kept: string },
+): string {
+  return `[omega] The memory in ${shownPath(path.resolve(filePath))} can be used: its key is in ${key.kept} now, because this disk gives every file the same rights. Other users of this computer can still read the old key file. To delete it, run \`rm ${shellWord(shownPath(key.beside))}\`; on another computer the memory then needs the key from your Omega home.`;
+}
 /** The one line about a memory whose key file other users can read: the store does not use such a key. Undefined for any other memory. */
 export function openMemoryKeyNotice(
   filePath: string,
   env: NodeJS.ProcessEnv = process.env,
 ): string | undefined {
+  const file = path.resolve(filePath);
+  const open = openKeyFile(file, env);
+  if (open === undefined) return homeKeyNotice(file, env);
+  const key = shellWord(shownPath(open.key));
+  if (open.fixed)
+    return `[omega] The memory in ${shownPath(file)} is not used, and nothing is saved in it, because this disk gives every file the same rights, so other users of this computer can read its key file, and chmod does not change that. Nothing is lost. To use it, start Omega with \`OMEGA_MEMORY_FILE_KEY="$(cat ${key})"\`, or move both files to an ordinary disk and run chmod 600 on the key file there.`;
+  return `[omega] The memory in ${shownPath(file)} is not used, and nothing is saved in it, because other users of this computer can read its key file. Run \`chmod 600 ${key}\` and start again.`;
+}
+/** The line about a memory whose key is not on this computer, or that could get none. */
+function noKeyNotice(file: string, env: NodeJS.ProcessEnv): string | undefined {
+  if (keyFileBesideMemory(file) !== undefined) return undefined;
+  const id = sealedKeyId(file);
+  const unused = `[omega] The memory in ${shownPath(file)} is not used, and nothing is saved in it, because`;
+  if (id === undefined)
+    return !existsSync(file) && !ownMemoryKeysCanBeNoted(env) && rightsAreFixed(file)
+      ? `${unused} this disk gives every file the same rights and its key cannot be saved in your Omega home (${connectBaseHomeDir(env)}) either. Make that folder writable, or start Omega with a key of your own in OMEGA_MEMORY_FILE_KEY, the same one at every start: 32 bytes as base64, for example from \`openssl rand -base64 32\`.`
+      : undefined;
+  const name = path.join("memory-store-keys", `${id}.key`);
+  return rightsAreFixed(file)
+    ? `${unused} its key is not on this computer. Nothing is lost: the key is on the computer where the memory was made, in the Omega home (usually ~/.omega) as ${name}. Copy that file to ${path.join(connectBaseHomeDir(env), name)} on this computer, or start Omega with OMEGA_MEMORY_FILE_KEY set to the text in that file.`
+    : `${unused} its key file is missing. Put it back as ${shownPath(`${file}.key`)}, or start Omega with OMEGA_MEMORY_FILE_KEY set to the text in that file.`;
+}
+/** The line about a key in an Omega home that lies on such a disk too. */
+function homeKeyNotice(file: string, env: NodeJS.ProcessEnv): string | undefined {
   if (process.platform === "win32" || (ownField(env, "OMEGA_MEMORY_FILE_KEY") ?? "") !== "")
     return undefined;
-  const file = path.resolve(filePath);
-  try {
-    const key = memoryKeyFile(file);
-    if (key === undefined) return undefined;
-    const info = lstatSync(key);
-    if (!info.isFile() || (info.mode & 0o077) === 0 || info.uid !== process.getuid?.())
-      return undefined;
-    if (existsSync(file) && !/^\s*\{\s*"omegaMemoryEncrypted"/u.test(readFileSync(file, "utf8")))
-      return undefined; // clear text needs no key
-    if (rightsAreFixed(key))
-      return `[omega] The memory in ${shownPath(file)} is not used, and nothing is saved in it, because this disk gives every file the same rights, so other users of this computer can read its key file, and chmod does not change that. Nothing is lost. To use it, start Omega with \`OMEGA_MEMORY_FILE_KEY="$(cat ${shellWord(shownPath(key))})"\`, or move both files to an ordinary disk and run chmod 600 on the key file there.`;
-    return `[omega] The memory in ${shownPath(file)} is not used, and nothing is saved in it, because other users of this computer can read its key file. Run \`chmod 600 ${shellWord(shownPath(key))}\` and start again.`;
-  } catch {
-    return undefined;
-  }
+  const key = homeKeyOfMemory(file, env);
+  if (key === undefined) return noKeyNotice(file, env);
+  const info = lstatSync(key, { throwIfNoEntry: false });
+  return info === undefined || (info.mode & 0o077) === 0 || info.uid !== process.getuid?.()
+    ? undefined
+    : rightsAreFixed(key)
+      ? `[omega] The memory in ${shownPath(file)} is used, but other users of this computer could read its key in ${key}: the disk of your Omega home gives every file the same rights too.`
+      : `[omega] The memory in ${shownPath(file)} is not used, and nothing is saved in it, because other users of this computer can read its key file. Run \`chmod 600 ${shellWord(key)}\` and start again.`;
 }
 /** The one line `omega serve` says about a schedule that {@link dreamScheduleHeld} holds. */
 export function dreamScheduleNotice(

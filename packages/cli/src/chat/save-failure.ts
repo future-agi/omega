@@ -55,8 +55,26 @@ function heldMemoryFileReason(error: unknown): string | undefined {
   const text = typeof error === "string" ? error : "";
   if (name === "MemoryFileReadOnlyError" || text.includes("memory file is read-only"))
     return "the memory file is only read";
-  if (name === "MemoryFileHeldError" || text.includes("memory file is held"))
+  if (
+    name === "MemoryFileHeldError" ||
+    /memory file is held|memory of this folder came with/u.test(text)
+  )
     return "the memory file is held";
+  // The store's own words when it cannot use the key of a memory: the cause and the way out, and no path.
+  const message = name === "MemoryFileKeyError" ? (error as Error).message : text;
+  const cause =
+    /(?:The memory (?:key )?file is |The key (?:file )?of this memory |The sealed memory file |This disk gives every file )[\s\S]+/u.exec(
+      message,
+    )?.[0];
+  // The start of the chat has named these with the way out (openMemoryKeyNotice).
+  if (cause?.startsWith("The key of this memory is not on") === true)
+    return "the key of this memory is not on this computer";
+  if (cause?.startsWith("The memory file is encrypted and its key file is missing") === true)
+    return "the key file of the memory is missing";
+  if (cause?.startsWith("The memory key file is ") === true)
+    return "other users can read the memory's key file, or it belongs to another user";
+  if (cause !== undefined)
+    return replaceControlCharsWithSpaces(sanitizeExternalTerminalText(cause)).replace(/\.$/u, "");
   return undefined;
 }
 

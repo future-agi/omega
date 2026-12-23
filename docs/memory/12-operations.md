@@ -724,7 +724,7 @@ the importing scope, so import is not a durability side door
 | --- | --- | --- |
 | `.omega/memory.json` | `omega memory`'s default store (AES-256-GCM sealed by default) | yes — `rename` means you get a whole generation |
 | `.omega/chat-memory.json` | `omega chat`'s store (AES-256-GCM sealed by default) | yes |
-| `<store>.key` (e.g. `.omega/memory.json.key`, `.omega/chat-memory.json.key`) | per-store 32-byte AES-256-GCM keyfile (mode `0600`), created on first write when no key is configured | **required for restore — back up separately from the store**; without the key a sealed store cannot be read |
+| `<store>.key` (e.g. `.omega/memory.json.key`, `.omega/chat-memory.json.key`) | per-store 32-byte AES-256-GCM keyfile (mode `0600`), created on first write when no key is configured. On a disk that gives every file the same rights (FAT, NTFS on Linux) it is `memory-store-keys/<key id>.key` in the Omega home instead | **required for restore — back up separately from the store**; without the key a sealed store cannot be read |
 | `OMEGA_MEMORY_FILE_KEY` (env / secret store) | base64 or hex 32-byte data key used instead of a sidecar `.key` file | back up in your secret manager; required on every host that opens stores sealed with it |
 | `.omega/memory-consolidation-receipts.json` | governance artifacts | yes |
 | `.omega/memory-consolidation-rollbacks.json` | governance artifacts | yes |
