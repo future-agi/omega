@@ -3,7 +3,7 @@
  * the same person. Until the person trusts the folder the chats there are neither shown nor continued, and new ones are kept in the Omega home.
  */
 import { createHash } from "node:crypto";
-import { type Dirent, existsSync, readdirSync } from "node:fs";
+import { type Dirent, existsSync, lstatSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { connectHomeDir } from "../connect/store.js";
 import { chatsApartNotice, chatsLeadOutside, chatsLeftNotice } from "../project-data-gate.js";
@@ -83,4 +83,21 @@ export function chatsToErase(
   return chatsLeadOutside(whole, env)
     ? { stores: kept, left: chatsLeftNotice(whole, env) }
     : { stores: [own, ...kept] };
+}
+
+/**
+ * Every store that can hold a chat of the project whose own store is `own`, for a check that only reads: the own one, also behind a link, and the one in the
+ * Omega home. One that is not there is left out, and when there is none the own one is named.
+ */
+export function chatStoresOf(
+  own: string,
+  env: NodeJS.ProcessEnv,
+): readonly [string, ...string[]] {
+  const isThere = (store: string): boolean =>
+    [store, storeFolder(store)].some(
+      (one) => lstatSync(one, { throwIfNoEntry: false }) !== undefined,
+    );
+  const apart = apartOf(path.resolve(own), env);
+  if (!isThere(apart)) return [own];
+  return isThere(own) ? [own, apart] : [apart];
 }
