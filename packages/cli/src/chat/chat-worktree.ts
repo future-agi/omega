@@ -398,7 +398,7 @@ function isRealDirectoryOrAbsent(dir: string): boolean {
 }
 
 function errorText(error: unknown): string {
-  return error instanceof GitProgramRefusal ? error.message : (error instanceof Error ? error.message : String(error)).replace(/\s+/g, " ").slice(0, 200);
+  return error instanceof GitProgramRefusal ? error.tell() : (error instanceof Error ? error.message : String(error)).replace(/\s+/g, " ").slice(0, 200);
 }
 
 // Imported last (imports are hoisted) so the line numbers above, which the docs cite, keep their place.

@@ -406,7 +406,7 @@ async function gitText(
 }
 
 function errorSummary(error: unknown): string {
-  return error instanceof GitProgramRefusal ? error.message : (error instanceof Error ? error.message : String(error)).slice(0, 160);
+  return error instanceof GitProgramRefusal ? error.tell() : (error instanceof Error ? error.message : String(error)).slice(0, 160);
 }
 
 /** Each file's part of a lane's recorded diff, by its path from the repository root. A file the diff left out has none. */

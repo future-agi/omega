@@ -704,7 +704,7 @@ function truncate(value: string, maxChars: number): string {
 
 function errorSummary(error: unknown): string {
   if (error instanceof Error) {
-    return error instanceof GitProgramRefusal ? error.message : error.message.slice(0, 160);
+    return error instanceof GitProgramRefusal ? error.tell() : error.message.slice(0, 160);
   }
   return String(error).slice(0, 160);
 }

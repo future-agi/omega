@@ -462,7 +462,7 @@ function failedResult(error: string): WorktreeSetupResult {
 }
 
 function errorSummary(error: unknown): string {
-  return error instanceof GitProgramRefusal ? error.message : (error instanceof Error ? error.message : String(error))
+  return error instanceof GitProgramRefusal ? error.tell() : (error instanceof Error ? error.message : String(error))
     .replace(/\s+/gu, " ")
     .slice(0, 300);
 }

@@ -39,7 +39,27 @@ export const NO_GIT_FETCH = { GIT_ALLOW_PROTOCOL: "none" } as const;
 const FETCH_FROM_SERVERS = { GIT_ALLOW_PROTOCOL: "git:http:https:ssh" } as const;
 
 /** Omega did not make the call: it could store or write a file with the wrong content. */
-export class GitProgramRefusal extends Error {}
+export class GitProgramRefusal extends Error {
+  /** `remedy` is the end of `message` that is not said twice. */
+  constructor(
+    message: string,
+    private readonly remedy = "",
+  ) {
+    super(message + remedy);
+  }
+
+  /** The message for the person, with the remedy only the first time. */
+  tell(): string {
+    if (this.remedy === "" || !told.has(this.remedy)) {
+      told.add(this.remedy);
+      return this.message;
+    }
+    return this.message.slice(0, -this.remedy.length);
+  }
+}
+
+/** The remedies the person has read. */
+const told = new Set<string>();
 
 type Environment = NonNullable<GitExecOptions["env"]>;
 type RunGit = (args: readonly string[], options: GitExecOptions) => Promise<string>;
@@ -128,8 +148,6 @@ const INDEX_MAX_BYTES = 256 * 1024 * 1024;
 export function createGitGuard(run: RunGit) {
   /** What calls made at the same moment ask alike, such as one `git diff` per new file. */
   const beingRead = new Map<string, Promise<unknown>>();
-  /** The filters whose remedy was already given in full. */
-  const told = new Set<string>();
 
   function once<T>(
     what: string,
@@ -310,6 +328,32 @@ export function createGitGuard(run: RunGit) {
     return found;
   }
 
+  /** Whether `git add` in `directory` could store a file that goes through `filter`; `off` leaves the project's programs out. */
+  async function storesThrough(
+    filter: string,
+    directory: string,
+    off: readonly string[],
+    options: GitExecOptions,
+  ): Promise<boolean> {
+    const more = { ...options, maxBufferBytes: INDEX_MAX_BYTES };
+    const top = (await run(["-C", directory, "rev-parse", "--show-toplevel"], options)).replace(
+      /\n$/u,
+      "",
+    );
+    const files = await run(
+      ["-C", top, ...off, "ls-files", "-z", "--modified", "--others", "--exclude-standard"],
+      more,
+    );
+    if (files === "") return false;
+    // A name that is not UTF-8 cannot be asked for.
+    if (files.includes("\uFFFD")) return true;
+    const used = await run(["-C", top, ...off, "check-attr", "--stdin", "-z", "filter"], {
+      ...more,
+      input: files,
+    });
+    return used.split("\0").some((value, at) => at % 3 === 2 && value === filter);
+  }
+
   /** The arguments to run instead of `args`, and the environment, so that git starts no program the project names. */
   return async function guard(
     args: readonly string[],
@@ -421,12 +465,27 @@ export function createGitGuard(run: RunGit) {
         value === undefined &&
         project.some((setting) => setting.key === key) &&
         storesWrong?.test(key) === true &&
-        !["--no-checkout", "--no-filters"].some((option) => args.includes(option))
+        !["--no-checkout", "--no-filters", "--intent-to-add"].some((option) =>
+          args.includes(option),
+        ) &&
+        (command !== "add" ||
+          (await storesThrough(
+            key.slice("filter.".length, key.lastIndexOf(".")),
+            directory,
+            [
+              ...NO_GIT_PROGRAMS,
+              ...[...leftOut]
+                .filter((name) => name.startsWith("filter."))
+                .flatMap((name) => [
+                  ...set(name, accepted(name) ?? switchedOff(name)),
+                  "-c",
+                  `${name.slice(0, name.lastIndexOf("."))}.required=false`,
+                ]),
+            ],
+            { ...options, env: fetching(options.env, project) },
+          )))
       ) {
         const filter = key.slice("filter.".length, key.lastIndexOf("."));
-        const why = `Omega did not run git ${command}: without this project's own filter ${quoted(filter)} the files would get the wrong content.`;
-        if (told.has(filter)) throw new GitProgramRefusal(why);
-        told.add(filter);
         const remedy = project
           .filter(
             (setting) =>
@@ -436,7 +495,8 @@ export function createGitGuard(run: RunGit) {
           )
           .map((setting) => `git config --global ${quoted(setting.key)} ${quoted(setting.value)}`);
         throw new GitProgramRefusal(
-          `${why} Omega starts no program that only a project names. If you trust it, make it yours: ${remedy.join(" && ")}`,
+          `Omega did not run git ${command}: without this project's own filter ${quoted(filter)} the files would get the wrong content.`,
+          ` Omega starts no program that only a project names. If you trust it, make it yours: ${remedy.join(" && ")}`,
         );
       }
       if (key.startsWith("diff.") && value === undefined) {
