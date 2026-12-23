@@ -329,12 +329,12 @@ function printPermissionDecision(input: {
     return;
   }
 
-  const lines = [ // ids, counts and paths are whole here; a reason may have been cut before it was stored
+  const lines = [ // ids, counts, paths and the reason given with the decision are whole here; the reason of a request may have been cut before it was stored
     ...[`Permission: ${input.result.request.id}`,
     `Status: ${input.result.request.status}`,
     `Tool: ${input.result.request.toolName}`,
     ...(input.result.request.callers ?? []).map((caller) => `Also for: ${describeCaller(caller)}`)].map(laidOutWholeLine),
-    laidOutLine(`Reason: ${storedTextLine(input.result.request.decisionReason ?? input.result.request.reason)}`),
+    (input.result.request.decisionReason === undefined ? laidOutLine : laidOutWholeLine)(`Reason: ${storedTextLine(input.result.request.decisionReason ?? input.result.request.reason)}`),
     // Printed only for an approval that changes what the grant does, so a plain approval reads as before.
     ...grantArgumentLines(input.result.grants).map(laidOutLine),
     laidOutWholeLine(`Grants: ${input.result.grants.length}`),
