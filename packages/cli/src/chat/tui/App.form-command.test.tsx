@@ -1,5 +1,5 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { EARLY_TEXT_KEPT, FORM_TEXT_DROPPED, FORM_TEXT_KEPT } from "./form-command.js";
+import { EARLY_TEXT_KEPT, FORM_TEXT_DROPPED, FORM_TEXT_KEPT, SECRET_COMMAND_WAITS } from "./form-command.js";
 import {
   cleanup,
   KEY,
@@ -218,12 +218,13 @@ describe("text that comes together with a command", () => {
     const { stdin, messages, frames } = await open();
     stdin.write(`/login\r${TYPED}\r`);
     await pause(150);
-    expect(frames.at(-1)).toContain("Enter runs the first line.");
+    expect(frames.at(-1)?.replace(/\s+/gu, " ")).toContain(SECRET_COMMAND_WAITS);
     await pause(1_100);
     for (const key of "more") {
       stdin.write(key);
       await pause(5);
     }
+    await pause(300); // an Enter in the same moment is a part of the text
     stdin.write("\r");
     await vi.waitFor(() => expect(frames.at(-1)).toContain("Sign in"));
     await pause(150);

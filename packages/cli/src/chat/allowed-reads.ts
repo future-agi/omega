@@ -238,9 +238,9 @@ export async function withoutLoadedEnvFiles(
   env: Env = process.env,
 ): Promise<SandboxCommandInspection> {
   const named = inspection.refusal === undefined ? protectedPathsIn(inspection) : [];
+  if (named.length === 0) return inspection;
   const isOmegas = omegaFolderTest(sandbox.root, chatOmegaVaultPaths(sandbox.root, env));
-  if (named.length === 0 || !named.every((entry) => isOpenToScripts(entry) && !isOmegas(entry)))
-    return inspection;
+  if (!named.every((entry) => isOpenToScripts(entry) && !isOmegas(entry))) return inspection;
   const listed = await sandbox.inspectCommand(command, named.map(entryFor));
   if (listed.refusal !== undefined || protectedPathsIn(listed).length > 0) return inspection;
   return {

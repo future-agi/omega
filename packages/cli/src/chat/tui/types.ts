@@ -525,6 +525,11 @@ export interface ChatTuiController {
   /** User submitted a line (a task or a /slash command). */
   submit(text: string): void;
   /**
+   * Names the message that is on the screen as sent and whose `submit` comes a moment later, so closing the chat in
+   * between still saves it. `undefined`: there is none any more.
+   */
+  willSubmit?(text: string | undefined): void;
+  /**
    * The text behind the paste tokens of the line about to be submitted (now, or later from the queue). A controller
    * that attaches `@path` files or images reads them from the rest of the line only. Optional: absent, the whole line
    * is read as typed.

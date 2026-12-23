@@ -104,8 +104,12 @@ describe("a message with a key in it", () => {
     await vi.waitFor(() => expect(sent).toEqual([`connect ${KEY} please!`]));
   });
 
-  it("stays in the message box when several Enters come in one read", async () => {
-    const marked = vi.spyOn(pasteMarkers, "known").mockReturnValue(true);
+  it.each([
+    ["Enters", "\r\r\r", true],
+    ["Kitty Enters", "\x1b[13u\x1b[13u", true],
+    ["Kitty Enters, pastes not marked,", "\x1b[13u\x1b[13u", false],
+  ])("stays in the message box when several %s come in one read", async (_, enters, marks) => {
+    const marked = vi.spyOn(pasteMarkers, "known").mockReturnValue(marks);
     try {
       const { sent, view, enter, frame } = chat();
       await vi.waitFor(() => expect(frame()).toContain("type a task"));
@@ -113,7 +117,7 @@ describe("a message with a key in it", () => {
       await vi.waitFor(() => expect(frame()).toContain("please"));
       await settle();
       for (let i = 0; i < 3; i += 1) {
-        view.stdin.write("\r\r\r");
+        view.stdin.write(enters);
         await new Promise((resolve) => setTimeout(resolve, 33));
       }
       expect(sent).toEqual([]);

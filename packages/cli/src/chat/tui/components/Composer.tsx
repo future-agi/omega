@@ -24,7 +24,7 @@ import { useLiveState } from "../live-state.js";
 import { splitPickerChunk, type ControlChunkStep, type PickerChunkStep } from "../picker-input.js";
 import { FRAME_DRAWN_MS } from "../use-shown-at.js";
 import { completeSlash } from "../complete.js";
-import { afterQuietInput, asksForKeyAtOnce, asksForSecret, asksOnlyForSecret, createFormInputHold, cutAfterFormCommand, ERASED, FORM_TEXT_DROPPED, formOpening, type InputHold, SECRET_COMMAND_WAITS, seesAllKeys } from "../form-command.js";
+import { afterQuietInput, asksForKeyAtOnce, asksForSecret, createFormInputHold, cutAfterFormCommand, ERASED, FORM_TEXT_DROPPED, formOpening, type InputHold, SECRET_COMMAND_WAITS, seesAllKeys } from "../form-command.js";
 import {
   describeSlashArgEnter,
   describeSlashMenuEnter,
@@ -608,9 +608,9 @@ const UNMARKED_ENTER_MS = 100;
 const textAfterCut = createFormInputHold();
 /**
  * The command, when the last of it came, and the box it belongs to. `leftOut`: some of it may be a secret. `refused`:
- * all of it, so what goes on with it may be one too.
+ * all of it, so what goes on with it may be one too. `oneRead`: the first of it was read together with the command.
  */
-const cut = { command: "", at: 0, draft: "", answering: false, leftOut: false, refused: false };
+const cut = { command: "", at: 0, draft: "", answering: false, leftOut: false, refused: false, oneRead: false };
 
 /** A command after which only a word with the shape of a key is left out (`waitsForSecondEnter`). */
 const KEEPS_ALL_BUT_KEYS = "/tools";
@@ -2302,6 +2302,11 @@ export const Composer = memo(function Composer({
     return formOpening(whole) === undefined ? undefined : whole;
   };
   const latestPutAfterCut = useRef((_now: boolean): void => undefined);
+  /**
+   * Text below a command that asks for a secret was left out. The rest of a key does not look like one, so nothing
+   * more is taken there until the command's Enter, or until the person changes the command.
+   */
+  const noPlaceBelow = (): boolean => cut.refused && asksForSecret(cut.command) && shownDraft() === cut.draft;
   const waitAfterCut = (): void => {
     stopCutWait.current();
     stopCutWait.current = afterQuietInput(waitAfterCut, () => latestPutAfterCut.current(false));
@@ -2339,9 +2344,13 @@ export const Composer = memo(function Composer({
       textAfterCut.add(undefined, typedIn(decoder.current.flush(), ""));
       pasteRecoveryUntil.current = Date.now() + PASTE_RECOVERY_MS;
     }
-    const { text, dropped, ofKey } = textAfterCut.end();
-    cut.leftOut ||= dropped;
     const written = shownDraft();
+    const { text: read, dropped, ofKey } = textAfterCut.end();
+    // Nobody types so fast that a word comes in one read with the Enter before it: a short one can begin a key.
+    const refuses = noPlaceBelow() || (cut.oneRead && asksForSecret(cut.command) && /^\s*\S+\s*$/u.test(read));
+    cut.oneRead = false;
+    const text = refuses ? "" : read;
+    cut.leftOut ||= dropped || refuses;
     if (written !== draftRef.current.value) { adoptExternalDraft(written); }
     const cleared = written === "" && cut.draft !== ""; // and with it what was typed in it
     if (!cleared && cut.answering === answeringQuestion) {
@@ -2349,10 +2358,12 @@ export const Composer = memo(function Composer({
       if (textAfterCut.active()) { return; } // there was another such command in it
       const box = draftRef.current.value;
       const enter = /^\s*[/!]/u.test(box) ? "Enter runs the first line." : box.includes("\n") ? "Enter sends them." : "Enter sends it.";
-      const nothing = text === "" && (!ofKey || box.trim() === "");
+      // Nothing but the command is left: what comes later can be more of what was left out.
+      const waits = asksForSecret(cut.command) && box.trim() === cut.command.trim();
+      const nothing = text === "" && (!ofKey || box.trim() === "" || waits);
       cut.refused = nothing && (cut.refused || cut.leftOut);
       const said = !cut.leftOut && !cut.refused ? (nothing || !/^\s*[/!]/u.test(box) ? "Not sent: several lines came together." : "Not sent: what came after the command is below it.") : nothing ? FORM_TEXT_DROPPED : "Something that looks like a key was left out.";
-      setFooterNotice(cut.refused && asksOnlyForSecret(cut.command) ? SECRET_COMMAND_WAITS : box.trim() === "" ? said : `${said} ${enter}`);
+      setFooterNotice(cut.refused && waits ? SECRET_COMMAND_WAITS : box.trim() === "" ? said : `${said} ${enter}`);
     } else if (!cleared && (text !== "" || cut.leftOut)) {
       setFooterNotice(FORM_TEXT_DROPPED);
     }
@@ -2360,8 +2371,7 @@ export const Composer = memo(function Composer({
   };
   const goesOnAfterCut = (input: string, key: InputKey): boolean => {
     const waiting = textAfterCut.active();
-    // Below a command that has a field for one secret there is no place for text until its Enter is pressed.
-    const noPlace = cut.refused && asksOnlyForSecret(cut.command) && shownDraft() === cut.draft;
+    const noPlace = noPlaceBelow();
     if (!waiting && !noPlace && (Date.now() - cut.at >= PASTE_RECOVERY_MS || shownDraft() === "")) { return false; }
     const pasting = decoder.current.isPasting();
     if (!pasting) {
@@ -2407,7 +2417,9 @@ export const Composer = memo(function Composer({
       cut.command = !command && asksForSecret(opens) ? KEEPS_ALL_BUT_KEYS : opens;
       textAfterCut.start("opens", cut.command);
       beginCutWait();
-      holdAfterCut(whole.slice(text.length));
+      const behind = whole.slice(text.length);
+      cut.oneRead = behind.trim() !== "";
+      holdAfterCut(behind);
     } else if (whole.includes("\n")) {
       setFooterNotice(`Not sent: several lines came together. ${/^\s*[/!]/u.test(draftRef.current.value) ? "Enter runs the first line." : "Enter sends them."}`);
     }
@@ -2560,6 +2572,9 @@ export const Composer = memo(function Composer({
     if (key.ctrl && !key.meta && !key.shift && input === "z" && onSuspend?.() === true) {
       return;
     }
+    // The Enter before this one can be of the same read, and the App may have put its text back since.
+    const putBack = key.return ? shownDraft() : draftRef.current.value;
+    if (putBack !== draftRef.current.value) { adoptExternalDraft(putBack); }
     // A held Enter can also arrive as one chunk of several returns, which would otherwise read as a paste.
     if ((key.return || /^\r+$/u.test(input)) && !key.shift && !key.meta && !decoder.current.isPasting() && holdsEnter(draftRef.current.value)) {
       return;

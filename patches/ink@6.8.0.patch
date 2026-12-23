@@ -665,7 +665,7 @@ index 73e297d0185fa4861c33eaa11761d1418588f0c9..23d74788645ec6e616892ef6f57053f2
          const cursorSuffix = buildCursorSuffix(visibleCount, activeCursor);
          if (str === previousOutput && cursorChanged) {
              stream.write(buildCursorOnlySequence({
-@@ -55,23 +56,35 @@ const createStandard = (stream, { showCursor = false } = {}) => {
+@@ -55,23 +56,36 @@ const createStandard = (stream, { showCursor = false } = {}) => {
          cursorWasShown = activeCursor !== undefined;
          return true;
      };
@@ -675,10 +675,11 @@ index 73e297d0185fa4861c33eaa11761d1418588f0c9..23d74788645ec6e616892ef6f57053f2
 +    // Where the last frame put the terminal's cursor; undefined when it is on the empty row below the frame.
 +    render.cursor = () => (cursorWasShown ? previousCursorPosition : undefined);
 +    // `rowsToCursor`: after a resize, the rows from the top of the frame down to the cursor. Everything below goes too.
++    // From column 1: tmux keeps a copy of the whole screen when it is erased from its first cell.
 +    render.clear = (rowsToCursor) => {
 +        const prefix = rowsToCursor === undefined
 +            ? buildReturnToBottomPrefix(cursorWasShown, previousLineCount, previousCursorPosition)
-+            : (cursorWasShown ? hideCursorEscape : '') + ansiEscapes.eraseDown;
++            : (cursorWasShown ? hideCursorEscape : '') + ansiEscapes.cursorTo(1) + ansiEscapes.eraseDown;
 +        stream.write(prefix + ansiEscapes.eraseLines(rowsToCursor ?? previousLineCount));
          previousOutput = '';
          previousLineCount = 0;
@@ -705,7 +706,7 @@ index 73e297d0185fa4861c33eaa11761d1418588f0c9..23d74788645ec6e616892ef6f57053f2
      };
      render.sync = (str) => {
          const activeCursor = cursorDirty ? cursorPosition : undefined;
-@@ -83,7 +96,7 @@ const createStandard = (stream, { showCursor = false } = {}) => {
+@@ -83,7 +97,7 @@ const createStandard = (stream, { showCursor = false } = {}) => {
              stream.write(hideCursorEscape);
          }
          if (activeCursor) {
@@ -714,7 +715,7 @@ index 73e297d0185fa4861c33eaa11761d1418588f0c9..23d74788645ec6e616892ef6f57053f2
          }
          previousCursorPosition = activeCursor ? { ...activeCursor } : undefined;
          cursorWasShown = activeCursor !== undefined;
-@@ -198,15 +211,22 @@ const createIncremental = (stream, { showCursor = false } = {}) => {
+@@ -198,15 +212,22 @@ const createIncremental = (stream, { showCursor = false } = {}) => {
          previousCursorPosition = undefined;
          cursorWasShown = false;
      };
@@ -738,7 +739,7 @@ index 73e297d0185fa4861c33eaa11761d1418588f0c9..23d74788645ec6e616892ef6f57053f2
      };
      render.sync = (str) => {
          const activeCursor = cursorDirty ? cursorPosition : undefined;
-@@ -218,7 +238,7 @@ const createIncremental = (stream, { showCursor = false } = {}) => {
+@@ -218,7 +239,7 @@ const createIncremental = (stream, { showCursor = false } = {}) => {
              stream.write(hideCursorEscape);
          }
          if (activeCursor) {

@@ -488,7 +488,7 @@ export interface PlaceOfFile {
   readonly links: readonly string[];
 }
 
-/** Where a file in a project's `.omega/` really lies: a folder that came from elsewhere can bring `.omega/`, or a file in it, as a link to any place of this computer. Follows the names in `rest`, one after the other, from the folder `from`, which has no link in it. Undefined when that does not end, or cannot be read. */
+/** Where a file in a project's `.omega/` really lies: a folder that came from elsewhere can bring `.omega/`, or a file in it, as a link to any place of this computer. Follows the names in `rest`, one after the other, from the folder `from`, which has no link in it. Undefined when that does not end, or when what a link leads to cannot be read. */
 export function placeOf(from: string, rest: string): PlaceOfFile | undefined {
   const names = rest.split(path.sep);
   let at = from;
@@ -521,7 +521,8 @@ export function placeOf(from: string, rest: string): PlaceOfFile | undefined {
       names.unshift(...target.slice(path.isAbsolute(target) ? root.length : 0).split(path.sep));
     }
   } catch {
-    return undefined;
+    // No link led here, so nothing leads elsewhere: whoever opens the file gets the error itself.
+    return links.length === 0 ? { place: path.join(from, rest), links } : undefined;
   }
   return linkedAt === undefined ? { place: at, links } : { place: at, linkedAt, links };
 }

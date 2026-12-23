@@ -5271,7 +5271,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   // flushes it back to the composer. Pure state machine (see steer-delivery.ts) — this file only
   // drives the register/deliver/flush lifecycle at the runtime-loop io seam.
   const steerRegistry = createSteerRegistry();
-  let turnAcc = ""; let withdrawnCutAnswer: WithdrawnCutAnswer | undefined; let activeTurnAnswerCommitted = false; // the running turn's accepted answer is already in `history`
+  let turnAcc = ""; let withdrawnCutAnswer: WithdrawnCutAnswer | undefined; let announcedInput: string | undefined; let activeTurnAnswerCommitted = false; // the running turn's accepted answer is already in `history`
   // For the opt-in turn-timing sample: when this turn's first answer text streamed, and the run time
   // of its settled tools (approval waits excluded).
   let turnFirstStreamAtMs: number | undefined;
@@ -16596,6 +16596,10 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       return sessionTitleFn();
     },
 
+    willSubmit(text: string | undefined) {
+      if (!stopped) announcedInput = text;
+    },
+
     stop() {
       if (stopped) { return; }
       stopped = true; mentionSandboxWired();
@@ -16613,6 +16617,14 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           const partialReply = candidateResolutionStreamBoundaryActive ? "" : turnAcc.trim();
           appendHistory({ role: "assistant", content: `${partialReply}\n\n[cut off: the chat closed before this turn finished]`.trim() });
         }
+        checkpointUsageFn();
+      } else if (announcedInput !== undefined && runTurn !== undefined && keylessFallback !== true) {
+        const announced = sanitizeUserMessageText(announcedInput).text;
+        const { refs, cleanedText } = detectAttachmentRefs(announced, pastedTexts);
+        appendHistory(
+          withChatTurnAuthor({ role: "user", content: refs.length > 0 ? attachmentHistoryText(cleanedText, refs.length) : announced }, userId),
+          { role: "assistant", content: "[cut off: the chat closed before this turn finished]" },
+        );
         checkpointUsageFn();
       }
       // Disown the in-flight turn immediately so late stream/tool events cannot keep Ink alive after
