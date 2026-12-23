@@ -18,7 +18,7 @@ import { snapshotModelRequestOptions } from "./model-request-option-snapshot.js"
 import { readResponsesTruncation } from "./model-request-truncation.js";
 import { carryAppliedDefaultsReader, modelServerEndpoints, parseGenAiServerEndpoint, providerAppliedDefaultsReaders } from "./trace-context/active-embedding-recorder.js";
 import type { ProviderAppliedDefaultsReader } from "./trace-context/embedding-telemetry-fields.js";
-import { OMEGA_STABLE_CACHE_BREAKPOINT_KEY, chatCompletionsPromptCacheKeyField, promptCacheKeyField, promptCacheBreakpoints, promptCacheDiagnosticMask, promptCacheHttpError, withOpenRouterCacheBreakpoints, geminiBodyWritesCache, hardBudgetCacheWriteChecks } from "./prompt-cache.js";
+import { OMEGA_STABLE_CACHE_BREAKPOINT_KEY, chatCompletionsPromptCacheKeyField, promptCacheKeyField, promptCacheBreakpoints, promptCacheDiagnosticMask, promptCacheHttpError, serializeWithStandingContext, withOpenRouterCacheBreakpoints, geminiBodyWritesCache, hardBudgetCacheWriteChecks } from "./prompt-cache.js";
 import { THINKING_ONLY_METADATA } from "./thinking-only-reask.js";
 import { declareRequestServiceTier, maskRequestWithReasoning, readRequestReasoning, readRequestSpeed } from "./model-request-reasoning.js";
 import { OMEGA_MODEL_PROVIDER_PHYSICAL_MAP, OMEGA_MODEL_PROVIDER_SERVER_TOOL_ROUTE, OMEGA_MODEL_PROVIDER_SPEND_BINDING } from "./types.js";
@@ -1663,7 +1663,7 @@ export class ChatCompletionsCompatibleProvider implements ModelProvider {
     // body it sends, so a preset or an `extraBody` override cannot bring a marker to a model that does not take it.
     return withOpenRouterCacheBreakpoints(postUrl, request, {
       model: this.options.model,
-      messages: withDeepSeekReasoningField(hasTools && this.replaysReasoning(), this.options, withPdfFileParts(this.options.pdfAsFilePart === true && this.options.pdfAsImageUrl !== true, request.messages, (messages) => messagesToChatCompletionsMessages(
+      messages: withDeepSeekReasoningField(hasTools && this.replaysReasoning(), this.options, withPdfFileParts(this.options.pdfAsFilePart === true && this.options.pdfAsImageUrl !== true, request.messages, (messages) => serializeWithStandingContext(messages, (messages) => messagesToChatCompletionsMessages(
         this.options.pdfAsImageUrl === true ? pdfFilePartsAsImageParts(messages) : messages,
         toolNameForward,
         nativeAudio,
@@ -1676,7 +1676,7 @@ export class ChatCompletionsCompatibleProvider implements ModelProvider {
         this.reasoningOrigin(),
         this.options.replayReasoningRecentTurns,
         request.messages, this.options.keepsTurnHints === true
-      ))),
+      )))),
       ...(hasTools
         ? {
             tools: [...toolList.map((tool) => ({

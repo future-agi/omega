@@ -58,7 +58,7 @@ export function layOutPinnedTurn(
           },
         },
         ...(input.history ?? []),
-        // A turn hint keeps its place in the conversation, also where the provider takes one system prompt.
+        // Anthropic and Responses keep a turn hint here. Chat Completions sends it inside the user's message, as a reminder.
         ...(moved.length === 0
           ? []
           : [

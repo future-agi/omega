@@ -113,10 +113,12 @@ describe.each(WIRES)("pinned files over %s", (wire) => {
   let controller: ChatTuiController | undefined;
   let sent: ReturnType<typeof wired>;
   let memory: InMemoryMemoryStore;
+  let lean: boolean;
   beforeEach(async () => {
     workspace = await mkdtemp(path.join(tmpdir(), "omega-pinned-turn-"));
     sent = wired(wire);
     memory = new InMemoryMemoryStore();
+    lean = false;
   });
   afterEach(async () => {
     if (controller !== undefined)
@@ -134,6 +136,7 @@ describe.each(WIRES)("pinned files over %s", (wire) => {
     "dana",
     "--max-retries",
     "0",
+    ...(lean ? ["--lean"] : []),
   ];
   const lineMode: Chat = async (steps) => {
     async function* stdin(): AsyncIterable<string> {
@@ -279,6 +282,51 @@ describe.each(WIRES)("pinned files over %s", (wire) => {
       upToPinEnd(second, changed);
       expect(second).not.toContain("pinned line 7 ");
       expect(third).not.toContain("pinned line");
+    },
+    90_000,
+  );
+
+  // Mistral refuses a system message behind an answer, many chat templates one that is not first or two user messages
+  // in a row. Anthropic and Responses take what changes per turn where it stands.
+  it.runIf(wire === "chat-completions").each([
+    { mode: "line mode", chat: lineMode, flag: false },
+    { mode: "line mode, --lean", chat: lineMode, flag: true },
+    { mode: "the full-screen chat", chat: fullScreen, flag: false },
+    { mode: "the full-screen chat, --lean", chat: fullScreen, flag: true },
+  ])(
+    "$mode: no system message follows the first user message, and user and assistant alternate",
+    async ({ chat, flag }) => {
+      lean = flag;
+      await writeFile(path.join(workspace, "notes.txt"), FILE);
+      await chat(["question one", "/add notes.txt", "question two", "question three"]);
+      expect(sent.bodies).toHaveLength(3);
+      type Sent = { role: string; content: string }[];
+      const [, second, third] = sent.bodies.map((body) => JSON.parse(body)[2] as Sent) as [
+        Sent,
+        Sent,
+        Sent,
+      ];
+      expect(second.map(({ role }) => role)).toEqual(["system", "user", "assistant", "user"]);
+      expect(third.map(({ role }) => role)).toEqual([
+        "system",
+        "user",
+        "assistant",
+        "user",
+        "assistant",
+        "user",
+      ]);
+      for (const [turn, question] of [
+        [second, "question two"],
+        [third, "question three"],
+      ] as const) {
+        expect(turn[1]!.content).toMatch(/^Pinned context:/u);
+        expect(turn[1]!.content).toContain("question one");
+        // What the chat says anew each turn is still sent, in front of the question it belongs to.
+        const last = turn.at(-1)!.content;
+        expect(last).toMatch(/^<system-reminder>\n# Omega TUI Self-Awareness/u);
+        expect(last).toContain(question);
+        expect(turn[0]!.content).not.toContain("# Omega TUI Self-Awareness");
+      }
     },
     90_000,
   );

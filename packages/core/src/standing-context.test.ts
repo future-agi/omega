@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { estimateContextTokens } from "./context-budget.js";
 import {
+  ChatCompletionsCompatibleProvider,
   InMemoryTraceSink,
   OmegaRuntime,
   ProviderRegistry,
@@ -9,6 +10,10 @@ import {
   defineTool,
   type ModelRequest,
 } from "./index.js";
+import {
+  registerKnownSecretValuesSource,
+  resetKnownSecretValuesSourcesForTests,
+} from "./provider-secret-mask.js";
 import type { Message, ModelProvider } from "./types.js";
 
 const thresholds = {
@@ -22,7 +27,11 @@ const PIN = `Pinned context:\n${Array.from({ length: 300 }, (_, i) => `line ${i}
 const pin: Message = {
   role: "user",
   content: PIN,
-  metadata: { omegaContextPinned: true, omegaStableCacheBreakpoint: true },
+  metadata: {
+    omegaContextPinned: true,
+    omegaStableCacheBreakpoint: true,
+    omegaSyntheticTurn: "pinned-context",
+  },
 };
 const system: Message = { role: "system", content: "Keep state" };
 /** What a chat moves out of the system prompt for one turn, so that the files stand in front of it. */
@@ -47,7 +56,7 @@ const manager = (windowMax: number, engageMinTokens?: number) =>
     ...(engageMinTokens === undefined ? {} : { engageMinTokens }),
   });
 
-describe("standing context (a pinned message that is also a stable cache breakpoint)", () => {
+describe("standing context (the pinned files of a chat)", () => {
   it("goes whole and right behind the system prompt, however full the window is", async () => {
     for (const count of [1, 9, 41]) {
       const { turnMessages } = await manager(12_000).assemble({
@@ -77,11 +86,11 @@ describe("standing context (a pinned message that is also a stable cache breakpo
     expect(result.estTokens).toBeGreaterThan(estimateContextTokens([files]));
   });
 
-  it("leaves a pinned message without the breakpoint, such as a compaction summary, where it was", async () => {
+  it("leaves another pinned message, such as a compaction summary, where it was", async () => {
     const summary: Message = {
       role: "user",
       content: "[SUMMARY]\nEarlier work.",
-      metadata: { omegaContextPinned: true },
+      metadata: { omegaContextPinned: true, omegaStableCacheBreakpoint: true },
     };
     const { turnMessages } = await manager(100_000).assemble({
       turn: 1,
@@ -201,4 +210,101 @@ describe("standing context (a pinned message that is also a stable cache breakpo
       }
     },
   );
+});
+
+describe("standing context over Chat Completions", () => {
+  /** The messages of the request body the provider sends for `messages`. */
+  async function onTheWire(messages: readonly Message[]) {
+    let body: { messages: { role: string; content: unknown }[] } | undefined;
+    const provider = new ChatCompletionsCompatibleProvider({
+      id: "m",
+      model: "m",
+      baseUrl: "http://127.0.0.1:9/v1",
+      apiKey: "k",
+      fetch: (async (_url: unknown, init?: RequestInit) => {
+        body = JSON.parse(String(init?.body));
+        return Response.json({ choices: [{ message: { role: "assistant", content: "ok" } }] });
+      }) as unknown as typeof fetch,
+    });
+    await provider.generate({ model: "m", messages: [...messages] } as unknown as ModelRequest);
+    return body!.messages;
+  }
+  const goal: Message = { role: "developer", content: "Goal: ship" };
+  const note: Message = { role: "system", content: "Budget is low" };
+  const step: Message[] = [
+    { role: "assistant", content: "", toolCalls: [{ id: "c1", name: "read", arguments: {} }] },
+    { role: "tool", content: "part 1", toolCallId: "c1" },
+  ];
+  const reminder = (text: string) => `<system-reminder>\n${text}\n</system-reminder>`;
+
+  it("sends one system message, then user messages that take in what stood between the turns", async () => {
+    const wire = await onTheWire([
+      system,
+      pin,
+      goal,
+      { role: "user", content: "One?" },
+      { role: "assistant", content: "Yes." },
+      turnContext,
+      { role: "user", content: "Two?" },
+      ...step,
+      note,
+    ]);
+    expect(wire.map(({ role }) => role)).toEqual([
+      "system",
+      "user",
+      "assistant",
+      "user",
+      "assistant",
+      "tool",
+      "user",
+    ]);
+    expect(wire[1]!.content).toBe(`${PIN}\n\n${reminder("Goal: ship")}\n\nOne?`);
+    expect(wire[3]!.content).toBe(`${reminder(String(turnContext.content))}\n\nTwo?`);
+    expect(wire[5]!.content).toBe("part 1");
+    expect(wire[6]!.content).toBe(reminder("Budget is low"));
+  });
+
+  it("keeps an image of the question, and masks a key in what it moves", async () => {
+    const key = "known-secret-value-0123456789";
+    const remove = registerKnownSecretValuesSource(() => [key]);
+    try {
+      const wire = await onTheWire([
+        system,
+        pin,
+        { ...turnContext, content: `Token ${key}` },
+        {
+          role: "user",
+          content: [
+            { type: "text", text: "What is this?" },
+            { type: "image", mimeType: "image/png", data: "AA==" },
+          ],
+        },
+      ]);
+      expect(wire).toHaveLength(2);
+      expect(wire[1]!.content).toEqual([
+        { type: "text", text: `${PIN}\n\n${reminder("Token [redacted]")}` },
+        { type: "text", text: "What is this?" },
+        { type: "image_url", image_url: { url: "data:image/png;base64,AA==" } },
+      ]);
+    } finally {
+      remove();
+      resetKnownSecretValuesSourcesForTests();
+    }
+  });
+
+  it("leaves a conversation without it as it is, also with a pinned summary at a cache breakpoint", async () => {
+    const summary: Message = {
+      role: "user",
+      content: "[SUMMARY]",
+      metadata: { omegaContextPinned: true, omegaStableCacheBreakpoint: true },
+    };
+    const wire = await onTheWire([system, summary, note, { role: "user", content: "Next?" }, note]);
+    expect(wire).toEqual([
+      { role: "system", content: "Keep state" },
+      { role: "user", content: "[SUMMARY]" },
+      { role: "system", content: "Budget is low" },
+      { role: "user", content: "Next?" },
+      { role: "system", content: "Budget is low" },
+    ]);
+  });
 });

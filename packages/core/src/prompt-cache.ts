@@ -1,7 +1,7 @@
 import type { JsonObject, JsonValue, Message, ModelRequest } from "./types.js";
 import { ownField, regExpTest } from "./own-fields.js";
 import { modelProviderHttpError } from "./model-provider-http-error.js";
-import { isPromptCacheHintOrigin } from "./provider-secret-mask.js";
+import { carryProviderMessageMask, isPromptCacheHintOrigin } from "./provider-secret-mask.js";
 
 /**
  * Move only newly assembled, protected cache-hint origins immediately before the
@@ -248,11 +248,11 @@ export function geminiBodyWritesCache(body: JsonObject): boolean {
 import { isPinnedSummaryMessage } from "./context-budget.js";
 
 /**
- * A pinned message that is also a stable cache breakpoint: context the caller sends whole with every request, such as a
- * chat's pinned files.
+ * The pinned files of a chat, which go whole with every request. The mark is the chat's own: a compaction summary is
+ * pinned too, and one request can mark it as a stable cache breakpoint.
  */
 export function isStandingContextMessage(message: Message): boolean {
-  return isPinnedSummaryMessage(message) && message.metadata?.[OMEGA_STABLE_CACHE_BREAKPOINT_KEY] === true;
+  return isPinnedSummaryMessage(message) && message.metadata?.omegaSyntheticTurn === "pinned-context";
 }
 
 /** What the caller moved out of the system prompt for this turn, so that the standing context can stand in front of it. */
@@ -282,4 +282,37 @@ export function withStandingContext(messages: readonly Message[], standing: read
   if (standing.length === 0) return messages;
   const at = messages[0]?.role === "system" ? 1 : 0;
   return [...messages.slice(0, at), ...standing, ...messages.slice(at)];
+}
+
+/**
+ * A conversation with standing context as Chat Completions servers take it. Some refuse a system message behind an
+ * answer (Mistral), some every one but the first message, and some two user messages in a row. So each system message
+ * behind the standing context goes into a user message, marked as a reminder like a kept turn hint, and user messages
+ * in a row become one. A conversation without standing context is serialized as it came.
+ */
+export function serializeWithStandingContext(
+  messages: readonly Message[],
+  serialize: (messages: readonly Message[]) => JsonValue[],
+): JsonValue[] {
+  const at = messages.findIndex(isStandingContextMessage);
+  if (at < 0) return serialize(messages);
+  const reminders = messages.map((message, index) => {
+    if (index < at || (message.role !== "system" && message.role !== "developer")) return message;
+    const metadata = { ...(message.metadata ?? {}), omegaTurnHint: true, omegaTurnHintInline: true };
+    return carryProviderMessageMask(message, { ...message, metadata });
+  });
+  const out: JsonValue[] = [];
+  for (const message of serialize(reminders)) {
+    const last = out.at(-1);
+    if (!wireObject(message) || !wireObject(last) || message.role !== "user" || last.role !== "user") out.push(message);
+    else out[out.length - 1] = { ...last, content: joinedContent(last.content, message.content) };
+  }
+  return out;
+}
+
+function joinedContent(first: JsonValue | undefined, second: JsonValue | undefined): JsonValue {
+  if (typeof first === "string" && typeof second === "string") return [first, second].filter((text) => text !== "").join("\n\n");
+  const parts = (content: JsonValue | undefined): JsonValue[] =>
+    Array.isArray(content) ? content : typeof content === "string" && content !== "" ? [{ type: "text", text: content }] : [];
+  return [...parts(first), ...parts(second)];
 }
