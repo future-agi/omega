@@ -196,6 +196,58 @@ describe("executed_spec exhaustion", () => {
     ).toBeInstanceOf(AdversarialVerificationExhaustedError);
   });
 
+  it("says what a check found also when its copy cannot be removed", async () => {
+    const stuck = () => {
+      throw new Error("device or resource busy");
+    };
+    const copy = [true, () => {}, stuck] as const;
+    const contract = () => JSON.stringify(CONTRACT);
+    const { output, answers } = await run(
+      { maxRetries: 1, exhaustion: "deliver_refuted" },
+      contract,
+      ...copy,
+    );
+    if (output instanceof Error) throw output;
+    expect(answers).toBe(2);
+    expect(output.verificationVerdict).toBe("refuted");
+    expect(output.metadata.adversarialVerification).toMatchObject({
+      status: "refuted",
+      retries: 1,
+      claim: `An independent check could not confirm this: the spec's stated acceptance check did not pass: \`${CHECK}\``,
+    });
+    // A check that passed in a copy nobody could remove is never reported as passed.
+    const passing = await run(
+      { maxRetries: 1, exhaustion: "deliver_refuted" },
+      contract,
+      ...copy,
+      () => true,
+    );
+    if (passing.output instanceof Error) throw passing.output;
+    expect(passing.output.verificationVerdict).toBe("unverified");
+    // The hard gate fails with the sentence it always had.
+    const gate = (await run({ maxRetries: 0 }, contract, ...copy)).output;
+    expect(gate).toBeInstanceOf(AdversarialVerificationExhaustedError);
+    expect((gate as Error).message).toContain("attempt cleanup failed (fail-closed)");
+  });
+
+  it("a check that passes later ends the matter of an earlier one that failed", async () => {
+    const { output, answers } = await run(
+      { maxRetries: 2, exhaustion: "deliver_refuted" },
+      () => JSON.stringify(CONTRACT),
+      true,
+      () => {},
+      () => {},
+      (copy) => copy > 1,
+    );
+    if (output instanceof Error) throw output;
+    expect(answers).toBe(2);
+    expect(output.verificationVerdict).toBe("verified");
+    expect(output.metadata.adversarialVerification).toEqual({
+      status: "verified",
+      mode: "executed_spec",
+    });
+  });
+
   it("fails the run by default, and whenever isolationUnavailable blocks", async () => {
     expect(
       (await run({ maxRetries: 1, onError: "block" }, () => JSON.stringify(CONTRACT))).output,

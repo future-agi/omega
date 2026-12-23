@@ -14421,7 +14421,8 @@ function isolationWasUnavailable(verdict: AdversarialVerifyResult): boolean {
  * requirement has no check) found nothing wrong with the answer, so it becomes an abstention. A failed check,
  * a contradicted completion claim (which has no executed status) and an isolation the policy blocks stay: no
  * usable copy of the workspace could be had, whatever error its provider threw, and `isolationPolicy` is `block`.
- * When a check that did run failed before and that refutation still stands (`refutedBefore`), a check that did not
+ * A check that failed in a copy that could not be removed stays a failed check. When
+ * a check that did run failed before and that refutation still stands (`refutedBefore`), a check that did not
  * run is no judgement, never an acceptance that hides it.
  */
 function withUnrunExecutedCheckAbstained(
@@ -14432,6 +14433,9 @@ function withUnrunExecutedCheckAbstained(
 ): AdversarialVerifyResult {
   if (active.mode !== "executed_spec" || active.exhaustion !== "deliver_refuted") return given;
   const failure = executedAttemptFailure(given);
+  if (failure?.failedCheck !== undefined) {
+    return { ...given, verdict: "likely_wrong", executedVerificationStatus: "failed", refutation: failure.failedCheck };
+  }
   const verdict: AdversarialVerifyResult = failure !== undefined && failure.phase !== "cleanup"
     ? { ...given, accept: isolationPolicy === "abstain", verificationUnavailable: "isolated_attempt" }
     : given;

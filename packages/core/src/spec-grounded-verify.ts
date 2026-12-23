@@ -26,7 +26,7 @@ import {
   type AdversarialVerifyResult,
   type AdversarialRequirementToCheckEvidence
 } from "./adversarial-verify.js";
-import { isSandboxExecutedVerificationInconclusiveError } from "./types.js"; import { withExecutedAttemptFailure } from "./executed-attempt-failure.js";
+import { isSandboxExecutedVerificationInconclusiveError } from "./types.js"; import { failedCheckOf, failedCheckText, withExecutedAttemptFailure } from "./executed-attempt-failure.js";
 import { decideAcceptance } from "./verification-gate.js";
 
 export const OMEGA_SPEC_GROUNDED_VERIFY_PROTOCOL = "omega-spec-grounded-verify/v0" as const;
@@ -81,7 +81,7 @@ type ExecutedVerificationLifecyclePhase = "staging" | "cleanup" | "execution_and
  * credentials, paths, command output, or other untrusted details that must never reach a verifier refutation.
  */
 class ExecutedVerificationLifecycleError extends Error {
-  constructor(readonly phase: ExecutedVerificationLifecyclePhase) {
+  constructor(readonly phase: ExecutedVerificationLifecyclePhase, readonly failedCheck?: string) {
     super(`isolated executed-verifier ${phase} lifecycle boundary failed`);
     this.name = "ExecutedVerificationLifecycleError";
   }
@@ -2999,7 +2999,7 @@ export function createExecutedAdversarialVerifier(options: ExecutedAdversarialVe
         if (verificationError !== undefined) throw verificationError;
         if (result === undefined) throw new Error("executed verification returned no result");
         if (disposeError !== undefined) {
-          throw new ExecutedVerificationLifecycleError("cleanup");
+          throw new ExecutedVerificationLifecycleError("cleanup", failedCheckOf(result));
         }
         const executedVerificationStatus = adversarialExecutedVerificationStatus(
           result,
@@ -3110,7 +3110,7 @@ export function createExecutedAdversarialVerifier(options: ExecutedAdversarialVe
           };
         }
         const refutation = bounceFailures
-          .map((f) => `${f.reason}\nObserved:\n${f.observed}`)
+          .map(failedCheckText)
           .join("\n\n");
         return {
           protocol: OMEGA_ADVERSARIAL_VERIFY_PROTOCOL,

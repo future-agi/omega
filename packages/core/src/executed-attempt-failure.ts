@@ -4,6 +4,7 @@
  * the rest here, by the verdict's identity, when `exhaustion: "deliver_refuted"` lets it deliver the answer.
  */
 import type { AdversarialVerifyResult } from "./adversarial-verify.js";
+import type { SpecVerifyResult } from "./spec-grounded-verify.js";
 
 export interface ExecutedAttemptFailure {
   /**
@@ -11,6 +12,8 @@ export interface ExecutedAttemptFailure {
    * removed either, as when Docker is down. `cleanup`: the checks ran, and only the removal of the copy failed.
    */
   readonly phase: "staging" | "cleanup" | "execution_and_cleanup";
+  /** `cleanup` only: what a decisive check that failed found. */
+  readonly failedCheck?: string | undefined;
 }
 
 const failures = new WeakMap<AdversarialVerifyResult, ExecutedAttemptFailure>();
@@ -28,4 +31,21 @@ export function executedAttemptFailure(
   verdict: AdversarialVerifyResult,
 ): ExecutedAttemptFailure | undefined {
   return failures.get(verdict);
+}
+
+/** A failed check as a refutation states it. */
+export function failedCheckText(failure: {
+  readonly reason: string;
+  readonly observed: string;
+}): string {
+  return `${failure.reason}\nObserved:\n${failure.observed}`;
+}
+
+/** The refutation of a result in which a decisive check ran and failed. */
+export function failedCheckOf(result: SpecVerifyResult): string | undefined {
+  if (result.executedVerificationStatus !== "failed") return undefined;
+  return (result.failures ?? [])
+    .filter((failure) => failure.strength === "strong")
+    .map(failedCheckText)
+    .join("\n\n");
 }
