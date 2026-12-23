@@ -209,6 +209,7 @@ describe.each(stores)("a save of the process table shares its records, $name sto
     const kernel = loadProcessKernel({ snapshotStore: store });
     for (let i = 0; i < 20; i += 1) kernel.spawn({ id: `p${i}`, identity: { role: "worker" } });
     kernel.start("p0");
+    kernel.heartbeat("p0", { metadata: { step: 1 } });
     const copied: object[] = [];
     const real = structuredClone;
     vi.stubGlobal("structuredClone", (value: object) => {
