@@ -26,6 +26,7 @@ import {
 } from "@omega/core";
 import { MAX_EVENT_TIME_FACT_CHARS, proposeEventTimeEnvelope } from "@omega/memory";
 import { holdsField, ownCopy, ownField, setOwn } from "../own-fields.js";
+import { isFixedMember } from "./fixed-member.js";
 import type { ChatMemoryPolicy } from "./config.js"; import { eraseForgottenFiles, type ChatFilesPlace } from "./forget-original-files.js";
 import { requiredStringArg } from "./utils.js"; import { memoryFileProblem } from "../memory-file-problem.js"; import { isTooBroadQuery, queryTooBroadRefusal } from "./query-terms.js";
 import type { SocietyBrain } from "../society/brain.js"; import { unfilteredChatMemory } from "./chat-user-memory.js";
@@ -115,7 +116,7 @@ export function withIncognitoMemoryWrites<S extends MemoryStore>(inner: S, isInc
         };
       }
       const value = Reflect.get(target, property, target);
-      return typeof value === "function" ? value.bind(target) : value;
+      return typeof value === "function" && !isFixedMember(target, property) ? value.bind(target) : value;
     }
   }) as S;
 }
