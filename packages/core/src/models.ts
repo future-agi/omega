@@ -3506,7 +3506,7 @@ export interface AnthropicMessagesOptions extends OmegaNativeStructuredOutputOpt
    * The `max_tokens` sent on each request when the request sets no smaller cap. With thinking on, the
    * provider raises it to leave room for the answer.
    *
-   * @default 4096
+   * @default 4096, or 32000 for a Claude model that thinks by default
    */
   readonly maxTokens?: number;
   /**
@@ -5458,11 +5458,13 @@ export class AnthropicMessagesProvider implements ModelProvider {
     // Give adaptive thinking a generous floor so the answer is never crowded out (max_tokens is a cap,
     // not a target — a larger cap costs nothing unless the model actually needs the room). Overridable.
     const adaptiveFloor = Number(process.env["OMEGA_ANTHROPIC_ADAPTIVE_MAX_TOKENS"]) || 32000;
+    // A model that thinks without being asked needs that room too, unless the caller chose a limit.
+    const thinksUnasked = !thinkingOn && this.options.maxTokens === undefined && anthropicThinksByDefault(this.options.model);
     const configuredMaxTokens = budgetThinking
       ? Math.max(baseMax, (thinkingBudget ?? 0) + 8192)
       : adaptiveThinking
         ? Math.max(baseMax, adaptiveFloor, budgetRefused ? thinkingBudget! + 8192 : 0)
-        : baseMax;
+        : thinksUnasked ? Math.max(baseMax, adaptiveFloor) : baseMax;
     const maxTokens = resolvedOutputTokenCap(request.maxOutputTokens, configuredMaxTokens, this.id)!;
     // Anthropic rejects a request whose max_tokens does not exceed thinking.budget_tokens. A smaller cap
     // (a caller's maxOutputTokens, or a spend budget's per-call reserve) is refused here, before dispatch,
@@ -10736,7 +10738,7 @@ import { withAddressMaskedInCopy } from "./model-address-mask.js";
 import { capDefaultModelOutputAllowance, isOwnOutputAllowance } from "./default-output-allowance.js";
 import { ThinkingBinding, anthropicBindsThinking, refusedThinkingFallbackFetch } from "./anthropic-thinking-binding.js";
 import { takeModelResend } from "./model-resend-allowance.js";
-import { anthropicNotSent, anthropicRefusesForcedTool, anthropicRefusesSampling, withUnmetToolChoice } from "./anthropic-model-refusals.js";
+import { anthropicNotSent, anthropicRefusesForcedTool, anthropicRefusesSampling, anthropicThinksByDefault, withUnmetToolChoice } from "./anthropic-model-refusals.js";
 import { ANTHROPIC_SCHEMA_FAILURE, anthropicSchemaFailure, ranAtAnthropic, withDiscardedReply } from "./anthropic-schema-failure.js";
 
 /** Local model servers refuse a tool whose schema has no `properties` object ("properties must be an object"), which a tool without arguments may leave out. */

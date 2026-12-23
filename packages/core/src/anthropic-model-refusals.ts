@@ -21,6 +21,14 @@ export function anthropicRefusesForcedTool(model: string): boolean {
   return NO_FORCED_TOOL.test(model);
 }
 
+const THINKS_BY_DEFAULT = /(?:^|[./:])claude-(?:(?:opus|sonnet|haiku|fable|mythos)-5|mythos-preview)(?![0-9])/;
+
+/**
+ * Whether `model` thinks when the request has no `thinking` field: every Claude 5 model and Mythos Preview.
+ * Source: https://platform.claude.com/docs/en/build-with-claude/thinking/reference/configuration
+ */
+export function anthropicThinksByDefault(model: string): boolean { return THINKS_BY_DEFAULT.test(model); }
+
 function forcedChoice(request: ModelRequest): JsonValue | undefined {
   const choice: unknown = Object.hasOwn(request, "toolChoice") ? request.toolChoice : undefined;
   return choice === "required" || (typeof choice === "object" && choice !== null)
