@@ -215,7 +215,7 @@ An engine knows only the prompt and the options, not the conversation. Pass the 
 - **Only what was given.** The engine tells the model to copy names, numbers and dates exactly, to keep every row, and to leave a gap empty.
 - **What is missing is named.** `spec.missing` lists it. `spec.leftOut` lists what one of the [limits](deliverables-options.md#engine-options) cut, such as the rows after the 500th. The file shows both under its title. Put them into the answer of your tool.
 - **Examples are marked.** `example: true`, or a prompt that asks for an example, a template or a demo, allows made-up values, and the title and a note say so.
-- **Reports cite given sources.** The `research` engine opens no page. It lists a source only when its link or title is in the prompt or in `source`, takes any other link out of the text, and says how many it took out.
+- **Reports cite given sources.** The `research` engine opens no page. It lists a source only when its link or title is in the prompt or in `source`, takes any other web address (`http://`, `https://` or `www.`) out of the text, and says how many it took out.
 
 This is a rule for the model and a check of its reply, not a proof: compare the numbers of an important file with your data.
 

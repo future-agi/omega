@@ -375,6 +375,8 @@ describe("research sources", () => {
       "会議録|-",
       "Jahresbericht|-"
     ]);
+    const spec = normalizeResearchSpec(report([{ title: "Annual Report", url: "https://made.test/x" }]), { input });
+    expect(spec.leftOut).toEqual(["1 source or link not found in the brief or the source text"]);
   });
 
   it("cites the source text itself only when there is one", () => {
@@ -387,17 +389,23 @@ describe("research sources", () => {
     expect(
       titles(
         [
-          { title: "A", url: "https://a.test/x?a=1&b=2" },
-          { title: "B", url: "https://a.test/wiki/M%C3%BCller" },
-          { title: "C", url: "https://doi.org/10.1000/abc" },
+          { title: "Paper one", url: "https://a.test/x?a=1&b=2" },
+          { title: "Paper two", url: "https://a.test/wiki/M%C3%BCller" },
+          { title: "Paper three", url: "https://doi.org/10.1000/abc" },
           { title: `"Peter's Report"` },
           { title: "Übersicht" },
-          { title: "D", url: "https://a.test/wiki/M" }
+          { title: "Paper four", url: "https://a.test/wiki/M" }
         ],
         { prompt: "What changed?", source }
       )
-    ).toHaveLength(5);
-    expect(titles([{ title: "E", url: "https://club.test" }], { prompt: "Write to me@club.test" })).toEqual([]);
+    ).toEqual([
+      "Paper one|https://a.test/x?a=1&b=2",
+      "Paper two|https://a.test/wiki/M%C3%BCller",
+      "Paper three|https://doi.org/10.1000/abc",
+      `"Peter's Report"|-`,
+      "Übersicht|-"
+    ]);
+    expect(titles([{ title: "Paper five", url: "https://club.test" }], { prompt: "Write to me@club.test" })).toEqual([]);
   });
 
   it("names the sources that a limit cuts, and gives no slot to one that is not given", () => {
@@ -463,6 +471,8 @@ describe("research sources", () => {
 
     it.each([
       ["See [the plan](https://made.test/r_(b)) now.", "See the plan now."],
+      ['See [the plan](https://made.test/plan "Plan") now.', "See the plan now."],
+      ["See <https://made.test/plan> now.", "See now."],
       ["See https://made.test/plan, page 2.", "See, page 2."],
       ["Grown (https://made.test/plan) since May.", "Grown since May."],
       ["**https://made.test/plan** and `a[0](b)`", "**** and `a[0](b)`"],
