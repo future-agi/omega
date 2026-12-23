@@ -29,9 +29,10 @@ import {
 } from "./first-start.js";
 import { ownField } from "./own-fields.js";
 import {
-  homeKeyIsForMemoryAt,
   homeKeyOfMemory,
+  homeKeyStanding,
   isOwnMemoryKey,
+  isSealedAs,
   keyFileBesideMemory,
   memoryKeyFile,
   noteOwnMemoryKey,
@@ -175,13 +176,14 @@ function clearTextBeside(file: string): readonly string[] {
     // No undo files.
   }
   const sealedAs = [
-    [/^\s*\{\s*"omegaDreamReceiptsEncrypted"/u, [`${file}.dreams.json`, ...undoFiles]],
-    [/^\s*\{\s*"omegaMemoryEncrypted"/u, [`${file}.tombstones.json`]],
+    ["omegaDreamReceiptsEncrypted", [`${file}.dreams.json`, ...undoFiles]],
+    ["omegaMemoryEncrypted", [`${file}.tombstones.json`]],
   ] as const;
-  return sealedAs.flatMap(([sealed, names]) =>
+  return sealedAs.flatMap(([mark, names]) =>
     names.filter((name) => {
       try {
-        return !sealed.test(readFileSync(name, "utf8"));
+        const text = readFileSync(name, "utf8");
+        return !text.startsWith("{") || !isSealedAs(mark, JSON.parse(text)); // read as the store reads it
       } catch {
         return existsSync(name);
       }
@@ -231,8 +233,12 @@ export function foreignMemoryHold(
       : undefined;
   const keyBeside = keyFileBesideMemory(file);
   const key = keyBeside ?? homeKeyOfMemory(file, env);
-  if (keyBeside === undefined && key !== undefined && !homeKeyIsForMemoryAt(file, env))
-    return "came-with-project"; // a copy of a memory brings no key, so it is not opened with the one in the home
+  // A key file beside the memory that others can read is not used, and then the home is asked; so another person's key file does not change this.
+  if (
+    homeKeyStanding(file, env) === "other" &&
+    (keyBeside === undefined || !isOwnMemoryKey(keyBeside, env))
+  )
+    return "came-with-project";
   const beside = BESIDE_MEMORY.map((ending) => `${file}${ending}`).filter((name) =>
     existsSync(name),
   );

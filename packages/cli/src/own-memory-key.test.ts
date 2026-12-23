@@ -351,17 +351,19 @@ describe("a memory with the person's own key, in a folder that is not trusted", 
     await memoryFromElsewhere();
     git("init", "-q");
     for (const [ending, sealed] of [
-      [".dreams.json", '{\n  "omegaDreamReceiptsEncrypted": 1'],
-      [".tombstones.json", '{"omegaMemoryEncrypted":1'],
-      [".dreams.json.undo/d1.undo.enc", '{"omegaDreamReceiptsEncrypted":1'],
+      [".dreams.json", '{\n  "omegaDreamReceiptsEncrypted": 1\n}'],
+      [".tombstones.json", '{"omegaMemoryEncrypted":1}'],
+      [".dreams.json.undo/d1.undo.enc", '{"omegaDreamReceiptsEncrypted":1}'],
     ] as const) {
       const beside = `${file}${ending}`;
       mkdirSync(path.dirname(beside), { recursive: true });
       writeFileSync(beside, sealed);
       git("add", "-f", path.relative(folder, beside));
       expect([ending, memoryFileHold(file)]).toEqual([ending, undefined]);
-      writeFileSync(beside, "{}");
-      expect([ending, memoryFileHold(file)]).toEqual([ending, "came-with-project"]);
+      for (const other of ["{}", ` ${sealed}`, sealed.slice(0, -1)]) {
+        writeFileSync(beside, other); // the last two only begin as a sealed one does
+        expect([ending, other, memoryFileHold(file)]).toEqual([ending, other, "came-with-project"]);
+      }
       git("rm", "-q", "-f", path.relative(folder, beside));
     }
     writeFileSync(`${file}.dreams.json`, "{}"); // git does not have it: an earlier release wrote it so

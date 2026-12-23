@@ -180,6 +180,61 @@ describe.skipIf(process.platform === "win32")("the key of a memory on such a dis
       expect(await contents(createChatMemoryStore(file))).toEqual(["a"]);
     },
   );
+  describe.each(["a plain folder", "a repository that tracks it"])(
+    "a copy in %s, written in another way",
+    (where) => {
+      type Sealed = Record<string, unknown>;
+      const { stringify } = JSON;
+      const last = (field: string, { [field]: value, ...rest }: Sealed): string =>
+        stringify({ ...rest, [field]: value });
+      it.each<[string, (sealed: Sealed) => string]>([
+        ["the mark last", (sealed) => last("omegaMemoryEncrypted", sealed)],
+        ["the key id last", (sealed) => last("keyId", sealed)],
+        [
+          "a long field first",
+          ({ omegaMemoryEncrypted: mark, ...rest }) =>
+            stringify({ omegaMemoryEncrypted: mark, more: "x".repeat(2_000), ...rest }),
+        ],
+        [
+          "an object first",
+          ({ omegaMemoryEncrypted: mark, ...rest }) =>
+            stringify({ omegaMemoryEncrypted: mark, more: {}, ...rest }),
+        ],
+        [
+          "two key ids",
+          (sealed) => stringify(sealed).replace('"keyId"', `"keyId":"${"0".repeat(16)}","keyId"`),
+        ],
+        ["an escaped name", (sealed) => stringify(sealed).replace('"keyId"', '"key\\u0049d"')],
+        ["a space first", (sealed) => ` ${stringify(sealed)}`],
+        ["a byte order mark", (sealed) => `\ufeff${stringify(sealed)}`],
+      ])("is not opened: %s", async (_form, write) => {
+        await createChatMemoryStore(file).put(note("a"));
+        onFat();
+        await chatStart();
+        const own = JSON.parse(readFileSync(file, "utf8")) as Sealed;
+        const other = path.join(top, "other");
+        file = path.join(other, ".omega", "chat-memory.json");
+        mkdirSync(path.dirname(file), { recursive: true });
+        writeFileSync(file, write(own));
+        if (where !== "a plain folder") {
+          execFileSync("git", ["init", "-q"], { cwd: other });
+          execFileSync("git", ["add", "-f", ".omega/chat-memory.json"], { cwd: other });
+        }
+        expect(memoryFileHold(file)).toBe("came-with-project");
+        await expect(contents(createChatMemoryStore(file))).rejects.toThrow(
+          "came with the project",
+        );
+        writeFileSync(`${file}.key`, `${"A".repeat(43)}=\n`, { mode: 0o644 });
+        expect(memoryFileHold(file)).toBe("came-with-project");
+        // The same file outside any .omega folder, where only the repository says that it is a project.
+        const loose = path.join(other, "memory.json");
+        for (const ending of ["", ".key"]) cpSync(`${file}${ending}`, `${loose}${ending}`);
+        expect(memoryFileHold(loose)).toBe(
+          where === "a plain folder" ? undefined : "came-with-project",
+        );
+      });
+    },
+  );
   it("is known for the memory at its path also when another memory was there before", async () => {
     await createChatMemoryStore(file).put(note("a"));
     onFat();

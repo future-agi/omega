@@ -91,11 +91,42 @@ const homeClaim = (filePath: string, env: NodeJS.ProcessEnv): string =>
 export function memoryHadKey(filePath: string, env: NodeJS.ProcessEnv): boolean {
   return existsSync(`${path.resolve(filePath)}.key`) || existsSync(homeClaim(filePath, env));
 }
-/** Whether the key in the Omega home was made, or copied there, for the memory at this very path. A copy of the memory in another folder names the same key. */
-export function homeKeyIsForMemoryAt(filePath: string, env: NodeJS.ProcessEnv): boolean {
-  const id = sealedKeyId(filePath);
-  return id !== undefined && existsSync(path.join(homeClaim(filePath, env), id));
+/**
+ * Whether a key in the Omega home may open the memory at `filePath` in a folder nobody trusts. `other`: the home has the key, but it was made, or copied
+ * there, for the memory at another path, or it cannot be told which key the file asks for. A copy names the same key as the memory it was made from, and
+ * the fields around the sealed text can be written anew without the key, so what is not plainly this person's own memory at this path is `other`.
+ */
+export function homeKeyStanding(
+  filePath: string,
+  env: NodeJS.ProcessEnv,
+): "no-key" | "own" | "other" {
+  let text: string;
+  try {
+    text = readFileSync(realMemoryFile(filePath), "utf8");
+  } catch {
+    return "no-key"; // no memory there, or none that the store can read either
+  }
+  if (text.trim() === "") return "no-key"; // a new memory
+  const claim = homeClaim(filePath, env);
+  let sealed: unknown;
+  try {
+    sealed = JSON.parse(text);
+  } catch {
+    return existsSync(claim) ? "no-key" : "other"; // the store says of an own one that it is damaged
+  }
+  if (!isSealedAs("omegaMemoryEncrypted", sealed)) return "no-key"; // clear text, which has its own rule
+  const id = Object.getOwnPropertyDescriptor(sealed, "keyId")?.value as unknown;
+  if (id !== sealedKeyId(filePath)) return "other"; // not written as Omega writes it
+  if (typeof id !== "string") return "no-key"; // the store looks in the home only for a key with an id
+  if (existsSync(path.join(claim, id))) return "own";
+  return existsSync(path.join(homeKeys(env), `${id}.key`)) ? "other" : "no-key";
 }
+/** Whether the store takes this parsed file as sealed. */
+export const isSealedAs = (mark: string, parsed: unknown): parsed is object =>
+  parsed !== null &&
+  typeof parsed === "object" &&
+  !Array.isArray(parsed) &&
+  Object.hasOwn(parsed, mark);
 /** Takes back a key that was made for a memory which was then not written. */
 export function forgetHomeKeyOf(filePath: string, env: NodeJS.ProcessEnv): void {
   const claim = homeClaim(filePath, env);
