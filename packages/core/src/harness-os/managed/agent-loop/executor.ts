@@ -2298,8 +2298,8 @@ async function runAgentGoal(
           const decision = await approvalBridge.handler(request);
           // A person changed the arguments: what follows acts on those, not on the ones the model proposed. Settled as the
           // runtime will settle it, so an edit it refuses to run does not become the call's target.
-          const edited = settleApprovalDecision(toolRegistry.get(request.toolName), request.arguments, decision).resolved.arguments;
-          if (edited !== undefined) noteToolTarget(request.callId, request.toolName, edited);
+          const { resolved } = settleApprovalDecision(toolRegistry.get(request.toolName), request.arguments, decision);
+          if (Object.hasOwn(resolved, "arguments")) noteToolTarget(request.callId, request.toolName, resolved.arguments!);
           return decision;
         };
 
