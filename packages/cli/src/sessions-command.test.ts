@@ -68,6 +68,37 @@ describe("omega sessions", () => {
     expect(fileTuiInputHistoryStore(tuiInputHistoryFilePath(env)).load()).toEqual(["keep this"]);
   });
 
+  it("rm finds a session that a chat saved under --project, and asks when two projects hold it", async () => {
+    const root = mkdtempSync(path.join(os.tmpdir(), "omega-sessions-rm-project-"));
+    roots.push(root);
+    const workspace = path.join(root, "app");
+    mkdirSync(workspace, { recursive: true });
+    const env = { HOME: path.join(root, "home"), OMEGA_HOME: path.join(root, "omega") };
+    const store = openChatSessionStore([], workspace, { notify: () => {} }, env);
+    const save = (id: string, projectId: string) => store.create({
+      agent: { id: "omega-chat", name: "Omega", instructions: "test", model: "fixture", sandbox: { mode: "none" } },
+      input: { input: "", sessionId: id, workspaceId: projectId },
+      metadata: { chatSessionId: id, projectId, transcript: [{ role: "user", content: `prompt of ${id} in ${projectId}` }] }
+    });
+    const left = async () => (await openChatSessionStore([], workspace, { notify: () => {} }, env).list()).map((record) => `${String(record.metadata?.chatSessionId)}@${String(record.metadata?.projectId)}`).sort();
+    const rm = async (id: string) => {
+      const io = capture();
+      return { code: await sessionsCommand(["rm", id, "--confirm", "--workspace", workspace], { ...io, env, workspace }), out: io.out() };
+    };
+    await save("named", "billing");
+    await save("both", path.basename(workspace));
+    await save("both", "billing");
+    await save("twice", "billing");
+    await save("twice", "search");
+    expect(await rm("named")).toMatchObject({ code: 0, out: expect.stringContaining("deleted session named") });
+    expect((await rm("both")).code).toBe(0);
+    expect(await left(), "the folder's own project goes first").toEqual(["both@billing", "twice@billing", "twice@search"]);
+    const asked = await rm("twice");
+    expect(asked.code).toBe(1);
+    expect(asked.out).toContain("session twice is saved in 2 projects here: billing, search. Nothing was erased.");
+    expect(await left()).toEqual(["both@billing", "twice@billing", "twice@search"]);
+  });
+
   it("rm refuses a session that is open in a running chat", async () => {
     const root = mkdtempSync(path.join(os.tmpdir(), "omega-sessions-rm-open-"));
     roots.push(root);

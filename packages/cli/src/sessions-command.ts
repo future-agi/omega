@@ -183,11 +183,20 @@ async function runRemove(
   const storePath = resolveSessionStorePath([], workspaceRoot, chatStateEnv(workspaceRoot, ctx.env));
   const projectId = resolveProjectId([], workspaceRoot);
   const userId = resolveChatUserId([]);
-  const records = (await listChatSessionRecords(storePath)).filter((record) =>
+  const named = (await listChatSessionRecords(storePath)).filter((record) =>
     record.metadata?.chatSessionId === sessionId &&
-    record.metadata?.projectId === projectId &&
     (userId === undefined || ownField(record.metadata, "userId") === userId)
   );
+  // A chat started with `--project` saves its session here under that project. The folder's own project goes first.
+  const projects = [...new Set(named.map((record) => record.metadata?.projectId))];
+  const project = projects.includes(projectId) ? projectId : projects[0];
+  if (project !== projectId && projects.length > 1) {
+    const names = projects.map(String).sort();
+    const body = { ok: false, sessionId, reason: "ambiguous_project" as const, projects: names };
+    ctx.out.write(ctx.json ? `${JSON.stringify({ sessionDelete: body })}\n` : `session ${sessionId} is saved in ${names.length} projects here: ${names.join(", ")}. Nothing was erased. Delete it with /delete in a chat started with --project <project> --session ${sessionId}.\n`);
+    return 1;
+  }
+  const records = named.filter((record) => record.metadata?.projectId === project);
   if (records.length === 0) {
     const unreadable = await unreadableChatSessionFiles(storePath);
     const body = { ok: false, sessionId, reason: "not_found" as const, ...(unreadable.length > 0 ? { unreadable } : {}) };
