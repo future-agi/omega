@@ -363,6 +363,35 @@ describe("the mark that a person changed a call", () => {
     expect(await marks([{ arguments: changed }, {}], ["run-1", call])).toEqual([false]);
   });
 
+  it("does not stay for a later call of that tool, planned with the same id, that nobody is asked about", async () => {
+    const events: JsonObject[] = [];
+    const hooks = studioCallStepHooks({
+      emit: (event) => void events.push(event as unknown as JsonObject),
+      toolOf: () => undefined,
+    });
+    const step = {
+      workflow: { id: "w" },
+      workflowRunId: "w-1",
+      traceId: "t",
+      node: { id: "helper", kind: "agent" },
+      agent: { id: "helper" },
+    } as never;
+    const run = await hooks.agentRunOptions!(step);
+    const turn = { runId: "run-1" } as never;
+    await runInStudioAttempt(
+      { askTool: async () => ({ approved: true, reviewerId: "local", arguments: changed }) },
+      () => undefined,
+      async () => {
+        await run!.onToolPlan!([call], turn);
+        await askAbout(call); // changed, then refused before it started
+        await run!.onToolPlan!([call], turn);
+        await run!.onToolExecutionStarted!(call, turn);
+      },
+    );
+    expect(events).toHaveLength(1);
+    expect(events[0]!.metadata).not.toHaveProperty("argumentsEdited");
+  });
+
   it("is not on the end of a workflow's tool step that asked while it ran", async () => {
     const events: JsonObject[] = [];
     const hooks = studioCallStepHooks({
