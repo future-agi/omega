@@ -12,19 +12,26 @@ import { getMcpToken, mcpTokenStorePath, removeMcpToken, setMcpToken } from "./m
 const system32 = path.win32.join(process.env.SystemRoot ?? "C:\\Windows", "System32");
 const dist = fileURLToPath(new URL("../../dist/chat/", import.meta.url));
 
-/** Owner and rights as .NET reads them, a second opinion next to icacls. */
+/**
+ * Owner and rights as .NET reads them, a second opinion next to icacls. Not with Get-Acl: below PowerShell 7 (the shell
+ * of the CI job) Windows PowerShell finds PowerShell 7's module for it first and cannot load that one.
+ */
 function sddl(target: string): string {
+  const kind = fs.statSync(target).isDirectory() ? "Directory" : "File";
   const result = spawnSync(
     path.win32.join(system32, "WindowsPowerShell\\v1.0\\powershell.exe"),
     [
       "-NoProfile",
       "-NonInteractive",
       "-Command",
-      "(Get-Acl -LiteralPath $env:OMEGA_TEST_TARGET).Sddl",
+      `$ErrorActionPreference = 'Stop'; [System.IO.${kind}]::GetAccessControl($env:OMEGA_TEST_TARGET).GetSecurityDescriptorSddlForm('All')`,
     ],
     { encoding: "utf8", env: { ...process.env, OMEGA_TEST_TARGET: target } },
   );
-  return result.stdout.trim();
+  const text = result.stdout.trim();
+  if (result.status !== 0 || text === "")
+    throw new Error(`the rights could not be read (exit ${result.status}): ${result.stderr}`);
+  return text;
 }
 
 function icacls(...args: string[]): void {
