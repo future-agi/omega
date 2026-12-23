@@ -13,12 +13,16 @@ export interface WrittenMcpServer {
   readonly label: string;
   readonly name?: string;
   readonly raw: unknown;
-  /** How Omega reads the entry. Absent when the entry is not understood. */
+  /** How Omega reads the entry, without the settings of a wrong type. Absent when the entry is not understood. */
   readonly server?: McpServerEntry;
-  /** Why the entry is not understood. */
+  /** Why the entry is not understood, or which settings have a wrong type. */
   readonly problem?: string;
 }
 
+const LISTS = ["args", "enabledTools", "disabledTools", "nonSecretHeaders"];
+const MAPS = ["env", "headers"];
+const TEXTS = ["command", "url", "cwd", "authTokenEnv", "authHeader", "authPrefix", "transport"];
+const FLAGS = ["trusted", "enabled"];
 /** Other tools' names for settings that Omega has under a name of its own. */
 const OTHER_NAMES = new Set([
   "name",
@@ -42,6 +46,33 @@ const own = (fields: Fields, key: string): unknown =>
   Object.hasOwn(fields, key) ? fields[key] : undefined;
 const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
 const isText = (value: unknown): value is string => typeof value === "string";
+
+/** The settings of an entry that Omega can use, and what is wrong with the others. */
+function usable(raw: Fields): { readonly fields: Fields; readonly problem?: string } {
+  const wrong: string[] = [];
+  const kept = Object.entries(raw).flatMap(([key, value]): [string, unknown][] => {
+    if (value === undefined) return [];
+    if (LISTS.includes(key)) {
+      if (Array.isArray(value) && value.every(isText)) return [[key, value]];
+      wrong.push(`"${key}" must be a list of strings`);
+      return Array.isArray(value) ? [[key, value.filter(isText)]] : [];
+    }
+    const [fits, must] = MAPS.includes(key)
+      ? [asFields(value) !== undefined, 'an object of KEY: "value" pairs']
+      : TEXTS.includes(key)
+        ? [isText(value), "a string"]
+        : FLAGS.includes(key)
+          ? [typeof value === "boolean", "true or false"]
+          : [true, ""];
+    if (fits) return [[key, value]];
+    wrong.push(`"${key}" must be ${must}`);
+    return [];
+  });
+  return {
+    fields: Object.fromEntries(kept),
+    ...(wrong.length > 0 ? { problem: wrong.join(", ") } : {}),
+  };
+}
 
 /** An entry of another tool's map in Omega's own words. What Omega has no word for stays in it. */
 function inOwnWords(name: string, raw: Fields): Fields | undefined {
@@ -87,7 +118,15 @@ function readEntry(raw: unknown, key: string | undefined, place: number): Writte
   if (entry === undefined || !(isText(own(entry, "command")) || isText(own(entry, "url")))) {
     return { ...slot, problem: "it has no command and no url" };
   }
-  return { ...slot, server: entry as unknown as McpServerEntry };
+  // What is wrong is named in the words of the file.
+  const { problem } = usable(fields);
+  return {
+    ...slot,
+    server: usable(entry).fields as unknown as McpServerEntry,
+    ...(problem !== undefined && (key === undefined || !Array.isArray(fields.command))
+      ? { problem }
+      : {}),
+  };
 }
 
 /** The entries of `mcpServers`, or undefined when the value is neither a list nor a map. A missing value has none. */
@@ -173,7 +212,7 @@ export function withMcpServers(
   };
 }
 
-/** The line for the entries that are not understood; none when all are. */
+/** One line for the entries that are not understood and one for the settings that are left out; none when all is well. */
 export function writtenMcpServerNotes(
   value: unknown,
   file: string,
@@ -185,11 +224,18 @@ export function writtenMcpServerNotes(
       `note: "mcpServers" in ${file} is neither a list nor a map of servers, so none is read from it.`,
     ];
   }
-  const unread = slots
-    .filter(({ server }) => server === undefined)
-    .map(({ label, problem }) => `${shown(label)} (${problem})`)
-    .join(", ");
-  return unread === ""
-    ? []
-    : [`note: not understood in ${file}, left as it is and not started: ${unread}`];
+  const named = (understood: boolean): string =>
+    slots
+      .filter(
+        ({ problem, server }) => problem !== undefined && (server !== undefined) === understood,
+      )
+      .map(({ label, problem }) => `${shown(label)} (${problem})`)
+      .join(", ");
+  const [unread, partly] = [named(false), named(true)];
+  return [
+    ...(unread !== ""
+      ? [`note: not understood in ${file}, left as it is and not started: ${unread}`]
+      : []),
+    ...(partly !== "" ? [`note: settings of a wrong type in ${file} are not used: ${partly}`] : []),
+  ];
 }
