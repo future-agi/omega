@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import {
@@ -12,7 +12,7 @@ import {
   type ToolApprovalHandler,
   type ToolDefinition
 } from "@omega/core";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { chatAgent } from "./agent-runtime.js";
 import { createChatOmegaRuntime } from "./omega-runtime.js";
 import {
@@ -40,9 +40,106 @@ function initTempGitRepo(): string {
 }
 
 afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllEnvs();
   for (const dir of tempDirs.splice(0)) {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+describe.skipIf(process.platform === "win32")("a save of files that git tracks", () => {
+  const FILES = { "a.txt": "one\n", "b.txt": "b\n", "line\nbreak.txt": "c\n", "dir/d.bin": "\0\r\n" };
+
+  /** A repository, its store, the names git reads at each save, and a clock: a file has to be a minute old to count as unchanged. */
+  function saves() {
+    const repo = initTempGitRepo();
+    mkdirSync(path.join(repo, "dir"));
+    for (const [name, text] of Object.entries(FILES)) writeFileSync(path.join(repo, name), text);
+    writeFileSync(path.join(repo, ".gitattributes"), "* text=auto eol=crlf\n");
+    execFileSync("git", ["add", "-A"], { cwd: repo, stdio: "ignore" });
+    execFileSync("git", ["commit", "-q", "-m", "initial"], { cwd: repo });
+    const real = execFileSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).trim();
+    const bin = makeTempDir("omega-rewind-bin-");
+    const log = path.join(bin, "log");
+    writeFileSync(path.join(bin, "git"), `#!/bin/sh\ncase "$*" in\n*--stdin-paths*) tee -a '${log}' | '${real}' "$@";;\n*hash-object*) for last; do :; done; printf '%s\\n' "$last" >> '${log}'; exec '${real}' "$@";;\n*) exec '${real}' "$@";;\nesac\n`);
+    chmodSync(path.join(bin, "git"), 0o755);
+    vi.stubEnv("PATH", `${bin}:${process.env.PATH}`);
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const store = createRewindCheckpointStore({ workspaceRoot: repo });
+    const later = (minutes: number): void => { vi.setSystemTime(Date.now() + minutes * 60_000); };
+    const save = async () => {
+      writeFileSync(log, "");
+      const { treeOid } = await store.captureCheckpoint();
+      const all = await createRewindCheckpointStore({ workspaceRoot: repo }).captureCheckpoint();
+      expect(treeOid).toBe(all.treeOid); // a store without a save before it reads every file
+      return treeOid!;
+    };
+    const read = async (): Promise<string[]> => {
+      writeFileSync(log, "");
+      await store.captureCheckpoint();
+      return readFileSync(log, "utf8").split(`${repo}/`).slice(1).map((name) => name.trimEnd()).sort();
+    };
+    return { repo, store, later, save, read };
+  }
+  const ALL = [...Object.keys(FILES), ".gitattributes"].sort();
+
+  it("reads a file again only when it changed", async () => {
+    const { repo, later, save, read } = saves();
+    later(5);
+    expect(await read()).toEqual(ALL);
+    expect(await read()).toEqual([]);
+    writeFileSync(path.join(repo, "a.txt"), "two\n");
+    later(5);
+    expect(await read()).toEqual(["a.txt"]);
+    expect(await read()).toEqual([]);
+    await save();
+  });
+
+  it("reads a file again when its size and its date are as before", async () => {
+    const { repo, store, later, read } = saves();
+    const file = path.join(repo, "a.txt");
+    later(5);
+    await read();
+    const { atime, mtime } = statSync(file);
+    writeFileSync(file, "two\n");
+    utimesSync(file, atime, mtime);
+    later(5);
+    expect(await read()).toEqual(["a.txt"]);
+    // Another file takes the name.
+    writeFileSync(`${file}.new`, "six\n");
+    utimesSync(`${file}.new`, atime, mtime);
+    renameSync(`${file}.new`, file);
+    later(5);
+    expect(await read()).toEqual(["a.txt"]);
+    writeFileSync(file, "end\n");
+    expect(await store.restoreRewind(1)).toMatchObject({ applied: true });
+    expect(readFileSync(file, "utf8")).toBe("six\n");
+  });
+
+  it("reads a file that changed within the last minute at each save", async () => {
+    const { later, read } = saves();
+    expect(await read()).toEqual(ALL);
+    expect(await read()).toEqual(ALL);
+    later(5);
+    expect(await read()).toEqual(ALL);
+    expect(await read()).toEqual([]);
+  });
+
+  it("stores every file again when git has lost one, and once a day", async () => {
+    const { repo, store, later, read } = saves();
+    writeFileSync(path.join(repo, "dir/d.bin"), "in no commit\r\n");
+    later(5);
+    await read();
+    execFileSync("git", ["prune", "--expire=now"], { cwd: repo });
+    expect(await read()).toEqual(ALL);
+    writeFileSync(path.join(repo, "dir/d.bin"), "gone");
+    expect(await store.restoreRewind(1)).toMatchObject({ applied: true });
+    expect(readFileSync(path.join(repo, "dir/d.bin"), "utf8")).toBe("in no commit\r\n");
+    later(5);
+    await read();
+    later(25 * 60);
+    expect(await read()).toEqual(ALL);
+  });
 });
 
 describe("git-backed rewind checkpoints", () => {
