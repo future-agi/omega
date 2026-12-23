@@ -159,6 +159,21 @@ describe("S8 omega memory erase: one re-check of a verified=false receipt after 
     expect(result.stdout).not.toContain("ZZ1160");
   });
 
+  it("(f) a copy inside the set and another one of the same owner outside it: the receipt reads verified=false and names the one outside", { timeout: 60_000 }, async () => {
+    const { file, receipts } = await scratch();
+    const store = new FileMemoryStore(file);
+    const fact = await put(store, { ...remembered("dana", "dana-1", FACT), ownerId: "dana" });
+    await put(store, { ...checkpoint("dana", "dana-2", TURN), ownerId: "dana" });
+    const outside = await put(store, { ...remembered("other", "dana-3", `noted: ${FACT}`), ownerId: "dana" });
+    const result = await run(["erase", "--store", file, "--workspace-id", "dana", "--receipt-dir", receipts]);
+    expect(result.error?.message).toBeUndefined();
+    expect(result.code, "a copy is still stored").toBe(3);
+    expect(result.stdout).toContain(`  memory ${fact}: a copy is still held by record ${outside}`);
+    expect((await readReceipt(receipts, fact))["verified"]).toBe(false);
+    expect((await new FileMemoryStore(file).list()).map((record) => record.id)).toEqual([outside]);
+    expect(result.stdout).not.toContain("ZZ1160");
+  });
+
   it("(e) a turn the runtime wrote with echo demotion off (no turnRole: the run id and the conversation tag) counts as a chat turn", { timeout: 60_000 }, async () => {
     const { file } = await scratch();
     const store = new FileMemoryStore(file);

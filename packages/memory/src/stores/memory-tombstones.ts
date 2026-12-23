@@ -2762,6 +2762,11 @@ function memoryDeleteOptionsAtCall(options: MemoryDeleteOptions | undefined, fil
   return Object.freeze(copy) as MemoryDeleteOptions;
 }
 
+/** @internal For a receipt call whose record goes with others in one write: pins the document as the call's own delete would. */
+export async function pinMemoryErasureDocument(store: object, id: string): Promise<void> {
+  if (typeof (store as { filePath?: unknown }).filePath === "string") await pinDocument(store as StoreInternals, id);
+}
+
 /** @internal Counts `redacted` log entries for the receipt of `id`, on top of what the write's own redaction counts. */
 export function countErasureRedactions(store: object, id: string, redacted: number): void {
   carryRedactions(store, id, redacted);
