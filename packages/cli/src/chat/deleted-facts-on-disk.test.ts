@@ -25,6 +25,10 @@ import {
   type ModelStreamEvent,
 } from "@omega/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  createChatUploadAttachmentStore,
+  uploadLibraryRoot,
+} from "./browser-upload-attachments.js";
 import { chatCommand } from "../chat-command.js";
 import { LIVING_BRIEF_MARKER } from "../living-memory-hook.js";
 import { memoryCommand } from "../memory-command.js";
@@ -438,6 +442,20 @@ describe("after /delete --all confirm no file holds a remembered fact", () => {
     },
     120_000,
   );
+
+  it("a delete of everything names the uploads that stay", async () => {
+    const uploads = createChatUploadAttachmentStore({
+      persistenceRoot: uploadLibraryRoot(workspace),
+    });
+    uploads.add({ name: "gate.png", mimeType: "image/png", bytes: new Uint8Array([1, 2, 3]) });
+    const stillThere = ["uploaded files (.omega/artifacts; /artifacts delete <name> removes one)"];
+    expect(await deleteAllAgain()).toMatchObject({ ok: false, stillThere });
+    expect(uploads.openSaved?.("gate.png")).toBeDefined();
+    expect(uploads.deleteSaved?.("gate.png")).toBe(true);
+    const after = await deleteAllAgain();
+    expect(after).toMatchObject({ ok: true });
+    expect(after).not.toHaveProperty("stillThere");
+  }, 120_000);
 
   it("a second delete of everything still names the recorded turns the first one left", async () => {
     // The rows of a session from before its folder was moved: nothing of the session itself is left to find them by.

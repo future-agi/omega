@@ -59,7 +59,7 @@ import type { ChatExecutedVerifierSandboxFactory } from "./omega-runtime.js";
 import { resolveTerminalBenchReleasePolicy } from "../terminal-bench-release-policy.js";
 import { resolveChatToolTimeoutPolicy, type ChatToolTimeoutPolicy } from "./tool-timeout-policy.js";
 import { withChatExplorationBudget } from "./exploration-budget.js";
-import { createWorkspaceBrowserDownloadAcceptor } from "./browser-upload-attachments.js";
+import { createWorkspaceBrowserDownloadAcceptor, uploadLibraryRoot } from "./browser-upload-attachments.js";
 import { webFetchUserAgentFromEnv } from "./web-fetch-settings.js";
 
 export interface ChatToolRuntime {
@@ -1394,7 +1394,7 @@ export async function createChatToolRuntime(options: CreateChatToolRuntimeOption
       // written only in a trusted folder, and never while the chat is incognito.
       ...(options.isIncognito?.() !== true && directoryTrustAllowsRelaxations({ workspaceRoot: options.workspaceRoot, env: runtimeEnv })
         ? {
-          uploadPersistenceRoot: path.join(options.workspaceRoot, ".omega", "artifacts"),
+          uploadPersistenceRoot: uploadLibraryRoot(options.workspaceRoot),
           persistUploads: () => options.isIncognito?.() !== true
         }
         : {}),

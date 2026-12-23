@@ -20,7 +20,7 @@
  * of one folder share the library: each change is made under a lock, on the catalog as it is on disk.
  */
 import { randomUUID } from "node:crypto";
-import { closeSync, constants, lstatSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { closeSync, constants, existsSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { withFileLockSync, type ToolApprovalDecision, type ToolApprovalRequest } from "@omega/core";
 import { containedWorkspaceDir } from "./contained-workspace-dir.js";
@@ -142,6 +142,23 @@ function savedView(entry: PersistedAttachment): ChatSavedAttachment {
 
 function sortSaved(entries: Iterable<PersistedAttachment>): PersistedAttachment[] {
   return [...entries].sort((a, b) => b.createdAt.localeCompare(a.createdAt) || a.name.localeCompare(b.name));
+}
+
+/** Where the chats of a folder keep the uploads they save. */
+export function uploadLibraryRoot(workspaceRoot: string): string {
+  return path.join(workspaceRoot, ".omega", "artifacts");
+}
+
+/** Whether a saved upload, or an opened copy of one, is in the library at `root`. One that cannot be looked at counts as there. */
+export function hasUploads(root: string): boolean {
+  const names = (dir: string): readonly string[] => {
+    try {
+      return readdirSync(dir);
+    } catch (error) {
+      return ["ENOENT", "ENOTDIR"].includes((error as NodeJS.ErrnoException).code ?? "") ? [] : [`${randomUUID()}.bin`];
+    }
+  };
+  return names(root).some((name) => PERSISTED_FILE.test(name)) || names(path.join(root, "opened")).length > 0;
 }
 
 /** A per-session store of the files the user attached, for `browser_upload_file`. */
@@ -318,8 +335,11 @@ export function createChatUploadAttachmentStore(options: ChatUploadAttachmentSto
       if (persistenceRoot === undefined) return false;
       try {
         return changeCatalog(() => {
-          const entry = saved.get(name);
-          if (entry === undefined) return false;
+          const entry = saved.get(name), openedRoot = path.join(persistenceRoot, "opened"), copy = path.join(openedRoot, name);
+          // The copy `/artifacts open` made goes too, also one whose upload is gone.
+          const opened = baseName(name) === name && existsSync(copy) && isRealDirectory(persistenceRoot) && isRealDirectory(openedRoot);
+          if (opened) rmSync(copy, { force: true });
+          if (entry === undefined) return opened;
           saved.delete(name);
           writeCatalog();
           try {

@@ -3,6 +3,7 @@ import { readdirSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
 import { ownField } from "../own-fields.js";
+import { hasUploads, uploadLibraryRoot } from "./browser-upload-attachments.js";
 import { defaultTrajectDbStorePath } from "./trajectdb-bridge.js";
 
 export interface DeletionLeftoversInput {
@@ -35,6 +36,9 @@ export function deletionLeftovers(input: DeletionLeftoversInput): readonly strin
       : []),
     ...(hasPlans(path.join(workspaceRoot, ".omega", "plans"))
       ? ["saved plans (.omega/plans)"]
+      : []),
+    ...(hasUploads(uploadLibraryRoot(workspaceRoot))
+      ? ["uploaded files (.omega/artifacts; /artifacts delete <name> removes one)"]
       : []),
     ...(input.memoryFile !== undefined && hasText(input.memoryFile)
       ? [`project memory, with the chat turns it keeps (${shownPath(input.memoryFile)})`]
