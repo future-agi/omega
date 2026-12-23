@@ -5,7 +5,10 @@
  * permission mode locks, `--permission-profile`, and `--sandbox-network` flags are enforced identically
  * across both surfaces before a session starts.
  */
+import { existsSync } from "node:fs";
 import type { ModelProvider } from "@omega/core";
+import { loadGatewayAuth } from "../gateway-auth-store.js";
+import { loadChatConfig, projectChatConfigPath } from "./config.js";
 import {
   checkManagedLoginPolicy,
   checkManagedModePolicy,
@@ -40,6 +43,10 @@ export interface ManagedLaunchEvaluationInput {
 interface StartedChatRoute {
   readonly requestedBackend: string | undefined;
   readonly impliedBackend?: string;
+  /** Set when `--model <provider>/<model>` named the route, with the provider whose key answers and what it is. */
+  readonly modelRoute?: unknown;
+  readonly resolvedCredentialVendor?: string;
+  readonly loginMethod?: ManagedLoginMethod;
   readonly provider: Pick<ModelProvider, "route">;
   /** The name typed or saved, when the session runs another id for it (`opus`). */
   readonly requestedModel?: string;
@@ -92,6 +99,16 @@ function parseExplicitMode(raw: string | undefined): ChatPermissionMode | undefi
     return raw;
   }
   return undefined;
+}
+
+/** Whether a saved backend or a gateway may answer for `--model <provider>/<model>`. The started session tells. */
+function savedRouteMayAnswer({ env, workspaceRoot }: ManagedLaunchEvaluationInput): boolean {
+  return (
+    Boolean(env["AGENTCC_API_KEY"]?.trim()) ||
+    existsSync(projectChatConfigPath(workspaceRoot)) ||
+    loadChatConfig(workspaceRoot, env).backend !== undefined ||
+    loadGatewayAuth(env) !== undefined
+  );
 }
 
 export function evaluateChatManagedLaunchPolicy(
@@ -167,21 +184,31 @@ export function evaluateChatManagedLaunchPolicy(
   }
 
   const orgId = launchArgValue(input.args, "--org") ?? input.env["OMEGA_ORG_ID"]?.trim();
+  const hasAuthPolicy = managed.settings.auth !== undefined;
+  // `--model openai/x` is allowed and refused as `--backend openai` is.
+  const typedRoute = input.started?.modelRoute !== undefined ? input.started : undefined;
   // Before startup the provider of `--model openai/x` stands only in the model's name.
-  const methodOf =
+  const typed =
+    typedRoute !== undefined || input.preflightOnly === true
+      ? (requestedChatBackend(input.args) ?? typedRoute?.resolvedCredentialVendor)
+      : undefined;
+  const authVendor =
     effectiveVendor ??
-    (input.preflightOnly === true ? requestedChatBackend(input.args) : undefined);
+    (typedRoute !== undefined || (hasAuthPolicy && !savedRouteMayAnswer(input))
+      ? typed
+      : undefined);
+  const methodOf = authVendor ?? typed;
   const inferredMethod =
     input.loginMethod ??
+    typedRoute?.loginMethod ??
     inferActiveManagedLoginMethod({
       ...(methodOf !== undefined ? { backend: methodOf } : {}),
       env: input.env,
     });
-  const hasAuthPolicy = managed.settings.auth !== undefined;
   const shouldCheckAuth =
     hasAuthPolicy &&
     (!input.preflightOnly ||
-      effectiveVendor !== undefined ||
+      authVendor !== undefined ||
       orgId !== undefined ||
       managed.settings.auth?.forceOrgId !== undefined ||
       managed.settings.auth?.forceLoginMethod !== undefined ||
@@ -189,9 +216,7 @@ export function evaluateChatManagedLaunchPolicy(
   if (shouldCheckAuth) {
     const loginCheck = checkManagedLoginPolicy(managed.settings, {
       ...(inferredMethod !== undefined ? { method: inferredMethod } : {}),
-      ...(effectiveVendor !== undefined && effectiveVendor.length > 0
-        ? { provider: effectiveVendor }
-        : {}),
+      ...(authVendor !== undefined && authVendor.length > 0 ? { provider: authVendor } : {}),
       ...(orgId !== undefined && orgId.length > 0 ? { orgId } : {}),
     });
     if (!loginCheck.allowed) {
