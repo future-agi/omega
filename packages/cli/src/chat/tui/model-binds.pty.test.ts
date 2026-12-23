@@ -344,7 +344,7 @@ describe.skipIf(process.platform === "win32")("the model you pick binds, in a re
     } finally {
       expect(await setup.close(true)).toBe(0);
     }
-    expect(JSON.parse(readFileSync(path.join(machine.omegaHome, "config.json"), "utf8"))).toEqual({ backend: "ollama", model: LOCAL_MODEL });
+    expect(JSON.parse(readFileSync(path.join(machine.omegaHome, "config.json"), "utf8"))).toEqual({ _configVersion: 1, backend: "ollama", model: LOCAL_MODEL });
     expect(existsSync(path.join(machine.omegaHome, "connect.json"))).toBe(false);
 
     // The next plain `omega chat` (the first-run chooser still opens): the status line already names the model,
