@@ -259,6 +259,55 @@ describe("a second hand-off of one delegate_to_society tool", () => {
     ).toBe(note("other work that was handed off could not be confirmed"));
   });
 
+  it("that finishes the part the first one did not leaves nothing to tell above the answer", async () => {
+    const answer = "Prices, seats and support are read.";
+    const again = (more: JsonObject): JsonObject => ({
+      task: "Seats and support of our plans",
+      children: [{ ...lane("seats"), ...more }, lane("support")],
+    });
+    const run = async (second: JsonObject, failures: number) => {
+      let failed = 0;
+      const { newTool, app } = team({}, (id) => id === "seats" && (failed += 1) <= failures);
+      const script = [[["c1", PLANS]], [["c2", second]], answer] as Parameters<typeof app>[1];
+      return app(newTool(), script).run("lead", "both");
+    };
+    const done = await run(again({}), 1);
+    expect(done.content).toBe(answer);
+    expect(done.toolResults.map((result) => (result.content as JsonObject)["finishedParts"])).toEqual([
+      undefined,
+      ["Read the page about seats"],
+    ]);
+    const note = `_Note: Explore did not finish the part "Read the page about seats", so it may be missing from this answer._\n\n${answer}`;
+    // It failed again, or the second one did other work under the same words.
+    expect((await run(again({}), 2)).content).toBe(note);
+    expect((await run(again({ scope: ["docs/other.md"] }), 1)).content).toBe(note);
+  });
+
+  it("does not take a finished part from another run for its own", async () => {
+    const { newTool, app } = team({}, (id, calls) => id === "seats" && calls <= 2);
+    const chat = app(newTool(), [[["c1", PLANS]], "one", [["c2", PLANS]], "two"]);
+    expect((await chat.run("lead", "first")).content).toContain("did not finish");
+    const second = await chat.run("lead", "second");
+    expect(second.content).toBe("two");
+    expect(second.toolResults[0]!.content).not.toHaveProperty("finishedParts");
+  });
+
+  it("remembers the last thousand hand-offs, so a tool that serves for months does not grow", async () => {
+    const { newTool } = team({ workerProvider: { id: "members", supports: ["text"], billing: "free", generate: async () => ({ content: "seats.md prices.md" }) } });
+    const tool = newTool();
+    const ask = async (runId: string) => {
+      const out = (await tool.execute(PLANS, { runId, toolCallId: `${runId}-call` } as unknown as ToolExecutionContext)) as JsonObject;
+      return (out["admission"] as JsonObject)["reason"];
+    };
+    const first = await ask("run-0");
+    expect(await ask("run-0")).toBe("delegation-limit");
+    for (let n = 1; n < 1_000; n += 1) await ask(`run-${n}`);
+    expect(await ask("run-0")).toBe("delegation-limit");
+    await ask("run-1000");
+    expect(await ask("run-0")).toBe(first);
+    expect(await ask("run-1000")).toBe("delegation-limit");
+  }, 120_000);
+
   it("one budget counts all of them: when it is used up, the next hand-off makes no model call", async () => {
     const { worked, members, app } = team();
     const ledger = createSpendBudgetLedger({

@@ -218,6 +218,23 @@ function dispatchedObjectives(root: NodeResult): Map<string, string> {
   return objectiveByLane;
 }
 
+/** The first line of what a part was asked to do, as a result shows it. */
+const firstLine = (words: string): string => (words.trim().split("\n")[0] ?? "").slice(0, 200);
+
+/**
+ * Of the parts that earlier hand-offs of one run left `open`, those that this one finished, as those results named them.
+ * `open` holds their whole texts and is brought up to date: only the same work, word for word, closes a part, and a
+ * part is not named while another open one has the same first line.
+ */
+export function finishedOpenParts(root: NodeResult, confirmed: readonly JsonObject[], open: Set<string>): string[] {
+  const settled = new Set(confirmed.map(laneOf));
+  const lanes = [...dispatchedObjectives(root)];
+  const done = lanes.flatMap(([lane, objective]) => (settled.has(lane) && open.delete(objective) ? [objective] : []));
+  for (const [lane, objective] of lanes) if (!settled.has(lane)) open.add(objective);
+  const stillOpen = new Set([...open].map(firstLine));
+  return [...new Set(done.map(firstLine))].filter((part) => !stillOpen.has(part));
+}
+
 const laneOf = (member: JsonObject): string => `${String(ownField(member, "societyId"))}\0${String(ownField(member, "subtaskId"))}`;
 
 /**
@@ -235,7 +252,6 @@ export function unconfirmedParts(
 ): JsonObject[] {
   const settled = new Set(confirmed.map(laneOf));
   const byLane = new Map(members.map((member) => [laneOf(member), member]));
-  const firstLine = (words: string): string => (words.trim().split("\n")[0] ?? "").slice(0, 200);
   const lanes = [...dispatchedObjectives(root)].filter(([lane]) => !settled.has(lane)).map(([lane, objective]): JsonObject => {
     const member = byLane.get(lane);
     const name = member === undefined ? undefined : names.get(String(ownField(member, "memberId")));

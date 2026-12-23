@@ -756,6 +756,37 @@ describe("societyAnswerQualification — fail-closed against forged and re-encod
         );
       });
 
+      describe("and a later hand-off finished it", () => {
+        const done = { ok: true, executionSucceeded: true, finishedParts: ["Seats"] };
+        const said = (...results: ToolResult[]): string | undefined => societyAnswerQualification(results)?.answerNotice;
+
+        it("says nothing when that was all that was missing, also from a restored transcript", () => {
+          expect(societyAnswerQualification([at(1, lost), at(2, done)])).toBeUndefined();
+          expect(societyAnswerQualification([], [at(1, lost), at(2, done)].map(({ id, content }): Message =>
+            ({ role: "tool", name: "delegate_to_society", toolCallId: id, content: JSON.stringify(content) })))).toBeUndefined();
+        });
+
+        it("still says what is missing beside it", () => {
+          const parts = [...lost.unconfirmedParts, { member: "Clerk", part: "Prices", status: "not_run" }];
+          expect(said(at(1, { ...lost, unconfirmedParts: parts }), at(2, done))).toBe(
+            '_Note: Clerk did not finish the part "Prices", so it may be missing from this answer._'
+          );
+          const next = { ...lost, unconfirmedParts: [{ part: "Prices", status: "failed" }], finishedParts: ["Seats"] };
+          expect(said(at(1, lost), at(2, next))).toBe('_Note: the part "Prices" was not finished, so it may be missing from this answer._');
+          expect(said(at(1, lost), at(2, done), at(3, refused))).toContain("one hand-off to a team was refused");
+          expect(said(at(1, lost), at(2, done), { ...at(3, null), ok: false, error: "timed out" })).toContain("could not be confirmed");
+        });
+
+        it("still says it when the part failed again after that, was only not confirmed, or another tool says that it is done", () => {
+          expect(said(at(1, lost), at(2, done), at(3, lost))).toBe(alone);
+          expect(said(at(1, done), at(2, lost))).toBe(alone);
+          expect(said(at(1, lost), at(2, done, "ask_other_team"))).toBe(alone);
+          expect(said(at(1, lost), at(2, { ...done, finishedParts: ["Seat", 7, "seats"] }))).toBe(alone);
+          const unsure = { ...lost, unconfirmedParts: [{ member: "Reader", part: "Seats", status: "unconfirmed" }] };
+          expect(said(at(1, unsure), at(2, done))).toBe(said(at(1, unsure)));
+        });
+      });
+
       it("says the same from a restored transcript, where a result that is in two places counts once", () => {
         const saved = (id: string, content: JsonValue): Message =>
           ({ role: "tool", name: "delegate_to_society", toolCallId: id, content: JSON.stringify(content) });
@@ -771,6 +802,29 @@ describe("societyAnswerQualification — fail-closed against forged and re-encod
           "_Note: the team's work for this answer could not be confirmed, so check the answer before you rely on it._"
         );
       });
+    });
+
+    it("keeps the signs of a file's name, set as code", () => {
+      for (const [part, words] of [
+        ["Fix src/app/main.ts line 3", "Fix `src/app/main.ts` line 3"],
+        ["Fix (src/app/main.ts:12), then README.md.", "Fix `src/app/main.ts:12` then `README.md`"],
+        ["Read ./notes/2026-12.csv and .github/ci.yml", "Read `./notes/2026-12.csv` and `.github/ci.yml`"],
+        ["Rename max_rounds in @omega/core/index.mjs", "Rename `max_rounds` in `@omega/core/index.mjs`"],
+        ["Check docs/__init__.py", "Check `docs/__init__.py`"],
+      ] as const) expect(failed([{ part, status: "failed" }])).toContain(`"${words}"`);
+    });
+
+    it("sets no address, no markup and no half name as code", () => {
+      for (const part of [
+        "https://evil.example/x.md", "evil.example/x.md", "//evil.example/x.md", "www.evil.py", "evil.example", "a@evil.md",
+        "[x](notes/a.md)", "a`b.md", "javascript:x.js", "../../evil.example", `${"long".repeat(20)}.md`,
+      ]) {
+        const sentence = failed([{ part: `Read ${part}`, status: "failed" }])!;
+        expect(sentence, part).not.toContain("`");
+        expect(sentence, part).not.toMatch(/[a-z]\.[a-z]|:\/|\/\//);
+      }
+      const cut = failed([{ part: `${"word ".repeat(13)}src/app/main.ts and more`, status: "failed" }])!;
+      expect(cut.split("`").length % 2).toBe(1);
     });
 
     it("another tool cannot write into it, and a delegation adds only short plain words", () => {

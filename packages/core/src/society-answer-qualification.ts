@@ -60,7 +60,8 @@
  * emitting receipts still qualifies the answer. Neither trigger copies tool-supplied TEXT into `notice`:
  * only bounded integers reach it. The sentence above the answer (`answerNotice`) also names whose part it
  * is and what it was, from the `unconfirmedParts` of a `delegate_to_society` result only, never of another
- * tool, and cut to short plain words (`plainWords`): no markup, link or line break gets through.
+ * tool, and cut to short plain words (`plainWords`): no markup, link or line break gets through. A file's name keeps its
+ * signs, set as code.
  *
  * ## What it is blind to, stated plainly
  *
@@ -212,6 +213,8 @@ interface ReceiptTally {
   carriedReceiptsDropped: boolean;
   /** What the failed `delegate_to_society` results say was not finished or not confirmed, in plain words. */
   readonly parts: UnconfirmedPart[];
+  /** How many parts that were not finished a later hand-off of the run finished: they are not in `parts` any more. */
+  finishedLater: number;
   /** Where in the run the results stand whose failure `parts` names: a scope's receipts say nothing more. */
   readonly namedScopes: Set<string>;
   /** Delegations refused before any member ran. */
@@ -226,9 +229,36 @@ interface UnconfirmedPart {
   readonly unfinished: boolean;
   /** The entry as the result holds it: the same one from a later hand-off is not listed again. */
   readonly entry: string;
+  /** The part's text as the result holds it, by which a later hand-off says that it finished the part. */
+  readonly text: string;
 }
 
 const DELEGATE_SOCIETY_TOOL_NAME = "delegate_to_society";
+/** The endings of a file's name. A name with a dot and another ending could be an internet address. */
+const FILE_ENDING =
+  /\.(?:[cm]?[jt]sx?|json[lc5]?|ya?ml|toml|ini|cfg|conf|env|lock|mdx?|txt|rst|csv|tsv|xlsx?|docx?|pptx?|pdf|html?|s?css|svg|png|jpe?g|gif|webp|py|ipynb|rb|rs|go|java|kt|swift|cc?|cpp|hpp|h|cs|php|sh|bash|zsh|ps1|sql|xml|vue|svelte|proto|graphql|log|zip|gz|tar|parquet|diff|patch)$/iu;
+
+/** A file's name or path, with a line number or not (`src/app/main.ts:3`), or a name such as `max_rounds`. Never an address. */
+function isFileName(word: string): boolean {
+  if (word.length > 60) return false;
+  const path = word.replace(/:\d+(?:[:-]\d+)?$/u, "");
+  const inside = path.replace(/^(?:~|\.{1,2})?\//u, "");
+  const steps = inside.split("/");
+  if (!steps.every((step) => /^@?[\p{L}\p{M}\p{N}_.+-]+$/u.test(step))) return false;
+  // `evil.example/x.md` and `www.example.py` name a server, not a file.
+  if (inside === path && (/^www\./iu.test(path) || (steps.length > 1 && /^[^.].*\./u.test(steps[0]!)))) return false;
+  return FILE_ENDING.test(path) || /^[\p{L}\p{N}]+(?:_[\p{L}\p{N}]+)+$/u.test(path);
+}
+
+/** A part's words with its file names set as code, so that their signs stay and nothing in them is read as markup or a link. */
+function partWords(value: JsonValue | undefined, max: number): string | undefined {
+  if (typeof value !== "string") return undefined;
+  const words = value.slice(0, 1_000).split(/\s+/u).map((word) => {
+    const [, bare = ""] = /^[^\p{L}\p{N}_.~@/]*(.*?)[^\p{L}\p{N}_]*$/u.exec(word) ?? [];
+    return isFileName(bare) ? `\`${bare}\`` : plainText(word);
+  });
+  return cutWords(words.join(" "), max);
+}
 /** How many parts the sentence names; the others are counted. */
 const MAX_NAMED_PARTS = 3;
 
@@ -239,10 +269,17 @@ const MAX_NAMED_PARTS = 3;
  */
 function plainWords(value: JsonValue | undefined, max: number): string | undefined {
   if (typeof value !== "string") return undefined;
-  const words = value.slice(0, 1_000)
+  return cutWords(plainText(value.slice(0, 1_000)), max);
+}
+
+function plainText(text: string): string {
+  return text
     .replace(/[^\p{L}\p{M}\p{N}\u200c\u200d .,()%$€£&'’+-]/gu, " ")
-    .replace(/\.(?=[^\s\d])/gu, " ")
-    .replace(/\s+/gu, " ").trim().replace(/[.,]+$/u, "");
+    .replace(/\.(?=[^\s\d])/gu, " ");
+}
+
+function cutWords(text: string, max: number): string | undefined {
+  const words = text.replace(/\s+/gu, " ").trim().replace(/[.,]+$/u, "");
   if (words.length === 0) return undefined;
   const characters = [...words];
   return characters.length <= max ? words : `${characters.slice(0, max - 1).join("").replace(/ [^ ]*$/u, "")}…`;
@@ -259,7 +296,7 @@ function readUnconfirmedParts(tool: string | undefined, content: JsonValue | und
   const listed = new Set(tally.parts.map((part) => part.entry));
   let allNamed = true;
   for (const entry of parts) {
-    const part = isJsonObject(entry) ? plainWords(ownField(entry, "part"), 80) : undefined;
+    const part = isJsonObject(entry) ? partWords(ownField(entry, "part"), 80) : undefined;
     if (!isJsonObject(entry) || part === undefined) {
       allNamed = false;
       continue;
@@ -268,9 +305,30 @@ function readUnconfirmedParts(tool: string | undefined, content: JsonValue | und
     if (listed.has(key)) continue;
     const member = plainWords(ownField(entry, "member"), 40);
     const status = ownField(entry, "status");
-    tally.parts.push({ ...(member !== undefined ? { member } : {}), part, unfinished: status === "failed" || status === "not_run", entry: key });
+    tally.parts.push({ ...(member !== undefined ? { member } : {}), part, unfinished: status === "failed" || status === "not_run", entry: key, text: ownField(entry, "part") as string });
   }
   return allNamed;
+}
+
+/**
+ * Takes out the parts that this hand-off finished after an earlier one had not (`finishedParts`). A part that ran and could
+ * not be confirmed stays: that somebody did the same work again confirms nothing about it.
+ */
+function clearFinishedParts(content: JsonValue | undefined, tally: ReceiptTally): void {
+  const finished = isJsonObject(content) ? ownField(content, "finishedParts") : undefined;
+  if (!Array.isArray(finished)) return;
+  for (let place = tally.parts.length - 1; place >= 0; place -= 1) {
+    const { unfinished, text } = tally.parts[place]!;
+    if (!unfinished || !finished.includes(text)) continue;
+    tally.parts.splice(place, 1);
+    tally.finishedLater += 1;
+  }
+}
+
+/** Whether something was not confirmed that no named part speaks of. */
+function hasOtherUnconfirmed(tally: ReceiptTally): boolean {
+  return tally.otherUnconfirmed || tally.truncated ||
+    [...tally.byMember].some(([key, { verified }]) => !verified && !tally.namedScopes.has(key.slice(0, key.indexOf("\0"))));
 }
 
 /**
@@ -307,6 +365,7 @@ function tallyResult(
   tallyValue(content, tally, budget, scope);
   tallyValue(metadata, tally, budget, scope);
   if (tally.unverifiable > unverifiable) tally.otherUnconfirmed = true;
+  if (tool === DELEGATE_SOCIETY_TOOL_NAME) clearFinishedParts(content, tally);
   if (readUnconfirmedParts(tool, content, tally)) {
     tally.namedScopes.add(scope);
     return;
@@ -510,8 +569,7 @@ function qualificationNotice(counts: CriterionCounts, tally: ReceiptTally): stri
 function answerNotice(counts: CriterionCounts, tally: ReceiptTally): string {
   const say = (sentence: string): string => `_Note: ${sentence}._`;
   const refused = tally.refusedDelegations;
-  const other = tally.otherUnconfirmed || tally.truncated ||
-    [...tally.byMember].some(([key, { verified }]) => !verified && !tally.namedScopes.has(key.slice(0, key.indexOf("\0"))));
+  const other = hasOtherUnconfirmed(tally);
   const [first] = tally.parts;
   if (first !== undefined) {
     const rest = other
@@ -654,6 +712,7 @@ export function classifyToolMessageReceiptEvidence(
     truncated: false,
     carriedReceiptsDropped: false,
     parts: [],
+    finishedLater: 0,
     namedScopes: new Set(),
     refusedDelegations: 0,
     otherUnconfirmed: false,
@@ -696,6 +755,7 @@ export function societyAnswerQualification(
     truncated: false,
     carriedReceiptsDropped: false,
     parts: [],
+    finishedLater: 0,
     namedScopes: new Set(),
     refusedDelegations: 0,
     otherUnconfirmed: false,
@@ -733,6 +793,8 @@ export function societyAnswerQualification(
     tally.failedDelegations > 0 ||
     (tally.truncated && isDelegatingRun);
   if (!qualifies) return undefined;
+  // Every part that failed was done by a later hand-off, and nothing else is open: like a member whose retry passed.
+  if (tally.finishedLater > 0 && tally.parts.length === 0 && tally.refusedDelegations === 0 && !hasOtherUnconfirmed(tally)) return undefined;
   return {
     protocol: OMEGA_SOCIETY_ANSWER_QUALIFICATION_PROTOCOL,
     verifiedCriteria: counts.verified,

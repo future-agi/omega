@@ -52,7 +52,7 @@ import {
   deriveCandidates,
   deriveCandidatesForRoles,
   deriveSuccessCriteria,
-  executedLanes, unconfirmedParts,
+  executedLanes, finishedOpenParts, unconfirmedParts,
   type ExecutedLane,
 } from "./delegate-society-derive.js";
 import { verifySocietyCriterionReceipt } from "./society-runtime.js";
@@ -557,7 +557,8 @@ export function createDelegateSocietyTool(
   if (!Number.isSafeInteger(rootSteps) || rootSteps < 0) {
     throw new RangeError(`delegate_to_society termination.maxSubtaskRuns must be a non-negative safe integer, got ${String(rootSteps)}.`);
   }
-  const started = { delegations: new Set<string>(), gatedOneRuns: false }; // so the same one is not run and paid twice
+  // `delegations`: so the same one is not run and paid twice. `openParts`: what each run of a lead was told is not finished.
+  const started = { delegations: new Set<string>(), gatedOneRuns: false, openParts: new Map<string, Set<string>>() };
   // Unset, admission runs only for a call that carries `children`; `true` requires them; `false` ignores them.
   const admission: DelegateSocietyAdmissionMode = fanOutAdmission === true
     ? "required"
@@ -1014,9 +1015,23 @@ export function createDelegateSocietyTool(
           // An admitted fan-out whose child lanes did not run did not do the work the caller
           // authorized, however well the substituted lanes performed.
           (fanOutRun?.fanOutExecuted ?? true);
+        const confirmedMembers = memberResults.filter((member) => ownField(member, "status") === "succeeded");
+        const leadRunId = toolContext?.runId;
+        const openParts = (leadRunId === undefined ? undefined : started.openParts.get(leadRunId)) ?? new Set<string>();
+        const finishedParts = finishedOpenParts(rootResult, confirmedMembers, openParts);
+        if (leadRunId !== undefined) {
+          started.openParts.delete(leadRunId);
+          if (openParts.size > 0) started.openParts.set(leadRunId, openParts);
+          for (const oldest of started.openParts.keys()) {
+            if (started.openParts.size <= MAX_REMEMBERED_DELEGATIONS) break;
+            started.openParts.delete(oldest);
+          }
+        }
         return {
           ok: executionSucceeded,
           executionSucceeded,
+          // Parts an earlier hand-off of this run did not finish and this one did: they are no longer missing.
+          ...(finishedParts.length > 0 ? { finishedParts } : {}),
           // The result carries a real `mergedArtifact` even when execution did NOT succeed — members
           // ran and produced work, they were just demoted to advisory because their criteria could not
           // be machine-verified. A model reading useful content next to no instruction has been
@@ -1033,7 +1048,7 @@ export function createDelegateSocietyTool(
           ...(executionSucceeded ? {} : {
             unconfirmedParts: unconfirmedParts(
               rootResult,
-              memberResults.filter((member) => ownField(member, "status") === "succeeded"),
+              confirmedMembers,
               allMemberResults,
               new Map(candidates.map((candidate) => [candidate.id, candidate.name])),
               // The goal as a whole, when a check of it said no or the memory its members had to share was lost.
@@ -2136,7 +2151,7 @@ function roleCountRule(maxRoles: number): string {
   return Number.isFinite(maxRoles) ? `1-${maxRoles}` : "at least 1";
 }
 
-/** How many started delegations one tool remembers, to refuse the same one twice. A served tool lives long, so the oldest is forgotten. */
+/** How many started delegations, and runs with an open part, one tool remembers. A served tool lives long, so the oldest is forgotten. */
 const MAX_REMEMBERED_DELEGATIONS = 1_000;
 /** How many children a proposal may name, as the tool says it: `2-8`, or `2 or more` with no limit. */
 function childCountRule(maxChildren: number): string {
