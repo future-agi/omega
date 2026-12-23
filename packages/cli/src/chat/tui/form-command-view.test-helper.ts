@@ -92,6 +92,10 @@ export async function open({
       saved.push(args[1].text);
       store.save(...args);
     },
+    clear: (recordId: string) => {
+      saved.push(""); // an emptied box: its saved text is removed
+      store.clear(recordId);
+    },
   };
   const view = render(
     createElement(ChatApp, {

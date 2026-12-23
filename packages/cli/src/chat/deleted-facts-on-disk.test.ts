@@ -216,6 +216,37 @@ it.each(["/fork", "/new", "/delete confirm"])(
   120_000,
 );
 
+/** On this route the brief and the recalled facts go behind the question, and stay in the conversation the chat keeps. */
+class HintKeepingModel extends RememberModel {
+  readonly keepsTurnHints = true;
+  readonly route = { providerId: "anthropic", endpointId: "api", modelId: "fixture" } as const;
+  readonly hints: string[] = [];
+  override async *stream(request: ModelRequest): AsyncIterable<ModelStreamEvent> {
+    for (const { role, content } of request.messages)
+      if (role === "system" && typeof content === "string") this.hints.push(content);
+    yield* super.stream(request);
+  }
+}
+
+it("a fact that a route keeps in the conversation is in no saved session, and in no file after /delete --all", async () => {
+  vi.stubEnv("ANTHROPIC_BASE_URL", undefined);
+  const model = new HintKeepingModel();
+  const text = await lineChat(
+    [
+      ...TURNS,
+      "/fork",
+      "And now?",
+      () => expect(filesWithTheFact(), "no saved session and no recorded turn").toEqual([BRAIN]),
+      "/delete --all confirm",
+    ],
+    model,
+  );
+  expect(model.hints.join("\n"), "the conversation holds the fact").toContain(NEEDLE);
+  expect(receiptOf(text)).not.toContain("NOT erased");
+  expect(filesWithTheFact()).toEqual([]);
+  expect(await memoryStillHolds()).toBe(false);
+}, 120_000);
+
 const PDF = `%PDF-1.4
 1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj
 2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj

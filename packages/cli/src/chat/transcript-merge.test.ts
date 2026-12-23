@@ -275,7 +275,7 @@ describe("one session open in two windows", () => {
     await first.ask(`five${details}`);
     await second.ask(`six${details}`);
     const turns = ["four", "reply to four", "five", "reply to five", "six", "reply to six"];
-    expect(saved()).toEqual(turns);
+    await vi.waitFor(() => expect(saved()).toEqual(turns), 20_000); // the answer is saved after its turn has settled
   }, 60_000);
 
   it("keeps turns that overlap, and each question beside its answer", async () => {
