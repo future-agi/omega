@@ -123,6 +123,8 @@ export interface OmegaShellCommandWordDetails {
    * `for NAME in …` loop is a command of one `NAME=word` per word of its list.
    */
   readonly assignments: readonly string[];
+  /** The files its output is redirected to, when there are any. */
+  readonly writes?: readonly string[];
 }
 
 /**
@@ -232,7 +234,8 @@ function collect(tokens: readonly ShellToken[], depth: number, into: Into): void
     into.reading?.commands.push(command.words);
     into.all?.push(command);
     into.chains?.push({ words: command.words, starts: [0] });
-    into.details?.push(commandWords(event.words, event.assignments));
+    const writes = event.redirects.flatMap(({ op, target }) => (target !== undefined && /^\d*&?>/.test(op) ? [target.parts.map(bracedPart).join("")] : []));
+    into.details?.push({ ...commandWords(event.words, event.assignments), ...(writes.length > 0 ? { writes } : {}) });
     if (!collectInvocation(event.words, command, depth, into)) into.leaves.push(command);
   }
 }

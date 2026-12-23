@@ -357,7 +357,19 @@ function readsAsDeployment(command: string, depth: number, found?: LineFindings)
   const readsLine = (text: string): boolean => reads(text).some((name) => assigned.has(name));
   if (setsNamesItUses(command, commands, readsLine, (name) => assigned.get(name)?.some((value) => /[=`]|\$\(/.test(value)) === true, resolve)) return true;
   const renames = found?.renames;
-  const launches = (word: string | undefined, runtime: boolean): boolean => isOmegaLauncher(word, runtime) || (word !== undefined && renames?.launchers.has(word) === true);
+  const launches = (word: string | undefined, runtime: boolean): boolean => isOmegaLauncher(word, runtime) || (word !== undefined && renames !== undefined && (renames.launchers.has(word) || (renames.copies.size > 0 && renames.copies.has(baseName(word)))));
+  // The launcher's own file as a copy names it: by its path, by a variable's, or as what a lookup prints (`$(command -v omega)`).
+  let looksUp: boolean | undefined;
+  const isOwnFile = (text: string): boolean => {
+    // Only the end of a path tells whose it is, so a value counts with what it leaves open (`o=$PWD/bin/omega; cp $o x`).
+    const paths = new Set([text]);
+    for (let round = 0, before = 0; round < 3 && paths.size > before && paths.size <= 64; round++) {
+      before = paths.size;
+      for (const path of [...paths]) for (const filled of filledIn(path, (name) => assigned.get(name) ?? [])) paths.add(filled);
+    }
+    return [...paths].some((path) => isOwnProgram(path) || renames?.copies.has(baseName(path)) === true)
+      || ([...paths, ...reads(text).flatMap((name) => assigned.get(name) ?? [])].some((value) => /\$\(…\)|`/.test(value)) && (looksUp ??= commands.some(looksUpOwnProgram)));
+  };
   const deploys = (word: string | undefined): boolean => word?.toLowerCase() === "deploy" || (word !== undefined && renames?.words.has(word) === true);
   let exemptSeen = false;
   for (const lexed of commands) {
@@ -366,6 +378,7 @@ function readsAsDeployment(command: string, depth: number, found?: LineFindings)
     const literals = lexed.literals.map((literal, index) => literal ?? resolve(lexed.texts[index]!, lexed.splits[index] === true, prints ? false : hidden));
     const words = { ...lexed, literals };
     if (found !== undefined && noteRenames(words, found.renames, renameReader(readsLine))) found.programSearch = true;
+    if (found !== undefined) noteCopies(words, found.renames.copies, isOwnFile);
     const { texts, splits } = words;
     let spells: boolean | undefined; // a guess about unknown words holds unless the command's words, spelled out, show no deploy
     const spellsDeploy = (): boolean => spells ??= spelled(lexed)?.every((argv) => !isDeploymentChange(formatOmegaShellArgv(argv), depth + 1, found)) !== true;
@@ -533,7 +546,7 @@ export function classifyOmegaCommandRisk(rawCommand: string): OmegaCommandRiskAs
   const command = stripQuotedDataHeredocBodies(rawCommand);
   const factors: string[] = [];
   let level: OmegaCommandRiskLevel = "low";
-  const found: LineFindings = { programSearch: false, renames: { launchers: new Set(), unknown: new Set(), words: new Set(), any: false } }, deployment = withinOwnShellReadBudget(new ShellReadBudget(command.length),
+  const found: LineFindings = { programSearch: false, renames: { launchers: new Set(), unknown: new Set(), copies: new Set(), words: new Set(), any: false } }, deployment = withinOwnShellReadBudget(new ShellReadBudget(command.length),
     () => isDeploymentWithRenames(command, found) ? "deployment_change" : undefined, () => TOO_LARGE_TO_GRADE);
   const movesSearch = found.programSearch && ratesStartedNames(); if (deployment !== undefined || movesSearch) {
     factors.push(...(deployment !== undefined ? [deployment] : []), ...(movesSearch ? ["env_command_injection"] : []));
@@ -1164,7 +1177,7 @@ function globMatches(glob: string, text: string): boolean {
 }
 // The readers of a line's raw text; at the end so that no line above moves (the docs cite this file by line number).
 import { ratesStartedNames } from "./confined-line.js";
-import { SHELL_DECLARATIONS, declarationWord, evalSets, noteRenames, setsUnseenNames, substitutesOnlyFiles, type ShellRenameReader, type ShellRenames } from "./shell-line-meanings.js";
+import { SHELL_DECLARATIONS, declarationWord, evalSets, noteCopies, noteRenames, setsUnseenNames, substitutesOnlyFiles, type ShellRenameReader, type ShellRenames } from "./shell-line-meanings.js";
 import { replaceInnermostExtglobs, spellsDeploymentChange } from "./shell-pattern-readers.js";
 
 /** Every character of a glob but `*` stands for one of the word's, so a glob with more of them than each word has matches none. */
@@ -1190,10 +1203,20 @@ function renameReader(readsLine: (text: string) => boolean): ShellRenameReader {
   };
 }
 
+/** Whether a path is the launcher's own program: `omega`, or a package's entry in a folder of that name. */
+function isOwnProgram(path: string): boolean {
+  return isOmegaLauncher(path, false) && (/^omega/.test(baseName(path)) || /(?:^|\/)@?omega\//i.test(path));
+}
+
+/** Whether a command prints where the launcher is: `command -v omega`, `which omega`, `realpath ./bin/omega`. */
+function looksUpOwnProgram({ literals }: OmegaShellCommandWordDetails): boolean {
+  return /^(?:command|which|type|whereis|realpath|readlink|hash)$/.test(literals[0] ?? "") && literals.some((word, index) => index > 0 && word !== undefined && isOwnProgram(word));
+}
+
 /** {@link isDeploymentChange}, read again while the line gives further names to other programs: a use may come first (a loop). */
 function isDeploymentWithRenames(command: string, found: LineFindings): boolean {
   const { renames } = found;
-  const known = (): number => renames.launchers.size + renames.unknown.size + renames.words.size + (renames.any ? 1 : 0);
+  const known = (): number => renames.launchers.size + renames.unknown.size + renames.copies.size + renames.words.size + (renames.any ? 1 : 0);
   for (let before = -1; before !== known();) {
     before = known();
     if (isDeploymentChange(command, 0, found)) return true;

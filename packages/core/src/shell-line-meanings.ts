@@ -10,6 +10,8 @@ export interface ShellRenames {
   readonly launchers: Set<string>;
   /** Names of a program only the environment shows (`alias t="$TOOL"`). */
   readonly unknown: Set<string>;
+  /** Files the line makes from the launcher's own (`cp ./bin/omega x`), each by its last part. */
+  readonly copies: Set<string>;
   /** Names that may stand for a word of its command (`alias d=deploy`). */
   readonly words: Set<string>;
   /** The line gives a program to a name it does not show, so any name may start the launcher. */
@@ -141,6 +143,27 @@ export function noteRenames(
   if (names !== undefined)
     for (let index = file + 1; index < texts.length; index += 1) add(literals[index], names);
   return true;
+}
+
+/** Programs that make their last operand from the ones before it. */
+const COPIES = /^(?:cp|mv|ln|link|install)$/;
+
+/** Note the file a command makes from the launcher's own program, copied or linked. `isLauncher` reads one source. */
+export function noteCopies(
+  { texts, literals, writes }: OmegaShellCommandWordDetails,
+  copies: Set<string>,
+  isLauncher: (text: string) => boolean,
+): void {
+  const program = literals[0]?.slice(literals[0].lastIndexOf("/") + 1) ?? "";
+  const isCat = program === "cat" && writes !== undefined;
+  if (!isCat && !COPIES.test(program)) return;
+  const operands = texts.slice(1).filter((text) => !text.startsWith("-"));
+  const made = isCat ? writes : operands.splice(-1);
+  if (!operands.some(isLauncher)) return;
+  for (const file of made) {
+    const name = file.slice(file.lastIndexOf("/") + 1).toLowerCase();
+    if (name !== "" && !EXPANDS.test(name)) copies.add(name);
+  }
 }
 
 /** The builtins that set the variables they name. */
