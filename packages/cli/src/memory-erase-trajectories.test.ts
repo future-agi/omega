@@ -353,6 +353,9 @@ describe("omega memory erase and the records of past turns", () => {
       const result = await erase("--user", "dana", ...more);
       expect([more, result.code]).toEqual([more, 1]);
       expect(result.stdout + result.stderr).toContain("Check the selector and --store");
+      expect(result.stdout + result.stderr).toContain(
+        "Not erased: 1 trajectory (records of past turns) of this user.",
+      );
     }
     expect(await left()).toEqual(["dana one"]);
   });
