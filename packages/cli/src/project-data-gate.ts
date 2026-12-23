@@ -464,6 +464,23 @@ function isIn(home: string, file: string, real: string): boolean {
     isInside(index === 0 ? file : real, at),
   );
 }
+/** Whether a link leads one of `files`, a project's chat store, out of a project nobody has trusted. The person's own link counts as {@link liesOutside} says. */
+export function chatsLeadOutside(files: readonly string[], env: NodeJS.ProcessEnv): boolean {
+  return files.some((file) => waitsForTrust(file, env) && liesOutside(file, env));
+}
+/** The one line about chats behind such a link: `files` are the project's store, the one to name first, and `apart` is the store that is used. */
+export function chatsApartNotice(
+  files: readonly [string, ...string[]],
+  apart: string,
+  env: NodeJS.ProcessEnv,
+): string {
+  const file = files.find((one) => liesOutside(one, env)) ?? files[0];
+  const place = printableLine(memoryPlace(file, env) ?? "a place that cannot be read");
+  const way = isatty(0)
+    ? ""
+    : ` Without a terminal, name them with \`${withPath("--session-store", nearPath(files[0]))}\`.`;
+  return `[omega] The saved chats in ${shownPath(file)} are a link to ${place}, outside this project. They are not used, and this chat is saved apart from them in ${printableLine(apart)}, until you trust the folder with ${trustCommandFor(file, env)} and start the chat again.${way}`;
+}
 // Imported last (imports are hoisted) so no line above moves.
 import { workedInBefore } from "./earlier-work.js";
 import { earlierReleaseEnd } from "./first-start.js";

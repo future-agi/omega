@@ -12,7 +12,7 @@ import type {
 } from "@omega/core";
 import type { ChatPinnedContext } from "./context-files.js";
 import type { BackgroundBestOfAttemptSummary, BackgroundBestOfMetadata, BackgroundVerification } from "./background-best-of-n.js";
-import { resolveChatStateDirectory } from "./state-directory.js";
+import { resolveChatStateDirectory } from "./state-directory.js"; import { chatsPlace, openChatsPlace } from "./chats-place.js";
 import {
   parseBackgroundTaskOrigin,
   sanitizeBackgroundTaskOrigin,
@@ -1157,7 +1157,7 @@ export function resolveSessionStorePath(
   if (override !== undefined) {
     return path.resolve(workspaceRoot, override);
   }
-  return path.join(resolveChatStateDirectory(workspaceRoot, env), "chat-sessions.json");
+  return chatsPlace(path.join(resolveChatStateDirectory(workspaceRoot, env), "chat-sessions.json"), env);
 }
 
 /**
@@ -1175,7 +1175,7 @@ export function openChatSessionStore(
   options: { readonly notify?: (line: string) => void } = {},
   env: NodeJS.ProcessEnv = process.env
 ): DurableRunStore {
-  return new ChatSessionStoreV2(resolveSessionStorePath(args, workspaceRoot, env), options);
+  if (valueAfter(args, "--session-store") === undefined) openChatsPlace(path.join(resolveChatStateDirectory(workspaceRoot, env), "chat-sessions.json"), env); return new ChatSessionStoreV2(resolveSessionStorePath(args, workspaceRoot, env), options);
 }
 
 /**

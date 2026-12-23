@@ -5718,7 +5718,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
    */
   const currentSessionId = (): string =>
     (sessionStore === undefined ? undefined : liveChatSessionRef(sessionStore)?.sessionId) ?? activeSessionId;
-  const toolOutputRoot = path.join(
+  const toolOutputRoot = (): string => path.join( // asked when it is used: opening the store decides where the chats are
     chatSessionStoreV2Root(resolveSessionStorePath(options.args, options.workspaceRoot)),
     "tool-output"
   );
@@ -5735,7 +5735,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     } catch {
       return tool; // An incomplete set of held values cannot mask: the card keeps its preview and nothing is saved.
     }
-    const written = writeToolOutputFile(toolOutputRoot, currentSessionId(), tool.id, sanitized);
+    const written = writeToolOutputFile(toolOutputRoot(), currentSessionId(), tool.id, sanitized);
     if (written === undefined) return tool;
     const artifact: StoredToolOutputArtifact = {
       artifactId: written.artifactId,
@@ -8429,7 +8429,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           // row (its stored text kept as is), not a user bubble; steering rows stay hidden.
           return [
             ...resumedTranscriptMessages(restoreTranscript(record)),
-            ...restoredToolOutputMessages(record, toolOutputRoot)
+            ...restoredToolOutputMessages(record, toolOutputRoot())
           ];
         };
         // GATE-CMP-008 — the launch spend caps. `chatCommand` routes an interactive launch here and
