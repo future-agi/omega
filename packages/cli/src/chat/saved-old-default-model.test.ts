@@ -101,13 +101,17 @@ describe("a saved model that is an ended Omega default", () => {
     write(userFile(), { chat: { backend: "deepseek", model: "deepseek-chat" }, theme: "dark" });
     expect((await start()).model).toBe(DEEPSEEK);
     expect(read(userFile())).toEqual({ chat: { backend: "deepseek" }, theme: "dark" });
-    // The provider named the last day: until then the model still works.
+    // Moonshot ended this one in May 2026.
     expect(
-      oldDefaultModel("kimi", "kimi-k2-0711-preview", new Date("2026-12-30T12:00:00Z")),
-    ).toEqual({ ended: false });
-    expect(
-      oldDefaultModel("kimi", "kimi-k2-0711-preview", new Date("2026-12-31T00:00:00Z")),
+      oldDefaultModel("kimi", "kimi-k2-0711-preview", new Date("2026-12-23T12:00:00Z")),
     ).toEqual({ ended: true });
+    // The provider named the last day: until then the model still works.
+    expect(oldDefaultModel("openai", "gpt-4o", new Date("2027-01-13T12:00:00Z"))).toEqual({
+      ended: false,
+    });
+    expect(oldDefaultModel("openai", "gpt-4o", new Date("2027-01-14T00:00:00Z"))).toEqual({
+      ended: true,
+    });
   });
 
   it("leaves the settings alone when this start names a model", async () => {
