@@ -127,6 +127,11 @@ export function holdsKeyFor(vendor: string, home: string): boolean {
   );
 }
 
+/** After a sign-out from `vendor`: its key file is still read. `inUse` when an open chat sends that key now. */
+export function keyFileLeftNote(vendor: string, file: string, inUse = false): string {
+  return `The key file ${oneLine(file)} is still there, so ${inUse ? "this chat" : "Omega"} goes on using its key for ${vendor}. Delete the file to stop that.`;
+}
+
 /** The JSON in `file`, `{}` when there is no such file, or undefined when it can not be read. */
 function savedFields(file: string): unknown {
   try {

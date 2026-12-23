@@ -16235,7 +16235,9 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           ? [`This chat still uses ${variable} from the environment; unset it and start omega again to stop that.`]
           : [`${variable} is still set in the environment, so ${vendor} stays available here.`];
       });
-      const notes = [...(stopped ? ["The running answer stops here; its text so far is kept."] : []), ...(cleared.note !== undefined ? [cleared.note] : []), ...left];
+      const files = (await Promise.all([...vendors].map(async (vendor) => (await providerKeyFiles(keyHomeInUse(vendor).keyHome ?? keyStore().dir, vendor, VENDOR_PROFILES[vendor as ConnectVendor]?.aliases ?? []))
+        .map((file) => keyFileLeftNote(vendor, file, now?.vendor === vendor && now.source === "key-file"))))).flat();
+      const notes = [...(stopped ? ["The running answer stops here; its text so far is kept."] : []), ...(cleared.note !== undefined ? [cleared.note] : []), ...left, ...files];
       return { invalidatedActive: cleared.invalidatedActive, ...(notes.length > 0 ? { note: notes.join(" ") } : {}) };
     },
 
@@ -17146,7 +17148,7 @@ function declaredSocietyLimit(value: number | undefined): number | string | null
 }
 import { createChatSpendGate, type ChatSpendGate } from "../spend-gate.js";
 import { setOwnSlashCommands } from "./slash-newer-commands.js";
-import { keyHomeOf, keyHomes } from "../key-homes.js";
+import { keyFileLeftNote, keyHomeOf, keyHomes } from "../key-homes.js";
 import type { ResolveTuiConnectProviderRebindOptions } from "./provider-rebind.js";
 import { NO_GIT_FETCH, NO_GIT_PROGRAMS } from "../git-programs.js";
 import { providerCredential, type ProviderCredential } from "../../connect/provider-credential.js";
@@ -17182,3 +17184,5 @@ import { sayMapServersOnce } from "./map-servers-notice.js";
 import { societyStoppedInstruction, societyStoppedNote } from "../../society/unfinished-parts.js";
 import { forkEndedFold } from "../compaction-fork.js";
 import { typedOverSignInLine, type TypedOverSignIn } from "../saved-payer.js";
+import { providerKeyFiles } from "../../connect/key-file.js";
+import { VENDOR_PROFILES } from "../../connect/vendor-metadata.js";

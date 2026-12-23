@@ -406,6 +406,7 @@ export async function authCommand(args: readonly string[], io: AuthCommandIo): P
     if (sub === "logout") {
       const code = await authLogout(io, store, env, rest);
       if (code === 0 && (hasFlag(rest, "--all") || resolveVendorArgument(rest, undefined, env).kind !== "unknown")) noteHome(hasFlag(rest, "--all") ? [...new Set([store.dir, connectHomeDir(env)])] : [store.dir]);
+      if (code === 0) await noteKeyFilesLeft(rest, io.store === undefined && hasFlag(rest, "--all") ? [...new Set([store.dir, connectHomeDir(env)])] : [store.dir], env, io.stderr ?? process.stderr);
       return code;
     }
     if (sub === "login") {
@@ -2878,6 +2879,19 @@ async function signOutStore(rest: readonly string[], env: NodeJS.ProcessEnv, per
   return keyStoreFor(named.kind === "vendor" ? named.vendor : "anthropic", env);
 }
 
+/** After a sign-out: names the key files that Omega goes on reading. Omega did not write them, so it does not delete them. */
+async function noteKeyFilesLeft(rest: readonly string[], homes: readonly string[], env: NodeJS.ProcessEnv, stderr: { write(text: string): unknown }): Promise<void> {
+  const named = resolveVendorArgument(rest, undefined, env);
+  const vendors = hasFlag(rest, "--all") ? CONNECT_VENDORS : named.kind === "vendor" ? [named.vendor] : named.kind === "none" ? ["anthropic" as const] : [];
+  for (const vendor of vendors) {
+    for (const home of homes) {
+      for (const file of await providerKeyFiles(home, vendor, VENDOR_PROFILES[vendor]?.aliases ?? [])) {
+        stderr.write(`omega: ${keyFileLeftNote(vendor, file)}\n`);
+      }
+    }
+  }
+}
+
 /** The terms were accepted before the profile had its own sign-ins: the same person is not asked again, and `store` notes it. */
 async function acceptedInMainHome(store: OmegaConnectStore, vendor: ConnectVendor, env: NodeJS.ProcessEnv): Promise<boolean> {
   const homes = savedProfileHomes(env);
@@ -2899,6 +2913,8 @@ function backupsHome(store: OmegaConnectStore, env: NodeJS.ProcessEnv): string {
   return store.dir === savedProfileHomes(env)?.own ? store.dir : connectHomeDir(env);
 }
 import { keyStoreFor, keyStores, noteSavedProfileHome, savedKeyStore, savedProfileHomes } from "./chat/key-stores.js";
-import { holdsKeyFor } from "./chat/key-homes.js";
+import { holdsKeyFor, keyFileLeftNote } from "./chat/key-homes.js";
 import { takeBackEnvKeys } from "./chat/unnamed-model.js";
 import { defaultAtStart } from "./chat/start-default-model.js";
+import { providerKeyFiles } from "./connect/key-file.js";
+import { VENDOR_PROFILES } from "./connect/vendor-metadata.js";
