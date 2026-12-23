@@ -4,7 +4,10 @@ import { ownField } from "../own-fields.js";
 import { indexedSession, sessionIsOfProject } from "./session-project.js";
 import type { ChatSessionIndexLookup } from "./session-store-v2.js";
 import { sessionsOpenElsewhere } from "./live-sessions.js";
-import { CHAT_TUI_TURN_QUEUE_METADATA_KEY } from "./session-controls.js";
+import {
+  CHAT_LAST_MESSAGE_AT_METADATA_KEY,
+  CHAT_TUI_TURN_QUEUE_METADATA_KEY,
+} from "./session-controls.js";
 import { liveChatSessionRef } from "./session-switch.js";
 
 export const CHAT_SESSION_RETENTION_PROTOCOL = "omega-chat-session-retention/v1" as const;
@@ -66,7 +69,10 @@ export function chatSessionRetentionPolicy(
   };
 }
 
-/** Build a deterministic preview. The oldest unprotected records are the only deletion targets. */
+/**
+ * Build a deterministic preview. The count and size limits cut the list at one point: every session newer than the cut stays, and so
+ * does a protected one that is older. A protected session never makes a newer one go in its place.
+ */
 export function planChatSessionRetention(
   records: readonly DurableRunRecord[],
   projectId: string,
@@ -98,14 +104,7 @@ export function planChatSessionRetention(
   };
 
   if (policy.maxCount !== undefined && oldestFirst.length > policy.maxCount) {
-    let excess = oldestFirst.length - policy.maxCount;
-    for (const record of oldestFirst) {
-      if (excess === 0) break;
-      if (!protectedIds.has(record.id)) {
-        select(record);
-        excess -= 1;
-      }
-    }
+    oldestFirst.slice(0, oldestFirst.length - policy.maxCount).forEach(select);
   }
 
   if (policy.maxAgeDays !== undefined) {
@@ -118,18 +117,11 @@ export function planChatSessionRetention(
 
   const totalBytes = [...sizes.values()].reduce((sum, value) => sum + value, 0);
   if (policy.maxBytes !== undefined) {
-    // Sessions the count and age rules already chose no longer take up space.
-    let remainingBytes = oldestFirst.reduce(
-      (sum, { id }) => (selected.has(id) ? sum : sum + (sizes.get(id) ?? 0)),
-      0,
-    );
+    let remainingBytes = oldestFirst.reduce((sum, { id }) => sum + (sizes.get(id) ?? 0), 0);
     for (const record of oldestFirst) {
       if (remainingBytes <= policy.maxBytes) break;
-      if (protectedIds.has(record.id)) continue;
-      if (!selected.has(record.id)) {
-        selected.add(record.id);
-        remainingBytes -= sizes.get(record.id) ?? 0;
-      }
+      select(record);
+      remainingBytes -= sizes.get(record.id) ?? 0;
     }
   }
 
@@ -232,7 +224,7 @@ export function sessionRetentionWarning(plan: ChatSessionRetentionPlan): string 
 
 function sizeWarning(totalBytes: number, warningBytes: number): string | undefined {
   if (totalBytes <= warningBytes) return undefined;
-  return `  ⚠ saved sessions use about ${formatBytes(totalBytes)}; retention is above the ${formatBytes(warningBytes)} warning threshold. Run /sessions prune --dry-run to preview cleanup.\n`;
+  return `  ⚠ saved sessions use about ${formatBytes(totalBytes)}; retention is above the ${formatBytes(warningBytes)} warning threshold. Run /sessions prune to preview cleanup.\n`;
 }
 
 /**
@@ -309,8 +301,12 @@ function isProtectedSession(
   );
 }
 
+/** When the session was last talked in. A window keeps writing to its first session while later ones go on. */
 function activity(record: DurableRunRecord): string {
+  const said = record.metadata?.[CHAT_LAST_MESSAGE_AT_METADATA_KEY];
+  const lastMessage = typeof said === "string" ? validTimestamp(said) : undefined;
   return (
+    lastMessage ??
     validTimestamp(record.updatedAt) ??
     validTimestamp(record.createdAt) ??
     "1970-01-01T00:00:00.000Z"

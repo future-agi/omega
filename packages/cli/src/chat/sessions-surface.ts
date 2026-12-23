@@ -130,13 +130,14 @@ function parseJsonOnlySessionsArgs(
   const json = globalJson || args.includes("--json");
   const all = args.includes("--all");
   const prune = args.includes("prune");
+  const confirm = prune && args.includes("confirm");
   const dryRun = args.includes("--dry-run");
-  const extras = args.filter((arg) => !["--json", "--all", "prune", "--dry-run"].includes(arg));
+  const extras = args.filter((arg) => !["--json", "--all", "prune", "--dry-run"].includes(arg) && !(confirm && arg === "confirm"));
   if (extras.length === 0 && !prune && !dryRun) {
     return { ok: true, json, all, live: false, prune: false, dryRun: false };
   }
   if (prune && extras.length === 0 && !all) {
-    return { ok: true, json, all: false, live: false, prune: true, dryRun };
+    return { ok: true, json, all: false, live: false, prune: true, dryRun: dryRun || !confirm };
   }
   if (extras.length === 1 && (extras[0] === "live" || extras[0] === "--live") && !all && !prune && !dryRun) {
     return { ok: true, json, all: false, live: true, prune: false, dryRun: false };
@@ -155,17 +156,17 @@ function formatSessionsArgumentError(line: string, args: string, json: boolean):
     token: "/sessions",
     reason: "unexpected-arguments",
     args,
-    valid: ["--json", "--all", "live", "prune", "--dry-run"],
-    examples: ["/sessions --json", "/sessions --all", "/sessions prune --dry-run"]
+    valid: ["--json", "--all", "live", "prune", "confirm", "--dry-run"],
+    examples: ["/sessions --json", "/sessions --all", "/sessions prune"]
   };
   if (json) {
     return `${JSON.stringify({ commandError: error })}\n`;
   }
   return [
     "",
-    "  Command not run: /sessions only accepts --json, --all, live and prune [--dry-run].",
+    "  Command not run: /sessions only accepts --json, --all, live and prune [confirm].",
     `  Extra arguments: ${args}`,
-    "  Try: /sessions prune --dry-run",
+    "  Try: /sessions prune",
     "  Search: /help sessions",
     ""
   ].join("\n");
@@ -187,7 +188,7 @@ function formatRetentionResult(result: ChatSessionRetentionResult, json: boolean
     "",
     `  Session retention ${action}: ${result.candidateIds.length} candidate${result.candidateIds.length === 1 ? "" : "s"} · ${formatBytes(result.candidateBytes)} recoverable${suffix}`,
     `  Store: ${result.totalSessions} session${result.totalSessions === 1 ? "" : "s"} · ${formatBytes(result.totalBytes)} saved data · ${result.protectedSessions} protected (open, titled or pinned)`,
-    ...(result.dryRun ? ["  Nothing changed. Run /sessions prune to apply this preview."] : []),
+    ...(result.dryRun ? [result.candidateIds.length === 0 ? "  Nothing to remove." : `  Nothing changed. Run /sessions prune confirm to remove ${result.candidateIds.length === 1 ? "it" : "them"}.`] : []),
     ...(result.applied ? [`  Removed ${result.removed} session record${result.removed === 1 ? "" : "s"}.`] : []),
     ""
   ].join("\n");

@@ -3,7 +3,11 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import type { AgentSpec, DurableRunRecord } from "@omega/core";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { restoreTranscript } from "./session-controls.js";
+import {
+  persistBackgroundTaskRecords,
+  persistTranscript,
+  restoreTranscript,
+} from "./session-controls.js";
 import { createChatSessionRuntime } from "./session-runtime.js";
 import { createSessionsSlashCommand } from "./sessions-surface.js";
 
@@ -184,6 +188,30 @@ describe("saved sessions at launch", () => {
     expect(await onDisk()).toEqual(["chat-1", "chat-2", "chat-3", "fresh"]);
   });
 
+  it("keeps the time of the last message when something else is written to a session", async () => {
+    const { sessionStore, sessionRecord } = await launch("first");
+    const lastMessageAt = async () =>
+      (await sessionStore.get(sessionRecord.id))?.metadata?.lastMessageAt;
+    const turn = [
+      { role: "user", content: "Hello" },
+      { role: "assistant", content: "Hi." },
+    ] as const;
+    await persistTranscript(sessionStore, sessionRecord.id, turn);
+    const said = await lastMessageAt();
+    expect(said).toEqual(expect.any(String));
+
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    await persistBackgroundTaskRecords(sessionStore, sessionRecord.id, []);
+    await persistTranscript(sessionStore, sessionRecord.id, turn);
+    expect(await lastMessageAt()).toBe(said);
+
+    await persistTranscript(sessionStore, sessionRecord.id, [
+      ...turn,
+      { role: "user", content: "More" },
+    ]);
+    expect((await lastMessageAt())! > said!).toBe(true);
+  });
+
   it("takes 0 as no limit in an explicit /sessions prune too", async () => {
     await seed([
       ...Array.from({ length: 110 }, (_, index) => saved(`s-${index}`, 1 + index / 100)),
@@ -199,7 +227,7 @@ describe("saved sessions at launch", () => {
         listSessions: () => runtime.sessionStore.list(),
         sessionStore: runtime.sessionStore,
         env,
-      }).run("/sessions prune", undefined as never);
+      }).run("/sessions prune confirm", undefined as never);
 
     await prune({
       OMEGA_CHAT_SESSION_MAX_AGE_DAYS: "0",
@@ -239,9 +267,9 @@ describe("saved sessions at launch", () => {
       sessionStore: runtime.sessionStore,
       env: {},
     });
-    await command.run("/sessions prune --dry-run", undefined as never);
-    expect(await onDisk()).toHaveLength(112);
     await command.run("/sessions prune", undefined as never);
+    expect(await onDisk()).toHaveLength(112);
+    await command.run("/sessions prune confirm", undefined as never);
     const left = await onDisk();
     expect(output).toContain(`Removed ${112 - left.length} session records.`);
     expect(left).toContain("fresh");

@@ -10,7 +10,7 @@ Added: tool time limits per tool and a hard ceiling. The runtime, app and agent 
 
 Added: the Telegram poller bounds each poll, retries a refused reply chunk (`retry`), reports a failed delivery (`onDeliveryError`) and reports its health with `getStatus()`. ACP sessions can be forked and rewound. Living-memory reconciliation can be limited to given episodes (`episodeIds`).
 
-Added: `/sessions prune` removes old saved chats, and `--dry-run` shows which. A launch removes none unless you set `OMEGA_CHAT_SESSION_MAX_AGE_DAYS`, `OMEGA_CHAT_SESSION_MAX_COUNT` or `OMEGA_CHAT_SESSION_MAX_BYTES`; it then applies only the limits you set and says how many sessions it removed. It keeps a session that is open in another running chat.
+Added: `/sessions prune` shows which old saved chats are over the limits, and `/sessions prune confirm` removes them. A launch removes none unless you set `OMEGA_CHAT_SESSION_MAX_AGE_DAYS`, `OMEGA_CHAT_SESSION_MAX_COUNT` or `OMEGA_CHAT_SESSION_MAX_BYTES`; it then applies only the limits you set and says how many sessions it removed. It keeps a session that is open in another running chat.
 
 Added: `omega sessions rm <session-id> --confirm` erases one saved chat; `--user <id>` says whose, when several users have one of that name. Files uploaded in a chat are kept across its sessions, and `/artifacts` lists and deletes them.
 

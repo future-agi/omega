@@ -215,7 +215,7 @@ describe("sessions surface", () => {
     expect((full.text().match(/sess-\d{2}/g) ?? []).length).toBe(25);
   });
 
-  it.each(["records", "summaries"])("previews and applies /sessions prune without touching the current session, with the list read as %s", async (list) => {
+  it.each(["records", "summaries"])("previews /sessions prune, and applies it with confirm, without touching the current session, with the list read as %s", async (list) => {
     const store = new InMemoryDurableRunStore();
     const summaries = list === "summaries" ? { listSessionSummaries: () => listChatSessionSummaries(store, "project-a", "current-session") } : {};
     await seedSession(store, "current-session", "project-a", 1);
@@ -241,10 +241,11 @@ describe("sessions surface", () => {
       env
     });
 
-    await preview.run("/sessions prune --dry-run", undefined as never);
+    await preview.run("/sessions prune", undefined as never);
+    await preview.run("/sessions prune confirm --dry-run", undefined as never);
 
     expect(previewOut.text()).toContain("Session retention preview: 1 candidate");
-    expect(previewOut.text()).toContain("Nothing changed");
+    expect(previewOut.text()).toContain("Nothing changed. Run /sessions prune confirm to remove it.");
     expect(previewOut.text()).toContain("protected (open, titled or pinned)");
     expect(removed).toEqual([]);
 
@@ -259,7 +260,7 @@ describe("sessions surface", () => {
       sessionStore: maintenanceStore,
       env
     });
-    await applied.run("/sessions prune", undefined as never);
+    await applied.run("/sessions prune confirm", undefined as never);
 
     expect(appliedOut.text()).toContain("Removed 1 session record");
     expect(removed).toEqual([expect.any(String)]);

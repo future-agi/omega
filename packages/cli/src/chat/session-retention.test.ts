@@ -58,7 +58,9 @@ describe("chat session retention", () => {
         },
       });
       const day = "2026-01-01T00:00:00.000Z";
-      const records = ["startup", "moved-to", "open", "closed"].map((id) => record(id, id, day));
+      const records = ["startup", "moved-to", "open", "closed", "newest"].map((id) =>
+        record(id, id, day),
+      );
       bindLiveChatSession(store, { sessionId: "startup", recordId: "startup" });
       switchLiveChatSession(store, { sessionId: "moved-to", recordId: "moved-to" });
       // The parent process stands in for the other chat: it is running, and it is not this one.
@@ -69,7 +71,7 @@ describe("chat session retention", () => {
         env,
         pid: process.ppid,
       });
-      const policy = { ...DEFAULT_CHAT_SESSION_RETENTION_POLICY, maxCount: 1 };
+      const policy = { warningBytes: 1, maxCount: 1 };
       const result = await pruneChatSessions(store, "project-a", "startup", undefined, {
         env,
         policy,
@@ -129,10 +131,11 @@ describe("chat session retention", () => {
     expect(plan.candidateIds).toEqual(["queued"]);
   });
 
-  it("still enforces the count when a protected current session is the oldest record", () => {
+  it("keeps a newer session when a protected one is the oldest record", () => {
     const plan = planChatSessionRetention(
       [
         record("current", "current", "2026-01-01T00:00:00.000Z"),
+        record("older", "older", "2026-12-18T00:00:00.000Z"),
         record("new", "new", "2026-12-19T00:00:00.000Z"),
       ],
       "project-a",
@@ -142,7 +145,38 @@ describe("chat session retention", () => {
       new Date("2026-12-20T00:00:00.000Z"),
     );
 
-    expect(plan.candidateIds).toEqual(["new"]);
+    expect(plan.candidateIds).toEqual(["older"]);
+  });
+
+  it("keeps a newer session when only protected ones are over the size limit", () => {
+    const current = record("current", "current", "2026-01-01T00:00:00.000Z");
+    const recent = record("new", "new", "2026-12-19T00:00:00.000Z");
+    const plan = planChatSessionRetention(
+      [current, recent],
+      "project-a",
+      "current",
+      undefined,
+      { warningBytes: 1, maxBytes: Buffer.byteLength(JSON.stringify(recent), "utf8") },
+      new Date("2026-12-20T00:00:00.000Z"),
+    );
+    expect(plan.candidateIds).toEqual([]);
+  });
+
+  it("orders sessions by their last message, not by a later write to the record", () => {
+    const plan = planChatSessionRetention(
+      [
+        record("first", "first", "2026-12-19T00:00:00.000Z", {
+          lastMessageAt: "2026-12-01T00:00:00.000Z",
+        }),
+        record("newer", "newer", "2026-12-02T00:00:00.000Z"),
+      ],
+      "project-a",
+      undefined,
+      undefined,
+      { warningBytes: 1, maxCount: 1 },
+      new Date("2026-12-20T00:00:00.000Z"),
+    );
+    expect(plan.candidateIds).toEqual(["first"]);
   });
 
   it("keeps recent sessions that fit once the count and age rules have freed space", () => {

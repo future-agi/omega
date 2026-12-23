@@ -666,9 +666,10 @@ export function resolveTuiSlash(line: string): TuiSlashAction {
     case "/cancel":
       return { kind: "interrupt" };
     case "/sessions": {
-      // `/sessions live` lists the chats running on this machine (the backend command); any other form opens the picker.
+      // `/sessions live` lists the chats running on this machine and `/sessions prune` removes old sessions (backend commands);
+      // any other form opens the picker.
       const words = slashArgWords(trimmed);
-      return words.length === 1 && words[0]!.toLowerCase() === "live" ? { kind: "passthrough", text: trimmed } : { kind: "sessions" };
+      return (words.length === 1 && words[0]!.toLowerCase() === "live") || words.includes("prune") ? { kind: "passthrough", text: trimmed } : { kind: "sessions" };
     }
     case "/manage":
       return slashArgWords(trimmed).length === 0 ? { kind: "manage" } : usageAction("/manage", trimmed);

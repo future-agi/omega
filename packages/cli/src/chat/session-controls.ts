@@ -76,6 +76,8 @@ export type { ChatFailedTurnRecord } from "./turn-checkpoint.js";
 export const CHAT_SESSION_METADATA_KEY = "chatSessionId";
 /** The metadata key under which a chat session's ordered turn transcript is persisted (JSON array). */
 export const CHAT_TRANSCRIPT_METADATA_KEY = "transcript";
+/** When the transcript last changed. `updatedAt` moves on with every other write to the record too. */
+export const CHAT_LAST_MESSAGE_AT_METADATA_KEY = "lastMessageAt";
 export const CHAT_FAILED_TURN_METADATA_KEY = "omegaFailedTurn";
 export const CHAT_FAILED_TURN_PROTOCOL = "omega-chat-failed-turn/v1" as const;
 export const CHAT_FAILED_TURN_VERSION = 1 as const;
@@ -626,7 +628,7 @@ async function storeTranscript(
 ): Promise<DurableRunRecord> {
   const own = transcript as unknown as JsonValue[];
   if (!canReadModifyWrite(store)) {
-    return store.update(recordId, { metadata: { ...metadata, [CHAT_TRANSCRIPT_METADATA_KEY]: own } });
+    return store.update(recordId, { metadata: { ...metadata, [CHAT_TRANSCRIPT_METADATA_KEY]: own, [CHAT_LAST_MESSAGE_AT_METADATA_KEY]: new Date().toISOString() } });
   }
   const mine = own.map((row) => JSON.stringify(row));
   let at: readonly (number | undefined)[] = mine.map((_, index) => index);
@@ -635,8 +637,8 @@ async function storeTranscript(
   let sessionId: string | undefined;
   const written = await store.updateFrom(recordId, (current) => {
     let rows: JsonValue[] = own;
+    const disk = savedRows(current);
     if (saves.sync !== undefined) {
-      const disk = savedRows(current);
       const merged = mergeTranscript(
         saves.sync,
         disk.map((row) => JSON.stringify(row)),
@@ -653,7 +655,8 @@ async function storeTranscript(
       fromAnotherWindow = merged.foreign.length > 0 || merged.rewrittenElsewhere;
       sessionId = metadataString(current.metadata, CHAT_SESSION_METADATA_KEY);
     }
-    return { metadata: { ...metadata, [CHAT_TRANSCRIPT_METADATA_KEY]: rows } };
+    const same = rows.length === disk.length && rows.every((row, index) => JSON.stringify(row) === JSON.stringify(disk[index]));
+    return { metadata: { ...metadata, [CHAT_TRANSCRIPT_METADATA_KEY]: rows, ...(same ? {} : { [CHAT_LAST_MESSAGE_AT_METADATA_KEY]: new Date().toISOString() }) } };
   });
   saves.sync = { mine, at, asked, disk: savedRows(written).map((row) => JSON.stringify(row)) };
   if (fromAnotherWindow && sessionId !== undefined) noteTurnsFromAnotherWindow(store, recordId, sessionId);
