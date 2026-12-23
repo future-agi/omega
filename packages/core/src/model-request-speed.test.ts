@@ -91,7 +91,7 @@ describe("ModelRequest.speed on Anthropic Messages", () => {
     await provider.generate(request());
     expect(bodies.map((body) => body.speed)).toEqual(["fast", undefined, undefined]);
     expect(bodies[0]!.output_config).toEqual({ effort: "max" });
-    expect(bodies[0]!.thinking).toEqual({ type: "adaptive" });
+    expect(bodies[0]!.thinking).toEqual({ type: "adaptive", block_binding: { prefix_mismatch_behavior: "drop_block" } });
     expect("speed" in bodies[1]!).toBe(false);
   });
 
