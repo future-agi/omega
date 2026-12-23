@@ -234,7 +234,7 @@ The ledger is `FileOmegaAuditLogStore(file, key)`. Each entry holds the whole au
 
 <details><summary>Source</summary>
 
-The table: `packages/core/src/harness-os/syscall/table.ts:82`. The gates in order and the denied result: `packages/core/src/runtime.ts:7750-7754`, `packages/core/src/runtime.ts:7836`, `packages/core/src/runtime.ts:7899-7950`. The file store: `packages/core/src/audit-log-store.ts:230`. `verifyChain` reads from disk: `packages/core/src/audit-log-store.ts:279-306`. The anchor only moves forward: `packages/core/src/audit-log-store.ts:334-357`.
+The table: `packages/core/src/harness-os/syscall/table.ts:82`. The gates in order and the denied result: `packages/core/src/runtime.ts:7750-7754`, `packages/core/src/runtime.ts:7836`, `packages/core/src/runtime.ts:7899-7950`. The file store: `packages/core/src/audit-log-store.ts:264`. `verifyChain` reads from disk: `packages/core/src/audit-log-store.ts:319-346`. The anchor only moves forward: `packages/core/src/audit-log-store.ts:395-418`.
 
 </details>
 

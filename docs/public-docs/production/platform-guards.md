@@ -578,7 +578,7 @@ anchor edited to match: anchor invalid
 
 <details><summary>Source</summary>
 
-`packages/core/src/audit-chain-anchor.ts:5-35`, `packages/core/src/audit-chain-verify.ts:139-186`, `packages/core/src/audit-chain-verify.ts:120-137`, `packages/core/src/audit-log-store.ts:346-364`, `packages/core/src/audit-chain-anchor-offsite-witness.ts:11-56`.
+`packages/core/src/audit-chain-anchor.ts:5-35`, `packages/core/src/audit-chain-verify.ts:139-186`, `packages/core/src/audit-chain-verify.ts:120-137`, `packages/core/src/audit-log-store.ts:407-425`, `packages/core/src/audit-chain-anchor-offsite-witness.ts:11-56`.
 
 </details>
 
@@ -615,7 +615,7 @@ anchor edited to match: anchor invalid
 
 <details><summary>Source</summary>
 
-`packages/core/src/declined-write-ledger.ts:318-326`, `packages/core/src/audit-log-store.ts:346-349`, `packages/core/src/audit-chain-anchor.ts:20-31`, `packages/core/src/audit-chain-anchor-offsite-witness.ts:51-56`, `packages/core/src/capability-pack-journal-anchor.ts:517-545`, `packages/cli/src/capability-packs-command.ts:57-60`.
+`packages/core/src/declined-write-ledger.ts:318-326`, `packages/core/src/audit-log-store.ts:407-410`, `packages/core/src/audit-chain-anchor.ts:20-31`, `packages/core/src/audit-chain-anchor-offsite-witness.ts:51-56`, `packages/core/src/capability-pack-journal-anchor.ts:517-545`, `packages/cli/src/capability-packs-command.ts:57-60`.
 
 </details>
 
