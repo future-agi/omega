@@ -1,4 +1,5 @@
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
+import path from "node:path";
 import { routeWslProcess } from "@omega/core";
 
 /**
@@ -25,6 +26,8 @@ export interface GitExecOptions {
   readonly env?: Readonly<Record<string, string>>;
   /** Exit codes that still return stdout, such as `git diff --no-index` returning 1 for differences. */
   readonly allowedExitCodes?: readonly number[];
+  /** Ends git at once, and its group with it. */
+  readonly signal?: AbortSignal;
 }
 
 export class GitExecError extends Error {
@@ -65,8 +68,14 @@ export function execGit(args: readonly string[], options: GitExecOptions): Promi
 
     const killGroup = (): void => {
       try {
-        if (detached && child.pid !== undefined) process.kill(-child.pid, "SIGKILL");
-        else child.kill("SIGKILL");
+        if (detached && child.pid !== undefined) {
+          process.kill(-child.pid, "SIGKILL");
+          return;
+        }
+        // On Windows the `git` on PATH only starts the real git, which goes on without it.
+        const taskkill = path.join(process.env.SystemRoot ?? "C:\\Windows", "System32", "taskkill.exe");
+        if (child.pid !== undefined) spawnSync(taskkill, ["/pid", String(child.pid), "/T", "/F"], { stdio: "ignore", windowsHide: true, timeout: 2_000 });
+        child.kill("SIGKILL");
       } catch {
         // Already gone.
       }
@@ -75,6 +84,7 @@ export function execGit(args: readonly string[], options: GitExecOptions): Promi
       if (settled) return;
       settled = true;
       clearTimeout(timer);
+      options.signal?.removeEventListener("abort", stop);
       if (error !== undefined) {
         reject(error);
         return;
@@ -87,6 +97,13 @@ export function execGit(args: readonly string[], options: GitExecOptions): Promi
       child.stderr.destroy();
       settle(new GitExecError(`timed out after ${Math.max(1, Math.round(options.timeoutMs / 1000))}s — ${label}`, true, undefined, stderr));
     }, options.timeoutMs);
+
+    const stop = (): void => {
+      killGroup();
+      settle(new GitExecError(`stopped — ${label}`, false, undefined, stderr));
+    };
+    options.signal?.addEventListener("abort", stop);
+    if (options.signal?.aborted === true) stop();
 
     child.stdout.on("data", (chunk: Buffer) => {
       stdoutBytes += chunk.length;
@@ -116,4 +133,31 @@ export function execGit(args: readonly string[], options: GitExecOptions): Promi
       ));
     });
   });
+}
+
+/** Git processes that may run at the same time where one is needed for each file. */
+const GIT_PROCESSES_AT_ONCE = 8;
+
+/**
+ * `run`, which starts one git process, for every item: a few at a time, however many items there are. The results are in
+ * the order of the items. After a result that `stop` accepts nothing more is started, and the later results are missing.
+ */
+export async function eachWithGit<T, R>(
+  items: readonly T[],
+  run: (item: T) => Promise<R>,
+  stop: (result: R) => boolean = () => false
+): Promise<R[]> {
+  const results: R[] = [];
+  let next = 0;
+  let stopped = false;
+  const lane = async (): Promise<void> => {
+    while (!stopped && next < items.length) {
+      const index = next++;
+      const result = await run(items[index]!);
+      results[index] = result;
+      if (stop(result)) stopped = true;
+    }
+  };
+  await Promise.all(Array.from({ length: GIT_PROCESSES_AT_ONCE }, lane));
+  return results;
 }

@@ -115,10 +115,11 @@ describe("diffs chat puts in a model prompt and protected paths", () => {
     git(unborn, "init", "-q");
     for (const folder of [root, path.join(root, "pkg"), unborn]) {
       const text = await prompt("--uncommitted", folder);
-      expect(text, folder).toContain("+fresh");
-      expect(text, folder).toContain("+sample");
+      expect(text, folder).not.toMatch(/fresh|sample/u);
       expect(text, folder).not.toMatch(/MARK|OLD/u);
     }
+    git(root, "add", "-N", "pkg/new.txt");
+    expect(await prompt("--uncommitted")).toContain("+fresh");
     git(root, "add", "-A", "-f");
     expect(await prompt("--staged")).toContain("+two");
     git(root, "commit", "-qm", "next");
@@ -152,7 +153,7 @@ describe("diffs chat puts in a model prompt and protected paths", () => {
     expect(summary.status).toContain(".env");
   });
 
-  it("a background lane's new files are in the excerpt, the protected ones by name only", async () => {
+  it("a background lane's new files are named, and their content is not in the excerpt", async () => {
     const root = changed(path.join(tmpdir(), "omega-chat-worktrees"));
     git(root, "rm", "-q", "-f", ".env");
     git(root, "commit", "-qm", "without");
@@ -160,10 +161,9 @@ describe("diffs chat puts in a model prompt and protected paths", () => {
     write(root, { "pkg/new.ts": "fresh\n", "pkg/.env.example": "sample\n", "pkg/.env.new": "MARK variant\n" });
     const lane = { path: root, branch: "lane", baseRef: "HEAD" } as ChatBackgroundWorktree;
     const summary = await summarizeBackgroundWorktree(lane);
-    expect(summary.diffSummary).toContain("+fresh");
-    expect(summary.diffSummary).toContain("+sample");
-    expect(summary.diffSummary).not.toMatch(/MARK|OLD/u);
-    for (const file of [".env", "pkg/.env.new", "pkg/.ssh/id", "secrets/new.txt"])
+    expect(summary.diffSummary).toContain("+sample"); // a tracked template
+    expect(summary.diffSummary).not.toMatch(/fresh|MARK|OLD/u);
+    for (const file of [".env", "pkg/.env.new", "pkg/.ssh/id", "secrets/new.txt", "pkg/new.ts"])
       expect(summary.status).toContain(`?? ${file}`);
   });
 

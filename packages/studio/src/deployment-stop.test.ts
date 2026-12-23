@@ -624,6 +624,23 @@ describe("deployment admission leases", () => {
     } finally { release(); await pending; }
   });
 
+  it("keeps the admission of one deployment apart from another deployment that is admitted inside it", async () => {
+    const log = await StudioReceiptLog.open(":memory:", () => new Date());
+    cleanups.push(() => log.close());
+    const outer = StudioDeploymentStop.open(":memory:", log), inner = StudioDeploymentStop.open(":memory:", log);
+    await outer.withAdmission(async () => {
+      expect(inner.captureAdmission()).toBeUndefined();
+      await inner.withAdmission(async () => {
+        inner.releaseAdmission();
+        expect(inner.captureAdmission()).toBeUndefined();
+        expect(outer.captureAdmission()).toBeDefined();
+        inner.outsideAdmission(() => expect(outer.captureAdmission()).toBeDefined());
+        outer.outsideAdmission(() => expect(outer.captureAdmission()).toBeUndefined());
+      });
+      expect(outer.captureAdmission()).toBeDefined();
+    });
+  });
+
   it("releases on handler failure without leaking admission to detached continuations", async () => {
     const log = await StudioReceiptLog.open(":memory:", () => new Date());
     cleanups.push(() => log.close());

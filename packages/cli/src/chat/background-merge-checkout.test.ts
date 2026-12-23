@@ -32,10 +32,11 @@ function newFilesLane(): LaneMergeProvider {
 }
 
 function expectMergeTurnRead(provider: LaneMergeProvider): void {
-  // The prompt names every new file and says where their content is.
+  // The prompt names every new file and says where to read it, without its content.
   expect(provider.mergePrompt).toContain("?? data/rows.csv");
   expect(provider.mergePrompt).toContain("?? data/logo.bin");
-  expect(provider.mergePrompt).toContain("+row-0,value");
+  expect(provider.mergePrompt).toContain("+changed by the lane");
+  expect(provider.mergePrompt).not.toContain("row-0,value");
   expect(provider.mergePrompt).toMatch(/This turn can read the files under that path/);
   expect(provider.results.filter((result) => result.turn === "merge").at(-1)?.text).toContain(
     "row-1995,value",
@@ -74,7 +75,7 @@ describe("/merge-task: the merge turn reads the lane's new files from its checko
     expectMergeTurnRead(provider);
   }, 60_000);
 
-  it("leaves the content of new files under protected paths out of the prompt, and says they are not merged", async () => {
+  it("leaves the content of new files out of the prompt, and says that those under protected paths are not merged", async () => {
     const workspace = gitWorkspace({ "a.txt": "base\n" });
     roots.push(workspace);
     const provider = new LaneMergeProvider({
@@ -115,8 +116,8 @@ describe("/merge-task: the merge turn reads the lane's new files from its checko
       confirm: async () => true,
     });
     expect(provider.mergePrompt).toContain("?? secrets/k.txt");
-    expect(provider.mergePrompt).toContain("+for everyone");
-    expect(provider.mergePrompt).not.toContain("kept back");
+    expect(provider.mergePrompt).toContain("?? .env.example");
+    expect(provider.mergePrompt).not.toMatch(/for everyone|kept back/);
     expect(provider.results.at(-1)?.text).toContain("protected path");
     expect(output).toContain("3 files not merged yet (.env, .ssh/id, secrets/k.txt)");
   }, 60_000);

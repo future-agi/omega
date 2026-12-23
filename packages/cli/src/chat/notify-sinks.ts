@@ -212,7 +212,7 @@ export interface NotifyEventPayload {
   readonly bell: boolean;
   /** ISO-8601 timestamp of the routing moment. */
   readonly at: string;
-  /** The full policy event, for hooks that want structure instead of copy. */
+  /** The full policy event with key material in its text masked, for hooks that want structure instead of copy. */
   readonly event: TuiNotifyEvent;
 }
 
@@ -228,7 +228,7 @@ export function buildNotifyEventPayload(
     ...(decision.title !== undefined ? { title: decision.title } : {}),
     bell: decision.bell,
     at: at.toISOString(),
-    event
+    event: maskNotifyEvent(event)
   };
 }
 
@@ -423,3 +423,4 @@ function sanitizeNotifyEvent(event: TuiNotifyEvent): TuiNotifyEvent {
 import { maskExternalText } from "../environment-variable-name.js";
 import { redactApprovalVisibleText } from "./sensitive-text-redaction.js";
 import { regExpReplace, regExpTest } from "../own-fields.js";
+import { maskNotifyEvent } from "./tui/notify-policy.js";

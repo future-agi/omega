@@ -21,6 +21,7 @@ import { formatTuiTurnError } from "./turn-error-copy.js";
 import { isTurnRetryWindowExpiredError } from "./turn-retry.js";
 import { safeTuiDetailText } from "./error-safety.js";
 import { CUT_ANSWER_HEADLINE, CUT_ANSWER_KEPT, isAnswerCutError } from "../cut-answer.js";
+import { signedOutErrorIn } from "./signed-out.js";
 
 export const HOST_REJECTED_ANSWER_HEADLINE =
   "Message failed: omega did not accept the draft answer, so it was withheld.";
@@ -101,6 +102,8 @@ export function turnFailureDisposition(input: {
  * compact transcript learns the reason. `partKept` is true when part of the answer stays on screen and in the history.
  */
 export function formatTuiTurnFailure(error: unknown, timing?: { elapsedMs: number; retries: number }, partKept = false): string {
+  const signedOut = signedOutErrorIn(error);
+  if (signedOut !== undefined) return `${signedOut.message}\n[${TUI_TURN_CODE}]`;
   if (error instanceof HostRejectedAnswerError && error.scriptDeclined) {
     return [
       SCRIPT_DECLINED_ANSWER_HEADLINE,

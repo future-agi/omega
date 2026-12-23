@@ -239,10 +239,11 @@ describe("background worktrees — leak-proof lifecycle", () => {
 
     const summarized = await summarizeBackgroundWorktree(prepared.worktree);
     expect((summarized.status ?? "").split("\n")).toContain("?? NOTES.md");
-    expect(summarized.diffSummary).toContain("+new");
+    expect(summarized.diffStat).toContain("NOTES.md");
+    expect(summarized.diffSummary).toBe("");
   });
 
-  it("summarizes new files by name and content after the tracked changes, and leaves the lane's index alone", async () => {
+  it("names new files without their content, and leaves the lane's index alone", async () => {
     const prepared = await prepareBackgroundWorktree({ workspaceRoot: repo, sessionId: "s1", taskId: "new-files" });
     expect(prepared.ok).toBe(true);
     if (!prepared.ok) return;
@@ -255,9 +256,8 @@ describe("background worktrees — leak-proof lifecycle", () => {
     const summarized = await summarizeBackgroundWorktree(prepared.worktree);
     expect(summarized.status?.split("\n")).toEqual(expect.arrayContaining(["?? Data/blob.bin", "?? Data/one.csv"]));
     expect(summarized.diffStat).toMatch(/Data\/one\.csv\s+\|\s+1 \+[\s\S]*a\.txt/);
-    expect(summarized.diffSummary).toContain("+1,2");
-    expect(summarized.diffSummary).toMatch(/Binary files .*Data\/blob\.bin differ/);
-    expect(summarized.diffSummary!.indexOf("+changed")).toBeLessThan(summarized.diffSummary!.indexOf("Data/"));
+    expect(summarized.diffSummary).toContain("+changed");
+    expect(summarized.diffSummary).not.toMatch(/1,2|Data\//);
     expect(git(checkout, ["status", "--short"])).toContain("?? Data/");
   });
 

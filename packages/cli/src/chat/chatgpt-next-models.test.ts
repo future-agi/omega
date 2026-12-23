@@ -201,6 +201,23 @@ describe("a ChatGPT sign-in whose workspace does not have the default model", ()
     ]);
   });
 
+  it("never takes a key in place of a sign-in that was removed during the refused request", async () => {
+    await signIn();
+    const key = ["sk", "test", "fromenv"].join("-");
+    const answers = openAi([LUNA]);
+    const provider = await start(
+      async (input, init) => {
+        const answer = await answers(input, init);
+        await store().clearCredential("openai");
+        return answer;
+      },
+      { env: { OPENAI_API_KEY: key } },
+    );
+    await ask(provider).catch(() => {});
+    expect(asked[0]).toEqual([LUNA, "Bearer first-token"]);
+    expect(asked.map(([, token]) => token)).not.toContain(`Bearer ${key}`);
+  });
+
   it("never replaces a model a person named, an ended one included", async () => {
     await signIn();
     for (const model of [LUNA, OLD, "gpt-5.5"]) {

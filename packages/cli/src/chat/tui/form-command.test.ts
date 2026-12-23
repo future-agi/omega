@@ -228,7 +228,10 @@ describe("createEarlyText", () => {
       text.holds("/model"),
     ]).toEqual([true, true, false, false]);
     vi.advanceTimersByTime(1_000);
-    expect([text.holds("a message"), kept.mock.calls.length]).toEqual([false, 1]);
+    expect([text.holds("a message"), kept.mock.calls.map((call) => call[1])]).toEqual([
+      false,
+      [true, false],
+    ]);
   });
 
   it.each([

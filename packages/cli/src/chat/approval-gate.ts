@@ -2959,7 +2959,7 @@ async function fullAccessScriptRefusal(
   if (notRun !== undefined) return refuseNetworkScriptBeforeLaunch(request, io, isTty, sandbox, script, notRun);
   return undefined;
 }
-import { AsyncLocalStorage } from "node:async_hooks";
+import { AsyncLocalStorage } from "node:async_hooks"; import { AsyncScope } from "../async-scope.js";
 import { raceOrchestrationScriptApproval, safeRemoteReason, type OrchestrationScriptRemoteApprovals } from "./orchestration-script-remote-approval.js";
 
 /** Carries the session's server approvals connection from the gate wrapper to the script approval. */
@@ -3288,7 +3288,7 @@ export function createUntrustedTurnReadTracker(
   for (const tool of tools) {
     toolByName.set(tool.name, tool);
   }
-  const activeToolRootRun = new AsyncLocalStorage<string>();
+  const activeToolRootRun = new AsyncScope<string>();
   const taintedRuns = new Set<string>();
   const sensitiveRuns = new Set<string>();
   const untrustedSources = new Map<string, string>();

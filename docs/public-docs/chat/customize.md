@@ -213,7 +213,7 @@ notifications.log: lane-settled | Omega — background bg-1 done: summarize READ
 
 There are six events, each on unless you turn it off: `turn-complete`, `turn-failed`, `approval`, `lane-settled`, `schedule-fired` and `merge-pending`. A finished or failed turn notifies only when it took 10 seconds or more or used a tool, and a lane you cancelled stays silent.
 
-Each notification goes to three places: the terminal (a desktop notification where the terminal supports one, the window title and, for approvals, the bell), your hook, and Telegram when you set `/notifications telegram <chat-id>` and `TELEGRAM_BOT_TOKEN`. A failing hook or Telegram call does not interrupt the session.
+Each notification goes to three places: the terminal (a desktop notification where the terminal supports one, the window title and, for approvals, the bell), your hook, and Telegram when you set `/notifications telegram <chat-id>` and `TELEGRAM_BOT_TOKEN`. A failing hook or Telegram call does not interrupt the session. Text that looks like a key is masked in all three.
 
 <details><summary>Source</summary>
 
@@ -243,7 +243,7 @@ tui-keymap.json             {"palette":"ctrl+o"}
 ```
 
 - The theme starts as `auto`, which follows your terminal's background:
-  - At launch the chat asks the terminal for its background colour, with OSC 11 and then DA1. It does not ask, or wait, under `/theme plain`, while `NO_COLOR` is set, when `TERM` is `dumb` (Emacs `M-x shell`, for example), or when its input or output is not a terminal.
+  - At launch the chat asks the terminal for its background colour, with OSC 11 and then DA1. It does not ask, or wait, under `/theme plain`, while `NO_COLOR` is set, when `TERM` is `dumb` (Emacs `M-x shell`, for example), or when its input or output is not a terminal. When the environment does not name the terminal, as is common over SSH, the chat also asks what the terminal is, with DA1 and DA2. It uses the answer to redraw the right rows after you resize the window.
   - On a light terminal `auto` opens on the light palette, and on a dark one on the dark palette. When nothing says which (no answer, no `COLORFGBG` and no earlier measurement for that terminal), it opens on a neutral palette with no fill behind cards.
 - A theme you choose yourself (a saved `/theme <name>`, or the one you keep in the `/theme` picker) wins over detection.
 
