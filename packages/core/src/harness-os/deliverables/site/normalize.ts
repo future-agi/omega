@@ -35,6 +35,8 @@ export const MAX_FEATURES = 9;
 export const MAX_GALLERY_ITEMS = 12;
 export const MAX_TEXT_BLOCKS = 8;
 export const MAX_FOOTER_COLUMNS = 4;
+const MAX_HIGHLIGHTS = 4;
+const MAX_NAV_ITEMS = 6;
 
 /** Extra context threaded through normalization (input brief, generator identity) for metadata. */
 export interface NormalizeSiteContext {
@@ -59,7 +61,7 @@ export function normalizeSiteSpec(raw: unknown, ctx: NormalizeSiteContext = {}):
 
   const cut: string[] = [];
   const pages = normalizePages(obj, name, tagline, cut);
-  const nav = normalizeNav(obj.nav, pages);
+  const nav = normalizeNav(obj.nav, pages, cut);
 
   const metadata = buildMetadata(ctx, obj);
   const facts = normalizeFacts(obj, ctx.input, cut);
@@ -160,7 +162,7 @@ function coerceSection(raw: unknown, cut: string[]): SiteSection | undefined {
         ...opt("subhead", optStr(raw.subhead) ?? optStr(raw.subtitle) ?? optStr(raw.description)),
         ...opt("primaryCta", coerceLink(raw.primaryCta ?? raw.cta)),
         ...opt("secondaryCta", coerceLink(raw.secondaryCta)),
-        ...opt("highlights", coerceStringList(raw.highlights ?? raw.chips, 4))
+        ...opt("highlights", coerceStringList(raw.highlights ?? raw.chips, MAX_HIGHLIGHTS, "highlights of the first section", cut))
       };
     case "features": {
       const features = coerceFeatures(raw.features ?? raw.items ?? raw.cards, cut);
@@ -300,18 +302,18 @@ function defaultFooter(name: string, tagline: string | undefined): Extract<SiteS
 
 // --- nav --------------------------------------------------------------------
 
-function normalizeNav(raw: unknown, pages: SitePage[]): SiteNavItem[] {
+function normalizeNav(raw: unknown, pages: SitePage[], cut: string[]): SiteNavItem[] {
   const provided = coerceLinks(raw)
     .filter((l): l is SiteNavItem => l.href !== undefined && l.href.length > 0)
     .map((l) => ({ label: l.label, href: l.href! }));
-  if (provided.length > 0) return provided.slice(0, 6);
+  if (provided.length > 0) return capped(provided, MAX_NAV_ITEMS, "links of the navigation", cut);
   return deriveNav(pages);
 }
 
 /** Build a nav bar when the model omitted one: page routes for a multi-page site, anchors for a single page. */
 function deriveNav(pages: SitePage[]): SiteNavItem[] {
   if (pages.length > 1) {
-    return pages.slice(0, 6).map((p) => ({ label: p.title ?? prettifyPath(p.path), href: `#${p.path}` }));
+    return pages.slice(0, MAX_NAV_ITEMS).map((p) => ({ label: p.title ?? prettifyPath(p.path), href: `#${p.path}` }));
   }
   const home = pages[0]!;
   const items: SiteNavItem[] = [];
@@ -320,7 +322,7 @@ function deriveNav(pages: SitePage[]): SiteNavItem[] {
     const label = navLabelFor(section);
     if (label !== undefined) items.push({ label, href: `#${sectionDomId(0, index)}` });
   });
-  return items.slice(0, 6);
+  return items.slice(0, MAX_NAV_ITEMS);
 }
 
 function navLabelFor(section: SiteSection): string | undefined {
@@ -353,10 +355,10 @@ function coerceLinks(raw: unknown): SiteLink[] {
   return arr.map(coerceLink).filter((l): l is SiteLink => l !== undefined);
 }
 
-function coerceStringList(raw: unknown, max: number): readonly string[] | undefined {
+function coerceStringList(raw: unknown, max: number, what: string, cut: string[]): readonly string[] | undefined {
   const arr = Array.isArray(raw) ? raw : [];
-  const out = arr.map((s) => (typeof s === "string" ? s.trim() : "")).filter((s) => s.length > 0).slice(0, max);
-  return out.length > 0 ? out : undefined;
+  const out = arr.map((s) => (typeof s === "string" ? s.trim() : "")).filter((s) => s.length > 0);
+  return out.length > 0 ? capped(out, max, what, cut) : undefined;
 }
 
 function buildMetadata(ctx: NormalizeSiteContext, obj: Record<string, unknown>): SiteSpec["metadata"] {

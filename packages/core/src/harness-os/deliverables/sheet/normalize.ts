@@ -78,17 +78,27 @@ function normalizeSheet(input: unknown, index: number, cut: string[]): SheetTab 
   if (columns.length === 0) return undefined;
   const rawRows = Array.isArray(obj.rows) ? obj.rows : [];
   const rows = capped(rawRows, MAX_ROWS, `rows of the sheet "${name}"`, cut).map((row) => normalizeRow(row, columns.length));
+  const beyond = rawRows.flatMap((row) => rowCells(row).slice(rawColumns.length)).filter((cell) => cell !== null && cell !== undefined && cell !== "").length;
+  if (beyond > 0) {
+    cut.push(`${beyond} cell${beyond === 1 ? "" : "s"} beyond the last column of the sheet "${name}"`);
+  }
   const note = cleanString(obj.note);
   const formulas = normalizeFormulas(obj.formulas);
   // Validate + repair every formula against THIS grid so no error token (`#ERR!`/`#NAME?`/…) can reach the
   // renderer: absolute/European refs are rescued to live formulas, uncomputable ones drop to plain values.
-  return repairSheetFormulas({
+  const tab = repairSheetFormulas({
     name,
     columns,
     rows,
     ...(formulas !== undefined ? { formulas } : {}),
     ...(note !== undefined ? { note } : {})
   });
+  const emptied = rows.flatMap((row, r) => row.filter((cell, c) => typeof cell === "string" && cell.trimStart().startsWith("=") && tab.rows[r]![c] === null));
+  const dropped = emptied.length + Object.keys(formulas ?? {}).length - Object.keys(tab.formulas ?? {}).length;
+  if (dropped > 0) {
+    cut.push(`${dropped} formula${dropped === 1 ? "" : "s"} of the sheet "${name}" that cannot be calculated`);
+  }
+  return tab;
 }
 
 function normalizeColumn(input: unknown): SheetColumn {
@@ -111,16 +121,17 @@ function normalizeColumn(input: unknown): SheetColumn {
 
 /** Coerce a row to exactly `width` cells (pad with null / truncate); each cell to a {@link CellValue}. */
 function normalizeRow(input: unknown, width: number): CellValue[] {
-  const source = Array.isArray(input)
-    ? input
-    : isRecord(input)
-      ? Object.values(input)
-      : [input];
+  const source = rowCells(input);
   const cells: CellValue[] = [];
   for (let c = 0; c < width; c += 1) {
     cells.push(normalizeCell(source[c]));
   }
   return cells;
+}
+
+/** The cells of a row, given as a list, as an object or as a single value. */
+function rowCells(row: unknown): unknown[] {
+  return Array.isArray(row) ? row : isRecord(row) ? Object.values(row) : [row];
 }
 
 function normalizeCell(value: unknown): CellValue {

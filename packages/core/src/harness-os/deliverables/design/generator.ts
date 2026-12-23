@@ -32,6 +32,7 @@ interface DesignConcept {
 }
 
 const MAX_ASSETS = 4;
+const MAX_COLOURS = 6;
 
 export const designGenerator: DeliverableGenerator<DesignSpec> = {
   kind: "design",
@@ -143,15 +144,15 @@ function normalizeConcept(raw: unknown, brief: string, input: DeliverableFactsIn
   const title = typeof obj.title === "string" && obj.title.trim().length > 0 ? obj.title.trim() : deriveTitle(brief);
   const concept = typeof obj.concept === "string" ? obj.concept.trim() : "";
   const palette: DesignSwatch[] = [];
+  const cut: string[] = [];
   if (Array.isArray(obj.palette)) {
-    for (const swatch of obj.palette.slice(0, 6)) {
+    for (const swatch of capped(obj.palette, MAX_COLOURS, "colours", cut)) {
       if (isRecord(swatch) && typeof swatch.hex === "string" && /^#[0-9a-fA-F]{6}$/.test(swatch.hex.trim())) {
         palette.push({ name: typeof swatch.name === "string" ? swatch.name : swatch.hex, hex: swatch.hex.trim() });
       }
     }
   }
   const assets: { prompt: string; caption?: string; aspectRatio?: string }[] = [];
-  const cut: string[] = [];
   const rawAssets = Array.isArray(obj.assets) ? obj.assets : [];
   for (const asset of capped(rawAssets, MAX_ASSETS, "pictures", cut)) {
     if (isRecord(asset) && typeof asset.prompt === "string" && asset.prompt.trim().length > 0) {

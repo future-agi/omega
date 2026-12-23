@@ -213,7 +213,7 @@ The test checks what the model was sent: one request, no tools, and the prompt w
 An engine knows only the prompt and the options, not the conversation. Pass the table, letter or notes of the person in full as `source` in the `options` of `store.create`, for example `options: { source: tableAsText }`:
 
 - **Only what was given.** The engine tells the model to copy names, numbers and dates exactly, to keep every row, and to leave a gap empty.
-- **What is missing is named.** `spec.missing` lists it, `spec.leftOut` lists what a limit cut, and the file shows both under its title. Put them into the answer of your tool.
+- **What is missing is named.** `spec.missing` lists it. `spec.leftOut` lists what one of the [limits](deliverables-options.md#engine-options) cut, such as the rows after the 500th. The file shows both under its title. Put them into the answer of your tool.
 - **Examples are marked.** `example: true`, or a prompt that asks for an example, a template or a demo, allows made-up values, and the title and a note say so.
 - **Reports cite given sources.** The `research` engine opens no page. It lists a source only when its link or title is in the prompt or in `source`, takes any other link out of the text, and says how many it took out.
 

@@ -374,6 +374,23 @@ Without `example`, an engine asks the model for only what the prompt and `source
 
 `deliverableNotes(spec)` returns both lists, and the note of an example, as sentences. Put them into the answer of the tool that made the file, so that the person can send what is missing. An Excel export has them on a tab named `Notes`; a CSV export holds the rows only.
 
+These limits cut a file, and `leftOut` names each cut:
+
+| Kind | What one file holds at most |
+| --- | --- |
+| `sheet` | 8 sheets; 40 columns and 500 rows in each |
+| `doc` | 240 parts; 500 entries in a list, three levels deep; 500 rows and 20 columns in a table |
+| `deck` | 14 slides between the cover and the closing slide; 4 figures or 6 phases on a slide; 2 text columns on a `two-column` slide, 1 on a slide with a list, none beside figures or phases |
+| `viz` | 6 charts, 4 key figures; 8 series in a chart, 1 in a pie; 500 points in a series; 8 slices in a pie, where the last one adds up the rest |
+| `research` | 24 sections, 40 findings in each, 200 sources, 16 sources for one finding |
+| `site` | 6 pages, 12 sections in each; 9 cards, 12 gallery tiles or 8 text blocks in a section; 4 highlights, 6 navigation links, 4 footer columns |
+| `design`, `video` | 4 pictures and 6 colours; 6 shots |
+| `app` | 12 fields, 12 choices in one field |
+
+`leftOut` also names a sheet that came without rows, a chart or a point without a readable number, a cell beyond the last column, and a formula that cannot be calculated.
+
+A text that is too long for its field is shortened without an entry. In a report that is a heading over 200 characters, a claim or a question over 400, and a summary or a detail over 4,000, and each ends with `…`. In an app it is a name or label over 40 to 120 characters and a tagline over 200.
+
 Each engine also reads its own keys and ignores the rest; a key with the wrong type is ignored too.
 
 | Kind | Keys it reads |

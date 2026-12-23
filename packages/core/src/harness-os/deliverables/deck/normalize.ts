@@ -102,6 +102,12 @@ function normalizeSlide(raw: unknown, index: number, cut: string[]): DeckSlide |
   const sections = normalizeSections(raw.sections ?? raw.columns ?? raw.body, raw.bullets, layout);
   const metrics = capped(normalizeMetrics(raw.metrics ?? raw.stats ?? raw.kpis), 4, `figures on the slide "${title}"`, cut);
   const roadmap = capped(normalizeRoadmap(raw.roadmap ?? raw.phases ?? raw.timeline), 6, `phases on the slide "${title}"`, cut);
+  // The spec keeps every text column, but a slide draws two side by side, one as a list, and none beside figures.
+  const listed = layout === "bullets" || layout === "closing" || (layout === "metrics" && metrics.length === 0) || (layout === "roadmap" && roadmap.length === 0);
+  const drawn = layout === "two-column" ? 2 : listed ? 1 : 0;
+  if (sections.length > drawn) {
+    cut.push(`${sections.length - drawn} of ${sections.length} text columns of the slide "${title}"`);
+  }
 
   const slide: DeckSlide = {
     id: `s${index + 1}`,

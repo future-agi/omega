@@ -63,6 +63,14 @@ export function normalizeDocSpec(raw: unknown, options: NormalizeDocOptions = {}
   }
 
   const metadata = buildMetadata(obj.metadata, input, options.generator);
+  // Rows that the reply neither gives nor calls missing got lost on the way. An own draft may hold an empty table.
+  if (input !== undefined && normalizeFacts(obj, input).missing === undefined) {
+    for (const block of blocks) {
+      if (block.kind === "table" && block.rows.length === 0) {
+        cut.push(`the rows of ${block.caption !== undefined ? `the table "${block.caption}"` : "a table"} (it came without rows)`);
+      }
+    }
+  }
   const facts = normalizeFacts(obj, input, cut);
 
   return {

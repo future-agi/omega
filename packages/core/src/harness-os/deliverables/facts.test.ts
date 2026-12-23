@@ -241,6 +241,11 @@ describe("the prompts", () => {
   });
 });
 
+it("asks for one chart when the caller wants one", async () => {
+  const { requests } = await make("viz", REPLY, { maxCharts: 1 });
+  expect(part(requests[0]!, "user")).toContain("up to 1 chart");
+});
+
 describe("the wished number of rows of a sheet", () => {
   const user = async (options: Record<string, unknown>): Promise<string> =>
     part((await make("sheet", REPLY, options)).requests[0]!, "user");
@@ -323,6 +328,41 @@ describe("what a file says about its data", () => {
     expect(workbook).toContain('<sheet name="Notes"');
     expect(workbook).toContain("Not given: the prices.");
     expect(await text("sheet", "csv")).toBe("Name\r\nA");
+  });
+
+  it("finds a free name for the notes of a workbook, and wraps those of a drawing", async () => {
+    const text = async (kind: DeliverableKind, format: string, reply: object): Promise<string> =>
+      new TextDecoder().decode(
+        (await GENERATORS[kind].export!((await make(kind, reply)).spec, format)).bytes,
+      );
+    const tab = { ...REPLY.sheets[0], name: "notes" };
+    const workbook = await text("sheet", "xlsx", {
+      ...REPLY,
+      sheets: [tab],
+      missing: ["the prices"],
+    });
+    const names = [...workbook.matchAll(/<sheet name="([^"]*)"/g)].map((match) =>
+      match[1]!.toLowerCase(),
+    );
+    expect([names.length, new Set(names).size]).toEqual([2, 2]);
+    const drawing = await text("viz", "svg", {
+      ...REPLY,
+      missing: Array.from({ length: 40 }, (_, i) => `the value ${i}`),
+    });
+    const lines = [...drawing.matchAll(/class="viz-board-sub">([^<]*)</g)].map(
+      (match) => match[1]!,
+    );
+    expect(lines.length).toBeGreaterThan(4);
+    expect(Math.max(...lines.map((line) => line.length))).toBeLessThan(140);
+  });
+
+  it("marks the cover of an example deck, which carries its own title", async () => {
+    const { spec } = await make(
+      "deck",
+      { ...REPLY, slides: [{ layout: "title", title: "Our year" }] },
+      { example: true },
+    );
+    expect((spec as DeckSpec).slides[0]!.title).toBe("Example: Our year");
   });
 });
 
@@ -442,39 +482,300 @@ describe("a limit that cuts something says so", () => {
     ]);
   });
 
-  it("viz, deck, site and app: points, slides, cards and fields", async () => {
-    const points = Array.from({ length: 520 }, (_, i) => ({ x: `d${i}`, y: i }));
-    expect(
-      (
-        await make("viz", {
-          title: "V",
-          charts: [{ type: "line", title: "Days", series: [{ name: "s", points }] }],
-        })
-      ).spec.leftOut,
-    ).toEqual(['20 of 520 points of "Days" (the limit is 500)']);
-    expect(
-      (
-        await make("viz", {
-          title: "V",
-          charts: [
-            { type: "pie", title: "Parts", series: [{ name: "s", points: points.slice(0, 10) }] },
-          ],
-        })
-      ).spec.leftOut,
-    ).toEqual(['3 slices of "Parts", added up as Other']);
-    const slides = Array.from({ length: 20 }, (_, i) => ({ layout: "statement", title: `S${i}` }));
-    expect((await make("deck", { title: "D", slides })).spec.leftOut).toEqual([
-      "6 of 20 slides (the limit is 14)",
-    ]);
-    const features = Array.from({ length: 11 }, (_, i) => ({ title: `F${i}` }));
-    expect(
-      (await make("site", { name: "S", pages: [{ sections: [{ kind: "features", features }] }] }))
-        .spec.leftOut,
-    ).toEqual(["2 of 11 cards of a feature section (the limit is 9)"]);
-    const fields = Array.from({ length: 14 }, (_, i) => ({ name: `f${i}` }));
-    expect(
-      (await make("app", { title: "A", entity: { singular: "R", fields } })).spec.leftOut,
-    ).toEqual(["2 of 14 fields (the limit is 12)"]);
+  const list = <T>(n: number, entry: (i: number) => T): T[] =>
+    Array.from({ length: n }, (_, i) => entry(i));
+  const point = (i: number) => ({ x: `d${i}`, y: i });
+  const viz = (chart: object, rest: object = {}) => ({
+    title: "V",
+    charts: [
+      { type: "line", title: "Days", series: [{ name: "s", points: [point(1)] }], ...chart },
+    ],
+    ...rest,
+  });
+  const doc = (block: object) => ({ title: "D", blocks: [block] });
+  const deck = (slide: object) => ({ title: "D", slides: [{ title: "T", ...slide }] });
+  const site = (section: object, rest: object = {}) => ({
+    name: "S",
+    pages: [{ sections: [{ kind: "hero", headline: "S" }, section] }],
+    ...rest,
+  });
+  const named = (i: number) => ({
+    title: `N${i}`,
+    name: `n${i}`,
+    label: `L${i}`,
+    href: `#${i}`,
+    body: "b",
+  });
+  const columns = (n: number) => list(n, (i) => ({ heading: `H${i}`, bullets: [`b${i}`] }));
+
+  // [kind, reply, what the file names, what still stands in it, what does not]
+  it.each([
+    [
+      "sheet",
+      {
+        title: "S",
+        sheets: [
+          {
+            name: "T",
+            columns: ["a"],
+            rows: [["first", "past", null], ["y", "=PMT(1)"], ["=PMT(1)"]],
+          },
+        ],
+      },
+      [
+        '2 cells beyond the last column of the sheet "T"',
+        '1 formula of the sheet "T" that cannot be calculated',
+      ],
+      "first",
+      "past",
+    ],
+    [
+      "doc",
+      doc({ kind: "table", rows: [list(22, (i) => `c${i}.`)] }),
+      ["2 of 22 columns of a table"],
+      "c19.",
+      "c20.",
+    ],
+    [
+      "doc",
+      doc({ kind: "table", caption: "T", columns: ["Head"], rows: [] }),
+      ['the rows of the table "T" (it came without rows)'],
+      "Head",
+      undefined,
+    ],
+    [
+      "doc",
+      doc({ kind: "list", items: list(505, (i) => `e${i}.`) }),
+      ["5 of 505 list items (the limit is 500)"],
+      "e499.",
+      "e500.",
+    ],
+    [
+      "doc",
+      doc({
+        kind: "list",
+        items: [
+          { text: "1", items: [{ text: "2", items: [{ text: "third", items: ["fourth"] }] }] },
+        ],
+      }),
+      ['the list under "third"'],
+      "third",
+      "<li>fourth",
+    ],
+    [
+      "doc",
+      { title: "D", blocks: list(243, (i) => ({ kind: "paragraph", text: `p${i}.` })) },
+      ["3 of 243 parts of the document (the limit is 240)"],
+      "p239.",
+      "p240.",
+    ],
+    [
+      "viz",
+      viz({ series: [{ name: "s", points: list(520, point) }] }),
+      ['20 of 520 points of "Days" (the limit is 500)'],
+      "d499",
+      "d500",
+    ],
+    [
+      "viz",
+      viz({ series: [{ name: "s", points: [point(1), { x: "Sunday", y: "n/a" }] }] }),
+      ['1 of 2 points of "Days" without a number that can be read'],
+      "d1",
+      "Sunday",
+    ],
+    [
+      "viz",
+      viz({ series: list(9, (i) => ({ name: `s${i}.`, points: [point(i)] })) }),
+      ['1 of 9 series of "Days" (the limit is 8)'],
+      "s7.",
+      "s8.",
+    ],
+    [
+      "viz",
+      viz({ type: "pie", series: [{ name: "s", points: list(10, point) }] }),
+      ['3 slices of "Days", added up as Other'],
+      "Other",
+      "d8",
+    ],
+    [
+      "viz",
+      viz({
+        type: "pie",
+        series: list(2, (i) => ({ name: `s${i}.`, points: [{ x: `x${i}.`, y: 1 }] })),
+      }),
+      ['1 of 2 series of the pie "Days" (the limit is 1)'],
+      "x0.",
+      "x1.",
+    ],
+    [
+      "viz",
+      { title: "V", charts: list(8, (i) => viz({ title: `Chart ${i}.` }).charts[0]) },
+      ["2 of 8 charts (the limit is 6)"],
+      "Chart 5.",
+      "Chart 6.",
+    ],
+    [
+      "viz",
+      viz({}, { kpis: list(6, (i) => ({ label: `k${i}.`, value: "1" })) }),
+      ["2 of 6 key figures (the limit is 4)"],
+      "k3.",
+      "k4.",
+    ],
+    [
+      "deck",
+      { title: "D", slides: list(20, (i) => ({ layout: "statement", title: `S${i}.` })) },
+      ["6 of 20 slides (the limit is 14)"],
+      "S13.",
+      "S14.",
+    ],
+    [
+      "deck",
+      deck({ layout: "metrics", metrics: list(5, (i) => ({ value: `v${i}.`, label: "l" })) }),
+      ['1 of 5 figures on the slide "T" (the limit is 4)'],
+      "v3.",
+      "v4.",
+    ],
+    [
+      "deck",
+      deck({ layout: "roadmap", roadmap: list(7, (i) => ({ marker: `m${i}.`, title: "t" })) }),
+      ['1 of 7 phases on the slide "T" (the limit is 6)'],
+      "m5.",
+      "m6.",
+    ],
+    [
+      "deck",
+      deck({ layout: "two-column", sections: columns(4) }),
+      ['2 of 4 text columns of the slide "T"'],
+      "H1",
+      "H2",
+    ],
+    [
+      "deck",
+      deck({ layout: "bullets", sections: columns(2) }),
+      ['1 of 2 text columns of the slide "T"'],
+      "b0",
+      "b1",
+    ],
+    [
+      "deck",
+      deck({ layout: "metrics", metrics: [{ value: "1", label: "Orders" }], sections: columns(1) }),
+      ['1 of 1 text columns of the slide "T"'],
+      "Orders",
+      "b0",
+    ],
+    [
+      "site",
+      { name: "S", pages: list(7, (i) => ({ path: `/p${i}.`, title: `P${i}.` })) },
+      ["1 of 7 pages (the limit is 6)"],
+      "P5.",
+      "P6.",
+    ],
+    [
+      "site",
+      { name: "S", pages: [{ sections: list(13, (i) => ({ kind: "cta", title: `C${i}.` })) }] },
+      ["1 of 13 sections of a page (the limit is 12)"],
+      "C11.",
+      "C12.",
+    ],
+    [
+      "site",
+      site({ kind: "features", features: list(11, named) }),
+      ["2 of 11 cards of a feature section (the limit is 9)"],
+      "N8",
+      "N9",
+    ],
+    [
+      "site",
+      site({ kind: "gallery", items: list(13, named) }),
+      ["1 of 13 gallery tiles (the limit is 12)"],
+      "N11",
+      "N12",
+    ],
+    [
+      "site",
+      site({ kind: "text", blocks: list(9, named) }),
+      ["1 of 9 text blocks of a section (the limit is 8)"],
+      "N7",
+      "N8",
+    ],
+    [
+      "site",
+      site({ kind: "footer", columns: list(5, (i) => ({ heading: `F${i}`, links: [named(i)] })) }),
+      ["1 of 5 footer columns (the limit is 4)"],
+      "F3",
+      "F4",
+    ],
+    [
+      "site",
+      site({ kind: "hero", headline: "S", highlights: list(6, (i) => `h${i}.`) }),
+      ["2 of 6 highlights of the first section (the limit is 4)"],
+      "h3.",
+      "h4.",
+    ],
+    [
+      "site",
+      site({ kind: "cta", title: "C" }, { nav: list(8, named) }),
+      ["2 of 8 links of the navigation (the limit is 6)"],
+      "L5",
+      "L6",
+    ],
+    [
+      "app",
+      { title: "A", entity: { singular: "R", fields: list(14, named) } },
+      ["2 of 14 fields (the limit is 12)"],
+      "L11",
+      "L12",
+    ],
+    [
+      "app",
+      {
+        title: "A",
+        entity: {
+          singular: "R",
+          fields: [{ name: "f", type: "select", options: list(13, (i) => `o${i}.`) }],
+        },
+      },
+      ['1 of 13 choices of "f" (the limit is 12)'],
+      "o11.",
+      "o12.",
+    ],
+    [
+      "design",
+      { title: "D", assets: list(5, (i) => ({ prompt: `a${i}.` })) },
+      ["1 of 5 pictures (the limit is 4)"],
+      "a3.",
+      "a4.",
+    ],
+    [
+      "design",
+      { title: "D", palette: list(8, (i) => ({ name: `c${i}.`, hex: "#112233" })) },
+      ["2 of 8 colours (the limit is 6)"],
+      "c5.",
+      "c6.",
+    ],
+    [
+      "video",
+      { title: "V", shots: list(7, (i) => ({ prompt: `s${i}.` })) },
+      ["1 of 7 shots (the limit is 6)"],
+      "s5.",
+      "s6.",
+    ],
+  ] as [DeliverableKind, object, string[], string, string | undefined][])(
+    "%s: %j",
+    async (kind, reply, cut, kept, gone) => {
+      const { spec, html } = await make(kind, reply);
+      expect(spec.leftOut).toEqual(cut);
+      expect(html).toContain(`Left out: ${cut.join("; ").replaceAll('"', "&quot;")}.`);
+      expect(html).toContain(kept);
+      if (gone !== undefined) expect(html).not.toContain(gone);
+    },
+  );
+
+  it("keeps the text columns that a slide does not draw in the spec, as 1.9.0 did", async () => {
+    const { spec } = await make("deck", deck({ layout: "two-column", sections: columns(3) }));
+    expect((spec as DeckSpec).slides.find((slide) => slide.title === "T")?.sections).toHaveLength(
+      3,
+    );
   });
 
   it("keeps what the reply itself left out", async () => {
