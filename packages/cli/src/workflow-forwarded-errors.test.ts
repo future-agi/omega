@@ -38,12 +38,12 @@ function controls(): string {
 }
 function needles(text: string): number { return text.match(/[\u0000-\u0009\u000b-\u001f\u007f-\u009f\p{Cf}\p{Zl}\p{Zp}]/gu)?.length ?? 0; }
 function json(text: string): any { try { return JSON.parse(text); } catch { throw new Error("WFE-JSON"); } }
-function refusal(result: Receipt, value: string, diagnostic: string): void {
+function refusal(result: Receipt, value: string, diagnostic: string, rows = 1): void {
   expect(result.code === 1, "WFE-EXIT").toBe(true);
   // --json never promised a JSON error receipt here: keep stdout empty and stderr human.
   expect(result.text === "" && result.error.includes(diagnostic), "WFE-LEGACY-SHAPE").toBe(true);
   expect(needles(result.error) === 0 && !result.error.includes(value), "WFE-INERT-DIAGNOSTIC").toBe(true);
-  expect(result.error.split("\n").length === 2 && !result.error.split("\n").some((line) => line.startsWith("forged-row")), "WFE-ONE-AUTHORED-ROW").toBe(true);
+  expect(result.error.split("\n").length === rows + 1 && !result.error.split("\n").some((line) => line.startsWith("forged-row")), "WFE-ONE-AUTHORED-ROW").toBe(true);
   expect(needles(value) > 0 && value.split("\n").length > 1, "WFE-PREDECESSOR-NEEDLE-COUNT").toBe(true);
 }
 function workflow(node: string) {
@@ -100,7 +100,7 @@ describe("WFE-INIT", () => {
     await writeFile(target, before);
     for (const flags of [[], ["--json"]]) {
       const result = await invoke(root, ["init", "--dir", target, "--name", "Demo", "--id", "demo", "--sandbox", "none", ...flags]);
-      refusal(result, value, "mkdir");
+      refusal(result, value, "a file with that name is in the way (EEXIST)", 2); // the reason, then a command to run instead
       expect((await readFile(target, "utf8")) === before, "WFE-INIT-MKDIR-ORIGINAL-TARGET").toBe(true);
     }
   }), 120_000);

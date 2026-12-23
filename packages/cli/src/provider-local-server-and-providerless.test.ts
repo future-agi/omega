@@ -244,7 +244,9 @@ describe("A: setup and connect --provider ollama|lmstudio name the local server 
     expect((await omega(["login", vendor, "--api-key", "--key", STAND_IN_KEY])).exit).toBe(0);
     const stored = readFileSync(connectStore(), "utf8");
     const force = await omega(["setup", "--provider", vendor, "--force"]);
-    expect([force.exit, force.stderr, force.network]).toEqual([2, asked(vendor, "--force"), []]);
+    expect([force.exit, force.stderr]).toEqual([2, asked(vendor, "--force")]);
+    // The ready line names an installed model, so the saved server on this machine is asked for its list, and nothing else.
+    expect([...new Set(force.network)].filter((entry) => entry !== "received a connection")).toEqual([`connect localhost:${vendor === "ollama" ? 11434 : 1234}`]);
     expect(force.stdout).toMatch(new RegExp(`^\\u2713 Credentials ready for: ${vendor} \\(apiKey, stored\\)\\.\\n`));
     expect(readFileSync(connectStore(), "utf8")).toBe(stored);
     expect(ready.stdout + force.stdout + force.stderr).not.toContain(STAND_IN_KEY);
