@@ -650,7 +650,8 @@ export function memoryLeftNotice(filePath: string, env: NodeJS.ProcessEnv): stri
   const link = linksOfMemory(file).find((one) => liesOutside(one, env));
   if (link === undefined) return undefined;
   const place = memoryPlace(link, env);
-  if (!existsSync(file)) return `There is no memory file that Omega can read at ${shownPath(file)}; ${link === file ? "it" : shownPath(link)} is a link to ${place === undefined ? "a place that cannot be read" : `${printableLine(place)}, outside this project`}.`;
+  if (!existsSync(file))
+    return `There is no memory file that Omega can read at ${shownPath(file)}; ${link === file ? "it" : shownPath(link)} is a link to ${place === undefined ? "a place that cannot be read" : `${printableLine(place)}, outside this project`}.`;
   const store = isLink(file) ? (memoryPlace(file, env) ?? file) : nearPath(file); // a memory file that is a link itself is never opened by that name
   return `The memory in ${shownPath(file)} is left as it is: ${link === file ? "it" : shownPath(link)} is a link to ${printableLine(place ?? "a place that cannot be read")}, outside this project. To include it, name it with \`${withPath("--store", store)}\`.`;
 }
