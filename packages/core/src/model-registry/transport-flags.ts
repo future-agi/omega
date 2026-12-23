@@ -161,7 +161,7 @@ export function hostedChatRouteReadsImages(vendor: string, model: string): boole
       return /^accounts\/fireworks\/(models|routers)\/(kimi-k3|kimi-latest|kimi-fast-latest|ember-|inkling|glm-5p3-flash|glm-flash-latest|qwen3p8-max|qwen-max-latest|deepseek-v4p1-flash|deepseek-flash-latest)/.test(id);
     case "openrouter":
       // A gateway: the id is `<maker>/<model>`, and only a maker's multimodal lines are listed.
-      return /^(openai\/(gpt-4o|gpt-4\.1|gpt-5)|anthropic\/claude|google\/gemini|x-ai\/grok-([4-9]|\d{2,})|deepseek\/deepseek-v4|qwen\/qwen[^/]*(?:vl|3\.[6-9])|moonshotai\/kimi-k(?:2\.[5-9]|3)|z-ai\/glm-[^/]*(?:v|vision|5\.[2-9]))/.test(id);
+      return /^(openai\/(gpt-4o|gpt-4\.1|gpt-[56])|anthropic\/claude|google\/gemini|x-ai\/grok-([4-9]|\d{2,})|deepseek\/deepseek-v4|qwen\/qwen[^/]*(?:vl|3\.[6-9])|moonshotai\/kimi-k(?:2\.[5-9]|3)|z-ai\/glm-[^/]*(?:v|vision|5\.[2-9]))/.test(id);
     default:
       return false;
   }
@@ -179,5 +179,5 @@ export function gatewayRouteReadsImages(model: string): boolean {
   if (id.includes("/")) {
     return hostedChatRouteReadsImages("openrouter", id);
   }
-  return /^(gemini-|claude-|gpt-(?:4o|4\.1|5)|grok-(?:[4-9]|\d{2,})|deepseek-v4|kimi-k(?:2\.[5-9]|3)|qwen[^/]*(?:vl|3\.[6-9]))/.test(id);
+  return /^(gemini-|claude-|gpt-(?:4o|4\.1|[56])|grok-(?:[4-9]|\d{2,})|deepseek-v4|kimi-k(?:2\.[5-9]|3)|qwen[^/]*(?:vl|3\.[6-9]))/.test(id);
 }

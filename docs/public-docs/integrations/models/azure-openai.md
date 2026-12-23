@@ -321,7 +321,7 @@ Azure's reasoning models accept only `max_completion_tokens`, and every current 
 
 <details><summary>Source</summary>
 
-The fields the provider passes on: `packages/core/src/azure-openai-provider.ts:156-166`. The cap field: `packages/core/src/azure-openai-provider.ts:259-268`. Temperature comes from the run's `modelSettings`, then the spec; the output cap comes from a spend budget, `modelSettings.maxOutputTokens` or `pidBudgetController`, the lowest when several are set: `packages/core/src/runtime.ts:5402-5439`. The idle limit and the wall clock: `packages/core/src/models.ts:303`, `packages/core/src/model-call-deadline.ts:78-329`. Each row is asserted by `packages/core/src/azure-openai.test.ts:1-405`.
+The fields the provider passes on: `packages/core/src/azure-openai-provider.ts:156-166`. The cap field: `packages/core/src/azure-openai-provider.ts:259-268`. Temperature comes from the run's `modelSettings`, then the spec; the output cap comes from a spend budget, `modelSettings.maxOutputTokens` or `pidBudgetController`, the lowest when several are set: `packages/core/src/runtime.ts:5404-5441`. The idle limit and the wall clock: `packages/core/src/models.ts:303`, `packages/core/src/model-call-deadline.ts:78-329`. Each row is asserted by `packages/core/src/azure-openai.test.ts:1-405`.
 
 </details>
 
@@ -439,7 +439,7 @@ The endpoint checks: `packages/core/src/azure-openai-provider.ts:212-217`, `pack
 
 <details><summary>Source</summary>
 
-What the route reads: `packages/core/src/azure-openai-provider.ts:205-230`. The body fields: `packages/core/src/azure-openai-provider.ts:259-268`, `packages/core/src/models.ts:1629-1685`. The run's output cap: `packages/core/src/runtime.ts:5402-5409`; the inner provider gets no `defaultMaxOutputTokens`: `packages/core/src/azure-openai-provider.ts:156-166`. What the provider reads from a reply: `packages/core/src/models.ts:1298-1356`, `packages/core/src/models.ts:8738-8806`.
+What the route reads: `packages/core/src/azure-openai-provider.ts:205-230`. The body fields: `packages/core/src/azure-openai-provider.ts:259-268`, `packages/core/src/models.ts:1629-1685`. The run's output cap: `packages/core/src/runtime.ts:5404-5411`; the inner provider gets no `defaultMaxOutputTokens`: `packages/core/src/azure-openai-provider.ts:156-166`. What the provider reads from a reply: `packages/core/src/models.ts:1298-1356`, `packages/core/src/models.ts:8738-8806`.
 
 </details>
 

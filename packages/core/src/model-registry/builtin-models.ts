@@ -139,6 +139,8 @@ function nonOriginalImageDetailModel(id: string): ModelDescriptor {
  */
 export const BUILTIN_MODELS: readonly ModelDescriptor[] = Object.freeze([
   ...CODEX_MODEL_ALLOWLIST.map(gpt5Model),
+  // The API-key default. No window here: where nobody named a model, omega connects it with the input its list price covers.
+  { ...gpt5Model("gpt-6.2-sol"), limits: { outputTokens: GPT_5_FAMILY_LIMITS.outputTokens } },
   ...[...OPENAI_ORIGINAL_IMAGE_DETAIL_MODELS]
     .filter((id) => !CODEX_MODEL_ALLOWLIST.includes(id))
     .map(originalImageDetailModel),

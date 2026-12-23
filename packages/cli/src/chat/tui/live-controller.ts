@@ -432,6 +432,7 @@ import {
   resolveTuiProviderRebind,
   type TuiResolvedProviderRebind,
 } from "./provider-rebind.js";
+import { onPreviousDefault } from "../previous-default-model.js";
 import {
   resolveTuiWorkflowRouteControl,
   resolveTuiWorkflowStatusControl,
@@ -5554,6 +5555,9 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   let providerTransportRetryPolicy = resolveModelTransportRetryPolicy(
     providerRetryMaxRetries === undefined ? {} : { maxRetries: providerRetryMaxRetries }
   );
+  const sayDefaultModelLine = (text: string): void => {
+    handlers?.onMessage({ id: `default-model-${createIdentifierSuffix()}`, role: "system", text });
+  };
   const prepareLiveProvider = (provider: ModelProvider): ModelProvider => {
     if (
       providerDeadlinePolicy.providerOperationDeadline === "none" &&
@@ -5569,6 +5573,17 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     if (cached !== undefined) {
       return cached;
     }
+    onPreviousDefault(provider, (next) => {
+      if (liveInnerProvider !== provider) return; // the person has switched since
+      applyLiveProviderRebind(
+        { vendor: activeProvider, model: next.model, providerId: next.provider.id, provider: next.provider, source: "connect" },
+        activeOpenAiAuthRoute,
+      );
+      committedLiveProvider = liveProvider;
+      contextLedger.setModel(next.model, liveProvider);
+      const { used, max, composition } = contextLedger.snapshot();
+      handlers?.onStatus({ contextUsed: used, contextMax: max, contextSegments: composition, model: next.model, providerId: next.provider.id, ...effortStatusFn() });
+    });
     const observedProvider = releaseRuntimeObservation === undefined
       ? provider
       : instrumentTuiReleaseProviderOperations(provider, releaseRuntimeObservation);
@@ -5730,6 +5745,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     const resolved = await resolveTuiProviderRebind({
       vendor,
       model: local?.model ?? modelId ?? opt.defaultModel,
+      ...(modelId === undefined ? { onUnnamedNotice: sayDefaultModelLine } : {}),
       workspaceRoot: options.workspaceRoot,
       env: options.io.env ?? process.env,
       cwd: options.workspaceRoot,
@@ -5924,7 +5940,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             authRoute: requestedAuthRoute,
           });
         }
-        const startup = await resolveChatStartupRuntime(activeBootArgs, options.io, { onNotice: (text) => h.onMessage({ id: `default-model-${createIdentifierSuffix()}`, role: "system", text }) });
+        const startup = await resolveChatStartupRuntime(activeBootArgs, options.io, { onNotice: sayDefaultModelLine });
         if (!startup.ok) {
           // ONE short card: the cause, the next action, the stable code. The setup-required guidance
           // and live-terminal-UX receipts (~150 lines measured for `--backend bogus`, the card then
@@ -13269,6 +13285,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         const resolved = await resolveTuiProviderRebind({
           vendor,
           model: local?.model ?? opt.defaultModel,
+          onUnnamedNotice: sayDefaultModelLine,
           workspaceRoot: options.workspaceRoot,
           env: options.io.env ?? process.env,
           cwd: options.workspaceRoot,

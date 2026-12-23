@@ -158,3 +158,28 @@ describe("OpenAI Responses promptCacheRetention default by billing source and de
     expect(bodies.map((b) => b.prompt_cache_retention)).toEqual(["in_memory", undefined]);
   });
 });
+
+describe("OpenAI Responses: where the system text goes", () => {
+  const withSystem = (): ModelRequest => ({ ...request(), messages: [{ role: "system", content: "Be brief." }, { role: "user", content: "hi" }] }) as never;
+
+  it("GPT-6.2 and later get it as the first developer message, which is the part OpenAI can cache", async () => {
+    for (const model of ["gpt-6.2-sol", "gpt-6.2-astra", "gpt-6.3-astra"]) {
+      const { provider, bodies } = build(model, OPENAI);
+      await provider.generate(withSystem());
+      expect(bodies[0]?.input[0], model).toEqual({ role: "developer", content: "Be brief." });
+      expect(bodies[0]?.instructions, model).not.toContain("Be brief.");
+    }
+  });
+
+  it("earlier models, another base URL and an explicit false keep it in instructions", async () => {
+    const cases: [string, string, Record<string, unknown>][] = [
+      ["gpt-4o", OPENAI, {}], ["gpt-6-luna", OPENAI, {}], ["gpt-6.1-terra", OPENAI, {}],
+      ["gpt-6.2-sol", "https://gateway.example.test/v1", {}], ["gpt-6.2-sol", OPENAI, { cacheSystemInInput: false }]
+    ];
+    for (const [model, baseUrl, extra] of cases) {
+      const { provider, bodies } = build(model, baseUrl, extra);
+      await provider.generate(withSystem());
+      expect(bodies[0]?.instructions, `${model} ${baseUrl}`).toBe("Be brief.");
+    }
+  });
+});

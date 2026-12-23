@@ -2759,8 +2759,8 @@ export interface ModelRequest {
   readonly mcpApprover?: (ask: { readonly server: string; readonly tool: string; readonly arguments: string; readonly id: string }) => Promise<{ readonly approved: boolean; readonly reason?: string; readonly shareReason?: boolean }>;
   /**
    * Continue a stored Responses API response instead of sending the whole history: the OpenAI Responses provider
-   * sends `previous_response_id` and only `messages` from `newMessagesFrom` on (the system messages still give the
-   * instructions). Other providers ignore it. The provider refuses it with `store: false`, sends the whole history
+   * sends `previous_response_id` and only `messages` from `newMessagesFrom` on (the system text goes again as
+   * `instructions`; from GPT-6.2 on, the stored response has it). Other providers ignore it. The provider refuses it with `store: false`, sends the whole history
    * when OpenAI rejects the id, and reports how the call went out in `response.metadata.responsesChain`. An empty
    * object sends the whole history and only adds the response id to `response.metadata.providerResponseId`; without
    * the field the response carries no id. The runtime sets it under `responsesChaining`.

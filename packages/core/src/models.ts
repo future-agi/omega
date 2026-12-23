@@ -2,7 +2,7 @@ import { maskModelRequestForProvider as maskModelRequestSecrets, composeProvider
 import { declareToolWireAliasRoute, toolWireBaseName, toolWireNameMaps, withToolWireNotices, type AliasRules, type ToolWireNameMaps } from "./tool-wire-aliases.js";
 import { providerDefaultCosts } from "./provider-defaults-report.js";
 import { canonicalJson } from "./canonical-json.js";
-import { defaultPromptCacheRetention, errorNamesField, type ResponsesChainOutcome } from "./openai-responses-state.js";
+import { defaultCacheSystemInInput, defaultPromptCacheRetention, errorNamesField, type ResponsesChainOutcome } from "./openai-responses-state.js";
 import { deniedToolNameSet, offersNoServerTools } from "./agent-tool-allowlist.js";
 import { assertHardBudgetPricesSearch, assertNoDeniedProviderSearch, assertSearchDenyHolds, baseUrlHostname } from "./denied-tool-unavailable.js";
 import { anthropicMcpToolsetsWithDeny, assertMcpBetaFilterable, assertNoDeniedMcpToolUse, declaresAnthropicMcpTool, type AnthropicMcpDeclaredServer } from "./anthropic-mcp-deny.js";
@@ -2004,7 +2004,7 @@ export interface StructuredResponsesOptions extends OmegaNativeStructuredOutputO
   /**
    * When `true`, keeps leading system/developer instructions inside `input` as chronological
    * `developer` items alongside a short constant `instructions` header so the full system prompt
-   * participates in provider prefix KV caching on `/v1/responses` endpoints.
+   * participates in provider prefix KV caching on `/v1/responses` endpoints. The default is `true` for GPT-6.2 and later on OpenAI's own API, which bills top-level `instructions` uncached on every request, and `false` elsewhere.
    */
   readonly cacheSystemInInput?: boolean;
   /**
@@ -3229,16 +3229,16 @@ export class StructuredResponsesProvider implements ModelProvider {
       else if (searchable) chainOutcome = { mode: "full", reason: "tool_search" };
       else { chained = { previousResponseId: asked.previousResponseId, newMessagesFrom: asked.newMessagesFrom ?? 0 }; chainOutcome = { mode: "chained" }; }
     }
-    const splitAll = (messages: readonly Message[]) => splitInstructionsAndInput(
+    const cacheSystemInInput = this.options.cacheSystemInInput ?? defaultCacheSystemInInput(this.options.baseUrl, this.options.model); const splitAll = (messages: readonly Message[]) => splitInstructionsAndInput(
       messages,
       nativeAudio,
       nativeVideo,
       this.options.supportsOriginalImageDetail === true,
       replay,
-      this.options.keepsTurnHints === true || this.options.cacheSystemInInput === true
+      this.options.keepsTurnHints === true || cacheSystemInInput
         ? {
             preservePrefixOrder: true,
-            cacheSystemInInput: this.options.cacheSystemInInput === true
+            cacheSystemInInput
           }
         : undefined
     );

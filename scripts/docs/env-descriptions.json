@@ -41,7 +41,7 @@
     },
     "OMEGA_MODEL_BASE_URL": {
       "group": "Model endpoints",
-      "description": "Base URL of the OpenAI-compatible endpoint that `--provider chat-completions` uses when `--base-url` is not passed. The `omega model` commands and the `@omega/model-chat-provider` and `@omega/model-response-provider` factories read it too. The `gateway` backend of `omega web` requires it, and so does that of `omega chat` unless a stored gateway login or an `AGENTCC_API_KEY` gateway key supplies the endpoint: without one, both refuse to start instead of calling a placeholder URL (`packages/cli/src/chat/backend-resolution.ts:408-414`, `packages/cli/src/web-command.ts:189`)."
+      "description": "Base URL of the OpenAI-compatible endpoint that `--provider chat-completions` uses when `--base-url` is not passed. The `omega model` commands and the `@omega/model-chat-provider` and `@omega/model-response-provider` factories read it too. The `gateway` backend of `omega web` requires it, and so does that of `omega chat` unless a stored gateway login or an `AGENTCC_API_KEY` gateway key supplies the endpoint: without one, both refuse to start instead of calling a placeholder URL (`packages/cli/src/chat/backend-resolution.ts:408-414`, `packages/cli/src/web-command.ts:190`)."
     },
     "OMEGA_MODEL": {
       "group": "Model endpoints",
@@ -85,7 +85,7 @@
     },
     "OMEGA_OPENAI_MODEL": {
       "group": "Model endpoints",
-      "description": "Model for `omega chat --backend openai` when `--model` is not passed: `gpt-4o` with an API key, `gpt-5.6-terra` when signed in with a ChatGPT account (Codex OAuth) (`packages/cli/src/connect/backend.ts:78-81`, `:109-115`, `packages/cli/src/connect/vendor-metadata.ts:43-45`)."
+      "description": "Model for `omega chat --backend openai` when `--model` is not passed: `gpt-6.2-sol` with an API key, `gpt-6-luna` when signed in with a ChatGPT account (Codex OAuth) (`packages/cli/src/connect/backend.ts:79-82`, `:109-115`, `packages/cli/src/connect/vendor-metadata.ts:43-45`)."
     },
     "GEMINI_API_KEY": {
       "group": "Model endpoints",
@@ -221,7 +221,7 @@
     },
     "OMEGA_QWEN_MODEL": {
       "group": "Model endpoints",
-      "description": "Model for `omega chat --backend qwen` when `--model` is not passed (default `qwen-max`)."
+      "description": "Model for `omega chat --backend qwen` when `--model` is not passed (default `qwen4-max`)."
     },
     "MOONSHOT_API_KEY": {
       "group": "Model endpoints",
@@ -237,7 +237,7 @@
     },
     "OMEGA_ZAI_MODEL": {
       "group": "Model endpoints",
-      "description": "Model for `omega chat --backend zai` when `--model` is not passed (default `glm-4.6`)."
+      "description": "Model for `omega chat --backend zai` when `--model` is not passed (default `glm-5.3-flashx`)."
     },
     "NVIDIA_API_KEY": {
       "group": "Model endpoints",
@@ -737,7 +737,7 @@
     },
     "OMEGA_CHAT_LIVE": {
       "group": "Chat and the terminal CLI",
-      "description": "Turns on the `gateway` backend (the OpenAI-compatible endpoint in `OMEGA_MODEL_BASE_URL`) for `omega chat` and `omega web`, but only when no `--backend` is given: an explicit `--backend`, `echo` included, wins (`packages/cli/src/chat/backend-resolution.ts:615-619`, `packages/cli/src/web-command.ts:187`). Any non-empty value turns it on, including `0`. Both commands refuse to start while `OMEGA_MODEL_BASE_URL` is unset or blank, `omega chat` only when no stored gateway login or `AGENTCC_API_KEY` gateway key supplies the endpoint either; `omega web` prints the reason and exits 1 before it opens a port (`packages/cli/src/web-command.ts:189`). With no `--backend`, `omega chat` first looks for a readable Vertex credential and uses Vertex instead when it finds one (`packages/cli/src/chat/backend-resolution.ts:390`)."
+      "description": "Turns on the `gateway` backend (the OpenAI-compatible endpoint in `OMEGA_MODEL_BASE_URL`) for `omega chat` and `omega web`, but only when no `--backend` is given: an explicit `--backend`, `echo` included, wins (`packages/cli/src/chat/backend-resolution.ts:615-619`, `packages/cli/src/web-command.ts:188`). Any non-empty value turns it on, including `0`. Both commands refuse to start while `OMEGA_MODEL_BASE_URL` is unset or blank, `omega chat` only when no stored gateway login or `AGENTCC_API_KEY` gateway key supplies the endpoint either; `omega web` prints the reason and exits 1 before it opens a port (`packages/cli/src/web-command.ts:190`). With no `--backend`, `omega chat` first looks for a readable Vertex credential and uses Vertex instead when it finds one (`packages/cli/src/chat/backend-resolution.ts:390`)."
     },
     "OMEGA_CHAT_COST_BUDGET_USD": {
       "group": "Chat and the terminal CLI",
@@ -961,7 +961,7 @@
     },
     "OMEGA_CODEX_FETCH_RETRIES": {
       "group": "Chat and the terminal CLI",
-      "description": "Transport retries for the OpenAI Codex (ChatGPT sign-in) backend when the caller sets none. The default is 2 and values are clamped to 0 to 20 (`packages/cli/src/connect/backend.ts:255-258`)."
+      "description": "Transport retries for the OpenAI Codex (ChatGPT sign-in) backend when the caller sets none. The default is 2 and values are clamped to 0 to 20 (`packages/cli/src/connect/backend.ts:256-259`)."
     },
     "OMEGA_CODEX_FORCE_HTTP1": {
       "group": "Chat and the terminal CLI",
@@ -1885,31 +1885,31 @@
     },
     "OMEGA_AI21_MODEL": {
       "group": "Model endpoints",
-      "description": "Model ID for `omega chat --backend ai21` when `--model` is omitted; the default is `jamba-mini` (`packages/cli/src/connect/vendor-metadata.ts:242-244`, `packages/cli/src/connect/backend.ts:824-825`)."
+      "description": "Model ID for `omega chat --backend ai21` when `--model` is omitted; the default is `jamba-mini` (`packages/cli/src/connect/vendor-metadata.ts:242-244`, `packages/cli/src/connect/backend.ts:836-837`)."
     },
     "OMEGA_AIMLAPI_MODEL": {
       "group": "Model endpoints",
-      "description": "Model ID for `omega chat --backend aimlapi` when `--model` is omitted; the default is `google/gemma-3-4b-it` (`packages/cli/src/connect/vendor-metadata.ts:285-287`, `packages/cli/src/connect/backend.ts:824-825`)."
+      "description": "Model ID for `omega chat --backend aimlapi` when `--model` is omitted; the default is `google/gemma-3-4b-it` (`packages/cli/src/connect/vendor-metadata.ts:285-287`, `packages/cli/src/connect/backend.ts:836-837`)."
     },
     "OMEGA_APERTIS_MODEL": {
       "group": "Model endpoints",
-      "description": "Model ID for `omega chat --backend apertis` when `--model` is omitted; the default is `gpt-4o-mini` (`packages/cli/src/connect/vendor-metadata.ts:319-321`, `packages/cli/src/connect/backend.ts:824-825`)."
+      "description": "Model ID for `omega chat --backend apertis` when `--model` is omitted; the default is `gpt-4o-mini` (`packages/cli/src/connect/vendor-metadata.ts:319-321`, `packages/cli/src/connect/backend.ts:836-837`)."
     },
     "OMEGA_BASETEN_MODEL": {
       "group": "Model endpoints",
-      "description": "Model ID for `omega chat --backend baseten` when `--model` is omitted; the default is `openai/gpt-oss-120b` (`packages/cli/src/connect/vendor-metadata.ts:217-219`, `packages/cli/src/connect/backend.ts:824-825`)."
+      "description": "Model ID for `omega chat --backend baseten` when `--model` is omitted; the default is `openai/gpt-oss-120b` (`packages/cli/src/connect/vendor-metadata.ts:217-219`, `packages/cli/src/connect/backend.ts:836-837`)."
     },
     "OMEGA_CLOVA_MODEL": {
       "group": "Model endpoints",
-      "description": "Model ID for `omega chat --backend clova` when `--model` is omitted; the default is `HCX-005` (`packages/cli/src/connect/vendor-metadata.ts:294-296`, `packages/cli/src/connect/backend.ts:824-825`)."
+      "description": "Model ID for `omega chat --backend clova` when `--model` is omitted; the default is `HCX-005` (`packages/cli/src/connect/vendor-metadata.ts:294-296`, `packages/cli/src/connect/backend.ts:836-837`)."
     },
     "OMEGA_DEEPINFRA_MODEL": {
       "group": "Model endpoints",
-      "description": "Model ID for `omega chat --backend deepinfra` when `--model` is omitted; the default is `meta-llama/Llama-3.3-70B-Instruct-Turbo` (`packages/cli/src/connect/vendor-metadata.ts:267-269`, `packages/cli/src/connect/backend.ts:824-825`)."
+      "description": "Model ID for `omega chat --backend deepinfra` when `--model` is omitted; the default is `meta-llama/Llama-3.3-70B-Instruct-Turbo` (`packages/cli/src/connect/vendor-metadata.ts:267-269`, `packages/cli/src/connect/backend.ts:836-837`)."
     },
     "OMEGA_DOUBLEWORD_MODEL": {
       "group": "Model endpoints",
-      "description": "Model ID for `omega chat --backend doubleword` when `--model` is omitted; the default is `openai/gpt-oss-20b` (`packages/cli/src/connect/vendor-metadata.ts:327-329`, `packages/cli/src/connect/backend.ts:824-825`)."
+      "description": "Model ID for `omega chat --backend doubleword` when `--model` is omitted; the default is `openai/gpt-oss-20b` (`packages/cli/src/connect/vendor-metadata.ts:327-329`, `packages/cli/src/connect/backend.ts:836-837`)."
     },
     "OMEGA_EXPORT_MODEL": {
       "group": "Scaffolded projects",
@@ -1917,35 +1917,35 @@
     },
     "OMEGA_FEATHERLESS_MODEL": {
       "group": "Model endpoints",
-      "description": "Model ID for `omega chat --backend featherless` when `--model` is omitted; the default is `meta-llama/Meta-Llama-3.1-8B-Instruct` (`packages/cli/src/connect/vendor-metadata.ts:303-305`, `packages/cli/src/connect/backend.ts:824-825`)."
+      "description": "Model ID for `omega chat --backend featherless` when `--model` is omitted; the default is `meta-llama/Meta-Llama-3.1-8B-Instruct` (`packages/cli/src/connect/vendor-metadata.ts:303-305`, `packages/cli/src/connect/backend.ts:836-837`)."
     },
     "OMEGA_HUGGINGFACE_MODEL": {
       "group": "Model endpoints",
-      "description": "Model ID for `omega chat --backend huggingface` when `--model` is omitted; the default is `meta-llama/Llama-3.3-70B-Instruct` (`packages/cli/src/connect/vendor-metadata.ts:208-210`, `packages/cli/src/connect/backend.ts:824-825`)."
+      "description": "Model ID for `omega chat --backend huggingface` when `--model` is omitted; the default is `meta-llama/Llama-3.3-70B-Instruct` (`packages/cli/src/connect/vendor-metadata.ts:208-210`, `packages/cli/src/connect/backend.ts:836-837`)."
     },
     "OMEGA_NEBIUS_MODEL": {
       "group": "Model endpoints",
-      "description": "Model ID for `omega chat --backend nebius` when `--model` is omitted; the default is `google/gemma-3-27b-it` (`packages/cli/src/connect/vendor-metadata.ts:225-227`, `packages/cli/src/connect/backend.ts:824-825`)."
+      "description": "Model ID for `omega chat --backend nebius` when `--model` is omitted; the default is `google/gemma-3-27b-it` (`packages/cli/src/connect/vendor-metadata.ts:225-227`, `packages/cli/src/connect/backend.ts:836-837`)."
     },
     "OMEGA_SAMBANOVA_MODEL": {
       "group": "Model endpoints",
-      "description": "Model ID for `omega chat --backend sambanova` when `--model` is omitted; the default is `MiniMax-M3.1-Flash` (`packages/cli/src/connect/vendor-metadata.ts:276-278`, `packages/cli/src/connect/backend.ts:824-825`)."
+      "description": "Model ID for `omega chat --backend sambanova` when `--model` is omitted; the default is `MiniMax-M3.1-Flash` (`packages/cli/src/connect/vendor-metadata.ts:276-278`, `packages/cli/src/connect/backend.ts:836-837`)."
     },
     "OMEGA_SARVAM_MODEL": {
       "group": "Model endpoints",
-      "description": "Model ID for `omega chat --backend sarvam` when `--model` is omitted; the default is `sarvam-105b` (`packages/cli/src/connect/vendor-metadata.ts:259-261`, `packages/cli/src/connect/backend.ts:824-825`)."
+      "description": "Model ID for `omega chat --backend sarvam` when `--model` is omitted; the default is `sarvam-105b` (`packages/cli/src/connect/vendor-metadata.ts:259-261`, `packages/cli/src/connect/backend.ts:836-837`)."
     },
     "OMEGA_SILICONFLOW_MODEL": {
       "group": "Model endpoints",
-      "description": "Model ID for `omega chat --backend siliconflow` when `--model` is omitted; the default is `Qwen/Qwen2.5-7B-Instruct` (`packages/cli/src/connect/vendor-metadata.ts:251-253`, `packages/cli/src/connect/backend.ts:824-825`)."
+      "description": "Model ID for `omega chat --backend siliconflow` when `--model` is omitted; the default is `Qwen/Qwen2.5-7B-Instruct` (`packages/cli/src/connect/vendor-metadata.ts:251-253`, `packages/cli/src/connect/backend.ts:836-837`)."
     },
     "OMEGA_TELNYX_MODEL": {
       "group": "Model endpoints",
-      "description": "Model ID for `omega chat --backend telnyx` when `--model` is omitted; the default is `zai-org/GLM-5.3-Flash` (`packages/cli/src/connect/vendor-metadata.ts:311-313`, `packages/cli/src/connect/backend.ts:824-825`)."
+      "description": "Model ID for `omega chat --backend telnyx` when `--model` is omitted; the default is `zai-org/GLM-5.3-Flash` (`packages/cli/src/connect/vendor-metadata.ts:311-313`, `packages/cli/src/connect/backend.ts:836-837`)."
     },
     "OMEGA_UPSTAGE_MODEL": {
       "group": "Model endpoints",
-      "description": "Model ID for `omega chat --backend upstage` when `--model` is omitted; the default is `solar-pro-4` (`packages/cli/src/connect/vendor-metadata.ts:233-235`, `packages/cli/src/connect/backend.ts:824-825`)."
+      "description": "Model ID for `omega chat --backend upstage` when `--model` is omitted; the default is `solar-pro-4` (`packages/cli/src/connect/vendor-metadata.ts:233-235`, `packages/cli/src/connect/backend.ts:836-837`)."
     },
     "OMEGA_A2A_EXTENSIONS": {
       "group": "Integrations",
@@ -2061,7 +2061,7 @@
     },
     "OMEGA_RECORD_TOOL_ARGUMENTS": {
       "group": "Chat and the terminal CLI",
-      "description": "Set to `0` to omit tool-call argument values. `omega chat --json` keeps `argumentKeys` and `argumentDigest` but omits `arguments`. In [event streams](cli/run.md#signals) (`omega run --events` or `omega chat --json --events`), `tool.started` omits `input`. Chat also accepts `--no-record-tool-arguments`; for `omega run --events`, use this variable (`packages/cli/src/chat-command.ts:1017`, `packages/cli/src/cli-main.ts:1639`)."
+      "description": "Set to `0` to omit tool-call argument values. `omega chat --json` keeps `argumentKeys` and `argumentDigest` but omits `arguments`. In [event streams](cli/run.md#signals) (`omega run --events` or `omega chat --json --events`), `tool.started` omits `input`. Chat also accepts `--no-record-tool-arguments`; for `omega run --events`, use this variable (`packages/cli/src/chat-command.ts:1018`, `packages/cli/src/cli-main.ts:1639`)."
     },
     "OMEGA_STUDIO_DEPLOY_CONTROL_PLANE": {
       "group": "Integrations",

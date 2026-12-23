@@ -95,7 +95,7 @@ describe("the full-screen controller names the resolved model with the name type
   it("a switch keeps the name typed for the id it names, and a switch to a full id drops it", async () => {
     const { c, controller, urls } = await startController(["--backend", "anthropic", "--model", "opus"]);
     try {
-      expect(c.merged()).toMatchObject({ model: "claude-opus-5-5", requestedModel: { name: "opus", model: "claude-opus-5-5" } });
+      expect(c.merged()).toMatchObject({ model: "claude-opus-5-6", requestedModel: { name: "opus", model: "claude-opus-5-6" } });
       // The App's `/model fable` (model-query.ts resolves the shorthand, then passes the name typed).
       await expect(controller.switchModel?.("anthropic", "claude-fable-5-1", "fable")).resolves.toMatchObject({ ok: true, model: "claude-fable-5-1" });
       expect(c.merged()).toMatchObject({ model: "claude-fable-5-1", requestedModel: { name: "fable", model: "claude-fable-5-1" } });

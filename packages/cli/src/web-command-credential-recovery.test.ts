@@ -76,6 +76,6 @@ describe("omega web — credential recovery", () => {
     expect(await loginCommand(["openai", "--api-key", "--key", syntheticKey], io)).toBe(0);
     expect(io.messages.join("")).not.toContain(syntheticKey);
     handle = await createWebChatServer({ backend: "openai", env });
-    expect(await overviewModel()).toBe("gpt-4o");
+    expect(await overviewModel()).toBe("gpt-6.2-sol");
   });
 });

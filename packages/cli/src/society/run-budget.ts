@@ -189,7 +189,7 @@ export function createSocietyRunBudget(limits: SocietyRunBudgetLimits, modelId: 
     tokens += call.total;
     costUsd += response.usage?.costUsd
       ?? (provider.billing === "free" ? 0
-        : priceChatTurn({ providerId: provider.id, usage: call.usage, model: modelId, route: provider.route })?.usd ?? 0);
+        : priceChatTurn({ providerId: provider.id, usage: call.usage, model: modelId, route: provider.route, oneCall: true })?.usd ?? 0);
     if (stop !== undefined) return;
     if (limits.tokens !== undefined && tokens >= limits.tokens) stop = { flag: "--token-budget", used: tokens, limit: limits.tokens };
     else if (limits.costUsd !== undefined && costUsd >= limits.costUsd) stop = { flag: "--cost-budget-usd", used: costUsd, limit: limits.costUsd };

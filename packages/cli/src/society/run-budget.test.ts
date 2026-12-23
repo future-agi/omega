@@ -88,6 +88,12 @@ describe("what a call counts", () => {
     expect(regional.stopped()?.used).toBeCloseTo(0.1848, 15);
   });
 
+  it("a call with a prompt above 272,000 tokens is counted at GPT-6.2 Sol's higher price ($4 and $15 per million)", async () => {
+    const budget = createSocietyRunBudget({ costUsd: 1 }, "gpt-6.2-sol");
+    await budget.wrap(routed("openai", "gpt-6.2-sol", { inputTokens: 300_000, outputTokens: 1_000 }).provider).generate(request("a"));
+    expect(budget.stopped()?.used).toBeCloseTo(1.215, 12);
+  });
+
   it("a cost budget prices a free model or a call omega chat prices on its route, and nothing else", () => {
     const { provider } = model(undefined);
     // A provider that declares no route is priced by the --model name, from the one list row naming that model.

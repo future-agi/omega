@@ -401,6 +401,57 @@ export const VENDOR_PRICE_PAGES: readonly VendorPricePageSnapshot[] = [
     ]
   },
   {
+    vendor: "Anthropic",
+    url: "https://platform.claude.com/docs/en/about-claude/pricing.md",
+    accessedAt: "2026-12-23T06:43:40Z",
+    sha256: "04f664dbf11c8bcafb8317f951666f3b4d736c542b754cb82b47c92933d7d5c2",
+    header: "Model | Base input tokens | 5m cache writes | 1h cache writes | Cache hits and refreshes | Output tokens",
+    columns: ["Model", "Base input tokens", "5m cache writes", "1h cache writes", "Cache hits and refreshes", "Output tokens"],
+    priceCells: {
+      inputPerMillionUsd: { line: 0, column: "Base input tokens" },
+      cacheWritePerMillionUsd: { line: 0, column: "5m cache writes" },
+      cacheReadPerMillionUsd: { line: 0, column: "Cache hits and refreshes" },
+      outputPerMillionUsd: { line: 0, column: "Output tokens" }
+    },
+    rows: [
+      {
+        row: `${ANTHROPIC_ROW}: Claude Opus 5.6`,
+        quote: ["Claude Opus 5.6 | $4 / MTok | $5 / MTok | $8 / MTok | $0.20 / MTok<sup>2</sup> | $20 / MTok"],
+        ids: anthropicIds("claude-opus-5-6"),
+        idSource: {
+          url: "https://platform.claude.com/docs/en/models/overview.md",
+          quote: "| Claude API ID | `claude-fable-5-2` | `claude-opus-5-6` | `claude-sonnet-5-6` | `claude-haiku-5-5` |"
+        },
+        inputPerMillionUsd: 4, outputPerMillionUsd: 20, cacheWritePerMillionUsd: 5, cacheReadPerMillionUsd: 0.2
+      }
+    ]
+  },
+  {
+    vendor: "OpenAI",
+    url: "https://developers.openai.com/api/docs/models/gpt-6.2-sol",
+    accessedAt: "2026-12-23T06:43:40Z",
+    // The page's Markdown form, https://developers.openai.com/api/docs/models/gpt-6.2-sol.md. It names the API id
+    // ("Model ID: `gpt-6.2-sol`") and prints one price per line. Above 272,000 input tokens the whole request costs
+    // $4 input, $0.20 cached input and $15 output; the list carries the short-context rates only.
+    sha256: "ebd7db535c5f8c88a11a0dd4cf87f22ab4fa8527d5ce53b0c7c1d8ae33cc7a11",
+    header: "Text tokens | Metric | Price | Unit",
+    columns: ["Metric", "Price", "Unit"],
+    priceCells: {
+      inputPerMillionUsd: { line: 0, column: "Price" },
+      cacheReadPerMillionUsd: { line: 1, column: "Price" },
+      cacheWritePerMillionUsd: { line: 2, column: "Price" },
+      outputPerMillionUsd: { line: 3, column: "Price" }
+    },
+    rows: [
+      {
+        row: "Text tokens, up to 272,000 input tokens: Input, Cached input, Cache writes (30 minutes), Output",
+        quote: ["| Input | $2 | 1M tokens |", "| Cached input | $0.1 | 1M tokens |", "| Cache writes | $2.5 | 1M tokens |", "| Output | $10 | 1M tokens |"],
+        ids: ["openai:gpt-6.2-sol"],
+        inputPerMillionUsd: 2, outputPerMillionUsd: 10, cacheReadPerMillionUsd: 0.1, cacheWritePerMillionUsd: 2.5
+      }
+    ]
+  },
+  {
     vendor: "OpenAI",
     url: "https://developers.openai.com/api/docs/models/gpt-6.3-astra",
     accessedAt: "2026-12-15T13:13:48Z",

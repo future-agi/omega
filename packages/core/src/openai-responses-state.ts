@@ -52,6 +52,14 @@ export function defaultPromptCacheRetention(
   return context.billingSource === "caller" && managedDeploymentSignal(context.env) === undefined ? "24h" : "in_memory";
 }
 
+/**
+ * From GPT-6.2 on, OpenAI places top-level `instructions` after `input` and bills them uncached on every request; its
+ * prompt-caching guide (read 2026-12-23) says to send them as the first `developer` message instead.
+ */
+export function defaultCacheSystemInInput(baseUrl: string, model: string): boolean {
+  return baseUrl.replace(/\/+$/, "") === OPENAI_API_BASE_URL && /^gpt-(?:6\.(?:[2-9]|\d{2})|[7-9]|\d{2})/.test(model);
+}
+
 /** Whether a failed request's error text names the field, so the request may be sent once more without it. */
 export function errorNamesField(error: unknown, field: string, statuses: readonly number[]): boolean {
   if (!(error instanceof Error)) return false;

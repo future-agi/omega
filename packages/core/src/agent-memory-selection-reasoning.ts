@@ -63,6 +63,7 @@ function wireFloor(vendor: string, model: string): string | undefined {
   if (vendor === "openai" || vendor === "azure") {
     if (regExpTest(/^(?:o[134](?:-|$)|gpt-oss)/, model)) return "low";
     if (regExpTest(/^gpt-5(?:-|$)/, model) && !model.includes("pro")) return "minimal";
+    if (regExpTest(/^gpt-6\.[2-9](?:[.-]|$)/, model)) return "low"; // from GPT-6.2 on, OpenAI refuses "none"
     if (regExpTest(/^gpt-(?:5\.[1-9]|6)(?:[.-]|$)/, model) && !model.includes("pro")) return "none";
   }
   return undefined;

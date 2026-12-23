@@ -86,6 +86,24 @@ export function chatModelPrice(providerId: string, vendor?: string): OmegaModelP
   return distinct.size === 1 ? prices[0] : undefined;
 }
 
+/** Models whose whole call costs twice the input and 1.5 times the output price above this many input tokens, by their pages of {@link OMEGA_MODEL_LIST_PRICES}. */
+const LONG_PROMPT_ABOVE: readonly (readonly [id: RegExp, inputTokens: number])[] = [
+  [/^(?:openai:|openrouter:openai\/)gpt-(?:5\.4|6\.2|6\.2-astra|6\.2-sol|6\.3-astra)$/, 272_000],
+  [/^(?:google:|gemini:|openrouter:google\/)gemini-(?:2\.5-pro|3-pro|3-pro-preview|3\.1-pro-preview|4|4-pro)$/, 200_000],
+];
+
+/** The price of one call with `inputTokens` of prompt at `price`, a row of the list. */
+function callPrice(price: OmegaModelPrice, inputTokens: number): OmegaModelPrice {
+  const id = OMEGA_MODEL_LIST_PRICES.find((listed) => listed.price === price)?.ids[0] ?? "";
+  if (!LONG_PROMPT_ABOVE.some(([model, above]) => model.test(id) && inputTokens > above)) return price;
+  return {
+    inputPerMillionUsd: price.inputPerMillionUsd * 2,
+    outputPerMillionUsd: price.outputPerMillionUsd * 1.5,
+    ...(price.cacheReadPerMillionUsd !== undefined ? { cacheReadPerMillionUsd: price.cacheReadPerMillionUsd * 2 } : {}),
+    ...(price.cacheWritePerMillionUsd !== undefined ? { cacheWritePerMillionUsd: price.cacheWritePerMillionUsd * 2 } : {}),
+  };
+}
+
 /**
  * The price of a turn on `providerId` ({@link chatModelPrice}, with `vendor` when the provider declares a route):
  * the provider's own list price, else, for a provider that names no vendor at all (no `vendor:` prefix and no
@@ -103,21 +121,23 @@ export function chatTurnPrice(providerId: string, model?: string, vendor?: strin
 /**
  * USD for one settled turn on `providerId` (the active provider's id; `model` is the chat's `--model`; `vendor` is
  * the provider id of the route the active provider declares), or `undefined` when there is no list price or the
- * turn reported no usage.
+ * turn reported no usage. With `oneCall` the usage is that of one call, and a long prompt has its higher price.
  */
 export function estimateChatTurnCostUsd(
   providerId: string,
   usage: TurnUsageTokens | undefined,
   model?: string,
-  vendor?: string
+  vendor?: string,
+  oneCall?: boolean
 ): number | undefined {
   if (usage === undefined) {
     return undefined;
   }
-  const price = chatTurnPrice(providerId, model, vendor);
-  if (price === undefined) {
+  const listed = chatTurnPrice(providerId, model, vendor);
+  if (listed === undefined) {
     return undefined;
   }
+  const price = oneCall === true ? callPrice(listed, usage.inputTokens ?? 0) : listed;
   return accrueSpend(ZERO_SPEND, usage, providerId, { [providerId]: price }).usd;
 }
 
@@ -147,6 +167,8 @@ export function priceChatTurn(input: {
   readonly model?: string;
   /** The route the active provider declares (`provider.route`), forwarded by every wrapper. */
   readonly route?: ModelProvider["route"];
+  /** `usage` is that of one model call, not the sum of a turn: a long prompt is priced at the vendor's higher price. */
+  readonly oneCall?: boolean;
 }): ChatTurnCost | undefined {
   if (input.usage === undefined) {
     return undefined;
@@ -161,7 +183,7 @@ export function priceChatTurn(input: {
   if (/^(?:ollama|lmstudio|echo)(?:$|:)/iu.test(input.route?.providerId ?? input.providerId)) {
     return { unpricedReason: "local usage · unpriced" };
   }
-  const usd = estimateChatTurnCostUsd(input.providerId, input.usage, input.model, input.route?.providerId);
+  const usd = estimateChatTurnCostUsd(input.providerId, input.usage, input.model, input.route?.providerId, input.oneCall);
   return usd !== undefined ? { usd } : { unpricedReason: CHAT_NO_LIST_PRICE_REASON };
 }
 

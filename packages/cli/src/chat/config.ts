@@ -972,9 +972,9 @@ export function writeProjectChatConfig(workspaceRoot: string, config: ChatConfig
  * Surgically persist just the chosen provider/model into the project chat config (preserving every other
  * field). This is what makes the onboarding model pick "stick": on the next launch `mergeConfigIntoArgs`
  * re-injects `--backend`/`--model`, so the next session runs on the chosen provider — the execute-not-
- * inspect contract for the wizard.
+ * inspect contract for the wizard. With `named` false the person chose only the provider: its default is not saved.
  */
-export function setProjectChatModelChoice(workspaceRoot: string, backend: string, model: string): void {
+export function setProjectChatModelChoice(workspaceRoot: string, backend: string, model: string, named = true): void {
   const file = projectChatConfigPath(workspaceRoot);
   const raw = readChatConfigFileForWrite(file);
   const before = pickChatConfig(raw);
@@ -982,7 +982,9 @@ export function setProjectChatModelChoice(workspaceRoot: string, backend: string
     ? raw.chat as Record<string, unknown>
     : raw;
   target.backend = backend;
-  target.model = model;
+  if (named) target.model = model;
+  else if (oldDefaultModel(backend, model) !== undefined) delete target.model; // used because the provider refused the default
+  else setModelUnlessDefault(target, backend, model);
   writeChatConfigFileAtomically(file, raw);
   // W3-09 — attribute the provider/model pick in the config history (fail-soft, only if changed).
   recordConfigWrite(workspaceRoot, { before, after: { ...before, backend, model }, actor: "model-pick" });

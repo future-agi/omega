@@ -32,6 +32,7 @@ import { localServerNote } from "./connect/vendor-argument.js";
 import { backendRefusalExitCode, resolveBackendProvider, unknownBackendError } from "./backend-provider.js";
 import { valueAfter } from "./chat/utils.js";
 import { parseMaxOutputTokens, withMaxOutputTokens } from "./cli-model-providers.js";
+import { wrapEachDefault } from "./chat/previous-default-model.js";
 import { buildLocalSurfaceTools } from "./chat/local-surface-tools.js";
 import { buildLocalSurfaceOrgans } from "./chat/omega-runtime.js";
 import { formatVerificationCaveat } from "./chat/interactive-verification.js";
@@ -377,7 +378,7 @@ export async function createWebChatServer(options: CreateWebChatServerOptions = 
     : await resolveWebProvider(options.backend, options.env ?? process.env, options.model);
   const model = resolvedProvider.model;
   const provider = options.maxOutputTokens !== undefined
-    ? withMaxOutputTokens(resolvedProvider.provider, options.maxOutputTokens)
+    ? wrapEachDefault(resolvedProvider.provider, (each) => withMaxOutputTokens(each, options.maxOutputTokens!))
     : resolvedProvider.provider;
   // The web runtime carries the governed tool set + a sandbox rooted at the selected workspace.
   // The default chat agent declares no tools, so this remains inert for plain chat.

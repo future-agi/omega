@@ -187,7 +187,7 @@ function connectProviderStatuses(
     return {
       vendor,
       label: profile.label,
-      // Auth-aware default: openai+oauth (Codex) advertises gpt-5.6-terra, not the api-key gpt-4o — so the
+      // Auth-aware default: openai+oauth (Codex) advertises its own default, not the api-key one — so the
       // picker passes a model the ChatGPT-account backend actually accepts.
       defaultModel: defaultModelForVendor(vendor, authMode),
       apiKeyEnv: profile.apiKeyEnv,

@@ -35,8 +35,8 @@ describe("live TUI onboarding completion", () => {
       expect(completion).toMatchObject({
         ok: true,
         backend: "anthropic",
-        model: "claude-opus-5-5",
-        providerId: "claude-opus-5-5",
+        model: "claude-opus-5-6",
+        providerId: "claude-opus-5-6",
         liveRebound: false,
       });
       const stored = pickChatConfig(readJsonFileSafely(file));

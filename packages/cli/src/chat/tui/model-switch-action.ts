@@ -73,7 +73,7 @@ export function startTuiModelSwitch(
       : controller.switchModel(vendor, modelId);
     return {
       kind: "controller-switch",
-      result: switched.then((result) => persistSwitchOutcome(result, persist)),
+      result: switched.then((result) => persistSwitchOutcome(result, persist, modelId !== undefined)),
     };
   }
   if (modelId !== undefined && controller.dispatchSlash !== undefined) {
@@ -188,12 +188,14 @@ function buildCheaperSuggestion(cheaper: CheaperAlternative): string {
 function persistSwitchOutcome(
   result: TuiModelSwitchResult,
   persist: TuiModelSwitchPersistOptions,
+  named: boolean,
 ): TuiModelSwitchOutcome {
   if (!result.ok || persist.workspaceRoot === undefined) {
     return result;
   }
   try {
-    (persist.persistModelChoice ?? setProjectChatModelChoice)(persist.workspaceRoot, result.vendor, result.model);
+    if (persist.persistModelChoice !== undefined) persist.persistModelChoice(persist.workspaceRoot, result.vendor, result.model);
+    else setProjectChatModelChoice(persist.workspaceRoot, result.vendor, result.model, named);
     return { ...result, savedForProject: true };
   } catch {
     // Fail-soft: the live switch already succeeded; only durability was lost — so no "(saved)" claim.

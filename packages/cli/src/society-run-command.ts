@@ -29,6 +29,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { DockerSandbox, LocalSandbox, OMEGA_FAN_OUT_MAX_CONCURRENCY, resolveSocietyFanOutConcurrency, type ModelProvider, type Sandbox } from "@omega/core";
 import { parseMaxOutputTokens, withMaxOutputTokens } from "./cli-model-providers.js";
+import { wrapEachDefault } from "./chat/previous-default-model.js";
 import type { SocietyEvent, SocietyTree } from "./society/contract.js";
 import type { ExecutionVerdict, RunnableLang } from "./society/execution-verifier.js";
 import { societyWorkingNotesFinalAnswer } from "./society/final-answer.js";
@@ -298,7 +299,7 @@ export async function runSocietyRunSubcommand(args: readonly string[], io: Socie
     ? createSocietyRunBudget({ ...(tokenBudget !== undefined ? { tokens: tokenBudget } : {}),
       ...(costBudgetUsd !== undefined ? { costUsd: costBudgetUsd } : {}) }, modelId)
     : undefined;
-  const capped = cap.tokens !== undefined ? withMaxOutputTokens(model.provider, cap.tokens) : model.provider;
+  const capped = cap.tokens !== undefined ? wrapEachDefault(model.provider, (each) => withMaxOutputTokens(each, cap.tokens!)) : model.provider;
   const provider = budget?.wrap(capped) ?? capped;
 
   let rootRollup: string | undefined;

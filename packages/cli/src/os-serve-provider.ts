@@ -4,8 +4,8 @@ import {
   type OmegaModelPrice
 } from "@omega/core";
 import { profileConnectStore, resolveActiveProfileName } from "./chat/profiles.js";
+import { previousDefaultOf, resolveDefaultConnectBackend } from "./chat/previous-default-model.js";
 import {
-  resolveConnectBackend,
   vendorForBackend,
   type ConnectCredentialPrincipal
 } from "./connect/backend.js";
@@ -167,7 +167,7 @@ export async function resolveOsServeProvider(
 
   const requestedModel = model ?? (backend === "codex" ? "gpt-5.5" : undefined);
   const store = profileConnectStore(env, profileName);
-  const resolved = await resolveConnectBackend({
+  const resolved = await resolveDefaultConnectBackend({
     vendor,
     store,
     env,
@@ -177,7 +177,7 @@ export async function resolveOsServeProvider(
     includeCredentialPrincipal: true,
     ...(requestedModel !== undefined ? { model: requestedModel } : {}),
     ...(options.fetch !== undefined ? { fetch: options.fetch } : {})
-  });
+  }, (line) => process.stderr.write(`${line}\n`));
   if (!resolved.ok) {
     return resolved;
   }
@@ -188,8 +188,9 @@ export async function resolveOsServeProvider(
     };
   }
 
-  const rate = catalogRatesForVendor(vendor)[resolved.model];
-  const price = modelPrice(rate);
+  const rates = catalogRatesForVendor(vendor);
+  const previous = previousDefaultOf(resolved.provider);
+  const price = dearer(modelPrice(rates[resolved.model]), previous === undefined ? undefined : modelPrice(rates[previous]));
   // Daemon options can be serialized by hosts and diagnostics. Keep all Connect provider
   // credentials, including API keys from environment-backed providers, behind this forwarding
   // surface rather than exposing the concrete provider's credential-bearing own state.
@@ -322,6 +323,15 @@ function withoutSerializableCredentialState(provider: ModelProvider): ModelProvi
 
 /** Exported for the I8 projection test; the daemon path uses it through `resolveOsServeProvider`. */
 export const projectProviderWithoutCredentialState = withoutSerializableCredentialState;
+
+/** The daemon has one price for its provider: where that can go on with the previous default, the higher of the two. */
+function dearer(price: OmegaModelPrice | undefined, other: OmegaModelPrice | undefined): OmegaModelPrice | undefined {
+  if (price === undefined || other === undefined) return price;
+  return {
+    inputPerMillionUsd: Math.max(price.inputPerMillionUsd, other.inputPerMillionUsd),
+    outputPerMillionUsd: Math.max(price.outputPerMillionUsd, other.outputPerMillionUsd)
+  };
+}
 
 function modelPrice(rate: readonly number[] | undefined): OmegaModelPrice | undefined {
   const inputPerMillionUsd = rate?.[0];

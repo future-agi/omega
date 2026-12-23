@@ -85,7 +85,8 @@ describe("answer-time selector request bounds", () => {
 
   it("EXISTING_ROUTES_UNCHANGED", () => {
     for (const [vendor, model, effort] of [["anthropic", "claude-test", ""], ["vertex", "gemini-2.5-flash", ""],
-      ["openrouter", "openai/gpt-5", "none"], ["groq", "openai/gpt-oss-20b", "low"], ["openai", "gpt-5", "minimal"]] as const) {
+      ["openrouter", "openai/gpt-5", "none"], ["groq", "openai/gpt-oss-20b", "low"], ["openai", "gpt-5", "minimal"],
+      ["openai", "gpt-6-luna", "none"], ["openai", "gpt-6.2-sol", "low"], ["openai", "gpt-6.3-astra", "low"]] as const) {
       expect(memorySelectionMinimumReasoning(host(route(vendor, model)))).toBe(effort);
     }
   });

@@ -1,5 +1,5 @@
 import { carryModelProviderDefaults, createRetryingModelProvider, isRetryingModelProvider, withRefusedRetry, type ModelProvider } from "@omega/core";
-import { resolveChatBackend } from "./chat/backend-resolution.js";
+import { resolveChatBackend } from "./chat/backend-resolution.js"; import { wrapEachDefault } from "./chat/previous-default-model.js";
 import { chatProviderVendor } from "./chat/provider-catalog.js";
 import { coreRouteProvider } from "./run-spec-file.js";
 import { valueAfter } from "./chat/utils.js";
@@ -38,7 +38,7 @@ export async function resolveBackendProvider(
   if (!cap.ok) return { ok: false, message: cap.message };
   const resolution = await resolveUncapped(args, env, options);
   if (!resolution.ok) return resolution;
-  const capped = cap.tokens !== undefined ? withMaxOutputTokens(resolution.provider, cap.tokens) : resolution.provider;
+  const capped = cap.tokens !== undefined ? wrapEachDefault(resolution.provider, (each) => withMaxOutputTokens(each, cap.tokens!)) : resolution.provider;
   return { ...resolution, provider: wrapCliModelRetry(capped, env) };
 }
 
@@ -85,7 +85,9 @@ export function backendRefusalExitCode(error: unknown): 1 | 2 {
 export function wrapCliModelRetry(provider: ModelProvider, env: NodeJS.ProcessEnv): ModelProvider {
   if (provider.id === "echo" || isRetryingModelProvider(provider)) return provider;
   if (/^(off|0|false)$/i.test(env.OMEGA_MODEL_RETRY?.trim() ?? "")) return provider;
-  const wrapped = createRetryingModelProvider(provider, withRefusedRetry({ maxRetries: 6, jitter: "full" }));
-  carryModelProviderDefaults(provider, wrapped);
-  return wrapped;
+  return wrapEachDefault(provider, (each) => {
+    const wrapped = createRetryingModelProvider(each, withRefusedRetry({ maxRetries: 6, jitter: "full" }));
+    carryModelProviderDefaults(each, wrapped);
+    return wrapped;
+  });
 }

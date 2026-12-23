@@ -784,7 +784,7 @@ describe("the session's model is the id the backend resolved, with the name type
     const home = labelHome();
     for (const [backend, typed, id] of [
       ["anthropic", "fable", "claude-fable-5-1"],
-      ["anthropic", "opus", "claude-opus-5-5"],
+      ["anthropic", "opus", "claude-opus-5-6"],
       ["openai", "GPT-4O", "gpt-4o"]
     ] as const) {
       const resolved = await launch(home, ["--backend", backend, "--model", typed]);
@@ -804,7 +804,7 @@ describe("the session's model is the id the backend resolved, with the name type
     for (const [args, id] of [
       [["--backend", "anthropic", "--model", "claude-fable-5-1"], "claude-fable-5-1"],
       [["--backend", "openai", "--model", "gpt-5.5"], "gpt-5.5"],
-      [["--backend", "anthropic"], "claude-opus-5-5"]
+      [["--backend", "anthropic"], "claude-opus-5-6"]
     ] as const) {
       const resolved = await launch(home, args);
       expect(resolved.ok, args.join(" ")).toBe(true);

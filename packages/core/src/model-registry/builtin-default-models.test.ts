@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
+import { modelListPrice } from "../model-list-prices.js";
 import { BUILTIN_ENDPOINTS } from "./builtin-providers.js";
+import { openAiApiRefusesTemperature } from "./transport-flags.js";
 
 /**
  * Model ids their vendor has shut down. A built-in default that names one fails on every call with a
@@ -33,7 +35,13 @@ const SHUT_DOWN: Readonly<Record<string, readonly string[]>> = {
   // Sarvam: removed, "Use sarvam-105b".
   sarvam: ["sarvam-30b", "sarvam-m"],
   // SambaNova: removed on 2026-11-17.
-  sambanova: ["Meta-Llama-3.3-70B-Instruct"]
+  sambanova: ["Meta-Llama-3.3-70B-Instruct"],
+  // OpenAI's deprecations page: shut down on 2027-01-14.
+  openai: ["gpt-4o"],
+  // Alibaba's retirement page: planned for 2027-03-01.
+  qwen: ["qwen-max"],
+  // Anthropic retired Claude Sonnet 4.5 on 2026-11-30.
+  poe: ["Claude-Sonnet-4.5"]
 };
 
 describe("built-in default models", () => {
@@ -41,6 +49,17 @@ describe("built-in default models", () => {
     const stale = BUILTIN_ENDPOINTS.filter((endpoint) => SHUT_DOWN[endpoint.providerId]?.includes(endpoint.defaultModel ?? ""))
       .map((endpoint) => `${endpoint.providerId}/${endpoint.id}: ${endpoint.defaultModel}`);
     expect(stale).toEqual([]);
+  });
+
+  it("the first-party defaults are the vendors' newest models, and Omega knows their price and what they refuse", () => {
+    const defaults = Object.fromEntries(BUILTIN_ENDPOINTS.map((endpoint) => [`${endpoint.providerId}/${endpoint.id}`, endpoint.defaultModel]));
+    expect(defaults).toMatchObject({
+      "openai/api": "gpt-6.2-sol", "openai/codex": "gpt-6-luna", "anthropic/api": "claude-opus-5-6",
+      "qwen/api": "qwen4-max", "zai/api": "glm-5.3-flashx", "poe/api": "claude-sonnet-5.5"
+    });
+    expect(modelListPrice("openai:gpt-6.2-sol")).toMatchObject({ inputPerMillionUsd: 2, outputPerMillionUsd: 10 });
+    expect(modelListPrice("anthropic:claude-opus-5-6")).toMatchObject({ inputPerMillionUsd: 4, outputPerMillionUsd: 20 });
+    expect(openAiApiRefusesTemperature("gpt-6.2-sol")).toBe(true); // OpenAI answers 400 to a temperature
   });
 
   it("every endpoint names a default model", () => {

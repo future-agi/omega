@@ -127,7 +127,7 @@ Set `responsesChaining` to `true` to continue an OpenAI Responses call within th
 
 <details><summary>Source</summary>
 
-`packages/core/src/runtime.ts:2452`, `packages/core/src/runtime.ts:10445-10473`, `packages/core/src/openai-responses-state.ts:107-133`, `packages/core/src/models.ts:3148-3162`.
+`packages/core/src/runtime.ts:2452`, `packages/core/src/runtime.ts:10445-10473`, `packages/core/src/openai-responses-state.ts:115-141`, `packages/core/src/models.ts:3148-3162`.
 
 </details>
 

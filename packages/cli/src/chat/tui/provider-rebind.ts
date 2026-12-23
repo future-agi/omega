@@ -11,6 +11,8 @@ import {
   type ResolveConnectBackendOptions,
 } from "../../connect/backend.js";
 import type { ConnectVendor } from "../../connect/store.js";
+import { VENDOR_PROFILES } from "../../connect/vendor-metadata.js";
+import { resolveDefaultConnectBackend } from "../previous-default-model.js";
 import { chatAgent, chatToolsForProvider, type ChatOperatingEnvironment } from "../agent-runtime.js";
 import {
   resolveCustomProviderBackend,
@@ -57,6 +59,8 @@ export interface ResolveTuiConnectProviderRebindOptions {
   readonly resolveVertexBackend?: (options: ResolveVertexChatBackendOptions) => Promise<VertexChatBackendResolution>;
   readonly resolveClaudeCodeBackend?: (options: ResolveClaudeCodeChatBackendOptions) => Promise<ClaudeCodeChatBackendResolution>;
   readonly cwd?: string;
+  /** Set when nobody named `model`, the provider's default: where to say that the provider refused it for this account. */
+  readonly onUnnamedNotice?: (line: string) => void;
 }
 
 export interface ApplyTuiProviderRebindOptions {
@@ -111,13 +115,17 @@ export async function resolveTuiConnectProviderRebind(
       reason: `provider is not a built-in Connect provider: ${options.vendor}`,
     };
   }
-  const resolveBackend = options.resolveBackend ?? resolveConnectBackend;
-  const resolved = await resolveBackend({
+  const request: ResolveConnectBackendOptions = {
     vendor: options.vendor,
-    model: options.model,
     ...(options.env !== undefined ? { env: options.env } : {}),
     ...(options.fetch !== undefined ? { fetch: options.fetch } : {}),
-  });
+  };
+  const { defaultModel, modelEnv } = VENDOR_PROFILES[options.vendor];
+  const unnamed = options.onUnnamedNotice !== undefined && options.model === defaultModel &&
+    (options.env ?? process.env)[modelEnv] === undefined;
+  const resolved = unnamed
+    ? await resolveDefaultConnectBackend(request, options.onUnnamedNotice!)
+    : await (options.resolveBackend ?? resolveConnectBackend)({ ...request, model: options.model });
   if (!resolved.ok) {
     return { ok: false, reason: resolved.reason };
   }

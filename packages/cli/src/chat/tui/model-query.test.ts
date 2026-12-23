@@ -53,7 +53,7 @@ describe("resolveTypedModelTarget", () => {
     expect(resolveTypedModelTarget("  FABLE ", OPTIONS, models, "anthropic"))
       .toEqual({ kind: "switch", vendor: "anthropic", modelId: "claude-fable-5-1" });
     expect(resolveTypedModelTarget("opus", OPTIONS, models, "anthropic"))
-      .toEqual({ kind: "switch", vendor: "anthropic", modelId: "claude-opus-5-5" });
+      .toEqual({ kind: "switch", vendor: "anthropic", modelId: "claude-opus-5-6" });
     expect(resolveTypedModelTarget("gpt5", OPTIONS, models, "openai"))
       .toEqual({ kind: "switch", vendor: "openai", modelId: "gpt-5.5" });
   });

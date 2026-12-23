@@ -75,17 +75,17 @@ describe("checkCredentials", () => {
   it("ok when a vendor's key is found, saying the key is not checked with the vendor and how to check it", () => {
     const r = checkCredentials(["anthropic"]);
     expect(r.status).toBe("ok");
-    expect(r.measured).toBe("key found: anthropic, not checked with anthropic. Check it: omega provider check anthropic/claude-opus-5-5 --live");
+    expect(r.measured).toBe("key found: anthropic, not checked with anthropic. Check it: omega provider check anthropic/claude-opus-5-6 --live");
     expect(r.measured).not.toContain("connected");
   });
   it("an env-var key reads as found, not connected", () => {
     expect(checkCredentials([], ["openai"]).measured).toBe(
-      "key found: openai (API-key env var, not stored), not checked with openai. Check it: omega provider check openai/gpt-4o --live"
+      "key found: openai (API-key env var, not stored), not checked with openai. Check it: omega provider check openai/gpt-6.2-sol --live"
     );
   });
   it("two vendors: not checked with either, and the check names the first one --live checks", () => {
     expect(checkCredentials(["google", "anthropic"]).measured).toBe(
-      "key found: google, anthropic, not checked with the vendors. Check one: omega provider check anthropic/claude-opus-5-5 --live"
+      "key found: google, anthropic, not checked with the vendors. Check one: omega provider check anthropic/claude-opus-5-6 --live"
     );
   });
   it("a vendor --live does not check: not checked, and no --live command", () => {
