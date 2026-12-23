@@ -1,5 +1,5 @@
 import { execFileSync, execSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, readlinkSync, realpathSync, rmSync, symlinkSync, truncateSync, utimesSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, readlinkSync, realpathSync, renameSync, rmSync, symlinkSync, truncateSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -403,7 +403,7 @@ describe("chat background runtime: a lane's checkout is removed only when the la
 
   it.skipIf(process.platform === "win32")("the printed command removes a checkout whatever its path holds", async () => {
     const { runtime, lane } = await finished(commitNew);
-    const odd = path.join(folder(), "it's $HOME `x` \"a\"");
+    const odd = path.join(path.dirname(lane.worktree!.path), "it's $HOME `x` \"a\"");
     git(workspaces[0]!, "worktree", "move", lane.worktree!.path, odd);
     lane.worktree = { ...lane.worktree!, path: odd };
     const command = /\(remove it: (.*)\)/u.exec(formatBackgroundTasks(runtime.tasks, false))![1]!;
@@ -551,14 +551,73 @@ describe("chat background runtime: a lane's checkout is removed only when the la
     expect(process.listeners("exit")).toEqual(before);
   });
 
-  it.skipIf(process.platform === "win32")("the line at exit says how many checkouts stay, and one command removes them", async () => {
-    const { lane } = await finished(commitNew);
-    const lanes = ["one", "it's two"].map((name, at) => ({ ...lane, id: `bg-${at + 1}`, worktree: { ...lane.worktree!, path: path.join(temporary, "checkouts", name) } }));
-    for (const { worktree } of lanes) mkdirSync(worktree.path, { recursive: true });
-    const said = formatKeptWorkAtExit(lanes, "s", []);
-    expect(said).toContain(`work of 2 background lanes (bg-1, bg-2) is not merged and stays in ${path.join(temporary, "checkouts")}.`);
-    execSync(/ To remove all 2: (.*)\n$/u.exec(said)![1]!, { cwd: tmpdir() });
-    expect(readdirSync(path.join(temporary, "checkouts"))).toEqual([]);
+  describe("the line at exit for several checkouts that stay", () => {
+    /** Two checkouts that Omega made under `area`, and the line for them and for `more`. */
+    const several = async (area = "area"): Promise<{ readonly made: readonly string[]; readonly line: (more?: readonly string[]) => string }> => {
+      const { lane } = await finished(commitNew);
+      mkdirSync(path.join(temporary, area));
+      vi.stubEnv("TMPDIR", path.join(temporary, area));
+      const { prepareBackgroundWorktree } = await import("./background-worktrees.js");
+      const made: string[] = [];
+      for (const taskId of ["bg-1", "bg-2"]) {
+        const result = await prepareBackgroundWorktree({ workspaceRoot: workspaces[0]!, sessionId: "several", taskId });
+        if (result.ok) made.push(result.worktree.path);
+      }
+      expect(made).toHaveLength(2);
+      return {
+        made,
+        line: (more = []) => formatKeptWorkAtExit([...made, ...more].map((place, at) => ({ ...lane, id: `bg-${at + 1}`, worktree: { ...lane.worktree!, path: place } })), "s", []),
+      };
+    };
+    const platform = process.platform;
+    afterEach(() => { Object.defineProperty(process, "platform", { value: platform }); });
+
+    it.skipIf(platform === "win32").each(["area", "it's two"])("says how many, and one command removes them, in %s", async (area) => {
+      const { made, line } = await several(area);
+      expect(line()).toContain(`work of 2 background lanes (bg-1, bg-2) is not merged and stays in ${path.dirname(made[0]!)}.`);
+      execSync(/ To remove all 2: (.*)\n$/u.exec(line())![1]!, { cwd: tmpdir() });
+      expect(made.filter((checkout) => existsSync(checkout))).toEqual([]);
+    });
+
+    it("leaves out a folder elsewhere, and has no command when Omega did not make each one", async () => {
+      const { made, line } = await several();
+      const other = folder();
+      expect(line([other])).toBe(line());
+      const session = path.dirname(made[0]!);
+      const byHand = path.join(session, "by-hand");
+      mkdirSync(byHand);
+      expect(line([byHand])).toContain(`work of 3 background lanes (bg-1, bg-2, bg-3) is not merged and stays in ${session}.`);
+      expect(line([byHand])).not.toContain("To remove");
+    });
+
+    it.skipIf(platform === "win32")("has no command when a link leads to the checkouts", async () => {
+      const { made, line } = await several();
+      const session = path.dirname(made[0]!);
+      renameSync(session, `${session}-moved`);
+      symlinkSync(`${session}-moved`, session);
+      expect(line()).toContain("work of 2 background lanes");
+      expect(line()).not.toContain("To remove");
+    });
+
+    it.skipIf(platform === "win32").each([["RUNNER~1 a", true], ["R&D", false], ["100%", false], ["a,b", false]])("on Windows has a command in %j: %s", async (area, printed) => {
+      const { made, line } = await several(area);
+      Object.defineProperty(process, "platform", { value: "win32" });
+      if (printed) expect(line()).toContain(` To remove all 2: cmd /c rmdir /s /q "${made[0]}" "${made[1]}"\n`);
+      else expect(line()).not.toContain("To remove");
+    });
+  });
+
+  it("a restored lane that names a folder Omega did not make: no line has a command to remove it", async () => {
+    const { startAgain, lane } = await finished(commitNew);
+    const other = folder();
+    const next = await startAgain();
+    next.tasks[0]!.worktree = { ...lane.worktree!, path: other };
+    const { artifact: _none, ...cancelled } = { ...next.tasks[0]!, status: "cancelled" as const };
+    const texts = [formatBackgroundTasks(next.tasks, false), formatBackgroundArtifact(cancelled, false)];
+    for (const text of texts) {
+      expect(text).toContain(other);
+      expect(text).not.toContain("remove it:");
+    }
   });
 
   it.skipIf(process.platform === "win32")("a checkout that cannot be moved stays whole, and the cancel names the patch", async () => {

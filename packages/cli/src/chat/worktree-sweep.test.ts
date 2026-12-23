@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
   createWorktreeSweepFsIo,
   DEFAULT_WORKTREE_SWEEP_MAX_AGE_HOURS,
+  MADE_CHECKOUTS,
   resolveWorktreeSweepMaxAgeMs,
   runWorktreeSweep,
   selectOrphanedWorktrees,
@@ -221,6 +222,7 @@ describe("createWorktreeSweepFsIo — real fs effects against a temp root", () =
 
   it("removes a checkout and prunes now-empty parents, but never the root", () => {
     const { checkout1, checkout2, checkout3 } = seed();
+    writeFileSync(path.join(path.dirname(checkout3), MADE_CHECKOUTS), "task3\n");
     const io = createWorktreeSweepFsIo({ bucketDir: path.join(root, "bucket1"), sessions: new Set(["sessA"]) });
     io.removeDirectory(checkout1);
     expect(existsSync(checkout1)).toBe(false);
@@ -228,7 +230,7 @@ describe("createWorktreeSweepFsIo — real fs effects against a temp root", () =
     expect(existsSync(path.dirname(checkout1))).toBe(true);
     expect(() => io.removeDirectory(checkout3)).toThrow(/outside this repository's worktrees/);
     createWorktreeSweepFsIo({ bucketDir: path.join(root, "bucket2"), sessions: new Set(["sessB"]) }).removeDirectory(checkout3);
-    // sessB and bucket2 became empty — pruned; the root itself survives.
+    // sessB held only the names Omega wrote, and bucket2 nothing — pruned; the root itself survives.
     expect(existsSync(path.join(root, "bucket2"))).toBe(false);
     expect(existsSync(root)).toBe(true);
     expect(existsSync(checkout2)).toBe(true);

@@ -1,13 +1,13 @@
 import { createHash } from "node:crypto";
 import { constants, existsSync, realpathSync, rmSync } from "node:fs";
-import { copyFile, lstat, mkdir, mkdtemp, readdir, readFile, readlink, realpath, rename, rm, stat, utimes, writeFile } from "node:fs/promises";
+import { appendFile, copyFile, lstat, mkdir, mkdtemp, readdir, readFile, readlink, realpath, rename, rm, stat, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { execGit } from "./git-exec.js";
 import { resolveGitStartPoint } from "./chat-worktree.js";
 import { boundIdentifier, createIdentifierSuffix } from "../identifiers.js"; import { CHANGED_NAMES_OPTIONS, chatDiffPathspecs } from "./diff-exclusions.js"; import { ownField } from "../own-fields.js"; import { recordedDiffParts } from "./background-worktree-base.js"; import type { ChatBackgroundMergeReceipt } from "./background-tasks.js";
 import { containedWorkspaceDir } from "./contained-workspace-dir.js";
-import { LEAVING_CHECKOUT } from "./worktree-sweep.js";
+import { isBackgroundWorktreePath, isStrictlyInside, LEAVING_CHECKOUT, MADE_CHECKOUTS, worktreeBucket } from "./worktree-sweep.js";
 import { formatWorktreeSetupFailure, setupCreatedWorktree } from "./worktree-setup.js";
 
 /**
@@ -226,6 +226,8 @@ export async function prepareBackgroundWorktree(input: {
   }
   try {
     await mkdir(path.dirname(root), { recursive: true });
+    // Without this line the checkout works as well: only no command to remove it with others is printed.
+    await appendFile(path.join(path.dirname(root), MADE_CHECKOUTS), `${path.basename(root)}\n`).catch(() => undefined);
     await execGit(["-C", topLevel, "worktree", "add", "-b", branch, root, startPoint], {
       cwd: topLevel,
       timeoutMs: input.timeoutMs ?? GIT_WORKTREE_ADD_TIMEOUT_MS
@@ -660,24 +662,6 @@ function sanitizeRefPart(value: string): string {
   // Keep a deterministic digest at the end. Truncating only the readable prefix made distinct
   // UUID-backed sessions share one checkout path (and branch) once their ids exceeded 48 chars.
   return boundIdentifier(readable, 48);
-}
-
-function worktreeBucket(): string {
-  return path.join(tmpdir(), "omega-chat-worktrees");
-}
-
-/**
- * Whether `candidate` could be a checkout this module made: an absolute path, spelled without `.` or
- * `..` segments, strictly inside the worktree area. A path read back from a session record can say
- * anything, so it must pass this before git runs in it or a removal reaches it.
- */
-function isBackgroundWorktreePath(candidate: string): boolean {
-  return path.isAbsolute(candidate) && path.resolve(candidate) === candidate && isStrictlyInside(worktreeBucket(), candidate);
-}
-
-function isStrictlyInside(parent: string, candidate: string): boolean {
-  const relative = path.relative(parent, candidate);
-  return relative !== "" && !relative.startsWith("..") && !path.isAbsolute(relative);
 }
 
 /** `candidate` is strictly inside `bucket` as spelled and, when it exists, by real path too. */
