@@ -814,12 +814,29 @@ export interface AdversarialVerifyPriorTurns {
 /** What the words of a verifier's reply, in upper case, say; `unreadable` when they name neither a verdict nor a flaw. */
 function readVerdictWords(upper: string): { readonly correct: boolean; readonly wrong: boolean; readonly unreadable: boolean } {
   const rejects = /VERDICT["'*_`\s:#–—-]+(?:WRONG|INCORRECT|NOT CORRECT|UNCERTAIN|FAIL)/.test(upper);
-  const flaw = /\bFLAWS?["'*_`]*\s*:["'*_`\s]*(.*)/.exec(upper)?.[1] ?? "";
-  const namesFlaw = !/^(?:(?:NONE|NO FLAWS?)(?: FOUND)?|NO|NULL|N\/A|NOTHING|-)?[\s"'*_`.,[\]{}]*$/.test(flaw);
+  // The verdict alone on its line, or as a JSON field: `"CORRECT", "WRONG" or ...` is a list to choose from.
+  const marked =
+    /VERDICT["'*_`\s]*:["'*_`\s]*CORRECT(?:["'*_`.!]*[^\S\n]*(?:\n|$)|"\s*(?:\}|,\s*(?:"[^"\n]*"\s*:|\})))/.test(upper);
   return {
-    correct: /VERDICT:\s*CORRECT(?![A-Z])/.test(upper) ||
-      (!rejects && !namesFlaw && /VERDICT["'*_`\s]*:["'*_`\s]*CORRECT(?:["'*_`.!]*[^\S\n]*(?:\n|$)|"\s*[,}])/.test(upper)),
+    correct: /VERDICT:\s*CORRECT(?![A-Z])/.test(upper) || (marked && !rejects && !FLAW_LABELS.some((label) => namesFlaw(upper, label))),
     wrong: /VERDICT["'*_`\s]*:["'*_`\s]*WRONG/.test(upper),
-    unreadable: !rejects && !namesFlaw
+    unreadable: !rejects && !marked && !namesFlaw(upper, FLAW_LABELS[0])
   };
+}
+
+/** The labels a flaw stands behind: `FLAW:`, which also refuses a reply without a verdict, and other words for it. */
+const FLAW_LABELS = [
+  "FLAWS?",
+  "(?:FLAW(?:ED|S)?(?:[ _][A-Z]+){0,3}|(?:ISSUE|PROBLEM|DEFECT|BUG|ERROR)S?(?:[ _]FOUND)?)"
+] as const;
+
+/** What stands behind such a label when there is no flaw: nothing, or words such as `none found`, `null` or `N/A - all good`. */
+const NO_FLAW =
+  /^(?:(?:NONE|NOTHING|NO (?:FLAW|ISSUE|PROBLEM)S?)(?: (?:FOUND|IDENTIFIED|DETECTED))?(?: IN THE [A-Z]+)?|NO|NULL|FALSE|0|N\/A|-)?(?:[\s.,;–—-]+ALL GOOD)?[\s"'*_`.,[\]}]*$/;
+
+/** True when a line or JSON field of the reply (in upper case) with this label says something other than "no flaw". */
+function namesFlaw(upper: string, label: string): boolean {
+  // A list is read to its end, and any other JSON value up to the next field.
+  const said = new RegExp(`(?<![A-Z]|NO )${label}["'*_\`]*\\s*:["'*_\`\\s]*(\\[[^\\]]*\\]|.*?(?=,\\s*"[^"\\n]*"\\s*:|$))`, "gm");
+  return [...upper.matchAll(said)].some((match) => !NO_FLAW.test(match[1]!));
 }
