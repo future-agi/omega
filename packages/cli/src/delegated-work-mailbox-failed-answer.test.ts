@@ -291,7 +291,7 @@ describe("a queue of deliveries when the first question gets no answer", () => {
     }
   }, 30_000);
 
-  it("worker-pool names a worker that never ran because the server refused the sign-in of the one before it", async () => {
+  it("worker-pool runs every worker when the server refuses the sign-in of their events", async () => {
     await queue("a", 1);
     await queue("b", 1);
     const append = FileAgentMailboxStore.prototype.appendDelivery;
@@ -305,10 +305,9 @@ describe("a queue of deliveries when the first question gets no answer", () => {
     try {
       const pool = ["worker-pool", "--worker", "agent:a", "--worker", "agent:b"];
       const result = await run(pool, worker(dir), "console.log('this one')");
-      expect(result).toMatchObject({ code: 0, runs: 1, left: ["b1"] });
-      expect(result.err).toContain(
-        "omega delegated-work worker-pool: stopped before this worker ran, so the work is still queued: agent:b\n",
-      );
+      expect(result).toMatchObject({ code: 0, runs: 2, left: [] });
+      expect(result.err).not.toContain("stopped before");
+      expect(result.err).toContain("the server refused this worker's events (401 or 403)");
     } finally {
       spy.mockRestore();
     }

@@ -1,5 +1,5 @@
 import { cliVersion } from "./cli-version.js";
-import { AsyncLocalStorage } from "node:async_hooks";
+import { AsyncScope } from "./async-scope.js";
 import path from "node:path";
 import { commandOwnsProcess } from "./bin-process.js";
 import {
@@ -838,7 +838,7 @@ async function runChatCommand(
   writeOut(io, formatChatConfigDiagnostics(configDiagnostics, { json }));
   const isTty = isInteractiveChatIo(io);
   let signalTurnController: AbortController | undefined;
-  const slashSignals = new AsyncLocalStorage<AbortSignal>();
+  const slashSignals = new AsyncScope<AbortSignal>();
   const liveSlashCommands = new Set<AbortController>();
   const getControlPromptSignal = () => slashSignals.getStore() ?? signalTurnController?.signal;
   const inputCoordinator = createChatInputCoordinator({
@@ -1946,7 +1946,7 @@ async function runChatCommand(
     unansweredNote: unansweredMessageNote(history),
     routeNote: sessionRouteChangeNote(savedSessionRoute(sessionRecord), liveRoute(), { sessionId, oneShot }),
     previousRoute: savedSessionRoute(sessionRecord),
-    ...(oneShot ? {} : { openElsewhereNote: sessionOpenElsewhereNote(sessionId, io.env ?? process.env) })
+    ...(oneShot ? {} : { openElsewhereNote: sessionOpenElsewhereNote(sessionId, io.env ?? process.env), turnsRemovedNote: turnsRemovedNote(sessionRecord) })
   });
   if (!json && isTty && restoredTurns === 0 && io.oneShot !== true) {
     // Fresh startup, before the first command: one Sandbox: line, only where chat's own shell runs here without a mount
@@ -3809,6 +3809,7 @@ async function runChatCommand(
     if (json) process.stderr.write(backgroundExitNotice); else writeBesideAnswer(io, backgroundExitNotice);
   }
   const failedTurnsLine = json || oneShot ? undefined : failedPipedTurnsLine(failedPipedTurns, turn); if (failedTurnsLine !== undefined) process.stderr.write(failedTurnsLine);
+  if (!oneShot) await saveTranscriptsOnClose(sessionStore);
   if (!json && !oneShotFailed && setup.heldMessage === undefined) {
     // W1-12: the exit line names the LIVE session (post-/resume·/fork switch), with a paste-ready
     // resume command. The hint is only printed when a durable record actually holds turns — never
@@ -3822,8 +3823,8 @@ async function runChatCommand(
       const oneShotResume = io.oneShot === true ? oneShotFailureContext(cfgArgs, model, finalSessionId, sessionRecord.id).resume : undefined;
       const recordId = liveChatSessionRef(sessionStore)?.recordId ?? sessionRecord.id;
       const resume = oneShotResume !== undefined ? `continue it: ${oneShotResume}` : resumeHint({ launchArgs: args, launchModel, model, sessionId: finalSessionId, recordId: sessionRecord.id });
-      if (isInteractiveChatIo(io)) writeOut(io, sessionExitLine({ recordId, resume }));
-      else { const exit = sessionExitForScript({ recordId, resume, plainResume: oneShotResume !== undefined ? resume : `resume: omega chat --continue (or --session ${finalSessionId})` }); writeOut(io, exit.stdout); (io.stderr ?? process.stderr).write(exit.stderr); }
+      if (isInteractiveChatIo(io)) writeOut(io, sessionExitLine({ recordId, resume }) + olderWindowExitNote(finalSessionId, io.env ?? process.env));
+      else { const exit = sessionExitForScript({ recordId, resume, plainResume: oneShotResume !== undefined ? resume : `resume: omega chat --continue (or --session ${finalSessionId})` }); writeOut(io, exit.stdout); (io.stderr ?? process.stderr).write(exit.stderr + olderWindowExitNote(finalSessionId, io.env ?? process.env)); }
     }
   }
   const droppedSchedules = droppedSchedulesNotice(workspaceRoot, io.env ?? process.env);
@@ -4050,7 +4051,8 @@ function createCapturingTraceSink(
 
 // (appended so no line above moves): `omega chat --worktree <name>`, the live session view and the `/cd` relaunch.
 import { recordEarlierMcpServersAtStart } from "./chat/mcp-earlier-servers.js";
-import { anotherChatNotice, liveSessionMessagingEnabled, processIsGone, registerLiveSession, sessionOpenElsewhereNote } from "./chat/live-sessions.js"; import { scheduleCutOffNotice, scheduleNotSavedNotice } from "./chat/schedule-surface.js";
+import { anotherChatNotice, liveSessionMessagingEnabled, olderWindowExitNote, processIsGone, registerLiveSession, sessionOpenElsewhereNote } from "./chat/live-sessions.js"; import { scheduleCutOffNotice, scheduleNotSavedNotice } from "./chat/schedule-surface.js";
+import { saveTranscriptsOnClose, turnsRemovedNote } from "./chat/session-controls.js";
 import { redactVisibleCredentialAndPathText } from "./chat/sensitive-text-redaction.js";
 import { DEMO_ANSWER_LINE, dropRefusedEnvKeys, personAtTerminal, rememberChatVendor } from "./chat/unnamed-model.js";
 import { pendingChatRelaunch, runChatRelaunchSync, takeChatRelaunch } from "./chat/chat-relaunch.js"; import { envBeforeTaking } from "./chat/taken-env-keys.js"; import { showWaitingLines } from "./chat/cd-waiting-messages.js";

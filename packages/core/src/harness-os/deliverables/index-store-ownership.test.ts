@@ -46,6 +46,26 @@ describe("owner scoping", () => {
     expect(() => idx.withOwner("  ", async () => 1)).toThrow();
   });
 
+  it.each([
+    { kind: "file", make: () => createFileDeliverableIndex(file(), { defaultOwnerAccountId: "ws" }) },
+    { kind: "memory", make: () => createInMemoryDeliverableIndex({ defaultOwnerAccountId: "ws" }) }
+  ])("keeps the owner of one $kind index out of another index that is used inside it", async ({ make }) => {
+    const outer = make();
+    const inner = make();
+    await outer.withOwner("ana", async () => {
+      await inner.put(entry("a"));
+      // Another owner in another index is no switch of the owner in this one.
+      await inner.withOwner("bob", async () => {
+        await Promise.all([inner.put(entry("b")), outer.put(entry("c"))]);
+        expect(() => outer.withOwner("bob", async () => 1)).toThrow(/cannot switch/);
+      });
+      await outer.withOwner("ana", () => outer.put(entry("d")));
+      await outer.put(entry("e"));
+    });
+    expect((await inner.list()).map((row) => row.ownerAccountId)).toEqual(["bob", "ws"]);
+    expect((await outer.list()).map((row) => row.ownerAccountId)).toEqual(["ana", "ana", "ana"]);
+  });
+
   it("grants read access to a named account but never ownership (getOwned ignores grants)", async () => {
     const idx = createInMemoryDeliverableIndex();
     await idx.withOwner("ana", () => idx.put(entry("a", { grantedAccountIds: ["bob", " ", "ana", "bob"] })));

@@ -25,7 +25,7 @@
  * @module session-provider
  */
 
-import { AsyncLocalStorage } from "node:async_hooks";
+import { AsyncScope } from "./async-scope.js";
 import { randomBytes } from "node:crypto";
 import {
   AgentBrowserError,
@@ -753,7 +753,7 @@ export class PlaywrightBrowserSessionProvider implements BrowserSessionProvider 
   private readonly takeoverLeaseHeartbeatMs: number;
   private takeoverReclaimTimer?: ReturnType<typeof setTimeout>;
   /** Marks work admitted through `withSession`, allowing it to finish after close/shutdown gates are raised. */
-  private readonly driveContext = new AsyncLocalStorage<DriveContext>();
+  private readonly driveContext = new AsyncScope<DriveContext>();
   private providerState: "open" | "shutting_down" | "shutdown" = "open";
   private shutdownPromise?: Promise<void>;
   private activeOperations = 0;

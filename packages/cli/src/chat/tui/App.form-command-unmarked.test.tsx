@@ -4,7 +4,7 @@ import { ChatApp } from "./App.js";
 import { Composer } from "./components/Composer.js";
 import { useComposerDraft } from "./composer-draft.js";
 import { memoryComposerDraftStore } from "./composer-draft-store.js";
-import { FORM_TEXT_DROPPED } from "./form-command.js";
+import { SECRET_COMMAND_WAITS } from "./form-command.js";
 import {
   cleanup,
   KEY,
@@ -143,7 +143,7 @@ describe("a terminal that does not mark pastes, text at once behind a command", 
   it("one word pasted with a command that asks for a secret is not used, and the chat says so", async () => {
     const view = await open();
     await read(view, ["/login\rcorrect-horse\r"]);
-    await said(view, FORM_TEXT_DROPPED);
+    await vi.waitFor(() => expect(screen(view)).toContain(SECRET_COMMAND_WAITS));
     expect(view.frames.join("\n") + view.saved.join("\n")).not.toContain("correct-horse");
   });
 
@@ -153,7 +153,7 @@ describe("a terminal that does not mark pastes, text at once behind a command", 
       const view = await open();
       await read(view, [`${command}\rp`]);
       const refused = () =>
-        vi.waitFor(() => expect(screen(view)).toContain("Press Enter, then type the secret."));
+        vi.waitFor(() => expect(screen(view)).toContain("Press Enter, then type it again."));
       await refused();
       for (const letter of "assword") {
         await pause(130);
@@ -174,14 +174,67 @@ describe("a terminal that does not mark pastes, text at once behind a command", 
     },
   );
 
-  it("a key typed slowly is left out once it looks like one, and the chat says so", async () => {
+  describe.each(["/login", "/connect openai"])("%s and a key of which only the first letters came at once", (command) => {
+    it.each([
+      [1, 80],
+      [1, 140],
+      [3, 80],
+      [3, 140],
+      [5, 140],
+      [9, 80],
+      [9, 140],
+    ])("%i letters, the others %i ms apart: none of it is shown or saved", async (first, gap) => {
+      const view = await open();
+      await read(view, [`${command}\r${KEY.slice(0, first)}`]);
+      for (const letter of KEY.slice(first)) {
+        await pause(gap);
+        view.stdin.write(letter);
+      }
+      await pause(1_300);
+      await vi.waitFor(() => expect(screen(view)).toContain(SECRET_COMMAND_WAITS));
+      expect(view.saved.at(-1)?.trimEnd()).toBe(command);
+      const seen = view.frames.join("\n") + view.saved.join("\n");
+      expect(seen).not.toContain(KEY.slice(first, first + 3));
+      expect(view.messages).toEqual([]);
+    });
+
+    it("text is taken again once the person changes the command", async () => {
+      const view = await open();
+      await read(view, [`${command}\r${KEY.slice(0, 5)}`]);
+      await vi.waitFor(() => expect(screen(view)).toContain(SECRET_COMMAND_WAITS));
+      await pause(1_300);
+      view.stdin.write("\x15"); // Ctrl-U on the empty line below the command, then on the command
+      await pause(50);
+      view.stdin.write("\x7f");
+      await pause(50);
+      view.stdin.write("\x15");
+      await vi.waitFor(() => expect(view.saved.at(-1)?.trim()).toBe(""));
+      view.stdin.write("hello");
+      await vi.waitFor(() => expect(screen(view)).toContain("› hello"));
+    });
+
+    it("a sentence that came with the command stays, with what is typed behind it", async () => {
+      const view = await open();
+      await read(view, [`${command}\rkeep the first`]);
+      await said(view, KEPT);
+      for (const letter of " and last") {
+        await pause(80);
+        view.stdin.write(letter);
+      }
+      await vi.waitFor(() =>
+        expect(view.saved.at(-1)?.trimEnd()).toBe(`${command}\nkeep the first and last`),
+      );
+    });
+  });
+
+  it("a key typed slowly is left out from its first letter, and the chat says so", async () => {
     const view = await open();
     await read(view, ["/setup\rs"]);
     for (const letter of KEY.slice(1)) {
       view.stdin.write(letter);
       await pause(130);
     }
-    await said(view, KEY_LEFT_OUT);
+    await vi.waitFor(() => expect(screen(view)).toContain(SECRET_COMMAND_WAITS));
     expect(view.saved.at(-1)).toBe("/setup\n");
     expect(view.messages).toEqual([]);
   });

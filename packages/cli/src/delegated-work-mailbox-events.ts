@@ -38,8 +38,8 @@ export interface DelegatedWorkMailboxWorkerEventStreamParser {
   readonly unfinishedAnswers: readonly DelegatedWorkMailboxWorkerEventParseError[];
   /** Whether `close` stopped waiting because nothing made progress within the limit. */
   readonly gaveUp: boolean;
-  /** Whether the server took no event and refused each one because of the sign-in (401 or 403), as it would the next ones. */
-  readonly signInRefused: boolean;
+  /** The entries of `undelivered` for events that the server refused because of the sign-in (401 or 403). */
+  readonly signInRefused: readonly DelegatedWorkMailboxWorkerEventParseError[];
   /**
    * Reads the chunk at once and queues the events in it. The promise settles when they are delivered. Do not return it to a
    * sandbox: a sandbox keeps only part of the output that arrives while its observer is busy, and drops it soon after the exit.
@@ -133,7 +133,7 @@ export function createDelegatedWorkMailboxWorkerEventStreamParser(
   const undelivered: DelegatedWorkMailboxWorkerEventParseError[] = [];
   const undeliveredAnswers: DelegatedWorkMailboxWorkerEventParseError[] = [];
   const unfinishedAnswers: DelegatedWorkMailboxWorkerEventParseError[] = [];
-  let accepted = 0, signInRefusals = 0;
+  const signInRefused: DelegatedWorkMailboxWorkerEventParseError[] = [];
   const giveUp = new AbortController();
   let limitMs = settleMs;
   let restart = (): void => {};
@@ -160,7 +160,6 @@ export function createDelegatedWorkMailboxWorkerEventStreamParser(
           waiting.set(place, step);
           progressed(extraMs);
         });
-        accepted += 1;
       } catch (error) {
         if (giveUp.signal.aborted) return; // already listed by close
         const step = waiting.get(place);
@@ -172,9 +171,8 @@ export function createDelegatedWorkMailboxWorkerEventStreamParser(
           reason: maskCaughtErrorText(error, `${what}: ${error instanceof Error ? error.message : String(error)}`)
         };
         errors.push(failed);
-        if (step !== "sent") accepted += 1;
-        else if (isSignInRefusal(error)) signInRefusals += 1;
         if (step === "sent") undelivered.push(failed);
+        if (step === "sent" && isSignInRefusal(error)) signInRefused.push(failed);
         if (step === "answering") undeliveredAnswers.push(failed);
         if (step === "stored") {
           unfinishedAnswers.push(failed);
@@ -244,7 +242,7 @@ export function createDelegatedWorkMailboxWorkerEventStreamParser(
       return giveUp.signal.aborted;
     },
     get signInRefused() {
-      return accepted === 0 && signInRefusals > 0 && signInRefusals === undelivered.length;
+      return signInRefused;
     },
     onChunk(source, chunk) {
       const lines = `${buffers[source]}${chunk}`.split("\n");

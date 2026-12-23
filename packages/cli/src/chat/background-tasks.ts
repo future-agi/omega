@@ -1326,7 +1326,7 @@ function recordedDiffGaps(worktree: ChatBackgroundWorktreeArtifact): string | un
   const gaps = [
     ...(diff.endsWith("\n... truncated ...") ? ["the diff is cut"] : []),
     ...(/^Binary files .* differ$/mu.test(diff) ? ["binary files have no content"] : []),
-    // Files under protected paths, and those of a folder that was recorded as a whole.
+    // New files, those under protected paths, and those of a folder that was recorded as a whole.
     ...(statusPaths(ownField(worktree, "status") ?? "").some((file) => !parts.has(file)) ? ["some files are only named"] : [])
   ];
   return gaps.length > 0 ? gaps.join(", ") : undefined;
@@ -1362,7 +1362,7 @@ function checkoutLines(worktree: ChatBackgroundWorktreeArtifact, checkout: "read
     `Path: ${worktree.path}`,
     `Branch: ${worktree.branch}`,
     ...(checkout === "readable"
-      ? ["This turn can read the files under that path, and only read them. The diff excerpt below can be cut and never shows a binary file's content: read each changed file there, and copy a binary file with a shell command."]
+      ? ["This turn can read the files under that path, and only read them. The diff excerpt below can be cut and never shows the content of a new or a binary file: read each changed file there, and copy a binary file with a shell command."]
       : [])
   ];
 }

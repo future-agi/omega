@@ -157,3 +157,30 @@ function spawnGit(args: readonly string[], options: GitExecOptions, named = args
     });
   });
 }
+
+/** Git processes that may run at the same time where one is needed for each file. */
+const GIT_PROCESSES_AT_ONCE = 8;
+
+/**
+ * `run`, which starts one git process, for every item: a few at a time, however many items there are. The results are in
+ * the order of the items. After a result that `stop` accepts nothing more is started, and the later results are missing.
+ */
+export async function eachWithGit<T, R>(
+  items: readonly T[],
+  run: (item: T) => Promise<R>,
+  stop: (result: R) => boolean = () => false
+): Promise<R[]> {
+  const results: R[] = [];
+  let next = 0;
+  let stopped = false;
+  const lane = async (): Promise<void> => {
+    while (!stopped && next < items.length) {
+      const index = next++;
+      const result = await run(items[index]!);
+      results[index] = result;
+      if (stop(result)) stopped = true;
+    }
+  };
+  await Promise.all(Array.from({ length: GIT_PROCESSES_AT_ONCE }, lane));
+  return results;
+}

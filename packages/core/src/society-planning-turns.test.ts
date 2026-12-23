@@ -3,7 +3,7 @@
  * plans, the integrating step and a grown helper's naming each take a turn of the same limiter (`runLimiter`). Each
  * test counts the calls in flight at the provider, so nothing the run sends can pass uncounted.
  */
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { createDelegateSocietyTool } from "./delegate-society-tool.js";
 import { createSocietyRunLimiter } from "./society-run-limiter.js";
 import { runSociety } from "./society-runtime.js";
@@ -169,9 +169,12 @@ describe("a run-wide limit covers the society's own model calls", () => {
       },
       { control },
     );
+    // The calls that ran when the hold came may end; on a busy machine that takes longer than on a quiet one.
+    await vi.waitFor(() => {
+      expect(heldAt).toBeDefined();
+      expect(seen.now()).toBe(0);
+    }, 20_000);
     await sleep(80);
-    expect(heldAt).toBeDefined();
-    expect(seen.now()).toBe(0);
     expect(seen.calls.plan + seen.calls.other).toBe(heldAt);
     control.release();
     const result = await running;

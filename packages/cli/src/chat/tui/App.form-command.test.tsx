@@ -1,7 +1,8 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { EARLY_TEXT_KEPT, FORM_TEXT_DROPPED, FORM_TEXT_KEPT } from "./form-command.js";
+import { EARLY_TEXT_KEPT, FORM_TEXT_DROPPED, FORM_TEXT_KEPT, SECRET_COMMAND_WAITS } from "./form-command.js";
 import {
   cleanup,
+  KEY,
   CARD,
   MARKS_PASTES,
   newTerminal,
@@ -217,12 +218,13 @@ describe("text that comes together with a command", () => {
     const { stdin, messages, frames } = await open();
     stdin.write(`/login\r${TYPED}\r`);
     await pause(150);
-    expect(frames.at(-1)).toContain("Enter runs the first line.");
+    expect(frames.at(-1)?.replace(/\s+/gu, " ")).toContain(SECRET_COMMAND_WAITS);
     await pause(1_100);
     for (const key of "more") {
       stdin.write(key);
       await pause(5);
     }
+    await pause(300); // an Enter in the same moment is a part of the text
     stdin.write("\r");
     await vi.waitFor(() => expect(frames.at(-1)).toContain("Sign in"));
     await pause(150);
@@ -355,6 +357,34 @@ describe("text that comes together with a command", () => {
       await vi.waitFor(() => expect(messages.at(-1)).toBe("next"));
     },
   );
+
+  it.each([
+    ["/theme", ["do", " ", "not", "\b", "t delete", "\n"], "do not delete"],
+    ["/setup", ["do not", " delete"], "do not delete"],
+    ["/login", ["my key ", KEY, " is new"], "my key is new"],
+  ])(
+    "%s on the first screen: the text behind it is in the box once the chat is there",
+    async (command, typed, text) => {
+      const { messages, saved, frames } = await open({ first: { command, typed } });
+      await vi.waitFor(() => expect(saved.at(-1)?.trim()).toBe(text));
+      await pause(250);
+      expect(messages).toEqual([]);
+      expect(frames.join("\n") + saved.join("\n")).not.toContain(KEY);
+    },
+  );
+
+  it("what is typed at the trust card comes behind it, on a line of its own", async () => {
+    const { stdin, lastFrame, messages, saved } = await open({
+      trust: true,
+      first: { command: "/setup", typed: ["first part"] },
+    });
+    await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/trust/iu));
+    stdin.write("second part");
+    await pause(300);
+    stdin.write("\x1b"); // decide later
+    await vi.waitFor(() => expect(saved.at(-1)?.trim()).toBe("first part\nsecond part"));
+    expect(messages).toEqual([]);
+  });
 
   it("another command right after the first one runs", async () => {
     const { stdin, lastFrame } = await open();

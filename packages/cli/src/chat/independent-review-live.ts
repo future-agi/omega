@@ -15,6 +15,7 @@ import {
   createCooperativeDelegateSocietyTool,
   type ChatDelegateSocietyWiring,
 } from "./delegate-society-wiring.js";
+import { chatDiffPathspecs } from "./diff-exclusions.js";
 import { computeReviewDiff, parseReviewScope, type ReviewScope } from "./git-diff.js";
 
 export interface LiveIndependentReviewOptions {
@@ -39,7 +40,7 @@ export function createLiveIndependentReviewRunner(
     const parsed = parseReviewScope(request.scope);
     const scope: ReviewScope =
       parsed.mode === "freeform" ? { mode: "uncommitted", rest: parsed.rest } : parsed;
-    const diff = await computeReviewDiff(options.workspaceRoot, scope);
+    const diff = await computeReviewDiff(options.workspaceRoot, scope, undefined, chatDiffPathspecs);
     if (!diff.ok || diff.diff === undefined || diff.diff.trim().length === 0) {
       return {
         ok: false,

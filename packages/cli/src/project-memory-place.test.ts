@@ -1,6 +1,7 @@
 /** A project's memory that a link leads out of the project: used in a folder nobody trusted only by the person who shared it that way. */
 import { execFileSync } from "node:child_process";
 import {
+  chmodSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
@@ -327,3 +328,19 @@ it("a link that leads to itself has no place", () => {
   expect(placeOf(other, ".omega")).toBeUndefined();
   expect(memoryFileHold(memoryOf(other))).toBe("came-with-project");
 });
+
+it.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
+  "a link to a folder that cannot be read is held; a closed .omega/ that is no link gives its error",
+  () => {
+    const closed = path.join(mine, ".omega");
+    share();
+    chmodSync(closed, 0o000);
+    try {
+      expect(placeOf(other, path.join(".omega", "chat-memory.json"))).toBeUndefined();
+      expect(memoryFileHold(memoryOf(other))).toBe("came-with-project");
+      expect(() => memoryFileHold(memoryOf(mine))).toThrow(/EACCES/u);
+    } finally {
+      chmodSync(closed, 0o755);
+    }
+  },
+);

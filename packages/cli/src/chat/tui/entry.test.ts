@@ -1,5 +1,5 @@
 import { EventEmitter } from "node:events";
-import { closeSync, mkdtempSync, openSync, readFileSync, rmSync, statSync } from "node:fs";
+import { closeSync, mkdtempSync, openSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
@@ -247,6 +247,38 @@ describe("shouldOnboard (first-run onboarding)", () => {
   it("explicit --onboarding/--getstarted still open the wizard over a persisted dismissal", () => {
     expect(shouldOnboard(["--onboarding"], noCreds, false, false, true)).toBe(true);
     expect(shouldOnboard(["--getstarted"], withKey, false, false, true)).toBe(true);
+  });
+
+  it("counts a provider the user added, and a saved route or resumed session that is ready to answer", () => {
+    const home = mkdtempSync(path.join(os.tmpdir(), "omega-added-provider-"));
+    const env: NodeJS.ProcessEnv = { OMEGA_HOME: home, ADDED_KEY: "present" };
+    try {
+      writeFileSync(path.join(home, "models.json"), JSON.stringify({
+        version: 1,
+        providers: { added: { baseUrl: "http://127.0.0.1:9/v1", auth: { env: "ADDED_KEY" }, defaultModel: "added-model" } },
+        models: [{ id: "added-model", provider: "added" }],
+      }));
+      const saved = { backend: "added", model: "added-model" };
+      const launch = (args: string[], over: NodeJS.ProcessEnv, completed: boolean, route?: { backend?: string; model?: string }): boolean =>
+        shouldOnboard(args, over, false, completed, false, false, false, route);
+      // Setup finished with the added provider: the next launch goes straight to the composer.
+      expect(launch([], env, true, saved)).toBe(false);
+      // `/model` saved the route and setup never ran.
+      expect(launch([], env, false, saved)).toBe(false);
+      expect(launch([], env, false, { ...saved, backend: "Added" })).toBe(false);
+      expect(launch([], withKey, false, { backend: "anthropic" })).toBe(false);
+      // A resumed session is not a first run.
+      expect(launch(["--continue"], env, false)).toBe(false);
+      expect(launch(["--session", "chat-1"], withKey, false)).toBe(false);
+      // Controls: a new project, a saved route with no key, and a resume with nothing usable still get setup.
+      expect(launch([], env, false)).toBe(true);
+      expect(launch([], { OMEGA_HOME: home }, false, saved)).toBe(true);
+      expect(launch([], { OMEGA_HOME: home }, true, saved)).toBe(true);
+      expect(launch(["--continue"], noCreds, false)).toBe(true);
+      expect(launch(["--onboarding"], env, true, saved)).toBe(true);
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
   });
 
   it("does not block remote workspace mode on local provider onboarding", () => {
@@ -538,6 +570,55 @@ describe("TUI terminal lifecycle cleanup", () => {
 
     expect(readFileSync(target, "utf8")).toBe("\u001B[?1049l");
     expect(writes).toEqual([]);
+  });
+
+  // Ink's signal-exit re-raises a signal the moment its own listener is the only one left, which ended the process
+  // while the running turn was still being saved. The chat's listener has to stay registered until shutdown is done.
+  it.each(["SIGTERM", "SIGHUP"] as const)("keeps its %s listener until shutdown has finished", async (signal) => {
+    const processRef = new EventEmitter();
+    const exits: number[] = [];
+    let finishShutdown = (): void => {};
+    const lifecycle = installTuiLifecycleCleanup({
+      controller: { stop: () => {}, shutdown: () => new Promise((resolve) => { finishShutdown = () => resolve({ ok: true }); }) },
+      output: { write: () => {} },
+      input: {},
+      alternateScreen: false,
+      process: processRef,
+      terminate: (code) => { exits.push(code); },
+    });
+    const seenByOthers: number[] = [];
+    processRef.on(signal, () => { seenByOthers.push(processRef.listenerCount(signal)); });
+    processRef.emit(signal);
+    expect(seenByOthers).toEqual([2]);
+    expect(exits).toEqual([]);
+    finishShutdown();
+    await vi.waitFor(() => expect(exits).toEqual([signal === "SIGTERM" ? 143 : 129]));
+    expect(processRef.listenerCount(signal)).toBe(1);
+    lifecycle.dispose();
+  });
+
+  // A closed terminal fails the chat's reads, often before the hang-up signal and sometimes without one.
+  it("finishes shutdown when a read on the closed terminal fails", async () => {
+    const input = Object.assign(new EventEmitter(), { isTTY: true }) as unknown as NodeJS.ReadStream;
+    const exits: number[] = [];
+    let finishShutdown = (): void => {};
+    let shutdowns = 0;
+    const lifecycle = installTuiLifecycleCleanup({
+      controller: { stop: () => {}, shutdown: () => { shutdowns += 1; return new Promise((resolve) => { finishShutdown = () => resolve({ ok: true }); }); } },
+      output: { write: () => {} },
+      input,
+      alternateScreen: false,
+      process: new EventEmitter(),
+      terminate: (code) => { exits.push(code); },
+    });
+    const gone = Object.assign(new Error("EIO"), { code: "EIO" });
+    for (let i = 0; i < 3; i += 1) input.emit("error", gone);
+    expect(shutdowns).toBe(1);
+    expect(exits).toEqual([]);
+    finishShutdown();
+    await vi.waitFor(() => expect(exits).toEqual([129]));
+    expect(input.listenerCount("error")).toBe(0);
+    lifecycle.dispose();
   });
 
   it("falls back to the stream when the output has no file descriptor", () => {

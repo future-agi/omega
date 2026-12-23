@@ -79,6 +79,25 @@ describe("broken pipe handlers", () => {
     }
   });
 
+  it.each([
+    ["a closed pipe", false, "EPIPE", 0],
+    ["a terminal that is gone", true, "EIO", 129],
+  ] as const)("ends a command cut off by %s, or with the failure code it had set", (_name, isTTY, code, ends) => {
+    const stream = Object.assign(new FakeStream(), { isTTY });
+    const exits: number[] = [];
+    const saved = process.exitCode;
+    try {
+      installBrokenPipeHandlers([stream], (exitCode) => exits.push(exitCode));
+      for (const own of [undefined, 0, 2]) {
+        process.exitCode = own;
+        stream.emit(Object.assign(new Error(code), { code }));
+      }
+    } finally {
+      process.exitCode = saved;
+    }
+    expect(exits).toEqual([ends, ends, 2]);
+  });
+
   it("leaves the exit to a shutdown that is under way", () => {
     const stdout = new FakeStream();
     const exits: number[] = [];

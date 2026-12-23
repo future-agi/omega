@@ -5195,7 +5195,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   // flushes it back to the composer. Pure state machine (see steer-delivery.ts) — this file only
   // drives the register/deliver/flush lifecycle at the runtime-loop io seam.
   const steerRegistry = createSteerRegistry();
-  let turnAcc = ""; let withdrawnCutAnswer: WithdrawnCutAnswer | undefined;
+  let turnAcc = ""; let withdrawnCutAnswer: WithdrawnCutAnswer | undefined; let announcedInput: string | undefined; let activeTurnAnswerCommitted = false; // the running turn's accepted answer is already in `history`
   // For the opt-in turn-timing sample: when this turn's first answer text streamed, and the run time
   // of its settled tools (approval waits excluded).
   let turnFirstStreamAtMs: number | undefined;
@@ -5957,9 +5957,13 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   // `/model <id>`, `/model gateway/<id>`, and `/model gateway <id>` can switch models in-session.
   let claudeCodeAuthProbed: ClaudeCodeAuthStatus | undefined;
   const bedrockRow = createBedrockModelRow(() => ({ vendor: activeProvider, providerId: activeProviderId, model }));
+  let leftToChoose: string | undefined; // after a sign-out: a vendor with another account, which the list does not know from its files
+  let signedOutOf: ProviderCredential | undefined; // the credential after which the person has to choose
+  const awaitsModelChoice = (): boolean => signedOutOf !== undefined && providerCredential(liveInnerProvider) === signedOutOf;
   const modelOptions = (): readonly TuiModelOption[] => {
     const effectiveEnv = options.io.env ?? process.env;
-    const found = withProbedLocalServers(detectAllProviderOptions(effectiveEnv)), base = [...found, ...bedrockRow(found)];
+    const found = withProbedLocalServers(detectAllProviderOptions(effectiveEnv)), base = [...found, ...bedrockRow(found)]
+      .map((option) => (option.vendor === leftToChoose && !option.configured ? { ...option, configured: true, via: "connect" as const } : option));
     const gatewayConfigured =
       activeProvider === "gateway" ||
       activeProviderId === "gateway" ||
@@ -6057,7 +6061,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   // Retry must sit at the physical-provider boundary. Every consumer (the runtime plus
   // provider-bound organs) receives this one shared wrapper, so a transient model call is
   // retried in place before a whole turn can consider route failover.
-  const retryingProviders = new WeakMap<ModelProvider, ModelProvider>();
+  const retryingProviders = new WeakMap<ModelProvider, ModelProvider>(); const signedOutGate = new SignedOutGate();
   // Every consumer shares the wrapper, so only the foreground turn's OWN requests (the live agent's
   // id — lanes are `chat-sub-*`, the verifier `chat-model-skeptic-verifier`) may paint the HUD.
   const transportRetryHud = createTransportRetryHud({
@@ -6102,7 +6106,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       ? provider
       : instrumentTuiReleaseProviderOperations(provider, releaseRuntimeObservation);
     // Text tool-calling wraps the guarded provider, so each re-ask of a malformed reply passes the gate, retry and deadline.
-    const prepared = withChatTextToolCalling(guardLiveProvider(decorateReasoningProvider(observedProvider)), hasFlag(options.args, CHAT_TEXT_TOOL_CALLING_FLAG), (text) =>
+    const prepared = withChatTextToolCalling(guardLiveProvider(decorateReasoningProvider(observedProvider), provider), hasFlag(options.args, CHAT_TEXT_TOOL_CALLING_FLAG), (text) =>
       handlers?.onMessage({ id: `text-tool-calling-${createIdentifierSuffix()}`, role: "system", text }));
     retryingProviders.set(provider, prepared);
     return prepared;
@@ -6112,18 +6116,18 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
    * takes. `fresh` must be a wrapper this session owns: the gate is installed on it in place, so its existing
    * metadata/capability projection is unchanged.
    */
-  const guardLiveProvider = (fresh: ModelProvider): ModelProvider => {
+  const guardLiveProvider = (fresh: ModelProvider, given: ModelProvider = fresh): ModelProvider => { // `given`: what `fresh` goes around
     // Gate each physical attempt, inside transport retries, and every provider-bound organ.
     const generate = fresh.generate;
     fresh.generate = async (request) => {
       assertControllerHeldAdmission();
-      return heldAdmissionApply(generate, fresh, [request]);
+      return signedOutGate.generate(providerCredential(given), request, (sent) => heldAdmissionApply(generate, fresh, [sent])); // a removed key stops here
     };
     const stream = fresh.stream;
     if (stream !== undefined) {
       fresh.stream = async function* (request): AsyncIterable<ModelStreamEvent> {
         assertControllerHeldAdmission();
-        yield* heldAdmissionApply(stream, fresh, [request]) as AsyncIterable<ModelStreamEvent>;
+        yield* signedOutGate.stream(providerCredential(given), request, (sent) => heldAdmissionApply(stream, fresh, [sent]) as AsyncIterable<ModelStreamEvent>);
       };
     }
     const retrying = retrySocietyCalls(
@@ -6208,14 +6212,32 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     sendHeldKeylessTasks(wasKeyless);
     return false;
   };
+  /**
+   * After the credential of this chat is gone: why `rebind` is not taken. Only the one saved in its place is; another one
+   * may be paid for by somebody else, or for each request, so the person chooses it. From a sign-in to a key the chat never
+   * goes by itself, also when the sign-in is still saved and does not work any more. `aside`: `rebind` is only for a call
+   * beside the answer (a summary), so a refusal leaves the chat on its model.
+   */
+  const otherCredentialRefusal = async (rebind: TuiResolvedProviderRebind, aside = false): Promise<string | undefined> => {
+    const removed = providerCredential(liveInnerProvider), next = providerCredential(rebind.provider);
+    if (removed === undefined || takesItsPlace(removed, next)) return undefined;
+    if (!(removed.authMode === "oauth" && next?.authMode === "apiKey") && await signedOutGate.allows(removed)) return undefined;
+    if (!aside) {
+      leftToChoose = next === undefined ? undefined : rebind.vendor;
+      signedOutOf = removed;
+    }
+    const vendor = vendorForBackend(rebind.vendor) ?? rebind.vendor;
+    return next === undefined ? signInAgainLine(vendor) : chooseWhatIsLeftLine(removed, next, environmentKeyName(vendor, options.io.env ?? process.env));
+  };
   const bindLiveProviderRebind = async (rebind: TuiResolvedProviderRebind): Promise<boolean> => {
-    const controllerEnv = options.io.env ?? process.env;
+    const controllerEnv = options.io.env ?? process.env, account = otherAccountLine(providerCredential(liveInnerProvider), providerCredential(rebind.provider));
     const applied = applyLiveProviderRebind(rebind, await resolveBoundOpenAiAuthRoute({
       provider: rebind.vendor,
       source: rebind.source === "connect" ? "connect" : "other",
       env: controllerEnv,
     }));
     committedLiveProvider = liveProvider;
+    if (account !== undefined) handlers?.onMessage({ id: `account-${createIdentifierSuffix()}`, role: "system", text: account });
     quarantinedAutomaticFailoverVendors.delete(rebind.vendor.trim().toLowerCase());
     await valuesToMaskWhenSaving(controllerEnv).catch(() => undefined);
     activeCredentialSnapshot = !sessionUsesInjectedProvider && isCredentialCheckedVendor(rebind.vendor)
@@ -6337,6 +6359,9 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     });
     if (!resolved.ok) {
       return { ok: false, reason: resolved.reason };
+    }
+    if (switchOptions.automatic === true && !(await signedOutGate.allows(providerCredential(liveInnerProvider)))) {
+      return { ok: false, reason: "the key or sign-in of this chat was removed, and only you choose another one." };
     }
     // Resolve first, then enforce policy on the canonical model/provider pair. This is the single
     // mutation boundary shared by picker, /model, auto-model, and failover; keeping it here also
@@ -6750,6 +6775,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         const startupProvider = prepareLiveProvider(rt.provider);
         liveProvider = startupProvider;
         committedLiveProvider = startupProvider;
+        // Once the credential of this chat is gone: the provider that had it, whose calls stop, never the one of the start.
+        const sessionProvider = (): ModelProvider => committedLiveProvider ?? prepareLiveProvider(liveInnerProvider ?? rt.provider);
         const startupEnv = options.io.env ?? process.env;
         await valuesToMaskWhenSaving(startupEnv).catch(() => undefined);
         activeCredentialInvalidatedReason = undefined;
@@ -6782,7 +6809,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         delegateSocietyWiring.attachTaskTreeHooks(() => societyLaneTreeHooks); delegateSocietyWiring.attachSessionBudget(() => sessionSpendFn()?.society({ live: true }));
         const autonomyTools = createChatAutonomyTools({
           provider: startupProvider, workspaceRoot: options.workspaceRoot,
-          getProvider: () => committedLiveProvider ?? startupProvider,
+          getProvider: sessionProvider,
           mergeCoordinator: {
             setPendingBackgroundMerge: (next) => {
               pendingBackgroundMerge = next;
@@ -7616,7 +7643,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           ...(toolRuntime.mcpSmartRouting !== undefined ? { smartRouting: toolRuntime.mcpSmartRouting } : {})
         });
         const omega = createChatOmegaRuntime({
-          args: runtimeArgs, cfgArgs, provider: startupProvider, getProvider: () => committedLiveProvider ?? startupProvider, model: activeProviderId,
+          args: runtimeArgs, cfgArgs, provider: startupProvider, getProvider: sessionProvider, model: activeProviderId,
           transportRetryPolicy: providerTransportRetryPolicy,
           tools: runtimeTools,
           // Operator-enabled tools the default core surface always sends (`tool-surface.ts`).
@@ -8601,7 +8628,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         };
 
         const background = await startupStep("starting background task support", createChatBackgroundRuntime({
-          app: omega.app, provider: startupProvider, getProvider: () => committedLiveProvider ?? startupProvider, memory, tools, io: laneRuntimeIo, isTty: true, json: false,
+          app: omega.app, provider: startupProvider, getProvider: sessionProvider, memory, tools, io: laneRuntimeIo, isTty: true, json: false,
           // P0 — a lane's approval opens the SAME overlay a foreground approval does (labelled with the
           // lane). The raw io has no `confirm`, so lanes used to print a gate card to stdout and read
           // stdin underneath Ink. The lane's diff card is discarded: the overlay is the prompt.
@@ -9021,19 +9048,20 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             });
             if (!resolved.ok) return { refused: resolved.reason };
             // models.json (a user's or a trusted project's) names this model, so the managed policy decides as for /model.
-            const refused = managedModelRefusal(options.io.env ?? process.env, resolved.rebind.model, resolved.rebind.vendor);
+            // The summary goes to no other key or account than the chat itself.
+            const refused = managedModelRefusal(options.io.env ?? process.env, resolved.rebind.model, resolved.rebind.vendor) ?? await otherCredentialRefusal(resolved.rebind, true);
             if (refused !== undefined) return { refused };
             // A fresh provider for this summary only: gated and retried like every live call, but never the session's
             // route (no /effort or /fast bookkeeping, and no reasoning level chosen for the active model). Its calls are
             // counted like every other, at this model's price.
             const { model: fastModel, provider: fast, providerId } = resolved.rebind;
             const fastCalls = meterCallsOn(() => ({ providerId, model: fastModel, route: fast.route }));
-            return { model: fastModel, provider: guardLiveProvider(fastCalls.wrapProvider(fast)) };
+            return { model: fastModel, provider: guardLiveProvider(fastCalls.wrapProvider(fast), fast) };
           },
           // /status, /config and /doctor read the route a live /model switch committed, not the startup --backend.
           getActiveRoute: () => ({ backend: activeBackend, provider: activeProvider }),
           prepareProvider: prepareLiveProvider,
-          getProvider: () => committedLiveProvider ?? startupProvider,
+          getProvider: sessionProvider,
           setProvider: (next) => {
             liveProvider = next;
             committedLiveProvider = next;
@@ -9242,15 +9270,15 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               if (!rebound.ok) {
                 throw new Error(rebound.reason);
               }
-              const policyRefusal = managedCredentialRebindRefusal(turnEnv, rebound.rebind, "Model rebind", options.args);
+              const policyRefusal = managedCredentialRebindRefusal(turnEnv, rebound.rebind, "Model rebind", options.args) ?? await otherCredentialRefusal(rebound.rebind);
               if (policyRefusal !== undefined) {
                 liveProvider = undefined;
                 committedLiveProvider = undefined;
                 activeCredentialSnapshot = undefined;
                 activeCredentialInvalidatedReason = policyRefusal;
                 handlers?.onModelOptions(modelOptions());
-                handlers?.onStatus({ statusLabel: "blocked by managed policy" });
-                throw new Error(policyRefusal);
+                handlers?.onStatus({ statusLabel: awaitsModelChoice() ? "signed out — /login to reconnect" : "blocked by managed policy" });
+                throw awaitsModelChoice() ? new SignedOutError(activeCredentialVendor, policyRefusal) : new Error(policyRefusal);
               }
               await bindLiveProviderRebind(rebound.rebind);
               activeCredentialSnapshot = refreshed;
@@ -9269,7 +9297,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                 handlers?.onStatus({ statusLabel: "signed out — /login to reconnect" });
                 throw new Error(credCheck.reason);
               }
-              if (credCheck.status === "changed") {
+              if (credCheck.status === "changed" || !(await signedOutGate.allows(providerCredential(liveInnerProvider)))) { // or the same key was removed and saved again
                 const rebound = await resolveTuiProviderRebind({
                   vendor: activeCredentialVendor,
                   model,
@@ -9286,15 +9314,15 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                   handlers?.onStatus({ statusLabel: "signed out — /login to reconnect" });
                   throw new Error(rebound.reason);
                 }
-                const policyRefusal = managedCredentialRebindRefusal(turnEnv, rebound.rebind, "Model rebind", options.args);
+                const policyRefusal = managedCredentialRebindRefusal(turnEnv, rebound.rebind, "Model rebind", options.args) ?? await otherCredentialRefusal(rebound.rebind);
                 if (policyRefusal !== undefined) {
                   liveProvider = undefined;
                   committedLiveProvider = undefined;
                   activeCredentialSnapshot = undefined;
                   activeCredentialInvalidatedReason = policyRefusal;
                   handlers?.onModelOptions(modelOptions());
-                  handlers?.onStatus({ statusLabel: "blocked by managed policy" });
-                  throw new Error(policyRefusal);
+                  handlers?.onStatus({ statusLabel: awaitsModelChoice() ? "signed out — /login to reconnect" : "blocked by managed policy" });
+                  throw awaitsModelChoice() ? new SignedOutError(activeCredentialVendor, policyRefusal) : new Error(policyRefusal);
                 }
                 await bindLiveProviderRebind(rebound.rebind);
                 activeCredentialSnapshot = credCheck.snapshot;
@@ -10230,6 +10258,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         }
         const openElsewhere = sessionOpenElsewhereNote(activeSessionId, options.io.env ?? process.env);
         if (openElsewhere !== undefined) h.onMessage({ id: `sys-open-elsewhere-${createIdentifierSuffix()}`, role: "system", text: openElsewhere });
+        const turnsRemoved = turnsRemovedNote(session.sessionRecord);
+        if (turnsRemoved !== undefined) h.onMessage({ id: `sys-turns-removed-${createIdentifierSuffix()}`, role: "system", text: turnsRemoved });
         // A session with no saved record says so here, not first at exit.
         const notSavedReason = sessionStoreUnavailableReason(session.sessionStore);
         if (notSavedReason !== undefined) {
@@ -10671,7 +10701,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       let turnCompleted = false;
       // True once this turn pushed its accepted answer into `history`: a failure after that point
       // must not salvage the streamed text into history a second time.
-      let turnAnswerCommitted = false;
+      let turnAnswerCommitted = false; activeTurnAnswerCommitted = false;
       // If the first current-turn authority write fails, do not checkpoint the new user message
       // beside an older supported receipt. The live turn still fails visibly, while the durable
       // transcript/receipt pair remains on the last coherent boundary.
@@ -11510,7 +11540,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               // recap but no answer). This mirrors the normal turn's `a-final` ship path.
               h.onMessage({ id: `a-final-${turn}-${createIdentifierSuffix()}`, role: "assistant", text: presented, ...settledReasoning() });
               appendHistory({ role: "assistant", content: presented });
-              turnAnswerCommitted = true;
+              turnAnswerCommitted = true; activeTurnAnswerCommitted = true;
               lastAssistantMessage = presented;
               showEvidence(presented, memberToolResults);
               turn += 1;
@@ -13605,7 +13635,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             // The truncation notice is presentation only: subsequent turns and /copy must retain
             // the model's answer, while the workflow receipt retains the structured outcome.
             appendHistory({ role: "assistant", content: finalText });
-            turnAnswerCommitted = true;
+            turnAnswerCommitted = true; activeTurnAnswerCommitted = true;
             lastAssistantMessage = finalText;
             // Replace the live stream buffer with the accepted runtime output. `onMessage` clears any
             // unresolved pre-tool stream in the reducer, and the following `onStreamEnd` therefore
@@ -15483,11 +15513,11 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         }
         const diff = result.diff ?? "";
         if (diff.trim().length === 0) {
-          handlers?.onMessage({ id, role: "system", text: `no ${label} changes` });
+          handlers?.onMessage({ id, role: "system", text: result.leftOut ?? `no ${label} changes` });
           return;
         }
         // A tool card renders the diff with the ST12 file-state summary + gutter body (reuses the edit-card path).
-        handlers?.onTool(saveLongToolOutput({ id, name: "diff", state: "ok", detail: label, output: diff }, diff));
+        handlers?.onTool(saveLongToolOutput({ id, name: "diff", state: "ok", detail: label, output: diff }, diff)); if (result.leftOut !== undefined) handlers?.onMessage({ id: `${id}-left-out`, role: "system", text: result.leftOut });
       }, (error: unknown) => {
         handlers?.onMessage({ id, role: "system", text: `/diff could not run: ${error instanceof Error ? error.message : String(error)}` });
       });
@@ -15849,8 +15879,13 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       return startupFailure !== undefined;
     },
 
+    awaitsModelChoice,
+
     async invalidateCredentials(removedVendors: readonly string[]) {
       const controllerEnv = options.io.env ?? process.env;
+      const before = providerCredential(liveInnerProvider), answering = modelTurnActive;
+      await signedOutGate.recheck(); // stops what still sends a removed key: the answer, helpers, background work, the memory
+      const clearActive = async (): Promise<{ invalidatedActive: boolean; note?: string }> => {
       handlers?.onModelOptions(modelOptions());
       const normalizedRemoved = new Set(removedVendors.map((v) => v.trim().toLowerCase()).filter((v) => v.length > 0));
       const activeLower = activeProvider.trim().toLowerCase();
@@ -15886,13 +15921,13 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           ...(options.io.fetch !== undefined ? { fetch: options.io.fetch } : {})
         });
         if (rebound.ok) {
-          const policyRefusal = managedCredentialRebindRefusal(controllerEnv, rebound.rebind, "Model rebind", options.args);
+          const policyRefusal = managedCredentialRebindRefusal(controllerEnv, rebound.rebind, "Model rebind", options.args) ?? await otherCredentialRefusal(rebound.rebind);
           if (policyRefusal !== undefined) {
             liveProvider = undefined;
             committedLiveProvider = undefined;
             activeCredentialSnapshot = undefined;
             activeCredentialInvalidatedReason = policyRefusal;
-            handlers?.onStatus({ statusLabel: "blocked by managed policy" });
+            handlers?.onStatus({ statusLabel: awaitsModelChoice() ? "signed out — /login to reconnect" : "blocked by managed policy" });
             return {
               invalidatedActive: true,
               note: `active session credentials cleared — ${policyRefusal}`
@@ -15916,6 +15951,21 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         };
       }
       return { invalidatedActive: false };
+      };
+      const cleared = await clearActive();
+      const stopped = answering && before !== undefined && !(await signedOutGate.allows(before));
+      const now = liveProvider === undefined ? undefined : providerCredential(liveInnerProvider);
+      const vendors = new Set([...removedVendors, ...(removedVendors.includes("all") && now !== undefined ? [now.vendor] : [])]
+        .filter((vendor) => vendor !== "all").map((vendor) => vendorForBackend(vendor) ?? vendor));
+      const left = [...vendors].flatMap((vendor) => {
+        const variable = environmentKeyName(vendor, controllerEnv);
+        if (variable === undefined || (cleared.invalidatedActive && liveProvider === undefined)) return [];
+        return now?.vendor === vendor && now.source === "env"
+          ? [`This chat still uses ${variable} from the environment; unset it and start omega again to stop that.`]
+          : [`${variable} is still set in the environment, so ${vendor} stays available here.`];
+      });
+      const notes = [...(stopped ? ["The running answer stops here; its text so far is kept."] : []), ...(cleared.note !== undefined ? [cleared.note] : []), ...left];
+      return { invalidatedActive: cleared.invalidatedActive, ...(notes.length > 0 ? { note: notes.join(" ") } : {}) };
     },
 
     async retryStart(overrideVendor?: string, overrideModel?: string): Promise<{ ok: boolean; reason?: string }> {
@@ -16330,22 +16380,37 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       return sessionTitleFn();
     },
 
+    willSubmit(text: string | undefined) {
+      if (!stopped) announcedInput = text;
+    },
+
     stop() {
       if (stopped) { return; }
       stopped = true; mentionSandboxWired();
       countStoppedTurnCalls();
       controlPrompts.close();
-      if (modelTurnActive) {
-        // Closing mid-turn keeps the reply so far, as Esc does, unless the turn already joined its answer to history.
-        if (turnAcc.length > 0 && !candidateResolutionStreamBoundaryActive && history.at(-1)?.role !== "assistant") {
-          appendHistory({ role: "assistant", content: turnAcc }, { role: "system", content: "[the assistant reply above was cut off — the chat closed before it finished]" });
-        }
-        checkpointUsageFn();
-      }
       rollbackActiveAutomaticFailover(false);
       settleOutstandingForegroundToolCalls(
         "Tool was cancelled because the chat session stopped.",
       );
+      // A turn cut off by the exit (a hang-up, a signal, `/exit` while it runs) is saved as interrupt() saves one: the
+      // question and the reply so far. The marker is part of the reply because a saved transcript keeps no system
+      // lines, and the resumed chat has only the transcript. shutdown() waits for this write.
+      if (modelTurnActive) {
+        if (!activeTurnAnswerCommitted) {
+          const partialReply = candidateResolutionStreamBoundaryActive ? "" : turnAcc.trim();
+          appendHistory({ role: "assistant", content: `${partialReply}\n\n[cut off: the chat closed before this turn finished]`.trim() });
+        }
+        checkpointUsageFn();
+      } else if (announcedInput !== undefined && runTurn !== undefined && keylessFallback !== true) {
+        const announced = sanitizeUserMessageText(announcedInput).text;
+        const { refs, cleanedText } = detectAttachmentRefs(announced, pastedTexts);
+        appendHistory(
+          withChatTurnAuthor({ role: "user", content: refs.length > 0 ? attachmentHistoryText(cleanedText, refs.length) : announced }, userId),
+          { role: "assistant", content: "[cut off: the chat closed before this turn finished]" },
+        );
+        checkpointUsageFn();
+      }
       // Disown the in-flight turn immediately so late stream/tool events cannot keep Ink alive after
       // `/exit`. interrupt() already does this; stop() used to leave ownsTurn() true until abort settled.
       turnEpoch += 1;
@@ -16394,6 +16459,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       // before writing, so they finish. stop() already cancelled a fold's summary call, so only a
       // fold that had landed is still saving. Awaited LAST (below): a slow write must not starve
       // the governed-process cleanup inside entry.tsx's bounded exit.
+      if (sessionStore !== undefined) { const store = sessionStore; void postTurnWork.run(() => saveTranscriptsOnClose(store)); }
       const postTurnDurability = Promise.all([postTurnWork.idle(), activeFoldSettlement, queuePersistence.written()]).then(() => undefined, () => undefined);
       const shutdown = (async (): Promise<TuiShutdownResult> => {
         let cleanupCompleted = false;
@@ -16594,7 +16660,7 @@ import { registerTurnUploadAttachments, withUploadApprovalPreview, type ChatUplo
 import { planChatMemoryBlockSend, renderChatMemoryBlockSection, withChatMemoryBlockSection, type ChatMemoryBlockSendSetting } from "../memory-block-send.js"; import { resolveChatMemoryBlockSend } from "../memory-block-flag.js";
 import { chatScopeMemoryBlockReader } from "../memory-transparency-surface.js";
 // active route (creation-time turn author): appended so no line above moves.
-import { withChatTurnAuthor } from "../session-controls.js"; import { createProjectSummaryModelNote, projectSummaryModelLine, summariesKeepChatModel } from "../project-model-notice.js";
+import { saveTranscriptsOnClose, turnsRemovedNote, withChatTurnAuthor } from "../session-controls.js"; import { createProjectSummaryModelNote, projectSummaryModelLine, summariesKeepChatModel } from "../project-model-notice.js";
 
 import { isCompactionSummaryMessage } from "../transcript-turns.js";
 import { isRuntimeSteeringText } from "./resumed-transcript.js";
@@ -16788,3 +16854,14 @@ function declaredSocietyLimit(value: number | undefined): number | string | null
 }
 import { createChatSpendGate, type ChatSpendGate } from "../spend-gate.js";
 import { NO_GIT_FETCH, NO_GIT_PROGRAMS } from "../git-programs.js";
+import { providerCredential, type ProviderCredential } from "../../connect/provider-credential.js";
+import { vendorEnvApiKey, vendorForBackend } from "../../connect/vendor-metadata.js";
+import { chooseWhatIsLeftLine, otherAccountLine, SignedOutError, SignedOutGate, signInAgainLine, takesItsPlace } from "./signed-out.js";
+
+/** The environment variable that holds a key of `vendor`, if one is set. */
+function environmentKeyName(vendor: string, env: NodeJS.ProcessEnv): string | undefined {
+  if (vendor === "gateway" || vendor === "future-agi") {
+    return ["OMEGA_MODEL_API_KEY", "AGENTCC_API_KEY"].find((name) => (env[name]?.trim() ?? "") !== "");
+  }
+  return vendorEnvApiKey(vendor as ConnectVendor, env)?.envVar;
+}

@@ -33,9 +33,10 @@ import {
 import { resolveBedrockModel } from "../bedrock-model-switch.js";
 import { loadChatConfig } from "../config.js";
 import { dropRefusedEnvKeys } from "../unnamed-model.js";
-import { createGatewayChatProvider, resolveGatewayModelId } from "../gateway-billed-cost.js";
+import { createGatewayChatProvider, gatewayCredential, resolveGatewayModelId } from "../gateway-billed-cost.js";
 import { gatewayCompletionsBaseUrl, loadGatewayAuth } from "../../gateway-auth-store.js";
 import type { ManagedLoginMethod } from "../managed-settings.js";
+import { withProviderCredential } from "../../connect/provider-credential.js";
 
 export interface TuiResolvedProviderRebind {
   readonly vendor: string;
@@ -272,11 +273,11 @@ export async function resolveTuiProviderRebind(
       options.workspaceRoot !== undefined || gatewayEnv.OMEGA_HOME !== undefined || gatewayEnv.HOME !== undefined
         ? loadChatConfig(options.workspaceRoot ?? process.cwd(), gatewayEnv).gateway?.contextWindow
         : undefined;
-    const provider = createGatewayChatProvider(effectiveEnv, resolvedModel, {
+    const provider = withProviderCredential(createGatewayChatProvider(effectiveEnv, resolvedModel, {
       futureAgi: effectiveEnv !== gatewayEnv,
       ...(options.fetch !== undefined ? { fetch: options.fetch } : {}),
       ...(gatewayContextWindow !== undefined ? { contextWindow: gatewayContextWindow } : {}),
-    });
+    }), gatewayCredential(storedGateway, gatewayEnv));
     return { ok: true, rebind: { vendor: "gateway", model: resolvedModel, providerId: provider.id, provider, source: "builtin", loginMethod: "gateway" } };
   }
   if (isTuiConnectVendor(options.vendor)) {

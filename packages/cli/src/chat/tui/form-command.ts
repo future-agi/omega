@@ -8,7 +8,7 @@
  * the box for its own Enter ({@link cutAfterFormCommand}), and the text goes below it in the same way.
  */
 
-import { regExpTest } from "../../own-fields.js";
+import { regExpReplace, regExpTest } from "../../own-fields.js";
 import { CONSENT_SHORTCUT_ARM_MS } from "./consent-gesture.js";
 import { afterWaitingKeys, createReadingClock } from "./reading-clock.js";
 import { resolveTuiSlash, type TuiSlashAction } from "./slash.js";
@@ -133,7 +133,7 @@ export function asksForSecret(line: string): boolean {
 }
 
 /** Does this line open a field for one secret, so that nothing else can be meant for it? */
-export function asksOnlyForSecret(line: string): boolean {
+function asksOnlyForSecret(line: string): boolean {
   if (!line.trimStart().startsWith("/")) return false;
   const { kind } = resolveTuiSlash(line);
   return kind === "secret" || kind === "mcpKey";
@@ -182,7 +182,7 @@ function isRandomWord(word: string): boolean {
 
 /** The words that begin as a key does. That is all the first screen can see: it starts without @omega/core. */
 const maskKeyStarts = (text: string): string =>
-  text.replace(/\S{20,}/gu, (word) => (regExpTest(KEY_START, word) ? "" : word));
+  regExpReplace(text, /\S{20,}/gu, (word) => (regExpTest(KEY_START, word) ? "" : word));
 let maskSecrets = maskKeyStarts;
 
 /** The App brings the rules of @omega/core for a secret in a text. All boxes use them from then on. */
@@ -274,9 +274,12 @@ export function afterQuietInput(more: () => void, quiet: () => void): () => void
 export const FORM_TEXT_DROPPED =
   "Text that followed a command that can open a form was not used. Type it again.";
 
-/** The same for a command with a field for one secret ({@link asksOnlyForSecret}) that still waits for its Enter. */
+/** What the first screen says about text behind a command that runs when the chat is ready. */
+export const FORM_TEXT_WAITS = "This text goes in the message box after the command has run.";
+
+/** The same below a command that asks for a secret ({@link asksForSecret}) and still waits for its Enter. */
 export const SECRET_COMMAND_WAITS =
-  "Text that followed a command was not used. Press Enter, then type the secret.";
+  "Text that followed a command was not used. Press Enter, then type it again.";
 
 /** What the chat says when it left out a part of the text only. */
 export const KEY_LEFT_OUT =
@@ -307,8 +310,8 @@ export interface EarlyText {
   readonly holds: (draft: string) => boolean;
 }
 
-/** `onKept` runs when Enter did not send, once for all of them in that time. */
-export function createEarlyText(onKept: () => void): EarlyText {
+/** `onKept` runs when Enter did not send `draft`. `first`: nothing was said about it yet in that time. */
+export function createEarlyText(onKept: (draft: string, first: boolean) => void): EarlyText {
   const clock = createReadingClock(CONSENT_SHORTCUT_ARM_MS);
   let waits = false; // the command is one of those after which it goes on
   let replaying = false; // `kept` runs
@@ -346,7 +349,7 @@ export function createEarlyText(onKept: () => void): EarlyText {
         setImmediate(() => {
           early = false; // another Enter of the same read does not send it either
         });
-      if (!told || !now) onKept();
+      onKept(draft, !told || !now);
       told = true;
       return true;
     },

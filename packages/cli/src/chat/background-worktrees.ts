@@ -431,8 +431,8 @@ export async function reasonToKeepWorktree(input: {
 const DIFF_FOR_RECORD = ["diff", "--color=never", "--src-prefix=a/", "--dst-prefix=b/"] as const;
 
 /**
- * What the lane changed: its status, stat and diff, new files included, tracked changes first. The diff goes into a
- * model prompt, so it leaves out the content of chat's protected paths; the status and the stat still name those files.
+ * What the lane changed: its status, stat and diff. The diff goes into a model prompt, so it holds tracked changes
+ * only, without the content of chat's protected paths; the status and the stat also name those files and the new ones.
  */
 export async function summarizeBackgroundWorktree(worktree: ChatBackgroundWorktree): Promise<ChatBackgroundWorktree> {
   if (!isBackgroundWorktreePath(worktree.path)) {
@@ -447,7 +447,7 @@ export async function summarizeBackgroundWorktree(worktree: ChatBackgroundWorktr
     gitOutput(worktree.path, ["ls-files", "--others", "--exclude-standard"])
   ]);
   const listed = everyFile !== undefined && everyFile.length <= MAX_STATUS_CHARS;
-  const added = listed && /^\?\? /mu.test(everyFile) ? await newFilesDiff(worktree.path) : undefined;
+  const added = listed && /^\?\? /mu.test(everyFile) ? await statWithNewFiles(worktree.path) : undefined;
   const status = listed ? everyFile : await gitOutput(worktree.path, ["status", "--short", "--untracked-files=normal", "--ignore-submodules=none"]);
   const committed = await gitOutput(worktree.path, ["rev-list", "--oneline", "--max-count=20", "--end-of-options", `${worktree.baseCommit ?? worktree.baseRef}..HEAD`]);
   const changes = status === undefined || committed === undefined
@@ -458,18 +458,18 @@ export async function summarizeBackgroundWorktree(worktree: ChatBackgroundWorktr
     ...worktree,
     // An empty status says that the lane changed nothing, and its checkout is then removed: never on a guess.
     status: kept === undefined ? changes : `its checkout is kept: ${kept}`,
-    diffStat: added?.stat ?? trackedStat ?? "",
-    diffSummary: truncate([trackedDiff, added?.diff].filter((part) => part !== undefined && part.length > 0).join("\n"), 6000),
+    diffStat: added ?? trackedStat ?? "",
+    diffSummary: truncate(trackedDiff ?? "", 6000),
     ...(commit !== undefined ? { commit } : {}),
     changedPaths: uniquePaths([changed, untracked])
   };
 }
 
 /**
- * `git diff` leaves untracked files out. A copy of the checkout's index with those files marked as intended to be
- * added shows them, and leaves the lane's own index as it is. Undefined when git cannot do it.
+ * `git diff --stat` leaves untracked files out. A copy of the checkout's index with those files marked as intended to
+ * be added names them, and leaves the lane's own index as it is. Undefined when git cannot do it.
  */
-async function newFilesDiff(checkout: string): Promise<{ readonly stat: string | undefined; readonly diff: string | undefined } | undefined> {
+async function statWithNewFiles(checkout: string): Promise<string | undefined> {
   const index = await gitOutput(checkout, ["rev-parse", "--git-path", "index"]);
   if (index === undefined) return undefined;
   const scratchIndex = path.join(tmpdir(), `omega-lane-diff-${createIdentifierSuffix()}.index`);
@@ -477,14 +477,7 @@ async function newFilesDiff(checkout: string): Promise<{ readonly stat: string |
   try {
     await copyFile(path.resolve(checkout, index), scratchIndex);
     if (await gitOutput(checkout, ["add", "--intent-to-add", "--", "."], GIT_DIFF_TIMEOUT_MS, [], true, env) === undefined) return undefined;
-    const pathspecs = await chatDiffPathspecs(checkout, (matching) =>
-      gitOutput(checkout, ["diff", "--diff-filter=A", ...CHANGED_NAMES_OPTIONS, ...matching], GIT_DIFF_TIMEOUT_MS, [], false, env));
-    const [stat, diff] = await Promise.all([
-      gitOutput(checkout, ["diff", "--stat", "HEAD"], GIT_DIFF_TIMEOUT_MS, [], true, env),
-      // Against the index, only the files just marked count as added.
-      gitOutput(checkout, [...DIFF_FOR_RECORD, "--diff-filter=A", "--", ".", ...pathspecs], GIT_DIFF_TIMEOUT_MS, [], true, env)
-    ]);
-    return { stat, diff };
+    return await gitOutput(checkout, ["diff", "--stat", "HEAD"], GIT_DIFF_TIMEOUT_MS, [], true, env);
   } catch {
     return undefined;
   } finally {

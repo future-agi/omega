@@ -230,34 +230,43 @@ index 1ea4320be03d198e4e3e6ca5166fe261f8ff5f35..7560bb87956ac7acfc7e82221c812a56
          if (options.isActive === false) {
              return;
 diff --git a/build/index.d.ts b/build/index.d.ts
-index 91f3bc4f2c03bbf74878f7012e031d602014aee5..06fdd3329a4bfa75a46c22d64b460090e2e40680 100644
+index 91f3bc4f2c03bbf74878f7012e031d602014aee5..b7a148524719444799429655e57538e9c89aa8e3 100644
 --- a/build/index.d.ts
 +++ b/build/index.d.ts
-@@ -29,6 +29,7 @@ export { default as useIsScreenReaderEnabled } from './hooks/use-is-screen-reade
+@@ -29,6 +29,8 @@ export { default as useIsScreenReaderEnabled } from './hooks/use-is-screen-reade
  export { default as useCursor } from './hooks/use-cursor.js';
  export type { CursorPosition } from './log-update.js';
  export { default as measureElement } from './measure-element.js';
 +export { default as cellsAtMost } from './cells-at-most.js';
++export { noteTerminalReply, terminalOnResize } from './terminal-resize.js';
  export type { DOMElement } from './dom.js';
  export { kittyFlags, kittyModifiers } from './kitty-keyboard.js';
  export type { KittyKeyboardOptions, KittyFlagName } from './kitty-keyboard.js';
 diff --git a/build/index.js b/build/index.js
-index 2324f29aa6b00acb66fb7f3a1364aac394d94898..952310c4f0de4699fadcbb69c5a652d410f9ceb7 100644
+index 2324f29aa6b00acb66fb7f3a1364aac394d94898..f48cb7b70921f4c9e24c9ece099d6f05a733c9df 100644
 --- a/build/index.js
 +++ b/build/index.js
-@@ -16,5 +16,6 @@ export { default as useFocusManager } from './hooks/use-focus-manager.js';
+@@ -16,5 +16,7 @@ export { default as useFocusManager } from './hooks/use-focus-manager.js';
  export { default as useIsScreenReaderEnabled } from './hooks/use-is-screen-reader-enabled.js';
  export { default as useCursor } from './hooks/use-cursor.js';
  export { default as measureElement } from './measure-element.js';
 +export { default as cellsAtMost } from './cells-at-most.js';
++export { noteTerminalReply, terminalOnResize } from './terminal-resize.js';
  export { kittyFlags, kittyModifiers } from './kitty-keyboard.js';
  //# sourceMappingURL=index.js.map
 \ No newline at end of file
 diff --git a/build/ink.js b/build/ink.js
-index 30019a073d38ed05dca08f6221af187c429a536b..1cee5f74365014c7fa2110244fc5f426e06c009e 100644
+index 30019a073d38ed05dca08f6221af187c429a536b..d97e0f09c6eca2f725f42aa4030f63f71b1a5aaa 100644
 --- a/build/ink.js
 +++ b/build/ink.js
-@@ -15,12 +15,17 @@ import reconciler from './reconciler.js';
+@@ -9,18 +9,28 @@ import patchConsole from 'patch-console';
+ import { LegacyRoot, ConcurrentRoot } from 'react-reconciler/constants.js';
+ import Yoga from 'yoga-layout';
+ import wrapAnsi from 'wrap-ansi';
++import stringWidth from 'string-width';
+ import terminalSize from 'terminal-size';
+ import { isDev } from './utils.js';
+ import reconciler from './reconciler.js';
  import render from './renderer.js';
  import * as dom from './dom.js';
  import logUpdate from './log-update.js';
@@ -267,15 +276,32 @@ index 30019a073d38ed05dca08f6221af187c429a536b..1cee5f74365014c7fa2110244fc5f426
  import App from './components/App.js';
  import { accessibilityContext as AccessibilityContext } from './components/AccessibilityContext.js';
  import { resolveFlags, } from './kitty-keyboard.js';
++import { isXtermJs, terminalOnResize } from './terminal-resize.js';
  const noop = () => { };
 +const fullRepaintMs = 10_000;
 +const noAutoWrap = '\u001B[?7l';
 +const eraseWholeScreen = ansiEscapes.eraseScreen + ansiEscapes.cursorTo(0, 0);
 +const autoWrap = '\u001B[?7h';
++// Where the cursor is after a re-wrap. Most terminals keep it on its character. xterm.js, the terminal in VS Code and its
++// forks and in Hyper, keeps it as far above the last row as it was.
++const cursorKeepsDistanceToEnd = (env = process.env) => isXtermJs() || (env.TMUX === undefined && ['vscode', 'Hyper'].includes(env.TERM_PROGRAM));
  const kittyQueryEscapeByte = 0x1b;
  const kittyQueryOpenBracketByte = 0x5b;
  const kittyQueryQuestionMarkByte = 0x3f;
-@@ -108,6 +113,10 @@ export default class Ink {
+@@ -97,6 +107,12 @@ export default class Ink {
+     lastOutputToRender;
+     lastOutputHeight;
+     lastTerminalWidth;
++    lastTerminalRows;
++    // Widths of the rows of an earlier frame that a resize pushed off the top of the screen, oldest first. They are
++    // directly above the live frame, so growing the terminal can bring them back.
++    pushedOffWidths = [];
++    awaitingResizeLayout = false;
++    resizePaintTimer;
+     container;
+     rootNode;
+     // This variable is used only in debug mode to store full static output
+@@ -108,6 +124,10 @@ export default class Ink {
      restoreConsole;
      unsubscribeResize;
      throttledOnRender;
@@ -286,7 +312,7 @@ index 30019a073d38ed05dca08f6221af187c429a536b..1cee5f74365014c7fa2110244fc5f426
      hasPendingThrottledRender = false;
      kittyProtocolEnabled = false;
      cancelKittyDetection;
-@@ -116,6 +125,7 @@ export default class Ink {
+@@ -116,6 +136,7 @@ export default class Ink {
          this.options = options;
          this.rootNode = dom.createNode('ink-root');
          this.rootNode.onComputeLayout = this.calculateLayout;
@@ -294,7 +320,7 @@ index 30019a073d38ed05dca08f6221af187c429a536b..1cee5f74365014c7fa2110244fc5f426
          this.isScreenReaderEnabled =
              options.isScreenReaderEnabled ??
                  process.env['INK_SCREEN_READER'] === 'true';
-@@ -127,17 +137,14 @@ export default class Ink {
+@@ -127,17 +148,14 @@ export default class Ink {
              this.throttledOnRender = undefined;
          }
          else {
@@ -314,16 +340,130 @@ index 30019a073d38ed05dca08f6221af187c429a536b..1cee5f74365014c7fa2110244fc5f426
          this.log = logUpdate.create(options.stdout, {
              incremental: options.incrementalRendering,
          });
-@@ -244,7 +251,7 @@ export default class Ink {
+@@ -168,6 +186,7 @@ export default class Ink {
+         this.lastOutputToRender = '';
+         this.lastOutputHeight = 0;
+         this.lastTerminalWidth = this.getTerminalWidth();
++        this.lastTerminalRows = this.options.stdout.rows;
+         // This variable is used only in debug mode to store full static output
+         // so that it's rerendered every time, not just new static parts, like in non-debug mode
+         this.fullStaticOutput = '';
+@@ -202,17 +221,84 @@ export default class Ink {
+         return size?.columns ?? 80;
+     };
+     resized = () => {
+-        const currentWidth = this.getTerminalWidth();
+-        if (currentWidth < this.lastTerminalWidth) {
+-            // We clear the screen when decreasing terminal width to prevent duplicate overlapping re-renders.
+-            this.log.clear();
+-            this.lastOutput = '';
+-            this.lastOutputToRender = '';
++        const { stdout, debug } = this.options;
++        const previousRows = this.lastTerminalRows;
++        const frameFilledTerminal = this.lastOutputHeight >= previousRows;
++        this.lastTerminalRows = stdout.rows;
++        if (debug || !stdout.isTTY || this.isScreenReaderEnabled || frameFilledTerminal) {
++            const currentWidth = this.getTerminalWidth();
++            if (currentWidth < this.lastTerminalWidth) {
++                // We clear the screen when decreasing terminal width to prevent duplicate overlapping re-renders.
++                this.log.clear();
++                this.lastOutput = '';
++                this.lastOutputToRender = '';
++            }
++            this.calculateLayout();
++            this.onRender();
++            this.lastTerminalWidth = currentWidth;
++            return;
+         }
+-        this.calculateLayout();
+-        this.onRender();
+-        this.lastTerminalWidth = currentWidth;
++        // Erase exactly the rows the old frame takes on the resized screen, and forget it: a frame taller than the
++        // smaller terminal must not reach the clearTerminal path in onRender, which erases the user's scrollback.
++        this.eraseResizedFrame(previousRows ?? stdout.rows);
++        this.lastTerminalWidth = this.getTerminalWidth();
++        // The app hears about the resize after this listener and commits its layout for the new size a moment later.
++        // Paint nothing laid out for the old size until then; an app that does not commit is laid out again here.
++        this.awaitingResizeLayout = true;
++        clearTimeout(this.resizePaintTimer);
++        this.resizePaintTimer = setTimeout(() => {
++            if (this.isUnmounted || !this.awaitingResizeLayout) {
++                return;
++            }
++            (this.rootNode.onComputeLayout ?? this.calculateLayout)();
++            this.onRender();
++        }, 20);
+     };
++    eraseResizedFrame(previousRows) {
++        if (this.lastOutputToRender === '') {
++            return;
++        }
++        const columns = this.getTerminalWidth();
++        const rows = this.options.stdout.rows ?? 24;
++        // A terminal that nothing names and that did not answer counts as one that re-wraps, as almost all of them do.
++        const rewraps = terminalOnResize() !== 'cuts';
++        const rowsOf = (width) => (rewraps ? Math.max(1, Math.ceil(width / columns)) : 1);
++        const frame = this.lastOutputToRender.split('\n').map((line) => stringWidth(line));
++        // The cursor is in the message box when the app placed it there, else on the empty row below the frame. What to
++        // erase is counted from it, in rows of the resized screen.
++        const cursor = this.log.cursor?.() ?? { x: 0, y: frame.length - 1 };
++        // A terminal that gets shorter drops the rows below its cursor before it pushes rows off the top.
++        const rowsBelow = frame.length - 1 - cursor.y - Math.max(0, Math.min(previousRows - rows, frame.length - 1 - cursor.y));
++        const countRows = (list) => list.reduce((sum, width) => sum + rowsOf(width), 0);
++        const keepsDistance = rewraps && cursorKeepsDistanceToEnd();
++        if (keepsDistance) {
++            // xterm.js re-wraps from the last line up and skips the line its cursor is on; each row added moves the cursor.
++            for (let y = cursor.y + rowsBelow, cursorLine = cursor.y; y >= 0; y--) {
++                frame[y] = y === cursorLine ? Math.min(frame[y], columns) : frame[y];
++                cursorLine += rowsOf(frame[y]) - 1;
++            }
++        }
++        const widths = [...this.pushedOffWidths, ...frame.slice(0, cursor.y + 1 + rowsBelow)];
++        const rowsToCursor = keepsDistance
++            ? countRows(widths) - rowsBelow
++            : countRows(widths.slice(0, this.pushedOffWidths.length + cursor.y)) + (rewraps ? Math.floor(cursor.x / columns) : 0) + 1;
++        // From the last row up: what is on screen is erased, what is above it is remembered.
++        let onScreen = 0;
++        let next = widths.length;
++        while (next > 0 && onScreen + rowsOf(widths[next - 1]) <= rows) {
++            next--;
++            onScreen += rowsOf(widths[next]);
++        }
++        this.pushedOffWidths = widths.slice(0, next);
++        if (next > 0 && onScreen < rows) {
++            // One line is partly on screen: its rows above the screen keep their width.
++            this.pushedOffWidths[next - 1] = (rowsOf(widths[next - 1]) - (rows - onScreen)) * columns;
++        }
++        this.log.clear(Math.min(rowsToCursor, rows));
++        this.lastOutput = '';
++        this.lastOutputToRender = '';
++        this.lastOutputHeight = 0;
++    }
+     resolveExitPromise = () => { };
+     rejectExitPromise = () => { };
+     unsubscribeExit = () => { };
+@@ -239,12 +325,13 @@ export default class Ink {
+     };
+     calculateLayout = () => {
+         const terminalWidth = this.getTerminalWidth();
++        this.awaitingResizeLayout = false;
+         this.rootNode.yogaNode.setWidth(terminalWidth);
+         this.rootNode.yogaNode.calculateLayout(undefined, undefined, Yoga.DIRECTION_LTR);
      };
      onRender = () => {
          this.hasPendingThrottledRender = false;
 -        if (this.isUnmounted) {
-+        if (this.isUnmounted || this.framesHeld) {
++        if (this.isUnmounted || this.awaitingResizeLayout || this.framesHeld) {
              return;
          }
          const startTime = performance.now();
-@@ -319,12 +326,26 @@ export default class Ink {
+@@ -314,17 +401,32 @@ export default class Ink {
+         }
+         if (hasStaticOutput) {
+             this.fullStaticOutput += staticOutput;
++            this.pushedOffWidths = []; // the new static text is directly above the frame now
+         }
+         // Detect fullscreen: output fills or exceeds terminal height.
          // Only apply when writing to a real TTY — piped output always gets trailing newlines.
          const isFullscreen = this.options.stdout.isTTY && outputHeight >= this.options.stdout.rows;
          const outputToRender = isFullscreen ? output : output + '\n';
@@ -351,7 +491,7 @@ index 30019a073d38ed05dca08f6221af187c429a536b..1cee5f74365014c7fa2110244fc5f426
              this.lastOutput = output;
              this.lastOutputToRender = outputToRender;
              this.lastOutputHeight = outputHeight;
-@@ -355,9 +376,85 @@ export default class Ink {
+@@ -355,9 +457,85 @@ export default class Ink {
          this.lastOutputToRender = outputToRender;
          this.lastOutputHeight = outputHeight;
      };
@@ -438,7 +578,7 @@ index 30019a073d38ed05dca08f6221af187c429a536b..1cee5f74365014c7fa2110244fc5f426
          if (this.options.concurrent) {
              // Concurrent mode: use updateContainer (async scheduling)
              reconciler.updateContainer(tree, this.container, null, noop);
-@@ -372,6 +469,15 @@ export default class Ink {
+@@ -372,6 +550,15 @@ export default class Ink {
          if (this.isUnmounted) {
              return;
          }
@@ -454,7 +594,15 @@ index 30019a073d38ed05dca08f6221af187c429a536b..1cee5f74365014c7fa2110244fc5f426
          if (this.options.debug) {
              this.options.stdout.write(data + this.fullStaticOutput + this.lastOutput);
              return;
-@@ -404,6 +510,16 @@ export default class Ink {
+@@ -385,6 +572,7 @@ export default class Ink {
+             this.options.stdout.write(bsu);
+         }
+         this.log.clear();
++        this.pushedOffWidths = [];
+         this.options.stdout.write(data);
+         this.restoreLastOutput();
+         if (sync) {
+@@ -404,11 +592,22 @@ export default class Ink {
              this.options.stderr.write(data);
              return;
          }
@@ -471,7 +619,13 @@ index 30019a073d38ed05dca08f6221af187c429a536b..1cee5f74365014c7fa2110244fc5f426
          const sync = shouldSynchronize(this.options.stdout);
          if (sync) {
              this.options.stdout.write(bsu);
-@@ -456,6 +572,7 @@ export default class Ink {
+         }
+         this.log.clear();
++        this.pushedOffWidths = [];
+         this.options.stderr.write(data);
+         this.restoreLastOutput();
+         if (sync) {
+@@ -456,6 +655,7 @@ export default class Ink {
          // that could re-enter exit() via synchronous write callbacks.
          this.isUnmounted = true;
          this.unsubscribeExit();
@@ -479,7 +633,7 @@ index 30019a073d38ed05dca08f6221af187c429a536b..1cee5f74365014c7fa2110244fc5f426
          if (typeof this.restoreConsole === 'function') {
              this.restoreConsole();
          }
-@@ -544,6 +661,9 @@ export default class Ink {
+@@ -544,6 +744,9 @@ export default class Ink {
      }
      clear() {
          if (!isInCi && !this.options.debug) {
@@ -490,7 +644,7 @@ index 30019a073d38ed05dca08f6221af187c429a536b..1cee5f74365014c7fa2110244fc5f426
              // Sync lastOutput so that unmount's final onRender
              // sees it as unchanged and log-update skips it
 diff --git a/build/log-update.js b/build/log-update.js
-index 73e297d0185fa4861c33eaa11761d1418588f0c9..166134411b0a1c1f215c1a54a1a9c97572e9d2be 100644
+index 73e297d0185fa4861c33eaa11761d1418588f0c9..23d74788645ec6e616892ef6f57053f2af5da741 100644
 --- a/build/log-update.js
 +++ b/build/log-update.js
 @@ -1,6 +1,6 @@
@@ -511,7 +665,24 @@ index 73e297d0185fa4861c33eaa11761d1418588f0c9..166134411b0a1c1f215c1a54a1a9c975
          const cursorSuffix = buildCursorSuffix(visibleCount, activeCursor);
          if (str === previousOutput && cursorChanged) {
              stream.write(buildCursorOnlySequence({
-@@ -63,15 +64,22 @@ const createStandard = (stream, { showCursor = false } = {}) => {
+@@ -55,23 +56,36 @@ const createStandard = (stream, { showCursor = false } = {}) => {
+         cursorWasShown = activeCursor !== undefined;
+         return true;
+     };
+-    render.clear = () => {
+-        const prefix = buildReturnToBottomPrefix(cursorWasShown, previousLineCount, previousCursorPosition);
+-        stream.write(prefix + ansiEscapes.eraseLines(previousLineCount));
++    // Where the last frame put the terminal's cursor; undefined when it is on the empty row below the frame.
++    render.cursor = () => (cursorWasShown ? previousCursorPosition : undefined);
++    // `rowsToCursor`: after a resize, the rows from the top of the frame down to the cursor. Everything below goes too.
++    // From column 1: tmux keeps a copy of the whole screen when it is erased from its first cell.
++    render.clear = (rowsToCursor) => {
++        const prefix = rowsToCursor === undefined
++            ? buildReturnToBottomPrefix(cursorWasShown, previousLineCount, previousCursorPosition)
++            : (cursorWasShown ? hideCursorEscape : '') + ansiEscapes.cursorTo(1) + ansiEscapes.eraseDown;
++        stream.write(prefix + ansiEscapes.eraseLines(rowsToCursor ?? previousLineCount));
+         previousOutput = '';
+         previousLineCount = 0;
          previousCursorPosition = undefined;
          cursorWasShown = false;
      };
@@ -535,7 +706,7 @@ index 73e297d0185fa4861c33eaa11761d1418588f0c9..166134411b0a1c1f215c1a54a1a9c975
      };
      render.sync = (str) => {
          const activeCursor = cursorDirty ? cursorPosition : undefined;
-@@ -83,7 +91,7 @@ const createStandard = (stream, { showCursor = false } = {}) => {
+@@ -83,7 +97,7 @@ const createStandard = (stream, { showCursor = false } = {}) => {
              stream.write(hideCursorEscape);
          }
          if (activeCursor) {
@@ -544,7 +715,7 @@ index 73e297d0185fa4861c33eaa11761d1418588f0c9..166134411b0a1c1f215c1a54a1a9c975
          }
          previousCursorPosition = activeCursor ? { ...activeCursor } : undefined;
          cursorWasShown = activeCursor !== undefined;
-@@ -198,15 +206,22 @@ const createIncremental = (stream, { showCursor = false } = {}) => {
+@@ -198,15 +212,22 @@ const createIncremental = (stream, { showCursor = false } = {}) => {
          previousCursorPosition = undefined;
          cursorWasShown = false;
      };
@@ -568,7 +739,7 @@ index 73e297d0185fa4861c33eaa11761d1418588f0c9..166134411b0a1c1f215c1a54a1a9c975
      };
      render.sync = (str) => {
          const activeCursor = cursorDirty ? cursorPosition : undefined;
-@@ -218,7 +233,7 @@ const createIncremental = (stream, { showCursor = false } = {}) => {
+@@ -218,7 +239,7 @@ const createIncremental = (stream, { showCursor = false } = {}) => {
              stream.write(hideCursorEscape);
          }
          if (activeCursor) {
@@ -918,6 +1089,76 @@ index 776ed3e090519cb51d24336bfe1b983bf88d4dcd..69c075d8567915d971b72de00e4f570c
              continue;
          }
          if (token.type === 'csi' &&
+diff --git a/build/terminal-resize.d.ts b/build/terminal-resize.d.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..7f68b891491a3c8f6e8da154211417dedb9dd047
+--- /dev/null
++++ b/build/terminal-resize.d.ts
+@@ -0,0 +1,2 @@
++export declare function terminalOnResize(env?: NodeJS.ProcessEnv): 'rewraps' | 'cuts' | 'unknown';
++export declare function noteTerminalReply(reply: string | undefined): void;
+diff --git a/build/terminal-resize.js b/build/terminal-resize.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..0330824655b4053c2ec367d0b233412a95199c77
+--- /dev/null
++++ b/build/terminal-resize.js
+@@ -0,0 +1,56 @@
++// 'tmux' is the TERM of tmux itself, also in a shell reached by ssh from inside it.
++const rewrappingTerms = ['alacritty', 'foot', 'tmux', 'wezterm', 'xterm-ghostty', 'xterm-kitty'];
++const rewrappingPrograms = ['Apple_Terminal', 'Hyper', 'WezTerm', 'ghostty', 'iTerm.app', 'vscode'];
++// What the terminal answered to the queries for its device attributes (CSI c, CSI > c).
++let answers = '';
++// The app that sent the queries passes on each answer, and undefined to forget them.
++export function noteTerminalReply(reply) {
++    answers = reply === undefined ? '' : answers + reply;
++}
++// xterm.js: the terminal in VS Code, Hyper and most web pages.
++export const isXtermJs = () => answers.includes('[>0;276;');
++// What the terminal does to the lines on screen when its width changes: 'rewraps' them, or 'cuts' them and keeps one row
++// each. GNU screen counts as 'cuts': it re-wraps, but leaves its cursor on another row, and counting re-wrapped rows from
++// there erases messages. As it is, rows of the old frame can stay. The environment decides when it names the terminal,
++// else the terminal's own answer, which also comes through ssh.
++// 'unknown' is a terminal that nothing names and that did not answer.
++export function terminalOnResize(env = process.env) {
++    const named = namedByEnvironment(env);
++    if (named !== 'unknown' || !answers.includes('[>')) {
++        return named;
++    }
++    // GNU screen, PuTTY, xterm with its patch number, and mosh. Ghostty gives mosh's second answer but a longer first one.
++    const cuts = /\[>(?:83;|0;136;|41;[2-9]\d\d;)/.test(answers)
++        || (answers.includes('[?62c') && answers.includes('[>1;10;0c'));
++    return cuts ? 'cuts' : 'rewraps';
++}
++// A program started from another terminal inherits that terminal's variables, so TERM is asked first, and a variable
++// another terminal may have left behind proves nothing.
++function namedByEnvironment(env) {
++    const term = env.TERM ?? '';
++    if (rewrappingTerms.some((name) => term.startsWith(name))) {
++        return 'rewraps';
++    }
++    if (term === 'linux' || term === 'st' || term.startsWith('st-')) {
++        return 'cuts';
++    }
++    const inTmux = env.TMUX !== undefined;
++    if (env.STY !== undefined) {
++        // GNU screen, or something started inside it.
++        return term.startsWith('screen') && !inTmux ? 'cuts' : 'unknown';
++    }
++    if (inTmux) {
++        return term.startsWith('screen') || (term.startsWith('xterm') && env.XTERM_VERSION === undefined) ? 'rewraps' : 'unknown';
++    }
++    if (term.startsWith('screen')) {
++        return 'unknown'; // GNU screen or tmux, behind ssh
++    }
++    if (env.XTERM_VERSION !== undefined) {
++        return 'cuts';
++    }
++    const named = rewrappingPrograms.includes(env.TERM_PROGRAM)
++        || env.VTE_VERSION !== undefined
++        || env.WT_SESSION !== undefined
++        || Number(env.KONSOLE_VERSION) >= 210400;
++    return term.startsWith('xterm') && named ? 'rewraps' : 'unknown';
++}
 diff --git a/build/wrap-text.js b/build/wrap-text.js
 index 7cee4b8a500df85b2df3294904834c0091289e8c..8865ac6e01df8c356adba84a1957245fe405fe4a 100644
 --- a/build/wrap-text.js

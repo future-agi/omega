@@ -16,7 +16,7 @@ import {
   type SocietyRole,
   type FormedSocietyPlan,
 } from "@omega/core";
-import { resolveSocietyModel, runSocietyRunSubcommand, SOCIETY_RUN_FLAGS, type SocietyModelResolver, type SocietyRunIo } from "./society-run-command.js";
+import type { SocietyModelResolver, SocietyRunIo } from "./society-run-command.js"; // Types only: every `--help` loads this module, so the code of a run is loaded when one starts.
 
 /**
  * `omega society run --goal <text> [--route fixed|elastic|tree] [--model <vendor:model>] ...` runs a society
@@ -525,7 +525,7 @@ async function runFormSubcommand(
   const modelSpec = valueAfter(formArgs, "--model");
   let provider: ModelProvider = createCapabilityScorerProvider();
   if (modelSpec !== undefined) {
-    const model = await (io.resolveModel ?? resolveSocietyModel)(modelSpec, io.env ?? process.env);
+    const model = await (io.resolveModel ?? (await import("./society-run-command.js")).resolveSocietyModel)(modelSpec, io.env ?? process.env);
     if (!model.ok) {
       err.write(`society form: ${maskEchoedSpan(model.message)}\n`);
       return 2;
@@ -583,7 +583,7 @@ async function dispatchSociety(
       out.write(RUN_HELP + "\n");
       return 0;
     }
-    return runSocietyRunSubcommand(strictSocietyArgs("omega society run", args.slice(1), SOCIETY_RUN_FLAGS), {
+    const { resolveSocietyModel, runSocietyRunSubcommand, SOCIETY_RUN_FLAGS } = await import("./society-run-command.js"); return runSocietyRunSubcommand(strictSocietyArgs("omega society run", args.slice(1), SOCIETY_RUN_FLAGS), {
       stdout: out, stderr: err, env: io.env ?? process.env, resolveModel: io.resolveModel ?? resolveSocietyModel,
       ...(io.confirm !== undefined ? { confirm: io.confirm } : {}), ...(io.isTty !== undefined ? { isTty: io.isTty } : {}), ...(io.workspaceRoot !== undefined ? { workspaceRoot: io.workspaceRoot } : {}), ...(io.connectSwarm !== undefined ? { connectSwarm: io.connectSwarm } : {})
     });

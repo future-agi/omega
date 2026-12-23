@@ -495,13 +495,15 @@ export function createRetryingModelProvider(given: ModelProvider, options: Model
         let noSend: ReturnType<typeof createModelNoSendAttempt> | undefined;
         let proof: Error | undefined;
         const gatewayReplay = createOneKeyGatewayReplayScope();
+        const allowance = createResendAllowance(maxRetries - attempt);
         try {
           return await truncationScope.run(() => gatewayReplay.run(() => {
             const physicalRequest = projectModelRequestForProviderToolResultMedia(inner, request);
             noSend = createModelNoSendAttempt(inner, physicalRequest, generate);
-            return noSend.run(() => generate.call(inner, physicalRequest));
+            return noSend.run(() => allowance.run(() => generate.call(inner, physicalRequest)));
           }));
         } catch (caught) {
+          attempt += allowance.taken();
           // Decide inside the catch: the replay-gate census inspects this clause's order.
           proof = noSend?.finish(); const error = gatewayReplay.failure(caught);
           lastErr = error;
@@ -553,12 +555,13 @@ export function createRetryingModelProvider(given: ModelProvider, options: Model
         let noSend: ReturnType<typeof createModelNoSendAttempt> | undefined;
         let proof: Error | undefined;
         const gatewayReplay = createOneKeyGatewayReplayScope();
+        const allowance = createResendAllowance(maxRetries - attempt);
         try {
           const physicalRequest = projectModelRequestForProviderToolResultMedia(inner, request);
           const attemptNoSend = noSend = createModelNoSendAttempt(inner, physicalRequest, innerStream);
           // Scope iterator construction, pulls and cleanup, not only the generator factory.
           for await (const event of truncationScope.iterate(() => attemptNoSend.iterate(gatewayReplay.iterate(
-            attemptNoSend.run(() => gatewayReplay.run(() => innerStream.call(inner, physicalRequest))))))) {
+            attemptNoSend.run(() => gatewayReplay.run(() => allowance.iterate(() => innerStream.call(inner, physicalRequest)))))))) {
             const kind = ownField(event, "kind");
             if (kind === "model.stream.reasoning") {
               if (suppressPrefix) continue;
@@ -584,6 +587,7 @@ export function createRetryingModelProvider(given: ModelProvider, options: Model
           }
           return;
         } catch (caught) {
+          attempt += allowance.taken();
           // Decide inside the catch: the replay-gate census inspects this clause's order.
           proof = noSend?.finish(); const error = gatewayReplay.failure(caught);
           lastErr = error;
@@ -1377,6 +1381,7 @@ function additionalReplaySafety(
 }
 // Imported last so existing source line citations stay unchanged.
 import { carryModelProviderDefaults } from "./provider-defaults-report.js";
+import { createResendAllowance } from "./model-resend-allowance.js";
 
 // Declared last so the lines above keep their numbers (docs cite them).
 /**

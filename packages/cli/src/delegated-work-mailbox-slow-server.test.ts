@@ -620,31 +620,41 @@ describe("delegated-work mailbox-run with a slow Omega server", () => {
   it.each([
     ["401", 401, []],
     ["403", 403, []],
+    ["401 with --watch", 401, ["--watch", "--poll-ms", "10", "--max-idle-polls", "1"]],
     ["403 with --watch", 403, ["--watch", "--poll-ms", "10", "--max-idle-polls", "1"]],
   ] as const)(
-    "stops and says so when the server refuses every event because of the sign-in: %s",
+    "goes on and says it once when the server refuses every event because of the sign-in: %s",
     async (_name, status, flags) => {
       const mailbox = await queueMore("work-2");
       failDelivery = () => status;
       const limits = flags.length > 0 ? flags : ["--max-deliveries", "2"];
       const { code, out, err } = await run(worker(0, 0), "--json", ...limits);
       expect(code).toBe(0);
-      expect(JSON.parse(out)).toMatchObject({ processed: 1, stoppedReason: "failure" });
-      expect(err).toContain(
-        "omega delegated-work mailbox-run: stopped here, so deliveries still in the queue were not taken: the server refused every event of this delivery because of the sign-in (401 or 403)",
-      );
-      expect((await mailbox.getDelivery("work-2"))?.status).toBe("queued");
+      expect(JSON.parse(out)).toMatchObject({
+        processed: 2,
+        stoppedReason: flags.length > 0 ? "max-idle-polls" : "max-deliveries",
+        results: [{ workerEventsUndelivered: 2 }, { workerEventsUndelivered: 2 }],
+      });
+      // Four events of two tasks: one line when it starts, one at the end.
+      const lines = err.split("\n").filter((line) => line !== "");
+      expect(lines).toHaveLength(2);
+      expect(lines[0]).toContain("the server refused this worker's events (401 or 403)");
+      expect(lines[1]).toContain("2 tasks were acknowledged, but the server refused events");
+      expect((await mailbox.getDelivery("work-2"))?.status).toBe("acknowledged");
     },
     30_000,
   );
 
   it("goes on when the server refused one event with 403 and took another", async () => {
     await queueMore("work-2");
-    failDelivery = (nth) => (nth === 2 ? 403 : undefined);
+    failDelivery = (nth) => (nth === 2 ? 403 : nth === 3 ? 503 : undefined);
     const { code, out, err } = await run(worker(0, 0), "--json", "--max-deliveries", "2");
     expect(code).toBe(0);
     expect(JSON.parse(out).processed).toBe(2);
     expect(err).not.toContain("stopped here");
+    expect(err).toContain("1 task was acknowledged, but the server refused events of its worker");
+    // Another refusal is still named by itself.
+    expect(err.split("was not confirmed as delivered")).toHaveLength(2);
   }, 30_000);
 
   it("still exits with 1 when the worker itself failed", async () => {

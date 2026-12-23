@@ -9,6 +9,7 @@ import {
   createForkedSession,
   formatForkReceipt,
   adoptLoadedTranscript,
+  loadedTurnsRemovedNote,
   loadedSessionRoute,
   loadSessionTranscript,
   persistSessionTitle,
@@ -373,6 +374,8 @@ function createResumeSlashCommand<Ctx>(input: SessionLifecycleSlashCommandInput)
       if (routeNote !== undefined) writeOut(input.io, `${routeNote}\n`);
       const openElsewhere = switched && !parsed.json ? sessionOpenElsewhereNote(target, input.io.env ?? process.env) : undefined;
       if (openElsewhere !== undefined) writeOut(input.io, `${openElsewhere}\n`);
+      const removed = parsed.json ? undefined : loadedTurnsRemovedNote(loaded);
+      if (removed !== undefined) writeOut(input.io, `${removed}\n`);
     }
   };
 }
