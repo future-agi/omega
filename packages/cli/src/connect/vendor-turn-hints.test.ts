@@ -62,7 +62,10 @@ function refusal(messages: readonly Wire[]): string | undefined {
 }
 
 /** A server that refuses any other order of roles with 400, as Mistral's API and many chat templates do. */
-function strictServer(bodies: Wire[][]): typeof fetch {
+function strictServer(
+  bodies: Wire[][],
+  replies: readonly ("tool" | "nothing" | "answer")[] = ["tool", "tool", "answer"],
+): typeof fetch {
   return (async (_url: unknown, init?: RequestInit) => {
     const body = JSON.parse(String(init?.body)) as { messages: Wire[]; stream?: boolean };
     const refused = refusal(body.messages);
@@ -70,11 +73,14 @@ function strictServer(bodies: Wire[][]): typeof fetch {
     if (refused !== undefined) {
       return Response.json({ error: { message: refused, code: 400 } }, { status: 400 });
     }
-    const step = bodies.length % REQUESTS_PER_TURN;
+    const reply = replies[(bodies.length - 1) % replies.length]!;
     const id = `call_${bodies.length}`;
     const message =
-      step === 0
-        ? { role: "assistant", content: `Answer ${bodies.length / REQUESTS_PER_TURN}.` }
+      reply !== "tool"
+        ? {
+            role: "assistant",
+            content: reply === "answer" ? `Answer ${bodies.length / replies.length}.` : "",
+          }
         : {
             role: "assistant",
             content: "",
@@ -87,7 +93,7 @@ function strictServer(bodies: Wire[][]): typeof fetch {
               },
             ],
           };
-    const finish_reason = step === 0 ? "stop" : "tool_calls";
+    const finish_reason = reply === "tool" ? "tool_calls" : "stop";
     const usage = { prompt_tokens: 10, completion_tokens: 2, total_tokens: 12 };
     if (body.stream !== true) {
       return Response.json({ id, choices: [{ index: 0, message, finish_reason }], usage });
@@ -233,6 +239,86 @@ describe("a chat on a Chat Completions route that keeps one system prompt", () =
       expect(results.some(({ content }) => String(content).includes("<system-reminder>"))).toBe(
         true,
       );
+    },
+  );
+
+  it.each(Object.keys(ROUTES))(
+    "%s: a strict server also takes the second try after a reply with nothing in it",
+    async (name) => {
+      const asked = ["system", "user"];
+      const looked = [...asked, "assistant", "tool"];
+      for (const [replies, roles] of [
+        [
+          ["nothing", "answer"],
+          [asked, asked],
+        ],
+        [
+          ["tool", "nothing", "answer"],
+          // Google's last request has the tool's result written out as text in the question.
+          [asked, looked, name === "Google" ? asked : looked],
+        ],
+      ] as const) {
+        const bodies: Wire[][] = [];
+        const provider = await ROUTES[name]!(strictServer(bodies, replies));
+        const tools = new ToolRegistry();
+        tools.register(look);
+        const runtime = new OmegaRuntime({
+          providers: new ProviderRegistry().register(provider),
+          tools,
+          compactTurnHints: true,
+          embodiment: createEmbodimentProfile({ enabled: true, memory: {} })!,
+        });
+        const out = await runtime.run(
+          { id: "a", name: "A", instructions: "Answer.", model: provider.id, tools: ["look"] },
+          { input: "Question?" },
+          { turnContext: "Earlier work." },
+        );
+        expect(out.content).toBe("Answer 1.");
+        expect(bodies.map((messages) => messages.map(({ role }) => role))).toEqual(roles);
+        expect(JSON.stringify(bodies.at(-1))).toContain("Your previous reply was empty.");
+        expect(out.messages.find(({ role }) => role === "user")?.content).toBe("Question?");
+      }
+    },
+  );
+
+  it.each(Object.keys(ROUTES))(
+    "%s: a strict server also takes /compact, the turn after it and a saved plan",
+    async (name) => {
+      const answered: Message = { role: "assistant", content: "Kept answer." };
+      const user = (content: string): Message => ({ role: "user", content });
+      for (const [history, input, roles] of [
+        // What /compact sends: the transcript, then the request for a summary.
+        [[user("Older turns.")], "Summarize.", ["system", "user"]],
+        [
+          [user("A summary."), user("Kept question?"), answered],
+          "Next?",
+          ["system", "user", "assistant", "user"],
+        ],
+        [[user("A summary.")], "Next?", ["system", "user"]],
+        [
+          [user("Kept question?"), answered, user("The saved plan.")],
+          "Next?",
+          ["system", "user", "assistant", "user"],
+        ],
+      ] as const) {
+        const bodies: Wire[][] = [];
+        const provider = await ROUTES[name]!(strictServer(bodies, ["answer"]));
+        const runtime = new OmegaRuntime({
+          providers: new ProviderRegistry().register(provider),
+          tools: new ToolRegistry(),
+          compactTurnHints: true,
+        });
+        const out = await runtime.run(
+          { id: "a", name: "A", instructions: "Answer.", model: provider.id },
+          { input, history },
+          { turnContext: "Earlier work." },
+        );
+        expect(out.content).toBe("Answer 1.");
+        expect(bodies.map((messages) => messages.map(({ role }) => role))).toEqual([roles]);
+        const sent = JSON.stringify(bodies[0]);
+        for (const { content } of history) expect(sent).toContain(content);
+        expect(String(bodies[0]!.at(-1)!.content)).toContain(input);
+      }
     },
   );
 

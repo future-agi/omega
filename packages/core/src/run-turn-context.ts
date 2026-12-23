@@ -28,6 +28,16 @@ export function toolResultWithoutReminderTags(text: string): string {
   return text.replace(TAG, "\\u003c");
 }
 
+/** Marks the runtime's own request to answer again, after a reply without an answer. */
+export const ASK_AGAIN = { omegaAskAgain: true } as const;
+
+/** Whether `message` is one the runtime marked with {@link ASK_AGAIN}. */
+export function asksAgain(message: Message): boolean {
+  if (message.role !== "user") return false;
+  const metadata = ownField(message, "metadata");
+  return metadata !== undefined && ownField(metadata, "omegaAskAgain") === true;
+}
+
 /** The content of a turn hint, each text of it as {@link turnHintText} gives it. */
 export function turnHintContent(content: Message["content"]): Message["content"] {
   if (typeof content === "string") return turnHintText(content);

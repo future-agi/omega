@@ -5260,7 +5260,7 @@ export class OmegaRuntime {
           // messages out of the conversation (Anthropic) would otherwise see the same messages that already
           // produced silence. Transient: it is not written to the transcript.
           if (suppressThinkingThisTurn && !endsWithAnswerOnlyReask(turnMessages, turn)) {
-            turnMessages = [...turnMessages, { role: "user" as const, content: structuredTool ? "Call final_answer alone with the answer now." : OMEGA_FINALIZATION_CONTINUATION }];
+            turnMessages = [...turnMessages, { role: "user" as const, metadata: ASK_AGAIN, content: structuredTool ? "Call final_answer alone with the answer now." : OMEGA_FINALIZATION_CONTINUATION }];
           }
         }
 
@@ -5282,7 +5282,7 @@ export class OmegaRuntime {
           turnMessages = [
             ...turnMessages,
             {
-              role: "user" as const,
+              role: "user" as const, metadata: ASK_AGAIN,
               content: thinkingOnlyAnswerOnly
                 ? THINKING_ONLY_ANSWER_NUDGE
                 : thinkingOnlyReaskWasTruncatedThisTurn
@@ -5292,7 +5292,7 @@ export class OmegaRuntime {
           ];
         }
         // A model jump from a response with no tool call ends the next request on a transient user message.
-        if (middlewareModelNudgeThisTurn) turnMessages = [...turnMessages, { role: "user" as const, content: MIDDLEWARE_MODEL_NUDGE }];
+        if (middlewareModelNudgeThisTurn) turnMessages = [...turnMessages, { role: "user" as const, metadata: ASK_AGAIN, content: MIDDLEWARE_MODEL_NUDGE }];
 
         if (toolGuidanceContent.length > 0 && toolGuidanceSignal !== undefined) {
           turnMessages = [...turnMessages, {
@@ -14413,7 +14413,7 @@ function takeScheduledApprovalPolicy(
 
 import { inToolBatchScope, stampToolBatchReceipt } from "./tool-batch-trace.js";
 
-import { RunTurnContext, latest as latestRunTurnContext, turnHintContent } from "./run-turn-context.js";
+import { ASK_AGAIN, RunTurnContext, latest as latestRunTurnContext, turnHintContent } from "./run-turn-context.js";
 export interface OmegaRuntimeRunOptions {
   /**
    * Text the model reads for this run only, such as a setting that changed since the last run. On a route that keeps turn

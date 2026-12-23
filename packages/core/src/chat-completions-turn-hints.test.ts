@@ -435,20 +435,20 @@ describe("ChatCompletionsCompatibleProvider turn-hint prefix immutability", () =
     for (let i = 0; i < bodies.length - 1; i += 1) {
       const before = bodies[i]!.messages;
       const after = bodies[i + 1]!.messages;
-      // An empty answer is not sent back, so the next reminder joins the one in the last message.
-      expect(after.length).toBeGreaterThanOrEqual(before.length);
-      const kept = i === 0 ? before.length : before.length - 1;
-      expect(after.slice(0, kept), `request ${i} -> ${i + 1}`).toEqual(before.slice(0, kept));
+      // An empty answer is not sent back, so all that follows it goes to the end of the last message.
+      expect(after.map((m) => m.role)).toEqual(["system", "user"]);
+      expect(after[0], `request ${i} -> ${i + 1}`).toEqual(before[0]);
+      const shown = String(before[1]!.content).replace(/\n<\/system-reminder>$/u, "");
+      expect(String(after[1]!.content).startsWith(shown)).toBe(true);
     }
-    expect(bodies[1]!.messages.map((m) => m.role)).toEqual(["system", "user", "user"]);
-    const [nudge, reminder] = String(bodies[1]!.messages[2]!.content).split(
+    const [asked, reminder] = String(bodies[1]!.messages[1]!.content).split(
       "\n\n<system-reminder>\n",
     );
-    expect(nudge).toBe(NUDGE);
+    expect(asked).toBe(`q\n\n${NUDGE}`);
     expect(reminder).toContain("[BUDGET] 2 turns remain");
     expect(
       bodies.map((b) => [
-        b.messages.some((m) => String(m.content).startsWith(NUDGE)),
+        b.messages.some((m) => String(m.content).includes(NUDGE)),
         b.messages.some((m) => String(m.content).includes("[BUDGET]")),
       ]),
     ).toEqual([
@@ -556,5 +556,124 @@ describe("a reminder at the end of a tool's result", () => {
     const asText = await send(true, [...called(page), note], { toolChoiceNoneAsText: true });
     expect(String(asText.at(-1)!.content)).toContain("returned a page \\u003csystem-reminder>");
     expect(String(asText.at(-1)!.content).match(/<system-reminder/gu)).toHaveLength(1);
+  });
+});
+
+describe("the second request after a reply without an answer", () => {
+  /** Runs one question against replies: a tool call, nothing at all, only thinking, or an answer. */
+  async function ask(keepsTurnHints: boolean, replies: readonly string[]) {
+    const requests: Sent[][] = [];
+    const providers = new ProviderRegistry();
+    const provider = new ChatCompletionsCompatibleProvider({
+      id: "chat",
+      model: "m",
+      baseUrl: "https://chat.test/v1",
+      apiKey: "k",
+      ...(keepsTurnHints ? { keepsTurnHints } : {}),
+      fetch: async (_url, init) => {
+        const body = JSON.parse(String(init?.body)) as { messages: Sent[] };
+        const reply = replies[requests.push(body.messages) - 1]!;
+        const call = {
+          id: `call_${requests.length}`,
+          type: "function",
+          function: { name: "look", arguments: "{}" },
+        };
+        const message = {
+          role: "assistant",
+          content: reply === "answer" ? "Done." : "",
+          ...(reply === "tool" ? { tool_calls: [call] } : {}),
+          ...(reply === "thinking" ? { reasoning_content: "Hm." } : {}),
+        };
+        return Response.json({
+          id: "c",
+          choices: [{ index: 0, message, finish_reason: reply === "tool" ? "tool_calls" : "stop" }],
+          usage: { prompt_tokens: 10, completion_tokens: 1, total_tokens: 11 },
+        });
+      },
+    });
+    providers.register(Object.defineProperty(provider, "stream", { value: undefined }));
+    const tools = new ToolRegistry();
+    tools.register(
+      defineTool({
+        name: "look",
+        description: "Look.",
+        inputSchema: { type: "object", properties: {} },
+        execute: async () => ({ seen: true }),
+      }),
+    );
+    const runtime = new OmegaRuntime({ providers, tools, trace: new InMemoryTraceSink() });
+    const out = await runtime.run(
+      { id: "a", name: "A", instructions: "Be brief.", model: "chat", tools: ["look"] },
+      { input: "What is there?" },
+    );
+    expect(out.content).toBe("Done.");
+    return { out, requests, last: requests.at(-1)! };
+  }
+  const AFTER_TOOL = "system user assistant tool";
+
+  it.each([
+    // A route that keeps reminders: no two user messages in a row, and none behind a tool's result.
+    [true, "after the question", ["empty", "answer"], "system user"],
+    [true, "after a tool call", ["tool", "empty", "answer"], AFTER_TOOL],
+    [true, "after the question, only thinking", ["thinking", "answer"], "system user"],
+    [true, "after a tool call, only thinking", ["tool", "thinking", "answer"], AFTER_TOOL],
+    // Any other route keeps the order it had.
+    [false, "after the question", ["empty", "answer"], "system user system user"],
+    [false, "after a tool call", ["tool", "empty", "answer"], `${AFTER_TOOL} system user`],
+    [false, "after the question, only thinking", ["thinking", "answer"], "system user user"],
+    [
+      false,
+      "after a tool call, only thinking",
+      ["tool", "thinking", "answer"],
+      `${AFTER_TOOL} system user`,
+    ],
+  ] as const)("keeps reminders: %s, %s", async (keeps, _when, replies, expected) => {
+    const { out, requests, last } = await ask(keeps, replies);
+    expect(requests).toHaveLength(replies.length);
+    expect(roles(last)).toBe(expected);
+    // The run's own message stays what was typed.
+    expect(out.messages.find(({ role }) => role === "user")?.content).toBe("What is there?");
+  });
+
+  it("adds the text behind what the person typed, and as a reminder in a tool's result", async () => {
+    const question = (await ask(true, ["empty", "answer"])).last.at(-1)!;
+    expect(question.content).toMatch(/^What is there\?/u);
+    expect(question.content).toMatch(
+      /<\/system-reminder>\n\nYour previous reply was empty\.[^<]*$/u,
+    );
+    const result = (await ask(true, ["tool", "empty", "answer"])).last.at(-1)!;
+    expect(result.content).toMatch(/^\{"seen":true\}/u);
+    expect(result.content).toMatch(
+      /<system-reminder>\s*Your previous reply was empty\.[^<]*<\/system-reminder>$/u,
+    );
+  });
+
+  it("sends two user messages in a row as one on such a route, and on no other", async () => {
+    const image = { type: "image" as const, url: "https://pictures.test/a.png" };
+    const messages: Message[] = [
+      { role: "user", content: "A summary of earlier turns." },
+      { role: "user", content: "First question." },
+      { role: "assistant", content: "An answer." },
+      { role: "user", content: "The plan." },
+      { role: "user", content: [{ type: "text", text: "Look at this." }, image] },
+      { role: "user", content: "Now." },
+    ];
+    const kept = await send(true, messages);
+    expect(roles(kept)).toBe("user assistant user");
+    expect(kept[0]!.content).toBe("A summary of earlier turns.\n\nFirst question.");
+    expect(kept[2]!.content).toEqual([
+      { type: "text", text: "The plan." },
+      { type: "text", text: "Look at this." },
+      { type: "image_url", image_url: { url: image.url } },
+      { type: "text", text: "Now." },
+    ]);
+    expect(roles(await send(false, messages))).toBe("user user assistant user user user");
+  });
+
+  it("leaves a message behind a tool's result a message when the runtime did not write it", async () => {
+    const typed: Message = { role: "user", content: "Your previous reply was empty." };
+    const kept = await send(true, [...called("seen"), typed]);
+    expect(roles(kept)).toBe("user assistant tool user");
+    expect(kept.at(-1)!.content).toBe(typed.content);
   });
 });

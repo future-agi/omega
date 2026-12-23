@@ -948,7 +948,7 @@ export interface ChatCompletionsCompatibleOptions extends OmegaNativeStructuredO
    * When `true`, declares `keepsTurnHints = true` so the runtime retains mid-trajectory turn hints
    * in-place instead of replacing trailing system messages at every step (preserving prefix-cache
    * and recurrent-state reuse). Defaults to `false` so existing Chat Completions routes keep
-   * identical request bytes unless opted in (or `omega chat`, which turns it on by default).
+   * identical request bytes unless opted in (or `omega chat`, which turns it on by default). Two user messages in a row are then sent as one, for servers with strict role rules.
    */
   readonly keepsTurnHints?: boolean;
 }
@@ -8213,7 +8213,7 @@ function messagesToChatCompletionsMessages(
       appendChatCompletionsInlineReminder(serialized, hints, maskOrigin);
       continue;
     }
-    serialized.push(messageToChatCompletionsMessage(
+    if (!inPlace || !askAgainInToolResult(serialized, message, maskOrigin)) pushChatCompletionsMessage(serialized, inPlace, messageToChatCompletionsMessage(
       message,
       toolNameForward,
       nativeAudio,
@@ -10485,8 +10485,34 @@ function ownStatus(value: JsonObject | undefined): JsonValue | undefined {
   return value !== undefined && Object.hasOwn(value, "status") ? value.status : undefined;
 }
 
+/**
+ * Adds a message on a route that keeps reminders in place (`joins`), where two user messages in a row are sent as one: a
+ * reminder that stood between them is part of the first, and servers with strict chat templates refuse the pair.
+ */
+function pushChatCompletionsMessage(serialized: JsonValue[], joins: boolean, message: JsonValue): void {
+  const last = serialized.at(-1);
+  if (!joins || !isObject(last) || last.role !== "user" || !isObject(message) || message.role !== "user") {
+    serialized.push(message);
+    return;
+  }
+  const parts = (content: JsonValue | undefined): readonly JsonValue[] =>
+    Array.isArray(content) ? content : content === undefined || content === null || content === "" ? [] : [{ type: "text", text: content }];
+  const [before, after] = [last.content, message.content];
+  const content = typeof before === "string" && typeof after === "string"
+    ? [before, after].filter((text) => text !== "").join("\n\n") : [...parts(before), ...parts(after)];
+  serialized[serialized.length - 1] = { ...last, content };
+}
+
+/** The runtime's request to answer again goes into a tool's result as a reminder: some servers refuse a user message behind one. */
+function askAgainInToolResult(serialized: JsonValue[], message: Message, maskOrigin: object): boolean {
+  const last = serialized.at(-1);
+  if (!isObject(last) || last.role !== "tool" || !asksAgain(message)) return false;
+  appendChatCompletionsInlineReminder(serialized, [message], maskOrigin);
+  return true;
+}
+
 // Imports are hoisted; this one sits last so the lines above keep the numbers the docs cite.
-import { ownField } from "./own-fields.js"; import { toolResultWithoutReminderTags } from "./run-turn-context.js";
+import { ownField } from "./own-fields.js"; import { asksAgain, toolResultWithoutReminderTags } from "./run-turn-context.js";
 import { logprobEntries, responsesDeltaLogprobs, responsesIncludedMetadata, withResponsesIncludedResults, type ModelLogprobEntry } from "./openai-responses-included.js";
 import { isMemoryFilesTool } from "./memory-files-tool.js";
 
