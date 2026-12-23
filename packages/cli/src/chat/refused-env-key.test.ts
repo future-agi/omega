@@ -323,6 +323,10 @@ describe("--model auto for a person who said no to a key variable", () => {
     await save(env, "groq");
     const own = await personAutoChoice(env);
     expect([own.saved.size, own.refused.size]).toEqual([0, 0]);
+    const broken = launch({ OPENAI_API_KEY: undefined, SNOWFLAKE_CORTEX_PAT: "fake-pat" });
+    await expect(
+      resolveChatBackend({ env: broken, fetch: answer }, ["--model", "auto"]),
+    ).rejects.toThrow("Snowflake Cortex needs SNOWFLAKE_ACCOUNT");
   });
 
   it("leaves out a custom provider and a variable's second name, but not a provider with a key of its own", async () => {
