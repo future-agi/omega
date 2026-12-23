@@ -71,6 +71,24 @@ describe("the model and environment Claude Code is started with under managed mo
     ).toContain("which is no model name");
   });
 
+  it("is the full name for a short one that the variable sets, under a rule that needs it", () => {
+    const opus = canonicalizeModelAlias("anthropic", "opus");
+    const pin = (value: string) => ({ ANTHROPIC_DEFAULT_SONNET_MODEL: value });
+    for (const models of [{ denylist: ["claude-opus-4-1"] }, { allowlist: ["claude-*"] }])
+      for (const [value, typed, model] of [
+        ["opus", "sonnet", opus],
+        ["Opus", "sonnet", opus],
+        ["opus", "sonnet[1m]", `${opus}[1m]`],
+      ] as const)
+        expect(start(models, typed, pin(value)), `${value} for ${typed}`).toBe(model);
+    expect(start({ denylist: ["claude-opus-4-1"] }, "sonnet", pin("opus[1m]"))).toBe(`${opus}[1m]`);
+    expect(start({ denylist: [opus] }, "sonnet", pin("opus"))).toContain('to "opus", which your');
+    expect(start({ denylist: ["claude-opus-4-1"] }, "sonnet", pin("best"))).toContain('to "best"');
+    // The allowlist permits whichever model Claude Code has for `opus`, and the denylist is about other vendors.
+    expect(start({ allowlist: [full, "opus"] }, "sonnet", pin("opus"))).toBe("opus");
+    expect(start({ denylist: ["openai/*"] }, "sonnet", pin("opus"))).toBe("sonnet");
+  });
+
   const pins = [
     "us.anthropic.claude-opus-5-6-v1:0",
     "anthropic.claude-opus-5-6",

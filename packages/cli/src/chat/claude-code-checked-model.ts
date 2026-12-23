@@ -107,8 +107,12 @@ export function checkedClaudeCodeModel(
   const set = env[variable]?.trim() ?? "";
   if (set === "") return { ok: true, model: full + size };
   const check = checkManagedModelPolicy(settings, set, "claude-code");
-  if (check.allowed && /^[A-Za-z0-9]\S*$/u.test(set))
-    return { ok: true, model: CONTEXT_SIZE.test(set) ? set : set + size };
+  if (check.allowed && /^[A-Za-z0-9]\S*$/u.test(set)) {
+    // The variable can hold a short name too (`opus`); Claude Code doesn't look that one up in a variable again.
+    const pinned = checkedClaudeCodeModel(settings, set, {});
+    const model = pinned.ok ? pinned.model : set;
+    return { ok: true, model: CONTEXT_SIZE.test(model) ? model : model + size };
+  }
   const why = `${variable} sets Claude Code's model for "${typed}" to "${set.slice(0, 64)}", which ${check.allowed ? "is no model name" : "your organization's model rules don't permit"}`;
   return {
     ok: false,
