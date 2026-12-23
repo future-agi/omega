@@ -37,7 +37,7 @@ import {
   normalizeModelUsage,
   projectModelRequestForProviderToolResultMedia
 } from "./models.js";
-import { readAnswerEvents } from "./model-stream-end.js";
+import { GeminiAnswerEnd, readAnswerEvents } from "./model-stream-end.js";
 import { createServiceAccountTokenSource, vertexGeminiProviderId, type ServiceAccount } from "./vertex-auth.js";
 import { estimateSerializedInputTokensUpperBound } from "./spend-budget.js";
 import { VertexGeminiServerToolReport, withoutCodeExecutionText } from "./vertex-gemini-server-tools.js";
@@ -306,7 +306,7 @@ class VertexGeminiStreamingProvider implements ModelProvider {
     }
 
     const state = new NativeGeminiStreamState(names.reverse);
-    for await (const data of readAnswerEvents(response.body, signal, { providerId: this.id, api: "vertex.gemini.native", expected: "a candidate finishReason" }, () => state.finished && !state.wentOn)) {
+    for await (const data of readAnswerEvents(response.body, signal, { providerId: this.id, api: "vertex.gemini.native", expected: "a candidate finishReason" }, () => state.answerEnd.reached)) {
       if (data === "[DONE]") {
         break;
       }
@@ -500,8 +500,8 @@ class NativeGeminiStreamState {
   private readonly citations = new Map<string, { url: string; title: string | null }>();
   private readonly searchQueries = new Set<string>();
   private readonly urlContext = new Map<string, { url: string; status: string | null }>();
-  private codeExecutionCalls = 0; /** More of the answer came after a `finishReason`, so only the end of the stream ends it. */ wentOn = false;
-
+  private codeExecutionCalls = 0;
+  readonly answerEnd = new GeminiAnswerEnd();
   constructor(private readonly toolNames: ReadonlyMap<string, string>) {}
 
   /** True once a candidate sent its `finishReason`, or the prompt was blocked (`promptFeedback.blockReason`). */
@@ -527,7 +527,7 @@ class NativeGeminiStreamState {
     if (isObject(chunk.promptFeedback) && typeof chunk.promptFeedback.blockReason === "string") {
       this.blockReason = chunk.promptFeedback.blockReason;
     }
-    const candidates = Array.isArray(chunk.candidates) ? chunk.candidates : [], endedBefore = this.finished;
+    const candidates = this.answerEnd.accept(chunk);
     for (const candidate of candidates) {
       if (!isObject(candidate)) {
         continue;
@@ -537,7 +537,7 @@ class NativeGeminiStreamState {
       }
       this.acceptGrounding(candidate);
       const candidateContent = isObject(candidate.content) ? candidate.content : undefined;
-      const parts = Array.isArray(candidateContent?.parts) ? candidateContent.parts : []; if (endedBefore && parts.some((part) => isObject(part) && part.text !== "")) this.wentOn = true;
+      const parts = Array.isArray(candidateContent?.parts) ? candidateContent.parts : [];
       for (const part of parts) {
         if (!isObject(part)) {
           continue;

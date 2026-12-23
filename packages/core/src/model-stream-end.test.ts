@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   AnthropicMessagesProvider,
   ChatCompletionsCompatibleProvider,
@@ -15,9 +15,14 @@ import { createVertexGeminiStreamingProvider } from "./vertex-gemini-stream.js";
 const sse = (data: unknown): string => `data: ${JSON.stringify(data)}\n\n`;
 const DONE = "data: [DONE]\n\n";
 const HOLD = "hold";
+const STUCK = "stuck";
+const CHATTER = "chatter";
 const BREAK = "break";
-/** What the server does, in order: send text, wait so many milliseconds, keep the connection open for good, break it. Then it closes. */
-type Step = string | number | typeof HOLD | typeof BREAK;
+/**
+ * What the server does, in order: send text, wait so many milliseconds, keep the connection open for good (`STUCK`:
+ * and never confirm that it was closed; `CHATTER`: and send comments without a pause), break it. Then it closes.
+ */
+type Step = string | number;
 
 function server(steps: readonly Step[]) {
   const encoder = new TextEncoder();
@@ -29,7 +34,12 @@ function server(steps: readonly Step[]) {
         async pull(controller) {
           while (at < steps.length) {
             const step = steps[at++]!;
-            if (step === HOLD)
+            if (step === CHATTER) {
+              at -= 1;
+              await new Promise((resolve) => setImmediate(resolve));
+              return controller.enqueue(encoder.encode(": still here\n\n"));
+            }
+            if (step === HOLD || step === STUCK)
               return new Promise<void>((_resolve, reject) =>
                 init?.signal?.addEventListener("abort", () => reject(init.signal!.reason)),
               );
@@ -44,6 +54,7 @@ function server(steps: readonly Step[]) {
         },
         cancel() {
           seen.cancelled = true;
+          return steps.includes(STUCK) ? new Promise<void>(() => undefined) : undefined;
         },
       },
       { highWaterMark: 0 },
@@ -251,15 +262,11 @@ const vertex: Wire = {
       tokenSource: async () => "t",
       fetch: fetchImpl,
     }),
-  text: gemini([{ text: "Whole answer." }]),
-  end: gemini(
-    [{ functionCall: { name: "lookup", args: { q: 1 } }, id: "call_1" }],
-    { finishReason: "STOP" },
-    geminiUsage,
-  ),
-  endNoUsage: gemini([{ functionCall: { name: "lookup", args: { q: 1 } }, id: "call_1" }], {
-    finishReason: "STOP",
-  }),
+  text:
+    gemini([{ text: "Whole answer." }]) +
+    gemini([{ functionCall: { name: "lookup", args: { q: 1 } }, id: "call_1" }]),
+  end: gemini([{ text: "" }], { finishReason: "STOP" }, geminiUsage),
+  endNoUsage: gemini([{ text: "" }], { finishReason: "STOP" }),
   lateUsage: sse(geminiUsage),
   failure: sse({
     error: { code: 503, message: "The upstream model failed.", status: "UNAVAILABLE" },
@@ -427,11 +434,9 @@ describe.concurrent("a finished answer does not wait for the server to close", {
   });
 
   it.concurrent.each(wires)("%s: the end event sent twice is one answer", async (_name, wire) => {
-    // Gemini's second end event repeats the finish reason, not the tool call.
-    const again = wire === vertex ? gemini([], { finishReason: "STOP" }, geminiUsage) : wire.end;
     const [single, double] = await Promise.all([
       read(wire, [wire.text, wire.end]),
-      read(wire, [wire.text, wire.end, again, HOLD]),
+      read(wire, [wire.text, wire.end, wire.end, HOLD]),
     ]);
     expect(all(double.response)).toEqual(all(single.response));
   });
@@ -478,6 +483,7 @@ describe.concurrent("a finish reason that is not the end is not taken for it", {
         1_300,
         piece("two.", none),
         piece("", "stop"),
+        completions.lateUsage,
         HOLD,
       ]);
       expect(response.content).toBe("One, two.");
@@ -501,6 +507,7 @@ describe.concurrent("a finish reason that is not the end is not taken for it", {
       1_300,
       piece(" and two.", null, 1),
       piece("", "stop", 1),
+      completions.lateUsage,
       HOLD,
     ]);
     expect(response.content).toBe("One and two.");
@@ -514,6 +521,260 @@ describe.concurrent("a finish reason that is not the end is not taken for it", {
       gemini([{ text: "three." }], { finishReason: "STOP" }),
     ]);
     expect(response.content).toBe("One, two, three.");
+  });
+});
+
+/** The tests of this group run on a clock of their own, so that a long pause takes no time. */
+describe("a finish reason alone does not cut an answer that goes on", { timeout: 20_000 }, () => {
+  beforeEach(() => {
+    vi.useFakeTimers({
+      toFake: ["setTimeout", "clearTimeout", "setImmediate", "clearImmediate", "performance"],
+    });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  async function readOnClock(wire: Wire, steps: readonly Step[]) {
+    let settled = false;
+    const result = read(wire, steps).finally(() => {
+      settled = true;
+    });
+    result.catch(() => undefined);
+    while (!settled) await vi.advanceTimersByTimeAsync(50);
+    return result;
+  }
+
+  const delta = (fields: object, finishReason: string | null = null, index = 0): object =>
+    chat({ choices: [{ index, delta: fields, finish_reason: finishReason }] });
+  const call = (index: number, args: string): object => ({
+    tool_calls: [{ index, id: `call_${index}`, function: { name: "lookup", arguments: args } }],
+  });
+  const usageAlone = chat({ choices: [], usage: chatUsage });
+  const functionCall = (q: number): object => ({
+    functionCall: { name: "lookup", args: { q } },
+    id: `call_${q}`,
+  });
+  const stop = { finishReason: "STOP" };
+  const lookup = (id: number, args: object): object => ({
+    id: `call_${id}`,
+    name: "lookup",
+    arguments: args,
+  });
+
+  // Each server is silent directly after its first finish reason. `late` is what an early end of the stream would lose.
+  const chatServers: readonly (readonly [string, readonly object[], readonly object[], object])[] =
+    [
+      [
+        "on a piece of text",
+        [delta({ content: "One, " }, "stop")],
+        [delta({ content: "two." }, "stop"), usageAlone],
+        { content: "One, two." },
+      ],
+      [
+        "on the first of two tool calls",
+        [delta(call(0, '{"q":1}'), "tool_calls")],
+        [delta(call(1, '{"q":2}'), "tool_calls"), usageAlone],
+        { toolCalls: [lookup(0, { q: 1 }), lookup(1, { q: 2 })] },
+      ],
+      [
+        "on a tool call whose arguments come later",
+        [delta(call(0, ""), "tool_calls")],
+        [
+          delta({ tool_calls: [{ index: 0, function: { arguments: '{"q":7}' } }] }, "tool_calls"),
+          usageAlone,
+        ],
+        { toolCalls: [lookup(0, { q: 7 })] },
+      ],
+      [
+        "in an empty chunk ahead of a tool call",
+        [delta({ content: "One." }), delta({}, "stop")],
+        [delta(call(0, '{"q":1}')), delta({}, "tool_calls"), usageAlone],
+        { content: "One.", toolCalls: [lookup(0, { q: 1 })] },
+      ],
+      [
+        "in an empty chunk with usage, ahead of the text",
+        [chat({ ...delta({ role: "assistant", content: "" }, "stop"), usage: chatUsage })],
+        [delta({ content: "One." }), delta({}, "stop"), usageAlone],
+        { content: "One." },
+      ],
+      [
+        "of the first choice, and then a second one",
+        [delta({ content: "One" }), delta({}, "stop")],
+        [delta({ content: " and two." }, null, 1), delta({}, "stop", 1), usageAlone],
+        { content: "One and two." },
+      ],
+      [
+        "that is replaced by a content filter",
+        [delta({ content: "One." }), delta({}, "stop")],
+        [delta({}, "content_filter"), usageAlone],
+        { decline: { kind: "content_blocked", providerReason: "content_filter" } },
+      ],
+    ];
+  const geminiServers: readonly (readonly [
+    string,
+    readonly string[],
+    readonly string[],
+    object,
+  ])[] = [
+    [
+      "on a piece of text",
+      [gemini([{ text: "One, " }], stop, geminiUsage)],
+      [gemini([{ text: "two." }], stop, geminiUsage)],
+      { content: "One, two." },
+    ],
+    [
+      "on the first of two function calls",
+      [gemini([functionCall(1)], stop, geminiUsage)],
+      [gemini([functionCall(2)], stop, geminiUsage)],
+      { toolCalls: [lookup(1, { q: 1 }), lookup(2, { q: 2 })] },
+    ],
+    [
+      "in an empty chunk ahead of the text",
+      [gemini([], stop, geminiUsage)],
+      [gemini([{ text: "One." }]), gemini([], stop, geminiUsage)],
+      { content: "One." },
+    ],
+    [
+      "in an empty chunk ahead of a function call",
+      [gemini([{ text: "One." }]), gemini([], stop)],
+      [gemini([functionCall(1)]), gemini([], stop, geminiUsage)],
+      { content: "One.", toolCalls: [lookup(1, { q: 1 })] },
+    ],
+  ];
+  const servers = [
+    ...chatServers.map(
+      ([name, first, late, expected]) =>
+        [
+          `Chat Completions, ${name}`,
+          completions,
+          first.map(sse),
+          late.map(sse),
+          expected,
+        ] as const,
+    ),
+    ...chatServers.map(
+      ([name, first, late, expected]) =>
+        [`SAP AI Core, ${name}`, sapCore, first.map(sap), late.map(sap), expected] as const,
+    ),
+    ...geminiServers.map(
+      ([name, first, late, expected]) =>
+        [`native Gemini, ${name}`, vertex, first, late, expected] as const,
+    ),
+  ];
+
+  it.each(servers.flatMap((row) => [1_300, 20_000].map((pause) => [row[0], pause, row] as const)))(
+    "%s: %i ms of silence lose nothing",
+    async (_name, pause, [, wire, first, late, expected]) => {
+      const { response } = await readOnClock(wire, [...first, pause, ...late]);
+      expect(response).toMatchObject({ ...expected, usage: { inputTokens: 100 } });
+    },
+  );
+
+  it.each([
+    [
+      "Chat Completions, no usage",
+      completions,
+      [completions.text, completions.endNoUsage],
+    ] as const,
+    ["SAP AI Core, no usage", sapCore, [sapCore.text, sapCore.endNoUsage]] as const,
+    ["native Gemini, no usage", vertex, [vertex.text, vertex.endNoUsage]] as const,
+    [
+      "native Gemini, the end on the last piece of the answer",
+      vertex,
+      [
+        gemini([{ text: "Whole answer." }]),
+        gemini([{ ...functionCall(1) }], { finishReason: "STOP" }, geminiUsage),
+      ],
+    ] as const,
+  ])(
+    "%s: a connection that stays open ends after 30 seconds of silence",
+    async (_name, wire, steps) => {
+      const { response, ms, cancelled } = await readOnClock(wire, [...steps, HOLD]);
+      expect(response).toMatchObject({
+        content: "Whole answer.",
+        toolCalls: [{ id: "call_1", name: "lookup", arguments: { q: 1 } }],
+      });
+      expect(ms).toBeGreaterThanOrEqual(30_000);
+      expect(ms).toBeLessThan(31_000);
+      expect(cancelled).toBe(true);
+    },
+  );
+
+  it.each([completions, sapCore, vertex].map((wire) => [wire.name, wire] as const))(
+    "%s: usage that comes 20 seconds after the finish reason is recorded, and ends the wait",
+    async (_name, wire) => {
+      const { response, ms } = await readOnClock(wire, [
+        wire.text,
+        wire.endNoUsage,
+        20_000,
+        wire.lateUsage,
+        HOLD,
+      ]);
+      expect(response.usage).toMatchObject({ inputTokens: 100, cacheReadInputTokens: 40 });
+      expect(ms).toBeLessThan(21_200);
+    },
+  );
+
+  it.each([completions, sapCore, vertex].map((wire) => [wire.name, wire] as const))(
+    "%s: a connection that breaks between the finish reason and the usage is still a cut answer",
+    async (_name, wire) => {
+      await expect(
+        readOnClock(wire, [wire.text, wire.endNoUsage, 100, BREAK]),
+      ).rejects.toMatchObject({ code: "MODEL_STREAM_INTERRUPTED" });
+    },
+  );
+
+  it("Chat Completions: a finish reason on every piece, and then the usage alone, ends within the second", async () => {
+    const { response, ms } = await readOnClock(completions, [
+      sse(delta({ content: "One, " }, "stop")),
+      sse(delta({ content: "two." }, "stop")),
+      sse(usageAlone),
+      HOLD,
+    ]);
+    expect(response).toMatchObject({ content: "One, two.", usage: { inputTokens: 100 } });
+    expect(ms).toBeLessThan(1_200);
+  });
+
+  it("Chat Completions: empty fields after the end are not more of the answer", async () => {
+    const { ms } = await readOnClock(completions, [
+      completions.text,
+      completions.end,
+      sse(delta({ content: "", tool_calls: [], provider_specific_fields: {} })),
+      HOLD,
+    ]);
+    expect(ms).toBeLessThan(1_200);
+  });
+
+  it.each([responses, completions, anthropic, vertex].map((wire) => [wire.name, wire] as const))(
+    "%s: a last event without its closing blank line is recorded",
+    async (_name, wire) => {
+      const { response } = await readOnClock(wire, [
+        wire.text,
+        wire.endNoUsage,
+        wire.lateUsage.trimEnd(),
+        HOLD,
+      ]);
+      expect(response.usage).toMatchObject({ inputTokens: 100, cacheReadInputTokens: 40 });
+    },
+  );
+
+  it.each(wires)(
+    "%s: a server that never confirms that the connection is closed is not waited for",
+    async (_name, wire) => {
+      const { response, ms } = await readOnClock(wire, [wire.text, wire.end, STUCK]);
+      expect(response.content).toBe("Whole answer.");
+      expect(ms).toBeLessThan(1_200);
+    },
+  );
+});
+
+describe("a server that never pauses", { timeout: 20_000 }, () => {
+  it.each(wires)("%s: comments without end do not hold a finished answer", async (_name, wire) => {
+    const { response, ms, cancelled } = await read(wire, [wire.text, wire.end, CHATTER]);
+    expect(response.usage).toBeDefined();
+    expect(ms).toBeLessThan(5_000);
+    expect(cancelled).toBe(true);
   });
 });
 

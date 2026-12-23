@@ -5,53 +5,82 @@
  * finished answer as still working. So the built-in Responses, Chat Completions, Anthropic and native Gemini streams
  * read on for at most one second after it, for what some servers send late (usage in an event of its own, `[DONE]`),
  * and then close the connection. A stream that has not sent its end event is read as before, for as long as it takes.
+ *
+ * `response.completed` and `message_stop` are such end events. A Chat Completions `finish_reason` and a Gemini
+ * `finishReason` alone are not: some servers send one with the first of several tool calls, with every piece of text,
+ * or ahead of a tool call. {@link ChatAnswerEnd} and {@link GeminiAnswerEnd} say when one of them can be believed.
  */
 import { readServerSentEventData, type SseStreamContext } from "./models.js";
 import { isJsonObject } from "./native-provider-support.js";
-import type { JsonObject } from "./types.js";
+import type { JsonObject, JsonValue } from "./types.js";
 
 /** How long a whole answer waits for more, in milliseconds. */
 const AFTER_ANSWER_END_MS = 1_000;
 
+/** How long a stream may be silent once its answer looks whole but may still go on, in milliseconds. */
+const AFTER_UNSURE_END_MS = 30_000;
+
+/** How long bytes that are already there are still taken in once a wait is over, in milliseconds. */
+const READY_BYTES_MS = 250;
+
+/** `true`: the answer is whole. `"unsure"`: it has a finish reason, and more may follow. `false`: it goes on. */
+export type AnswerEnded = boolean | "unsure";
+
 /**
  * {@link readServerSentEventData}, but once `ended()` is true the stream is over one second later, or when it breaks
- * off, whichever comes first. `ended` is asked before each read, so after the caller has taken every event so far.
+ * off, whichever comes first. While `ended()` is `"unsure"` it is over after 30 seconds without an event, and a break
+ * is a cut answer. `ended` is asked before each read, so after the caller has taken every event so far.
  */
 export async function* readAnswerEvents(
   body: ReadableStream<Uint8Array>,
   signal: AbortSignal | undefined,
   context: SseStreamContext,
-  ended: () => boolean,
+  ended: () => AnswerEnded,
 ): AsyncIterable<string> {
   const answer = answerBody(body, ended);
   for await (const data of readServerSentEventData(answer.body, signal, context)) {
-    // What the reader still holds when the answer is cut off here is the start of an event that never fully came.
-    if (answer.cutOff()) return;
+    // What the reader still holds when the answer is cut off here is an event without its closing blank line.
+    if (answer.cutOff() && !isWholeJson(data)) return;
     yield data;
+    answer.eventTaken();
   }
 }
 
 /** `body`, closed as {@link readAnswerEvents} says; `cutOff()` is true when that happened before its own end. */
-function answerBody(
-  body: ReadableStream<Uint8Array>,
-  ended: () => boolean,
-): { readonly body: ReadableStream<Uint8Array>; readonly cutOff: () => boolean } {
+function answerBody(body: ReadableStream<Uint8Array>, ended: () => AnswerEnded) {
   const reader = body.getReader();
-  let waitUntil: number | undefined;
+  let lastEvent = performance.now();
+  let wholeSince: number | undefined;
+  let overdueSince: number | undefined;
   let cutOff = false;
+
+  /** When to stop waiting for the next bytes, if at all. */
+  const deadline = (end: AnswerEnded): number | undefined => {
+    wholeSince = end === true ? (wholeSince ?? performance.now()) : undefined;
+    if (wholeSince !== undefined) return wholeSince + AFTER_ANSWER_END_MS;
+    return end === "unsure" ? lastEvent + AFTER_UNSURE_END_MS : undefined;
+  };
+
+  const next = async (waitUntil: number | undefined) => {
+    if (waitUntil === undefined) return reader.read();
+    // A server that never pauses always has bytes ready, so they are taken in for a moment only.
+    const now = performance.now();
+    overdueSince = now > waitUntil ? (overdueSince ?? now) : undefined;
+    if (overdueSince !== undefined && now - overdueSince > READY_BYTES_MS) return undefined;
+    return readBefore(reader, waitUntil);
+  };
+
   const bounded = new ReadableStream<Uint8Array>(
     {
       async pull(controller) {
-        const whole = ended();
-        waitUntil = whole ? (waitUntil ?? performance.now() + AFTER_ANSWER_END_MS) : undefined;
+        const end = ended();
         try {
-          const next =
-            waitUntil === undefined ? await reader.read() : await readBefore(reader, waitUntil);
-          if (next !== undefined && !next.done) {
-            controller.enqueue(next.value);
+          const read = await next(deadline(end));
+          if (read !== undefined && !read.done) {
+            controller.enqueue(read.value);
             return;
           }
-          if (next === undefined) {
+          if (read === undefined) {
             cutOff = true;
             // Not awaited: a body that wraps another may settle its cancel only when the server speaks again.
             void reader.cancel().catch(() => undefined);
@@ -59,7 +88,7 @@ function answerBody(
           controller.close();
         } catch (error) {
           // A connection that breaks after the end event broke after a whole answer.
-          if (!whole) throw error;
+          if (end !== true) throw error;
           cutOff = true;
           controller.close();
         }
@@ -68,10 +97,16 @@ function answerBody(
     },
     { highWaterMark: 0 },
   );
-  return { body: bounded, cutOff: () => cutOff };
+  return {
+    body: bounded,
+    cutOff: () => cutOff,
+    eventTaken: () => {
+      lastEvent = performance.now();
+    },
+  };
 }
 
-/** The next read, or `undefined` when nothing came before `deadline`. Bytes that are already there always win. */
+/** The next read, or `undefined` when nothing came before `deadline`. Bytes that are already there win. */
 async function readBefore(
   reader: ReadableStreamDefaultReader<Uint8Array>,
   deadline: number,
@@ -91,42 +126,115 @@ async function readBefore(
   }
 }
 
-/**
- * Whether a Chat Completions answer has ended: every choice it showed has sent its `finish_reason`. It decides when to
- * stop reading, so it is strict: an empty or `"null"` `finish_reason`, which some servers put on every chunk, is none,
- * and once more of an answer follows its `finish_reason`, only `[DONE]` or the end of the stream ends it.
- */
-export class ChatAnswerEnd {
-  private readonly choices = new Map<number, boolean>();
-  private misleading = false;
-
-  get reached(): boolean {
-    return !this.misleading && this.choices.size > 0 && [...this.choices.values()].every(Boolean);
-  }
-
-  accept(choice: JsonObject): void {
-    const index = typeof choice.index === "number" ? choice.index : 0;
-    const ended = this.choices.get(index) === true;
-    if (
-      ended &&
-      isJsonObject(choice.delta) &&
-      Object.entries(choice.delta).some(([key, value]) => key !== "role" && holdsSomething(value))
-    ) {
-      this.misleading = true;
-    }
-    const reason = choice.finish_reason;
-    this.choices.set(
-      index,
-      ended || (typeof reason === "string" && reason !== "" && reason !== "null"),
-    );
+function isWholeJson(data: string): boolean {
+  try {
+    JSON.parse(data);
+    return true;
+  } catch {
+    return false;
   }
 }
 
+/**
+ * Where a Chat Completions answer stands. It is whole when every choice it showed has sent its `finish_reason` and the
+ * usage has come, on chunks that hold nothing of the answer; without the usage it is unsure. An empty or `"null"`
+ * `finish_reason`, which some servers put on every chunk, is none. A server that sends a piece of the answer with a
+ * `finish_reason`, or after it, does not mean the end by it: then only a chunk with the usage and no choice ends the
+ * answer, besides `[DONE]` and the end of the stream.
+ */
+export class ChatAnswerEnd {
+  private readonly finished = new Map<number, boolean>();
+  private answered = false;
+  private misleading = false;
+  /** The last usage since the last piece of the answer: in a chunk of its own, or beside an empty choice. */
+  private usage: "alone" | "beside a choice" | undefined;
+
+  get reached(): AnswerEnded {
+    if (this.finished.size === 0 || ![...this.finished.values()].every(Boolean)) return false;
+    if (this.usage === "alone") return true;
+    if (this.misleading) return false;
+    return this.usage !== undefined && this.answered ? true : "unsure";
+  }
+
+  /** Takes a chunk in and returns its choices. */
+  accept(chunk: JsonObject): readonly JsonValue[] {
+    const choices = Array.isArray(chunk.choices) ? chunk.choices : [];
+    let holdsAnswer = false;
+    for (const choice of choices) {
+      if (!isJsonObject(choice)) continue;
+      const index = typeof choice.index === "number" ? choice.index : 0;
+      const reason = choice.finish_reason;
+      const finished =
+        this.finished.get(index) === true ||
+        (typeof reason === "string" && reason !== "" && reason !== "null");
+      this.finished.set(index, finished);
+      if (
+        isJsonObject(choice.delta) &&
+        Object.entries(choice.delta).some(([key, value]) => key !== "role" && holdsSomething(value))
+      ) {
+        holdsAnswer = true;
+        this.answered = true;
+        if (finished) this.misleading = true;
+      }
+    }
+    if (holdsAnswer) this.usage = undefined;
+    else if (isJsonObject(chunk.usage))
+      this.usage = choices.length === 0 ? "alone" : "beside a choice";
+    return choices;
+  }
+}
+
+/**
+ * Where a native Gemini answer stands. It is whole when the prompt was refused, or when the usage has come after an
+ * answer and its `finishReason`, in a chunk that holds nothing of the answer; with only a `finishReason` it is unsure.
+ * Once more of the answer follows its `finishReason`, only the end of the stream ends it.
+ */
+export class GeminiAnswerEnd {
+  private answered = false;
+  private finished = false;
+  private misleading = false;
+  private refused = false;
+  private usage = false;
+
+  get reached(): AnswerEnded {
+    if (this.refused) return true;
+    if (!this.finished || this.misleading) return false;
+    return this.usage ? true : "unsure";
+  }
+
+  /** Takes a chunk in and returns its candidates. */
+  accept(chunk: JsonObject): readonly JsonValue[] {
+    const candidates = Array.isArray(chunk.candidates) ? chunk.candidates : [];
+    if (isJsonObject(chunk.promptFeedback) && typeof chunk.promptFeedback.blockReason === "string")
+      this.refused = true;
+    const holdsAnswer = candidates.some(
+      (candidate) =>
+        isJsonObject(candidate) &&
+        isJsonObject(candidate.content) &&
+        Array.isArray(candidate.content.parts) &&
+        candidate.content.parts.some((part) => isJsonObject(part) && part.text !== ""),
+    );
+    if (holdsAnswer) {
+      this.answered = true;
+      if (this.finished) this.misleading = true;
+    }
+    if (
+      candidates.some(
+        (candidate) => isJsonObject(candidate) && typeof candidate.finishReason === "string",
+      )
+    )
+      this.finished = true;
+    this.usage =
+      !holdsAnswer &&
+      this.answered &&
+      this.finished &&
+      (this.usage || isJsonObject(chunk.usageMetadata));
+    return candidates;
+  }
+}
+
+/** True for a value that is not empty, and not a list or an object of empty values either. */
 function holdsSomething(value: unknown): boolean {
-  return (
-    value !== undefined &&
-    value !== null &&
-    value !== "" &&
-    !(Array.isArray(value) && value.length === 0)
-  );
+  if (typeof value === "object" && value !== null) return Object.values(value).some(holdsSomething);
+  return value !== undefined && value !== null && value !== "";
 }

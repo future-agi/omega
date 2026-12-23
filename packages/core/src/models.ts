@@ -91,7 +91,7 @@ import { createOneKeyGatewayReplayScope, isOneKeyResendForbidden, oneKeyGatewayE
 import { modelCall, modelCallDeadlineOptions, type ModelCall } from "./model-call-deadline.js";
 import { isLocalModelBaseUrl } from "./model-stream-stall.js";
 import { registerAnthropicBatchRoute } from "./anthropic-batch-route.js";
-import { ModelStreamInterruptedError, anthropicStreamError, isModelStreamInterruptedError, isStreamTransportCutError, responsesStreamError, streamErrorChunk } from "./model-stream-integrity.js"; import { ChatAnswerEnd, readAnswerEvents } from "./model-stream-end.js";
+import { ModelStreamInterruptedError, anthropicStreamError, isModelStreamInterruptedError, isStreamTransportCutError, responsesStreamError, streamErrorChunk } from "./model-stream-integrity.js";
 import { modelProviderStreamIntegrityGate, type ModelProviderStreamIntegrityOptions } from "./model-stream-integrity-kit.js";
 export type { ModelProviderStreamIntegrityOptions, ModelProviderStreamIntegrityWire } from "./model-stream-integrity-kit.js";
 import { createRetryingModelProvider, modelErrorHttpStatus, type ModelRetryOptions } from "./model-retry.js";
@@ -4892,12 +4892,12 @@ export class AnthropicMessagesProvider implements ModelProvider {
     const state = new AnthropicMessagesStreamState(providerRequest);
     const { reverse: toolNameReverse, client: clientTools } = this.toolNameMaps(providerRequest.tools);
     for await (const data of readAnswerEvents(response.body, signal, { providerId: this.id, api: "anthropic.messages", expected: "message_stop" }, () => state.stopped)) {
-      if (data === "[DONE]" && state.stopped) break; const event = parseSseJson(data); // some gateways add `[DONE]`
+      // Some gateways end the stream with a `[DONE]` of their own.
+      if (data === "[DONE]" && state.stopped) break;
+      const event = parseSseJson(data);
       // Anthropic's documented mid-stream failure (`event: error`, e.g. `overloaded_error`, which "would normally
       // correspond to an HTTP 529"): an error with the status its type maps to, never the text so far as an answer.
-      if (event.type === "error") {
-        throw anthropicStreamError(this.id, event);
-      }
+      if (event.type === "error") throw anthropicStreamError(this.id, event);
       assertNoDeniedProviderSearch(providerRequest.agent, this.id, event, this.vendorQualifiedId);
       assertNoDeniedMcpToolUse(providerRequest.agent, this.id, event);
       yield {
@@ -9066,13 +9066,13 @@ class ChatCompletionStreamState {
   readonly images: JsonValue[] = [];
   usage: JsonObject | undefined;
   private readonly toolCallParts = new Map<number, PartialToolCall>();
-  private readonly finishReasons = new Set<string>(); readonly answerEnd = new ChatAnswerEnd();
+  private readonly finishReasons = new Set<string>();
   private refused = false;
   completionId: string | undefined;
   private model: string | undefined;
   /** OpenRouter's `provider` field: the upstream provider that served the request. */
   servedProvider: string | undefined;
-
+  readonly answerEnd = new ChatAnswerEnd();
   /** The model the response names. */
   get servedModel(): string | undefined {
     return this.model;
@@ -9093,7 +9093,7 @@ class ChatCompletionStreamState {
     }
 
     const events: ModelStreamEvent[] = [];
-    const choices = Array.isArray(chunk.choices) ? chunk.choices : [];
+    const choices = this.answerEnd.accept(chunk);
     // Logprobs belong to choice 0 wherever it sits in the chunk; an unindexed first choice is choice 0.
     const first = choices.find((choice) => isObject(choice) && choice.index === 0)
       ?? (isObject(choices[0]) && choices[0].index === undefined ? choices[0] : undefined);
@@ -9106,7 +9106,7 @@ class ChatCompletionStreamState {
       if (!isObject(rawChoice)) {
         continue;
       }
-      this.answerEnd.accept(rawChoice); if (typeof rawChoice.finish_reason === "string") {
+      if (typeof rawChoice.finish_reason === "string") {
         this.finishReasons.add(rawChoice.finish_reason);
       }
       const delta = isObject(rawChoice.delta) ? rawChoice.delta : undefined;
@@ -10456,7 +10456,7 @@ function withAnthropicStableBreakpoint(messages: readonly JsonValue[], cachingOn
 // over what is kept. Imported last (imports are hoisted) so the line numbers above, which the docs cite, are unchanged.
 import { withOmegaEvidenceIntegrity } from "./evidence-integrity.js";
 import { pathSegment } from "./path-segment.js";
-
+import { ChatAnswerEnd, readAnswerEvents, type AnswerEnded } from "./model-stream-end.js";
 /** A function tool's wire definition; with `strict`, the schema is shaped and the tool carries `strict: true` when the API can enforce it. */
 function anthropicFunctionTool(tool: ModelRequest["tools"][number], name: string, strict: boolean): JsonObject {
   const shaped = strict && tool.inputSchema !== undefined ? anthropicToolInputSchema(tool.inputSchema) : undefined;
@@ -10577,12 +10577,12 @@ async function* readChatCompletionsSseData(
   body: ReadableStream<Uint8Array>,
   signal: AbortSignal | undefined,
   providerId: string,
-  gatewayEvidence: OneKeyGatewayEvidence | undefined, ended: () => boolean
+  gatewayEvidence: OneKeyGatewayEvidence | undefined,
+  ended: () => AnswerEnded
 ): AsyncIterable<string> {
   try {
     yield* readAnswerEvents(body, signal, {
-      providerId,
-      api: "chat.completions",
+      providerId, api: "chat.completions",
       expected: "a finish_reason or [DONE]"
     }, ended);
   } catch (caught) {
