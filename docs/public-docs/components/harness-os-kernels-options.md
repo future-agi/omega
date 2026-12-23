@@ -427,7 +427,9 @@ A Postgres snapshot row holds the snapshot's header and its process ids; each pr
 
 A save makes only the text of the new events and of free-form `metadata`: each store keeps the text of the rest, about as much memory as the saved table is long. The SQLite and Postgres stores write only the rows of processes that changed.
 
-Three things still take longer as the table grows. Each save looks at every event, to see whether its `metadata` was edited; that takes a few milliseconds for 10,000 events. The JSON file is written whole each time, and so is the row of the process that changed. The SQLite store also adds a row with the whole table for each save, because every 1.x version starts from the newest one; older rows are never read again and stay in the file. A store of your own gets copies of the records, which it can keep, edit or freeze; making them takes time for every event in the table.
+Three things still take longer as the table grows. Each save looks at every event, to see whether its `metadata` was edited; that takes a few milliseconds for 10,000 events. The JSON file is written whole each time, and so is the row of the process that changed. The SQLite store also adds a row with the whole table for each save, because every 1.x version starts from the newest one; older rows are never read again and stay in the file.
+
+A store of your own gets copies of the records, which it can keep, edit or freeze; making them takes time for every event in the table.
 
 An edit made in place to the free-form `metadata` of a process or of one of its events is saved with the next save of any process, as in 1.9.0. The `sourceId` and `delta` of a recorded charge are the exception: a changed value there is not saved.
 
