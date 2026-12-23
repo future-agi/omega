@@ -17,6 +17,17 @@ export function turnHintText(text: string): string {
   return text.replace(BLOCK_END, "\\u003c");
 }
 
+const TAG = /<(?=\s*\/?\s*system-reminder\b)/giu;
+
+/**
+ * A tool result's text on a route that adds the runtime's reminders to such text: a reminder tag that a file or a
+ * web page brings is written `\u003c...`, so it does not pass for one of the runtime's. In a JSON result that is the same
+ * value.
+ */
+export function toolResultWithoutReminderTags(text: string): string {
+  return text.replace(TAG, "\\u003c");
+}
+
 /** The content of a turn hint, each text of it as {@link turnHintText} gives it. */
 export function turnHintContent(content: Message["content"]): Message["content"] {
   if (typeof content === "string") return turnHintText(content);

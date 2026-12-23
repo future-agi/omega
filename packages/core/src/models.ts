@@ -1675,7 +1675,7 @@ export class ChatCompletionsCompatibleProvider implements ModelProvider {
         this.replaysReasoning(),
         this.reasoningOrigin(),
         this.options.replayReasoningRecentTurns,
-        request.messages
+        request.messages, this.options.keepsTurnHints === true
       ))),
       ...(hasTools
         ? {
@@ -8105,7 +8105,7 @@ function appendChatCompletionsInlineReminder(
   const last = serialized.length > 0 ? serialized[serialized.length - 1] : undefined;
   const lastObj = isObject(last) ? last : undefined;
   const lastRole = lastObj?.role;
-  if (lastObj !== undefined && lastRole === "user") {
+  if (lastObj !== undefined && (lastRole === "user" || lastRole === "tool")) {
     const content = lastObj.content;
     if (typeof content === "string") {
       serialized[serialized.length - 1] = {
@@ -8122,8 +8122,8 @@ function appendChatCompletionsInlineReminder(
       return;
     }
   }
-  // Never mutate `role: "tool"` payloads (which often carry structured JSON): emit a user turn instead.
-  if (lastRole === "assistant" || lastRole === "tool") {
+  // A tool result took the text above: many servers refuse a user message, or a system message, right behind one.
+  if (lastRole === "assistant") {
     serialized.push({ role: "user", content: reminderText });
     return;
   }
@@ -8149,7 +8149,7 @@ function messagesToChatCompletionsMessages(
   replayReasoningDetails = false,
   reasoningOrigin: string | undefined = undefined,
   replayReasoningRecentTurns: number | undefined = undefined,
-  maskOrigin: object = messages
+  maskOrigin: object = messages, keepsReminders = false
 ): JsonValue[] {
   const recentCap =
     replayReasoningRecentTurns !== undefined && Number.isSafeInteger(replayReasoningRecentTurns) && replayReasoningRecentTurns >= 0
@@ -8202,11 +8202,11 @@ function messagesToChatCompletionsMessages(
   for (let index = 0; index < messages.length; index += 1) {
     const message = messages[index]!;
     if (bridgeToolResultImages && message.role !== "tool") flushImages();
-    if (isTurnHint(message) && isInlineTurnHint(message)) {
+    if (isTurnHint(message)) {
       const hints: Message[] = [message];
       while (index + 1 < messages.length) {
         const next = messages[index + 1]!;
-        if (!(isTurnHint(next) && isInlineTurnHint(next))) break;
+        if (!isTurnHint(next)) break;
         hints.push(next);
         index += 1;
       }
@@ -8223,7 +8223,7 @@ function messagesToChatCompletionsMessages(
       bridgeToolResultImages,
       replayReasoningContent && index >= replayCutoff,
       replayReasoningDetails && index >= replayCutoff,
-      reasoningOrigin
+      reasoningOrigin, keepsReminders
     ));
     if (bridgeToolResultImages && message.role === "tool" && Array.isArray(message.content)) {
       message.content.forEach((part, partIndex, parts) => {
@@ -8254,7 +8254,7 @@ function messageToChatCompletionsMessage(
   bridgeToolResultImages = false,
   replayReasoningContent = false,
   replayReasoningDetails = false,
-  reasoningOrigin: string | undefined = undefined
+  reasoningOrigin: string | undefined = undefined, keepsReminders = false
 ): JsonValue {
   if (message.role === "tool") {
     const toolContent = bridgeToolResultImages && Array.isArray(message.content)
@@ -8271,8 +8271,8 @@ function messageToChatCompletionsMessage(
       // Chat Completions tool-role messages cannot portably carry image parts. Preserve call pairing
       // and keep bytes out of this string; an explicitly enabled bridge emits images only after the
       // entire contiguous tool-result block. toolResultMessageToSafeText already composed and masked
-      // the text through composeProviderText under this message snapshot.
-      content: toolContent
+      // the text through composeProviderText under this message snapshot. With kept reminders, one may follow in it.
+      content: keepsReminders ? toolResultWithoutReminderTags(toolContent) : toolContent
     };
   }
   const role = message.role === "developer" ? "system" : message.role;
@@ -10486,7 +10486,7 @@ function ownStatus(value: JsonObject | undefined): JsonValue | undefined {
 }
 
 // Imports are hoisted; this one sits last so the lines above keep the numbers the docs cite.
-import { ownField } from "./own-fields.js";
+import { ownField } from "./own-fields.js"; import { toolResultWithoutReminderTags } from "./run-turn-context.js";
 import { logprobEntries, responsesDeltaLogprobs, responsesIncludedMetadata, withResponsesIncludedResults, type ModelLogprobEntry } from "./openai-responses-included.js";
 import { isMemoryFilesTool } from "./memory-files-tool.js";
 
