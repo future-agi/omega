@@ -1254,9 +1254,10 @@ async function sessionFolder(storePath: string): Promise<string | undefined> {
  * `s1`, and a trajectory names the folder and no project: whose its rows are is not known, so they stay and the last line counts them.
  */
 async function noOtherSession(transcripts: SelectedTranscripts): Promise<(session: { readonly sessionId: string; readonly userId: string | undefined }) => boolean> {
-  const selected = new Set(transcripts.records.map((record) => record.id));
-  const others = (await Promise.all(transcripts.stores.map(({ storePath }) => transcripts.module.listChatSessionRecords(storePath)))).flat().filter((record) => !selected.has(record.id));
-  const kept = await sessionsOf({ module: transcripts.module, records: others });
+  const { module, stores, left } = transcripts, behindLink = left === undefined ? [] : [{ storePath: module.DEFAULT_CHAT_SESSION_STORE, records: [] }]; // that store stays whole
+  for (const { storePath } of behindLink) if ((await module.unreadableChatSessionFiles(storePath)).length > 0) return () => false; // which sessions stay there is not known
+  const others = (await Promise.all([...stores, ...behindLink].map(async ({ storePath, records }) => (await module.listChatSessionRecords(storePath)).filter(({ id }) => !records.some((record) => record.id === id))))).flat();
+  const kept = await sessionsOf({ module, records: others });
   return ({ sessionId, userId }) => !kept.some((other) => other.sessionId === sessionId && other.userId === userId);
 }
 
