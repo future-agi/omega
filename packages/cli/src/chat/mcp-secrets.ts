@@ -70,6 +70,19 @@ function prepareSecretsHome(file: string): void {
   }
 }
 
+/**
+ * Make an Omega home that an older version created readable for others private, before the first server asks for its
+ * login. The secret store does the same when it is read, which was too late for that server. A home that is not the
+ * person's own folder stays as it is, and the stores in it refuse as before.
+ */
+export function makeMcpHomePrivate(env: NodeJS.ProcessEnv = process.env): void {
+  try {
+    prepareSecretsHome(mcpSecretsPath(env));
+  } catch {
+    // The store that is read next gives the reason.
+  }
+}
+
 function readAll(file: string, forSave = false): Record<string, string> {
   prepareSecretsHome(file);
   const raw = readPrivateFile(file);

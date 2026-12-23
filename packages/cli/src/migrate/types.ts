@@ -36,6 +36,8 @@ export const ALL_MIGRATION_SOURCES: readonly MigrationSourceId[] = [
 ] as const;
 
 export interface DetectedInstruction {
+  /** The person's own, from another tool's folder in their home. It never goes into a file of the project that git sees. */
+  readonly own?: true;
   readonly sourceId: MigrationSourceId;
   readonly sourcePath: string;
   readonly displayPath: string;

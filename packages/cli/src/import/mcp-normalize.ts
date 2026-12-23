@@ -41,9 +41,16 @@ function stringRecord(value: unknown): Record<string, string> | undefined {
   return Object.keys(out).length > 0 ? out : undefined;
 }
 
+/** An entry of `env_vars`: `"NAME"` or `{ name = "NAME" }`. One with `source = "remote"` is for a server that runs elsewhere. */
+function forwardedVariable(entry: unknown): string[] {
+  const named = asRecord(entry);
+  const name = named === undefined ? entry : named.source === "remote" ? undefined : named.name;
+  return typeof name === "string" && new RegExp(`^${ENV_NAME}$`).test(name) ? [name] : [];
+}
+
 /** Normalize one server config object (already keyed by `name`). Returns undefined when unusable. */
 export function normalizeMcpServer(name: string, raw: unknown, context?: McpReferenceContext): ImportedMcpServer | undefined {
-  const cfg = asRecord(raw);
+  const cfg = asRecord(context?.shortReferences === true ? withBraces(raw, context.env) : raw);
   if (cfg === undefined || name.length === 0) {
     return undefined;
   }
@@ -70,7 +77,9 @@ export function normalizeMcpServer(name: string, raw: unknown, context?: McpRefe
     : Array.isArray(cfg.args)
       ? cfg.args.filter((a): a is string => typeof a === "string")
       : undefined;
-  const env = stringRecord(cfg.env) ?? stringRecord(cfg.environment);
+  // Codex names in `env_vars` what the server gets from the shell; an empty value means the same in Omega's settings.
+  const forwarded = Array.isArray(cfg.env_vars) ? cfg.env_vars.flatMap(forwardedVariable) : [];
+  const env = stringRecord({ ...Object.fromEntries(forwarded.map((variable) => [variable, ""])), ...(stringRecord(cfg.env) ?? stringRecord(cfg.environment)) });
   const headerVariables = Object.entries(stringRecord(cfg.env_http_headers) ?? {}).map(([header, variable]) => [header, `\${${variable}}`]);
   const headers = stringRecord({ ...stringRecord(cfg.headers), ...stringRecord(cfg.http_headers), ...Object.fromEntries(headerVariables) });
   const authTokenEnv =
@@ -133,7 +142,7 @@ export interface McpReferenceContext {
   readonly home: string;
   /** The folder `${workspaceFolder}` stands for. */
   readonly workspaceRoot?: string;
-  /** Gemini CLI: a whole value `$NAME` (or `%NAME%`) is a reference too. Elsewhere it is text, a password for example. */
+  /** Gemini CLI: `$NAME` anywhere in a text (and a whole value `%NAME%`) is a reference too. Elsewhere it is text, a password for example. */
   readonly shortReferences?: boolean;
   /** False when the tool reaches an address over Streamable HTTP only. */
   readonly eitherTransport?: false;
@@ -151,13 +160,27 @@ interface SeenReferences {
 const ENV_NAME = "[A-Za-z_][A-Za-z0-9_]*";
 /** `${NAME}`, `${NAME:-default}`, `${env:NAME}` and `{env:NAME}`: Claude Code, Cursor, VS Code, Windsurf, Gemini CLI, OpenCode. */
 const REFERENCE = new RegExp(`\\$\\{(?:env:)?(${ENV_NAME})(?::-([^}]*))?\\}|\\{env:(${ENV_NAME})\\}`, "g");
-const WHOLE_SHORT_REFERENCE = new RegExp(`^(?:\\$(${ENV_NAME})|%(${ENV_NAME})%)$`);
+const SHORT_REFERENCE = new RegExp(`\\$(${ENV_NAME})`, "g");
+const WHOLE_PERCENT_REFERENCE = new RegExp(`^%(${ENV_NAME})%$`);
 const PROMPTED = /\$\{input:[^}]*\}/;
+
+/**
+ * Gemini CLI's `$NAME` as `${NAME}`. Gemini leaves a name that is not set as it stands. So does this, for a text that
+ * does not look like a reference (`pa$sword`); `Bearer $MY_TOKEN` is one also while it is not set.
+ */
+function withBraces(value: unknown, env: McpReferenceContext["env"]): unknown {
+  if (Array.isArray(value)) return value.map((item) => withBraces(item, env));
+  const record = asRecord(value);
+  if (record !== undefined) return Object.fromEntries(Object.entries(record).map(([key, item]) => [key, withBraces(item, env)]));
+  if (typeof value !== "string") return value;
+  return value
+    .replace(WHOLE_PERCENT_REFERENCE, (_whole, name: string) => `\${${name}}`)
+    .replace(SHORT_REFERENCE, (whole, name: string, at: number, text: string) =>
+      env[name] || (/^[A-Z][A-Z0-9_]*$/.test(name) && !/[\w$]/.test(text[at - 1] ?? "")) ? `\${${name}}` : whole);
+}
 
 /** Replace the editors' folder names, and write every reference to a variable as `${NAME}`. */
 function plainReferences(value: string, context: McpReferenceContext, seen: SeenReferences): string {
-  const short = context.shortReferences === true ? WHOLE_SHORT_REFERENCE.exec(value) : null;
-  if (short !== null) return `\${${short[1] ?? short[2]!}}`;
   return value
     .replace(/\$\{userHome\}/g, () => context.home)
     .replace(/\$\{workspaceFolder\}/g, (whole) => context.workspaceRoot ?? whole)
@@ -210,7 +233,9 @@ export function resolveMcpReferences(server: ImportedMcpServer, context: McpRefe
   }
   let auth: Pick<ImportedMcpServer, "authTokenEnv" | "authHeader" | "authPrefix"> = {};
   const nextHeaders: Record<string, string> = {};
-  for (const [name, raw] of Object.entries(headers ?? {})) {
+  // One header can take its key from a variable when the server starts. When several could, it is `Authorization`.
+  const isLogin = (name: string): number => Number(name.toLowerCase() === "authorization");
+  for (const [name, raw] of Object.entries(headers ?? {}).sort(([a], [b]) => isLogin(b) - isLogin(a))) {
     const value = PROMPTED.test(raw) ? `\${${`${server.name}_${name}`.toUpperCase().replace(/[^A-Z0-9]+/g, "_")}}` : plainReferences(raw, context, seen);
     const one = new RegExp(`^([^$]*)\\$\\{(${ENV_NAME})\\}$`).exec(value);
     if (one !== null && server.authTokenEnv === undefined && auth.authTokenEnv === undefined) {

@@ -33,7 +33,7 @@ const SOURCE_LABELS: Readonly<Record<MigrationSourceId, string>> = {
   composio: "Composio"
 };
 
-const SECRET_KEY_RE = /(key|token|secret|password|passwd|auth|bearer|credential|cookie)/i;
+const SECRET_KEY_RE = /key|token|secret|password|passwd|auth|bearer|credential|cookie|pass$/i;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
@@ -107,7 +107,7 @@ function displayRelPath(filePath: string, workspaceRoot: string, homeDir: string
 
 /**
  * Convert an arbitrary env map into a safe reference map:
- * - Already `${VAR}` or `$VAR` references are preserved.
+ * - Already `${VAR}` references are preserved. `$VAR` is one only in Gemini CLI, whose reader writes it as `${VAR}`.
  * - Secret-looking keys or raw credential values are NEVER copied literally; they become `${KEY}`.
  * - Benign non-secret values (like `NODE_ENV=production`) are preserved safely.
  */
@@ -122,7 +122,7 @@ function sanitizeEnvMap(rawEnv: unknown): {
     if (typeof val !== "string") continue;
     keys.push(key);
     const trimmed = val.trim();
-    if (/^(?:\$\{(?:env:)?[A-Z0-9_]+\}|\$[A-Z0-9_]+|\{env:[A-Z0-9_]+\})$/i.test(trimmed)) {
+    if (/^(?:\$\{(?:env:)?[A-Z0-9_]+\}|\{env:[A-Z0-9_]+\})$/i.test(trimmed)) {
       safeEnv[key] = trimmed;
     } else if (SECRET_KEY_RE.test(key) || trimmed.length >= 20 || trimmed.includes(":-") || carriesKey(key, trimmed)) {
       safeEnv[key] = `\${${key}}`;
@@ -255,7 +255,11 @@ function makeInstruction(
   homeDir: string
 ): DetectedInstruction {
   const trimmed = content.trim();
+  // Outside the open folder; or, when that folder is the home folder, inside another tool's folder there.
+  const own = !isPathWithinRoot(filePath, workspaceRoot) ||
+    (isPathWithinRoot(homeDir, workspaceRoot) && isPathWithinRoot(filePath, homeDir) && path.dirname(filePath) !== workspaceRoot);
   return {
+    ...(own ? { own } : {}),
     sourceId,
     sourcePath: filePath,
     displayPath: displayRelPath(filePath, workspaceRoot, homeDir),

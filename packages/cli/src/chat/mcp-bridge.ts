@@ -23,7 +23,7 @@ import {
   type McpFailureHintSurface,
   type McpFailureKind
 } from "./mcp-failure-hints.js";
-import { getMcpSecret, mcpSecretNames } from "./mcp-secrets.js";
+import { getMcpSecret, makeMcpHomePrivate, mcpSecretNames } from "./mcp-secrets.js";
 import { ownField } from "../own-fields.js";
 import {
   computeMcpSmartRoutingPlan,
@@ -691,6 +691,7 @@ export function resolveMcpHttpAuthToken(
 ): string | undefined {
   const entry = currentMcpOAuthEntry(server, env);
   const binding = resolveMcpServerBinding(entry);
+  makeMcpHomePrivate(env);
   const oauthToken = getMcpBearerToken(server.name, env, binding);
   if (oauthToken !== undefined && oauthToken.length > 0) return oauthToken;
   let requiresReauth = entry.oauth !== undefined;

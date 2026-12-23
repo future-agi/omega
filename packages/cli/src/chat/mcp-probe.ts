@@ -20,7 +20,7 @@ import {
   type McpFailureHintSurface,
   type McpFailureKind
 } from "./mcp-failure-hints.js";
-import { getMcpSecret, mcpSecretNames } from "./mcp-secrets.js"; import { mcpServerSaid } from "./mcp-server-words.js";
+import { getMcpSecret, mcpSecretNames } from "./mcp-secrets.js"; import { mcpServerSaid } from "./mcp-server-words.js"; import { shownServer } from "../import/settings-secrets.js";
 
 /** The slice of a configured server the probe needs — structurally `McpServerEntry`/`ChatMcpServerConfig`. */
 export interface McpProbeTarget {
@@ -259,9 +259,10 @@ export function formatMcpTestReport(
   scope: string,
   env: NodeJS.ProcessEnv = process.env
 ): string {
-  const target = server.url !== undefined
-    ? server.url
-    : `${server.command ?? "?"}${server.args !== undefined && server.args.length > 0 ? " " + server.args.join(" ") : ""}`;
+  const shown = shownServer(server);
+  const target = shown.url !== undefined
+    ? shown.url
+    : `${shown.command ?? "?"}${shown.args !== undefined && shown.args.length > 0 ? " " + shown.args.join(" ") : ""}`;
   const enabled = server.enabled !== false;
   const lines = [
     `MCP probe "${server.name}" (${scope} scope)`,

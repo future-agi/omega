@@ -4642,7 +4642,7 @@
       "fn": "formatMcpTestReport",
       "category": "proto-read",
       "field": "url",
-      "site": "server.url",
+      "site": "shown.url",
       "inventory": null,
       "reason": "outside the gate files (recorded at the B2.5 widening, not reviewed site by site): an inherited url can redirect where this request, client or session goes (egress, the PP-50 class); open"
     },
@@ -4651,7 +4651,7 @@
       "fn": "formatMcpTestReport",
       "category": "proto-read",
       "field": "url",
-      "site": "server.url",
+      "site": "shown.url",
       "inventory": null,
       "reason": "outside the gate files (recorded at the B2.5 widening, not reviewed site by site): an inherited url can redirect where this request, client or session goes (egress, the PP-50 class); open"
     },
@@ -10335,6 +10335,14 @@
     },
     {
       "file": "packages/cli/src/import/mcp-normalize.ts",
+      "fn": "forwardedVariable",
+      "category": "regexp-decision",
+      "field": "identifier",
+      "site": "new RegExp(`^${ENV_NAME}$`).test(name)",
+      "inventory": null
+    },
+    {
+      "file": "packages/cli/src/import/mcp-normalize.ts",
       "fn": "normalizeMcpServer",
       "category": "proto-read",
       "field": "url",
@@ -10466,10 +10474,18 @@
     },
     {
       "file": "packages/cli/src/import/settings-secrets.ts",
-      "fn": "serverCarriesKey.afterKeyFlag",
+      "fn": "argumentCarriesKey",
       "category": "regexp-decision",
       "field": "identifier",
       "site": "KEY_NAME.test(flag)",
+      "inventory": null
+    },
+    {
+      "file": "packages/cli/src/import/settings-secrets.ts",
+      "fn": "shownServer",
+      "category": "proto-destructure",
+      "field": "url",
+      "site": "url",
       "inventory": null
     },
     {
@@ -10831,18 +10847,10 @@
     },
     {
       "file": "packages/cli/src/mcp-command.ts",
-      "fn": "runMcpCommand.<anonymous>",
+      "fn": "runMcpCommand",
       "category": "proto-read",
       "field": "url",
-      "site": "s.url",
-      "inventory": null
-    },
-    {
-      "file": "packages/cli/src/mcp-command.ts",
-      "fn": "runMcpCommand.<anonymous>",
-      "category": "proto-read",
-      "field": "url",
-      "site": "s.url",
+      "site": "shown.url",
       "inventory": null
     },
     {
@@ -10850,15 +10858,7 @@
       "fn": "runMcpCommand",
       "category": "proto-read",
       "field": "url",
-      "site": "s.url",
-      "inventory": null
-    },
-    {
-      "file": "packages/cli/src/mcp-command.ts",
-      "fn": "runMcpCommand",
-      "category": "proto-read",
-      "field": "url",
-      "site": "s.url",
+      "site": "shown.url",
       "inventory": null
     },
     {

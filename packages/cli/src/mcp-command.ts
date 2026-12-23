@@ -7,6 +7,7 @@ import { connectHomeDir } from "./connect/store.js";
 import { defaultOpenBrowser } from "./auth-command.js";
 import { mergePluginMcpServers } from "./chat/plugin-mcp-servers.js";
 import { ownField } from "./own-fields.js";
+import { REDACTED_VALUE, shownServer } from "./import/settings-secrets.js";
 import {
   McpOAuthError,
   loginMcpServer,
@@ -107,7 +108,8 @@ async function runMcpCommand(args: readonly string[], io: McpCommandIo): Promise
       ? mergePluginMcpServers(diskServers, { env: io.env ?? process.env }).servers
       : diskServers;
     // W1-09 — `--json` emits the machine receipt the chat surfaces advertise (`omega mcp list --json`).
-    // Secret VALUES never print: env/header entries are reduced to their key names.
+    // Secret VALUES never print: env/header entries are reduced to their key names, and a key in an
+    // argument or an address is hidden.
     if (rest.includes("--json")) {
       out(`${JSON.stringify({
         protocol: "omega-mcp-list/v1",
@@ -117,9 +119,7 @@ async function runMcpCommand(args: readonly string[], io: McpCommandIo): Promise
         servers: mergedServers.map((s) => ({
           name: s.name,
           transport: s.url !== undefined ? s.transport ?? "http" : "stdio",
-          ...(s.command !== undefined ? { command: s.command } : {}),
-          ...(s.args !== undefined && s.args.length > 0 ? { args: s.args } : {}),
-          ...(s.url !== undefined ? { url: s.url } : {}),
+          ...shownServer({ ...s, args: s.args !== undefined && s.args.length > 0 ? s.args : undefined }),
           envKeys: Object.keys(s.env ?? {}).sort(),
           headerNames: Object.keys(s.headers ?? {}).sort(),
           ...(s.authTokenEnv !== undefined ? { authTokenEnv: s.authTokenEnv } : {}),
@@ -145,9 +145,10 @@ async function runMcpCommand(args: readonly string[], io: McpCommandIo): Promise
     }
     out(`MCP servers (${scope} scope):\n`);
     for (const s of mergedServers) {
-      const target = s.url
-        ? `${s.url} (${s.transport ?? "http"})`
-        : `${s.command ?? "?"}${s.args && s.args.length ? " " + s.args.join(" ") : ""}`;
+      const shown = shownServer(s);
+      const target = shown.url
+        ? `${shown.url} (${s.transport ?? "http"})`
+        : `${shown.command ?? "?"}${shown.args && shown.args.length ? " " + shown.args.join(" ") : ""}`;
       const flags = [
         ...(s.enabled === false ? ["disabled"] : []),
         s.trusted ? "trusted" : "gated",
@@ -701,7 +702,6 @@ export function setMcpServerEnabled(
 }
 
 /** The mask `get` prints in place of an env or header value. */
-const REDACTED_VALUE = "[redacted]";
 
 /** A copy of the entry with every env value and header value masked (names kept, empty values kept). */
 function redactServerSecrets(entry: McpServerEntry): McpServerEntry {
@@ -709,6 +709,7 @@ function redactServerSecrets(entry: McpServerEntry): McpServerEntry {
     Object.fromEntries(Object.entries(values).map(([key, value]) => [key, value === "" ? "" : REDACTED_VALUE]));
   return {
     ...entry,
+    ...shownServer(entry),
     ...(entry.env !== undefined ? { env: mask(entry.env) } : {}),
     ...(entry.headers !== undefined ? { headers: mask(entry.headers) } : {})
   };

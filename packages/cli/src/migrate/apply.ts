@@ -12,7 +12,7 @@ import {
   writeFileSync
 } from "node:fs";
 import path from "node:path";
-import { chatInstructionBlocks } from "./chat-takeover.js";
+import { chatInstructionBlocks, withBlocks } from "./chat-takeover.js";
 import type {
   MigrationApplyResult,
   MigrationBackupFileEntry,
@@ -147,6 +147,8 @@ function readJsonRecordSafe(workspaceRoot: string, relPath: string): Record<stri
   }
 }
 
+const folderInstructions = (plan: MigrationPlan): MigrationPlan["instructions"] => plan.instructions.filter((item) => item.own !== true);
+
 function buildOmegaMdContent(existing: string | undefined, plan: MigrationPlan): string {
   const sections: string[] = [
     MIGRATED_BLOCK_START,
@@ -156,7 +158,7 @@ function buildOmegaMdContent(existing: string | undefined, plan: MigrationPlan):
     ""
   ];
 
-  for (const instr of plan.instructions) {
+  for (const instr of folderInstructions(plan)) {
     sections.push(`### ${instr.title} (\`${instr.displayPath}\`)`);
     sections.push("");
     sections.push(instr.content);
@@ -183,7 +185,7 @@ function buildOmegaMdContent(existing: string | undefined, plan: MigrationPlan):
 function buildTargetWrites(workspaceRoot: string, plan: MigrationPlan): Map<string, string> {
   const writes = new Map<string, string>();
 
-  if (plan.instructions.length > 0) {
+  if (folderInstructions(plan).length > 0) {
     const omegaMdPath = resolveConfinedPath(workspaceRoot, "OMEGA.md");
     if (!omegaMdPath) {
       throw new Error("Refusing to write OMEGA.md: path is a symlink or escapes workspace.");
@@ -198,13 +200,7 @@ function buildTargetWrites(workspaceRoot: string, plan: MigrationPlan): Map<stri
     if (!target) {
       throw new Error("Refusing to write .omega/instructions.md: path is a symlink or escapes workspace.");
     }
-    let text = existsSync(target) ? readFileSync(target, "utf8") : "";
-    for (const { start, end, body } of blocks) {
-      const from = text.indexOf(start);
-      const to = from < 0 ? -1 : text.indexOf(end, from);
-      text = to < 0 ? `${text}\n${body}\n` : `${text.slice(0, from)}${body}${text.slice(to + end.length)}`;
-    }
-    writes.set(".omega/instructions.md", text);
+    writes.set(".omega/instructions.md", withBlocks(existsSync(target) ? readFileSync(target, "utf8") : "", blocks));
   }
 
   if (plan.mcpServers.length > 0) {
@@ -288,7 +284,9 @@ export function applyMigrationPlan(
     const writes = buildTargetWrites(plan.workspaceRoot, plan);
     const targetList = [...writes.keys()].sort();
 
-    if (targetList.length === 0) {
+    // The person's own instructions go to a file outside the folder (chat-takeover.ts); the backup recorded here can undo that too.
+    const own = folderInstructions(plan).length < plan.instructions.length ? 1 : 0;
+    if (targetList.length + own === 0) {
       return {
         ok: true,
         dryRun,
@@ -402,7 +400,7 @@ export function applyMigrationPlan(
       backupDir,
       writtenFiles: targetList,
       plan,
-      summary: `Migrated ${plan.rows.length} item(s) into ${targetList.length} target file(s). Backup saved: ${backupId} (run \`omega migrate rollback\` to revert).`
+      summary: `Migrated ${plan.rows.length} item(s) into ${targetList.length + own} target file(s). Backup saved: ${backupId} (run \`omega migrate rollback\` to revert).`
     };
   } catch (err) {
     const detail = formatErrorMessage(err);

@@ -10,6 +10,7 @@ import {
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { loadInstructionFiles } from "../instruction-files.js";
 import { migrateCommand } from "./command.js";
 import "../mcp-command.js"; // loaded on demand by `apply`; here, before the first test starts its clock
 
@@ -49,6 +50,7 @@ async function migrate(...args: string[]): Promise<{ code: number; text: string 
   return { code, text };
 }
 
+const ownFile = (): string => path.join(home, ".omega", "AGENTS.md");
 const settingsFile = (): string => path.join(home, ".omega", "config.json");
 type Entry = {
   name: string;
@@ -130,6 +132,23 @@ describe("omega migrate and the chat", () => {
       10,
     );
     expect(applied).toContain(`settings of ${Object.keys(forms).sort().join(", ")} were copied to`);
+  });
+
+  it("keeps passwords with short names or a leading $ out of the folder and off the screen", async () => {
+    const env = { PGPASS: "tiger7", SMTP_PASS: "hunter7", DB_PASSWORD: "$uperS3cret" };
+    put(home, ".cursor/mcp.json", { mcpServers: { db: { command: "x", env } } });
+    const shown = [
+      await migrate("detect", "--json"),
+      await migrate("apply"),
+      await migrate("apply", "--json"),
+    ];
+    const written = readFileSync(path.join(folder, ".omega", "mcp.json"), "utf8");
+    for (const value of Object.values(env)) {
+      for (const { text } of shown) expect(text).not.toContain(value);
+      expect(written).not.toContain(value);
+    }
+    expect(shown[1]!.text).toContain("Keys written in the settings of db were copied");
+    expect(servers()[0]!.env).toEqual(env);
   });
 
   it("shows a reference as written, and names the servers whose variables were read", async () => {
@@ -229,12 +248,90 @@ describe("omega migrate and the chat", () => {
     put(folder, ".windsurfrules", "Use tabs.");
     await migrate("apply");
     await migrate("apply");
+    const own = readFileSync(ownFile(), "utf8");
+    expect(own.match(/Answer briefly\./g)).toHaveLength(1);
+    expect(own).toContain("<!-- omega:local-import local:claude-code:.claude-CLAUDE.md START -->");
     const text = readFileSync(path.join(folder, ".omega", "instructions.md"), "utf8");
-    expect(text.match(/Answer briefly\./g)).toHaveLength(1);
-    expect(text).toContain("<!-- omega:local-import local:claude-code:.claude-CLAUDE.md START -->");
     expect(text).toContain("Use tabs.");
     expect(text).not.toContain("Run the tests.");
     expect(existsSync(path.join(folder, ".omega", ".gitignore"))).toBe(true);
+  });
+
+  it("puts personal instructions where every chat reads them as the person's own, never in the project", async () => {
+    put(home, ".claude/CLAUDE.md", "Mine from Claude.");
+    put(home, ".gemini/GEMINI.md", "Mine from Gemini.");
+    put(home, ".omega/AGENTS.md", "Written by hand.\n");
+    const preview = await migrate("detect");
+    expect(preview.text).toContain("~/.omega/AGENTS.md");
+    const { text } = await migrate("apply");
+    expect(text).toContain(
+      `2 personal instruction files copied to ${ownFile()}, which every chat reads as your own.`,
+    );
+    for (const file of ["OMEGA.md", ".omega/instructions.md"])
+      expect(existsSync(path.join(folder, file)), file).toBe(false);
+    const { sources } = loadInstructionFiles({
+      workspaceRoot: folder,
+      cwd: folder,
+      homeDir: path.join(home, ".omega"),
+      trusted: false,
+    });
+    expect(sources.map((source) => [source.layer, source.included])).toEqual([["user", true]]);
+    for (const part of ["Written by hand.", "Mine from Claude.", "Mine from Gemini."])
+      expect(sources[0]!.content).toContain(part);
+    expect((await migrate("apply")).text).toContain("Your personal instructions are already in");
+    const [first] = readdirSync(path.join(folder, ".omega", "backups"))
+      .filter((name) => name.startsWith("migrate-"))
+      .sort();
+    const undone = await migrate("rollback", "--backup-id", first!);
+    expect(undone.text).toContain("2 personal instruction files taken out of");
+    expect(readFileSync(ownFile(), "utf8")).toBe("Written by hand.\n");
+  });
+
+  it("keeps a personal block that was changed since, and removes the file only when it was its own", async () => {
+    put(home, ".claude/CLAUDE.md", "Mine.");
+    await migrate("apply");
+    writeFileSync(ownFile(), readFileSync(ownFile(), "utf8").replace("Mine.", "Mine, changed."));
+    await migrate("rollback");
+    expect(readFileSync(ownFile(), "utf8")).toContain("Mine, changed.");
+    rmSync(ownFile());
+    await migrate("apply");
+    await migrate("rollback");
+    expect(existsSync(ownFile())).toBe(false);
+  });
+
+  it("leaves a block that the person changed as it is when they migrate a second folder", async () => {
+    put(home, ".claude/CLAUDE.md", "Mine.");
+    expect((await migrate("apply")).text).toContain("1 personal instruction file copied to");
+    const edited = readFileSync(ownFile(), "utf8").replace("Mine.", "Mine, shorter.");
+    writeFileSync(ownFile(), edited);
+    const said = `Your personal instructions are already in ${ownFile()} and left as they are there: ~/.claude/CLAUDE.md.`;
+    const first = folder;
+    folder = path.join(root, "second");
+    mkdirSync(folder);
+    for (const args of [["apply", "--dry-run"], ["apply"], ["rollback"]]) {
+      const { text } = await migrate(...args);
+      if (args[0] === "apply") expect(text).toContain(said);
+      expect(readFileSync(ownFile(), "utf8"), args.join(" ")).toBe(edited);
+    }
+    put(home, ".gemini/GEMINI.md", "Mine from Gemini.");
+    const more = await migrate("apply");
+    expect(more.text).toContain("1 personal instruction file copied to");
+    expect(more.text).toContain(said);
+    expect(readFileSync(ownFile(), "utf8").startsWith(edited)).toBe(true);
+    await migrate("rollback");
+    folder = first;
+    await migrate("rollback");
+    expect(readFileSync(ownFile(), "utf8")).toBe(edited);
+  });
+
+  it("copies nothing and says where they are when the personal file is no plain file", async () => {
+    put(home, ".claude/CLAUDE.md", "Mine.");
+    mkdirSync(ownFile(), { recursive: true });
+    const { code, text } = await migrate("apply");
+    expect(code).toBe(0);
+    expect(text).toContain("Personal instructions not copied:");
+    expect(text).toContain("They stay where they are: ~/.claude/CLAUDE.md.");
+    expect(existsSync(path.join(folder, "OMEGA.md"))).toBe(false);
   });
 
   it("finds the settings of Gemini CLI, VS Code and Windsurf, and names a broken file", async () => {

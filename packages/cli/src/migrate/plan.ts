@@ -1,5 +1,5 @@
 import path from "node:path";
-import { sameSettings } from "./chat-takeover.js";
+import { OWN_INSTRUCTIONS, sameSettings } from "./chat-takeover.js";
 import type {
   DetectedFrameworkConfig,
   DetectedInstruction,
@@ -44,13 +44,14 @@ export function buildMigrationPlan(
   for (const src of activeSources) {
     for (const instr of src.instructions) {
       instructions.push(instr);
-      targetFiles.add("OMEGA.md");
+      const target = instr.own === true ? OWN_INSTRUCTIONS : "OMEGA.md";
+      targetFiles.add(target);
       rows.push({
         sourceId: src.id,
         sourceLabel: src.label,
         category: "instructions",
         fromDisplay: instr.displayPath,
-        toTarget: "OMEGA.md",
+        toTarget: target,
         detail: `${instr.lines} lines (${instr.chars} chars)`
       });
     }
