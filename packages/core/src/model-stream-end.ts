@@ -17,7 +17,7 @@ import type { JsonObject, JsonValue } from "./types.js";
 /** How long a whole answer waits for more, in milliseconds. */
 const AFTER_ANSWER_END_MS = 1_000;
 
-/** How long a stream may be silent once its answer looks whole but may still go on, in milliseconds. */
+/** How long a stream waits for its next event once its answer looks whole but may still go on, in milliseconds. */
 const AFTER_UNSURE_END_MS = 30_000;
 
 /** How long bytes that are already there are still taken in once a wait is over, in milliseconds. */
@@ -140,12 +140,14 @@ function isWholeJson(data: string): boolean {
  * usage has come, on chunks that hold nothing of the answer; without the usage it is unsure. An empty or `"null"`
  * `finish_reason`, which some servers put on every chunk, is none. A server that sends a piece of the answer with a
  * `finish_reason`, or after it, does not mean the end by it: then only a chunk with the usage and no choice ends the
- * answer, besides `[DONE]` and the end of the stream.
+ * answer, besides `[DONE]` and the end of the stream. Usage beside a choice is no sign of the end either on a server
+ * that has already sent some with a piece of the answer.
  */
 export class ChatAnswerEnd {
   private readonly finished = new Map<number, boolean>();
   private answered = false;
   private misleading = false;
+  private usageAlongAnswer = false;
   /** The last usage since the last piece of the answer: in a chunk of its own, or beside an empty choice. */
   private usage: "alone" | "beside a choice" | undefined;
 
@@ -153,7 +155,7 @@ export class ChatAnswerEnd {
     if (this.finished.size === 0 || ![...this.finished.values()].every(Boolean)) return false;
     if (this.usage === "alone") return true;
     if (this.misleading) return false;
-    return this.usage !== undefined && this.answered ? true : "unsure";
+    return this.usage !== undefined && this.answered && !this.usageAlongAnswer ? true : "unsure";
   }
 
   /** Takes a chunk in and returns its choices. */
@@ -177,9 +179,11 @@ export class ChatAnswerEnd {
         if (finished) this.misleading = true;
       }
     }
-    if (holdsAnswer) this.usage = undefined;
-    else if (isJsonObject(chunk.usage))
-      this.usage = choices.length === 0 ? "alone" : "beside a choice";
+    const usage = isJsonObject(chunk.usage);
+    if (holdsAnswer) {
+      this.usage = undefined;
+      if (usage) this.usageAlongAnswer = true;
+    } else if (usage) this.usage = choices.length === 0 ? "alone" : "beside a choice";
     return choices;
   }
 }
@@ -212,7 +216,7 @@ export class GeminiAnswerEnd {
         isJsonObject(candidate) &&
         isJsonObject(candidate.content) &&
         Array.isArray(candidate.content.parts) &&
-        candidate.content.parts.some((part) => isJsonObject(part) && part.text !== ""),
+        candidate.content.parts.some(isAnswerPart),
     );
     if (holdsAnswer) {
       this.answered = true;
@@ -231,6 +235,14 @@ export class GeminiAnswerEnd {
       (this.usage || isJsonObject(chunk.usageMetadata));
     return candidates;
   }
+}
+
+/** True for a Gemini part with something of the answer: more than the signature of the thoughts before it. */
+function isAnswerPart(part: unknown): boolean {
+  return (
+    isJsonObject(part) &&
+    Object.entries(part).some(([key, value]) => key !== "thoughtSignature" && holdsSomething(value))
+  );
 }
 
 /** True for a value that is not empty, and not a list or an object of empty values either. */

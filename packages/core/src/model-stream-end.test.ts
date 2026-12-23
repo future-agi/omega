@@ -599,6 +599,18 @@ describe("a finish reason alone does not cut an answer that goes on", { timeout:
         { content: "One." },
       ],
       [
+        "in an empty chunk ahead of a tool call, with usage on every chunk",
+        [
+          { ...delta({ content: "One." }), usage: chatUsage },
+          { ...delta({}, "stop"), usage: chatUsage },
+        ],
+        [
+          { ...delta(call(0, '{"q":1}')), usage: chatUsage },
+          { ...delta({}, "tool_calls"), usage: chatUsage },
+        ],
+        { content: "One.", toolCalls: [lookup(0, { q: 1 })] },
+      ],
+      [
         "of the first choice, and then a second one",
         [delta({ content: "One" }), delta({}, "stop")],
         [delta({ content: " and two." }, null, 1), delta({}, "stop", 1), usageAlone],
@@ -688,7 +700,7 @@ describe("a finish reason alone does not cut an answer that goes on", { timeout:
       ],
     ] as const,
   ])(
-    "%s: a connection that stays open ends after 30 seconds of silence",
+    "%s: a connection that stays open ends after 30 seconds without an event",
     async (_name, wire, steps) => {
       const { response, ms, cancelled } = await readOnClock(wire, [...steps, HOLD]);
       expect(response).toMatchObject({
@@ -733,6 +745,16 @@ describe("a finish reason alone does not cut an answer that goes on", { timeout:
       HOLD,
     ]);
     expect(response).toMatchObject({ content: "One, two.", usage: { inputTokens: 100 } });
+    expect(ms).toBeLessThan(1_200);
+  });
+
+  it("native Gemini: a last chunk with only the signature of the thoughts ends within the second", async () => {
+    const { response, ms } = await readOnClock(vertex, [
+      vertex.text,
+      gemini([{ thoughtSignature: "c2lnbmF0dXJl" }], stop, geminiUsage),
+      HOLD,
+    ]);
+    expect(response).toMatchObject({ content: "Whole answer.", usage: { inputTokens: 100 } });
     expect(ms).toBeLessThan(1_200);
   });
 
