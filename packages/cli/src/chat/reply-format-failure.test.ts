@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { ModelStreamEvent } from "@omega/core";
 import { classifiedTurnFailureHeadline, decorateTurnError } from "./auth-error-hint.js";
-import { handleStreamRender } from "./stream-records.js";
+import { runChatCommandTurnRuntime } from "../chat-command/run-turn.js";
 import { renderFailedTurnOutput } from "./turn-output.js";
 import { createReplaceableStreamDraft, SCHEMA_FAILURE_REASON } from "./tui/live-controller-stream-draft.js";
 
@@ -25,14 +25,24 @@ describe("a Claude reply that missed its required format", () => {
     expect(box.out.replace(/\s+/gu, " ")).toContain("Turn failed. Claude's reply did not match the required format, so nothing in it was used.");
   });
 
-  it("says in line mode that the text above is not used when it asks again, and leaves the last word to the failed turn", () => {
-    const render = (extra: object): string => {
-      const box = io();
-      handleStreamRender({ kind: "model.stream.retracted", metadata: { reason: SCHEMA_FAILURE_REASON, ...extra } } as ModelStreamEvent, box.io, () => {});
-      return box.out;
-    };
-    expect(render({ retry: 1 })).toContain("nothing in it is used. Asking again.");
-    expect(render({})).toBe("");
+  it.each([true, false])("keeps none of its text in line mode, and says on stderr that it asks again (resend: %s)", async (again) => {
+    const box = io();
+    let errors = "";
+    (box.io as { stderr: unknown }).stderr = { write: (text: string) => { errors += text; return true; } };
+    const result = await runChatCommandTurnRuntime({
+      io: box.io, controller: new AbortController(), json: false, maxRetries: 0, activity: { set: () => {}, stop: () => {} }, turnRich: false, turnLiveStream: false,
+      run: async (hooks: { onModelStreamEvent: (event: ModelStreamEvent) => void }) => {
+        for (const event of [
+          { kind: "model.stream.started" }, { kind: "model.stream.delta", content: "Looking. " },
+          { kind: "model.stream.started" }, { kind: "model.stream.delta", content: "Half an ans" },
+          { kind: "model.stream.retracted", metadata: { reason: SCHEMA_FAILURE_REASON, ...(again ? { retry: 1 } : {}) } }
+        ]) hooks.onModelStreamEvent(event as ModelStreamEvent);
+        throw new Error(MESSAGE);
+      }
+    } as never);
+    expect(result.streamed).toBe("Looking. ");
+    expect(errors.includes("is asked for again")).toBe(again);
+    expect(box.out).not.toContain("format");
   });
 
   it("leaves the live region", () => {

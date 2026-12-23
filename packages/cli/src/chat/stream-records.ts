@@ -28,7 +28,6 @@ import {
 import { sanitizeExternalTerminalText } from "./terminal-text-sanitizer.js";
 import { forgeToolCardSummary } from "./forge-surface.js"; import { loadSkillTrustRefusal } from "./load-skill-trust-refusal.js"; import { toolAllowlistRefusal } from "./tool-allowlist-refusal.js";
 import { releasedWorktreeContinuation } from "./background-continue-presentation.js";
-import { SCHEMA_FAILURE_REASON, streamRetractionReason } from "./tui/live-controller-stream-draft.js";
 
 export function handleStreamRender(
   event: ModelStreamEvent,
@@ -53,10 +52,6 @@ export function handleStreamRender(
   }
   if (event.kind === "model.stream.tool_call" && event.toolCall) {
     writeOut(io, renderToolCallCard(event.toolCall));
-  }
-  // Said only when the call goes out again: without a resend the turn's own failure says it.
-  if (event.kind === "model.stream.retracted" && streamRetractionReason(event.metadata) === SCHEMA_FAILURE_REASON && typeof event.metadata?.retry === "number") {
-    writeOut(io, "\n  Claude's reply did not match the required format; nothing in it is used. Asking again.\n  ");
   }
   // A stalled model stream sent once more (the stream-idle guard): show its status line.
   const stallStatus = modelStreamStallStatusOf(event);

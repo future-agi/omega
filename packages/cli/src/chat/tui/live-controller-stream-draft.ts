@@ -42,6 +42,9 @@ export const STREAM_CUT_AFTER_OUTPUT_REASON = "stream_cut_after_output";
  */
 export const SCHEMA_FAILURE_REASON = "schema_enforcement_failed";
 
+/** Line mode's note when such a reply is asked for again. Its printed text stays where it is, so stderr says that it does not count. */
+export const SCHEMA_FAILURE_ASKED_AGAIN = "omega chat: Claude's reply did not match the required format and is asked for again; nothing in the part already printed is used.\n";
+
 /** A retraction reason is runtime metadata; keep only a short identifier-shaped token, never free text. */
 export function streamRetractionReason(metadata: unknown): string | undefined {
   if (typeof metadata !== "object" || metadata === null || Array.isArray(metadata)) return undefined;
