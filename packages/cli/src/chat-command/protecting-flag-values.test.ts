@@ -4,6 +4,7 @@ import path from "node:path";
 import { InMemoryDurableRunStore, InMemoryMemoryStore } from "@omega/core";
 import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 import { chatCommand } from "../chat-command.js";
+import { limitsNotInForce } from "./protecting-flag-values.js";
 import { maybeRunChatTui } from "./tui-routing.js";
 
 /** The real launch path with a fresh home: what the person sees, the exit code, and whether a turn ran. */
@@ -27,13 +28,14 @@ function freshEnv(): NodeJS.ProcessEnv {
 
 async function launch(
   args: readonly string[],
+  env: Readonly<Record<string, string>> = {},
 ): Promise<{ readonly code: number; readonly text: string }> {
   const chunks: string[] = [];
   const code = await chatCommand(args, {
     stdout: { write: (value: string) => (chunks.push(value), true) },
     isTty: false,
     color: false,
-    env: freshEnv(),
+    env: { ...freshEnv(), ...env },
     workspace: mkdtempSync(path.join(scratch, "ws-")),
     memory: new InMemoryMemoryStore(),
     sessionStore: new InMemoryDurableRunStore(),
@@ -235,6 +237,27 @@ describe("chat flags that protect a session or set a limit", () => {
       ]);
       const names = /Available profiles: ([^.]+)\./u.exec(unknown.text)![1]!.split(", ").sort();
       expect(names).toEqual(["auto-edit", "ci-strict", "full-access", "readonly", "safe-dev"]);
+    }));
+
+  it("a value of OMEGA_MAX_OUTPUT_TOKENS that cannot be used gets one line, and the chat runs as before", () =>
+    quiet(async (said) => {
+      const line =
+        "omega chat: OMEGA_MAX_OUTPUT_TOKENS is NOT in force: it takes a whole number of 1 or more, or off. Write it like this: OMEGA_MAX_OUTPUT_TOKENS=4096. Leave it out for the usual length.\n";
+      const result = await launch(["--backend", "echo", "hello"], {
+        OMEGA_MAX_OUTPUT_TOKENS: "8k",
+      });
+      expect(result.code, result.text).toBe(0);
+      expect(result.text).toContain("Echo: hello");
+      expect(said().split(line)).toHaveLength(2);
+      const lines = (value: string, args: readonly string[] = []) =>
+        limitsNotInForce(args, { OMEGA_MAX_OUTPUT_TOKENS: value });
+      for (const value of ["abc", "8k", "-5", "5000.7"]) expect(lines(value), value).toEqual([line]);
+      for (const value of ["", "  ", "off", "None", "0", "4096", " 4096 "])
+        expect(lines(value), value).toEqual([]);
+      // The flag wins over the variable where its own value can be used.
+      expect(lines("8k", ["--max-output-tokens", "4096"])).toEqual([]);
+      expect(lines("8k", ["--max-output-tokens", "abc"])).toHaveLength(2);
+      expect(limitsNotInForce([], {})).toEqual([]);
     }));
 
   it(

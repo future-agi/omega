@@ -634,7 +634,7 @@ async function runChatCommand(
       if (launchRefusal.exitCode === 2 && launchRefusal.stdout !== true) process.stderr.write(launchRefusal.message);
       else writeOut(io, launchRefusal.message);
       return exitFor("usage", launchRefusal.exitCode);
-    } for (const line of limitsNotInForce(args)) { stopStartupProgress(); process.stderr.write(line); }
+    } for (const line of limitsNotInForce(args, io.env ?? process.env)) { stopStartupProgress(); process.stderr.write(line); }
   }
 
   const timeoutSpec = parseChatTimeout(args);
