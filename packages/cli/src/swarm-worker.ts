@@ -2,6 +2,7 @@
 // `slots` of them at once, streams coalesced progress, uploads each transcript and settles the lease. The hub owns
 // admission, the queue and every retry; a worker that dies simply stops heartbeating, its leases expire and the
 // members are leased again by another worker.
+import { randomUUID } from "node:crypto";
 import {
   knownSecretValuesNow,
   maskKnownCredentialValues,
@@ -115,12 +116,13 @@ const leaseGone = (error: unknown): boolean =>
   (error instanceof OmegaServerHttpError && (error.status === 404 || error.status === 409));
 /** More than a private key is long: that much at the end of a text that was cut is dropped, as a part of a key is not recognised. */
 const CUT_EDGE_CHARS = 4_096;
+const WITHHELD = "Text withheld.";
 /** `text` without the credential values this process knows; withheld whole when they cannot be masked. */
 function withoutKnownValues(text: string): string {
   try {
     return maskKnownCredentialValues(text);
   } catch {
-    return "Text withheld.";
+    return WITHHELD;
   }
 }
 /** `text` without the known values, then without what has the shape of a credential. */
@@ -132,8 +134,8 @@ const withoutKeys = (text: string): string => redactSecretsInText(withoutKnownVa
  */
 const shortLine = (text: string, chars: number): string =>
   withoutKeys(
-    withoutKeys(maskedHead(text, 8 * chars).text)
-      .replace(/[\s\u0000-\u001f\u007f]+/gu, " ")
+    maskedHead(text, 8 * chars, withoutKeys)
+      .text.replace(/[\s\u0000-\u001f\u007f]+/gu, " ")
       .trim(),
   ).slice(0, chars);
 // One line, as the hub stores a failure: a multi-line error would be refused and leave the member unsettled.
@@ -473,7 +475,7 @@ export async function runSwarmHarnessMember(
   report({ lastLine: text });
   return {
     output: text,
-    transcript: swarmTranscript([...trace.events, { kind: "run.output", output }]),
+    transcript: await swarmTranscript([...trace.events, { kind: "run.output", output }]),
     ...(trace.usage !== undefined ? { usage: trace.usage } : {}),
   };
 }
@@ -489,23 +491,24 @@ function abortable<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
 }
 
 /**
- * About the first `chars` characters of `text`, known values masked; `whole` when nothing was left out. Only the head
- * and an edge after it are read. A value the edge's end cuts is not recognised, but it starts in the last characters
- * read, no further back than the longest value is long. That much is never kept: twice as much, as a mask can lengthen
- * a text.
+ * About the first `chars` characters of `text`, without what `mask` finds; `whole` when nothing was left out. Only the
+ * head and an edge after it are read. A key the edge's end cuts is not recognised, but it starts in the last characters
+ * read, no further back than the longest key is long. That much is never kept: twice as much, as a mask can lengthen a
+ * text. So `mask` has to look for everything that must not show in part: afterwards, what was cut is gone.
  */
 function maskedHead(
   text: string,
   chars: number,
+  mask: (text: string) => string = withoutKnownValues,
 ): { readonly text: string; readonly whole: boolean } {
   let edge = CUT_EDGE_CHARS;
   try {
     edge = Math.max(edge, 2 * (secretValueSpellings(knownSecretValuesNow())[0]?.length ?? 0)); // longest first
   } catch {
-    return { text: "Text withheld.", whole: true };
+    return { text: WITHHELD, whole: true };
   }
   const whole = text.length <= chars + edge;
-  const masked = withoutKnownValues(whole ? text : text.slice(0, chars + edge));
+  const masked = mask(whole ? text : text.slice(0, chars + edge));
   return { text: whole ? masked : masked.slice(0, Math.max(0, masked.length - edge)), whole };
 }
 
@@ -519,23 +522,120 @@ function clipTranscript(transcript: string): string {
 
 /** A text too short for a key, or a time. */
 const NO_KEY = /^(?:.{0,7}|[\d:.TZ-]+)$/su;
+const mayHoldKey = (item: unknown): item is string =>
+  typeof item === "string" && !regExpTest(NO_KEY, item);
+/** So much text is masked in one go: the work of some milliseconds. */
+const MASK_CHARS = 128 * 1024;
+/** A longer text is cut: it is masked in one go, and the heartbeats of all members wait for that. */
+const TEXT_CHARS = 2 * 1024 * 1024;
+/** So long at most the transcripts keep the processor before the heartbeats get their turn. */
+const MASK_MS = 25;
 
+let turnSince = 0;
+/** Called between small steps of work. One clock for all transcripts: many short ones in a row pause too. */
+async function pause(): Promise<void> {
+  if (performance.now() - turnSince < MASK_MS) return;
+  await new Promise<void>((resolve) => setImmediate(resolve));
+  turnSince = performance.now();
+}
+
+/** `texts` without the known values. These are collected once for all of them, which is most of the work for a short text. */
+function eachWithoutKnownValues(texts: readonly string[]): readonly string[] {
+  if (texts.length < 2) return texts.map(withoutKnownValues);
+  const between = `\n${randomUUID()}\n`; // in no value, so no mask can reach over it
+  const parts = withoutKnownValues(texts.join(between)).split(between);
+  if (parts.length === texts.length) return parts;
+  try {
+    knownSecretValuesNow();
+  } catch {
+    return texts.map(() => WITHHELD);
+  }
+  // One of them cannot be masked. Only that one is withheld.
+  const half = texts.length >> 1;
+  return [
+    ...eachWithoutKnownValues(texts.slice(0, half)),
+    ...eachWithoutKnownValues(texts.slice(half)),
+  ];
+}
+
+/** Each of `texts` with what is written for it: no known value and nothing that has the shape of a credential. */
+async function maskedTexts(texts: Iterable<string>): Promise<ReadonlyMap<string, string>> {
+  const masked = new Map<string, string>();
+  let batch: string[] = [];
+  let chars = 0;
+  const maskBatch = async (): Promise<void> => {
+    const known = eachWithoutKnownValues(batch);
+    await pause();
+    for (const [index, text] of batch.entries()) {
+      masked.set(text, redactSecretsInText(known[index] ?? WITHHELD));
+      await pause();
+    }
+    batch = [];
+    chars = 0;
+  };
+  for (const text of texts) {
+    if (text.length > TEXT_CHARS) {
+      const head = maskedHead(text, TEXT_CHARS, withoutKeys);
+      masked.set(text, head.whole ? head.text : `${head.text} [text cut]`);
+      await pause();
+      continue;
+    }
+    batch.push(text);
+    chars += text.length;
+    if (chars > MASK_CHARS) await maskBatch();
+  }
+  if (batch.length > 0) await maskBatch();
+  return masked;
+}
+
+async function makeTranscript(entries: Iterable<unknown>): Promise<string> {
+  const kept: unknown[] = [];
+  const texts = new Set<string>();
+  let chars = 0;
+  let all = true;
+  for (const entry of entries) {
+    if (chars > 2 * TRANSCRIPT_CHARS) {
+      all = false;
+      break;
+    }
+    let read = chars;
+    const line: string | undefined = JSON.stringify(entry, (_name, item: unknown) => {
+      if (mayHoldKey(item)) {
+        if (read <= 2 * TRANSCRIPT_CHARS) texts.add(item);
+        read += item.length;
+      }
+      return item;
+    });
+    kept.push(entry);
+    chars += (line?.length ?? 0) + 1;
+    await pause();
+  }
+  const masked = await maskedTexts(texts);
+  const lines: string[] = [];
+  for (const entry of kept) {
+    lines.push(
+      JSON.stringify(entry, (_name, item: unknown) =>
+        mayHoldKey(item) ? (masked.get(item) ?? "[text left out]") : item,
+      ) ?? "",
+    );
+    await pause();
+  }
+  return [...lines, ...(all ? [] : ["[later entries left out]"])].join("\n");
+}
+
+let lastTranscript: Promise<unknown> = Promise.resolve();
 /**
  * A member's transcript, a line per entry, without keys in its texts. What is far above the size limit is left out here:
- * it is cut anyway, and masking it would hold up the heartbeats.
+ * it is cut anyway. A text is judged by itself: a key without a known shape is found only when it is a known value, also
+ * under a name like `password`, and a property name is not masked by shape.
+ *
+ * One is made at a time in this process. Otherwise many members that end together would each take their step before a
+ * heartbeat gets its turn, and lose their leases.
  */
-export function swarmTranscript(entries: Iterable<unknown>): string {
-  const lines: string[] = [];
-  let chars = 0;
-  for (const entry of entries) {
-    if (chars > 2 * TRANSCRIPT_CHARS) break;
-    const line = JSON.stringify(entry, (_name, item: unknown) =>
-      typeof item === "string" && !regExpTest(NO_KEY, item) ? withoutKeys(item) : item,
-    );
-    lines.push(line);
-    chars += line.length + 1;
-  }
-  return lines.join("\n");
+export function swarmTranscript(entries: Iterable<unknown>): Promise<string> {
+  const made = lastTranscript.then(() => makeTranscript(entries));
+  lastTranscript = made.catch(() => undefined);
+  return made;
 }
 
 /**

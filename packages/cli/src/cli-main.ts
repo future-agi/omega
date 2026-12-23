@@ -6356,7 +6356,7 @@ async function runSwarmCodeWorkerMember(
   if (!run.ok) throw new Error(run.reason ?? `Claude Code ended ${run.status}.`);
   const text = run.result?.result ?? "";
   report({ lastLine: text });
-  return { output: text, transcript: swarmTranscript([run]) };
+  return { output: text, transcript: await swarmTranscript([run]) };
 }
 
 async function remoteWorker(args: string[], provider: ProviderSetup, serverUrl: string): Promise<number> {

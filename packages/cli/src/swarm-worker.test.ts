@@ -14,6 +14,7 @@ import {
   OmegaRuntime,
   parseAgentSpec,
   ProviderRegistry,
+  registerKnownSecretValuesSource,
   runSociety,
   ToolRegistry,
   type ModelRequest,
@@ -332,7 +333,7 @@ describe("omega worker --swarm against a local hub", () => {
       for (const text of [failed.error, failed.runError, failed.lastLine]) {
         expect(text).toMatch(/^401 for \S*\[redacted\]\S* at login$/u);
       }
-      const line = swarmTranscript([
+      const line = await swarmTranscript([
         {
           text: `"quoted" ${shaped}\nend`,
           tokens: { inputTokens: 12 },
@@ -347,11 +348,100 @@ describe("omega worker --swarm against a local hub", () => {
       expect(line).not.toContain("Zq7L");
     });
 
-    it("leaves out entries far above the size limit of a transcript", () => {
-      const entry = { text: "w".repeat(2 * 1024 * 1024) };
-      const lines = swarmTranscript(Array.from({ length: 40 }, () => entry)).split("\n");
-      expect(lines.length).toBe(8);
+    it("shows no part of a key by its shape that the length limit cuts", async () => {
+      const line = await kept({ line: `${"y ".repeat(90)}${shaped} tail` });
+      expect(line.lastLine).not.toContain("Zq7L");
+      const failed = await kept({ error: `${"x ".repeat(1_990)}${shaped} tail` });
+      expect(failed.error).not.toContain("Zq7L");
+      // At the end of what is read of a long text, in every place where the end can cut it.
+      const answer = "u ".repeat(100_000);
+      for (const back of [10, 40, 70])
+        expect(
+          (await kept({ line: `a${" ".repeat(1_600 + 4_096 - back)}${shaped}${answer}` })).lastLine,
+        ).not.toContain("Zq7L");
+    });
+
+    // Compared outside expect: a failure would print millions of characters.
+    it("leaves out entries far above the size limit of a transcript, and says so", async () => {
+      const entry = { text: "w ".repeat(350_000) };
+      const lines = (await swarmTranscript(Array.from({ length: 40 }, () => entry))).split("\n");
+      expect(lines.length).toBe(25);
+      expect(lines.pop()).toBe("[later entries left out]");
       expect(lines.every((line) => line === JSON.stringify(entry))).toBe(true);
+    });
+
+    it("cuts one very long text, without a part of a key, and says so", async () => {
+      vi.stubEnv("ACME_API_KEY", known);
+      cleanups.push(() => void vi.unstubAllEnvs());
+      const limit = 2 * 1024 * 1024;
+      for (const key of [known, shaped]) {
+        const text = `${"w ".repeat((limit - 20) / 2)}${key} ${"v ".repeat(limit)}`;
+        const { text: cut } = JSON.parse(await swarmTranscript([{ text }])) as { text: string };
+        expect(cut.endsWith(" [text cut]")).toBe(true);
+        expect(cut.length < limit + 100).toBe(true);
+        expect(cut.includes(key.slice(-8)) || cut.includes("Zq7L") || cut.includes("kv7Q")).toBe(
+          false,
+        );
+      }
+    });
+
+    it("keeps an entry that is nothing as an empty line, and texts that come twice", async () => {
+      const text = `use ${shaped} now`;
+      const lines = (await swarmTranscript([undefined, { text }, { text }])).split("\n");
+      expect(lines[0]).toBe("");
+      expect(lines[1]).toBe(lines[2]);
+      expect(lines[1]).toContain("[redacted]");
+    });
+
+    it("collects the known values a few times for many texts, not once for each", async () => {
+      let collected = 0;
+      cleanups.push(
+        registerKnownSecretValuesSource(() => {
+          collected += 1;
+          return [known];
+        }),
+      );
+      const entries = Array.from({ length: 5_000 }, (_, i) => ({ text: `line ${i} has ${known}` }));
+      const lines = (await swarmTranscript(entries)).split("\n");
+      expect(lines[4_999]).toBe(JSON.stringify({ text: "line 4999 has [redacted]" }));
+      expect(lines.length).toBe(5_000);
+      expect(collected).toBeGreaterThan(0);
+      expect(collected).toBeLessThan(10);
+    });
+
+    it("withholds every text when the known values cannot be read", async () => {
+      cleanups.push(
+        registerKnownSecretValuesSource(() => {
+          throw new Error("closed");
+        }),
+      );
+      const lines = await swarmTranscript([{ text: `first ${known}` }, { text: "second text" }]);
+      expect(lines).not.toContain("kv7Q");
+      expect(lines).not.toContain("second");
+    });
+
+    it.each([
+      ["short", 400, 40],
+      ["long", 20, 2_000],
+    ])("lets others take turns with many %s transcripts", async (_name, members, texts) => {
+      const entries = Array.from({ length: texts }, (_, i) => ({
+        text: `${i} ${"The limiter keeps a bucket for each key. ".repeat(20)}`,
+      }));
+      let longest = 0;
+      let last = performance.now();
+      let turns = 0;
+      const timer = setInterval(() => {
+        longest = Math.max(longest, performance.now() - last);
+        last = performance.now();
+        turns += 1;
+      }, 1);
+      cleanups.push(() => clearInterval(timer));
+      const startedAt = performance.now();
+      await Promise.all(Array.from({ length: members }, () => swarmTranscript(entries)));
+      const took = performance.now() - startedAt;
+      longest = Math.max(longest, performance.now() - last);
+      expect(turns).toBeGreaterThan(4);
+      expect(longest).toBeLessThan(took / 2); // in one go, it is all of it
     });
 
     it("reads only the start of a long answer, and shows no part of a key there", async () => {
