@@ -84,7 +84,9 @@ async function outcome(item: Case): Promise<Vector> {
       tarBase64: gunzipSync(bundle.archive).toString("base64"),
     };
   } catch (error) {
-    return { id: item.id, error: (error as Error).message.split(root).join("<root>") };
+    // Which file and which rule; the way out is each client's own.
+    const said = (error as Error).message.split(root).join("<root>");
+    return { id: item.id, error: said.replace(/( appears to contain [^.]*\.) [\s\S]*$/, "$1") };
   } finally {
     await rm(root, { recursive: true, force: true });
   }

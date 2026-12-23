@@ -801,6 +801,323 @@
       ]
     },
     {
+      "id": "content-uri-with-a-placeholder-password-is-kept",
+      "files": [
+        {"path": "agent.py", "text": "print('hi')\n"},
+        {"path": "src/00.txt", "parts": ["postgres://svc:", "{pw}@db.example/app\n"]},
+        {"path": "src/01.txt", "parts": ["postgres://svc:", "{}@db.example/app\n"]},
+        {"path": "src/02.txt", "parts": ["postgres://svc:", "{0}@db.example/app\n"]},
+        {"path": "src/03.txt", "parts": ["postgres://svc:", "{pw!r}@db.example/app\n"]},
+        {"path": "src/04.txt", "parts": ["postgres://svc:", "{os.environ[\"DB_PW\"]}@db.example/app\n"]},
+        {"path": "src/05.txt", "parts": ["postgres://svc:", "{os.environ['DB_PW']}@db.example/app\n"]},
+        {"path": "src/06.txt", "parts": ["postgres://svc:", "{os.environ[\\\"DB_PW\\\"]}@db.example/app\n"]},
+        {"path": "src/07.txt", "parts": ["postgres://svc:", "{os.environ.get(\"DB_PW\")}@db.example/app\n"]},
+        {"path": "src/08.txt", "parts": ["postgres://svc:", "{os.getenv(\"DB_PW\")}@db.example/app\n"]},
+        {"path": "src/09.txt", "parts": ["postgres://svc:", "{quote(os.environ[\"DB_PW\"])}@db.example/app\n"]},
+        {"path": "src/10.txt", "parts": ["postgres://svc:", "{settings.db.password}@db.example/app\n"]},
+        {"path": "src/11.txt", "parts": ["postgres://svc:", "{cfg[\"db\"][\"pw\"]}@db.example/app\n"]},
+        {"path": "src/12.txt", "parts": ["postgres://svc:", "${PW}@db.example/app\n"]},
+        {"path": "src/13.txt", "parts": ["postgres://svc:", "${PW:-}@db.example/app\n"]},
+        {"path": "src/14.txt", "parts": ["postgres://svc:", "${PW-}@db.example/app\n"]},
+        {"path": "src/15.txt", "parts": ["postgres://svc:", "${PW:?missing}@db.example/app\n"]},
+        {"path": "src/16.txt", "parts": ["postgres://svc:", "${process.env.DB_PW}@db.example/app\n"]},
+        {"path": "src/17.txt", "parts": ["postgres://svc:", "${encodeURIComponent(process.env.DB_PW!)}@db.example/app\n"]},
+        {"path": "src/18.txt", "parts": ["postgres://svc:", "{{pw}}@db.example/app\n"]},
+        {"path": "src/19.txt", "parts": ["postgres://svc:", "{{ .Values.pw }}@db.example/app\n"]},
+        {"path": "src/20.txt", "parts": ["postgres://svc:", "${{secrets.DB_PW}}@db.example/app\n"]},
+        {"path": "src/21.txt", "parts": ["postgres://svc:", "$PW@db.example/app\n"]},
+        {"path": "src/22.txt", "parts": ["postgres://svc:", "%s@db.example/app\n"]},
+        {"path": "src/23.txt", "parts": ["postgres://svc:", "%(pw)s@db.example/app\n"]},
+        {"path": "src/24.txt", "parts": ["postgres://svc:", "<password>@db.example/app\n"]},
+        {"path": "src/25.txt", "parts": ["postgres://svc:", "<your-password>@db.example/app\n"]},
+        {"path": "src/26.txt", "parts": ["postgres://svc:", "\"+pw+\"@db.example/app\n"]},
+        {"path": "src/27.txt", "parts": ["postgres://svc:", "'+quote(pw)+'@db.example/app\n"]},
+        {"path": "src/28.txt", "parts": ["postgres://svc:", "`+pw+`@db.example/app\n"]},
+        {"path": "src/29.txt", "parts": ["postgres://svc:", "{a}{b}@db.example/app\n"]},
+        {"path": "src/30.txt", "parts": ["postgres://svc:", "%s%s@db.example/app\n"]},
+        {"path": "src/31.txt", "parts": ["postgres://svc:", "$A${B}{c}@db.example/app\n"]}
+      ]
+    },
+    {
+      "id": "content-uri-with-placeholders-in-every-part-is-kept",
+      "files": [
+        {"path": "agent.py", "text": "print('hi')\n"},
+        {"path": "src/0.txt", "parts": ["DB = f'postgresql://{user}:", "{os.environ[\"DB_PW\"]}@{os.environ[\"DB_HOST\"]}/app'\n"]},
+        {"path": "src/1.txt", "parts": ["postgres://${DB_USER:-app}:", "${DB_PW}@db.example/app\n"]},
+        {"path": "src/2.txt", "parts": ["rediss://${A:?missing}:", "$PW@db.example/app\n"]},
+        {"path": "src/3.txt", "parts": ["postgres://${DB_USER:-app}", "@db.example/app\n"]},
+        {"path": "src/4.txt", "parts": ["urls = ['mongodb+srv://a:", "{pw}@h','mongodb://b:", "<pw>@h','me@db.example']\n"]},
+        {"path": "src/5.txt", "parts": ["REDIS://SVC:", "{PW}@db.example/app\n"]}
+      ]
+    },
+    {
+      "id": "content-uri-with-a-value-beside-placeholders-00-refused",
+      "files": [
+        {"path": "agent.py", "text": "print('hi')\n"},
+        {"path": "config.txt", "parts": ["postgres://svc:", "made{pw}@db.example/app\n"]}
+      ]
+    },
+    {
+      "id": "content-uri-with-a-value-beside-placeholders-01-refused",
+      "files": [
+        {"path": "agent.py", "text": "print('hi')\n"},
+        {"path": "config.txt", "parts": ["postgres://svc:", "{pw}up@db.example/app\n"]}
+      ]
+    },
+    {
+      "id": "content-uri-with-a-value-beside-placeholders-02-refused",
+      "files": [
+        {"path": "agent.py", "text": "print('hi')\n"},
+        {"path": "config.txt", "parts": ["postgres://svc:", "%sX@db.example/app\n"]}
+      ]
+    },
+    {
+      "id": "content-uri-with-a-value-beside-placeholders-03-refused",
+      "files": [
+        {"path": "agent.py", "text": "print('hi')\n"},
+        {"path": "config.txt", "parts": ["postgres://svc:", "%(pw)d@db.example/app\n"]}
+      ]
+    },
+    {
+      "id": "content-uri-with-a-value-beside-placeholders-04-refused",
+      "files": [
+        {"path": "agent.py", "text": "print('hi')\n"},
+        {"path": "config.txt", "parts": ["postgres://svc:", "%d@db.example/app\n"]}
+      ]
+    },
+    {
+      "id": "content-uri-with-a-value-beside-placeholders-05-refused",
+      "files": [
+        {"path": "agent.py", "text": "print('hi')\n"},
+        {"path": "config.txt", "parts": ["postgres://svc:", "%@db.example/app\n"]}
+      ]
+    },
+    {
+      "id": "content-uri-with-a-value-beside-placeholders-06-refused",
+      "files": [
+        {"path": "agent.py", "text": "print('hi')\n"},
+        {"path": "config.txt", "parts": ["postgres://svc:", "{pw@db.example/app\n"]}
+      ]
+    },
+    {
+      "id": "content-uri-with-a-value-beside-placeholders-07-refused",
+      "files": [
+        {"path": "agent.py", "text": "print('hi')\n"},
+        {"path": "config.txt", "parts": ["postgres://svc:", "pw}@db.example/app\n"]}
+      ]
+    },
+    {
+      "id": "content-uri-with-a-value-beside-placeholders-08-refused",
+      "files": [
+        {"path": "agent.py", "text": "print('hi')\n"},
+        {"path": "config.txt", "parts": ["postgres://svc:", "${}x@db.example/app\n"]}
+      ]
+    },
+    {
+      "id": "content-uri-with-a-value-beside-placeholders-09-refused",
+      "files": [
+        {"path": "agent.py", "text": "print('hi')\n"},
+        {"path": "config.txt", "parts": ["postgres://svc:", "<>@db.example/app\n"]}
+      ]
+    },
+    {
+      "id": "content-uri-with-a-value-beside-placeholders-10-refused",
+      "files": [
+        {"path": "agent.py", "text": "print('hi')\n"},
+        {"path": "config.txt", "parts": ["postgres://svc:", "<pw@db.example/app\n"]}
+      ]
+    },
+    {
+      "id": "content-uri-with-a-value-beside-placeholders-11-refused",
+      "files": [
+        {"path": "agent.py", "text": "print('hi')\n"},
+        {"path": "config.txt", "parts": ["postgres://svc:", "$@db.example/app\n"]}
+      ]
+    },
+    {
+      "id": "content-uri-with-a-value-beside-placeholders-12-refused",
+      "files": [
+        {"path": "agent.py", "text": "print('hi')\n"},
+        {"path": "config.txt", "parts": ["postgres://svc:", "$1a@db.example/app\n"]}
+      ]
+    },
+    {
+      "id": "content-uri-with-a-value-beside-placeholders-13-refused",
+      "files": [
+        {"path": "agent.py", "text": "print('hi')\n"},
+        {"path": "config.txt", "parts": ["postgres://svc:", "{madeup@db.example/app\n"]}
+      ]
+    },
+    {
+      "id": "content-uri-with-a-value-beside-placeholders-14-refused",
+      "files": [
+        {"path": "agent.py", "text": "print('hi')\n"},
+        {"path": "config.txt", "parts": ["postgres://svc:", "{made-up}@db.example/app\n"]}
+      ]
+    },
+    {
+      "id": "content-uri-with-a-value-beside-placeholders-15-refused",
+      "files": [
+        {"path": "agent.py", "text": "print('hi')\n"},
+        {"path": "config.txt", "parts": ["postgres://svc:", "{pw:made-up}@db.example/app\n"]}
+      ]
+    },
+    {
+      "id": "content-uri-with-a-value-beside-placeholders-16-refused",
+      "files": [
+        {"path": "agent.py", "text": "print('hi')\n"},
+        {"path": "config.txt", "parts": ["postgres://svc:", "${PW:-made-up}@db.example/app\n"]}
+      ]
+    },
+    {
+      "id": "content-uri-with-a-value-beside-placeholders-17-refused",
+      "files": [
+        {"path": "agent.py", "text": "print('hi')\n"},
+        {"path": "config.txt", "parts": ["postgres://svc:", "${PW-made-up}@db.example/app\n"]}
+      ]
+    },
+    {
+      "id": "content-uri-with-a-value-beside-placeholders-18-refused",
+      "files": [
+        {"path": "agent.py", "text": "print('hi')\n"},
+        {"path": "config.txt", "parts": ["postgres://svc:", "${PW:+made-up}@db.example/app\n"]}
+      ]
+    },
+    {
+      "id": "content-uri-with-a-value-beside-placeholders-19-refused",
+      "files": [
+        {"path": "agent.py", "text": "print('hi')\n"},
+        {"path": "config.txt", "parts": ["postgres://svc:", "{os.environ.get(\"DB_PW\",\"made-up\")}@db.example/app\n"]}
+      ]
+    },
+    {
+      "id": "content-uri-with-a-value-beside-placeholders-20-refused",
+      "files": [
+        {"path": "agent.py", "text": "print('hi')\n"},
+        {"path": "config.txt", "parts": ["postgres://svc:", "{str(\"made-up\")}@db.example/app\n"]}
+      ]
+    },
+    {
+      "id": "content-uri-with-a-value-beside-placeholders-21-refused",
+      "files": [
+        {"path": "agent.py", "text": "print('hi')\n"},
+        {"path": "config.txt", "parts": ["postgres://svc:", "{\"made-up\"}@db.example/app\n"]}
+      ]
+    },
+    {
+      "id": "content-uri-with-a-value-beside-placeholders-22-refused",
+      "files": [
+        {"path": "agent.py", "text": "print('hi')\n"},
+        {"path": "config.txt", "parts": ["postgres://svc:", "\"made-up\"@db.example/app\n"]}
+      ]
+    },
+    {
+      "id": "content-uri-with-a-value-beside-placeholders-23-refused",
+      "files": [
+        {"path": "agent.py", "text": "print('hi')\n"},
+        {"path": "config.txt", "parts": ["postgres://svc:", "\"+pw+@db.example/app\n"]}
+      ]
+    },
+    {
+      "id": "content-uri-with-a-value-beside-placeholders-24-refused",
+      "files": [
+        {"path": "agent.py", "text": "print('hi')\n"},
+        {"path": "config.txt", "parts": ["postgres://svc:", "{pw}{@db.example/app\n"]}
+      ]
+    },
+    {
+      "id": "content-uri-with-a-value-beside-placeholders-25-refused",
+      "files": [
+        {"path": "agent.py", "text": "print('hi')\n"},
+        {"path": "config.txt", "parts": ["postgres://svc:", "{pw}%@db.example/app\n"]}
+      ]
+    },
+    {
+      "id": "content-uri-with-a-value-beside-placeholders-26-refused",
+      "files": [
+        {"path": "agent.py", "text": "print('hi')\n"},
+        {"path": "config.txt", "parts": ["postgres://svc:", "{pw}<a>b@db.example/app\n"]}
+      ]
+    },
+    {
+      "id": "content-uri-with-a-value-beside-placeholders-27-refused",
+      "files": [
+        {"path": "agent.py", "text": "print('hi')\n"},
+        {"path": "config.txt", "parts": ["postgres://svc:", "[pw]@db.example/app\n"]}
+      ]
+    },
+    {
+      "id": "content-uri-with-a-value-beside-placeholders-28-refused",
+      "files": [
+        {"path": "agent.py", "text": "print('hi')\n"},
+        {"path": "config.txt", "parts": ["postgres://svc:", "{pé}@db.example/app\n"]}
+      ]
+    },
+    {
+      "id": "content-uri-with-a-value-beside-placeholders-29-refused",
+      "files": [
+        {"path": "agent.py", "text": "print('hi')\n"},
+        {"path": "config.txt", "parts": ["postgres://svc:", "{pw}😀@db.example/app\n"]}
+      ]
+    },
+    {
+      "id": "content-uri-with-a-value-beside-placeholders-30-refused",
+      "files": [
+        {"path": "agent.py", "text": "print('hi')\n"},
+        {"path": "config.txt", "parts": ["postgres://svc:", "{pw}@made-up@db.example/app\n"]}
+      ]
+    },
+    {
+      "id": "content-uri-with-a-value-beside-placeholders-31-refused",
+      "files": [
+        {"path": "agent.py", "text": "print('hi')\n"},
+        {"path": "config.txt", "parts": ["postgres://svc:", "{pw}{pw}@{pw}@db.example/app\n"]}
+      ]
+    },
+    {
+      "id": "content-uri-with-a-value-after-a-placeholder-line-refused",
+      "files": [
+        {"path": "agent.py", "text": "print('hi')\n"},
+        {"path": "config.txt", "parts": ["postgres://svc:", "{pw}@db.example/app\n", "postgres://svc:", "made-up@db.example/app\n"]}
+      ]
+    },
+    {
+      "id": "content-uri-with-a-value-on-a-placeholder-line-refused",
+      "files": [
+        {"path": "agent.py", "text": "print('hi')\n"},
+        {"path": "config.txt", "parts": ["postgres://svc:", "{pw}@h,", "postgres://svc:", "made-up@db.example/app\n"]}
+      ]
+    },
+    {
+      "id": "content-uri-with-a-value-after-a-user-default-refused",
+      "files": [
+        {"path": "agent.py", "text": "print('hi')\n"},
+        {"path": "config.txt", "parts": ["postgres://${DB_USER:-app}:", "made-up@db.example/app\n"]}
+      ]
+    },
+    {
+      "id": "content-key-beside-a-placeholder-password-refused",
+      "files": [
+        {"path": "agent.py", "text": "print('hi')\n"},
+        {"path": "config.txt", "parts": ["postgres://svc:", "{pw}@db.example/app\n", "sk_", "live_", "xxxxxxxxxxxxxxxx"]}
+      ]
+    },
+    {
+      "id": "content-of-files-ending-in-example-is-not-read",
+      "files": [
+        {"path": "agent.py", "text": "print('hi')\n"},
+        {"path": "settings.py.example", "parts": ["postgres://svc:", "made-up@db.example/app\n"]},
+        {"path": "Config.EXAMPLE", "parts": ["postgres://svc:", "made-up@db.example/app\n"]}
+      ]
+    },
+    {
+      "id": "content-of-a-file-with-example-inside-its-name-is-read",
+      "files": [
+        {"path": "agent.py", "text": "print('hi')\n"},
+        {"path": "settings.example.py", "parts": ["postgres://svc:", "made-up@db.example/app\n"]}
+      ]
+    },
+    {
       "id": "content-first-rule-names-the-refusal",
       "files": [
         {"path": "agent.py", "text": "print('hi')\n"},

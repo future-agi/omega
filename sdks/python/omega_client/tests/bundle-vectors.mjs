@@ -56,7 +56,8 @@ const vectors = cases.map((item) => {
       bundle = bundleProject(root, limits);
     } catch (error) {
       if (!(error instanceof Error)) throw error;
-      return { id: item.id, error: error.message.split(root).join("<root>") };
+      // Which file and which rule; the way out is each client's own.
+      return { id: item.id, error: error.message.split(root).join("<root>").replace(/( appears to contain [^.]*\.) [\s\S]*$/, "$1") };
     }
     return { id: item.id, files: bundle.files, excluded: bundle.excluded,
       contentSha256: bundle.contentSha256, sha256: bundle.sha256,
