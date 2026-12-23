@@ -876,8 +876,8 @@ export async function resolveConnectBackend(
   } catch {
     configuredOAuthForModel = undefined;
   }
-  const model = canonicalizeModelAlias(
-    vendor,
+  const model = modelNameToSend(
+    { vendor, authMode: storedUsable?.authMode, env },
     explicitModel ?? configuredOAuthForModel?.defaultModel ?? await (await import("./local-server-probe.js")).installedLocalDefaultModel(vendor, options) ?? defaultModelForVendor(vendor, storedUsable?.authMode)
   );
 
@@ -1916,3 +1916,20 @@ import { createGitLabOAuthFetch } from "./gitlab-token-exchange.js";
 import { withOllamaContextWindow } from "./ollama-context.js";
 // The live chat asks these whether the credential a provider sends is still saved.
 import { connectCredentialHeld, providerAccountHeld, withProviderCredential } from "./provider-credential.js";
+import { GPT_BEFORE, namesTheDefault } from "./model-aliases.js";
+import { usesOwnAddress } from "./own-address.js";
+
+/**
+ * The model id for a name typed, saved or set, with the short names of model-aliases.ts read. `gpt` is the default of the way
+ * in use: a key's or a ChatGPT sign-in's. A server at an address of the person's own has its own list of models, so there it
+ * stays what it was up to 1.9.
+ */
+function modelNameToSend(
+  way: { readonly vendor: ConnectVendor; readonly authMode: ConnectCredential["authMode"] | undefined; readonly env: NodeJS.ProcessEnv },
+  name: string,
+): string {
+  const { vendor, authMode, env } = way;
+  if (!namesTheDefault(vendor, name)) return canonicalizeModelAlias(vendor, name);
+  if (!isCodexBackend(vendor, authMode) && usesOwnAddress(vendor, env)) return GPT_BEFORE;
+  return defaultModelForVendor(vendor, authMode);
+}

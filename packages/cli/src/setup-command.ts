@@ -1513,7 +1513,7 @@ import { SETUP_ANSWER_LIMIT, SETUP_FIRST_QUESTION_NOTE, SETUP_OUTPUT_REDIRECTED_
 
 import { verifyVendorApiKey } from "./providers/live-key-check.js";
 import { defaultModelNotice } from "./chat/default-model-notice.js";
-import { canonicalizeModelAlias } from "./connect/model-aliases.js";
+import { canonicalizeModelAlias, namesTheDefault, shortNameModels } from "./connect/model-aliases.js";
 import { modelPolicyInForce } from "./model-policy.js";
 
 interface SetupManagedPolicyBlockedBackend {
@@ -1631,7 +1631,10 @@ function checkSetupModelPolicy(
   const typed = model.trim() || resolved.model;
   // Claude Code is handed a short name as it was typed; the check knows the ID behind it.
   const sent = resolved.backend === CLAUDE_CODE_BACKEND ? typed : resolved.model;
-  return checkCurrentModelPolicy(env, sent, resolved.backend, undefined, typed);
+  // `gpt` means another model with a key than with a ChatGPT sign-in: refused here when neither is allowed, and by chat for the one it sends.
+  const models = namesTheDefault(resolved.backend, typed) ? shortNameModels("openai", typed) : [sent];
+  const checks = models.map((each) => checkCurrentModelPolicy(env, each, resolved.backend, undefined, typed));
+  return checks.find((check) => check.allowed) ?? checks[0]!;
 }
 
 function setupBackendPolicyBlock(env: NodeJS.ProcessEnv, model: string, backend: string): string | undefined {

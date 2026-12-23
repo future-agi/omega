@@ -1,4 +1,4 @@
-import { canonicalizeModelAlias, modelAliasNames } from "../../connect/model-aliases.js";
+import { canonicalizeModelAlias, modelAliasNames, namesTheDefault } from "../../connect/model-aliases.js";
 import { vendorForBackend } from "../../connect/vendor-metadata.js";
 import { isConnectVendor } from "../../connect/store.js";
 import { nameableModelsForVendor } from "./model-catalog.js";
@@ -160,7 +160,7 @@ function activeVendorShorthand(
   if (!isConnectVendor(aliasVendor) || !modelAliasNames(aliasVendor).includes(name.trim().toLowerCase())) {
     return undefined;
   }
-  return { kind: "switch", vendor, modelId: canonicalizeModelAlias(aliasVendor, name) };
+  return { kind: "switch", vendor, modelId: namesTheDefault(aliasVendor, name) ? "gpt" : canonicalizeModelAlias(aliasVendor, name) };
 }
 import { isBedrockModelId } from "../bedrock-backend.js"; // appended so no line above moves
 import { chatProviderCredentialRequired } from "../provider-catalog.js";

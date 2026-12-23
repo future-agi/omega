@@ -313,7 +313,7 @@ export async function resolveChatBackend(
       return { ok: true, ...(named !== undefined ? { provider: build(model), model } : gatewayDefault(effectiveEnv, options?.onNotice, build)), resolvedCredentialVendor: "gateway" };
     }
   }
-
+  const slashed = slashedShortName(requestedModel, args); if (slashed !== undefined) return await resolveChatBackend(io, slashed, options);
   // CANONICAL SELECTION: `--model <provider>/[<endpoint>/]<model>` names a route outright and is
   // resolved through the registry + the multi-account credential store, so the returned provider
   // carries its resolved capabilities. A BARE `--model <id>` is untouched: it keeps resolving
@@ -344,7 +344,7 @@ export async function resolveChatBackend(
       ...(requestedModel !== undefined ? { model: requestedModel } : {}),
       ...(io.env !== undefined ? { env: io.env } : {}), totalTimeoutMs: clientModelTotalTimeoutMs(undefined, io.env ?? process.env), ...stallOptions,
     }, options?.onNotice ?? writeStderrNotice);
-    if (resolution.ok && requestedModel !== undefined) {
+    if (resolution.ok && requestedModel !== undefined && !namesTheDefault(vendor, requestedModel)) {
       // A bare `--model <id>` typo silently ran on the provider's default model — refuse legibly
       // when the catalog knows this provider's model set (unknown-provider catalogs skip: a custom
       // or self-hosted endpoint can serve names we have never heard of). Checks the id Connect runs, a
@@ -757,3 +757,13 @@ const AUTO_MODEL_NOTHING_CONNECTED =
   "--model auto requires a configured vendor, and none is connected. Run `omega login <vendor> --api-key` (or set a provider API key env var), or omit --model to use the offline echo fallback.";
 const AUTO_MODEL_REFUSED_KEYS =
   "--model auto found only a key you said no to, and nothing else is saved, so nothing was sent. Connect a provider with `omega login <vendor> --api-key`, or name the one to use with --backend.";
+/** The arguments with `openai/gpt` as `--backend openai --model gpt`, and `openai/gpt5` as the model it is: `openai/gpt-5`. */
+function slashedShortName(model: string | undefined, args: readonly string[]): readonly string[] | undefined {
+  const name = /^\s*openai\/(gpt|gpt5)\s*$/iu.exec(model ?? "")?.[1]?.toLowerCase();
+  const backend = valueAfter(args, "--backend");
+  if (name === undefined || (backend !== undefined && chatProviderVendor(backend) !== "openai")) return undefined;
+  const sent = name === "gpt" ? "gpt" : "openai/gpt-5";
+  const named = args.map((arg, index) => (args[index - 1] === "--model" ? sent : arg.replace(/^--model=.*$/su, `--model=${sent}`)));
+  return name === "gpt" && backend === undefined ? [...named, "--backend", "openai"] : named;
+}
+import { namesTheDefault } from "../connect/model-aliases.js";

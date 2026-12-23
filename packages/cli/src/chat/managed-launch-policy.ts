@@ -16,6 +16,8 @@ import {
   type LoadedManagedSettings,
   type ManagedLoginMethod,
 } from "./managed-settings.js";
+import { shortNameModels } from "../connect/model-aliases.js";
+import type { ConnectVendor } from "../connect/store.js";
 import { launchRequestsFullAccess, type ChatPermissionMode } from "./operator-state.js";
 import { chatProviderBackendId } from "./provider-catalog.js";
 import { requestedChatBackend } from "./requested-backend.js";
@@ -156,7 +158,10 @@ export function evaluateChatManagedLaunchPolicy(
       ) ||
         (namedProvider !== undefined &&
           checkManagedModelPolicy(managed.settings, typedId, namedProvider).allowed));
-    if (!modelCheck.allowed && !decidedAfterStartup) {
+    const sendsAllowed =
+      input.preflightOnly === true &&
+      shortNameIsAllowed(managed.settings, effectiveModel, namedProvider);
+    if (!modelCheck.allowed && !decidedAfterStartup && !sendsAllowed) {
       return { ok: false, blockedByManagedSettings: true, reason: modelCheck.reason };
     }
   }
@@ -241,4 +246,22 @@ export function evaluateChatManagedLaunchPolicy(
     sandboxPolicyOptions,
     ...(requestedMode !== undefined ? { requestedMode } : {}),
   };
+}
+
+/**
+ * Whether a short name typed at launch (`gpt`, `opus`) can send a model the company allows: a rule names models by their IDs. A
+ * deny rule for the name itself still refuses, and the model the session really sends is checked again after it started.
+ */
+function shortNameIsAllowed(
+  settings: LoadedManagedSettings["settings"],
+  typed: string,
+  provider: string | undefined,
+): boolean {
+  if (provider === undefined) return false;
+  const backend = chatProviderBackendId(provider);
+  const name = typed.startsWith(`${backend}/`) ? typed.slice(backend.length + 1) : typed;
+  const sent = shortNameModels(backend as ConnectVendor, name);
+  return sent.some(
+    (model) => model !== name && checkManagedModelPolicy(settings, model, backend, name).allowed,
+  );
 }

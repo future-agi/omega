@@ -1,5 +1,5 @@
 import type { ConnectVendor } from "./store.js";
-
+import { VENDOR_PROFILES } from "./vendor-metadata.js";
 /**
  * Model-NAME shorthand → canonical model id, per vendor (M7). This is distinct from the `--backend`/`login`
  * VENDOR aliases in `VENDOR_PROFILES.aliases` (which select a vendor): these map a friendly model nickname a
@@ -24,7 +24,7 @@ const MODEL_ALIASES: Partial<Record<ConnectVendor, Readonly<Record<string, strin
     fable: "claude-fable-5-2",
   },
   openai: {
-    gpt: "gpt-5.5",
+    gpt: VENDOR_PROFILES.openai.defaultModel, // with a key; `modelNameToSend` (backend.ts) knows the other ways in
     "gpt-5": "gpt-5.5",
     "gpt5": "gpt-5.5",
     "4o": "gpt-4o",
@@ -66,11 +66,29 @@ export function canonicalizeModelAlias(vendor: ConnectVendor, model: string): st
   if (table === undefined) {
     return model;
   }
-  const hit = table[model.trim().toLowerCase()];
-  return hit ?? model;
+  const name = model.trim().toLowerCase();
+  return (Object.hasOwn(table, name) ? table[name] : undefined) ?? model; // own keys only: `constructor` is no short name
 }
 
 /** The known model-name shorthands for a vendor (for help/discovery surfaces). */
 export function modelAliasNames(vendor: ConnectVendor): readonly string[] {
   return Object.keys(MODEL_ALIASES[vendor] ?? {});
+}
+
+/** True for the short name that means the default of the way in use, so its model is known only with the credential. */
+export function namesTheDefault(vendor: string, model: string | undefined): boolean {
+  return vendor === "openai" && /^\s*(?:openai[:/])?gpt\s*$/iu.test(model ?? "");
+}
+
+/** What `gpt` sent up to 1.9. An address of the person's own still gets it. */
+export const GPT_BEFORE = "gpt-5.5";
+
+/**
+ * Every model a short name can mean: one, and for `gpt` that of each way in. For a rule or a check that reads the name before
+ * the credential is known.
+ */
+export function shortNameModels(vendor: ConnectVendor, model: string): readonly string[] {
+  return namesTheDefault(vendor, model)
+    ? [VENDOR_PROFILES.openai.defaultModel, VENDOR_PROFILES["openai-chatgpt"].defaultModel, GPT_BEFORE]
+    : [canonicalizeModelAlias(vendor, model)];
 }

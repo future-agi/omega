@@ -94,7 +94,11 @@ describe("canonicalizeModelAlias (M7 model-name shorthand)", () => {
 
   it("is case-insensitive and trims", () => {
     expect(canonicalizeModelAlias("anthropic", "  OPUS ")).toBe("claude-opus-5-6");
-    expect(canonicalizeModelAlias("openai", "GPT")).toBe("gpt-5.5");
+    expect(canonicalizeModelAlias("openai", "GPT5")).toBe("gpt-5.5");
+  });
+
+  it("`gpt` is OpenAI's default, so it moves with it", () => {
+    expect(canonicalizeModelAlias("openai", "GPT")).toBe(DEFAULT_MODELS.openai);
   });
 
   it("passes canonical ids through unchanged", () => {
@@ -125,6 +129,11 @@ describe("canonicalizeModelAlias (M7 model-name shorthand)", () => {
   it("passes unknown ids through unchanged (never guesses)", () => {
     expect(canonicalizeModelAlias("anthropic", "claude-9-ultra")).toBe("claude-9-ultra");
     expect(canonicalizeModelAlias("google", "google/gemini-3.5-flash")).toBe("google/gemini-3.5-flash");
+  });
+
+  it("passes a name that every JavaScript object has through as text", () => {
+    for (const name of ["constructor", "toString", "__proto__", "hasOwnProperty"])
+      expect(canonicalizeModelAlias("openai", name)).toBe(name);
   });
 
   it("has no shorthands for fast-moving catalog vendors (pass-through)", () => {

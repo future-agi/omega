@@ -15,8 +15,9 @@ import {
   type ConnectBackendResolution,
   type ResolveConnectBackendOptions,
 } from "../connect/backend.js";
-import { anthropicBaseUrlFromEnv, VENDOR_PROFILES } from "../connect/vendor-metadata.js";
-import type { ConnectVendor } from "../connect/store.js";
+import { GPT_BEFORE, namesTheDefault } from "../connect/model-aliases.js";
+import { isVendorAddress, usesOwnAddress } from "../connect/own-address.js";
+import { VENDOR_PROFILES } from "../connect/vendor-metadata.js";
 import { telemetryHttpStatus } from "../telemetry/schema.js";
 import {
   isRefusedDefaultModel,
@@ -27,6 +28,8 @@ import { GATEWAY_FALLBACK_MODEL } from "./gateway-billed-cost.js";
 import { checkManagedModelPolicy, loadManagedSettings } from "./managed-settings.js";
 import { defaultModelIn190, oldDefaultModel } from "./old-default-models.js";
 import { resolveChatRequestedReasoningEffort } from "./reasoning-effort-provider.js";
+
+export { isVendorAddress };
 
 /**
  * How a provider says that this account can not use the model it was asked for, as the provider's own page prints it
@@ -250,29 +253,6 @@ function requestFor(provider: ModelProvider, model: string, request: ModelReques
   return { ...rest, ...(effort !== undefined ? { reasoningEffort: effort } : {}) };
 }
 
-/**
- * Whether the requests go to an address of the person's own (a proxy, a local server) and not to the vendor. Such a server has
- * its own list of models, words its refusals its own way and may not speak the Responses API that a new default needs.
- */
-function usesOwnAddress(vendor: ConnectVendor, env: NodeJS.ProcessEnv): boolean {
-  const { kind } = VENDOR_PROFILES[vendor];
-  const address =
-    kind === "openai-responses"
-      ? env.OPENAI_BASE_URL?.trim()
-      : kind === "anthropic"
-        ? anthropicBaseUrlFromEnv(env)
-        : undefined;
-  return address !== undefined && address !== "" && !isVendorAddress(address);
-}
-
-/** Whether `address` is OpenAI's, Anthropic's or the Future AGI gateway's own. */
-export function isVendorAddress(address: string): boolean {
-  const host = URL.canParse(address) ? new URL(address).hostname : "";
-  return /^(?:[a-z]+\.)?api\.openai\.com$|^api\.anthropic\.com$|(?:^|\.)futureagi\.com$/iu.test(
-    host,
-  );
-}
-
 /** Whether the managed settings of this machine allow `model`. */
 function isAllowed(vendor: string, model: string, env: NodeJS.ProcessEnv): boolean {
   const managed = loadManagedSettings(env);
@@ -290,7 +270,11 @@ interface DefaultStart {
   readonly notice: (line: string) => void;
   /** How this command takes another model, when it has no chat to type `/model` in. */
   readonly choose?: string;
+  /** What the notice says about the earlier model, when it was not the default. */
+  readonly before?: string;
 }
+
+const earlier = ({ before = "the default before it" }: DefaultStart): string => before;
 
 const toChoose = ({ choose = "--model or /model" }: DefaultStart): string =>
   `To choose another: ${choose}`;
@@ -304,7 +288,7 @@ export function isWithheldDefault(current: string, before: string, start: Defaul
   if (isAllowed(vendor, current, env) || !isAllowed(vendor, before, env)) return false;
   if (rememberDefaultModel(`${key} not allowed`, current, env))
     start.notice(
-      `${current} is not allowed by the managed settings of this machine; using ${before}, the default before it. ${toChoose(start)}`,
+      `${current} is not allowed by the managed settings of this machine; using ${before}, ${earlier(start)}. ${toChoose(start)}`,
     );
   return true;
 }
@@ -325,7 +309,7 @@ function withPreviousDefault(
       () => {
         rememberRefusedDefaultModel(told.key, current.model, told.env);
         told.notice(
-          `${current.model} is not available to this ${told.label} account; using ${before.model}, the default before it. ${toChoose(told)}`,
+          `${current.model} is not available to this ${told.label} account; using ${before.model}, ${earlier(told)}. ${toChoose(told)}`,
         );
       },
     ],
@@ -395,6 +379,8 @@ export async function resolveDefaultConnectBackend(
   const env = options.env ?? process.env;
   const { vendor } = options;
   const profile = VENDOR_PROFILES[vendor];
+  if (resolved.ok && namesTheDefault(vendor, options.model ?? env[profile.modelEnv]))
+    return await goOnFromShortName(resolved, options, notice);
   if (resolved.ok && isCodexBackend(vendor, resolved.authMode)) {
     const named = options.model !== undefined || (env[profile.modelEnv]?.trim() ?? "") !== "";
     return named || resolved.model !== defaultModelForVendor(vendor, resolved.authMode)
@@ -419,6 +405,39 @@ export async function resolveDefaultConnectBackend(
     usesOwnAddress(vendor, env) ||
     isRefusedDefaultModel(vendor, resolved.model, env) ||
     isWithheldDefault(resolved.model, model, told)
+  )
+    return before;
+  return { ...resolved, provider: withPreviousDefault(resolved, before, told) };
+}
+
+/**
+ * A start that named `gpt`, which means the default. A script that ran on it before goes on when the account can not use the
+ * default or the managed settings of this machine do not allow it: with a key on the model `gpt` meant up to 1.9, with a
+ * ChatGPT sign-in on what that sign-in's default goes on with.
+ */
+async function goOnFromShortName(
+  resolved: Extract<ConnectBackendResolution, { ok: true }>,
+  options: ResolveConnectBackendOptions,
+  notice: (line: string) => void,
+): Promise<ConnectBackendResolution> {
+  const env = options.env ?? process.env;
+  const { vendor } = options;
+  if (isCodexBackend(vendor, resolved.authMode))
+    return await withNextChatGptModels(resolved, options, notice);
+  if (resolved.model === GPT_BEFORE || !isAllowed(vendor, GPT_BEFORE, env)) return resolved;
+  const before = await resolveConnectBackend({ ...options, model: GPT_BEFORE });
+  if (!before.ok) return resolved;
+  const told: DefaultStart = {
+    key: `${vendor} gpt`,
+    vendor,
+    label: VENDOR_PROFILES[vendor].label,
+    env,
+    notice,
+    before: "which `gpt` meant before",
+  };
+  if (
+    isRefusedDefaultModel(told.key, resolved.model, env) ||
+    isWithheldDefault(resolved.model, before.model, told)
   )
     return before;
   return { ...resolved, provider: withPreviousDefault(resolved, before, told) };

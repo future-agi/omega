@@ -214,7 +214,7 @@ OpenAI bills a request with more than 272,000 input tokens at a higher price, an
 
 ### Model shorthands
 
-On the backends below, `/model <name>` takes a shorthand, in any letter case, and switches the backend you are on to the model it stands for. The line-mode chat and the full-screen terminal both do this. At launch, `--model` takes the same shorthands, as in `omega chat --backend anthropic --model fable`, and the catalog check reads the model a shorthand names. Any name the table does not list is used as typed. `gpt-5` is a shorthand here and names `gpt-5.5`.
+On the backends below, `/model <name>` takes a shorthand, in any letter case, and switches the backend you are on to the model it stands for. The line-mode chat and the full-screen terminal both do this. At launch, `--model` takes the same shorthands, as in `omega chat --backend anthropic --model fable`, and the catalog check reads the model a shorthand names. Any name the table does not list is used as typed. `gpt` names the default model of your sign-in, so it moves when that default does. `gpt-5` is a shorthand here and names `gpt-5.5`; at launch, `--model openai/gpt-5` sends exactly `gpt-5`.
 
 In the full-screen terminal, a single name that is a backend, or a model id the picker lists, keeps that meaning. A name that is none of these and no shorthand of your backend opens the picker with a note. For another backend's shorthand, name that backend first, as in `/model anthropic fable`. In a chat on OpenRouter or the gateway, a name such as `openai/...` or `anthropic/...` is a model there, so `/model openai/gpt-5.5` stays; `/model openai:gpt-5.5` or `/model openai gpt-5.5` moves the chat to OpenAI. The line after a switch names the provider the chat moved to. In a chat on Amazon Bedrock, `/model` also takes a Bedrock model id or ARN, such as `/model amazon.nova-pro-v1:0`.
 
@@ -228,14 +228,16 @@ In `/model --json` under `current`, and in `/status --json`, `model` is `claude-
 | `anthropic` | `sonnet` | `claude-sonnet-5-6` |
 | `anthropic` | `haiku` | `claude-haiku-5-5` |
 | `anthropic` | `fable` | `claude-fable-5-2`: Claude Fable 5.2, the newest Claude Fable. For Claude Fable 5, give its id, `claude-fable-5` |
-| `openai` | `gpt`, `gpt-5`, `gpt5` | `gpt-5.5` |
+| `openai` | `gpt` | The current default: `gpt-6.2-sol` with an API key, `gpt-6-luna` with a ChatGPT sign-in. With `OPENAI_BASE_URL` set to a server of your own, `gpt-5.5` |
+| `openai` | `gpt-5`, `gpt5` | `gpt-5.5` |
 | `openai` | `4o`, `gpt-4o` | `gpt-4o` |
 | `google` | `gemini`, `gemini-flash` | `gemini-3.5-flash-lite` |
 | `google` | `gemini-pro` | `gemini-2.5-pro` |
 | `qwen` | `qwen` | `qwen4-max` |
 | `qwen` | `qwen-max` | `qwen-max` |
 | `qwen` | `qwen-plus` | `qwen-plus` |
-| `moonshot` | `kimi`, `kimi-k2` | `kimi-k3.1-pro` |
+| `moonshot` | `kimi` | `kimi-k3.1-pro` |
+| `moonshot` | `kimi-k2` | `kimi-k3.1-pro`. Moonshot is ending its K2 models; a full id such as `kimi-k2.6` is still sent as typed while Moonshot serves it |
 | `zai` | `glm` | `glm-5.3-flashx` |
 | `zai` | `glm-4.6` | `glm-4.6` |
 | `zai` | `glm-4.5` | `glm-4.5` |

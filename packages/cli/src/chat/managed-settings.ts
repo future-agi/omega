@@ -22,7 +22,7 @@
 import { closeSync, constants, existsSync, fstatSync, lstatSync, openSync, readFileSync, statSync, type Stats } from "node:fs";
 import path from "node:path";
 import type { SandboxNetworkPolicy, SandboxShellConfinementMode } from "@omega/core";
-import { canonicalizeModelAlias, modelAliasNames } from "../connect/model-aliases.js";
+import { canonicalizeModelAlias, modelAliasNames, shortNameModels } from "../connect/model-aliases.js";
 import type { ConnectVendor } from "../connect/store.js";
 import { ownField } from "../own-fields.js";
 import type { ChatMcpServerConfig } from "./config.js";
@@ -1258,7 +1258,7 @@ function ownShortName(typed: string, modelId: string, providerId: string): strin
   const name = withoutProviderName(typed, providerId).trim();
   if (/\d|^sonar-reasoning$/iu.test(name)) return undefined;
   const vendor = (chatProviderCatalogEntryForBackend(providerId.trim().toLowerCase())?.backend ?? providerId) as ConnectVendor;
-  return name.toLowerCase() !== modelId.toLowerCase() && canonicalizeModelAlias(vendor, name) === modelId ? name : undefined;
+  return name.toLowerCase() !== modelId.toLowerCase() && shortNameModels(vendor, name).includes(modelId) ? name : undefined;
 }
 
 /**

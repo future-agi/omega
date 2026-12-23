@@ -19,7 +19,7 @@ import {
 } from "./provider-catalog.js";
 import type { ChatCommandIo } from "./types.js";
 import { checkLoadedModelPolicy, loadManagedSettings } from "./managed-settings.js";
-import { canonicalizeModelAlias } from "../connect/model-aliases.js";
+import { canonicalizeModelAlias, namesTheDefault, shortNameModels } from "../connect/model-aliases.js";
 import { vendorForBackend } from "../connect/vendor-metadata.js";
 import { modelIdTypedForBackend } from "../providers/typed-model-id.js";
 import { truncateText, writeOut } from "./utils.js";
@@ -217,7 +217,7 @@ export function createModelSlashCommands<Ctx>(
         }
         const managed = loadManagedSettings(input.io.env ?? process.env);
         const canonicalTarget = canonicalManagedModelTarget(parsed.target, input.getBackend());
-        const managedModelCheck = checkLoadedModelPolicy(managed, canonicalTarget.model, canonicalTarget.provider, undefined, parsed.target);
+        const managedModelCheck = checkNamedModel(managed, canonicalTarget, parsed.target);
         if (!managedModelCheck.allowed) {
           writeOut(input.io, formatModelReceipt(buildModelReceipt(input, "failed", {
             requestedModel: parsed.target,
@@ -632,5 +632,18 @@ async function writeModelListRefresh(input: ModelSlashCommandInput, line: string
   return true;
 }
 
+/**
+ * The company's rules for a typed `/model <name>`. `gpt` means another model with a key than with a ChatGPT sign-in, so it is
+ * refused here only when the rules allow neither; the model the switch resolved is checked before it is used.
+ */
+function checkNamedModel(
+  managed: ReturnType<typeof loadManagedSettings>,
+  target: ReturnType<typeof canonicalManagedModelTarget>,
+  typed: string,
+): ReturnType<typeof checkLoadedModelPolicy> {
+  const models = namesTheDefault(target.provider ?? "", typed) ? shortNameModels("openai", typed) : [target.model];
+  const checks = models.map((model) => checkLoadedModelPolicy(managed, model, target.provider, undefined, typed));
+  return checks.find((check) => check.allowed) ?? checks[0]!;
+}
 // Imported last (imports are hoisted) so the line numbers above stay put.
 import { toolServerVariable } from "./taken-env-keys.js";
