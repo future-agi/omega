@@ -370,7 +370,7 @@ async function unwrapCompletion(response: Response, providerId: string): Promise
  */
 function unwrapStream(response: Response, providerId: string, signal: AbortSignal | undefined): Response {
   if (!response.body) return response;
-  const events = readServerSentEventData(response.body, signal)[Symbol.asyncIterator]();
+  const stop = new AbortController(), events = readServerSentEventData(response.body, AbortSignal.any([...(signal !== undefined ? [signal] : []), stop.signal]))[Symbol.asyncIterator]();
   const encoder = new TextEncoder();
   const body = new ReadableStream<Uint8Array>({
     async pull(controller) {
@@ -396,7 +396,7 @@ function unwrapStream(response: Response, providerId: string, signal: AbortSigna
         return;
       }
     },
-    async cancel() {
+    async cancel() { stop.abort(); // ends a read that waits on the server; `return` alone would queue behind it
       await events.return?.();
     }
   });

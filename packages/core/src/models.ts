@@ -91,7 +91,7 @@ import { createOneKeyGatewayReplayScope, isOneKeyResendForbidden, oneKeyGatewayE
 import { modelCall, modelCallDeadlineOptions, type ModelCall } from "./model-call-deadline.js";
 import { isLocalModelBaseUrl } from "./model-stream-stall.js";
 import { registerAnthropicBatchRoute } from "./anthropic-batch-route.js";
-import { ModelStreamInterruptedError, anthropicStreamError, isModelStreamInterruptedError, isStreamTransportCutError, responsesStreamError, streamErrorChunk } from "./model-stream-integrity.js";
+import { ModelStreamInterruptedError, anthropicStreamError, isModelStreamInterruptedError, isStreamTransportCutError, responsesStreamError, streamErrorChunk } from "./model-stream-integrity.js"; import { ChatAnswerEnd, readAnswerEvents } from "./model-stream-end.js";
 import { modelProviderStreamIntegrityGate, type ModelProviderStreamIntegrityOptions } from "./model-stream-integrity-kit.js";
 export type { ModelProviderStreamIntegrityOptions, ModelProviderStreamIntegrityWire } from "./model-stream-integrity-kit.js";
 import { createRetryingModelProvider, modelErrorHttpStatus, type ModelRetryOptions } from "./model-retry.js";
@@ -1442,7 +1442,7 @@ export class ChatCompletionsCompatibleProvider implements ModelProvider {
 
     const state = new ChatCompletionStreamState(request);
     let sawDone = false;
-    for await (const data of readChatCompletionsSseData(response.body, signal, this.id, gatewayEvidence)) {
+    for await (const data of readChatCompletionsSseData(response.body, signal, this.id, gatewayEvidence, () => state.answerEnd.reached)) {
       if (data === "[DONE]") {
         sawDone = true;
         break;
@@ -2981,8 +2981,8 @@ export class StructuredResponsesProvider implements ModelProvider {
 
     const state = new ResponsesStreamState(providerRequest);
     const responsesNameReverse = chatCompletionsToolNameMaps(providerRequest.tools, `responses:${this.id}`).reverse;
-    let sawDone = false;
-    for await (const data of readServerSentEventData(response.body, signal, { providerId: this.id, api: "responses", expected: "response.completed" })) {
+    // The answer is whole at `response.completed`, or at the output cap's `response.incomplete`: not when the server closes.
+    for await (const data of readAnswerEvents(response.body, signal, { providerId: this.id, api: "responses", expected: "response.completed" }, () => state.completed)) {
       if (data === "[DONE]") {
         if (!state.completed) {
           throw new ModelStreamInterruptedError(
@@ -2992,11 +2992,11 @@ export class StructuredResponsesProvider implements ModelProvider {
             `Model provider ${this.id} Responses stream terminated at [DONE] before response.completed.`
           );
         }
-        sawDone = true;
-        continue;
-      }
-      if (sawDone) {
-        throw new Error(`Model provider ${this.id} Responses stream emitted data after [DONE].`);
+        // Nothing of the answer follows `[DONE]`: leave the loop, which closes the connection.
+        // A gateway that adds an end of its own (a second `response.completed` and `[DONE]`) only repeats the end of an
+        // answer that is already whole. It cannot hide a failure: a `response.failed` or `error` event has already
+        // thrown.
+        break;
       }
 
       const event = maskModelFailureDiagnostics(parseSseJson(data, oneKeyGatewayEvidenceOf(response), maskDiagnostic),
@@ -4891,8 +4891,8 @@ export class AnthropicMessagesProvider implements ModelProvider {
     }
     const state = new AnthropicMessagesStreamState(providerRequest);
     const { reverse: toolNameReverse, client: clientTools } = this.toolNameMaps(providerRequest.tools);
-    for await (const data of readServerSentEventData(response.body, signal, { providerId: this.id, api: "anthropic.messages", expected: "message_stop" })) {
-      const event = parseSseJson(data);
+    for await (const data of readAnswerEvents(response.body, signal, { providerId: this.id, api: "anthropic.messages", expected: "message_stop" }, () => state.stopped)) {
+      if (data === "[DONE]" && state.stopped) break; const event = parseSseJson(data); // some gateways add `[DONE]`
       // Anthropic's documented mid-stream failure (`event: error`, e.g. `overloaded_error`, which "would normally
       // correspond to an HTTP 529"): an error with the status its type maps to, never the text so far as an answer.
       if (event.type === "error") {
@@ -6463,7 +6463,7 @@ class AnthropicMessagesStreamState {
   private stopReason: string | undefined;
   private stopSequence: string | undefined;
   private stopDetails: unknown;
-  private stopped = false;
+  stopped = false; // `message_stop` came
 
   /** True once the stream sent `message_stop`, or a `message_delta` with its `stop_reason`. */
   get finished(): boolean {
@@ -9066,7 +9066,7 @@ class ChatCompletionStreamState {
   readonly images: JsonValue[] = [];
   usage: JsonObject | undefined;
   private readonly toolCallParts = new Map<number, PartialToolCall>();
-  private readonly finishReasons = new Set<string>();
+  private readonly finishReasons = new Set<string>(); readonly answerEnd = new ChatAnswerEnd();
   private refused = false;
   completionId: string | undefined;
   private model: string | undefined;
@@ -9106,7 +9106,7 @@ class ChatCompletionStreamState {
       if (!isObject(rawChoice)) {
         continue;
       }
-      if (typeof rawChoice.finish_reason === "string") {
+      this.answerEnd.accept(rawChoice); if (typeof rawChoice.finish_reason === "string") {
         this.finishReasons.add(rawChoice.finish_reason);
       }
       const delta = isObject(rawChoice.delta) ? rawChoice.delta : undefined;
@@ -10577,14 +10577,14 @@ async function* readChatCompletionsSseData(
   body: ReadableStream<Uint8Array>,
   signal: AbortSignal | undefined,
   providerId: string,
-  gatewayEvidence: OneKeyGatewayEvidence | undefined
+  gatewayEvidence: OneKeyGatewayEvidence | undefined, ended: () => boolean
 ): AsyncIterable<string> {
   try {
-    yield* readServerSentEventData(body, signal, {
+    yield* readAnswerEvents(body, signal, {
       providerId,
       api: "chat.completions",
       expected: "a finish_reason or [DONE]"
-    });
+    }, ended);
   } catch (caught) {
     if (isModelStreamInterruptedError(caught) && gatewayEvidence !== undefined) {
       throw withOneKeyGatewayEvidence(caught as ModelStreamInterruptedError, gatewayEvidence);

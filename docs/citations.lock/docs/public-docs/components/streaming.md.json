@@ -75,7 +75,7 @@
       "packages/core/src/types.ts:772-810": [{ "text": "/** One model-stream event. Runtime verifier/output-check sinks receive a sanitized projection,", "sha": "3176523b7954" }],
       "packages/core/src/types.ts:784-785": [{ "text": "/** Initial one-key headers on the physical started event, retained on failure after partial output/cancellation. */", "sha": "58386b82d196" }],
       "packages/core/src/vertex-gemini-stream.ts:1-8": [{ "text": "/**", "sha": "8ff76b12a5cf" }],
-      "packages/core/src/vertex-gemini-stream.ts:289-342": [{ "text": "async *stream(unmaskedRequest: ModelRequest): AsyncIterable<ModelStreamEvent> { const request = maskRequestWithReasoning(unmaskedRequest);", "sha": "3c9aced0ac6e" }],
+      "packages/core/src/vertex-gemini-stream.ts:289-342": [{ "text": "async *stream(unmaskedRequest: ModelRequest): AsyncIterable<ModelStreamEvent> { const request = maskRequestWithReasoning(unmaskedRequest);", "sha": "4f8e716280f6" }],
       "packages/core/src/vertex-gemini-stream.ts:321-323": [{ "text": "for (const thought of reasoning) {", "sha": "30b19248b9bb" }],
       "packages/core/src/vertex-gemini-stream.ts:329-332": [{ "text": "// A whole answer ends with a candidate's `finishReason` (or, for a refused prompt, `promptFeedback.blockReason`).", "sha": "2dd4c39e438f" }],
       "packages/core/src/workflow.ts:2641": [{ "text": "return pending;", "sha": "e669b0eb54a3" }],
