@@ -1,7 +1,8 @@
-import { Box, Text, useInput } from "ink";
-import { useState } from "react";
+import { Box, Text } from "ink";
 import type { WithTheme } from "../types.js";
 import { apiKeyOverlayAction } from "./ApiKeyOverlay.js";
+import { useLiveState } from "../live-state.js";
+import { usePickerInput } from "../picker-input.js";
 import { truncateText } from "../../utils.js";
 import { boundedOverlayWidth } from "./overlay-width.js";
 
@@ -28,21 +29,29 @@ export function ProviderKeyOverlay({
   onCancel,
   columns,
 }: ProviderKeyOverlayProps) {
-  const [value, setValue] = useState("");
+  const [value, setValue, readValue] = useLiveState("");
 
-  useInput((ch, k) => {
-    const action = apiKeyOverlayAction(ch, k);
-    if (action.kind === "submit") {
-      if (value.trim().length > 0) onSubmit(value.trim());
-    } else if (action.kind === "backspace") {
-      setValue((current) => current.slice(0, -1));
-    } else if (action.kind === "append") {
-      setValue((current) => current + action.ch);
-    } else if (action.kind === "cancel") {
-      onCancel?.();
-    }
-    // moveVendor → ignored (the wizard has already selected one provider).
-  });
+  usePickerInput(
+    (ch, k) => {
+      const action = apiKeyOverlayAction(ch, k);
+      if (action.kind === "submit") {
+        const typed = readValue().trim();
+        if (typed.length === 0) return undefined;
+        onSubmit(typed);
+        return "closed";
+      } else if (action.kind === "backspace") {
+        setValue(readValue().slice(0, -1));
+      } else if (action.kind === "append") {
+        setValue(readValue() + action.ch);
+      } else if (action.kind === "cancel") {
+        onCancel?.();
+        return "closed";
+      }
+      // moveVendor → ignored (the wizard has already selected one provider).
+      return undefined;
+    },
+    { enterComesAlone: true },
+  );
 
   const masked = value.length > 0 ? "•".repeat(Math.min(value.length, 40)) : "";
   const width = boundedOverlayWidth(columns, 114);

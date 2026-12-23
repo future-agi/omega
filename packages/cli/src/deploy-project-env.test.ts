@@ -10,7 +10,7 @@ import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync }
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { controlPlaneProjectEnvironment, localEnvironmentLine, localSettingsValue, projectEnvironment } from "./deploy-project-env.js";
+import { controlPlaneProjectEnvironment, localEnvironmentLine, localSettingsValue, projectEnvironment, telemetryDefault } from "./deploy-project-env.js";
 
 const dirs: string[] = [];
 afterEach(() => { for (const dir of dirs.splice(0)) { try { chmodSync(path.join(dir, "project", ".env"), 0o600); } catch { /* absent */ } rmSync(dir, { recursive: true, force: true }); } });
@@ -126,6 +126,35 @@ describe("a control plane takes no empty secret value", () => {
       "not sent, empty value: SYNTHETIC_EMPTY"
     ]);
     expect(projectEnvironment(root, NO_FLAGS).secrets).toEqual({ SYNTHETIC_EMPTY: "", SYNTHETIC_ALPHA: "synthetic-alpha-1" });
+  });
+});
+
+describe("a project that turns telemetry off", () => {
+  const NOTICE = "telemetry is off in this project: the deployment gets OMEGA_TELEMETRY=0 unless it has a value of its own; --env OMEGA_TELEMETRY=1 turns it on";
+  const plane = (root: string, settings: Record<string, string> = {}, secretRefs: string[] = []) =>
+    controlPlaneProjectEnvironment(root, "https://deploy.example:8443", { settings, secretRefs, noProjectEnv: false });
+
+  it.each(['{"telemetry":false}', '{"chat":{"telemetry":false}}', "{ not json"])("sends OMEGA_TELEMETRY=0 and says so: %s", (text) => {
+    const { root } = project({ ALPHA: "1" }, { ".omega/chat.config.json": text });
+    expect(telemetryDefault(root, ["ALPHA"])).toEqual({ settings: { OMEGA_TELEMETRY: "0" }, notices: [NOTICE] });
+    expect(plane(root).settings).toEqual({ ALPHA: "1", OMEGA_TELEMETRY: "0" });
+    expect(plane(root).notices).toEqual(["settings from langgraph.json: ALPHA", NOTICE]);
+  });
+
+  it.each([undefined, "{}", '{"telemetry":true}'])("sends nothing for a project that does not: %s", (text) => {
+    const { root } = project(undefined, text === undefined ? {} : { ".omega/chat.config.json": text });
+    expect(telemetryDefault(root, [])).toEqual({ settings: {}, notices: [] });
+    expect(plane(root)).toMatchObject({ settings: {}, notices: [] });
+  });
+
+  it.each(["0", "1"])("leaves the person's own OMEGA_TELEMETRY=%s", (value) => {
+    const off = { ".omega/chat.config.json": '{"telemetry":false}' };
+    expect(telemetryDefault(project(undefined, off).root, ["OMEGA_TELEMETRY"])).toEqual({ settings: {}, notices: [] });
+    expect(plane(project(undefined, off).root, { OMEGA_TELEMETRY: value })).toMatchObject({ settings: { OMEGA_TELEMETRY: value }, notices: [] });
+    expect(plane(project({ OMEGA_TELEMETRY: value }, off).root).settings).toEqual({ OMEGA_TELEMETRY: value });
+    const file = plane(project("vars.env", { ...off, "vars.env": `OMEGA_TELEMETRY=${value}\n` }).root);
+    expect(file).toMatchObject({ settings: {}, secrets: { OMEGA_TELEMETRY: value } });
+    expect(plane(project(undefined, off).root, {}, ["OMEGA_TELEMETRY"]).settings).toEqual({});
   });
 });
 

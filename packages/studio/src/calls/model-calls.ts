@@ -18,6 +18,7 @@
 import type { ContentPart, Message, ModelUsage, OmegaAppRunOptions, WorkflowAgentRunOptions, WorkflowAgentStepHookContext } from "@omega/core";
 import type { StudioAppliedDefaults, StudioGatewayRequest, StudioModelCall, StudioModelDelta, StudioModelUsage, StudioPromptMessage } from "@omega/studio-protocol";
 import { markedRunsOnThisMachine, runsOnThisMachine, type StudioProviderLookup } from "../prices/local-model.js";
+import { markedServedTier } from "../prices/service-tier.js";
 import { studioRunNamespace } from "../stream/modes/subgraph-tap.js";
 import { readStudioGatewayEvidence } from "./gateway-evidence.js";
 
@@ -209,7 +210,8 @@ export function modelCallRunOptions(
         },
         ...appliedDefaultsOf(context)
       };
-      return send.called(runsHere(context.model) ? markedRunsOnThisMachine(recorded) : recorded);
+      const tiered = markedServedTier(recorded, response);
+      return send.called(runsHere(context.model) ? markedRunsOnThisMachine(tiered) : tiered);
     },
     onTurnCommitted: (turn, context) => { transcripts.set(context.runId, turn.messages); }
   };
@@ -233,11 +235,11 @@ export function agentToolModelCallRunOptions(
       attempts.set(key, index);
       const start = startedAt.get(key);
       startedAt.delete(key);
-      return called({
+      return called(markedServedTier({
         callId: `model_${key}${index > 1 ? `_${index}` : ""}`, model: context.model, turn: context.turn,
         startedAt: start === undefined ? null : new Date(start).toISOString(), durationMs: start === undefined ? null : Math.max(0, now() - start),
         usage: usageOf(response.usage), costUsd: null, toolCalls: [], content: null
-      });
+      }, response));
     }
   };
 }

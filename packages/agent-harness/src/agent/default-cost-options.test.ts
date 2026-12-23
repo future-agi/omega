@@ -119,13 +119,14 @@ describe("default cost options: the first request", () => {
   it("every opt-out together sends the request bytes pinned from an agent built with these options off", async () => {
     // Captured from the build before the defaults flipped, where an absent option meant off.
     // Re-pinned with the background shell job tools added: shell_output and shell_kill, and shell's background and wallClockMs.
+    // Re-pinned with file_write's overwrite input, shell's timeoutMs description and file_read's outline note.
     // Re-pinned when shell and terminal_exec began to describe their line as a POSIX shell line (bash or zsh).
     // Re-pinned again for file_write's append mode, the only change: its longer description, the `mode` property
     // (overwrite | append) and `idempotent: false`.
-    // Re-pinned when the shell tool began to name the shell that runs the line: bash, or the one OMEGA_SHELL names.
+    // Re-pinned when the shell tool began to name the shell that runs the line: bash, or the one OMEGA_SHELL names. Then for shorter tool descriptions.
     vi.stubEnv("OMEGA_SHELL", undefined);
     const body = await firstRequest(longHorizonV2Profile({ webSearch: false, ...OFF, organs: { ...longHorizonV2Profile().organs, sideCallCaching: false } }), "https://relay.example.test/slot-1");
-    expect(createHash("sha256").update(JSON.stringify(body)).digest("hex")).toBe("e7dd730a9d8b99c4ed84fa77262970cd55074dbac516b1f77085cf198361b9bc");
+    expect(createHash("sha256").update(JSON.stringify(body)).digest("hex")).toBe("58e1baa514d6b841d097729c988c121152c32c0ba7333bf55e42e0c8237a03a1");
   });
 });
 

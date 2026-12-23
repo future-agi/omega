@@ -106,3 +106,27 @@ export function reportGenerateResend(event: () => GenerateResendTraceEvent): Pro
     }
   })();
 }
+
+/** Key of the count a person named in the options of a retry wrapper. A symbol, so it goes along when options are copied. */
+const NAMED_RETRIES = Symbol("omega.model-retry.named-retries");
+
+/**
+ * @internal `maxRetries` for {@link ModelRetryOptions}, as a number a person named: a flag or a saved setting. It then
+ * holds for a call answered with 502, 503 or 504 too: the per-call cap ({@link GATEWAY_ERROR_RESENDS_PER_CALL}) does not
+ * stop it, and a run's default budget is never below it. A wrapper around the wrapper keeps it, within its own `maxRetries`.
+ */
+export function namedModelRetries(maxRetries: number): { readonly maxRetries: number } {
+  const options = { maxRetries, [NAMED_RETRIES]: maxRetries };
+  return options;
+}
+
+/** @internal The count {@link namedModelRetries} put into `options`, if it is a usable one. */
+export function namedModelRetriesOf(options: object): number | undefined {
+  const named = (options as { readonly [NAMED_RETRIES]?: unknown })[NAMED_RETRIES];
+  return typeof named === "number" && Number.isInteger(named) && named >= 0 ? named : undefined;
+}
+
+/** @internal `options` with the count an inner retry wrapper was given by a person, unless they carry their own. */
+export function withInheritedNamedRetries<T extends object>(options: T, inherited: number | undefined): T {
+  return inherited === undefined || namedModelRetriesOf(options) !== undefined ? options : { ...options, [NAMED_RETRIES]: inherited };
+}

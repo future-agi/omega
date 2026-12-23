@@ -196,6 +196,7 @@ export async function memoryEraseCommand(rawArgs: readonly string[], io: MemoryE
   const storeNames = (matched.length > 0 ? matched : targets).map((target) => shown(path.basename(target.storePath))).join(matched.length > 0 ? " and " : " or ");
   const storeBody = { store: (matched[0] ?? targets[0]!).storePath, ...(targets.length > 1 ? { stores: targets.map((target) => target.storePath) } : {}) };
   const records = targets.flatMap((target) => target.records); const blocks = targets.flatMap((target) => target.blocks); const transcripts = await selectTranscripts(switches, last("--session-store"), selection); // --blocks, --transcripts
+  if (typeof transcripts === "string") return refuse(io, json, memoryEraseRefusal("MEMORY_ERASE_STORE", `The ${transcripts} Nothing was erased.`, "Look at where the link leads, remove it, then run the erase again."), 1);
   if (transcripts !== undefined && transcripts.unreadable.length > 0) {
     return refuse(io, json, memoryEraseRefusal("MEMORY_ERASE_STORE", `The saved chat sessions could not all be read (${transcripts.unreadable.map(shown).join(", ")}), so it is not known which of them match. Nothing was erased.`, "Check who may read the files of the session store, then run the erase again."), 1);
   }
@@ -217,7 +218,7 @@ export async function memoryEraseCommand(rawArgs: readonly string[], io: MemoryE
     output(io, json, { ...storeBody, selection, dryRun: true, matched: ids.length, erased: 0, verified: 0, receiptDir, receipts: [], ...mediaBody(media), ...(withBlocks ? { blocksMatched: blocks.length, blocksErased: 0, blocksVerified: 0, blockReceipts: [] } : {}), ...(transcripts !== undefined ? transcriptsBody(transcripts, []) : {}), ...trajectoriesBody(trajectories, 0), ...scheduledTasksBody(tasks, 0) }, [
       header,
       ...shown.map((id) => `  ${id}`), ...moreLine(ids.length - shown.length), ...(verbose ? blocks : blocks.slice(0, SHOWN)).map((block) => `  ${block.id}`), ...moreLine(verbose ? 0 : blocks.length - SHOWN),
-      ...(transcripts?.matches ?? []).map((match) => `  ${transcripts!.module.chatSessionMatchLine(match, shownValue)}`), ...mediaLines(media, verbose),
+      ...(transcripts?.matches ?? []).map((match) => `  ${transcripts!.module.chatSessionMatchLine(match, shownValue)}`), ...transcriptOutputLines(transcripts, verbose), ...mediaLines(media, verbose),
       ...(trajectories === undefined || trajectories.rows === 0 ? [] : [`  ${trajectoryWords(trajectories.rows)} (records of past turns)`]), ...((trajectories?.masked ?? 0) > 0 ? [`  not in the erase: ${maskedTrajectoryWords(trajectories!.masked)}, which may be this user's`] : []), ...(tasks === undefined || tasks.count === 0 ? [] : [`  ${scheduledTaskWords(tasks.count)}`]), "nothing erased (--dry-run)"
     ]);
     return 0;
@@ -575,6 +576,8 @@ const VERIFY_RECEIPTS_SWITCHES: readonly string[] = Object.freeze(["--verify-rec
 interface VerifiedReceiptFile {
   readonly file: string;
   readonly result?: MemoryDeletionReceiptRecheck;
+  /** The receipt was written when its record was already gone and holds no digest, so only the id is checked. */
+  readonly idOnly?: true;
 }
 
 /**
@@ -608,24 +611,26 @@ async function memoryEraseVerifyReceipts(io: MemoryEraseIo, json: boolean, value
   const checked: VerifiedReceiptFile[] = [];
   for (const file of names) {
     const receipt = await readReceiptFile(path.join(receiptDir, file));
+    const idOnly = receipt?.recordId !== undefined && receipt.found === false && receipt.contentSha256 === undefined;
     if (receipt === undefined) checked.push({ file });
-    else checked.push({ file, result: mergeRechecks(await Promise.all(stores.map(({ store }) => recheckMemoryDeletionReceipt(store, receipt)))) });
+    else checked.push({ file, result: mergeRechecks(await Promise.all(stores.map(({ store }) => recheckMemoryDeletionReceipt(store, receipt)))), ...(idOnly ? { idOnly } : {}) });
   }
   const verified = checked.filter((entry) => entry.result?.verified === true).length;
   const shownDir = `${shown(receiptDir).replace(/\/+$/u, "")}/`;
   output(io, json, {
     store: stores[0]!.storePath, ...(stores.length > 1 ? { stores: stores.map(({ storePath }) => storePath) } : {}), receiptDir, verifyReceipts: true, checked: checked.length, verified,
-    receipts: checked.map(({ file, result }) => (result === undefined ? { file, readable: false, verified: false } : { file, ...result, heldBy: [...result.heldBy] }))
+    receipts: checked.map(({ file, result, idOnly }) => (result === undefined ? { file, readable: false, verified: false } : { file, ...result, heldBy: [...result.heldBy], ...(idOnly ? { idOnly } : {}) }))
   }, [
     ...checked.filter((entry) => entry.result?.verified !== true).map((entry) => `  ${failedReceiptLine(entry)}`),
     `${checked.length} receipt${checked.length === 1 ? "" : "s"} re-checked: ${verified} verified (${shownDir} against ${storeNames})`,
+    ...idOnlyLine(checked),
     ...(verified < checked.length ? ["Next: erase each copy named above, write a new receipt with omega memory delete <id> --erase --receipt-out <receipt-dir>/<id>.json, then run omega memory erase --verify-receipts again"] : [])
   ]);
   return verified === checked.length ? 0 : ERASE_EXIT_UNVERIFIED;
 }
 
 /** The receipt fields the re-check reads, from a JSON file `omega memory erase` wrote, or `undefined` when it is not one. */
-async function readReceiptFile(file: string): Promise<{ readonly recordId?: string; readonly blockId?: string; readonly found?: boolean; readonly contentSha256?: string; readonly verified?: boolean } | undefined> {
+async function readReceiptFile(file: string): Promise<{ readonly recordId?: string; readonly blockId?: string; readonly found?: boolean; readonly contentSha256?: string; readonly verified?: boolean; readonly textCause?: true } | undefined> {
   let parsed: unknown;
   try {
     parsed = JSON.parse(await readFile(file, "utf8"));
@@ -638,19 +643,67 @@ async function readReceiptFile(file: string): Promise<{ readonly recordId?: stri
   if (own("protocol") !== "omega-memory-deletion/v0") return undefined;
   const recordId = own("recordId"), blockId = own("blockId"), found = own("found"), contentSha256 = own("contentSha256"), verified = own("verified") === true;
   if (typeof recordId === "string" && recordId !== "") {
-    return { recordId, verified, ...(typeof found === "boolean" ? { found } : {}), ...(typeof contentSha256 === "string" ? { contentSha256 } : {}) };
+    return { recordId, verified, ...(typeof found === "boolean" ? { found } : {}), ...(typeof contentSha256 === "string" ? { contentSha256 } : {}), ...(found !== false && (own("auditContentResidual") === true || typeof own("auditVerificationReason") === "string") ? { textCause: true } : {}) };
   }
   return typeof blockId === "string" && blockId !== "" ? { blockId, verified } : undefined;
 }
 
+/** What the check of the verified receipts that hold no digest leaves out: one line, or nothing when there is none. */
+function idOnlyLine(checked: readonly VerifiedReceiptFile[]): string[] {
+  const ids = checked.flatMap(({ result, idOnly }) => (idOnly && result?.verified === true ? [shown(result.id)] : []));
+  if (ids.length === 0) return [];
+  const named = `${ids.slice(0, SHOWN_HOLDERS).join(", ")}${ids.length > SHOWN_HOLDERS ? ` and ${ids.length - SHOWN_HOLDERS} more` : ""}`;
+  return [`Only the id was checked for ${named}: the receipt was written when the record was already gone. A copy of its text in another record is not looked for, neither whole nor inside a longer text`];
+}
+/** What {@link writeDeletionReceipt} did: the reason it left the file as it is, or what the new receipt does not say. */
+export interface WrittenDeletionReceipt {
+  readonly kept?: string;
+  readonly note?: string;
+}
+/**
+ * Write the receipt of `omega memory delete <id> --erase` to `file`. When the erase found no record under the id and `file` holds
+ * a receipt of the same id that reads `verified: false`, that receipt stays until no whole copy of its text is left: the erase of
+ * an id that is gone does not look for the text, so its receipt would hide the copy the first one found. The digest of the first
+ * receipt is compared with the content and the tags of every record of `store`, not with its metadata. `store` is undefined for a tenant's delete, which reads no record of
+ * another tenant: the receipt that failed then stays.
+ */
+export async function writeDeletionReceipt(file: string, receipt: JsonObject, store: FileMemoryStore | undefined): Promise<WrittenDeletionReceipt> {
+  const earlier = ownField(receipt, "found") === false ? await readReceiptFile(file) : undefined;
+  const failed = earlier !== undefined && earlier.verified !== true && earlier.recordId !== undefined && earlier.recordId === ownField(receipt, "recordId")
+    && (earlier.contentSha256 !== undefined || earlier.textCause === true); // with neither, the files or a link failed it, or its erase never had the text either: the new receipt answers that
+  if (failed) {
+    const left = store === undefined ? undefined : await recheckMemoryDeletionReceipt(store, { ...earlier, found: true, verified: true });
+    if (left?.verified !== true || ownField(receipt, "verified") !== true) return { kept: keptReceiptLine(file, left) };
+  }
+  await mkdir(path.dirname(file), { recursive: true });
+  await writeFile(file, `${JSON.stringify(receipt, null, 2)}\n`, "utf8");
+  return failed ? { note: `the receipt there had failed. No record holds the whole text in its content or a tag any more; a copy in metadata or inside a longer text is not looked for` } : {};
+}
+/** Why the receipt in `file` stays, by id and count only, and what to do. */
+function keptReceiptLine(file: string, left: MemoryDeletionReceiptRecheck | undefined): string {
+  const stays = `The receipt in ${shown(file)} failed and stays as it is`;
+  if (left === undefined) return `${stays}: this erase found nothing under the id, so it cannot answer it.`;
+  const copies = copiesLeft(left);
+  if (!left.digestCompared) return `${stays}: ${NO_DIGEST}.\nNext: look for the text with omega memory list --json, erase what still holds it, then move that file away and run this command again.`;
+  if (copies.length === 0) return `${stays}: this erase does not verify either.\nNext: run it with --json and act on the reason its receipt gives, then run it again.`;
+  if (left.heldBy.length === 0) return `${stays}: ${copies.join("; ")}.\nNext: erase the deleted record those entries belong to with omega memory delete <its-id> --erase, then run this command again.`;
+  return `${stays}: ${copies.join("; ")}.\nNext: erase that copy with omega memory delete <its-id> --erase, then run this command again. If it is not part of this erase, such as the same words of another person, move that file away first.`;
+}
+const NO_DIGEST = "the receipt has no keyed digest this store can compare, so copies cannot be looked for";
+/** The whole copies a re-check found: the records by id, and the count of operation-log entries. */
+function copiesLeft(result: MemoryDeletionReceiptRecheck): string[] {
+  return [
+    ...(result.heldBy.length > 0 ? [`a copy is held by record ${result.heldBy.slice(0, SHOWN_HOLDERS).map(shown).join(", ")}${result.heldBy.length > SHOWN_HOLDERS ? ` and ${result.heldBy.length - SHOWN_HOLDERS} more` : ""}`] : []),
+    ...(result.operationsHolding > 0 ? [`${result.operationsHolding} operation-log entr${result.operationsHolding === 1 ? "y holds" : "ies hold"} its text`] : [])
+  ];
+}
 /** The line of one receipt that did not verify: the id, then each cause found, by id and count only. */
 function failedReceiptLine({ file, result }: VerifiedReceiptFile): string {
   if (result === undefined) return `receipt ${shown(file)}: not a readable erase receipt`;
   const causes = [
     ...(result.idPresent ? [`the ${result.kind} is in the store again`] : []),
-    ...(result.heldBy.length > 0 ? [`a copy is held by record ${result.heldBy.slice(0, SHOWN_HOLDERS).map(shown).join(", ")}${result.heldBy.length > SHOWN_HOLDERS ? ` and ${result.heldBy.length - SHOWN_HOLDERS} more` : ""}`] : []),
-    ...(result.operationsHolding > 0 ? [`${result.operationsHolding} operation-log entr${result.operationsHolding === 1 ? "y holds" : "ies hold"} its text`] : []),
-    ...(!result.digestCompared ? ["the receipt has no keyed digest this store can compare, so copies cannot be looked for"] : []),
+    ...copiesLeft(result),
+    ...(!result.digestCompared ? [NO_DIGEST] : []),
     ...(result.physicalResidual ? ["the store reports file residue"] : []),
     ...(result.receiptUnverified ? ["its erase receipt reads verified=false"] : [])
   ];
@@ -675,13 +728,20 @@ interface SelectedTranscripts {
   readonly masked: number;
 }
 
-/** The saved chat sessions `--transcripts` selects, or undefined without the flag. */
-async function selectTranscripts(switches: ReadonlySet<string>, sessionStore: string | undefined, selection: MemoryEraseSelection): Promise<SelectedTranscripts | undefined> {
+/** The saved chat sessions `--transcripts` selects, undefined without the flag, or why the store cannot be erased from. */
+async function selectTranscripts(switches: ReadonlySet<string>, sessionStore: string | undefined, selection: MemoryEraseSelection): Promise<SelectedTranscripts | string | undefined> {
   if (!switches.has("--transcripts")) return undefined;
   const module = await import("./chat-session-erasure.js");
   const storePath = sessionStore ?? module.DEFAULT_CHAT_SESSION_STORE;
   const records = (await module.listChatSessionRecords(storePath)).filter((record) => module.chatSessionEraseSelects(record, selection));
-  return { module, storePath, records, matches: records.map((record) => module.chatSessionMatch(record)), unreadable: await module.unreadableChatSessionFiles(storePath), masked: await maskedSessions(module, storePath, ownField(selection, "ownerId")) };
+  const matches = await module.chatSessionMatchesWithOutputs(storePath, records);
+  return typeof matches === "string" ? matches : { module, storePath, records, matches, unreadable: await module.unreadableChatSessionFiles(storePath), masked: await maskedSessions(module, storePath, ownField(selection, "ownerId")) };
+}
+
+/** The dry run's lines naming the saved tool output files that go with the selected sessions: the first few, or all with --verbose. */
+function transcriptOutputLines(transcripts: SelectedTranscripts | undefined, verbose: boolean): string[] {
+  const lines = (transcripts?.matches ?? []).flatMap((match) => transcripts!.module.chatSessionOutputLines(match, shownValue));
+  return [...lines.slice(0, verbose ? undefined : SHOWN).map((line) => `  ${line}`), ...moreLine(verbose ? 0 : lines.length - SHOWN)];
 }
 
 /** `1 chat session`, `2 chat sessions`. */
@@ -699,7 +759,7 @@ function transcriptsBody(transcripts: SelectedTranscripts, receipts: ReadonlyArr
   return {
     sessionStore: transcripts.storePath,
     sessionsMatched: transcripts.records.length,
-    sessions: transcripts.matches.map((match) => ({ ...match })),
+    sessions: transcripts.matches.map(({ savedOutputs, ...match }) => ({ ...match, ...(savedOutputs !== undefined ? { savedOutputs: [...savedOutputs] } : {}) })),
     sessionsErased: receipts.filter((receipt) => receipt.erased).length,
     sessionsVerified: receipts.filter((receipt) => receipt.verified).length,
     sessionReceipts: receipts.map((receipt) => ({ ...receipt, heldBy: [...receipt.heldBy] }))

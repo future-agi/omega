@@ -1,4 +1,4 @@
-import { afterAll, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 
 // Ink emits colour only when chalk detects a colour terminal, and chalk reads FORCE_COLOR once at
 // module load. Pin TrueColor before importing ink so ANSI background assertions run deterministically.
@@ -72,6 +72,22 @@ describe("prompt-cache expiry warning", () => {
 });
 
 describe("StatusBar (Ink HUD) — CALM DEFAULT essential-only line", () => {
+  it("ends with the version that is ready, and only then", () => {
+    const bar = (readyVersion?: string): string =>
+      plain(
+        render(
+          <StatusBar
+            theme={defaultTuiTheme}
+            status={baseStatus()}
+            columns={120}
+            {...(readyVersion === undefined ? {} : { readyVersion })}
+          />,
+        ).lastFrame() ?? "",
+      ).trimEnd();
+    expect(bar()).not.toContain("/restart");
+    expect(bar("1.9.2").endsWith("↑ 1.9.2: /restart")).toBe(true);
+  });
+
   it("idle renders `<model> · <pct>%` and NOTHING of the retired segments", () => {
     const { lastFrame } = render(
       <StatusBar
@@ -216,13 +232,12 @@ describe("StatusBar (Ink HUD) — CALM DEFAULT essential-only line", () => {
     expect(frame).toContain("⚠");
   });
 
-  it("shows NO chip for the calm permission modes — 'asks first'/'auto-edit' left the always-on line", () => {
-    for (const mode of ["default", "on-request", "auto-edit", "read-only"]) {
+  it("shows NO chip for the default permission mode — 'asks first' left the always-on line", () => {
+    for (const mode of ["default", "on-request"]) {
       const frame = plain(render(
         <StatusBar theme={defaultTuiTheme} status={baseStatus({ mode })} columns={120} />
       ).lastFrame() ?? "");
       expect(frame).not.toContain("asks first");
-      expect(frame).not.toContain("auto-edit");
       // The model is still there — only the mode chip is gone.
       expect(frame).toContain("opus-4-8");
     }
@@ -244,8 +259,16 @@ describe("StatusBar (Ink HUD) — CALM DEFAULT essential-only line", () => {
 });
 
 describe("StatusBar — workspace identity", () => {
+  afterEach(() => vi.unstubAllEnvs());
+  /** HOME can be missing in the runner's environment (Windows reads USERPROFILE), so these tests bring their own. */
+  const ownHome = (): string => {
+    vi.stubEnv("HOME", "/Users/alice");
+    vi.stubEnv("USERPROFILE", "/Users/alice");
+    return "/Users/alice";
+  };
+
   it("keeps the short path and branch visible after launch", () => {
-    const home = process.env.HOME ?? "/Users/alice";
+    const home = ownHome();
     const frame = plain(render(
       <StatusBar
         theme={defaultTuiTheme}
@@ -281,10 +304,11 @@ describe("StatusBar — workspace identity", () => {
   });
 
   it("names a managed worktree without leaking the absolute home directory", () => {
-    const home = process.env.HOME ?? "/Users/alice";
+    const home = ownHome();
     expect(workspaceStatusLabel({ workspacePath: `${home}/.omega/worktrees/fix-auth`, branch: "omega/worktree/fix-auth" }))
       .toBe("⌂ ~/.omega/worktrees/fix-auth ⑂ omega/worktree/fix-auth wt:fix-auth");
     expect(shortWorkspacePath("/Users/alice/a-very-long-project-name-that-needs-clipping", "/Users/alice")).toBe("…ct-name-that-needs-clipping");
+    expect(shortWorkspacePath("C:\\Users\\alice\\projects\\omega", "C:\\Users\\alice", "win32")).toBe("~/projects/omega");
   });
 });
 
@@ -304,6 +328,7 @@ describe("StatusBar — pure helpers still exported for /overview", () => {
     expect(permissionModeChipLabel("full-access")).toBe("⚠ full access");
     expect(permissionModeChipLabel("default")).toBe("asks first");
     expect(permissionModeChipLabel("read-only")).toBe("read-only");
+    expect(permissionModeChipLabel("plan")).toBe("plan (read-only)");
   });
 });
 
@@ -375,6 +400,125 @@ describe("context figure labelling (WOW-4)", () => {
     const frame = plain(lastFrame() ?? "");
     expect(frame).toContain("offline echo — /login");
     expect(frame).not.toContain("ctx");
+  });
+});
+
+describe("StatusBar — which provider answers", () => {
+  const frame = (model: string, vendor: string): string => plain(render(
+    <StatusBar theme={defaultTuiTheme} status={baseStatus({ model, vendor })} columns={100} />
+  ).lastFrame() ?? "");
+
+  it("tells apart two providers that serve one model id", () => {
+    expect(frame("devin/claude-sonnet-5-5", "fx")).toContain("fx/devin/claude-sonnet-5-5");
+    expect(frame("devin/claude-sonnet-5-5", "px")).toContain("px/devin/claude-sonnet-5-5");
+  });
+
+  it("keeps the short name for a model on the provider that makes it", () => {
+    expect(frame("claude-opus-4-8", "anthropic")).toContain("opus-4-8");
+    expect(frame("claude-opus-4-8", "anthropic")).not.toContain("anthropic");
+  });
+
+  it("gives the room to the settled summary on a narrow terminal", () => {
+    const narrow = plain(render(
+      <StatusBar theme={defaultTuiTheme} status={baseStatus({ model: "stub-model:latest", vendor: "ollama", contextUsed: 14_000, contextMax: 128_000, statusLabel: "ready" })} columns={60} settle={{ text: "✓ done in 12s · 3 tools", outcome: "done" }} />
+    ).lastFrame() ?? "");
+    expect(narrow).toContain("✓ done in 12s");
+    expect(narrow).not.toContain("ollama/");
+  });
+});
+
+describe("StatusBar — a long model id", () => {
+  const model = "accounts/fireworks/models/llama-v3p1-nemotron-70b-instruct";
+  const line = (columns: number, overrides: Partial<TuiStatus>): string => {
+    const frame = plain(render(
+      <StatusBar theme={defaultTuiTheme} status={baseStatus({ model, contextUsed: 16_000, contextMax: 200_000, ...overrides })} columns={columns} />
+    ).lastFrame() ?? "");
+    expect(frame.split("\n")).toHaveLength(1);
+    expect(frame.length).toBeLessThanOrEqual(columns);
+    return frame;
+  };
+
+  it.each(["internal-gateway", "fw-gateway"])("keeps the whole full-access tag and the context figure at 80 columns (%s)", (vendor) => {
+    expect(line(80, { vendor, mode: "full-access" })).toContain(`${vendor}/…/llama-v3p1-nemotron-70b-instruct · ⚠ full access · ctx 8%`);
+  });
+
+  it("keeps the whole tag of a task that runs with full access for a moment", () => {
+    expect(line(80, { vendor: "internal-gateway", temporaryPermissionMode: { mode: "full-access", restoreTo: "plan" } }))
+      .toContain("⚠ full access · this task → plan (read-only)");
+  });
+
+  it("keeps the whole tag at every width, after a switch and with an id that has no parts to leave out", () => {
+    for (const columns of [120, 100, 80, 79, 60, 40, 32]) {
+      for (const overrides of [
+        {},
+        { statusLabel: "model switched" },
+        { model: `local-${"long-".repeat(30)}q4` },
+        { requestedModel: { name: "nemotron", model } },
+        { model: "echo", keylessFallback: true }
+      ]) {
+        expect(line(columns, { vendor: "internal-gateway", mode: "full-access", ...overrides })).toContain("⚠ full access");
+      }
+    }
+  });
+
+  it("keeps the whole tag beside a signed-in account with a long name", () => {
+    const gateway = { authenticated: true, userName: "A person with a long name", orgName: "An organization with a long name", balanceUsd: 24.82, sessionSpendUsd: 0.014 };
+    for (const columns of [120, 80]) {
+      expect(line(columns, { vendor: "internal-gateway", mode: "full-access", gateway })).toContain("⚠ full access");
+    }
+  });
+
+  it("cuts the cold-cache warning and not the permission mode or the model on a narrow terminal", () => {
+    const cold = { cacheWriteTtl: "5m", cacheWriteTracking: true, lastRequestAtMs: 1, contextSegments: { estimated: true } } as Partial<TuiStatus>;
+    for (const columns of [120, 100, 80, 60, 40, 32]) {
+      expect(line(columns, { vendor: "internal-gateway", mode: "full-access", ...cold })).toContain("⚠ full access");
+      expect(line(columns, { vendor: "anthropic", model: "claude-opus-4-8", mode: "plan", ...cold })).toContain("opus-4-8 · plan (read-only)");
+    }
+    expect(line(120, { vendor: "anthropic", model: "claude-opus-4-8", mode: "full-access", ...cold }))
+      .toContain("opus-4-8 · ⚠ full access · ⚠ next turn will re-send ~16k uncached tokens; /compact first? · ctx ~8%");
+  });
+
+  it("counts the cache figures when it fits the model, so the context figure stays on the line", () => {
+    const frame = line(80, { vendor: "internal-gateway", mode: "full-access", cacheReadInputTokens: 12_000, cacheWriteInputTokens: 900 });
+    expect(frame).toContain("⚠ full access");
+    expect(frame).toContain("cache 12kr/900w · ctx 8%");
+  });
+
+  it("drops the workspace identity before the full-access tag, the context figure or the settled summary", () => {
+    const place = { workspacePath: "/tmp/omega-run/machine-0b1sb7/work", branch: "feature/a-branch-with-a-long-name", backgroundWorktrees: 2 };
+    const settle = { text: "✓ done in 2s", outcome: "done" } as const;
+    let shown = 0;
+    for (let columns = 80; columns <= 260; columns += 1) {
+      const status = baseStatus({ model, vendor: "internal-gateway", mode: "full-access", contextUsed: 16_000, contextMax: 200_000, statusLabel: "ready", ...place });
+      const frame = plain(render(<StatusBar theme={defaultTuiTheme} status={status} columns={columns} settle={settle} />).lastFrame() ?? "");
+      expect(frame.split("\n")).toHaveLength(1);
+      expect(frame).toContain("⚠ full access");
+      if (!frame.includes("⌂")) continue;
+      shown += 1;
+      expect(frame).toContain("+2 lanes elsewhere");
+      expect(frame).toContain(`internal-gateway/${model} · ⚠ full access · ctx 8% (16k / 200k) · ✓ done in 2s`);
+    }
+    expect(shown).toBeGreaterThan(0);
+  });
+
+  it("shows the whole id when there is room", () => {
+    expect(line(120, { vendor: "internal-gateway", mode: "full-access" })).toContain(`internal-gateway/${model} · ⚠ full access · ctx 8% (16k / 200k)`);
+  });
+});
+
+describe("StatusBar — the permission mode in force", () => {
+  const frame = (mode: string, columns = 80): string => plain(render(
+    <StatusBar theme={defaultTuiTheme} status={baseStatus({ mode, contextUsed: 18000, contextMax: 200000 })} columns={columns} />
+  ).lastFrame() ?? "");
+
+  it.each([["plan", "plan (read-only)"], ["auto-edit", "auto-edit"]])("shows %s, which Shift+Tab can turn on or off by accident", (mode, label) => {
+    expect(frame(mode)).toContain(` · ${label} · `);
+    expect(frame(mode, 40)).toContain(label);
+  });
+
+  it("adds nothing for the default mode, which asks first", () => {
+    expect(frame("default")).toBe(frame("on-request"));
+    expect(frame("default")).not.toContain("asks first");
   });
 });
 

@@ -330,6 +330,105 @@ describe("CLTH CLI integration: gateway economics, compound verify gate, and hea
     }
   });
 
+  it("keeps a password in the fusion address out of the failure it reports and records", async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "omega-cli-fusion-address-"));
+    try {
+      for (const userinfo of ["user:hidden-word", "user:at@hidden-word", "user:slash/hidden-word", "user:hash#hidden-word", "user:comma,hidden-word", ":hidden-word", "hidden-word"]) {
+        const trace = new InMemoryTraceSink();
+        // No stand-in fetch: Node's own refuses such an address before it sends anything, and quotes it.
+        const result = await executeClthFusionPhase2({
+          oneShot: true,
+          env: {
+            OMEGA_FUSION_MODEL: "claude-fable-5-2",
+            OMEGA_FUSION_MODE: "skeptic",
+            OMEGA_FUSION_BASE_URL: `http://${userinfo}@127.0.0.1:9/v1/`
+          } as NodeJS.ProcessEnv,
+          sessionId: "sess-cli-fusion-address",
+          workspaceRoot: dir,
+          originalTask: "Task.",
+          primaryProviderId: "gateway",
+          agentSpec: { id: "omega-chat", name: "Omega Chat", instructions: "Solve.", model: "gateway" },
+          tools: [],
+          sandboxFactory: () => new LocalSandbox({ mode: "local", root: dir }),
+          fullAccess: true,
+          phase1Content: "Done.",
+          phase1ElapsedMs: 5_000,
+          trace
+        });
+        expect(result?.telemetry.fusionSucceeded).toBe(false);
+        expect(result?.telemetry.fusionError, userinfo).toContain("[redacted]");
+        expect(result?.telemetry.fusionError, userinfo).not.toContain("hidden-word");
+        expect(trace.events.map((event) => event.kind)).toEqual(expect.arrayContaining(["model.stream.failed", "clth.fusion.completed"]));
+        expect(JSON.stringify(trace.events), userinfo).not.toContain("hidden-word");
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("sends the main key to a fusion model at the same service, and names OMEGA_FUSION_API_KEY when another service refuses", async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "omega-cli-fusion-key-"));
+    try {
+      const run = async (env: Record<string, string>, refusal: 401 | 403 | 404 = 401) => {
+        const authorization: (string | null)[] = [];
+        const result = await executeClthFusionPhase2({
+          oneShot: true,
+          env: {
+            OMEGA_FUSION_MODEL: "claude-fable-5-2",
+            OMEGA_FUSION_MODE: "skeptic",
+            OMEGA_MODEL_BASE_URL: "http://models.example/v1",
+            ...env
+          } as NodeJS.ProcessEnv,
+          sessionId: "sess-cli-fusion-key",
+          workspaceRoot: dir,
+          originalTask: "Task.",
+          primaryProviderId: "gateway",
+          agentSpec: { id: "omega-chat", name: "Omega Chat", instructions: "Solve.", model: "gateway" },
+          tools: [],
+          sandboxFactory: () => new LocalSandbox({ mode: "local", root: dir }),
+          fullAccess: true,
+          phase1Content: "Done.",
+          phase1ElapsedMs: 5_000,
+          fetch: (async (_url: unknown, init?: RequestInit) => {
+            const sent = new Headers(init?.headers).get("authorization");
+            authorization.push(sent);
+            return sent === null || refusal !== 401
+              ? new Response(JSON.stringify({ error: { message: "refused" } }), { status: refusal, headers: { "content-type": "application/json" } })
+              : new Response(
+                  'data: {"choices":[{"index":0,"delta":{"role":"assistant","content":"Checked."},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n',
+                  { headers: { "content-type": "text/event-stream" } }
+                );
+          }) as typeof fetch
+        });
+        return { authorization, telemetry: result?.telemetry };
+      };
+
+      const same = await run({ OMEGA_MODEL_API_KEY: "test-key", OMEGA_FUSION_BASE_URL: "http://models.example:80/anthropic/v1/" });
+      expect(same.telemetry?.fusionError).toBeUndefined();
+      expect(same.telemetry?.fusionSucceeded).toBe(true);
+      expect(new Set(same.authorization)).toEqual(new Set(["Bearer test-key"]));
+
+      for (const refusal of [401, 403] as const) {
+        const other = await run({ OMEGA_MODEL_API_KEY: "test-key", OMEGA_FUSION_BASE_URL: "http://user:pass@fusion.example/v1" }, refusal);
+        expect(new Set(other.authorization)).toEqual(new Set([null]));
+        expect(other.telemetry?.fusionSucceeded).toBe(false);
+        expect(other.telemetry?.fusionError).toContain("set OMEGA_FUSION_API_KEY");
+        expect(other.telemetry?.fusionError).not.toContain("pass");
+      }
+
+      // A key was sent, or the failure is not about a key: nothing to add.
+      const ownKey = await run({ OMEGA_FUSION_API_KEY: "fusion-key", OMEGA_FUSION_BASE_URL: "http://fusion.example/v1" }, 403);
+      expect(new Set(ownKey.authorization)).toEqual(new Set(["Bearer fusion-key"]));
+      expect(ownKey.telemetry?.fusionSucceeded).toBe(false);
+      expect(ownKey.telemetry?.fusionError).not.toContain("OMEGA_FUSION_API_KEY");
+      const missing = await run({ OMEGA_FUSION_BASE_URL: "http://fusion.example/v1" }, 404);
+      expect(missing.telemetry?.fusionSucceeded).toBe(false);
+      expect(missing.telemetry?.fusionError).not.toContain("OMEGA_FUSION_API_KEY");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   it("executeClthFusionPhase2 recovers from recoverable Phase-1 errors, stays fail-safe on provider setup errors, and emits trace telemetry when skipped", async () => {
     const dir = mkdtempSync(path.join(tmpdir(), "omega-cli-fusion-failsafe-"));
     try {

@@ -78,6 +78,8 @@ export interface CreateRoutedChatMemoryStoreOptions {
   readonly notice?: (line: string) => void;
   /** A clear-text file is read in a folder that is not trusted too (chat-memory-policy.ts). */
   readonly readBeforeTrust?: boolean;
+  /** The person gave the default file with `--memory-store` (chat-memory-policy.ts). */
+  readonly named?: boolean;
 }
 
 /** Every file a chat's memory uses: the default one, then each routed one. */
@@ -301,6 +303,7 @@ export function createRoutedChatMemoryStore(
     options.defaultPath,
     options.env,
     options.readBeforeTrust,
+    options.named,
   );
   const configured = options.config?.backends ?? [];
   if (configured.length === 0) return defaultStore;
@@ -320,7 +323,7 @@ export function createRoutedChatMemoryStore(
   for (const route of configured) {
     const storePath = path.resolve(options.workspaceRoot, route.path);
     const embedder = resolveBackendEmbedder(route.embedder, options.env, options.notice);
-    const store = createChatMemoryStore(storePath, options.env, options.readBeforeTrust, {
+    const store = createChatMemoryStore(storePath, options.env, options.readBeforeTrust, false, {
       ...CHAT_MEMORY_STORE_OPTIONS,
       ...(embedder.request !== undefined ? { embedder: embedder.request } : {}),
     });

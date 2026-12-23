@@ -5,6 +5,7 @@ import { fetchGatewayCredits } from "../gateway-client.js";
 import { gatewayLoginCommand } from "../gateway-cli-commands.js";
 import { OmegaConnectStore } from "../connect/store.js";
 import { RedactedSecret } from "../connect/redacted-secret.js";
+import { UNKNOWN_VENDOR_EXIT_CODE, unknownVendorMessage } from "../connect/vendor-argument.js";
 import { vendorForBackend } from "../connect/vendor-metadata.js";
 import {
   ALL_AUTH_PROVIDERS,
@@ -264,15 +265,19 @@ export async function multiProviderLoginCommand(args: readonly string[], io: Mul
     const msg = `Missing provider value. Use --provider <${ALL_AUTH_PROVIDERS.join("|")}>.`;
     if (json) writeOut(io, `${JSON.stringify({ ok: false, error: msg })}\n`);
     else writeErr(io, `${msg}\n`);
-    return 1;
+    return UNKNOWN_VENDOR_EXIT_CODE;
   }
 
   const provider = normalizeProviderId(rawProvider);
   if (!provider) {
-    const msg = `Unsupported provider "${rawProvider}". Supported providers: ${ALL_AUTH_PROVIDERS.join(", ")}.`;
+    // The same refusal as `omega login <name>`; a vendor this form has no entry for is pointed there.
+    const vendor = vendorForBackend(rawProvider);
+    const msg = vendor !== undefined
+      ? `omega login --provider does not take ${vendor}. Nothing was written; your stored credentials are unchanged.\nUse: omega login ${vendor}`
+      : unknownVendorMessage(rawProvider, "login", "--provider", ALL_AUTH_PROVIDERS.filter((id) => vendorForBackend(id) === undefined)).trimEnd();
     if (json) writeOut(io, `${JSON.stringify({ ok: false, error: msg })}\n`);
     else writeErr(io, `${msg}\n`);
-    return 1;
+    return UNKNOWN_VENDOR_EXIT_CODE;
   }
 
   const profile = MULTI_PROVIDER_PROFILES[provider];
@@ -352,11 +357,12 @@ export async function multiProviderLoginCommand(args: readonly string[], io: Mul
       env[profile.apiKeyEnvVar]?.trim() ??
       (provider === "future-agi" ? env["AGENTCC_API_KEY"]?.trim() : undefined);
     if (!rawSecret) {
-      const msg = isApiKeyOnlyProvider(provider)
+      const msg = (isApiKeyOnlyProvider(provider)
         ? `No credential provided for ${profile.label}. Pass --api-key <key> or set ${profile.apiKeyEnvVar}. ` +
           `${profile.label} takes an API key only: Omega does not sign in to Claude plans.`
         : `No credential provided for ${profile.label}. Pass --api-key <key>, --token <token>, ` +
-          `set ${profile.apiKeyEnvVar}, or use --oauth / --device with --client-id <id>.`;
+          `set ${profile.apiKeyEnvVar}, or use --oauth / --device with --client-id <id>.`) +
+        (vendorForBackend(provider) !== undefined ? ` To paste a key instead, run: omega login ${provider}` : "");
       if (json) writeOut(io, `${JSON.stringify({ ok: false, error: msg })}\n`);
       else writeErr(io, `${msg}\n`);
       return 1;
@@ -431,9 +437,11 @@ export async function multiProviderLoginCommand(args: readonly string[], io: Mul
       else writeErr(io, `${msg}\n`);
       return 1;
     }
+    const interrupt = interruptibleWait();
     try {
       const result = await runStandardDeviceCodeFlow({
         provider,
+        signal: interrupt.signal,
         deviceAuthorizationUrl: deviceUrl,
         tokenUrl,
         clientId,
@@ -474,10 +482,13 @@ export async function multiProviderLoginCommand(args: readonly string[], io: Mul
       }
       return 0;
     } catch (error) {
+      if (interrupt.signal.aborted) return loginCancelled(io, json);
       const msg = error instanceof Error ? error.message : String(error);
       if (json) writeOut(io, `${JSON.stringify({ ok: false, error: msg })}\n`);
       else writeErr(io, `OAuth Device-Code login failed: ${msg}\n`);
       return 1;
+    } finally {
+      interrupt.release();
     }
   }
 
@@ -491,6 +502,7 @@ export async function multiProviderLoginCommand(args: readonly string[], io: Mul
     return 1;
   }
 
+  const interrupt = interruptibleWait();
   try {
     const opener =
       args.includes("--no-open")
@@ -498,6 +510,7 @@ export async function multiProviderLoginCommand(args: readonly string[], io: Mul
         : io.openBrowser ?? (io.isTty ? defaultOpenBrowser : undefined);
     const result = await runStandardOAuthPkceFlow({
       provider,
+      signal: interrupt.signal,
       authorizeUrl,
       tokenUrl,
       clientId,
@@ -524,10 +537,13 @@ export async function multiProviderLoginCommand(args: readonly string[], io: Mul
     }
     return 0;
   } catch (error) {
+    if (interrupt.signal.aborted) return loginCancelled(io, json);
     const msg = error instanceof Error ? error.message : String(error);
     if (json) writeOut(io, `${JSON.stringify({ ok: false, error: msg })}\n`);
     else writeErr(io, `OAuth PKCE login failed: ${msg}\n`);
     return 1;
+  } finally {
+    interrupt.release();
   }
 }
 
@@ -728,3 +744,11 @@ export function checkManagedProviderSwitchPolicy(
 // Imported last (imports are hoisted) so cited line numbers above stay put.
 import { checkManagedProviderHasPermittedModel, inferActiveManagedLoginMethod } from "../chat/managed-settings.js";
 import type { StoredProviderCredential } from "./keyring.js";
+import { interruptibleWait } from "../connect/wait-interrupt.js";
+
+/** Ctrl-C ended the wait for the browser or the device code. */
+function loginCancelled(io: MultiProviderCliIo, json: boolean): number {
+  const line = "Login cancelled; nothing was stored.";
+  writeOut(io, json ? `${JSON.stringify({ ok: false, error: line })}\n` : `${line}\n`);
+  return 130;
+}

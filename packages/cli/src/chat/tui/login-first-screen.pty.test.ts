@@ -200,11 +200,10 @@ describe.skipIf(process.platform === "win32")("the first screen's login menu in 
     expect(run.failedWait, plain(run.raw)).toBeNull();
     const menu = (await screenAt(run.raw, 80, 24, run.marks[2])).viewport.join("\n");
     expect(menu).toMatch(/▸ {2}1\. Use an API key\s/);
-    const rows = ["1. Use an API key", "2. Sign in with a subscription / OAuth", "3. Sign in to the Anthropic Console", "4. Future AGI AI Gateway"];
+    const rows = ["1. Use an API key", "2. Sign in with a subscription / OAuth", "3. Sign in to the Anthropic Console", "4. Future AGI AI Gateway", "5. Reuse existing login"];
     const at = rows.map((label) => menu.indexOf(label));
     expect(at.every((i) => i >= 0), menu).toBe(true);
     expect([...at].sort((a, b) => a - b)).toEqual(at);
-    expect(menu).not.toContain("Reuse existing login");
     expect(menu).toContain("paste a key from any supported model provider");
     expect(flat((await screenAt(run.raw, 80, 24, run.marks[2])).history.join("\n"))).toContain(
       "no AI model is connected yet — pick a way to connect one below (esc shows the setup guide instead).",
@@ -230,6 +229,24 @@ describe.skipIf(process.platform === "win32")("the first screen's login menu in 
     expect(relaunched).not.toContain("how do you want to start");
     expect(browserCalls(machine)).toEqual([]);
   }, 600_000);
+
+  it.each([
+    ["typed before the first screen", [["sleep", 0.5], ["send", "3 bugs to fix"], ...OPEN_LOGIN_MENU] as Step[], "3 bugs to fix"],
+    ["a digit pressed just before the menu opens", [...ANSWER_TRUST, ["send", "3"], ["wait", "log in / add a provider", 60], ["quiet", 0.8, 15], ["sleep", 1]] as Step[], "3"],
+    ["typed at the menu in one read", [...OPEN_LOGIN_MENU, ["send", "3 bugs to fix"]] as Step[], "3 bugs to fix"],
+    ["pasted at the menu", [...OPEN_LOGIN_MENU, ["send", "\u001b[200~3 bugs to fix\u001b[201~"]] as Step[], "3 bugs to fix"],
+  ])("80x24: text that starts with a digit chooses nothing and is kept for the message box: %s", async (_when, steps, text) => {
+    const machine = freshMachine();
+    const run = drive(machine, 80, 24, [
+      ["quiet", 0.8, 15], ["mark"],
+      ["send", "\u001b"], ["wait", "how do you want to start", 30], ["quiet", 0.8, 15], ["sleep", 1],
+      ["send", "\u001b"], ["wait", "won't auto-open again", 30], ["quiet", 0.8, 15], ["sleep", 1],
+    ], steps);
+    expect(run.failedWait, plain(run.raw)).toBeNull();
+    const box = (await screenAt(run.raw, 80, 24)).viewport.filter((row) => row.includes("›")).join("\n");
+    expect(box).toMatch(new RegExp(`› ${text}\\s*(?:▍|│|$)`, "u"));
+    expect(browserCalls(machine)).toEqual([]);
+  }, 300_000);
 
   it("80x24: a digit past the menu is typing, not a hidden sign-in", async () => {
     const machine = freshMachine();

@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { render } from "ink-testing-library";
 import { ChatApp } from "./App.js";
+import { FORM_QUIET_MS } from "./form-command.js";
 import { COMPOSER_ALT_ENTER_MS } from "./terminal-input.js";
 import type { ChatTuiController, TuiEventHandlers, TuiMessage, TuiStatus } from "./types.js";
 
@@ -25,6 +26,8 @@ async function submitSlashLine(
   line: string,
   waitForComposer = true
 ): Promise<void> {
+  // After a command that can open a form the box takes text again once the keyboard was quiet for a moment.
+  await new Promise((resolve) => setTimeout(resolve, FORM_QUIET_MS * 2));
   stdin.write(line);
   await vi.waitFor(() => expect(lastFrame() ?? "").toContain(`› ${line}`));
   // Esc closes the slash panel the line opened (every panel's footer ends "· esc" / "· esc dismiss").

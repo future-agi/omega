@@ -66,10 +66,14 @@ export interface CapabilityScore {
  * text covers. No stop word ever counts.
  */
 export function scoreCapabilityFit(role: { name: string; description?: string }, candidate: { id: string; name: string; capabilities: string }): CapabilityScore {
-  const roleName = contentStems(role.name);
-  const roleAll = contentStems(`${role.name} ${role.description ?? ""}`);
-  const identity = contentStems(`${candidate.name} ${candidate.id}`);
-  const candidateAll = candidateWords(candidate); // the candidate's whole word for each stem: what the rationale prints
+  return scoreFit(role, candidate, new Map());
+}
+
+function scoreFit(role: { name: string; description?: string }, candidate: { id: string; name: string; capabilities: string }, read: ReadTexts): CapabilityScore {
+  const roleName = readStems(role.name, read);
+  const roleAll = readStems(`${role.name} ${role.description ?? ""}`, read);
+  const identity = readStems(`${candidate.name} ${candidate.id}`, read);
+  const candidateAll = candidateWords(candidate, read); // the candidate's whole word for each stem: what the rationale prints
   const nameHit = [...roleName].filter((w) => identity.has(w));
   const covered = [...roleAll].filter((w) => candidateAll.has(w));
   const coverage = roleAll.size === 0 ? 0 : covered.length / roleAll.size;
@@ -91,16 +95,16 @@ function promptOf(request: ModelRequest): string {
 
 /** A deterministic bidder that answers the formation prompt with {@link scoreCapabilityFit}. */
 export function createCapabilityScorerProvider(): ModelProvider {
-  return {
+  const read: ReadTexts = new Map(); return {
     id: "capability-scorer",
     supports: ["text"],
     billingSource: "caller",
     billing: "free",
     async generate(request: ModelRequest): Promise<ModelResponse> {
       const prompt = promptOf(request);
-      const { fitScore, rationale } = scoreCapabilityFit(
+      const { fitScore, rationale } = scoreFit(
         { name: bidField(prompt, "ROLE"), description: bidField(prompt, "ROLE DESCRIPTION") },
-        { id: bidField(prompt, "CANDIDATE ID"), name: bidField(prompt, "CANDIDATE"), capabilities: bidField(prompt, "CANDIDATE CAPABILITIES") }
+        { id: bidField(prompt, "CANDIDATE ID"), name: bidField(prompt, "CANDIDATE"), capabilities: bidField(prompt, "CANDIDATE CAPABILITIES") }, read
       );
       return { content: JSON.stringify({ fitScore, rationale }) };
     }
@@ -147,8 +151,8 @@ export const LOCAL_DECISIVE_MIN_SCORE = 20;
 export const LOCAL_DECISIVE_MARGIN = 15;
 
 /** True when the capability scorer alone picks a clear winner for `role` among the roster. */
-function locallyDecided(role: { name: string; description?: string }, candidates: ModelBidderRoster["candidates"]): boolean {
-  const scores = candidates.map((c) => scoreCapabilityFit(role, c).fitScore).sort((a, b) => b - a);
+function locallyDecided(role: { name: string; description?: string }, candidates: ModelBidderRoster["candidates"], read: ReadTexts): boolean {
+  const scores = candidates.map((c) => scoreFit(role, c, read).fitScore).sort((a, b) => b - a);
   if (scores.length === 0) return true;
   const [top = 0, next = -Infinity] = scores;
   return top >= LOCAL_DECISIVE_MIN_SCORE && top - next >= LOCAL_DECISIVE_MARGIN;
@@ -161,7 +165,7 @@ function locallyDecided(role: { name: string; description?: string }, candidates
  * never hidden.
  */
 export function createModelBidderProvider(model: ModelProvider, roster: ModelBidderRoster): ModelProvider {
-  const scorer = createCapabilityScorerProvider();
+  const scorer = createCapabilityScorerProvider(); const decidedLocally = decideEachRoleOnce(roster);
   const perRole = new Map<string, Promise<{ scores: Map<string, CapabilityScore>; failure?: string }>>();
   const askRole = (request: ModelRequest, goal: string, role: string, description: string): Promise<{ scores: Map<string, CapabilityScore>; failure?: string }> => {
     const key = JSON.stringify([goal, role]);
@@ -208,7 +212,7 @@ export function createModelBidderProvider(model: ModelProvider, roster: ModelBid
     ...(spendBinding !== undefined ? { [OMEGA_MODEL_PROVIDER_SPEND_BINDING]: spendBinding } : {}),
     async generate(request: ModelRequest): Promise<ModelResponse> {
       request = maskModelRequestForProvider(request); const prompt = promptOf(request);
-      if (locallyDecided({ name: bidField(prompt, "ROLE"), description: bidField(prompt, "ROLE DESCRIPTION") }, roster.candidates)) {
+      if (decidedLocally({ name: bidField(prompt, "ROLE"), description: bidField(prompt, "ROLE DESCRIPTION") })) {
         return scorer.generate(request);
       }
       const answer = await askRole(request, bidField(prompt, "GOAL"), bidField(prompt, "ROLE"), bidField(prompt, "ROLE DESCRIPTION"));
@@ -230,12 +234,50 @@ export function createDefaultBidder(model: ModelProvider | undefined, roster: Mo
  * Each content stem of the candidate's name, id and capabilities (the tokens {@link contentStems} reads), with the first
  * whole word that gave it, its name and id first: the words a capability-scorer rationale names.
  */
-function candidateWords(candidate: { id: string; name: string; capabilities: string }): Map<string, string> {
+function candidateWords(candidate: { id: string; name: string; capabilities: string }, read: ReadTexts): ReadonlyMap<string, string> {
+  const text = `${candidate.name} ${candidate.id} ${candidate.capabilities}`;
+  const known = read.get(text)?.words;
+  if (known !== undefined) return known;
   const out = new Map<string, string>();
-  for (const raw of `${candidate.name} ${candidate.id} ${candidate.capabilities}`.toLowerCase().split(/[^a-z0-9]+/)) {
+  for (const raw of text.toLowerCase().split(/[^a-z0-9]+/)) {
     if (raw.length >= 3 && !STOP_WORDS.has(raw) && !out.has(stem(raw))) out.set(stem(raw), raw);
   }
+  keepRead(read, text, { words: out });
   return out;
+}
+
+/**
+ * The texts one bidder has already split into stems. Every role is scored against every candidate, so without this a
+ * society of 100 roles splits the same few hundred texts a million times.
+ */
+type ReadTexts = Map<string, { readonly stems?: ReadonlySet<string>; readonly words?: ReadonlyMap<string, string> }>;
+
+/** A bidder a program keeps for many formations starts its notes afresh past this many texts. */
+const MAX_READ_TEXTS = 20_000;
+
+function keepRead(read: ReadTexts, text: string, found: { stems?: ReadonlySet<string>; words?: ReadonlyMap<string, string> }): void {
+  if (read.size >= MAX_READ_TEXTS) read.clear();
+  read.set(text, { ...read.get(text), ...found });
+}
+
+function readStems(text: string, read: ReadTexts): ReadonlySet<string> {
+  const known = read.get(text)?.stems;
+  if (known !== undefined) return known;
+  const stems = contentStems(text);
+  keepRead(read, text, { stems });
+  return stems;
+}
+
+/** {@link locallyDecided}, worked out once per role: every candidate's bid for a role asks the same question. */
+function decideEachRoleOnce(roster: ModelBidderRoster): (role: { name: string; description: string }) => boolean {
+  const read: ReadTexts = new Map();
+  const answers = new Map<string, boolean>();
+  return (role) => {
+    const key = JSON.stringify([role.name, role.description]);
+    const answer = answers.get(key) ?? locallyDecided(role, roster.candidates, read);
+    answers.set(key, answer);
+    return answer;
+  };
 }
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.

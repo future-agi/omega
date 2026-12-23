@@ -1,7 +1,8 @@
-import { Box, Text, useInput } from "ink";
-import { useState } from "react";
+import { Box, Text } from "ink";
 import type { WithTheme } from "../types.js";
 import { apiKeyOverlayAction } from "./ApiKeyOverlay.js";
+import { useLiveState } from "../live-state.js";
+import { usePickerInput } from "../picker-input.js";
 import { truncateText } from "../../utils.js";
 import { boundedOverlayWidth } from "./overlay-width.js";
 
@@ -20,21 +21,26 @@ export interface McpSecretOverlayProps extends WithTheme {
  * `apiKeyOverlayAction` keystroke reducer (move-vendor is a no-op here — there's one fixed target).
  */
 export function McpSecretOverlay({ theme, envVarName, purpose = "mcp", onSubmit, onCancel, columns }: McpSecretOverlayProps) {
-  const [value, setValue] = useState("");
+  const [value, setValue, readValue] = useLiveState("");
 
-  useInput((ch, k) => {
+  usePickerInput((ch, k) => {
     const action = apiKeyOverlayAction(ch, k);
     if (action.kind === "submit") {
-      if (value.trim().length > 0) { onSubmit(value.trim()); }
+      const typed = readValue().trim();
+      if (typed.length === 0) return undefined;
+      onSubmit(typed);
+      return "closed";
     } else if (action.kind === "backspace") {
-      setValue((s) => s.slice(0, -1));
+      setValue(readValue().slice(0, -1));
     } else if (action.kind === "append") {
-      setValue((s) => s + action.ch);
+      setValue(readValue() + action.ch);
     } else if (action.kind === "cancel") {
       onCancel?.();
+      return "closed";
     }
     // moveVendor → ignored (single fixed target)
-  });
+    return undefined;
+  }, { enterComesAlone: true });
 
   const masked = value.length > 0 ? "•".repeat(Math.min(value.length, 40)) : "";
   const width = boundedOverlayWidth(columns, 114);

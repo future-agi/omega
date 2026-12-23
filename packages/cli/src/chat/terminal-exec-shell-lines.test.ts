@@ -390,18 +390,43 @@ describe.skipIf(process.platform === "win32")("shell lines from the model — on
 
   it("refuses a protected path however bash spells it, before any prompt", async () => {
     const ws = await chatWorkspace();
-    const lines = ["cat .en?", "true && cat '.e''nv'", "cat .e\\nv", "cat $PWD/.env", "cat ~/.env".replace("~", ws.root), "cat {.e,x}nv", "cd sub && cat ../.env", "cat < .env", "echo x > .env"];
+    const lines = ["cat .en?", "true && cat '.e''nv'", "cat .e\\nv", "cat $PWD/.env", "cat ~/.env".replace("~", ws.root), "cat {.e,x}nv", "cd sub && cat ../.env", "cat < .env"];
     for (const toolName of ["terminal_exec", "shell"] as const) {
       for (const line of lines) {
         const decision = await ws.approve(call(toolName, line));
         expect(decision.approved, `${toolName}: ${line}`).toBe(false);
         // The sandbox's own refusal, said as a POLICY refusal before any prompt (approval-decline-copy.ts).
-        expect(decision.reason, `${toolName}: ${line}`).toBe(sandboxPolicyRefusalReason("Sandbox anti-leak policy forbids command referencing protected path: .env"));
+        expect(decision.reason, `${toolName}: ${line}`).toBe(sandboxPolicyRefusalReason(`Sandbox anti-leak policy forbids command referencing protected path: .env. ${personAllowedReads([], ws.root, []).readRefusalHint?.(".env")}${line.includes("../") ? "; the command then asks first" : ""}`));
       }
     }
+    // Listing the file does not help a write, so none is advised.
+    const written = (await ws.approve(call("shell", "echo x > .env"))).reason;
+    expect(written).toBe(sandboxPolicyRefusalReason("Sandbox anti-leak policy forbids command referencing protected path: .env"));
     expect(ws.prompts).toEqual([]);
     const output = await Promise.resolve(chatTerminalExec().execute({ command: "cat .en?" }, { sandbox: ws.sandbox } as never)).catch((error: unknown) => String(error));
     expect(JSON.stringify(output)).not.toContain("MODEL-SIDE-LEAK-MARKER");
+  });
+
+  it("approves and runs a command that reads a file the person lists, and refuses the others and changes", async () => {
+    const omegaHome = await mkdtemp(path.join(tmpdir(), "omega-chat-shell-home-"));
+    createdRoots.push(omegaHome);
+    await writeFile(path.join(omegaHome, "config.json"), JSON.stringify({ sandbox: { allowRead: [".env.local"] } }), "utf8");
+    vi.stubEnv("OMEGA_HOME", omegaHome);
+    try {
+      const ws = await chatWorkspace();
+      await writeFile(path.join(ws.root, ".env.local"), "LISTED-MARKER\n", "utf8");
+      for (const tool of ["shell", "terminal_exec"] as const) {
+        const line = "cat .env.local && echo done";
+        expect((await ws.approve(call(tool, line))).approved, tool).toBe(true);
+        const run = tool === "shell" ? shellTool() : chatTerminalExec();
+        expect(JSON.stringify(await run.execute({ command: line }, { sandbox: ws.sandbox } as never)), tool).toContain("LISTED-MARKER");
+        for (const refused of ["cat .en?", "cat .env.local .env", "rm .env.local"])
+          expect((await ws.approve(call(tool, refused))).approved, `${tool}: ${refused}`).toBe(false);
+      }
+      expect(ws.prompts).toEqual([]);
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it("a session approval never covers a structured call the guard cannot check (a wrapper-started shell)", async () => {
@@ -438,21 +463,53 @@ describe.skipIf(process.platform === "win32")("shell lines from the model — on
     const ws = await chatWorkspace();
     // Chat protects .git, so a launcher on a subcommand that writes it (`rebase --exec`, `commit` with
     // GIT_EDITOR) is refused outright (next test); these leave .git alone and are asked about.
-    for (const line of [
-      "git -c core.fsmonitor='touch pwned' status",
-      "git clone --upload-pack='touch pwned' ../repo copy",
-      "git config --global alias.x '!touch pwned'",
-      "GIT_PAGER='touch pwned' git log"
-    ]) {
+    const cases: ReadonlyArray<readonly [string, string]> = [
+      ["git -c core.fsmonitor='touch pwned' status", "git_command_hook"],
+      ["git clone --upload-pack='touch pwned' ../repo copy", "git_command_hook"],
+      ["git config --global alias.x '!touch pwned'", "unresolvable_shell_construct"],
+      ["GIT_PAGER='touch pwned' git log", "opaque_or_egress_shape"]
+    ];
+    for (const [line, factor] of cases) {
       for (const tool of ["terminal_exec", "shell"] as const) {
         ws.prompts.length = 0;
         const decision = await ws.approve(call(tool, line));
         expect(decision.approved, `${tool}: ${line}`).toBe(true); // the harness answers yes
         expect(ws.prompts, `${tool}: ${line}`).toHaveLength(1);
-        expect(ws.prompts[0], `${tool}: ${line}`).toMatchObject({ risk: "high", factor: "unresolvable_shell_construct" });
+        expect(ws.prompts[0], `${tool}: ${line}`).toMatchObject({ risk: "high", factor });
       }
     }
     expect(existsSync(path.join(ws.root, "pwned"))).toBe(false);
+  });
+
+  it("the question about a git option that starts a program names the program", async () => {
+    const ws = await chatWorkspace();
+    for (const [line, program] of [
+      ["git clone --upload-pack='touch pwned' ../repo copy", "touch pwned"],
+      ["git clone --upload-pack ./start.sh ../repo copy", "./start.sh"],
+      ["git clone -u ./start.sh ../repo copy", "./start.sh"],
+      ["git fetch --upload-pack=./start.sh origin", "./start.sh"]
+    ] as const) {
+      for (const tool of ["terminal_exec", "shell"] as const) {
+        ws.prompts.length = 0;
+        await ws.approve(call(tool, line));
+        expect(ws.prompts, `${tool}: ${line}`).toHaveLength(1);
+        expect(ws.prompts[0]!.detail, `${tool}: ${line}`).toContain(`git starts "${program}"`);
+      }
+    }
+    // Another reason of the same level stays the one the question gives.
+    for (const [line, factor] of [
+      ["chmod -R 777 /; git clone --upload-pack=./start.sh ../repo copy", "world_writable_chmod"],
+      ["git push --force; git clone --upload-pack=./start.sh ../repo copy", "git_force_push"]
+    ] as const) {
+      ws.prompts.length = 0;
+      await ws.approve(call("shell", line));
+      expect(ws.prompts[0], line).toMatchObject({ factor });
+      expect(ws.prompts[0]!.detail, line).toContain('git starts "./start.sh"');
+    }
+    ws.prompts.length = 0;
+    await ws.approve(call("shell", "git clone https://example.com/a.git copy"));
+    expect(ws.prompts).toHaveLength(1);
+    expect(ws.prompts[0]!.detail ?? "").not.toContain("git starts");
   });
 
   it("refuses a git command that writes the protected .git, launcher or not, without asking", async () => {
@@ -480,11 +537,11 @@ describe.skipIf(process.platform === "win32")("shell lines from the model — on
     }
     expect(ws.prompts).toEqual([]);
     expect(existsSync(path.join(ws.root, "f"))).toBe(true);
-    // Quoted text is data to the guard. (The unchanged risk classifier still reads `rm -rf` in the raw
-    // text and asks — as it did before this guard existed; the sandbox does not refuse it.)
+    // Quoted text is data to the guard. (The risk classifier still reads `rm -rf /` in the raw text and
+    // asks, as it did before this guard existed; the sandbox does not refuse it.)
     const quoted = await ws.approve(call("terminal_exec", "echo 'rm -rf /'"));
     expect(quoted.approved).toBe(true);
-    expect(ws.prompts).toEqual([expect.objectContaining({ factor: "recursive_force_remove" })]);
+    expect(ws.prompts).toEqual([expect.objectContaining({ risk: "critical", factor: "recursive_force_remove_root" })]);
   });
 
   /**
@@ -516,4 +573,77 @@ describe.skipIf(process.platform === "win32")("shell lines from the model — on
       expect(String(out["stdout"]), line).not.toContain("MODEL-SIDE-LEAK-MARKER");
     }
   });
+
+  /** Printing the home directory, or adding to the end of PATH, is all that is spared. */
+  it("a line that opens the home directory, or may hand it to a program, still asks", async () => {
+    const ws = await chatWorkspace();
+    for (const line of [
+      "ls $HOME",
+      "cat $HOME/notes.txt",
+      "echo $HOME/*",
+      "echo $HOME; ls $HOME",
+      "echo $HOME | xargs ls",
+      "{ echo a; echo $HOME; } | xargs ls",
+      "echo $HOME && ls $_",
+      "ls $(echo $HOME)",
+      "ls `echo $HOME`",
+      "echo() { ls \"$1\"; }; echo $HOME",
+      "alias echo=ls; echo $HOME",
+      "printf -v d '%s' $HOME; ls $d",
+      "export D=$HOME && ls $D",
+      "echo $HOME\nls $HOME"
+    ]) {
+      ws.prompts.length = 0;
+      await ws.approve(call("shell", line));
+      expect(ws.prompts, line).toHaveLength(1);
+    }
+  });
+
+  it("a directory put in front of PATH still asks, and so does a program that only the line decides", async () => {
+    const ws = await chatWorkspace();
+    for (const line of [
+      "export PATH=./bin:$PATH && git status",
+      "export PATH=$PATH:$X && echo ok",
+      "PATH=./bin; export PATH=$PATH:/usr/bin; git status",
+      "read PATH <<< ./bin; export PATH=${PATH}:/usr/bin && git status",
+      "export() { $2 $3; }; export PATH=$PATH:./bin deploy"
+    ]) {
+      ws.prompts.length = 0;
+      await ws.approve(call("shell", line));
+      expect(ws.prompts, line).toHaveLength(1);
+    }
+  });
+
+  /** The workspace here runs its shell with confinement off, so these hold on every platform. */
+  it.each([
+    "export PATH=\"./bin:$PATH\" && git status",
+    "export PATH=./bin:${PATH} && git status",
+    "export PATH=\"$PWD/bin:$PATH\"; git status",
+    "export PATH=$PWD/bin:$PATH && git status",
+    "export PATH=bin:$PATH; git status",
+    "export PATH=.:$PATH; ls",
+    "export PATH=:$PATH; git status",
+    "export PATH=node_modules/.bin:$PATH && tsc",
+    "export PATH=$PATH:$PWD/bin && git status",
+    "export PATH=$PATH:./bin:$PATH && git status",
+    "PATH=./bin:$PATH; export PATH=$PATH:/usr/bin; git status",
+    "X=./bin; export PATH=$X:$PATH; git status",
+    "readonly PATH=./bin:$PATH; git status",
+    "declare PATH=./bin:$PATH; git status",
+    "declare -x PATH=./bin:$PATH; git status",
+    "typeset PATH=./bin:$PATH; git status",
+    "typeset -x PATH=./bin:$PATH; git status",
+    "export \"PATH=./bin:$PATH\"; git status",
+    "export A=1 PATH=./bin:$PATH; git status",
+    "env PATH=./bin:$PATH git status"
+  ])("asks once, and says why, when PATH may find another program first: %s", async (line) => {
+    const ws = await chatWorkspace();
+    for (const tool of ["shell", "terminal_exec"] as const) {
+      ws.prompts.length = 0;
+      await ws.approve(call(tool, line));
+      expect(ws.prompts.map(({ factor }) => factor), tool).toEqual(["env_command_injection"]);
+    }
+    expect(describeApprovalFactor("env_command_injection")).toContain("PATH");
+  });
 });
+import { personAllowedReads } from "./allowed-reads.js";

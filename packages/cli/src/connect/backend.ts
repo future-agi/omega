@@ -14,6 +14,7 @@ import {
   withVendorToolChoiceNoneRecovery,
   createVertexGeminiStreamingProvider,
   type ModelCapabilitySet,
+  type ModelLimits,
   type ModelProvider
 } from "@omega/core";
 import { request as httpsRequest } from "node:https";
@@ -80,7 +81,7 @@ export {
  * only Codex-supported ids in the picker. An explicit `/model <id>` or `OMEGA_OPENAI_MODEL` still
  * overrides the default (and then the backend's own clear 400 explains an unsupported choice).
  */
-const CODEX_OAUTH_DEFAULT_MODEL = "gpt-5.6-terra";
+const CODEX_OAUTH_DEFAULT_MODEL = "gpt-6-luna";
 
 /**
  * Models the ChatGPT-account Codex backend actually accepts (evidence-based; extend if OpenAI widens
@@ -89,11 +90,11 @@ const CODEX_OAUTH_DEFAULT_MODEL = "gpt-5.6-terra";
  */
 export const CODEX_SUPPORTED_MODELS: readonly string[] = [
   CODEX_OAUTH_DEFAULT_MODEL,
-  "gpt-6-astra",
-  "gpt-6-sol",
-  "gpt-6-luna",
+  "gpt-6.3-astra", "gpt-6.2-sol", "gpt-6.1-terra", "gpt-6.2-astra", "gpt-6.1-sol",
+  "gpt-6-astra", "gpt-6-sol", "gpt-5.6-luna",
+  // Ended for a ChatGPT sign-in, listed last; still accepted when a person names one.
+  "gpt-5.6-terra",
   "gpt-5.6-sol",
-  "gpt-5.6-luna",
   "gpt-5.5"
 ];
 
@@ -104,7 +105,7 @@ export function isCodexBackend(vendor: ConnectVendor, authMode: ConnectCredentia
 
 /**
  * The default model a vendor should ADVERTISE + resolve to, given how it is authenticated. openai on the
- * Codex (oauth) path defaults to `gpt-5.6-terra` (api-key `gpt-4o` is Codex-rejected); everything else keeps
+ * Codex (oauth) path defaults to `gpt-6-luna` (the api-key default is not on its list); everything else keeps
  * its profile default. This is the single source both `resolveConnectBackend` and the picker's advertised
  * default read, so what the picker shows can never drift from what actually resolves.
  */
@@ -801,6 +802,19 @@ export type ConnectBackendResolution =
   | { readonly ok: false; readonly reason: string };
 
 /**
+ * The input a default model is given when nobody named a model: the tokens its list price covers. A longer prompt is billed at twice
+ * the price (developers.openai.com/api/docs/models/gpt-6.2-sol). A model that a person named is not limited here.
+ */
+const DEFAULT_MODEL_INPUT_TOKENS: Readonly<Record<string, number>> = {
+  "openai/gpt-6.2-sol": 272_000, "openai/gpt-6-luna": 272_000, "openrouter/openai/gpt-6-luna": 272_000, "gateway/openai/gpt-6-luna": 272_000
+};
+
+export function defaultModelLimits(vendor: string, model: string): ModelLimits {
+  const value = DEFAULT_MODEL_INPUT_TOKENS[`${vendor}/${model}`];
+  return value === undefined ? {} : { inputTokens: { value, source: "builtin" } };
+}
+
+/**
  * Resolve a chat model backend for a vendor. Credential precedence (live-audited defect,
  * a 2026-08-05 live society audit, "Defect 0" — a DEAD stored apiKey in
  * connect.json shadowed a working `~/.omega/openrouter.key` and every chat turn 401'd
@@ -836,7 +850,7 @@ export async function resolveConnectBackend(
   });
   const storedUsable = stored;
 
-  // Codex ChatGPT-account (openai + oauth) rejects the standard `gpt-4o` default — pick the Codex
+  // Codex ChatGPT-account (openai + oauth) rejects the standard api-key default — pick the Codex
   // default instead when the caller didn't ask for a specific model. Every other path keeps the
   // vendor's api-key default. Canonicalize a model-NAME shorthand (M7): `/model opus` →
   // `claude-opus-4-8`; canonical ids and unknown strings pass through untouched.
@@ -1011,7 +1025,10 @@ export async function resolveConnectBackend(
       ok: true,
       provider: withRouteIdentity(built, {
         ...resolved.route,
-        limits: meetLimits(liveLimits, resolved.route.limits)
+        limits: meetLimits(
+          meetLimits(liveLimits, resolved.route.limits),
+          explicitModel === undefined && credential.authMode !== "oauth" ? defaultModelLimits(vendor, model) : {}
+        )
       }, undefined, authMethod) // an OAuth route is plan-billed: omega chat gives its turns no USD figure
     };
   };
@@ -1104,12 +1121,14 @@ export async function resolveConnectBackend(
     const defaultMethod = configuredAccounts.find((account) => account.status === "active" || account.status === "unverified")?.authMethod;
     const accounts = quotaAccountsToTry(configuredAccounts.filter((account) => account.authMethod === defaultMethod));
     const candidates: Array<{ readonly account: (typeof accounts)[number]; readonly provider: ModelProvider; readonly authMode: ConnectCredential["authMode"] }> = [];
+    const expectedSecrets = new Map<string, { readonly kind: "api-key" | "oauth"; readonly secret: string }>();
     for (const account of accounts) {
       const material = await providerStore.resolveSecret(account.id);
       let credential: ConnectCredential | undefined;
       if (material?.kind === "api-key") {
         const rawKey = material.secret.reveal().trim();
         if (rawKey.length > 0) {
+          expectedSecrets.set(account.id, { kind: "api-key", secret: rawKey });
           credential = {
             vendor,
             authMode: "apiKey",
@@ -1121,6 +1140,7 @@ export async function resolveConnectBackend(
       if (material?.kind === "oauth") {
         const rawAccess = material.access.reveal().trim();
         if (rawAccess.length > 0) {
+          expectedSecrets.set(account.id, { kind: "oauth", secret: rawAccess });
           credential = {
             vendor,
             authMode: "oauth",
@@ -1140,6 +1160,7 @@ export async function resolveConnectBackend(
               ...(next.refreshToken !== undefined ? { refresh: next.refreshToken } : {}),
               ...(next.expiresAt !== undefined ? { expiresAt: next.expiresAt } : {})
             });
+            expectedSecrets.set(account.id, { kind: "oauth", secret: next.secret.reveal().trim() });
           });
         }
       }
@@ -1153,6 +1174,17 @@ export async function resolveConnectBackend(
       const provider = withQuotaAccountFallback({
         candidates: candidates.filter((candidate) => candidate.authMode === primaryAuthMode),
         markExhausted: async (accountId, until) => { await providerStore.markQuotaExhausted(accountId, until); },
+        verifyCredential: async (accountId) => {
+          const expected = expectedSecrets.get(accountId);
+          if (expected === undefined) return false;
+          const storedAccount = await providerStore.account(accountId).catch(() => undefined);
+          if (storedAccount === undefined || storedAccount.status === "revoked") return false;
+          const current = await providerStore.resolveSecret(accountId).catch(() => undefined);
+          if (current === undefined || current.kind !== expected.kind) return false;
+          const currentSecret =
+            current.kind === "api-key" ? current.secret.reveal().trim() : current.access.reveal().trim();
+          return currentSecret.length > 0 && currentSecret === expected.secret;
+        },
       });
       return { ok: true, provider, authMode: primaryAuthMode, source: "store", model };
     }

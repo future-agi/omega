@@ -345,7 +345,7 @@ A receipt or promotion subject stores the references you give it as they are. `d
 
 <details><summary>Source</summary>
 
-The factories: `packages/core/src/harness-os/contracts/refs.ts:44-95`. The normalization: `packages/core/src/harness-os/contracts/internal.ts:19-38`. The protocol tags: `packages/core/src/harness-os/contracts/protocols.ts:10-13`. Subjects keep the references as given: `packages/memory/src/contracts.ts:671-682`, `packages/memory/src/contracts.ts:1056-1069`. The producer taken from `processRef`: `packages/core/src/harness-os/promotion/internal.ts:76-83`, and the two rules that use it: `packages/core/src/harness-os/promotion/rules.ts:324-363`.
+The factories: `packages/core/src/harness-os/contracts/refs.ts:44-95`. The normalization: `packages/core/src/harness-os/contracts/internal.ts:19-38`. The protocol tags: `packages/core/src/harness-os/contracts/protocols.ts:10-13`. Subjects keep the references as given: `packages/memory/src/contracts.ts:671-682`, `packages/memory/src/contracts.ts:1061-1074`. The producer taken from `processRef`: `packages/core/src/harness-os/promotion/internal.ts:76-83`, and the two rules that use it: `packages/core/src/harness-os/promotion/rules.ts:324-363`.
 
 </details>
 
@@ -491,7 +491,7 @@ export async function main(root: string) {
 
 <details><summary>Source</summary>
 
-`packages/memory/src/contracts.ts:111-124`, `packages/memory/src/contracts.ts:164-174`, `packages/core/src/harness-os/contracts/refs.ts:62-77`. The store reads by hash: `packages/core/src/harness-os/artifact/hashing-paths.ts:37-49`, `packages/core/src/harness-os/artifact/store.ts:141-176`.
+`packages/memory/src/contracts.ts:111-124`, `packages/memory/src/contracts.ts:164-174`, `packages/core/src/harness-os/contracts/refs.ts:62-77`. The store reads by hash: `packages/core/src/harness-os/artifact/hashing-paths.ts:37-49`, `packages/core/src/harness-os/artifact/store.ts:143-178`.
 
 </details>
 

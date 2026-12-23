@@ -44,7 +44,7 @@ Two `data` fields are read by every command: `parentId` (or `parent_id`) places 
 
 <details><summary>Source</summary>
 
-The accepted layouts and the defaults: `packages/cli/src/trace-command.ts:163-196`. The event type: `packages/core/src/types.ts:2707-2714`.
+The accepted layouts and the defaults: `packages/cli/src/trace-command.ts:163-196`. The event type: `packages/core/src/types.ts:2724-2731`.
 
 </details>
 
@@ -65,13 +65,13 @@ The accepted layouts and the defaults: `packages/cli/src/trace-command.ts:163-19
 
 The keyless run above writes these kinds, 33 events in all: `run.started`, `agent.contract.evaluated`, `run.checkpointed`, `model.requested`, `model.stream.started`, `model.stream.raw`, `model.stream.tool_call_delta`, `model.stream.tool_call`, `model.stream.completed`, `model.responded`, `tool.started`, `tool.finished`, `model.stream.delta` and `run.finished`. The fields of the main kinds are in [See your run](../../get-started/see-your-run.md#2-read-an-event).
 
-On `model.requested`, `data.appliedDefaults.costs` describes the [billed defaults](../../get-started/first-real-model.md#billed-defaults) used for that request. Its keys are default names, such as `reasoningSummary` and `serviceTier`. Its values are text, not measured charges. The field is absent if no billed default applies.
+On `model.requested`, `data.appliedDefaults.costs` describes the [billed defaults](../../get-started/first-real-model.md#billed-defaults) used for that request. Its keys are default names, such as `reasoningSummary` and `serverTools`. Its values are text, not measured charges. The field is absent if no billed default applies.
 
 A kind or an event with `error` or `failed` as a part of the kind name, a truthy `data.error`, or a `data.status` of `error` or `failed` (any letter case) counts as an error: `omega trace list` shows `error=true` for the trace, and an OTLP export gives the span status code 2.
 
 <details><summary>Source</summary>
 
-`packages/core/src/types.ts:2479`. The error test: `packages/cli/src/trace-command.ts:612-614`.
+`packages/core/src/types.ts:2496`. The error test: `packages/cli/src/trace-command.ts:612-614`.
 
 </details>
 
@@ -91,7 +91,7 @@ Some kinds carry text, such as a memory query, so read a file before you share i
 
 <details><summary>Source</summary>
 
-The execution duration and trace details: `packages/core/src/tools.ts:914-925`, `packages/core/src/runtime.ts:8641-8651`, and `packages/core/src/trace-detail.ts:82-98`. The tool output that the model receives is checked in `examples/docs/get-started/hello.test.ts:38`. See the source in the [withdrawal runbook](../../help/troubleshooting/tools-and-mcp.md#if-a-tool-call-returns-tool-withdrawn) for the refusal fields.
+The execution duration and trace details: `packages/core/src/tools.ts:914-925`, `packages/core/src/runtime.ts:8660-8670`, and `packages/core/src/trace-detail.ts:82-98`. The tool output that the model receives is checked in `examples/docs/get-started/hello.test.ts:38`. See the source in the [withdrawal runbook](../../help/troubleshooting/tools-and-mcp.md#if-a-tool-call-returns-tool-withdrawn) for the refusal fields.
 
 </details>
 
@@ -110,14 +110,10 @@ run.started               agent weather-helper
 agent.contract.evaluated
 run.checkpointed
 model.requested           turn 0, 1 tool
-                          Provider defaults: priority tier
-                          - Service tier: priority. Billed at OpenAI's priority rate, above the model's standard rate. Turn off: providerDefaults: { serviceTier: false }
 model.responded           asks for a tool
 tool.started              get_weather
 tool.finished             get_weather ok=true
 model.requested           turn 1, 1 tool
-                          Provider defaults: priority tier
-                          - Service tier: priority. Billed at OpenAI's priority rate, above the model's standard rate. Turn off: providerDefaults: { serviceTier: false }
 model.responded           answers
 run.finished              1 tool result(s)
 ```

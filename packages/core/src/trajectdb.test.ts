@@ -18,6 +18,18 @@ describe("TrajectDB core substrate (omega.trajectdb.v1)", () => {
     expect(scrubTrajectPiiDeep({ note: `after ${id} failed` })).toEqual({ scrubbed: { note: `after ${id} failed` }, redactionCount: 0 });
     expect(scrubTrajectPiiDeep(`${id} paid with 4111 1111 1111 1111`)).toEqual({ scrubbed: `${id} paid with [REDACTED_CARD]`, redactionCount: 1 });
   });
+  it("masks a card number joined to a UUID by a dash, and keeps an id, a counter or a time joined that way", () => {
+    const id = "3b340882-6418-487f-9c0b-c1405779cab2";
+    for (const card of ["4111111111111111", "4111-1111-1111-1111", "5555 5555 5555 4444", "378282246310005"]) {
+      expect(scrubTrajectPiiDeep(`${id}-${card}`)).toEqual({ scrubbed: `${id}-[REDACTED_CARD]`, redactionCount: 1 });
+    }
+    // Every one passes the Luhn check, or holds a run that does.
+    for (const tail of [
+      "1733990400009", "1733990400000000", "1733990400000000009", "20261212093003", "0000000000000018", "37234567-8901-421a-8b4c-0123456789ab", id,
+    ]) {
+      expect(scrubTrajectPiiDeep(`${id}-${tail}`)).toEqual({ scrubbed: `${id}-${tail}`, redactionCount: 0 });
+    }
+  });
 
   it("records immutable step-t checkpoints at <= 0.5 ms and verifies hash-chain integrity", () => {
     const db = createTrajectDB({ maxTrajectories: 16, maxStepsPerTrajectory: 64 });

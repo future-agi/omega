@@ -52,8 +52,9 @@ async function runSelector(provider: ModelProvider, bodies: string[]) {
   return JSON.parse(turn[0]!) as Record<string, unknown>;
 }
 
-function expectUnshaped(body: Record<string, unknown>) {
-  expect(body.max_tokens).toBe(256); // the default selector cap now applies to every non-reasoning route
+/** `cap`: 256 on a route that does not reason; one whose catalog says it does keeps the generic ceiling to think in. */
+function expectUnshaped(body: Record<string, unknown>, cap: 256 | 4096) {
+  expect(body.max_tokens).toBe(cap);
   expect(body).not.toHaveProperty("reasoning");
   expect(body).not.toHaveProperty("reasoning_effort");
 }
@@ -77,14 +78,14 @@ describe("answer-time selection through Connect and line-mode Chat", () => {
 
   it("keeps the canonical route unshaped when the catalog cache is absent", async () => {
     const { provider, bodies } = await connect(models[0], false);
-    expectUnshaped(await runSelector(chat(provider), bodies));
+    expectUnshaped(await runSelector(chat(provider), bodies), 256);
   });
 
   it("does not promote a negative resolved effort claim", async () => {
     const { provider, bodies } = await connect(models[0], true);
     // The catalog schema can declare effort support but cannot express a negative effort claim.
     const narrowed = { ...provider, capabilities: { ...provider.capabilities!, reasoningEffort: { value: "no", source: "user" } } } as const;
-    expectUnshaped(await runSelector(chat(narrowed), bodies));
+    expectUnshaped(await runSelector(chat(narrowed), bodies), 4096);
   });
 
   it.each(["capabilities", "reasoningEffort", "value"] as const)("does not invoke a %s accessor to discover effort support", async (key) => {
@@ -94,7 +95,7 @@ describe("answer-time selection through Connect and line-mode Chat", () => {
     const inner = { ...provider, capabilities };
     const getter = vi.fn(() => { throw new Error("capability accessor invoked"); });
     Object.defineProperty(key === "capabilities" ? inner : key === "reasoningEffort" ? capabilities : claim, key, { get: getter });
-    expectUnshaped(await runSelector(chat(inner), bodies));
+    expectUnshaped(await runSelector(chat(inner), bodies), 4096);
     expect(getter).not.toHaveBeenCalled();
   });
 

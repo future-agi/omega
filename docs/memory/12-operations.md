@@ -172,7 +172,7 @@ so it stops being a surprise.
 
 <details><summary>Source</summary>
 
-`omega chat` builds a `FileMemoryStore`: `packages/cli/src/chat-command.ts:1239-1269`.
+`omega chat` builds a `FileMemoryStore`: `packages/cli/src/chat-command.ts:1265-1284`.
 
 </details>
 
@@ -1812,7 +1812,7 @@ a FRESH store recalls it: ["The user's name is Tomasz."]
 
 <details><summary>Source</summary>
 
-`omega chat` builds a `FileMemoryStore`: `packages/cli/src/chat-command.ts:1239-1269`.
+`omega chat` builds a `FileMemoryStore`: `packages/cli/src/chat-command.ts:1265-1284`.
 
 </details>
 
@@ -1859,6 +1859,6 @@ context of the model: [2. Mechanisms](02-mechanisms.md).
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:4312-4329`, `packages/memory/src/stores/memory.ts:3904-3920`, `packages/memory/src/stores/memory.ts:4755-4759`, `packages/cli/src/chat/memory-tools.ts:276`, `MemoryDocumentFormatError` class at `packages/memory/src/stores/memory-store-guards.ts:98`, thrown at `packages/memory/src/stores/memory-file-document.ts:66-95`.
+`packages/memory/src/stores/memory.ts:4312-4329`, `packages/memory/src/stores/memory.ts:3904-3920`, `packages/memory/src/stores/memory.ts:4755-4759`, `packages/cli/src/chat/memory-tools.ts:277`, `MemoryDocumentFormatError` class at `packages/memory/src/stores/memory-store-guards.ts:98`, thrown at `packages/memory/src/stores/memory-file-document.ts:66-95`.
 
 </details>

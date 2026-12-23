@@ -13,6 +13,9 @@ const RELEASE = ["release"];
 
 export const OPTION_SOURCES: readonly OptionSource[] = [
   // Inputs the reader writes.
+  { options: ["--events-file"], families: ["receipt"], authored: "a session events JSON file whose commands, egress, approvals and models the receipt records; defaults to .omega/session-events.json" },
+  { options: ["--mcp-file"], families: ["receipt"], authored: "an MCP server config file to digest into the receipt; repeatable (OMEGA_RECEIPT_MCP_FILES)" },
+  { options: ["--skill-file"], families: ["receipt"], authored: "a skill file to digest into the receipt; repeatable (OMEGA_RECEIPT_SKILL_FILES)" },
   { options: ["--definition"], families: ["export"], authored: "an omega-agent.json manifest exported from a workspace agent archive" },
   { options: ["--out"], families: ["export"], authored: "an absent or empty output directory with existing non-symlink parents" },
   { options: ["--json"], families: ["export"], authored: "a request for machine-readable output paths and keyless model status" },
@@ -341,6 +344,7 @@ export const OPTION_SOURCES: readonly OptionSource[] = [
   { options: ["--worktree"], families: ["chat"], authored: "a worktree name (letters, digits, dot, dash or underscore): the chat starts in <repo>/.omega/worktrees/<name> on branch omega/worktree/<name>, made on first use and reopened after" },
   { options: ["--image"], families: ["chat"], authored: "a local PNG, JPEG, GIF or WebP file sent with the first message; repeat for more images" },
   { options: ["--attach"], families: ["chat"], authored: "a local text or document file sent with the first message; repeat for more files" },
+  { options: ["--token-file"], families: ["web"], authored: "a path of your choice: omega web writes its one-time login token there (mode 0600), and a new one after each SIGUSR2" },
   { options: ["--tls-cert"], families: ["web"], authored: "a PEM certificate file for direct HTTPS, given together with --tls-key" },
   { options: ["--tls-key"], families: ["web"], authored: "the PEM private key file for the --tls-cert certificate" },
   { options: ["--from"], families: ["sessions"], authored: "import: claude-code or codex, the coding-agent CLI whose local session files are read; they are never changed" },

@@ -4,9 +4,10 @@ import { lstatSync, mkdirSync, rmdirSync } from "node:fs";
 import { connectHomeDir } from "../connect/store.js";
 import { RedactedSecret } from "../connect/redacted-secret.js";
 import {
-  assertPrivateDirectory, assertPrivateFileWriteSupported, PrivateFileUnsupportedPlatformError,
-  PrivateFileWriteError, readPrivateFile, writePrivateFileAtomic
+  assertPrivateDirectory, keepUnreadableOnWindows,
+  PrivateFileWriteError, readPrivateFile, takeTurnsOnWindows, writePrivateFileAtomic
 } from "./private-file-write.js";
+import { prepareSecretsHome } from "./mcp-secrets.js";
 
 /**
  * W3-01 — the durable side of MCP OAuth: the 0600 token store AND its hash-chained receipt ledger.
@@ -132,16 +133,16 @@ export function mcpOAuthReceiptsPath(env: NodeJS.ProcessEnv = process.env): stri
   return path.join(connectHomeDir(env), MCP_OAUTH_RECEIPTS_FILE);
 }
 
-function credentialWrite<T>(operation: () => T): T {
-  try {
-    assertPrivateFileWriteSupported();
-    return operation();
-  } catch (error) {
-    if (error instanceof PrivateFileUnsupportedPlatformError) {
-      error.message = "saving this credential isn't supported on Windows in this release";
-    }
-    throw error;
-  }
+/**
+ * On Windows, find out before the browser opens whether the login can be saved afterwards: the folder has to be
+ * private and the stores in it readable. Throws the sentence for the person. Elsewhere the save itself decides,
+ * as before.
+ */
+export function assertMcpTokensCanBeSaved(env: NodeJS.ProcessEnv = process.env): void {
+  if (process.platform !== "win32") return;
+  assertPrivateDirectory(path.dirname(mcpTokenStorePath(env)));
+  loadTokenState(env, true);
+  readReceipts(env, true);
 }
 
 /** Intentional credential store and its receipts: no content-screening policy applies here. */
@@ -213,19 +214,24 @@ interface McpTokenState {
   readonly generation: number;
 }
 
-function loadTokenState(env: NodeJS.ProcessEnv): McpTokenState {
+function loadTokenState(env: NodeJS.ProcessEnv, forSave = false): McpTokenState {
   const empty = (): McpTokenState => ({ records: new Map(), generation: 0 });
-  const raw = readPrivateFile(mcpTokenStorePath(env));
+  const file = mcpTokenStorePath(env);
+  if (process.platform !== "win32" && lstatSync(file, { throwIfNoEntry: false }) === undefined) {
+    prepareSecretsHome(file);
+    return empty();
+  }
+  const raw = readPrivateFile(file);
   if (raw === undefined) return empty();
   let parsed: { servers?: unknown; generation?: unknown } | null;
-  try { parsed = JSON.parse(raw); } catch { return empty(); }
+  try { parsed = JSON.parse(raw); } catch { keepUnreadableOnWindows(forSave); return empty(); }
   const records = new Map<string, McpTokenRecord>();
   let generation = isGeneration(parsed?.generation) ? parsed.generation : 0;
   const duplicateNames = new Set<string>();
   if (Array.isArray(parsed?.servers)) {
     for (const entry of parsed.servers) {
       const record = parseTokenRecord((entry ?? {}) as RawTokenRecord);
-      if (record === undefined) continue;
+      if (record === undefined) { keepUnreadableOnWindows(forSave); continue; }
       generation = Math.max(generation, record.generation ?? 0);
       if (records.has(record.server) || duplicateNames.has(record.server)) {
         duplicateNames.add(record.server);
@@ -234,7 +240,7 @@ function loadTokenState(env: NodeJS.ProcessEnv): McpTokenState {
         records.set(record.server, record);
       }
     }
-  }
+  } else keepUnreadableOnWindows(forSave);
   return { records, generation };
 }
 
@@ -275,25 +281,24 @@ export function getMcpBearerToken(
  * never steal a lock or race another process's commit. Credential bytes still use the audited helper.
  */
 function tokenTransaction<T>(env: NodeJS.ProcessEnv, operation: () => T): T {
-  return credentialWrite(() => {
-    const file = mcpTokenStorePath(env);
-    const directory = path.dirname(file);
-    try { mkdirSync(directory, { recursive: true, mode: 0o700 }); } catch { throw new PrivateFileWriteError(); }
-    assertPrivateDirectory(directory); // Refuse an unsafe parent before any lock mutation; read the store only under the lock.
-    const lock = `${file}.lock`;
-    try { mkdirSync(lock, { mode: 0o700 }); } catch { throw new PrivateFileWriteError(); }
-    let owned: ReturnType<typeof lstatSync>;
-    try { owned = lstatSync(lock); } catch { throw new PrivateFileWriteError(); }
+  const file = mcpTokenStorePath(env);
+  if (process.platform === "win32") return takeTurnsOnWindows(file, operation);
+  const directory = path.dirname(file);
+  try { mkdirSync(directory, { recursive: true, mode: 0o700 }); } catch { throw new PrivateFileWriteError(); }
+  assertPrivateDirectory(directory); // Refuse an unsafe parent before any lock mutation; read the store only under the lock.
+  const lock = `${file}.lock`;
+  try { mkdirSync(lock, { mode: 0o700 }); } catch { throw new PrivateFileWriteError(); }
+  let owned: ReturnType<typeof lstatSync>;
+  try { owned = lstatSync(lock); } catch { throw new PrivateFileWriteError(); }
+  try {
+    return operation();
+  } finally {
     try {
-      return operation();
-    } finally {
-      try {
-        const current = lstatSync(lock);
-        if (!current.isDirectory() || current.dev !== owned.dev || current.ino !== owned.ino) throw new PrivateFileWriteError();
-        rmdirSync(lock);
-      } catch { throw new PrivateFileWriteError(); }
-    }
-  });
+      const current = lstatSync(lock);
+      if (!current.isDirectory() || current.dev !== owned.dev || current.ino !== owned.ino) throw new PrivateFileWriteError();
+      rmdirSync(lock);
+    } catch { throw new PrivateFileWriteError(); }
+  }
 }
 
 function nextRecord(record: McpTokenRecord, generation: number): McpTokenRecord {
@@ -307,7 +312,7 @@ function nextRecord(record: McpTokenRecord, generation: number): McpTokenRecord 
 /** Login/upsert assigns the generation, never trusts a generation supplied by the caller. */
 export function setMcpToken(record: McpTokenRecord, env: NodeJS.ProcessEnv = process.env): McpTokenRecord {
   return tokenTransaction(env, () => {
-    const state = loadTokenState(env);
+    const state = loadTokenState(env, true);
     const saved = nextRecord(record, state.generation);
     state.records.set(record.server, saved);
     writeMcpTokens(state.records, saved.generation!, env);
@@ -324,7 +329,7 @@ export function compareAndSetMcpToken(
   record: McpTokenRecord, expected: McpTokenRecord, env: NodeJS.ProcessEnv = process.env
 ): McpTokenCompareAndSetResult {
   return tokenTransaction(env, () => {
-    const state = loadTokenState(env);
+    const state = loadTokenState(env, true);
     const current = state.records.get(record.server);
     const currentBinding = current === undefined ? undefined : ownField(current, "binding");
     const expectedBinding = ownField(expected, "binding");
@@ -346,7 +351,7 @@ export function compareAndSetMcpToken(
 /** Logout preserves the high-water mark even when the last credential is removed. */
 export function removeMcpToken(server: string, env: NodeJS.ProcessEnv = process.env): boolean {
   return tokenTransaction(env, () => {
-    const state = loadTokenState(env);
+    const state = loadTokenState(env, true);
     const removed = state.records.delete(server);
     if (removed) writeMcpTokens(state.records, state.generation, env);
     return removed;
@@ -413,16 +418,26 @@ function isReceiptShape(value: unknown): value is McpOAuthReceipt {
 
 /** Load the append-only receipt ledger (oldest first). Missing/corrupt ⇒ empty. */
 export function loadMcpOAuthReceipts(env: NodeJS.ProcessEnv = process.env): McpOAuthReceipt[] {
+  return readReceipts(env, false);
+}
+
+function readReceipts(env: NodeJS.ProcessEnv, forSave: boolean): McpOAuthReceipt[] {
   const file = mcpOAuthReceiptsPath(env);
+  if (process.platform !== "win32" && lstatSync(file, { throwIfNoEntry: false }) === undefined) {
+    prepareSecretsHome(file);
+    return [];
+  }
   const raw = readPrivateFile(file);
   if (raw === undefined) return [];
   let parsed: unknown;
   try {
     parsed = JSON.parse(raw);
   } catch {
+    keepUnreadableOnWindows(forSave);
     return [];
   }
   const list = (parsed as { entries?: unknown })?.entries;
+  if (!Array.isArray(list) || !list.every(isReceiptShape)) keepUnreadableOnWindows(forSave);
   return Array.isArray(list) ? list.filter(isReceiptShape) : [];
 }
 
@@ -437,10 +452,10 @@ export interface AppendMcpOAuthReceiptInput {
 
 /** Append one grant/refresh/revoke receipt to the tamper-evident chain and persist 0600. */
 export function appendMcpOAuthReceipt(input: AppendMcpOAuthReceiptInput): McpOAuthReceipt {
-  return credentialWrite(() => {
-    const env = input.env ?? process.env;
+  const env = input.env ?? process.env;
+  return takeTurnsOnWindows(mcpOAuthReceiptsPath(env), () => {
     const now = input.now ?? (() => new Date());
-    const entries = loadMcpOAuthReceipts(env);
+    const entries = readReceipts(env, true);
     const previousHash = entries.length > 0 ? (entries[entries.length - 1] as McpOAuthReceipt).hash : null;
     const recordedAt = now().toISOString();
     const entryId = `mcp-oauth-${String(entries.length).padStart(12, "0")}-${input.server}`;
@@ -488,5 +503,22 @@ export function verifyMcpOAuthReceiptChain(
   return { ok: true, length: entries.length };
 }
 
-// Imports are hoisted; this one sits last so the lines above keep the numbers the docs cite.
+/**
+ * For whoever asks for the state: on Windows one sentence when a file with saved logins, secrets or receipts cannot be
+ * used. A chat goes on without what is in it. Creates nothing.
+ */
+export function mcpStoreNotes(env: NodeJS.ProcessEnv = process.env, withSecrets = true): readonly string[] {
+  if (process.platform !== "win32") return [];
+  try {
+    loadTokenState(env, true);
+    readReceipts(env, true);
+    if (withSecrets) assertMcpSecretsCanBeSaved(env);
+    return [];
+  } catch (error) {
+    return [error instanceof Error ? error.message : String(error)];
+  }
+}
+
+// Imports are hoisted; these sit last so the lines above keep the numbers the docs cite.
 import { ownCopy, ownField } from "../own-fields.js";
+import { assertMcpSecretsCanBeSaved } from "./mcp-secrets.js";

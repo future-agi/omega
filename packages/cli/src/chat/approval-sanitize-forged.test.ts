@@ -20,7 +20,7 @@ for (const field of ["NAME", "ARGUMENTS"] as const) for (const probe of probes) 
       const stdout = Object.assign(new Writable({ write(chunk: Buffer | string, _enc, done) {
         const text = chunk.toString();
         if (text.includes("Safety approval required")) card += text;
-        if (text.includes("Choice: ")) setTimeout(() => stdin.write("n" + cp(13)), 5);
+        if (text.includes("Choice: ")) setTimeout(() => stdin.write("n" + cp(13)), 250);
         done();
       } }), { isTTY: true });
       const request: ToolApprovalRequest = { id: "fixture", callId: "fixture", reason: "fixture", risk: "high",

@@ -12,7 +12,9 @@
  * Pure module: no filesystem, no process. The CLI owns IO.
  */
 
+import path from "node:path";
 import { restoreRecordedOmegaPluginManifest } from "./plugin-manifest-record.js";
+import { ownField } from "./own-fields.js";
 import {
   resolveOmegaPluginPlaceholders,
   satisfiesOmegaEngine,
@@ -42,6 +44,26 @@ export interface InstalledOmegaPlugin {
   readonly source: OmegaPluginSource;
   readonly manifest: OmegaPluginManifest;
   readonly integrity: OmegaPluginIntegrity;
+  /** The user's answer to running this plugin's servers without limits. Absent: not asked yet. */
+  readonly unconfined?: OmegaPluginUnconfinedAnswer;
+  /**
+   * The rules for running a plugin's servers in the sandbox that this approval was given under. Absent only when Omega 1.9.0
+   * or earlier made the approval, before there were any.
+   */
+  readonly sandboxRules?: 1;
+  /**
+   * Added with `--yes` where nobody was at a terminal: its servers run without limits, except those whose manifest asks for some.
+   * It counts only for exactly these files in this folder, as an answer does.
+   */
+  readonly addedByScript?: Omit<OmegaPluginUnconfinedAnswer, "allowed" | "answeredAt">;
+}
+
+/** An answer counts only while both digests equal the plugin's own `integrity` and its files lie in the same real folder. */
+export interface OmegaPluginUnconfinedAnswer {
+  readonly allowed: boolean; /** The real folder of the plugin the answer was given for. */ readonly folder: string;
+  readonly fingerprint: string;
+  readonly manifestSha256: string;
+  readonly answeredAt: string;
 }
 
 export interface OmegaPluginRegistry {
@@ -73,6 +95,8 @@ export type OmegaPluginAvailability =
 
 export interface OmegaPluginAvailabilityOptions {
   readonly env: Readonly<Record<string, string | undefined>>;
+  /** Resolve persisted plugin settings for one plugin. Environment values remain the fallback. */
+  readonly configOf?: (plugin: InstalledOmegaPlugin) => Readonly<Record<string, string | undefined>>;
   readonly omegaVersion: string;
   /**
    * Re-digest of the plugin on disk, injected so this module stays pure. When ABSENT, integrity is not
@@ -109,10 +133,11 @@ export function resolveOmegaPluginAvailability(
   if (!satisfiesOmegaEngine(range, options.omegaVersion)) {
     return { status: "engine-mismatch", required: range, actual: options.omegaVersion };
   }
+  const config = options.configOf?.(plugin) ?? options.env;
   const missing = plugin.manifest.config
     .filter((entry) => entry.required)
     .map((entry) => entry.name)
-    .filter((name) => (options.env[name] ?? "").trim().length === 0);
+    .filter((name) => (config[name] ?? "").trim().length === 0);
   if (missing.length > 0) return { status: "needs-config", missing };
   return { status: "available" };
 }
@@ -127,12 +152,12 @@ export function describeOmegaPluginAvailability(availability: OmegaPluginAvailab
     case "engine-mismatch":
       return `engine-mismatch (needs omega ${availability.required}, running ${availability.actual})`;
     case "needs-config": {
-      // Plugin config is read from environment variables, not from an omega setting, so say so and show
-      // how: an operator otherwise goes looking for a `plugins config` command that does not exist.
+      // Environment values remain a supported override, but enabled plugins can also collect these
+      // names once and keep them in the appropriate Omega store.
       const names = availability.missing;
       const noun = names.length === 1 ? "the environment variable" : "the environment variables";
       const example = names.map((name) => `${name}=<value>`).join(" ");
-      return `needs-config (set ${noun} ${names.join(", ")} in the shell that starts omega, e.g. ${example} omega chat)`;
+      return `needs-config (set ${noun} ${names.join(", ")} in the shell that starts omega, e.g. ${example} omega chat, or run omega plugins enable <id> to save them)`;
     }
     case "drifted":
       return (
@@ -163,6 +188,10 @@ export interface ResolvedOmegaPluginMcpServer {
   readonly trusted: false;
   readonly enabled: true;
   readonly enabledTools?: readonly string[];
+  /** Hosts this stdio server may reach through Omega's egress proxy; absent means no network. */
+  readonly network?: readonly string[];
+  /** Opt out of the LocalSandbox for this server; managed policy can force confinement back on. */
+  readonly confine?: boolean;
 }
 
 /** A plugin command resolved to the safe prompt effect consumed by every chat surface. */
@@ -207,7 +236,9 @@ export interface OmegaPluginResolveOptions extends OmegaPluginAvailabilityOption
   readonly joinPath: (root: string, relative: string) => string;
 }
 
-const isRelativePath = (value: string): boolean => value.startsWith("./") || value.startsWith("../") || value.includes("/");
+const isRelativePath = (value: string): boolean =>
+  !path.posix.isAbsolute(value) && !path.win32.isAbsolute(value) && (value.includes("/") || value.includes("\\"));
+const isRelativePluginArgument = (value: string): boolean => /^(?:\.{1,2})[\\/]/u.test(value);
 
 /**
  * Turn installed plugins into startable MCP servers. Everything skipped is REPORTED — the caller can
@@ -232,7 +263,8 @@ export function resolveOmegaPluginMcpServers(
       continue;
     }
     const config: Record<string, string | undefined> = {};
-    for (const entry of plugin.manifest.config) config[entry.name] = options.env[entry.name];
+    const configured = options.configOf?.(plugin) ?? options.env;
+    for (const entry of plugin.manifest.config) config[entry.name] = configured[entry.name];
     const resolve = (value: string): string =>
       resolveOmegaPluginPlaceholders(value, { pluginRoot: plugin.root, config });
 
@@ -260,11 +292,12 @@ export function resolveOmegaPluginMcpServers(
           : contribution.command;
       const args = contribution.args.map((arg) => {
         const resolved = resolve(arg);
-        return resolved.startsWith("./") || resolved.startsWith("../")
+        return isRelativePluginArgument(resolved)
           ? options.joinPath(plugin.root, resolved)
           : resolved;
       });
 
+      const network = ownField(contribution, "network");
       servers.push({
         pluginId: plugin.id,
         name,
@@ -275,7 +308,9 @@ export function resolveOmegaPluginMcpServers(
         ...(Object.keys(headers).length > 0 ? { headers } : {}),
         trusted: false,
         enabled: true,
-        ...(contribution.tools !== undefined ? { enabledTools: contribution.tools } : {})
+        ...(contribution.tools !== undefined ? { enabledTools: contribution.tools } : {}),
+        ...(network !== undefined ? { network } : {}),
+        ...(contribution.confine !== undefined ? { confine: contribution.confine } : {})
       });
     }
   }
@@ -348,6 +383,8 @@ export function parseOmegaPluginRegistry(
     // dropped rather than loaded on trust, and rather than crashing a later `slice` on `undefined`.
     if (integrity === undefined) continue;
     const source = item["source"];
+    const unconfined = parseUnconfinedAnswer(ownField(item, "unconfined"));
+    const addedByScript = parseApprovedState(ownField(item, "addedByScript"));
     plugins.push({
       id,
       version: typeof item["version"] === "string" ? item["version"] : manifest.version,
@@ -358,10 +395,33 @@ export function parseOmegaPluginRegistry(
         ? { kind: "local", path: String((source as Record<string, unknown>)["path"] ?? root) }
         : { kind: "local", path: root },
       manifest,
-      integrity
+      integrity,
+      ...(unconfined !== undefined ? { unconfined } : {}),
+      // Whatever it holds: only a record without the field is one of an earlier version.
+      ...(Object.hasOwn(item, "sandboxRules") ? { sandboxRules: 1 as const } : {}),
+      ...(addedByScript !== undefined ? { addedByScript } : {})
     });
   }
   return { protocol: OMEGA_PLUGIN_REGISTRY_PROTOCOL, plugins };
+}
+
+/** Anything but a whole record is no approval by a script, so the limits hold. */
+function parseApprovedState(value: unknown): InstalledOmegaPlugin["addedByScript"] {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return undefined;
+  const state = parseUnconfinedAnswer({ ...value, allowed: true });
+  return state === undefined ? undefined : { folder: state.folder, fingerprint: state.fingerprint, manifestSha256: state.manifestSha256 };
+}
+
+/** Anything but a whole record is no answer, so the question is asked again. */
+function parseUnconfinedAnswer(value: unknown): OmegaPluginUnconfinedAnswer | undefined {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return undefined;
+  const record = value as Record<string, unknown>;
+  const allowed = ownField(record, "allowed"), folder = ownField(record, "folder");
+  const fingerprint = ownField(record, "fingerprint");
+  const manifestSha256 = ownField(record, "manifestSha256");
+  const answeredAt = ownField(record, "answeredAt");
+  if (typeof allowed !== "boolean" || typeof folder !== "string" || typeof fingerprint !== "string" || typeof manifestSha256 !== "string") return undefined;
+  return { allowed, folder, fingerprint, manifestSha256, answeredAt: typeof answeredAt === "string" ? answeredAt : "" };
 }
 
 /**

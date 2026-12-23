@@ -246,8 +246,8 @@ function fenceAdoptedSummary(review: ContextReviewResult): ContextReviewResult {
   return { ...review, compactedMessages };
 }
 
-const LABEL_AT_LINE_START = /(^|[\r\n\u0085\u2028\u2029])(\s*)(?=(?:user|assistant|system|developer|tool|goal)(?:[^\S\r\n\u0085\u2028\u2029]+[^\s:]+)?[^\S\r\n\u0085\u2028\u2029]*:|older turns\b)/giu;
-const BRACKET_AT_LINE_START = /(^|[\r\n\u0085\u2028\u2029])(\s*)(?=\[\s*(?:user|assistant|system|developer|tool)\b[^\]\r\n\u0085\u2028\u2029]*\])/giu;
+const LABEL_AT_LINE_START = /(?=(?:user|assistant|system|developer|tool|goal)(?:[^\S\r\n\u0085\u2028\u2029]+[^\s:]+)?[^\S\r\n\u0085\u2028\u2029]*:|older turns\b)(?<=(?:^|[\r\n\u0085\u2028\u2029])\s*)/giu;
+const BRACKET_AT_LINE_START = /(?=\[)(?<=(?:^|[\r\n\u0085\u2028\u2029])\s*)(?=\[\s*(?:user|assistant|system|developer|tool)\b[^\]\r\n\u0085\u2028\u2029]*\])/giu;
 
 /**
  * A `user:`, `assistant:`, `system:`, `developer:`, `tool:` or `GOAL:` label, or an `OLDER TURNS` line, that opens a line
@@ -256,12 +256,12 @@ const BRACKET_AT_LINE_START = /(^|[\r\n\u0085\u2028\u2029])(\s*)(?=\[\s*(?:user|
  * its own.
  */
 function escapeSummarizerLabels(text: string): string {
-  return text.replace(LABEL_AT_LINE_START, "$1$2\\");
+  return text.replace(LABEL_AT_LINE_START, "\\");
 }
 
 /** A bracketed `[role]` header that opens a line of the goal text gets a backslash in front. */
 function escapeBracketHeaders(text: string): string {
-  return text.replace(BRACKET_AT_LINE_START, "$1$2\\");
+  return text.replace(BRACKET_AT_LINE_START, "\\");
 }
 
 /**
@@ -295,7 +295,7 @@ export function unfencedSummaryForm(content: string): string | undefined {
 }
 
 // Below the cited lines so that none of them moves. Imports are hoisted.
-import { isOneKeyFailoverForbidden } from "@omega/core";
+import { isOneKeyFailoverForbidden, mayRefuseOutputCap } from "@omega/core";
 import { refusesOutputCap, summaryFailureOf } from "./summary-failure.js";
 
 /** Providers whose route refused the summary's output cap in this process; their later summaries are sent without it. */
@@ -313,7 +313,7 @@ type SummaryResponse = Awaited<ReturnType<ModelProvider["generate"]>>;
  * body) for the refusal.
  */
 async function sendSummary(deps: SummarizerDeps, request: SummaryRequest, send: (sent: SummaryRequest) => Promise<SummaryResponse>): Promise<SummaryResponse> {
-  const capped = !OUTPUT_CAP_REFUSED.has(deps.provider);
+  const capped = !OUTPUT_CAP_REFUSED.has(deps.provider) && !mayRefuseOutputCap(deps.provider);
   const { maxOutputTokens: _cap, ...uncapped } = request;
   try {
     return await send(capped ? request : uncapped);

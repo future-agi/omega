@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { render } from "ink-testing-library";
 import { ChatApp } from "./App.js";
 import { COMPOSER_ALT_ENTER_MS } from "./terminal-input.js";
+import { promptTakesEnter } from "./prompt-ready.test-helper.js";
 import { APPROVAL_ARRIVAL_BARRIER_MS } from "./components/ApprovalOverlay.js";
 import { MOUSE_DISABLE, MOUSE_ENABLE } from "./mouse.js";
 import type {
@@ -184,7 +185,7 @@ describe("approval overlay priority", () => {
     h.setBusy(true);
     h.emit(REQUEST);
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("rm -rf tmp"));
-    await settleKey();
+    await promptTakesEnter();
     stdin.write(DOWN);
     await settleKey();
     stdin.write("\r");
@@ -349,7 +350,7 @@ describe("approval overlay priority", () => {
     stdin.write(ESC); // deny the first card
     await vi.waitFor(() => expect(h.resolveApproval).toHaveBeenCalledWith("ap-1", "deny"));
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("pnpm publish"));
-    await settleKey();
+    await promptTakesEnter();
 
     stdin.write(DOWN);
     await settleKey();

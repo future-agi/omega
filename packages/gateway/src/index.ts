@@ -64,7 +64,7 @@ export {
   GATEWAY_REPLAY_WINDOW_SEC,
   type TimestampedVerifyOptions
 } from "./signature.js";
-export { createGatewayRunner, ERROR_REPLY, type GatewayDedupeStore, type GatewayHandleOptions, type GatewayRunner, type GatewayRunnerOptions } from "./runner.js";
+export { createGatewayRunner, ERROR_REPLY, type GatewayDedupeState, type GatewayDedupeStore, type GatewayHandleOptions, type GatewayRunner, type GatewayRunnerOptions } from "./runner.js";
 export {
   createGatewayWebhookRegistry,
   GATEWAY_SIGNATURE_HEADER,
@@ -109,6 +109,7 @@ export {
   type TelegramAdapterOptions,
   type TelegramPoller,
   type TelegramPollerOptions,
+  type TelegramPollerHealth,
   type TelegramPollerStatus
 } from "./adapters/telegram.js";
 export {

@@ -674,9 +674,9 @@ Also routes `vertex:<model>` ([Vertex AI](docs/public-docs/integrations/models/v
 <details>
 <summary>Source</summary>
 
-The prefix routes, endpoints, key variables and the missing-key refusal (`packages/core/src/models.ts:7062-7072`, `packages/core/src/models.ts:7272-7362`); an `azure:` call without a key sends no credential header (`packages/core/src/azure-openai-endpoint.ts:138-144`); `runAgent` builds the provider from the model string when you pass no providers (`packages/core/src/framework.ts:2992-3020`).
+The prefix routes, endpoints, key variables and the missing-key refusal (`packages/core/src/models.ts:7031-7041`, `packages/core/src/models.ts:7246-7336`); an `azure:` call without a key sends no credential header (`packages/core/src/azure-openai-endpoint.ts:138-144`); `runAgent` builds the provider from the model string when you pass no providers (`packages/core/src/framework.ts:2992-3020`).
 
-Tool approval follows the explicit policy, risk threshold and destructive annotation (`packages/core/src/runtime.ts:11806-11839`); the default threshold is high (`packages/core/src/runtime.ts:2485`). The keyless cases run in `examples/docs/readme/approval-policy.test.ts`.
+Tool approval follows the explicit policy, risk threshold and destructive annotation (`packages/core/src/runtime.ts:11825-11858`); the default threshold is high (`packages/core/src/runtime.ts:2485`). The keyless cases run in `examples/docs/readme/approval-policy.test.ts`.
 
 </details>
 

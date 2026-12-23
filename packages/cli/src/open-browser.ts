@@ -24,10 +24,83 @@ export function isSafeBrowserUrl(url: string): boolean {
   return parseSafeBrowserUrl(url) !== undefined;
 }
 
-function windowsBrowserHelperPath(env: Readonly<Record<string, string | undefined>>): string {
+export function windowsBrowserOpenCommand(
+  target: string,
+  env: Readonly<Record<string, string | undefined>> = process.env
+): { readonly command: string; readonly args: readonly [string, string] } {
   const rawRoot = env["SystemRoot"]?.trim() || env["SYSTEMROOT"]?.trim() || "C:\\Windows";
   const systemRoot = rawRoot.replace(/[\\/]+$/u, "") || "C:\\Windows";
-  return path.win32.join(systemRoot, "System32", "rundll32.exe");
+  return {
+    command: path.win32.join(systemRoot, "System32", "rundll32.exe"),
+    args: ["url.dll,FileProtocolHandler", target]
+  };
+}
+
+/**
+ * Resolve the OS browser launcher command and arguments for an http(s) URL without a shell.
+ * Returns `undefined` when the URL is not a valid http(s) URL or contains control characters.
+ */
+export function browserOpenCommand(
+  url: string,
+  platform: NodeJS.Platform = process.platform,
+  env: Readonly<Record<string, string | undefined>> = process.env
+): { readonly command: string; readonly args: readonly string[] } | undefined {
+  const normalizedUrl = parseSafeBrowserUrl(url);
+  if (normalizedUrl === undefined) {
+    return undefined;
+  }
+  if (platform === "darwin") {
+    return { command: "open", args: [normalizedUrl] };
+  }
+  if (platform === "win32") {
+    return windowsBrowserOpenCommand(normalizedUrl, env);
+  }
+  return { command: "xdg-open", args: [normalizedUrl] };
+}
+
+/**
+ * Open a URL in the operator's default desktop browser and report whether the OS opener spawned.
+ * Non-fatal: returns `{ opened: false, errorCode }` when the opener binary is missing or fails to spawn.
+ */
+export async function openBrowserWithResult(
+  url: string,
+  platform: NodeJS.Platform = process.platform,
+  env: Readonly<Record<string, string | undefined>> = process.env
+): Promise<{ readonly opened: boolean; readonly errorCode?: string }> {
+  const spec = browserOpenCommand(url, platform, env);
+  if (spec === undefined) {
+    return { opened: false, errorCode: "INVALID_URL" };
+  }
+  const { command, args } = spec;
+  return await new Promise((resolve) => {
+    let settled = false;
+    const finish = (result: { readonly opened: boolean; readonly errorCode?: string }): void => {
+      if (settled) return;
+      settled = true;
+      resolve(result);
+    };
+    try {
+      // rundll32.exe has no console window; omitting windowsHide avoids forwarding SW_HIDE to FileProtocolHandler / the launched browser window.
+      const child = spawn(command, [...args], {
+        stdio: "ignore",
+        detached: true,
+        shell: false
+      });
+      child.once("error", (error: NodeJS.ErrnoException) => {
+        finish({
+          opened: false,
+          ...(typeof error.code === "string" ? { errorCode: error.code } : {})
+        });
+      });
+      child.once("spawn", () => {
+        child.unref();
+        finish({ opened: true });
+      });
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException)?.code;
+      finish({ opened: false, ...(typeof code === "string" ? { errorCode: code } : {}) });
+    }
+  });
 }
 
 /**
@@ -40,26 +113,5 @@ export function defaultOpenBrowser(
   platform: NodeJS.Platform = process.platform,
   env: Readonly<Record<string, string | undefined>> = process.env
 ): void {
-  const normalizedUrl = parseSafeBrowserUrl(url);
-  if (normalizedUrl === undefined) {
-    return;
-  }
-  const [command, args]: readonly [string, readonly string[]] =
-    platform === "darwin"
-      ? ["open", [normalizedUrl]]
-      : platform === "win32"
-        ? [windowsBrowserHelperPath(env), ["url.dll,FileProtocolHandler", normalizedUrl]]
-        : ["xdg-open", [normalizedUrl]];
-  try {
-    // rundll32.exe has no console window; omitting windowsHide avoids forwarding SW_HIDE to FileProtocolHandler / the launched browser window.
-    const child = spawn(command, [...args], {
-      stdio: "ignore",
-      detached: true,
-      shell: false
-    });
-    child.on("error", () => undefined); // if the opener is missing, the printed paste URL is the fallback
-    child.unref();
-  } catch {
-    // Non-fatal: the flow already printed the paste-this URL.
-  }
+  void openBrowserWithResult(url, platform, env);
 }

@@ -1,8 +1,54 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { ModelRequestTooLargeError } from "@omega/core";
+import { createChatHardBudgetController } from "../hard-budget.js";
+import { turnFailureHeadline } from "./notify-policy.js";
 import { formatTuiRenderCrash, formatTuiStartupException, formatTuiTurnError } from "./turn-error-copy.js";
 
 const SECRET = "sk-ant-turn-copy-secret-424242";
+
+describe("a message that --max-budget-usd stopped", () => {
+  const priced = { providerId: "anthropic", model: "claude-sonnet-4-6" };
+  const refusal = (act: (cap: ReturnType<typeof createChatHardBudgetController>) => void, pricing = priced): unknown => {
+    const cap = createChatHardBudgetController({ budgetUsd: 0.05, getContext: () => pricing });
+    act(cap);
+    try {
+      cap.beforeCall(pricing);
+    } catch (error) {
+      return error;
+    }
+    throw new Error("the cap refused nothing");
+  };
+
+  it("says that the cap is reached, what was spent and how to go on", () => {
+    const error = refusal((cap) =>
+      cap.recordCall({ usage: { inputTokens: 100_000, outputTokens: 2_000 } } as never, priced),
+    );
+    const text = formatTuiTurnError(new Error("run failed", { cause: error }));
+    expect(text).toBe(
+      [
+        "Message stopped: this chat has reached its spend cap.",
+        "Spent $0.33 of the $0.05 set with --max-budget-usd. No more model calls are made in this chat.",
+        "To go on: close this chat and start it again as you did before, with --continue and a new --max-budget-usd <amount>. The new cap counts from zero.",
+        "[TUI-TURN-001]",
+      ].join("\n"),
+    );
+    expect(turnFailureHeadline(text)).toContain("reached its spend cap");
+  });
+
+  it("points at /model when the chosen model has no known price", () => {
+    const text = formatTuiTurnError(refusal(() => {}, { providerId: "acme", model: "acme-1" }));
+    expect(text).toContain("cannot price this model");
+    expect(text).toContain("The call was not made.");
+    expect(text).toContain("/model");
+  });
+
+  it("does not offer /model once an answer came without a cost", () => {
+    const text = formatTuiTurnError(refusal((cap) => cap.recordCall(undefined, priced)));
+    expect(text).toContain("cannot count what this model costs");
+    expect(text).not.toContain("/model");
+    expect(text).toContain("with --continue and without --max-budget-usd");
+  });
+});
 
 describe("formatTuiTurnError", () => {
   it("a 401 names the credential failure and points at /login", () => {
@@ -268,5 +314,48 @@ describe("formatTuiRenderCrash", () => {
     const text = formatTuiRenderCrash("kaboom while painting");
     expect(text).toContain("kaboom while painting");
     expect(text).toContain("[TUI-CRASH-001]");
+  });
+});
+
+describe("a model server of this computer that is not running", () => {
+  const refusedAt = (address: string, port: number): TypeError => new TypeError("fetch failed", {
+    cause: Object.assign(new Error(`connect ECONNREFUSED ${address}:${port}`), { code: "ECONNREFUSED", syscall: "connect", address, port })
+  });
+
+  it("is named with its address and how to start it", () => {
+    for (const [address, shown] of [["127.0.0.1", "127.0.0.1:11434"], ["::1", "[::1]:11434"]] as const) {
+      expect(formatTuiTurnError(refusedAt(address, 11434))).toBe([
+        "Message failed: couldn't reach the AI provider.",
+        `Fix: nothing is listening at ${shown} (connection refused). Start your model server there (for Ollama: \`ollama serve\`), then resend.`,
+        "[TUI-TURN-001]"
+      ].join("\n"));
+    }
+  });
+
+  it("is not named when the address is a proxy's: the proxy and its variables are", () => {
+    for (const name of ["HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy"]) vi.stubEnv(name, undefined);
+    // The first Node 22 that reads the variables.
+    const node = Object.getOwnPropertyDescriptor(process.versions, "node")!;
+    Object.defineProperty(process.versions, "node", { ...node, value: "22.21.0" });
+    vi.stubEnv("NODE_USE_ENV_PROXY", "1");
+    vi.stubEnv("HTTPS_PROXY", "http://user:secret@localhost:8080");
+    const shown = (): string => formatTuiTurnError(refusedAt("127.0.0.1", 8080));
+    expect(shown()).toBe([
+      "Message failed: couldn't reach the AI provider.",
+      "Fix: the proxy at 127.0.0.1:8080 does not answer (connection refused); HTTPS_PROXY names it. Start the proxy, or correct HTTPS_PROXY, then resend.",
+      "[TUI-TURN-001]"
+    ].join("\n"));
+    vi.stubEnv("http_proxy", "http://127.0.0.1:8080");
+    expect(shown()).toContain("HTTPS_PROXY and http_proxy name it. Start the proxy, or correct HTTPS_PROXY and http_proxy, then");
+    // Another address of this computer is a model server's, as is this one while Node does not use the proxy.
+    expect(formatTuiTurnError(refusedAt("127.0.0.1", 11434))).toContain("Start your model server");
+    vi.stubEnv("NODE_USE_ENV_PROXY", undefined);
+    expect(shown()).toContain("Start your model server");
+    Object.defineProperty(process.versions, "node", node);
+    vi.unstubAllEnvs();
+  });
+
+  it("is not guessed for an address elsewhere", () => {
+    expect(formatTuiTurnError(refusedAt("192.0.2.7", 443))).toContain("Fix: check your internet connection and resend.");
   });
 });

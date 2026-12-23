@@ -374,11 +374,11 @@ export interface DefineAgentOptions extends DefineAgentToolAccessOption {
   readonly promptCaching?: boolean;
   /**
    * Opts out of the defaults the provider `runAgent` builds from this agent's model string turns on:
-   * `{ serverTools: false, serviceTier: false, promptCacheTtl: false, contextManagement: false, reasoningSummary: false }`,
-   * or `false` for all of them. Kept on the returned agent, not copied to the spec. `runAgent`'s own `providerDefaults`
-   * takes its place when set, and both are ignored when `providers` or `providerFromModel` is given. For a provider
-   * your app registers, set `providerDefaults` on that provider; the agent-level setting applies to providers Omega
-   * builds from a model string.
+   * `{ serverTools: false, promptCacheTtl: false, contextManagement: false, reasoningSummary: false }`, or `false` for all of
+   * them; `serviceTier: "priority"` asks for OpenAI's faster, higher-priced tier. Kept on the returned agent, not copied to
+   * the spec. `runAgent`'s own `providerDefaults` takes its place when set, and both are ignored when `providers` or
+   * `providerFromModel` is given. For a provider your app registers, set `providerDefaults` on that provider; the
+   * agent-level setting applies to providers Omega builds from a model string.
    */
   readonly providerDefaults?: ProviderDefaultsOptOut | false;
   /**
@@ -2916,8 +2916,8 @@ export interface RunAgentOptions extends Omit<OmegaAppOptions, "agents" | "defau
   readonly providerFromModel?: (model: string) => ModelProvider;
   /**
    * Opts out of the defaults the provider `runAgent` builds from a model string turns on:
-   * `{ serverTools: false, serviceTier: false, promptCacheTtl: false, contextManagement: false, reasoningSummary: false }`.
-   * `false` turns every one of them off. It is passed to {@link createProviderFromModel} as `providerDefaults`, takes the
+   * `{ serverTools: false, promptCacheTtl: false, contextManagement: false, reasoningSummary: false }`. `false` turns every one
+   * of them off; `serviceTier: "priority"` asks for OpenAI's faster, higher-priced tier. It is passed to {@link createProviderFromModel}, takes the
    * place of the agent's own `providerDefaults`, and is ignored when `providers` or `providerFromModel` is given.
    */
   readonly providerDefaults?: ProviderDefaultsOptOut | false;
@@ -4520,7 +4520,7 @@ export function modelRouter(options: OmegaModelRouterOptions): ModelProvider {
   }
   const router: ModelProvider = {
     id,
-    ...modelProviderTurnHintsDeclaration(routes.map((route) => route.provider)),
+    ...modelProviderTranscriptDeclaration(routes.map((route) => route.provider)),
     get supports() { return modelRouterSupportedModalities(routes); },
     get toolResultMedia() {
       const media = modelRouterToolResultMedia(routes);
@@ -8400,7 +8400,7 @@ function refuseSessionJournal(options: OmegaSessionOptions): void {
 
 // The own-property read (P-POLL B2). At the end so that no line above it moves (the docs cite this file by line number).
 import { ownCopy, ownField, ownJsonCopy, regExpTest } from "./own-fields.js";
-import { modelProviderTurnHintsDeclaration } from "./model-provider-turn-hints.js";
+import { modelProviderTranscriptDeclaration } from "./model-provider-turn-hints.js";
 
 // ---------------------------------------------------------------------------
 // The tools each registered agent brought and `agent({ tools: "all" })`

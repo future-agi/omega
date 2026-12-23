@@ -13,10 +13,10 @@ export interface RealModelOption {
 
 /** Standard real-model targets offered when switching an entry off the offline echo stub. */
 export const REAL_MODEL_OPTIONS: readonly RealModelOption[] = [
-  { provider: "openai", label: "OpenAI", model: "openai:gpt-4o-mini", envVar: "OPENAI_API_KEY" },
-  { provider: "anthropic", label: "Anthropic", model: "anthropic:claude-sonnet-4-5", envVar: "ANTHROPIC_API_KEY" },
+  { provider: "openai", label: "OpenAI", model: "openai:gpt-6-luna", envVar: "OPENAI_API_KEY" },
+  { provider: "anthropic", label: "Anthropic", model: "anthropic:claude-sonnet-5-5", envVar: "ANTHROPIC_API_KEY" },
   { provider: "google", label: "Google Gemini", model: "google:gemini-3.5-flash-lite", envVar: "GEMINI_API_KEY" },
-  { provider: "openrouter", label: "OpenRouter", model: "openrouter:openai/gpt-4o-mini", envVar: "OPENROUTER_API_KEY" }
+  { provider: "openrouter", label: "OpenRouter", model: "openrouter:openai/gpt-6-luna", envVar: "OPENROUTER_API_KEY" }
 ];
 
 export const ECHO_RUN_COST_TEXT = "free · offline echo model";

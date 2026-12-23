@@ -1,10 +1,9 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdtempSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { chatWorktreeArg, liveSessionsUsingCheckout, prepareChatWorktree, resolveGitStartPoint, validChatWorktreeName, withoutWorktreeAndWorkspaceArgs } from "./chat-worktree.js";
-import { registerLiveSession } from "./live-sessions.js";
+import { chatWorktreeArg, formatChatWorktreeNotice, prepareChatWorktree, resolveGitStartPoint, validChatWorktreeName, withoutWorktreeAndWorkspaceArgs } from "./chat-worktree.js";
 
 const TEST_TIMEOUT_MS = 30_000;
 const roots: string[] = [];
@@ -31,25 +30,12 @@ describe("omega chat --worktree", () => {
     const first = await prepareChatWorktree({ workspaceRoot: root, name: "fix-login" });
     expect(first).toMatchObject({ ok: true, created: true, branch: "omega/worktree/fix-login", path: path.join(root, ".omega", "worktrees", "fix-login") });
     expect(existsSync(path.join(root, ".omega", "worktrees", "fix-login", "README.md"))).toBe(true);
-    if (first.ok) first.release();
     const again = await prepareChatWorktree({ workspaceRoot: root, name: "fix-login" });
     expect(again).toMatchObject({ ok: true, created: false, branch: "omega/worktree/fix-login" });
-    if (again.ok) again.release();
     // From inside the worktree the same name resolves to the same checkout.
     const inside = await prepareChatWorktree({ workspaceRoot: path.join(root, ".omega", "worktrees", "fix-login"), name: "fix-login" });
     expect(inside).toMatchObject({ ok: true, created: false, path: path.join(root, ".omega", "worktrees", "fix-login") });
-    if (inside.ok) inside.release();
   }, TEST_TIMEOUT_MS);
-
-  it("detects a live chat using the primary checkout", async () => {
-    const root = repo();
-    const omegaHome = realpathSync(mkdtempSync(path.join(os.tmpdir(), "omega-chat-live-home-")));
-    roots.push(omegaHome);
-    const live = registerLiveSession({ sessionId: "live", workspace: root, surface: "line", env: { OMEGA_HOME: omegaHome }, pid: process.pid });
-    const active = await liveSessionsUsingCheckout({ workspaceRoot: root, env: { OMEGA_HOME: omegaHome }, currentPid: process.pid - 1 });
-    expect(active).toEqual([expect.objectContaining({ workspace: root, pid: process.pid })]);
-    live.close();
-  });
 
   it("uses a configured external root and refuses roots outside its allow list", async () => {
     const root = repo();
@@ -68,24 +54,15 @@ describe("omega chat --worktree", () => {
       name: "blocked",
       location: { root: path.join(parent, "other"), allowedRoots: [allowed] }
     })).toMatchObject({ ok: false, reason: expect.stringContaining("outside the allowed roots") });
-    if (made.ok) made.release();
   }, TEST_TIMEOUT_MS);
 
-  it("takes the base ref, the branch and the session lock in a configured root too", async () => {
+  it("takes the base ref and the branch in a configured root too, and reopens it while it is in use", async () => {
     const root = repo();
     execFileSync("git", ["branch", "feature/base"], { cwd: root, stdio: "pipe" });
     const location = { root: "trees", allowedRoots: ["."] };
     const made = await prepareChatWorktree({ workspaceRoot: root, name: "login", location, from: "feature/base", branch: "team/login" });
     expect(made).toMatchObject({ ok: true, created: true, baseRef: "feature/base", branch: "team/login", path: path.join(root, "trees", "login") });
-    expect(await prepareChatWorktree({ workspaceRoot: root, name: "login", location })).toMatchObject({ ok: false, reason: expect.stringContaining("already in use") });
-    if (made.ok) made.release();
-
-    // A chat in that worktree does not use the primary checkout, though its folder is inside it.
-    const omegaHome = realpathSync(mkdtempSync(path.join(os.tmpdir(), "omega-chat-live-home-")));
-    roots.push(omegaHome);
-    const live = registerLiveSession({ sessionId: "live", workspace: path.join(root, "trees", "login"), surface: "line", env: { OMEGA_HOME: omegaHome }, pid: process.pid });
-    expect(await liveSessionsUsingCheckout({ workspaceRoot: root, env: { OMEGA_HOME: omegaHome }, currentPid: process.pid - 1 })).toEqual([]);
-    live.close();
+    expect(await prepareChatWorktree({ workspaceRoot: root, name: "login", location })).toMatchObject({ ok: true, created: false, branch: "team/login" });
   }, TEST_TIMEOUT_MS);
 
   it("starts from a selected ref on an independently named branch", async () => {
@@ -94,7 +71,6 @@ describe("omega chat --worktree", () => {
     const made = await prepareChatWorktree({ workspaceRoot: root, name: "login", from: "feature/base", branch: "team/login" });
     expect(made).toMatchObject({ ok: true, created: true, baseRef: "feature/base", branch: "team/login" });
     expect(execFileSync("git", ["-C", path.join(root, ".omega", "worktrees", "login"), "rev-parse", "--abbrev-ref", "HEAD"], { encoding: "utf8" }).trim()).toBe("team/login");
-    if (made.ok) made.release();
   }, TEST_TIMEOUT_MS);
 
   it("refuses a base ref shaped like a refspec and never moves a local branch", async () => {
@@ -116,19 +92,43 @@ describe("omega chat --worktree", () => {
     expect(run("rev-parse", "feature")).toBe(featureHead);
   }, TEST_TIMEOUT_MS);
 
-  it("blocks a second owner but permits an explicit shared session", async () => {
+  it("names the base only when --from gave one, so the line reads as it always did", async () => {
     const root = repo();
-    const first = await prepareChatWorktree({ workspaceRoot: root, name: "shared-name" });
-    expect(first).toMatchObject({ ok: true, created: true });
-    const second = await prepareChatWorktree({ workspaceRoot: root, name: "shared-name" });
-    expect(second).toMatchObject({ ok: false, reason: expect.stringContaining("already in use") });
-    const shared = await prepareChatWorktree({ workspaceRoot: root, name: "shared-name", shared: true });
-    expect(shared).toMatchObject({ ok: true, created: false });
-    if (shared.ok) shared.release();
-    if (first.ok) first.release();
-    const afterRelease = await prepareChatWorktree({ workspaceRoot: root, name: "shared-name" });
-    expect(afterRelease).toMatchObject({ ok: true, created: false });
-    if (afterRelease.ok) afterRelease.release();
+    const made = await prepareChatWorktree({ workspaceRoot: root, name: "plain" });
+    const where = path.join(root, ".omega", "worktrees", "plain");
+    if (!made.ok) throw new Error(made.reason);
+    expect(formatChatWorktreeNotice(made)).toBe(`Made worktree plain at ${where} (branch omega/worktree/plain). Remove it when done: git worktree remove ${path.join(".omega", "worktrees", "plain")}\n`);
+    expect(formatChatWorktreeNotice({ ...made, baseRef: "origin/main" })).toContain("(branch omega/worktree/plain, base origin/main)");
+  }, TEST_TIMEOUT_MS);
+
+  it("opens a worktree for a second chat, and makes it once when several launches ask at the same moment", async () => {
+    const root = repo();
+    const results = await Promise.all([1, 2, 3].map(() => prepareChatWorktree({ workspaceRoot: root, name: "lane" })));
+    expect(results.map((result) => result.ok)).toEqual([true, true, true]);
+    expect(results.filter((result) => result.ok && result.created)).toHaveLength(1);
+    expect(readdirSync(path.join(root, ".omega", "worktree-locks"))).toEqual([]);
+  }, TEST_TIMEOUT_MS);
+
+  it("waits for a launch that is still making the worktree, and goes on when that launch is gone", async () => {
+    const root = repo();
+    expect(await prepareChatWorktree({ workspaceRoot: root, name: "lane" })).toMatchObject({ ok: true, created: true });
+    const lock = path.join(root, ".omega", "worktree-locks", "lane.lock");
+    writeFileSync(lock, JSON.stringify({ pid: process.ppid, token: "maker" }));
+    expect(await prepareChatWorktree({ workspaceRoot: root, name: "lane", makerWaitMs: 50 })).toMatchObject({ ok: false, reason: expect.stringContaining("still making") });
+    writeFileSync(lock, JSON.stringify({ pid: 2 ** 30, token: "gone" }));
+    expect(await prepareChatWorktree({ workspaceRoot: root, name: "lane", makerWaitMs: 50 })).toMatchObject({ ok: true, created: false });
+  }, TEST_TIMEOUT_MS);
+
+  it.skipIf(process.getuid?.() === 0)("reopens a worktree where nothing can be written", async () => {
+    const root = repo();
+    expect(await prepareChatWorktree({ workspaceRoot: root, name: "lane" })).toMatchObject({ ok: true, created: true });
+    const readOnly = [path.join(root, ".omega", "worktree-locks"), path.join(root, ".omega"), path.join(root, ".git"), root];
+    for (const folder of readOnly) chmodSync(folder, 0o500);
+    try {
+      expect(await prepareChatWorktree({ workspaceRoot: root, name: "lane" })).toMatchObject({ ok: true, created: false });
+    } finally {
+      for (const folder of readOnly) chmodSync(folder, 0o700);
+    }
   }, TEST_TIMEOUT_MS);
 
   it("keeps the new checkout out of the main repo's git status and never makes one through a linked .omega", async () => {

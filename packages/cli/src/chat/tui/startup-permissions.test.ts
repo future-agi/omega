@@ -81,7 +81,7 @@ const CALLS = [
   { toolName: "browser_snapshot", arguments: {}, annotations: { readOnly: true } },
 ];
 const sandbox = {
-  root: home,
+  root: path.join(home, "project"),
   readFile: () => Promise.resolve("before"),
 } as unknown as LocalSandbox;
 const answers = new Map<string, Promise<readonly string[]>>();
@@ -114,7 +114,12 @@ function allowedIn(screen: Screen): Promise<readonly string[]> {
   const answer = Promise.all(
     CALLS.map(async (call, index) => {
       const decision = await approve(
-        asBuiltInCall({ ...call, id: `call-${index}`, callId: `call-${index}` } as never),
+        asBuiltInCall({
+          ...call,
+          id: `call-${index}`,
+          callId: `call-${index}`,
+          reason: "requires approval",
+        } as never),
       );
       return decision.approved ? [`${index}: ${JSON.stringify(call.arguments)}`] : [];
     }),

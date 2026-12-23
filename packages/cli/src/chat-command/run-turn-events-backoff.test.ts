@@ -15,8 +15,6 @@ it("omits the failed attempt from a pipe --json turn interrupted during retry ba
     async generate() { throw new Error("expected streaming provider call"); },
     async *stream(): AsyncIterable<ModelStreamEvent> {
       attempts++;
-      yield { kind: "model.stream.delta", content: "discarded reply" };
-      yield { kind: "model.stream.tool_call", toolCall: { id: "discarded-call", name: "file_read", arguments: { path: "README.md" } } };
       throw new Error("503 Service Unavailable");
     },
   };

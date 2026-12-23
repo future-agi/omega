@@ -10,7 +10,8 @@
  *
  * It also carries the session budget into the society: `blockReason()` asks the session (`SocietySpendSession`)
  * before each member call, and a society stops starting members once the session's spend passes
- * `--token-budget` or `--cost-budget-usd`, keeping the work its members finished.
+ * `--token-budget` or `--cost-budget-usd`, keeping the work its members finished. Until then a call the budget has no
+ * room for yet waits where the chat meters its calls (`chat/spend-gate.ts`).
  */
 import type { ModelProvider, ModelRequest, ModelResponse, ModelUsage } from "@omega/core";
 import { ModelCallAccount } from "../chat/model-call-account.js";
@@ -58,6 +59,8 @@ export interface SocietySpendSession {
    * `session cost budget`), or `undefined` while the session is within its budgets.
    */
   readonly blockReason: (own: UsageTotals) => string | undefined;
+  /** The session has a budget: a society then finishes the teams it has begun before it starts new ones. */
+  readonly limited?: boolean;
   /** Told once when the society turn ended stopped by the budget, with the budget's reason (line mode prints it). */
   readonly stopped?: (reason: string) => void;
 }

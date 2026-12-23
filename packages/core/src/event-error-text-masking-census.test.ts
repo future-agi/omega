@@ -50,9 +50,10 @@ const MASKED_EVENT_ERROR_TEXT_SITES: readonly MaskedCallSiteSpec[] = [
   { file: "runs.ts", count: 2, summary: "executeClaim durable run failure message passed to finishRetryAttempt and failRun, and the public fail entry's caller text" },
   { file: "runtime-memory-write-screen.ts", count: 1, summary: "putLearnedMemory MEMORY_WRITE_BLOCKED refusal reason on memory.write.rejected" },
   { file: "runtime.ts", count: 3, summary: "model.context_overflow.trimmed providerError, runRuntimeSessionDigests memory.write.failed error, and the failed journal record of a middleware-supplied tool result" },
-  { file: "shell-background-jobs.ts", count: 1, summary: "launch rejected background job error" },
+  { file: "shell-background-jobs.ts", count: 2, summary: "launch rejected background job error; job text a host shows" },
   { file: "streaming.ts", count: 1, summary: "modelStreamEventToJson error serializer" },
   { file: "subagents.ts", count: 2, summary: "startReserved failed session error and subagent.session_persist_failed event error" },
+  { file: "swarm-dispatch-executor.ts", count: 3, summary: "settle error text of a swarm hub subtask that did not finish or could not be read, and the reason onRefused gives" },
   { file: "workflow.ts", count: 3, summary: "state update errorText, executeWorkflow errorText, and runNode errorMessage" }
 ];
 
@@ -60,9 +61,11 @@ const MASKED_EVENT_ERROR_TEXT_SITES: readonly MaskedCallSiteSpec[] = [
 // serialized through modelStreamEventToJson, non-event tool/memory state, or values masked by their sole caller.
 const ALLOWED_UNMASKED: readonly AllowedUnmaskedEntry[] = [
   { file: "app-proof-drift-worker.ts", owner: "appProofDriftWorkerRunRecord", field: "error", count: 1, reason: "Run-record builder copies input.error; its sole error-bearing caller runAppProofBundleDriftWorkerCycle passes text masked through maskedEventErrorText.", maskedBy: { file: "app-proof-drift-worker.ts", owner: "runAppProofBundleDriftWorkerCycle" } },
-  { file: "baseline-bash-tools.ts", owner: "createBaselineBashTools", field: "error", count: 1, reason: "Edit formatter stderr on tool return payload, not an event or durable store sink." },
+  { file: "baseline-bash-tools.ts", owner: "createBaselineBashTools", field: "error", count: 2, reason: "Edit formatter stderr, and what the search program said when a search failed without a match (the same result carries it as `stderr`): both on tool return payload, not an event or durable store sink." },
   { file: "connectors/vercel.ts", owner: "projectDeployment", field: "errorMessage", count: 1, reason: "Projects Vercel deployment API response field onto tool output object." },
   { file: "connectors/wikipedia-arxiv.ts", owner: "parseArxivAtomFeed", field: "error", count: 1, reason: "Assigns structured arXiv error code object with no free-form error text." },
+  { file: "deferred-trace-sink.ts", owner: "fail", field: "error", count: 1, reason: "Keeps the inner sink's caught write error on the in-memory pending item; settle rejects that caller's own record promise with it, with no event or store serialization." },
+  { file: "deferred-trace-sink.ts", owner: "write", field: "fail#1", count: 2, reason: "Hands the inner sink's caught write error to the private fail method, which keeps it in memory only to reject the waiting record or flush call; nothing is written to an event or store." },
   { file: "durable-task-journal-store.ts", owner: "omegaDurableTaskJournalRecordToJson", field: "error", count: 1, reason: "Serializer copies the error field of a journal record already stored; text enters at the save sites with their own rows." },
   { file: "durable-task.ts", owner: "applyOmegaDurableTaskMemoryWriteStep", field: "error", count: 1, reason: "Holds runtime-authored leaseReview.summary rather than caught error text." },
   { file: "durable-task.ts", owner: "applyOmegaDurableTaskMemoryWriteThroughConsolidation", field: "error", count: 1, reason: "Holds runtime-authored consolidation status message rather than caught error text." },
@@ -83,8 +86,9 @@ const ALLOWED_UNMASKED: readonly AllowedUnmaskedEntry[] = [
   { file: "runs.ts", owner: "failRun", field: "error", count: 2, reason: "Internal dispatch callers pass maskedEventErrorText output or stopMessage; the public fail entry passes its caller text through maskedEventErrorText." },
   { file: "runs.ts", owner: "finishRetryAttempt", field: "error", count: 1, reason: "Sole caller executeClaim passes message masked through maskedEventErrorText.", maskedBy: { file: "runs.ts", owner: "executeClaim" } },
   { file: "runtime.ts", owner: "generateModelResponseOnce", field: "error", count: 1, reason: "In-memory synthetic ModelStreamEvent; stored consumers serialize through modelStreamEventToJson." },
-  { file: "runtime.ts", owner: "runInvocation", field: "error", count: 7, reason: "Seven reviewed runtime writers: contract-readiness run.failed, in-memory model.stream.failed, media-denial journal save, two tool.finished sites pre-masked in tools.ts, stage label run.failed, and constant cleanupFailure run.failed." },
+  { file: "runtime.ts", owner: "runInvocation", field: "error", count: 10, reason: "Ten reviewed runtime writers: contract-readiness run.failed, in-memory model.stream.failed, media-denial journal save, two tool.finished sites pre-masked in tools.ts, three refused-call tool.finished sites masked by toolErrorForTrace, stage label run.failed, and constant cleanupFailure run.failed." },
   { file: "runtime.ts", owner: "runInvocation", field: "verifierError", count: 1, reason: "Regex-validated error class and code token only, without free-form error text." },
+  { file: "society-runtime.ts", owner: "runSociety", field: "onError", count: 1, reason: "A callback of openSocietyLeftOutRecord, not an event field: it adds to the run's own error list what the file system says about that run's record file, its path and the error code." },
   { file: "speech.ts", owner: "events", field: "errorMessage", count: 1, reason: "Runtime-authored unsupported-streaming message naming only the provider id." },
   { file: "streaming.ts", owner: "streamModelResponse", field: "error", count: 2, reason: "In-memory ModelStreamEvent; stored trace payloads serialize through modelStreamEventToJson while collectModelStream rethrows raw text." },
   { file: "structured-output-tool-strategy.ts", owner: "structuredOutputToolResponse", field: "error", count: 1, reason: "Schema validation repair feedback stored in run-local scope, not an event or durable store sink." },
@@ -896,8 +900,8 @@ describe("event error text masking census", () => {
     coreWriters = scanErrorWriters(coreSources);
   }, 120_000); // whole-tree TypeScript scan across packages/core/src; vitest default timeout is 5 s
 
-  it("counts all 31 maskedEventErrorText sites in core production sources", () => {
-    expect(MASKED_EVENT_ERROR_TEXT_SITES.reduce((sum, entry) => sum + entry.count, 0)).toBe(31);
+  it("counts all 35 maskedEventErrorText sites in core production sources", () => {
+    expect(MASKED_EVENT_ERROR_TEXT_SITES.reduce((sum, entry) => sum + entry.count, 0)).toBe(35);
     const mismatches = diffMaskedCallSites(scanMaskedEventErrorTextSites(coreSources));
     expect(mismatches, `maskedEventErrorText site drift:\n${mismatches.join("\n")}`).toEqual([]);
   });

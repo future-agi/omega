@@ -19,20 +19,45 @@ function containsSpan(tokens: readonly string[], span: readonly string[], exclud
 }
 
 const NAMES = /(?<![\p{L}\p{N}_])\p{Lu}[\p{L}\p{M}\p{N}_-]*(?:\s+\p{Lu}[\p{L}\p{M}\p{N}_-]*)*/gu;
-const POSSESSIVES = /([\p{L}\p{M}\p{N}_-]+)['’]s\b/gu;
+// A subject starts where a word starts, or right after the possessive before it. A start at every letter would read a
+// long text without breaks (a token, Thai) again from each letter.
+const POSSESSIVES = /(?<=^|[^\p{L}\p{M}\p{N}_-]|['’]s)([\p{L}\p{M}\p{N}_-]+)['’]s\b/gu;
 
 const QUOTED = /"([^"]+)"|“([^”]+)”|(?<![\p{L}\p{N}_])'((?:[^']|'(?=[\p{L}\p{N}]))+)'|‘((?:[^’]|’(?=[\p{L}\p{N}]))+)’/gu;
+
+const QUOTED_HERE = new RegExp(QUOTED.source, "uy");
+
+/** The matches of `QUOTED`, in order. An opening curly mark with no end after it is passed over: German ends „ with “,
+ *  and a search from each of those marks would read the rest of the text each time. */
+function quotations(text: string): RegExpExecArray[] {
+  const found: RegExpExecArray[] = [];
+  const lastDouble = text.lastIndexOf("”");
+  const lastSingle = text.lastIndexOf("’");
+  let from = 0;
+  for (const { 0: mark, index } of text.matchAll(/["“'‘]/gu)) {
+    if (index < from || (mark === "“" && lastDouble < index) || (mark === "‘" && lastSingle < index)) continue;
+    QUOTED_HERE.lastIndex = index;
+    const match = QUOTED_HERE.exec(text);
+    if (match === null) continue;
+    found.push(match);
+    from = index + match[0].length;
+  }
+  return found;
+}
 
 function subjectAnchors(question: string) {
   const anchors: string[][] = [];
   // A word-internal apostrophe is not a closing quote. Mask recognized spans so
   // title words are not independently reinterpreted as names or possessives.
-  const unquoted = question.replace(QUOTED,
-    (_match, straight: string | undefined, curly: string | undefined, single: string | undefined, curlySingle: string | undefined) => {
-      const span = bm25Tokenize(straight ?? curly ?? single ?? curlySingle ?? "");
-      if (span.length > 0) anchors.push(span);
-      return " ";
-    });
+  let unquoted = "";
+  let from = 0;
+  for (const match of quotations(question)) {
+    const span = bm25Tokenize(match[1] ?? match[2] ?? match[3] ?? match[4] ?? "");
+    if (span.length > 0) anchors.push(span);
+    unquoted += `${question.slice(from, match.index)} `;
+    from = match.index + match[0].length;
+  }
+  unquoted += question.slice(from);
   // Keep internal words intact: Mary Ann and War And Peace are contiguous anchors.
   for (const match of unquoted.matchAll(NAMES)) {
     const span = bm25Tokenize(match[0]);
@@ -316,8 +341,11 @@ function stripSentenceInitialLeadWords(text: string): string {
 
 // Start of the text or of a sentence (after . ? ! or a line break), past spaces and opening marks.
 function opensSentence(text: string, index: number | undefined): boolean {
-  return /(?:^|[.?!\n])[\s"'“‘([]*$/u.test(text.slice(0, index ?? 0));
+  SENTENCE_START.lastIndex = index ?? 0;
+  return SENTENCE_START.test(text);
 }
+// Looks back from one place, so the text before it is not read again for each name.
+const SENTENCE_START = /(?<=(?:^|[.?!\n])[\s"'“‘([]*)/uy;
 
 // A lone capitalized word that opens a sentence is a weak content cue, not a required anchor, when
 // it is set off as an opener: by a pause (comma, colon, semicolon, dash), by ending its own sentence
@@ -346,7 +374,7 @@ const CALENDAR_NAME = /^(?:january|february|march|april|may|june|july|august|sep
 function calendarWeakAnchors(question: string): { strong: string[][]; weak: string[] } {
   const { anchors, unquoted } = subjectAnchors(question);
   const quoted = new Set<string>();
-  for (const match of question.matchAll(QUOTED)) quoted.add(bm25Tokenize(match[1] ?? match[2] ?? match[3] ?? match[4] ?? "").join(" "));
+  for (const match of quotations(question)) quoted.add(bm25Tokenize(match[1] ?? match[2] ?? match[3] ?? match[4] ?? "").join(" "));
   const strong: string[][] = [];
   const weak: string[] = [];
   for (const span of anchors) {

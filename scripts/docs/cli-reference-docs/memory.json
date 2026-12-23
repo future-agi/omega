@@ -220,7 +220,8 @@
     },
     "dream run": {
       "--max-cost": "Maximum spend budget in USD for this dream pass.",
-      "--max-tokens": "Maximum token budget for this dream pass."
+      "--max-tokens": "Maximum token budget for this dream pass.",
+      "--without-undo": "Run the pass also when one undo cannot hold what it changes. It then says that it has no undo."
     },
     "dream schedule": {
       "--cron": "Cron expression specifying when automatic dream passes run.",

@@ -2557,16 +2557,24 @@ class StudioPriceBook implements StudioPriceLookup {
     // (undocumented)
     readonly file: string | undefined;
     static forStore(location: string, root?: string): StudioPriceBook;
-    priceOf(model: string): StudioPriceRates | undefined;
+    priceOf(model: string, call?: StudioPricedCall): StudioPriceRates | undefined;
     remove(model: string): StudioPriceTable;
     set(model: string, given: unknown, at?: Date): StudioPriceTable;
     table(): StudioPriceTable;
 }
 
 // @public
+interface StudioPricedCall {
+    // (undocumented)
+    readonly inputTokens?: number | undefined;
+    // (undocumented)
+    readonly serviceTier?: string | undefined;
+}
+
+// @public
 interface StudioPriceLookup {
     // (undocumented)
-    priceOf(model: string): StudioPriceRates | undefined;
+    priceOf(model: string, call?: StudioPricedCall): StudioPriceRates | undefined;
 }
 
 // @public (undocumented)

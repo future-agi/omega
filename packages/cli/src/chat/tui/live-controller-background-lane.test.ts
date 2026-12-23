@@ -90,13 +90,17 @@ const lastStatus = (frames: readonly Partial<TuiStatus>[]): Partial<TuiStatus> =
 describe("live TUI controller — a background lane's output goes through the TUI, never raw stdout", () => {
   let dir: string;
   const controllers: ChatTuiController[] = [];
-  beforeEach(async () => { dir = await mkdtemp(path.join(tmpdir(), "omega-bg-lane-")); });
+  beforeEach(async () => {
+    dir = await mkdtemp(path.join(tmpdir(), "omega-bg-lane-"));
+    vi.stubEnv("OMEGA_HOME", path.join(dir, "home"));
+  });
   afterEach(async () => {
     vi.restoreAllMocks();
     await Promise.allSettled(controllers.splice(0).map(async (controller) => {
       if (controller.shutdown !== undefined) await controller.shutdown();
       else controller.stop();
     }));
+    vi.unstubAllEnvs();
     await rm(dir, { recursive: true, force: true });
   });
 

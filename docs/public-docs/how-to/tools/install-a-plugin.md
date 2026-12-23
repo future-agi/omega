@@ -1,7 +1,7 @@
 # Install a plugin
 <!-- page: type=how-to status=ready backed-by=examples/docs/how-to/tools/ht1/install-a-plugin.ts applies-to=cli -->
 
-Add a plugin someone else wrote with `omega plugins`: read what it will run, install it switched off, check its files, then turn it on.
+Add someone else's plugin with `omega plugins`: read what it runs, install it switched off, check its files, then turn it on.
 
 ## When to use
 
@@ -17,7 +17,7 @@ Add a plugin someone else wrote with `omega plugins`: read what it will run, ins
 ## Before you start
 
 - A built checkout (`pnpm install && pnpm build`); here `omega` is `node packages/cli/dist/index.js`.
-- A plugin directory containing `omega.plugin.json`: `mkdir notes-plugin && cp examples/docs/how-to/tools/ht1/notes-plugin/omega.plugin.json examples/cookbook/16-mcp-notes-agent/notes-server.mjs notes-plugin/`.
+- A plugin directory with `omega.plugin.json`: `mkdir notes-plugin && cp examples/docs/how-to/tools/ht1/notes-plugin/omega.plugin.json examples/cookbook/16-mcp-notes-agent/notes-server.mjs notes-plugin/`.
 - Familiarity with [Plugins and capability packs](../../integrations/plugins-and-packs.md).
 
 ## Steps
@@ -25,9 +25,9 @@ Add a plugin someone else wrote with `omega plugins`: read what it will run, ins
 <!-- steps -->
 ### Read the manifest
 
-A plugin's only runnable part is an MCP server, which runs as its own process. The manifest says how to start it and which variables it reads:
+A plugin's only runnable part is an MCP server in its own process. The manifest says how to start it and which variables it reads:
 
-<!-- include: examples/docs/how-to/tools/ht1/notes-plugin/omega.plugin.json#L1-L28 -->
+<!-- include: examples/docs/how-to/tools/ht1/notes-plugin/omega.plugin.json#L1-L29 -->
 ```json
 {
   "manifest": "omega-plugin/v1",
@@ -52,6 +52,7 @@ A plugin's only runnable part is an MCP server, which runs as its own process. T
         "command": "node",
         "args": ["${pluginRoot}/notes-server.mjs"],
         "env": { "NOTES_FILE": "${config:NOTES_FILE}" },
+        "confine": false,
         "tools": ["add_note", "list_notes"]
       }
     ]
@@ -59,7 +60,7 @@ A plugin's only runnable part is an MCP server, which runs as its own process. T
 }
 ```
 
-`${pluginRoot}` is the plugin's directory, and `${config:NOTES_FILE}` the variable's value when the server starts. `tools` lists the server's tools that `omega chat` offers, and leaves the rest out. Read the program it runs, `notes-server.mjs`, first.
+`${pluginRoot}` is the plugin's directory, and `${config:NOTES_FILE}` the variable's value when the server starts. `omega chat` offers only the server's tools that `tools` lists. `"confine": false` asks to run outside chat's sandbox, where a server writes only its own folder and reaches only its `network` hosts. Read the program it runs, `notes-server.mjs`, first.
 
 ### Install it switched off
 
@@ -68,7 +69,7 @@ A plugin's only runnable part is an MCP server, which runs as its own process. T
 omega plugins add ./notes-plugin --disabled
 ```
 
-`add` prints what the plugin will run and the variables it reads, then asks. Off a terminal it installs nothing unless you add `--yes`. `--disabled` records the plugin without letting it start. The install records a sha256 fingerprint of the plugin's files, `dist/` and `build/` included, and of every installed package under `node_modules` (see Limits).
+`add` prints what the plugin will run and the variables it reads, then asks. It names the version and folder of an installed plugin with the same id, which it replaces. Off a terminal it installs nothing without `--yes`. `--disabled` records the plugin without letting it start. The install records a sha256 fingerprint of the plugin's files, `dist/` and `build/` included, and of every installed package under `node_modules` (see Limits).
 
 ### Check the files are the ones you read
 
@@ -77,28 +78,28 @@ omega plugins add ./notes-plugin --disabled
 omega plugins verify acme.notes
 ```
 
-`verify` hashes the files again and compares them with the fingerprint. It prints `ok` and exits 0, or `drifted` and exits 1.
+`verify` compares the files with the fingerprint. It prints `ok` and exits 0, or `drifted` and exits 1.
 
 ### Turn it on
 
 <!-- verified-by: examples/docs/how-to/tools/ht1/install-a-plugin.test.ts -->
 ```bash
-omega plugins enable acme.notes
+NOTES_FILE=$PWD/notes.json omega plugins enable acme.notes --unconfined
 NOTES_FILE=$PWD/notes.json omega plugins list
 ```
 
-Enabled, the plugin is `available` once its variables are set, `needs-config` before then. `NOTES_FILE=$PWD/notes.json omega plugins inspect acme.notes` shows the command that would start.
+`--unconfined` says yes to `"confine": false`; without it, chat asks. Enabled, the plugin is `available` once its variables are set. `NOTES_FILE=$PWD/notes.json omega plugins inspect acme.notes` shows the command that would start.
 <!-- /steps -->
 
 <details><summary>Source</summary>
 
-`add`, `verify`, `enable` and `list` (`packages/cli/src/plugin-command.ts:279-498`, `packages/cli/src/plugin-command.ts:604-739`); `tools` becomes the server's tool allowlist in `omega chat` (`packages/core/src/plugin-registry.ts:278`, `packages/cli/src/chat/mcp-tool-selection.ts:88-101`); the confirmation off a terminal (`packages/cli/src/plugin-command.ts:500-508`); the order of the availability checks, disabled first (`packages/core/src/plugin-registry.ts:97-118`); the fingerprint check (`packages/cli/src/plugin-store.ts:449-463`).
+`add`, `verify`, `enable` and `list` (`packages/cli/src/plugin-command.ts:336-697`, `packages/cli/src/plugin-command.ts:924-1104`); `tools` becomes the server's tool allowlist in `omega chat` (`packages/core/src/plugin-registry.ts:308`, `packages/cli/src/chat/mcp-tool-selection.ts:88-101`); the confirmation off a terminal (`packages/cli/src/plugin-command.ts:719-739`); the order of the availability checks, disabled first (`packages/core/src/plugin-registry.ts:120-142`); the fingerprint check (`packages/cli/src/plugin-store.ts:462-479`).
 
 </details>
 
 ## Check that it works
 
-The check runs these commands in a temporary directory with its own `HOME` and `OMEGA_HOME`. The directory prints as `<dir>`:
+The check runs these commands in a temporary directory, printed as `<dir>`, with its own `HOME` and `OMEGA_HOME`:
 
 <!-- verified-by: examples/docs/how-to/tools/ht1/install-a-plugin.test.ts -->
 ```bash
@@ -119,14 +120,16 @@ Notes (acme.notes@1.0.0)
   publisher: Acme
   root: <dir>/notes-plugin
   integrity: sha256:<fingerprint> over 2 file(s)
-  requires omega >=0.0.1 (running 1.8.2)
+  requires omega >=0.0.1 (running 1.9.0)
+
+  Reads configuration from the environment, or asks you and keeps the answers in the Omega home (secrets in a private file):
+    NOTES_FILE (required) — The JSON file the notes are kept in.
 
   Will run OUT OF PROCESS, behind Omega's MCP supervisor and approval gates:
     acme.notes.notes:  node ${pluginRoot}/notes-server.mjs
+      sets NOTES_FILE: ${config:NOTES_FILE}
+      sandbox: none: it runs without limits, with your full access, because a script added it with --yes
       tools bridge as acme.notes.notes_<tool>
-
-  Reads configuration from the environment (values are never stored here):
-    NOTES_FILE (required) — The JSON file the notes are kept in.
 
 Installed acme.notes@1.0.0 → <dir>/home/.omega/plugins.json
 Status: disabled (omega plugins enable <id>)
@@ -134,15 +137,20 @@ Status: disabled (omega plugins enable <id>)
 $ omega plugins verify acme.notes
   ok       acme.notes  sha256:<fingerprint>
 (exit 0)
-$ omega plugins enable acme.notes
+$ NOTES_FILE=$PWD/notes.json omega plugins enable acme.notes --unconfined
+acme.notes runs:
+    acme.notes.notes:  node ${pluginRoot}/notes-server.mjs
+      sets NOTES_FILE: ${config:NOTES_FILE}
 Enabled acme.notes.
+This changes nothing for now: a script added it, so its servers run without limits already.
 (exit 0)
 $ omega plugins list
 Installed plugins (1) — <dir>/home/.omega/plugins.json
 
-  acme.notes@1.0.0  needs-config (set the environment variable NOTES_FILE in the shell that starts omega, e.g. NOTES_FILE=<value> omega chat)
+  acme.notes@1.0.0  needs-config (set the environment variable NOTES_FILE in the shell that starts omega, e.g. NOTES_FILE=<value> omega chat, or run omega plugins enable <id> to save them)
     Notes — <dir>/notes-plugin
     servers: acme.notes.notes
+    acme.notes.notes runs without limits, because a script added the plugin with --yes. To turn the limits on: omega plugins add <dir>/notes-plugin --confine
 (exit 0)
 $ NOTES_FILE=$PWD/notes.json omega plugins list
 Installed plugins (1) — <dir>/home/.omega/plugins.json
@@ -150,23 +158,24 @@ Installed plugins (1) — <dir>/home/.omega/plugins.json
   acme.notes@1.0.0  available
     Notes — <dir>/notes-plugin
     servers: acme.notes.notes
+    acme.notes.notes runs without limits, because a script added the plugin with --yes. To turn the limits on: omega plugins add <dir>/notes-plugin --confine
 (exit 0)
 ```
 
-The registry, `plugins.json` in Omega home, is owner-readable only. After editing `notes-server.mjs`, the test checks that `verify` exits 1, marks the plugin `drifted` and prevents startup; `add` re-records it. For fresh installs, editing `dist/` fails `verify`, and so does editing any installed dependency.
+The registry, `plugins.json` in Omega home, is owner-readable only. After editing `notes-server.mjs`, the test checks that `verify` exits 1, marks the plugin `drifted` and prevents startup; `add` re-records it. For fresh installs, editing `dist/` fails `verify`, as does editing an installed dependency.
 
 ## Variations
 
 <!-- tabs -->
 <!-- tab: Use it from your own code -->
-`omega chat` starts every available plugin's servers by itself. An agent you run from code does not: read the registry, resolve the servers that may start, and connect to each. See [Use a plugin's tools in your own agent](../../integrations/plugins-and-packs.md#use-a-plugins-tools-in-your-own-agent).
+`omega chat` starts every available plugin's servers. An agent you run from code does not: read the registry, resolve the servers that may start, and connect to each ([Use a plugin's tools in your own agent](../../integrations/plugins-and-packs.md#use-a-plugins-tools-in-your-own-agent)).
 <!-- tab: Switch it off or remove it -->
-`omega plugins disable acme.notes` leaves it installed but prevents it from starting; `remove` takes it out of the registry.
+`omega plugins disable acme.notes` keeps it installed but stopped; `remove` takes it out of the registry and deletes its stored settings and the data its servers kept.
 <!-- /tabs -->
 
 <details><summary>Source</summary>
 
-`disable` and `remove` (`packages/cli/src/plugin-command.ts:711-769`); the registry path and its file mode (`packages/cli/src/plugin-store.ts:94-97`, `packages/cli/src/plugin-store.ts:557-571`).
+`disable` and `remove` (`packages/cli/src/plugin-command.ts:1034-1146`); the registry path and its file mode (`packages/cli/src/plugin-store.ts:96-99`, `packages/cli/src/plugin-store.ts:573-587`).
 
 </details>
 
@@ -174,29 +183,31 @@ The registry, `plugins.json` in Omega home, is owner-readable only. After editin
 
 > [!WARNING]
 > **Limits.**
-> - Plugins install from a local directory only, not from a registry or a URL.
-> - The fingerprint shows that files changed after you approved them. It says nothing about files you approved without reading.
+> - Plugins install from a local directory or an approved Hub entry (`omega plugins add hub:<publisher>/<name>`), not from other URLs.
+> - The fingerprint shows that files changed after you approved them. It says nothing about files you never read.
 > - `.omega`, `.git`, `.hg` and `.svn` are left out. In `node_modules`, links are recorded by their target and not followed. Over 2,000 packages, 20,000 files, 256 MiB or 12 levels is refused.
 > - A record made before dependencies were covered is checked without them unless you run `omega plugins verify --repin`, which trusts what `node_modules` holds then.
-> - A plugin's server runs with your user's permissions. It sees the minimal environment that every local MCP server gets, plus the variables its manifest grants.
+> - A sandboxed server keeps its data in `~/.omega-mcp-state` and cannot read your private folders.
+> - A plugin added [by a script](../../integrations/plugins-and-packs.md#options) or approved by Omega 1.9.0 or earlier stays outside the sandbox while unchanged; `omega plugins add <dir> --confine` puts it in.
+> - Outside the sandbox a server has your user's permissions, a minimal environment and the variables its manifest grants.
 
 <details><summary>Source</summary>
 
-`add` resolves its argument as a directory on disk (`packages/cli/src/plugin-command.ts:332-338`). The directories the fingerprint skips, and its size caps (`packages/cli/src/plugin-store.ts:39-49`, `packages/cli/src/plugin-store.ts:113-156`), and the dependency walk with its caps (`packages/cli/src/plugin-store.ts:180-294`); fingerprint verification and `--repin` (`packages/cli/src/plugin-store.ts:364-430`, `packages/cli/src/plugin-command.ts:615-672`). A plugin's server environment is built from its manifest's `env` (`packages/core/src/plugin-registry.ts:245-247`), and `omega chat` starts a stdio server with only a minimal environment plus that (`packages/cli/src/chat/mcp-bridge.ts:864-868`, `packages/core/src/mcp.ts:1039-1081`). `omega chat` resolves plugins with the fingerprint check at startup (`packages/cli/src/chat/plugin-mcp-servers.ts:67-80`).
+`add` resolves its argument as a directory on disk (`packages/cli/src/plugin-command.ts:477-483`). The directories the fingerprint skips, and its size caps (`packages/cli/src/plugin-store.ts:41-51`, `packages/cli/src/plugin-store.ts:115-158`), and the dependency walk with its caps (`packages/cli/src/plugin-store.ts:182-296`); fingerprint verification and `--repin` (`packages/cli/src/plugin-store.ts:366-443`, `packages/cli/src/plugin-command.ts:935-992`). A plugin's server environment is built from its manifest's `env` (`packages/core/src/plugin-registry.ts:274-276`), and `omega chat` starts a stdio server with only a minimal environment plus that (`packages/cli/src/chat/mcp-bridge.ts:1352-1361`, `packages/core/src/mcp.ts:1053-1114`). `omega chat` resolves plugins with the fingerprint check at startup (`packages/cli/src/chat/plugin-mcp-servers.ts:181-206`).
 
 </details>
 
 ## If something goes wrong
 
-- **`drifted — NOT started: the files changed since you approved them`.** Read what changed in the plugin's directory, then run `omega plugins add <dir>` again to re-record it, or `omega plugins remove <id>`.
-- **`needs-config (set the environment variable NOTES_FILE in the shell that starts omega, e.g. NOTES_FILE=<value> omega chat)`.**
-- **`Nothing was installed — omega.plugin.json is not valid:`** Each line after it names the problem: a manifest rule it breaks, a command file missing from the plugin, or a directory over 512 files or 16 MiB. The rules are in [The plugin manifest](../../integrations/plugins-and-packs.md#the-plugin-manifest-omegapluginjson).
+- **`drifted — NOT started: the files changed since you approved them`.** Read what changed, then re-record it with `omega plugins add <dir>`, or run `omega plugins remove <id>`.
+- **`needs-config (set the environment variable NOTES_FILE in the shell that starts omega, e.g. NOTES_FILE=<value> omega chat, or run omega plugins enable <id> to save them)`.**
+- **`Nothing was installed — omega.plugin.json is not valid:`** Each line after it names a problem: a broken manifest rule, a missing command file, or a directory over 512 files or 16 MiB. The rules are in [The plugin manifest](../../integrations/plugins-and-packs.md#the-plugin-manifest-omegapluginjson).
 - **`Did you mean: omega plugins add <dir>/plugin`.** A Hub plugin's manifest sits one level down: run the suggested command, or `omega hub add <name> --install`.
-- **`No plugin named '<id>' is installed.`** Use the `id` from the manifest, as `omega plugins list` prints it.
+- **`No plugin named '<id>' is installed.`** Use the manifest's `id`, as `omega plugins list` prints it.
 
 <details><summary>Source</summary>
 
-The availability lines (`packages/core/src/plugin-registry.ts:129-136`); the refusal to install and its reasons (`packages/cli/src/plugin-command.ts:381-382`, `packages/cli/src/plugin-store.ts:144-150`, `packages/cli/src/plugin-store.ts:392-408`); an unknown id (`packages/cli/src/plugin-command.ts:734`).
+The availability lines (`packages/core/src/plugin-registry.ts:153-160`); the refusal to install and its reasons (`packages/cli/src/plugin-command.ts:531-532`, `packages/cli/src/plugin-store.ts:146-152`, `packages/cli/src/plugin-store.ts:405-421`); an unknown id (`packages/cli/src/plugin-command.ts:1084`).
 
 </details>
 

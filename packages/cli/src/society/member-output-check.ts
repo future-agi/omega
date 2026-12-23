@@ -120,20 +120,22 @@ function goalSentences(goal: string): string[] {
 export function societyGoalNeedsWorkspace(goal: string, root: string): boolean {
   if (goalSentences(goal.slice(0, 20_000)).some((sentence) => WORKSPACE_ASK.test(sentence)))
     return true;
+  for (const _ of workspacePathsNamed(goal.slice(0, 20_000), root)) return true;
+  return false;
+}
+
+/** The files and directories `text` names that exist under `root`, as absolute paths. */
+export function* workspacePathsNamed(text: string, root: string): Generator<string> {
   const base = path.resolve(root);
-  const tokens = goal
-    .slice(0, 20_000)
-    .split(/[\s"'`()[\]{}<>,;|*]+/u)
-    .slice(0, 2_000);
+  const tokens = text.split(/[\s"'`()[\]{}<>,;|*]+/u).slice(0, 2_000);
   for (const raw of tokens) {
     const token = raw.replace(/[.:!?]+$/u, "");
     if (token.length === 0 || token.length > 1_024 || !/[/\\]|\.[\w-]/u.test(token)) continue;
     const resolved = path.resolve(base, token);
     const relative = path.relative(base, resolved);
     if (relative.length === 0 || relative.startsWith("..") || path.isAbsolute(relative)) continue;
-    if (existsSync(resolved)) return true;
+    if (existsSync(resolved)) yield resolved;
   }
-  return false;
 }
 
 /** True when the text is JSON (fenced or not) holding nothing: `[]`, `{}`, `null`, `""`, or objects of those. */
@@ -161,7 +163,8 @@ function isEmptyValue(value: unknown): boolean {
 const REFUSAL_STOP =
   /\bcontent[_ -]?filter(?:ed)?\b|\bcontent_blocked\b|\bguardrail_intervened\b/iu;
 /** Refusal words, counted only in a provider's error (`Model provider <id> failed: ...`), never in Omega's own. */
-const REFUSAL_WORDS = /\brefusal\b|\bsafeguards?\s+flagged\b|\bcontent\s+policy\b/iu;
+const REFUSAL_WORDS =
+  /\brefusal\b|\bsafeguards?\s+flagged\b|\bcontent\s+policy\b|\b(?:input|prompt|content|request)\s+(?:was|has\s+been)\s+flagged\b/iu;
 const PROVIDER_ERROR = /\bprovider\b[^\n]{0,120}?\bfailed\b/iu;
 
 /**

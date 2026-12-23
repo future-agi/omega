@@ -16,6 +16,9 @@ import { resolveConnectBackend } from "../../connect/backend.js";
 import { OmegaConnectStore, type ConnectVendor } from "../../connect/store.js";
 import { createLiveTuiController } from "./live-controller.js";
 import type { ChatTuiController, TuiEventHandlers, TuiMessage, TuiStatus } from "./types.js";
+import { useOwnOmegaHome } from "../own-omega-home.test-helper.js";
+
+useOwnOmegaHome();
 
 const KEY = ["fixture", "tui", "route", "key"].join("-");
 const KEY_ENV: Partial<Record<ConnectVendor, string>> = { google: "GEMINI_API_KEY", openrouter: "OPENROUTER_API_KEY" };

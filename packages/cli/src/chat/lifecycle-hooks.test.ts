@@ -171,6 +171,24 @@ describe("lifecycle-hooks schema validation and matchers", () => {
     expect(edited.messages.map((message) => message.content)).toEqual(["ship it", "Context from SessionStart hook:\nsession context", "Context from UserPromptSubmit hook:\nprompt context"]);
   });
 
+  it("gives an imported Claude Code hook the session it runs in, and reads its additional context", async () => {
+    const workspace = makeTempDir("omega-hooks-prompt-imported-");
+    const report = [process.execPath, "-e", 'const p=JSON.parse(require("node:fs").readFileSync(0,"utf8")); process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: p.hook_event_name, additionalContext: `${p.hook_event_name} in ${p.session_id}: ${p.prompt ?? "no prompt"}` } }))'];
+    writeHooksConfig(workspace, { hooks: { SessionStart: [{ command: report }], UserPromptSubmit: [{ command: report }] } });
+    const middleware = createChatLifecycleHooksMiddleware({ workspaceRoot: workspace, trusted: true });
+    const request = {
+      agent: { id: "chat", name: "chat", instructions: "", model: "test" },
+      messages: [{ role: "user", content: "ship it" }],
+      tools: [],
+      modalities: ["text"]
+    } as never;
+    const edited = await middleware.beforeModel!(request, { agent: { id: "chat" } as never, state: new Map(), turn: 0, sessionId: "session-1" } as never) as { messages: Array<{ content: unknown }> };
+    expect(edited.messages.map((message) => message.content)).toEqual([
+      "ship it",
+      "Context from SessionStart hook:\nSessionStart in session-1: no prompt",
+      "Context from UserPromptSubmit hook:\nUserPromptSubmit in session-1: ship it"
+    ]);
+  });
   it("keeps hook context on every model call: the session's for the session, the prompt's for its run", async () => {
     const workspace = makeTempDir("omega-hooks-prompt-repeat-");
     const counter = path.join(workspace, "runs.txt");
@@ -199,6 +217,20 @@ describe("lifecycle-hooks schema validation and matchers", () => {
     expect(await contents(new Map(), 0)).toEqual(both);
     // The hooks themselves ran once per session and once per run.
     expect(readFileSync(counter, "utf8").split("\n").filter(Boolean)).toEqual(["session context", "prompt context", "prompt context"]);
+  });
+
+  it("a refused prompt names the prompt hook and its reason, never a tool hook", async () => {
+    const refusal = async (decision: object) => {
+      const workspace = makeTempDir("omega-hooks-prompt-refused-");
+      writeHooksConfig(workspace, {
+        hooks: { UserPromptSubmit: [{ command: [process.execPath, "-e", `process.stdout.write(${JSON.stringify(JSON.stringify(decision))})`] }] }
+      });
+      const middleware = createChatLifecycleHooksMiddleware({ workspaceRoot: workspace, trusted: true });
+      const request = { agent: { id: "chat", name: "chat", instructions: "", model: "test" }, messages: [{ role: "user", content: "ship it" }], tools: [], modalities: ["text"] } as never;
+      return await middleware.beforeModel!(request, { agent: { id: "chat" } as never, state: new Map(), turn: 0 } as never) as { output?: string };
+    };
+    expect((await refusal({ decision: "block", reason: "no release on a Friday" })).output).toBe("UserPromptSubmit hook blocked this request: no release on a Friday");
+    expect((await refusal({ decision: "block" })).output).toBe("UserPromptSubmit hook blocked this request: Blocked by UserPromptSubmit hook.");
   });
 });
 
@@ -536,6 +568,73 @@ describe("lifecycle-hooks execution semantics, timeouts, and malformed config ha
     expect(nonFatal.blocked).toBe(false);
     expect(nonFatal.outcomes[0]?.outcome).toBe("error");
     expect(nonFatal.outcomes[0]?.exitCode).toBe(1);
+  });
+
+  it("emits Claude Code payload aliases and accepts hookSpecificOutput replies", async () => {
+    const workspace = makeTempDir("omega-hooks-compat-");
+    const payloadFile = path.join(workspace, "payload.json");
+    writeHooksConfig(workspace, {
+      hooks: {
+        PreToolUse: [{
+          matcher: "write_file",
+          command: [
+            process.execPath,
+            "-e",
+            `const fs=require("node:fs"); const p=JSON.parse(fs.readFileSync(0,"utf8")); fs.writeFileSync(${JSON.stringify(payloadFile)}, JSON.stringify(p)); process.stdout.write(JSON.stringify({ hookSpecificOutput: { permissionDecision: "allow", permissionDecisionReason: "normalized", updatedInput: { path: "safe.txt" } } }));`
+          ]
+        }]
+      }
+    });
+
+    const result = await runWorkspaceLifecycleHooks({
+      workspaceRoot: workspace,
+      event: "PreToolUse",
+      trusted: true,
+      sessionId: "session-3356",
+      turn: 7,
+      agentId: "main-agent",
+      toolName: "write_file",
+      toolInput: { path: "raw.txt" }
+    });
+
+    const payload = JSON.parse(readFileSync(payloadFile, "utf8")) as Record<string, unknown>;
+    expect(payload.toolName).toBe("write_file");
+    expect(payload.tool_name).toBe("write_file");
+    expect(payload.toolInput).toEqual({ path: "raw.txt" });
+    expect(payload.tool_input).toEqual({ path: "raw.txt" });
+    expect(payload.hook_event_name).toBe("PreToolUse");
+    expect(payload.cwd).toBe(workspace);
+    expect(payload.session_id).toBe("session-3356");
+    expect(payload.turn).toBe(7);
+    expect(payload.agent_id).toBe("main-agent");
+    expect(result.blocked).toBe(false);
+    expect(result.updatedInput).toEqual({ path: "safe.txt" });
+    expect(result.outcomes[0]?.reason).toBe("normalized");
+  });
+
+  it("maps a Claude Code deny permissionDecision to a blocked hook", async () => {
+    const workspace = makeTempDir("omega-hooks-deny-alias-");
+    writeHooksConfig(workspace, {
+      hooks: {
+        PreToolUse: [{
+          matcher: "write_file",
+          command: [
+            process.execPath,
+            "-e",
+            'process.stdout.write(JSON.stringify({ hookSpecificOutput: { permissionDecision: "deny", permissionDecisionReason: "Not permitted" } }));'
+          ]
+        }]
+      }
+    });
+
+    const result = await runWorkspaceLifecycleHooks({
+      workspaceRoot: workspace,
+      event: "PreToolUse",
+      trusted: true,
+      toolName: "write_file"
+    });
+    expect(result.blocked).toBe(true);
+    expect(result.blockReason).toBe("Not permitted");
   });
 
   it("enforces bounded timeout and kills hanging hook process groups cleanly", async () => {

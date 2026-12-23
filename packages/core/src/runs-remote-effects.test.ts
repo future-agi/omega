@@ -5,7 +5,7 @@ import {
 } from "./models.js";
 import { createRetryingModelProvider } from "./model-retry.js";
 import { InMemoryModelResponseCache, withModelResponseCache } from "./model-response-cache.js";
-import { linkWrappedProviderForDetection } from "./provider-detection-link.js";
+import { linkWrappedProviderForDetection, wrappedProviderForDetection } from "./provider-detection-link.js";
 import { withToolChoiceNoneRecovery } from "./tool-choice-none-recovery.js";
 import { InMemorySemanticResponseCache, withSemanticResponseCache } from "./semantic-response-cache.js";
 import { createSocietyTokenBudget, tokenBudgetedModelProvider } from "./society-token-budget.js";
@@ -150,6 +150,15 @@ describe("attemptRemoteEffectsRetryRefusal", () => {
     let layered: object = plain("base");
     for (let depth = 0; depth < 40; depth += 1) layered = Object.create(layered) as object;
     expect(attemptRemoteEffectsRetryRefusal(runtimeWith(layered as ModelProvider))).toBe("remote-effects-possible");
+  });
+
+  it("reads the link a wrapper of another copy of core recorded", async () => {
+    vi.resetModules();
+    const other = await import("./provider-detection-link.js");
+    expect(other.linkWrappedProviderForDetection).not.toBe(linkWrappedProviderForDetection);
+    const [wrapper, inner] = [plain("wrapper"), plain("inner")];
+    other.linkWrappedProviderForDetection(wrapper, inner);
+    expect(wrappedProviderForDetection(wrapper)).toBe(inner);
   });
 
   it("fails closed when a detection link chain nests past the bound", () => {

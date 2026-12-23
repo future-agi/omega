@@ -180,11 +180,11 @@ describe("C26 MCPCRED portable behavioral regressions", () => {
     expect(fs.readFileSync(file).equals(before)).toBe(true);
   });
 
-  it("cli-a-11 Windows writes refuse before creating credential files", () => {
+  it("cli-a-11 Windows writes refuse before creating credential files when the rights cannot be checked", () => {
     const descriptor = Object.getOwnPropertyDescriptor(process, "platform")!;
     try {
       Object.defineProperty(process, "platform", { ...descriptor, value: "win32" });
-      expect(() => setMcpSecret("FIXTURE_ACCESS", synthetic("win32"), env), "Windows credential write is unsupported").toThrow();
+      expect(() => setMcpSecret("FIXTURE_ACCESS", synthetic("win32"), env), "nothing can be proven private without the Windows programs").toThrow();
       expect(fs.existsSync(mcpSecretsPath(env))).toBe(false);
     } finally { Object.defineProperty(process, "platform", descriptor); }
   });

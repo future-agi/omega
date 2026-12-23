@@ -105,7 +105,7 @@ export function openQueue({ dir, store = "jsonl", clock, tenantWeights = TENANT_
 
 <details><summary>Source</summary>
 
-Log before memory, and one reducer for replay: `packages/core/src/harness-os/process-queue/queue.ts:78-217`. Torn JSONL lines are skipped: `packages/core/src/harness-os/runtime/persistence.ts:223-251`. The SQLite store: `packages/core/src/harness-os/process-queue/sqlite-store.ts:20-23`, `packages/core/src/harness-os/process-queue/sqlite-store.ts:199`. The defaults: `packages/core/src/harness-os/process-queue/queue.ts:55-59`.
+Log before memory, and one reducer for replay: `packages/core/src/harness-os/process-queue/queue.ts:78-217`. Torn JSONL lines are skipped: `packages/core/src/harness-os/runtime/persistence.ts:290-318`. The SQLite store: `packages/core/src/harness-os/process-queue/sqlite-store.ts:20-23`, `packages/core/src/harness-os/process-queue/sqlite-store.ts:199`. The defaults: `packages/core/src/harness-os/process-queue/queue.ts:55-59`.
 
 </details>
 
@@ -142,7 +142,7 @@ Keys are tenant-scoped; `done` retains its key. `dead`/`failed` means no recorde
 
 <details><summary>Source</summary>
 
-Live states and the per-tenant key: `packages/core/src/harness-os/process-queue/queue.ts:68`, `packages/core/src/harness-os/process-queue/queue.ts:610-619`. A dedup is a read: `packages/core/src/harness-os/process-queue/queue.ts:300-339`.
+Live states and the per-tenant key: `packages/core/src/harness-os/process-queue/queue.ts:69`, `packages/core/src/harness-os/process-queue/queue.ts:803-833`. A dedup is a read: `packages/core/src/harness-os/process-queue/queue.ts:930-969`.
 
 </details>
 
@@ -218,7 +218,7 @@ When `lease` returns nothing, a real worker sleeps and polls. This loop jumps th
 
 <details><summary>Source</summary>
 
-Lease, renew, complete and fail: `packages/core/src/harness-os/process-queue/queue.ts:341-479`. The scheduling order and age-up: `packages/core/src/harness-os/process-queue/scheduler.ts:6-22`, `packages/core/src/harness-os/process-queue/scheduler.ts:35-36`. Leases feed the fairness ledger: `packages/core/src/harness-os/process-queue/queue.ts:140-146`.
+Lease, renew, complete and fail: `packages/core/src/harness-os/process-queue/queue.ts:449-662`. The scheduling order and age-up: `packages/core/src/harness-os/process-queue/scheduler.ts:6-22`, `packages/core/src/harness-os/process-queue/scheduler.ts:35-36`. Leases feed the fairness ledger: `packages/core/src/harness-os/process-queue/queue.ts:238-243`.
 
 </details>
 
@@ -266,7 +266,7 @@ When the parent reopens the log, `incident-900` is still `leased` to the dead wo
 
 <details><summary>Source</summary>
 
-The expiry sweep: `packages/core/src/harness-os/process-queue/queue.ts:278-297`.
+The expiry sweep: `packages/core/src/harness-os/process-queue/queue.ts:373-429`.
 
 </details>
 
@@ -296,7 +296,7 @@ Settling a job needs its current lease id. The dead worker's lease id was replac
 
 <details><summary>Source</summary>
 
-Resolving a lease, and its errors: `packages/core/src/harness-os/process-queue/queue.ts:398-414`, `packages/core/src/harness-os/process-queue/errors.ts:26-89`.
+Resolving a lease, and its errors: `packages/core/src/harness-os/process-queue/queue.ts:506-522`, `packages/core/src/harness-os/process-queue/errors.ts:27-90`.
 
 </details>
 
@@ -330,7 +330,7 @@ Resolving a lease, and its errors: `packages/core/src/harness-os/process-queue/q
 
 <details><summary>Source</summary>
 
-The log is read at open: `packages/core/src/harness-os/process-queue/queue.ts:249-265`. SQLite's `event_seq` key: `packages/core/src/harness-os/process-queue/sqlite-store.ts:168`. Attempts versus `maxAttempts`: `packages/core/src/harness-os/process-queue/types.ts:57-60`. Renewal: `packages/core/src/harness-os/process-queue/queue.ts:426-432`. The sweep entry points: `packages/core/src/harness-os/process-queue/queue.ts:382`, `packages/core/src/harness-os/process-queue/queue.ts:501-503`. The plain append: `packages/core/src/harness-os/process-queue/queue.ts:310-312`, `packages/core/src/harness-os/runtime/persistence.ts:142-160`. The harness's own queue: `packages/core/src/harness-os/runtime/create-harness-os.ts:664-690`, `packages/core/src/harness-os/runtime/types.ts:538`.
+The log is read at open: `packages/core/src/harness-os/process-queue/queue.ts:249-265`. SQLite's `event_seq` key: `packages/core/src/harness-os/process-queue/sqlite-store.ts:168`. Attempts versus `maxAttempts`: `packages/core/src/harness-os/process-queue/types.ts:57-60`. Renewal: `packages/core/src/harness-os/process-queue/queue.ts:426-432`. The sweep entry points: `packages/core/src/harness-os/process-queue/queue.ts:382`, `packages/core/src/harness-os/process-queue/queue.ts:501-503`. The plain append: `packages/core/src/harness-os/process-queue/queue.ts:310-312`, `packages/core/src/harness-os/runtime/persistence.ts:209-227`. The harness's own queue: `packages/core/src/harness-os/runtime/create-harness-os.ts:664-690`, `packages/core/src/harness-os/runtime/types.ts:538`.
 
 </details>
 

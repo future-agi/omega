@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createTrackedInkRenderer } from "../ink-test-renderer.test-helper.js";
+import { promptTakesEnter } from "../prompt-ready.test-helper.js";
 import { defaultTuiTheme } from "../theme.js";
 import {
   ResourceManager,
@@ -83,6 +84,7 @@ describe("ResourceManager", () => {
     view.stdin.write("d");
     expect(onAction).not.toHaveBeenCalled();
     await vi.waitFor(() => expect(view.lastFrame() ?? "").toContain("enter to delete"));
+    await promptTakesEnter();
     view.stdin.write("\r");
     await vi.waitFor(() =>
       expect(onAction).toHaveBeenCalledWith("schedules", tabs[1]!.items[0], "delete"),
@@ -90,6 +92,39 @@ describe("ResourceManager", () => {
   });
 
   // A held `d` auto-repeats, so a repeated `d` must never be the confirming step.
+  it.each([
+    ["d and Enter", "d\r"],
+    ["d and two Enters", "d\r\r"],
+  ])("%s in one read ask, and delete nothing", async (_name, keys) => {
+    const onAction = vi.fn();
+    const view = render(
+      <ResourceManager theme={defaultTuiTheme} tabs={tabs} onAction={onAction} onClose={vi.fn()} />,
+    );
+    view.stdin.write("\x1b[C");
+    await vi.waitFor(() => expect(view.lastFrame() ?? "").toContain("[schedules]"));
+    view.stdin.write(keys);
+    await vi.waitFor(() => expect(view.lastFrame() ?? "").toContain("enter to delete"));
+    expect(onAction).not.toHaveBeenCalled();
+    await promptTakesEnter();
+    view.stdin.write("\r");
+    await vi.waitFor(() =>
+      expect(onAction).toHaveBeenCalledWith("schedules", tabs[1]!.items[0], "delete"),
+    );
+  });
+
+  it("Tab and Enter in one read open the item of the next tab", async () => {
+    const onAction = vi.fn();
+    const view = render(
+      <ResourceManager theme={defaultTuiTheme} tabs={tabs} onAction={onAction} onClose={vi.fn()} />,
+    );
+    await vi.waitFor(() => expect(view.lastFrame() ?? "").toContain("manage your Omega"));
+    view.stdin.write("\t\r");
+    await vi.waitFor(() =>
+      expect(onAction).toHaveBeenCalledWith("schedules", tabs[1]!.items[0], "open"),
+    );
+    expect(onAction).toHaveBeenCalledTimes(1);
+  });
+
   it("never deletes on a repeated d", async () => {
     const onAction = vi.fn();
     const view = render(
@@ -149,6 +184,7 @@ describe("ResourceManager", () => {
     await vi.waitFor(() =>
       expect(view.lastFrame() ?? "").toContain("enter to clear this session's transcript"),
     );
+    await promptTakesEnter();
     view.stdin.write("\r");
     await vi.waitFor(() =>
       expect(onAction).toHaveBeenCalledWith("sessions", sessionTabs[0]!.items[1], "delete"),

@@ -17,8 +17,18 @@ import type { Authorize, Gate, GatewayBrain, GatewayLogEvent, MessageEvent, Turn
 /** The reply a user sees when a turn throws — the failure is emitted, never leaked to the transport. */
 export const ERROR_REPLY = "⚠️ Something went wrong handling that — please try again.";
 
+/** Sent instead of an answer when a message is given up (`GatewayDedupeState`). */
+const GIVEN_UP_REPLY = "⚠️ The bot ended unexpectedly each time it worked on this message, so it will not try again. You can change the message and send it again.";
+
 /** How many recent message ids to remember for dedupe (bounded so a long-lived bot never grows unbounded). */
 const DEFAULT_DEDUPE_CAP = 4096;
+
+/**
+ * What `GatewayDedupeStore.begin` found: the message is now this process's to answer (`started`), another process
+ * is answering it (`running`), or it was answered before (`answered`). `given-up`: too many processes ended while
+ * answering it. It is this process's now, but only to say so: the runner replies with a notice and runs no turn.
+ */
+export type GatewayDedupeState = "started" | "running" | "answered" | "given-up";
 
 /** A record of the messages whose turn started, kept across restarts and shared by overlapping processes. */
 export interface GatewayDedupeStore {
@@ -30,6 +40,14 @@ export interface GatewayDedupeStore {
   claim(key: string): boolean;
   /** Forgets a claim, so the message runs when it is sent again. Without it, `GatewayRunner.release` changes nothing in the store. */
   release?(key: string): void;
+  /**
+   * Like `claim`, for a message whose caller says when its reply was delivered: it counts as answered only after
+   * `finish`. If the process ends before that, a later `begin` returns `started` again, or `given-up` when that
+   * happened too often. Without `begin`, `claim` is used.
+   */
+  begin?(key: string): GatewayDedupeState;
+  /** Records a message as answered, or, with `gaveUp`, as one whose reply could not be delivered. Neither runs again. */
+  finish?(key: string, gaveUp?: boolean): void;
 }
 
 /**
@@ -80,6 +98,12 @@ export interface GatewayRunner {
    * its record. Pass the same event object that `handle` got.
    */
   release?(event: MessageEvent): void;
+  /**
+   * Records a message that `handle` got with `confirms` as answered, and emits its `replied` event. Call it as soon as the
+   * platform accepted the reply, with the same event object. When the reply could not be delivered, say why in `failure`:
+   * the message is recorded as given up and an `error` event is emitted instead.
+   */
+  finish?(event: MessageEvent, failure?: string): void;
 }
 
 /** Per-message hooks for `GatewayRunner.handle`. */
@@ -92,6 +116,14 @@ export interface GatewayHandleOptions {
    * stranger must not see (the platform's "typing…" indicator) belong here. A throw from it is ignored.
    */
   readonly onAdmitted?: () => void;
+  /**
+   * The caller will call `finish` once the reply was delivered, or `release` when it was not. Until then the
+   * `dedupeStore` does not record the message as answered, so it runs again if the process ends first. Default
+   * false: it is recorded for good as its turn starts.
+   */
+  readonly confirms?: boolean;
+  /** Run the message also when it ran before, and leave the record of handled messages as it is. For a replay that somebody asked for. Default false. */
+  readonly again?: boolean;
 }
 
 /**
@@ -139,26 +171,32 @@ export function createGatewayRunner(options: GatewayRunnerOptions): GatewayRunne
   // The claims this runner made, by event. Another process's claim is never in here.
   const claimed = new WeakMap<MessageEvent, string>();
 
+  // The replies whose delivery the caller confirms: their length, until `finish` or `release` says how it went.
+  const undelivered = new WeakMap<MessageEvent, number>();
+
   // Per-session tail: chain each turn after the prior one for that session (no interleave).
   const tails = new Map<string, Promise<TurnResult>>();
 
   const dedupeStore = Object.hasOwn(options, "dedupeStore") ? options.dedupeStore : undefined;
   const queuesTurns = dedupeStore !== undefined && Object.hasOwn(options.brain, "queuesTurns") && options.brain.queuesTurns === true;
 
-  const runOne = async (event: MessageEvent, sessionKey: string, accountId: string | undefined, onProgress: ((partial: string) => void) | undefined, dedupeId: string | undefined): Promise<TurnResult> => {
+  const runOne = async (event: MessageEvent, sessionKey: string, accountId: string | undefined, opts: GatewayHandleOptions | undefined, dedupeId: string | undefined): Promise<TurnResult> => {
+    const onProgress = opts?.onProgress, confirms = opts?.confirms === true;
     let reply = "";
-    let duplicate = false;
+    let state: GatewayDedupeState | undefined;
     // Claimed as the turn starts, not on arrival: a message still waiting when the process stops is not
     // recorded, so its redelivery runs.
     const onStart = (): boolean => {
       if (dedupeStore === undefined || dedupeId === undefined) { return true; }
+      state = "started";
       try {
-        duplicate = !dedupeStore.claim(dedupeId);
-        if (!duplicate) claimed.set(event, dedupeId);
+        state = confirms && dedupeStore.begin !== undefined ? dedupeStore.begin(dedupeId) : dedupeStore.claim(dedupeId) ? "started" : "answered";
+        if (state === "started" || state === "given-up") claimed.set(event, dedupeId);
+        if (state === "given-up") emit({ kind: "error", source: event.source, error: `gave up on message ${dedupeId}: the bot ended each time it worked on it` });
       } catch (error) {
         emit({ kind: "error", source: event.source, error: `dedupe store: ${error instanceof Error ? error.message : String(error)}` });
       }
-      return !duplicate;
+      return state === "started";
     };
     try {
       if (queuesTurns || onStart()) reply = await options.brain.runTurn({
@@ -174,36 +212,56 @@ export function createGatewayRunner(options: GatewayRunnerOptions): GatewayRunne
       emit({ kind: "error", source: event.source, error: error instanceof Error ? error.message : String(error) });
       reply = ERROR_REPLY;
     }
-    if (duplicate) {
+    if (state === "running") {
+      if (dedupeId !== undefined) seen.delete(dedupeId); // it may be handed in again
+      return { status: "duplicate", sessionKey, running: true };
+    }
+    if (state === "answered") {
       emit({ kind: "duplicate", source: event.source });
       return { status: "duplicate", sessionKey };
     }
-    emit({ kind: "replied", source: event.source, chars: reply.length });
+    if (state === "given-up") reply = GIVEN_UP_REPLY;
+    // Answered without a turn, such as a "you have several requests waiting" reply: `finish` records that too.
+    if (state === undefined && confirms && dedupeId !== undefined) claimed.set(event, dedupeId);
+    if (confirms) undelivered.set(event, reply.length);
+    else emit({ kind: "replied", source: event.source, chars: reply.length });
     return { status: "ok", sessionKey, reply };
+  };
+
+  /** Ends this runner's claim on a message, if it has one. */
+  const settle = (event: MessageEvent, record: (id: string) => void): void => {
+    const id = claimed.get(event);
+    if (id === undefined) { return; }
+    claimed.delete(event);
+    try {
+      record(id);
+    } catch (error) {
+      emit({ kind: "error", source: event.source, error: `dedupe store: ${error instanceof Error ? error.message : String(error)}` });
+    }
   };
 
   return {
     release(event: MessageEvent): void {
-      const id = claimed.get(event);
-      if (id === undefined) { return; }
-      claimed.delete(event);
-      seen.delete(id);
-      try {
-        dedupeStore?.release?.(id);
-      } catch (error) {
-        emit({ kind: "error", source: event.source, error: `dedupe store: ${error instanceof Error ? error.message : String(error)}` });
-      }
+      undelivered.delete(event);
+      settle(event, (id) => { seen.delete(id); dedupeStore?.release?.(id); });
+    },
+    finish(event: MessageEvent, failure?: string): void {
+      const id = claimed.get(event) ?? event.messageId, chars = undelivered.get(event);
+      undelivered.delete(event);
+      settle(event, (key) => dedupeStore?.finish?.(key, failure !== undefined));
+      if (chars === undefined) return;
+      if (failure === undefined) emit({ kind: "replied", source: event.source, chars });
+      else emit({ kind: "error", source: event.source, error: `gave up on ${id === undefined ? "a message" : `message ${id}`}: its reply could not be delivered: ${failure}` });
     },
     async handle(event: MessageEvent, opts?: GatewayHandleOptions): Promise<TurnResult> {
       emit({ kind: "received", source: event.source });
       const sessionKey = keyOf(event);
-      const onProgress = opts?.onProgress;
 
       // Dedupe FIRST so a provider retry never re-runs a turn OR re-issues a pairing code. The key is scoped
       // by chat: provider message ids (Telegram, Slack) are only unique within one chat, and a denied
       // stranger's message must never suppress another chat's message that happens to share its id.
       let dedupeId: string | undefined;
-      if (event.messageId !== undefined) {
+      if (event.messageId !== undefined && opts?.again !== true) {
         // The thread joins the key when present: some platforms number messages per thread, so the same id
         // in two threads of one chat is two messages.
         const thread = event.source.threadId !== undefined ? `:t:${seg(event.source.threadId)}` : "";
@@ -249,7 +307,7 @@ export function createGatewayRunner(options: GatewayRunnerOptions): GatewayRunne
 
       // Serialize turns per session; run the tail after any in-flight turn for the same key.
       const prior = tails.get(sessionKey) ?? Promise.resolve<TurnResult>({ status: "ok", sessionKey });
-      const next = prior.then(() => runOne(event, sessionKey, accountId, onProgress, dedupeId), () => runOne(event, sessionKey, accountId, onProgress, dedupeId));
+      const next = prior.then(() => runOne(event, sessionKey, accountId, opts, dedupeId), () => runOne(event, sessionKey, accountId, opts, dedupeId));
       tails.set(sessionKey, next);
       try {
         return await next;

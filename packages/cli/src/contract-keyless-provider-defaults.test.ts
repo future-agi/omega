@@ -69,14 +69,15 @@ describe("omega contract --backend without an API key", { timeout: 30_000 }, () 
   it("names OpenAI's key variable for an OpenAI backend", async () => {
     const { stdout, exitCode } = await contract(["openai.json", "--backend", "openai", "--model", "o4-mini"]);
     expect(exitCode ?? 0).toBe(0);
-    expect(stdout).toContain("- Service tier: priority.");
+    expect(stdout).toContain("- Reasoning summary: auto, when a reasoning effort is set.");
+    expect(stdout).not.toContain("Service tier");
     expect(stdout.trimEnd().endsWith("No API key for openai: a run would stop here. Set OPENAI_API_KEY to run.")).toBe(true);
   });
 
   it("reads out the defaults of the vendor's default model when --model is left out", async () => {
     const { stdout, exitCode } = await contract(["anthropic.json", "--backend", "anthropic"]);
     expect(exitCode ?? 0).toBe(0);
-    expect(stdout).toContain("Provider defaults for claude-opus-5-5:\n");
+    expect(stdout).toContain("Provider defaults for claude-opus-5-6:\n");
     expect(stdout).toContain(WARNING);
   });
 
@@ -93,10 +94,10 @@ describe("omega contract --backend without an API key", { timeout: 30_000 }, () 
 
   it("resolves a model alias as a keyed run does, from --model or OMEGA_<VENDOR>_MODEL", async () => {
     const flag = JSON.parse((await contract(["anthropic.json", "--backend", "anthropic", "--model", "opus", "--json"])).stdout);
-    expect(flag.providerDefaults.model).toBe("claude-opus-5-5");
+    expect(flag.providerDefaults.model).toBe("claude-opus-5-6");
     vi.stubEnv("OMEGA_ANTHROPIC_MODEL", "opus");
     const variable = JSON.parse((await contract(["anthropic.json", "--backend", "anthropic", "--json"])).stdout);
-    expect(variable.providerDefaults.model).toBe("claude-opus-5-5");
+    expect(variable.providerDefaults.model).toBe("claude-opus-5-6");
   });
 
   it("a native vendor name typed in another case reads out the same way", async () => {

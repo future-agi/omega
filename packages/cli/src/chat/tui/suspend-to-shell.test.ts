@@ -1,3 +1,5 @@
+import { spawn } from "node:child_process";
+import { once } from "node:events";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   disableKeyboardEnhance,
@@ -6,6 +8,7 @@ import {
 } from "./terminal-input.js";
 import {
   TUI_SUSPEND_FALLBACK_MS,
+  shellCanResume,
   suspendTuiToShell,
   type TuiSuspendProcess,
 } from "./suspend-to-shell.js";
@@ -44,6 +47,8 @@ describe("suspendTuiToShell", () => {
         stdout: output,
         isRawModeSupported: true,
         setRawMode,
+        holdFrames: vi.fn(),
+        canResume: () => true,
         fullscreen: true,
         mouseEnabled: true,
         onResume,
@@ -82,6 +87,8 @@ describe("suspendTuiToShell", () => {
           stdout: output,
           isRawModeSupported: true,
           setRawMode,
+          holdFrames: vi.fn(),
+          canResume: () => true,
           fullscreen: true,
           onResume,
           process: signalProcess,
@@ -115,6 +122,8 @@ describe("suspendTuiToShell", () => {
         stdout: output,
         isRawModeSupported: true,
         setRawMode: vi.fn(),
+        holdFrames: vi.fn(),
+        canResume: () => true,
         onResume,
         process: signalProcess,
       });
@@ -138,11 +147,87 @@ describe("suspendTuiToShell", () => {
         stdout: { isTTY: false, write: vi.fn() },
         isRawModeSupported: false,
         setRawMode,
+        holdFrames: vi.fn(),
+        canResume: () => true,
         onResume: vi.fn(),
         process: signalProcess,
       }),
     ).toBe(false);
     expect(setRawMode).not.toHaveBeenCalled();
     expect(signalProcess.kill).not.toHaveBeenCalled();
+  });
+
+  it("leaves the terminal and the process alone when no shell can bring the chat back", () => {
+    const setRawMode = vi.fn();
+    const holdFrames = vi.fn();
+    const signalProcess: TuiSuspendProcess = {
+      prependOnceListener: vi.fn(),
+      kill: vi.fn(() => true),
+    };
+    expect(
+      suspendTuiToShell({
+        stdout: output,
+        isRawModeSupported: true,
+        setRawMode,
+        holdFrames,
+        canResume: () => false,
+        fullscreen: true,
+        onResume: vi.fn(),
+        process: signalProcess,
+      }),
+    ).toBe(false);
+    expect(output.writes).toEqual([]);
+    expect(setRawMode).not.toHaveBeenCalled();
+    expect(holdFrames).not.toHaveBeenCalled();
+    expect(signalProcess.kill).not.toHaveBeenCalled();
+  });
+});
+
+// Starts a command as the first process of a new terminal, prints the pid the command reports, waits for stdin to end.
+const ON_A_TERMINAL = `
+import os, pty, sys
+pid, master = pty.fork()
+if pid == 0:
+  os.execvp(sys.argv[1], sys.argv[1:])
+seen = b""
+while b";" not in seen:
+  seen += os.read(master, 1024)
+print(seen.decode().split(";")[0].split()[-1], flush=True)
+sys.stdin.read()
+os.close(master)
+`;
+
+describe.skipIf(process.platform === "win32")("shellCanResume", () => {
+  const program = 'echo "$$;"; exec sleep 60';
+  it.each([
+    [
+      "started by a shell with job control",
+      ["bash", "-c", `set -m; bash -c '${program}'; true`],
+      true,
+    ],
+    ["started by a shell without job control", ["bash", "-c", `bash -c '${program}'; true`], false],
+    ["the terminal's first process", ["bash", "-c", program], false],
+  ] as const)(
+    "%s",
+    async (_name, command, expected) => {
+      const terminal = spawn("python3", ["-I", "-c", ON_A_TERMINAL, ...command], {
+        stdio: ["pipe", "pipe", "inherit"],
+      });
+      const exited = once(terminal, "exit");
+      try {
+        const [line] = (await once(terminal.stdout, "data")) as [Buffer];
+        const pid = Number(line.toString());
+        expect(pid).toBeGreaterThan(1);
+        expect(shellCanResume(pid)).toBe(expected);
+      } finally {
+        terminal.stdin.end();
+        await exited;
+      }
+    },
+    30_000,
+  );
+
+  it("a process that is not there", () => {
+    expect(shellCanResume(-1)).toBe(false);
   });
 });

@@ -8226,7 +8226,7 @@ function optimizationResultEvidence(result: AgentOptimizationResult): AgentRelea
     status: result.accepted ? "accepted" : "baseline_retained",
     passed: result.selected.passed,
     score: result.selected.score,
-    summary: `Selected ${result.selected.candidate.id} at score ${result.selected.score}`
+    summary: `Selected ${result.selected.candidate.id} at score ${result.selected.score}`, ...optionalMetadata(cleanObject({ candidateVerdict: optimizationCandidateVerdict(result) }))
   };
 }
 
@@ -8241,7 +8241,7 @@ function workflowOptimizationResultEvidence(result: WorkflowOptimizationResult):
     metadata: cleanObject({
       selectedWorkflowId: result.selected.candidate.workflow.id,
       baselineWorkflowId: result.baseline.candidate.workflow.id,
-      accepted: result.accepted,
+      accepted: result.accepted, candidateVerdict: optimizationCandidateVerdict(result),
       ...(result.communicationProfile !== undefined ? { communicationProfile: toJsonValue(result.communicationProfile) as JsonValue } : {})
     })
   };
@@ -17109,3 +17109,56 @@ function stableStringify(value: JsonValue): string {
   }
   return JSON.stringify(value);
 }
+
+/** `metadata` when it holds something; evidence with nothing to add keeps no `metadata` field. */
+function optionalMetadata(metadata: JsonObject): { readonly metadata?: JsonObject } {
+  return Object.keys(metadata).length > 0 ? { metadata } : {};
+}
+
+/**
+ * The score, bar and baseline an optimizer result was decided on. `undefined` when the result does not
+ * hold both limits the bar is made of (a hand-built result, a file without `constraints`, or malformed
+ * baseline evidence): a bar is recorded only when it is known.
+ */
+function optimizationCandidateVerdict(result: {
+  readonly accepted: boolean;
+  readonly selected?: { readonly candidate?: { readonly id?: unknown }; readonly score?: unknown };
+  readonly baseline?: { readonly candidate?: { readonly id?: unknown }; readonly score?: unknown };
+  readonly constraints?: { readonly minScore?: number; readonly minImprovement?: number };
+}): JsonObject | undefined {
+  const constraints = ownField(result, "constraints") ?? {};
+  const minScore = ownField(constraints, "minScore");
+  const minImprovement = ownField(constraints, "minImprovement");
+  const selectedCandidateId = result.selected?.candidate?.id;
+  const baselineCandidateId = result.baseline?.candidate?.id;
+  const score = result.selected?.score;
+  const baselineScore = result.baseline?.score;
+  if (
+    typeof selectedCandidateId !== "string" ||
+    typeof baselineCandidateId !== "string" ||
+    !isFiniteNumber(minScore) ||
+    !isFiniteNumber(minImprovement) ||
+    !isFiniteNumber(score) ||
+    !isFiniteNumber(baselineScore)
+  ) {
+    return undefined;
+  }
+  const improvementBar = baselineScore + minImprovement;
+  const rawDelta = Number((score - baselineScore).toFixed(6));
+  return {
+    candidateId: selectedCandidateId,
+    score,
+    bar: Math.max(minScore, improvementBar),
+    barLabel: minScore > improvementBar ? "minScore" : "baseline + minImprovement",
+    baseline: { id: baselineCandidateId, score: baselineScore },
+    delta: Object.is(rawDelta, -0) ? 0 : rawDelta,
+    won: result.accepted
+  };
+}
+
+function isFiniteNumber(value: unknown): value is number {
+  return typeof value === "number" && Number.isFinite(value);
+}
+
+// Imported last so that no line above moves (the docs cite this file by line number).
+import { ownField } from "./own-fields.js";

@@ -97,7 +97,7 @@ function decodeHtmlEntities(s: string): string {
 
 /** Strip tags + collapse whitespace from an HTML fragment (result titles/snippets carry <b> etc.). */
 function stripHtml(fragment: string): string {
-  return decodeHtmlEntities(fragment.replace(/<[^>]*>/g, "")).replace(/\s+/g, " ").trim();
+  return decodeHtmlEntities(replaceTags(fragment, "")).replace(/\s+/g, " ").trim();
 }
 
 /** DDG HTML result links are sometimes wrapped in a `/l/?…&uddg=<encoded-real-url>` redirect. */
@@ -113,16 +113,16 @@ function unwrapDdgRedirect(href: string): string {
  * markup drift: title+url come from the anchor; the snippet is best-effort by document order.
  */
 function parseDuckDuckGoHtml(html: string, out: WebSearchResult[], limit: number, seen: Set<string>): void {
-  const linkRe = /<a\b[^>]*class="[^"]*\bresult__a\b[^"]*"[^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/gi;
-  const snippetRe = /class="[^"]*\bresult__snippet\b[^"]*"[^>]*>([\s\S]*?)<\/a>/gi;
+  // Both readers take one pass over the page: a link is an anchor whose class holds `result__a` before its `href`, and
+  // a snippet is what stands between a tag whose class holds `result__snippet` and the next `</a>`.
   const snippets: string[] = [];
-  let sm: RegExpExecArray | null;
-  while ((sm = snippetRe.exec(html)) !== null) { snippets.push(stripHtml(sm[1] ?? "")); }
-  let m: RegExpExecArray | null;
+  // A link and the snippet at the same place in the page's order belong together.
+  for (const markup of resultSnippets(html)) { snippets.push(stripHtml(markup)); }
   let idx = 0;
-  while ((m = linkRe.exec(html)) !== null && out.length < limit) {
-    const url = unwrapDdgRedirect(m[1] ?? "");
-    const title = stripHtml(m[2] ?? "");
+  for (const link of resultLinks(html)) {
+    if (out.length >= limit) break;
+    const url = unwrapDdgRedirect(link.href);
+    const title = stripHtml(link.markup);
     idx += 1;
     if (url.length === 0 || title.length === 0 || seen.has(url)) continue;
     if (!/^https?:\/\//i.test(url)) continue;
@@ -673,7 +673,7 @@ export const DEFAULT_SEARCH_PROVIDER_ID = "brave" as const;
  * `OMEGA_SEARCH_PROVIDER` names one: the first whose key is set is used. Google and SearXNG are not
  * listed, so they are used only when named.
  */
-export const SEARCH_PROVIDER_AUTO_ORDER = ["parallel", "brave", "tavily", "exa", "firecrawl", "you", "context", "perplexity", "serper", "serpapi"] as const;
+export const SEARCH_PROVIDER_AUTO_ORDER = ["parallel", "brave", "tavily", "exa", "firecrawl", "you", "perplexity", "serper", "serpapi", "context"] as const;
 
 /** The web search provider entry with this id, or `undefined`. */
 export function searchProviderById(id: string): SearchProviderEntry | undefined {
@@ -876,4 +876,7 @@ async function googleSearchError(res: { readonly status: number; json(): Promise
   return new Error(`${failed}: Google refused the key in GOOGLE_SEARCH_API_KEY or its project. ${GOOGLE_SEARCH_ENDS}`);
 }
 
+// Imports at the end so that no line above moves (the docs cite this file by line number).
+import { resultLinks, resultSnippets } from "./duckduckgo-result-page.js";
+import { replaceTags } from "./linear-text.js";
 import { sameHostFetch } from "./same-host-fetch.js";

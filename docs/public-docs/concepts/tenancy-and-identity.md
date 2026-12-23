@@ -103,7 +103,7 @@ no userId: recalled 0
 
 <details><summary>Source</summary>
 
-The fields on a run: `packages/core/src/types.ts:1496-1549`. The recall query: `packages/core/src/contexts.ts:242-254`. The automatic writes: `packages/core/src/runtime.ts:9822-9875`. The query fields and their fail-closed rule: `packages/memory/src/types.ts:1071-1096`. The tenant gate: `packages/memory/src/stores/memory.ts:12973-12979`, `packages/memory/src/stores/memory.ts:13207-13259`.
+The fields on a run: `packages/core/src/types.ts:1504-1557`. The recall query: `packages/core/src/contexts.ts:242-254`. The automatic writes: `packages/core/src/runtime.ts:9841-9894`. The query fields and their fail-closed rule: `packages/memory/src/types.ts:1071-1096`. The tenant gate: `packages/memory/src/stores/memory.ts:12973-12979`, `packages/memory/src/stores/memory.ts:13207-13259`.
 
 </details>
 
@@ -120,7 +120,7 @@ The fields on a run: `packages/core/src/types.ts:1496-1549`. The recall query: `
 
 <details><summary>Source</summary>
 
-`packages/core/src/harness-os/process-queue/queue.ts:4-12`, `packages/core/src/harness-os/process-queue/scheduler.ts:6-14`, `packages/core/src/harness-os/process-queue/scheduler.ts:38-39`, `packages/core/src/operation-authorization.ts:54-67`, `packages/core/src/harness-os/syscall/table.ts:244-254`, `packages/core/src/runtime.ts:7928-7938`, `packages/gateway/src/pairing.ts:1-11`, `packages/gateway/src/identity-store.ts:1-6`, `packages/gateway/src/session-key.ts:1-25`, `packages/gateway/src/runner.ts:105-108`, `packages/core/src/harness-os/tenant-lease/types.ts:1-24`. The work-queue case is pinned by `examples/docs/concepts/b/tenancy-and-identity.test.ts`. The durable journal's default keys: `packages/core/src/durable-task.ts:3064-3096`. Its epoch-level replay, recovery planning and compensation list the task and epoch and check the entries' tenancy first: `packages/core/src/durable-task.ts:1077-1083`, `packages/core/src/durable-task.ts:1360-1365`, `packages/core/src/durable-task.ts:2215-2223`, `packages/core/src/durable-task-epoch-tenancy.ts:145-207`. The journal cases are pinned by `examples/docs/help/known-issues/durable-runs.test.ts`.
+`packages/core/src/harness-os/process-queue/queue.ts:4-12`, `packages/core/src/harness-os/process-queue/scheduler.ts:6-14`, `packages/core/src/harness-os/process-queue/scheduler.ts:38-39`, `packages/core/src/operation-authorization.ts:54-67`, `packages/core/src/harness-os/syscall/table.ts:244-254`, `packages/core/src/runtime.ts:7947-7957`, `packages/gateway/src/pairing.ts:1-11`, `packages/gateway/src/identity-store.ts:1-6`, `packages/gateway/src/session-key.ts:1-25`, `packages/gateway/src/runner.ts:133-136`, `packages/core/src/harness-os/tenant-lease/types.ts:1-24`. The work-queue case is pinned by `examples/docs/concepts/b/tenancy-and-identity.test.ts`. The durable journal's default keys: `packages/core/src/durable-task.ts:3064-3096`. Its epoch-level replay, recovery planning and compensation list the task and epoch and check the entries' tenancy first: `packages/core/src/durable-task.ts:1077-1083`, `packages/core/src/durable-task.ts:1360-1365`, `packages/core/src/durable-task.ts:2215-2223`, `packages/core/src/durable-task-epoch-tenancy.ts:145-207`. The journal cases are pinned by `examples/docs/help/known-issues/durable-runs.test.ts`.
 
 </details>
 
@@ -135,7 +135,7 @@ The fields on a run: `packages/core/src/types.ts:1496-1549`. The recall query: `
 
 <details><summary>Source</summary>
 
-`packages/core/src/types.ts:1515-1533`, `packages/gateway/src/runner.ts:107-108`, `packages/core/src/runtime.ts:9824-9875`, `packages/memory/src/stores/memory.ts:285-289`, `packages/memory/src/stores/memory.ts:13184-13190`, `packages/core/src/learning.ts:1841-1848`, `packages/core/src/learning.ts:7547-7548`.
+`packages/core/src/types.ts:1523-1541`, `packages/gateway/src/runner.ts:135-136`, `packages/core/src/runtime.ts:9843-9894`, `packages/memory/src/stores/memory.ts:285-289`, `packages/memory/src/stores/memory.ts:13184-13190`, `packages/core/src/learning.ts:1841-1848`, `packages/core/src/learning.ts:7547-7548`.
 
 </details>
 

@@ -109,11 +109,17 @@ describe("chatModelEffortProfile: the levels each model takes", () => {
     ).toMatchObject({ level: "high", fellBack: false });
   });
 
-  it("Claude's own default: medium on Fable 5.2 and the 5.5 models, high elsewhere", () => {
+  it("Claude's own default: medium on Fable 5.2, the 5.5 models, Opus 5.6 and Sonnet 5.6, high elsewhere", () => {
     expect(chatModelEffortProfile({ model: "claude-opus-5-5" }).modelDefault).toBe("medium");
     expect(chatModelEffortProfile({ model: "claude-sonnet-5-5" }).modelDefault).toBe("medium");
+    expect(chatModelEffortProfile({ model: "claude-opus-5-6" }).modelDefault).toBe("medium");
+    expect(chatModelEffortProfile({ model: "claude-sonnet-5-6" }).modelDefault).toBe("medium");
     expect(chatModelEffortProfile({ model: "claude-fable-5-2" }).modelDefault).toBe("medium");
     expect(chatModelEffortProfile({ model: "claude-opus-4-8" }).modelDefault).toBe("high");
+  });
+
+  it("Claude on Poe takes no effort: Poe lists supports_reasoning_effort false", () => {
+    expect(levels("claude-sonnet-5.5", { vendor: "poe" })).toEqual([]);
   });
 
   it("max reaches only the vendor's own API: an aggregator route stops at xhigh", () => {
@@ -153,10 +159,10 @@ describe("chatModelEffortProfile: fast tiers by route", () => {
     expect(chatModelEffortProfile({ model: "claude-opus-5-5" }).fast).toBeUndefined();
   });
 
-  it("OpenAI: priority processing on the API (on by default there), the Fast tier on the ChatGPT-account backend", () => {
+  it("OpenAI: priority processing on the API (off until it is asked for), the Fast tier on the ChatGPT-account backend", () => {
     expect(
       chatModelEffortProfile({ model: "gpt-5.5", vendor: "openai", authMode: "apiKey" }).fast,
-    ).toMatchObject({ kind: "openai-priority", defaultOn: true });
+    ).toMatchObject({ kind: "openai-priority", defaultOn: false });
     expect(
       chatModelEffortProfile({ model: "gpt-6-luna", vendor: "openai", authMode: "oauth" }).fast,
     ).toMatchObject({ kind: "codex-fast", defaultOn: false });
@@ -177,14 +183,14 @@ describe("chatModelEffortProfile: fast tiers by route", () => {
     ).toBeUndefined();
   });
 
-  it("OpenAI's API: a model with no effort setting still has the priority tier the provider sends by default", () => {
+  it("OpenAI's API: a model with no effort setting still has the priority tier to choose", () => {
     const gpt4o = chatModelEffortProfile({ model: "gpt-4o", vendor: "openai", authMode: "apiKey" });
     expect(gpt4o.levels).toEqual([]);
-    expect(gpt4o.fast).toMatchObject({ kind: "openai-priority", defaultOn: true });
+    expect(gpt4o.fast).toMatchObject({ kind: "openai-priority", defaultOn: false });
+    expect(chatRequestSpeed(settings(), gpt4o)).toBeUndefined();
+    expect(chatRequestSpeed(settings({ fastTier: true }), gpt4o)).toBe("fast");
     expect(chatRequestSpeed(settings({ fastTier: false }), gpt4o)).toBe("standard");
-    expect(chatEffortStartNotice(settings(), gpt4o)).toMatch(
-      /priority processing is on by default on this route/,
-    );
+    expect(chatEffortStartNotice(settings(), gpt4o)).toBeUndefined();
     // Elsewhere a model with no effort setting has no tier either.
     expect(
       chatModelEffortProfile({ model: "gpt-4o", vendor: "openai", authMode: "oauth" }).fast,
@@ -379,9 +385,9 @@ describe("fitting, memory and fallback", () => {
 });
 
 describe("fast tier state", () => {
-  it("the route default holds until the operator chooses; the request speed is sent only after a choice", () => {
+  it("the fast tier stays off until the operator chooses; the request speed is sent only after a choice", () => {
     const api = chatModelEffortProfile({ model: "gpt-5.5", vendor: "openai", authMode: "apiKey" });
-    expect(chatFastTierOn(settings(), api)).toBe(true);
+    expect(chatFastTierOn(settings(), api)).toBe(false);
     expect(chatRequestSpeed(settings(), api)).toBeUndefined();
     expect(chatRequestSpeed(settings({ fastTier: false }), api)).toBe("standard");
     const opus = chatModelEffortProfile({ model: "claude-opus-5-5", vendor: "anthropic" });
@@ -418,15 +424,24 @@ describe("what the operator reads", () => {
     expect(card).toContain("Pick a reasoning model with /model to use /effort.");
   });
 
+  it("an explicit off setting is shown as no effort sent", () => {
+    const profile = chatModelEffortProfile({ model: "claude-opus-5-5", vendor: "anthropic" });
+    const resolved = resolveChatEffort(settings({ effort: "off", effortChosen: true }), profile);
+    expect(resolved).toMatchObject({ requested: "off", level: undefined, modelDecides: false });
+    expect(formatChatEffortCard(settings({ effort: "off", effortChosen: true }), profile)).toContain(
+      "reasoning off: no effort is sent to claude-opus-5-5",
+    );
+  });
+
   it("the menu lists only the model's levels, marks the one in use and the model default, then the fast row", () => {
     const rows = chatEffortMenuChoices(
       settings({ effort: "high", effortChosen: true }),
       chatModelEffortProfile({ model: "claude-opus-5-5", vendor: "anthropic" }),
     );
-    expect(rows.map((row) => row.value)).toEqual(["low", "medium", "high", "xhigh", "max", "fast"]);
-    expect(rows[1]!.summary).toMatch(/^model default · /);
-    expect(rows[2]!.summary).toMatch(/^in use · /);
-    expect(rows[5]!.summary).toMatch(/^turn on fast mode · /);
+    expect(rows.map((row) => row.value)).toEqual(["off", "low", "medium", "high", "xhigh", "max", "fast"]);
+    expect(rows[2]!.summary).toMatch(/^model default · /);
+    expect(rows[3]!.summary).toMatch(/^in use · /);
+    expect(rows[6]!.summary).toMatch(/^turn on fast mode · /);
   });
 
   it("a switch notice appears only when a setting does not carry over as it was", () => {
@@ -454,7 +469,9 @@ describe("what the operator reads", () => {
   });
 
   it("a route that bills a faster tier by default says so once, until the operator chooses", () => {
-    const api = chatModelEffortProfile({ model: "gpt-5.5", vendor: "openai", authMode: "apiKey" });
+    const standard = chatModelEffortProfile({ model: "gpt-5.5", vendor: "openai", authMode: "apiKey" });
+    expect(chatEffortStartNotice(settings(), standard)).toBeUndefined();
+    const api = { ...standard, fast: { ...standard.fast!, defaultOn: true } };
     expect(chatEffortStartNotice(settings(), api)).toMatch(
       /^priority processing is on by default on this route .*\/fast off uses the standard tier\.$/,
     );

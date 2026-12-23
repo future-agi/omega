@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { FORM_QUIET_MS } from "./form-command.js";
 import { ChatApp, IDLE_CTRL_C_EXIT_WINDOW_MS } from "./App.js";
 import { createTrackedInkRenderer } from "./ink-test-renderer.test-helper.js";
 import { createMockTuiController } from "./mock-controller.js";
@@ -33,6 +34,7 @@ import type { ReusableLoginVendor } from "../reusable-login.js";
 vi.mock("../reusable-login.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../reusable-login.js")>()),
   detectReusableLogins: () => [],
+  detectReusableLoginEntries: () => [],
 }));
 
 /**
@@ -517,7 +519,7 @@ describe("ChatApp (Ink integration)", () => {
 
     stdin.write("\r");
 
-    await vi.waitFor(() => expect(completeOnboarding).toHaveBeenCalledWith("anthropic"));
+    await vi.waitFor(() => expect(completeOnboarding).toHaveBeenCalledWith("anthropic", "claude-opus-4-8"));
     await vi.waitFor(() => expect(lastFrame() ?? "").not.toContain("how do you want to start?"));
     unmount();
   });
@@ -601,6 +603,110 @@ describe("ChatApp (Ink integration)", () => {
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("enter an API key"));
     expect(loginReuse).not.toHaveBeenCalled();
     expect(completeOnboarding).not.toHaveBeenCalled();
+    unmount();
+  });
+
+  const rowsReadable = () => new Promise((resolve) => setTimeout(resolve, 700)); // a found sign-in is used only after its row could be read
+
+  it("starts with the found sign-in that was picked; nothing is read before that Enter", async () => {
+    const base = createMockTuiController({ schedule: () => {} });
+    const loginReuse = vi.fn(async () => ({ ok: true as const, vendor: "openai" }));
+    const completeOnboarding = vi.fn(() => ({ ok: true as const, backend: "openai", model: "gpt-5.6-terra", completedAt: "2026-06-29T00:00:00.000Z" }));
+    const controller = {
+      ...base,
+      start(h: TuiEventHandlers) {
+        h.onModelOptions([{ vendor: "openai", label: "OpenAI", defaultModel: "gpt-5.6-terra", configured: false, via: "none" }]);
+        h.onStatus({ statusLabel: "ready", busy: false });
+      },
+      loginReuse,
+      completeOnboarding,
+    };
+    const { lastFrame, stdin, unmount } = render(<ChatApp controller={controller} initialStatus={STATUS} onboarding columns={100} detectReusableLogins={() => ["codex", "claude-code"] as const} />);
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("3. use your ChatGPT sign-in from Codex"));
+    expect(lastFrame() ?? "").toContain("4. use your Claude sign-in from Claude Code");
+    await rowsReadable();
+    stdin.write("3");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("▸ 3. use your ChatGPT sign-in from Codex"));
+    expect(loginReuse).not.toHaveBeenCalled();
+    stdin.write("\r");
+    stdin.write("\r");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("setup complete — using your ChatGPT sign-in from Codex"));
+    expect(loginReuse).toHaveBeenCalledTimes(1);
+    expect(loginReuse).toHaveBeenCalledWith(["codex"]);
+    expect(completeOnboarding).toHaveBeenCalledWith("openai");
+    expect(lastFrame() ?? "").not.toContain("how do you want to start?");
+    unmount();
+  });
+
+  it("never shows a key pasted on the start screen, or right after the key field opened from it", async () => {
+    const pasted = `test-key-${"x1".repeat(12)}`;
+    const base = createMockTuiController({ schedule: () => {} });
+    const loginReuse = vi.fn(async () => ({ ok: true as const, vendor: "openai" }));
+    const loginApiKey = vi.fn(async () => ({ ok: false as const, reason: "not in this test" }));
+    const controller = {
+      ...base,
+      start(h: TuiEventHandlers) {
+        h.onModelOptions([{ vendor: "openai", label: "OpenAI", defaultModel: "gpt-5.6-terra", configured: false, via: "none" }]);
+        h.onStatus({ statusLabel: "ready", busy: false });
+      },
+      loginReuse,
+      loginApiKey,
+    };
+    const open = async () => {
+      const app = render(<ChatApp controller={controller} initialStatus={STATUS} onboarding columns={100} detectReusableLogins={() => ["codex"] as const} />);
+      await vi.waitFor(() => expect(app.lastFrame() ?? "").toContain("3. use your ChatGPT sign-in from Codex"));
+      await settleInkInput();
+      return app;
+    };
+    const first = await open();
+    first.stdin.write(`\u001b[200~${pasted}\u001b[201~`);
+    await vi.waitFor(() => expect(first.lastFrame() ?? "").toContain("that text is not kept, because it may hold an API key"));
+    first.stdin.write("\r"); // the Enter behind a pasted key chooses nothing
+    await settleInkInput();
+    first.stdin.write("\u001b"); // closes the start screen: the message box is on screen
+    await vi.waitFor(() => expect(first.lastFrame() ?? "").not.toContain("how do you want to start?"));
+    expect(first.frames.join("\n")).not.toContain(pasted);
+    first.unmount();
+
+    const second = await open();
+    second.stdin.write("\r");
+    await vi.waitFor(() => expect(second.lastFrame() ?? "").toContain("1. Use an API key"));
+    await settleInkInput();
+    second.stdin.write("1");
+    second.stdin.write(`\u001b[200~${pasted}\u001b[201~`);
+    await vi.waitFor(() => expect(second.lastFrame() ?? "").toContain("enter an API key"));
+    await settleInkInput();
+    expect(second.frames.join("\n")).not.toContain(pasted);
+    expect(loginReuse).not.toHaveBeenCalled();
+    expect(loginApiKey).not.toHaveBeenCalled();
+    second.unmount();
+  });
+
+  it("starts with no found sign-in while a message typed on the start screen waits in the message box", async () => {
+    const base = createMockTuiController({ schedule: () => {} });
+    const loginReuse = vi.fn(async () => ({ ok: true as const, vendor: "openai" }));
+    const controller = {
+      ...base,
+      start(h: TuiEventHandlers) {
+        h.onModelOptions([{ vendor: "openai", label: "OpenAI", defaultModel: "gpt-5.6-terra", configured: false, via: "none" }]);
+        h.onStatus({ statusLabel: "ready", busy: false });
+      },
+      loginReuse,
+    };
+    const { lastFrame, stdin, unmount } = render(<ChatApp controller={controller} initialStatus={STATUS} onboarding columns={100} detectReusableLogins={() => ["codex"] as const} />);
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("3. use your ChatGPT sign-in from Codex"));
+    await rowsReadable();
+    for (const key of [..."3 bugs to fix", "\r", "\u001b[A", "\u001b[B", "\u001b[B"]) {
+      stdin.write(key);
+      await settleInkInput();
+    }
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("▸ 3. use your ChatGPT sign-in from Codex"));
+    await rowsReadable();
+    stdin.write("\r");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("your text waits in the message box"));
+    stdin.write("\u001b");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("3 bugs to fix"));
+    expect(loginReuse).not.toHaveBeenCalled();
     unmount();
   });
 
@@ -778,6 +884,7 @@ describe("ChatApp (Ink integration)", () => {
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("quick setup"));
 
     stdin.write("2");
+    stdin.write("\r");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("welcome"));
     stdin.write("\r");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("log in / add a provider"));
@@ -811,6 +918,7 @@ describe("ChatApp (Ink integration)", () => {
       );
       await vi.waitFor(() => expect(lastFrame() ?? "").toContain("connect a model"));
       stdin.write("2"); // guided path
+      stdin.write("\r");
       await vi.waitFor(() => expect(lastFrame() ?? "").toContain("step 1/6"));
       for (let step = 2; step <= 6; step += 1) {
         stdin.write("S"); // uppercase: lowercase s is TEXT (it occurs in ordinary prose)
@@ -1031,7 +1139,8 @@ describe("ChatApp (Ink integration)", () => {
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
     await submitSlashLine(stdin, lastFrame, "/model");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("OpenAI")); // picker open
-    stdin.write("2"); // quick-pick row 2 = OpenAI (unconfigured in the demo catalog) → its model list
+    stdin.write("2"); // row 2 = OpenAI (unconfigured in the demo catalog)
+    stdin.write("\r"); // → its model list
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("OpenAI — pick a model"));
     stdin.write("\r"); // select the first listed model → the switch is attempted and refused
     await vi.waitFor(() => {
@@ -1420,6 +1529,7 @@ describe("ChatApp — Escape (Phase R)", () => {
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
     stdin.write("alpha beta gamma");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("alpha beta gamma"));
+    await new Promise((r) => setTimeout(r, 150)); // Enter right behind a whole read waits a moment
     stdin.write("\r"); // submit → user echo into transcript, composer clears, history records it
     await vi.waitFor(() => expect((lastFrame() ?? "").match(/alpha beta gamma/g) ?? []).toHaveLength(1));
     // Rewind must not depend on React committing the history render between submit and the keys.
@@ -1801,6 +1911,23 @@ describe("ChatApp — /schedule (Phase V: the wired path App→parser→controll
 });
 
 describe("ChatApp — process panel per-row cancel (Phase V.4)", () => {
+  it("shows the main process CPU, RSS and disk line when rows come from the async process list", async () => {
+    const base = createMockTuiController({ schedule: (fn) => { fn(); } });
+    const controller: typeof base = {
+      ...base,
+      listProcessesAsync: async () => [
+        { id: "sh-1", kind: "shell" as const, label: "sleep 30", status: "running" as const }
+      ]
+    };
+    // Only the async list: the panel must sample host resources on that path too.
+    delete (controller as { listProcesses?: unknown }).listProcesses;
+    const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} />);
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+    await submitSlashLine(stdin, lastFrame, "/ps");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("sleep 30"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/main · CPU .* · RSS \d/u));
+  });
+
   it("redacts scheduled and background process rows supplied by a controller", async () => {
     const secret = "sk-ant-process-secret-424242";
     const base = createMockTuiController({ schedule: (fn) => { fn(); } });
@@ -1817,6 +1944,21 @@ describe("ChatApp — process panel per-row cancel (Phase V.4)", () => {
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("scheduled"));
     expect(lastFrame() ?? "").not.toContain(secret);
     expect(lastFrame() ?? "").not.toContain("/Users/alice/.omega/connect.json");
+  });
+
+  it("the newest output line of a background shell shows without its secrets and terminal codes", async () => {
+    const secret = "sk-ant-process-secret-424242";
+    const base = createMockTuiController({ schedule: (fn) => { fn(); } });
+    const controller = {
+      ...base,
+      listProcesses: () => [{ id: "job_1", kind: "shell" as const, label: "npm run dev", status: "running" as const, output: `\u001b[2Jready \u001b]0;renamed\u0007${secret} on 3000` }]
+    } as typeof base;
+    const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} />);
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+    await submitSlashLine(stdin, lastFrame, "/processes");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("↳ ready"));
+    expect(lastFrame() ?? "").not.toContain(secret);
+    expect(lastFrame() ?? "").not.toMatch(/\u001b\[2J|\u001b\]0;|renamed/u);
   });
 
   it("'k' on a selected scheduled row cancels that scheduled task (not the active turn)", async () => {
@@ -2023,6 +2165,23 @@ describe("ChatApp — process panel per-row cancel (Phase V.4)", () => {
     stdin.write("k");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("/mcp disable notion"));
     expect(interrupted).toBe(0); // no fall-through to the global interrupt
+  });
+});
+
+describe("ChatApp — focus view", () => {
+  it("keeps the scrollback transcript and points to --fullscreen when /focus is asked for outside it", async () => {
+    let handlers: TuiEventHandlers | undefined;
+    const base = createMockTuiController({ schedule: () => {} });
+    const controller = { ...base, start(h: TuiEventHandlers) { handlers = h; base.start(h); } };
+    const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} />);
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+    handlers!.onMessage({ id: "focus-history", role: "assistant", text: "an earlier settled answer" });
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("an earlier settled answer"));
+    await submitSlashLine(stdin, lastFrame, "/focus on");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("focus view needs the full-screen layout"));
+    const frame = lastFrame() ?? "";
+    expect(frame).not.toContain("focus · latest turn");
+    expect(frame.match(/an earlier settled answer/gu)).toHaveLength(1);
   });
 });
 
@@ -2309,6 +2468,7 @@ describe("ChatApp — W1-03 one queue (alt+↑ pop-to-edit, honest footer, contr
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
     stdin.write("first job");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("first job"));
+    await new Promise((r) => setTimeout(r, 150)); // Enter right behind a whole read waits a moment
     stdin.write("\r");
     // Synchronize on the RENDERED busy placeholder (a committed frame), not the spy — React commits
     // the composer clear asynchronously, and typing before the commit would append to the old draft.
@@ -2389,6 +2549,7 @@ describe("ChatApp — W1-03 one queue (alt+↑ pop-to-edit, honest footer, contr
     const paste = Array.from({ length: 9 }, (_, i) => `log line ${i} SECRET_MARKER_${i}`).join("\n");
     stdin.write(paste);
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("[pasted 9 lines — sent in full]"));
+    await new Promise((r) => setTimeout(r, 150)); // a line break right behind unmarked lines is still pasted text
     stdin.write("\r");
     await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/queued/i));
     // Settle the first turn → the queued paste drains: full payload runs, short token echoes.
@@ -2814,6 +2975,7 @@ describe("ChatApp — W2-06 probe-first /mcp add (bridge-now offer)", () => {
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
     await submitSlashLine(stdin, lastFrame, "/mcp add demo npx -y pkg");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("bridge now? [Y/n/select]"));
+    await new Promise((resolve) => setTimeout(resolve, 650)); // time to read the question
     expect(probed).toEqual([{ name: "demo" }]); // the probe ran with the parsed entry
     // Answer Y through the composer — the offer consumes it and runs the real reconnect path.
     stdin.write("y");
@@ -2823,12 +2985,28 @@ describe("ChatApp — W2-06 probe-first /mcp add (bridge-now offer)", () => {
     expect(reconnected).toEqual(["demo"]);
   });
 
+  it.each([["Enter", "\r"], ["y and Enter", "y\r"]])("%s typed before the question could be read does not answer it; Enter after it does", async (_name, keys) => {
+    const { controller, reconnected } = makeProbeController();
+    const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} />);
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+    await submitSlashLine(stdin, lastFrame, "/mcp add demo npx -y pkg");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("bridge now? [Y/n/select]"), { interval: 5 });
+    await new Promise((resolve) => setTimeout(resolve, FORM_QUIET_MS + 50)); // not together with the command
+    stdin.write(keys);
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("so it did not answer it"));
+    expect(reconnected).toEqual([]);
+    await new Promise((resolve) => setTimeout(resolve, 650));
+    stdin.write("\r");
+    await vi.waitFor(() => expect(reconnected).toEqual(["demo"]));
+  });
+
   it("'select' lists the probed tools and re-asks; a non-answer input dismisses the offer", async () => {
     const { controller, reconnected } = makeProbeController();
     const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} />);
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
     await submitSlashLine(stdin, lastFrame, "/mcp add demo npx -y pkg");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("bridge now? [Y/n/select]"));
+    await new Promise((resolve) => setTimeout(resolve, 650)); // time to read the question
     stdin.write("select");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("› select")); // the DRAFT holds the answer (not the offer copy)
     stdin.write("\r");

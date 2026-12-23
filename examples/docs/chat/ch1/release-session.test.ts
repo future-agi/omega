@@ -25,7 +25,7 @@ test("the page's output: modes, a held command, an approval, memory and a read-o
     "  file_read CHANGELOG.md             ran",
     "  edit_file CHANGELOG.md             ran",
     "  file_write package.json            ran",
-    "  shell cat .env                     refused: Sandbox anti-leak policy forbids command referencing protected path: .env",
+    "  shell cat .env                     refused: Sandbox anti-leak policy forbids command referencing protected path: .env.",
     "  terminal_exec git clean -fdX dist  refused: no_interactive_channel: no interactive channel was available to approve this high-risk command (git_destructive_local).\nRerun `omega chat` in an interactive terminal (TTY) and ask again to see the approval card.",
     "  remember (a fact)                  ran",
     "  reply: Prepared 1.4.0. Cleaning the build output needs your approval.",

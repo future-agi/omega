@@ -33,7 +33,7 @@ import {
 } from "./operator-state.js";
 import { CHAT_CONFINED_DELETE_PROGRAMS, CHAT_HOME_SECRET_DIRS, CHAT_SHELL_KERNEL_READABLE_ENV_VAR, chatConfinedDeletePosture, chatSandboxReceipt, ignoredChatKernelReadablePaths } from "./sandbox-policy.js";
 import { normalizeChatEffortMode } from "./operator-effort.js";
-import { applyFastModePosture, readEffortPosture, writeEffortPosture } from "./operator-effort-posture.js";
+import { applyExplicitEffortPosture, applyFastModePosture, readEffortPosture, writeEffortPosture } from "./operator-effort-posture.js";
 import { applyChatEffortSelection, applyChatFastSelection } from "./operator-effort-selection.js";
 import type { ChatEffortRoute } from "./model-effort-profile.js";
 import {
@@ -43,10 +43,15 @@ import {
   userChatConfigPath
 } from "./config.js";
 import { CURRENT_CONFIG_VERSION, readConfigVersion } from "./config-migrations.js";
+import { runFeaturesCommand } from "../features/feature-slash.js";
 import {
   computeConfigForensics,
+  configKeyValue,
+  formatConfigWhy,
   formatDebugConfig,
-  loadConfigHistory
+  loadConfigHistory,
+  type ConfigKeyLayer,
+  type ConfigKeyProvenance
 } from "./config-forensics.js";
 import type { ChatCommandIo } from "./types.js";
 import {
@@ -72,6 +77,8 @@ export interface ConfigSafetySlashCommandInput {
   readonly operatorState?: ChatOperatorState;
   readonly rich?: boolean;
   readonly getLastWorkflowReceipt?: () => ChatWorkflowTurnReceipt | undefined;
+  /** Original launch arguments, used only to name flag sources in `/config why`. */
+  readonly launchArgs?: readonly string[];
   /** The model the session is on, so `effort=` and `fast=` land exactly what `/effort` and `/fast` would. */
   readonly getEffortRoute?: () => ChatEffortRoute | undefined;
 }
@@ -93,6 +100,26 @@ export function createConfigSafetySlashCommands<Ctx>(
       }
       if (parsed.mode === "help") {
         writeOut(input.io, formatConfigHelp(name, parsed.json));
+        return;
+      }
+      if (parsed.mode === "why") {
+        writeOut(input.io, formatConfigWhy(buildConfigProvenance(input), parsed.key, parsed.json));
+        return;
+      }
+      if (parsed.mode === "reset") {
+        const result = runFeaturesCommand(["reset", ...parsed.args, ...(parsed.json ? ["--json"] : [])], {
+          ...(input.io.env !== undefined ? { env: input.io.env } : {}),
+          workspaceRoot: input.buildConfigStatus().workspaceRoot
+        });
+        writeOut(input.io, result.output);
+        return;
+      }
+      if (parsed.mode === "undo") {
+        const result = runFeaturesCommand(["undo", ...(parsed.json ? ["--json"] : [])], {
+          ...(input.io.env !== undefined ? { env: input.io.env } : {}),
+          workspaceRoot: input.buildConfigStatus().workspaceRoot
+        });
+        writeOut(input.io, result.output);
         return;
       }
       if (parsed.mode === "set") {
@@ -123,6 +150,7 @@ export function createConfigSafetySlashCommands<Ctx>(
       writeOut(input.io, formatConfigStatus({
         ...input.buildConfigStatus(),
         json: parsed.json,
+        provenance: buildConfigProvenance(input),
         ...configSafetyWorkflowCockpit(input)
       }));
     }
@@ -249,10 +277,7 @@ function collectConfigEnv(env: NodeJS.ProcessEnv): Record<string, string> {
  * clamps, treats the running effective values (which already reflect launch flags/env) as the top
  * layer, and joins the recorded change history. No model turn, no writes, no secret reads.
  */
-function renderDebugConfigForensics(
-  input: Pick<ConfigSafetySlashCommandInput, "io" | "buildConfigStatus" | "getLastWorkflowReceipt">,
-  json: boolean
-): string {
+function buildConfigProvenance(input: Pick<ConfigSafetySlashCommandInput, "io" | "buildConfigStatus" | "launchArgs">): readonly ConfigKeyProvenance[] {
   const status = input.buildConfigStatus();
   const env = input.io.env ?? process.env;
   const workspaceRoot = status.workspaceRoot;
@@ -265,24 +290,125 @@ function renderDebugConfigForensics(
       .filter((diagnostic) => diagnostic.code === "safety-floor" && diagnostic.path !== undefined)
       .map((diagnostic) => diagnostic.path as string)
   );
+  const operator = status.operator;
   const effective: Record<string, unknown> = {
     model: status.model,
     backend: status.backend,
     maxRetries: status.maxRetries,
+    plain: status.config.plain,
     learning: status.learningEnabled,
+    memoryBlocks: status.config.memoryBlocks,
+    verifyGate: status.config.verifyGate,
+    verifyMode: status.config.verifyMode,
+    mcpDeferLoading: status.config.mcpDeferLoading,
+    telemetry: status.config.telemetry,
+    societyAuto: status.config.societyAuto,
     preactionDeny: status.preactionDeny,
-    ...(status.sentinelTokenBudget !== undefined ? { tokenBudget: status.sentinelTokenBudget } : {}),
-    ...(status.sentinelCostBudgetUsd !== undefined ? { costBudgetUsd: status.sentinelCostBudgetUsd } : {})
+    tokenBudget: status.sentinelTokenBudget ?? status.config.tokenBudget,
+    costBudgetUsd: status.sentinelCostBudgetUsd ?? status.config.costBudgetUsd,
+    thinking: operator.effort,
+    permissionMode: operator.permissionMode,
+    theme: operator.theme,
+    statusline: operator.statusline,
+    keymap: operator.keymap,
+    vim: operator.vimMode,
+    verbose: operator.verboseMode,
+    raw: operator.rawMode,
+    fast: operator.fastMode,
+    effort: operator.effort,
+    personality: operator.personality,
+    style: operator.outputStyle,
+    title: operator.title,
+    goal: operator.goal,
+    "instructions.maxFileChars": status.config.instructions?.maxFileChars,
+    "instructions.maxTotalChars": status.config.instructions?.maxTotalChars
   };
-  const historySnapshot = loadConfigHistory(workspaceRoot);
-  const provenance = computeConfigForensics({
+  const effectiveSources: Record<string, ConfigKeyLayer | readonly ConfigKeyLayer[]> = {};
+  const args = input.launchArgs ?? [];
+  const flagValue = (flag: string): string | undefined => {
+    const index = args.indexOf(flag);
+    return index >= 0 ? args[index + 1] : undefined;
+  };
+  const runtimeSources = (key: string): readonly ConfigKeyLayer[] => {
+    const layers: ConfigKeyLayer[] = [];
+    const addEnv = (name: string): void => {
+      const envValue = env[name];
+      if (envValue !== undefined && envValue !== "") layers.push({ layer: "flags/env", value: envValue, source: name });
+    };
+    const addFlag = (flag: string): void => {
+      const flagValueForKey = flagValue(flag);
+      if (flagValueForKey !== undefined) layers.push({ layer: "flags/env", value: flagValueForKey, source: flag });
+    };
+    if (key === "model") {
+      addEnv("OMEGA_MODEL");
+      addFlag("--model");
+    } else if (key === "backend") {
+      addEnv("OMEGA_CHAT_LIVE");
+      addFlag("--backend");
+    } else if (key === "maxRetries") {
+      addFlag("--max-retries");
+    } else if (key === "tokenBudget") {
+      addFlag("--token-budget");
+    } else if (key === "costBudgetUsd") {
+      addEnv("OMEGA_CHAT_COST_BUDGET_USD");
+      addEnv("OMEGA_COST_BUDGET_USD");
+    } else if (key === "thinking" || key === "effort") {
+      addEnv("OMEGA_MODEL_EFFORT");
+      addFlag("--effort");
+    }
+    return layers;
+  };
+  const defaults: Readonly<Record<string, unknown>> = {
+    theme: "auto", statusline: true, keymap: "default", vim: false, verbose: false, raw: false,
+    fast: false, effort: "medium", thinking: "medium", permissionMode: "default",
+    personality: "default", style: "default", title: undefined, goal: undefined
+  };
+  const sessionKeys = new Set(["theme", "statusline", "keymap", "vim", "verbose", "raw", "fast", "effort", "thinking", "permissionMode", "personality", "style", "title", "goal"]);
+  for (const [key, value] of Object.entries(effective)) {
+    if (value === undefined) continue;
+    const configured = configKeyValue(status.config, key);
+    if (sessionKeys.has(key)) {
+      if (value !== defaults[key] && value !== configured) {
+        effectiveSources[key] = { layer: "session", value: String(value), source: `/${key === "effort" ? "effort" : "config"}` };
+      }
+      continue;
+    }
+    if (value !== configured) {
+      const sources = runtimeSources(key);
+      if (sources.length > 0) {
+        effectiveSources[key] = sources;
+      } else if (configured !== undefined) {
+        effectiveSources[key] = { layer: "flags/env", value: String(value), source: "runtime override" };
+      }
+    }
+  }
+  const history = loadConfigHistory(workspaceRoot);
+  return computeConfigForensics({
     user,
     project,
     merged: merged.config,
     floorKeys,
     effective,
-    history: historySnapshot.entries
+    effectiveSources,
+    userSource: userConfigPath,
+    projectSource: projectConfigPath,
+    history: history.entries
   });
+}
+
+function renderDebugConfigForensics(
+  input: Pick<ConfigSafetySlashCommandInput, "io" | "buildConfigStatus" | "getLastWorkflowReceipt">,
+  json: boolean
+): string {
+  const status = input.buildConfigStatus();
+  const env = input.io.env ?? process.env;
+  const workspaceRoot = status.workspaceRoot;
+  const userConfigPath = userChatConfigPath(env);
+  const projectConfigPath = projectChatConfigPath(workspaceRoot);
+  const projectRaw = readJsonFileSafely(projectConfigPath);
+  const { diagnostics } = readChatConfigScopes(workspaceRoot, env);
+  const historySnapshot = loadConfigHistory(workspaceRoot);
+  const provenance = buildConfigProvenance(input);
   const projectTarget = projectRaw !== undefined && !Array.isArray(projectRaw)
     && projectRaw.chat !== null && typeof projectRaw.chat === "object" && !Array.isArray(projectRaw.chat)
     ? (projectRaw.chat as Record<string, unknown>)
@@ -295,7 +421,7 @@ function renderDebugConfigForensics(
     currentVersion: CURRENT_CONFIG_VERSION,
     historyChainOk: historySnapshot.chainOk,
     envLayer: collectConfigEnv(env),
-    warnings: [...resolveChatProfileEnvironment(workspaceRoot, env).diagnostics, ...merged.diagnostics].map((diagnostic) => diagnostic.message)
+    warnings: [...resolveChatProfileEnvironment(workspaceRoot, env).diagnostics, ...diagnostics].map((diagnostic) => diagnostic.message)
   }, json);
 }
 
@@ -339,7 +465,10 @@ interface ConfigAssignment {
 
 type ParsedConfigArgs =
   | { readonly ok: true; readonly json: boolean; readonly mode: "status" | "help" }
+  | { readonly ok: true; readonly json: boolean; readonly mode: "why"; readonly key: string }
   | { readonly ok: true; readonly json: boolean; readonly mode: "set"; readonly assignments: readonly ConfigAssignment[] }
+  | { readonly ok: true; readonly json: boolean; readonly mode: "reset"; readonly args: readonly string[] }
+  | { readonly ok: true; readonly json: boolean; readonly mode: "undo" }
   | { readonly ok: false; readonly json: boolean; readonly token: string; readonly args: string };
 
 function parseConfigArgs(
@@ -356,7 +485,19 @@ function parseConfigArgs(
   if (extras.length === 1 && (extras[0] === "--help" || extras[0] === "help")) {
     return { ok: true, json, mode: "help" };
   }
+  if ((fallbackToken === "/config" || fallbackToken === "/settings") && extras[0]?.toLowerCase() === "why" && extras.length === 2) {
+    return { ok: true, json, mode: "why", key: extras[1]! };
+  }
   if (fallbackToken === "/config" || fallbackToken === "/settings") {
+    if (extras[0] === "reset") {
+      const args = extras.slice(1);
+      return args.length > 0
+        ? { ok: true, json, mode: "reset", args }
+        : { ok: false, json, token: fallbackToken, args: extras.join(" ") };
+    }
+    if (extras[0] === "undo" && extras.length === 1) {
+      return { ok: true, json, mode: "undo" };
+    }
     const assignments = extras.map(parseConfigAssignment);
     if (assignments.every((assignment): assignment is ConfigAssignment => assignment !== undefined)) {
       return { ok: true, json, mode: "set", assignments };
@@ -570,12 +711,19 @@ function applyConfigAssignment(
       };
     }
     case "thinking": {
-      const parsed = parseBooleanToggle(lower, state.effort !== "fast");
+      const parsed = parseBooleanToggle(lower, state.effort !== "off");
       if (parsed === undefined) return { ok: false, assignment, reason: "invalid-value" };
-      // `thinking=off` IS fast mode by another name, so it goes through the same hold/restore.
-      writeEffortPosture(state, applyFastModePosture(readEffortPosture(state), !parsed));
-      if (parsed) delete state.fastSteering;
-      else state.fastSteering = true;
+      // `thinking=false` is an explicit no-reasoning posture, not low effort. Turning it back on
+      // returns to the normal medium posture; `/effort` remains available for an exact level.
+      if (!parsed) {
+        writeEffortPosture(state, applyExplicitEffortPosture("off"));
+        delete state.fastSteering;
+      } else if (state.effort === "off") {
+        writeEffortPosture(state, applyExplicitEffortPosture("medium"));
+      } else {
+        writeEffortPosture(state, applyFastModePosture(readEffortPosture(state), false));
+        delete state.fastSteering;
+      }
       return { ok: true, applied: { thinking: parsed, fastMode: state.fastMode, effort: state.effort } };
     }
     case "personality":
@@ -610,6 +758,7 @@ function normalizeConfigEffort(value: string): ChatOperatorState["effort"] | und
 function formatConfigHelp(command: string, json: boolean): string {
   const examples = [
     `${command} --json`,
+    `${command} why model`,
     `${command} theme=plain statusline=false --json`,
     `${command} thinking=false effort=low --json`,
     "/theme auto",
@@ -631,7 +780,8 @@ function formatConfigHelp(command: string, json: boolean): string {
     "",
     "  Config settings",
     `  Settable: ${CONFIG_SET_KEYS.join(", ")}`,
-    `  Try: ${examples.slice(0, 3).join(" | ")}`,
+    `  Try: ${examples.slice(0, 4).join(" | ")}`,
+    "  Why: /config why <key> explains the winning source and overridden layers",
     "  Safety: session-local, no model turn, no shell, no network, no secret read",
     ""
   ].join("\n");
@@ -771,12 +921,12 @@ function formatConfigSafetyArgumentError(
     valid: isPermissionsToken(command)
       ? ["--json", "status --json", "queue --json", "grants --json"]
       : isConfigToken(command)
-        ? ["--json", "--help", "key=value"]
+        ? ["--json", "--help", "why <key>", "key=value", "reset <key|--all> [--project|--user]", "undo"]
         : ["--json"],
     examples: isPermissionsToken(command)
       ? permissionsExamples(command)
       : isConfigToken(command)
-        ? [`${command} --json`, `${command} --help`, `${command} theme=plain statusline=false --json`]
+        ? [`${command} --json`, `${command} --help`, `${command} why model`, `${command} theme=plain statusline=false --json`, `${command} reset --all --project --json`, `${command} undo --json`]
         : [`${fallbackToken} --json`]
   };
   if (json) {
@@ -787,13 +937,13 @@ function formatConfigSafetyArgumentError(
     isPermissionsToken(command)
       ? `  Command not run: ${command} only accepts --json, status --json, queue --json, or grants --json.`
       : isConfigToken(command)
-        ? `  Command not run: ${command} only accepts --json, --help, or key=value settings.`
+        ? `  Command not run: ${command} only accepts --json, --help, why <key>, key=value, reset, or undo.`
         : `  Command not run: ${command} only accepts --json.`,
     `  Extra arguments: ${args}`,
     isPermissionsToken(command)
       ? `  Try: ${permissionsExamples(command).join(" | ")}`
       : isConfigToken(command)
-        ? `  Try: ${command} --json | ${command} --help | ${command} theme=plain statusline=false --json`
+        ? `  Try: ${command} --json | ${command} --help | ${command} why model | ${command} theme=plain statusline=false --json`
         : `  Try: ${fallbackToken} --json`,
     `  Search: /help ${helpToken}`,
     ""
@@ -950,7 +1100,8 @@ function formatSandboxStatus(input: ChatPermissionsStatusInput, parsed: ParsedSa
       ? [
           `    shell writes     : confined by ${confinement.shell.mechanism} to ${confinement.shell.writableRoots.join(", ")}${tempDirectory.mode === "private" ? `, plus a temp directory of the session's own under ${tempDirectory.parent ?? "the OS temp directory"} ($TMPDIR)` : ""}`,
           ...kernelRuleLines(confinement, input.workspaceRoot),
-          "    shell reads      : NOT CONFINED beyond those — a command can read any other file this user can read"
+          ...policyLayerLines(confinement),
+          `    shell reads      : NOT CONFINED${confinement.shell.policyLayers.homeStoreReads === "kernel" ? " beyond those" : ""} — a command can read any other file this user can read`
         ]
       : ownField(confinement.shell, "mountNamespace")?.enforced === true
         ? [
@@ -958,7 +1109,7 @@ function formatSandboxStatus(input: ChatPermissionsStatusInput, parsed: ParsedSa
             `    shell reads      : home credential stores hidden (${CHAT_HOME_SECRET_DIRS.map((entry) => `~/${entry}`).join(", ")}); other user-readable files remain readable`,
             "    shell writes     : NOT kernel-confined — a command can write anywhere this user can write",
             "    text guard       : still applies — it refuses a command line that names a protected path",
-            "    protected paths  : Linux mount namespace hides home credential stores + text guard checks command lines"
+            ...policyLayerLines(confinement)
           ]
         : [
             "    shell            : NOT CONFINED — a command can read AND write outside these roots",
@@ -966,7 +1117,7 @@ function formatSandboxStatus(input: ChatPermissionsStatusInput, parsed: ParsedSa
             `    shell reads      : NOT kernel-confined — a command can read any file this user can read, the home credential stores (${CHAT_HOME_SECRET_DIRS.map((entry) => `~/${entry}`).join(", ")}) included`,
             "    shell writes     : NOT kernel-confined — a command can write anywhere this user can write",
             "    text guard       : still applies — it refuses a command line that names a protected path; a program that starts another program (git, make, npm scripts, python -c) can reach them",
-            "    protected paths  : text guard only — it checks the command line, not what a started program opens"
+            ...policyLayerLines(confinement)
           ]),
     ...(ownField(confinement, "network") !== undefined ? [`    network          : ${ownField(confinement, "network")!.summary.replace(/^network: /u, "")}`] : []),
     ...(networkNone.enforceable ? [] : [`    network "none"   : ${networkNone.summary.replace(/^network "none": /u, "")}`]),
@@ -1223,3 +1374,29 @@ function shellArg(value: string): string {
 // The report's own `network`, never one `Object.prototype` holds. Imports are hoisted; this one sits here so the change
 // leaves every earlier line where it was.
 import { ownField } from "../own-fields.js";
+
+/** The protected paths, the credential stores and the denied programs where no kernel rule holds them all: what holds each. */
+function policyLayerLines(confinement: SandboxConfinementReport): string[] {
+  const { secretReads, protectedWrites, homeStoreReads } = confinement.shell.policyLayers;
+  // The `kernel:` rows say the rest, by path.
+  if (secretReads === "kernel") return ["    protected links  : not measured on macOS — whether a program can replace a protected path that is a link"];
+  const stores = CHAT_HOME_SECRET_DIRS.map((entry) => `~/${entry}`).join(", ");
+  return [
+    ...(protectedWrites === "kernel-if-present"
+      ? [
+          "    protected paths  : no write, whatever program asks, to one that is there when the command starts",
+          "    ↳ but            : one that is a link can be replaced and a missing one can be made; that is found after the command, and it stays",
+          "    ↳ reads          : text guard only — it checks the command line, not what a started program opens"
+        ]
+      : [
+          "    protected paths  : text guard only — it checks the command line, not what a started program opens",
+          "    ↳ changes        : a started program can change them; that is found after the command, which then fails, and the change stays",
+          "    ↳ later          : a program left running can still change them, and nothing reports it"
+        ]),
+    "    ↳ which          : only the ones at the top of the workspace; a started program can change the same names in a folder below it",
+    ...(confinement.shell.writeConfinement !== "enforced"
+      ? []
+      : [homeStoreReads === "kernel" ? `    home stores      : hidden from every program (${stores})` : `    home stores      : a started program can read them (${stores})`]),
+    "    denied programs  : text guard only — a started program can run them"
+  ];
+}

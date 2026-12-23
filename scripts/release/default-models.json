@@ -1,0 +1,20 @@
+{
+  "ends": {
+    "openai:gpt-4o": { "date": "2027-01-14", "source": "https://developers.openai.com/api/docs/deprecations, read 2026-12-23" },
+    "openai:gpt-4o-mini": { "date": "2027-01-14", "source": "https://developers.openai.com/api/docs/deprecations, read 2026-12-23" },
+    "openrouter:openai/gpt-4o-mini": { "date": "2027-01-14", "source": "OpenAI ends the model: https://developers.openai.com/api/docs/deprecations, read 2026-12-23" },
+    "openai:gpt-4o-mini-tts": { "date": "2027-01-06", "source": "https://developers.openai.com/api/docs/deprecations, read 2026-12-23" },
+    "openai:whisper-1": { "date": "2027-02-26", "source": "https://developers.openai.com/api/docs/deprecations, read 2026-12-23" },
+    "google:gemini-2.5-flash": { "date": "2026-12-01", "source": "https://ai.google.dev/gemini-api/docs/deprecations, read 2026-12-23" },
+    "vertex:gemini-3.5-flash": { "date": "2027-05-19", "source": "earliest date on https://docs.cloud.google.com/vertex-ai/generative-ai/docs/learn/model-versions, read 2026-12-23" },
+    "qwen:qwen-max": { "date": "2027-03-01", "source": "planned date on https://www.alibabacloud.com/help/en/model-studio/model-depreciation, read 2026-12-23" }
+  },
+  "accepted": {
+    "openai:gpt-4o-mini-tts": { "until": "2027-01-31", "reason": "OpenAI names no replacement for this endpoint, and other servers speak this name" },
+    "openai:whisper-1": { "until": "2027-01-31", "reason": "the replacement takes other request fields and returns no timestamps" },
+    "google:gemini-2.5-flash": { "until": "2027-03-31", "reason": "Google answers the old name with gemini-3.5-flash-lite" },
+    "perplexity:sonar": { "until": "2027-03-31", "reason": "Perplexity still answers it and has no end date for that" },
+    "google:gemini-3-flash": { "until": "2027-01-10", "reason": "Google never had this name, and its replacement is on the way" },
+    "lmstudio:local-model": { "until": "2027-12-31", "reason": "a stand-in: the local server answers with the model it has loaded" }
+  }
+}

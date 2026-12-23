@@ -1,5 +1,5 @@
 // A provider you build and register yourself, with the billed defaults of its model string turned off.
-// The agent names the provider by its id, so the run sends no priority tier and no reasoning summary.
+// The agent names the provider by its id, so the run sends none of them.
 import { agent, createOmega, createProviderFromModel } from "@omega/core";
 import { getWeather } from "../../hello.ts";
 

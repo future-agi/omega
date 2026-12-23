@@ -20,9 +20,7 @@ test("the session file, typed into the chat: one receipt per command, and the to
       "tracker_close_issue",
       "tracker_comment_on_issue",
       "tracker_get_issue",
-      "tracker_list_issues",
-      "tracker_mcp_prompts",
-      "tracker_mcp_resources"
+      "tracker_list_issues"
     ]);
     assert.equal(at(mcp, "mcp.servers.0.trusted"), false);
     assert.equal(at(mcp, "mcp.servers.0.gates.toolCalls"), "human-review");
@@ -66,9 +64,7 @@ test("smallest example: a server you have not trusted has every tool graded high
     "/tools  tracker_list_issues       risk high  read-only false",
     "        tracker_get_issue         risk high  read-only false",
     "        tracker_comment_on_issue  risk high  read-only false",
-    "        tracker_close_issue       risk high  read-only false",
-    "        tracker_mcp_resources     risk high  read-only false",
-    "        tracker_mcp_prompts       risk high  read-only false"
+    "        tracker_close_issue       risk high  read-only false"
   ]);
 });
 
@@ -84,15 +80,13 @@ test("--trusted: the server's read-only claims are believed; tools that change s
     "/tools  tracker_list_issues       risk low   read-only true",
     "        tracker_get_issue         risk low   read-only true",
     "        tracker_comment_on_issue  risk high  read-only false",
-    "        tracker_close_issue       risk high  read-only false",
-    "        tracker_mcp_resources     risk low   read-only true",
-    "        tracker_mcp_prompts       risk low   read-only true"
+    "        tracker_close_issue       risk high  read-only false"
   ]);
 });
 
 test("disabledTools in the server's entry keeps a tool out of the session; enabledTools keeps only those", async () => {
   for (const [key, list, expected] of [
-    ["disabledTools", ["close_issue", "comment_on_issue"], ["tracker_get_issue", "tracker_list_issues", "tracker_mcp_prompts", "tracker_mcp_resources"]],
+    ["disabledTools", ["close_issue", "comment_on_issue"], ["tracker_get_issue", "tracker_list_issues"]],
     ["enabledTools", ["list_issues"], ["tracker_list_issues"]]
   ] as const) {
     const ws = makeWorkspace();

@@ -243,6 +243,11 @@ describe("chat status formatters", () => {
     expect(human).toContain("recovery: /retry | /retry --json | /history --json | /last | /rewind 1 --json | /status --json | /activity --json | /now --json");
     expect(human).not.toContain("/connect messaging");
     expect(human).not.toContain("handoff:");
+    // The host's Unix sockets are open to commands: said only where they are.
+    const withSockets = (unixSockets: "open" | "blocked"): string =>
+      formatSessionStatus({ ...baseStatus, sandbox: { shell: { writeConfinement: "enforced", mechanism: "linux-landlock", unixSockets } } as never }, false);
+    expect(withSockets("open")).toContain("the host's Unix sockets are open to commands");
+    expect(withSockets("blocked")).not.toContain("Unix sockets");
   });
 
   it("shows the lead versus side request ledger in text and JSON usage", () => {

@@ -230,6 +230,10 @@
           "sha256": "1719c97f8e6075def3e278febcbca4e3cad2cc8f624900dc7444153a1c5f4f6c"
         }
       },
+      "artifactArm64": {
+        "url": "https://github.com/github/codeql-action/releases/download/codeql-bundle-v2.27.1/codeql-bundle-linux-arm64.tar.gz",
+        "sha256": "5f05cc0793971e48824d00e570afe6144a27a325360b43bd823d755aed919817"
+      },
       "reusedFrom": "SEC-S0 8fdee531c"
     }
   }

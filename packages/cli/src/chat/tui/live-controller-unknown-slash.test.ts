@@ -15,6 +15,9 @@ import path from "node:path";
 import { InMemoryMemoryStore, type ModelProvider, type ModelStreamEvent } from "@omega/core";
 import { createLiveTuiController } from "./live-controller.js";
 import type { ChatTuiController, TuiEventHandlers, TuiMessage } from "./types.js";
+import { useOwnOmegaHome } from "../own-omega-home.test-helper.js";
+
+useOwnOmegaHome();
 
 class QuietProvider implements ModelProvider {
   readonly id = "fixture";

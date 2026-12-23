@@ -13,7 +13,7 @@ import { ReconnectView } from "./ReconnectView.js";
 import * as copy from "./reconnect-copy.js";
 
 const SERVE_REFUSAL = "This request carries no valid bearer token for this agent server.";
-const DEV_REFUSAL = "This request carries no valid Studio token. Open Studio from the link omega dev printed.";
+const DEV_REFUSAL = "This request carries no valid Studio key. The link needs this project's Studio key: it is in .omega/studio.key in the project, readable only by you, or in OMEGA_STUDIO_TOKEN when omega dev was started with it.";
 const DEV_KEY = "A".repeat(20) + "_-" + "b".repeat(21);
 const info = (name: string) => ({
   protocol: "studio-protocol/1.0", supported: ["1.0"], server: { name, version: "0.0.1" },

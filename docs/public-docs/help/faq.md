@@ -5,7 +5,7 @@ Short answers to the questions readers ask most. Each answer links the page that
 
 ## Can I install Omega from npm?
 
-Omega's npm coordinates are `@future-agi/omega` for the CLI and 24 libraries under the `@future-agi` scope, each at <!-- n: version:@omega/cli -->1.8.2<!-- /n -->. [Installation](../get-started/installation.md) covers npm installation and source builds. [Versioning](versioning.md) explains the stability policy.
+Omega's npm coordinates are `@future-agi/omega` for the CLI and 24 libraries under the `@future-agi` scope, each at <!-- n: version:@omega/cli -->1.9.0<!-- /n -->. [Installation](../get-started/installation.md) covers npm installation and source builds. [Versioning](versioning.md) explains the stability policy.
 
 ## What do I need installed?
 
@@ -32,7 +32,7 @@ Change the `model` string, for example to `anthropic:claude-sonnet-4-6`, and set
 
 <details><summary>Source</summary>
 
-The routes and their key variables: `packages/core/src/models.ts:7014-7024`; Anthropic and the fallthrough to the models.dev catalog: `packages/core/src/models.ts:7238-7266`; the catalog route and the refusal of any other prefix: `packages/core/src/models.ts:10129-10184`.
+The routes and their key variables: `packages/core/src/models.ts:6983-6993`; Anthropic and the fallthrough to the models.dev catalog: `packages/core/src/models.ts:7212-7240`; the catalog route and the refusal of any other prefix: `packages/core/src/models.ts:10104-10159`.
 
 </details>
 

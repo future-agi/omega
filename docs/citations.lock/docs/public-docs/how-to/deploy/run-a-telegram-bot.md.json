@@ -4,16 +4,16 @@
   "docs": {
     "docs/public-docs/how-to/deploy/run-a-telegram-bot.md": {
       "examples/docs/how-to/deploy/hd/run-a-telegram-bot.test.ts:69-89": [{ "text": "// With two ids, each user's sessions live in that user's own store under the Omega home (HOME/.omega/gateway/<workspace>/),", "sha": "7480a31381cf" }],
-      "packages/cli/src/chat/agent-runtime.ts:1003-1019": [{ "text": "function rememberMemberInstructionRenderer(", "sha": "d584e47f199e" }],
-      "packages/cli/src/chat/backend-resolution.ts:449-498": [{ "text": "? { ok: true, provider: resolution.provider, model: resolution.model }", "sha": "c5e4bc5a56f6" }],
+      "packages/cli/src/chat/agent-runtime.ts:999-1015": [{ "text": "function rememberMemberInstructionRenderer(", "sha": "d584e47f199e" }],
+      "packages/cli/src/chat/backend-resolution.ts:464-513": [{ "text": "? { ok: true, provider: resolution.provider, model: resolution.model }", "sha": "f5ef47eeb08c" }],
       "packages/cli/src/chat/vertex-backend.ts:136-138": [{ "text": "export function vertexCredentialPresent(env: NodeJS.ProcessEnv): boolean {", "sha": "b9a7bdb44273" }],
       "packages/cli/src/gateway/chat-turn.ts:72": [{ "text": "onApproval: (req) => { controller.resolveApproval(req.id, \"deny\"); }, // G3: no interactive prompt in a DM", "sha": "99cd500525e4" }],
       "packages/cli/src/gateway/gateway-command.ts:101-108": [{ "text": "const config = parseGatewayConfig(args, env);", "sha": "828213f042b4" }],
       "packages/cli/src/gateway/gateway-command.ts:127-131": [{ "text": "// With more than one user, each user's project, chat sessions, memory and society brain are kept apart.", "sha": "2ca15726da3d" }],
       "packages/cli/src/gateway/gateway-command.ts:139-140": [{ "text": "// With more than one user, no slash command runs: they read and change state beyond one conversation.", "sha": "da560ac3cb02" }],
-      "packages/cli/src/gateway/gateway-command.ts:152-170": [{ "text": "const runner = createGatewayRunner({", "sha": "fd9c748320e9" }],
-      "packages/cli/src/gateway/gateway-command.ts:172-177": [{ "text": "const connected = await poller.start();", "sha": "faf484ed06ce" }],
-      "packages/cli/src/gateway/gateway-command.ts:180-185": [{ "text": "await new Promise<void>((resolve) => {", "sha": "a49f495cc70c" }],
+      "packages/cli/src/gateway/gateway-command.ts:152-181": [{ "text": "const runner = createGatewayRunner({", "sha": "8de61c859910" }],
+      "packages/cli/src/gateway/gateway-command.ts:183-188": [{ "text": "const connected = await poller.start();", "sha": "faf484ed06ce" }],
+      "packages/cli/src/gateway/gateway-command.ts:191-196": [{ "text": "await new Promise<void>((resolve) => {", "sha": "65835736883a" }],
       "packages/cli/src/gateway/gateway-command.ts:35": [{ "text": "\"  --backend <name>        model backend, as for `omega chat --backend` (e.g. echo, gateway)\",", "sha": "4c49d878cffe" }],
       "packages/cli/src/gateway/gateway-command.ts:39": [{ "text": "\"  --turn-timeout <sec>    abandon a turn that has not replied after this long (default 600, at most 2147483; 0 = no deadline)\",", "sha": "8e212f013642" }],
       "packages/cli/src/gateway/gateway-command.ts:50-57": [{ "text": "/**", "sha": "9eb5d3ab4959" }],
@@ -31,7 +31,7 @@
       "packages/cli/src/gateway/gateway-turn-policy.ts:67-82": [{ "text": "export function gatewaySenderArgs(", "sha": "2a4ff0c06c3b" }],
       "packages/cli/src/gateway/gateway-turn-policy.ts:73": [{ "text": "if (options.user === undefined) return own;", "sha": "1168b3310f0b" }],
       "packages/cli/src/gateway/gateway-turn-policy.ts:91-107": [{ "text": "/** The memory project of one sender when the bot admits more than one user: `<project>-<platform>-user-<id>`. */", "sha": "e336e66589d3" }],
-      "packages/core/src/models.ts:612-621": [{ "text": "/** Returns `Echo: ` followed by the text of the last caller message (a protected-origin generated message is never the caller's words). */", "sha": "7b565ee6fcda" }]
+      "packages/core/src/models.ts:611-620": [{ "text": "/** Returns `Echo: ` followed by the text of the last caller message (a protected-origin generated message is never the caller's words). */", "sha": "7b565ee6fcda" }]
     }
   }
 }

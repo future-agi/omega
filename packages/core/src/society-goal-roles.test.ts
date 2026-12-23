@@ -284,11 +284,13 @@ describe("EMG-01 roles emerge from the goal", () => {
     expect(result.formation?.source).toBe("caller");
   });
 
-  it("proposeSocietyRoles keeps at most five roles and counts the rest", async () => {
-    const six = Array.from({ length: 6 }, (_, i) => ({ name: `role ${i}`, description: `does part ${i}` }));
-    const { provider } = scripted({ roles: six });
-    const proposal = await proposeSocietyRoles({ goal: GOAL, provider });
-    expect(proposal).toMatchObject({ ok: true, droppedRoleCount: 1 });
+  it("proposeSocietyRoles keeps every role unless the caller sets a limit", async () => {
+    const many = Array.from({ length: 40 }, (_, i) => ({ name: `role ${i}`, description: `does part ${i}` }));
+    const every = await proposeSocietyRoles({ goal: GOAL, provider: scripted({ roles: many }).provider });
+    expect(every.ok && every.roles).toHaveLength(40);
+    expect(every).toMatchObject({ ok: true, droppedRoleCount: 0 });
+    const proposal = await proposeSocietyRoles({ goal: GOAL, provider: scripted({ roles: many }).provider, maxRoles: 5 });
+    expect(proposal).toMatchObject({ ok: true, droppedRoleCount: 35 });
     expect(proposal.ok && proposal.roles.map((role) => role.name)).toEqual(["role 0", "role 1", "role 2", "role 3", "role 4"]);
   });
 
@@ -298,7 +300,7 @@ describe("EMG-01 roles emerge from the goal", () => {
     // depth left delegate_to_society would grow a helper society that proposes its own roles (SOC-A).
     const tool = createDelegateSocietyTool({ workerProvider: provider, decompositionProvider: provider, maxPeerRounds: 0, defaultDepth: 0, termination: { maxWallClockMs: 60_000, perSubtaskMs: 30_000 } });
     expect(String((tool.inputSchema as { properties: { roles: { description: string } } }).properties.roles.description))
-      .toMatch(/proposes 2 to 5 roles from the task/);
+      .toMatch(/proposes the roles the task needs/);
     const answer = await tool.execute({ task: GOAL }, { runId: "emg01-delegate", toolCallId: "t1", agentId: "lead" } as never) as Record<string, unknown>;
     expect(calls.filter((call) => call.agent === "society-role-proposer")).toHaveLength(1);
     expect(answer["roleFormation"]).toEqual({ source: "goal", roles: GOAL_ROLES.map((role) => role.name) });

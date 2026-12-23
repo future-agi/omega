@@ -1,11 +1,12 @@
-import { copyFileSync, existsSync, lstatSync, readFileSync, realpathSync, renameSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, lstatSync, readFileSync, realpathSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import type { MemoryKind, MemoryPolicy, MemoryScope } from "@omega/core";
-import { isSensitiveSecretFieldName, markMcpCredentialAdmissionError, withFileLockSync } from "@omega/core";
+import { isSensitiveSecretFieldName, markMcpCredentialAdmissionError, renameSyncWithRetry, withFileLockSync } from "@omega/core";
 import { registerHeldSecretValues } from "../connect/known-secret-values.js";
 import { chatProviderBackendId, chatProviderCatalogEntryForBackend } from "./provider-catalog.js";
+import { isOmegaDefaultModel, oldDefaultModel } from "./old-default-models.js";
 import { applyConfigMigrations } from "./config-migrations.js"; import { projectConfigHold } from "../project-data-gate.js";
-import { appendConfigHistory, recordConfigWrite } from "./config-forensics.js";
+import { appendConfigHistory, loadConfigHistory, recordConfigWrite } from "./config-forensics.js";
 import { ensurePrivateOmegaDir } from "./omega-dir.js";
 import { ensureOmegaDirGitignoreFor } from "./omega-dir-gitignore.js";
 export { ensurePrivateOmegaDir };
@@ -19,6 +20,12 @@ import { getProfile, profileHome, resolveActiveProfileName, type ProfileBudget }
 import type { ChatProfileSelection } from "./types.js";
 import { directoryTrustAllowsRelaxations } from "./directory-trust.js"; import { jsonReadErrorText } from "../json-read-error.js";
 import { normalizeChatLocale, type ChatLocale } from "./locale.js";
+
+export interface PluginFolder {
+  readonly folder: string;
+  /** `<device>:<inode>`; absent when the folder cannot be read. */
+  readonly identity?: string;
+}
 
 export interface ChatMcpServerConfig {
   readonly name: string;
@@ -48,6 +55,32 @@ export interface ChatMcpServerConfig {
   readonly enabledTools?: readonly string[];
   /** Plugin identifier when this MCP server was contributed by an installed `omega plugins` package. */
   readonly pluginId?: string;
+  /** 1.9.0 or earlier approved the plugin, so a tool that the server changes stays in use; never read from user config. */
+  readonly approvedEarlier?: true;
+  /** In-memory launch policy for an installed plugin's stdio server; never read from user config. */
+  readonly pluginSandbox?: {
+    /** The folder the server runs in and may write when it is confined. */
+    readonly root: string;
+    /** The folder it runs in without limits: no confined server can write there. */
+    readonly rootWithoutLimits: string;
+    /** Where the plugin's own files are, as it was installed. */
+    readonly pluginRoot?: string;
+    /** The real folder behind it, and the device and inode found there before its files were compared: a start holds to them. */
+    readonly pluginFolder?: PluginFolder;
+    readonly receiptPath: string;
+    readonly network: readonly string[];
+    /** False when the plugin's manifest asks to run without limits: a request, which the user answers. */
+    readonly confine: boolean;
+    /** The plugin state an answer is given for, and the recorded answer for it. */
+    readonly fingerprint?: string;
+    readonly answer?: "allowed" | "refused";
+    /** A script added the plugin and this server's manifest asks for no limits: it runs without them, in the folder Omega runs in. */
+    readonly addedByScript?: true;
+    /** From `--plugin-dir`: an answer holds for this session only. */
+    readonly sessionOnly?: boolean;
+    /** Set just before the start (`settlePluginConfinement`) for a server that has no sandbox to run in, or asks for none. */
+    readonly unconfined?: { readonly reason: "manifest" | "host" | "script"; /** What stood in the way at the trial start, where it is more than "no sandbox here". */ readonly cause?: string; readonly allowed: boolean; /** A No given before this start. */ readonly remembered?: boolean };
+  };
   /** W2-07 — per-tool blocklist: these raw tool names never bridge (wins over `enabledTools`). */
   readonly disabledTools?: readonly string[];
   /** Per-server MCP request timeout in milliseconds. */
@@ -174,7 +207,7 @@ const CHAT_MEMORY_POLICY_SCOPES = ["session", "user", "workspace"] as const sati
 
 export interface ChatSandboxConfig {
   /** Protect paths Git currently ignores from file-tool and shell writes. */
-  readonly protectIgnoredPaths?: boolean;
+  readonly protectIgnoredPaths?: boolean; /** Protected names and paths the agent may read. Only the user's own file counts (allowed-reads.ts). */ readonly allowRead?: readonly string[];
 }
 
 export interface ChatConfig {
@@ -182,6 +215,8 @@ export interface ChatConfig {
   readonly profile?: string;
   readonly model?: string;
   readonly backend?: string;
+  /** Set by the loader, never saved: an earlier default that Omega wrote into `file`. An ended one is not in `model`. */
+  readonly savedOldDefault?: { readonly backend: string; readonly model: string; readonly file: string; readonly ended: boolean };
   readonly maxRetries?: number;
   /** First streamed model byte deadline in milliseconds; 0 disables it. */
   readonly firstByteTimeoutMs?: number;
@@ -248,7 +283,7 @@ export interface ChatConfig {
   };
 }
 
-export type ChatConfigDiagnosticCode = "invalid-json" | "invalid-shape" | "safety-floor" | "trust-withheld";
+export type ChatConfigDiagnosticCode = "invalid-json" | "invalid-shape" | "safety-floor" | "trust-withheld" | "offline-backend";
 
 /**
  * The project config's `setup` fields, every one of which applies only in a trusted directory
@@ -482,8 +517,8 @@ function pickChatWorktreeConfig(raw: unknown): ChatWorktreeConfig | undefined {
 function pickChatSandboxConfig(raw: unknown): ChatSandboxConfig | undefined {
   if (raw === null || typeof raw !== "object" || Array.isArray(raw)) return undefined;
   const record = raw as Record<string, unknown>;
-  if (typeof record.protectIgnoredPaths !== "boolean") return undefined;
-  return { protectIgnoredPaths: record.protectIgnoredPaths };
+  const allowRead = Object.hasOwn(record, "allowRead") && Array.isArray(record.allowRead) ? record.allowRead.filter((entry): entry is string => typeof entry === "string") : undefined; if (typeof record.protectIgnoredPaths !== "boolean" && allowRead === undefined) return undefined;
+  return { ...(typeof record.protectIgnoredPaths === "boolean" ? { protectIgnoredPaths: record.protectIgnoredPaths } : {}), ...(allowRead !== undefined ? { allowRead } : {}) };
 }
 
 function pickChatWebFetchConfig(raw: unknown): ChatWebFetchConfig | undefined {
@@ -507,8 +542,8 @@ export function pickChatConfig(raw: Record<string, unknown> | undefined): ChatCo
   if (profile !== undefined) out.profile = profile;
   const instructions = pickInstructionCaps(chat.instructions);
   if (instructions !== undefined) out.instructions = instructions;
-  if (typeof chat.model === "string") out.model = chat.model;
-  if (typeof chat.backend === "string") out.backend = chat.backend;
+  if (isPlainConfigName(chat.model)) out.model = chat.model;
+  if (isPlainConfigName(chat.backend)) out.backend = chat.backend;
   if (typeof chat.fetchProvider === "string") out.fetchProvider = chat.fetchProvider;
   if (typeof chat.maxRetries === "number" && Number.isFinite(chat.maxRetries) && chat.maxRetries >= 0) {
     out.maxRetries = Math.floor(chat.maxRetries);
@@ -683,8 +718,9 @@ export function userChatConfigPath(env: NodeJS.ProcessEnv = process.env): string
  * Persist a default `backend` and `model` into `<storeDir>/config.json` after `omega setup` or
  * `omega login <vendor>` stores a credential, matching `saveLocalServerChoice` so the immediate next
  * `omega chat` connects to the configured provider instead of falling back to offline `echo`.
- * Preserves an already-configured model when re-authenticating the same backend. Best-effort: never
- * mutates a corrupt config file and never fails credential storage.
+ * Omega's own default model is not saved, so the next version's default applies by itself. Preserves an
+ * already-configured model when re-authenticating the same backend, unless it is an old Omega default
+ * the provider has ended. Best-effort: never mutates a corrupt config file and never fails credential storage.
  */
 export function persistDefaultUserChatBackend(
   storeDir: string,
@@ -722,10 +758,11 @@ export function persistDefaultUserChatBackend(
       const hasModel =
         Object.hasOwn(target, "model") &&
         typeof target.model === "string" &&
-        target.model.trim().length > 0;
+        target.model.trim().length > 0 &&
+        oldDefaultModel(backend, target.model)?.ended !== true;
       target.backend = backend;
       if (!sameBackend || !hasModel) {
-        target.model = defaultModel;
+        setModelUnlessDefault(target, backend, defaultModel);
       }
       writeChatConfigFileAtomicallyWhileLocked(file, raw);
       return true;
@@ -766,7 +803,7 @@ export function repairDefaultUserChatBackendOnLogout(
       }
       if (fallback !== undefined) {
         target.backend = fallback.backend;
-        target.model = fallback.model;
+        setModelUnlessDefault(target, fallback.backend, fallback.model);
       } else {
         delete target.backend;
         delete target.model;
@@ -849,13 +886,47 @@ function restrictProjectMemoryBackends(
   return { project: { ...project, memory: { backends: allowed } }, diagnostics };
 }
 
-/** The longest model id a provider takes: Amazon Bedrock's limit, for an ARN. */
-const MODEL_ID_MAX_CHARS = 2_048;
+/**
+ * When a logged-out vendor was pinned as the project backend in `<workspaceRoot>/.omega/chat.config.json`,
+ * clear the stale `backend` and `model` keys so future chats in this project inherit the repaired user
+ * default instead of failing to start on the removed provider.
+ */
+export function repairProjectChatBackendOnLogout(
+  workspaceRoot: string,
+  removedBackend: string
+): boolean {
+  const file = projectChatConfigPath(workspaceRoot);
+  if (!existsSync(file)) return false;
+  try {
+    const parsed: unknown = JSON.parse(readFileSync(file, "utf8"));
+    if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
+      return false;
+    }
+    const raw = parsed as Record<string, unknown>;
+    const target = Object.hasOwn(raw, "chat") && raw.chat !== null && typeof raw.chat === "object" && !Array.isArray(raw.chat)
+      ? (raw.chat as Record<string, unknown>)
+      : raw;
+    const existingBackend =
+      Object.hasOwn(target, "backend") && typeof target.backend === "string"
+        ? target.backend.trim().toLowerCase()
+        : "";
+    if (existingBackend !== removedBackend.trim().toLowerCase()) {
+      return false;
+    }
+    delete target.backend;
+    delete target.model;
+    writeChatConfigFileAtomically(file, raw);
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 /** A `model` longer than any model id is left out, and the diagnostic says so without repeating it. */
-function withoutOverlongModel(config: ChatConfig, source: ChatConfigDiagnosticSource, file: string): ChatConfigLoadResult {
-  if (config.model === undefined || config.model.length <= MODEL_ID_MAX_CHARS) return { config, diagnostics: [] };
-  const { model, ...rest } = config;
+function withoutOverlongModel(config: ChatConfig, raw: Record<string, unknown> | undefined, source: ChatConfigDiagnosticSource, file: string): ChatConfigLoadResult {
+  const model = overlongConfigModel(raw);
+  if (model === undefined) return { config, diagnostics: [] };
+  const { model: _tooLong, ...rest } = config;
   return {
     config: rest,
     diagnostics: [{
@@ -866,6 +937,79 @@ function withoutOverlongModel(config: ChatConfig, source: ChatConfigDiagnosticSo
       message: `${source === "user" ? "User" : "Project"} chat config model not used: it has ${model.length} characters, and a model id has at most ${MODEL_ID_MAX_CHARS}.`
     }]
   };
+}
+
+/** Save `model`, or no model when it is Omega's own default, so that a newer default applies without another login. */
+export function setModelUnlessDefault(target: Record<string, unknown>, backend: string, model: string): void {
+  if (isOmegaDefaultModel(backend, model)) delete target.model;
+  else target.model = model;
+}
+
+/** Note an earlier Omega default in a loaded config; drop it from `model` once its provider has ended it. */
+function noteSavedOldDefault(config: ChatConfig, file: string, env: NodeJS.ProcessEnv, omegaWroteIt: () => boolean = () => true): ChatConfig {
+  const { model, ...rest } = config;
+  const old = model === undefined || config.backend === undefined ? undefined : (usesChatGptSignIn(config.backend, env) ? oldDefaultModel("openai-chatgpt", model) : undefined) ?? oldDefaultModel(config.backend, model);
+  if (model === undefined || config.backend === undefined || old === undefined || !omegaWroteIt()) return config;
+  const savedOldDefault = { backend: chatProviderBackendId(config.backend), model: model.trim(), file, ended: old.ended };
+  return old.ended ? { ...rest, savedOldDefault } : { ...config, savedOldDefault };
+}
+
+/**
+ * First-run setup in the full-screen chat stamps `setup` and leaves no history entry for the model it saved. `/model`
+ * and `omega setup --answers` leave one, and a file without the stamp was written by hand: those name a person's choice.
+ */
+function firstRunSetupWroteModel(workspaceRoot: string, config: ChatConfig, raw: Record<string, unknown> | undefined): boolean {
+  if (!hasSetupStamp(config, raw)) return false;
+  const history = loadConfigHistory(workspaceRoot);
+  return history.chainOk && !history.entries.some((entry) => entry.actor !== "migration" && entry.keys.includes("model"));
+}
+
+function hasSetupStamp(config: ChatConfig, raw: Record<string, unknown> | undefined): boolean {
+  return config.setup?.completedAt !== undefined || setupPendingProvider(raw) !== undefined;
+}
+
+/**
+ * The user's settings as they apply beside this project. First-run setup saves its provider without a model when that is
+ * the default, so the user's model for another provider does not go there; a project file a person wrote still gets it.
+ * A project that names its own model has no use for a note about the user's.
+ */
+export function userConfigBeside(user: ChatConfig, project: ChatConfig, projectRaw: Record<string, unknown> | undefined): ChatConfig {
+  const { model, savedOldDefault, ...rest } = user;
+  if (project.model !== undefined) return { ...rest, ...(model !== undefined ? { model } : {}) };
+  const otherProvider = project.backend !== undefined &&
+    (user.backend === undefined || chatProviderBackendId(project.backend) !== chatProviderBackendId(user.backend));
+  return otherProvider && hasSetupStamp(project, projectRaw) ? { ...rest, ...(savedOldDefault !== undefined ? { savedOldDefault } : {}) } : user;
+}
+
+function setupPendingProvider(raw: Record<string, unknown> | undefined): unknown {
+  const setup = raw === undefined ? undefined : chatSection(raw).setup;
+  return setup !== null && typeof setup === "object" && Object.hasOwn(setup, "pendingProvider") ? (setup as Record<string, unknown>).pendingProvider : undefined;
+}
+
+function chatSection(raw: Record<string, unknown>): Record<string, unknown> {
+  return Object.hasOwn(raw, "chat") && raw.chat !== null && typeof raw.chat === "object" && !Array.isArray(raw.chat)
+    ? (raw.chat as Record<string, unknown>)
+    : raw;
+}
+
+/** Take an ended old default out of the file that holds it. False when it is gone already or the file cannot be written. */
+export function removeSavedOldDefault(saved: NonNullable<ChatConfig["savedOldDefault"]>): boolean {
+  try {
+    return withChatConfigFileLock(saved.file, () => {
+      const file = realpathSync(saved.file); // a link to the person's own settings stays a link
+      const raw = readJsonFileSafely(file);
+      if (raw === undefined || Array.isArray(raw)) return false;
+      const target = chatSection(raw);
+      if (!Object.hasOwn(target, "model") || typeof target.model !== "string" || target.model.trim() !== saved.model) return false;
+      delete target.model;
+      const tmp = `${file}.tmp-${process.pid}-${Date.now()}`;
+      writeFileSync(tmp, `${JSON.stringify(raw, null, 2)}\n`, { mode: 0o600 });
+      renameSync(tmp, file);
+      return true;
+    });
+  } catch {
+    return false; // read-only settings: the ended model is left out of every load, so this chat still works
+  }
 }
 
 export function loadChatConfigWithDiagnostics(
@@ -913,20 +1057,22 @@ export function readChatConfigScopes(
   const projectFile = projectChatConfigPath(workspaceRoot);
   const userRead = readJsonFileWithDiagnostics(userFile, "user");
   const projectRead = readJsonFileWithDiagnostics(projectFile, "project");
-  const { config: user, diagnostics: userModel } = withoutOverlongModel(pickChatConfig(userRead.raw), "user", userFile);
-  const { config: projectParsed, diagnostics: projectModel } = withoutOverlongModel(pickChatConfig(projectRead.raw), "project", projectFile);
+  const { config: userPicked, diagnostics: userModel } = withoutOverlongModel(pickChatConfig(userRead.raw), userRead.raw, "user", userFile);
+  const user = noteSavedOldDefault(userPicked, userFile, env);
+  const { config: projectPicked, diagnostics: projectModel } = withoutOverlongModel(pickChatConfig(projectRead.raw), projectRead.raw, "project", projectFile);
+  const projectParsed = noteSavedOldDefault(projectPicked, projectFile, env, () => firstRunSetupWroteModel(workspaceRoot, projectPicked, projectRead.raw));
   const projectMemory = restrictProjectMemoryBackends(projectParsed, workspaceRoot, projectFile);
   const projectAsRead = projectMemory.project;
-  // The repo's own config text reaches the prompt only in a trusted directory: outside one, the trust-gated setup fields
+  // The repo's own config text reaches the prompt, and its run settings apply, only in a trusted directory: outside one they
   // are left out of the merge, so the user's own values apply. The diagnostic names the field and holds no content.
   const dirTrusted =
-    (projectAsRead.setup === undefined && projectAsRead.permissionMode === undefined && projectAsRead.memory === undefined && projectAsRead.worktree === undefined && projectAsRead.webFetch === undefined) ||
+    (projectAsRead.setup === undefined && projectAsRead.permissionMode === undefined && projectAsRead.memory === undefined && projectAsRead.worktree === undefined && projectAsRead.webFetch === undefined && projectRunSettingsToWithhold(projectAsRead, user).length === 0) ||
     directoryTrustAllowsRelaxations({ workspaceRoot, env });
   const trustWithheld = dirTrusted
     ? { project: projectAsRead, diagnostics: [] as ChatConfigDiagnostic[] }
-    : withholdTrustGatedProjectSetup(projectAsRead, projectFile);
+    : withholdTrustGatedProjectSetup(projectAsRead, projectFile, user);
   const project = trustWithheld.project;
-  const merged = mergeChatConfigs(user, project);
+  const merged = mergeChatConfigs(userConfigBeside(user, projectAsRead, projectRead.raw), project); recordUserModelChoice(merged.config, user, project.backend !== undefined ? projectFile : user.backend !== undefined ? userFile : undefined);
   // A project note the load left out is recorded as the project's, so `/instructions` still lists it as withheld.
   const withheldNote = projectAsRead.setup?.projectInstructions;
   if (project !== projectAsRead && withheldNote !== undefined) recordWithheldProjectSetupInstructions(merged.config, user.setup?.projectInstructions, withheldNote);
@@ -935,9 +1081,9 @@ export function readChatConfigScopes(
     project,
     config: merged.config,
     diagnostics: [
-      ...userRead.diagnostics,
+      ...userRead.diagnostics, ...configNameDiagnostics(userRead.raw, "user", userFile),
       ...userModel,
-      ...projectRead.diagnostics,
+      ...projectRead.diagnostics, ...configNameDiagnostics(projectRead.raw, "project", projectFile),
       ...projectMemory.diagnostics,
       ...projectModel,
       ...trustWithheld.diagnostics,
@@ -1025,7 +1171,7 @@ export function mergeChatConfigs(user: ChatConfig, project: ChatConfig): ChatCon
     });
     config.sandbox = { ...config.sandbox, protectIgnoredPaths: true };
   }
-  if (user.learning === false && project.learning === true) {
+  diagnostics.push(...allowReadDiagnostics(user, project)); if (project.sandbox?.allowRead !== undefined) { const { allowRead: _projects, ...sandbox } = config.sandbox ?? {}; config.sandbox = { ...sandbox, ...(user.sandbox?.allowRead !== undefined ? { allowRead: user.sandbox.allowRead } : {}) }; } if (user.learning === false && project.learning === true) {
     diagnostics.push({
       code: "safety-floor",
       source: "project",
@@ -1200,11 +1346,11 @@ const SINGLE_VENDOR_BACKENDS: ReadonlySet<string> = new Set([
 ]);
 
 export function augmentArgsWithConfig(
-  args: readonly string[],
+  launchArgs: readonly string[],
   config: ChatConfig,
   env: NodeJS.ProcessEnv = process.env
 ): string[] {
-  const out = [...args];
+  const args = addedProviderModelArgs(launchArgs, env, config), out = [...args];
   const explicitBackend = valueAfter(args, "--backend");
   const explicitModel = valueAfter(args, "--model");
   // A provider-qualified model (`anthropic/claude-…`) names its own route, so it replaces a saved
@@ -1235,11 +1381,13 @@ export function augmentArgsWithConfig(
   //
   // Environment model settings are the per-launch layer above project/user config. Read the setting for
   // the effective backend before falling back to the saved model, so `OMEGA_<VENDOR>_MODEL` is not hidden
-  // by a model persisted by an earlier `/model` choice.
+  // by a model persisted by an earlier `/model` choice. The saved model is used only on the saved backend;
+  // on another one, the model the user's own config saves for it, else that backend's own default.
   const modelEnv = backend === undefined ? undefined : chatProviderCatalogEntryForBackend(backend)?.modelEnv;
   const envModel = modelEnv === undefined ? undefined : env[modelEnv]?.trim() || undefined;
   if (explicitModel === undefined) {
-    const model = envModel ?? (savedBackendApplies ? config.model : undefined);
+    const saved = savedBackendApplies ? config.model : userModelForBackend(config, explicitBackend);
+    const model = envModel ?? (saved !== undefined && isEchoBackend(valueAfter(out, "--backend")) ? "echo" : saved);
     if (model !== undefined) out.push("--model", model);
   }
   if (config.maxRetries !== undefined && valueAfter(args, "--max-retries") === undefined) {
@@ -1272,7 +1420,7 @@ export function augmentArgsWithConfig(
   if (config.mcpMaxTimeoutMs !== undefined && valueAfter(args, "--mcp-max-timeout-ms") === undefined) {
     out.push("--mcp-max-timeout-ms", String(config.mcpMaxTimeoutMs));
   }
-  return out;
+  return [...addedProviderModelArgs(out, env)]; // the saved pair, read as the same pair given as flags
 }
 
 export function projectChatConfigPath(workspaceRoot: string): string {
@@ -1286,7 +1434,7 @@ export class UnreadableConfigError extends Error {}
  * Resolve the profile once at chat launch. A project may bind its chat to a profile in either the
  * current project chat config or the compact `.omega/config.json` form; an explicit environment
  * selection remains authoritative. The returned environment is immutable for this session, so
- * background lanes and `/cd` relaunches cannot drift with the host-wide pointer.
+ * background lanes cannot drift with the host-wide pointer. `/cd` leaves a project's profile behind (cd-profile.ts).
  *
  * A profile scopes credentials, spend and memory, so a project binds one only in a trusted directory and only to a
  * profile already registered; otherwise the saved or default profile applies and a `trust-withheld` diagnostic says so.
@@ -1395,7 +1543,12 @@ export function writeChatConfigFileAtomicallyWhileLocked(file: string, raw: Reco
   }
   const tmp = `${file}.tmp-${process.pid}-${Date.now()}`;
   writeFileSync(tmp, `${JSON.stringify(raw, null, 2)}\n`, { mode: 0o600 });
-  renameSync(tmp, file);
+  try {
+    renameSyncWithRetry(tmp, file);
+  } catch (error) {
+    try { unlinkSync(tmp); } catch { /* preserve the rename error */ }
+    throw error;
+  }
 }
 
 export function writeChatConfigFileAtomically(file: string, raw: Record<string, unknown>): void {
@@ -1455,9 +1608,9 @@ export function writeProjectChatConfig(workspaceRoot: string, config: ChatConfig
  * Surgically persist just the chosen provider/model into the project chat config (preserving every other
  * field). This is what makes the onboarding model pick "stick": on the next launch `mergeConfigIntoArgs`
  * re-injects `--backend`/`--model`, so the next session runs on the chosen provider — the execute-not-
- * inspect contract for the wizard.
+ * inspect contract for the wizard. With `named` false the person chose only the provider: its default is not saved.
  */
-export function setProjectChatModelChoice(workspaceRoot: string, backend: string, model: string): void {
+export function setProjectChatModelChoice(workspaceRoot: string, backend: string, model: string, named = true): void {
   const file = projectChatConfigPath(workspaceRoot);
   withChatConfigFileLock(file, () => {
     const raw = readChatConfigFileForWrite(file);
@@ -1466,7 +1619,9 @@ export function setProjectChatModelChoice(workspaceRoot: string, backend: string
       ? raw.chat as Record<string, unknown>
       : raw;
     target.backend = backend;
-    target.model = model;
+    if (named) target.model = model;
+    else if (oldDefaultModel(backend, model) !== undefined) delete target.model; // used because the provider refused the default
+    else setModelUnlessDefault(target, backend, model);
     writeChatConfigFileAtomicallyWhileLocked(file, raw);
     // W3-09 — attribute the provider/model pick in the config history (fail-soft, only if changed).
     recordConfigWrite(workspaceRoot, { before, after: { ...before, backend, model }, actor: "model-pick" });
@@ -1578,10 +1733,10 @@ export function projectChatConfigTrustGatedSetupFields(workspaceRoot: string): r
   return setup === undefined ? [] : TRUST_GATED_PROJECT_SETUP_FIELDS.filter((field) => Object.hasOwn(setup, field));
 }
 
-/** The project config with its trust-gated `setup` fields removed, and one diagnostic naming them (no values). */
-function withholdTrustGatedProjectSetup(project: ChatConfig, file: string): { readonly project: ChatConfig; readonly diagnostics: ChatConfigDiagnostic[] } {
-  const diagnostics: ChatConfigDiagnostic[] = [];
-  let sanitizedProject = project;
+/** The project config without what only a trusted directory applies, and diagnostics naming that (no values). */
+function withholdTrustGatedProjectSetup(project: ChatConfig, file: string, user: ChatConfig): { readonly project: ChatConfig; readonly diagnostics: ChatConfigDiagnostic[] } {
+  const runSettings = withholdProjectRunSettings(project, user, file), diagnostics = runSettings.diagnostics;
+  let sanitizedProject = runSettings.project;
   if (project.permissionMode !== undefined && project.permissionMode !== "default" && project.permissionMode !== "plan") {
     const { permissionMode: _withheldPerm, ...restPerm } = sanitizedProject;
     sanitizedProject = restPerm;
@@ -1975,3 +2130,51 @@ export function persistUserChatTrajectDbConfig(
     return { saved: false, error: error instanceof Error ? error.message : String(error) };
   }
 }
+
+// Imported last (imports are hoisted) so the line numbers above stay put.
+import { addedProviderModelArgs } from "./added-provider-model.js";
+import { projectRunSettingsToWithhold, withholdProjectRunSettings } from "./project-run-settings.js";
+import { MODEL_ID_MAX_CHARS, configNameDiagnostics, overlongConfigModel, isEchoBackend, isPlainConfigName, recordUserModelChoice, userModelForBackend } from "./config-model-choice.js";
+
+/**
+ * `config` with the `maxRetries` the project file itself saves, when it saves one. Setup proposes and writes that file,
+ * so it starts from the count saved there: the loaded config leaves out one that an untrusted directory withholds, and
+ * writing the user's value or a default over it would lose it. For setup only, never for the count a run uses.
+ */
+export function withProjectFileMaxRetries(workspaceRoot: string, config: ChatConfig): ChatConfig {
+  const { maxRetries } = pickChatConfig(readJsonFileSafely(projectChatConfigPath(workspaceRoot)));
+  return maxRetries === undefined ? config : { ...config, maxRetries };
+}
+
+import { allowReadProblem } from "./allowed-reads.js";
+
+/** What is ignored of `sandbox.allowRead`: a project's whole list, and an entry of the user's that is no name and no path. */
+function allowReadDiagnostics(user: ChatConfig, project: ChatConfig): ChatConfigDiagnostic[] {
+  const ignored = (user.sandbox?.allowRead ?? []).flatMap((entry) => {
+    const problem = allowReadProblem(entry);
+    return problem === undefined ? [] : [`${JSON.stringify(entry)} ${problem}`];
+  });
+  return [
+    ...(ignored.length > 0
+      ? [{ code: "invalid-shape", source: "user", path: "sandbox.allowRead", message: `User chat config: ignored in sandbox.allowRead: ${ignored.join("; ")}.` } as const]
+      : []),
+    ...(project.sandbox?.allowRead !== undefined
+      ? [{ code: "safety-floor", source: "project", path: "sandbox.allowRead", message: "Project chat config declared sandbox.allowRead; ignored for safety. Only your own ~/.omega/config.json can let the agent read a protected file." } as const]
+      : []),
+  ];
+}
+
+/**
+ * Whether `backend` is OpenAI with a ChatGPT sign-in, which has models of its own: `omega login openai` saved both under
+ * `openai`. An address and a key of the person's own go before the sign-in, as in `resolveConnectBackend`.
+ */
+function usesChatGptSignIn(backend: string, env: NodeJS.ProcessEnv): boolean {
+  if (chatProviderBackendId(backend) !== "openai" || (env.OPENAI_BASE_URL?.trim() && env.OPENAI_API_KEY?.trim())) return false;
+  let found: unknown = readJsonFileSafely(path.join(activeProfileConnectHomeDir(env), "connect.json"));
+  for (const key of ["credentials", "openai", "authMode"]) {
+    if (found === null || typeof found !== "object") return false;
+    found = ownField(found, key);
+  }
+  return found === "oauth";
+}
+import { ownField } from "../own-fields.js";

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ModelProvider, ModelRequest, ModelUsage } from "@omega/core";
-import { SESSION_TOKEN_BUDGET_REASON, chatModelPrice, countTurnRequest, createChatSessionBudgetedProvider, createChatSessionSpend, priceChatTurn, type ChatSessionCost, type ChatTurnRequests } from "./turn-cost.js";
+import { SESSION_TOKEN_BUDGET_REASON, childCostFromNow, chatModelPrice, countTurnRequest, createChatSessionBudgetedProvider, createChatSessionSpend, priceChatTurn, type ChatSessionCost, type ChatTurnRequests } from "./turn-cost.js";
 import { createSocietyUsageLedger } from "../society/society-usage-ledger.js";
 import { createUsageCountingProvider } from "../society/usage-counter.js";
 import { declareRouteBilling } from "../providers/resolve-selection.js";
@@ -251,13 +251,15 @@ describe("B7 recorded S2 route-aware pricing composition", () => {
     expect(cost.unpricedReasons).toEqual(["price unknown for this model"]);
   });
 
-  it("holds concurrent side calls against the budget a society checks, and releases the estimate on settlement", () => {
+  it("counts a side call when it settles, not what it was expected to cost", () => {
     const cost = freshCost();
     const spend = createChatSessionSpend({ cost, getModel: () => "fixture", tokenBudget: 100 });
     const first = spend.reserve({ inputTokens: 60, outputTokens: 40 });
-    expect(spend.blockReason({ inputTokens: 1, outputTokens: 1 })).toBe(SESSION_TOKEN_BUDGET_REASON);
+    // An estimate is not money spent (the calls' own meter holds it, spend-gate.test.ts), so nothing is refused for it.
+    expect(spend.blockReason({ inputTokens: 1, outputTokens: 1 })).toBeUndefined();
     first.settle({ inputTokens: 10, outputTokens: 5 });
     expect(spend.blockReason()).toBeUndefined();
+    expect(spend.blockReason({ inputTokens: 80, outputTokens: 10 })).toBe(SESSION_TOKEN_BUDGET_REASON);
     const second = spend.reserve({ inputTokens: 40, outputTokens: 40 });
     second.release();
     expect(spend.blockReason()).toBeUndefined();
@@ -319,5 +321,40 @@ describe("the society ledger keeps the one-hour cache-write split", () => {
     ledger.record("member", "member", { inputTokens: 10, outputTokens: 0, cacheWriteInputTokens: 10, cacheWrite1hInputTokens: 4 });
     expect(ledger.totals()).toMatchObject({ cacheWriteInputTokens: 1_000_010, cacheWrite1hInputTokens: 1_000_004 });
     expect(cost.usd).toBeCloseTo(2 * chatModelPrice("claude-sonnet-5-5")!.inputPerMillionUsd, 3);
+  });
+});
+
+describe("the price of a conversation summary", () => {
+  const session = () => {
+    const cost = freshCost();
+    const spend = createChatSessionSpend({
+      cost,
+      getModel: () => "big",
+      priceUsage: (_usage, by) => by?.model === "unlisted" ? { unpricedReason: "no list price" } : { usd: by?.model === "small" ? 0.01 : 0.5 },
+    });
+    const summary = (model: string) => spend.add({ inputTokens: 10, outputTokens: 1 }, "compaction", { id: "compaction", model, providerId: model });
+    return { cost, summary };
+  };
+
+  it("keeps one row for each model that wrote a part of it", () => {
+    const { cost, summary } = session();
+    for (const model of ["small", "big", "small"]) summary(model);
+    expect(cost.children?.map(({ id, model, inputTokens, usd }) => ({ id, model, inputTokens, usd }))).toEqual([
+      { id: "compaction", model: "small", inputTokens: 20, usd: 0.02 },
+      { id: "compaction", model: "big", inputTokens: 10, usd: 0.5 },
+    ]);
+  });
+
+  it("counts only the calls made since, on every model", () => {
+    const { cost, summary } = session();
+    summary("big");
+    const price = childCostFromNow(cost, "compaction");
+    expect(price()).toBeUndefined();
+    summary("small");
+    summary("big");
+    expect(price()).toBeCloseTo(0.51, 12);
+    summary("unlisted");
+    expect(price()).toBeUndefined();
+    expect(childCostFromNow(cost, "compaction")()).toBeUndefined();
   });
 });

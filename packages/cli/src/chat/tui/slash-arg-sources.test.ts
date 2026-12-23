@@ -67,6 +67,24 @@ describe("modelArgChoices — the `/model <id>` value list", () => {
     }
   });
 
+  it.each(["openrouter", "gateway"])("on %s, each value goes to the provider its row names", (active) => {
+    const options: readonly TuiModelOption[] = [
+      ...OPTIONS,
+      { vendor: active, label: active, defaultModel: "openai/gpt-5", configured: true, via: "env" },
+    ];
+    const ids = (option: TuiModelOption): readonly string[] =>
+      option.vendor === active ? ["openai/gpt-5", "anthropic/claude-opus-5"] : vendorModels(option);
+    const values = modelArgChoices(options, { vendor: active, model: "openai/gpt-5" }, ids).map((choice) => choice.value);
+    expect(values).toContain("openai:gpt-5");
+    const where = (value: string): string | undefined => {
+      const target = resolveTypedModelTarget(value, options, ids, active);
+      return target.kind === "switch" ? target.vendor : undefined;
+    };
+    for (const value of values) {
+      expect(where(value), value).toBe(value.includes("/") ? active : value.split(":")[0]);
+    }
+  });
+
   it("is capped, and a vendor whose catalog throws is skipped rather than breaking the list", () => {
     const many = (option: TuiModelOption): readonly string[] =>
       option.vendor === "anthropic"

@@ -1774,9 +1774,9 @@ and a pause inside one branch checkpoints the finished siblings. After a runtime
 restart, the resume re-runs only the paused branch. Nodes declared with
 `RetryPolicy` retry inside the run: the failed attempts emit no `update` event, and the
 node's final result (or its final failure after `max_attempts`) is the only outcome
-the run reports. A failure after the last attempt reaches the client as the redacted
-`adapter_failed` error, like any other adapter failure; the exception text stays in
-the process.
+the run reports. A failure after the last attempt is an `adapter_failed` error, like any
+other adapter failure: the exception's class and text, with the values the run was given
+and the values of environment variables replaced by `[REDACTED]`.
 
 ## Node caching
 

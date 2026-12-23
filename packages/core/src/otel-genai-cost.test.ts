@@ -4,7 +4,7 @@ import { OTEL_SPAN_ATTRIBUTE_ALLOWLIST } from "./otel-attribute-allowlist.js";
 import { OtelEgressSink } from "./otel-egress.js";
 import type { OtlpSpan } from "./otel-export.js";
 import { functionModel } from "./testing/scripted-model.js";
-import type { JsonObject, ModelUsage, TraceEvent } from "./types.js";
+import type { JsonObject, ModelProvider, ModelUsage, TraceEvent } from "./types.js";
 
 const PRICED = "openai:gpt-4.1";
 const CACHED = "anthropic:claude-sonnet-4-6";
@@ -287,5 +287,59 @@ describe("exported GenAI call and run costs", () => {
   it("allows both Omega cost attributes through OTLP egress", () => {
     expect(OTEL_SPAN_ATTRIBUTE_ALLOWLIST.has(COST)).toBe(true);
     expect(OTEL_SPAN_ATTRIBUTE_ALLOWLIST.has(COMPLETE)).toBe(true);
+  });
+});
+
+// Read from the vendors' price pages: gpt-5.4 at $2.50 in and $15 out, twice that on the priority tier, and $5 and $22.50
+// above 272,000 input tokens; Claude Opus 4.8 at $5 and $25, twice that in fast mode.
+describe("a call billed above the list price", () => {
+  const GPT = "openai:gpt-5.4";
+  const SHORT = { inputTokens: 100_000, outputTokens: 1_000 };
+  const LONG = { inputTokens: 300_000, outputTokens: 1_000 };
+  async function served(id: string, usage: ModelUsage, raw: object | undefined, metadata?: JsonObject) {
+    const { sink, bodies } = capture();
+    try {
+      const model: ModelProvider = {
+        id, supports: ["text"],
+        generate: async () => ({ content: "done", usage, ...(raw === undefined ? {} : { raw }), ...(metadata === undefined ? {} : { metadata }) })
+      };
+      const assistant = agent({ id: "tier-cost", name: "Tier cost", model: id, instructions: "Answer.", memory: false });
+      await createOmega({ providers: [model], agents: [assistant], trace: sink }).run("hello");
+      await sink.flush();
+      const spans = bodies.flatMap(spansOf);
+      return [costOf(chatsOf(spans)[0]!), costOf(rootOf(spans))];
+    } finally { sink.close(); }
+  }
+
+  it.each<[string, string, ModelUsage, object | undefined, JsonObject | undefined, number]>([
+    ["the priority tier", GPT, SHORT, { service_tier: "priority" }, undefined, 0.53],
+    ["the priority tier behind a router", GPT, SHORT, { providerRaw: { service_tier: "priority" } }, undefined, 0.53],
+    ["the priority tier when the answer's raw was taken out", GPT, SHORT, undefined, { serviceTier: "priority" }, 0.53],
+    ["the default tier", GPT, SHORT, { service_tier: "default" }, undefined, 0.265],
+    ["a long prompt", GPT, LONG, { service_tier: "default" }, undefined, 1.5225],
+    ["a long prompt on the priority tier", GPT, LONG, { service_tier: "priority" }, undefined, 3.045],
+    ["Claude's fast mode", "anthropic:claude-opus-4-8", SHORT, { usage: { speed: "fast" } }, undefined, 1.05],
+    ["a tier name that is not one", GPT, SHORT, { service_tier: "two words" }, undefined, 0.265]
+  ])("prices %s on the chat and its run root", async (_name, id, usage, raw, metadata, usd) => {
+    const [chat, root] = await served(id, usage, raw, metadata);
+    expect(chat).toBeCloseTo(usd, 9);
+    expect(root).toBeCloseTo(usd, 9);
+  });
+
+  it("prices a call by its own prompt, never by the run's sum", async () => {
+    // Three calls of 100,000 input tokens are 300,000 together, and none is a long prompt.
+    const spans = await exportEvents(runEvents([1, 2, 3].map(() => ({ providerId: GPT, usage: SHORT }))));
+    expect(costOf(rootOf(spans))).toBeCloseTo(3 * 0.265, 9);
+  });
+
+  it("prices a stream that broke off at the tier it asked for, and an answer at the tier that served it", async () => {
+    const calls = (kind: TraceEvent["kind"], data: JsonObject) => [
+      event("start", "run.started", { agentId: "cost-fixture" }),
+      event("request-0", "model.requested", { providerId: GPT, model: GPT, turn: 0, appliedDefaults: { serviceTier: "priority" } }),
+      event("response-0", kind, { turn: 0, usage: SHORT, ...data }),
+      event("end", "run.finished")
+    ];
+    expect(costOf(chatsOf(await exportEvents(calls("model.stream.failed", {})))[0]!)).toBeCloseTo(0.53, 9);
+    expect(costOf(chatsOf(await exportEvents(calls("model.responded", { serviceTier: "default" })))[0]!)).toBeCloseTo(0.265, 9);
   });
 });

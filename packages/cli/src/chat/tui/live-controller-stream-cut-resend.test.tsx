@@ -12,6 +12,7 @@ import {
   InMemoryDurableRunStore,
   InMemoryMemoryStore,
   ModelStreamInterruptedError,
+  ModelStreamStalledError,
   trackModelFetch,
   type ModelProvider,
   type ModelRequest,
@@ -31,6 +32,7 @@ import type { ChatTuiController, TuiEventHandlers, TuiStatus } from "./types.js"
 vi.mock("../reusable-login.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../reusable-login.js")>()),
   detectReusableLogins: () => [],
+  detectReusableLoginEntries: () => [],
 }));
 
 function gate() {
@@ -80,6 +82,11 @@ class CuttingProvider implements ModelProvider {
   readonly chatRequests: ModelRequest[] = [];
   cuts = 1;
   toolCallBeforeCut = false;
+  goesSilent = false;
+  /** What each request shows before it goes silent or its connection drops, the last one for all that follow; instead of `cuts`. */
+  parts: readonly { readonly text: string; readonly silent: boolean }[] | undefined;
+  /** The replacement shows this much, then stays on its way until the turn is stopped. */
+  replacementStops: string | undefined;
 
   async generate(request: ModelRequest): Promise<ModelResponse> {
     if (isVerifier(request)) return { content: "VERDICT: CORRECT" };
@@ -100,8 +107,13 @@ class CuttingProvider implements ModelProvider {
         messages: [{ role: "user", content: "explain the fixture" }],
       }),
     });
-    if (this.chatRequests.length <= this.cuts) {
-      yield { kind: "model.stream.delta", content: PARTIAL };
+    const part =
+      this.parts?.[Math.min(this.chatRequests.length, this.parts.length) - 1] ??
+      (this.chatRequests.length <= this.cuts
+        ? { text: PARTIAL, silent: this.goesSilent }
+        : undefined);
+    if (part !== undefined) {
+      if (part.text !== "") yield { kind: "model.stream.delta", content: part.text };
       if (this.toolCallBeforeCut) {
         yield {
           kind: "model.stream.tool_call",
@@ -109,6 +121,12 @@ class CuttingProvider implements ModelProvider {
         };
       }
       await this.painted.wait;
+      if (part.silent)
+        throw new ModelStreamStalledError({
+          phase: "idle",
+          afterMs: 180_000,
+          providerId: this.id,
+        });
       throw new ModelStreamInterruptedError(this.id, "chat.completions", "[DONE]", undefined, {
         eventsReceived: 1,
         bytesReceived: PARTIAL.length,
@@ -116,6 +134,15 @@ class CuttingProvider implements ModelProvider {
         cause: new TypeError("terminated", {
           cause: Object.assign(new Error("read ECONNRESET"), { code: "ECONNRESET" }),
         }),
+      });
+    }
+    if (this.replacementStops !== undefined && this.chatRequests.length === 2) {
+      if (this.replacementStops !== "")
+        yield { kind: "model.stream.delta", content: this.replacementStops };
+      await new Promise((_, reject) => {
+        const stop = () => reject(request.signal!.reason as Error);
+        if (request.signal!.aborted) stop();
+        else request.signal!.addEventListener("abort", stop, { once: true });
       });
     }
     yield { kind: "model.stream.delta", content: FULL };
@@ -276,5 +303,153 @@ describe("a reply cut mid-stream after it was painted", () => {
     // The second cut's partial is kept once, as the failed turn's partial, not twice.
     const shown = f.c.messages.map((m) => m.text).join("\n");
     expect(occurrences(shown, PARTIAL)).toBeLessThanOrEqual(1);
+  }, 60_000);
+});
+
+describe("a reply that went silent after it was painted", () => {
+  it.each([1, 2])(
+    "%i time(s): never two answers joined, and never none",
+    async (times) => {
+      const f = await fixture();
+      f.provider.goesSilent = true;
+      f.provider.cuts = times;
+      f.controller.submit("explain the fixture");
+      await vi.waitFor(() => expect(f.lastFrame()).toContain(PARTIAL), { timeout: 15_000 });
+      f.provider.painted.open();
+      await vi.waitFor(() => expect(f.c.status.some((s) => s.settledTurn)).toBe(true), {
+        timeout: 20_000,
+      });
+      expect(f.provider.chatRequests).toHaveLength(2);
+      const [kept, gone] = times === 1 ? [FULL, PARTIAL] : [PARTIAL, FULL];
+      await vi.waitFor(() => expect(occurrences(f.lastFrame() ?? "", kept)).toBe(1));
+      expect(f.lastFrame()).not.toContain(gone);
+    },
+    60_000,
+  );
+});
+
+/** `kept` is once in what "continue" sends and in the saved session; `gone` in neither. */
+async function expectInSession(
+  f: Awaited<ReturnType<typeof fixture>>,
+  kept: string,
+  gone?: string,
+): Promise<void> {
+  f.provider.cuts = 0;
+  f.provider.parts = undefined;
+  f.provider.replacementStops = undefined;
+  const before = f.provider.chatRequests.length;
+  const settled = () => f.c.status.filter((status) => status.settledTurn).length;
+  const settledBefore = settled();
+  f.controller.submit("continue");
+  await vi.waitFor(() => expect(f.provider.chatRequests).toHaveLength(before + 1), {
+    timeout: 15_000,
+  });
+  const next = JSON.stringify(f.provider.chatRequests[before]!.messages.map((m) => m.content));
+  expect(occurrences(next, kept)).toBe(1);
+  if (gone !== undefined) expect(next).not.toContain(gone);
+  await vi.waitFor(() => expect(settled()).toBeGreaterThan(settledBefore), {
+    timeout: 20_000,
+  });
+  const saved = (await f.controller.loadSessionTranscript!("cut")).map((m) => m.text).join("\n");
+  expect(occurrences(saved, kept), saved).toBe(1);
+  if (gone !== undefined) expect(saved).not.toContain(gone);
+}
+
+describe("a long part, then a short one, and no answer after that", () => {
+  const SHORT = "NEW_BIT";
+  it.each([
+    ["silent, dropped, dropped", [true, false, false]],
+    ["dropped, silent, silent", [false, true, true]],
+    ["silent, dropped, silent", [true, false, true]],
+  ] as const)(
+    "%s: the long part comes back and is kept",
+    async (_, [first, second, third]) => {
+      const f = await fixture();
+      f.provider.parts = [
+        { text: PARTIAL, silent: first },
+        { text: SHORT, silent: second },
+        { text: "", silent: third },
+      ];
+      f.controller.submit("explain the fixture");
+      await vi.waitFor(() => expect(f.lastFrame()).toContain(PARTIAL), { timeout: 15_000 });
+      f.provider.painted.open();
+      await vi.waitFor(() => expect(f.c.status.some((s) => s.settledTurn)).toBe(true), {
+        timeout: 20_000,
+      });
+      await vi.waitFor(() => expect(occurrences(f.lastFrame() ?? "", PARTIAL)).toBe(1));
+      expect(f.lastFrame()).not.toContain(SHORT);
+      await expectInSession(f, PARTIAL, SHORT);
+    },
+    60_000,
+  );
+});
+
+describe("the turn is stopped while the answer that replaces a cut one is on its way", () => {
+  const ESC = "\u001b";
+  const CTRL_C = "\u0003";
+  /** After the stop: `kept` is on screen once, and kept in the session; `gone` is nowhere. */
+  const expectKept = async (
+    f: Awaited<ReturnType<typeof fixture>>,
+    kept: string,
+    gone?: string,
+  ): Promise<void> => {
+    await vi.waitFor(() => expect(f.lastFrame()).toContain("interrupted"), { timeout: 15_000 });
+    await vi.waitFor(() => expect(occurrences(f.lastFrame() ?? "", kept)).toBe(1));
+    if (gone !== undefined) expect(f.lastFrame()).not.toContain(gone);
+    await expectInSession(f, kept, gone);
+  };
+
+  it.each([
+    ["dropped, then Esc", false, ESC],
+    ["dropped, then Ctrl-C", false, CTRL_C],
+    ["silent, then Esc", true, ESC],
+    ["silent, then Ctrl-C", true, CTRL_C],
+  ] as const)(
+    "%s: the half answer stays on screen and in the session",
+    async (_, silent, key) => {
+      const f = await fixture();
+      f.provider.goesSilent = silent;
+      f.provider.replacementStops = "";
+      f.controller.submit("explain the fixture");
+      await vi.waitFor(() => expect(f.lastFrame()).toContain(PARTIAL), { timeout: 15_000 });
+      f.provider.painted.open();
+      await vi.waitFor(() => expect(f.provider.chatRequests).toHaveLength(2), { timeout: 15_000 });
+      f.stdin.write(key);
+      await expectKept(f, PARTIAL);
+    },
+    60_000,
+  );
+
+  it("a shorter new part gives way to the longer one", async () => {
+    const f = await fixture();
+    f.provider.replacementStops = "NEW_BIT";
+    f.controller.submit("explain the fixture");
+    await vi.waitFor(() => expect(f.lastFrame()).toContain(PARTIAL), { timeout: 15_000 });
+    f.provider.painted.open();
+    await vi.waitFor(() => expect(f.lastFrame()).toContain("NEW_BIT"), { timeout: 15_000 });
+    f.stdin.write(ESC);
+    await expectKept(f, PARTIAL, "NEW_BIT");
+    expect(f.lastFrame()).toContain("The longer part of the two answers is shown.");
+  }, 60_000);
+
+  it("a longer new part stays, and the half answer does not come back", async () => {
+    const longer = "THE_NEW_ANSWER_IS_ALREADY_LONGER_THAN_THE_OLD_ONE";
+    const f = await fixture();
+    f.provider.replacementStops = longer;
+    f.controller.submit("explain the fixture");
+    await vi.waitFor(() => expect(f.lastFrame()).toContain(PARTIAL), { timeout: 15_000 });
+    f.provider.painted.open();
+    await vi.waitFor(() => expect(f.lastFrame()).toContain(longer), { timeout: 15_000 });
+    f.stdin.write(ESC);
+    await expectKept(f, longer, PARTIAL);
+  }, 60_000);
+
+  it("Esc during an answer that was not cut keeps what is shown, as before", async () => {
+    const f = await fixture();
+    f.controller.submit("explain the fixture");
+    await vi.waitFor(() => expect(f.lastFrame()).toContain(PARTIAL), { timeout: 15_000 });
+    f.stdin.write(ESC);
+    await expectKept(f, PARTIAL);
+    expect(f.lastFrame()).not.toContain("The longer part of the two");
   }, 60_000);
 });

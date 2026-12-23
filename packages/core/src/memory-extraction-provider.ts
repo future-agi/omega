@@ -108,7 +108,7 @@ export function conversationFactWriterFromProvider(
   }
   return createConversationFactWriter({ complete: async (prompt, signal) => {
     if (signal.aborted) return '{"facts":[]}';
-    const complete = memoryExtractionCompletionFromProvider(provider, { ...options, maxOutputTokens, signal });
+    const complete = memoryExtractionCompletionFromProvider(provider, { ...options, ...writerOutputCap(provider, options.maxOutputTokens, maxOutputTokens), signal });
     return complete(prompt);
   } });
 }
@@ -153,7 +153,7 @@ export function factResolveExtractorFromProvider(
       if (signal?.aborted) return '{"claims":[]}';
       const complete = memoryExtractionCompletionFromProvider(provider, {
         ...options,
-        maxOutputTokens,
+        ...writerOutputCap(provider, options.maxOutputTokens, maxOutputTokens),
         temperature,
         ...(signal === undefined ? {} : { signal })
       });
@@ -161,3 +161,13 @@ export function factResolveExtractorFromProvider(
     }
   });
 }
+
+/** The cap a fact writer sends: the caller's, else the built-in one, which is left out where a route could refuse it. */
+function writerOutputCap(
+  provider: ModelProvider,
+  chosen: number | undefined,
+  cap: number,
+): { readonly maxOutputTokens?: number } {
+  return chosen === undefined && mayRefuseOutputCap(provider) ? {} : { maxOutputTokens: cap };
+}
+import { mayRefuseOutputCap } from "./model-chain-output-cap.js";

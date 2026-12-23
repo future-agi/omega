@@ -1,3 +1,4 @@
+import { errorMonitor } from "node:events";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -5,10 +6,12 @@ import { fileURLToPath } from "node:url";
 import { mintServeToken, startAgentServer } from "@omega/agent-server";
 import { type AgentSpec, ToolRegistry, assertAgentContractPolicy, assertAgentContractReady, assertAgentSpec, assertAgentWorkflow, createAgentContract } from "@omega/core";
 import { describe, expect, it, vi } from "vitest";
+import { registeredCommands } from "../cli-registered-commands.js";
 import { OmegaCliUsageError } from "../cli-strict-flags.js";
 import { codeWorkerMissingKeyEnvMessage } from "../code-worker-refusal-names.js";
 import { claimRemoteRun } from "../omega-server-client.js";
 import { buildScrubbedCrashReport } from "./crash-scrub.js";
+import { installCrashHook } from "./crash-hook.js";
 import { isExpectedCliUserError, sanitizeCliSubcommand } from "./schema.js";
 
 const SERVE_FIXTURE = fileURLToPath(new URL("../../../agent-server/fixtures/serve-fixture", import.meta.url));
@@ -32,6 +35,22 @@ const blockedContract = (tool = "search_docs"): Error =>
   );
 
 describe("isExpectedCliUserError", () => {
+  it("counts a broken pipe of a child process or a socket, not one of Omega's own terminal", () => {
+    // The hook watches Omega's own streams; nothing is sent here.
+    const before = process.listeners("uncaughtExceptionMonitor");
+    installCrashHook({ subcommand: "chat", surface: "cli", start: "standard", version: "1.0.0", sender: () => undefined });
+    for (const code of ["EPIPE", "EIO"]) {
+      const childPipe = Object.assign(new Error(`write ${code}`), { code });
+      expect(isExpectedCliUserError(childPipe)).toBe(false);
+      const ownPipe = Object.assign(new Error(`write ${code}`), { code });
+      process.stdout.emit(errorMonitor, ownPipe);
+      expect(isExpectedCliUserError(ownPipe)).toBe(true);
+    }
+    for (const listener of process.listeners("uncaughtExceptionMonitor")) {
+      if (!before.includes(listener)) process.removeListener("uncaughtExceptionMonitor", listener);
+    }
+  });
+
   it("classifies unknown commands and usage errors as expected user errors", () => {
     expect(isExpectedCliUserError(new Error("Unknown command: foobar"))).toBe(true);
     expect(
@@ -144,7 +163,7 @@ describe("isExpectedCliUserError", () => {
       expect(isExpectedCliUserError(withCause, "run")).toBe(false);
     });
 
-    it("is reported as its heading and frames, without the reasons", () => {
+    it("is reported with its frames, without the heading and the reasons", () => {
       const refusals: ReadonlyArray<readonly [Error, string]> = [
         [invalidSpec({ id: "demo", name: "Demo", acmeKey: 1 }), "Invalid AgentSpec"],
         [blockedContract("acme_tool"), "Agent contract blocked"],
@@ -164,9 +183,8 @@ describe("isExpectedCliUserError", () => {
         expect(error.message.startsWith(heading)).toBe(true);
         for (const reported of [error, new Error(`Worker died: ${error.message}`), new TypeError(error.message)]) {
           const report = buildScrubbedCrashReport(reported);
-          const prefix = reported.message.slice(0, reported.message.indexOf(heading));
-          expect(report.errorMessage).toBe(`${prefix}${heading}`);
-          expect(report.stackTrace.startsWith(`${reported.name}: ${prefix}${heading}\n    at `)).toBe(true);
+          expect(report.errorMessage).toBe("message not sent");
+          expect(report.stackTrace.startsWith(`${reported.name}\n    at `)).toBe(true);
           expect(JSON.stringify(report)).not.toMatch(/acme|\$\./iu);
         }
       }
@@ -177,8 +195,8 @@ describe("isExpectedCliUserError", () => {
       expect(JSON.stringify(buildScrubbedCrashReport(error))).not.toContain("acme");
       error.message = "Invalid AgentSpec:\n$: changed";
       const report = buildScrubbedCrashReport(error);
-      expect(report.stackTrace).toBe("Error: Invalid AgentSpec");
-      expect(report.errorMessage).toBe("Invalid AgentSpec");
+      expect(JSON.stringify(report)).not.toMatch(/acme|changed/u);
+      expect(report.errorMessage).toBe("message not sent");
     });
   });
 
@@ -278,5 +296,9 @@ describe("sanitizeCliSubcommand", () => {
       expect(sanitizeCliSubcommand(cmd)).toBe(cmd);
     }
     expect(sanitizeCliSubcommand("totally-nonexistent-cmd")).toBe("unknown");
+  });
+
+  it("knows every command main() answers, so that only a mistyped one counts as unknown", () => {
+    expect(registeredCommands().filter((command) => sanitizeCliSubcommand(command) !== command)).toEqual([]);
   });
 });

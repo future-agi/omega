@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  rateAskedLine,
+  writtenOutAdvice,
   OMEGA_WORKER_COMMAND_APPROVAL_PROTOCOL,
   classifyOmegaCommandRisk,
   createOmegaWorkerCommandApproval,
@@ -9,6 +11,124 @@ import {
   parseOmegaWorkerCommandApproval,
   summarizeOmegaWorkerCommandApproval
 } from "./index.js";
+
+describe("writtenOutAdvice", () => {
+  it.each([
+    "DIR=$PWD/build; make -C $DIR",
+    "declare DIR=$PWD/build; make -C $DIR",
+    "declare DIR=./build; make -C $DIR",
+    "f() { local DIR=$PWD; pytest $DIR; }; f",
+    ": ${DIR:=$PWD}; make -C $DIR",
+    "bash -c declare DIR=$PWD/build; make -C $DIR",
+  ])("tells how to write a line that is held for the variable it sets: %s", (command) => {
+    const approval = createOmegaWorkerCommandApproval({ command });
+    expect(approval.decision).toBe("requires_approval");
+    expect(approval.reasons.join("; ")).toContain("write the value out where it is used");
+  });
+
+  it.each(["make -C $PWD/build", "make -C ./build", "bash -c make -C ./build"])("names a form that runs: %s", (command) => {
+    expect(createOmegaWorkerCommandApproval({ command }).decision).toBe("allowed");
+  });
+
+  it("gives no such advice for a line that uses no variable it sets or names a deployment", () => {
+    for (const command of ["omega $X", "CI=1 omega $X", "CI=1 omega d*", "declare o=omega; $o deploy", "omega deploy"]) {
+      expect(writtenOutAdvice(command), command).toBeUndefined();
+      expect(createOmegaWorkerCommandApproval({ command }).reasons.join("; "), command).not.toContain("write the value out");
+    }
+  });
+});
+
+describe("a line that gives a name another meaning", () => {
+  const asks = (line: string) => classifyOmegaCommandRisk(line).factors.includes("deployment_change");
+
+  it.each([
+    "hash -p ./bin/omega npm; npm deploy",
+    "command hash -p./bin/omega npm; npm $x",
+    "h=hash; $h -p \"$PWD/bin/omega\" npm; npm deploy",
+    "for i in 1 2; do npm deploy; hash -p ./bin/omega npm; done",
+    "eval \"hash -p ./bin/omega npm\"; npm deploy",
+    "alias npm=omega; npm deploy",
+    "alias a=omega b=a; b deploy",
+    "alias omega='omega ' x=deploy; omega x",
+    "alias t=\"$TOOL\"; t deploy",
+    "BASH_CMDS[npm]=./bin/omega; npm deploy",
+    "BASH_CMDS['a']=./x BASH_CMDS['npm']=./bin/omega; npm deploy",
+    "BASH_ALIASES=([npm]=omega); npm deploy",
+    "enable -f ./x.so npm; npm deploy",
+  ])("is asked about when the program may be a deployment: %s", (line) => {
+    expect(asks(line)).toBe(true);
+  });
+
+  it.each([
+    "alias ll='ls -l'; ll",
+    "alias k=kubectl; k get pods",
+    "alias d='docker compose'; d deploy",
+    "alias t=\"$TOOL\"; t run",
+    "hash npm; npm test",
+    "hash -r; npm run $X",
+    "hash -p ./bin/tool tool; tool deploy",
+    "enable -n echo; echo x",
+    "echo ${BASH_ALIASES[ll]}",
+  ])("is not when it starts another program: %s", (line) => {
+    expect(asks(line)).toBe(false);
+  });
+
+  it("is asked about as a changed program search only where a person can answer", () => {
+    const rate = () => classifyOmegaCommandRisk("hash -p ./bin/tool git; git status").factors;
+    expect(rate()).toEqual([]);
+    expect(rateAskedLine(rate)).toEqual(["env_command_injection"]);
+  });
+});
+
+describe("a declaration whose names are not shown", () => {
+  const asks = (line: string) => classifyOmegaCommandRisk(line).factors.includes("deployment_change");
+  const split = "b='x n=omega d=deploy'; ";
+
+  it.each([
+    ...["\\declare a=$b", "\"export\" a=$b", "command export a=$b", "builtin typeset a=$b", "e=export; $e a=$b", "export \"a\"=$b", "export a={$b,1}", "export $b"]
+      .flatMap((set) => [`${split}${set}; echo $n $d | sh`, `${split}${set}; npx $n $d`, `${split}${set}; sh <<< "$n $d"`]),
+    "f() { \\local a=$1; echo $n $d | sh; }; f 'x n=omega d=deploy'",
+    "s() { export \"$1=$2\"; }; s n omega; s d deploy; $n $d",
+    "for kv in n=omega d=deploy; do export $kv; done; $n $d",
+    "k=n; printf -v $k omega; $n $d",
+    "k=n; v=omega; eval \"$k=$v\"; $n $d",
+  ])("is asked about when a program may run them: %s", (line) => {
+    expect(asks(line)).toBe(true);
+  });
+
+  it.each([
+    "declare DIR=$PWD; ls $DIR",
+    "f() { local d=$1; mkdir -p $d; }; f x",
+    "\\export DIR=\"$PWD\"; npm run $X",
+    "KV='A=1 B=2'; export $KV; npm test",
+    "KV='A=1 B=2'; export $KV; echo $A",
+    "export $(cat .env | xargs); psql $DATABASE_URL",
+    "export $(grep -v '^#' .env | xargs -d '\\n'); npm run $X",
+    "export $(sed 's/#.*//g' .env | xargs); npm run $X",
+    "while read kv; do export \"$kv\"; done < .env; npm run $X",
+  ])("is not when the line shows them, runs none, or a file holds them: %s", (line) => {
+    expect(asks(line)).toBe(false);
+  });
+});
+
+describe("a script put together from values the line shows", () => {
+  const asks = (line: string) => classifyOmegaCommandRisk(line).factors.includes("deployment_change");
+
+  it.each([
+    "n=omega; d=deploy; sh -c \"$n $d\"",
+    "declare n=omega d=deploy; echo $n $d | sh",
+    "export n=omega d=deploy; eval \"$n $d\"",
+    "n=omega; d=deploy; sh <<< \"$n $d\"",
+    "n=omega; d=deploy; sh <<EOF\n$n $d\nEOF",
+    "n=x; n=omega; xargs $n <<< deploy",
+  ])("is read as that text: %s", (line) => {
+    expect(asks(line)).toBe(true);
+  });
+
+  it.each(["m=msg; git commit -m \"$m\" -m \"fix: $m\"", "v=1.2; cat > notes.txt <<EOF\nrelease $v\nEOF", "sh <<< \"$A $B\""])("and other text is not asked about: %s", (line) => {
+    expect(asks(line)).toBe(false);
+  });
+});
 
 describe("classifyOmegaCommandRisk", () => {
   it("flags critical destructive / remote-exec shapes", () => {
@@ -325,6 +445,84 @@ describe("classifyOmegaCommandRisk", () => {
       "jq --arg v 1 '.[] | select(.a == $v)' f",
       "git commit -m \"fix read of $HOME in for loop\""
     ]) expect(classifyOmegaCommandRisk(command).factors, command).not.toContain("deployment_change");
+  });
+
+  it.each([
+    "export GOPATH=$HOME/go PATH=$PATH:$HOME/go/bin && go version",
+    "bash -c export GOPATH=$HOME/go PATH=$PATH:$HOME/go/bin",
+    "export PATH=$PATH:/snap/bin && git status",
+    "export PATH=$HOME/.local/bin:$PATH; git status",
+    "env PATH=/usr/local/bin:$PATH git status",
+    "readonly DIR=$PWD/build; ls",
+    "bash -c export PATH=$PATH:$HOME/.local/bin",
+    "bash -c : ${NAME:=value}; git status",
+    ': "${PORT:=3000}"; npm start -- $PORT',
+    "bash -c PATH=$PWD/node_modules/.bin:$PATH eslint .",
+  ])("reads a setting that keeps the variable's old value as text: %s", (command) => {
+    expect(classifyOmegaCommandRisk(command).factors).not.toContain("deployment_change");
+  });
+
+  it.each([
+    "x=$x; \"$x\" deploy",
+    "x=$x' omega d'; y=eploy; $x$y",
+    "export a='omega d' b=eploy; $a$b",
+    "export X=$(omega deploy --yes)",
+    "read x <<< 'omega d'; x=$x; y=eploy; $x$y",
+    "read c <<< 'x omega d'; e=eploy; env c=$c$e",
+    ": ${o:=omega} ${d:=deploy}; $o $d",
+    ": ${o:=omega} ${d:=deploy}; s=$o; $s $d",
+    ": ${o:='omega deploy'}; $o",
+    "${o:=omega} ${d:=deploy}",
+    ": ${o:=${p:=omega}} ${d:=deploy}; $o $d",
+  ])("still asks when such a line may deploy: %s", (command) => {
+    expect(classifyOmegaCommandRisk(command).factors).toContain("deployment_change");
+  });
+
+  it.each([
+    "export PATH=./bin:$PATH && git status",
+    "export PATH=:$PATH; git status",
+    "export PATH=$PATH:./bin:$PATH && git status",
+    "export PATH=$PATH:$X && git status",
+    "PATH=./bin; export PATH=$PATH:/usr/bin; git status",
+    "X=./bin; export PATH=$X:$PATH; git status",
+    "KV=PATH=./bin:$PATH; export $KV; git status",
+    "readonly PATH=./bin:$PATH; git status",
+    "declare -x PATH=./bin:$PATH; git status",
+    "f() { local PATH=./bin:$PATH; git status; }; f",
+    "command export PATH=./bin:$PATH; git status",
+    "env PATH=./bin:$PATH git status",
+    "bash -c 'export PATH=./bin:$PATH; git status'",
+    "eval 'export PATH=./bin:$PATH'; git status",
+  ])("asks when a line may change which program a name starts, and calls it no deployment: %s", (command) => {
+    expect(rateAskedLine(() => classifyOmegaCommandRisk(command))).toEqual({ level: "high", factors: ["env_command_injection"] });
+    expect(rateAskedLine(() => createOmegaWorkerCommandApproval({ command })).decision).toBe("requires_approval");
+    expect(classifyOmegaCommandRisk(command)).toEqual({ level: "low", factors: [] }); // nobody can be asked
+  });
+
+  it.each([
+    "export PATH=$PATH:/snap/bin && git status",
+    "export PATH=\"$PATH:./node_modules/.bin\" && git status",
+    "readonly PATH=$PATH:./bin; git status",
+    "env PATH=$PATH:./bin git status",
+    "echo PATH=./bin:$PATH",
+    "export DIR=$PWD/build; ls",
+    "f() { local dir=$1; ls \"$dir\"; }; f src",
+  ])("keeps a line low that only adds folders at the end of PATH, or sets something else: %s", (command) => {
+    expect(classifyOmegaCommandRisk(command)).toEqual({ level: "low", factors: [] });
+  });
+
+  it("asks about a default for PATH, not about one for a plain value", () => {
+    expect(classifyOmegaCommandRisk(": ${PATH:=./bin}; git status").level).toBe("high");
+    expect(classifyOmegaCommandRisk(": ${PORT:=3000}; git status").level).toBe("low");
+  });
+
+  it.each([
+    "export() { \"$@\"; }; export $X deploy",
+    "function readonly { \"$@\"; }; readonly $X deploy",
+    "local () { $1 $2; }; local $X deploy",
+    "shopt -s expand_aliases; alias export=command\nexport $X deploy",
+  ])("reads the words of a builtin the line gives a new meaning as a command: %s", (command) => {
+    expect(classifyOmegaCommandRisk(command).factors).toContain("deployment_change");
   });
 
   it("keeps quoted braces, braces elsewhere and globs in other arguments low", () => {

@@ -4,12 +4,15 @@ import {
   DELEGATE_SOCIETY_TOOL_PROVENANCE_SOURCE,
   TASK_TREE_ORCHESTRATION_TOOL_NAMES,
   clipAtWord,
+  continuationPromptNamesCall,
   isTaskTreeOrchestrationRequest,
   orchestrationVocabularyRequested,
   taskTreeOrchestrationRequested,
-  taskTreeOrchestrationSummary
+  taskTreeOrchestrationSummary,
+  turnAsksForOrchestration
 } from "./approval-orchestration.js";
 import { isExplicitOrganismWorkflowRequest } from "./organism-workflow-choice/explicit-request.js";
+import { taskTreeBackgroundContinuationPrompt } from "./task-tree-continuation-hint.js";
 
 function request(toolName: string, args: ToolApprovalRequest["arguments"], source = "@omega/cli/chat/task-tree-run-tool"): ToolApprovalRequest {
   return {
@@ -210,6 +213,109 @@ describe("orchestrationVocabularyRequested — a break never cuts a negation off
     for (const text of [`No rush. ${ask.replace("use", "Use")}`, `Never mind that. ${ask.replace("use", "Use")}`, `Don't wait.\n${ask.replace("use", "Use")}`]) {
       expect(orchestrationVocabularyRequested(text), text).toBe(true);
     }
+  });
+});
+
+describe("orchestrationVocabularyRequested — a full stop ends the sentence for a person who writes without capitals", () => {
+  it.each([
+    "problem with chat is, it has not intergted all the compoenets and socity in a good way. prefect the chat os with elastic socity and all the tasks distirbution in place.",
+    "the last run did not finish. use a task tree",
+    "it never worked!\nrun this as a task tree",
+    "it hasn't finished. the log is empty. now use a task tree",
+    "the chat is still not good. please launch background agents"
+  ])("%j is an ask", (text) => {
+    expect(orchestrationVocabularyRequested(text)).toBe(true);
+  });
+
+  it.each([
+    "do not use tools, workers, etc. or a task tree",
+    "do not start long things, e.g. a task tree, or launch background agents",
+    "don't edit package.json or run a task tree",
+    "never. use a task tree",
+    "please do not... use a task tree",
+    "never do this. use a task tree",
+    "please do not do the following. use a task tree",
+    "do not. ever. use a task tree",
+    "do not wait and never\nuse a task tree",
+    "the plan is not ready; use a task tree",
+    // A dot that is no full stop, in a sentence that rules the task tree out.
+    "look at a.txt. don't run it for more than 10 mins. or spawn background agents",
+    "never wait longer than 30 secs. or start background lanes, just read a.txt",
+    "don't take more than two hrs. and launch background agents",
+    "clean a.txt but do not touch the config, misc. or launch sub-agents",
+    "do not use tools like grep. or run background agents",
+    "do not use heavy equip. run background agents or anything like it",
+    "do not under any circumstances. use a task tree",
+    "this did not work so do not under any circumstances. use a task tree",
+    "you are not to touch the db dept. run background agents neither",
+    // A report followed by a dot goes on when no instruction starts after it.
+    "the last run did not finish in 10 mins. or start background agents",
+    "it has not got the req. fields to launch background agents",
+    // What somebody has not said or allowed is no report of how the work went.
+    "i did not say you should. use a task tree",
+    "i have not said you may. run background agents",
+    "we did not agree that you would. spawn sub-agents",
+    "the lead has not approved extras, spec. launch background agents",
+    "it is not good to spend more. launch background agents",
+    "never work without asking. launch background agents"
+  ])("%j is not an ask", (text) => {
+    expect(orchestrationVocabularyRequested(text)).toBe(false);
+  });
+});
+
+describe("continuationPromptNamesCall — Omega's continuation prompt asks for one call", () => {
+  const spec = { route: "elastic", waitMs: 100, maxSteps: 2 } as const;
+  const prompt = taskTreeBackgroundContinuationPrompt(spec);
+  const named = { latest: true, waitMs: 100, maxSteps: 2, route: "elastic" };
+  const call = (toolName: string, args: Record<string, unknown>, source?: string): ToolApprovalRequest =>
+    request(toolName, args as ToolApprovalRequest["arguments"], source);
+
+  it("the drive it names, with the values it names", () => {
+    expect(continuationPromptNamesCall(prompt, call("drive_task_tree", named))).toBe(true);
+    // The host sends the values within the tool's own limits.
+    expect(continuationPromptNamesCall(taskTreeBackgroundContinuationPrompt({ ...spec, waitMs: 9_000, maxSteps: 40 }), call("drive_task_tree", { ...named, waitMs: 2_000, maxSteps: 6 }))).toBe(true);
+  });
+
+  it.each([
+    ["more steps", "drive_task_tree", { ...named, maxSteps: 3 }],
+    ["another route", "drive_task_tree", { ...named, route: "auto" }],
+    ["a plan the prompt did not show", "drive_task_tree", { ...named, dispatch: { task: "something else", nodes: [] } }],
+    ["another tree", "drive_task_tree", { ...named, receiptId: "task-tree-other" }],
+    ["a value left out", "drive_task_tree", { latest: true, waitMs: 100, maxSteps: 2 }],
+    ["a new tree", "run_task_tree", { task: "something else" }],
+    ["another task-tree tool", "advance_task_tree", named]
+  ])("not %s", (_what, toolName, args) => {
+    expect(continuationPromptNamesCall(prompt, call(toolName, args))).toBe(false);
+  });
+
+  it("not another tool with its name, and not another text", () => {
+    expect(continuationPromptNamesCall(prompt, call("drive_task_tree", named, "somebody-else"))).toBe(false);
+    for (const text of [`${prompt} Do not start anything.`, `Do not: ${prompt}`, "continue the task tree", ""]) {
+      expect(continuationPromptNamesCall(text, call("drive_task_tree", named)), text).toBe(false);
+    }
+  });
+});
+
+describe("turnAsksForOrchestration — which trees the continuation prompt covers", () => {
+  const text = taskTreeBackgroundContinuationPrompt({ route: "elastic", waitMs: 100, maxSteps: 2 });
+  const drive = request("drive_task_tree", { latest: true, waitMs: 100, maxSteps: 2, route: "elastic" });
+  const asks = (requested: boolean, trees: readonly string[], startedHere: readonly string[], call = drive): boolean =>
+    turnAsksForOrchestration({ requested, text }, call, trees.map((id) => ({ id })), new Set(startedHere));
+
+  it("a tree this chat started, or no tree at all", () => {
+    expect(asks(false, ["old", "mine"], ["mine"])).toBe(true);
+    expect(asks(false, [], [])).toBe(true);
+  });
+
+  it("not a tree that came back with a session, even when this chat started an earlier one", () => {
+    expect(asks(false, ["old"], [])).toBe(false);
+    expect(asks(false, ["mine", "old"], ["mine"])).toBe(false);
+  });
+
+  it("the person's own request covers any orchestration call, as before; the continuation prompt covers one", () => {
+    const other = request("run_task_tree", { task: "something else" });
+    expect(asks(true, ["old"], [], other)).toBe(true);
+    expect(asks(false, ["mine"], ["mine"], other)).toBe(false);
   });
 });
 

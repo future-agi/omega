@@ -233,6 +233,8 @@ function ServerKeyForm({ rejected, server }: { readonly rejected: boolean; reado
   useEffect(() => { field.current?.focus(); }, []);
   useEffect(() => { if (sent && rejected) { setProblem(oldKey); field.current?.focus(); } }, [sent, rejected, oldKey]);
   const out = connection.wasReady ? null : takeSignedOut();
+  // As on KeyForm: only a tab that was connected before has lost its connection; a new one is told what it needs.
+  const [title, body] = connection.wasReady ? [RECONNECT_TITLE, RECONNECT_BODY] : [DEV_NO_KEY_TITLE, DEV_NO_KEY_BODY];
   const submit = (event: FormEvent) => {
     event.preventDefault();
     // omega dev's own key has a shape of its own (isStudioToken); omega serve's token takes any printable key, and the server decides.
@@ -245,9 +247,9 @@ function ServerKeyForm({ rejected, server }: { readonly rejected: boolean; reado
   };
   return (
     <>
-      <h1 id="gate-title" className="reconnect-title">{serve?.title ?? RECONNECT_TITLE}</h1>
-      {facts === undefined ? <p id="gate-body">{RECONNECT_BODY}</p> : serve !== undefined ? <facts.ServeTokenFacts CopyButton={CopyButton} />
-        : <facts.KeyFacts CopyButton={CopyButton} body={RECONNECT_BODY} />}
+      <h1 id="gate-title" className="reconnect-title">{serve?.title ?? title}</h1>
+      {facts === undefined ? <p id="gate-body">{body}</p> : serve !== undefined ? <facts.ServeTokenFacts CopyButton={CopyButton} />
+        : <facts.KeyFacts CopyButton={CopyButton} body={body} />}
       {/* This tab signed out (the caller popover) and reloaded: what happened and how to get back in, read once. */}
       {out !== null && problem === undefined && <p role="status" data-testid="gate-signed-out">{server === "serve" ? SERVE_SIGNED_OUT : SIGNED_OUT}</p>}
       <form className="reconnect-form" onSubmit={submit}>

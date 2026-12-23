@@ -234,7 +234,7 @@ export function claudeCodeRunText(run: ClaudeCodeWorkerRun): string {
   return `${lines.join("\n")}\n`;
 }
 /** The model to start Claude Code on: under a managed model policy its own default is named too, so that it can be checked. */
-function permittedClaudeCodeModel(asked: string | undefined, env: NodeJS.ProcessEnv): string | undefined {
+export function permittedClaudeCodeModel(asked: string | undefined, env: NodeJS.ProcessEnv): string | undefined {
   const model = asked ?? (modelPolicyInForce(env) ? chatProviderDefaultModel(CLAUDE_CODE_PROVIDER) : undefined);
   if (model !== undefined) requirePermittedModel(env, model, CLAUDE_CODE_PROVIDER);
   return model;

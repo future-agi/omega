@@ -1,4 +1,4 @@
-import { isAuthError, isNetworkError } from "../auth-error-hint.js";
+import { decorateTurnError, isAuthError, isNetworkError } from "../auth-error-hint.js";
 import {
   localizedCommandErrorHeading,
   localizedSlashRecovery,
@@ -20,8 +20,12 @@ export function formatSlashCommandFailure(line: string, err: unknown, locale?: s
   const token = line.trim().split(/\s+/)[0] ?? "";
   const labelled = typeof err === "string" ? safeTuiDetailText(err) : safeTuiErrorDetail(err);
   const cause = labelled.replace(/^(?:Error|UnknownError):\s*/u, "");
-  const next = recoveryForSlashCause(cause, token, locale);
   const heading = `${localizedCommandErrorHeading(token, locale)} [TUI-COMMAND-001]`;
+  // A model call's error can carry the provider's whole response. A failed turn withholds that text, so a command does too.
+  if (/^(?:[A-Za-z_$][\w$]*: )?Model provider .+? failed:/su.test(cause)) {
+    return `${heading}\n${decorateTurnError(cause)}`;
+  }
+  const next = recoveryForSlashCause(cause, token, locale);
   return cause.length > 0 && cause !== "no message" && cause !== "no cause reported"
     ? `${heading}\n${cause}\n${next}`
     : `${heading}\n${next}`;

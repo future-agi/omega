@@ -1265,6 +1265,7 @@ export function memoryAuditedDeleteCall(options: MemoryDeleteOptions | undefined
 // @public
 export interface MemoryAutomaticRecordOptions {
     readonly automaticRecordLimit?: number;
+    readonly automaticRecordLogText?: boolean;
 }
 
 // @public
@@ -4822,12 +4823,42 @@ interface PromotionBlastRadius {
 type PromotionBlastRadiusScope = "process" | "tenant" | "org" | "global";
 
 // @public
+interface PromotionCandidateVerdict {
+    readonly bar: number;
+    readonly barLabel?: string;
+    readonly baseline: PromotionCandidateVerdictBaseline;
+    readonly candidateId: string;
+    readonly delta: number;
+    readonly score: number;
+    readonly summary: string;
+    readonly won: boolean;
+}
+
+// @public
+interface PromotionCandidateVerdictBaseline {
+    readonly id: string;
+    readonly score: number;
+}
+
+// @public
+interface PromotionCandidateVerdictInput {
+    readonly bar: number;
+    readonly barLabel?: string;
+    readonly baseline: PromotionCandidateVerdictBaseline;
+    readonly candidateId: string;
+    readonly delta?: number;
+    readonly score: number;
+    readonly summary?: string;
+    readonly won: boolean;
+}
+
+// @public
 interface PromotionDecision extends Required<Pick<PromotionDecisionInput, "protocol" | "id" | "decision" | "subject" | "decidedAt" | "reason">> {
+    readonly candidateVerdict?: PromotionCandidateVerdict;
     // (undocumented)
     readonly decidedBy?: string;
     // (undocumented)
     readonly groundTruthReceipts: readonly GroundTruthReceipt[];
-    // (undocumented)
     readonly metadata?: JsonObject;
     // (undocumented)
     readonly obligations?: PromotionObligations;
@@ -4839,6 +4870,7 @@ interface PromotionDecision extends Required<Pick<PromotionDecisionInput, "proto
 
 // @public
 interface PromotionDecisionInput {
+    readonly candidateVerdict?: PromotionCandidateVerdictInput;
     readonly decidedAt?: string;
     readonly decidedBy?: string;
     readonly decision: PromotionDecisionKind;

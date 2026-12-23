@@ -500,8 +500,8 @@
     ]
   },
   "counts": {
-    "types": 1724,
-    "fields": 13934
+    "types": 1725,
+    "fields": 13958
   },
   "types": [
     {
@@ -5238,6 +5238,11 @@
           "in": "packages/core/src/harness-os/sandbox-docker/types.ts"
         },
         {
+          "name": "containerRuntime",
+          "from": "ContainerSandboxProviderConfig",
+          "in": "packages/core/src/harness-os/sandbox-docker/types.ts"
+        },
+        {
           "name": "maxOutputBytes",
           "from": "ContainerSandboxProviderConfig",
           "in": "packages/core/src/harness-os/sandbox-docker/types.ts"
@@ -5309,6 +5314,7 @@
         "baseDir",
         "workspaceDeletion",
         "binaryPath",
+        "containerRuntime",
         "image",
         "network",
         "defaultTimeoutMs",
@@ -8329,6 +8335,7 @@
         "decidedBy",
         "reason",
         "obligations",
+        "candidateVerdict",
         "metadata",
         {
           "name": "subject",
@@ -9783,6 +9790,11 @@
           "in": "packages/core/src/types.ts"
         },
         {
+          "name": "outputEncoding",
+          "from": "SandboxPolicy",
+          "in": "packages/core/src/types.ts"
+        },
+        {
           "name": "inheritEnv",
           "from": "SandboxPolicy",
           "in": "packages/core/src/types.ts"
@@ -9813,12 +9825,22 @@
           "in": "packages/core/src/types.ts"
         },
         {
+          "name": "unattended",
+          "from": "SandboxAttendancePolicy",
+          "in": "packages/core/src/sandbox.ts"
+        },
+        {
           "name": "antiLeak",
           "from": "LocalSandboxPolicy",
           "in": "packages/core/src/sandbox.ts"
         },
         {
           "name": "egressAllowedPorts",
+          "from": "LocalSandboxPolicy",
+          "in": "packages/core/src/sandbox.ts"
+        },
+        {
+          "name": "egressDecisionSink",
           "from": "LocalSandboxPolicy",
           "in": "packages/core/src/sandbox.ts"
         },
@@ -9853,6 +9875,11 @@
           "in": "packages/core/src/sandbox.ts"
         },
         {
+          "name": "kernelReadableProtectedIdentities",
+          "from": "LocalSandboxPolicy",
+          "in": "packages/core/src/sandbox.ts"
+        },
+        {
           "name": "confinedDeletePrograms",
           "from": "LocalSandboxPolicy",
           "in": "packages/core/src/sandbox.ts"
@@ -9863,6 +9890,7 @@
           "in": "packages/core/src/sandbox.ts"
         },
         "dockerExecutable",
+        "containerRuntime",
         "memory",
         "cpus",
         "userNamespace"
@@ -11646,6 +11674,11 @@
           "name": "automaticRecordLimit",
           "from": "MemoryAutomaticRecordOptions",
           "in": "packages/memory/src/stores/automatic-records.ts"
+        },
+        {
+          "name": "automaticRecordLogText",
+          "from": "MemoryAutomaticRecordOptions",
+          "in": "packages/memory/src/stores/automatic-records.ts"
         }
       ]
     },
@@ -12593,6 +12626,11 @@
           "in": "packages/core/src/types.ts"
         },
         {
+          "name": "holdsConversation",
+          "from": "ModelProvider",
+          "in": "packages/core/src/types.ts"
+        },
+        {
           "name": "smokeContract",
           "from": "ModelProvider",
           "in": "packages/core/src/types.ts"
@@ -12757,7 +12795,9 @@
       "reachedFrom": "createGatewayRunner().handle(opts) (@omega/gateway API imported by a docs example)",
       "fields": [
         "onProgress",
-        "onAdmitted"
+        "onAdmitted",
+        "confirms",
+        "again"
       ]
     },
     {
@@ -13515,21 +13555,6 @@
         },
         {
           "name": "toolTimeoutMs",
-          "from": "OmegaRuntimeOptions",
-          "in": "packages/core/src/runtime.ts"
-        },
-        {
-          "name": "toolTimeoutMsByTool",
-          "from": "OmegaRuntimeOptions",
-          "in": "packages/core/src/runtime.ts"
-        },
-        {
-          "name": "toolMaxTimeoutMs",
-          "from": "OmegaRuntimeOptions",
-          "in": "packages/core/src/runtime.ts"
-        },
-        {
-          "name": "toolMaxTimeoutMsByTool",
           "from": "OmegaRuntimeOptions",
           "in": "packages/core/src/runtime.ts"
         },
@@ -16085,6 +16110,11 @@
           "in": "packages/core/src/types.ts"
         },
         {
+          "name": "outputEncoding",
+          "from": "SandboxPolicy",
+          "in": "packages/core/src/types.ts"
+        },
+        {
           "name": "inheritEnv",
           "from": "SandboxPolicy",
           "in": "packages/core/src/types.ts"
@@ -16114,14 +16144,21 @@
           "from": "SandboxPolicy",
           "in": "packages/core/src/types.ts"
         },
+        {
+          "name": "unattended",
+          "from": "SandboxAttendancePolicy",
+          "in": "packages/core/src/sandbox.ts"
+        },
         "antiLeak",
         "egressAllowedPorts",
+        "egressDecisionSink",
         "commandApproval",
         "commandApprover",
         "confineShell",
         "extraWritablePaths",
         "extraReadOnlyPaths",
         "kernelReadableProtectedPaths",
+        "kernelReadableProtectedIdentities",
         "confinedDeletePrograms",
         "tempDirectory"
       ]
@@ -16688,6 +16725,11 @@
           "in": "packages/core/src/harness-os/sandbox/service-types.ts"
         },
         {
+          "name": "onProgress",
+          "from": "StartServiceInput",
+          "in": "packages/core/src/harness-os/sandbox/service-types.ts"
+        },
+        {
           "name": "maxLogBytes",
           "from": "StartServiceInput",
           "in": "packages/core/src/harness-os/sandbox/service-types.ts"
@@ -17060,18 +17102,22 @@
         "args",
         "cwd",
         "env",
+        "spawn",
+        "dispose",
         "protocolVersion",
         "cacheToolsList",
         "clientInfo",
         "requestTimeoutMs",
         "stderr",
+        "onWarning",
         "sampling",
         "elicitation",
         "roots",
         "onListChanged",
         "onResourceUpdated",
         "onLog",
-        "logLevel"
+        "logLevel",
+        "beforeStart"
       ]
     },
     {
@@ -20186,7 +20232,8 @@
       "reachedFrom": "ModelRetryOptions.connectionBackoff",
       "fields": [
         "floorMs",
-        "maxResends"
+        "maxResends",
+        "includeCallerRule"
       ]
     },
     {
@@ -20292,6 +20339,7 @@
         "cacheWriteTtl",
         "billingSource",
         "keepsTurnHints",
+        "holdsConversation",
         "smokeContract",
         "generate",
         "stream",
@@ -22226,21 +22274,6 @@
           "in": "packages/core/src/runtime.ts"
         },
         {
-          "name": "toolTimeoutMsByTool",
-          "from": "OmegaRuntimeOptions",
-          "in": "packages/core/src/runtime.ts"
-        },
-        {
-          "name": "toolMaxTimeoutMs",
-          "from": "OmegaRuntimeOptions",
-          "in": "packages/core/src/runtime.ts"
-        },
-        {
-          "name": "toolMaxTimeoutMsByTool",
-          "from": "OmegaRuntimeOptions",
-          "in": "packages/core/src/runtime.ts"
-        },
-        {
           "name": "toolMediaBudget",
           "from": "OmegaRuntimeOptions",
           "in": "packages/core/src/runtime.ts"
@@ -22661,21 +22694,6 @@
         },
         {
           "name": "toolTimeoutMs",
-          "from": "OmegaRuntimeOptions",
-          "in": "packages/core/src/runtime.ts"
-        },
-        {
-          "name": "toolTimeoutMsByTool",
-          "from": "OmegaRuntimeOptions",
-          "in": "packages/core/src/runtime.ts"
-        },
-        {
-          "name": "toolMaxTimeoutMs",
-          "from": "OmegaRuntimeOptions",
-          "in": "packages/core/src/runtime.ts"
-        },
-        {
-          "name": "toolMaxTimeoutMsByTool",
           "from": "OmegaRuntimeOptions",
           "in": "packages/core/src/runtime.ts"
         },
@@ -26706,6 +26724,11 @@
           "name": "billing",
           "from": "ModelProvider",
           "in": "packages/core/src/types.ts"
+        },
+        {
+          "name": "holdsConversation",
+          "from": "ModelProvider",
+          "in": "packages/core/src/types.ts"
         }
       ]
     },
@@ -26952,6 +26975,11 @@
         "joinPath",
         {
           "name": "env",
+          "from": "OmegaPluginAvailabilityOptions",
+          "in": "packages/core/src/plugin-registry.ts"
+        },
+        {
+          "name": "configOf",
           "from": "OmegaPluginAvailabilityOptions",
           "in": "packages/core/src/plugin-registry.ts"
         },
@@ -29175,9 +29203,6 @@
         "modelRetry",
         "unboundedTurns",
         "toolTimeoutMs",
-        "toolTimeoutMsByTool",
-        "toolMaxTimeoutMs",
-        "toolMaxTimeoutMsByTool",
         "toolMediaBudget",
         "sandboxFactory",
         "executedVerifierSandboxFactory",
@@ -33069,6 +33094,23 @@
       ]
     },
     {
+      "id": "PromotionCandidateVerdictInput",
+      "name": "PromotionCandidateVerdictInput",
+      "module": "@omega/memory",
+      "declaredIn": "packages/memory/src/contracts.ts",
+      "reachedFrom": "DecidePromotionInput.candidateVerdict",
+      "fields": [
+        "candidateId",
+        "score",
+        "bar",
+        "barLabel",
+        "baseline",
+        "delta",
+        "won",
+        "summary"
+      ]
+    },
+    {
       "id": "PromotionDecisionInput",
       "name": "PromotionDecisionInput",
       "module": "@omega/memory",
@@ -33086,6 +33128,7 @@
         "proofReceiptRefs",
         "rollbackRef",
         "obligations",
+        "candidateVerdict",
         "metadata"
       ]
     },
@@ -35056,6 +35099,7 @@
       "reachedFrom": "buildRunArgs(policy) (@omega/core API imported by a docs example)",
       "fields": [
         "binaryPath",
+        "runtime",
         "image",
         "network",
         "memory",
@@ -35524,21 +35568,6 @@
         },
         {
           "name": "toolTimeoutMs",
-          "from": "OmegaRuntimeOptions",
-          "in": "packages/core/src/runtime.ts"
-        },
-        {
-          "name": "toolTimeoutMsByTool",
-          "from": "OmegaRuntimeOptions",
-          "in": "packages/core/src/runtime.ts"
-        },
-        {
-          "name": "toolMaxTimeoutMs",
-          "from": "OmegaRuntimeOptions",
-          "in": "packages/core/src/runtime.ts"
-        },
-        {
-          "name": "toolMaxTimeoutMsByTool",
           "from": "OmegaRuntimeOptions",
           "in": "packages/core/src/runtime.ts"
         },
@@ -36806,6 +36835,7 @@
       "reachedFrom": "DockerSandboxPolicy.antiLeak",
       "fields": [
         "forbiddenPaths",
+        "forbiddenNames",
         "readOnlyPaths",
         "protectIgnoredPaths",
         "forbiddenCommandTokens",
@@ -36977,6 +37007,7 @@
         "dockerSocket",
         "timeoutMs",
         "env",
+        "outputEncoding",
         "inheritEnv",
         "secretEnv",
         "commandAllowlist",
@@ -37025,7 +37056,8 @@
         "signal",
         "onStdoutChunk",
         "onStderrChunk",
-        "maxOutputBytes"
+        "maxOutputBytes",
+        "outputEncoding"
       ]
     },
     {
@@ -37231,6 +37263,11 @@
         },
         {
           "name": "keepsTurnHints",
+          "from": "ModelProvider",
+          "in": "packages/core/src/types.ts"
+        },
+        {
+          "name": "holdsConversation",
           "from": "ModelProvider",
           "in": "packages/core/src/types.ts"
         },
@@ -38757,6 +38794,7 @@
         "cwd",
         "healthPath",
         "readinessTimeoutMs",
+        "onProgress",
         "maxLogBytes"
       ]
     },
@@ -39661,10 +39699,11 @@
         "fetch",
         "timeoutSec",
         "errorBackoffMs",
+        "startupRetries",
+        "statusIntervalMs",
         "sleep",
-        "retry",
         "onDispatchError",
-        "onDeliveryError",
+        "onStatus",
         "concurrentDispatch"
       ]
     },
@@ -40445,9 +40484,7 @@
         "toolErrors",
         "mediaAdmission",
         "supportsResultMedia",
-        "timeoutMs",
-        "maxTimeoutMs",
-        "timeoutSource"
+        "timeoutMs"
       ]
     },
     {
@@ -40459,7 +40496,6 @@
       "fields": [
         "validateInput",
         "toolTimeoutMs",
-        "toolMaxTimeoutMs",
         "toolErrors"
       ]
     },
@@ -41038,6 +41074,7 @@
         "graderPathsAbsent",
         "onMutation",
         "testsRan",
+        "readOnlyCall",
         "onRejected",
         {
           "name": "maxNudges",

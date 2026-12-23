@@ -10,8 +10,8 @@
  * end) carrying the member's final line verbatim. Everything comes from the pure
  * {@link SocietyWatchLedger}; this is a thin Ink shell.
  */
-import { useEffect, useMemo, useRef, useState } from "react";
-import { Box, Text, useInput } from "ink";
+import { useEffect, useRef, useState } from "react";
+import { Box, Text, useInput, useStdout, type DOMElement, type Key } from "ink";
 import type { WithTheme } from "../types.js";
 import type { SocietyStatus } from "../../../society/contract.js";
 import type {
@@ -23,6 +23,24 @@ import type {
 } from "@omega/studio-protocol";
 import type { TuiSocietyControl } from "../society-control.js";
 import { parseMouseEvent } from "../mouse.js";
+import { consentShortcutsArmed } from "../consent-gesture.js";
+import { laidOutOnScreen } from "../hardware-cursor.js";
+import { asConsentKey } from "../terminal-input-guard.js";
+import { useLiveState } from "../live-state.js";
+import { filterChunkText, usePickerInput, type PickerKeyOutcome } from "../picker-input.js";
+import {
+  boardApprovalWaitOf,
+  boardMemberEnded,
+  boardQuestionFault,
+  boardQuestionRefused,
+  boardQuestionText,
+  boardTargetFault,
+  boardTargetOf,
+  splitBoardKeys,
+  type BoardQuestion,
+  type BoardTarget,
+  type BoardVerb,
+} from "./society-board-question.js";
 import { DEFAULT_MOTION_LEVEL, subscribeMotion, type MotionLevel } from "../motion.js";
 import { fmtDuration } from "./SocietyActivityPanel.js";
 import {
@@ -135,7 +153,7 @@ function MemberSection({ theme, member, index, total, selected, expanded, now }:
  * state and the dismiss/nav keys while mounted (App stands its global handler down, same as every
  * overlay). Live elapsed clocks tick through motion.ts.
  */
-function SocietyWatchLedgerOverlay({ theme, ledger = EMPTY_WATCH_LEDGER, motion = DEFAULT_MOTION_LEVEL, approvalGroups = [], onClose }: SocietyWatchOverlayProps) {
+function SocietyWatchLedgerOverlay({ theme, ledger = EMPTY_WATCH_LEDGER, motion = DEFAULT_MOTION_LEVEL, approvalGroups = [], viewportRows = DEFAULT_VIEWPORT_ROWS, onClose }: SocietyWatchOverlayProps) {
   const members = watchMembers(ledger);
   const total = members.length;
   const working = watchRunningCount(ledger);
@@ -149,6 +167,7 @@ function SocietyWatchLedgerOverlay({ theme, ledger = EMPTY_WATCH_LEDGER, motion 
   );
 
   const selected = total > 0 ? Math.min(sel, total - 1) : 0;
+  const shown = windowAround(members.map((member, i) => sectionRows(member, i === selected && expanded)), selected, viewportRows);
 
   useInput((ch, key) => {
     // Mouse wheel moves the selection (arrow-key parity); handled first so the raw SGR never leaks.
@@ -162,6 +181,7 @@ function SocietyWatchLedgerOverlay({ theme, ledger = EMPTY_WATCH_LEDGER, motion 
     if (key.ctrl || key.meta) { return; } // no other chord is a watch key (Ctrl-K is not `k`)
     if (ch === "j" || key.downArrow) { setSel((s) => Math.min(Math.max(0, total - 1), s + 1)); setExpanded(false); return; }
     if (ch === "k" || key.upArrow) { setSel((s) => Math.max(0, s - 1)); setExpanded(false); return; }
+    if (key.pageDown || key.pageUp) { setSel(pageStep(selected, shown, total, key.pageDown)); setExpanded(false); return; }
     if (key.return || key.rightArrow) { setExpanded((e) => !e); return; }
     if (key.leftArrow) { setExpanded(false); return; }
   });
@@ -188,19 +208,20 @@ function SocietyWatchLedgerOverlay({ theme, ledger = EMPTY_WATCH_LEDGER, motion 
         {total === 0 ? (
           <Text color={theme.muted}>{"no member activity yet — the society is still forming."}</Text>
         ) : (
-          members.map((member, i) => (
+          members.slice(shown.start, shown.end).map((member, i) => (
             <MemberSection
               key={member.id}
               theme={theme}
               member={member}
-              index={i}
+              index={shown.start + i}
               total={total}
-              selected={i === selected}
+              selected={shown.start + i === selected}
               expanded={expanded}
               now={now}
             />
           ))
         )}
+        <WindowLine theme={theme} shown={shown} total={total} />
       </Box>
       <Box marginTop={1}>
         <Text color={theme.dim}>{"↑/↓ select · enter/→ expand · q/esc/⌃A close"}</Text>
@@ -280,7 +301,7 @@ function BoardMemberRow({ theme, member, selected, expanded }: WithTheme & {
   readonly selected: boolean;
   readonly expanded: boolean;
 }) {
-  const lines = expanded ? member.lines : member.lines.filter((line) => line.kind === "control").slice(-1);
+  const lines = boardMemberLines(member, expanded);
   return (
     <Box flexDirection="column">
       <Box>
@@ -299,6 +320,10 @@ function BoardMemberRow({ theme, member, selected, expanded }: WithTheme & {
   );
 }
 
+function boardMemberLines(member: SocietyBoardMember, expanded: boolean): SocietyBoardMember["lines"] {
+  return expanded ? member.lines : member.lines.filter((line) => line.kind === "control").slice(-1);
+}
+
 function BoardTeamRow({ theme, group, rollup, selected, expanded }: WithTheme & {
   readonly group: string;
   readonly rollup: SocietyBoardRollup;
@@ -315,218 +340,392 @@ function BoardTeamRow({ theme, group, rollup, selected, expanded }: WithTheme & 
 
 /** Approval groups painted at once; the rest are counted. */
 const APPROVAL_GROUP_ROWS = 5;
+const WINDOW_TOO_SMALL = "the window is too small to show the question: make it taller, then press y";
 const NO_CONTROLS = "controls are not available for this run";
+/** The keys that act on the selected member. */
+const BOARD_CONTROLS: ReadonlyMap<string, "pause" | "steer" | "retry" | BoardVerb> = new Map([
+  ["p", "pause"], ["x", "stop"], ["s", "steer"], ["a", "approve"], ["r", "reject"], ["R", "retry"],
+] as const);
+const VERB_KEYS: Readonly<Record<BoardVerb, string>> = { stop: "x", approve: "a", reject: "r" };
 
-interface BoardTarget { readonly taskId: string; readonly label: string }
+const NO_APPROVALS = "approval controls are not available for this run";
 
-function boardTargetOf(member: SocietyBoardMember): BoardTarget {
-  return { taskId: member.taskId ?? member.id, label: member.task ?? member.id };
+/** The selected row, by what it is and not by where it stands: rows move while a key is on its way. */
+interface BoardSelection {
+  readonly board: SocietyBoardModel;
+  readonly key: string;
+  /** The node of the row, whose team row stands for a member that is folded into it. */
+  readonly team: string;
 }
 
-function BoardSocietyWatchOverlay({ theme, board, viewportRows = 24, control, approvalGroups, onClose }: SocietyWatchOverlayProps & { readonly board: SocietyBoardModel }) {
-  const [selectedIndex, setSelectedIndex] = useState(0);
-  const [groupBy, setGroupBy] = useState<SocietyBoardGroupBy>("node");
-  const [expandedGroups, setExpandedGroups] = useState<ReadonlySet<string>>(new Set());
-  const [expandedMember, setExpandedMember] = useState<string | undefined>();
-  const [filter, setFilter] = useState("");
-  const [inputMode, setInputMode] = useState<"filter" | "steer" | undefined>();
-  const inputModeRef = useRef<"filter" | "steer" | undefined>(undefined);
-  const [inputText, setInputText] = useState("");
-  const inputTextRef = useRef("");
-  const [confirmStop, setConfirmStop] = useState<BoardTarget | undefined>();
-  const confirmStopRef = useRef<BoardTarget | undefined>(undefined);
-  // The member a steer goes to is fixed when `s` is pressed, so a reorder before Enter cannot redirect it.
-  const [steerTarget, setSteerTarget] = useState<BoardTarget | undefined>();
-  const steerTargetRef = useRef<BoardTarget | undefined>(undefined);
-  const [, setHeld] = useState(false);
+/** The open input line. The member a steer goes to is fixed when `s` is pressed. */
+type BoardInput =
+  | { readonly mode: "filter"; readonly text: string }
+  | { readonly mode: "steer"; readonly text: string; readonly target: BoardTarget };
+
+/** Where the selected row stands in `rows`; -1 when it is not shown. Nothing selected yet is the first row. */
+function selectedRowIndex(rows: readonly BoardDisplayRow[], selection: BoardSelection | undefined): number {
+  if (selection === undefined) return rows.length > 0 ? 0 : -1;
+  const at = rows.findIndex((row) => row.key === selection.key);
+  return at >= 0 ? at : rows.findIndex((row) => row.kind === "team" && row.group === selection.team);
+}
+
+function BoardSocietyWatchOverlay({ theme, board, viewportRows = DEFAULT_VIEWPORT_ROWS, control, approvalGroups, onClose }: SocietyWatchOverlayProps & { readonly board: SocietyBoardModel }) {
+  // Everything a key changes is live state: several keys can arrive before the board is drawn again.
+  const [selection, setSelection, readSelection] = useLiveState<BoardSelection | undefined>(undefined);
+  const [groupBy, setGroupBy, readGroupBy] = useLiveState<SocietyBoardGroupBy>("node");
+  const [expandedGroups, setExpandedGroups, readExpandedGroups] = useLiveState<ReadonlySet<string>>(new Set());
+  const [expandedMember, setExpandedMember] = useLiveState<string | undefined>(undefined);
+  const [filter, setFilter, readFilter] = useLiveState("");
+  const [input, setInput, readInput] = useLiveState<BoardInput | undefined>(undefined);
+  const [question, setQuestion, readQuestion] = useLiveState<BoardQuestion | undefined>(undefined);
   const heldRef = useRef(false);
+  const questionRow = useRef<DOMElement>(null);
+  const { stdout } = useStdout();
   const [notice, setNotice] = useState<string | undefined>();
-  const view = board.view({
-    ...(filter.length > 0 ? { filter } : {}),
-    groupBy,
-    needsYouFirst: true,
-    rows: Math.max(1, Math.floor(viewportRows)),
+  const viewOf = (text: string, group: SocietyBoardGroupBy) => board.view({
+    ...(text.length > 0 ? { filter: text } : {}),
+    groupBy: group,
+    needsYouFirst: true, // every row, so that each team has its line; the screen shows a window of the lines
   });
-  const displayRows = useMemo(() => boardDisplayRows(view, expandedGroups), [view, expandedGroups]);
-  // The input handler reads the selection of the latest render through a ref: keys can arrive before ink re-binds it.
-  const selectionRef = useRef<{ readonly selected: BoardDisplayRow | undefined }>({ selected: undefined });
-  selectionRef.current = { selected: displayRows.length === 0 ? undefined : displayRows[Math.min(selectedIndex, displayRows.length - 1)] };
+  const view = viewOf(filter, groupBy);
+  const displayRows = boardDisplayRows(view, expandedGroups);
+  /** The rows the keys walk: those on the screen, or the ones a key just changed them to. */
+  const rowsRef = useRef(displayRows);
+  rowsRef.current = displayRows;
+  const ownSelection = (value: BoardSelection | undefined) => value?.board === board ? value : undefined;
+  const selectedAt = selectedRowIndex(displayRows, ownSelection(selection));
+  /** Where the selection was last seen, to go on from there when its row is gone. */
+  const lastSelectedAt = useRef(0);
+  if (selectedAt >= 0) lastSelectedAt.current = selectedAt;
+  const drawnAt = Math.max(0, Math.min(selectedAt >= 0 ? selectedAt : lastSelectedAt.current, displayRows.length - 1));
+  /** The part of the list that is drawn, around the selected row. */
+  const listed = windowAround(displayRows.map((row) => boardRowLines(row, expandedMember)), drawnAt, viewportRows);
   const memberCount = view.totals.members;
   const running = view.rollups.byStatus.find((rollup) => rollup.key === "running")?.total ?? 0;
   const cap = view.totals.spendCapUsd;
   const groups = approvalGroups ?? view.approvalGroups;
 
-  useInput((ch, key) => {
-    if (key.ctrl && ch === "c") { onClose(); return; } // from the inputs and the stop question too
-    const { selected } = selectionRef.current;
-    // Control keys act only on a selected member row, never on a member of another team.
-    const selectedMember = selected?.kind === "member" ? selected.member : undefined;
-    const selectedTaskId = selectedMember === undefined ? undefined : boardTargetOf(selectedMember).taskId;
-    // Only the fixed society takes controls: on the other routes every verb says so.
-    const controlled = control !== undefined && control.available?.() !== false;
-    const activeInputMode = inputModeRef.current;
-    if (activeInputMode !== undefined) {
-      if (key.escape) {
-        steerTargetRef.current = undefined;
-        setSteerTarget(undefined);
-        inputModeRef.current = undefined;
-        inputTextRef.current = "";
-        setInputMode(undefined);
-        setInputText("");
-        return;
-      }
-      if (key.return || ch === "\r" || ch === "\n") {
-        const text = inputTextRef.current.trim();
-        const target = steerTargetRef.current;
-        if (activeInputMode === "filter") setFilter(text);
-        else if (target !== undefined && text.length > 0) {
-          if (!controlled) setNotice(NO_CONTROLS);
-          else {
-            setNotice(`steer queued for ${target.label}`);
-            void Promise.resolve(control.steer(target.taskId, text)).then((outcome) => {
-              const status = typeof outcome === "object" && outcome !== null && Object.hasOwn(outcome, "status")
-                ? (outcome as { readonly status?: unknown }).status : undefined;
-              if (status === "delivered") setNotice(`steer delivered to ${target.label}`);
-              else if (status === "not_delivered") setNotice(`${target.label} finished before reading the steer; it was not delivered`);
-              else if (status === "not_running") setNotice(`${target.label} is not running; the steer was not delivered`);
-              else if (status === "unavailable") setNotice(NO_CONTROLS);
-              else setNotice(`the steer for ${target.label} was not delivered`);
-            }, () => setNotice(`the steer for ${target.label} failed`));
-          }
-        }
-        steerTargetRef.current = undefined;
-        setSteerTarget(undefined);
-        inputModeRef.current = undefined;
-        inputTextRef.current = "";
-        setInputMode(undefined);
-        setInputText("");
-        return;
-      }
-      if (key.backspace || key.delete) {
-        inputTextRef.current = inputTextRef.current.slice(0, -1);
-        setInputText(inputTextRef.current);
-        return;
-      }
-      if (!key.ctrl && !key.meta && ch.length > 0 && ch.charCodeAt(0) >= 32) {
-        inputTextRef.current += ch;
-        setInputText(inputTextRef.current);
-      }
+  const selectRow = (row: BoardDisplayRow | undefined): void =>
+    setSelection(row === undefined ? undefined : { board, key: row.key, team: row.kind === "team" ? row.group : row.member.nodeId });
+  // The row the board opens on is selected as that row, so a member that moves above it does not take its place.
+  useEffect(() => {
+    if (ownSelection(readSelection()) === undefined && displayRows[0] !== undefined) selectRow(displayRows[0]);
+  });
+
+  const fault = question === undefined ? undefined : boardQuestionFault(question, board);
+  const asked = fault === undefined ? question : undefined;
+  /**
+   * The question that was drawn last and since when all of it is on the screen: `y` answers that one only, and
+   * only once it could be read. No `at`: the window is too small for it, which the board says right away.
+   */
+  const shown = useRef<{ readonly question: BoardQuestion; readonly at: number | undefined } | undefined>(undefined);
+  useEffect(() => {
+    if (asked === undefined) { shown.current = undefined; return; }
+    const fits = laidOutOnScreen(questionRow.current, stdout?.rows);
+    const before = shown.current?.question === asked ? shown.current.at : undefined;
+    shown.current = { question: asked, at: fits ? before ?? Date.now() : undefined };
+    if (!fits) setNotice(WINDOW_TOO_SMALL);
+    else if (notice === WINDOW_TOO_SMALL) setNotice(undefined);
+  });
+  const dropQuestion = (reason: string | undefined): void => { setQuestion(undefined); setNotice(reason); };
+  useEffect(() => {
+    if (question !== undefined && fault !== undefined && readQuestion() === question) dropQuestion(boardQuestionRefused(question.verb, fault));
+  }, [question, fault]);
+
+  const move = (delta: number): void => {
+    const rows = rowsRef.current;
+    const at = selectedRowIndex(rows, ownSelection(readSelection()));
+    const next = Math.max(0, Math.min(rows.length - 1, at < 0 ? lastSelectedAt.current : at + delta));
+    lastSelectedAt.current = next;
+    selectRow(rows[next]);
+  };
+  /** After a key changed which rows there are: keep the selected one, or take the first one of its team, or the first. */
+  const refreshRows = (): void => {
+    const rows = boardDisplayRows(viewOf(readFilter(), readGroupBy()), readExpandedGroups());
+    rowsRef.current = rows;
+    const current = ownSelection(readSelection());
+    if (current !== undefined && selectedRowIndex(rows, current) >= 0) return;
+    const team = rows.filter((row) => row.kind === "member" && row.member.nodeId === current?.team);
+    selectRow(team.find((row) => row.kind === "member" && row.member.needsYouReasons.length === 0) ?? team[0] ?? rows[0]);
+  };
+
+  // Only the fixed society takes controls: on the other routes every verb says so.
+  const controlled = (): boolean => control !== undefined && control.available?.() !== false;
+
+  const sendSteer = (target: BoardTarget, text: string): void => {
+    const gone = boardTargetFault(target, board);
+    if (gone !== undefined) { setNotice(`${gone}: the steer was not sent`); return; }
+    if (control === undefined || !controlled()) { setNotice(NO_CONTROLS); return; }
+    setNotice(`steer queued for ${target.label}`);
+    void Promise.resolve(control.steer(target.taskId, text)).then((outcome) => {
+      const status = typeof outcome === "object" && outcome !== null && Object.hasOwn(outcome, "status")
+        ? (outcome as { readonly status?: unknown }).status : undefined;
+      if (status === "delivered") setNotice(`steer delivered to ${target.label}`);
+      else if (status === "queued") setNotice(`steer queued for ${target.label}; it reaches the member's next input`);
+      else if (status === "not_delivered") setNotice(`${target.label} finished before reading the steer; it was not delivered`);
+      else if (status === "not_running") setNotice(`${target.label} is not running; the steer was not delivered`);
+      else if (status === "unavailable") setNotice(NO_CONTROLS);
+      else setNotice(`the steer for ${target.label} was not delivered`);
+    }, () => setNotice(`the steer for ${target.label} failed`));
+  };
+
+  const pressInInput = (open: BoardInput, ch: string, key: Key): PickerKeyOutcome => {
+    if (key.escape) { setInput(undefined); return; }
+    if (key.return) {
+      const text = open.text.trim();
+      setInput(undefined);
+      if (open.mode === "filter") { setFilter(text); refreshRows(); }
+      else if (text.length > 0) sendSteer(open.target, text);
+      return "drop";
+    }
+    if (key.backspace || key.delete) { setInput({ ...open, text: open.text.slice(0, -1) }); return; }
+    const typed = key.ctrl || key.meta ? undefined : filterChunkText(ch);
+    if (typed !== undefined) setInput({ ...open, text: open.text + typed });
+  };
+
+  const pressAtQuestion = (open: BoardQuestion, ch: string, key: Key): PickerKeyOutcome => {
+    if (key.escape || /^[nN]$/u.test(ch)) { dropQuestion(undefined); return "drop"; }
+    if (key.ctrl || key.meta || filterChunkText(ch) === undefined) return;
+    if (!/^[yY]+$/u.test(ch)) {
+      // The key that asked may still be held down. Any other text is not for this question, so its `y` is not either.
+      if (Array.from(ch).some((typed) => typed !== VERB_KEYS[open.verb])) dropQuestion(boardQuestionRefused(open.verb));
+      return "drop";
+    }
+    const gone = boardQuestionFault(open, board);
+    if (gone !== undefined) { dropQuestion(boardQuestionRefused(open.verb, gone)); return "drop"; }
+    const read = shown.current;
+    if (read?.question === open && !laidOutOnScreen(questionRow.current, stdout?.rows)) {
+      setNotice(WINDOW_TOO_SMALL);
+      return "drop";
+    }
+    if (read?.question !== open || read.at === undefined || !consentShortcutsArmed({ shownMs: Date.now() - read.at, strayText: false, arrivalBarrier: false })) {
+      setNotice("read the question first, then press y");
+      return "drop";
+    }
+    setQuestion(undefined);
+    const { taskId, label } = open.target;
+    if (open.verb === "stop") {
+      setNotice(control === undefined || control.stop(taskId) === false ? NO_CONTROLS : `stopping ${label}…`);
+      return "drop";
+    }
+    const decide = open.verb === "approve" ? control?.approve : control?.reject;
+    if (decide === undefined || !controlled()) setNotice(NO_APPROVALS);
+    else {
+      decide.call(control, taskId);
+      setNotice(open.verb === "approve" ? `approval sent for ${label}` : `rejection sent for ${label}`);
+    }
+    return "drop";
+  };
+
+  /** p, x, s, a, r and R, on the member as it is now and not as it was drawn. */
+  const pressControl = (verb: "pause" | "steer" | "retry" | BoardVerb, memberId: string): void => {
+    const member = board.members.get(memberId);
+    if (member === undefined) return;
+    const target = boardTargetOf(board, member);
+    if (verb === "approve" || verb === "reject") {
+      if (control?.[verb] === undefined || !controlled()) { setNotice(NO_APPROVALS); return; }
+      const approval = boardApprovalWaitOf(board, member);
+      if (approval === undefined) { setNotice(`${target.label} does not wait for an approval`); return; }
+      setNotice(undefined);
+      setQuestion({ verb, target, approval });
       return;
     }
-    const pendingStop = confirmStopRef.current;
-    if (pendingStop !== undefined) {
-      if (ch.toLowerCase() === "y") {
-        setNotice(control?.stop(pendingStop.taskId) === false || control === undefined ? NO_CONTROLS : `stopping ${pendingStop.label}…`);
-        confirmStopRef.current = undefined;
-        setConfirmStop(undefined);
-      } else if (ch.toLowerCase() === "n" || key.escape) {
-        confirmStopRef.current = undefined;
-        setConfirmStop(undefined);
-      }
+    if (control === undefined || !controlled()) { setNotice(NO_CONTROLS); return; }
+    // The controls take the member's task id, which its own task events carry once the task starts.
+    if (member.taskId === null) { setNotice(`${target.label} has not started a task yet`); return; }
+    // The swarm hub runs a member's work again, also after the member has ended.
+    if (verb === "retry") {
+      if (control.retry === undefined) { setNotice(NO_CONTROLS); return; }
+      setNotice(`retry requested for ${target.label}`);
+      void control.retry(target.taskId).then(
+        (status) => setNotice(status === "delivered" ? `${target.label} is queued to run again` : `retry needs a remote swarm run; ${target.label} was not retried`),
+        () => setNotice(`retry for ${target.label} failed`),
+      );
       return;
     }
-    const mouse = parseMouseEvent(ch);
-    if (mouse !== undefined) {
-      if (mouse.kind === "wheel-up") setSelectedIndex((index) => Math.max(0, index - 1));
-      if (mouse.kind === "wheel-down") setSelectedIndex((index) => Math.min(Math.max(0, displayRows.length - 1), index + 1));
+    if (boardMemberEnded(member)) { setNotice(`${target.label} has ended`); return; }
+    if (verb === "pause") {
+      const resuming = member.status === "paused";
+      const took = resuming ? control.resume(target.taskId) : control.pause(target.taskId);
+      setNotice(took === false ? NO_CONTROLS : resuming ? `resume queued for ${target.label}` : `${target.label} pauses at its next task`);
       return;
     }
-    if (key.escape || ch === "q" || (key.ctrl && ch === "a")) { onClose(); return; }
+    setNotice(undefined);
+    if (verb === "stop") setQuestion({ verb, target });
+    else setInput({ mode: "steer", text: "", target });
+  };
+
+  const pressBoardKey = (ch: string, key: Key): PickerKeyOutcome => {
+    if (key.escape || ch === "q" || (key.ctrl && ch === "a")) { onClose(); return "closed"; }
     if (key.ctrl || key.meta) return;
-    if (ch === "j" || key.downArrow) { setSelectedIndex((index) => Math.min(Math.max(0, displayRows.length - 1), index + 1)); return; }
-    if (ch === "k" || key.upArrow) { setSelectedIndex((index) => Math.max(0, index - 1)); return; }
-    if (ch === "/") {
-      inputModeRef.current = "filter";
-      inputTextRef.current = filter;
-      setInputMode("filter");
-      setInputText(filter);
+    if (ch === "j" || key.downArrow) { move(1); return; }
+    if (ch === "k" || key.upArrow) { move(-1); return; }
+    if (key.pageDown || key.pageUp) { const page = Math.max(1, listed.end - listed.start - 1); move(key.pageDown ? page : -page); return; }
+    if (ch === "/") { setInput({ mode: "filter", text: readFilter() }); return; }
+    if (ch === "g") {
+      setGroupBy((current) => BOARD_GROUPS[(BOARD_GROUPS.indexOf(current) + 1) % BOARD_GROUPS.length]!);
+      refreshRows();
       return;
     }
-    if (ch === "g") { setGroupBy((current) => BOARD_GROUPS[(BOARD_GROUPS.indexOf(current) + 1) % BOARD_GROUPS.length]!); return; }
     if (ch === "H" || ch === "h") {
       const took = control === undefined ? false : heldRef.current ? control.release() : control.hold();
       if (took === false) { setNotice(NO_CONTROLS); return; }
       heldRef.current = !heldRef.current;
-      setHeld(heldRef.current);
       setNotice(heldRef.current ? "swarm held: no new work" : "swarm released");
       return;
     }
-    if (selected?.kind === "team" && (key.return || key.rightArrow)) {
-      setExpandedGroups((groups) => {
-        const next = new Set(groups);
-        if (next.has(selected.group)) next.delete(selected.group); else next.add(selected.group);
-        return next;
-      });
+    const rows = rowsRef.current;
+    const selected = rows[selectedRowIndex(rows, ownSelection(readSelection()))];
+    const verb = BOARD_CONTROLS.get(ch);
+    // Control keys act only on a selected member row, never on a member of another team.
+    if (selected?.kind !== "member") {
+      if (verb !== undefined) setNotice(selected === undefined ? "select a member first" : "select a member: press enter to expand the team");
+      else if (selected !== undefined && (key.return || key.rightArrow)) {
+        setExpandedGroups((open) => new Set([...open, selected.group]));
+        refreshRows();
+      }
       return;
     }
-    if (selectedMember === undefined || selectedTaskId === undefined) {
-      if (selected?.kind === "team" && ch.length === 1 && "pxsar".includes(ch)) setNotice("select a member: press enter to expand the team");
+    const { id } = selected.member;
+    if (key.return || key.rightArrow) setExpandedMember((open) => open === id ? undefined : id);
+    else if (key.leftArrow) setExpandedMember(undefined);
+    else if (verb !== undefined) pressControl(verb, id);
+  };
+
+  const press = (ch: string, key: Key, pasted: boolean): PickerKeyOutcome => {
+    if (key.ctrl && ch === "c") { onClose(); return "closed"; } // from the inputs and the questions too
+    const open = readInput();
+    const pending = readQuestion();
+    const mouse = parseMouseEvent(ch);
+    if (mouse !== undefined) {
+      if (open === undefined && pending === undefined && mouse.kind === "wheel-up") move(-1);
+      if (open === undefined && pending === undefined && mouse.kind === "wheel-down") move(1);
       return;
     }
-    if (key.return || key.rightArrow) { setExpandedMember((id) => id === selectedTaskId ? undefined : selectedTaskId); return; }
-    if (key.leftArrow) { setExpandedMember(undefined); return; }
-    const target = boardTargetOf(selectedMember);
-    if ((ch === "p" || ch === "x" || ch === "s") && !controlled) { setNotice(NO_CONTROLS); return; }
-    // The controls take the member's task id, which its own task events carry once the task starts.
-    if ((ch === "p" || ch === "x" || ch === "s") && selectedMember.taskId === null) {
-      setNotice(`${target.label} has not started a task yet`);
-      return;
+    if (open !== undefined) return pressInInput(open, ch, key);
+    if (pasted) return; // text for no input: a pasted letter is not a board key
+    return pending !== undefined ? pressAtQuestion(pending, ch, key) : pressBoardKey(ch, key);
+  };
+
+  /** True for the rest of a read in which text stood behind an Esc: it was typed for what the Esc closed. */
+  const readSpent = useRef(false);
+  usePickerInput((ch, key, pasted) => {
+    if (!pasted && !key.meta && asConsentKey(key).meta) {
+      readSpent.current = true;
+      queueMicrotask(() => { readSpent.current = false; });
     }
-    if (ch === "p") {
-      const resuming = selectedMember.status === "paused";
-      const took = resuming ? control?.resume(target.taskId) : control?.pause(target.taskId);
-      setNotice(took === false ? NO_CONTROLS : resuming ? `resume queued for ${target.label}` : `${target.label} pauses at its next task`);
-      return;
+    if (readSpent.current && !key.escape) return "drop";
+    const several = !pasted && !key.ctrl && !key.meta && Array.from(ch).length > 1;
+    if (!several || parseMouseEvent(ch) !== undefined || readInput() !== undefined || readQuestion() !== undefined) return press(ch, key, pasted);
+    // Keys that arrived as one text are taken one by one; other text is not for the board.
+    const typed = splitBoardKeys(ch);
+    if (typed === undefined) return "drop";
+    for (const one of typed.keys) {
+      const outcome = press(one, key, false);
+      if (outcome !== undefined) return outcome;
     }
-    if (ch === "x") {
-      confirmStopRef.current = target;
-      setConfirmStop(target);
-      return;
-    }
-    if (ch === "s") {
-      steerTargetRef.current = target;
-      setSteerTarget(target);
-      inputModeRef.current = "steer";
-      inputTextRef.current = "";
-      setInputMode("steer");
-      setInputText("");
-      return;
-    }
-    if (ch === "a") {
-      if (control?.approve === undefined) setNotice("approval controls are not available for this run");
-      else { control.approve(selectedTaskId); setNotice("approval sent"); }
-      return;
-    }
-    if (ch === "r") {
-      if (control?.reject === undefined) setNotice("approval controls are not available for this run");
-      else { control.reject(selectedTaskId); setNotice("rejection sent"); }
-    }
-  });
+    if (typed.text.length > 0) press(typed.text, key, false);
+    // A steer that was opened and written in one read is shown first: its Enter does not send it unseen.
+    return readInput()?.mode === "steer" ? "drop" : undefined;
+  }, { breaksAreText: () => readInput() !== undefined });
 
   const header = `${running} running · ${view.totals.done} done · ${view.totals.failed} failed · ⚑ ${view.needsYou.length} need you · ${boardSpend(view.totals.usd)}/${cap === null ? "—" : boardSpend(cap)} · ${fmtDuration(view.totals.elapsedMs)}`;
   return (
     <Box borderStyle="round" borderColor={theme.glow} backgroundColor={theme.panel} flexDirection="column" paddingX={1}>
-      <Text color={theme.highlight} bold>{"⧉ society board"}</Text>
+      {/* A full screen shows the top of a board that does not fit, so this notice stands there too. */}
+      <Text color={theme.highlight} bold>{asked !== undefined && notice === WINDOW_TOO_SMALL ? WINDOW_TOO_SMALL : "⧉ society board"}</Text>
       <Text color={theme.muted}>{header}</Text>
       {filter.length > 0 ? <Text color={theme.accent}>{`filter: ${filter}`}</Text> : null}
-      {inputMode !== undefined ? <Text color={theme.accentBright} wrap="truncate-end">{`${inputMode === "filter" ? "filter" : `steer ${steerTarget?.label ?? ""}`}: ${inputText}▌`}</Text> : null}
-      {confirmStop !== undefined ? <Text color={theme.warn} wrap="truncate-end">{`stop ${confirmStop.label}? y/n`}</Text> : null}
-      {notice !== undefined ? <Text color={theme.muted}>{notice}</Text> : null}
+      {input !== undefined ? <Text color={theme.accentBright} wrap="truncate-end">{`${input.mode === "filter" ? "filter" : `steer ${input.target.label}`}: ${input.text}▌`}</Text> : null}
+      {asked === undefined && notice !== undefined ? <Text color={theme.muted}>{notice}</Text> : null}
       {view.needsYou.length > 0 ? <Text color={theme.warn}>{`⚑ Needs-you · ${view.needsYou.length}`}</Text> : null}
       {groups.slice(0, APPROVAL_GROUP_ROWS).map((group) => (
         <Text key={group.fingerprint} color={theme.text} wrap="truncate-end">{`  ${group.tool} · ${group.risk} risk · ${group.count} waiting`}</Text>
       ))}
       {groups.length > APPROVAL_GROUP_ROWS ? <Text color={theme.dim}>{`  +${groups.length - APPROVAL_GROUP_ROWS} more approval groups`}</Text> : null}
       <Box flexDirection="column" marginTop={1}>
-        {memberCount === 0 ? <Text color={theme.muted}>{"no member activity yet — the society is still forming."}</Text> : displayRows.map((row, index) =>
+        {memberCount === 0 ? <Text color={theme.muted}>{"no member activity yet — the society is still forming."}</Text> : displayRows.slice(listed.start, listed.end).map((row, index) =>
           row.kind === "team"
-            ? <BoardTeamRow key={row.key} theme={theme} group={boardGroupLabel(row.group, groupBy)} rollup={row.rollup} selected={index === selectedIndex} expanded={expandedGroups.has(row.group)} />
-            : <BoardMemberRow key={row.key} theme={theme} member={row.member} selected={index === selectedIndex} expanded={expandedMember === (row.member.taskId ?? row.member.id)} />
+            ? <BoardTeamRow key={row.key} theme={theme} group={boardGroupLabel(row.group, groupBy)} rollup={row.rollup} selected={listed.start + index === selectedAt} expanded={expandedGroups.has(row.group)} />
+            : <BoardMemberRow key={row.key} theme={theme} member={row.member} selected={listed.start + index === selectedAt} expanded={expandedMember === row.member.id} />
         )}
+        <WindowLine theme={theme} shown={listed} total={displayRows.length} />
       </Box>
-      <Text color={theme.dim}>{"↑/↓ select · / filter · g group · enter expand · p pause · x stop · s steer · H hold · a/r approval · q close"}</Text>
+      {asked === undefined ? (
+        <Text color={theme.dim}>{"↑/↓ select · / filter · g group · enter expand · p pause · x stop · s steer · R retry · H hold · a/r approval · q close"}</Text>
+      ) : (
+        // At the end of the board, which a small window still shows when it cuts off the top. Wrapped, never
+        // cut: whom and what it is about, and the y/n, are what the answer rests on.
+        <Box ref={questionRow} flexDirection="column">
+          <Text color={theme.warn} wrap="wrap">{boardQuestionText(asked)}</Text>
+          {notice !== undefined ? <Text color={theme.muted}>{notice}</Text> : null}
+        </Box>
+      )}
     </Box>
   );
+}
+
+/** The lines the lists take when the screen's height is not given. */
+const DEFAULT_VIEWPORT_ROWS = 24;
+
+interface ShownWindow {
+  readonly start: number;
+  readonly end: number;
+}
+
+/**
+ * The entries to draw: all when they fit in `rows` lines, else as many as fit around the selected one, less a line that
+ * says which they are. `heights` holds the lines each entry takes. A society can have hundreds of members, and none is
+ * out of reach.
+ */
+export function windowAround(heights: readonly number[], selected: number, rows: number): ShownWindow {
+  const viewport = Math.max(1, Math.floor(rows));
+  if (heights.reduce((sum, height) => sum + height, 0) <= viewport) return { start: 0, end: heights.length };
+  let start = selected;
+  let end = selected + 1;
+  let left = viewport - 1 - (heights[selected] ?? 1);
+  for (let grew = true; grew; ) {
+    grew = false;
+    const below = heights[end];
+    if (below !== undefined && below <= left) {
+      end += 1;
+      left -= below;
+      grew = true;
+    }
+    const above = heights[start - 1];
+    if (above !== undefined && above <= left) {
+      start -= 1;
+      left -= above;
+      grew = true;
+    }
+  }
+  return { start, end };
+}
+
+/** The lines a row of the board takes: a member's flag and its open activity have lines of their own. */
+function boardRowLines(row: BoardDisplayRow, expandedMember: string | undefined): number {
+  if (row.kind === "team") return 1;
+  const { member } = row;
+  const lines = boardMemberLines(member, expandedMember === member.id);
+  return 1 + (member.needsYouReasons.length > 0 ? 1 : 0) + lines.length;
+}
+
+/** Where PgUp and PgDn go: one screen of entries on. */
+function pageStep(selected: number, shown: ShownWindow, total: number, down: boolean): number {
+  const step = Math.max(1, shown.end - shown.start - 1);
+  return Math.max(0, Math.min(total - 1, down ? selected + step : selected - step));
+}
+
+/** The lines a member's section takes, its top margin included. */
+function sectionRows(member: SocietyWatchMember, expanded: boolean): number {
+  const lines = expanded ? member.lines.length : collapsedLines(member.lines).length;
+  return 2 + lines + (lines < member.lines.length ? 1 : 0);
+}
+
+function WindowLine({ theme, shown, total }: WithTheme & { readonly shown: ShownWindow; readonly total: number }) {
+  if (shown.end - shown.start >= total) return null;
+  return <Text color={theme.muted}>{`  ${shown.start + 1}–${shown.end} of ${total} · PgUp/PgDn`}</Text>;
 }
 
 /**

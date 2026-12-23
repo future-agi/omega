@@ -215,6 +215,8 @@ function relativeInside(root: string, file: string): string | undefined {
  * bundle carries, and a program named by a relative path (./server) is a file of the bundle. A program found on PATH
  * (python3, a venv's interpreter installed by a dockerfileLines RUN) is the image's, not the bundle's.
  */
+const isRelativePath = (value: string): boolean => /^(?:\.{1,2})[\\/]/u.test(value);
+
 function bridgeProblems(root: string, bridge: { readonly cwd: string; readonly argv: readonly string[] }): string[] {
   const problems: string[] = [];
   const cwd = path.relative(root, bridge.cwd);
@@ -222,7 +224,7 @@ function bridgeProblems(root: string, bridge: { readonly cwd: string; readonly a
   else if (cwd !== "" && isExcludedFromBundle(cwd.split(path.sep).join("/"))) problems.push(`${STUDIO_PROJECT_MANIFEST_FILE} bridge.cwd is in a path a bundle never carries.`);
   else if (!existsSync(bridge.cwd)) problems.push(`${STUDIO_PROJECT_MANIFEST_FILE} bridge.cwd does not exist.`);
   const program = bridge.argv[0] ?? "";
-  if (program.startsWith("./") || program.startsWith("../")) {
+  if (isRelativePath(program)) {
     const file = path.resolve(bridge.cwd, program);
     const relative = relativeInside(root, file);
     if (relative === undefined) problems.push(`${STUDIO_PROJECT_MANIFEST_FILE} bridge.command runs ${program}, which is outside the project.`);

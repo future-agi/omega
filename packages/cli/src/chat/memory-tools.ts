@@ -465,7 +465,7 @@ export function createChatMemoryTools(deps: ChatMemoryToolsDeps): ToolDefinition
             forgotten: forgotten.length,
             proof: forgotten,
             failed,
-            note: `${failed.length} matching fact(s) are STILL STORED: the delete failed. Do not tell the user they were forgotten.`
+            note: `${failed.length} matching fact(s) are STILL STORED: the delete failed. Do not say they were forgotten.`
           };
         }
         return { ok: true, forgotten: forgotten.length, proof: forgotten, note: forgotten.length > 0 ? `${forgetErasedNote(unverified)}${files.copyLines.length > 0 ? ` Tell them this too: ${files.copyLines.map((line) => line.trim()).join("; ")}` : ""}` : "nothing matched" };

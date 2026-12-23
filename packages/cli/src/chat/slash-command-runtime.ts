@@ -26,7 +26,8 @@ import { writeOut } from "./utils.js";
 import { CHAT_COMMAND_PALETTE, isHostedBackendUnavailableToken } from "./command-palette.js";
 import { resolveTuiSlash } from "./tui/slash.js";
 import { loadSavedWorkflows, type SavedWorkflowDescriptor } from "./saved-workflows.js";
-import { omegaCliVersion, pluginIntegrityCheck, readPluginRegistry } from "../plugin-store.js";
+import { omegaCliVersion, pluginIntegrityCheck, readPluginRegistry, sessionPluginRecords } from "../plugin-store.js";
+import { resolvePluginSettings } from "../plugin-settings.js";
 import {
   createSavedWorkflowControlSlashCommands,
   createSavedWorkflowDecisionRegistry,
@@ -66,6 +67,8 @@ export interface ChatSlashRuntimeInput<Ctx extends ChatSlashRuntimeContext> {
     readonly accepted: readonly ChatSlashExtensionSpec[];
     readonly notes: readonly ExtensionLoadNote[];
   };
+  /** Session-only plugin directories from `omega chat --plugin-dir`; their prompt commands load beside the installed ones. */
+  readonly pluginDirectories?: readonly string[];
   /** Test seam for installed plugin commands; production reads the approved plugin registry. */
   readonly discoverPluginCommands?: () => {
     readonly accepted: readonly ChatSlashExtensionSpec[];
@@ -88,6 +91,7 @@ export interface ChatSlashExtensionRegistrationInput {
   readonly workspaceRoot: string;
   readonly io: ChatCommandIo;
   readonly json: boolean;
+  readonly pluginDirectories?: readonly string[];
   readonly discoverPluginCommands?: () => {
     readonly accepted: readonly ChatSlashExtensionSpec[];
     readonly notes: readonly ExtensionLoadNote[];
@@ -193,7 +197,8 @@ function createLiveSkillsDispatcher<Ctx extends ChatSlashRuntimeContext>(
     acceptsArgs: true,
     hidden: true,
     source: "extension",
-    match: (line) => !registry.has(line.trim().split(/\s+/)[0] ?? "") && find(line) !== undefined,
+    // `has` reads the project's commands, so it is asked only for a name that is a skill's.
+    match: (line) => find(line) !== undefined && !registry.has(line.trim().split(/\s+/)[0] ?? ""),
     run: (line, ctx) => {
       const artifact = find(line);
       if (artifact !== undefined) buildSkillSlashCommand<Ctx>(artifact, input)?.run(line, ctx);
@@ -207,8 +212,12 @@ function discoverInstalledPluginCommands(input: ChatSlashExtensionRegistrationIn
 } {
   try {
     const env = input.io.env ?? process.env;
-    const resolution = resolveOmegaPluginCommands(readPluginRegistry(env).plugins, {
+    const session = sessionPluginRecords(input.pluginDirectories ?? []);
+    // A `--plugin-dir` copy replaces the installed copy of the same plugin for this session, also its commands.
+    const installed = readPluginRegistry(env).plugins.filter((plugin) => !session.plugins.some((entry) => entry.id === plugin.id));
+    const resolution = resolveOmegaPluginCommands([...session.plugins, ...installed], {
       env: env as Record<string, string | undefined>,
+      configOf: (plugin) => resolvePluginSettings(plugin, env).values,
       omegaVersion: omegaCliVersion(),
       integrityOf: pluginIntegrityCheck
     });
@@ -240,7 +249,7 @@ function promptSlashCommand<Ctx extends ChatSlashRuntimeContext>(
 ): ChatSlashCommand<Ctx> {
   return {
     name: ext.name,
-    summary: ext.summary,
+    summary: consentText(ext.summary),
     acceptsArgs: true,
     source: "extension",
     run: (line, ctx) => {
@@ -320,8 +329,7 @@ export function chatSlashCompletionNames<Ctx>(
   registry: ChatSlashRegistry<Ctx>,
   env: NodeJS.ProcessEnv = process.env
 ): readonly string[] {
-  return registry.completionNames()
-    .filter((name) => !isUnlistedByDesignCommand(registry.resolve(name)?.command.name ?? name, env));
+  return registry.completionNames((commandName) => !isUnlistedByDesignCommand(commandName, env));
 }
 
 /** Versioned protocol id for a `/skill-name` invocation receipt (--json). */
@@ -471,3 +479,6 @@ function formatSlashExtensionReceipt(ext: ExtensionCommandSpec, line: string, ar
     }
   })}\n`;
 }
+
+// Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { consentText } from "../consent-text.js";

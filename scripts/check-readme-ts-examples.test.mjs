@@ -45,7 +45,8 @@ test("README TypeScript examples include standalone setup, invoke main(), and pr
     writeFileSync(path.join(dir, "crew.ts"), crewBlock + "\n");
     writeFileSync(path.join(dir, "durable.ts"), durableBlock + "\n");
 
-    const cleanEnv = { ...process.env };
+    // The examples keep their files under the home folder: give them one that goes away with the test.
+    const cleanEnv = { ...process.env, HOME: dir, USERPROFILE: dir, OMEGA_HOME: path.join(dir, ".omega") };
     delete cleanEnv.OPENAI_API_KEY;
     delete cleanEnv.OMEGA_MODEL;
     delete cleanEnv.OPENROUTER_API_KEY;

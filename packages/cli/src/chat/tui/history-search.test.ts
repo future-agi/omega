@@ -55,7 +55,7 @@ describe("historySearchAction (I7)", () => {
 
   it("Enter accepts the match; falls back to the raw query when nothing matches", () => {
     expect(historySearchAction({ query: "hello", skip: 0 }, "", key({ return: true }), history))
-      .toEqual({ kind: "accept", value: "hello world" });
+      .toEqual({ kind: "accept", value: "hello world", index: history.indexOf("hello world") });
     expect(historySearchAction({ query: "zzz", skip: 0 }, "", key({ return: true }), history))
       .toEqual({ kind: "accept", value: "zzz" });
   });

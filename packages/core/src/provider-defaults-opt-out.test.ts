@@ -79,11 +79,11 @@ describe("providerDefaults on a provider built from a model string", () => {
     expect(JSON.stringify(await only("promptCacheTtl"))).not.toContain('"ttl"');
   });
 
-  it("openai: unset sends priority and a reasoning summary, false opts out of each", async () => {
+  it("openai: unset sends a reasoning summary and no tier, and false opts out of the summary", async () => {
     const reasoning = { reasoningEffort: "low" };
     const on = recorder(OPENAI_BODY);
     await createProviderFromModel("openai:gpt-5", { apiKey: "k", fetch: on.fetchImpl, retry: false, env: {} }).generate(request({}, reasoning));
-    expect(on.sent[0].service_tier).toBe("priority");
+    expect(on.sent[0]).not.toHaveProperty("service_tier");
     expect(on.sent[0].reasoning?.summary).toBe("auto");
 
     const off = recorder(OPENAI_BODY);
@@ -94,7 +94,29 @@ describe("providerDefaults on a provider built from a model string", () => {
     expect(off.sent[0].reasoning?.summary).toBeUndefined();
   });
 
-  it("refuses an unknown field and any value but false", () => {
+  it("openai: serviceTier \"priority\" sends the tier beside the defaults, and a hard budget refuses it", async () => {
+    const seen = recorder(OPENAI_BODY);
+    const provider = createProviderFromModel("openai:gpt-5", { apiKey: "k", fetch: seen.fetchImpl, retry: false, env: {}, providerDefaults: { serviceTier: "priority" } });
+    await provider.generate(request({}, { reasoningEffort: "low" }));
+    expect(seen.sent[0].service_tier).toBe("priority");
+    expect(seen.sent[0].reasoning?.summary).toBe("auto");
+    expect(() => provider.hardBudget!.estimateInputTokens(request())).toThrow(/Hard budgets cannot price OpenAI's priority service tier/);
+  });
+
+  it("serviceTier \"priority\" adds nothing to another vendor's request", async () => {
+    const bodyWith = async (providerDefaults?: { serviceTier: "priority" }) => {
+      const seen = recorder(ANTHROPIC_BODY);
+      await createProviderFromModel("anthropic:claude-test", { apiKey: "k", fetch: seen.fetchImpl, retry: false, env: {}, ...(providerDefaults !== undefined ? { providerDefaults } : {}) }).generate(request());
+      return seen.sent[0];
+    };
+    expect(await bodyWith({ serviceTier: "priority" })).toEqual(await bodyWith());
+  });
+
+  it("refuses an unknown field and any value but false, or \"priority\" for the tier", () => {
+    for (const serviceTier of [true, "fast", "flex", ""]) {
+      expect(() => createProviderFromModel("openai:gpt-5", { apiKey: "k", providerDefaults: { serviceTier } as never })).toThrow(/serviceTier must be "priority" or false/);
+    }
+    expect(() => createProviderFromModel("openai:gpt-5", { apiKey: "k", providerDefaults: { reasoningSummary: "priority" } as never })).toThrow(/reasoningSummary must be false/);
     expect(() => createProviderFromModel("anthropic:claude-test", { apiKey: "k", providerDefaults: { serverTools: true } as never })).toThrow(/serverTools must be false/);
     expect(() => createProviderFromModel("anthropic:claude-test", { apiKey: "k", providerDefaults: { nothing: false } as never })).toThrow(/unknown field "nothing"/);
   });

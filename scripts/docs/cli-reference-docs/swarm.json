@@ -1,0 +1,18 @@
+{
+  "arguments": {
+    "spec.json": "The swarm spec; its `pools` list the worker pools to keep sized."
+  },
+  "flags": {
+    "--swarm": "The hub's address. Without it: `swarm` in the spec.",
+    "--swarm-id": "The swarm to follow. Without it: `swarmId` in the spec, or the swarm the hub URL names.",
+    "--token-env": {
+      "summary": "The variable that holds the swarm's token.",
+      "default": "OMEGA_SWARM_TOKEN"
+    },
+    "--interval-ms": {
+      "summary": "How often to read the queue and resize the pools, in milliseconds; at least 100.",
+      "default": "5000"
+    },
+    "--once": "Make one pass and exit."
+  }
+}

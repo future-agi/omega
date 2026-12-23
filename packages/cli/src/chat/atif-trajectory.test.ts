@@ -26,6 +26,7 @@ describe("atif-trajectory", () => {
   afterEach(() => {
     vi.restoreAllMocks();
     vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
     rmSync(workspace, { recursive: true, force: true });
   });
 
@@ -429,5 +430,108 @@ describe("atif-trajectory", () => {
     expect(traj.final_metrics.total_cached_tokens).toBeGreaterThanOrEqual(1500);
     expect(traj.final_metrics.total_steps).toBe(traj.steps.length);
     expect(traj.final_metrics.total_cost_usd).toBeGreaterThan(0);
+  });
+
+  // gpt-5.4: $2.50 in and $15 out; twice that on the priority tier; $5 and $22.50 above 272,000 input tokens.
+  it.each([
+    ["the priority tier that served it", "priority", 100_000, 0.53],
+    ["the default tier that served it", "default", 100_000, 0.265],
+    ["a long prompt", "default", 300_000, 1.5225],
+  ])("exports what OpenAI bills for a call on %s", async (_name, tier, inputTokens, usd) => {
+    const outPath = join(workspace, "tier.json");
+    const item = {
+      id: "msg_1",
+      type: "message",
+      status: "completed",
+      role: "assistant",
+      content: [{ type: "output_text", text: "ok", annotations: [] }],
+    };
+    const answer = {
+      id: "resp_1",
+      object: "response",
+      status: "completed",
+      model: "gpt-5.4",
+      service_tier: tier,
+      output: [item],
+      usage: { input_tokens: inputTokens, output_tokens: 1000, total_tokens: inputTokens + 1000 },
+    };
+    // The direct OpenAI backend uses the global fetch, not the `fetch` option.
+    const vendor = vi.fn<typeof fetch>(async (_input, init) => {
+      const asked = JSON.parse(String(init?.body ?? "{}")) as { stream?: boolean };
+      if (asked.stream !== true) return Response.json(answer);
+      const events = [
+        { type: "response.output_text.delta", output_index: 0, content_index: 0, delta: "ok" },
+        { type: "response.output_item.done", output_index: 0, item },
+        { type: "response.completed", response: answer },
+      ];
+      return new Response(events.map((event) => `data: ${JSON.stringify(event)}\n\n`).join(""), {
+        headers: { "content-type": "text/event-stream" },
+      });
+    });
+    vi.stubGlobal("fetch", vendor);
+    let stdout = "";
+    const code = await chatCommand(
+      [
+        ...["--backend", "openai", "--model", "gpt-5.4", "--atif-path", outPath],
+        ...["--trust-directory", "trusted", "--no-tui", "--no-onboarding", "--no-learning"],
+        ...["--verify-gate", "off", "--json", "Say ok"],
+      ],
+      {
+        workspace,
+        isTty: false,
+        stdin: Readable.from([]),
+        stdout: {
+          write: (s) => {
+            stdout += s;
+            return true;
+          },
+        },
+        env: {
+          ...process.env,
+          HOME: workspace,
+          OMEGA_HOME: join(workspace, ".omega-home"),
+          OPENAI_API_KEY: "test-placeholder",
+        },
+      },
+    );
+    expect(code, stdout).toBe(0);
+    expect(vendor).toHaveBeenCalled();
+    const { final_metrics } = JSON.parse(readFileSync(outPath, "utf8"));
+    expect(final_metrics.total_cost_usd).toBeCloseTo(usd, 9);
+  });
+});
+
+describe("atif-trajectory recorder across a retried turn", () => {
+  it("keeps recording steps and cost after a retry starts a new run", () => {
+    const workspace = mkdtempSync(join(tmpdir(), "omega-atif-retry-"));
+    try {
+      const outputPath = join(workspace, "trajectory.json");
+      const recorder = createAtifTrajectoryRecorder({ outputPath, sessionId: "retry-session", agentVersion: "1.0.0", modelName: "fixture" });
+      let seq = 0;
+      const event = (runId: string, kind: TraceEvent["kind"], data: TraceEvent["data"] = {}): TraceEvent =>
+        ({ id: `event-${++seq}`, traceId: `trace-${runId}`, runId, kind, timestamp: new Date(Date.UTC(2026, 0, 1, 0, 0, seq)).toISOString(), data });
+      const read = () => JSON.parse(readFileSync(outputPath, "utf8")) as { steps: unknown[]; final_metrics: { total_cost_usd: number }; extra: { run_id?: string } };
+
+      recorder.beginTurn("fix the build");
+      recorder.observeTrace(event("run-a", "run.started"));
+      recorder.observeTrace(event("run-a", "model.responded", { providerReportedCost: 0.1 }));
+      recorder.observeTrace(event("run-a", "run.failed"));
+      expect(read().steps).toHaveLength(2);
+
+      // The transient failure is retried: the same turn runs again as a new run.
+      recorder.observeTrace(event("run-b", "run.started"));
+      recorder.observeTrace(event("run-b", "model.responded", { providerReportedCost: 0.25 }));
+      recorder.observeTrace(event("run-b", "tool.finished", { name: "shell", ok: true }));
+      recorder.observeTrace(event("run-b", "model.responded", { providerReportedCost: 0.5 }));
+
+      // Each step reaches the file as it happens, before the turn ends.
+      const live = read();
+      expect(live.steps).toHaveLength(4);
+      expect(live.final_metrics.total_cost_usd).toBeCloseTo(0.85);
+      expect(live.extra.run_id).toBe("run-b");
+      recorder.dispose();
+    } finally {
+      rmSync(workspace, { recursive: true, force: true });
+    }
   });
 });

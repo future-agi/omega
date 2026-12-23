@@ -85,7 +85,7 @@ describe("omega contract provider defaults on the --backend route", { timeout: 3
     expect(cacheTtl.optOut).not.toHaveProperty("env");
     expect(json.providerDefaults.defaults[2]).toMatchObject({ name: "contextManagement", value: { edits: ["clear_thinking_20251015", "clear_tool_uses_20250919", "compact_20260112"] } });
     const openai = JSON.parse(await contract(["openai.json", "--backend", "openai", "--model", "o4-mini", "--json"]));
-    expect(openai.providerDefaults.defaults[1]).toMatchObject({ name: "reasoningSummary", value: { mode: "auto" }, when: "a reasoning effort is set" });
+    expect(openai.providerDefaults.defaults[0]).toMatchObject({ name: "reasoningSummary", value: { mode: "auto" }, when: "a reasoning effort is set" });
   });
 
   it("names every off switch as providerDefaults.<name> on both routes, with one spelling", async () => {
@@ -109,21 +109,22 @@ describe("omega contract provider defaults on the --backend route", { timeout: 3
     const text = await contract(["openai.json", "--backend", "openai", "--model", "o4-mini"]);
     expect(text).toContain("Effective server tools: none\n");
     expect(text).toContain("Provider defaults for o4-mini:\n");
-    expect(text).toContain("- Service tier: priority. Billed at OpenAI's priority rate, above the model's standard rate. Turn off: providerDefaults.serviceTier: false\n");
+    expect(text).not.toContain("Service tier");
+    expect(text).toContain("- Reasoning summary: auto, when a reasoning effort is set.");
     expect(text).toContain("The providerDefaults.* switches are options of createProviderFromModel in code; the command line has no switch for these defaults.\n");
     const json = JSON.parse(await contract(["openai.json", "--backend", "openai", "--model", "o4-mini", "--json"]));
     expect(json.effectiveTools.serverTools).toEqual([]);
     expect(json.providerDefaults.provider).toBe("openai");
-    expect(names(json)).toEqual(["serviceTier", "reasoningSummary"]);
+    expect(names(json)).toEqual(["reasoningSummary"]);
     for (const entry of json.providerDefaults.defaults) expect(entry.cost).toMatch(/^[A-Z].+/);
   });
 
   it("gpt-4o-mini does not reason, so no reasoning summary is listed on either route", async () => {
     const backend = JSON.parse(await contract(["openai-mini.json", "--backend", "openai", "--model", "gpt-4o-mini", "--json"]));
     expect(backend.effectiveTools.serverTools).toEqual([]);
-    expect(names(backend)).toEqual(["serviceTier"]);
+    expect(names(backend)).toEqual([]);
     const spec = JSON.parse(await contract(["openai-mini.json", "--json"]));
-    expect(names(spec)).toEqual(["serviceTier"]);
-    expect(await contract(["openai-mini.json", "--backend", "openai", "--model", "gpt-4o-mini"])).not.toContain("Reasoning summary");
+    expect(names(spec)).toEqual([]);
+    expect(await contract(["openai-mini.json", "--backend", "openai", "--model", "gpt-4o-mini"])).toContain("Provider defaults: none\n");
   });
 });

@@ -91,7 +91,7 @@ describe("observed dev lifecycle", () => {
       const handle = await startStudioDev(a);
       const actual = m.start.mock.calls.at(-1)![0] as StudioWorkerHostOptions;
       const expected = { target: { kind: "project", path: a.projectPath }, root: a.projectPath, reload: a.reload,
-        ...(inspect === undefined ? {} : { inspectPort: inspect }), contentLane: false };
+        ...(inspect === undefined ? {} : { inspectPort: inspect }), contentLane: false, modelRefusal: expect.any(Function) };
       expect(Reflect.ownKeys(actual)).toEqual(Reflect.ownKeys(expected)); expect(actual).toStrictEqual(expected);
       expect(Object.hasOwn(actual, "observation")).toBe(false); await handle.close();
     }

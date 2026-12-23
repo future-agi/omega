@@ -1,9 +1,9 @@
-import { fork, type ChildProcess } from "node:child_process";
+import { fork, spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { ModuleKind, ScriptTarget, transpileModule } from "typescript";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createFsGatewayDedupeStore } from "./fs-stores.js";
 
 let home: string;
@@ -136,4 +136,122 @@ it("waits for an abandoned lock once, however many messages a stop releases", ()
   rmSync(lock);
   store.release?.(messages[0]!);
   expect(messages.map((id) => store.claim(id))).toEqual([true, false, false]);
+});
+
+describe("a message whose process ended while answering it", () => {
+  const id = "telegram:42:10";
+  type Row = {
+    key: string;
+    claimedAt: number;
+    owner?: Record<string, unknown>;
+    starts?: number;
+    gaveUp?: true;
+  };
+  const ledger = () => path.join(home, "gateway-dedupe.json");
+  const rows = () => (JSON.parse(readFileSync(ledger(), "utf8")) as { rows: Row[] }).rows;
+  /** Begins the message here, then rewrites whose it is, as another process would have written it. */
+  const begunBy = (owner: Record<string, unknown>, ageMs = 0) => {
+    rmSync(ledger(), { force: true });
+    const store = createFsGatewayDedupeStore({ OMEGA_HOME: home });
+    expect(store.begin!(id)).toBe("started");
+    const own = rows()[0]!;
+    store.release!(id);
+    const row = {
+      ...own,
+      claimedAt: Date.now() - ageMs,
+      owner: { ...own.owner, id: "x", ...owner },
+    };
+    writeFileSync(ledger(), JSON.stringify({ version: 1, rows: [row] }));
+    return createFsGatewayDedupeStore({ OMEGA_HOME: home });
+  };
+
+  it("is begun again at once, and by one process only", () => {
+    const { pid } = spawnSync(process.execPath, ["-e", ""]);
+    expect(begunBy({ pid }).begin!(id)).toBe("started");
+    expect(createFsGatewayDedupeStore({ OMEGA_HOME: home }).begin!(id)).toBe("running");
+    expect(rows()).toHaveLength(1);
+  });
+
+  it("is not begun again while its process answers it, however long that takes", async () => {
+    const other = spawn(process.execPath, ["-e", "setInterval(() => {}, 1e6)"], {
+      stdio: "ignore",
+    });
+    children.push(other);
+    const start =
+      process.platform === "linux"
+        ? readFileSync(`/proc/${other.pid}/stat`, "utf8").split(") ")[1]!.split(" ")[19]
+        : undefined;
+    expect(begunBy({ pid: other.pid, start }).begin!(id)).toBe("running");
+    if (process.platform === "linux") {
+      expect(begunBy({ pid: other.pid, start }, 3_600_000).begin!(id)).toBe("running");
+      expect(begunBy({ pid: other.pid, start: "1" }).begin!(id)).toBe("started"); // the pid is another program's now
+    }
+  });
+
+  it("is begun again after 30 seconds of silence when its process cannot be looked up", () => {
+    expect(begunBy({ place: "another container" }, 20_000).begin!(id)).toBe("running");
+    expect(begunBy({ place: "another container" }, 31_000).begin!(id)).toBe("started");
+  });
+
+  it("is given up when that happened three times, and never begun again", () => {
+    const { pid } = spawnSync(process.execPath, ["-e", ""]);
+    const start = () => createFsGatewayDedupeStore({ OMEGA_HOME: home });
+    /** Begins the message in a process that then ends. */
+    const beginAndEnd = () => {
+      const state = start().begin!(id);
+      const ended = rows().map((row) => ({ ...row, owner: { ...row.owner, id: "x", pid } }));
+      writeFileSync(ledger(), JSON.stringify({ version: 1, rows: ended }));
+      return state;
+    };
+    expect([1, 2].map(beginAndEnd)).toEqual(["started", "started"]);
+    const stopped = start();
+    expect(stopped.begin!(id)).toBe("started");
+    stopped.release!(id); // a clean stop: the count starts again
+    expect([1, 2, 3].map(beginAndEnd)).toEqual(["started", "started", "started"]);
+    expect([4, 5].map(beginAndEnd)).toEqual(["given-up", "given-up"]);
+
+    const cut = start();
+    expect(cut.begin!(id)).toBe("given-up");
+    expect(start().begin!(id)).toBe("running"); // one process says so
+    cut.release!(id); // its notice was not sent
+    writeFileSync(
+      ledger(),
+      readFileSync(ledger(), "utf8")
+        .replace(/"pid": \d+/, `"pid": ${pid}`)
+        .replace(/"id": "[^"]+"/, '"id": "x"'),
+    );
+    const last = start();
+    expect(last.begin!(id)).toBe("given-up");
+    last.finish!(id);
+    expect(rows()).toEqual([{ key: id, claimedAt: expect.any(Number), gaveUp: true }]);
+    expect(start().begin!(id)).toBe("answered");
+
+    const refused = start();
+    expect(refused.begin!("telegram:42:20")).toBe("started");
+    refused.finish!("telegram:42:20", true); // its reply could not be delivered
+    expect(rows()[1]).toEqual({
+      key: "telegram:42:20",
+      claimedAt: expect.any(Number),
+      gaveUp: true,
+    });
+    expect(start().begin!("telegram:42:20")).toBe("answered");
+  });
+
+  it("is answered for good once finished, and stays its process's own until then", () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] });
+    try {
+      const store = createFsGatewayDedupeStore({ OMEGA_HOME: home });
+      expect(store.begin!(id)).toBe("started");
+      const at = rows()[0]!.claimedAt;
+      vi.advanceTimersByTime(60_000);
+      expect(rows()[0]!.claimedAt - at).toBe(60_000); // not silent, so nobody else takes it
+      expect([store.begin!(id), store.claim(id)]).toEqual(["running", false]);
+      store.finish!(id);
+      expect(rows()).toEqual([{ key: id, claimedAt: expect.any(Number) }]);
+      expect([store.begin!(id), store.claim(id)]).toEqual(["answered", false]);
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

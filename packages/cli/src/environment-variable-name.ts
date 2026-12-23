@@ -85,7 +85,7 @@ export function maskSecretShapes(text: string): string {
 
 /**
  * Core's free-text redactor with this process's credential-named environment values as exact values:
- * those of 8 characters or more, read at each call (connect/known-secret-values.ts environmentSecretValues,
+ * those of 8 characters or more, read at each call (connect/credential-environment-values.ts,
  * the rule core's trace export uses). It reads no file: the bin's standard-error wrapper and error mask use it, so a
  * key held only in the connect store is masked there by its shape alone; see maskEchoedValue.
  */
@@ -93,7 +93,7 @@ export function redactWithKnownValues(text: string): string {
   const first = maskAsBoundary(text, false); const shaped = redactSecretsInText(first); return shaped === first ? shaped : markerRuleAfterShapes(shaped); // core's shapes can insert [redacted] right after a start the first pass kept (review R32S7-SEC-STDERR-POSTPASS-INSERTS-A-MARKER-AFTER-THE-FINAL-STREAM-CHECK)
 }
 
-import { environmentSecretValues } from "./connect/known-secret-values.js";
+import { currentHeldSecretValues, currentHeldStoreSecretValues, isHeldSecretAdmissionRefused } from "./connect/known-secret-values.js";
 
 /**
  * {@link maskSecretShapes} for a value the user typed, echoed back on a refusal or "not found" line:
@@ -178,16 +178,16 @@ export function maskKnownSecretValues(text: string): string {
 }
 
 /** {@link maskKnownSecretValues} on every string leaf of a JSON value; keys are masked, kept (left to the JSON boundary) or refused. */
-export function maskKnownSecretValuesInJson<T>(value: T, keys: "mask" | "keep" | "refuse" = "mask"): T {
-  const mask = boundaryMasker(true);
-  if (mask === undefined) return value;
-  const walk = (raw: unknown): unknown => { // the value as JSON.stringify sees it: toJSON first (a Date, a URL), as core's renderer does
+export function maskKnownSecretValuesInJson<T>(value: T, keys: "mask" | "keep" | "refuse" = "mask", from: JsonText = "field"): T {
+  const masker = jsonMasker(from); const mask = masker?.text;
+  if (masker === undefined || mask === undefined) return value;
+  const walk = (raw: unknown, name?: string): unknown => { // the value as JSON.stringify sees it: toJSON first (a Date, a URL), as core's renderer does
     const item = raw !== null && typeof raw === "object" && typeof (raw as { toJSON?: unknown }).toJSON === "function" ? (raw as { toJSON: () => unknown }).toJSON() : raw;
-    if (typeof item === "string") return mask(item); if (Array.isArray(item)) return item.map(walk);
+    if (typeof item === "string") return mask(item, name); if (Array.isArray(item)) return item.map((entry) => walk(entry, name));
     if (item !== null && typeof item === "object") {
-      return Object.fromEntries(Object.entries(item).map(([key, entry]) => [keys === "mask" ? mask(key) : keys === "keep" || mask(key) === key ? key : refuseProtectedJsonKey(), walk(entry)]));
+      return Object.fromEntries(Object.entries(item).map(([key, entry]) => [keys === "mask" ? mask(key) : keys === "keep" || mask(key) === key ? key : refuseProtectedJsonKey(), walk(entry, key)]));
     }
-    return typeof item === "number" && keys !== "keep" && mask(JSON.stringify(item)) !== JSON.stringify(item) ? REDACTED_PLACEHOLDER : item; // a number whose JSON text holds a known value: the quoted placeholder, never bare (review R32S7-OPS-A2A-NUMERIC-TRACE-VALUES-BYPASS-KNOWN-VALUE-PROTECTION; "keep" leaves it to the JSON boundary)
+    return typeof item === "number" && keys !== "keep" && masker.holdsWhole(JSON.stringify(item)) ? REDACTED_PLACEHOLDER : item; // a number whose JSON text holds a known value: the quoted placeholder, never bare (review R32S7-OPS-A2A-NUMERIC-TRACE-VALUES-BYPASS-KNOWN-VALUE-PROTECTION; "keep" leaves it to the JSON boundary)
   };
   return walk(value) as T;
 }
@@ -195,7 +195,7 @@ export function maskKnownSecretValuesInJson<T>(value: T, keys: "mask" | "keep" |
 /** The stored keys' and credential-named environment values' spellings ({@link outputSpellingsOf}), 8+ characters, longest first. */
 export function knownSecretValueSpellings(): string[] {
   const spellings = new Set<string>();
-  for (const value of [...storedSecretValuesNow(), ...environmentSecretValues()]) if (value.length >= 8) for (const spelling of outputSpellingsOf(value)) spellings.add(spelling); // the credential's floor, not each spelling's (review R32S13-*-FLOOR)
+  for (const value of [...storedSecretValuesNow(), ...credentialEnvironmentValues()]) if (value.length >= 8) for (const spelling of outputSpellingsOf(value)) spellings.add(spelling); // the credential's floor, not each spelling's (review R32S13-*-FLOOR)
   return [...spellings].sort((a, b) => b.length - a.length);
 }
 
@@ -220,11 +220,11 @@ export function outputSpellingsOf(value: string): string[] {
  * error being printed) with whether the store could not be read whole (`unreadable`, and why), so the caller fails
  * closed on candidate runs as the output boundary does. A no-read refusal reads nothing (B10).
  */
-export function printedErrorSecrets(error: unknown): { readonly spellings: string[]; readonly unreadable: boolean; readonly reason?: StoredSecretValuesUnreadableReason } {
-  const environment = environmentSecretValues(process.env, true);
+export function printedErrorSecrets(error: unknown): { readonly spellings: string[]; readonly unreadable: boolean; readonly reason?: StoredSecretValuesUnreadableReason; readonly store?: SecretStoreName } {
+  const environment = credentialEnvironmentValues(process.env, true);
   const found = isNoReadRefusal(error) ? { values: [] as readonly string[], unreadable: false } : readStoredSecretValues();
   const spellings = [...new Set([...environment, ...found.values].flatMap((value) => outputSpellingsOf(value)))];
-  return { spellings, unreadable: found.unreadable, ...("reason" in found && found.reason !== undefined ? { reason: found.reason } : {}) };
+  return { spellings, unreadable: found.unreadable, ...("reason" in found && found.reason !== undefined ? { reason: found.reason, ...(found.store !== undefined ? { store: found.store } : {}) } : {}) };
 }
 
 /**
@@ -237,13 +237,15 @@ export function printedErrorSecrets(error: unknown): { readonly spellings: strin
  * spelling before the boundary sees it. A masker that cannot finish gives [redacted] (a closed failure). Undefined when
  * there is nothing to mask with.
  */
-function boundaryMasker(store: boolean): ((text: string) => string) | undefined {
-  const environment = environmentSecretValues(process.env, true);
+function boundaryMasker(store: boolean, onScreen = false, without?: ReadonlySet<string>): ((text: string) => string) | undefined {
+  const environment = shownEnvironmentValues(credentialEnvironmentValues(process.env, true), onScreen);
   const found = store ? storeForSourceMasking() : { values: [] as readonly string[], unreadable: false, spellings: [] as readonly string[] }; // through the boundary's read when installed
-  const spellings = [...new Set([...[...environment, ...found.values].flatMap((value) => outputSpellingsOf(value)).map(asLatin1Bytes), ...found.spellings])];
+  const spellings = [...new Set([...[...environment, ...found.values].flatMap((value) => outputSpellingsOf(value)).map(asLatin1Bytes), ...found.spellings])].filter((spelling) => without?.has(spelling) !== true);
   if (spellings.length === 0 && !found.unreadable) return undefined;
-  return (text: string): string => {
+  let written: readonly string[] | undefined;
+  return (raw: string): string => {
     try {
+      const text = isPrintableAsciiOnly(raw) && !raw.includes("\\") ? raw : acrossHidden(raw, written ??= spellings.map((spelling) => Buffer.from(spelling, "latin1").toString("utf8")));
       const mask = new OutputMaskStream({ always: spellings, triggers: [], gated: () => [], gatedFailClosed: () => found.unreadable, placeholder: REDACTED_PLACEHOLDER });
       const out = mask.push(asLatin1Bytes(text)) + mask.flush();
       return mask.failure !== undefined ? REDACTED_PLACEHOLDER : Buffer.from(out, "latin1").toString("utf8");
@@ -255,8 +257,8 @@ function boundaryMasker(store: boolean): ((text: string) => string) | undefined 
 }
 
 /** `text` through {@link boundaryMasker} (unchanged when there is nothing to mask with). */
-function maskAsBoundary(text: string, store: boolean): string {
-  return boundaryMasker(store)?.(text) ?? text;
+function maskAsBoundary(text: string, store: boolean, onScreen = false): string {
+  return boundaryMasker(store, onScreen)?.(text) ?? text;
 }
 
 /** A string's UTF-8 bytes, one character each (the form the output masker works in). */
@@ -265,7 +267,7 @@ function asLatin1Bytes(text: string): string {
 }
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
-import { readStoredSecretValues, storedSecretValuesNow, type StoredSecretValuesRead, type StoredSecretValuesUnreadableReason } from "./connect/stored-secret-values.js";
+import { STORED_VALUE_FLOOR, readStoredSecretValues, storedSecretValuesNow, type SecretStoreName, type StoredSecretValuesRead, type StoredSecretValuesUnreadableReason } from "./connect/stored-secret-values.js"; import { credentialEnvironmentValues } from "./connect/credential-environment-values.js";
 import { OutputMaskStream, hasCandidateRun, peekSharedStore, readSharedStore, reportOutputMaskError, reportStoreUnreadable } from "./output-mask-stream.js";
 import { secretValueSpellingsOf } from "@omega/core";
 
@@ -334,7 +336,7 @@ function cutTextMasker(scope: string, remembered: readonly string[] = [], enviro
   const store = (): StoredSecretValuesRead => {
     if (found === undefined) {
       found = readStoredSecretValues();
-      if (found.unreadable) reportStoreUnreadable(found.reason);
+      if (found.unreadable) reportStoreUnreadable(found.reason, found.store);
     }
     return found;
   };
@@ -348,7 +350,7 @@ function cutTextMasker(scope: string, remembered: readonly string[] = [], enviro
   };
   // Without its own authorization to read, the keys the boundary has already loaded are still used (no read).
   const loaded = readable ? undefined : peekSharedStore();
-  const always = prepared !== undefined && remembered.length === 0 && loaded === undefined ? prepared.spellingsBytes : [...new Set([...(isPreparedDisplayEnvironment(environmentValues) ? environmentValues.spellingsBytes : (environmentValues ?? environmentSecretValues(process.env, true)).flatMap((value) => outputSpellingsOf(value)).map(asLatin1Bytes)), ...remembered.filter((value) => typeof value === "string" && value !== "").flatMap((value) => outputSpellingsOf(value)).map(asLatin1Bytes), ...(loaded?.spellings ?? [])])];
+  const always = prepared !== undefined && remembered.length === 0 && loaded === undefined ? prepared.spellingsBytes : [...new Set([...(isPreparedDisplayEnvironment(environmentValues) ? environmentValues.spellingsBytes : (environmentValues ?? credentialEnvironmentValues(process.env, true)).flatMap((value) => outputSpellingsOf(value)).map(asLatin1Bytes)), ...remembered.filter((value) => typeof value === "string" && value !== "").flatMap((value) => outputSpellingsOf(value)).map(asLatin1Bytes), ...(loaded?.spellings ?? [])])];
   const mask = (text: string): string => { if (!readable && always.length === 0 && isPrintableAsciiOnly(text)) return text;
     const stream = new OutputMaskStream({
       always,
@@ -451,7 +453,7 @@ function storeForSourceMasking(): { readonly values: readonly string[]; readonly
   const boundary = readSharedStore();
   if (boundary !== undefined) return { values: [], unreadable: boundary.unreadable, spellings: boundary.spellings };
   const found = readStoredSecretValues();
-  if (found.unreadable) reportStoreUnreadable(found.reason);
+  if (found.unreadable) reportStoreUnreadable(found.reason, found.store);
   return { values: found.values, unreadable: found.unreadable, spellings: [] };
 }
 
@@ -464,7 +466,7 @@ function storeForSourceMasking(): { readonly values: readonly string[]; readonly
  */
 function markerRuleAfterShapes(text: string): string {
   const loaded = peekSharedStore(false); // never a read here, not even a refresh: no-read paths stay no-read (review R32S8-*-SHAPE-POSTPASS-*)
-  const spellings = [...new Set([...environmentSecretValues(process.env, true).flatMap((value) => outputSpellingsOf(value)).map(asLatin1Bytes), ...(loaded?.spellings ?? [])])];
+  const spellings = [...new Set([...credentialEnvironmentValues(process.env, true).flatMap((value) => outputSpellingsOf(value)).map(asLatin1Bytes), ...(loaded?.spellings ?? [])])];
   if (spellings.length === 0) return text;
   try {
     const mask = new OutputMaskStream({ always: spellings, triggers: [], gated: () => [], gatedFailClosed: () => loaded?.unreadable ?? false, placeholder: REDACTED_PLACEHOLDER });
@@ -486,7 +488,7 @@ function markerRuleAfterShapes(text: string): string {
  */
 export function maskJsonDocumentText(text: string): string {
   const found = storeForSourceMasking();
-  const spellings = [...new Set([...[...environmentSecretValues(process.env, true), ...found.values].flatMap((value) => outputSpellingsOf(value)).map(asLatin1Bytes), ...found.spellings])];
+  const spellings = [...new Set([...[...credentialEnvironmentValues(process.env, true), ...found.values].flatMap((value) => outputSpellingsOf(value)).map(asLatin1Bytes), ...found.spellings])];
   if (spellings.length === 0 && !found.unreadable) return text;
   let out = "";
   let failed = false;
@@ -955,7 +957,7 @@ const ECHO_PREFIX_FLOOR = 3;
  * passed (passphrase names included), read once for a caller that shows many texts (display-cut.ts displayTextMasker).
  */
 export function displayEnvironmentSecretValues(): readonly string[] {
-  return environmentSecretValues(process.env, true);
+  return credentialEnvironmentValues(process.env, true);
 }
 
 const EMPTY_STRING_SET: ReadonlySet<string> = new Set();
@@ -974,7 +976,7 @@ function isPreparedDisplayEnvironment(value: unknown): value is PreparedDisplayE
 
 /** Reads the credential environment values once and prepares their output spellings in both latin1 bytes and UTF-8. */
 export function prepareDisplayEnvironmentSecrets(): PreparedDisplayEnvironment {
-  const spellingsBytes = [...new Set(environmentSecretValues(process.env, true).flatMap((value) => outputSpellingsOf(value)).map(asLatin1Bytes))];
+  const spellingsBytes = [...new Set(credentialEnvironmentValues(process.env, true).flatMap((value) => outputSpellingsOf(value)).map(asLatin1Bytes))];
   const spellingsUtf8 = spellingsBytes.map((spelling) => Buffer.from(spelling, "latin1").toString("utf8"));
   return { [PREPARED_DISPLAY_ENVIRONMENT]: true, spellingsBytes, spellingsUtf8 };
 }
@@ -987,3 +989,512 @@ function isPrintableAsciiOnly(text: string): boolean {
   }
   return true;
 }
+
+/** What {@link maskExternalText} takes besides the text. Its order is fixed. */
+export interface MaskExternalTextOptions {
+  /** The shape rules, which run last: core's free-text rules unless the caller has its own. */
+  readonly shapes?: (text: string) => string;
+  /** For a display that shows hidden characters as marks: they stay, and a known value with one inside is still hidden. */
+  readonly keepHidden?: boolean;
+  /** The text may have been shortened before it got here: a start of a known value left at a cut is hidden too, from 3 characters on. */
+  readonly mayBeCut?: boolean;
+  /** The text is a name or an id (json-field-kinds.ts): a known value that reads like a name itself stays. */
+  readonly isName?: boolean;
+  /** The text is what a person or the model wrote: a saved value under 16 characters stays, because it can be an ordinary word (on the screen: under 12). */
+  readonly isAnswer?: boolean;
+  /** The text is drawn live or stands on an approval card: an environment value that reads like ordinary text stays (readable-value.ts). A saved one never does. */
+  readonly onScreen?: boolean;
+}
+
+/**
+ * THE order for text Omega did not write (a provider's error, a tool's output, a stored turn) before it is shown or kept:
+ * 1. escape sequences, control characters and direction marks go (the terminal sanitizer's rule);
+ * 2. known values: the credential-named environment values, the saved keys (connect/stored-secret-values.ts) and every value
+ *    this process has held (connect/known-secret-values.ts), so a key that was replaced while a chat is open is still one;
+ * 3. shapes (`shapes`).
+ * Steps 2 and 3 look at a copy without zero-width and other invisible characters too ({@link shapesAcrossHidden}), and only
+ * a stretch that is a key there is hidden: in all other text those characters stay (joined emoji, Persian, Hindi).
+ * A value is whole when it is looked for, so no later rule and no cut leaves a part of it. The saved keys are read in the
+ * output boundary's scope (when the text holds a run a key could be, or a cut), through its own read when it is installed.
+ * A start of a known value that stands before a cut mark (`...`) is hidden as well, from 4 characters on, as the output boundary does.
+ * A masker that cannot finish gives the placeholder (a closed failure, reported).
+ */
+export function maskExternalText(text: string, options: MaskExternalTextOptions = {}): string {
+  if (text === "") return text;
+  const shapes = options.shapes ?? redactSecretsInText;
+  try {
+    const cut = options.mayBeCut === true;
+    const read = knownSpellingsFor(text, cut, options);
+    const known = options.isName === true ? { ...read, spellings: hiddenInNames(read.spellings) } : read;
+    const found = maskedWithHidden(text, known.spellings);
+    // Looked for again: a removed escape sequence can have stood inside a value.
+    const masked = options.keepHidden === true ? found : maskedWithHidden(sanitizedTerminalText(found), known.spellings);
+    return shapesAcrossHidden(known.refused ? withLongRunsHidden(masked) : known.unreadable ? maskAsBoundary(masked, true, options.onScreen) : cut && options.isName !== true ? completeTextMasked((part) => maskAsBoundary(part, true, options.onScreen), knownStartsHidden(masked, known.spellings, true), ECHO_PREFIX_FLOOR) : options.isName === true ? masked : knownStartsHidden(masked, known.spellings, false), shapes);
+  } catch {
+    reportOutputMaskError();
+    return REDACTED_PLACEHOLDER;
+  }
+}
+
+/** `text` with each of `values` hidden where it stands whole, also with control or hidden characters inside; nothing else changes. */
+export function maskValuesWithHidden(text: string, values: readonly string[]): string {
+  return isPrintableAsciiOnly(text) ? text : maskedWithHidden(text, values.filter((value) => value.length >= 8).flatMap(outputSpellingsOf));
+}
+
+/** Every character {@link isDisplaySkippable} holds. */
+const HIDDEN_ANYWHERE = new RegExp(DISPLAY_IGNORABLE.source, "gu");
+
+/** Hidden characters that may stand inside a key: not a tab or a line end, which divide words. */
+const HIDDEN_IN_LINE = new RegExp(`(?![\\t\\n\\r])${DISPLAY_IGNORABLE.source}`, "gu");
+
+/** Blanks that are not a plain space: a known value is found across them too, a shape is not (they divide words). */
+const ODD_BLANK = /[\t\u00a0\u202f\u2800\u3164\uffa0]/gu;
+
+/** The same characters as a JSON text writes them. */
+const HIDDEN_ESCAPES = /(?<!\\)(?:\\+u[0-9a-fA-F]{4})+/gu;
+
+/**
+ * `shapes` over `text`, with a key found that has hidden characters inside. The rules run over a copy without them; what
+ * they hide there is hidden in `text`, whose other characters stay as they are. What can be read in the result is what
+ * the rules left of the copy, so a stretch that is hard to place loses hidden characters and never shows a key. Then the
+ * rules run over the text itself: a hidden character can also be all that parts a key from the word before it.
+ */
+export function shapesAcrossHidden(text: string, shapes: (text: string) => string): string {
+  return shapes(hiddenKeyShapes(text, shapes));
+}
+
+/** Only the first half of {@link shapesAcrossHidden}: text without a hidden character in it is returned as it is. */
+export function hiddenKeyShapes(text: string, shapes: (text: string) => string): string {
+  const skipped = hiddenInLine(text);
+  if (skipped === undefined) return text;
+  const at: number[] = [];
+  let copy = "";
+  for (let index = 0; index < text.length; index += 1) if (skipped[index] !== 1) { at.push(index); copy += text.charAt(index); }
+  const shaped = shapes(copy);
+  return shaped === copy ? text : withHiddenKept(text, copy, at, shaped);
+}
+
+/** Which characters of `text` are hidden ones, raw or as JSON escapes; undefined when none is. */
+function hiddenInLine(text: string): Uint8Array | undefined {
+  const escapes = text.includes("\\u");
+  if (!escapes && isPrintableAsciiOnly(text)) return undefined;
+  const skipped = new Uint8Array(text.length);
+  let any = false;
+  const skip = (start: number, end: number): void => { skipped.fill(1, start, end); any = true; };
+  for (const found of text.matchAll(HIDDEN_IN_LINE)) skip(found.index, found.index + found[0].length);
+  if (escapes) for (const run of text.matchAll(HIDDEN_ESCAPES)) {
+    const units = [...run[0].matchAll(/\\+u([0-9a-fA-F]{4})/gu)].map((unit) => ({ start: run.index + unit.index, end: run.index + unit.index + unit[0].length, code: Number.parseInt(unit[1] ?? "", 16) }));
+    for (let index = 0; index < units.length; index += 1) {
+      const unit = units[index]!;
+      const next = units[index + 1];
+      const pair = isHighSurrogate(unit.code) && next !== undefined && next.code >= 0xdc00 && next.code <= 0xdfff;
+      const point = pair ? 0x10000 + ((unit.code - 0xd800) << 10) + (next.code - 0xdc00) : unit.code;
+      if (point !== 0x09 && point !== 0x0a && point !== 0x0d && isDisplaySkippable(point)) skip(unit.start, pair ? next.end : unit.end);
+      if (pair) index += 1;
+    }
+  }
+  return any ? skipped : undefined;
+}
+
+/** How far {@link withHiddenKept} looks for the place where the copy goes on after a hidden stretch. */
+const RESUME_WINDOW = 16_384;
+const RESUME_PROBE = 12;
+const MARKER_MAX = 200;
+
+/** `shaped` (the rules' result for `copy`), with the hidden characters of `text` put back where its own characters stayed. */
+function withHiddenKept(text: string, copy: string, at: readonly number[], shaped: string): string {
+  let out = "";
+  let from = 0;
+  let index = 0;
+  let next = 0;
+  while (next < shaped.length) {
+    if (index < copy.length && copy.charCodeAt(index) === shaped.charCodeAt(next)) {
+      const end = (at[index] ?? 0) + 1;
+      out += text.slice(from, end);
+      from = end;
+      index += 1;
+      next += 1;
+      continue;
+    }
+    const ahead = copy.slice(index, index + RESUME_WINDOW);
+    let marker = 1;
+    let resumed = -1;
+    for (; marker <= MARKER_MAX && next + marker <= shaped.length; marker += 1) {
+      const probe = shaped.slice(next + marker, next + marker + RESUME_PROBE);
+      if (next + marker + RESUME_PROBE >= shaped.length) resumed = copy.length - probe.length >= index && copy.endsWith(probe) ? copy.length - probe.length : -1;
+      else { const found = ahead.indexOf(probe); resumed = found === -1 ? -1 : index + found; }
+      if (resumed !== -1) break;
+    }
+    if (resumed === -1) return out + shaped.slice(next);
+    out += shaped.slice(next, next + marker);
+    next += marker;
+    index = resumed;
+    from = index < at.length ? at[index] ?? text.length : text.length;
+  }
+  return index === copy.length ? out + text.slice(from) : out;
+}
+
+/** What a display puts where it cut a text. */
+const CUT_MARK = /\u2026|\.\.\./u;
+
+/**
+ * `text` with a start of a known value hidden where the text was cut: before a cut mark, and with `atEnd` at the end too.
+ * The output boundary does this for the values it reads now; this one also knows the values that were replaced.
+ */
+function knownStartsHidden(text: string, spellings: readonly string[], atEnd: boolean): string {
+  if (spellings.length === 0 || (!atEnd && !regExpTest(CUT_MARK, text))) return text;
+  const values = spellings.map(asLatin1Bytes);
+  const starts = (part: string): string => {
+    const mask = new OutputMaskStream({ always: values, triggers: [], gated: () => [], gatedFailClosed: () => false, placeholder: REDACTED_PLACEHOLDER });
+    const out = mask.push(asLatin1Bytes(part)) + mask.flush();
+    return mask.failure !== undefined ? REDACTED_PLACEHOLDER : Buffer.from(out, "latin1").toString("utf8");
+  };
+  if (atEnd) return completeTextMasked(starts, text, ECHO_PREFIX_FLOOR);
+  const open = starts(`${text}${COMPLETE_TEXT_END}`);
+  return open.endsWith(COMPLETE_TEXT_END) ? open.slice(0, -COMPLETE_TEXT_END.length) : open;
+}
+
+/** The longest error text that is looked at. A provider can answer with any length, and a person sees a few hundred characters. */
+const ERROR_TEXT_MAX = 65_536;
+
+/** An error's text, cut at {@link ERROR_TEXT_MAX} before anything reads it. */
+export function boundedErrorText(text: string): string {
+  return text.length <= ERROR_TEXT_MAX ? text : `${text.slice(0, isHighSurrogate(text.charCodeAt(ERROR_TEXT_MAX - 1)) ? ERROR_TEXT_MAX - 1 : ERROR_TEXT_MAX)}\u2026`;
+}
+
+function maskedWithHidden(text: string, spellings: readonly string[]): string {
+  return maskedWhole(acrossHidden(text, spellings), spellings);
+}
+
+/** `text` with each value hidden that has hidden characters inside, raw or as JSON escapes. */
+function acrossHidden(text: string, spellings: readonly string[]): string {
+  return maskedAcrossEscapes(isPrintableAsciiOnly(text) ? text : maskedAcrossIgnorable(text, spellings), spellings);
+}
+
+/** `text` with every known value hidden, also with hidden characters inside. No shape rule runs, and nothing else changes. */
+export function maskKnownValues(text: string, options: Pick<MaskExternalTextOptions, "isName" | "isAnswer" | "onScreen"> = {}): string {
+  if (text === "") return text;
+  try {
+    const { spellings } = knownSpellingsFor(text, false, options);
+    return options.isName === true ? maskedWithHidden(text, hiddenInNames(spellings)) : knownStartsHidden(maskedWithHidden(text, spellings), spellings, false);
+  } catch {
+    reportOutputMaskError();
+    return REDACTED_PLACEHOLDER;
+  }
+}
+
+/** {@link maskKnownValues} on every string of a turn's JSON record; its keys and numbers are left to the output boundary. */
+export function maskKnownValuesInJson(value: unknown): unknown {
+  const isName = namingFields();
+  const masked = (holder: unknown, name: string, entry: unknown): unknown => {
+    const item = entry !== null && typeof entry === "object" && typeof (entry as { toJSON?: unknown }).toJSON === "function" ? (entry as { toJSON: () => unknown }).toJSON() : entry;
+    const named = isName(holder, name, item);
+    if (typeof item === "string") return maskKnownValues(item, { isName: named, isAnswer: true });
+    if (Array.isArray(item)) return item.map((each, index) => masked(item, String(index), each));
+    return item !== null && typeof item === "object" ? Object.fromEntries(Object.entries(item).map(([key, each]) => [key, masked(item, key, each)])) : item;
+  };
+  return masked(undefined, "", value);
+}
+
+/** An answer that arrives in pieces, with known values hidden as {@link maskKnownValues} hides them in one. */
+export interface KnownValueStream {
+  /** What can be written now: the end of the text waits while it can be the start of a known value. */
+  push(piece: string): string;
+  /** The rest. Call it before anything else is written, and at the end. */
+  end(): string;
+}
+
+export function knownValueStream(options: ScreenOption = {}): KnownValueStream {
+  let spellings: readonly string[] | undefined;
+  let heldCount = 0;
+  let held = "";
+  return {
+    push(piece) {
+      if (piece === "") return "";
+      try {
+        const count = currentHeldSecretValues().length;
+        if (spellings === undefined || count !== heldCount) spellings = knownSpellingsFor("", true, { ...options, isAnswer: true }).spellings; // a key can be saved while the answer arrives
+        heldCount = count;
+        const text = maskedWithHidden(held + piece, spellings);
+        const from = knownStart(text, spellings);
+        held = text.slice(from);
+        return text.slice(0, from);
+      } catch {
+        held = "";
+        reportOutputMaskError();
+        return REDACTED_PLACEHOLDER;
+      }
+    },
+    end() {
+      const rest = held;
+      held = "";
+      spellings = undefined; // the next text can come after a new sign-in
+      return withStartHidden(rest);
+    }
+  };
+}
+
+/** The start of a known value a text ended in: hidden from 8 characters on, or from 4 with a hidden character inside. */
+function withStartHidden(start: string): string {
+  return start.length >= 8 || (start.length > ECHO_PREFIX_FLOOR && hiddenInLine(start) !== undefined) ? REDACTED_PLACEHOLDER : start;
+}
+
+/** The whole of an answer that is still growing, for a display that draws it again: known values hidden, and no start of one at its end. */
+export function growingTextMasked(text: string, options: ScreenOption = {}): string {
+  if (text === "") return text;
+  try {
+    const { spellings } = knownSpellingsFor("", true, { ...options, isAnswer: true });
+    const masked = maskedWithHidden(text, spellings);
+    return masked.slice(0, knownStart(masked, spellings));
+  } catch {
+    reportOutputMaskError();
+    return REDACTED_PLACEHOLDER;
+  }
+}
+
+/** Where the start of a known value begins at the end of `text`, hidden characters left out; its length when there is none. */
+function knownStart(text: string, spellings: readonly string[]): number {
+  if (spellings.length === 0) return text.length;
+  const offset = Math.max(0, text.length - 2 * RESUME_WINDOW);
+  const tail = text.slice(offset);
+  const skipped = hiddenInLine(tail) ?? new Uint8Array(tail.length);
+  for (const blank of tail.matchAll(ODD_BLANK)) skipped[blank.index] = 1;
+  const at: number[] = [];
+  let copy = "";
+  for (let index = 0; index < tail.length; index += 1) if (skipped[index] !== 1) { at.push(index); copy += tail.charAt(index); }
+  const plain = copy.replace(/(?<!\\)\\+(?:u[0-9a-fA-F]{0,3})?$/u, ""); // an escape that has not arrived whole
+  const last = plain.charCodeAt(plain.length - 1);
+  let longest = 0;
+  for (const spelling of spellings) {
+    for (let length = Math.min(spelling.length - 1, plain.length); length > longest; length -= 1) {
+      if (spelling.charCodeAt(length - 1) === last && plain.endsWith(spelling.slice(0, length))) longest = length;
+    }
+  }
+  return longest === 0 ? text.length : offset + (at[plain.length - longest] ?? 0);
+}
+
+/** A character a JSON text writes as an escape, however many times the text was quoted. A run of backslashes is read from its start only: linear. */
+const JSON_ESCAPE = /(?<!\\)\\+(?:u([0-9a-fA-F]{4})|([bfnrt]))/gu;
+const JSON_SHORT_ESCAPES: Readonly<Record<string, string>> = { b: "\b", f: "\f", n: "\n", r: "\r", t: "\t" };
+
+/** Where a terminal sequence can begin. */
+const SEQUENCE_START = /[\u001b\u0090\u0098\u009b\u009d-\u009f]/gu;
+/** Colours and movement, or one character after ESC. */
+const SHORT_SEQUENCE = /(?:\u001b\[|\u009b)[0-?]*[ -/]*[@-~]|\u001b[ -/]*[0-~]/uy;
+/** The beginning of a title, a link or another text for the terminal, which has an end of its own. */
+const TEXT_SEQUENCE = /\u001b[\]PX^_]|[\u0090\u0098\u009d-\u009f]/uy;
+const TEXT_SEQUENCE_STOP = /[\u0007\u001b\u009c]/gu;
+
+/** `view` with every whole terminal sequence of `text` marked. The next stop is looked for once, however many beginnings stand before it: linear. */
+function markSequences(text: string, view: Uint8Array): void {
+  let stop = -1;
+  for (let at = 0; ; ) {
+    SEQUENCE_START.lastIndex = at;
+    const start = SEQUENCE_START.exec(text)?.index;
+    if (start === undefined) return;
+    let end = -1;
+    TEXT_SEQUENCE.lastIndex = start;
+    if (TEXT_SEQUENCE.test(text)) {
+      const from = TEXT_SEQUENCE.lastIndex;
+      if (stop < from) {
+        TEXT_SEQUENCE_STOP.lastIndex = from;
+        stop = TEXT_SEQUENCE_STOP.exec(text)?.index ?? text.length;
+      }
+      if (stop < text.length) end = text[stop] !== "\u001b" ? stop + 1 : text[stop + 1] === "\\" ? stop + 2 : -1;
+    }
+    if (end === -1) {
+      SHORT_SEQUENCE.lastIndex = start;
+      if (SHORT_SEQUENCE.test(text)) end = SHORT_SEQUENCE.lastIndex;
+    }
+    if (end !== -1) view.fill(1, start, end);
+    at = end === -1 ? start + 1 : end;
+  }
+}
+
+/** The {@link ignorableViews} view with whole terminal sequences and every hidden character left out. */
+function withoutSequencesView(text: string): Uint8Array {
+  const view = new Uint8Array(text.length);
+  markSequences(text, view);
+  for (const found of text.matchAll(HIDDEN_ANYWHERE)) view.fill(1, found.index, found.index + found[0].length);
+  return view;
+}
+
+/**
+ * `text` with every value hidden that has JSON escapes inside: a server that writes its error in ASCII sends a hidden
+ * character as an escape, and the error is quoted as sent. The escapes are read only to find a value; all other text,
+ * escapes included, stays as it is.
+ */
+function maskedAcrossEscapes(text: string, spellings: readonly string[]): string {
+  if (spellings.length === 0 || (!text.includes("\\") && text.search(ODD_BLANK) === -1)) return text;
+  let plain = "";
+  const from: number[] = [];
+  const to: number[] = [];
+  const take = (part: string, start: number, end?: number): void => {
+    for (let index = 0; index < part.length; index += 1) { from.push(end === undefined ? start + index : start); to.push(end ?? start + index + 1); }
+    plain += part;
+  };
+  let kept = 0;
+  for (const escape of text.matchAll(JSON_ESCAPE)) {
+    take(text.slice(kept, escape.index), kept);
+    kept = escape.index + escape[0].length;
+    take(escape[1] === undefined ? JSON_SHORT_ESCAPES[escape[2] ?? ""] ?? "" : String.fromCharCode(Number.parseInt(escape[1], 16)), escape.index, kept);
+  }
+  take(text.slice(kept), kept);
+  const spans: Array<readonly [number, number]> = [];
+  for (const view of [...ignorableViews(plain, isDisplaySkippable), withoutSequencesView(plain)]) {
+    for (const blank of plain.matchAll(ODD_BLANK)) view[blank.index] = 1;
+    const at: number[] = [];
+    let compact = "";
+    for (let index = 0; index < plain.length; index += 1) if (view[index] !== 1) { at.push(index); compact += plain.charAt(index); }
+    for (const spelling of spellings) {
+      if (spelling.length < 8) continue;
+      for (let found = compact.indexOf(spelling); found !== -1; found = compact.indexOf(spelling, found + 1)) {
+        spans.push([from[at[found] ?? 0] ?? 0, to[at[found + spelling.length - 1] ?? 0] ?? 0]);
+      }
+    }
+  }
+  return withSpansHidden(text, spans);
+}
+
+/** `text` with every whole occurrence of a spelling hidden, overlapping ones as one. */
+function maskedWhole(text: string, spellings: readonly string[]): string {
+  const spans: Array<readonly [number, number]> = [];
+  let lower: string | undefined;
+  for (const spelling of spellings) {
+    if (spelling.length === 0 || spelling.length > text.length) continue;
+    const folded = spelling.includes("%");
+    const hay = folded ? (lower ??= text.toLowerCase()) : text;
+    const needle = folded ? spelling.toLowerCase() : spelling;
+    if (hay.length !== text.length) continue; // a character that grows in lower case: the exact spellings still match
+    for (let found = hay.indexOf(needle); found !== -1; found = hay.indexOf(needle, found + 1)) spans.push([found, found + needle.length]);
+  }
+  return withSpansHidden(text, spans);
+}
+
+/** `text` with each span replaced by the placeholder, overlapping ones as one. */
+function withSpansHidden(text: string, spans: Array<readonly [number, number]>): string {
+  if (spans.length === 0) return text;
+  spans.sort((a, b) => a[0] - b[0]);
+  let out = "";
+  let kept = 0;
+  let end = -1;
+  for (const [from, to] of spans) {
+    if (from > end || end === -1) out += `${text.slice(kept, from)}${REDACTED_PLACEHOLDER}`;
+    end = Math.max(end, to);
+    kept = end;
+  }
+  return out + text.slice(kept);
+}
+
+/** The spellings {@link maskExternalText} looks for in `text`: the environment's and the held ones, and the saved keys' when they may be read. */
+function knownSpellingsFor(text: string, always: boolean, { isAnswer = false, onScreen = false }: Pick<MaskExternalTextOptions, "isAnswer" | "onScreen"> = {}): { readonly spellings: readonly string[]; readonly unreadable: boolean; readonly refused: boolean } {
+  const refused = isHeldSecretAdmissionRefused(); // the list could not take a value: Omega's own words about it must still show
+  let held = currentHeldSecretValues();
+  if (onScreen) {
+    const saved = new Set(currentHeldStoreSecretValues());
+    held = held.filter((value) => saved.has(value) || !readsLikeOrdinaryText(value));
+  }
+  if (isAnswer) held = held.filter((value) => value.length >= (onScreen ? SCREEN_ANSWER_FLOOR : STORED_VALUE_FLOOR));
+  const environment = spellingsOnce([...new Set([...shownEnvironmentValues(credentialEnvironmentValues(process.env, true), onScreen), ...held])], `${isAnswer} ${onScreen}`);
+  const plain = isPrintableAsciiOnly(text) ? text : regExpReplace(text, HIDDEN_ANYWHERE, "");
+  const boundary = always || hasCandidateRun(asLatin1Bytes(plain)) ? storeForSourceMasking() : { values: [], unreadable: false, spellings: peekSharedStore()?.spellings ?? [] };
+  const stored = boundary.spellings.length > 0 ? utf8Once(boundary.spellings) : savedSpellingsOnce(boundary.values);
+  return { spellings: stored.length === 0 ? environment : [...environment, ...stored], unreadable: boundary.unreadable, refused };
+}
+
+/** `text` with every run a key could be hidden, as the output boundary does for a store it could not read: used when the list of held values is not whole. */
+function withLongRunsHidden(text: string): string {
+  const mask = new OutputMaskStream({ always: [], triggers: [], gated: () => [], gatedFailClosed: () => true, placeholder: REDACTED_PLACEHOLDER });
+  const out = mask.push(asLatin1Bytes(text)) + mask.flush();
+  return mask.failure !== undefined ? REDACTED_PLACEHOLDER : Buffer.from(out, "latin1").toString("utf8");
+}
+
+/** Each keeps what it made of its last input: this runs for every piece of text the full screen shows. */
+type SpellingsMemo = { readonly values: readonly string[]; readonly spellings: readonly string[] };
+const environmentMemos = new Map<string, SpellingsMemo>();
+let savedMemo: { readonly values: readonly string[]; readonly spellings: readonly string[] } | undefined;
+let utf8Memo: { readonly from: readonly string[]; readonly spellings: readonly string[] } | undefined;
+
+function spellingsOnce(values: readonly string[], use: string): readonly string[] {
+  const memo = environmentMemos.get(use);
+  if (memo !== undefined && memo.values.length === values.length && values.every((value, index) => value === memo.values[index])) return memo.spellings;
+  const made: SpellingsMemo = { values, spellings: [...new Set(values.flatMap(outputSpellingsOf))] };
+  environmentMemos.set(use, made);
+  return made.spellings;
+}
+
+type ScreenOption = Pick<MaskExternalTextOptions, "onScreen">;
+
+/** From this length on a saved value is hidden in an answer on the screen. */
+const SCREEN_ANSWER_FLOOR = 12;
+
+/** The environment values hidden in a text: on the screen not the ones that read like ordinary text. */
+function shownEnvironmentValues(values: readonly string[], onScreen: boolean): readonly string[] {
+  return onScreen ? values.filter((value) => !readsLikeOrdinaryText(value)) : values;
+}
+
+function savedSpellingsOnce(values: readonly string[]): readonly string[] {
+  if (savedMemo?.values !== values) savedMemo = { values, spellings: [...new Set(values.flatMap(outputSpellingsOf))] };
+  return savedMemo.spellings;
+}
+
+function utf8Once(bytes: readonly string[]): readonly string[] {
+  if (utf8Memo?.from !== bytes) utf8Memo = { from: bytes, spellings: bytes.map((spelling) => Buffer.from(spelling, "latin1").toString("utf8")) };
+  return utf8Memo.spellings;
+}
+
+// Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { hiddenInNames, namingFields } from "./json-field-kinds.js";
+import { readsLikeOrdinaryText } from "./readable-value.js";
+
+/** What a string of a JSON value is: a whole field, a whole id, or a piece of a text that goes on in the next line. */
+export type JsonText = "field" | "id" | "piece";
+
+/**
+ * From how many characters on a start of a known value is hidden at the end of such a string. A piece can be cut
+ * anywhere, so every start counts. A field is whole: up to 3 characters are what a count, an exit code or a short word
+ * has, and they tell nothing about a key. An id is random itself and is what a script joins records by, so 8.
+ */
+const JSON_START_FLOORS: Readonly<Record<JsonText, number>> = { piece: 1, field: 4, id: 8 };
+const NAMES_AN_ID = /(?:^|_)ids?$|Ids?$/u;
+
+/** The masker of {@link maskKnownSecretValuesInJson}: a whole known value is always hidden, a start of one by {@link JSON_START_FLOORS}. */
+function jsonMasker(from: JsonText): { readonly text: (text: string, name?: string) => string; readonly holdsWhole: (text: string) => boolean } | undefined {
+  const all = boundaryMasker(true);
+  if (all === undefined) return undefined;
+  const own = new Set(ownKeySpellings().map(asLatin1Bytes));
+  const saved = own.size === 0 ? all : boundaryMasker(true, false, own);
+  const whole = (text: string): string => withoutTextEnd(all(`${text}${COMPLETE_TEXT_END}`));
+  return {
+    text: (text, name) => {
+      if (all(text) === text) return text;
+      const floor = JSON_START_FLOORS[from === "field" && name !== undefined && regExpTest(NAMES_AN_ID, name) ? "id" : from];
+      return saved === undefined ? whole(text) : completeTextMasked(saved, whole(text), floor);
+    },
+    holdsWhole: (text) => whole(text) !== text
+  };
+}
+
+function withoutTextEnd(text: string): string {
+  return regExpReplace(text, / $/u, "");
+}
+
+/** The values of Omega's own key files. They are random and nobody types them, so only a whole one is hidden and never a start of one. */
+function ownKeySpellings(): string[] {
+  return ownKeyFileValues().flatMap((value) => outputSpellingsOf(value));
+}
+
+/** One text that comes in pieces, with the values of `secrets` hidden, and of Omega's own keys only whole ones. */
+export function pieceMasker(secrets: { readonly spellings: readonly string[]; readonly unreadable: boolean }): { push(piece: string): string; flush(): string } {
+  const own = new Set(ownKeySpellings());
+  const stream = (always: readonly string[], unreadable: boolean): OutputMaskStream =>
+    new OutputMaskStream({ always, triggers: [], gated: () => [], gatedFailClosed: () => unreadable, placeholder: REDACTED_PLACEHOLDER });
+  const saved = stream(secrets.spellings.filter((spelling) => !own.has(spelling)), secrets.unreadable);
+  if (own.size === 0) return saved;
+  const whole = stream([...own], false);
+  return {
+    push: (piece) => whole.push(saved.push(piece)),
+    flush: () => withoutTextEnd(whole.push(`${saved.flush()}${COMPLETE_TEXT_END}`) + whole.flush())
+  };
+}
+import { ownKeyFileValues } from "./connect/stored-secret-values.js";

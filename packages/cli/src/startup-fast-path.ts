@@ -7,7 +7,7 @@
  * (P-POLL ruling 51) and stderr secret redaction.
  */
 
-import { closeSync, constants, fstatSync, lstatSync, openSync, readFileSync } from "node:fs";
+import { closeSync, constants, fstatSync, lstatSync, openSync, readFileSync, statSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { redactPreview } from "./connect/redacted-secret.js";
@@ -280,7 +280,7 @@ function readJsonFileChecked(
     const code = (err as NodeJS.ErrnoException | undefined)?.code;
     if (code === "ENOENT" || code === "ENOTDIR") return {};
     const detail = err instanceof Error ? err.message : String(err);
-    return { error: detail.slice(0, 120) };
+    return { error: detail };
   }
   if (linfo.isSymbolicLink()) {
     return { error: "symbolic links are not permitted for credential files" };
@@ -299,7 +299,7 @@ function readJsonFileChecked(
       return { error: "symbolic links are not permitted for credential files" };
     }
     const detail = err instanceof Error ? err.message : String(err);
-    return { error: detail.slice(0, 120) };
+    return { error: detail };
   }
   try {
     const finfo = fstatSync(fd);
@@ -321,7 +321,7 @@ function readJsonFileChecked(
     return { error: "not a JSON object" };
   } catch (err) {
     const detail = jsonReadErrorText(err);
-    return { error: detail.slice(0, 120) };
+    return { error: detail };
   } finally {
     try {
       closeSync(fd);
@@ -565,7 +565,7 @@ export function inspectFastAuthStatus(
 }
 
 /** Render human-readable `omega auth status` output without printing any raw secrets. */
-export function formatFastAuthStatus(report: FastAuthStatusReport): string {
+export function formatFastAuthStatus(report: FastAuthStatusReport, foundNotUsedYet: readonly string[] = []): string {
   const lines: string[] = [
     `omega auth · store: ${report.storePath}`,
     `ToS acknowledged for subscription/OAuth paths: ${report.tosAcknowledged ? "yes" : "no"}`,
@@ -608,19 +608,57 @@ export function formatFastAuthStatus(report: FastAuthStatusReport): string {
   if (configured.length === 0 && !report.gatewayAuthenticated && !report.oneKeyGateway?.configured && (report.credentialStoreErrors?.length ?? 0) === 0) {
     lines.push("  No model providers configured yet. Run `omega setup` or `omega login <vendor> --api-key`.");
   }
+  if (foundNotUsedYet.length > 0) {
+    lines.push(`  found, not used yet: ${foundNotUsedYet.join(", ")}`);
+  }
   if (unconfigured.length > 0) {
     lines.push(`  not configured (${unconfigured.length}): ${unconfigured.map((entry) => entry.vendor).join(", ")}`);
   }
   return `${lines.join("\n")}\n`;
 }
 
+function hasNonEmptyRegularFile(file: string): boolean {
+  try {
+    const st = statSync(file);
+    return st.isFile() && st.size > 0;
+  } catch {
+    return false;
+  }
+}
+
+function fastFoundNotUsedYetLabels(
+  report: FastAuthStatusReport,
+  env: NodeJS.ProcessEnv,
+  homeDir?: string
+): readonly string[] {
+  const home = homeDir ?? env.HOME?.trim() ?? env.USERPROFILE?.trim() ?? os.homedir();
+  const codexHome = env.CODEX_HOME?.trim() || path.join(home, ".codex");
+  const claudeDir = env.CLAUDE_CONFIG_DIR?.trim() || path.join(home, ".claude");
+  const copilotHome = process.platform === "win32"
+    ? env.LOCALAPPDATA?.trim() || path.join(home, "AppData", "Local")
+    : path.join(home, ".config");
+  const storedVendors = new Set(report.vendors.filter((v) => v.source === "store").map((v) => v.vendor));
+  const labels: string[] = [];
+  if (!storedVendors.has("openai") && hasNonEmptyRegularFile(path.join(codexHome, "auth.json"))) {
+    labels.push("ChatGPT (Codex)");
+  }
+  if (!storedVendors.has("anthropic") && hasNonEmptyRegularFile(path.join(claudeDir, ".credentials.json"))) {
+    labels.push("Anthropic Claude Code");
+  }
+  if (!storedVendors.has("github-copilot") && hasNonEmptyRegularFile(path.join(copilotHome, "github-copilot", "apps.json"))) {
+    labels.push("GitHub Copilot (editor)");
+  }
+  return labels;
+}
+
 /** Execute `omega auth status [--json]` on the zero-`@omega/core` fast path. */
 export function runFastAuthStatus(args: readonly string[], io: FastPathIo): number {
-  const report = inspectFastAuthStatus(io.env ?? process.env, io.homeDir);
+  const env = io.env ?? process.env;
+  const report = inspectFastAuthStatus(env, io.homeDir);
   if (args.includes("--json")) {
     io.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
   } else {
-    io.stdout.write(formatFastAuthStatus(report));
+    io.stdout.write(formatFastAuthStatus(report, fastFoundNotUsedYetLabels(report, env, io.homeDir)));
   }
   return (report.credentialStoreErrors?.length ?? (report.storeError !== undefined ? 1 : 0)) > 0 ? 1 : 0;
 }

@@ -230,9 +230,14 @@ describe("unknown commands and missing spec files (punch R12)", () => {
   });
 
   it("omega validate names a missing spec file instead of printing a raw ENOENT", async () => {
-    await expect(main(["validate", "--spec", path.join(scratch, "missing.agent.json")])).rejects.toThrow(
-      /^omega validate: cannot read the agent spec .*missing\.agent\.json: no such file\. Pass --spec <file>/u
-    );
+    vi.stubEnv("OMEGA_HOME", path.join(scratch, "omega")); // a start notes itself in the home
+    try {
+      await expect(main(["validate", "--spec", path.join(scratch, "missing.agent.json")])).rejects.toThrow(
+        /^omega validate: cannot read the agent spec .*missing\.agent\.json: no such file\. Pass --spec <file>/u
+      );
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 });
 

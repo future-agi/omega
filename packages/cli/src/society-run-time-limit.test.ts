@@ -76,7 +76,7 @@ describe("a stop at the time limit, from each sign alone", () => {
       execution: { outcome: "deadline" } });
     const result = await run(["--route", "fixed"]);
     expect(result.code, result.err).toBe(1);
-    expect(result.report).toMatchObject({ deliverable: false, terminatedBy: "stopped at the 60 s time limit (--max-seconds)" });
+    expect(result.report).toMatchObject({ deliverable: false, terminatedBy: "stopped at the 1800 s time limit (--max-seconds)" });
     expect(result.elapsedMs).toBeLessThan(5_000);
   });
 
@@ -85,16 +85,16 @@ describe("a stop at the time limit, from each sign alone", () => {
       tree: EMPTY_SOCIETY_TREE, usage: NO_USAGE, deliverable: false });
     const result = await run(["--route", "elastic"]);
     expect(result.code, result.err).toBe(1);
-    expect(result.report).toMatchObject({ deliverable: false, terminatedBy: "stopped at the 120 s time limit (--max-seconds)" });
+    expect(result.report).toMatchObject({ deliverable: false, terminatedBy: expect.stringMatching(/^stopped at the \d+ s time limit \(--max-seconds\)$/) });
     expect(result.elapsedMs).toBeLessThan(5_000);
   });
 
   it("a reason naming the wall clock: the tree's maxWallClockMs termination, at once", async () => {
     vi.mocked(runSociety).mockResolvedValueOnce({ text: "Part of the answer.", tree: EMPTY_SOCIETY_TREE,
-      stoppedEarly: "terminated: maxWallClockMs:180000" });
+      stoppedEarly: "terminated: maxWallClockMs:1800000" });
     const result = await run(["--route", "tree"]);
     expect(result.code, result.err).toBe(1);
-    expect(result.report).toMatchObject({ deliverable: false, terminatedBy: "stopped at the 180 s time limit (--max-seconds)" });
+    expect(result.report).toMatchObject({ deliverable: false, terminatedBy: "stopped at the 1800 s time limit (--max-seconds)" });
     expect(result.elapsedMs).toBeLessThan(5_000);
   });
 

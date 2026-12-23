@@ -31,7 +31,7 @@ Connect agents to a model API that Omega has no provider for: wrap your client w
 | Conformance kit | yes | One smoke call bound to a one-time phrase, five gates, a report, release evidence and a proof receipt |
 | Ready-made adapters | yes | `@omega/model-chat-provider` (Chat Completions) and `@omega/model-response-provider` (Responses API) |
 | CLI | yes | `omega model smoke`, `omega model conformance`, `omega model kit` and `omega model smoke-suite` |
-| Packages | yes | `@future-agi/omega-model-provider-adapter`, `@future-agi/omega-model-chat-provider` and `@future-agi/omega-model-response-provider`, each at <!-- n: version:@omega/cli -->1.8.2<!-- /n --> ([Installation](../../get-started/installation.md)); the checkout examples use a source build |
+| Packages | yes | `@future-agi/omega-model-provider-adapter`, `@future-agi/omega-model-chat-provider` and `@future-agi/omega-model-response-provider`, each at <!-- n: version:@omega/cli -->1.9.0<!-- /n --> ([Installation](../../get-started/installation.md)); the checkout examples use a source build |
 
 - **Import:** `import { createOmegaModelProviderAdapter, runOmegaModelProviderConformanceKit } from "@omega/model-provider-adapter"`.
 - **Needs:** only a built checkout. The adapter calls your client; the kit calls the adapter.
@@ -170,7 +170,7 @@ Every gate passes except the live one, so the verdict is `warning` and `ready` i
 
 <details><summary>Source</summary>
 
-The request the kit's smoke call sends: `packages/core/src/models.ts:6633-6677`. The gates and the verdict: `packages/core/src/models.ts:6930-6953`, `packages/core/src/models.ts:7621-7623`. The generate context: `packages/model-provider-adapter/src/index.ts:118-134`.
+The request the kit's smoke call sends: `packages/core/src/models.ts:6602-6646`. The gates and the verdict: `packages/core/src/models.ts:6899-6922`, `packages/core/src/models.ts:7596-7598`. The generate context: `packages/model-provider-adapter/src/index.ts:118-134`.
 
 </details>
 
@@ -281,7 +281,7 @@ The test checks both requests, one tool run, and the mapping of `toolChoice`: `o
 
 <details><summary>Source</summary>
 
-The request's tools and tool choice: `packages/core/src/types.ts:336-358`, `packages/core/src/types.ts:378-389`. A tool call and its `providerMetadata`: `packages/core/src/types.ts:186-206`. The replayed assistant message and the tool message: `packages/core/src/runtime.ts:6226`, `packages/core/src/runtime.ts:8751-8759`, `packages/core/src/types.ts:176-179`. The final call with `toolChoice: "none"`: `packages/core/src/runtime.ts:1699-1707`, `packages/core/src/runtime.ts:4590-4599`.
+The request's tools and tool choice: `packages/core/src/types.ts:336-358`, `packages/core/src/types.ts:378-389`. A tool call and its `providerMetadata`: `packages/core/src/types.ts:186-206`. The replayed assistant message and the tool message: `packages/core/src/runtime.ts:6240`, `packages/core/src/runtime.ts:8770-8778`, `packages/core/src/types.ts:176-179`. The final call with `toolChoice: "none"`: `packages/core/src/runtime.ts:1699-1707`, `packages/core/src/runtime.ts:4600-4609`.
 
 </details>
 
@@ -421,6 +421,7 @@ pnpm --filter ./packages/model-chat-provider exec vitest run src/conformance-oll
 | `route` | `ModelRouteIdentity` | No | — | The canonical `provider/endpoint/model` this provider was built for, when known. |
 | `hardBudget` | `ModelProviderHardBudgetCapability` | No | — | Provider-owned hard-budget input estimator; absent means hard mode must fail closed. |
 | `billing` | `"free"` \| `"paid"` | No | — | Whether inference on this route is billed. Unspecified is conservatively treated as `paid`. |
+| `holdsConversation` | `boolean` | No | — | True when the route continues a conversation its server stores, so a tool result can answer a call only the server holds. The runtime then sends that result instead of leaving it out. |
 
 <!-- /fields -->
 
@@ -640,9 +641,11 @@ export async function main(log: (line: string) => void) {
 
 The test checks that the call went out with `max_tokens: 1024` and was priced, and that removing each of the three declarations makes the budget refuse the call before `generate` runs.
 
+Set `holdsConversation` to `true` when your endpoint continues a conversation it stores itself. A run then sends a tool result from `history` even when only the server holds its call. It is unset by default, and the run leaves such a result out of the request; an endpoint that waits for that result can refuse the call.
+
 <details><summary>Source</summary>
 
-The config and what the adapter copies: `packages/model-provider-adapter/src/index.ts:41-63`, `packages/model-provider-adapter/src/index.ts:91-136`. `isOmegaModelProviderAdapter`: `packages/model-provider-adapter/src/index.ts:213-215`. The budget's checks: `packages/core/src/spend-budget.ts:774-820`, `packages/core/src/spend-budget.ts:1004-1024`. Each call's output allowance comes from the request's `maxOutputTokens`, else `reserveOutputTokens`, else the route's declared output limit or reasoning support, else 1,024: `packages/core/src/spend-budget.ts:1469-1493`, `packages/core/src/model-output-reserve.ts:72-78`. Tools annotated with `resultMedia`: `packages/core/src/model-provider-media.ts:10-24`, `packages/core/src/runtime.ts:4882-4886`.
+The config and what the adapter copies: `packages/model-provider-adapter/src/index.ts:41-63`, `packages/model-provider-adapter/src/index.ts:91-136`. `isOmegaModelProviderAdapter`: `packages/model-provider-adapter/src/index.ts:213-215`. The budget's checks: `packages/core/src/spend-budget.ts:774-820`, `packages/core/src/spend-budget.ts:1004-1024`. Each call's output allowance comes from the request's `maxOutputTokens`, else `reserveOutputTokens`, else the route's declared output limit or reasoning support, else 1,024: `packages/core/src/spend-budget.ts:1469-1493`, `packages/core/src/model-output-reserve.ts:72-78`. Tools annotated with `resultMedia`: `packages/core/src/model-provider-media.ts:11-25`, `packages/core/src/runtime.ts:4892-4896`.
 
 </details>
 
@@ -849,7 +852,7 @@ The test runs it twice and checks the same challenge, the agent on the request, 
 
 <details><summary>Source</summary>
 
-The options: `packages/core/src/models.ts:186-251`, `packages/model-provider-adapter/src/index.ts:69-83`. Filling them from the descriptor: `packages/model-provider-adapter/src/index.ts:142-200`. The challenge: `packages/core/src/models.ts:9918-9948`. The smoke call and its deadline: `packages/core/src/models.ts:6633-6677`, `packages/core/src/models.ts:9883-9900`. The gates, the verdict and redaction: `packages/core/src/models.ts:6899-7007`, `packages/core/src/models.ts:7466-7569`, `packages/core/src/models.ts:7615-7625`, `packages/core/src/models.ts:7637-7654`. Release evidence and the proof receipt: `packages/core/src/models.ts:7368-7432`. The stream-integrity gate, its cases and its wires: `packages/core/src/model-stream-integrity-kit.ts:19-311`.
+The options: `packages/core/src/models.ts:186-251`, `packages/model-provider-adapter/src/index.ts:69-83`. Filling them from the descriptor: `packages/model-provider-adapter/src/index.ts:142-200`. The challenge: `packages/core/src/models.ts:9893-9923`. The smoke call and its deadline: `packages/core/src/models.ts:6602-6646`, `packages/core/src/models.ts:9858-9875`. The gates, the verdict and redaction: `packages/core/src/models.ts:6868-6976`, `packages/core/src/models.ts:7441-7544`, `packages/core/src/models.ts:7590-7600`, `packages/core/src/models.ts:7612-7629`. Release evidence and the proof receipt: `packages/core/src/models.ts:7342-7407`. The stream-integrity gate, its cases and its wires: `packages/core/src/model-stream-integrity-kit.ts:19-311`.
 
 </details>
 
@@ -868,7 +871,7 @@ The options: `packages/core/src/models.ts:186-251`, `packages/model-provider-ada
 
 <details><summary>Source</summary>
 
-The smoke request: `packages/core/src/models.ts:6649-6677`. The deadline races the call without a signal: `packages/core/src/models.ts:9883-9900`. The exit codes: `packages/cli/src/model-command.ts:627-632`, `packages/cli/src/model-command.ts:708-713`, `packages/model-provider-adapter/src/cli.ts:78`.
+The smoke request: `packages/core/src/models.ts:6618-6646`. The deadline races the call without a signal: `packages/core/src/models.ts:9858-9875`. The exit codes: `packages/cli/src/model-command.ts:627-632`, `packages/cli/src/model-command.ts:708-713`, `packages/model-provider-adapter/src/cli.ts:78`.
 
 </details>
 

@@ -9,6 +9,7 @@ import {
   carryModelProviderDefaults,
   keepInternalCallsOnGenerate,
   ModelFallbackError,
+  ModelProviderHttpError,
   modelProviderDeclaration,
   OMEGA_MODEL_PROVIDER_PHYSICAL_MAP,
   withModelFallbacks,
@@ -27,10 +28,13 @@ export const RATE_LIMIT_COOLDOWN_MS = 60 * 1000;
 // Explicit account-credit signals only. A bare "quota" or "usage limit" is also how per-minute rate limits read
 // (Gemini's "Quota exceeded for metric ... per minute"), and those must not cool an account down for an hour.
 const QUOTA_TEXT =
-  /insufficient[_ ]quota|exceeded your current quota|out of credits?|insufficient (?:credits?|balance|funds)|credit balance is too low|plan[_ -]?limit/iu;
+  /insufficient[_ ]quota|exceeded your current quota|out of credits?|insufficient (?:credits?|balance|funds)|credit balance is too low|billing[_ ](?:hard[_ ]limit|not[_ ]active)|exceeded[_ ]current[_ ]quota|used all available credits|monthly spending limit|plan[_ -]?limit/iu;
 // Gemini words its per-minute limit as a spent quota too; the metric it names, or the wait it asks for, tells them apart.
 const PER_MINUTE_TEXT = /per[ _-]?(?:second|minute)/iu;
 const PER_DAY_TEXT = /per[ _-]?(?:day|week|month)/iu;
+// A wait of seconds or minutes, or Qwen's name for its limit of tokens per minute.
+const PASSES_TEXT =
+  /(?:retry|try again) (?:in|after) \d|"retryDelay"|#token-limit|AllocationQuota|allocated quota/iu;
 const RETRY_IN_TEXT = /retry in (\d{1,6}(?:\.\d{1,9})?) ?s/iu;
 
 export interface QuotaAccountProvider {
@@ -66,6 +70,21 @@ export function isCredentialQuotaExhaustion(error: unknown): boolean {
       QUOTA_TEXT.test(messageOf(entry)) ||
       ownField(entry as { status?: unknown }, "status") === 402,
   );
+}
+
+/**
+ * True when the provider says that the account has no credit or quota left, so sending the request again cannot help.
+ * Gemini and Qwen give a limit per minute the words of a spent quota, so one that names a minute or a wait passes, unless
+ * it names a day too.
+ */
+export function isSpentAccount(error: unknown): boolean {
+  if (error === null || typeof error !== "object") return false;
+  const text = messageOf(error);
+  if (PER_DAY_TEXT.test(text) && /quota/iu.test(text)) return true;
+  if (PER_MINUTE_TEXT.test(text) || PASSES_TEXT.test(text)) return false;
+  const refusedForGood =
+    error instanceof ModelProviderHttpError && error.status === 429 && !error.refused;
+  return refusedForGood || QUOTA_TEXT.test(text);
 }
 
 /** The persisted cooldown's end: the provider's own wait, else a minute for a per-minute limit and an hour otherwise. */
@@ -128,6 +147,8 @@ function readyFirst<T>(items: readonly T[], until: (item: T) => number, now: num
 export interface QuotaAccountFallbackOptions {
   readonly candidates: readonly QuotaAccountProvider[];
   readonly markExhausted: (accountId: string, until: number) => void | Promise<void>;
+  /** Optional live check before sending on an account; returns false when the account was removed or rotated. */
+  readonly verifyCredential?: (accountId: string) => boolean | Promise<boolean>;
 }
 
 /** One account of the chain. `cooldown` is shared by every rebuild of the chain around its physical providers. */
@@ -155,15 +176,17 @@ export function withQuotaAccountFallback(options: QuotaAccountFallbackOptions): 
       provider,
     })),
     options.markExhausted,
+    options.verifyCredential,
   );
 }
 
 function accountChain(
   accounts: readonly ChainAccount[],
   markExhausted: QuotaAccountFallbackOptions["markExhausted"],
+  verifyCredential?: QuotaAccountFallbackOptions["verifyCredential"],
 ): ModelProvider {
   const primary = accounts[0]!.provider;
-  const chain = (): ModelProvider => requestChain(accounts, markExhausted);
+  const chain = (): ModelProvider => requestChain(accounts, markExhausted, verifyCredential);
   const composite: ModelProvider = {
     id: primary.id,
     get supports() {
@@ -187,6 +210,7 @@ function accountChain(
       accountChain(
         accounts.map((account) => ({ ...account, provider: map(account.provider) })),
         markExhausted,
+        verifyCredential,
       ),
     async generate(request) {
       try {
@@ -215,9 +239,10 @@ function accountChain(
 function requestChain(
   accounts: readonly ChainAccount[],
   markExhausted: QuotaAccountFallbackOptions["markExhausted"],
+  verifyCredential?: QuotaAccountFallbackOptions["verifyCredential"],
 ): ModelProvider {
   const members = readyFirst(accounts, (account) => account.cooldown.until, Date.now()).map(
-    (account) => ({ account, provider: chainMember(account) }),
+    (account) => ({ account, provider: chainMember(account, verifyCredential) }),
   );
   return withModelFallbacks(
     members[0]!.provider,
@@ -237,7 +262,17 @@ function requestChain(
   );
 }
 
-function chainMember({ accountId, cooldown, provider }: ChainAccount): ModelProvider {
+function chainMember(
+  { accountId, cooldown, provider }: ChainAccount,
+  verifyCredential?: QuotaAccountFallbackOptions["verifyCredential"],
+): ModelProvider {
+  const ensureCredentialCurrent = async (): Promise<void> => {
+    if (verifyCredential !== undefined && !(await verifyCredential(accountId))) {
+      throw new Error(
+        "Credentials for this account were removed or changed during the turn. Run /login or retry.",
+      );
+    }
+  };
   return {
     id: `${provider.id}\u001f${accountId}`,
     supports: provider.supports,
@@ -246,6 +281,7 @@ function chainMember({ accountId, cooldown, provider }: ChainAccount): ModelProv
       : {}),
     ...modelProviderDeclaration(provider),
     async generate(request) {
+      await ensureCredentialCurrent();
       const response = await provider.generate(request);
       cooldown.until = 0;
       return response;
@@ -253,6 +289,7 @@ function chainMember({ accountId, cooldown, provider }: ChainAccount): ModelProv
     ...(provider.stream !== undefined
       ? {
           async *stream(request: Parameters<NonNullable<ModelProvider["stream"]>>[0]) {
+            await ensureCredentialCurrent();
             yield* provider.stream!(request);
             cooldown.until = 0;
           },

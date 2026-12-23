@@ -28,6 +28,10 @@ const REASON_COPY: Readonly<Record<TelemetryDisableReason, string>> = Object.fre
   managed_policy: "disabled by enterprise managed settings",
   user_opt_out: "disabled via `omega telemetry off`",
   config_opt_out: "disabled via `telemetry: false` in config",
+  config_unreadable:
+    "off because a settings file cannot be read: ~/.omega/telemetry.json, ~/.omega/config.json or this project's .omega/chat.config.json",
+  host_unusable:
+    "off because the PostHog host that was set, in OMEGA_POSTHOG_HOST or in managed settings, cannot be used: it must be a full http:// or https:// address without a user name or password",
 });
 
 /** Status only: nothing above turned telemetry off, but this build has no ingest key, so nothing is sent. */

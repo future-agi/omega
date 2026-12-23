@@ -99,7 +99,7 @@ The prefix selects endpoint, wire format and key header; the suffix is the vendo
 
 <details><summary>Source</summary>
 
-`runAgent` builds the provider with `createProviderFromModel` when no `providers` are given and the model contains a colon, unless a `providerFromModel` option builds it instead (`packages/core/src/framework.ts:2991-2995`, `packages/core/src/framework.ts:2917-2919`). The routes and key variables are `MODEL_VENDOR_ROUTES` and the Anthropic branch (`packages/core/src/models.ts:7009-7024`, `packages/core/src/models.ts:7238-7250`).
+`runAgent` builds the provider with `createProviderFromModel` when no `providers` are given and the model contains a colon, unless a `providerFromModel` option builds it instead (`packages/core/src/framework.ts:2991-2995`, `packages/core/src/framework.ts:2917-2919`). The routes and key variables are `MODEL_VENDOR_ROUTES` and the Anthropic branch (`packages/core/src/models.ts:6978-6993`, `packages/core/src/models.ts:7212-7224`).
 
 </details>
 
@@ -115,7 +115,7 @@ These three factories build, wrap or pick providers. See [Model provider options
 
 | Name | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `providerDefaults` | `ProviderDefaultsOptOut` \| `false` | No | — | Opts out of the defaults a provider built from a model string turns on: `{ serverTools: false, serviceTier: false, promptCacheTtl: false, contextManagement: false, reasoningSummary: false }`. Each field is the provider option of the same name. Only `false` is accepted. `providerDefaults: false` turns every one of them off. `OMEGA_ANTHROPIC_SERVER_TOOLS=off` in the `env` (or the process environment) has the effect of `serverTools: false` for Anthropic models. |
+| `providerDefaults` | `ProviderDefaultsOptOut` \| `false` | No | — | Opts out of the defaults a provider built from a model string turns on: `{ serverTools: false, promptCacheTtl: false, contextManagement: false, reasoningSummary: false }`. Each field is the provider option of the same name and takes only `false`, and `serviceTier` also `"priority"`, which asks for OpenAI's faster, higher-priced tier; no tier is sent by default. `providerDefaults: false` turns every default off. `OMEGA_ANTHROPIC_SERVER_TOOLS=off` in the `env` (or the process environment) has the effect of `serverTools: false` for Anthropic models. |
 | `reasoningEffort` | `string` | No | — | The reasoning effort of every request this provider sends (for example `"low"`, `"medium"` or `"high"`), passed to the provider this builds: `reasoning: { effort }` for `openai:` models, `reasoning_effort` for `google:`, `gemini:`, `groq:`, `openrouter:`, `xai:`, `grok:`, `deepseek:` and `mistral:`. Every other prefix ignores it, as does a model the one-key gateway routes. An agent's `reasoningEffort` and a run's `modelSettings.reasoningEffort` win over it. On OpenAI's own API the reasoning summary (`reasoning.summary: "auto"`) follows it; `providerDefaults: { reasoningSummary: false }` leaves the summary out. A value that is not a non-empty string throws `TypeError`. |
 | `reasoningModel` | `boolean` | No | — | `true` when the `openai:` model reasons with no effort set: the request then asks for the reasoning summary on OpenAI's own API, and, with `store: false`, for the encrypted reasoning. See `StructuredResponsesOptions.reasoningModel`. Other prefixes ignore it. A value that is not `true` or `false` throws `TypeError`. |
 | `openRouter` | `ChatCompletionsCompatibleOptions["openRouter"]` | No | — | Native openrouter: controls require the direct route; gateway selection throws. Other vendors ignore them. |
@@ -139,7 +139,7 @@ These three factories build, wrap or pick providers. See [Model provider options
 
 `reasoningEffort` and `reasoningModel` are unset by default. `reasoningEffort` sets the effort of every request the provider sends: `reasoning: { effort }` on `openai:`, `reasoning_effort` on `google:`, `gemini:`, `groq:`, `openrouter:`, `xai:`, `grok:`, `deepseek:` and `mistral:`. An agent's `reasoningEffort` and a run's `modelSettings.reasoningEffort` win over it. `reasoningModel: true` marks an `openai:` model that reasons with no effort set, so the request asks for the reasoning summary on OpenAI's own API. Every other prefix ignores both. A `reasoningEffort` that is not a non-empty string, or a `reasoningModel` that is not `true` or `false`, throws a `TypeError`. See [Reasoning summaries](../integrations/models/openai.md#reasoning-summaries).
 
-`providerDefaults` is unset by default, so a provider built from a model string keeps the defaults its route turns on. Set `serverTools`, `serviceTier`, `promptCacheTtl`, `contextManagement` or `reasoningSummary` to `false` to turn one off; a field this provider does not use is ignored, and any other value throws a `TypeError`.
+`providerDefaults` is unset by default, so a provider built from a model string keeps the defaults its route turns on. Set `serverTools`, `promptCacheTtl`, `contextManagement` or `reasoningSummary` to `false` to turn one off; unused fields are ignored. `serviceTier: "priority"` asks for OpenAI's faster, higher-priced tier. Other values throw a `TypeError`.
 
 To see which defaults a call applied, read its `model.requested` trace event. On Anthropic's and OpenAI's providers it carries `appliedDefaults`, read from the request the provider builds: `{ provider, betas, contextManagement, cacheTtl?, serverTools, reasoningSummary?, serviceTier?, effort?, effortSource?, effortOverrides?, optedOut, optOut }`. `effort` is the reasoning effort the request sent. On OpenAI's provider, `effortSource` says where it came from: `run` (the run's `modelSettings.reasoningEffort` or `initialReasoningEffort`), `agent` or `provider`. `effortOverrides` lists each lower setting with a different value that it replaced, in order, as `{ source, effort }`; it is absent when none was replaced. `show-trace.ts` prints them as `effort high (run; overrides agent medium)`. `optedOut` names the defaults a `false` option or `OMEGA_ANTHROPIC_SERVER_TOOLS=off` turned off, and `optOut` maps each default the provider turned on itself to the option that turns it off: `providerDefaults: { serverTools: false }` for a provider built from a model string, `serverTools: false` for one built by hand. Its `toolCount` counts the provider's server tools with your own, and `serverToolCount` counts them apart. A provider that applies none records no `appliedDefaults`. The response hook (`onModelResponse`) receives the same object as `context.appliedDefaults`, and Studio shows it as the Provider defaults row of a model call, with the reasoning summary the provider returned. In Studio Chat the same summary sits under the reply in a collapsed section, and the reply's chip reads `Defaults on · 1 off` when a default was turned off. Studio's Run settings offer a Reasoning effort (low, medium, high or not set) for an `openai:` model; a choice is sent as the run's `modelSettings.reasoningEffort`. Chat's bar offers the same choice, sent with every message, edit and retry for as long as it stays selected. Which effort wins when the run, the agent and the provider each set one is in [Reasoning summaries](../integrations/models/openai.md#reasoning-summaries).
 
@@ -155,7 +155,7 @@ When an applied default can add a charge, `appliedDefaults` also carries `costs`
 
 <details><summary>Source</summary>
 
-The declaration: `packages/core/src/models.ts:7069-7070`, `packages/core/src/models.ts:705-792`; direct-route forwarding: `packages/core/src/models.ts:7289-7306`; gateway refusal: `packages/core/src/models.ts:10304-10309`; validation: `packages/core/src/open-router-options.ts:307-379`; hard-budget refusal: `packages/core/src/models.ts:1202-1204`.
+The declaration: `packages/core/src/models.ts:7038-7039`, `packages/core/src/models.ts:705-792`; direct-route forwarding: `packages/core/src/models.ts:7263-7280`; gateway refusal: `packages/core/src/models.ts:10279-10284`; validation: `packages/core/src/open-router-options.ts:307-379`; hard-budget refusal: `packages/core/src/models.ts:1202-1204`.
 
 </details>
 
@@ -163,7 +163,7 @@ The declaration: `packages/core/src/models.ts:7069-7070`, `packages/core/src/mod
 
 <details><summary>Source</summary>
 
-Option declaration: `packages/core/src/models.ts:10280-10294`; route selection and explicit catalogue ids: `packages/core/src/one-key-gateway.ts:518-579`; exact catalogue check: `packages/core/src/one-key-gateway.ts:1017-1021`.
+Option declaration: `packages/core/src/models.ts:10255-10269`; route selection and explicit catalogue ids: `packages/core/src/one-key-gateway.ts:518-579`; exact catalogue check: `packages/core/src/one-key-gateway.ts:1017-1021`.
 
 </details>
 
@@ -211,7 +211,7 @@ The test checks the `Authorization` header of each request, that the proxied pro
 
 <details><summary>Source</summary>
 
-The options and where the key is read: `packages/core/src/models.ts:7044-7140`, `packages/core/src/models.ts:7224-7307`.
+The options and where the key is read: `packages/core/src/models.ts:7013-7114`, `packages/core/src/models.ts:7198-7281`.
 
 </details>
 
@@ -275,7 +275,7 @@ The test checks that the MCP server reaches the request as the `mcp` tool and th
 - **`resendGatewayErrorStatus`** (default `false`): opts into resending 502/503/504 gateway failures subject to all replay vetoes (for provider-executed tools or untracked fetches, only 503 resends; 429/500 are unaffected).
 - **`resendGatewayErrorRunBudget`** (default `10`): caps gateway-status and connect-refused resends per run; exceeding it stops further resends and emits `model.stream.retracted` (`reason: "gateway_error_resend_budget_exhausted"`).
 - **`resendInternalServerErrorStatus`** (default `false`): when `resendGatewayErrorStatus` is enabled, also allows bounded resends of HTTP `500` responses under the same per-call cap (`3`, inside `maxRetries`) and `resendGatewayErrorRunBudget`; replay vetoes (provider-side tools, remote MCP approval grants, dispatch evidence, one-key replay ban, `replaySafe: false`) still fail immediately with the 500 error.
-- **`connectionBackoff`** (default unset): overrides retry backoff for connect-refused, pre-response close, and pre-output stream-cut resends without bypassing replay vetoes.
+- **`connectionBackoff`** (default unset): overrides retry backoff for connect-refused, pre-response close, and pre-output stream-cut resends without bypassing replay vetoes. A resend that only your own `isAdditionalReplaySafe` allows keeps the ordinary backoff; `connectionBackoff: { includeCallerRule: true }` gives a connection the other side closed or reset the longer waits there too, and a refused one once that server has answered, closed or reset a connection of this provider.
 
 - **`maxRetries`** is how many times a call is sent again after the first attempt, 3 when no finite `totalRetryBudgetMs` is set, so a call makes at most `maxRetries + 1` attempts. `0` turns retry off. Past the limit the last error is thrown.
 - **`totalRetryBudgetMs`** bounds cumulative scheduled retry waits per generation or stream call, not provider execution time or total run time. Core callers opt in; agent provider resolution, Harbor and code-worker default to 600,000 ms with full jitter. A finite budget replaces the implicit retry count, while an explicit finite `maxRetries` still caps attempts. Negative values become zero; unset or non-finite values retain the library default. Budgeted waits round up to at least 1 ms. If the next wait would exceed the remaining budget, the last error is thrown without shortening `Retry-After`; the separate per-wait cap still applies.
@@ -354,7 +354,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-The options and defaults: `packages/core/src/model-retry.ts:40-46`, `packages/core/src/model-retry.ts:112-226`. Jitter validation and the default random source: `packages/core/src/model-retry.ts:390-394`; the capped exponential delay, jitter and vendor floor: `packages/core/src/model-retry.ts:376-382`, `packages/core/src/model-retry.ts:348-357`. What counts as transient: `packages/core/src/model-retry.ts:334-356`, `packages/core/src/model-retry.ts:707-709`. The replay-safe rule and the retry loop: `packages/core/src/model-retry.ts:390-532`. Stream output barriers and the one-shot replacement decision: `packages/core/src/model-retry.ts:534-589`. The HTTP providers throw a `ModelProviderHttpError`, with the status in its `status` field and the status and body in its message: `packages/core/src/model-provider-http-error.ts:134-152`, `packages/core/src/models.ts:5030`, `packages/core/src/model-provider-http-error.ts:39-83`.
+The options and defaults: `packages/core/src/model-retry.ts:40-46`, `packages/core/src/model-retry.ts:112-226`. Jitter validation and the default random source: `packages/core/src/model-retry.ts:390-394`; the capped exponential delay, jitter and vendor floor: `packages/core/src/model-retry.ts:376-382`, `packages/core/src/model-retry.ts:348-357`. What counts as transient: `packages/core/src/model-retry.ts:334-356`, `packages/core/src/model-retry.ts:707-709`. The replay-safe rule and the retry loop: `packages/core/src/model-retry.ts:390-532`. Stream output barriers and the one-shot replacement decision: `packages/core/src/model-retry.ts:534-589`. The HTTP providers throw a `ModelProviderHttpError`, with the status in its `status` field and the status and body in its message: `packages/core/src/model-provider-http-error.ts:134-152`, `packages/core/src/models.ts:4999`, `packages/core/src/model-provider-http-error.ts:39-83`.
 
 </details>
 
@@ -533,7 +533,7 @@ A text question goes to the echo route. A question with an image skips it and re
 
 <details><summary>Source</summary>
 
-The options: `packages/core/src/framework.ts:1534-1658`. Route normalisation, presets, scoring and the modality filter: `packages/core/src/framework.ts:4707-4862`. Fallback, the failure messages and the budget exception: `packages/core/src/framework.ts:4471-4648`, `packages/core/src/framework.ts:4945-4970`. The routing record on `model.responded`: `packages/core/src/runtime.ts:6267-6277`, `packages/core/src/runtime.ts:11976-12020`.
+The options: `packages/core/src/framework.ts:1534-1658`. Route normalisation, presets, scoring and the modality filter: `packages/core/src/framework.ts:4707-4862`. Fallback, the failure messages and the budget exception: `packages/core/src/framework.ts:4471-4648`, `packages/core/src/framework.ts:4945-4970`. The routing record on `model.responded`: `packages/core/src/runtime.ts:6281-6291`, `packages/core/src/runtime.ts:11995-12039`.
 
 </details>
 
@@ -691,7 +691,7 @@ Its test sends one request through every prefix and checks the endpoint, key var
 
 <details><summary>Source</summary>
 
-`packages/core/src/models.ts:7009-7024`, `packages/core/src/models.ts:7172-7307`, `packages/core/src/framework.ts:2987-2995`.
+`packages/core/src/models.ts:6978-6993`, `packages/core/src/models.ts:7146-7281`, `packages/core/src/framework.ts:2987-2995`.
 
 </details>
 
@@ -785,7 +785,7 @@ To force one tool, set `toolChoice: { type: "tool", name }` on a model request. 
 
 <details><summary>Source</summary>
 
-Run option and recorded selection: `packages/core/src/runtime.ts:1376-1377`, `packages/core/src/types.ts:1153`. Configured models and the validator: `packages/core/src/model-selection.ts:39-67`. Named tool choice: `packages/core/src/named-tool-choice.ts:1-18`, `packages/core/src/models.ts:1644-1646`, `packages/core/src/models.ts:3262-3263`, `packages/core/src/cohere-chat.ts:211`, `packages/core/src/ollama-chat.ts:207`.
+Run option and recorded selection: `packages/core/src/runtime.ts:1376-1377`, `packages/core/src/types.ts:1159`. Configured models and the validator: `packages/core/src/model-selection.ts:39-67`. Named tool choice: `packages/core/src/named-tool-choice.ts:1-18`, `packages/core/src/models.ts:1644-1646`, `packages/core/src/models.ts:3231-3232`, `packages/core/src/cohere-chat.ts:211`, `packages/core/src/ollama-chat.ts:207`.
 
 </details>
 
@@ -842,7 +842,7 @@ A provider may drop a parameter its endpoint rejects. Anthropic sends no tempera
 
 <details><summary>Source</summary>
 
-The runtime takes a request's `temperature` from the run's model settings, else from the spec, and sends the lower of a spend budget's per-call cap and the run's own `maxOutputTokens`; with no budget cap, the run's value goes as a default allowance: `packages/core/src/runtime.ts:5467-5515`. `agent()` copies a `temperature` option onto the spec (`packages/core/src/framework.ts`). How each provider sends them: `packages/core/src/models.ts:1627-1749`, `packages/core/src/models.ts:3244-3432`, `packages/core/src/models.ts:5352-5612`.
+The runtime takes a request's `temperature` from the run's model settings, else from the spec, and sends the lower of a spend budget's per-call cap and the run's own `maxOutputTokens`; with no budget cap, the run's value goes as a default allowance: `packages/core/src/runtime.ts:5477-5525`. `agent()` copies a `temperature` option onto the spec (`packages/core/src/framework.ts`). How each provider sends them: `packages/core/src/models.ts:1627-1749`, `packages/core/src/models.ts:3213-3401`, `packages/core/src/models.ts:5321-5581`.
 
 </details>
 
@@ -1142,7 +1142,7 @@ Add `stream()` to stream ([Streaming](streaming.md#write-a-streaming-provider)).
 
 <details><summary>Source</summary>
 
-A request with a modality the provider does not support is refused before the call: `packages/core/src/runtime.ts:10600-10603`. The run's signal reaches each request: `packages/core/src/runtime.ts:2799-2800`, `packages/core/src/runtime.ts:5352`. Reported usage is summed over the run: `packages/core/src/runtime.ts:4110-4121`.
+A request with a modality the provider does not support is refused before the call: `packages/core/src/runtime.ts:10619-10622`. The run's signal reaches each request: `packages/core/src/runtime.ts:2802-2803`, `packages/core/src/runtime.ts:5362`. Reported usage is summed over the run: `packages/core/src/runtime.ts:4113-4124`.
 
 </details>
 
@@ -1192,7 +1192,7 @@ google  Google (Gemini)
 
 <details><summary>Source</summary>
 
-`packages/cli/src/providers/providers-command.ts:80-661`, `packages/cli/src/providers/resolve-selection.ts:1-16`, `packages/cli/src/chat/backend-resolution.ts:496-560`.
+`packages/cli/src/providers/providers-command.ts:82-692`, `packages/cli/src/providers/resolve-selection.ts:1-16`, `packages/cli/src/chat/backend-resolution.ts:511-575`.
 
 </details>
 
@@ -1222,6 +1222,7 @@ omega models list --provider my-vllm
 | `omega models import <url\|file>` | Reads an OpenAI-compatible `/v1/models` list (vLLM's `max_model_len` becomes the window), OpenRouter's `/api/v1/models` (per-token prices become per-1M), models.dev's `api.json` or LiteLLM's `model_prices_and_context_window.json` (pick one of their providers with `--source-provider`). `--format`, `--provider`, `--only <glob>` and `--dry-run` are optional. A URL must be `https://`; nothing is sent with it, at most 32 MB is read, and only JSON is parsed. A redirect is followed at most 3 times, never from a remote host to this machine or a private network address. |
 | `omega models show <id>`, `validate`, `compaction` | Print an entry, check both files, show or set the compaction settings. |
 | `omega providers add --openai-compatible <base-url>` | Adds a provider. `--auth-env NAME` records the variable that holds the key; `--key-stdin` stores a piped key in the secret store and records only its account id; `--keyless` sends none (the default for a `localhost` URL). `--header Name=Value` or `Name=env:VAR` adds a header. `--discover` lists its `/models` with its own key; a remote provider's redirect to this machine or a private network address is not followed. `--id` may not be a built-in vendor or `gateway`, `vertex`, `echo`, `injected` or `claude-code`. |
+| `omega providers confirm <id> --base-url <address>` | Puts a provider of the project's `.omega/models.json` in use without a terminal, when the address is the one in the file. Refused inside an Omega tool call. See [what a project may set](../reference/configuration.md#what-a-project-may-set). |
 | `omega providers discover <id>`, `list`, `remove <id>` | Discover again later; list custom providers after your accounts; remove one with its models and the key `--key-stdin` stored (with `--project`, no stored key is deleted). |
 | `/model add`, `/model edit`, `/models import`, `/provider add` (TUI) | Run the same commands. Without their arguments they ask for each value in turn; a slash command or `cancel` stops. `/provider add` asks for the name of the variable that holds the key, never the key. `/model edit`, `show` and `remove` without `--provider` act on the model of the provider the chat runs on; on the gateway, Vertex or `echo` they ask you to name one (`--provider <id>` or `<provider>/<model>`). |
 | `--project`, `--json` | Write the project's `.omega/models.json`, which applies once the folder is trusted (`/trust`) and wins over the global file, except that [it cannot change your own providers or use your keys](../reference/configuration.md#what-a-project-may-set); print a receipt. `--project` does not take `--key-stdin`. |
@@ -1251,7 +1252,7 @@ HTTP errors are `ModelProviderHttpError`s carrying `status`, `retryAfterMs` and 
 
 <details><summary>Source</summary>
 
-`packages/core/src/agent-contract.ts:1007-1013`, `packages/core/src/models.ts:10159-10167`, `packages/core/src/runtime.ts:10600-10603`, `packages/core/src/model-registry/models-dev-routes.ts:107-128`, `packages/core/src/models.ts:5030`, `packages/core/src/models.ts:296-304`, `packages/core/src/model-call-deadline.ts:78-329`, `packages/core/src/spend-budget.ts:1027-1030`, `packages/core/src/framework.ts:4539`, `packages/core/src/framework.ts:4959-4961`.
+`packages/core/src/agent-contract.ts:1007-1013`, `packages/core/src/models.ts:10134-10142`, `packages/core/src/runtime.ts:10619-10622`, `packages/core/src/model-registry/models-dev-routes.ts:107-128`, `packages/core/src/models.ts:4999`, `packages/core/src/models.ts:296-304`, `packages/core/src/model-call-deadline.ts:78-329`, `packages/core/src/spend-budget.ts:1027-1030`, `packages/core/src/framework.ts:4539`, `packages/core/src/framework.ts:4959-4961`.
 
 </details>
 
@@ -1273,7 +1274,7 @@ HTTP errors are `ModelProviderHttpError`s carrying `status`, `retryAfterMs` and 
 
 <details><summary>Source</summary>
 
-The providers and their routes: `packages/core/src/models.ts:7009-7024`, `packages/core/src/models.ts:7224-7307`. The request bodies the providers build: `packages/core/src/models.ts:1627-1749`, `packages/core/src/models.ts:3244-3432`, `packages/core/src/models.ts:5352-5612`. The text the providers read from a reply: `packages/core/src/models.ts:1321-1325`, `packages/core/src/models.ts:8600-8626`, `packages/core/src/models.ts:6319-6331`. Usage reads the input, output and total counts, and Anthropic's cache counts: `packages/core/src/models.ts:8807-8875`. What retry covers: `packages/core/src/model-retry.ts:390-422`. The request fields a provider receives: `packages/core/src/types.ts:363-468`. The run's sampling settings: `packages/core/src/runtime.ts:5494-5497`; a request's `topP`, `seed` and `stop`: `packages/core/src/types.ts:411-415`, sent by Chat Completions at `packages/core/src/chat-completions-sampling.ts:18-50`. The Chat Completions options: `packages/core/src/models.ts:697-960`. The run options carry no tool choice: `packages/core/src/types.ts:1496-1549`, `packages/core/src/framework.ts:611-627`, `packages/core/src/framework.ts:651-686`. `initialToolChoice` sets the first request's tool choice only: `packages/core/src/runtime.ts:1459-1464`, `packages/core/src/runtime.ts:5458-5460`. The router collects each route's stream: `packages/core/src/framework.ts:4541-4647`. The native Gemini provider renames tools on the way out and reads the model's names as they come: `packages/core/src/vertex-gemini-stream.ts:714-724`, `packages/core/src/vertex-gemini-stream.ts:555-564`. The `--backend vertex` credential variables and precedence: `packages/core/src/vertex-credentials.ts:3-18`, used at `packages/cli/src/chat/vertex-backend.ts:92-104`. The account store, its mode and the key written in clear: `packages/cli/src/providers/provider-store.ts:34-37`, `packages/cli/src/providers/secret-serde.ts:21-25`, `packages/cli/src/connect/store.ts:198-204`.
+The providers and their routes: `packages/core/src/models.ts:6978-6993`, `packages/core/src/models.ts:7198-7281`. The request bodies the providers build: `packages/core/src/models.ts:1627-1749`, `packages/core/src/models.ts:3213-3401`, `packages/core/src/models.ts:5321-5581`. The text the providers read from a reply: `packages/core/src/models.ts:1321-1325`, `packages/core/src/models.ts:8575-8601`, `packages/core/src/models.ts:6288-6300`. Usage reads the input, output and total counts, and Anthropic's cache counts: `packages/core/src/models.ts:8782-8850`. What retry covers: `packages/core/src/model-retry.ts:390-422`. The request fields a provider receives: `packages/core/src/types.ts:363-468`. The run's sampling settings: `packages/core/src/runtime.ts:5504-5507`; a request's `topP`, `seed` and `stop`: `packages/core/src/types.ts:411-415`, sent by Chat Completions at `packages/core/src/chat-completions-sampling.ts:18-50`. The Chat Completions options: `packages/core/src/models.ts:697-960`. The run options carry no tool choice: `packages/core/src/types.ts:1504-1557`, `packages/core/src/framework.ts:611-627`, `packages/core/src/framework.ts:651-686`. `initialToolChoice` sets the first request's tool choice only: `packages/core/src/runtime.ts:1459-1464`, `packages/core/src/runtime.ts:5468-5470`. The router collects each route's stream: `packages/core/src/framework.ts:4541-4647`. The native Gemini provider renames tools on the way out and reads the model's names as they come: `packages/core/src/vertex-gemini-stream.ts:714-724`, `packages/core/src/vertex-gemini-stream.ts:555-564`. The `--backend vertex` credential variables and precedence: `packages/core/src/vertex-credentials.ts:3-18`, used at `packages/cli/src/chat/vertex-backend.ts:92-104`. The account store, its mode and the key written in clear: `packages/cli/src/providers/provider-store.ts:34-37`, `packages/cli/src/providers/secret-serde.ts:21-25`, `packages/cli/src/connect/store.ts:198-204`.
 
 </details>
 

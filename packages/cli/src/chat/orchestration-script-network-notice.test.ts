@@ -15,6 +15,9 @@ import { chatCommand } from "../chat-command.js";
 import { createLiveTuiController } from "./tui/live-controller.js";
 import type { ChatTuiController, TuiEventHandlers, TuiMessage } from "./tui/types.js";
 import { chatNetworkNoneNotice, chatSandboxReceipt } from "./sandbox-policy.js";
+import { useOwnOmegaHome } from "./own-omega-home.test-helper.js";
+
+useOwnOmegaHome();
 
 const RESTRICTED_PROBE = () => ({
   ok: false as const,

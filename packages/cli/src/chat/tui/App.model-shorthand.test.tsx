@@ -111,6 +111,19 @@ describe("full-screen /model <shorthand> switches like line mode", () => {
     expect(lastFrame() ?? "").not.toContain("\u2713 model \u2192 claude-fable-5-1 (from");
   });
 
+  it("the switch line names the provider when the chat moves to another one", async () => {
+    const base = createMockTuiController({ schedule: (fn) => { fn(); } });
+    const switchModel = vi.fn(async (vendor: string, modelId?: string) =>
+      ({ ok: true as const, vendor, model: modelId ?? "default", providerId: vendor, liveRebound: true }));
+    const { lastFrame, stdin } = render(
+      <ChatApp controller={{ ...base, switchModel }} columns={110} initialStatus={{ ...STATUS, model: "mistralai/mistral-large", providerId: "openrouter", vendor: "openrouter" }} />
+    );
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+    await submitSlashLine(stdin, lastFrame, "/model anthropic:claude-opus-4-8");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("\u2713 model \u2192 anthropic/claude-opus-4-8"));
+    expect(switchModel).toHaveBeenLastCalledWith("anthropic", "claude-opus-4-8", "anthropic:claude-opus-4-8");
+  });
+
   it("control: a name that is neither a listed id nor a shorthand still opens the picker with its note", async () => {
     const controller = spiedController();
     const { lastFrame, stdin } = render(<ChatApp controller={controller} columns={110} initialStatus={STATUS} />);

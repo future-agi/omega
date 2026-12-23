@@ -104,7 +104,7 @@ describe("after a rejection, the next step", () => {
     // A refusal that names no server, its /health refused too, shows the base key card (omega dev's): its title, and no
     // problem line before a pasted key is refused.
     const unnamed = await signinCard("Unknown key");
-    expect(unnamed.querySelector("#gate-title")?.textContent).toBe("This tab lost its connection to omega dev.");
+    expect(unnamed.querySelector("#gate-title")?.textContent).toBe("Studio needs the Studio key to open.");
     expect(find(unnamed, "gate-problem")).toBeNull();
   });
 });

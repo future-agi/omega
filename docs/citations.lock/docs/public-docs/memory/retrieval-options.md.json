@@ -111,7 +111,7 @@
       "packages/memory/src/stores/memory.ts:3536-3541": [{ "text": "const selector = this.selectionDisabled ? undefined : (selection === undefined ? undefined : ownField(selection, \"selector\")) ?? this.selector;", "sha": "d810e18daad3" }],
       "packages/memory/src/stores/memory.ts:3607": [{ "text": "const live = memorySelectionLiveCheck(records, this.records, query, this.embeddingIndex, this.gistEmbeddingIndex);", "sha": "f87b1854f53e" }],
       "packages/memory/src/stores/memory.ts:402-410": [{ "text": "/** Normalize the `graph` option into the store-side handle, or `undefined` when association is off. */", "sha": "7fd6cb55e864" }],
-      "packages/memory/src/stores/memory.ts:4163-4178": [{ "text": "if (cache !== undefined) this.selectionCacheHandle = cache;", "sha": "1ac097de6d1b" }],
+      "packages/memory/src/stores/memory.ts:4163-4178": [{ "text": "if (cache !== undefined) this.selectionCacheHandle = cache;", "sha": "c02b144980da" }],
       "packages/memory/src/stores/memory.ts:459-478": [{ "text": "if (query.retrieval?.mode === \"exact\") {", "sha": "cdc771fdf312" }],
       "packages/memory/src/stores/memory.ts:551-567": [{ "text": "async function resolveMemoryGistSearchOptions(", "sha": "300e5dfd9383" }],
       "packages/memory/src/stores/memory.ts:633-670": [{ "text": "function memorySidecarValidator(snapshot: readonly MemoryRecord[]): MemorySidecarCheck {", "sha": "3ad661860b46" }],

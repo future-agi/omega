@@ -57,6 +57,41 @@ function makeActivity(): {
 }
 
 describe("chat command turn runtime", () => {
+  it("tells a person, and no script, which lines a write took from a version the chat had not seen", async () => {
+    const written = async (chat: Partial<ChatCommandIo>, seen = false): Promise<string> => {
+      const { io, text } = makeIo();
+      await runChatCommandTurnRuntime({
+        io: { ...io, ...chat },
+        activity: makeActivity().activity,
+        controller: new AbortController(),
+        json: false,
+        turnRich: false,
+        turnLiveStream: false,
+        verboseTools: false,
+        maxRetries: 0,
+        sleep: async () => undefined,
+        run: async (hooks: ChatCommandTurnRuntimeHooks) => {
+          const lines = Array.from({ length: 12 }, (_, index) => `-other ${index}\n`).join("");
+          hooks.onToolResult({
+            id: "call-1", name: "file_write", ok: true,
+            content: { path: "notes.txt", bytes: 4, ...(seen ? {} : { changedSinceRead: true, replacedDiff: `--- a/notes.txt\n+++ b/notes.txt\n@@ -1,12 +1 @@\n${lines}+mine` }) }
+          });
+          return makeRunOutput();
+        }
+      });
+      return text();
+    };
+    const plain = await written({ isTty: true }, true);
+    const shown = await written({ isTty: true });
+    expect(shown.startsWith(plain)).toBe(true);
+    expect(shown.slice(plain.length)).toBe(
+      "  notes.txt had changed since this chat last read it, for example in another chat. This write replaced that version. These lines are gone:\n" +
+      `${Array.from({ length: 10 }, (_, index) => `    -other ${index}\n`).join("")}    …\n`
+    );
+    expect(await written({ isTty: false })).toBe(plain);
+    expect(await written({ isTty: true, oneShot: true })).toBe(plain);
+  });
+
   it("streams text, records tool calls, renders tool results, and captures completed content", async () => {
     const { io, text } = makeIo();
     const { activity, updates, stopped } = makeActivity();
@@ -158,7 +193,7 @@ describe("chat command turn runtime", () => {
     expect(text()).toContain("retrying 1 (1.0s left)");
   });
 
-  it("retries transient failures and resets per-attempt stream accumulators", async () => {
+  it("retries a transient failure that printed nothing", async () => {
     const { io, text } = makeIo();
     const { activity, updates } = makeActivity();
     let calls = 0;
@@ -175,10 +210,8 @@ describe("chat command turn runtime", () => {
       sleep: async () => undefined,
       run: async (hooks: ChatCommandTurnRuntimeHooks) => {
         calls += 1;
-        hooks.onModelStreamEvent({ kind: "model.stream.delta", content: calls === 1 ? "stale" : "fresh" });
-        if (calls === 1) {
-          throw new Error("provider 500 temporarily unavailable");
-        }
+        if (calls === 1) throw new Error("provider 500 temporarily unavailable");
+        hooks.onModelStreamEvent({ kind: "model.stream.delta", content: "fresh" });
         return makeRunOutput({ id: "run-2", content: "fresh final" });
       },
     });
@@ -195,6 +228,31 @@ describe("chat command turn runtime", () => {
     ]));
   });
 
+  it.each([true, false])("never retries a failure after text was printed (json: %s)", async (json) => {
+    const { io, text } = makeIo();
+    let calls = 0;
+    const result = await runChatCommandTurnRuntime({
+      io,
+      activity: makeActivity().activity,
+      controller: new AbortController(),
+      json,
+      turnRich: false,
+      turnLiveStream: false,
+      verboseTools: false,
+      maxRetries: 3,
+      sleep: async () => undefined,
+      run: async (hooks: ChatCommandTurnRuntimeHooks) => {
+        calls += 1;
+        hooks.onModelStreamEvent({ kind: "model.stream.delta", content: "half an answer" });
+        throw new Error("provider 500 temporarily unavailable");
+      },
+    });
+    expect(calls).toBe(1);
+    expect(result.attempt).toBe(1);
+    expect(result.streamed).toBe("half an answer");
+    expect(result.runError).toBeInstanceOf(Error);
+    expect(text()).not.toContain("retrying");
+  });
   it("does not start another classic attempt after aborting during the retry window wait", async () => {
     const controller = new AbortController();
     const { io } = makeIo();
@@ -244,11 +302,7 @@ describe("chat command turn runtime", () => {
       },
       run: async (hooks: ChatCommandTurnRuntimeHooks) => {
         calls += 1;
-        hooks.onModelStreamEvent({ kind: "model.stream.delta", content: "discarded reply" });
-        hooks.onModelStreamEvent({
-          kind: "model.stream.tool_call",
-          toolCall: { id: "discarded-call", name: "file_read", arguments: { path: "README.md" } },
-        });
+        hooks.onModelStreamEvent({ kind: "model.stream.started" });
         hooks.onToolResult({ id: "ran-1", name: "file_read", ok: true, content: { content: "line 1" } });
         throw new Error("provider 503 temporarily unavailable");
       },
@@ -261,6 +315,92 @@ describe("chat command turn runtime", () => {
     expect(result.toolCalls).toEqual([]);
     expect(result.output).toBeUndefined();
     expect(result.toolResults).toEqual([expect.objectContaining({ id: "ran-1", ok: true })]);
+  });
+
+  it.each([
+    { mode: "line mode", json: false },
+    { mode: "--json", json: true },
+  ])("returns only the text the run did not withdraw in $mode", async ({ json }) => {
+    const { io, text } = makeIo();
+    const controller = new AbortController();
+    const turn = async (after: (hooks: ChatCommandTurnRuntimeHooks) => void) =>
+      runChatCommandTurnRuntime({
+        io,
+        activity: makeActivity().activity,
+        controller,
+        json,
+        turnRich: false,
+        turnLiveStream: false,
+        verboseTools: false,
+        maxRetries: 0,
+        sleep: async () => undefined,
+        run: async (hooks: ChatCommandTurnRuntimeHooks) => {
+          hooks.onModelStreamEvent({ kind: "model.stream.delta", content: "first try" });
+          hooks.onModelStreamEvent({
+            kind: "model.stream.completed",
+            response: { content: "first try" },
+          });
+          hooks.onModelStreamEvent({ kind: "model.stream.retracted" });
+          after(hooks);
+          throw new Error("the turn ended early");
+        },
+      });
+
+    expect(await turn(() => undefined)).toMatchObject({
+      streamed: "",
+      completedContent: "",
+      shown: "first try",
+    });
+    const next = await turn((hooks) => {
+      hooks.onModelStreamEvent({ kind: "model.stream.delta", content: "second try" });
+      controller.abort();
+    });
+    expect(next).toMatchObject({ streamed: "second try", shown: "first trysecond try" });
+    expect(text()).toBe(json ? "" : "first tryfirst trysecond try");
+  });
+
+  it.each([
+    { mode: "line mode", json: false },
+    { mode: "--json", json: true },
+  ])("keeps the text of an earlier call when a later one is withdrawn in $mode", async ({ json }) => {
+    const { io } = makeIo();
+    const turn = async (finish: () => RunOutput) =>
+      runChatCommandTurnRuntime({
+        io,
+        activity: makeActivity().activity,
+        controller: new AbortController(),
+        json,
+        turnRich: false,
+        turnLiveStream: false,
+        verboseTools: false,
+        maxRetries: 0,
+        sleep: async () => undefined,
+        run: async (hooks: ChatCommandTurnRuntimeHooks) => {
+          for (const [call, content] of ["The bug is in line 10. ", "All done."].entries()) {
+            const context = { runId: "run-1", turn: call };
+            hooks.onModelStreamEvent({ kind: "model.stream.started" }, context);
+            hooks.onModelStreamEvent({ kind: "model.stream.delta", content }, context);
+            hooks.onModelStreamEvent(
+              { kind: "model.stream.completed", response: { content } },
+              context,
+            );
+          }
+          hooks.onModelStreamEvent({ kind: "model.stream.retracted" }, { runId: "run-1", turn: 1 });
+          return finish();
+        },
+      });
+
+    const failed = await turn(() => {
+      throw new Error("the turn ended early");
+    });
+    expect(failed).toMatchObject({
+      streamed: "The bug is in line 10. ",
+      completedContent: "The bug is in line 10. ",
+      shown: "The bug is in line 10. All done.",
+    });
+    // The accepted reply of a finished turn can be in the output alone; the earlier text is not it.
+    const finished = await turn(() => makeRunOutput({ content: "Fixed." }));
+    expect(finished).toMatchObject({ streamed: "The bug is in line 10. ", completedContent: "" });
   });
 
   it("does not reopen the window after a streamed tool call", async () => {

@@ -9,7 +9,7 @@ Read `GET /metrics` on an agent server for retained-run counts, lifecycle interv
 
 <details><summary>Source</summary>
 
-Endpoint and registration: `packages/agent-server/src/serve/mounts/metrics.ts:115-164`; `packages/agent-server/src/serve/mounts/index.ts:15-19`.
+Endpoint and registration: `packages/agent-server/src/serve/mounts/metrics.ts:115-164`; `packages/agent-server/src/serve/mounts/index.ts:16-20`.
 
 </details>
 

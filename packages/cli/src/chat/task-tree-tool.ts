@@ -88,7 +88,7 @@ export interface TaskTreePlannerToolInput extends JsonObject {
 }
 
 const COORDINATOR_ID = "agent:omega-chat-coordinator";
-const DEFAULT_MAX_NODES = 8;
+/** No limit unless the caller sets one: a node past a limit is work of the plan that nobody does. */ const DEFAULT_MAX_NODES = Number.POSITIVE_INFINITY;
 const VALID_ROLES = new Set<ChatTaskPlanRole>([
   "researcher",
   "coder",
@@ -132,7 +132,7 @@ function extractText(response: ModelResponse): string {
 }
 
 function extractJsonObject(text: string): unknown | undefined {
-  const fenced = /```(?:json)?\s*([\s\S]*?)```/.exec(text);
+  const fenced = /```(?:json)?\s*(?!\s)([\s\S]*?)```/.exec(text);
   const body = (fenced?.[1] ?? text).trim();
   const start = body.indexOf("{");
   const end = body.lastIndexOf("}");
@@ -235,7 +235,7 @@ function parsePlannerReply(text: string, maxNodes: number): ChatTaskPlan {
       objective,
       role,
       lane,
-      dependsOn: stringArray(item["dependsOn"] ?? item["depends_on"] ?? item["dependencies"], 8),
+      dependsOn: stringArray(item["dependsOn"] ?? item["depends_on"] ?? item["dependencies"], Number.POSITIVE_INFINITY),
       successCriteria: successCriteria.length > 0 ? successCriteria : [`${id} satisfies its objective.`],
       expectedEvidence: expectedEvidence.length > 0 ? expectedEvidence : [`evidence:${id}`],
       ...(writeScope.length > 0 ? { writeScope } : {}),
@@ -344,7 +344,7 @@ function buildPlannerPrompt(input: PlanChatTaskTreeInput): string {
     "Lane is optional. When supplied, use researcher/coder for background work, society for governed synthesis, and direct for a user-facing coordinator decision that should still be receipt-visible.",
     "A direct node has no tools and only decides from the task and its dependencies' evidence; never put executable work (running, editing, testing, researching) on a direct node — use researcher/coder lanes for it.",
     "",
-    "Dependency rules: ids must be unique; dependencies must reference prior or peer node ids; the dependency graph must be acyclic; keep 2-8 nodes.",
+    "Dependency rules: ids must be unique; dependencies must reference prior or peer node ids; the dependency graph must be acyclic; use at least 2 nodes, as few as cover the task, and one for each separate part it names.",
     `Task:\n${input.task}`,
   ];
   if (input.environmentSnapshot !== undefined) {
@@ -425,7 +425,7 @@ export async function planChatTaskTree(input: PlanChatTaskTreeInput): Promise<Ch
     return planned.mode === "tree" ? { ...planned, nodes: withExecutableDirectLanes(planned.nodes) } : planned;
   };
   try {
-    const maxNodes = Math.max(2, Math.min(input.maxNodes ?? DEFAULT_MAX_NODES, DEFAULT_MAX_NODES));
+    const maxNodes = Math.max(2, input.maxNodes ?? DEFAULT_MAX_NODES);
     const response = await untilPlanningCancelled(input.provider.generate({
       agent: {
         id: "omega-chat-task-planner",

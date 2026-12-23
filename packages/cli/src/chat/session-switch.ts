@@ -1,6 +1,6 @@
 /**
  * W1-12 — session identity switching. One concern: which persisted chat session is the LIVE one
- * for a given session store, and how a `--continue [title]` launch resolves to a session id.
+ * for a given session store, and how a `--continue[=title]` launch resolves to a session id.
  *
  * Before this module, `/resume` copied a loaded transcript INTO the current session's durable
  * record (a silent identity fork: continued turns persisted under the OLD id), and `/fork`
@@ -69,7 +69,7 @@ export function liveChatSessionRef(store: object): ChatLiveSessionRef | undefine
  * becomes an alias so in-flight call sites still holding it keep writing to the LIVE record.
  * Returns the previous ref (undefined when nothing was bound — the target is then simply bound).
  */
-export function switchLiveChatSession(store: object, target: ChatLiveSessionRef): ChatLiveSessionRef | undefined {
+export function switchLiveChatSession(store: object, target: ChatLiveSessionRef, how: ChatSessionSwitchKind = "leave"): ChatLiveSessionRef | undefined {
   const state = liveSessionsByStore.get(store);
   if (state === undefined) {
     bindLiveChatSession(store, target);
@@ -82,7 +82,7 @@ export function switchLiveChatSession(store: object, target: ChatLiveSessionRef)
   }
   state.sessionId = target.sessionId;
   state.recordId = target.recordId;
-  state.aliasRecordIds.delete(target.recordId);
+  state.aliasRecordIds.delete(target.recordId); switchListeners.get(store)?.(previous.sessionId, target.sessionId, how);
   return previous;
 }
 
@@ -106,6 +106,7 @@ export function noteChatSessionSave(store: object, recordId: string, saved: bool
 
 function sessionLoss(state: LiveSessionState | undefined): ChatSessionLoss | undefined {
   if (state === undefined) return undefined;
+  if (state.recordId.startsWith("chat-ephemeral-")) return undefined; // the session store could not be opened: there never was a record
   const probe = state.store as Partial<RecordPresenceProbe>;
   if (typeof probe.recordPresent === "function" && !probe.recordPresent.call(state.store, state.recordId)) return "record-removed";
   return state.lastSaveFailed ? "last-save-failed" : undefined;
@@ -221,7 +222,7 @@ export function orderResumableSessions<T extends ResumableSessionRow>(rows: read
 }
 
 // ---------------------------------------------------------------------------
-// `--continue [title]` resolution (pure — rows come from chatSessionSummaries).
+// `--continue[=title]` resolution (pure — rows come from chatSessionSummaries).
 // ---------------------------------------------------------------------------
 
 /** Structural session row for `--continue` (matches ChatSessionSummary without importing it). */
@@ -232,17 +233,21 @@ export interface ChatContinueFlag {
   readonly title?: string;
 }
 
-/** Parse `--continue` (+ optional title value) from argv. A following `--flag` is NOT a title. */
+/**
+ * Parse `--continue` from argv. A title is `--continue=<title>`: the word after a bare `--continue` is the
+ * prompt (`omega chat --continue "fix the failing test"`), unless a prompt follows it or it matches a saved title.
+ */
 export function parseChatContinueFlag(args: readonly string[]): ChatContinueFlag {
-  const index = args.indexOf("--continue");
-  if (index < 0) {
-    return { requested: false };
+  let requested = false;
+  let title: string | undefined;
+  for (const arg of args) {
+    if (arg === "--") break;
+    if (arg !== "--continue" && !arg.startsWith("--continue=")) continue;
+    requested = true;
+    const value = arg.slice("--continue=".length).trim();
+    if (value.length > 0) title = value;
   }
-  const next = args[index + 1];
-  return {
-    requested: true,
-    ...(next !== undefined && !next.startsWith("--") ? { title: next } : {})
-  };
+  return requested ? { requested, ...(title !== undefined ? { title } : {}) } : { requested: false };
 }
 
 export type ChatContinueResolution =
@@ -292,7 +297,7 @@ export function resolveContinueTarget(
   return { kind: "no-match", requested, candidates: titled.slice(0, 5) };
 }
 
-/** Human/JSON copy for a failed `--continue "title"` resolution (the process exits without starting). */
+/** Human/JSON copy for a failed `--continue="title"` resolution (the process exits without starting). */
 export function formatContinueResolutionFailure(
   resolution: Extract<ChatContinueResolution, { kind: "no-match" | "ambiguous" }>,
   json: boolean
@@ -318,7 +323,7 @@ export function formatContinueResolutionFailure(
     `   · ${row.id}${row.title !== undefined ? `  "${row.title}"` : ""}  ${row.createdAt.slice(0, 10)}`
   );
   const headline = resolution.kind === "ambiguous"
-    ? `--continue "${resolution.requested}" matches ${candidates.length} session${candidates.length === 1 ? "" : "s"}:`
+    ? `--continue="${resolution.requested}" matches ${candidates.length} session${candidates.length === 1 ? "" : "s"}:`
     : `no saved session titled "${resolution.requested}" in this project.`;
   return [
     "",
@@ -327,4 +332,110 @@ export function formatContinueResolutionFailure(
     "  pick one: omega chat --session <id> · most recently active: omega chat --continue",
     ""
   ].join("\n");
+}
+
+/** Where the word after a bare `--continue` is, or -1. Words after `--` are always the prompt, and `-p` is chat's own flag. */
+export function chatContinueWordIndex(args: readonly string[]): number {
+  const end = args.indexOf("--");
+  return args.findIndex((word, index) =>
+    index > 0 && args[index - 1] === "--continue" && (end < 0 || index < end) &&
+    word.trim().length > 0 && word !== "-p" && !word.startsWith("--"));
+}
+
+/** The word right after a bare `--continue`, or undefined. */
+export function chatContinueWord(args: readonly string[]): string | undefined {
+  return args[chatContinueWordIndex(args)]?.trim();
+}
+
+/** The id chat gives a new session. */
+const CHAT_SESSION_ID = /^chat-[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/iu;
+
+export type ChatContinueWordChoice =
+  | { readonly kind: "prompt" }
+  | { readonly kind: "title"; readonly sessionId: string; readonly notice: string }
+  | { readonly kind: "refused"; readonly word: string; readonly reason: "ambiguous_title" | "title_not_found" | "sessions_unreadable"; readonly detail: string; readonly prompt: string; /** The session whose id the word is. */ readonly sessionId?: string; readonly candidates?: readonly { readonly id: string; readonly title: string; readonly createdAt: string }[] };
+
+/**
+ * Whether the word after a bare `--continue` names a session. It is matched as `--continue=<title>` is, by
+ * {@link resolveContinueTarget}: one match reopens that session. It is refused when several sessions match, and when no
+ * title matches but some sessions could not be read (`unreadable`, or `rows` undefined). `words` is the word and the prompt
+ * beside it, or undefined when the word is alone. A word with a prompt beside it is always a title: when nothing matches it
+ * is refused, so the prompt never reaches another session. The same goes for a word alone that is a session id, that starts
+ * with `-` (chat never reads one as a prompt), or that no terminal (`atTerminal`) sent, as from a script or a pipe.
+ */
+export function resolveContinueWordAsTitle(rows: readonly ContinueSessionRow[] | undefined, word: string, launch: { readonly words?: string | undefined; readonly unreadable?: number; readonly atTerminal: boolean }): ChatContinueWordChoice {
+  const { words, unreadable = 0, atTerminal } = launch;
+  const prompt = words ?? word;
+  const refused = (reason: Extract<ChatContinueWordChoice, { kind: "refused" }>["reason"], detail: string): Extract<ChatContinueWordChoice, { kind: "refused" }> =>
+    ({ kind: "refused", word, reason, detail, prompt });
+  if (rows === undefined) return refused("sessions_unreadable", "the saved sessions could not be read, so it may be a session title or a prompt");
+  const match = resolveContinueTarget(rows, word);
+  if (match.kind === "ambiguous") {
+    const candidates = listed(match.candidates);
+    return { kind: "refused", word, prompt, reason: "ambiguous_title", detail: `it matches the titles of ${candidates.length} saved sessions`, candidates };
+  }
+  const sessionId = rows.find((row) => row.id === word)?.id;
+  if (match.kind === "no-match" && sessionId !== undefined) return { ...refused("title_not_found", "it is the id of a saved session, not a title"), sessionId, candidates: listed(match.candidates) };
+  if (match.kind !== "resolved" && unreadable > 0) return refused("sessions_unreadable", `${unreadable} saved session${unreadable === 1 ? "" : "s"} could not be read, so it may be a session title or a prompt`);
+  if (match.kind === "no-match" && (words !== undefined || !atTerminal || word.startsWith("-") || regExpTest(CHAT_SESSION_ID, word))) {
+    const detail = `no saved session in this project has that ${regExpTest(CHAT_SESSION_ID, word) ? "id or title" : "title"}`;
+    return { ...refused("title_not_found", words === undefined && !atTerminal ? `${detail}, and without a terminal a prompt needs \`--\` before it` : detail), candidates: listed(match.candidates) };
+  }
+  if (match.kind !== "resolved") return { kind: "prompt" };
+  const title = quotedForShell(match.title ?? word);
+  return {
+    kind: "title",
+    sessionId: match.sessionId,
+    notice: `Reopening session ${match.sessionId}: ${quotedForShell(word)} matches its title ${title}. To send ${words === undefined ? "those words" : "all the words"} as a prompt: omega chat --continue -- ${quotedForShell(prompt)}\n`
+  };
+}
+
+/** The sessions a refusal names. */
+function listed(rows: readonly ContinueSessionRow[]): { readonly id: string; readonly title: string; readonly createdAt: string }[] {
+  return rows.map((row) => ({ id: row.id, title: replaceControlCharsWithSpaces(row.title ?? ""), createdAt: row.createdAt }));
+}
+
+/** Human/JSON copy for a refused `--continue "<word>"` (the process exits without starting a turn). */
+export function formatContinueWordRefusal(choice: Extract<ChatContinueWordChoice, { kind: "refused" }>, json: boolean): string {
+  const sessionId = ownField(choice, "sessionId");
+  const next = {
+    title: sessionId !== undefined ? `omega chat --session ${regExpTest(/^[\w.:-]+$/u, sessionId) ? sessionId : quotedForShell(sessionId)}` : choice.reason === "sessions_unreadable" ? `omega chat --continue=${quotedForShell(choice.word)}` : "omega chat --session <id>",
+    prompt: `omega chat --continue -- ${quotedForShell(choice.prompt)}`
+  };
+  if (json) return `${JSON.stringify({ continue: { ok: false, reason: choice.reason, requested: choice.word, detail: choice.detail, ...(choice.candidates !== undefined ? { candidates: choice.candidates } : {}), next: { resume: "omega chat --session <id>", newest: "omega chat --continue", ...next } } })}\n`;
+  return [
+    "",
+    `  --continue ${quotedForShell(choice.word)} ${choice.reason === "title_not_found" ? "found nothing" : "is not clear"}: ${choice.detail}. No turn ran.`,
+    ...(sessionId === undefined ? choice.candidates ?? [] : []).map((row) => `   · ${row.id}  "${row.title}"`),
+    ...(choice.reason === "title_not_found" && sessionId === undefined && !choice.candidates?.length ? [] : [`  Reopen ${choice.reason === "title_not_found" && sessionId === undefined ? "one of these sessions" : "the session"}: ${next.title}`]),
+    `  Send ${choice.prompt === choice.word ? "it as a prompt" : "all the words as a prompt to the last-active session"}: ${next.prompt}`,
+    ""
+  ].join("\n");
+}
+
+/** In double quotes, safe to paste into a shell and to print: no expansion, no control characters. */
+function quotedForShell(text: string): string {
+  return `"${replaceControlCharsWithSpaces(text).replace(/["\\$`]/gu, "\\$&")}"`;
+}
+
+// Appended so no line above moves.
+import { ownField, regExpTest } from "../own-fields.js";
+import { replaceControlCharsWithSpaces } from "./terminal-text-sanitizer.js";
+
+// ---------------------------------------------------------------------------
+// Who else follows a switch. At the end so that no line above it moves (the docs cite this file by line number).
+// ---------------------------------------------------------------------------
+
+/**
+ * `branch`: the target continues the previous conversation (`/fork`). `cut-branch`: it continues an earlier point of it
+ * (`/fork <turn>`, an edited earlier message), without the turns after that. `leave`: it is another conversation.
+ */
+export type ChatSessionSwitchKind = "branch" | "cut-branch" | "leave";
+type ChatSessionSwitchListener = (previousSessionId: string, sessionId: string, how: ChatSessionSwitchKind) => void;
+
+const switchListeners = new WeakMap<object, ChatSessionSwitchListener>();
+
+/** Calls `listener` on each later switch of `store`'s live session, once the switch is made. One listener per store. */
+export function followLiveChatSession(store: object, listener: ChatSessionSwitchListener): void {
+  switchListeners.set(store, listener);
 }

@@ -78,9 +78,10 @@ interface RecordedRequest {
   readonly kind: string;
 }
 
-function messageText(request: ModelRequest, system: boolean): string {
+/** The chat's own standing text (system and developer messages), or what the turn itself says. */
+function messageText(request: ModelRequest, standing: boolean): string {
   return request.messages
-    .filter((message) => (message.role === "system") === system)
+    .filter((message) => (message.role === "system" || message.role === "developer") === standing)
     .map((message) => typeof message.content === "string" ? message.content : JSON.stringify(message.content))
     .join("\n");
 }

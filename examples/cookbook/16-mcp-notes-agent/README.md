@@ -74,7 +74,7 @@ The live run gives the model one turn to call the notes tools (`maxTurns: 1`) an
 
 <details><summary>Source</summary>
 
-Three calls cover a tool turn, the answer turn with tools off, and the one extra no-tool turn the runtime allows when a model still asks for a tool on the answer turn (`packages/core/src/runtime.ts:6211-6275`).
+Three calls cover a tool turn, the answer turn with tools off, and the one extra no-tool turn the runtime allows when a model still asks for a tool on the answer turn (`packages/core/src/runtime.ts:6225-6289`).
 
 </details>
 
@@ -133,7 +133,7 @@ A request with no answer fails after `requestTimeoutMs` (30 seconds by default),
 
 <details><summary>Source</summary>
 
-The client: `packages/core/src/mcp.ts:1379`, with its default timeout at `packages/core/src/mcp.ts:1411`. The environment keys: `packages/core/src/mcp.ts:1039`. A server exit rejects pending requests: `packages/core/src/mcp.ts:1722`.
+The client: `packages/core/src/mcp.ts:1412`, with its default timeout at `packages/core/src/mcp.ts:1444`. The environment keys: `packages/core/src/mcp.ts:1053`. A server exit rejects pending requests: `packages/core/src/mcp.ts:1771`.
 
 </details>
 
@@ -181,7 +181,7 @@ Trust never removes the gate from a tool that can write. It only lets you stop a
 
 <details><summary>Source</summary>
 
-The allowlist and catalog check: `packages/core/src/mcp-registry.ts:244`, `packages/core/src/mcp-registry.ts:250`. The import: `importMcpTools`, `packages/core/src/mcp.ts:3286`. The trust table: `mcpToolAnnotations`, `packages/core/src/mcp.ts:4189`. Chat's prefix: `packages/cli/src/chat/mcp-bridge.ts:609`.
+The allowlist and catalog check: `packages/core/src/mcp-registry.ts:244`, `packages/core/src/mcp-registry.ts:250`. The import: `importMcpTools`, `packages/core/src/mcp.ts:3341`. The trust table: `mcpToolAnnotations`, `packages/core/src/mcp.ts:4244`. Chat's prefix: `packages/cli/src/chat/mcp-bridge.ts:681`.
 
 </details>
 
@@ -240,7 +240,7 @@ When the server answers `isError: true`, the tool throws the server's text, so t
 
 <details><summary>Source</summary>
 
-The approval rule for annotated tools: `packages/core/src/runtime.ts:11832-11865`; the denial with no handler: `packages/core/src/runtime.ts:11071-11087`. An `isError` result throws: `packages/core/src/mcp.ts:4851-4889`.
+The approval rule for annotated tools: `packages/core/src/runtime.ts:11851-11884`; the denial with no handler: `packages/core/src/runtime.ts:11090-11106`. An `isError` result throws: `packages/core/src/mcp.ts:4906-4944`.
 
 </details>
 
@@ -278,7 +278,7 @@ export function registerWithCli({ notesFile, home = tempDir("omega-cookbook-16-h
 
 <details><summary>Source</summary>
 
-The command family: `packages/cli/src/mcp-command.ts:25`. The config file: `scopeFile`, `packages/cli/src/mcp-command.ts:732`, written with mode `0600` at `packages/cli/src/mcp-command.ts:857`. The masking: `packages/cli/src/mcp-command.ts:794`. The exit code of `test`: `packages/cli/src/mcp-command.ts:574`.
+The command family: `packages/cli/src/mcp-command.ts:28`. The config file: `scopeFile`, `packages/cli/src/mcp-command.ts:760`, written with mode `0600` at `packages/cli/src/mcp-command.ts:887`. The masking: `packages/cli/src/mcp-command.ts:824`. The exit code of `test`: `packages/cli/src/mcp-command.ts:583`.
 
 </details>
 
@@ -307,7 +307,7 @@ The command family: `packages/cli/src/mcp-command.ts:25`. The config file: `scop
 
 <details><summary>Source</summary>
 
-Chat passes `--trusted` on as `trustedServer`: `packages/cli/src/chat/mcp-bridge.ts:552`. Chat fills an empty env value from the shell: `packages/cli/src/chat/mcp-bridge.ts:868`, `packages/cli/src/chat/mcp-bridge.ts:947-980`. Project-scope servers are dropped: `packages/cli/src/chat/config.ts:1111-1129`.
+Chat passes `--trusted` on as `trustedServer`: `packages/cli/src/chat/mcp-bridge.ts:683`. Chat fills an empty env value from the shell: `packages/cli/src/chat/mcp-bridge.ts:1361`, `packages/cli/src/chat/mcp-bridge.ts:1444-1477`. Project-scope servers are dropped: `packages/cli/src/chat/config.ts:1259-1277`.
 
 </details>
 

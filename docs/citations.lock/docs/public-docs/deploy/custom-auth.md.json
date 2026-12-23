@@ -4,10 +4,10 @@
   "docs": {
     "docs/public-docs/deploy/custom-auth.md": {
       "packages/agent-server/src/index.ts:5-14": [{ "text": "export {", "sha": "e1d880a24cf0" }],
-      "packages/agent-server/src/serve/agent-server.ts:123-142": [{ "text": "/**", "sha": "a63c9dcdb818" }],
+      "packages/agent-server/src/serve/agent-server.ts:123-142": [{ "text": "/**", "sha": "2b3049b47a7d" }],
       "packages/agent-server/src/serve/agent-server.ts:175-205": [{ "text": "export interface AgentServerHandle {", "sha": "877dfda8f1c5" }],
       "packages/agent-server/src/serve/agent-server.ts:227-255": [{ "text": "export async function startAgentServer(options: AgentServerOptions): Promise<AgentServerHandle> {", "sha": "cb27b2b01d3e" }],
-      "packages/agent-server/src/serve/agent-server.ts:262-267": [{ "text": "if (projectAuth !== undefined && (options.authenticate !== undefined || options.auth !== undefined || options.storePolicy !== undefined)) {", "sha": "19583242a848" }],
+      "packages/agent-server/src/serve/agent-server.ts:262-267": [{ "text": "if (projectAuth !== undefined && (options.authenticate !== undefined || options.auth !== undefined || options.storePolicy !== undefined)) {", "sha": "fac980ae294c" }],
       "packages/agent-server/src/serve/agent-server.ts:516-519": [{ "text": "...(boundAuth === undefined ? {} : { auth: boundAuth }), mounts: [...slack, ...gmail, ...teams, ...telegram, ...whatsapp, serveMemoryStore(devStore, { ...memoryStore, storePolicy, project: () => worker.project, signal: storeMove.signal }),", "sha": "dfe0963239ef" }],
       "packages/agent-server/src/serve/agent-server.ts:638-644": [{ "text": "const handle: AgentServerHandle = {", "sha": "4328d0f65459" }],
       "packages/agent-server/src/serve/agent-server.ts:76-96": [{ "text": "/** The project: a directory with omega.studio.json (or an `omega init` project), or the manifest itself. */", "sha": "985b847f25cf" }],
@@ -21,7 +21,7 @@
       "packages/agent-server/src/serve/front-server.ts:1001-1006": [{ "text": "// A LangGraph thread create with supersteps seeds the thread it makes (seedThread): refused and ticketed as the /seed route is, before the create.", "sha": "60c7ec448f21" }],
       "packages/agent-server/src/serve/front-server.ts:1487-1525": [{ "text": "* `authenticate` is not asked. Without a platform header, `authenticate` decides as before; next to the serve bearer, a", "sha": "621bbe28d3fa" }],
       "packages/agent-server/src/serve/front-server.ts:171-178": [{ "text": "/**", "sha": "aff0bed41531" }],
-      "packages/agent-server/src/serve/front-server.ts:187-190": [{ "text": "export function startsRun(method: string, pathname: string): boolean {", "sha": "c9419f9964d0" }],
+      "packages/agent-server/src/serve/front-server.ts:187-190": [{ "text": "export function startsRun(method: string, pathname: string): boolean {", "sha": "abed0f797ad3" }],
       "packages/agent-server/src/serve/front-server.ts:473-524": [{ "text": "// x-api-key is the serve bearer on the LangGraph mount only; a dispatch credential never reaches dispatch admission there.", "sha": "826dfd9037c4" }],
       "packages/agent-server/src/serve/front-server.ts:516-523": [{ "text": "const principal: ServePrincipal | undefined = credential === \"refused\" ? undefined : dispatch?.principal ?? (options.authenticate === undefined", "sha": "0b8d8ecdfe3e" }, { "text": "const principal: ServePrincipal | undefined = credential === \"refused\" ? undefined : dispatch?.principal ?? (options.authenticate === undefined", "sha": "0b8d8ecdfe3e" }],
       "packages/agent-server/src/serve/front-server.ts:565-566": [{ "text": "if (access === \"token\" && principal !== undefined && !keyedCronWrite && !((mount.name === \"crons\" || langgraphRoute?.route.delegate === \"crons\") && method === \"PATCH\")) {", "sha": "c45f8552f724" }]

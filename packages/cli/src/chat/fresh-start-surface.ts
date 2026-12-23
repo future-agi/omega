@@ -96,7 +96,11 @@ export function createFreshStartSlashCommand<Ctx>(
         lessons: [],
         keepRecent: 0,
       });
-      const seed: Message = { role: "user", content: renderFreshStartSeed(brief) };
+      const seed: Message = {
+        role: "user",
+        content: renderFreshStartSeed(brief),
+        metadata: { omegaSyntheticTurn: "fresh-start" },
+      };
       const fork = await createForkedSession(
         input.sessionStore,
         input.agent,

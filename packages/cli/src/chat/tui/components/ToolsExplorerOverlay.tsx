@@ -1,7 +1,9 @@
-import { Box, Text, useInput } from "ink";
-import { useMemo, useState } from "react";
+import { Box, Text } from "ink";
+import { useMemo } from "react";
 import type { GatewayCatalogTool } from "../../../gateway-client.js";
 import type { WithTheme } from "../types.js";
+import { useLiveState } from "../live-state.js";
+import { filterChunkText, usePickerInput } from "../picker-input.js";
 import { boundedOverlayWidth } from "./overlay-width.js";
 
 export interface ToolsExplorerOverlayProps extends WithTheme {
@@ -14,6 +16,16 @@ export interface ToolsExplorerOverlayProps extends WithTheme {
   readonly onQueryChange?: (query: string) => void;
   readonly onSelect?: (tool: GatewayCatalogTool) => void;
   readonly onClose?: () => void;
+}
+
+/** The tools whose name, connector, category or description hold every word of `query`; all of them for an empty search. */
+function matchingTools(tools: readonly GatewayCatalogTool[], query: string): readonly GatewayCatalogTool[] {
+  const terms = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  if (terms.length === 0) return tools;
+  return tools.filter((tool) => {
+    const hay = `${tool.name} ${tool.connector} ${tool.category} ${tool.description}`.toLowerCase();
+    return terms.every((term) => hay.includes(term));
+  });
 }
 
 /**
@@ -31,56 +43,47 @@ export function ToolsExplorerOverlay({
   onSelect,
   onClose
 }: ToolsExplorerOverlayProps) {
-  const [query, setQuery] = useState(initialQuery);
-  const [selectedIdx, setSelectedIdx] = useState(0);
+  // The key handler works from the live copies: Enter can come before the screen shows what was typed.
+  const [query, setQuery, liveQuery] = useLiveState(initialQuery);
+  const [selectedIdx, setSelectedIdx, liveSelectedIdx] = useLiveState(0);
 
-  const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    if (!q) return tools;
-    const terms = q.split(/\s+/).filter(Boolean);
-    return tools.filter((t) => {
-      const hay = `${t.name} ${t.connector} ${t.category} ${t.description}`.toLowerCase();
-      return terms.every((term) => hay.includes(term));
-    });
-  }, [tools, query]);
+  const filtered = useMemo(() => matchingTools(tools, query), [tools, query]);
 
   const clampedIdx = filtered.length === 0 ? 0 : Math.min(selectedIdx, filtered.length - 1);
   const windowStart = Math.max(0, Math.min(clampedIdx - Math.floor(maxVisible / 2), Math.max(0, filtered.length - maxVisible)));
   const visible = filtered.slice(windowStart, windowStart + maxVisible);
 
-  useInput((ch, key) => {
+  const search = (next: string): void => {
+    setQuery(next);
+    setSelectedIdx(0);
+    onQueryChange?.(next);
+  };
+
+  usePickerInput((ch, key, pasted) => {
+    if (pasted) {
+      search(liveQuery() + (filterChunkText(ch) ?? ""));
+      return;
+    }
     if (key.escape || (key.ctrl && ch === "c")) {
       onClose?.();
-      return;
+      return "closed";
     }
+    const rows = matchingTools(tools, liveQuery());
+    const last = Math.max(0, rows.length - 1);
+    const at = Math.min(liveSelectedIdx(), last);
     if (key.return) {
-      const chosen = filtered[clampedIdx];
-      if (chosen && onSelect) onSelect(chosen);
-      else onClose?.();
-      return;
+      const chosen = rows[at];
+      if (onSelect === undefined) onClose?.();
+      else if (chosen === undefined) return;
+      else onSelect(chosen);
+      return "closed";
     }
-    if (key.upArrow) {
-      setSelectedIdx((i) => Math.max(0, i - 1));
-      return;
-    }
-    if (key.downArrow) {
-      setSelectedIdx((i) => Math.min(Math.max(0, filtered.length - 1), i + 1));
-      return;
-    }
-    if (key.backspace || key.delete) {
-      const next = query.slice(0, -1);
-      setQuery(next);
-      setSelectedIdx(0);
-      onQueryChange?.(next);
-      return;
-    }
-    if (!key.ctrl && !key.meta && ch.length > 0 && !/[\u0000-\u001f\u007f]/u.test(ch)) {
-      const next = query + ch;
-      setQuery(next);
-      setSelectedIdx(0);
-      onQueryChange?.(next);
-    }
-  }, { isActive: true });
+    if (key.upArrow) { setSelectedIdx(Math.max(0, at - 1)); return; }
+    if (key.downArrow) { setSelectedIdx(Math.min(last, at + 1)); return; }
+    if (key.backspace || key.delete) { search(liveQuery().slice(0, -1)); return; }
+    const text = !key.ctrl && !key.meta && !key.tab ? filterChunkText(ch) : undefined;
+    if (text !== undefined) search(liveQuery() + text);
+  });
 
   const totalLabel = (totalCatalogCount ?? tools.length).toLocaleString("en-US");
   const maxWidth = boundedOverlayWidth(columns, 118);

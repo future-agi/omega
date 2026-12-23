@@ -1,9 +1,11 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { CONSENT_SHORTCUT_ARM_MS } from "./consent-gesture.js";
 import { ChatApp } from "./App.js";
 import { createTrackedInkRenderer } from "./ink-test-renderer.test-helper.js";
 import { createMockTuiController } from "./mock-controller.js";
 import { COMPOSER_ALT_ENTER_MS } from "./terminal-input.js";
 import type { TuiStatus } from "./types.js";
+import type { ChatSessionSummary } from "../session-controls.js";
 import { createTuiElicitationController, type ElicitationResult } from "../elicitation.js";
 import { bindLiveChatSession } from "../session-switch.js";
 import type { PermissionStore } from "@omega/core";
@@ -16,6 +18,7 @@ import type { PermissionStore } from "@omega/core";
 vi.mock("../reusable-login.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../reusable-login.js")>()),
   detectReusableLogins: () => [],
+  detectReusableLoginEntries: () => [],
 }));
 
 const { render, cleanup } = createTrackedInkRenderer();
@@ -93,10 +96,12 @@ describe("process panel (/ps)", () => {
     const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} />);
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
     await submitSlashLine(stdin, lastFrame, "/ps");
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("refactor lane"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("◇ running work"));
+    expect(lastFrame() ?? "").toContain("refactor lane");
 
     stdin.write("\x03");
-    await vi.waitFor(() => expect(lastFrame() ?? "").not.toContain("refactor lane"));
+    // The background tray under the composer keeps naming the running task, so look for the panel itself.
+    await vi.waitFor(() => expect(lastFrame() ?? "").not.toContain("◇ running work"));
     expect(cancelBackgroundTask).not.toHaveBeenCalled();
   });
 
@@ -142,6 +147,7 @@ describe("MCP elicitation forms", () => {
     await settleMount();
     stdin.write("\t");
     await vi.waitFor(() => expect(lastFrame() ?? "").not.toContain("press Tab to answer"));
+    await new Promise((resolve) => setTimeout(resolve, CONSENT_SHORTCUT_ARM_MS + 100)); // the form can be read first
     stdin.write("\r");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain('MCP server "beta"'));
     // The second form starts DISARMED again (fresh state, not the first form's).
@@ -149,6 +155,7 @@ describe("MCP elicitation forms", () => {
     await settleMount();
     stdin.write("\t");
     await vi.waitFor(() => expect(lastFrame() ?? "").not.toContain("press Tab to answer"));
+    await new Promise((resolve) => setTimeout(resolve, CONSENT_SHORTCUT_ARM_MS + 100)); // the form can be read first
     stdin.write("\r");
     await vi.waitFor(() => expect(results.map(([server, r]) => [server, r.action])).toEqual([["alpha", "accept"], ["beta", "accept"]]));
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
@@ -185,6 +192,7 @@ describe("onboarding wizard", () => {
     );
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("how do you want to start"));
     stdin.write("2"); // guided → welcome
+    stdin.write("\r");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("step 1/"));
     for (const next of ["step 2/", "step 3/", "step 4/", "step 5/"]) {
       stdin.write("S");
@@ -210,7 +218,7 @@ describe("typed /model and the model switch", () => {
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
     await submitSlashLine(stdin, lastFrame, "/model anthropic claude-next-preview");
     await vi.waitFor(() => expect(switchModel).toHaveBeenCalledWith("anthropic", "claude-next-preview"));
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("✓ model → claude-next-preview"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("✓ model → anthropic/claude-next-preview"));
     expect(lastFrame() ?? "").not.toContain("pick a model"); // no picker round-trip
   });
 
@@ -242,9 +250,12 @@ describe("async overlay loads are bounded, deduped and visible", () => {
     expect(loadSessionTranscript).toHaveBeenCalledTimes(1);
   });
 
-  it("Ctrl-X with a stalled session list says so and gives up instead of hanging silently", async () => {
+  it("Ctrl-X reuses a session list that outlives its deadline instead of starting a second scan", async () => {
     const controller = createMockTuiController({ schedule: (fn) => { fn(); } });
-    const listSessions = vi.fn(() => new Promise<never>(() => undefined));
+    let resolveList!: (sessions: readonly ChatSessionSummary[]) => void;
+    const listSessions = vi.fn(() => new Promise<readonly ChatSessionSummary[]>((resolve) => {
+      resolveList = resolve;
+    }));
     controller.listSessions = listSessions;
     const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} />);
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
@@ -253,7 +264,17 @@ describe("async overlay loads are bounded, deduped and visible", () => {
     stdin.write("\x18");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("loading sessions"));
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("session list is taking too long"), { timeout: 10_000 });
+
+    stdin.write("\x18"); // Retry after the bounded wait.
+    await settleInkInput();
     expect(listSessions).toHaveBeenCalledTimes(1);
+    resolveList([{
+      id: "saved-session",
+      turns: 1,
+      createdAt: "2026-09-23T10:00:00Z",
+      current: false
+    }]);
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("resume a session"));
   }, 15_000);
 });
 

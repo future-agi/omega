@@ -26,13 +26,14 @@
  *
  * A `--sessions` id reaches a session with no user, as a session id reaches a memory record with no owner.
  */
-import { chmod, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { chmod, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { isDurableRunRecord, withFileStoreLock, type DurableRunRecord, type JsonObject, type Message } from "@omega/core";
+import { isDurableRunRecord, renameWithRetry, withFileStoreLock, type DurableRunRecord, type JsonObject, type Message } from "@omega/core";
 import { CHAT_SESSION_USER_METADATA_KEY } from "./chat/chat-user-id.js";
 import { CHAT_SESSION_METADATA_KEY, countTurns, loadSessionTranscript, restoreTranscript } from "./chat/session-controls.js";
-import { withOwnSessionName } from "./chat/session-name.js"; import { sessionIsOfProject, sessionProjectRef, sessionProjectRefs } from "./chat/session-project.js"; import { CHAT_SESSION_INDEX_PROTOCOL, ChatSessionStoreV2, chatSessionRecordFileName, chatSessionStoreV2Root } from "./chat/session-store-v2.js";
+import { withOwnSessionName } from "./chat/session-name.js"; import { sessionIsOfProject, sessionProjectRef, sessionProjectRefs } from "./chat/session-project.js"; import { CHAT_SESSION_INDEX_PROTOCOL, ChatSessionStoreV2, chatSessionRecordFileName, chatSessionStoreV2Root, LinkedChatSessionStoreError, refuseLinkedChatSessionStore } from "./chat/session-store-v2.js";
 import { removeSessionPrompts, unattributedPromptsLine } from "./chat/tui/input-history-store.js"; import { deletedPromptSession } from "./chat/deleted-prompt-session.js"; import { noteDeletedRecords } from "./chat/deleted-session-records.js";
+import { TOOL_OUTPUT_DIRECTORY, savedToolOutputFiles, toolOutputSessionDirectory } from "./chat/tui/tool-output-artifacts.js";
 
 /** The session store `omega chat` writes when no `--session-store` is given, relative to the current folder. */
 export const DEFAULT_CHAT_SESSION_STORE = ".omega/chat-sessions.json";
@@ -55,6 +56,8 @@ export interface ChatSessionMatch {
   readonly sessionId: string;
   readonly recordId: string;
   readonly turns: number;
+  /** The files of long tool output saved for it, relative to the store folder; they are erased with the session. */
+  readonly savedOutputs?: readonly string[];
 }
 
 /** The receipt of one erased session: ids, counts and verdicts, no transcript text. */
@@ -135,6 +138,31 @@ export function chatSessionMatch(record: DurableRunRecord): ChatSessionMatch {
   return { sessionId: metadataString(record.metadata, CHAT_SESSION_METADATA_KEY) ?? "", recordId: record.id, turns: countTurns(restoreTranscript(record)) };
 }
 
+/**
+ * {@link chatSessionMatch} with the saved output files the erase removes too, or why this store cannot be erased from: a
+ * folder of it is a link ({@link refuseLinkedChatSessionStore}). A dry run asks the same, so it answers as the erase would.
+ */
+export async function chatSessionMatchesWithOutputs(storePath: string, records: readonly DurableRunRecord[]): Promise<ChatSessionMatch[] | string> {
+  const root = chatSessionStoreV2Root(storePath);
+  try {
+    await refuseLinkedChatSessionStore(root);
+  } catch (error) {
+    if (error instanceof LinkedChatSessionStoreError) return error.message;
+    throw error;
+  }
+  const others = await otherSessionNames(storePath, new Set(records.map(({ id }) => id)));
+  return records.map((record) => {
+    const match = chatSessionMatch(record);
+    const files = savedToolOutputFiles(path.join(root, TOOL_OUTPUT_DIRECTORY), others.has(match.sessionId) ? "" : match.sessionId, record);
+    return files.length === 0 ? match : { ...match, savedOutputs: files.map((file) => path.relative(root, file)) };
+  });
+}
+
+/** The names of the sessions of the store that `ids` leaves. */
+async function otherSessionNames(storePath: string, ids: ReadonlySet<string>): Promise<ReadonlySet<string>> {
+  return new Set((await listChatSessionRecords(storePath)).filter(({ id }) => !ids.has(id)).map((record) => chatSessionMatch(record).sessionId));
+}
+
 /** The receipt file of a session record: `<recordId>.json`, or the store's own safe file name for an id that is not one. */
 export function chatSessionReceiptFile(receiptDir: string, recordId: string): string {
   const plain = path.basename(recordId) === recordId && recordId !== "." && recordId !== ".." && /^[A-Za-z0-9._-]+$/u.test(recordId);
@@ -158,6 +186,7 @@ export async function eraseChatSessions(
   const indexPath = path.join(root, "index.json");
   const ids = new Set(records.map((record) => record.id));
   await withFileStoreLock(indexPath, STORE_NAME, async () => {
+    await refuseLinkedChatSessionStore(root);
     noteDeletedRecords(root, [...ids]);
     for (const record of records) await rm(path.join(recordsDir, chatSessionRecordFileName(record.id)), { force: true });
     // A record file stored under another name goes too: each remaining record file is read for its id.
@@ -177,6 +206,18 @@ export async function eraseChatSessions(
       const kept = rows.filter((row) => !(typeof row["id"] === "string" && ids.has(row["id"])));
       if (kept.length !== rows.length) await writeJsonAtomic(indexPath, { protocol: CHAT_SESSION_INDEX_PROTOCOL, updatedAt: new Date().toISOString(), entries: kept });
     }
+    // The complete long tool outputs a session saved beside the store go with it: the files the dry run names, then the
+    // session's own folder (a folder that is a link is removed as a link; what it points at stays).
+    const toolOutputRoot = path.join(root, TOOL_OUTPUT_DIRECTORY);
+    // A session that stays can have the same name, and then the folder is its too: only the files the record lists go.
+    const others = await otherSessionNames(storePath, ids);
+    for (const record of records) {
+      const { sessionId: name } = chatSessionMatch(record), sessionId = others.has(name) ? "" : name;
+      for (const file of savedToolOutputFiles(toolOutputRoot, sessionId, record)) await rm(file, { force: true });
+      if (sessionId !== "") await rm(toolOutputSessionDirectory(toolOutputRoot, sessionId), { recursive: true, force: true });
+    }
+    // The derived search index names record ids: drop it, and the store rebuilds it from the remaining records.
+    await rm(path.join(root, "search-index.json"), { force: true });
     // The single-file store an older chat wrote: its rows of these records go, the rest stay as they were.
     const legacy = await readJson(storePath);
     if (Array.isArray(legacy)) {
@@ -252,6 +293,11 @@ export function chatSessionPromptLines(receipts: readonly ChatSessionErasureRece
     ...(receipts.some((receipt) => receipt.promptsKept === true) ? [`its prompts are still in the prompt history: ${historyFile} could not be changed; delete the file to remove them`] : []),
     ...(unattributed > 0 ? [unattributedPromptsLine(unattributed)] : [])
   ];
+}
+
+/** The dry run's lines for the saved output of a selected session: `chat session dana-1 · saved output tool-output/…/….txt`. */
+export function chatSessionOutputLines(match: ChatSessionMatch, show: (value: string) => string): string[] {
+  return (match.savedOutputs ?? []).map((file) => `chat session ${show(match.sessionId)} · saved output ${show(file)}`);
 }
 
 /** `2 chat sessions erased, 2 verified · ` for the count line. */
@@ -368,7 +414,12 @@ async function writeJsonAtomic(file: string, value: unknown): Promise<void> {
   const temporary = `${file}.${process.pid}.erase.tmp`;
   await writeFile(temporary, `${JSON.stringify(value, null, 2)}\n`, { encoding: "utf8", mode: 0o600 });
   await chmod(temporary, 0o600).catch(() => undefined);
-  await rename(temporary, file);
+  try {
+    await renameWithRetry(temporary, file);
+  } catch (error) {
+    await rm(temporary, { force: true }).catch(() => undefined);
+    throw error;
+  }
 }
 
 // ---- follow-up a (fi-security ruling (A) covers session holders; the fix is scope): appended so no line above moves ----

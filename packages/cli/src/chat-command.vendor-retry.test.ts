@@ -6,6 +6,9 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { InMemoryDurableRunStore, InMemoryMemoryStore, createProviderFromModel } from "@omega/core";
 import { chatCommand } from "./chat-command.js";
+import { useOwnOmegaHome } from "./chat/own-omega-home.test-helper.js";
+
+useOwnOmegaHome();
 
 /**
  * DC-01: a vendor that answers 429 must be called at most the transport policy's attempts

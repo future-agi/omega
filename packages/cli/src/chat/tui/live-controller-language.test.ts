@@ -64,7 +64,7 @@ describe("the full-screen chat's reply language follows /language", () => {
         memory: new InMemoryMemoryStore(),
         sessionStore: new InMemoryDurableRunStore(),
         workspace,
-        env: { OMEGA_HOME: workspace, LANG: "de_DE.UTF-8" },
+        env: { OMEGA_HOME: workspace, OMEGA_LOCALE: "de_DE.UTF-8" },
       },
       args: [
         "--model",

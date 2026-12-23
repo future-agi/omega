@@ -1,7 +1,7 @@
 /**
  * STRICT FLAG PARSING FOR A COMMAND THAT READS ITS FLAGS BY LITERAL LOOKUP.
  *
- * Most `omega` commands read flags with `valueAfter(args, "--x")` and `hasFlag(args, "--x")`, so a flag
+ * Most `omega` commands read flags with `valueAfter(args, flag)` and `hasFlag(args, flag)`, so a flag
  * the command does not read is dropped without a word, and so is the `--flag=value` spelling (the
  * lookup searches for the bare `--flag` token). On a gate that is the worst failure: `omega run --spec S
  * --polcy release` and `omega run --spec S --policy=release` both ran the stub scaffold the release
@@ -134,7 +134,7 @@ export function refuseStrictFlags(
   } else {
     errOut.write(refusal.message);
   }
-  return STRICT_FLAG_EXIT_CODE;
+  noteExitReason("usage"); return STRICT_FLAG_EXIT_CODE;
 }
 
 /** The message for refused tokens: one line per token, then where the options are listed. */
@@ -193,4 +193,4 @@ function editDistance(a: string, b: string): number {
 }
 
 // Imported last (imports are hoisted) so the line numbers above, which the docs cite, are unchanged.
-import { redactWithKnownValues } from "./environment-variable-name.js";
+import { noteExitReason } from "./telemetry/exit-reason.js"; import { redactWithKnownValues } from "./environment-variable-name.js";

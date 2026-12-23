@@ -3,10 +3,11 @@ import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { request } from "node:http";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { FileWorkflowRunStore, dispatchOmegaRuntimeAdapterBridge, workflowApprovalQueue } from "@omega/core";
+import { FileWorkflowRunStore, OMEGA_RUNTIME_ADAPTER_BRIDGE_PROTOCOL, dispatchOmegaRuntimeAdapterBridge, workflowApprovalQueue } from "@omega/core";
 import { tempDir } from "../_shared/fixtures.mjs";
 import {
   ADAPTER_ID,
@@ -257,4 +258,29 @@ test("node examples/cookbook/70-external-runtime-adapter/index.mjs prints both p
   assert.match(run.stdout, /^workflow_resume after restart: succeeded$/m);
   assert.match(run.stdout, /^second resume: not sent, the approval is no longer pending$/m);
   assert.match(run.stdout, /^run store: waiting, succeeded; writer model calls: 1$/m);
+});
+
+/** POST a body one byte at a time, so each character of more than one byte arrives in pieces. */
+function postInBytes(url, body, headers = {}) {
+  return new Promise((resolve, reject) => {
+    const sending = request(url, { method: "POST", headers: { "content-type": "application/json", ...headers } }, (response) => {
+      let text = "";
+      response.setEncoding("utf8").on("data", (piece) => (text += piece)).on("end", () => resolve({ status: response.statusCode, text }));
+    }).on("error", reject);
+    for (const byte of Buffer.from(JSON.stringify(body))) sending.write(Buffer.of(byte));
+    sending.end();
+  });
+}
+
+test("the runtime keeps every character of a job that arrives in pieces", async () => {
+  const runtime = await startSummarizerRuntime({ token: TOKEN });
+  try {
+    const headers = { authorization: `Bearer ${TOKEN}` };
+    const packet = { protocol: OMEGA_RUNTIME_ADAPTER_BRIDGE_PROTOCOL, adapterId: ADAPTER_ID, invocation: { id: "pieces", input: "Le café était fermé (咖啡 ☕️). Rien d'autre." } };
+    assert.equal((await postInBytes(`${runtime.baseUrl}/invoke`, packet, headers)).status, 202);
+    const job = await (await fetch(`${runtime.baseUrl}/status/pieces`, { headers })).json();
+    assert.equal(job.output, "Le café était fermé (咖啡 ☕️). (2 sentences)");
+  } finally {
+    await runtime.close();
+  }
 });

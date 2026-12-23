@@ -20,6 +20,11 @@ export interface WebhookReplayGuard {
    * `false` if this delivery is an active replay within its retention window.
    */
   checkAndRecord(key: string, ttlMs?: number): boolean;
+  /**
+   * Forgets `key`. The registry calls it when it did not accept the delivery (a 4xx or 5xx answer, or a throw), so the
+   * platform's next try runs. Without it, that try is refused as a replay.
+   */
+  forget?(key: string): void;
   /** Number of active (non-expired) entries currently tracked. */
   size(): number;
   clear(): void;
@@ -70,6 +75,9 @@ export function createMemoryReplayGuard(options: MemoryReplayGuardOptions = {}):
       const retention = ttlMs !== undefined && Number.isFinite(ttlMs) && ttlMs > 0 ? ttlMs : defaultTtlMs;
       entries.set(key, currentMs + retention);
       return true;
+    },
+    forget(key: string): void {
+      entries.delete(key);
     },
     size(): number {
       prune(now());
@@ -132,7 +140,7 @@ function scrubDlqError(error: unknown): string {
   const raw = error instanceof Error ? error.message : String(error);
   return raw
     .replace(/\bBearer\s+[A-Za-z0-9._~+/-]{12,}=*/g, "Bearer [REDACTED]")
-    .replace(/\b([A-Z0-9_]*(?:SECRET|TOKEN|PASSWORD|API_KEY)[A-Z0-9_]*)\s*[:=]\s*[^\s,;]+/gi, "$1=[REDACTED]")
+    .replace(/\b(?=[A-Z0-9_]*?(?:SECRET|TOKEN|PASSWORD|API_KEY))([A-Z0-9_]*)\s*[:=]\s*[^\s,;]+/gi, "$1=[REDACTED]")
     .slice(0, 512);
 }
 
@@ -208,9 +216,14 @@ export function createMemoryWebhookDlq(options: {
   };
 }
 
+/** The replays under way: two at once must not answer the sender twice. */
+const replays = new WeakMap<WebhookDeadLetterRecord, ReturnType<typeof replayWebhookDeadLetter>>();
+
 /**
  * Replay one dead-lettered delivery through `deliverStreaming` (with optional retry) and mark
- * the DLQ entry `replayed: true` on success.
+ * the DLQ entry `replayed: true` on success. The message runs again although it ran before; `ok` is true, and the
+ * entry marked, only when the platform accepted the reply (or the turn had nothing to say). An entry already marked is
+ * not run again.
  */
 export async function replayWebhookDeadLetter(options: {
   readonly dlq: WebhookDeadLetterQueue;
@@ -223,15 +236,25 @@ export async function replayWebhookDeadLetter(options: {
   if (existing === undefined) {
     return { ok: false, error: `Dead-letter record not found: ${options.id}` };
   }
+  if (existing.replayed) { return { ok: true, record: existing }; }
+  const replay = replays.get(existing) ?? replayRecord(options, existing).finally(() => { replays.delete(existing); });
+  replays.set(existing, replay);
+  return replay;
+}
+
+async function replayRecord(options: Parameters<typeof replayWebhookDeadLetter>[0], existing: WebhookDeadLetterRecord): ReturnType<typeof replayWebhookDeadLetter> {
   try {
     const result = await deliverStreaming({
       adapter: options.adapter,
-      runner: options.runner,
+      runner: { handle: (event, opts) => options.runner.handle(event, { ...opts, again: true }) },
       event: existing.event,
       ...(options.retry !== undefined ? { retry: options.retry } : {})
     });
     if (result.delivered === false) {
       return { ok: false, record: existing, result, error: scrubDlqError(result.deliveryError ?? "send_failed") };
+    }
+    if (result.delivered !== true && result.status !== "ok") {
+      return { ok: false, record: existing, result, error: `no reply was sent: ${result.status}` };
     }
     const updated = options.dlq.markReplayed(options.id);
     return { ok: true, record: updated, result };

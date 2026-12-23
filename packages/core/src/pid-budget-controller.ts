@@ -283,7 +283,7 @@ export class PidBudgetController {
   private checkpointAdvisoriesSent = 0;
 
   constructor(options: PidBudgetControllerOptions = {}) {
-    this.baseCap = Math.max(2_048, Math.floor(options.baseMaxOutputTokens ?? DEFAULT_BASE_MAX_OUTPUT_TOKENS));
+    this.baseCap = Math.max(2_048, Math.floor(options.baseMaxOutputTokens ?? DEFAULT_BASE_MAX_OUTPUT_TOKENS)); if (options.baseMaxOutputTokens !== undefined) noteCallerOutputLimit(this);
     const defaultMinCap = Math.max(2_048, Math.round(this.baseCap * 0.75));
     this.minCap = Math.min(this.baseCap, Math.max(2_048, Math.floor(options.minMaxOutputTokens ?? defaultMinCap)));
     this.disableOutputTokenCap = options.disableOutputTokenCap === true;
@@ -671,3 +671,6 @@ export class PidBudgetController {
     };
   }
 }
+
+// Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { noteCallerOutputLimit } from "./default-output-allowance.js";

@@ -2,6 +2,7 @@
 // plus the exact lines each Checkpoint block on the page shows.
 import assert from "node:assert/strict";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { request } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
@@ -149,12 +150,14 @@ test("step 5: the server answers health checks, chats, bad bodies and unknown ro
       const chat = await fetch(`${desk.url}/chat`, { method: "POST", body: JSON.stringify({ message: STATUS }) });
       const huge = await fetch(`${desk.url}/chat`, { method: "POST", body: JSON.stringify({ message: "x".repeat(20_000) }) });
       const unknown = await fetch(`${desk.url}/`);
-      return [health.status, chat.status, (await chat.json()) as unknown, huge.status, unknown.status];
+      const page = { method: "POST", headers: { origin: "https://other.example" }, body: JSON.stringify({ message: STATUS }) };
+      const website = await fetch(`${desk.url}/chat`, page);
+      return [health.status, chat.status, (await chat.json()) as unknown, huge.status, unknown.status, website.status];
     } finally {
       await desk.stop();
     }
   });
-  assert.deepEqual(result, [200, 200, { reply: ANSWERS[STATUS] }, 400, 404]);
+  assert.deepEqual(result, [200, 200, { reply: ANSWERS[STATUS] }, 400, 404, 403]);
 });
 
 test("step 5: stopping the server flushes the traces still queued", async () => {
@@ -228,7 +231,7 @@ test("step 7: a failing eval blocks the release, nothing is promoted, and the jo
   const dir = await mkdtemp(join(tmpdir(), "omega-tutorial-gate-"));
   t.after(async () => { await desk.stop(); await rm(dir, { recursive: true, force: true }); });
   const { result } = await withReplay({ exchanges: skipsPolicyExchanges() }, () =>
-    step7(`${desk.url}/health`, "1.8.2", join(dir, "release.json")));
+    step7(`${desk.url}/health`, "1.9.0", join(dir, "release.json")));
   assert.equal(result.release.status, "blocked");
   assert.equal(result.release.gates.find((gate) => gate.id === "eval")?.status, "failed");
   assert.equal(result.promoted, undefined);
@@ -382,4 +385,33 @@ test("model.ts: OMEGA_VERTEX_PROJECT names the project a vertex: id calls, ahead
 test("model.ts: vendor ids build that vendor's provider; a vertex: id needs a key file", () => {
   assert.equal(providerFromModel(MODELS.anthropic).id, MODELS.anthropic);
   assert.throws(() => providerFromModel(MODELS.vertex, {}), /Vertex credentials are required/);
+});
+
+/** POST a body one byte at a time, so each character of more than one byte arrives in pieces. */
+function postInBytes(url: string, body: unknown, headers: Record<string, string> = {}) {
+  return new Promise<{ status: number; text: string }>((resolve, reject) => {
+    const sending = request(url, { method: "POST", headers: { "content-type": "application/json", ...headers } }, (response) => {
+      let text = "";
+      response.setEncoding("utf8").on("data", (piece) => (text += piece)).on("end", () => resolve({ status: response.statusCode ?? 0, text }));
+    }).on("error", reject);
+    for (const byte of Buffer.from(JSON.stringify(body))) sending.write(Buffer.of(byte));
+    sending.end();
+  });
+}
+
+test("step 5: a message that arrives in pieces reaches the model with every character", async () => {
+  const message = "Où est ma commande C-300 ? 訂單在哪裡 🚚";
+  const exchanges = deskExchanges(message, {
+    path: [{ name: "lookup_order", arguments: { orderId: "C-300" }, resultIncludes: '"shipped"' }],
+    answer: "La commande C-300 est expédiée."
+  });
+  const { result } = await withReplay({ exchanges }, async () => {
+    const desk = await startDesk();
+    try {
+      return await postInBytes(`${desk.url}/chat`, { message });
+    } finally {
+      await desk.stop();
+    }
+  });
+  assert.deepEqual(result, { status: 200, text: JSON.stringify({ reply: "La commande C-300 est expédiée." }) });
 });

@@ -10,10 +10,10 @@ The `vendor:` prefixes `createProviderFromModel` routes. With `runAgent` and no 
 | `bedrock:` | Amazon Bedrock Converse (SigV4-signed) | `https://bedrock-runtime.<region>.amazonaws.com` | `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`, or `AWS_BEARER_TOKEN_BEDROCK` | `bedrock:us.anthropic.claude-sonnet-4-5-20250929-v1:0` |
 | `claude:` | Anthropic Messages API | `https://api.anthropic.com/v1` | `ANTHROPIC_API_KEY` | `claude:claude-sonnet-4-6` |
 | `cohere:` | Cohere v2 Chat | `https://api.cohere.com` | `COHERE_API_KEY` or `CO_API_KEY` |  |
-| `deepseek:` | Chat Completions (OpenAI-compatible) | `https://api.deepseek.com/v1` | `DEEPSEEK_API_KEY` | `deepseek:deepseek-chat` |
+| `deepseek:` | Chat Completions (OpenAI-compatible) | `https://api.deepseek.com/v1` | `DEEPSEEK_API_KEY` | `deepseek:deepseek-flash` |
 | `gemini:` | Chat Completions (OpenAI-compatible) | `https://generativelanguage.googleapis.com/v1beta/openai` | `GEMINI_API_KEY`, then `GOOGLE_API_KEY` | `gemini:gemini-3.5-flash` |
 | `google:` | Chat Completions (OpenAI-compatible) | `https://generativelanguage.googleapis.com/v1beta/openai` | `GEMINI_API_KEY`, then `GOOGLE_API_KEY` | `google:gemini-3.5-flash` |
-| `grok:` | Chat Completions (OpenAI-compatible) | `https://api.x.ai/v1` | `XAI_API_KEY` | `grok:grok-4` |
+| `grok:` | Chat Completions (OpenAI-compatible) | `https://api.x.ai/v1` | `XAI_API_KEY` | `grok:grok-4.3` |
 | `groq:` | Chat Completions (OpenAI-compatible) | `https://api.groq.com/openai/v1` | `GROQ_API_KEY` | `groq:openai/gpt-oss-120b` |
 | `mistral:` | Chat Completions (OpenAI-compatible) | `https://api.mistral.ai/v1` | `MISTRAL_API_KEY` | `mistral:mistral-large-latest` |
 | `openai:` | OpenAI Responses API | `https://api.openai.com/v1` | `OPENAI_API_KEY` | `openai:gpt-4o-mini` |
@@ -21,7 +21,7 @@ The `vendor:` prefixes `createProviderFromModel` routes. With `runAgent` and no 
 | `sap-ai-core:` | SAP AI Core orchestration | from the credential | `AICORE_SERVICE_KEY` |  |
 | `vertex-anthropic:` | Anthropic Messages on Vertex AI rawPredict | `https://aiplatform.googleapis.com/v1` | `OMEGA_VERTEX_CREDS` or `OMEGA_VERTEX_SA` or `GOOGLE_APPLICATION_CREDENTIALS` |  |
 | `watsonx:` | watsonx.ai text chat | `https://us-south.ml.cloud.ibm.com` | `WATSONX_AI_APIKEY` and `WATSONX_AI_PROJECT_ID` |  |
-| `xai:` | Chat Completions (OpenAI-compatible) | `https://api.x.ai/v1` | `XAI_API_KEY` | `xai:grok-4` |
+| `xai:` | Chat Completions (OpenAI-compatible) | `https://api.x.ai/v1` | `XAI_API_KEY` | `xai:grok-4.3` |
 
 `createProviderFromModel` sends a model string with no `vendor:` prefix to OpenAI. `runAgent` calls it only for a string that has a prefix; any other string must be the `id` of a provider in `providers`.
 

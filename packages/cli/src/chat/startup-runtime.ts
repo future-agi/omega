@@ -10,7 +10,7 @@ import {
   extractUnknownModelLine,
   isGatewayEndpointMissing,
   isUnknownModelResolutionMessage,
-  UNKNOWN_MODEL_FIX
+  UNKNOWN_MODEL_FIX, writeStderrNotice
 } from "./backend-resolution.js";
 import {
   augmentArgsWithConfig,
@@ -19,7 +19,7 @@ import {
   type ChatConfig
 } from "./config.js";
 import { customProviderDefaultModel } from "./custom-providers.js";
-import { providerNameNotShown, shownProviderName } from "../provider-name-refusal.js";
+import { closestProviderNames, providerNameNotShown, shownProviderName, type KnownProviderName } from "../provider-name-refusal.js";
 import type { ChatConfigDiagnostic } from "./config.js";
 import {
   chatProviderBackendChoices,
@@ -170,6 +170,8 @@ export interface ChatStartupRuntime {
   readonly requestedModel?: string; /** With `--json`: the line of `projectModelLine`. */ readonly projectModelLine?: string;
   readonly activeProviderId: string;
   readonly chatVendor: ConnectVendor | undefined;
+  /** Underlying vendor or gateway identifier whose credentials back `provider` (set even when no `--backend` flag was passed). */
+  readonly resolvedCredentialVendor?: string;
   readonly liveTerminalUx: ChatStartupLiveTerminalUx;
   /**
    * The backend name exactly as requested at launch (`--backend <name>`, trimmed), before catalog
@@ -177,7 +179,7 @@ export interface ChatStartupRuntime {
    * Benchmark route witnesses attest THIS name: a campaign declares the requested route, while the
    * resolved provider identity travels in the witness's provider fields.
    */
-  readonly requestedBackend: string | undefined; /** See `ChatBackendResolution.impliedBackend`. */ readonly impliedBackend?: string;
+  readonly requestedBackend: string | undefined; /** See `ChatBackendResolution.impliedBackend`. */ readonly impliedBackend?: string; /** Which saved provider answers, when nothing named one (`unnamed-model.ts`). */ readonly storedChoiceLine?: string;
   /** True only when no backend was configured and the implicit echo fallback answered resolution. */
   readonly keylessFallback: boolean;
 }
@@ -196,6 +198,8 @@ export interface ChatStartupFailureContext {
   readonly liveTerminalUx: ChatStartupLiveTerminalUx;
   /** The setup receipt the failure printed; a one-shot's `--json` keeps only its plain fields (chat-command/startup.ts). */
   readonly guidance?: ChatSetupRequiredGuidance;
+  /** The config file that saves the backend, as a card shows it; absent when a flag named the backend. */
+  readonly savedIn?: string;
 }
 
 /**
@@ -235,51 +239,18 @@ const UNKNOWN_BACKEND_DETAIL = /^unknown custom provider:/i;
 /** `formatModelWithoutBackendMessage`'s wording: `--model <id>` with no backend named or configured. */
 const MODEL_WITHOUT_BACKEND_DETAIL = /^--model (\S+) names no backend\b/u;
 
-function editDistanceWithin(a: string, b: string, limit: number): boolean {
-  if (Math.abs(a.length - b.length) > limit) {
-    return false;
-  }
-  let previous = Array.from({ length: b.length + 1 }, (_unused, index) => index);
-  for (let i = 1; i <= a.length; i += 1) {
-    const current = [i, ...new Array<number>(b.length).fill(0)];
-    for (let j = 1; j <= b.length; j += 1) {
-      const substitution = (previous[j - 1] ?? 0) + (a[i - 1] === b[j - 1] ? 0 : 1);
-      current[j] = Math.min(substitution, (previous[j] ?? 0) + 1, (current[j - 1] ?? 0) + 1);
-    }
-    previous = current;
-  }
-  return (previous[b.length] ?? limit + 1) <= limit;
+/** Every name `--backend` takes: the providers the user added too when `env` is given. */
+function knownBackends(env: NodeJS.ProcessEnv | undefined): readonly KnownProviderName[] {
+  return env !== undefined ? chatBackendNames(env) : chatProviderCatalog().map((entry) => ({ name: entry.backend, aliases: entry.aliases }));
 }
 
 /**
- * A typo'd backend is the common case, and it is the one the operator can fix in one keystroke. Match
- * against backend names AND their aliases; return the BACKEND either way, since that is what `--backend`
- * takes. Undefined when nothing is close — a wrong guess here is worse than no guess.
+ * The backend list as ONE line, the providers the user added first: as many names as fit, then how many more. The full
+ * alias table on screen was the wall this card exists to replace (measured: 3 wrapped lines + an alias line).
  */
-function closestBackendName(typed: string): string | undefined {
-  const needle = typed.trim().toLowerCase();
-  if (needle.length === 0) {
-    return undefined;
-  }
-  for (const entry of chatProviderCatalog()) {
-    for (const candidate of [entry.backend, ...entry.aliases]) {
-      if (candidate === needle) {
-        continue;
-      }
-      if (editDistanceWithin(needle, candidate, needle.length <= 4 ? 1 : 2)) {
-        return entry.backend;
-      }
-    }
-  }
-  return undefined;
-}
-
-/**
- * The backend list as ONE line: as many names as fit, then how many more. The full alias table on
- * screen was the wall this card exists to replace (measured: 3 wrapped lines + an alias line).
- */
-function backendChoicesLine(width: number): string {
-  const choices = chatProviderBackendChoices();
+function backendChoicesLine(width: number, env: NodeJS.ProcessEnv | undefined): string {
+  const own = env !== undefined ? addedProviders(env).map((provider) => provider.id) : [];
+  const choices = [...own, ...chatProviderBackendChoices().filter((choice) => !own.includes(choice))];
   let line = "";
   let shown = 0;
   for (const choice of choices) {
@@ -325,19 +296,21 @@ function unknownModelParts(detail: string, fallback: { readonly model: string; r
 export function buildChatStartupActionableFailure(input: {
   readonly backend: string;
   readonly model: string;
-  readonly detail: string;
+  readonly detail: string; /** Read for the providers the user added; without it a card names Omega's own only. */ readonly env?: NodeJS.ProcessEnv;
+  /** The config file that saves the backend, when no flag named it. */ readonly savedIn?: string;
 }, profile?: ChatProfileSelection): ChatStartupActionableFailure {
   const detail = input.detail.trim().split("\n")[0]?.trim() ?? "";
   if (UNKNOWN_BACKEND_DETAIL.test(detail)) {
-    const suggestion = closestBackendName(input.backend);
+    const suggestion = closestProviderNames(input.backend, knownBackends(input.env), 1)[0];
     return {
-      summary: chatBackendNameForCard(input.backend, (shown) => `no backend named "${shown}"`, (notShown) => `no backend: ${notShown}`),
+      summary: chatBackendNameForCard(input.backend, (shown) => `no backend named "${shown}"`, (notShown) => `no backend: ${notShown}`, input),
       fixes: [
         suggestion !== undefined
           ? { label: "next", text: `start again with --backend ${suggestion}   (closest match)` }
           : { label: "next", text: "start again with --backend <name>, one of:" },
-        { label: "backends", text: backendChoicesLine(72) },
-        { label: "custom", text: "declare any other name in OMEGA_PROVIDERS_FILE" }
+        { label: "backends", text: backendChoicesLine(72, input.env) },
+        ...(input.savedIn !== undefined ? [{ label: "saved in", text: `${input.savedIn}   (change "backend" there)` }] : []),
+        { label: "custom", text: "omega providers add --openai-compatible <url> --id <name>   (adds your own)" }
       ]
     };
   }
@@ -349,11 +322,13 @@ export function buildChatStartupActionableFailure(input: {
   // the operator never asked for; the problem is the missing backend, and the fix is to name one.
   const modelWithoutBackend = MODEL_WITHOUT_BACKEND_DETAIL.exec(detail);
   if (modelWithoutBackend !== null) {
-    const model = modelWithoutBackend[1]!;
+    const model = modelWithoutBackend[1]!, added = input.env !== undefined ? addedProviderChoices(model, input.env) : undefined;
+    const bedrock = added?.listsModel === true ? undefined : bedrockModelNamed(model);
+    if (added !== undefined && bedrock === undefined) return addedProviderModelCard(model, added);
     return {
       summary: `--model ${model} names no backend, and none is configured`,
-      fixes: [
-        { label: "next", text: `start again with --model <vendor>:${model}   (for example --model openai:gpt-4o-mini)` },
+      fixes: bedrock !== undefined ? [{ label: "next", text: `start again with --backend bedrock --model ${bedrock}` }] : [
+        { label: "next", text: `start again with --model <vendor>:${model}   (for example --model openai:gpt-6-luna)` },
         { label: "or", text: `--backend <vendor> --model ${model}` }
       ]
     };
@@ -443,11 +418,11 @@ export function chatWorkspaceRoot(args: readonly string[], io: Pick<ChatCommandI
 
 export async function resolveChatStartupRuntime(
   args: readonly string[],
-  io: ChatCommandIo, options: { readonly keylessScriptRefusal?: boolean } = {} // only chat-command's entry, never the TUI
+  io: ChatCommandIo, options: { readonly keylessScriptRefusal?: boolean; readonly onNotice?: (line: string) => void } = {} // keylessScriptRefusal: only chat-command's entry, never the TUI; onNotice: an interactive chat
 ): Promise<ChatStartupRuntimeResolution> {
   const json = hasFlag(args, "--json");
   const workspaceRoot = chatWorkspaceRoot(args, io);
-  const profileResolution = resolveChatProfileEnvironment(workspaceRoot, io.env ?? process.env);
+  const profileResolution = launchProfileEnvironment(workspaceRoot, io, options.onNotice);
   // An absent env stays absent (the process's own) unless a project profile changed it.
   const changedEnv = io.env !== undefined || profileResolution.env !== process.env;
   const sessionIo = {
@@ -457,10 +432,10 @@ export async function resolveChatStartupRuntime(
   };
   const configLoad = loadChatConfigWithDiagnostics(workspaceRoot, profileResolution.env);
   const config = configLoad.config;
-  const cfgArgs = augmentArgsWithConfig(args, config, sessionIo.env);
+  const cfgArgs = augmentArgsWithConfig(args, config, profileResolution.env); const storedChoice = io.provider === undefined ? await storedChatChoice(cfgArgs, profileResolution.env) : undefined; if (storedChoice !== undefined) cfgArgs.push("--backend", storedChoice.vendor); // a saved provider answers without a flag
   const rich = !hasFlag(cfgArgs, "--plain") && isRichChatMode(sessionIo, json);
   const usingReadline = sessionIo.stdin === undefined && Boolean(process.stdin.isTTY);
-  const backend = await resolveChatBackend(sessionIo, cfgArgs, { config, ...(options.keylessScriptRefusal === true ? { keylessScriptRefusal: true } : {}) });
+  const backend = await resolveChatBackend(sessionIo, cfgArgs, { config, chatTurns: true, ...(options.keylessScriptRefusal === true ? { keylessScriptRefusal: true } : {}), ...(options.onNotice !== undefined ? { onNotice: options.onNotice } : {}) });
   if (!backend.ok) {
     // `--model openai/gpt-4o-mini` with no --backend asks for openai, and OMEGA_CHAT_LIVE the gateway: name it, never
     // the echo placeholder.
@@ -470,6 +445,7 @@ export async function resolveChatStartupRuntime(
     const typedModel = valueAfter(cfgArgs, "--model")?.trim() || defaultModel;
     const setupModel = typedModel.toLowerCase() === "auto" && defaultModel === CHAT_MODEL_PLACEHOLDER ? defaultModel : typedModel;
     const projectId = resolveProjectId(cfgArgs, workspaceRoot);
+    const savedIn = savedBackendFile(args, cfgArgs, config, { workspaceRoot, env: profileResolution.env });
     const startupFailureKind = UNKNOWN_BACKEND_DETAIL.test(backend.message)
       ? "startup-unknown-backend" as const
       : isUnknownModelResolutionMessage(backend.message)
@@ -499,7 +475,7 @@ export async function resolveChatStartupRuntime(
     const actionable = buildChatStartupActionableFailure({
       backend: setupBackend,
       model: setupModel,
-      detail: withProjectProfile(backend.message, sessionIo.profile)
+      detail: withProjectProfile(backend.message, sessionIo.profile), env: profileResolution.env, ...(savedIn !== undefined ? { savedIn } : {})
     }, sessionIo.profile);
     const formatted = formatChatStartupFailureMessage(guidance, json, liveTerminalUx, actionable).trim();
     const unknown = extractUnknownModelLine(backend.message);
@@ -521,7 +497,8 @@ export async function resolveChatStartupRuntime(
         backend: setupBackend,
         model: setupModel,
         liveTerminalUx,
-        guidance
+        guidance,
+        ...(savedIn !== undefined ? { savedIn } : {})
       }
     };
   }
@@ -530,7 +507,7 @@ export async function resolveChatStartupRuntime(
   // everything keyed by the model reads that id. A full id, a route that names it, or no resolved id keeps the
   // `--model` value as it was. It is read trimmed, and an empty one counts as not given, so the gateway's header names
   // the id it sends for a padded or empty `--model` too.
-  const typedModel = valueAfter(cfgArgs, "--model")?.trim() || undefined;
+  const typedModel = (backend.model === undefined && sessionIo.provider === undefined ? builtInBedrockModel(provider) : undefined) ?? (valueAfter(cfgArgs, "--model")?.trim() || undefined); // `--model bedrock:<id>` runs <id>
   const autoModel = typedModel?.toLowerCase() === "auto";
   const effectiveTypedModel = autoModel ? undefined : typedModel;
   const requested = backend.model !== undefined ? chatRequestedModel(effectiveTypedModel, backend.model) : undefined;
@@ -538,7 +515,7 @@ export async function resolveChatStartupRuntime(
   const activeProviderId = provider.id;
   const requestedBackend = valueAfter(cfgArgs, "--backend")?.trim() || undefined;
   const backendId = chatProviderBackendId(valueAfter(cfgArgs, "--backend"));
-  const chatVendor = chatProviderVendor(valueAfter(cfgArgs, "--backend"));
+  const chatVendor = chatProviderVendor(valueAfter(cfgArgs, "--backend")); if (chatVendor !== undefined) await rememberChatVendor(profileResolution.env, chatVendor);
   const liveTerminalUx = buildChatStartupLiveTerminalUx({
     json,
     rich,
@@ -554,7 +531,7 @@ export async function resolveChatStartupRuntime(
       json,
       workspaceRoot,
       config,
-      configDiagnostics: [...profileResolution.diagnostics, ...configLoad.diagnostics],
+      configDiagnostics: [...profileResolution.diagnostics, ...configLoad.diagnostics, ...projectEchoBackendDiagnostics(config, { projectFile: projectChatConfigPath(workspaceRoot), providerId: provider.id })],
       cfgArgs: augmentChatArgsWithMemoryBlocksConfig(cfgArgs, config), // chat/memory-block-flag.ts
       rich,
       usingReadline,
@@ -564,8 +541,9 @@ export async function resolveChatStartupRuntime(
       ...(requested !== undefined ? { requestedModel: requested.name } : {}), ...(projectModel !== undefined ? { projectModelLine: projectModel } : {}),
       activeProviderId,
       chatVendor,
+      ...(backend.resolvedCredentialVendor !== undefined ? { resolvedCredentialVendor: backend.resolvedCredentialVendor } : {}),
       liveTerminalUx,
-      requestedBackend, ...(backend.impliedBackend !== undefined ? { impliedBackend: backend.impliedBackend } : {}),
+      requestedBackend, ...(backend.impliedBackend !== undefined ? { impliedBackend: backend.impliedBackend } : {}), ...(storedChoice !== undefined ? { storedChoiceLine: storedChatChoiceLine(storedChoice, model) } : {}),
       keylessFallback: backend.keylessFallback === true
     }
   };
@@ -767,26 +745,54 @@ export function chatStartupFailureExitCode(context: Pick<ChatStartupFailureConte
 
 /**
  * A backend name as a startup card or its `--json` record shows it: `shown(name)` when the name is
- * a word within a typo of a backend the catalog lists, else `notShown("the backend name given (not shown)")`, so a key
- * or a passphrase given as `--backend`, or saved as the backend, is never repeated.
+ * within a typo of a known backend (one the user added counts when `from` has the environment), else `notShown(...)`, so
+ * a key or a passphrase given as `--backend`, or saved as the backend, is never repeated.
  */
-export function chatBackendNameForCard(backend: string, shown: (name: string) => string, notShown: (text: string) => string): string {
-  const name = shownProviderName(backend, chatProviderCatalog().map((entry) => ({ name: entry.backend, aliases: entry.aliases })));
-  return name !== undefined ? shown(name) : notShown(providerNameNotShown("backend"));
+export function chatBackendNameForCard(backend: string, shown: (name: string) => string, notShown: (text: string) => string, from: { readonly env?: NodeJS.ProcessEnv; readonly savedIn?: string } = {}): string {
+  const { savedIn } = from, name = shownProviderName(backend, knownBackends(from.env));
+  return name !== undefined ? shown(name) : notShown(savedIn !== undefined ? savedBackendNotShown(savedIn) : providerNameNotShown("backend"));
 }
 import { augmentChatArgsWithMemoryBlocksConfig } from "./memory-block-flag.js"; // L4k, appended so no line above moves
+import { chatBackendNames } from "../backend-name-refusal.js";
+import { projectChatConfigPath } from "./config.js";
+import { addedProviderChoices, addedProviders } from "./added-provider-model.js";
+import { projectEchoBackendDiagnostics, savedBackendFile, savedBackendNotShown } from "./config-model-choice.js";
 
 /** What puts a project's models.json provider in use, for a start refused because it waits for the person's answer. */
 export const CONFIRM_PROVIDER_FIX = "omega permissions trust-directory trusted   (run it in this folder, at a terminal; it shows the address and asks)";
 import { CHAT_MODEL_PLACEHOLDER } from "./provider-catalog-data.js"; // appended so no line above moves
+import { projectModelLine } from "./project-model-notice.js";
+import { bedrockModelNamed, builtInBedrockModel } from "./bedrock-backend.js"; // appended so no line above moves
+import { withProjectProfile } from "./project-profile.js"; // appended so no line above moves
+export { withProjectProfile };
+
+/** The card for a `--model` with no backend, when the user added providers: which one lists it, and the flags to use. */
+function addedProviderModelCard(model: string, added: NonNullable<ReturnType<typeof addedProviderChoices>>): ChatStartupActionableFailure {
+  return {
+    summary: `--model ${model} names no backend, and none is selected`,
+    fixes: [
+      { label: "next", text: `start again with --backend ${added.ids[0]} --model ${model}` },
+      { label: added.listsModel ? "listed by" : "you added", text: added.ids.join(", ") }
+    ]
+  };
+}
+import { rememberChatVendor, storedChatChoice, storedChatChoiceLine } from "./unnamed-model.js";
 
 /**
- * A profile the project chose is set for this chat only, not in another terminal, and an answer is saved per profile: a
- * trust command meant for another terminal has to name it.
+ * The launch chose the profile of this chat (`io.profile`), and its provider and home with it. A trust answer given
+ * after that makes the project's own profile valid, and this chat still keeps the one of its launch: a provider of one
+ * profile and the keys of another do not start. The line says so, on stderr when no screen shows it, and says nothing
+ * sure about the next chat, because an answer for this session only is not saved.
  */
-export function withProjectProfile(text: string, profile: ChatProfileSelection | undefined): string {
-  if (profile?.source !== "project") return text;
-  return text.replaceAll("omega permissions trust-directory", `OMEGA_PROFILE=${profile.name} omega permissions trust-directory`);
+function launchProfileEnvironment(
+  workspaceRoot: string,
+  io: ChatCommandIo,
+  onNotice: (line: string) => void = writeStderrNotice
+): ReturnType<typeof resolveChatProfileEnvironment> {
+  const env = io.env ?? process.env;
+  const now = resolveChatProfileEnvironment(workspaceRoot, env);
+  if (io.profile === undefined || now.profile.source !== "project") return now;
+  const own = io.profile.name, project = now.profile.name;
+  onNotice(`This chat runs in the ${own} profile, because the folder was not trusted when it started. To use the project's profile, ${project}, start again once the trust answer is saved, or start with OMEGA_PROFILE=${project}.`);
+  return { env, profile: io.profile, diagnostics: [] };
 }
-
-import { projectModelLine } from "./project-model-notice.js";

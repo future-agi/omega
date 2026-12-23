@@ -6,6 +6,7 @@ import {
   resolveOpenAIApiMode,
   type ModelProvider,
 } from "@omega/core";
+import { noteConnectedAddress } from "./connected-address.js";
 import { loadCustomProviders } from "./with-overlay.js";
 import { liveOverlayModelLimits, overlayBackendUnavailable, overlayModelRoute, overlayProviderHeaders, overlayProviderKey } from "../../connect/model-registry-providers.js";
 import type { CustomProviderDef } from "./types.js";
@@ -121,6 +122,7 @@ export async function resolveCustomProviderBackend(
           ...(options.firstByteTimeoutMs !== undefined ? { firstByteTimeoutMs: options.firstByteTimeoutMs } : {}),
           ...(options.streamIdleTimeoutMs !== undefined ? { streamIdleTimeoutMs: options.streamIdleTimeoutMs } : {}), ...(options.fetch !== undefined ? { fetch: options.fetch } : {}),
         });
+  noteConnectedAddress(definition.id, definition.baseUrl);
   return {
     ok: true,
     provider,

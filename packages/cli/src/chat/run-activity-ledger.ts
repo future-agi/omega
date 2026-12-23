@@ -23,7 +23,7 @@
  *
  * Pure, dependency-light, and never throws: a bookkeeping failure must not be able to break a turn.
  */
-import { redactSensitiveText } from "./local-diagnostics.js";
+import { cleanExternalText } from "./external-text.js";
 
 export const CHAT_RUN_ACTIVITY_PROTOCOL = "omega-chat-run-activity/v0" as const;
 
@@ -128,7 +128,7 @@ interface MutableTurn {
 
 /** Redact, collapse to one line, clamp. Model-facing text is never raw provider/tool output. */
 export function clampRunActivityText(value: string, max = MAX_TEXT): string {
-  const flat = redactSensitiveText(value).replace(/\s+/gu, " ").trim();
+  const flat = cleanExternalText(value).replace(/\s+/gu, " ").trim();
   if (flat.length === 0) {
     return "";
   }

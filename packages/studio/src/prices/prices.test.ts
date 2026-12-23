@@ -7,9 +7,10 @@ import fs, { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSy
 import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { OMEGA_KNOWN_MODEL_PRICES, type AgentWorkflowStreamEvent } from "@omega/core";
+import { OMEGA_KNOWN_MODEL_PRICES, type AgentWorkflowStreamEvent, type ModelResponse, type WorkflowAgentStepHookContext } from "@omega/core";
 import { StudioProtocolError, type StudioModelCall } from "@omega/studio-protocol";
 import { afterAll, describe, expect, it } from "vitest";
+import { agentToolModelCallRunOptions, modelCallRunOptions } from "../calls/model-calls.js";
 import { BUILT_IN_PRICE_SOURCES, StudioPriceBook } from "./price-book.js";
 import { pricedCallEvent } from "./priced-event.js";
 
@@ -149,5 +150,49 @@ describe("pricing a model call as it is recorded", () => {
     expect(pricedCallEvent(event({ usage: { inputTokens: 1, outputTokens: 1, totalTokens: 2 } }), undefined).metadata).toMatchObject({ modelCall: { costUsd: null } });
     const throwing = { priceOf: () => { throw new Error("unreadable"); } };
     expect(costOf(pricedCallEvent(event({ usage: { inputTokens: 1, outputTokens: 1, totalTokens: 2 } }), throwing))).toBeNull();
+  });
+
+  // gpt-5.4: $2.50 in and $15 out; twice that on the priority tier; $5 and $22.50 above 272,000 input tokens.
+  const GPT = "openai:gpt-5.4";
+  const SHORT = { inputTokens: 100_000, outputTokens: 1_000 };
+  const APPLIED = { provider: "openai", betas: [], contextManagement: [], serverTools: [], serviceTier: "priority", optedOut: [] };
+  /** The call as the worker records it from the provider's answer, for the step's own model and for an agent used as a tool. */
+  async function recordedBy(way: "step" | "agent tool", response: object, context: object = {}): Promise<StudioModelCall> {
+    const calls: StudioModelCall[] = [];
+    const called = async (call: StudioModelCall) => { calls.push(call); };
+    const step = { runInput: { input: "Hello" } } as unknown as WorkflowAgentStepHookContext;
+    const options = way === "step" ? modelCallRunOptions(step, { called, delta: async () => undefined }, () => 0) : agentToolModelCallRunOptions(called, () => 0);
+    await options.onModelResponse!({ content: "Hi.", ...response } as ModelResponse, { runId: "r1", turn: 0, model: GPT, agent: { instructions: "Answer." }, ...context } as never);
+    return calls[0]!;
+  }
+  const pricedCall = (call: StudioModelCall, book = prices) => (pricedCallEvent(event(call), book).metadata as unknown as { modelCall: StudioModelCall }).modelCall;
+
+  it.each<[string, object, object, number, number]>([
+    ["the priority tier the vendor says served it", { raw: { service_tier: "priority" } }, {}, 5, 0.53],
+    ["the default tier, though it asked for priority", { raw: { service_tier: "default" } }, { appliedDefaults: APPLIED }, 2.5, 0.265],
+    ["the tier it asked for, when the answer names none", {}, { appliedDefaults: APPLIED }, 5, 0.53],
+    ["a long prompt", { raw: {}, usage: { inputTokens: 300_000, outputTokens: 1_000 } }, {}, 5, 1.5225]
+  ])("uses the vendor's rates for %s", async (_name, response, context, inputPerMillionUsd, usd) => {
+    const given = await recordedBy("step", { usage: SHORT, ...response }, context);
+    const call = pricedCall(given);
+    expect(call.costUsd).toBeCloseTo(usd, 9);
+    expect(call.price?.inputPerMillionUsd).toBe(inputPerMillionUsd);
+    expect(JSON.stringify(call)).not.toContain("studioServedTier");
+  });
+
+  it("does so for an agent used as a tool, and never changes a price you set", async () => {
+    const given = await recordedBy("agent tool", { usage: SHORT, raw: { service_tier: "priority" } });
+    expect(pricedCall(given).costUsd).toBeCloseTo(0.53, 9);
+    const yours = StudioPriceBook.forStore(":memory:");
+    yours.set(GPT, { inputPerMillionUsd: 1, outputPerMillionUsd: 10 });
+    expect(pricedCall(given, yours)).toMatchObject({ costUsd: expect.closeTo(0.11, 9), price: { inputPerMillionUsd: 1, outputPerMillionUsd: 10 } });
+    expect(yours.priceOf(GPT, { serviceTier: "priority", inputTokens: 300_000 })).toEqual({ inputPerMillionUsd: 1, outputPerMillionUsd: 10 });
+  });
+
+  it("takes the tier off a call it cannot price", async () => {
+    const given = { ...await recordedBy("step", { usage: SHORT, raw: { service_tier: "priority" } }), model: "fn-model" };
+    expect(JSON.stringify(given)).toContain("studioServedTier");
+    expect(JSON.stringify(pricedCall(given))).not.toContain("studioServedTier");
+    expect(pricedCall(given).costUsd).toBeNull();
   });
 });

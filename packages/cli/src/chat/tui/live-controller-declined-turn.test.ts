@@ -13,6 +13,9 @@ import {
 } from "@omega/core";
 import { createLiveTuiController } from "./live-controller.js";
 import type { ChatTuiController, TuiApprovalDecision, TuiApprovalRequest, TuiEventHandlers, TuiStatus, TuiTool } from "./types.js";
+import { useOwnOmegaHome } from "../own-omega-home.test-helper.js";
+
+useOwnOmegaHome();
 
 /**
  * GATE-CT-018 · "ask again" through the REAL live controller. Release persona simulation

@@ -92,8 +92,45 @@ export interface PlatformBrowserProvider {
 export interface PlatformBrowserProfile {
   readonly name: string;
   readonly path: string;
-  readonly clear: () => boolean;
+  /** Delete the saved login and close the browser that may still hold it: the next page opens signed out. */
+  readonly clear: () => Promise<boolean>;
+  /** The profile was cleared after this session's browser opened, so `save` refuses until a new browser opens. */
+  readonly clearedSinceOpen: () => boolean;
+  /** Another chat cleared the profile and this chat's browser is still open on the old login. True once per browser. */
+  readonly clearedElsewhere: () => Promise<boolean>;
   readonly save: () => Promise<boolean>;
+}
+
+/** A closed browser has no state. One that does not answer within a second counts as closed: this only decides a notice. */
+async function browserIsOpen(provider: PlatformBrowserProvider): Promise<boolean> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<undefined>((resolve) => { timer = setTimeout(() => resolve(undefined), 1_000); });
+  try {
+    return (await Promise.race([provider.storageState?.(), late])) !== undefined;
+  } catch {
+    return false;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** The saved login as Playwright reads it: from disk each time a browser opens, so a cleared login does not come back. */
+function savedLogin(profile: ChatBrowserProfileStore): { readonly cookies: unknown; readonly origins: unknown } {
+  let state: { readonly cookies?: unknown; readonly origins?: unknown } | undefined;
+  let current = false;
+  const read = () => {
+    if (!current) {
+      // Playwright reads both lists in one go: one load serves them, so they always belong together.
+      current = true;
+      queueMicrotask(() => { current = false; });
+      state = profile.load() as typeof state;
+    }
+    return state;
+  };
+  return {
+    get cookies() { return read()?.cookies ?? []; },
+    get origins() { return read()?.origins ?? []; }
+  };
 }
 
 function messageOf(err: unknown): string {
@@ -210,7 +247,7 @@ export async function discoverPlatformAgentTools(options: PlatformAgentToolsOpti
           // still request pixels explicitly with includeScreenshot: true.
           screenshot: false,
           ...(options.browserProfile !== undefined && cdpEndpoint === undefined
-            ? { contextOptions: { storageState: options.browserProfile.load() as never } }
+            ? { contextOptions: { storageState: savedLogin(options.browserProfile) as never } }
             : {}),
           ...(options.browserAllowedOrigins !== undefined
             ? { allowedOrigins: options.browserAllowedOrigins }
@@ -233,13 +270,32 @@ export async function discoverPlatformAgentTools(options: PlatformAgentToolsOpti
         browserProvider = provider;
         uploadAttachments = store;
         if (options.browserProfile !== undefined && cdpEndpoint === undefined) {
+          const profile = options.browserProfile;
+          let clearing: Promise<unknown> = Promise.resolve();
+          let toldAbout: string | undefined; // the browser (by the clear it opened after) the user knows about
           browserProfile = {
-            name: options.browserProfile.name,
-            path: options.browserProfile.path,
-            clear: options.browserProfile.clear,
+            name: profile.name,
+            path: profile.path,
+            clear: () => {
+              const cleared = profile.clear().finally(() => provider.close().catch(() => undefined));
+              clearing = cleared.catch(() => undefined);
+              return cleared;
+            },
+            clearedSinceOpen: () => profile.clearedSinceLoad(),
+            clearedElsewhere: async () => {
+              await clearing; // this chat's own clear closes its browser
+              const openedAfter = profile.openedAfter();
+              if (openedAfter === toldAbout || !profile.clearedSinceLoad() || !(await browserIsOpen(provider))) return false;
+              toldAbout = openedAfter;
+              return true;
+            },
             save: async () => {
+              await clearing; // a session that ends right after a clear waits for it
               try {
-                return options.browserProfile!.save(await provider.storageState?.());
+                const openedAfter = profile.openedAfter();
+                const saved = await profile.save(await provider.storageState?.(), openedAfter);
+                if (!saved && profile.clearedSinceLoad()) toldAbout = openedAfter; // the caller says why
+                return saved;
               } catch {
                 return false;
               }

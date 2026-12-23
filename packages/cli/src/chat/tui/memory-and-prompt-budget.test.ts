@@ -26,7 +26,7 @@ import { CHAT_TRACE_SINK_MAX_EVENTS, perTurnTraceSink } from "../turn-trace-sink
 import { CHAT_CORE_TOOL_NAMES, resolveChatToolSurface, chatToolSurfaceVisibleTools } from "../tool-surface.js";
 import { createLiveTuiController, pushBoundedStructuredEdit, sliceBoundedStructuredEdits } from "./live-controller.js";
 import { applyTuiEvent, initialTuiState, MAX_SETTLED_TOOL_CARD_CHARS } from "./state.js";
-import { buildTranscriptEntries } from "./transcript-source.js";
+import { buildTranscriptEntries, pagerLines } from "./transcript-source.js";
 import { filesTouchedInDiffs, writerCardDiffs } from "./turn-summary.js";
 import type { ChatTuiController, TuiEventHandlers, TuiMessage } from "./types.js";
 
@@ -163,6 +163,38 @@ describe("TUI memory bounds, trivial-turn prompt budget, and TrajectDB user isol
       expect(msg.tool!.raw!.length).toBeLessThanOrEqual(MAX_SETTLED_TOOL_CARD_CHARS + 64);
       expect(msg.tool!.output).toContain("chars truncated");
     }
+  });
+
+  it("keeps the tail of long tool output in settled cards and the pager", () => {
+    let state = initialTuiState({
+      model: "gpt-4o-mini",
+      sandbox: true,
+      turn: 0,
+      inputTokens: 0,
+      outputTokens: 0,
+      costUsd: 0,
+      costPriced: false,
+      bgTasks: 0,
+      busy: false,
+      statusLabel: "ready"
+    });
+    const payload = `START OF LOG\n${"x".repeat(100_000)}\nERROR: boom`;
+    state = applyTuiEvent(state, {
+      type: "tool",
+      tool: { id: "tail-check", name: "shell", detail: "run tests", state: "ok", output: payload }
+    });
+    state = applyTuiEvent(state, { type: "streamEnd" });
+
+    const output = state.messages.find((message) => message.tool?.name === "shell")?.tool?.output;
+    expect(output).toBeDefined();
+    expect(output).toContain("START OF LOG");
+    expect(output).toContain("ERROR: boom");
+    expect(output).toContain("chars truncated");
+
+    const pager = pagerLines(buildTranscriptEntries(state.messages, undefined).entries, true)
+      .map((line) => line.text)
+      .join("\n");
+    expect(pager).toContain("ERROR: boom");
   });
 
   it("isolates TrajectDB trajectories strictly by userId and skips recall on trivial arithmetic prompts", async () => {
@@ -525,6 +557,14 @@ describe("live chat assembly regressions", () => {
     const shaped = shapeChatToolSurfaceRequest(req, surface);
     expect(shaped.tools.map((tool) => tool.name)).toEqual(expect.arrayContaining(["file_read", "edit_file", "grep", "shell", "tool_search"]));
     expect(String(shaped.messages[0]?.content)).toContain("# How you work");
+  });
+
+  it("counts the bytes an undo entry keeps toward the size limit of the undo stack", () => {
+    const stack: Parameters<typeof pushBoundedStructuredEdit>[0] = [];
+    const entry = (name: string) => ({ path: name, before: "", after: "", beforeBytes: new Uint8Array(9 * 1024 * 1024) });
+    expect(pushBoundedStructuredEdit(stack, entry("a"))).toBe(0);
+    expect(pushBoundedStructuredEdit(stack, entry("b"))).toBe(1);
+    expect(stack.map((edit) => edit.path)).toEqual(["b"]);
   });
 
   it("preserves background-merge edit slices after the bounded structured undo stack trims past 100 entries", () => {

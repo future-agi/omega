@@ -179,7 +179,9 @@ test("one omega chat turn on echo answers offline, and keeps its state in the wo
   // host sandbox warning (fi-security ruling 12-01): the chat's memory is sealed, so it keeps no read log (no chat-memory.json.reads.jsonl).
   assert.deepEqual(readdirSync(join(project, ".omega")).sort(), [".gitignore", "chat-memory.json", "chat-memory.json.key", "chat-memory.json.tombstones.json", "chat-sessions.v2", "workspace-id"]);
   assert.equal(readFileSync(join(project, ".omega", "workspace-id"), "utf8").trim(), basename(project), "the project keeps its name when the folder is renamed");
-  assert.deepEqual(readdirSync(home), [], "nothing under ~/.omega");
+  // The home gets when this release first ran there and the folder for hashes of the memory keys it made, nothing of the chat.
+  assert.deepEqual(readdirSync(home), [".omega"]);
+  assert.deepEqual(readdirSync(join(home, ".omega")).sort(), ["first-start.json", "memory-keys"]);
 });
 
 test("a file of your own imports @omega/core by name inside the checkout, and by path outside it", (t) => {

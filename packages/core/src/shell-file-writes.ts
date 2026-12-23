@@ -29,6 +29,7 @@
  * Over-detection is the safe failure: an extra target makes the gate ASK. Under-detection is the
  * failure that ships a bypass, so ambiguous shapes resolve toward reporting a target.
  */
+import { shellProgramName } from "./shell-line-wrappers.js";
 import { shellLineRedirects } from "./shell-redirects.js";
 
 /**
@@ -267,6 +268,7 @@ function unquote(value: string): string {
 /** The last path segment of a command word, so `/usr/bin/tee` and `tee` read the same. */
 function basename(word: string): string {
   const cleaned = unquote(word);
+  if (process.platform === "win32") return shellProgramName(cleaned);
   const slash = cleaned.lastIndexOf("/");
   return slash >= 0 ? cleaned.slice(slash + 1) : cleaned;
 }

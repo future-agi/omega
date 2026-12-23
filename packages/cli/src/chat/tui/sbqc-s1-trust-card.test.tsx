@@ -9,6 +9,7 @@ import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { render } from "ink-testing-library";
 import { ChatApp } from "./App.js";
+import { CONSENT_SHORTCUT_ARM_MS } from "./consent-gesture.js";
 import { createTrackedInkRenderer } from "./ink-test-renderer.test-helper.js";
 import { createMockTuiController } from "./mock-controller.js";
 import {
@@ -163,7 +164,7 @@ describe("the footer row under the launch card", () => {
         .at(-1) ?? "";
     expect(footer).toContain("trust card · Enter confirm the highlighted row");
     expect(footer).not.toMatch(/\becho\b/u);
-    await sleep(50);
+    await sleep(CONSENT_SHORTCUT_ARM_MS + 100); // an Enter counts once the card could be read
     stdin.write("\r");
     await vi.waitFor(() => expect(lastFrame() ?? "").not.toMatch(/trust check/i));
     expect(lastFrame() ?? "").toMatch(/\becho\b/u);

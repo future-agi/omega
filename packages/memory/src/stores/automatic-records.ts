@@ -1,10 +1,11 @@
 /**
- * The bound on the records a chat writes by itself.
+ * The records a chat writes by itself: each turn's question, its answer and a one-line task episode.
  *
- * `omega chat` stores each turn's question, its answer and a one-line task episode without being asked. Nothing removed
- * them, so a project's memory file, which is rewritten and sealed as a whole on every write, grew for as long as the
- * project was used. With `automaticRecordLimit` set, the write that adds such a record also removes the oldest ones past
- * the limit, together with their log entries, so nothing of them stays in the file, nor in what a dream keeps beside it.
+ * A file store is rewritten and sealed as a whole on every write, so a store that takes every turn gets slower as it grows.
+ * With `automaticRecordLogText: false`, as `omega chat` sets it, every record is kept and the log names it without a second
+ * copy of its text. With `automaticRecordLimit` set, the write that adds such a record also removes the oldest ones past
+ * the limit, together with their log entries, so nothing of them stays in the file, nor in what a dream keeps beside it. No
+ * part of Omega sets that limit: it removes what a person wrote, so only the owner of a store may ask for it.
  *
  * Only a record that still looks exactly as the chat wrote it is ever removed (see {@link isAutomaticMemoryRecord}).
  */
@@ -30,6 +31,14 @@ export interface MemoryAutomaticRecordOptions {
    * @default no limit
    */
   readonly automaticRecordLimit?: number;
+  /**
+   * `false`: the log entry that adds an automatic record (see `automaticRecordLimit`) names it without repeating its text and
+   * metadata, which the record itself holds. The file is then about half as large for the same turns. Nothing is removed, and
+   * entries already in the log stay as they are. A store with an `automaticRecordLimit` always writes them this way.
+   *
+   * @default true
+   */
+  readonly automaticRecordLogText?: boolean;
 }
 
 /** The text one allowed record may hold on average, so a few long answers cannot make the file large. */
@@ -75,6 +84,17 @@ export function resolveAutomaticRecordLimit(options: object): number | undefined
   return limit;
 }
 
+/** Whether the log repeats the text of an automatic record: the option as the options' own data, and never with a limit. */
+export function resolveAutomaticRecordLogText(options: object): boolean {
+  const given: unknown = ownField(
+    options as MemoryAutomaticRecordOptions,
+    "automaticRecordLogText",
+  );
+  if (given !== undefined && typeof given !== "boolean")
+    throw new TypeError("automaticRecordLogText is true or false.");
+  return given !== false && resolveAutomaticRecordLimit(options) === undefined;
+}
+
 /**
  * Whether `record` is a chat turn or a task episode exactly as the chat wrote it: only the tags and fields those writes set, and
  * never updated or held for review. With `weighedByDream`, the log shows that nothing but a dream updated it.
@@ -115,6 +135,17 @@ export function automaticRecordLogImage(record: JsonObject): JsonObject {
   return image;
 }
 
+function haveOneOwner(one: MemoryRecord, other: MemoryRecord): boolean {
+  return (["orgId", "ownerId", "workspaceId"] as const).every(
+    (field) => ownField(one, field) === ownField(other, field),
+  );
+}
+/** Of the automatic records one write saves, the last of each owner: the limit counts back from it. */
+export function lastOfEachOwner(written: readonly MemoryRecord[]): readonly MemoryRecord[] {
+  return written.filter(
+    (record, index) => !written.slice(index + 1).some((later) => haveOneOwner(record, later)),
+  );
+}
 /**
  * The ids of the automatic records to remove now that `saved`, one of them, is written: the oldest of the same owner past
  * the limit. A record a link names, or that the log says was more than written and weighed by a dream, is kept.
@@ -135,10 +166,7 @@ export function surplusAutomaticRecords(
     if (operation.kind === "record.update" && operation.actorAgentId === DREAM_WRITER)
       weighed.add(operation.memoryId);
     else if (operation.kind !== "record.put") used.add(operation.memoryId);
-  const sameOwner = (record: MemoryRecord): boolean =>
-    (["orgId", "ownerId", "workspaceId"] as const).every(
-      (field) => ownField(record, field) === ownField(saved, field),
-    );
+  const sameOwner = (record: MemoryRecord): boolean => haveOneOwner(record, saved);
   const newestFirst = [...held.records]
     .filter(
       (record) =>

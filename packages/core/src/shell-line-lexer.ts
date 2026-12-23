@@ -21,7 +21,7 @@
  */
 
 export type ShellPart =
-  | { readonly kind: "text"; readonly text: string; readonly quoted: boolean }
+  | { readonly kind: "text"; readonly text: string; readonly quoted: boolean; /** Empty only as Bash 5 decodes a `$'…'`: an older Bash or another shell can read text here. */ readonly decodedEmpty?: true }
   /** `$NAME`, `${NAME}`, `$1`, `${10}`, `$@`, `$*`, `$#`, `$?`, `$$`, `$!`, `$-`, `$0`. */
   | { readonly kind: "param"; readonly name: string; readonly quoted: boolean }
   /** `${…}` with an operator (`${X:-y}`, `${#X}`, `${X/a/b}`, `${!X}`…): `text` is what is between the braces. */
@@ -45,6 +45,8 @@ export interface ShellRedirect {
   readonly target?: ShellWord;
   /** Here-document body: text parts when the delimiter was quoted, otherwise parts with expansions. */
   readonly heredoc?: readonly ShellPart[];
+  /** Where the here-document body sits in the line, `[start, end)`: set for a top-level redirect only. */
+  readonly heredocSpan?: readonly [number, number];
 }
 
 export type ShellToken =
@@ -58,6 +60,15 @@ export type ShellToken =
 export interface ShellLexResult {
   readonly tokens: readonly ShellToken[];
   readonly anomalies: readonly string[];
+  /** The line holds a `$'…'` string, which is read here as Bash reads it. */
+  readonly bashQuotes: boolean;
+  /**
+   * Where each word of the line itself (not of a substitution) stands in it, and the target of each redirect: for a
+   * here-document, where its text stands.
+   */
+  readonly spans: ReadonlyMap<ShellWord, readonly [start: number, end: number]>;
+  /** The same for the words of its `$(…)` and `<(…)`. */
+  readonly innerSpans: ReadonlyMap<ShellWord, readonly [start: number, end: number]>;
 }
 
 const MAX_NESTING = 16;
@@ -69,29 +80,32 @@ const WORD_BREAK = new Set([" ", "\t", "\n", ";", "&", "|", "(", ")", "<", ">"])
 export function lexShellLine(line: string): ShellLexResult {
   const lexer = new Lexer(line, 0, []);
   const tokens = lexer.list(false);
-  return { tokens, anomalies: lexer.anomalies };
+  return { tokens, anomalies: lexer.anomalies, bashQuotes: lexer.seen.bashQuotes === true, spans: lexer.spans, innerSpans: lexer.innerSpans };
 }
 
 interface PendingHeredoc {
   readonly delimiter: string;
   readonly stripTabs: boolean;
   readonly quoted: boolean;
-  readonly redirect: { heredoc?: readonly ShellPart[] };
+  readonly redirect: { readonly target: ShellWord; heredoc?: readonly ShellPart[]; heredocSpan?: readonly [number, number] };
 }
 
 class Lexer {
   private i = 0;
   private pending: PendingHeredoc[] = [];
+  readonly spans = new Map<ShellWord, readonly [number, number]>();
+  readonly innerSpans = new Map<ShellWord, readonly [number, number]>();
 
   /**
    * `anomalies` is shared with every nested lexer, so one list reports the whole line; `closes`
-   * ({@link arithmeticCloses}, filled on first use) with those that read the same text.
+   * ({@link arithmeticCloses}, filled on first use) with those that read the same text. `seen` is shared as `anomalies` is.
    */
   constructor(
     private readonly src: string,
     private readonly depth: number,
     readonly anomalies: string[],
-    private readonly closes: { of?: Int32Array } = {}
+    private readonly closes: { of?: Int32Array } = {},
+    readonly seen: { bashQuotes?: boolean } = {}
   ) {}
 
   /** A token list; with `closeParen`, stops after the `)` that closes a `$(`/`<(`. */
@@ -141,7 +155,9 @@ class Lexer {
         tokens.push(this.redirect(redirect[1]!));
         continue;
       }
+      const start = this.i;
       const word = this.word();
+      this.spans.set(word, [start, this.i]);
       // `case … in pat)` inside `$(…)`: that `)` ends a pattern, not the substitution. Counted only at
       // a command position (first token, or after an operator), where `case`/`esac` are keywords.
       const previous = tokens[tokens.length - 1];
@@ -163,8 +179,10 @@ class Lexer {
       this.anomalies.push(`redirect ${op} has no target`);
       return { kind: "redirect", op };
     }
+    const start = this.i;
     const target = this.word();
-    const result: { kind: "redirect"; op: string; target: ShellWord; heredoc?: readonly ShellPart[] } = { kind: "redirect", op, target };
+    this.spans.set(target, [start, this.i]);
+    const result: { kind: "redirect"; op: string; target: ShellWord; heredoc?: readonly ShellPart[]; heredocSpan?: readonly [number, number] } = { kind: "redirect", op, target };
     if (op === "<<" || op === "<<-") {
       this.pending.push({
         delimiter: target.parts.map((part) => (part.kind === "text" ? part.text : "")).join(""),
@@ -182,16 +200,21 @@ class Lexer {
     this.pending = [];
     for (const doc of pending) {
       const lines: string[] = [];
+      const start = this.i;
+      let end = start;
       let closed = false;
       while (this.i < this.src.length) {
-        const end = this.src.indexOf("\n", this.i);
-        const raw = this.src.slice(this.i, end < 0 ? this.src.length : end);
-        this.i = end < 0 ? this.src.length : end + 1;
+        const newline = this.src.indexOf("\n", this.i);
+        const raw = this.src.slice(this.i, newline < 0 ? this.src.length : newline);
+        end = this.i;
+        this.i = newline < 0 ? this.src.length : newline + 1;
         const lineText = doc.stripTabs ? raw.replace(/^\t+/, "") : raw;
         if (lineText === doc.delimiter) { closed = true; break; }
         lines.push(lineText);
       }
+      if (this.depth === 0) doc.redirect.heredocSpan = [start, closed ? end : this.src.length];
       if (!closed && lines.length > 0) this.anomalies.push("unterminated here-document");
+      this.spans.set(doc.redirect.target, [start, end]);
       const body = lines.length > 0 ? `${lines.join("\n")}\n` : "";
       doc.redirect.heredoc = doc.quoted ? [{ kind: "text", text: body, quoted: true }] : this.sub(body).expandingText(undefined);
     }
@@ -220,11 +243,12 @@ class Lexer {
         continue;
       }
       if (ch === "'") { flush(); this.i += 1; parts.push({ kind: "text", text: this.until("'", "single quote"), quoted: true }); continue; }
-      if (ch === "$" && src[this.i + 1] === "'") { flush(); this.i += 2; parts.push({ kind: "text", text: this.ansiC(), quoted: true }); continue; }
+      if (ch === "$" && src[this.i + 1] === "'") { flush(); this.i += 2; const decoded = this.ansiC(); parts.push({ kind: "text", text: decoded, quoted: true, ...(decoded === "" ? { decodedEmpty: true as const } : {}) }); continue; }
       if (ch === "\"" || (ch === "$" && src[this.i + 1] === "\"")) {
         flush();
         this.i += ch === "$" ? 2 : 1;
-        parts.push(...this.expandingText("\""));
+        const inner = this.expandingText("\"");
+        parts.push(...(inner.length > 0 ? inner : [{ kind: "text" as const, text: "", quoted: true }])); // `""` is a word of its own, as `''` is
         continue;
       }
       if (ch === "`" || ch === "$") {
@@ -321,10 +345,11 @@ class Lexer {
 
   private nestedList(): ShellToken[] {
     if (this.depth >= MAX_NESTING) { this.anomalies.push("nesting too deep"); this.i = this.src.length; return []; }
-    const lexer = new Lexer(this.src, this.depth + 1, this.anomalies, this.closes);
+    const lexer = new Lexer(this.src, this.depth + 1, this.anomalies, this.closes, this.seen);
     lexer.i = this.i;
     const tokens = lexer.list(true);
     this.i = lexer.i;
+    for (const [word, span] of [...lexer.spans, ...lexer.innerSpans]) this.innerSpans.set(word, span);
     return tokens;
   }
 
@@ -337,7 +362,7 @@ class Lexer {
       this.anomalies.push("nesting too deep");
       return new Lexer("", this.depth + 1, this.anomalies);
     }
-    return new Lexer(text, this.depth + 1, this.anomalies);
+    return new Lexer(text, this.depth + 1, this.anomalies, {}, this.seen);
   }
 
   private until(close: string, what: string): string {
@@ -353,6 +378,7 @@ class Lexer {
    * decoded NUL ends its text (`$'-S\0s'` is `-S`), because Bash's strings are C strings.
    */
   private ansiC(): string {
+    this.seen.bashQuotes = true;
     const src = this.src;
     const start = this.i;
     while (this.i < src.length && src[this.i] !== "'") this.i += src[this.i] === "\\" ? 2 : 1;

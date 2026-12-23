@@ -23,9 +23,9 @@ export function webResearchCapabilityInstructions(
   if (hasSearch) {
     lines.push(
       "Treat `web_search` results as a ranked candidate set, not as opened-source evidence. " +
-      "Make each search answer one explicit missing evidence need, request enough candidates in that call, " +
+      "Make each search answer one explicit missing evidence need, " +
       "and inspect the best unvisited candidate before reformulating. If another search returns no materially " +
-      "new candidates, reuse or read the candidates already present; search again only for a distinct missing fact.",
+      "new candidates, read those already present; search again only for a distinct missing fact.",
     );
   }
   if (fetchTool !== undefined) {
@@ -37,8 +37,8 @@ export function webResearchCapabilityInstructions(
         "have switched to the browser automatically. A failed or blocked candidate " +
         "justifies one alternate candidate, not an open-ended search-and-browser loop."
       : `Use \`${fetchTool}\` for ordinary read-only web pages, documents, and PDFs. ` +
-        "A failed or blocked candidate justifies one alternate programmatic candidate or source; if that also fails, " +
-        "preserve the gap as unresolved instead of entering an open-ended retrieval loop.");
+        "A failed or blocked candidate justifies one alternate programmatic candidate or source; " +
+        "if that also fails, preserve the gap.");
   }
   if (batchFetchTool !== undefined) {
     lines.push(
@@ -52,11 +52,11 @@ export function webResearchCapabilityInstructions(
   }
   if (hasSearch && fetchTool !== undefined) {
     lines.push(
-      "When several independent searches are already known before any result is needed, request them together " +
-      "in one tool-call plan so the read-only searches can run concurrently. Once candidate URLs are known, " +
-      "request independent page reads in one plan to avoid extra model round trips; " +
-      (hasBrowser ? "browser/session and artifact reads" : "artifact-producing reads") +
-      " may still execute serially. Keep dependent steps sequential: never invent a page URL before its " +
+      "When several independent searches are already known, request them together " +
+      "in one tool-call plan so they can run concurrently, " +
+      "and independent page reads in one plan too " +
+      (hasBrowser ? "(browser/session and artifact reads may execute serially)" : "(artifact-producing ones may execute serially)") +
+      ". Keep dependent steps sequential: never invent a page URL before its " +
       "search result supplies it.",
     );
   }

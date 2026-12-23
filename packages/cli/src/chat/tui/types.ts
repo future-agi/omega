@@ -26,6 +26,7 @@ import type { ChatWorkflowMode, ChatWorkflowStatus } from "../workflow-route-sta
 import type { ChatWorkflowTurnReceipt } from "../workflow-turn-receipt.js";
 import type { TuiOAuthLoginHooks } from "./oauth-login-relay.js";
 import type { PendingLoginInfo } from "./pending-login.js";
+import type { SocietyRetryWait } from "./society-retry-wait.js";
 import type { DiffSummary } from "./markdown-format.js";
 
 export type TuiRole = "user" | "assistant" | "system" | "tool";
@@ -36,6 +37,8 @@ export interface TuiToolCard {
   readonly state: TuiToolState;
   readonly detail?: string;
   readonly output?: string;
+  /** Absolute path to the complete body when the in-memory preview is bounded. */
+  readonly outputPath?: string;
   /** The full untouched receipt behind a condensed `output`, shown by `/verbose` (evidence, never destroyed). */
   readonly raw?: string;
   readonly summary?: string;
@@ -60,9 +63,18 @@ export interface TuiCompactionSummary {
 export interface TuiMessage {
   readonly answerLinks?: readonly import("./answer-links.js").AnswerLink[];
   readonly id: string;
+  /**
+   * This is a new version of the row with the same id, so it replaces that row in place. Without it a
+   * message is always a new row, even when another row already uses its id.
+   */
+  readonly updatesRow?: true;
   readonly role: TuiRole;
   /** Markdown text (assistant) or plain text (user/system). */
   readonly text: string;
+  /** The provider's bounded reasoning stream, retained after an assistant turn settles. */
+  readonly reasoning?: string;
+  /** How long the provider spent emitting retained reasoning, when known. */
+  readonly reasoningDurationMs?: number;
   /**
    * A restored `/compact` summary row: its label (`summary (turns 1–2)`) and the summary
    * text exactly as the session store holds it. Painted as a muted system block, not as a user turn.
@@ -104,6 +116,8 @@ export interface TuiTool {
   readonly detail?: string;
   /** The tool's output/result body (ST2c) — rendered truncated under the card. */
   readonly output?: string;
+  /** Absolute path to the complete body when the in-memory preview is bounded. */
+  readonly outputPath?: string;
   /** The full untouched receipt behind a condensed `output`, shown by `/verbose`. */
   readonly raw?: string;
   /** Short human-readable result summary for compact transcript rows. */
@@ -158,6 +172,8 @@ export interface TuiStatus {
    * no effort setting. Undefined: not known (the `/effort` menu then offers the whole ladder).
    */
   readonly effortLevels?: readonly string[] | undefined;
+  /** True when `/effort off` is available; it suppresses provider reasoning even on models with no native ladder. */
+  readonly effortOff?: boolean | undefined;
   /** True when no level is sent and the model runs on its own default until one is picked. */
   readonly effortModelDecides?: boolean | undefined;
   /**
@@ -201,6 +217,8 @@ export interface TuiStatus {
     readonly estimated: boolean;
   };
   readonly bgTasks: number;
+  /** Shared background-lane attention summary used by the tray and terminal title. */
+  readonly backgroundAttention?: import("../lane-attention.js").LaneAttentionSummary;
   /** True while a turn is in flight (drives the spinner). */
   readonly busy: boolean;
   /**
@@ -220,6 +238,8 @@ export interface TuiStatus {
   readonly statusLabel: string;
   /** Last visible route choice: direct, organism/task-tree, or live society. */
   readonly workflow?: TuiWorkflowStatus;
+  /** The society calls waiting to be sent again after a refusal; undefined while none waits. */
+  readonly societyWait?: SocietyRetryWait | undefined;
   /** Last settled workflow route receipt for audit/debug surfaces. */
   readonly workflowReceipt?: ChatWorkflowTurnReceipt | undefined;
   /**
@@ -369,7 +389,7 @@ export interface TuiApprovalRequest extends K1DisplayCarrier {
   /** Server or gate context that supplements the actionable command preview. */
   readonly detail?: string;
   /** Structured action kind when the approval source provides one. */
-  readonly kind?: string;
+  readonly kind?: string; /** Omega's own line about a command that runs in the background: for how long, and past what. */ readonly background?: string;
   /** Original request timestamp when available. */
   readonly requestedAt?: string;
   /** Explicit capabilities for this approval; omitted for the local once/session/always/deny flow. */
@@ -505,6 +525,12 @@ export interface ChatTuiController {
   /** User submitted a line (a task or a /slash command). */
   submit(text: string): void;
   /**
+   * The text behind the paste tokens of the line about to be submitted (now, or later from the queue). A controller
+   * that attaches `@path` files or images reads them from the rest of the line only. Optional: absent, the whole line
+   * is read as typed.
+   */
+  notePastedText?(payloads: readonly string[]): void;
+  /**
    * Submit a prompt from a local automation client without touching the visible composer. The reply is
    * an admission receipt, not a model completion receipt; the prompt may still be queued behind a turn.
    */
@@ -545,6 +571,11 @@ export interface ChatTuiController {
    * `/…` commands here so stateful commands mutate the same session as turns.
    */
   dispatchSlash?(line: string): void;
+  /**
+   * Does this name (`/pr-reviewer`) run a command right now? Also true for the skills, plugin commands, saved
+   * workflows and project commands of this session, which no list of the App holds. False until the session started.
+   */
+  answersSlash?(token: string): boolean;
   /** Fork the current session, rewind through a selected user turn, and return its text for editing. */
   editTranscriptTurn?(turn: number): Promise<TuiTranscriptEditResult>;
   /** Run a `!cmd` quick-shell through the governed sandbox, rendering output to the transcript. */
@@ -561,8 +592,11 @@ export interface ChatTuiController {
    * chooser opens, so a running server shows as ready with its installed models (TUI-B06).
    */
   refreshModelOptions?(): void;
-  /** Complete first-run onboarding with a real provider/model and persist setup completion. */
-  completeOnboarding?(vendor: string): TuiOnboardingCompletion | Promise<TuiOnboardingCompletion>;
+  /**
+   * Complete first-run onboarding with a real provider and model (the provider's default when `modelId` is absent)
+   * and persist setup completion. A session whose start was refused is started on that choice first.
+   */
+  completeOnboarding?(vendor: string, modelId?: string): TuiOnboardingCompletion | Promise<TuiOnboardingCompletion>;
   /**
    * Read and persist an existing Codex login; never a Claude Code login.
    * Omitted vendors preserves unrestricted Codex reuse. An empty list reads and stores nothing.
@@ -622,6 +656,8 @@ export interface ChatTuiController {
   }>;
   /** Apply a checklist selection to one server and re-bridge it live. */
   setMcpToolSelection?(target: string, selection: McpToolSelectionConfig): Promise<{ readonly ok: boolean; readonly note: string }>;
+  /** Admit the latest pinned tools/prompts surface for one server. */
+  trustMcpSurface?(target: string): Promise<{ readonly ok: boolean; readonly note: string }>;
   /** Phase MCP 3b — store a server secret (by env var) to the governed 0600 store; injected at next start. */
   storeMcpSecret?(envVarName: string, value: string): void;
   /** Add a named `/secret` value to this session's shell environment after storing it. */
@@ -644,9 +680,9 @@ export interface ChatTuiController {
   /** UI-G4 — `/diff [args]`: compute the working-tree diff + render it into the transcript as a clean diff card. */
   showDiff?(argv: readonly string[]): void;
   /** UI-G1 — `/undo`: reverse-apply the last turn's file edits (git apply -R). */
-  undoEdits?(): void;
-  /** UI-G1 — `/redo`: re-apply the last undone turn's file edits. */
-  redoEdits?(): void;
+  undoEdits?(force?: boolean): void;
+  /** UI-G1 — `/redo`: re-apply the last undone turn's file edits, or put back the files the last `/rewind` restored. */
+  redoEdits?(force?: boolean): void;
   /**
    * Phase V — schedule a prompt to run later/recurring (persisted, fires through onScheduledFire). A
    * command monitor is inspected by the sandbox first and may be confirmed on the approval card; a
@@ -676,6 +712,8 @@ export interface ChatTuiController {
   currentSessionId?(): string;
   /** Load a session's transcript as TUI messages (for resume reload, SE1b). */
   loadSessionTranscript?(id: string): Promise<readonly TuiMessage[]>;
+  /** The command the exit line gives to reopen this session. */
+  resumeHint?(session: { readonly sessionId: string; readonly recordId: string }): string;
   /** Attach this controller to an existing remote session and replay its governed event stream. */
   attachSession?(id: string): Promise<void>;
   /** Select a durable managed conversation, restore its state, and resume its stream when active. */
@@ -702,7 +740,7 @@ export interface ChatTuiController {
   setWorkflowMode?(mode: ChatWorkflowRouteOverride): void;
   /** The current society depth + agent budget (R17, `/society-config`) — see what the multi-agent run will use. */
   societyConfig?(): { readonly depth: number; readonly maxAgents?: number; readonly maxDepth?: number; readonly memberCopies?: boolean };
-  /** Set the society recursion depth (0–4) for future turns (R17); returns the clamped value applied. */
+  /** Set the society recursion depth (0 or more; Infinity for no limit) for future turns (R17); returns the value applied. */
   setSocietyDepth?(n: number): number;
   /** Set the society agent budget (max agents) for future turns (R17); returns the clamped value applied. */
   setSocietyAgents?(n: number): number;
@@ -714,6 +752,10 @@ export interface ChatTuiController {
   addressee?(): string | undefined;
   /** List running processes/tasks for the `/processes` manager (Phase U). */
   listProcesses?(): readonly RunningProcess[];
+  /** Roots of live background worktrees, tried before the main workspace for `/links` file references. */
+  answerLinkWorkspaces?(): readonly string[];
+  /** Async process snapshot for the live panel; avoids running `ps` on the Ink event loop. */
+  listProcessesAsync?(): Promise<readonly RunningProcess[]>;
   /** The deliberate facts Omega remembers about the user in this workspace (R14, `/memory`) — inspectable
    *  governed memory. Resolves to the stored `user-fact` contents (newest-ish first), or [] if none / no store. */
   recallUserFacts?(): Promise<readonly string[]>;
@@ -745,6 +787,8 @@ export interface ChatTuiController {
   permissionMode?(): ChatPermissionMode;
   /** Set the named permission mode (Phase Y) — drives the approval-gate policy + HUD tag. */
   setPermissionMode?(mode: ChatPermissionMode): void;
+  /** Why the managed settings forbid this mode, or undefined when it may be set. A forbidden one is not taken over. */
+  permissionModeRefusal?(mode: ChatPermissionMode): string | undefined;
   /**
    * Operator-only `/mode full-access --task`: full access until the current (or next) task ends,
    * then the session mode returns. Refused from plan mode, by managed settings, or by an untrusted
@@ -767,8 +811,13 @@ export interface ChatTuiController {
   setBrowserAutonomy?(mode: "auto" | "approve"): void;
   /** True when initial provider startup failed (TUI-STARTUP-001) and no live session is active. */
   hasStartupFailure?(): boolean;
+  /** Invalidate active in-memory provider credentials after sign-out or credential removal. */
+  invalidateCredentials?(removedVendors: readonly string[]): Promise<{
+    readonly invalidatedActive: boolean;
+    readonly note?: string;
+  }>;
   /** Retry provider startup in-process after fixing credentials (e.g. via /login or /retry-start). */
-  retryStart?(overrideVendor?: string): Promise<{ ok: boolean; reason?: string }>;
+  retryStart?(overrideVendor?: string, overrideModel?: string): Promise<{ ok: boolean; reason?: string }>;
   /**
    * F30 — the display settings this screen owns (the App keeps them in React state + the preferences
    * file). The App calls this at mount and on every change so the backend receipts that report them

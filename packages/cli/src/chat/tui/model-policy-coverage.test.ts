@@ -21,6 +21,7 @@ import {
 } from "../managed-settings.js";
 import { resolveChatStartupRuntime } from "../startup-runtime.js";
 import { createLiveTuiController } from "./live-controller.js";
+import { VENDOR_PROFILES } from "../../connect/backend.js";
 import type { ChatTuiController, TuiEventHandlers } from "./types.js";
 
 /**
@@ -28,7 +29,8 @@ import type { ChatTuiController, TuiEventHandlers } from "./types.js";
  * the session came to use it: a flag, a saved config, `--model auto`, a second model, or provider setup. Every
  * request goes to a stub, so `sent` is the proof: `host|model` for each call that would have left the machine.
  */
-const SLASH_MODEL = "meta-llama/Llama-3.3-70B-Instruct-Turbo"; // Together's default
+const SLASH_MODEL = "zai-org/GLM-5.3-Flash"; // Together's default
+const TOGETHER_DEFAULT = VENDOR_PROFILES.together.defaultModel;
 const deny = (...denylist: string[]) => ({ models: { denylist } });
 const allow = (...allowlist: string[]) => ({ models: { allowlist } });
 
@@ -206,12 +208,12 @@ describe("provider-wide model rules", () => {
     expect(checkManagedModelPolicy(deny("together/*"), SLASH_MODEL, "together-eu").allowed).toBe(
       true,
     );
-    expect(checkManagedModelPolicy(deny("meta-llama"), SLASH_MODEL, "together").allowed).toBe(true);
+    expect(checkManagedModelPolicy(deny("zai-org"), SLASH_MODEL, "together").allowed).toBe(true);
   });
 
   it("drops only the provider's own name from an id", () => {
     expect(
-      checkManagedModelPolicy(deny("meta-llama/*"), `together/${SLASH_MODEL}`, "together").allowed,
+      checkManagedModelPolicy(deny("zai-org/*"), `together/${SLASH_MODEL}`, "together").allowed,
     ).toBe(false);
     expect(checkManagedModelPolicy(deny("gpt-5"), "together:gpt-5", "together").allowed).toBe(
       false,
@@ -260,7 +262,7 @@ describe("chat startup names the provider the session sends to", () => {
       ["--backend", "together"],
       undefined,
       "together",
-      `api.together.xyz|${SLASH_MODEL}`,
+      `api.together.xyz|${TOGETHER_DEFAULT}`,
     ],
     [
       "a --model together/... route",
@@ -304,7 +306,7 @@ describe("chat startup names the provider the session sends to", () => {
 
   it("a --model together/... route follows a rule for the bare model id", async () => {
     const args = ["--model", `together/${SLASH_MODEL}`];
-    for (const rule of ["meta-llama/*", SLASH_MODEL, "together:meta-llama/*"]) {
+    for (const rule of ["zai-org/*", SLASH_MODEL, "together:zai-org/*"]) {
       const denied = world(deny(rule));
       expect((await denied.line(args)).code, rule).toBe(2);
       expect((await denied.tui(args)).said(), rule).toContain("Blocked by managed settings");
@@ -316,7 +318,7 @@ describe("chat startup names the provider the session sends to", () => {
   }, 60_000);
 
   it("a provider nickname in --model is checked as the provider it means", async () => {
-    const chat = world(deny("together/meta-llama/*"));
+    const chat = world(deny("together/zai-org/*"));
     expect((await chat.line(["--model", `togetherai/${SLASH_MODEL}`])).code).toBe(2);
     expect(chat.sent).toEqual([]);
   }, 60_000);
@@ -436,18 +438,18 @@ describe("a model other than the one the chat started on", () => {
   it("auto model keeps the current model when its pick is denied", async () => {
     const prompt =
       "fix the race condition in the scheduler, refactor the module and prove it with tests";
-    const keys = { GROQ_API_KEY: "groq-stub", DEEPSEEK_API_KEY: "deepseek-stub" };
+    const keys = { DEEPSEEK_API_KEY: "deepseek-stub", MISTRAL_API_KEY: "mistral-stub" };
     const free = world({}, keys);
     await free.line(["--model", "auto"], undefined, prompt);
     const pick = free.sent.at(-1)!;
-    expect(pick).toContain("api.deepseek.com|"); // the turn moved away from the model the chat started on
+    expect(pick).toContain("api.mistral.ai|"); // the turn moved away from the model the chat started on
 
-    const chat = world(deny("deepseek/*"), keys);
+    const chat = world(deny("mistral/*"), keys);
     const turn = await chat.line(["--model", "auto"], undefined, prompt);
     expect(turn.code).toBe(0);
     expect(turn.out).toContain("(kept ");
     expect(chat.sent.length).toBeGreaterThan(0);
-    expect(chat.sent.filter((request) => request.startsWith("api.deepseek.com"))).toEqual([]);
+    expect(chat.sent.filter((request) => request.startsWith("api.mistral.ai"))).toEqual([]);
   }, 60_000);
 
   it("the second model of a one-shot run is not called when the policy refuses it", async () => {
@@ -512,7 +514,19 @@ describe("choosing a provider saves nothing the policy refuses", () => {
     const chat = world(allow("corp/*", "together/*"));
     const typed = await chat.line(["--backend", "corp"], ["/getstarted use together", "/exit"]);
     expect(typed.out).toContain("ready to use");
-    expect(chat.project()).toMatchObject({ backend: "together", model: SLASH_MODEL });
+    expect(chat.project()).toMatchObject({ backend: "together" });
+    expect(chat.project()).not.toHaveProperty("model"); // the default is not saved, so a newer one applies by itself
+  }, 60_000);
+
+  it("/getstarted use checks the model that was named, not the provider's default", async () => {
+    const chat = world(deny("corp-other"));
+    const typed = await chat.line(
+      ["--backend", "corp"],
+      ["/getstarted use corp corp-other", "/exit"],
+    );
+    expect(typed.out).toMatch(/was not selected\..*corp-other.*managed policy/u);
+    expect(typed.out).not.toContain("ready to use");
+    expect(chat.project()).toBeUndefined();
   }, 60_000);
 
   it("/getstarted use claude-code answers to rules for Anthropic", async () => {
@@ -686,7 +700,7 @@ describe("choosing a provider saves nothing the policy refuses", () => {
       },
       {
         name: "model shorthand opus denied by canonical id",
-        policy: deny("claude-opus-5-5"),
+        policy: deny(VENDOR_PROFILES.anthropic.defaultModel),
         extraEnv: { ANTHROPIC_API_KEY: "anthropic-stub" },
         args: [
           "--answers",
@@ -750,8 +764,8 @@ describe("choosing a provider saves nothing the policy refuses", () => {
     expect(savedConfig.backend).toBe("together");
     expect(savedConfig.model).toBe("allowed-model");
 
-    // Detected ANTHROPIC_API_KEY with OMEGA_ANTHROPIC_MODEL=opus must be refused when claude-opus-5-5 is denied.
-    const wShorthand = world(deny("claude-opus-5-5"), {
+    // Detected ANTHROPIC_API_KEY with OMEGA_ANTHROPIC_MODEL=opus must be refused when the model it stands for is denied.
+    const wShorthand = world(deny(VENDOR_PROFILES.anthropic.defaultModel), {
       TOGETHER_API_KEY: "",
       ANTHROPIC_API_KEY: "anthropic-stub-key",
       OMEGA_ANTHROPIC_MODEL: "opus",
@@ -845,11 +859,11 @@ describe("provider-switch refusals name the managed policy", () => {
     writeFileSync(path.join(chat.root, "managed-settings.json"), "{ not json");
     await expect(controller.switchModel?.("openai")).resolves.toMatchObject({
       ok: false,
-      reason: expect.stringMatching(/managed settings failed closed/i),
+      reason: expect.stringMatching(/managed settings failed closed\. .*managed-settings\.json": /i),
     });
     await expect(controller.completeOnboarding?.("openai")).resolves.toMatchObject({
       ok: false,
-      reason: expect.stringMatching(/managed settings failed closed/i),
+      reason: expect.stringMatching(/managed settings failed closed\. .*managed-settings\.json": /i),
     });
   }, 60_000);
 
@@ -1086,7 +1100,7 @@ describe("provider-switch refusals name the managed policy", () => {
       readFileSync(path.join(wNoPolicy.env.OMEGA_HOME!, "config.json"), "utf8"),
     ) as { backend?: string; model?: string };
     expect(userCfg.backend).toBe("together");
-    expect(userCfg.model).toBe(SLASH_MODEL);
+    expect(userCfg.model).toBeUndefined(); // the default is not saved, so a newer one applies by itself
 
     // 3. With no managed policy, headless --answers preserves typed aliases/shorthands and OMEGA_ANTHROPIC_MODEL=opus prints Ready. Model: opus.
     const wAnswers = world(
@@ -1146,10 +1160,10 @@ describe("provider-switch refusals name the managed policy", () => {
     expect(claudeReadyCode, claudeReadyOut.join("")).toBe(0);
     expect(claudeReadyOut.join("")).toContain("Ready. Model: sonnet");
 
-    // 5. When Enter offers OAuth sign-in (openai), a policy permitting OAuth's default (gpt-5.6-terra)
-    //    must still show the key/Enter prompt instead of refusing gpt-4o up front, while pasting an
+    // 5. When Enter offers OAuth sign-in (openai), a policy permitting OAuth's default (gpt-6-luna)
+    //    must still show the key/Enter prompt instead of refusing gpt-6.2-sol up front, while pasting an
     //    API key at that prompt is refused before verification or storage.
-    for (const policy of [allow("openai/gpt-5*"), deny("gpt-4o")] as const) {
+    for (const policy of [allow("openai/gpt-6-*"), deny(VENDOR_PROFILES.openai.defaultModel)] as const) {
       const wEnter = world(policy, { TOGETHER_API_KEY: "" });
       const seenPrompts: string[] = [];
       const enterOut: string[] = [];
@@ -1238,7 +1252,7 @@ describe("each way to a model reads the policy at that moment", () => {
     async (_name, policy) => {
       const { out, models } = await lineSwitch("together", "other-model", policy);
       expect(out).toMatch(blocked);
-      expect(models).toContain(SLASH_MODEL);
+      expect(models).toContain(TOGETHER_DEFAULT);
       expect(models).not.toContain("other-model");
     },
     60_000,

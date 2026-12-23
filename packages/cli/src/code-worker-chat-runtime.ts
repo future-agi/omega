@@ -14,7 +14,6 @@ import {
   createChunkerFromProvider,
   createMetacognitionFromProvider,
   createBriefSynthesizerFromProvider,
-  createLocalUnifiedMind,
   createContextRotDetector,
   createModelAdversarialVerifier,
   createSpendBudgetedModelProvider,
@@ -45,14 +44,15 @@ import {
   type RunOutput,
   type SandboxFactory,
   type SurfaceParityAttestation,
-  type ToolApprovalDecision, type ToolApprovalHandler, type RuntimeContext,
+  type ToolApprovalDecision, type ToolApprovalHandler,
+  type RuntimeContext,
   type ToolApprovalRequest,
   type ToolDefinition,
   type ToolResult,
   type TraceEvent,
   teeWithDefaultTraceEgress
 } from "@omega/core";
-import { directoryTrustAutoApprovalGate } from "./chat/directory-trust.js"; import { forgeCallsByName, reducedRunStopFor } from "./chat/reduced-run-stop.js"; import { omegaToolCallEnv } from "./chat/tool-call-ancestry.js";
+import { openMind } from "./project-memory-store.js"; import { directoryTrustAutoApprovalGate } from "./chat/directory-trust.js"; import { forgeCallsByName, reducedRunStopFor } from "./chat/reduced-run-stop.js"; import { omegaToolCallEnv } from "./chat/tool-call-ancestry.js";
 import {
   firstApprovalRequirement, RE_DECIDE_WITH_OMEGA_CHAT, reducedForgeApprovalRequirement, reducedNetworkApprovalRequirement, reducedTrustSessionNotice,
   unattendedReducedTrustDecision, type ForgeToolMembership
@@ -315,7 +315,7 @@ async function runDefaultCodeWorkerChatRuntime(
   // ~/.omega on every invocation (incl. tests/CI). `--mind-dir <path>` also sets it. The in-process
   // organs below are the ones that default-ON. --no-memory / --minimal forces ephemeral even if a dir is given.
   const mindDir = organOn("memory") ? process.env.OMEGA_CODE_WORKER_MIND_DIR : undefined;
-  const mind = mindDir !== undefined && mindDir.length > 0 ? createLocalUnifiedMind(mindDir) : undefined;
+  const mind = mindDir !== undefined && mindDir.length > 0 ? openMind(mindDir, false) : undefined;
   // Fail-closed memory governance ("learns safely") — DEFAULT-ON whenever a durable SHARED mind is
   // active: every memory write passes the runtime write-gate, and a write into a store that already
   // carries an unreviewed high-risk contradiction (or a dangling conflict link) is rejected fail-closed.
@@ -1595,7 +1595,7 @@ export function codeWorkerChatRuntimeRunInput(
 export function codeWorkerChatSandboxPolicy(input: Pick<RunCodeWorkerChatRuntimeInput, "args" | "sandboxRoot" | "profile">) {
   return {
     mode: "local" as const,
-    root: input.sandboxRoot, confineShell: resolveSurfaceShellConfinement(input.args), // default `auto` (audit L05-F18)
+    root: input.sandboxRoot, confineShell: resolveSurfaceShellConfinement(input.args), unattended: true, // default `auto` (audit L05-F18)
     inheritEnv: hasFlag(input.args, "--inherit-env"), env: { ...omegaToolCallEnv("omega code-worker") },
     ...(hasFlag(input.args, "--no-command-approval")
       ? {}

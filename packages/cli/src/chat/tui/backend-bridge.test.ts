@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { dispatchBackendSlashCommand, offlineSlashRefusal } from "./backend-bridge.js";
 import type { ChatCommandIo } from "../types.js";
+import { useOwnOmegaHome } from "../own-omega-home.test-helper.js";
+
+useOwnOmegaHome();
 
 describe("dispatchBackendSlashCommand", () => {
   it("returns a stable redacted failure for a bridge exception", async () => {

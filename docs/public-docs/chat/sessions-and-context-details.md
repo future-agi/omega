@@ -1,7 +1,7 @@
 # Project instructions, context files and restarts
 <!-- page: type=reference status=ready applies-to=cli,chat -->
 
-This page holds project instruction loading, context file conventions and restart context behavior for [Sessions and context](sessions-and-context.md).
+This page holds project instruction loading, context file conventions, the context percentage, dropped messages, several chats in one project and restart context behavior for [Sessions and context](sessions-and-context.md).
 
 ## Project instructions
 
@@ -77,7 +77,58 @@ The word "project" is a display label, not a separate scope. `scopes.visible` is
 
 <details><summary>Source</summary>
 
-`/add`, `@path` and `/learn` are registry commands ([Slash commands](slash-commands.md)); the `@` prefix is `packages/cli/src/chat/tui/keybindings.ts:75-81`. The memory store path is `packages/cli/src/chat-command.ts:1061-1089`. The `/memory` record states the scope and `"isolation": "fail-closed"` (`omega-chat-memory-transparency/v0`), which `context.test.ts` pins. The `workspace` to `project` label is `MemoryScopeStatus` and `scopeLabel` in `packages/cli/src/chat/memory-transparency-surface.ts:111-117`, `:938-942` and `:1925-1928`; the `scope` object is at `:1083-1090`.
+`/add`, `@path` and `/learn` are registry commands ([Slash commands](slash-commands.md)); the `@` prefix is `packages/cli/src/chat/tui/keybindings.ts:75-81`. The memory store path is `packages/cli/src/chat-command.ts:1082-1110`. The `/memory` record states the scope and `"isolation": "fail-closed"` (`omega-chat-memory-transparency/v0`), which `context.test.ts` pins. The `workspace` to `project` label is `MemoryScopeStatus` and `scopeLabel` in `packages/cli/src/chat/memory-transparency-surface.ts:111-117`, `:988-992` and `:1993-1996`; the `scope` object is at `:1135-1142`.
+
+</details>
+
+## Read the pressure percentage
+
+Each automatic trigger fires once per crossing. A 90% fold or prompt also uses up the forecast, so pressure that falls back to between 70% and 90% shows no forecast. At 90% or more with too few older turns to fold, chat shows neither and checks again after the next turn.
+
+The percentage in the forecast and fold notices, and the `pct` field of the line-mode JSON record `{"autoCompaction":{"kind":"forecast","pct":89}}`, is tokens used divided by the model's context window, times 100, rounded. It can pass 100. Tokens used is the larger of two counts:
+
+- An estimate of the next request at about four characters per token: the conversation history, the agent instructions and the tool schemas. The full-screen interface also counts pinned files, and after a turn with a single model call it scales the estimate to match the provider's reported tokens.
+- The token count the provider reported for the latest model call: input plus output tokens in line mode, input tokens in the full-screen interface.
+
+The estimate leaves out recalled memory, skills and other text the runtime adds to the system prompt. The provider count includes them, but only when the provider reports usage; otherwise the percentage can read low. The window comes from the provider route, else from the model family, else 128,000 tokens. If the percentage looks low next to the provider's input tokens for one request (a turn with tool calls bills several), run `/compact --dry-run` to see what a fold keeps, then `/compact` to fold before 90%.
+
+## When old messages drop
+
+A long chat can leave old messages out of a request, with or without a fold. With organs on (the default; `--lean` or `--organs lean` turns them off), the context manager limits the history in each request to 60% of what its context window leaves after the instructions and tool schemas. This usually starts near 60% on the chat percentage. When the history passes that limit, the request leaves out the oldest messages, so that the rest fits half of it.
+
+After a fold the adopted summary is the oldest message, so it goes first. Its window falls back to 180,000 tokens, not 128,000. They stay in the session history, and chat prints no line for the cut.
+
+In their place the model sees a user message that starts `[EARLIER IN THIS TASK] The oldest part of this conversation was dropped from view to fit the context window.` When that part held tool calls, each call follows with its main argument and outcome. Next comes how many messages were left out and how many were the user's, then the first line of each of the user's messages, up to 160 characters, for at most 20 messages.
+
+For a dropped summary that line is `[Earlier conversation summary — reference only — the latest user message wins]`. Last comes `If you need something from that part that is not shown here, ask the user for it rather than guess.` If the model loses facts from the summary, run `/compact` again; the new fold summarizes the earlier summary with the later turns.
+
+<details><summary>Source</summary>
+
+The percentage: `packages/cli/src/chat/auto-compaction.ts:71-89`, `packages/cli/src/chat-command.ts:3324-3325`, `packages/cli/src/chat/tui/context-ledger.ts:187-189`, `packages/core/src/context-budget.ts:39-52`. Dropped history and its note: `packages/core/src/runtime-context-manager.ts:1006-1052`, `packages/core/src/context-view-window.ts:49-66`, `packages/core/src/context-dropped-digest.ts:23`.
+
+</details>
+
+## Two chats in one project
+
+You can open as many chats in one project as you like, and run `omega chat "<question>"`, `-p`, `--json` or piped input beside them. Nothing is refused. When you open the full-screen chat or line mode (`--no-tui`) and another chat is open there, the new one says so once, at its start:
+
+```text
+Another chat is open in this folder. Both can change the same files. To give a chat its own copy, start it with omega chat --worktree <name>.
+```
+
+- **The same folder** means this folder, one inside it or one above it, in the same git checkout. When the other chat is in a folder above, the line says `in a folder above this one`. Outside git, the line leaves out the `--worktree` sentence.
+- **`--shared`** hides the line, and does nothing else.
+- **A script** never sees the line: a question on the command line, `-p`, `--json` and piped input print what they print when they run alone.
+- **`omega chat --worktree <name>`** opens the chat in its own git worktree, `.omega/worktrees/<name>`, on its own branch. The first launch makes it, and a later one reopens it, also while another chat uses it. That chat then says that another one is open.
+
+The file tools of the chats on one machine take turns: `edit_file` and `file_write` on one file run one after the other, so an edit from one chat does not undo an edit another chat makes at the same moment. An edit waits up to 40 seconds for the other chat; then it fails and nothing is written. When a chat writes a whole file that something else changed after the chat last read it, the write replaces that version. An open chat then says so under the card and shows the removed lines, and the model gets a warning with those lines.
+
+> [!NOTE]
+> The line covers the chats of one Omega home (`OMEGA_HOME`) on one machine, not a chat with another Omega home, of another user or on another computer. The file tools of two Omega homes still take turns; those of two users or two computers do not. A shell command and your editor never wait for a chat.
+
+<details><summary>Source</summary>
+
+The line is `anotherChatNotice` in `packages/cli/src/chat/live-sessions.ts`, and the worktree is `packages/cli/src/chat/chat-worktree.ts`. The file tools take turns in `packages/core/src/file-mutation-queue.ts`, and the warning is `packages/core/src/file-last-seen.ts`.
 
 </details>
 
@@ -125,6 +176,6 @@ Other copies of a text are not checked, and while one is live an erase of the ot
 
 <details><summary>Source</summary>
 
-The request bodies are what the chat sent to the endpoint; `context-across-sessions.test.ts` asserts the `## AGENTS.md` block and the fact in the first system message. The `remember` tool and the recalled memory block come from the chat's governed memory (`/memory`), and the restored turns from `--continue` (`packages/cli/src/chat-command.ts:565-575`).
+The request bodies are what the chat sent to the endpoint; `context-across-sessions.test.ts` asserts the `## AGENTS.md` block and the fact in the first system message. The `remember` tool and the recalled memory block come from the chat's governed memory (`/memory`), and the restored turns from `--continue` (`packages/cli/src/chat-command.ts:571-581`).
 
 </details>

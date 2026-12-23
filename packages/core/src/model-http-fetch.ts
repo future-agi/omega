@@ -358,7 +358,7 @@ function modelDispatcher(idleTimeoutMs: number): UndiciDispatcher {
 export function withModelDispatcher(fetchImpl: typeof fetch, options: ModelHttpFetchOptions = {}): typeof fetch {
   const dispatcher = modelDispatcher(idleLimit(options));
   return ((input: string | URL | Request, init?: RequestInit) =>
-    fetchImpl(input, { ...init, dispatcher } as RequestInit)) as typeof fetch;
+    withAddressMasked(input, () => fetchImpl(input, { ...init, dispatcher } as RequestInit))) as typeof fetch;
 }
 
 /**
@@ -537,8 +537,8 @@ export function createModelHttpFetch(options: ModelHttpFetchOptions = {}): typeo
       }
     });
   };
-  const fetchImpl: typeof fetch = (input, init) => modelFetch(input, init);
-  directFetches.set(fetchImpl, modelFetch);
+  const masked: typeof modelFetch = (input, init, reportPreconnect) => withAddressMasked(input, () => modelFetch(input, init, reportPreconnect));
+  const fetchImpl: typeof fetch = (input, init) => masked(input, init); directFetches.set(fetchImpl, masked);
   return fetchImpl;
 }
 
@@ -575,3 +575,4 @@ export function keepDirectPost(fetchImpl: typeof fetch, kept: typeof fetch): voi
   });
 }
 import { sameHostFetch, sendsAsIs } from "./same-host-fetch.js";
+import { withAddressMasked } from "./model-address-mask.js";

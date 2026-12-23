@@ -24,7 +24,7 @@ const STATUS = {
   statusLabel: "ready",
 } as TuiStatus;
 
-describe("/mode full-access --task typed in the composer", () => {
+describe("/mode typed in the composer", () => {
   it("asks the controller for task-only full access and never sets the session mode", async () => {
     const setTaskPermissionMode = vi.fn(() => ({ ok: true as const }));
     const setPermissionMode = vi.fn();
@@ -48,6 +48,32 @@ describe("/mode full-access --task typed in the composer", () => {
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("--task"));
     stdin.write("\r");
     await vi.waitFor(() => expect(setTaskPermissionMode).toHaveBeenCalledWith("full-access"));
+    expect(setPermissionMode).not.toHaveBeenCalled();
+  });
+
+  it("says that a forbidden mode is forbidden, and does not report it as set", async () => {
+    const setPermissionMode = vi.fn();
+    const controller = {
+      start(handlers: TuiEventHandlers) {
+        handlers.onStatus({ statusLabel: "ready", busy: false });
+      },
+      submit: vi.fn(),
+      interrupt() {},
+      resolveApproval() {},
+      stop() {},
+      permissionMode: () => "default" as const,
+      permissionModeRefusal: (mode: string) => (mode === "auto-edit" ? "no auto-edit on this computer." : undefined),
+      setPermissionMode,
+    } as unknown as ChatTuiController;
+    const { lastFrame, stdin } = render(
+      <ChatApp controller={controller} initialStatus={STATUS} columns={100} />,
+    );
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("opus"));
+    stdin.write("/mode auto-edit");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("auto-edit"));
+    stdin.write("\r");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Not applied: no auto-edit on this computer."));
+    expect(lastFrame() ?? "").not.toContain("permission mode →");
     expect(setPermissionMode).not.toHaveBeenCalled();
   });
 });

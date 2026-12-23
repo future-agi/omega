@@ -15,7 +15,7 @@ import { maskModelRequestForProvider as maskModelRequestSecrets } from "./provid
 import { globalModelFetch } from "./model-http-fetch.js";
 import { modelServerEndpoints, parseGenAiServerEndpoint } from "./trace-context/active-embedding-recorder.js";
 import { modelCall, modelCallDeadlineOptions, type ModelCall, type ModelCallDeadlineOptions } from "./model-call-deadline.js";
-import { ModelStreamInterruptedError } from "./model-stream-integrity.js"; import { isLocalModelBaseUrl } from "./model-stream-stall.js";
+import { ModelStreamInterruptedError, isStreamTransportCutError } from "./model-stream-integrity.js"; import { isLocalModelBaseUrl } from "./model-stream-stall.js";
 import { readAwsEventStream } from "./aws-event-stream.js";
 import { resolveAwsCredentials, resolveAwsRegion, type AwsCredentialProvider } from "./aws-credentials.js";
 import type { AwsCredentials } from "@omega/memory/backends";
@@ -252,7 +252,7 @@ export class BedrockConverseProvider implements ModelProvider {
     if (!response.body) throw new Error(`Model provider ${this.id} did not return a stream body.`);
     const answer = new BedrockConverseAnswer(names.reverse, this.guardrail !== undefined);
     let stopped = false;
-    for await (const message of readAwsEventStream(response.body, signal)) {
+    for await (const message of withNamedCut(readAwsEventStream(response.body, signal), this.id, signal, () => stopped)) {
       const messageType = message.headers[":message-type"];
       if (messageType === "exception" || messageType === "error") throw this.streamError(message.headers, message.payload);
       const eventType = String(message.headers[":event-type"] ?? "");
@@ -557,3 +557,21 @@ function declareKeepsTurnHints(provider: BedrockConverseProvider, keeps: boolean
   if (keeps) Object.defineProperty(provider, "keepsTurnHints", { value: true, enumerable: true, configurable: true });
 }
 import { keepModelFetchOnHost } from "./model-no-send.js";
+/**
+ * A connection that drops inside the answer, as the other providers' streams report it: a `ModelStreamInterruptedError`
+ * with `transportCut`. After `messageStop` the text is whole and only the usage is missing: that error stays as it is, so
+ * nobody asks for the answer again.
+ */
+async function* withNamedCut<T>(messages: AsyncIterable<T>, providerId: string, signal: AbortSignal | undefined, whole: () => boolean): AsyncIterable<T> {
+  let eventsReceived = 0;
+  try {
+    for await (const message of messages) {
+      eventsReceived += 1;
+      yield message;
+    }
+  } catch (caught) {
+    if (eventsReceived === 0 || whole() || signal?.aborted === true || !isStreamTransportCutError(caught)) throw caught;
+    const message = `Model provider ${providerId} stream interrupted after ${eventsReceived} event(s) (${API}).`;
+    throw new ModelStreamInterruptedError(providerId, API, "messageStop", message, { eventsReceived, transportCut: true, cause: caught });
+  }
+}

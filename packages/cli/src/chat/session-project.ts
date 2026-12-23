@@ -74,6 +74,20 @@ export function sessionProjectIsUnclear(record: DurableRunRecord, projectId: str
   return masked !== projectId && ids[0] === masked && masked.endsWith(folderHash);
 }
 
+/** What a row of the session index says about its session's project, as a record. */
+export function indexedSession(row: {
+  readonly projectId?: string;
+  readonly projectKey?: string;
+}): DurableRunRecord {
+  const { projectId, projectKey } = row;
+  return {
+    metadata: {
+      ...(projectId !== undefined ? { projectId } : {}),
+      ...(projectKey !== undefined ? { [CHAT_SESSION_PROJECT_KEY_METADATA_KEY]: projectKey } : {}),
+    },
+  } as unknown as DurableRunRecord;
+}
+
 /** Whether a chat of `projectId` lists and opens `record`. */
 export function sessionMayBeOfProject(record: DurableRunRecord, projectId: string): boolean {
   return sessionIsOfProject(record, projectId) || sessionProjectIsUnclear(record, projectId);

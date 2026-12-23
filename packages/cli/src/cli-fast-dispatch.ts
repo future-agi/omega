@@ -12,7 +12,8 @@
  *    `OMEGA_ALLOW_INTRINSIC_MUTATION` is set (checked by `index.ts` before importing this module).
  */
 
-import { installBrokenPipeHandlers, isReaderGone, tuiHandlesWriteError } from "./broken-pipe.js";
+import { endsAsHangup, installBrokenPipeHandlers, isReaderGone } from "./broken-pipe.js";
+import { closedTerminalEndsProcess } from "./closed-terminal.js";
 
 const OVERRIDE_KEYS = [
   "constructor",
@@ -128,7 +129,8 @@ function handleClosedStdio(): void {
   closedStdioHandled = true;
   installBrokenPipeHandlers([process.stdout]);
   process.stderr.on("error", (error: NodeJS.ErrnoException) => {
-    if (!isReaderGone(error) && !tuiHandlesWriteError(process.stderr, error)) {
+    if (closedTerminalEndsProcess(process.stderr, error) || endsAsHangup(error)) return;
+    if (!isReaderGone(error)) {
       throw error;
     }
   });
@@ -143,7 +145,7 @@ export async function tryRunFastCommand(args: readonly string[]): Promise<boolea
   const command = args[0];
   if (command === undefined) return false;
   const rest = args.slice(1);
-  const interactive = process.stdin.isTTY === true;
+  const interactive = process.stdin.isTTY === true; if (!args.some((arg) => arg === "--help" || arg === "-h" || arg === "help")) (await import("./first-start.js")).noteFirstStart(process.env);
 
   const stderrProxy = {
     write(chunk: string): boolean {
@@ -181,7 +183,7 @@ export async function tryRunFastCommand(args: readonly string[]): Promise<boolea
 
   if (command === "migrate") {
     hardenIntrinsicsFast();
-    const { migrateCommand } = await import("./migrate/index.js");
+    const { migrateCommand } = await import("./migrate/command.js");
     process.exitCode = await migrateCommand(rest, {
       stdout: process.stdout,
       stderr: stderrProxy,
@@ -206,7 +208,10 @@ export async function tryRunFastCommand(args: readonly string[]): Promise<boolea
 
   if (command === "logout") {
     hardenIntrinsicsFast();
-    const { gatewayLogoutCommand } = await import("./gateway-cli-commands.js");
+    const { gatewayLogoutCommand, shouldRouteLogoutToAuth } = await import("./gateway-cli-commands.js");
+    if (shouldRouteLogoutToAuth(rest)) {
+      return false;
+    }
     process.exitCode = await gatewayLogoutCommand(rest, {
       stdout: process.stdout,
       stderr: stderrProxy,
@@ -295,6 +300,18 @@ export async function tryRunFastCommand(args: readonly string[]): Promise<boolea
     return true;
   }
 
+  if (command === "config") {
+    hardenIntrinsicsFast();
+    const { configCommand } = await import("./config-command.js");
+    process.exitCode = await configCommand(rest, {
+      stdout: process.stdout,
+      stderr: stderrProxy,
+      env: process.env,
+      workspaceRoot: process.cwd()
+    });
+    return true;
+  }
+
   if (command === "model" || command === "models") {
     const hasSubcommand = rest.some((arg) => !arg.startsWith("-"));
     if (!hasSubcommand && rest.some((arg) => arg === "--help" || arg === "-h") && !rest.includes("--json")) {
@@ -314,6 +331,7 @@ export async function tryRunFastCommand(args: readonly string[]): Promise<boolea
   }
 
   if (command === "chat") {
+    if (rest.includes("--")) return false; // a prompt follows, which may spell any flag
     if (rest.some((arg) => arg === "--help" || arg === "-h") && !rest.includes("--json")) {
       hardenIntrinsicsFast();
       const { chatHelpText } = await import("./chat/help-text.js");

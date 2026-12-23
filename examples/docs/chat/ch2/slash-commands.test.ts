@@ -7,7 +7,7 @@
 // and that each prints one line.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { pathToFileURL } from "node:url";
@@ -120,11 +120,15 @@ test("the full-screen table matches TUI_NATIVE_COMMANDS, and the other-CLI names
 
   const tui = tables(page, "| Command | Aliases | What it does in the full-screen terminal | Line mode |");
   assert.deepEqual(tui.map((row) => plain(row.cells[0]!)), native.map((command) => command.name));
+  // A retired name only prints guidance in line mode, so it is no command there.
+  const { retired } = await unlisted();
+  const unlistedNames = native.map((command) => command.name).filter((name) => !lineNames.has(name) && !lineAliases.has(name) && !Object.hasOwn(retired, name));
+  const answered = runInLineMode(unlistedNames);
   tui.forEach(({ cells }, index) => {
     const command = native[index]!;
     assert.deepEqual(list(cells[1]!), [...(command.aliases ?? [])], `${command.name} aliases`);
     assert.equal(plain(cells[2]!), command.summary, `${command.name} summary`);
-    const lineMode = lineNames.has(command.name) ? "same name" : lineAliases.has(command.name) ? "alias" : "TUI only";
+    const lineMode = lineNames.has(command.name) || answered.has(command.name) ? "same name" : lineAliases.has(command.name) ? "alias" : "TUI only";
     assert.equal(cells[3], lineMode, `${command.name} line mode`);
   });
 
@@ -134,6 +138,24 @@ test("the full-screen table matches TUI_NATIVE_COMMANDS, and the other-CLI names
     { ...competitor }
   );
 });
+
+/** Which of `names` line mode runs although `/commands --all` leaves them out: it refuses every other one as unknown. */
+function runInLineMode(names: readonly string[]): Set<string> {
+  const ws = makeWorkspace();
+  try {
+    mkdirSync(join(ws.home, "tmp"), { recursive: true });
+    // The last name exists nowhere: its refusal shows that the chat answered every line before it.
+    const input = [...names, "/no-such-command"].map((name) => `${name} status\n`).join("");
+    const run = spawnSync(process.execPath, [CLI, "chat", "--backend", "echo", "--json"], {
+      cwd: ws.project, env: keylessEnv(ws), input, encoding: "utf8", timeout: 120_000
+    });
+    const unknown = new Set([...run.stdout.matchAll(/"input":"(\/[\w-]+) status","token":"[^"]+","reason":"unknown-command"/g)].map((match) => match[1]!));
+    assert.ok(unknown.has("/no-such-command"), run.stderr);
+    return new Set(names.filter((name) => !unknown.has(name)));
+  } finally {
+    ws.cleanup();
+  }
+}
 
 interface PlatformCommand {
   readonly command: string;

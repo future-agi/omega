@@ -5,10 +5,11 @@ import { Terminal } from "@xterm/headless";
 import { cleanup, render } from "ink-testing-library";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { makeChatApproveTool } from "./approval-gate.js";
-import { directoryTrustAutoApprovalGate } from "./directory-trust.js";
+import { directoryTrustAutoApprovalGate, recordDirectoryTrustDecision } from "./directory-trust.js";
 import { asBuiltInCall } from "./built-in-request.test-helper.js";
 import { cp, fixtureSandbox, producerInput, WARNING } from "./approval-sanitize-test-support.js";
 import { ApprovalOverlay } from "./tui/components/ApprovalOverlay.js";
+import { ownPromptTime } from "./tui/prompt-ready.test-helper.js";
 import * as layout from "./tui/components/approval-card-layout.js";
 import * as text from "./tui/components/approval-card-text.js";
 import { createManagedTuiController, type ManagedTuiClient } from "./tui/managed-controller.js";
@@ -24,14 +25,15 @@ let directory = "";
 const stops: Array<() => void> = [];
 beforeEach(async () => {
   directory = await mkdtemp(join(tmpdir(), "approval-sanitize-r4-"));
-  vi.stubEnv("HOME", directory); vi.stubEnv("OMEGA_HOME", directory);
+  recordDirectoryTrustDecision({ workspaceRoot: directory, decision: "trusted", sessionId: "fixture-trusted", env: { OMEGA_HOME: `${directory}-omega` } });
+  vi.stubEnv("HOME", directory); vi.stubEnv("OMEGA_HOME", `${directory}-omega`);
   vi.stubEnv("OMEGA_OFFLINE", "1"); vi.stubEnv("NO_COLOR", "1"); vi.stubEnv("FORCE_COLOR", undefined);
   vi.stubGlobal("fetch", async () => { throw new Error("AS4: network forbidden"); });
 });
 afterEach(async () => {
   for (const stop of stops.splice(0)) stop();
-  cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); vi.unstubAllEnvs();
-  await rm(directory, { recursive: true, force: true });
+  cleanup(); vi.useRealTimers(); vi.restoreAllMocks(); vi.unstubAllGlobals(); vi.unstubAllEnvs();
+  for (const folder of [directory, `${directory}-omega`]) await rm(folder, { recursive: true, force: true });
 });
 
 async function produce(id: string, input: ReturnType<typeof producerInput>): Promise<TuiApprovalRequest> {
@@ -41,7 +43,7 @@ async function produce(id: string, input: ReturnType<typeof producerInput>): Pro
     stdout: { write(value) { lineCard += String(value); return true; } }, ...io
   }, true, fixtureSandbox({ ...input, workspace: directory }), false, () => [],
     undefined, undefined, undefined, undefined,
-    directoryTrustAutoApprovalGate({ workspaceRoot: directory, env: { OMEGA_HOME: directory } }));
+    directoryTrustAutoApprovalGate({ workspaceRoot: directory, env: { OMEGA_HOME: `${directory}-omega` } }));
   const result = await gate({ confirm: async (request) => { captured = request; return false; } })(input.request);
   expect(!result.approved && captured !== undefined, `${id}: real producer reached confirmation`).toBe(true);
   if (input.request.toolName === "file_write") {
@@ -64,11 +66,12 @@ async function newFile(id: string, content: string) {
 }
 function mount(request: TuiApprovalRequest, columns: number, rows: number) {
   const decisions: TuiApprovalDecision[] = [];
+  ownPromptTime();
   const view = render(<ApprovalOverlay theme={defaultTuiTheme} request={request}
     columns={columns} rows={rows} onDecide={(decision) => { decisions.push(decision); }} />);
   return { ...view, decisions };
 }
-function arm() { vi.spyOn(Date, "now").mockReturnValue(Date.now() + 2_000); }
+function arm() { vi.advanceTimersByTime(2_000); }
 type Route = "ENTER" | "ONCE" | "SESSION" | "ALWAYS" | "NAV";
 async function choose(view: ReturnType<typeof mount>, route: Route) {
   arm();

@@ -1,4 +1,4 @@
-import { stringifyTerminalSafeJson } from "./terminal-text-sanitizer.js";
+import { hasHiddenApprovalText, stringifyTerminalSafeJson } from "./terminal-text-sanitizer.js";
 /**
  * W2-15 — notification routing sinks. One concern: take a notify-worthy event, run it through the
  * pure policy (tui/notify-policy.ts) gated by durable per-event toggles, and fan the decision out
@@ -348,7 +348,8 @@ export function createNotifyRouter(deps: NotifyRouterDeps): (event: TuiNotifyEve
       // Reporting a failed sink must not become a second failure in the session.
     }
   };
-  return (event) => {
+  return (rawEvent) => {
+    const event = sanitizeNotifyEvent(rawEvent);
     let settings: NotifySettings;
     try {
       settings = deps.loadSettings();
@@ -368,7 +369,7 @@ export function createNotifyRouter(deps: NotifyRouterDeps): (event: TuiNotifyEve
         try { deps.onNotify(payload); } catch { /* best-effort */ }
       }
       if (notifyCommand !== undefined) {
-        try { runHook(notifyCommand, event.kind === "approval" ? stringifyTerminalSafeJson(payload) : JSON.stringify(payload)); } catch { /* best-effort */ }
+        try { runHook(notifyCommand, stringifyTerminalSafeJson(payload)); } catch { /* best-effort */ }
       }
       if (telegramChatId !== undefined) {
         const token = (env.TELEGRAM_BOT_TOKEN ?? "").trim();
@@ -389,3 +390,36 @@ export function createNotifyRouter(deps: NotifyRouterDeps): (event: TuiNotifyEve
     return decision;
   };
 }
+
+/** A notification leaves this machine: known values and key shapes go, the files and folders of a command stay. */
+function sanitizeNotifyText(value: string): string {
+  return maskExternalText(value, { mayBeCut: true, shapes: redactApprovalVisibleText });
+}
+
+function sanitizeNotifyEvent(event: TuiNotifyEvent): TuiNotifyEvent {
+  switch (event.kind) {
+    case "approval": {
+      const hasHidden = event.hasHiddenControlCharacters === true || hasHiddenApprovalText(event.command);
+      return {
+        ...event,
+        command: sanitizeNotifyText(event.command),
+        ...(hasHidden ? { hasHiddenControlCharacters: true } : {})
+      };
+    }
+    case "lane-settled":
+      return { ...event, laneId: sanitizeNotifyText(event.laneId), task: sanitizeNotifyText(event.task) };
+    case "schedule-fired":
+      return { ...event, taskId: sanitizeNotifyText(event.taskId), prompt: sanitizeNotifyText(event.prompt) };
+    case "turn-complete":
+      return { ...event, replyPreview: sanitizeNotifyText(event.replyPreview) };
+    case "turn-failed":
+      return { ...event, headline: sanitizeNotifyText(event.headline) };
+    case "merge-pending":
+      return { ...event, taskId: sanitizeNotifyText(event.taskId) };
+  }
+}
+
+// Imported last (imports are hoisted) so the line numbers cited in docs above stay unchanged.
+import { maskExternalText } from "../environment-variable-name.js";
+import { redactApprovalVisibleText } from "./sensitive-text-redaction.js";
+import { regExpReplace, regExpTest } from "../own-fields.js";

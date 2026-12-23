@@ -247,8 +247,13 @@ export interface GatewayConfig {
 }
 
 // @public
+export type GatewayDedupeState = "started" | "running" | "answered" | "given-up";
+
+// @public
 export interface GatewayDedupeStore {
+    begin?(key: string): GatewayDedupeState;
     claim(key: string): boolean;
+    finish?(key: string, gaveUp?: boolean): void;
     release?(key: string): void;
 }
 
@@ -261,6 +266,8 @@ export interface GatewayDedupeStoreOptions {
 
 // @public
 export interface GatewayHandleOptions {
+    readonly again?: boolean;
+    readonly confirms?: boolean;
     readonly onAdmitted?: () => void;
     readonly onProgress?: (partial: string) => void;
 }
@@ -297,7 +304,9 @@ export type GatewayLogEvent = {
 } | {
     readonly kind: "duplicate";
     readonly source: MessageSource;
-} | {
+}
+/** The turn has its reply. For a message handled with `confirms`: the platform accepted it. */
+| {
     readonly kind: "replied";
     readonly source: MessageSource;
     readonly chars: number;
@@ -320,6 +329,7 @@ export interface GatewayPlatformConfig {
 
 // @public
 export interface GatewayRunner {
+    finish?(event: MessageEvent_2, failure?: string): void;
     handle(event: MessageEvent_2, opts?: GatewayHandleOptions): Promise<TurnResult>;
     release?(event: MessageEvent_2): void;
 }
@@ -856,9 +866,16 @@ export function telegramPlainText(html: string): string;
 // @public
 export interface TelegramPoller {
     abandon?(): void;
-    getStatus(): TelegramPollerStatus;
+    getStatus(): TelegramPollerHealth;
     start(): Promise<boolean>;
     stop(graceMs?: number): Promise<number>;
+}
+
+// @public
+export interface TelegramPollerHealth {
+    readonly consecutiveFailures: number;
+    readonly lastSuccessfulPollAt?: number;
+    readonly running: boolean;
 }
 
 // @public
@@ -872,18 +889,32 @@ export interface TelegramPollerOptions {
         readonly event: MessageEvent_2;
     }) => void;
     readonly onDispatchError?: (event: MessageEvent_2, error: unknown) => void;
+    readonly onStatus?: (status: TelegramPollerStatus) => void;
     readonly retry?: SendRetryOptions;
     readonly runner: GatewayRunner;
     readonly sleep?: (ms: number) => Promise<void>;
+    readonly startupRetries?: number;
+    readonly statusIntervalMs?: number;
     readonly timeoutSec?: number;
 }
 
 // @public
-export interface TelegramPollerStatus {
-    readonly consecutiveFailures: number;
-    readonly lastSuccessfulPollAt?: number;
-    readonly running: boolean;
-}
+export type TelegramPollerStatus = {
+    readonly state: "connecting";
+    readonly attempt: number;
+} | {
+    readonly state: "connected";
+} | {
+    readonly state: "reconnecting";
+    readonly phase: "startup" | "poll";
+    readonly error: string;
+    readonly retryInMs: number;
+    readonly retryAt: number;
+    readonly failures: number;
+} | {
+    readonly state: "failed";
+    readonly error: string;
+};
 
 // @public
 interface TelegramPollOnceDeps {
@@ -934,6 +965,7 @@ export function toWhatsAppText(markdown: string): string;
 // @public
 export interface TurnResult {
     readonly reply?: string;
+    readonly running?: true;
     readonly sessionKey: string;
     readonly status: TurnStatus;
 }
@@ -1026,6 +1058,7 @@ export interface WebhookReplayGuard {
     checkAndRecord(key: string, ttlMs?: number): boolean;
     // (undocumented)
     clear(): void;
+    forget?(key: string): void;
     size(): number;
 }
 

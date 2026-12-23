@@ -521,6 +521,9 @@ describe("GATE-CMP-019 — no assembly may build the chat approval gate without 
       "chat/omega-runtime.ts": "forwards",
       "chat/tui/live-controller.ts": "forwards",
       "chat/tui/tui-surface-binding.ts": "forwards",
+      // The rule for sending data out after untrusted and sensitive reads: takes a handler in and returns one that asks it with
+      // the reason added; the decision is the handler's own.
+      "chat/approval-gate.ts": "forwards",
       // The declined-write wrapper takes a handler in and returns a handler out.
       "chat/declined-write-gate.ts": "forwards",
       // The run stop takes a handler in and returns one that stops a REDUCED run nobody can answer before it.
@@ -733,7 +736,7 @@ describe("GATE-CMP-019 — the TUI assembly agrees (live-controller.ts)", () => 
       () => expect(status.filter((item) => item.settledTurn === true).length).toBeGreaterThanOrEqual(1),
       { timeout: 20_000 }
     );
-    controller.stop();
+    await controller.shutdown?.(); // the session is saved after the turn settles; the folders go only after that
     return { approvals, mode: statSync(target).mode & 0o777, before };
   }
 

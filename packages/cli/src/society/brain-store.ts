@@ -35,7 +35,7 @@ import {
   type BrainSimilarityPort,
 } from "@omega/core";
 import { resolveBrainDir, type ResolveBrainDirOptions } from "./brain-dir.js";
-import { assertHeldSecretAdmission, isHeldSecretAdmissionRefused, knownSecretValues, stringifyRedacted } from "../connect/known-secret-values.js";
+import { assertHeldSecretAdmission, isHeldSecretAdmissionRefused } from "../connect/known-secret-values.js";
 import { resolveDefaultEmbedder } from "../model-resolver.js";
 import {
   EMPTY_BRAIN_RECALL,
@@ -313,7 +313,7 @@ export function createFileBrain(dir: string, shared: boolean, embedder?: BatchMe
                 },
               });
               // Each string is masked, never the serialized text: a rule that ate a quote's escape would corrupt the file.
-              const text = stringifyRedacted(backend.exportState(), await knownSecretValues()); assertHeldSecretAdmission();
+              const text = stringifyForSaving(backend.exportState(), await valuesToMaskWhenSaving()); assertHeldSecretAdmission();
               // A private temp file renamed into place: a link planted at the brain file is replaced, never written through.
               writeFileAtomicSync(insightsPath, text);
               return true;
@@ -410,7 +410,7 @@ export function openSocietyBrain(args: readonly string[], opts: OpenSocietyBrain
  * was sanitized. A held value inside the masking placeholder cannot grow it: the form is canonical.
  */
 async function brainRedaction(): Promise<FileVerifiedTreeMemoryOptions> {
-  return { redactValues: await knownSecretValues(), contentFields: ["output", "evidence", "code", "answer", "patch"] }; // the CLI can open the fleet's files
+  return { redactValues: await valuesToMaskWhenSaving(), contentFields: ["output", "evidence", "code", "answer", "patch"] }; // the CLI can open the fleet's files
 }
 
 /** Materialize JSON input before the final admission gate, but leave masking to the store so it records sanitization. */
@@ -427,6 +427,7 @@ function isBrainProvenanceSource(source: unknown): boolean {
 import type { FileVerifiedTreeMemoryOptions } from "@omega/core";
 import { BRAIN_PROVENANCE_SOURCES } from "./brain.js";
 import { ownField } from "../own-fields.js";
+import { stringifyForSaving, valuesToMaskWhenSaving } from "../saved-text-masking.js";
 
 // ---- the copies of remembered facts, when the facts are deleted (appended, so that no line above moves) ----
 
@@ -463,8 +464,8 @@ export async function eraseRememberedCopies(dir: string, facts: readonly MemoryR
   if (facts.length === 0 || !isPresent(file)) return undefined;
   try {
     return await withFileStoreLock(file, "society brain insights", async () => {
-      const secrets = await knownSecretValues();
-      const masked = (text: string): string => JSON.parse(stringifyRedacted(text, secrets)) as string;
+      const secrets = await valuesToMaskWhenSaving();
+      const masked = (text: string): string => JSON.parse(stringifyForSaving(text, secrets)) as string;
       const wanted = facts.map((fact) => ({ id: fact.id, sessionId: factField(fact, "sessionId"), texts: typeof fact.content === "string" ? [fact.content, masked(fact.content)] : [] }));
       const memoryOf = (entry: BrainMemoryState["entries"][number]): string | undefined => {
         if (factField(entry.record, "source") !== REMEMBER_SOURCE) return undefined;
@@ -484,7 +485,7 @@ export async function eraseRememberedCopies(dir: string, facts: readonly MemoryR
         const backend = new BrainMemoryBackend();
         backend.importState(before);
         backend.erase(found.map(({ id }) => id));
-        const text = stringifyRedacted(backend.exportState(), secrets); assertHeldSecretAdmission();
+        const text = stringifyForSaving(backend.exportState(), secrets); assertHeldSecretAdmission();
         writeFileAtomicSync(file, text);
       } catch {
         // The answer comes from the read below.

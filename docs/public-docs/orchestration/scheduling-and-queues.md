@@ -166,6 +166,12 @@ At 01:45 the schedule was not due. At 02:00:07 it was, and its epoch, named afte
 | Name | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `filePath` | `string` | No | — | JSONL event log to append to and rehydrate from. Absent = in-memory fixture (Article XI). |
+| `streamId` | `string` | No | — | Logical shard stream. Stores sharing a table filter by this value. |
+| `shardEpoch` | `string` | No | — | Epoch put in front of every generated lease id. A takeover should use a new epoch. Without it a lease id is what `mintLeaseId` returns. |
+| `leaseHistorySize` | `number` | No | — | Maximum number of recently issued lease ids retained for stale/unknown diagnostics. |
+| `groupCommitSize` | `number` | No | — | Append events in groups no larger than this value when a mutation produces a batch. |
+| `settledEventRetentionMs` | `number` | No | — | Optional settled-item retention used by `ShardWorkQueue.checkpoint`. |
+| `takeoverGrace` | `boolean` | No | — | Treat opening as a shard takeover: a lease already past its deadline gets a fresh visibility window, because its holder may have kept it alive with in-memory heartbeats. Defaults to true when `shardEpoch` is given (a handoff) and false otherwise, so a plain reopen reclaims a crashed holder's expired lease at once. |
 | `eventStore` | `WorkQueueEventStore` | No | — | Optional event-store backend. Mutually exclusive with `filePath`; JSONL remains the default. |
 | `now` | `() => number` | No | `Date.now` | Epoch-ms clock; injected for deterministic tests. Defaults to `Date.now`. |
 | `pressureOf` | `WorkPressurePort` | No | — | Budget-pressure port consulted before every lease grant (3C.5). Absent = never throttled. |
@@ -225,6 +231,18 @@ export async function main(dir = ".omega") {
 3. Neither: the queue lives in memory and is gone when the process ends.
 
 With `filePath`, the queue fsyncs the log after every event (and its directory when the log is created), and so does the harness queue (`queue/work.jsonl` under `rootDir`). Pass `durable: false` to skip the sync for speed; then a power cut or kernel panic can lose the last events the queue acknowledged. A queue opened on an existing log replays the events it holds. A JSONL line that does not parse, such as one cut short by a crash, is skipped; a line that parses but is not a queue event stops the queue from opening. `filePath` and `eventStore` exclude each other. JSONL queues opened on the same `filePath` refresh from the log before reads. Mutations acquire `<filePath>.lock`, refresh, and then update the queue. This applies across queue objects and processes using that path. Each mutation also locks the log's device and inode, so hard-link names of one log exclude each other. Both locks hold only for processes on one machine; queues on several hosts or containers need a SQLite or PostgreSQL log. A SQLite or PostgreSQL log can be shared by queue objects in several processes: each event has a sequence number the database enforces, `lease` first reads what the others wrote, and a write that loses a race reads the winner's events before retrying. A duplicate live key returns its existing item. Lease expiry can still let another worker receive the same job, without stopping the previous worker. A write that keeps losing throws `append_conflict` after 50 tries. `refresh()` reads the others' events on demand, for `get`, `list` and `size`.
+
+#### Many queues in one store, and taking one over
+
+Several queues can share one table: give each its own `streamId` (default `default`). A queue reads and writes only its own stream.
+
+- `shardEpoch` goes in front of every lease id the queue grants, so that two owners of a stream never grant the same id. Give a new one each time another process takes the stream over. Without it, a lease id is what `mintLeaseId` returns.
+- `takeoverGrace` decides what happens at the opening to a lease that is already past its deadline. When true, it gets a new visibility window, because its holder may still be working. When false, the item can be leased again at once. It is true when you set `shardEpoch` and false otherwise.
+- `leaseHistorySize` (default 10,000) is how many recent lease ids the queue remembers. The id of an older lease is refused with `unknown_lease` instead of `stale_lease`.
+- `groupCommitSize` (default 100) is the most events that one call writes to the store together.
+- `settledEventRetentionMs` (default 0) is how long `checkpoint()` and `compact()` keep items that ended. The queue does not compact its log on its own.
+
+`leaseHistorySize` and `groupCommitSize` must be whole numbers above 0, and `settledEventRetentionMs` 0 or more; anything else throws a `WorkQueueError` with the code `invalid_argument`.
 
 #### Leases: `leaseVisibilityMs` and `now`
 
@@ -341,7 +359,7 @@ A throttled job stays in the queue and loses no attempt: it gets a later `notBef
 
 <details><summary>Source</summary>
 
-The schedule and its defaults: `packages/core/src/durable-task.ts:382-406`, `packages/core/src/durable-task.ts:2488-2519`, `packages/core/src/durable-task.ts:2543-2558`, `packages/core/src/durable-task.ts:2608-2624`. The queue's options and defaults: `packages/core/src/harness-os/process-queue/types.ts:219-268`, `packages/core/src/harness-os/process-queue/queue.ts:55-97`. Replay on open: `packages/core/src/harness-os/process-queue/queue.ts:151-181`, `packages/core/src/harness-os/runtime/persistence.ts:228-251`. Leases, pressure and the sweep: `packages/core/src/harness-os/process-queue/queue.ts:471-536`, `packages/core/src/harness-os/process-queue/queue.ts:378-426`. Priority, aging and fairness: `packages/core/src/harness-os/process-queue/scheduler.ts:1-24`, `packages/core/src/harness-os/process-queue/scheduler.ts:79-134`.
+The schedule and its defaults: `packages/core/src/durable-task.ts:382-406`, `packages/core/src/durable-task.ts:2488-2519`, `packages/core/src/durable-task.ts:2543-2558`, `packages/core/src/durable-task.ts:2608-2624`. The queue's options and defaults: `packages/core/src/harness-os/process-queue/types.ts:219-268`, `packages/core/src/harness-os/process-queue/queue.ts:55-97`. Replay on open: `packages/core/src/harness-os/process-queue/queue.ts:151-181`, `packages/core/src/harness-os/runtime/persistence.ts:295-318`. Leases, pressure and the sweep: `packages/core/src/harness-os/process-queue/queue.ts:471-536`, `packages/core/src/harness-os/process-queue/queue.ts:378-426`. Priority, aging and fairness: `packages/core/src/harness-os/process-queue/scheduler.ts:1-24`, `packages/core/src/harness-os/process-queue/scheduler.ts:79-134`.
 
 </details>
 
@@ -604,7 +622,7 @@ On the persistent disk the process kernel stays under 300 operations a second. T
 
 <details><summary>Source</summary>
 
-The queue's operations and their laws: `packages/core/src/harness-os/process-queue/queue.ts:1-27`, `packages/core/src/harness-os/process-queue/queue.ts:299-424`, `packages/core/src/harness-os/process-queue/types.ts:272-349`. Lease errors: `packages/core/src/harness-os/process-queue/errors.ts:40-88`. Fairness: `packages/core/src/harness-os/process-queue/scheduler.ts:92-133`. The stores: `packages/core/src/harness-os/process-queue/sqlite-store.ts:16-22`, `packages/core/src/harness-os/process-queue/postgres-store.ts:21-98`. `examples/docs/orchestration/scheduling-and-queues/work-queue.docker.test.ts` runs [the work queue example](#work-queue) with its log in a real PostgreSQL 16 server, and reopens the queue from a second process; its header gives the `docker run` and test commands, with `OMEGA_DOCS_PG_CONTAINER` naming the container. On 6 October 2026 it passed on PostgreSQL 16.15: the table held `enqueued,leased,failed,leased,dead_lettered`, and the second process reopened 1 job, dead-lettered `invoice-42`, the same as the file-backed run above. The harness's queue: `packages/core/src/harness-os/runtime/create-harness-os.ts:665-684`.
+The queue's operations and their laws: `packages/core/src/harness-os/process-queue/queue.ts:1-27`, `packages/core/src/harness-os/process-queue/queue.ts:431-553`, `packages/core/src/harness-os/process-queue/types.ts:297-381`. Lease errors: `packages/core/src/harness-os/process-queue/errors.ts:41-89`. Fairness: `packages/core/src/harness-os/process-queue/scheduler.ts:92-133`. The stores: `packages/core/src/harness-os/process-queue/sqlite-store.ts:16-24`, `packages/core/src/harness-os/process-queue/postgres-store.ts:21-105`. `examples/docs/orchestration/scheduling-and-queues/work-queue.docker.test.ts` runs [the work queue example](#work-queue) with its log in a real PostgreSQL 16 server, and reopens the queue from a second process; its header gives the `docker run` and test commands, with `OMEGA_DOCS_PG_CONTAINER` naming the container. On 6 October 2026 it passed on PostgreSQL 16.15: the table held `enqueued,leased,failed,leased,dead_lettered`, and the second process reopened 1 job, dead-lettered `invoice-42`, the same as the file-backed run above. The harness's queue: `packages/core/src/harness-os/runtime/create-harness-os.ts:665-684`.
 
 </details>
 
@@ -622,7 +640,7 @@ The queue's operations and their laws: `packages/core/src/harness-os/process-que
 
 <details><summary>Source</summary>
 
-`packages/core/src/runs.ts:1301-1323`, `packages/core/src/runs.ts:489-503`, `packages/core/src/runs.ts:1736-1781`, `packages/cli/src/durable-task-due-run-state.ts:15-49`, `packages/core/src/durable-task.ts:1141-1148`, `packages/core/src/durable-task.ts:1232-1248`, `packages/core/src/durable-task.ts:2488-2533`, `packages/core/src/harness-os/process-queue/queue.ts:151-181`, `packages/core/src/harness-os/process-queue/queue.ts:446-479`, `packages/core/src/harness-os/process-queue/queue.ts:621-653`.
+`packages/core/src/runs.ts:1301-1323`, `packages/core/src/runs.ts:489-503`, `packages/core/src/runs.ts:1736-1781`, `packages/cli/src/durable-task-due-run-state.ts:15-49`, `packages/core/src/durable-task.ts:1141-1148`, `packages/core/src/durable-task.ts:1232-1248`, `packages/core/src/durable-task.ts:2488-2533`, `packages/core/src/harness-os/process-queue/queue.ts:197-227`, `packages/core/src/harness-os/process-queue/queue.ts:629-662`, `packages/core/src/harness-os/process-queue/queue.ts:840-872`.
 
 </details>
 

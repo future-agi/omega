@@ -117,7 +117,7 @@ it("omega worker records a crash when the server's run record holds an invalid s
   ]);
 });
 
-it("omega worker prints what is wrong with the server's spec and reports only the heading", async () => {
+it("omega worker prints what is wrong with the server's spec and reports none of its words", async () => {
   const agent = {
     ...spec,
     sandbox: { mode: "local", network: 1 },
@@ -141,11 +141,7 @@ it("omega worker prints what is wrong with the server's spec and reports only th
     expect(thrown?.message).toContain(shown);
   expect(errors).toHaveLength(1);
   const report = buildScrubbedCrashReport(errors[0]);
-  expect(report.errorMessage).toBe(
-    "Omega server returned a run record with an invalid agent spec: Invalid AgentSpec",
-  );
-  expect(report.stackTrace).toMatch(
-    /^Error: Omega server returned [^\n]*: Invalid AgentSpec\n +at /u,
-  );
+  expect(report.errorMessage).toBe("message not sent");
+  expect(report.stackTrace).toMatch(/^Error\n {4}/u);
   expect(JSON.stringify(report)).not.toMatch(/acme|sandbox|perTool/iu);
 });

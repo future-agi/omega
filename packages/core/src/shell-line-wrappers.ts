@@ -79,8 +79,10 @@ export const COMMAND_WRAPPERS: Readonly<Record<string, WrapperSpec>> = {
  * shell tool can be configured to spawn is one the guard reads as a shell.
  */
 export function shellProgramName(program: string): string {
-  const base = program.slice(Math.max(program.lastIndexOf("/"), program.lastIndexOf("\\")) + 1);
-  return base.toLowerCase().replace(/\.(?:exe|cmd|bat)$/u, "");
+  const base = program.slice(Math.max(program.lastIndexOf("/"), program.lastIndexOf("\\")) + 1).toLowerCase();
+  // Windows also runs `.com` files, and drops the dots and spaces a name ends with.
+  if (process.platform === "win32") return base.replace(/(?<=[^. ])[. ]+$/u, "").replace(/\.(?:exe|cmd|bat|com)$/u, "");
+  return base.replace(/\.(?:exe|cmd|bat)$/u, "");
 }
 
 /**
@@ -136,8 +138,17 @@ export interface WrapperScan {
   readonly split?: string;
 }
 
-/** Scan a wrapper's options. `words[k]` is the literal word, or undefined when not statically known. */
-export function scanWrapper(spec: WrapperSpec, words: readonly (string | undefined)[], start: number): WrapperScan {
+/**
+ * Scan a wrapper's options. `words[k]` is the literal word, or undefined when not statically known. `known` holds scans of
+ * the same words that started later: from there on this one finds the same program, so it ends there. The words such a
+ * scan consumed are then its own; a caller that reads only the program and `uncertain` passes it.
+ */
+export function scanWrapper(
+  spec: WrapperSpec,
+  words: readonly (string | undefined)[],
+  start: number,
+  known?: ReadonlyMap<number, WrapperScan>
+): WrapperScan {
   const consumed: number[] = [];
   const assignments: number[] = [];
   let split: string | undefined;
@@ -149,6 +160,8 @@ export function scanWrapper(spec: WrapperSpec, words: readonly (string | undefin
     ({ program, uncertain, consumed, assignments, stopped, ...(split !== undefined ? { split } : {}) });
   while (i < words.length) {
     const word = words[i];
+    const ahead = optionsEnded || operands !== (spec.operands ?? 0) ? undefined : known?.get(i);
+    if (ahead !== undefined) return result(ahead.program, ahead.uncertain, ahead.stopped);
     if (word === undefined) return result(i, true);
     // `env` takes ANY leading word containing `=` as an assignment — names bash itself would reject too.
     if (spec.assignments === true && (optionsEnded || !word.startsWith("-")) && word.includes("=")) { assignments.push(i); i += 1; continue; }

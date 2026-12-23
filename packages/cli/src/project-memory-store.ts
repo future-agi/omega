@@ -1,19 +1,34 @@
 /**
  * Opens a memory file a command names. A clear-text file of an earlier release that may not be encrypted now (project-data-gate.ts) is read as it is
- * and never written, so a run in a fresh clone or in CI still has its memory and the file that came with the repository stays the same.
+ * and never written, so a run in a fresh clone or in CI still has its memory and the file that came with the repository stays the same. An encrypted
+ * file that came with a folder nobody has trusted is used when the person named it or runs a command about it, as in 1.9.0, and one line says so; what
+ * finds it by itself (a chat, a server, a mind directory from the environment) does not open it.
  */
 import { existsSync } from "node:fs";
 import path from "node:path";
-import { FileMemoryStore } from "@omega/core";
+import { setTimeout as sleep } from "node:timers/promises";
+import {
+  createLocalUnifiedMind,
+  createProvenanceStampingMemoryStore,
+  FileMemoryStore,
+  type OmegaUnifiedMind,
+} from "@omega/core";
 import {
   MemoryFileHeldError,
   MemoryFileReadOnlyError,
   memoryFileRefusal,
   type MemoryFileHeldUntil,
 } from "./memory-file-problem.js";
+import { memoryKeyFile, noteOwnMemoryKey } from "./own-memory-keys.js";
 import {
+  dreamScheduleHeld,
+  dreamScheduleNotice,
+  foreignMemoryHold,
+  foreignMemoryNotice,
   memoryEncryptionHold,
   memoryEncryptionHoldNotice,
+  openMemoryKeyNotice,
+  memoryHasNoKeyYet,
   type ProjectDataHold,
 } from "./project-data-gate.js";
 import { needsPlaintextMemoryMigration } from "./user-data-migration.js";
@@ -69,64 +84,140 @@ for (const name of [...WRITES, "flush"])
   });
 
 /**
- * The memory file of a chat that started in a folder that was not trusted. While the file is still in clear text no read or write reaches it, and each
- * fails with the reason. Once the folder is trusted and the file is encrypted, this is the store of that file.
+ * The store of a project's memory file, which asks whether the file may be used before every read and write until the answer is settled. While it may
+ * not, nothing reaches the file and each call fails with the reason; a chat goes on with this same store once its folder is trusted. The key it makes
+ * is written down as the person's own.
  */
-export class HeldMemoryFile extends FileMemoryStore {
+export class ProjectMemoryFile extends FileMemoryStore {
   private readonly held: {
     readonly filePath: string;
     readonly env: NodeJS.ProcessEnv;
-    until?: MemoryFileHeldUntil | "open";
+    readonly named: boolean;
+    until?: MemoryFileHeldUntil | "open" | "no-key-yet";
+    hadNoKey?: true;
+    makingKey?: true;
   };
-  constructor(filePath: string, env: NodeJS.ProcessEnv, options: FileMemoryStoreOptions = {}) {
+  /** `named`: the person gave this file, so it stays in use whoever made its key. */
+  constructor(
+    filePath: string,
+    env: NodeJS.ProcessEnv,
+    options: FileMemoryStoreOptions = {},
+    named = false,
+  ) {
     super(filePath, options);
-    this.held = { filePath, env };
+    this.held = { filePath, env, named };
   }
-  /** Why this file is not used now, or undefined once it is open. */
+  /** Why this file is not used now, or undefined when it is. */
   fileRefusal(): Error | undefined {
     const { held } = this;
-    if (held.until === undefined || held.until === "trusted" || held.until === "chat-restart")
+    if (held.makingKey) return undefined;
+    if (held.until === undefined || ASKED_AGAIN.has(held.until))
       held.until = heldUntil(held.filePath, held.env);
-    return held.until === "open" ? undefined : new MemoryFileHeldError(held.until);
+    if (held.named && held.until === "trusted-came-with-project") held.until = "open";
+    if (held.until === "open") return undefined;
+    if (held.until !== "no-key-yet") return new MemoryFileHeldError(held.until);
+    held.hadNoKey = true;
+    return undefined;
+  }
+  /** Runs one read or write of the file, or throws why it may not run now. */
+  async whenAllowed(use: "load" | "flush", run: () => Promise<unknown>): Promise<unknown> {
+    const { held } = this;
+    let refusal = this.fileRefusal();
+    // Another process that makes this folder's first memory at the same time writes its key down a moment after the key is there.
+    for (let tries = 0; refusal !== undefined && held.hadNoKey && tries < 20; tries += 1) {
+      await sleep(50);
+      refusal = this.fileRefusal();
+    }
+    if (refusal !== undefined) {
+      delete held.hadNoKey; // waited for once
+      throw refusal;
+    }
+    if (use === "load" || held.makingKey || held.until !== "no-key-yet") return run();
+    held.makingKey = true;
+    try {
+      return await run();
+    } finally {
+      const key = memoryKeyFile(held.filePath);
+      if (key !== undefined) noteOwnMemoryKey(key, held.env);
+      delete held.makingKey;
+    }
   }
 }
-/** A tracked file keeps its answer for the rest of the chat, so git is asked once. */
-function heldUntil(filePath: string, env: NodeJS.ProcessEnv): MemoryFileHeldUntil | "open" {
-  if (!needsPlaintextMemoryMigration(filePath, env)) return "open";
+/** Not among them: a tracked clear-text file, which keeps its answer for the rest of the chat, so git is asked once. */
+const ASKED_AGAIN: ReadonlySet<string> = new Set<MemoryFileHeldUntil | "no-key-yet">([
+  "trusted",
+  "trusted-came-with-project",
+  "chat-restart",
+  "no-key-yet",
+]);
+function heldUntil(
+  filePath: string,
+  env: NodeJS.ProcessEnv,
+): MemoryFileHeldUntil | "open" | "no-key-yet" {
+  if (!needsPlaintextMemoryMigration(filePath, env)) {
+    if (foreignMemoryHold(filePath, env) !== undefined) return "trusted-came-with-project";
+    return memoryHasNoKeyYet(filePath, env) ? "no-key-yet" : "open";
+  }
   const hold = memoryEncryptionHold(path.resolve(filePath), env);
   if (hold === "folder-not-trusted") return "trusted";
   if (hold === undefined) return "chat-restart"; // trusted elsewhere, and nothing has encrypted the file yet
   return hold === "tracked-by-git" ? "next-start-tracked" : "next-start-git-cannot-tell";
 }
 // The store reads its file in `load` and writes it in `flush`, both private to it. A dream rollback writes past them: `/dream` asks `fileRefusal` first.
-for (const name of ["load", "flush"]) {
+for (const name of ["load", "flush"] as const) {
   const { value } = Object.getOwnPropertyDescriptor(FileMemoryStore.prototype, name)!;
-  Object.defineProperty(HeldMemoryFile.prototype, name, {
+  Object.defineProperty(ProjectMemoryFile.prototype, name, {
     configurable: true,
-    value: async function (this: HeldMemoryFile, ...args: unknown[]): Promise<unknown> {
-      const refusal = this.fileRefusal();
-      if (refusal !== undefined) throw refusal;
-      return (value as (...args: unknown[]) => Promise<unknown>).apply(this, args);
+    value: function (this: ProjectMemoryFile, ...args: unknown[]): Promise<unknown> {
+      return this.whenAllowed(name, () =>
+        (value as (...args: unknown[]) => Promise<unknown>).apply(this, args),
+      );
     },
   });
 }
-/** Why the memory file at `filePath` is only read, or undefined when it is opened as any other. */
+/** May this project's memory be used now? Undefined when it is opened as any other, else why it is only read (a clear-text file) or not opened at all. */
 export function memoryFileHold(
   filePath: string,
   env: NodeJS.ProcessEnv = process.env,
 ): ProjectDataHold | undefined {
   return needsPlaintextMemoryMigration(filePath, env)
     ? memoryEncryptionHold(path.resolve(filePath), env)
-    : undefined;
+    : foreignMemoryHold(filePath, env);
 }
 
-/** The store of a memory file; a file that is only read is opened so without a word (`omega memory` has said it by then). */
+const saidUsed = new Set<string>();
+/** The store of a memory that came with the project, for a person who asked for it: opened as in 1.9.0, with one line on stderr. */
+function openForeignMemory(filePath: string, options?: FileMemoryStoreOptions): FileMemoryStore {
+  const file = path.resolve(filePath);
+  if (!saidUsed.has(file))
+    process.stderr.write(`${foreignMemoryNotice(filePath, "used-as-asked")}\n`);
+  saidUsed.add(file);
+  return new FileMemoryStore(filePath, options);
+}
+/** Says once that a memory is not used because of its key file, for a command that would go on without a word. */
+function sayOpenKey(filePath: string): void {
+  const line = openMemoryKeyNotice(filePath);
+  if (line === undefined || saidUsed.has(path.resolve(filePath))) return;
+  process.stderr.write(`${line}\n`);
+  saidUsed.add(path.resolve(filePath)); // so nothing says that it is used
+}
+/**
+ * The store of a memory file for a command about it; a file that is only read is opened so without a word (`omega memory` has said it by then).
+ * `asked` is false for a command that hands the memory to a model and was given no file: it refuses, before anything is read, a memory that waits for
+ * the trust of its folder.
+ */
 export function openMemoryFile(
   filePath: string,
   options?: FileMemoryStoreOptions,
+  asked = true,
 ): FileMemoryStore {
-  return memoryFileHold(filePath) === undefined
-    ? new FileMemoryStore(filePath, options)
+  const hold = memoryFileHold(filePath);
+  if (hold === "came-with-project") {
+    if (!asked) throw new MemoryFileHeldError("trusted-came-with-project");
+    return openForeignMemory(filePath, options);
+  }
+  return hold === undefined
+    ? new ProjectMemoryFile(filePath, process.env, options, asked)
     : new ReadOnlyMemoryFile(filePath, options);
 }
 
@@ -136,12 +227,43 @@ export function openNamedMemoryFile(
   options?: FileMemoryStoreOptions,
 ): FileMemoryStore {
   const hold = memoryFileHold(filePath);
-  if (hold !== undefined)
+  if (hold !== undefined && hold !== "came-with-project")
     process.stderr.write(`${memoryEncryptionHoldNotice(filePath, hold, "read-only")}\n`);
   return openMemoryFile(filePath, options);
 }
 
-/** What `omega serve` is started with when its memory file is only read: the open store, and no background dreaming, which rewrites the file. */
+/** Whether the dream schedule beside the memory file waits for the folder's trust, said in one line. */
+function heldSchedule(memoryStorePath: string): boolean {
+  const held = dreamScheduleHeld(memoryStorePath);
+  if (held) process.stderr.write(`${dreamScheduleNotice(memoryStorePath)}\n`);
+  return held;
+}
+/**
+ * The mind in `mindDir` with its memory opened as any project's memory is. `named`: the person gave the directory on the command line. One that comes
+ * from the environment is undefined, said in one line, while its memory waits for the folder's trust.
+ */
+export function openMind(mindDir: string, named: boolean): OmegaUnifiedMind | undefined {
+  const file = path.join(mindDir, "memory.json");
+  const foreign = foreignMemoryHold(file) !== undefined;
+  if (foreign && !named) {
+    process.stderr.write(
+      `${foreignMemoryNotice(file, "not-used", process.env, `name it with \`--mind-dir\` (\`omega web\`) or give its key in OMEGA_MEMORY_FILE_KEY`)}\n`,
+    );
+    return undefined;
+  }
+  sayOpenKey(file);
+  const memory = foreign
+    ? openForeignMemory(file, { graph: true })
+    : new ProjectMemoryFile(file, process.env, { graph: true }, named);
+  return {
+    ...createLocalUnifiedMind(mindDir),
+    memory: createProvenanceStampingMemoryStore(memory, { source: "unified-mind" }),
+  };
+}
+/**
+ * What `omega serve` is started with when its memory file is only read or came with the project: the store, and no background dreaming, which rewrites
+ * the file and which the project's own schedule would start.
+ */
 export function heldServeMemory(
   projectPath: string,
   memoryStorePath: string | undefined,
@@ -149,18 +271,23 @@ export function heldServeMemory(
   readonly projectMemory?: FileMemoryStore;
   readonly memoryDreaming?: { readonly enabled: false };
 } {
-  if (memoryStorePath !== undefined)
-    return memoryFileHold(memoryStorePath) === undefined
-      ? {}
-      : {
-          projectMemory: openNamedMemoryFile(memoryStorePath, { graph: true }),
-          memoryDreaming: { enabled: false },
-        };
+  if (memoryStorePath !== undefined) {
+    const named = memoryFileHold(memoryStorePath);
+    sayOpenKey(memoryStorePath);
+    const projectMemory = openNamedMemoryFile(memoryStorePath, { graph: true });
+    return named !== undefined || heldSchedule(memoryStorePath)
+      ? { projectMemory, memoryDreaming: { enabled: false } }
+      : { projectMemory };
+  }
   // Without `--memory-store` only a saved dream schedule opens the project's own memory file.
   const own = path.join(projectPath, ".omega", "memory.json");
-  const hold = existsSync(`${own}.dream-schedule.json`) ? memoryFileHold(own) : undefined;
-  if (hold === undefined) return {};
-  process.stderr.write(`${memoryEncryptionHoldNotice(own, hold, "not-used")}\n`);
+  const scheduled = existsSync(`${own}.dream-schedule.json`);
+  const hold = scheduled ? memoryFileHold(own) : undefined;
+  if (scheduled && hold === undefined) sayOpenKey(own);
+  if (hold === undefined) return heldSchedule(own) ? { memoryDreaming: { enabled: false } } : {};
+  process.stderr.write(
+    `${hold === "came-with-project" ? foreignMemoryNotice(own, "not-used", process.env, "give its key in OMEGA_MEMORY_FILE_KEY") : memoryEncryptionHoldNotice(own, hold, "not-used")}\n`,
+  );
   return { memoryDreaming: { enabled: false } };
 }
 

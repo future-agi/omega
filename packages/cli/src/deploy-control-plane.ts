@@ -11,7 +11,7 @@ import {
   ControlPlaneError,
   deployToControlPlane,
 } from "@omega/agent-server";
-import type { DeployArgs, DeployCommandIo } from "./deploy-command.js";
+import { excludedLines, type DeployArgs, type DeployCommandIo } from "./deploy-command.js";
 import { controlPlaneTokenStore } from "./deploy-control-plane-token.js";
 import {
   deploymentDisplayStatus,
@@ -79,11 +79,11 @@ export async function deployControlPlaneCommand(
   let selectedId: string | undefined;
   let identityVerified = true;
   if (!parsed.json)
-    io.print(
-      output.text(
-        `Deploying ${name} to ${parsed.controlPlane} (${bundle.files.length} files, sha256 ${bundle.sha256.slice(0, 12)})`,
-      ),
-    );
+    for (const line of [
+      `Deploying ${name} to ${parsed.controlPlane} (${bundle.files.length} files, sha256 ${bundle.sha256.slice(0, 12)})`,
+      ...excludedLines(bundle.excluded),
+    ])
+      io.print(output.text(terminalText(line)));
   try {
     const region = ownField(parsed, "region");
     const size = ownField(parsed, "size");

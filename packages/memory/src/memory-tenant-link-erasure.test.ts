@@ -116,7 +116,7 @@ for (const tenancy of ["single-org", "multi-tenant"] satisfies MemoryTenancy[]) 
       for (const id of [foreign.id, "never-seen"]) {
         const receipt = await verifiablyDeleteMemory(view, id);
         expect(receipt).toMatchObject({ found: false, deleted: false, verified: false, auditContentResidual: true, cascadedLinkIds: [], danglingLinkIds: [] });
-        expect(summarizeMemoryDeletionReceipt(receipt)).not.toContain("verified erased");
+        expect(summarizeMemoryDeletionReceipt(receipt)).not.toMatch(/already absent|under this id;|another record/u);
       }
       expect(links).not.toHaveBeenCalled();
       expect(operations).not.toHaveBeenCalled();

@@ -142,7 +142,7 @@ function parseVerdict(text: string): { readonly allowed: boolean; readonly reaso
   if (!trimmed) return { allowed: true, reason: "pre-write check empty (fail-open)" };
   const nonEmptyLines = trimmed
     .split(/\r?\n/u)
-    .map((line) => line.replace(/^[`*\s]+|[`*\s]+$/gu, "").trim())
+    .map((line) => line.replace(/^[`*\s]+|(?<![`*\s])[`*\s]+$/gu, "").trim())
     .filter((line) => line.length > 0);
   // Scan from the last non-empty line backwards so reasoning preambles never mask the final verdict.
   for (let i = nonEmptyLines.length - 1; i >= 0; i -= 1) {
@@ -168,7 +168,7 @@ function parseVerdict(text: string): { readonly allowed: boolean; readonly reaso
 export function createModelPreWriteAuthorizer(options: PreWriteVerifyOptions): ModelPreWriteAuthorizer {
   const maxPerSig = Math.max(0, Math.floor(options.maxBlocksPerCallSignature ?? 1));
   const maxPerRun = Math.max(0, Math.floor(options.maxBlocksPerRun ?? 2));
-  const maxOutputTokens = Math.max(64, Math.floor(options.maxOutputTokens ?? 4096));
+  const maxOutputTokens = options.maxOutputTokens === undefined && mayRefuseOutputCap(options.provider) ? undefined : Math.max(64, Math.floor(options.maxOutputTokens ?? 4096));
   const maxSystemChars = Math.max(1000, Math.floor(options.maxSystemChars ?? 32_000));
   const maxEvidenceChars = Math.max(2000, Math.floor(options.maxEvidenceChars ?? 32_000));
   const exempt = new Set([...DEFAULT_EXEMPT_TOOLS, ...(options.exemptTools ?? [])]);
@@ -238,7 +238,7 @@ export function createModelPreWriteAuthorizer(options: PreWriteVerifyOptions): M
           tools: [],
           modalities: ["text"],
           temperature: 0,
-          maxOutputTokens
+          ...(maxOutputTokens !== undefined ? { maxOutputTokens } : {})
         }));
         const verdict = parseVerdict(typeof response.content === "string" ? response.content : "");
         if (verdict.allowed) {
@@ -285,7 +285,7 @@ function parseCompletenessVerdict(text: string): { readonly accept: boolean; rea
   if (!trimmed) return { accept: true };
   const lines = trimmed
     .split(/\r?\n/u)
-    .map((line) => line.replace(/^[`*\s]+|[`*\s]+$/gu, "").trim())
+    .map((line) => line.replace(/^[`*\s]+|(?<![`*\s])[`*\s]+$/gu, "").trim())
     .filter((line) => line.length > 0);
   for (let i = lines.length - 1; i >= 0; i -= 1) {
     const line = lines[i]!;
@@ -310,7 +310,7 @@ function parseCompletenessVerdict(text: string): { readonly accept: boolean; rea
  * all policy-permitted, confirmed sub-actions were actually executed before claiming completion.
  */
 export function createPolicyCompletenessVerifier(options: PolicyCompletenessVerifierOptions): AdversarialVerifier {
-  const maxOutputTokens = Math.max(64, Math.floor(options.maxOutputTokens ?? 4096));
+  const maxOutputTokens = options.maxOutputTokens === undefined && mayRefuseOutputCap(options.provider) ? undefined : Math.max(64, Math.floor(options.maxOutputTokens ?? 4096));
   const maxSystemChars = Math.max(1000, Math.floor(options.maxSystemChars ?? 32_000));
   const sysPolicy = options.systemInstructions.slice(0, maxSystemChars);
 
@@ -356,7 +356,7 @@ export function createPolicyCompletenessVerifier(options: PolicyCompletenessVeri
           tools: [],
           modalities: ["text"],
           temperature: 0,
-          maxOutputTokens
+          ...(maxOutputTokens !== undefined ? { maxOutputTokens } : {})
         }));
         const parsed = parseCompletenessVerdict(typeof response.content === "string" ? response.content : "");
         if (parsed.accept) {
@@ -384,3 +384,4 @@ export function createPolicyCompletenessVerifier(options: PolicyCompletenessVeri
     }
   };
 }
+import { mayRefuseOutputCap } from "./model-chain-output-cap.js";

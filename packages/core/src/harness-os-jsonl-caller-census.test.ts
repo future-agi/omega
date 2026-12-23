@@ -25,9 +25,10 @@ const REVIEWED_ALLOWLIST: readonly { site: string; reason: string }[] = [
   { site: "thread-memory.ts:198", reason: "FileThreadStore with lockAppends: false writes one conversation turn (several JSONL lines) in a single appendFile, so a crash can tear only the last line; load() truncates a torn tail before the next append. The shared helpers append one value per call and would split a turn across writes." },
   { site: "thread-memory.ts:322", reason: "FileThreadStore writes the appends of one queue turn (several JSONL lines) in a single appendFile under the session lock and truncates back to the prior length if it fails, so they are stored all or none; the shared helpers append one value per call and would split a turn across writes." },
   { site: "agent-mailbox-wal.ts:945", reason: "The file mailbox store writes one compaction's archived deliveries, or one batch of quarantined WAL lines, as several JSONL lines in a single appendFile to its archive or quarantine sidecar (never the WAL, which appends through the shared helper). It runs only inside the store's cross-process file lock, so no other writer of those files runs at the same time, and it uses the shared helpers' tail probe, so a batch starts on a new line when the file does not end in one. The archive append comes before the snapshot rename that drops those deliveries from the store file and the WAL, so a stop in the middle leaves them there and the next compaction archives them again; every archive read skips a line that does not parse and keeps one delivery per id. The shared helpers append one value per call and would turn one compaction into one write per delivery." },
-  { site: "workflow-child-checkpoints.ts:279", reason: "The file child store appends one journal line per call inside the store's own file lock, so no other writer of that file runs at the same time. A stop in the middle of an append can tear only the last line: the next append starts on a new line when the file does not end in one, a read skips a line that does not parse, and the next whole write folds the journal in and removes it." },
+  { site: "workflow-child-checkpoints.ts:290", reason: "The file child store appends one journal line per call inside the store's own file lock, so no other writer of that file runs at the same time. A stop in the middle of an append can tear only the last line: the next append starts on a new line when the file does not end in one, a read skips a line that does not parse, and the next whole write folds the journal in and removes it." },
   { site: "durable-task-journal-store.ts:499", reason: "FileOmegaDurableTaskJournalStore appends one JSONL record per save inside its per-file lock and its in-process queue, so no other writer of that file runs at the same time. Each save first syncs the file under that lock; when the last line is torn or does not parse, the save rewrites the whole file through a temp file and a rename instead of appending. A stop in the middle of an append can therefore tear only the last line: reads skip it, and the next save or prune compacts it away (durable-task-journal-scale.test.ts covers the torn tail)." },
-  { site: "workflow-runs.ts:736", reason: "FileWorkflowRunStore appends one checkpoint-log line per call inside the store's own file lock, so no other writer of that file runs at the same time. The encoded entry is written as one JSON string, so a multi-line encrypted envelope stays on one line. A stop in the middle of an append can tear only the last line: the next append starts on a new line when the file does not end in one, a read skips a line that does not parse, and the next whole write folds the log into the store file and removes it (workflow-checkpoint-scale.test.ts covers the torn append)." }
+  { site: "workflow-runs.ts:736", reason: "FileWorkflowRunStore appends one checkpoint-log line per call inside the store's own file lock, so no other writer of that file runs at the same time. The encoded entry is written as one JSON string, so a multi-line encrypted envelope stays on one line. A stop in the middle of an append can tear only the last line: the next append starts on a new line when the file does not end in one, a read skips a line that does not parse, and the next whole write folds the log into the store file and removes it (workflow-checkpoint-scale.test.ts covers the torn append)." },
+  { site: "sandbox-linux-linked-stores.ts:179", reason: "The list of credential stores found behind links adds all new places (one JSON string a line) with one write on a descriptor opened for appending, so two chats that write at the same time keep each other's lines. The open refuses a link and does not wait on a pipe, which the shared helpers do not do. A line that a stop cut off is ended before the next write, and the reader leaves it out." }
 ];
 
 function productionSources(directory: string): Map<string, string> {
@@ -85,6 +86,11 @@ function isFsModule(name: string): boolean {
 
 /** One scanner for the real source tree and every inline, multi-file mutation control. */
 function scanJsonl(sources: ReadonlyMap<string, string>): Site[] {
+  const steps = scanJsonlSteps(sources);
+  for (;;) { const step = steps.next(); if (step.done === true) return step.value; }
+}
+/** The same scan, one source file per step, so a scan of the whole tree can let its worker answer in between. */
+function* scanJsonlSteps(sources: ReadonlyMap<string, string>): Generator<void, Site[], void> {
   const files = new Map<string, ts.SourceFile>();
   for (const [name, text] of sources) {
     files.set(`/src/${name}`, ts.createSourceFile(`/src/${name}`, text, ts.ScriptTarget.ES2022, true));
@@ -140,7 +146,7 @@ function scanJsonl(sources: ReadonlyMap<string, string>): Site[] {
     }
     ts.forEachChild(node, collect);
   };
-  for (const source of program.getSourceFiles()) if (source.fileName.startsWith("/src/")) collect(source);
+  for (const source of program.getSourceFiles()) if (source.fileName.startsWith("/src/")) { collect(source); yield; }
   const returns = (declaration: ts.FunctionDeclaration): ts.Expression[] => {
     const expressions: ts.Expression[] = [];
     const walk = (node: ts.Node): void => {
@@ -398,7 +404,7 @@ function scanJsonl(sources: ReadonlyMap<string, string>): Site[] {
   // every other reference is still visited, and any implementation edit invalidates the pin and
   // requires review. No raw append site is allowlisted. Pin updates require a source review.
   const implementationPins = new Map<string, { sha256: string; expressions: readonly string[] }>([
-    [SYNC_HELPER, { sha256: "7e1cb13072a061bd2f270fd4bdd9695e7546d09de90085ad3d4e45fc41d915a9", expressions: [
+    [SYNC_HELPER, { sha256: "0e41c8b739cdde1d44c1b509b0a1177b5a828a6c1efae27e0c8f222db828ceb1", expressions: [
       "openSync(filePath, flags, mode)", "writeSync(fd, data, offset, length)"
     ] }],
     [ASYNC_HELPER, { sha256: "d7ae8feef9e5cdb54dac557deb40cb85a2b50debdf04f3752c2d03e1e557aee1", expressions: [
@@ -581,6 +587,7 @@ function scanJsonl(sources: ReadonlyMap<string, string>): Site[] {
     if (!source.fileName.startsWith("/src/")) continue;
     if (program.getSyntacticDiagnostics(source).length !== 0) add(source, "unparsed source", "UNRESOLVED");
     visit(source);
+    yield;
   }
   return sites;
 }
@@ -599,8 +606,14 @@ const MIGRATED: readonly [string, number][] = [
 ];
 
 describe("production JSONL append census", () => {
-  it("C01 classifies all production appenders, including the shipped testing kit", () => {
-    const sites = scanJsonl(productionSources(CORE_SRC));
+  it("C01 classifies all production appenders, including the shipped testing kit", async () => {
+    const steps = scanJsonlSteps(productionSources(CORE_SRC));
+    let step = steps.next();
+    while (step.done !== true) {
+      await new Promise<void>((resolve) => { setImmediate(resolve); });
+      step = steps.next();
+    }
+    const sites = step.value;
     const exceptions = sites.filter((site) => site.classification === "raw");
     const key = (site: Site): string => `${site.file}:${site.line}`;
     expect(sites.every((site) => site.classification !== "UNRESOLVED"), `filesystem and helper references must resolve without opaque aliases; unresolved sites: ${sites.filter((site) => site.classification === "UNRESOLVED").map((site) => `${site.file}:${site.line} [${String(site.primitive)}]`).join(" ; ")}`).toBe(true);

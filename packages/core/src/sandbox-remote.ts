@@ -232,13 +232,13 @@ export type RemotePolicyFieldDisposition = "enforced" | "refuse" | "ignore";
  * (a write refused or put back, a fingerprint of files), which a hosted machine's files are not.
  */
 export const REMOTE_ANTI_LEAK_FIELDS = {
-  forbiddenPaths: "enforced",
+  forbiddenPaths: "enforced", forbiddenNames: "refuse", readOnlyNames: "refuse",
   readOnlyPaths: "refuse",
   forbiddenCommandTokens: "enforced",
   commandMutationExemptPaths: "refuse",
   commandMutationMetadataOnlyPaths: "refuse",
   protectIgnoredPaths: "refuse",
-  onViolation: "enforced"
+  onViolation: "enforced", allowedReads: "ignore", readRefusalHint: "ignore"
 } as const satisfies Record<keyof SandboxAntiLeakPolicy, RemotePolicyFieldDisposition>;
 
 /** `commandApproval`, key by key. `forgedToolCalls` is read only by the CLI's forged-tool gate, which a remote sandbox has no part in, so it is refused rather than accepted and ignored (ignoring a protection would fail open). */
@@ -258,15 +258,18 @@ export const REMOTE_COMMAND_APPROVAL_FIELDS = {
 export const REMOTE_LOCAL_ONLY_POLICY_FIELDS = {
   antiLeak: "enforced",
   egressAllowedPorts: "refuse",
+  egressDecisionSink: "refuse",
   commandApproval: "enforced",
   commandApprover: "enforced",
-  confineShell: "refuse",
+  confineShell: "refuse", unattended: "ignore",
   extraWritablePaths: "refuse",
   extraReadOnlyPaths: "refuse",
-  kernelReadableProtectedPaths: "refuse",
+  kernelReadableProtectedPaths: "refuse", kernelReadableProtectedIdentities: "refuse",
   confinedDeletePrograms: "refuse",
   tempDirectory: "ignore",
   dockerExecutable: "ignore",
+  // Which local container engine runs the sandbox (docker or podman): a placement setting a remote machine does not have.
+  containerRuntime: "ignore",
   memory: "ignore",
   cpus: "ignore",
   // How a local Docker daemon's user namespace meets the container user: a placement setting a remote machine does not have.
@@ -282,7 +285,7 @@ function remoteFieldIsSet(holder: unknown, key: string): boolean {
 /**
  * Refuses, at construction, every protection a remote machine cannot enforce ("refuse"), and every enforced field when this sandbox
  * was built without the line preflight that enforces it. A "refuse" error names the field and never shows its value. A resource or
- * placement hint with no security meaning on a remote machine ("ignore": memory, cpus, tempDirectory, dockerExecutable, userNamespace) is dropped
+ * placement hint with no security meaning on a remote machine ("ignore": memory, cpus, tempDirectory, dockerExecutable, containerRuntime, userNamespace) is dropped
  * with one value-free line per field per construction, written only after every refusal has been ruled out. The line goes through
  * `process.emitWarning` with a code, as core's other value-free warnings do (model-http-fetch.ts `warnTestFetch`,
  * forge-sandbox-runtime.ts `FORGE_SANDBOX_NO_WASM`).

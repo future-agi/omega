@@ -2,23 +2,23 @@
   "subcommandFlags": {
     "set": {
       "--global": "Change the setting for every project, in `~/.omega/`. This is the default.",
-      "--project": "Change the setting for this project only, in its `.omega/` folder."
+      "--project": "Change the setting for this project only, in its `.omega/` folder. A setting kept for you in every project, such as `vim` or `compact`, is changed for all of them, and the answer says so."
     },
     "reset": {
-      "--global": "Change the setting for every project, in `~/.omega/`. This is the default.",
-      "--project": "Change the setting for this project only, in its `.omega/` folder."
+      "--global": "Reset the setting for every project, in `~/.omega/`. This is the default.",
+      "--project": "Reset the setting for this project only, in its `.omega/` folder. A setting kept for you in every project, such as `vim` or `compact`, is reset for all of them, and `--all` leaves those as they are."
     }
   },
   "subcommandArguments": {
     "show": {
       "key": "The feature's key. `omega features list` shows them."
     },
-    "reset": {
-      "key": "The feature's key. `omega features list` shows them."
-    },
     "set": {
       "key": "The feature's key. `omega features list` shows them.",
       "on|off|value": "The new value: `on`, `off`, or one of the values `omega features show` lists for the feature."
+    },
+    "reset": {
+      "key|--all": "The feature's key, or `--all` for every feature. `omega features list` shows the keys."
     }
   }
 }

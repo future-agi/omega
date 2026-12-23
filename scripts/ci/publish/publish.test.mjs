@@ -8,6 +8,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
+import { FILES as DEFAULT_MODEL_FILES, RECORD as DEFAULT_MODEL_RECORD } from "../../release/default-models.mjs";
 import { planRelease } from "../../version-policy/release-plan.mjs";
 import { changeset, commit, demoRepoFiles, fixtureRepo, writeFiles } from "../../version-policy/test-fixtures.mjs";
 import { jobsOf, parseWorkflow } from "../workflow-policy/load.mjs";
@@ -15,7 +16,7 @@ import { buildSteps, REQUIRED, shippedLibraries } from "./build.mjs";
 import { MAX_MAJOR, plannedVersionOf, pushRelease, refusals, releasePlanAt, shouldSkipPushRelease } from "./guard.mjs";
 import { loadPublishPolicy, REPO_ROOT } from "./lib.mjs";
 import { buildPlan, publishOrder, tarManifest } from "./plan.mjs";
-import { environmentRefusals, missingPackages } from "./publish-npm.mjs";
+import { decide, decideAll, environmentRefusals, uploadEnvironment } from "./publish-npm.mjs";
 import { approvalProblems, environmentProblems, verifyApproval } from "./verify-approval.mjs";
 
 const POLICY = loadPublishPolicy();
@@ -109,6 +110,42 @@ test("the guard run on a push to main publishes the planned version, never the n
   assert.equal(breaking.status, 1, breaking.stderr);
   assert.match(breaking.stderr, /refused: the release plan fails: a Breaking entry would ship in 1\.1\.0/);
   assert.equal(breaking.outputs.should_release, undefined);
+});
+
+test("the guard refuses a release whose default model has ended, before a tag is reserved, unless that is accepted", (t) => {
+  const files = Object.fromEntries(DEFAULT_MODEL_FILES.map((file) => [file, readFileSync(join(REPO_ROOT, file), "utf8")]));
+  const record = (accepted) => JSON.stringify({ ends: { "openai:text-embedding-3-small": { date: "2026-01-01", source: "a test" } }, accepted });
+  const repo = fixtureRepo({ ...demoRepoFiles(), ...files, [DEFAULT_MODEL_RECORD]: record({}) });
+  t.after(repo.cleanup);
+  const guard = () => spawnSync(process.execPath, [join(REPO_ROOT, "scripts/ci/publish/guard.mjs"), "--version", "", "--registries", ""], {
+    cwd: repo.dir, encoding: "utf8", env: { PATH: process.env.PATH, HOME: repo.dir, GITHUB_EVENT_NAME: "push", GITHUB_REF: "refs/heads/main", GITHUB_SHA: SHA, GITHUB_REPOSITORY: POLICY.publish.repository, REPOSITORY_PRIVATE: "false" } });
+  const ended = /refused: the default model openai:text-embedding-3-small ended on 2026-01-01/;
+  const refused = guard();
+  assert.equal(refused.status, 1, refused.stderr);
+  assert.match(refused.stderr, ended);
+  writeFiles(repo.dir, { [DEFAULT_MODEL_RECORD]: record({ "openai:text-embedding-3-small": { until: "2999-01-01", reason: "a test" } }) });
+  assert.doesNotMatch(guard().stderr, ended);
+});
+
+test("a dispatch judges the default models by the day of its tagged commit, and only warns about what changed since", (t) => {
+  const files = Object.fromEntries(DEFAULT_MODEL_FILES.map((file) => [file, readFileSync(join(REPO_ROOT, file), "utf8")]));
+  const record = (date) => JSON.stringify({ ends: { "openai:text-embedding-3-small": { date, source: "a test" }, "openai:whisper-1": { date: "2026-03-31", source: "a test" } }, accepted: {} });
+  const run = (date) => {
+    const repo = fixtureRepo({ ...demoRepoFiles(), ...files, [DEFAULT_MODEL_RECORD]: record(date) });
+    t.after(repo.cleanup);
+    const git = (...args) => spawnSync("git", args, { cwd: repo.dir, encoding: "utf8", env: { ...process.env, GIT_COMMITTER_DATE: "2026-01-02T12:00:00Z" } });
+    git("-c", "user.name=a", "-c", "user.email=a@example.com", "commit", "--amend", "--no-edit", "--quiet");
+    git("tag", "v1.2.3");
+    return spawnSync(process.execPath, [join(REPO_ROOT, "scripts/ci/publish/guard.mjs"), "--version", "1.2.3", "--registries", "npm"], {
+      cwd: repo.dir, encoding: "utf8", env: { PATH: process.env.PATH, HOME: repo.dir, GITHUB_EVENT_NAME: "workflow_dispatch", GITHUB_REF: "refs/tags/v1.2.3", GITHUB_SHA: git("rev-parse", "HEAD").stdout.trim(), GITHUB_REPOSITORY: POLICY.publish.repository, REPOSITORY_PRIVATE: "false" } });
+  };
+  const later = run("2026-03-31"); // 88 days after the tagged commit, and in the past by now
+  assert.doesNotMatch(later.stderr, /refused: the default model openai:text-embedding-3-small/);
+  assert.match(later.stdout, /::warning::the default model openai:text-embedding-3-small ended on 2026-03-31/);
+  const sooner = run("2026-01-31");
+  assert.match(sooner.stderr, /refused: the default model openai:text-embedding-3-small ends on 2026-01-31, in 29 days/);
+  assert.match(sooner.stdout, /::warning::the default model openai:whisper-1 ended on 2026-03-31/);
+  assert.doesNotMatch(sooner.stdout, /text-embedding-3-small/);
 });
 
 test("publish.yml reserves the release tag before any publish job can run", () => {
@@ -480,18 +517,43 @@ test("the build step builds every shipped library, not only what the CLI inlines
   for (const name of libraries) assert.ok(filters.includes(`${name}...`), `${name} is built before packing`);
 });
 
-test("npm publishing refuses, before publishing anything, a package that does not exist on npm yet (fix round 2)", () => {
+const ON_NPM = (versions) => ({ versions: Object.fromEntries(Object.entries(versions).map(([version, integrity]) => [version, { dist: { integrity } }])) });
+const ITEM = { published: "@futureagi/omega", version: "1.2.3", integrity: "sha512-ours" };
+
+test("npm publishing refuses, before publishing anything, a package that does not exist on npm yet (fix round 2)", async () => {
   // npm has no pending trusted publisher (docs.npmjs.com/trusted-publishers and npm-trust, read
   // 2026-10-20): one can be added only to an existing package, so the owner bootstraps each package.
-  const answers = { "@futureagi/omega": { status: 0, stderr: "" }, "@futureagi/omega-core": { status: 1, stderr: "npm error code E404\nnpm error 404 Not Found - GET https://registry.npmjs.org/@futureagi%2fomega-core - Not found\n" } };
+  const core = { ...ITEM, published: "@futureagi/omega-core" };
   const asked = [];
-  const view = (name) => {
+  const read = (document) => async (name) => {
     asked.push(name);
-    return answers[name];
+    return name === core.published ? null : document;
   };
-  assert.deepEqual(missingPackages(["@futureagi/omega-core", "@futureagi/omega", "@futureagi/omega-core"], view), ["@futureagi/omega-core"]);
-  assert.deepEqual(asked, ["@futureagi/omega-core", "@futureagi/omega"], "each package is asked once");
-  assert.throws(() => missingPackages(["@futureagi/omega"], () => ({ status: 1, stderr: "npm error code ETIMEDOUT\n" })), /could not tell whether @futureagi\/omega exists on npm/);
+  await assert.rejects(decideAll([core, ITEM, core], read(ON_NPM({ "0.0.0": "sha512-placeholder" }))), /^Error: @futureagi\/omega-core not on npm yet.*owner step 4/);
+  assert.deepEqual(asked, [core.published, ITEM.published], "each package is asked once");
+  await assert.rejects(decideAll([ITEM], async () => Promise.reject(new Error("could not tell"))), /could not tell/, "an unclear answer refuses the run");
+});
+
+test("npm publishing skips what npm holds with the same bytes, in the plan's order, and refuses other bytes", async () => {
+  const items = ["c", "a", "b"].map((name) => ({ ...ITEM, published: name }));
+  const documents = { a: ON_NPM({ "1.2.2": "x" }), b: ON_NPM({ "1.2.2": "x" }), c: ON_NPM({ "1.2.2": "x", "1.2.3": ITEM.integrity }) };
+  const decided = await decideAll(items, async (name) => documents[name]);
+  assert.deepEqual(decided.map((item) => [item.published, item.action]), [["c", "skip"], ["a", "publish"], ["b", "publish"]]);
+  documents.b = ON_NPM({ "1.2.3": "sha512-theirs" });
+  await assert.rejects(decideAll(items, async (name) => documents[name]), /b@1\.2\.3 is already on npm with integrity sha512-theirs, not the plan's sha512-ours/);
+  assert.throws(() => decide(ITEM, { versions: { "1.2.3": {} } }), /without an integrity to compare/);
+});
+
+test("npm publishing never moves npm's latest to a pre-release or back to an older release, as npm itself refuses", () => {
+  assert.throws(() => decide({ ...ITEM, version: "1.3.0-rc.1" }, ON_NPM({ "1.2.2": "x" })), /pre-release/);
+  for (const higher of ["1.2.4", "1.10.0", "2.0.0"]) assert.throws(() => decide(ITEM, ON_NPM({ [higher]: "x" })), new RegExp(`although ${higher} is already published`));
+  assert.equal(decide(ITEM, ON_NPM({ "1.2.2": "x", "1.1.9": "x", "0.9.9": "x", "9.0.0-rc.1": "x" })), "publish");
+  assert.equal(decide(ITEM, { versions: { "2.0.0": { deprecated: "published by mistake", dist: {} } } }), "publish");
+});
+
+test("the upload gets the runner's facts and no other variable", () => {
+  const env = { PATH: "/bin", HOME: "/home/runner", NODE_OPTIONS: "--require ./x.js", NPM_ID_TOKEN: "x", SIGSTORE_ID_TOKEN: "x", HTTPS_PROXY: "http://proxy", npm_config_registry: "https://other", GITHUB_TOKEN: "x", ACTIONS_RUNTIME_TOKEN: "x", GITHUB_SHA: SHA, GITHUB_ACTOR: "", RUNNER_ENVIRONMENT: "github-hosted", ACTIONS_ID_TOKEN_REQUEST_URL: "https://token.actions.test" };
+  assert.deepEqual(uploadEnvironment(env, "/tmp/home"), { PATH: "/bin", HOME: "/tmp/home", TMPDIR: "/tmp/home", GITHUB_SHA: SHA, RUNNER_ENVIRONMENT: "github-hosted", ACTIONS_ID_TOKEN_REQUEST_URL: "https://token.actions.test" });
 });
 
 

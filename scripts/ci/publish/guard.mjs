@@ -16,12 +16,17 @@
 //   (bump none) skips cleanly, and a planned version enables npm, ghcr, pypi-client and github-release.
 //   The tag v<version> is the version's reservation (publish.yml reserve-tag creates it before any
 //   publish job), so a version that is already tagged refuses until the release is recorded.
-// - On either path: a version whose major is above MAX_MAJOR refuses (Omega stays on 1.x).
+// - On either path: a version whose major is above MAX_MAJOR refuses (Omega stays on 1.x), and so does a release
+//   that picks a model its vendor ended or ends within 60 days (scripts/release/default-models.mjs). A dispatch
+//   counts those days from its tagged commit: a tag cannot be corrected, and a release that stopped half way is
+//   finished by dispatching its tag again. What the date has changed since then is printed as a warning.
 // Writes outputs to GITHUB_OUTPUT. Exit 0 pass (or clean skip); 1 refused; 2 usage/unreadable policy.
 import { execFileSync } from "node:child_process";
 import { appendFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { checkDefaultModels, releaseRefusals } from "../../release/default-models.mjs";
+import { checkNewerDefaults } from "../../release/newer-default-models.mjs";
 import { planRelease } from "../../version-policy/release-plan.mjs";
 import { loadPublishPolicy, parseFlags } from "./lib.mjs";
 
@@ -140,6 +145,13 @@ function gitLines(cwd, args) {
   }
 }
 
+/** The day (YYYY-MM-DD, UTC) of the commit a dispatched tag names; undefined, which means today, when there is none. */
+function taggedDay(cwd, version) {
+  const commit = SEMVER.test(version) ? tagCommitIn(cwd)(`v${version}`) : null;
+  const [seconds] = commit === null ? [] : gitLines(cwd, ["log", "-1", "--format=%ct", commit]);
+  return seconds === undefined ? undefined : new Date(Number(seconds) * 1000).toISOString().slice(0, 10);
+}
+
 function writeOutputs(entries) {
   if (!process.env.GITHUB_OUTPUT) return;
   const body = Object.entries(entries).map(([k, v]) => `${k}=${v}\n`).join("");
@@ -221,10 +233,20 @@ function main() {
   }
 
   const reasons = refusals({ version, registries, env: process.env, policy, tagCommit: tagCommitIn(process.cwd()), notesLinks, planProblems });
+  const models = checkDefaultModels(process.cwd(), isPush ? undefined : taggedDay(process.cwd(), version));
+  reasons.push(...releaseRefusals(models));
+  if (!isPush) {
+    const refused = new Set(models.filter((item) => !item.accepted).map((item) => item.model));
+    const since = checkDefaultModels(process.cwd()).filter((item) => !refused.has(item.model));
+    for (const text of releaseRefusals(since)) console.log(`::warning::${text}`);
+  }
   if (reasons.length > 0) {
     for (const reason of reasons) console.error(`publish guard: refused: ${reason}`);
     process.exit(1);
   }
+
+  // A warning only: a newer model never holds a release back.
+  for (const text of checkNewerDefaults(process.cwd())?.warnings ?? []) console.log(`::warning::${text}`);
 
   const chosen = REGISTRIES[registries];
   writeOutputs({

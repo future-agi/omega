@@ -1,8 +1,9 @@
-// The child checkpoint store under load and failure: a child's history costs work in proportion to its checkpoints on every
-// built-in store (counted, not timed), a store that is busy or broken does not fail the run, several processes open one fresh SQLite file at once,
-// an item index must be a whole number, and a stateless child keeps the chain that lets its descendants be deleted.
+// The child checkpoint store under load and failure: on every built-in store the counted work of a child's history (see `moved`) grows
+// with its checkpoints, and that of a run's steps after a finished child with its steps; a store that is busy or broken does not fail
+// the run, several processes open one fresh SQLite file at once, an item index must be a whole number, and a stateless child keeps the
+// chain that lets its descendants be deleted.
 import { spawn } from "node:child_process";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { access, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -10,11 +11,18 @@ import { afterAll, describe, expect, it, vi } from "vitest";
 import * as core from "./index.js";
 import {
   AgentWorkflowRunner, InMemoryTraceSink, OmegaRuntime,
-  type AgentWorkflow, type AgentWorkflowCheckpoint, type JsonObject
+  type AgentWorkflow, type AgentWorkflowCheckpoint, type AgentWorkflowRunOutput, type JsonObject
 } from "./index.js";
 
-/** The bytes the built-in stores read and write: file contents, and the text values that go in and out of SQLite. */
-const moved = vi.hoisted(() => ({ bytes: 0 }));
+/**
+ * The work that is counted. `bytes`: file contents read, written or copied through `node:fs/promises` and its file handles, the values
+ * that go in and out of SQLite, and the pages SQLite writes. `copied`: the text `JSON.stringify` makes and the size of what
+ * `structuredClone` copies, in the runner and the stores alike.
+ *
+ * Not counted: a copy made in any other way (a spread or `slice` of a list, a recursive copy such as the runner's own of a step's
+ * output), files read or written through `node:fs` or a stream, rows SQLite reads inside a statement without returning them, and time.
+ */
+const moved = vi.hoisted(() => ({ bytes: 0, copied: 0 }));
 const countBytes = vi.hoisted(() => (value: unknown): void => {
   if (typeof value === "string") moved.bytes += Buffer.byteLength(value);
   else if (value instanceof Uint8Array) moved.bytes += value.byteLength;
@@ -25,7 +33,23 @@ vi.mock("node:fs/promises", async (importOriginal) => {
     ...fs,
     readFile: async (...args: Parameters<typeof fs.readFile>) => { const data = await fs.readFile(...args); countBytes(data); return data; },
     writeFile: async (...args: Parameters<typeof fs.writeFile>) => { countBytes(args[1]); return fs.writeFile(...args); },
-    appendFile: async (...args: Parameters<typeof fs.appendFile>) => { countBytes(args[1]); return fs.appendFile(...args); }
+    appendFile: async (...args: Parameters<typeof fs.appendFile>) => { countBytes(args[1]); return fs.appendFile(...args); },
+    copyFile: async (...args: Parameters<typeof fs.copyFile>) => { moved.bytes += (await fs.stat(args[0])).size; return fs.copyFile(...args); },
+    open: async (...args: Parameters<typeof fs.open>) => {
+      const handle = await fs.open(...args);
+      const methods = handle as unknown as Record<string, (...given: unknown[]) => Promise<unknown>>;
+      for (const name of ["read", "readFile", "write", "writeFile", "appendFile"]) {
+        const call = methods[name]!.bind(handle);
+        methods[name] = async (...given) => {
+          const result = await call(...given);
+          const { bytesRead, bytesWritten } = (result ?? {}) as { bytesRead?: number; bytesWritten?: number };
+          moved.bytes += bytesRead ?? bytesWritten ?? 0;
+          countBytes(name === "readFile" ? result : name === "writeFile" || name === "appendFile" ? given[0] : undefined);
+          return result;
+        };
+      }
+      return handle;
+    }
   };
 });
 
@@ -51,9 +75,17 @@ const { DatabaseSync } = await import(sqliteModuleName) as { DatabaseSync: new (
 const scratch = await mkdtemp(path.join(tmpdir(), "omega-child-store-n10-"));
 afterAll(async () => { await rm(scratch, { recursive: true, force: true }); });
 let counter = 0;
-/** A SQLite database that counts the bytes of the values bound to its statements and of the rows they return. */
+const noPages = async (): Promise<void> => undefined;
+let countPages = noPages;
+/**
+ * A SQLite database that counts the bytes of the values bound to its statements and of the rows they return. Its write-ahead log is never
+ * folded back, so it holds every page a statement wrote, also the pages of a row that a statement rewrites inside SQL: `countPages` adds it.
+ */
 function countedDatabase(): Database {
-  const db = new DatabaseSync(":memory:");
+  const file = path.join(scratch, `counted-${counter += 1}.sqlite`);
+  const db = new DatabaseSync(file);
+  db.exec("PRAGMA journal_mode = WAL; PRAGMA wal_autocheckpoint = 0; PRAGMA synchronous = OFF");
+  countPages = async () => { moved.bytes += (await stat(`${file}-wal`)).size; };
   const countRow = (row: unknown): void => Object.values(row ?? {}).forEach(countBytes);
   return {
     exec: (sql) => db.exec(sql),
@@ -68,18 +100,25 @@ function countedDatabase(): Database {
   };
 }
 /** Each store, and how many times a run of `chain` reads or writes the bytes of its child's history there, whatever its length. */
-const STORES: ReadonlyArray<readonly [name: string, make: () => ChildStore, passes: number]> = [
+const STORES = ([
   ["in-memory", () => new exported.InMemoryWorkflowChildCheckpointStore(), 0],
-  // One append; then the whole file is read and written for the finished entry and for each of the run's four link writes.
-  ["file", () => new exported.FileWorkflowChildCheckpointStore(path.join(scratch, `store-${counter += 1}.json`)), 11],
-  ["sqlite", () => new exported.SqliteWorkflowChildCheckpointStore(countedDatabase()), 2]
-];
+  // One append; then the journal is read for the finished entry and the file written, and both once more when the run ends.
+  ["file", () => new exported.FileWorkflowChildCheckpointStore(path.join(scratch, `store-${counter += 1}.json`)), 5],
+  // One row for each checkpoint and one for the finished entry, bound and then written as pages.
+  ["sqlite", () => new exported.SqliteWorkflowChildCheckpointStore(countedDatabase()), 5]
+  // Each new store sets `countPages` for itself, whatever store the case before it made.
+] as ReadonlyArray<readonly [name: string, make: () => ChildStore, passes: number]>).map(([name, make, passes]) => [name, () => { countPages = noPages; return make(); }, passes] as const);
 
-/** A child with `steps` supersteps, nested once: the parent holds one child whose history has about `steps` checkpoints. */
-function chain(steps: number): AgentWorkflow {
+/** A workflow of `steps` supersteps in a line, after a step that runs `child` when one is given. */
+function line(id: string, steps: number, child?: AgentWorkflow): AgentWorkflow {
   const nodes: AgentWorkflow["nodes"] = [{ id: "in", kind: "input" }];
   const edges: AgentWorkflow["edges"] = [];
   let previous = "in";
+  if (child !== undefined) {
+    nodes.push({ id: "kid", kind: "workflow", config: { workflow: child as unknown as JsonObject, inputFrom: "input" } });
+    edges.push({ id: "first", source: previous, target: "kid" });
+    previous = "kid";
+  }
   for (let index = 1; index <= steps; index += 1) {
     nodes.push({ id: `s${index}`, kind: "decision", config: { input: { n: index } } });
     edges.push({ id: `e${index}`, source: previous, target: `s${index}` });
@@ -87,46 +126,62 @@ function chain(steps: number): AgentWorkflow {
   }
   nodes.push({ id: "out", kind: "output", config: { inputFrom: "input" } });
   edges.push({ id: "last", source: previous, target: "out" });
-  const child: AgentWorkflow = { id: "chain", name: "Chain", entryNodeIds: ["in"], outputNodeId: "out", nodes, edges };
-  return {
-    id: "top", name: "Top", entryNodeIds: ["in"], outputNodeId: "out",
-    nodes: [{ id: "in", kind: "input" }, { id: "kid", kind: "workflow", config: { workflow: child as unknown as JsonObject, inputFrom: "input" } }, { id: "out", kind: "output", config: { inputFrom: "nodes.kid" } }],
-    edges: [{ id: "a", source: "in", target: "kid" }, { id: "b", source: "kid", target: "out" }]
-  };
+  return { id, name: id, entryNodeIds: ["in"], outputNodeId: "out", nodes, edges };
 }
+/** A child with `steps` supersteps, nested once: the parent holds one child whose history has about `steps` checkpoints. */
+const chain = (steps: number): AgentWorkflow => line("top", 0, line("chain", steps));
 const runnerOf = (options: Record<string, unknown>) => new AgentWorkflowRunner({
   runtime: new OmegaRuntime({ trace: new InMemoryTraceSink() }), maxSupersteps: 2000, ...options
 } as ConstructorParameters<typeof AgentWorkflowRunner>[0]);
 
+/** Runs `workflow` with `childCheckpoints` and returns the run with the work it cost. */
+async function counted(childCheckpoints: Partial<ChildStore>, workflow: AgentWorkflow): Promise<{ run: AgentWorkflowRunOutput; bytes: number; copied: number }> {
+  const { stringify } = JSON;
+  const clone = globalThis.structuredClone;
+  const sized = (text: string | undefined) => { moved.copied += text?.length ?? 0; return text!; };
+  const spies = [
+    vi.spyOn(JSON, "stringify").mockImplementation((...args: unknown[]) => sized(stringify(...args as Parameters<typeof stringify>))),
+    vi.spyOn(globalThis, "structuredClone").mockImplementation((value, options) => { sized(stringify(value)); return clone(value, options); })
+  ];
+  moved.bytes = 0;
+  moved.copied = 0;
+  try {
+    const run = await runnerOf({ childCheckpoints }).run(workflow, { input: "x" });
+    await countPages();
+    expect(run.status).toBe("succeeded");
+    return { run, ...moved };
+  } finally { for (const spy of spies) spy.mockRestore(); }
+}
+
 /**
  * What a run with one child of `steps` supersteps asks of a store, for each checkpoint of the child's history: how often the runner
- * hands it over, how often its id is read, and how many times its bytes are read or written. A checkpoint holds the state of every
+ * hands it over, how often its id is read, and how many times its bytes are read or written, and copied. A checkpoint holds the state of every
  * step before it, so a longer history has larger checkpoints: the bytes are counted against the size of the history itself.
  */
-async function costPerCheckpoint(store: ChildStore, steps: number): Promise<{ handedOver: number; idReads: number; bytes: number }> {
+async function costPerCheckpoint(store: ChildStore, steps: number): Promise<{ handedOver: number; idReads: number; bytes: number; copied: number }> {
   let handedOver = 0, idReads = 0, childRunId = "";
-  const counted = (checkpoints: AgentWorkflowCheckpoint[]) => checkpoints.map((checkpoint) => {
+  const watched = (checkpoints: AgentWorkflowCheckpoint[]) => checkpoints.map((checkpoint) => {
     handedOver += 1;
     return Object.defineProperty({ ...checkpoint }, "id", { enumerable: true, get: () => { idReads += 1; return checkpoint.id; } });
   });
   const append = store.appendChildCheckpoints?.bind(store);
   const childCheckpoints = {
-    recordChild: (entry: Entry) => { childRunId = entry.childRunId; return store.recordChild({ ...entry, checkpoints: counted(entry.checkpoints) }); },
-    ...(append === undefined ? {} : { appendChildCheckpoints: ((entry, checkpoints) => append(entry, counted(checkpoints))) as typeof append }),
+    recordChild: (entry: Entry) => { childRunId = entry.childRunId; return store.recordChild({ ...entry, checkpoints: watched(entry.checkpoints) }); },
+    ...(append === undefined ? {} : { appendChildCheckpoints: ((entry, checkpoints) => append(entry, watched(checkpoints))) as typeof append }),
     linkCheckpoints: store.linkCheckpoints.bind(store),
     childCheckpoints: store.childCheckpoints.bind(store)
   };
-  moved.bytes = 0;
-  const run = await runnerOf({ childCheckpoints }).run(chain(steps), { input: "x" });
-  const work = { handedOver, idReads, bytes: moved.bytes };
-  expect(run.status).toBe("succeeded");
+  const { bytes, copied } = await counted(childCheckpoints, chain(steps));
+  const work = { handedOver, idReads };
   expect(await store.size()).toBe(1);
   const history = await store.childCheckpoints(childRunId);
   expect(history.length).toBeGreaterThanOrEqual(steps);
+  const size = Buffer.byteLength(JSON.stringify(history));
   return {
     handedOver: work.handedOver / history.length,
     idReads: work.idReads / history.length,
-    bytes: work.bytes / Buffer.byteLength(JSON.stringify(history))
+    bytes: bytes / size,
+    copied: copied / size
   };
 }
 
@@ -141,6 +196,22 @@ describe.each(STORES)("the cost of a child's history (%s)", (_name, make, passes
     expect(long.bytes, "times each byte of the history was read or written").toBeLessThanOrEqual(passes + 0.5);
     // A store that writes at all moves each byte at least once: the counters see it.
     expect(long.bytes).toBeGreaterThanOrEqual(Math.min(passes, 1));
+    expect(long.copied, "times each byte of the history was copied").toBeLessThanOrEqual(short.copied * 1.05);
+    // The runner makes text of about a quarter of the history whatever the store, and a store of each byte it writes, at most.
+    expect(long.copied, "times each byte of the history was copied").toBeLessThanOrEqual(passes + 0.5);
+  }, 60_000);
+
+  it("is no higher for each of 200 steps after a finished child step than for each of 50", async () => {
+    const costPerStep = async (steps: number) => {
+      const store = make();
+      const { run, bytes } = await counted(store, line("top", steps, line("small", 3)));
+      const last = run.checkpoints.at(-1)!;
+      expect(await store.childRunId(run.id, last.id, "kid")).toBeDefined();
+      return bytes / steps;
+    };
+    // The pages SQLite writes for one link vary with the run's random ids, by a few percent; work that grew with the run was twice as much here.
+    const short = await costPerStep(50);
+    expect(await costPerStep(200), "bytes read or written for each step").toBeLessThanOrEqual(short * 1.5);
   }, 60_000);
 });
 
@@ -223,6 +294,29 @@ describe("the file child checkpoint store's format", () => {
     const earlier = path.join(scratch, "earlier-version.json");
     await writeFile(earlier, `${JSON.stringify({ version: 1, children: [{ childRunId: "y", workflowId: "w", parentRunId: "P", nodeId: "kid", checkpoints: [] }], links: [] })}\n`);
     expect(await new exported.FileWorkflowChildCheckpointStore(earlier).size()).toBe(1);
+  });
+
+  const waits: AgentWorkflow = {
+    id: "waits", name: "Waits", entryNodeIds: ["in"], outputNodeId: "ok", edges: [{ id: "a", source: "in", target: "ok" }],
+    nodes: [{ id: "in", kind: "input" }, { id: "ok", kind: "approval", config: { reason: "Approve." } }]
+  };
+  const secondChild = line("top", 0, line("small", 3));
+  secondChild.nodes.splice(2, 0, { id: "next", kind: "workflow", config: { workflow: line("other", 5) as unknown as JsonObject, inputFrom: "input" } });
+  secondChild.edges.splice(1, 1, { id: "second", source: "kid", target: "next" }, { id: "last", source: "next", target: "out" });
+  it.each([
+    ["ends", "succeeded", line("top", 5, line("small", 3))], ["pauses in its child", "waiting", line("top", 5, waits)],
+    // While the second child runs, the parent links copies of its own checkpoint that it does not give again.
+    ["ends after a second child", "succeeded", secondChild]
+  ] as const)("leaves no journal and keeps no id once a run %s, so the file alone holds the run, as a build from before the links lines reads it", async (_when, status, workflow) => {
+    const file = path.join(scratch, `left-${counter += 1}.json`);
+    const store = new exported.FileWorkflowChildCheckpointStore(file);
+    const run = await runnerOf({ childCheckpoints: store }).run(workflow, { input: "x" });
+    expect(run.status).toBe(status);
+    await expect(access(`${file}.journal`)).rejects.toThrow(/ENOENT/);
+    const held = JSON.parse(await readFile(file, "utf8")) as { version: number; links: Array<[string, string]> };
+    expect(held.version).toBe(2);
+    expect((store as unknown as { linked: Map<string, unknown> }).linked.size).toBe(0);
+    expect(held.links.some(([key]) => key.startsWith(`${run.id}\u0000${run.checkpoints.at(-1)!.id}\u0000kid\u0000`))).toBe(true);
   });
 });
 

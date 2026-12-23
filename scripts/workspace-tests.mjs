@@ -22,16 +22,7 @@ import {
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 
 // Entries whose tests terminate their own process group on Linux and must run in an isolated session.
-const ISOLATED_QUARANTINED_FILES = new Map([
-  [
-    "cli",
-    [
-      "src/chat/tui/components/ApiKeyOverlay.test.tsx",
-      "src/chat/tui/live-controller.test.ts",
-      "src/hub/hub-check.test.ts",
-    ],
-  ],
-]);
+const ISOLATED_QUARANTINED_FILES = new Map([]);
 
 /** Vitest's own split of one package's test files: part `index` of `count`. The parts together run every file once. */
 const part = (name, index, count, args = []) => ({

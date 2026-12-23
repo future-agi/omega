@@ -21,6 +21,9 @@ import { InMemoryMemoryStore, type ModelProvider, type ModelStreamEvent } from "
 import { listGovernedShellChildren } from "../kill-tree.js";
 import { createLiveTuiController } from "./live-controller.js";
 import type { TuiApprovalRequest, TuiEventHandlers, TuiMessage, TuiStatus } from "./types.js";
+import { useOwnOmegaHome } from "../own-omega-home.test-helper.js";
+
+useOwnOmegaHome();
 
 class FixtureProvider implements ModelProvider {
   readonly id = "fixture";

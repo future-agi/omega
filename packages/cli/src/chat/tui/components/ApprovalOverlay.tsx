@@ -1,12 +1,12 @@
 import { drawnApprovalText, hasUnseenText, sanitizeApprovalText } from "../../approval-visible-text.js";
 import type { K1SemanticIdentity, K1DisplayEnvelope } from "../../decision-surface-envelope.js";
-import { countAddedRedactionSpans, formatApprovalMaskedNotice, APPROVAL_HIDDEN_TEXT_WARNING, hasHiddenApprovalText, redactApprovalTextWithCount, sanitizeExternalTerminalText } from "../../terminal-text-sanitizer.js";
+import { countAddedRedactionSpans, formatApprovalMaskedNotice, APPROVAL_HIDDEN_TEXT_WARNING, hasHiddenApprovalText, sanitizeExternalTerminalText } from "../../terminal-text-sanitizer.js";
 import { Box, Text, useInput, useStdout } from "ink";
 import { useApprovalAutoDeny } from "./useApprovalAutoDeny.js";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { TuiApprovalDecision, TuiApprovalDenyCause, TuiApprovalRequest, WithTheme } from "../types.js";
 import { approvalFactorSuffix } from "../../approval-risk-gloss.js";
-import { CONSENT_DISARM_NOTICE, CONSENT_SHORTCUT_ARM_MS, consentConfirmNotice, consentShortcutsArmed } from "../consent-gesture.js";
+import { CONSENT_DISARM_NOTICE, CONSENT_SHORTCUT_ARM_MS, consentConfirmMiniNotice, consentConfirmNotice, consentShortcutsArmed, printableRun } from "../consent-gesture.js";
 import {
   APPROVAL_SAFE_DECISION as SAFE_DECISION,
   approvalAction,
@@ -17,11 +17,11 @@ import {
   approvalOptionsForRequest
 } from "./approval-keys.js";
 import { DEFAULT_MOTION_LEVEL, subscribeMotion, type MotionLevel } from "../motion.js";
-import { carriesPasteMarker, sanitizeStrayPromptText } from "../terminal-input.js";
+import { carriesPasteMarker, keptTextErase, sanitizeStrayPromptText } from "../terminal-input.js";
 import { coveredPagerKey } from "./approval-covered-pager.js";
 import {
-  approvalBodyLabel, approvalDetailLabel, approvalCardKind, approvalCellWidth,
-  approvalHeadline, approvalKindGloss,
+  approvalBodyLabel, approvalDetailLabel, approvalCardKind,
+  approvalHeadline, approvalShortHeadline, approvalKindGloss,
   approvalOptionLabel, approvalTip,
   layoutDetailRows,
   shownCommandBytes,
@@ -33,12 +33,17 @@ import {
 import {
   APPROVAL_FULL_VIEW_HINT,
   APPROVAL_REVIEW_REQUIRED_HINT,
+  APPROVAL_REVIEW_REQUIRED_MINI_HINT,
   APPROVAL_UNREVIEWABLE_HINT,
-  approvalCardRowBudget,
+  APPROVAL_WINDOW_TOO_SMALL,
   approvalFooterHint,
+  approvalMiniFooterHint,
+  approvalReviewFooterHint,
   approvalTightFooterHint,
+  approvalTooSmallRows,
   planApprovalCard,
-  wrappedRows
+  planApprovalView,
+  type ApprovalPaintRow
 } from "./approval-card-layout.js";
 import { omegaCommandTruncation } from "@omega/core";
 
@@ -249,6 +254,8 @@ export interface ApprovalOverlayProps extends WithTheme {
   /** Terminal height hint; used to keep the panel usable in compact terminals. */
   readonly rows?: number;
   readonly pendingCount?: number;
+  /** Other approvals parked behind this card. File edits can be reviewed together with `v` before choosing this card. */
+  readonly pendingRequests?: readonly TuiApprovalRequest[];
   readonly submitting?: boolean;
   readonly error?: string;
   readonly errorIdentity?: K1SemanticIdentity;
@@ -260,6 +267,8 @@ export interface ApprovalOverlayProps extends WithTheme {
    * safe: it can no longer make the security decision).
    */
   readonly onStrayInput?: (text: string) => void;
+  /** Backspace or Delete: drop the last character of that same text. */
+  readonly onStrayErase?: () => void;
   /** W2-12 — motion level; `off` freezes the wait clock. Default: full. */
   readonly motion?: MotionLevel;
   /**
@@ -306,6 +315,8 @@ export interface ApprovalOverlayProps extends WithTheme {
   readonly coversPager?: boolean;
   /** The pager's `q` reached this card: close the pager underneath (the card stays). */
   readonly onClosePager?: () => void;
+  /** Is a message the person was writing kept on screen under this card? Read at the keypress. */
+  readonly draftKept?: () => boolean;
 }
 
 /** An SGR mouse report after Ink has stripped its ESC: `[<button;col;row` then `M` (press) or `m`. */
@@ -339,9 +350,11 @@ export function ApprovalOverlay({
   columns = 80,
   rows = 30,
   pendingCount = 1,
+  pendingRequests = [],
   submitting = false,
   error,
   onStrayInput,
+  onStrayErase,
   motion = DEFAULT_MOTION_LEVEL,
   timeoutMs,
   onAutoDeny,
@@ -349,30 +362,42 @@ export function ApprovalOverlay({
   onAbandonSubmit,
   preempted = false,
   coversPager = false,
-  onClosePager
+  onClosePager,
+  draftKept
 }: ApprovalOverlayProps) {
   const browserLoginTakeover = request.takeover?.kind === "browser_login_takeover";
   const opts = approvalOptionsForRequest(request);
   const panelWidth = Math.max(1, Math.floor(columns || 1));
   const cardKind = approvalCardKind(browserLoginTakeover ? undefined : request.kind, request.allowedDecisions);
   const isEdit = cardKind === "file_edit";
+  const pendingFileEdits = pendingRequests.filter((pending) => approvalCardKind(pending.kind, pending.allowedDecisions) === "file_edit");
+  const otherPendingFileEdits = pendingFileEdits.filter((pending) => pending.id !== request.id);
+  // Several tool calls can already be waiting on the same turn. Keep their writes held, but offer an
+  // explicit aggregate review so the operator can see the change set before answering the first card.
+  const transactionViewAvailable = isEdit && otherPendingFileEdits.length > 0;
   const factor = request.factor ?? request.risk;
-  const hidden = request.hasHiddenControlCharacters === true || hasHiddenApprovalText([
-    request.command, request.origin, request.detail, request.risk, request.factor, request.kind, request.takeover?.loginUrl, error
+  // The request's own text is screened, masked and wrapped once per request, not on every tick of the wait clock:
+  // a change can run to thousands of lines.
+  const requestHidden = useMemo(() => hasHiddenApprovalText([
+    request.command, request.origin, request.detail, request.risk, request.factor, request.kind, request.takeover?.loginUrl
   ]) || hasHiddenApprovalText(request.takeover?.loginUrl, true)
-    || [request.command, request.origin, request.executionTarget, request.detail, error].some((text) => text !== undefined && hasUnseenText(text));
+    || [request.command, request.origin, request.executionTarget, request.detail].some((text) => text !== undefined && hasUnseenText(text)),
+  [request.command, request.origin, request.executionTarget, request.detail, request.risk, request.factor, request.kind, request.takeover?.loginUrl]);
+  const hidden = request.hasHiddenControlCharacters === true || requestHidden
+    || hasHiddenApprovalText([error]) || (error !== undefined && hasUnseenText(error));
   // Only layout/rendering consumes this projection; choices and callbacks keep request.
-  const commandSanitized = sanitizeApprovalText(request.command);
-  const detailSanitized = request.detail !== undefined ? sanitizeApprovalText(request.detail) : undefined;
   const shouldRedactUnscreened = request.maskedSpanCount === undefined && request.kind !== "orchestration-script";
-  const originSanitized = request.origin !== undefined ? sanitizeApprovalText(request.origin) : undefined;
-  const commandRedacted = shouldRedactUnscreened ? redactApprovalTextWithCount(commandSanitized) : { text: commandSanitized, maskedSpans: 0 };
-  const detailRedacted = detailSanitized === undefined
-    ? undefined
-    : shouldRedactUnscreened ? redactApprovalTextWithCount(detailSanitized) : { text: detailSanitized, maskedSpans: 0 };
-  const originRedacted = originSanitized === undefined
-    ? undefined
-    : shouldRedactUnscreened ? redactApprovalTextWithCount(originSanitized) : { text: originSanitized, maskedSpans: 0 };
+  const { commandRedacted, detailRedacted, originRedacted } = useMemo(() => {
+    const screened = (text: string): { readonly text: string; readonly maskedSpans: number } => {
+      const sanitized = sanitizeApprovalText(text);
+      return shouldRedactUnscreened ? approvalTextWithCount(sanitized) : { text: sanitized, maskedSpans: 0 };
+    };
+    return {
+      commandRedacted: screened(request.command),
+      detailRedacted: request.detail === undefined ? undefined : screened(request.detail),
+      originRedacted: request.origin === undefined ? undefined : screened(request.origin)
+    };
+  }, [request.command, request.detail, request.origin, shouldRedactUnscreened]);
   const k1RedactedSpans = request.decisionDisplay?.fields.reduce((total, field) => {
     if (field.redactions.length === 0) return total;
     const added = field.redactions.reduce((sum, redaction) => sum + Math.max(1, countAddedRedactionSpans(field.original, redaction.replacement)), 0);
@@ -395,6 +420,9 @@ export function ApprovalOverlay({
     ...(destination !== undefined ? [{ text: `sign-in page · ${destination}`, tone: "label" as const }] : [])
   ];
   const queueLabel = approvalQueueLabel(pendingCount);
+  const transactionLabel = transactionViewAvailable
+    ? `review all ${pendingFileEdits.length} pending file changes · press v`
+    : undefined;
   // A kind the headline already states is not repeated as a meta line.
   const kindBit = browserLoginTakeover || cardKind !== "command" ? undefined : request.kind;
   // Provenance is persistent chrome, not command bytes or a collapsible detail preview.
@@ -403,14 +431,14 @@ export function ApprovalOverlay({
   const executionTargetLine = request.executionTarget === undefined
     ? undefined
     : `on remote workspace ${drawnApprovalText(sanitizeApprovalText(request.executionTarget))}`;
-  const queueBits = [originLine, executionTargetLine, kindBit, queueLabel].filter((value): value is string => typeof value === "string" && value.length > 0);
+  const queueBits = [originLine, executionTargetLine, request.background, kindBit, queueLabel, transactionLabel].filter((value): value is string => typeof value === "string" && value.length > 0);
   let truncation: ReturnType<typeof omegaCommandTruncation>;
   const labelOf = (option: TuiApprovalDecision): string => browserLoginTakeover && option === "once"
     ? "resume"
     : `${approvalOptionLabel(cardKind, option) ?? LABELS[option]}${truncation !== undefined && option !== SAFE_DECISION ? " · runs full command" : ""}`;
   const headline = {
     full: `${browserLoginTakeover ? "⚠ Sign in to continue" : approvalHeadline(cardKind)}${!browserLoginTakeover ? ` · ${approvalFactorSuffix(factor)}` : ""}`,
-    short: `${browserLoginTakeover ? "⚠ Sign in to continue" : "Approval required"}${!browserLoginTakeover ? ` · ${approvalFactorSuffix(factor)}` : ""}`
+    short: `${browserLoginTakeover ? "⚠ Sign in to continue" : approvalShortHeadline(cardKind)}${!browserLoginTakeover ? ` · ${approvalFactorSuffix(factor)}` : ""}`
   };
   const displayHeadline = { full: drawnApprovalText(sanitizeApprovalText(headline.full)), short: drawnApprovalText(sanitizeApprovalText(headline.short)) };
   /**
@@ -421,16 +449,20 @@ export function ApprovalOverlay({
   /** Fallback start for the wait clock when the request has no `requestedAt`. */
   const mountAtRef = useRef(Date.now());
   const mountedRequestRef = useRef(request.id);
-  /** A pager key starts a new arming window if the user later takes over the card. */
-  const barrierSinceRef = useRef(0);
   /** Display mirror of {@link arrivalBarrierRef}. */
   const [arrivalHint, setArrivalHint] = useState(preempted);
   const [, refreshShortcutHints] = useState(0);
-  const cardShownMs = useShownMs(`${request.id} ${panelWidth}`);
-  /** Rule 9's time on screen: since the terminal showed this card, or since its keys last went to what is underneath. */
-  const shownMs = (): number => Math.min(cardShownMs(), Date.now() - barrierSinceRef.current);
+  /**
+   * Rule 9's clock: since the terminal showed this card, since its keys last went to what is underneath, or since an Esc
+   * that only closed the full view.
+   */
+  const question = useMemo(
+    () => JSON.stringify([request.id, request.kind, request.command, request.detail, request.origin, request.executionTarget]),
+    [request]
+  );
+  const clock = usePromptClock(`${panelWidth} ${question}`);
   const shortcutsArmed = mountedRequestRef.current === request.id && !submitting && consentShortcutsArmed({
-    shownMs: shownMs(),
+    shownMs: clock.shownMs(),
     strayText: strayHint,
     arrivalBarrier: arrivalHint
   });
@@ -441,10 +473,12 @@ export function ApprovalOverlay({
     : !reviewAllowed && !isScriptCard
       ? "tip: press v or ctrl-o and page through hidden lines with Space to unlock approve"
       : approvalTip(cardKind, opts.includes("always"), shortcutsArmed && reviewAllowed && opts.includes("session"), strayHint);
-  const pillOf = (opt: TuiApprovalDecision, shown: { readonly digits: boolean; readonly esc: boolean }): string => {
+  const pillOf = (opt: TuiApprovalDecision, shown: { readonly digits: boolean; readonly esc: boolean }, label = labelOf(opt)): string => {
     const optionKey = approvalOptionKey(opt, shown);
-    return optionKey !== undefined ? ` ${optionKey} ${labelOf(opt)} ` : ` ${labelOf(opt)} `;
+    return optionKey !== undefined ? ` ${optionKey} ${label} ` : ` ${label} `;
   };
+  /** The one-word labels the smallest card uses. */
+  const miniLabelOf = (option: TuiApprovalDecision): string => browserLoginTakeover && option === "once" ? "resume" : LABELS[option];
   const glossOf = (option: TuiApprovalDecision): string => browserLoginTakeover && option === "once"
     ? "resume: continue only after you completed the browser sign-in"
     : `${labelOf(option)}: ${truncation !== undefined && option !== SAFE_DECISION ? `runs the full ${truncation.totalBytes.toLocaleString("en-US")}-byte command, the ${truncation.hiddenBytes.toLocaleString("en-US")} bytes not shown included · ` : ""}${approvalKindGloss(cardKind, option) ?? APPROVAL_OPTION_GLOSS[option]}`;
@@ -479,9 +513,14 @@ export function ApprovalOverlay({
       pills: opts.map((opt) => pillOf(opt, shown)),
       gloss: { text: glossOf(landing), notice: false },
       footer: { full: approvalFooterHint(labelOf(landing), false), tight: approvalTightFooterHint(labelOf(landing), false) },
+      mini: {
+        pills: opts.map((opt) => pillOf(opt, shown, miniLabelOf(opt))),
+        footer: approvalMiniFooterHint(miniLabelOf(landing), { typed: false, locked: false, viewKey: !preempted })
+      },
       viewKey: !preempted
     });
-    return opening.hidesChanges || !opening.warningVisible ? approvalDefaultIndex(opts) : tiered;
+    // The smallest card has no line that says what `once` does, so it never opens on it.
+    return opening.hidesChanges || !opening.warningVisible || opening.tier === "mini" ? approvalDefaultIndex(opts) : tiered;
   };
   const [sel, setSel] = useState(openingIndex);
   /**
@@ -519,6 +558,10 @@ export function ApprovalOverlay({
    * once the person has typed or pasted here, digits stay text for this card.
    */
   const strayTextRef = useRef(false);
+  /** Between a paste's start and end markers, where a Backspace is not a key. */
+  const pastingRef = useRef(false);
+  /** The card could be answered before: `v` stays a key while an Esc out of the full view makes the grants wait again. */
+  const armedOnceRef = useRef(false);
   /** Display mirror of {@link typedRef} — never read for the security decision. */
   const [typedHint, setTypedHint] = useState(false);
   const [refusal, setRefusal] = useState<string | undefined>(undefined);
@@ -539,12 +582,23 @@ export function ApprovalOverlay({
    */
   const [viewTop, setViewTop] = useState<number | undefined>(undefined);
   const viewTopRef = useRef<number | undefined>(undefined);
+  const [viewScope, setViewScope] = useState<"request" | "transaction">("request");
+  const viewScopeRef = useRef<"request" | "transaction">("request");
   /** Written on each render: the card hides something `v` can show, and the full view's size. */
   const fullViewAvailableRef = useRef(false);
   const fullViewSizeRef = useRef({ total: 0, page: 1 });
   // Only committed on-screen rows count as reviewed, never a keypress or an unpainted scroll target.
   const editReviewRef = useRef({ key: "", seen: new Set<number>(), allowed: false });
+  /** The full view's page in the last drawn frame. */
+  const drawnViewRef = useRef<{ readonly top: number; readonly rows: number } | undefined>(undefined);
   const warningVisibleRef = useRef(false);
+  /**
+   * The last key tried to put the highlight on an approval that is still locked. The Enter that follows was
+   * aimed at that approval, so it is spent on the reason once instead of denying.
+   */
+  const refusedMoveRef = useRef(false);
+  /** The last key was a digit that only asked (`3` always): where the highlight was before it. Backspace goes back there. */
+  const beforeDigitRef = useRef<{ readonly sel: number; readonly chosen: boolean } | undefined>(undefined);
   const paintFitsRef = useRef(false);
 
   useEffect(
@@ -562,32 +616,37 @@ export function ApprovalOverlay({
     arrivalBarrierRef.current = preempted;
     setArrivalHint(preempted);
     pagerUnderRef.current = coversPager;
-    barrierSinceRef.current = 0;
     strayTextRef.current = false;
     setStrayHint(false);
+    armedOnceRef.current = false;
     setTypedHint(false);
     setRefusal(undefined);
     awaitingConfirmRef.current = undefined;
+    refusedMoveRef.current = false;
+    beforeDigitRef.current = undefined;
     setConfirmHint(undefined);
     mountedRequestRef.current = request.id;
     mountAtRef.current = Date.now();
     setNow(mountAtRef.current);
     viewTopRef.current = undefined;
     setViewTop(undefined);
+    viewScopeRef.current = "request";
+    setViewScope("request");
     // Keyed on the id, not the object: a re-created request object for the SAME approval must not
     // clear the typing barrier mid-sentence (that would hand Enter back its power).
   }, [request.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (arrivalHint || strayHint) return;
-    const remaining = Math.max(1, CONSENT_SHORTCUT_ARM_MS - shownMs());
+    const remaining = Math.min(CONSENT_SHORTCUT_ARM_MS, Math.max(1, CONSENT_SHORTCUT_ARM_MS - clock.shownMs()));
     // A single repaint is needed when the input affordance becomes live, even with motion off.
     const cancel = subscribeMotion({ level: "full", baseMs: remaining, onTick: () => {
+      if (clock.shownMs() < CONSENT_SHORTCUT_ARM_MS) return; // the app was busy: look again
       cancel();
       refreshShortcutHints((revision) => revision + 1);
     } });
     return cancel;
-  }, [request.id, arrivalHint, strayHint, panelWidth, rows]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [question, arrivalHint, strayHint, panelWidth, rows, viewTop]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useApprovalAutoDeny({
     ...(timeoutMs !== undefined ? { timeoutMs } : {}),
@@ -630,6 +689,25 @@ export function ApprovalOverlay({
     setSel(safe);
   };
 
+  /**
+   * The person typed at the card, or edited the draft kept under it: Enter is refused until a navigation
+   * key hands the keyboard back, and (rule 9) the digits stop being keys for the rest of this card's life.
+   */
+  const noteTyping = (): void => {
+    typedRef.current = true;
+    setTypedHint(true);
+    strayTextRef.current = true;
+    setStrayHint(true);
+    demoteUntouchedDefault();
+    setRefusal(undefined);
+  };
+
+  /** An approval waits until the card fits and every line of the request was on screen (read at the keypress). */
+  const grantLocked = (): boolean => !warningVisibleRef.current || !paintFitsRef.current || !editReviewRef.current.allowed;
+  const grantLockedHint = (): string => browserLoginTakeover ? APPROVAL_UNREVIEWABLE_HINT
+    : !paintFitsRef.current ? APPROVAL_WINDOW_TOO_SMALL
+      : fullViewAvailableRef.current ? APPROVAL_REVIEW_REQUIRED_HINT : APPROVAL_UNREVIEWABLE_HINT;
+
   /** Ctrl-C at the card: deny it and stop the turn (see {@link ApprovalOverlayProps.onInterrupt}). */
   const interruptCard = (): void => {
     // Latch only when a deny actually goes out. A card that offers no deny is refused by the host
@@ -643,13 +721,22 @@ export function ApprovalOverlay({
     }
   };
 
-  useInput((ch, inkKey) => { const key = asConsentKey(inkKey); // a split Esc's held key stays Alt+key: it never decides
+  const closeReview = (): void => {
+    viewTopRef.current = undefined;
+    setViewTop(undefined);
+    viewScopeRef.current = "request";
+    setViewScope("request");
+  };
+
+  useInput((ch, inkKey) => { const key = asAnswerKey(inkKey, ch); // a split Esc's held key stays Alt+key: it never decides
     // F24 review — a PASTE is never a keystroke. Ink hands this card a pasted `1` as three events
     // (`[200~`, `1`, `[201~`), and the marker-only event sanitizes to nothing below — so it is caught
     // here, before anything can return early: from the first marker on, digits are text for this card's
     // life, exactly as after typing. (It does NOT arm the Enter barrier: a marker is not a sentence.)
     // Measured on a real PTY before this: pasting `1` at an armed card ran the command once.
+    const pastePayload = pastingRef.current || carriesPasteMarker(ch);
     if (carriesPasteMarker(ch)) {
+      pastingRef.current = ch.lastIndexOf("[200~") > ch.lastIndexOf("[201~");
       strayTextRef.current = true;
       setStrayHint(true);
       demoteUntouchedDefault();
@@ -676,44 +763,97 @@ export function ApprovalOverlay({
       // row was on screen. Either closes the view and decides through the path below. Digits stay viewer keys here:
       // the card's warning is not on screen in the full view, so a grant is only taken from the card itself.
       const viewLetter = isScriptCard && (ch === "a" || ch === "d") && key.meta !== true
-        && consentShortcutsArmed({ shownMs: shownMs(), strayText: strayTextRef.current, arrivalBarrier: arrivalBarrierRef.current })
+        && consentShortcutsArmed({ shownMs: clock.shownMs(), strayText: strayTextRef.current, arrivalBarrier: arrivalBarrierRef.current, keyHeld: clock.keyHeld() })
         && (ch === "d" || editReviewRef.current.allowed);
       if (viewLetter) {
-        viewTopRef.current = undefined;
-        setViewTop(undefined);
+        closeReview();
       } else {
         const { total, page } = fullViewSizeRef.current;
         const last = Math.max(0, total - page);
-        const at = viewTopRef.current;
+        const at = Math.min(viewTopRef.current, last); // the lines can have become fewer
         const step = Math.max(1, page - 1);
-        const next = key.escape === true || ch === "q" || ch === "v" || (key.ctrl === true && ch === "o") ? undefined
-          : key.upArrow === true || ch === "k" ? Math.max(0, at - 1)
+        const closes = key.escape === true || ch === "q" || ch === "v" || (key.ctrl === true && ch === "o");
+        if (closes) {
+          closeReview();
+          if (key.escape === true) clock.restart(); // an Enter right behind it was not aimed at the choice
+        } else {
+          const next = key.upArrow === true || ch === "k" ? Math.max(0, at - 1)
             : key.downArrow === true || ch === "j" ? Math.min(last, at + 1)
               : key.pageUp === true || ch === "b" ? Math.max(0, at - step)
                 : key.pageDown === true || ch === " " || ch === "f" ? Math.min(last, at + step)
                   : ch === "g" ? 0
                     : ch === "G" ? last
                       : at;
-        viewTopRef.current = next;
-        setViewTop(next);
+          // On a slow screen a second key can come before the page of the first one is drawn. Scrolling on from there
+          // would leave rows out that were never on screen, so the key does nothing until that page is drawn.
+          const drawn = drawnViewRef.current;
+          if (next !== undefined && ch !== "g" && ch !== "G"
+            && (drawn === undefined || Math.abs(next - drawn.top) > drawn.rows)) return;
+          viewTopRef.current = next;
+          setViewTop(next);
+        }
         return;
       }
     }
+    const afterRefusedMove = refusedMoveRef.current;
+    refusedMoveRef.current = false;
+    const beforeDigit = beforeDigitRef.current;
+    beforeDigitRef.current = undefined;
     // Rule 9's arming state is read HERE, at the keypress: refs, and the clock — never the `now` render
     // mirror, which lags a commit and is frozen entirely at /motion off. Measured from when this card
     // appeared (not `requestedAt`: a queued card's request is old and would arm the instant it showed).
     const arm = {
-      shownMs: shownMs(),
+      shownMs: clock.shownMs(),
       strayText: strayTextRef.current,
-      arrivalBarrier: arrivalBarrierRef.current
+      arrivalBarrier: arrivalBarrierRef.current,
+      keyHeld: clock.keyHeld(),
+      undrawn: clock.undrawn(),
+      choseEarly: chosenRef.current && !clock.chose(opts[selRef.current] ?? "")
     };
+    // A first Enter from before the card changed does not hold for what it says now.
+    if (awaitingConfirmRef.current !== undefined && !clock.chose(awaitingConfirmRef.current)) awaitingConfirmRef.current = undefined;
+    // Backspace edits the text kept for the next message, so it is typing too. While the keys still belong to what is
+    // under the card, it was aimed at that and changes nothing here.
+    const erase = pastePayload || pagerUnderRef.current ? undefined : keptTextErase(ch, inkKey);
+    if (erase !== undefined && (erase.text !== "" || typedRef.current || !arm.arrivalBarrier)) {
+      awaitingConfirmRef.current = undefined;
+      setConfirmHint(undefined);
+      // The digit is not in the kept text: the first Backspace takes the digit back, and only that.
+      const digitTaken = beforeDigit !== undefined && erase.erased > 0;
+      if (digitTaken) {
+        chosenRef.current = beforeDigit.chosen;
+        selRef.current = beforeDigit.sel;
+        setSel(beforeDigit.sel);
+        if (beforeDigit.chosen) clock.choose(opts[beforeDigit.sel] ?? "");
+      }
+      if (typedRef.current || !arm.arrivalBarrier) {
+        for (let left = erase.erased - (digitTaken ? 1 : 0); left > 0; left -= 1) onStrayErase?.();
+      }
+      noteTyping();
+      const spoken = sanitizeStrayPromptText(printableRun(erase.text) ?? "");
+      if (spoken !== undefined) onStrayInput?.(spoken);
+      return;
+    }
+    // Backspace (or another editing key) over a kept draft is aimed at that draft, so it is typing too. Alt+Enter is one of
+    // them only here: it is that draft's new line. With no draft kept it is the Esc that `asAnswerKey` reads in it.
+    if (isDraftEditKey(ch, inkKey) && !pagerUnderRef.current && draftKept?.() === true) {
+      awaitingConfirmRef.current = undefined;
+      setConfirmHint(undefined);
+      noteTyping();
+      return;
+    }
     // X06 — `v` opens the command and the previewed diff, under the digits' arming (rule 9): before the card is
     // armed, after typing, or over the pager, `v` is text (or a pager key) exactly as before.
-    if (ch === "v" && key.ctrl !== true && key.meta !== true && fullViewAvailableRef.current && !pagerUnderRef.current && consentShortcutsArmed(arm)) {
+    if (consentShortcutsArmed(arm)) armedOnceRef.current = true;
+    if (ch === "v" && key.ctrl !== true && key.meta !== true && fullViewAvailableRef.current && !pagerUnderRef.current
+      && armedOnceRef.current && !arm.strayText && !arm.arrivalBarrier) {
       // Leaving the choice drops a pending second Enter (rule 8): it is asked again after.
       awaitingConfirmRef.current = undefined;
       setConfirmHint(undefined);
       setRefusal(undefined);
+      const scope = transactionViewAvailable ? "transaction" : "request";
+      viewScopeRef.current = scope;
+      setViewScope(scope);
       viewTopRef.current = 0;
       setViewTop(0);
       return;
@@ -749,6 +889,8 @@ export function ApprovalOverlay({
       awaitingConfirmRef.current = undefined;
       setConfirmHint(undefined);
       if (fullViewAvailableRef.current && !browserLoginTakeover) {
+        viewScopeRef.current = "request";
+        setViewScope("request");
         viewTopRef.current = 0;
         setViewTop(0);
       }
@@ -764,8 +906,11 @@ export function ApprovalOverlay({
       awaitingConfirmRef.current = undefined;
       setConfirmHint(undefined);
     }
-    if ((action.kind === "decide" || action.kind === "confirm") && action.decision !== SAFE_DECISION
-      && (!warningVisibleRef.current || !paintFitsRef.current || !editReviewRef.current.allowed)) {
+    if (afterRefusedMove && key.return === true && action.kind === "decide" && action.decision === SAFE_DECISION && grantLocked()) {
+      setRefusal(grantLockedHint());
+      return;
+    }
+    if ((action.kind === "decide" || action.kind === "confirm") && action.decision !== SAFE_DECISION && grantLocked()) {
       // Digits, arrows+Enter, Shift-Tab and persisted confirmations share the same visibility floor.
       // M10K-003 — never render pager-only `v, q or esc back to the choice` copy on the choice screen,
       // where `esc` actually denies. Tell the user how to review hidden lines instead.
@@ -773,8 +918,11 @@ export function ApprovalOverlay({
       setConfirmHint(undefined);
       selRef.current = approvalDefaultIndex(opts);
       setSel(selRef.current);
-      setRefusal(fullViewAvailableRef.current && !browserLoginTakeover ? APPROVAL_REVIEW_REQUIRED_HINT : APPROVAL_UNREVIEWABLE_HINT);
+      setRefusal(grantLockedHint());
       return;
+    }
+    if (action.kind === "confirm" && action.viaShortcut === true) {
+      beforeDigitRef.current = beforeDigit ?? { sel: selRef.current, chosen: chosenRef.current };
     }
     if (action.kind === "decide" || action.kind === "confirm") {
       // The highlight follows the choice, so a digit (or Esc) reads back as what was chosen — the
@@ -793,6 +941,7 @@ export function ApprovalOverlay({
     } else if (action.kind === "confirm") {
       // Asked, NOT decided: a saved rule outlives this run, so it costs a second, explicit Enter.
       awaitingConfirmRef.current = action.decision;
+      clock.choose(action.decision);
       setConfirmHint({ decision: action.decision, viaShortcut: action.viaShortcut === true });
       setRefusal(undefined);
     } else if (action.kind === "disarm") {
@@ -808,9 +957,16 @@ export function ApprovalOverlay({
       setTypedHint(false);
       setRefusal(undefined);
       const next = Math.min(Math.max(0, selRef.current + action.delta), opts.length - 1);
+      if (opts[next] !== SAFE_DECISION && grantLocked()) {
+        // The highlight cannot rest on an approval yet (the layout effect below puts it back on deny): say why.
+        refusedMoveRef.current = true;
+        setRefusal(grantLockedHint());
+        return;
+      }
       selRef.current = next;
       setSel(next);
       chosenRef.current = true;
+      clock.choose(opts[next] ?? "");
     } else if (action.kind === "text") {
       // T4 — hand the user's sentence back rather than swallowing it, and arm the Enter barrier.
       // W5-01 — but hand back what the user SAID. This overlay replaces the composer, so a paste that
@@ -833,22 +989,17 @@ export function ApprovalOverlay({
         const routed = coveredPagerKey(spoken);
         arrivalBarrierRef.current = true;
         setArrivalHint(true);
-        barrierSinceRef.current = Date.now();
+        clock.restart();
         setRefusal(routed.notice);
         if (routed.closesPager) { onClosePager?.(); }
         return;
       }
-      typedRef.current = true;
-      setTypedHint(true);
-      // Rule 9 — and the digits stop being keys for the rest of this card's life.
-      strayTextRef.current = true;
-      setStrayHint(true);
-      demoteUntouchedDefault();
-      setRefusal(undefined);
+      noteTyping();
       onStrayInput?.(spoken);
     } else if (action.kind === "refuse") {
       // Never silent: tell the user why their Enter did not decide.
       setRefusal(action.reason);
+      if (key.return === true) clock.choose(opts[selRef.current] ?? "", true);
     }
   });
 
@@ -857,7 +1008,7 @@ export function ApprovalOverlay({
   // read from the clock at each keypress); the digits still wait for the hand-over. The `esc` pill
   // follows the window on the motion tick. Known cosmetic gap: with motion off `now` never ticks, so
   // the pill stays hidden after the window although Esc works.
-  const escBeforeHandover = approvalArrivalWindowPassed(now - mountAtRef.current);
+  const escBeforeHandover = approvalArrivalWindowPassed(clock.shownMs());
   const elapsedMs = approvalWaitMs(request.requestedAt, now, mountAtRef.current);
   const waitLabel = formatApprovalWait(elapsedMs);
   // BLOCKER 4 — show the countdown, not just the elapsed clock (a "waiting Ns" line that never says
@@ -866,7 +1017,7 @@ export function ApprovalOverlay({
   const countdownLabel = timeoutMs !== undefined && !browserLoginTakeover && opts.includes(SAFE_DECISION)
     ? formatApprovalCountdown(approvalAutoDenyRemainingMs(elapsedMs, now - mountAtRef.current, timeoutMs))
     : undefined;
-  const makePills = () => opts.map((opt) => pillOf(opt, {
+  const makePills = (label?: (option: TuiApprovalDecision) => string) => opts.map((opt) => pillOf(opt, {
     // UXC-7: identical cell shape for active + inactive (only color/inverse differ) so the option
     // widths don't JUMP as you tab through — the active row is just the same `[k] label` pill, highlighted.
     // T4 — no bracketed LETTER: a bare letter never decides, and advertising one that does nothing
@@ -876,7 +1027,7 @@ export function ApprovalOverlay({
     // text has reached the card or while hidden diff/command lines still require review (M10K-003).
     digits: shortcutsArmed && reviewAllowed,
     esc: !arrivalHint || strayHint || escBeforeHandover
-  }));
+  }, label?.(opt)));
   // No error excerpt: the same complete sanitized notice is measured and painted.
   const visibleError = error === undefined ? undefined : drawnApprovalText(sanitizeApprovalText(error)).replace(/\s+/g, " ").trim();
   // The line under the pills: a notice when there is one (kept in every tier), else the gloss.
@@ -887,6 +1038,13 @@ export function ApprovalOverlay({
       : confirmHint !== undefined
         ? consentConfirmNotice(LABELS[confirmHint.decision], confirmHint.viaShortcut)
         : refusal;
+  const miniNotices = submitting
+    ? [`Submitting ${miniLabelOf(selected)}... · esc stop waiting`]
+    : visibleError !== undefined
+      ? [`Submission failed: ${visibleError} Choose again to retry.`, "Submission failed. Choose again to retry."]
+      : confirmHint !== undefined
+        ? [consentConfirmMiniNotice(LABELS[confirmHint.decision])]
+        : refusal === undefined ? [] : [refusal === APPROVAL_REVIEW_REQUIRED_HINT ? APPROVAL_REVIEW_REQUIRED_MINI_HINT : refusal];
   // `v` (X06) is a key only while the digits are: the card has the keys and nothing was typed at it.
   const viewKey = !browserLoginTakeover && !arrivalHint && !strayHint;
   const commandTruncation = (shown: readonly string[]) => omegaCommandTruncation(
@@ -903,7 +1061,15 @@ export function ApprovalOverlay({
     gloss: { text: notice ?? glossOf(selected), notice: notice !== undefined },
     footer: isScriptCard
       ? { full: approvalScriptFooterHint(labelOf(selected), shortcutsArmed, typedHint), tight: approvalScriptFooterHint(labelOf(selected), shortcutsArmed, typedHint) }
-      : { full: approvalFooterHint(labelOf(selected), typedHint), tight: approvalTightFooterHint(labelOf(selected), typedHint) },
+      : !reviewAllowed && !typedHint && fullViewAvailableRef.current ? approvalReviewFooterHint(labelOf(selected), viewKey)
+        : { full: approvalFooterHint(labelOf(selected), typedHint), tight: approvalTightFooterHint(labelOf(selected), typedHint) },
+    mini: {
+      pills: makePills(miniLabelOf),
+      footer: approvalMiniFooterHint(miniLabelOf(selected), { typed: typedHint, locked: !reviewAllowed && fullViewAvailableRef.current, viewKey }),
+      notices: miniNotices,
+      // The second Enter of a saved rule is only taken from a card that asks for it.
+      noticeRequired: confirmHint !== undefined && !submitting && visibleError === undefined
+    },
     ...(!isEdit && !browserLoginTakeover ? { commandHiddenLine } : {}),
     viewKey
   });
@@ -920,9 +1086,6 @@ export function ApprovalOverlay({
     }
     truncation = commandTruncation(plan.shown);
   }
-  const pillCells = makePills();
-  fullViewAvailableRef.current = (plan.anythingHidden || !plan.warningVisible) && !browserLoginTakeover;
-  const inner = plan.inner;
   const toneColor = (tone: ApprovalDetailTone): string => tone === "add"
     ? theme.success
     : tone === "del"
@@ -933,51 +1096,68 @@ export function ApprovalOverlay({
           ? theme.warn
           : theme.muted;
   // X06 — `v` shows everything the request carries, scrolled inside the card's own rows.
-  const fullViewRows: ReadonlyArray<ApprovalDetailRow & { readonly main?: true }> = [
+  const requestViewRows = useMemo((): ReadonlyArray<ApprovalDetailRow & { readonly main?: true }> => [
+    ...(request.background !== undefined ? wrapWords(request.background, plan.bodyWidth).map((text) => ({ text, tone: "hunk" as const })) : []),
     { text: approvalBodyLabel(cardKind), tone: "hunk" },
-    ...displayRequest.command.split("\n").flatMap((l) => wrapWords(l, plan.bodyWidth)).map((text) => ({ text, tone: "plain" as const, main: true as const })),
-    ...(displayRequest.detail !== undefined
-      ? [{ text: approvalDetailLabel(cardKind), tone: "hunk" as const }, ...layoutDetailRows(displayRequest.detail, plan.bodyWidth, isEdit, cardKind === "orchestration-script")]
+    ...commandRedacted.text.split("\n").flatMap((l) => wrapWords(l, plan.bodyWidth)).map((text) => ({ text, tone: "plain" as const, main: true as const })),
+    ...(detailRedacted !== undefined
+      ? [{ text: approvalDetailLabel(cardKind), tone: "hunk" as const }, ...layoutDetailRows(detailRedacted.text, plan.bodyWidth, isEdit, cardKind === "orchestration-script")]
       : [])
-  ];
-  // Measure the exact page (including its actual position string), not a maximum
-  // digit-count estimate. Every entry below is painted as its own Text node.
-  const viewHeadline = plan.chrome.headline;
-  const viewHint = isScriptCard && shortcutsArmed ? `a approve · d deny · ${APPROVAL_FULL_VIEW_HINT}` : APPROVAL_FULL_VIEW_HINT;
-  const viewLabel = isEdit ? (plan.notPreviewed > 0 ? "the change as previewed" : "the whole change") : "the whole request";
-  const page = (count: number) => {
-    const start = viewTop === undefined ? 0 : Math.max(0, Math.min(viewTop, Math.max(0, fullViewRows.length - count)));
-    const position = `${viewLabel} · lines ${start + 1}–${Math.min(fullViewRows.length, start + count)} of ${fullViewRows.length}`;
-    const chrome = [viewHeadline, ...(hidden ? [APPROVAL_HIDDEN_TEXT_WARNING] : []),
-      ...(maskedSpanCount > 0 ? [formatApprovalMaskedNotice(maskedSpanCount)] : []),
-      ...(originLine !== undefined ? [originLine] : []), ...(executionTargetLine !== undefined ? [executionTargetLine] : []), position, viewHint];
-    const body = fullViewRows.slice(start, start + count);
-    const fits = panelWidth >= 7 && 2 + chrome.reduce((sum, text) => sum + wrappedRows(text, inner), 0)
-      + body.reduce((sum, row) => sum + wrappedRows(row.text || " ", plan.bodyWidth), 0) <= approvalCardRowBudget(rows)
-      && chrome.every((text) => wrapApprovalText(text, inner).every((row) => approvalCellWidth(row) <= inner))
-      && body.every((row) => wrapApprovalText(row.text || " ", plan.bodyWidth).every((text) => approvalCellWidth(text) <= plan.bodyWidth));
-    return { start, position, fits };
-  };
-  let viewRows = Math.min(fullViewRows.length, approvalCardRowBudget(rows));
-  while (viewRows > 0 && !page(viewRows).fits) viewRows -= 1;
-  const viewPage = page(viewRows);
+  ], [cardKind, commandRedacted, detailRedacted, isEdit, plan.bodyWidth, request.background]);
+  const pendingRows = otherPendingFileEdits.flatMap((pending) => {
+    const pendingCommand = sanitizeApprovalText(pending.command);
+    const pendingDetail = pending.detail === undefined ? undefined : sanitizeApprovalText(pending.detail);
+    const command = pending.maskedSpanCount === undefined && pending.kind !== "orchestration-script"
+      ? approvalTextWithCount(pendingCommand).text
+      : pendingCommand;
+    const detail = pendingDetail === undefined
+      ? undefined
+      : pending.maskedSpanCount === undefined && pending.kind !== "orchestration-script"
+        ? approvalTextWithCount(pendingDetail).text
+        : pendingDetail;
+    return [
+      { text: `next pending file · ${drawnApprovalText(command)}`, tone: "hunk" as const },
+      ...(detail === undefined ? [] : layoutDetailRows(drawnApprovalText(detail), plan.bodyWidth, true, false))
+    ];
+  });
+  // `v` normally opens the active request. When other file edits are already parked, it opens the
+  // held transaction instead, keeping every write behind its approval while showing the full set.
+  const transactionRows: ReadonlyArray<ApprovalDetailRow & { readonly main?: true }> = transactionViewAvailable
+    ? [...requestViewRows, { text: "— more pending file changes —", tone: "hunk" as const }, ...pendingRows]
+    : requestViewRows;
+  const transactionViewOpen = viewScope === "transaction" && transactionViewAvailable;
+  fullViewAvailableRef.current = (transactionViewAvailable || plan.anythingHidden || !plan.warningVisible) && !browserLoginTakeover;
+  const fullViewRows = transactionViewOpen ? transactionRows : requestViewRows;
+  // The page is measured exactly as it is painted, its position string included (approval-card-layout.ts).
+  const viewPage = planApprovalView({
+    columns: panelWidth, rows, body: fullViewRows, bodyWidth: plan.bodyWidth, top: viewTop ?? 0,
+    headline: transactionViewOpen ? "Review all pending file changes" : plan.tier === "full" ? displayHeadline.full : displayHeadline.short,
+    warnings: [...(hidden ? [APPROVAL_HIDDEN_TEXT_WARNING] : []), ...(maskedSpanCount > 0 ? [formatApprovalMaskedNotice(maskedSpanCount)] : [])],
+    origins: [originLine, executionTargetLine].filter((line): line is string => line !== undefined),
+    label: transactionViewOpen ? "pending file changes" : isEdit ? (plan.notPreviewed > 0 ? "the change as previewed" : "the whole change") : "the whole request",
+    hint: isScriptCard && shortcutsArmed ? `a approve · d deny · ${APPROVAL_FULL_VIEW_HINT}` : APPROVAL_FULL_VIEW_HINT
+  });
   const viewStart = viewPage.start;
-  fullViewSizeRef.current = { total: fullViewRows.length, page: viewRows };
+  const viewRows = viewPage.count;
+  fullViewSizeRef.current = { total: fullViewRows.length, page: Math.max(1, viewRows) };
   // Row identities are positional. Same-looking additions and revisits never
   // stand in for an unseen continuation. Authority and width changes reset them.
-  const reviewKey = JSON.stringify([request.id, request.command, request.origin, request.detail, request.takeover, plan.bodyWidth]);
+  const reviewKey = useMemo(
+    () => JSON.stringify([request.id, request.command, request.origin, request.background, request.detail, request.takeover, plan.bodyWidth]),
+    [request.id, request.command, request.origin, request.background, request.detail, request.takeover, plan.bodyWidth]
+  );
   if (editReviewRef.current.key !== reviewKey) {
     editReviewRef.current = { key: reviewKey, seen: new Set<number>(), allowed: false };
   }
   const review = editReviewRef.current;
-  const requiredRows = fullViewRows.flatMap((row, index) => !isEdit || row.main === true
-    || row.tone === "add" || row.tone === "del" || row.tone === "note" ? [index] : []);
-  // What a key decides on is on the terminal first: the highlight, a pending second Enter, and the rows the
-  // review below counts as seen. Frames wait their turn on a slow screen; these do not.
-  const { paintPending } = useStdout();
+  const requiredRows = useMemo(() => requestViewRows.flatMap((row, index) => !isEdit || row.main === true
+    || row.tone === "add" || row.tone === "del" || row.tone === "note" ? [index] : []), [requestViewRows, isEdit]);
+  // What a key decides on is on the terminal first: the highlight, a pending second Enter, what typing or a hand-over
+  // changed, and the rows the review below counts as seen. Frames wait their turn on a slow screen; these do not.
   const shownRows = viewTop === undefined ? plan.body.map((row) => row.text).join("\n") : `${viewStart}+${viewRows}`;
-  useLayoutEffect(() => paintPending(), [paintPending, reviewKey, shownRows, sel, confirmHint]);
+  usePaintAtOnce(JSON.stringify([reviewKey, shownRows, sel, confirmHint, typedHint, strayHint, arrivalHint, refusal]));
   useLayoutEffect(() => {
+    drawnViewRef.current = viewTop === undefined ? undefined : { top: viewStart, rows: viewRows };
     paintFitsRef.current = viewTop === undefined ? plan.paintFits : viewPage.fits;
     warningVisibleRef.current = (!hidden && maskedSpanCount === 0) || paintFitsRef.current;
     if (viewTop !== undefined && viewPage.fits) {
@@ -1001,62 +1181,67 @@ export function ApprovalOverlay({
       setSel(selRef.current);
       awaitingConfirmRef.current = undefined;
       setConfirmHint(undefined);
+      // A highlight the person moved never goes back without a word: their next Enter would deny.
+      if (chosenRef.current) {
+        refusedMoveRef.current = true;
+        setRefusal(grantLockedHint());
+      }
     }
   });
 
-  if (viewTop !== undefined) {
-    return (
-      <Box width={panelWidth} borderStyle="double" borderColor={theme.warn} backgroundColor={theme.panel} flexDirection="column" paddingX={1} flexShrink={0}>
-        <Box width={inner} flexShrink={0}>
-          <Text wrap="wrap"><Text bold color={theme.warn}>{wrapApprovalText(viewHeadline, inner).join("\n")}</Text></Text>
-        </Box>
-        {hidden ? <Box width={inner} flexShrink={0}><Text color={theme.warn} wrap="wrap">{wrapApprovalText(APPROVAL_HIDDEN_TEXT_WARNING, inner).join("\n")}</Text></Box> : null}
-        {maskedSpanCount > 0 ? <Box width={inner} flexShrink={0}><Text color={theme.warn} wrap="wrap">{wrapApprovalText(formatApprovalMaskedNotice(maskedSpanCount), inner).join("\n")}</Text></Box> : null}
-        {originLine !== undefined ? <Box width={inner} flexShrink={0}><Text color={theme.dim}>{wrapApprovalText(originLine, inner).join("\n")}</Text></Box> : null}
-        {executionTargetLine !== undefined ? <Box width={inner} flexShrink={0}><Text color={theme.dim}>{wrapApprovalText(executionTargetLine, inner).join("\n")}</Text></Box> : null}
-        <Box width={inner} flexShrink={0}>
-          <Text color={theme.dim}>{wrapApprovalText(viewPage.position, inner).join("\n")}</Text>
-        </Box>
-        <Box flexDirection="column" paddingLeft={1} width={inner} flexShrink={0}>
-          {fullViewRows.slice(viewStart, viewStart + viewRows).map((row, i) => (
-            <Text key={`view-${viewStart + i}`} color={row.main === true ? theme.text : toneColor(row.tone)}>{wrapApprovalText(row.text || " ", plan.bodyWidth).join("\n")}</Text>
-          ))}
-        </Box>
-        <Box width={inner} flexShrink={0}>
-          <Text color={theme.dim} wrap="wrap">{wrapApprovalText(viewHint, inner).join("\n")}</Text>
-        </Box>
-      </Box>
-    );
+  const paintColor = (tone: ApprovalPaintRow["tone"]): string => tone === "main" ? theme.text
+    : tone === "label" ? theme.dim : tone === "muted" ? theme.muted : tone === "warning" ? theme.warn : toneColor(tone);
+  /** One Text of the card's chrome, wrapped by the rule it was measured with. */
+  const line = (text: string, width: number, color: string, extra: { readonly key?: string; readonly bold?: boolean } = {}) => (
+    <Box key={extra.key} width={width} flexShrink={0}><Text color={color} bold={extra.bold === true} wrap="wrap">{wrapApprovalText(text, width).join("\n")}</Text></Box>
+  );
+  const panel = (framed: boolean, children: ReactNode) => framed
+    ? <Box width={panelWidth} borderStyle="double" borderColor={theme.warn} backgroundColor={theme.panel} flexDirection="column" paddingX={1} flexShrink={0}>{children}</Box>
+    : <Box width={panelWidth} backgroundColor={theme.panel} flexDirection="column" flexShrink={0}>{children}</Box>;
+
+  if (!browserLoginTakeover && (viewTop === undefined ? !plan.paintFits : !viewPage.fits)) {
+    const small = approvalTooSmallRows({
+      columns: panelWidth, rows, headline: displayHeadline.short, ...(layoutInput.warning !== undefined ? { warning: layoutInput.warning } : {}),
+      request: displayRequest.command
+    });
+    return panel(false, small.map((row, i) => line(row.text || " ", panelWidth, paintColor(row.tone), { key: `small-${i}`, bold: i === 0 })));
   }
 
-  const chrome = plan.chrome;
-  const paintColor = (tone: (typeof plan.body)[number]["tone"]): string => tone === "main" ? theme.text
-    : tone === "label" ? theme.dim : tone === "muted" ? theme.muted : tone === "warning" ? theme.warn : toneColor(tone);
-  return (
-    <Box width={panelWidth} borderStyle="double" borderColor={theme.warn} backgroundColor={theme.panel} flexDirection="column" paddingX={1} flexShrink={0}>
-      <Box width={inner} flexShrink={0}><Text bold color={theme.warn} wrap="wrap">{wrapApprovalText(chrome.headline, inner).join("\n")}</Text></Box>
-      {chrome.warning !== undefined ? <Box width={inner} flexShrink={0}><Text color={theme.warn} wrap="wrap">{wrapApprovalText(chrome.warning, inner).join("\n")}</Text></Box> : null}
-      <Box width={inner} flexShrink={0}><Text color={theme.dim}>{wrapApprovalText(chrome.wait, inner).join("\n")}</Text></Box>
-      {chrome.meta.map((line, i) => <Box key={`meta-${i}`} width={inner} flexShrink={0}><Text color={theme.dim}>{wrapApprovalText(line, inner).join("\n")}</Text></Box>)}
-      <Box flexDirection="column" paddingLeft={1} marginTop={chrome.margin} width={inner} flexShrink={0}>
-        {plan.body.map((row, i) => <Text key={`body-${i}`} color={paintColor(row.tone)}>{wrapApprovalText(row.text || " ", plan.bodyWidth).join("\n")}</Text>)}
-      </Box>
-      <Box marginTop={chrome.margin} flexDirection="column" width={inner} flexShrink={0}>
-        {chrome.pillGroups.map((group, groupIndex) => (
-          <Box key={`pills-${groupIndex}`} width={inner} flexShrink={0}>
-            <Text>{group.map((index) => <Text key={opts[index]} color={sel === index ? theme.warn : theme.muted} inverse={sel === index} bold={sel === index}>{wrapApprovalText(pillCells[index]!, inner).join("\n")}</Text>)}</Text>
-          </Box>
+  if (viewTop !== undefined) {
+    return panel(viewPage.framed, <>
+      {viewPage.head.map((row, i) => line(row.text, viewPage.inner, row.tone === "label" ? theme.dim : theme.warn, { key: `head-${i}`, bold: row.tone === "headline" }))}
+      <Box flexDirection="column" paddingLeft={1} width={viewPage.inner} flexShrink={0}>
+        {fullViewRows.slice(viewStart, viewStart + viewRows).map((row, i) => (
+          <Text key={`view-${viewStart + i}`} color={row.main === true ? theme.text : toneColor(row.tone)}>{wrapApprovalText(row.text || " ", plan.bodyWidth).join("\n")}</Text>
         ))}
       </Box>
-      {chrome.gloss !== undefined ? <Box width={inner} flexShrink={0}>
-        <Text color={visibleError !== undefined ? theme.danger : notice !== undefined ? theme.warn : theme.muted} wrap="wrap">{wrapApprovalText(chrome.gloss, inner).join("\n")}</Text>
-      </Box> : null}
-      <Box marginTop={chrome.margin} flexDirection="column" width={inner} flexShrink={0}>
-        <Box width={inner} flexShrink={0}><Text color={theme.dim} wrap="wrap">{wrapApprovalText(chrome.footer, inner).join("\n")}</Text></Box>
-        {chrome.tip !== undefined ? <Box width={inner} flexShrink={0}><Text color={theme.dim} wrap="wrap">{wrapApprovalText(chrome.tip, inner).join("\n")}</Text></Box> : null}
-      </Box>
+      {line(viewPage.hint, viewPage.inner, theme.dim)}
+    </>);
+  }
+
+  const { chrome, inner } = plan;
+  const noticeColor = visibleError !== undefined ? theme.danger : theme.warn;
+  return panel(chrome.framed, <>
+    {line(chrome.headline, inner, theme.warn, { bold: true })}
+    {chrome.warning !== undefined ? line(chrome.warning, inner, theme.warn) : null}
+    {chrome.wait !== undefined ? line(chrome.wait, inner, theme.dim) : null}
+    {chrome.meta.map((text, i) => line(text, inner, theme.dim, { key: `meta-${i}` }))}
+    <Box flexDirection="column" paddingLeft={1} marginTop={chrome.margin} width={inner} flexShrink={0}>
+      {plan.body.map((row, i) => <Text key={`body-${i}`} color={paintColor(row.tone)}>{wrapApprovalText(row.text || " ", plan.bodyWidth).join("\n")}</Text>)}
     </Box>
-  );
+    <Box marginTop={chrome.margin} flexDirection="column" width={inner} flexShrink={0}>
+      {chrome.pillGroups.map((group, groupIndex) => (
+        <Box key={`pills-${groupIndex}`} width={inner} flexShrink={0}>
+          <Text>{group.map((index) => <Text key={opts[index]} color={sel === index ? theme.warn : theme.muted} inverse={sel === index} bold={sel === index}>{wrapApprovalText(chrome.pills[index]!, inner).join("\n")}</Text>)}</Text>
+        </Box>
+      ))}
+    </Box>
+    {chrome.gloss !== undefined ? line(chrome.gloss, inner, notice !== undefined ? noticeColor : theme.muted) : null}
+    <Box marginTop={chrome.margin} flexDirection="column" width={inner} flexShrink={0}>
+      {line(chrome.footer, inner, plan.tier === "mini" && miniNotices.includes(chrome.footer) ? noticeColor : theme.dim)}
+      {chrome.tip !== undefined ? line(chrome.tip, inner, theme.dim) : null}
+    </Box>
+  </>);
 }
 
 /** Display only origin + path so OAuth query parameters and fragments never enter terminal scrollback. */
@@ -1071,5 +1256,9 @@ export function browserLoginDestination(value: string | undefined): string | und
 }
 
 import { approvalScriptFooterHint } from "./approval-script-compact.js";
-import { asConsentKey } from "../terminal-input-guard.js";
-import { useShownMs } from "./use-shown-ms.js";
+import { asAnswerKey } from "../terminal-input-guard.js";
+import { usePaintAtOnce, usePromptClock } from "./use-shown-ms.js";
+import { isDraftEditKey } from "../consent-gesture.js";
+
+// Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { approvalTextWithCount } from "../../external-text.js";

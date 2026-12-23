@@ -153,7 +153,7 @@ export async function main(port = 3000) {
 
 <details><summary>Source</summary>
 
-The automatic `session` writes carry the run's `userId` as `ownerId`: `packages/core/src/runtime.ts:9825-9839`, `packages/core/src/runtime.ts:9860-9875`. Recall searches with the run's `userId`, `orgId` and `sessionId`: `packages/core/src/contexts.ts:242-254`. A `session` record needs the same `sessionId` and matching `ownerId` values, including when both owners are absent: `packages/memory/src/stores/memory.ts:13239-13249`.
+The automatic `session` writes carry the run's `userId` as `ownerId`: `packages/core/src/runtime.ts:9844-9858`, `packages/core/src/runtime.ts:9879-9894`. Recall searches with the run's `userId`, `orgId` and `sessionId`: `packages/core/src/contexts.ts:242-254`. A `session` record needs the same `sessionId` and matching `ownerId` values, including when both owners are absent: `packages/memory/src/stores/memory.ts:13239-13249`.
 
 </details>
 

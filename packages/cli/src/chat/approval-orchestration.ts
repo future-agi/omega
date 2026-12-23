@@ -1,5 +1,12 @@
 import { builtInToolCallName, type JsonObject, type ToolApprovalRequest } from "@omega/core";
+import { ownField } from "../own-fields.js";
 import { OMEGA_TASK_TREE_ORGANISM_ENTRYPOINT_TOOLS } from "./task-tree-core-catalog.js";
+import { parseTaskTreeBackgroundContinuationPrompt, taskTreeBackgroundContinuationPrompt } from "./task-tree-continuation-hint.js";
+import {
+  chatWorkflowTaskTreeContinuationControlMessage,
+  parseChatWorkflowTaskTreeContinuationControl,
+  taskTreeContinuationDriveInput,
+} from "./workflow-task-tree-continuation-control.js";
 import type { ChatWorkflowTurnRoute } from "./workflow-turn-route.js";
 
 /**
@@ -142,8 +149,8 @@ const ORCHESTRATION_OBJECT_PATTERN = new RegExp(String.raw`\b${ORCHESTRATION_OBJ
  * end the sentence ("Do not, under any circumstances, use a task tree").
  */
 const NEGATION_PATTERN = /\b(?:don[’']?t|do\s+not|cannot|never|without|not|no|nor|none|nothing|zero|avoid|skip|stop|refuse|refrain|forget|instead\s+of|rather\s+than)\b|n[’']t\b/iu;
-const ORCHESTRATION_VERB_PATTERN =
-  /\b(?:use|run|execute|do|make|build|wire|integrate|intergt(?:e|ed|ing)?|perfect|prefect|route|drive|start|launch|spawn|delegate|dispatch|split|break|plan|distribute)\b/iu;
+const ORCHESTRATION_VERB = String.raw`\b(?:use|run|execute|do|make|build|wire|integrate|intergt(?:e|ed|ing)?|perfect|prefect|route|drive|start|launch|spawn|delegate|dispatch|split|break|plan|distribute)\b`;
+const ORCHESTRATION_VERB_PATTERN = new RegExp(ORCHESTRATION_VERB, "iu");
 
 /**
  * Whether one sentence asks: it names the orchestration after the verb that asks for it, before any negation. A mention
@@ -164,20 +171,40 @@ function sentenceAsks(sentence: string, negated: boolean): { readonly asks: bool
 }
 
 /**
+ * A negation that reports how the work went ("it has not worked", "the run did not finish", "it never worked"). Any other
+ * may rule something out ("don't …", "you are not to …", "i did not say you may"), and what it rules out can go on after a
+ * dot, so only these outcome words count.
+ */
+const REPORTED_NEGATION_PATTERN =
+  /\b(?:(?:has|have|had|is|are|was|were|does|did)(?:\s+(?:still|also|yet))?(?:\s+not|n[’']t)(?:\s+(?:been|really|even|very))?\s+(?:work(?:ed|ing)?|finish(?:ed)?|completed?|pass(?:ed|ing)?|succeed(?:ed)?|help(?:ed|ing|ful)?|done|ready|good|great|enough|right|correct|fixed|integrated|intergt(?:e|ed))|never\s+(?:worked|finished|completed|passed|succeeded|helped))\b(?!\s+to\b)/giu;
+/** A full stop after a whole word, not after a common abbreviation or a word that can point at what follows. */
+const FINISHED_SENTENCE_PATTERN = /(?<!\p{L})(?!(?:etc|incl|excl|approx|esp|resp|viz|misc|mins?|max|secs?|hrs|ever|following|these|this)[.!])\p{L}{3,}[.!]\n*$/iu;
+/** The next words start an instruction of their own; "or …", "nor …", "and …" or a noun goes on with the last sentence. */
+const NEXT_INSTRUCTION_PATTERN = new RegExp(String.raw`(?:(?:please|now|then|so|instead|just)[\s,]+)*${ORCHESTRATION_VERB}`, "iuy");
+
+/**
  * Where the sentence that starts at `start` ends. A break followed by a lowercase letter goes on with the same sentence
- * (the `.` of `e.g. use`, a line broken mid-sentence), so it never cuts a negation off from what it rules out.
+ * (the `.` of `e.g. use`, a line broken mid-sentence), so it never cuts a negation off from what it rules out. A person
+ * who writes without capitals still ends a sentence with a full stop ("it has not worked. use a task tree"), but a dot
+ * is also an abbreviation or a slip, and no list of those is complete. So such a stop ends the sentence only where that
+ * can take no refusal away: every negation before it reports something, and an instruction starts after it.
  */
 function sentenceEnd(text: string, start: number): number {
   const piece = /[^.!?;\n]*[.!?;\n]*/uy;
   const goesOn = /[^\S\n]*\p{Ll}/uy;
   let end = start;
-  do {
+  let instructed = false;
+  for (;;) {
     piece.lastIndex = end;
-    piece.exec(text);
+    const read = piece.exec(text)?.[0] ?? "";
     end = piece.lastIndex;
     goesOn.lastIndex = end;
-  } while (goesOn.test(text));
-  return end;
+    if (!goesOn.test(text)) return end;
+    instructed ||= NEGATION_PATTERN.test(read.replace(REPORTED_NEGATION_PATTERN, " "));
+    if (instructed || !/\s/u.test(text.slice(end - 1, end + 1)) || !FINISHED_SENTENCE_PATTERN.test(read)) continue;
+    NEXT_INSTRUCTION_PATTERN.lastIndex = end + (/^\s*/u.exec(text.slice(end, end + 40))?.[0].length ?? 0);
+    if (NEXT_INSTRUCTION_PATTERN.test(text)) return end;
+  }
 }
 
 /** A colon that introduces what stands on the next line, or a numbered list on its own line ("Never: 1. Use …"). */
@@ -258,4 +285,36 @@ export function taskTreeOrchestrationRequested(input: {
     default:
       return false;
   }
+}
+
+/**
+ * Does the turn ask for this orchestration call? Either the person asked for orchestration (`requested`), or the turn is
+ * Omega's continuation prompt and this is the one drive it names. That drive counts only for a tree this chat started
+ * (`startedHere`), which was asked for or approved here: a tree restored with a session asks. With no tree at all the
+ * drive has nothing to start.
+ */
+export function turnAsksForOrchestration(
+  turn: { readonly requested: boolean; readonly text: string },
+  request: ToolApprovalRequest,
+  trees: readonly { readonly id: string }[],
+  startedHere: ReadonlySet<string>
+): boolean {
+  const latest = trees.at(-1);
+  return turn.requested || ((latest === undefined || startedHere.has(latest.id)) && continuationPromptNamesCall(turn.text, request));
+}
+
+/**
+ * Is this the one call Omega's own continuation prompt asks for ({@link taskTreeBackgroundContinuationPrompt}, sent by the
+ * person or by a schedule they approved)? It names one drive of the latest tree with its wait, step limit and route. Any
+ * other tool, any other argument (a plan handed in as `dispatch`) and any other text is not that call, so it still asks.
+ */
+export function continuationPromptNamesCall(text: string, request: ToolApprovalRequest): boolean {
+  const spec = parseTaskTreeBackgroundContinuationPrompt(text);
+  if (spec === undefined || text.trim() !== taskTreeBackgroundContinuationPrompt(spec)) return false;
+  if (!isTaskTreeOrchestrationRequest(request) || builtInToolCallName(request) !== "drive_task_tree") return false;
+  const control = parseChatWorkflowTaskTreeContinuationControl(chatWorkflowTaskTreeContinuationControlMessage(spec).content);
+  if (control === undefined) return false;
+  const named = Object.entries(taskTreeContinuationDriveInput(control));
+  return Object.keys(request.arguments).length === named.length
+    && named.every(([key, value]) => ownField(request.arguments, key) === value);
 }

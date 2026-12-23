@@ -16,21 +16,21 @@ describe("shared capability hardening composes with confinement", () => {
     const commands: SandboxRunCommand[] = [];
     const sandbox = societyShareToolsSandbox({ root, platform: "linux", warn: () => {}, spawn: async (command) => {
       commands.push(command);
-      return { exitCode: 0, stdout: commands.length === 1 ? '["22.23.3",false]' : '"ran"', stderr: "", timedOut: false };
+      return { exitCode: 0, stdout: commands.length <= 2 ? '["22.23.3",false]' : '"ran"', stderr: "", timedOut: false };
     } });
     await sandbox.run({ command: "node", args: [NO_CODEGEN, wasmFlag, "tool.mjs"] });
-    expect(commands).toHaveLength(2);
-    expect(commands[1]).toMatchObject({ command: "node", args: ["--permission", `--allow-fs-read=${root}`, NO_CODEGEN, wasmFlag, "tool.mjs"] });
+    expect(commands).toHaveLength(3);
+    expect(commands[2]).toMatchObject({ command: process.execPath, args: ["--permission", `--allow-fs-read=${root}`, NO_CODEGEN, wasmFlag, "tool.mjs"] });
   });
 
   it("admits only the fixed jitless availability probe, still confined", async () => {
     const commands: SandboxRunCommand[] = [];
     const sandbox = societyShareToolsSandbox({ root, platform: "linux", warn: () => {}, spawn: async (command) => {
       commands.push(command);
-      return { exitCode: 0, stdout: commands.length === 1 ? '["24.11.0",false]' : "undefined,undefined", stderr: "", timedOut: false };
+      return { exitCode: 0, stdout: commands.length <= 2 ? '["24.11.0",false]' : "undefined,undefined", stderr: "", timedOut: false };
     } });
     expect((await sandbox.run({ command: "node", args: [NO_CODEGEN, "--jitless", "-e", JITLESS_PROBE] })).stdout).toBe("undefined,undefined");
-    expect(commands[1]?.args).toEqual(["--permission", `--allow-fs-read=${root}`, NO_CODEGEN, "--jitless", "-e", JITLESS_PROBE]);
+    expect(commands[2]?.args).toEqual(["--permission", `--allow-fs-read=${root}`, NO_CODEGEN, "--jitless", "-e", JITLESS_PROBE]);
     for (const args of [
       [NO_CODEGEN, "--jitless", "-e", "1"],
       [NO_CODEGEN, "--no-expose-wasm", "-e", JITLESS_PROBE],
@@ -39,10 +39,11 @@ describe("shared capability hardening composes with confinement", () => {
       [NO_CODEGEN, "--jitless", "../outside.mjs"],
       [NO_CODEGEN, "--jitless", "..\\outside.mjs"],
       [NO_CODEGEN, "--jitless", "/outside.mjs"],
+      [NO_CODEGEN, "--jitless", "C:outside.mjs"],
       [NO_CODEGEN, "--jitless", "tool.mjs", "extra"],
       [NO_CODEGEN, "--allow-child-process", "tool.mjs"],
     ]) await expect(sandbox.run({ command: "node", args })).rejects.toThrow(/runs only node <script in its folder>/);
-    expect(commands).toHaveLength(2);
+    expect(commands).toHaveLength(3);
   });
 
   it("snapshots validated arguments before waiting for the confinement probe", async () => {
@@ -58,7 +59,7 @@ describe("shared capability hardening composes with confinement", () => {
     args.splice(0, args.length, "--allow-fs-read=/", "../outside.mjs");
     finishProbe({ exitCode: 0, stdout: '["22.23.3",false]', stderr: "", timedOut: false });
     await run;
-    expect(commands[1]?.args).toEqual(["--permission", `--allow-fs-read=${root}`, NO_CODEGEN, "--no-expose-wasm", "tool.mjs"]);
+    expect(commands[2]?.args).toEqual(["--permission", `--allow-fs-read=${root}`, NO_CODEGEN, "--no-expose-wasm", "tool.mjs"]);
   });
 
   it("the real capability runner starts without eval or WebAssembly, not merely with a matching argv", async () => {

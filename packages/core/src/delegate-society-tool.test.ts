@@ -180,7 +180,7 @@ describe("delegate-society-tool", () => {
     // EMG-01: omitting roles gives the host's default roles, else roles proposed from the task; the standard roster
     // is only a fallback.
     expect((props["roles"] as JsonObject)["description"]).toContain(
-      "Omit it and the society uses the host's default roles when the host set them; otherwise it proposes 2 to 5 roles from the task");
+      "Omit it and the society uses the host's default roles when the host set them; otherwise it proposes the roles the task needs");
     expect((props["depth"] as JsonObject)["description"]).toContain("Omit unless");
     expect((props["maxAgents"] as JsonObject)["description"]).toContain("Omit unless");
   });

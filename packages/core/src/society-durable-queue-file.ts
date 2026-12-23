@@ -21,7 +21,7 @@ import path from "node:path";
 /** How long a default queue file may go unwritten before a later run removes it: seven days. */
 export const SOCIETY_DURABLE_QUEUE_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 
-const RUN_FILE = /^run-\d{15}-[0-9a-f]{8}\.jsonl(?:\.lock)?$/;
+const RUN_FILE = /^run-\d{15}-[0-9a-f]{8}\.jsonl(?:\.lock|\.unmerged\.json(?:\.tmp)?)?$/;
 const MAX_SEGMENT_LENGTH = 120;
 
 /** The directory under `.omega/societies` that holds the default queue files of one society id. */
@@ -116,7 +116,7 @@ function createRunFile(directory: string): string {
 
 /** Remove a run's default queue file, its lock, and its society directory when that is left empty. */
 export function removeSocietyDurableQueueFile(queueFilePath: string): void {
-  for (const file of [queueFilePath, `${queueFilePath}.lock`]) {
+  for (const file of [queueFilePath, `${queueFilePath}.lock`, `${queueFilePath}.unmerged.json`]) {
     try { unlinkSync(file); } catch { /* already gone */ }
   }
   releaseSocietyDurableQueueFile(queueFilePath);
@@ -180,10 +180,10 @@ function releaseDirectory(directory: string): void {
   else heldDirectories.set(key, count - 1);
 }
 
-/** Whether `file` (a run file or its `.lock`) belongs to a run file this process holds. */
+/** Whether `file` (a run file, its `.lock` or its record of left-out changes) belongs to a run file this process holds. */
 function isHeldRunFileName(file: string): boolean {
   const resolved = path.resolve(file);
-  return heldRunFiles.has(resolved.replace(/\.lock$/, ""));
+  return heldRunFiles.has(resolved.replace(/\.(?:lock|unmerged\.json(?:\.tmp)?)$/, ""));
 }
 
 const SOCIETY_PRUNE_MIN_INTERVAL_MS = 10 * 60 * 1000;

@@ -55,16 +55,16 @@ export function spawnDocker(binary: string = process.env.OMEGA_DOCKER_BIN ?? "do
     const onStreamLine = Object.hasOwn(options, "onStreamLine") ? options.onStreamLine : undefined;
     const streamPending = { stdout: "", stderr: "" };
     const decoders = { stdout: new StringDecoder("utf8"), stderr: new StringDecoder("utf8") };
-    const streamLine = (stream: "stdout" | "stderr", chunk?: Buffer) => {
+    const streamLine = (stream: "stdout" | "stderr", text: string, last = false) => {
       if (onStreamLine === undefined) return;
-      streamPending[stream] += chunk === undefined ? decoders[stream].end() : decoders[stream].write(chunk);
+      streamPending[stream] += text;
       const lines = streamPending[stream].split("\n");
       streamPending[stream] = lines.pop() ?? "";
       for (const item of lines) onStreamLine(stream, item);
-      if (chunk === undefined && streamPending[stream] !== "") { onStreamLine(stream, streamPending[stream]); streamPending[stream] = ""; }
+      if (last && streamPending[stream] !== "") { onStreamLine(stream, streamPending[stream]); streamPending[stream] = ""; }
     };
-    child.stdout!.on("data", (chunk: Buffer) => { const text = chunk.toString("utf8"); stdout = (stdout + text).slice(-OUTPUT_CAP); line(text); streamLine("stdout", chunk); });
-    child.stderr!.on("data", (chunk: Buffer) => { const text = chunk.toString("utf8"); stderr = (stderr + text).slice(-OUTPUT_CAP); line(text); streamLine("stderr", chunk); });
+    child.stdout!.on("data", (chunk: Buffer) => { const text = decoders.stdout.write(chunk); stdout = (stdout + text).slice(-OUTPUT_CAP); line(text); streamLine("stdout", text); });
+    child.stderr!.on("data", (chunk: Buffer) => { const text = decoders.stderr.write(chunk); stderr = (stderr + text).slice(-OUTPUT_CAP); line(text); streamLine("stderr", text); });
     const timer = options.timeoutMs === undefined ? undefined : setTimeout(() => child.kill("SIGKILL"), options.timeoutMs);
     const abortSignal = Object.hasOwn(options, "signal") ? options.signal : undefined;
     let forceKill: ReturnType<typeof setTimeout> | undefined;
@@ -87,7 +87,10 @@ export function spawnDocker(binary: string = process.env.OMEGA_DOCKER_BIN ?? "do
       if (timer !== undefined) clearTimeout(timer);
       if (forceKill !== undefined) clearTimeout(forceKill);
       abortSignal?.removeEventListener("abort", abort);
-      streamLine("stdout"); streamLine("stderr");
+      // What a stream that ended inside a character left over.
+      const rest = { stdout: decoders.stdout.end(), stderr: decoders.stderr.end() };
+      stdout += rest.stdout; stderr += rest.stderr;
+      streamLine("stdout", rest.stdout, true); streamLine("stderr", rest.stderr, true);
       resolve({ code: code ?? (signal === null ? 1 : 128), stdout, stderr });
     });
     if (input !== undefined) {

@@ -2,6 +2,7 @@
  * Parsing and local JSON Schema validation for `omega interrupts resolve --edit` and `--edits-file`.
  * Pure helpers with no `@omega/studio-protocol` import (CLI mirrors the Studio JSON Schema subset locally).
  */
+import { validateAgainstSchema, type JsonObject } from "@omega/core";
 import { ownField, regExpExec, regExpTest, setOwn, splitLiteral } from "./own-fields.js";
 import { RemoteError, UsageError } from "./studio-read-remote.js";
 
@@ -206,7 +207,10 @@ export function validateAndMergeInterruptEdits(
     setOwn(merged, key, ownField(patch, key));
   }
 
-  const violations = validateJsonSchema(schema, merged, schema);
+  // An MCP server checks its own patterns; core's check knows to leave them out.
+  const violations = field(schema, "x-omega-patterns") === "server"
+    ? validateAgainstSchema(merged, schema as JsonObject).errors.map(({ path, message }) => ({ path: dollarPath(path), message }))
+    : validateJsonSchema(schema, merged, schema);
   if (violations.length > 0) {
     const first = violations[0]!;
     throw new UsageError(
@@ -217,6 +221,12 @@ export function validateAndMergeInterruptEdits(
 }
 
 interface Violation { readonly path: string; readonly message: string }
+
+/** Core's `/items/0/name` as this file writes it: `$.items[0].name`. */
+function dollarPath(pointer: string): string {
+  const parts = splitLiteral(pointer, "/").slice(1);
+  return `$${parts.map((part) => (regExpTest(/^\d+$/, part) ? `[${part}]` : `.${part}`)).join("")}`;
+}
 
 function canonicalKey(value: unknown): string {
   if (value === null || typeof value !== "object") return typeof value === "string" ? JSON.stringify(value) : String(value);

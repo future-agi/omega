@@ -4,7 +4,7 @@
  * Implements the Agent Client Protocol lifecycle so Zed, Neovim, JetBrains, Emacs,
  * and VS Code / Cursor can drive Omega sessions natively over stdin/stdout:
  *   - `initialize`
- *   - `session/new` / `session/load` / `session/set_mode`
+ *   - `session/new` / `session/list` / `session/load` / `session/set_mode`
  *   - `session/fork` / `session/rewind`
  *   - `session/prompt` (with streaming `session/update` text, thoughts, tool calls, and diff notifications)
  *   - bidirectional `session/request_permission` (server -> client request with AbortSignal support)
@@ -16,18 +16,36 @@
  */
 
 import { randomUUID } from "node:crypto";
-import { existsSync, readFileSync, realpathSync } from "node:fs";
+import { Console } from "node:console";
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  renameSync,
+  writeFileSync,
+} from "node:fs";
 import { lstat, realpath } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { Readable, Writable } from "node:stream";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import {
+  builtinModelRegistry,
   ChatCompletionsCompatibleProvider,
   createBaselineBashTools,
   createCorePersonalTools,
   LocalSandbox,
+  isOneKeyFailoverForbidden,
+  ModelProviderHttpError,
   createProviderFromModel,
+  knownSecretValuesNow,
+  redactSecretsInText,
+  findModelsDevProvider,
+  isHandRoutedModelVendor,
+  OPENAI_DEFAULT_MODELS,
+  previousSmallOpenAiModel,
   resolveOmegaVaultSecretPaths,
   SANDBOX_DEFAULT_HOME_SECRET_PATHS,
   ToolRegistry,
@@ -47,8 +65,8 @@ import {
   type ToolCall,
   type ToolDefinition,
   type ToolExecutionContext,
-  type ToolResult
-} from "@omega/core";
+  type ToolResult,
+} from "@omega/core"; import { createAcpImageGuard } from "./acp-image-guard.js";
 
 export const ACP_PROTOCOL_VERSION = 1;
 export const ACP_MAX_FRAME_BYTES = 4 * 1024 * 1024; // 4 MiB hard cap
@@ -63,7 +81,7 @@ export const ACP_ERROR_CODES = {
   NOT_INITIALIZED: -32000,
   SESSION_NOT_FOUND: -32001,
   PERMISSION_DENIED: -32002,
-  REQUEST_CANCELLED: -32003
+  REQUEST_CANCELLED: -32003,
 } as const;
 
 export type JsonRpcId = string | number;
@@ -88,7 +106,7 @@ export interface JsonRpcResponse {
   readonly error?: JsonRpcErrorObject;
 }
 
-export type AcpSessionMode = "default" | "auto-edit" | "plan" | "read-only";
+export type AcpSessionMode = "default" | "auto-edit" | "plan" | "read-only" | "full-access";
 
 export type AcpStopReason = "end_turn" | "max_tokens" | "refusal" | "cancelled" | "error";
 
@@ -96,9 +114,18 @@ export type AcpPromptBlock =
   | { readonly type: "text"; readonly text: string }
   | {
       readonly type: "resource";
-      readonly resource: { readonly uri: string; readonly text?: string; readonly mimeType?: string };
+      readonly resource: {
+        readonly uri: string;
+        readonly text?: string;
+        readonly mimeType?: string;
+      };
     }
-  | { readonly type: "resource_link"; readonly uri: string; readonly name?: string; readonly mimeType?: string }
+  | {
+      readonly type: "resource_link";
+      readonly uri: string;
+      readonly name?: string;
+      readonly mimeType?: string;
+    }
   | { readonly type: "image"; readonly data: string; readonly mimeType: string };
 
 export interface AcpDiffContent {
@@ -156,6 +183,10 @@ export type AcpSessionUpdate =
       readonly locations?: readonly AcpToolLocation[];
     }
   | {
+      readonly sessionUpdate: "user_message_chunk";
+      readonly content: { readonly type: "text"; readonly text: string };
+    }
+  | {
       readonly sessionUpdate: "current_mode_update";
       readonly currentModeId: AcpSessionMode;
     };
@@ -175,8 +206,7 @@ export interface AcpPermissionRequest {
 }
 
 export type AcpPermissionOutcome =
-  | { readonly outcome: "selected"; readonly optionId: string }
-  | { readonly outcome: "cancelled" };
+  { readonly outcome: "selected"; readonly optionId: string } | { readonly outcome: "cancelled" };
 
 /** One user or assistant turn kept in an ACP session's history. */
 export interface AcpSessionTurn {
@@ -195,6 +225,16 @@ export interface AcpSessionRecord {
   readonly history: AcpSessionTurn[];
   readonly createdAt: string;
   readonly forkedFrom?: string;
+  updatedAt: string;
+}
+
+/** One row of `session/list`: a session of this process or one stored by an earlier one. */
+export interface AcpSessionSummary {
+  readonly sessionId: string;
+  readonly cwd: string;
+  readonly title: string;
+  readonly createdAt: string;
+  readonly updatedAt: string;
 }
 
 export interface AcpPromptContext {
@@ -227,6 +267,80 @@ export interface AcpServerOptions {
   readonly framing?: "ndjson" | "content-length";
   readonly permissionTimeoutMs?: number;
   readonly maxFrameBytes?: number;
+  /**
+   * Where sessions are kept (owner-only files) so a later server process, such as the one an editor
+   * starts after a reload, can `session/load` and `session/list` them. Absent: sessions live only in
+   * this process.
+   */
+  readonly sessionDir?: string;
+}
+
+/** The per-user directory `omega acp` keeps its sessions in: `$OMEGA_HOME/acp-sessions` or `~/.omega/acp-sessions`. */
+export function defaultAcpSessionDirectory(env: NodeJS.ProcessEnv = process.env): string {
+  const home = env["OMEGA_HOME"]?.trim();
+  return path.join(
+    home !== undefined && home.length > 0
+      ? path.resolve(home)
+      : path.join(env["HOME"]?.trim() || os.homedir(), ".omega"),
+    "acp-sessions",
+  );
+}
+
+/** `acp_` and a UUID: the only names a stored session file may have (checked without a RegExp method). */
+function isAcpSessionId(value: string): boolean {
+  return (
+    value.length === 40 &&
+    value.startsWith("acp_") &&
+    Array.from(value.slice(4)).every((character) => "0123456789abcdef-".includes(character))
+  );
+}
+
+/** A stored session, validated field by field; anything malformed is treated as absent. */
+function storedAcpSession(file: string, sessionId: string): AcpSessionRecord | undefined {
+  try {
+    const parsed: unknown = JSON.parse(readFileSync(file, "utf8"));
+    if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) return undefined;
+    // A null-prototype copy: a field the file leaves out is absent, never inherited.
+    const raw = Object.assign(Object.create(null) as Record<string, unknown>, parsed);
+    const history = raw["history"];
+    if (
+      raw["sessionId"] !== sessionId ||
+      typeof raw["cwd"] !== "string" ||
+      typeof raw["mode"] !== "string" ||
+      !VALID_MODES.has(raw["mode"]) ||
+      typeof raw["createdAt"] !== "string" ||
+      typeof raw["updatedAt"] !== "string" ||
+      !Array.isArray(history)
+    ) {
+      return undefined;
+    }
+    const turns: AcpSessionRecord["history"] = [];
+    for (const turn of history as unknown[]) {
+      if (turn === null || typeof turn !== "object") return undefined;
+      const { role, text, timestamp } = Object.assign(
+        Object.create(null) as Record<string, unknown>,
+        turn,
+      );
+      if (
+        (role !== "user" && role !== "assistant") ||
+        typeof text !== "string" ||
+        typeof timestamp !== "string"
+      )
+        return undefined;
+      turns.push({ role, text, timestamp });
+    }
+    return {
+      sessionId,
+      cwd: raw["cwd"],
+      mode: raw["mode"] as AcpSessionMode,
+      mcpServers: [],
+      history: turns,
+      createdAt: raw["createdAt"],
+      updatedAt: raw["updatedAt"],
+    };
+  } catch {
+    return undefined;
+  }
 }
 
 interface PendingClientRequest {
@@ -238,10 +352,16 @@ interface PendingClientRequest {
 const DEFAULT_PERMISSION_OPTIONS: readonly AcpPermissionOption[] = [
   { optionId: "allow_once", name: "Allow once", kind: "allow_once" },
   { optionId: "allow_always", name: "Always allow in session", kind: "allow_always" },
-  { optionId: "reject_once", name: "Reject", kind: "reject_once" }
+  { optionId: "reject_once", name: "Reject", kind: "reject_once" },
 ];
 
-const VALID_MODES: ReadonlySet<string> = new Set(["default", "auto-edit", "plan", "read-only"]);
+const VALID_MODES: ReadonlySet<string> = new Set([
+  "default",
+  "auto-edit",
+  "plan",
+  "read-only",
+  "full-access",
+]);
 
 export function extractPromptText(blocks: readonly AcpPromptBlock[]): string {
   const parts: string[] = [];
@@ -312,13 +432,15 @@ function parsePromptCommand(text: string): "fork" | { readonly kind: "rewind"; r
 }
 
 function createForkedSession(session: AcpSessionRecord): AcpSessionRecord {
+  const createdAt = new Date().toISOString();
   return {
     sessionId: `acp_${randomUUID()}`,
     cwd: session.cwd,
     mode: session.mode,
     mcpServers: session.mcpServers.map((server) => ({ ...server })),
     history: session.history.map((turn) => ({ ...turn })),
-    createdAt: new Date().toISOString(),
+    createdAt,
+    updatedAt: createdAt,
     forkedFrom: session.sessionId
   };
 }
@@ -345,6 +467,7 @@ function rewindSession(session: AcpSessionRecord, turnsToRemove: number): AcpRew
     session.history.splice(userIndex);
     removedTurns += 1;
   }
+  if (removedTurns > 0) session.updatedAt = new Date().toISOString();
   return {
     removedTurns,
     removedMessages: before - session.history.length,
@@ -375,6 +498,7 @@ function settlePromptTurn(active: ActiveAcpPrompt): void {
     timestamp: new Date().toISOString()
   };
   active.session.history.splice(userIndex + 1, 0, assistantTurn);
+  active.session.updatedAt = assistantTurn.timestamp;
   active.assistantTurn = assistantTurn;
 }
 
@@ -387,7 +511,9 @@ export function promptBlocksToContent(blocks: readonly AcpPromptBlock[]): string
       textParts.push(block.text);
     } else if (block.type === "resource") {
       const header = `[context: ${block.resource.uri}]`;
-      textParts.push(block.resource.text !== undefined ? `${header}\n${block.resource.text}` : header);
+      textParts.push(
+        block.resource.text !== undefined ? `${header}\n${block.resource.text}` : header,
+      );
     } else if (block.type === "resource_link") {
       textParts.push(`[link: ${block.name ?? block.uri} (${block.uri})]`);
     } else {
@@ -407,7 +533,7 @@ function contentHasImage(content: string | ContentPart[]): boolean {
 function withoutImages(content: string | ContentPart[]): string | ContentPart[] {
   if (typeof content === "string") return content;
   const remaining = content.filter((part) => part.type !== "image");
-  return remaining.length > 0 ? remaining : EMPTY_TURN_TEXT.user;
+  return remaining.length > 0 ? remaining : "[image not sent to the model]"; // Providers refuse an empty message.
 }
 
 export interface OmegaAcpBackendOptions {
@@ -416,17 +542,26 @@ export interface OmegaAcpBackendOptions {
   readonly env?: Readonly<Record<string, string | undefined>>;
   readonly fetch?: typeof fetch;
   readonly systemPrompt?: string;
+  /** Why this provider's model may not be used, if so. Asked at each prompt, before anything is sent. */
+  readonly modelRefusal?: (provider: ModelProvider) => string | undefined;
 }
 
 /**
  * The first ACP workspace slice is deliberately read-only. Keep this list closed so a newly-added core tool is
  * never exposed to editors until its ACP governance and event mapping are reviewed.
  */
-export const ACP_READ_ONLY_WORKSPACE_TOOL_NAMES = ["file_list", "file_read", "grep", "find_files"] as const;
+export const ACP_READ_ONLY_WORKSPACE_TOOL_NAMES = [
+  "file_list",
+  "file_read",
+  "grep",
+  "find_files",
+] as const;
 
 const ACP_MAX_TOOL_TURNS = 8;
 const ownField = (value: unknown, key: PropertyKey): unknown =>
-  value !== null && typeof value === "object" && Object.hasOwn(value, key) ? Reflect.get(value, key) : undefined;
+  value !== null && typeof value === "object" && Object.hasOwn(value, key)
+    ? Reflect.get(value, key)
+    : undefined;
 
 interface AcpWorkspaceToolkit {
   readonly sandbox: LocalSandbox;
@@ -438,7 +573,14 @@ interface AcpWorkspaceToolkit {
 
 const ACP_SEARCH_MAX_FILES = 4_096;
 const ACP_SEARCH_MAX_FILE_BYTES = 2 * 1024 * 1024;
-const ACP_IGNORED_DIRECTORY_NAMES = new Set(["node_modules", ".venv", "__pycache__", "target", "dist", "build"]);
+const ACP_IGNORED_DIRECTORY_NAMES = new Set([
+  "node_modules",
+  ".venv",
+  "__pycache__",
+  "target",
+  "dist",
+  "build",
+]);
 const ACP_SENSITIVE_FILE_NAMES = new Set([
   ".netrc",
   ".npmrc",
@@ -446,12 +588,15 @@ const ACP_SENSITIVE_FILE_NAMES = new Set([
   ".git-credentials",
   ".pgpass",
   "credentials.json",
-  "auth.json"
+  "auth.json",
 ]);
 
 function acpPathInside(root: string, target: string): boolean {
   const relative = path.relative(root, target);
-  return relative === "" || (relative !== ".." && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative));
+  return (
+    relative === "" ||
+    (relative !== ".." && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative))
+  );
 }
 
 function acpRelativePath(root: string, input: string): string {
@@ -466,15 +611,25 @@ function acpRelativePath(root: string, input: string): string {
  * suffix (`credentials.json::$DATA` opens `credentials.json`). Folding only ever widens what counts as protected.
  */
 function acpComparableSegment(segment: string): string {
-  return segment.normalize("NFKC").toLowerCase().split(":")[0]!.replace(/[. ]+$/u, "");
+  return segment
+    .normalize("NFKC")
+    .toLowerCase()
+    .split(":")[0]!
+    .replace(/[. ]+$/u, "");
 }
 
 function acpSensitiveRelativePath(relative: string): boolean {
   const segments = relative.replace(/\\/gu, "/").split("/").filter(Boolean);
   return segments.some((raw) => {
     const segment = acpComparableSegment(raw);
-    return segment === ".git" || segment === ".ssh" || segment === ".omega" || segment === "secrets" ||
-      segment.startsWith(".env") || ACP_SENSITIVE_FILE_NAMES.has(segment);
+    return (
+      segment === ".git" ||
+      segment === ".ssh" ||
+      segment === ".omega" ||
+      segment === "secrets" ||
+      segment.startsWith(".env") ||
+      ACP_SENSITIVE_FILE_NAMES.has(segment)
+    );
   });
 }
 
@@ -506,10 +661,16 @@ function acpProtectedRoots(root: string, forbiddenPaths: readonly string[]): rea
   return forbiddenPaths
     .map((entry) => path.resolve(root, entry))
     .flatMap((entry) => [entry, acpCanonicalProtectedRoot(entry)])
-    .filter((entry, index, entries) => acpPathInside(root, entry) && entries.indexOf(entry) === index);
+    .filter(
+      (entry, index, entries) => acpPathInside(root, entry) && entries.indexOf(entry) === index,
+    );
 }
 
-function acpIsProtectedRelative(root: string, relative: string, protectedRoots: readonly string[]): boolean {
+function acpIsProtectedRelative(
+  root: string,
+  relative: string,
+  protectedRoots: readonly string[],
+): boolean {
   if (acpSensitiveRelativePath(relative)) return true;
   const resolved = acpComparablePath(path.resolve(root, relative));
   return protectedRoots.some((entry) => {
@@ -519,7 +680,11 @@ function acpIsProtectedRelative(root: string, relative: string, protectedRoots: 
 }
 
 /** Lexical check only: cheap early refusal and listing filter. {@link acpResolveWorkspacePath} is the real guard. */
-function acpIsProtectedPath(root: string, input: string, protectedRoots: readonly string[]): boolean {
+function acpIsProtectedPath(
+  root: string,
+  input: string,
+  protectedRoots: readonly string[],
+): boolean {
   return acpIsProtectedRelative(root, acpRelativePath(root, input), protectedRoots);
 }
 
@@ -528,7 +693,9 @@ function acpPathError(input: string): Error {
 }
 
 function acpErrorCode(error: unknown): unknown {
-  return error !== null && typeof error === "object" ? Object.getOwnPropertyDescriptor(error, "code")?.value : undefined;
+  return error !== null && typeof error === "object"
+    ? Object.getOwnPropertyDescriptor(error, "code")?.value
+    : undefined;
 }
 
 const acpMissingPathCode = (code: unknown): boolean => code === "ENOENT" || code === "ENOTDIR";
@@ -568,7 +735,11 @@ async function acpCanonicalPath(absolute: string): Promise<string> {
  * protected file or directory. Returns the canonical root-relative path, which is what the sandbox then opens.
  * Any error while resolving refuses the path.
  */
-async function acpResolveWorkspacePath(root: string, input: string, protectedRoots: readonly string[]): Promise<string> {
+async function acpResolveWorkspacePath(
+  root: string,
+  input: string,
+  protectedRoots: readonly string[],
+): Promise<string> {
   const lexical = acpRelativePath(root, input);
   if (acpIsProtectedRelative(root, lexical, protectedRoots)) throw acpPathError(input);
   let canonical: string;
@@ -577,7 +748,8 @@ async function acpResolveWorkspacePath(root: string, input: string, protectedRoo
   } catch {
     throw acpPathError(input);
   }
-  if (!acpPathInside(root, canonical)) throw new Error(`Sandbox path escapes root through symlink: ${input}`);
+  if (!acpPathInside(root, canonical))
+    throw new Error(`Sandbox path escapes root through symlink: ${input}`);
   const relative = path.relative(root, canonical) || ".";
   if (acpIsProtectedRelative(root, relative, protectedRoots)) throw acpPathError(input);
   return relative;
@@ -589,7 +761,7 @@ async function acpVisibleEntries<T>(
   guard: AcpPathGuard,
   directory: string,
   entries: readonly T[],
-  nameOf: (entry: T) => string
+  nameOf: (entry: T) => string,
 ): Promise<T[]> {
   const visible: T[] = [];
   for (const entry of entries) {
@@ -628,18 +800,30 @@ function createAcpGuardedSandbox(inner: LocalSandbox, guard: AcpPathGuard): Sand
     },
     async listEntries(dirPath, options) {
       const directory = await guard(dirPath);
-      return acpVisibleEntries(guard, directory, await inner.listEntries(directory, options), (entry) => entry.name);
+      return acpVisibleEntries(
+        guard,
+        directory,
+        await inner.listEntries(directory, options),
+        (entry) => entry.name,
+      );
     },
     async listEntriesBounded(dirPath, options): Promise<SandboxBoundedDirectoryListing> {
       const directory = await guard(dirPath);
       const listing = await inner.listEntriesBounded(directory, options);
-      const entries: SandboxDirectoryEntry[] = await acpVisibleEntries(guard, directory, listing.entries, (entry) => entry.name);
+      const entries: SandboxDirectoryEntry[] = await acpVisibleEntries(
+        guard,
+        directory,
+        listing.entries,
+        (entry) => entry.name,
+      );
       const hidden = listing.entries.length - entries.length;
       return {
         ...listing,
         entries,
         enumeratedEntries: Math.max(0, listing.enumeratedEntries - hidden),
-        ...(listing.totalEntries !== undefined ? { totalEntries: Math.max(0, listing.totalEntries - hidden) } : {})
+        ...(listing.totalEntries !== undefined
+          ? { totalEntries: Math.max(0, listing.totalEntries - hidden) }
+          : {}),
       };
     },
     async suggestReadPaths(filePath) {
@@ -651,7 +835,7 @@ function createAcpGuardedSandbox(inner: LocalSandbox, guard: AcpPathGuard): Sand
     },
     async dispose() {
       await inner.dispose();
-    }
+    },
   };
 }
 
@@ -661,16 +845,19 @@ async function acpSearchFiles(
   protectedRoots: readonly string[],
   inputPath: string,
   includeHidden: boolean,
-  includeIgnored: boolean
+  includeIgnored: boolean,
 ): Promise<readonly string[]> {
   const searchPath = acpRelativePath(root, inputPath);
   if (acpIsProtectedPath(root, searchPath, protectedRoots)) throw acpPathError(inputPath);
   const listEntries = context.sandbox.listEntries;
-  if (typeof listEntries !== "function") throw new Error("ACP workspace search requires a directory-listing sandbox.");
+  if (typeof listEntries !== "function")
+    throw new Error("ACP workspace search requires a directory-listing sandbox.");
   const files: string[] = [];
   const visit = async (relative: string): Promise<void> => {
     if (files.length >= ACP_SEARCH_MAX_FILES || context.signal?.aborted) return;
-    const entries = await listEntries.call(context.sandbox, relative, { maxFileMetadataEntries: 0 });
+    const entries = await listEntries.call(context.sandbox, relative, {
+      maxFileMetadataEntries: 0,
+    });
     for (const entry of entries) {
       if (files.length >= ACP_SEARCH_MAX_FILES || context.signal?.aborted) return;
       const child = relative === "." ? entry.name : path.join(relative, entry.name);
@@ -700,11 +887,15 @@ function acpInputBoolean(input: JsonObject, key: string): boolean {
 }
 
 function acpInputString(input: JsonObject, key: string, fallback = ""): string {
-  return typeof input[key] === "string" ? input[key] as string : fallback;
+  return typeof input[key] === "string" ? (input[key] as string) : fallback;
 }
 
 function acpGlobMatches(pattern: string | undefined, relativeToSearch: string): boolean {
-  return pattern === undefined || pattern.length === 0 || matchGlob(normalizeSearchGlob(pattern), [relativeToSearch]).length > 0;
+  return (
+    pattern === undefined ||
+    pattern.length === 0 ||
+    matchGlob(normalizeSearchGlob(pattern), [relativeToSearch]).length > 0
+  );
 }
 
 function acpReadText(bytes: Uint8Array): string | undefined {
@@ -724,17 +915,28 @@ async function executeAcpFindFiles(
   input: JsonObject,
   context: ToolExecutionContext,
   root: string,
-  protectedRoots: readonly string[]
+  protectedRoots: readonly string[],
 ): Promise<JsonValue> {
   const searchPath = acpInputString(input, "path", ".");
   const name = acpInputString(input, "name");
   const includeHidden = acpInputBoolean(input, "includeHidden");
   const includeIgnored = acpInputBoolean(input, "includeIgnored");
-  const maxResults = Math.max(1, Math.min(500, Math.floor(acpInputNumber(input, "maxResults", 500))));
-  const files = await acpSearchFiles(context, root, protectedRoots, searchPath, includeHidden, includeIgnored);
+  const maxResults = Math.max(
+    1,
+    Math.min(500, Math.floor(acpInputNumber(input, "maxResults", 500))),
+  );
+  const files = await acpSearchFiles(
+    context,
+    root,
+    protectedRoots,
+    searchPath,
+    includeHidden,
+    includeIgnored,
+  );
   const searchRoot = acpRelativePath(root, searchPath);
   const paths = files.filter((file) => {
-    const relativeToSearch = path.posix.relative(searchRoot === "." ? "" : searchRoot, file) || path.posix.basename(file);
+    const relativeToSearch =
+      path.posix.relative(searchRoot === "." ? "" : searchRoot, file) || path.posix.basename(file);
     return acpGlobMatches(name, relativeToSearch);
   });
   return {
@@ -742,7 +944,7 @@ async function executeAcpFindFiles(
     paths: paths.slice(0, maxResults),
     engine: "workspace-safe",
     truncated: paths.length > maxResults || files.length >= ACP_SEARCH_MAX_FILES,
-    evidence: { name, path: searchPath, engine: "workspace-safe" }
+    evidence: { name, path: searchPath, engine: "workspace-safe" },
   } as JsonValue;
 }
 
@@ -750,7 +952,7 @@ async function executeAcpGrep(
   input: JsonObject,
   context: ToolExecutionContext,
   root: string,
-  protectedRoots: readonly string[]
+  protectedRoots: readonly string[],
 ): Promise<JsonValue> {
   const searchPath = acpInputString(input, "path", ".");
   const pattern = acpInputString(input, "pattern");
@@ -759,22 +961,43 @@ async function executeAcpGrep(
   const mode = acpInputString(input, "mode", "content");
   const literal = acpInputBoolean(input, "literal");
   const ignoreCase = acpInputBoolean(input, "ignoreCase");
-  const maxMatches = Math.max(1, Math.min(500, Math.floor(acpInputNumber(input, "maxMatches", 500))));
-  const maxColumns = Math.max(40, Math.min(4_000, Math.floor(acpInputNumber(input, "maxColumns", 400))));
+  const maxMatches = Math.max(
+    1,
+    Math.min(500, Math.floor(acpInputNumber(input, "maxMatches", 500))),
+  );
+  const maxColumns = Math.max(
+    40,
+    Math.min(4_000, Math.floor(acpInputNumber(input, "maxColumns", 400))),
+  );
   const contextLines = Math.max(0, Math.min(20, Math.floor(acpInputNumber(input, "context", 0))));
   const expression = literal ? pattern.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&") : pattern;
   const matcher = new RegExp(expression, ignoreCase ? "iu" : "u");
-  const files = await acpSearchFiles(context, root, protectedRoots, searchPath, includeHidden, includeIgnored);
+  const files = await acpSearchFiles(
+    context,
+    root,
+    protectedRoots,
+    searchPath,
+    includeHidden,
+    includeIgnored,
+  );
   const searchRoot = acpRelativePath(root, searchPath);
   const output: string[] = [];
   let matchCount = 0;
   let examined = 0;
   const readFileBytes = context.sandbox.readFileBytes;
-  if (typeof readFileBytes !== "function") throw new Error("ACP workspace search requires bounded byte reads.");
+  if (typeof readFileBytes !== "function")
+    throw new Error("ACP workspace search requires bounded byte reads.");
   for (const file of files) {
     if (output.length >= maxMatches || context.signal?.aborted) break;
-    const relativeToSearch = path.posix.relative(searchRoot === "." ? "" : searchRoot, file) || path.posix.basename(file);
-    if (!acpGlobMatches(typeof input["glob"] === "string" ? input["glob"] as string : undefined, relativeToSearch)) continue;
+    const relativeToSearch =
+      path.posix.relative(searchRoot === "." ? "" : searchRoot, file) || path.posix.basename(file);
+    if (
+      !acpGlobMatches(
+        typeof input["glob"] === "string" ? (input["glob"] as string) : undefined,
+        relativeToSearch,
+      )
+    )
+      continue;
     examined += 1;
     const bytes = await readFileBytes.call(context.sandbox, file, ACP_SEARCH_MAX_FILE_BYTES + 1);
     const text = acpReadText(bytes);
@@ -797,7 +1020,11 @@ async function executeAcpGrep(
     }
     const selected = new Set<number>();
     for (const line of matchingLines) {
-      for (let offset = Math.max(0, line - contextLines); offset <= Math.min(lines.length - 1, line + contextLines); offset += 1) {
+      for (
+        let offset = Math.max(0, line - contextLines);
+        offset <= Math.min(lines.length - 1, line + contextLines);
+        offset += 1
+      ) {
         selected.add(offset);
       }
     }
@@ -806,49 +1033,65 @@ async function executeAcpGrep(
       output.push(`${file}:${line + 1}:${acpTrimLine(lines[line] ?? "", maxColumns)}`);
     }
   }
-  const truncated = output.length >= maxMatches || (examined >= ACP_SEARCH_MAX_FILES && files.length >= ACP_SEARCH_MAX_FILES);
+  const truncated =
+    output.length >= maxMatches ||
+    (examined >= ACP_SEARCH_MAX_FILES && files.length >= ACP_SEARCH_MAX_FILES);
   return {
     exitCode: matchCount === 0 ? 1 : 0,
     engine: "workspace-safe",
     matches: output.join("\n"),
     matchCount,
     truncated,
-    evidence: { pattern, path: searchPath, engine: "workspace-safe", ...(typeof input["glob"] === "string" ? { glob: input["glob"] } : {}) }
+    evidence: {
+      pattern,
+      path: searchPath,
+      engine: "workspace-safe",
+      ...(typeof input["glob"] === "string" ? { glob: input["glob"] } : {}),
+    },
   } as JsonValue;
 }
 
-function wrapAcpWorkspaceTool(tool: ToolDefinition, root: string, protectedRoots: readonly string[]): ToolDefinition {
+function wrapAcpWorkspaceTool(
+  tool: ToolDefinition,
+  root: string,
+  protectedRoots: readonly string[],
+): ToolDefinition {
   const execute = tool.execute.bind(tool);
   return {
     ...tool,
     async execute(input, context): Promise<JsonValue> {
       const requestedPath = input["path"];
-      if (typeof requestedPath === "string") await acpResolveWorkspacePath(root, requestedPath, protectedRoots);
+      if (typeof requestedPath === "string")
+        await acpResolveWorkspacePath(root, requestedPath, protectedRoots);
       if (tool.name === "grep") return executeAcpGrep(input, context, root, protectedRoots);
-      if (tool.name === "find_files") return executeAcpFindFiles(input, context, root, protectedRoots);
+      if (tool.name === "find_files")
+        return executeAcpFindFiles(input, context, root, protectedRoots);
       const result = await execute(input, context);
-      return tool.name === "file_list" ? filterAcpFileListContent(result as JsonValue, input, root, protectedRoots) : result as JsonValue;
-    }
+      return tool.name === "file_list"
+        ? filterAcpFileListContent(result as JsonValue, input, root, protectedRoots)
+        : (result as JsonValue);
+    },
   };
 }
 
 function createAcpWorkspaceToolkit(
   cwd: string,
-  env: Readonly<Record<string, string | undefined>> = process.env
+  env: Readonly<Record<string, string | undefined>> = process.env,
 ): AcpWorkspaceToolkit {
   // The native realpath, so the root is spelled exactly like the canonical paths the guard compares with it.
   const root = realpathSync.native(cwd);
   const configuredHome = env["HOME"]?.trim();
   const homeDirectories = new Set([os.homedir()]);
-  if (configuredHome !== undefined && path.isAbsolute(configuredHome)) homeDirectories.add(path.resolve(configuredHome));
+  if (configuredHome !== undefined && path.isAbsolute(configuredHome))
+    homeDirectories.add(path.resolve(configuredHome));
   const homeSecretPaths = [...homeDirectories].flatMap((home) =>
-    SANDBOX_DEFAULT_HOME_SECRET_PATHS.map((entry) => path.join(home, entry))
+    SANDBOX_DEFAULT_HOME_SECRET_PATHS.map((entry) => path.join(home, entry)),
   );
   const vaultSecretPaths = [
     ...resolveOmegaVaultSecretPaths({ env }),
     ...(configuredHome !== undefined && path.isAbsolute(configuredHome)
       ? resolveOmegaVaultSecretPaths({ env, homeDirectory: configuredHome })
-      : [])
+      : []),
   ];
   const forbiddenPaths = [
     ".git",
@@ -857,13 +1100,13 @@ function createAcpWorkspaceToolkit(
     "secrets",
     ".omega",
     ...homeSecretPaths,
-    ...vaultSecretPaths
+    ...vaultSecretPaths,
   ];
   const sandbox = new LocalSandbox({
     mode: "local",
     root,
     network: "none",
-    antiLeak: { forbiddenPaths }
+    antiLeak: { forbiddenPaths },
   });
   const personalTools = createCorePersonalTools();
   const searchTools = createBaselineBashTools({ cwd: ".", allowNetwork: false });
@@ -871,18 +1114,31 @@ function createAcpWorkspaceToolkit(
   const protectedRoots = acpProtectedRoots(root, forbiddenPaths);
   const selected = ACP_READ_ONLY_WORKSPACE_TOOL_NAMES.map((name) => {
     const tool = available.get(name);
-    if (tool === undefined || ownField(ownField(tool, "annotations"), "readOnly") !== true || tool.mutating === true) {
+    if (
+      tool === undefined ||
+      ownField(ownField(tool, "annotations"), "readOnly") !== true ||
+      tool.mutating === true
+    ) {
       throw new Error(`ACP read-only workspace tool is not governed as read-only: ${name}`);
     }
     return wrapAcpWorkspaceTool(tool, root, protectedRoots);
   });
   const registry = new ToolRegistry({ validateInput: true });
   for (const tool of selected) registry.register(tool);
-  const guardedSandbox = createAcpGuardedSandbox(sandbox, (input) => acpResolveWorkspacePath(root, input, protectedRoots));
-  return { sandbox, guardedSandbox, registry, schemas: registry.schemas([...ACP_READ_ONLY_WORKSPACE_TOOL_NAMES]) };
+  const guardedSandbox = createAcpGuardedSandbox(sandbox, (input) =>
+    acpResolveWorkspacePath(root, input, protectedRoots),
+  );
+  return {
+    sandbox,
+    guardedSandbox,
+    registry,
+    schemas: registry.schemas([...ACP_READ_ONLY_WORKSPACE_TOOL_NAMES]),
+  };
 }
 
-function acpToolKind(name: string): "read" | "edit" | "delete" | "execute" | "search" | "think" | "other" {
+function acpToolKind(
+  name: string,
+): "read" | "edit" | "delete" | "execute" | "search" | "think" | "other" {
   if (name === "file_read") return "read";
   if (name === "file_list" || name === "grep" || name === "find_files") return "search";
   return "other";
@@ -908,21 +1164,27 @@ function safeToolResult(call: ToolCall, error: string): ToolResult {
 
 function acpToolInput(call: ToolCall): JsonObject {
   const args = call.arguments;
-  return args !== null && typeof args === "object" && !Array.isArray(args) ? args as JsonObject : {};
+  return args !== null && typeof args === "object" && !Array.isArray(args)
+    ? (args as JsonObject)
+    : {};
 }
 
 function filterAcpFileListContent(
   content: JsonValue,
   input: JsonObject,
   root: string,
-  protectedRoots: readonly string[]
+  protectedRoots: readonly string[],
 ): JsonValue {
   if (content === null || typeof content !== "object" || Array.isArray(content)) return content;
   const entries = content["entries"];
   if (!Array.isArray(entries)) return content;
-  const listPath = typeof input["path"] === "string" && input["path"].trim().length > 0 ? input["path"] as string : ".";
+  const listPath =
+    typeof input["path"] === "string" && input["path"].trim().length > 0
+      ? (input["path"] as string)
+      : ".";
   const isVisible = (name: unknown): name is string =>
-    typeof name === "string" && !acpIsProtectedPath(root, path.join(listPath, name), protectedRoots);
+    typeof name === "string" &&
+    !acpIsProtectedPath(root, path.join(listPath, name), protectedRoots);
   const visibleEntries = entries.filter(isVisible);
   const details = content["details"];
   const visibleDetails = Array.isArray(details)
@@ -934,7 +1196,7 @@ function filterAcpFileListContent(
   return {
     ...content,
     entries: visibleEntries,
-    ...(visibleDetails !== undefined ? { details: visibleDetails } : {})
+    ...(visibleDetails !== undefined ? { details: visibleDetails } : {}),
   } as JsonValue;
 }
 
@@ -1039,6 +1301,72 @@ function normalizeBaseUrl(raw: string): string {
   return raw.trim().replace(/\/+$/u, "");
 }
 
+/** OpenAI takes tools for this model on Chat Completions only with reasoning off: developers.openai.com/api/docs/models/gpt-6-luna. */
+function toolsWithoutReasoning(model: string): { readonly reasoningEffort?: string } {
+  return model.endsWith(OPENAI_DEFAULT_MODELS.small) ? { reasoningEffort: "none" } : {};
+}
+
+/** Whether the Future AGI gateway says that it has no such model for this key. It has not asked any model then. */
+function isGatewayModelRefusal(error: unknown): boolean {
+  if (!(error instanceof Error)) return false;
+  const { code, gatewayCode } = error as Error & { readonly code?: unknown; readonly gatewayCode?: unknown };
+  return code === "ONE_KEY_MODEL_NOT_IN_CATALOGUE" || (code === "ONE_KEY_GATEWAY_REFUSED" && (gatewayCode === "model_not_found" || gatewayCode === "model_not_permitted"));
+}
+
+/** Throws `error` unless OpenAI says with it that the account cannot use the model. */
+function throwUnlessOpenAiRefusal(error: unknown): void {
+  // developers.openai.com/api/docs/guides/error-codes; 403 for a project that may not use the model: community.openai.com/t/989589
+  if (!(error instanceof ModelProviderHttpError) || (error.status !== 404 && error.status !== 403)) throw error;
+  // The reply is in the cause when the message is the one about a refused key.
+  if (!`${error.message}\n${String(error.cause ?? "")}`.includes("model_not_found")) throw error;
+  if (isOneKeyFailoverForbidden(error)) throw error;
+}
+
+/** `provider`, until `account` cannot use its model: then `previous`, and the editor's log says so once. */
+function withPreviousModel(provider: ModelProvider, previous: ModelProvider, account: string): ModelProvider {
+  let refused = false;
+  const goOn = (error: unknown): void => {
+    // The model before it is asked with the same key at the same gateway, so this is no failover to another route.
+    if (!isGatewayModelRefusal(error)) throwUnlessOpenAiRefusal(error);
+    if (!refused) process.stderr.write(`${provider.id} is not available to ${account}; using ${previous.id}, the default before it. To choose another: OMEGA_MODEL\n`);
+    refused = true;
+  };
+  const stream = provider.stream?.bind(provider);
+  return {
+    ...provider,
+    generate: async (request) => {
+      if (!refused) {
+        try {
+          return await provider.generate(request);
+        } catch (error) {
+          goOn(error);
+        }
+      }
+      return await previous.generate(request);
+    },
+    ...(stream !== undefined && previous.stream !== undefined
+      ? {
+          stream: async function* (request) {
+            let begun = false;
+            try {
+              if (!refused) {
+                for await (const event of stream(request)) {
+                  begun = true;
+                  yield event;
+                }
+                return;
+              }
+            } catch (error) {
+              if (begun) throw error; // an answer that has begun is not asked for again
+              goOn(error);
+            }
+            yield* previous.stream!(request);
+          },
+        }
+      : {}),
+  };
+}
+
 /**
  * Resolve a real {@link ModelProvider} from explicit options, environment variables
  * (`OMEGA_MODEL_BASE_URL` + `OMEGA_MODEL_API_KEY`, `OPENAI_BASE_URL` + `OPENAI_API_KEY`,
@@ -1056,30 +1384,37 @@ export function resolveOmegaAcpProvider(options: OmegaAcpBackendOptions = {}): M
     return pickNonEmpty(entry.secret, entry.apiKey, entry.accessToken, entry.token);
   };
 
-  const explicitBackendRaw = pickNonEmpty(env["OMEGA_ACP_BACKEND"], env["OMEGA_BACKEND"])?.toLowerCase();
+  const explicitBackendRaw = pickNonEmpty(
+    env["OMEGA_ACP_BACKEND"],
+    env["OMEGA_BACKEND"],
+  )?.toLowerCase();
   const explicitBackend = explicitBackendRaw === "google" ? "gemini" : explicitBackendRaw;
   const explicitModel = pickNonEmpty(options.model, env["OMEGA_ACP_MODEL"], env["OMEGA_MODEL"]);
 
+  // A base URL that a person set has its own models, so the default there changes only when OpenAI ends the old one.
+  const baseUrlDefault = previousSmallOpenAiModel() ?? OPENAI_DEFAULT_MODELS.small;
   const buildCustomBaseProvider = (apiKey: string, baseUrl: string): ModelProvider => {
-    const modelName = explicitModel?.includes(":") ? explicitModel.split(":").slice(1).join(":") : (explicitModel ?? "gpt-4o-mini");
+    const modelName = explicitModel?.includes(":") ? explicitModel.split(":").slice(1).join(":") : (explicitModel ?? baseUrlDefault);
     return new ChatCompletionsCompatibleProvider({
       id: `omega-acp:${modelName}`,
       baseUrl: normalizeBaseUrl(baseUrl),
       apiKey,
       model: modelName,
-      ...(options.fetch ? { fetch: options.fetch } : {})
+      ...(explicitModel === undefined ? toolsWithoutReasoning(modelName) : {}),
+      ...(options.fetch ? { fetch: options.fetch } : {}),
     });
   };
   const buildOpenAiBaseProvider = (apiKey: string, baseUrl: string): ModelProvider => {
     const modelName = explicitModel?.startsWith("openai:")
       ? explicitModel.slice("openai:".length)
-      : (explicitModel ?? "gpt-4o-mini");
+      : (explicitModel ?? baseUrlDefault);
     return new ChatCompletionsCompatibleProvider({
       id: `openai:${modelName}`,
       baseUrl: normalizeBaseUrl(baseUrl),
       apiKey,
       model: modelName,
-      ...(options.fetch ? { fetch: options.fetch } : {})
+      ...(explicitModel === undefined ? toolsWithoutReasoning(modelName) : {}),
+      ...(options.fetch ? { fetch: options.fetch } : {}),
     });
   };
 
@@ -1103,25 +1438,54 @@ export function resolveOmegaAcpProvider(options: OmegaAcpBackendOptions = {}): M
   // 3. Explicit vendor:model or inferred vendor from env first, then connect.json
   const providerCandidates: Array<{ readonly spec: string; readonly apiKey?: string }> = [];
   const defaultModelForBackend = (backend: string): string => {
-    switch (backend) {
+    const registry = builtinModelRegistry();
+    const vendor = registry.providerId(backend) ?? backend;
+    switch (vendor) {
       case "anthropic":
-      case "claude":
         return "claude-sonnet-4-6";
-      case "gemini":
+      case "google":
         return "gemini-3.5-flash-lite";
       case "openrouter":
         return "anthropic/claude-sonnet-4.6";
       case "groq":
         return "openai/gpt-oss-120b";
+      case "vertex":
+        return registry.endpoint("google", "vertex")!.defaultModel!;
       case "openai":
-      default:
+      // These gateways list it by OpenAI's own name.
+      case "abacus":
+      case "concentrate":
+      case "cortecs":
+      case "edenai":
+      case "inference":
+      case "llmgateway":
+        return OPENAI_DEFAULT_MODELS.small;
+      case "aimlapi":
+      case "llmgateway-providers":
+        return `openai/${OPENAI_DEFAULT_MODELS.small}`;
+      // Azure deployments are often named after OpenAI's model. Helicone and Poe do not offer the newer one (2026-12-23).
+      case "azure":
+      case "azure-cognitive-services":
+      case "helicone":
+      case "poe":
         return "gpt-4o-mini";
     }
+    const ownDefault = registry.endpoint(vendor, "api")?.defaultModel;
+    if (ownDefault !== undefined) return ownDefault;
+    // A name no route knows keeps createProviderFromModel's error, which lists the known ones.
+    if (!isHandRoutedModelVendor(vendor) && findModelsDevProvider(vendor) === undefined) return OPENAI_DEFAULT_MODELS.small;
+    const variable = pickNonEmpty(env["OMEGA_ACP_BACKEND"]) !== undefined ? "OMEGA_ACP_BACKEND" : "OMEGA_BACKEND";
+    throw new Error(
+      `${variable}=${backend} needs a model, because Omega has no default model for it. Set OMEGA_MODEL to a model id from ${backend}, as in OMEGA_MODEL=${backend}:<model id>.`
+    );
   };
   if (explicitModel || (explicitBackend !== undefined && explicitBackend !== "gateway")) {
-    const vendorPrefix = explicitBackend !== undefined && explicitBackend !== "gateway" ? explicitBackend : "openai";
+    const vendorPrefix =
+      explicitBackend !== undefined && explicitBackend !== "gateway" ? explicitBackend : "openai";
     const spec = explicitModel
-      ? (explicitModel.includes(":") ? explicitModel : `${vendorPrefix}:${explicitModel}`)
+      ? explicitModel.includes(":")
+        ? explicitModel
+        : `${vendorPrefix}:${explicitModel}`
       : `${vendorPrefix}:${defaultModelForBackend(vendorPrefix)}`;
     const vendor = spec.slice(0, spec.indexOf(":")).toLowerCase();
     const envHasKey = hasVendorEnvKey(vendor, env);
@@ -1148,13 +1512,13 @@ export function resolveOmegaAcpProvider(options: OmegaAcpBackendOptions = {}): M
           : storedKey(vendor);
     providerCandidates.push({
       spec,
-      ...(keyFromStore !== undefined ? { apiKey: keyFromStore } : {})
+      ...(keyFromStore !== undefined ? { apiKey: keyFromStore } : {}),
     });
   } else {
     // Environment variables always take precedence over stored connect.json keys.
     const anthropicEnvKey = pickNonEmpty(env["ANTHROPIC_API_KEY"]);
     if (anthropicEnvKey) providerCandidates.push({ spec: "anthropic:claude-sonnet-4-6", apiKey: anthropicEnvKey });
-    if (openAiEnvKey) providerCandidates.push({ spec: "openai:gpt-4o-mini", apiKey: openAiEnvKey });
+    if (openAiEnvKey) providerCandidates.push({ spec: `openai:${OPENAI_DEFAULT_MODELS.small}`, apiKey: openAiEnvKey });
     const geminiEnvKey = pickNonEmpty(env["GEMINI_API_KEY"], env["GOOGLE_API_KEY"]);
     if (geminiEnvKey) providerCandidates.push({ spec: "gemini:gemini-3.5-flash-lite", apiKey: geminiEnvKey });
     const openRouterEnvKey = pickNonEmpty(env["OPENROUTER_API_KEY"]);
@@ -1162,7 +1526,7 @@ export function resolveOmegaAcpProvider(options: OmegaAcpBackendOptions = {}): M
     const groqEnvKey = pickNonEmpty(env["GROQ_API_KEY"]);
     if (groqEnvKey) providerCandidates.push({ spec: "groq:openai/gpt-oss-120b", apiKey: groqEnvKey });
     const oneEnvKey = pickNonEmpty(env["OMEGA_API_KEY"], env["OMEGA_GATEWAY_API_KEY"]);
-    if (oneEnvKey) providerCandidates.push({ spec: "openai:gpt-4o-mini" });
+    if (oneEnvKey) providerCandidates.push({ spec: `openai:${OPENAI_DEFAULT_MODELS.small}` });
     if (providerCandidates.length === 0) {
       const anthropicAuthToken = pickNonEmpty(env["ANTHROPIC_AUTH_TOKEN"]);
       if (anthropicAuthToken) providerCandidates.push({ spec: "anthropic:claude-sonnet-4-6", apiKey: anthropicAuthToken });
@@ -1179,7 +1543,7 @@ export function resolveOmegaAcpProvider(options: OmegaAcpBackendOptions = {}): M
       }
       const storedAnthropicKey = storedKey("anthropic");
       if (storedAnthropicKey) providerCandidates.push({ spec: "anthropic:claude-sonnet-4-6", apiKey: storedAnthropicKey });
-      if (storedOpenAiKey) providerCandidates.push({ spec: "openai:gpt-4o-mini", apiKey: storedOpenAiKey });
+      if (storedOpenAiKey) providerCandidates.push({ spec: `openai:${OPENAI_DEFAULT_MODELS.small}`, apiKey: storedOpenAiKey });
       const storedGeminiKey = pickNonEmpty(storedKey("gemini"), storedKey("google"));
       if (storedGeminiKey) providerCandidates.push({ spec: "gemini:gemini-3.5-flash-lite", apiKey: storedGeminiKey });
       const storedOpenRouterKey = storedKey("openrouter");
@@ -1187,22 +1551,38 @@ export function resolveOmegaAcpProvider(options: OmegaAcpBackendOptions = {}): M
       const storedGroqKey = storedKey("groq");
       if (storedGroqKey) providerCandidates.push({ spec: "groq:openai/gpt-oss-120b", apiKey: storedGroqKey });
       const storedOneKey = storedKey("omega");
-      if (storedOneKey) providerCandidates.push({ spec: "openai:gpt-4o-mini" });
+      if (storedOneKey) providerCandidates.push({ spec: `openai:${OPENAI_DEFAULT_MODELS.small}` });
     }
   }
 
   const mergedEnv: Record<string, string | undefined> = { ...env };
   const candidate = providerCandidates[0];
   if (candidate) {
-    return createProviderFromModel(candidate.spec, {
-      env: mergedEnv,
-      ...(candidate.apiKey !== undefined ? { apiKey: candidate.apiKey } : {}),
-      ...(options.fetch ? { fetch: options.fetch } : {})
-    });
+    const usesOwnKey = (candidate.apiKey ?? openAiEnvKey) !== undefined;
+    const build = (spec: string): ModelProvider => {
+      // OpenAI's own route is the Responses API, where a model reasons and calls tools at once.
+      const openAiKey = spec.startsWith("openai:") && usesOwnKey;
+      return createProviderFromModel(spec, {
+        env: mergedEnv,
+        ...(candidate.apiKey !== undefined ? { apiKey: candidate.apiKey } : {}),
+        ...(explicitModel === undefined && !openAiKey ? toolsWithoutReasoning(spec) : {}),
+        ...(options.fetch ? { fetch: options.fetch } : {}),
+      });
+    };
+    const provider = build(candidate.spec);
+    const small = previousSmallOpenAiModel();
+    if (explicitModel !== undefined || candidate.spec !== `openai:${OPENAI_DEFAULT_MODELS.small}` || small === undefined) return provider;
+    const previous = build(`openai:${small}`);
+    if (options.modelRefusal?.(previous) !== undefined) return provider;
+    if (options.modelRefusal?.(provider) !== undefined) {
+      process.stderr.write(`${provider.id} is not allowed by the managed settings of this machine; using ${previous.id}, the default before it. To choose another: OMEGA_MODEL\n`);
+      return previous;
+    }
+    return withPreviousModel(provider, previous, usesOwnKey ? "this OpenAI account" : "this Future AGI gateway account");
   }
 
   throw new Error(
-    "No Omega model provider configured for ACP. Run `omega login` or set OPENAI_API_KEY, ANTHROPIC_API_KEY, GEMINI_API_KEY, or OMEGA_MODEL_BASE_URL + OMEGA_MODEL_API_KEY (or pass --echo-test for offline stub testing)."
+    "No Omega model provider configured for ACP. Run `omega login` or set OPENAI_API_KEY, ANTHROPIC_API_KEY, GEMINI_API_KEY, or OMEGA_MODEL_BASE_URL + OMEGA_MODEL_API_KEY (or pass --echo-test for offline stub testing).",
   );
 }
 
@@ -1210,7 +1590,11 @@ function contentToText(content: string | readonly ContentPart[] | undefined): st
   if (typeof content === "string") return content;
   if (!Array.isArray(content)) return "";
   return content
-    .map((part) => (part && typeof part === "object" && "text" in part && typeof part.text === "string" ? part.text : ""))
+    .map((part) =>
+      part && typeof part === "object" && "text" in part && typeof part.text === "string"
+        ? part.text
+        : "",
+    )
     .join("");
 }
 
@@ -1222,7 +1606,7 @@ function contentToText(content: string | readonly ContentPart[] | undefined): st
 async function runAcpModelTurn(
   provider: ModelProvider,
   request: ModelRequest,
-  ctx: AcpPromptContext
+  ctx: AcpPromptContext,
 ): Promise<ModelResponse | undefined> {
   if (typeof provider.stream !== "function") {
     const response = await provider.generate(request);
@@ -1231,7 +1615,7 @@ async function runAcpModelTurn(
     if (text.length > 0) {
       ctx.emitUpdate({
         sessionUpdate: "agent_message_chunk",
-        content: { type: "text", text }
+        content: { type: "text", text },
       });
     }
     return response;
@@ -1248,7 +1632,7 @@ async function runAcpModelTurn(
         sawAnyText = true;
         ctx.emitUpdate({
           sessionUpdate: "agent_message_chunk",
-          content: { type: "text", text: deltaText }
+          content: { type: "text", text: deltaText },
         });
       }
     } else if (event.kind === "model.stream.reasoning") {
@@ -1256,7 +1640,7 @@ async function runAcpModelTurn(
       if (reasonText.length > 0) {
         ctx.emitUpdate({
           sessionUpdate: "agent_thought_chunk",
-          content: { type: "text", text: reasonText }
+          content: { type: "text", text: reasonText },
         });
       }
     } else if (event.kind === "model.stream.tool_call" && event.toolCall) {
@@ -1274,7 +1658,7 @@ async function runAcpModelTurn(
     if (fallbackText.length > 0) {
       ctx.emitUpdate({
         sessionUpdate: "agent_message_chunk",
-        content: { type: "text", text: fallbackText }
+        content: { type: "text", text: fallbackText },
       });
     }
   }
@@ -1286,16 +1670,20 @@ async function runAcpModelTurn(
 type AcpUsageAccumulator = { inputTokens?: number; outputTokens?: number };
 
 function addUsage(current: AcpUsageAccumulator, usage: ModelResponse["usage"]): void {
-  if (usage?.inputTokens !== undefined) current.inputTokens = (current.inputTokens ?? 0) + usage.inputTokens;
-  if (usage?.outputTokens !== undefined) current.outputTokens = (current.outputTokens ?? 0) + usage.outputTokens;
+  if (usage?.inputTokens !== undefined)
+    current.inputTokens = (current.inputTokens ?? 0) + usage.inputTokens;
+  if (usage?.outputTokens !== undefined)
+    current.outputTokens = (current.outputTokens ?? 0) + usage.outputTokens;
 }
 
 function acpResult(stopReason: AcpStopReason, usage: AcpUsageAccumulator): AcpPromptResult {
   const normalizedUsage = {
     ...(usage.inputTokens !== undefined ? { inputTokens: usage.inputTokens } : {}),
-    ...(usage.outputTokens !== undefined ? { outputTokens: usage.outputTokens } : {})
+    ...(usage.outputTokens !== undefined ? { outputTokens: usage.outputTokens } : {}),
   };
-  return Object.keys(normalizedUsage).length === 0 ? { stopReason } : { stopReason, usage: normalizedUsage };
+  return Object.keys(normalizedUsage).length === 0
+    ? { stopReason }
+    : { stopReason, usage: normalizedUsage };
 }
 
 /**
@@ -1305,7 +1693,7 @@ function acpResult(stopReason: AcpStopReason, usage: AcpUsageAccumulator): AcpPr
  * its contents, but the backend never registers a write, delete, edit, shell, network, plan, or execution tool.
  */
 export function createOmegaAcpBackend(options: OmegaAcpBackendOptions = {}): AcpAgentBackend {
-  let cachedProvider: ModelProvider | undefined = options.provider;
+  let cachedProvider: ModelProvider | undefined = options.provider; const images = createAcpImageGuard(withoutImages);
   const getProvider = (): ModelProvider => {
     if (!cachedProvider) cachedProvider = resolveOmegaAcpProvider(options);
     return cachedProvider;
@@ -1316,10 +1704,12 @@ export function createOmegaAcpBackend(options: OmegaAcpBackendOptions = {}): Acp
       if (ctx.signal.aborted) return { stopReason: "cancelled" };
 
       const provider = getProvider();
+      const refused = options.modelRefusal?.(provider);
+      if (refused !== undefined) throw new Error(refused);
       const systemPrompt =
         options.systemPrompt ??
         `You are Omega, an expert AI software engineering assistant operating via ACP in workspace "${ctx.session.cwd}" (mode: ${ctx.session.mode}). ` +
-        "This ACP slice is read-only: inspect and search workspace files, but never claim to edit, delete, or execute anything.";
+          "This ACP slice is read-only: inspect and search workspace files, but never claim to edit, delete, or execute anything.";
       const messages: Message[] = [{ role: "system", content: systemPrompt }];
       const history = normalizeAcpHistory(ctx.session.history);
       if (history.length === 0) {
@@ -1335,14 +1725,18 @@ export function createOmegaAcpBackend(options: OmegaAcpBackendOptions = {}): Acp
       if (hasImage && !supportsImages) {
         ctx.emitUpdate({
           sessionUpdate: "agent_message_chunk",
-          content: { type: "text", text: "The current model does not support image attachments; continuing without the image data." }
+          content: {
+            type: "text",
+            text: "The current model does not support image attachments; continuing without the image data.",
+          },
         });
         for (let index = 0; index < messages.length; index += 1) {
           const message = messages[index]!;
           messages[index] = { ...message, content: withoutImages(message.content) };
-        }
+        } images.remove(ctx.session); // The model of a session does not change: later prompts need neither the image nor this notice again.
       }
-      const modalities: Array<"text" | "image"> = hasImage && supportsImages ? ["text", "image"] : ["text"];
+      const modalities: Array<"text" | "image"> =
+        hasImage && supportsImages ? ["text", "image"] : ["text"];
 
       let workspace: AcpWorkspaceToolkit | undefined;
       const usage: AcpUsageAccumulator = {};
@@ -1356,7 +1750,7 @@ export function createOmegaAcpBackend(options: OmegaAcpBackendOptions = {}): Acp
           model: provider.id,
           instructions: systemPrompt,
           tools: toolNames,
-          modalities
+          modalities,
         };
         const toolContext: ToolExecutionContext = {
           runId: `acp:${ctx.session.sessionId}`,
@@ -1368,7 +1762,7 @@ export function createOmegaAcpBackend(options: OmegaAcpBackendOptions = {}): Acp
           remember: async () => {
             throw new Error("ACP read-only workspace tools cannot write memory.");
           },
-          learn: async () => undefined
+          learn: async () => undefined,
         };
 
         for (let turn = 0; turn < ACP_MAX_TOOL_TURNS; turn += 1) {
@@ -1378,9 +1772,9 @@ export function createOmegaAcpBackend(options: OmegaAcpBackendOptions = {}): Acp
             messages,
             tools: workspace.schemas,
             modalities,
-            signal: ctx.signal
+            signal: ctx.signal,
           };
-          const response = await runAcpModelTurn(provider, request, ctx);
+          const turnResponse = runAcpModelTurn(provider, request, ctx); const response = await (turn === 0 && hasImage && supportsImages ? images.guard(ctx, turnResponse) : turnResponse);
           if (response === undefined || ctx.signal.aborted) {
             return acpResult("cancelled", usage);
           }
@@ -1408,25 +1802,33 @@ export function createOmegaAcpBackend(options: OmegaAcpBackendOptions = {}): Acp
               kind: acpToolKind(call.name),
               status: "in_progress",
               rawInput,
-              ...(locations !== undefined ? { locations } : {})
+              ...(locations !== undefined ? { locations } : {}),
             });
 
             const result = allowedTools.has(call.name)
-              ? await workspace.registry.execute(call.name, rawInput, { ...toolContext, toolCallId: call.id })
-              : safeToolResult(call, `ACP read-only workspace agent does not expose '${call.name}'. Mutating and execute tools are unavailable.`);
+              ? await workspace.registry.execute(call.name, rawInput, {
+                  ...toolContext,
+                  toolCallId: call.id,
+                })
+              : safeToolResult(
+                  call,
+                  `ACP read-only workspace agent does not expose '${call.name}'. Mutating and execute tools are unavailable.`,
+                );
             ctx.emitUpdate({
               sessionUpdate: "tool_call_update",
               toolCallId: call.id,
               status: result.ok ? "completed" : "failed",
               content: acpToolUpdateContent(result),
-              rawOutput: result.ok ? result.content : { error: result.error ?? "Tool call failed." },
-              ...(locations !== undefined ? { locations } : {})
+              rawOutput: result.ok
+                ? result.content
+                : { error: result.error ?? "Tool call failed." },
+              ...(locations !== undefined ? { locations } : {}),
             });
             messages.push({
               role: "tool",
               name: call.name,
               toolCallId: call.id,
-              content: serializeAcpToolResult(result)
+              content: serializeAcpToolResult(result),
             });
           }
         }
@@ -1435,7 +1837,7 @@ export function createOmegaAcpBackend(options: OmegaAcpBackendOptions = {}): Acp
       } finally {
         await workspace?.sandbox.dispose();
       }
-    }
+    },
   };
 }
 
@@ -1454,8 +1856,8 @@ export function createDefaultAcpBackend(): AcpAgentBackend {
         sessionUpdate: "agent_thought_chunk",
         content: {
           type: "text",
-          text: `Processing request in ${ctx.session.cwd} (mode: ${ctx.session.mode}).`
-        }
+          text: `Processing request in ${ctx.session.cwd} (mode: ${ctx.session.mode}).`,
+        },
       });
 
       if (ctx.signal.aborted) {
@@ -1469,17 +1871,17 @@ export function createDefaultAcpBackend(): AcpAgentBackend {
 
       ctx.emitUpdate({
         sessionUpdate: "agent_message_chunk",
-        content: { type: "text", text: reply }
+        content: { type: "text", text: reply },
       });
 
       return {
         stopReason: ctx.signal.aborted ? "cancelled" : "end_turn",
         usage: {
           inputTokens: Math.max(1, Math.ceil(promptText.length / 4)),
-          outputTokens: Math.max(1, Math.ceil(reply.length / 4))
-        }
+          outputTokens: Math.max(1, Math.ceil(reply.length / 4)),
+        },
       };
-    }
+    },
   };
 }
 
@@ -1496,6 +1898,7 @@ export class AcpServer {
   private readonly framing: "ndjson" | "content-length";
   private readonly permissionTimeoutMs: number;
   private readonly maxFrameBytes: number;
+  private readonly sessionDir: string | undefined;
 
   private initialized = false;
   private closed = false;
@@ -1518,7 +1921,11 @@ export class AcpServer {
     this.serverVersion = options.serverVersion ?? "0.1.0";
     this.framing = options.framing ?? "ndjson";
     this.permissionTimeoutMs = options.permissionTimeoutMs ?? 120_000;
-    this.maxFrameBytes = Math.max(1024, Math.min(options.maxFrameBytes ?? ACP_MAX_FRAME_BYTES, ACP_MAX_FRAME_BYTES));
+    this.maxFrameBytes = Math.max(
+      1024,
+      Math.min(options.maxFrameBytes ?? ACP_MAX_FRAME_BYTES, ACP_MAX_FRAME_BYTES),
+    );
+    this.sessionDir = options.sessionDir;
 
     this.onDataBound = (chunk: Buffer | string) => {
       if (this.closed) return;
@@ -1579,6 +1986,68 @@ export class AcpServer {
     return this.sessions.get(sessionId);
   }
 
+  /** A session of this process, or one an earlier server process stored. */
+  private findSession(
+    sessionId: string,
+    mcpServers?: ReadonlyArray<Record<string, unknown>>,
+  ): AcpSessionRecord | undefined {
+    const live = this.sessions.get(sessionId);
+    if (live !== undefined || this.sessionDir === undefined || !isAcpSessionId(sessionId))
+      return live;
+    const stored = storedAcpSession(path.join(this.sessionDir, `${sessionId}.json`), sessionId);
+    if (stored === undefined) return undefined;
+    // MCP server configs can carry credentials, so they are never stored; a load passes them again.
+    const restored = mcpServers !== undefined ? { ...stored, mcpServers } : stored;
+    this.sessions.set(sessionId, restored);
+    return restored;
+  }
+
+  /** Every stored session this process has not loaded. */
+  private storedSessions(): AcpSessionRecord[] {
+    if (this.sessionDir === undefined) return [];
+    let names: string[];
+    try {
+      names = readdirSync(this.sessionDir);
+    } catch {
+      return [];
+    }
+    const found: AcpSessionRecord[] = [];
+    for (const name of names) {
+      const sessionId = name.endsWith(".json") ? name.slice(0, -".json".length) : "";
+      if (!isAcpSessionId(sessionId) || this.sessions.has(sessionId)) continue;
+      const stored = storedAcpSession(path.join(this.sessionDir, name), sessionId);
+      if (stored !== undefined) found.push(stored);
+    }
+    return found;
+  }
+
+  /** Store a session owner-only, atomically. Best effort: a failed write never breaks the live session. */
+  private persistSession(session: AcpSessionRecord): void {
+    if (this.sessionDir === undefined) return;
+    try {
+      mkdirSync(this.sessionDir, { recursive: true, mode: 0o700 });
+      const file = path.join(this.sessionDir, `${session.sessionId}.json`);
+      const temporary = `${file}.${process.pid}.tmp`;
+      const { sessionId, cwd, mode, createdAt, updatedAt } = session;
+      // A key typed into a prompt or echoed in a reply must not outlive the turn in a plaintext file.
+      const values = knownSecretValuesNow();
+      // Only the redacted text is stored: `content` repeats the prompt as sent, attachments included.
+      const history = session.history.map(({ role, text, timestamp }) => ({
+        role,
+        text: redactSecretsInText(text, { values }),
+        timestamp,
+      }));
+      writeFileSync(
+        temporary,
+        JSON.stringify({ sessionId, cwd, mode, history, createdAt, updatedAt }),
+        { mode: 0o600 },
+      );
+      renameSync(temporary, file);
+    } catch {
+      // The session keeps working in this process; only a later reload cannot restore it.
+    }
+  }
+
   private writeMessage(payload: Record<string, unknown>): void {
     if (this.closed || this.output.destroyed || this.output.writableEnded) return;
     const json = JSON.stringify(payload);
@@ -1605,7 +2074,7 @@ export class AcpServer {
     this.writeMessage({
       jsonrpc: "2.0",
       id,
-      error: data !== undefined ? { code, message, data } : { code, message }
+      error: data !== undefined ? { code, message, data } : { code, message },
     });
   }
 
@@ -1616,7 +2085,7 @@ export class AcpServer {
   private sendClientRequest(
     method: string,
     params: Record<string, unknown>,
-    signal?: AbortSignal
+    signal?: AbortSignal,
   ): Promise<unknown> {
     if (signal?.aborted) {
       return Promise.reject(new Error("Request aborted"));
@@ -1652,7 +2121,7 @@ export class AcpServer {
           clearTimeout(timer);
           reject(err);
         },
-        timer
+        timer,
       });
 
       this.writeMessage({ jsonrpc: "2.0", id, method, params });
@@ -1665,7 +2134,10 @@ export class AcpServer {
       let start = 0;
       while (
         start < this.buffer.length &&
-        (this.buffer[start] === 0x0a || this.buffer[start] === 0x0d || this.buffer[start] === 0x20 || this.buffer[start] === 0x09)
+        (this.buffer[start] === 0x0a ||
+          this.buffer[start] === 0x0d ||
+          this.buffer[start] === 0x20 ||
+          this.buffer[start] === 0x09)
       ) {
         start += 1;
       }
@@ -1675,7 +2147,9 @@ export class AcpServer {
       }
 
       // Auto-detect LSP Content-Length framing vs NDJSON
-      const headPreview = this.buffer.subarray(0, Math.min(32, this.buffer.length)).toString("ascii");
+      const headPreview = this.buffer
+        .subarray(0, Math.min(32, this.buffer.length))
+        .toString("ascii");
       if (/^Content-Length:/i.test(headPreview)) {
         const headerEnd = this.buffer.indexOf("\r\n\r\n");
         if (headerEnd === -1) {
@@ -1683,7 +2157,7 @@ export class AcpServer {
             this.sendError(
               null,
               ACP_ERROR_CODES.INVALID_REQUEST,
-              `Content-Length header exceeds maximum size of ${ACP_MAX_HEADER_BYTES} bytes`
+              `Content-Length header exceeds maximum size of ${ACP_MAX_HEADER_BYTES} bytes`,
             );
             this.buffer = Buffer.alloc(0);
             this.close();
@@ -1694,7 +2168,7 @@ export class AcpServer {
           this.sendError(
             null,
             ACP_ERROR_CODES.INVALID_REQUEST,
-            `Content-Length header exceeds maximum size of ${ACP_MAX_HEADER_BYTES} bytes`
+            `Content-Length header exceeds maximum size of ${ACP_MAX_HEADER_BYTES} bytes`,
           );
           this.buffer = Buffer.alloc(0);
           this.close();
@@ -1718,7 +2192,7 @@ export class AcpServer {
           this.sendError(
             null,
             ACP_ERROR_CODES.INVALID_REQUEST,
-            `Content-Length ${rawLenStr} exceeds maximum frame size of ${this.maxFrameBytes} bytes`
+            `Content-Length ${rawLenStr} exceeds maximum frame size of ${this.maxFrameBytes} bytes`,
           );
           this.buffer = Buffer.alloc(0);
           this.close();
@@ -1726,7 +2200,9 @@ export class AcpServer {
         }
         const bodyStart = headerEnd + 4;
         if (this.buffer.length < bodyStart + contentLength) return;
-        const frameText = this.buffer.subarray(bodyStart, bodyStart + contentLength).toString("utf8");
+        const frameText = this.buffer
+          .subarray(bodyStart, bodyStart + contentLength)
+          .toString("utf8");
         this.buffer = this.buffer.subarray(bodyStart + contentLength);
         this.handleRawMessage(frameText);
         continue;
@@ -1738,7 +2214,7 @@ export class AcpServer {
           this.sendError(
             null,
             ACP_ERROR_CODES.INVALID_REQUEST,
-            `Frame exceeds maximum size of ${this.maxFrameBytes} bytes`
+            `Frame exceeds maximum size of ${this.maxFrameBytes} bytes`,
           );
           this.buffer = Buffer.alloc(0);
           this.close();
@@ -1749,7 +2225,7 @@ export class AcpServer {
         this.sendError(
           null,
           ACP_ERROR_CODES.INVALID_REQUEST,
-          `Frame exceeds maximum size of ${this.maxFrameBytes} bytes`
+          `Frame exceeds maximum size of ${this.maxFrameBytes} bytes`,
         );
         this.buffer = Buffer.alloc(0);
         this.close();
@@ -1780,7 +2256,11 @@ export class AcpServer {
     const msg = parsed as Record<string, unknown>;
     if (msg["jsonrpc"] !== "2.0") {
       const id = isValidRpcId(msg["id"]) ? msg["id"] : null;
-      this.sendError(id, ACP_ERROR_CODES.INVALID_REQUEST, "Missing or invalid jsonrpc version (expected \"2.0\")");
+      this.sendError(
+        id,
+        ACP_ERROR_CODES.INVALID_REQUEST,
+        'Missing or invalid jsonrpc version (expected "2.0")',
+      );
       return;
     }
 
@@ -1798,7 +2278,13 @@ export class AcpServer {
         this.pendingClientRequests.delete(msg["id"]);
         if (msg["error"] && typeof msg["error"] === "object") {
           const errObj = msg["error"] as { message?: unknown };
-          pending.reject(new Error(typeof errObj.message === "string" ? errObj.message : "Client returned JSON-RPC error"));
+          pending.reject(
+            new Error(
+              typeof errObj.message === "string"
+                ? errObj.message
+                : "Client returned JSON-RPC error",
+            ),
+          );
         } else {
           pending.resolve(msg["result"]);
         }
@@ -1814,7 +2300,11 @@ export class AcpServer {
 
     const id = isValidRpcId(msg["id"]) ? msg["id"] : undefined;
     if (msg["params"] !== undefined) {
-      if (typeof msg["params"] !== "object" || msg["params"] === null || Array.isArray(msg["params"])) {
+      if (
+        typeof msg["params"] !== "object" ||
+        msg["params"] === null ||
+        Array.isArray(msg["params"])
+      ) {
         if (id !== undefined) {
           this.sendError(id, ACP_ERROR_CODES.INVALID_PARAMS, "JSON-RPC 'params' must be an object");
         }
@@ -1823,15 +2313,18 @@ export class AcpServer {
     }
     const params = (msg["params"] as Record<string, unknown> | undefined) ?? {};
 
-    void this.dispatch({ jsonrpc: "2.0", ...(id !== undefined ? { id } : {}), method: msg["method"], params }).catch(
-      (err: unknown) => {
-        const message = err instanceof Error ? err.message : String(err);
-        this.stderr?.write(`[omega-acp] unhandled dispatch error: ${message}\n`);
-        if (id !== undefined) {
-          this.sendError(id, ACP_ERROR_CODES.INTERNAL_ERROR, message);
-        }
+    void this.dispatch({
+      jsonrpc: "2.0",
+      ...(id !== undefined ? { id } : {}),
+      method: msg["method"],
+      params,
+    }).catch((err: unknown) => {
+      const message = err instanceof Error ? err.message : String(err);
+      this.stderr?.write(`[omega-acp] unhandled dispatch error: ${message}\n`);
+      if (id !== undefined) {
+        this.sendError(id, ACP_ERROR_CODES.INTERNAL_ERROR, message);
       }
-    );
+    });
   }
 
   private async dispatch(req: JsonRpcRequest): Promise<void> {
@@ -1850,21 +2343,22 @@ export class AcpServer {
           agentInfo: {
             name: this.serverName,
             title: "Omega Agent",
-            version: this.serverVersion
+            version: this.serverVersion,
           },
           agentCapabilities: {
             loadSession: true,
+            listSessions: true,
             promptCapabilities: {
               image: true,
               audio: false,
-              embeddedContext: true
+              embeddedContext: true,
             },
             mcpCapabilities: {
               http: true,
-              sse: true
-            }
+              sse: true,
+            },
           },
-          authMethods: []
+          authMethods: [],
         });
       }
       return;
@@ -1880,48 +2374,85 @@ export class AcpServer {
 
     if (!this.initialized) {
       if (id !== undefined) {
-        this.sendError(id, ACP_ERROR_CODES.NOT_INITIALIZED, "Server must be initialized before calling " + method);
+        this.sendError(
+          id,
+          ACP_ERROR_CODES.NOT_INITIALIZED,
+          "Server must be initialized before calling " + method,
+        );
       }
       return;
     }
 
     if (method === "session/new") {
-      const cwd = typeof params["cwd"] === "string" && params["cwd"].trim().length > 0 ? params["cwd"].trim() : process.cwd();
+      const cwd =
+        typeof params["cwd"] === "string" && params["cwd"].trim().length > 0
+          ? params["cwd"].trim()
+          : process.cwd();
       const mcpServers = Array.isArray(params["mcpServers"])
-        ? (params["mcpServers"].filter((s): s is Record<string, unknown> => typeof s === "object" && s !== null))
+        ? params["mcpServers"].filter(
+            (s): s is Record<string, unknown> => typeof s === "object" && s !== null,
+          )
         : [];
       let requestedMode: AcpSessionMode = "default";
       if (params["mode"] !== undefined) {
         if (typeof params["mode"] !== "string" || !VALID_MODES.has(params["mode"])) {
           if (id !== undefined) {
-            this.sendError(id, ACP_ERROR_CODES.INVALID_PARAMS, `Unsupported mode: ${String(params["mode"])}`);
+            this.sendError(
+              id,
+              ACP_ERROR_CODES.INVALID_PARAMS,
+              `Unsupported mode: ${String(params["mode"])}`,
+            );
           }
           return;
         }
         requestedMode = params["mode"] as AcpSessionMode;
       }
       const sessionId = `acp_${randomUUID()}`;
+      const createdAt = new Date().toISOString();
       const record: AcpSessionRecord = {
         sessionId,
         cwd,
         mode: requestedMode,
         mcpServers,
         history: [],
-        createdAt: new Date().toISOString()
+        createdAt,
+        updatedAt: createdAt,
       };
       this.sessions.set(sessionId, record);
+      this.persistSession(record);
       if (id !== undefined) {
         this.sendResponse(id, {
           sessionId,
           modes: {
             currentModeId: record.mode,
             availableModes: [
-              { id: "default", name: "Default", description: "Ask before risky edits or shell commands" },
-              { id: "auto-edit", name: "Auto Edit", description: "Automatically apply workspace file edits" },
-              { id: "plan", name: "Plan", description: "Analyze and plan changes without mutating files" },
-              { id: "read-only", name: "Read Only", description: "Inspect code without editing or running commands" }
-            ]
-          }
+              {
+                id: "default",
+                name: "Default",
+                description: "Ask before risky edits or shell commands",
+              },
+              {
+                id: "auto-edit",
+                name: "Auto Edit",
+                description: "Automatically apply workspace file edits",
+              },
+              {
+                id: "plan",
+                name: "Plan",
+                description: "Analyze and plan changes without mutating files",
+              },
+              {
+                id: "read-only",
+                name: "Read Only",
+                description: "Inspect code without editing or running commands",
+              },
+              {
+                id: "full-access",
+                name: "Full Access",
+                description: "Automatically approve all actions",
+              },
+            ],
+          },
         });
       }
       return;
@@ -1929,7 +2460,7 @@ export class AcpServer {
 
     if (method === "session/fork") {
       const sessionId = Object.hasOwn(params, "sessionId") && typeof params["sessionId"] === "string" ? params["sessionId"] : "";
-      const session = this.sessions.get(sessionId);
+      const session = this.findSession(sessionId);
       if (!session) {
         if (id !== undefined) {
           this.sendError(id, ACP_ERROR_CODES.SESSION_NOT_FOUND, `Unknown sessionId: ${sessionId}`);
@@ -1938,6 +2469,7 @@ export class AcpServer {
       }
       const fork = createForkedSession(session);
       this.sessions.set(fork.sessionId, fork);
+      this.persistSession(fork);
       if (id !== undefined) {
         this.sendResponse(id, {
           sessionId: fork.sessionId,
@@ -1950,7 +2482,7 @@ export class AcpServer {
 
     if (method === "session/rewind" || method === "session/checkpoint") {
       const sessionId = Object.hasOwn(params, "sessionId") && typeof params["sessionId"] === "string" ? params["sessionId"] : "";
-      const session = this.sessions.get(sessionId);
+      const session = this.findSession(sessionId);
       if (!session) {
         if (id !== undefined) {
           this.sendError(id, ACP_ERROR_CODES.SESSION_NOT_FOUND, `Unknown sessionId: ${sessionId}`);
@@ -1971,15 +2503,39 @@ export class AcpServer {
         this.activePrompts.delete(sessionId);
       }
       const result = rewindSession(session, count);
+      this.persistSession(session); // the removed turns leave the stored session too
       if (id !== undefined) {
         this.sendResponse(id, { sessionId, ...result });
       }
       return;
     }
 
+    if (method === "session/list") {
+      const requestedCwd = params["cwd"];
+      if (requestedCwd !== undefined && typeof requestedCwd !== "string") {
+        if (id !== undefined) {
+          this.sendError(id, ACP_ERROR_CODES.INVALID_PARAMS, "session/list 'cwd' must be a string");
+        }
+        return;
+      }
+      const sessions = [...this.sessions.values(), ...this.storedSessions()]
+        .filter((session) => requestedCwd === undefined || session.cwd === requestedCwd)
+        .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+        .map(toAcpSessionSummary);
+      if (id !== undefined) {
+        this.sendResponse(id, { sessions });
+      }
+      return;
+    }
+
     if (method === "session/load") {
       const sessionId = typeof params["sessionId"] === "string" ? params["sessionId"] : "";
-      const session = this.sessions.get(sessionId);
+      const mcpServers = Array.isArray(params["mcpServers"])
+        ? params["mcpServers"].filter(
+            (s): s is Record<string, unknown> => typeof s === "object" && s !== null,
+          )
+        : undefined;
+      const session = this.findSession(sessionId, mcpServers);
       if (!session) {
         if (id !== undefined) {
           this.sendError(id, ACP_ERROR_CODES.SESSION_NOT_FOUND, `Unknown sessionId: ${sessionId}`);
@@ -1987,20 +2543,20 @@ export class AcpServer {
         return;
       }
       for (const turn of session.history) {
-        if (turn.role === "assistant") {
-          this.sendNotification("session/update", {
-            sessionId: session.sessionId,
-            update: {
-              sessionUpdate: "agent_message_chunk",
-              content: { type: "text", text: turn.text }
-            }
-          });
-        }
+        this.sendNotification("session/update", {
+          sessionId: session.sessionId,
+          update: {
+            sessionUpdate: turn.role === "user" ? "user_message_chunk" : "agent_message_chunk",
+            content: { type: "text", text: turn.text },
+          },
+        });
       }
       if (id !== undefined) {
         this.sendResponse(id, {
           sessionId: session.sessionId,
-          modes: { currentModeId: session.mode }
+          cwd: session.cwd,
+          title: toAcpSessionSummary(session).title,
+          modes: { currentModeId: session.mode },
         });
       }
       return;
@@ -2009,7 +2565,7 @@ export class AcpServer {
     if (method === "session/set_mode") {
       const sessionId = typeof params["sessionId"] === "string" ? params["sessionId"] : "";
       const modeId = typeof params["modeId"] === "string" ? params["modeId"] : "";
-      const session = this.sessions.get(sessionId);
+      const session = this.findSession(sessionId);
       if (!session) {
         if (id !== undefined) {
           this.sendError(id, ACP_ERROR_CODES.SESSION_NOT_FOUND, `Unknown sessionId: ${sessionId}`);
@@ -2023,9 +2579,10 @@ export class AcpServer {
         return;
       }
       session.mode = modeId as AcpSessionMode;
+      this.persistSession(session);
       this.sendNotification("session/update", {
         sessionId: session.sessionId,
-        update: { sessionUpdate: "current_mode_update", currentModeId: session.mode }
+        update: { sessionUpdate: "current_mode_update", currentModeId: session.mode },
       });
       if (id !== undefined) {
         this.sendResponse(id, { modeId: session.mode });
@@ -2048,7 +2605,7 @@ export class AcpServer {
 
     if (method === "session/prompt") {
       const sessionId = typeof params["sessionId"] === "string" ? params["sessionId"] : "";
-      const session = this.sessions.get(sessionId);
+      const session = this.findSession(sessionId);
       if (!session) {
         if (id !== undefined) {
           this.sendError(id, ACP_ERROR_CODES.SESSION_NOT_FOUND, `Unknown sessionId: ${sessionId}`);
@@ -2058,14 +2615,22 @@ export class AcpServer {
       const rawPrompt = params["prompt"];
       if (!Array.isArray(rawPrompt)) {
         if (id !== undefined) {
-          this.sendError(id, ACP_ERROR_CODES.INVALID_PARAMS, "session/prompt requires a 'prompt' array of content blocks");
+          this.sendError(
+            id,
+            ACP_ERROR_CODES.INVALID_PARAMS,
+            "session/prompt requires a 'prompt' array of content blocks",
+          );
         }
         return;
       }
       const prompt = normalizePromptBlocks(rawPrompt);
       if (prompt === undefined) {
         if (id !== undefined) {
-          this.sendError(id, ACP_ERROR_CODES.INVALID_PARAMS, "session/prompt contains malformed content blocks");
+          this.sendError(
+            id,
+            ACP_ERROR_CODES.INVALID_PARAMS,
+            "session/prompt contains malformed content blocks",
+          );
         }
         return;
       }
@@ -2082,6 +2647,7 @@ export class AcpServer {
       if (promptCommand === "fork") {
         const fork = createForkedSession(session);
         this.sessions.set(fork.sessionId, fork);
+        this.persistSession(fork);
         if (id !== undefined) {
           this.sendResponse(id, {
             stopReason: "end_turn",
@@ -2105,6 +2671,7 @@ export class AcpServer {
           this.activePrompts.delete(sessionId);
         }
         const result = rewindSession(session, promptCommand.count);
+        this.persistSession(session); // the removed turns leave the stored session too
         if (id !== undefined) {
           this.sendResponse(id, { stopReason: "end_turn", sessionId, ...result });
         }
@@ -2124,14 +2691,15 @@ export class AcpServer {
         role: "user",
         text: userText,
         content: promptBlocksToContent(prompt),
-        timestamp: new Date().toISOString()
+        timestamp: new Date().toISOString(),
       };
       session.history.push(userTurn);
+      session.updatedAt = userTurn.timestamp;
       const active: ActiveAcpPrompt = {
         session,
         controller,
         userTurn,
-        assistantChunks: []
+        assistantChunks: [],
       };
       this.activePrompts.set(sessionId, active);
 
@@ -2146,7 +2714,7 @@ export class AcpServer {
             }
             this.sendNotification("session/update", {
               sessionId,
-              update
+              update,
             });
           },
           requestPermission: async (permReq) => {
@@ -2162,17 +2730,17 @@ export class AcpServer {
                     toolCallId: permReq.toolCallId,
                     title: permReq.title,
                     ...(permReq.kind !== undefined ? { kind: permReq.kind } : {}),
-                    ...(permReq.rawInput !== undefined ? { rawInput: permReq.rawInput } : {})
+                    ...(permReq.rawInput !== undefined ? { rawInput: permReq.rawInput } : {}),
                   },
-                  options: permReq.options ?? DEFAULT_PERMISSION_OPTIONS
+                  options: permReq.options ?? DEFAULT_PERMISSION_OPTIONS,
                 },
-                controller.signal
+                controller.signal,
               );
               return parsePermissionReply(rawReply);
             } catch {
               return { outcome: "cancelled" };
             }
-          }
+          },
         });
 
         settlePromptTurn(active);
@@ -2180,7 +2748,7 @@ export class AcpServer {
         if (id !== undefined) {
           this.sendResponse(id, {
             stopReason: controller.signal.aborted ? "cancelled" : result.stopReason,
-            ...(result.usage !== undefined ? { usage: result.usage } : {})
+            ...(result.usage !== undefined ? { usage: result.usage } : {}),
           });
         }
       } catch (error: unknown) {
@@ -2193,13 +2761,14 @@ export class AcpServer {
           this.sendError(
             id,
             ACP_ERROR_CODES.INTERNAL_ERROR,
-            error instanceof Error ? error.message : String(error)
+            error instanceof Error ? error.message : String(error),
           );
         }
       } finally {
         if (this.activePrompts.get(sessionId) === active) {
           this.activePrompts.delete(sessionId);
         }
+        this.persistSession(session);
       }
       return;
     }
@@ -2212,6 +2781,21 @@ export class AcpServer {
 
 function isValidRpcId(value: unknown): value is JsonRpcId {
   return typeof value === "string" || (typeof value === "number" && Number.isFinite(value));
+}
+
+function toAcpSessionSummary(session: AcpSessionRecord): AcpSessionSummary {
+  const firstPrompt = session.history.find((turn) => turn.role === "user")?.text.trim();
+  const title =
+    firstPrompt && firstPrompt.length > 0
+      ? firstPrompt.replace(/\s+/g, " ").slice(0, 80)
+      : "New session";
+  return {
+    sessionId: session.sessionId,
+    cwd: session.cwd,
+    title,
+    createdAt: session.createdAt,
+    updatedAt: session.updatedAt,
+  };
 }
 
 function normalizePromptBlocks(raw: readonly unknown[]): AcpPromptBlock[] | undefined {
@@ -2233,15 +2817,15 @@ function normalizePromptBlocks(raw: readonly unknown[]): AcpPromptBlock[] | unde
         resource: {
           uri: res["uri"] as string,
           ...(typeof res["text"] === "string" ? { text: res["text"] } : {}),
-          ...(typeof res["mimeType"] === "string" ? { mimeType: res["mimeType"] } : {})
-        }
+          ...(typeof res["mimeType"] === "string" ? { mimeType: res["mimeType"] } : {}),
+        },
       });
     } else if (obj["type"] === "resource_link" && typeof obj["uri"] === "string") {
       blocks.push({
         type: "resource_link",
         uri: obj["uri"],
         ...(typeof obj["name"] === "string" ? { name: obj["name"] } : {}),
-        ...(typeof obj["mimeType"] === "string" ? { mimeType: obj["mimeType"] } : {})
+        ...(typeof obj["mimeType"] === "string" ? { mimeType: obj["mimeType"] } : {}),
       });
     } else if (
       obj["type"] === "image" &&
@@ -2274,13 +2858,73 @@ function parsePermissionReply(raw: unknown): AcpPermissionOutcome {
   return { outcome: "cancelled" };
 }
 
+/** The protocol stream {@link installAcpStdioGuard} keeps for frames, and how to undo the guard. */
+export interface AcpStdioGuard {
+  readonly output: Writable;
+  restore(): void;
+}
+
+type AcpConsole = Pick<Console, "log" | "info" | "debug">;
+
+/** Keep protocol frames on stdout while routing accidental application output to stderr. */
+export function installAcpStdioGuard(
+  stdout: Writable = process.stdout,
+  stderr: Writable = process.stderr,
+  logger: AcpConsole = console,
+): AcpStdioGuard {
+  const protocolWrite = stdout.write.bind(stdout);
+  const originalStdoutWrite = stdout.write;
+  const originalConsole = {
+    log: logger.log,
+    info: logger.info,
+    debug: logger.debug,
+  };
+  const stderrConsole = new Console({ stdout: stderr, stderr });
+  const protocolOutput = new Writable({
+    write(chunk, encoding, callback) {
+      protocolWrite(chunk, encoding, callback);
+    },
+  });
+
+  const redirectWrite = (
+    chunk: string | Uint8Array,
+    encodingOrCallback?: BufferEncoding | ((error?: Error | null) => void),
+    callback?: (error?: Error | null) => void,
+  ): boolean => {
+    if (encodingOrCallback === undefined) {
+      return stderr.write(chunk);
+    }
+    if (typeof encodingOrCallback === "function") {
+      return stderr.write(chunk, encodingOrCallback);
+    }
+    return stderr.write(chunk, encodingOrCallback, callback);
+  };
+  stdout.write = redirectWrite;
+  logger.log = stderrConsole.log.bind(stderrConsole);
+  logger.info = stderrConsole.info.bind(stderrConsole);
+  logger.debug = stderrConsole.debug.bind(stderrConsole);
+
+  return {
+    output: protocolOutput,
+    restore() {
+      stdout.write = originalStdoutWrite;
+      logger.log = originalConsole.log;
+      logger.info = originalConsole.info;
+      logger.debug = originalConsole.debug;
+    },
+  };
+}
+
 /** Convenience launcher for stdio ACP usage (`node dist/acp-server.js`). */
-export function startStdioAcpServer(options: Omit<AcpServerOptions, "input" | "output" | "stderr"> = {}): AcpServer {
+export function startStdioAcpServer(
+  options: Omit<AcpServerOptions, "input" | "output" | "stderr"> = {},
+  stdioGuard: AcpStdioGuard = installAcpStdioGuard(),
+): AcpServer {
   const server = new AcpServer({
     input: process.stdin,
-    output: process.stdout,
+    output: stdioGuard.output,
     stderr: process.stderr,
-    ...options
+    ...options,
   });
   process.stdout.on("error", (err: NodeJS.ErrnoException) => {
     if (err.code === "EPIPE" || err.code === "ERR_STREAM_DESTROYED") {
@@ -2306,9 +2950,14 @@ function isDirectAcpEntrypoint(): boolean {
 }
 
 if (isDirectAcpEntrypoint()) {
+  const stdioGuard = installAcpStdioGuard();
   const useEchoTest =
     process.argv.includes("--echo-test") || process.env["OMEGA_ACP_ECHO_TEST"] === "1";
-  startStdioAcpServer({
-    backend: useEchoTest ? createDefaultAcpBackend() : createOmegaAcpBackend()
-  });
+  startStdioAcpServer(
+    {
+      backend: useEchoTest ? createDefaultAcpBackend() : createOmegaAcpBackend(),
+      sessionDir: defaultAcpSessionDirectory(),
+    },
+    stdioGuard,
+  );
 }

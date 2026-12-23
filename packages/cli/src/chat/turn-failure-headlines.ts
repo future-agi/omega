@@ -3,6 +3,7 @@ import { HOST_REJECTED_ANSWER_HEADLINE, SCRIPT_DECLINED_ANSWER_HEADLINE } from "
 import { PROVIDER_RECOVERY_FAILURE_HEADLINE } from "./tui/provider-recovery-copy.js";
 import {
   SANDBOX_TURN_HEADLINE,
+  SPEND_CAP_TURN_HEADLINES,
   UNKNOWN_MODEL_TURN_HEADLINE,
   VERIFICATION_EXHAUSTED_HEADLINE_RE,
   verificationExhaustedHeadline,
@@ -20,6 +21,9 @@ export const TURN_FAILURE_HEADLINES = Object.freeze({
   scriptDeclined: SCRIPT_DECLINED_ANSWER_HEADLINE,
   unknownModel: UNKNOWN_MODEL_TURN_HEADLINE,
   sandbox: SANDBOX_TURN_HEADLINE,
+  spendCapUsedUp: SPEND_CAP_TURN_HEADLINES["used-up"],
+  spendCapRouteUnpriced: SPEND_CAP_TURN_HEADLINES["route-unpriced"],
+  spendCapCostUnknown: SPEND_CAP_TURN_HEADLINES["cost-unknown"],
   providerRecovery: PROVIDER_RECOVERY_FAILURE_HEADLINE,
   verificationExhausted: VERIFICATION_EXHAUSTED_HEADLINE_RE,
 } as const);

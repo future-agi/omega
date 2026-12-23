@@ -13,6 +13,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { LocalSandbox } from "./sandbox.js";
+import { shIsBash } from "./shell-line-guard.js";
 import { resolveShell } from "./shell-resolution.js";
 
 const DENIED = ["rm", "sudo", "shutdown", "reboot", "mkfs", "dd"];
@@ -118,6 +119,48 @@ describe("shell-line guard — a denylisted program anywhere in the line is refu
   it.each(cases)("%s → denied %s", async (text, program) => {
     const inspection = await line(text);
     expect(inspection.refusal, text).toContain(`Sandbox command is denied by policy: ${program}`);
+  });
+
+  it.each([
+    [`trap "" TERM; sleep 1`, 0],
+    ["trap '' TERM INT; sleep 1", 0],
+    [`(trap -- "" HUP; exec sleep 1) & sleep 2`, 0],
+    ["trap 'echo bye' EXIT; sleep 1", 1],
+    [`trap "$HANDLER" EXIT; sleep 1`, 1]
+  ])("%s: only a trap that runs something later is reported", async (text, reports) => {
+    const inspection = await line(text);
+    expect(inspection.refusal).toBeUndefined();
+    expect(inspection.unresolved.filter(({ detail }) => detail === "trap runs a command line later")).toHaveLength(reports);
+  });
+
+  it.each([
+    `trap $'\\0;. ./s.sh' EXIT`,
+    `H=$'\\0;. ./s.sh'; trap "$H" EXIT`,
+    `echo $'a\\'; . ./s.sh #'`,
+    `echo "$(printf %s $'a\\'; . ./s.sh #')"`,
+    `echo $'plain'`
+  ])("sh -c %s: is not vouched for, since an sh that is not Bash reads it differently", async (text) => {
+    for (const command of (await shIsBash()) ? ["dash"] : ["sh", "dash"]) {
+      const { unresolved } = await sandbox.inspectCommand({ command, args: ["-c", text] });
+      expect(unresolved.map(({ detail }) => detail), command).toContain("a $'…' string, which not every sh reads as Bash does");
+    }
+    const inBash = (await line(text)).unresolved.map(({ detail }) => detail);
+    expect(inBash.some((detail) => detail.startsWith("a $'…'"))).toBe(false);
+    expect(inBash.includes("trap runs a command line later")).toBe(text.includes("trap"));
+  });
+
+  it.each([
+    ["darwin", "/bin/bash", true],
+    ["darwin", "/bin/dash", false],
+    ["darwin", "/bin/zsh", false],
+    ["linux", "/bin/bash", false]
+  ])("%s with sh set to %s: sh is Bash: %s", async (platform, target, expected) => {
+    expect(await shIsBash(platform, async () => target)).toBe(expected);
+    expect(await shIsBash(platform, async () => { throw new Error("no such link"); })).toBe(false);
+  });
+
+  it.each([`trap "" TERM; ls`, "grep 'end$' notes.txt", `grep "it's $" notes.txt`])("sh -c %s: is read the same by every sh", async (text) => {
+    expect((await sandbox.inspectCommand({ command: "sh", args: ["-c", text] })).unresolved).toEqual([]);
   });
 
   it("names find -delete as the rm it is", async () => {

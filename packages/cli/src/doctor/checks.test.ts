@@ -12,6 +12,7 @@ import {
   checkMcpConfig,
   checkMcpPlaceholders,
   checkNodeVersion,
+  checkWindowsPrerequisites,
   checkUpdateCache,
   checkUserConfigFile,
   runDoctorChecks,
@@ -36,6 +37,19 @@ describe("checkNodeVersion (floor 22.18.0, matching the installer)", () => {
   });
   it("warns on an unparseable version", () => {
     expect(checkNodeVersion("weird").status).toBe("warn");
+  });
+});
+
+describe("checkWindowsPrerequisites", () => {
+  it("is not applicable away from Windows", () => {
+    expect(checkWindowsPrerequisites("linux", () => false).status).toBe("ok");
+  });
+  it("requires Git and a Bash-capable shell on Windows", () => {
+    const missing = checkWindowsPrerequisites("win32", () => false);
+    expect(missing.status).toBe("fail");
+    expect(missing.measured).toContain("Git Bash or WSL");
+    expect(checkWindowsPrerequisites("win32", (command) => command === "git").status).toBe("fail");
+    expect(checkWindowsPrerequisites("win32", (command) => command === "git" || command === "bash").status).toBe("ok");
   });
 });
 
@@ -75,12 +89,12 @@ describe("checkCredentials", () => {
   it("ok when a vendor's key is found, saying the key is not checked with the vendor and how to check it", () => {
     const r = checkCredentials(["anthropic"]);
     expect(r.status).toBe("ok");
-    expect(r.measured).toBe("key found: anthropic, not checked with anthropic. Check it: omega provider check anthropic/claude-opus-5-5 --live");
+    expect(r.measured).toBe("key found: anthropic, not checked with anthropic. Check it: omega provider check anthropic/claude-opus-5-6 --live");
     expect(r.measured).not.toContain("connected");
   });
   it("an env-var key reads as found, not connected", () => {
     expect(checkCredentials([], ["openai"]).measured).toBe(
-      "key found: openai (API-key env var, not stored), not checked with openai. Check it: omega provider check openai/gpt-4o --live"
+      "key found: openai (API-key env var, not stored), not checked with openai. Check it: omega provider check openai/gpt-6.2-sol --live"
     );
   });
   it("fails when a secondary credential store cannot be read", () => {
@@ -94,7 +108,7 @@ describe("checkCredentials", () => {
   });
   it("two vendors: not checked with either, and the check names the first one --live checks", () => {
     expect(checkCredentials(["google", "anthropic"]).measured).toBe(
-      "key found: google, anthropic, not checked with the vendors. Check one: omega provider check anthropic/claude-opus-5-5 --live"
+      "key found: google, anthropic, not checked with the vendors. Check one: omega provider check anthropic/claude-opus-5-6 --live"
     );
   });
   it("a vendor --live does not check: not checked, and no --live command", () => {

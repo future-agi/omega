@@ -113,7 +113,7 @@ export function parseTaskTreeAdvanceInput(
     return { ok: false, error: "advance_task_tree retryTaskId must name a failed task-tree execution task." };
   }
   const depth = depthField(input.depth);
-  const roles = stringArrayField(input.roles, 12);
+  const roles = stringArrayField(input.roles, Number.POSITIVE_INFINITY); // every named role: they take turns within the society's width
   const parallelTeams = stringArrayField(input.parallelTeams, Number.POSITIVE_INFINITY); // every named team: past 4 they take turns within one width
   return {
     ok: true,
@@ -122,7 +122,7 @@ export function parseTaskTreeAdvanceInput(
       route: routeField(input.route),
       ...(nodeId !== undefined ? { nodeId } : {}),
       ...(retryTaskId !== undefined ? { retryTaskId } : {}),
-      maxMembers: boundedNumber(input.maxMembers, 6, Number.POSITIVE_INFINITY), // any count: the run-wide member limit and budgets bound it
+      ...(typeof input.maxMembers === "number" && Number.isFinite(input.maxMembers) ? { maxMembers: boundedNumber(input.maxMembers, 1, Number.POSITIVE_INFINITY) } : {}), // unset: no limit; the width and the budgets bound it
       maxConcurrent: modelElasticConcurrency(input.maxConcurrent), // at most the host's width: a model never sets its own
       ...(depth !== undefined ? { depth } : {}),
       ...(roles !== undefined ? { roles } : {}),

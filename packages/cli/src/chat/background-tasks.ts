@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { ownField } from "../own-fields.js";
 import { taskSnapshot, truncateOneLine } from "./status-formatters.js";
 import { backgroundObjectField } from "./background-own-fields.js";
@@ -9,6 +10,7 @@ import type { ChatBackgroundWorkflowRunRef } from "./background-workflow-ref.js"
 import type { ChatBackgroundScriptLaneRef, ScriptLaneRefusalReason } from "./background-script-lane.js";
 import type { ChatBackgroundRecoveryPatch } from "./background-worktrees.js";
 import { escapeOrchestrationScriptText } from "./orchestration-script-escape.js";
+import { laneAttention, type LaneAttention } from "./lane-attention.js";
 import { workflowApprovalDisplayText } from "../workflow-approval-display.js";
 import { workflowLaneApprovalCommand } from "./workflow-lane-approval-label.js";
 import { formatWorkflowLaneProgress } from "./workflow-lane-progress.js";
@@ -17,11 +19,35 @@ import { sanitizeExternalTerminalText, stringifyTerminalSafeJson } from "./termi
 import { formatWorkflowCockpitSummary, type ChatWorkflowCockpitSummary } from "./workflow-cockpit-summary.js";
 import { isChatMemoryMode, type ChatMemoryMode } from "./memory-mode.js";
 import { CHAT_TASK_SOURCE_PROTOCOL, taskSourceItemSnapshot, type ChatTaskSourceError, type ChatTaskSourceItem } from "./task-source.js";
+import { backgroundTaskMergeReview } from "./background-merge-review.js";
 import {
   CHAT_BACKGROUND_ARTIFACT_PROVENANCE_PROTOCOL,
   type ChatSessionBackgroundArtifactProvenance,
   type ChatSessionBackgroundTaskRecord
-} from "./session-controls.js"; import { CHAT_DIFF_LEFT_OUT } from "./diff-exclusions.js";
+} from "./session-controls.js"; import { CHAT_DIFF_LEFT_OUT } from "./diff-exclusions.js"; import { recordedDiffParts, statusPaths } from "./background-worktree-base.js"; import { mergeTextHash } from "./background-worktrees.js";
+import type { BackgroundBestOfMetadata } from "./background-best-of-n.js";
+
+/** The task's checkout while it exists: a sweep or another window can remove it. */
+function liveCheckout(task: ChatBackgroundTask): ChatBackgroundWorktreeArtifact | undefined {
+  const worktree = backgroundObjectField(task, "worktree");
+  return worktree !== undefined && existsSync(worktree.path) ? worktree : undefined;
+}
+
+/** The merge that brought in everything the lane changed, once its checkout is released. */
+function completeMerge(task: ChatBackgroundTask): ChatBackgroundMergeReceipt | undefined {
+  const last = task.artifact?.mergeReceipts?.at(-1);
+  return task.artifact?.worktree !== undefined && last?.status === "applied" && last.pending === undefined && liveCheckout(task) === undefined
+    ? last
+    : undefined;
+}
+
+/** What a merge left out, for its receipt line; empty when it left nothing out. */
+export function formatMergePending(receipt: Pick<ChatBackgroundMergeReceipt, "pending">): string {
+  const pending = receipt.pending ?? [];
+  if (pending.length === 0) return "";
+  const shown = `${pending.slice(0, 5).join(", ")}${pending.length > 5 ? ` and ${pending.length - 5} more` : ""}`;
+  return ` · ${pending.length} file${pending.length === 1 ? "" : "s"} not merged yet (${shown})`;
+}
 
 export const BACKGROUND_LANE_PROTOCOL = "omega-chat-background-lane/v0";
 
@@ -49,6 +75,8 @@ export interface ChatBackgroundArtifact {
    * Only set for environmental blocks — never for by-design read-only agents.
    */
   readonly worktreeUnavailableReason?: string;
+  /** Best-of-N evidence: a group artifact carries the one mergeable winner. */
+  readonly bestOf?: BackgroundBestOfMetadata;
   /** A durable patch saved before the isolated checkout was deleted. */
   readonly recoveryPatch?: ChatBackgroundRecoveryPatch;
 }
@@ -78,6 +106,8 @@ export interface ChatBackgroundMergeReceipt {
   readonly turn: number;
   readonly status: "applied" | "no_changes";
   readonly edits: readonly ChatBackgroundMergeEdit[];
+  /** Files the lane changed that the workspace did not hold after this merge, from the repository root. */
+  readonly pending?: readonly string[];
 }
 
 export interface ChatBackgroundMergeEdit {
@@ -85,6 +115,8 @@ export interface ChatBackgroundMergeEdit {
   readonly action: "created" | "modified";
   readonly removedLines: number;
   readonly addedLines: number;
+  /** What a modified file held before the merge turn wrote it, so an edit that was taken back later can be told. */
+  readonly beforeSha256?: string;
 }
 
 export interface ChatBackgroundMergeEditDelta {
@@ -196,6 +228,8 @@ export interface ChatBackgroundTask {
   baseBehind?: ChatBackgroundBaseBehind;
   artifact?: ChatBackgroundArtifact;
   origin?: ChatBackgroundTaskOrigin;
+  /** In-process approval/question provenance; never persisted into a durable task record. */
+  approvalOrigin?: string;
   /**
    * The isolated-worktree lane's own surface parity attestation, sealed against the controller it
    * built at launch (`background-surface-attestation.ts`). Absent on artifact-only lanes, which
@@ -219,6 +253,20 @@ export interface ChatBackgroundTask {
   scriptLane?: ChatBackgroundScriptLaneRef;
   /** In-process script refusal reported by the background admission gate. */
   scriptLaneRefusal?: { readonly reason: ScriptLaneRefusalReason; readonly error: string; readonly dispatchAdmitted: boolean };
+  /** Best-of-N group or hidden attempt metadata. */
+  bestOf?: BackgroundBestOfMetadata;
+}
+
+/** Derive the shared attention state from the facts held by a background lane. */
+export function backgroundTaskAttention(task: ChatBackgroundTask): LaneAttention {
+  const review = backgroundTaskMergeReview(task);
+  const workflowNeedsYou = task.workflowRun?.phase === "waiting" && (task.workflowRun.approvals?.length ?? 0) > 0;
+  return laneAttention({
+    status: task.status,
+    ...(task.approvalOrigin !== undefined ? { approvalOrigin: task.approvalOrigin } : {}),
+    ...(workflowNeedsYou ? { needsYou: true } : {}),
+    ...(review !== undefined ? { mergeRequired: review.mergeRequired, mergeReviewed: review.mergeReviewed } : {}),
+  });
 }
 
 export interface ChatBackgroundArtifactProvenanceInput {
@@ -235,7 +283,7 @@ export interface ChatBackgroundArtifactProvenanceInput {
 }
 
 export type ParsedBackgroundCommand =
-  | { readonly ok: true; readonly agent: ChatSubAgentDescriptor; readonly task: string; readonly memory: ChatMemoryMode; readonly baseRef?: string }
+  | { readonly ok: true; readonly agent: ChatSubAgentDescriptor; readonly task: string; readonly memory: ChatMemoryMode; readonly tries: number; readonly baseRef?: string }
   | { readonly ok: false; readonly reason: string };
 
 export function parseBackgroundCommand(
@@ -284,15 +332,35 @@ export function parseBackgroundCommand(
   }
   const [first = "", ...rest] = taskTokens;
   const explicit = agents.find((agent) => agent.id === first);
-  if (explicit !== undefined) {
-    const task = rest.join(" ").trim();
-    return task.length > 0 ? { ok: true, agent: explicit, task, memory, ...(baseRef !== undefined ? { baseRef } : {}) } : { ok: false, reason: "missing_task" };
-  }
   const fallback = agents.find((agent) => agent.id === "researcher") ?? agents[0];
-  if (fallback === undefined) {
+  const agent = explicit ?? fallback;
+  if (agent === undefined) {
     return { ok: false, reason: "no_agents" };
   }
-  return { ok: true, agent: fallback, task: taskTokens.join(" "), memory, ...(baseRef !== undefined ? { baseRef } : {}) };
+  const body = explicit === undefined ? [first, ...rest] : rest;
+  let tries = 1;
+  const words: string[] = [];
+  for (let index = 0; index < body.length; index += 1) {
+    const token = body[index] ?? "";
+    const inline = /^--tries=(\d+)$/u.exec(token);
+    if (token === "--tries" || inline !== null) {
+      const rawTries = inline?.[1] ?? body[++index];
+      if (rawTries === undefined || !/^\d+$/u.test(rawTries)) {
+        return { ok: false, reason: "invalid_tries" };
+      }
+      tries = Number(rawTries);
+      if (!Number.isSafeInteger(tries) || tries < 1 || tries > 3) {
+        return { ok: false, reason: "tries_must_be_between_1_and_3" };
+      }
+      continue;
+    }
+    words.push(token);
+  }
+  if (tries > 1 && agent.id !== "coder") {
+    return { ok: false, reason: "tries_requires_coder" };
+  }
+  const task = words.join(" ").trim();
+  return task.length > 0 ? { ok: true, agent, task, memory, tries, ...(baseRef !== undefined ? { baseRef } : {}) } : { ok: false, reason: "missing_task" };
 }
 
 export function formatBackgroundUsage(
@@ -301,10 +369,16 @@ export function formatBackgroundUsage(
   reason: string
 ): string {
   const roster = agents.map((agent) => agent.id).join("|");
+  const usage = `/background [${roster}] [--memory isolate|inherit|summary] [--from <ref>] [--tries 1..3] <task>`;
   if (json) {
-    return `${JSON.stringify({ background: { protocol: BACKGROUND_LANE_PROTOCOL, ok: false, reason, usage: `/background [${roster}] [--memory isolate|inherit|summary] [--from <ref>] <task>` } })}\n`;
+    return `${JSON.stringify({ background: { protocol: BACKGROUND_LANE_PROTOCOL, ok: false, reason, usage } })}\n`;
   }
-  return `\n  /background [${roster}] [--memory isolate|inherit|summary] [--from <ref>] <task> — start a background lane from a chosen git ref. Then use /tasks to inspect results.\n`;
+  const detail = reason === "best_of_requires_verification_command"
+    ? "Best-of-N coding needs a configured project test command; set setup.commands.test first."
+    : reason === "best_of_requires_trusted_directory"
+    ? "Best-of-N coding runs the project's test command on each attempt's edits; trust this directory first (/trust)."
+    : reason.startsWith("tries_") ? "Best-of-N is limited to coder lanes with 1–3 attempts." : "";
+  return `\n  ${usage} — start a background lane from the current commit or a chosen git ref. ${detail}${detail.length > 0 ? " " : ""}Then use /tasks to inspect results.\n`;
 }
 
 /**
@@ -372,6 +446,71 @@ export function formatBackgroundStarted(
   ].join("\n");
 }
 
+/**
+ * Make process-exit behavior explicit before a live lane is detached. Running lanes cannot survive
+ * this process yet, so the durable record remains resumable and the next session gets a concrete
+ * command instead of an unexplained stale row.
+ */
+export function formatBackgroundExitNotice(
+  tasks: readonly Pick<ChatBackgroundTask, "id" | "target" | "task" | "status">[],
+  json: boolean
+): string {
+  const running = tasks.filter((task) => task.status === "running");
+  if (running.length === 0) return "";
+  if (json) {
+    return `${JSON.stringify({
+      backgroundExit: {
+        protocol: BACKGROUND_LANE_PROTOCOL,
+        action: "detach",
+        resumable: true,
+        tasks: running.map((task) => ({ id: task.id, agent: task.target, task: task.task, resume: `/resume-task ${task.id}` }))
+      }
+    })}\n`;
+  }
+  return [
+    "",
+    `  background ${running.length === 1 ? "lane" : "lanes"} still running: ${running.map((task) => task.id).join(", ")}`,
+    "  Exiting stops the live work; each lane stays saved and resumes as stale in the next session.",
+    ...running.map((task) => `    ${task.id} · ${truncateOneLine(task.task, 120)} · resume: /resume-task ${task.id}`),
+    ""
+  ].join("\n");
+}
+
+export function formatBackgroundBestOfStarted(
+  task: ChatBackgroundTask,
+  descriptor: ChatSubAgentDescriptor,
+  tries: number,
+  verifyCommand: string,
+  json: boolean
+): string {
+  if (json) {
+    return `${JSON.stringify({ background: {
+      protocol: BACKGROUND_LANE_PROTOCOL,
+      ok: true,
+      id: task.id,
+      agent: task.target,
+      task: task.task,
+      status: task.status,
+      mode: "best-of",
+      tries,
+      verifyCommand,
+      scope: descriptor.scope,
+      inspectCommand: `/task ${task.id}`,
+      mergeCommand: `/merge-task ${task.id}`
+    } })}\n`;
+  }
+  return [
+    "",
+    `  background best-of-${tries} ${task.id} started → ${descriptor.name}`,
+    `    task     : ${task.task}`,
+    `    verify   : ${verifyCommand}`,
+    "    attempts : same task and check in isolated worktrees",
+    "    inspect  : /tasks · /task <id>",
+    "    merge    : /merge-task <id> routes the winning diff through the main governed turn",
+    ""
+  ].join("\n");
+}
+
 export function formatBackgroundTasks(
   tasks: readonly ChatBackgroundTask[],
   json: boolean,
@@ -381,7 +520,12 @@ export function formatBackgroundTasks(
     readonly taskSourceErrors?: readonly ChatTaskSourceError[];
   } = {}
 ): string {
-  const counts = backgroundTaskCounts(tasks);
+  const visibleTasks = tasks.filter((task) => task.bestOf?.hidden !== true);
+  const counts = backgroundTaskCounts(visibleTasks);
+  const orderedTasks = visibleTasks
+    .map((task, index) => ({ task, index, attention: backgroundTaskAttention(task) }))
+    .sort((a, b) => a.attention.priority - b.attention.priority || a.index - b.index)
+    .map(({ task }) => task);
   const externalTasks = options.externalTasks ?? [];
   const taskSourceErrors = options.taskSourceErrors ?? [];
   const sourcePayload = externalTasks.length > 0 || taskSourceErrors.length > 0
@@ -393,14 +537,14 @@ export function formatBackgroundTasks(
     : {};
   if (json) {
     return `${stringifyTerminalSafeJson({
-      tasks: tasks.map((task) => {
+      tasks: orderedTasks.map((task) => {
         const scriptLane = backgroundObjectField(task, "scriptLane");
-        return { ...taskSnapshot(task), ...(scriptLane !== undefined ? { scriptLane } : {}) };
+        return { ...taskSnapshot(task), attention: backgroundTaskAttention(task).state, ...(scriptLane !== undefined ? { scriptLane } : {}) };
       }),
       counts,
       ...sourcePayload,
       ...(options.workflow !== undefined ? { workflow: options.workflow } : {}),
-      team: buildTeamProtocol(tasks)
+      team: buildTeamProtocol(orderedTasks)
     })}\n`;
   }
   // GATE-CT-005 — the cockpit row carries a LABEL, like every other row this receipt prints
@@ -412,17 +556,18 @@ export function formatBackgroundTasks(
   const workflowLine = options.workflow !== undefined
     ? `  workflow: ${formatWorkflowCockpitSummary(options.workflow)}\n`
     : "";
-  if (tasks.length === 0 && externalTasks.length === 0 && taskSourceErrors.length === 0) {
+  if (orderedTasks.length === 0 && externalTasks.length === 0 && taskSourceErrors.length === 0) {
     return `\n${workflowLine}  No background tasks in this session. Start one with /background <task>.\n`;
   }
-  const rows = tasks.map((task) => {
+  const rows = orderedTasks.map((task) => {
+    const attention = backgroundTaskAttention(task);
     const retry = taskTreeRetryInstruction(task);
     const tail = task.status === "done"
       ? `\n      result  : ${truncateOneLine(task.result ?? "", 180)}` +
         (task.artifact?.worktree !== undefined ? `\n      branch  : ${task.artifact.worktree.branch}` : "") +
         (task.artifact === undefined && task.workflowRun !== undefined
           ? "\n      artifact: none (workflow lane; output above)"
-          : `\n      artifact: ${task.artifact?.id ?? "pending"} (${task.artifact !== undefined ? `/task ${task.id} · /merge-task ${task.id}` : "not ready"})`)
+          : `\n      artifact: ${task.artifact?.id ?? "pending"} (${task.artifact === undefined ? "not ready" : `/task ${task.id} · ${completeMerge(task) !== undefined ? "merged" : `/merge-task ${task.id}`}`})`)
       : task.status === "failed"
         ? `\n      error   : ${task.error ?? "unknown"}` +
           (task.recoveryPatch !== undefined && task.recoveryPatch.files > 0 ? `\n      patch   : ${task.recoveryPatch.path} (${task.recoveryPatch.files} file${task.recoveryPatch.files === 1 ? "" : "s"})` : "") +
@@ -445,7 +590,10 @@ export function formatBackgroundTasks(
       ?? backgroundObjectField(backgroundObjectField(task, "workflowRun"), "executionReceipt");
     const receipt = execution !== undefined ? `\n      execution: ${executionReceiptSummary(execution)}` : "";
     const memory = task.memoryMode === undefined ? "" : `\n      memory  : ${task.memoryMode}`;
-    return `    ${task.id.padEnd(6)} ${task.status.padEnd(7)} ${task.target.padEnd(10)} ${truncateOneLine(task.task, 76)}${memory}${tail}${baseBehind}${source}${receipt}${workflowLaneRows(task)}`;
+    const bestOf = task.bestOf?.role === "group"
+      ? `\n      best-of : ${task.bestOf.tries} attempts · winner ${task.bestOf.winnerId ?? "pending"} · ${task.bestOf.attempts?.filter((attempt) => attempt.passed).length ?? 0} passed`
+      : "";
+    return `    ${task.id.padEnd(6)} ${task.status.padEnd(7)} ${task.target.padEnd(10)} ${truncateOneLine(task.task, 76)}\n      attention: ${attention.state}${memory}${tail}${baseBehind}${bestOf}${source}${receipt}${workflowLaneRows(task)}`;
   }).join("\n");
   const externalRows = externalTasks.map((task) => {
     const id = sanitizeExternalTerminalText(taskSourceItemSnapshot(task).id as string);
@@ -574,6 +722,7 @@ export function backgroundTaskFromArtifact(artifact: ChatBackgroundArtifact): Ch
     ...(artifact.worktreeUnavailableReason !== undefined
       ? { worktreeUnavailableReason: artifact.worktreeUnavailableReason }
       : {}),
+    ...(artifact.bestOf !== undefined ? { bestOf: artifact.bestOf } : {}),
     ...(artifact.recoveryPatch !== undefined ? { recoveryPatch: artifact.recoveryPatch } : {})
   };
   const worktree = backgroundObjectField(artifact, "worktree");
@@ -630,7 +779,8 @@ export function backgroundTaskFromRecord(
     // A committed artifact already carries the brief's receipt.
     ...(briefQuestion !== undefined && artifact === undefined ? { briefQuestion } : {}),
     ...(workflowRun !== undefined ? { workflowRun } : {}),
-    ...(scriptLane !== undefined ? { scriptLane } : {})
+    ...(scriptLane !== undefined ? { scriptLane } : {}),
+    ...(record.bestOf !== undefined ? { bestOf: record.bestOf } : artifact?.bestOf !== undefined ? { bestOf: artifact.bestOf } : {})
   };
   return task;
 }
@@ -675,7 +825,8 @@ export function backgroundTaskToRecord(task: ChatBackgroundTask): ChatSessionBac
     ...(transcript !== undefined ? { transcript } : {}),
     ...(briefQuestion !== undefined ? { briefQuestion } : {}),
     ...(workflowRun !== undefined ? { workflowRun } : {}),
-    ...(scriptLane !== undefined ? { scriptLane } : {})
+    ...(scriptLane !== undefined ? { scriptLane } : {}),
+    ...(task.bestOf !== undefined ? { bestOf: task.bestOf } : {})
   };
 }
 
@@ -697,7 +848,9 @@ export function nextBackgroundTaskOrdinal(tasks: readonly ChatBackgroundTask[]):
 export function appendBackgroundMergeReceipt(
   artifact: ChatBackgroundArtifact,
   turn: number,
-  deltas: readonly ChatBackgroundMergeEditDelta[]
+  deltas: readonly ChatBackgroundMergeEditDelta[],
+  /** What the lane's files look like against the workspace, when they could be compared. */
+  outcome?: { readonly applied: boolean; readonly pending: readonly string[] }
 ): ChatBackgroundArtifact {
   const edits = deltas.map((delta) => {
     const diff = lineDiffCounts(delta.before ?? "", delta.after);
@@ -705,17 +858,23 @@ export function appendBackgroundMergeReceipt(
       path: delta.path,
       action: delta.before === null ? "created" as const : "modified" as const,
       removedLines: diff.removedLines,
-      addedLines: diff.addedLines
+      addedLines: diff.addedLines,
+      ...(delta.before !== null ? { beforeSha256: mergeTextHash(delta.before) } : {})
     };
   });
+  // A resumed chat counts its turns from the start again.
+  const taken = new Set((artifact.mergeReceipts ?? []).map((receipt) => receipt.id));
+  let id = `merge-${artifact.taskId}-${turn}`;
+  for (let repeat = 2; taken.has(id); repeat += 1) id = `merge-${artifact.taskId}-${turn}-${repeat}`;
   const receipt: ChatBackgroundMergeReceipt = {
-    id: `merge-${artifact.taskId}-${turn}`,
+    id,
     artifactId: artifact.id,
     taskId: artifact.taskId,
     mergedAt: new Date().toISOString(),
     turn,
-    status: edits.length > 0 ? "applied" : "no_changes",
-    edits
+    status: (outcome?.applied ?? edits.length > 0) ? "applied" : "no_changes",
+    edits,
+    ...(outcome !== undefined && outcome.pending.length > 0 ? { pending: outcome.pending } : {})
   };
   return {
     ...artifact,
@@ -803,7 +962,9 @@ export function formatBackgroundArtifact(task: ChatBackgroundTask | undefined, j
         `\n${sourceLine}${executionTail}`;
   }
   const artifact = task.artifact;
-  const liveWorktree = backgroundObjectField(task, "worktree");
+  const liveWorktree = liveCheckout(task);
+  const merged = completeMerge(task);
+  const fromRecord = artifact.worktree !== undefined && liveWorktree === undefined && worktreeHasChanges(artifact.worktree);
   if (json) {
     return `${stringifyTerminalSafeJson({ task: { protocol: BACKGROUND_LANE_PROTOCOL, ok: true, id: task.id, artifact, ...scriptFields, ...execution }, teamArtifact: buildTeamArtifactProtocol(task, artifact) })}\n`;
   }
@@ -813,6 +974,11 @@ export function formatBackgroundArtifact(task: ChatBackgroundTask | undefined, j
     `    agent     : ${artifact.agent}`,
     `    scope     : ${artifact.scope} · ${liveWorktree !== undefined || artifact.worktree !== undefined ? "isolated worktree" : "artifact-only"}`,
     `    task      : ${artifact.task}`,
+    ...(artifact.bestOf?.role === "group"
+      ? [`    best-of   : ${artifact.bestOf.tries} attempts · winner ${artifact.bestOf.winnerId ?? "pending"}`,
+         `    verify    : ${artifact.bestOf.verifyCommand}`,
+         ...(artifact.bestOf.attempts ?? []).map((attempt) => `      attempt ${attempt.attempt}: ${attempt.passed ? "passed" : "failed"} · ${attempt.id}${attempt.diffSize === null ? "" : ` · diff ${attempt.diffSize} lines`}`)]
+      : []),
     ...(source !== undefined ? [source] : []),
     `    created   : ${artifact.createdAt}`,
     ...(liveWorktree !== undefined
@@ -835,7 +1001,7 @@ export function formatBackgroundArtifact(task: ChatBackgroundTask | undefined, j
             const edits = receipt.edits.length === 0
               ? "no file edits"
               : receipt.edits.map((edit) => `${edit.path} (-${edit.removedLines} +${edit.addedLines})`).join(", ");
-            return `      ${receipt.id} · turn ${receipt.turn} · ${receipt.status} · ${edits}`;
+            return `      ${receipt.id} · turn ${receipt.turn} · ${receipt.status} · ${edits}${formatMergePending(receipt)}`;
           })
         ]
       : []),
@@ -843,7 +1009,9 @@ export function formatBackgroundArtifact(task: ChatBackgroundTask | undefined, j
     "    result:",
     indentAllLines(artifact.result.length > 0 ? artifact.result : "(empty artifact)", "      "),
     "",
-    `    merge     : /merge-task ${task.id}  (routes through main chat gates)`,
+    merged !== undefined
+      ? `    merged    : ${merged.id} (nothing is left to merge)`
+      : `    merge     : /merge-task ${task.id}  (${fromRecord ? "from the recorded diff: the checkout is gone" : "routes through main chat gates"})`,
     ""
   ].join("\n");
 }
@@ -1102,7 +1270,59 @@ export function formatBackgroundResumeUnavailable(
   return `\n  Cannot resume ${task.id}: ${reason}.\n`;
 }
 
-export function buildMergeBackgroundArtifactPrompt(artifact: ChatBackgroundArtifact): string {
+/** What the recorded status and diff of a lane do not hold of its changes; undefined when they hold everything. */
+function recordedDiffGaps(worktree: ChatBackgroundWorktreeArtifact): string | undefined {
+  const diff = worktree.diffSummary ?? "";
+  const parts = recordedDiffParts(diff);
+  const gaps = [
+    ...(diff.endsWith("\n... truncated ...") ? ["the diff is cut"] : []),
+    ...(/^Binary files .* differ$/mu.test(diff) ? ["binary files have no content"] : []),
+    // Files under protected paths, and those of a folder that was recorded as a whole.
+    ...(statusPaths(ownField(worktree, "status") ?? "").some((file) => !parts.has(file)) ? ["some files are only named"] : [])
+  ];
+  return gaps.length > 0 ? gaps.join(", ") : undefined;
+}
+
+function worktreeHasChanges(worktree: ChatBackgroundWorktreeArtifact): boolean {
+  return [ownField(worktree, "status"), worktree.diffStat, worktree.diffSummary].some((value) => value !== undefined && value.trim().length > 0);
+}
+
+/** For `/merge-task` on a lane whose checkout is gone: what the merge turn has to work from. */
+export function mergeWithoutCheckoutNote(artifact: ChatBackgroundArtifact, recoveryPatch?: string): string | undefined {
+  if (artifact.worktree === undefined || !worktreeHasChanges(artifact.worktree)) return undefined;
+  const gaps = recordedDiffGaps(artifact.worktree);
+  return `${artifact.taskId}'s checkout is gone, so the merge turn has only the recorded diff${gaps === undefined ? "" : `, which is incomplete: ${gaps}`}.${recoveryPatch === undefined ? "" : ` The whole change is saved as a patch: ${recoveryPatch}`}`;
+}
+
+function checkoutLines(worktree: ChatBackgroundWorktreeArtifact, checkout: "readable" | "gone" | undefined, recoveryPatch: string | undefined): string[] {
+  if (checkout === "gone") {
+    if (!worktreeHasChanges(worktree)) return ["The checkout is released: this lane changed no files."];
+    const gaps = recordedDiffGaps(worktree);
+    return [
+      recoveryPatch === undefined
+        ? "The checkout no longer exists: the status and diff below are all that is left of this lane's changes. Do not look for its folder or branch."
+        : "The checkout no longer exists: the status and diff below are all this turn has of this lane's changes. Do not look for its folder or branch.",
+      ...(gaps !== undefined ? [`They are incomplete (${gaps}). Apply only what they show, say which files are missing, and do not recreate those from guesses.`] : []),
+      // The patch also holds the changes under protected paths, which the diff below leaves out for the model.
+      ...(gaps !== undefined && recoveryPatch !== undefined
+        ? [`The user has the whole change as a patch, ${recoveryPatch}: name it for the missing files. Do not read it, because it can hold the content of protected files.`]
+        : [])
+    ];
+  }
+  return [
+    `Path: ${worktree.path}`,
+    `Branch: ${worktree.branch}`,
+    ...(checkout === "readable"
+      ? ["This turn can read the files under that path, and only read them. The diff excerpt below can be cut and never shows a binary file's content: read each changed file there, and copy a binary file with a shell command."]
+      : [])
+  ];
+}
+
+/**
+ * `readable`: the merge turn's file tools can read the lane's checkout. `gone`: it no longer exists, and `recoveryPatch`
+ * is the patch that was saved from it.
+ */
+export function buildMergeBackgroundArtifactPrompt(artifact: ChatBackgroundArtifact, checkout?: "readable" | "gone", recoveryPatch?: string): string {
   return [
     "Review this background-lane artifact and decide whether to apply it.",
     "",
@@ -1124,13 +1344,19 @@ export function buildMergeBackgroundArtifactPrompt(artifact: ChatBackgroundArtif
     `Background task: ${artifact.taskId}`,
     `Agent: ${artifact.agent}`,
     `Scope: ${artifact.scope}${artifact.worktree !== undefined ? " isolated-worktree" : " artifact-only"}`,
+    ...(artifact.bestOf?.role === "group"
+      ? [
+          `Best-of-${artifact.bestOf.tries} selection: ${artifact.bestOf.winnerId ?? "no winner"}`,
+          `Verification command: ${artifact.bestOf.verifyCommand}`,
+          `Verification attempts: ${(artifact.bestOf.attempts ?? []).map((attempt) => `${attempt.id}=${attempt.passed ? "pass" : "fail"}`).join(", ")}`
+        ]
+      : []),
     `Original request to answer before this turn ends: ${artifact.task}`,
     ...(artifact.worktree !== undefined
       ? [
           "",
           "Isolated worktree:",
-          `Path: ${artifact.worktree.path}`,
-          `Branch: ${artifact.worktree.branch}`,
+          ...checkoutLines(artifact.worktree, checkout, recoveryPatch),
           `Base: ${artifact.worktree.baseRef}`,
           ...(artifact.worktree.baseFrom !== undefined
             ? [`Base holds the work of ${artifact.worktree.baseFrom}, so the diff below is only this lane's change on top of it. Merge that work first.`]

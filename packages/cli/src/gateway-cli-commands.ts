@@ -1,16 +1,20 @@
 import { defaultOpenBrowser } from "./open-browser.js";
 import { CONNECT_VENDORS, vendorEnvApiKey, vendorForBackend } from "./connect/vendor-metadata.js";
+import { configuredOAuthProviderIds } from "./connect/providers.js";
+import { looksLikePastedCredential } from "./connect/vendor-argument.js";
 import { OmegaConnectStore, isUnusedClaudeToken } from "./connect/store.js";
 import { OmegaProviderStore } from "./providers/provider-store.js";
-import { getProviderCredential, maskSecret, normalizeProviderId } from "./auth/keyring.js";
+import { getProviderCredential, maskSecret, normalizeProviderId, removeGatewayCredentialOnly, scrubAuthKeyringBackup } from "./auth/keyring.js";
 import {
   DEFAULT_GATEWAY_URL,
-  clearGatewayAuth,
   loadGatewayAuth,
+  loadGatewayAuthStrict,
   normalizeGatewayUrl,
   redactGatewayAuth,
+  resolveGatewayAuthPath,
   saveGatewayAuth,
-  updateStoredGatewayBalance
+  updateStoredGatewayBalance,
+  type StoredGatewayAuth
 } from "./gateway-auth-store.js";
 import {
   fetchGatewayCredits,
@@ -66,8 +70,8 @@ function valueAfter(args: readonly string[], flag: string): string | undefined {
   return undefined;
 }
 
-function defaultSleep(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
+function defaultSleep(ms: number, signal: AbortSignal): Promise<void> {
+  return pause(ms, signal);
 }
 
 function resolveGatewayUrlFromArgs(args: readonly string[], env: NodeJS.ProcessEnv): string {
@@ -200,17 +204,19 @@ export async function gatewayLoginCommand(args: readonly string[], io: GatewayCl
         writeOut(io, `${JSON.stringify({ ok: false, error: msg })}\n`);
       } else {
         writeErr(io, `Login failed: ${msg}\n`);
+        writeErr(io, "This form of omega login is for a key of the Future AGI gateway. For another vendor's key, name the vendor: omega login openai\n");
       }
       return 1;
     }
   }
 
   // Device-code login flow
+  const interrupt = interruptibleWait();
+  const send = io.fetchImpl ?? fetch;
+  const fetchImpl = ((input: Parameters<typeof fetch>[0], init?: RequestInit) =>
+    send(input, { ...init, signal: interrupt.signal })) as typeof fetch;
   try {
-    const started = await startGatewayDeviceAuth({
-      gatewayUrl,
-      ...(io.fetchImpl !== undefined ? { fetchImpl: io.fetchImpl } : {})
-    });
+    const started = await startGatewayDeviceAuth({ gatewayUrl, fetchImpl });
 
     if (!json) {
       writeOut(
@@ -243,14 +249,12 @@ export async function gatewayLoginCommand(args: readonly string[], io: GatewayCl
     const timeoutMsRaw = Number(valueAfter(args, "--timeout-ms") ?? started.expiresIn * 1000);
     const timeoutMs = Number.isFinite(timeoutMsRaw) && timeoutMsRaw > 0 ? timeoutMsRaw : 600_000;
     const deadline = Date.now() + timeoutMs;
-    const sleepFn = io.sleep ?? defaultSleep;
+    const sleepFn = io.sleep ?? ((ms: number) => defaultSleep(ms, interrupt.signal));
 
     while (Date.now() < deadline) {
-      const polled = await pollGatewayDeviceAuth({
-        gatewayUrl,
-        deviceCode: started.deviceCode,
-        ...(io.fetchImpl !== undefined ? { fetchImpl: io.fetchImpl } : {})
-      });
+      interrupt.signal.throwIfAborted();
+      const polled = await pollGatewayDeviceAuth({ gatewayUrl, deviceCode: started.deviceCode, fetchImpl });
+      interrupt.signal.throwIfAborted();
       if (polled.status === "approved") {
         const monthlyQuota = gatewayMonthlyQuota(polled.monthlyLimitUsd, polled.monthlySpendUsd, polled.monthlyLimitSource);
         const authPath = saveGatewayAuth(
@@ -304,11 +308,72 @@ export async function gatewayLoginCommand(args: readonly string[], io: GatewayCl
     else writeErr(io, `${msg}\n`);
     return 1;
   } catch (error) {
+    if (interrupt.signal.aborted) {
+      const line = "Login cancelled; nothing was stored.";
+      writeOut(io, json ? `${JSON.stringify({ ok: false, error: line })}\n` : `${line}\n`);
+      return 130;
+    }
     const msg = error instanceof Error ? error.message : String(error);
     if (json) writeOut(io, `${JSON.stringify({ ok: false, error: msg })}\n`);
     else writeErr(io, `Login failed: ${msg}\n`);
     return 1;
+  } finally {
+    interrupt.release();
   }
+}
+
+/**
+ * Decides whether `omega logout <args...>` targets a model vendor or `--all` / `--claude-token`
+ * instead of the bare Future AGI AI Gateway logout (`omega logout [--json]`).
+ */
+export function shouldRouteLogoutToAuth(
+  args: readonly string[],
+  env: NodeJS.ProcessEnv = process.env
+): boolean {
+  const configured = new Set<string>(configuredOAuthProviderIds(env));
+  let afterDoubleDash = false;
+  for (const raw of args) {
+    const trimmed = raw.trim();
+    if (trimmed.length === 0) continue;
+    if (!afterDoubleDash && trimmed === "--") {
+      afterDoubleDash = true;
+      continue;
+    }
+    if (!afterDoubleDash && trimmed.startsWith("-")) {
+      const eq = trimmed.indexOf("=");
+      const flag = eq > 0 ? trimmed.slice(0, eq) : trimmed;
+      if (
+        flag === "--all" ||
+        flag === "--claude-token" ||
+        flag === "--vendor" ||
+        flag === "--provider"
+      ) {
+        return true;
+      }
+      const bare = flag.startsWith("--") ? flag.slice(2) : "";
+      if (bare.length > 0 && eq < 0 && (vendorForBackend(bare) !== undefined || configured.has(bare))) {
+        return true;
+      }
+      continue;
+    }
+    if (afterDoubleDash && trimmed.startsWith("-")) {
+      continue;
+    }
+    if (trimmed.toLowerCase() !== "gateway") {
+      return true;
+    }
+  }
+  return false;
+}
+
+const GATEWAY_LOGOUT_KNOWN_FLAGS = new Set(["--json", "--help", "-h", "--yes", "-y"]);
+
+function formatUnknownLogoutFlag(flag: string): string {
+  const bare = flag.replace(/^-+/, "");
+  if (flag.length <= 32 && /^--?[A-Za-z0-9][A-Za-z0-9-]*$/.test(flag) && !looksLikePastedCredential(bare)) {
+    return flag;
+  }
+  return "(not shown)";
 }
 
 /** `omega logout [--json]` */
@@ -325,11 +390,45 @@ export async function gatewayLogoutCommand(args: readonly string[], io: GatewayC
     );
     return 0;
   }
+  for (const arg of args) {
+    if (arg === "--") break;
+    if (!arg.startsWith("-")) continue;
+    if (!GATEWAY_LOGOUT_KNOWN_FLAGS.has(arg)) {
+      writeErr(
+        io,
+        `Warning: ignoring unrecognized logout option ${formatUnknownLogoutFlag(arg)}. Run \`omega logout --help\` for supported flags.\n`
+      );
+    }
+  }
   const env = io.env ?? process.env;
   const json = hasFlag(args, "--json");
-  const existing = loadGatewayAuth(env);
+  let existing: StoredGatewayAuth | undefined;
+  try {
+    existing = loadGatewayAuthStrict(env);
+  } catch (error) {
+    const detail = error instanceof SyntaxError ? "not valid JSON" : (error instanceof Error ? error.message : String(error));
+    const msg = `Could not read auth store (${resolveGatewayAuthPath(env)}): ${detail}`;
+    if (json) {
+      writeOut(io, `${JSON.stringify({ ok: false, loggedOut: false, error: msg })}\n`);
+    } else {
+      writeErr(io, `${msg}\n`);
+    }
+    return 1;
+  }
 
   if (!existing) {
+    try {
+      scrubAuthKeyringBackup("future-agi", env);
+    } catch (error) {
+      const detail = error instanceof SyntaxError ? "not valid JSON" : (error instanceof Error ? error.message : String(error));
+      const msg = `Could not update auth store backup (${resolveGatewayAuthPath(env)}.bak): ${detail}`;
+      if (json) {
+        writeOut(io, `${JSON.stringify({ ok: false, loggedOut: false, error: msg })}\n`);
+      } else {
+        writeErr(io, `${msg}\n`);
+      }
+      return 1;
+    }
     if (json) {
       writeOut(io, `${JSON.stringify({ ok: true, loggedOut: false, message: "Not logged in." })}\n`);
     } else {
@@ -343,7 +442,31 @@ export async function gatewayLogoutCommand(args: readonly string[], io: GatewayC
     accessToken: existing.accessToken,
     ...(io.fetchImpl !== undefined ? { fetchImpl: io.fetchImpl } : {})
   });
-  const removedLocal = clearGatewayAuth(env);
+  let removedLocal = false;
+  try {
+    removedLocal = removeGatewayCredentialOnly(env);
+  } catch (error) {
+    const detail = error instanceof SyntaxError ? "not valid JSON" : (error instanceof Error ? error.message : String(error));
+    const msg = `Could not update auth store (${resolveGatewayAuthPath(env)}): ${detail}`;
+    if (json) {
+      writeOut(io, `${JSON.stringify({ ok: false, loggedOut: false, revokedRemote, removedLocal: false, error: msg })}\n`);
+    } else {
+      writeErr(io, `${msg}\n`);
+    }
+    return 1;
+  }
+  try {
+    scrubAuthKeyringBackup("future-agi", env);
+  } catch (error) {
+    const detail = error instanceof SyntaxError ? "not valid JSON" : (error instanceof Error ? error.message : String(error));
+    const msg = `Could not update auth store backup (${resolveGatewayAuthPath(env)}.bak): ${detail}`;
+    if (json) {
+      writeOut(io, `${JSON.stringify({ ok: false, loggedOut: false, revokedRemote, removedLocal, error: msg })}\n`);
+    } else {
+      writeErr(io, `${msg}\n`);
+    }
+    return 1;
+  }
 
   if (json) {
     writeOut(io, `${JSON.stringify({ ok: true, loggedOut: true, revokedRemote, removedLocal })}\n`);
@@ -352,6 +475,12 @@ export async function gatewayLogoutCommand(args: readonly string[], io: GatewayC
       io,
       `✓ Logged out from ${existing.org.name} (${existing.user.email}). Local credentials removed.\n`
     );
+    if (!revokedRemote) {
+      writeErr(
+        io,
+        "Warning: local gateway credential removed, but remote session revocation failed; the session may still be active on the server.\n"
+      );
+    }
   }
   return 0;
 }
@@ -622,3 +751,21 @@ export async function gatewayCreditsCommand(args: readonly string[], io: Gateway
     return 1;
   }
 }
+
+/** Top-level `omega logout <args...>` dispatch: routes vendor/`--all`/`--claude-token` to `authCommand`, else gateway logout. */
+export async function runCliLogoutCommand(args: readonly string[], io: GatewayCliIo): Promise<number> {
+  if (shouldRouteLogoutToAuth(args, io.env ?? process.env)) {
+    const { authCommand } = await import("./auth-command.js");
+    return await authCommand(["logout", ...args], {
+      stdout: io.stdout,
+      ...(io.stderr !== undefined ? { stderr: io.stderr } : {}),
+      ...(io.env !== undefined ? { env: io.env } : {}),
+      ...(io.isTty !== undefined ? { isTty: io.isTty } : {}),
+      ...(io.fetchImpl !== undefined ? { fetch: io.fetchImpl } : {})
+    });
+  }
+  return await gatewayLogoutCommand(args, io);
+}
+
+// Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { interruptibleWait, pause } from "./connect/wait-interrupt.js";

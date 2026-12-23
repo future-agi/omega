@@ -100,6 +100,7 @@ describe("agent recall under the default model retry", () => {
 
 const reasons = {
   route_unresolved: "The run's model provider has no single physical route the selection call can use (a router or fallback chain, or a layer that overrides generate above one), so no selection call was sent.",
+  output_limit_unsupported: "The run's model route takes no output limit (a ChatGPT sign-in, for example), and the selection call needs one, so no selection call was sent.",
   budget_refused: "The run's spend budget refused the selection call or could not check it.",
   policy_refused: "A beforeModel hook refused the selection call.",
   selector_error: "The model provider failed the selection call.",
@@ -138,6 +139,10 @@ const cases: readonly Case[] = [
     const host = answering("host", () => { throw Object.assign(new Error("private provider detail"), { status: 502 }); });
     return { provider: host, physical: [host] };
   } },
+  { label: "a route that takes no output limit", code: "output_limit_unsupported", build: () => {
+    const host = Object.defineProperty(answering("host"), "honorsMaxOutputTokens", { value: false });
+    return { provider: host, physical: [host] };
+  } },
   { label: "a spend cap", code: "budget_refused", build: () => {
     const host = answering("host");
     return { provider: host, physical: [host], extra: { spendBudget: { mode: "warn", maxRunTokens: 1,
@@ -165,7 +170,7 @@ describe("the run's record of a recall that returned the ranked list", () => {
     const output = await app.run(query.text, identity);
     expect(output.content).toBe("answer");
     expect(output.memoriesRecalled?.map((record) => record.id)).toEqual(baseline.map((row) => row.record.id));
-    if (code === "route_unresolved" || code === "budget_refused" || code === "policy_refused") {
+    if (code === "route_unresolved" || code === "output_limit_unsupported" || code === "budget_refused" || code === "policy_refused") {
       for (const model of physical) expect(model.requests.filter(isSelection)).toHaveLength(0);
     }
     const expected = [{ code, reason: reasons[code] }];

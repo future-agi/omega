@@ -9,10 +9,11 @@ import { gunzipSync } from "node:zlib";
 
 const here = (name) => fileURLToPath(new URL(name, import.meta.url));
 const DIST = "packages/agent-server/dist/deploy/bundle.js";
-const { bundleProject, EXCLUDED_DIRECTORIES } = await import(new URL(`../../../../${DIST}`, import.meta.url).href);
+const { bundleProject, EXCLUDED_DIRECTORIES, EXCLUDED_FILES } = await import(new URL(`../../../../${DIST}`, import.meta.url).href);
 const { BUNDLE_CONTENT_SECRET_RULES } = await import(new URL("../../../../packages/agent-server/dist/deploy/secret-shapes.js", import.meta.url).href);
-// The folder table and the content rules, which each client's test compares with its own.
+// The folder table, the file name rules and the content rules, which each client's test compares with its own.
 const rules = { directories: EXCLUDED_DIRECTORIES,
+  files: { ...EXCLUDED_FILES, patterns: EXCLUDED_FILES.patterns.map((pattern) => [pattern.source, pattern.flags]) },
   content: BUNDLE_CONTENT_SECRET_RULES.map(([pattern, label]) => [pattern.source, pattern.flags, label]) };
 const { cases } = JSON.parse(readFileSync(here("bundle-vector-cases.json"), "utf8"));
 if (cases.length === 0 || new Set(cases.map((item) => item.id)).size !== cases.length) {
@@ -56,7 +57,8 @@ const vectors = cases.map((item) => {
       bundle = bundleProject(root, limits);
     } catch (error) {
       if (!(error instanceof Error)) throw error;
-      return { id: item.id, error: error.message.split(root).join("<root>") };
+      // Which file and which rule; the way out is each client's own.
+      return { id: item.id, error: error.message.split(root).join("<root>").replace(/( appears to contain [^.]*\.) [\s\S]*$/, "$1") };
     }
     return { id: item.id, files: bundle.files, excluded: bundle.excluded,
       contentSha256: bundle.contentSha256, sha256: bundle.sha256,

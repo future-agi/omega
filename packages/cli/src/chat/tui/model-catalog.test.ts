@@ -1,11 +1,12 @@
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { forgetLocalServerProbes, probeLocalServer } from "../../connect/local-server-probe.js";
 import { CONNECT_VENDORS, VENDOR_PROFILES } from "../../connect/backend.js";
 import { canonicalizeModelAlias, modelAliasNames } from "../../connect/model-aliases.js";
 import { catalogModelsForVendor, modelsForVendor, modelRowsForVendor, isCustomModelEntry, CUSTOM_MODEL_ENTRY } from "./model-catalog.js";
+import { resetProviderListedModels, setProviderListedModels } from "../../connect/models-dev.js";
 import type { UsageVolume } from "../model-cost.js";
 
 describe("modelsForVendor (derived from the connect tables — no hand-written list)", () => {
@@ -29,19 +30,21 @@ describe("modelsForVendor (derived from the connect tables — no hand-written l
     process.env.CODEX_HOME = mkdtempSync(path.join(tmpdir(), "omega-empty-codex-"));
     let rows: readonly string[];
     try {
-      rows = modelsForVendor("openai", "gpt-5.6-terra", "oauth");
+      rows = modelsForVendor("openai", "gpt-6-luna", "oauth");
     } finally {
       if (previous === undefined) delete process.env.CODEX_HOME;
       else process.env.CODEX_HOME = previous;
     }
     expect(rows).toEqual([
-      "gpt-5.6-terra",
+      "gpt-6-luna",
+      "gpt-6.3-astra",
+      "gpt-6.2-sol",
+      "gpt-6.1-terra",
+      "gpt-6.2-astra",
+      "gpt-6.1-sol",
       "gpt-6-astra",
       "gpt-6-sol",
-      "gpt-6-luna",
-      "gpt-5.6-sol",
       "gpt-5.6-luna",
-      "gpt-5.5",
       CUSTOM_MODEL_ENTRY
     ]);
     expect(rows).not.toContain("gpt-5.5-pro");
@@ -77,6 +80,19 @@ describe("modelsForVendor (derived from the connect tables — no hand-written l
     expect(modelsForVendor("acme-ai", "acme-1")).toEqual(["acme-1", CUSTOM_MODEL_ENTRY]);
   });
 
+  it("a provider added in providers.json lists the models it names there", () => {
+    const file = path.join(mkdtempSync(path.join(tmpdir(), "omega-catalog-added-")), "providers.json");
+    writeFileSync(file, JSON.stringify({
+      providers: [{ id: "My-Proxy", label: "My proxy", kind: "openai-compatible", baseUrl: "http://127.0.0.1:9/v1", apiKeyEnv: "MY_PROXY_KEY", defaultModel: "house-large", models: ["house-large", "house-small"] }],
+    }));
+    vi.stubEnv("OMEGA_PROVIDERS_FILE", file);
+    try {
+      expect(modelsForVendor("My-Proxy", "house-large")).toEqual(["house-large", "house-small", CUSTOM_MODEL_ENTRY]);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it("isCustomModelEntry recognises the sentinel", () => {
     expect(isCustomModelEntry(CUSTOM_MODEL_ENTRY)).toBe(true);
     expect(isCustomModelEntry("claude-opus-4-8")).toBe(false);
@@ -96,6 +112,39 @@ describe("catalogModelsForVendor (agreement with /model by construction)", () =>
 
   it("returns nothing for a vendor Connect doesn't know", () => {
     expect(catalogModelsForVendor("acme-ai")).toEqual([]);
+  });
+});
+
+describe("modelRowsForVendor (provider entitlement)", () => {
+  afterEach(() => resetProviderListedModels());
+
+  it("marks models missing from an authenticated provider list, but not from a public list", () => {
+    setProviderListedModels({ openai: ["gpt-5.5"] }, {});
+
+    const openai = modelRowsForVendor("openai", "gpt-5.5");
+    expect(openai.find((row) => row.id === "gpt-5.5")?.unavailableReason).toBeUndefined();
+    expect(openai.find((row) => row.id === "gpt-5.5-pro")?.unavailableReason).toBe("not listed for this account");
+
+    const openrouter = modelRowsForVendor("openrouter", "openai/gpt-4o");
+    expect(openrouter[0]?.unavailableReason).toBeUndefined();
+  });
+
+  it("counts an alias as listed when the provider lists a dated release of it", () => {
+    const aliases = catalogModelsForVendor("anthropic").filter((id) => !/-\d{8}$/u.test(id));
+    expect(aliases.length).toBeGreaterThan(0);
+    setProviderListedModels({ anthropic: aliases.map((id) => `${id}-20250929`) }, {});
+    const rows = modelRowsForVendor("anthropic", aliases[0]!, undefined, undefined, "apiKey", {});
+    for (const id of aliases) {
+      expect(rows.find((row) => row.id === id)?.unavailableReason, id).toBeUndefined();
+    }
+  });
+
+  it("never applies a cached list to a sign-in route or a custom base URL", () => {
+    setProviderListedModels({ anthropic: ["claude-haiku-4-5-20251001"], openai: ["gpt-5.5"] }, {});
+    const oauth = modelRowsForVendor("anthropic", "claude-sonnet-4-5", undefined, undefined, "oauth", {});
+    expect(oauth.every((row) => row.unavailableReason === undefined)).toBe(true);
+    const routed = modelRowsForVendor("openai", "gpt-5.5", undefined, undefined, "apiKey", { OPENAI_BASE_URL: "https://proxy.example/v1" });
+    expect(routed.every((row) => row.unavailableReason === undefined)).toBe(true);
   });
 });
 
@@ -129,12 +178,12 @@ describe("modelRowsForVendor (cost column from the operator's meter — W3-10)",
   });
 
   it("now prices a models.dev-listed model the vendor list prices don't cover (cost guard fires across vendors)", () => {
-    // o3 has no vendor list price in Omega's cited list; models.dev prices it ($2/$8 per M), so the
+    // gpt-5.3-codex has no vendor list price in Omega's cited list; models.dev prices it ($1.75/$14 per M), so the
     // picker can still quote it at the operator's volume, marked provisional.
-    const rows = modelRowsForVendor("openai", "o3", volume);
-    const o3 = rows.find((r) => r.id === "o3");
-    expect(o3?.cost?.label).toMatch(/^≈ \$\d/);
-    expect(o3?.cost?.provisional).toBe(true);
+    const rows = modelRowsForVendor("openai", "gpt-5.3-codex", volume);
+    const codex = rows.find((r) => r.id === "gpt-5.3-codex");
+    expect(codex?.cost?.label).toMatch(/^≈ \$\d/);
+    expect(codex?.cost?.provisional).toBe(true);
     // gpt-4o has one: OpenAI's own page wins over the catalog, and is not provisional.
     expect(modelRowsForVendor("openai", "gpt-4o", volume).find((r) => r.id === "gpt-4o")?.cost?.provisional).toBe(false);
   });

@@ -232,6 +232,8 @@ describe("omega society run --member-copies", () => {
         stderr: { write: () => true },
         env: { HOME: workspace, OMEGA_HOME: path.join(workspace, ".omega-home") },
         workspaceRoot: workspace,
+        // Someone to ask: without a terminal and without this, the run refuses to start.
+        confirm: async () => false,
         resolveModel: async () => ({ ok: true, provider }),
       },
     );

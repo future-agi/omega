@@ -3,24 +3,24 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/how-to/workflows/share-a-queue-fairly.md": {
-      "packages/core/src/harness-os/process-queue/errors.ts:40-88": [{ "text": "/** Thrown when a lease id was never issued by this queue (`code: \"unknown_lease\"`). */", "sha": "62c31ce76cb0" }],
-      "packages/core/src/harness-os/process-queue/postgres-store.ts:21-98": [{ "text": "export interface WorkQueuePostgresEventStoreOptions {", "sha": "62f741c991b5" }],
-      "packages/core/src/harness-os/process-queue/queue.ts:100-178": [{ "text": "", "sha": "27c65ae87b4c" }],
-      "packages/core/src/harness-os/process-queue/queue.ts:140-146": [{ "text": "const previous = items.get(event.item.id);", "sha": "f30b116a11c4" }],
-      "packages/core/src/harness-os/process-queue/queue.ts:278-295": [{ "text": "return windowed;", "sha": "5b09285efc72" }],
-      "packages/core/src/harness-os/process-queue/queue.ts:300-339": [{ "text": "if (appendIfCurrent !== undefined) {", "sha": "98ff8d8f2f66" }],
-      "packages/core/src/harness-os/process-queue/queue.ts:341-385": [{ "text": "}", "sha": "a55b637b56fc" }],
-      "packages/core/src/harness-os/process-queue/queue.ts:341-479": [{ "text": "}", "sha": "7681e061f7da" }],
-      "packages/core/src/harness-os/process-queue/queue.ts:398-414": [{ "text": "function resolveCurrentLease(leaseId: string, operation: string, at: number): WorkQueueItem {", "sha": "b34fc33ad630" }],
-      "packages/core/src/harness-os/process-queue/queue.ts:501-503": [{ "text": "ageUpMs,", "sha": "6e8d13a2dc9a" }],
-      "packages/core/src/harness-os/process-queue/queue.ts:55-57": [{ "text": "/** Default visibility timeout: a worker has 30s to settle or renew before the sweep may reclaim. */", "sha": "f7439d520497" }],
+      "packages/core/src/harness-os/process-queue/errors.ts:41-89": [{ "text": "/** Thrown when a lease id was never issued by this queue (`code: \"unknown_lease\"`). */", "sha": "62c31ce76cb0" }],
+      "packages/core/src/harness-os/process-queue/postgres-store.ts:21-105": [{ "text": "export interface WorkQueuePostgresEventStoreOptions {", "sha": "0f99b505af98" }],
+      "packages/core/src/harness-os/process-queue/queue.ts:106-259": [{ "text": "", "sha": "e334ad2fd80f" }],
+      "packages/core/src/harness-os/process-queue/queue.ts:238-243": [{ "text": "if (event.type === \"leased\" && event.leaseId !== undefined) {", "sha": "50bc27868214" }],
+      "packages/core/src/harness-os/process-queue/queue.ts:373-427": [{ "text": "return windowed;", "sha": "23eacccc0c00" }],
+      "packages/core/src/harness-os/process-queue/queue.ts:449-493": [{ "text": "}", "sha": "a55b637b56fc" }],
+      "packages/core/src/harness-os/process-queue/queue.ts:449-662": [{ "text": "}", "sha": "5edb1604bc6f" }],
+      "packages/core/src/harness-os/process-queue/queue.ts:506-522": [{ "text": "function resolveCurrentLease(leaseId: string, operation: string, at: number): WorkQueueItem {", "sha": "d3b8ddea428f" }],
+      "packages/core/src/harness-os/process-queue/queue.ts:56-58": [{ "text": "/** Default visibility timeout: a worker has 30s to settle or renew before the sweep may reclaim. */", "sha": "f7439d520497" }],
+      "packages/core/src/harness-os/process-queue/queue.ts:685-687": [{ "text": "ageUpMs,", "sha": "6e8d13a2dc9a" }],
+      "packages/core/src/harness-os/process-queue/queue.ts:930-969": [{ "text": "if (appendIfCurrent !== undefined) {", "sha": "578d4bc43d2f" }],
       "packages/core/src/harness-os/process-queue/scheduler.ts:1-23": [{ "text": "/**", "sha": "0939d43958bb" }],
       "packages/core/src/harness-os/process-queue/scheduler.ts:27-36": [{ "text": "/** Priority band ranks: lower = served first. */", "sha": "fa7a07313294" }],
       "packages/core/src/harness-os/process-queue/scheduler.ts:38-63": [{ "text": "/** Fairness bucket for items with no `tenantId` - they still get a fair share, not a bypass. */", "sha": "c46cf2ade083" }],
       "packages/core/src/harness-os/process-queue/scheduler.ts:65-73": [{ "text": "/** Effective rank after age-up: base rank minus one band per full `ageUpMs` waited, floored at 0. */", "sha": "e43717e43f84" }],
       "packages/core/src/harness-os/process-queue/scheduler.ts:79-139": [{ "text": "export function pickNextWorkItem(", "sha": "8c973567dd7f" }],
-      "packages/core/src/harness-os/process-queue/sqlite-store.ts:16-22": [{ "text": "export interface WorkQueueSqliteEventStoreOptions {", "sha": "f13d313582fa" }],
-      "packages/core/src/harness-os/process-queue/types.ts:219-269": [{ "text": "/** Construction options for `createWorkQueue`. */", "sha": "a40d99c3f903" }]
+      "packages/core/src/harness-os/process-queue/sqlite-store.ts:16-24": [{ "text": "export interface WorkQueueSqliteEventStoreOptions {", "sha": "1aeb7f30fe5d" }],
+      "packages/core/src/harness-os/process-queue/types.ts:227-294": [{ "text": "/** Construction options for `createWorkQueue`. */", "sha": "4cc0399dfa42" }]
     }
   }
 }

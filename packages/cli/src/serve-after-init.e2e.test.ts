@@ -108,22 +108,23 @@ beforeAll(() => {
 afterAll(() => { if (work !== undefined) rmSync(work, { recursive: true, force: true }); });
 
 describe("omega serve after omega init's printed steps, on the packed and installed CLI", () => {
-  it("(i) installed omega init, its printed steps, then its printed omega serve: Ready block, and /health answers 200", { timeout: 600_000 }, async () => {
+  it("(i) installed omega init, its printed steps, then omega serve: Ready block, and /health answers 200", { timeout: 600_000 }, async () => {
     const start = path.join(work, "i");
     mkdirSync(start, { recursive: true });
     const init = ok(run(path.join(prefix, "bin", "omega"), ["init", "demo", "--sandbox", "none"], start), "installed omega init demo");
     let cwd = start;
-    let served: Served | undefined;
-    for (const step of nextSteps(init)) {
+    const steps = nextSteps(init);
+    expect(steps).toContain("omega dev");
+    for (const step of steps) {
       if (step.startsWith("cd ")) { cwd = unquote(step.slice(3)); continue; }
-      if (step === "omega chat" || step.startsWith("omega deploy") || step.startsWith("docker ")) continue;
-      if (step.startsWith("omega serve")) { served = await serveUntilReady(`${step} --port 0`, cwd); break; }
+      // Studio stays up until it is stopped; what the steps around it leave behind is what omega serve needs.
+      if (step === "omega dev" || step === "omega chat" || step.startsWith("omega deploy") || step.startsWith("docker ")) continue;
       ok(run("bash", ["-c", step], cwd), step);
     }
-    expect(served, `init printed no omega serve step:\n${init}`).toBeDefined();
-    expect(served!.ready[0], served!.output).toMatch(/^Ready: omega serve answers on http:\/\/127\.0\.0\.1:\d+$/u);
-    expect(served!.ready[3]).toBe("  Agents  agent");
-    expect(served!.health).toBe(200);
+    const served = await serveUntilReady("omega serve --token-file .omega/serve/token --create-token-file --port 0", cwd);
+    expect(served.ready[0], served.output).toMatch(/^Ready: omega serve answers on http:\/\/127\.0\.0\.1:\d+$/u);
+    expect(served.ready[3]).toBe("  Agents  workflow, agent");
+    expect(served.health).toBe(200);
   });
 
   it("(ii) checkout omega init and its printed pnpm install: the installed serve refuses with SERVE_PROJECT_CORE_MISMATCH, and its next command serves the project", { timeout: 600_000 }, async () => {

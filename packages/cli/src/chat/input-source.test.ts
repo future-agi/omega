@@ -1,6 +1,7 @@
 import { PassThrough } from "node:stream";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { bindEditorKeystroke, createChatBufferedLineQueueController, editLineInEditor, lineSource, splitEditorCommand } from "./input-source.js";
+import { EventEmitter } from "node:events";
 import { createChatInputCoordinator } from "./terminal-io.js";
 
 afterEach(() => {
@@ -52,6 +53,9 @@ it("stamps real readline submissions and retires a cancelled read without carryi
     await new Promise((resolve) => setTimeout(resolve, 150)); // sooner, it would be the rest of the same block
     tty.write("for the question\r");
     await expect(overComposer).resolves.toBe("for the question");
+    // The question opened as that line came in, so the line waits in the message for its own Enter.
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    tty.write("\r");
     await expect(composer).resolves.toEqual({ value: "for the composer", done: false });
 
     const finalRendered = vi.fn();
@@ -96,6 +100,19 @@ describe("pasted input at the terminal", () => {
     live = undefined;
     vi.restoreAllMocks();
   });
+
+  /** Counts the process SIGINTs raised, and keeps them from the test runner. */
+  const sigints = (): (() => number) => {
+    const emit = process.emit.bind(process) as (...args: unknown[]) => boolean;
+    let raised = 0;
+    vi.spyOn(process, "listenerCount").mockReturnValue(1);
+    vi.spyOn(process, "emit").mockImplementation(((...args: unknown[]) => {
+      if (args[0] !== "SIGINT") return emit(...args);
+      raised += 1;
+      return true;
+    }) as typeof process.emit);
+    return () => raised;
+  };
 
   it("keeps a paste out of an open question and in the next message", async () => {
     const { tty, composer, ask } = live = start();
@@ -153,8 +170,25 @@ describe("pasted input at the terminal", () => {
     expect(onInterrupt).toHaveBeenCalledTimes(1);
   });
 
-  it("ends the input on Ctrl-C when nothing is running, but first drops an unsent paste", async () => {
-    const { tty, composer } = live = start({ onInterrupt: () => false });
+  it("one Ctrl-C reaches running work once and keeps the input open; while that work stops, the next ends the input", async () => {
+    const answers = [true, false];
+    const onInterrupt = vi.fn(() => answers.shift() ?? false);
+    const raised = sigints();
+    const { tty, composer } = live = start({ onInterrupt });
+    const next = composer.next();
+    tty.write("\u0003");
+    tty.write("still here\r");
+    await expect(next).resolves.toEqual({ done: false, value: "still here" });
+    const last = composer.next();
+    tty.write("\u0003");
+    await expect(last).resolves.toEqual({ done: true, value: undefined });
+    expect(onInterrupt).toHaveBeenCalledTimes(2);
+    expect(raised()).toBe(0); // `onInterrupt` raises it for the running work itself
+  });
+
+  it.each([["nothing is running", { onInterrupt: () => false }], ["nobody handles it", {}]])("ends the input on Ctrl-C when %s, without a signal, but first drops an unsent paste", async (_name, options) => {
+    const raised = sigints();
+    const { tty, composer } = live = start(options);
     const next = composer.next();
     tty.write("\u001b[200~a\rb\u001b[201~\u0003");
     tty.write("typed\r");
@@ -162,6 +196,7 @@ describe("pasted input at the terminal", () => {
     const last = composer.next();
     tty.write("\u0003");
     await expect(last).resolves.toEqual({ done: true, value: undefined });
+    expect(raised()).toBe(0);
   });
 });
 

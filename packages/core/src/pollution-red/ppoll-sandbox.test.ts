@@ -114,6 +114,7 @@ function commandCases(): Record<string, FieldCase> {
     maxOutputBytes: { poison: () => 1 },
     onStderrChunk: { poison: () => recorder("inherited onStderrChunk") },
     onStdoutChunk: { poison: () => recorder("inherited onStdoutChunk") },
+    outputEncoding: { poison: () => "cp437" },
     signal: { poison: quietSignal },
     stdin: { poison: () => "INHERITED-STDIN" },
     timeoutMs: { poison: () => 1 }
@@ -138,13 +139,18 @@ function approvalPolicyCases(group: "commandApproval"): Record<string, FieldCase
 function antiLeakCases(): Record<string, FieldCase> {
   const empty = { antiLeak: {} };
   const guarded = { antiLeak: { readOnlyPaths: [INHERITED_CWD] } };
+  const closed = { antiLeak: { forbiddenNames: [PROBE_NAME] } };
   return {
+    allowedReads: { poison: () => [PROBE_NAME], setup: closed },
     commandMutationExemptPaths: { poison: () => [INHERITED_CWD], setup: guarded },
     commandMutationMetadataOnlyPaths: { poison: () => [INHERITED_CWD], setup: guarded },
     forbiddenCommandTokens: { poison: () => ["ppoll-probe"], setup: empty },
+    forbiddenNames: { poison: () => [PROBE_NAME], setup: empty },
     forbiddenPaths: { poison: () => [PROBE_NAME], setup: empty },
     onViolation: { poison: () => recorder("inherited onViolation"), setup: { antiLeak: { forbiddenCommandTokens: ["ppoll-probe"] } } },
     protectIgnoredPaths: { poison: () => true, setup: empty },
+    readOnlyNames: { poison: () => [PROBE_NAME], setup: empty },
+    readRefusalHint: { poison: () => () => "inherited hint", setup: closed },
     readOnlyPaths: { poison: () => [INHERITED_CWD], setup: empty }
   };
 }
@@ -175,6 +181,8 @@ function policyCases(adapter: "LocalSandbox" | "DockerSandbox"): Record<string, 
     dockerSocket: { poison: () => "host" },
     // The egress proxy's port filter: read only when `network: "egress"` is enforced, so a default policy never consults it.
     egressAllowedPorts: { poison: () => [1] },
+    // The egress proxy's decision callback: like the port filter, read only when `network: "egress"` is enforced.
+    egressDecisionSink: { poison: () => recorder("inherited egressDecisionSink") },
     egressAllowlist: { poison: () => ["ppoll.invalid"] },
     env: { poison: () => ({ PPOLL_POLICY_ENV: "inherited" }) },
     // Read when shell confinement is on (`confineShell: "auto"` confines on macOS; elsewhere it is inactive).
@@ -182,10 +190,14 @@ function policyCases(adapter: "LocalSandbox" | "DockerSandbox"): Record<string, 
     extraWritablePaths: { poison: () => ["/ppoll-inherited-writable"], setup: policy({ confineShell: "auto" }) },
     inheritEnv: { poison: () => true },
     kernelReadableProtectedPaths: { poison: () => [".ppoll-inherited-secret"], setup: policy({ confineShell: "auto" }) },
+    kernelReadableProtectedIdentities: { poison: () => ({ "/ppoll-inherited-directory": "1:1" }), setup: policy({ confineShell: "auto" }) },
     maxOutputBytes: { poison: () => 1 },
     network: { poison: () => "none" },
+    outputEncoding: { poison: () => "cp437" },
     provider: { poison: () => "ppoll-inherited-provider" },
     secretEnv: { poison: () => [HOST_ONLY] },
+    // Read on Linux without the mount namespace only.
+    unattended: { poison: () => true, setup: policy({ confineShell: "auto" }) },
     tempDirectory: { poison: () => "private" },
     timeoutMs: { poison: () => 1 },
     // An inherited trusted line must never let a line the caller's own allowlist refuses run.
@@ -198,6 +210,7 @@ function policyCases(adapter: "LocalSandbox" | "DockerSandbox"): Record<string, 
     // The caller names no root: the sandbox roots at the current directory, never at an inherited one.
     cases["root"] = { poison: () => fixture.other, setup: { policy: { mode: "local" }, command: () => ({ command: fixture.probe }) } };
   } else {
+    cases["containerRuntime"] = { poison: () => "podman" };
     cases["cpus"] = { poison: () => 0.5 };
     cases["dockerExecutable"] = { poison: () => "/ppoll-inherited/bin/docker" };
     cases["memory"] = { poison: () => "64m" };
@@ -224,6 +237,7 @@ function sandboxPolicyCases(adapter: "RemoteSandbox" | "createSandbox"): Record<
     inheritEnv: { poison: () => true },
     maxOutputBytes: { poison: () => 1 },
     network: { poison: () => "none" },
+    outputEncoding: { poison: () => "cp437" },
     provider: { poison: () => REMOTE_PROVIDER },
     root: { poison: () => fixture.other },
     secretEnv: { poison: () => [HOST_ONLY] },
@@ -390,6 +404,7 @@ const CASES: { readonly [A in AdapterName]: { readonly [G in keyof (typeof ADAPT
       // The caller names no runtime: the `docker` on PATH is used (the fixture's fake runtime), never an inherited binary.
       binaryPath: { poison: () => "/ppoll-inherited/bin/docker", setup: { config: () => ({ baseDir: fixture.containerBase }) } },
       capDropAll: { poison: () => false },
+      containerRuntime: { poison: () => "podman" },
       cpus: { poison: () => "7" },
       defaultTimeoutMs: { poison: () => 1 },
       image: { poison: () => "ppoll-inherited:image" },
@@ -823,21 +838,29 @@ function dumpCase(name: string, outcome: { clean: unknown; polluted: unknown; re
  */
 const DOCKER_BEYOND_RUN: Record<DockerSandboxScenario, Record<string, FieldCase>> = {
   files: {
+    allowedReads: { poison: () => [PROBE_NAME], setup: { antiLeak: { forbiddenNames: [PROBE_NAME] } } },
     commandMutationExemptPaths: { poison: () => [DOCKER_WRITE_TARGET], setup: { antiLeak: { readOnlyPaths: [INHERITED_CWD] } } },
     commandMutationMetadataOnlyPaths: { poison: () => [DOCKER_WRITE_TARGET], setup: { antiLeak: { readOnlyPaths: [INHERITED_CWD] } } },
     forbiddenCommandTokens: { poison: () => ["ppoll-probe"] },
+    forbiddenNames: { poison: () => [PROBE_NAME] },
     forbiddenPaths: { poison: () => [PROBE_NAME] },
     onViolation: { poison: () => recorder("inherited onViolation"), setup: { antiLeak: { readOnlyPaths: [DOCKER_WRITE_TARGET] } } },
     protectIgnoredPaths: { poison: () => true },
+    readOnlyNames: { poison: () => [DOCKER_WRITE_TARGET] },
+    readRefusalHint: { poison: () => () => "inherited hint", setup: { antiLeak: { forbiddenNames: [PROBE_NAME] } } },
     readOnlyPaths: { poison: () => [DOCKER_WRITE_TARGET] }
   },
   staging: {
+    allowedReads: { poison: () => [PROBE_NAME], setup: { antiLeak: { forbiddenNames: [PROBE_NAME] } } },
     commandMutationExemptPaths: { poison: () => [PROBE_NAME], setup: { antiLeak: { readOnlyPaths: [INHERITED_CWD] } } },
     commandMutationMetadataOnlyPaths: { poison: () => [PROBE_NAME], setup: { antiLeak: { readOnlyPaths: [INHERITED_CWD] } } },
     forbiddenCommandTokens: { poison: () => ["ppoll-probe"] },
+    forbiddenNames: { poison: () => [PROBE_NAME] },
     forbiddenPaths: { poison: () => [PROBE_NAME] },
     onViolation: { poison: () => recorder("inherited onViolation"), setup: { antiLeak: { readOnlyPaths: [PROBE_NAME] } } },
     protectIgnoredPaths: { poison: () => true },
+    readOnlyNames: { poison: () => [PROBE_NAME] },
+    readRefusalHint: { poison: () => () => "inherited hint", setup: { antiLeak: { forbiddenNames: [PROBE_NAME] } } },
     readOnlyPaths: { poison: () => [PROBE_NAME] }
   }
 };

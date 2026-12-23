@@ -9,15 +9,6 @@ export type ChatCompletionSource = (input: string) => ChatCompletionResult | Pro
 
 const DEFAULT_MAX_PATH_CANDIDATES = 60;
 const ABSOLUTE_MAX_PATH_CANDIDATES = 200;
-/**
- * Upper bound on how many raw directory entries the `@`-mention dropdown (I4) probes for file/dir kind in
- * one listing. The probe is one sandbox call per entry, fetched once per directory and cached by the
- * composer, so this bounds the cost on pathological directories (e.g. a `node_modules` root). Typical
- * project source directories sit far below it; the pure prefix filter narrows the visible rows afterward.
- */
-const MENTION_DIR_ENTRY_PROBE_LIMIT = 1_000;
-/** How many `@`-mention entries are classified at once (bounded so a huge directory cannot fan out). */
-const MENTION_CLASSIFY_CONCURRENCY = 32;
 const COMMAND_DISCOVERY_FILTER_COMPLETIONS = [
   ...CHAT_COMMAND_CATEGORY_ORDER.flatMap((category) => [
     `/commands --category ${category}`,
@@ -161,7 +152,8 @@ export interface ChatCompletionPathEntry {
 }
 
 export type ChatCompletionListFiles = (path: string) => Promise<readonly string[]>;
-export type ChatCompletionListPathEntries = (path: string) => Promise<readonly ChatCompletionPathEntry[]>;
+/** A folder's entries; with `namePrefix`, those whose name starts with it. */
+export type ChatCompletionListPathEntries = (path: string, namePrefix?: string) => Promise<readonly ChatCompletionPathEntry[]>;
 
 export interface ChatCompletionSourceInput {
   readonly commandNames: readonly string[];
@@ -361,7 +353,7 @@ async function completeSlashPathArgumentFromEntries(
   const target = splitMentionPath(arg.path);
   let entries: readonly ChatCompletionPathEntry[];
   try {
-    entries = await listPathEntries(target.dir);
+    entries = await listPathEntries(target.dir, target.base);
   } catch {
     return [[], input];
   }
@@ -476,7 +468,7 @@ export async function completeMentionPathFromEntries(
   const target = splitMentionPath(mention.path);
   let entries: readonly ChatCompletionPathEntry[];
   try {
-    entries = await listPathEntries(target.dir);
+    entries = await listPathEntries(target.dir, target.base);
   } catch {
     return [[], mention.token];
   }
@@ -504,41 +496,6 @@ export function completeMentionPathEntries(
     .slice(0, limit)
     .map((entry) => formatMentionCandidate(target.displayPrefix, entry.name, entry.kind, mention.lineRangeSuffix));
   return [candidates, mention.token];
-}
-
-/**
- * List a directory's entries classified as file/directory for the `@`-mention dropdown (I4). Reuses the
- * sandbox-governed `listFiles` plus the SAME file/dir/denied classification as line-based completion, so the
- * picker can never surface a path the sandbox would refuse (denied entries are dropped). A throw from the
- * directory listing itself (denied / missing dir) propagates — the caller catches it and shows no menu. The
- * raw entry count is bounded by `MENTION_DIR_ENTRY_PROBE_LIMIT`; the composer fetches once per directory and
- * the pure `completeMentionPathEntries` filters by the typed prefix in-memory afterward.
- */
-export async function listMentionPathEntries(
-  dir: string,
-  listFiles: ChatCompletionListFiles,
-  maxEntries = MENTION_DIR_ENTRY_PROBE_LIMIT
-): Promise<readonly ChatCompletionPathEntry[]> {
-  const names = await listFiles(dir);
-  const limit = Math.max(0, maxEntries);
-  const out: ChatCompletionPathEntry[] = [];
-  const sorted = [...names].filter((name) => name.length > 0).sort((left, right) => left.localeCompare(right));
-  // Each entry is classified by probing it through the SAME sandbox `listFiles` (that probe is also
-  // what drops denied paths, so it stays). The probes used to run one after another — up to a
-  // thousand sequential directory reads before the dropdown could appear at the repo root or in
-  // `node_modules/`. They now run in bounded batches, in order, stopping once the limit is filled.
-  for (let at = 0; at < sorted.length && out.length < limit; at += MENTION_CLASSIFY_CONCURRENCY) {
-    const batch = sorted.slice(at, at + MENTION_CLASSIFY_CONCURRENCY);
-    const kinds = await Promise.all(batch.map((name) => classifyCompletionEntry(joinCompletionPath(dir, name), listFiles)));
-    for (let index = 0; index < batch.length && out.length < limit; index += 1) {
-      const kind = kinds[index];
-      if (kind === undefined || kind === "denied") {
-        continue;
-      }
-      out.push({ name: batch[index]!, kind });
-    }
-  }
-  return out;
 }
 
 export interface ActiveMentionToken {
@@ -591,7 +548,7 @@ export function splitMentionPath(rawPath: string): {
   };
 }
 
-async function classifyCompletionEntry(
+export async function classifyCompletionEntry(
   relPath: string,
   listFiles: ChatCompletionListFiles
 ): Promise<"file" | "directory" | "denied"> {
@@ -603,7 +560,7 @@ async function classifyCompletionEntry(
   }
 }
 
-function joinCompletionPath(dir: string, entry: string): string {
+export function joinCompletionPath(dir: string, entry: string): string {
   return dir === "." || dir.length === 0 ? entry : `${dir}/${entry}`;
 }
 

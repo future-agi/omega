@@ -7,6 +7,7 @@ import { buildK1Display, k1OriginalRedactions, type K1DisplayEnvelope, type K1Se
   type K1FieldInput, type K1SourceSpan, type K1Part, type K1ByteDomain, type K1Line,
   type K1Requirement, type K1Problem } from "./decision-surface-envelope.js";
 import { countAddedRedactionSpans } from "./terminal-text-sanitizer.js";
+import { maskKnownValues } from "../environment-variable-name.js";
 import { sanitizeApprovalText } from "./approval-visible-text.js";
 
 /**
@@ -31,7 +32,8 @@ const DIFF_HEADER = /^(?:diff --git |new file mode |deleted file mode |index |--
 
 /** One display-safe line: no escape sequences or control bytes from the file, tabs as two spaces. */
 function displayLine(line: string): string {
-  return sanitizeApprovalText(line).replace(/\t/g, "  ");
+  const shown = sanitizeApprovalText(line);
+  return shown.includes("\t") ? maskKnownValues(shown, { onScreen: true }).replace(/\t/g, "  ") : shown; // two spaces inside a value would keep it from being found
 }
 
 function capLines(lines: readonly string[], maxLines: number): string {

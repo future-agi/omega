@@ -235,10 +235,10 @@ describe("SURF-01: --help never runs a command", () => {
 
   /** The run's own help: each route's time limit, the --max-seconds row with its defaults, and the exit codes. */
   const SOCIETY_RUN_OWN_HELP = [
-    "fixed (default): a team with roles from the goal, one synthesized answer, 60 s in all.",
-    "elastic: members scale to the independent parts of the goal, 120 s in all.",
-    "tree: the society tree with omega chat's execution verifier, 180 s in all;",
-    "--max-seconds <n>         The whole run's time limit in seconds, 1 to 3600, on every route (default: 60 fixed, 120 elastic, 180 tree).",
+    "fixed (default): a team with roles from the goal, one synthesized answer, 30 minutes in all.",
+    "elastic: members scale to the independent parts of the goal, and its time with them.",
+    "tree: the society tree with omega chat's execution verifier, 30 minutes in all;",
+    "--max-seconds <n>         The whole run's time limit in seconds, 1 to 2147483, on every route (default: 1800; on elastic it grows with the plan).",
     "Exit codes:"
   ];
 
@@ -308,7 +308,7 @@ describe("SURF-01: --help never runs a command", () => {
     const flagFirst = await help(["society", "run", "--goal", "x", "--help"]);
     expect(flagFirst).toContain("omega society run --goal <text> [--route <route>]");
     expect(flagFirst).toContain("Every public command: omega help --all");
-    expect(flagFirst).not.toContain("180 s in all");
+    expect(flagFirst).not.toContain("30 minutes in all");
     expect(tree(home) + tree(project)).toBe(before);
   });
 

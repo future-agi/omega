@@ -58,6 +58,12 @@ export function requestsHelp(args: readonly string[]): boolean {
   return args.some((arg) => arg === "--help" || arg === "-h");
 }
 
+/** {@link requestsHelp} for a whole command line, its command first. In a chat launch, what follows `--` is the prompt. */
+export function commandRequestsHelp(args: readonly string[]): boolean {
+  const end = args[0] === "chat" ? args.indexOf("--") : -1;
+  return requestsHelp(args.slice(1, end < 0 ? undefined : end));
+}
+
 function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }

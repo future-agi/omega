@@ -40,7 +40,7 @@ export const GATED_SITES: readonly GatedSite[] = [
   { file: "chat/unattended-trust-gate.ts", baseLine: 211, call: "return directoryTrustAllowsRelaxations(input)", gates: "the reduced-trust session notice (chat-command.ts:597, tui/live-controller.ts:5483) and whether a piped run stops at its first command" },
   { file: "chat/background-runtime.ts", baseLine: 613, call: "trustAllowsAutoApprovals: directoryTrustAutoApprovalGate({", gates: "background-lane approval gate: carried /approve prefixes and saved rules" },
   { file: "chat/learned-skills-loader.ts", baseLine: 103, call: "directoryTrustAllowsRelaxations({ workspaceRoot: root, env })", gates: "stored learned skills, runbooks and signed skills loaded into the chat" },
-  { file: "chat/workspace-subagents.ts", baseLine: 48, call: "!directoryTrustAllowsRelaxations({ workspaceRoot, env: io.env ?? process.env })", gates: ".omega/agents/*.json workspace subagents admitted (their spec text is a subagent system prompt)" },
+  { file: "chat/workspace-subagents.ts", baseLine: 48, call: "directoryTrustAllowsRelaxations({ workspaceRoot, env: io.env ?? process.env })", gates: ".omega/agents/*.json workspace subagents admitted (their spec text is a subagent system prompt)" },
   { file: "chat/slash-command-composition.ts", baseLine: 938, call: "getTrustAllowsFileInstructions: () => directoryTrustAllowsRelaxations({", gates: "/init project scan: repo instruction files" },
   { file: "chat/tui/live-controller.ts", baseLine: 5965, call: "const trustOk = directoryTrustAllowsRelaxations({", gates: "TUI approval overlay: a saved approval rule answers without asking" },
   { file: "chat/tui/live-controller.ts", baseLine: 6072, call: "directoryTrustAutoApprovalGate({ workspaceRoot: options.workspaceRoot, env: options.io.env ?? process.env }),", gates: "TUI chat approval gate: saved rules and /approve prefixes" },
@@ -108,6 +108,7 @@ export const ANSWER_CONSUMERS: Readonly<Record<string, string>> = {
  */
 export const NON_GATING_READERS: Readonly<Record<string, string>> = {
   "chat/directory-trust-argv.ts": "--trust-directory compares the decision being asserted with the one recorded (re-decision rules)",
+  "connect/project-provider-boundary.ts": "when the folder was trusted, to tell whether an earlier release already used its providers (connect/model-registry-providers.ts reads the trust itself through the predicate)",
   "chat/directory-trust-command.ts": "omega permissions trust-directory compares the decision being recorded with the one recorded",
   "chat/tui/App.tsx": "the /trust card's current-state line and the note after a choice (wording only)",
   "chat/directory-trust-line-card.ts": "line mode's trust card: which note follows the operator's answer (wording only)",

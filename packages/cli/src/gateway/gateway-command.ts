@@ -167,7 +167,18 @@ export async function runGatewayCommand(args: readonly string[], io: ChatCommand
   });
   // Each message's delivery starts without waiting for the one before it, so the brain sees every queued
   // message and can bound each sender's queue; the poller still confirms an update only once it settled.
-  const poller = createTelegramPoller({ botToken, runner, concurrentDispatch: true });
+  const poller = createTelegramPoller({
+    botToken,
+    runner,
+    concurrentDispatch: true,
+    onStatus: (status) => {
+      if (status.state === "connecting") { writeOut(io, `  · connecting to Telegram (attempt ${status.attempt})…\n`); }
+      else if (status.state === "connected") { writeOut(io, "  ✓ connected to Telegram\n"); }
+      else if (status.state === "reconnecting") {
+        writeOut(io, `  · Telegram connection lost: ${maskEchoedValue(status.error)} · retrying in ${Math.ceil(status.retryInMs / 1000)}s\n`);
+      } else { writeOut(io, `  ✗ Telegram connection failed: ${maskEchoedValue(status.error)}\n`); }
+    }
+  });
 
   const connected = await poller.start();
   if (!connected) {
@@ -178,9 +189,9 @@ export async function runGatewayCommand(args: readonly string[], io: ChatCommand
   // The stop handlers go in before the live line: whoever runs the bot may signal it as soon as that line shows.
 
   await new Promise<void>((resolve) => {
-    const onStop = (): void => { process.off("SIGINT", onStop); process.off("SIGTERM", onStop); void stopping.stop(poller, (line) => writeOut(io, line)).finally(resolve); };
+    let stopped: Promise<void> | undefined; const onStop = (): void => { if (stopped !== undefined) return; stopped = stopping.stop(poller, (line) => writeOut(io, line)); process.off("SIGINT", onStop); process.off("SIGTERM", onStop); void stopped.finally(() => { if (!commandOwnsProcess()) process.off("SIGHUP", onHangup); resolve(); }); };
     process.on("SIGINT", onStop);
-    process.on("SIGTERM", onStop);
+    process.on("SIGTERM", onStop); const onHangup = (): void => { outliveReader(); onStop(); }; process.on("SIGHUP", onHangup); // a closed terminal can send several: a later one changes nothing
     writeOut(io, `  ✓ live on ${config.platform} as ${cliRunner.model || "(starting)"} · allowlist: ${[...config.allowed].join(", ")}\n  DM your bot. Ctrl-C to stop.\n`);
   });
   writeOut(io, "\nomega gateway — stopped.\n");
@@ -189,4 +200,5 @@ export async function runGatewayCommand(args: readonly string[], io: ChatCommand
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { maskEchoedSpan, maskEchoedValue } from "../environment-variable-name.js";
-import { createGatewayStop } from "./gateway-stop.js";
+import { createGatewayStop, outliveReader } from "./gateway-stop.js";
+import { commandOwnsProcess } from "../bin-process.js";

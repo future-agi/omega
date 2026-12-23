@@ -1,7 +1,12 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { InMemoryDurableRunStore, InMemoryMemoryStore } from "@omega/core";
+import {
+  createProviderFromModel,
+  InMemoryDurableRunStore,
+  InMemoryMemoryStore,
+  type ModelProvider,
+} from "@omega/core";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { chatCommand } from "../chat-command.js";
 import {
@@ -14,7 +19,13 @@ import {
 } from "../connect/project-provider-boundary.js";
 import { augmentArgsWithConfig, loadChatConfig } from "./config.js";
 import { holdDirectoryTrustForSession } from "./directory-trust.js";
-import { projectModelLine, projectSummaryModelLine } from "./project-model-notice.js";
+import {
+  createProjectSummaryModelNote,
+  projectModelLine,
+  projectSummaryModelLine,
+  summariesKeepChatModel,
+} from "./project-model-notice.js";
+import { bindLiveChatSession, switchLiveChatSession } from "./session-switch.js";
 import { createLiveTuiController } from "./tui/live-controller.js";
 
 let workspaceRoot = "";
@@ -161,6 +172,9 @@ it("--json writes the line to stderr before the first request and leaves stdout 
   const typed = await run(["--json", "--model", "dear"]);
   expect(typed.events).toContain("request dear");
   expect(typed.said).toEqual([]);
+  const joined = await run(["--json", "--model=other"]);
+  expect(joined.events).toContain("request other");
+  expect(joined.said).toEqual([]);
   expect([chosen.code, chosen.records]).toEqual([typed.code, typed.records]);
 }, 60_000);
 
@@ -188,19 +202,60 @@ it("the summary model line is for a model the project's file names and the perso
   expect(line()).toBeUndefined();
 });
 
+it("a benchmark's release route and a spending cap each keep every summary with the chat's model", () => {
+  const keep = (providerOperationDeadline: string, budgetUsd: number | undefined) =>
+    summariesKeepChatModel({ providerOperationDeadline, budgetUsd });
+  expect(keep("300000ms", undefined)).toBe(false);
+  expect(keep("none", undefined)).toBe(true);
+  expect(keep("300000ms", 1)).toBe(true);
+});
+
+it("a chat resumed in place has its own record of the summary model line", async () => {
+  const store = new InMemoryDurableRunStore();
+  const agent = { id: "chat", name: "Chat", instructions: "", model: "fixture" };
+  const create = () => store.create({ agent, input: { input: "" } });
+  const [first, second] = [await create(), await create()];
+  bindLiveChatSession(store, { sessionId: "first", recordId: first.id });
+  const said: string[] = [];
+  let line = "summaries by other";
+  const note = createProjectSummaryModelNote({ line: () => line, say: (text) => said.push(text) });
+  const checkIn = async (recordId?: string) => {
+    if (recordId !== undefined) switchLiveChatSession(store, { sessionId: recordId, recordId });
+    said.length = 0;
+    await note.check();
+    return [...said];
+  };
+  note.restore(store, first);
+  expect(await checkIn()).toEqual([line]);
+  expect(await checkIn()).toEqual([]);
+  // The other chat has not said it yet; back in the first one it has.
+  expect(await checkIn(second.id)).toEqual([line]);
+  expect(await checkIn(first.id)).toEqual([]);
+  line = "summaries by third";
+  expect(await checkIn()).toEqual([line]);
+  expect(await checkIn(second.id)).toEqual([line]);
+});
+
 it("the full-screen chat says it once, not again when resumed, and again when the project's file changes", async () => {
   write(OWN, mine("cheap"));
   const sessionStore = new InMemoryDurableRunStore();
-  const open = async (more: readonly string[] = []) => {
+  let requests = 0;
+  const mineChat = ["--backend", "mine", "--session", "chat-summary-model"];
+  const fetch = (async () => {
+    requests += 1;
+    return new Response("{}", { status: 400 });
+  }) as typeof globalThis.fetch;
+  const open = async (args: readonly string[] = mineChat, provider?: ModelProvider) => {
     const said: string[] = [];
     const controller = createLiveTuiController({
-      args: ["--backend", "mine", "--session", "chat-summary-model", "--no-society-auto", ...more],
+      args: [...args, "--no-society-auto"],
       workspaceRoot,
       io: {
         env,
         sessionStore,
         memory: new InMemoryMemoryStore(),
-        fetch: (async () => new Response("{}", { status: 400 })) as typeof fetch,
+        fetch,
+        ...(provider !== undefined ? { provider } : {}),
       },
     });
     const handlers = {
@@ -229,10 +284,19 @@ it("the full-screen chat says it once, not again when resumed, and again when th
   await resumed.controller.stop?.();
 
   write(PROJECT, { version: 1, compaction: { fastModel: "third" } });
-  // With a spending cap every summary stays with the chat's own model.
-  const capped = await open(["--max-budget-usd", "1"]);
+  // With a spending cap every summary stays with the chat's own model. A cap needs a model with a list price.
+  const model = "openai:gpt-4o-mini";
+  const priced = createProviderFromModel(model, { apiKey: "placeholder", env: {}, fetch });
+  const inChat = (id: string) => ["--model", model, "--session", id];
+  const capped = await open([...inChat("capped"), "--max-budget-usd", "1"], priced);
+  requests = 0;
+  capped.controller.submit("hello");
+  await vi.waitFor(() => expect(requests).toBeGreaterThan(0), 15_000);
   expect(capped.lines()).toEqual([]);
   await capped.controller.stop?.();
+  const uncapped = await open(inChat("uncapped"), priced);
+  expect(uncapped.lines()).toHaveLength(1);
+  await uncapped.controller.stop?.();
   const changed = await open();
   expect(changed.lines()).toEqual([
     "This project has its chat summaries (/compact) written by third: compaction.fastModel in .omega/models.json",

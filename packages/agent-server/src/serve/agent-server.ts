@@ -20,12 +20,12 @@ import { randomBytes } from "node:crypto";
 import { statSync } from "node:fs";
 import path from "node:path";
 import {
-  openPostgresRevisionLedger, revisionOverlapEnabled, type RevisionDrainState, listAllStudioRunCandidates, startStudioServer, StudioSessionKeys, STUDIO_CONTEXT_REPAIR_POLICY_RECORD_STORE_ENV, STUDIO_CONTEXT_STORE_ENV, studioToolJournalEnv, withoutStudioToolJournalEnv, STUDIO_TOOL_JOURNAL_REQUIRED_ENV, StudioDevStore, StudioWorkerHost, checkStudioRunStoreUrl, openStudioRunStoreUrl,
+  openPostgresRevisionLedger, revisionOverlapEnabled, type StudioModelRefusal, type RevisionDrainState, listAllStudioRunCandidates, startStudioServer, StudioSessionKeys, STUDIO_CONTEXT_REPAIR_POLICY_RECORD_STORE_ENV, STUDIO_CONTEXT_STORE_ENV, studioToolJournalEnv, withoutStudioToolJournalEnv, STUDIO_TOOL_JOURNAL_REQUIRED_ENV, StudioDevStore, StudioWorkerHost, checkStudioRunStoreUrl, openStudioRunStoreUrl,
   type StudioProject, type StudioServerHandle, type StudioDeploymentStop, MASK_KEY_ENV, parseStudioMaskKey
 } from "@omega/studio";
 import { studioChatTurnOf } from "@omega/studio-protocol";
 import { SERVE_ACTION_TABLE, SERVE_ALLOW_ALL, SERVE_RUN_ANALYTICS_KEY, type ServeAuthenticate, type ServeAuthHandlers } from "./auth/actions.js";
-import { loadProjectAuth } from "./auth/project-auth.js";
+import { loadProjectAuth } from "./auth/project-auth.js"; import { serveUnmatchedAuthWarning, validateServeAuthHandlerKeys, withDenyUnmatchedServeAuth } from "./auth/policy-checks.js";
 import { a2aTaskInScopeOf, bindThreadResourceAuth, interruptThreadOf, runThreadOf } from "./auth/thread-resources.js";
 import type { ServeStorePolicy } from "./auth/store-policy.js";
 export type { ServeStorePolicy } from "./auth/store-policy.js";
@@ -35,6 +35,7 @@ import { startFrontServer, type FrontServer } from "./front-server.js";
 import { SERVE_MOUNTS } from "./mounts/index.js";
 import { threadPruneMount } from "./thread-prune.js"; import { presetDeleteMount } from "./preset-delete.js"; import { createLocalDeploymentsMount } from "./local-deployments.js";
 import { createCustomMount } from "./mounts/custom.js";
+import { createSwarmMount } from "./mounts/swarm.js";
 import { createSlackChannelMount, resolveSlackChannel, type SlackChannelConfig } from "./mounts/channels-slack.js";
 import { createGmailChannelMount, resolveGmailChannel, type GmailChannelConfig } from "./mounts/channels-gmail.js";
 import { createTeamsChannelMount, resolveTeamsChannel, type TeamsChannelConfig } from "./mounts/channels-teams.js";
@@ -57,6 +58,7 @@ import { serveMemories } from "./memories-mount.js";
 import { createServeMemoryDreaming, type ServeMemoryDreaming, type ServeMemoryDreamingOptions } from "./memory-dreaming.js";
 import { resolveServeMaxConcurrentRuns, resolveServeOverloadRetryAfterSeconds } from "./overload-gate.js";
 import { createRevisionRuntime, preparedRevisionRuntime, type ManagedRuntimeOptions } from "./revision-runtime.js";
+import { serveWorkerLine } from "./worker-log.js";
 import { serveAdmission, serveCronRevision, serveRevisionDigest, type AgentServerStage } from "./revision-staging.js";
 export const DEFAULT_SERVE_HOST = "127.0.0.1";
 export const DEFAULT_SERVE_PORT = 8080;
@@ -125,7 +127,7 @@ export interface AgentServerOptions {
    * served document whether an authorization function can refuse a request (serveHasAuthFunctions), so the table must not
    * change afterwards.
    */
-  readonly auth?: ServeAuthHandlers;
+  readonly auth?: ServeAuthHandlers; /** How unmatched routes behave when custom `auth` handlers omit `"*"` (`"allow"` default; `"deny"` fails closed with 403). */ readonly unmatchedAuthPolicy?: "allow" | "deny";
   /** One Slack app per entry; entryIds must be unique within this channel kind. */
   readonly slack?: SlackChannelConfig | readonly SlackChannelConfig[];
   /** One Gmail mailbox per entry; entryIds must be unique within this channel kind. */
@@ -158,6 +160,8 @@ export interface AgentServerOptions {
   readonly maxConcurrentRuns?: number | false;
   /** Whole seconds sent in `Retry-After` on overload 503 responses (defaults to OMEGA_SERVE_OVERLOAD_RETRY_AFTER_SECONDS or 1). */
   readonly overloadRetryAfterSeconds?: number;
+  /** The models this server refuses, asked before each run and each try (`omega serve` passes the managed model policy); absent, none. */
+  readonly modelRefusal?: StudioModelRefusal;
 }
 
 export interface DrainReport {
@@ -263,7 +267,7 @@ async function startWithProjectAuth(
     throw new Error("Invalid project auth configuration");
   }
   const authenticate = projectAuth?.authenticate ?? options.authenticate;
-  const auth = projectAuth?.auth ?? options.auth;
+  const rawAuth = projectAuth?.auth ?? options.auth; if (projectAuth === undefined) validateServeAuthHandlerKeys(rawAuth); const unmatchedPolicy = Object.hasOwn(options, "unmatchedAuthPolicy") ? options.unmatchedAuthPolicy : undefined; if (unmatchedPolicy !== undefined && unmatchedPolicy !== "allow" && unmatchedPolicy !== "deny") throw new Error('unmatchedAuthPolicy must be "allow" or "deny"'); const auth = unmatchedPolicy === "deny" ? withDenyUnmatchedServeAuth(rawAuth ?? {}) : rawAuth; const unmatchedAuthNotice = serveUnmatchedAuthWarning(auth); if (unmatchedAuthNotice !== undefined) process.stderr.write(`${unmatchedAuthNotice}\n`);
   const storePolicy = projectAuth?.storePolicy ?? options.storePolicy;
   // Org-scoped auth (the condition the identity's `authHandlers` reports) over the host memory store the memories mount serves
   // needs a store that declares `tenancy: "multi-tenant"` as its own field; a prototype's value does not count. Serve builds no
@@ -353,8 +357,10 @@ async function startWithProjectAuth(
   refuseJsWorkerUnderLayoutH(projectPath, layoutH); // Layout H: no JS or TS project code in a host-run worker.
   const worker = await StudioWorkerHost.start({
     target: { kind: "project", path: projectPath }, root, reload: "off", env, startupMode: "serve",
-    ...(options.workerExecArgv === undefined ? {} : { execArgv: options.workerExecArgv })
+    ...(options.workerExecArgv === undefined ? {} : { execArgv: options.workerExecArgv }),
+    ...(Object.hasOwn(options, "modelRefusal") && options.modelRefusal !== undefined ? { modelRefusal: options.modelRefusal } : {})
   });
+  worker.subscribe(({ event }) => { const line = serveWorkerLine(event); if (line !== undefined) process.stderr.write(`omega serve: ${line}\n`); });
   const storeMove = new AbortController(); // aborted when the dev store closes: the project Store move stops with it
   let devStore: StudioDevStore | undefined;
   let studio: StudioServerHandle | undefined; let telemetry: ReturnType<typeof createAgentServerTelemetryMount> | undefined;
@@ -365,6 +371,7 @@ async function startWithProjectAuth(
   const telegram: ReturnType<typeof createTelegramChannelMount>[] = [];
   const whatsapp: ReturnType<typeof createWhatsAppChannelMount>[] = [];
   let front: FrontServer;
+  let swarm: ReturnType<typeof createSwarmMount> | undefined;
   let crons: ServeCrons | undefined;
   let dreaming: ServeMemoryDreaming | undefined;
   let draining = false;
@@ -485,6 +492,13 @@ async function startWithProjectAuth(
       options: Object.hasOwn(options, "memoryDreaming") ? options.memoryDreaming : undefined
     });
     const admission = serveAdmission(devStore, managed); // revision overlap on (the default) and managed only
+    swarm = createSwarmMount({
+      databasePath: `${path.resolve(options.storePath)}.swarm.sqlite`,
+      ownerId: `omega-serve-${process.pid}-${randomBytes(8).toString("hex")}`,
+      ...(runStoreUrl === undefined ? {} : { mailbox: { postgres: { connectionString: runStoreUrl } } }),
+      ...(isServeTokenDigest(options.token) ? {} : { operatorToken: options.token }),
+      publicOrigin: () => front?.publicOrigin
+    });
     const maxConcurrentRuns = resolveServeMaxConcurrentRuns(Object.hasOwn(options, "maxConcurrentRuns") ? options.maxConcurrentRuns : undefined, startEnv);
     const overloadRetryAfterSeconds = resolveServeOverloadRetryAfterSeconds(Object.hasOwn(options, "overloadRetryAfterSeconds") ? options.overloadRetryAfterSeconds : undefined, startEnv);
     front = await startFrontServer({
@@ -515,7 +529,7 @@ async function startWithProjectAuth(
       worker: () => ({ ...worker.info(), inFlight: worker.inFlight }), env: options.env ?? process.env,
       ...(boundAuth === undefined ? {} : { auth: boundAuth }), mounts: [...slack, ...gmail, ...teams, ...telegram, ...whatsapp, serveMemoryStore(devStore, { ...memoryStore, storePolicy, project: () => worker.project, signal: storeMove.signal }),
         ...(omegaMemoryStore === undefined ? [] : [serveMemories(devStore, omegaMemoryStore, storePolicy)]), crons.mount, threadPruneMount, presetDeleteMount, createLocalDeploymentsMount({ projectRoot: root, project: () => worker.project.name, onReadError: (name, error) => { process.stderr.write(`omega serve: the local deployment record ${name} could not be read (${error instanceof Error ? `${error.name}: ${error.message}` : "error"})\n`); },
-          runtimeStop: async (name, record) => { if (!Object.hasOwn(record, "managed")) return undefined; const [{ liveRuntimeStop }, { spawnDocker }] = await Promise.all([import("../deploy/local-docker-ops.js"), import("../deploy/docker-runner.js")]); return await liveRuntimeStop(spawnDocker(), root, name, record); }, runtimeRuns: async (name, record) => { if (!Object.hasOwn(record, "managed")) return undefined; const [{ liveRunCount }, { spawnDocker }] = await Promise.all([import("../deploy/local-runtime-runs.js"), import("../deploy/docker-runner.js")]); return await liveRunCount(spawnDocker(), root, name, record); }, runtimeContainer: async (_name, record) => { const [{ readLiveContainer }, { spawnDocker }] = await Promise.all([import("./local-deployments-container.js"), import("../deploy/docker-runner.js")]); return await readLiveContainer(spawnDocker(), record); } }), custom, telemetry.mount, ...SERVE_MOUNTS],
+          runtimeStop: async (name, record) => { if (!Object.hasOwn(record, "managed")) return undefined; const [{ liveRuntimeStop }, { spawnDocker }] = await Promise.all([import("../deploy/local-docker-ops.js"), import("../deploy/docker-runner.js")]); return await liveRuntimeStop(spawnDocker(), root, name, record); }, runtimeRuns: async (name, record) => { if (!Object.hasOwn(record, "managed")) return undefined; const [{ liveRunCount }, { spawnDocker }] = await Promise.all([import("../deploy/local-runtime-runs.js"), import("../deploy/docker-runner.js")]); return await liveRunCount(spawnDocker(), root, name, record); }, runtimeContainer: async (_name, record) => { const [{ readLiveContainer }, { spawnDocker }] = await Promise.all([import("./local-deployments-container.js"), import("../deploy/docker-runner.js")]); return await readLiveContainer(spawnDocker(), record); } }), custom, telemetry.mount, ...(swarm === undefined ? [] : [swarm.mount]), ...SERVE_MOUNTS.filter(mount => mount.name !== "swarm")],
       ...(authenticate === undefined ? {} : { authenticate }),
       authUserEmail: authUserEmailOn(options, options.env ?? process.env),
       threadExists: async id => await devStore!.records.threads.get(id) !== undefined,
@@ -548,7 +562,7 @@ async function startWithProjectAuth(
       await studio?.close();
       await managed?.revokeAsync();
     } catch { managed?.stop(); }
-    await telemetry?.shutdown().catch(() => undefined); storeMove.abort();
+    await telemetry?.shutdown().catch(() => undefined); swarm?.close(); storeMove.abort();
     devStore?.close();
     throw error;
   }
@@ -619,6 +633,7 @@ async function startWithProjectAuth(
           await sender?.stop();
           await (cronsStopped ?? cronLoop.stop()).catch(() => undefined);
           await (dreamingStopped ?? dreamRunner?.stop())?.catch(() => undefined);
+          swarm?.close();
           // After the front: requests still answered while draining need their auth.
           await projectAuth?.close?.();
         } finally { managed?.stop(); }

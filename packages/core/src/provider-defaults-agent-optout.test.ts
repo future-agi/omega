@@ -86,6 +86,20 @@ describe("providerDefaults on the agent", () => {
     expect(off.body.context_management).toBeDefined();
   });
 
+  it("an openai: model string sends a tier only when the agent or runAgent asks for it, and runAgent's setting wins", async () => {
+    const tierFor = async (agentOptions: Record<string, unknown>, runOptions: Record<string, unknown> = {}) => {
+      const seen = recorder(() => openaiSse());
+      vi.stubGlobal("fetch", seen.fetchImpl);
+      vi.stubEnv("OPENAI_API_KEY", KEY);
+      await runAgent(agent({ name: "a", instructions: "x", model: "openai:o4-mini", tools: [weather], ...agentOptions } as never), "hi", runOptions as never);
+      return seen.sent.map((request) => request.body.service_tier);
+    };
+    expect(await tierFor({})).toEqual([undefined]);
+    expect(await tierFor({ providerDefaults: { serviceTier: "priority" } })).toEqual(["priority"]);
+    expect(await tierFor({}, { providerDefaults: { serviceTier: "priority" } })).toEqual(["priority"]);
+    expect(await tierFor({ providerDefaults: { serviceTier: "priority" } }, { providerDefaults: false })).toEqual([undefined]);
+  });
+
   it("runAgent's own providerDefaults wins over the agent's", async () => {
     const sent = await sentFor({ providerDefaults: false }, { providerDefaults: { promptCacheTtl: false } });
     expect(serverToolNames(sent.body)).toEqual(["web_search", "web_fetch"]);
@@ -131,17 +145,17 @@ describe("appliedDefaults.optOut and effort", () => {
     });
   });
 
-  it("a model-string OpenAI reasoning model: summary and tier through providerDefaults, and the effort is recorded", async () => {
+  it("a model-string OpenAI reasoning model: the summary through providerDefaults, and the effort is recorded", async () => {
     const provider = createProviderFromModel("openai:o4-mini", { apiKey: KEY, fetch: recorder(() => openaiSse()).fetchImpl, retry: false, env: {} });
     const applied = await appliedDefaults(provider, "openai:o4-mini", { run: { modelSettings: { reasoningEffort: "low" } } });
-    expect(applied.optOut).toEqual({ reasoningSummary: "providerDefaults: { reasoningSummary: false }", serviceTier: "providerDefaults: { serviceTier: false }" });
+    expect(applied.optOut).toEqual({ reasoningSummary: "providerDefaults: { reasoningSummary: false }" });
     expect(applied.effort).toBe("low");
   });
 
   it("structuredResponsesModel: the hint names its own options, and the provider's effort is recorded", async () => {
     const provider = structuredResponsesModel({ id: "reasoner", model: "o4-mini", baseUrl: "https://api.openai.com/v1", apiKey: KEY, reasoningEffort: "medium", fetch: recorder(() => openaiSse()).fetchImpl } as never);
     const applied = await appliedDefaults(provider, "reasoner");
-    expect(applied.optOut).toEqual({ reasoningSummary: "reasoningSummary: false", serviceTier: "serviceTier: false" });
+    expect(applied.optOut).toEqual({ reasoningSummary: "reasoningSummary: false" });
     expect(applied.effort).toBe("medium");
   });
 

@@ -464,3 +464,85 @@ describe.each(["stream", "generate"] as const)("connection-class backoff: the fi
     expect(capped.delays()).toEqual([10, 10, 10]);
   });
 });
+
+describe.each(["stream", "generate"] as const)("a drop that a rule of the caller lets through: %s", (mode) => {
+  const run = async (fault: Fault, connectionBackoff: ModelRetryOptions["connectionBackoff"], more: ModelRetryOptions = {}) => {
+    const clock = virtualClock();
+    const wire = outage(clock, mode, fault, 600_000);
+    const log = newLog();
+    const { error } = await call(createRetryingModelProvider(chat(wire.fetch), {
+      sleep: clock.sleep, random: () => 0.5, jitter: "full", isAdditionalReplaySafe: () => true, connectionBackoff, onRetry: (info) => void log.infos.push(info), ...more
+    }), mode);
+    return { delays: log.delays(), classes: log.classes(), sent: wire.sent(), error };
+  };
+
+  it("keeps the ordinary backoff unless the caller asks for the longer one", async () => {
+    for (const fault of ["reset", "cut"] as const) for (const backoff of [{}, { includeCallerRule: false }, { maxResends: 1 }]) {
+      const { delays, classes, sent } = await run(fault, backoff);
+      expect(delays).toEqual([250, 500, 1_000]);
+      expect(classes).toEqual([undefined, undefined, undefined]);
+      expect(sent).toBe(4);
+    }
+  });
+
+  it("with includeCallerRule: a closed connection waits the connection-class time", async () => {
+    expect(await run("reset", { includeCallerRule: true })).toMatchObject({ delays: [25, 2_500, 5_000], classes: ["reset", "reset", "reset"], sent: 4 });
+    expect(await run("cut", { includeCallerRule: true })).toMatchObject({ delays: [1_250, 2_500, 5_000], classes: ["cut", "cut", "cut"], sent: 4 });
+  });
+
+  it("with includeCallerRule: maxRetries alone is the count, not maxResends", async () => {
+    for (const fault of ["reset", "cut"] as const) for (const maxRetries of [0, 1, 5]) {
+      const { sent, error } = await run(fault, { includeCallerRule: true, maxResends: 1 }, { maxRetries });
+      expect(sent).toBe(maxRetries + 1);
+      expect(isModelTransportFinal(error)).toBe(true);
+    }
+  });
+
+  it("with includeCallerRule: every other failure keeps the ordinary backoff", async () => {
+    for (const fault of ["refused", "503", "429"] as const)
+      expect((await run(fault, { includeCallerRule: true })).delays, fault).toEqual([250, 500, 1_000]);
+  });
+
+  it("with includeCallerRule: a refused connection waits that time only once the server was there", async () => {
+    const replies = { reset: () => { throw closedBeforeResponse(); }, refused: () => { throw connectRefused(); }, 503: () => statusAnswer(503), whole: () => answer(mode) };
+    const log = newLog();
+    let calls: (keyof typeof replies)[] = [];
+    const provider = createRetryingModelProvider(chat((async () => replies[calls.length > 1 ? calls.shift()! : calls[0]!]()) as unknown as typeof fetch), {
+      sleep: async () => {}, random: () => 0.5, jitter: "full", isAdditionalReplaySafe: () => true, connectionBackoff: { includeCallerRule: true },
+      onRetry: (info) => void log.infos.push(info)
+    });
+    const ask = async (...next: (keyof typeof replies)[]) => { calls = next; log.infos.length = 0; await call(provider, mode); return log.delays(); };
+    expect(await ask("refused")).toEqual([250, 500, 1_000]);
+    expect(await ask("refused")).toEqual([250, 500, 1_000]);
+    expect(await ask("reset", "refused")).toEqual([25, 2_500, 5_000]);
+    expect(log.classes()).toEqual(["reset", "refused", "refused"]);
+    expect(await ask("refused")).toEqual([1_250, 2_500, 5_000]);
+  });
+
+  it("with includeCallerRule: any answer shows that the server was there", async () => {
+    for (const first of ["whole", 503] as const) {
+      let sent = 0;
+      const log = newLog();
+      const provider = createRetryingModelProvider(chat((async () => { sent += 1; if (sent > 1) throw connectRefused(); return first === "whole" ? answer(mode) : statusAnswer(first); }) as unknown as typeof fetch), {
+        sleep: async () => {}, random: () => 0.5, jitter: "full", isAdditionalReplaySafe: () => true, connectionBackoff: { includeCallerRule: true },
+        onRetry: (info) => void log.infos.push(info)
+      });
+      await call(provider, mode);
+      if (first === "whole") await call(provider, mode);
+      expect(log.delays()).toEqual(first === "whole" ? [1_250, 2_500, 5_000] : [250, 1_250, 2_500]);
+    }
+  });
+
+  it("a wrapper around it keeps includeCallerRule", async () => {
+    const clock = virtualClock();
+    const wire = outage(clock, mode, "cut", 600_000);
+    const log = newLog();
+    const inner = createRetryingModelProvider(chat(wire.fetch), { isAdditionalReplaySafe: () => true, connectionBackoff: { includeCallerRule: true } });
+    await call(createRetryingModelProvider(inner, { sleep: clock.sleep, random: () => 0.5, onRetry: (info) => void log.infos.push(info) }), mode);
+    expect(log.delays()).toEqual([1_250, 2_500, 5_000]);
+  });
+});
+
+it("refuses an includeCallerRule that is not a boolean", () => {
+  expect(() => createRetryingModelProvider(chat(fetch), { connectionBackoff: { includeCallerRule: "yes" as unknown as boolean } })).toThrow("includeCallerRule must be a boolean");
+});

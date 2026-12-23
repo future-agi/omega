@@ -2,6 +2,7 @@ import type { ChatSlashCommand } from "../chat-slash-registry.js";
 import { BROWSER_APPROVAL_INVARIANT, BROWSER_PAGE_CHANGING_TOOLS } from "./browser-approval-posture.js";
 import { browserDriverStatus } from "./browser-driver-status.js";
 import { describeBrowserOriginPolicy, type ChatBrowserOriginPolicy } from "./browser-origin-policy.js";
+import type { ChatToolRuntime } from "./tool-runtime.js";
 import type { ChatCommandIo } from "./types.js";
 import { writeOut } from "./utils.js";
 import {
@@ -29,7 +30,10 @@ export const CHAT_BROWSER_PROTOCOL = "omega-chat-browser/v0";
 export interface ChatBrowserProfileControl {
   readonly name: string;
   readonly path: string;
-  readonly clear: () => boolean;
+  /** Delete the saved login. False when there was none; rejects when it could not be deleted. */
+  readonly clear: () => boolean | Promise<boolean>;
+  /** The profile was cleared after this session's browser opened: `save` refuses until a new browser opens. */
+  readonly clearedSinceOpen?: () => boolean;
   readonly save: () => Promise<boolean>;
 }
 
@@ -44,6 +48,40 @@ export interface ChatBrowserTakeover {
   readonly held: () => boolean;
   /** Close the browser and release its process tree. */
   readonly close: () => Promise<void>;
+}
+
+const CLEARED_ELSEWHERE = "The browser profile was cleared in another chat; what you signed in to here is not saved.";
+
+/**
+ * What the user reads, once, when another chat cleared the profile this chat's browser is open on. `ending`: the
+ * chat closes, so there is nothing left to do here.
+ */
+export async function browserProfileClearedNotice(
+  profile: { readonly clearedElsewhere: () => Promise<boolean> } | undefined,
+  ending = false
+): Promise<string | undefined> {
+  if (profile === undefined || !(await profile.clearedElsewhere())) return undefined;
+  return ending ? CLEARED_ELSEWHERE : `${CLEARED_ELSEWHERE} /browser close starts a fresh one.`;
+}
+
+/** The `/browser take|give|close` and `/browser profile` controls of a line chat (`--no-tui`) that owns a browser. */
+export function chatBrowserControls(session: Pick<ChatToolRuntime, "browserProvider" | "browserProfile" | "browserVisible">): {
+  readonly getBrowserTakeover?: () => ChatBrowserTakeover;
+  readonly getBrowserProfile?: () => ChatBrowserProfileControl;
+} {
+  const { browserProvider: provider, browserProfile: profile, browserVisible: visible } = session;
+  return {
+    ...(profile === undefined ? {} : { getBrowserProfile: () => profile }),
+    ...(provider === undefined ? {} : {
+      getBrowserTakeover: () => ({
+        visible,
+        take: () => provider.lockAgentInput(),
+        give: () => provider.unlockAgentInput(),
+        held: () => provider.isAgentInputLocked(),
+        close: () => provider.close().catch(() => undefined)
+      })
+    })
+  };
 }
 
 export function runBrowserStatus(
@@ -178,13 +216,18 @@ export function createBrowserSlashCommands<Ctx>(input: {
             return;
           }
           if (profileVerb === "clear") {
-            writeOut(input.io, `\n  ${profile.clear() ? "Cleared" : "No saved login found for"} browser profile ${profile.name}.\n\n`);
-            return;
+            return Promise.resolve().then(() => profile.clear()).then(
+              (saved) => writeOut(input.io, `\n  ${saved ? "Cleared" : "No saved login found for"} browser profile ${profile.name}. The next page opens signed out.\n\n`),
+              () => writeOut(input.io, `\n  Could not clear browser profile ${profile.name}. Delete ${profile.path} yourself.\n\n`)
+            );
           }
-          void profile.save().then((saved) => {
-            writeOut(input.io, `\n  ${saved ? "Saved" : "Could not save"} browser profile ${profile.name}.\n\n`);
+          return profile.save().then((saved) => {
+            writeOut(input.io, saved
+              ? `\n  Saved browser profile ${profile.name}.\n\n`
+              : profile.clearedSinceOpen?.() === true
+                ? `\n  Not saved: browser profile ${profile.name} was cleared after this browser opened. If it is still open, run /browser close. Then sign in again.\n\n`
+                : `\n  Could not save browser profile ${profile.name}.\n\n`);
           });
-          return;
         }
         if (verb === "take" || verb === "give" || verb === "close") {
           if (takeover === undefined) {
@@ -201,9 +244,8 @@ export function createBrowserSlashCommands<Ctx>(input: {
             writeOut(input.io, "\n  Control handed back to the agent.\n\n");
             return;
           }
-          void takeover.close();
           writeOut(input.io, "\n  Closing the browser.\n\n");
-          return;
+          return takeover.close();
         }
         runBrowserStatus(
           input.io,

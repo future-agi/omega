@@ -1,3 +1,4 @@
+import path from "node:path";
 import {
   classifyOmegaCommandRisk,
   planTerminalExecCommand,
@@ -10,7 +11,7 @@ import {
   type LocalSandbox,
   type OmegaCommandRiskLevel
 } from "@omega/core";
-import type { ChatConfirmRequest, ChatCommandIo } from "./types.js";
+import type { ChatConfirmRequest, ChatCommandIo } from "./types.js"; import { chatShellConfined, rateLineWhereItRuns } from "./shell-confinement-posture.js";
 import { shellTerminationLabel } from "./tui/tool-result-summary.js";
 import { createChatActivityIndicator } from "./activity-indicator.js";
 import { writeOut } from "./utils.js";
@@ -18,8 +19,11 @@ import {
   buildK1Display, createK1Identity, k1OriginalRedactions,
   type K1ByteDomain, type K1FieldInput, type K1Part, type K1Requirement, type K1Section
 } from "./decision-surface-envelope.js";
+import { UNFINISHED_LINE_FACTOR, unfinishedLine, unfinishedLineRefusal, whereTheCheckStopped, yesToUnfinishedLine } from "./unfinished-line.js";
 
 const FILE_MENTION_MAX_LINES = 400;
+/** A minified or generated file has few lines and any size, so a mention is bounded by bytes as well. */
+export const FILE_MENTION_MAX_BYTES = 64 * 1024;
 const DIR_MENTION_MAX_ENTRIES = 60;
 const COMMAND_ERROR_PROTOCOL = "omega-chat-command-error/v0";
 const QUICK_SHELL_VALID = ["! <command>", "! --json <command>"] as const;
@@ -28,6 +32,17 @@ const QUICK_SHELL_EXAMPLES = ["!git status --short", "! --json npm test"] as con
 export interface ResolveFileMentionsResult {
   readonly input: string;
   readonly notices: readonly string[];
+}
+
+export interface EditorSelectionMention {
+  readonly activeFile?: string | null;
+  readonly workspaceRoot?: string;
+  readonly selection?: {
+    readonly text: string;
+    readonly startLine: number;
+    readonly endLine: number;
+  } | null;
+  readonly error?: string;
 }
 
 export interface QuickShellInput {
@@ -53,14 +68,35 @@ export interface QuickShellInput {
   readonly signal?: AbortSignal;
 }
 
+/** The first {@link FILE_MENTION_MAX_BYTES} of `text`, whole characters only, and its full size. */
+function clipMentionText(text: string): { readonly text: string; readonly bytes: number; readonly clipped: boolean } {
+  const bytes = Buffer.byteLength(text, "utf8");
+  if (bytes <= FILE_MENTION_MAX_BYTES) return { text, bytes, clipped: false };
+  const encoded = Buffer.from(text, "utf8");
+  let end = FILE_MENTION_MAX_BYTES;
+  while (end > 0 && (encoded[end]! & 0b1100_0000) === 0b1000_0000) end -= 1;
+  const kilobytes = (size: number): string => `${Math.round(size / 1024)} KB`;
+  return {
+    text: `${encoded.toString("utf8", 0, end)}\n... (first ${kilobytes(end)} of ${kilobytes(bytes)}; read the file for the rest)`,
+    bytes, clipped: true
+  };
+}
+
+/**
+ * Attach the files `prompt` mentions as `@path`. `typed` is the part of the prompt the mentions are read from: a
+ * caller that knows which part of it was pasted passes the rest ({@link typedTextOf} in paste-collapse.ts).
+ */
 export async function resolveFileMentions(
   prompt: string,
-  sandbox: LocalSandbox
+  sandbox: LocalSandbox,
+  options: { readonly editorSelection?: EditorSelectionMention } = {},
+  typed: string = prompt
 ): Promise<ResolveFileMentionsResult> {
-  const mentions = [...prompt.matchAll(/(?:^|\s)@([^\s@]+)/g)]
+  const mentions = [...typed.matchAll(/(?:^|\s)@([^\s@]+)/g)]
     .map((m) => m[1])
     .map((p) => (p === undefined ? p : p.replace(/[?!,;:.)\]]+$/, "")))
-    .filter((p): p is string => p !== undefined && p.length > 0);
+    // No path holds a NUL: that is an `@` typed right before a paste that was set aside.
+    .filter((p): p is string => p !== undefined && p.length > 0 && !p.includes("\0"));
   if (mentions.length === 0) {
     return { input: prompt, notices: [] };
   }
@@ -78,6 +114,34 @@ export async function resolveFileMentions(
       continue;
     }
     seen.add(rel);
+    if (rel.toLowerCase() === "selection") {
+      const editorSelection = options.editorSelection;
+      if (editorSelection?.selection) {
+        const selectionLines = editorSelection.selection.text.split("\n");
+        const shownLines = selectionLines.slice(0, FILE_MENTION_MAX_LINES);
+        const endLine = Math.min(
+          editorSelection.selection.endLine,
+          editorSelection.selection.startLine + shownLines.length - 1
+        );
+        const relativePath = editorSelection.activeFile
+          ? editorSelection.workspaceRoot
+            ? path.relative(editorSelection.workspaceRoot, editorSelection.activeFile) || path.basename(editorSelection.activeFile)
+            : editorSelection.activeFile
+          : "active editor";
+        const truncated = selectionLines.length > shownLines.length;
+        blocks.push(
+          `<selection path="${relativePath}" lines="${editorSelection.selection.startLine}-${endLine}">\n${shownLines.join("\n")}\n</selection>`
+        );
+        notices.push(
+          truncated
+            ? `  \u21b3 included editor selection ${relativePath} (truncated to first ${FILE_MENTION_MAX_LINES} lines)`
+            : `  \u21b3 included editor selection ${relativePath} (lines ${editorSelection.selection.startLine}-${endLine})`
+        );
+      } else {
+        notices.push(`  \u21b3 could not include @selection: ${editorSelection?.error ?? "no active editor selection"}`);
+      }
+      continue;
+    }
     if (rel.endsWith("/")) {
       try {
         includeDir(rel, await sandbox.listFiles(rel));
@@ -92,15 +156,17 @@ export async function resolveFileMentions(
       const lines = raw.split("\n");
       if (range !== undefined) {
         const end = Math.min(range.end, lines.length, range.start + FILE_MENTION_MAX_LINES - 1);
-        const region = lines.slice(range.start - 1, end);
-        blocks.push(`<file path="${relPath}" lines="${range.start}-${end}">\n${region.join("\n")}\n</file>`);
-        notices.push(`  \u21b3 included ${relPath} (lines ${range.start}-${end})`);
+        const region = clipMentionText(lines.slice(range.start - 1, end).join("\n"));
+        blocks.push(`<file path="${relPath}" lines="${range.start}-${end}">\n${region.text}\n</file>`);
+        notices.push(`  \u21b3 included ${relPath} (lines ${range.start}-${end}${region.clipped ? `, truncated to first ${FILE_MENTION_MAX_BYTES / 1024} KB` : ""})`);
       } else {
         const truncated = lines.length > FILE_MENTION_MAX_LINES;
-        const shown = truncated ? lines.slice(0, FILE_MENTION_MAX_LINES).join("\n") : raw;
-        blocks.push(`<file path="${relPath}">\n${shown}\n</file>`);
+        const shown = clipMentionText(truncated ? lines.slice(0, FILE_MENTION_MAX_LINES).join("\n") : raw);
+        blocks.push(`<file path="${relPath}">\n${shown.text}\n</file>`);
         notices.push(
-          truncated
+          shown.clipped
+            ? `  \u21b3 included ${relPath} (truncated to first ${FILE_MENTION_MAX_BYTES / 1024} KB)`
+            : truncated
             ? `  \u21b3 included ${relPath} (truncated to first ${FILE_MENTION_MAX_LINES} lines)`
             : `  \u21b3 included ${relPath} (${raw.length} B)`
         );
@@ -211,7 +277,7 @@ function quickShellConfirmation(
   const command = capture(request.command, ["command"]);
   line("command", command); domain(command, request.command, ["command"], "shell-request-utf8");
   line("risk", capture(request.risk, ["risk"]));
-  if (request.factor !== undefined) line("factor", capture(request.factor, ["factor"]));
+  if (request.factor !== undefined) line("factor", capture(request.factor, ["factor"])); if (request.detail !== undefined) line("detail", capture(request.detail, ["detail"]));
   // Preserve the pre-parse original independently. It is not the executed command's byte domain.
   capture(inputCommand, ["inputCommand"]);
   const credentialValues = credentialValueLeaves(argv);
@@ -276,16 +342,20 @@ export async function handleQuickShell(input: QuickShellInput): Promise<void> {
   // starts (after `&&` `;` `|`, in `$(…)`, through `env`/`xargs`/`find -exec`…) against the denylist
   // and every word and redirect target, after expansion, against the protected paths. A refusal is
   // final — no answer to a prompt could make the sandbox run it — so it is reported, never asked.
-  const inspection = typeof (input.sandbox as Partial<LocalSandbox>).inspectCommand === "function"
+  const inspected = typeof (input.sandbox as Partial<LocalSandbox>).inspectCommand === "function"
     ? await input.sandbox.inspectCommand({ command: program, args, cwd: ".", ...(input.signal !== undefined ? { signal: input.signal } : {}) })
     : undefined;
-  if (inspection?.refusal !== undefined) {
-    writeQuickShellBlocked(input.io, cmd, inspection.refusal, json);
+  const wayOut = inspected === undefined ? undefined : await commandWayOut(input.sandbox, { command: program, args, cwd: "." }, inspected, input.io.env);
+  // The person's own line may load an env file (`node --env-file=.env.local app.js`) without a question.
+  const inspection = inspected === undefined ? undefined : await withoutLoadedEnvFiles(input.sandbox, { command: program, args, cwd: "." }, inspected, input.io.env);
+  const refusal = inspection?.refusal ?? unfinishedLineRefusal(inspection, input.io);
+  if (refusal !== undefined) {
+    writeQuickShellBlocked(input.io, cmd, withWayOut(refusal, wayOut), json);
     return;
   }
   // The classifier and the safety net are whole-string scans, so a destructive shape in ANY segment
   // of the line (after `&&`, `;`, `|`) is graded — never just the first command.
-  const assessment = classifyOmegaCommandRisk(cmd);
+  const isConfined = chatShellConfined(input.sandbox), assessment = rateLineWhereItRuns(isConfined, () => classifyOmegaCommandRisk(cmd));
   // `!cmd` is the operator's own action: moderate commands (a fetch, a package install) auto-run as
   // they always have; high/critical ones, every safety-net escalation, and anything the sandbox could
   // not check in advance (`$(…)`, `eval`, an unknown `$VAR` — `unresolvable_*`) go to `confirm`,
@@ -294,8 +364,9 @@ export async function handleQuickShell(input: QuickShellInput): Promise<void> {
   // `rm` under kernel confinement (`confined_file_delete`) is asked EVERY time — your own `!` line too —
   // named as itself on the card and once-or-deny: no session grant or saved rule answers it.
   const confinedDelete = inspection?.unresolved.find((entry) => entry.factor === "confined_file_delete");
-  const escalation = autoApprovable
-    ? confinedDelete?.factor ?? input.escalation(cmd, spawn.shell) ?? inspection?.unresolved[0]?.factor
+  const unfinished = unfinishedLine(inspection); // a line the sandbox could not check to its end: asked every time, too
+  const escalation = unfinished !== undefined ? UNFINISHED_LINE_FACTOR : autoApprovable
+    ? confinedDelete?.factor ?? rateLineWhereItRuns(isConfined, () => input.escalation(cmd, spawn.shell)) ?? inspection?.unresolved[0]?.factor
       // A zsh line outside the subset both shells read the same way is asked about even when the
       // sandbox has no line guard to report it.
       ?? (zshCommandLineDivergence(spawn.argv) !== undefined ? "unresolvable_shell_construct" : undefined)
@@ -309,12 +380,14 @@ export async function handleQuickShell(input: QuickShellInput): Promise<void> {
     const level: OmegaCommandRiskLevel = escalation !== undefined ? "high" : assessment.level;
     const factor = escalation ?? assessment.factors[0];
     let approved = false;
+    const sayYes = unfinished === undefined ? undefined : yesToUnfinishedLine(input.sandbox, { command: program, args, cwd: "." }, input.io);
     try {
       const request = quickShellConfirmation({
         command: cmd,
         risk: level,
         ...(factor !== undefined ? { factor } : {}),
-        ...(confinedDelete !== undefined ? { grants: [] } : {})
+        grants: confinedDelete !== undefined || unfinished !== undefined ? [] : ["always"], // a `!` line keeps no session grant, so none is offered
+        ...(unfinished !== undefined ? { detail: whereTheCheckStopped(inspection).join("\n") } : {})
       }, input.command, spawn.argv);
       // Physical review/legend receipts belong to the confirmation consumer. A failed producer
       // can never turn an injected positive answer into execution; no raw-display fallback.
@@ -324,10 +397,12 @@ export async function handleQuickShell(input: QuickShellInput): Promise<void> {
     }
     if (!approved) {
       if (!json) {
-        writeOut(input.io, `\n  \u26a0 declined: ${level}-risk command not run.\n`);
+        const way = input.isTty === true || input.io.confirm !== undefined ? undefined : wayOut; // a person who was asked said no
+        writeOut(input.io, `\n  \u26a0 ${withWayOut(`declined: ${level}-risk command not run.`, way)}${way === undefined ? "" : "."}\n`);
       }
       return;
     }
+    sayYes?.();
   }
   const activity = createChatActivityIndicator({
     io: input.io,
@@ -381,7 +456,7 @@ function writeQuickShellHelp(io: ChatCommandIo): void {
       "  e.g.  !ls -la  .  !git status  .  !npm test 2>&1 | tail\n" +
       "  Before anything runs, every program in the line (after && ; |, inside $(...), through env/xargs/find -exec)\n" +
       "  is checked against the sandbox denylist (sudo, dd, ...; rm: see below) and every path against the protected paths\n" +
-      "  (.env, .git, .ssh, secrets, .omega), after quotes, $VARS, ~ and globs are expanded - a glob that could\n" +
+      "  (.env, .env.local and the like, .git, .ssh, secrets, .omega), after quotes, $VARS, ~ and globs are expanded - a glob that could\n" +
       "  match one counts (`ls *` where secrets/ exists). A hit refuses the whole line - no prompt can approve it.\n" +
       "  $VARS the sandbox passes (PATH, HOME, TMPDIR) and literal `x=5` assignments are followed. These ask first:\n" +
       "  high-risk lines, $(...), `...`, <(...), eval, source/., bash -c, trap, read, a $VAR the sandbox does not pass\n" +
@@ -490,3 +565,4 @@ function quickShellSpawn(line: string, sandbox: LocalSandbox): { readonly argv: 
 function errorDetail(error: unknown): string {
   return (error instanceof Error ? error.message : String(error)).slice(0, 100);
 }
+import { commandWayOut, withoutLoadedEnvFiles, withWayOut } from "./allowed-reads.js";

@@ -136,20 +136,22 @@ describe("/dream", () => {
   it("that was stopped is listed in the next chat and rolled back in full", async () => {
     const chat = await project();
     const store = createChatMemoryStore(chat.file, chat.env);
-    const inside = store as unknown as Record<
-      "flush" | "load",
-      (...given: unknown[]) => Promise<unknown>
-    >;
-    const flush = inside.flush.bind(store);
+    type Use = (...given: unknown[]) => Promise<unknown>;
+    const flush = (store as unknown as { flush: Use }).flush.bind(store);
+    // The class of the store defines both as fixed methods, so they are replaced on this store.
+    const replace = (name: "flush" | "load", value: Use): unknown =>
+      Object.defineProperty(store, name, { value, configurable: true });
     let writes = 0;
-    inside.flush = async (...given) => {
+    replace("flush", async (...given) => {
       const done = await flush(...given);
       if ((writes += 1) === 2) {
-        inside.flush = inside.load = () => Promise.reject(new Error("the process is gone"));
+        const gone = (): Promise<never> => Promise.reject(new Error("the process is gone"));
+        replace("flush", gone);
+        replace("load", gone);
         throw new Error("the process is gone");
       }
       return done;
-    };
+    });
     await new DreamingEngine({ store: withKnownCredentialMemoryWrites(store, chat.env) })
       .runDreamCycle()
       .catch(() => undefined);

@@ -4,7 +4,7 @@
   "docs": {
     "docs/public-docs/memory/explain-recall.md": {
       "packages/memory/src/memory-deletion.ts:200-207": [{ "text": "* True when prior op-log content was not scrubbed or cannot be verified: redaction is unavailable,", "sha": "e04359fba0fe" }],
-      "packages/memory/src/memory-deletion.ts:281-285": [{ "text": "redactContent: redactAuditContent,", "sha": "f2112136077f" }],
+      "packages/memory/src/memory-deletion.ts:279-283": [{ "text": "redactContent: redactAuditContent,", "sha": "f2112136077f" }],
       "packages/memory/src/memory-explain-arithmetic.ts:124-150": [{ "text": "function fusionContributions(signals: JsonObject): MemoryScoreContribution[] | undefined {", "sha": "d946971312f4" }],
       "packages/memory/src/memory-explain-arithmetic.ts:190-195": [{ "text": "const KEYWORD_EXPLANATION = \"query tokens found in the record text or tags (stem-only matches count 0.75)\";", "sha": "0d617256f30c" }],
       "packages/memory/src/memory-explain-arithmetic.ts:47-110": [{ "text": "export function reconstructContributions(signals: JsonObject): MemoryScoreContribution[] {", "sha": "2366f7b36341" }],

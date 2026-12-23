@@ -11,17 +11,61 @@ scanners gate a pull request, and the steps only the owner can take before anyth
 | `ci.yml` | `cli-bundle-update` | install.sh's bundle builds (`bundle.mjs` refuses a load site outside `packages/studio/src/module-scope.ts`, except the forged-tool realm module, pinned whole by `FORGED_CONTEXT_MODULE_DIGEST` in `scripts/release/load-sites.mjs` and the only module that may load `node:vm`), and with the real `install.sh` (`installer-update-proof.mjs`): `omega update --yes` swaps in a newer version and keeps the copy it replaced, `omega update rollback` puts that copy back, a second rollback returns, and the four user files the proof plants (in the install directory, beside the CLI, next to the command and in the working directory) keep their type, mode and sha256. It builds and proves on every push to main and every manual run, and on a pull request or merge group that touches a path `scripts/ci/cli-bundle-update-scope.mjs` lists (the workspace packages the bundle inlines, the installers, `scripts/release/`, the scope script, and the CI, release and publish workflows); on any other change it passes, and its summary says it had nothing to build or prove |
 | `repository-hygiene.yml` | `repository-hygiene` | the tracked tree's hygiene rules |
 | `confinement.yml` | `confinement-macos`, `confinement-linux` | the live sandbox tests ran on macOS and Linux and none was skipped (`scripts/confinement-tests.mjs`); runs on changes to confinement code and on every push to `develop` |
+| `vscode-extension.yml` | `vscode-extension` | the editor extension in `integrations/vscode` type-checks, passes its tests and builds; runs on changes to the extension or the server code it talks to and on every push to `develop`, and is not a required check |
 | `docker-publish.yml` | `docker-smoke` | the six Docker images build (CLI, agent server, Studio, sandbox, computer-use, browser take-over), carry their OCI title and run as non-root; the server and Studio become healthy and refuse the API without the bearer token; the sandbox has its tools with no network on a read-only root. On a `v*` tag its `docker-publish` job, in the `ghcr-publish` environment after the owner's approval, pushes five images to GHCR |
 | `security-gitleaks.yml` | `gitleaks` | plain gitleaks over the working tree with `.gitleaks.toml`, inline allow comments ignored |
 | `security.yml` | `workflow-policy` | every workflow, and every local action a workflow uses, passes the workflow policy, actionlint and zizmor |
 | `security.yml` | `secrets` | no unreviewed secret in this change's commits or in the commit's tree (gitleaks) |
 | `security.yml` | `dependencies` | no high or critical advisory the baseline does not accept (OSV-Scanner) |
 | `security.yml` | `sast` | no Semgrep finding the baseline does not list |
-| `security.yml` | `codeql` | CodeQL security analysis |
+| `security.yml` | `codeql-part`, `codeql` | CodeQL's default security suite over the JavaScript, TypeScript and Python of the commit, divided over parallel jobs; `codeql` fails unless every part passed and together they ran the whole suite (see "CodeQL in parallel parts") |
 
 The Studio page's browser suite (`packages/studio-ui/e2e`, Chromium, Firefox and WebKit) is not wired in `ci.yml` yet; run it locally with `pnpm --filter "@omega/cli..." build`, Playwright's browsers installed, then `pnpm --filter @omega/studio-ui test:e2e`.
 
 `security.yml` also runs `secrets-history` (gitleaks over commit history) every Tuesday and on manual dispatch.
+
+## CodeQL in parallel parts
+
+One CodeQL job needed 103 minutes for a push to `main` (7a8d395b): reading the TypeScript 10, importing it
+4, the JavaScript queries 85, Python 1.3 and the database upload 2. So `security.yml` runs it as `codeql-part`,
+one job for Python and ten for JavaScript, and `codeql`, which joins them. Every part reads the same commit and
+the same files with the pinned bundle; only the queries are divided.
+
+- `scripts/ci/security/codeql-parts.json` lists the query ids of every JavaScript part but `javascript-rest`,
+  which runs the default suite without the listed ones. A query that a new bundle adds runs there with no edit;
+  move it to a listed part when that part becomes the slowest.
+- CodeQL reads TypeScript on one thread, whatever `threads` says. `codeql.mjs extract` runs its extractor on four
+  groups of directories at once. The last one takes every path the others were not given, so a new directory is
+  always read. The facts it writes are the same, file for file, as those of one extractor.
+- Each part records the queries that left a result in its database and the bundle's default suite. `codeql.mjs
+  merge` refuses a missing or repeated part, another commit, a query of the suite that did not run, one that ran
+  twice, and a merge that lost a result.
+- On a pull request with fewer than 300 changed files CodeQL reports only on the changed lines, and every part asks
+  GitHub for those lines itself. If a part gets no answer, it scans everything; `merge` refuses such a mix. Rerun all
+  jobs then.
+- On a pull request the action leaves out queries that CodeQL tags `exclude-from-incremental`. The pinned bundle has
+  none. If a newer bundle has one, every pull request fails with "did not run": check this when you change the
+  bundle, and let `record` leave those queries out of the suite on pull requests.
+- The parts run on `ubuntu-24.04-arm`, which is free for a public repository. Over one tree a full scan took 30 minutes
+  with the JavaScript parts there and 44 on `ubuntu-24.04`, with the same alerts. To go back, change `runs-on` of `codeql-part` to
+  `ubuntu-24.04`, nothing else: a part takes the bundle for its runner from `tools.lock.json`, `artifactArm64` or
+  `artifact`. Change both to a new version together.
+- `codeql` keeps the name `CodeQL (public repository only)`, which the ruleset requires. It has `always()`, because
+  a skipped check does not block a merge, and accepts nothing but success from every part.
+
+GitHub knows an analysis by its workflow file, job id, matrix and category (`.github/workflows/security.yml:codeql`,
+none, `omega-oss`), and compares a pull request with the same analysis on its base. The parts upload no results; the
+`codeql` job uploads the joined ones once under those same values, so no alert is closed or opened by the split.
+Do not rename the job or the category, and do not let the parts upload on their own: the old analysis would stay
+on the Security page, and its alerts would stay open there even once fixed, until somebody deletes it.
+
+Measured on 7a8d395b: the divided and the undivided analysis give the same alerts (rule, file, line, column and
+fingerprint). In rules that can name several sources CodeQL's choice of the source in the message differs from run to
+run; two undivided runs over one commit differ in the same way.
+
+To try a new division, change the lists and run a part's queries against one database; `--evaluator-log` with
+`codeql generate log-summary` gives the time of each step and the queries that need it. About 1,100 thread-seconds
+are needed by every data-flow query and repeated in each part, so more parts help less and less.
 
 ## The workflow policy
 
@@ -194,6 +238,7 @@ Reproduce a job on a workstation (Node 22, from the repository root):
 
 ```sh
 npm ci --ignore-scripts --prefix scripts/ci
+npm ci --ignore-scripts --prefix scripts/ci/publish                       # what publish.yml uploads to npm with
 node scripts/ci/security/install.mjs --tools /tmp/omega-tools            # add --semgrep on Linux x64 with Python 3.12
 node scripts/ci/security/selftest.mjs --tools /tmp/omega-tools --only workflows,gitleaks,osv-scanner
 node scripts/ci/workflow-policy/check.mjs
@@ -241,8 +286,38 @@ Then:
    approver approved this run (push or dispatch); when it has none (hands-free), a push to `main`
    passes and a dispatch passes only when GitHub names a policy approver as the run's triggering
    actor. Any gap or API error refuses. It holds `id-token: write`, `actions: read` and `contents: read` only.
-5. npm publishes with trusted publishing and provenance (the pinned npm CLI 11.21.2 in
-   `scripts/ci/publish`). The workflow uses npm trusted publishing rather than a stored registry token.
+5. npm publishes with trusted publishing and provenance; no registry token is stored anywhere.
+   `publish-npm.mjs` first reads everything: each tarball against the plan's digest, and npm's document of
+   each package. It refuses, with nothing published, when a package does not exist on npm yet, when npm
+   holds the version with other bytes, when a higher release is already published, and when any answer is
+   unclear. A version npm holds with the same bytes is skipped, so a run that stopped half way is run again.
+   Then it starts `npm-upload.mjs` once per package, in the plan's order.
+
+### The npm upload without the npm program
+
+`npm-upload.mjs` does what `npm publish <tarball> --provenance --access public` does, with npm's own
+library `libnpmpublish`, the only dependency in `scripts/ci/publish/package.json`. The npm program is not
+installed there. It bundles every tool of every npm command, so an advisory in one that no release step
+runs still turned `OSV-Scanner over every lockfile` red, and a bundled package cannot be overridden.
+
+- **The library's part**: the registry document, the provenance statement from the runner's `GITHUB_*` and
+  `RUNNER_*` variables, its signature through Sigstore, and the upload.
+- **Our part**: the token exchange, which exists only inside the npm program (`lib/utils/oidc.js`). The job's
+  OIDC token for the audience `npm:registry.npmjs.org` is exchanged at
+  `/-/npm/v1/oidc/token/exchange/package/<name>` for a credential that publishes that one package.
+- **What npmjs.com sees**: the same repository, workflow file and environment as before, so the registered
+  trusted publishers stay as they are. Only `_npmVersion` in a version's metadata differs: it names
+  `libnpmpublish/<version>`.
+
+To move to a newer version, write the lock with packages that are at least 14 days old, and run the tests:
+
+```sh
+cd scripts/ci/publish
+npm install --package-lock-only --ignore-scripts --save-exact --before <the date two weeks back> libnpmpublish@<version>
+npm ci --ignore-scripts && node --test npm-upload.test.mjs publish.test.mjs
+```
+
+Compare `lib/utils/oidc.js` of the current npm with the exchange in `npm-upload.mjs` at the same time.
 
 ### Green CI before a new major
 
@@ -301,8 +376,7 @@ These are settings and registrations only the owner can make. Until each is done
      2. When the release is ready to go out within 2 days, add the trusted publisher: on npmjs.com,
         Packages > the package > Settings > Trusted publishing (this repository, workflow `publish.yml`,
         environment `npm-publish`), or `npm trust github <package> --repo <owner>/<repo> --file
-        publish.yml --env npm-publish --allow-publish` (npm 11.15.0 or later; the pinned CLI in
-        `scripts/ci/publish` is 11.21.2).
+        publish.yml --env npm-publish --allow-publish` (npm 11.15.0 or later, on the owner's machine).
      3. Run the publish (below) within those 2 days.
      4. Once it has published: Settings > Publishing access > "Require two-factor authentication and
         disallow tokens", and `npm deprecate <package>@0.0.0 "placeholder; use the latest release"`.
@@ -328,7 +402,9 @@ These are settings and registrations only the owner can make. Until each is done
    `api-reports` (version-policy.yml). The list is `requiredChecks` in `.github/workflow-policy.json`; a test fails when
    a job every pull request runs is missing from it, unless the job has `continue-on-error: true`: such a job
    reports without gating merges (version-policy.yml's `node-lines`, the Node lines not yet in the support
-   matrix), so it need not be required. Require code scanning results (CodeQL) on the default branch.
+   matrix), so it need not be required. Require `CodeQL (public repository only)` (security.yml) too, but none of its
+   `codeql-part` jobs: it fails unless all of them passed. It is not in that list, because it runs only while the
+   repository is public. Require code scanning results (CodeQL) on the default branch.
 7. Restrict release tags. In a tag ruleset targeting `refs/tags/v*`: restrict creations, updates and
    deletions, with only the approver on the bypass list. The environment reviewer is still the gate on
    every publish; this stops a writer from pushing a release tag on a commit whose `publish.yml` was

@@ -115,8 +115,7 @@ test("OMEGA_TRACE_FILE records the run, and show-trace.ts prints its events in o
   const lines = log.mock.calls.map((call) => String(call.arguments[0]));
   const requested = lines.indexOf("model.requested           turn 0, 1 tool");
   assert.ok(requested >= 0, "the model call counts its one tool");
-  assert.equal(lines[requested + 1], "                          Provider defaults: priority tier");
-  assert.equal(lines[requested + 2], "                          - Service tier: priority. Billed at OpenAI's priority rate, above the model's standard rate. Turn off: providerDefaults: { serviceTier: false }");
+  assert.ok(lines[requested + 1]?.startsWith("model.responded"), "openai:gpt-4o-mini carries no provider default to name");
   assert.ok(lines.includes("tool.started              get_weather"));
 });
 

@@ -453,9 +453,9 @@ export interface ModelRequest {
   /**
    * Per-request speed tier. `"fast"` asks for the route's faster, higher-priced tier: Anthropic Messages sends
    * `speed: "fast"`, and the OpenAI Responses provider sends `service_tier: "priority"`. `"standard"` asks for the
-   * standard tier: the Responses provider then sends `service_tier: "default"` where it would otherwise send a
-   * priority tier, and Anthropic sends no `speed`. Providers without a speed tier ignore it. Omit to keep the
-   * provider's own default. Any other value is a TypeError on the providers that read it.
+   * standard tier: the Responses provider then sends `service_tier: "default"` in place of a priority tier, and to
+   * OpenAI's own API in place of no tier, and Anthropic sends no `speed`. Providers without a speed tier ignore it.
+   * Omit to keep the provider's own setting. Any other value is a TypeError on the providers that read it.
    */
   readonly speed?: "fast" | "standard";
   /**
@@ -494,7 +494,7 @@ export interface ModelUsage {
    */
   readonly cacheReadInputTokens?: number;
   /**
-   * Prompt tokens written to the provider's prompt cache (Anthropic `cache_creation_input_tokens`, OpenRouter `prompt_tokens_details.cache_write_tokens`).
+   * Prompt tokens written to the provider's prompt cache (Anthropic `cache_creation_input_tokens`, Chat Completions `prompt_tokens_details.cache_write_tokens`, Responses `input_tokens_details.cache_write_tokens`).
    * Already inside {@link inputTokens} for built-in providers; custom providers' reported counts pass through without reconciliation.
    */
   readonly cacheWriteInputTokens?: number;
@@ -644,6 +644,12 @@ export interface VerifyGatePolicy {
    * of `entryPointsFound()` does.
    */
   testsRan?(call: ToolCall, result: ToolResult): boolean;
+  /**
+   * Whether the call only reads the workspace (such as `git status` or `ls`): `true` runs it without arming the gate, so
+   * it neither needs a check after it nor interrupts a check that is running. Any other value, or a throw, keeps the
+   * call a possible mutation. Absent: every shell, terminal and Python session call arms the gate.
+   */
+  readOnlyCall?(call: ToolCall): boolean;
   /**
    * Called once with the run's final counters when the run ends by throwing (a turn or call limit, a failed model call, an
    * abort), which has no output to carry them. A run that returns reports them on its output instead. A throw from this
@@ -905,10 +911,9 @@ export interface ModelProvider {
   /** The canonical `provider/endpoint/model` this provider was built for, when known. */
   readonly route?: ModelRouteIdentity;
   /**
-   * The model id this provider names on the wire (the `model` its requests send), which can differ from the
-   * registry `id` agents select it by. Traces record it as the request model (`model.requested.requestModel`, OTel
-   * `gen_ai.request.model`) when no `route` is declared; `route.modelId` still wins. Every provider projection
-   * forwards it via `modelProviderDeclaration`.
+   * The model id this provider names on the wire (the `model` its requests send), which can differ from the registry `id` agents
+   * select it by. Traces record it as the request model (`model.requested.requestModel`, OTel `gen_ai.request.model`) when no
+   * `route` is declared; `route.modelId` still wins. Every provider projection forwards it via `modelProviderDeclaration`.
    */
   readonly requestModel?: string;
   /** Provider-owned hard-budget input estimator; absent means hard mode must fail closed. */
@@ -923,11 +928,12 @@ export interface ModelProvider {
   /** Funding source, independent of free/paid posture. Omission is unknown; wrappers must preserve a known declaration. */
   readonly billingSource?: ModelProviderBillingSource;
   /**
-   * True when a route needs transient turn hints kept in the conversation prefix (Anthropic Messages with caching on).
-   * The runtime records them in the transcript, marking system/developer hints with `metadata.omegaTurnHint`.
-   * Every provider projection forwards this declaration via `modelProviderDeclaration`.
+   * True when a route needs transient turn hints kept in the conversation prefix (Anthropic Messages with caching on). The runtime records them
+   * in the transcript, marking system/developer hints with `metadata.omegaTurnHint`. Every provider projection forwards this declaration via `modelProviderDeclaration`.
    */
   readonly keepsTurnHints?: boolean;
+  /** True when the route continues a conversation its server stores, so a tool result can answer a call only the server holds. The runtime then sends that result instead of leaving it out. */
+  readonly holdsConversation?: boolean;
   /**
    * The exact text this provider promises to return for a smoke-test prompt, for a provider whose
    * output is deterministic by design. When it is absent (every real model route), the smoke test
@@ -1411,6 +1417,8 @@ export interface SandboxPolicy {
   readonly timeoutMs?: number;
   /** Variables set for every command. A command's own `env` wins over them. */
   readonly env?: Record<string, string>;
+  /** Decodes local command output; by default UTF-8, and on Windows the console code page for output that is not UTF-8. */
+  readonly outputEncoding?: SandboxOutputEncoding;
   /**
    * Pass the whole host environment to commands. Off when unset, in `local` and `docker` mode alike: a local command then starts from `PATH`, `HOME` and the temp-directory variables, plus `env` and `secretEnv`, and a container gets only `env` and `secretEnv`.
    * A `remote` policy that sets it, even to `false`, is refused, whatever its provider: an agent spec with it fails validation, and the first operation that would reach the machine rejects,
@@ -1993,8 +2001,8 @@ export interface ToolAnnotations {
   /** A human-readable title for the tool. Descriptive; importers set it from the source. */
   readonly title?: string;
   /**
-   * The tool only reads. Read-only calls may run in parallel (see `toolConcurrency`), and a call to
-   * a tool without it counts as a change for `repeatPolicy`.
+   * The tool only reads, and its calls are safe to run in parallel (see `toolConcurrency`); a read that shares state
+   * sets `metadata.executionOrder: "serial"` to run alone. A call to a tool without `readOnly` counts as a change for `repeatPolicy`.
    */
   readonly readOnly?: boolean;
   /** The tool changes or deletes something. Without an `approval` policy, a destructive tool needs approval. */
@@ -2215,7 +2223,10 @@ export interface SkillManifest {
   readonly metadata?: JsonObject;
 }
 
-/** One command for `Sandbox.run`: the program, its arguments and how to run it. `LocalSandbox`, `DockerSandbox` and the managed runtime and verifier sandboxes never take a field only `Object.prototype` holds (a field the command does not hold, itself or through its own class or base object, is absent) and pass on only `env`'s own entries (the managed sandboxes hand a provider's `exec` a copy with no prototype); a `remote` sandbox reads `timeoutMs` that way and hands the command to the registered provider's sandbox as the caller passed it. */
+/** Encodings supported for bytes emitted by a local command's stdout and stderr. */
+export type SandboxOutputEncoding = "utf8" | "cp437" | "cp850" | "windows-1252";
+
+/** One command for `Sandbox.run`: the program, its arguments and how to run it. `LocalSandbox`, `DockerSandbox` and the managed runtime and verifier sandboxes never take a field only `Object.prototype` holds (the field the command does not hold, itself or through its own class or base object, is absent) and pass on only `env`'s own entries (the managed sandboxes hand a provider's `exec` a copy with no prototype); a `remote` sandbox reads `timeoutMs` that way and hands the command to the registered provider's sandbox as the caller passed it. */
 export interface SandboxRunCommand {
   /** The program to run, such as `"node"` or `"git"`. It is started directly, not through a shell. */
   readonly command: string;
@@ -2247,6 +2258,8 @@ export interface SandboxRunCommand {
    * chunk observers still see every byte.
    */
   readonly maxOutputBytes?: number;
+  /** Decodes local command output; by default UTF-8, and on Windows the console code page for output that is not UTF-8. */
+  readonly outputEncoding?: SandboxOutputEncoding;
 }
 
 /**
@@ -2256,11 +2269,13 @@ export interface SandboxRunCommand {
  * — a word or redirect target whose value is known only when bash expands it;
  * `confined_file_delete` — it runs a denylisted delete program (`rm`, `find -delete`) that the policy
  * asks about instead of refusing because the shell is kernel-confined (`confinedDeletePrograms`):
- * gates ask EVERY time — no remembered approval covers it.
+ * gates ask EVERY time — no remembered approval covers it. `line_not_fully_checked` — the check stopped before the end of the line (`detail` says why): asked EVERY time too.
  */
 export interface SandboxCommandUnresolved {
-  readonly factor: "unresolvable_shell_construct" | "unresolvable_path_shape" | "confined_file_delete";
+  readonly factor: "unresolvable_shell_construct" | "unresolvable_path_shape" | "confined_file_delete" | "line_not_fully_checked";
   readonly detail: string;
+  /** The protected path the command names, when it is known. */
+  readonly path?: string;
 }
 
 /** What `Sandbox.run` would do with a command, decided without spawning it. */
@@ -2443,6 +2458,8 @@ export interface SandboxDeleteDirectoryOptions {
 export interface Sandbox {
   /** Which kind of sandbox this is: `none`, `local`, `docker` or `remote`. */
   readonly mode: SandboxPolicy["mode"];
+  /** Absolute host workspace root when the sandbox has one. Used for platform-specific UX hints only. */
+  readonly root?: string;
   /**
    * Where tools save output too long to return, for the agent to read back: an absolute path, or one relative to the
    * root. Unset: `.tool-output` at the root. Set it when the root is itself graded or delivered, or when commands do
@@ -2780,8 +2797,8 @@ export interface ModelRequest {
   readonly mcpApprover?: (ask: { readonly server: string; readonly tool: string; readonly arguments: string; readonly id: string }) => Promise<{ readonly approved: boolean; readonly reason?: string; readonly shareReason?: boolean }>;
   /**
    * Continue a stored Responses API response instead of sending the whole history: the OpenAI Responses provider
-   * sends `previous_response_id` and only `messages` from `newMessagesFrom` on (the system messages still give the
-   * instructions). Other providers ignore it. The provider refuses it with `store: false`, sends the whole history
+   * sends `previous_response_id` and only `messages` from `newMessagesFrom` on (the system text goes again as
+   * `instructions`; from GPT-6.2 on, the stored response has it). Other providers ignore it. The provider refuses it with `store: false`, sends the whole history
    * when OpenAI rejects the id, and reports how the call went out in `response.metadata.responsesChain`. An empty
    * object sends the whole history and only adds the response id to `response.metadata.providerResponseId`; without
    * the field the response carries no id. The runtime sets it under `responsesChaining`.
@@ -2966,6 +2983,8 @@ export interface SandboxProtectedSearchPath {
 export interface SandboxSearchProtection {
   /** The protected paths below the search path that exist now, so the search need not walk them. */
   readonly excluded: readonly SandboxProtectedSearchPath[];
+  /** `SandboxAntiLeakPolicy.forbiddenNames` entries, to leave out wherever they are below the search path. An engine need not apply an entry such as `.env.*`: `protectedPathOf` still decides each result. */
+  readonly excludedNames?: readonly string[];
   /** The protected path that `path` (relative to the sandbox root, or absolute) is or is inside, links resolved; `undefined` when a read of it is allowed. */
   readonly protectedPathOf: (path: string) => Promise<string | undefined>;
   /** `true` when the path searched is protected and the user allowed reads of it. The search then gives the path to the engine as data, because a command that names it is refused. */

@@ -160,7 +160,7 @@ describe("crash scrubbing of local paths", () => {
     }
   });
 
-  it("carries no local folder name in the crash report message or stack", () => {
+  it("carries no local folder name and no message in the crash report", () => {
     const error = new Error("open 'D:\\clients\\acme-payroll\\omega.agent.json' failed");
     error.stack = [
       `Error: ${error.message}`,
@@ -172,10 +172,38 @@ describe("crash scrubbing of local paths", () => {
     );
     for (const secret of ["acme-payroll", "alice", "clients", "run.mjs", "omega.agent.json"])
       expect(payload).not.toContain(secret);
-    expect(payload).toContain("<repo>/node_modules/@future-agi/omega/chunks/a.mjs:1:2");
+    expect(payload).toContain("Error\\n    (2 other frames)");
   });
 
-  it("leaves out the directory that the sandbox's socket search names, whatever its name holds, and keeps the frames", () => {
+  it("leaves out the folder that a sandbox refusal names, whatever its name holds, and counts the frames", () => {
+    const refusals: readonly (readonly [string, (folder: string) => string])[] = [
+      [
+        "Sandbox command is refused: a folder of your own is closed to you, so what is below it can be neither used nor hidden.",
+        (folder) => `'${folder}'. Open it again with: chmod u+rwx '${folder}'`,
+      ],
+      [
+        "Sandbox command is refused: the folder that held a credential store was moved or removed since this session started, so what was in it cannot be hidden from the command. If you did that yourself, start Omega again.",
+        (folder) => `'${folder}' is gone.`,
+      ],
+      [
+        "Sandbox command is refused: Omega could not find out what is at a path that it may have to hide. If another command is changing the permissions on the way there, try again when it has ended.",
+        (folder) => `EACCES for '${folder}'.`,
+      ],
+    ];
+    for (const [refusal, cause] of refusals) {
+      for (const name of ["Acme Merger 2027/q3 plan", "文档", "café-projekt", "acme-client"]) {
+        const error = new Error(`${refusal} Cause: ${cause(`/srv/${name}`)}`);
+        error.stack = `Error: ${error.message}\n    at run (/srv/app/node_modules/@omega/core/dist/sandbox.js:1:2)`;
+        const report = buildScrubbedCrashReport(error, { homeDir: "/home/alice" });
+        for (const part of ["Acme", "Merger", "q3", "文档", "projekt", "acme-client", "Cause"])
+          expect(JSON.stringify(report)).not.toContain(part);
+        expect(report.errorMessage).toBe("message not sent");
+        expect(report.stackTrace).toBe("Error\n    (1 other frame)"); // the file of the frame does not exist here
+      }
+    }
+  });
+
+  it("leaves out the directory that the sandbox's socket search names, whatever its name holds, and counts the frames", () => {
     const refusal =
       "Sandbox command is refused: the Linux mount namespace's socket census of /run, /var/run and /tmp could not be completed, so a host socket could be left reachable.";
     for (const name of ["Acme Merger 2027/q3 plan", "文档", "café-projekt", "acme-client"]) {
@@ -187,8 +215,8 @@ describe("crash scrubbing of local paths", () => {
       const sent = JSON.stringify(report);
       for (const part of ["Acme", "Merger", "q3", "文档", "projekt", "acme-client", "Cause"])
         expect(sent).not.toContain(part);
-      expect(report.errorMessage).toMatch(/could be left reachable\.$/);
-      expect(report.stackTrace).toMatch(/\n {4}at run /);
+      expect(report.errorMessage).toBe("message not sent");
+      expect(report.stackTrace).toBe("Error\n    (1 other frame)"); // the file of the frame does not exist here
     }
   });
 });

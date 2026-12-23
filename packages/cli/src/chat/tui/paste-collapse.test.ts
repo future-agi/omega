@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
   collapsePaste,
+  typedTextOf,
   collapsePasteAtCursor,
   expandPasteAtCursor,
   expandPastePlaceholders,
+  renumberPastes,
   PASTE_COLLAPSE_MIN_CHARS,
   PASTE_COLLAPSE_MIN_LINES,
   pastePlaceholderSpans,
@@ -11,6 +13,7 @@ import {
   placeholderSpanAfter,
   placeholderSpanBefore,
   splitPastePlaceholders,
+  withoutLastCharacter,
   type CollapsedPaste,
 } from "./paste-collapse.js";
 import { applyComposerKey, type ComposerKey } from "./components/Composer.js";
@@ -123,7 +126,7 @@ describe("paste inspection editing", () => {
     expect(expanded?.cursor).toBe(tokenized.indexOf(paste.placeholder) + payload.length);
 
     const collapsed = collapsePasteAtCursor(expanded!.text, expanded!.cursor, [paste]);
-    expect(collapsed).toEqual({ text: tokenized, cursor: tokenized.indexOf(paste.placeholder) + paste.placeholder.length });
+    expect(collapsed).toEqual({ text: tokenized, cursor: tokenized.indexOf(paste.placeholder) + paste.placeholder.length, paste });
   });
 
   it("does not collapse edited paste content", () => {
@@ -231,5 +234,59 @@ describe("applyComposerKey — W1-13 atomic paste tokens in the reducer", () => 
     expect(left.cursor).toBe(3);
     const right = applyComposerKey({ value, historyIndex: 0, cursor: 3 }, "", { ...noKeys, rightArrow: true }, []);
     expect(right.cursor).toBe(3 + token.length);
+  });
+
+  it("text that goes back into a draft gets a free number and keeps its payload", () => {
+    const token = "[pasted 10 lines — sent in full]";
+    const paste: CollapsedPaste = { placeholder: token, payload: "PAYLOAD-A" };
+    expect(renumberPastes(`x ${token}`, [paste], "nothing")).toEqual({ text: `x ${token}`, pastes: [paste] });
+    const second = "[pasted 10 lines #2 — sent in full]";
+    expect(renumberPastes(`x ${token}`, [paste], token)).toEqual({ text: `x ${second}`, pastes: [{ placeholder: second, payload: "PAYLOAD-A" }] });
+    expect(renumberPastes(token, [], token)).toEqual({ text: token, pastes: [] }); // typed by hand: it stands for nothing
+  });
+
+  it("collapsing an expanded paste again does not take the token of another one", () => {
+    const token = "[pasted 10 lines — sent in full]";
+    const ledger: readonly CollapsedPaste[] = [{ placeholder: token, payload: "PAYLOAD-A" }, { placeholder: token, payload: "PAYLOAD-B" }];
+    const edit = collapsePasteAtCursor(`PAYLOAD-A ${token}`, 3, ledger);
+    expect(edit?.text).toBe(`[pasted 10 lines #2 — sent in full] ${token}`);
+    expect(expandPastePlaceholders(edit?.text ?? "", [...ledger, edit!.paste!]).text).toBe("PAYLOAD-A PAYLOAD-B");
+  });
+});
+
+describe("typedTextOf", () => {
+  const first = linesPayload(10);
+  const second = `${linesPayload(12)}\n@notes.txt`;
+
+  it("sets every paste aside and puts each back where it was", () => {
+    const text = `see @a.txt ${first} and ${second} then ${first} done`;
+    const { typed, restore } = typedTextOf(text, [first, second]);
+    expect(typed).toContain("see @a.txt ");
+    expect(typed).not.toContain("@notes.txt");
+    expect(typed.split("\n")).toHaveLength(1);
+    expect(restore(typed)).toBe(text);
+  });
+
+  it("finds a paste whose outer blank lines were trimmed with the message", () => {
+    expect(typedTextOf(second, [`\n${second}\n\n`]).typed).not.toContain("@notes.txt");
+  });
+
+  it("leaves a message without pastes alone", () => {
+    expect(typedTextOf("see @a.txt", [first, "  "]).typed).toBe("see @a.txt");
+  });
+});
+
+describe("withoutLastCharacter", () => {
+  const token = "[pasted 40 lines — sent in full]";
+  it.each([
+    ["", ""],
+    ["abc", "ab"],
+    ["a\u{1f600}", "a"],
+    [`see ${token}x`, `see ${token}`],
+    [`see ${token}`, "see "],
+    [`${token}${token}`, token],
+    ["see [pasted 40 lines — sent in full", "see [pasted 40 lines — sent in ful"],
+  ])("%j becomes %j", (text, left) => {
+    expect(withoutLastCharacter(text)).toBe(left);
   });
 });

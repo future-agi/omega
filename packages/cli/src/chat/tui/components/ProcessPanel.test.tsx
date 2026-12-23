@@ -24,6 +24,22 @@ describe("ProcessPanel (Phase U — pure consumer of process-registry)", () => {
     expect(frame).toContain("5 total");
   });
 
+  it("renders main CPU, RSS, and disk use when a resource sample is available", () => {
+    const frame = render(
+      <ProcessPanel
+        theme={defaultTuiTheme}
+        processes={SAMPLE}
+        resources={{
+          cpuPercent: 12.34,
+          rssBytes: 64 * 1024 * 1024,
+          diskUsedBytes: 40 * 1024 ** 3,
+          diskTotalBytes: 100 * 1024 ** 3
+        }}
+      />
+    ).lastFrame() ?? "";
+    expect(frame).toContain("main · CPU 12.3% · RSS 64 MB · disk 40.0% (40 GB/100 GB)");
+  });
+
   it("renders a row per process with its label and kind tag", () => {
     const frame = render(<ProcessPanel theme={defaultTuiTheme} processes={SAMPLE} />).lastFrame() ?? "";
     expect(frame).toContain("write integration tests");
@@ -47,6 +63,21 @@ describe("ProcessPanel (Phase U — pure consumer of process-registry)", () => {
     const frame = render(<ProcessPanel theme={defaultTuiTheme} processes={SAMPLE} />).lastFrame() ?? "";
     expect(frame).toContain("code-worker"); // background-task detail
     expect(frame).toContain("connected"); // mcp detail
+  });
+
+  it("shows the newest output line of the selected background shell only", () => {
+    const processes = aggregateProcesses({ shellJobs: [{ id: "job_1", command: "npm run dev", output: "listening on 3000" }] });
+    const frame = render(<ProcessPanel theme={defaultTuiTheme} processes={processes} selectedId="job_1" />).lastFrame() ?? "";
+    expect(frame).toContain("↳ listening on 3000");
+    expect(render(<ProcessPanel theme={defaultTuiTheme} processes={processes} />).lastFrame() ?? "").not.toContain("listening");
+  });
+
+  it("keeps how a background shell ended on screen beside a long command line", () => {
+    const processes = aggregateProcesses({ shellJobs: [{ id: "job_1", command: "long ".repeat(60), state: "failed", detail: "background shell", ended: "exit 3" }] });
+    const rows = (render(<ProcessPanel theme={defaultTuiTheme} processes={processes} />).lastFrame() ?? "").split("\n").filter((line) => line.includes("long"));
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toContain("✗ [shell] long long");
+    expect(rows[0]).toContain("· background shell · exit 3");
   });
 
   it("highlights the selected row marker", () => {

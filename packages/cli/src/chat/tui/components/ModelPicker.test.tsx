@@ -5,15 +5,14 @@ import path from "node:path";
 import { ModelPicker, modelPickerAction, expensiveConfirmAction, connectProviderRowLabel, modelRowNote } from "./ModelPicker.js";
 import { CUSTOM_MODEL_ENTRY, modelsForVendor } from "../model-catalog.js";
 import { resetProviderListedModels, setProviderListedModels } from "../../../connect/models-dev.js";
+import { promptTakesEnter } from "../prompt-ready.test-helper.js";
 import { defaultTuiTheme } from "../theme.js";
 import { createTrackedInkRenderer } from "../ink-test-renderer.test-helper.js";
 import type { TuiModelOption } from "../types.js";
 import type { ModelRateTable, UsageVolume } from "../../model-cost.js";
-import { CONSENT_SHORTCUT_ARM_MS } from "../consent-gesture.js";
 import { setManagedSettingsSystemPathForTests } from "../../managed-settings.js";
 
 const { render, cleanup: cleanupInkRenders } = createTrackedInkRenderer();
-const waitForConsentArm = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, CONSENT_SHORTCUT_ARM_MS + 25));
 afterEach(() => { cleanupInkRenders(); setManagedSettingsSystemPathForTests(undefined); });
 
 const options: readonly TuiModelOption[] = [
@@ -135,13 +134,16 @@ describe("ModelPicker (render + keystrokes)", () => {
     expect(frame).not.toContain("needs VERTEX key");
   });
 
-  it('"1" then quick-picks the first vendor', async () => {
+  it('"2" highlights the second vendor and Enter selects it', async () => {
     const onSelect = vi.fn();
-    const { stdin } = render(
+    const { stdin, lastFrame } = render(
       <ModelPicker theme={defaultTuiTheme} options={options} onSelect={onSelect} />
     );
-    stdin.write("1");
-    await vi.waitFor(() => expect(onSelect).toHaveBeenCalledWith("anthropic"));
+    stdin.write("2");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/▸.*2\. OpenAI/));
+    expect(onSelect).not.toHaveBeenCalled();
+    stdin.write("\r");
+    await vi.waitFor(() => expect(onSelect).toHaveBeenCalledWith("openai"));
   });
 
   it("Enter selects the highlighted vendor", async () => {
@@ -160,8 +162,9 @@ describe("ModelPicker (render + keystrokes)", () => {
       <ModelPicker theme={defaultTuiTheme} options={options} onSelect={onSelect} onLogin={onLogin} />
     );
     expect(lastFrame() ?? "").toContain("4. + connect another provider");
-    // 3 vendors → the login row is the 4th; quick-pick "4" selects it.
+    // 3 vendors → the login row is the 4th: "4" highlights it and Enter selects it.
     stdin.write("4");
+    stdin.write("\r");
     await vi.waitFor(() => expect(onLogin).toHaveBeenCalled());
     expect(onSelect).not.toHaveBeenCalled(); // login is NOT a vendor select
   });
@@ -236,6 +239,7 @@ describe("ModelPicker managed model policy", () => {
         expect(frame).toContain(CUSTOM_MODEL_ENTRY);
         expect(frame).not.toContain("blocked:");
       });
+      stdin.write("\u001b[B"); // no model matches, so nothing is highlighted until ↓ reaches the custom id row
       stdin.write("\r");
       await vi.waitFor(() => expect(onSelectModel).toHaveBeenCalledWith("anthropic", CUSTOM_MODEL_ENTRY));
     } finally {
@@ -256,11 +260,12 @@ describe("ModelPicker two-level (M1)", () => {
     await vi.waitFor(() => {
       const f = lastFrame() ?? "";
       expect(f).toContain("pick a model");
-      expect(f).toContain("claude-opus-5-5"); // vendor default model is listed
+      expect(f).toContain("claude-opus-5-6"); // vendor default model is listed
       expect(f).toContain("current");         // current model marked
     });
-    stdin.write("2"); // quick-pick the 2nd model (vendor default: claude-opus-5-5)
-    await vi.waitFor(() => expect(onSelectModel).toHaveBeenCalledWith("anthropic", "claude-opus-5-5"));
+    stdin.write("2"); // the 2nd model (vendor default: claude-opus-5-6); a digit only moves the highlight
+    stdin.write("\r");
+    await vi.waitFor(() => expect(onSelectModel).toHaveBeenCalledWith("anthropic", "claude-opus-5-6"));
   });
 
   it("Esc on the model list goes back to the vendor list", async () => {
@@ -273,23 +278,24 @@ describe("ModelPicker two-level (M1)", () => {
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("select model"));
   });
 
-  it("s toggles session-only scope and passes it with the selected model", async () => {
+  it("Tab toggles session-only scope and passes it with the selected model", async () => {
     const onSelectModel = vi.fn();
     const { stdin, lastFrame } = render(
       <ModelPicker theme={defaultTuiTheme} options={options} currentVendor="anthropic" onSelect={() => {}} onSelectModel={onSelectModel} />
     );
     stdin.write("\r");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("project default"));
-    stdin.write("s");
+    stdin.write("\t");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("session only"));
     stdin.write("2");
+    stdin.write("\r");
     await vi.waitFor(() => expect(onSelectModel).toHaveBeenCalledWith("anthropic", expect.any(String), true));
   });
 });
 
 describe("ModelPicker cost-aware picking (W3-10)", () => {
   // A single-vendor list whose default is already a real id. Row 1 is that default; the vendor's own
-  // default and catalog follow, so gemini-2.5-pro's quick-pick digit is read from the same list the
+  // default and catalog follow, so gemini-2.5-pro's row digit is read from the same list the
   // picker renders rather than assumed.
   const costOptions: readonly TuiModelOption[] = [
     { vendor: "google", label: "Google", defaultModel: "gemini-2.5-flash", configured: true, via: "connect" }
@@ -350,7 +356,8 @@ describe("ModelPicker cost-aware picking (W3-10)", () => {
     stdin.write("\r"); // → google models
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("pick a model"));
     expect(Number(proRow)).toBeGreaterThan(1);
-    stdin.write(proRow); // quick-pick gemini-2.5-pro (expensive)
+    stdin.write(proRow); // gemini-2.5-pro (expensive)
+    stdin.write("\r");
     await vi.waitFor(() => {
       const f = lastFrame() ?? "";
       expect(f).toContain("confirm model switch");
@@ -361,9 +368,69 @@ describe("ModelPicker cost-aware picking (W3-10)", () => {
     stdin.write("y"); // too early: the card is not armed yet
     await new Promise((resolve) => setTimeout(resolve, 25));
     expect(onSelectModel).not.toHaveBeenCalled();
-    await waitForConsentArm();
+    await promptTakesEnter();
     stdin.write("y");
     await vi.waitFor(() => expect(onSelectModel).toHaveBeenCalledWith("google", "gemini-2.5-pro"));
+  });
+
+  it("a pasted block does not answer the expensive confirm", async () => {
+    const onSelectModel = vi.fn();
+    const { stdin, lastFrame } = render(
+      <ModelPicker
+        theme={defaultTuiTheme}
+        options={costOptions}
+        currentVendor="google"
+        onSelect={() => {}}
+        onSelectModel={onSelectModel}
+        usageVolume={usageVolume}
+        modelRates={rates}
+      />
+    );
+    stdin.write("\r");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("pick a model"));
+    stdin.write(proRow);
+    stdin.write("\r");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("confirm model switch"));
+    await promptTakesEnter();
+    for (const pasted of ["y", "c", "n"]) stdin.write(`\u001b[200~${pasted}\u001b[201~`);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(onSelectModel).not.toHaveBeenCalled();
+    expect(lastFrame() ?? "").toContain("confirm model switch");
+    stdin.write("y");
+    await vi.waitFor(() => expect(onSelectModel).toHaveBeenCalledWith("google", "gemini-2.5-pro"));
+  });
+
+  it("a provider that waits for an answer goes to its caller instead of opening a model list", async () => {
+    const onSelect = vi.fn();
+    const onSelectModel = vi.fn();
+    const { stdin, lastFrame } = render(
+      <ModelPicker
+        theme={defaultTuiTheme}
+        options={[{ vendor: "team-gw", label: "Team gateway", defaultModel: "team-1", configured: false, waiting: true }]}
+        onSelect={onSelect}
+        onSelectModel={onSelectModel}
+      />
+    );
+    stdin.write("team");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("filter: team"));
+    stdin.write("\r");
+    await vi.waitFor(() => expect(onSelect).toHaveBeenCalledWith("team-gw"));
+    expect(lastFrame() ?? "").not.toContain("pick a model");
+    expect(onSelectModel).not.toHaveBeenCalled();
+  });
+
+  it("Ctrl-U empties the filter of an open model list and keeps the list open", async () => {
+    const { stdin, lastFrame } = render(
+      <ModelPicker theme={defaultTuiTheme} options={costOptions} currentVendor="google" onSelect={() => {}} onSelectModel={() => {}} />
+    );
+    stdin.write("\r");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("pick a model"));
+    stdin.write("2.5-pro");
+    await vi.waitFor(() => expect(lastFrame() ?? "").not.toContain("gemini-2.5-flash"));
+    stdin.write("\u0015");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("gemini-2.5-flash"));
+    expect(lastFrame() ?? "").toContain("filter: ▏");
+    expect(lastFrame() ?? "").toContain("pick a model");
   });
 
   it("a held or doubled Enter cannot accept the expensive confirm before it is armed", async () => {
@@ -382,11 +449,17 @@ describe("ModelPicker cost-aware picking (W3-10)", () => {
     stdin.write("\r");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("pick a model"));
     stdin.write(proRow);
+    stdin.write("\r");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("confirm model switch"));
-    stdin.write("\r"); // the repeated Enter lands as the card appears
-    await new Promise((resolve) => setTimeout(resolve, 25));
+    const held = setInterval(() => stdin.write("\r"), 33); // the repeated Enter lands as the card appears, and goes on
+    await promptTakesEnter();
+    clearInterval(held);
+    stdin.write("\u001b[13;3u"); // Alt+Enter while it may still be held
     expect(onSelectModel).not.toHaveBeenCalled();
-    await waitForConsentArm();
+    await vi.waitFor(() => expect(lastFrame() ?? "").not.toContain("confirm model switch")); // Alt+Enter is an Esc
+    stdin.write("\r");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("confirm model switch"));
+    await promptTakesEnter();
     stdin.write("\r");
     await vi.waitFor(() => expect(onSelectModel).toHaveBeenCalledWith("google", "gemini-2.5-pro"));
   });
@@ -407,8 +480,9 @@ describe("ModelPicker cost-aware picking (W3-10)", () => {
     stdin.write("\r");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("pick a model"));
     stdin.write(proRow); // gemini-2.5-pro → confirm
+    stdin.write("\r");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("cheaper: gemini-2.5-flash"));
-    await waitForConsentArm();
+    await promptTakesEnter();
     stdin.write("c"); // take the cheaper suggestion
     await vi.waitFor(() => expect(onSelectModel).toHaveBeenCalledWith("google", "gemini-2.5-flash"));
   });
@@ -429,6 +503,7 @@ describe("ModelPicker cost-aware picking (W3-10)", () => {
     stdin.write("\r");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("pick a model"));
     stdin.write("1"); // gemini-2.5-flash (≈ $3.43/day, not expensive)
+    stdin.write("\r");
     await vi.waitFor(() => expect(onSelectModel).toHaveBeenCalledWith("google", "gemini-2.5-flash"));
     expect(lastFrame() ?? "").not.toContain("confirm model switch");
   });
@@ -486,7 +561,8 @@ describe("ModelPicker opens on the current model; Enter on it keeps it (F31)", (
     const { stdin, lastFrame } = render(
       <ModelPicker theme={defaultTuiTheme} options={options} currentVendor="openai" currentModel="gpt-4.1" onSelect={() => {}} onSelectModel={onSelectModel} onKeep={onKeep} />
     );
-    stdin.write("1"); // Anthropic → its model list
+    stdin.write("1"); // Anthropic
+    stdin.write("\r"); // → its model list
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("pick a model"));
     expect(highlighted(lastFrame() ?? "")).toContain("claude-opus-4-8");
     stdin.write("\r");
@@ -571,13 +647,19 @@ describe("ModelPicker — a local server row after the TUI asked it (FR-02)", ()
     expect(lastFrame() ?? "").toContain("select model · active: gateway/model-fast-v1");
   });
 
-  it("supports opt-in auto model toggle via hotkey 'a' without shifting 1-9 vendor slots", async () => {
+  it("the automatic model choice row comes last, so it does not shift the 1-9 vendor slots", async () => {
     const onSelectAuto = vi.fn();
     const { stdin, lastFrame } = render(
       <ModelPicker theme={defaultTuiTheme} options={options} autoModel={false} onSelect={() => {}} onSelectAuto={onSelectAuto} />
     );
-    expect(lastFrame() ?? "").toContain("[a] auto model mode: off");
-    stdin.write("a");
+    expect(lastFrame() ?? "").toContain("4. automatic model choice: off");
+    stdin.write("a"); // a letter is filter text, never the switch
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("filter: a▏"));
+    expect(onSelectAuto).not.toHaveBeenCalled();
+    stdin.write(String.fromCharCode(27));
+    await vi.waitFor(() => expect(lastFrame() ?? "").not.toContain("filter: "));
+    stdin.write("4");
+    stdin.write("\r");
     await vi.waitFor(() => expect(onSelectAuto).toHaveBeenCalledTimes(1));
   });
 });
@@ -599,9 +681,10 @@ describe("ModelPicker — refresh model list row and new-model marks", () => {
     expect(frame).toContain("4. ↻ refresh model list");
     expect(frame).toContain("5. + connect another provider");
     stdin.write("4"); // 3 vendors → the refresh row is the 4th
+    stdin.write("\r");
     await vi.waitFor(() => expect(onRefresh).toHaveBeenCalledTimes(1));
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("refreshing the model list…"));
-    stdin.write("4"); // a second press while one runs starts nothing
+    stdin.write("\r"); // a second press while one runs starts nothing
     finish("model list updated: +2 new (gpt-live-b, gpt-live-c)\n  models.dev ok · openai ok");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("model list updated: +2 new (gpt-live-b, gpt-live-c)"));
     expect(onRefresh).toHaveBeenCalledTimes(1);
@@ -627,6 +710,24 @@ describe("ModelPicker — refresh model list row and new-model marks", () => {
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("filter: ▏"));
     stdin.write("gpt-live-unpriced");
     await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/gpt-live-unpriced {2}new {2}price unknown/u));
+  });
+
+  it("labels an authenticated-list omission but still lets the person switch to it", async () => {
+    // The highlighted first row (gpt-5.5) is missing from the account's list.
+    setProviderListedModels({ openai: ["gpt-5.5-pro"] }, {});
+    const onSelectModel = vi.fn();
+    const { stdin, lastFrame } = render(
+      <ModelPicker theme={defaultTuiTheme} options={options} currentVendor="openai" onSelect={() => {}} onSelectModel={onSelectModel} />
+    );
+    stdin.write("\r");
+    await vi.waitFor(() => {
+      const frame = lastFrame() ?? "";
+      expect(frame).toContain("OpenAI — pick a model");
+      expect(frame).toContain("not listed for this account");
+    });
+    // The list can be stale or name a dated release of an alias: the provider decides, not the label.
+    stdin.write("\r");
+    await vi.waitFor(() => expect(onSelectModel).toHaveBeenCalledWith("openai", "gpt-5.5"));
   });
 
   it("modelRowNote: 'new' for a new row, 'price unknown' only where a price would be shown", () => {

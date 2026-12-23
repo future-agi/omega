@@ -339,7 +339,7 @@ describe("omega memory delete --erase and the original file of an ingest", () =>
     expect(again.code).toBe(3);
     expect(again.stdout).toContain("not found (already absent) · VERIFY FAILED");
     expect(again.stdout).not.toContain("verified erased");
-    expect(await receipt()).toMatchObject({ deleted: false, ...kept });
+    expect(await receipt()).toMatchObject(kept); // the failed receipt of the first run stays
     expect(await readFile(file, "utf8")).toBe(PDF);
 
     const both = await remove(last!.id, "--store", CHAT);

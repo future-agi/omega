@@ -124,13 +124,19 @@ describe("resolveSearchProvider picks a provider from its key alone", () => {
 });
 
 describe("firstKeyedSearchProvider", () => {
-  it("walks SEARCH_PROVIDER_AUTO_ORDER: Parallel and Brave first, Google and SearXNG absent", () => {
-    expect(SEARCH_PROVIDER_AUTO_ORDER).toEqual(["parallel", "brave", "tavily", "exa", "firecrawl", "you", "context", "perplexity", "serper", "serpapi"]);
+  it("walks SEARCH_PROVIDER_AUTO_ORDER: Context.dev is the final fallback among keyed providers", () => {
+    expect(SEARCH_PROVIDER_AUTO_ORDER).toEqual(["parallel", "brave", "tavily", "exa", "firecrawl", "you", "perplexity", "serper", "serpapi", "context"]);
   });
 
   it("returns undefined when no provider in the order has a key", () => {
     expect(firstKeyedSearchProvider({})).toBeUndefined();
     expect(firstKeyedSearchProvider({ GOOGLE_SEARCH_API_KEY: "k", GOOGLE_SEARCH_CX: "cx", SEARXNG_URL: "http://x" })).toBeUndefined();
+  });
+
+  it("keeps Perplexity, Serper and SerpApi ahead of Context.dev", () => {
+    expect(resolveSearchProvider({ env: { CONTEXT_DEV_API_KEY: "context", PERPLEXITY_API_KEY: "perplexity" } }).providerId).toBe("perplexity");
+    expect(resolveSearchProvider({ env: { CONTEXT_DEV_API_KEY: "context", SERPER_API_KEY: "serper" } }).providerId).toBe("serper");
+    expect(resolveSearchProvider({ env: { CONTEXT_DEV_API_KEY: "context", SERPAPI_API_KEY: "serpapi" } }).providerId).toBe("serpapi");
   });
 
   it("returns the first keyed entry, its port and the variable that selected it", () => {

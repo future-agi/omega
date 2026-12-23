@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import os from "node:os";
-import { regExpExec, regExpReplace } from "../own-fields.js";
+import { ownField, regExpExec, regExpReplace, regExpTest } from "../own-fields.js";
+import { type CrashFacts, crashErrorCode, crashFacts, storedCrashFacts } from "./crash-frames.js";
 
 /** Path prefixes stripped when redacting strings and crash stack traces. */
 export interface OssTelemetryScrubOptions {
@@ -16,7 +17,7 @@ const MAX_STACK_LINES = 25;
 // Build secret detection patterns cleanly without embedding literal secret fixtures.
 const SECRET_PATTERNS: ReadonlyArray<readonly [RegExp, string]> = [
   [/\b(?:Bearer|Basic|Token)\s+[A-Za-z0-9._~+/=-]{8,}/gi, "<redacted-auth>"],
-  [/\beyJ[A-Za-z0-9_-]{6,}\.eyJ[A-Za-z0-9_-]{6,}\.[A-Za-z0-9_-]{6,}\b/g, "<redacted-jwt>"],
+  [/\beyJ(?<!\beyJ[A-Za-z0-9_-]*?eyJ)[A-Za-z0-9_-]{6,}\.eyJ[A-Za-z0-9_-]{6,}\.[A-Za-z0-9_-]{6,}\b/g, "<redacted-jwt>"],
   [/\b(?:sk|pk|rk)[-_][A-Za-z0-9_-]{10,}\b/g, "<redacted-token>"],
   [/\b(?:phc|phx)_[A-Za-z0-9_-]{10,}\b/g, "<redacted-token>"],
   [/\b(?:gh[pousr]|github_pat)_[A-Za-z0-9_]{12,}\b/g, "<redacted-token>"],
@@ -31,8 +32,8 @@ const SECRET_PATTERNS: ReadonlyArray<readonly [RegExp, string]> = [
   [/([?&](?:key|token|api_key|apikey|secret|password|auth|access_token|sig|signature)=)[^&#\s]+/gi, "$1<redacted>"]
 ];
 
-/** The sandbox's refusal that names a directory of this host (`linuxSocketCensusRefusal`): the name stays here. */
-const SOCKET_CENSUS_CAUSE_RE = /(socket could be left reachable\.) Cause: [^\n]*/g;
+/** A sandbox refusal that names a path of this host after " Cause: " (`linuxSocketCensusRefusal`, `linuxClosedFolderRefusal`): the name stays here. */
+const SANDBOX_REFUSAL_CAUSE_RE = /(Sandbox command is refused: [^\n]*?\.) Cause: [^\n]*/g;
 const BACKSLASH_RE = /\\/g;
 const QUERY_HASH_RE = /[?#].*$/;
 const REGEXP_SPECIAL_RE = /[.*+?^${}()|[\]\\]/g;
@@ -40,12 +41,11 @@ const FILE_SCHEME_RE = /^file:\/\//i;
 const PLACEHOLDER_PATH_RE = /<(?:home|workspace)>[\\/][^\s)'"<>]+/g;
 const CRLF_RE = /\r\n/g;
 const LINE_NUM_RE = /:\d+(?::\d+)?/g;
-const SAFE_TYPE_RE = /[^A-Za-z0-9_.$:-]/g;
 
 const PACKAGE_ANCHOR_RE = /(?:^|[\\/])((?:packages|sdks|integrations|node_modules)[\\/][^\s):"'']+)/;
 const FILE_URL_RE = /file:\/\/\/?[^\s)'"]+/gi;
 const URL_RE = /\b(?:https?|wss?|postgres(?:ql)?|rediss?|mongodb(?:\+srv)?|amqps?|ftps?|mysql):\/\/[^\s)'"<>]+/gi;
-const EMAIL_RE = /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g;
+const EMAIL_RE = /\b[A-Za-z0-9._%+-]+(?:@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b)?/g; // a run without an address is read once and kept
 const IPV4_RE = /\b(?:\d{1,3}\.){3}\d{1,3}\b/g;
 const UNIX_HOME_RE = /(?:\/Users|\/home)\/[^/\s:)'"]+/g;
 const UNIX_ROOT_HOME_RE = /\/root(?=\/|$)/g;
@@ -74,7 +74,7 @@ function normalizeAbsolutePath(rawPath: string): string {
  * and absolute filesystem paths from an arbitrary string.
  */
 export function scrubTelemetryString(input: string, options: OssTelemetryScrubOptions = {}): string {
-  let out = regExpReplace(String(input), SOCKET_CENSUS_CAUSE_RE, "$1");
+  let out = regExpReplace(String(input), SANDBOX_REFUSAL_CAUSE_RE, "$1");
   if (out.length === 0) return out;
 
   const homeDir = (Object.hasOwn(options, "homeDir") ? options.homeDir : undefined) ?? (() => {
@@ -108,7 +108,7 @@ export function scrubTelemetryString(input: string, options: OssTelemetryScrubOp
     out = regExpReplace(out, pattern, replacement);
   }
 
-  out = regExpReplace(out, EMAIL_RE, "<email>");
+  out = regExpReplace(out, EMAIL_RE, (run) => (run.includes("@") ? "<email>" : run));
   out = regExpReplace(out, IPV4_RE, "<ip>");
   out = regExpReplace(out, UNIX_HOME_RE, "<home>");
   out = regExpReplace(out, UNIX_ROOT_HOME_RE, "<home>");
@@ -171,7 +171,7 @@ export interface ScrubbedExceptionInput {
   readonly scrubOptions?: OssTelemetryScrubOptions;
 }
 
-/** PostHog `$exception` properties produced after scrubbing and fingerprinting. */
+/** PostHog `$exception` properties. `$exception_message` holds fixed words, never the message of the error. */
 export interface ScrubbedExceptionProperties {
   readonly $exception_type: string;
   readonly $exception_message: string;
@@ -183,45 +183,58 @@ export interface ScrubbedExceptionProperties {
   readonly error_code?: string;
 }
 
-/** Convert an unknown error into strictly scrubbed PostHog `$exception` properties. */
+/** Convert an unknown error into PostHog `$exception` properties. No text of the error is in them: see crash-frames.ts. */
 export function buildScrubbedExceptionProperties(
   error: unknown,
   context: ScrubbedExceptionInput
 ): ScrubbedExceptionProperties {
-  const scrubOptions = Object.hasOwn(context, "scrubOptions") ? context.scrubOptions : undefined;
-  let exceptionType = "Error";
-  let rawMessage = "";
-  let rawStack = "";
-
-  if (error instanceof Error) {
-    exceptionType = typeof error.name === "string" && error.name.trim().length > 0 ? error.name.trim() : "Error";
-    rawMessage = typeof error.message === "string" ? error.message : "";
-    rawStack = typeof error.stack === "string" ? error.stack : "";
-  } else if (error !== null && typeof error === "object") {
-    const nameVal = Object.hasOwn(error, "name") ? (error as Record<string, unknown>).name : undefined;
-    const msgVal = Object.hasOwn(error, "message") ? (error as Record<string, unknown>).message : undefined;
-    const stackVal = Object.hasOwn(error, "stack") ? (error as Record<string, unknown>).stack : undefined;
-    if (typeof nameVal === "string" && nameVal.trim().length > 0) exceptionType = nameVal.trim();
-    if (typeof msgVal === "string") rawMessage = msgVal;
-    if (typeof stackVal === "string") rawStack = stackVal;
-  } else if (typeof error === "string") {
-    rawMessage = error;
-  }
-
-  const safeType = regExpReplace(exceptionType, SAFE_TYPE_RE, "").slice(0, 64) || "Error";
-  const scrubbedMessage = scrubTelemetryString(rawMessage, { ...scrubOptions, maxLength: MAX_MESSAGE_LENGTH });
-  const scrubbedStack = scrubStackTrace(rawStack, scrubOptions);
-  const fingerprint = computeExceptionFingerprint(context.surface, safeType, scrubbedStack);
-  const component = scrubTelemetryString(context.component ?? "unknown", { ...scrubOptions, maxLength: 64 }) || "unknown";
-
+  const facts = crashFacts(error, Object.hasOwn(context, "errorCode") ? context.errorCode : undefined);
   return {
-    $exception_type: safeType,
-    $exception_message: scrubbedMessage,
-    $exception_stack_trace_raw: scrubbedStack,
-    $exception_fingerprint: fingerprint,
+    ...crashProperties(context.surface, facts),
     $exception_handled: context.handled === true,
-    component,
-    ...(context.operation !== undefined ? { operation: scrubTelemetryString(context.operation, { ...scrubOptions, maxLength: 64 }) } : {}),
-    ...(context.errorCode !== undefined ? { error_code: scrubTelemetryString(context.errorCode, { ...scrubOptions, maxLength: 64 }) } : {})
+    component: crashPlace(context.component) ?? "unknown",
+    ...(context.operation !== undefined ? { operation: crashPlace(context.operation) ?? "unknown" } : {}),
+    ...(facts.code === undefined ? {} : { error_code: facts.code })
+  };
+}
+
+const PLACE_NAME_RE = /^[A-Za-z][A-Za-z0-9_.-]{0,63}$/;
+
+/** The name of a part of Omega ("http.request"), else undefined. */
+function crashPlace(value: unknown): string | undefined {
+  return typeof value === "string" && regExpTest(PLACE_NAME_RE, value) ? value : undefined;
+}
+
+function crashProperties(surface: string, facts: CrashFacts) {
+  return {
+    $exception_type: facts.name,
+    $exception_message: facts.message,
+    $exception_stack_trace_raw: facts.stack,
+    $exception_fingerprint: createHash("sha256").update(`${surface}|${facts.signature}`).digest("hex").slice(0, 16)
+  };
+}
+
+/**
+ * The properties of a `$exception` event as they may be sent. The Studio page hands in its own texts; what
+ * `buildScrubbedExceptionProperties` made comes back unchanged.
+ */
+export function cleanExceptionProperties(
+  surface: string,
+  raw: Readonly<Record<string, unknown>>
+): Record<string, string | boolean> {
+  const facts = storedCrashFacts(
+    ownField(raw, "$exception_type"),
+    ownField(raw, "$exception_message"),
+    ownField(raw, "$exception_stack_trace_raw")
+  );
+  const component = crashPlace(ownField(raw, "component"));
+  const operation = crashPlace(ownField(raw, "operation"));
+  const code = crashErrorCode(ownField(raw, "error_code"));
+  return {
+    ...crashProperties(surface, facts),
+    $exception_handled: ownField(raw, "$exception_handled") === true,
+    component: component ?? "unknown",
+    ...(operation === undefined ? {} : { operation }),
+    ...(code === undefined ? {} : { error_code: code })
   };
 }

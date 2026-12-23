@@ -20,6 +20,9 @@ import {
 } from "@omega/core";
 import { createLiveTuiController } from "./live-controller.js";
 import type { ChatTuiController, TuiEventHandlers, TuiMessage, TuiStatus } from "./types.js";
+import { useOwnOmegaHome } from "../own-omega-home.test-helper.js";
+
+useOwnOmegaHome();
 
 /** The harness-skeptic verify pass must never be answered with the fixture reply. */
 const HARNESS_SKEPTIC_RESPONSE = {

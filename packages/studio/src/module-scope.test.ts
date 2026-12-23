@@ -2,13 +2,14 @@
 // was, or could be, talked into running code from the user's directories: a walk up to a planted workspace,
 // a path that leaves the package, a symlink out of it, a held package's file, a bare name resolved from
 // where omega is installed.
+import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 import {
-  checkoutCommand, checkoutNodeCommand, hubNodeCommand, currentProcessCommand, execOwnShellScript, firstOwnFile, keptPackageCommand, keptPackageDir, ModuleScopeError, omegaCheckoutRoot,
+  becomeInstalledCommand, installedCommandProblem, checkoutCommand, checkoutNodeCommand, confinedScriptNodeCommand, confinedSourceNodeCommand, hubNodeCommand, currentProcessCommand, execOwnShellScript, firstOwnFile, keptPackageCommand, keptPackageDir, ModuleScopeError, omegaCheckoutRoot,
   ownCliCommand, ownFile, ownNodeCommand, ownPackage, ownPackageFile, refuseHeldPath, resolveProjectDependency, runKeptPackageSync, spawnUserShellCommand, userModuleUrl,
   userNodeCommand
 } from "./module-scope.js";
@@ -229,6 +230,25 @@ describe("shell scripts and shell commands", () => {
   });
 });
 
+describe("confinedSourceNodeCommand", () => {
+  it("gives this Node for source held in a string, and refuses a script or any other option", () => {
+    const args = ["--permission", "--allow-fs-read=/work", "--import", "data:text/javascript,0", "--disallow-code-generation-from-strings", "-e", "1", "{}"];
+    expect(confinedSourceNodeCommand(args)).toEqual({ command: process.execPath, args });
+    for (const refused of [[], ["-e"], ["main.mjs"], ["main.mjs", "-e", "1"], ["--import", "./preload.mjs", "-e", "1"], ["--require", "x", "-e", "1"], ["--allow-child-process", "-e", "1"], ["--env-file=.env", "-e", "1"]]) {
+      expect(() => confinedSourceNodeCommand(refused), refused.join(" ")).toThrow(ModuleScopeError);
+    }
+  });
+});
+
+describe("confinedScriptNodeCommand", () => {
+  it("gives this Node for one script inside the sandbox's folder under --permission, and refuses anything else", () => {
+    const limits = ["--permission", "--allow-fs-read=/work", "--disallow-code-generation-from-strings"];
+    for (const args of [[...limits, "tool.mjs"], [...limits, "--no-expose-wasm", "a/tool.mjs"], [...limits, "--jitless", "tool.mjs"]])
+      expect(confinedScriptNodeCommand(args)).toEqual({ command: process.execPath, args });
+    for (const refused of [[], ["tool.mjs"], limits, [...limits, ""], [...limits, "-e"], [...limits, "-e", "1"], [...limits, "/tool.mjs"], [...limits, "C:\\tool.mjs"], [...limits, "C:tool.mjs"], [...limits, "../tool.mjs"], [...limits, "a\\..\\tool.mjs"], [...limits, "--import", "data:text/javascript,0", "tool.mjs"], [...limits, "--require", "tool.mjs"], [...limits, "--allow-child-process", "tool.mjs"], [...limits, "tool.mjs", "more"]])
+      expect(() => confinedScriptNodeCommand(refused), refused.join(" ")).toThrow(ModuleScopeError);
+  });
+});
 describe("hubNodeCommand", () => {
   it("builds a node command for a valid Hub root and refuses empty or held paths", () => {
     const { root, project } = installedLayout();
@@ -238,5 +258,33 @@ describe("hubNodeCommand", () => {
     });
     expect(() => hubNodeCommand("   ", [])).toThrow(ModuleScopeError);
     expect(() => hubNodeCommand(path.join(project, "node_modules", "@omega", "core"), [])).toThrow(ModuleScopeError);
+  });
+});
+
+describe("becoming the installed omega command (/restart)", () => {
+  it("names what is missing, not a file or not executable", () => {
+    const root = realpathSync(mkdtempSync(path.join(tmpdir(), "omega-module-scope-")));
+    roots.push(root);
+    expect(installedCommandProblem(path.join(root, "omega"))).toBe(`${path.join(root, "omega")} is missing or cannot be run`);
+    expect(installedCommandProblem(root)).toBe(`${root} is not a file`);
+    expect(installedCommandProblem(write(path.join(root, "wrapper"), "#!/bin/sh\n"))).toContain("cannot be run");
+    expect(installedCommandProblem(write(path.join(root, "omega.cjs"), ""))).toBeUndefined(); // Node reads it
+    expect(() => becomeInstalledCommand("omega", [], { env: {}, cwd: root })).toThrow(ModuleScopeError);
+  });
+
+  it.skipIf(process.platform === "win32")("keeps the process id, runs the exit handlers first and passes arguments, folder and environment", () => {
+    const root = realpathSync(mkdtempSync(path.join(tmpdir(), "omega-module-scope-")));
+    roots.push(root);
+    const next = write(path.join(root, "next.cjs"), "process.stdout.write(JSON.stringify({ pid: process.pid, args: process.argv.slice(2), cwd: process.cwd(), env: process.env.NOTE, left: process.env.LEFT }))");
+    const built = pathToFileURL(fileURLToPath(new URL("../dist/module-scope.js", import.meta.url))).href;
+    const first = write(path.join(root, "first.mjs"), `import { becomeInstalledCommand } from ${JSON.stringify(built)};
+process.on("exit", () => process.stdout.write("handler "));
+process.stdout.write(process.pid + " ");
+becomeInstalledCommand(${JSON.stringify(next)}, ["a b", "--c"], { env: { NOTE: "n" }, cwd: ${JSON.stringify(root)} });`);
+    const run = spawnSync(process.execPath, [first], { encoding: "utf8", env: { ...process.env, LEFT: "1" } });
+    expect(run.stderr).toBe("");
+    const [pid, handler, json] = run.stdout.split(" ", 2).concat(run.stdout.slice(run.stdout.indexOf("{")));
+    expect(handler).toBe("handler");
+    expect(JSON.parse(json!)).toEqual({ pid: Number(pid), args: ["a b", "--c"], cwd: root, env: "n" });
   });
 });

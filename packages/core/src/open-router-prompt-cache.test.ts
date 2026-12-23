@@ -101,7 +101,7 @@ it("gates routed cache markers on the final POST origin and path without broaden
   const equivalent = "https://OPENROUTER.AI:443/api/v1";
   const attribution = { openRouterAttribution: { user: "fixture-only" } };
   const marked = { ...input(["system"]), ...attribution };
-  const unmarked = { ...input([]), ...attribution };
+  const unmarked = { ...input(), ...attribution };
   for (const stream of [false, true]) {
     const suffix = stream ? { stream: true, stream_options: { include_usage: true } } : {};
     const bytes = (at?: Breakpoint, direct = true) => JSON.stringify({ ...JSON.parse(expected(model, at, direct)), ...suffix });

@@ -886,6 +886,9 @@ describe("request paths in the source", () => {
       '${options.baseUrl.replace(/\\\\/+$/, \\"\\")}/${request.path.replace(/^\\\\/+/, \\"\\")}',
       "encodeURIComponent(segment)",
     ],
+    "swarm-control-client.ts": [
+      '${swarm}/members/${pathSegment(request.memberId, "memberId")}/${request.action}',
+    ],
     "vertex-anthropic-chat.ts": [
       "${target.root}/projects/${project}${tail}",
       "${target.root}/projects/${project}/locations/${target.location}/publishers/anthropic/models/count-tokens:${action}",

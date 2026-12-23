@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { projectProviderLine } from "../../../connect/project-provider-boundary.js";
 import type { DirectoryTrustInventory } from "../../directory-trust-inventory.js";
 import { buildTrustCeremony } from "../../directory-trust.js";
+import { promptTakesEnter } from "../prompt-ready.test-helper.js";
 import { defaultTuiTheme } from "../theme.js";
 import { TrustPrompt, type TrustPromptChoice } from "./TrustPrompt.js";
 
@@ -10,6 +11,7 @@ const PROVIDER = {
   id: "local",
   baseUrl: "https://models.example.test",
   variables: [],
+  covered: true,
   digest: "d1",
 };
 const INVENTORY = {
@@ -60,6 +62,7 @@ describe("the trust card of a small window", () => {
       const { onDecide, press, frame } = card(columns, rows);
       await press("");
       expect(frame().includes(PROVIDER.baseUrl)).toBe(drawn);
+      await promptTakesEnter();
       await press("\r");
       expect(onDecide).toHaveBeenCalledTimes(1);
       const choice = onDecide.mock.calls[0]![0];

@@ -162,7 +162,7 @@ an event edited and every hash recomputed: verifyChain ok; seq 3 has another has
 
 ### Sizing
 
-No memory file shrinks, except one with an [`automaticRecordLimit`](../memory/stores.md#bound-the-records-a-chat-writes-automaticrecordlimit), as `omega chat` sets on its own. Deleting half a store's records makes its document larger, and a retention sweep makes a log larger:
+No memory file shrinks, except one you open with an [`automaticRecordLimit`](../memory/stores.md#bound-the-records-a-chat-writes-automaticrecordlimit). `omega chat` sets none. Deleting half a store's records makes its document larger, and a retention sweep makes a log larger:
 
 <!-- verified-by: examples/docs/deploy/memory-operations/growth.test.ts -->
 ```bash

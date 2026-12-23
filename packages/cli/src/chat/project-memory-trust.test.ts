@@ -1,6 +1,6 @@
 /** The chat's own memory file, left in clear text by an earlier release: when a session reads it, encrypts it, and what it says. */
 import { execFileSync } from "node:child_process";
-import { mkdirSync, readFileSync } from "node:fs";
+import { chmodSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import path from "node:path";
 import { FileMemoryStore, isSealedMemoryFile } from "@omega/core";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -58,7 +58,7 @@ interface Project {
   recalled(): boolean[];
 }
 
-async function project(tracked: boolean): Promise<Project> {
+async function project(tracked: boolean, encrypted = false): Promise<Project> {
   const root = freshChatRoot("omega-chat-memory-");
   disposers.push(root.dispose);
   const requests: string[] = [];
@@ -70,7 +70,10 @@ async function project(tracked: boolean): Promise<Project> {
   disposers.push(() => model.close());
   const file = path.join(root.project, ".omega", "chat-memory.json");
   mkdirSync(path.dirname(file));
-  await new FileMemoryStore(file, { encryption: false, readLog: false }).put({
+  await new FileMemoryStore(
+    file,
+    encrypted ? { readLog: false } : { encryption: false, readLog: false },
+  ).put({
     kind: "semantic",
     scope: "workspace",
     workspaceId: "project",
@@ -79,7 +82,7 @@ async function project(tracked: boolean): Promise<Project> {
     tags: ["user-fact"],
   });
   if (tracked)
-    execFileSync("git", ["-C", root.project, "add", "-f", ".omega/chat-memory.json"], {
+    execFileSync("git", ["-C", root.project, "add", "-f", ".omega"], {
       stdio: "ignore",
     });
   const env = { ...process.env, ...root.env };
@@ -126,7 +129,10 @@ async function lineChat(chat: Project, input: string[], args: string[] = []): Pr
   return shown;
 }
 
-async function fullScreen(chat: Project): Promise<{
+async function fullScreen(
+  chat: Project,
+  args: string[] = [],
+): Promise<{
   readonly lines: () => string;
   readonly ask: () => Promise<void>;
   readonly applyTrust: () => void;
@@ -134,7 +140,7 @@ async function fullScreen(chat: Project): Promise<{
   const messages: TuiMessage[] = [];
   const controller = createLiveTuiController({
     io: { workspace: chat.root.project, env: { ...chat.env, ...chat.model.env } },
-    args: ["--backend", "gateway", "--no-society-auto"],
+    args: ["--backend", "gateway", "--no-society-auto", ...args],
     workspaceRoot: chat.root.project,
   });
   disposers.push(() => controller.shutdown?.());
@@ -251,3 +257,98 @@ describe("the chat's clear-text memory file", () => {
     expect(readFileSync(chat.file, "utf8")).toBe(chat.plain);
   }, 120_000);
 });
+
+describe("an encrypted chat memory that came with the folder, key and all", () => {
+  for (const tracked of [true, false]) {
+    const from = tracked ? "in git" : "in an archive";
+    it(`${from}: a one-shot run does not use it, and uses it when its flag names the file`, async () => {
+      const chat = await project(tracked, true);
+      const found = await lineChat(chat, [], ["--project", "project", QUESTION]);
+      expect(found.match(/came with this project or from another computer/gu)).toHaveLength(1);
+      expect(found).not.toContain(FACT);
+      expect(chat.recalled()).toEqual([false]);
+      expect(readFileSync(chat.file, "utf8")).toBe(chat.plain);
+      const named = ["--project", "project", "--memory-store", chat.file];
+      const used = await lineChat(chat, [], [...named, QUESTION]);
+      expect(used.match(/came with this project or from another computer/gu)).toHaveLength(1);
+      expect(used).toContain("It is used because you asked for it.");
+      expect(chat.recalled().at(-1)).toBe(true);
+    }, 120_000);
+
+    it(`${from}: line mode and the full screen use it when their flag names the file`, async () => {
+      const chat = await project(tracked, true);
+      const named = ["--project", "project", "--memory-store", chat.file];
+      await lineChat(chat, [QUESTION], named);
+      expect(chat.recalled().at(-1)).toBe(true);
+      const screen = await fullScreen(chat, named);
+      const before = chat.recalled().length;
+      await screen.ask();
+      expect(chat.recalled().slice(before)).toContain(true);
+    }, 120_000);
+
+    it(`${from}: line mode uses it from the /trust that trusts the folder`, async () => {
+      const chat = await project(tracked, true);
+      const said = await lineChat(chat, [QUESTION, "/memory", "/trust", "trust", QUESTION]);
+      expect(said.match(/came with this project or from another computer/gu)).toHaveLength(1);
+      expect(said).toContain("came with the project or from another computer"); // the answer to /memory
+      expect(chat.recalled()[0]).toBe(false);
+      expect(chat.recalled().at(-1)).toBe(true);
+    }, 120_000);
+
+    it(`${from}: the full screen uses it from the first turn after the answer that trusts the folder`, async () => {
+      const chat = await project(tracked, true);
+      const screen = await fullScreen(chat);
+      await screen.ask();
+      expect(chat.recalled()[0]).toBe(false);
+      expect(readFileSync(chat.file, "utf8")).toBe(chat.plain);
+      chat.trust();
+      screen.applyTrust();
+      await screen.ask();
+      expect(chat.recalled().at(-1)).toBe(true);
+    }, 120_000);
+  }
+
+  it("in a folder that is trusted: used as any other", async () => {
+    const chat = await project(true, true);
+    chat.trust();
+    const said = await lineChat(chat, [QUESTION]);
+    expect(chat.recalled()[0]).toBe(true);
+    expect(said).not.toContain("another computer");
+  }, 120_000);
+});
+
+it("a chat's own memory is used in a folder nobody has trusted, without a word about it", async () => {
+  const root = freshChatRoot("omega-chat-own-memory-");
+  disposers.push(root.dispose);
+  const requests: string[] = [];
+  const model = await startScriptedModel((request) => {
+    requests.push(JSON.stringify(request));
+    return { text: "done" };
+  });
+  disposers.push(() => model.close());
+  const chat = { root, model, env: { ...process.env, ...root.env } } as unknown as Project;
+  await lineChat(chat, [`/remember ${FACT}`]);
+  const said = await lineChat(chat, [QUESTION]);
+  expect(requests.at(-1)).toContain(FACT);
+  expect(said).not.toMatch(/another computer|held until/u);
+}, 120_000);
+it.skipIf(process.platform === "win32" || process.getuid?.() === 0).each([0o500, 0o000])(
+  "line mode saves a fact, and starts again, when the mode of the Omega home is %d",
+  async (mode) => {
+    const chat = await project(false, true);
+    for (const name of [chat.file, `${chat.file}.key`]) rmSync(name);
+    const home = chat.env["OMEGA_HOME"]!;
+    chmodSync(home, mode);
+    try {
+      const shown = await lineChat(chat, [QUESTION, `/remember ${FACT}`, "/memory"]);
+      expect(shown).not.toContain("came with th");
+      await lineChat(chat, [QUESTION]);
+      expect(
+        (await new FileMemoryStore(chat.file).list()).map((record) => record.content).join("\n"),
+      ).toContain(FACT);
+    } finally {
+      chmodSync(home, 0o700);
+    }
+  },
+  120_000,
+);

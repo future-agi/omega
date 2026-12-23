@@ -10,6 +10,9 @@ import {
 } from "@omega/core";
 import { createLiveTuiController } from "./live-controller.js";
 import type { ChatTuiController, TuiEventHandlers } from "./types.js";
+import { useOwnOmegaHome } from "../own-omega-home.test-helper.js";
+
+useOwnOmegaHome();
 
 describe("live chat controller refused-request retry grant", () => {
   let workspace: string | undefined;

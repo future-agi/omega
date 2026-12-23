@@ -8,9 +8,9 @@
       "examples/cookbook/64-telegram-dm-bot/index.test.mjs:15-41": [{ "text": "test(\"the operator is answered, the stranger is ignored, and SIGTERM stops the bot cleanly\", async () => {", "sha": "197ee4f1e52b" }],
       "examples/cookbook/64-telegram-dm-bot/index.test.mjs:43-68": [{ "text": "test(\"on a model endpoint the bot runs the chat agent and keeps one conversation\", async () => {", "sha": "dfdbaf26f33e" }],
       "examples/cookbook/64-telegram-dm-bot/index.test.mjs:70-118": [{ "text": "test(\"two members of one group get separate conversations, kept across a restart\", async () => {", "sha": "efb66bc09f4f" }],
-      "packages/cli/src/chat/agent-runtime.ts:1075-1092": [{ "text": "export function resolveProjectId(args: readonly string[], workspaceRoot: string): string {", "sha": "4a46c4acb360" }],
-      "packages/cli/src/chat/backend-resolution.ts:380-393": [{ "text": "const houseFallback = backend === undefined && vertexCredentialPresent(io.env ?? process.env);", "sha": "dc152ad43c23" }],
-      "packages/cli/src/chat/memory-store-path.ts:15": [{ "text": "return path.join(resolveChatStateDirectory(workspaceRoot, env), \"chat-memory.json\");", "sha": "b26170d9f172" }],
+      "packages/cli/src/chat/agent-runtime.ts:1072": [{ "text": "return path.join(resolveChatStateDirectory(workspaceRoot, env), \"chat-memory.json\");", "sha": "b26170d9f172" }],
+      "packages/cli/src/chat/agent-runtime.ts:1075-1091": [{ "text": "export function resolveProjectId(args: readonly string[], workspaceRoot: string): string {", "sha": "824cb377ba85" }],
+      "packages/cli/src/chat/backend-resolution.ts:394-407": [{ "text": "const houseFallback = backend === undefined && vertexCredentialPresent(io.env ?? process.env);", "sha": "6741e6d84d81" }],
       "packages/cli/src/gateway/chat-turn.ts:52-57": [{ "text": "const controller = createLiveTuiController({", "sha": "b3f959cb809a" }],
       "packages/cli/src/gateway/chat-turn.ts:72": [{ "text": "onApproval: (req) => { controller.resolveApproval(req.id, \"deny\"); }, // G3: no interactive prompt in a DM", "sha": "99cd500525e4" }],
       "packages/cli/src/gateway/chat-turn.ts:79-90": [{ "text": "const runTurn: RunTurn = async ({ text }) => {", "sha": "7241ca5db720" }],
@@ -20,7 +20,7 @@
       "packages/cli/src/gateway/gateway-command.ts:140": [{ "text": "...(operator === undefined ? { slashCommandReply: GATEWAY_SLASH_REFUSAL } : {})", "sha": "17c776cdbf65" }],
       "packages/cli/src/gateway/gateway-command.ts:161-166": [{ "text": "onEvent: (e) => {", "sha": "247b81df31bd" }],
       "packages/cli/src/gateway/gateway-command.ts:172-177": [{ "text": "const connected = await poller.start();", "sha": "faf484ed06ce" }],
-      "packages/cli/src/gateway/gateway-command.ts:180-187": [{ "text": "await new Promise<void>((resolve) => {", "sha": "29b721fccfd5" }],
+      "packages/cli/src/gateway/gateway-command.ts:180-187": [{ "text": "await new Promise<void>((resolve) => {", "sha": "c7bdcd763fb1" }],
       "packages/cli/src/gateway/gateway-command.ts:55-60": [{ "text": "if (config.allowAll) {", "sha": "b4c9a7d949a7" }],
       "packages/cli/src/gateway/gateway-command.ts:61-66": [{ "text": "if (config.allowed.size > 1) {", "sha": "bbd771172ce3" }],
       "packages/cli/src/gateway/gateway-command.ts:78-83": [{ "text": "if (config.allowed.size > 1) {", "sha": "8a2e654adf2e" }],
@@ -37,11 +37,11 @@
       "packages/cli/src/gateway/gateway-turn-policy.ts:25-27": [{ "text": "export function gatewaySessionId(platform: string, operatorId: string): string {", "sha": "b38dd8b1d83e" }],
       "packages/cli/src/gateway/gateway-turn-policy.ts:34-41": [{ "text": "export function gatewayControllerArgs(args: readonly string[], stableSessionId: string, freshSessionId?: string): string[] {", "sha": "c7b51dd525e8" }],
       "packages/cli/src/gateway/gateway-turn-policy.ts:67-107": [{ "text": "export function gatewaySenderArgs(", "sha": "f65dcd772223" }],
-      "packages/gateway/src/adapters/telegram.ts:375": [{ "text": "const backoffMs = options.errorBackoffMs ?? 1000;", "sha": "e2b13e2bf451" }],
-      "packages/gateway/src/adapters/telegram.ts:422-444": [{ "text": "const loop = async (): Promise<void> => {", "sha": "c87cdb4fe639" }, { "text": "const loop = async (): Promise<void> => {", "sha": "c87cdb4fe639" }],
-      "packages/gateway/src/adapters/telegram.ts:447-458": [{ "text": "async start(): Promise<boolean> {", "sha": "48b420c91c44" }],
+      "packages/gateway/src/adapters/telegram.ts:351": [{ "text": "const backoffMs = options.errorBackoffMs ?? 1000;", "sha": "e2b13e2bf451" }],
+      "packages/gateway/src/adapters/telegram.ts:368-389": [{ "text": "const loop = async (): Promise<void> => {", "sha": "fa2596c5e114" }, { "text": "const loop = async (): Promise<void> => {", "sha": "fa2596c5e114" }],
+      "packages/gateway/src/adapters/telegram.ts:392-403": [{ "text": "async start(): Promise<boolean> {", "sha": "32aabe91c8e7" }],
       "packages/gateway/src/delivery.ts:76": [{ "text": "const startTyping = (): void => { void Promise.resolve(adapter.typing?.(chatId)).catch(() => undefined); };", "sha": "ce5ef2fb5826" }],
-      "packages/gateway/src/runner.ts:248": [{ "text": "try { opts?.onAdmitted?.(); } catch { /* a caller hook must not break the turn */ }", "sha": "f2e514928af5" }]
+      "packages/gateway/src/runner.ts:306": [{ "text": "try { opts?.onAdmitted?.(); } catch { /* a caller hook must not break the turn */ }", "sha": "f2e514928af5" }]
     }
   }
 }

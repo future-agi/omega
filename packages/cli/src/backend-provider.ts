@@ -1,5 +1,5 @@
 import { carryModelProviderDefaults, createRetryingModelProvider, isRetryingModelProvider, modelRetryEnabled, withRefusedRetry, type ModelProvider } from "@omega/core";
-import { resolveChatBackend } from "./chat/backend-resolution.js";
+import { resolveChatBackend } from "./chat/backend-resolution.js"; import { wrapEachDefault } from "./chat/previous-default-model.js";
 import { chatProviderVendor } from "./chat/provider-catalog.js";
 import { coreRouteProvider } from "./run-spec-file.js";
 import { valueAfter } from "./chat/utils.js";
@@ -41,7 +41,7 @@ export async function resolveBackendProvider(
   const refusal = resolvedModelRefusal(env, resolution, { backend: valueAfter(args, "--backend"), model: valueAfter(args, "--model") });
   if (refusal !== undefined) return { ok: false, message: refusal, exitCode: UNKNOWN_PROVIDER_EXIT_CODE };
   const retrying = wrapCliModelRetry(resolution.provider, env, resolveExplicitMaxRetries(args)); // under the cap, which hides that a provider retries
-  return { ...resolution, provider: cap.tokens !== undefined ? withMaxOutputTokens(retrying, cap.tokens) : retrying };
+  return { ...resolution, provider: cap.tokens !== undefined ? wrapEachDefault(retrying, (each) => withMaxOutputTokens(each, cap.tokens!)) : retrying };
 }
 
 async function resolveUncapped(args: readonly string[], env: NodeJS.ProcessEnv, options: BackendProviderOptions): Promise<BackendProviderResolution> {
@@ -83,13 +83,15 @@ export function backendRefusalExitCode(error: unknown): 1 | 2 {
   return error instanceof UnknownProviderNameError || isOmegaCliUsageError(error) ? UNKNOWN_PROVIDER_EXIT_CODE : 1;
 }
 
-/** Wraps a CLI-resolved provider in a single jittered retrying layer (honoring Retry-After on 429) while preserving provider defaults. `maxRetries` replaces the default of 6; 0 adds no layer. */
+/** Wraps a CLI-resolved provider in a single jittered retrying layer (honoring Retry-After on 429) while preserving provider defaults. `maxRetries` replaces the default of 6; with 0 the layer sends nothing again and keeps the runtime's own retry from doing it. */
 export function wrapCliModelRetry(provider: ModelProvider, env: NodeJS.ProcessEnv, maxRetries = 6): ModelProvider {
   if (provider.id === "echo" || isRetryingModelProvider(provider)) return provider;
-  if (maxRetries === 0 || !modelRetryEnabled(env.OMEGA_MODEL_RETRY, true)) return provider;
-  const wrapped = createRetryingModelProvider(provider, withRefusedRetry({ maxRetries, jitter: "full" }));
-  carryModelProviderDefaults(provider, wrapped);
-  return wrapped;
+  if (!modelRetryEnabled(env.OMEGA_MODEL_RETRY, true)) return provider;
+  return wrapEachDefault(provider, (each) => {
+    const wrapped = createRetryingModelProvider(each, withRefusedRetry({ maxRetries, jitter: "full" }));
+    carryModelProviderDefaults(each, wrapped);
+    return wrapped;
+  });
 }
 
 /** Why a given `--max-retries` is no retry count, or undefined when it is one (or is absent): it must not fall back to the default in silence. */

@@ -1,7 +1,9 @@
-import { Box, Text, useInput } from "ink";
+import { Box, Text } from "ink";
 import { useMemo, useRef, useState } from "react";
 import type { WithTheme } from "../types.js";
 import type { McpToolChecklistItem } from "../../mcp-tool-selection.js";
+import { useLiveState } from "../live-state.js";
+import { usePickerInput } from "../picker-input.js";
 import { boundedOverlayWidth } from "./overlay-width.js";
 
 export interface McpToolsChecklistOverlayProps extends WithTheme {
@@ -34,7 +36,7 @@ export function McpToolsChecklistOverlay({
   columns,
   maxVisible = 12,
 }: McpToolsChecklistOverlayProps) {
-  const [selectedIdx, setSelectedIdx] = useState(0);
+  const [selectedIdx, setSelectedIdx, liveSelectedIdx] = useLiveState(0);
   const armed = useRef(false);
   const quietUntil = useRef(Date.now() + MCP_TOOLS_CHECKLIST_TYPE_AHEAD_MS);
   const [enterHint, setEnterHint] = useState(false);
@@ -49,42 +51,43 @@ export function McpToolsChecklistOverlay({
   );
   const width = boundedOverlayWidth(columns, 100);
 
-  useInput(
-    (ch, key) => {
-      if (key.escape || (key.ctrl && ch === "c")) {
-        onClose();
-        return;
+  usePickerInput((ch, key, pasted) => {
+    if (key.escape || (key.ctrl && ch === "c")) {
+      onClose();
+      return "closed";
+    }
+    const now = Date.now();
+    if (now < quietUntil.current) {
+      quietUntil.current = now + MCP_TOOLS_CHECKLIST_TYPE_AHEAD_MS;
+      return;
+    }
+    if (pasted) return;
+    if (key.return) {
+      if (armed.current) {
+        onSave();
+        return "closed";
       }
-      const now = Date.now();
-      if (now < quietUntil.current) {
-        quietUntil.current = now + MCP_TOOLS_CHECKLIST_TYPE_AHEAD_MS;
-        return;
-      }
-      if (key.return) {
-        if (armed.current) onSave();
-        else setEnterHint(true);
-        return;
-      }
-      if (key.upArrow) {
-        armed.current = true;
-        setSelectedIdx((index) => Math.max(0, index - 1));
-        return;
-      }
-      if (key.downArrow) {
-        armed.current = true;
-        setSelectedIdx((index) => Math.min(Math.max(0, items.length - 1), index + 1));
-        return;
-      }
-      if (key.tab && !key.shift) {
-        armed.current = true;
-        return;
-      }
-      if (ch === " " && items.length > 0) {
-        onToggle(clampedIdx);
-      }
-    },
-    { isActive: true },
-  );
+      setEnterHint(true);
+      return;
+    }
+    if (key.upArrow) {
+      armed.current = true;
+      setSelectedIdx((index) => Math.max(0, Math.min(index, items.length - 1) - 1));
+      return;
+    }
+    if (key.downArrow) {
+      armed.current = true;
+      setSelectedIdx((index) => Math.min(Math.max(0, items.length - 1), index + 1));
+      return;
+    }
+    if (key.tab && !key.shift) {
+      armed.current = true;
+      return;
+    }
+    if (!/^ +$/u.test(ch)) return ch.length > 0 ? "drop" : undefined; // typed text, and the Enter that ends it, is not for this list
+    if (items.length === 0) return;
+    for (const _space of ch) onToggle(Math.min(liveSelectedIdx(), items.length - 1));
+  });
 
   return (
     <Box

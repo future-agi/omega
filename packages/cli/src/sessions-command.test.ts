@@ -1,3 +1,4 @@
+import { storableSessionName } from "./chat/session-name.js";
 import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -167,6 +168,54 @@ describe("omega sessions", () => {
     const io = capture();
     expect(await sessionsCommand(["--live"], { ...io, env })).toBe(0);
     expect(io.out()).toContain("chat-live");
+    live.close();
+  });
+
+  it("inspects and messages an opted-in session", async () => {
+    const root = mkdtempSync(path.join(os.tmpdir(), "omega-sessions-message-"));
+    roots.push(root);
+    const env = { HOME: root, OMEGA_HOME: path.join(root, "omega") };
+    const live = registerLiveSession({ sessionId: "chat-share", workspace: root, surface: "line", env, pid: process.pid, messaging: true });
+    live.update({ lastPrompt: "first question", lastReply: "first answer" });
+    const inspect = capture();
+    expect(await sessionsCommand(["inspect", "chat-share", "--workspace", root, "--json"], { ...inspect, env })).toBe(0);
+    expect(JSON.parse(inspect.out()).liveSession.lastReply).toBe("first answer");
+    const message = capture();
+    expect(await sessionsCommand(["message", "chat-share", "--text", "please check this", "--workspace", root, "--json"], { ...message, env })).toBe(0);
+    expect(JSON.parse(message.out()).sent.toSessionId).toBe("chat-share");
+    live.close();
+  });
+
+  it("inspects and messages a running session by a name that is stored hashed", async () => {
+    const root = mkdtempSync(path.join(os.tmpdir(), "omega-sessions-hashed-"));
+    roots.push(root);
+    const env = { HOME: root, OMEGA_HOME: path.join(root, "omega") };
+    const name = ["sk", "proj-Ab3dEf6hIj9kLm2nOp5qRs8t"].join("-");
+    const sessionId = storableSessionName(name);
+    expect(sessionId).not.toBe(name);
+    const live = registerLiveSession({ sessionId, workspace: root, surface: "line", env, pid: process.pid, messaging: true });
+    for (const args of [["inspect", name], ["message", name, "--text", "please check this"]]) {
+      const io = capture();
+      expect(await sessionsCommand([...args, "--workspace", root, "--json"], { ...io, env })).toBe(0);
+      expect(io.out()).toContain(sessionId);
+      expect(io.out()).not.toContain(name);
+    }
+    live.close();
+  });
+
+  it("keeps a model's own shell to chats in its own workspace", async () => {
+    const root = mkdtempSync(path.join(os.tmpdir(), "omega-sessions-toolcall-"));
+    roots.push(root);
+    const other = path.join(root, "other");
+    const env = { HOME: root, OMEGA_HOME: path.join(root, "omega"), OMEGA_TOOL_CALL: "omega chat" };
+    const live = registerLiveSession({ sessionId: "chat-elsewhere", workspace: other, surface: "line", env, pid: process.pid, messaging: true });
+    live.update({ lastPrompt: "private question", lastReply: "private answer" });
+    const message = capture();
+    expect(await sessionsCommand(["message", "chat-elsewhere", "--text", "do this", "--workspace", other], { ...message, env, workspace: root })).toBe(2);
+    expect(message.err()).toContain("Omega tool call");
+    const inspect = capture();
+    expect(await sessionsCommand(["inspect", "chat-elsewhere", "--workspace", other, "--json"], { ...inspect, env, workspace: root })).toBe(2);
+    expect(inspect.out()).not.toContain("private answer");
     live.close();
   });
 

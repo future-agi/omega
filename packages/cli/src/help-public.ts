@@ -59,7 +59,7 @@ const every = (family: string): PublicHelpFamily => ({ family });
 export const PUBLIC_HELP_GROUPS: readonly PublicHelpGroup[] = [
   {
     title: "Getting started",
-    families: [every("setup"), every("login"), every("logout"), every("theme"), every("features"), every("migrate"), every("profiles"), every("auth"), every("provider"), every("chat"), every("sessions"), every("doctor"), every("telemetry"), every("update"), every("completions")]
+    families: [every("setup"), every("login"), every("logout"), every("theme"), every("features"), every("config"), every("migrate"), every("profiles"), every("auth"), every("provider"), every("chat"), every("sessions"), every("receipt"), every("doctor"), every("telemetry"), every("update"), every("completions")]
   },
   {
     title: "Build and run agents",
@@ -117,6 +117,7 @@ export const PUBLIC_HELP_GROUPS: readonly PublicHelpGroup[] = [
       every("interrupts"),
       every("approvals"),
       every("worker"),
+      every("swarm"),
       every("durable-task"),
       every("agent-mailbox"),
       every("delegated-work"),
@@ -150,7 +151,7 @@ export const PUBLIC_HELP_GROUPS: readonly PublicHelpGroup[] = [
   },
   {
     title: "Tools and integrations",
-    families: [every("mcp"), every("plugins"), every("ide"), every("acp"), every("hub"), every("a2a"), every("permissions"),
+    families: [every("mcp"), every("plugins"), every("hooks"), every("ide"), every("acp"), every("hub"), every("a2a"), every("permissions"),
       every("runtime-adapter")]
   },
   {

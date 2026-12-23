@@ -3,22 +3,25 @@
  *
  * The worktree lives at `<repo>/.omega/worktrees/<name>`, or under the chat config's `worktree.root`. Users may choose the starting ref with
  * `--from` and the branch independently with `--branch`; the first launch makes it from that ref and
- * later launches with the same name reopen it after taking an exclusive session lock. Unlike background
+ * later launches with the same name reopen it, also while another chat uses it. Unlike background
  * checkouts, these belong to the user: Omega never removes them. `git worktree remove .omega/worktrees/<name>` does, when the user is done.
  */
-import { constants, closeSync, existsSync, lstatSync, mkdirSync, openSync, readFileSync, realpathSync, unlinkSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, realpathSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { homedir } from "node:os";
-import { randomUUID } from "node:crypto";
 import path from "node:path";
+import { withFileLock } from "../connect/core-file-lock.js";
 import { execGit } from "./git-exec.js";
 import { ensureOmegaDirGitignore, OMEGA_DIR_NAME } from "./omega-dir-gitignore.js";
-import { listLiveSessions, type LiveSessionEntry } from "./live-sessions.js";
 import { formatWorktreeSetupFailure, setupCreatedWorktree } from "./worktree-setup.js";
 
 const GIT_METADATA_TIMEOUT_MS = 15_000;
 const GIT_FETCH_TIMEOUT_MS = 120_000;
 const GIT_WORKTREE_ADD_TIMEOUT_MS = 120_000;
+/** How long a launch waits for another one that is making the same worktree right now. */
+const WORKTREE_MAKER_WAIT_MS = 60_000;
+/** Longer than a worktree can take to make: its checkout, and a setup command of at most ten minutes. */
+const WORKTREE_LOCK_STALE_MS = 15 * 60_000;
 
 export const CHAT_WORKTREE_FLAG = "--worktree";
 export const CHAT_WORKTREE_FROM_FLAG = "--from";
@@ -31,11 +34,10 @@ export type ChatWorktreeResult =
       readonly name: string;
       readonly path: string;
       readonly branch: string;
-      readonly baseRef: string;
+      /** The ref `--from` named, when it was given. */
+      readonly baseRef?: string;
       readonly created: boolean;
       readonly repo: string;
-      /** Releases this process's exclusive session lock. Shared readers do not own a lock. */
-      readonly release: () => void;
     }
   | { readonly ok: false; readonly name: string; readonly reason: string };
 
@@ -113,35 +115,6 @@ export async function resolveGitStartPoint(repo: string, requestedRef: string): 
     : { ok: true, commit: fetched, display: ref };
 }
 
-/**
- * Live sessions whose checkout contains `workspaceRoot`, excluding nested named worktrees when the
- * caller is in the repository's primary checkout. This catches two plain `omega chat` processes as
- * well as a second launch using `--workspace` directly; `--shared` is the explicit opt-in bypass.
- */
-export async function liveSessionsUsingCheckout(input: {
-  readonly workspaceRoot: string;
-  readonly env?: NodeJS.ProcessEnv;
-  readonly currentPid?: number;
-}): Promise<readonly LiveSessionEntry[]> {
-  const checkout = await resolveCheckout(input.workspaceRoot);
-  if (checkout === undefined) return [];
-  const sessions = listLiveSessions({ ...(input.env !== undefined ? { env: input.env } : {}), prune: true });
-  const currentPid = input.currentPid ?? process.pid;
-  const namedRoot = path.join(checkout.mainRepo, OMEGA_DIR_NAME, "worktrees");
-  // A configured worktree root may lie inside the repository too (`worktree.root` in the chat config).
-  const nested = sessions.length === 0 ? [] : [...(await registeredWorktrees(checkout.mainRepo)).keys()]
-    .filter((root) => root !== checkout.repo && isWithin(checkout.repo, root));
-  return sessions.filter((session) => {
-    if (session.pid === currentPid) return false;
-    const sessionWorkspace = path.resolve(session.workspace);
-    if (!isWithin(checkout.repo, sessionWorkspace)) return false;
-    // `.omega/worktrees/*` is physically below the primary checkout but is a separate git checkout.
-    if (checkout.repo === checkout.mainRepo && isWithin(namedRoot, sessionWorkspace)) return false;
-    if (nested.some((root) => isWithin(root, sessionWorkspace))) return false;
-    return true;
-  });
-}
-
 /** Make (or reopen) the named worktree of the repository that holds `workspaceRoot`. Never throws. */
 export async function prepareChatWorktree(input: {
   readonly workspaceRoot: string;
@@ -150,8 +123,8 @@ export async function prepareChatWorktree(input: {
   readonly location?: ChatWorktreeLocation;
   readonly from?: string;
   readonly branch?: string;
-  /** Permit another live process to use this named worktree intentionally. */
-  readonly shared?: boolean;
+  /** How long to wait for another launch that is making this worktree. */
+  readonly makerWaitMs?: number;
 }): Promise<ChatWorktreeResult> {
   const name = input.name.trim();
   if (!validChatWorktreeName(name)) {
@@ -182,8 +155,27 @@ export async function prepareChatWorktree(input: {
     };
   }
   const worktreePath = path.join(configuredRoot, name);
-  // A repository can commit `.omega` as a link to anywhere: never make a checkout, or the session lock every
-  // worktree gets, through one. In a real `.omega/`, write its self-ignoring `.gitignore` first so neither shows
+  const lockPath = path.join(mainRepo, OMEGA_DIR_NAME, "worktree-locks", `${name}.lock`);
+  const reopen = async (): Promise<ChatWorktreeResult | undefined> => {
+    const registered = await registeredWorktrees(mainRepo);
+    if (!registered.has(path.resolve(worktreePath)) || !existsSync(worktreePath)) return undefined;
+    return {
+      ok: true,
+      name,
+      path: worktreePath,
+      branch: registered.get(path.resolve(worktreePath)) ?? branch,
+      ...(input.from !== undefined ? { baseRef: input.from.trim() } : {}),
+      created: false,
+      repo: mainRepo
+    };
+  };
+  // A finished worktree is reopened without writing anything, whoever else uses it and even where nothing can be written.
+  if (!existsSync(lockPath)) {
+    const reopened = await reopen();
+    if (reopened !== undefined) return reopened;
+  }
+  // A repository can commit `.omega` as a link to anywhere: never make a checkout, or the lock held while one is
+  // made, through one. In a real `.omega/`, write its self-ignoring `.gitignore` first so neither shows
   // in `git status`.
   const omegaDir = path.join(mainRepo, OMEGA_DIR_NAME);
   if (!isRealDirectoryOrAbsent(omegaDir)) {
@@ -198,67 +190,65 @@ export async function prepareChatWorktree(input: {
     }
   }
 
-  const lock = acquireChatWorktreeLock(mainRepo, name, worktreePath, input.shared === true);
-  if (!lock.ok) return { ok: false, name, reason: lock.reason };
-  const fail = (reason: string): ChatWorktreeResult => {
-    lock.release();
-    return { ok: false, name, reason };
-  };
-  try {
-    const registered = await registeredWorktrees(mainRepo);
-    if (registered.has(path.resolve(worktreePath)) && existsSync(worktreePath)) {
-      return {
-        ok: true,
-        name,
-        path: worktreePath,
-        branch: registered.get(path.resolve(worktreePath)) ?? branch,
-        baseRef: input.from?.trim() || "existing worktree",
-        created: false,
-        repo: mainRepo,
-        release: lock.release
-      };
-    }
-    if (existsSync(worktreePath)) {
-      return fail(`${worktreePath} exists but is not a git worktree; move it away or pick another name`);
-    }
-    if (!lock.owned) {
-      return fail(`${worktreePath} is locked by a shared session, but the worktree is missing`);
-    }
-    const branchExists = (await git(mainRepo, ["rev-parse", "--verify", "--quiet", `refs/heads/${branch}`])) !== undefined;
-    const base = input.from === undefined
-      ? { ok: true as const, commit: "HEAD", display: "HEAD" }
-      : await resolveGitStartPoint(mainRepo, input.from);
-    if (!base.ok) return fail(base.reason);
+  const fail = (reason: string): ChatWorktreeResult => ({ ok: false, name, reason });
+  const make = async (): Promise<ChatWorktreeResult> => {
     try {
-      // Drop stale registrations (a worktree folder deleted by hand) so the add below is not refused.
-      await git(mainRepo, ["worktree", "prune"]);
-      const addArgs = branchExists
-        ? ["-C", mainRepo, "worktree", "add", worktreePath, branch]
-        : ["-C", mainRepo, "worktree", "add", "-b", branch, worktreePath, base.commit];
-      await execGit(addArgs, { cwd: mainRepo, timeoutMs: GIT_WORKTREE_ADD_TIMEOUT_MS });
+      const reopened = await reopen();
+      if (reopened !== undefined) return reopened;
+      if (existsSync(worktreePath)) {
+        return fail(`${worktreePath} exists but is not a git worktree; move it away or pick another name`);
+      }
+      const branchExists = (await git(mainRepo, ["rev-parse", "--verify", "--quiet", `refs/heads/${branch}`])) !== undefined;
+      const base = input.from === undefined
+        ? { ok: true as const, commit: "HEAD", display: "HEAD" }
+        : await resolveGitStartPoint(mainRepo, input.from);
+      if (!base.ok) return fail(base.reason);
+      try {
+        // Drop stale registrations (a worktree folder deleted by hand) so the add below is not refused.
+        await git(mainRepo, ["worktree", "prune"]);
+        const addArgs = branchExists
+          ? ["-C", mainRepo, "worktree", "add", worktreePath, branch]
+          : ["-C", mainRepo, "worktree", "add", "-b", branch, worktreePath, base.commit];
+        await execGit(addArgs, { cwd: mainRepo, timeoutMs: GIT_WORKTREE_ADD_TIMEOUT_MS });
+      } catch (error) {
+        return fail(`git worktree add failed: ${errorText(error)}`);
+      }
+      const setup = await setupCreatedWorktree({
+        sourceRoot: mainRepo,
+        worktreeRoot: worktreePath,
+        branch,
+        created: true
+      });
+      if (!setup.ok) {
+        // Only a branch this launch made is deleted; a user's existing `--branch` stays.
+        await removeCreatedChatWorktree(mainRepo, worktreePath, branchExists ? undefined : branch);
+        return fail(formatWorktreeSetupFailure(setup));
+      }
+      return { ok: true, name, path: worktreePath, branch, ...(input.from !== undefined ? { baseRef: base.display } : {}), created: true, repo: mainRepo };
     } catch (error) {
-      return fail(`git worktree add failed: ${errorText(error)}`);
+      return fail(`could not prepare worktree: ${errorText(error)}`);
     }
-    const setup = await setupCreatedWorktree({
-      sourceRoot: mainRepo,
-      worktreeRoot: worktreePath,
-      branch,
-      created: true
+  };
+  // Two launches never make one worktree at once: the second waits, then reopens what the first made. A setup that
+  // fails removes the worktree again, so nobody may work in it before that is known.
+  let made: ChatWorktreeResult | undefined;
+  try {
+    requireDirectory(path.dirname(lockPath));
+    await withFileLock(lockPath, async () => { made = await make(); }, {
+      timeoutMs: input.makerWaitMs ?? WORKTREE_MAKER_WAIT_MS,
+      staleMs: WORKTREE_LOCK_STALE_MS
     });
-    if (!setup.ok) {
-      // Only a branch this launch made is deleted; a user's existing `--branch` stays.
-      await removeCreatedChatWorktree(mainRepo, worktreePath, branchExists ? undefined : branch);
-      return fail(formatWorktreeSetupFailure(setup));
-    }
-    return { ok: true, name, path: worktreePath, branch, baseRef: base.display, created: true, repo: mainRepo, release: lock.release };
   } catch (error) {
-    return fail(`could not prepare worktree: ${errorText(error)}`);
+    if (made === undefined && errorText(error).startsWith("Timed out")) {
+      return fail(`another omega chat is still making ${worktreePath}; try again when it is ready (if no other chat is making it, remove ${lockPath})`);
+    }
   }
+  return made ?? await make(); // where no lock can be written, go on as if alone
 }
 
 /** The one line a chat prints when it starts in a worktree. */
 export function formatChatWorktreeNotice(result: Extract<ChatWorktreeResult, { ok: true }>): string {
-  return `${result.created ? "Made" : "Reopened"} worktree ${result.name} at ${result.path} (branch ${result.branch}, base ${result.baseRef}). Remove it when done: git worktree remove ${path.relative(result.repo, result.path) || result.path}\n`;
+  return `${result.created ? "Made" : "Reopened"} worktree ${result.name} at ${result.path} (branch ${result.branch}${result.baseRef !== undefined ? `, base ${result.baseRef}` : ""}). Remove it when done: git worktree remove ${path.relative(result.repo, result.path) || result.path}\n`;
 }
 
 /** argv without worktree-specific options and without `--workspace`, so a caller can set `--workspace` itself. */
@@ -297,91 +287,6 @@ async function validBranch(repo: string, branch: string): Promise<boolean> {
   return (await git(repo, ["check-ref-format", "--branch", branch])) !== undefined;
 }
 
-interface ChatWorktreeLock {
-  readonly ok: true;
-  readonly owned: boolean;
-  readonly release: () => void;
-}
-
-interface ChatWorktreeLockFailure {
-  readonly ok: false;
-  readonly reason: string;
-}
-
-function acquireChatWorktreeLock(repo: string, name: string, worktreePath: string, shared: boolean): ChatWorktreeLock | ChatWorktreeLockFailure {
-  const lockDir = path.join(repo, OMEGA_DIR_NAME, "worktree-locks");
-  const lockPath = path.join(lockDir, `${name}.lock`);
-  try {
-    // The parent is runtime state under `.omega`, which is already checked for symlink safety above.
-    requireDirectory(lockDir);
-  } catch (error) {
-    return { ok: false, reason: `could not create the session lock for ${worktreePath}: ${errorText(error)}` };
-  }
-  for (let attempt = 0; attempt < 2; attempt += 1) {
-    const token = randomUUID();
-    try {
-      const fd = openSync(lockPath, constants.O_CREAT | constants.O_EXCL | constants.O_WRONLY, 0o600);
-      try {
-        writeFileSync(fd, `${JSON.stringify({ pid: process.pid, token, startedAt: new Date().toISOString() })}\n`);
-      } finally {
-        closeSync(fd);
-      }
-      return { ok: true, owned: true, release: () => releaseChatWorktreeLock(lockPath, token) };
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException | undefined)?.code !== "EEXIST") {
-        return { ok: false, reason: `could not create the session lock for ${worktreePath}: ${errorText(error)}` };
-      }
-      const holder = readChatWorktreeLock(lockPath);
-      if (holder === undefined) {
-        return { ok: false, reason: `${worktreePath} has an unreadable session lock; remove ${lockPath} only after confirming no Omega chat is using it` };
-      }
-      if (holder.pid > 0 && !isProcessAlive(holder.pid)) {
-        if (!removeStaleLock(lockPath)) {
-          return { ok: false, reason: `${worktreePath} has a stale session lock that could not be removed: ${lockPath}` };
-        }
-        continue;
-      }
-      if (shared) return { ok: true, owned: false, release: () => undefined };
-      const holderText = holder.pid > 0 ? `process ${holder.pid}` : "another process";
-      return { ok: false, reason: `${worktreePath} is already in use by ${holderText}; rerun with --shared to intentionally share it` };
-    }
-  }
-  return { ok: false, reason: `${worktreePath} session lock changed while it was being acquired; try again` };
-}
-
-function readChatWorktreeLock(file: string): { readonly pid: number; readonly token: string } | undefined {
-  try {
-    const parsed: unknown = JSON.parse(readFileSync(file, "utf8"));
-    if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) return undefined;
-    const value = Object.assign(Object.create(null), parsed) as { pid?: unknown; token?: unknown };
-    return typeof value.pid === "number" && Number.isInteger(value.pid) && typeof value.token === "string"
-      ? { pid: value.pid, token: value.token }
-      : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
-function releaseChatWorktreeLock(file: string, token: string): void {
-  try {
-    const holder = readChatWorktreeLock(file);
-    if (holder?.token === token) unlinkSync(file);
-  } catch {
-    // A process exit must never be held up by best-effort lock cleanup.
-  }
-}
-
-function removeStaleLock(file: string): boolean {
-  try {
-    const info = lstatSync(file);
-    if (!info.isFile() || info.isSymbolicLink() || info.nlink !== 1) return false;
-    unlinkSync(file);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
 function requireDirectory(dir: string): void {
   const info = lstatSync(dir, { throwIfNoEntry: false });
   if (info !== undefined) {
@@ -396,16 +301,6 @@ function requireDirectory(dir: string): void {
     if ((error as NodeJS.ErrnoException | undefined)?.code !== "EEXIST") throw error;
     const made = lstatSync(dir);
     if (!made.isDirectory() || made.isSymbolicLink()) throw new Error(`${dir} is not a plain folder`);
-  }
-}
-
-function isProcessAlive(pid: number): boolean {
-  if (!Number.isInteger(pid) || pid <= 0) return false;
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch (error) {
-    return (error as NodeJS.ErrnoException | undefined)?.code === "EPERM";
   }
 }
 
@@ -500,11 +395,6 @@ function isRealDirectoryOrAbsent(dir: string): boolean {
   } catch (error) {
     return (error as NodeJS.ErrnoException | undefined)?.code === "ENOENT";
   }
-}
-
-function isWithin(root: string, candidate: string): boolean {
-  const relative = path.relative(path.resolve(root), path.resolve(candidate));
-  return relative === "" || (relative !== ".." && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative));
 }
 
 function errorText(error: unknown): string {

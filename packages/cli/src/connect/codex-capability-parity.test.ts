@@ -38,7 +38,7 @@ describe("I9 — one derivation, two call sites", () => {
         honorsMaxOutputTokens: false,
         supportsToolChoiceNone: false,
         supportsTemperature: false,
-        supportsOriginalImageDetail: true,
+        supportsOriginalImageDetail: !model.startsWith("gpt-6."), // not documented for the later GPT-6 models
         // Every allowlisted model reasons, so store:false requests ask for encrypted reasoning.
         reasoningModel: true,
         store: false, keepsTurnHints: true,

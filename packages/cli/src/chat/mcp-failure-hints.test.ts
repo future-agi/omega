@@ -166,6 +166,9 @@ describe("classifyMcpFailure — the note IS the fix", () => {
     expect(hint.headline).toContain("fix its permissions or remove the file");
     expect(hint.headline).toContain("/mcp reconnect notion");
     expect(hint.details).toContain("MCP server 'notion' unavailable:");
+    const windows = classifyMcpFailure(stdio("notion"), "MCP credential store is unreadable: Windows did not decrypt it.", {});
+    expect(windows.kind).toBe("credential-store");
+    expect(windows.headline).toContain("Windows did not decrypt it.");
   });
 
   it("details tail stays capped at 120 chars of raw error", () => {

@@ -72,6 +72,8 @@ export interface SocietyChatTurnInput {
   readonly verifyNode?: SocietyRunOptions["verifyNode"];
   /** Optional governed member executor. The chat runtime uses this to let fixed-society members call read-only tools. */
   readonly workerExecutor?: SocietyRunOptions["workerExecutor"];
+  /** `--swarm`: the hub whose workers run the members (`SocietyRunOptions.swarmHub`). */
+  readonly swarmHub?: SocietyRunOptions["swarmHub"];
   /** Phase L2 — cap-only budget (max agents/depth). The society self-configures within it. */
   readonly budget?: SocietyRunOptions["budget"];
   /**
@@ -365,7 +367,7 @@ export function resolveSocietyTurnMaxWallClockMs(
   return value;
 }
 
-export async function runSocietyChatTurn(input: SocietyChatTurnInput): Promise<SocietyChatTurnResult> { return withSocietyModelRetry(() => runRetriedSocietyChatTurn(input)); } async function runRetriedSocietyChatTurn(input: SocietyChatTurnInput): Promise<SocietyChatTurnResult> {
+export async function runSocietyChatTurn(input: SocietyChatTurnInput): Promise<SocietyChatTurnResult> { return withSocietyModelRetry(() => runRetriedSocietyChatTurn(input), input.spend?.limited); } async function runRetriedSocietyChatTurn(input: SocietyChatTurnInput): Promise<SocietyChatTurnResult> {
   // One total for roster preparation, recursive member work and final synthesis: the caller's setting, else
   // the user's OMEGA_SOCIETY_MAX_WALL_CLOCK_MS, else the society default for a run with a worker (a 60 s
   // total could never give one member its own limit).
@@ -474,10 +476,10 @@ async function runBoundedSocietyChatTurn(input: SocietyChatTurnInput, bound: Ela
       ...(input.parallelTeams !== undefined ? { parallelTeams: input.parallelTeams } : {}),
       ...(input.depth !== undefined ? { depth: input.depth } : {}),
       ...(input.verifyNode !== undefined ? { verifyNode: input.verifyNode } : {}),
-      ...(input.workerExecutor !== undefined ? { workerExecutor: input.workerExecutor } : {}),
+      ...(input.workerExecutor !== undefined ? { workerExecutor: input.workerExecutor } : {}), ...(input.memberTools !== undefined ? { memberTools: input.memberTools } : {}), ...(input.swarmHub !== undefined ? { swarmHub: input.swarmHub } : {}),
       ...(input.budget !== undefined ? { budget: input.budget } : {}),
       ...(input.signal !== undefined ? { signal: input.signal } : {}),
-      ...(input.getWorkBlockReason !== undefined ? { getWorkBlockReason: input.getWorkBlockReason } : {}),
+      ...(input.getWorkBlockReason !== undefined ? { getWorkBlockReason: input.getWorkBlockReason } : {}), startedTeamsFirst: input.spend?.limited === true,
       ...(input.control !== undefined ? { control: input.control } : {}),
       ...(input.onStreamEvent !== undefined ? { onStreamEvent: input.onStreamEvent } : {}),
       ...(input.beforeNode !== undefined ? { beforeNode: input.beforeNode } : {}),
@@ -505,7 +507,7 @@ async function runBoundedSocietyChatTurn(input: SocietyChatTurnInput, bound: Ela
   if (spendStop !== undefined) input.spend?.stopped?.(spendStop);
   let finalText = result.text; // SYNTHESIZE one answer: the engine joins parts with "\n---\n"; chat wants one coherent reply.
   if (partCount >= 2 && result.stoppedEarly === undefined && input.signal?.aborted !== true) {
-    const synthesized = await bound.run((signal) => synthesizeAnswer(provider, input.text, result.text, signal));
+    const synthesized = await afterCopies(bound, result, (signal) => synthesizeAnswer(provider, input.text, result.text, signal));
     if (synthesized !== undefined) {
       finalText = synthesized;
     }
@@ -574,7 +576,7 @@ async function runBoundedSocietyChatTurn(input: SocietyChatTurnInput, bound: Ela
       const evolvedRoster = evolveRosterFromOutcomes(seedRoster, succeededRoles, failedRoles);
       const rosterStr = evolvedRoster.length >= MIN_ROSTER ? formatRoster(evolvedRoster) : undefined;
       const baseInsight = distillInsight(input.text, finalText);
-      const written = await bound.run(() => input.brain!
+      const written = await afterCopies(bound, result, () => input.brain!
         .contribute({
           goal: input.text,
           artifact: finalText,
@@ -596,7 +598,7 @@ async function runBoundedSocietyChatTurn(input: SocietyChatTurnInput, bound: Ela
   }
   const settledTree: SocietyTree = finalText === finalTree.final ? finalTree : { ...finalTree, final: finalText };
 
-  bound.check();
+  if (!copiesApplied(result) || (bound.reason() ?? "deadline") !== "deadline") bound.check();
   const recapMesh = extractRecapMesh(result.mesh);
   const workerCandidates = result.text
     .split("\n---\n")
@@ -650,6 +652,8 @@ export interface SocietyChatTurnInput {
   readonly workspaceRoot?: string;
   /** With `memberCopies`: the one approval card before anything reaches the user's tree. */
   readonly confirmMemberCopies?: (request: ChatConfirmRequest) => Promise<boolean>;
+  /** With `memberCopies`: told how the copies ended as soon as that is settled (`SocietyRunOptions.onMemberCopiesSettled`). */
+  readonly onMemberCopiesSettled?: (outcome: SocietyMemberCopiesOutcome) => void;
 }
 
 /** `memberCopies`, merged into the `SocietyChatTurnResult` declared above (declared here so the cited lines keep their numbers). */
@@ -668,6 +672,7 @@ function societyTurnMemberCopiesOptions(input: SocietyChatTurnInput): Partial<So
     ...(input.integratorMode !== undefined ? { integratorMode: input.integratorMode } : {}),
     ...(input.workspaceRoot !== undefined ? { workspaceRoot: input.workspaceRoot } : {}),
     ...(input.confirmMemberCopies !== undefined ? { confirmMemberCopies: input.confirmMemberCopies } : {}),
+    ...(input.onMemberCopiesSettled !== undefined ? { onMemberCopiesSettled: input.onMemberCopiesSettled } : {}),
     ...(input.memberCopiesDirectory !== undefined ? { memberCopiesDirectory: input.memberCopiesDirectory } : {}),
     ...(input.memberCopiesLimits !== undefined ? { memberCopiesLimits: input.memberCopiesLimits } : {}),
   };
@@ -691,6 +696,24 @@ export function withSocietyPartialResult(stopText: string, tree: SocietyTree, ou
     return `### ${agent.label} (${agent.id})\n\n${work.trim()}`;
   });
   return `${stopText}\n\nPartial result: the work ${finished.length} of ${agents.length} members finished before the limit.\n\n${parts.join("\n\n")}`;
+}
+
+/** Whether the user approved the members' changes and they are in the user's files. */
+function copiesApplied(result: { readonly memberCopies?: SocietyMemberCopiesOutcome }): boolean {
+  return (result.memberCopies?.applied.length ?? 0) > 0;
+}
+
+/**
+ * A step after the members' work. Once the members' changes are in the user's files, the time limit ends only the step
+ * (undefined: the turn goes on without it): it never turns the turn into one that stopped before its answer.
+ */
+async function afterCopies<T>(bound: ElasticExecutionBound, result: { readonly memberCopies?: SocietyMemberCopiesOutcome }, step: (signal: AbortSignal) => Promise<T>): Promise<T | undefined> {
+  try {
+    return await bound.run(step);
+  } catch (error) {
+    if (copiesApplied(result) && bound.reason() === "deadline") return undefined;
+    throw error;
+  }
 }
 
 /** Seeded teams, merged into the `SocietyChatTurnInput` declared above (declared here so the cited lines keep their numbers). */
@@ -742,3 +765,9 @@ export interface SocietyChatTurnResult {
 }
 // Imported last (imports are hoisted) so the lines above do not move.
 import { createSocietyPlanLog, societyUnfinishedNote, type SocietyFinishedWork, type SocietyPlanLog, type SocietyUnfinishedPart } from "./unfinished-parts.js";
+
+/** The members' host tools, merged into the `SocietyChatTurnInput` declared above (declared here so the cited lines keep their numbers). */
+export interface SocietyChatTurnInput {
+  /** Tools every member built from `provider` gets, as `SocietyRunOptions.memberTools`. Not used with a `workerExecutor`. */
+  readonly memberTools?: SocietyRunOptions["memberTools"];
+}

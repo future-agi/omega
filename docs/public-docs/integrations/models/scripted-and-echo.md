@@ -110,7 +110,7 @@ Echo: What is the capital of Portugal?
 
 <details><summary>Source</summary>
 
-`EchoModelProvider`: `packages/core/src/models.ts:581-622`. The cut: `packages/core/src/models.ts:990-1000`. `echoModel`: `packages/core/src/framework.ts:4335-4352`. An agent's model defaults to `echo`: `packages/core/src/framework.ts:3295`. Every app registers echo first: `packages/core/src/framework.ts:5501-5513`. The modality refusal: `packages/core/src/runtime.ts:10600-10603`.
+`EchoModelProvider`: `packages/core/src/models.ts:581-622`. The cut: `packages/core/src/models.ts:990-1000`. `echoModel`: `packages/core/src/framework.ts:4335-4352`. An agent's model defaults to `echo`: `packages/core/src/framework.ts:3295`. Every app registers echo first: `packages/core/src/framework.ts:5501-5513`. The modality refusal: `packages/core/src/runtime.ts:10619-10622`.
 
 </details>
 

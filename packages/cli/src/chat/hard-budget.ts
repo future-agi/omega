@@ -1,6 +1,10 @@
 import type { ModelProvider } from "@omega/core";
 import type { ModelCallRecord } from "./model-call-account.js";
-import { createModelCallMeter, type ModelCallContext, type ModelCallPricing } from "./model-call-meter.js";
+import {
+  createModelCallMeter,
+  type ModelCallContext,
+  type ModelCallPricing,
+} from "./model-call-meter.js";
 import { priceChatTurn, type TurnUsageTokens } from "./turn-cost.js";
 
 /** Dedicated non-zero exit code when `--max-budget-usd` stops a chat session (matches society run budget exit). */
@@ -12,6 +16,9 @@ export function formatBudgetUsd(amount: number): string {
   return `$${Number(amount.toPrecision(2))}`;
 }
 
+/** Why the cap refused a call: it is used up, the chosen route has no price, or a call came back without a known cost. */
+export type HardBudgetStop = "used-up" | "route-unpriced" | "cost-unknown";
+
 export class ChatHardBudgetExceededError extends Error {
   readonly code = "OMEGA_CHAT_BUDGET_EXCEEDED";
   readonly budgetUsd: number;
@@ -19,7 +26,12 @@ export class ChatHardBudgetExceededError extends Error {
   readonly replaySafe = false;
   readonly retry = "no-retry" as const;
 
-  constructor(budgetUsd: number, spentUsd: number, message?: string) {
+  constructor(
+    budgetUsd: number,
+    spentUsd: number,
+    message?: string,
+    readonly stop: HardBudgetStop = "used-up",
+  ) {
     super(
       message ??
         `Hard spend cap reached (${formatBudgetUsd(spentUsd)} of ${formatBudgetUsd(budgetUsd)} used via --max-budget-usd); stopped without further billable model calls.`,
@@ -148,8 +160,10 @@ export interface ChatHardBudgetController {
 export function createChatHardBudgetController(input: {
   readonly budgetUsd: number;
   readonly getContext: () => ModelCallContext;
+  /** What the chat had spent before `/restart`: the cap is one for the whole chat. */
+  readonly spentUsd?: number | undefined;
 }): ChatHardBudgetController {
-  let totalSpentUsd = 0;
+  let totalSpentUsd = input.spentUsd ?? 0;
   let calls = 0;
   let stop: { readonly spentUsd: number; readonly message?: string } | undefined;
 
@@ -162,7 +176,12 @@ export function createChatHardBudgetController(input: {
     if (stop === undefined && totalSpentUsd >= input.budgetUsd) latch();
     return stop === undefined
       ? undefined
-      : new ChatHardBudgetExceededError(input.budgetUsd, stop.spentUsd, stop.message);
+      : new ChatHardBudgetExceededError(
+          input.budgetUsd,
+          stop.spentUsd,
+          stop.message,
+          stop.message === undefined ? "used-up" : "cost-unknown",
+        );
   };
 
   const assertCanSpend = (): void => {
@@ -179,6 +198,7 @@ export function createChatHardBudgetController(input: {
         totalSpentUsd,
         `Hard spend cap (--max-budget-usd) cannot price a call on ${pricing.model} (${check.reason}); ` +
           "refused it without a billable model call. Use a priced model route, or drop --max-budget-usd and use --token-budget.",
+        "route-unpriced",
       );
     }
   };
@@ -240,6 +260,16 @@ export function createChatHardBudgetController(input: {
     recordUsage,
     beforeCall,
     recordCall,
-    wrapProvider: createModelCallMeter({ getContext: input.getContext, beforeCall, onCall: recordCall }).wrapProvider,
+    wrapProvider: createModelCallMeter({
+      getContext: input.getContext,
+      beforeCall,
+      onCall: recordCall,
+    }).wrapProvider,
   };
+}
+
+/** What `/restart` tells the new chat about the cap. A cap that stopped the chat stays used up. */
+export function hardBudgetSpentUsd(budget: ChatHardBudgetController | undefined): number | undefined {
+  if (budget === undefined) return undefined;
+  return budget.isExceeded() ? Math.max(budget.spentUsd(), budget.budgetUsd) : budget.spentUsd();
 }

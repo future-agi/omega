@@ -27,7 +27,7 @@ test("runJson returns the parsed, validated value, and asks OpenAI to enforce th
   assert.deepEqual(result.validation.passed, true);
   assert.equal(result.run.content, TICKET_JSON);
   assert.deepEqual(log.mock.calls.map((call) => call.arguments), [[TICKET_JSON]]);
-  assert.deepEqual(Object.keys(requests[0]!.body).sort(), ["input", "instructions", "model", "service_tier", "stream", "text"]);
+  assert.deepEqual(Object.keys(requests[0]!.body).sort(), ["input", "instructions", "model", "stream", "text"]);
   assert.deepEqual(requests[0]!.body.text, {
     format: { type: "json_schema", name: "ticket-triage", schema: JSON.parse(WIRE_SCHEMA), strict: true }
   });

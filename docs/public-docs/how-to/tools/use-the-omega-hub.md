@@ -185,7 +185,7 @@ CI runs `omega hub check` on every entry:
 | Rule | What it checks |
 | --- | --- |
 | R1-R2 | The manifest's shape, and that its `id` is its folder name |
-| R3-R4 | The files: sizes, no links, no `node_modules`, no `.env` with values, a `package.json` with `"type": "module"`, and `.env.example` naming every key |
+| R3-R4 | The files: sizes, no links, no `node_modules`, no file or folder named like a secret (`.env`, `credentials.json`, `secrets/`), a `package.json` with `"type": "module"`, and `.env.example` naming every key |
 | R5-R6 | The entry imports only `node:*` built-ins and Omega workspace packages (the packages under `packages/*`); every key a model needs is documented; no file matches its credential-value patterns |
 | R7-R8 | Wording (no claims of adoption or guarantees, no exclamation marks) and the README's five sections |
 | R9-R13 | The recording, remixes, `source`, dates and the license |

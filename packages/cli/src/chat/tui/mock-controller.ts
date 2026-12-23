@@ -13,7 +13,7 @@ import type {
 import { connectorCatalogWithStatus } from "../connectors.js";
 import { SchedulerService } from "../scheduler.js";
 import { chatSandboxPolicy } from "../sandbox-policy.js";
-import { listMentionPathEntries } from "../input-completion.js";
+import { createMentionFolderLister } from "../mention-folder.js"; import type { ChatCompletionListPathEntries } from "../input-completion.js";
 import type { ChatPermissionMode } from "../operator-state.js";
 import type { TuiOAuthLoginHooks } from "./oauth-login-relay.js";
 import { foldSocietyEvent } from "../../society/fold-tree.js";
@@ -29,7 +29,7 @@ const DEMO_MODELS: readonly TuiModelOption[] = [
   { vendor: "groq", label: "Groq", defaultModel: "llama-3.3-70b", configured: false, via: "none" },
   { vendor: "openrouter", label: "OpenRouter", defaultModel: "auto", configured: false, via: "none" },
   { vendor: "xai", label: "xAI (Grok)", defaultModel: "grok-4", configured: false, via: "none" },
-  { vendor: "deepseek", label: "DeepSeek", defaultModel: "deepseek-chat", configured: false, via: "none" },
+  { vendor: "deepseek", label: "DeepSeek", defaultModel: "deepseek-flash", configured: false, via: "none" },
   { vendor: "mistral", label: "Mistral", defaultModel: "mistral-large", configured: false, via: "none" }
 ];
 
@@ -64,7 +64,7 @@ export function createMockTuiController(options: MockControllerOptions = {}): Ch
   const demoScheduler = new SchedulerService({ now: () => Date.now(), run: () => {} });
   // A real (offline) governed listing of the cwd, so the `@path` dropdown (I4) is testable in `--demo`
   // without a model/key. Read-only directory listing — no network, no model. Created lazily on first use.
-  let demoSandbox: LocalSandbox | undefined;
+  let demoSandbox: LocalSandbox | undefined; let listDemoFolder: ChatCompletionListPathEntries | undefined;
   // Society routing (Phase F): when on, `submit` scripts a multi-agent society turn — a live tree that grows
   // event-by-event, then ONE settled answer (single in, single out). Mirrors the real controller's flow so
   // the panel + `--demo` are faithful (a scripted demo, like the streamed-reply demo — not a fake product).
@@ -264,12 +264,12 @@ export function createMockTuiController(options: MockControllerOptions = {}): Ch
     onScheduledFire(_cb) {
       // Demo: no wall-clock tick; firing is exercised by the live controller, not the mock.
     },
-    async listPathEntries(dir: string) {
+    async listPathEntries(dir: string, namePrefix?: string) {
       if (demoSandbox === undefined) {
         demoSandbox = new LocalSandbox(chatSandboxPolicy(process.cwd()));
+        listDemoFolder = createMentionFolderLister(demoSandbox, async () => new Set());
       }
-      const sandbox = demoSandbox;
-      return listMentionPathEntries(dir, (rel) => sandbox.listFiles(rel));
+      return listDemoFolder!(dir, namePrefix);
     },
     stop() {
       handlers?.onExit();

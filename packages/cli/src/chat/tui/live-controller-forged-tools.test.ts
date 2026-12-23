@@ -138,6 +138,18 @@ describe("the full-screen terminal: a society FORGED_TOOL marker needs a test th
     expect(forgeNotices(second.messages)).toEqual([]);
   }, 120_000);
 
+  it("the session runs a member's code in the limited sandbox: Omega's own Node, and the workspace's .env closed", async () => {
+    writeFileSync(path.join(ws, ".env"), "KEY=not-for-tools");
+    const code = "function run(){ let read; try { read = require('fs').readFileSync('.env', 'utf8'); } catch (error) { read = error.message; } return [process.versions.node, read]; }";
+    const expected = [process.versions.node, ".env is closed to a tool the team wrote (to open it, start Omega with OMEGA_SHELL_KERNEL_READABLE=.env)"];
+    const run = await start(new ScriptedSocietyProvider([marker({ code, tests: [{ name: "reads", input: {}, expected }] })]));
+    const floor = run.status.length;
+    run.controller.submit("write a tool");
+    await settle(run.status, floor);
+    await vi.waitFor(() => expect(forgeNotices(run.messages)).toEqual([
+      "🔧 forged + saved 1 tool(s) whose tests passed in the sandbox: sum2 (1 test) — available next start (sandboxed, approval-gated)."
+    ]), { timeout: 30_000 });
+  }, 120_000);
   it.each([
     ["the card is denied", "deny" as const, "its tests were not approved, so they did not run: Declined: the operator chose deny on the approval prompt for this high-risk tool request (destructive_tool)."],
     ["the run is headless (nobody can answer)", "headless" as const, FORGED_TOOL_TESTS_HEADLESS_REASON]

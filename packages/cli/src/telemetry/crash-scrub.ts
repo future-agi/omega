@@ -1,14 +1,13 @@
 /**
  * @module telemetry/crash-scrub
  *
- * Scrubs crash messages and stack traces of user home directories, workspace paths,
- * arbitrary local paths, URLs, email addresses, and API keys/tokens before computing
- * a deterministic crash fingerprint.
+ * Builds crash reports, which hold no text of the error, with a deterministic fingerprint. Also scrubs other error text
+ * of home directories, workspace paths, arbitrary local paths, URLs, email addresses, and API keys/tokens.
  */
 import os from "node:os";
 import path from "node:path";
-import { regExpExec, regExpReplace, regExpTest, splitLiteral } from "../own-fields.js";
-import { withoutRefusalReasons } from "./agent-spec-refusal.js";
+import { ownField, regExpExec, regExpReplace, splitLiteral } from "../own-fields.js";
+import { type CrashFacts, crashFacts, storedCrashFacts } from "./crash-frames.js";
 
 export interface CrashScrubOptions {
   readonly homeDir?: string;
@@ -22,20 +21,14 @@ export interface ScrubbedCrashReport {
   readonly crashFingerprint: string;
 }
 
-const MAX_STACK_LINES = 20;
-const MAX_STACK_CHARS = 4_096;
-const MAX_MESSAGE_CHARS = 320;
-// The raw message and stack are cut to this before scrubbing, which bounds the text every pattern below reads.
-const MAX_RAW_CHARS = 65_536;
-
 const UNIX_HOME_RE = /\/(?:Users|home)\/[^\s/:'")]+/gu;
 const WIN_HOME_RE = /[A-Za-z]:\\Users\\[^\s\\:'")]+/gu;
 const FILE_URL_RE = /file:\/\/[^\s)'"]+/gu;
 // A dot starts a path only after a name ("$.tools./srv/x"), so a relative path ("./a/b", "../a/b") stays as it is.
 const ABS_PATH_RE =
   /(?:^|[\s(:'"=,;[{`|]|(?<=[\p{L}\p{N}_$\])}>-])\.)((?:\/[A-Za-z0-9._-]+){2,}(?::\d+(?::\d+)?)?)/gu;
-// The sandbox's refusal that names a directory of this host (core's linuxSocketCensusRefusal): the name stays here.
-const SOCKET_CENSUS_CAUSE_RE = /(socket could be left reachable\.) Cause: [^\n]*/gu;
+// A sandbox refusal that names a path of this host after " Cause: " (core's linuxSocketCensusRefusal, linuxClosedFolderRefusal): the name stays here.
+const SANDBOX_REFUSAL_CAUSE_RE = /(Sandbox command is refused: [^\n]*?\.) Cause: [^\n]*/gu;
 const LOC_SUFFIX_RE = /:(\d+(?::\d+)?)$/u;
 // One path segment: anything but a separator, whitespace, a quote, a bracket or a list delimiter, so folder names with
 // non-ASCII letters (café, 文档) are whole segments. A segment that a separator follows may hold single spaces
@@ -68,8 +61,6 @@ const SECRET_TOK_RE =
   /\b(?:sk-(?:ant-|proj-)?[A-Za-z0-9_-]{8,}|gh[pousr]_[A-Za-z0-9]{8,}|xox[bpas]-[A-Za-z0-9-]{8,}|phc_[A-Za-z0-9]{8,}|AIza[0-9A-Za-z_-]{16,}|AKIA[0-9A-Z]{16})\b/gu;
 const KV_SECRET_RE =
   /\b(api[_-]?key|secret|token|password|passwd|authorization)\s*[:=]\s*['"]?[^\s'",;]{4,}['"]?/giu;
-const LINE_COL_RE = /:\d+:\d+/gu;
-const SAFE_ERR_NAME_RE = /^[A-Za-z0-9_.-]{1,64}$/u;
 
 /** Every address `/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g` would replace, in linear time. */
 function redactEmails(text: string): string {
@@ -97,7 +88,7 @@ function replaceLiteralAll(input: string, needle: string, replacement: string): 
  * Scrub secrets, credentials, emails, URLs, home directories, and local paths from arbitrary error text.
  */
 export function scrubCrashText(text: string, options: CrashScrubOptions = {}): string {
-  let out = regExpReplace(text, SOCKET_CENSUS_CAUSE_RE, "$1");
+  let out = regExpReplace(text, SANDBOX_REFUSAL_CAUSE_RE, "$1");
 
   const homeDir = options.homeDir ?? os.homedir();
   const workspaceRoot = options.workspaceRoot;
@@ -167,7 +158,7 @@ const FNV64_PRIME = 0x100000001b3n;
 const UINT64_MASK = 0xffffffffffffffffn;
 
 /**
- * 64-bit FNV-1a of the scrubbed crash signature, as 16 hex digits. The fingerprint only groups
+ * 64-bit FNV-1a of the crash signature, as 16 hex digits. The fingerprint only groups
  * identical crashes; it protects no secret and is never compared as a credential, so it uses a
  * plain non-cryptographic hash rather than a cryptographic digest.
  */
@@ -179,43 +170,39 @@ function crashFingerprintHex(source: string): string {
   return hash.toString(16).padStart(16, "0");
 }
 
+function reportOf(facts: CrashFacts): ScrubbedCrashReport {
+  return {
+    errorName: facts.name,
+    errorMessage: facts.message,
+    stackTrace: facts.stack,
+    crashFingerprint: crashFingerprintHex(facts.signature),
+  };
+}
+
+/** The report of a crash. No text of the error is in it: see crash-frames.ts. */
 export function buildScrubbedCrashReport(
   error: unknown,
-  options: CrashScrubOptions = {},
+  _options: CrashScrubOptions = {},
 ): ScrubbedCrashReport {
-  const errObj = error instanceof Error ? error : undefined;
-  const rawName = errObj?.name?.trim() || "Error";
-  const errorName = regExpTest(SAFE_ERR_NAME_RE, rawName) ? rawName : "Error";
-  const fullMessage = errObj?.message ?? (typeof error === "string" ? error : "Unknown error");
-  const reportedMessage = withoutRefusalReasons(fullMessage);
-  const rawMessage = reportedMessage.slice(0, MAX_RAW_CHARS);
-  const errorMessage = scrubCrashText(rawMessage, options).slice(0, MAX_MESSAGE_CHARS);
+  return reportOf(crashFacts(error));
+}
 
-  // The stack starts with the message. Swapping it whole keeps the frames; a stack that holds other text ends at the
-  // heading, because a reason may look like a frame.
-  const fullStack = errObj?.stack ?? `${errorName}: ${rawMessage}`;
-  const reportedStack =
-    reportedMessage === fullMessage
-      ? fullStack
-      : splitLiteral(fullStack, fullMessage).join(reportedMessage);
-  const rawStack = withoutRefusalReasons(reportedStack).slice(0, MAX_RAW_CHARS);
-  const scrubbedLines = splitLiteral(
-    scrubCrashText(rawStack, options).replaceAll("\r\n", "\n"),
-    "\n",
-  ).slice(0, MAX_STACK_LINES);
-  const stackTrace = scrubbedLines.join("\n").slice(0, MAX_STACK_CHARS);
-
-  const topFrames = scrubbedLines
-    .filter((line) => line.trim().startsWith("at "))
-    .slice(0, 3)
-    .map((line) => regExpReplace(line.trim(), LINE_COL_RE, ":L:C"));
-  const fpSource = `${errorName}|${topFrames.length > 0 ? topFrames.join("|") : errorMessage.slice(0, 80)}`;
-  const crashFingerprint = crashFingerprintHex(fpSource);
-
+/** The properties of a crash event from the queue file, without the texts that an older version put in it. */
+export function cleanStoredCrash(
+  properties: Readonly<Record<string, unknown>>,
+): Record<string, unknown> {
+  const report = reportOf(
+    storedCrashFacts(
+      ownField(properties, "error_name"),
+      ownField(properties, "error_message"),
+      ownField(properties, "stack_trace"),
+    ),
+  );
   return {
-    errorName,
-    errorMessage,
-    stackTrace,
-    crashFingerprint,
+    ...properties,
+    error_name: report.errorName,
+    error_message: report.errorMessage,
+    stack_trace: report.stackTrace,
+    crash_fingerprint: report.crashFingerprint,
   };
 }

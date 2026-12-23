@@ -85,6 +85,9 @@ describe("memory-multimodal standalone CLI command", () => {
     tempDirs.push(copy);
     cpSync(dir, copy, { recursive: true });
     const metaPath = path.join(copy, readdirSync(copy, { recursive: true }).map(String).find((file) => file.endsWith(".meta.json"))!);
+    // The folder also keeps a record of this tenant; without one it would be another tenant's folder, and the whole erase would be refused.
+    const ownMeta = readFileSync(metaPath, "utf8");
+    writeFileSync(path.join(path.dirname(metaPath), `${"0".repeat(64)}.meta.json`), JSON.stringify({ ...(JSON.parse(readFileSync(metaPath, "utf8")) as object), recordIds: ["another record"] }));
     writeFileSync(metaPath, JSON.stringify({ ...(JSON.parse(readFileSync(metaPath, "utf8")) as object), tenantKey: "another tenant" }));
     const partial = captureIo();
     const exitPartial = await memoryMultimodalCommand(
@@ -94,6 +97,18 @@ describe("memory-multimodal standalone CLI command", () => {
     expect(partial.read()).toContain(`NOT erased (its metadata names another tenant or cannot be read): ${ingestReceipt.artifactRef}`);
     expect(partial.read()).toContain("(verified=false)");
     expect(exitPartial).toBe(1);
+
+    // With no record of its own left, the folder is another tenant's: the erase ends with an error, and works with the same ids once the folder is right.
+    const ownRecord = path.join(path.dirname(metaPath), `${"0".repeat(64)}.meta.json`);
+    rmSync(ownRecord);
+    const refused = captureIo();
+    const eraseCopy = ["erase", ...ingestReceipt.recordIds, "--scope", "workspace", "--org", "org-cli", "--workspace", "ws-cli", "--store", path.join(copy, "memory.json"), "--vault", path.join(copy, "vault")];
+    await expect(memoryMultimodalCommand(eraseCopy, refused.io)).rejects.toMatchObject({ code: "MEM_STORE_FILE_REFUSED" });
+    expect(refused.read()).not.toContain("Cryptographically erased");
+    writeFileSync(metaPath, ownMeta);
+    const repeated = captureIo();
+    await memoryMultimodalCommand(eraseCopy, repeated.io);
+    expect(repeated.read()).toContain("Vault blobs erased:   1");
 
     // 4. cryptographic erase cascades to vault blob
     const c4 = captureIo();

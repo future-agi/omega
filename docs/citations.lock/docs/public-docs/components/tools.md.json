@@ -5,22 +5,22 @@
     "docs/public-docs/components/tools.md": {
       "packages/core/src/agent-toolkit.ts:215-228": [{ "text": "export function createFullAccessAgentToolkit(options: FullAccessToolkitOptions = {}): FullAccessToolkit {", "sha": "762683f6da45" }],
       "packages/core/src/framework.ts:5515-5527": [{ "text": "...(base.history !== undefined || options.history !== undefined ? { history: options.history ?? base.history } : {}),", "sha": "06b54af3dcc1" }],
-      "packages/core/src/mcp.ts:4519-4562": [{ "text": "function mcpToolAnnotations(tool: McpTool, options: ImportMcpToolsOptions): ToolAnnotations {", "sha": "d10b7038319b" }],
+      "packages/core/src/mcp.ts:4574-4617": [{ "text": "function mcpToolAnnotations(tool: McpTool, options: ImportMcpToolsOptions): ToolAnnotations {", "sha": "d10b7038319b" }],
       "packages/core/src/openapi.ts:2065-2089": [{ "text": "function riskForOperation(operation: JsonObject, method: HttpMethod): ToolRiskLevel {", "sha": "c93496fb86e7" }],
       "packages/core/src/openapi.ts:384-395": [{ "text": "const operationPolicy = context.classifyOperation?.(info);", "sha": "f3d76cb5271c" }],
-      "packages/core/src/runtime.ts:7216-7243": [{ "text": "finalizationPending = true;", "sha": "3084c3bcf2a8" }],
-      "packages/core/src/runtime.ts:7245-7285": [{ "text": "completionAuditActive,", "sha": "a7fa2b4289d9" }],
-      "packages/core/src/runtime.ts:7291-7300": [{ "text": "const sharedBudgetDenied = options.toolCallBudget !== undefined", "sha": "e28e5ed54ce0" }],
-      "packages/core/src/runtime.ts:7305-7348": [{ "text": "metadata: {", "sha": "46b146b7b84a" }],
-      "packages/core/src/runtime.ts:7349-7396": [{ "text": "content: JSON.stringify(result.content)", "sha": "8bbf1c9f56ca" }],
-      "packages/core/src/runtime.ts:7632-7647": [{ "text": "// reading a schema error about fields it did send.", "sha": "26c8e38338ff" }],
-      "packages/core/src/runtime.ts:7731-7777": [{ "text": "// The journal keys a step by the model's own call. When beforeTool edited the arguments,", "sha": "0cfb7b6b623c" }],
-      "packages/core/src/runtime.ts:7848-7905": [{ "text": "}", "sha": "df821e4fbc7a" }],
-      "packages/core/src/runtime.ts:7932-7980": [{ "text": "...journaledMiddlewareEdits(existing.metadata), ...(replayedApprovalEdit(existing.metadata)?.trace ?? {})", "sha": "a50cc501193e" }],
-      "packages/core/src/runtime.ts:8518-8578": [{ "text": "await settleAbortedPreExecutionStart(error);", "sha": "a792b18f88f7" }],
-      "packages/core/src/runtime.ts:8642-8651": [{ "text": "let result: ToolResult; defineRunTranscript(toolContext, toolTurnTranscript);", "sha": "1e1c1babbb61" }],
-      "packages/core/src/tools.ts:641-661": [{ "text": "if (tool && this.options.validateInput) {", "sha": "e5e2dd808748" }],
-      "packages/core/src/tools.ts:955-960": [{ "text": "const failed: ToolResult = {", "sha": "e864a5483ca5" }]
+      "packages/core/src/runtime.ts:7199-7226": [{ "text": "finalizationPending = true;", "sha": "3084c3bcf2a8" }],
+      "packages/core/src/runtime.ts:7228-7268": [{ "text": "completionAuditActive,", "sha": "a7fa2b4289d9" }],
+      "packages/core/src/runtime.ts:7274-7283": [{ "text": "const sharedBudgetDenied = options.toolCallBudget !== undefined", "sha": "e28e5ed54ce0" }],
+      "packages/core/src/runtime.ts:7288-7331": [{ "text": "metadata: {", "sha": "46b146b7b84a" }],
+      "packages/core/src/runtime.ts:7332-7380": [{ "text": "content: JSON.stringify(result.content)", "sha": "5b84643955bb" }],
+      "packages/core/src/runtime.ts:7617-7632": [{ "text": "// reading a schema error about fields it did send.", "sha": "26c8e38338ff" }],
+      "packages/core/src/runtime.ts:7719-7765": [{ "text": "// The journal keys a step by the model's own call. When beforeTool edited the arguments,", "sha": "0cfb7b6b623c" }],
+      "packages/core/src/runtime.ts:7836-7893": [{ "text": "}", "sha": "df821e4fbc7a" }],
+      "packages/core/src/runtime.ts:7920-7968": [{ "text": "...journaledMiddlewareEdits(existing.metadata), ...(replayedApprovalEdit(existing.metadata)?.trace ?? {})", "sha": "a50cc501193e" }],
+      "packages/core/src/runtime.ts:8506-8566": [{ "text": "await settleAbortedPreExecutionStart(error);", "sha": "a792b18f88f7" }],
+      "packages/core/src/runtime.ts:8622-8631": [{ "text": "let result: ToolResult; defineRunTranscript(toolContext, toolTurnTranscript);", "sha": "1e1c1babbb61" }],
+      "packages/core/src/tools.ts:634-654": [{ "text": "if (tool && this.options.validateInput) {", "sha": "a2579ff00798" }],
+      "packages/core/src/tools.ts:941-946": [{ "text": "const failed: ToolResult = {", "sha": "e864a5483ca5" }]
     }
   }
 }

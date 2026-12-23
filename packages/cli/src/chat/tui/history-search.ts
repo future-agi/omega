@@ -40,7 +40,7 @@ export function historySearchMatch(
 
 export type HistorySearchAction =
   | { readonly kind: "update"; readonly state: HistorySearchState }
-  | { readonly kind: "accept"; readonly value: string }
+  | { readonly kind: "accept"; readonly value: string; readonly index?: number }
   | { readonly kind: "delete"; readonly index: number; readonly value: string }
   | { readonly kind: "cancel" }
   | { readonly kind: "none" };
@@ -89,8 +89,8 @@ export function historySearchAction(
     return index === undefined ? { kind: "none" } : { kind: "delete", index, value: history[index]! };
   }
   if (key.return || key.tab || key.upArrow || key.downArrow || key.leftArrow || key.rightArrow) {
-    const match = historySearchMatch(history, state);
-    return { kind: "accept", value: match ?? state.query };
+    const index = historySearchMatchIndex(history, state);
+    return index === undefined ? { kind: "accept", value: state.query } : { kind: "accept", value: history[index]!, index };
   }
   if (key.backspace || key.delete) {
     if (state.query.length === 0) return { kind: "cancel" };

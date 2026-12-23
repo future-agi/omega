@@ -8,7 +8,7 @@
  * backends and listing every one; a known vendor that is missing a key or a `--model` keeps its own message and code.
  */
 import { createProviderFromModel } from "@omega/core";
-import { loadCustomProviders } from "./chat/custom-providers.js";
+import { loadCustomProviders } from "./chat/custom-providers/with-overlay.js";
 import { chatProviderCatalog, chatProviderCatalogEntryForBackend } from "./chat/provider-catalog.js";
 import { overlayBackendUnavailable } from "./connect/model-registry-providers.js";
 import { UNKNOWN_PROVIDER_EXIT_CODE, unknownProviderMessage, type KnownProviderName } from "./provider-name-refusal.js";

@@ -516,6 +516,7 @@ interface ModelProvider {
     }>;
     generate(request: ModelRequest): Promise<ModelResponse>;
     readonly hardBudget?: ModelProviderHardBudgetCapability;
+    readonly holdsConversation?: boolean;
     readonly honorsMaxOutputTokens?: boolean;
     readonly id: string;
     readonly keepsTurnHints?: boolean;
@@ -1061,6 +1062,7 @@ interface Sandbox {
     readFile(path: string): Promise<string>;
     readFileBytes?(path: string, maxBytes?: number): Promise<Uint8Array>;
     realPath?(path: string): Promise<string>;
+    readonly root?: string;
     run(command: SandboxRunCommand): Promise<SandboxCommandResult>;
     searchProtection?(path: string): Promise<SandboxSearchProtection | undefined>;
     suggestReadPaths?(path: string): Promise<readonly string[]>;
@@ -1116,7 +1118,8 @@ interface SandboxCommandUnresolved {
     // (undocumented)
     readonly detail: string;
     // (undocumented)
-    readonly factor: "unresolvable_shell_construct" | "unresolvable_path_shape" | "confined_file_delete";
+    readonly factor: "unresolvable_shell_construct" | "unresolvable_path_shape" | "confined_file_delete" | "line_not_fully_checked";
+    readonly path?: string;
 }
 
 // @public (undocumented)
@@ -1162,6 +1165,9 @@ interface SandboxMoveOptions {
 }
 
 // @public
+type SandboxOutputEncoding = "utf8" | "cp437" | "cp850" | "windows-1252";
+
+// @public
 interface SandboxPolicy {
     readonly commandAllowlist?: string[];
     readonly commandDenylist?: string[];
@@ -1175,6 +1181,7 @@ interface SandboxPolicy {
     readonly maxOutputBytes?: number;
     readonly mode: "none" | "local" | "docker" | "remote";
     readonly network?: "none" | "egress" | "full";
+    readonly outputEncoding?: SandboxOutputEncoding;
     readonly provider?: string;
     readonly root?: string;
     readonly secretEnv?: string[];
@@ -1198,6 +1205,7 @@ interface SandboxRunCommand {
     readonly maxOutputBytes?: number;
     readonly onStderrChunk?: (chunk: string) => void | Promise<void>;
     readonly onStdoutChunk?: (chunk: string) => void | Promise<void>;
+    readonly outputEncoding?: SandboxOutputEncoding;
     readonly signal?: AbortSignal;
     readonly stdin?: string;
     readonly timeoutMs?: number;
@@ -1206,6 +1214,7 @@ interface SandboxRunCommand {
 // @public
 interface SandboxSearchProtection {
     readonly excluded: readonly SandboxProtectedSearchPath[];
+    readonly excludedNames?: readonly string[];
     readonly protectedPathOf: (path: string) => Promise<string | undefined>;
     readonly readAllowed?: boolean;
 }
@@ -1447,6 +1456,11 @@ interface ToolMediaAdmissionBudget {
 interface ToolMediaAdmissionLimits {
     readonly maxEncodedBytes: number;
     readonly maxParts: number;
+}
+
+// @public (undocumented)
+interface ToolMediaAdmissionLimits {
+    readonly evictToParts?: number;
 }
 
 // @public (undocumented)

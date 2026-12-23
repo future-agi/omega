@@ -158,7 +158,7 @@ export function resolveClthFusionConfigFromEnv(
   const baseUrl = explicitFusionBaseUrl ?? primaryBaseUrl;
   const sameEndpoint =
     explicitFusionBaseUrl === undefined ||
-    (primaryBaseUrl !== undefined && explicitFusionBaseUrl === primaryBaseUrl);
+    (primaryBaseUrl !== undefined && isSameModelService(explicitFusionBaseUrl, primaryBaseUrl));
   const apiKey =
     env.OMEGA_FUSION_API_KEY?.trim() ||
     (sameEndpoint ? env.OMEGA_MODEL_API_KEY?.trim() : undefined) ||
@@ -415,4 +415,19 @@ export function diffWorkspaceFingerprints(
     }
   }
   return [...changed].sort();
+}
+
+/**
+ * Whether two model addresses are the same service: the same scheme, host and port. The path, a trailing slash and
+ * user info do not count. An address that is not a plain http(s) URL is the same only when the text is the same.
+ */
+function isSameModelService(a: string, b: string): boolean {
+  if (a === b) return true;
+  const origins = [a, b].map((address) => {
+    if (!URL.canParse(address)) return undefined;
+    const url = new URL(address);
+    // Any other scheme has the origin "null", whatever its host.
+    return url.protocol === "http:" || url.protocol === "https:" ? url.origin : undefined;
+  });
+  return origins[0] !== undefined && origins[0] === origins[1];
 }

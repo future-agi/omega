@@ -18,6 +18,9 @@ import {
 import { createLiveTuiController } from "./live-controller.js";
 import { approvalEnterDefault } from "./components/approval-default-tier.js";
 import type { ChatTuiController, TuiApprovalDenyCause, TuiApprovalRequest, TuiEventHandlers, TuiStatus, TuiTool } from "./types.js";
+import { useOwnOmegaHome } from "../own-omega-home.test-helper.js";
+
+useOwnOmegaHome();
 
 /**
  * F4 through the REAL live controller: the card the operator sees for an `edit_file` call is built by
@@ -94,11 +97,17 @@ function handlers(
 
 describe("live controller — edit approval card (F4)", () => {
   let ws: string | undefined;
+  let omegaHome: string | undefined;
   let controller: ChatTuiController | undefined;
   afterEach(async () => {
     if (controller !== undefined) {
       await (controller.shutdown?.() ?? Promise.resolve(controller.stop()));
       controller = undefined;
+    }
+    if (omegaHome !== undefined) {
+      vi.unstubAllEnvs();
+      await rm(omegaHome, { recursive: true, force: true, maxRetries: 3, retryDelay: 25 });
+      omegaHome = undefined;
     }
     if (ws !== undefined) {
       await rm(ws, { recursive: true, force: true, maxRetries: 3, retryDelay: 25 });
@@ -151,6 +160,10 @@ describe("live controller — edit approval card (F4)", () => {
     ws = await mkdtemp(path.join(tmpdir(), "omega-approval-card-"));
     execFileSync("git", ["-C", ws, "init", "--quiet"], { stdio: "ignore" });
     await writeFile(path.join(ws, "fixture.txt"), "preserve fixture\n");
+    // A reduced directory offers no `session`, so this one is trusted.
+    omegaHome = await mkdtemp(path.join(tmpdir(), "omega-approval-card-home-"));
+    vi.stubEnv("OMEGA_HOME", omegaHome);
+    recordDirectoryTrustDecision({ workspaceRoot: ws, decision: "trusted", sessionId: "fixture-trust" });
     const approvals: TuiApprovalRequest[] = [];
     const status: Partial<TuiStatus>[] = [];
     const live = createLiveTuiController({

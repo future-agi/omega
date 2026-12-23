@@ -7,7 +7,7 @@
 
 import { existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { knownModelPrice, OMEGA_KNOWN_MODEL_PRICES, OMEGA_MODEL_LIST_PRICES } from "@omega/core";
+import { knownModelPrice, modelCallPrice, OMEGA_KNOWN_MODEL_PRICES, OMEGA_MODEL_LIST_PRICES, withFileLock } from "@omega/core";
 import {
   parseStudioPriceModel, parseStudioPriceRates, StudioProtocolError, type StudioModelPrice, type StudioPriceRates, type StudioPriceTable
 } from "@omega/studio-protocol";
@@ -36,9 +36,15 @@ export const BUILT_IN_PRICE_SOURCES: Readonly<Record<string, { readonly asOf: st
   )
 );
 
+/** What a call says about itself that changes its built-in rates: the service tier that served it and its input tokens. */
+export interface StudioPricedCall {
+  readonly serviceTier?: string | undefined;
+  readonly inputTokens?: number | undefined;
+}
+
 /** What pricing a call needs: the rates for a model id, or undefined when there are none. */
 export interface StudioPriceLookup {
-  priceOf(model: string): StudioPriceRates | undefined;
+  priceOf(model: string, call?: StudioPricedCall): StudioPriceRates | undefined;
 }
 
 interface YourRow extends StudioPriceRates { readonly setAt: string }
@@ -57,11 +63,15 @@ export class StudioPriceBook implements StudioPriceLookup {
     return new StudioPriceBook(location === ":memory:" ? undefined : path.join(path.dirname(path.resolve(location)), FILE), root);
   }
 
-  /** Your row for the model, else the built-in price (regional Vertex ids included), else undefined. */
-  priceOf(model: string): StudioPriceRates | undefined {
+  /**
+   * Your row for the model, else the built-in price (regional Vertex ids included), else undefined. Your row is used as you
+   * wrote it; a built-in price is the vendor's for the `call`: OpenAI's priority tier and long prompts, Claude's fast mode.
+   */
+  priceOf(model: string, call: StudioPricedCall = {}): StudioPriceRates | undefined {
     const yours = this.rows().rows.get(model);
     if (yours !== undefined) return { inputPerMillionUsd: yours.inputPerMillionUsd, outputPerMillionUsd: yours.outputPerMillionUsd };
-    const built = knownModelPrice(model);
+    const listed = knownModelPrice(model);
+    const built = listed === undefined ? undefined : modelCallPrice(listed, call);
     return built === undefined ? undefined : { inputPerMillionUsd: built.inputPerMillionUsd, outputPerMillionUsd: built.outputPerMillionUsd };
   }
 
@@ -83,7 +93,7 @@ export class StudioPriceBook implements StudioPriceLookup {
     return { prices, file: this.shownFile(), problem };
   }
 
-  /** Sets your price for a model and writes the file. */
+  /** Sets your price for a model and writes the file. Call it through changeStudioPrices, which keeps other processes out. */
   set(model: string, given: unknown, at: Date = new Date()): StudioPriceTable {
     const id = parseStudioPriceModel(model);
     const rates = parseStudioPriceRates(given);
@@ -93,15 +103,17 @@ export class StudioPriceBook implements StudioPriceLookup {
     return this.table();
   }
 
-  /** Removes your price for a model (404 when you set none) and writes the file. */
+  /** Removes your price for a model (404 when you set none) and writes the file. Call it through changeStudioPrices. */
   remove(model: string): StudioPriceTable {
     const rows = this.writable();
-    if (!rows.delete(model)) throw new StudioProtocolError("not_found", `You set no price for ${model}.`, 404, { model });
+    if (!rows.delete(model)) throw neverSet(model);
     this.save(rows);
     return this.table();
   }
 
   private writable(): Map<string, YourRow> {
+    // Read the file even when its stamp is unchanged: a save within the same clock tick can keep both size and time.
+    if (this.file !== undefined) this.loaded = { ...this.loaded, stamp: "unread" };
     const { rows, problem } = this.rows();
     if (problem !== null) {
       throw new StudioProtocolError("prices_file_invalid", `${problem} Fix it or remove it, then set the price again.`, 409, { file: this.shownFile() });
@@ -136,6 +148,39 @@ export class StudioPriceBook implements StudioPriceLookup {
     const relative = path.relative(this.root, this.file);
     return relative.startsWith("..") || path.isAbsolute(relative) ? this.file : relative;
   }
+}
+
+/**
+ * Runs one change to your prices (`set` or `remove`) while no other Omega process makes one. A change reads the file and
+ * then writes all of it, so of two changes at the same moment the later write dropped the other's price. Reading a price
+ * takes no lock. A lock left by a process that stopped is taken over.
+ */
+export async function changeStudioPrices(book: StudioPriceBook, change: () => StudioPriceTable, timeoutMs = 10_000): Promise<StudioPriceTable> {
+  if (book.file === undefined) return change();
+  mkdirSync(path.dirname(book.file), { recursive: true });
+  let locked = false;
+  try {
+    return await withFileLock(`${book.file}.lock`, async () => { locked = true; return change(); }, { timeoutMs });
+  } catch (error) {
+    // Only the wait itself ends in an error without a code; a folder that cannot be written keeps its own error.
+    if (locked || (error as NodeJS.ErrnoException).code !== undefined) throw error;
+    throw new StudioProtocolError("storage_unavailable", `Another process is changing ${FILE}, so nothing was changed. Try again.`, 503);
+  }
+}
+
+/**
+ * Refuses (404) a model you set no price for, from the file as it is now and without the lock, so that the answer does not
+ * wait for another process and creates nothing on disk. `remove` looks again under the lock.
+ */
+export function requireYourPrice(book: StudioPriceBook, model: string): void {
+  if (book.file === undefined) return; // in memory there is no lock to wait for: `remove` answers at once
+  if (!existsSync(book.file)) throw neverSet(model);
+  const { rows, problem } = readRows(book.file, FILE);
+  if (problem === null && !rows.has(model)) throw neverSet(model);
+}
+
+function neverSet(model: string): StudioProtocolError {
+  return new StudioProtocolError("not_found", `You set no price for ${model}.`, 404, { model });
 }
 
 /** The file's identity for change detection (size and modification time), or "" when it does not exist. */

@@ -1,4 +1,4 @@
-import { redactApprovalVisibleText, redactVisibleCredentialAndPathText } from "../sensitive-text-redaction.js";
+import { redactApprovalVisibleText, redactToolLineText, redactVisibleCredentialAndPathText } from "../sensitive-text-redaction.js";
 import { credentialValueMustBeHidden, isCredentialKeyName } from "../credential-value.js";
 import { countAddedRedactionSpans, hasHiddenApprovalText, sanitizeExternalTerminalText, stringifyTerminalSafeJson } from "../terminal-text-sanitizer.js";
 import { sanitizeApprovalText } from "../approval-visible-text.js";
@@ -32,7 +32,7 @@ export function safeTuiErrorDetail(error: unknown, maxChars = TUI_ERROR_CAUSE_MA
  * {@link safeTuiErrorDetail} keeps its own contract unchanged: it labels a thrown value, always.
  */
 export function safeTuiDetailText(text: string, maxChars = TUI_ERROR_CAUSE_MAX_CHARS): string {
-  const detail = safeTuiText(text).replace(/\s+/g, " ").trim();
+  const detail = safeTuiText(maskExternalText(boundedErrorText(text), { mayBeCut: true, onScreen: true, shapes: (known) => known })).replace(/\s+/g, " ").trim();
   if (detail.length === 0) return "no cause reported";
   if (detail.length <= maxChars) return detail;
   // The ellipsis counts against `maxChars` too — a caller sizing a box asked about the TOTAL that
@@ -83,10 +83,12 @@ export function safeTuiError(code: string, action: string, cause?: unknown): str
   return `${head} ${detail}\n${managedRefusalAdvice(cause instanceof Error ? cause.message : String(cause)) ?? tail}`;
 }
 
-function redactVisibleTextWithCount(value: string, maskLocalPaths = true): { readonly text: string; readonly maskedSpans: number } {
-  const text = maskLocalPaths ? redactVisibleCredentialAndPathText(value) : redactApprovalVisibleText(value);
-  const counted = countAddedRedactionSpans(value, text);
-  return { text, maskedSpans: text !== value && counted === 0 ? 1 : counted };
+/** Whether a text is what a person or the model wrote, and then whether a {@link knownValueStream} has hidden the known values in it already. */
+type AnswerText = boolean | "known values hidden";
+
+function redactVisibleTextWithCount(value: string, shapes: ShapeRule = redactVisibleCredentialAndPathText, isAnswer: AnswerText = false): { readonly text: string; readonly maskedSpans: number } {
+  if (isAnswer === "known values hidden") return { text: shapesAcrossHidden(sanitizedTerminalText(value), shapes), maskedSpans: 0 };
+  return externalTextWithCount(value, shapes, { isAnswer, onScreen: true });
 }
 
 /**
@@ -100,7 +102,7 @@ function redactVisibleTextWithCount(value: string, maskLocalPaths = true): { rea
  * A non-credential key still recurses and still passes every string through the free-text pass, so
  * a key blob under an innocuous name is caught by the prefix/JWT rules regardless.
  */
-function redactJsonValue(value: unknown, key?: string, masked?: { count: number }, maskLocalPaths = true): unknown {
+function redactJsonValue(value: unknown, key?: string, masked?: { count: number }, shapes: ShapeRule = redactVisibleCredentialAndPathText, isAnswer: AnswerText = false): unknown {
   if (typeof value === "string") {
     if (key !== undefined && isCredentialKeyName(key) && credentialValueMustBeHidden(value)) {
       if (masked !== undefined && countAddedRedactionSpans(value, "[redacted]") > 0) {
@@ -108,39 +110,39 @@ function redactJsonValue(value: unknown, key?: string, masked?: { count: number 
       }
       return "[redacted]";
     }
-    const next = redactVisibleTextWithCount(value, maskLocalPaths);
+    const next = redactVisibleTextWithCount(value, shapes, isAnswer);
     if (masked !== undefined) masked.count += next.maskedSpans;
     return next.text;
   }
   if (Array.isArray(value)) {
     // The key travels into the array so `"credentials": ["sk-…"]` is judged like a bare value.
-    return value.map((item) => redactJsonValue(item, key, masked, maskLocalPaths));
+    return value.map((item) => redactJsonValue(item, key, masked, shapes, isAnswer));
   }
   if (value !== null && typeof value === "object") {
     return Object.fromEntries(
       Object.entries(value as Record<string, unknown>).map(([entryKey, entryValue]) => [
         entryKey,
-        redactJsonValue(entryValue, entryKey, masked, maskLocalPaths)
+        redactJsonValue(entryValue, entryKey, masked, shapes, isAnswer)
       ])
     );
   }
   return value;
 }
 
-function safeTuiTextDetailed(value: string, maskLocalPaths = true): { readonly text: string; readonly maskedSpans: number } {
+function safeTuiTextDetailed(value: string, shapes: ShapeRule = redactVisibleCredentialAndPathText, isAnswer: AnswerText = false): { readonly text: string; readonly maskedSpans: number } {
   const sanitized = sanitizeExternalTerminalText(value);
   const trimmed = sanitized.trim();
   if (trimmed.startsWith("{") || trimmed.startsWith("[")) {
     try {
       const parsed = JSON.parse(trimmed) as unknown;
       const masked = { count: 0 };
-      const jsonText = stringifyTerminalSafeJson(redactJsonValue(parsed, undefined, masked, maskLocalPaths), sanitized.includes("\n") ? 2 : undefined);
+      const jsonText = stringifyTerminalSafeJson(redactJsonValue(parsed, undefined, masked, shapes, isAnswer), sanitized.includes("\n") ? 2 : undefined);
       return { text: jsonText, maskedSpans: masked.count };
     } catch {
       // Non-JSON external text follows the normal free-text redaction path.
     }
   }
-  return redactVisibleTextWithCount(sanitized, maskLocalPaths);
+  return redactVisibleTextWithCount(value, shapes, isAnswer);
 }
 
 /** Sanitize text that is expected to be user-visible, including successful external tool output. */
@@ -148,22 +150,80 @@ export function safeTuiText(value: string): string {
   return safeTuiTextDetailed(value).text;
 }
 
+/** {@link safeTuiText} for what a person or the model wrote: a saved value under 16 characters stays (it can be an ordinary word). */
+function safeAnswerText(value: string): string {
+  return safeTuiTextDetailed(value, undefined, true).text;
+}
+
+/** {@link safeAnswerText} for text a {@link knownValueStream} let through. */
+function safeStreamedText(value: string): string {
+  return safeTuiTextDetailed(value, undefined, "known values hidden").text;
+}
+
+/** On thinking text that came through {@link createThinkingText}. A symbol: no message from another process can carry it. */
+const KNOWN_VALUES_HIDDEN: unique symbol = Symbol("known values hidden");
+
+export interface ThinkingText {
+  /** Takes the next piece; gives what can be shown now. */
+  add(piece: string): TuiThinking;
+  /** The model's reply is complete: the end that waited is added, and the known values are read again for the next one. */
+  settle(): void;
+  /** What {@link add} gave last, and the end that waited once it was added. */
+  shown(): string;
+  clear(): void;
+}
+
+/** The last {@link THINKING_MAX} characters of a turn's thinking. Each piece is looked at once, not the whole text again. */
+export function createThinkingText(): ThinkingText {
+  const pieces = createStreamTerminalSanitizer((text) => text);
+  let shown = "";
+  const append = (text: string): void => {
+    shown = (shown + text).slice(-THINKING_MAX);
+  };
+  return {
+    add(piece) {
+      append(pieces.push(piece));
+      return { text: shown, streaming: true, [KNOWN_VALUES_HIDDEN]: true } as TuiThinking;
+    },
+    settle() {
+      append(pieces.flush());
+    },
+    shown: () => shown,
+    clear() {
+      pieces.reset();
+      shown = "";
+    }
+  };
+}
+
+const THINKING_MAX = 4000;
+
+function safeThinking({ text, streaming, ...thinking }: TuiThinking & { readonly [KNOWN_VALUES_HIDDEN]?: true }): TuiThinking {
+  if (thinking[KNOWN_VALUES_HIDDEN] === true) return { text: safeStreamedText(text), streaming };
+  return { ...thinking, text: safeAnswerText(streaming ? growingTextMasked(text, { onScreen: true }) : text), streaming };
+}
+
 function safeMessage(message: TuiMessage): TuiMessage {
-  return { ...message, text: safeTuiText(message.text) };
+  const isAnswer = message.failedTurn === undefined && (message.role === "assistant" || message.role === "user");
+  return {
+    ...message,
+    text: isAnswer ? safeAnswerText(message.text) : safeTuiText(message.text),
+    ...(message.reasoning !== undefined ? { reasoning: safeAnswerText(message.reasoning) } : {})
+  };
 }
 
 function safeTool(tool: TuiTool): TuiTool {
   return {
     ...tool,
-    ...(tool.detail !== undefined ? { detail: safeTuiText(tool.detail) } : {}),
+    ...(tool.detail !== undefined ? { detail: safeToolLineText(tool.detail) } : {}),
     ...(tool.output !== undefined ? { output: safeTuiText(tool.output) } : {}),
-    ...(tool.executionTarget !== undefined ? { executionTarget: safeTuiText(tool.executionTarget) } : {}),
+    ...(tool.executionTarget !== undefined ? { executionTarget: safeToolLineText(tool.executionTarget) } : {}),
     // `raw` is already sanitized at the preview seam and is valid JSON, where safeTuiText is idempotent.
     ...(tool.raw !== undefined ? { raw: safeTuiText(tool.raw) } : {})
   };
 }
 
-const safeApprovalText = (value: string) => safeTuiTextDetailed(sanitizeApprovalText(value), false);
+const safeApprovalText = (value: string) => safeTuiTextDetailed(sanitizeApprovalText(value), redactApprovalVisibleText);
 
 function safeApproval(request: TuiApprovalRequest): TuiApprovalRequest {
   // Approval prompts must mask credential values only, never target or home file paths.
@@ -174,7 +234,7 @@ function safeApproval(request: TuiApprovalRequest): TuiApprovalRequest {
   const kind = request.kind !== undefined ? safeApprovalText(request.kind) : undefined;
   const origin = request.origin !== undefined
     ? (request.decisionDisplay !== undefined
-        ? redactVisibleTextWithCount(request.origin, false)
+        ? externalTextWithCount(request.origin, redactApprovalVisibleText, { keepHidden: true, onScreen: true }) // its card marks hidden characters
         : safeApprovalText(request.origin))
     : undefined;
   const executionTarget = request.executionTarget !== undefined ? safeApprovalText(request.executionTarget) : undefined;
@@ -306,8 +366,9 @@ function incompleteEscapeTailStart(text: string): number {
   return n;
 }
 
-export function createStreamTerminalSanitizer(): StreamTerminalSanitizer {
+export function createStreamTerminalSanitizer(safe: (text: string) => string = safeStreamedText): StreamTerminalSanitizer {
   let pending = "";
+  let known = knownValueStream({ onScreen: true }); // the end of the text waits while it can be the start of a known value
   return {
     push(chunk: string): string {
       if (chunk.length === 0) return "";
@@ -315,16 +376,17 @@ export function createStreamTerminalSanitizer(): StreamTerminalSanitizer {
       const cut = incompleteEscapeTailStart(combined);
       const ready = combined.slice(0, cut);
       pending = combined.slice(cut);
-      return ready.length > 0 ? safeTuiText(ready) : "";
+      const released = known.push(sanitizeExternalTerminalText(ready));
+      return released.length > 0 ? safe(released) : "";
     },
     flush(): string {
-      if (pending.length === 0) return "";
-      const tail = pending;
+      const tail = known.push(sanitizeExternalTerminalText(pending)) + known.end();
       pending = "";
-      return safeTuiText(tail);
+      return tail.length > 0 ? safe(tail) : "";
     },
     reset(): void {
       pending = "";
+      known = knownValueStream({ onScreen: true });
     }
   };
 }
@@ -359,8 +421,11 @@ export function safeTuiHandlers(handlers: TuiEventHandlers): TuiEventHandlers {
       flushPendingStream();
       handlers.onStreamEnd();
     },
-    onTool: (tool) => handlers.onTool(safeTool(tool)),
-    onThinking: (thinking: TuiThinking) => handlers.onThinking({ ...thinking, text: safeTuiText(thinking.text) }),
+    onTool: (tool) => {
+      flushPendingStream();
+      handlers.onTool(safeTool(tool));
+    },
+    onThinking: (thinking: TuiThinking) => handlers.onThinking(safeThinking(thinking)),
     onStatus: (status) => handlers.onStatus(safeStatus(status)),
     onApproval: (request) => handlers.onApproval(safeApproval(request)),
     onExit: () => {
@@ -371,3 +436,18 @@ export function safeTuiHandlers(handlers: TuiEventHandlers): TuiEventHandlers {
 }
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { managedRefusalAdvice } from "../managed-settings.js";
+import { boundedErrorText, growingTextMasked, knownValueStream, maskExternalText, sanitizedTerminalText, shapesAcrossHidden } from "../../environment-variable-name.js";
+import { externalTextWithCount } from "../external-text.js";
+import { readsLikeOrdinaryText } from "../../readable-value.js";
+
+/** Whether the value of an environment variable is hidden in live text as an exact value (see {@link readsLikeOrdinaryText}); one saved by Omega always is. */
+export function isSafeForLiveTerminalMasking(value: string): boolean {
+  return value.trim().length >= 12 && !readsLikeOrdinaryText(value);
+}
+
+/** {@link safeTuiText} for a line that names what a tool runs: a hidden value ends where the shell ends the word. */
+export function safeToolLineText(value: string): string {
+  return safeTuiTextDetailed(value, redactToolLineText).text;
+}
+
+type ShapeRule = (text: string) => string;

@@ -9,6 +9,8 @@ import type {
   MigrationPlan,
   MigrationSourceId
 } from "./types.js";
+import { shownMcpServer } from "../mcp-shown-server.js";
+import { visibleText } from "../update/registry-rollback.js";
 
 /**
  * Build a deterministic, side-by-side migration plan from a detection report.
@@ -54,15 +56,16 @@ export function buildMigrationPlan(
         mcpByName.set(srv.name, srv);
       }
       targetFiles.add(".omega/mcp.json");
-      const endpoint = srv.transport === "stdio" ? (srv.command ?? "stdio") : (srv.url ?? srv.transport);
-      const envHint = srv.envKeys.length > 0 ? ` · env: ${srv.envKeys.join(", ")}` : "";
+      const endpoint = srv.command === undefined && srv.url === undefined ? srv.transport : shownMcpServer(srv);
+      const envHint = srv.envKeys.length > 0 ? ` · env: ${visibleText(srv.envKeys.join(", "))}` : "";
+      const secretHint = srv.secretPlaceholders !== undefined ? ` · replace by hand: ${srv.secretPlaceholders.map((name) => `\${${name}}`).join(", ")}` : "";
       rows.push({
         sourceId: src.id,
         sourceLabel: src.label,
         category: "mcp",
-        fromDisplay: `MCP "${srv.name}"`,
+        fromDisplay: `MCP "${visibleText(srv.name)}"`,
         toTarget: ".omega/mcp.json",
-        detail: `${srv.transport}: ${endpoint}${envHint} (trusted: false)`
+        detail: `${srv.transport}: ${endpoint}${envHint}${secretHint} (trusted: false)`
       });
     }
 
@@ -151,6 +154,14 @@ export function formatMigrationPreview(plan: MigrationPlan, options?: { readonly
   for (const row of plan.rows) {
     lines.push(
       `  ${padRight(row.sourceLabel, 14)} │ ${padRight(row.fromDisplay, 28)} → ${padRight(row.toTarget, 26)} │ ${row.detail}`
+    );
+  }
+
+  if (plan.mcpServers.some((srv) => srv.secretPlaceholders !== undefined)) {
+    lines.push(
+      "",
+      "  Replace each ${NAME} listed above in .omega/mcp.json with its value before you use the server: Omega does not fill it in",
+      "  from an environment variable. A credential that was not copied is still in the source file."
     );
   }
 

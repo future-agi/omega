@@ -1,6 +1,7 @@
 import { CONNECT_VENDORS } from "../../connect/backend.js";
 import { overlayCustomProviders } from "../../connect/model-registry-providers.js";
-import { loadCustomProviders as loadProvidersFile } from "./load.js";
+import { registerCredentialVariables } from "../../connect/stored-secret-values.js";
+import { credentialVariablesOf, loadCustomProviders as loadProvidersFile } from "./load.js";
 import type { CustomProviderDef } from "./types.js";
 
 /**
@@ -19,5 +20,6 @@ export function loadCustomProviders(
   const fromOverlay = overlayCustomProviders(env).filter(
     (def) => !seen.has(def.id.toLowerCase()) && !reserved.has(def.id.toLowerCase()),
   );
+  registerCredentialVariables(fromOverlay.flatMap(credentialVariablesOf));
   return [...fromFile, ...fromOverlay];
 }

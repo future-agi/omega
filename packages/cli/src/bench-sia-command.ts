@@ -99,10 +99,10 @@ export async function benchSiaInspectCommand(args: string[]): Promise<number> {
       ...(out !== undefined ? { out } : {}),
       inspection
     });
-    return inspection.ready ? 0 : 1;
+    return verdictCode(inspection.ready ? 0 : 1);
   }
   printSiaTaskInspection(inspection, out);
-  return inspection.ready ? 0 : 1;
+  return verdictCode(inspection.ready ? 0 : 1);
 }
 
 export async function benchSiaImportCommand(args: string[]): Promise<number> {
@@ -174,10 +174,10 @@ export async function benchSiaGateCommand(args: string[]): Promise<number> {
       ...(out !== undefined ? { out } : {}),
       gate
     });
-    return gate.passed ? 0 : 1;
+    return verdictCode(gate.passed ? 0 : 1);
   }
   printSiaGate(gate, out);
-  return gate.passed ? 0 : 1;
+  return verdictCode(gate.passed ? 0 : 1);
 }
 
 function printSiaManifest(manifest: SiaReferenceRunManifest, out: string | undefined): void {
@@ -389,3 +389,4 @@ function isJsonObject(value: unknown): value is JsonObject {
 // Known issue #80: a gate's --out eval result is release evidence (omega release create --eval-result), so it
 // records a sha256 digest of its content. Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { withOmegaEvidenceIntegrity } from "@omega/core";
+import { verdictCode } from "./telemetry/exit-reason.js";

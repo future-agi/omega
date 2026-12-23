@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
@@ -13,6 +13,8 @@ import {
   type ModelResponse,
 } from "@omega/core";
 import { createChatBackgroundRuntime } from "./background-runtime.js";
+import { gitWorkspace, LaneMergeProvider, laneRuntime, runLane, writeFiles } from "./background-merge.test-helper.js";
+import { requestChatRelaunch, takeChatRelaunch } from "./chat-relaunch.js";
 import { browserOriginPolicyFromConfig } from "./browser-origin-policy.js";
 
 interface WorktreeRecord {
@@ -194,6 +196,112 @@ describe("background runtime shutdown", () => {
       expect(worktreeRecords(workspaceRoot).map(worktreeRecordKey).sort())
         .toEqual(baseline.map(worktreeRecordKey).sort());
     } finally {
+      try {
+        await runtime.shutdown();
+      } finally {
+        removeNewWorktrees(workspaceRoot, baseline);
+        rmSync(workspaceRoot, { recursive: true, force: true });
+      }
+    }
+  });
+
+  it("a second window on the same session leaves the first window's checkouts alone when it closes", async () => {
+    const workspaceRoot = gitWorkspace({ "a.txt": "base\n" });
+    const provider = new HangingCoderProvider();
+    const first = await laneRuntime(workspaceRoot, provider);
+    try {
+      const started = await first.runtime.startBackgroundTaskFromTool({ agentId: "coder", task: "still working" });
+      await provider.started;
+      const { path: checkout, branch } = started.worktree!;
+
+      const second = await laneRuntime(workspaceRoot, new LaneMergeProvider({ lane: (own) => writeFiles(own, { "a.txt": "second\n" }) }), first.store);
+      expect(second.runtime.tasks.map((task) => task.id)).toEqual(["bg-1"]);
+      const own = (await runLane(second.runtime)).worktree!;
+      expect(existsSync(own.path)).toBe(true);
+      await second.runtime.shutdown();
+
+      expect(existsSync(own.path)).toBe(false);
+      expect(existsSync(checkout)).toBe(true);
+      expect(git(workspaceRoot, ["branch", "--list", branch])).toContain(branch);
+      const persisted = (await first.store.list())[0]?.metadata?.backgroundTasks as unknown as readonly { id: string; worktree?: { path: string } }[];
+      expect(persisted.find((task) => task.id === "bg-1")?.worktree?.path).toBe(checkout);
+
+      await first.runtime.shutdown();
+      expect(existsSync(checkout)).toBe(false);
+    } finally {
+      await first.runtime.shutdown();
+      rmSync(workspaceRoot, { recursive: true, force: true });
+    }
+  });
+
+  it("keeps the checkout of a task when /restart opens this chat again, so /merge-task still finds it", async () => {
+    const workspaceRoot = mkdtempSync(path.join(tmpdir(), "omega-runtime-shutdown-"));
+    git(workspaceRoot, ["init", "--quiet"]);
+    git(workspaceRoot, ["config", "user.email", "runtime-shutdown@example.invalid"]);
+    git(workspaceRoot, ["config", "user.name", "Runtime shutdown test"]);
+    git(workspaceRoot, ["commit", "--allow-empty", "--quiet", "-m", "fixture"]);
+    const baseline = worktreeRecords(workspaceRoot);
+    const provider = new HangingCoderProvider();
+    const memory = new InMemoryMemoryStore();
+    const app = createOmega({ providers: [provider], memory });
+    const sessionStore = new InMemoryDurableRunStore();
+    const agent: AgentSpec = {
+      id: "omega-chat",
+      name: "Omega Chat",
+      instructions: "fixture",
+      model: provider.id,
+      tools: [],
+    };
+    const sessionRecord = await sessionStore.create({
+      agent,
+      input: { input: "", sessionId: "shutdown-session", workspaceId: "shutdown-project" },
+      metadata: { chatSessionId: "shutdown-session", projectId: "shutdown-project" },
+    });
+    const runtime = await createChatBackgroundRuntime({
+      browserOriginPolicy: browserOriginPolicyFromConfig({}),
+      app,
+      provider,
+      memory,
+      tools: [],
+      io: {},
+      isTty: false,
+      json: true,
+      sessionStore,
+      sessionRecord,
+      sessionId: "shutdown-session",
+      projectId: "shutdown-project",
+      workspaceRoot,
+      getAgentSpec: () => agent,
+      getHistory: () => [],
+      approvedCommandPrefixes: () => [],
+      sleep: (ms) => new Promise((resolve) => setTimeout(resolve, Math.min(ms, 10))),
+      subagents: [{
+        id: "coder",
+        name: "Coder",
+        scope: "all",
+        instructions: "Make a focused fixture edit.",
+      }],
+    });
+
+    try {
+      const started = await runtime.startBackgroundTaskFromTool({
+        agentId: "coder",
+        task: "hold this lane until shutdown",
+      });
+      expect(started).toMatchObject({ ok: true, id: "bg-1" });
+      await provider.started;
+      const branch = started.worktree?.branch;
+      expect(branch).toBeDefined();
+      expect(worktreeRecords(workspaceRoot)).toHaveLength(baseline.length + 1);
+
+      requestChatRelaunch({ args: [], cwd: workspaceRoot, restart: { command: "/omega", note: "" } });
+      await runtime.shutdown();
+      expect(git(workspaceRoot, ["rev-parse", "--verify", branch!])).toMatch(/^[0-9a-f]{40}$/u);
+      const persisted = (await sessionStore.list()).find((record) => record.id === sessionRecord.id);
+      const persistedTasks = persisted?.metadata?.backgroundTasks as readonly { worktree?: { branch?: string } }[] | undefined;
+      expect(persistedTasks?.[0]?.worktree?.branch).toBe(branch);
+    } finally {
+      takeChatRelaunch();
       try {
         await runtime.shutdown();
       } finally {

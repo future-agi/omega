@@ -9,6 +9,7 @@ import {
   normalizeOmegaLocale,
   resolveChatLocale,
   resolveOmegaLocale,
+  resolveOmegaReplyLocale,
 } from "./locale.js";
 import { pickChatConfig } from "./config.js";
 import { localizedSlashCoreTier } from "./tui/slash-discovery.js";
@@ -79,6 +80,13 @@ describe("Omega locale resolution", () => {
     expect(resolveChatLocale("auto", { LANGUAGE: "ja_JP", LANG: "de_DE.UTF-8" })).toBe(
       resolveOmegaLocale({ LANGUAGE: "ja_JP", LANG: "de_DE.UTF-8" }),
     );
+  });
+
+  it("does not use the operating-system locale for model reply guidance", () => {
+    expect(resolveOmegaReplyLocale({ LANG: "de_DE.UTF-8", LC_ALL: "de_DE.UTF-8" })).toBe("en");
+    expect(resolveOmegaReplyLocale({ OMEGA_LOCALE: "fr", LANG: "de_DE.UTF-8" })).toBe("fr");
+    expect(resolveOmegaReplyLocale({ LANG: "de_DE.UTF-8" }, "ja")).toBe("ja");
+    expect(resolveOmegaReplyLocale({ OMEGA_LOCALE: "fr", LANG: "de_DE.UTF-8" }, "auto")).toBe("fr");
   });
 
   it("keeps English out of the prompt while providing a native-language reply instruction elsewhere", () => {

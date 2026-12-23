@@ -83,7 +83,7 @@ describe("slash menu Enter (OMEGA-QA-041)", () => {
 
   it("from a partial query, Enter only fills a command that runs a shell command or rewrites memory or the session", () => {
     // `/t` + Enter must not run the project's test script, nor `/dr` + Enter a memory consolidation cycle.
-    for (const name of ["/test", "/lint", "/dream", "/init", "/fork"]) {
+    for (const name of ["/test", "/lint", "/dream", "/init", "/fork", "/restart"]) {
       expect(SLASH_ENTER_GUARDED.has(name)).toBe(true);
       expect(resolveSlashMenuEnter({ typed: name.slice(0, 2), picked: { name }, fromEnter: true, navigated: false }))
         .toEqual({ kind: "complete", name });

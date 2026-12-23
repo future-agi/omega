@@ -423,7 +423,7 @@ describe("T3 — Enter behaves identically for typed and pasted input", () => {
     await settle();
 
     stdin.write("ship it\r");
-    await settle();
+    await settle(200); // this Enter waits a moment: the read can be the start of an unmarked paste
 
     expect(submitted).toEqual(["ship it"]);
   });
@@ -450,7 +450,7 @@ describe("T3 — Enter behaves identically for typed and pasted input", () => {
     stdin.write("ship it");
     await settle();
     stdin.write("\r");
-    await settle();
+    await settle(200);
 
     expect(submitted).toEqual(["ship it"]);
   });

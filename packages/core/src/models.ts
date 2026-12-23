@@ -2,7 +2,7 @@ import { maskModelRequestForProvider as maskModelRequestSecrets, composeProvider
 import { declareToolWireAliasRoute, toolWireBaseName, toolWireNameMaps, withToolWireNotices, type AliasRules, type ToolWireNameMaps } from "./tool-wire-aliases.js";
 import { providerDefaultCosts } from "./provider-defaults-report.js";
 import { canonicalJson } from "./canonical-json.js";
-import { defaultPromptCacheRetention, errorNamesField, type ResponsesChainOutcome } from "./openai-responses-state.js";
+import { defaultCacheSystemInInput, defaultPromptCacheRetention, errorNamesField, type ResponsesChainOutcome } from "./openai-responses-state.js";
 import { deniedToolNameSet, offersNoServerTools } from "./agent-tool-allowlist.js";
 import { assertHardBudgetPricesSearch, assertNoDeniedProviderSearch, assertSearchDenyHolds, baseUrlHostname } from "./denied-tool-unavailable.js";
 import { anthropicMcpToolsetsWithDeny, assertMcpBetaFilterable, assertNoDeniedMcpToolUse, declaresAnthropicMcpTool, type AnthropicMcpDeclaredServer } from "./anthropic-mcp-deny.js";
@@ -20,7 +20,7 @@ import { carryAppliedDefaultsReader, modelServerEndpoints, parseGenAiServerEndpo
 import type { ProviderAppliedDefaultsReader } from "./trace-context/embedding-telemetry-fields.js";
 import { OMEGA_STABLE_CACHE_BREAKPOINT_KEY, chatCompletionsPromptCacheKeyField, promptCacheKeyField, promptCacheBreakpoints, promptCacheDiagnosticMask, promptCacheHttpError, withOpenRouterCacheBreakpoints, geminiBodyWritesCache, hardBudgetCacheWriteChecks } from "./prompt-cache.js";
 import { THINKING_ONLY_METADATA } from "./thinking-only-reask.js";
-import { maskRequestWithReasoning, readRequestReasoning, readRequestSpeed } from "./model-request-reasoning.js";
+import { declareRequestServiceTier, maskRequestWithReasoning, readRequestReasoning, readRequestSpeed } from "./model-request-reasoning.js";
 import {
   OMEGA_MODEL_PROVIDER_PHYSICAL_MAP, OMEGA_MODEL_PROVIDER_SERVER_TOOL_ROUTE, OMEGA_MODEL_PROVIDER_SPEND_BINDING
 } from "./types.js";
@@ -71,7 +71,7 @@ import {
 } from "./model-provider-media.js";
 import { keyRouteFetch, registerKeyHint, withKeyErrorMessage } from "./model-key-hint.js";
 import { cleanMcpApprovalReason } from "./mcp-approval-reason.js";
-import { hostedChatRouteReadsImages, openAiApiRefusesTemperature } from "./model-registry/transport-flags.js";
+import { hostedChatRouteReadsImages, openAiApiRefusesTemperature } from "./model-registry/transport-flags.js"; import { withKnownImageInput } from "./model-registry/route-image-input.js";
 import { imageDimensionsFromBase64, responsesImageTokenUpperBound } from "./image-token-bound.js";
 import {
   OpenAIResponsesMcpApprovalRequiredError, assertNoDeniedOpenAIResponsesMcpCall, declaresOpenAIResponsesMcpTool, deniedOpenAIResponsesMcpName,
@@ -1162,7 +1162,7 @@ export class ChatCompletionsCompatibleProvider implements ModelProvider {
   /** The model this adapter names in every request body (`options.model`); the trace records it as the request model. */
   readonly requestModel: string;
   private readonly fetchImpl: typeof fetch;
-  private readonly options: ChatCompletionsCompatibleOptions; private promptCacheKeyRefused = false;
+  private readonly options: ChatCompletionsCompatibleOptions; private promptCacheKeyRefused = false; private outputAllowanceLimit: number | undefined; private get outputTokenField(): string { return this.options.outputTokenParameter ?? "max_tokens"; }
 
   /**
    * `options.fetch` is captured here, so a test that replaces `fetch` must do so before the provider is
@@ -1285,7 +1285,7 @@ export class ChatCompletionsCompatibleProvider implements ModelProvider {
   async generate(unmaskedRequest: ModelRequest): Promise<ModelResponse> { const request = maskChatCompletionsRequest(unmaskedRequest);
     const providerRequest = projectModelRequestForProviderToolResultMedia(this, request);
     const toolNames = this.chatToolNames(providerRequest, true);
-    const gateway = trackOneKeyGatewayResponse(promptCacheKeyFallbackFetch(singlePostModelFetch(this.fetchImpl, this, unmaskedRequest, singlePostGenerate), () => { this.promptCacheKeyRefused = true; }));
+    const gateway = trackOneKeyGatewayResponse(outputAllowanceFallbackFetch(promptCacheKeyFallbackFetch(singlePostModelFetch(this.fetchImpl, this, unmaskedRequest, singlePostGenerate), () => { this.promptCacheKeyRefused = true; }), unmaskedRequest, this.outputTokenField, (limit) => { this.outputAllowanceLimit = limit; }));
     const call = modelCall(gateway.fetch, providerRequest.signal, this.options, DEFAULT_MODEL_REQUEST_TIMEOUT_MS, {
       providerId: this.id,
       local: isLocalModelBaseUrl(this.options.baseUrl),
@@ -1395,7 +1395,7 @@ export class ChatCompletionsCompatibleProvider implements ModelProvider {
   async *stream(unmaskedRequest: ModelRequest): AsyncIterable<ModelStreamEvent> { const request = maskChatCompletionsRequest(unmaskedRequest);
     const providerRequest = projectModelRequestForProviderToolResultMedia(this, request);
     const toolNames = this.chatToolNames(providerRequest, true);
-    const gateway = trackOneKeyGatewayResponse(promptCacheKeyFallbackFetch(singlePostModelFetch(this.fetchImpl, this, unmaskedRequest, singlePostStream), () => { this.promptCacheKeyRefused = true; }));
+    const gateway = trackOneKeyGatewayResponse(outputAllowanceFallbackFetch(promptCacheKeyFallbackFetch(singlePostModelFetch(this.fetchImpl, this, unmaskedRequest, singlePostStream), () => { this.promptCacheKeyRefused = true; }), unmaskedRequest, this.outputTokenField, (limit) => { this.outputAllowanceLimit = limit; }));
     const call = modelCall(gateway.fetch, providerRequest.signal, this.options, DEFAULT_MODEL_REQUEST_TIMEOUT_MS, {
       providerId: this.id,
       local: isLocalModelBaseUrl(this.options.baseUrl)
@@ -1682,7 +1682,7 @@ export class ChatCompletionsCompatibleProvider implements ModelProvider {
     // body it sends, so a preset or an `extraBody` override cannot bring a marker to a model that does not take it.
     return withOpenRouterCacheBreakpoints(postUrl, request, {
       model: this.options.model,
-      messages: withPdfFileParts(this.options.pdfAsFilePart === true && this.options.pdfAsImageUrl !== true, request.messages, (messages) => messagesToChatCompletionsMessages(
+      messages: withDeepSeekReasoningField(hasTools && this.replaysReasoning(), this.options, withPdfFileParts(this.options.pdfAsFilePart === true && this.options.pdfAsImageUrl !== true, request.messages, (messages) => messagesToChatCompletionsMessages(
         this.options.pdfAsImageUrl === true ? pdfFilePartsAsImageParts(messages) : messages,
         toolNameForward,
         nativeAudio,
@@ -1695,7 +1695,7 @@ export class ChatCompletionsCompatibleProvider implements ModelProvider {
         this.reasoningOrigin(),
         this.options.replayReasoningRecentTurns,
         request.messages
-      )),
+      ))),
       ...(hasTools
         ? {
             tools: [...toolList.map((tool) => ({
@@ -1729,10 +1729,9 @@ export class ChatCompletionsCompatibleProvider implements ModelProvider {
       ...openRouter,
       ...chatCompletionsPromptCacheKeyField(postUrl, request, this.promptCacheKeyRefused),
       ...(() => {
-        const cap = request.maxOutputTokens ?? this.options.defaultMaxOutputTokens;
+        const cap = capDefaultModelOutputAllowance(request, isOwnOutputAllowance(request) ? this.outputAllowanceLimit : undefined).maxOutputTokens ?? this.options.defaultMaxOutputTokens;
         if (cap === undefined) return {};
-        const field = this.options.outputTokenParameter ?? "max_tokens";
-        return { [field]: positiveOutputTokenCap(cap, this.id) };
+        return { [this.outputTokenField]: positiveOutputTokenCap(cap, this.id) };
       })(),
       ...(stream
         ? {
@@ -1933,18 +1932,15 @@ export interface StructuredResponsesOptions extends OmegaNativeStructuredOutputO
    * name for priority) or `"scale"` (not confirmed against OpenAI's current docs, so it is still accepted). Any other
    * value is a TypeError. The tier that served each answer is in `response.metadata.serviceTier`.
    *
-   * Unset, the provider sends `"priority"` when `baseUrl` is OpenAI's own API (`https://api.openai.com`) and no hard
-   * spend budget is attached; any other `baseUrl` (Azure, a compatible server) sends nothing. Priority is billed at
-   * OpenAI's priority rate, above the model's standard rate, and answers with the tier that served it. A 400 that names
-   * `service_tier` is retried once without the field, and the provider then stops sending it. `false` sends nothing, on
-   * every route: the request is the one a provider without this option sends, and no metadata is added.
+   * Unset or `false`, the provider sends no tier, on every route, and adds no metadata: OpenAI bills the model's standard
+   * rate, unless the OpenAI project itself is set to another tier. `"priority"` answers faster and is billed at OpenAI's
+   * priority rate, above the standard rate. A request's own `speed` wins over this option.
    *
    * `flex` is cheaper and slower, and answers 429 "Resource Unavailable" when it lacks capacity; that error is retried
    * by the retry wrapper `createProviderFromModel` adds. `priority` and `fast` cost more. A hard spend budget refuses
    * every explicit tier but `default`, because the price table has one rate per model and `auto` can be served at a
    * priority rate when the OpenAI project enables it; use a soft budget. A provider with no `serviceTier` is not
-   * refused, and under a hard budget it sends no default tier; a project-level priority setting is outside what a hard
-   * budget can price.
+   * refused; a project-level priority setting is outside what a hard budget can price.
    */
   readonly serviceTier?: "auto" | "default" | "flex" | "priority" | "fast" | "scale" | false;
   /**
@@ -2067,7 +2063,7 @@ export interface StructuredResponsesOptions extends OmegaNativeStructuredOutputO
   /**
    * When `true`, keeps leading system/developer instructions inside `input` as chronological
    * `developer` items alongside a short constant `instructions` header so the full system prompt
-   * participates in provider prefix KV caching on `/v1/responses` endpoints.
+   * participates in provider prefix KV caching on `/v1/responses` endpoints. The default is `true` for GPT-6.2 and later on OpenAI's own API, which bills top-level `instructions` uncached on every request, and `false` elsewhere.
    */
   readonly cacheSystemInInput?: boolean;
   /**
@@ -2475,10 +2471,6 @@ export class StructuredResponsesProvider implements ModelProvider {
   private readonly mcp: OpenAIResponsesMcpConfig | undefined;
   /** Set once the API refused `reasoning.summary` for this organization; later requests leave it out. */
   private summaryRefused = false;
-  /** Set once a hard spend budget has estimated for this provider: the default service tier is not sent from then on. */
-  private hardBudgeted = false;
-  /** Set once the API refused the default service tier: it is not sent from then on. */
-  private defaultTierRefused = false;
 
   /**
    * `options.fetch` is captured here, so a test that replaces `fetch` must do so before the provider is
@@ -2493,7 +2485,7 @@ export class StructuredResponsesProvider implements ModelProvider {
     if (serviceTier !== undefined && serviceTier !== false && !(typeof serviceTier === "string" && RESPONSES_SERVICE_TIERS.has(serviceTier))) {
       throw new TypeError(`Model provider ${options.id} serviceTier must be one of auto, default, flex, priority, fast or scale (or false) when set.`);
     }
-    this.conversation = readResponsesConversation(options.id, ownField(options, "conversation"));
+    this.conversation = readResponsesConversation(options.id, ownField(options, "conversation")); if (this.conversation !== undefined) Object.defineProperty(this, "holdsConversation", { value: true, enumerable: true, configurable: true });
     this.promptTemplate = readResponsesPrompt(options.id, ownField(options, "prompt"));
     if (this.conversation !== undefined && options.store === false) {
       throw new TypeError(`Model provider ${options.id} cannot use a conversation with store: false: the API keeps no conversation to extend.`);
@@ -2523,8 +2515,8 @@ export class StructuredResponsesProvider implements ModelProvider {
       this.limits = options.limits;
     }
     modelServerEndpoints.set(this, parseGenAiServerEndpoint(Object.hasOwn(this.options, "baseUrl") ? this.options.baseUrl : undefined));
-    providerAppliedDefaultsReaders.set(this, (request, hint) => this.appliedDefaultsFor(request, hint));
-    declareToolWireAliasRoute(this, "responses", chatToolAliasRules);
+    providerAppliedDefaultsReaders.set(this, (request) => this.appliedDefaultsFor(request));
+    declareToolWireAliasRoute(this, "responses", chatToolAliasRules); declareRequestServiceTier(this, (request) => this.requestTier(request));
     this.fetchImpl = nativeFormatFallbackFetch(keepModelFetchOnHost(options.fetch ?? globalModelFetch()), options, "text");
     this.honorsMaxOutputTokens = options.honorsMaxOutputTokens !== false;
     if (options.keepsTurnHints === true) {
@@ -2532,8 +2524,6 @@ export class StructuredResponsesProvider implements ModelProvider {
     }
     this.hardBudget = {
       estimateInputTokens: (request: ModelRequest, estimateOptions?: { readonly requiresUsdPricing?: boolean }) => {
-        // A hard budget prices the model's standard rate: the unset default tier is not sent from here on.
-        this.hardBudgeted = true;
         const tier = this.explicitTier();
         if (tier !== undefined && tier !== "default") {
           throw new Error(`Hard budgets cannot price OpenAI's ${String(tier)} service tier (serviceTier on ${this.id}): its rate differs from the model's price. Use serviceTier "default" (or leave it unset), or a soft budget.`);
@@ -2696,7 +2686,7 @@ export class StructuredResponsesProvider implements ModelProvider {
         await cancel();
         throw new Error(`Model provider ${this.id} background response ${id} timed out after ${deadline} ms and was cancelled.`);
       }
-      const poll = await this.fetchImpl(url, { method: "GET", headers, ...signalInit(signal) });
+      const poll = await withAddressMaskedInCopy(url, () => this.fetchImpl(url, { method: "GET", headers, ...signalInit(signal) }));
       if (report !== undefined) report.polls += 1;
       if (!poll.ok) throw withKeyErrorMessage(this, await promptCacheHttpError(this.id, poll, maskDiagnostic), maskDiagnostic);
       const raw = maskModelFailureDiagnostics(
@@ -2720,8 +2710,7 @@ export class StructuredResponsesProvider implements ModelProvider {
    * Posts the request. A 400 naming `prompt_cache_retention` is sent once more without that field, a 400 or 404
    * naming `previous_response_id` once more with the whole history, and a 400 refusing `reasoning.summary` for an
    * organization that is not verified for it once more without the summary (the provider leaves it out from then on).
-   * A 400 that names `service_tier` on a request that carried the default tier is sent once more without it, in the
-   * same way. Each retry drops only its own field, so they can all happen, one time each, for one call. A failure that
+   * Each retry drops only its own field, so they can all happen, one time each, for one call. A failure that
    * carries one-key gateway evidence of a dispatched, unknown, final or refused attempt is thrown as it came and not
    * sent again. Each MCP server's secrets are resolved into the outgoing body only, and are removed from any error.
    */
@@ -2736,12 +2725,10 @@ export class StructuredResponsesProvider implements ModelProvider {
     let dropRetention = false;
     let dropChain = false;
     let summaryRetried = false;
-    let tierRetried = false;
     let secrets: readonly string[] = [];
     try {
       for (;;) {
         const sendsSummary = this.reasoningSummaryValue(providerRequest) !== undefined;
-        const sentDefaultTier = readRequestSpeed(providerRequest) === undefined && this.explicitTier() === undefined && this.defaultTier() !== undefined;
         const body = this.responsesBodyFor(providerRequest, stream, { dropRetention, dropChain }, extraInput, true);
         const resolved = await this.withMcpSecrets(body.body);
         secrets = resolved.secrets;
@@ -2767,11 +2754,6 @@ export class StructuredResponsesProvider implements ModelProvider {
         if (!summaryRetried && sendsSummary && ownField(this.options, "reasoningSummary") === undefined && isReasoningSummaryRefusal(error)) {
           summaryRetried = true;
           this.summaryRefused = true;
-          continue;
-        }
-        if (!tierRetried && sentDefaultTier && ownField(error, "status") === 400 && /service_tier/i.test(error.message)) {
-          tierRetried = true;
-          this.defaultTierRefused = true;
           continue;
         }
         throw withKeyErrorMessage(this, error, maskDiagnostic, secrets);
@@ -2970,32 +2952,25 @@ export class StructuredResponsesProvider implements ModelProvider {
     return typeof tier === "string" ? tier : undefined;
   }
 
-  /** Whether the unset `serviceTier` sends `priority`: OpenAI's own API, no hard budget, not refused. */
-  private defaultTier(): "priority" | undefined {
-    return ownField(this.options, "serviceTier") === undefined && !this.hardBudgeted && !this.defaultTierRefused &&
-      isOpenAiApiBaseUrl(this.options.baseUrl) ? "priority" : undefined;
-  }
-
-  /** The tier the next request sends: the caller's, else the default, else none. */
-  private activeTier(): string | undefined {
-    return this.explicitTier() ?? this.defaultTier();
-  }
-
   /**
-   * The tier `request` sends. Its `speed` wins over the provider's tier: `"fast"` sends `priority`, and `"standard"`
-   * sends `default` where the provider would otherwise send a priority tier (and the provider's tier, or none, elsewhere).
+   * The tier `request` sends, or none. Its `speed` wins over the provider's tier: `"fast"` sends `priority`, and
+   * `"standard"` sends `default` in place of a priority tier and, on OpenAI's own API, in place of no tier, so a
+   * project set to priority does not decide it. Any other tier of the provider stays.
    */
   private requestTier(request: ModelRequest): string | undefined {
     const speed = readRequestSpeed(request);
-    const active = this.activeTier();
+    const tier = this.explicitTier();
     if (speed === "fast") return "priority";
-    if (speed === "standard") return active === "priority" || active === "fast" ? "default" : active;
-    return active;
+    if (speed === "standard") {
+      const unset = ownField(this.options, "serviceTier") === undefined && isOpenAiApiBaseUrl(this.options.baseUrl);
+      return tier === "priority" || tier === "fast" || unset ? "default" : tier;
+    }
+    return tier;
   }
 
   /**
    * The response with the tier that served it in `metadata.serviceTier`; unchanged unless a tier was sent (the
-   * `serviceTier` option, the provider's default tier, or the request's `speed`).
+   * `serviceTier` option or the request's `speed`).
    */
   private withServedTier(response: ModelResponse, served: unknown, request: ModelRequest): ModelResponse {
     if (this.requestTier(request) === undefined || typeof served !== "string") return response;
@@ -3181,21 +3156,17 @@ export class StructuredResponsesProvider implements ModelProvider {
   /**
    * Which provider defaults this request carries, read from the body this provider builds for it: the reasoning summary
    * mode, the service tier, the types of the tools OpenAI runs itself, and the defaults a `false` option turned off on OpenAI's own API.
-   * Under a hard spend budget the default tier is not sent, so it is not reported.
+   * No tier is a default, so one that is reported was asked for.
    */
-  private appliedDefaultsFor(request: ModelRequest, hint: { readonly hardBudget: boolean }): ReturnType<ProviderAppliedDefaultsReader> {
+  private appliedDefaultsFor(request: ModelRequest): ReturnType<ProviderAppliedDefaultsReader> {
     const { body } = this.responsesBodyFor(request, true, {});
     const tools = Array.isArray(body.tools) ? body.tools : [];
     const serverSide = tools.filter((entry) => isObject(entry) && typeof ownField(entry, "type") === "string" && ownField(entry, "type") !== "function" && ownField(entry, "type") !== "custom")
       .map((entry) => String(ownField(entry, "type")));
     const reasoning = ownField(body, "reasoning");
     const summary = isObject(reasoning) && typeof ownField(reasoning, "summary") === "string" ? String(ownField(reasoning, "summary")) : undefined;
-    const sentTier = typeof ownField(body, "service_tier") === "string" ? String(ownField(body, "service_tier")) : undefined;
-    const tier = hint.hardBudget && this.explicitTier() === undefined ? undefined : sentTier;
-    const optedOut = isOpenAiApiBaseUrl(this.options.baseUrl) ? [
-      ...(ownField(this.options, "serviceTier") === false ? ["serviceTier"] : []),
-      ...(ownField(this.options, "reasoningSummary") === false ? ["reasoningSummary"] : [])
-    ] : [];
+    const tier = typeof ownField(body, "service_tier") === "string" ? String(ownField(body, "service_tier")) : undefined;
+    const optedOut = isOpenAiApiBaseUrl(this.options.baseUrl) && ownField(this.options, "reasoningSummary") === false ? ["reasoningSummary"] : [];
     const effort = isObject(reasoning) && typeof ownField(reasoning, "effort") === "string" ? String(ownField(reasoning, "effort")) : undefined;
     const counts = { toolCount: tools.length, serverToolCount: serverSide.length };
     // Where the effort came from: the provider's own option when the request carried none, else the request's (the runtime
@@ -3206,18 +3177,15 @@ export class StructuredResponsesProvider implements ModelProvider {
       : requestCarried === undefined || requestCarried === "" ? { effortSource: "provider" }
         : ownEffort !== undefined && ownEffort !== effort ? { effortOverrides: [{ source: "provider", effort: ownEffort }] } : {};
     if (summary === undefined && tier === undefined && serverSide.length === 0 && optedOut.length === 0) return { appliedDefaults: undefined, ...counts };
-    // The summary and tier this provider turned on itself; an option that set either explicitly is not a default.
-    const defaulted = [
-      ...(summary !== undefined && ownField(this.options, "reasoningSummary") === undefined ? ["reasoningSummary"] : []),
-      ...(tier !== undefined && this.explicitTier() === undefined && readRequestSpeed(request) === undefined ? ["serviceTier"] : [])
-    ];
+    // The summary this provider turned on itself; an option that set it explicitly is not a default.
+    const defaulted = summary !== undefined && ownField(this.options, "reasoningSummary") === undefined ? ["reasoningSummary"] : [];
     return {
       appliedDefaults: {
         provider: "openai", betas: [], contextManagement: [], serverTools: serverSide,
         ...(summary !== undefined ? { reasoningSummary: summary } : {}), ...(tier !== undefined ? { serviceTier: tier } : {}),
         ...(effort !== undefined ? { effort } : {}), ...effortProvenance, optedOut, optOut: defaultsOptOut(this, defaulted),
-        // What each billed default costs (the billed-defaults table); only the priority tier bills above the standard rate.
-        ...costsField(defaulted.filter((name) => name !== "serviceTier" || tier === "priority"), serverSide)
+        // What each billed default costs (the billed-defaults table).
+        ...costsField(defaulted, serverSide)
       },
       ...counts
     };
@@ -3292,16 +3260,16 @@ export class StructuredResponsesProvider implements ModelProvider {
       else if (searchable) chainOutcome = { mode: "full", reason: "tool_search" };
       else { chained = { previousResponseId: asked.previousResponseId, newMessagesFrom: asked.newMessagesFrom ?? 0 }; chainOutcome = { mode: "chained" }; }
     }
-    const splitAll = (messages: readonly Message[]) => splitInstructionsAndInput(
+    const cacheSystemInInput = this.options.cacheSystemInInput ?? defaultCacheSystemInInput(this.options.baseUrl, this.options.model); const splitAll = (messages: readonly Message[]) => splitInstructionsAndInput(
       messages,
       nativeAudio,
       nativeVideo,
       this.options.supportsOriginalImageDetail === true,
       replay,
-      this.options.keepsTurnHints === true || this.options.cacheSystemInInput === true
+      this.options.keepsTurnHints === true || cacheSystemInInput
         ? {
             preservePrefixOrder: true,
-            cacheSystemInInput: this.options.cacheSystemInInput === true
+            cacheSystemInInput
           }
         : undefined
     );
@@ -4707,7 +4675,7 @@ export class AnthropicMessagesProvider implements ModelProvider {
       Object.defineProperty(this, "options", { value: stored, enumerable: false });
     }
     this.clientTools = readAnthropicClientTools(options);
-    declareToolWireAliasRoute(this, "anthropic", this.toolAliasRules());
+    declareToolWireAliasRoute(this, "anthropic", this.toolAliasRules()); declareRequestServiceTier(this, (request) => readRequestSpeed(request) === "fast" ? "fast" : undefined);
     const toolSearch: unknown = ownField(options, "toolSearch");
     if (toolSearch !== undefined && toolSearch !== "regex" && toolSearch !== "bm25" && toolSearch !== false) {
       throw new TypeError(`Model provider ${options.id} toolSearch must be "regex", "bm25" or false when set.`);
@@ -7105,14 +7073,18 @@ const MODEL_VENDOR_ROUTES: Record<string, { readonly baseUrl: string; readonly a
 
 /**
  * Turns a default off for the providers `createProviderFromModel` (and `runAgent`) builds from a model string, which
- * cannot take the provider's own options. Each field takes only `false`, as the provider option of the same name does.
+ * cannot take the provider's own options. Each field takes `false`, as the provider option of the same name does, and
+ * `serviceTier` also takes `"priority"`.
  * A field applies to the providers it belongs to and is ignored by the rest.
  */
 export interface ProviderDefaultsOptOut {
   /** `false`: `anthropic:` and `claude:` models send no default `web_search` and `web_fetch` server tools. */
   readonly serverTools?: false;
-  /** `false`: `openai:` models send no default `service_tier` (`"priority"`). */
-  readonly serviceTier?: false;
+  /**
+   * `"priority"`: `openai:` models ask for OpenAI's faster priority tier, billed above the model's standard rate; a hard
+   * spend budget refuses it. Unset or `false`, they send no `service_tier`.
+   */
+  readonly serviceTier?: "priority" | false;
   /** `false`: `anthropic:`, `claude:` and `vertex-anthropic:` models send cache markers with no one-hour `ttl`. */
   readonly promptCacheTtl?: false;
   /** `false`: `anthropic:` and `claude:` models send no default `context_management` and no beta for it. */
@@ -7123,9 +7095,10 @@ export interface ProviderDefaultsOptOut {
 
 export interface CreateProviderFromModelOptions {
   /**
-   * Opts out of the defaults a provider built from a model string turns on: `{ serverTools: false, serviceTier: false,
-   * promptCacheTtl: false, contextManagement: false, reasoningSummary: false }`. Each field is the provider option of
-   * the same name. Only `false` is accepted. `providerDefaults: false` turns every one of them off.
+   * Opts out of the defaults a provider built from a model string turns on: `{ serverTools: false, promptCacheTtl: false,
+   * contextManagement: false, reasoningSummary: false }`. Each field is the provider option of the same name and takes only
+   * `false`, and `serviceTier` also `"priority"`, which asks for OpenAI's faster, higher-priced tier; no tier is sent by
+   * default. `providerDefaults: false` turns every default off.
    * `OMEGA_ANTHROPIC_SERVER_TOOLS=off` in the `env` (or the process environment) has the effect of `serverTools: false`
    * for Anthropic models.
    */
@@ -7259,7 +7232,7 @@ export function createProviderFromModel(modelSpec: string, options: CreateProvid
   // Concrete built-ins declare their funding source; custom native routes remain unknown unless they opt in.
   const gateway = oneKeyGatewayProviderFromModel(modelSpec, options);
   if (gateway !== undefined) refuseResponsesOnlyOptions(modelSpec, options);
-  const physical = gateway ?? buildProviderFromModel(modelSpec, options);
+  const physical = withKnownImageInput(modelSpec, gateway ?? buildProviderFromModel(modelSpec, options));
   const provider = gateway ?? withVendorToolChoiceNoneRecovery(
     modelSpec.slice(0, Math.max(0, modelSpec.indexOf(":"))), physical
   );
@@ -7412,11 +7385,12 @@ function providerDefaultsFor(options: CreateProviderFromModelOptions, keys: read
     if (!["serverTools", "serviceTier", "promptCacheTtl", "contextManagement", "reasoningSummary"].includes(key)) {
       throw new TypeError(`createProviderFromModel providerDefaults has an unknown field "${key}".`);
     }
-    if (ownField(given, key) !== undefined && ownField(given, key) !== false) {
-      throw new TypeError(`createProviderFromModel providerDefaults.${key} must be false when set.`);
+    const value = ownField(given, key);
+    if (value !== undefined && value !== false && !(key === "serviceTier" && value === "priority")) {
+      throw new TypeError(`createProviderFromModel providerDefaults.${key} must be ${key === "serviceTier" ? "\"priority\" or false" : "false"} when set.`);
     }
   }
-  return Object.fromEntries(keys.filter((key) => ownField(given, key) === false).map((key) => [key, false]));
+  return Object.fromEntries(keys.filter((key) => ownField(given, key) !== undefined).map((key) => [key, ownField(given, key)]));
 }
 
 /** The caller's own `reasoningEffort` and `reasoningModel`, checked; `{}` when neither is set. */
@@ -8946,10 +8920,10 @@ export function normalizeModelUsage(value: unknown): ModelUsage | undefined {
   const separate = pick("prompt_tokens") === undefined &&
     (raw.cache_read_input_tokens !== undefined || raw.cache_creation_input_tokens !== undefined);
   const details = pick("prompt_tokens") !== undefined ? raw.prompt_tokens_details : pick("input_tokens") !== undefined ? raw.input_tokens_details : undefined;
-  const nested = details !== null && typeof details === "object" ? (details as Record<string, unknown>).cached_tokens : undefined;
-  const reportedRead = pick("cache_read_input_tokens", "cacheReadInputTokens") ??
-    (separate || typeof nested !== "number" || !Number.isSafeInteger(nested) || nested < 0 ? undefined : nested);
-  const reportedWrite = pick("cache_creation_input_tokens", "cacheWriteInputTokens");
+  const detail = (key: string): number | undefined =>
+    !separate && details !== null && typeof details === "object" ? count((details as Record<string, unknown>)[key]) : undefined;
+  const reportedRead = pick("cache_read_input_tokens", "cacheReadInputTokens") ?? detail("cached_tokens");
+  const reportedWrite = pick("cache_creation_input_tokens", "cacheWriteInputTokens") ?? detail("cache_write_tokens");
   const cacheReadInputTokens = separate || reportedRead === undefined ? reportedRead : Math.min(reportedRead, reportedInput ?? 0);
   const cacheWriteInputTokens = separate || reportedWrite === undefined ? reportedWrite
     : Math.min(reportedWrite, (reportedInput ?? 0) - (cacheReadInputTokens ?? 0));
@@ -9610,7 +9584,7 @@ class ResponsesStreamState {
       api: "responses",
       ...(this.responseId !== undefined ? { id: this.responseId } : {}),
       ...(this.model !== undefined ? { model: this.model } : {}),
-      ...(this.status !== undefined ? { status: this.status } : {}),
+      ...(this.status !== undefined ? { status: this.status } : {}), ...(this.servedTier !== undefined ? { service_tier: this.servedTier } : {}),
       ...(this.finishReason !== undefined ? { finishReason: this.finishReason } : {}),
       eventTypes: [...this.eventTypes],
       ...(this.providerToolCalls.size > 0
@@ -10335,14 +10309,14 @@ import {
   type OmegaNativeStructuredOutputOptions
 } from "./structured-output-native.js";
 // A 400 or 422 on a request whose native format the provider turned on by itself is retried once without it.
-import { nativeFormatFallbackFetch, promptCacheKeyFallbackFetch, strictToolsFallbackFetch } from "./structured-output-native-fallback.js";
+import { nativeFormatFallbackFetch, outputAllowanceFallbackFetch, promptCacheKeyFallbackFetch, strictToolsFallbackFetch } from "./structured-output-native-fallback.js";
 import { ProviderFileReferenceError, isProviderFileReference, providerHasNoFilesApi, refuseProviderFileReference, refuseProviderFileReferences } from "./provider-file-reference.js";
 import type { AnthropicFilesTransport } from "./anthropic-files.js";
 
 // The tool history as text, in its own module so tool-choice-none-recovery.ts needs nothing from this file.
 // Imported last (imports are hoisted) so the lines above keep the numbers the docs cite.
 import { foldToolHistoryIntoText } from "./tool-history-text.js";
-import { chatCompletionsReasoningCaptureOf, normalizedRequestOrigin, pickChatCompletionsReasoning, withChatCompletionsReasoning } from "./chat-completions-reasoning.js";
+import { chatCompletionsReasoningCaptureOf, normalizedRequestOrigin, pickChatCompletionsReasoning, withChatCompletionsReasoning, withDeepSeekReasoningField } from "./chat-completions-reasoning.js";
 export { foldToolHistoryIntoText } from "./tool-history-text.js";
 
 // A tool call's arguments, in their own module so bedrock-converse-answer.ts (which this file reaches through
@@ -10415,6 +10389,7 @@ function oneKeyGatewayProviderFromModel(modelSpec: string, options: CreateProvid
     baseUrl: route.baseUrl,
     token: route.token,
     ...(limits !== undefined ? { limits } : {}),
+    ...reasoningOptionsOf(options),
     ...nativeStructuredOutputOption(options),
     ...modelCallDeadlineOptions(options),
     // A model that reads images gets a tool's screenshot through the user-message bridge, as on its own route.
@@ -10680,18 +10655,20 @@ function openRouterAnthropicCacheDefaultRoute(options: ChatCompletionsCompatible
     .every((id) => typeof id === "string" && id.startsWith("anthropic/") && !id.includes("@preset/"));
 }
 
-/** The providers built with the OpenRouter Anthropic default; `chatBody` passes membership to `withOpenRouterCacheBreakpoints`. */
+/** The providers built with the OpenRouter Anthropic default; `chatBody` passes membership to `withOpenRouterCacheBreakpoints`, which marks an all-`anthropic/*` request by default only for a member. */
 const openRouterAnthropicCacheDefaults = new WeakSet<ChatCompletionsCompatibleProvider>();
 
 /**
  * Decides, once when the provider is built, whether its requests get the OpenRouter Anthropic default, and on such a
  * provider declares `cacheWriteTtl: "5m"` (the default's markers are `{ type: "ephemeral" }`), so a hard budget prices
  * cache writes at 1.25 times input even under a caller's price table with no write rate, as it does for Bedrock Claude.
- * The markers follow the same decision, so a request never gets default markers from a provider that declared no write
- * lifetime. Turn hints are left alone: `keepsTurnHints` is the caller's option, as on any other Chat Completions route.
+ * An all-`anthropic/*` request follows the same decision, so it never gets default markers from a provider that declared no
+ * write lifetime. Turn hints are left alone: `keepsTurnHints` is the caller's option, as on any other Chat Completions route.
  */
 function declareOpenRouterAnthropicCacheDefault(provider: ChatCompletionsCompatibleProvider, options: ChatCompletionsCompatibleOptions, direct: boolean): void {
   if (!openRouterAnthropicCacheDefaultRoute(options, direct)) return;
   openRouterAnthropicCacheDefaults.add(provider);
   Object.defineProperty(provider, "cacheWriteTtl", { value: "5m", enumerable: true, configurable: true });
 }
+import { withAddressMaskedInCopy } from "./model-address-mask.js";
+import { capDefaultModelOutputAllowance, isOwnOutputAllowance } from "./default-output-allowance.js";

@@ -10,6 +10,7 @@
 import { Box, Text, useInput } from "ink";
 import type { WithTheme } from "../types.js";
 import { processStatusGlyph, summarizeProcesses, type ProcessStatus, type RunningProcess } from "../../process-registry.js";
+import { formatHostResourceUsage, type HostResourceUsage } from "../../process-resource-usage.js";
 import { parseMouseEvent } from "../mouse.js";
 
 /** What a key means while the panel is on screen. */
@@ -93,26 +94,40 @@ function ProcessRow({
   // S2: ONE outer `truncate-end` Text wrapping the colored segments (like SessionPicker / ModelPickerRow) — a
   // long label/detail then CLIPS at the row width instead of wrapping the fixed-width prefix columns onto a
   // second line and breaking the column alignment.
+  const detail = proc.detail !== undefined ? <Text color={theme.dim}>{`  · ${proc.detail.replace(/\s+/gu, " ").trim()}`}</Text> : null;
+  // How a shell ended must stay on screen, so there a long command line is what gives way.
+  const split = proc.kind === "shell" && proc.ended !== undefined;
+  const line = (
+    <Text wrap="truncate-end">
+      <Text color={selected ? theme.accentBright : theme.dim}>{selected ? "▸ " : "  "}</Text>
+      <Text color={statusColor(theme, proc.status)}>{`${statusGlyph(proc.status)} `}</Text>
+      <Text color={theme.muted}>{`[${kindTag(proc.kind)}] `}</Text>
+      <Text color={selected ? theme.accentBright : theme.text} bold={selected} inverse={selected}>
+        {proc.label.replace(/\s+/gu, " ").trim()}
+      </Text>
+      {split ? null : detail}
+    </Text>
+  );
+  const row = split ? (
+    <Box>
+      <Box flexShrink={1} minWidth={20}>{line}</Box>
+      <Box flexShrink={0}>{detail}</Box>
+    </Box>
+  ) : line;
+  // The selected background shell also shows the newest line it wrote.
+  if (!selected || proc.output === undefined) return row;
   return (
     <Box flexDirection="column">
-      <Text wrap="truncate-end">
-        <Text color={selected ? theme.accentBright : theme.dim}>{selected ? "▸ " : "  "}</Text>
-        <Text color={statusColor(theme, proc.status)}>{`${statusGlyph(proc.status)} `}</Text>
-        <Text color={theme.muted}>{`[${kindTag(proc.kind)}] `}</Text>
-        <Text color={selected ? theme.accentBright : theme.text} bold={selected} inverse={selected}>
-          {proc.label.replace(/\s+/gu, " ").trim()}
-        </Text>
-        {proc.detail !== undefined ? <Text color={theme.dim}>{`  · ${proc.detail.replace(/\s+/gu, " ").trim()}`}</Text> : null}
-      </Text>
-      {selected && proc.output !== undefined && proc.output.trim().length > 0 ? (
-        <Text color={theme.dim} wrap="truncate-end">{`    ↳ ${proc.output.replace(/\s+/gu, " ").trim()}`}</Text>
-      ) : null}
+      {row}
+      <Text color={theme.dim} wrap="truncate-end">{`    ↳ ${proc.output}`}</Text>
     </Box>
   );
 }
 
 export interface ProcessPanelProps extends WithTheme {
   readonly processes: readonly RunningProcess[];
+  /** Current resource sample for the main Omega process and its workspace filesystem. */
+  readonly resources?: HostResourceUsage;
   /** Highlight the selected row (the controller drives selection + the kill on it). */
   readonly selectedId?: string;
   /** Cancel/kill callback — surfaced in the hint row; the integrator invokes it from the live controller. */
@@ -130,7 +145,7 @@ export interface ProcessPanelProps extends WithTheme {
  * fixed-width kind tag, the label, and an optional detail. Empty list → a single muted line. The kill hint
  * appears only when `onCancel` is wired (the integrator owns the actual interrupt).
  */
-export function ProcessPanel({ theme, processes, selectedId, onCancel, onKey }: ProcessPanelProps) {
+export function ProcessPanel({ theme, processes, resources, selectedId, onCancel, onKey }: ProcessPanelProps) {
   const summary = summarizeProcesses(processes);
   useInput((input, key) => {
     const action = processPanelKeyAction(input, key);
@@ -145,6 +160,9 @@ export function ProcessPanel({ theme, processes, selectedId, onCancel, onKey }: 
         <Text color={theme.accent} bold>{"◇ running work"}</Text>
         <Text color={theme.dim}>{`  ${summary.running} active · ${summary.total} total`}</Text>
       </Box>
+      {resources !== undefined ? (
+        <Text color={theme.dim}>{formatHostResourceUsage(resources)}</Text>
+      ) : null}
       <Box flexDirection="column" marginTop={1}>
         {processes.length === 0 ? (
           <Text color={theme.muted}>{"nothing running right now"}</Text>

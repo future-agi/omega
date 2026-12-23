@@ -23,6 +23,10 @@ describe("containsSecretPattern", () => {
     const id = "trace_3b340882-6418-487f-9c0b-c1405779cab2";
     expect(containsSecretPattern(`See ${id} for the run.`)).toBe(false);
     expect(containsSecretPattern(`See ${id}, card 4111 1111 1111 1111.`)).toBe(true);
+    expect(containsSecretPattern(`See ${id}-4111111111111111.`)).toBe(true);
+    for (const tail of ["1733990400000000", "20261212093003", "37234567-8901-421a-8b4c-0123456789ab"]) {
+      expect([tail, containsSecretPattern(`See ${id}-${tail}.`)]).toEqual([tail, false]);
+    }
   });
 
   it("agrees with the skill scan, which refuses the same text", () => {

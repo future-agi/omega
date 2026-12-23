@@ -113,9 +113,10 @@ export function withModelResponseCache(
   const stream = ownField(provider, "stream");
   const capabilities = ownField(provider, "capabilities");
   const limits = ownField(provider, "limits");
-  const route = ownField(provider, "route");
+  const route = ownField(provider, "route"), requestModel = ownField(provider, "requestModel");
   const billingSource = ownField(provider, "billingSource");
   const cacheWriteTtl = ownField(provider, "cacheWriteTtl");
+  const holdsConversation = ownField(provider, "holdsConversation");
   const honorsMaxOutputTokens = ownField(provider, "honorsMaxOutputTokens");
   const hardBudget = ownField(provider, "hardBudget");
   const billing = ownField(provider, "billing");
@@ -125,9 +126,10 @@ export function withModelResponseCache(
     id,
     ...(capabilities !== undefined ? { capabilities } : {}),
     ...(limits !== undefined ? { limits } : {}),
-    ...(route !== undefined ? { route } : {}),
+    ...(route !== undefined ? { route } : {}), ...(requestModel !== undefined ? { requestModel } : {}),
     ...(billingSource !== undefined ? { billingSource } : {}),
     ...(cacheWriteTtl !== undefined ? { cacheWriteTtl } : {}),
+    ...(holdsConversation !== undefined ? { holdsConversation } : {}),
     ...(honorsMaxOutputTokens !== undefined ? { honorsMaxOutputTokens } : {}),
     ...(hardBudget !== undefined ? { hardBudget } : {}),
     ...(billing !== undefined ? { billing } : {}),

@@ -74,6 +74,42 @@ describe("ConnectionProvider first-paint 401 guard", () => {
     expect(host.querySelector('[data-testid="gate"]')?.getAttribute("data-server")).toBe("dev");
   });
 
+  it("shows omega dev's own card, with its o key and key command, when the refusal of GET /health names omega dev", async () => {
+    const message =
+      "This request carries no valid Studio key. The link needs this project's Studio key: it is in .omega/studio.key in the project.";
+    const fetchMock = vi.fn(
+      async (_input: RequestInfo | URL) =>
+        new Response(JSON.stringify({ error: { code: "unauthorized", message } }), { status: 401 }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const connection = new StudioConnection("http://127.0.0.1:4190", undefined);
+    host = document.createElement("div");
+    document.body.append(host);
+    root = createRoot(host);
+
+    await act(async () => {
+      root!.render(
+        <ConnectionProvider connection={connection}>
+          <ReconnectView overlay={false} />
+        </ConnectionProvider>,
+      );
+    });
+    await settle();
+
+    expect(fetchMock.mock.calls.map(([input]) => String(input))).toEqual([
+      "http://127.0.0.1:4190/health",
+    ]);
+    expect(connection.gate).toEqual({ kind: "no-token", via: "dev" });
+    expect(host.querySelector("#gate-title")?.textContent).toBe(
+      "Studio needs the Studio key to open.",
+    );
+    expect(host.textContent).toContain(
+      "Press o in the terminal running omega dev to open Studio again",
+    );
+    expect(host.textContent).toContain("cat .omega/studio.key");
+  });
+
   it("reads serve server kind from public GET /health when studio-serve-token meta is empty and no token is held", async () => {
     const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input instanceof Request ? input.url : input);

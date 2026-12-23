@@ -25,7 +25,7 @@ nvm install 22
 
 <details><summary>Source</summary>
 
-`install.sh:46`, `packages/cli/bin/check-node.mjs:6-10`, `packages/cli/src/doctor/checks.ts:21-22`, `packages/cli/src/doctor/checks.ts:75-91`. The README asks for 22.18 or later: `README.md:266`.
+`install.sh:46`, `packages/cli/bin/check-node.mjs:6-10`, `packages/cli/src/doctor/checks.ts:21-22`, `packages/cli/src/doctor/checks.ts:76-92`. The README asks for 22.18 or later: `README.md:266`.
 
 </details>
 
@@ -186,7 +186,7 @@ Error [ERR_MODULE_NOT_FOUND]: Cannot find package '@omega/core' imported from <y
 
 <details><summary>Source</summary>
 
-`packages/cli/scripts/launcher-env-file.mjs:8-15`.
+`packages/cli/scripts/launcher-env-file.mjs:9-16`.
 
 </details>
 

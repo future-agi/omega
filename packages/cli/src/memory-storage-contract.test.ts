@@ -42,7 +42,7 @@ describe("memory storage documentation matches the retained conversation contrac
   it("distinguishes session credential masking from the memory write gate and warns about retained secrets and personal data", () => {
     const docs = read("docs/public-docs/get-started/project-structure-reference.md");
     expect(docs).toContain("Workspace session records (`.omega/chat-sessions.v2/records/<run>.json`) keep replies and **what you typed** in `metadata.transcript[n].content`.");
-    // session-store-v2.ts writeJsonAtomic calls stringifyRedacted with knownSecretValues;
+    // session-store-v2.ts writeJsonAtomic calls stringifyForSaving with valuesToMaskWhenSaving;
     // redactSecretsInText masks held values, recognised shapes and secret-name assignments, not all PII.
     expect(docs).toContain("Saving masks only recognised key shapes (`ghp_...`, `sk-...`), values beside secret-like names and keys Omega holds.");
     expect(docs).toContain("Other secrets and personal data remain and can reappear on resume.");
@@ -71,9 +71,9 @@ describe("memory storage documentation matches the retained conversation contrac
     const docs = read("docs/public-docs/chat/sessions-and-context.md");
     expect(docs).toContain("A session record keeps your messages and replies, including personal data as typed.");
     // The c2.1 CREDSTORE delta-2 site row (0dfe011568) replaced the lead ruling 488 (d) key-shape sentence: it masks by shape
-    // and by knownSecretValues (environmentSecretValues plus the connect store, connect/known-secret-values.ts), and
+    // and by valuesToMaskWhenSaving (environment values plus every saved key, saved-text-masking.ts), and
     // redactSecretsInText (packages/core/src/secret-redaction.ts) keeps only exact values of 8+ characters.
-    expect(docs).toContain("On save, the session store masks known credential patterns and selected credential values of at least eight characters from its environment and connect store. Unknown credentials can remain as typed.");
+    expect(docs).toContain("On save, the session store masks known credential patterns and credential values of at least eight characters from its environment and from every key saved on this machine. Unknown credentials can remain as typed");
     expect(docs).toContain("a masked-memory notice does not mean a session record was redacted");
     expect(docs).toContain("Saved sessions stay until you remove them: by default, a launch removes none.");
     expect(docs).toContain("| `/delete confirm` | The current session, its prompts in input history (also what a compaction folded) and the local records of its past turns |");

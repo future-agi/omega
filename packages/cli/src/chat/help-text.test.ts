@@ -11,7 +11,7 @@ const CHAT_FLAGS = [
   "--no-forge-tools", "--forge-governed", "--forged-tool-store", "--no-learned-skills", "--token-budget", "--cost-budget-usd", "--max-turns", "--timeout",
   "--dangerously-allow-all-tools", "--yolo", "--full-access", "--json", "--plain", "--tui", "--no-tui", "--classic",
   "--fullscreen", "--demo", "--onboarding", "--getstarted", "--no-onboarding", "--trust-directory",
-  "--workspace-server", "--local", "--in-process"
+  "--workspace-server", "--local", "--in-process", "--text-tool-calling"
 ];
 
 describe("chat help text", () => {
@@ -28,8 +28,8 @@ describe("chat help text", () => {
       expect(text, `help must document ${flag}`).toContain(flag);
     }
     expect(text).toContain("Model backend; `/models --json` lists them, with no secrets. Accepted:");
-    expect(text).toContain("--continue [title]");
-    expect(text.replace(/\n\s+/gu, " ")).toContain("Last-active saved-turn session in this project, or unique [title] match.");
+    expect(text).toContain("--continue[=title]");
+    expect(text.replace(/\n\s+/gu, " ")).toContain("Last-active session, or a title match; at a terminal, else a \"<prompt>\".");
     // The old copy promised "default 8; explicit maximum 256" for a flag `omega chat` never even
     // parsed. Chat now honours the flag; the documented default must match what the runtime does.
     expect(text).toContain("whole number >= 1");
@@ -37,6 +37,8 @@ describe("chat help text", () => {
     expect(text).not.toContain("default 8; explicit maximum 256");
     expect(text).toContain("In chat: `@path` adds a file as context; `!command` runs a shell line in the sandbox (`!help`).");
     expect(text).toContain("Ctrl-C stops the active turn and keeps the session; a second Ctrl-C at an idle prompt exits.");
+    expect(text).toContain("ssh -N -L 8787:127.0.0.1:8787 user@host");
+    expect(text).toContain("npm i -g @future-agi/omega@latest");
     // Vocabulary sweep: internal jargon stays out of the --help display copy (command NAMES may remain).
     expect(text).not.toMatch(/receipt/i);
     expect(text).not.toContain("posture");
@@ -191,7 +193,7 @@ describe("chat help covers every accepted flag", () => {
   it("states the real --max-retries default, the core transport default", () => {
     expect(DEFAULT_CHAT_MAX_RETRIES).toBe(3);
     const flat = chatHelpText().replace(/\n\s+/gu, " ");
-    expect(flat).toContain(`Default ${DEFAULT_CHAT_MAX_RETRIES}; 0 turns retries off.`);
+    expect(flat).toContain(`Default ${DEFAULT_CHAT_MAX_RETRIES}, or 6 through the gateway; 0 turns retries off.`);
     expect(flat).not.toContain("Default 2;");
   });
 });

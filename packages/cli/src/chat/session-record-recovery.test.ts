@@ -146,8 +146,8 @@ describe("a chat whose saved record is removed while it runs", () => {
   });
 
   it("claims no fully saved session after a failed write, until one works", async () => {
-    const update = store.update.bind(store);
-    store.update = async () => {
+    const updateFrom = store.updateFrom.bind(store);
+    store.updateFrom = async () => {
       throw new Error("ENOSPC: no space left on device");
     };
     expect(await persistTranscript(store, recordId, turn("two"))).toEqual({
@@ -158,7 +158,7 @@ describe("a chat whose saved record is removed while it runs", () => {
     expect(chatSessionLossLine("last-save-failed", "chat-open")).toContain(
       "omega chat --session chat-open can miss the latest turns",
     );
-    store.update = update;
+    store.updateFrom = updateFrom;
     await persistTranscript(store, recordId, turn("two"));
     expect(liveChatSessionLoss(store)).toBeUndefined();
   });

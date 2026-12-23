@@ -32,6 +32,8 @@ import { AuthProvidersOverlay } from "../chat/tui/components/AuthProvidersOverla
 import { GatewayModelPicker } from "../chat/tui/components/GatewayModelPicker.js";
 import { DESIGNER_TUI_THEMES } from "../chat/tui/themes.js";
 import { resolveTuiSlash } from "../chat/tui/slash.js";
+// Loaded here, because saving a key loads it on first use and a test's time limit should not cover that.
+import "../connect/core-file-lock.js";
 
 function stripAnsi(s: string): string {
   // eslint-disable-next-line no-control-regex
@@ -314,6 +316,15 @@ describe("Wave-11 Direct Future AGI Subscription + Multi-Provider OAuth 2.0 Keyr
     expect(getProviderCredential("google", env)).toBeUndefined();
     expect(readFileSync(resolveGatewayAuthPath(env), "utf8")).not.toContain(googleFixture);
     expect(maskSecret("short")).toBe("••••••••");
+  });
+
+  it("names the command that asks for the key when `login --provider` has none, or does not know the vendor", async () => {
+    const { multiProviderLoginCommand } = await import("./cli-commands.js");
+    for (const [args, code, command] of [[["--provider", "openai"], 1, "omega login openai"], [["--provider", "groq"], 2, "omega login groq"]] as const) {
+      const lines: string[] = [];
+      expect(await multiProviderLoginCommand(args, { stdout: { write: (text) => (lines.push(text), true) }, env: {} })).toBe(code);
+      expect(lines.join("").trimEnd().endsWith(command)).toBe(true);
+    }
   });
 
   it("never offers or starts OAuth for Anthropic on `login --provider` and points to the API-key route", async () => {

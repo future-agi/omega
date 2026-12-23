@@ -2,7 +2,7 @@
  * Zero-`@omega/core`, read-only pre-flight probe used by `cli-fast-dispatch.ts` before launching
  * interactive chat fast-boot. Returns `true` only when `ensureOmegaUserDataMigrated` would either
  * migrate a legacy file or emit a newer-data warning, or when an active non-default `OMEGA_PROFILE`
- * requires full profile-scoped launch validation.
+ * or a profile named by the project requires full profile-scoped launch validation.
  *
  * Fresh workspaces and already-migrated homes short-circuit in a few synchronous `stat`/`exists`
  * checks without importing `@omega/core` or writing to disk.
@@ -11,7 +11,7 @@ import { existsSync, lstatSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { applyConfigMigrations } from "./chat/config-migrations.js";
 import { cliVersion, isNewerRelease } from "./cli-version.js";
-import { connectBaseHomeDir, connectHomeDir } from "./connect/store.js"; import { memoryEncryptionHold, projectConfigHold } from "./project-data-gate.js";
+import { connectBaseHomeDir, connectHomeDir, OMEGA_PROFILE_ENV, profileSlug } from "./connect/store.js"; import { memoryEncryptionHold, projectConfigHold } from "./project-data-gate.js";
 
 const SCHEMA_VERSION = 2;
 const STATE_VERSION_FILE = "state-version.json";
@@ -78,8 +78,26 @@ function needsPlaintextMemoryMigrationFast(filePath: string, env: NodeJS.Process
   return Object.keys(parsed).length === 0;
 }
 
-function needsConfigMigrationFast(filePath: string): boolean {
-  const rawObj = readJsonObject(filePath);
+/** A project's config file as the chat reads it: through a link too, and a damaged one as if it were not there. */
+function readProjectConfig(filePath: string): Record<string, unknown> | undefined {
+  try {
+    const parsed: unknown = JSON.parse(readFileSync(filePath, "utf8"));
+    return isPlainObject(parsed) ? parsed : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Whether a project's config names a profile. `resolveChatProfileEnvironment` then decides whether it counts. */
+function namesProfile(config: Record<string, unknown> | undefined): boolean {
+  if (config === undefined) return false;
+  const chat = ownField(config, "chat");
+  const settings = chat !== null && typeof chat === "object" ? (chat as Record<string, unknown>) : config;
+  const profile = ownField(settings, "profile");
+  return typeof profile === "string" && profileSlug(profile) !== undefined;
+}
+
+function needsConfigMigrationFast(rawObj: Record<string, unknown> | undefined): boolean {
   if (rawObj === undefined) return false;
   const chatVal = ownField(rawObj, "chat");
   const nested = isPlainObject(chatVal);
@@ -172,7 +190,11 @@ export function shouldStepAsideForChatFastBoot(
   if (existsSync(wsOmega)) {
     const [memory, chatMemory, config] = ["memory.json", "chat-memory.json", "chat.config.json"].map((name) => path.join(wsOmega, name)) as [string, string, string];
     if ([memory, chatMemory].some((file) => needsPlaintextMemoryMigrationFast(file, env) && memoryEncryptionHold(file, env) === undefined)) return true;
-    if (needsConfigMigrationFast(config) && projectConfigHold(config, env) === undefined) return true; // a file the upgrade would leave as it is needs no full start
+    const settings = readProjectConfig(config);
+    if (needsConfigMigrationFast(isRegularNonSymlinkFile(config) ? settings : undefined) && projectConfigHold(config, env) === undefined) return true; // a file the upgrade would leave as it is needs no full start
+    // A profile the project names holds the keys, the model and the memory of its chat. Only the full start reads it; an explicit OMEGA_PROFILE goes before it.
+    const chosen = profileSlug(ownEnv(env, OMEGA_PROFILE_ENV) ?? "") !== undefined;
+    if (!chosen && (namesProfile(settings) || namesProfile(readProjectConfig(path.join(wsOmega, "config.json"))))) return true;
   }
 
   if (!existsSync(omegaHome)) {
@@ -208,7 +230,7 @@ export function shouldStepAsideForChatFastBoot(
   if (hasPendingProfileMemoryMigration(baseHome, env)) {
     return true;
   }
-  if (needsConfigMigrationFast(path.join(omegaHome, "config.json"))) {
+  if (needsConfigMigrationFast(readJsonObject(path.join(omegaHome, "config.json")))) {
     return true;
   }
   if (needsConnectMigrationFast(path.join(omegaHome, "connect.json"))) {

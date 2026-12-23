@@ -291,8 +291,8 @@ it("records which instance fields the purity checks compare", () => {
     // Printed for the proof record; the assertions are above.
     console.info(`${name} compared: ${compared.join(", ")}`);
     console.info(`${name} skipped functions: ${skipped.join(", ")}`);
-    expect(compared).toEqual(expect.arrayContaining(["options", "hardBudgeted"]));
+    expect(compared).toEqual(expect.arrayContaining(["options"]));
   }
-  expect(snapshotState(anthropic("bare").inner).compared).toEqual(expect.arrayContaining(["betas", "serverTools", "defaultServerTools", "cacheWriteTtl"]));
-  expect(snapshotState(openai("bare").inner).compared).toEqual(expect.arrayContaining(["bodyOptions", "hostedToolList", "summaryRefused", "defaultTierRefused", "conversation", "options.apiKey (non-enumerable)"]));
+  expect(snapshotState(anthropic("bare").inner).compared).toEqual(expect.arrayContaining(["hardBudgeted", "betas", "serverTools", "defaultServerTools", "cacheWriteTtl"]));
+  expect(snapshotState(openai("bare").inner).compared).toEqual(expect.arrayContaining(["bodyOptions", "hostedToolList", "summaryRefused", "conversation", "options.apiKey (non-enumerable)"]));
 });

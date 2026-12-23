@@ -19,6 +19,7 @@ const env = {
   AWS_BEARER_TOKEN_BEDROCK: FAKE_KEY,
   AWS_REGION: "us-east-1",
   COHERE_API_KEY: FAKE_KEY,
+  AGENTCC_API_KEY: ["sk", "agentcc", "placeholder"].join("-"),
 };
 const request = { messages: [{ role: "user", content: "hi" }] } as unknown as ModelRequest;
 const realFetch = globalThis.fetch;
@@ -67,6 +68,7 @@ type StandIn = Awaited<ReturnType<typeof standIn>>;
 
 const BEDROCK = ["--backend", "bedrock", "--model", "amazon.nova-lite-v1:0"];
 const COHERE = ["--backend", "cohere", "--model", "command-a"];
+const GATEWAY = ["--backend", "gateway", "--model", "gpt-5.6"];
 
 /** `omega run` and the other `--backend` commands: the global `fetch`. */
 async function runRoute(args: readonly string[], server: StandIn): Promise<ModelProvider> {
@@ -144,6 +146,20 @@ describe("--max-retries on a vendor only core routes", { timeout: 60_000 }, () =
       }
     }
   }
+});
+
+describe("--max-retries above 3 on a 503", { timeout: 60_000 }, () => {
+  const gateway = {
+    name: "omega chat --backend gateway",
+    build: (extra: readonly string[], server: StandIn) => chatRoute([...GATEWAY, ...extra], server),
+  };
+  for (const route of [...routes, gateway])
+    for (const how of ["generate", "stream"] as const)
+      it(`${route.name}, ${how}: 5 sends six times in total`, async () => {
+        const server = await standIn([503]);
+        await failure(await route.build(["--max-retries", "5"], server), how);
+        expect(server.hits()).toBe(6);
+      });
 });
 
 describe("omega chat --backend bedrock keeps the chat's fetch and stall limits", {

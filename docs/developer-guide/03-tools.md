@@ -72,7 +72,7 @@ missing or is not an object is refused the same way, with a message that shows t
 
 <details><summary>Source</summary>
 
-`isClosedNoArgumentToolSchema` is `packages/core/src/runtime.ts:11322`, `packages/core/src/tools.ts:535-547`.
+`isClosedNoArgumentToolSchema` is `packages/core/src/runtime.ts:11341`, `packages/core/src/tools.ts:535-547`.
 
 </details>
 
@@ -119,7 +119,7 @@ The refusal is a failed tool result with `metadata.runtimeToolDenied: true`; `ex
 
 <details><summary>Source</summary>
 
-The refusal is built at `packages/core/src/runtime.ts:7216-7224`.
+The refusal is built at `packages/core/src/runtime.ts:7230-7238`.
 
 </details>
 

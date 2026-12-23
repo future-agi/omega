@@ -93,17 +93,20 @@ describe("the Studio page with this start's key (real Chromium, built CLI, funct
       expect(paths.some((item) => /^\/studio\/v1\/runs\/[^/]+\/stream$/.test(item))).toBe(true);
       expect(api.every((item) => item.authorization === `Bearer ${token}`)).toBe(true);
       expect(requests.some((item) => item.url.includes(token))).toBe(false);
-      expect(requests.some((item) => new URL(item.url).pathname.startsWith("/api/"))).toBe(false);
+      // The page asks its own server whether telemetry is on, and nothing else outside /studio/v1.
+      expect([...new Set(requests.map((item) => new URL(item.url).pathname).filter((item) => item.startsWith("/api/")))]).toEqual(["/api/telemetry/status"]);
       expect(elsewhere).toEqual([]);
-      // Opened without the link's key (a new tab: nothing kept), the page asks for it after the server refused, and runs nothing.
+      // Opened without the link's key (a new tab: nothing kept), the page knows that it needs one: it asks for it, sends nothing
+      // that the server would have to refuse, and runs nothing.
       const bare = await (await browser.newContext()).newPage();
-      const refused = bare.waitForResponse((response: any) => response.url().endsWith("/studio/v1/info") && response.status() === 401);
+      const asked: string[] = [];
+      bare.on("request", (request: any) => { asked.push(new URL(request.url()).pathname); });
       await bare.goto(`${url}/`);
-      await refused;
       // Lane U1's reconnect page (STUDIO-10X §6.1, "o" line first): press o in omega dev's terminal, or paste the link.
       await bare.waitForFunction(() => document.querySelector('[data-testid="gate"]')?.textContent?.includes(
         "Press o in the terminal running omega dev to open Studio again, or paste the link it printed here."));
       expect(await bare.locator(".react-flow__node").count()).toBe(0);
+      expect(asked.filter((item) => item.startsWith("/studio/v1/"))).toEqual([]);
     } finally { await browser.close(); }
   }, 90_000);
 });

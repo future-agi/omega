@@ -156,14 +156,14 @@ describe("OpenRouter reported usage", () => {
     }
   });
 
-  it("non-OpenRouter responses unchanged", async () => {
+  it("another server's cache writes are read too, and its `cost` is not", async () => {
     const direct = fixture();
     expect((await complete(direct.provider)).usage).toEqual(normalized);
     for (const baseUrl of ["https://compatible.example/v1", `${endpoint}/proxy`, "https://openrouter.ai.example/api/v1"]) {
       for (const stream of [false, true]) {
         const { provider } = fixture(nativeUsage, baseUrl);
         const response = await complete(provider, stream);
-        expect(response.usage).toEqual({ inputTokens: 100, outputTokens: 10, totalTokens: 110, cacheReadInputTokens: 30 });
+        expect(response.usage).toEqual(normalizedCounts);
         expect(response).not.toHaveProperty("providerReportedCost");
         expect(modelResponseTelemetry(provider, response)).not.toHaveProperty("providerReportedCost");
       }

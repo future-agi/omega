@@ -1,0 +1,7 @@
+---
+"@omega/core": patch
+---
+
+Fixed: a workflow whose child step has finished no longer gets slower with every step on the file child checkpoint store (`FileWorkflowChildCheckpointStore`). The store rewrote its whole file at each later checkpoint to link it to the child runs it holds; it now adds one line to the journal beside the file, so a step costs the same however long the history is. For a child of 400 steps after a finished grandchild, the store reads and writes 129 MB instead of 5.2 GB. A delete also folds the journal in first, so a process that stops in the middle of it cannot bring back what it deleted. A read while another process writes the store no longer misses a running child's stored checkpoints.
+
+Upgrade: nothing to do; existing store files open as before, and the file format is still version 2. While a workflow runs, or after it was stopped or threw mid-run, the journal (`<file>.journal`) can hold links lines that Omega 1.9.0 and earlier do not know. Those releases then refuse to read the store with `Cannot read properties of undefined (reading 'itemIndex')`, and write nothing to the store file; checkpoints they append still reach the journal, and this release reads them. A run that has a child step leaves no journal when it ends or pauses, so those releases read what it leaves; the one exception is a runner with `durability: "exit"` whose run has a single checkpoint that holds a child. To go back to one of them after such a run, let this release finish a run that has a child step, or delete a run, on that store first.

@@ -1,5 +1,5 @@
-// The records a chat writes by itself are bounded (automatic-records.ts): the cost of a turn stays flat however long a
-// project is used, and nothing a person asked to keep is removed. The tests count bytes, records and log entries.
+// The records a chat writes by itself (automatic-records.ts): kept, with their text in the file once, or bounded in a store
+// whose owner set a limit, where nothing a person asked to keep is removed. The tests count bytes, records and log entries.
 import { mkdtemp, readFile, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -99,6 +99,89 @@ async function onDisk(file: string): Promise<{ text: string; document: Document 
 }
 
 // Every write seals and syncs a file, which a busy machine does slowly.
+describe("automaticRecordLogText: false", { timeout: 60_000 }, () => {
+  const keeping = (file: string) => new FileMemoryStore(file, { automaticRecordLogText: false });
+  const write = async (store: FileMemoryStore, from: number, to: number) => {
+    for (let n = from; n <= to; n += 1) for (const record of turn(n)) await store.put(record);
+  };
+
+  it("keeps every record, with its text in the file once", async () => {
+    const file = await memoryFile(),
+      store = keeping(file);
+    await store.put(fact("the staging port is 8123"));
+    await write(store, 1, 12);
+    expect(await contents(store)).toHaveLength(37);
+    const { text, document } = await onDisk(file);
+    expect(text.split("answer 0001").length - 1).toBe(1);
+    expect(document.operations.map((entry) => entry.memoryId).sort()).toEqual(
+      document.records.map((record) => record.id).sort(),
+    );
+    // What somebody asked to keep is logged as before, with its text.
+    expect(text.split("the staging port is 8123").length - 1).toBe(2);
+  });
+
+  it("removes nothing from a file an earlier release wrote, and that release can go on with it", async () => {
+    const file = await memoryFile(),
+      earlier = new FileMemoryStore(file);
+    await write(earlier, 1, 8);
+    const before = await onDisk(file);
+    await write(keeping(file), 9, 9);
+    const after = await onDisk(file);
+    expect(after.document.records.slice(0, 24)).toEqual(before.document.records);
+    expect(after.document.operations.slice(0, 24)).toEqual(before.document.operations);
+    const back = new FileMemoryStore(file);
+    await write(back, 10, 10);
+    expect(await contents(back)).toHaveLength(30);
+    expect(back.loadReport()?.unreadable).toEqual([]);
+  });
+
+  it("goes on with a file that a limit already shortened", async () => {
+    const file = await memoryFile();
+    await write(new FileMemoryStore(file, { automaticRecordLimit: 6 }), 1, 5);
+    const store = keeping(file);
+    const left = await contents(store);
+    expect(left).toHaveLength(6);
+    await write(store, 6, 9);
+    expect((await contents(store)).slice(0, 6)).toEqual(left);
+    expect(await contents(store)).toHaveLength(18);
+    expect(store.loadReport()?.unreadable).toEqual([]);
+    expect((await store.search(query("answer 0004")))[0]?.record.content).toBe("answer 0004");
+  });
+
+  it("keeps the records of two stores that write one file at once", async () => {
+    const file = await memoryFile(),
+      stores = [keeping(file), keeping(file)];
+    for (let n = 1; n <= 8; n += 1)
+      await Promise.all(
+        [2 * n - 1, 2 * n].flatMap((at, index) =>
+          turn(at).map((record) => stores[index]!.put(record)),
+        ),
+      );
+    for (const store of [...stores, new FileMemoryStore(file)])
+      expect(await contents(store)).toHaveLength(48);
+  });
+
+  it("erases a record it logged without its text, with a verified receipt", async () => {
+    const file = await memoryFile(),
+      store = keeping(file);
+    await write(store, 1, 3);
+    const oldest = (await store.list()).find((record) => record.content === "answer 0001")!;
+    expect(await verifiablyDeleteMemory(store, oldest.id)).toMatchObject({
+      deleted: true,
+      verified: true,
+    });
+    expect((await onDisk(file)).text).not.toContain("answer 0001");
+    expect(await contents(store)).toHaveLength(8);
+  });
+
+  it("is refused when it is not true or false", () => {
+    for (const automaticRecordLogText of [0, null, "false"] as unknown as boolean[])
+      expect(() => new FileMemoryStore("unused.json", { automaticRecordLogText })).toThrow(
+        "automaticRecordLogText is true or false.",
+      );
+  });
+});
+
 describe("automaticRecordLimit", { timeout: 60_000 }, () => {
   it("writes, holds and ranks the same amount per turn after 10 turns and after 40", async () => {
     const file = await memoryFile(),

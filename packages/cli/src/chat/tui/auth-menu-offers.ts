@@ -33,7 +33,23 @@ export type AuthMethod =
   | "browser-openai"
   | "gateway"
   | "reuse"
+  | "reuse-codex"
+  | "reuse-claude-code"
+  | "reuse-github-copilot"
   | OAuthProviderMethod;
+
+/** Map a per-vendor reuse menu action to its {@link ReusableLoginVendor}. */
+export function reuseMethodToVendor(method: AuthMethod): ReusableLoginVendor | undefined {
+  if (method === "reuse-codex") return "codex";
+  if (method === "reuse-claude-code") return "claude-code";
+  if (method === "reuse-github-copilot") return "github-copilot";
+  return undefined;
+}
+
+/** Map a {@link ReusableLoginVendor} to its per-vendor reuse menu action. */
+export function vendorToReuseMethod(vendor: ReusableLoginVendor): AuthMethod {
+  return vendor === "claude-code" ? "reuse-claude-code" : vendor === "github-copilot" ? "reuse-github-copilot" : "reuse-codex";
+}
 
 export type AuthMenuEntry = { readonly method: AuthMethod } | { readonly reuse: ReusableLoginVendor };
 const REUSABLE_LOGIN_ORDER: readonly ReusableLoginVendor[] = ["codex", "claude-code", "github-copilot"];
@@ -265,6 +281,8 @@ export const OAUTH_PROVIDER_MENU_ENTRIES: readonly OAuthProviderMenuEntry[] = oa
 export function authMenuOffers(entry: AuthMenuEntry): boolean {
   if ("reuse" in entry) return true;
   if (entry.method === "browser-openai") return false;
+  const reuseVendor = reuseMethodToVendor(entry.method);
+  if (reuseVendor !== undefined) return authMenuOffers({ reuse: reuseVendor });
   return entry.method !== "reuse" || REUSABLE_LOGIN_ORDER.some((reuse) => authMenuOffers({ reuse }));
 }
 

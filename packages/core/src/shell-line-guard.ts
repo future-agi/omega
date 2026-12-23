@@ -35,16 +35,17 @@
  * values (a literal `x=5` is bound from there on), loop values, functions.
  */
 import path from "node:path";
-import { stat } from "node:fs/promises";
-import { ownCopy, ownField } from "./own-fields.js";
+import { readlink, stat } from "node:fs/promises";
+import { ownCopy, ownField, regExpTest } from "./own-fields.js";
 import { checkReadingOnce, type PathReads } from "./path-lookups.js";
-import { parseShellEvents, type ShellEvent } from "./shell-line-commands.js";
-import { expandShellWord, arithmeticHasSideEffects, type ShellExpansionScope, type ShellParamValue } from "./shell-line-expand.js";
-import { lexShellLine, plainText, type ShellToken, type ShellWord } from "./shell-line-lexer.js";
-import { exclusionOperands, literalShellField, shellFieldInfo, ShellPathTracker, type ShellFieldInfo } from "./shell-line-paths.js";
-import { checkLauncherAssignment, checkShellPrograms, CODE_VARIABLES, LAUNCHER_VARIABLE_ASSIGNMENT, type ShellProgramHost } from "./shell-line-programs.js";
+import { mayNotOpen, parseShellSteps, type ShellEvent } from "./shell-line-commands.js";
+import { charactersIn, expandShellWord, hasManyBraceWords, arithmeticHasSideEffects, type ShellExpansionScope, type ShellParamValue } from "./shell-line-expand.js";
+import { lexShellLine, plainText, type ShellRedirect, type ShellToken, type ShellWord } from "./shell-line-lexer.js";
+import { exclusionOperands, literalShellField, readsGitObjects, ReadingStopped, shellFieldInfo, ShellPathTracker, WORD_BREAK, type ShellFieldInfo } from "./shell-line-paths.js";
+import { insteadOfPattern, insteadOfReading, mentionedWords, mentionOfInput, messageWords, patternUse, changesFiles, readWords, showsItsInput, type PatternUse, type ShellMention } from "./shell-line-mentions.js";
+import { checkLauncherAssignment, checkShellPrograms, CODE_VARIABLES, LAUNCHER_VARIABLE_ASSIGNMENT, UNFOLLOWED_PROGRAMS, type ShellProgramHost } from "./shell-line-programs.js";
 import { gitTargetIsProtected, type PathKind } from "./shell-line-git-writes.js";
-import { CODE_VARIABLE_MENTION, DIGIT_VARIABLES, QUOTED_SUBSTITUTION, assignmentTargets, collectFunctionNames, collectShellVariableFacts, variablesRead, type ShellVariableFacts } from "./shell-line-variables.js";
+import { CODE_VARIABLE_MENTION, DIGIT_VARIABLES, QUOTED_SUBSTITUTION, SET_BY_THE_SHELL, assignmentTargets, collectFunctionNames, collectShellVariableFacts, readsItsOwnAssignment, variablesRead, type ShellVariableFacts } from "./shell-line-variables.js";
 import { isShellProgram, readsLinesLikeBash, scanShellInvocation, shellProgramName } from "./shell-line-wrappers.js";
 import { zshCommandLineDivergence, zshProgramCandidates } from "./shell-line-zsh.js";
 import type { SandboxCommandUnresolved } from "./types.js";
@@ -71,8 +72,17 @@ export interface ShellLineGuardPolicy {
   readonly denylist: readonly string[];
   /** The sandbox's own protected-path matcher; omitted when the sandbox protects no paths. */
   readonly protectedPathOf?: (absolutePath: string) => Promise<string | undefined>;
+  /** Whether a path `protectedPathOf` names may be read, and only not changed. Omitted: none may. */
+  readonly mayRead?: (absolutePath: string) => Promise<boolean>;
   /** Existing protected paths (lexical and real), for glob patterns: `{ path, matched }`. */
   readonly protectedTargets?: readonly { readonly path: string; readonly matched: string }[];
+  /** Names protected in every folder, for a quoted pattern that a program expands. */
+  readonly protectedNames?: readonly string[];
+  /**
+   * What `protectedPathOf` answers for a path protected by its place. A word that is only printed, listed or searched for counts
+   * for these, not for a name protected in every folder. Omitted: it counts for whatever `protectedPathOf` answers.
+   */
+  readonly protectedPaths?: readonly string[];
   /** The command's cancellation: a cancelled command stops the glob walk early (it is never spawned). */
   readonly signal?: AbortSignal;
   /** Where a directory a glob walks, or a path read through `..`, is on the host (a Docker run's workspace, seen as the container sees it). */
@@ -99,10 +109,18 @@ export interface ShellLineGuardPolicy {
 
 export interface ShellLineVerdict {
   readonly denied?: { readonly program: string; readonly via?: string };
-  readonly protectedPath?: { readonly matched: string };
+  readonly protectedPath?: { readonly matched: string; readonly inWord?: boolean; readonly readable?: boolean };
+  /** For a protected path: what a person can do instead, where that is known. */
+  readonly instead?: string;
   readonly unresolved: readonly ShellLineUnresolved[];
+  /** The argv, with a blank for every word that is only printed, listed or searched for. */
+  readonly unmentioned: readonly string[];
+  /** The same, with a blank too for every word that names what the command only reads. */
+  readonly unread: readonly string[];
   /** True when the argv is a shell running a command line (`bash -lc <line>`). */
   readonly shellLine: boolean;
+  /** The line was not read to its end: why, as a refusal for a caller nobody can answer. */
+  readonly unfinished?: string | undefined;
 }
 
 /** The `[[ ]]` operators whose operands bash evaluates as arithmetic or as a variable reference. */
@@ -113,13 +131,31 @@ interface Frame {
   readonly positional: readonly string[] | undefined;
 }
 
+/** Shells that read a `-c` line the way the bash lexer here reads it. zsh is checked by `shell-line-zsh`. */
+export const BASH_READ_SHELLS: ReadonlySet<string> = new Set(["bash", "sh", "dash", "ash", "posh"]);
+
 /** Whether `shell` reads a `-c` line the way the bash lexer here reads it. zsh is checked by `shell-line-zsh`. */
 const readsLikeTheLexer = (shell: string): boolean => shell === "posh" || readsLinesLikeBash(shell);
 
+/** Whether `sh` is Bash here. macOS runs the shell this link names, `/bin/bash` unless the person chose another. */
+export async function shIsBash(platform: string = process.platform, target: (link: string) => Promise<string> = readlink): Promise<boolean> {
+  return platform === "darwin" && /\/bash$/.test(await target("/private/var/select/sh").catch(() => ""));
+}
 const MAX_DEPTH = 8;
 const MAX_UNRESOLVED = 8;
-/** Loop and variable values checked one by one (`for f in src/*.ts`); past this they stay unknown. */
+/** Combinations of loop and variable values a command is read with (`for f in src/*.ts`); more are read only as far as {@link ShellLineWalk.tryMany} allows. */
 const MAX_LOOP_BINDINGS = 2048;
+/** Values kept of one variable. */
+const MAX_VALUES = 65_536;
+/** Reading a command once more, with the next of very many values. */
+const MANY_VALUE_COST = 200;
+/**
+ * What reading all the words of one line may cost, its variables filled in, its loops followed and the lines nested in it
+ * read: about a second. One is a character of a value.
+ */
+const MAX_READING_COST = 6_000_000;
+/** Reading a word again that stays the same around a loop. */
+const KNOWN_WORD_COST = 4;
 
 interface ZshOnlyConstruct {
   readonly body?: string;
@@ -192,7 +228,7 @@ export async function guardShellCommand(argv: readonly string[], policy: ShellLi
 export async function guardShellCommandReading(
   argv: readonly string[],
   policy: ShellLineGuardPolicy,
-  pathsOf: (reads: PathReads) => Pick<ShellLineGuardPolicy, "protectedPathOf" | "directoryOnHost">
+  pathsOf: (reads: PathReads) => Pick<ShellLineGuardPolicy, "protectedPathOf" | "mayRead" | "directoryOnHost">
 ): Promise<ShellLineVerdict> {
   const { verdict, told } = await checkReadingOnce(async (reads) => {
     const told: (() => void)[] = [];
@@ -210,6 +246,14 @@ export async function guardShellCommandReading(
 
 async function walkShellCommand(argv: readonly string[], policy: ShellLineGuardPolicy, reads: PathReads): Promise<ShellLineVerdict> {
   const walk = new ShellLineWalk(policy, argv.join(" "), reads);
+  try {
+    return await walkWhole(walk, argv, policy);
+  } catch (error) {
+    if (!(error instanceof ReadingStopped) && !(error instanceof RangeError)) throw error;
+    return walk.unfinished(argv, error instanceof ReadingStopped ? TOO_LONG_TO_CHECK : NESTED_TOO_DEEPLY);
+  }
+}
+async function walkWhole(walk: ShellLineWalk, argv: readonly string[], policy: ShellLineGuardPolicy): Promise<ShellLineVerdict> {
   await walk.start();
   const processStdin = ownField(policy, "stdin");
   const program = argv[0];
@@ -222,17 +266,23 @@ async function walkShellCommand(argv: readonly string[], policy: ShellLineGuardP
     const scan = scanShellInvocation(argv, 1);
     if (scan.command !== undefined) {
       const text = argv[scan.command]!;
+      walk.isBash = /^r?bash/.test(shell);
+      walk.readsBashQuotes = walk.isBash || (shell === "sh" && text.includes("$'") && await shIsBash());
+      walk.readsNoProfile = readsNoProfile(argv, scan.command, policy.env);
       if (shell !== "zsh" && !readsLikeTheLexer(shell)) walk.unresolve("unresolvable_shell_construct", `${shell} does not read command lines the way bash does`);
       await walk.line(text, argv.slice(scan.command + 1));
+      const unmentioned = zshDivergence === undefined ? argv.map((word, index) => (index === scan.command ? walk.unmentionedText(text) : word)) : argv;
       if (shell === "zsh") {
         await walk.zshOnlyConstructs(text);
         if (zshDivergence !== undefined) walk.zshDeniedNames(text);
       }
-      return walk.verdict(true);
+      const unread = zshDivergence === undefined ? argv.map((word, index) => (index === scan.command ? walk.unreadText(text) : word)) : argv;
+      return walk.verdict(true, unmentioned, unread);
     }
   }
-  await walk.argvCommand(argv.map(literalShellField), processStdin);
-  return walk.verdict(false);
+  const { mentions, reads } = await walk.argvCommand(argv.map(literalShellField), processStdin);
+  const unmentioned = argv.map((word, index) => (mentions.has(index) ? "" : word));
+  return walk.verdict(false, unmentioned, unmentioned.map((word, index) => (reads.has(index) ? "" : word)));
 }
 
 class ShellLineWalk implements ShellProgramHost {
@@ -240,19 +290,64 @@ class ShellLineWalk implements ShellProgramHost {
   private readonly unresolved = new Map<string, ShellLineUnresolved>();
   private readonly paths: ShellPathTracker;
   private depth = 0;
+  private readingCost = 0;
+  private literalFields = new WeakMap<ShellWord, readonly ShellFieldInfo[]>();
+  /** What {@link tryMany} has cost so far, and whether it is reading now. */
+  private manyCost = 0;
+  private many = false;
+  /** Which part of the line was left unchecked, and the refusal that goes with it. */
+  private stopped: { readonly entry: ShellLineUnresolved; readonly refusal: string } | undefined;
+  /** The answers of {@link lineHas}, for the text they were given for. */
+  private readonly asked = new Map<RegExp, boolean>();
+  private askedFor: string | undefined;
   /** > 0 while walking a `$(…)`/`<(…)`/`${…}` body: a subshell, whose assignments never replace. */
   private subDepth = 0;
   /** The command being checked is git itself, at the top of the line. */
   private gitIsCommand = false;
-  private readonly facts: ShellVariableFacts = { unknown: new Set(), all: false };
+  private readonly facts: ShellVariableFacts = { unknown: new Set(), all: false, doubtful: new Set(), fixed: new Set() };
   /**
    * The values a variable may hold at this point of the walk — `for NAME in …` values, and literal
    * assignments (`x=5`) — or undefined when not statically known; and the value bound right now.
    */
   private readonly values = new Map<string, readonly string[] | undefined>();
   private readonly binding = new Map<string, string>();
+  /** Variables that may hold something else than {@link values} says at this point, because what set them may not have run. */
+  private readonly doubtful = new Set<string>();
+  /** Values a variable has only because a part of the line may not have run: a loop over it does not have them. */
+  private readonly earlier = new Map<string, ReadonlySet<string>>();
+  /** For each part of the line that may not have run: what the variables it changed held before it. */
+  private readonly unsure: Map<string, Held>[] = [];
+  /** Whether the list of the `for` just read may have no word. */
+  private loopMayBeEmpty = false;
+  /** False for another shell that reads lines like bash: some builtins are bash's own. */
+  isBash = true;
+  /** The line has words of bash that another shell takes for the name of a program: what follows them there sets nothing. */
+  private mayLackWords = false;
+  /** The shell reads `$'…'` as Bash does. */
+  readsBashQuotes = true;
+  /** The shell sets nothing before the line: a name that is not in its environment is empty. */
+  readsNoProfile = false;
+  /** The words of the line itself, and which of them are only {@link ShellMention}s. */
+  private spans: ReadonlyMap<ShellWord, readonly [number, number]> | undefined;
+  private innerSpans: ReadonlyMap<ShellWord, readonly [number, number]> | undefined;
+  private readonly mentioned: (readonly [number, number])[] = [];
+  /** The words that name what a command only reads. */
+  private readonly onlyRead: (readonly [number, number])[] = [];
+  /** Whether the line, or one around it, pipes text to a program that may open the files it names; and to one, or a file, that keeps it. */
+  private piped = false;
+  private kept = false;
+  private instead: string | undefined;
+  /** How often something the walk cannot see was reported. */
+  private reports = 0;
+  /** The files the line writes; undefined for one that is not known. */
+  private readonly written: (string | undefined)[] = [];
+  /** Whether a command name may run something else: after `alias`, `hash` or `enable`. */
+  private renamed = false;
   private functions: ReadonlySet<string> = new Set();
   private functionsFor: string | undefined;
+  /** The answers of {@link namedAgain}, for the text they were given for. */
+  private readonly again = new Map<string, boolean>();
+  private againFor: string | undefined;
 
   readonly denylist: readonly string[];
   readonly gitTargetsProtectedRepository: ShellProgramHost["gitTargetsProtectedRepository"];
@@ -266,12 +361,12 @@ class ShellLineWalk implements ShellProgramHost {
     });
     this.gitTargetsProtectedRepository = protectedGit === undefined ? undefined : async (target) => {
       // GIT_DIR / GIT_COMMON_DIR in the command's environment or anywhere in the line point git elsewhere.
-      if (policy.env["GIT_DIR"] !== undefined || policy.env["GIT_COMMON_DIR"] !== undefined || /\bGIT_(?:COMMON_)?DIR\b/.test(this.rawAll)) return false;
+      if (policy.env["GIT_DIR"] !== undefined || policy.env["GIT_COMMON_DIR"] !== undefined || this.lineHas(GIT_DIRECTORY)) return false;
       const bases = this.paths.possibleCwds(this.gitIsCommand);
       if (bases === undefined) this.unresolve("unresolvable_path_shape", "a git write after a cd the guard cannot follow");
       return bases !== undefined && gitTargetIsProtected(bases, target, protectedGit, reads.realPath, kindOf);
     };
-    this.paths = new ShellPathTracker(policy, (factor, detail) => this.unresolve(factor, detail), reads);
+    this.paths = new ShellPathTracker(policy, (factor, detail, file) => this.unresolve(factor, detail, file), reads);
   }
 
   async start(): Promise<void> {
@@ -287,85 +382,230 @@ class ShellLineWalk implements ShellProgramHost {
    * (unchanged: it skips words holding `*` `?` `$`) judges its paths; the program is looked through
    * wrappers here, so `env rm f` and `find . -delete` are the `rm` they run.
    */
-  async argvCommand(fields: readonly ShellFieldInfo[], stdin?: string): Promise<void> {
+  async argvCommand(fields: readonly ShellFieldInfo[], stdin?: string): Promise<{ readonly mentions: ReadonlyMap<number, ShellMention>; readonly reads: ReadonlySet<number> }> {
     // That scan resolves from the starting directory only; a program that moves first (`tar -C DIR`) is checked here.
-    if (await this.paths.enterCommand(fields)) for (const field of fields) await this.checkPath(field);
+    const git = readsGitObjects(fields.map((field) => field.literal)); // `git show REV:FILE` reads from the top of the repository
+    const moved = await this.paths.enterCommand(fields);
+    const words = fields.map((field) => field.literal);
+    const mentions = mentionedWords(words, { shown: true, listed: true }), reads = readWords(words, { shown: true }), changes = changesFiles(words, reads);
+    this.instead = insteadOfReading(words);
+    const patterns = patternUse(words);
+    for (const [index, field] of fields.entries()) {
+      const mention = mentions.get(index);
+      const known = moved || (mention !== undefined && mention !== "text") || (git && field.literal?.includes(":") === true);
+      // The sandbox's scan refuses every other word that names a protected path, but for one that may be read: that is asked about.
+      if (known || this.policy.mayRead !== undefined) await this.checkPath(field, { git, mention, patterns: patterns(index), reads: reads.has(index), changes, readableOnly: !known });
+      if (!changes && mention === undefined) await this.checkCode(field);
+    }
     this.paths.leaveCommand();
     await checkShellPrograms(this, fields, 0, stdin);
+    return { mentions, reads };
   }
 
-  verdict(shellLine: boolean): ShellLineVerdict {
+  verdict(shellLine: boolean, unmentioned: readonly string[], unread: readonly string[]): ShellLineVerdict {
     return {
       ...(this.denied !== undefined ? { denied: this.denied } : {}),
       ...(this.paths.hit !== undefined ? { protectedPath: this.paths.hit } : {}),
+      ...(this.instead !== undefined ? { instead: this.instead } : {}),
       // Code the guard cannot see outranks a path it cannot see: the first entry is the one a gate shows.
-      unresolved: [...this.unresolved.values()].sort((a, b) => Number(a.factor !== "unresolvable_shell_construct") - Number(b.factor !== "unresolvable_shell_construct")),
-      shellLine
+      unresolved: this.found(),
+      unmentioned,
+      unread,
+      shellLine,
+      ...(this.stopped !== undefined ? { unfinished: this.stopped.refusal } : {})
     };
   }
 
+  /** What could not be resolved: the part left unchecked first, then code, then paths. */
+  private found(): ShellLineUnresolved[] {
+    const first = this.stopped?.entry;
+    const all = [...this.unresolved.values()].sort((a, b) => Number(a.factor !== "unresolvable_shell_construct") - Number(b.factor !== "unresolvable_shell_construct"));
+    return first === undefined ? all : [first, ...all.filter((entry) => entry.detail !== first.detail)];
+  }
+  /** The verdict of a line the walk left before its end: what it found until then counts, and nothing vouches for the rest. */
+  unfinished(argv: readonly string[], refusal: string): ShellLineVerdict {
+    this.program(UNFOLLOWED_PROGRAMS, true);
+    this.stopped = undefined;
+    this.leave("unresolvable_shell_construct", NOT_READ_TO_ITS_END, refusal);
+    return this.verdict(true, argv, argv);
+  }
+  /** One part of the line stays unchecked, the walk goes on: `detail` names it, `refusal` is for a caller nobody can answer. */
+  private leave(factor: ShellLineUnresolvedFactor, detail: string, refusal: string): void {
+    this.unresolve(factor, detail);
+    this.stopped ??= { entry: { factor, detail }, refusal };
+  }
   /** Analyse a command line bash will evaluate, with `$0…` from `positional` (if static). */
   async line(text: string, positional: readonly string[] | undefined): Promise<void> {
-    if (this.depth > MAX_DEPTH) { this.unresolve("unresolvable_shell_construct", "command lines nested too deeply"); return; }
+    if (this.depth > MAX_DEPTH) { this.leave("unresolvable_shell_construct", "command lines nested too deeply", NESTED_TOO_DEEPLY); return; }
     const lexed = lexShellLine(text);
     if (lexed.anomalies.length > 0) this.unresolve("unresolvable_shell_construct", `the line cannot be read with certainty (${lexed.anomalies[0]})`);
+    // dash and other `sh` have no `$'…'`: `$'a\'; CMD #'` is one word to Bash, and runs CMD there.
+    if (lexed.bashQuotes && !this.readsBashQuotes) this.unresolve("unresolvable_shell_construct", "a $'…' string, which not every sh reads as Bash does");
     if (CODE_VARIABLE_MENTION.test(text)) this.unresolve("unresolvable_shell_construct", "sets a variable bash or the loader runs as code");
     if (LAUNCHER_VARIABLE_ASSIGNMENT.test(text)) this.unresolve("unresolvable_shell_construct", "sets a variable naming a program git, an editor or a pager starts");
     if (/\b(?:shopt|GLOBIGNORE)\b/.test(text)) this.paths.globRelaxed = true;
+    if (this.depth === 0 && lexed.anomalies.length === 0) { this.spans ??= lexed.spans; this.innerSpans ??= lexed.innerSpans; }
+    this.followPipes(lexed.tokens);
     collectShellVariableFacts(lexed.tokens, this.policy.env, this.functionNames().size > 0, this.facts);
+    this.mayLackWords ||= !this.isBash && BASH_WORDS.test(text);
+    if (/\bfailglob\b/.test(text)) this.facts.doubtful.add("*"); // a command may not run
+    for (const [, name] of text.matchAll(/\{([A-Za-z_]\w*)\}[<>]/g)) this.facts.doubtful.add(name!); // `{name}>file` sets it to a number
     await this.tokens(lexed.tokens, { positional: /\b(?:shift|set)\b/.test(text) ? undefined : positional });
   }
 
   private async tokens(tokens: readonly ShellToken[], frame: Frame): Promise<void> {
-    for (const event of parseShellEvents(tokens)) {
-      if (this.denied !== undefined) return;
-      await this.event(event, frame);
+    const marks = this.unsure.length;
+    const loops = new Map<string, readonly [before: Held, mayBeEmpty: boolean]>();
+    try {
+      for (const step of parseShellSteps(tokens)) {
+        if (this.denied !== undefined) return;
+        if (step.kind === "mark") this.unsure.push(new Map());
+        else if (step.kind === "join") for (const [name, before] of this.unsure.pop() ?? []) this.mayHoldAgain(name, before);
+        else if (step.kind === "done") {
+          const [before, mayBeEmpty] = loops.get(step.name) ?? [undefined, false];
+          if (before !== undefined && (mayBeEmpty || !step.certain || step.background === true || this.depth > 0 || this.subDepth > 0)) this.mayHoldAgain(step.name, before);
+        } else if (step.kind === "for") {
+          const before = this.held(step.name);
+          this.remember(step.name);
+          this.doubtful.delete(step.name); // the body runs only with a value of the list
+          this.loopMayBeEmpty = step.select === true;
+          await this.event(step, frame);
+          if (step.select === true) this.setLoop(step.name, [""]);
+          loops.set(step.name, [before, this.loopMayBeEmpty]);
+        } else await this.event(step, frame);
+      }
+    } finally {
+      this.unsure.length = marks;
     }
   }
 
+  /** An `echo` or `printf` whose text goes to the output of the line and nowhere else: what a variable in it holds changes nothing. */
+  private onlyPrints(event: ShellEvent): boolean {
+    if (event.kind !== "command" || !event.certain || this.depth > 0 || this.subDepth > 0 || event.assignments.length > 0 || event.redirects.length > 0) return false;
+    const [program, first] = event.words.map((word) => plainText(word));
+    if (program !== "echo" && !(program === "printf" && first !== undefined && !first.startsWith("-"))) return false;
+    return event.words.every((word) => word.parts.every((part) => part.kind === "text" || part.kind === "param"))
+      && this.functionNames().size === 0 && !OUTPUT_READ_AGAIN.test(this.rawAll);
+  }
+
+  /** What a variable holds at this point; what the environment gives it when the line has not set it. */
+  private held(name: string): Held {
+    if (this.values.has(name)) return { values: this.values.get(name), sure: !this.doubtful.has(name) };
+    const values = this.initialValues(name);
+    const unset = values === undefined && !this.untracked(name) && this.policy.env[name] === undefined && !SET_BY_THE_SHELL.has(name);
+    return { values, sure: !this.doubtful.has(name), unset };
+  }
+
+  /** What changed `name` may not have run: from here on it may also hold what it held before. */
+  private mayHoldAgain(name: string, before: Held): void {
+    const values = this.values.get(name);
+    const earlier = before.unset === true ? [""] : before.values;
+    if (values !== undefined && earlier !== undefined) {
+      const known = new Set(values);
+      const added = new Set(earlier.filter((value) => !known.has(value)));
+      if (added.size > 0) this.setValues(name, [...added, ...values]);
+      this.earlier.set(name, added);
+    }
+    if (earlier === undefined || !before.sure || (before.unset === true && !this.readsNoProfile)) this.doubtful.add(name);
+  }
+
+  /** Before `name` changes: what it holds, for each part of the line that may not have run. */
+  private remember(name: string): void {
+    for (const changed of this.unsure) if (!changed.has(name)) changed.set(name, this.held(name));
+  }
+
+  private setValues(name: string, values: readonly string[] | undefined): void {
+    this.remember(name);
+    if (values !== undefined && values.length > MAX_LOOP_BINDINGS) this.spend(values.length);
+    this.values.set(name, this.asValues(values));
+  }
   /**
    * One event, once per value of each loop variable it uses (`for f in *.log; do rm "$f"; done` is
-   * checked for every file the glob names), up to {@link MAX_LOOP_BINDINGS} combinations; past that the
-   * variables stay unknown.
+   * checked for every file the glob names). Past {@link MAX_LOOP_BINDINGS} combinations, and for a brace
+   * list of very many words, only as far as {@link tryMany} allows; if that is not enough the variables stay
+   * unknown and the line counts as not checked to its end.
    */
   private async event(event: ShellEvent, frame: Frame): Promise<void> {
-    const names = [...new Set(variablesRead(event))].filter((name) => this.values.get(name) !== undefined && !this.untracked(name));
-    let combos: Array<ReadonlyArray<readonly [string, string]>> = [[]];
-    for (const name of names) {
-      combos = combos.flatMap((combo) => this.values.get(name)!.map((value) => [...combo, [name, value] as const]));
-      if (combos.length > MAX_LOOP_BINDINGS) { combos = [[]]; break; }
+    const read = [...new Set(variablesRead(event))];
+    const doubted = read.some((name) => this.doubtful.has(name) || this.facts.doubtful.has(name) || this.facts.doubtful.has("*"));
+    if ((doubted && !this.onlyPrints(event)) || (event.kind === "command" && readsItsOwnAssignment(event))) {
+      this.unresolve("unresolvable_shell_construct", "a variable that may not hold what the line sets it to");
     }
+    const names = read.filter((name) => this.values.get(name) !== undefined && !this.untracked(name));
+    const tooMany = names.reduce((product, name) => product * this.values.get(name)!.length, 1) > MAX_LOOP_BINDINGS;
+    if (!this.many && (tooMany || expandedWords(event).some(hasManyBraceWords))) {
+      if (await this.tryMany(() => this.read(event, frame, names))) return;
+      if (tooMany) this.leave("unresolvable_path_shape", "more values of a loop or a variable than are checked", TOO_LONG_TO_CHECK);
+    }
+    await this.read(event, frame, tooMany && !this.many ? [] : names);
+  }
+  /**
+   * Reads one event with very many values or words. What that costs is counted apart from the rest of the line, once for all
+   * such events of the line. False when it was not enough: then the walk stands where it stood, and what was found counts.
+   */
+  private async tryMany(read: () => Promise<void>): Promise<boolean> {
+    const { readingCost, rawAll, literalFields } = this;
+    const marks = this.mentioned.length;
+    const done = this.paths.tryMany();
+    this.readingCost = this.manyCost;
+    this.many = true;
+    this.literalFields = new WeakMap();
+    let whole = false;
+    try {
+      await read();
+      whole = true;
+    } catch (error) {
+      if (!(error instanceof ReadingStopped)) throw error;
+      this.rawAll = rawAll;
+      this.mentioned.length = marks;
+    } finally {
+      this.many = false;
+      this.manyCost = this.readingCost;
+      this.readingCost = readingCost;
+      this.literalFields = literalFields;
+      done(whole);
+    }
+    return whole;
+  }
+  /** One event, once per combination of the values of `names`. */
+  private async read(event: ShellEvent, frame: Frame, names: readonly string[]): Promise<void> {
+    const lists = names.map((name) => this.values.get(name)!);
+    const single = lists.every((list) => list.length === 1);
     // What the event assigns, over every combination: a value per combination (undefined: not literal).
     const assigned = new Map<string, Set<string> | undefined>();
-    for (const combo of combos) {
+    for (const combo of combinations(lists)) {
       if (this.denied !== undefined) return;
-      combo.forEach(([name, value]) => this.binding.set(name, value));
+      if (this.many) this.spend(MANY_VALUE_COST);
+      names.forEach((name, index) => this.binding.set(name, combo[index]!));
       try {
-        for (const [name, value] of await this.eventOnce(event, frame, combos.length === 1)) {
+        for (const [name, value] of await this.eventOnce(event, frame, single)) {
           const seen = assigned.has(name) ? assigned.get(name) : new Set<string>();
           assigned.set(name, value === undefined || seen === undefined ? undefined : seen.add(value));
         }
       } finally {
-        combo.forEach(([name]) => this.binding.delete(name));
+        names.forEach((name) => this.binding.delete(name));
       }
     }
-    if (event.kind === "command") this.bind(assigned, event.certain && this.depth === 0 && this.subDepth === 0);
+    if (event.kind !== "command") return;
+    // In a list that ends with `&`, or with a file that can not be opened, it does not set them here. Only bash does set `x=1 <file`, which has no command.
+    const mayNotSet = event.background === true || this.mayLackWords || ((event.words.length > 0 || !this.isBash) && event.redirects.some(mayNotOpen));
+    this.bind(assigned, event.certain && this.depth === 0 && this.subDepth === 0, mayNotSet);
   }
-
   /**
    * Bind what a command assigned, from here on: a literal `x=5` / `export X=…` value REPLACES the
    * previous values when the command certainly runs, in order, in this shell (`certain`), and joins
    * them otherwise (`true && x=5`, a subshell, a pipeline, a nested line). Untrackable assignments are
    * unknown for the whole line already (`shell-line-variables.ts`).
    */
-  private bind(assigned: ReadonlyMap<string, ReadonlySet<string> | undefined>, certain: boolean): void {
+  private bind(assigned: ReadonlyMap<string, ReadonlySet<string> | undefined>, certain: boolean, mayNotSet: boolean): void {
     for (const [name, literals] of assigned) {
-      const previous = certain ? [] : this.values.has(name) ? this.values.get(name) : this.initialValues(name);
-      const next = literals === undefined || previous === undefined ? undefined : [...new Set([...previous, ...literals])];
-      this.values.set(name, next !== undefined && next.length <= MAX_LOOP_BINDINGS ? next : undefined);
+      const before = this.held(name);
+      const previous = certain ? [] : before.values;
+      this.setValues(name, literals === undefined || previous === undefined ? undefined : [...new Set([...previous, ...literals])]);
+      if (certain) this.doubtful.delete(name);
+      if (certain && (mayNotSet || this.facts.doubtful.has(name) || this.facts.doubtful.has("*"))) this.mayHoldAgain(name, before);
     }
   }
-
   /**
    * One event with the current bindings; returns what it assigns (name, literal value or undefined). `single`: the
    * event is read with one binding only, so its words have one value each.
@@ -389,9 +629,12 @@ class ShellLineWalk implements ShellProgramHost {
       if (event.kind === "data" && event.cond === true && event.words.some((word) => COND_EVALUATING_OPERATOR.test(plainText(word) ?? ""))) {
         this.policy.onUnresolvableConstruct?.("`[[ ]]` with -eq, -ne, -lt, -le, -gt, -ge, -v or -R evaluates its operands as arithmetic or a subscript, which runs code");
       }
-      const fields = event.words.flatMap((word) => expandShellWord(word, scope).map(shellFieldInfo));
+      const fields = event.words.flatMap((word) => this.fieldsOf(word, scope));
       for (const body of nested) await this.body(body, frame);
-      if (event.kind === "data") for (const field of fields) await this.checkPath(field);
+      // `[[ -f FILE ]]` opens nothing.
+      const mention = event.kind === "data" && event.cond === true ? "asks" : undefined;
+      if (event.kind === "data") for (const field of fields) await this.checkPath(field, { mention, reads: mention !== undefined });
+      if (mention !== undefined) this.markMentioned(event.words, event.words.map(() => []), new Set());
       return [];
     }
     const pathFields: ShellFieldInfo[] = [];
@@ -407,9 +650,11 @@ class ShellLineWalk implements ShellProgramHost {
       await checkLauncherAssignment(this, name, value[0]?.literal); // `GIT_PAGER='rm f' git log`
     }
     event.words.forEach((word) => this.inspectQuoted(word));
-    const fields = event.words.flatMap((word) => expandShellWord(word, scope).map(shellFieldInfo));
+    const expanded = event.words.map((word) => this.fieldsOf(word, scope));
+    const fields = expanded.flat();
     const excluded = exclusionOperands(fields);
     const opened: ShellFieldInfo[] = [];
+    const redirected: (readonly [ShellRedirect, readonly ShellFieldInfo[]])[] = [];
     let stdin: string | undefined;
     for (const redirect of event.redirects) {
       if (redirect.heredoc !== undefined) {
@@ -428,26 +673,52 @@ class ShellLineWalk implements ShellProgramHost {
       if (redirect.op === "<<<") { stdin = targets.map((target) => target.literal ?? "").join(" "); continue; }
       if ((redirect.op === "<&" || redirect.op === ">&") && targets.every((target) => /^(?:\d+-?|-)$/.test(target.literal ?? "x"))) continue;
       opened.push(...targets);
+      redirected.push([redirect, targets]);
     }
     for (const body of nested) await this.body(body, frame);
     await this.paths.enterCommand(fields);
     for (const field of pathFields) await this.checkPath(field);
-    for (const field of fields) await this.checkPath(field, { excluded: excluded.has(field) });
-    for (const field of opened) await this.checkPath(field, { opened: true });
+    const git = readsGitObjects(fields.map((field) => field.literal));
+    const output = this.output(fields, event.certain, opened);
+    const words = fields.map((field) => field.literal);
+    const mentions = output === undefined ? new Map<number, ShellMention>() : mentionedWords(words, output);
+    const patterns = output === undefined ? (): PatternUse => "yes" : patternUse(words);
+    const messages = output === undefined ? new Set<number>() : messageWords(words);
+    const reads = output === undefined ? new Set<number>() : readWords(words, output);
+    const changes = (output === undefined && this.mayBeRenamed(words)) || changesFiles(words, reads, this.rawAll);
+    const refused = this.paths.hit !== undefined;
+    for (const [index, field] of fields.entries()) await this.checkPath(field, { excluded: excluded.has(field), git, mention: mentions.get(index), patterns: patterns(index), reopens: mentions.get(index) === "writes" && this.lineHas(OPEN_FILE), reads: reads.has(index), changes });
+    if (!changes && reads.size === 0) for (const [index, field] of fields.entries()) if (mentions.get(index) === undefined) await this.checkCode(field);
+    for (const [index, mention] of mentions) {
+      const text = fields[index]!.literal ?? "";
+      if (mention === "asks" && /\s/.test(text)) for (const part of text.split(/\s+/)) await this.checkPath(literalShellField(part), { mention, inText: messages.has(index) });
+    }
+    this.markMentioned(event.words, expanded, new Set([...mentions.keys()].map((index) => fields[index]!)));
+    this.markRead(event.words, expanded, new Set([...reads].map((index) => fields[index]!)));
+    for (const [redirect, targets] of redirected) {
+      const mention = output !== undefined && />/.test(redirect.op) && !/[<]/.test(redirect.op) ? "writes" : undefined;
+      const read = output !== undefined && redirect.op === "<";
+      if (read) this.markRead([redirect.target!], [targets], new Set(targets));
+      for (const field of targets) await this.checkPath(field, { opened: true, reads: read, changes: !read, mention, reopens: mention !== undefined && this.lineHas(OPEN_FILE) });
+      if (mention !== undefined) this.markMentioned([redirect.target!], [targets], new Set(targets));
+    }
+    if (!refused && this.paths.hit !== undefined) this.instead = insteadOfReading(fields.map((field) => field.literal)) ?? (this.paths.hit.byPattern === true ? insteadOfPattern(this.paths.hit.matched) : undefined);
     this.paths.leaveCommand();
     const effectiveStdin = stdin ?? ownField(this.policy, "stdin");
     const outer = this.gitIsCommand;
     this.gitIsCommand = this.depth === 0 && this.subDepth === 0 && path.basename(fields[0]?.literal ?? "") === "git";
+    const reported = this.reports;
     try {
       await checkShellPrograms(this, fields, 0, effectiveStdin);
     } finally {
       this.gitIsCommand = outer;
     }
+    if (output !== undefined && this.reports === reported) await this.inputText(event.redirects, mentionOfInput(words, output));
     const home = this.param("HOME", { positional: undefined });
     // Only a `cd` that certainly runs here, as bash's own builtin, says where the shell is (`shell-line-paths.ts`).
-    const plain = single && event.certain && this.depth === 0 && this.subDepth === 0 && event.assignments.length === 0 && event.redirects.length === 0
-      && this.functionNames().size === 0 && !/\b(?:alias|enable)\b/.test(this.rawAll);
-    await this.paths.trackCd(fields, home.kind === "text" ? home.text : undefined, /\bCDPATH\b/.test(this.rawAll), plain);
+    const plain = single && event.certain && event.background !== true && this.depth === 0 && this.subDepth === 0 && event.assignments.length === 0 && event.redirects.length === 0
+      && this.functionNames().size === 0 && !this.lineHas(RENAMES);
+    await this.paths.trackCd(fields, home.kind === "text" ? home.text : undefined, this.lineHas(CDPATH), plain);
     const out: Array<readonly [string, string | undefined]> = [];
     for (const target of assignmentTargets(event, this.functionNames().size > 0).targets) {
       if (!target.trackable || target.word === undefined || this.untracked(target.name)) continue;
@@ -498,9 +769,14 @@ class ShellLineWalk implements ShellProgramHost {
 
   /** Record the values a `for` variable takes: literal words, and globs expanded as bash would. */
   private async loop(name: string, words: readonly ShellWord[] | undefined, frame: Frame, scope: ShellExpansionScope, nested: (readonly ShellToken[])[]): Promise<void> {
-    if (words === undefined) { this.setLoop(name, frame.positional?.slice(1)); return; }
+    if (words === undefined) {
+      const given = frame.positional?.slice(1);
+      this.loopMayBeEmpty ||= given === undefined || given.length === 0;
+      this.setLoop(name, given);
+      return;
+    }
     words.forEach((word) => this.inspectQuoted(word));
-    const fields = words.flatMap((word) => expandShellWord(word, scope).map(shellFieldInfo));
+    const fields = words.flatMap((word) => this.fieldsOf(word, scope));
     for (const body of nested) await this.body(body, frame);
     for (const field of fields) await this.checkPath(field);
     let values: string[] | undefined = [];
@@ -509,24 +785,69 @@ class ShellLineWalk implements ShellProgramHost {
       if (found === undefined) { values = undefined; break; }
       values.push(...found);
     }
-    this.setLoop(name, values !== undefined && values.length <= MAX_LOOP_BINDINGS ? values : undefined);
+    // with `nullglob` a pattern that matches nothing is no word
+    this.loopMayBeEmpty ||= values?.length === 0 || (this.paths.globRelaxed && fields.every((field) => field.literal === undefined));
+    this.setLoop(name, this.asValues(values));
+  }
+  /** The values of a variable as the walk keeps them; undefined for more than {@link MAX_VALUES}. */
+  private asValues(values: readonly string[] | undefined): readonly string[] | undefined {
+    if (values === undefined || values.length <= MAX_VALUES) return values;
+    this.leave("unresolvable_path_shape", "more values of a loop or a variable than are checked", TOO_LONG_TO_CHECK);
+    return undefined;
   }
 
   private setLoop(name: string, values: readonly string[] | undefined): void {
-    const previous = this.values.get(name);
+    const earlier = this.earlier.get(name);
+    const previous = earlier === undefined ? this.values.get(name) : this.values.get(name)?.filter((value) => !earlier.has(value));
+    this.earlier.delete(name);
     const merged = this.values.has(name) ? (previous !== undefined && values !== undefined ? [...new Set([...previous, ...values])] : undefined) : values;
-    this.values.set(name, merged !== undefined && merged.length <= MAX_LOOP_BINDINGS ? merged : undefined);
+    this.setValues(name, merged);
   }
-
   private scope(frame: Frame, nested: (readonly ShellToken[])[]): ShellExpansionScope {
+    const spend = (cost: number): void => this.spend(cost);
     return {
-      param: (name) => this.param(name, frame),
+      spend,
+      ...(this.many ? { manyWords: (): never => { throw new ReadingStopped(); } } : { tooManyWords: (detail: string): void => this.leave("unresolvable_path_shape", detail, TOO_LONG_TO_CHECK) }),
+      param: (name) => {
+        const value = this.param(name, frame);
+        spend(charactersIn(value));
+        return value;
+      },
       nested: (body) => { nested.push(body); },
       unresolved: (factor, detail) => this.unresolve(factor, detail),
-      ifsMayChange: /\bIFS\b/.test(this.rawAll)
+      ifsMayChange: this.lineHas(IFS)
     };
   }
+  private spend(cost: number): void {
+    this.readingCost += cost;
+    if (this.readingCost > MAX_READING_COST) throw new ReadingStopped();
+  }
+  /** Whether `pattern` stands in the line or in a line nested in it: asked by each command, looked up once. */
+  private lineHas(pattern: RegExp): boolean {
+    if (this.askedFor !== this.rawAll) {
+      if (this.many) this.spend(this.rawAll.length / 16);
+      this.askedFor = this.rawAll;
+      this.asked.clear();
+    }
+    let has = this.asked.get(pattern);
+    if (has === undefined) {
+      has = regExpTest(pattern, pattern === OPEN_FILE ? this.rawAll.replace(/['"\\]/g, "") : this.rawAll);
+      this.asked.set(pattern, has);
+    }
+    return has;
+  }
 
+  /** A word's fields. A word with nothing to fill in reads the same each time around a loop, so it is read once. */
+  private fieldsOf(word: ShellWord, scope: ShellExpansionScope): readonly ShellFieldInfo[] {
+    const known = this.literalFields.get(word);
+    if (known !== undefined) {
+      scope.spend?.(KNOWN_WORD_COST);
+      return known;
+    }
+    const fields = expandShellWord(word, scope).map(shellFieldInfo);
+    if (word.parts.every((part) => part.kind === "text" && !part.text.includes("~"))) this.literalFields.set(word, fields);
+    return fields;
+  }
   private param(name: string, frame: Frame): ShellParamValue {
     const unknown: ShellParamValue = { kind: "unknown" };
     if (/^[0-9]+$/.test(name)) {
@@ -539,7 +860,7 @@ class ShellLineWalk implements ShellProgramHost {
     if (name === "#" || name === "?" || name === "$" || name === "!") return { kind: "digits" };
     if (name === "-" || name === "_" || this.untracked(name)) return unknown;
     // `cd` changes both, and a static `cd` target is followed only for paths, not for these values.
-    if ((name === "PWD" || name === "OLDPWD") && /\b(?:cd|pushd|popd)\b/.test(this.rawAll)) return unknown;
+    if ((name === "PWD" || name === "OLDPWD") && this.lineHas(MOVES)) return unknown;
     const bound = this.binding.get(name);
     if (bound !== undefined) return { kind: "text", text: bound };
     if (this.values.has(name)) return unknown;
@@ -547,6 +868,88 @@ class ShellLineWalk implements ShellProgramHost {
     const value = this.policy.env[name];
     if (value !== undefined) return { kind: "text", text: value };
     return DIGIT_VARIABLES.has(name) ? { kind: "digits" } : unknown;
+  }
+
+  /** Where the output of a command of the line goes, for {@link mentionedWords}; undefined when that, or its name, is not certain. */
+  private output(fields: readonly ShellFieldInfo[], certain: boolean, opened: readonly ShellFieldInfo[]): Parameters<typeof mentionedWords>[1] | undefined {
+    const words = fields.map((field) => field.literal);
+    this.renamed ||= /^(?:alias|hash|enable)$/.test(words.find((word) => word !== "command" && word !== "builtin") ?? "");
+    if (this.functionNames().size > 0 || this.mayBeRenamed(words)) return undefined;
+    const shown = this.subDepth === 0 && ((certain && this.depth === 0) || !this.piped);
+    return { shown, listed: shown && !this.kept && opened.every((target) => target.literal === "/dev/null"), reused: this.written.some((file) => this.namedAgain(file)) };
+  }
+
+  /** Whether a word of a command may be another program than it says: an alias, a function of the line, or a changed `PATH`. */
+  private mayBeRenamed(words: readonly (string | undefined)[]): boolean {
+    return this.renamed || words.some((word) => word !== undefined && this.functionNames().has(word)) || this.lineHas(FEEDS);
+  }
+
+  /** Whether a file the line writes stands in it a second time, where a program may read the names back. */
+  private namedAgain(file: string | undefined): boolean {
+    if (file === undefined) return true;
+    if (this.againFor !== this.rawAll) { this.againFor = this.rawAll; this.again.clear(); }
+    let again = this.again.get(file);
+    if (again === undefined) {
+      const name = path.basename(file).replace(/[^\w]/g, "\\$&");
+      again = [...this.rawAll.matchAll(new RegExp(`(?<![\\w.-])${name}(?![\\w-])`, "g"))].length > 1;
+      this.again.set(file, again);
+    }
+    return again;
+  }
+
+  private followPipes(tokens: readonly ShellToken[]): void {
+    const readers = tokens.flatMap((token, index) => {
+      if (token.kind !== "op" || !/^\|&?$/.test(token.op)) return [];
+      let end = index + 1;
+      while (end < tokens.length && tokens[end]!.kind !== "op") end += 1;
+      return [tokens.slice(index + 1, end).map((next) => (next.kind === "word" ? plainText(next) : undefined))];
+    });
+    this.piped ||= readers.some((words) => !showsItsInput(words));
+    const written = tokens.flatMap((token) => (token.kind === "redirect" && token.op.includes(">") ? [token.target === undefined ? undefined : plainText(token.target)] : []));
+    this.written.push(...written.filter((file) => !/^(?:\/dev\/(?:null|stdout|stderr)|[12]|-)$/.test(file ?? "")).map((file) => (/^\d+$/.test(file ?? "") ? undefined : file)));
+    this.kept ||= readers.length > 0 && this.written.length > 0;
+    for (const [name, ...files] of readers) if (name === "tee") { this.kept = true; this.written.push(...files.filter((file) => !file?.startsWith("-"))); }
+  }
+
+  /** The here-documents of a command that does not run them as code: `mention` says what it does with their text. */
+  private async inputText(redirects: readonly ShellRedirect[], mention: ShellMention): Promise<void> {
+    for (const { heredoc, target } of redirects) {
+      const span = target === undefined ? undefined : this.spans?.get(target);
+      if (heredoc === undefined || span === undefined || this.depth > 0 || this.subDepth > 0) continue;
+      if (!heredoc.every((part) => part.kind === "text")) continue;
+      const text = heredoc.map((part) => (part.kind === "text" ? part.text : "")).join("");
+      if (mention === "asks") for (const word of new Set(text.split(WORD_BREAK))) await this.checkPath(literalShellField(word), { mention, inText: true });
+      this.mentioned.push(span);
+    }
+  }
+
+  /** Remember the words whose every field is a mention, unless a substitution in one runs a command. */
+  private markMentioned(words: readonly ShellWord[], expanded: readonly (readonly ShellFieldInfo[])[], mentions: ReadonlySet<ShellFieldInfo>): void {
+    if (this.depth > 0 || this.subDepth > 0) return;
+    this.mark(this.mentioned, words, expanded, mentions);
+  }
+
+  /** The same for the words that name what a command only reads, in a substitution too: what it prints there is the file's text. */
+  private markRead(words: readonly ShellWord[], expanded: readonly (readonly ShellFieldInfo[])[], reads: ReadonlySet<ShellFieldInfo>): void {
+    if (this.depth === 0) this.mark(this.onlyRead, words, expanded, reads);
+  }
+
+  private mark(spans: (readonly [number, number])[], words: readonly ShellWord[], expanded: readonly (readonly ShellFieldInfo[])[], mentions: ReadonlySet<ShellFieldInfo>): void {
+    for (const [index, word] of words.entries()) {
+      const span = this.spans?.get(word) ?? (spans === this.onlyRead ? this.innerSpans?.get(word) : undefined);
+      const plain = word.parts.every((part) => part.kind === "text" || (part.kind === "param" && part.quoted) || (part.kind === "command-sub" && showsOnlyText(part.body)));
+      if (span !== undefined && plain && expanded[index]!.every((field) => mentions.has(field) && (field.literal !== undefined || field.unknown))) spans.push(span);
+    }
+  }
+
+  /** The line with a blank for each word remembered so. Line breaks stay, so every other word keeps its line. */
+  unmentionedText(text: string): string {
+    return withBlanks(text, this.mentioned);
+  }
+
+  /** The same with a blank too for each word that names what a command only reads. */
+  unreadText(text: string): string {
+    return withBlanks(text, [...this.mentioned, ...this.onlyRead]);
   }
 
   /** Names the line defines as functions (`f() …`, `function f …`), anywhere in it. */
@@ -600,13 +1003,98 @@ class ShellLineWalk implements ShellProgramHost {
     this.denied ??= { program, ...(via !== undefined ? { via } : {}) };
   }
 
-  unresolve(factor: ShellLineUnresolvedFactor, detail: string): void {
-    if (factor === "unresolvable_shell_construct") this.policy.onUnresolvableConstruct?.(detail);
-    const key = `${factor}:${detail}`;
-    if (!this.unresolved.has(key) && this.unresolved.size < MAX_UNRESOLVED) this.unresolved.set(key, { factor, detail });
+  unresolve(factor: ShellLineUnresolvedFactor, detail: string, file?: string): void {
+    if (factor === "unresolvable_shell_construct") { this.reports += 1; this.policy.onUnresolvableConstruct?.(detail); }
+    const key = `${factor}:${detail}:${file ?? ""}`;
+    if (!this.unresolved.has(key) && this.unresolved.size < MAX_UNRESOLVED) this.unresolved.set(key, { factor, detail, ...(file !== undefined ? { path: file } : {}) });
   }
 
-  private async checkPath(field: ShellFieldInfo, options?: { readonly opened?: boolean; readonly excluded?: boolean }): Promise<void> {
+  /** Report the paths that may be read inside a longer word, such as the code of `python3 -c`, for a program that may read or change them. */
+  private async checkCode(field: ShellFieldInfo): Promise<void> {
+    if (this.policy.mayRead === undefined || field.literal === undefined) return;
+    const parts = field.literal.split(/[^\w.\/~+@%-]+/);
+    if (parts.length > 1) for (const part of new Set(parts)) if (/[./]/.test(part)) await this.checkPath(literalShellField(part), { readableOnly: true });
+  }
+
+  private async checkPath(field: ShellFieldInfo, options?: { readonly opened?: boolean; readonly excluded?: boolean; readonly git?: boolean; readonly mention?: ShellMention | undefined; readonly patterns?: PatternUse; readonly inText?: boolean; readonly reopens?: boolean; readonly reads?: boolean; readonly changes?: boolean; readonly readableOnly?: boolean }): Promise<void> {
     if (this.denied === undefined) await this.paths.check(field, options);
   }
 }
+
+function withBlanks(text: string, spans: readonly (readonly [number, number])[]): string {
+  const pieces: string[] = [];
+  let at = 0;
+  for (const [start, end] of [...spans].sort((a, b) => a[0] - b[0])) {
+    if (end <= at) continue;
+    const from = Math.max(start, at);
+    pieces.push(text.slice(at, from), text.slice(from, end).replace(/[^\n]/g, " "));
+    at = end;
+  }
+  return pieces.join("") + text.slice(at);
+}
+
+/** Whether a substitution is `cat` with a here-document that expands nothing, which is how a message of several lines is often written. */
+function showsOnlyText(body: readonly ShellToken[]): boolean {
+  const tokens = body.filter((token) => token.kind !== "op" || token.op !== "\n");
+  const [command, input] = tokens;
+  return tokens.length === 2 && command?.kind === "word" && plainText(command) === "cat" && input?.kind === "redirect" && input.heredoc?.every((part) => part.kind === "text") === true;
+}
+/** What {@link ShellLineWalk.lineHas} looks for. */
+const GIT_DIRECTORY = /\bGIT_(?:COMMON_)?DIR\b/;
+const IFS = /\bIFS\b/;
+const CDPATH = /\bCDPATH\b/;
+const MOVES = /\b(?:cd|pushd|popd)\b/;
+const RENAMES = /\b(?:alias|enable)\b/;
+const FEEDS = /[<>]\(|\bcoproc\b|\bPATH=/;
+/** A file that is open, by its number (`/dev/fd/3` reads one that is open for writing); looked for with the quotes taken out. */
+const OPEN_FILE = /\/(?:dev|proc)\b(?!\/null\b)/;
+/** The words of an event that bash expands braces in. */
+function expandedWords(event: ShellEvent): readonly ShellWord[] {
+  if (event.kind === "arith") return [];
+  if (event.kind !== "command") return event.words ?? [];
+  return [...event.words, ...event.redirects.flatMap((redirect) => (redirect.target === undefined ? [] : [redirect.target]))];
+}
+/** Every way to take one value of each list, the last list changing first. */
+function* combinations(lists: readonly (readonly string[])[]): Generator<readonly string[]> {
+  if (lists.some((list) => list.length === 0)) return;
+  const at = lists.map(() => 0);
+  for (;;) {
+    yield at.map((value, index) => lists[index]![value]!);
+    let index = lists.length - 1;
+    for (; index >= 0; index -= 1) {
+      at[index]! += 1;
+      if (at[index]! < lists[index]!.length) break;
+      at[index] = 0;
+    }
+    if (index < 0) return;
+  }
+}
+/** Words and arrays another shell may not have. */
+const BASH_WORDS = /\b(?:declare|typeset|builtin|time)\b|\w\[/;
+/** The output of a command may go to another one, or a name may stand for something else. */
+const OUTPUT_READ_AGAIN = /(?:^|[^|])\|(?!\|)|[<>]\(|\b(?:exec|coproc|alias|enable|hash)\b/;
+/**
+ * Whether the shell reads no startup file before the line: not a login or interactive shell (`bash -lc`, as the shell tool
+ * starts it, is one), and no file named by the environment.
+ */
+function readsNoProfile(argv: readonly string[], command: number, env: ShellLineGuardPolicy["env"]): boolean {
+  return /^(?:bash|dash|sh)$/.test(path.basename(argv[0]!)) && argv.slice(1, command).every((word) => /^-[a-z]+$/.test(word) && !/[ilo]/.test(word))
+    && !env["BASH_ENV"] && !env["ENV"];
+}
+/** What a variable held at a point of the line; `values` undefined: not known, `sure` false: perhaps something else too. */
+interface Held {
+  readonly values: readonly string[] | undefined;
+  readonly sure: boolean;
+  /** The line has not set it so far, and it is not in the environment. */
+  readonly unset?: boolean;
+}
+
+const NOT_READ_TO_ITS_END = "the line could not be checked to its end";
+/** The refusal of a line past {@link MAX_READING_COST}, where nobody can be asked. */
+const TOO_LONG_TO_CHECK =
+  "The command line is too long to check once its variables and loops are filled in, so it was not run. "
+  + "Save it as a script file and run that file, or split it into shorter commands.";
+/** The same for a line with more levels than the readers can follow. */
+const NESTED_TOO_DEEPLY =
+  "The command line is nested too deeply to check, so it was not run. "
+  + "Save it as a script file and run that file, or split it into shorter commands.";

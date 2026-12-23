@@ -7,6 +7,9 @@ import {
 import { buildSlashCommandPreview, slashCommandOpensArgumentComposer } from "./slash-command-preview.js";
 import { formatRetiredChatCommandLine } from "../command-retirement.js";
 import { allSlashCommandEntries, allSlashCommandNames, projectSlashCommandEntriesFromSpecs, resolveTuiSlash, renderTuiHelp, sessionMutationCommandOf, shouldDispatchSlashToRemoteController, TUI_NATIVE_COMMANDS } from "./slash.js";
+// Loaded here, because the command list loads them on first use and a test's time limit should not cover that.
+import "../command-palette.js";
+import "../external-platform-surface.js";
 
 describe("resolveTuiSlash", () => {
   it("maps native commands (and aliases) to actions", () => {
@@ -186,6 +189,9 @@ describe("resolveTuiSlash", () => {
 
   it("resolves `/undo` and `/redo` (UI-G1)", () => {
     expect(resolveTuiSlash("/undo")).toEqual({ kind: "undo" });
+    expect(resolveTuiSlash("/undo --force")).toEqual({ kind: "undo", force: true });
+    expect(resolveTuiSlash("/redo --force")).toEqual({ kind: "redo", force: true });
+    expect(resolveTuiSlash("/undo --force --json")).toEqual({ kind: "undo", force: true });
     expect(resolveTuiSlash("/redo")).toEqual({ kind: "redo" });
   });
 
@@ -280,7 +286,7 @@ describe("resolveTuiSlash", () => {
     expect(nine.kind === "usage" ? nine.text : "").toContain('"nine"');
     const verb = resolveTuiSlash("/society-config width 3");
     expect(verb.kind).toBe("usage");
-    expect(verb.kind === "usage" ? verb.text : "").toContain("/society-config [depth <0-4>|agents <n>]");
+    expect(verb.kind === "usage" ? verb.text : "").toContain("/society-config [depth <n|unlimited>|agents <n|unlimited>]");
     const h = spyHandlers();
     expect(routeChatSubmit("/society-config depth nine", h)).toBe("usage");
     expect(h.calls.societyConfig).toBeUndefined();

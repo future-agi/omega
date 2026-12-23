@@ -84,6 +84,22 @@ test("Windows is a required platform job whose gating build is the one it has pa
   assert.ok(order(/src\/subagent-command\.test\.ts/) < firstReportOnly);
 });
 
+test("the Windows path smoke runs all five suites before reporting failures", () => {
+  const windows = job("subagents-windows") ?? "";
+  const smoke = windows.slice(windows.indexOf("name: Run the Windows path, files and CLI smoke"));
+  for (const command of [
+    "src/file-lock.test.ts src/file-store-lock.test.ts src/plugin-registry.test.ts",
+    "src/chat/session-store-v2.test.ts src/chat/tui/components/Branding.test.tsx src/chat/tui/components/StatusBar.test.tsx src/chat/tui/red-green-evidence.test.ts src/run-mcp-gated-refusal.test.ts",
+    "src/worker/typescript.test.ts",
+    "src/deploy/project-check.test.ts",
+    "src/memory-eval-embedder.test.ts",
+  ]) assert.match(smoke, new RegExp(command.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
+  assert.doesNotMatch(smoke, /src\/chat\/config\.test\.ts/);
+  assert.match(smoke, /Invoke-WindowsSuite/);
+  assert.match(smoke, /suiteFailures/);
+  assert.match(smoke, /Count -gt 0/);
+});
+
 test("macOS reports without gating and is not a required check yet", () => {
   assertPlatformSmoke("platform-macos", "macos-latest");
   assert.match(job("platform-macos"), /^ {4}continue-on-error: true$/m);

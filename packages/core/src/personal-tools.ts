@@ -12,11 +12,15 @@ import { withoutEvidenceFields } from "./tool-evidence-projection.js";
 import { createPermissionGuardedTools, type PermissionController, type ToolPermissionEnforcementOptions } from "./permissions.js";
 import { COMPOUND_FILE_FORMAT, detectBinaryBytes, findNulCharacter, type BinaryFileVerdict } from "./file-text-shape.js";
 import { detectShellNetworkIsolation } from "./network-isolation.js";
-import { FILE_READ_DEFAULT_LINE_LIMIT, FILE_READ_HARD_CHAR_CAP, windowFileContent } from "./file-read-window.js";
+import { readFileBytesWithCancellation } from "./wsl-mounts.js";
+import { detectScratchWriteRefusal } from "./scratch-write-refusal.js";
+import { FILE_READ_DEFAULT_LINE_LIMIT, FILE_READ_HARD_CHAR_CAP } from "./file-read-window.js";
+import { readFileWindow } from "./file-read-outline.js";
 import { documentSourceMaxBytes, isDocumentTextSource } from "./document-text.js";
 import { documentFileReadResult } from "./file-read-document.js";
 import { fileMutationKey, withFileMutationLock, withSandboxFileLock } from "./file-mutation-queue.js";
-import { appendRefusal, readBeforeWrite, replacedFields } from "./file-write-replaced.js";
+import { appendRefusal, previousContentEvidence, readBeforeWrite, replacedFields, shrinkRefusal } from "./file-write-replaced.js";
+import { forgetFileContent, hasSeenFile, rememberFileContent, unseenChangeFields } from "./file-last-seen.js";
 import { COMMAND_OUTPUT_DEFAULT_CHARS, COMMAND_OUTPUT_SANDBOX_KEEP_BYTES, COMMAND_STDERR_DEFAULT_CHARS, spillCommandOutput } from "./command-output-spill.js";
 import { decodeBase64FileContent, resolveBinaryWriteMaxBytes } from "./file-write-binary.js";
 import { planTerminalExecCommand, terminalExecShellLineRefusal, terminalExecSpawnArgv } from "./terminal-exec-command.js";
@@ -477,9 +481,9 @@ export function createCorePersonalTools(options: CorePersonalToolOptions = {}): 
       inputSchema: {
         type: "object",
         properties: {
-          path: { type: "string", description: "Directory relative to the workspace root. Empty or omitted lists the root." },
-          maxEntries: { type: "number", description: "Maximum entries to return, capped by the tool." },
-          offset: { type: "number", description: "Zero-based entry offset for paging large directories." }
+          path: { type: "string", description: "Directory relative to the workspace root (default the root)." },
+          maxEntries: { type: "number", description: "Maximum entries to return." },
+          offset: { type: "number", description: "Entries to skip, to page a large directory." }
         },
         additionalProperties: false
       },
@@ -570,25 +574,25 @@ export function createCorePersonalTools(options: CorePersonalToolOptions = {}): 
       description:
         "Read text or images inside the active sandbox; a .docx, .pptx, .xlsx or .pdf file comes back as its " +
         `extracted text. PNG, JPEG, static GIF and WebP images up to ${VIEW_IMAGE_MAX_BYTES} bytes are attached ` +
-        "when the model supports image tool results; otherwise they keep their binary-file label. " +
-        `With no offset or limit, one call returns the whole file ` +
+        "when the model supports image tool results. " +
+        `Without offset or limit, one call returns the whole file ` +
         `up to ${FILE_READ_DEFAULT_LINE_LIMIT} lines and ${maxContentChars} characters, so read a file whole unless it ` +
-        "is larger. A larger file comes back cut at a line boundary, with totalLines and nextOffset: continue from " +
-        "nextOffset (and nextCharOffset as charOffset inside a long line). Refuses other binary files instead of corrupting them.",
+        "is larger. A larger source file comes back as its outline (top-level lines with line numbers): read the part you need with offset and limit. " +
+        "Any other cut read gives totalLines and nextOffset: continue from nextOffset (nextCharOffset as charOffset inside a long line). Refuses other binary files.",
       inputSchema: {
         type: "object",
         properties: {
           path: { type: "string" },
-          offset: { type: "number", description: "1-based first line to return (default 1)." },
+          offset: { type: "number", description: "1-based first line (default 1)." },
           charOffset: {
             type: "integer", minimum: 0,
-            description: "Text files: 0-based character offset within the first rendered line (default 0). Pass nextCharOffset with nextOffset; keep lineNumbers unchanged."
+            description: "0-based, in the first line. Pass it with nextOffset; keep lineNumbers unchanged."
           },
-          limit: { type: "number", description: `Maximum lines to return (default ${FILE_READ_DEFAULT_LINE_LIMIT}). Omit it to read the whole file.` },
-          maxChars: { type: "number", description: `Character budget for this window, clamped to ${FILE_READ_HARD_CHAR_CAP}.` },
+          limit: { type: "number", description: `Maximum lines (default ${FILE_READ_DEFAULT_LINE_LIMIT}). Omit it to read the whole file.` },
+          maxChars: { type: "number", description: `Character budget, at most ${FILE_READ_HARD_CHAR_CAP}.` },
           lineNumbers: {
             type: "boolean",
-            description: "Prefix each content line with its 1-based source line number so findings can be cited as path:line. Disabled by default."
+            description: "Prefix each line with its line number, to cite path:line (default false)."
           }
         },
         required: ["path"],
@@ -615,7 +619,7 @@ export function createCorePersonalTools(options: CorePersonalToolOptions = {}): 
         const documentMaxBytes = Math.max(documentSourceMaxBytes(filePath) ?? 0, FILE_READ_MAX_BYTES);
         let bytes: Uint8Array;
         try {
-          bytes = await context.sandbox.readFileBytes(filePath, documentMaxBytes + 1);
+          bytes = await readFileBytesWithCancellation(context.sandbox, filePath, documentMaxBytes + 1, context.signal);
         } catch (error) {
           // OMEGA-QA-047 — a directory answers with a typed, actionable result, never the raw errno.
           if (isDirectoryReadError(error)) { return directoryReadResult("file_read", filePath); }
@@ -639,7 +643,7 @@ export function createCorePersonalTools(options: CorePersonalToolOptions = {}): 
           // The ordinary text read may contain only a prefix. Re-read at the image bound before
           // emitting anything; non-image files retain their existing read bounds and behavior.
           if (bytes.byteLength > documentMaxBytes && documentMaxBytes < VIEW_IMAGE_MAX_BYTES) {
-            bytes = await context.sandbox.readFileBytes(filePath, VIEW_IMAGE_MAX_BYTES + 1);
+            bytes = await readFileBytesWithCancellation(context.sandbox, filePath, VIEW_IMAGE_MAX_BYTES + 1, context.signal);
           }
           if (bytes.byteLength > VIEW_IMAGE_MAX_BYTES) {
             return oversizedLocalReadResult("file_read", filePath, VIEW_IMAGE_MAX_BYTES, detectBinaryBytes(bytes));
@@ -672,7 +676,7 @@ export function createCorePersonalTools(options: CorePersonalToolOptions = {}): 
             ...(optionalNumber(input, "limit") !== undefined ? { limit: optionalNumber(input, "limit") as number } : {})
           });
         }
-        const content = Buffer.from(bytes).toString("utf8");
+        const content = Buffer.from(bytes).toString("utf8"); await rememberFileContent(context.sandbox, filePath, bytes);
         const verdict: BinaryFileVerdict | undefined = detectBinaryBytes(bytes);
         const spreadsheetByName = path.extname(filePath).toLocaleLowerCase("en-US") === ".xlsx";
         if (verdict !== undefined || spreadsheetByName) {
@@ -698,11 +702,11 @@ export function createCorePersonalTools(options: CorePersonalToolOptions = {}): 
             evidence: { path: filePath, contentBytes: size, binaryFormat: format }
           };
         }
-        const window = windowFileContent(content, {
+        const window = readFileWindow(content, {
           maxChars,
           lineNumbers,
           charOffset: nonNegativeInteger(input, "charOffset", 0),
-          path: filePath,
+          path: filePath, outline: ["offset", "limit", "charOffset"].every((key) => declaredField(input, key) === undefined),
           ...(optionalNumber(input, "offset") !== undefined ? { offset: optionalNumber(input, "offset") as number } : {}),
           ...(optionalNumber(input, "limit") !== undefined ? { limit: optionalNumber(input, "limit") as number } : {})
         });
@@ -715,7 +719,7 @@ export function createCorePersonalTools(options: CorePersonalToolOptions = {}): 
           truncated: window.truncated,
           ...(window.nextOffset !== undefined ? { nextOffset: window.nextOffset } : {}),
           ...(window.nextCharOffset !== undefined ? { nextCharOffset: window.nextCharOffset } : {}),
-          ...(window.notice !== undefined ? { notice: window.notice } : {}),
+          ...(window.notice !== undefined ? { notice: window.notice } : {}), ...(window.outline === true ? { outline: true } : {}),
           evidence: {
             path: filePath,
             contentPreview: truncate(window.text, 2_000),
@@ -1071,13 +1075,14 @@ export function createCorePersonalTools(options: CorePersonalToolOptions = {}): 
       // file. Over existing content the diff's `-` lines are the content the write replaced, which the model never
       // sent, so the result itself says what happened (file-write-replaced.ts). The TUI reads the diff from the
       // ToolResult, which keeps it.
-      projectResultForModel: withoutEvidenceFields(["contentPreview", "diff"]),
+      projectResultForModel: withoutEvidenceFields(["contentPreview", "diff", "previousSha256", "previousNotUtf8"]),
       description:
-        "Write a file inside the active sandbox. `content` is UTF-8 text by default. For a binary file " +
-        "(PNG, JPEG, PDF, XLSX, ZIP), set encoding to \"base64\" and send the file's bytes as standard " +
+        "Write a file inside the active sandbox. Over an existing file, `content` replaces the whole file: to change " +
+        "or add part of a file, edit it in place instead. For a binary file, " +
+        "set encoding to \"base64\" and send standard " +
         `base64 (at most ${Math.floor(maxBinaryWriteBytes / (1024 * 1024))} MiB decoded). ` +
-        "For a large text file, split the content into smaller calls: omit `mode` (or use `mode: \"overwrite\"`) " +
-        "for the first chunk, then use `mode: \"append\"` for each later chunk. Append mode is UTF-8 only.",
+        "Send a large text file in chunks: the first call without `mode`, " +
+        "each later one with `mode: \"append\"` (UTF-8 only).",
       inputSchema: {
         type: "object",
         properties: {
@@ -1086,12 +1091,16 @@ export function createCorePersonalTools(options: CorePersonalToolOptions = {}): 
           encoding: {
             type: "string",
             enum: ["utf8", "base64"],
-            description: "\"utf8\" (default) writes content as text; \"base64\" writes the bytes it encodes."
+            description: "Default utf8."
+          },
+          overwrite: {
+            type: "boolean",
+            description: "Set true to replace an existing file with content less than half its size; else refused."
           },
           mode: {
             type: "string",
             enum: ["overwrite", "append"],
-            description: "\"overwrite\" (default) replaces the file; \"append\" adds this UTF-8 chunk to the end."
+            description: "Default overwrite."
           }
         },
         required: ["path", "content"],
@@ -1133,14 +1142,16 @@ export function createCorePersonalTools(options: CorePersonalToolOptions = {}): 
           }
           const bytes = decoded.bytes;
           return withSandboxFileLock(context.sandbox, filePath, async () => {
+            const overwrite = declaredField(input, "overwrite") === true;
+            const before = !overwrite || await hasSeenFile(context.sandbox, filePath) ? await readBeforeWrite(context.sandbox, filePath) : undefined;
+            const refusal = overwrite || before === undefined ? undefined : shrinkRefusal(filePath, before, bytes);
+            if (refusal !== undefined) return { path: filePath, ok: false, error: refusal, evidence: { path: filePath } };
             await writeBytes.call(context.sandbox, filePath, bytes);
             return {
-              path: filePath,
-              bytes: bytes.byteLength,
-              encoding: "base64",
+              path: filePath, bytes: bytes.byteLength, encoding: "base64", ...(await unseenChangeFields(context.sandbox, filePath, before, bytes, "")),
               evidence: { path: filePath, bytes: bytes.byteLength, encoding: "base64" }
             };
-          });
+          }, context.signal);
         }
         const nul = findNulCharacter(content);
         if (nul !== undefined) {
@@ -1161,7 +1172,9 @@ export function createCorePersonalTools(options: CorePersonalToolOptions = {}): 
           // Missing file ⇒ old="" ⇒ the diff is rendered as an Added file. A file that is there but could not be
           // read gets no diff: one from "" would present it as Added too. A read failure never blocks the write.
           const before = await readBeforeWrite(context.sandbox, filePath);
-          const refusal = mode === "append" ? appendRefusal(filePath, before) : undefined;
+          // An append only adds to the file, so it can never delete most of it.
+          const refusal = mode === "append" ? appendRefusal(filePath, before)
+            : declaredField(input, "overwrite") === true ? undefined : shrinkRefusal(filePath, before, content);
           if (refusal !== undefined) return { path: filePath, ok: false, error: refusal, evidence: { path: filePath } };
           const nextContent = mode === "append" && before.state === "read"
             ? before.text + content
@@ -1175,26 +1188,27 @@ export function createCorePersonalTools(options: CorePersonalToolOptions = {}): 
             bytes: Buffer.byteLength(content, "utf8"),
             ...(mode === "append" ? { mode, totalBytes: Buffer.byteLength(nextContent, "utf8") } : {}),
             // From the bytes read before the write, not the diff, which is "" for a file pair too large to diff.
-            ...replacedFields(before, nextContent),
+            ...replacedFields(before, nextContent), ...(mode === "append" ? (await rememberFileContent(context.sandbox, filePath, nextContent, before.state === "read" ? before.text : undefined), {}) : await unseenChangeFields(context.sandbox, filePath, before, nextContent, diff)),
             evidence: {
               path: filePath,
               contentPreview: truncate(content, 2_000),
-              ...(diff.length > 0 ? { diff } : {})
+              ...(diff.length > 0 ? { diff } : {}),
+              ...previousContentEvidence(before)
             }
           };
-        });
+        }, context.signal);
       }
     }),
     defineTool({
       name: "file_delete", mutating: true,
       description:
         "Delete a file or directory inside the active sandbox. A non-empty directory needs recursive:true. " +
-        "Irreversible; governed by the sandbox anti-leak.",
+        "Irreversible.",
       inputSchema: {
         type: "object",
         properties: {
           path: { type: "string" },
-          recursive: { type: "boolean", description: "Required to delete a directory and everything under it." }
+          recursive: { type: "boolean" }
         },
         required: ["path"],
         additionalProperties: false
@@ -1249,13 +1263,13 @@ export function createCorePersonalTools(options: CorePersonalToolOptions = {}): 
     defineTool({
       name: "file_move", mutating: true,
       description:
-        "Move/rename or copy a file inside the active sandbox, preserving its bytes (so it is safe for " +
-        "images and other binaries, which a read-then-write is not). Creates missing parent directories.",
+        "Move/rename or copy a file inside the active sandbox, preserving its bytes (safe for " +
+        "binaries, unlike a read-then-write). Creates missing parent directories.",
       inputSchema: {
         type: "object",
         properties: {
-          from: { type: "string", description: "Existing path." },
-          to: { type: "string", description: "Destination path." },
+          from: { type: "string" },
+          to: { type: "string" },
           copy: { type: "boolean", description: "Copy instead of moving (default false)." },
           overwrite: { type: "boolean", description: "Replace an existing destination (default false)." }
         },
@@ -1295,9 +1309,9 @@ export function createCorePersonalTools(options: CorePersonalToolOptions = {}): 
         const secondKey = firstKey === fromKey ? toKey : fromKey;
         return withFileMutationLock(firstKey, () =>
           withFileMutationLock(secondKey, async () => {
-            await operation.call(context.sandbox, from, to, { overwrite });
+            await operation.call(context.sandbox, from, to, { overwrite }); forgetFileContent(toKey);
             return { from, to, moved: !copy, copied: copy, evidence: { from, to } };
-          })
+          }, context.signal), context.signal
         );
       }
     }),
@@ -1355,6 +1369,7 @@ export function createCorePersonalTools(options: CorePersonalToolOptions = {}): 
         // Environment honesty: when the failure is the sandbox's missing network, the result must
         // SAY so (with the web-tool routing advice) instead of leaving a bare resolver error.
         const networkIsolation = detectShellNetworkIsolation(result);
+        const scratchWriteRefused = detectScratchWriteRefusal(result);
         // Nothing the command printed is lost: an over-budget stream is saved whole and shown as head + tail.
         const spill = {
           tool: "terminal_exec",
@@ -1382,6 +1397,7 @@ export function createCorePersonalTools(options: CorePersonalToolOptions = {}): 
           stdout: stdout.text,
           stderr: stderr.text,
           ...(networkIsolation !== undefined ? { networkIsolation } : {}),
+          ...(scratchWriteRefused !== undefined ? { scratchWriteRefused } : {}),
           evidence: {
             commandLine: [command, ...args],
             stdoutPreview: truncate(result.stdout, Math.min(maxStdoutChars, 2_000)),

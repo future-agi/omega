@@ -5,6 +5,9 @@ import { InMemoryDurableRunStore, InMemoryMemoryStore, type ModelProvider, type 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ChatCommandIo } from "./chat/types.js";
 import { chatCommand } from "./chat-command.js";
+import { useOwnOmegaHome } from "./chat/own-omega-home.test-helper.js";
+
+useOwnOmegaHome();
 
 const signals = ["SIGINT", "SIGTERM"] as const;
 type Counts = Record<(typeof signals)[number], number>;

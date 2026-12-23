@@ -192,16 +192,28 @@ describe("submit disambiguation — Enter behaves the same typed or coalesced", 
     expect(drive(["hello"])).toEqual([{ kind: "raw" }]);
   });
 
+  it("every Enter counts once the terminal is known to mark its pastes, and a marked paste stays one", () => {
+    let known = true;
+    const decoder = createPasteDecoder({ known: () => known, forget: () => { known = false; } });
+    expect(decoder.push("/help\rzwei\nLinien 你好\r\nrest")).toEqual([
+      { kind: "text", text: "/help" }, { kind: "submit" }, { kind: "paste", text: "zwei\nLinien 你好" }, { kind: "submit" }, { kind: "text", text: "rest" },
+    ]);
+    expect(decoder.push("[200~!one\rtwo\r[201~")).toEqual([{ kind: "paste", text: "!one\ntwo\n" }]);
+    decoder.push("[200~cut");
+    decoder.flush(); // the end marker did not come: what follows may still be that paste
+    expect(decoder.push("a\rb\r")).toEqual([{ kind: "paste", text: "a\nb\n", unmarked: true }]);
+  });
+
   it("an unbracketed MULTI-line chunk is a paste, not a submit", () => {
     expect(drive(["line one\nline two"])).toEqual([
-      { kind: "paste", text: "line one\nline two" }
+      { kind: "paste", text: "line one\nline two", unmarked: true }
     ]);
   });
 
   it("an unbracketed multi-line chunk ending in a break is still a paste", () => {
     const events = drive(["line one\nline two\n"]);
     expect(events.some((e) => e.kind === "submit")).toBe(false);
-    expect(events).toEqual([{ kind: "paste", text: "line one\nline two\n" }]);
+    expect(events).toEqual([{ kind: "paste", text: "line one\nline two\n", unmarked: true }]);
   });
 
   it("control chords are never reinterpreted", () => {

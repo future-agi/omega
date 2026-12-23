@@ -51,6 +51,15 @@ function throwingClient(message: string, onClose?: () => void): McpClient {
 }
 
 describe("probeMcpServer — connect + list + latency, no config write", () => {
+  it.each([
+    ["a command", { command: "API_TOKEN=FAKE-VALUE srv" }, "spawn API_TOKEN=FAKE-VALUE srv ENOENT", "API_TOKEN=[hidden]"],
+    ["an address", { url: "https://u:FAKE-VALUE@h.example/mcp" }, "cannot open https://u:FAKE-VALUE@h.example/mcp", "https://[hidden]@h.example/mcp"]
+  ])("shows %s inside the error text without its values", async (_what, server, message, shown) => {
+    const result = await probeMcpServer({ name: "db", ...server }, { mcpClientFactory: () => throwingClient(message), env: env() });
+    expect(JSON.stringify(result)).not.toContain("FAKE-VALUE");
+    expect(result).toMatchObject({ connected: false, error: expect.stringContaining(shown), note: expect.stringContaining(shown) });
+  });
+
   it("connects, counts tools, sorts names, and times the round trip with the injected clock", async () => {
     const result = await probeMcpServer(
       { name: "notion", command: "notion-mcp" },

@@ -169,6 +169,24 @@ describe("ChatApp — T7 · App consumes the LIVE draft, never its render-lagged
     expect(turnQueue.snapshot().items[0]?.input).toBe(head + tail);
   });
 
+  it("Ctrl+S on a pasted draft that waits for the next turn tells the controller what was pasted", async () => {
+    const turnQueue = createTuiTurnQueue();
+    const noted: string[][] = [];
+    const controller = Object.assign(createSteeringController(turnQueue), {
+      canSteerNow: () => false,
+      notePastedText: (payloads: readonly string[]) => { noted.push([...payloads]); }
+    });
+    const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} />);
+    await goBusy(stdin, lastFrame);
+    const pasted = Array.from({ length: 12 }, (_, i) => `line ${i} @notes.txt`).join("\n");
+    stdin.write(pasted);
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("[pasted 12 lines"));
+    stdin.write("\u0013");
+    await vi.waitFor(() => expect(turnQueue.size()).toBe(1));
+    expect(turnQueue.snapshot().items[0]?.input).toBe(pasted);
+    expect(noted).toEqual([[pasted]]);
+  });
+
   it("the Esc flush restores the live draft AHEAD of a pending steer, instead of overwriting it", async () => {
     const turnQueue = createTuiTurnQueue();
     const { lastFrame, stdin } = render(
@@ -282,5 +300,53 @@ describe("ChatApp — T7 · App consumes the LIVE draft, never its render-lagged
 
     await vi.waitFor(() => expect(opened.length).toBe(1));
     expect(opened[0]).toBe("fix the flaky test");
+  });
+
+  /** A controller whose folders never answer, so an Enter behind an `@` word waits. */
+  function unreadFolders(turnQueue: TuiTurnQueue) {
+    const listPathEntries = vi.fn(() => new Promise<never>(() => {}));
+    const controller = Object.assign(createSteeringController(turnQueue), { listPathEntries });
+    const submit = vi.spyOn(controller, "submit");
+    const steer = vi.spyOn(controller as unknown as { steer: (text: string) => TuiSteerAck }, "steer");
+    return { controller, submit, steer, asked: () => vi.waitFor(() => expect(listPathEntries).toHaveBeenCalled()) };
+  }
+
+  it("$EDITOR right behind an Enter that waits for a folder does not get the message, which goes out once", async () => {
+    const { controller, submit, asked } = unreadFolders(createTuiTurnQueue());
+    const opened: string[] = [];
+    const { lastFrame, stdin } = render(
+      <ChatApp controller={controller} initialStatus={STATUS} columns={100} editInEditor={(line) => { opened.push(line); return line; }} />
+    );
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+    stdin.write("ask @bo");
+    await asked();
+    await settle();
+    stdin.write("b"); // the composer alone paints this, so App gets the next key first
+    await settle(60);
+    stdin.write("\r");
+    stdin.write("\u0007");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("the editor opens once this turn finishes"));
+    await settle(1_200); // past the longest wait for a folder
+    expect(submit.mock.calls.map(([text]) => text)).toEqual(["ask @bob"]);
+    expect(composerDraft(lastFrame() ?? "")).toBe("");
+    expect(opened).toEqual([]);
+  });
+
+  it("Ctrl+S right behind an Enter that waits for a folder delivers the message once", async () => {
+    const turnQueue = createTuiTurnQueue();
+    const { controller, steer, asked } = unreadFolders(turnQueue);
+    const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} />);
+    await goBusy(stdin, lastFrame);
+    stdin.write("ask @bo");
+    await asked();
+    await settle();
+    stdin.write("b"); // the composer alone paints this, so App gets the next key first
+    await settle(60);
+    stdin.write("\r");
+    stdin.write("\u0013");
+    await settle(1_200); // past the longest wait for a folder
+    expect(steer.mock.calls.map(([text]) => text)).toEqual(["ask @bob"]);
+    expect(turnQueue.size()).toBe(0);
+    expect(composerDraft(lastFrame() ?? "")).toBe("");
   });
 });

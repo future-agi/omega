@@ -4,6 +4,7 @@ import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { storePathOf } from "../held-directory.test-support.js";
 import { InMemoryMemoryStore } from "../stores/memory.js";
 import { DreamingEngine } from "./engine.js";
 import { DreamScheduler } from "./scheduler.js";
@@ -219,28 +220,40 @@ describe("DreamScheduler and a schedule file another process saves at the same m
     return { scheduler, configPath, turnOff: () => writeFileSync(configPath, JSON.stringify({ ...on, enabled: false, maxCostUsd: 0 })) };
   }
 
-  /** Run `other` once around the first `name` call on `file`, then `run` goes on. */
-  async function during(name: "readFile" | "stat", when: "before" | "after", file: string, other: () => void, run: () => Promise<unknown>) {
-    const real = fsPromises[name] as (...args: unknown[]) => Promise<unknown>;
-    const restore = () => {
-      Object.assign(fsPromises, { [name]: real });
-      syncBuiltinESMExports();
-    };
+  /** Run `other` once at that moment of `run`: after the scheduler read `file`, or after it put its own version in place. */
+  async function during(moment: "read" | "published", file: string, other: () => void, run: () => Promise<unknown>) {
+    const { open, rename } = fsPromises;
     let ran = false;
-    const hooked = async (...args: unknown[]) => {
-      if (args[0] !== file || ran) return real(...args);
+    const once = () => {
+      if (ran) return;
       ran = true;
-      if (when === "before") other();
-      const result = await real(...args);
-      if (when === "after") other();
-      return result;
+      other();
     };
-    Object.assign(fsPromises, { [name]: hooked });
+    const hooked = {
+      open: async (...args: Parameters<typeof open>) => {
+        const handle = await open(...args);
+        if (moment !== "read" || storePathOf(args[0]) !== file) return handle;
+        const readFile = handle.readFile.bind(handle);
+        return Object.assign(handle, {
+          readFile: async () => {
+            const text = await readFile();
+            once();
+            return text;
+          }
+        });
+      },
+      rename: async (...args: Parameters<typeof rename>) => {
+        await rename(...args);
+        if (moment === "published" && storePathOf(args[1]) === file) once();
+      }
+    };
+    Object.assign(fsPromises, hooked);
     syncBuiltinESMExports();
     try {
       await run();
     } finally {
-      restore();
+      Object.assign(fsPromises, { open, rename });
+      syncBuiltinESMExports();
     }
     expect(ran).toBe(true);
   }
@@ -248,7 +261,7 @@ describe("DreamScheduler and a schedule file another process saves at the same m
   it("does not run once it is turned off while the scheduler was reading the file", async () => {
     const { scheduler, configPath, turnOff } = await makeScheduler();
     writeFileSync(configPath, JSON.stringify(on));
-    await during("readFile", "after", configPath, turnOff, () => scheduler.loadConfig());
+    await during("read", configPath, turnOff, () => scheduler.loadConfig());
 
     expect(await scheduler.checkAndRun(later)).toMatchObject({ triggered: false, reason: "disabled" });
     expect(scheduler.getConfig()).toMatchObject({ enabled: false, maxCostUsd: 0 });
@@ -256,7 +269,7 @@ describe("DreamScheduler and a schedule file another process saves at the same m
 
   it("does not run once it is turned off right after the scheduler saved the file", async () => {
     const { scheduler, configPath, turnOff } = await makeScheduler();
-    await during("stat", "before", configPath, turnOff, () => scheduler.configure(on));
+    await during("published", configPath, turnOff, () => scheduler.configure(on));
 
     expect(await scheduler.checkAndRun(later)).toMatchObject({ triggered: false, reason: "disabled" });
     expect(scheduler.getConfig()).toMatchObject({ enabled: false, maxCostUsd: 0 });

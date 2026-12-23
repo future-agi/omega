@@ -67,10 +67,10 @@ omega
   status: turn=1 | status=ready | model=echo | session=chat-<id> | project=project | ctx=2msg/0pin | tok=0 | cost=n/a | bg=0
 
 session chat-<id> ended (1 turn).
-session saved — resume: omega chat --continue (or --session chat-<id>)
+session saved — resume: omega chat --continue --backend echo (or --session chat-<id> --backend echo)
 ```
 
-The banner names the directory the agent works in and the model. Your message and the reply follow, then a status line with the turn count, model, session id, context size, spend and background tasks. At the end of input the session is saved: `omega chat --continue` reopens it. Typed into a terminal instead of piped, the same command opens the full-screen interface.
+The banner names the directory the agent works in and the model. Your message and the reply follow, then a status line with the turn count, model, session id, context size, spend and background tasks. The session is then saved; the last line reopens it. Typed into a terminal instead of piped, the same command opens the full-screen interface.
 
 ## Answer display and check calls
 
@@ -89,29 +89,31 @@ The launch flags, from `omega chat --help`. A flag the chat does not know stops 
 | --- | --- | --- | --- |
 | `--backend <name>` | backend id | the saved backend; else Vertex AI when its credential is set; else `echo` | Which model backend answers. [Set up and log in](setup-and-login.md) lists them all |
 | `--model <name>` | model id, `provider/model` or `provider:model` | the backend's default | The model on that backend. `provider/model` and `provider:model` also name the backend |
-| `--continue [title]` | flag, or a title | off | Reopen the most recently active session that has a saved turn, or the one whose title matches |
+| `--continue[=title]` | flag, or `=<title>` | off | Reopen the most recently active session that has a saved turn, or the one whose title matches. A word after a bare `--continue` reopens the session whose title it matches, whole or in part. Typed at a terminal, a word that matches no title is a prompt for the most recently active session; without a terminal it exits 1. With a prompt after it (`--continue "<title>" "<prompt>"`) the word is always a title |
 | `--session <id>` | session id | a new session | Reopen one saved session by id |
 | `--workspace <dir>` | path | the current directory | The sandbox root for the file, shell and search tools. Chat state goes to `<dir>/.omega/` |
 | `--memory-store <path>` | path | `.omega/chat-memory.json` | Where governed memory for this project is kept |
 | `--session-store <path>` | path | records in `.omega/chat-sessions.v2/` | Where session transcripts are kept; the records go in a directory beside the path, named `<path without .json>.v2/` |
 | `--orchestration-scripts`, `--no-orchestration-scripts` | flag | off | Enable or disable experimental JavaScript orchestration scripts. The off switch wins. [Turn it on and check it](orchestration-script-runs.md#turn-it-on-and-check-it) gives both launch commands, the `/scripts list --json` check and recovery steps |
-| `--json` | flag | off | Line mode that prints one JSON record per turn or slash command |
+| `--json` | flag | off | Line mode that prints one JSON record per turn or slash command. In a turn's `toolResults`, a shell command has its `exitCode` |
 | `--no-tui`, `--classic` | flag | off | Line mode that prints text for people |
 | `--plain` | flag | on unless the session is interactive | Print text without Markdown or syntax rendering; formatting does not bypass the answer check |
 | `--tui`, `--fullscreen`, `--demo` | flag | full-screen when stdin is a terminal | Force the full-screen interface, run it in the terminal's alternate screen, or open it on a scripted offline session to look around |
-| `--onboarding`, `--getstarted`, `--no-onboarding` | flag | the wizard opens on a first run | Open the setup wizard at launch, or prevent it from opening. Full-screen interface |
+| `--onboarding`, `--getstarted`, `--no-onboarding` | flag | the wizard opens on a first run | Open the setup wizard at launch, or prevent it from opening. Line mode opens it only with `--onboarding` |
 | `--workspace-server <url>`, `--local` | URL, flag | the local project | Attach the full-screen interface to a remote workspace; `--local` (alias `--in-process`) keeps it in this process when a managed daemon is configured |
-| `--trust-directory trusted\|reduced` | choice | asked at a terminal (full-screen or line mode) in a directory with no saved decision; with no terminal, the directory runs reduced | Record the directory's trust decision, or change a saved one. A recorded decision is kept; `omega permissions trust-directory` changes it. [Sandbox and safety](sandbox-and-safety-trust.md#directory-trust) |
+| `--trust-directory trusted\|reduced` | choice | asked at a terminal (full-screen or line mode) in a directory with no saved decision; with no terminal, the directory runs reduced | Record the directory's trust decision, or change a saved one. A recorded decision is kept; `omega permissions trust-directory` changes it. Any other value stops the launch with exit code 2. [Sandbox and safety](sandbox-and-safety-trust.md#directory-trust) |
 | `--dangerously-allow-all-tools` | flag | off | Start in `full-access`, which skips most approval prompts but does not bypass tool-specific checks. See [Permission modes](approvals-and-safety.md#permission-modes). Aliases `--yolo`, `--full-access` |
 | `--preaction-deny` | flag | off | Refuse every tool that does not declare itself read-only, in every mode. A forged, team-written or composite tool's claim, or an untrusted MCP server's, does not count. [Approvals and safety](approvals-and-safety.md#read-only-tool-sets) |
 | `--token-budget <n>`, `--cost-budget-usd <n>` | number | none | Advisory warning budgets that warn when crossed; past them a society route or task-tree team starts no further member, but they do not stop the lead's turn. A `delegate_to_society` call, `plan_task_tree` and `wide_research` are counted but not stopped |
-| `--max-budget-usd <n>` | number | none | Hard USD spend cap across the lead, delegates, verifiers and retries. Once estimated spend reaches the cap, no further billable model call is dispatched and chat exits with code 3; starting on an unpriced route is refused with exit 2 |
-| `--input-format <text\|jsonl>` | choice | `text` | Input format for piped stdin: `text` or `jsonl` (one JSON string or object with `content`/`input`/`prompt`/`message`/`text` per line, failing closed with exit 2 on invalid JSONL) |
-| `--output-schema <file>` | path | none | Validate each final assistant answer against this JSON Schema file; fails closed with exit 2 on invalid JSON or schema mismatch |
+| `--max-budget-usd <n>` | number | none | Hard USD spend cap across the lead, delegates, verifiers and retries. Once estimated spend reaches the cap, no further billable model call is dispatched and chat exits with code 3. The full-screen chat stays open and says how to go on. With `--json`, a turn the cap cut off keeps its record, with `"stopReason": "budget_limit"`, and the last line has the `resume` command; starting on an unpriced route is refused with exit 2 |
+| `--input-format <text\|jsonl>` | choice | `text` | Input format for piped stdin: `text` or `jsonl` (one JSON string or object with `content`/`input`/`prompt`/`message`/`text` per line, failing closed with exit 2 on invalid JSONL and on a `role` other than `user`) |
+| `--output-schema <file>` | path | none | Validate each final assistant answer against this JSON Schema file; fails closed with exit 2 on invalid JSON or schema mismatch. A schema Omega cannot fully check, such as one with `unevaluatedProperties`, is refused at launch, also with exit 2 |
 | `--workspace-transport local\|daemon\|remote\|workspace` | choice | none | With `daemon`, `remote` or `workspace`, the full-screen interface attaches to a workspace server: `--workspace-server`, else `--url`, `--server` or `--server-url`, else a server variable, else `http://127.0.0.1:8787`. `--url`, `--server`, `--server-url` (its address) and `--api-key` (its key) are read only with one of those transports; without one they are refused. Alias `--tui-workspace-transport`; any other value is refused |
 | `--workspace-mode agent\|society` | choice | none | The mode of the remote conversation. Any other value is refused |
 | `--browser-approve` | flag | off | Ask before every browser action, reads included, as `/browser approve` does in the full-screen interface. Without a terminal to ask at (output piped or captured), each browser action is declined. Full-access mode (`--dangerously-allow-all-tools`) still approves browser actions without asking |
-| `--max-turns <n>` | whole number | no cap | The most model and tool rounds in one turn |
+| `--max-retries <n>` | whole number | 3, or 6 through the gateway | How often one model request is sent again after a transient error (a 5xx, a dropped connection, a rate limit, a timeout), at most. `0` never sends it again |
+| `--max-turns <n>` | whole number | no cap | The most model and tool rounds in one turn. When the cap ends a turn, the full-screen interface says so and its `--events` `run.finished` record has `"stop_reason": "turn_limit"` |
+| `--max-output-tokens <n>` | whole number | none set by you | The most tokens one model reply may have, in a run with one message on the command line, where a number below 2048 is sent as 2048. `OMEGA_MAX_OUTPUT_TOKENS` sets it too. A chat that keeps reading messages sends your limit only through the gateway, and in the full-screen interface only the variable's. A ChatGPT sign-in takes no limit. When the chat raises your number or does not use it, one line on stderr says so, or a message in the full-screen interface. A number above the maximum Omega uses for the model can be sent lower without a line |
 | `--project <id>` | string | the workspace directory's name | The project id that scopes governed memory. Alias `--workspace-id` |
 | `--user <id>` | string | none | The user inside the project. `remember` writes that user's facts at user scope, recall searches them as that user, and saved sessions are listed, searched and resumed per user. What Omega notes by itself (action episodes, playbooks, dream results, lessons from failed tools), `/schedule` tasks and trajectories belong to that user too: only a chat with the same `--user` uses them, and a chat without `--user` does not. Nothing from the chat is written to the shared society brain. Conventions saved with `/correct` are shared by the project. `omega memory list` shows every user's records. Trimmed; an empty value or one outside letters, digits, `.`, `_`, `@` and `-` (1 to 128 characters) is refused with exit 2 (`MEMORY_CHAT_USER_ID_INVALID`), and two different ids with `MEMORY_CHAT_USER_ID_CONFLICT`. Alias `--user-id` |
 | `--no-learning`, `--learning off` | flag | learning on | Turn off capturing lessons and promoting them into memory |
@@ -120,7 +122,7 @@ The launch flags, from `omega chat --help`. A flag the chat does not know stops 
 | `--rsi` | flag | off | After each turn, derive a proposed change to the agent's spec from the turn's trace and, outside `--json`, print one line, starting `[RSI]` (recursive self-improvement), that summarises it. The chat runs no evaluation of a proposal, so it adopts none |
 | `--lean`, `--organs lean\|flagship` | flag | `flagship` | Choose the organ profile; `--lean` is the no-organs profile and removes the skeptic and its check/repair calls. With a streaming provider and no other output check, lean can show text as it arrives. Separate full-screen completion checks remain. [Default display and check-call cost](#answer-display-and-check-calls) |
 | `--forge-tools`, `--forge-governed` | flag | off | Let the agent write, test and adopt new tools during the session; `--forge-governed` sends each adoption through the promotion rules and needs a configured tool store. `--no-forge-tools` wins over `--forge-tools` |
-| `--verify-gate on\|off` | choice | on for a one-shot run | After a one-shot run (a prompt given as an argument) writes, edits, moves or deletes a file, or runs a command, its answer is sent back with a reminder to run the workdir's own tests or checks, up to 3 times while none of the workdir's test entry points has passed since the change (in a workdir with none, any successful command counts); the answer after the third reminder is accepted. A turn that only reads files or answers gets no reminder, and an interactive session is not checked. `off` turns it off; config key `verifyGate` (`"on"` or `"off"`). With `--json` the turn record carries the counters as `verifyGate` |
+| `--verify-gate on\|off` | choice | on for a one-shot run | After a one-shot run (a prompt given as an argument) writes, edits, moves or deletes a file, or runs a command (one the sandbox refused to start does not count), its answer is sent back with a reminder to run the workdir's own tests or checks, up to 3 times while none of the workdir's test entry points has passed since the change (in a workdir with none, any successful command counts). A passing `vitest`, `jest` or `tsc` run (also through `npx` or `pnpm exec`) or a package's `typecheck` script counts as a check, and a command that only reads, such as `git status` or `git diff`, does not count as a change; the answer after the third reminder is accepted. A turn that only reads files or answers gets no reminder, and an interactive session is not checked. `off` turns it off; config key `verifyGate` (`"on"` or `"off"`). With `--json` the turn record carries the counters as `verifyGate` |
 
 `--backend` and `--model` choose where your text goes. With neither flag, the chat uses the backend saved in `.omega/chat.config.json`. Without a saved one, it uses Vertex AI when Google Cloud credentials are in your environment, and otherwise the offline `echo` backend. An explicit `--backend` wins over a model name that points at another vendor, so text does not reach a vendor you did not name.
 
@@ -130,7 +132,7 @@ If you name a model, `echo` does not answer for it: a `--model` with no backend 
 
 `--json`, `--no-tui` and `--tui` pick the surface.
 
-The full-screen interface opens only when stdin is a terminal and none of `--json`, `--no-tui` or `--classic` is set, so scripts and CI get line mode without asking for it. In line mode at a terminal, a pasted block is one prompt: it keeps its line breaks and waits for Enter. `/stop` or Ctrl-C also drops pasted text that is still waiting. Approval and folder trust questions refuse a pasted block; type the answer.
+The full-screen interface opens only when stdin is a terminal and none of `--json`, `--no-tui` or `--classic` is set, so scripts and CI get line mode without asking for it. In line mode at a terminal, Ctrl-C stops a running answer and returns to the prompt; at an idle prompt it ends the chat with exit status 0. A pasted block is one prompt: it keeps its line breaks and waits for Enter. If the terminal does not mark pasted text, lines that arrive together with their last Enter are sent at once, except that a `!` line among them waits for its own Enter. Lines that wait behind a command that asks for a secret, such as `/login`, are dropped, and line mode says so. `/stop` or Ctrl-C also drops pasted text that is still waiting. Approval and folder trust questions refuse a pasted block; type the answer.
 
 The `--demo` session needs no model and no key.
 
@@ -138,7 +140,7 @@ Its replies are scripted, its status line says `demo — scripted, no model`, it
 
 `--plain` turns off Markdown rendering in line mode.
 
-These flags act on the full-screen interface only. The setup wizard opens at launch with `--onboarding` but does not open with `--no-onboarding`. With `--workspace-server` the interface attaches to a workspace served elsewhere instead of this directory, and with `--local` it stays in this process when a managed daemon is configured. Line mode runs in this directory.
+The setup wizard opens at launch with `--onboarding` but does not open with `--no-onboarding`. In line mode it prints one step at a time: type `next` (or press Enter), `back` or `skip`, until you send a message. The other flags act on the full-screen interface only. With `--workspace-server` the interface attaches to a workspace served elsewhere instead of this directory, and with `--local` it stays in this process when a managed daemon is configured. Line mode runs in this directory.
 
 `--trust-directory`, `--dangerously-allow-all-tools`, `--preaction-deny`, the budgets and `--max-turns` set how much the agent may do on its own.
 
@@ -152,6 +154,13 @@ Here `--api-key` is the server's key, not a model key.
 
 Each of `--url`, `--server`, `--server-url` and `--api-key` is refused without such a transport, because nothing reads it then, and an unknown transport or `--workspace-mode` value is refused with the accepted values.
 
+### Attach to a remote SSH host
+
+Install or upgrade Omega on the host that runs the workspace server with `npm i -g @future-agi/omega@latest`.
+
+If the server listens only on the host's loopback interface, forward its port to your machine with `ssh -N -L 8787:127.0.0.1:8787 user@host`, then attach to the forwarded URL with `omega chat --tui --workspace-server http://127.0.0.1:8787`.
+
+Use `--workspace-api-key-env <NAME>` for the server's API key. Startup diagnoses unreachable hosts, TLS failures, rejected keys, missing or outdated servers, and incompatible workspace APIs separately.
 
 `--project`, `--no-learning`, `--forge-tools` and `--forge-governed` control what the agent keeps between sessions: the memory scope, the lessons it learns, and the tools it builds for itself.
 
@@ -169,7 +178,7 @@ The forge embeds the descriptions of its tools with a model only when `OMEGA_SEM
 
 <details><summary>Source</summary>
 
-The flag descriptions are the chat's help text (`omega chat --help`). The launch allowlist is `packages/cli/src/chat-command/tui-routing.ts:50-93`, and the surface choice is `shouldRouteToChatTui`, `packages/cli/src/chat-command/tui-routing.ts:11-35`. Unknown flags and the `--spend-*` family are refused before startup at `packages/cli/src/chat-command.ts:555-598`. A saved backend is injected by `augmentArgsWithConfig`, `packages/cli/src/chat/config.ts:1128-1181`. An explicit `--backend` that disagrees with a `provider/model` wins at `packages/cli/src/chat/backend-resolution.ts:533-555`. The full-access posture is set at `packages/cli/src/chat-command.ts:807-893`. `--lean` and `--organs` are in the launch allowlist and read by `resolveChatOrganPosture`, `packages/cli/src/chat/omega-runtime.ts:343-355`. The session records directory is `chatSessionStoreV2Root`, `packages/cli/src/chat/session-store-v2.ts:81-85`. `--rsi` calls `applyGovernedChatRsiTurn` with no evaluation input (`packages/cli/src/chat-command.ts:3264-3270`), which returns the proposal unapplied, `packages/cli/src/chat/rsi-session.ts:187-197`. The wizard flags are read by `shouldOnboard`, `packages/cli/src/chat/tui/entry.tsx:611-623`, and `--workspace-server` by the full-screen workspace controller, `packages/cli/src/chat/tui/workspace-controller.ts:112-114`. `--no-forge-tools` wins at `packages/cli/src/chat/omega-runtime.ts:466-468`, and `--preaction-deny` builds a default-deny authorizer at `:465-477`.
+The flag descriptions are the chat's help text (`omega chat --help`). The launch allowlist is `packages/cli/src/chat-command/tui-routing.ts:49-92`, and the surface choice is `shouldRouteToChatTui`, `packages/cli/src/chat-command/tui-routing.ts:11-35`. Unknown flags and the `--spend-*` family are refused before startup at `packages/cli/src/chat-command.ts:561-609`. A saved backend is injected by `augmentArgsWithConfig`, `packages/cli/src/chat/config.ts:1276-1329`. An explicit `--backend` that disagrees with a `provider/model` wins at `packages/cli/src/chat/backend-resolution.ts:548-570`. The full-access posture is set at `packages/cli/src/chat-command.ts:819-905`. `--lean` and `--organs` are in the launch allowlist and read by `resolveChatOrganPosture`, `packages/cli/src/chat/omega-runtime.ts:343-355`. The session records directory is `chatSessionStoreV2Root`, `packages/cli/src/chat/session-store-v2.ts:135-139`. `--rsi` calls `applyGovernedChatRsiTurn` with no evaluation input (`packages/cli/src/chat-command.ts:3315-3321`), which returns the proposal unapplied, `packages/cli/src/chat/rsi-session.ts:187-197`. The wizard flags are read by `shouldOnboard`, `packages/cli/src/chat/tui/entry.tsx:611-623`, and `--workspace-server` by the full-screen workspace controller, `packages/cli/src/chat/tui/workspace-controller.ts:128-130`. `--no-forge-tools` wins at `packages/cli/src/chat/omega-runtime.ts:466-468`, and `--preaction-deny` builds a default-deny authorizer at `:469-481`.
 
 </details>
 
@@ -188,7 +197,7 @@ It is also simple enough for a one-line question.
 
 <details><summary>Source</summary>
 
-The chat's `delegate_to_society` wraps core's `createDelegateSocietyTool`, with member questions, the mesh enabled, bounded concurrent subtasks and no peer-review rounds: `packages/cli/src/chat/delegate-society-wiring.ts:270-287`. When runtime bindings are attached, it supplies a tool-capable member runner (`packages/cli/src/chat/delegate-society-wiring.ts:342-359`, `packages/cli/src/chat/delegate-society-wiring.ts:370-371`) whose tools are filtered before the member agent is built (`packages/cli/src/society/tool-member-runner.ts:198-199`, `packages/cli/src/society/tool-member-runner.ts:429-436`). For core societies that enable peer review, an executor revises its draft by default when a `workerProvider` can answer the review; `peerReviewExecutorRevision: false` keeps the draft: `packages/core/src/society-runtime.ts:3031-3032`, `packages/core/src/society-runtime.ts:4470-4492`. The model's task tree becomes a plan record through `createAgentOrchestrationPlan`, `packages/cli/src/chat/task-tree-tool.ts:314-327`; the fixed-roster team runs core `runSocietyTree`, `packages/cli/src/society/run-society.ts:492`; the elastic team runs `runElasticSociety`, `packages/cli/src/society/elastic-turn.ts:466-472`. All are re-exported from `@omega/core` through its package index: `agent-orchestration`, `society-tree`, `delegate-society-tool`, `fan-out-limits` and `elastic-society`. The `auto` workflow selects no society lane: `packages/cli/src/chat/workflow-route-override.ts:84-95`.
+The chat's `delegate_to_society` wraps core's `createDelegateSocietyTool`, with member questions, the mesh enabled, bounded concurrent subtasks and no peer-review rounds: `packages/cli/src/chat/delegate-society-wiring.ts:270-287`. When runtime bindings are attached, it supplies a tool-capable member runner (`packages/cli/src/chat/delegate-society-wiring.ts:342-360`, `packages/cli/src/chat/delegate-society-wiring.ts:371-372`) whose tools are filtered before the member agent is built (`packages/cli/src/society/tool-member-runner.ts:198-199`, `packages/cli/src/society/tool-member-runner.ts:429-436`). For core societies that enable peer review, an executor revises its draft by default when a `workerProvider` can answer the review; `peerReviewExecutorRevision: false` keeps the draft: `packages/core/src/society-runtime.ts:3031-3032`, `packages/core/src/society-runtime.ts:4470-4492`. The model's task tree becomes a plan record through `createAgentOrchestrationPlan`, `packages/cli/src/chat/task-tree-tool.ts:314-327`; the fixed-roster team runs core `runSocietyTree`, `packages/cli/src/society/run-society.ts:492`; the elastic team runs `runElasticSociety`, `packages/cli/src/society/elastic-turn.ts:472-478`. All are re-exported from `@omega/core` through its package index: `agent-orchestration`, `society-tree`, `delegate-society-tool`, `fan-out-limits` and `elastic-society`. The `auto` workflow selects no society lane: `packages/cli/src/chat/workflow-route-override.ts:84-95`.
 
 </details>
 
@@ -286,7 +295,7 @@ A live planner writes its own tree instead of the two-node fallback, so the plan
 
 <details><summary>Source</summary>
 
-Routes and aliases: `packages/cli/src/chat/workflow-route-override.ts:3-60`, descriptions `:61-74`. Explicit asks: `packages/cli/src/chat/organism-workflow-choice/explicit-request.ts:3-24`. Subagents: `packages/cli/src/chat/subagents.ts:32-50`. Plan nodes, roles and lanes: `packages/cli/src/chat/task-tree-tool.ts:30-60`, the 8-node default `:91`. `run_task_tree` "does not re-plan, merge, or claim verification": `packages/cli/src/chat/task-tree-run/tool.ts:21-27`. The reviewer node: `packages/cli/src/chat/task-tree-review.ts:30-62`. The plan checklist, live tree, crew strip and ⌃A overlay: `packages/cli/src/chat/tui/components/TodoPanel.tsx:2-7`, `packages/cli/src/chat/tui/components/SocietyTreePanel.tsx:1-5`, `packages/cli/src/chat/tui/components/CrewStrip.tsx:2-9`, `packages/cli/src/chat/tui/keybindings.ts:56-57`. Coder lanes run on a branch in their own worktree, `packages/cli/src/chat/background-worktrees.ts:124-148`, and wait for merge review, `packages/cli/src/chat/background-merge-review.ts:13-34`. Merge command availability: `packages/cli/src/chat/background-tasks.ts:1191-1195`. The approval card for task-tree orchestration: `packages/cli/src/chat/approval-gate.ts:828-834`.
+Routes and aliases: `packages/cli/src/chat/workflow-route-override.ts:3-60`, descriptions `:61-74`. Explicit asks: `packages/cli/src/chat/organism-workflow-choice/explicit-request.ts:3-24`. Subagents: `packages/cli/src/chat/subagents.ts:32-50`. Plan nodes, roles and lanes: `packages/cli/src/chat/task-tree-tool.ts:30-60`, the 8-node default `:91`. `run_task_tree` "does not re-plan, merge, or claim verification": `packages/cli/src/chat/task-tree-run/tool.ts:21-27`. The reviewer node: `packages/cli/src/chat/task-tree-review.ts:30-62`. The plan checklist, live tree, crew strip and ⌃A overlay: `packages/cli/src/chat/tui/components/TodoPanel.tsx:2-7`, `packages/cli/src/chat/tui/components/SocietyTreePanel.tsx:1-5`, `packages/cli/src/chat/tui/components/CrewStrip.tsx:2-9`, `packages/cli/src/chat/tui/keybindings.ts:56-57`. Coder lanes run on a branch in their own worktree, `packages/cli/src/chat/background-worktrees.ts:124-148`, and wait for merge review, `packages/cli/src/chat/background-merge-review.ts:13-34`. Merge command availability: `packages/cli/src/chat/background-tasks.ts:1327-1331`. The approval card for task-tree orchestration: `packages/cli/src/chat/approval-gate.ts:860-866`.
 
 </details>
 
@@ -330,7 +339,7 @@ Without [directory trust](sandbox-and-safety-trust.md#directory-trust), as in th
 
 <details><summary>Source</summary>
 
-The shared composition: `createAlphaParityRuntimeComposition`, `packages/agent-harness/src/agent/runtime-composition.ts:169-184`, used by the chat at `packages/cli/src/chat/omega-runtime.ts:199`; its organs, `alphaParityProfile`, `packages/agent-harness/src/agent/profiles.ts:433-464`. Organs are built on every assembly and `--lean` is the switch: `packages/cli/src/chat/omega-runtime.ts:317-355`; the skeptic is armed only on an interactive terminal, `:345-382`. Which tools a request carries: `chatToolSurfaceLoad`, `packages/cli/src/chat/deferred-tools-provider.ts:146-217`. The core tools are what [Set up and log in](setup-and-login.md#use-a-model-on-your-machine-or-your-own-endpoint) shows an endpoint receiving. The forge: `resolveChatForgeEnabled`, `packages/cli/src/chat/omega-runtime.ts:466-468`, and its engine, `:1062-1069`; where forged tools run: `packages/cli/src/chat/forge-sandbox.ts:22-74`.
+The shared composition: `createAlphaParityRuntimeComposition`, `packages/agent-harness/src/agent/runtime-composition.ts:169-184`, used by the chat at `packages/cli/src/chat/omega-runtime.ts:199`; its organs, `alphaParityProfile`, `packages/agent-harness/src/agent/profiles.ts:433-464`. Organs are built on every assembly and `--lean` is the switch: `packages/cli/src/chat/omega-runtime.ts:317-355`; the skeptic is armed only on an interactive terminal, `:349-386`. Which tools a request carries: `chatToolSurfaceLoad`, `packages/cli/src/chat/deferred-tools-provider.ts:146-217`. The core tools are what [Set up and log in](setup-and-login.md#use-a-model-on-your-machine-or-your-own-endpoint) shows an endpoint receiving. The forge: `resolveChatForgeEnabled`, `packages/cli/src/chat/omega-runtime.ts:466-468`, and its engine, `:1066-1073`; where forged tools run: `packages/cli/src/chat/forge-sandbox.ts:22-74`.
 
 </details>
 
@@ -374,11 +383,11 @@ export function backendArgs(live = process.env.OMEGA_LIVE_MODEL): string[] {
 - **(2)** Slash commands work as they do when typed, and each prints one record keyed by its name: `delegate`, `taskTree`, `tasks`, `rewind`, `compact` and the rest.
 - **(3)** With no `OMEGA_LIVE_MODEL`, the helper uses the offline `echo` backend.
 
-A turn record carries `turn`, `input`, `content`, `toolCalls`, `toolResults`, `runId`, `traceId` and a `workflow` receipt that says which route answered and why, and `memoriesMasked` when the turn's memory writes masked personal data: each write's fields and kinds, not its values. Use `--json` in CI to check a repository with the agent, or to build your own front end.
+A turn record carries `turn`, `input`, `content`, `toolCalls`, `toolResults`, `sessionId`, `runId`, `traceId` and a `workflow` receipt that says which route answered and why, and `memoriesMasked` when the turn's memory writes masked personal data: each write's fields and kinds, not its values. Use `--json` in CI to check a repository with the agent or build your own front end.
 
 <details><summary>Source</summary>
 
-Line mode reads one line at a time and stops at the end of input: `packages/cli/src/chat-command.ts:2290-2330`. The turn receipt protocol is `omega-chat-workflow-turn-receipt/v0` (`packages/cli/src/chat/workflow-turn-receipt.ts`).
+Line mode reads one line at a time and stops at the end of input: `packages/cli/src/chat-command.ts:2325-2365`. The turn receipt protocol is `omega-chat-workflow-turn-receipt/v0` (`packages/cli/src/chat/workflow-turn-receipt.ts`).
 
 </details>
 
@@ -419,12 +428,12 @@ Sources, checked 2026-09-27: [pi.dev](https://pi.dev); [the coding agent README]
 - **An unknown flag** exits 1 before a session starts and lists the supported flags. So does any `--spend-*` flag, with a pointer to `omega code-worker`, where those hard caps work.
 - **A missing credential** does not end the process. The session opens in setup mode: it prints what to set and where, and every message you send is held back with "Message not sent". [Set up and log in](setup-and-login.md#how-it-behaves-under-failure) shows the output.
 - **Actions that need a person** fail closed when nobody can answer: file writes, deletes, high-risk shell lines and model-initiated task trees are declined in a piped session, and the model reads why. [Approvals and safety](approvals-and-safety.md) shows each one.
-- **A failed model call** keeps the session: `/retry` sends the last message again, and `/retry --json` previews it first.
+- **A failed model call** or [cut answer](../help/troubleshooting/model-provider-errors.md#the-connection-dropped-before-the-answer-was-complete) keeps the session: `/retry` resends the last message, `/retry --json` previews it.
 - **Implicit Vertex AI.** With no backend named anywhere and `OMEGA_VERTEX_CREDS`, `OMEGA_VERTEX_SA` or `GOOGLE_APPLICATION_CREDENTIALS` set, the chat uses Vertex AI with the first non-blank value in that order and prints one line on stderr naming the variable and the Google Cloud project it bills. Pass `--backend echo` to stay offline.
 
 <details><summary>Source</summary>
 
-Unknown and spend flags: `packages/cli/src/chat-command.ts:555-598`, the refusal text `packages/cli/src/chat/spend-cap-guard.ts:1-32`. The implicit Vertex AI route and its notice: `packages/cli/src/chat/backend-resolution.ts:332-373` and `:152-166`. Headless approvals: `packages/cli/src/chat/approval-gate.ts:72-109` and `:451-469`.
+Unknown and spend flags: `packages/cli/src/chat-command.ts:561-609`, the refusal text `packages/cli/src/chat/spend-cap-guard.ts:1-32`. The implicit Vertex AI route and its notice: `packages/cli/src/chat/backend-resolution.ts:344-387` and `:157-171`. Headless approvals: `packages/cli/src/chat/approval-gate.ts:77-134` and `:479-497`.
 
 </details>
 
@@ -449,7 +458,7 @@ Unknown and spend flags: `packages/cli/src/chat-command.ts:555-598`, the refusal
 >
 <details><summary>Source</summary>
 
-The elastic team's check: `packages/cli/src/society/elastic-turn.ts:9-13`. Background lanes and the verifier: `packages/cli/src/chat/background-runtime.ts:1050-1090`. The confinement platform check: `packages/core/src/sandbox-shell-confinement.ts:447-458`.
+The elastic team's check: `packages/cli/src/society/elastic-turn.ts:9-13`. Background lanes and the verifier: `packages/cli/src/chat/background-runtime.ts:1058-1098`. The confinement platform check: `packages/core/src/sandbox-shell-confinement.ts:447-458`.
 
 </details>
 

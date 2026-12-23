@@ -4,8 +4,8 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { gunzipSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
-import { bundleProject, EXCLUDED_DIRECTORIES } from "./bundle.js";
-import { BUNDLE_CONTENT_SECRET_RULES } from "./secret-shapes.js";
+import { bundleProject, EXCLUDED_DIRECTORIES, EXCLUDED_FILES } from "./bundle.js";
+import { BUNDLE_CONTENT_SECRET_RULES, contentSecretShape } from "./secret-shapes.js";
 
 // The Python client (sdks/python/omega_client) bundles by the same rules and reads the same two files in its own test.
 // When this fails because a rule changed on purpose, change the Python rule too, then regenerate the vectors:
@@ -80,7 +80,9 @@ async function outcome(item: Case): Promise<Vector> {
       tarBase64: gunzipSync(bundle.archive).toString("base64"),
     };
   } catch (error) {
-    return { id: item.id, error: (error as Error).message.split(root).join("<root>") };
+    // Which file and which rule; the way out is each client's own.
+    const said = (error as Error).message.split(root).join("<root>");
+    return { id: item.id, error: said.replace(/( appears to contain [^.]*\.) [\s\S]*$/, "$1") };
   } finally {
     await rm(root, { recursive: true, force: true });
   }
@@ -88,15 +90,30 @@ async function outcome(item: Case): Promise<Vector> {
 
 describe("bundle rules shared with the Python client", () => {
   // A rule added on one side only would pass every recorded case, so the tables themselves are compared.
-  it("has the recorded folder table and content rules", () => {
+  it("has the recorded folder table, file name rules and content rules", () => {
     expect({
       directories: EXCLUDED_DIRECTORIES,
+      files: {
+        ...EXCLUDED_FILES,
+        patterns: EXCLUDED_FILES.patterns.map((pattern) => [pattern.source, pattern.flags]),
+      },
       content: BUNDLE_CONTENT_SECRET_RULES.map(([pattern, label]) => [
         pattern.source,
         pattern.flags,
         label,
       ]),
     }).toEqual(rules);
+  });
+
+  it.each([
+    ["sk-ant-", "an API key"],
+    ["glpat-", "a GitLab token"],
+    ["xoxb-", "a Slack token"],
+    ["-----BEGIN ", undefined],
+    ["postgres://svc:", undefined],
+    ["", undefined],
+  ])("checks a file with a very long run of characters after '%s'", (start, label) => {
+    expect(contentSecretShape(Buffer.from(`${start}${"A".repeat(12 * 1024 * 1024)}`))).toBe(label);
   });
 });
 

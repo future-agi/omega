@@ -27,6 +27,7 @@
 //   vm                node:vm compiling code (runInThisContext, runInNewContext, runInContext, compileFunction,
 //                     new Script, new SourceTextModule): its import() goes where the vm is told, not to the guard
 //   native-addon      process.dlopen
+//   process-replacement  process.execve(): this process becomes another program (the resolver's own, for /restart)
 //   code-from-string  eval(), new Function(), Function(): reported, not refused. Node resolves an import() in such
 //                     code against the module that made it (a file of omega's package), so the run-time guard's
 //                     outside-package and held-name rules govern it; packages/cli/scripts/bundle-held-names.mjs
@@ -505,6 +506,8 @@ export function loadSites(text, file, ts = loadTypeScript()) {
         add(node, "vm", callee.name, node.arguments[0]?.getText(source) ?? "");
       } else if (callee !== undefined && callee.property && callee.name === "dlopen") {
         add(node, "native-addon", "process.dlopen", node.arguments[1]?.getText(source) ?? "");
+      } else if (callee !== undefined && callee.name === "execve") {
+        add(node, "process-replacement", "process.execve", node.arguments[0]?.getText(source) ?? "");
       } else if (callee !== undefined && CHILD_PROCESS.test(callee.name) && !(callee.property && /^exec\d*$/.test(callee.name)) && node.arguments.length > 0) {
         const command = commandStrings(ts, node.arguments[0], source);
         const base = command.map((value) => commandBase(value.trim().split(/\s+/)[0] ?? ""));

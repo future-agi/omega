@@ -14,6 +14,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { ChatApp } from "./App.js";
 import { createTrackedInkRenderer } from "./ink-test-renderer.test-helper.js";
 import { createMockTuiController } from "./mock-controller.js";
+import { TRUST_CARD_JUST_OPENED } from "./components/TrustPrompt.js";
 import type { ChatTuiController, TuiStatus } from "./types.js";
 import {
   buildTrustCeremony,
@@ -78,9 +79,9 @@ function countingController(): { controller: ChatTuiController; starts: () => nu
   return { controller, starts: () => starts, stops: () => stops };
 }
 
-function launch(ws: string, env: NodeJS.ProcessEnv, controller: ChatTuiController) {
+function launch(ws: string, env: NodeJS.ProcessEnv, controller: ChatTuiController, keysWereTaken = false) {
   return render(
-    <ChatApp controller={controller} initialStatus={STATUS} columns={100}
+    <ChatApp keysWereTaken={keysWereTaken} controller={controller} initialStatus={STATUS} columns={100}
       trustCeremony={buildTrustCeremony({ workspaceRoot: ws, homeDir: "/home/dev" })} workspaceRoot={ws} env={env} />
   );
 }
@@ -107,6 +108,19 @@ describe("ChatApp — the launch trust card blocks an undecided directory", () =
     stdin.write("\r");
     await vi.waitFor(() => expect(lastFrame() ?? "").not.toMatch(/trust check/i));
     expect(directoryTrustAllowsRelaxations({ workspaceRoot: ws, env })).toBe(false);
+    expect(existsSync(directoryTrustStorePath(env))).toBe(false);
+  });
+
+  it("behind a first screen that took keys, an Enter pressed as the card opens answers nothing", async () => {
+    const { ws, env } = setup();
+    const { controller, starts } = countingController();
+    const { lastFrame, stdin } = launch(ws, env, controller, true);
+    await vi.waitFor(() => {
+      stdin.write("\r");
+      expect(flat(lastFrame())).toContain(TRUST_CARD_JUST_OPENED);
+    }, { interval: 5 });
+    expect(starts()).toBe(0);
+    expect(resolveDirectoryTrust({ workspaceRoot: ws, env }).decision).toBeUndefined();
     expect(existsSync(directoryTrustStorePath(env))).toBe(false);
   });
 

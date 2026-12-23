@@ -119,12 +119,40 @@ export function wrapApprovalPaint(text: string, width: number): string[] {
   return [...rows];
 }
 
+// The caches above skip text over 16 KiB, so a long changed line was tokenized again on every render of the
+// card (the wait clock repaints it each second), several times per frame. Keep the rows of the few long
+// lines a card can show at once.
+const LONG_LINE_UNITS = 16_384;
+const longLineRows = new Map<string, readonly string[]>();
+
 /** Greedy body word wrap: consume break spaces, but measure and split Ink paint units. */
 export function wrapWords(line: string, width: number): string[] {
   const columns = Math.max(1, Math.floor(width));
+  if (line.length <= LONG_LINE_UNITS) return wrapWordsUncached(line, columns);
+  const key = `${columns}\n${line}`;
+  let rows = longLineRows.get(key);
+  if (rows === undefined) {
+    rows = wrapWordsUncached(line, columns);
+    if (longLineRows.size >= 8) longLineRows.clear();
+    longLineRows.set(key, rows);
+  }
+  return [...rows];
+}
+
+function wrapWordsUncached(line: string, columns: number): string[] {
   if (approvalCellWidth(line) <= columns) return [line];
   const characters = approvalPaintUnits(line, columns);
   const rows: string[] = [];
+  /** Whether the word after `space` has begun by `end` and is wider than a row: it is cut in any case, so it starts here. */
+  const continuesHere = (space: number, end: number): boolean => {
+    let index = space;
+    while (characters[index]?.value === " ") index += 1;
+    if (index >= end) return false;
+    let cells = 0;
+    for (; index < characters.length && characters[index]!.value !== " " && cells <= columns; index += 1)
+      cells += paintUnitWidth(characters[index]!.value);
+    return cells > columns;
+  };
   let start = 0;
   while (start < characters.length) {
     let end = start;
@@ -146,7 +174,7 @@ export function wrapWords(line: string, width: number): string[] {
       rows.push(styledCharsToString(characters.slice(start)));
       break;
     }
-    if (space > start) {
+    if (space > start && !continuesHere(space, end)) {
       let last = space;
       while (last > start && characters[last - 1]!.value === " ") last -= 1;
       rows.push(styledCharsToString(characters.slice(start, last)));
@@ -203,10 +231,37 @@ export function diffLineTone(line: string): ApprovalDetailTone {
  * `+` line that wraps must not read as context on its second row.
  */
 export function layoutDetailRows(detail: string, width: number, diff: boolean, lossless = false): ApprovalDetailRow[] {
-  return detail.split("\n").flatMap((line) => {
+  return wrappedDetailLines(detail, width, lossless).flatMap(({ line, pieces }) => {
     const tone: ApprovalDetailTone = diff ? diffLineTone(line) : "plain";
-    return (lossless ? wrapNumberedLossless(line, width) : wrapWords(line, width)).map((text) => ({ text, tone }));
+    return pieces.map((text) => ({ text, tone }));
   });
+}
+
+interface WrappedDetailLine {
+  readonly line: string;
+  readonly pieces: readonly string[];
+}
+
+/** Below this a detail is wrapped again in well under a millisecond per frame. */
+const LARGE_DETAIL_UNITS = 2_048;
+// A large detail is laid out several times per frame (the plan, its fit probes, the full view); keep the
+// wrapped lines of the few large ones on screen.
+const wrappedDetails = new Map<string, readonly WrappedDetailLine[]>();
+
+/** Each line of `detail` with its wrapped rows: the one wrap both the card and the full view (`v`) paint. */
+function wrappedDetailLines(detail: string, width: number, lossless: boolean): readonly WrappedDetailLine[] {
+  const wrap = (): WrappedDetailLine[] => detail.split("\n").map((line) => ({
+    line, pieces: lossless ? wrapNumberedLossless(line, width) : wrapWords(line, width)
+  }));
+  if (detail.length <= LARGE_DETAIL_UNITS) return wrap();
+  const key = `${Math.max(1, Math.floor(width))}\n${lossless ? 1 : 0}\n${detail}`;
+  let lines = wrappedDetails.get(key);
+  if (lines === undefined) {
+    lines = wrap();
+    if (wrappedDetails.size >= 8) wrappedDetails.clear();
+    wrappedDetails.set(key, lines);
+  }
+  return lines;
 }
 
 /** A numbered row of an orchestration-script card: `   1 │ ` and the escaped text (orchestration-script-card.ts). */
@@ -307,9 +362,9 @@ export function fitApprovalDiff(detail: string, width: number, budget: number, v
   const capRows: ApprovalDetailRow[] = preview.capLine !== undefined
     ? wrapWords(preview.capLine, width).map((text) => ({ text, tone: "note" as const }))
     : [];
-  const lines = preview.body.split("\n").map((text) => {
-    const tone = diffLineTone(text);
-    return { tone, rows: wrapWords(text, width).map((piece) => ({ text: piece, tone })) };
+  const lines = wrappedDetailLines(preview.body, width, false).map(({ line, pieces }) => {
+    const tone = diffLineTone(line);
+    return { tone, rows: pieces.map((piece) => ({ text: piece, tone })) };
   });
   const all = lines.flatMap((line) => line.rows);
   const room = Math.max(1, Math.floor(budget));
@@ -324,18 +379,21 @@ export function fitApprovalDiff(detail: string, width: number, budget: number, v
   });
   const fits = (window: ApprovalDiffWindow): boolean => {
     const disclosure = approvalDiffHiddenLine(window, viewKey);
+    // Every row paints at least one row: a window with more rows than room is refused before wrapping it.
+    if (window.rows.length + (disclosure === undefined ? 0 : 1) > room) return false;
     return window.rows.reduce((count, row) => count + wrapApprovalPaint(row.text || " ", width).length, 0)
       + (disclosure === undefined ? 0 : wrapApprovalPaint(disclosure, width).length) <= room;
   };
-  // Distance (in lines, inside one hunk) from each line to the nearest change.
+  // Distance (in lines, inside one hunk) from each line to the nearest change: one pass each way. A scan out
+  // from every change is quadratic on a new file, where every line is one.
   const distance = lines.map(() => Number.POSITIVE_INFINITY);
-  for (let i = 0; i < lines.length; i += 1) {
-    if (!isChangeTone(lines[i]!.tone)) continue;
-    distance[i] = 0;
-    for (const step of [-1, 1]) {
-      for (let j = i + step, d = 1; j >= 0 && j < lines.length && lines[j]!.tone !== "hunk"; j += step, d += 1) {
-        distance[j] = Math.min(distance[j]!, d);
-      }
+  for (const step of [1, -1]) {
+    let change: number | undefined;
+    for (let i = step === 1 ? 0 : lines.length - 1; i >= 0 && i < lines.length; i += step) {
+      const tone = lines[i]!.tone;
+      if (tone === "hunk") change = undefined;
+      else if (isChangeTone(tone)) { change = i; distance[i] = 0; }
+      else if (change !== undefined) distance[i] = Math.min(distance[i]!, Math.abs(i - change));
     }
   }
   const assemble = (keep: (index: number) => boolean): ApprovalDetailRow[] => {
@@ -387,12 +445,12 @@ export function approvalDiffHiddenLine(window: ApprovalDiffWindow, viewKey: bool
 }
 
 /** Card kinds the overlay renders differently; anything else is a command line. */
-export type ApprovalCardKind = "orchestration" | "file_edit" | "orchestration-script" | "orchestration-script-refusal" | "paid-route" | "command";
+export type ApprovalCardKind = "orchestration" | "file_edit" | "orchestration-script" | "orchestration-script-refusal" | "paid-route" | "team-tool" | "command";
 
 export function approvalCardKind(kind: string | undefined, allowedDecisions?: readonly string[]): ApprovalCardKind {
   // A script card that offers deny only is a refusal: the gate found the script cannot run, so no approve key exists.
   if (kind === "orchestration-script" && allowedDecisions?.length === 1 && allowedDecisions[0] === "deny") return "orchestration-script-refusal";
-  return kind === "orchestration" || kind === "file_edit" || kind === "orchestration-script" || kind === "paid-route" ? kind : "command";
+  return kind === "orchestration" || kind === "file_edit" || kind === "orchestration-script" || kind === "paid-route" || kind === "team-tool" ? kind : "command";
 }
 
 /** The headline — what Omega wants, in words, before the factor gloss. */
@@ -408,11 +466,15 @@ export function approvalHeadline(kind: ApprovalCardKind): string {
       return "⚠ Omega will not run this orchestration script";
     case "paid-route":
       return "⚠ Omega wants to move this chat to a paid route";
+    case "team-tool":
+      return "⚠ Omega wants to run a tool your team wrote";
     default:
       return "⚠ Omega wants to run this command";
   }
 }
 
+/** The headline of a card too small for {@link approvalHeadline}. */
+export const approvalShortHeadline = (kind: ApprovalCardKind): string => kind === "team-tool" ? "Tool your team wrote" : "Approval required";
 /** The small label above the card's main line. */
 export function approvalBodyLabel(kind: ApprovalCardKind): string {
   switch (kind) {
@@ -422,6 +484,7 @@ export function approvalBodyLabel(kind: ApprovalCardKind): string {
       return "file";
     case "orchestration-script":
     case "orchestration-script-refusal":
+    case "team-tool":
       return "tool";
     case "paid-route":
       return "switch";

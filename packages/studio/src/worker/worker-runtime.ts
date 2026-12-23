@@ -20,6 +20,7 @@ import { controlStudioSociety } from "../society/watch.js";
 import { listRuntimeMemory, MEMORY_UNAVAILABLE } from "../runs/memory-list.js";
 import { fixtureMemoryWriter } from "../runs/memory-write.js";
 import { abortWorkerAttempt, executeWorkerAttempt } from "./exec.js";
+import { applyModelPolicy, type AskModelRefusals } from "./model-policy.js";
 import { StudioIpc, type StudioIpcChannel, type StudioWorkerLoadStartup, type StudioWorkerStartup } from "./ipc.js";
 import type {
   StudioParentCalls, StudioParentNotices, StudioWorkerCalls, StudioWorkerNotices, StudioWorkerStoreCall, StudioWorkerTarget
@@ -68,6 +69,7 @@ export async function startWorkerRuntime(handoff: BootstrapHandoff): Promise<voi
   const channel: GuardedChannel = createGuardedChannel(capability, process as StudioIpcChannel);
   const ipc = new StudioIpc<StudioWorkerCalls, StudioParentCalls, StudioWorkerNotices, StudioParentNotices>(channel);
   let loaded: LoadedWorkerProject | undefined;
+  const askModelRefusals: AskModelRefusals = (models) => ipc.call("modelRefusals", { models });
   // This worker's redaction set, not a snapshot of arbitrary shell variables. Keep manifest values even
   // when the shell shadows them, and session values even after a key is replaced or forgotten. Register
   // before entry import; sharing this source with a separately installed core is core's W-C14 contract.
@@ -172,7 +174,7 @@ export async function startWorkerRuntime(handoff: BootstrapHandoff): Promise<voi
     const bridgeConfigurable = Object.hasOwn(request, "bridgeConfigurable") ? request.bridgeConfigurable : undefined;
     const attempt = () => executeWorkerAttempt({
       fixtures: loaded!.fixtures, sendEvent: (message) => ipc.call("event", message), askTool: (message) => ipc.call("toolApproval", message), fence: (message) => ipc.call("attemptFence", message),
-      childStore: (call) => ipc.call("childStore", call), askedRun: (call) => ipc.call("askedRun", call)
+      childStore: (call) => ipc.call("childStore", call), askedRun: (call) => ipc.call("askedRun", call), modelRefusals: askModelRefusals
     }, request);
     return bridgeConfigurable === undefined ? attempt() : withBridgeConfigurable(bridgeConfigurable, attempt);
   });
@@ -271,10 +273,13 @@ export async function startWorkerRuntime(handoff: BootstrapHandoff): Promise<voi
   ipc.onNotice("abort", abortWorkerAttempt);
 
   // Try this call: one model call with the entry's providers and this worker's environment (its session keys). No tool runs.
-  ipc.handle("tryCall", (request) => {
+  ipc.handle("tryCall", async (request) => {
     lifecycle.assertServing();
     if (loaded === undefined) throw new Error("The worker has not loaded its project yet");
-    return studioTryModel(loaded.fixtures.get(request.entryId), request);
+    const tried = loaded.fixtures.get(request.entryId);
+    const refused = await applyModelPolicy(tried === undefined ? [] : [tried], request.model, askModelRefusals);
+    if (refused !== undefined) return { ok: false, reason: "no-provider", message: refused };
+    return studioTryModel(tried, request);
   });
 
   ipc.handle("store", (call) => {

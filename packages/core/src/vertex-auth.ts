@@ -117,7 +117,7 @@ export function createServiceAccountTokenSource(sa: ServiceAccount, options: Tok
       const signature = base64url(sign("RSA-SHA256", Buffer.from(signingInput, "utf8"), sa.private_key));
       const assertion = `${signingInput}.${signature}`;
 
-      const res = await fetchImpl(tokenUri, {
+      const res = await sameHostFetch(fetchImpl, { keyInBody: true })(tokenUri, {
         method: "POST",
         headers: { "content-type": "application/x-www-form-urlencoded" },
         body: `grant_type=${encodeURIComponent("urn:ietf:params:oauth:grant-type:jwt-bearer")}&assertion=${encodeURIComponent(assertion)}`,
@@ -329,3 +329,4 @@ function vertexTokenExchangeFix(status: number, body: string): string {
 import { TOKEN_ERROR_BODY_UNREADABLE, screenedTokenErrorBody, tokenResponseJson } from "./token-endpoint-error-body.js";
 import { guardVertexTokenSource } from "./vertex-token-guard.js";
 import { vertexPath } from "./path-segment.js";
+import { sameHostFetch } from "./same-host-fetch.js";

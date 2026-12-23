@@ -20,11 +20,28 @@ export {
   type TelemetryStateFile,
 } from "./config.js";
 export {
+  EXIT_REASONS,
+  exitNoteOf,
+  exitReasonProperties,
+  noteExitError,
+  noteExitReason,
+  takeExitNote,
+  withExitReason,
+  type ExitReason,
+} from "./exit-reason.js";
+export {
+  installCrashHook,
+  isOwnStreamGone,
+  type CrashHookOptions,
+  type CrashHookStart,
+} from "./crash-hook.js";
+export {
   buildScrubbedCrashReport,
   scrubCrashText,
   type CrashScrubOptions,
   type ScrubbedCrashReport,
 } from "./crash-scrub.js";
+export { namedProject, passOnNamedProject } from "./named-project.js";
 export {
   appendToTelemetryQueue,
   clearTelemetryQueue,
@@ -40,6 +57,7 @@ export {
   COMMON_TELEMETRY_PROPERTIES,
   EVENT_PROPERTY_ALLOWLIST,
   KNOWN_CLI_SUBCOMMANDS,
+  LOGIN_FAILURE_REASONS,
   bucketDurationMs,
   classifyEndpointKind,
   classifyTelemetryErrorClass,
@@ -47,6 +65,7 @@ export {
   sanitizeCliSubcommand,
   sanitizeTelemetryProperties,
   telemetryHttpStatus,
+  type LoginFailureReason,
   type TelemetryEventName,
   type TelemetryPrimitive,
 } from "./schema.js";
@@ -71,4 +90,5 @@ export {
   type TelemetryClient,
   type TelemetryClientOptions,
 } from "./client.js";
+export { reportUnhandledRejection } from "./unhandled-rejection.js";
 export { telemetryCommand, type TelemetryCommandIo } from "./telemetry-command.js";

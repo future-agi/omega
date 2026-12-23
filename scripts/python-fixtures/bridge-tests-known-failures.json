@@ -1,0 +1,11 @@
+{
+  "files": [
+    "fixtures/autogen/test_agentchat.py",
+    "fixtures/claude-agent-sdk-python/test_adapter.py",
+    "fixtures/crewai/test_crewai_adapter.py",
+    "fixtures/pydantic-ai/test_adapter.py",
+    "fixtures/pydantic-ai/test_tracing.py",
+    "fixtures/strands/project/quickstart/test_model.py",
+    "test_provision_lock_install.py"
+  ]
+}

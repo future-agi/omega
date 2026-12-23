@@ -4,9 +4,9 @@ import { routeReasons } from "./agent-memory-selection-reasoning.js";
 
 /** One default a provider turns on itself, as {@link modelProviderDefaults} reports it. */
 export interface ModelProviderDefault {
-  /** The option that names the default: `serverTools`, `promptCacheTtl`, `contextManagement`, `reasoningSummary` or `serviceTier`. */
+  /** The option that names the default: `serverTools`, `promptCacheTtl`, `contextManagement` or `reasoningSummary`. */
   readonly name: string;
-  /** What the request sends: the server tool names, the cache lifetime, the context-management edits, the summary mode or the tier. */
+  /** What the request sends: the server tool names, the cache lifetime, the context-management edits or the summary mode. */
   readonly value: string;
   /** Set when the default is sent only on some requests: `"a reasoning effort is set"`. */
   readonly when?: string;
@@ -34,7 +34,6 @@ export interface ModelProviderDefaultsReport {
 // What each default costs. The billed-defaults table in docs/public-docs/get-started/first-real-model.md states the
 // same text in its Cost column, and provider-defaults-report.test.ts holds the two equal.
 const DEFAULT_COSTS: Readonly<Record<string, string>> = {
-  serviceTier: "Billed at OpenAI's priority rate, above the model's standard rate",
   promptCacheTtl: "One-hour cache writes cost twice the input rate",
   contextManagement: "Old thinking and tool results are cleared, which changes the cached prefix, and past 150,000 input tokens a billed compaction pass reads the prompt again and writes a summary",
   reasoningSummary: "A little more output text"
@@ -96,8 +95,10 @@ export function modelProviderDefaults(provider: ModelProvider, agent: AgentSpec)
     ...extra
   });
   const plain = providerAppliedDefaults(provider, request({}), { hardBudget: false })?.appliedDefaults;
-  if (plain === undefined) return undefined;
   const withEffort = providerAppliedDefaults(provider, request({ reasoningEffort: "medium" }), { hardBudget: false })?.appliedDefaults;
+  // A provider whose only default needs a reasoning effort reports nothing for the plain request.
+  const reported = plain ?? withEffort;
+  if (reported === undefined) return undefined;
   const reasons = routeReasons(provider, modelIdOf(provider, agent));
   const defaults: ModelProviderDefault[] = [];
   for (const [applied, when] of [[plain, undefined], [withEffort, "a reasoning effort is set"]] as const) {
@@ -111,10 +112,10 @@ export function modelProviderDefaults(provider: ModelProvider, agent: AgentSpec)
     }
   }
   return {
-    provider: text(own(plain, "provider")) || provider.id,
-    serverTools: strings(own(plain, "serverTools")),
+    provider: text(own(reported, "provider")) || provider.id,
+    serverTools: strings(own(reported, "serverTools")),
     defaults,
-    optedOut: strings(own(plain, "optedOut"))
+    optedOut: strings(own(reported, "optedOut"))
   };
 }
 
@@ -144,7 +145,6 @@ function defaultValue(applied: Readonly<Record<string, unknown>>, name: string):
     case "promptCacheTtl": return text(own(applied, "cacheTtl"));
     case "contextManagement": return strings(own(applied, "contextManagement")).join(", ");
     case "reasoningSummary": return text(own(applied, "reasoningSummary"));
-    case "serviceTier": return text(own(applied, "serviceTier"));
     default: return "";
   }
 }

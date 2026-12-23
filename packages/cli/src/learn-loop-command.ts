@@ -203,7 +203,7 @@ function evaluationPlanFromFlags(flags: ParsedFlags): LearnLoopEvaluationPlan | 
     for (const [flag, spec] of [["--base-model", baseModel], ["--candidate-model", candidateModel]] as const) {
       if (!/^[^:\s]+:\S+$/.test(spec)) {
         return {
-          error: `${maskEchoedSpan(flag)} must be <provider>:<model> to be called, for example openai:gpt-4o-mini (got ${maskEchoedSpan(JSON.stringify(spec))}); ` +
+          error: `${maskEchoedSpan(flag)} must be <provider>:<model> to be called, for example openai:gpt-6-luna (got ${maskEchoedSpan(JSON.stringify(spec))}); ` +
             "to score recorded answers instead, pass --outputs <outputs.json>"
         };
       }
@@ -212,13 +212,13 @@ function evaluationPlanFromFlags(flags: ParsedFlags): LearnLoopEvaluationPlan | 
   const graderModel = stringFlag(flags, "grader-model");
   const overlapScoring = flags["overlap-scoring"] === true;
   if (flags["grader-model"] !== undefined && graderModel === undefined) {
-    return { error: "--grader-model must be <provider>:<model>, for example openai:gpt-4o-mini (it was given no value)" };
+    return { error: "--grader-model must be <provider>:<model>, for example openai:gpt-6-luna (it was given no value)" };
   }
   if (graderModel !== undefined && overlapScoring) {
     return { error: "--overlap-scoring and --grader-model both choose how answers are scored; pass --grader-model to score by meaning, or --overlap-scoring for word overlap, not both" };
   }
   if (graderModel !== undefined && !/^[^:\s]+:\S+$/.test(graderModel)) {
-    return { error: `--grader-model must be <provider>:<model>, for example openai:gpt-4o-mini (got ${maskEchoedSpan(JSON.stringify(graderModel))})` };
+    return { error: `--grader-model must be <provider>:<model>, for example openai:gpt-6-luna (got ${maskEchoedSpan(JSON.stringify(graderModel))})` };
   }
   const rawThreshold = flags["pass-threshold"];
   let passThreshold = heldOut.LEARN_LOOP_DEFAULT_PASS_THRESHOLD;
@@ -327,7 +327,7 @@ function printLearnLoopHelp(io: LearnLoopCommandIo): void {
       "  `learn export --holdout-out <file>` (the same --holdout-ratio), and pass that file as --train-file:",
       "  the loop refuses (exit 2) when a held-out row is in it.",
       "",
-      "  --base-model and --candidate-model are <provider>:<model> specs (for example openai:gpt-4o-mini and",
+      "  --base-model and --candidate-model are <provider>:<model> specs (for example openai:gpt-6-luna and",
       "  openai:ft:gpt-4o-mini:acme::abc123), called with the provider's key from the environment; each",
       "  held-out task is sent as one user message. With --outputs no model is called: the file holds recorded",
       "  answers, {\"<model id>\": {\"<rowId>\": \"<answer>\"}}, and needs one from both models for every held-out row.",

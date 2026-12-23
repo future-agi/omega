@@ -1,4 +1,4 @@
-import type { LocalSandbox } from "@omega/core";
+import { rateAskedLine, rateConfinedLine, type LocalSandbox } from "@omega/core";
 
 /** The part of a sandbox confinement report this posture reads: chat's shell and its Linux mount namespace, when reported. */
 export interface ShellMountNamespaceReport {
@@ -32,4 +32,14 @@ export function chatShellUnconfined(sandbox: LocalSandbox): boolean {
   } catch {
     return true;
   }
+}
+
+/** Whether the sandbox reports that it confines chat's shell. A sandbox without a report does not say so. */
+export function chatShellConfined(sandbox: LocalSandbox): boolean {
+  return typeof (sandbox as { describeConfinement?: unknown }).describeConfinement === "function" && !chatShellUnconfined(sandbox);
+}
+
+/** Rates a command line a person can be asked about, for the place it runs in: a kernel sandbox when `isConfined`. */
+export function rateLineWhereItRuns<T>(isConfined: boolean, rate: () => T): T {
+  return rateAskedLine(() => (isConfined ? rateConfinedLine(rate) : rate()));
 }

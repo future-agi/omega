@@ -94,6 +94,13 @@
  *      Ink delivers between `[200~` and `[201~` is text. Rule 8 still holds: a digit on a persisted
  *      grant only ASKS; the second step is Enter, never the same digit (a held key repeats).
  *
+ *  10. NO KEY GRANTS BEFORE THE PERSON COULD READ THE PROMPT ({@link consentEnterWait}). Rule 9's wait holds
+ *      for every key that grants, Enter included, also when an arrow was pressed first. The wait counts only the
+ *      time in which the app was reading keys, and an Enter that was already held down when the prompt could not
+ *      be answered yet does not count until it is let go. An option chosen before then, or before the card or the
+ *      window changed, is only named by the first Enter; the next one grants it. The safe outcome never waits, but an Enter pressed before the prompt was drawn
+ *      answers nothing at all: nobody saw the question.
+ *
  * Every rule here is a PURE function so the keystroke contract is testable without driving Ink stdin.
  */
 
@@ -157,6 +164,11 @@ export function consentConfirmNotice(label: string, viaShortcut = false): string
   return `“${label}” would be saved and outlive this run — ${ask}, or any other key to skip saving it (nothing is saved yet)`;
 }
 
+/** {@link consentConfirmNotice} for a card with one or two rows to spare. */
+export function consentConfirmMiniNotice(label: string): string {
+  return `⏎ again saves “${label}” · other keys skip`;
+}
+
 /**
  * Rule 9 — how long a prompt must have been ON SCREEN before a digit may decide. It is measured from
  * when the prompt appeared (never from when the request was raised: a queued card's request is old, and
@@ -167,7 +179,7 @@ export const CONSENT_SHORTCUT_ARM_MS = 600;
 
 /** Rule 9 — everything that decides whether the digit shortcuts are armed. */
 export interface ConsentShortcutArm {
-  /** Ms the prompt has been on screen, read from the clock AT THE KEYPRESS (not a render mirror). */
+  /** Ms the prompt has been on screen while the app was reading keys, read AT THE KEYPRESS (not a render mirror). */
   readonly shownMs: number;
   /** Stray text has reached the prompt since it appeared — typed, or PASTED (a paste is never a
    *  keystroke, so its bracketed-paste marker alone sets this). Unlike the Enter barrier, a navigation
@@ -175,6 +187,12 @@ export interface ConsentShortcutArm {
   readonly strayText: boolean;
   /** The prompt opened over another overlay and has not yet been handed the keys. */
   readonly arrivalBarrier: boolean;
+  /** Rule 10 — this key may be one that was already held down before the prompt could be answered. */
+  readonly keyHeld?: boolean;
+  /** Rule 10 — the highlight was put where it is before the prompt could be answered. */
+  readonly choseEarly?: boolean;
+  /** Rule 10 — this key was pressed before the prompt was drawn. */
+  readonly undrawn?: boolean;
 }
 
 /** Rule 9 — are the digit shortcuts live for this keystroke? Pure. */
@@ -182,7 +200,31 @@ export function consentShortcutsArmed(arm: ConsentShortcutArm): boolean {
   return Number.isFinite(arm.shownMs)
     && arm.shownMs >= CONSENT_SHORTCUT_ARM_MS
     && !arm.strayText
-    && !arm.arrivalBarrier;
+    && !arm.arrivalBarrier
+    && arm.keyHeld !== true;
+}
+
+/** Rule 10 — why an Enter may not grant yet: the prompt just opened, the key was already held down, or the choice was made before the prompt could be read. */
+export type ConsentEnterWait = "opened" | "held" | "early";
+
+/** Rule 10 — undefined when an Enter may answer now. Every prompt asks this first. `safe`: the answer grants nothing. Pure. */
+export function consentEnterWait(arm: Pick<ConsentShortcutArm, "shownMs" | "keyHeld" | "choseEarly" | "undrawn">, safe = false): ConsentEnterWait | undefined {
+  if (safe) return arm.undrawn === true ? "opened" : undefined;
+  if (!Number.isFinite(arm.shownMs) || arm.shownMs < CONSENT_SHORTCUT_ARM_MS) {
+    return "opened";
+  }
+  if (arm.keyHeld === true) return "held";
+  return arm.choseEarly === true ? "early" : undefined;
+}
+
+/** Rule 10 — said when a key came too early for `label`. */
+export function consentEnterWaitNotice(wait: ConsentEnterWait, label: string): string {
+  if (wait === "early") {
+    return `nothing decided yet: “${label}” was chosen before this card could be read — press Enter again for it`;
+  }
+  return wait === "opened"
+    ? `nothing decided yet: this card just opened — press Enter again for “${label}”`
+    : `nothing decided yet: that key may still be held down — let go, wait a moment, then press it again for “${label}”`;
 }
 
 /** Rule 9 — a prompt's digit shortcuts, and whether they are armed for THIS keystroke. */
@@ -222,7 +264,7 @@ export interface ConsentConfirmState<T> {
 }
 
 /** True for the keys that drive the highlight — the ones rule 6 spends on disarming. */
-function isNavigationKey(key: ConsentKey): boolean {
+export function isNavigationKey(key: ConsentKey): boolean {
   return key.tab === true
     || key.upArrow === true
     || key.downArrow === true
@@ -259,6 +301,9 @@ export function consentGesture<T>(
   }
 
   if (key.return === true) {
+    if (key.meta === true) {
+      return { kind: "noop" }; // Alt+Enter is no answer; `asAnswerKey` makes it the Esc it began with
+    }
     if (typed) {
       return { kind: "refuse", reason: CONSENT_TYPING_REFUSAL };
     }
@@ -352,4 +397,37 @@ export function printableRun(input: string): string | undefined {
 export function safeDefaultIndex<T>(opts: readonly T[], safe: T): number {
   const at = opts.indexOf(safe);
   return at >= 0 ? at : 0;
+}
+
+/** The Ctrl chords a prompt keeps for itself: Ctrl-C stops, Ctrl-O shows the whole request. */
+const PROMPT_CTRL_CHORDS = "co";
+/** What a legacy terminal sends for Ctrl-_ (the composer's redo): a control byte Ink reports without `ctrl`. */
+const CTRL_UNDERSCORE = "\u001f";
+
+/**
+ * Is this key aimed at a message the person is still writing? A prompt that keeps their draft on screen
+ * must read it as typing (rule 2): Backspace and then Enter is how that message is fixed and sent, not an
+ * answer to the prompt.
+ *
+ * Every Ctrl chord counts, except the two a prompt answers itself. The composer's chords are many and some can
+ * be rebound (paste, history search), so a list of them here would miss the next one. Home, End, a Ctrl- or
+ * Alt-arrow (a word at a time) and the newline chords (Shift-Enter, Alt-Enter) count for the same reason.
+ * Escape never counts: it only ever chooses the prompt's safe outcome.
+ */
+export function isDraftEditKey(
+  ch: string,
+  key: ConsentKey & {
+    readonly backspace?: boolean;
+    readonly delete?: boolean;
+    readonly ctrl?: boolean;
+    readonly shift?: boolean;
+    readonly home?: boolean;
+    readonly end?: boolean;
+  }
+): boolean {
+  if (key.escape === true) return false;
+  if (key.backspace === true || key.delete === true || key.home === true || key.end === true || ch === CTRL_UNDERSCORE) return true;
+  if (key.ctrl === true) return !PROMPT_CTRL_CHORDS.includes(ch) || ch.length === 0;
+  if (key.return === true) return key.shift === true || key.meta === true;
+  return key.meta === true && (key.upArrow === true || key.downArrow === true || key.leftArrow === true || key.rightArrow === true);
 }

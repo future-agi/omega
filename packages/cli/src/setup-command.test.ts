@@ -307,7 +307,7 @@ describe("omega setup ends with the model and the one next command", () => {
       prompt: async () => answers[i++] ?? ""
     });
     expect(code).toBe(0);
-    expect(out.text()).toContain("✓ Stored azure API key.\nThe azure API key was not checked: azure has no fixed address its API key can be checked at.\nReady.");
+    expect(out.text()).toContain("✓ Stored azure API key (saved unverified — azure has no fixed address its API key can be checked at).\nReady.");
   });
 
   it("with a key in the environment: the same ready line, naming --backend because nothing picks the vendor yet", async () => {
@@ -673,9 +673,8 @@ describe("omega setup recognizes Anthropic OAuth as ready and supports interacti
       expect(out.text()).toContain("Claude Code found: /usr/local/bin/claude (signed in · max)");
       expect(out.text()).toContain("Ready. Model: claude-opus-5-5");
       expect((await freshStore.load()).credentials.anthropic).toBeUndefined();
-      expect(JSON.parse(readFileSync(path.join(freshHome, "config.json"), "utf8"))).toMatchObject({
-        backend: "claude-code",
-        model: "claude-opus-5-5"
+      expect(JSON.parse(readFileSync(path.join(freshHome, "config.json"), "utf8"))).toEqual({
+        backend: "claude-code"
       });
     } finally {
       rmSync(freshHome, { recursive: true, force: true });

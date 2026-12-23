@@ -286,7 +286,7 @@ export async function memoryMcpCommand(
   }
 
   const storePath = flagValue(args, "--store") ?? DEFAULT_STORE_PATH;
-  const store = openMemoryFile(path.resolve(storePath));
+  const store = openMemoryFile(path.resolve(storePath), undefined, flagValue(args, "--store") !== undefined);
   const hasExplicitTenant =
     flagValue(args, "--org", "--org-id") !== undefined ||
     flagValue(args, "--workspace", "--workspace-id", "--project") !== undefined ||
@@ -375,7 +375,7 @@ export async function memoryProxyCommand(
   }
 
   const storePath = flagValue(args, "--store") ?? DEFAULT_STORE_PATH;
-  const store = openMemoryFile(path.resolve(storePath));
+  const store = openMemoryFile(path.resolve(storePath), undefined, flagValue(args, "--store") !== undefined);
   const rawPort = flagValue(args, "--port");
   const port = rawPort !== undefined ? Math.max(0, Number.parseInt(rawPort, 10) || 0) : 8789;
   const host = flagValue(args, "--host") ?? "127.0.0.1";

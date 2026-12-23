@@ -51,7 +51,8 @@ const OTHER_RULE: Readonly<Record<string, string>> = {
     "Picked once for the model calls, which go through keepModelFetchOnHost, and for the token source, which goes through sameHostFetch.",
   "sdk-codegen.ts": "Text of a generated client, not a request.",
   "transcript-loaders.ts": "Reads public pages, sent without a key.",
-  "vertex-auth.ts": "The token exchange.",
+  "vertex-auth.ts":
+    "Picked once as the key of the token cache; the exchange goes through sameHostFetch.",
   "watsonx-chat.ts":
     "Picked once for the model calls, which go through keepModelFetchOnHost, and for the token source, which goes through sameHostFetch.",
   "web-search-providers.ts":

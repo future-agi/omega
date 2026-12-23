@@ -1,6 +1,6 @@
 import { requestsHelp } from "./cli-command-help.js";
 import { FEATURES_COMMANDS, renderFamilyHelp } from "./family-command-lines.js";
-import { runFeaturesCommand } from "./features/feature-slash.js";
+import { needsFeatureResets, runFeatures } from "./features/feature-command.js";
 
 export interface FeaturesCommandIo {
   readonly stdout?: { write(chunk: string): void };
@@ -29,7 +29,8 @@ export async function featuresCommand(
     write(featuresHelpText());
     return 0;
   }
-  const result = runFeaturesCommand(args, {
+  const resets = needsFeatureResets(args) ? await import("./features/feature-reset.js") : undefined;
+  const result = runFeatures(resets, args, {
     ...(io.env !== undefined ? { env: io.env } : {}),
     ...(io.workspaceRoot !== undefined ? { workspaceRoot: io.workspaceRoot } : {}),
   });

@@ -22,15 +22,17 @@ import { defineTool, ToolRegistry } from "./tools.js";
 import { createCorePersonalTools, FILE_READ_MAX_BYTES, type CorePersonalToolOptions } from "./personal-tools.js";
 import { COMMAND_OUTPUT_DEFAULT_CHARS, COMMAND_OUTPUT_SANDBOX_KEEP_BYTES, COMMAND_STDERR_DEFAULT_CHARS, spillCommandOutput } from "./command-output-spill.js";
 import { unifiedDiff } from "./unified-diff.js"; import { withBuiltInToolIdentity } from "./built-in-tool-identity.js";
-import { applyFileEdits, type FileEditRequest } from "./file-edit-apply.js";
+import { applyFileEdits, type FileEditRequest } from "./file-edit-apply.js"; import { sha256Hex } from "./file-write-replaced.js";
 import { fileMutationKey, withFileMutationLock, withSandboxFileLock } from "./file-mutation-queue.js";
 import { filterPathsByGlob, ripgrepFileListArgs } from "./file-glob.js";
-import { buildGrepArgs, type GrepOutputMode, type GrepToolRequest } from "./file-grep-args.js"; import { allowedGrepOutput, findStart, firstAllowed, posixGrepExitCode, PROTECTED_POSIX_GREP, protectedFindTests, ProtectedPathsSkipped, protectedRipgrepGlobs, searchPathArgument, searchPathFromRoot, unprotectedFindTests } from "./protected-search.js";
-import { detectShellNetworkIsolation } from "./network-isolation.js";
+import { buildGrepArgs, type GrepOutputMode, type GrepToolRequest } from "./file-grep-args.js"; import { allowedGrepOutput, findStart, firstAllowed, posixGrepExitCode, protectedGrepOptions, PROTECTED_POSIX_GREP, protectedFindTests, ProtectedPathsSkipped, protectedRipgrepGlobs, searchPathArgument, searchPathFromRoot, unprotectedFindTests } from "./protected-search.js";
+import { detectShellNetworkIsolation } from "./network-isolation.js"; import { withSearchText } from "./sandbox-request.js";
+import { detectScratchWriteRefusal } from "./scratch-write-refusal.js";
 import { createFetchUrlTool, type FetchUrlAllowOptions, type FetchUrlResolver } from "./fetch-url-tool.js";
 import { describedShellName } from "./shell-line-wrappers.js"; import { resolveShellForTarget, shellExecutableForSandbox, shellResolutionTarget, type ResolvedShell } from "./shell-resolution.js";
 import { withoutEvidenceFields } from "./tool-evidence-projection.js";
 import { guardBaselineBashTools } from "./baseline-bash-permission-guard.js";
+import { inspectWslSearch, searchWithoutWslMounts, takeWslWorkspaceNotice, wslMountSkipHint } from "./wsl-mounts.js";
 import type { PermissionController, ToolPermissionEnforcementOptions } from "./permissions.js";
 import type { JsonObject, JsonValue, SandboxRunCommand, SandboxSearchProtection, ToolApprovalPolicy, ToolDefinition, ToolExecutionContext } from "./types.js";
 
@@ -55,7 +57,7 @@ export interface BaselineBashToolOptions {
   readonly fileReadToolName?: string;
   /** Default command timeout in ms (default 60000). */ readonly defaultTimeoutMs?: number;
   /** Timeout for recursive file discovery. Defaults to defaultTimeoutMs; interactive callers can tighten it. */ readonly findFilesTimeoutMs?: number;
-  /** Offer background shell jobs: `shell` takes `background` and `wallClockMs`, and `shell_output` and `shell_kill` join the tools. A job runs in a `LocalSandbox` or a `DockerSandbox` and ends with its run. @default false */ readonly backgroundJobs?: boolean;
+  /** Offer background shell jobs: `shell` takes `background` and `wallClockMs`, and `shell_output` and `shell_kill` join the tools. A job runs in a `LocalSandbox` or a `DockerSandbox` and ends with its run, or with the session whose table the run's `shellJobs` option names. @default false */ readonly backgroundJobs?: boolean;
   /** With `backgroundJobs`: the jobs one run may have running at once, 1 to 16. @default 4 */ readonly maxBackgroundJobs?: number;
   /** Default working directory for shell/grep/find (default "."). */
   readonly cwd?: string;
@@ -160,6 +162,13 @@ function optBool(input: JsonObject, key: string): boolean | undefined {
   const v = declaredField(input, key);
   return typeof v === "boolean" ? v : undefined;
 }
+function jsonRecord(value: Record<string, unknown>): JsonObject {
+  const result: JsonObject = {};
+  for (const [key, item] of Object.entries(value)) {
+    if (item !== undefined) result[key] = item as JsonValue;
+  }
+  return result;
+}
 
 /**
  * Accept either shape a model reaches for: the single `oldString`/`newString` pair, or an `edits`
@@ -226,14 +235,14 @@ export function createBaselineBashTools(options: BaselineBashToolOptions = {}): 
       // evidence.stdoutPreview is the head of `stdout`, already in the result; the saved-file paths are in its notice.
       projectResultForModel: withoutEvidenceFields(["stdoutPreview", "stdoutFile", "stderrFile"]),
       description:
-        `Run a full ${shellName} command line in the sandbox — supports pipes |, globs *, redirection >, and chaining &&. ` +
-        "Use this (not terminal_exec) when you need shell features. Returns exit code, stdout, and stderr.",
+        `Run a full ${shellName} command line in the sandbox: pipes |, globs *, redirection > and chaining &&. ` +
+        "Use this, not terminal_exec, for shell features.",
       inputSchema: {
         type: "object",
         properties: {
           command: { type: "string", description: `The ${shellName} command line to run (evaluated by \`${shellName} ${bashCommandFlag}\`).` },
-          cwd: { type: "string", description: "Working directory (default the sandbox root)." },
-          timeoutMs: { type: "number" },
+          cwd: { type: "string", description: "Default the sandbox root." },
+          timeoutMs: { type: "number", description: `Milliseconds before the command is stopped (${timeoutMs > 0 ? `default ${timeoutMs}` : "no limit by default"}). Give a typecheck, test suite or build in a large repository 600000.` },
           stdin: { type: "string" }, ...(options.backgroundJobs === true ? SHELL_BACKGROUND_PROPERTIES : {}),
         },
         required: ["command"],
@@ -280,6 +289,8 @@ export function createBaselineBashTools(options: BaselineBashToolOptions = {}): 
         // Environment honesty: a network-isolated sandbox returns only a resolver error, which reads
         // as transient — say out loud that this shell has no network and where the web routes live.
         const networkIsolation = detectShellNetworkIsolation(r);
+        // A refused write to /tmp is easy to miss when a later step of the line exits 0: say so, and where scratch goes.
+        const scratchWriteRefused = detectScratchWriteRefusal(r);
         // Nothing the command printed is lost: an over-budget stream is saved whole and shown as head + tail.
         const saving = { tool: "shell", ...spill, redactSecrets: context.redactToolResultSecrets === true };
         const stdout = await spillCommandOutput(context.sandbox, r.stdout, {
@@ -302,6 +313,7 @@ export function createBaselineBashTools(options: BaselineBashToolOptions = {}): 
           stdout: stdout.text,
           stderr: stderr.text,
           ...(networkIsolation !== undefined ? { networkIsolation } : {}),
+          ...(scratchWriteRefused !== undefined ? { scratchWriteRefused } : {}),
           evidence: {
             commandLine: [shellExecutable, bashCommandFlag, command],
             stdoutPreview: truncate(r.stdout, 2_000),
@@ -315,22 +327,22 @@ export function createBaselineBashTools(options: BaselineBashToolOptions = {}): 
     defineTool({
       name: "grep",
       description:
-        "Search file CONTENTS across a path (recursive). Regex by default; pass literal:true for a plain string. " +
-        "Uses ripgrep when available (which respects .gitignore), else grep.",
+        "Search file CONTENTS under a path, recursively. `pattern` is a regex unless literal:true. " +
+        "Uses ripgrep, which respects .gitignore, when available.",
       inputSchema: {
         type: "object",
         properties: {
-          pattern: { type: "string", description: "The regex to search for (a literal string when literal:true)." },
-          path: { type: "string", description: "File or directory to search (default the working directory)." },
-          glob: { type: "string", description: "Only search files matching this glob, e.g. '*.ts' or 'src/**/*.rs'." },
+          pattern: { type: "string" },
+          path: { type: "string", description: "File or directory (default the working directory)." },
+          glob: { type: "string", description: "Only files matching this glob, e.g. 'src/**/*.rs'." },
           ignoreCase: { type: "boolean" },
-          literal: { type: "boolean", description: "Treat pattern as a literal string, not a regex." },
-          context: { type: "number", description: "Lines of context on each side of a match (max 20)." },
-          mode: { type: "string", enum: ["content", "files", "count"], description: "content (default) | files (paths only) | count (matches per file)." },
-          includeIgnored: { type: "boolean", description: "Also search files git ignores." },
-          includeHidden: { type: "boolean", description: "Also search dotfiles and dot-directories." },
-          maxMatches: { type: "number", description: "Cap on returned lines (default 500)." },
-          maxColumns: { type: "number", description: "Elide lines longer than this (default 400) so a minified file cannot flood the result." },
+          literal: { type: "boolean" },
+          context: { type: "number", description: "Lines around each match (max 20)." },
+          mode: { type: "string", enum: ["content", "files", "count"], description: "Default content; files: paths only; count: matches per file." },
+          includeIgnored: { type: "boolean", description: "Also files git ignores." },
+          includeHidden: { type: "boolean", description: "Also dotfiles and dot-directories." },
+          maxMatches: { type: "number", description: "Default 500 lines." },
+          maxColumns: { type: "number", description: "Cut longer lines (default 400)." },
         },
         required: ["pattern"],
         additionalProperties: false,
@@ -340,6 +352,24 @@ export function createBaselineBashTools(options: BaselineBashToolOptions = {}): 
         const searchPath = optPath(input, "path") ?? baseCwd;
         const protection = await confineSearchPath(context, searchPath, baseCwd);
         const skipped = protection === undefined ? undefined : new ProtectedPathsSkipped(protection, baseCwd);
+        const wsl = inspectWslSearch({ ...(context.sandbox.root === undefined ? {} : { workspaceRoot: context.sandbox.root }), searchPath: searchPathFromRoot(baseCwd, searchPath) });
+        const workspaceWarning = takeWslWorkspaceNotice(context.sandbox, wsl);
+        const notice = workspaceWarning === undefined ? {} : { warning: workspaceWarning };
+        const requestedOutsideWorkspaceMount = wsl.searchMount !== undefined && wsl.searchMount !== wsl.workspaceMount;
+        if (requestedOutsideWorkspaceMount) {
+          return jsonRecord({
+            exitCode: 0,
+            engine: "wsl",
+            matches: "",
+            matchCount: 0,
+            truncated: false,
+            skipped: true,
+            stopReason: "wsl_windows_mount",
+            ...notice,
+            hint: wslMountSkipHint(),
+            evidence: { pattern: reqString(input, "pattern"), path: searchPath, engine: "wsl" },
+          });
+        }
         const request: GrepToolRequest = {
           pattern: reqString(input, "pattern"),
           path: searchPath,
@@ -352,7 +382,9 @@ export function createBaselineBashTools(options: BaselineBashToolOptions = {}): 
           ...(optBool(input, "includeHidden") !== undefined ? { includeHidden: optBool(input, "includeHidden") as boolean } : {}),
           ...(optNumber(input, "maxColumns") !== undefined ? { maxColumns: optNumber(input, "maxColumns") as number } : {}),
         };
-        const plan = buildGrepArgs(request, protection === undefined ? undefined : { ripgrepGlobs: protectedRipgrepGlobs(protection, baseCwd) });
+        // The walk also leaves out the Windows mounts below the search path.
+        const left = searchWithoutWslMounts(protection, wsl, searchPathFromRoot(baseCwd, searchPath), context.sandbox.root);
+        const plan = buildGrepArgs(request, left === undefined ? undefined : { ripgrepGlobs: protectedRipgrepGlobs(left, baseCwd), grepOptions: protectedGrepOptions(left) });
         const cap = String(Math.max(1, optNumber(input, "maxMatches") ?? 500));
         // $1 is the line cap; everything after it is the searcher's own argv, passed positionally so
         // no pattern, glob or path is ever interpolated into a shell string. Preserve real searcher
@@ -363,7 +395,7 @@ export function createBaselineBashTools(options: BaselineBashToolOptions = {}): 
         const named = searchPathArgument(protection, searchPath);
         let result = await context.sandbox.run({
           command: "bash",
-          args: [bashCommandFlag, named.read + capped("rg"), "grep", cap, ...named.without(plan.ripgrep)],
+          args: withSearchText([bashCommandFlag, named.read + capped("rg"), "grep", cap, ...named.without(plan.ripgrep)]),
           cwd: baseCwd, ...named.input,
           timeoutMs,
           ...(context.signal !== undefined ? { signal: context.signal } : {}),
@@ -373,12 +405,12 @@ export function createBaselineBashTools(options: BaselineBashToolOptions = {}): 
           engine = "grep";
           const start = findStart(searchPath);
           const root = searchPathArgument(protection, start);
-          const walk = protection === undefined ? [] : unprotectedFindTests(protection, start);
+          const walk = left === undefined ? [] : unprotectedFindTests(left, start);
           result = await context.sandbox.run({
             command: "bash",
-            args: protection === undefined
+            args: withSearchText(left === undefined
               ? [bashCommandFlag, capped("grep"), "grep", cap, ...plan.posix]
-              : [bashCommandFlag, root.read + PROTECTED_POSIX_GREP, "grep", cap, String(walk.length), String(plan.posix.length), ...walk, ...plan.posix, ...root.without([start])],
+              : [bashCommandFlag, root.read + PROTECTED_POSIX_GREP, "grep", cap, String(walk.length), String(plan.posix.length), ...walk, ...plan.posix, ...root.without([start])]),
             cwd: baseCwd, ...root.input,
             timeoutMs,
             ...(context.signal !== undefined ? { signal: context.signal } : {}),
@@ -386,36 +418,44 @@ export function createBaselineBashTools(options: BaselineBashToolOptions = {}): 
         }
         const printed = result.stdout.split("\n").filter((line) => line.length > 0).length;
         // Checked again here by resolved path, whatever the engine printed.
-        const matches = skipped === undefined ? result.stdout : await allowedGrepOutput(result.stdout, request.mode ?? "content", searchPath, (file) => skipped.allows(file), result.truncated === true);
-        return {
-          exitCode: engine === "grep" && protection !== undefined ? posixGrepExitCode(result.exitCode, printed >= Number(cap)) : result.exitCode,
+        const matches = left === undefined ? result.stdout : await allowedGrepOutput(result.stdout, request.mode ?? "content", searchPath, async (file) => skipped === undefined || await skipped.allows(file), result.truncated === true);
+        const matchCount = matches.split("\n").filter((line) => line.length > 0).length;
+        const exitCode = engine === "grep" && left !== undefined ? posixGrepExitCode(result.exitCode, printed >= Number(cap)) : result.exitCode;
+        // A searcher that failed (a bad pattern, a file it could not read) and shows nothing may have missed a match:
+        // say so, so the result never reads as a clean "nothing found". Matches printed before a failure still count.
+        const failed = exitCode !== 0 && matchCount === 0;
+        return jsonRecord({
+          exitCode,
+          ...(failed ? { error: `The search failed or was incomplete (${engine} exit ${exitCode}), so finding nothing does not mean there is no match: ${truncate(result.stderr.trim() || "no error output", 500)}` } : {}),
           engine,
           matches: truncate(matches, maxOut),
-          matchCount: matches.split("\n").filter((line) => line.length > 0).length,
+          matchCount,
           truncated: printed >= Number(cap), ...skipped?.field(),
+          ...notice,
+          ...(wsl.skippedMounts.length > 0 ? { skippedMounts: wsl.skippedMounts, hint: wslMountSkipHint() } : {}),
           ...(engine === "grep" && plan.posixDropped.length > 0
             ? { degraded: `ripgrep is not installed; this search did not apply: ${plan.posixDropped.join("; ")}` }
             : {}),
           ...(result.stderr.length > 0 ? { stderr: truncate(result.stderr, 2_000) } : {}),
           evidence: { pattern: request.pattern, path: request.path, engine, ...(request.glob !== undefined ? { glob: request.glob } : {}) },
-        };
+        });
       },
     }),
 
     defineTool({
       name: "find_files",
       description:
-        "Find files by glob under a directory (recursive). Real glob semantics: '*.ts' matches any .ts at any " +
+        "Find files by glob under a directory, recursively. '*.ts' matches at any " +
         "depth, 'src/**/*.ts' is anchored at the search root, '**' crosses directories and '{a,b}' alternates. " +
-        "Files git ignores are excluded unless includeIgnored is set.",
+        "Files git ignores are left out unless includeIgnored.",
       inputSchema: {
         type: "object",
         properties: {
-          name: { type: "string", description: "A glob, e.g. '*.py', '**/*.test.ts', or 'src/**/config.*'." },
-          path: { type: "string", description: "Directory to search under (default the working directory)." },
-          maxResults: { type: "number", description: "Cap on returned paths (default 500)." },
-          includeIgnored: { type: "boolean", description: "Also return files git ignores (node_modules, build output, …)." },
-          includeHidden: { type: "boolean", description: "Also return dotfiles and files inside dot-directories." },
+          name: { type: "string" },
+          path: { type: "string", description: "Default the working directory." },
+          maxResults: { type: "number", description: "Default 500." },
+          includeIgnored: { type: "boolean" },
+          includeHidden: { type: "boolean", description: "Also dotfiles and dot-directories." },
         },
         required: ["name"],
         additionalProperties: false,
@@ -433,6 +473,23 @@ export function createBaselineBashTools(options: BaselineBashToolOptions = {}): 
         const path = optPath(input, "path") ?? baseCwd;
         const protection = await confineSearchPath(context, path, baseCwd);
         const skipped = protection === undefined ? undefined : new ProtectedPathsSkipped(protection, baseCwd);
+        const wsl = inspectWslSearch({ ...(context.sandbox.root === undefined ? {} : { workspaceRoot: context.sandbox.root }), searchPath: searchPathFromRoot(baseCwd, path) });
+        const workspaceWarning = takeWslWorkspaceNotice(context.sandbox, wsl);
+        const notice = workspaceWarning === undefined ? {} : { warning: workspaceWarning };
+        const requestedOutsideWorkspaceMount = wsl.searchMount !== undefined && wsl.searchMount !== wsl.workspaceMount;
+        if (requestedOutsideWorkspaceMount) {
+          return jsonRecord({
+            count: 0,
+            paths: [],
+            engine: "wsl",
+            truncated: false,
+            skipped: true,
+            stopReason: "wsl_windows_mount",
+            ...notice,
+            hint: wslMountSkipHint(),
+            evidence: { name, path, engine: "wsl" },
+          });
+        }
         const cap = Math.max(1, optNumber(input, "maxResults") ?? 500);
         const search = {
           ...(optBool(input, "includeIgnored") === true ? { includeIgnored: true } : {}),
@@ -442,15 +499,17 @@ export function createBaselineBashTools(options: BaselineBashToolOptions = {}): 
           `cap="$1"; shift; command -v ${binary} >/dev/null 2>&1 || exit 127; ${binary} "$@" | head -n "$cap"; rc=\${PIPESTATUS[0]}; if [ "$rc" -eq 0 ] || [ "$rc" -eq 1 ] || [ "$rc" -eq 141 ]; then exit 0; fi; exit "$rc"`;
         const rgArgs = ripgrepFileListArgs(name, path, search);
         const rgSepIndex = rgArgs.indexOf("--");
+        const left = searchWithoutWslMounts(protection, wsl, searchPathFromRoot(baseCwd, path), context.sandbox.root);
         // Exclude `.git` inside rg itself using `[.]git` (no literal `.git` token to trip anti-leak) so
-        // `includeHidden` never traverses or starves `head` on Git internals.
+        // `includeHidden` never traverses or starves `head` on Git internals. Protected paths and WSL drive mounts
+        // are left out with the same globs.
         const safeRgArgs = rgSepIndex >= 0
-          ? [...rgArgs.slice(0, rgSepIndex), "--glob", "![.]git", "--glob", "![.]git/**", ...(protection === undefined ? [] : protectedRipgrepGlobs(protection, baseCwd)).flatMap((glob) => ["--glob", glob]), ...rgArgs.slice(rgSepIndex)]
+          ? [...rgArgs.slice(0, rgSepIndex), "--glob", "![.]git", "--glob", "![.]git/**", ...(left === undefined ? [] : protectedRipgrepGlobs(left, baseCwd)).flatMap((glob) => ["--glob", glob]), ...rgArgs.slice(rgSepIndex)]
           : rgArgs;
         const named = searchPathArgument(protection, path);
         let result = await context.sandbox.run({
           command: "bash",
-          args: [bashCommandFlag, named.read + capped("rg"), "find", String(cap), ...named.without(safeRgArgs)],
+          args: withSearchText([bashCommandFlag, named.read + capped("rg"), "find", String(cap), ...named.without(safeRgArgs)]),
           cwd: baseCwd, ...named.input,
           timeoutMs: findFilesTimeoutMs,
           ...(context.signal !== undefined ? { signal: context.signal } : {}),
@@ -477,7 +536,7 @@ export function createBaselineBashTools(options: BaselineBashToolOptions = {}): 
               : 'cap="$1"; root="${@: -1}"; set -- "${@:2:$#-2}"; find "$root" \\( -name "[.]git" "$@" -o ! -path "$root" -name ".*" -o -name node_modules -o -name __pycache__ -o -name target -o -name dist -o -name build \\) -prune -o -type f -print 2>/dev/null | head -n "$cap"';
           result = await context.sandbox.run({
             command: "bash",
-            args: [bashCommandFlag, root.read + findScript, "find", String(cap * 40), ...(protection === undefined ? [] : protectedFindTests(protection, findTarget)), ...root.without([findTarget])],
+            args: [bashCommandFlag, root.read + findScript, "find", String(cap * 40), ...(left === undefined ? [] : protectedFindTests(left, findTarget)), ...root.without([findTarget])],
             cwd: baseCwd, ...root.input,
             timeoutMs: findFilesTimeoutMs,
             ...(context.signal !== undefined ? { signal: context.signal } : {}),
@@ -503,11 +562,13 @@ export function createBaselineBashTools(options: BaselineBashToolOptions = {}): 
           });
           if (skipped !== undefined) paths = await firstAllowed(paths, cap, (file) => skipped.allows(file));
         }
-        return {
+        return jsonRecord({
           count: paths.length,
           paths: paths as JsonValue,
           engine,
           truncated: paths.length >= cap, ...skipped?.field(),
+          ...notice,
+          ...(wsl.skippedMounts.length > 0 ? { skippedMounts: wsl.skippedMounts, hint: wslMountSkipHint() } : {}),
           ...(result.timedOut
             ? {
                 timedOut: true,
@@ -526,28 +587,28 @@ export function createBaselineBashTools(options: BaselineBashToolOptions = {}): 
             : {}),
           ...(result.stderr.length > 0 ? { stderr: truncate(result.stderr, 2_000) } : {}),
           evidence: { name, path, engine },
-        };
+        });
       },
     }),
 
     defineTool({
-      name: "edit_file", mutating: true,
+      name: "edit_file", mutating: true, projectResultForModel: withoutEvidenceFields(["previousSha256"]), // for /undo
       description:
         "Replace selected text in a UTF-8 file, preserving the BOM and untouched line endings. " +
-        "Pass one oldString/newString, or an `edits` array to apply several hunks in ONE call — the batch is " +
-        "all-or-nothing. CRLF and CR files accept LF patterns. Byte reads are preferred; " +
-        "text-only reads reject binary or suspect decoded text. Each oldString must match once unless replaceAll is set.",
+        "Pass one oldString/newString, or several hunks as `edits` in ONE call, " +
+        "all-or-nothing. CRLF and CR files accept LF patterns. Binary or badly decoded text is refused. " +
+        "Each oldString must match once unless replaceAll is set.",
       inputSchema: {
         type: "object",
         properties: {
           path: { type: "string" },
           ...(options.multiFilePatch === true ? { operations: { type: "array", minItems: 1, maxItems: 32, description: "Use alone: sequential create/update overlay. All contents are preflighted before writes, and an apply failure rolls back every file already written. newString is create content; update requires oldString.", items: { type: "object", properties: { operation: { type: "string", enum: ["create", "update"] }, path: { type: "string" }, oldString: { type: "string" }, newString: { type: "string" } }, required: ["operation", "path", "newString"], additionalProperties: false } } } : {}),
-          oldString: { type: "string", description: "The exact text to replace (include enough context to be unique)." },
-          newString: { type: "string", description: "The replacement text." },
-          replaceAll: { type: "boolean", description: "Replace every occurrence (default false: require a unique match)." },
+          oldString: { type: "string", description: "The exact text to replace, with enough context to be unique." },
+          newString: { type: "string" },
+          replaceAll: { type: "boolean", description: "Replace every occurrence (default false)." },
           edits: {
             type: "array",
-            description: "Several hunks applied together against the ORIGINAL file. Use instead of oldString/newString.",
+            description: "Hunks matched against the ORIGINAL file, instead of oldString/newString.",
             items: {
               type: "object",
               properties: {
@@ -597,7 +658,7 @@ export function createBaselineBashTools(options: BaselineBashToolOptions = {}): 
           if (options.editFormatter !== undefined) {
             context.signal?.throwIfAborted();
           }
-          await context.sandbox.writeFile(path, outcome.updated);
+          await context.sandbox.writeFile(path, outcome.updated); await rememberFileContent(context.sandbox, path, outcome.updated, content);
           let verification: JsonObject = { status: "unavailable", reason: "bounded_read_unavailable" };
           if (typeof context.sandbox.readFileBytes === "function") {
             const byteLength = Buffer.byteLength(outcome.updated, "utf8");
@@ -669,7 +730,7 @@ export function createBaselineBashTools(options: BaselineBashToolOptions = {}): 
             catch (error) { return { ok: false, path, editApplied: true, formatting, error: `final bytes unavailable: ${truncate(error instanceof Error ? error.message : String(error), 2000)}` }; }
           }
           // UI-G5: carry a real unified diff so the TUI renders a clean diff card (not a JSON blob).
-          const diff = unifiedDiff(path, content, finalContent, { editRanges: finalContent === outcome.updated ? outcome.editRanges ?? [] : [] });
+          if (finalContent !== outcome.updated) await rememberFileContent(context.sandbox, path, finalContent, outcome.updated); const diff = unifiedDiff(path, content, finalContent, { editRanges: finalContent === outcome.updated ? outcome.editRanges ?? [] : [] });
           const replacements = outcome.applied.reduce((total, edit) => total + edit.replacements, 0);
           const loose = outcome.applied.filter((edit) => edit.strictness !== "exact");
           return {
@@ -680,12 +741,12 @@ export function createBaselineBashTools(options: BaselineBashToolOptions = {}): 
             replacements,
             edits: outcome.applied.length,
             ...(editDiagnostics ? { editDiagnostics } : {}),
-            ...(loose.length > 0
-              ? { matchedLoosely: loose.map((edit) => `edit ${edit.index + 1} matched ignoring ${edit.strictness}`) as JsonValue }
-              : {}),
-            evidence: { path, replacements, ...(diff.length > 0 ? { diff } : {}) },
+            ...(loose.length > 0 ? { matchedLoosely: loose.map((edit) => `edit ${edit.index + 1} matched ignoring ${edit.strictness}`) as JsonValue } : {}),
+            // A no-op edit beside real ones is dropped instead of failing the batch; tell the model which.
+            ...(outcome.skipped !== undefined ? { skippedEdits: outcome.skipped.map((index) => `edit ${index + 1} skipped: oldString and newString are identical`) } : {}),
+            evidence: { path, replacements, ...(diff.length > 0 ? { diff } : {}), previousSha256: sha256Hex(content) },
           };
-        });
+        }, context.signal);
       },
     }),
   ];
@@ -729,7 +790,7 @@ async function applyMultiFilePatch(input: JsonObject, context: ToolExecutionCont
   if (!Array.isArray(raw) || raw.length < 1 || raw.length > 32 || Object.keys(input).some((key) => key !== "operations")) return { ok: false, error: "Use only 1..32 operations" };
   const keyed = await Promise.all(raw.map(async (value) => { if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("Expected operation object"); const op = value as JsonObject, path = reqString(op, "path"); return { op, path, key: await fileMutationKey(context.sandbox, path) }; }));
   const keys = [...new Set(keyed.map(({ key }) => key))].sort();
-  const lock = (i: number, run: () => Promise<JsonValue>): Promise<JsonValue> => i === keys.length ? run() : withFileMutationLock(keys[i]!, () => lock(i + 1, run));
+  const lock = (i: number, run: () => Promise<JsonValue>): Promise<JsonValue> => i === keys.length ? run() : withFileMutationLock(keys[i]!, () => lock(i + 1, run), context.signal);
   return lock(0, async (): Promise<JsonValue> => {
     const overlay = new Map<string, { path: string; content: string }>();
     const snapshots = new Map<string, { path: string; existed: boolean; content?: string }>();
@@ -758,7 +819,7 @@ async function applyMultiFilePatch(input: JsonObject, context: ToolExecutionCont
         overlay.set(key, { path: overlay.get(key)?.path ?? path, content });
       }
       phase = "apply";
-      for (const [key, { path, content }] of overlay) { failedPath = path; context.signal?.throwIfAborted(); await context.sandbox.writeFile(path, content); committed.push(key); }
+      for (const [key, { path, content }] of overlay) { failedPath = path; context.signal?.throwIfAborted(); await context.sandbox.writeFile(path, content); await rememberFileContent(context.sandbox, path, content, snapshots.get(key)?.content); committed.push(key); }
       return { ok: true, committed: committed.map((key) => overlay.get(key)!.path), atomic: true };
     } catch (error) {
       if (phase !== "apply" || committed.length === 0) {
@@ -846,3 +907,6 @@ function missingEditStringsMessage(missing: string): string {
     "If you already sent `edits` and got this error, stop retrying and report that no edit was made."
   );
 }
+
+// Imported last so that no line above it moves (the docs cite this file by line number).
+import { rememberFileContent } from "./file-last-seen.js";

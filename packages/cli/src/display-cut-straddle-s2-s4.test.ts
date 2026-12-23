@@ -8,7 +8,7 @@
 //   value carried in an evidenceRefs key keeps its first line in `omega framework status`.
 // Values here are synthetic; the filler text never holds the value's first character ("Z"), so every prefix of the
 // value, down to one character, is asserted absent.
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -126,7 +126,8 @@ describe("S4: omega framework status, invalid proof receipt error cut to two lin
       await writeFile(receiptPath, `${JSON.stringify(receipt, null, 2)}\n`, "utf8");
       const result = await run(json ? ["status", manifestPath, "--json"] : ["status", manifestPath]);
       expect(result.code).toBe(1);
-      return result.out;
+      // The folder's random name may hold the value's first character, so the folder's path is cut out of the output.
+      return [await realpath(tmp), tmp].reduce((text, folder) => text.replaceAll(folder, "<folder>"), result.out);
     } finally {
       process.chdir(cwd);
       await rm(tmp, { recursive: true, force: true });

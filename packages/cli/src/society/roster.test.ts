@@ -15,7 +15,6 @@ import {
   DEFAULT_SOCIETY_ROSTER,
   SOCIETY_ROSTER_MARKER,
   SOCIETY_VERIFIED_ROSTER_MARKER,
-  MAX_ROSTER,
 } from "./roster.js";
 import { EMPTY_BRAIN_RECALL, type BrainRecall } from "./brain.js";
 
@@ -39,9 +38,10 @@ describe("parseRoster (pure)", () => {
     expect(parseRoster("1. Researcher\n2. Data Analyst\n- Critic.")).toEqual(["researcher", "data-analyst", "critic"]);
   });
 
-  it("dedupes and caps at MAX_ROSTER", () => {
+  it("dedupes and keeps every role, however many the task named", () => {
     const many = parseRoster("a, b, c, d, e, f, g, h, a, b");
-    expect(many.length).toBe(MAX_ROSTER);
+    expect(many).toEqual(["a", "b", "c", "d", "e", "f", "g", "h"]);
+    expect(parseRoster(Array.from({ length: 60 }, (_, index) => `area-${index + 1}`).join(", "))).toHaveLength(60);
     expect(new Set(many).size).toBe(many.length); // all distinct
   });
 

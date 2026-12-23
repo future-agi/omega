@@ -120,7 +120,7 @@ export function createAgentMemoryRecall(options: AgentMemorySelectionRecordOptio
           checkReplay();
           // A registry id is not a resolved physical route. Send candidates to one physical provider only (a retry
           // wrapper's single wrapped provider counts), never through a router or a fallback chain; never unwrap a host layer.
-          const physical = selectionPhysicalRoute(provider); if (physical === undefined) throw new Error("MEMORY_SELECTOR_ROUTE_UNRESOLVED");
+          const physical = selectionPhysicalRoute(provider); if (physical === undefined) throw new Error("MEMORY_SELECTOR_ROUTE_UNRESOLVED"); if (physical.honorsMaxOutputTokens === false) throw new Error("MEMORY_SELECTOR_NO_OUTPUT_LIMIT"); // the call is always limited; this route refuses that
           modelRequest = withMemorySelectionReasoning(modelRequest, reasoning.effort);
           // The fast cap is the default for every route except a reasoning route, which needs the producer's generic
           // output headroom (the allowlist is exempt from the request check: its thinking-off control is pinned).
@@ -328,7 +328,7 @@ function transientSelectorMarker(error: unknown): { readonly retryable: true } |
 
 /** Why an agent recall returned the ranked list instead of the model's selection. */
 export type AgentMemorySelectionSkipCode =
-  | "route_unresolved"
+  | "route_unresolved" | "output_limit_unsupported"
   | "budget_refused"
   | "policy_refused"
   | "selector_error"
@@ -358,7 +358,7 @@ export interface AgentMemorySelectionRecordOptions {
 }
 
 const SELECTION_SKIP_REASONS: Readonly<Record<AgentMemorySelectionSkipCode, string>> = {
-  route_unresolved: "The run's model provider has no single physical route the selection call can use (a router or fallback chain, or a layer that overrides generate above one), so no selection call was sent.",
+  route_unresolved: "The run's model provider has no single physical route the selection call can use (a router or fallback chain, or a layer that overrides generate above one), so no selection call was sent.", output_limit_unsupported: "The run's model route takes no output limit (a ChatGPT sign-in, for example), and the selection call needs one, so no selection call was sent.",
   budget_refused: "The run's spend budget refused the selection call or could not check it.",
   policy_refused: "A beforeModel hook refused the selection call.",
   selector_error: "The model provider failed the selection call.",
@@ -382,7 +382,7 @@ function agentMemorySelectionSkip(reason: MemorySelectionFailureEvent["reason"],
 function refusalCode(failure: unknown): AgentMemorySelectionSkipCode {
   try {
     const message = failure instanceof Error ? failure.message : undefined;
-    if (message === "MEMORY_SELECTOR_ROUTE_UNRESOLVED") return "route_unresolved";
+    if (message === "MEMORY_SELECTOR_ROUTE_UNRESOLVED") return "route_unresolved"; if (message === "MEMORY_SELECTOR_NO_OUTPUT_LIMIT") return "output_limit_unsupported";
     if (message === "MEMORY_SELECTOR_POLICY_REFUSED") return "policy_refused";
     if (message === MEMORY_SELECTOR_BUDGET_ERROR || message === MEMORY_SELECTOR_BUDGET_CAP_REACHED || message === MEMORY_SELECTOR_BUDGET_UNCHECKABLE) {
       return "budget_refused";

@@ -31,6 +31,9 @@ import { resolveConnectBackend } from "../connect/backend.js";
 import { OmegaConnectStore, type ConnectVendor } from "../connect/store.js";
 import { createChatReasoningEffortProvider } from "./reasoning-effort-provider.js";
 import { chatTurnPrice, estimateChatTurnCostUsd } from "./turn-cost.js";
+import { useOwnOmegaHome } from "./own-omega-home.test-helper.js";
+
+useOwnOmegaHome();
 
 const DIR = mkdtempSync(path.join(tmpdir(), "omega-cost-route-vendor-"));
 afterAll(() => rmSync(DIR, { recursive: true, force: true }));

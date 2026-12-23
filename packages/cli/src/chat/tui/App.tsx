@@ -7,9 +7,9 @@ import { resolveVendorArgument, unknownVendorMessage } from "../../connect/vendo
 import { parseAutoModelArgument } from "../auto-model-selector.js";
 import { offlineSlashRefusal } from "./backend-bridge.js";
 import { registerTuiExitEpilogue } from "./exit-epilogue.js";
-import { Box, Text, useApp, useInput, useStdin, useStdout, type DOMElement } from "ink";
+import { Box, Text, useApp, useInput, useStdin, useStdout, type DOMElement, type Key } from "ink";
 import { lazy, memo, Suspense, useCallback, useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, type RefObject } from "react";
-import { detectReusableLogins as probeReusableLogins, reusableLoginOffer, type ReusableLoginVendor } from "../reusable-login.js";
+import { detectReusableLoginEntries, reusableLoginOffer, type ReusableLoginEntry, type ReusableLoginVendor } from "../reusable-login.js";
 import { Branding } from "./components/Branding.js";
 import { isClaudeCodeRoute } from "../claude-code-chat-only.js";
 import { TuiCrashBoundary } from "./components/TuiCrashBoundary.js";
@@ -20,9 +20,16 @@ import { StreamingAssistant } from "./components/StreamingAssistant.js";
 import { createLiveStreamStore, type LiveStreamStore } from "./live-stream-store.js";
 import { TipsBar } from "./components/TipsBar.js";
 import { useLiveBlockBudget } from "./use-live-block-budget.js";
-import { COMPOSER_ALT_ENTER_MS, disableKeyboardEnhance, enableKeyboardEnhance, sanitizePastedText, writeTtyControlSequence } from "./terminal-input.js";
-import { suspendTuiToShell } from "./suspend-to-shell.js";
-import { Composer, modelArgSource, type ComposerSubmitOptions } from "./components/Composer.js";
+import { carriesPasteMarker, COMPOSER_ALT_ENTER_MS, disableKeyboardEnhance, enableKeyboardEnhance, isUnambiguousEscape, sanitizePastedText, writeTtyControlSequence } from "./terminal-input.js";
+import { asConsentKey } from "./terminal-input-guard.js";
+import { consentShortcutsArmed } from "./consent-gesture.js";
+import { usePromptClock } from "./components/use-shown-ms.js";
+import { restoreTuiAfterStop, suspendTuiToShell } from "./suspend-to-shell.js";
+import { Composer, type ComposerSubmitOptions } from "./components/Composer.js"; import { modelArgSource } from "./slash-arg-sources.js";
+import { CONSENT_SHORTCUT_ARM_MS } from "./consent-gesture.js";
+import { createFormInputHold, FORM_QUIET_MS, FORM_TEXT_DROPPED, formOpening } from "./form-command.js";
+import { joinedLines } from "./joined-lines.js";
+import { switchPasteMarkersOff, switchPasteMarkersOn } from "./paste-markers.js";
 import { QuickHelp } from "./components/QuickHelp.js";
 import { StatusBar } from "./components/StatusBar.js";
 import { GatewayStatusHeader } from "./components/GatewayStatusHeader.js";
@@ -34,22 +41,27 @@ const McpToolsChecklistOverlay = lazy(() => import("./components/McpToolsCheckli
 const MigrateWizardOverlay = lazy(() => import("./components/MigrateWizardOverlay.js").then((m) => ({ default: m.MigrateWizardOverlay })));
 const SubscribeCardOverlay = lazy(() => import("./components/SubscribeCardOverlay.js").then((m) => ({ default: m.SubscribeCardOverlay })));
 const AuthProvidersOverlay = lazy(() => import("./components/AuthProvidersOverlay.js").then((m) => ({ default: m.AuthProvidersOverlay })));
-import { resolveDesignerTheme } from "./themes.js";
+import { customThemeList, resolveDesignerTheme } from "./themes.js";
 import type { MigrationPlan } from "../../migrate/index.js";
 import {
   FUTURE_AGI_SUBSCRIBE_URL,
   FUTURE_AGI_TOPUP_URL,
   listProviderSummaries,
   loadAuthKeyring,
+  loadAuthKeyringStrict,
   refreshProviderTokenIfNeeded,
   normalizeProviderId,
+  removeGatewayCredentialOnly,
   removeProviderCredential,
+  scrubAuthKeyringBackup,
   switchActiveProvider,
+  type MultiProviderKeyring,
   type SubscribeViewData
 } from "../../auth/index.js";
 import {
-  clearGatewayAuth,
   loadGatewayAuth,
+  loadGatewayAuthStrict,
+  resolveGatewayAuthPath,
   updateStoredGatewayBalance,
   type StoredGatewayAuth
 } from "../../gateway-auth-store.js";
@@ -70,7 +82,7 @@ import { ApprovalWaitingBanner } from "./components/ApprovalWaitingBanner.js";
 import { approvalReleaseReason, useApprovalSubmission } from "./useApprovalSubmission.js";
 import { ModelPicker } from "./components/ModelPicker.js";
 import { OnboardingWizard, type WizardState } from "./components/OnboardingWizard.js";
-import { answerLinks } from "./answer-links.js";
+import { answerLinks, openAnswerLink } from "./answer-links.js";
 import { TrustPrompt, trustCardFooterKeysForWidth, trustCardOpensOn, trustCommandCard, type TrustCardKeyState, type TrustCommandCard, type TrustPromptChoice } from "./components/TrustPrompt.js";
 import { CommandPalette } from "./components/CommandPalette.js";
 import { WorkingIndicator } from "./components/WorkingIndicator.js";
@@ -94,7 +106,7 @@ import { WorkflowReceiptPanel } from "./components/WorkflowReceiptPanel.js";
 import { workflowReceiptSettledLine, workflowReceiptIsNotable } from "./workflow-receipt-chip.js";
 import { TodoPanel } from "./components/TodoPanel.js";
 import { annotateTodoChanges, formatTodoArchiveLine, loadResumedTodoModel, readLiveTaskTreeTodo, retireLiveTaskTreeTodo, todoModelFromSocietyTree, type TodoModel } from "./todo-feed.js";
-import { AUTH_MENU_REUSABLE_LOGINS, AuthOverlay, SubscriptionTermsCard, authMenuOffers, oauthMethodToVendor, type AuthMethod } from "./components/AuthOverlay.js";
+import { AUTH_MENU_REUSABLE_LOGINS, AuthOverlay, SubscriptionTermsCard, authMenuOffers, oauthMethodToVendor, reuseMethodToVendor, type AuthMethod } from "./components/AuthOverlay.js";
 import { checkManagedLoginPolicy, loadManagedSettings, type ManagedLoginMethod } from "../managed-settings.js";
 import { CONNECT_OAUTH_PROVIDERS, configuredOAuthProviderLabel } from "../../connect/providers.js";
 import { TERMS_DECLINED_LINE, type SubscriptionTermsRequest } from "./oauth-login-relay.js";
@@ -122,6 +134,7 @@ import {
 } from "./busy-input-policy.js";
 import { resolveResumeTarget } from "./resume-target.js";
 import type { RunningProcess } from "../process-registry.js";
+import { createHostResourceSampler, type HostResourceUsage } from "../process-resource-usage.js";
 /** Standing Society solver roles (mirrors `society/run-society.ts` without eagerly importing the Society runner). */
 const SOCIETY_ROLES: readonly string[] = ["manager", "researcher", "implementer", "critic"];
 import { describePermissionMode } from "../operator-state.js";
@@ -133,6 +146,7 @@ import { isChatNativeEffortLevel } from "../model-effort-profile.js";
 import { modelAwareSlashArgChoices } from "./effort-slash-args.js";
 import type { ChatSessionSummary } from "../session-controls.js"; import { formatTranscriptTurnCount, resumedTurnCount } from "../transcript-turns.js";
 import { chatSessionLossLine, currentLiveChatSessionLoss, currentLiveChatSessionRef } from "../session-switch.js";
+import { sessionExitLine } from "../session-saves.js";
 import { renderKeybindings } from "./keybindings.js";
 import { editLineInEditor, type EditLineInEditorOptions } from "../input-source.js";
 import { clipboardEmptyMessage, readSystemClipboard, type TuiClipboardContent, type TuiClipboardReader } from "./clipboard.js";
@@ -147,12 +161,13 @@ import {
   type TuiKeymapStore
 } from "./keymap.js";
 import type { TuiSlashCommandInfo } from "./slash.js";
-import type { TuiManagedControlAction, TuiMessage } from "./types.js";
+import type { TuiManagedControlAction } from "./types.js";
 import { allSlashCommandEntries, unlistedSlashTokens } from "./slash.js";
 import { applyTuiEvent, initialTuiState, type TuiAppState, type TuiEvent } from "./state.js";
 import { formatExitStats, filesTouchedInDiffs, writerCardDiffs } from "./turn-summary.js";
+import { formatBackgroundExitNotice } from "../background-tasks.js";
 import { isFileWriterTool } from "./tool-diff-evidence.js";
-import { safeTuiError, safeTuiHandlers, safeTuiText } from "./error-safety.js";
+import { safeToolLineText, safeTuiError, safeTuiHandlers, safeTuiText } from "./error-safety.js";
 import { signInFailureText } from "./sign-in-failure.js";
 // W3-11 — first-touch hints (fire once at the behavior fork, from capabilities never exercised) +
 // rotating welcome tips generated from the palette registry (can't rot). Pure logic + a durable
@@ -168,23 +183,22 @@ import {
 import { rotatingWelcomeTip, usedCommandTokens } from "../generated-tips.js";
 import {
   REMOTE_MANAGED_COMMANDS,
-  projectSlashCommandEntries,
   remoteUnsupportedSlashNotice,
   renderTuiHelp,
   routeChatSubmit,
   sessionMutationCommandOf,
-  shouldDispatchSlashToRemoteController,
-} from "./slash.js";
+  shouldDispatchSlashToRemoteController
+} from "./slash.js"; import { projectSlashCommandEntries } from "./project-slash-commands.js";
 import { slashCommandOpensArgumentComposer } from "./slash-command-preview.js";
 import { parseMcpAddArgs } from "../mcp-add.js";
 import { formatMcpBridgeOfferToolList, mcpBridgeOfferAnswer } from "../mcp-probe.js";
-import { parseScheduleCommand, nextFireOf, scheduledLineRefusal, type ScheduledTask, type ScheduledWorkflowTarget } from "../scheduler.js";
+import { parseScheduleCommand, isListedScheduledTask, nextFireOf, scheduledLineRefusal, scheduledTaskNotRunText, type ScheduledTask, type ScheduledWorkflowTarget } from "../scheduler.js"; import { droppedSchedulesNotice } from "../scheduler-store.js";
 import { isScheduleDaemonAlive, readScheduleDaemonHeartbeat, resolveScheduleDaemonHeartbeatPath } from "../../schedule-daemon.js";
 import { detectImportSources, describeImportSource } from "../import-config.js";
 import {
   completeTuiOnboardingAfterProviderAuth,
   completeTuiOnboardingSelection,
-  pickQuickStartModelOption,
+  type QuickStartPick,
 } from "./onboarding-completion.js";
 import { persistOnboardingDismissal } from "../onboarding-persistence.js";
 import { setupRecapModelLine } from "../onboarding-wizard.js";
@@ -205,7 +219,7 @@ import {
   savedDirectoryTrustDecision,
   type TrustCeremonyModel,
 } from "../directory-trust.js";
-import { parseTuiModelPickerQuery, startTuiModelSwitch, typedModelName } from "./model-switch-action.js";
+import { modelSwitchedLine, parseTuiModelPickerQuery, startTuiModelSwitch, typedModelName } from "./model-switch-action.js";
 const loadModelListRefresh = () => import("../../connect/model-list-refresh.js");
 import {
   renderWorkflowModeInspect,
@@ -249,7 +263,8 @@ import {
   tuiSteerOf,
   type TuiSteerController,
 } from "../steer-delivery.js";
-import { collapsePaste, expandPastePlaceholders, type CollapsedPaste } from "./paste-collapse.js";
+import { collapsePaste, expandPastePlaceholders, pastesIn, renumberPastes, withoutLastCharacter, type CollapsedPaste } from "./paste-collapse.js";
+import { rememberLine } from "./recalled-lines.js";
 import { deliverClipboardText } from "../clipboard-delivery.js";
 import { useLiveState } from "./live-state.js";
 import {
@@ -263,8 +278,10 @@ import type { ChatActiveTurnQueueItem } from "../active-turn-command-queue.js";
 import type { ChatTuiController, TuiApprovalDecision, TuiApprovalDenyCause, TuiApprovalRequest, TuiStatus } from "./types.js";
 import { TranscriptPager } from "./components/TranscriptPager.js";
 import { MOUSE_ENABLE, MOUSE_DISABLE, parseMouseEvent } from "./mouse.js";
+import { terminalInputAt } from "./terminal-input-guard.js";
 import { useTerminalInputGuard } from "./use-terminal-input-guard.js";
 import { resolveTypedModelTarget } from "./model-query.js";
+import { focusMessages } from "./focus-view.js";
 import {
   buildTranscriptEntries,
   codeBlockChoiceText,
@@ -288,8 +305,6 @@ export function deferControllerSubmitUntilInkFlush(submit: () => void): void {
   queueMicrotask(() => { setImmediate(submit); });
 }
 
-const BRACKETED_PASTE_ENABLE = "\x1b[?2004h";
-const BRACKETED_PASTE_DISABLE = "\x1b[?2004l";
 /**
  * Idle Ctrl-C is a DOUBLE press: the first arms + hints ("press Ctrl-C again to exit"), only a
  * second within this window exits. One stray keystroke must never kill the session (the help text
@@ -306,10 +321,14 @@ export const PAGER_RECORD_TIMEOUT_MS = 2_500;
 export const SESSION_LIST_TIMEOUT_MS = 6_000;
 /** A load that finishes sooner than this shows no "loading…" line at all. */
 const OVERLAY_LOADING_NOTE_MS = 300;
+/** A line of the message box that did not go yet, with the pastes in it. */
+interface UnsentLine {
+  readonly text: string;
+  readonly pastes: readonly CollapsedPaste[];
+}
+
 /** How many collapsed pastes one draft's ledger keeps (a draft can't reasonably hold more). */
 const PASTE_LEDGER_MAX = 32;
-/** How many recent lines keep their paste payloads for ↑ recall in token form. */
-const RECALLED_PASTE_LINES_MAX = 64;
 /** How often an open `/ps` panel re-reads the live process list (f0000). Data, not animation. */
 const PROCESS_PANEL_REFRESH_MS = 1_000;
 
@@ -379,9 +398,11 @@ export interface ChatAppProps {
   /** Test seam: how long an approval decision may go unacknowledged (defaults to 15s). */
   readonly approvalSubmitTimeoutMs?: number;
   /** Draft typed during fast-boot before the full controller finished hydrating. */
-  readonly initialDraft?: string;
+  readonly initialDraft?: string; /** Started by a person in a terminal, who may have typed ahead: the setup guide ignores Enter in its first moment. */ readonly fromTerminal?: boolean;
   /** Injectable draft persistence for tests; real launches use the per-session file store. */
   readonly composerDraftStore?: ComposerDraftStore;
+  /** The first chat screen took keys before this app replaced it: a key meant for that screen must not answer the launch trust card. */
+  readonly keysWereTaken?: boolean;
   /** Prompts submitted during fast-boot before the full controller finished hydrating. */
   readonly initialSubmits?: readonly { readonly text: string; readonly options?: ComposerSubmitOptions }[];
   /** When the first screen took a Ctrl-C (`Date.now()`): a second one inside the exit window ends the chat. */
@@ -400,6 +421,11 @@ interface AppBridgeTicket {
 
 /** A one-line human summary of a scheduled task (Phase V) — trigger + next-fire/condition + the prompt. */
 function describeScheduledTask(task: ScheduledTask): string {
+  const notRun = scheduledTaskNotRunText(task.notRun);
+  return notRun === undefined ? describeScheduledFire(task) : `${describeScheduledFire(task)} · not run: ${notRun}`;
+}
+
+function describeScheduledFire(task: ScheduledTask): string {
   const prompt = task.workflow === undefined
     ? (task.prompt.length > 60 ? task.prompt.slice(0, 57) + "…" : task.prompt)
     : `workflow ${task.workflow.command}${task.workflow.args.length > 0 ? ` ${task.workflow.args}` : ""}`;
@@ -417,6 +443,7 @@ function describeScheduledTask(task: ScheduledTask): string {
   }
   const next = nextFireOf(task);
   const when = next !== undefined ? new Date(next).toLocaleString() : task.status;
+  if (task.status === "fired" && task.lastFiredAt !== undefined) return `was due ${new Date(task.lastFiredAt).toLocaleString()} · "${prompt}"`;
   const cadence = task.trigger.kind === "every" ? "every " + Math.round(task.trigger.intervalMs / 1000) + "s · " : "";
   return `${cadence}next ${when} · "${prompt}"`;
 }
@@ -447,26 +474,10 @@ interface ConfiguratorSession {
 function safeProcessRow(process: RunningProcess): RunningProcess {
   return {
     ...process,
-    label: safeTuiText(process.label),
-    ...(process.detail !== undefined ? { detail: safeTuiText(process.detail) } : {}),
+    label: safeToolLineText(process.label),
+    ...(process.detail !== undefined ? { detail: safeToolLineText(process.detail) } : {}),
     ...(process.output !== undefined ? { output: safeTuiText(process.output) } : {})
   };
-}
-
-/** Ink's transcript uses message ids as React keys, so repair duplicate backend/persisted ids at the boundary. */
-function uniqueTuiMessage(message: TuiMessage, usedIds: Set<string>): TuiMessage {
-  if (!usedIds.has(message.id)) {
-    usedIds.add(message.id);
-    return message;
-  }
-  let suffix = 2;
-  let id = `${message.id}:${suffix}`;
-  while (usedIds.has(id)) {
-    suffix += 1;
-    id = `${message.id}:${suffix}`;
-  }
-  usedIds.add(id);
-  return { ...message, id };
 }
 
 /** F26 — the one-line receipt when /model closes without a switch. With no model bound (the keyless
@@ -511,7 +522,7 @@ const ApprovalOverlayWithDraft = memo(function ApprovalOverlayWithDraft({
   readonly baseRows: number;
 }) {
   const hasDraft = useSyncExternalStore(draftStore.subscribe, draftStore.hasNonWhitespace);
-  return <ApprovalOverlay {...rest} rows={Math.max(8, baseRows - (hasDraft ? 1 : 0))} />;
+  return <ApprovalOverlay {...rest} draftKept={draftStore.hasNonWhitespace} rows={Math.max(1, baseRows - (hasDraft ? 1 : 0))} />;
 });
 
 const LiveStreamingRegion = memo(function LiveStreamingRegion({
@@ -526,6 +537,7 @@ const LiveStreamingRegion = memo(function LiveStreamingRegion({
   columns,
   maxRows,
   fullscreen,
+  transcriptScrolled,
   progressGrouping,
   activityLine,
 }: {
@@ -540,6 +552,8 @@ const LiveStreamingRegion = memo(function LiveStreamingRegion({
   readonly columns: number;
   readonly maxRows: number;
   readonly fullscreen: boolean;
+  /** When reading history, let the live block shrink before the transcript loses its viewport. */
+  readonly transcriptScrolled: boolean;
   readonly progressGrouping: boolean;
   readonly activityLine: boolean;
 }) {
@@ -548,7 +562,7 @@ const LiveStreamingRegion = memo(function LiveStreamingRegion({
   const streamingActive = live.streaming.length > 0 || tools.length > 0 || settledRun.length > 0 || thinkingActive;
   if (!streamingActive) return null;
   return (
-    <Box ref={liveRef} flexDirection="column" flexShrink={fullscreen ? 0 : 1} overflowY="hidden" justifyContent="flex-end">
+    <Box ref={liveRef} flexDirection="column" flexShrink={fullscreen && !transcriptScrolled ? 0 : 1} overflowY="hidden" justifyContent="flex-end">
       <Box flexDirection="column" flexShrink={0}>
         <StreamingAssistant
           theme={theme}
@@ -608,7 +622,8 @@ const LiveWorkingIndicator = memo(function LiveWorkingIndicator({
   );
 });
 
-export function ChatApp({ controller, initialStatus, theme: themeProp = defaultTuiTheme, onboarding = false, autoOpenLoginMenu = false, trustCeremony: launchTrustCeremony, columns, rows: rowsProp, fullscreen = false, plain = false, workspaceRoot, env, speechArgs, speechFetch, dispatchBackend, editInEditor, keymapStore, copyToClipboard, readClipboard = () => readSystemClipboard({ env: env ?? process.env }), detectReusableLogins: detectReusableLoginsProp, approvalSubmitTimeoutMs, initialDraft, composerDraftStore, initialSubmits, firstCtrlCAt, motionOverride, onRenderCrash }: ChatAppProps) {
+const EMPTY_LIVE_LAYOUT_SNAPSHOT = { streaming: "", thinking: undefined, statusLabel: undefined } as const;
+export function ChatApp({ controller, initialStatus, theme: themeProp = defaultTuiTheme, onboarding = false, autoOpenLoginMenu = false, trustCeremony: launchTrustCeremony, columns, rows: rowsProp, fullscreen = false, plain = false, workspaceRoot, env, speechArgs, speechFetch, dispatchBackend, editInEditor, keymapStore, copyToClipboard, readClipboard = () => readSystemClipboard({ env: env ?? process.env }), detectReusableLogins: detectReusableLoginsProp, approvalSubmitTimeoutMs, initialDraft, composerDraftStore, fromTerminal = false, keysWereTaken = false, initialSubmits, firstCtrlCAt, motionOverride, onRenderCrash }: ChatAppProps) {
   const remoteIdentity = controller.controllerIdentity?.kind === "remote"
     ? controller.controllerIdentity
     : undefined;
@@ -651,7 +666,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   const pendingForgetRef = useRef<{ readonly query: string; readonly shown: readonly { readonly id: string; readonly content: string }[] } | null>(null);
   if (preferencesStoreRef.current === undefined) {
     preferencesStoreRef.current = workspaceRoot !== undefined
-      ? fileTuiPreferencesStore(tuiPreferencesFilePath(env ?? process.env))
+      ? fileTuiPreferencesStore(tuiPreferencesFilePath(env ?? process.env), env ?? process.env)
       : memoryTuiPreferencesStore();
   }
   const preferencesRef = useRef<TuiPreferences | undefined>(undefined);
@@ -691,7 +706,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       : memoryNotifySettingsStore();
   }
   const { exit } = useApp();
-  const { stdout, write: writeAroundFrame } = useStdout();
+  const { stdout, write: writeAroundFrame, holdFrames } = useStdout();
   // Resize-aware width: seed from the launch width, then track the terminal's `resize` events so the live chat
   // area (composer, status bar, overlays, streaming region) reflows when the window changes — Ink doesn't re-read
   // `stdout.columns` for us on resize. A fixed `columns` prop (tests) wins and skips the subscription.
@@ -754,7 +769,18 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   const approvalTimeoutMs = approvalTimeoutFromEnv(env ?? process.env);
   const [state, dispatch] = useReducer(applyTuiEvent, undefined, () => initialTuiState(initialStatus, onboarding));
   // The live activity line, the settled summary and the background tray, fed where events arrive (use-live-activity.ts).
-  const liveActivity = useLiveActivity({ listProcesses: controller.listProcesses !== undefined ? () => controller.listProcesses!().map(safeProcessRow) : undefined, busy: state.status.busy, bgTasks: state.status.bgTasks, env: env ?? process.env });
+  const liveActivity = useLiveActivity({
+    // The live controller exposes an async process snapshot: prefer it, so the tray never runs a
+    // synchronous `ps` on the Ink event loop.
+    listProcesses: controller.listProcessesAsync !== undefined
+      ? async () => (await controller.listProcessesAsync!()).map(safeProcessRow)
+      : controller.listProcesses !== undefined
+        ? () => controller.listProcesses!().map(safeProcessRow)
+        : undefined,
+    busy: state.status.busy,
+    bgTasks: state.status.bgTasks,
+    env: env ?? process.env
+  });
   const activeApproval = state.approvals[0];
   // P0 — the decision's round-trip to the controller is bounded and escapable (see the hook).
   const approvalSubmission = useApprovalSubmission({
@@ -765,8 +791,6 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     ...(approvalSubmitTimeoutMs !== undefined ? { submitTimeoutMs: approvalSubmitTimeoutMs } : {})
   });
   const activeApprovalSubmission = approvalSubmission.state?.id === activeApproval?.id ? approvalSubmission.state : undefined;
-  const transcriptMessageIdsRef = useRef(new Set<string>());
-  const reserveMessageId = (message: TuiMessage): TuiMessage => uniqueTuiMessage(message, transcriptMessageIdsRef.current);
   // T7 — the draft mirror. The Composer folds the real draft against its own authoritative ref and
   // hands each fold up through `onChange`, so this is one commit behind wherever a keypress reads it.
   // Painting a stale draft is invisible; CONSUMING one is the defect the owner reported — a follow-up
@@ -807,9 +831,8 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   }
   const composerDraft = useComposerDraft({
     subscribeToPaint: false,
-    ...(persistedDraftRef.current !== undefined
-      ? { initialDraft: persistedDraftRef.current }
-      : initialDraft !== undefined ? { initialText: initialDraft } : {}),
+    ...(persistedDraftRef.current !== undefined ? { initialDraft: persistedDraftRef.current } : {}),
+    ...(initialDraft !== undefined ? { initialText: initialDraft } : {}),
     onDraftChange: (draft) => {
       // After /new, /resume or /fork the text on the screen is of the session that is open now.
       const open = currentLiveChatSessionRef()?.recordId;
@@ -819,11 +842,18 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   });
   const syncDraftSession = (_sessionName: string, recordId: string): void => {
     if (recordId === draftRecordIdRef.current) return;
-    const current = composerDraft.snapshot();
-    if (!isEmptyDraft(current)) return moveDraftTo(recordId, current);
-    draftRecordIdRef.current = recordId; // first: a draft that is put back is saved again at once
-    const restored = draftStore.load(recordId);
-    if (restored !== undefined) composerDraft.restore(restored);
+    const typed = composerDraft.snapshot();
+    const waiting = draftStore.load(recordId);
+    if (waiting === undefined || isEmptyDraft(waiting)) {
+      if (isEmptyDraft(typed)) draftRecordIdRef.current = recordId;
+      else moveDraftTo(recordId, typed);
+      return;
+    }
+    // The text that waited there comes back, and text typed before the chat was open stands on its own line after it.
+    const text = composerDraft.read();
+    draftRecordIdRef.current = recordId;
+    composerDraft.restoreUnseen({ ...waiting, pastes: [...waiting.pastes, ...typed.pastes] });
+    if (text.length > 0) composerDraft.append(text);
   };
   const setInput = composerDraft.replace;
   const liveInput = composerDraft.read;
@@ -832,6 +862,12 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     liveStreamStoreRef.current = createLiveStreamStore();
   }
   const liveStreamStore = liveStreamStoreRef.current;
+  // Fullscreen scrolling must remeasure when the live block grows: it is an external store, so the
+  // memoized live region can otherwise relayout without rerunning the transcript's layout effect.
+  useSyncExternalStore(
+    liveStreamStore.subscribe,
+    fullscreen ? liveStreamStore.getSnapshot : () => EMPTY_LIVE_LAYOUT_SNAPSHOT,
+  );
   // F2 — a `/word …` line the registry did not know, put back in the composer; while the draft is
   // still exactly this text, the Composer offers (and Enter performs) "send it as a message".
   const [messageDraft, setMessageDraft] = useState<string | undefined>(undefined);
@@ -860,48 +896,64 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   // double-Esc immediately after submit). Keep the current value in a ref too so recall does not
   // depend on render timing under a busy event loop.
   const historyRef = useRef<readonly string[]>(history);
+  // The payloads behind the paste tokens of `history[index]`, for lines THIS session remembered in token form (see
+  // `rememberInputLine`). ↑/⌃R/double-Esc give back the short token, so the payload must come back with it or "sent in
+  // full" would be a lie on the second send. By position, not by text: two lines can read the same and hold other pastes.
+  const historyPastesRef = useRef(new Map<number, readonly CollapsedPaste[]>());
+  const historyPastes = useCallback((index: number) => historyPastesRef.current.get(index) ?? [], []);
   const refreshInputHistory = (): void => {
     const next = inputHistoryStoreRef.current?.load() ?? [];
     historyRef.current = next;
+    historyPastesRef.current = new Map(); // the saved lines hold their pastes in full
     setHistory(next);
   };
-  // Ctrl-R → Ctrl-D deletes the selected prompt by its text, never by position: the in-session list and
-  // the durable file differ (the file is capped, masked, skips oversized entries and is shared with other
-  // chats). A recalled paste token is matched as the full text that was saved for it.
-  const removeInputHistoryEntry = (value: string): void => {
+  /** Keep the remembered lines `keep` accepts, each with its own paste payloads. */
+  const keepInputHistory = (keep: (entry: string, index: number) => boolean): void => {
+    const next: string[] = [];
+    const pastes = new Map<number, readonly CollapsedPaste[]>();
+    historyRef.current.forEach((entry, index) => {
+      if (!keep(entry, index)) return;
+      const held = historyPastesRef.current.get(index);
+      if (held !== undefined) pastes.set(next.length, held);
+      next.push(entry);
+    });
+    historyRef.current = next;
+    historyPastesRef.current = pastes;
+    setHistory(next);
+  };
+  // Ctrl-R → Ctrl-D deletes the selected prompt from the durable file by its text, never by position: the in-session
+  // list and the file differ (the file is capped, masked, skips oversized entries and is shared with other chats).
+  // A line that holds a paste token is matched as the full text that was saved for it.
+  const removeInputHistoryEntry = (value: string, index: number): void => {
     const store = inputHistoryStoreRef.current;
-    const saved = expandPastePlaceholders(value, recalledPastesRef.current.get(value) ?? []).text;
+    const saved = expandPastePlaceholders(value, historyPastes(index)).text;
     if (store?.removeLast(saved) === true || (saved !== value && store?.removeLast(value) === true)) {
       refreshInputHistory();
       return;
     }
-    const current = historyRef.current;
-    const at = current.lastIndexOf(value);
-    if (at < 0) return;
-    const next = [...current.slice(0, at), ...current.slice(at + 1)];
-    historyRef.current = next;
-    setHistory(next);
+    keepInputHistory((_entry, at) => at !== index);
   };
   // An incognito chat keeps its prompts for ↑ and ⌃R in this session only, never in the durable file.
   const saveInputHistory = (line: string): void => {
     if (controller.isIncognito?.() === true) return;
     inputHistoryStoreRef.current?.append(line, currentLiveChatSessionRef()?.recordId);
   };
-  const recordInputHistory = (entry: string): void => {
+  const recordInputHistory = (entry: string, pastes: readonly CollapsedPaste[] = []): void => {
     const current = historyRef.current;
-    if (current[current.length - 1] === entry) {
-      return;
-    }
-    const next = [...current, entry];
+    const next = rememberLine(current, historyPastesRef.current, entry, pastes);
+    if (next === current) return;
     historyRef.current = next;
     setHistory(next);
   };
   useEffect(() => {
     const unsubscribe = controller.subscribeSessionDeleted?.((event) => {
       const doomed = new Set(event.prompts);
-      const next = historyRef.current.filter((entry) => !doomed.has(entry));
-      historyRef.current = next;
-      setHistory(next);
+      // A line kept with its paste folded was saved in full, so it is matched in full as well.
+      keepInputHistory(
+        (entry, index) =>
+          !doomed.has(entry) &&
+          !doomed.has(expandPastePlaceholders(entry, historyPastes(index)).text),
+      );
     });
     return () => { unsubscribe?.(); };
   }, [controller]);
@@ -920,10 +972,14 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   // W1-13 — payloads behind the composer's atomic `[pasted N lines — sent in full]` tokens, in
   // paste order (capped — a draft can't reasonably hold more). Swapped back in at submit; cleared
   // with the draft (submit always empties the composer, so leftover entries are dead either way).
-  // The payloads behind the tokens of lines THIS session remembered in token form (see
-  // `rememberInputLine`), keyed by the exact line. ↑/⌃R/double-Esc give back the short token, so the
-  // payload must come back with it or "sent in full" would be a lie on the second send.
-  const recalledPastesRef = useRef(new Map<string, readonly CollapsedPaste[]>());
+  /** The line with every paste token expanded, after telling the controller which parts of it were pasted. */
+  const expandForController = (line: string): { readonly full: string; readonly pasted: readonly CollapsedPaste[] } => {
+    const ledger = composerDraft.pastes();
+    const expansion = expandPastePlaceholders(line, ledger);
+    const pasted = expansion.expanded > 0 ? pastesIn(line, ledger) : [];
+    if (pasted.length > 0) controller.notePastedText?.(pasted.map((entry) => entry.payload));
+    return { full: expansion.text, pasted };
+  };
   /**
    * Remember one line in the ↑ history and the durable store, and return what it stands for with every
    * paste token expanded. In THIS session the line is remembered as it was on screen: a big paste
@@ -932,19 +988,9 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
    * the expanded text, so a later session still recalls the whole paste.
    */
   const rememberInputLine = (line: string): string => {
-    const ledger = composerDraft.pastes();
-    const expansion = expandPastePlaceholders(line, ledger);
-    const full = expansion.text;
-    if (expansion.expanded > 0) {
-      const recalled = recalledPastesRef.current;
-      recalled.delete(line);
-      recalled.set(line, ledger.filter((entry) => line.includes(entry.placeholder)));
-      while (recalled.size > RECALLED_PASTE_LINES_MAX) {
-        const oldest = recalled.keys().next().value;
-        if (oldest === undefined) { break; }
-        recalled.delete(oldest);
-      }
-      recordInputHistory(line);
+    const { full, pasted } = expandForController(line);
+    if (pasted.length > 0) {
+      recordInputHistory(line, pasted);
     } else {
       recordInputHistory(full);
     }
@@ -957,24 +1003,30 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     composerDraft.clear();
     clearSavedDraft();
   };
-  /** A recalled line's paste payloads go back in the ledger, so its tokens expand when it is sent. */
-  const restoreRecalledPastes = (line: string): void => {
-    const entries = recalledPastesRef.current.get(line);
-    if (entries === undefined || entries.length === 0) { return; }
-    composerDraft.setPastes([
-      ...composerDraft.pastes().filter((entry) => !entries.includes(entry)),
-      ...entries
-    ].slice(-PASTE_LEDGER_MAX));
+  /**
+   * A recalled line's paste payloads go back in the ledger, so its tokens expand when it is sent. `later`: how many
+   * lines that read the same were sent after it.
+   */
+  const restoreRecalledPastes = (line: string, later = 0): void => {
+    const lines = historyRef.current.flatMap((entry, index) => (entry === line ? [index] : []));
+    composerDraft.setPastes(historyPastes(lines.at(-1 - later) ?? -1));
+  };
+  const addPaste = (paste: CollapsedPaste): void => {
+    const draft = liveInput();
+    const pastes = [...composerDraft.pastes(), paste];
+    // Entries whose token left the draft go first; what the draft shows always keeps its payload.
+    composerDraft.setPastes(pastes.filter((entry, index) => index >= pastes.length - PASTE_LEDGER_MAX || draft.includes(entry.placeholder)));
   };
   // W2-06 — a probed `/mcp add` success leaves a one-shot "bridge now? [Y/n/select]" offer; the
   // NEXT submitted line answers it (any non-answer input dismisses it and routes normally).
-  const pendingMcpBridgeRef = useRef<{ readonly name: string; readonly toolNames: readonly string[] } | undefined>(undefined);
+  const pendingMcpBridgeRef = useRef<{ readonly name: string; readonly toolNames: readonly string[]; readonly askedAt: number } | undefined>(undefined);
   const pendingMcpReauthRef = useRef<string | undefined>(undefined);
   const sessionVendorRef = useRef<string | undefined>(undefined); const [providerKeyPrompt, setProviderKeyPrompt] = useState<{ readonly provider: string; readonly prompt: string } | undefined>(undefined); const modelRegistrySlash = useRef(createModelRegistrySlash(() => ({ echo: (text) => dispatch({ type: "localEcho", text }), say: (text) => dispatch({ type: "system", text: safeTuiText(text) }), requestSecret: (prompt, provider) => setProviderKeyPrompt({ provider: provider ?? sessionVendorRef.current ?? "provider", prompt }), run: (argv, stdin) => runModelRegistryArgv(argv, { env: env ?? process.env, ...(workspaceRoot !== undefined ? { cwd: workspaceRoot } : {}), ...(sessionVendorRef.current !== undefined ? { sessionProvider: sessionVendorRef.current } : {}), ...(stdin !== undefined ? { stdin } : {}) }) }))).current; // `/model add`, `/models import`, `/provider add`: inline prompts; the next line answers
   const [commandNames, setCommandNames] = useState<readonly string[]>([]);
   const [commandEntries, setCommandEntries] = useState<readonly TuiSlashCommandInfo[]>([]);
   // OT-FIX-TUI-1-d: the maintainer commands and their aliases, in both settings (the lists offer them only with OMEGA_MAINTAINER=1); Enter runs them as typed.
-  const [unlistedCommandTokens, setUnlistedCommandTokens] = useState<readonly string[]>([]);
+  /** The command names no list offers; undefined while they load. The slash menu waits for them, see the Composer. */
+  const [unlistedCommandTokens, setUnlistedCommandTokens] = useState<readonly string[] | undefined>(undefined);
   const [connectors, setConnectors] = useState(() => remoteIdentity === undefined ? controller.listConnectors?.() ?? [] : []);
   // W2-08 — "⏰ daemon armed" HUD chip: true only while the `omega personal` schedule daemon's
   // heartbeat file is FRESH (written every daemon tick), so the claim "schedules fire without this
@@ -1002,6 +1054,12 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   // Output verbosity (ST4): compact (default) truncates tool output + thinking; verbose shows full.
   // Applies to subsequent output (settled <Static> cards keep their original render).
   const [verbose, setVerbose] = useState(seeded.verbose);
+  // Answer-first transcript projection. Like verbose, this is a durable display preference rather
+  // than session data: the full record remains available through Ctrl-T.
+  // The focus view needs the full-screen layout's bounded viewport. In scrollback mode it would be an
+  // unbounded live region (every repaint a full clear once it passes the terminal's height), so a
+  // saved `focus: true` applies only to full-screen launches.
+  const [focusMode, setFocusMode] = useState(fullscreen && seeded.focus === true);
   // Read at message arrival by the controller handlers (bound once), so a `verboseOnly` receipt is
   // admitted exactly when /verbose is on at that moment; settled <Static> rows never re-render.
   const verboseRef = useRef(verbose);
@@ -1034,6 +1092,8 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   // Running-process / task manager (Phase U).
   const [processPanelOpen, setProcessPanelOpen] = useState(false);
   const [processes, setProcesses] = useState<readonly RunningProcess[]>([]);
+  const [processResources, setProcessResources] = useState<HostResourceUsage | undefined>(undefined);
+  const processResourceSamplerRef = useRef(createHostResourceSampler());
   // Selected row in the process panel (Phase V.4 — per-row cancel), held as the row's ID, never an index.
   // f0000 — the open panel re-reads the live list every second, and rows appear, vanish and re-sort as
   // work starts and finishes. An index then slid a destructive `k` onto a row the user never picked (a
@@ -1048,13 +1108,28 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   };
   // The rows on screen, for the same reason; every read of the live list goes through here.
   const processesRef = useRef<readonly RunningProcess[]>([]);
-  const refreshProcesses = (): readonly RunningProcess[] => {
-    const rows = (controller.listProcesses?.() ?? []).map(safeProcessRow);
+  // Every caller refreshes the `/ps` panel, so the host sample rides along: it is one resource
+  // read and one statfs, taken only while the panel asks for rows.
+  const refreshProcessesAsync = async (): Promise<readonly RunningProcess[]> => {
+    const rows = (controller.listProcessesAsync !== undefined
+      ? await controller.listProcessesAsync()
+      : controller.listProcesses?.() ?? []).map(safeProcessRow);
     processesRef.current = rows;
     setProcesses(rows);
+    setProcessResources(processResourceSamplerRef.current(workspaceRoot));
     return rows;
   };
-  const [authOverlayOpen, setAuthOverlayOpen] = useState(false); const pendingLogin = usePendingLogin(controller.cancelOAuthLogin !== undefined ? () => controller.cancelOAuthLogin!() : undefined); // the waiting browser/device login's status line, Esc and /login cancel
+  const [authOverlayOpen, setAuthOverlayOpen] = useState(false); const loginMenuUnaskedRef = useRef(false); const keyFieldUnaskedRef = useRef(false); const keyFieldTextRef = useRef(""); const openLoginMenuUnasked = (): void => { loginMenuUnaskedRef.current = true; keyFieldTextRef.current = ""; setAuthOverlayOpen(true); }; const pendingLogin = usePendingLogin(controller.cancelOAuthLogin !== undefined ? () => controller.cancelOAuthLogin!() : undefined); // the waiting browser/device login's status line, Esc and /login cancel
+  const [pendingLogoutConfirm, setPendingLogoutConfirm] = useState<
+    | {
+        readonly dropGateway: boolean;
+        readonly currentGateway: StoredGatewayAuth | undefined;
+        readonly vendorsToRemove: readonly string[];
+        readonly summaryLabels: readonly string[];
+        readonly requestedAll: boolean;
+      }
+    | undefined
+  >(undefined);
   const [gatewayAuth, setGatewayAuth] = useState<StoredGatewayAuth | undefined>(() => loadGatewayAuth(env));
   const [gatewayBillingSnap, setGatewayBillingSnap] = useState(() => getLatestGatewayBillingSnapshot());
   const [creditsOverlay, setCreditsOverlay] = useState<GatewayCreditsResponse | undefined>(undefined);
@@ -1069,7 +1144,8 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     readonly loading: boolean;
     readonly initialQuery?: string;
   } | undefined>(undefined);
-  const [mcpToolsChecklist, setMcpToolsChecklist] = useState<{
+  // Live copy: Space and Enter can come in one read, and Enter must save what Space just changed.
+  const [mcpToolsChecklist, setMcpToolsChecklist, liveMcpToolsChecklist] = useLiveState<{
     /** Distinct per open: a second probe's result mounts a new checklist, never one already armed. */
     readonly opened: number;
     readonly server: string;
@@ -1123,10 +1199,11 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   const [apiKeyPick, setApiKeyPick] = useState<{ readonly vendor: string; readonly modelId?: string; readonly requestedName?: string; readonly sessionOnly?: boolean; readonly source?: "login" | "model" } | undefined>(undefined);
   // WOW-5 — detection stats a known Codex store without reading credentials. The shared menu rule
   // filters the result, so a detected store cannot restore the hidden reuse action.
-  const reusableLoginOfferLine = useMemo(
-    () => reusableLoginOffer((detectReusableLoginsProp ?? probeReusableLogins)().filter((reuse) => authMenuOffers({ reuse }))),
-    [detectReusableLoginsProp]
-  );
+  // A sign-in that managed settings refuse is offered nowhere, neither on the start screen nor in the login menu.
+  const readFoundLogins = useCallback((): readonly ReusableLoginEntry[] =>
+    (detectReusableLoginsProp?.().map((vendor) => ({ vendor, source: "file" as const })) ?? detectReusableLoginEntries({ ...(env !== undefined ? { env } : {}) }))
+      .filter((entry) => authMenuOffers({ reuse: entry.vendor }) && foundLoginRefusal(entry.vendor, env) === undefined), [detectReusableLoginsProp, env]);
+  const reusableLogins = useMemo(readFoundLogins, [readFoundLogins]);
   // A transient one-line note shown INSIDE the onboarding wizard (never the transcript, so it can't
   // linger in scrollback). Cleared on the wizard's next step change and when the wizard closes.
   const [onboardingNotice, setOnboardingNotice] = useState<string | undefined>(undefined);
@@ -1140,7 +1217,9 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   // The launch card blocks the controller's start (below): it starts once the card is answered. Undefined with no launch card.
   const [launchTrustGate] = useState(() => (launchTrustCeremony !== undefined ? launchTrustAnswerSignal() : undefined));
   const [trustCommand, setTrustCommand] = useState<(TrustCommandCard & { readonly ceremony: TrustCeremonyModel }) | undefined>(undefined);
-  const trustCeremony = trustCommand?.ceremony ?? launchTrustCeremony; const trustInventory = useDirectoryTrustInventory(trustCeremonyOpen ? trustCeremony : undefined, env); useFirstRunLoginMenu(autoOpenLoginMenu && state.onboarding && !(trustCeremonyOpen && trustCeremony !== undefined) && controller.signInRefusal === undefined && state.modelOptions.length > 0 && !state.modelOptions.some((option) => option.configured && option.vendor !== "echo"), () => { dispatch({ type: "system", text: FIRST_RUN_LOGIN_MENU_LINE }); setAuthOverlayOpen(true); }); // what the open card's folder brings; first run with nothing to talk to: the login menu opens by itself, after trust
+  const trustCeremony = trustCommand?.ceremony ?? launchTrustCeremony; const trustInventory = useDirectoryTrustInventory(trustCeremonyOpen ? trustCeremony : undefined, env); useFirstRunLoginMenu(autoOpenLoginMenu && state.onboarding && !(trustCeremonyOpen && trustCeremony !== undefined) && controller.signInRefusal === undefined && state.modelOptions.length > 0 && !state.modelOptions.some((option) => option.configured && option.vendor !== "echo"), () => { dispatch({ type: "system", text: FIRST_RUN_LOGIN_MENU_LINE }); openLoginMenuUnasked(); }); // what the open card's folder brings; first run with nothing to talk to: the login menu opens by itself, after trust
+  const foundLogins = useFoundLogins({ atLaunch: reusableLogins, read: readFoundLogins, watching: state.onboarding && !trustCeremonyOpen && controller.signInRefusal === undefined, menuOpen: authOverlayOpen, options: state.modelOptions, env, onStoreChanged: () => controller.refreshModelOptions?.(), say: (text) => dispatch({ type: "system", text }) }); const reusableLoginOfferLine = reusableLoginOffer(foundLogins.inMenu.map((entry) => entry.vendor)); // also those finished in another window
+  const foundLoginRows = useFoundLoginRows({ found: foundLogins.now, controller, env, say: (text) => dispatch({ type: "system", text }), onStarted: () => { setOnboardingNotice(undefined); dispatch({ type: "onboarding", show: false }); }, onFailed: openLoginMenuUnasked }); // the start screen's rows for these logins
   // Phase MCP 3b — when set, the masked secret overlay is open for this env var.
   const [mcpSecretEnvVar, setMcpSecretEnvVar] = useState<string | undefined>(undefined);
   const [chatSecretOverlay, setChatSecretOverlay] = useState(false);
@@ -1168,11 +1247,15 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       // TRUE one-line glosses (NAMES stay in theme.ts; designer themes carry live TrueColor swatches).
       const options = TUI_THEME_NAMES.map((name) => {
         const designer = resolveDesignerTheme(name);
+        const custom = customThemeList().find((theme) => theme.id === name);
+        const adjustment = custom !== undefined && custom.adjustments.length > 0
+          ? `contrast adjusted: ${custom.adjustments.join(", ")}`
+          : undefined;
         return {
           name,
-          label: name,
-          ...(designer !== undefined ? { swatches: designer.swatches } : {}),
-          ...(TUI_THEME_OPERATOR_GLOSSES[name] !== undefined ? { detail: TUI_THEME_OPERATOR_GLOSSES[name] } : {})
+          label: custom?.label ?? name,
+          ...(designer !== undefined ? { swatches: designer.swatches } : custom !== undefined ? { swatches: custom.swatches } : {}),
+          ...(adjustment !== undefined ? { detail: adjustment } : TUI_THEME_OPERATOR_GLOSSES[name] !== undefined ? { detail: TUI_THEME_OPERATOR_GLOSSES[name] } : {})
         };
       });
       return {
@@ -1449,8 +1532,9 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       return;
     }
     const editTurn = controller.editTranscriptTurn;
+    const later = pagerSource?.entries.filter((other) => other.n > entry.n && other.role === "user" && other.rawText === entry.rawText).length;
     if (editTurn === undefined) {
-      restoreRecalledPastes(entry.rawText);
+      restoreRecalledPastes(entry.rawText, later);
       setMessageDraft(undefined);
       setInput(entry.rawText);
       dispatch({ type: "system", text: `loaded turn ${entry.turn} into the composer; fork first if you need to keep the old branch.` });
@@ -1462,7 +1546,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           dispatch({ type: "system", text: result.reason ?? "couldn't edit that turn — the conversation was unchanged." });
           return;
         }
-        restoreRecalledPastes(result.text);
+        restoreRecalledPastes(result.text, result.text === entry.rawText ? later : 0);
         setMessageDraft(undefined);
         setInput(result.text);
         dispatch({ type: "system", text: `forked before turn ${entry.turn}; edit it and press Enter to continue.` });
@@ -1481,7 +1565,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   // Ink's raw mode is suspended while the editor owns the TTY; afterwards the screen is cleared and
   // the transcript <Static> remounted (the editor scribbled over the frame). Re-entry guarded;
   // `editLineInEditor` is fail-soft (missing editor / IO error returns the draft unchanged).
-  const { setRawMode, isRawModeSupported } = useStdin();
+  const { stdin, setRawMode, isRawModeSupported } = useStdin();
   const editorOpenRef = useRef(false);
   const mouseOverlayActiveRef = useRef(false);
   const preAccessSnapshotRef = useRef<{
@@ -1492,21 +1576,40 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     readonly hardwareCursor: boolean;
     readonly notifyEvents: ReturnType<typeof accessNotifyToggles>;
   } | undefined>(undefined);
+  // Suspend terminal modes before handing the TTY to $VISUAL/$EDITOR so vi/nano does not
+  // receive CSI-u/modifyOtherKeys or drop alt-screen, mouse tracking, or bracketed paste on return.
+  const suspendTerminalForEditor = (): void => {
+    holdFrames(true); if (isRawModeSupported) setRawMode(false);
+    if (stdout?.isTTY) {
+      disableKeyboardEnhance(stdout);
+      switchPasteMarkersOff(stdout);
+      writeTtyControlSequence(stdout, MOUSE_DISABLE);
+      if (fullscreen) {
+        writeTtyControlSequence(stdout, "\x1b[?1049l");
+      }
+    }
+  };
+  // Give the terminal back to Ink and repaint over whatever the editor drew.
+  const resumeTerminalAfterEditor = (): void => {
+    if (stdout?.isTTY) {
+      if (fullscreen) {
+        writeTtyControlSequence(stdout, "\x1b[?1049h");
+      }
+      switchPasteMarkersOn(stdout); enableKeyboardEnhance(stdout);
+      if (mouseOverlayActiveRef.current) {
+        writeTtyControlSequence(stdout, MOUSE_ENABLE);
+      }
+    }
+    if (isRawModeSupported) setRawMode(true);
+    holdFrames(false); clearScreen();
+    setTranscriptKey((k) => k + 1);
+  };
   const editDraftInEditor = async (): Promise<void> => {
     if (editorOpenRef.current) return;
     editorOpenRef.current = true;
     const edit = editInEditor ?? editLineInEditor;
     try {
-      if (isRawModeSupported) setRawMode(false);
-      // Suspend terminal modes before handing the TTY to $VISUAL/$EDITOR so vi/nano does not
-      // receive CSI-u/modifyOtherKeys or drop alt-screen, mouse tracking, or bracketed paste on return.
-      if (stdout?.isTTY) {
-        disableKeyboardEnhance(stdout);
-        writeTtyControlSequence(stdout, `${BRACKETED_PASTE_DISABLE}${MOUSE_DISABLE}`);
-        if (fullscreen) {
-          writeTtyControlSequence(stdout, "\x1b[?1049l");
-        }
-      }
+      suspendTerminalForEditor();
       // T7 — hand $EDITOR the LIVE draft with collapsed paste tokens expanded so large pastes can be edited.
       const draftForEditor = expandPastePlaceholders(liveInput(), composerDraft.pastes()).text;
       const edited = await edit(draftForEditor, {
@@ -1515,18 +1618,20 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       });
       setInput(edited);
     } finally {
-      if (stdout?.isTTY) {
-        if (fullscreen) {
-          writeTtyControlSequence(stdout, "\x1b[?1049h");
-        }
-        writeTtyControlSequence(stdout, BRACKETED_PASTE_ENABLE); enableKeyboardEnhance(stdout);
-        if (mouseOverlayActiveRef.current) {
-          writeTtyControlSequence(stdout, MOUSE_ENABLE);
-        }
-      }
-      if (isRawModeSupported) setRawMode(true);
-      clearScreen();
-      setTranscriptKey((k) => k + 1);
+      resumeTerminalAfterEditor();
+      editorOpenRef.current = false;
+    }
+  };
+  // `/links open` with a terminal editor ($EDITOR=vim): the same hand-over as Ctrl-G, and only while
+  // idle, because the editor holds the event loop until it exits.
+  const runTerminalEditor = <T,>(run: () => T): T | undefined => {
+    if (busyRef.current || editorOpenRef.current) return undefined;
+    editorOpenRef.current = true;
+    suspendTerminalForEditor();
+    try {
+      return run();
+    } finally {
+      resumeTerminalAfterEditor();
       editorOpenRef.current = false;
     }
   };
@@ -1536,7 +1641,8 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   const suspendToShell = (): boolean => suspendTuiToShell({
     stdout,
     isRawModeSupported,
-    setRawMode,
+    setRawMode: (enabled) => { stdin.setRawMode(enabled); },
+    holdFrames,
     fullscreen,
     mouseEnabled: mouseOverlayActiveRef.current,
     onResume: () => {
@@ -1544,6 +1650,12 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       setTranscriptKey((key) => key + 1);
     },
   });
+
+  useEffect(() => !isRawModeSupported || stdout?.isTTY !== true ? undefined : restoreTuiAfterStop({
+    stdout,
+    setRawMode: (enabled) => { stdin.setRawMode(enabled); },
+    ownsTerminal: () => !editorOpenRef.current,
+  }), [stdout, stdin, isRawModeSupported]);
 
   // A session-replacing command (/new, /clear, resume, /rewind, /delete confirm, /undo, /redo) never
   // runs under live work: it would change the transcript or history the running turn still writes to.
@@ -1566,15 +1678,13 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     const previousMessages = state.messages;
     const reload = (msgs: readonly import("./types.js").TuiMessage[]): void => {
       clearScreen();
-      transcriptMessageIdsRef.current.clear();
       liveStreamStore.clearAll();
-      dispatch({ type: "loadTranscript", messages: msgs.map(reserveMessageId) });
+      dispatch({ type: "loadTranscript", messages: msgs });
       dispatch({ type: "system", text: `↳ resumed session ${id} (${formatTranscriptTurnCount(resumedTurnCount(msgs), "restored")})` }); // turns, not rows
       setTranscriptKey((k) => k + 1);
     };
     if (remoteIdentity !== undefined && controller.attachSession !== undefined) {
       clearScreen();
-      transcriptMessageIdsRef.current.clear();
       liveStreamStore.clearAll();
       dispatch({ type: "loadTranscript", messages: [] });
       setTodoModel(undefined);
@@ -1636,16 +1746,29 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
 
   // Open the session resume/switch picker (SE1 via /sessions, SE2 via Ctrl-X). One load at a time,
   // a "loading…" line when it is not instant, and a bounded wait that says so when it runs out.
+  // Keep the underlying request after the UI deadline: retrying a slow list must not start a second
+  // full store scan while the first one is still reading records.
   const sessionListLoadingRef = useRef(false);
+  const sessionListRequestRef = useRef<Promise<readonly ChatSessionSummary[]> | undefined>(undefined);
   const openSessionPicker = (): void => {
-    if (controller.listSessions === undefined) {
+    const listSessions = controller.listSessions;
+    if (listSessions === undefined) {
       dispatch({ type: "system", text: "session list unavailable (still starting up)" });
       return;
     }
     if (sessionListLoadingRef.current) { return; }
     sessionListLoadingRef.current = true;
+    let request = sessionListRequestRef.current;
+    if (request === undefined) {
+      request = Promise.resolve().then(() => listSessions());
+      sessionListRequestRef.current = request;
+      void request.then(
+        () => { if (sessionListRequestRef.current === request) sessionListRequestRef.current = undefined; },
+        () => { if (sessionListRequestRef.current === request) sessionListRequestRef.current = undefined; },
+      );
+    }
     const note = setTimeout(() => dispatch({ type: "system", text: "loading sessions…" }), OVERLAY_LOADING_NOTE_MS);
-    void withDeadline(controller.listSessions(), SESSION_LIST_TIMEOUT_MS).then((list) => {
+    void withDeadline(request, SESSION_LIST_TIMEOUT_MS).then((list) => {
       setSessions(list ?? []);
       setSessionPickerOpen(true);
     }).catch((error: unknown) => dispatch({
@@ -1673,7 +1796,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
 
   const openResourceManager = (): void => {
     const schedules = (controller.listScheduledTasks?.() ?? [])
-      .filter((task) => task.status === "pending" || task.status === "recurring" || task.status === "monitoring" || task.status === "waiting")
+      .filter(isListedScheduledTask)
       .map((task) => ({ id: task.id, label: task.id, detail: describeScheduledTask(task), status: task.status }));
     const forged = controller.listForgedSkills?.() ?? [];
     const learned = controller.listLearnedSkills?.() ?? [];
@@ -1853,7 +1976,9 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     void unlistedSlashTokens().then((tokens) => {
       if (live) { setUnlistedCommandTokens(remoteIdentity === undefined ? tokens : tokens.filter((token) => !shouldDispatchSlashToRemoteController(token))); }
     }).catch(() => {
-      if (live) { dispatch({ type: "system", text: safeTuiError("TUI-PALETTE-001", "Loading the command list") }); }
+      if (!live) return;
+      setUnlistedCommandTokens((tokens) => tokens ?? []);
+      dispatch({ type: "system", text: safeTuiError("TUI-PALETTE-001", "Loading the command list") });
     });
     return () => { live = false; if (refreshTimer !== undefined) clearInterval(refreshTimer); };
   }, [remoteIdentity, workspaceRoot, env]);
@@ -1871,8 +1996,8 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   useEffect(() => {
     const out = process.stdout;
     if (out.isTTY !== true) return;
-    writeTtyControlSequence(out, BRACKETED_PASTE_ENABLE); enableKeyboardEnhance(out);
-    return () => { disableKeyboardEnhance(out); writeTtyControlSequence(out, BRACKETED_PASTE_DISABLE); };
+    switchPasteMarkersOn(out); enableKeyboardEnhance(out);
+    return () => { disableKeyboardEnhance(out); switchPasteMarkersOff(out); };
   }, []);
 
   // Backend slash commands (the ~250 real registry commands) run through the real chat machinery and
@@ -1909,6 +2034,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         return;
       }
       setMessageDraft(trimmed);
+      restoreRecalledPastes(trimmed);
       returnText(() => setInput(trimmed));
     });
   };
@@ -2035,7 +2161,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         flushStream();
         const disposition = message.liveStream ?? (message.role === "assistant" ? "discard" : "keep");
         if (disposition === "fold") {
-          const buffered = liveStreamStore.getSnapshot().streaming;
+          const buffered = liveStreamStore.getStreamText();
           if (buffered.trim().length > 0) {
             dispatch({ type: "streamDelta", text: buffered });
           }
@@ -2043,12 +2169,12 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         if (disposition !== "keep") {
           liveStreamStore.clearStream();
         }
-        dispatch({ type: "message", message: reserveMessageId(message) });
+        dispatch({ type: "message", message });
       },
       onStreamDelta: (text) => { liveActivity.handle.delta(text); streamBatcher.delta(text); },
       onStreamEnd: () => {
         flushStream();
-        const buffered = liveStreamStore.getSnapshot().streaming;
+        const buffered = liveStreamStore.getStreamText();
         if (buffered.length > 0) {
           dispatch({ type: "streamDelta", text: buffered });
         }
@@ -2119,7 +2245,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       onTranscriptLoad: (messages) => {
         flushStream();
         setTranscriptKey((key) => key + 1);
-        dispatch({ type: "loadTranscript", messages: messages.map(reserveMessageId) });
+        dispatch({ type: "loadTranscript", messages });
       },
       onSocietyBoardEvent: (event) => {
         applySocietyBoardEvent(event);
@@ -2157,12 +2283,12 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       if (initialSubmits !== undefined && initialSubmits.length > 0 && !consumedInitialSubmitsRef.current) {
         consumedInitialSubmitsRef.current = true;
         queueMicrotask(() => {
-          if (unmounted) return; const held = liveInput(); // text not sent yet: each submit empties the message box
+          if (unmounted) return; const held = liveInput(); const heldPastes = composerDraft.pastes(); // text not sent yet: each submit empties the message box
           returnText(() => {
             for (const item of initialSubmits) {
               submitRef.current(item.text, item.options);
             }
-          }); if (held.length > 0) queueMicrotask(() => returnText(() => setInput([liveInput(), held].filter((part) => part.length > 0).join("\n")))); // after what a `/stop` among them puts back
+          }); if (held.length > 0) queueMicrotask(() => { returnText(() => setInput([liveInput(), held].filter((part) => part.length > 0).join("\n"))); composerDraft.setPastes([...composerDraft.pastes(), ...heldPastes]); }); // after what a `/stop` among them puts back
         });
       }
     };
@@ -2213,6 +2339,15 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   // Read the epilogue before unmount; entry prints it after restoring the main screen.
   const exitEpilogue = (): readonly string[] => {
     const parts: string[] = [];
+    const runningBackgroundTasks = (controller.listProcesses?.() ?? [])
+      .filter((process) => process.kind === "background-task" && process.status === "running")
+      .map((process) => ({ id: process.id, target: "background", task: process.label, status: "running" as const }));
+    const backgroundExitNotice = formatBackgroundExitNotice(runningBackgroundTasks, false);
+    if (backgroundExitNotice.length > 0) {
+      parts.push(backgroundExitNotice);
+    }
+      const droppedSchedules = workspaceRoot === undefined ? undefined : droppedSchedulesNotice(workspaceRoot, env);
+      if (droppedSchedules !== undefined) { parts.push(`${droppedSchedules}\n`); }
       // W1-12 — exit epilogue: a paste-ready resume hint for the saved LIVE session (post-/resume·
       // /fork switch truth). Printed only when a real backend session was bound this process
       // (never for --demo/mock runs) AND a durable record with at least one saved turn exists —
@@ -2221,7 +2356,6 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       // nothing --continue could find, so claiming "session saved" there would lie.
       const liveSession = controller.dispatchSlash !== undefined ? currentLiveChatSessionRef() : undefined;
       if (liveSession !== undefined) {
-        const durable = !liveSession.recordId.startsWith("chat-ephemeral-");
         // A persisted turn shows up as a plain user message (typed tasks + restored transcripts);
         // slash/! lines never become turns, so they don't count.
         const hasSavedTurn = state.messages.some(
@@ -2247,12 +2381,11 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           if (exitStats !== undefined) { parts.push(`${exitStats}\n`); }
         }
         // An incognito chat saves nothing, so there is no session to resume (line mode is silent too).
-        const incognito = controller.isIncognito?.() === true;
-        if (durable && hasSavedTurn && !incognito) {
+        if (hasSavedTurn && controller.isIncognito?.() !== true) {
           const loss = currentLiveChatSessionLoss();
-          parts.push(loss !== undefined ? chatSessionLossLine(loss, liveSession.sessionId) : `session saved — resume: omega chat --continue (or --session ${liveSession.sessionId})\n`);
-        } else if (!durable && hasSavedTurn && !incognito) {
-          parts.push("session not saved — the session store was unavailable this run, so there is nothing to resume\n");
+          parts.push(loss === "record-removed"
+            ? chatSessionLossLine(loss, liveSession.sessionId)
+            : sessionExitLine({ recordId: liveSession.recordId, resume: controller.resumeHint?.(liveSession) ?? `resume: omega chat --continue (or --session ${liveSession.sessionId})` }));
         }
         // Zero turns: stay silent (line-mode parity) — nothing durable worth resuming, no claim to make.
       }
@@ -2265,10 +2398,17 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   // Standalone renderers (without entry's terminal owner) retain the ordinary Ink exit path.
   useEffect(() => {
     if (state.exited) {
-      for (const text of exitEpilogueRef.current()) stdout?.write(text);
-      exit();
+      const epilogue = exitEpilogueRef.current().join(""); exit(); // first, so the text goes below the last frame
+      if (epilogue !== "") stdout?.write(epilogue);
     }
   }, [state.exited, exit]);
+
+  // Scrollback rows are printed once, so a row replaced in place is only visible after a redraw.
+  useEffect(() => {
+    if (state.rowRewrites === 0 || fullscreen) { return; }
+    clearScreen();
+    setTranscriptKey((k) => k + 1);
+  }, [state.rowRewrites, fullscreen]);
 
   // Transcript re-sync after a history rewrite (`/rewind`, `/checkpoint`, `/delete confirm`). The
   // command settles through the ordinary settle frame; only then is the session record the command
@@ -2306,11 +2446,10 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         return;
       }
       clearScreen();
-      transcriptMessageIdsRef.current.clear();
       liveStreamStore.clearAll();
-      dispatch({ type: "loadTranscript", messages: msgs.map(reserveMessageId) });
+      dispatch({ type: "loadTranscript", messages: msgs });
       for (const receipt of receipts) {
-        dispatch({ type: "message", message: reserveMessageId(receipt) });
+        dispatch({ type: "message", message: receipt });
       }
       setTranscriptKey((k) => k + 1);
     }).catch(() => {
@@ -2513,7 +2652,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
 
   // Every overlay that owns the keyboard, other than an approval card. A card that takes over from any
   // of them opens behind the arrival barrier below, so this one list keeps the two in step.
-  const otherOverlayActive = (state.onboarding && slashQuestion === undefined) || state.showModelPicker || state.showCommandPalette || sessionPickerOpen || resourceManagerOpen || processPanelOpen || authOverlayOpen || termsCard !== undefined || apiKeyOverlayOpen || providerKeyPrompt !== undefined || mcpSecretEnvVar !== undefined || mcpToolsChecklist !== undefined || elicitation !== undefined || pagerOpen || quickHelpOpen || societyWatchOpen || (trustCeremonyOpen && trustCeremony !== undefined) || configurator !== undefined || creditsOverlay !== undefined || gatewayModelPicker !== undefined || toolsExplorer !== undefined || insufficientCredits !== undefined || migrateOverlay !== undefined || subscribeOverlay !== undefined || authProvidersOverlay !== undefined;
+  const otherOverlayActive = (state.onboarding && slashQuestion === undefined) || state.showModelPicker || state.showCommandPalette || sessionPickerOpen || resourceManagerOpen || processPanelOpen || authOverlayOpen || pendingLogoutConfirm !== undefined || termsCard !== undefined || apiKeyOverlayOpen || providerKeyPrompt !== undefined || mcpSecretEnvVar !== undefined || mcpToolsChecklist !== undefined || elicitation !== undefined || pagerOpen || quickHelpOpen || societyWatchOpen || (trustCeremonyOpen && trustCeremony !== undefined) || configurator !== undefined || creditsOverlay !== undefined || gatewayModelPicker !== undefined || toolsExplorer !== undefined || insufficientCredits !== undefined || migrateOverlay !== undefined || subscribeOverlay !== undefined || authProvidersOverlay !== undefined;
   const overlayActive = otherOverlayActive || activeApproval !== undefined;
   // The escape hatch under every handler (terminal-input-guard.ts): escape sequences that crash Ink's
   // key parser are dropped (a colored paste used to kill the process), a key handler that throws
@@ -2528,9 +2667,10 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   // R3/F35 — full-screen has NO native scrollback, so the transcript scrolls itself, a ROW at a time (a
   // single answer taller than the screen reads top to bottom): PageUp/PageDown page it (handler below),
   // the wheel scrolls it, a new turn jumps back to the newest line. See use-fullscreen-transcript.ts.
+  const focusedMessages = useMemo(() => focusMessages(state.messages), [state.messages]);
   const fsTranscript = useFullscreenTranscript({
     enabled: fullscreen,
-    messages: state.messages,
+    messages: fullscreen && focusMode ? focusedMessages : state.messages,
     columns: cols,
     layoutKey: verbose ? "verbose" : "compact",
     fallbackViewportRows: rows - (overlayActive ? 16 : 10),
@@ -2631,10 +2771,11 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   // motion — it must refresh with animations off too.
   const processPanelVisible = processPanelOpen && !approvalShown;
   useEffect(() => {
-    if (!processPanelVisible || controller.listProcesses === undefined) { return; }
-    // The selection is an id, so a refresh never moves it (see processSelId).
-    refreshProcesses();
-    const timer = setInterval(refreshProcesses, PROCESS_PANEL_REFRESH_MS);
+    if (!processPanelVisible || (controller.listProcesses === undefined && controller.listProcessesAsync === undefined)) { return; }
+    // The selection is an id, so a refresh never moves it (see processSelId). Process-table reads use
+    // the async controller path so a busy host cannot freeze Ink once per refresh.
+    void refreshProcessesAsync();
+    const timer = setInterval(() => { void refreshProcessesAsync(); }, PROCESS_PANEL_REFRESH_MS);
     return () => { clearInterval(timer); };
   }, [processPanelVisible, controller]);
   // At 20x40 the welcome (14 rows), managed summary (2), trust card (14), and status (1)
@@ -2658,8 +2799,8 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     // fires on both close and unmount, so the pointer is never left captured at the prompt.
     const out = process.stdout;
     if (!mouseOverlayActive || out.isTTY !== true) { return; }
-    out.write(MOUSE_ENABLE);
-    return () => { out.write(MOUSE_DISABLE); };
+    writeTtyControlSequence(out, MOUSE_ENABLE);
+    return () => { writeTtyControlSequence(out, MOUSE_DISABLE); };
   }, [mouseOverlayActive]);
   // Leaving the wizard (finish or exit) prints a one-line recap of what remains, so "setup closed"
   // never silently strands a keyless user in front of a chat that can't answer.
@@ -2786,8 +2927,8 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     });
     setTrustCeremonyOpen(true);
   };
-  const completeOnboardingModel = async (vendor: string): Promise<boolean> => {
-    const completed = await completeTuiOnboardingSelection(controller, vendor);
+  const completeOnboardingModel = async (vendor: string, modelId?: string): Promise<boolean> => {
+    const completed = await completeTuiOnboardingSelection(controller, vendor, modelId);
     if (!completed.ok) {
       // Not a failure — the user just doesn't have a connected model yet (e.g. they skipped login).
       // Shown inside the wizard as a transient note, cleared on the next step, never in scrollback.
@@ -2811,7 +2952,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       // nothing on an unsaved success, and float a rejection into the process-level handler (a raw
       // stderr line over the frame). Now: a pending note if it is not instant, a slow note if it
       // stalls, and exactly one outcome line.
-      const target = modelId ?? vendor;
+      const target = modelId ?? vendor; const from = state.status.vendor;
       const pendingNote = setTimeout(() => dispatch({ type: "system", text: `switching model → ${target}…` }), MODEL_SWITCH_PENDING_NOTE_MS);
       const slowNote = setTimeout(() => dispatch({
         type: "system",
@@ -2823,13 +2964,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           // generic "couldn't complete" alone left the operator guessing why the switch refused.
           dispatch({ type: "system", text: /^provider \S+ is not in use: /u.test(result.reason) ? `${result.reason}.` : safeTuiError("TUI-PROVIDER-001", "Model switch", result.reason) });
         } else {
-          const scope = ownField(result, "scope");
-          const scopeReceipt = scope === "session"
-            ? " (session only; project default unchanged)"
-            : scope === "project" || result.savedForProject === true
-              ? " (saved for this project)"
-              : "";
-          dispatch({ type: "system", text: `✓ model → ${result.model}${scopeReceipt}` });
+          dispatch({ type: "system", text: modelSwitchedLine(result, from) });
         }
       }).catch((error: unknown) => {
         dispatch({ type: "system", text: safeTuiError("TUI-PROVIDER-001", "Model switch", error) });
@@ -2895,7 +3030,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       }
       const collapsed = collapsePaste(text, liveInput());
       if (collapsed !== undefined) {
-        composerDraft.setPastes([...composerDraft.pastes(), collapsed].slice(-PASTE_LEDGER_MAX));
+        addPaste(collapsed);
       }
       composerDraft.edit(`${draft}${lead}${collapsed?.placeholder ?? text}`);
       dispatch({ type: "system", text: `✓ clipboard pasted into the prompt (${text.length} chars) — edit it, then ⏎ to send` });
@@ -2957,12 +3092,20 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   const lastEscRef = useRef(0);
   // ⌥⏎ is ESC then CR on two stdin events. Clearing the draft on the Esc half made Alt+Enter submit.
   const idleEscClearTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  // The draft clear that timer is waiting to run. `escOnly`: the terminal sent Esc under its own key
+  // code, so no Return after it can be the other half of ⌥⏎ and there is nothing to wait for.
+  const idleEscClearRef = useRef<{ readonly at: number; readonly escOnly: boolean; readonly run: () => boolean } | undefined>(undefined);
+  const idleEscClearIsDue = (): boolean => {
+    const waiting = idleEscClearRef.current;
+    return waiting !== undefined && (waiting.escOnly || Date.now() - waiting.at >= COMPOSER_ALT_ENTER_MS);
+  };
   const cancelIdleEscClear = (): void => {
     if (idleEscClearTimerRef.current === undefined) {
       return;
     }
     clearTimeout(idleEscClearTimerRef.current);
     idleEscClearTimerRef.current = undefined;
+    idleEscClearRef.current = undefined;
   };
   useEffect(() => () => cancelIdleEscClear(), []);
   // The busy Esc (interrupt + steer flush) is deferred by the same ⌥⏎ window, for two reasons that
@@ -2973,6 +3116,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   // Composer's claim (`composerEscAtRef`) land before the decision is made.
   const busyEscTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const busyEscAtRef = useRef(0);
+  const busyEscOnlyRef = useRef(false);
   const cancelBusyEsc = (): void => {
     if (busyEscTimerRef.current === undefined) {
       return;
@@ -2991,6 +3135,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   const lastBusyEscAtRef = useRef(0);
   // I7 — mirrors the Composer's reverse-history-search state (a ref: read inside useInput without re-registering).
   const searchActiveRef = useRef(false);
+  const sendWaitingEnterRef = useRef<(input: string, key: Key) => void>(undefined);
 
   // Audit fix — idle Ctrl-C is a double press: the first arms + hints, only the second (within
   // IDLE_CTRL_C_EXIT_WINDOW_MS) exits. A stray keystroke must never kill the session.
@@ -3008,6 +3153,18 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   const pendingTurnSubmitRef = useRef(false);
   const pendingTurnSubmitSeqRef = useRef(0);
   useEffect(() => () => { clearTimeout(busyCtrlCHintTimerRef.current); }, []);
+  // The "a new version is ready" line and the wait of `/restart` (use-update-line.ts).
+  const updateLineEnabled = controller.dispatchSlash !== undefined && remoteIdentity === undefined;
+  const updateLine = useUpdateLine({
+    enabled: updateLineEnabled,
+    cwd: workspaceRoot ?? process.cwd(),
+    env: env ?? process.env,
+    activity: { answering: state.status.busy || pendingTurnSubmit, tasks: state.status.bgTasks, queued: queuedCount, asking: overlayActive || slashQuestion !== undefined },
+    readDraft: () => expandPastePlaceholders(composerDraft.read(), composerDraft.pastes()).text,
+    keepDraft: (text) => { queueMicrotask(() => composerDraft.replace(text)); },
+    say: (text) => { dispatch({ type: "system", text }); },
+    restart: () => { controller.dispatchSlash?.("/restart"); },
+  });
 
   // Esc on a running turn: interrupt it, and flush held work back into the composer (W2-02).
   const stopTurnAndFlushHeldWork = (queuedAtEsc?: ReadonlySet<number>): void => {
@@ -3043,13 +3200,16 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     if (searchActiveRef.current) {
       return;
     }
+    sendWaitingEnterRef.current?.(_input, key);
     // Return after a lone Esc is Option/Alt+Enter — Composer inserts a newline. Do not clear the draft,
     // and do not stop the turn.
     if (key.return) {
-      cancelIdleEscClear();
+      // A clear that is due but queued behind this input belongs to the Esc: the Composer runs it
+      // before it handles this Return.
+      if (!idleEscClearIsDue()) { cancelIdleEscClear(); }
       // A Return inside the window is Alt+Enter and cancels the deferred stop. Once the window has
       // elapsed, keep the timer armed: the stop may already be due but queued behind this input.
-      if (Date.now() - busyEscAtRef.current < COMPOSER_ALT_ENTER_MS) {
+      if (!busyEscOnlyRef.current && Date.now() - busyEscAtRef.current < COMPOSER_ALT_ENTER_MS) {
         cancelBusyEsc();
       }
     }
@@ -3085,6 +3245,10 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     }
     // R3 — full-screen transcript scroll (no native scrollback in the alt-screen). PageUp pages toward older
     // history, PageDown back toward the newest; clamped. (Scrollback mode uses the terminal's own scroll.)
+    if (fullscreen && key.end) {
+      fsTranscript.toLatest();
+      return;
+    }
     if (fullscreen && (key.pageUp || key.pageDown)) {
       fsTranscript.page(key.pageUp ? "up" : "down");
       return;
@@ -3177,6 +3341,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         const escAt = Date.now();
         const queuedAtEsc = new Set(turnQueue.snapshot().items.map((item) => item.id));
         busyEscAtRef.current = escAt;
+        busyEscOnlyRef.current = isUnambiguousEscape(key);
         cancelBusyEsc();
         busyEscTimerRef.current = setTimeout(() => {
           busyEscTimerRef.current = undefined;
@@ -3216,16 +3381,19 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         // nothing and a slash draft could only be cleared with ⌃U or Backspace (flow-slash-discovery).
         cancelIdleEscClear();
         const escAt = Date.now();
-        idleEscClearTimerRef.current = setTimeout(() => {
-          idleEscClearTimerRef.current = undefined;
+        const clear = (): boolean => {
+          cancelIdleEscClear();
           if (composerClaimedEscSince(escAt)) {
-            return; // the Composer used this Esc (closed its panel) — the draft stays
+            return false; // the Composer used this Esc (closed its panel) — the draft stays
           }
           // Undoable: the Composer records the replaced draft, so ⌃⇧Z brings it back.
           clearComposerDraft();
           setMessageDraft(undefined);
           lastEscRef.current = 0;
-        }, COMPOSER_ALT_ENTER_MS);
+          return true;
+        };
+        idleEscClearRef.current = { at: escAt, escOnly: isUnambiguousEscape(key), run: clear };
+        idleEscClearTimerRef.current = setTimeout(clear, COMPOSER_ALT_ENTER_MS);
         return;
       }
       const now = Date.now();
@@ -3262,7 +3430,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     // I3 — edit the draft in $EDITOR (idle only — suspending the TUI mid-turn would hide live output).
     const editorBinding = resolvedKeymap.get("editor");
     if (editorBinding !== undefined && bindingMatches(editorBinding, _input, key)) {
-      if (state.status.busy) {
+      if (state.status.busy || pendingTurnSubmitRef.current || controllerBusyRef.current) {
         // Suspending the TUI mid-turn would hide live output — but say so instead of ignoring the key.
         dispatch({ type: "system", text: "the editor opens once this turn finishes — Esc stops the turn now." });
         return;
@@ -3285,7 +3453,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         return;
       }
       const payload = draft.trim().length > 0
-        ? expandPastePlaceholders(draft, composerDraft.pastes()).text
+        ? expandForController(draft).full
         : display;
       const disposition = resolveSteerDisposition({
         busy: state.status.busy,
@@ -3331,6 +3499,309 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     }
   }, { isActive: !overlayActive });
 
+  const formatLogoutStoreError = useCallback(
+    (action: string, label: string, filePath: string, error: unknown): string => {
+      const detail = error instanceof SyntaxError ? "not valid JSON" : (error instanceof Error ? error.message : String(error));
+      return `Could not ${action} ${label} (${filePath}): ${detail}`;
+    },
+    []
+  );
+
+  const executeLogoutPlan = useCallback(
+    (plan: {
+      readonly dropGateway: boolean;
+      readonly currentGateway: StoredGatewayAuth | undefined;
+      readonly vendorsToRemove: readonly string[];
+      readonly requestedAll: boolean;
+    }): void => {
+      void (async () => {
+        const removedNotes: string[] = [];
+        const removedVendors: string[] = [];
+        const storeErrors: string[] = [];
+        let gatewayRemoteWarning = false;
+        const authPath = resolveGatewayAuthPath(env);
+
+        const [
+          { OmegaConnectStore, connectHomeDir, isUnusedClaudeToken, scrubConnectStoreBackup },
+          { OmegaProviderStore },
+          { repairDefaultUserChatBackendOnLogout, repairProjectChatBackendOnLogout },
+          { CONNECT_VENDORS, DEFAULT_MODELS },
+          { scrubConnectBackups }
+        ] = await Promise.all([
+          import("../../connect/store.js"),
+          import("../../providers/provider-store.js"),
+          import("../config.js"),
+          import("../../connect/backend.js"),
+          import("../../user-data-migration.js")
+        ]);
+        const connectStore = new OmegaConnectStore(env !== undefined ? { env } : {});
+        const providerStore = env?.["OMEGA_PROVIDERS_FILE"]?.trim()
+          ? new OmegaProviderStore({ env })
+          : new OmegaProviderStore({ ...(env !== undefined ? { env } : {}), dir: connectStore.dir });
+
+        if (plan.dropGateway && plan.currentGateway !== undefined) {
+          const revokedRemote = await loadGatewayClient()
+            .then((gw) => gw.logoutGatewaySession({ gatewayUrl: plan.currentGateway!.gatewayUrl, accessToken: plan.currentGateway!.accessToken }))
+            .catch(() => false);
+          let removedGateway = false;
+          try {
+            removedGateway = removeGatewayCredentialOnly(env);
+          } catch (error) {
+            storeErrors.push(formatLogoutStoreError("update", "auth store", authPath, error));
+          }
+          try {
+            scrubAuthKeyringBackup("future-agi", env);
+          } catch (error) {
+            storeErrors.push(formatLogoutStoreError("update", "auth store backup", `${authPath}.bak`, error));
+          }
+          if (removedGateway) {
+            setGatewayAuth(undefined);
+            setCreditsOverlay(undefined);
+            setInsufficientCredits(undefined);
+            repairDefaultUserChatBackendOnLogout(connectStore.dir, "gateway", undefined);
+            if (workspaceRoot !== undefined) {
+              repairProjectChatBackendOnLogout(workspaceRoot, "gateway");
+            }
+            removedNotes.push(`Future AGI AI Gateway (${plan.currentGateway.user.email})`);
+            removedVendors.push("gateway", "future-agi");
+            if (!revokedRemote) {
+              gatewayRemoteWarning = true;
+            }
+          }
+        }
+
+        // Remove stored provider API key / OAuth credentials from connect.json, providers.json, and auth.json
+        // and clear any stale user/project default backend pointing at a removed provider.
+        const shouldInspectProviderStores = plan.requestedAll || plan.vendorsToRemove.length > 0;
+        if (shouldInspectProviderStores) {
+          let loadedCredentials: Record<string, unknown> | undefined;
+          try {
+            const loaded = await connectStore.load();
+            loadedCredentials = loaded.credentials as Record<string, unknown>;
+          } catch (error) {
+            storeErrors.push(formatLogoutStoreError("read", "connect store", connectStore.file, error));
+          }
+
+          let allNativeAccounts: Awaited<ReturnType<typeof providerStore.list>>["accounts"] | undefined;
+          try {
+            allNativeAccounts = (await providerStore.list()).accounts.filter(
+              (a) => (Object.hasOwn(a, "provenance") ? a.provenance : undefined) !== "connect-v1"
+            );
+          } catch (error) {
+            storeErrors.push(formatLogoutStoreError("read", "providers store", providerStore.file, error));
+          }
+
+          let authKeyring: MultiProviderKeyring | undefined;
+          try {
+            authKeyring = loadAuthKeyringStrict(env);
+          } catch (error) {
+            storeErrors.push(formatLogoutStoreError("read", "auth store", authPath, error));
+          }
+
+          for (const vendorKey of plan.vendorsToRemove) {
+            let removedAny = false;
+            const lowerVendor = vendorKey.toLowerCase();
+            if (loadedCredentials !== undefined && Object.hasOwn(loadedCredentials, lowerVendor)) {
+              try {
+                await connectStore.clearCredential(lowerVendor as Parameters<typeof connectStore.clearCredential>[0]);
+                removedAny = true;
+              } catch (error) {
+                storeErrors.push(formatLogoutStoreError("update", "connect store", connectStore.file, error));
+              }
+            }
+            if (allNativeAccounts !== undefined) {
+              const matchingAccounts = allNativeAccounts.filter((a) => a.providerId.toLowerCase() === lowerVendor);
+              for (const acct of matchingAccounts) {
+                try {
+                  if (await providerStore.removeAccount(acct.id)) {
+                    removedAny = true;
+                  }
+                } catch (error) {
+                  storeErrors.push(formatLogoutStoreError("update", "providers store", providerStore.file, error));
+                }
+              }
+            }
+            const authId = normalizeProviderId(lowerVendor);
+            if (authId !== undefined && authId !== "future-agi" && authKeyring !== undefined && authKeyring.providers[authId] !== undefined) {
+              try {
+                if (removeProviderCredential(authId, env).removed) {
+                  removedAny = true;
+                }
+              } catch (error) {
+                storeErrors.push(formatLogoutStoreError("update", "auth store", authPath, error));
+              }
+            }
+            if (!plan.requestedAll) {
+              try {
+                await scrubConnectStoreBackup(connectStore.file, lowerVendor as Parameters<typeof scrubConnectStoreBackup>[1]);
+              } catch (error) {
+                storeErrors.push(formatLogoutStoreError("update", "connect store backup", `${connectStore.file}.bak`, error));
+              }
+              try {
+                await providerStore.scrubBackupForProvider(lowerVendor);
+              } catch (error) {
+                storeErrors.push(formatLogoutStoreError("update", "providers store backup", `${providerStore.file}.bak`, error));
+              }
+              if (authId !== undefined && authId !== "future-agi") {
+                try {
+                  scrubAuthKeyringBackup(authId, env);
+                } catch (error) {
+                  storeErrors.push(formatLogoutStoreError("update", "auth store backup", `${authPath}.bak`, error));
+                }
+              }
+              if (scrubConnectBackups(connectHomeDir(env), lowerVendor) > 0 && !removedAny) {
+                removedNotes.push(`${vendorKey} upgrade backup`);
+                removedVendors.push(lowerVendor);
+              }
+            }
+            if (removedAny) {
+              const remaining = await connectStore.load().catch(() => ({
+                version: 1 as const,
+                credentials: {} as Record<string, { authMode: string }>
+              }));
+              let fallbackVendor = CONNECT_VENDORS.find(
+                (v) => v !== lowerVendor && remaining.credentials[v] !== undefined && !isUnusedClaudeToken(v, remaining.credentials[v]!.authMode as "oauth" | "apiKey")
+              );
+              if (fallbackVendor === undefined) {
+                const remainingProviderAccounts = (await providerStore.list().catch(() => ({ accounts: [] }))).accounts.filter(
+                  (a) => (Object.hasOwn(a, "provenance") ? a.provenance : undefined) !== "connect-v1"
+                );
+                for (const candidate of CONNECT_VENDORS) {
+                  if (candidate === lowerVendor) continue;
+                  if (remainingProviderAccounts.some((a) => a.providerId.toLowerCase() === candidate)) {
+                    fallbackVendor = candidate;
+                    break;
+                  }
+                  const cAuthId = normalizeProviderId(candidate);
+                  const cKey = cAuthId !== undefined ? getProviderCredential(cAuthId, env) : undefined;
+                  if (cKey !== undefined && !isUnusedClaudeToken(candidate, cKey.authMethod === "oauth_pkce" || cKey.authMethod === "oauth_device" ? "oauth" : "apiKey")) {
+                    fallbackVendor = candidate;
+                    break;
+                  }
+                }
+              }
+              repairDefaultUserChatBackendOnLogout(
+                connectStore.dir,
+                lowerVendor,
+                fallbackVendor !== undefined ? { backend: fallbackVendor, model: DEFAULT_MODELS[fallbackVendor] } : undefined
+              );
+              if (workspaceRoot !== undefined) {
+                repairProjectChatBackendOnLogout(workspaceRoot, lowerVendor);
+              }
+              removedNotes.push(`${vendorKey} credential`);
+              removedVendors.push(lowerVendor);
+            }
+          }
+
+          if (plan.requestedAll) {
+            try {
+              await scrubConnectStoreBackup(connectStore.file, "all");
+            } catch (error) {
+              storeErrors.push(formatLogoutStoreError("update", "connect store backup", `${connectStore.file}.bak`, error));
+            }
+            try {
+              await providerStore.scrubBackupForProvider("all");
+            } catch (error) {
+              storeErrors.push(formatLogoutStoreError("update", "providers store backup", `${providerStore.file}.bak`, error));
+            }
+            try {
+              scrubAuthKeyringBackup("all", env);
+            } catch (error) {
+              storeErrors.push(formatLogoutStoreError("update", "auth store backup", `${authPath}.bak`, error));
+            }
+            if (scrubConnectBackups(connectHomeDir(env)) > 0 && removedNotes.length === 0) {
+              removedNotes.push("upgrade backup credentials");
+            }
+          }
+        }
+
+        if (removedNotes.length === 0 && storeErrors.length === 0) {
+          dispatch({
+            type: "system",
+            text: "Not logged in to any stored provider or Future AGI AI Gateway. Use /login to sign in."
+          });
+          return;
+        }
+        const invalidation = removedNotes.length > 0
+          ? await controller
+              .invalidateCredentials?.(plan.requestedAll ? ["all", ...removedVendors] : removedVendors)
+              .catch(() => undefined)
+          : undefined;
+        const sessionSuffix = invalidation?.invalidatedActive && invalidation.note !== undefined ? ` ${invalidation.note}` : "";
+        const remoteWarningSuffix = gatewayRemoteWarning
+          ? " Warning: local gateway credential removed, but remote session revocation failed; the session may still be active on the server."
+          : "";
+        if (storeErrors.length > 0) {
+          const header = removedNotes.length > 0
+            ? `⚠ Partial sign-out — removed ${removedNotes.join(" and ")} from disk, but some credential stores could not be read or updated.${sessionSuffix}${remoteWarningSuffix}`
+            : "⚠ Sign-out could not complete — some credential stores could not be read or updated.";
+          dispatch({
+            type: "system",
+            text: `${header}\n${storeErrors.join("\n")}`
+          });
+          return;
+        }
+        dispatch({
+          type: "system",
+          text: `✓ Signed out — removed ${removedNotes.join(" and ")} from disk.${sessionSuffix}${remoteWarningSuffix}`
+        });
+      })();
+    },
+    [controller, env, formatLogoutStoreError, workspaceRoot]
+  );
+
+  const logoutConfirmVisible =
+    pendingLogoutConfirm !== undefined &&
+    activeApproval === undefined &&
+    termsCard === undefined &&
+    !state.showCommandPalette &&
+    !resourceManagerOpen &&
+    providerKeyPrompt === undefined &&
+    !(trustCeremonyOpen && trustCeremony !== undefined) &&
+    !(state.onboarding && slashQuestion === undefined) &&
+    insufficientCredits === undefined &&
+    creditsOverlay === undefined &&
+    gatewayModelPicker === undefined &&
+    subscribeOverlay === undefined &&
+    migrateOverlay === undefined &&
+    authProvidersOverlay === undefined &&
+    mcpToolsChecklist === undefined &&
+    toolsExplorer === undefined &&
+    !state.showModelPicker &&
+    !sessionPickerOpen &&
+    !processPanelOpen &&
+    configurator === undefined &&
+    !authOverlayOpen &&
+    !apiKeyOverlayOpen &&
+    mcpSecretEnvVar === undefined &&
+    elicitation === undefined &&
+    !pagerOpen &&
+    !quickHelpOpen;
+
+  // `y` deletes stored keys, so it counts only as a key of its own, once the question could be read (consent rules 9 and 10).
+  const logoutClock = usePromptClock(logoutConfirmVisible ? `sign out ${pendingLogoutConfirm.summaryLabels.join(" ")}` : undefined);
+  const logoutPasting = useRef(false);
+  useInput(
+    (_input, key) => {
+      if (!logoutConfirmVisible) return;
+      const plan = pendingLogoutConfirm;
+      if (plan === undefined) return;
+      if (carriesPasteMarker(_input)) logoutPasting.current = _input.lastIndexOf("[200~") > _input.lastIndexOf("[201~");
+      if (_input === "y" || _input === "Y") {
+        const arm = { shownMs: logoutClock.shownMs(), strayText: logoutPasting.current, arrivalBarrier: false, keyHeld: logoutClock.keyHeld() };
+        if (asConsentKey(key).meta === true || !consentShortcutsArmed(arm)) return;
+        setPendingLogoutConfirm(undefined);
+        executeLogoutPlan(plan);
+        return;
+      }
+      if (_input === "n" || _input === "N" || key.escape || key.return || (key.ctrl && _input === "c")) {
+        setPendingLogoutConfirm(undefined);
+        dispatch({ type: "system", text: "Sign-out cancelled — stored credentials were kept." });
+      }
+    },
+    { isActive: logoutConfirmVisible }
+  );
+
   // W2-05 — `k` acts on the SELECTED row ONLY (never falls through to the global interrupt):
   // scheduled → cancel it; background task → cancel THAT task (R23); a governed shell child →
   // kill THAT process tree (SIGTERM→SIGKILL, receipted); mcp/society rows explain their real control.
@@ -3346,7 +3817,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       void liveActivity.handle.track("stopping a process", controller.killProcess(proc.id))
         .then((res) => {
           dispatch({ type: "system", text: safeTuiText(res.note) });
-          refreshProcesses();
+          void refreshProcessesAsync();
         })
         .catch(() => {
           dispatch({ type: "system", text: safeTuiError("TUI-PROCESS-001", "Process cancellation") });
@@ -3356,7 +3827,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     } else if (proc.kind === "society") {
       dispatch({ type: "system", text: "the society runs inside the active turn — esc interrupts it." });
     }
-    refreshProcesses();
+    void refreshProcessesAsync();
   };
   // f0000 — `k` acts on the row the user PICKED, by id. The row must still be on screen AND still be in
   // the live list: one that finished (or turned into a different row) since stops nothing and says so.
@@ -3367,14 +3838,22 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       return;
     }
     const onScreen = processesRef.current.find((p) => p.id === id);
-    const live = onScreen === undefined
-      ? undefined
-      : controller.listProcesses === undefined ? onScreen : refreshProcesses().find((p) => p.id === id);
-    if (live === undefined) {
+    if (onScreen === undefined) {
       dispatch({ type: "system", text: "that row is no longer listed — it finished or changed; nothing was stopped." });
       return;
     }
-    killSelectedProcess(live);
+    if (controller.listProcessesAsync !== undefined) {
+      void refreshProcessesAsync().then((rows) => {
+        const live = rows.find((p) => p.id === id);
+        if (live === undefined) {
+          dispatch({ type: "system", text: "that row is no longer listed — it finished or changed; nothing was stopped." });
+          return;
+        }
+        killSelectedProcess(live);
+      }).catch(() => dispatch({ type: "system", text: safeTuiError("TUI-PROCESS-001", "Process cancellation") }));
+      return;
+    }
+    killSelectedProcess(onScreen);
   };
 
   // Process-manager overlay (Phase U) input: Esc/Ctrl-C close; bare `k`/`c` cancel the SELECTED row
@@ -3405,7 +3884,20 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     }
   };
 
-  const captureOverlayDraft = composerDraft.capture;
+  /** Text typed at a card goes to the message box. Its line breaks may be Enters typed before the card was seen. */
+  const keepStrayText = (add: (text: string) => void, text: string): void => {
+    if (formHold.active()) {
+      formHold.add(() => undefined, text); // it came with the command that opened the card, so it is no message
+      return;
+    }
+    const before = liveInput().length;
+    add(text);
+    const added = liveInput().length - before;
+    joinedLines.add(added, added);
+  };
+  const captureOverlayDraft = (text: string): void => keepStrayText(composerDraft.capture, text);
+  const appendStrayText = (text: string): void => keepStrayText(composerDraft.append, text);
+  const eraseOverlayDraft = (): void => composerDraft.edit(withoutLastCharacter(composerDraft.editable()));
   const submitWizardCommand = (line: string): void => {
     if (liveSlashAnswer() !== undefined) return;
     composerDraft.stageCommand(line);
@@ -3421,11 +3913,32 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     }
   };
 
+  /** Put lines that were not sent back into the message box, after what is there, with the pastes in them. */
+  const keepUnsent = (lines: readonly UnsentLine[]): void => {
+    for (const line of lines) {
+      const draft = liveInput();
+      const kept = renumberPastes(line.text, line.pastes, draft);
+      const added = draft.length > 0 ? `\n${kept.text}` : kept.text;
+      setInput(draft + added);
+      for (const paste of kept.pastes) addPaste(paste);
+      joinedLines.add(added.length, added.length);
+    }
+  };
   const submit = (text: string, options: ComposerSubmitOptions = {}): void => {
     // The channel listener updates synchronously; an old composer callback can outlive its paint.
     if (liveSlashAnswer() !== undefined) return;
+    // A command with lines after it that came in the same read (joined-lines.ts): they may be messages typed
+    // quickly, or a pasted script. Only the command's own line runs, and the box keeps the rest.
+    const lines = options.asMessage === true ? undefined : joinedLines.split(text);
+    if (lines !== undefined) {
+      const pastes = pastesIn(lines.rest, composerDraft.pastes());
+      submit(lines.command, options);
+      keepUnsent([{ text: lines.rest, pastes }]);
+      dispatch({ type: "system", text: "Only the first line ran. The rest is still in the message box: press Enter to send it." });
+      return;
+    }
     // Restore the held part before any command (including synchronous /paste and exit) runs.
-    const submittedDraft = composerDraft.take(text);
+    const submittedDraft = options.later === true ? text : composerDraft.take(text);
     const sanitizedDraft = sanitizeUserMessageText(submittedDraft);
     const line = sanitizedDraft.text.trim();
     clearSavedDraft();
@@ -3472,6 +3985,12 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     if (modelRegistrySlash.answer(line)) return; if (pendingMcpBridgeRef.current !== undefined) {
       const offer = pendingMcpBridgeRef.current;
       const answer = mcpBridgeOfferAnswer(line);
+      if (answer !== "dismiss" && Date.now() - offer.askedAt < CONSENT_SHORTCUT_ARM_MS) {
+        // Enter alone means yes here, so a key typed before the question could be read must not answer it.
+        if (line.length > 0) setInput(line);
+        dispatch({ type: "system", text: `That key came before you could read the question about "${safeTuiText(offer.name)}", so it did not answer it. Press Enter again to answer.` });
+        return;
+      }
       if (answer === "bridge") {
         pendingMcpBridgeRef.current = undefined;
         dispatch({ type: "localEcho", text: line.length === 0 ? "y" : line });
@@ -3558,6 +4077,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       sendAsMessage(line, full);
       return;
     }
+    if (updateLineEnabled && /^\/restart(?:\s|$)/u.test(line)) { dispatch({ type: "localEcho", text: line }); updateLine.command(full); return; }
     // `!cmd` quick-shell (Gemini CLI / Claude Code parity): run through the governed sandbox.
     if (line.startsWith("!") && line.length > 1) {
       const cmd = full.slice(1).trim();
@@ -3585,18 +4105,24 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     if (/^\/links(?:\s|$)/u.test(line)) {
       dispatch({ type: "localEcho", text: line });
       const reply = [...state.messages].reverse().find((message) => message.role === "assistant");
-      const links = answerLinks(reply?.text ?? "", workspaceRoot);
+      const links = answerLinks(reply?.text ?? "", workspaceRoot, controller.answerLinkWorkspaces?.() ?? []);
       const copy = /^\/links copy (\d+)$/u.exec(line);
-      if (copy) {
-        const target = links[Number(copy[1]) - 1];
+      const open = /^\/links open (\d+)$/u.exec(line);
+      if (copy || open) {
+        const target = links[Number((copy ?? open)![1]) - 1];
         if (!target) dispatch({ type: "system", text: "No such link. Use /links to list targets." });
-        else {
+        else if (copy) {
           const delivery = deliverCopy(target.label);
           const result = delivery === "clipboard" ? "Copied" : delivery === "osc52" ? "Sent to terminal clipboard" : "Copy manually";
           dispatch({ type: "system", text: `${result}: ${target.label}` });
+        } else {
+          void openAnswerLink(target, { env: env ?? process.env, suspendTerminal: runTerminalEditor })
+            .then((result) => {
+              dispatch({ type: "system", text: result.ok ? `Opened: ${target.label}` : `Couldn't open ${target.label}: ${safeTuiText(result.reason)}` });
+            });
         }
       } else if (line !== "/links" || !links.length) {
-        dispatch({ type: "system", text: links.length ? "Use /links or /links copy N." : "No web links or workspace files in the last answer." });
+        dispatch({ type: "system", text: links.length ? "Use /links, /links open N, or /links copy N." : "No web links or workspace files in the last answer." });
       } else {
         dispatch({ type: "message", message: { id: `links-${state.messages.length}`, role: "system",
           text: links.map(({ label }, i) => `${i + 1}. ${label}`).join("\n"), answerLinks: links } });
@@ -3896,6 +4422,25 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         setVerbose(next);
         const saveOk = persistPreference({ verbose: next });
         dispatch({ type: "system", text: `output mode: ${next ? "verbose (full tool output + thinking)" : "compact (truncated)"}${savedSuffix(saveOk)}` });
+      },
+      focus: (mode) => {
+        dispatch({ type: "localEcho", text: line });
+        if (!fullscreen) {
+          dispatch({ type: "system", text: "focus view needs the full-screen layout — start Omega with --fullscreen. Here, Ctrl-T pages the whole transcript." });
+          return;
+        }
+        if (mode === "status") {
+          dispatch({ type: "system", text: `focus view is ${focusMode ? "on" : "off"} — /focus on · /focus off` });
+          return;
+        }
+        const next = mode === "toggle" ? !focusMode : mode === "on";
+        if (next === focusMode && mode !== "toggle") {
+          dispatch({ type: "system", text: `focus view is already ${next ? "on" : "off"}.` });
+          return;
+        }
+        setFocusMode(next);
+        const saveOk = persistPreference({ focus: next });
+        dispatch({ type: "system", text: `${next ? "focus view ON" : "focus view off"} — latest answer, failures, and edited files stay visible${savedSuffix(saveOk)}` });
       },
       sessions: () => openSessionPicker(),
       manage: () => {
@@ -4229,8 +4774,8 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         dispatch({ type: "system", text: note });
       },
       processes: () => {
-        selectProcessRow(refreshProcesses()[0]?.id); // the first row on open, as before
         setProcessPanelOpen(true);
+        void refreshProcessesAsync().then((rows) => selectProcessRow(rows[0]?.id));
       },
       memory: () => {
         dispatch({ type: "localEcho", text: line });
@@ -4514,102 +5059,146 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       },
       logout: (requested) => {
         dispatch({ type: "localEcho", text: line });
-        const targetArg = typeof requested === "string" && requested.trim().length > 0
-          ? requested.trim().split(/\s+/u)[0]!.toLowerCase()
-          : undefined;
-        const currentGateway = loadGatewayAuth(env) ?? gatewayAuth;
+        const rawTokens = typeof requested === "string" && requested.trim().length > 0
+          ? requested.trim().split(/\s+/u)
+          : [];
+        let skipConfirm = false;
+        const positional: string[] = [];
+        for (const tok of rawTokens) {
+          const lower = tok.toLowerCase();
+          if (lower === "--yes" || lower === "-y" || lower === "--confirm") {
+            skipConfirm = true;
+          } else {
+            positional.push(tok);
+          }
+        }
+        const rawTarget = positional[0];
+        const targetLower = rawTarget?.toLowerCase();
         const activeVendor = (state.status.vendor ?? "").trim().toLowerCase();
-        const targetVendor = targetArg && targetArg !== "gateway" && targetArg !== "future-agi" && targetArg !== "all"
-          ? targetArg
-          : (targetArg === undefined && activeVendor.length > 0 && activeVendor !== "echo" && activeVendor !== "gateway"
-            ? activeVendor
-            : undefined);
-        const dropGateway = currentGateway !== undefined && (targetArg === undefined || targetArg === "gateway" || targetArg === "future-agi" || targetArg === "all");
+        const requestedAll = targetLower === "all";
+        const authPath = resolveGatewayAuthPath(env);
+        const preErrors: string[] = [];
+        let currentGateway: StoredGatewayAuth | undefined;
+        try {
+          currentGateway = loadGatewayAuthStrict(env) ?? gatewayAuth;
+        } catch (error) {
+          preErrors.push(formatLogoutStoreError("read", "auth store", authPath, error));
+          currentGateway = gatewayAuth;
+        }
+
+        // Resolve aliases (gpt/codex -> openai, claude -> anthropic, gemini -> google, grok -> xai)
+        // while still allowing custom provider IDs stored in providers.json.
+        let resolvedVendor: string | undefined;
+        if (targetLower !== undefined && targetLower !== "gateway" && targetLower !== "future-agi" && !requestedAll) {
+          const resolvedArg = resolveVendorArgument([rawTarget!]);
+          resolvedVendor = resolvedArg.kind === "vendor" ? resolvedArg.vendor : targetLower;
+        } else if (targetLower === undefined && activeVendor.length > 0 && activeVendor !== "echo" && activeVendor !== "gateway") {
+          resolvedVendor = activeVendor;
+        }
+
+        const dropGateway = currentGateway !== undefined && (targetLower === undefined || targetLower === "gateway" || targetLower === "future-agi" || requestedAll);
 
         void (async () => {
-          const removedNotes: string[] = [];
-          if (dropGateway && currentGateway !== undefined) {
-            await loadGatewayClient()
-              .then((gw) => gw.logoutGatewaySession({ gatewayUrl: currentGateway.gatewayUrl, accessToken: currentGateway.accessToken }))
-              .catch(() => undefined);
-            clearGatewayAuth(env);
-            setGatewayAuth(undefined);
-            setCreditsOverlay(undefined);
-            setInsufficientCredits(undefined);
-            removedNotes.push(`Future AGI AI Gateway (${currentGateway.user.email})`);
-          }
-          // Also remove stored provider API key / OAuth credentials from connect.json, providers.json, and auth.json
-          // so `/logout` actually drops the key that `/login` saved instead of leaving it on disk.
+          const candidateVendors = new Map<string, string>();
+          const [{ OmegaConnectStore }, { OmegaProviderStore }] = await Promise.all([
+            import("../../connect/store.js"),
+            import("../../providers/provider-store.js")
+          ]);
+          const connectStore = new OmegaConnectStore(env !== undefined ? { env } : {});
+          const providerStore = env?.["OMEGA_PROVIDERS_FILE"]?.trim()
+            ? new OmegaProviderStore({ env })
+            : new OmegaProviderStore({ ...(env !== undefined ? { env } : {}), dir: connectStore.dir });
+
+          let loadedCredentials: Record<string, unknown> = {};
           try {
-            const [{ OmegaConnectStore }, { OmegaProviderStore }, { repairDefaultUserChatBackendOnLogout }] = await Promise.all([
-              import("../../connect/store.js"),
-              import("../../providers/provider-store.js"),
-              import("../config.js")
-            ]);
-            const [{ isUnusedClaudeToken }, { CONNECT_VENDORS, DEFAULT_MODELS }] = await Promise.all([
-              import("../../connect/store.js"),
-              import("../../connect/backend.js")
-            ]);
-            const connectStore = new OmegaConnectStore(env !== undefined ? { env } : {});
-            const loaded = await connectStore.load();
-            const providerStore = env?.["OMEGA_PROVIDERS_FILE"]?.trim()
-              ? new OmegaProviderStore({ env })
-              : new OmegaProviderStore({ ...(env !== undefined ? { env } : {}), dir: connectStore.dir });
-            const vendorsToRemove: string[] = targetArg === "all"
-              ? Object.keys(loaded.credentials)
-              : targetVendor !== undefined
-                ? [targetVendor]
-                : [];
-            for (const vendorKey of vendorsToRemove) {
-              let removedAny = false;
-              if (Object.hasOwn(loaded.credentials, vendorKey)) {
-                await connectStore.clearCredential(vendorKey as Parameters<typeof connectStore.clearCredential>[0]);
-                removedAny = true;
-              }
-              const accounts = (await providerStore.accountsFor(vendorKey).catch(() => [])).filter((a) => (Object.hasOwn(a, "provenance") ? a.provenance : undefined) !== "connect-v1");
-              for (const acct of accounts) {
-                if (await providerStore.removeAccount(acct.id).catch(() => false)) {
-                  removedAny = true;
-                }
-              }
-              const authId = normalizeProviderId(vendorKey);
-              if (authId !== undefined && removeProviderCredential(authId, env).removed) {
-                removedAny = true;
-              }
-              if (removedAny) {
-                const remaining = await connectStore.load();
-                let fallbackVendor = CONNECT_VENDORS.find((v) => v !== vendorKey && remaining.credentials[v] !== undefined && !isUnusedClaudeToken(v, remaining.credentials[v]!.authMode));
-                if (fallbackVendor === undefined) {
-                  for (const candidate of CONNECT_VENDORS) {
-                    if (candidate === vendorKey) continue;
-                    const remAccts = (await providerStore.accountsFor(candidate).catch(() => [])).filter((a) => (Object.hasOwn(a, "provenance") ? a.provenance : undefined) !== "connect-v1");
-                    if (remAccts.length > 0) { fallbackVendor = candidate; break; }
-                    const cAuthId = normalizeProviderId(candidate);
-                    const cKey = cAuthId !== undefined ? getProviderCredential(cAuthId, env) : undefined;
-                    if (cKey !== undefined && !isUnusedClaudeToken(candidate, cKey.authMethod === "oauth_pkce" || cKey.authMethod === "oauth_device" ? "oauth" : "apiKey")) { fallbackVendor = candidate; break; }
-                  }
-                }
-                repairDefaultUserChatBackendOnLogout(
-                  connectStore.dir,
-                  vendorKey,
-                  fallbackVendor !== undefined ? { backend: fallbackVendor, model: DEFAULT_MODELS[fallbackVendor] } : undefined
-                );
-                removedNotes.push(`${vendorKey} credential`);
-              }
-            }
-          } catch {
-            // Best-effort credential store cleanup.
+            loadedCredentials = (await connectStore.load()).credentials as Record<string, unknown>;
+          } catch (error) {
+            preErrors.push(formatLogoutStoreError("read", "connect store", connectStore.file, error));
           }
-          if (removedNotes.length === 0) {
+
+          let nativeAccounts: Awaited<ReturnType<typeof providerStore.list>>["accounts"] = [];
+          try {
+            nativeAccounts = (await providerStore.list()).accounts.filter(
+              (a) => (Object.hasOwn(a, "provenance") ? a.provenance : undefined) !== "connect-v1"
+            );
+          } catch (error) {
+            preErrors.push(formatLogoutStoreError("read", "providers store", providerStore.file, error));
+          }
+
+          let keyring: MultiProviderKeyring | undefined;
+          try {
+            keyring = loadAuthKeyringStrict(env);
+          } catch (error) {
+            const errMsg = formatLogoutStoreError("read", "auth store", authPath, error);
+            if (!preErrors.includes(errMsg)) {
+              preErrors.push(errMsg);
+            }
+          }
+
+          const hasStoredForVendor = (vendorKey: string): boolean => {
+            const lower = vendorKey.toLowerCase();
+            if (Object.hasOwn(loadedCredentials, lower)) return true;
+            if (nativeAccounts.some((a) => a.providerId.toLowerCase() === lower)) return true;
+            const authId = normalizeProviderId(lower);
+            if (authId !== undefined && authId !== "future-agi" && keyring?.providers[authId] !== undefined) return true;
+            return false;
+          };
+
+          if (requestedAll) {
+            for (const k of Object.keys(loadedCredentials)) candidateVendors.set(k.toLowerCase(), k);
+            for (const a of nativeAccounts) {
+              const lower = a.providerId.toLowerCase();
+              if (!candidateVendors.has(lower)) candidateVendors.set(lower, a.providerId);
+            }
+            for (const authId of Object.keys(keyring?.providers ?? {})) {
+              if (authId === "future-agi") continue;
+              const lower = authId.toLowerCase();
+              if (!candidateVendors.has(lower)) candidateVendors.set(lower, authId);
+            }
+          } else if (resolvedVendor !== undefined && hasStoredForVendor(resolvedVendor)) {
+            const matchingAccount = nativeAccounts.find((a) => a.providerId.toLowerCase() === resolvedVendor!.toLowerCase());
+            candidateVendors.set(resolvedVendor.toLowerCase(), matchingAccount?.providerId ?? resolvedVendor);
+          }
+
+          const vendorsToRemove = [...candidateVendors.values()];
+          const summaryLabels: string[] = [
+            ...(dropGateway && currentGateway !== undefined ? [`Future AGI AI Gateway (${currentGateway.user.email})`] : []),
+            ...vendorsToRemove.map((v) => `${v} credential`)
+          ];
+
+          if (summaryLabels.length === 0) {
+            if (preErrors.length > 0) {
+              dispatch({
+                type: "system",
+                text: `⚠ Sign-out could not complete — some credential stores could not be read.\n${preErrors.join("\n")}`
+              });
+              return;
+            }
             dispatch({
               type: "system",
-              text: targetVendor !== undefined
-                ? `No stored credential found for "${safeTuiText(targetVendor)}".`
+              text: resolvedVendor !== undefined
+                ? `No stored credential found for "${safeTuiText(resolvedVendor)}".`
                 : "Not logged in to any stored provider or Future AGI AI Gateway. Use /login to sign in."
             });
             return;
           }
-          dispatch({ type: "system", text: `✓ Signed out — removed ${removedNotes.join(" and ")} from disk.` });
+
+          const plan = {
+            dropGateway,
+            currentGateway,
+            vendorsToRemove,
+            summaryLabels,
+            requestedAll
+          };
+          if (skipConfirm) {
+            executeLogoutPlan(plan);
+            return;
+          }
+          setPendingLogoutConfirm(plan);
+          dispatch({
+            type: "system",
+            text: `Confirm sign-out: delete ${summaryLabels.join(" and ")} from disk? Press y to confirm, or n / Esc / Enter to cancel.`
+          });
         })();
       },
       credits: () => {
@@ -4775,6 +5364,11 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           if (!result.ok) dispatch({ type: "system", text: result.reason });
           return;
         }
+        const forbidden = controller.permissionModeRefusal?.(resolved.mode);
+        if (forbidden !== undefined) {
+          dispatch({ type: "system", text: `Not applied: ${forbidden}` });
+          return;
+        }
         controller.setPermissionMode?.(resolved.mode); // while the session starts, the controller says what happens to the choice
         if (controller.permissionModePending?.() !== true) dispatch({ type: "system", text: `permission mode → ${describePermissionMode(resolved.mode)}` });
       },
@@ -4823,7 +5417,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
             .then((res) => {
               dispatch({ type: "system", text: safeTuiText(res.note) });
               if (res.ok && res.connected && res.name !== undefined) {
-                pendingMcpBridgeRef.current = { name: res.name, toolNames: res.toolNames ?? [] };
+                pendingMcpBridgeRef.current = { name: res.name, toolNames: res.toolNames ?? [], askedAt: Date.now() };
               }
             })
             .catch((error: unknown) => { dispatch({ type: "system", text: mcpCommandFailureText(error, "TUI-MCP-003", "MCP probe") }); });
@@ -4853,6 +5447,17 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
             setMcpToolsChecklist({ opened: mcpToolsChecklistOpens.current, server: result.server, items: result.items, ...(result.selection !== undefined ? { selection: result.selection } : {}) });
           })
           .catch((error: unknown) => { dispatch({ type: "system", text: mcpCommandFailureText(error, "TUI-MCP-007", "MCP tool selection") }); });
+      },
+      mcpTrust: (target) => {
+        dispatch({ type: "localEcho", text: `/mcp trust ${target}` });
+        if (controller.trustMcpSurface === undefined) {
+          dispatch({ type: "system", text: "trusting MCP surfaces isn't available yet (still starting up)." });
+          return;
+        }
+        dispatch({ type: "system", text: `checking the changed MCP surface for "${target}"…` });
+        void controller.trustMcpSurface(target)
+          .then((res) => { dispatch({ type: "system", text: safeTuiText(res.note) }); })
+          .catch(() => { dispatch({ type: "system", text: safeTuiError("TUI-MCP-007", "MCP surface trust") }); });
       },
       mcpReconnect: (target) => {
         // MCP.4 — `/mcp reconnect [name]`: a REAL in-session re-bridge via the controller (no restart). Async
@@ -4917,7 +5522,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           return;
         }
         if (cmd.kind === "list") {
-          const tasks = controller.listScheduledTasks().filter((t) => t.status === "pending" || t.status === "recurring" || t.status === "monitoring" || t.status === "waiting");
+          const tasks = controller.listScheduledTasks().filter(isListedScheduledTask);
           dispatch({ type: "system", text: tasks.length === 0 ? "no scheduled tasks." : tasks.map((t) => `${t.id} · ${describeScheduledTask(t)}`).join("\n") });
           return;
         }
@@ -5006,18 +5611,18 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         }
         controller.showDiff(argv);
       },
-      undo: () => {
-        dispatch({ type: "localEcho", text: "/undo" });
+      undo: (force = false) => {
+        dispatch({ type: "localEcho", text: force ? "/undo --force" : "/undo" });
         // Reverting files the running turn is still writing races it; stop the turn first.
         if (refuseSessionMutationWhileBusy("/undo")) { return; }
         if (controller.undoEdits === undefined) { dispatch({ type: "system", text: "undo isn't available yet (still starting up)." }); return; }
-        controller.undoEdits();
+        controller.undoEdits(force);
       },
-      redo: () => {
-        dispatch({ type: "localEcho", text: "/redo" });
+      redo: (force = false) => {
+        dispatch({ type: "localEcho", text: force ? "/redo --force" : "/redo" });
         if (refuseSessionMutationWhileBusy("/redo")) { return; }
         if (controller.redoEdits === undefined) { dispatch({ type: "system", text: "redo isn't available yet (still starting up)." }); return; }
-        controller.redoEdits();
+        controller.redoEdits(force);
       },
       backendSlash: (command) => {
         // W1-13 — the backend gets the expanded payload; the echo keeps the short token.
@@ -5099,8 +5704,8 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   submitRef.current = submit;
   const submitQuestionRef = useRef(submitSlashAnswer);
   submitQuestionRef.current = submitSlashAnswer;
-  const restorePastesRef = useRef(restoreRecalledPastes);
-  restorePastesRef.current = restoreRecalledPastes;
+  const addPasteRef = useRef(addPaste);
+  addPasteRef.current = addPaste;
   const slashQuestionIdRef = useRef(slashQuestion?.id);
   slashQuestionIdRef.current = slashQuestion?.id;
 
@@ -5111,11 +5716,65 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       setSlashAnswer({ ...live, draft: next });
     } else {
       composerDraft.edit(next);
-      restorePastesRef.current(liveInput());
     }
-  }, [composerDraft, liveInput]);
+  }, [composerDraft]);
+  // Lines sent from one read go one at a time, each after React has drawn the one before it: then a line
+  // meets the state the line before it left (a turn that runs, a cleared session), as when typed slowly.
+  const laterLinesRef = useRef<readonly (UnsentLine & { readonly options: ComposerSubmitOptions })[]>([]);
+  const [laterLines, nextLaterLine] = useReducer((count: number) => count + 1, 0);
+  // The message box is not the place for text now: a form, a card or a question has the keys.
+  const formOpenRef = useRef((): boolean => false);
+  formOpenRef.current = () => overlayActive || liveSlashAnswer() !== undefined || modelRegistrySlash.pending();
+  const [formHold] = useState(() => createFormInputHold());
+  useEffect(() => {
+    const [next, ...rest] = laterLinesRef.current;
+    if (next === undefined) {
+      // The command that can open a form has run and is drawn. What came with it is not for the model.
+      if (formHold.opening() === undefined) return;
+      if (formHold.opening() === "may-open" && !formOpenRef.current()) {
+        for (const again of formHold.end().again) again();
+        return;
+      }
+      const end = (): void => {
+        if (Date.now() - terminalInputAt() < FORM_QUIET_MS) nextLaterLine();
+        else if (formHold.end().hadText) dispatch({ type: "system", text: FORM_TEXT_DROPPED });
+      };
+      let afterReads: NodeJS.Immediate | undefined;
+      // What already waits in the terminal is read before the immediate runs, however late the timer was.
+      const timer = setTimeout(() => {
+        afterReads = setImmediate(end);
+      }, FORM_QUIET_MS - Math.min(FORM_QUIET_MS, Date.now() - terminalInputAt()));
+      return () => {
+        clearTimeout(timer);
+        clearImmediate(afterReads);
+      };
+    }
+    if (pendingTurnSubmitRef.current) return;
+    if (formOpenRef.current()) {
+      // These lines were typed before it was on screen, so they do not answer it.
+      laterLinesRef.current = [];
+      formHold.end();
+      dispatch({ type: "system", text: FORM_TEXT_DROPPED });
+      return;
+    }
+    laterLinesRef.current = rest;
+    // The box may show the next line by now, and a paste in it can have the same token as one in this line.
+    const line = renumberPastes(next.text, next.pastes, liveInput());
+    for (const paste of line.pastes) addPasteRef.current(paste);
+    submitRef.current(line.text, next.options);
+    if (rest.length > 0 || formHold.active()) nextLaterLine();
+  }, [laterLines, pendingTurnSubmit]);
   const stableComposerSubmit = useCallback((text: string, options?: ComposerSubmitOptions) => {
-    submitRef.current(text, options);
+    const opening = options?.asMessage === true ? undefined : formOpening(joinedLines.split(text)?.command ?? text);
+    if (opening !== undefined) formHold.start(opening);
+    if (options?.later !== true && laterLinesRef.current.length === 0) {
+      submitRef.current(text, options);
+      if (opening !== undefined) nextLaterLine();
+      return;
+    }
+    const pastes = pastesIn(text, composerDraft.pastes());
+    laterLinesRef.current = [...laterLinesRef.current, { text, pastes, options: { ...options, later: true } }];
+    nextLaterLine();
   }, []);
   const stableQuestionSubmit = useCallback((text: string) => {
     const qid = slashQuestionIdRef.current;
@@ -5127,12 +5786,15 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   const stableEscapeConsumed = useCallback(() => {
     composerEscAtRef.current = Date.now();
   }, []);
+  const settleDueEscapeRef = useRef<() => boolean>(() => false);
+  settleDueEscapeRef.current = () => idleEscClearIsDue() && idleEscClearRef.current?.run() === true;
+  const stableSettleDueEscape = useCallback(() => settleDueEscapeRef.current(), []);
   const stableQuickHelp = useCallback(() => setQuickHelpOpen(true), []);
   const stablePasteCollapsed = useCallback((paste: CollapsedPaste) => {
     if (liveSlashAnswer() === undefined) {
-      composerDraft.setPastes([...composerDraft.pastes(), paste].slice(-PASTE_LEDGER_MAX));
+      addPasteRef.current(paste);
     }
-  }, [composerDraft]);
+  }, []);
   const historySearchBinding = useMemo(() => resolvedKeymap.get("history-search"), [resolvedKeymap]);
   const clipboardBinding = useMemo(() => resolvedKeymap.get("clipboard-paste"), [resolvedKeymap]);
 
@@ -5188,10 +5850,10 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       recoverOnce
       {...(onRenderCrash !== undefined ? { onCrash: onRenderCrash } : {})}
     >
-      {/* R3 — full-screen app mode: a fixed-height root with a bounded auto-scroll transcript (justifyContent
-          flex-end + overflow hidden clips the OLDEST and pins the newest at the bottom — the live region + composer
-          + status stay pinned below). Default (scrollback) keeps the proven Ink <Static> native-scrollback transcript. */}
-      <Box ref={liveBudget.rootRef} flexDirection="column" {...(fullscreen ? { height: Math.max(8, rows) } : {})}>
+      {/* R3 — full-screen app mode: a fixed-height root with a bounded transcript (flex-end + overflow hidden clips the OLDEST rows;
+          the live region, composer and status stay pinned below). When an approval card needs the rows of the running turn above it,
+          those rows go, never the card's last row: its keys. Default (scrollback): the Ink <Static> native-scrollback transcript. */}
+      <Box ref={liveBudget.rootRef} flexDirection="column" {...(fullscreen ? { height: Math.max(8, rows), justifyContent: approvalShown ? "flex-end" as const : "flex-start" as const } : {})}>
       {fullscreen ? (
         <>
           {fullscreenTrustCeremony || compactFullscreen ? null : (
@@ -5204,6 +5866,11 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           {/* The transcript is BOTTOM-aligned so the conversation grows up from just above the composer — real
               chat-app behavior. The alt-screen has no native scrollback, so PageUp/PageDown and the wheel scroll it
               a row at a time; the hints show how much is hidden above/below. */}
+          {focusMode ? (
+            <Box paddingLeft={2} flexShrink={0}>
+              <Text color={theme.accent} bold>focus · latest turn · /focus off restores the full transcript</Text>
+            </Box>
+          ) : null}
           <FullscreenTranscript
             theme={theme}
             window={fsTranscript.window}
@@ -5270,7 +5937,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           <Box flexDirection="column" marginTop={1} marginBottom={1}>
             <Box borderStyle="round" borderColor={theme.highlight} paddingX={1} flexDirection="column" backgroundColor={theme.panel}>
               {env?.OMEGA_SOCIETY_TREE === "nested"
-                ? <SocietyTreePanel theme={theme} tree={state.societyTree} />
+                ? <SocietyTreePanel theme={theme} tree={state.societyTree} maxRows={streamingBodyLineBudget} />
                 : <SocietyActivityPanel theme={theme} tree={state.societyTree} frames={spinnerFrames} motion={motionLevel} maxRows={streamingBodyLineBudget} />}
             </Box>
           </Box>
@@ -5278,7 +5945,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           <SocietySummaryLine theme={theme} tree={state.societyTree} motion={motionLevel} swarmAlarm={societyBoard.swarmAlarm} />
         )
       )}
-
+      <SocietyWaitLine theme={theme} wait={state.status.societyWait} motion={motionLevel} />
       {workflowReceiptPanelVisible ? (
         <Box flexDirection="column" marginTop={1} marginBottom={1}>
           <WorkflowReceiptPanel theme={theme} receipt={workflowReceipt} />
@@ -5302,6 +5969,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         columns={cols}
         maxRows={liveBudget.maxRows}
         fullscreen={fullscreen}
+        transcriptScrolled={fullscreen && fsTranscript.window.offset > 0}
         progressGrouping={progressGrouping}
         activityLine={activityLineShown}
       />
@@ -5341,6 +6009,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           request={activeApproval}
           columns={cols}
           pendingCount={state.approvals.length}
+          pendingRequests={state.approvals}
           motion={motionLevel}
           submitting={activeApprovalSubmission?.submitting === true}
           {...(activeApprovalSubmission?.error !== undefined ? { error: activeApprovalSubmission.error } : {})}
@@ -5364,6 +6033,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           // used to be destroyed by it (and its letters used to make the security decision). Stray
           // typing now accumulates into the draft, which is waiting once the approval clears.
           onStrayInput={captureOverlayDraft}
+          onStrayErase={eraseOverlayDraft}
         />
       ) : termsCard !== undefined ? (
         // X03 — asked here, over the wizard and every menu, before anything says a browser is opening.
@@ -5399,11 +6069,11 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           ceremony={trustCeremony} rows={rows} inventory={trustInventory} maxInventoryRows={Math.max(2, rows - 17)}
           columns={cols}
           onDecide={decideDirectoryTrust}
-          {...(trustCommand !== undefined ? { current: trustCommand.current, opensOn: trustCommand.opensOn, saved: trustCommand.saved } : { opensOn: launchTrustOpensOn })}
+          {...(trustCommand !== undefined ? { current: trustCommand.current, opensOn: trustCommand.opensOn, saved: trustCommand.saved } : { opensOn: launchTrustOpensOn, keysWereTaken })}
           // The card replaces the composer, so text typed at it goes to the draft (shown under the card) and Backspace
           // edits that draft. `onKeyState` keeps the footer row below to the keys that work now.
-          onStrayInput={(text) => setInput((draft) => draft + text)} onKeyState={setTrustKeyState}
-          onStrayErase={() => composerDraft.edit(Array.from(composerDraft.editable()).slice(0, -1).join(""))}
+          onStrayInput={appendStrayText} onKeyState={setTrustKeyState} draftKept={composerDraft.hasNonWhitespace}
+          onStrayErase={eraseOverlayDraft}
         />
       ) : state.onboarding && slashQuestion === undefined && !authOverlayOpen && !apiKeyOverlayOpen && mcpSecretEnvVar === undefined ? (
         <OnboardingWizard
@@ -5411,14 +6081,14 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           columns={cols}
           rows={rows}
           options={state.modelOptions}
-          connectors={connectors}
+          connectors={connectors} {...foundLoginRows} messageWaits={composerDraft.hasNonWhitespace}
           {...(remoteOrigin !== undefined ? { remoteOrigin } : {})}
           {...(onboardingNotice !== undefined ? { notice: onboardingNotice } : {})}
           onStepChange={() => setOnboardingNotice(undefined)}
-          {...(wizardStateRef.current !== undefined ? { initialState: wizardStateRef.current } : {})}
+          {...(wizardStateRef.current !== undefined ? { initialState: wizardStateRef.current } : fromTerminal ? { openedItself: true } : {})}
           onStateChange={(next) => { wizardStateRef.current = next; }}
           onStrayInput={captureOverlayDraft}
-          onStrayErase={() => composerDraft.edit(Array.from(composerDraft.editable()).slice(0, -1).join(""))}
+          onStrayErase={eraseOverlayDraft}
           onCommand={submitWizardCommand}
           onPickModel={(vendor) => {
             // TUI-B06 (FR-03): a provider with no key opens the key field for it; saving the key completes
@@ -5460,15 +6130,10 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
                 : "no AI model connected yet — /login connects one (about a minute)." });
             }
           }}
-          onQuickStart={() => {
-            // Express path: adopt the best already-configured model and drop straight into chat.
-            // (The wizard only offers this when a configured model exists; this guard is a fallback.)
-            const pick = pickQuickStartModelOption(state.modelOptions);
-            if (pick === undefined) {
-              dispatch({ type: "system", text: "no AI model is connected yet — press L to log in (about a minute)." });
-              return;
-            }
-            void completeOnboardingModel(pick.vendor).then((ok) => {
+          session={state.status}
+          onQuickStart={(pick: QuickStartPick) => {
+            // Express path: use exactly the provider and model the card named, and drop straight into chat.
+            void completeOnboardingModel(pick.option.vendor, pick.modelId).then((ok) => {
               if (ok) {
                 setOnboardingNotice(undefined);
                 dispatch({ type: "onboarding", show: false });
@@ -5675,6 +6340,9 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           onRemove={(pid) => {
             const res = removeProviderCredential(pid, env);
             if (pid === "future-agi") setGatewayAuth(undefined);
+            if (res.removed) {
+              void controller.invalidateCredentials?.([pid === "future-agi" ? "gateway" : pid]);
+            }
             setAuthProvidersOverlay({
               statusMessage: res.removed
                 ? `✓ Removed ${pid} from ~/.omega/auth.json (active: ${res.activeProvider})`
@@ -5692,7 +6360,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           columns={cols}
           onToggle={(index) => setMcpToolsChecklist((current) => current === undefined ? current : { ...current, items: toggleMcpChecklistItem(current.items, index) })}
           onSave={() => {
-            const current = mcpToolsChecklist;
+            const current = liveMcpToolsChecklist();
             if (current === undefined) return;
             setMcpToolsChecklist(undefined);
             const selection: McpToolSelectionConfig = selectionFromMcpChecklist(current.items, current.selection);
@@ -5842,6 +6510,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           <ProcessPanel
             theme={theme}
             processes={processes}
+            {...(processResources !== undefined ? { resources: processResources } : {})}
             {...(processSelId !== undefined ? { selectedId: processSelId } : {})}
             onCancel={(id) => {
               // W2-05 — same selected-row-only semantics as the `k` key (no interrupt fall-through).
@@ -5871,12 +6540,19 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           theme={theme}
           columns={cols}
           {...(reusableLoginOfferLine !== undefined ? { reusableOffer: reusableLoginOfferLine } : {})}
+          {...(loginMenuUnaskedRef.current ? { openedItself: true, typedBefore: composerDraft.hasNonWhitespace() } : {})}
+          {...(foundLogins.inMenu.length > 0 ? { detectedReusables: foundLogins.inMenu } : {})}
           onCancel={() => {
+            loginMenuUnaskedRef.current = false;
             setAuthOverlayOpen(false);
             setApiKeyPick(undefined);
           }}
-          onStrayInput={(text) => setInput((draft) => draft + text)}
+          onStrayInput={appendStrayText}
+          onStrayErase={eraseOverlayDraft}
+          onKeyText={(text) => { keyFieldTextRef.current += text; }}
           onChoose={(method: AuthMethod) => {
+            keyFieldUnaskedRef.current = loginMenuUnaskedRef.current;
+            loginMenuUnaskedRef.current = false;
             setAuthOverlayOpen(false);
             // Enforce managed auth policy (forceLoginMethod, allowedLoginMethods, allowedProviders, forceOrgId).
             {
@@ -5887,12 +6563,23 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
                 if (state.onboarding) setOnboardingNotice(refusal);
                 return;
               }
+              const reuseVendor = reuseMethodToVendor(method);
               const mappedMethod: ManagedLoginMethod = method === "gateway"
                 ? "gateway"
-                : oauthMethodToVendor(method) !== undefined || method === "claude-code" || method === "reuse"
+                : oauthMethodToVendor(method) !== undefined || method === "claude-code" || method === "reuse" || reuseVendor !== undefined
                   ? "oauth-browser"
                   : "api-key";
-              const mappedProvider = oauthMethodToVendor(method) ?? (method === "browser-anthropic" || method === "claude-code" ? "anthropic" : method === "gateway" ? "future-agi" : undefined);
+              const mappedProvider =
+                oauthMethodToVendor(method) ??
+                (method === "browser-anthropic" || method === "claude-code" || reuseVendor === "claude-code"
+                  ? "anthropic"
+                  : reuseVendor === "codex"
+                    ? "openai"
+                    : reuseVendor === "github-copilot"
+                      ? "github-copilot"
+                      : method === "gateway"
+                        ? "future-agi"
+                        : undefined);
               const orgId = (env ?? process.env)["OMEGA_ORG_ID"]?.trim();
               const managedCheck = checkManagedLoginPolicy(loadedManaged.settings, {
                 method: mappedMethod,
@@ -5918,7 +6605,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
             const reopenAfterFailure = (what: string): void => {
               if (state.onboarding) {
                 dispatch({ type: "system", text: `${what} Pick another way to connect below.` });
-                setAuthOverlayOpen(true);
+                openLoginMenuUnasked();
               } else {
                 dispatch({ type: "system", text: `${what} /login to try another way.` });
               }
@@ -5952,9 +6639,11 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
               dispatch({ type: "system", text: switchText });
               if (vendor !== undefined) { switchModelFromPicker(vendor); }
             };
-            if (method === "reuse") {
+            const specificReuseVendor = reuseMethodToVendor(method);
+            if (method === "reuse" || specificReuseVendor !== undefined) {
               dispatch({ type: "system", text: "looking for a saved login on this machine…" });
-              void controller.loginReuse?.(AUTH_MENU_REUSABLE_LOGINS).then(async (r) => {
+              const targetVendors = specificReuseVendor !== undefined ? [specificReuseVendor] : AUTH_MENU_REUSABLE_LOGINS.filter((vendor) => foundLoginRefusal(vendor, env) === undefined);
+              void controller.loginReuse?.(targetVendors).then(async (r) => {
                 const completed = await completeTuiOnboardingAfterProviderAuth(controller, r, state.onboarding);
                 if (completed?.ok) {
                   dispatch({ type: "onboarding", show: false });
@@ -6100,7 +6789,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
                   const what = r.reason ?? "The sign-in timed out; nothing was stored.";
                   if (state.onboarding) {
                     dispatch({ type: "system", text: `${what} Pick a way to try again below.` });
-                    setAuthOverlayOpen(true);
+                    openLoginMenuUnasked();
                   } else {
                     dispatch({ type: "system", text: `${what} Type /login to try again (it starts a fresh sign-in), or use an API key.` });
                   }
@@ -6109,7 +6798,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
                 if (r.declined === true) {
                   // Declined on the card: back to the menu with one line, inside onboarding or not.
                   dispatch({ type: "system", text: `${r.reason ?? TERMS_DECLINED_LINE} Pick another way to connect below.` });
-                  setAuthOverlayOpen(true);
+                  openLoginMenuUnasked();
                   return;
                 }
                 const completed = await completeTuiOnboardingAfterProviderAuth(controller, r, state.onboarding);
@@ -6170,9 +6859,13 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         <ApiKeyOverlay
           theme={theme}
           columns={cols}
+          {...(keyFieldUnaskedRef.current && apiKeyPick === undefined
+            ? { openedItself: true, takeEarlyText: () => { const text = keyFieldTextRef.current; keyFieldTextRef.current = ""; return text; } }
+            : {})}
           {...(apiKeyPick !== undefined ? { vendor: apiKeyPick.vendor } : {})}
           {...(apiKeyPick?.modelId !== undefined ? { switchTo: apiKeyPick.modelId } : {})}
           onCancel={() => {
+            keyFieldUnaskedRef.current = false;
             setApiKeyOverlayOpen(false);
             if (apiKeyPick !== undefined) {
               setApiKeyPick(undefined);
@@ -6180,6 +6873,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
             }
           }}
           onSubmit={(vendor, key) => {
+            keyFieldUnaskedRef.current = false;
             const pick = apiKeyPick?.vendor === vendor ? apiKeyPick : undefined;
             setApiKeyPick(undefined);
             setApiKeyOverlayOpen(false);
@@ -6188,10 +6882,10 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
               if (!r.ok && r.notice !== undefined) {
                 // Not stored, and why (an anthropic key over a quarantined Claude subscription token).
                 dispatch({ type: "system", text: r.notice });
-                if (state.onboarding) setAuthOverlayOpen(true); // keep wizard progress — back to the method menu
+                if (state.onboarding) openLoginMenuUnasked(); // keep wizard progress — back to the method menu
                 return;
               }
-              const completed = await completeTuiOnboardingAfterProviderAuth(controller, r, state.onboarding);
+              const completed = await completeTuiOnboardingAfterProviderAuth(controller, r, state.onboarding, pick?.modelId);
               if (completed?.ok) {
                 dispatch({ type: "onboarding", show: false });
                 dispatch({ type: "system", text: `✓ setup complete — saved your ${completed.vendor} API key.` });
@@ -6201,7 +6895,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
                 const why = signInFailureText(r.reason, safeTuiError("TUI-AUTH-002", "Saving the key"));
                 if (state.onboarding) {
                   dispatch({ type: "system", text: `${why} Pick another way to connect below.` });
-                  setAuthOverlayOpen(true); // keep wizard progress — back to the method menu
+                  openLoginMenuUnasked(); // keep wizard progress — back to the method menu
                 } else {
                   dispatch({ type: "system", text: `${why} /login to try another way.` });
                 }
@@ -6218,7 +6912,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
               if (controller.hasStartupFailure?.()) {
                 dispatch({ type: "system", text: `✓ ${vendor} API key saved. Starting session…` });
                 try {
-                  const restarted = await controller.retryStart?.(vendor);
+                  const restarted = await controller.retryStart?.(vendor, pick?.modelId);
                   if (restarted?.ok) {
                     dispatch({ type: "system", text: `✓ session started with ${vendor}.` });
                   } else if (restarted !== undefined) {
@@ -6252,7 +6946,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
               // No floating rejection: mirror the !r.ok failure copy so a store/IO throw reads the same.
               if (state.onboarding) {
                 dispatch({ type: "system", text: `${safeTuiError("TUI-AUTH-002", "Saving the key")} Pick another way to connect below.` });
-                setAuthOverlayOpen(true); // keep wizard progress — back to the method menu
+                openLoginMenuUnasked(); // keep wizard progress — back to the method menu
               } else {
                 dispatch({ type: "system", text: `${safeTuiError("TUI-AUTH-002", "Saving the key")} /login to try another way.` });
               }
@@ -6300,7 +6994,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           onDecline={() => finishElicitation(elicitation.id, declineElicitation())}
           onCancel={() => finishElicitation(elicitation.id, cancelElicitation())}
           // The form replaces the composer mid-sentence; what the user was typing stays theirs.
-          onStrayInput={(text) => setInput((draft) => draft + text)}
+          onStrayInput={appendStrayText}
         />
       ) : pagerSource !== undefined ? (
         <TranscriptPager
@@ -6327,6 +7021,12 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           // The sheet opens only over an EMPTY composer, so what was typed becomes the draft.
           onType={(text) => setInput(text)}
         />
+      ) : pendingLogoutConfirm !== undefined ? (
+        <Box flexDirection="column" borderStyle="round" borderColor={theme.warn} paddingX={1}>
+          <Text color={theme.warn} bold>Confirm sign-out</Text>
+          <Text>Delete {pendingLogoutConfirm.summaryLabels.join(" and ")} from disk?</Text>
+          <Text color={theme.muted}>Press y to confirm, or n / Esc / Enter to cancel.</Text>
+        </Box>
       ) : societyWatchOpen ? (
         // CALM-B — the ⌃A Society Watch drill-in: per-member subtask · tools · narration · join markers,
         // from the accumulated ledger. Same overlay grammar as the pager (bordered card, ↑↓/jk, q/Esc/⌃A).
@@ -6361,14 +7061,20 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           answeringQuestion={slashQuestion !== undefined}
           draftStore={composerDraft}
           uncontrolledDraft={slashQuestion === undefined}
+          inputHold={formHold}
           value={slashAnswer?.draft ?? ""}
           onChange={stableComposerChange}
           onSubmit={slashQuestion === undefined ? stableComposerSubmit : stableQuestionSubmit} holdsEnter={trustEnterHold.holds}
           onHistorySearchActive={stableHistorySearchActive}
           onEscapeConsumed={stableEscapeConsumed}
           onSuspend={suspendToShell}
+          settleDueEscape={stableSettleDueEscape} sendWaitingEnter={sendWaitingEnterRef}
           {...(slashQuestion === undefined ? {
-            history, commands: commandNames, commandEntries, unlistedCommandTokens,
+            history,
+            // A menu without the unlisted names reads `/next`, a command of its own, as half of `/next-step`, and Enter
+            // ran `/now`. Until they are here there is no menu, and Enter runs what is typed.
+            ...(unlistedCommandTokens === undefined ? {} : { commands: commandNames, commandEntries, unlistedCommandTokens }),
+            ...(controller.answersSlash !== undefined ? { answersCommand: controller.answersSlash } : {}),
             onHistoryDelete: removeInputHistoryEntry,
             argumentChoices: modelArgSource(state.modelOptions, { vendor: state.status.vendor, model: state.status.model }),
             ...(messageDraft !== undefined ? { messageDraft } : {}),
@@ -6376,7 +7082,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
             ...(controller.previewInputCost !== undefined ? { previewInputCost: controller.previewInputCost } : {}),
             skillMentionNames: controller.listSkillMentionNames?.() ?? [],
             onQuickHelp: stableQuickHelp,
-            onPasteCollapsed: stablePasteCollapsed,
+            onPasteCollapsed: stablePasteCollapsed, onPastesRestored: composerDraft.setPastes, historyPastes,
             pasteLedger: composerDraft.pastes
           } : {})}
           readClipboard={readClipboard}
@@ -6441,7 +7147,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         motion={motionLevel}
         {...(liveActivity.settle !== undefined ? { settle: liveActivity.settle } : {})}
         society={societyMode || societyAuto} {...((trustCeremonyOpen && trustCeremony !== undefined && !authOverlayOpen && !apiKeyOverlayOpen && mcpSecretEnvVar === undefined && !approvalShown && termsCard === undefined && !state.showCommandPalette) ? { keys: trustCardFooterKeysForWidth(cols, { current: trustCommand?.current, compact: cols <= 60, state: trustKeyState }) } : {})}
-        {...(sessionCostBudgetUsd !== undefined ? { costBudgetUsd: sessionCostBudgetUsd } : {})}
+        {...(sessionCostBudgetUsd !== undefined ? { costBudgetUsd: sessionCostBudgetUsd } : {})} {...(updateLine.ready !== undefined ? { readyVersion: updateLine.ready } : {})}
         {...(state.societyTree !== undefined && state.societyTree.totalAgents > 0
           ? { societyCounts: { agents: state.societyTree.totalAgents, tools: state.societyTree.totalTools } }
           : {})}
@@ -6515,3 +7221,10 @@ function runModelListRefresh(dispatch: (event: TuiEvent) => void, afterRefresh?:
 
 // Imported last (imports are hoisted) so the line numbers above stay put for the docs that cite them.
 import { createModelRegistrySlash, runModelRegistryArgv } from "./model-registry-slash.js";
+import { SocietyWaitLine } from "./components/SocietyWaitLine.js";
+import { useUpdateLine } from "./use-update-line.js";
+import { useFoundLoginRows } from "./start-with-found-login.js";
+import { foundLoginRefusal } from "./found-login-rows.js";
+import { useFoundLogins } from "./use-found-logins.js";
+
+// Imported last (imports are hoisted) so the lines above keep their numbers.

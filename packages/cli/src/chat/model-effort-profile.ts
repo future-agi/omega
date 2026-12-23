@@ -15,8 +15,8 @@
  *        claude-mythos-5-2.
  *      - OpenAI `reasoning.effort`: gpt-5, gpt-5.1, o-series and gpt-oss take low/medium/high, gpt-5.2 and
  *        later full-size models add xhigh, and the gpt-6 family goes up to max. Priority processing
- *        (`service_tier: "priority"`) is the fast tier on api.openai.com — for every model there, since the
- *        Responses provider sends it by default — and on the ChatGPT-account backend for the models that list it.
+ *        (`service_tier: "priority"`) is the fast tier on api.openai.com, for every model there and only when it is
+ *        asked for, and on the ChatGPT-account backend for the models that list it.
  *      - Gemini 2.5 (thinking budget) and Gemini 3 (thinking level) take low/medium/high, except
  *        gemini-3-pro-preview (low and high only); Gemini 4 takes low/medium/high and, never sent a level
  *        before, keeps its own default until one is picked.
@@ -29,6 +29,7 @@ import { anthropicBaseUrlFromEnv } from "../connect/vendor-metadata.js";
 import {
   CHAT_NATIVE_REASONING_EFFORTS,
   canonicalChatEffortMode,
+  canonicalChatEffortSetting,
   type ChatEffortMode,
   type ChatNativeReasoningEffort,
 } from "./operator-effort.js";
@@ -110,7 +111,7 @@ export interface ChatFastTier {
   readonly label: string;
   /** One line: what it buys and what it costs. */
   readonly tradeoff: string;
-  /** True when the route already sends this tier when nothing asks for a speed (OpenAI's API sends priority). */
+  /** True when the route already sends this tier when nothing asks for a speed. No built-in route does. */
   readonly defaultOn: boolean;
 }
 
@@ -157,7 +158,7 @@ const OPENAI_PRIORITY: ChatFastTier = {
   kind: "openai-priority",
   label: "priority processing",
   tradeoff: "faster, steadier responses billed at OpenAI's higher priority rate",
-  defaultOn: true,
+  defaultOn: false,
 };
 const CODEX_FAST: ChatFastTier = {
   kind: "codex-fast",
@@ -253,10 +254,14 @@ function claudeProfile(route: ChatEffortRoute, label: string): ChatModelEffortPr
       `${route.model} takes a thinking budget, not an effort level, so /effort has nothing to set on it`,
     );
   }
+  // api.poe.com/v1/models, read 2026-12-23: `supports_reasoning_effort: false` on each Claude model that has the field.
+  if (routeVendor(route) === "poe") {
+    return noLevels(route.model, family, "Poe lists no effort levels for its Claude models, so /effort has nothing to set on them");
+  }
   const levels = version.major === 4 && version.minor === 6 ? WITH_MAX_NO_XHIGH : FULL;
-  // The vendor's own default: medium on Fable 5.2 and the 5.5 models, high elsewhere.
+  // The vendor's own default: medium on Fable 5.2, the 5.5 models, Opus 5.6 and Sonnet 5.6, high elsewhere.
   const modelDefault: ChatNativeReasoningEffort =
-    /claude-(?:opus|sonnet|haiku)-5-5|claude-fable-5-2/.test(label) ? "medium" : "high";
+    /claude-(?:opus|sonnet|haiku)-5-[56]|claude-fable-5-2/.test(label) ? "medium" : "high";
   return {
     model: route.model,
     levels: forRoute(route, levels, "anthropic"),
@@ -282,7 +287,7 @@ function openAiFastTier(
       /\bgpt-(?:6(?:[.-][a-z0-9]+)*|5\.(?:[4-9]|\d{2,})(?:-[a-z0-9]+)*)\b/.test(label);
     return fast ? CODEX_FAST : undefined;
   }
-  // api.openai.com: the Responses provider already sends priority unless the request asks for the standard tier.
+  // api.openai.com: the Responses provider sends priority when the request asks for the fast tier.
   return route.authMode === "apiKey" ? OPENAI_PRIORITY : undefined;
 }
 
@@ -390,8 +395,8 @@ export function chatModelEffortProfile(route: ChatEffortRoute): ChatModelEffortP
   }
   const profile = levelsProfile(route, label);
   if (profile.fast !== undefined) return profile;
-  // OpenAI's API: the Responses provider sends priority for every model there, reasoning or not, so the tier is
-  // the route's whether or not the model takes an effort level — and `/fast off` must be able to reach it.
+  // OpenAI's API takes priority for every model, reasoning or not, so the tier is the route's whether or not the
+  // model takes an effort level.
   const fast =
     firstPartyRoute(route, "openai") && route.authMode === "apiKey" ? OPENAI_PRIORITY : undefined;
   return fast === undefined ? profile : { ...profile, fast };
@@ -503,8 +508,8 @@ export interface ChatEffortSettings {
   readonly effort: ChatEffortMode;
   /** The legacy low-effort steering `/fast on` turns on where no fast tier exists. */
   readonly fastMode: boolean;
-  /** The level last set per model, keyed by {@link effortMemoryKey}. */
-  readonly effortByModel?: Readonly<Record<string, ChatNativeReasoningEffort>>;
+  /** The level last set per model, keyed by {@link effortMemoryKey}; `off` explicitly disables reasoning. */
+  readonly effortByModel?: Readonly<Record<string, ChatNativeReasoningEffort | "off">>;
   /** True once the operator (or a launch flag) has chosen an effort this session. */
   readonly effortChosen?: boolean;
   /** The fast-tier choice: `true`/`false` once the operator has said; absent keeps the route's default. */
@@ -524,8 +529,8 @@ export function effortMemoryKey(model: string): string {
 
 export interface ResolvedChatEffort {
   readonly profile: ChatModelEffortProfile;
-  /** The level the session's settings ask for on this model. */
-  readonly requested: ChatNativeReasoningEffort;
+  /** The level the session's settings ask for on this model, or `off` to disable reasoning. */
+  readonly requested: ChatNativeReasoningEffort | "off";
   /** The level sent, or undefined when nothing is sent (no levels, or the model's own default). */
   readonly level: ChatNativeReasoningEffort | undefined;
   /** True when `level` stands in for a `requested` level the model lacks. */
@@ -546,11 +551,11 @@ export function resolveChatEffort(
   // where this model remembers nothing of its own.
   const steering =
     settings.fastSteering === true || (settings.fastMode && remembered === undefined);
-  const requested: ChatNativeReasoningEffort = steering
+  const requested: ChatNativeReasoningEffort | "off" = steering
     ? "low"
-    : (remembered ?? canonicalChatEffortMode(settings.effort));
+    : (remembered ?? canonicalChatEffortSetting(settings.effort));
   const base = { profile, requested, remembered: remembered !== undefined && !steering };
-  if (profile.levels.length === 0)
+  if (requested === "off" || profile.levels.length === 0)
     return { ...base, level: undefined, fellBack: false, modelDecides: false };
   if (
     !profile.sendsWhenUnset &&
@@ -644,7 +649,10 @@ export function chatEffortMenuChoices(
   profile: ChatModelEffortProfile,
 ): readonly ChatEffortMenuChoice[] {
   const resolved = resolveChatEffort(settings, profile);
-  const rows: ChatEffortMenuChoice[] = profile.levels.map((level) => {
+  const rows: ChatEffortMenuChoice[] = [{
+    value: "off",
+    summary: `${resolved.requested === "off" ? "in use · " : ""}no reasoning; send no effort setting`,
+  }, ...profile.levels.map((level) => {
     const marks = [
       ...(level === resolved.level ? ["in use"] : []),
       ...(level === profile.modelDefault ? ["model default"] : []),
@@ -653,7 +661,7 @@ export function chatEffortMenuChoices(
       value: level,
       summary: `${marks.length > 0 ? `${marks.join(", ")} · ` : ""}${LEVEL_GLOSS[level]}`,
     };
-  });
+  })];
   if (profile.fast !== undefined) {
     const on = chatFastTierOn(settings, profile);
     rows.push({
@@ -683,7 +691,9 @@ export function formatChatEffortCard(
     lines.push(
       `    ${profile.noLevelsReason ?? `${profile.model} takes no reasoning-effort setting`}.`,
     );
+    lines.push(`    ${describeResolvedEffort(resolved)}`);
     lines.push("    Pick a reasoning model with /model to use /effort.");
+    lines.push("    /effort off disables reasoning on this route.");
   } else {
     lines.push(`    ${formatEffortLadder(profile, resolved.level)}`);
     lines.push(`    ${describeResolvedEffort(resolved)}`);
@@ -703,6 +713,9 @@ export function formatChatEffortCard(
 
 /** One line on what is sent: the level, why (remembered, fallback), or that the model decides. */
 export function describeResolvedEffort(resolved: ResolvedChatEffort): string {
+  if (resolved.requested === "off") {
+    return `reasoning off: no effort is sent to ${resolved.profile.model}`;
+  }
   if (resolved.level === undefined) {
     if (resolved.modelDecides) {
       return `no level sent: ${resolved.profile.model} uses its own default until you pick one`;
@@ -749,8 +762,8 @@ export function chatEffortSwitchNotice(
 }
 
 /**
- * The notice at session start: only when the route bills a faster tier the operator never asked for (OpenAI's
- * API sends priority processing by default), so the price is never a surprise. Undefined otherwise.
+ * The notice at session start: only when the route bills a faster tier the operator never asked for, so the price is
+ * never a surprise. Undefined otherwise, as on every built-in route.
  */
 export function chatEffortStartNotice(
   settings: Pick<ChatEffortSettings, "fastTier">,

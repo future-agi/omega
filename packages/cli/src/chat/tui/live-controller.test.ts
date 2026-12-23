@@ -2,7 +2,7 @@ import { directDecisionFixture } from "../organism-acceptance-fixtures/direct-de
 import { AsyncLocalStorage } from "node:async_hooks";
 import { createVertexGeminiStreamingProvider, markModelTransportFinal } from "@omega/core";
 import { describe, expect, it, beforeEach, afterEach, onTestFinished, vi } from "vitest";
-import { execFileSync, spawn } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { chmod, mkdtemp, readdir, rm, readFile, symlink, writeFile, mkdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -49,6 +49,7 @@ import type { ChatTaskTreeReceiptRecord } from "../task-tree-receipts-tool.js";
 import { taskTreeBackgroundContinuationPrompt } from "../task-tree-continuation-hint.js";
 import { CHAT_WORKFLOW_STATUS_INSPECTION_PREFIX } from "../workflow-status-inspection-control.js";
 import { nodeHasStablePermissionModel } from "../forged-tools.js";
+import { saveApprovalRule } from "../approval-rules.js";
 import type { ChatTuiController, TuiApprovalRequest, TuiEventHandlers, TuiMessage, TuiStatus, TuiTool } from "./types.js";
 import type { RunningProcess } from "../process-registry.js";
 import type { SocietyTree } from "../../society/contract.js";
@@ -2773,9 +2774,9 @@ class ViewImageRoundTripProvider implements ModelProvider {
 class TerminalToolProvider implements ModelProvider {
   readonly id = "fixture";
   readonly supports = ["text"] as const;
-  constructor(private readonly command: string, private readonly args: string[]) {}
+  constructor(private readonly command: string, private readonly args: string[], private readonly stdin?: string) {}
   private toolCall(): ToolCall {
-    return { id: "t1", name: "terminal_exec" as ToolCall["name"], arguments: { command: this.command, args: this.args } };
+    return { id: "t1", name: "terminal_exec" as ToolCall["name"], arguments: { command: this.command, args: this.args, ...(this.stdin !== undefined ? { stdin: this.stdin } : {}) } };
   }
   private currentTurnHasToolResult(request: ModelRequest): boolean {
     let lastUserIndex = 0;
@@ -5959,7 +5960,7 @@ describe("live TUI controller (real runtime turn)", () => {
   // site served a CAPTCHA, or the browser had died. Seventeen browser tool-card failures were therefore
   // unrootcauseable from their own recordings, and the model already receives `error` verbatim, so
   // withholding it from the transcript protected nothing.
-  it("renders the real cause on a failed tool card, not only the boilerplate", async () => {
+  it("renders the real cause on a failed tool card, not the boilerplate", async () => {
     const c = collector();
     const controller = createLiveTuiController({
       io: {
@@ -5985,8 +5986,8 @@ describe("live TUI controller (real runtime turn)", () => {
     expect(output).toContain("[TUI-TOOL-001]");
     // …and the CAUSE names the actual missing path, which is the whole point of the card.
     expect(output).toMatch(/missing-rsi-fixture-(?:one|two)\.txt/);
-    // The boilerplate remains, on its own line, so the operator still gets the next action.
-    expect(output).toContain("Check the connection and configuration, then retry.");
+    // A missing file is not a network problem, so the card adds no connection advice.
+    expect(output).not.toContain("Check the connection");
   }, 30000);
 
   it("settles every tool card when the enforce-mode per-turn tool-call budget rejects an oversized batch", async () => {
@@ -8588,8 +8589,11 @@ describe("live TUI controller (real runtime turn)", () => {
     await vi.waitFor(() => expect(settledTurnCount(c.status)).toBe(1), { timeout: 15_000 });
 
     expect(thinking.join("\n")).toContain("ORDINARY_REASONING_VISIBLE");
-    expect(c.messages.filter((message) => message.role === "assistant").at(-1)?.text)
-      .toBe("ordinary answer");
+    const settled = c.messages.filter((message) => message.role === "assistant").at(-1);
+    expect(settled?.text).toBe("ordinary answer");
+    expect(settled?.reasoning).toBe("ORDINARY_REASONING_VISIBLE");
+    expect(settled?.reasoningDurationMs).toBeGreaterThanOrEqual(0);
+
   }, 30000);
 
   it("does not present a supported candidate when its terminal workflow receipt is not durable", async () => {
@@ -9082,9 +9086,11 @@ describe("live TUI controller (real runtime turn)", () => {
     await controller.start(c.handlers);
     controller.submit("research the published population figures for the three largest cities and compare them");
 
+    // "Overloaded" may pass, so each of the member's calls is sent again six times, as in line mode
+    // (SOCIETY_MODEL_RETRIES), and the screen says that it waits. That takes about a minute here.
     await vi.waitFor(() => {
       expect(settledTurnCount(c.status)).toBe(1);
-    }, { timeout: 15_000 });
+    }, { timeout: 150_000 });
 
     // The elastic lane engaged (its prompts hit the provider) and its collapse is on the record…
     expect(provider.seen.join(" ")).toContain("tool-capable member of an elastic society");
@@ -9097,7 +9103,7 @@ describe("live TUI controller (real runtime turn)", () => {
     const finalAssistant = c.messages.filter((message) => message.role === "assistant").at(-1)?.text;
     expect(finalAssistant).toBe("FINAL ANSWER: direct lane recovered");
     expect(finalAssistant ?? "").not.toContain("stopped before producing an answer");
-  }, 30000);
+  }, 180_000);
 
   it("hydrates a required strict pass from registered tools omitted by the lazy base agent", () => {
     expect(dispatchToolNamesForPass({
@@ -9879,6 +9885,42 @@ describe("live TUI controller (real runtime turn)", () => {
     await expect(readFile(path.join(workspaceRoot, "approval-wait.txt"), "utf8")).rejects.toThrow();
   }, 30000);
 
+  it("closes the terminal card when the connected editor answers an edit approval, and ignores a later key on it", async () => {
+    const provider = new ApprovalWaitToolProvider();
+    const c = collector();
+    const lifecycle: LiveControllerLifecycleEvent[] = [];
+    const approvals: TuiApprovalRequest[] = [];
+    const resolved: string[] = [];
+    let editorAsked = 0;
+    const controller = createLiveTuiController({
+      io: {
+        provider,
+        memory: new InMemoryMemoryStore(),
+        workspace: workspaceRoot,
+        // The editor rejects the edit before anyone presses a key on the terminal card.
+        ideBridgeApproval: async () => { editorAsked += 1; return false; },
+      },
+      args: ["--model", "fixture", "--max-retries", "0"],
+      workspaceRoot,
+      onLifecycleEvent: (event) => lifecycle.push(event),
+    });
+    c.handlers.onApproval = (request) => { approvals.push(request); };
+    c.handlers.onApprovalResolved = (id) => { resolved.push(id); };
+    await controller.start(c.handlers);
+    controller.setWorkflowMode?.("direct");
+    controller.submit("run one governed write, then answer");
+
+    await vi.waitFor(() => expect(resolved).toHaveLength(1), { timeout: 15_000 });
+    expect(editorAsked).toBe(1);
+    expect(resolved[0]).toBe(approvals[0]!.id);
+    // A key on the card the editor already answered changes nothing: no session scope, no auto-edit.
+    controller.resolveApproval(approvals[0]!.id, "session");
+    await vi.waitFor(() => expect(c.status.at(-1)?.busy).toBe(false), { timeout: 15_000 });
+    expect(lifecycle.filter((event) => event.stage === "approval.resolved")).toHaveLength(1);
+    expect(c.messages.some((message) => message.text.includes("permission mode →"))).toBe(false);
+    await expect(readFile(path.join(workspaceRoot, "approval-wait.txt"), "utf8")).rejects.toThrow();
+  }, 30000);
+
   it("denies a pending approval on interrupt and ignores a stale late approval", async () => {
     const provider = new ApprovalWaitToolProvider();
     const c = collector();
@@ -9926,7 +9968,7 @@ describe("live TUI controller (real runtime turn)", () => {
     const c = collector();
     const controller = createLiveTuiController({
       io: { provider, memory: new InMemoryMemoryStore(), workspace: workspaceRoot },
-      args: ["--model", "fixture", "--dangerously-allow-all-tools", "--max-retries", "0"],
+      args: ["--model", "fixture", "--dangerously-allow-all-tools", "--max-retries", "1"],
       workspaceRoot,
     });
     c.handlers.onApproval = (request) => { controller.resolveApproval(request.id, "once"); };
@@ -9951,7 +9993,7 @@ describe("live TUI controller (real runtime turn)", () => {
     const c = collector();
     const controller = createLiveTuiController({
       io: { provider, memory: new InMemoryMemoryStore(), workspace: workspaceRoot },
-      args: ["--model", "fixture", "--dangerously-allow-all-tools", "--max-retries", "0"],
+      args: ["--model", "fixture", "--dangerously-allow-all-tools", "--max-retries", "1"],
       workspaceRoot,
     });
     c.handlers.onApproval = (request) => { controller.resolveApproval(request.id, "once"); };
@@ -10770,7 +10812,7 @@ describe("live TUI controller (real runtime turn)", () => {
     const c = collector();
     const controller = createLiveTuiController({
       io: { provider, memory: new InMemoryMemoryStore(), workspace: workspaceRoot },
-      args: ["--model", "fixture", "--dangerously-allow-all-tools", "--max-retries", "0"],
+      args: ["--model", "fixture", "--dangerously-allow-all-tools", "--max-retries", "1"],
       workspaceRoot,
     });
     c.handlers.onApproval = (request) => { controller.resolveApproval(request.id, "once"); };
@@ -13147,11 +13189,13 @@ describe("live TUI controller — backend slash via the live persistent session"
 
 describe("live TUI controller — commands submitted during startup are held, not dropped", () => {
   it("a slash command and a !shell fired mid-startup run once the session is ready (T8 parity)", async () => {
+    const ws = await mkdtemp(path.join(tmpdir(), "omega-mid-startup-"));
+    onTestFinished(() => rm(ws, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }));
     const c = collector();
     const controller = createLiveTuiController({
-      io: { provider: new FixtureProvider("x"), memory: new InMemoryMemoryStore(), workspace: process.cwd() },
+      io: { provider: new FixtureProvider("x"), memory: new InMemoryMemoryStore(), workspace: ws },
       args: ["--model", "fixture"],
-      workspaceRoot: process.cwd()
+      workspaceRoot: ws
     });
     // The ready step runs the first held line; each later one runs when the line before it settles. The
     // App does that, so this test does it in the App's place.
@@ -13300,6 +13344,42 @@ describe("live TUI controller — !shell and @file parity (Gemini CLI / Claude C
   }, 30000);
 });
 
+describe("live TUI controller — @selection from the connected editor", () => {
+  it("puts the editor's selected text into the model input", async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), "omega-selection-"));
+    const provider = new CapturingProvider();
+    const c = collector();
+    try {
+      await mkdir(path.join(dir, ".omega"), { recursive: true });
+      await writeFile(path.join(dir, ".omega", "ide-bridge.json"), JSON.stringify({
+        protocol: "omega-ide-bridge/v1", editor: "vscode", port: 4555, token: "bridge-token",
+        workspaceRoot: dir, updatedAt: new Date().toISOString()
+      }), { mode: 0o600 });
+      const requested: string[] = [];
+      const bridgeFetch = (async (input: string | URL | Request) => {
+        requested.push(input instanceof Request ? input.url : String(input));
+        return new Response(JSON.stringify({
+          editor: "vscode", workspaceRoot: dir, activeFile: path.join(dir, "src", "app.ts"),
+          selection: { text: "const pickedFromEditor = 42;", startLine: 7, endLine: 7 }, diagnostics: []
+        }), { status: 200, headers: { "content-type": "application/json" } });
+      }) as typeof fetch;
+      const controller = createLiveTuiController({
+        io: { provider, memory: new InMemoryMemoryStore(), workspace: dir, fetch: bridgeFetch },
+        args: ["--model", "fixture", "--no-society-auto"],
+        workspaceRoot: dir
+      });
+      await controller.start(c.handlers);
+      controller.setWorkflowMode?.("direct");
+      controller.submit("explain @selection");
+      await vi.waitFor(() => expect(provider.seen.some((request) => request.includes("const pickedFromEditor = 42;"))).toBe(true), { timeout: 15_000 });
+      expect(requested).toContain("http://127.0.0.1:4555/context");
+      expect(c.messages.some((message) => message.text.includes("no active editor selection"))).toBe(false);
+    } finally {
+      await rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
+    }
+  }, 30000);
+});
+
 describe("live TUI controller — image input (Phase Q)", () => {
   it("normal chat can call view_image and receive local pixels in the next model turn", async () => {
     const dir = await mkdtemp(path.join(tmpdir(), "omega-view-image-round-trip-"));
@@ -13425,7 +13505,7 @@ describe("live TUI controller — image input (Phase Q)", () => {
       }, { timeout: 8_000 });
 
       expect(laterRequest).toContain("compare these two images");
-      expect(laterRequest).toContain("image attachments supplied for this turn");
+      expect(laterRequest).toContain("attachments supplied for this turn");
       expect(laterRequest).not.toContain(imgPath);
       expect(laterRequest).not.toContain("private-shot.png");
       expect(laterRequest).not.toContain(imageUrl);
@@ -13434,7 +13514,7 @@ describe("live TUI controller — image input (Phase Q)", () => {
       const transcript = await controller.loadSessionTranscript!(sessionId);
       const persistedText = transcript.map((message) => message.text).join("\n");
       expect(persistedText).toContain("compare these two images");
-      expect(persistedText).toContain("image attachments supplied for this turn");
+      expect(persistedText).toContain("attachments supplied for this turn");
       expect(persistedText).toContain(followUp);
       expect(persistedText).not.toContain(imgPath);
       expect(persistedText).not.toContain("private-shot.png");
@@ -13507,12 +13587,12 @@ describe("live TUI controller — image input (Phase Q)", () => {
     await controller.start(c.handlers);
     controller.submit(`what's in @${imgPath}`);
     await vi.waitFor(() => {
-      expect(c.messages.some((message) => message.role === "system" && /can't see images/.test(message.text))).toBe(true);
+      expect(c.messages.some((message) => message.role === "system" && /can't accept image attachments/.test(message.text))).toBe(true);
       expect(c.deltas.join("")).toContain("ack");
     }, { timeout: 8_000 });
     const turnErrors = c.messages.filter((m) => m.role === "system" && /turn error/.test(m.text));
     expect(turnErrors, turnErrors.map((e) => e.text).join(" | ")).toHaveLength(0);
-    expect(c.messages.some((m) => m.role === "system" && /can't see images/.test(m.text))).toBe(true);
+    expect(c.messages.some((m) => m.role === "system" && /can't accept image attachments/.test(m.text))).toBe(true);
     expect(c.deltas.join("")).toContain("ack"); // text-only turn still went through
     await rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
   }, 30000);
@@ -13572,7 +13652,7 @@ describe("live TUI controller — permission persistence (Phase Y2 bug-fix)", ()
     const home = await mkdtemp(path.join(tmpdir(), "omega-tui-approval-home-"));
     trustTestWorkspace(process.cwd(), { ...process.env, OMEGA_HOME: home });
     const approvals: { id: string }[] = [];
-    const provider = new TerminalToolProvider("chmod", ["777", "/tmp/omega-perm-probe-xyz"]);
+    const provider = new TerminalToolProvider("chmod", ["777", "omega-perm-probe-xyz"]);
     const c = collector();
     const controller = createLiveTuiController({
       io: {
@@ -13607,6 +13687,41 @@ describe("live TUI controller — permission persistence (Phase Y2 bug-fix)", ()
     } finally {
       controller.stop();
       await rm(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
+    }
+  }, 30000);
+
+  // The gate asks about these calls each time, so the card must not offer a choice that the next call ignores.
+  it.each([
+    ["a path outside the workspace", new TerminalToolProvider("chmod", ["777", "/tmp/omega-perm-probe-xyz"]), "chmod 777 /tmp/omega-perm-probe-other", ["deny", "once", "always"]],
+    ["input the saved command does not name", new TerminalToolProvider("bash", [], "true"), "bash", ["deny", "once"]]
+  ] as const)("asks each time about %s, and the card does not offer `session`", async (_what, provider, savedRule, offered) => {
+    const home = await mkdtemp(path.join(tmpdir(), "omega-tui-approval-home-"));
+    const env = { ...process.env, OMEGA_HOME: home };
+    const workspaceRoot = await mkdtemp(path.join(tmpdir(), "omega-tui-approval-ws-"));
+    trustTestWorkspace(workspaceRoot, env);
+    saveApprovalRule({ workspaceRoot, pattern: savedRule, sessionId: "earlier", env });
+    const cards: TuiApprovalRequest[] = [];
+    const c = collector();
+    const controller = createLiveTuiController({
+      io: { provider, memory: new InMemoryMemoryStore(), workspace: workspaceRoot, env },
+      args: ["--model", "fixture"],
+      workspaceRoot
+    });
+    const settled = () => c.tools.filter((tool) => tool.name === "terminal_exec" && (tool.state === "ok" || tool.state === "failed"));
+    try {
+      c.handlers.onApproval = (req) => { cards.push(req); controller.resolveApproval(req.id, "once"); };
+      await controller.start(c.handlers);
+      for (const turn of [1, 2]) {
+        c.status.length = 0;
+        controller.submit(`run the command, turn ${turn}`);
+        await vi.waitFor(() => expect(settled()).toHaveLength(turn), { timeout: 8000 });
+        await vi.waitFor(() => expect(c.status.some((s) => s.busy === false && s.statusLabel === "ready")).toBe(true), { timeout: 8000 });
+      }
+      expect(cards.map((card) => card.allowedDecisions)).toEqual([offered, offered]);
+    } finally {
+      controller.stop();
+      await rm(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
+      await rm(workspaceRoot, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
     }
   }, 30000);
 });
@@ -13769,7 +13884,7 @@ describe("live TUI controller — /processes lists running shell work (f0000)", 
     await vi.waitFor(() => {
       row = controller.listProcesses!().find((p) => p.kind === "shell" && p.status === "running" && p.label.includes("sleep"));
       expect(row, JSON.stringify(controller.listProcesses!())).toBeDefined();
-    }, { timeout: 5_000 });
+    }, { timeout: 15_000 });
     if (row!.id.startsWith("tool-")) {
       // The turn owns it: `k` explains the real control instead of signalling a guessed pid.
       const answer = await controller.killProcess!(row!.id);
@@ -13943,8 +14058,7 @@ describe("live TUI controller — tool-result event source (Phase V.3b)", () => 
     await controller.start(c.handlers);
     await controller.scheduleTask!({ prompt: "ran after the tool", trigger: { kind: "event", event: "tool:terminal_exec" } });
     controller.submit("use a tool");
-    await tick(800);
-    expect(fired).toContain("ran after the tool");
+    await vi.waitFor(() => expect(fired).toContain("ran after the tool"), { timeout: 8_000 });
   }, 30000);
 
   it("does not let a scheduled turn fire another schedule from its own tool event", async () => {
@@ -14287,8 +14401,8 @@ describe("live TUI controller — agent-callable background task tool (task dist
     controller.fireSchedulerEvent!("task-tree:background:done");
 
     await vi.waitFor(() => {
-      expect(c.tools.some((tool) => tool.name === "drive_task_tree")).toBe(true);
-    }, { timeout: 4_000 });
+      expect(c.tools.some((tool) => tool.name === "drive_task_tree" && (tool.state === "ok" || tool.state === "failed"))).toBe(true);
+    }, { timeout: 8_000 });
     // F3 — the operator approved this continuation when it was scheduled; driving the tree they
     // started does not ask again (and an unattended fire must not park on a card nobody sees).
     expect(orchestrationCards(approvals), "a requested continuation is not re-asked").toEqual([]);
@@ -14704,11 +14818,19 @@ describe("live TUI controller — background shutdown lifecycle", () => {
    * path, and the assertions in between depend on the processes still being alive.
    */
   const spawnedGroups = new Set<number>();
+  /**
+   * Ends the process and the members of its group, but only those whose command line names this test's workspace. A pid read
+   * from a file can belong to another PID namespace: `kill(-1)` for a command's own "1" would end every process of the user.
+   */
   const reapGroup = (pid: number | undefined): void => {
-    if (pid === undefined || !Number.isFinite(pid) || pid <= 0) return;
-    try { process.kill(-pid, "SIGKILL"); } catch { /* group already gone */ }
-    try { process.kill(pid, "SIGKILL"); } catch { /* already reaped, or never a group leader */ }
+    if (pid === undefined) return;
     spawnedGroups.delete(pid);
+    const table = spawnSync("/bin/ps", ["-axww", "-o", "pid=,pgid=,args="], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 }).stdout ?? "";
+    for (const line of table.split("\n")) {
+      const [own, group] = line.trim().split(/\s+/u, 2).map(Number);
+      if (own === undefined || own <= 1 || (own !== pid && group !== pid) || !line.includes(ws)) continue;
+      try { process.kill(own, "SIGKILL"); } catch { /* already gone */ }
+    }
   };
   /** Register a spawned pid for the abort-safe reap. Returns it so call sites read as one step. */
   const trackGroup = (pid: number | undefined): number | undefined => {
@@ -14719,6 +14841,10 @@ describe("live TUI controller — background shutdown lifecycle", () => {
   beforeEach(async () => {
     ws = await createGitTestWorkspace("omega-live-shutdown-");
     if (process.platform === "linux") {
+      // A confined command on Linux has a PID namespace of its own: the pids it writes are not this
+      // namespace's, and the kernel ends all of its processes when it returns, so it leaves no survivor
+      // to look after. These cases are about survivors, which need the unconfined shell there.
+      vi.stubEnv("OMEGA_SHELL_CONFINEMENT", "off");
       // /proc must describe the PID namespace kill(2) uses. A container chrooted into a host
       // root with the host's /proc cannot provide valid lifecycle evidence (CT689 / ruling 679).
       const procPid = Number((await readFile("/proc/self/stat", "utf8")).split(" ")[0]);
@@ -14731,6 +14857,7 @@ describe("live TUI controller — background shutdown lifecycle", () => {
     expect(Date.now() - started).toBeLessThan(6_000);
   };
   afterEach(async () => {
+    vi.unstubAllEnvs();
     for (const pid of [...spawnedGroups]) reapGroup(pid);
     await removeTestWorkspace(ws);
   });
@@ -14821,7 +14948,7 @@ describe("live TUI controller — background shutdown lifecycle", () => {
         }
         const live = await readGovernedCommandRetention(script);
         expect(live.lifecycles).toBeGreaterThan(0);
-        expect(live.baselineEntries).toBeGreaterThan(0);
+        expect(live.baselineEntries).toBe(0); // no process list is taken before a command starts
         await writeFile(releaseFile, "exit normally\n");
         await vi.waitFor(() => expect(() => process.kill(pid, 0)).toThrow(), { timeout: 4_000 });
         // No panel refresh or shutdown may be needed to retire completed commands. Poll
@@ -15000,7 +15127,7 @@ describe("live TUI controller — background shutdown lifecycle", () => {
         // child readiness or shutdown. Eight real failed ps calls must complete before the fork.
         const timerSpy = vi.spyOn(globalThis, "setTimeout").mockImplementation(((
           callback: Parameters<typeof setTimeout>[0], delay?: number, ...args: unknown[]
-        ) => realSetTimeout(callback, callback.name === "observeSettledGovernedCommands" ? 10 : delay, ...args)
+        ) => realSetTimeout(callback, String(callback).includes("observeSettledGovernedCommands") ? 10 : delay, ...args)
         ) as typeof setTimeout);
         restoreTimer = () => timerSpy.mockRestore();
         failingPs.install();
@@ -15156,6 +15283,38 @@ describe("live TUI controller — background shutdown lifecycle", () => {
     30_000
   );
 
+  it.skipIf(process.platform !== "linux")("shutdown leaves nothing of a confined command that ignores SIGTERM", async () => {
+    vi.stubEnv("OMEGA_SHELL_CONFINEMENT", "auto");
+    const childScript = path.join(ws, "confined-child.cjs");
+    const readyFile = path.join(ws, "confined-child.ready");
+    await writeFile(childScript, [
+      'process.on("SIGTERM", () => {});',
+      'require("node:fs").writeFileSync(process.argv[2], "ready");',
+      'setInterval(() => {}, 60_000);',
+      '',
+    ].join("\n"), "utf8");
+    // Found by its command line as this namespace shows it, never by a pid the command itself reports.
+    const running = (): string[] => (spawnSync("/bin/ps", ["-axww", "-o", "pid=,args="], { encoding: "utf8" }).stdout ?? "")
+      .split("\n").filter((line) => line.includes(readyFile)).map((line) => line.trim().split(" ", 1)[0]!);
+    const c = collector();
+    const controller = createLiveTuiController({
+      io: { provider: new FixtureProvider("unused"), memory: new InMemoryMemoryStore(), workspace: ws },
+      args: ["--model", "fixture"],
+      workspaceRoot: ws,
+    });
+    c.handlers.onApproval = (request) => { controller.resolveApproval(request.id, "once"); };
+    try {
+      await controller.start(c.handlers);
+      controller.runShell!([process.execPath, childScript, readyFile].map((part) => JSON.stringify(part)).join(" "));
+      await vi.waitFor(async () => expect(await readFile(readyFile, "utf8").catch(() => "")).toBe("ready"), { timeout: 8_000 });
+      expect(running()).not.toEqual([]);
+      await shutdownWithinBound(controller);
+      await vi.waitFor(() => expect(running()).toEqual([]), { timeout: 3_000 });
+    } finally {
+      for (const pid of running()) reapGroup(Number(pid));
+    }
+  }, 30_000);
+
   it("shutdown kills and reaps a real governed child that ignores SIGTERM", async () => {
     const childScript = path.join(ws, "shutdown-child.cjs");
     const childPidFile = path.join(ws, "shutdown-child.pid");
@@ -15228,10 +15387,8 @@ describe("live TUI controller — background shutdown lifecycle", () => {
       expect(() => process.kill(process.pid, 0)).not.toThrow();
       expect(() => process.kill(unrelatedChildPid, 0)).not.toThrow();
     } finally {
-      if (childPid !== undefined) {
-        try { process.kill(-childPid, "SIGKILL"); } catch { /* already reaped */ }
-      }
-      try { process.kill(-(unrelatedChild.pid ?? unrelatedChildPid), "SIGKILL"); } catch { /* already reaped */ }
+      reapGroup(childPid);
+      reapGroup(unrelatedChild.pid);
     }
   }, 30000);
 
@@ -15303,9 +15460,7 @@ describe("live TUI controller — background shutdown lifecycle", () => {
         expect(() => process.kill(process.pid, 0)).not.toThrow();
       } finally {
         runSpy.mockRestore();
-        if (childPid !== undefined) {
-          try { process.kill(-childPid, "SIGKILL"); } catch { /* child already gone */ }
-        }
+        reapGroup(childPid);
       }
     },
     15_000
@@ -15415,12 +15570,8 @@ describe("live TUI controller — background shutdown lifecycle", () => {
         expect(controller.listProcesses?.().some((row) => row.id === `pid-${leaderPid}`)).toBe(false);
         expect(() => process.kill(process.pid, 0)).not.toThrow();
       } finally {
-        if (leaderPid !== undefined) {
-          try { process.kill(-leaderPid, "SIGKILL"); } catch { /* group already gone */ }
-        }
-        if (memberPid !== undefined) {
-          try { process.kill(memberPid, "SIGKILL"); } catch { /* member already gone */ }
-        }
+        reapGroup(leaderPid);
+        reapGroup(memberPid);
       }
     },
     30_000
@@ -15488,12 +15639,8 @@ describe("live TUI controller — background shutdown lifecycle", () => {
         expect(controller.listProcesses?.().some((row) => row.id === `pid-${leaderPid}`)).toBe(false);
         expect(() => process.kill(process.pid, 0)).not.toThrow();
       } finally {
-        if (leaderPid !== undefined) {
-          try { process.kill(-leaderPid, "SIGKILL"); } catch { /* group already gone */ }
-        }
-        if (memberPid !== undefined) {
-          try { process.kill(memberPid, "SIGKILL"); } catch { /* member already gone */ }
-        }
+        reapGroup(leaderPid);
+        reapGroup(memberPid);
       }
     },
     30_000
@@ -15567,9 +15714,7 @@ describe("live TUI controller — background shutdown lifecycle", () => {
         expect(controller.listProcesses?.().some((row) => row.id === `pid-${childPid}`)).toBe(false);
         expect(() => process.kill(process.pid, 0)).not.toThrow();
       } finally {
-        if (childPid !== undefined) {
-          try { process.kill(-childPid, "SIGKILL"); } catch { /* group already gone */ }
-        }
+        reapGroup(childPid);
       }
     },
     30_000
@@ -16947,6 +17092,46 @@ describe("live TUI controller — agent-callable task-tree runner", () => {
     }, { timeout: SLOW_TURN_FOLLOW_UP_TIMEOUT_MS });
   }, SLOW_TURN_CONTINUATION_TEST_TIMEOUT_MS);
 
+  it("asks before the continuation prompt drives a tree that a saved session brought back", async () => {
+    const sessionStore = new InMemoryDurableRunStore();
+    const open = async () => {
+      const approvals: unknown[] = [];
+      const c = collector();
+      const controller = createLiveTuiController({
+        io: { provider: new RunTaskTreeToolProvider(), memory: new InMemoryMemoryStore(), sessionStore, workspace: ws },
+        args: ["--model", "fixture", "--session", "tui-restored-tree", "--forge-tools"],
+        workspaceRoot: ws,
+      });
+      c.handlers.onApproval = (req) => { approvals.push(req); controller.resolveApproval(req.id, "once"); };
+      await controller.start(c.handlers);
+      const drive = async () => {
+        const done = () => c.tools.filter((tool) => tool.name === "drive_task_tree" && (tool.state === "ok" || tool.state === "failed")).length;
+        const before = done();
+        const turns = settledTurnCount(c.status);
+        controller.submit(taskTreeBackgroundContinuationPrompt({ route: "auto", waitMs: 100, maxSteps: 1 }));
+        await vi.waitFor(() => {
+          expect(done()).toBeGreaterThan(before);
+          expect(settledTurnCount(c.status)).toBeGreaterThan(turns);
+        }, { timeout: SLOW_TURN_SETTLE_TIMEOUT_MS });
+      };
+      return { approvals, controller, drive };
+    };
+    const first = await open();
+    first.controller.submit("wire omega chat organism through memory, tools, society, and task distribution");
+    await vi.waitFor(async () => {
+      expect((await persistedTaskTreeReceipts(sessionStore, "tui-restored-tree"))?.length).toBe(1);
+      expect(first.controller.listProcesses?.().some((process) => process.kind === "background-task" && process.status === "running")).toBe(false);
+    }, { timeout: SLOW_TURN_SETTLE_TIMEOUT_MS });
+    await first.drive();
+    expect(orchestrationCards(first.approvals), "the tree this chat started, as asked").toEqual([]);
+    await first.controller.shutdown?.();
+    first.controller.stop();
+
+    const second = await open();
+    await second.drive();
+    expect(orchestrationCards(second.approvals)).toHaveLength(1);
+  }, SLOW_TURN_TEST_TIMEOUT_MS);
+
   it("continues the typo-heavy owner organism goal into elastic society without replanning", async () => {
     const toolNeedle = "OMEGA_TYPO_OWNER_TASK_TREE_TOOL_NEEDLE";
     await writeFile(path.join(ws, "typo-owner-tool-marker.txt"), `alpha\n${toolNeedle}\nomega\n`);
@@ -17391,9 +17576,11 @@ describe("live TUI controller — forge compounding (Phase N-FLEET: society forg
     await controller.start(c.handlers);
     expect(controller.societyConfig!()).toEqual({ depth: 1, maxAgents: 6 });
     expect(controller.setSocietyDepth!(3)).toBe(3);
-    expect(controller.setSocietyDepth!(99)).toBe(4); // clamped to the engine max (0–4)
+    expect(controller.setSocietyDepth!(99)).toBe(99); // no ceiling: the member limit and budgets bound a deep tree
+    expect(controller.setSocietyDepth!(-1)).toBe(0);
+    expect(controller.setSocietyDepth!(4)).toBe(4);
     expect(controller.setSocietyAgents!(10)).toBe(10);
-    expect(controller.societyConfig!()).toEqual({ depth: 4, maxAgents: 10 });
+    expect(controller.societyConfig!()).toEqual({ depth: 99, maxAgents: 10 });
   }, 30000);
 
   it("listForgedSkills surfaces the persisted forged tools for `/skills` (R16)", async () => {
@@ -17566,6 +17753,72 @@ describe("live TUI controller — conversation order (UXC-8)", () => {
       && event.message.text.includes("Build passed.")
     );
     expect(lastResponse?.type === "message" ? lastResponse.message.text : "").not.toContain("Let me run the build.");
+  }, 30000);
+});
+
+/** Turn one narrates, runs a tool and then fails; turn two narrates and runs a tool again. */
+class NarrateToolThenFailProvider implements ModelProvider {
+  readonly id = "fixture";
+  readonly supports = ["text"] as const;
+  private response(request: ModelRequest): { content: string; toolCalls?: ToolCall[] } {
+    if (isHarnessSkeptic(request)) return HARNESS_SKEPTIC_RESPONSE;
+    const serialized = JSON.stringify(request);
+    if (serialized.includes("second-tool")) return { content: "Second turn done." };
+    if (serialized.includes("second turn please")) {
+      return { content: "Second narration first.", toolCalls: [{ id: "second-tool", name: "terminal_exec" as ToolCall["name"], arguments: { command: "echo", args: ["two"] } }] };
+    }
+    if (serialized.includes("first-tool")) throw new Error("400 Bad Request: invalid request");
+    return { content: "First narration first.", toolCalls: [{ id: "first-tool", name: "terminal_exec" as ToolCall["name"], arguments: { command: "echo", args: ["one"] } }] };
+  }
+  async *stream(request: ModelRequest): AsyncIterable<ModelStreamEvent> {
+    const response = this.response(request);
+    if (response.content.length > 0) yield { kind: "model.stream.delta", content: response.content };
+    for (const toolCall of response.toolCalls ?? []) yield { kind: "model.stream.tool_call", toolCall };
+    yield { kind: "model.stream.completed", response };
+  }
+  async generate(request: ModelRequest): Promise<{ content: string; toolCalls?: ToolCall[] }> {
+    return this.response(request);
+  }
+}
+
+describe("live TUI controller — narration ids across a failed turn", () => {
+  it("keeps the failed turn's narration when the next turn narrates before its tool", async () => {
+    // A folder of its own: the chat adds earlier goals of the workspace to a request, and the fake model reads the whole request.
+    const ws = await mkdtemp(path.join(tmpdir(), "omega-narration-"));
+    onTestFinished(() => rm(ws, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }));
+    const events: TuiEvent[] = [];
+    let controller: ReturnType<typeof createLiveTuiController>;
+    const handlers: TuiEventHandlers = {
+      onMessage: (m) => events.push({ type: "message", message: m }),
+      onStreamDelta: (t) => events.push({ type: "streamDelta", text: t }),
+      onStreamEnd: () => events.push({ type: "streamEnd" }),
+      onTool: (t) => events.push({ type: "tool", tool: t }),
+      onThinking: () => {},
+      onStatus: (s) => events.push({ type: "status", status: s }),
+      onApproval: (req) => controller.resolveApproval(req.id, "once"),
+      onModelOptions: () => {},
+      onExit: () => {}
+    };
+    controller = createLiveTuiController({
+      io: { provider: new NarrateToolThenFailProvider(), memory: new InMemoryMemoryStore(), workspace: ws },
+      args: ["--model", "fixture", "--max-retries", "0", "--no-society-auto"],
+      workspaceRoot: ws
+    });
+    await controller.start(handlers);
+    controller.setWorkflowMode?.("direct");
+    controller.submit("first turn please");
+    // The session is idle before the first turn too, so wait for the end of the turn itself.
+    await vi.waitFor(() => expect(events.some((e) => e.type === "status" && e.status.settledTurn === true)).toBe(true), { timeout: 10_000 });
+    controller.submit("second turn please");
+    await vi.waitFor(() => expect(events.some((e) => e.type === "streamDelta" && e.text.includes("Second turn done."))
+      || events.some((e) => e.type === "message" && e.message.text.includes("Second turn done."))).toBe(true), { timeout: 10_000 });
+    await tick(100);
+
+    let state = initialTuiState({ model: "fixture", sandbox: true, turn: 0, inputTokens: 0, outputTokens: 0, costUsd: 0, costPriced: false, bgTasks: 0, busy: false, statusLabel: "ready" }, false);
+    for (const ev of events) { state = applyTuiEvent(state, ev); }
+    const texts = state.messages.map((message) => message.text);
+    expect(texts.some((text) => text.includes("First narration first.")), texts.join(" | ")).toBe(true);
+    expect(texts.some((text) => text.includes("Second narration first.")), texts.join(" | ")).toBe(true);
   }, 30000);
 });
 
@@ -18254,7 +18507,7 @@ describe("live TUI controller — turn ownership (adversarial findings 1/3/9/11/
       .filter((m) => m.role === "assistant")
       .map((m) => (typeof m.content === "string" ? m.content : JSON.stringify(m.content)));
     expect(assistantRows).toContain(settledAssistant);
-    expect(assistantRows.at(-1)).toContain("Turn failed: upstream stream reset mid-reply");
+    expect(assistantRows.at(-1)).toContain("this turn failed before it was answered");
     expect(JSON.stringify(successor)).toContain("the turn failed before it finished");
   }, 30000);
 

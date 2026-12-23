@@ -700,11 +700,11 @@ A profile says which benchmark-agent modules run, and with what limits. Start fr
 
 `toolLoading` is `"deferred"` by default: four rarely-used built-in tools load when the model searches for them, and `"eager"` sends every tool in every request. `compactTurnHints`, `cacheSafeOverflowTrim` and `contextOverflowRefillFraction` are on in a harness profile: hints that repeat an earlier hint are dropped, an overflow cut keeps a stable cache prefix, and a cut takes the request down to half the input budget. Set `false` or a number in (0, 0.95] to opt out of each.
 
-`HarnessProfile.verifyBeforeFinish` reminds an agent to run a check before a text-only finish after a tool call that could change the workspace. It is off in the built-in profiles except `long-horizon-v2`, which allows two reminders. Raise `maxContinuations` for more reminders, or set it to zero to disable them. The trigger is a heuristic based on tool calls, not on file changes. `file_write`, `edit_file`, `file_delete`, `file_move`, `shell`, `terminal_exec` and `python_session` exec, start, kill and reset calls arm it before running, even if nothing changes. A later `shell` or `terminal_exec` exit code 0 that did not time out or get cancelled, a successful Python `exec`, or a `python_session` poll or wait showing a current command exited 0 clears it, whatever that command checked. This is not a test-pass requirement: once the allowance is used up, the agent can finish. The `maxContinuations` value must be a nonnegative safe integer; otherwise the task ends with status `failed` and the validation message, or `canceled` if the caller already aborted.
+`HarnessProfile.verifyBeforeFinish` reminds an agent to run a check before a text-only finish after a tool call that could change the workspace. It is off in the built-in profiles except `long-horizon-v2`, which allows two reminders. Raise `maxContinuations` for more reminders, or set it to zero to disable them. The trigger is a heuristic based on tool calls, not on file changes. `file_write`, `edit_file`, `file_delete`, `file_move`, `shell`, `terminal_exec` and `python_session` exec, start, kill and reset calls arm it before running, even if nothing changes. A `shell` or `terminal_exec` command the sandbox refused before starting it does not count. A later `shell` or `terminal_exec` exit code 0 that did not time out or get cancelled, a successful Python `exec`, or a `python_session` poll or wait showing a current command exited 0 clears it, whatever that command checked. This is not a test-pass requirement: once the allowance is used up, the agent can finish. The `maxContinuations` value must be a nonnegative safe integer; otherwise the task ends with status `failed` and the validation message, or `canceled` if the caller already aborted.
 
 <details><summary>Source</summary>
 
-`packages/agent-harness/src/agent/profiles.ts:246-247`, `packages/agent-harness/src/agent/profiles.ts:412-415`, `packages/agent-harness/src/agent/create-harness-agent.ts:628-644`, `packages/agent-harness/src/agent/create-harness-agent.ts:644`, `packages/agent-harness/src/agent/create-harness-agent.ts:706-709`, `packages/agent-harness/src/agent/create-harness-agent.ts:953-970`, `packages/core/src/runtime.ts:678-697`, `packages/core/src/runtime.ts:2684-2688`, `packages/core/src/runtime.ts:4431-4520`, `packages/core/src/runtime.ts:5569-5585`, `packages/core/src/runtime.ts:6557-6609`.
+`packages/agent-harness/src/agent/profiles.ts:246-247`, `packages/agent-harness/src/agent/profiles.ts:412-415`, `packages/agent-harness/src/agent/create-harness-agent.ts:628-644`, `packages/agent-harness/src/agent/create-harness-agent.ts:644`, `packages/agent-harness/src/agent/create-harness-agent.ts:706-709`, `packages/agent-harness/src/agent/create-harness-agent.ts:953-970`, `packages/core/src/runtime.ts:678-697`, `packages/core/src/runtime.ts:2684-2688`, `packages/core/src/runtime.ts:4434-4529`, `packages/core/src/runtime.ts:5583-5599`, `packages/core/src/runtime.ts:6571-6623`.
 
 </details>
 
@@ -712,7 +712,7 @@ A profile says which benchmark-agent modules run, and with what limits. Start fr
 
 <details><summary>Source</summary>
 
-`packages/agent-harness/src/agent/profiles.ts:253-254`, `packages/agent-harness/src/agent/create-harness-agent.ts:645`, `packages/agent-harness/src/agent/create-harness-agent.ts:726-728`, `packages/agent-harness/src/agent/create-harness-agent.ts:711`, `packages/agent-harness/src/agent/create-harness-agent.ts:728-729`, `packages/agent-harness/src/agent/runtime-composition.ts:209-215`, `packages/core/src/runtime.ts:4773-4778`, `packages/core/src/runtime.ts:9745-9747`.
+`packages/agent-harness/src/agent/profiles.ts:253-254`, `packages/agent-harness/src/agent/create-harness-agent.ts:645`, `packages/agent-harness/src/agent/create-harness-agent.ts:726-728`, `packages/agent-harness/src/agent/create-harness-agent.ts:711`, `packages/agent-harness/src/agent/create-harness-agent.ts:728-729`, `packages/agent-harness/src/agent/runtime-composition.ts:209-215`, `packages/core/src/runtime.ts:4783-4788`, `packages/core/src/runtime.ts:9764-9766`.
 
 </details>
 
@@ -750,7 +750,7 @@ A run that only collected tests, skipped every test, ran none or exited with cod
 
 <details><summary>Source</summary>
 
-`packages/agent-harness/src/agent/profiles.ts:287-294`, `packages/agent-harness/src/agent/create-harness-agent.ts:347-357`, `packages/agent-harness/src/agent/toolkit.ts:59-70`, `packages/core/src/baseline-bash-tools.ts:103-108`, `packages/core/src/baseline-bash-tools.ts:202-212`, `packages/core/src/personal-tools.ts:459-462`, `packages/core/src/personal-tools.ts:1365-1375`, `packages/core/src/command-output-view.ts:12-22`, `packages/core/src/command-output-view.ts:47-51`, `packages/core/src/command-output-spill.ts:93-118`, `packages/core/src/command-output-spill.ts:153-174`.
+`packages/agent-harness/src/agent/profiles.ts:287-294`, `packages/agent-harness/src/agent/create-harness-agent.ts:347-357`, `packages/agent-harness/src/agent/toolkit.ts:59-70`, `packages/core/src/baseline-bash-tools.ts:105-110`, `packages/core/src/baseline-bash-tools.ts:211-221`, `packages/core/src/personal-tools.ts:463-466`, `packages/core/src/personal-tools.ts:1380-1390`, `packages/core/src/command-output-view.ts:12-22`, `packages/core/src/command-output-view.ts:47-51`, `packages/core/src/command-output-spill.ts:93-118`, `packages/core/src/command-output-spill.ts:153-174`.
 
 </details>
 
@@ -1006,7 +1006,7 @@ In `verified` mode one `verifyCommand` checks the whole task at every node, so o
 
 <details><summary>Source</summary>
 
-`packages/agent-harness/src/agent/profiles.ts:205-239`, `packages/agent-harness/src/agent/create-harness-agent.ts:792-827`, `packages/agent-harness/src/agent/society.ts:91-195`, `packages/agent-harness/src/agent/verified-society.ts:1-20`, `packages/agent-harness/src/agent/verified-society.ts:54-116`. Executor revision requires `peerReviewExecutorRevision`: `packages/core/src/society-runtime.ts:4492-4510`. The harness suppresses peer rounds without it: `packages/agent-harness/src/agent/society.ts:130-134`, `packages/agent-harness/src/agent/society.ts:233`.
+`packages/agent-harness/src/agent/profiles.ts:205-239`, `packages/agent-harness/src/agent/create-harness-agent.ts:792-827`, `packages/agent-harness/src/agent/society.ts:91-195`, `packages/agent-harness/src/agent/verified-society.ts:1-20`, `packages/agent-harness/src/agent/verified-society.ts:54-116`. Executor revision requires `peerReviewExecutorRevision`: `packages/core/src/society-runtime.ts:4540-4559`. The harness suppresses peer rounds without it: `packages/agent-harness/src/agent/society.ts:130-134`, `packages/agent-harness/src/agent/society.ts:233`.
 
 </details>
 
@@ -1259,7 +1259,7 @@ The two values `organs.adversarialVerify` takes when it is on. `isolationUnavail
 
 <details><summary>Source</summary>
 
-The settings: `packages/agent-harness/src/agent/profiles.ts:18-122`. How each is wired: `packages/agent-harness/src/agent/organs.ts:139-302`. The skeptic's `eligibility` and `compactVerdict`: `packages/agent-harness/src/agent/profiles.ts:740-771`, `packages/agent-harness/src/agent/organs.ts:318-434`; a skipped answer's `abstained` receipt: `packages/core/src/runtime.ts:3705-3713`.
+The settings: `packages/agent-harness/src/agent/profiles.ts:18-122`. How each is wired: `packages/agent-harness/src/agent/organs.ts:139-302`. The skeptic's `eligibility` and `compactVerdict`: `packages/agent-harness/src/agent/profiles.ts:740-771`, `packages/agent-harness/src/agent/organs.ts:318-434`; a skipped answer's `abstained` receipt: `packages/core/src/runtime.ts:3708-3716`.
 
 </details>
 

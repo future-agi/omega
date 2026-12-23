@@ -4,7 +4,8 @@
  * scripted; `omega society run`'s rows on each route are in society-run-budget.test.ts.
  */
 import { describe, expect, it } from "vitest";
-import { EchoModelProvider, estimateRequestTokens, modelListPrice, type ModelProvider, type ModelRequest, type ModelResponse, type ModelStreamEvent, type ModelUsage } from "@omega/core";
+import { EchoModelProvider, ModelProviderHttpError, estimateRequestTokens, modelListPrice, type ModelProvider, type ModelRequest, type ModelResponse, type ModelStreamEvent, type ModelUsage } from "@omega/core";
+import { wrapCliModelRetry } from "../backend-provider.js";
 import { formatSessionUsd } from "../chat/turn-cost.js";
 import { declareRouteBilling } from "../providers/resolve-selection.js";
 import {
@@ -18,7 +19,8 @@ import {
 import { createUsageCountingProvider } from "./usage-counter.js";
 
 const AGENT = { id: "member", name: "Member", instructions: "", model: "scripted-model", tools: [] } as unknown as ModelRequest["agent"];
-const request = (text: string): ModelRequest => ({ agent: AGENT, messages: [{ role: "user", content: text }], tools: [], modalities: ["text"] });
+/** A call that may answer with 20 tokens, so several have room in a small budget at once. */
+const request = (text: string): ModelRequest => ({ agent: AGENT, messages: [{ role: "user", content: text }], tools: [], modalities: ["text"], maxOutputTokens: 20 });
 
 /** Answers each call with `usage` at once, or after `afterMs` (rejecting when its call is aborted). */
 function model(usage: ModelUsage | undefined, extra: Partial<ModelProvider> = {}) {
@@ -95,6 +97,12 @@ describe("what a call counts", () => {
     const regional = createSocietyRunBudget({ costUsd: 0.05 }, "gemini-3.5-flash");
     await regional.wrap(model({ inputTokens: 100_000, outputTokens: 2_000 }, { id: "vertex:gemini-3.5-flash@us-central1" }).provider).generate(request("a"));
     expect(regional.stopped()?.used).toBeCloseTo(0.1848, 15);
+  });
+
+  it("a call with a prompt above 272,000 tokens is counted at GPT-6.2 Sol's higher price ($4 and $15 per million)", async () => {
+    const budget = createSocietyRunBudget({ costUsd: 1 }, "gpt-6.2-sol");
+    await budget.wrap(routed("openai", "gpt-6.2-sol", { inputTokens: 300_000, outputTokens: 1_000 }).provider).generate(request("a"));
+    expect(budget.stopped()?.used).toBeCloseTo(1.215, 12);
   });
 
   it("a cost budget prices a free model or a call omega chat prices on its route, and nothing else", () => {
@@ -249,10 +257,108 @@ describe("a spent budget", () => {
   });
 });
 
+describe("a call that finds no room beside the calls in flight", () => {
+  const planner = { ...AGENT, id: "society-goal-planner" } as ModelRequest["agent"];
+  const usage: ModelUsage = { inputTokens: 100, outputTokens: 50, totalTokens: 150 };
+  /** Holds 1,000 output tokens and a few input tokens each. */
+  const big = (text: string, afterMs: number): ModelRequest => ({ ...held(text, afterMs), maxOutputTokens: 1_000 });
+  const names = (calls: readonly ModelRequest[]): string[] => calls.map((call) => String(call.messages[0]!.content));
+
+  it("waits, a member's before a new team's planning, and goes once a call cost less than it held", async () => {
+    const budget = createSocietyRunBudget({ tokens: 1_500 }, "gemini-3.5-flash");
+    const scripted = model(usage);
+    const wrapped = budget.wrap(scripted.provider);
+    const calls = [
+      wrapped.generate(big("running", 20)),
+      wrapped.generate({ ...big("plan", 1), agent: planner }),
+      wrapped.generate(big("member", 1)),
+    ];
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    expect(names(scripted.calls)).toEqual(["running"]);
+    await Promise.all(calls);
+    expect(names(scripted.calls)).toEqual(["running", "member", "plan"]);
+    expect(budget.stopped()).toBeUndefined();
+  });
+
+  for (const mode of ["generate", "stream"] as const) {
+    it(`${mode}: is refused with the stop, before it is sent, when the budget is spent while it waits`, async () => {
+      const budget = createSocietyRunBudget({ costUsd: 0.01 }, "gemini-3.5-flash");
+      const scripted = model({ ...usage, costUsd: 0.01 });
+      const wrapped = budget.wrap({
+        ...scripted.provider,
+        async *stream(call: ModelRequest): AsyncIterable<ModelStreamEvent> {
+          yield { kind: "model.stream.completed", response: await scripted.provider.generate(call) } as ModelStreamEvent;
+        }
+      });
+      const ask = async (call: ModelRequest): Promise<void> => {
+        if (mode === "generate") await wrapped.generate(call);
+        else for await (const _event of wrapped.stream!(call)) { /* drain */ }
+      };
+      const spends = ask(big("spends it", 10));
+      const waiting = Promise.allSettled(["a", "b", "c"].map((text) => ask(big(text, 1))));
+      await spends;
+      for (const outcome of await waiting) expect(outcome).toMatchObject({ status: "rejected", reason: expect.any(SocietyRunBudgetSpentError) });
+      expect(names(scripted.calls)).toEqual(["spends it"]);
+      expect(budget.inFlightAtStop()).toEqual({ calls: 0, estimatedInputTokens: 0 });
+    });
+  }
+
+  it("a refused call that waits to be sent again is not sent once the budget is spent", async () => {
+    const budget = createSocietyRunBudget({ costUsd: 0.01 }, "gemini-3.5-flash");
+    const scripted = model({ ...usage, costUsd: 0.01 });
+    const sent: string[] = [];
+    const wrapped = budget.wrap(wrapCliModelRetry({
+      ...scripted.provider,
+      async generate(call: ModelRequest): Promise<ModelResponse> {
+        sent.push(names([call])[0]!);
+        if (names([call])[0] === "refused") throw new ModelProviderHttpError("rate limited", 429, 1);
+        return await scripted.provider.generate(call);
+      }
+    }, {}));
+    const small = (text: string, afterMs: number): ModelRequest => ({ ...held(text, afterMs), maxOutputTokens: 1 });
+    const waiting = wrapped.generate(small("refused", 0));
+    const settled = expect(waiting).rejects.toBeInstanceOf(SocietyRunBudgetSpentError);
+    await wrapped.generate(small("spends it", 1));
+    await settled;
+    await new Promise((resolve) => setTimeout(resolve, 1_500));
+    expect(sent).toEqual(["refused", "spends it"]);
+  });
+
+  it("holds what the finished calls show a call to cost: cheap input lets more of them run at once", async () => {
+    const budget = createSocietyRunBudget({ tokens: 2_000 }, "gemini-3.5-flash");
+    const scripted = model({ inputTokens: 90, outputTokens: 10, totalTokens: 100 }); // of about 1,000 guessed
+    const wrapped = budget.wrap(scripted.provider);
+    const long = (text: string, afterMs: number): ModelRequest => held(`${text} ${"word ".repeat(790)}`, afterMs);
+    await wrapped.generate(long("first", 0));
+    const calls = Array.from({ length: 8 }, (_, i) => wrapped.generate(long(`part ${i}`, 20)));
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    expect(scripted.calls).toHaveLength(9);
+    await Promise.all(calls);
+    expect(budget.stopped()).toBeUndefined();
+  });
+
+  it("leaves when its caller stops it, and a failed call ends its hold", async () => {
+    const budget = createSocietyRunBudget({ tokens: 1_500 }, "gemini-3.5-flash");
+    const scripted = model(usage);
+    const wrapped = budget.wrap(scripted.provider);
+    const caller = new AbortController();
+    const running = wrapped.generate({ ...big("running", 2_000), signal: caller.signal });
+    const stop = new AbortController();
+    const stopped = wrapped.generate({ ...big("stopped", 1), signal: stop.signal });
+    const next = wrapped.generate(big("next", 1));
+    stop.abort(new Error("stopped by its caller"));
+    await expect(stopped).rejects.toThrow("stopped by its caller");
+    caller.abort(new Error("canceled"));
+    await expect(running).rejects.toThrow("canceled");
+    await next;
+    expect(names(scripted.calls)).toEqual(["running", "next"]);
+  });
+});
+
 describe("the calls still running at the stop: already sent, so a provider may bill them", () => {
   it("are named apart with their prompts' estimated input tokens, and add nothing to the stop", async () => {
-    const budget = createSocietyRunBudget({ tokens: 150 }, "gemini-3.5-flash");
-    const scripted = model({ inputTokens: 100, outputTokens: 50, totalTokens: 150 });
+    const budget = createSocietyRunBudget({ tokens: 450 }, "gemini-3.5-flash");
+    const scripted = model({ inputTokens: 400, outputTokens: 50, totalTokens: 450 });
     const wrapped = budget.wrap(scripted.provider);
     const first = wrapped.generate(held("x".repeat(400), 2_000));
     const second = wrapped.generate(held("y".repeat(800), 2_000));
@@ -264,7 +370,7 @@ describe("the calls still running at the stop: already sent, so a provider may b
       .reduce((sum, call) => sum + estimateRequestTokens(call.messages, 0, call.tools).inputTokens, 0);
     expect(budget.inFlightAtStop()).toEqual({ calls: 2, estimatedInputTokens: expected });
     expect(expected).toBeGreaterThan(200);
-    expect(budget.stopped()).toEqual({ flag: "--token-budget", used: 150, limit: 150 });
+    expect(budget.stopped()).toEqual({ flag: "--token-budget", used: 450, limit: 450 });
   });
 
   it("leave out a call that settled before the stop, failed or answered, and a stream that was abandoned", async () => {

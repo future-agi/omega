@@ -3,6 +3,8 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import {afterEach, describe, expect, it, vi } from "vitest";
 import * as modelsDev from "../connect/models-dev.js";
+import { RedactedSecret } from "../connect/redacted-secret.js";
+import { OmegaConnectStore } from "../connect/store.js";
 import type { ModelProvider, ModelResponse, ModelStreamEvent } from "@omega/core";
 import {
   buildChatStartupActionableFailure,
@@ -11,6 +13,9 @@ import {
   resolveChatStartupRuntime
 } from "./startup-runtime.js";
 import { formatModelWithoutBackendMessage } from "./backend-resolution.js";
+import { resolveChatProfileEnvironment } from "./config.js";
+import { holdDirectoryTrustForSession, recordDirectoryTrustDecision, savedDirectoryTrustDecision } from "./directory-trust.js";
+import { createProfile } from "./profiles.js";
 import { UNUSED_CLAUDE_TOKEN_REASON } from "../connect/backend.js";
 import { chatRequestedModel, formatChatModelLabel } from "./session-model-label.js";
 import { safeTuiText } from "./tui/error-safety.js";
@@ -51,7 +56,7 @@ describe("chat startup runtime", () => {
       JSON.stringify({
         backend: "echo",
         model: "configured-model",
-        maxRetries: 4,
+        maxRetries: 2,
         plain: true
       }),
       "utf8"
@@ -133,7 +138,7 @@ describe("chat startup runtime", () => {
       "--backend",
       "echo",
       "--max-retries",
-      "4",
+      "2",
       "--plain"
     ]));
   });
@@ -567,6 +572,70 @@ describe("chat startup runtime", () => {
     expect(resolved.runtime.requestedBackend).toBeUndefined();
   });
 
+  describe("a folder that is trusted after the launch chose the profile", () => {
+    const LINE = "This chat runs in the default profile, because the folder was not trusted when it started. To use the project's profile, work, start again once the trust answer is saved, or start with OMEGA_PROFILE=work.";
+    afterEach(() => { vi.restoreAllMocks(); });
+    /** A new folder whose file names `work`: the default profile has a Groq key, `work` an OpenAI key. */
+    const project = async () => {
+      const workspace = makeWorkspace();
+      const home = makeWorkspace();
+      const env: NodeJS.ProcessEnv = { OMEGA_HOME: home };
+      createProfile({ name: "work", env });
+      for (const [dir, vendor] of [[home, "groq"], [path.join(home, "profiles", "work"), "openai"]] as const) {
+        await new OmegaConnectStore({ dir }).setCredential({ vendor, authMode: "apiKey", secret: new RedactedSecret(`fake-${vendor}-saved`, "test"), source: "manual" });
+      }
+      writeFileSync(path.join(workspace, ".omega", "chat.config.json"), JSON.stringify({ profile: "work" }), "utf8");
+      return { workspace, env };
+    };
+    const start = async (args: readonly string[], workspace: string, launch: ReturnType<typeof resolveChatProfileEnvironment>, screen = true) => {
+      const notices: string[] = [];
+      const io = { workspace, env: launch.env, profile: launch.profile, stdin: emptyInput(), isTty: screen };
+      const resolved = await resolveChatStartupRuntime(args, io, screen ? { onNotice: (line) => notices.push(line) } : {});
+      return { resolved, notices: notices.filter((line) => line.includes("profile")) };
+    };
+
+    it.each([
+      ["and saved", recordDirectoryTrustDecision, true],
+      ["for this session only", holdDirectoryTrustForSession, false],
+    ] as const)("keeps that profile and its provider (%s)", async (_how, trust, saved) => {
+      const { workspace, env } = await project();
+      const launch = resolveChatProfileEnvironment(workspace, env);
+      expect(launch.profile).toEqual({ name: "default", source: "default" });
+      // The full screen takes the provider of the launch's profile into the arguments, then asks about trust.
+      const args = ["--backend", "groq"];
+      const untrusted = await start(args, workspace, launch);
+      expect(untrusted.notices).toEqual([]);
+      expect(untrusted.resolved).toMatchObject({ ok: true, runtime: { chatVendor: "groq", configDiagnostics: [{ code: "trust-withheld" }] } });
+
+      trust({ workspaceRoot: workspace, decision: "trusted", sessionId: "test", env });
+      const answered = await start(args, workspace, launch);
+      expect(answered.resolved).toMatchObject({ ok: true, runtime: { chatVendor: "groq", configDiagnostics: [] } });
+      expect(answered.notices).toEqual([LINE]);
+
+      // The next chat is another process: it knows a saved answer only.
+      expect(savedDirectoryTrustDecision({ workspaceRoot: workspace, env })).toBe(saved ? "trusted" : undefined);
+      if (!saved) return;
+      const next = resolveChatProfileEnvironment(workspace, env);
+      expect(next.profile).toEqual({ name: "work", source: "project" });
+      const second = await start([], workspace, next);
+      expect(second.resolved).toMatchObject({ ok: true, runtime: { chatVendor: "openai" } });
+      expect(second.notices).toEqual([]);
+    });
+
+    it("tells a script on stderr", async () => {
+      const { workspace, env } = await project();
+      const launch = resolveChatProfileEnvironment(workspace, env);
+      recordDirectoryTrustDecision({ workspaceRoot: workspace, decision: "trusted", sessionId: "test", env });
+      const written: string[] = [];
+      vi.spyOn(process.stderr, "write").mockImplementation((text) => { written.push(String(text)); return true; });
+      const stdout = vi.spyOn(process.stdout, "write");
+      const { resolved } = await start(["--json"], workspace, launch, false);
+      expect(resolved).toMatchObject({ ok: true, runtime: { chatVendor: "groq" } });
+      expect(written.filter((text) => text.includes("profile"))).toEqual([`${LINE}\n`]);
+      expect(stdout).not.toHaveBeenCalled();
+    });
+  });
+
   it("an unknown --model is a catalog miss at the top of the failure, not a silent /login wall", async () => {
     const workspace = makeWorkspace();
     const home = makeWorkspace();
@@ -823,7 +892,7 @@ describe("the session's model is the id the backend resolved, with the name type
     const home = labelHome();
     for (const [backend, typed, id] of [
       ["anthropic", "fable", "claude-fable-5-1"],
-      ["anthropic", "opus", "claude-opus-5-5"],
+      ["anthropic", "opus", "claude-opus-5-6"],
       ["openai", "GPT-4O", "gpt-4o"]
     ] as const) {
       const resolved = await launch(home, ["--backend", backend, "--model", typed]);
@@ -843,7 +912,7 @@ describe("the session's model is the id the backend resolved, with the name type
     for (const [args, id] of [
       [["--backend", "anthropic", "--model", "claude-fable-5-1"], "claude-fable-5-1"],
       [["--backend", "openai", "--model", "gpt-5.5"], "gpt-5.5"],
-      [["--backend", "anthropic"], "claude-opus-5-5"]
+      [["--backend", "anthropic"], "claude-opus-5-6"]
     ] as const) {
       const resolved = await launch(home, args);
       expect(resolved.ok, args.join(" ")).toBe(true);

@@ -64,5 +64,16 @@ export function loadCustomProviders(
       out.push(def);
     }
   }
+  registerCredentialVariables(out.flatMap(credentialVariablesOf));
   return out;
 }
+
+/** The environment variables a definition reads a credential from: its key's, and those of its credential headers. */
+export function credentialVariablesOf(def: CustomProviderDef): readonly string[] {
+  const headers = Object.entries(def.headers ?? {}).flatMap(([header, value]) => (typeof value !== "string" && CREDENTIAL_HEADER.test(header) ? [value.env] : []));
+  return [...(def.keyless === true || def.credentialRef !== undefined ? [] : [def.apiKeyEnv]), ...headers];
+}
+
+const CREDENTIAL_HEADER = /auth|cookie|credential|key|password|secret|token/iu;
+
+import { registerCredentialVariables } from "../../connect/stored-secret-values.js";

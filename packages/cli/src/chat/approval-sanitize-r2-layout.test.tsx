@@ -8,6 +8,7 @@ import { directoryTrustAutoApprovalGate } from "./directory-trust.js";
 import { asBuiltInCall } from "./built-in-request.test-helper.js";
 import { cp, fixtureSandbox, producerInput, WARNING } from "./approval-sanitize-test-support.js";
 import { ApprovalOverlay } from "./tui/components/ApprovalOverlay.js";
+import { ownPromptTime } from "./tui/prompt-ready.test-helper.js";
 import { defaultTuiTheme } from "./tui/theme.js";
 import type { ChatCommandIo, ChatConfirmRequest } from "./types.js";
 import type { TuiApprovalDecision, TuiApprovalRequest } from "./tui/types.js";
@@ -19,7 +20,7 @@ beforeEach(async () => {
   vi.stubEnv("OMEGA_OFFLINE", "1"); vi.stubEnv("NO_COLOR", "1"); vi.stubEnv("FORCE_COLOR", undefined);
   vi.stubGlobal("fetch", async () => { throw new Error("AS2-L: network forbidden"); });
 });
-afterEach(async () => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); vi.unstubAllEnvs();
+afterEach(async () => { cleanup(); vi.useRealTimers(); vi.restoreAllMocks(); vi.unstubAllGlobals(); vi.unstubAllEnvs();
   await rm(directory, { recursive: true, force: true }); });
 
 // Real file_write -> makeChatApproveTool -> writeApprovalPreview plus real edit-diff card.
@@ -51,6 +52,7 @@ async function produced(id: string, count: number, hidden: boolean): Promise<{ r
 }
 function mount(request: TuiApprovalRequest, rows: number) {
   const decisions: TuiApprovalDecision[] = [];
+  ownPromptTime();
   const view = render(<ApprovalOverlay theme={defaultTuiTheme} request={request} columns={120} rows={rows}
     onDecide={(decision) => { decisions.push(decision); }} />);
   return { ...view, decisions };
@@ -76,11 +78,9 @@ for (const count of [6, 7]) for (let rows = 8; rows <= 40; rows += 1) {
         const frame = view.lastFrame() ?? "";
         const seen = visibility(frame, input.marks, rows);
         expect(frame.includes(WARNING) === hidden, `${id}: overlay warning follows original content`).toBe(true);
-        const now = Date.now();
-        const clock = vi.spyOn(Date, "now").mockReturnValue(now + 2_000);
+        vi.advanceTimersByTime(2_000);
         view.stdin.write(cp(13));
         await pause();
-        clock.mockRestore();
         const once = view.decisions.includes("once");
         observations.push({ hidden, allChangedVisible: seen.allChangedVisible, fits: seen.fits, once });
         expect.soft(seen.allChangedVisible || !once, `${id}: unseen changed rows cannot receive armed Enter approval`).toBe(true);
@@ -105,7 +105,7 @@ for (const [count, rows] of [[6, 18], [7, 19], [14, 18]] as const) {
       await pause();
       expect(!visibility(view.lastFrame() ?? "", input.marks, rows).allChangedVisible,
         `${id}: changed rows start outside the viewport`).toBe(true);
-      const now = Date.now(); vi.spyOn(Date, "now").mockReturnValue(now + 2_000);
+      vi.advanceTimersByTime(2_000);
       view.stdin.write("1"); await pause();
       expect.soft(!view.decisions.includes("once"), `${id}: shortcut cannot arm approval before unseen rows are reviewed`).toBe(true);
     } finally { view.unmount(); }
@@ -117,7 +117,7 @@ it("AS2-L-SCROLLED", async () => {
   const view = mount(input.request, 18);
   try {
     await pause();
-    const now = Date.now(); vi.spyOn(Date, "now").mockReturnValue(now + 2_000);
+    vi.advanceTimersByTime(2_000);
     view.stdin.write("v"); await pause();
     const seen = new Set<string>();
     for (let n = 0; n <= 20; n += 1) {
@@ -138,7 +138,7 @@ it("AS2-L-PARTIAL", async () => {
   const view = mount(input.request, 18);
   try {
     await pause();
-    const now = Date.now(); vi.spyOn(Date, "now").mockReturnValue(now + 2_000);
+    vi.advanceTimersByTime(2_000);
     view.stdin.write("v"); await pause();
     expect((view.lastFrame() ?? "").includes("the whole change"), "AS2-L-PARTIAL: real full view opened").toBe(true);
     expect(!input.marks.every((mark) => (view.lastFrame() ?? "").includes(mark)),

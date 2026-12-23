@@ -24,6 +24,7 @@ import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ChatApp } from "./App.js";
 import { AUTH_METHODS } from "./components/AuthOverlay.js";
+import { FORM_QUIET_MS } from "./form-command.js";
 import { createTrackedInkRenderer } from "./ink-test-renderer.test-helper.js";
 import { createDemoTuiController, createMockTuiController } from "./mock-controller.js";
 import type {
@@ -56,6 +57,8 @@ const settleInkInput = (): Promise<void> => new Promise((resolve) => setImmediat
 
 /** Type a slash line, close the panel it opened, and press Enter (the recipe of App.picker-current). */
 async function submitSlashLine(stdin: { write: (s: string) => void }, lastFrame: () => string | undefined, line: string): Promise<void> {
+  // After a command that can open a form the box takes text again once the keyboard was quiet for a moment.
+  await new Promise((resolve) => setTimeout(resolve, FORM_QUIET_MS * 2));
   stdin.write(line);
   await vi.waitFor(() => expect(lastFrame() ?? "").toContain(line));
   await settleInkInput();

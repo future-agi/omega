@@ -213,6 +213,58 @@ describe("CLTH v3.5 Upgrade B: Cross-Family Skeptic Verification & Fusion Escala
     );
   });
 
+  it("uses the main key at the same scheme, host and port, and at no other service", () => {
+    const keyFor = (main: string, fusion: string) =>
+      resolveClthFusionConfigFromEnv({
+        OMEGA_FUSION_MODEL: "claude-fable-5-2",
+        OMEGA_MODEL_BASE_URL: main,
+        OMEGA_MODEL_API_KEY: "test-key",
+        OMEGA_FUSION_BASE_URL: fusion
+      })?.apiKey;
+
+    for (const [main, fusion] of [
+      ["https://models.example/v1", "https://models.example/v1"],
+      ["https://models.example/v1", "https://models.example/v1/"],
+      ["https://models.example/openai/v1", "https://models.example/anthropic/v1"],
+      ["https://models.example/v1", "https://models.example"],
+      ["https://models.example/v1", "https://models.example:443/v1"],
+      ["http://models.example:80/v1", "http://models.example/v1"],
+      ["https://models.example/v1", "HTTPS://Models.Example/v1"],
+      ["https://models.example/v1", "https://user:pass@models.example/v1"],
+      ["http://[::1]:9999/v1", "http://[0:0:0:0:0:0:0:1]:9999/v1/"],
+      ["models.example/v1", "models.example/v1"]
+    ] as const) {
+      expect(keyFor(main, fusion), `${main} and ${fusion}`).toBe("test-key");
+    }
+
+    for (const [main, fusion] of [
+      ["https://models.example/v1", "https://fusion.example/v1"],
+      ["https://models.example/v1", "https://eu.models.example/v1"],
+      ["https://models.example/v1", "https://models.example.fusion.example/v1"],
+      ["https://models.example/v1", "https://models.example@fusion.example/v1"],
+      ["https://models.example/v1", "https://fusion.example/https://models.example/v1"],
+      ["https://models.example/v1", "http://models.example/v1"],
+      ["https://models.example/v1", "http://models.example:443/v1"],
+      ["https://models.example/v1", "https://models.example:8443/v1"],
+      ["http://127.0.0.1:9999/v1", "http://127.0.0.1:9001/v1"],
+      ["models.example:8080/v1", "fusion.example:8080/v1"],
+      ["models.example/v1", "models.example/v1/"],
+      ["https://models.example/v1", "models.example/v1"]
+    ] as const) {
+      expect(keyFor(main, fusion), `${main} and ${fusion}`).toBeUndefined();
+    }
+
+    expect(
+      resolveClthFusionConfigFromEnv({
+        OMEGA_FUSION_MODEL: "claude-fable-5-2",
+        OMEGA_MODEL_BASE_URL: "https://models.example/v1",
+        OMEGA_MODEL_API_KEY: "test-key",
+        OMEGA_FUSION_BASE_URL: "https://fusion.example/v1",
+        OMEGA_FUSION_API_KEY: "fusion-key"
+      })?.apiKey
+    ).toBe("fusion-key");
+  });
+
   it("detects created, modified, and deleted workspace files via bounded fingerprints while ignoring .git/node_modules", () => {
     const root = mkdtempSync(path.join(tmpdir(), "omega-fusion-fp-"));
     tempDirs.push(root);

@@ -37,6 +37,7 @@ import { persistChatExecutionCompositionAttestation } from "../session-runtime.j
 vi.mock("../reusable-login.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../reusable-login.js")>()),
   detectReusableLogins: () => [],
+  detectReusableLoginEntries: () => [],
 }));
 
 const { render, cleanup } = createTrackedInkRenderer();

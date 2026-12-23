@@ -198,6 +198,6 @@ The agent's own model parameters, such as `temperature`, are on [Set model param
 
 <details><summary>Source</summary>
 
-Where the key is read and the `openai:` route: `packages/core/src/models.ts:7224-7242`. The bearer header: `packages/core/src/models.ts:3085-3092`. The options of `structuredResponsesModel`: `packages/core/src/models.ts:1764-2078`. The output schema as `text.format`, and its default: `packages/core/src/structured-output-native.ts:188-202`, `packages/core/src/structured-output-native.ts:372-384`. `oneKey` and the gateway provider: `packages/core/src/models.ts:10235-10281`. Gateway selection and validation: `packages/core/src/one-key-gateway.ts:518-560`. Catalogue ids and the missing-model error: `packages/core/src/one-key-gateway.ts:390-398`, `packages/core/src/one-key-gateway.ts:1006-1022`.
+Where the key is read and the `openai:` route: `packages/core/src/models.ts:7198-7216`. The bearer header: `packages/core/src/models.ts:3061-3068`. The options of `structuredResponsesModel`: `packages/core/src/models.ts:1764-2075`. The output schema as `text.format`, and its default: `packages/core/src/structured-output-native.ts:188-202`, `packages/core/src/structured-output-native.ts:372-384`. `oneKey` and the gateway provider: `packages/core/src/models.ts:10210-10256`. Gateway selection and validation: `packages/core/src/one-key-gateway.ts:518-560`. Catalogue ids and the missing-model error: `packages/core/src/one-key-gateway.ts:390-398`, `packages/core/src/one-key-gateway.ts:1006-1022`.
 
 </details>

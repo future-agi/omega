@@ -154,7 +154,7 @@ The model asked for both searches in one turn. They are read-only, so with `tool
 
 <details><summary>Source</summary>
 
-`web_search` is annotated `readOnly: true` and `risk: "low"` (`packages/core/src/web-research.ts:1171-1182`). `web_fetch` is annotated `readOnly: false` because it writes an artifact, and its description tells the model to treat snippets as routing metadata (`packages/core/src/web-research.ts:1616-1633`). The default HTTP reader resolves every hop and refuses non-public addresses (`packages/core/src/web-research.ts:599-604`). A call runs alone unless its tool is `readOnly` and needs no approval (`packages/core/src/runtime.ts:8794-8815`); `toolConcurrency` defaults to 1 (`packages/core/src/runtime.ts:2429`).
+`web_search` is annotated `readOnly: true` and `risk: "low"` (`packages/core/src/web-research.ts:1171-1182`). `web_fetch` is annotated `readOnly: false` because it writes an artifact, and its description tells the model to treat snippets as routing metadata (`packages/core/src/web-research.ts:1616-1633`). The default HTTP reader resolves every hop and refuses non-public addresses (`packages/core/src/web-research.ts:599-604`). A call runs alone unless its tool is `readOnly` and needs no approval (`packages/core/src/runtime.ts:8813-8834`); `toolConcurrency` defaults to 1 (`packages/core/src/runtime.ts:2429`).
 
 </details>
 
@@ -413,7 +413,7 @@ The tier is worked out from the log's events each time you ask for it, so nothin
 
 <details><summary>Source</summary>
 
-The tier is derived from the log's `promote` events (`packages/memory/src/event-log/event-log.ts:368-374`), and a translator view skips unpromoted claims and keeps each entry's `text` and `data` (`packages/memory/src/event-log/translator.ts:141-146`, `packages/memory/src/event-log/translator.ts:153-164`). The log checks a `promote` event's decision (`packages/memory/src/event-log/event-log.ts:582-596`). The rules that reject a failed receipt and a self-graded pass are in `packages/core/src/harness-os/promotion/rules.ts:176-185` and `packages/core/src/harness-os/promotion/rules.ts:344-357`. A tool's `context.agent` is the running agent's spec (`packages/core/src/types.ts:1709-1710`).
+The tier is derived from the log's `promote` events (`packages/memory/src/event-log/event-log.ts:368-374`), and a translator view skips unpromoted claims and keeps each entry's `text` and `data` (`packages/memory/src/event-log/translator.ts:141-146`, `packages/memory/src/event-log/translator.ts:153-164`). The log checks a `promote` event's decision (`packages/memory/src/event-log/event-log.ts:582-596`). The rules that reject a failed receipt and a self-graded pass are in `packages/core/src/harness-os/promotion/rules.ts:176-185` and `packages/core/src/harness-os/promotion/rules.ts:344-357`. A tool's `context.agent` is the running agent's spec (`packages/core/src/types.ts:1717-1718`).
 
 </details>
 
@@ -548,7 +548,7 @@ The example bounds the run at 300,000 ms with `maxWallClockMs`; unset, a society
 
 <details><summary>Source</summary>
 
-With no `emergenceProvider`, a candidate's bid for a role comes from your `workerProvider` (one call per role), or without one from the content words its name and capabilities share with the role (`packages/core/src/society-runtime.ts:3019`, `packages/core/src/society-default-bidder.ts:68-81`). A member's system prompt names its subtask, and its input is the objective, the subtask contract and the artifacts of the subtasks it depends on (`packages/core/src/society-runtime.ts:4198-4278`). Role names map to subtask roles through aliases, such as `reviewer` to `review` and `writer` to `implement` (`packages/core/src/tb-task-decomposition.ts:69-92`). `maxPeerRounds` defaults to 0 (`packages/core/src/society-runtime.ts:3030`); a peer review round is two more `runAgent` calls, the peer's reply (`packages/core/src/society-runtime.ts:4131-4163`) and the owner's revision (`packages/core/src/society-runtime.ts:4495-4503`). `maxWallClockMs` defaults to 60,000 (`packages/core/src/society-runtime.ts:530-537`). Results are joined with `---`, highest confidence first (`packages/core/src/society-runtime.ts:475-481`), and a subtask's confidence is 1 divided by its attempts, or a tenth of that when it is degraded (`packages/core/src/society-runtime.ts:6804-6819`). Each member's reply goes into the trace as an `agent.message.sent` event with intent `response`, the reply as its content and the subtask id in its metadata (`packages/core/src/society-runtime.ts:4725-4747`); the result carries that trace (`packages/core/src/society-runtime.ts:2528-2529`). A model call that throws gives a `worker-error:` artifact (`packages/core/src/society-runtime.ts:4536-4544`), which fails the subtask (`packages/core/src/society-runtime.ts:1090-1100`), and a subtask whose dependency did not finish fails without running (`packages/core/src/society-runtime.ts:6336-6345`).
+With no `emergenceProvider`, a candidate's bid for a role comes from your `workerProvider` (one call per role), or without one from the content words its name and capabilities share with the role (`packages/core/src/society-runtime.ts:3019`, `packages/core/src/society-default-bidder.ts:68-85`). A member's system prompt names its subtask, and its input is the objective, the subtask contract and the artifacts of the subtasks it depends on (`packages/core/src/society-runtime.ts:4198-4278`). Role names map to subtask roles through aliases, such as `reviewer` to `review` and `writer` to `implement` (`packages/core/src/tb-task-decomposition.ts:69-92`). `maxPeerRounds` defaults to 0 (`packages/core/src/society-runtime.ts:3030`); a peer review round is two more `runAgent` calls, the peer's reply (`packages/core/src/society-runtime.ts:4131-4163`) and the owner's revision (`packages/core/src/society-runtime.ts:4495-4503`). `maxWallClockMs` defaults to 60,000 (`packages/core/src/society-runtime.ts:530-537`). Results are joined with `---`, highest confidence first (`packages/core/src/society-runtime.ts:475-481`), and a subtask's confidence is 1 divided by its attempts, or a tenth of that when it is degraded (`packages/core/src/society-runtime.ts:6804-6819`). Each member's reply goes into the trace as an `agent.message.sent` event with intent `response`, the reply as its content and the subtask id in its metadata (`packages/core/src/society-runtime.ts:4725-4747`); the result carries that trace (`packages/core/src/society-runtime.ts:2528-2529`). A model call that throws gives a `worker-error:` artifact (`packages/core/src/society-runtime.ts:4536-4544`), which fails the subtask (`packages/core/src/society-runtime.ts:1090-1100`), and a subtask whose dependency did not finish fails without running (`packages/core/src/society-runtime.ts:6336-6345`).
 
 </details>
 
@@ -583,8 +583,8 @@ node --import tsx examples/docs/tutorials/research-assistant/04-review.ts google
 | --- | --- | --- |
 | Groq | `groq:openai/gpt-oss-120b` | `GROQ_API_KEY` |
 | OpenRouter | `openrouter:qwen/qwen3-coder` | `OPENROUTER_API_KEY` |
-| xAI | `xai:grok-4` | `XAI_API_KEY` |
-| DeepSeek | `deepseek:deepseek-chat` | `DEEPSEEK_API_KEY` |
+| xAI | `xai:grok-4.3` | `XAI_API_KEY` |
+| DeepSeek | `deepseek:deepseek-flash` | `DEEPSEEK_API_KEY` |
 | Mistral | `mistral:mistral-large-latest` | `MISTRAL_API_KEY` |
 
 Native routes include `ollama:<model>` and `vertex:<model>[@region]`. [Native route configuration](../get-started/first-real-model.md#1-choose-a-vendor-and-set-its-key) covers `OLLAMA_HOST`, optional `OLLAMA_API_KEY`, Vertex's service-account file and project, and the explicit regional suffix. Use provider objects for custom configuration ([Use Vertex AI](../how-to/models/use-vertex-ai.md), [Use a local model](../how-to/models/use-a-local-model.md)).
@@ -604,7 +604,7 @@ The run also prints `[OMEGA_WORKFLOW_TOOL_JOURNAL_ABSENT] Warning: tool calls re
 
 <details><summary>Source</summary>
 
-The search provider is chosen in `packages/core/src/web-search-providers.ts:740-754`, with the keyless DuckDuckGo fallback at `packages/core/src/web-search-providers.ts:781-791`. The DuckDuckGo port reads the instant-answer API and the HTML results page (`packages/core/src/web-search-providers.ts:61-66`). `web_fetch` reduces the response body to text with `htmlToText` (`packages/core/src/web-research.ts:730-735`). The society asks `decompositionProvider`, else its `workerProvider`, for its plan (`packages/core/src/society-runtime.ts:3090-3094`).
+The search provider is chosen in `packages/core/src/web-search-providers.ts:740-754`, with the keyless DuckDuckGo fallback at `packages/core/src/web-search-providers.ts:781-791`. The DuckDuckGo port reads the instant-answer API and the HTML results page (`packages/core/src/web-search-providers.ts:61-66`). `web_fetch` reduces the response body to text with `htmlToText` (`packages/core/src/web-research.ts:730-735`). The society asks `decompositionProvider`, else its `workerProvider`, for its plan (`packages/core/src/society-runtime.ts:3137-3141`).
 
 </details>
 

@@ -11,12 +11,14 @@ import { DEPLOY_PREVIEW_DISCLOSURE, deployRemoteCommand } from "./deploy-remote.
 import { cutForDisplay, maskForDisplay } from "./display-cut.js";
 import { ownField, regExpTest, setOwn } from "./own-fields.js";
 import {
+  allowedFileNotes,
   bundleSummaryLines,
   DEPLOY_REFERENCE_PAGE,
   deployShortHelp,
   dockerBinaryMissing,
   leftOutReason,
   noDockerLines,
+  outputFileReason,
   wantsFullDeployHelp,
   wantsShortDeployHelp,
   withDeployHelpIndex,
@@ -314,7 +316,7 @@ const baseDeployFlags: readonly DeployFlag[] = [
   {
     names: ["--allow-secret-file"],
     value: "<path>",
-    help: "explicitly allow a project-relative file past bundle content secret scanning (repeatable)",
+    help: "send this project-relative file without the check of its text, or although it is an earlier bundle (repeatable)",
     apply: (d, v) => {
       const list = (ownField(d, "allowSecretFiles") as string[] | undefined) ?? [];
       list.push(v);
@@ -1473,6 +1475,9 @@ async function runDeployCommand(args: readonly string[], io: DeployCommandIo): P
       return 1;
     }
     const root = project?.root ?? localProjectRoot(parsed);
+    if (project !== undefined)
+      for (const line of allowedFileNotes(root, (ownField(parsed, "allowSecretFiles") as string[] | undefined) ?? []))
+        io.printError(output.text(line));
     if (parsed.action === "deploy" && parsed.target !== "local-docker" && project !== undefined)
       refuseOverridesWithoutManifest(project.root, ownField(parsed, "buildOverrides"));
     const base = parsed.name ?? deploymentNameFrom(project?.name ?? localProjectName(root));
@@ -1485,6 +1490,7 @@ async function runDeployCommand(args: readonly string[], io: DeployCommandIo): P
         outputPath: parsed.out!,
         leaveOutEarlierBundles: true,
       });
+      const reasons = outputFileReason(project!.root, parsed.out!, bundle.excluded);
       writeBundleOut(parsed.out!, bundle.archive, destination);
       const summary = bundleSummaryLines({
         out: parsed.out!,
@@ -1505,7 +1511,7 @@ async function runDeployCommand(args: readonly string[], io: DeployCommandIo): P
         [
           summary.first,
           `  sha256 ${bundle.sha256}`,
-          ...excludedLines(bundle.excluded),
+          ...excludedLines(bundle.excluded, reasons),
           summary.next,
         ],
       );
@@ -2055,7 +2061,7 @@ async function runDeployCommand(args: readonly string[], io: DeployCommandIo): P
                     log,
                   }),
                   keepSecretValues: true,
-                  ...resetCheck(local),
+                  ...resetCheck(local), settingDefaults: local.settingDefaults,
                   ...(local.kept.length === 0 ? {} : { keptSecretNames: local.kept }),
                   onPhase: (phase) => io.onDeploy?.({ phase }),
                 });
@@ -2139,7 +2145,7 @@ async function runDeployCommand(args: readonly string[], io: DeployCommandIo): P
           ...(local.parsed.json ? {} : { log: progress }),
         }),
         keepSecretValues: true,
-        ...resetCheck(local),
+        ...resetCheck(local), settingDefaults: local.settingDefaults,
         ...(local.kept.length === 0 ? {} : { keptSecretNames: local.kept }),
         onPhase: (phase) => io.onDeploy?.({ phase }),
       });
@@ -2721,7 +2727,9 @@ export function excludedLines(
   return excluded.length === 0
     ? []
     : [
-        `  Left out        ${excluded.map((item) => `${item.path} (${reasons?.get(item.path) ?? leftOutReason(item)})`).join(", ")}`,
+        terminalText(
+          `  Left out        ${excluded.map((item) => `${item.path} (${reasons?.get(item.path) ?? leftOutReason(item)})`).join(", ")}`,
+        ),
       ];
 }
 
@@ -3034,6 +3042,7 @@ import { maskEchoedSpan } from "./environment-variable-name.js";
 import { createDeployOutputRedactor } from "./deploy-connection-output.js";
 
 // Imported last (imports are hoisted)
+import { terminalText } from "./deploy-endpoint-output.js";
 import { environmentCredential } from "./store-environment.js";
 
 // Imported last (imports are hoisted)
@@ -4181,11 +4190,17 @@ async function withProjectEnv(
     if (inside !== "" && !inside.startsWith("..") && !path.isAbsolute(inside))
       leftOut.set(inside.split(path.sep).join("/"), "sent as secrets by --env-file, not bundled");
   }
+  // Apart from the settings: one kept from env set wins over it, which only the deploy itself can tell.
+  const telemetry = telemetryDefault(root, [
+    ...Object.keys(found.settings),
+    ...Object.keys(secrets),
+  ]);
   return {
     parsed: { ...parsed, env: found.settings },
+    settingDefaults: telemetry.settings,
     secrets,
     leftOut,
-    notices: found.notices,
+    notices: [...found.notices, ...telemetry.notices],
     kept: Object.keys(kept),
   };
 }
@@ -4198,7 +4213,7 @@ function showProjectEnv(
   for (const line of local.notices) io.printError(output.text(line));
   if (!local.parsed.json) announceKept(io, output, local.kept);
 }
-import { localSettingsValue, projectEnvironment } from "./deploy-project-env.js";
+import { localSettingsValue, projectEnvironment, telemetryDefault } from "./deploy-project-env.js";
 // Each local command's own --help page (deploy --local-docker, env set/unset, scale, rollback, teardown); imported last so the lines above keep their numbers.
 import { deployCommandHelp, localStatusHelpLines } from "./deploy-command-help.js";
 // A flag a local command does not read is refused with exit 2 (round 8, S15); imported last so the lines above keep their numbers.

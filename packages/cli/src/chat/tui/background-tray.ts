@@ -15,6 +15,7 @@
  *     ↑↓ pick a row and `k` stops it.
  */
 import type { RunningProcess } from "../process-registry.js";
+import type { LaneAttention } from "../lane-attention.js";
 import { formatActivityElapsed, plainLine } from "./live-activity.js";
 
 /** How long a finished row stays on screen. */
@@ -40,13 +41,25 @@ export interface TrayEntry {
   readonly endedAt?: number;
   /** Why a finished row failed, when known. */
   readonly reason?: string;
+  /** Background-lane attention; activity/shell/MCP rows leave this absent. */
+  readonly attention?: LaneAttention;
+  /** The source says how the work ended: a running row that is gone is dropped, never taken as done. */
+  readonly reportsEnd?: true;
+}
+
+export interface TrayAttentionCounts {
+  readonly needsYou: number;
+  readonly readyToReview: number;
 }
 
 export interface TrayState {
   readonly entries: readonly TrayEntry[];
+  /** Persistent operator-attention counts, independent of the finished-row linger window. */
+  readonly attention?: TrayAttentionCounts;
 }
 
-export const EMPTY_TRAY: TrayState = { entries: [] };
+const EMPTY_ATTENTION: TrayAttentionCounts = { needsYou: 0, readyToReview: 0 };
+export const EMPTY_TRAY: TrayState = { entries: [], attention: EMPTY_ATTENTION };
 
 const MCP_CONNECTING = /^(starting|restarting)\b/u;
 
@@ -57,9 +70,10 @@ function startedAt(iso: string | undefined, fallback: number): number {
 }
 
 /**
- * The process rows the tray watches, as entries. Background lanes and controller shells while they
- * run; an MCP server only while it is starting or restarting. A lane's final status is kept so the
- * tray can show ✓/✗/↻ when it stops.
+ * The process rows the tray watches, as entries. Background lanes and shells; an MCP server only while
+ * it is starting or restarting. A lane's or a background shell's final status is kept so the tray can
+ * show ✓/✗/↻ when it stops. A shell that ended well is done, and so is one that vanishes, unless its
+ * source reports how it ends (`reportsEnd`).
  */
 export function trayEntriesFromProcesses(
   processes: readonly RunningProcess[],
@@ -75,15 +89,18 @@ export function trayEntriesFromProcesses(
         ...(p.detail !== undefined ? { detail: p.detail } : {}),
         since: startedAt(p.startedAt, now),
         status: p.status,
+        ...(p.attention !== undefined ? { attention: p.attention } : {}),
       });
-    } else if (p.kind === "shell" && p.status === "running") {
+    } else if (p.kind === "shell" && (p.status === "running" || p.ended !== undefined || p.reportsEnd === true)) {
       out.push({
         id: `shell:${p.id}`,
         kind: "shell",
         label: p.label,
-        ...(p.output !== undefined && p.output.trim().length > 0 ? { detail: p.output } : {}),
+        ...(p.output !== undefined && p.status === "running" ? { detail: p.output } : {}),
         since: startedAt(p.startedAt, now),
-        status: "running",
+        status: p.status,
+        ...(p.status !== "running" && p.ended !== undefined ? { reason: p.ended } : {}),
+        ...(p.reportsEnd === true ? { reportsEnd: true as const } : {}),
       });
     } else if (p.kind === "mcp" && p.status === "running" && MCP_CONNECTING.test(p.detail ?? "")) {
       out.push({
@@ -98,10 +115,25 @@ export function trayEntriesFromProcesses(
   return out;
 }
 
+function attentionCounts(entries: readonly TrayEntry[]): TrayAttentionCounts {
+  let needsYou = 0;
+  let readyToReview = 0;
+  for (const entry of entries) {
+    if (entry.attention?.needsYou === true) needsYou += 1;
+    if (entry.attention?.readyToReview === true) readyToReview += 1;
+  }
+  return { needsYou, readyToReview };
+}
+
+function sameAttention(a: TrayAttentionCounts | undefined, b: TrayAttentionCounts): boolean {
+  return (a?.needsYou ?? 0) === b.needsYou && (a?.readyToReview ?? 0) === b.readyToReview;
+}
+
 /**
  * Fold the latest observation into the tray. `observed` is every entry a source reports right now,
- * running or finished. A row that was running and is now finished, or gone, lingers as finished; a
- * finished row nobody saw running (an old lane on a fresh session) is not shown at all.
+ * running or finished. A row that was running and is now finished, or gone, lingers as finished (a gone
+ * row whose source reports how work ends just leaves: its outcome is not known); a finished row nobody
+ * saw running (an old lane on a fresh session) is not shown at all.
  */
 export function advanceTray(
   prev: TrayState,
@@ -132,6 +164,7 @@ export function advanceTray(
   for (const earlier of prev.entries) {
     if (seen.has(earlier.id)) continue;
     if (earlier.status === "running") {
+      if (earlier.reportsEnd === true) continue;
       // It vanished while running: it finished (a shell exits, an MCP server finishes connecting).
       next.push({ ...earlier, status: "done", endedAt: now });
     } else if (earlier.endedAt !== undefined && now - earlier.endedAt < TRAY_LINGER_MS) {
@@ -146,7 +179,10 @@ export function advanceTray(
         (e.endedAt ?? now) - e.since < ACTIVITY_LINGER_MIN_MS
       ),
   );
-  return sameTray(prev.entries, pruned) ? prev : { entries: pruned };
+  const attention = attentionCounts(observed);
+  return sameTray(prev.entries, pruned) && sameAttention(prev.attention, attention)
+    ? prev
+    : { entries: pruned, attention };
 }
 
 /** Drop finished rows whose linger has passed (call on the tray's clock tick). */
@@ -154,7 +190,7 @@ export function expireTray(state: TrayState, now: number): TrayState {
   const kept = state.entries.filter(
     (e) => e.status === "running" || (e.endedAt !== undefined && now - e.endedAt < TRAY_LINGER_MS),
   );
-  return kept.length === state.entries.length ? state : { entries: kept };
+  return kept.length === state.entries.length ? state : { entries: kept, ...(state.attention !== undefined ? { attention: state.attention } : {}) };
 }
 
 function sameTray(a: readonly TrayEntry[], b: readonly TrayEntry[]): boolean {
@@ -168,7 +204,8 @@ function sameTray(a: readonly TrayEntry[], b: readonly TrayEntry[]): boolean {
       e.endedAt === o.endedAt &&
       e.label === o.label &&
       e.detail === o.detail &&
-      e.reason === o.reason
+      e.reason === o.reason &&
+      e.attention?.state === o.attention?.state
     );
   });
 }
@@ -184,6 +221,8 @@ export interface TrayRowView {
 }
 
 export interface TrayView {
+  /** Persistent operator-attention count, independent of row linger. */
+  readonly attention?: string;
   readonly rows: readonly TrayRowView[];
   /** Rows not shown (beyond {@link TRAY_MAX_ROWS}). */
   readonly hidden: number;
@@ -221,19 +260,24 @@ export function trayView(state: TrayState, now: number, columns: number): TrayVi
   const shown = ordered.slice(0, TRAY_MAX_ROWS);
   const width = Math.max(20, Math.floor(columns) - 1);
   const rows = shown.map((e): TrayRowView => {
+    // A shell somebody stopped did not fail.
+    const stopped = e.kind === "shell" && e.status === "failed" && e.reason === "stopped";
     const time =
       e.status === "running"
         ? formatActivityElapsed(now - e.since)
-        : `${e.status === "done" ? "done" : e.status === "stale" ? "stopped, resumable" : "failed"} after ${formatActivityElapsed((e.endedAt ?? now) - e.since)}`;
+        : `${e.status === "done" ? "done" : e.status === "stale" ? "stopped, resumable" : stopped ? "stopped" : "failed"} after ${formatActivityElapsed((e.endedAt ?? now) - e.since)}`;
     const tag = TAGS[e.kind];
-    const reason = e.status === "failed" && e.reason !== undefined ? ` — ${e.reason}` : "";
+    const reason = e.status === "failed" && e.reason !== undefined && !stopped ? ` — ${plainLine(e.reason)}` : "";
+    const output = e.kind === "shell" && e.detail !== undefined ? ` · ${e.detail}` : "";
     const free = width - 2 - (tag.trim().length > 0 ? tag.length + 1 : 0) - time.length - 3;
+    // A long command line gives way to how it ended.
+    const room = Math.max(6, free - [...reason].length);
     return {
       id: e.id,
       glyph: glyphFor(e.status),
       tone: e.status,
       tag: tag.trim().length > 0 ? tag : "",
-      text: clipCells(`${e.label}${reason}`, Math.max(6, free)),
+      text: clipCells(`${clipCells(`${e.label}${output}`, room)}${reason}`, Math.max(6, free)),
       time,
     };
   });
@@ -242,8 +286,14 @@ export function trayView(state: TrayState, now: number, columns: number): TrayVi
     running.length === 0
       ? undefined
       : `${running.length} running in background${stoppable ? " · /ps to see or stop (k)" : ""}`;
+  const persistent = state.attention ?? EMPTY_ATTENTION;
+  const attention = [
+    persistent.needsYou > 0 ? `${persistent.needsYou} needs you` : undefined,
+    persistent.readyToReview > 0 ? `${persistent.readyToReview} ready to review` : undefined,
+  ].filter((row): row is string => row !== undefined).join(" · ");
   // The footer is painted under a two-cell indent.
   return {
+    ...(attention.length > 0 ? { attention: clipCells(attention, width - 2) } : {}),
     rows,
     hidden: Math.max(0, ordered.length - shown.length),
     ...(footer !== undefined ? { footer: clipCells(footer, width - 2) } : {}),

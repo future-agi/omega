@@ -3,8 +3,9 @@ import { existsSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { afterAll, describe, expect, it } from "vitest";
-import { chatAttachmentArguments, chatPromptArgument, expandBackendModelArgument, singleTurnInput } from "./launch-args.js";
+import { afterAll, afterEach, describe, expect, it } from "vitest";
+import { chatAttachmentArguments, chatPromptArgument, expandBackendModelArgument, pluginDirectoriesFromChatArgs, separateFlagValues, singleTurnInput, splitAtPromptText } from "./launch-args.js";
+import { CHAT_TUI_BOOL_FLAGS, CHAT_TUI_VALUE_FLAGS, chatLaunchError, unknownChatTuiFlags } from "./tui-routing.js";
 
 describe("chatPromptArgument", () => {
   it("collects the positional tokens into one prompt and keeps the flags", () => {
@@ -17,8 +18,13 @@ describe("chatPromptArgument", () => {
       text: "hi there",
       rest: ["--model", "gpt-5", "--backend", "openai", "--json"]
     });
-    expect(chatPromptArgument(["--continue", "release notes"])).toBeUndefined();
+    expect(chatPromptArgument(["--continue=release notes"])).toBeUndefined();
     expect(chatPromptArgument(["--model=gpt-5", "hi"])).toEqual({ text: "hi", rest: ["--model=gpt-5"] });
+  });
+
+  it("reads the word after a bare --continue as the prompt for the continued session", () => {
+    expect(chatPromptArgument(["--continue", "fix the failing test"])).toEqual({ text: "fix the failing test", rest: ["--continue"] });
+    expect(chatPromptArgument(["--continue=parser fix", "and add a test"])).toEqual({ text: "and add a test", rest: ["--continue=parser fix"] });
   });
 
   it("returns undefined when there is no prompt", () => {
@@ -47,6 +53,52 @@ describe("chatPromptArgument", () => {
   });
 });
 
+describe("separateFlagValues", () => {
+  it("gives every flag that takes a value the same two arguments in both forms", () => {
+    expect(CHAT_TUI_VALUE_FLAGS.length).toBeGreaterThan(50);
+    for (const flag of CHAT_TUI_VALUE_FLAGS) {
+      expect(separateFlagValues([`${flag}=a=b c`, "hi"]), flag).toEqual([flag, "a=b c", "hi"]);
+    }
+  });
+
+  it("leaves everything else as it was typed", () => {
+    for (const args of [
+      ["--model", "x", "hi"],
+      ["--modell=x"],
+      ["--=x", "=x", "a=b", "-m=x"],
+      ["--", "--model=x"],
+      ["--model=", "--model=--json"],
+      ...CHAT_TUI_BOOL_FLAGS.map((flag) => [`${flag}=true`]),
+    ]) {
+      expect(separateFlagValues(args), args.join(" ")).toEqual(args);
+    }
+    expect(unknownChatTuiFlags(separateFlagValues(["--modell=x"]))).toEqual(["--modell"]);
+  });
+
+  it("a value that is missing or reads as another flag is refused in both forms", () => {
+    for (const args of [["--model="], ["--model", ""], ["--model=--json"], ["--model", "--json"], ["--session= "]]) {
+      expect(chatLaunchError(separateFlagValues(args), {}), args.join(" ")).toMatchObject({ exitCode: 1 });
+    }
+    expect(chatLaunchError(separateFlagValues(["--image=--odd.png"]), {})).toBeUndefined();
+  });
+});
+
+describe("splitAtPromptText", () => {
+  it("gives the flags before -- and the prompt text after it", () => {
+    expect(splitAtPromptText(["--json", "hi"])).toEqual({ flags: ["--json", "hi"], promptText: [] });
+    expect(splitAtPromptText(["--json", "--", "--model=x", "--", "y"])).toEqual({ flags: ["--json"], promptText: ["--", "--model=x", "--", "y"] });
+  });
+
+  it("no flag in the prompt text refuses the launch, and an empty prompt still does", () => {
+    for (const flag of [...CHAT_TUI_VALUE_FLAGS, "--nope", "--provider"]) {
+      for (const text of [[flag], [`${flag}=`], [`${flag}=x`], [flag, "x"]]) {
+        expect(chatLaunchError(["--", ...text], {}), text.join(" ")).toBeUndefined();
+      }
+    }
+    expect(chatLaunchError(["--", ""], {})).toMatchObject({ exitCode: 2 });
+  });
+});
+
 describe("chatAttachmentArguments", () => {
   it("extracts repeatable image and file flags without changing their order", () => {
     expect(chatAttachmentArguments(["--json", "--image", "one.png", "look", "--attach=notes.pdf", "--image", "two.webp"]))
@@ -58,6 +110,16 @@ describe("chatAttachmentArguments", () => {
           { kind: "image", path: "two.webp" },
         ],
       });
+  });
+});
+
+
+describe("pluginDirectoriesFromChatArgs", () => {
+  it("resolves repeatable plugin directories against the workspace", () => {
+    expect(pluginDirectoriesFromChatArgs(["--plugin-dir", "plugins/demo", "--plugin-dir=/tmp/dev"], "/workspace")).toEqual([
+      "/workspace/plugins/demo",
+      "/tmp/dev"
+    ]);
   });
 });
 
@@ -90,6 +152,9 @@ const bin = path.resolve(here, "..", "..", "dist", "index.js");
 describe.skipIf(!existsSync(bin))("omega chat --json from a script (built CLI, no credentials)", () => {
   const scratch = mkdtempSync(path.join(os.tmpdir(), "omega-chat-json-"));
   afterAll(() => rmSync(scratch, { recursive: true, force: true }));
+  // These tests only wait for a program to end, so the worker would stay silent until the last one is done.
+  // Vitest gives up on a worker that is silent for sixty seconds.
+  afterEach(() => new Promise<void>((resolve) => { setImmediate(resolve); }));
 
   const run = (args: string[], extraEnv: Record<string, string> = {}, input = ""): { status: number | null; stdout: string; stderr: string; home: string } => {
     const home = mkdtempSync(path.join(scratch, "home-"));
@@ -118,6 +183,18 @@ describe.skipIf(!existsSync(bin))("omega chat --json from a script (built CLI, n
     expect(String(turns[0]!.content)).toContain("Echo: hello");
     expect(String(turns[0]!.content)).not.toContain("/login");
   }, 150_000);
+
+  it("what follows -- is the prompt, whatever flag it spells", () => {
+    for (const text of ["--workspace=x", "--workspace x", "--worktree=w", "--help", "--user= --spend-daily-usd 5 --timeout x"]) {
+      const result = run(["chat", "--json", "--backend", "echo", "--", ...text.split(" ")]);
+      expect(result.status, `${text}: ${result.stdout}${result.stderr}`).toBe(0);
+      expect(records(result.stdout)).toEqual([expect.objectContaining({ turn: 1, input: text })]);
+    }
+    // The start before the chat reads no flag there either: the checks that a help page skips are made.
+    const refused = run(["chat", "--backend", "echo", "--", "--help"], { OMEGA_PROFILE: "../x" });
+    expect(refused.status, refused.stdout).toBe(2);
+    expect(refused.stderr).toContain("OMEGA_PROFILE");
+  }, 300_000);
 
   it("--json --model echo is an explicit quiet offline choice", () => {
     const result = run(["chat", "--json", "--model", "echo", "hello"]);

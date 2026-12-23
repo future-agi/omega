@@ -263,7 +263,7 @@ describe("a 429 on an OpenAI-compatible --backend is sent again", { timeout: 60_
     expect(standIn.hits()).toBe(1);
   });
 
-  it("--max-retries 0, or a saved maxRetries of 0, keeps the first 429 final: one request each", async () => {
+  it("--max-retries 0 keeps the first 429 final: one request", async () => {
     const flag = await rateLimitedStandIn(1, "0");
     const flagEnv = (await standInEnv(flag.baseUrl)).env;
     const resolved = await resolveBackendProvider(
@@ -273,14 +273,37 @@ describe("a 429 on an OpenAI-compatible --backend is sent again", { timeout: 60_
     if (!resolved.ok) throw new Error(resolved.message);
     await expect(ask(resolved.provider)).rejects.toThrow(/429/);
     expect(flag.hits()).toBe(1);
+  });
 
-    const saved = await rateLimitedStandIn(1, "0");
-    const { env, workspace } = await standInEnv(saved.baseUrl);
-    await saveChatConfig(workspace, { backend: "openai", model: "standin", maxRetries: 0 });
-    const society = await resolveSocietyModel(undefined, env, workspace);
-    if (!society.ok) throw new Error(society.message);
-    await expect(ask(society.provider)).rejects.toThrow(/429/);
-    expect(saved.hits()).toBe(1);
+  it("omega society run keeps its 6 retries when the saved chat maxRetries is 0, with and without --model", async () => {
+    for (const spec of ["openai:standin", undefined]) {
+      const standIn = await rateLimitedStandIn(6, "0");
+      const { env, workspace } = await standInEnv(standIn.baseUrl);
+      await saveChatConfig(workspace, { backend: "openai", model: "standin", maxRetries: 0 });
+      const resolved = await resolveSocietyModel(spec, env, workspace);
+      if (!resolved.ok) throw new Error(resolved.message);
+      const reply = await ask(resolved.provider);
+      expect(String(reply.content)).toContain("ok after 429");
+      expect(standIn.hits()).toBe(7);
+    }
+  });
+
+  it("omega society run with OMEGA_MODEL_RETRY=off sends one request, whatever the chat saved", async () => {
+    for (const maxRetries of [0, 2]) {
+      for (const spec of ["openai:standin", undefined]) {
+        const standIn = await rateLimitedStandIn(1, "0");
+        const { env, workspace } = await standInEnv(standIn.baseUrl);
+        await saveChatConfig(workspace, { backend: "openai", model: "standin", maxRetries });
+        const resolved = await resolveSocietyModel(
+          spec,
+          { ...env, OMEGA_MODEL_RETRY: "off" },
+          workspace,
+        );
+        if (!resolved.ok) throw new Error(resolved.message);
+        await expect(ask(resolved.provider)).rejects.toThrow(/429/);
+        expect(standIn.hits()).toBe(1);
+      }
+    }
   });
 
   it("--max-retries 2, or a saved maxRetries of 2, replaces the default count: three requests each, then the 429", async () => {
@@ -302,18 +325,9 @@ describe("a 429 on an OpenAI-compatible --backend is sent again", { timeout: 60_
     expect(saved.hits()).toBe(3);
   });
 
-  it("omega society run --model openai:standin applies a saved maxRetries of 0 too: one request", async () => {
-    const standIn = await rateLimitedStandIn(1, "0");
-    const { env, workspace } = await standInEnv(standIn.baseUrl);
-    await saveChatConfig(workspace, { maxRetries: 0 });
-    const resolved = await resolveSocietyModel("openai:standin", env, workspace);
-    if (!resolved.ok) throw new Error(resolved.message);
-    await expect(ask(resolved.provider)).rejects.toThrow(/429/);
-    expect(standIn.hits()).toBe(1);
-  });
-
-  it("--max-retries 0 reaches the retry of a vendor only core routes, and of the gateway", async () => {
-    const { env } = await standInEnv("http://127.0.0.1:9/v1");
+  it("a vendor only core routes, and the gateway, keep one retry layer, and none sends again with --max-retries 0", async () => {
+    const standIn = await failingStandIn(refuse(503));
+    const { env } = await standInEnv(standIn.baseUrl);
     const routes = [
       {
         args: ["--backend", "cohere", "--model", "command-a"],
@@ -323,23 +337,23 @@ describe("a 429 on an OpenAI-compatible --backend is sent again", { timeout: 60_
         args: ["--backend", "gateway", "--model", "standin"],
         env: {
           ...env,
-          OMEGA_MODEL_BASE_URL: "http://127.0.0.1:9/v1",
+          OMEGA_MODEL_BASE_URL: standIn.baseUrl,
           OMEGA_MODEL_API_KEY: FAKE_OPENAI_KEY,
         },
       },
     ];
     for (const route of routes) {
-      for (const [retries, retrying] of [
-        [[], true],
-        [["--max-retries", "2"], true],
-        [["--max-retries", "0"], false],
-      ] as const) {
+      for (const retries of [[], ["--max-retries", "2"], ["--max-retries", "0"]]) {
         const resolved = await resolveBackendProvider([...route.args, ...retries], route.env);
         if (!resolved.ok) throw new Error(resolved.message);
         expect(
           isRetryingModelProvider(resolved.provider),
           [...route.args, ...retries].join(" "),
-        ).toBe(retrying);
+        ).toBe(true);
+        if (route.args[1] !== "gateway" || retries.length === 0) continue;
+        const before = standIn.hits();
+        await expect(ask(resolved.provider)).rejects.toThrow(/503/);
+        expect(standIn.hits() - before).toBe(Number(retries[1]) + 1);
       }
     }
   });
@@ -555,16 +569,20 @@ describe("a vendor the one-key gateway serves (only AGENTCC_API_KEY set)", {
     }
   });
 
-  it("omega society run applies the saved maxRetries, with and without --model", async () => {
+  it("omega society run applies a saved maxRetries, and a saved 0 as if none was saved, with and without --model", async () => {
     for (const spec of ["openai:gpt-4o-mini", undefined]) {
-      for (const maxRetries of [0, 1]) {
+      for (const [maxRetries, hits] of [
+        [undefined, 4],
+        [0, 4],
+        [1, 2],
+      ] as const) {
         const standIn = await failingStandIn(refuse(429, "false"));
         const { env, workspace } = await oneKeyEnv(standIn.baseUrl);
         await saveChatConfig(workspace, { backend: "openai", model: "gpt-4o-mini", maxRetries });
         const resolved = await resolveSocietyModel(spec, env, workspace);
         if (!resolved.ok) throw new Error(resolved.message);
         await expect(ask(resolved.provider)).rejects.toThrow(/429|rate/i);
-        expect(standIn.hits()).toBe(1 + maxRetries);
+        expect(standIn.hits()).toBe(hits);
       }
     }
   });

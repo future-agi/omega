@@ -2077,7 +2077,7 @@
       "fn": "credentialSafeUrlOriginAndPath",
       "category": "regexp-decision",
       "field": "redaction",
-      "site": "value .replace(/^[\\u0000-\\u0020]+/u, \"\") .replace(/[\\u0000-\\u0020]+$/u, \"\") .replace(/[\\u0009\\u000A\\u000D]/gu, \"\")",
+      "site": "value .slice(0, end) .replace(/^[\\u0000-\\u0020]+/u, \"\") .replace(/[\\u0009\\u000A\\u000D]/gu, \"\")",
       "inventory": null,
       "reason": "egress gate file: R57-1 a redaction or sanitizing replace that a replaced RegExp.prototype method can answer; open: the captured regExp* helper (own-fields.ts) with a red case"
     },
@@ -2086,16 +2086,7 @@
       "fn": "credentialSafeUrlOriginAndPath",
       "category": "regexp-decision",
       "field": "redaction",
-      "site": "value .replace(/^[\\u0000-\\u0020]+/u, \"\") .replace(/[\\u0000-\\u0020]+$/u, \"\")",
-      "inventory": null,
-      "reason": "egress gate file: R57-1 a redaction or sanitizing replace that a replaced RegExp.prototype method can answer; open: the captured regExp* helper (own-fields.ts) with a red case"
-    },
-    {
-      "file": "packages/browser-tools-provider/src/credential-safe-url.ts",
-      "fn": "credentialSafeUrlOriginAndPath",
-      "category": "regexp-decision",
-      "field": "redaction",
-      "site": "value .replace(/^[\\u0000-\\u0020]+/u, \"\")",
+      "site": "value .slice(0, end) .replace(/^[\\u0000-\\u0020]+/u, \"\")",
       "inventory": null,
       "reason": "egress gate file: R57-1 a redaction or sanitizing replace that a replaced RegExp.prototype method can answer; open: the captured regExp* helper (own-fields.ts) with a red case"
     },
@@ -2293,7 +2284,7 @@
       "fn": "sanitizeCredentialSafeHtml.splitUrlCandidates",
       "category": "regexp-decision",
       "field": "redaction",
-      "site": "run.replace(/,+$/u, \"\")",
+      "site": "run.replace(/(?<!,),+$/u, \"\")",
       "inventory": null,
       "reason": "egress gate file: R57-1 a redaction or sanitizing replace that a replaced RegExp.prototype method can answer; open: the captured regExp* helper (own-fields.ts) with a red case"
     },
@@ -4611,24 +4602,6 @@
       "reason": "outside the gate files (recorded at the B2.5 widening, not reviewed site by site): an inherited url can redirect where this request, client or session goes (egress, the PP-50 class); open"
     },
     {
-      "file": "packages/cli/src/chat/mcp-probe.ts",
-      "fn": "formatMcpTestReport",
-      "category": "proto-read",
-      "field": "url",
-      "site": "server.url",
-      "inventory": null,
-      "reason": "outside the gate files (recorded at the B2.5 widening, not reviewed site by site): an inherited url can redirect where this request, client or session goes (egress, the PP-50 class); open"
-    },
-    {
-      "file": "packages/cli/src/chat/mcp-probe.ts",
-      "fn": "formatMcpTestReport",
-      "category": "proto-read",
-      "field": "url",
-      "site": "server.url",
-      "inventory": null,
-      "reason": "outside the gate files (recorded at the B2.5 widening, not reviewed site by site): an inherited url can redirect where this request, client or session goes (egress, the PP-50 class); open"
-    },
-    {
       "file": "packages/cli/src/chat/mcp-token-store.ts",
       "fn": "nextRecord",
       "category": "proto-destructure",
@@ -6044,15 +6017,6 @@
     {
       "file": "packages/cli/src/chat/session-lifecycle-surface.ts",
       "fn": "createResumeSlashCommand.run",
-      "category": "proto-read",
-      "field": "userId",
-      "site": "input.userId",
-      "inventory": null,
-      "reason": "outside the gate files (v1.0.0 site recorded at launch CI baseline sync, not reviewed site by site): proto-read on userId; open"
-    },
-    {
-      "file": "packages/cli/src/chat/session-lifecycle-surface.ts",
-      "fn": "createHistorySlashCommand.run",
       "category": "proto-read",
       "field": "userId",
       "site": "input.userId",
@@ -7739,15 +7703,6 @@
       "category": "proto-read",
       "field": "url",
       "site": "server.url",
-      "inventory": null,
-      "reason": "outside the gate files (recorded at the B2.5 widening, not reviewed site by site): an inherited url can redirect where this request, client or session goes (egress, the PP-50 class); open"
-    },
-    {
-      "file": "packages/cli/src/chat/tui/live-controller.ts",
-      "fn": "createLiveTuiController.addMcpServer",
-      "category": "proto-read",
-      "field": "url",
-      "site": "gated.url",
       "inventory": null,
       "reason": "outside the gate files (recorded at the B2.5 widening, not reviewed site by site): an inherited url can redirect where this request, client or session goes (egress, the PP-50 class); open"
     },
@@ -9490,12 +9445,12 @@
     },
     {
       "file": "packages/cli/src/connect/oauth-flow.ts",
-      "fn": "waitForCallback.<anonymous>.<anonymous>",
+      "fn": "waitForCallback.<anonymous>.onRequest",
       "category": "proto-read",
       "field": "url",
       "site": "req.url",
       "inventory": null,
-      "reason": "egress gate file: an inherited url can redirect where this request, client or session goes (egress, the PP-50 class); open"
+      "reason": "reviewed: req is Node's http.IncomingMessage, whose constructor sets url as an own property, so an inherited url is never read"
     },
     {
       "file": "packages/cli/src/connect/store.ts",
@@ -10643,15 +10598,6 @@
     {
       "file": "packages/cli/src/mcp-command.ts",
       "fn": "runMcpCommand.<anonymous>",
-      "category": "proto-read",
-      "field": "url",
-      "site": "s.url",
-      "inventory": null,
-      "reason": "outside the gate files (recorded at the B2.5 widening, not reviewed site by site): an inherited url can redirect where this request, client or session goes (egress, the PP-50 class); open"
-    },
-    {
-      "file": "packages/cli/src/mcp-command.ts",
-      "fn": "runMcpCommand",
       "category": "proto-read",
       "field": "url",
       "site": "s.url",
@@ -12556,15 +12502,6 @@
       "site": "report.agentId",
       "inventory": null,
       "reason": "outside the gate files (recorded at the B2.5 widening, not reviewed site by site): an inherited agentId is read as this object's own and can name a tenant, owner, agent, session or scope the caller did not (unreviewed); open"
-    },
-    {
-      "file": "packages/cli/src/plugin-command.ts",
-      "fn": "addPlugin",
-      "category": "proto-read",
-      "field": "url",
-      "site": "server.url",
-      "inventory": null,
-      "reason": "outside the gate files (recorded at the B2.5 widening, not reviewed site by site): an inherited url can redirect where this request, client or session goes (egress, the PP-50 class); open"
     },
     {
       "file": "packages/cli/src/plugin-command.ts",
@@ -28875,15 +28812,6 @@
       "reason": "outside the gate files (recorded at the B2.5 widening, not reviewed site by site): R57-1 an identifier or key check that a replaced RegExp.prototype method can answer; open: the captured regExp* helper (own-fields.ts) with a red case"
     },
     {
-      "file": "packages/core/src/shell-line-guard.ts",
-      "fn": "ShellLineWalk.eventOnce",
-      "category": "regexp-decision",
-      "field": "identifier",
-      "site": "/\\bCDPATH\\b/.test(this.rawAll)",
-      "inventory": null,
-      "reason": "outside the gate files (recorded at the B2.5 widening, not reviewed site by site): R57-1 an identifier or key check that a replaced RegExp.prototype method can answer; open: the captured regExp* helper (own-fields.ts) with a red case"
-    },
-    {
       "file": "packages/core/src/shown-name.ts",
       "fn": "isShownName",
       "category": "regexp-decision",
@@ -30972,15 +30900,6 @@
       "reason": "outside the gate files (recorded at the B2.5 widening, not reviewed site by site): an inherited status can pass, fail or narrow a state or trust check (the PP-51 / PP-59 class); open"
     },
     {
-      "file": "packages/core/src/worker-patch-capture.ts",
-      "fn": "redactPatchDiffSecrets",
-      "category": "regexp-decision",
-      "field": "redaction",
-      "site": "out.replace(pattern, replacement)",
-      "inventory": null,
-      "reason": "outside the gate files (recorded at the B2.5 widening, not reviewed site by site): R57-1 a redaction or sanitizing replace that a replaced RegExp.prototype method can answer; open: the captured regExp* helper (own-fields.ts) with a red case"
-    },
-    {
       "file": "packages/core/src/worker-recovery-execution.ts",
       "fn": "isOmegaWorkerRecoveryTransition",
       "category": "proto-read",
@@ -32398,7 +32317,7 @@
       "fn": "scrubDlqError",
       "category": "regexp-decision",
       "field": "redaction",
-      "site": "raw .replace(/\\bBearer\\s+[A-Za-z0-9._~+/-]{12,}=*/g, \"Bearer [REDACTED]\") .replace(/\\b([A-Z0-9_]*(?:SECRET|TOKEN|PASSWORD|API_KEY)[A-Z0-9...",
+      "site": "raw .replace(/\\bBearer\\s+[A-Za-z0-9._~+/-]{12,}=*/g, \"Bearer [REDACTED]\") .replace(/\\b(?=[A-Z0-9_]*?(?:SECRET|TOKEN|PASSWORD|API_KEY))([A...",
       "inventory": null,
       "reason": "egress gate file (v1.0.0 site recorded at launch CI baseline sync, not yet reviewed site by site): regexp-decision on redaction; open"
     },
@@ -35387,60 +35306,6 @@
       "category": "proto-read",
       "field": "dryRun",
       "site": "initial.dryRun",
-      "inventory": null,
-      "reason": "tenancy gate file (v1.0.0 site recorded at launch CI baseline sync, not yet reviewed site by site): proto-read on dryRun; open"
-    },
-    {
-      "file": "packages/memory/src/dreaming/scheduler.ts",
-      "fn": "DreamScheduler.loadConfig",
-      "category": "proto-read",
-      "field": "dryRun",
-      "site": "parsed.dryRun",
-      "inventory": null,
-      "reason": "tenancy gate file (v1.0.0 site recorded at launch CI baseline sync, not yet reviewed site by site): proto-read on dryRun; open"
-    },
-    {
-      "file": "packages/memory/src/dreaming/scheduler.ts",
-      "fn": "DreamScheduler.loadConfig",
-      "category": "proto-read",
-      "field": "dryRun",
-      "site": "parsed.dryRun",
-      "inventory": null,
-      "reason": "tenancy gate file (v1.0.0 site recorded at launch CI baseline sync, not yet reviewed site by site): proto-read on dryRun; open"
-    },
-    {
-      "file": "packages/memory/src/dreaming/scheduler.ts",
-      "fn": "DreamScheduler.configure",
-      "category": "proto-read",
-      "field": "dryRun",
-      "site": "patch.dryRun",
-      "inventory": null,
-      "reason": "tenancy gate file (v1.0.0 site recorded at launch CI baseline sync, not yet reviewed site by site): proto-read on dryRun; open"
-    },
-    {
-      "file": "packages/memory/src/dreaming/scheduler.ts",
-      "fn": "DreamScheduler.configure",
-      "category": "proto-read",
-      "field": "dryRun",
-      "site": "patch.dryRun",
-      "inventory": null,
-      "reason": "tenancy gate file (v1.0.0 site recorded at launch CI baseline sync, not yet reviewed site by site): proto-read on dryRun; open"
-    },
-    {
-      "file": "packages/memory/src/dreaming/scheduler.ts",
-      "fn": "DreamScheduler.configure",
-      "category": "proto-read",
-      "field": "dryRun",
-      "site": "this.config.dryRun",
-      "inventory": null,
-      "reason": "tenancy gate file (v1.0.0 site recorded at launch CI baseline sync, not yet reviewed site by site): proto-read on dryRun; open"
-    },
-    {
-      "file": "packages/memory/src/dreaming/scheduler.ts",
-      "fn": "DreamScheduler.configure",
-      "category": "proto-read",
-      "field": "dryRun",
-      "site": "this.config.dryRun",
       "inventory": null,
       "reason": "tenancy gate file (v1.0.0 site recorded at launch CI baseline sync, not yet reviewed site by site): proto-read on dryRun; open"
     },

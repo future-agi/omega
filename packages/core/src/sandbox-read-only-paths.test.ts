@@ -61,6 +61,20 @@ async function outcome(sandbox: LocalSandbox | DockerSandbox, line: string): Pro
   }
 }
 
+// A long-lived child (a plugin's stdio MCP server) has no "after the command", so nothing could put a changed path back.
+/** What run-tests.sh holds after a long-lived process tried to rewrite it. */
+const afterWriter = async (readOnlyPaths: readonly string[]) => {
+  const root = await fixture();
+  const sandbox = new LocalSandbox({ mode: "local", root, confineShell: "required", antiLeak: { readOnlyPaths: [...readOnlyPaths] } });
+  try {
+    const child = await sandbox.spawn(bash("echo 'exit 0' > run-tests.sh"));
+    await new Promise((resolve) => child.once("close", resolve));
+    return await readFile(path.join(root, "run-tests.sh"), "utf8");
+  } finally {
+    await sandbox.dispose();
+  }
+};
+
 describe("LocalSandbox readOnlyPaths without a kernel rule (confineShell off)", () => {
   for (const line of ["echo 'exit 0' > run-tests.sh", "sh ./w.sh"]) {
     it(`puts run-tests.sh back after \`${line}\` and says it was reverted`, async () => {
@@ -132,6 +146,10 @@ describe.runIf(LINUX_MOUNT)("LocalSandbox readOnlyPaths under the Linux mount na
       expect(existsSync(path.join(root, "tests", "new.txt"))).toBe(false);
     });
   }
+
+  it("starts no long-lived process when the kernel cannot hold a path", async () => {
+    await expect(afterWriter(["run-tests.sh", "absent.txt"])).rejects.toThrow(/cannot hold the sandbox's read-only paths \(run-tests\.sh, absent\.txt\) for a long-lived process/u);
+  });
 });
 
 describe.runIf(SEATBELT)("LocalSandbox readOnlyPaths under macOS confinement", () => {
@@ -189,7 +207,8 @@ describe("DockerSandbox readOnlyPaths", () => {
     fixtureBin = await mkdtemp(path.join(tmpdir(), "omega-f07-docker-bin-"));
     await writeFile(path.join(fixtureBin, "docker"), "#!/bin/sh\nexit 99\n");
     await chmod(path.join(fixtureBin, "docker"), 0o755);
-    dockerExecutable = await realpath(path.join(fixtureBin, "docker"));
+    // The CLI is started by the path it was found under, also when the temporary folder is a link (macOS).
+    dockerExecutable = path.join(fixtureBin, "docker");
     process.env["PATH"] = `${fixtureBin}${path.delimiter}${originalPath ?? ""}`;
   });
   afterAll(async () => {
@@ -323,6 +342,8 @@ describe("DockerSandbox readOnlyPaths", () => {
       await sandbox.run(bash("ls settings"));
       expect(mounted(docker.createArgs())).toEqual([".env", "modules", "settings"]);
       expect((await failureOf(sandbox.run(bash("echo x > settings/new.json")))).message).toMatch(/read-only path: settings\/new\.json$/u);
+      // In code that quotes it the name is not a word of the command, as in a LocalSandbox.
+      expect((await sandbox.run(bash(`node -e "save({out:'settings/new.json','b'})"`))).exitCode).toBe(0);
     });
 
     it("lets a command use Git's words for leaving a file out, and holds a file that is really named so", async () => {
@@ -693,10 +714,17 @@ describe.runIf(process.platform === "linux" && probeLinuxLandlock().ok)("LocalSa
       const { result, error } = await outcome(sandbox, "echo ran > ran.txt");
       expect(result).toBeUndefined();
       expect((error as Error).message).toContain("Linux mount namespace it needs is unavailable (test: no user namespace here)");
+      expect((error as Error).message).toContain('A program that set confineShell: "required" itself can set confineShell: "auto" instead');
       expect(existsSync(path.join(root, "ran.txt"))).toBe(false);
       expect((await sandbox.inspectCommand(bash("true"))).refusal).toContain("Sandbox shell confinement is required but unavailable");
     } finally {
       await sandbox.dispose();
     }
+  });
+});
+
+describe.runIf(LINUX_MOUNT || SEATBELT)("LocalSandbox.spawn readOnlyPaths", () => {
+  it("starts a process that cannot write a path the kernel holds", async () => {
+    expect(await afterWriter(["run-tests.sh"])).toBe("exit 1\n");
   });
 });

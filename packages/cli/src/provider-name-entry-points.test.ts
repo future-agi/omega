@@ -195,6 +195,22 @@ describe("lead ruling 309 (1): omega login, auth login/logout and connect refuse
     expect(existsSync(path.join(home, ".omega", "connect.json"))).toBe(false);
   }, 60_000);
 
+  it("omega login --provider: a name only this form takes is suggested, a vendor it does not take is pointed to omega login <vendor>, and no name is a usage error too", async () => {
+    const near = await omega(["login", "--provider", "futur-agi"]);
+    expect([near.exit, near.stdout, near.network]).toEqual([2, "", []]);
+    expect(near.stderr).toMatch(/\nClosest: future-agi\.\nSupported vendors: .* \u00b7 future-agi \u00b7 custom\n/);
+    const other = await omega(["login", "--provider", "mistral", "--api-key", "--key", "placeholder"]);
+    expect([other.exit, other.stdout, other.network]).toEqual([2, "", []]);
+    expect(other.stderr).toBe("omega login --provider does not take mistral. Nothing was written; your stored credentials are unchanged.\nUse: omega login mistral\n");
+    const none = await omega(["login", "--provider="]);
+    expect([none.exit, none.stdout, none.network]).toEqual([2, "", []]);
+    expect(none.stderr).toContain("Missing provider value.");
+    const json = await omega(["login", "--provider", "opneai", "--json"]);
+    expect([json.exit, json.stderr, json.network]).toEqual([2, "", []]);
+    expect(JSON.parse(json.stdout)).toEqual({ ok: false, error: expect.stringMatching(/^Unsupported vendor 'opneai'\.[^]*\nClosest: openai\.\n/) });
+    expect(existsSync(path.join(home, ".omega", "connect.json")) || existsSync(path.join(home, ".omega", "auth.json"))).toBe(false);
+  }, 60_000);
+
   it("omega auth logout opneai: exit 2, the closest vendor, nothing removed (at 92d9de5ac: exit 1)", async () => {
     const ran = await omega(["auth", "logout", "opneai"]);
     expect([ran.exit, ran.network]).toEqual([2, []]);
@@ -250,9 +266,9 @@ describe("lead ruling 309 (1): omega models --provider <unknown> exits 2 with th
 });
 
 describe("lead ruling 309 (1): an interactive or piped omega chat with an unknown backend exits 2 before any session starts", () => {
-  const refusal = (source: string): string =>
+  const refusal = (source: string, fix = ""): string =>
     `omega chat did not start: it has no backend "opneai" ${source}, so nothing was run. Closest: openai. ${BACKENDS()} ` +
-    "Declare any other name in OMEGA_PROVIDERS_FILE.\n";
+    `${fix}Add your own with \`omega providers add --openai-compatible <url> --id <name>\`.\n`;
 
   it("interactive (a terminal) and piped: exit 2, the closest backend, no setup card, nothing sent (at 92d9de5ac: the setup card, then exit 1)", async () => {
     const interactive = await chat(["--backend", "opneai"], { isTty: true });
@@ -265,7 +281,7 @@ describe("lead ruling 309 (1): an interactive or piped omega chat with an unknow
     mkdirSync(path.join(home, ".omega"), { recursive: true });
     writeFileSync(path.join(home, ".omega", "chat.config.json"), JSON.stringify({ backend: "opneai" }));
     const ran = await chat([], { isTty: false, lines: ["say hi"] });
-    expect(ran).toEqual({ exit: 2, stdout: refusal("(the backend saved in the chat config)"), stderr: "", network: [] });
+    expect(ran).toEqual({ exit: 2, stdout: refusal("(the backend saved in .omega/chat.config.json)", 'Pass --backend <name> for this launch, or change "backend" in .omega/chat.config.json. '), stderr: "", network: [] });
   }, 60_000);
 
   it("controls: a known backend and a declared custom provider start a session, and a one-shot keeps its own card (exit 2)", async () => {

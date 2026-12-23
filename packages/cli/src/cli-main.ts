@@ -1,5 +1,6 @@
 let currentProcessCommand: typeof import("@omega/studio").currentProcessCommand = studioProcessCommandNotLoaded; // set by loadStudioProcessCommand (#12848)
 import { SANDBOX_COMMAND_USAGE } from "./sandbox-command.js";
+import { readStdinBounded } from "./stdin-input.js";
 import { withOutputTruncationNotice } from "./output-truncation.js";
 import { commandOwnsProcess, markBinOwnsProcess } from "./bin-process.js";
 import { armHeadlessExit, isHeadlessChatLaunch } from "./cli-headless-exit.js";
@@ -12,7 +13,7 @@ import { homedir, tmpdir } from "node:os";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
-import { registerHostedSandboxProviders } from "@omega/sandbox-hosted-provider";
+import { registerExtendedHostedSandboxProviders } from "@omega/sandbox-hosted-provider";
 let {
   TerminalBenchDockerWorkspace,
   createSelfImprovementBenchmarkGateResult,
@@ -82,7 +83,7 @@ import {
   renderFamilyReference
 } from "./family-command-lines.js";
 import { renderSupplementalFamilyReferences } from "./family-reference-supplement.js";
-import { needsCentralHelp, renderCentralCommandHelp, requestsHelp } from "./cli-command-help.js";
+import { commandRequestsHelp, needsCentralHelp, renderCentralCommandHelp, requestsHelp } from "./cli-command-help.js";
 import { localServerNote, vendorListText } from "./connect/vendor-argument.js";
 import { FAMILIES_WITH_OWN_SUBCOMMAND_HELP, PATHS_WITH_OWN_HELP, REFERENCE_NAME, asksMorePathForOwnHelp, resolveSubcommandHelp } from "./cli-subcommand-help.js";
 import { renderFastTopLevelHelp } from "./startup-fast-path.js";
@@ -365,8 +366,19 @@ import {
 } from "./delegated-work-native-code-worker.js";
 import {
   createOmegaCodeWorkerAdapterManifest,
+  findClaudeCodeBinary,
+  runClaudeCodeWorker,
   type CreateOmegaCodeWorkerAdapterManifestInput
 } from "@omega/code-worker-adapter";
+import {
+  runSwarmHarnessMember,
+  runSwarmWorker,
+  swarmMemberInput,
+  swarmProgressTrace,
+  type SwarmMemberOutput,
+  type SwarmMemberRunner,
+  type SwarmWorkerResult
+} from "./swarm-worker.js";
 import {
   createProviderFromModel,
   EchoModelProvider,
@@ -655,6 +667,9 @@ import {
   readJsonObjectField,
   remoteDelegatedWorkArtifactRecordFromResponse,
   saveRemoteDelegatedWorkArtifactRecord,
+  createSwarmHubClient,
+  swarmHubTarget,
+  type SwarmWorkLease,
   type OmegaCliServerAuth as ServerAuth
 } from "./omega-server-client.js";
 let { memoryCommand } = {} as typeof import("./memory-command.js");
@@ -688,6 +703,7 @@ let {
   permissionsCliCommand
 } = {} as typeof import("./permissions-command.js");
 let { proofCommand } = {} as typeof import("./proof-command.js");
+let { receiptCommand } = {} as typeof import("./receipt-command.js");
 let { portableCommand } = {} as typeof import("./portable-command.js");
 let { realtimeCommand } = {} as typeof import("./realtime-command.js");
 let { osCommand } = {} as typeof import("./os-command.js");
@@ -836,14 +852,14 @@ const SELF_IMPROVEMENT_GATE_VALUE_FLAGS = [
 ] as const;
 
 export async function main(args = process.argv.slice(2)): Promise<void> {
-  const command = args[0];
+  const command = args[0]; if (command !== undefined && !/^(?:help|version|-h|-v|--help|--version)$/u.test(command) && !commandRequestsHelp(args) && (command === "chat" || args.at(-1) !== "help")) noteFirstStart(process.env); // before any command reads a project file
   // The application factory owns this surface; do not install chat/host defaults first.
   if (command === "agents") { const agentsModel = valueAfter(args, "--model"); if (agentsModel !== undefined) requirePermittedModel(process.env, agentsModel);
     const { runOmegaAgentsCli } = await import("@omega/agent-harness/agents"); process.exitCode = await runOmegaAgentsCli(args.slice(1));
     return;
   }
-  // `sandbox.mode: "remote"` in any spec this process runs: E2B and Daytona machines (keys from the environment).
-  registerHostedSandboxProviders();
+  // `sandbox.mode: "remote"` in any spec this process runs: all hosted providers (keys from the environment).
+  registerExtendedHostedSandboxProviders();
   // The semantic recall leg, installed ONCE at the process's composition root — the only layer that
   // legitimately knows about credentials. Lazy (a factory core invokes at most once, and only if a
   // memory store is built) and total (no credential ⇒ every store keeps its lexical behaviour), so a
@@ -853,7 +869,7 @@ export async function main(args = process.argv.slice(2)): Promise<void> {
 
   // Bare `omega` → a short welcome (two steps to chat), NOT the full command wall.
   if (!command) {
-    printWelcome();
+    if (!(await printFoundLoginWelcome())) printWelcome();
     return;
   }
   // `omega --version` / `-v` — report this build's version (from its own package.json, so the
@@ -898,8 +914,8 @@ export async function main(args = process.argv.slice(2)): Promise<void> {
   }
 
   // Refuse an invalid OMEGA_PROFILE before any command reads or writes credentials, config, or state.
-  const [, ...tailArgs] = args;
-  if (!requestsHelp(tailArgs)) {
+  const asksForHelp = commandRequestsHelp(args);
+  if (!asksForHelp) {
     const { validateOmegaProfileEnv } = await import("./connect/store.js");
     try {
       validateOmegaProfileEnv(process.env);
@@ -921,7 +937,7 @@ export async function main(args = process.argv.slice(2)): Promise<void> {
   // a file named "--help"); others exited non-zero without rendering anything. The inventory in
   // cli-command-help.ts names every command whose own dispatch does not answer `--help`, and the
   // shared layer answers for it with that command's slice of the complete reference.
-  if (command !== undefined && requestsHelp(args.slice(1)) && needsCentralHelp(command)) {
+  if (command !== undefined && asksForHelp && needsCentralHelp(command)) {
     process.stdout.write(renderCentralCommandHelp(fullHelpText(), command));
     return;
   }
@@ -947,7 +963,7 @@ export async function main(args = process.argv.slice(2)): Promise<void> {
   // Automatic, backup-before-migrate, idempotent `~/.omega/` user-data upgrade on first real
   // CLI/TUI invocation. Never runs on help/version/schema/completion or `memory key` inspection.
   const skipAutoMigration =
-    requestsHelp(args.slice(1)) ||
+    asksForHelp ||
     command === "schema" ||
     command === "completion" ||
     command === "completions" ||
@@ -1089,6 +1105,11 @@ export async function main(args = process.argv.slice(2)): Promise<void> {
     return;
   }
 
+  if (command === "receipt" || command === "receipts") {
+    ({ receiptCommand } = await import("./receipt-command.js")); process.exitCode = await receiptCommand(args.slice(1));
+    return;
+  }
+
   if (command === "portable" || command === "pcl") {
     ({ portableCommand } = await import("./portable-command.js")); process.exitCode = await portableCommand(args.slice(1));
     return;
@@ -1146,6 +1167,12 @@ export async function main(args = process.argv.slice(2)): Promise<void> {
 
   if (command === "skill" || command === "skills") {
     ({ skillCommand } = await import("./skill-command.js")); process.exitCode = await skillCommand(args.slice(1));
+    return;
+  }
+
+  if (command === "hooks") {
+    const { hooksCommand } = await import("./hooks-command.js");
+    process.exitCode = await hooksCommand(args.slice(1), { workspace: process.cwd(), env: process.env, stdout: process.stdout, stderr: process.stderr });
     return;
   }
 
@@ -1212,7 +1239,7 @@ export async function main(args = process.argv.slice(2)): Promise<void> {
   const interactive = process.stdin.isTTY === true;
 
   if (command === "migrate") {
-    const { migrateCommand } = await import("./migrate/index.js");
+    const { migrateCommand } = await import("./migrate/command.js");
     process.exitCode = await migrateCommand(args.slice(1), {
       stdout: process.stdout,
       stderr: process.stderr,
@@ -1225,6 +1252,17 @@ export async function main(args = process.argv.slice(2)): Promise<void> {
   if (command === "features" || command === "feature") {
     const { featuresCommand } = await import("./features-command.js");
     process.exitCode = await featuresCommand(args.slice(1), {
+      stdout: process.stdout,
+      stderr: process.stderr,
+      env: process.env,
+      workspaceRoot: process.cwd()
+    });
+    return;
+  }
+
+  if (command === "config") {
+    const { configCommand } = await import("./config-command.js");
+    process.exitCode = await configCommand(args.slice(1), {
       stdout: process.stdout,
       stderr: process.stderr,
       env: process.env,
@@ -1280,8 +1318,8 @@ export async function main(args = process.argv.slice(2)): Promise<void> {
   }
 
   if (command === "logout") {
-    const { gatewayLogoutCommand } = await import("./gateway-cli-commands.js");
-    process.exitCode = await gatewayLogoutCommand(args.slice(1), {
+    const { runCliLogoutCommand } = await import("./gateway-cli-commands.js");
+    process.exitCode = await runCliLogoutCommand(args.slice(1), {
       stdout: process.stdout,
       stderr: process.stderr,
       env: process.env,
@@ -1331,7 +1369,7 @@ export async function main(args = process.argv.slice(2)): Promise<void> {
   // a different credential with a different lifetime from `omega login`'s model-vendor connection.
   if (command === "account") {
     const { accountCommand } = await import("./account-command.js");
-    const { readLine, closeInteractivePrompt } = await import("./auth-command.js");
+    const { readLine, closeInteractivePrompt, promptInterruptedExit } = await import("./auth-command.js");
     try {
       process.exitCode = await accountCommand(args.slice(1), {
         stdout: process.stdout,
@@ -1340,7 +1378,7 @@ export async function main(args = process.argv.slice(2)): Promise<void> {
         // The command masks the CREDENTIAL prompts (code, password) and leaves the email visible.
         ...(interactive ? { prompt: readLine } : {})
       });
-    } finally {
+    } catch (error) { process.exitCode = promptInterruptedExit({ stdout: process.stdout }, error); } finally {
       if (interactive) {
         closeInteractivePrompt();
       }
@@ -1496,6 +1534,11 @@ export async function main(args = process.argv.slice(2)): Promise<void> {
     return;
   }
 
+  if (command === "swarm") {
+    process.exitCode = await (await import("./swarm-pools-command.js")).swarmCommand(args.slice(1));
+    return;
+  }
+
   if (command === "sandbox") {
     const { sandboxCommand } = await import("./sandbox-command.js");
     process.exitCode = await sandboxCommand(args.slice(1));
@@ -1630,7 +1673,7 @@ async function runSpec(rawArgs: string[]): Promise<void> {
       if (noKey === undefined) process.stderr.write(`Provider unavailable: ${maskEchoedSpan(resolved.message)}\n`);
       else if (args.includes("--debug")) process.stderr.write(`${noKey}\nNo request was sent.\nCause: ${maskEchoedSpan(resolved.message)}\n`);
       else process.stderr.write(`${noKey} Run with --debug for the full error.\n`);
-      process.exitCode = resolved.exitCode ?? 1; // 2 for a --backend name no command knows
+      process.exitCode = resolved.exitCode ?? 1; noteExitReason(noKey !== undefined ? "no_key" : resolved.exitCode === undefined ? "no_provider" : "usage"); // 2 for a --backend name no command knows
       return;
     }
     const provider = resolved.provider;
@@ -1698,7 +1741,7 @@ async function runSpec(rawArgs: string[]): Promise<void> {
   }
   const runtime = new OmegaRuntime({
     providers, redactToolResultSecrets: true, // secret-named fields and secret-shaped spans (sk- keys, JWTs, ...) in a tool result are masked before the model reads it
-    memory: runMemory,
+    memory: runMemory, toolConcurrency: 4, // up to 4 read-only calls of one model response run at once (every other call still runs alone, in order); a spec's own toolConcurrency, such as 1, wins
     trace: teeWithDefaultTraceEgress(localTrace),
     ...capabilities,
     ...(mcpApproval !== undefined ? { approveTool: runMcpMod.createRunMcpApprovalHandler({ ...mcpApproval, json: hasFlag(args, "--json"), trustAllowsAutoApprovals: directoryTrustAutoApprovalGate({ workspaceRoot: process.cwd(), env: process.env }) }) } : {}), // standing grants only in a trusted cwd
@@ -1709,7 +1752,7 @@ async function runSpec(rawArgs: string[]): Promise<void> {
   const unserved = hasFlag(args, "--durable") ? undefined : runAgentModelWithoutProvider(runAgent, providers, capabilities); // a durable run records the failure in its record instead
   if (unserved !== undefined) {
     process.stderr.write(`${unserved}\n`);
-    process.exitCode = 1;
+    process.exitCode = 1; noteExitReason("no_provider");
     return;
   }
   const runMcp = await import("./run-mcp.js"), mcp = await runMcp.bridgeRunMcpServers(args, capabilities.tools, runAgent); mcpRefusals.use(mcp?.refusals); // user-scope `omega mcp` servers: on when the spec names a tool nothing else provides (--mcp config: on for every run; --no-mcp: off)
@@ -1835,7 +1878,7 @@ async function runSpec(rawArgs: string[]): Promise<void> {
     }
     if (events !== undefined) {
       events.turn(output.usage, output.usage?.costUsd);
-      events.finish("completed", answer);
+      events.stopped(output.stopReason); events.finish("completed", answer);
     } else {
       process.stdout.write(`${answer}\n`);
     }
@@ -2167,7 +2210,7 @@ async function contractSpec(args: string[]): Promise<number> {
     for (const warning of warnings) process.stdout.write(`\n${warning.message}\n`);
   }
 
-  return readiness.runnable ? 0 : 1;
+  return verdictCode(readiness.runnable ? 0 : 1);
 }
 
 async function schema(args: string[]): Promise<void> {
@@ -2235,7 +2278,7 @@ async function workflowValidate(args: string[]): Promise<number> {
     issues,
     json: hasFlag(args, "--json")
   });
-  return issues.some((issue) => issue.severity === "error") ? 1 : 0;
+  return verdictCode(issues.some((issue) => issue.severity === "error") ? 1 : 0);
 }
 
 /** The object-shape checks `assertAgentWorkflow` makes before it validates the graph, plus each node's and edge's (workflowElementShapeIssues), as issues. */
@@ -2458,7 +2501,7 @@ async function workflowEval(args: string[]): Promise<number> {
     ...(suiteRecord !== undefined ? { suiteRecord } : {}),
     ...(runRecord !== undefined ? { runRecord } : {})
   });
-  return result.passed ? 0 : 1;
+  return verdictCode(result.passed ? 0 : 1);
 }
 
 async function workflowEvalCompare(args: string[]): Promise<number> {
@@ -2628,7 +2671,7 @@ async function workflowOptimize(args: string[]): Promise<number> {
     ...(traceOut !== undefined ? { traceOut } : {}),
     ...(selectedWorkflowOut !== undefined ? { selectedWorkflowOut } : {})
   });
-  return result.selected.passed ? 0 : 1;
+  return verdictCode(result.selected.passed ? 0 : 1);
 }
 
 async function workflowAdaptCommunication(args: string[]): Promise<number> {
@@ -3482,7 +3525,7 @@ async function delegatedWorkTeamOptimizationMemory(args: string[]): Promise<numb
   });
   // --check is for automation that wants active, recallable memory: a quarantined write is a
   // refusal to promote, and so is finding the old active record still in place. (GATE-RW-212)
-  return hasFlag(args, "--check") && (isQuarantinedMemoryRecord(result.record) || result.legacyActiveRecord) ? 1 : 0;
+  return verdictCode(hasFlag(args, "--check") && (isQuarantinedMemoryRecord(result.record) || result.legacyActiveRecord) ? 1 : 0);
 }
 
 async function delegatedWorkTeamOptimizationMemoryRemote(args: string[], serverUrlInput: string): Promise<number> {
@@ -3563,7 +3606,7 @@ async function delegatedWorkResponderPolicyOptimizationMemory(args: string[]): P
   });
   // --check is for automation that wants active, recallable memory: a quarantined
   // write is a refusal to promote, so it must not read as success.
-  return hasFlag(args, "--check") && isQuarantinedMemoryRecord(result.record) ? 1 : 0;
+  return verdictCode(hasFlag(args, "--check") && isQuarantinedMemoryRecord(result.record) ? 1 : 0);
 }
 
 async function delegatedWorkResponderPolicyOptimizationMemoryRemote(args: string[], serverUrlInput: string): Promise<number> {
@@ -5713,7 +5756,7 @@ async function personalHealth(args: string[]): Promise<number> {
   const json = hasFlag(args, "--json");
 
   printPersonalHealthReport(context.report, json);
-  return context.report.status === "healthy" ? 0 : hasFlag(args, "--fail-on-degraded") || context.report.status === "unhealthy" ? 1 : 0;
+  return verdictCode(context.report.status === "healthy" ? 0 : hasFlag(args, "--fail-on-degraded") || context.report.status === "unhealthy" ? 1 : 0);
 }
 
 async function personalRecover(args: string[]): Promise<number> {
@@ -6074,6 +6117,10 @@ async function worker(args: string[]): Promise<number> {
   // merged in (stubs, explicitly labelled); anything undeclared still blocks. See project-capabilities.ts.
   const capabilities = await projectRuntimeCapabilities(args);
   const provider = createProvider(args);
+  const swarmUrl = valueAfter(args, "--swarm");
+  if (swarmUrl) {
+    return swarmWorker(args, provider, capabilities, swarmUrl);
+  }
   const serverUrl = valueAfter(args, "--server") ?? valueAfter(args, "--server-url");
   if (serverUrl) {
     return remoteWorker(args, provider, serverUrl);
@@ -6197,6 +6244,128 @@ function workerIdleTimeout(args: string[], watch: boolean): { readonly ms: numbe
     return { ms: explicit, explicit: true };
   }
   return { ms: watch ? Number.POSITIVE_INFINITY : 0, explicit: false };
+}
+
+/**
+ * `omega worker --swarm <hub>`: join a swarm hub outbound-only and run up to `--slots` of its members at once. Each
+ * member runs through the harness runtime (the worker's `--spec`, else the hub's member spec) or, with
+ * `--code-worker`, through Claude Code in this worker's own directory. SIGINT/SIGTERM hands running members back.
+ */
+async function swarmWorker(
+  args: string[],
+  provider: ProviderSetup,
+  capabilities: Awaited<ReturnType<typeof projectRuntimeCapabilities>>,
+  hubUrl: string
+): Promise<number> {
+  const hub = createSwarmHubClient(swarmTargetFromArgs(args, hubUrl));
+  // A model the managed policy refuses stops the worker here, before it takes a member it could only fail.
+  if (hasFlag(args, "--code-worker")) await swarmCodeWorkerModel(args);
+  const specPath = valueAfter(args, "--spec");
+  const spec = specPath === undefined ? undefined : parseAgentSpec(JSON.parse(await readFile(specPath, "utf8")));
+  const runMember: SwarmMemberRunner = hasFlag(args, "--fake-executor")
+    ? (lease, signal, report) => runSwarmFakeMember(lease, signal, report)
+    : hasFlag(args, "--code-worker")
+      ? (lease, signal, report, takeSteers) => runSwarmCodeWorkerMember(args, lease, signal, report, takeSteers)
+      : (lease, signal, report, takeSteers) => {
+          const agent = spec ?? swarmMemberAgent(lease, provider);
+          const trace = swarmProgressTrace(report);
+          const runtime = new OmegaRuntime({
+            providers: providerRegistryForAgent(provider.provider, agent),
+            memory: new InMemoryMemoryStore(),
+            trace: teeWithDefaultTraceEgress(trace),
+            ...capabilities,
+            maxTurns: maxTurnsArg(args, DEFAULT_CLI_RUN_MAX_TURNS)
+          });
+          return runSwarmHarnessMember(runtime, agent, trace, lease, signal, report, takeSteers);
+        };
+  const stop = new AbortController();
+  const onSignal = (): void => stop.abort();
+  process.once("SIGINT", onSignal);
+  process.once("SIGTERM", onSignal);
+  try {
+    const maxRuns = optionalInt(args, "--max-runs");
+    const idleTimeoutMs = optionalInt(args, "--idle-timeout-ms");
+    const result = await runSwarmWorker({
+      hub,
+      workerId: valueAfter(args, "--worker-id") ?? `omega-swarm-worker-${process.pid}`,
+      slots: optionalInt(args, "--slots") ?? 1,
+      labels: swarmLabelsFromArgs(args),
+      watch: hasFlag(args, "--watch"),
+      ...(maxRuns !== undefined ? { maxRuns } : {}),
+      ...(idleTimeoutMs !== undefined ? { idleTimeoutMs } : {}),
+      signal: stop.signal,
+      // Claude Code (and the fake) take a member's whole input when it starts; only the harness runtime can add a note later.
+      steerable: !hasFlag(args, "--code-worker") && !hasFlag(args, "--fake-executor"),
+      runMember
+    });
+    printSwarmWorkerResult(result, hasFlag(args, "--json"));
+    return swarmWorkerExitCode(result);
+  } finally {
+    process.off("SIGINT", onSignal);
+    process.off("SIGTERM", onSignal);
+  }
+}
+
+const SWARM_MEMBER_INSTRUCTIONS = "You are one member of an agent swarm. Complete the subtask you are given and reply with its result.";
+
+/** The agent a member runs as when the worker has no `--spec`: the hub's own member spec, else a plain one. */
+function swarmMemberAgent(lease: SwarmWorkLease, provider: ProviderSetup): AgentSpec {
+  const { payload } = lease.item;
+  return parseAgentSpec(isJsonObject(payload.agent)
+    ? payload.agent
+    : { id: "swarm-member", name: typeof payload.assignee === "string" ? payload.assignee : "swarm-member", instructions: SWARM_MEMBER_INSTRUCTIONS, model: provider.id });
+}
+
+/** Deterministic, free executor used by the multi-host runtime proof; it never invokes a model or shell. */
+async function runSwarmFakeMember(
+  lease: SwarmWorkLease,
+  signal: AbortSignal,
+  report: Parameters<SwarmMemberRunner>[2]
+): Promise<SwarmMemberOutput> {
+  const durationMs = lease.item.payload.durationMs;
+  const failure = lease.item.payload.syntheticFailure === true;
+  if (durationMs !== undefined && (typeof durationMs !== "number" || !Number.isFinite(durationMs) || durationMs < 0))
+    throw new Error(`Swarm fake executor received an invalid duration for ${lease.item.idempotencyKey}.`);
+  report({ toolName: "fake", lastLine: "started" });
+  await sleep(Math.min(120_000, Math.floor((durationMs as number | undefined) ?? 0)), undefined, { signal });
+  if (failure) throw new Error("synthetic_failure");
+  const effectKey = typeof lease.item.payload.effectKey === "string" ? lease.item.payload.effectKey : lease.item.idempotencyKey;
+  report({ lastLine: "done" });
+  return {
+    output: JSON.stringify({ effectKey }),
+    transcript: JSON.stringify({ executor: "fake", effectKey, attempt: lease.item.attempts })
+  };
+}
+
+/** The model `omega worker --swarm --code-worker` starts Claude Code on, checked against the managed model policy. */
+async function swarmCodeWorkerModel(args: string[]): Promise<string | undefined> {
+  const { permittedClaudeCodeModel } = await import("./code-worker-claude-code-route.js");
+  return permittedClaudeCodeModel(valueAfter(args, "--model"), process.env);
+}
+
+async function runSwarmCodeWorkerMember(
+  args: string[],
+  ...[lease, signal, report, takeSteers]: Parameters<SwarmMemberRunner>
+): Promise<SwarmMemberOutput> {
+  const claudeBin = valueAfter(args, "--claude-bin");
+  const lookup = findClaudeCodeBinary(claudeBin !== undefined ? { explicitPath: claudeBin } : {});
+  if (!lookup.ok) throw new Error(lookup.reason);
+  report({ toolName: "claude-code", lastLine: "Claude Code started" });
+  const maxTurns = optionalInt(args, "--max-turns");
+  const model = await swarmCodeWorkerModel(args);
+  // The hub chooses the task, never the directory or the permission mode: both stay this worker's own.
+  const run = await runClaudeCodeWorker({
+    binary: lookup.path,
+    task: swarmMemberInput(lease, takeSteers()),
+    cwd: process.cwd(),
+    signal,
+    ...(model !== undefined ? { model } : {}),
+    ...(maxTurns !== undefined ? { maxTurns } : {})
+  });
+  if (!run.ok) throw new Error(run.reason ?? `Claude Code ended ${run.status}.`);
+  const text = run.result?.result ?? "";
+  report({ lastLine: text });
+  return { output: text, transcript: JSON.stringify(run) };
 }
 
 async function remoteWorker(args: string[], provider: ProviderSetup, serverUrl: string): Promise<number> {
@@ -6407,14 +6576,23 @@ async function simulateSpec(args: string[]): Promise<number> {
     ...(traceOut !== undefined ? { traceOut } : {})
   });
 
-  return result.passed ? 0 : 1;
+  return verdictCode(result.passed ? 0 : 1);
 }
 
 async function optimizeSpec(args: string[]): Promise<number> {
   // Project-local capabilities: a spec may name tools/skills the PROJECT owns. Declared ones are
   // merged in (stubs, explicitly labelled); anything undeclared still blocks. See project-capabilities.ts.
-  const generate = hasFlag(args, "--generate") ? (await import("./optimize-generate-command.js")).optimizeGenerateBoundsFromArgs(args) : undefined; if (generate !== undefined && !generate.ok) { process.stderr.write(`${generate.message}\n`); return 2; } const repeatsOptions = evalRepeatsFromArgs(args); const capabilities = await projectRuntimeCapabilities(args); // --repeats first: a bad value reads no file
+  const generate = hasFlag(args, "--generate")
+    ? (await import("./optimize-generate-command.js")).optimizeGenerateBoundsFromArgs(args)
+    : undefined;
+  if (generate !== undefined && !generate.ok) {
+    process.stderr.write(`${generate.message}\n`);
+    return 2;
+  }
+  const repeatsOptions = evalRepeatsFromArgs(args);
+  const capabilities = await projectRuntimeCapabilities(args); // --repeats first: a bad value reads no file
   const planPath = valueAfter(args, "--plan") ?? firstPositionalArg(args, ["--plan", "--repeats", "--trace-out", "--selected-out", "--provider", "--provider-id", "--base-url", "--model", "--api-key-env", "--max-output-tokens", "--max-turns", "--capabilities", "--spec", ...(generate?.ok ? generate.valueFlags : [])]);
+  if (generate?.ok && generate.warning !== undefined && planPath !== valueAfter(args, "--suite")) process.stderr.write(`${generate.warning}\n`); // a path after --suite is read as the plan when no other is given
   if (!planPath) {
     throw new Error("Usage: omega optimize --plan omega.optimize.json");
   }
@@ -6464,7 +6642,7 @@ async function optimizeSpec(args: string[]): Promise<number> {
     ...(selectedOut !== undefined ? { selectedOut } : {})
   });
 
-  return result.selected.passed ? 0 : 1;
+  return verdictCode(result.selected.passed ? 0 : 1);
 }
 
 async function loadOptimizationPlan(planPath: string): Promise<OptimizationPlan> {
@@ -7325,7 +7503,7 @@ async function benchSelfImprovementGate(args: string[]): Promise<number> {
   } else {
     printSelfImprovementGate(summary, out);
   }
-  return gateResult.passed ? 0 : 1;
+  return verdictCode(gateResult.passed ? 0 : 1);
 }
 
 function parseSelfImprovementEvidence(
@@ -7508,7 +7686,7 @@ async function benchValidate(args: string[]): Promise<number> {
       ...optionalPositiveInt(args, "--test-timeout-ms", "testTimeoutMs")
     });
     printValidation(validation, hasFlag(args, "--json"));
-    return validation.passed ? 0 : 1;
+    return verdictCode(validation.passed ? 0 : 1);
   } finally {
     if (!hasFlag(args, "--keep-sandbox")) {
       await managed.dispose();
@@ -7590,7 +7768,7 @@ async function benchRun(args: string[]): Promise<number> {
     if (!freshness.credited) {
       return 1;
     }
-    return validation && !validation.passed ? 1 : 0;
+    return verdictCode(validation && !validation.passed ? 1 : 0);
   } finally {
     if (!hasFlag(args, "--keep-sandbox")) {
       await managed.dispose();
@@ -7850,7 +8028,7 @@ async function benchSmoke(args: string[]): Promise<number> {
       ...(keep ? { smokeTaskDir: taskDir } : {})
     });
 
-    return validation.passed ? 0 : 1;
+    return verdictCode(validation.passed ? 0 : 1);
   } finally {
     if (!keep) {
       await rm(taskDir, { recursive: true, force: true });
@@ -9038,6 +9216,26 @@ function printWorkerResult(input: {
   process.stdout.write(`${lines.join("\n")}\n`);
 }
 
+function swarmWorkerExitCode(result: SwarmWorkerResult): number {
+  return result.stoppedReason === "unauthorized" || result.runs.some((run) => run.status !== "completed") ? 1 : 0;
+}
+
+function printSwarmWorkerResult(result: SwarmWorkerResult, json: boolean): void {
+  if (json) {
+    writeJson({ worker: result, exit: { code: swarmWorkerExitCode(result), reason: result.stoppedReason } });
+    return;
+  }
+  const lines = [
+    `Worker: ${result.workerId}`,
+    `Hub: ${result.serverUrl} (swarm ${result.swarmId})`,
+    `Slots: ${result.slots}`,
+    `Members run: ${result.dispatched}`,
+    `Stopped: ${result.stoppedReason === "unauthorized" ? "the hub refused the swarm token (401)" : result.stoppedReason}`,
+    ...result.runs.map((run) => `- ${run.taskId}: ${run.status}${run.error !== undefined ? ` (${run.error})` : ""}`)
+  ];
+  process.stdout.write(`${lines.join("\n")}\n`);
+}
+
 function printRemoteWorkerResult(input: {
   readonly result: RemoteWorkerResult;
   readonly traceEvents: number;
@@ -9289,6 +9487,30 @@ function serverAuthFromArgs(args: string[]): ServerAuth {
       authorization: `Bearer ${apiKey}`
     }
   };
+}
+
+/** The hub, swarm and token of `omega worker --swarm`; the URL may name the swarm (`…/swarm/v1/swarms/<id>`). */
+function swarmTargetFromArgs(args: string[], hubUrl: string): { readonly serverUrl: string; readonly swarmId: string; readonly token: string } {
+  const target = swarmHubTarget("omega worker --swarm", hubUrl, valueAfter(args, "--swarm-id"));
+  // `--join-token` is the swarm token the hub issued (a pool starts workers with it); `--token` is its short alias. The variable keeps it out of argv.
+  const token = valueAfter(args, "--join-token") ?? valueAfter(args, "--token") ?? process.env.OMEGA_SWARM_TOKEN;
+  if (token === undefined || token.trim() === "") {
+    throw new Error("omega worker --swarm needs the swarm's token, which the hub issued: set OMEGA_SWARM_TOKEN, or pass --join-token <token>.");
+  }
+  return { ...target, token };
+}
+
+/** `--labels k=v` (repeatable, or comma-separated): the worker leases only members whose labels carry these values. */
+function swarmLabelsFromArgs(args: string[]): Readonly<Record<string, string>> {
+  const labels: Record<string, string> = {};
+  for (const pair of valuesAfter(args, "--labels").flatMap((value) => value.split(","))) {
+    const separator = pair.indexOf("=");
+    const key = pair.slice(0, separator).trim();
+    const value = pair.slice(separator + 1).trim();
+    if (separator <= 0 || key === "" || value === "") throw new Error(`--labels expects k=v, got "${pair}".`);
+    labels[key] = value;
+  }
+  return labels;
 }
 
 function summarizeWorkflowRun(output: AgentWorkflowRunOutput): JsonObject {
@@ -9718,11 +9940,7 @@ function secretValueFromArgs(
 }
 
 async function readStdin(): Promise<string> {
-  const chunks: Buffer[] = [];
-  for await (const chunk of process.stdin) {
-    chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(String(chunk)));
-  }
-  return Buffer.concat(chunks).toString("utf8");
+  return readStdinBounded(process.stdin);
 }
 
 function valueAfter(args: string[], flag: string): string | undefined {
@@ -9998,7 +10216,7 @@ async function writeJsonFile(outputPath: string, value: unknown): Promise<void> 
  */
 function omegaProcess(): { readonly nodePath: string; readonly cliPath: string } {
   const again = currentProcessCommand([]);
-  return { nodePath: again.command, cliPath: again.args[0]! };
+  return { nodePath: again.command, cliPath: lastingEntry(again.args[0]!) };
 }
 
 function printWelcome(): void {
@@ -10235,6 +10453,9 @@ ${renderFamilyReference(MODEL_COMMANDS).replace(/^ {2}omega model smoke \[.*$/mu
   omega proof validate .omega/proofs/builder-command-brief/proof-receipt.json [--require-passed] [--json]
   omega proof save .omega/proofs/builder-command-brief/proof-receipt.json [--source builder] [--tag command-brief] [--json]
   omega proof list [--source builder] [--tag command-brief] [--json]
+  omega receipt [--out .omega/session-receipt.json] [--events-file .omega/session-events.json] [--json]
+  omega receipt verify .omega/session-receipt.json [--json]
+  omega receipt create [--out .omega/session-receipt.json] [--json]   (the same as a bare omega receipt)
   omega realtime start --server http://127.0.0.1:8787 [--agent-id id|--agent omega.agent.json] [--transport realtime-room|browser-webrtc] [--json]
   omega realtime media-frame-speech-input <sessionId> --server http://127.0.0.1:8787 --frames-file frames.json [--append-frames] [--base64] [--stream] [--json]
   omega realtime stats <sessionId> --server http://127.0.0.1:8787 --latency-ms 42 --packet-loss 0.01 [--json]
@@ -10250,7 +10471,12 @@ ${renderFamilyHelp(SCHEMA_COMMANDS)}
   omega capability-packs install <path> --source-version git:<sha> --expected-fingerprint <sha256> --permission-reviewed --memory-reviewed --run-doctor|--doctor-report <file> --run-eval|--eval-report <file> --rollback-ref <ref> [--apply]
   omega skill list [--capability-pack-store .omega/skillpacks/installations.json] [--learning-skill-store .omega/learning-skills.json] [--capabilities omega.capabilities.json] [--json]
       Every skill this install can see: capability-pack skills, stored skills, and the project's own. Absent sources are named.
+  omega skill lock [--json]
   omega skill verify <artifact.json> [--no-require-signature] [--json]
+  omega hooks add <event> --command <command> [--matcher <pattern>] [--name <name>] [--json]
+  omega hooks test <event> [--tool <name>] [--reason <text>] [--json]
+  omega hooks import <.claude/settings.json> [--yes] [--json]
+      Manage, dry-run and import trusted .omega/hooks.json lifecycle hooks.
   omega capability-packs list [--store .omega/skillpacks/installations.json] [--json]
   omega capability-packs verify <installId> [--store .omega/skillpacks/installations.json] [--workspace .] [--json]
   omega capability-packs journal [--store .omega/skillpacks/installations.json] [--journal .omega/skillpacks/journal.jsonl] [--json]
@@ -10278,6 +10504,8 @@ ${renderFamilyReference(PERMISSIONS_COMMANDS)}
   omega sessions import --from claude-code|codex [--all] [--dry-run] [--home <dir>] [--workspace <dir>] [--json]
   omega sessions rm <session-id> --confirm [--user <id>] [--workspace <dir>] [--json]
   omega sessions --live [--json]   list the chat sessions running on this machine (state, cost, pending approvals)
+  omega sessions inspect <session-id> [--workspace <dir>] [--json]
+  omega sessions message <session-id> --text <message> [--workspace <dir>] [--json]
   omega web [--backend echo|gateway|<vendor> [--model <id>]] [--port <n>]   (local web chat GUI)
   omega completions <bash|zsh|fish>   print a shell completion script (omega completions install for setup)
   omega completions install [shell]   per-shell instructions for loading that script
@@ -10285,8 +10513,10 @@ ${renderFamilyReference(PERMISSIONS_COMMANDS)}
   omega mcp add <name> --url https://… [--auth-token-env ENV] [--header K=V] [--trusted]   (remote/http MCP server)
   omega mcp list | get <name> | edit <name> | tools <name> | remove <name> | connect <name> | add-json <name> '{…}'
   omega plugins search <words> [--registry url] [--json]   (find reviewed community plugins)
-  omega plugins add <dir|hub:publisher/name> [--registry url] [--yes]   (install a local or reviewed omega.plugin.json extension)
+  omega plugins add <dir|hub:publisher/name> [--registry url] [--yes] [--confine | --unconfined]   (install a local or reviewed omega.plugin.json extension)
   omega plugins list | inspect <id> | verify [<id>] | enable <id> | disable <id> | remove <id>
+  omega plugins new <publisher.name> [dir]   (scaffold a manifest, example MCP server and skill)
+  omega plugins validate <dir> [--json]   (parse and lint a plugin without installing it)
   omega ide [status|connect|context|diff|disconnect|acp] [--json]   (connect to a local editor bridge or run ACP)
   omega acp [--echo-test]   (start the bundled Agent Client Protocol stdio server)
   omega hub list [--kind k] [--tag t] [--keyless] [--from src] [--json]   (Omega Hub entries you can copy and run)
@@ -10309,6 +10539,8 @@ ${renderFamilyReference(PERMISSIONS_COMMANDS)}
   omega subscribe [--plan <tier>] [--offline] [--json]
   omega theme [list|set <name>|reset] [--json]
 ${renderFamilyReference(FEATURES_COMMANDS)}
+  omega config reset <key|--all> [--project|--local|--user] [--json]
+  omega config undo [--json]
   omega migrate [detect|apply|backups|rollback] [--from <source>] [--dry-run] [--json]
   omega evolve [--dry-run] [--apply] [--json]
   omega evolve status [--state <evolution-state.json>] [--json]
@@ -10322,7 +10554,10 @@ ${renderFamilyReference(MEMORY_COMMANDS)}
 ${renderFamilyReference(LEARNING_COMMANDS)}
   omega worker [--run-store .omega/runs.json|.omega/runs.sqlite | --server http://127.0.0.1:8787] [--capabilities omega.capabilities.json] [--server-api-key-env OMEGA_SERVER_API_KEY] [--max-runs 1] [--concurrency 1] [--watch] [--idle-timeout-ms 30000] [--poll-ms 1000] [--recover-stale-after-ms <ms>] [--worker-id <id>] [--provider echo|chat-completions|anthropic|vertex|openai|gemini|groq|openrouter|xai|deepseek|mistral|together|fireworks|cohere|bedrock|azure] [--provider-id <id>] [--base-url <url> ...] [--model <name>] [--api-key-env OMEGA_MODEL_API_KEY] [--service-account <key.json>] [--project <id>] [--location global] [--max-turns ${DEFAULT_CLI_RUN_MAX_TURNS}] [--memory-store .omega/memory.json] [--context-store .omega/contexts.json] [--context-repair-policy-record-store .omega/context-repair-policy-records.json|--no-context-repair-policy] [--fail-on-idle] [--no-mcp] [--json]
     Without --watch the worker drains up to --max-runs runs and exits at the first empty poll. --watch keeps polling until --max-runs is reached or the process is stopped. --idle-timeout-ms N stops either mode at the first empty poll N ms after start.
+  omega worker --swarm https://hub[/swarm/v1/swarms/<id>] [--swarm-id <id>] [--join-token <swarm-token>] [--slots 1] [--labels k=v] [[--spec omega.agent.json] [--max-turns ${DEFAULT_CLI_RUN_MAX_TURNS}] | --code-worker [--claude-bin <path>] | --fake-executor] [--watch] [--max-runs <n>] [--idle-timeout-ms <ms>] [--worker-id <id>] [--json]
+    Joins a swarm hub outbound-only (plain http only on loopback) with the swarm's token, from OMEGA_SWARM_TOKEN or --join-token, and runs up to --slots members at once, heartbeating each lease, sending coalesced progress and uploading each transcript on completion. Without --watch it drains the members already queued; --watch long-polls for more. A lost lease or a refused token (401) aborts the member; SIGINT/SIGTERM hands running members back for a retry. --fake-executor is deterministic and free, and is intended only for runtime proofs.
 ${workerExitCodeHelp().map((line) => `  ${line}`).join("\n")}
+  omega swarm pools <spec.json> --swarm <hub-url> --swarm-id <id> [--token-env OMEGA_SWARM_TOKEN] [--interval-ms 5000] [--once] [--json]
 ${RUNS_COMMAND_USAGE.map((line) => `  ${line}`).join("\n")}
   omega eval --spec omega.agent.json --suite omega.eval.json [--provider echo|chat-completions|anthropic|vertex|openai|gemini|groq|openrouter|xai|deepseek|mistral] [--provider-id <id>] [--base-url <url>] [--model <name>] [--api-key-env OMEGA_MODEL_API_KEY] [--service-account <key.json>] [--project <id>] [--location global] [--max-turns ${DEFAULT_CLI_RUN_MAX_TURNS}] [--trace-out trace.json] [--json] [--regression-out regressions.json] [--repeats N] [--concurrency N] [--fail-on-regression] [--junit <path>] [--record-run] [--eval-store <path>] [--label <label>]
   omega eval runs list [--suite <suiteId>] [--limit <n 1..1000>] [--offset <n>] [--eval-store <path>] [--json]
@@ -10338,7 +10573,7 @@ ${RUNS_COMMAND_USAGE.map((line) => `  ${line}`).join("\n")}
   omega optimize --generate --plan omega.optimize.json [--selected-out selected.agent.json] [--repeats N] [--rounds N] [--candidates-per-round N] [--max-calls N] [--budget-usd N] [--seed N] [--json]
   omega bench inspect <taskDir> [--json]
   omega bench plan <taskDir> [--json]
-  omega bench official-plan --runner harbor --runner-launcher uvx --agent-import-path omega_agent:OmegaAgent --model openai/gpt-4o-mini --dataset terminal-bench@2.0 --n-attempts 5 [--n-concurrent 8] [--out manifest.json]  (checkout-only; see integrations/harbor/README.md)
+  omega bench official-plan --runner harbor --runner-launcher uvx --agent-import-path omega_agent:OmegaAgent --model openai/gpt-6-luna --dataset terminal-bench@2.0 --n-attempts 5 [--n-concurrent 8] [--out manifest.json]  (checkout-only; see integrations/harbor/README.md)
   omega bench official-campaign plan --stage 1|10|100|1000|10000 --campaign-id ID --manifest manifest.json --parity-proof parity.json --concurrency N --out plan.json [--previous-receipt receipt.json]
   omega bench official-campaign run --plan plan.json --parity-proof parity.json [--previous-receipt receipt.json] [--execute --state state.json --receipt-out receipt.json --resume-dead-owner --omega-codex-oauth]
   omega bench official-campaign unlock --state state.json --force
@@ -10382,9 +10617,9 @@ ${RUNS_COMMAND_USAGE.map((line) => `  ${line}`).join("\n")}
   omega bench score-loop-cycle score-loop.json [--chain-receipt-out receipt.json] [--next-score-loop-out next-score-loop.json] [--out cycle.json] [--execute] [--runner-env-file .env] [--omega-cli packages/cli/dist/index.js] [--require-reentry] [--json]
   omega bench score-loop-cycle-run score-loop.json [--chain-receipt-out receipt.json] [--next-score-loop-out next-score-loop.json] [--cycle-plan-out cycle.json] [--out receipt.json] [--execute] [--runner-env-file .env] [--omega-cli packages/cli/dist/index.js] [--require-reentry] [--json]
   omega bench score-loop-dispatch score-loop.json [--worker agent:tbench-repair-a] [--max-items 4] [--model futureagi/omega-terminal] [--api-key-env OMEGA_MODEL_API_KEY] [--sandbox-root .] [--out dispatch-plan.json] [--worker-pool-eval-out worker-pool.eval.json] [--team-optimization-memory latest --memory-store .omega/memory.json] [--runner-env-file .env] [--omega-cli packages/cli/dist/index.js] [--json]
-  omega bench schedule-plan --schedule-id nightly-public-subset --preset public-subset --agent-import-path omega_agent:OmegaAgent --model openai/gpt-4o-mini [--last-run-at iso] [--record] [--write-plan] [--write-manifest] [--json]  (checkout-only)
-  omega bench schedule-preflight --schedule-id nightly-public-subset --preset public-subset --agent-import-path omega_agent:OmegaAgent --model openai/gpt-4o-mini [--runner-env-file .env] [--harness-provenance-verified --dataset-revision-verified] [--allow-not-due] [--allow-existing-output-dir] [--allowed-run-kind public-subset] [--json]  (checkout-only)
-  omega bench schedule-run --schedule-id nightly-public-subset --preset public-subset --agent-import-path omega_agent:OmegaAgent --model openai/gpt-4o-mini [--execute --runner-env-file .env --import --gate --dashboard --score-loop] [--omega-cli packages/cli/dist/index.js] [--receipt-out receipt.json] [--failure-feedback-out feedback.json] [--attempt-feedback-out attempt-feedback.json] [--score-loop-out score-loop.json] [--score-loop-dispatch-out dispatch.json] [--json]  (checkout-only)
+  omega bench schedule-plan --schedule-id nightly-public-subset --preset public-subset --agent-import-path omega_agent:OmegaAgent --model openai/gpt-6-luna [--last-run-at iso] [--record] [--write-plan] [--write-manifest] [--json]  (checkout-only)
+  omega bench schedule-preflight --schedule-id nightly-public-subset --preset public-subset --agent-import-path omega_agent:OmegaAgent --model openai/gpt-6-luna [--runner-env-file .env] [--harness-provenance-verified --dataset-revision-verified] [--allow-not-due] [--allow-existing-output-dir] [--allowed-run-kind public-subset] [--json]  (checkout-only)
+  omega bench schedule-run --schedule-id nightly-public-subset --preset public-subset --agent-import-path omega_agent:OmegaAgent --model openai/gpt-6-luna [--execute --runner-env-file .env --import --gate --dashboard --score-loop] [--omega-cli packages/cli/dist/index.js] [--receipt-out receipt.json] [--failure-feedback-out feedback.json] [--attempt-feedback-out attempt-feedback.json] [--score-loop-out score-loop.json] [--score-loop-dispatch-out dispatch.json] [--json]  (checkout-only)
   omega bench schedule-runs [--schedule-run-store .omega/bench-scheduled-runs.json] [--schedule-id nightly-public-subset] [--next-actions] [--json]
   omega bench docker-plan <taskDir> [--image node:22.18.0] [--sandbox docker flags] [--json]
   omega bench validate <taskDir> [--sandbox local|docker] [--json]
@@ -10895,7 +11130,7 @@ async function runMainUnmasked(args: string[]): Promise<void> {
     return await withCliTelemetry(args, async () => {
     try {
       return await main(args);
-    } catch (error) { if (command === "workflow" || command === "init") { process.exitCode = await workflowFailureExitCode(error); return; }
+    } catch (error) { noteExitError(error, command); if (command === "workflow" || command === "init") { process.exitCode = await workflowFailureExitCode(error); return; }
       // A provider name no command knows is a usage error: its message on standard error, exit code 2.
       const { isUnknownProviderNameError } = await import("./provider-name-refusal.js");
       if (isOmegaCliUsageError(error) || isUnknownProviderNameError(error)) {
@@ -10972,7 +11207,7 @@ export { hardenOmegaEntryPoint } from "@omega/core";
 // The usage error (exit 2) and `omega worker --max-turns` (audit L13-F01, L01-F5). Imported last
 // (imports are hoisted) so the lines above keep the numbers the docs cite.
 import { DEFAULT_CLI_RUN_MAX_TURNS, isOmegaCliUsageError, maxTurnsArg, turnLimitHint } from "./cli-strict-flags.js";
-import { profilesCommand, profilesHelpRequested } from "./profiles-command.js";
+import { profilesCommand, profilesHelpRequested } from "./profiles-command.js"; import { noteExitError, noteExitReason, takeExitNote, verdictCode } from "./telemetry/exit-reason.js";
 
 // What the bin prints for a failed command passes through core's free-text secret redactor, so
 // a refusal that quotes what was typed (`Unknown memory command: <word>`, `--max-turns expects a positive integer, got
@@ -11072,7 +11307,7 @@ export function typedEchoSegments(args: readonly string[]): string[] {
  * attached run of the user's own code, $EDITOR, the personal supervisor's omega child, launchctl/systemctl).
  */
 export async function withTypedEchoMaskedOnOutput<T>(args: readonly string[], run: () => Promise<T>): Promise<T> {
-  const always = byteSpellings(spellingsOf(environmentSecretValues(process.env, true)));
+  const always = byteSpellings(spellingsOf(credentialEnvironmentValues(process.env, true)));
   const triggers = byteSpellings(typedEchoSegments(args));
   // One read for both streams; read again when this process wrote the store or its identity changed (one stat).
   let stored: { readonly version: string; readonly spellings: readonly string[]; readonly unreadable: boolean } | undefined; const outerRead = sharedStoreState()[0]; // a nested boundary shares the outer read
@@ -11084,7 +11319,7 @@ export async function withTypedEchoMaskedOnOutput<T>(args: readonly string[], ru
       const spellings = byteSpellings(spellingsOf(found.values));
       // fw107b r21 (fi-security (a)): a saved value longer than OUTPUT_MASK_MAX_PATTERN is masked as segments, not refused.
       stored = { version: now, spellings, unreadable: found.unreadable };
-      if (stored.unreadable) noteMaskingFailedClosed(found.reason ?? "too many or too long saved values");
+      if (stored.unreadable) noteMaskingFailedClosed(found.reason ?? "too many or too long saved values", found.store);
     }
     return stored;
   };
@@ -11210,11 +11445,11 @@ let failedClosedNotice: ((text: string) => boolean) | undefined;
  * run. Fixed words only: the file's name and a closed reason, never a path,
  * a home directory, typed text or an error's message.
  */
-function noteMaskingFailedClosed(reason: StoredSecretValuesUnreadableReason): void {
+function noteMaskingFailedClosed(reason: StoredSecretValuesUnreadableReason, store: SecretStoreName = "connect.json"): void {
   if (maskingFailedClosedNoted || failedClosedNotice === undefined) return;
   maskingFailedClosedNoted = true;
   try {
-    failedClosedNotice(`omega: connect.json could not be used (${reason}), so long strings of letters and digits in this output are shown as [redacted] in case they are saved keys.\n`);
+    failedClosedNotice(`omega: ${store} could not be used (${reason}), so long strings of letters and digits in this output are shown as [redacted] in case they are saved keys.\n`);
   } catch {
     // The notice is best-effort; masking already failed closed.
   }
@@ -11222,8 +11457,8 @@ function noteMaskingFailedClosed(reason: StoredSecretValuesUnreadableReason): vo
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { REDACTED_PLACEHOLDER } from "@omega/core";
-import { environmentSecretValues } from "./connect/known-secret-values.js";
-import { connectStoreIdentity, connectStoreWriteCount, readStoredSecretValues, type StoredSecretValuesUnreadableReason } from "./connect/stored-secret-values.js";
+import { credentialEnvironmentValues } from "./connect/credential-environment-values.js";
+import { connectStoreIdentity, connectStoreWriteCount, readStoredSecretValues, type SecretStoreName, type StoredSecretValuesUnreadableReason } from "./connect/stored-secret-values.js";
 import { outputSpellingsOf, spelledForms } from "./environment-variable-name.js";
 import { OutputMaskStream, onOutputMaskFailure, onStoreUnreadable, peekSharedStore, restoreSharedStoreState, setSharedStoreReader, sharedStoreState, type OutputMaskFailure } from "./output-mask-stream.js";
 export { OutputMaskStream };
@@ -11495,7 +11730,7 @@ function maskBinError(error: unknown, text: string): string {
     const mask = new OutputMaskStream({ always: byteSpellings(secrets.spellings), triggers: [], gated: () => [], gatedFailClosed: () => secrets.unreadable, placeholder: REDACTED_PLACEHOLDER });
     const out = mask.push(Buffer.from(text, "utf8").toString("latin1")) + mask.flush();
     if (mask.failure !== undefined) return REDACTED_PLACEHOLDER;
-    if (secrets.unreadable) noteMaskingFailedClosed(secrets.reason ?? "too many or too long saved values");
+    if (secrets.unreadable) noteMaskingFailedClosed(secrets.reason ?? "too many or too long saved values", secrets.store);
     const shaped = Buffer.from(maskPrintedError(error, Buffer.from(out, "latin1").toString("utf8")), "utf8").toString("latin1"); const final = new OutputMaskStream({ always: byteSpellings(secrets.spellings), triggers: [], gated: () => [], gatedFailClosed: () => secrets.unreadable, placeholder: REDACTED_PLACEHOLDER }); const last = final.push(shaped) + final.flush(); return final.failure !== undefined ? REDACTED_PLACEHOLDER : Buffer.from(last, "latin1").toString("utf8"); // core's shapes can insert [redacted] after a start the first pass kept: the marker rule again (review R32S7-SEC-STDERR-POSTPASS-INSERTS-A-MARKER-AFTER-THE-FINAL-STREAM-CHECK)
   } catch {
     // A masker that threw is a closed failure (N5, sticky, exit 1), never a silent placeholder (site gate r27, lens a P2).
@@ -12061,39 +12296,10 @@ async function precheckCliWorkflowResumeAgents(
   return loadedAgents;
 }
 
-let telemetryProcessCrashHooksInstalled = false;
-
 function telemetrySurfaceForCommand(safeSubcommand: string): "worker" | "agent-server" | "cli" {
   if (safeSubcommand === "worker" || safeSubcommand === "workers" || safeSubcommand === "code-worker") return "worker";
   if (safeSubcommand === "serve" || safeSubcommand === "dev" || safeSubcommand === "studio") return "agent-server";
   return "cli";
-}
-
-function installTelemetryCrashHooks(
-  telemetryMod: typeof import("./telemetry/index.js"),
-  subcommand: string | undefined
-): void {
-  if (telemetryProcessCrashHooksInstalled) return;
-  telemetryProcessCrashHooksInstalled = true;
-  const safeSubcommand = telemetryMod.sanitizeCliSubcommand(subcommand);
-  const surface = telemetrySurfaceForCommand(safeSubcommand);
-  // Node 22 fires uncaughtExceptionMonitor for both uncaught exceptions and unhandled rejections
-  // (default --unhandled-rejections=throw) without altering Node's default non-zero crash exit.
-  process.on("uncaughtExceptionMonitor", (error, origin) => {
-    try {
-      const client = telemetryMod.getTelemetryClient({ env: process.env, version: cliVersion() });
-      client.captureCrash("cli_crash", error, {
-        subcommand: safeSubcommand,
-        surface,
-        signal: origin === "unhandledRejection" ? "unhandledRejection" : "uncaughtException"
-      });
-      // The crash is already on disk (captureCrash persists synchronously). This queues the rest and starts the
-      // flusher when the process lives long enough; otherwise the next command's exit sends it.
-      void client.flushDetached();
-    } catch {
-      // Never interfere with Node crash reporting.
-    }
-  });
 }
 
 async function withCliTelemetry(args: string[], fn: () => Promise<void>): Promise<void> {
@@ -12101,12 +12307,16 @@ async function withCliTelemetry(args: string[], fn: () => Promise<void>): Promis
   const command = args[0];
   const isJsonCli = args.includes("--json");
   const telemetryMod = await import("./telemetry/index.js");
+  const startsServer = telemetrySurfaceForCommand(telemetryMod.sanitizeCliSubcommand(command)) === "agent-server"; // `"telemetry": false` counts in the project the command works in, here or behind a flag.
+  const workspaceRoot = telemetryMod.namedProject(args, startsServer);
   const telemetry = telemetryMod.getTelemetryClient({
     env: process.env,
     version: cliVersion(),
-    isTty: process.stdout.isTTY === true
+    isTty: process.stdout.isTTY === true,
+    ...(workspaceRoot !== undefined ? { workspaceRoot } : {})
   });
   if (
+    telemetry.isEnabled() &&
     process.stderr.isTTY === true &&
     !isJsonCli &&
     command !== "--version" &&
@@ -12119,20 +12329,24 @@ async function withCliTelemetry(args: string[], fn: () => Promise<void>): Promis
       process.stderr.write(`${notice}\n`);
     }
   }
-  if (telemetry.isEnabled()) {
-    installTelemetryCrashHooks(telemetryMod, command);
-  }
   const safeSubcommand = telemetryMod.sanitizeCliSubcommand(command);
-  const surface = telemetrySurfaceForCommand(safeSubcommand);
+  const surface = telemetrySurfaceForCommand(safeSubcommand); if (startsServer) telemetryMod.passOnNamedProject(workspaceRoot, process.env);
+  if (telemetry.isEnabled()) {
+    telemetryMod.installCrashHook({ subcommand: safeSubcommand, surface, start: "standard", version: cliVersion(), ...(workspaceRoot !== undefined ? { workspaceRoot } : {}), sender: () => telemetryMod });
+  }
   let threw = false;
+  let note: ReturnType<typeof takeExitNote>;
   try {
     await fn();
   } catch (error) {
     threw = true;
-    if (telemetry.isEnabled() && !telemetryMod.isExpectedCliUserError(error, command)) {
+    // The note was made from the error itself; what arrives here can be a copy with a key masked in its message.
+    note = takeExitNote() ?? telemetryMod.exitNoteOf(error, command);
+    if (telemetry.isEnabled() && !note.declared && !telemetryMod.isExpectedCliUserError(error, command)) {
       telemetry.captureCrash("cli_crash", error, {
         subcommand: safeSubcommand,
         surface,
+        start: "standard",
         signal: "unhandledError"
       });
     }
@@ -12141,12 +12355,14 @@ async function withCliTelemetry(args: string[], fn: () => Promise<void>): Promis
     if (command !== undefined && command !== "telemetry" && telemetry.isEnabled()) {
       const durationMs = Date.now() - startedAt;
       const exitCode = typeof process.exitCode === "number" ? process.exitCode : (threw ? 1 : 0);
+      note ??= takeExitNote();
       telemetry.capture("cli_invoked", {
         subcommand: safeSubcommand,
         exit_code: exitCode,
         duration_ms: durationMs,
         duration_bucket: telemetryMod.bucketDurationMs(durationMs),
-        is_json: isJsonCli
+        is_json: isJsonCli,
+        ...telemetryMod.exitReasonProperties(note, exitCode)
       });
       if (safeSubcommand === "memory" && args[1] && !args[1].startsWith("-")) {
         const allowedMemoryVerbs = new Set(["put", "recall", "search", "list", "get", "forget", "erase", "delete", "dream", "export", "import", "stats", "inspect"]);
@@ -12197,6 +12413,14 @@ async function writeHostedHelpBanner(command: string, args: readonly string[]): 
   const banner = hostedHelpBanner(canonicalHelpNames(command).family);
   if (banner !== undefined) process.stdout.write(`${banner}\n\n`);
 }
-import { withRemoteWorkerRunAdvice, withWorkerRunAdvice, workerMissingProviderHints, workerProviders } from "./worker-provider-alias.js"; import { openNamedMemoryFile } from "./project-memory-store.js";
+/** In a terminal, bare `omega` names a sign-in found on this machine when it is all that is needed to chat. */
+async function printFoundLoginWelcome(): Promise<boolean> {
+  if (process.stdout.isTTY !== true) return false;
+  const text = (await import("./found-logins.js")).foundLoginWelcome(process.env, process.cwd());
+  if (text !== undefined) process.stdout.write(text);
+  return text !== undefined;
+}
+import { withRemoteWorkerRunAdvice, withWorkerRunAdvice, workerMissingProviderHints, workerProviders } from "./worker-provider-alias.js"; import { openNamedMemoryFile } from "./project-memory-store.js"; import { noteFirstStart } from "./first-start.js";
 import { pathSegment } from "./path-segment.js";
 import { requirePermittedModel } from "./model-policy.js";
+import { lastingEntry } from "./update/ready-copy.js"; // last, so no line above moves

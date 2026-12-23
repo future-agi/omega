@@ -236,7 +236,7 @@ export async function gaiaCommand(argv: string[], options: { readonly fetchFn?: 
   const json = argv.includes("--json");
   const model = flag(argv, "--model");
   if (model !== undefined && !/^[^:\s]+:\S+$/.test(model)) {
-    process.stderr.write(`error: --model must be <provider>:<model>, for example openai:gpt-4o-mini (got ${maskEchoedSpan(JSON.stringify(model))})\n`);
+    process.stderr.write(`error: --model must be <provider>:<model>, for example openai:gpt-6-luna (got ${maskEchoedSpan(JSON.stringify(model))})\n`);
     return 2;
   }
   const maxRaw = flag(argv, "--max");

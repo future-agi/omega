@@ -13,6 +13,7 @@ import {
   registerSettleCleanup,
   runSettleCleanups,
 } from "./settle-fixture.test-helper.js";
+import { promptTakesEnter } from "./prompt-ready.test-helper.js";
 import { TRUST_ENTER_HOLD_MS, TRUST_ENTER_REPEAT_MS } from "./trust-enter-hold.js";
 import type { TuiStatus } from "./types.js";
 
@@ -88,7 +89,7 @@ async function openCard(waiting: readonly string[]) {
       }
       if (answer === "trust") {
         stdin.write(UP);
-        await sleep(50);
+        await promptTakesEnter();
       }
       stdin.write(ENTER);
       holding = setInterval(() => stdin.write(ENTER), REPEAT_MS);

@@ -34,6 +34,7 @@ describe("chat memory modes", () => {
       agent: agents[1],
       task: "inspect the fixture",
       memory: "summary",
+      tries: 1,
     });
     expect(parseBackgroundCommand("--memory=isolate inspect docs", agents)).toMatchObject({
       ok: true,

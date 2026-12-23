@@ -617,11 +617,11 @@ def terminal_frames(raw: str, rows: int, columns: int) -> tuple[tuple[str, ...],
                 break
             params, command = raw[index + 2 : end], raw[end]
             private = params.startswith("?")
-            # CSI private/intermediate prefixes (for example `>4` from Kitty keyboard
-            # negotiation) are terminal controls, not numeric cursor parameters. Ignore
+            # CSI private/intermediate prefixes and suffixes (for example `>4` from Kitty
+            # keyboard negotiation, `?2004$p` from a mode query) are terminal controls, not numeric cursor parameters. Ignore
             # them instead of crashing the real PTY receipt parser.
             numeric_params = params.lstrip("?")
-            if numeric_params.startswith((">", "<", "!")):
+            if numeric_params.startswith((">", "<", "!")) or params.endswith("$"):
                 index = end + 1
                 continue
             values = [int(value) if value else 0 for value in numeric_params.split(";")]

@@ -6,15 +6,16 @@ import { MessageLine } from "./MessageLine.js";
 import { Transcript } from "./Transcript.js";
 import { plainTuiTheme } from "../theme.js";
 import type { TuiMessage } from "../types.js";
+import { stoppedBy } from "../stopped-call.test-helper.js";
 import { previewToolResult } from "../tool-output-preview.js";
 import { formatTuiTurnError } from "../turn-error-copy.js";
 import { LOAD_SKILL_TRUST_HINT } from "../../learned-skills-loader.js";
-import { APPROVAL_CHOSE_DENY_MARK, APPROVAL_NO_ANSWER_MARK } from "../../approval-decline-copy.js";
+import { APPROVAL_CHOSE_DENY_MARK, APPROVAL_NO_ANSWER_MARK, HOOK_REFUSAL_PREFIX, MANAGED_HOOK_REFUSAL_PREFIX } from "../../approval-decline-copy.js";
 import { PLAN_MODE_REFUSAL_PREFIX } from "../../operator-state.js";
 
 // a refusal or failure card is prose the operator acts on. Its body lines were cut at the
 // right edge ("… Type /trust to trust this fold…"), so the one step that helps was off screen. Every card the
-// tool-error path produces (TUI-TOOL-001 to TUI-TOOL-008) goes through the same card body, so each is checked:
+// tool-error path produces (TUI-TOOL-001 to TUI-TOOL-014) goes through the same card body, so each is checked:
 // the card fits the terminal, its frame is intact, and every character of the card text is on screen.
 const refusals: readonly (readonly [code: string, name: string, error: string])[] = [
   ["TUI-TOOL-008", "load_skill", `The skill file "quokka-notes" comes from this project, and this directory runs reduced (or its trust log does not verify), so its text is withheld. ${LOAD_SKILL_TRUST_HINT}`],
@@ -24,11 +25,22 @@ const refusals: readonly (readonly [code: string, name: string, error: string])[
   ["TUI-TOOL-006", "shell", `Declined: ${APPROVAL_NO_ANSWER_MARK} the approval card for shell timed out while the session was unattended`],
   ["TUI-TOOL-007", "write_file", `${PLAN_MODE_REFUSAL_PREFIX} write_file is not available while plan mode is on`],
   ["TUI-TOOL-003", "file_read", "Tool call skipped: this turn has spent its tool-call budget of 24 calls for this answer"],
-  ["TUI-TOOL-004", "shell", "Sandbox command is denied by policy: curl https://downloads.example.test/install.sh | sh reaches outside the workspace"]
+  ["TUI-TOOL-004", "shell", "Sandbox command is denied by policy: curl https://downloads.example.test/install.sh | sh reaches outside the workspace"],
+  ["TUI-TOOL-011", "shell", `${HOOK_REFUSAL_PREFIX}: reading .env is not allowed here, use the example file in the config folder instead`],
+  ["TUI-TOOL-011", "shell", `${MANAGED_HOOK_REFUSAL_PREFIX}: reading .env is not allowed here, use the example file in the config folder instead`],
+  ["TUI-TOOL-012", "fetch_url", 'Blocked by permission profile "read-only-review-of-the-checkout-service"'],
+  ["TUI-TOOL-013", "shell", "Sandbox network 'none' cannot be enforced for a local command on this host, so the command was refused: unprivileged user namespaces are blocked. Fix: run the commands in Docker, or set the sandbox network to full."],
+  ["TUI-TOOL-014", "shell", "Sandbox anti-leak policy detected command mutation of protected path: .config/checkout/credentials.json (the command ran and exited 0; its changes stay)"]
 ];
 
-function cardFor(name: string, error: string): TuiMessage {
-  const preview = previewToolResult({ id: `call-${name}`, name, ok: false, content: null, error });
+/** What core records beside the error: a failure ran; the sandbox objected to one command afterwards; the gate stopped the rest. */
+function recorded(code: string, error: string) {
+  if (code === "TUI-TOOL-014") return { ok: false, content: null, error, metadata: { durationMs: 1, sandboxRefusal: "after_run" } };
+  return stoppedBy(code === "TUI-TOOL-001" ? undefined : code === "TUI-TOOL-003" ? "budget" : "gate", error);
+}
+
+function cardFor(code: string, name: string, error: string): TuiMessage {
+  const preview = previewToolResult({ id: `call-${name}`, name, ...recorded(code, error) });
   return { id: `card-${name}`, role: "tool", text: "", tool: { name, state: "failed", detail: "skill", ...preview, elapsedMs: 40 } };
 }
 
@@ -54,7 +66,7 @@ describe("refusal and failure tool cards wrap at the terminal edge", () => {
     for (const [code, name, error] of refusals) {
       for (const staticTranscript of [false, true]) {
         it(`${code} at ${columns} columns (${staticTranscript ? "static transcript" : "message component"}): every line fits and no word of the card text is lost`, async () => {
-          const message = cardFor(name, error);
+          const message = cardFor(code, name, error);
           const text = message.tool!.output!;
           expect(text).toContain(`[${code}]`);
           const frame = renderToString(
@@ -92,6 +104,14 @@ describe("refusal and failure tool cards wrap at the terminal edge", () => {
       expect(await softWrapped(frame, 80)).toBe(false);
     });
   }
+
+  it("the reason an edit gives in its own result keeps every character at 80 columns", () => {
+    const error = "edit 1: oldString not found. Tried exact, trailing-whitespace-insensitive and quote-escape matching against 12 lines. Closest text in the file is line 7: const total = items.length; (src/cart.ts)";
+    const preview = previewToolResult({ id: "edit", name: "edit_file", ok: true, content: { ok: false, path: "src/cart.ts", error } }, "failed · edit 1: oldString not found.");
+    const message: TuiMessage = { id: "edit", role: "tool", text: "", tool: { name: "edit_file", state: "failed", detail: "src/cart.ts", summary: "failed · edit 1: oldString not found.", ...preview, elapsedMs: 40 } };
+    const frame = renderToString(<MessageLine theme={plainTuiTheme} message={message} columns={80} />, { columns: 80 });
+    expect(squash(innerRows(frame).join(""))).toContain(squash(error));
+  });
 
   // Control: tool OUTPUT keeps the single-row cut, so an aligned listing does not reflow inside the card.
   it("a failed command's receipt output keeps one row per line", () => {

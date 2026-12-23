@@ -10,7 +10,7 @@
 import { createHash } from "node:crypto";
 import { randomBytes } from "node:crypto";
 import {
-  closeSync, fstatSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, readlinkSync, readSync, renameSync, rmSync, statSync, writeFileSync
+  closeSync, existsSync, fstatSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, readlinkSync, readSync, renameSync, rmSync, statSync, writeFileSync
 } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -30,11 +30,13 @@ import {
   type OmegaPluginIntegrity,
   type OmegaPluginIntegrityCheck,
   type OmegaPluginManifest,
+  type OmegaPluginManifestParse,
   type OmegaPluginRegistry,
   withFileLock
 } from "@omega/core";
 
 import { connectHomeDir } from "./connect/store.js";
+import { adaptExternalPlugin, readExternalPluginSource } from "./plugin-import.js";
 
 /**
  * Directories the file walk never enters. `dist/` and `build/` ARE walked: a server built there is the
@@ -369,21 +371,32 @@ export function loadPluginFromDirectory(root: string, options: PluginLoadOptions
  */
 export function recomputePluginIntegrity(
   root: string,
-  options: { readonly legacyWalk?: boolean; readonly legacyDigest?: boolean; readonly withoutDependencies?: boolean } = {}
+  options: { readonly legacyWalk?: boolean; readonly legacyDigest?: boolean; readonly withoutDependencies?: boolean; readonly beforeSandbox?: boolean } = {}
 ): PluginLoadResult {
-  return loadPlugin(root, options.legacyWalk === true, options.legacyDigest === true, options.withoutDependencies !== true);
+  return loadPlugin(root, options.legacyWalk === true, options.legacyDigest === true, options.withoutDependencies !== true, {}, options.beforeSandbox === true);
 }
 
-function loadPlugin(root: string, legacyWalk: boolean, legacyDigest = false, withDependencies = true, options: PluginLoadOptions = {}): PluginLoadResult {
+function readPluginManifest(root: string, beforeSandbox: boolean): OmegaPluginManifestParse {
   const manifestPath = path.join(root, OMEGA_PLUGIN_MANIFEST_FILE);
-  let raw: unknown;
-  try {
-    raw = JSON.parse(readFileSync(manifestPath, "utf8"));
-  } catch (err) {
-    const reason = err instanceof Error ? err.message : String(err);
-    return { ok: false, errors: [`cannot read ${manifestPath}: ${reason}`] };
+  if (existsSync(manifestPath)) {
+    try {
+      const value: unknown = JSON.parse(readFileSync(manifestPath, "utf8"));
+      return parseOmegaPluginManifest(beforeSandbox ? asReadBeforeSandbox(value) : value);
+    } catch (err) {
+      const reason = err instanceof Error ? err.message : String(err);
+      return { ok: false, errors: [`cannot read ${manifestPath}: ${reason}`] };
+    }
   }
-  const parsed = parseOmegaPluginManifest(raw);
+  const external = readExternalPluginSource(root);
+  if (external !== undefined) return adaptExternalPlugin(root, external);
+  return {
+    ok: false,
+    errors: [`cannot read ${manifestPath}: no omega.plugin.json or supported Claude Code, Codex or Gemini CLI manifest was found`]
+  };
+}
+
+function loadPlugin(root: string, legacyWalk: boolean, legacyDigest = false, withDependencies = true, options: PluginLoadOptions = {}, beforeSandbox = false): PluginLoadResult {
+  const parsed = readPluginManifest(root, beforeSandbox);
   if (!parsed.ok) return { ok: false, errors: parsed.errors };
 
   const walked = walkPluginFiles(root, legacyWalk ? LEGACY_SKIPPED_DIRS : SKIPPED_DIRS);
@@ -449,17 +462,20 @@ export function isLegacyManifestDigest(plugin: InstalledOmegaPlugin): boolean {
 export function pluginIntegrityCheck(plugin: InstalledOmegaPlugin): OmegaPluginIntegrityCheck {
   let recomputed: PluginLoadResult;
   try {
-    recomputed = recomputePluginIntegrity(plugin.root, {
+    const recordedWith = {
       legacyWalk: isLegacyPluginIntegrity(plugin), legacyDigest: isLegacyManifestDigest(plugin), withoutDependencies: isLegacyDependencyRecord(plugin)
-    });
+    };
+    const matches = (current: PluginLoadResult): boolean =>
+      current.ok && (current.integrity.fingerprint === plugin.integrity.fingerprint || matchesEarlierManifestForm(plugin, current));
+    recomputed = recomputePluginIntegrity(plugin.root, recordedWith);
+    if (matches(recomputed)) return { status: "ok" };
+    // An earlier version did not know the sandbox's manifest fields, so its fingerprint has none of them.
+    if (plugin.sandboxRules === undefined && matches(recomputePluginIntegrity(plugin.root, { ...recordedWith, beforeSandbox: true }))) return { status: "ok" };
   } catch (err) {
     return { status: "unreadable", detail: maskCaughtErrorText(err, err instanceof Error ? err.message : String(err)) };
   }
   if (!recomputed.ok) return { status: "unreadable", detail: recomputed.errors.join("; ") };
-  if (recomputed.integrity.fingerprint !== plugin.integrity.fingerprint && !matchesEarlierManifestForm(plugin, recomputed)) {
-    return { status: "drifted", recorded: plugin.integrity.fingerprint, actual: recomputed.integrity.fingerprint };
-  }
-  return { status: "ok" };
+  return { status: "drifted", recorded: plugin.integrity.fingerprint, actual: recomputed.integrity.fingerprint };
 }
 
 /** Read the installed-plugin registry. A missing/corrupt file reads as EMPTY, never as a throw. */
@@ -494,8 +510,8 @@ export function readPluginRegistry(
     return EMPTY_OMEGA_PLUGIN_REGISTRY;
   }
   const registry = parseOmegaPluginRegistry(raw, (value) => {
-    const parsed = parseOmegaPluginManifest(value);
-    return parsed.ok ? parsed.manifest : undefined;
+    const parsed = parseOmegaPluginManifest(value), usable = parsed.ok ? parsed : parseOmegaPluginManifest(withPrintableText(value));
+    return usable.ok ? usable.manifest : undefined;
   });
   if (registry.plugins.length < record["plugins"].length) {
     onFailure?.(`${record["plugins"].length - registry.plugins.length} of ${record["plugins"].length} entries are invalid`);
@@ -586,10 +602,29 @@ export function installedPluginRecord(options: {
     installedAt: options.now,
     source: { kind: "local", path: options.root },
     manifest: options.manifest,
-    integrity: options.integrity
+    integrity: options.integrity,
+    sandboxRules: 1
   };
 }
 
+/** The `omega chat --plugin-dir` folders as enabled plugins for one session, the first folder for each id. The registry is neither read nor written. */
+export function sessionPluginRecords(roots: readonly string[]): {
+  readonly plugins: readonly InstalledOmegaPlugin[];
+  readonly failed: readonly { readonly root: string; readonly errors: readonly string[] }[];
+} {
+  const plugins: InstalledOmegaPlugin[] = [];
+  const failed: { root: string; errors: readonly string[] }[] = [];
+  for (const root of roots) {
+    const loaded = loadPluginFromDirectory(root);
+    const first = loaded.ok ? plugins.find((plugin) => plugin.id === loaded.manifest.id) : undefined;
+    if (first !== undefined) {
+      failed.push({ root, errors: [`${first.root} has the same plugin id, ${first.id}, and is used`] });
+    } else if (loaded.ok) {
+      plugins.push(installedPluginRecord({ root, manifest: loaded.manifest, integrity: loaded.integrity, enabled: true, now: new Date().toISOString() }));
+    } else failed.push({ root, errors: loaded.errors });
+  }
+  return { plugins, failed };
+}
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { maskCaughtErrorText } from "./environment-variable-name.js";
 
@@ -613,3 +648,30 @@ function matchesEarlierManifestForm(plugin: InstalledOmegaPlugin, current: Extra
     omegaPluginIntegrity(notLoaded, integrity.files, options)
   ].some((form) => form.fingerprint === plugin.integrity.fingerprint);
 }
+/**
+ * A stored manifest with its text's control characters written out. An earlier version installed manifests whose names hold
+ * them; read this way, such a plugin is still listed and can be removed, and the other plugins stay changeable. It is never
+ * started: its manifest on disk is refused, so its integrity check answers unreadable.
+ */
+function withPrintableText(value: unknown): unknown {
+  return JSON.parse(JSON.stringify(value ?? null), (_key, item: unknown) => (typeof item === "string" ? printableLine(item) : item));
+}
+/** The manifest as 1.9.0 and earlier read it: they passed over the keys that came later, and took `commands` as declared and not loaded. */
+function asReadBeforeSandbox(value: unknown): unknown {
+  const without = (record: unknown, ...keys: readonly string[]): unknown =>
+    typeof record !== "object" || record === null || Array.isArray(record)
+      ? record
+      : Object.fromEntries(Object.entries(record).filter(([key]) => !keys.includes(key)));
+  const manifest = without(value, "compatibility") as Record<string, unknown>;
+  const contributes = without(manifest?.["contributes"]) as Record<string, unknown> | undefined;
+  if (!Array.isArray(contributes?.["mcpServers"])) return manifest;
+  return {
+    ...manifest,
+    contributes: {
+      ...contributes,
+      ...(Object.hasOwn(contributes, "commands") ? { commands: ["not loaded"] } : {}),
+      mcpServers: contributes["mcpServers"].map((server: unknown) => without(server, "network", "confine"))
+    }
+  };
+}
+import { printableLine } from "./chat/terminal-text-sanitizer.js";

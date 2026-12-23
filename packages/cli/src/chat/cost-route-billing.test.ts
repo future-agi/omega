@@ -33,6 +33,9 @@ import { resolveConnectBackend } from "../connect/backend.js";
 import { createGatewayChatProvider, gatewayTurnCost, withGatewayRunBilling } from "./gateway-billed-cost.js";
 import { OmegaConnectStore, type ConnectVendor } from "../connect/store.js";
 import { RedactedSecret } from "../connect/redacted-secret.js";
+import { useOwnOmegaHome } from "./own-omega-home.test-helper.js";
+
+useOwnOmegaHome();
 
 const DIR = mkdtempSync(path.join(tmpdir(), "omega-cost-route-billing-"));
 afterAll(() => rmSync(DIR, { recursive: true, force: true }));

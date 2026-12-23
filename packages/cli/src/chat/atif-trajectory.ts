@@ -105,7 +105,7 @@ export interface AtifRecorderOptions {
   readonly modelName: string;
   readonly reasoningEffort?: string;
   readonly tools?: readonly ToolDefinition[];
-  readonly priceUsage?: (usage: ModelUsage, responseModel?: string) => AtifPriceResult | undefined;
+  readonly priceUsage?: (usage: ModelUsage, responseModel?: string, serviceTier?: string) => AtifPriceResult | undefined;
 }
 
 export interface AtifTrajectoryRecorder {
@@ -154,7 +154,7 @@ export function resolveLaunchReasoningEffort(
   }
   const normalized = normalizeChatEffortMode(lower);
   if (normalized === undefined) return undefined;
-  return { raw: normalized, wire: normalized };
+  return normalized === "off" ? { raw: normalized } : { raw: normalized, wire: normalized };
 }
 
 /** Parse a positive integer launch option from CLI flag or env variable. */
@@ -411,7 +411,9 @@ export function createAtifTrajectoryRecorder(options: AtifRecorderOptions): Atif
     },
 
     observeTrace(event: TraceEvent): void {
-      if (event.kind === "run.started" && activeRunId === undefined) {
+      // The chat hands this recorder only its turn's foreground run, so every run.started is that run.
+      // A retried attempt starts a new one; keeping the first id dropped every later step of the turn.
+      if (event.kind === "run.started") {
         activeRunId = event.runId;
         activeTraceId = event.traceId;
         return;
@@ -470,7 +472,7 @@ export function createAtifTrajectoryRecorder(options: AtifRecorderOptions): Atif
               ...(rawCacheWrite !== undefined ? { cacheWriteInputTokens: rawCacheWrite } : {}),
               ...(rawReasoningTokens !== undefined ? { reasoningTokens: rawReasoningTokens } : {}),
             },
-            responseModel,
+            responseModel, typeof data.serviceTier === "string" ? data.serviceTier : undefined
           );
           stepCostUsd = finiteNonNegFloat(priced?.usd);
         }

@@ -14,6 +14,9 @@ import { restoreChatUsageAccounting } from "../session-controls.js";
 import type { ChatHardBudgetController } from "../hard-budget.js";
 import { createLiveTuiController } from "./live-controller.js";
 import type { ChatTuiController, TuiEventHandlers, TuiMessage, TuiStatus } from "./types.js";
+import { useOwnOmegaHome } from "../own-omega-home.test-helper.js";
+
+useOwnOmegaHome();
 
 const caps = vi.hoisted(() => ({ made: [] as { spentUsd: () => number }[] }));
 vi.mock("../hard-budget.js", async (importOriginal) => {

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { InMemoryDurableRunStore, type AgentSpec, type Message } from "@omega/core";
 import { createFreshStartSlashCommand } from "./fresh-start-surface.js";
 import { loadSessionTranscript } from "./session-controls.js";
+import { unansweredMessageNote } from "./session-saves.js";
 
 const AGENT: AgentSpec = {
   id: "omega-chat",
@@ -63,5 +64,8 @@ describe("checkpoint-fresh slash command", () => {
     expect(loaded.ok && loaded.history[0]?.content).toContain(
       "Fix the parser and keep the existing API.",
     );
+    // The brief is the chat's own text: a resumed chat must not ask for it to be sent again.
+    expect(unansweredMessageNote(history)).toBeUndefined();
+    expect(loaded.ok && unansweredMessageNote(loaded.history)).toBeUndefined();
   });
 });

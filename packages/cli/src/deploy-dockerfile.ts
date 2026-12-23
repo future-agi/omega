@@ -10,7 +10,8 @@ import { deployOutputDestination, writeDeployOutput } from "./deploy-output-file
 import path from "node:path";
 import { localDockerImageContext, type ImageContext } from "@omega/agent-server";
 import { parseImageArgs } from "./deploy-build.js";
-import type { DeployCommandIo } from "./deploy-command.js";
+import { excludedLines, type DeployCommandIo } from "./deploy-command.js";
+import { allowedFileNotes } from "./deploy-walk-output.js";
 
 /** Where the dependency image's build context goes inside the output directory. */
 const DEPENDENCIES_DIR = "dependencies";
@@ -23,6 +24,7 @@ export async function deployDockerfileCommand(args: readonly string[], io: Deplo
   }
   // Own field only: an inherited buildOverrides must not reach the Dockerfile.
   const buildOverrides = Object.hasOwn(parsed, "buildOverrides") ? parsed.buildOverrides : undefined;
+  for (const line of allowedFileNotes(parsed.projectPath, Object.hasOwn(parsed, "allowSecretFiles") ? parsed.allowSecretFiles! : [])) io.printError(line);
   const context = localDockerImageContext({
     projectPath: parsed.projectPath,
     ...(buildOverrides === undefined ? {} : { buildOverrides }),
@@ -121,7 +123,7 @@ function writtenLines(context: ImageContext, out: string): string[] {
         "omega deploy --local-docker build the default runtime image there when it is missing and do not read OMEGA_RUNTIME_IMAGE " +
         "(only omega deploy dockerfile and --compose do)",
     `  Bundle          ${context.bundle.files.length} files, sha256 ${context.bundle.sha256}`,
-    ...(context.bundle.excluded.length === 0 ? [] : [`  Left out        ${context.bundle.excluded.map((item) => `${item.path} (${item.reason})`).join(", ")}`])
+    ...excludedLines(context.bundle.excluded)
   ];
 }
 

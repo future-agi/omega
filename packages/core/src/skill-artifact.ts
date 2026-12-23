@@ -270,11 +270,11 @@ const SECRET_PATTERNS: ReadonlyArray<{ pattern: RegExp; label: string }> = [
   },
   // JWT literals (three base64url segments starting with eyJ)
   {
-    pattern: /(?<![A-Za-z0-9])eyJ[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]{4,}(?![A-Za-z0-9-])/,
+    pattern: /(?<![A-Za-z0-9])eyJ(?<!(?<![A-Za-z0-9])eyJ[A-Za-z0-9_-]*?eyJ)[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]{4,}(?![A-Za-z0-9-])/,
     label: "JWT token literal"
   },
   // Basic-auth credentialed URLs
-  { pattern: /\b[a-z][a-z0-9+.-]*:\/\/[^\s/:@]+:[^\s/@]+@[^\s"']+/i, label: "credentialed URL" },
+  { pattern: /\b[a-z](?<!\b[a-z][a-z0-9+.-]*?\b[a-z])[a-z0-9+.-]*:\/\/[^\s/:@]+:[^\s/@]+@[^\s"']+/i, label: "credentialed URL" },
   // URL query secrets (?api_key=..., &access_token=..., &token=...)
   {
     pattern: /[?&](?:api[_-]?key|apikey|access[_-]?token|refresh[_-]?token|auth[_-]?token|token|secret|client[_-]?secret|password|passwd|pwd)=[^&#\s"']+/i,
@@ -300,7 +300,7 @@ const SECRET_PATTERNS: ReadonlyArray<{ pattern: RegExp; label: string }> = [
   },
 ];
 
-const CARD_CANDIDATE_RE = /(?<![\d-])(?<!(?=[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}(?![0-9a-fA-F]))[0-9a-fA-F-]{0,35})(?:\d[ -]?){12,18}\d(?![\d-])/g; // not inside a UUID
+const CARD_CANDIDATE_RE = /(?:(?<![\d-])|(?<=[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}-)(?=(?:3[47](?:[ -]?\d){13}|(?:4\d|5[1-5]|2[2-7]|35|6[0245])(?:[ -]?\d){14})(?![\dA-Za-z-])))(?<!(?=[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}(?![0-9a-fA-F]))[0-9a-fA-F-]{0,35})(?:\d[ -]?){12,18}\d(?![\d-])/g; // not inside a UUID; right after `<uuid>-` only a 15 or 16 digit card number, never a counter or a timestamp
 
 function luhnValidCard(digits: string): boolean {
   if (digits.length < 13 || digits.length > 19) return false;

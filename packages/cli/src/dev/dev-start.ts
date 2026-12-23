@@ -22,6 +22,7 @@ import { removeStaleStudioOpenPage } from "./dev-open.js";
 import { DEFAULT_STUDIO_PORT, startOnFreePort } from "./dev-port.js";
 import { retentionFailureLine, tracingChangeLine } from "./dev-print.js";
 import { problemLine } from "./dev-human-print.js";
+import { servedModelRefusal } from "../model-policy.js";
 import { writeStudioTokenFile } from "./token-file.js";
 
 
@@ -186,7 +187,7 @@ export async function startStudioDev(args: StudioDevArgs, options: StudioDevStar
   const loadedSince = Date.now();
   const worker = await StudioWorkerHost.start({
     target, root, reload: args.reload, ...(deployment.workerEnv === undefined ? {} : { env: deployment.workerEnv }), ...(args.inspectPort === undefined ? {} : { inspectPort: args.inspectPort }),
-    ...(args.pythonDebug === undefined ? {} : { pythonDebug: args.pythonDebug }), contentLane: args.contentLane !== "off"
+    ...(args.pythonDebug === undefined ? {} : { pythonDebug: args.pythonDebug }), contentLane: args.contentLane !== "off", modelRefusal: servedModelRefusal(process.env)
   });
   let devStore: StudioDevStore | undefined;
   let runEvents: { stop(): Promise<void> } | undefined;
@@ -395,7 +396,7 @@ async function startObservedStudioDev(args: StudioDevArgs, _options: StudioDevSt
     observation.setShutdown(stop); healthy();
     const loadedSince = Date.now();
     worker = await StudioWorkerHost.start({ target, root, reload: args.reload, ...(deployment.workerEnv === undefined ? {} : { env: deployment.workerEnv }),
-      ...(args.inspectPort === undefined ? {} : { inspectPort: args.inspectPort }), ...(args.pythonDebug === undefined ? {} : { pythonDebug: args.pythonDebug }), contentLane: args.contentLane !== "off", observation: observation.options });
+      ...(args.inspectPort === undefined ? {} : { inspectPort: args.inspectPort }), ...(args.pythonDebug === undefined ? {} : { pythonDebug: args.pythonDebug }), contentLane: args.contentLane !== "off", observation: observation.options, modelRefusal: servedModelRefusal(process.env, () => undefined) }); // its host captures stderr
     const host = worker;
     // Independent of print: a PREENTRY reload refusal can precede carrier construction.
     unsubscribe = host.subscribe(({ event }) => {

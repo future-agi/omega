@@ -88,7 +88,7 @@ export function startTuiModelSwitch(
       : controller.switchModel(vendor, modelId);
     return {
       kind: "controller-switch",
-      result: switched.then((result) => persistSwitchOutcome(result, persist)),
+      result: switched.then((result) => persistSwitchOutcome(result, persist, modelId !== undefined)),
     };
   }
   if (modelId !== undefined && controller.dispatchSlash !== undefined) {
@@ -203,6 +203,7 @@ function buildCheaperSuggestion(cheaper: CheaperAlternative): string {
 function persistSwitchOutcome(
   result: TuiModelSwitchResult,
   persist: TuiModelSwitchPersistOptions,
+  named: boolean,
 ): TuiModelSwitchOutcome {
   if (!result.ok) {
     return result;
@@ -211,10 +212,32 @@ function persistSwitchOutcome(
     return { ...result, scope: "session" };
   }
   try {
-    (persist.persistModelChoice ?? setProjectChatModelChoice)(persist.workspaceRoot, result.vendor, result.model);
+    if (persist.persistModelChoice !== undefined) persist.persistModelChoice(persist.workspaceRoot, result.vendor, result.model);
+    else setProjectChatModelChoice(persist.workspaceRoot, result.vendor, result.model, named);
     return { ...result, savedForProject: true, scope: "project" };
   } catch {
     // Fail-soft: the live switch already succeeded; the project default was not changed.
     return { ...result, scope: "session" };
   }
 }
+
+const savedWhere = (result: TuiModelSwitchOutcome & { readonly ok: true }): string =>
+  result.savedForProject === true
+    ? " (saved for this project)"
+    : result.scope === "session" ? " (session only; project default unchanged)" : "";
+
+/**
+ * The line a finished switch prints, with the model as {@link modelWithProvider} and the status line write it. When the
+ * chat moved to another provider that one is always named, also where the model's own id says whose it is.
+ */
+export function modelSwitchedLine(
+  result: TuiModelSwitchOutcome & { readonly ok: true },
+  from: string | undefined,
+): string {
+  const { vendor, model } = result;
+  const shown = modelWithProvider(model, vendor);
+  const moved = vendor !== from && vendor !== "echo" && shown === model && !model.startsWith(`${vendor}/`);
+  return `✓ model → ${moved ? `${vendor}/${model}` : shown}${savedWhere(result)}`;
+}
+// Imported last (imports are hoisted) so the line numbers above stay put.
+import { modelWithProvider } from "../session-model-label.js";

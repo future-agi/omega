@@ -98,6 +98,8 @@ async function startWorld(mcp?: "deaf" | "silent") {
   const sent: string[] = [];
   const asked: string[] = [];
   const held: ServerResponse[] = [];
+  /** What happens to the next replies, in order: the connection is closed without an answer, or Telegram refuses. */
+  const failSends: Array<"close" | "refuse"> = [];
   const holdSends = { on: false, waiting: [] as Array<() => void> };
   /** A stop's last getUpdates takes 0.9 s, and the sends still held are accepted `acceptAfterMs` into it. */
   const lastConfirmation = { acceptAfterMs: undefined as number | undefined, seen: 0 };
@@ -144,6 +146,10 @@ async function startWorld(mcp?: "deaf" | "silent") {
           return;
         }
         if (url.pathname.endsWith("/sendMessage")) {
+          const failure = failSends.shift();
+          if (failure === "close") return void req.socket.destroy();
+          if (failure === "refuse")
+            return json(res, { ok: false, error_code: 403, description: "Forbidden: blocked" });
           sent.push((JSON.parse(body) as { text: string }).text);
           signal.changed();
           const accept = (): void => json(res, { ok: true, result: { message_id: 1 } });
@@ -254,6 +260,7 @@ async function startWorld(mcp?: "deaf" | "silent") {
     sent,
     asked,
     held,
+    failSends,
     holdSends,
     lastConfirmation,
     model,
@@ -320,6 +327,11 @@ async function startWorld(mcp?: "deaf" | "silent") {
       return {
         output: () => output,
         kill: (name: NodeJS.Signals) => bot.kill(name),
+        /** As when its terminal is closed: what it writes from now on fails. */
+        closeOutput: () => {
+          bot.stdout!.destroy();
+          bot.stderr!.destroy();
+        },
         /** The exit, or "still running" once the bound passed. */
         async exit(boundMs = EXIT_BOUND_MS) {
           let timer: NodeJS.Timeout | undefined;
@@ -355,7 +367,7 @@ async function startWorld(mcp?: "deaf" | "silent") {
   };
 }
 
-describe("omega gateway on SIGTERM and SIGINT", () => {
+describe("omega gateway on SIGTERM, SIGINT and SIGHUP", () => {
   let world: Awaited<ReturnType<typeof startWorld>> | undefined;
   afterEach(async () => {
     await world?.close();
@@ -417,7 +429,7 @@ describe("omega gateway on SIGTERM and SIGINT", () => {
     expect(await next.exit()).toEqual({ code: 0, signal: null });
   });
 
-  it.each(["SIGTERM", "SIGINT"] as const)(
+  it.each(["SIGTERM", "SIGINT", "SIGHUP"] as const)(
     "stops an idle bot on %s without waiting for the poll Telegram holds open",
     { timeout: 120_000 },
     async (name) => {
@@ -427,6 +439,46 @@ describe("omega gateway on SIGTERM and SIGINT", () => {
       bot.kill(name);
       expect(await bot.exit()).toEqual({ code: 0, signal: null });
       expect(bot.output()).toMatch(/Ctrl-C to stop\.\n\nomega gateway — stopped\.\n$/);
+    },
+  );
+
+  it.skipIf(process.platform === "win32").each([
+    ["", ["SIGHUP", "SIGHUP"]],
+    [" after Ctrl-C", ["SIGINT", "SIGHUP"]],
+  ] as const)(
+    "lets the running message finish when its terminal is closed%s",
+    { timeout: 120_000 },
+    async (_name, signals) => {
+      const w = (world = await startWorld());
+      w.message(1, "one");
+      const bot = await w.start();
+      await w.until("the model call", () => w.asked.length === 1);
+      bot.kill(signals[0]);
+      await w.until("the stopping line", () => bot.output().includes("Signal again"));
+      bot.kill(signals[1]);
+      await new Promise((done) => setTimeout(done, 300));
+      w.model.waiting.shift()!();
+      expect(await bot.exit()).toEqual({ code: 0, signal: null });
+      expect(w.sent).toEqual(["re:one"]);
+      expect(w.pending).toEqual([]);
+    },
+  );
+
+  it.skipIf(process.platform === "win32")(
+    "lets the running message finish when its closed terminal takes no more output",
+    { timeout: 120_000 },
+    async () => {
+      const w = (world = await startWorld());
+      w.message(1, "one");
+      const bot = await w.start();
+      await w.until("the model call", () => w.asked.length === 1);
+      bot.closeOutput();
+      bot.kill("SIGHUP");
+      await new Promise((done) => setTimeout(done, 1_000)); // its first line about the stop has failed
+      w.model.waiting.shift()!();
+      expect(await bot.exit()).toEqual({ code: 0, signal: null });
+      expect(w.sent).toEqual(["re:one"]);
+      expect(w.pending).toEqual([]);
     },
   );
 
@@ -701,4 +753,115 @@ describe("omega gateway on SIGTERM and SIGINT", () => {
     next.kill("SIGTERM");
     expect(await next.exit()).toEqual({ code: 0, signal: null });
   });
+
+  it.skipIf(process.platform === "win32")(
+    "answers a message once after the bot was killed while answering it",
+    { timeout: 180_000 },
+    async () => {
+      const w = (world = await startWorld());
+      w.message(1, "one");
+      w.message(2, "two");
+      const bot = await w.start();
+      await w.until("the first model call", () => w.asked.length === 1);
+      bot.kill("SIGKILL");
+      expect(await bot.exit()).toEqual({ code: null, signal: "SIGKILL" });
+      expect(w.sent).toEqual([]);
+
+      w.model.answers = true;
+      let next = await w.start();
+      await w.until("both messages settled", () => w.pending.length === 0);
+      expect(w.sent).toEqual(["re:one", "re:two"]);
+      expect(next.output()).not.toContain("already handled");
+      next.kill("SIGKILL");
+      await next.exit();
+
+      w.message(2, "two"); // as when the bot is killed between a reply and its confirmation
+      next = await w.start();
+      await w.until("the second message settled", () => w.pending.length === 0);
+      expect(w.sent).toEqual(["re:one", "re:two"]);
+      expect(next.output()).toContain("already handled");
+      next.kill("SIGTERM");
+      expect(await next.exit()).toEqual({ code: 0, signal: null });
+    },
+  );
+
+  it("sends a reply again when the connection closes, and says when it cannot deliver one", {
+    timeout: 120_000,
+  }, async () => {
+    const w = (world = await startWorld());
+    w.model.answers = true;
+    w.failSends.push("close", "close");
+    w.message(1, "one");
+    let bot = await w.start();
+    await w.until("the first message settled", () => w.pending.length === 0);
+    expect(w.sent).toEqual(["re:one"]);
+    expect(bot.output().match(/replied to 42/g)).toHaveLength(1);
+
+    w.failSends.push("refuse");
+    w.message(2, "two");
+    await w.until("the second message settled", () => w.pending.length === 0);
+    const line =
+      "gave up on message telegram:42:20: its reply could not be delivered: Forbidden: blocked";
+    expect(bot.output()).toContain(line);
+    expect(bot.output().match(/replied to 42/g)).toHaveLength(1);
+    bot.kill("SIGKILL");
+    await bot.exit();
+
+    w.message(2, "two"); // as when the bot is killed before it confirms the message
+    bot = await w.start();
+    await w.until("the second message settled again", () => w.pending.length === 0);
+    expect(w.sent).toEqual(["re:one"]);
+    expect(w.asked).toHaveLength(2);
+    bot.kill("SIGTERM");
+    expect(await bot.exit()).toEqual({ code: 0, signal: null });
+  });
+
+  it.skipIf(process.platform === "win32")(
+    "gives a message up when the bot was killed three times while answering it, and goes on with the next one",
+    { timeout: 240_000 },
+    async () => {
+      const w = (world = await startWorld());
+      w.message(1, "one");
+      w.message(2, "two");
+      for (const start of [1, 2, 3]) {
+        const bot = await w.start();
+        await w.until(`model call ${start}`, () => w.asked.length === start);
+        bot.kill("SIGKILL");
+        await bot.exit();
+      }
+      expect(w.sent).toEqual([]);
+
+      w.model.answers = true;
+      const next = await w.start();
+      await w.until("both messages settled", () => w.pending.length === 0);
+      expect(w.sent).toEqual([expect.stringContaining("will not try again"), "re:two"]);
+      expect(w.asked).toHaveLength(4); // the fourth is for the second message
+      expect(next.output().match(/gave up on message telegram:42:10/g)).toHaveLength(1);
+      expect(next.output()).not.toContain("already handled");
+      next.kill("SIGTERM");
+      expect(await next.exit()).toEqual({ code: 0, signal: null });
+    },
+  );
+
+  it.skipIf(process.platform === "win32")(
+    "answers a message once with two copies of the bot running, also when the one answering it is killed",
+    { timeout: 180_000 },
+    async () => {
+      const w = (world = await startWorld());
+      w.message(1, "one");
+      const bot = await w.start();
+      await w.until("the model call", () => w.asked.length === 1);
+      const copy = await w.start();
+      await new Promise((done) => setTimeout(done, 2_500)); // the copy asks for the message every second
+      expect(w.asked).toHaveLength(1);
+      expect(w.pending.map(({ id }) => id)).toEqual([1]);
+      w.model.answers = true;
+      bot.kill("SIGKILL");
+      await w.until("the message settled", () => w.pending.length === 0);
+      expect(w.sent).toEqual(["re:one"]);
+      expect(copy.output()).not.toContain("already handled");
+      copy.kill("SIGTERM");
+      expect(await copy.exit()).toEqual({ code: 0, signal: null });
+    },
+  );
 });

@@ -35,7 +35,7 @@ function stateOf(store: object): RecoveryState {
 /** Keep what is needed to create `record` again. Called with the record a create, load or save returned. */
 export function rememberSessionRecord(store: object, record: DurableRunRecord | undefined): void {
   // A `chat-ephemeral-` record was never saved: the chat already says so and keeps nothing.
-  if (record === undefined || record.id.startsWith("chat-ephemeral-")) return;
+  if (record?.id === undefined || record.id.startsWith("chat-ephemeral-")) return;
   const { [TRANSCRIPT_METADATA_KEY]: _transcript, ...metadata } = record.metadata ?? {};
   const { kept } = stateOf(store);
   kept.delete(record.id);

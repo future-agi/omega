@@ -109,6 +109,7 @@ export async function checkShellPrograms(
   fed = false,
   wrapped = false
 ): Promise<void> {
+  const words = fields.map((entry) => entry.literal);
   let i = start;
   let hop = 0;
   for (; hop < MAX_PROGRAM_HOPS && !host.isDenied(); hop += 1) {
@@ -128,7 +129,6 @@ export async function checkShellPrograms(
       await denyAny(host, fields.slice(i + 1));
       return;
     }
-    const words = fields.map((entry) => entry.literal);
     host.program?.(words.slice(i), wrapped || fed || hop > 0);
     if (isShellProgram(name)) { await shell(host, fields, words, i, stdin, fed); return; }
     if (stdin !== undefined && stdin.trim().length > 0 && isCodeReadingInterpreterName(name) && readsProgramFromStdin(name, words, i)) {
@@ -142,7 +142,12 @@ export async function checkShellPrograms(
       if (stdin !== undefined) await host.nestedText([stdin], undefined, `${name} runs the commands in a file`);
       return;
     }
-    if (name === "trap" && words.length > operand + 1) { await host.nestedText([words[operand]], undefined, "trap runs a command line later"); return; }
+    if (name === "trap" && words.length > operand + 1) {
+      // `trap "" TERM` only ignores the signal: an empty handler runs nothing. Only for `""` as written: the
+      // Bash 3.2 of macOS has no `\u`, so it runs the end of `trap $'\u0000;CMD' EXIT`, which Bash 5 reads as empty.
+      if (fields[operand]?.field.writtenEmpty !== true) await host.nestedText([words[operand]], undefined, "trap runs a command line later");
+      return;
+    }
     if (name === "alias" || name === "enable" || (name === "hash" && words.includes("-p"))) {
       // `alias ls='rm -rf'`, `hash -p /bin/rm ls`: a later, innocent-looking name runs something else.
       host.unresolve("unresolvable_shell_construct", `${name} changes which program a later name runs`);
@@ -177,14 +182,16 @@ export async function checkShellPrograms(
       return;
     }
     if (name === "xargs") {
-      const wrapped = words[scan.program];
-      if (wrapped !== undefined && xargsReplaceStrings(words.slice(i + 1, scan.program)).some((token) => wrapped.includes(token))) {
+      const started = words[scan.program];
+      if (started !== undefined && xargsReplaceStrings(words.slice(i + 1, scan.program)).some((token) => started.includes(token))) {
         host.unresolve("unresolvable_shell_construct", "xargs builds the program name from its input");
         await denyAny(host, fields.slice(i + 1));
         return;
       }
-      await checkShellPrograms(host, fields, scan.program, undefined, true, true);
-      return;
+      // The program it starts is read from the first hop again: its input is what `xargs` is given, not this line's.
+      stdin = undefined;
+      fed = wrapped = true;
+      hop = -1;
     }
     i = scan.program;
   }

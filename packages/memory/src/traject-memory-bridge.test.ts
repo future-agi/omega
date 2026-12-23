@@ -313,5 +313,9 @@ describe("TrajectDB <-> @omega/memory (BAR-Mem v4 Causal Credit) Closed Loop", (
     const masked = await bridge.persistTrajectoryEpisode(id, { summaryPrefix: `${id} paid with 4111 1111 1111 1111` });
     expect(masked.piiRedactionCount).toBe(1);
     expect(masked.record.content).toContain(`${id} paid with [REDACTED_CARD]`);
+
+    const joined = await bridge.persistTrajectoryEpisode(id, { summaryPrefix: `${id}-4111111111111111 and ${id}-1733990400000000` });
+    expect(joined.piiRedactionCount).toBe(1);
+    expect(joined.record.content).toContain(`${id}-[REDACTED_CARD] and ${id}-1733990400000000`);
   });
 });

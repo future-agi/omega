@@ -21,9 +21,9 @@ export const MODELS = {
   gemini: "gemini:gemini-3.5-flash",
   groq: "groq:openai/gpt-oss-120b",
   openrouter: "openrouter:qwen/qwen3-coder",
-  xai: "xai:grok-4",
-  grok: "grok:grok-4",
-  deepseek: "deepseek:deepseek-chat",
+  xai: "xai:grok-4.3",
+  grok: "grok:grok-4.3",
+  deepseek: "deepseek:deepseek-flash",
   mistral: "mistral:mistral-large-latest",
   // An Azure OpenAI id names YOUR deployment, not a model: this one stands for a GPT-4o deployment.
   azure: "azure:my-gpt-4o",
@@ -52,6 +52,9 @@ export const MEASURED_MODELS = [
  * (packages/core/src/model-list-prices.ts).
  */
 export const README_OPENAI_MODEL = "openai:gpt-6.3-astra";
+
+/** Default models of the CLI that its pages show: in `omega doctor` output, the list of shorthands and the price table. */
+export const CLI_DEFAULT_MODEL_IDS: readonly string[] = Object.freeze(["claude-opus-5-6", "openai:gpt-6.2-sol", "openai:gpt-6-luna"]);
 
 /** A key of `MODELS`: a `vendor:` prefix, an alias, or `vertex`. */
 export type ModelVendor = keyof typeof MODELS;

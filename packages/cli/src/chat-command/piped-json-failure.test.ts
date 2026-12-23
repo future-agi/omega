@@ -112,10 +112,18 @@ describe.skipIf(!existsSync(bin))("piped omega chat --json whose turn fails (bui
     for (const record of records) expect(record).not.toHaveProperty("error");
   }, 150_000);
 
-  it("a failed plain-text piped turn keeps the non-zero exit after a later success", async () => {
-    const result = await run(plainChatArgs, "please fail\nhello again\n");
-    expect(result.status, `${result.stdout}\n${result.stderr}`).toBe(1);
-    expect(result.stdout).toContain("hi there");
+  it.each([
+    { what: "a later turn answered", input: "please fail\nhello again\n", status: 0, line: "omega chat: turn 1 of 2 failed.\n" },
+    { what: "a turn in the middle failed", input: "hello\nplease fail\nhello again\n", status: 0, line: "omega chat: turn 2 of 3 failed.\n" },
+    { what: "the last turn failed", input: "hello\nplease fail\n", status: 1, line: "omega chat: turn 2 of 2 failed.\n" },
+    { what: "the last turn failed and /exit followed", input: "hello\nplease fail\n/exit\n", status: 0, line: "omega chat: turn 2 of 2 failed.\n" },
+    { what: "no turn was answered", input: "please fail\nplease fail again\n/exit\n", status: 1, line: "omega chat: turns 1 and 2 of 2 failed.\n" },
+    { what: "there were only commands", input: "/status\n/nosuch\n", status: 0, line: "" }
+  ])("plain text, $what: exit $status", async ({ input, status, line }) => {
+    const result = await run(plainChatArgs, input);
+    expect(result.status, `${result.stdout}\n${result.stderr}`).toBe(status);
+    expect(result.stderr.match(/omega chat: turns? .*failed.*\n/gu)?.join("") ?? "").toBe(line);
+    expect(result.stdout.includes("hi there")).toBe(input.includes("hello"));
   }, 150_000);
 
   it("the one-shot form with the same 401: exit 1", async () => {

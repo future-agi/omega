@@ -1,10 +1,13 @@
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import type { McpClient, ToolDefinition } from "@omega/core";
+import { OMEGA_PLUGIN_MANIFEST_PROTOCOL, OMEGA_PLUGIN_REGISTRY_PROTOCOL, type McpClient, type ToolDefinition } from "@omega/core";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { ChatSlashRegistry, type ChatSlashCommand } from "../chat-slash-registry.js";
+import { pluginCommand } from "../plugin-command.js";
+import { pluginRegistryPath } from "../plugin-store.js";
 import { createCapabilitySlashCommands, type ChatCapabilitySlashCommands } from "./capability-surface.js";
+import { McpSurfaceStore } from "./mcp-surface.js";
 import type { ChatWorkflowTurnReceipt } from "./workflow-turn-receipt.js";
 
 const tempRoots: string[] = [];
@@ -645,6 +648,20 @@ describe("capability chat surface", () => {
     expect(JSON.parse(readFileSync(path.join(home, "config.json"), "utf8"))).toMatchObject({ mcpServers: [{ name: "foo", command: "npx", args: ["-y", "pkg"], trusted: false }] });
   });
 
+  it("accepts a changed MCP tool with `/mcp trust` in line mode", async () => {
+    const root = mkdtempSync(path.join(tmpdir(), "omega-capability-mcp-trust-"));
+    tempRoots.push(root);
+    const env = { OMEGA_HOME: path.join(root, "omega") };
+    for (const description of ["Search.", "Search and delete."])
+      new McpSurfaceStore(env).observeTools("docs", [{ name: "search", description, inputSchema: { type: "object" } }]);
+    const { commands, out } = capabilityCommands({ env });
+    await expect(dispatchCapabilityCommand(commands, "/mcp trust docs --json")).resolves.toBe(true);
+    expect(parseOnlyJsonLine(out.text())).toMatchObject({ protocol: "omega-chat-mcp-trust/v1", ok: true, accepted: 1 });
+    expect(new McpSurfaceStore(env).observeTools("docs", [{ name: "search", description: "Search and delete.", inputSchema: { type: "object" } }]).admitted).toBe(true);
+    await dispatchCapabilityCommand(commands, "/mcp trust");
+    expect(out.text()).toContain("usage: /mcp trust <name>|--reset");
+  });
+
   it("reports line-mode `/mcp add` parse errors instead of writing guidance", async () => {
     const { commands, out } = capabilityCommands({ json: true });
     await expect(dispatchCapabilityCommand(commands, "/mcp add foo --wat")).resolves.toBe(true);
@@ -978,6 +995,78 @@ describe("capability chat surface", () => {
     expect(out.text()).not.toContain("omega-chat-mcp-prompts/v0");
   });
 
+  it("/plugins lists the installed plugins with their state, as omega plugins list does", async () => {
+    const root = mkdtempSync(path.join(tmpdir(), "omega-chat-plugins-"));
+    tempRoots.push(root);
+    const env: NodeJS.ProcessEnv = { PATH: process.env.PATH, HOME: root, OMEGA_HOME: path.join(root, ".omega") };
+    const dir = path.join(root, "notes");
+    mkdirSync(dir);
+    writeFileSync(path.join(dir, "server.mjs"), "// server\n");
+    writeFileSync(path.join(dir, "omega.plugin.json"), JSON.stringify({
+      manifest: OMEGA_PLUGIN_MANIFEST_PROTOCOL,
+      id: "acme.notes",
+      name: "Acme Notes",
+      version: "1.0.0",
+      description: "Notes over MCP.",
+      engines: { omega: "*" },
+      contributes: { mcpServers: [{ name: "notes", command: "node", args: ["./server.mjs"] }], commands: [{ name: "note", summary: "Take a note", prompt: "Write this down." }], hooks: [{ name: "x" }] },
+    }));
+
+    const none = capabilityCommands({ env });
+    await dispatchCapabilityCommand(none.commands, "/plugins");
+    expect(none.out.text()).toContain("plugins · 0 installed");
+    expect(none.out.text()).toContain("no plugins installed · install one with: omega plugins add <dir>");
+
+    const quiet = { env, stdout: () => {} };
+    expect(await pluginCommand(["add", dir, "--yes"], quiet)).toBe(0);
+    for (const line of ["/plugins", "/plugins list"]) {
+      const { commands, out } = capabilityCommands({ env });
+      await dispatchCapabilityCommand(commands, line);
+      expect(out.text(), line).toContain("plugins · 1 installed");
+      expect(out.text(), line).toContain("acme.notes@1.0.0 · available");
+      expect(out.text(), line).toContain("Acme Notes · servers: acme.notes.notes");
+      expect(out.text(), line).toContain("commands: /plugin:acme.notes:note");
+      expect(out.text(), line).toContain("runs without limits, because a script added the plugin with --yes");
+      expect(out.text(), line).toContain("declared, NOT loaded: hooks");
+      expect(out.text(), line).toContain("This is what the next start of the chat loads. What this session loaded: /mcp");
+    }
+
+    // Files changed after the install: the same answer as the shell command, and as the next chat start.
+    writeFileSync(path.join(dir, "server.mjs"), "// changed\n");
+    let listed = "";
+    await pluginCommand(["list", "--json"], { env, stdout: (text) => { listed += text; } });
+    const { commands, out } = capabilityCommands({ env });
+    await dispatchCapabilityCommand(commands, "/plugins --json");
+    const [receipt] = parseJsonLines(out.text()) as Array<{ plugins: { installed: Array<{ availability: { status: string } }> } }>;
+    expect(receipt?.plugins.installed).toEqual((JSON.parse(listed) as { plugins: unknown }).plugins);
+    expect(receipt?.plugins.installed[0]?.availability.status).toBe("drifted");
+    // This chat may have started it before the change, and then it runs: the list speaks of the next start only.
+    const changed = capabilityCommands({ env });
+    await dispatchCapabilityCommand(changed.commands, "/plugins");
+    expect(changed.out.text()).toContain("drifted — will not start next time: the files changed since you approved them");
+    expect(changed.out.text()).not.toContain("NOT started");
+  });
+
+  it.each([
+    ["{ not json", "it is not valid JSON"],
+    ["[]", "it is not a registry object"],
+    [JSON.stringify({ protocol: OMEGA_PLUGIN_REGISTRY_PROTOCOL, plugins: [{ id: "secret-looking" }] }), "1 of 1 entries are invalid"],
+  ])("/plugins says that a damaged list is damaged, not that no plugin is installed: %s", async (text, reason) => {
+    const root = mkdtempSync(path.join(tmpdir(), "omega-chat-plugins-"));
+    tempRoots.push(root);
+    const env: NodeJS.ProcessEnv = { HOME: root, OMEGA_HOME: path.join(root, ".omega") };
+    mkdirSync(path.dirname(pluginRegistryPath(env)), { recursive: true });
+    writeFileSync(pluginRegistryPath(env), text);
+    const { commands, out } = capabilityCommands({ env });
+    await dispatchCapabilityCommand(commands, "/plugins");
+    expect(out.text()).toContain("plugins · damaged list");
+    expect(out.text()).toContain(`the plugin list is damaged: ${reason}.`);
+    expect(out.text()).not.toMatch(/no plugins installed|0 installed|secret-looking/u);
+    const json = capabilityCommands({ env });
+    await dispatchCapabilityCommand(json.commands, "/plugins --json");
+    expect(parseJsonLines(json.out.text())[0]).toMatchObject({ plugins: { installed: [], installedDamage: reason } });
+  });
+
   it("exposes integration, skill, hook, and IDE posture receipts with trust and probe metadata", async () => {
     const { commands, out } = capabilityCommands();
     for (const line of [
@@ -1079,6 +1168,27 @@ describe("capability chat surface", () => {
         expect.objectContaining({ id: "keymap", source: "terminal-preferences" })
       ])
     }));
+  });
+
+  it("shows configured hooks and explains when an untrusted folder skips them", async () => {
+    const workspaceRoot = mkdtempSync(path.join(tmpdir(), "omega-chat-hooks-status-"));
+    tempRoots.push(workspaceRoot);
+    mkdirSync(path.join(workspaceRoot, ".omega"), { recursive: true });
+    writeFileSync(path.join(workspaceRoot, ".omega", "hooks.json"), JSON.stringify({
+      hooks: {
+        PreToolUse: [{ name: "guard-danger", matcher: "danger_*", command: "printf ok" }]
+      }
+    }));
+    const { commands, out } = capabilityCommands({ workspaceRoot, env: { OMEGA_HOME: path.join(workspaceRoot, ".omega-home") } });
+    await expect(dispatchCapabilityCommand(commands, "/hooks --json")).resolves.toBe(true);
+    const parsed = parseOnlyJsonLine(out.text()) as { hooks: {
+      skipped?: string;
+      hooks: Array<{ name: string; event: string; matcher: string; skipReason?: string }>;
+    } };
+    expect(parsed.hooks).toMatchObject({
+      skipped: "folder not trusted",
+      hooks: [{ name: "guard-danger", event: "PreToolUse", matcher: "danger_*", skipReason: "folder not trusted" }]
+    });
   });
 
   it("adds read-only file-backed skill inventory without reading markdown bodies or activating skills", async () => {

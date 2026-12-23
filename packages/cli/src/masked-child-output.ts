@@ -15,7 +15,7 @@
 import { spawn } from "node:child_process";
 import type { Readable } from "node:stream";
 import { REDACTED_PLACEHOLDER } from "@omega/core";
-import { environmentSecretValues } from "./connect/known-secret-values.js";
+import { credentialEnvironmentValues } from "./connect/credential-environment-values.js";
 import { outputSpellingsOf } from "./environment-variable-name.js";
 import { OutputMaskStream, reportOutputMaskError } from "./output-mask-stream.js";
 
@@ -25,7 +25,7 @@ import { OutputMaskStream, reportOutputMaskError } from "./output-mask-stream.js
  * signal, as before; 1 when its output failed closed and it exited 0); rejects when it cannot be started.
  */
 export function spawnWithMaskedOutput(command: string, args: readonly string[], env?: Record<string, string>): Promise<number> {
-  const injected = env === undefined ? [] : environmentSecretValues(env, true);
+  const injected = env === undefined ? [] : credentialEnvironmentValues(env, true);
   // The child's bytes are masked as bytes (one character per byte, every spelling as its UTF-8 bytes), as the CLI's own
   // output boundary does, so its output is not re-encoded (review SEC-06/OPS-04) and the end rule counts bytes.
   const always = [...new Set(injected.flatMap((value) => outputSpellingsOf(value)))].map(asBytes); // the injected values are credentials of 8+; every spelling of one is protected, its normalized forms of 4-7 bytes too (review R32S13-*-FLOOR)

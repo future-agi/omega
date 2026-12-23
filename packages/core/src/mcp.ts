@@ -36,6 +36,14 @@ export interface McpClientInfo {
   readonly version: string;
 }
 
+/** What a {@link McpStdioClientOptions.spawn} launcher starts: the command, its arguments and directory, and the minimal environment. */
+export interface McpStdioSpawnRequest {
+  readonly command: string;
+  readonly args: readonly string[];
+  readonly cwd?: string;
+  readonly env: NodeJS.ProcessEnv;
+}
+
 /**
  * How `McpStdioClient` starts a local MCP server process.
  *
@@ -52,6 +60,10 @@ export interface McpStdioClientOptions {
   readonly cwd?: string;
   /** Explicit child environment grants, added to a fixed minimal execution environment. */
   readonly env?: Record<string, string>;
+  /** Optional process launcher, used by callers that add an OS-level confinement boundary. */
+  readonly spawn?: (request: McpStdioSpawnRequest) => Promise<ChildProcessWithoutNullStreams>;
+  /** Called when this client closes so an external process boundary can release resources. */
+  readonly dispose?: () => Promise<void> | void;
   /**
    * MCP protocol version sent in `initialize`.
    *
@@ -71,8 +83,8 @@ export interface McpStdioClientOptions {
    * @default 30000
    */
   readonly requestTimeoutMs?: number;
-  /** Receives the server's stderr output as it arrives. */
-  readonly stderr?: (chunk: string) => void;
+  /** Receives the server's stderr output as it arrives. */ readonly stderr?: (chunk: string) => void;
+  /** Receives Omega's own warnings about this server, such as a proxy variable that was left out. Without it they go to `process.stderr`. */ readonly onWarning?: (message: string) => void;
   /** Opt-in server sampling. No tools or ambient context are exposed; model hints never change provider. */
   readonly sampling?: {
     readonly provider: ModelProvider;
@@ -109,6 +121,12 @@ export interface McpStdioClientOptions {
   readonly onLog?: McpLogHandler;
   /** Log level requested with `logging/setLevel` right after initialize, when the server declared `capabilities.logging`. */
   readonly logLevel?: McpLogLevel;
+  /**
+   * Called before each start of the server process: the first, and every later one after the process ended.
+   * When it throws or rejects, no process starts and the request that needed it fails with that error; the next
+   * request asks again.
+   */
+  readonly beforeStart?: () => void | Promise<void>;
 }
 
 /** One filesystem root the client exposes to an MCP server. */
@@ -329,6 +347,8 @@ export interface McpProgress {
 export interface McpClient {
   /** Every tool the server offers, following pagination. */
   listTools(): Promise<McpTool[]>;
+  /** The capabilities the server declared in its handshake. Connects first when needed. */
+  getServerCapabilities?(): Promise<JsonObject | undefined>;
   /** Discard this client's discovered tools so the next list request fetches them again. */
   invalidateToolsList?(): void;
   /**
@@ -1063,13 +1083,23 @@ const MCP_STDIO_MINIMAL_ENV_KEYS = [
   "PATHEXT"
 ] as const;
 
-function buildMcpStdioEnvironment(explicit: Readonly<Record<string, string>> | undefined): NodeJS.ProcessEnv {
+interface McpStdioEnvironment {
+  readonly env: NodeJS.ProcessEnv;
+  /** Proxy variables omitted because their ambient value carried userinfo and was not granted. */
+  readonly omittedProxyKeys: readonly string[];
+}
+
+function buildMcpStdioEnvironment(explicit: Readonly<Record<string, string>> | undefined): McpStdioEnvironment {
   const env: NodeJS.ProcessEnv = {};
+  const omittedProxyKeys: string[] = [];
   for (const key of MCP_STDIO_MINIMAL_ENV_KEYS) {
     const value = process.env[key];
-    if (value !== undefined && !mcpStdioProxyCarriesUserinfo(key, value)) {
-      env[key] = value;
+    if (value === undefined) continue;
+    if (mcpStdioProxyCarriesUserinfo(key, value) && !Object.hasOwn(explicit ?? {}, key)) {
+      omittedProxyKeys.push(key);
+      continue;
     }
+    env[key] = value;
   }
   // Then the server's own grants. Nothing else from this process reaches the child: a family
   // copied by prefix (NVM_* was one) hands a third-party server names nobody granted it
@@ -1077,7 +1107,16 @@ function buildMcpStdioEnvironment(explicit: Readonly<Record<string, string>> | u
   for (const [key, value] of Object.entries(explicit ?? {})) {
     env[key] = value;
   }
-  return env;
+  return { env, omittedProxyKeys };
+}
+
+function warnAboutOmittedMcpStdioProxyCredentials(keys: readonly string[], onWarning: McpStdioClientOptions["onWarning"]): void {
+  if (keys.length === 0) return;
+  const names = keys.join(", ");
+  const message = `MCP stdio server did not receive ${names} because the proxy URL contains credentials. ` +
+    `To pass them intentionally, add ${names} to that server's env option.`;
+  if (onWarning === undefined) process.stderr.write(`${message}\n`);
+  else onWarning(message);
 }
 
 /** Most pages one paginated list walk may follow before the server is judged to be looping. */
@@ -1401,6 +1440,8 @@ export class McpStdioClient implements McpClient {
   private completionsChild: ChildProcessWithoutNullStreams | undefined;
   /** Whether the connected server declared `capabilities.logging` in its initialize result. */
   private serverLogging = false;
+  /** Counts `close()` calls, so a start still waiting on `beforeStart` or `spawn` is dropped by one. */
+  private closes = 0;
 
   /** Stores the options; nothing starts until the first request. */
   constructor(private readonly options: McpStdioClientOptions) { MCP_CLIENT_GRANTED_VALUES.set(this, () => Object.values(this.options.env ?? {})); // its env grants mask the failure text it returns
@@ -1414,6 +1455,12 @@ export class McpStdioClient implements McpClient {
   /** Lists every tool (`tools/list`), following `nextCursor` until the last page. */
   listTools(): Promise<McpTool[]> {
     return this.toolsListCache.read(() => this.discoverTools());
+  }
+
+  /** See {@link McpClient.getServerCapabilities}. */
+  async getServerCapabilities(): Promise<JsonObject | undefined> {
+    await this.connect();
+    return this.serverCapabilities;
   }
 
   /** Snapshot the raw names of imported tools withheld after losing the child, without sending a request. */
@@ -1610,7 +1657,9 @@ export class McpStdioClient implements McpClient {
    * call when not connected.
    */
   async close(): Promise<void> {
+    this.closes += 1;
     if (!this.child) {
+      await this.options.dispose?.();
       return;
     }
 
@@ -1627,6 +1676,7 @@ export class McpStdioClient implements McpClient {
     this.rejectAll(new Error("MCP stdio client closed."));
     // Embedder abort listeners may synchronously reconnect; old requests must already be settled.
     this.abortElicitations(child);
+    await this.options.dispose?.();
   }
 
   private async connect(): Promise<void> {
@@ -1638,7 +1688,13 @@ export class McpStdioClient implements McpClient {
     }
 
     this.connecting = (async () => {
-      this.start(); rememberMcpStdioSpawnEnv(this.child, this.options.env);
+      const allowed = this.child === undefined ? this.options.beforeStart?.() : undefined;
+      if (allowed !== undefined) {
+        const closes = this.closes;
+        await allowed;
+        if (this.closes !== closes) throw new Error("MCP stdio client closed.");
+      }
+      await this.start(); rememberMcpStdioSpawnEnv(this.child, this.options.env);
       const child = this.child;
       const initialized = await this.requestRaw("initialize", {
         protocolVersion: this.protocolVersion,
@@ -1672,13 +1728,14 @@ export class McpStdioClient implements McpClient {
     }
   }
 
-  private start(): void {
+  private async start(): Promise<void> {
     if (this.child) {
       return;
     }
 
     // MCP servers are third-party code. Never expose the daemon's ambient credentials.
-    const env = buildMcpStdioEnvironment(this.options.env);
+    const { env, omittedProxyKeys } = buildMcpStdioEnvironment(this.options.env);
+    warnAboutOmittedMcpStdioProxyCredentials(omittedProxyKeys, this.options.onWarning);
     // Direct spawn everywhere; only a Windows .cmd/.bat shim (npx, npm) runs via a quoted cmd.exe line.
     const plan = mcpStdioSpawnPlan(this.options.command, this.options.args ?? [], defaultMcpStdioSpawnHost(env, this.options.cwd));
     const spawnOptions: SpawnOptionsWithoutStdio = {
@@ -1687,7 +1744,22 @@ export class McpStdioClient implements McpClient {
       env,
       ...(plan.windowsVerbatimArguments === true ? { windowsVerbatimArguments: true } : {})
     };
-    const child = spawn(plan.command, [...plan.args], spawnOptions);
+    const closes = this.closes;
+    const child = this.options.spawn !== undefined
+      ? await this.options.spawn({
+          command: this.options.command,
+          args: [...(this.options.args ?? [])],
+          ...(this.options.cwd !== undefined ? { cwd: this.options.cwd } : {}),
+          env: spawnOptions.env ?? {}
+        })
+      : spawn(plan.command, [...plan.args], spawnOptions);
+    if (this.closes !== closes) {
+      // `close()` ran while the launcher was still working, so it saw no process: end it, and release what was set up since.
+      child.on("error", () => undefined);
+      terminateMcpStdioChild(child);
+      await this.options.dispose?.();
+      throw new Error("MCP stdio client closed.");
+    }
     this.child = child;
     this.stdoutBuffer = "";
 
@@ -2379,7 +2451,7 @@ export function mcpHttpInsufficientScope(error: unknown): readonly string[] | un
 
 function recordMcpHttpAuthChallenge(error: Error, response: Response): void {
   const challenge = response.headers.get("www-authenticate");
-  if (challenge !== null && challenge.length > 0) mcpHttpAuthChallenges.set(error, challenge);
+  if (challenge !== null && challenge.length > 0) mcpHttpAuthChallenges.set(error, challenge); recordMcpHttpRateLimit(error, response); // a 429 and its Retry-After (at the end of this file)
 }
 
 /**
@@ -2417,6 +2489,8 @@ export class McpHttpClient implements McpClient {
   private generation = 0; // The connection/handshake lifetime, ending on retirement.
   private sessionEpoch = 0; // A session ID may rotate and later be reused within that connection.
   private closeEpoch = 0; // Incremented on close() so in-flight requests never recover onto a post-close session.
+  /** Requests waiting for an answer, and whether each one opens a session; `close()` ends them. */
+  private readonly openRequests = new Map<{ readonly abort: () => void }, boolean>();
   private rotationEpoch = 0; // Incremented when a server response assigns or rotates a session id mid-connection.
   /** The generation whose `initialize` declared `capabilities.completions`; each handshake sets it again. */
   private completionsGeneration: number | undefined;
@@ -2530,6 +2604,12 @@ export class McpHttpClient implements McpClient {
   /** See {@link McpStdioClient.listTools}. */
   listTools(): Promise<McpTool[]> {
     return this.toolsListCache.read(() => this.discoverTools());
+  }
+
+  /** See {@link McpClient.getServerCapabilities}. */
+  async getServerCapabilities(): Promise<JsonObject | undefined> {
+    await this.connect();
+    return this.serverCapabilities;
   }
 
   /** Discard the tool list without starting a request. */
@@ -2759,13 +2839,18 @@ export class McpHttpClient implements McpClient {
   /**
    * Retires the active connection, unconditionally clearing `sessionId` and cached state,
    * and sends a best-effort HTTP `DELETE` with `Mcp-Session-Id` so the server can release
-   * the session immediately.
+   * the session immediately. Requests still waiting for an answer reject with `MCP HTTP connection was closed.`
    */
   async close(): Promise<void> {
     const sessionId = this.sessionId;
     const bearer = this.providerToken?.value;
     ++this.closeEpoch;
     this.retireConnection();
+    for (const [request, opensSession] of this.openRequests) {
+      // An `initialize` may be about to answer with a session, which is then released; it gets a moment to do so.
+      if (opensSession) setTimeout(request.abort, CLOSED_INITIALIZE_GRACE_MS).unref?.();
+      else request.abort();
+    }
     if (sessionId !== undefined) {
       await this.terminateSession(sessionId, bearer);
     }
@@ -3131,6 +3216,7 @@ export class McpHttpClient implements McpClient {
       if (progress !== undefined && progress.accept(update) && progress.resetTimeout) deadline.restart();
     };
     if (progress !== undefined) this.progressHandlers.set(progress.token, onProgress);
+    this.openRequests.set(deadline, body.method === "initialize");
     try {
       const headers = new Headers(this.baseHeaders);
       for (const [name, value] of Object.entries(activeTraceHeaders())) headers.set(name, value); // the calling tool's span
@@ -3255,10 +3341,12 @@ export class McpHttpClient implements McpClient {
         if (progress !== undefined) progress.timedOut = true;
         throw new McpHttpTransportError("MCP HTTP request timed out.");
       }
+      if (deadline.signal.aborted && signal?.aborted !== true) throw new McpHttpTransportError("MCP HTTP connection was closed.");
       if (isMcpHttpTransportError(error)) throw error;
       throw mcpHttpRequestFailed(this.url, error);
     } finally {
       deadline.dispose();
+      this.openRequests.delete(deadline);
       if (progress !== undefined && this.progressHandlers.get(progress.token) === onProgress) this.progressHandlers.delete(progress.token);
     }
   }
@@ -3480,6 +3568,7 @@ function createMcpHttpDeadline(timeoutMs: number, caller?: AbortSignal, maxTotal
   readonly timedOut: () => boolean;
   /** Starts the per-request timer over (a valid progress notification); `maxTotalMs` still bounds the request. */
   readonly restart: () => void;
+  readonly abort: () => void;
   readonly dispose: () => void;
 } {
   const controller = new AbortController();
@@ -3499,6 +3588,7 @@ function createMcpHttpDeadline(timeoutMs: number, caller?: AbortSignal, maxTotal
   return {
     signal: controller.signal,
     timedOut: () => timedOut,
+    abort: () => controller.abort(),
     restart: () => {
       if (controller.signal.aborted) return;
       clearTimeout(timer);
@@ -5560,6 +5650,11 @@ export class McpSseClient implements McpClient {
     return this.toolsListCache.read(() => this.discoverTools());
   }
 
+  /** See {@link McpClient.getServerCapabilities}. */
+  async getServerCapabilities(): Promise<JsonObject | undefined> {
+    return (await this.connect()).capabilities;
+  }
+
   /** Discard the tool list without starting a request. */
   invalidateToolsList(): void { this.toolsListCache.invalidate(); }
 
@@ -6270,6 +6365,12 @@ export class McpWebSocketClient implements McpClient {
   }
 
   listTools(): Promise<McpTool[]> { return this.toolsListCache.read(() => this.discoverTools()); }
+
+  /** See {@link McpClient.getServerCapabilities}. */
+  async getServerCapabilities(): Promise<JsonObject | undefined> {
+    return (await this.connect()).capabilities;
+  }
+
   invalidateToolsList(): void { this.toolsListCache.invalidate(); }
 
   private async discoverTools(): Promise<McpTool[]> {
@@ -6639,6 +6740,8 @@ export class McpAutoClient implements McpClient {
   readonly #options: McpAutoClientOptions;
   private chosen: { readonly transport: "http" | "sse"; readonly client: McpHttpClient | McpSseClient } | undefined;
   private choosing: Promise<McpHttpClient | McpSseClient> | undefined;
+  /** The client whose connection attempt is under way, which `close()` ends. */
+  private attempting: McpHttpClient | McpSseClient | undefined;
   private generation = 0;
 
   /** Validates the options as both transports do; no request is made until the first call. */
@@ -6670,14 +6773,17 @@ export class McpAutoClient implements McpClient {
 
   private async choose(generation: number): Promise<McpHttpClient | McpSseClient> {
     const http = new McpHttpClient(this.#options);
+    this.attempting = http;
     try {
       await mcpRemoteHandshakes.get(http)!();
       return this.settle(generation, "http", http);
     } catch (error) {
       await http.close().catch(() => undefined);
       if (!mcpFallsBackToSse(error)) throw error;
+      if (generation !== this.generation) throw new McpHttpTransportError("MCP HTTP connection was closed.");
       const refused = mcpHttpStatusFailures.get(error as Error)!.status;
       const sse = new McpSseClient(this.#options);
+      this.attempting = sse;
       try {
         await mcpRemoteHandshakes.get(sse)!();
       } catch (sseError) {
@@ -6698,11 +6804,15 @@ export class McpAutoClient implements McpClient {
       throw new McpHttpTransportError("MCP HTTP connection was closed.");
     }
     this.chosen = { transport, client };
+    this.attempting = undefined;
     return client;
   }
 
   /** See {@link McpStdioClient.listTools}. */
   async listTools(): Promise<McpTool[]> { return await (await this.pick()).listTools(); }
+
+  /** See {@link McpClient.getServerCapabilities}. */
+  async getServerCapabilities(): Promise<JsonObject | undefined> { return await (await this.pick()).getServerCapabilities(); }
 
   /** Discard the tool list without starting a request. */
   invalidateToolsList(): void { this.chosen?.client.invalidateToolsList(); }
@@ -6748,13 +6858,14 @@ export class McpAutoClient implements McpClient {
     return await (await this.pick()).ping(options);
   }
 
-  /** Closes the chosen client; the next request chooses the transport again. */
+  /** Closes the chosen client, or the connection attempt under way; the next request chooses the transport again. */
   async close(): Promise<void> {
     this.generation += 1;
     this.choosing = undefined;
-    const chosen = this.chosen;
+    const client = this.chosen?.client ?? this.attempting;
     this.chosen = undefined;
-    await chosen?.client.close();
+    this.attempting = undefined;
+    await client?.close();
   }
 }
 
@@ -6794,7 +6905,7 @@ function markMcpInitializeFailure(error: unknown): never {
   throw error;
 }
 
-import { withFileStoreLock } from "./file-store-lock.js";
+import { withFileStoreLock } from "./file-store-lock.js"; import { markToolCallRateLimited, parseRetryAfterMs } from "./tool-rate-limits.js";
 
 /** The env grants of each stdio client (`McpStdioClientOptions.env`), read when a call's failure text is masked. */
 const MCP_CLIENT_GRANTED_VALUES = new WeakMap<McpClient, () => readonly string[]>();
@@ -6830,4 +6941,17 @@ const MCP_STDIO_PROXY_URL_KEYS: ReadonlySet<string> = new Set(["HTTP_PROXY", "HT
  */
 function mcpStdioProxyCarriesUserinfo(key: string, value: string): boolean {
   return MCP_STDIO_PROXY_URL_KEYS.has(key) && value.includes("@");
+}
+
+/** How long `McpHttpClient.close()` lets an `initialize` under way answer, so the session it opens can be released. */
+const CLOSED_INITIALIZE_GRACE_MS = 1_000;
+
+// Declared last so the lines above keep their numbers (docs cite them).
+/**
+ * Marks a failed MCP HTTP request the server refused with 429 (Too Many Requests), which it did not process, with
+ * the wait its `Retry-After` asks for, so a `toolRateLimits` limiter can send the call again (tool-rate-limits.ts).
+ * A tool's own error result (`isError`) and a JSON-RPC error are never marked.
+ */
+function recordMcpHttpRateLimit(error: Error, response: Response): void {
+  if (mcpHttpStatusFailures.get(error)?.status === 429) markToolCallRateLimited(error, parseRetryAfterMs(response.headers.get("retry-after")));
 }

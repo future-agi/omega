@@ -139,7 +139,7 @@ answer: 27 + 15 = 42.
 usage: 142 input and 27 output tokens over 2 calls
 ```
 
-- **The system prompt** goes in `instructions`, and the conversation in `input`. A system message that comes after the conversation has started (a per-turn hint such as memory recall or a budget warning) goes in `input` as a `developer` item where it was shown, so `instructions` stay the same from one request to the next and the cached prefix holds.
+- **The system prompt** goes in `instructions`, and the conversation in `input`. A system message that comes after the conversation has started (a per-turn hint such as memory recall or a budget warning) goes in `input` as a `developer` item where it was shown, so `instructions` stay the same from one request to the next and the cached prefix holds. For GPT-6.2 and later on `https://api.openai.com/v1`, the system prompt goes in `input` too, as its first `developer` message: OpenAI bills `instructions` uncached on every request to these models.
 - **Tools** are sent as `function` tools. A tool's call and result come back to OpenAI as `function_call` and `function_call_output` items, so the model sees what it asked for and what it got.
 - **Streaming** is on: the runtime sends `stream: true` whenever the provider can stream, and text arrives as it is written.
 - **Stream events** other than text, tool arguments and refusals are read safely. An `error` event fails the stream with a typed error whose status follows its `code` (`rate_limit_exceeded` is a 429, `server_error` a 500), so the retry policy applies to it. Progress events of a provider tool call (`web_search_call`, `file_search_call`, `code_interpreter_call`, `image_generation_call`) are listed by call in `response.raw.providerToolCalls` with the call's last status. Code deltas, partial images, custom tool input, reasoning summary events and unknown event types are not added to the answer.
@@ -149,7 +149,7 @@ OpenAI Responses [wire names](../../components/tools-options.md#provider-wire-na
 
 <details><summary>Source</summary>
 
-The request body: `packages/core/src/models.ts:3291-3348`. Tool names: `packages/core/src/models.ts:8285-8301`. Tool calls and results as input items: `packages/core/src/models.ts:8314-8392`. The runtime streams when the provider has `stream()`: `packages/core/src/runtime.ts:10618`.
+The request body: `packages/core/src/models.ts:3260-3317`. Tool names: `packages/core/src/models.ts:8260-8276`. Tool calls and results as input items: `packages/core/src/models.ts:8289-8367`. The runtime streams when the provider has `stream()`: `packages/core/src/runtime.ts:10637`.
 
 </details>
 
@@ -161,7 +161,7 @@ The route also reads the temperature fact: it leaves the agent's `temperature` o
 
 <details><summary>Source</summary>
 
-The route reads the original-detail and temperature facts: `packages/core/src/models.ts:7270-7286`, `packages/core/src/model-registry/transport-flags.ts:82-102`. Temperature is sent whenever the request carries one and `supportsTemperature` is not `false`: `packages/core/src/models.ts:3329-3331`. The registry's model facts: `packages/core/src/model-registry/builtin-models.ts:46-54`.
+The route reads the original-detail and temperature facts: `packages/core/src/models.ts:7244-7260`, `packages/core/src/model-registry/transport-flags.ts:82-102`. Temperature is sent whenever the request carries one and `supportsTemperature` is not `false`: `packages/core/src/models.ts:3298-3300`. The registry's model facts: `packages/core/src/model-registry/builtin-models.ts:46-54`.
 
 </details>
 
@@ -191,7 +191,7 @@ OPENAI_API_KEY=<your key> node --import tsx --test examples/docs/integrations/mo
 
 | Name | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `providerDefaults` | `ProviderDefaultsOptOut` \| `false` | No | — | Opts out of the defaults a provider built from a model string turns on: `{ serverTools: false, serviceTier: false, promptCacheTtl: false, contextManagement: false, reasoningSummary: false }`. Each field is the provider option of the same name. Only `false` is accepted. `providerDefaults: false` turns every one of them off. `OMEGA_ANTHROPIC_SERVER_TOOLS=off` in the `env` (or the process environment) has the effect of `serverTools: false` for Anthropic models. |
+| `providerDefaults` | `ProviderDefaultsOptOut` \| `false` | No | — | Opts out of the defaults a provider built from a model string turns on: `{ serverTools: false, promptCacheTtl: false, contextManagement: false, reasoningSummary: false }`. Each field is the provider option of the same name and takes only `false`, and `serviceTier` also `"priority"`, which asks for OpenAI's faster, higher-priced tier; no tier is sent by default. `providerDefaults: false` turns every default off. `OMEGA_ANTHROPIC_SERVER_TOOLS=off` in the `env` (or the process environment) has the effect of `serverTools: false` for Anthropic models. |
 | `reasoningEffort` | `string` | No | — | The reasoning effort of every request this provider sends (for example `"low"`, `"medium"` or `"high"`), passed to the provider this builds: `reasoning: { effort }` for `openai:` models, `reasoning_effort` for `google:`, `gemini:`, `groq:`, `openrouter:`, `xai:`, `grok:`, `deepseek:` and `mistral:`. Every other prefix ignores it, as does a model the one-key gateway routes. An agent's `reasoningEffort` and a run's `modelSettings.reasoningEffort` win over it. On OpenAI's own API the reasoning summary (`reasoning.summary: "auto"`) follows it; `providerDefaults: { reasoningSummary: false }` leaves the summary out. A value that is not a non-empty string throws `TypeError`. |
 | `reasoningModel` | `boolean` | No | — | `true` when the `openai:` model reasons with no effort set: the request then asks for the reasoning summary on OpenAI's own API, and, with `store: false`, for the encrypted reasoning. See `StructuredResponsesOptions.reasoningModel`. Other prefixes ignore it. A value that is not `true` or `false` throws `TypeError`. |
 | `openRouter` | `ChatCompletionsCompatibleOptions["openRouter"]` | No | — | Native openrouter: controls require the direct route; gateway selection throws. Other vendors ignore them. |
@@ -219,7 +219,7 @@ OPENAI_API_KEY=<your key> node --import tsx --test examples/docs/integrations/mo
 
 <details><summary>Source</summary>
 
-`packages/core/src/models.ts:7069-7070`, `packages/core/src/models.ts:7270-7286`, `packages/core/src/models.ts:7290-7295`.
+`packages/core/src/models.ts:7038-7039`, `packages/core/src/models.ts:7244-7260`, `packages/core/src/models.ts:7264-7269`.
 
 </details>
 
@@ -264,7 +264,7 @@ The test checks the `Authorization` header of each of the five requests, and tha
 
 ### The provider's own options
 
-On `https://api.openai.com/v1`, `openai:` turns on two defaults: `service_tier: "priority"`, billed at OpenAI's priority rate, and, for a model that reasons with an effort set, a reasoning summary. `providerDefaults: { serviceTier: false }` turns off the first and `providerDefaults: { reasoningSummary: false }` the second. It also sends `text.format` for an agent with an output schema, as [Native structured output](../../components/structured-output.md#native-structured-output) describes, and sets none of the other request fields below. To send the others, build the provider with `structuredResponsesModel({ baseUrl: "https://api.openai.com/v1", ... })` and pass it in `providers`:
+On `https://api.openai.com/v1`, `openai:` turns on one default: for a model that reasons with an effort set, a reasoning summary. `providerDefaults: { reasoningSummary: false }` turns it off. It sends no `service_tier`, so OpenAI bills the model's standard rate unless your OpenAI project is set to another tier; `providerDefaults: { serviceTier: "priority" }` asks for the faster tier, billed at OpenAI's priority rate. It also sends `text.format` for an agent with an output schema, as [Native structured output](../../components/structured-output.md#native-structured-output) describes, and sets none of the other request fields below. To send the others, build the provider with `structuredResponsesModel({ baseUrl: "https://api.openai.com/v1", ... })` and pass it in `providers`:
 
 | You want | Option | Details |
 | --- | --- | --- |
@@ -278,7 +278,7 @@ On `https://api.openai.com/v1`, `openai:` turns on two defaults: `service_tier: 
 | A rotating credential | `token` | [Endpoint and credentials](../../components/models-and-providers-options.md#endpoint-and-credentials-1) |
 | The output schema kept out of `text.format`, or sent for a model the default leaves out | `nativeStructuredOutput` | [Native structured output](../../components/structured-output.md#native-structured-output) |
 | Tools loaded on demand by tool search that runs on OpenAI's servers (`gpt-5.4` and later) | `toolSearch: "hosted"`, with `deferLoading: true` on the deferred tool schemas | Adds one `{ "type": "tool_search" }` tool while a tool is deferred. Without `toolSearch`, deferred tools are sent as plain tools. A named `toolChoice` tool is sent up front. Tool search needs `gpt-5.4` or later, and the provider does not check the model. [Tool search](https://developers.openai.com/api/docs/guides/tools-tool-search) |
-| A service tier (flex, priority or fast, scale, or none) and the tier that served the answer | `serviceTier` (`"priority"` by default toward `https://api.openai.com`; `serviceTier: false` sends none; for an `openai:` model string, `providerDefaults: { serviceTier: false }`); the served tier is in `response.metadata.serviceTier` | Sent as `service_tier` on the Responses route. Unset, OpenAI's own API gets `priority`, billed at OpenAI's priority rate (above the model's standard rate); Azure and compatible servers get none. A 400 that names `service_tier` is retried once without it, and the provider then stops sending it. A flex 429 "Resource Unavailable" is retried. A hard spend budget refuses every explicit tier but `default`, and leaves the unset default off. `fast` is priority under its newer name. [Flex processing](https://platform.openai.com/docs/guides/flex-processing) |
+| A service tier (flex, priority or fast, scale, or none) and the tier that served the answer | `serviceTier` (unset or `false` sends none; for an `openai:` model string, `providerDefaults: { serviceTier: "priority" }`; for one request, `speed: "fast"`; in `omega chat`, `/fast on`); the served tier is in `response.metadata.serviceTier` | Sent as `service_tier` on the Responses route. Unset, no tier is sent on any endpoint, and OpenAI bills the model's standard rate unless your OpenAI project is set to another tier. `priority` answers faster and is billed at OpenAI's priority rate, above the standard rate. A tier you set is never dropped: a 400 that refuses it is returned as it came. A flex 429 "Resource Unavailable" is retried. A hard spend budget refuses every explicit tier but `default`. `fast` is priority under its newer name. [Flex processing](https://platform.openai.com/docs/guides/flex-processing) |
 | A longer prompt cache, or none | `promptCacheRetention: "in_memory" \| "24h" \| false` | On `https://api.openai.com/v1` the provider sends `prompt_cache_retention` for a model OpenAI lists for extended retention: `"24h"` for the operator's own key outside a Future AGI deployment, and `"in_memory"` on the Future AGI service, with a managed or unknown billing source, or when `OMEGA_DEPLOY_ID`, `OMEGA_DEPLOY_ENV` or `OMEGA_RUN_SOURCE` is set; an explicit `"24h"` wins everywhere (the list is `OPENAI_EXTENDED_CACHE_RETENTION_MODELS` in `packages/core/src/openai-responses-state.ts`; a dated snapshot counts as its alias) and sends nothing for any other model or base URL. With `"24h"` OpenAI keeps the cached key-value tensors, not the prompt text, in GPU-local storage for up to 24 hours (typically around 30 minutes); with `"in_memory"` entries typically stay for 5 to 10 minutes of inactivity, up to one hour. A project with Zero Data Retention defaults to `"in_memory"`; set `"in_memory"` or `false` for such a project. A request OpenAI refuses with a 400 naming `prompt_cache_retention` is sent once more without it. [Prompt caching](https://developers.openai.com/api/docs/guides/prompt-caching) |
 | Continue the previous response instead of resending the history | `responsesChaining: true` on `OmegaRuntime`; `responsesChain` on a `ModelRequest` for a direct call | From a run's second model call on, the request sends `previous_response_id` and only the messages added since, and `response.metadata.providerResponseId` holds the id to continue from. A model switch, a compaction or other edit of earlier messages, or a rejected id sends the whole history for that call and records `model.responses_chain.fallback` with a reason. A run resumed from a checkpoint starts with the whole history. The provider refuses a chained call with `store: false`. |
 | A stored conversation the server reads and extends | `conversation: "conv_…"` or `{ id }` on the provider | Sent as `conversation` on the Responses route. It needs `store` not `false`, and a call that also sets `responsesChain` is a TypeError, because `previous_response_id` and `conversation` exclude each other. The server keeps the history, so it is opt-in. [Conversation state](https://platform.openai.com/docs/guides/conversation-state) |
@@ -327,7 +327,7 @@ For logprobs, included results and remote MCP servers on the Responses API, see 
 
 <details><summary>Source</summary>
 
-The spend budget's image bound: `packages/core/src/models.ts:2487-2529`, `packages/core/src/image-token-bound.ts:1-60`. The file item: `packages/core/src/models.ts:8460-8473`.
+The spend budget's image bound: `packages/core/src/models.ts:2480-2522`, `packages/core/src/image-token-bound.ts:1-60`. The file item: `packages/core/src/models.ts:8435-8448`.
 
 </details>
 

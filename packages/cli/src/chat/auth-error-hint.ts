@@ -3,13 +3,18 @@
  * failures each get one plain line of "what happened" plus the ONE fix action. Raw provider
  * details are withheld except for a short, redacted reason on entitlement failures.
  */
+import { managedRefusalAdvice } from "./managed-settings.js";
+import { isModelUnavailableError } from "./model-unavailable-error.js";
 import { safeTuiDetailText } from "./tui/error-safety.js";
+
+export { isModelUnavailableError };
 
 /** Closed set shared by the decorator, gateway and notification policy. */
 export const CLASSIFIED_TURN_FAILURE_HEADLINES = Object.freeze({
   revoked: "Message failed: this OAuth session was revoked or replaced.",
   auth: "Message failed: the AI provider rejected the current credential.",
   entitlement: "Message failed: your account is not allowed to use this model or route.",
+  model: "Message failed: this model is not available on your account.",
   usage: "Message failed: your provider plan's usage limit has been reached.",
   quota: "Message failed: your provider account is out of credit.",
   rate: "Message failed: the AI provider is rate-limiting or overloaded right now.",
@@ -17,7 +22,7 @@ export const CLASSIFIED_TURN_FAILURE_HEADLINES = Object.freeze({
   reasoningRepetition: "Message failed: the provider stopped reasoning after detecting repeated text.",
   safety: "Message failed: blocked by the AI provider's safety policy.",
   stalled: "Message failed: the model stream stalled before finishing.",
-  network: "Message failed: couldn't reach the AI provider."
+  network: "Message failed: couldn't reach the AI provider.", window: "Message failed: this chat is longer than the model can read at once."
 } as const);
 
 export type ClassifiedTurnFailureHeadline = (typeof CLASSIFIED_TURN_FAILURE_HEADLINES)[keyof typeof CLASSIFIED_TURN_FAILURE_HEADLINES];
@@ -41,7 +46,9 @@ export function isAuthError(message: string): boolean {
     m.includes("invalid authentication") ||
     m.includes("invalid api key") ||
     m.includes("unauthorized") ||
-    m.includes("invalid x-api-key")
+    m.includes("invalid x-api-key") ||
+    m.includes("were signed out or removed") ||
+    m.includes("signed out — /login")
   );
 }
 
@@ -98,6 +105,9 @@ export function isQuotaError(message: string): boolean {
     m.includes("out of credit") ||
     m.includes("credit balance") ||
     m.includes("billing") ||
+    m.includes("exceeded_current_quota") ||
+    m.includes("insufficient balance") ||
+    m.includes("used all available credits") ||
     m.includes("payment required") ||
     hasStatusCode(m, "402")
   );
@@ -105,6 +115,7 @@ export function isQuotaError(message: string): boolean {
 
 /** True when the provider is rate-limiting or overloaded (transient — waiting helps). */
 export function isRateLimitError(message: string): boolean {
+  if (isModelUnavailableError(message)) return false;
   const m = message.toLowerCase();
   return (
     hasStatusCode(m, "429") ||
@@ -625,7 +636,14 @@ function withDetails(lines: readonly string[], message?: string, status?: Provid
  * A rejected or revoked credential shows none of the provider's text.
  */
 export function decorateTurnError(message: string, metadata?: ProviderUsageStatus): string {
-  const status = mergeProviderUsage(metadata, providerUsageStatusFromError(message));
+  const status = mergeProviderUsage(metadata, providerUsageStatusFromError(message)); if (isContextWindowFullError(message)) return withDetails([CLASSIFIED_TURN_FAILURE_HEADLINES.window, `Fix: ${CONTEXT_WINDOW_FULL_FIX}`], undefined, status);
+  const managedAdvice = managedRefusalAdvice(message);
+  if (managedAdvice !== undefined) {
+    return withDetails([
+      "Message failed: blocked by managed policy.",
+      `Fix: ${managedAdvice}`
+    ], undefined, status);
+  }
   if (isRevokedOAuthError(message)) {
     return withDetails([
       CLASSIFIED_TURN_FAILURE_HEADLINES.revoked,
@@ -653,6 +671,12 @@ export function decorateTurnError(message: string, metadata?: ProviderUsageStatu
   }
   if (isTlsCertificateVerificationError(message)) {
     return formatTlsSetupCard("turn");
+  }
+  if (isModelUnavailableError(message)) {
+    return withDetails([
+      CLASSIFIED_TURN_FAILURE_HEADLINES.model,
+      "Fix: pick another model with /model, or check that your account's plan includes this one."
+    ]);
   }
   if (isUsageLimitError(message)) {
     return withDetails([
@@ -713,3 +737,4 @@ const TLS_CERTIFICATE_VERIFICATION_MESSAGES: readonly RegExp[] = [
 ];
 import { regExpTest } from "../own-fields.js";
 import { maskEchoedValue } from "../environment-variable-name.js";
+import { CONTEXT_WINDOW_FULL_FIX, isContextWindowFullError } from "./context-window-full.js";

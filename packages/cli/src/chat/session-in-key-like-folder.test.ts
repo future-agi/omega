@@ -121,6 +121,17 @@ describe("a chat in a folder whose name the session store masks", () => {
     expect(holding(QUESTION)).toBe(0);
   });
 
+  it("lists and searches its sessions by the folder's own name, and no other folder's", async () => {
+    await chat("one", [QUESTION]);
+    const file = path.join(workspace, ".omega", "chat-sessions.json");
+    const store = new ChatSessionStoreV2(file, { notify: () => undefined });
+    const found = async (folder: string) =>
+      (await store.searchCandidates("harbour gate", resolveProjectId([], folder))).records.length;
+    expect(await found(workspace)).toBe(1);
+    expect(await found(path.join(root, OTHER_KEY_LIKE))).toBe(0);
+    expect(await chat("two", ["/history --all harbour gate"])).toContain("one");
+  });
+
   it("/delete --all removes the saved sessions of the folder", async () => {
     await chat("one", [QUESTION]);
     const receipt = deleteReceipt(await chat("two", ["/delete --all confirm --json"]));

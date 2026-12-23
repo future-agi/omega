@@ -17,6 +17,9 @@ import {
 import { CHAT_AGENT_ID } from "../agent-runtime.js";
 import { createLiveTuiController } from "./live-controller.js";
 import type { ChatTuiController, TuiEventHandlers, TuiMessage, TuiStatus } from "./types.js";
+import { useOwnOmegaHome } from "../own-omega-home.test-helper.js";
+
+useOwnOmegaHome();
 
 const SKEPTIC: ModelResponse = {
   content:

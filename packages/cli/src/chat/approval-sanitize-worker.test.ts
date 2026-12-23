@@ -31,7 +31,7 @@ for (const probe of probes) for (const mode of ["DENY", "ORIGINAL"] as const) {
     let prompts = 0;
     const stdout = Object.assign(new Writable({ write(chunk: Buffer | string, _enc, done) {
       const text = chunk.toString(); if (text.includes("Safety approval required")) card += text;
-      if (text.includes("Choice: ")) { prompts += 1; setTimeout(() => stdin.write((mode === "ORIGINAL" ? "o" : "n") + cp(13)), 5); }
+      if (text.includes("Choice: ")) { prompts += 1; setTimeout(() => stdin.write((mode === "ORIGINAL" ? "o" : "n") + cp(13)), 250); }
       done();
     } }), { isTTY: true });
     const organs = ["adversarial-verify", "context-rot", "curiosity", "deep-context", "embodiment", "memory", "pressure", "spend", "tool-skill"];

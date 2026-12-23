@@ -55,6 +55,7 @@ class ValidatorTests(unittest.TestCase):
 
     def test_terminal_frames_ignores_private_keyboard_csi_prefixes(self) -> None:
         frames = terminal_frames("\x1b[>4;1mOMEGA\x1b[0m", 4, 20)
+        self.assertEqual(terminal_frames("\x1b[?2004$pOMEGA", 4, 20), terminal_frames("OMEGA", 4, 20))
         self.assertTrue(frames)
         self.assertIn("OMEGA", "\n".join(frames[-1]))
 

@@ -36,7 +36,7 @@ export const CODE_WORKER_DECLARED_FLAGS: ReadonlySet<string> = new Set(
 --delegated-work-store --delivery-id --dispatch-run-eval --dry-run --echo --embodiment --embodiment-store
 --emit-only --env-file --eval-id --eval-record-id --evaluated-at --evaluation-record-id --evidence-ref
 --executed-verify --executed-verify-retries --expected-response-by --expires-at --filter --fix --forever --forge-governed
---forged-tool-store --fresh --from --from-id --from-kind --full --get-regexp --grant-ttl --handoff-out --help
+--forged-tool-store --fresh --from --from-id --from-kind --full --get-regexp --getstarted --grant-ttl --handoff-out --help
 --hosted-worker-control --hosted-worker-control-stream --id --idle-timeout-ms --include-expired
 --include-mailbox-context --include-optional-learning-artifacts --inherit-env --input --input-file --instructions
 --integrator --integrator-kind --integrator-name --intent --interactive-context-max-chars
@@ -55,7 +55,7 @@ export const CODE_WORKER_DECLARED_FLAGS: ReadonlySet<string> = new Set(
 --no-idle-limit --no-index --no-learning --no-memory --no-model-retry --no-patch-diff --no-redact-patch
 --no-require-ack --no-resume --no-resume-interactive-session --no-resume-worker-session --no-save --no-save-eval
 --no-save-interactive-session --no-save-worker-session --no-textconv --no-ui-prototype-readiness-out --now --null
---numstat --oauth --oauth-authorize --oauth-client-id --oauth-redirect --oauth-resource --oauth-scope --oauth-token --objective --once
+--numstat --oauth --oauth-authorize --oauth-client-id --oauth-redirect --oauth-resource --oauth-scope --oauth-token --objective --onboarding --once
 --orchestration-receipt --orchestration-scripts --out --owner-id --pair --parent-delivery-id --participant --participant-id --paste
 --patch-base --patch-capture-id --patch-capture-record-id --patch-out --patch-record-id --patch-source
 --patch-summary --peer-edge --pending --permission-mode --plain --plan-id --policy-metadata-json --poll-ms --preaction-deny
@@ -109,6 +109,14 @@ export const CODE_WORKER_DECLARED_FLAGS: ReadonlySet<string> = new Set(
 --worker-question-responder --worker-question-responder-file --worker-question-responder-json
 --worker-recovery-execution --worker-recovery-execution-record --worker-session-store --worker-supervisor-pool-eval
 --workspace --workspace-id --workspace-ref --worktree-lease-id --write-memory --yes
+--accept-subscription-terms --account --adc --all --auth --auth-env --auth-token-env --available-secret
+--background --browser --client-id --default --default-effort --default-model --device --dir --disable
+--discover --enable --enterprise-url --eval --eval-result --evidence --fast-tier --fast-variant --file
+--first-run --format --framework --global --header --headless --hidden --input-price --key-stdin
+--keyless --label --no-tools --no-vision --online --only --openai-compatible --org --output-price
+--price-unknown --project --reasoning --release-record --replace --require-complete --reset --resource
+--secret --set --set-default --simulation --simulation-result --source-provider --spec --tools --trace
+--transport --trusted --url --visible --vision --workflow --workflow-run
 `
     .trim()
     .split(/\s+/)

@@ -24,7 +24,10 @@ import {
 } from "@omega/core";
 import { chatCommand } from "../chat-command.js";
 import { DEFAULT_COST_MODEL_ID } from "./model-cost.js";
-import { chatModelPrice, chatTurnPrice, estimateChatCacheSavingsUsd, estimateChatTurnCostUsd } from "./turn-cost.js";
+import { chatModelPrice, chatTurnPrice, estimateChatCacheSavingsUsd, estimateChatTurnCostUsd, priceChatTurn } from "./turn-cost.js";
+import { useOwnOmegaHome } from "./own-omega-home.test-helper.js";
+
+useOwnOmegaHome();
 
 const USAGE = { inputTokens: 1000, outputTokens: 500, totalTokens: 1500 } as const;
 
@@ -180,5 +183,19 @@ describe("the chat prices one-hour cache writes at the one-hour rate", () => {
     const oneHour = estimateChatTurnCostUsd("claude-sonnet-5-5", { ...base, cacheWrite1hInputTokens: 1_000_000 })!;
     expect(oneHour).toBeCloseTo(2 * chatModelPrice("claude-sonnet-5-5")!.inputPerMillionUsd, 9);
     expect(oneHour).toBeGreaterThan(fiveMin);
+  });
+});
+
+describe("one call with a prompt above the length its list price covers", () => {
+  const cost = (providerId: string, inputTokens: number) =>
+    priceChatTurn({ providerId, usage: { inputTokens, outputTokens: 10_000, cacheReadInputTokens: 100_000, cacheWriteInputTokens: 50_000 }, call: {} })?.usd;
+  it("costs twice the input and one and a half times the output price, as the vendor's page says", () => {
+    // developers.openai.com/api/docs/models/gpt-6.2-sol: $2, cached $0.10, cache write $2.50, output $10; above 272,000 input tokens $4, $0.20, $5, $15.
+    expect(cost("openai:gpt-6.2-sol", 272_000)).toBeCloseTo((122_000 * 2 + 100_000 * 0.1 + 50_000 * 2.5 + 10_000 * 10) / 1e6, 12);
+    expect(cost("openai:gpt-6.2-sol", 272_001)).toBeCloseTo((122_001 * 4 + 100_000 * 0.2 + 50_000 * 5 + 10_000 * 15) / 1e6, 12);
+  });
+  it("a whole turn, and a model with one price, are not", () => {
+    expect(priceChatTurn({ providerId: "openai:gpt-6.2-sol", usage: { inputTokens: 300_000, outputTokens: 10_000, cacheReadInputTokens: 100_000, cacheWriteInputTokens: 50_000 } })?.usd).toBeCloseTo((150_000 * 2 + 100_000 * 0.1 + 50_000 * 2.5 + 10_000 * 10) / 1e6, 12);
+    expect(cost("anthropic:claude-opus-5-6", 300_000)).toBeCloseTo((150_000 * 4 + 100_000 * 0.2 + 50_000 * 5 + 10_000 * 20) / 1e6, 12);
   });
 });

@@ -552,7 +552,7 @@ describe("resolveSearchProvider", () => {
       expect(resolved.providerId).toBe(providerId);
       expect(resolved.port?.id).toBe(portId);
     }
-    expect(SEARCH_PROVIDER_AUTO_ORDER).toEqual(["parallel", "brave", "tavily", "exa", "firecrawl", "you", "context", "perplexity", "serper", "serpapi"]);
+    expect(SEARCH_PROVIDER_AUTO_ORDER).toEqual(["parallel", "brave", "tavily", "exa", "firecrawl", "you", "perplexity", "serper", "serpapi", "context"]);
   });
 
   it("never picks google or searxng from their variables alone", () => {

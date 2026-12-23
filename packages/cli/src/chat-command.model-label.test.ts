@@ -140,21 +140,21 @@ describe("line mode names the resolved model, with the name typed beside it", ()
     expect(blocks[3]).not.toContain("(from ");
   }, 60_000);
 
-  it("the turn is priced as the resolved id: --model opus is priced as claude-opus-5-5, --model fable as claude-fable-5-1", async () => {
+  it("the turn is priced as the resolved id: --model opus is priced as claude-opus-5-6, --model fable as claude-fable-5-1", async () => {
     const opus = scriptedAnthropic();
     const priced = await chat(["--backend", "anthropic", "--model", "opus"], ["hello", "/cost --json", "/exit"]);
     expect(priced.code).toBe(0);
     expect(opus.urls.length).toBeGreaterThan(0);
     expect(new Set(opus.urls)).toEqual(new Set([ANTHROPIC_MESSAGES]));
     const pricedAs = vi.mocked(priceChatTurn).mock.calls.map(([input]) => input.model);
-    expect(pricedAs).toContain("claude-opus-5-5");
+    expect(pricedAs).toContain("claude-opus-5-6");
     expect(pricedAs).not.toContain("opus");
-    // claude-opus-5-5 has a price; the typed `opus` had none, so at 6b5988032 the session cost was unpriced.
+    // claude-opus-5-6 has a price; the typed `opus` had none, so at 6b5988032 the session cost was unpriced.
     expect(jsonRecord(priced.text, "cost")).toMatchObject({ inputTokens: 1000, outputTokens: 500, priced: true });
-    expect(priced.text).toContain("model=claude-opus-5-5");
+    expect(priced.text).toContain("model=claude-opus-5-6");
     expect(jsonRecord(priced.text, "cost").usd).toBeGreaterThan(0);
     expect(vi.mocked(priceChatTurn).mock.calls.some(([input]) =>
-      input.model === "claude-opus-5-5" && input.usage?.inputTokens === 1000 && input.usage.outputTokens === 500
+      input.model === "claude-opus-5-6" && input.usage?.inputTokens === 1000 && input.usage.outputTokens === 500
     )).toBe(true);
 
     vi.mocked(priceChatTurn).mockClear();

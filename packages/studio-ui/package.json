@@ -1,6 +1,6 @@
 {
   "name": "@omega/studio-ui",
-  "version": "1.8.2",
+  "version": "1.9.0",
   "private": true,
   "license": "Apache-2.0",
   "type": "module",
@@ -15,7 +15,8 @@
     "build": "node ../../scripts/build-package-dist.mjs node build/build.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.app.json --noEmit",
     "test": "vitest run --dir src",
-    "test:e2e": "vitest run --dir e2e --no-file-parallelism"
+    "test:e2e": "vitest run --dir e2e --no-file-parallelism",
+    "test:e2e:ci": "vitest run --config vitest.e2e.config.ts --dir e2e --no-file-parallelism"
   },
   "devDependencies": {
     "@codemirror/commands": "6.11.1",

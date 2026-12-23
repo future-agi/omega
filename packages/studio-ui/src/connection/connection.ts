@@ -5,7 +5,7 @@
 
 import { isStudioToken, StudioClient, StudioClientError, withStudioToken, type StudioInfo } from "@omega/studio-protocol/client";
 import { isEmbedded } from "./embed.js";
-import { gateForFailure, gateForInfo, type GateState, type ServerKind } from "./gate.js";
+import { gateForFailure, gateForInfo, serverOfRefusal, type GateState, type ServerKind } from "./gate.js";
 import { accountOf, setActiveAccount } from "./account.js";
 import { SERVE_TOKEN_META } from "./key-facts-copy.js";
 import { loadKeyFacts } from "./key-facts-load.js";
@@ -212,8 +212,8 @@ export class StudioConnection {
    * Moves a tab that holds no key straight to the `no-token` gate on first paint without sending an unauthenticated
    * `GET /studio/v1/info` request that would trigger a 401. When `studio-serve-token` meta is empty and the page is
    * not embedded, reads the server kind (`serve` or `dev`) from the public `GET /health` answer so an `omega serve`
-   * page without token-source metadata still shows the serve token card. When the tab already holds a key, probes the
-   * server normally.
+   * page without token-source metadata still shows the serve token card; a refusal there that names omega dev gives
+   * omega dev's card. When the tab already holds a key, probes the server normally.
    */
   async requireKey(): Promise<GateState> {
     if (this.hasKey) return this.probe();
@@ -226,9 +226,11 @@ export class StudioConnection {
     const facts = await loadKeyFacts();
     if (client !== this.client) return this.current;
     if (serveMeta.length > 0) return this.set({ kind: "no-token", via: "serve" });
-    const server = await facts?.readServer(this.baseUrl) ?? "dev";
+    const read = await facts?.readServer(this.baseUrl);
     if (client !== this.client) return this.current;
-    return this.set({ kind: "no-token", server });
+    // A server that names itself in its refusal gets its own card, as after a refused request (gateForFailure).
+    const via = read?.refusal === undefined ? undefined : serverOfRefusal(read.refusal);
+    return this.set({ kind: "no-token", ...(via === undefined ? { server: read?.server ?? "dev" } : { via }) });
   }
 
   /** Asks the server (GET info) and sets the gate from its answer, unless a new key was given meanwhile. */
@@ -261,7 +263,7 @@ export class StudioConnection {
       const card = gate.kind === "no-token" || (gate.kind === "rejected" && this.held === undefined) ? gate : undefined;
       if (card !== undefined && card.served !== true && client === this.client && !isEmbedded()) {
         const facts = await loadKeyFacts();
-        if (card.via === undefined) gate = { ...card, server: await facts?.readServer(this.baseUrl) ?? "dev" };
+        if (card.via === undefined) gate = { ...card, server: (await facts?.readServer(this.baseUrl))?.server ?? "dev" };
       }
       // A server that answers is reachable whatever the browser reports (omega dev on this machine, Wi-Fi off).
       if (client !== this.client) return this.current;

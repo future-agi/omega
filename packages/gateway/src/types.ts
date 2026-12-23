@@ -223,6 +223,8 @@ export interface TurnResult {
   readonly sessionKey: string;
   /** The reply text to deliver (present for `ok` and `challenge`; optional for `denied`). */
   readonly reply?: string;
+  /** On a `duplicate`: another process is answering the message right now. Hand it in again later, in case that process ends first. */
+  readonly running?: true;
 }
 
 /** Gateway lifecycle/telemetry events (for logging — never throws into the loop). */
@@ -230,5 +232,6 @@ export type GatewayLogEvent =
   | { readonly kind: "received"; readonly source: MessageSource }
   | { readonly kind: "denied"; readonly source: MessageSource }
   | { readonly kind: "duplicate"; readonly source: MessageSource }
+  /** The turn has its reply. For a message handled with `confirms`: the platform accepted it. */
   | { readonly kind: "replied"; readonly source: MessageSource; readonly chars: number }
   | { readonly kind: "error"; readonly source: MessageSource; readonly error: string };

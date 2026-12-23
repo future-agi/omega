@@ -1,13 +1,16 @@
 import { lstatSync, readFileSync } from "node:fs";
 import { resolveOneKeyGateway, type SandboxNetworkNoneHostInput } from "@omega/core";
-import { gatewayCompletionsBaseUrl } from "./gateway-auth-store.js";
+import { gatewayCompletionsBaseUrl, loadGatewayAuth, loadGatewayAuthStrict, resolveGatewayAuthPath, type StoredGatewayAuth } from "./gateway-auth-store.js";
+import { logoutGatewaySession } from "./gateway-client.js";
 import { createInterface } from "node:readline";
-import { defaultOpenBrowser } from "./open-browser.js";
+import { defaultOpenBrowser, openBrowserWithResult } from "./open-browser.js";
 import { RedactedSecret } from "./connect/redacted-secret.js";
 import {
   OmegaConnectStore,
   connectHomeDir,
   isTosAcknowledgedForVendor,
+  scrubConnectStoreBackup,
+  type ConnectAuthMode,
   type ConnectCredential,
   type ConnectVendor
 } from "./connect/store.js";
@@ -17,22 +20,24 @@ import {
   persistDefaultUserChatBackend,
   pickChatConfig,
   projectChatConfigPath,
-  repairDefaultUserChatBackendOnLogout
+  repairDefaultUserChatBackendOnLogout,
+  repairProjectChatBackendOnLogout
 } from "./chat/config.js";
 import { OmegaProviderStore } from "./providers/provider-store.js";
-import { getProviderCredential, normalizeProviderId, removeProviderCredential } from "./auth/keyring.js";
+import { ALL_AUTH_PROVIDERS, getProviderCredential, loadAuthKeyringStrict, normalizeProviderId, removeGatewayCredentialOnly, removeProviderCredential, scrubAuthKeyringBackup, type MultiProviderKeyring } from "./auth/keyring.js";
 import {
   CONNECT_OAUTH_PROVIDERS,
   CONNECT_OAUTH_VENDORS,
+  configuredOAuthProviderIds,
   configuredOAuthProviderLabel,
   normalizeEnterpriseHost,
   oauthProviderVendors,
   resolveOAuthProviderConfig,
   resolveOAuthProviderConfigAsync
 } from "./connect/providers.js";
-import { localServerLine, resolveVendorArgument, UNKNOWN_VENDOR_EXIT_CODE, unknownVendorMessage, vendorListText, vendorNameFlag } from "./connect/vendor-argument.js";
-import { checkManagedLoginPolicy, loadManagedSettings, type ManagedLoginMethod } from "./chat/managed-settings.js";
-import { getTelemetryClient } from "./telemetry/index.js";
+import { localServerLine, looksLikePastedCredential, resolveVendorArgument, UNKNOWN_VENDOR_EXIT_CODE, unknownVendorMessage, vendorListText, vendorNameFlag } from "./connect/vendor-argument.js";
+import { checkLoadedModelPolicy, checkManagedLoginPolicy, loadManagedSettings, type ManagedLoginMethod } from "./chat/managed-settings.js";
+import { getTelemetryClient, type LoginFailureReason } from "./telemetry/index.js"; import { ownField } from "./own-fields.js";
 import {
   OAuthError,
   resolveOAuthFlowVariant,
@@ -78,6 +83,8 @@ export interface AuthCommandIo {
    */
   readonly prompt?: (question: string, opts?: { readonly masked?: boolean; readonly notice?: string }) => Promise<string>;
   readonly isTty?: boolean;
+  /** How often a wrong or empty key is asked for before the command ends: 3 at a real terminal, once for an injected `prompt`. */
+  readonly keyAttempts?: number;
   /**
    * Terminal width the subscription terms notice is wrapped to. Absent: the width of `stdout` when it is
    * a terminal; otherwise the notice is one unwrapped line, so a log or pipe never gets a fixed hard wrap.
@@ -122,6 +129,8 @@ export interface AuthCommandIo {
   readonly probeClaudeCodeAuth?: () => Promise<ClaudeCodeAuthStatus>;
   /** Launches `claude auth login --claudeai` (tests inject a fixed answer). */
   readonly runClaudeCodeLogin?: () => Promise<RunClaudeCodeLoginResult>;
+  /** Optional stdin reader for `--key-stdin` in tests; defaults to reading piped stdin to EOF. */
+  readonly readStdin?: () => Promise<string>;
 }
 
 const VENDORS: readonly ConnectVendor[] = [...CONNECT_VENDORS, "vertex"];
@@ -200,51 +209,102 @@ export class PromptInterruptedError extends Error {
   }
 }
 
+/** How long the terminal must be quiet after Enter at a hidden prompt: the rest of a paste arrives right behind its first line. */
+const PASTE_REST_MS = 150;
+
 /** Real interactive line reader (masked input hides a pasted key). Reuses one shared interface. */
 export async function readLine(question: string, opts?: { readonly masked?: boolean }): Promise<string> {
+  for (;;) {
+    const { answer, more } = await readOneLine(question, opts?.masked === true);
+    if (!more) return answer;
+    // The first line of a longer paste is not the value: nothing of it is kept.
+    process.stdout.write("That was more than one line, so none of it was used. Paste or type a single line.\n");
+  }
+}
+
+/** `more`: other text came with a hidden answer, as from a paste of several lines. It stays hidden and is dropped. */
+async function readOneLine(question: string, masked: boolean): Promise<{ readonly answer: string; readonly more: boolean }> {
   const rl = sharedInterface();
   // Pass `question` directly to `rl.question` so readline's initial `\x1b[1G\x1b[0J` refresh redraws
   // the prompt rather than wiping a manually written prompt off the line. `rl.question` renders the
   // prompt synchronously, so enabling `sharedMuted` immediately afterwards keeps the prompt visible
   // while hiding every typed or pasted secret character until Enter.
   sharedMuted = false;
-  return await new Promise<string>((resolve, reject) => {
+  return await new Promise((resolve, reject) => {
     let settled = false;
-    const cleanup = (): void => {
+    let answered: string | undefined;
+    let more = false;
+    let quiet: NodeJS.Timeout | undefined;
+    const settle = (): void => {
+      settled = true;
+      clearTimeout(quiet);
       rl.off("SIGINT", onSigint);
       rl.off("close", onClose);
+      rl.off("line", onExtraLine);
+      process.stdin.off("data", onData);
+    };
+    const finish = (closed = false): void => {
+      if (settled || answered === undefined) return;
+      if (masked && !closed && answered.trim() === "" && rl.line.trim() !== "") {
+        // Only a line end came before the key, which waits in the editor: Enter gives it. It stays hidden.
+        answered = undefined;
+        rl.off("line", onExtraLine);
+        process.stdin.off("data", onData);
+        ask("");
+        rl.write(null, { ctrl: true, name: "e" }); // the rest of a slow paste goes behind it, not in front
+        return;
+      }
+      // An unfinished last line waits in the editor, where the next question would show it.
+      if (rl.line.trim() !== "") more = true;
+      if (rl.line !== "") rl.write(null, { ctrl: true, name: "u" });
+      settle();
+      sharedMuted = false;
+      if (masked) process.stdout.write("\n");
+      resolve({ answer: answered.trim(), more });
+    };
+    const waitForQuiet = (): void => {
+      clearTimeout(quiet);
+      quiet = setTimeout(() => finish(), PASTE_REST_MS);
+    };
+    const onData = (): void => {
+      if (answered !== undefined) waitForQuiet();
+    };
+    const onExtraLine = (line: string): void => {
+      if (line.trim() === "") return;
+      // A key copied with the line end before it: the empty line is not the answer, the first line with text is.
+      if (answered?.trim() === "") answered = line;
+      else more = true;
     };
     const onSigint = (): void => {
       if (settled) return;
-      settled = true;
+      settle();
       sharedMuted = false;
-      cleanup();
       process.stdout.write("\n");
       closeInteractivePrompt();
       reject(new PromptInterruptedError("SIGINT"));
     };
     const onClose = (): void => {
       if (settled) return;
-      settled = true;
-      sharedMuted = false;
-      cleanup();
-      process.stdout.write("\n");
       sharedRl = undefined;
+      if (answered !== undefined) return finish(true);
+      settle();
+      sharedMuted = false;
+      process.stdout.write("\n");
       reject(new PromptInterruptedError("EOF"));
     };
     rl.once("SIGINT", onSigint);
     rl.once("close", onClose);
-    rl.question(question, (answer) => {
+    const ask = (text: string): void => rl.question(text, (answer) => {
       if (settled) return;
-      settled = true;
-      sharedMuted = false;
-      cleanup();
-      if (opts?.masked) {
-        process.stdout.write("\n");
-      }
-      resolve(answer.trim());
+      answered = answer;
+      // Piped input has no paste to wait for: its next line answers the next question.
+      if (!masked || process.stdin.isTTY !== true) return finish();
+      rl.on("line", onExtraLine);
+      process.stdin.on("data", onData);
+      waitForQuiet();
     });
-    if (opts?.masked === true) {
+    ask(question);
+    if (masked) {
       sharedMuted = true;
     }
   });
@@ -262,6 +322,53 @@ export function closeInteractivePrompt(): void {
 /** Open the system browser to a URL (macOS `open`, Linux `xdg-open`, Windows `start`). Best-effort. */
 export { defaultOpenBrowser };
 
+/**
+ * Map a sign-in failure to the closed telemetry `reason` enum (never free-form text).
+ */
+export function classifyLoginFailureReason(error: unknown): LoginFailureReason | undefined {
+  if (error instanceof PromptInterruptedError) return "cancelled";
+  if (error instanceof Error && error.name === "OAuthLoginCancelledError") return "cancelled";
+  if (error instanceof OAuthError) {
+    const oauthCode = (error as { readonly code?: unknown }).code;
+    if (
+      oauthCode === "port_in_use" ||
+      oauthCode === "browser_not_opened" ||
+      oauthCode === "code_expired" ||
+      oauthCode === "refused_by_vendor"
+    ) {
+      return oauthCode;
+    }
+    const status = ownField(error, "status");
+    if (status === 408) return "code_expired";
+    if (status === 400 || status === 401 || status === 403) return "refused_by_vendor";
+    if (status !== undefined && status >= 500) return "network";
+    const msg = error.message.toLowerCase();
+    if (msg.includes("eaddrinuse") || msg.includes("already in use")) return "port_in_use";
+    if (msg.includes("timed out") || msg.includes("expired")) return "code_expired";
+    if (msg.includes("denied") || msg.includes("cancel") || msg.includes("refused")) return "refused_by_vendor";
+  }
+  const code =
+    typeof error === "object" && error !== null && "code" in error && typeof (error as { code?: unknown }).code === "string"
+      ? (error as { code: string }).code
+      : undefined;
+  if (code === "EADDRINUSE") return "port_in_use";
+  if (code === "EACCES" || code === "EPERM" || code === "EROFS" || code === "ENOSPC" || code === "ENOTDIR" || code === "EISDIR") {
+    return "store_not_writable";
+  }
+  if (
+    error instanceof TypeError ||
+    code === "ENOTFOUND" ||
+    code === "ECONNREFUSED" ||
+    code === "ECONNRESET" ||
+    code === "ETIMEDOUT" ||
+    code === "EAI_AGAIN" ||
+    code === "UND_ERR_CONNECT_TIMEOUT"
+  ) {
+    return "network";
+  }
+  return undefined;
+}
+
 /** `omega auth <login|status|logout>`. */
 export async function authCommand(args: readonly string[], io: AuthCommandIo): Promise<number> {
   if (hasFlag(args, "--help") || hasFlag(args, "-h") || args.length === 0) {
@@ -272,6 +379,23 @@ export async function authCommand(args: readonly string[], io: AuthCommandIo): P
   const rest = args.slice(1);
   const env = io.env ?? process.env;
   const store = io.store ?? new OmegaConnectStore({ env });
+  let failureReason: LoginFailureReason | undefined;
+
+  const captureLoginCompleted = (success: boolean, reason?: LoginFailureReason): void => {
+    const vendor = vendorFromArgs(rest, env);
+    const method = hasFlag(rest, "--device") || hasFlag(rest, "--headless")
+      ? "oauth-device"
+      : hasFlag(rest, "--oauth") || hasFlag(rest, "--browser") || hasFlag(rest, "--reuse")
+        ? "oauth-browser"
+        : "api-key";
+    getTelemetryClient({ env }).capture("tui_login_completed", {
+      ...(vendor !== undefined ? { provider: vendor } : {}),
+      auth_method: method,
+      success,
+      surface: "cli",
+      ...(!success && reason !== undefined ? { reason } : {})
+    });
+  };
 
   try {
     if (sub === "status") {
@@ -281,29 +405,19 @@ export async function authCommand(args: readonly string[], io: AuthCommandIo): P
       return await authLogout(io, store, env, rest);
     }
     if (sub === "login") {
-      const code = await authLogin(io, store, env, rest);
-      const vendor = vendorFromArgs(rest, env);
-      const method = hasFlag(rest, "--device") || hasFlag(rest, "--headless")
-        ? "oauth-device"
-        : hasFlag(rest, "--oauth") || hasFlag(rest, "--browser") || hasFlag(rest, "--reuse")
-          ? "oauth-browser"
-          : "api-key";
-      getTelemetryClient({ env }).capture("tui_login_completed", {
-        ...(vendor !== undefined ? { provider: vendor } : {}),
-        auth_method: method,
-        success: code === 0,
-        surface: "cli"
+      const code = await authLogin(io, store, env, rest, (reason) => {
+        failureReason ??= reason;
       });
+      captureLoginCompleted(code === 0, failureReason);
       return code;
     }
     writeErr(io, `Unknown auth subcommand: ${maskEchoedSpan(sub)}\n\n${authHelp()}`);
     return 1;
   } catch (error) {
-    if (error instanceof PromptInterruptedError) {
-      writeOut(io, "Cancelled; nothing stored.\n");
-      return error.signal === "SIGINT" ? 130 : 1;
+    if (sub === "login") {
+      captureLoginCompleted(false, error instanceof PromptInterruptedError ? "cancelled" : failureReason ?? classifyLoginFailureReason(error));
     }
-    throw error;
+    return promptInterruptedExit(io, error);
   } finally {
     // Close the shared interactive interface if any prompt opened it (no-op when tests inject prompts).
     if (io.prompt === undefined) {
@@ -312,9 +426,17 @@ export async function authCommand(args: readonly string[], io: AuthCommandIo): P
   }
 }
 
-const LOGIN_VALUE_FLAGS = new Set(["--key", "--enterprise-url", "--client-id", "--account", "--org", "--resource"]);
+/** Ctrl-C (130) or a closed input (1) at a prompt ends the command with one line; any other error goes on. */
+export function promptInterruptedExit(io: Pick<AuthCommandIo, "stdout">, error: unknown): number {
+  if (!(error instanceof PromptInterruptedError)) throw error;
+  io.stdout.write("Cancelled; nothing stored.\n");
+  return error.signal === "SIGINT" ? 130 : 1;
+}
+
+const LOGIN_VALUE_FLAGS = new Set(["--key", "--vendor", "--provider", "--enterprise-url", "--client-id", "--account", "--org", "--resource"]);
 const LOGIN_BOOL_FLAGS = new Set([
   "--api-key",
+  "--key-stdin",
   "--reuse",
   "--oauth",
   "--yes",
@@ -329,6 +451,29 @@ const LOGIN_BOOL_FLAGS = new Set([
   "--help",
   "-h"
 ]);
+
+const LOGOUT_VALUE_FLAGS = new Set(["--vendor", "--provider"]);
+const LOGOUT_BOOL_FLAGS = new Set(["--all", "--yes", "-y", "--claude-token", "--json", "--help", "-h"]);
+
+function formatUnknownFlagForError(flag: string): string {
+  const bare = flag.replace(/^-+/, "");
+  if (flag.length <= 32 && /^--?[A-Za-z0-9][A-Za-z0-9-]*$/.test(flag) && !looksLikePastedCredential(bare)) {
+    return flag;
+  }
+  return "(not shown)";
+}
+
+async function readAllStdinBytes(): Promise<string> {
+  const chunks: Buffer[] = [];
+  for await (const chunk of process.stdin) {
+    chunks.push(Buffer.from(chunk));
+  }
+  return Buffer.concat(chunks).toString("utf8");
+}
+
+function formatStoredKeyHint(rawKey: string): string {
+  return rawKey.length >= 20 ? `ending in …${rawKey.slice(-4)}` : "masked";
+}
 
 function isClaudeCodeLoginAlias(token: string): boolean {
   const lower = token.trim().toLowerCase();
@@ -362,7 +507,8 @@ function targetsClaudeCodeBackend(args: readonly string[]): boolean {
   return false;
 }
 
-function unknownLoginFlag(args: readonly string[]): string | undefined {
+function unknownLoginFlag(args: readonly string[], env: NodeJS.ProcessEnv = process.env): string | undefined {
+  const configured = new Set<string>(configuredOAuthProviderIds(env));
   for (let i = 0; i < args.length; i += 1) {
     const arg = args[i];
     if (arg === undefined || arg === "--") break;
@@ -374,10 +520,33 @@ function unknownLoginFlag(args: readonly string[]): string | undefined {
       continue;
     }
     if (LOGIN_BOOL_FLAGS.has(flag) && eq < 0) continue;
-    if (flag.startsWith("--") && eq < 0 && (vendorForBackend(flag.slice(2)) !== undefined || isClaudeCodeLoginAlias(flag.slice(2)))) continue;
+    const bare = flag.startsWith("--") ? flag.slice(2) : "";
+    if (bare.length > 0 && eq < 0 && (vendorForBackend(bare) !== undefined || isClaudeCodeLoginAlias(bare) || configured.has(bare))) continue;
     return arg;
   }
   return undefined;
+}
+
+function unknownLogoutFlags(args: readonly string[], env: NodeJS.ProcessEnv = process.env): string[] {
+  const configured = new Set<string>(configuredOAuthProviderIds(env));
+  const unknown: string[] = [];
+  for (let i = 0; i < args.length; i += 1) {
+    const arg = args[i];
+    if (arg === undefined || arg === "--") break;
+    if (!arg.startsWith("-")) continue;
+    const eq = arg.indexOf("=");
+    const flag = eq > 0 ? arg.slice(0, eq) : arg;
+    if (LOGOUT_VALUE_FLAGS.has(flag)) {
+      if (eq < 0 && args[i + 1] !== undefined) i += 1;
+      continue;
+    }
+    if (flag === "--claude-token") continue;
+    if (LOGOUT_BOOL_FLAGS.has(flag) && eq < 0) continue;
+    const bare = flag.startsWith("--") ? flag.slice(2) : "";
+    if (bare.length > 0 && eq < 0 && (vendorForBackend(bare) !== undefined || configured.has(bare))) continue;
+    unknown.push(arg);
+  }
+  return unknown;
 }
 
 /**
@@ -412,9 +581,9 @@ export async function loginCommand(args: readonly string[], io: AuthCommandIo): 
     return 0;
   }
 
-  const badLoginFlag = unknownLoginFlag(args);
+  const badLoginFlag = unknownLoginFlag(args, io.env ?? process.env);
   if (badLoginFlag !== undefined) {
-    writeErr(io, `Unknown login option: ${maskEchoedSpan(badLoginFlag)}. Run \`omega login --help\` for supported flags.\n`);
+    writeErr(io, `Unknown login option: ${formatUnknownFlagForError(badLoginFlag)}. Run \`omega login --help\` for supported flags.\n`);
     return 2;
   }
 
@@ -460,7 +629,7 @@ export async function loginCommand(args: readonly string[], io: AuthCommandIo): 
     hasFlag(args, "--accept-subscription-terms") ||
     valueAfter(args, "--enterprise-url") !== undefined ||
     valueAfter(args, "--account") !== undefined;
-  const explicitMethod = hasFlag(args, "--api-key")
+  const explicitMethod = hasFlag(args, "--api-key") || hasFlag(args, "--key-stdin")
     ? "--api-key"
     : hasFlag(args, "--reuse")
       ? "--reuse"
@@ -472,7 +641,9 @@ export async function loginCommand(args: readonly string[], io: AuthCommandIo): 
     const env = io.env ?? process.env;
     const store = io.store ?? new OmegaConnectStore({ env });
     try {
-      return await anthropicConsoleLogin(io, store, env, valueAfter(args, "--key"), hasFlag(args, "--yes"));
+      return await anthropicConsoleLogin(io, store, env, valueAfter(args, "--key") ?? (await misplacedLoginKey(args, store, env)), hasFlag(args, "--yes"));
+    } catch (error) {
+      return promptInterruptedExit(io, error);
     } finally {
       // The key prompt may have opened the shared readline on a terminal; close it so the CLI exits.
       if (io.prompt === undefined) closeInteractivePrompt();
@@ -480,7 +651,7 @@ export async function loginCommand(args: readonly string[], io: AuthCommandIo): 
   }
   if (explicitVendor !== undefined || explicitMethod !== undefined) {
     const vendorFlag = `--${explicitVendor ?? "anthropic"}`;
-    const keyValue = valueAfter(args, "--key");
+    const keyValue = valueAfter(args, "--key") ?? (await misplacedLoginKey(args, io.store ?? new OmegaConnectStore({ env: io.env ?? process.env }), io.env ?? process.env));
     const method = explicitMethod ?? (keyValue !== undefined
       ? "--api-key"
       : explicitVendor === "azure"
@@ -497,6 +668,7 @@ export async function loginCommand(args: readonly string[], io: AuthCommandIo): 
         vendorFlag,
         method,
         ...(keyValue !== undefined ? ["--key", keyValue] : []),
+        ...(hasFlag(args, "--key-stdin") ? ["--key-stdin"] : []),
         ...(enterpriseUrl !== undefined ? ["--enterprise-url", enterpriseUrl] : []),
         ...(clientId !== undefined ? ["--client-id", clientId] : []),
         ...(valueAfter(args, "--resource") !== undefined ? ["--resource", valueAfter(args, "--resource")!] : []),
@@ -523,6 +695,8 @@ export async function loginCommand(args: readonly string[], io: AuthCommandIo): 
   const prompt = io.prompt ?? readLine;
   try {
     return await runInteractiveLoginPicker(io, prompt);
+  } catch (error) {
+    return promptInterruptedExit(io, error);
   } finally {
     if (io.prompt === undefined) {
       closeInteractivePrompt();
@@ -621,7 +795,8 @@ async function anthropicConsoleLogin(
   if (pasted === undefined) {
     return 1;
   }
-  return await storeApiKey(io, store, env, "anthropic", pasted, yes);
+  const again = key === undefined ? async () => await (io.prompt ?? readLine)("Paste the API key (input hidden): ", { masked: true }) : undefined;
+  return await storeApiKey(io, store, env, "anthropic", pasted, yes, false, again);
 }
 
 /**
@@ -774,41 +949,449 @@ async function authStatus(
       status: claudeStatus
     })
   );
+  const home = env.HOME?.trim() || env.USERPROFILE?.trim();
+  const detectedUnused = detectReusableLoginEntries({
+    ...(home ? { home } : {}),
+    ...(env.CODEX_HOME?.trim() ? { codexHome: env.CODEX_HOME.trim() } : {}),
+    ...(env.CLAUDE_CONFIG_DIR?.trim() ? { claudeConfigDir: env.CLAUDE_CONFIG_DIR.trim() } : {}),
+    env
+  }).filter((entry) => {
+    if (entry.source !== "file") return false;
+    const mapped = entry.vendor === "codex" ? "openai" : entry.vendor === "claude-code" ? "anthropic" : "github-copilot";
+    return config.credentials[mapped] === undefined;
+  });
+  if (detectedUnused.length > 0) {
+    writeOut(io, `  found, not used yet: ${detectedUnused.map((entry) => reusableLoginLabel(entry.vendor)).join(", ")}\n`);
+  }
   return (fastReport.credentialStoreErrors?.length ?? 0) > 0 ? 1 : 0;
 }
 
 async function authLogout(io: AuthCommandIo, store: OmegaConnectStore, env: NodeJS.ProcessEnv, rest: readonly string[]): Promise<number> {
+  const unknownFlags = unknownLogoutFlags(rest, env);
+  if (hasFlag(rest, "--all")) {
+    const allowedWithAll = new Set(["--all", "--json", "--yes", "-y", "--help", "-h"]);
+    for (const arg of rest) {
+      if (arg === "--") break;
+      if (arg.startsWith("-") && !allowedWithAll.has(arg)) {
+        writeErr(io, `Unknown logout option: ${formatUnknownFlagForError(arg)}. Run \`omega auth --help\` for supported flags.\n`);
+        return 2;
+      }
+    }
+  } else if (unknownFlags.length > 0) {
+    const preResolved = resolveVendorArgument(rest, undefined, env);
+    const hasExplicitTarget =
+      rest.some((arg) => arg === "--claude-token" || arg.startsWith("--claude-token=")) ||
+      preResolved.kind === "vendor" ||
+      (preResolved.kind === "unknown" &&
+        (preResolved.token.trim().toLowerCase() === "gateway" || preResolved.token.trim().toLowerCase() === "custom"));
+    if (!hasExplicitTarget) {
+      writeErr(io, `Unknown logout option: ${formatUnknownFlagForError(unknownFlags[0]!)}. Run \`omega auth --help\` for supported flags.\n`);
+      return 2;
+    }
+    for (const ignoredFlag of unknownFlags) {
+      writeErr(io, `Warning: ignoring unrecognized logout option ${formatUnknownFlagForError(ignoredFlag)}. Run \`omega auth --help\` for supported flags.\n`);
+    }
+  }
   if (rest.some((arg) => arg === "--claude-token" || arg.startsWith("--claude-token="))) {
     // Only the quarantined Claude subscription token, after a typed y or --yes.
-    const repairStaleDefault = await hasOnlyQuarantinedAnthropicCredential(store, env);
-    const code = await removeUnusedClaudeToken(claudeTokenContext(io), store, rest);
+    const repairStaleDefault = (await store.load().catch(() => undefined))?.credentials.anthropic?.authMode === "oauth";
+    let code: number;
+    try {
+      code = await removeUnusedClaudeToken(claudeTokenContext(io), store, rest);
+    } catch (error) {
+      const detail = error instanceof SyntaxError ? "not valid JSON" : (error instanceof Error ? error.message : String(error));
+      writeErr(io, `Could not read connect store (${store.file}): ${detail}\n`);
+      return 1;
+    }
+    if (code === 0) {
+      try {
+        await scrubConnectStoreBackup(store.file, "anthropic-claude-token");
+      } catch (error) {
+        const detail = error instanceof SyntaxError ? "not valid JSON" : (error instanceof Error ? error.message : String(error));
+        writeErr(io, `Could not update connect store backup (${store.file}.bak): ${detail}\n`);
+        return 1;
+      }
+      scrubConnectBackups(connectHomeDir(env), "anthropic-claude-token");
+    }
     if (code === 0 && repairStaleDefault) {
       const remaining = await store.load().catch(() => undefined);
-      if (remaining !== undefined && remaining.credentials.anthropic === undefined) {
-        const fallbackVendor = VENDORS.find(
-          (v) => v !== "anthropic" && remaining.credentials[v] !== undefined
+      if (remaining !== undefined && remaining.credentials.anthropic === undefined && !(await anthropicStillResolves(store, env))) {
+        const fallback = await findFallbackLogoutVendor(
+          "anthropic", remaining, logoutProviderStore(store, env), env
         );
-        repairDefaultUserChatBackendOnLogout(
+        const repaired = repairDefaultUserChatBackendOnLogout(
           store.dir,
           "anthropic",
-          fallbackVendor !== undefined
-            ? { backend: fallbackVendor, model: defaultModelForVendor(fallbackVendor, remaining.credentials[fallbackVendor]?.authMode ?? "apiKey") }
+          fallback.vendor !== undefined
+            ? { backend: fallback.vendor, model: defaultModelForVendor(fallback.vendor, remaining.credentials[fallback.vendor]?.authMode ?? "apiKey") }
             : undefined
         );
+        repairProjectChatBackendOnLogout(io.workspaceRoot ?? process.cwd(), "anthropic");
+        if (repaired && fallback.vendor === undefined && fallback.skippedByPolicy.length > 0) {
+          writeOut(
+            io,
+            `Cleared default backend (remaining stored ${fallback.skippedByPolicy.length === 1 ? "provider" : "providers"} ${fallback.skippedByPolicy.join(", ")} blocked by managed policy).\n`
+          );
+        }
       }
     }
     return code;
   }
-  const vendor = vendorFromArgs(rest, env);
-  if (vendor === undefined) {
-    writeErr(io, unknownVendorMessage(unknownVendorToken(rest, env) ?? "", "auth logout", vendorNameFlag(rest)));
+  const providerStore = env["OMEGA_PROVIDERS_FILE"]?.trim() ? new OmegaProviderStore({ env }) : new OmegaProviderStore({ env, dir: store.dir });
+  const formatStoreError = (action: string, label: string, filePath: string, error: unknown): string => {
+    const detail = error instanceof SyntaxError ? "not valid JSON" : (error instanceof Error ? error.message : String(error));
+    return `Could not ${action} ${label} (${filePath}): ${detail}`;
+  };
+  if (hasFlag(rest, "--all")) {
+    const storeErrors: string[] = [];
+    let credentialsById: Partial<Record<string, ConnectCredential>> = {};
+    try {
+      const loaded = await store.load();
+      credentialsById = loaded.credentials as Partial<Record<string, ConnectCredential>>;
+    } catch (error) {
+      storeErrors.push(formatStoreError("read", "connect store", store.file, error));
+    }
+    const removedVendors: string[] = [];
+    let allProviderAccounts: Awaited<ReturnType<OmegaProviderStore["list"]>>["accounts"] = [];
+    try {
+      allProviderAccounts = (await providerStore.list()).accounts.filter(
+        (a) => (Object.hasOwn(a, "provenance") ? a.provenance : undefined) !== "connect-v1"
+      );
+    } catch (error) {
+      storeErrors.push(formatStoreError("read", "providers store", providerStore.file, error));
+    }
+    let authKeyring: MultiProviderKeyring | undefined;
+    let storedGateway: StoredGatewayAuth | undefined;
+    try {
+      authKeyring = loadAuthKeyringStrict(env);
+      storedGateway = loadGatewayAuthStrict(env);
+    } catch (error) {
+      storeErrors.push(formatStoreError("read", "auth store", resolveGatewayAuthPath(env), error));
+    }
+    const logoutCandidates = Array.from(new Set<string>([
+      ...VENDORS,
+      ...configuredOAuthProviderIds(env),
+      ...Object.keys(credentialsById),
+      ...ALL_AUTH_PROVIDERS.filter((id) => id !== "future-agi"),
+      ...allProviderAccounts.map((a) => a.providerId)
+    ]));
+    for (const candidate of logoutCandidates) {
+      const stored = credentialsById[candidate];
+      const providerAccounts = allProviderAccounts.filter((a) => a.providerId === candidate);
+      const authProviderId = normalizeProviderId(candidate);
+      let removedAny = false;
+      if (stored !== undefined) {
+        let oauthProvider: ReturnType<typeof resolveOAuthProviderConfig>;
+        if (stored.authMode === "oauth") {
+          try {
+            oauthProvider = resolveOAuthProviderConfig(candidate as ConnectVendor, {
+              env,
+              ...(stored.meta?.snowflakeAccount !== undefined ? { account: stored.meta.snowflakeAccount } : {}),
+              ...(stored.meta?.enterpriseHost !== undefined ? { enterpriseUrl: stored.meta.enterpriseHost } : {})
+            });
+          } catch {
+            oauthProvider = undefined;
+          }
+        }
+        if (oauthProvider?.revokeUrl !== undefined) {
+          await revokeOAuthToken({ provider: oauthProvider, accessToken: stored.secret.reveal(), fetch: io.fetch ?? fetch }).catch(() => undefined);
+        }
+        try {
+          await store.clearCredential(candidate as ConnectVendor);
+          removedAny = true;
+        } catch (error) {
+          storeErrors.push(formatStoreError("update", "connect store", store.file, error));
+        }
+      }
+      for (const acct of providerAccounts) {
+        try {
+          if (await providerStore.removeAccount(acct.id)) {
+            removedAny = true;
+          }
+        } catch (error) {
+          storeErrors.push(formatStoreError("update", "providers store", providerStore.file, error));
+        }
+      }
+      if (authProviderId !== undefined && authKeyring !== undefined && authKeyring.providers[authProviderId] !== undefined) {
+        try {
+          if (removeProviderCredential(authProviderId, env).removed) {
+            removedAny = true;
+          }
+        } catch (error) {
+          storeErrors.push(formatStoreError("update", "auth store", resolveGatewayAuthPath(env), error));
+        }
+      }
+      if (removedAny) {
+        removedVendors.push(candidate);
+        repairDefaultUserChatBackendOnLogout(store.dir, candidate, undefined);
+        repairProjectChatBackendOnLogout(io.workspaceRoot ?? process.cwd(), candidate);
+      }
+    }
+    let gatewayRemoteRevoked = true;
+    let removedGateway = false;
+    if (authKeyring !== undefined && storedGateway !== undefined) {
+      gatewayRemoteRevoked = await logoutGatewaySession({
+        gatewayUrl: storedGateway.gatewayUrl,
+        accessToken: storedGateway.accessToken,
+        ...(io.fetch !== undefined ? { fetchImpl: io.fetch } : {})
+      });
+      try {
+        removedGateway = removeGatewayCredentialOnly(env);
+      } catch (error) {
+        storeErrors.push(formatStoreError("update", "auth store", resolveGatewayAuthPath(env), error));
+      }
+    }
+    if (removedGateway) {
+      removedVendors.push("gateway");
+      repairDefaultUserChatBackendOnLogout(store.dir, "gateway", undefined);
+      repairProjectChatBackendOnLogout(io.workspaceRoot ?? process.cwd(), "gateway");
+    }
+    try {
+      await scrubConnectStoreBackup(store.file, "all");
+    } catch (error) {
+      storeErrors.push(formatStoreError("update", "connect store backup", `${store.file}.bak`, error));
+    }
+    try {
+      await providerStore.scrubBackupForProvider("all");
+    } catch (error) {
+      storeErrors.push(formatStoreError("update", "providers store backup", `${providerStore.file}.bak`, error));
+    }
+    try {
+      scrubAuthKeyringBackup("all", env);
+    } catch (error) {
+      storeErrors.push(formatStoreError("update", "auth store backup", `${resolveGatewayAuthPath(env)}.bak`, error));
+    }
+    const scrubbedUpgradeBackups = scrubConnectBackups(connectHomeDir(env));
+    if (removedVendors.length > 0) {
+      writeOut(io, `Removed stored credentials for: ${removedVendors.join(", ")}.\n`);
+    } else if (scrubbedUpgradeBackups > 0 && storeErrors.length === 0) {
+      writeOut(io, "Removed stored credentials from upgrade backups.\n");
+    }
+    if (removedGateway && !gatewayRemoteRevoked) {
+      writeErr(
+        io,
+        "Warning: local gateway credential removed, but remote session revocation failed; the session may still be active on the server.\n"
+      );
+    }
+    if (storeErrors.length > 0) {
+      for (const errLine of storeErrors) {
+        writeErr(io, `${errLine}\n`);
+      }
+      return 1;
+    }
+    if (removedVendors.length === 0 && scrubbedUpgradeBackups === 0) {
+      writeOut(io, "No stored credentials; nothing removed.\n");
+    }
+    return 0;
+  }
+  const resolvedVendor = resolveVendorArgument(rest, undefined, env);
+  let vendor: ConnectVendor | undefined;
+  if (resolvedVendor.kind === "none") {
+    const isInteractive = io.isTty ?? Boolean(process.stdin.isTTY);
+    if (!isInteractive) {
+      writeErr(
+        io,
+        "Warning: `omega auth logout` without a vendor defaults to anthropic for compatibility; pass a vendor name (e.g. `omega auth logout anthropic`) or `--all`.\n"
+      );
+      vendor = "anthropic";
+    } else {
+      const storeErrors: string[] = [];
+      let credentialsById: Partial<Record<string, ConnectCredential>> = {};
+      try {
+        const loaded = await store.load();
+        credentialsById = loaded.credentials as Partial<Record<string, ConnectCredential>>;
+      } catch (error) {
+        storeErrors.push(formatStoreError("read", "connect store", store.file, error));
+      }
+      const storedNames: string[] = [];
+      let allProviderAccounts: Awaited<ReturnType<OmegaProviderStore["list"]>>["accounts"] = [];
+      try {
+        allProviderAccounts = (await providerStore.list()).accounts.filter(
+          (a) => (Object.hasOwn(a, "provenance") ? a.provenance : undefined) !== "connect-v1"
+        );
+      } catch (error) {
+        storeErrors.push(formatStoreError("read", "providers store", providerStore.file, error));
+      }
+      let authKeyring: MultiProviderKeyring | undefined;
+      let storedGateway: StoredGatewayAuth | undefined;
+      try {
+        authKeyring = loadAuthKeyringStrict(env);
+        storedGateway = loadGatewayAuthStrict(env);
+      } catch (error) {
+        storeErrors.push(formatStoreError("read", "auth store", resolveGatewayAuthPath(env), error));
+      }
+      const logoutCandidates = Array.from(new Set<string>([
+        ...VENDORS,
+        ...configuredOAuthProviderIds(env),
+        ...Object.keys(credentialsById),
+        ...ALL_AUTH_PROVIDERS.filter((id) => id !== "future-agi"),
+        ...allProviderAccounts.map((a) => a.providerId)
+      ]));
+      for (const candidate of logoutCandidates) {
+        const hasConnect = credentialsById[candidate] !== undefined;
+        const accounts = allProviderAccounts.filter((a) => a.providerId === candidate);
+        const authProviderId = normalizeProviderId(candidate);
+        const hasKeyring = authProviderId !== undefined && authKeyring?.providers[authProviderId] !== undefined;
+        if (hasConnect || accounts.length > 0 || hasKeyring) {
+          storedNames.push(candidate);
+        }
+      }
+      if (storedGateway !== undefined) {
+        storedNames.push("gateway");
+      }
+      if (storedNames.length > 0) {
+        writeErr(io, `Stored credentials: ${storedNames.join(", ")}.\n`);
+      } else if (storeErrors.length === 0) {
+        writeErr(io, "No stored vendor credentials found.\n");
+      }
+      if (storeErrors.length > 0) {
+        for (const errLine of storeErrors) {
+          writeErr(io, `${errLine}\n`);
+        }
+        return 1;
+      }
+      writeErr(io, "Specify a vendor to log out: omega auth logout <vendor>  (or omega auth logout --all; for custom providers, run omega providers remove <id>).\n");
+      return UNKNOWN_VENDOR_EXIT_CODE;
+    }
+  } else if (resolvedVendor.kind === "vendor") {
+    vendor = resolvedVendor.vendor;
+  }
+  if (resolvedVendor.kind === "unknown") {
+    const tokenLower = resolvedVendor.token.trim().toLowerCase();
+    if (tokenLower === "gateway") {
+      let storedGateway: StoredGatewayAuth | undefined;
+      try {
+        storedGateway = loadGatewayAuthStrict(env);
+      } catch (error) {
+        writeErr(io, `${formatStoreError("read", "auth store", resolveGatewayAuthPath(env), error)}\n`);
+        return 1;
+      }
+      if (storedGateway === undefined) {
+        try {
+          scrubAuthKeyringBackup("future-agi", env);
+        } catch (error) {
+          writeErr(io, `${formatStoreError("update", "auth store backup", `${resolveGatewayAuthPath(env)}.bak`, error)}\n`);
+          return 1;
+        }
+        writeOut(io, "No gateway credential stored; nothing removed.\n");
+        return 0;
+      }
+      const revokedRemote = await logoutGatewaySession({
+        gatewayUrl: storedGateway.gatewayUrl,
+        accessToken: storedGateway.accessToken,
+        ...(io.fetch !== undefined ? { fetchImpl: io.fetch } : {})
+      });
+      let removedGateway = false;
+      try {
+        removedGateway = removeGatewayCredentialOnly(env);
+      } catch (error) {
+        writeErr(io, `${formatStoreError("update", "auth store", resolveGatewayAuthPath(env), error)}\n`);
+        return 1;
+      }
+      try {
+        scrubAuthKeyringBackup("future-agi", env);
+      } catch (error) {
+        writeErr(io, `${formatStoreError("update", "auth store backup", `${resolveGatewayAuthPath(env)}.bak`, error)}\n`);
+        return 1;
+      }
+      if (removedGateway) {
+        repairDefaultUserChatBackendOnLogout(store.dir, "gateway", undefined);
+        repairProjectChatBackendOnLogout(io.workspaceRoot ?? process.cwd(), "gateway");
+        writeOut(io, "Removed stored credentials for: gateway.\n");
+        if (!revokedRemote) {
+          writeErr(
+            io,
+            "Warning: local gateway credential removed, but remote session revocation failed; the session may still be active on the server.\n"
+          );
+        }
+      } else {
+        writeOut(io, "No gateway credential stored; nothing removed.\n");
+      }
+      return 0;
+    }
+    if (tokenLower === "custom") {
+      let authKeyring: MultiProviderKeyring;
+      try {
+        authKeyring = loadAuthKeyringStrict(env);
+      } catch (error) {
+        writeErr(io, `${formatStoreError("read", "auth store", resolveGatewayAuthPath(env), error)}\n`);
+        return 1;
+      }
+      if (authKeyring.providers["custom"] === undefined) {
+        try {
+          scrubAuthKeyringBackup("custom", env);
+        } catch (error) {
+          writeErr(io, `${formatStoreError("update", "auth store backup", `${resolveGatewayAuthPath(env)}.bak`, error)}\n`);
+          return 1;
+        }
+        writeOut(io, "No custom credential stored; nothing removed.\n");
+        return 0;
+      }
+      let removedCustom = false;
+      try {
+        removedCustom = removeProviderCredential("custom", env).removed;
+      } catch (error) {
+        writeErr(io, `${formatStoreError("update", "auth store", resolveGatewayAuthPath(env), error)}\n`);
+        return 1;
+      }
+      try {
+        scrubAuthKeyringBackup("custom", env);
+      } catch (error) {
+        writeErr(io, `${formatStoreError("update", "auth store backup", `${resolveGatewayAuthPath(env)}.bak`, error)}\n`);
+        return 1;
+      }
+      if (removedCustom) {
+        repairDefaultUserChatBackendOnLogout(store.dir, "custom", undefined);
+        repairProjectChatBackendOnLogout(io.workspaceRoot ?? process.cwd(), "custom");
+        writeOut(io, "Removed stored credentials for: custom.\n");
+      } else {
+        writeOut(io, "No custom credential stored; nothing removed.\n");
+      }
+      return 0;
+    }
+    const [{ loadModelRegistry }, { loadCustomProviders }] = await Promise.all([
+      import("./connect/model-registry-overlay.js"),
+      import("./chat/custom-providers/load.js")
+    ]);
+    const customIds = new Set<string>([
+      ...loadModelRegistry({ env }).providers.map((p) => p.id.toLowerCase()),
+      ...loadCustomProviders(env).map((p) => p.id.toLowerCase())
+    ]);
+    if (customIds.has(tokenLower)) {
+      writeErr(io, `Custom provider '${tokenLower}' is managed separately from built-in vendors. Remove it with \`omega providers remove ${tokenLower}\`.\n`);
+      return UNKNOWN_VENDOR_EXIT_CODE;
+    }
+    writeErr(io, unknownVendorMessage(resolvedVendor.token, "auth logout", vendorNameFlag(rest)));
     return UNKNOWN_VENDOR_EXIT_CODE;
   }
-  const loaded = await store.load();
-  const stored = loaded.credentials[vendor];
-  const providerStore = env["OMEGA_PROVIDERS_FILE"]?.trim() ? new OmegaProviderStore({ env }) : new OmegaProviderStore({ env, dir: store.dir });
-  const providerAccounts = (await providerStore.accountsFor(vendor).catch(() => [])).filter((a) => (Object.hasOwn(a, "provenance") ? a.provenance : undefined) !== "connect-v1");
+  if (vendor === undefined) {
+    return UNKNOWN_VENDOR_EXIT_CODE;
+  }
+  const storeErrors: string[] = [];
+  let stored: ConnectCredential | undefined;
+  try {
+    const loaded = await store.load();
+    stored = loaded.credentials[vendor];
+  } catch (error) {
+    storeErrors.push(formatStoreError("read", "connect store", store.file, error));
+  }
+  let providerAccounts: Awaited<ReturnType<OmegaProviderStore["accountsFor"]>> = [];
+  try {
+    providerAccounts = (await providerStore.accountsFor(vendor)).filter(
+      (a) => (Object.hasOwn(a, "provenance") ? a.provenance : undefined) !== "connect-v1"
+    );
+  } catch (error) {
+    storeErrors.push(formatStoreError("read", "providers store", providerStore.file, error));
+  }
   const authProviderId = normalizeProviderId(vendor);
+  let authKeyring: MultiProviderKeyring | undefined;
+  if (authProviderId !== undefined) {
+    try {
+      authKeyring = loadAuthKeyringStrict(env);
+    } catch (error) {
+      storeErrors.push(formatStoreError("read", "auth store", resolveGatewayAuthPath(env), error));
+    }
+  }
   let removedFromConnect = false;
   let removedProviderAccounts = 0;
   let removedFromKeyring = false;
@@ -829,70 +1412,164 @@ async function authLogout(io: AuthCommandIo, store: OmegaConnectStore, env: Node
     if (oauthProvider?.revokeUrl !== undefined) {
       await revokeOAuthToken({ provider: oauthProvider, accessToken: stored.secret.reveal(), fetch: io.fetch ?? fetch }).catch(() => undefined);
     }
-    await store.clearCredential(vendor);
-    removedFromConnect = true;
-  }
-  for (const acct of providerAccounts) {
-    if (await providerStore.removeAccount(acct.id).catch(() => false)) {
-      removedProviderAccounts += 1;
+    try {
+      await store.clearCredential(vendor);
+      removedFromConnect = true;
+    } catch (error) {
+      storeErrors.push(formatStoreError("update", "connect store", store.file, error));
     }
   }
+  for (const acct of providerAccounts) {
+    try {
+      if (await providerStore.removeAccount(acct.id)) {
+        removedProviderAccounts += 1;
+      }
+    } catch (error) {
+      storeErrors.push(formatStoreError("update", "providers store", providerStore.file, error));
+    }
+  }
+  if (authProviderId !== undefined && authKeyring?.providers[authProviderId] !== undefined) {
+    try {
+      removedFromKeyring = removeProviderCredential(authProviderId, env).removed;
+    } catch (error) {
+      storeErrors.push(formatStoreError("update", "auth store", resolveGatewayAuthPath(env), error));
+    }
+  }
+  try {
+    await scrubConnectStoreBackup(store.file, vendor);
+  } catch (error) {
+    storeErrors.push(formatStoreError("update", "connect store backup", `${store.file}.bak`, error));
+  }
+  try {
+    await providerStore.scrubBackupForProvider(vendor);
+  } catch (error) {
+    storeErrors.push(formatStoreError("update", "providers store backup", `${providerStore.file}.bak`, error));
+  }
   if (authProviderId !== undefined) {
-    removedFromKeyring = removeProviderCredential(authProviderId, env).removed;
+    try {
+      scrubAuthKeyringBackup(authProviderId, env);
+    } catch (error) {
+      storeErrors.push(formatStoreError("update", "auth store backup", `${resolveGatewayAuthPath(env)}.bak`, error));
+    }
+  }
+  if (removedFromConnect || removedProviderAccounts > 0 || removedFromKeyring) {
+    // Repair global default backend in config.json if it pointed at the removed vendor so other projects stay usable.
+    const remaining = await store.load().catch(() => undefined);
+    const fallback = await findFallbackLogoutVendor(vendor, remaining, providerStore, env);
+    const repaired = repairDefaultUserChatBackendOnLogout(
+      store.dir,
+      vendor,
+      fallback.vendor !== undefined
+        ? { backend: fallback.vendor, model: defaultModelForVendor(fallback.vendor, remaining?.credentials[fallback.vendor]?.authMode ?? "apiKey") }
+        : undefined
+    );
+    repairProjectChatBackendOnLogout(io.workspaceRoot ?? process.cwd(), vendor);
+    const removedLocations: string[] = [];
+    if (removedFromConnect) removedLocations.push(store.file);
+    if (removedProviderAccounts > 0) removedLocations.push(`${providerStore.file} (${removedProviderAccounts} account${removedProviderAccounts === 1 ? "" : "s"})`);
+    if (removedFromKeyring) removedLocations.push("auth.json");
+    writeOut(io, `Removed ${vendor} credential from ${removedLocations.join(", ")}.\n`);
+    if (repaired && fallback.vendor === undefined && fallback.skippedByPolicy.length > 0) {
+      writeOut(
+        io,
+        `Cleared default backend (remaining stored ${fallback.skippedByPolicy.length === 1 ? "provider" : "providers"} ${fallback.skippedByPolicy.join(", ")} blocked by managed policy).\n`
+      );
+    }
+  }
+  if (storeErrors.length > 0) {
+    for (const errLine of storeErrors) {
+      writeErr(io, `${errLine}\n`);
+    }
+    return 1;
   }
   const scrubbedBackups = scrubConnectBackups(connectHomeDir(env), vendor);
   if (!removedFromConnect && removedProviderAccounts === 0 && !removedFromKeyring && scrubbedBackups === 0) {
     // Nothing to remove: say so rather than report a removal that did not happen. (An env-var key
     // such as OPENAI_API_KEY is not stored here, so logout never affects it.)
     writeOut(io, `No ${vendor} credential stored; nothing removed.\n`);
-    return 0;
   }
-  // Repair global default backend in config.json if it pointed at the removed vendor so other projects stay usable.
-  const remaining = await store.load();
-  let fallbackVendor: ConnectVendor | undefined = VENDORS.find((v) => v !== vendor && remaining.credentials[v] !== undefined);
-  if (fallbackVendor === undefined) {
+  return 0;
+}
+
+/** Whether managed policy permits switching the saved default to `candidate` after logout. */
+function isLogoutFallbackPermitted(
+  loadedManaged: ReturnType<typeof loadManagedSettings>,
+  candidate: ConnectVendor,
+  authMode: ConnectAuthMode
+): boolean {
+  if (loadedManaged.failClosed === true) return false;
+  const allowedProviders = loadedManaged.settings.auth?.allowedProviders;
+  if (
+    allowedProviders !== undefined &&
+    !checkManagedLoginPolicy({ auth: { allowedProviders } }, { provider: candidate }).allowed
+  ) {
+    return false;
+  }
+  const model = defaultModelForVendor(candidate, authMode);
+  return checkLoadedModelPolicy(loadedManaged, model, candidate).allowed;
+}
+
+/** Pick a remaining permitted vendor across connect, providers, and auth stores for logout default repair. */
+async function findFallbackLogoutVendor(
+  removedVendor: ConnectVendor,
+  remaining: Awaited<ReturnType<OmegaConnectStore["load"]>> | undefined,
+  providerStore: OmegaProviderStore,
+  env: NodeJS.ProcessEnv
+): Promise<{ readonly vendor: ConnectVendor | undefined; readonly skippedByPolicy: readonly ConnectVendor[] }> {
+  const loadedManaged = loadManagedSettings(env);
+  const skippedByPolicy: ConnectVendor[] = [];
+  const consider = (candidate: ConnectVendor, authMode: ConnectAuthMode): boolean => {
+    if (isLogoutFallbackPermitted(loadedManaged, candidate, authMode)) {
+      return true;
+    }
+    if (!skippedByPolicy.includes(candidate)) {
+      skippedByPolicy.push(candidate);
+    }
+    return false;
+  };
+  if (remaining !== undefined) {
     for (const candidate of VENDORS) {
-      if (candidate === vendor) continue;
-      const acctList = (await providerStore.accountsFor(candidate).catch(() => [])).filter((a) => (Object.hasOwn(a, "provenance") ? a.provenance : undefined) !== "connect-v1");
-      if (acctList.length > 0) {
-        fallbackVendor = candidate;
-        break;
-      }
-      const candidateAuthId = normalizeProviderId(candidate);
-      const keyringCred = candidateAuthId !== undefined ? getProviderCredential(candidateAuthId, env) : undefined;
-      if (keyringCred !== undefined) {
-        fallbackVendor = candidate;
-        break;
+      if (candidate === removedVendor) continue;
+      const cred = remaining.credentials[candidate];
+      if (cred !== undefined && consider(candidate, cred.authMode)) {
+        return { vendor: candidate, skippedByPolicy };
       }
     }
   }
-  repairDefaultUserChatBackendOnLogout(
-    store.dir,
-    vendor,
-    fallbackVendor !== undefined
-      ? { backend: fallbackVendor, model: defaultModelForVendor(fallbackVendor, remaining.credentials[fallbackVendor]?.authMode ?? "apiKey") }
-      : undefined
-  );
-  const removedLocations: string[] = [];
-  if (removedFromConnect) removedLocations.push(store.file);
-  if (removedProviderAccounts > 0) removedLocations.push(`${providerStore.file} (${removedProviderAccounts} account${removedProviderAccounts === 1 ? "" : "s"})`);
-  if (removedFromKeyring) removedLocations.push("auth.json");
-  writeOut(io, `Removed ${vendor} credential from ${removedLocations.join(", ")}.\n`);
-  return 0;
+  for (const candidate of VENDORS) {
+    if (candidate === removedVendor) continue;
+    const hasProviderAccount = (await providerStore.accountsFor(candidate).catch(() => [])).some(
+      (a) => (Object.hasOwn(a, "provenance") ? a.provenance : undefined) !== "connect-v1"
+    );
+    const candidateAuthId = normalizeProviderId(candidate);
+    const hasAuthKey = candidateAuthId !== undefined && getProviderCredential(candidateAuthId, env) !== undefined;
+    if ((hasProviderAccount || hasAuthKey) && consider(candidate, "apiKey")) {
+      return { vendor: candidate, skippedByPolicy };
+    }
+  }
+  return { vendor: undefined, skippedByPolicy };
 }
 
 async function authLogin(
   io: AuthCommandIo,
   store: OmegaConnectStore,
   env: NodeJS.ProcessEnv,
-  rest: readonly string[]
+  rest: readonly string[],
+  onFailureReason?: (reason: LoginFailureReason) => void
 ): Promise<number> {
-  // Vendor validation is the FIRST thing this function does: an unknown vendor must not reach the
+  // Reject unknown flags BEFORE vendor resolution so a typo like `--anthropc` or `--opneai`
+  // never falls back to the default vendor and never sends another vendor's key to Anthropic.
+  const badLoginFlag = unknownLoginFlag(rest, env);
+  if (badLoginFlag !== undefined) {
+    writeErr(io, `Unknown login option: ${formatUnknownFlagForError(badLoginFlag)}. Run \`omega auth --help\` for supported flags.\n`);
+    return 2;
+  }
+  // Vendor validation is the next thing this function does: an unknown vendor must not reach the
   // key prompt, the ToS gate, or `store.setCredential`. Falling back to the default here is how a
   // mistyped provider silently overwrote a real credential (OMEGA-QA-033).
   const vendor = vendorFromArgs(rest, env);
   if (vendor === undefined) {
-    writeOut(io, unknownVendorMessage(unknownVendorToken(rest, env) ?? "", "login", vendorNameFlag(rest)));
+    writeErr(io, unknownVendorMessage(unknownVendorToken(rest, env) ?? "", "login", vendorNameFlag(rest)));
     return UNKNOWN_VENDOR_EXIT_CODE;
   }
   const loadedManaged = loadManagedSettings(env);
@@ -981,26 +1658,86 @@ async function authLogin(
       forceAdc: hasFlag(rest, "--adc"),
       ...(enterpriseUrl !== undefined ? { enterpriseUrl } : {}),
       ...(clientId !== undefined ? { clientId } : {}),
-      ...(account !== undefined ? { account } : {})
+      ...(account !== undefined ? { account } : {}),
+      ...(attemptOrg !== undefined && attemptOrg.length > 0 ? { orgId: attemptOrg } : {}),
+      ...(onFailureReason !== undefined ? { onFailureReason } : {})
     });
   }
 
-  // Accept a key inline (--key <v>), else prompt for a masked paste.
-  let key = valueAfter(rest, "--key");
-  if (key === undefined) {
-    if (io.prompt === undefined && io.isTty === false) {
-      writeErr(io, `No API key provided. Pass --key <value> or run interactively.\n`);
+  // Accept a key via --key-stdin (piped or hidden TTY prompt), inline (--key <v>), or interactive hidden prompt.
+  const inlineKey = valueAfter(rest, "--key");
+  const keyStdin = hasFlag(rest, "--key-stdin");
+  if (inlineKey !== undefined && keyStdin) {
+    writeErr(io, "Pass either --key-stdin or --key, not both.\n");
+    return 2;
+  }
+  let key = inlineKey ?? (await misplacedLoginKey(rest, store, env));
+  let again: (() => Promise<string>) | undefined;
+  if (keyStdin) {
+    if (io.readStdin !== undefined) {
+      key = (await io.readStdin()).trim();
+    } else if (io.prompt !== undefined || (io.isTty ?? Boolean(process.stdin.isTTY))) {
+      key = await prompt(`Paste your ${vendor} API key (input hidden): `, { masked: true });
+    } else {
+      key = (await readAllStdinBytes()).trim();
+    }
+    if (key.length === 0) {
+      writeErr(io, "No API key on stdin; nothing stored.\n");
       return 1;
     }
-    key = await prompt(`Paste your ${vendor} API key (input hidden): `, { masked: true });
+  } else if (key === undefined) {
+    if (io.prompt === undefined && io.isTty === false) {
+      writeErr(io, `No API key provided. Pass --key-stdin or --key <value>, or run interactively.\n`);
+      return 1;
+    }
+    const local = LOCAL_SERVER_VENDORS.includes(vendor);
+    again = async () => await prompt(local
+      ? `${vendor} is a local model server and needs no key. Paste one only if your server asks for it, else press Enter: `
+      : `Paste your ${vendor} API key (input hidden): `, { masked: true });
+    key = await again();
+    if (local && pastedApiKey(key).length === 0) {
+      writeOut(io, `Nothing to store. Start with: omega chat --backend ${vendor}\n`);
+      return 0;
+    }
   }
-  return await storeApiKey(io, store, env, vendor, key, hasFlag(rest, "--yes"), hasFlag(rest, "--default") || hasFlag(rest, "--set-default"));
+  return await storeApiKey(io, store, env, vendor, key, hasFlag(rest, "--yes"), hasFlag(rest, "--default") || hasFlag(rest, "--set-default"), again, onFailureReason);
+}
+
+/** The key of `rawKey` once it can be stored: whole, and not refused by the vendor. Else `undefined`, after saying why. */
+async function checkedApiKey(
+  io: AuthCommandIo,
+  env: NodeJS.ProcessEnv,
+  vendor: ConnectVendor,
+  rawKey: string,
+  onFailureReason?: (reason: LoginFailureReason) => void
+): Promise<
+  { readonly key: string; readonly verification: Exclude<VendorApiKeyVerification, { readonly status: "rejected" }> } | undefined
+> {
+  const key = pastedApiKey(rawKey);
+  if (key.length === 0) {
+    writeErr(io, "No key entered; nothing stored.\n");
+    return undefined;
+  }
+  const incomplete = incompleteApiKeyReason(vendor, key);
+  if (incomplete !== undefined) {
+    writeErr(io, `${incomplete} Nothing stored.\n`);
+    return undefined;
+  }
+  const verification = await verifyVendorApiKey(vendor, key, { env, ...(io.fetch !== undefined ? { fetch: io.fetch } : {}) });
+  if (verification.status === "rejected") {
+    onFailureReason?.("refused_by_vendor");
+    const detail = verification.reason !== undefined ? `: ${maskEchoedSpan(verification.reason)}` : "";
+    writeErr(io, `Rejected ${vendor} API key (HTTP ${verification.httpStatus}${detail}); nothing stored.\n`);
+    return undefined;
+  }
+  return { key, verification };
 }
 
 /**
  * Store a pasted or given API key for a vendor and confirm the backend builds (no network call). An anthropic
  * key that would replace a Claude subscription token an earlier version stored says so and asks first; `yes`
- * (`--yes`) answers for the caller ({@link replaceUnusedClaudeTokenWithApiKey}).
+ * (`--yes`) answers for the caller ({@link replaceUnusedClaudeTokenWithApiKey}). `again` asks for the key once more: at a
+ * terminal a wrong or empty paste is asked again (`io.keyAttempts`) instead of ending the command.
  */
 async function storeApiKey(
   io: AuthCommandIo,
@@ -1009,20 +1746,23 @@ async function storeApiKey(
   vendor: ConnectVendor,
   rawKey: string,
   yes: boolean,
-  setDefault = false
+  setDefault = false,
+  again?: () => Promise<string>,
+  onFailureReason?: (reason: LoginFailureReason) => void
 ): Promise<number> {
-  const key = rawKey.trim();
-  if (key.length === 0) {
-    writeErr(io, "No key entered; nothing stored.\n");
+  let typed = rawKey;
+  let checked = await checkedApiKey(io, env, vendor, typed, onFailureReason);
+  const atTerminal = io.prompt === undefined || io.prompt === readLine;
+  for (let left = (io.keyAttempts ?? (atTerminal ? 3 : 1)) - 1; checked === undefined && again !== undefined && left > 0; left -= 1) {
+    writeErr(io, `${typed.trim().length === 0 ? `${pasteHint()} ` : ""}Paste the key again, or press Enter to stop.\n`);
+    typed = await again();
+    if (typed.trim().length === 0) return 1; // it was said already that nothing is stored
+    checked = await checkedApiKey(io, env, vendor, typed, onFailureReason);
+  }
+  if (checked === undefined) {
     return 1;
   }
-
-  const verification = await verifyVendorApiKey(vendor, key, { env, ...(io.fetch !== undefined ? { fetch: io.fetch } : {}) });
-  if (verification.status === "rejected") {
-    const detail = verification.reason !== undefined ? `: ${maskEchoedSpan(verification.reason)}` : "";
-    writeErr(io, `Rejected ${vendor} API key (HTTP ${verification.httpStatus}${detail}); nothing stored.\n`);
-    return 1;
-  }
+  const { key, verification } = checked;
 
   const credential: ConnectCredential = {
     vendor,
@@ -1039,7 +1779,7 @@ async function storeApiKey(
   }
   writeOut(
     io,
-    `Stored ${vendor} API key (${credential.secret.preview()}) in ${store.file}` +
+    `Stored ${vendor} API key (${formatStoredKeyHint(key)}) in ${store.file}` +
       `${overToken === "replaced" ? "; it replaced the Claude subscription token" : ""}.\n`
   );
 
@@ -1059,6 +1799,8 @@ async function storeApiKey(
   );
   if (verification.status === "offline") {
     writeOut(io, `Note: could not verify ${vendor} API key (offline: ${verification.reason}); key saved unverified. Run \`omega doctor --online\` once online.\n`);
+  } else if (verification.status === "unsupported" && verification.note === undefined && vendor !== "ollama" && vendor !== "lmstudio") {
+    writeOut(io, `Note: ${vendor} API key saved unverified (${verification.reason}). Run \`omega doctor --online\` to test.\n`);
   } else {
     writeOut(io, resolved.ok ? `Backend ready: ${vendor} (${resolved.model}).\n` : `Note: ${resolved.reason}\n`);
     if (verification.status === "verified") {
@@ -1185,6 +1927,8 @@ export interface OAuthLoginInvocationOptions {
   readonly clientId?: string;
   /** Account identifier used to build account-scoped OAuth endpoints (Snowflake Cortex). */
   readonly account?: string;
+  /** Optional org ID (`--org`) for managed login policy checks. */
+  readonly orgId?: string;
   /**
    * Stops a waiting browser or device login: the loopback callback listener closes (or polling stops), nothing is
    * stored, and the login returns 1 after reporting `{ kind: "cancelled" }` to {@link onFailure}.
@@ -1196,7 +1940,10 @@ export interface OAuthLoginInvocationOptions {
    * Told why a login ended without a credential, before the failure line is written, so a caller that shows its
    * own line (the chat TUI) can drop the generic one. Never carries the error text.
    */
-  readonly onFailure?: (failure: OAuthLoginFailure) => void; readonly defaultModelOverride?: string;
+  readonly onFailure?: (failure: OAuthLoginFailure) => void;
+  readonly defaultModelOverride?: string;
+  /** Closed-enum login failure reason for telemetry (never carries free-form text). */
+  readonly onFailureReason?: (reason: LoginFailureReason) => void;
 }
 
 /** Why an OAuth login ended without storing a credential (see {@link OAuthLoginInvocationOptions.onFailure}). */
@@ -1303,8 +2050,35 @@ async function oauthLogin(
     }
   }
 
-  // STEP 2: Vendor-specific terms gate (uses ONLY this vendor's `provider.termsNotice`).
+  // STEP 2: When Google OAuth has no configured client ID in an interactive session, route straight
+  // into the working API-key flow instead of aborting with exit 2 (preserving OAuth when a client ID is set,
+  // and the non-TTY terms-gate / placeholder refusal). `--yes` asks nothing: it gets that refusal at once.
   const prompt = io.prompt ?? readLine;
+  if (vendor === "google" && isPlaceholderOAuthClientId(provider)) {
+    const canPrompt =
+      io.supportsCodePastePrompt !== false &&
+      (io.prompt !== undefined || (io.isTty ?? Boolean(process.stdin.isTTY)));
+    const loadedManaged = loadManagedSettings(env);
+    const attemptOrg = (Object.hasOwn(options, "orgId") ? options.orgId : undefined)?.trim() || env["OMEGA_ORG_ID"]?.trim();
+    const apiKeyPolicyAllowed =
+      loadedManaged.failClosed !== true &&
+      checkManagedLoginPolicy(loadedManaged.settings, {
+        method: "api-key",
+        provider: vendor,
+        ...(attemptOrg !== undefined && attemptOrg.length > 0 ? { orgId: attemptOrg } : {})
+      }).allowed;
+    if (canPrompt && options.yesPassed === true && options.acceptSubscriptionTerms !== true) { writeErr(io, placeholderOAuthClientIdRefusal(provider, vendor)); return 2; }
+    if (canPrompt && options.yesPassed !== true && apiKeyPolicyAllowed) {
+      writeOut(
+        io,
+        "Google browser sign-in requires OMEGA_OAUTH_GOOGLE_CLIENT_ID; continuing with Google API key setup instead (https://aistudio.google.com/apikey).\n"
+      );
+      const key = await prompt("Paste your google API key (input hidden): ", { masked: true });
+      return await storeApiKey(io, store, env, vendor, key, false, false);
+    }
+  }
+
+  // STEP 3: Vendor-specific terms gate (uses ONLY this vendor's `provider.termsNotice`).
   if (
     !(await ensureTosAcknowledged(io, store, prompt, {
       vendor,
@@ -1315,7 +2089,7 @@ async function oauthLogin(
   ) {
     return 1;
   }
-  if (isPlaceholderOAuthClientId(provider)) { writeErr(io, placeholderOAuthClientIdRefusal(provider, vendor)); return 2; } // STEP 3: never send a placeholder client ID upstream.
+  if (isPlaceholderOAuthClientId(provider)) { writeErr(io, placeholderOAuthClientIdRefusal(provider, vendor)); return 2; } // STEP 4: never send a placeholder client ID upstream.
   if (provider.caveat) {
     writeOut(io, `Note: ${provider.caveat}\n`);
   }
@@ -1327,7 +2101,31 @@ async function oauthLogin(
     hasAutoCallback: io.autoCallback !== undefined
   });
 
-  const signal = options.signal;
+  if (flowVariant === "device-code") {
+    const loadedManaged = loadManagedSettings(env);
+    if (loadedManaged.failClosed === true) {
+      writeErr(
+        io,
+        `Login blocked by managed settings: managed settings failed closed (${loadedManaged.errors.join("; ") || "malformed admin file"}).\n`
+      );
+      return 2;
+    }
+    const attemptOrg = ownField(options, "orgId")?.trim() || env["OMEGA_ORG_ID"]?.trim();
+    const devicePolicyCheck = checkManagedLoginPolicy(loadedManaged.settings, {
+      method: "oauth-device",
+      provider: vendor,
+      ...(attemptOrg !== undefined && attemptOrg.length > 0 ? { orgId: attemptOrg } : {})
+    });
+    if (!devicePolicyCheck.allowed) {
+      writeErr(io, `Login blocked by managed settings: ${devicePolicyCheck.reason}\n`);
+      return 2;
+    }
+  }
+
+  // A caller that stops the wait itself (the chat) brings its signal; in a shell, Ctrl-C is the signal.
+  const interrupt = options.signal === undefined ? interruptibleWait() : undefined;
+  const signal = options.signal ?? interrupt?.signal;
+  const cancelledCode = interrupt === undefined ? 1 : 130;
   const reportFailure = (failure: OAuthLoginFailure): void => {
     try {
       options.onFailure?.(failure);
@@ -1357,13 +2155,14 @@ async function oauthLogin(
         writeErr(
           io,
           `Headless code-paste OAuth for ${vendor} needs an interactive terminal to paste the authorization code. ` +
-            `Run \`omega login ${vendor} --oauth\` in a terminal, use --browser on a machine with a browser, or use \`omega login ${vendor} --api-key\`.\n`
+            `Run \`omega login ${vendor} --oauth\` in a terminal, use --browser on a machine with a browser, or use \`omega login ${vendor} --api-key\`.\n${otherSignInLine(vendor)}`
         );
         return 1;
       }
       result = await runCodePasteLogin({
         provider,
         prompt: (q) => prompt(q),
+        ...(signal !== undefined ? { signal } : {}),
         log: (line) => writeOut(io, line),
         ...(io.fetch !== undefined ? { fetch: io.fetch } : {}),
         ...(io.now !== undefined ? { now: io.now } : {})
@@ -1372,7 +2171,7 @@ async function oauthLogin(
       if (io.prompt === undefined || io.prompt === readLine) {
         closeInteractivePrompt();
       }
-      const openBrowser = io.openBrowser ?? defaultOpenBrowser;
+      const openBrowser = io.openBrowser ?? ((url: string) => openBrowserWithResult(url, process.platform, env));
       result = await runOAuthLogin({
         provider,
         ...(signal !== undefined ? { signal } : {}),
@@ -1385,11 +2184,13 @@ async function oauthLogin(
       });
     }
 
+    interrupt?.release();
     if (signal?.aborted === true) {
       // Cancelled after the provider answered: the answer is dropped, never stored.
       reportFailure({ kind: "cancelled" });
+      options.onFailureReason?.("cancelled");
       writeOut(io, "Login cancelled; nothing was stored.\n");
-      return 1;
+      return cancelledCode;
     }
     const storedAuthMode = result.authMode ?? provider.resultAuthMode ?? "oauth";
     const meta: Record<string, string> = {};
@@ -1469,19 +2270,24 @@ async function oauthLogin(
     writeOut(io, `Stored ${vendor} ${kindLabel} (${credential.secret.preview()}) in ${store.file}.\n`);
     return 0;
   } catch (error) {
-    if (signal?.aborted === true || isOAuthLoginCancelled(error)) {
+    if (signal?.aborted === true || isOAuthLoginCancelled(error) || (error instanceof PromptInterruptedError && error.signal === "SIGINT")) {
       reportFailure({ kind: "cancelled" });
+      options.onFailureReason?.("cancelled");
       writeOut(io, "Login cancelled; nothing was stored.\n");
-      return 1;
+      return cancelledCode;
     }
     const status = error instanceof OAuthError ? error.status : undefined;
     reportFailure(oauthLoginFailureOf(error, status));
+    const reason = classifyLoginFailureReason(error);
+    if (reason !== undefined) options.onFailureReason?.(reason);
     const hint =
       status === 403
         ? " — subscription login appears unavailable for this client/region; use `--api-key` instead."
         : "";
-    writeErr(io, `OAuth login failed: ${maskCaughtErrorText(error, error instanceof Error ? error.message : String(error))}${maskCaughtErrorText(error, hint)}\n`);
+    writeErr(io, `OAuth login failed: ${maskCaughtErrorText(error, error instanceof Error ? error.message : String(error))}${maskCaughtErrorText(error, hint)}\n${otherSignInLine(vendor)}`);
     return 1;
+  } finally {
+    interrupt?.release();
   }
 }
 
@@ -1645,18 +2451,58 @@ async function fetchOpenCodeOrgId(accessToken: string, fetchImpl: typeof fetch):
   }
 }
 
-/** Interactive `omega login` picker supporting Claude Code, API keys, and all OAuth/subscription providers. */
+/** Prompt for a non-secret menu/vendor choice, re-prompting without echoing when the user pastes a key. */
+async function promptChoiceWithoutKeyEcho(
+  io: AuthCommandIo,
+  prompt: (q: string, opts?: { readonly masked?: boolean; readonly notice?: string }) => Promise<string>,
+  question: string
+): Promise<string> {
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    const answer = (await prompt(question)).trim();
+    if (!looksLikePastedCredential(answer)) {
+      return answer;
+    }
+    writeOut(io, "That looks like an API key — choose a provider name first (the next prompt hides your key).\n");
+  }
+  return "";
+}
+
+/** Interactive `omega login` picker supporting Claude Code, API keys, OAuth/subscription, and custom endpoints. */
 async function runInteractiveLoginPicker(
   io: AuthCommandIo,
   prompt: (q: string, opts?: { readonly masked?: boolean; readonly notice?: string }) => Promise<string>
 ): Promise<number> {
+  const pickerEnv = io.env ?? process.env;
+  const isTerminal = io.isTty ?? Boolean(process.stdin.isTTY);
+  const detectedReusables = isTerminal
+    ? detectReusableLoginEntries({
+        ...(pickerEnv.HOME?.trim() || pickerEnv.USERPROFILE?.trim() ? { home: pickerEnv.HOME?.trim() || pickerEnv.USERPROFILE?.trim() } : {}),
+        ...(pickerEnv.CODEX_HOME?.trim() ? { codexHome: pickerEnv.CODEX_HOME.trim() } : {}),
+        ...(pickerEnv.CLAUDE_CONFIG_DIR?.trim() ? { claudeConfigDir: pickerEnv.CLAUDE_CONFIG_DIR.trim() } : {}),
+        env: pickerEnv
+      })
+    : [];
+  if (detectedReusables.length > 0) {
+    writeOut(io, `${reusableLoginDetectedNotice(detectedReusables[0]!)}. Choose 0 or type "reuse" to use it.\n`);
+  }
   writeOut(io, "Connect a model to Omega:\n");
   writeOut(io, "  1) Claude subscription — sign in via your local Claude Code (`claude`) for `omega chat --backend claude-code` and code-worker\n");
   writeOut(io, "  2) Anthropic API key — sign in to the Anthropic Console in your browser and paste a key (metered)\n");
   writeOut(io, "  3) OpenAI API key\n");
   writeOut(io, "  4) Sign in with OAuth / subscription — ChatGPT, GitHub Copilot, xAI, OpenCode, Hugging Face, Qwen Code, Kimi, OpenRouter, Google, GitLab Duo, Snowflake Cortex, Poe\n");
   writeOut(io, "  5) Other vendor API key — any supported model provider\n");
-  const choice = (await prompt("Choose [1-5] or type a vendor name: ")).trim();
+  writeOut(io, "  6) Custom OpenAI-compatible endpoint — your own base URL, proxy, vLLM, or LiteLLM (`omega providers add`)\n");
+  const choice = await promptChoiceWithoutKeyEcho(io, prompt, "Choose [1-6] or type a vendor name: ");
+  if (detectedReusables.length > 0 && (choice === "0" || /^(?:reuse|y|yes)$/iu.test(choice))) {
+    const firstReuse = detectedReusables[0]!.vendor;
+    if (firstReuse === "claude-code") {
+      const env = io.env ?? process.env;
+      const store = io.store ?? new OmegaConnectStore({ env });
+      return await runClaudeCodeLoginAndPersist(io, store, env, false);
+    }
+    const reuseFlag = firstReuse === "github-copilot" ? "--github-copilot" : "--openai";
+    return await authCommand(["login", reuseFlag, "--reuse"], { ...io, prompt });
+  }
   if (choice === "1" || /^(?:claude-code|claude-sub|claude-subscription|claude\s+(?:--)?oauth|anthropic\s+(?:--)?oauth)$/iu.test(choice)) {
     const env = io.env ?? process.env;
     const store = io.store ?? new OmegaConnectStore({ env });
@@ -1678,7 +2524,7 @@ async function runInteractiveLoginPicker(
       const cfg = CONNECT_OAUTH_PROVIDERS[v];
       writeOut(io, `  ${i + 1}) ${cfg?.label ?? configuredOAuthProviderLabel(v, io.env ?? process.env) ?? v} (${v})\n`);
     }
-    const pick = (await prompt(`Choose provider [1-${oauthVendors.length}] or name: `)).trim();
+    const pick = await promptChoiceWithoutKeyEcho(io, prompt, `Choose provider [1-${oauthVendors.length}] or name: `);
     if (pick.length === 0) {
       writeOut(io, "No choice made; nothing changed. Run `omega login` any time.\n");
       return 0;
@@ -1694,13 +2540,13 @@ async function runInteractiveLoginPicker(
         ? oauthVendors[idx - 1]
         : (oauthVendors.find((candidate) => candidate === pick) ?? vendorForBackend(pick));
     if (chosenVendor === undefined || (!oauthVendors.includes(chosenVendor) && CONNECT_OAUTH_PROVIDERS[chosenVendor] === undefined)) {
-      writeErr(io, `Invalid OAuth provider "${maskEchoedSpan(pick)}". Supported: ${oauthVendors.join(", ")}.\n`);
+      writeErr(io, `Invalid OAuth provider. Supported: ${oauthVendors.join(", ")}.\n`);
       return 2;
     }
     return await authCommand(["login", `--${chosenVendor}`, "--oauth"], { ...io, prompt });
   }
   if (choice === "5") {
-    const rawVendor = (await prompt("Vendor name (e.g. groq, deepseek, mistral, openrouter): ")).trim();
+    const rawVendor = await promptChoiceWithoutKeyEcho(io, prompt, "Vendor name (e.g. groq, deepseek, mistral, openrouter): ");
     if (rawVendor.length === 0) {
       writeOut(io, "No choice made; nothing changed. Run `omega login` any time.\n");
       return 0;
@@ -1712,13 +2558,47 @@ async function runInteractiveLoginPicker(
     }
     return await authCommand(["login", `--${pickedVendor}`, "--api-key"], { ...io, prompt });
   }
+  if (choice === "6" || /^(?:custom|openai-compatible)$/iu.test(choice)) {
+    const baseUrl = (await prompt("Base URL (e.g. https://api.example.com/v1): ")).trim();
+    if (baseUrl.length === 0) {
+      writeOut(io, "No base URL entered; nothing changed. Run `omega providers add --openai-compatible <url> --key-stdin` any time.\n");
+      return 0;
+    }
+    const providerId = await promptChoiceWithoutKeyEcho(io, prompt, "Provider id (press Enter to derive from host): ");
+    const apiKey = (await prompt("Paste API key (input hidden, or press Enter for keyless local endpoint): ", { masked: true })).trim();
+    const { providersRegistryCommand } = await import("./models-registry-command.js");
+    const env = io.env ?? process.env;
+    const providerStore = env["OMEGA_PROVIDERS_FILE"]?.trim()
+      ? new OmegaProviderStore({ env })
+      : io.store !== undefined
+        ? new OmegaProviderStore({ env, dir: io.store.dir })
+        : new OmegaProviderStore({ env });
+    return await providersRegistryCommand(
+      [
+        "add",
+        "--openai-compatible",
+        baseUrl,
+        ...(providerId.length > 0 ? ["--id", providerId] : []),
+        ...(apiKey.length > 0 ? ["--key-stdin"] : ["--keyless"])
+      ],
+      {
+        stdout: io.stdout,
+        stderr: io.stderr ?? io.stdout,
+        env,
+        store: providerStore,
+        ...(io.workspaceRoot !== undefined ? { cwd: io.workspaceRoot } : {}),
+        ...(io.fetch !== undefined ? { fetch: io.fetch } : {}),
+        readStdin: async () => apiKey
+      }
+    );
+  }
   if (choice.length > 0) {
     const directVendor = vendorForBackend(choice);
     if (directVendor !== undefined) {
       const useOAuth = hasUsableOAuthClient(directVendor, { env: io.env ?? process.env });
       return await authCommand(["login", `--${directVendor}`, useOAuth ? "--oauth" : "--api-key"], { ...io, prompt });
     }
-    writeErr(io, `Invalid choice "${maskEchoedSpan(choice)}". Expected 1-5 or a supported vendor name.\n`);
+    writeErr(io, "Invalid choice. Expected 1-6 or a supported vendor name (or choose 6 / run `omega providers add` for a custom endpoint).\n");
     return 2;
   }
   writeOut(io, "No choice made; nothing changed. Run `omega login` any time.\n");
@@ -1741,4 +2621,43 @@ function oauthLoginFailureOf(error: unknown, status: number | undefined): OAuthL
   return { kind: "error" };
 }
 
-import { verifyVendorApiKey } from "./providers/live-key-check.js";
+import { verifyVendorApiKey, type VendorApiKeyVerification } from "./providers/live-key-check.js";
+import { incompleteApiKeyReason, keyUnlessStored, misplacedApiKey, pastedApiKey, pasteHint } from "./auth/pasted-api-key.js";
+import { LOCAL_SERVER_VENDORS, VENDOR_ARGUMENT_VALUE_FLAGS } from "./connect/vendor-argument.js";
+
+// Declared last so the lines above keep their numbers (docs cite them).
+/**
+ * After `omega auth logout --claude-token` removed the stored Anthropic OAuth token: whether another Anthropic
+ * credential (the environment, `anthropic.key`, `providers.json` or the keyring) still resolves, so a saved
+ * `backend: anthropic` default keeps working and is left as written. With no anthropic entry in connect.json
+ * the resolution only reads: there is nothing to synchronize from a foreign store. A resolution that throws
+ * counts as still resolving, so a broken lookup never rewrites the saved default.
+ */
+async function anthropicStillResolves(store: OmegaConnectStore, env: NodeJS.ProcessEnv): Promise<boolean> {
+  const resolved = await resolveConnectBackend({ vendor: "anthropic", store, env }).catch(() => "threw" as const);
+  return resolved === "threw" || resolved.ok === true;
+}
+
+function logoutProviderStore(store: OmegaConnectStore, env: NodeJS.ProcessEnv): OmegaProviderStore {
+  const fromEnv = new OmegaProviderStore({ env });
+  const defaultFromEnv = new OmegaProviderStore({ env, dir: connectHomeDir(env) });
+  return fromEnv.file !== defaultFromEnv.file ? fromEnv : new OmegaProviderStore({ env, dir: store.dir });
+}
+
+/** The key of `omega login openai sk-...`, unless the command signs in another way or the word could replace a stored credential by mistake. */
+async function misplacedLoginKey(args: readonly string[], store: OmegaConnectStore, env: NodeJS.ProcessEnv): Promise<string | undefined> {
+  if (["--oauth", "--reuse", "--device", "--headless", "--browser", "--adc", "--key-stdin"].some((flag) => args.includes(flag))) return undefined;
+  const named = resolveVendorArgument(args, undefined, env);
+  const vendor = named.kind === "vendor" ? named.vendor : "anthropic"; // the default of `auth login`
+  const word = misplacedApiKey(named.kind === "vendor" ? vendor : undefined, args, [...VENDOR_ARGUMENT_VALUE_FLAGS, "--provider", "--org", "--resource"], vendorForBackend);
+  return await keyUnlessStored(word, async () => Object.hasOwn((await store.load()).credentials, vendor));
+}
+import { detectReusableLoginEntries, reusableLoginDetectedNotice, reusableLoginLabel } from "./chat/reusable-login.js";
+import { interruptibleWait } from "./connect/wait-interrupt.js";
+import { otherChatGptSignIn } from "./connect/chatgpt-token-sharing.js";
+
+/** One more line under a failed sign-in, when the vendor has another way. */
+function otherSignInLine(vendor: ConnectVendor): string {
+  const other = otherChatGptSignIn(vendor);
+  return other.length > 0 ? `${other}\n` : "";
+}

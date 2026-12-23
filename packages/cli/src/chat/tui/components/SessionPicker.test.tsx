@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import { Box } from "ink";
 import { render } from "ink-testing-library";
-import { SessionPicker, relativeAge, sessionPickerRowTexts, shortSessionId, sessionIdLabels, splitPickerChunk } from "./SessionPicker.js";
+import { SessionPicker, relativeAge, sessionPickerRowTexts, shortSessionId, sessionIdLabels } from "./SessionPicker.js";
+import { splitPickerChunk } from "../picker-input.js";
 import { defaultTuiTheme } from "../theme.js";
 import { PASTE_STALE_MS } from "../terminal-input-guard.js";
 import { CONSENT_SHORTCUT_ARM_MS } from "../consent-gesture.js";
@@ -601,6 +602,12 @@ describe("keys written back to back act on the state the keys before them produc
       { kind: "enter" }
     ]);
     expect(splitPickerChunk("a\nb")).toBeUndefined();
+    expect(splitPickerChunk("a\u0017b")).toBeUndefined();
+    expect(splitPickerChunk("a\u0017b\u0001", "w")).toEqual([
+      { kind: "text", text: "a" },
+      { kind: "control", key: "w" },
+      { kind: "text", text: "b\u0001" },
+    ]);
   });
 });
 

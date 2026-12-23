@@ -3,7 +3,9 @@ import { createHash, randomUUID } from "node:crypto";
 import { chmod, link, lstat, mkdir, readFile, unlink, writeFile } from "node:fs/promises";
 import { hostname } from "node:os";
 import path from "node:path";
+import { StringDecoder } from "node:string_decoder";
 import { DatabaseSync, type StatementSync } from "node:sqlite";
+import { runWithColdInitRetry } from "@omega/core";
 
 /** The only worker contract. A worker is external; it is not implicitly an agent or grader. */
 export const OMEGA_TUI_CORPUS_TASK_PROTOCOL = "omega-tui-campaign-task/v1" as const;
@@ -237,16 +239,17 @@ export function createSpawnedTuiCorpusTaskRunner(options: SpawnedTuiCorpusTaskRu
       }, killGraceMs);
       kill.unref();
     };
+    const decoders = { stdout: new StringDecoder("utf8"), stderr: new StringDecoder("utf8") };
     const collect = (target: "stdout" | "stderr") => (chunk: Buffer) => {
       if (terminalError !== undefined) return;
       outputBytes += chunk.byteLength;
       if (outputBytes > maxOutputBytes) { terminate(new Error(`TUI corpus worker output exceeded ${maxOutputBytes} bytes`)); return; }
-      if (target === "stdout") stdout += chunk.toString("utf8"); else stderr += chunk.toString("utf8");
+      if (target === "stdout") stdout += decoders.stdout.write(chunk); else stderr += decoders.stderr.write(chunk);
     };
     child.stdout.on("data", collect("stdout")); child.stderr.on("data", collect("stderr"));
     child.once("error", (error) => terminate(error));
     child.once("close", (code, signal) => {
-      closed = true; clearTimers();
+      closed = true; clearTimers(); stdout += decoders.stdout.end(); stderr += decoders.stderr.end();
       if (terminalError !== undefined) { rejectOnce(terminalError); return; }
       if (code !== 0) { rejectOnce(new Error(`TUI corpus worker exited with ${code === null ? `signal ${signal}` : `code ${code}`}${stderr.trim() === "" ? "" : `: ${stderr.trim().slice(-2_000)}`}`)); return; }
       try { resolveOnce(parseWorkerOutput(stdout, stderr)); } catch (error) { rejectOnce(error); }
@@ -262,7 +265,8 @@ class TuiCorpusLedger {
   private readonly statements = new Map<string, StatementSync>();
   constructor(databasePath: string) {
     this.db = new DatabaseSync(databasePath, { timeout: 10_000 });
-    this.db.exec("PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL;");
+    // SQLite refuses the switch to WAL mode at once while another worker creates the file.
+    runWithColdInitRetry(() => this.db.exec("PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL;"), 10_000);
     this.db.exec(`
       CREATE TABLE IF NOT EXISTS tui_corpus_campaign (
         singleton INTEGER PRIMARY KEY CHECK (singleton = 1), source_path TEXT NOT NULL, source_sha256 TEXT NOT NULL UNIQUE,
@@ -290,7 +294,7 @@ class TuiCorpusLedger {
     `);
   }
   close(): void { this.db.close(); }
-  private transaction<T>(body: () => T): T { this.db.exec("BEGIN IMMEDIATE"); try { const value = body(); this.db.exec("COMMIT"); return value; } catch (error) { this.db.exec("ROLLBACK"); throw error; } }
+  private transaction<T>(body: () => T): T { this.db.exec("BEGIN IMMEDIATE"); try { const value = body(); this.db.exec("COMMIT"); return value; } catch (error) { try { this.db.exec("ROLLBACK"); } catch { /* SQLite already ended it; the first error is the one to report */ } throw error; } }
   private statement(sql: string): StatementSync {
     const existing = this.statements.get(sql);
     if (existing !== undefined) return existing;

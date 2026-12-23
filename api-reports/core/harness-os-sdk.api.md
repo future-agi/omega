@@ -35,6 +35,7 @@ import { MemoryTruthTier } from '@omega/memory/event-log';
 import type { MemoryWriteConflictPolicy } from '@omega/memory';
 import { MemoryWriteGateOptions } from '@omega/memory/guards';
 import { OmegaMemoryScopeRef } from '@omega/memory';
+import { PromotionCandidateVerdictInput } from '@omega/memory';
 import { PromotionDecision } from '@omega/memory';
 import { promotionDecisionAllowsPromotion } from '@omega/memory';
 import { PromotionObligations } from '@omega/memory';
@@ -1295,6 +1296,7 @@ interface ContainerSandboxProviderConfig {
     readonly baseDir?: string;
     readonly binaryPath?: string;
     readonly capDropAll?: boolean;
+    readonly containerRuntime?: "docker" | "podman" | "auto";
     readonly cpus?: string;
     readonly defaultTimeoutMs?: number;
     readonly image?: string;
@@ -1392,6 +1394,7 @@ function createRealtimeSessionRef(input: RealtimeSessionRefInput): RealtimeSessi
 
 // @public
 interface DecidePromotionInput extends PromotionPolicyInput {
+    readonly candidateVerdict?: PromotionCandidateVerdictInput;
     readonly decidedBy?: string;
     readonly metadata?: JsonObject;
     readonly obligations?: PromotionObligations;
@@ -3076,6 +3079,9 @@ interface SandboxOutputChunk {
 }
 
 // @public
+type SandboxOutputEncoding = "utf8" | "cp437" | "cp850" | "windows-1252";
+
+// @public
 type SandboxOutputObserver = (chunk: SandboxOutputChunk) => void;
 
 // @public
@@ -3092,6 +3098,7 @@ interface SandboxPolicy {
     readonly maxOutputBytes?: number;
     readonly mode: "none" | "local" | "docker" | "remote";
     readonly network?: "none" | "egress" | "full";
+    readonly outputEncoding?: SandboxOutputEncoding;
     readonly provider?: string;
     readonly root?: string;
     readonly secretEnv?: string[];
@@ -3361,6 +3368,26 @@ interface ServiceRecord {
     // (undocumented)
     readonly workspaceId: string;
 }
+
+// @public
+interface ServiceStartupProgress {
+    // (undocumented)
+    readonly detail?: string;
+    // (undocumented)
+    readonly elapsedMs: number;
+    // (undocumented)
+    readonly port?: number;
+    readonly remainingMs: number;
+    // (undocumented)
+    readonly serviceId: string;
+    // (undocumented)
+    readonly stage: ServiceStartupStage;
+    // (undocumented)
+    readonly timeoutMs: number;
+}
+
+// @public
+type ServiceStartupStage = "pulling_image" | "starting" | "waiting_for_port" | "waiting_for_health" | "ready" | "timed_out";
 
 // @public
 type ServiceStatus = "starting" | "running" | "exited" | "killed";
@@ -3754,6 +3781,7 @@ interface StartServiceInput {
     readonly healthPath?: string;
     readonly id: string;
     readonly maxLogBytes?: number;
+    readonly onProgress?: (progress: ServiceStartupProgress) => void;
     readonly ports: readonly ServicePortSpec[];
     readonly readinessTimeoutMs?: number;
 }
@@ -4036,6 +4064,7 @@ interface WorkQueueEvent {
     readonly protocol: typeof OMEGA_WORK_QUEUE_EVENT_PROTOCOL;
     readonly reason?: string;
     readonly seq: number;
+    readonly streamId?: string;
     // (undocumented)
     readonly type: WorkQueueEventType;
     readonly workerId?: string;

@@ -7,7 +7,7 @@ import {
   type ShellWriteTargetOptions
 } from "./shell-file-writes.js";
 import { planTerminalExecCommand } from "./terminal-exec-command.js";
-import type { JsonObject, ToolApprovalDecision, ToolApprovalRequest } from "./types.js";
+import type { JsonObject, ToolApprovalDecision, ToolApprovalRequest } from "./types.js"; import { ownField } from "./own-fields.js";
 
 /**
  * GATE-CT-018 — A DECLINE THE MODEL CANNOT ROUTE AROUND.
@@ -76,6 +76,12 @@ export interface DeclinedWriteLedger {
   readonly declined: () => readonly string[];
 }
 
+/** The paths of a session's backing array that only a rule refused. Beside the array, so a rebuilt handler still knows. */
+const refusedByRuleOnly = new WeakMap<string[], Set<string>>();
+
+/** What a ledger of this module knows beyond its interface: which paths a rule (a permission profile, managed settings) refused, and no person. */
+const ruleRecords = new WeakMap<DeclinedWriteLedger, { readonly decline: (paths: readonly string[]) => void; readonly only: (path: string) => boolean }>();
+
 /**
  * A ledger over a plain string array, so a session can own the STATE (serializable, survives an
  * approval handler being rebuilt mid-conversation on a model switch or provider recovery) while this
@@ -94,26 +100,42 @@ export function createDeclinedWriteLedger(backing: string[] = [], root = process
       return a.dev === b.dev && a.ino === b.ino;
     } catch { return false; }
   };
-  return {
+  const byRule = refusedByRuleOnly.get(backing) ?? new Set<string>();
+  refusedByRuleOnly.set(backing, byRule);
+  const ledger: DeclinedWriteLedger = {
     decline: (paths) => {
       for (const target of paths) {
         const resolved = key(target);
         if (!backing.includes(resolved)) {
           backing.push(resolved);
         }
+        byRule.delete(resolved);
       }
     },
     allow: (paths) => {
       for (const target of paths) {
         const resolved = key(target);
         for (let at = backing.length - 1; at >= 0; at -= 1) {
-          if (key(backing[at]!) === resolved) backing.splice(at, 1);
+          if (key(backing[at]!) === resolved) byRule.delete(backing.splice(at, 1)[0]!);
         }
       }
     },
     isDeclined: (target) => backing.some((declined) => matches(declined, target)),
     declined: () => [...backing]
   };
+  ruleRecords.set(ledger, {
+    decline: (paths) => {
+      for (const resolved of paths.map(key)) {
+        if (backing.includes(resolved)) continue;
+        backing.push(resolved);
+        byRule.add(resolved);
+      }
+    },
+    only: (target) => {
+      try { return backing.every((declined) => byRule.has(declined) || !matches(declined, target)); } catch { return false; }
+    }
+  });
+  return ledger;
 }
 
 /**
@@ -128,6 +150,7 @@ export function createDeclinedWriteLedger(backing: string[] = [], root = process
 export function liftDeclinedWritesForNewUserTurn(backing: string[]): readonly string[] {
   const lifted = [...backing];
   backing.length = 0;
+  refusedByRuleOnly.get(backing)?.clear();
   return lifted;
 }
 
@@ -241,6 +264,16 @@ export interface DeclinedWriteEnforcementOptions<TContext> {
 /** The reviewer stamped on a decision this wrapper made on its own. */
 export const DECLINED_WRITE_REVIEWER = "declined-write-policy";
 
+/**
+ * Marks a decision a rule made (a permission profile or managed settings). The rule refused this write, so the path is
+ * recorded like a declined one: no other tool writes it in this turn. The texts then name the rule, not the operator.
+ */
+function isRuleRefusal(decision: ToolApprovalDecision): boolean {
+  const metadata = ownField(decision, "metadata");
+  const posture = metadata == null ? undefined : ownField(metadata, "posture");
+  return posture === "managed-settings" || posture === "permission-profile";
+}
+
 /** Marks a decision as a POSTURE refusal (plan mode), which is not a per-path operator decision. */
 export function isPostureRefusal(decision: ToolApprovalDecision): boolean {
   const posture = (decision.metadata as JsonObject | undefined)?.["posture"];
@@ -312,11 +345,10 @@ export function withDeclinedWriteEnforcement<TContext>(
       }
       if (blocked.length > 0) {
         options.onRefused?.({ toolName, paths: blocked });
+        const byRule = blocked.every((target) => ruleRecords.get(ledger)?.only(target) === true);
         return {
           approved: false,
-          reason: declinedWriteRefusalReason(blocked, root) + (unknownEffects
-            ? " This command has effects that cannot be resolved to specific paths, so it is refused for the rest of this turn while a declined path remains. Use file_write or edit_file for an explicit review, or run it after the operator's next message."
-            : ""),
+          reason: unknownEffects ? unprovenEffectsRefusalReason(blocked, root, byRule) : byRule ? ruleRefusalReason(blocked, root) : declinedWriteRefusalReason(blocked, root),
           reviewerId: DECLINED_WRITE_REVIEWER,
           metadata: { declinedWritePaths: [...blocked] }
         };
@@ -324,12 +356,16 @@ export function withDeclinedWriteEnforcement<TContext>(
     }
 
     const decision = await inner(request, context);
-    // (b) Record the decision against the PATHS, not the tool call. A posture refusal (plan mode) is
+    // (b) Record the decision against the PATHS, not the tool call. A rule that refused this write is recorded like an
+    //     operator's "no", under its own name. A posture refusal (plan mode) is
     //     a mode, not a judgment about this file, so it is not recorded — leaving plan mode must not
     //     leave a path dead behind it. Neither is a card nobody answered (interrupted, timed out): the
     //     operator did not decline this path, and its own reason already says so.
     if (decision.approved) {
       ledger.allow(resolved);
+    } else if (isRuleRefusal(decision)) {
+      (ruleRecords.get(ledger) ?? ledger).decline(resolved);
+      return { ...decision, reason: ruleReasonForModel(decision.reason, resolved, root) };
     } else if (!isPostureRefusal(decision) && !isNoAnswerDecline(decision)) {
       ledger.decline(resolved);
       return { ...decision, reason: declineReasonForModel(decision.reason, resolved, root) };
@@ -361,6 +397,36 @@ export function declinedWriteRefusalReason(paths: readonly string[], root: strin
     "cp/mv, sed -i or heredoc reaches a path the operator has closed. Say what you would have written.",
     DECLINED_WRITE_NEXT_STEP
   ].join(" ");
+}
+
+/**
+ * The refusal of a command whose effects cannot be resolved to paths. The command may write nothing at all
+ * (a test run, a script), so the reason leads with what Omega cannot prove and never says it was a write to the
+ * declined path: a card shows only the opening of this text.
+ */
+function unprovenEffectsRefusalReason(paths: readonly string[], root: string, byRule: boolean): string {
+  return [
+    `${DECLINED_WRITE_REFUSAL_PREFIX} Omega can't prove this command avoids ${describePaths(paths, root)}, which ${byRule ? RULE_REFUSED : "the operator declined"} a write to.`,
+    `It has effects that cannot be resolved to specific paths, so it is refused for the rest of this turn while a ${byRule ? "refused" : "declined"} path remains.`,
+    byRule ? "Run it after the operator's next message." : "Use file_write or edit_file for an explicit review, or run it after the operator's next message.",
+    byRule ? RULE_REFUSAL_NEXT_STEP : DECLINED_WRITE_NEXT_STEP
+  ].join(" ");
+}
+
+/** Who refused the write when no person did. The tool card finds these words. */
+const RULE_REFUSED = "a rule (a permission profile or managed settings) refused";
+
+const RULE_REFUSAL_NEXT_STEP = "Tell the operator which rule refused the write. After their next message the ordinary approval gate decides again, with the same rules.";
+
+/** {@link declinedWriteRefusalReason} for a path that a rule refused and no person declined. */
+function ruleRefusalReason(paths: readonly string[], root: string): string {
+  return `${DECLINED_WRITE_REFUSAL_PREFIX} ${RULE_REFUSED} a write to ${describePaths(paths, root)}, so this call will not write it either. Do not try another way in this turn. Say what you would have written. ${RULE_REFUSAL_NEXT_STEP}`;
+}
+
+/** A rule's refusal as the model reads it: the gate's own words, then the same limit a decline sets for the turn. */
+function ruleReasonForModel(reason: string | undefined, paths: readonly string[], root: string): string {
+  const head = (reason ?? "A rule refused this write.").trimEnd();
+  return `${/[.!?]$/u.test(head) ? head : `${head}.`} The write to ${describePaths(paths, root)} did not happen and must not be attempted by any other means in this turn — no shell redirect, tee, cp/mv, sed -i or heredoc. ${RULE_REFUSAL_NEXT_STEP}`;
 }
 
 /**

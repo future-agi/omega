@@ -1,5 +1,5 @@
 import path from "node:path";
-import { classifyOmegaCommandRisk, type OmegaCommandRiskLevel } from "@omega/core";
+import { classifyOmegaCommandRisk, rateAskedLine, type OmegaCommandRiskLevel } from "@omega/core";
 import { slashToken, type ChatSlashCommand } from "../chat-slash-registry.js";
 import { looksUnclassifiedDestructive } from "./approval-gate.js";
 import {
@@ -434,7 +434,7 @@ function humanSafetyControlPayload(payload: Record<string, unknown>): Record<str
 }
 
 function classifyApprovalPrefixRisk(command: string): SafetyRiskMetadata {
-  const assessment = classifyOmegaCommandRisk(command);
+  const assessment = rateAskedLine(() => classifyOmegaCommandRisk(command));
   const factors = new Set<string>(assessment.factors);
   const warnings: SafetyRiskWarning[] = [];
   let classification = assessment.level;

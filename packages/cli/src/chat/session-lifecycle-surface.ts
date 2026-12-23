@@ -7,12 +7,13 @@ import { ownField } from "../own-fields.js";
 import { memoryFileProblem, memoryFileRefusal, type MemoryFileProblem } from "../memory-file-problem.js";
 import { CHAT_SESSION_USER_METADATA_KEY, sessionUserMatches } from "./chat-user-id.js";
 import {
-  chatSessionSummaries,
   countTurns,
+  listChatSessionSummaries,
   createForkedSession,
   formatForkReceipt,
+  adoptLoadedTranscript,
+  loadedSessionRoute,
   loadSessionTranscript,
-  orderedChatSessionIds,
   persistSessionTitle,
   persistTranscript,
   restoreTranscript,
@@ -20,6 +21,7 @@ import {
   chatFailedTurnOf,
   CHAT_SESSION_METADATA_KEY,
   CHAT_TRANSCRIPT_METADATA_KEY,
+  failedTurnCard,
   type ChatFailedTurnRecord,
   type ChatSessionSummary
 } from "./session-controls.js";
@@ -48,8 +50,11 @@ import {
   type SessionHandoffTarget
 } from "./session-handoff.js";
 import { isScheduleDaemonAlive, readScheduleDaemonHeartbeat, resolveScheduleDaemonHeartbeatPath } from "../schedule-daemon.js";
-import type { ChatCommandIo } from "./types.js"; import { COMPACT_SUMMARY_HEADER, readableCompactSummary } from "./auto-compaction.js"; import { sanitizeExternalTerminalText } from "./terminal-text-sanitizer.js"; import { countTranscriptTurns, isCompactionSummaryMessage, opensTranscriptTurn, summarizedTurnsFields, summarizedTurnsSuffix, transcriptRowTurns, type TranscriptRowTurn, type TranscriptTurnCount } from "./transcript-turns.js"; import { isRuntimeSteeringText } from "./tui/resumed-transcript.js";
-import { writeOut } from "./utils.js"; import { resolveMemoryStorePath } from "./memory-store-path.js"; import { unfilteredChatMemory } from "./chat-user-memory.js"; import { chatMemoryFiles } from "./routed-memory-store.js"; import { hasOtherOwner, projectMemoriesOf, sharedCount, ownerlessKeptLines, sharedKeptLines, storeArgument } from "./own-project-memories.js";
+import type { ChatCommandIo } from "./types.js"; import { COMPACT_SUMMARY_HEADER, readableCompactSummary } from "./auto-compaction.js"; import { sanitizeExternalTerminalText } from "./terminal-text-sanitizer.js"; import { answeredTurns, countTranscriptTurns, failedTurnsFields, failedTurnsSuffix, isCompactionSummaryMessage, opensTranscriptTurn, summarizedTurnsFields, summarizedTurnsSuffix, transcriptRowTurns, type TranscriptRowTurn, type TranscriptTurnCount } from "./transcript-turns.js"; import { isRuntimeSteeringText } from "./tui/resumed-transcript.js";
+import { textAndBytes, writeOut } from "./utils.js"; import { resolveMemoryStorePath } from "./memory-store-path.js"; import { unfilteredChatMemory } from "./chat-user-memory.js"; import { chatMemoryFiles } from "./routed-memory-store.js"; import { hasOtherOwner, projectMemoriesOf, sharedCount, ownerlessKeptLines, sharedKeptLines, storeArgument } from "./own-project-memories.js";
+import { sessionOpenElsewhereNote } from "./live-sessions.js";
+import { sessionRouteChangeNote, type ChatSessionRoute } from "./session-route.js";
+import { answerCaveatOf } from "./answer-caveat.js";
 import {
   buildWorkflowCockpitSummary,
   formatWorkflowCockpitSummary, formatWorkflowCockpitSummaryForUser,
@@ -57,6 +62,7 @@ import {
 } from "./workflow-cockpit-summary.js";
 import type { ChatWorkflowTurnReceipt } from "./workflow-turn-receipt.js"; import type { TurnRecordErasure } from "./trajectory-erasure.js";
 import type { ChatTaskTreeReceiptRecord } from "./task-tree-receipts-tool.js";
+import type { ChatSessionIndexLookup } from "./session-store-v2.js";
 import {
   fileTuiInputHistoryStore,
   INPUT_HISTORY_CAP,
@@ -80,6 +86,8 @@ export interface SessionDeletionOutcome {
 
 export interface SessionLifecycleSlashCommandInput {
   readonly io: ChatCommandIo;
+  /** The provider and model the next message goes to; `/resume` says when the session last used another one. */
+  readonly getRoute?: () => ChatSessionRoute; /** Line mode: `/model` cannot change the provider (session-route.ts `SessionRouteRelaunch`). */ readonly routeNeedsRelaunch?: boolean;
   readonly json: boolean;
   readonly sessionStore: DurableRunStore;
   readonly memory?: MemoryStore;
@@ -91,7 +99,7 @@ export interface SessionLifecycleSlashCommandInput {
   readonly getChatUsageAccounting?: (() => import("./session-controls.js").ChatUsageAccounting | undefined) | undefined;
   readonly resetChatUsageAccounting?: (() => void) | undefined;
   readonly restoreChatUsageAccounting?: ((usage: import("./session-controls.js").ChatUsageAccounting | undefined) => void) | undefined;
-  readonly recordFileUndo?: (delta: { readonly path: string; readonly before: string | null; readonly after: string }) => void;
+  readonly recordFileUndo?: (delta: { readonly path: string; readonly before: string | null; readonly beforeBytes?: Uint8Array; readonly after: string }) => void;
   readonly history: Message[];
   readonly getLastWorkflowReceipt?: () => ChatWorkflowTurnReceipt | undefined;
   readonly afterArchive: (archivedAt: string) => Promise<void>;
@@ -186,7 +194,7 @@ function createForkSlashCommand<Ctx>(input: SessionLifecycleSlashCommandInput): 
       // with `forkedFrom` lineage recorded on the new record's metadata.
       const switched = fork.ok && fork.durableRunId !== undefined;
       if (switched) {
-        switchLiveChatSession(input.sessionStore, { sessionId: fork.sessionId, recordId: fork.durableRunId! });
+        switchLiveChatSession(input.sessionStore, { sessionId: fork.sessionId, recordId: fork.durableRunId! }, requestedTurn === undefined ? "branch" : "cut-branch");
         if (requestedTurn !== undefined) {
           input.history.splice(0, input.history.length, ...forkHistory);
           await input.afterFork?.(countTurns(forkHistory));
@@ -273,7 +281,7 @@ function createDeleteSlashCommand<Ctx>(input: SessionLifecycleSlashCommandInput)
       const doomed = await currentPromptSession(input);
       const removedMessages = input.history.length;
       input.history.length = 0;
-      await persistTranscript(input.sessionStore, targetRecordId, input.history, input.getChatUsageAccounting?.());
+      await persistTranscript(input.sessionStore, targetRecordId, input.history, input.getChatUsageAccounting?.(), { replace: true });
       await updateSessionMetadata(input.sessionStore, targetRecordId, { deletedAt: new Date().toISOString() });
       const deleted = deletionOutcome(await input.afterDelete({ sessionId: activeSessionId, sessions: [doomed] }));
       writeOut(input.io, formatDeleteReceipt({
@@ -574,19 +582,24 @@ function createResumeSlashCommand<Ctx>(input: SessionLifecycleSlashCommandInput)
         ? buildWorkflowCockpitSummary(workflowReceipt)
         : undefined;
       if (parsed.values.length === 0) {
-        let records: readonly DurableRunRecord[] = [];
-        try {
-          records = await input.sessionStore.list();
-        } catch {
-          records = [];
-        }
         const live = liveChatSessionRef(input.sessionStore);
+        let sessions: readonly ChatSessionSummary[] = [];
+        try {
+          sessions = await listChatSessionSummaries(
+            input.sessionStore,
+            input.projectId,
+            live?.sessionId ?? input.sessionId,
+            input.userId
+          );
+        } catch {
+          sessions = [];
+        }
         writeOut(input.io, formatResumePicker({
           json: parsed.json,
           token,
           parsed,
           exampleSessionId: live?.sessionId ?? input.sessionId,
-          sessions: chatSessionSummaries(records, input.projectId, live?.sessionId ?? input.sessionId, input.userId),
+          sessions,
           ...(workflow !== undefined ? { workflow } : {})
         }));
         return;
@@ -603,7 +616,7 @@ function createResumeSlashCommand<Ctx>(input: SessionLifecycleSlashCommandInput)
         const index = Number.parseInt(requested, 10);
         let ids: readonly string[] = [];
         try {
-          ids = orderedChatSessionIds(await input.sessionStore.list(), input.projectId, input.userId);
+          ids = (await listChatSessionSummaries(input.sessionStore, input.projectId, liveSessionId(input), input.userId)).map((session) => session.id);
         } catch {
           ids = [];
         }
@@ -640,6 +653,7 @@ function createResumeSlashCommand<Ctx>(input: SessionLifecycleSlashCommandInput)
       switchLiveChatSession(input.sessionStore, { sessionId: target, recordId: loaded.recordId });
       input.history.length = 0;
       input.history.push(...loaded.history);
+      adoptLoadedTranscript(input.sessionStore, loaded);
       const turnCount = countTranscriptTurns(input.history); const turns = turnCount.live; // a `/compact` summary row is not a turn
       input.restoreChatUsageAccounting?.(loaded.usage);
       const restoredQueueItems = input.restoreActiveTurnQueue?.(loaded.tuiTurnQueue) ?? 0;
@@ -662,11 +676,16 @@ function createResumeSlashCommand<Ctx>(input: SessionLifecycleSlashCommandInput)
         switched,
         sessionId: target,
         previousSessionId: previous.sessionId,
-        turns, ...(turnCount.summaries > 0 ? { turnCount } : {}),
+        turns, ...(turnCount.summaries > 0 || answeredTurns(turnCount) !== turns ? { turnCount } : {}),
         ...(loaded.title !== undefined ? { title: loaded.title } : {}),
         ...(restoredTaskTreeReceipts > 0 ? { taskTreeReceipts: restoredTaskTreeReceipts } : {}),
         ...(workflow !== undefined ? { workflow, workflowCleared: true } : {})
       }));
+      const current = parsed.json ? undefined : input.getRoute?.();
+      const routeNote = current === undefined ? undefined : sessionRouteChangeNote(loadedSessionRoute(loaded), current, input.routeNeedsRelaunch === true ? { sessionId: target } : undefined);
+      if (routeNote !== undefined) writeOut(input.io, `${routeNote}\n`);
+      const openElsewhere = switched && !parsed.json ? sessionOpenElsewhereNote(target, input.io.env ?? process.env) : undefined;
+      if (openElsewhere !== undefined) writeOut(input.io, `${openElsewhere}\n`);
     }
   };
 }
@@ -711,11 +730,19 @@ function createHistorySlashCommand<Ctx>(input: SessionLifecycleSlashCommandInput
         }
         let result: SessionSearchResult;
         try {
-          result = searchChatSessions(await input.sessionStore.list(), parsed.query, {
-            currentSessionId: liveSessionId(input), ...(input.userId !== undefined ? { userId: input.userId } : {}),
+          const lookup = input.sessionStore as Partial<ChatSessionIndexLookup>;
+          const candidates = typeof lookup.searchCandidates === "function"
+            // `--all` means every project, as the full scan below and before the index searched.
+            ? await lookup.searchCandidates.call(input.sessionStore, parsed.query, undefined, input.userId)
+            : { records: await input.sessionStore.list(), sessionsSearched: undefined };
+          const searched = searchChatSessions(candidates.records, parsed.query, {
+            currentSessionId: liveSessionId(input), ...(Object.hasOwn(input, "userId") && input.userId !== undefined ? { userId: input.userId } : {}),
             maxSessions: SESSION_SEARCH_MAX_SESSIONS,
             maxMatchesPerSession: SESSION_SEARCH_MAX_MATCHES_PER_SESSION
           });
+          result = candidates.sessionsSearched === undefined
+            ? searched
+            : { ...searched, sessionsSearched: candidates.sessionsSearched };
         } catch {
           // Store unreadable — report an honest zero-session search rather than failing the command.
           result = { query: parsed.query, sessionsSearched: 0, sessionsMatched: 0, hits: [], truncated: false };
@@ -809,11 +836,11 @@ function createExportSlashCommand<Ctx>(input: SessionLifecycleSlashCommandInput)
         return;
       }
       let writeAttempted = false;
-      let previousContent: string | undefined;
+      let previousContent: ReturnType<typeof textAndBytes> | undefined;
       if (parsed.force === true) {
         const existingIsFile = await lstat(target.absolutePath).then((st) => st.isFile()).catch(() => false);
         if (existingIsFile) {
-          previousContent = await readFile(target.absolutePath, "utf8").catch(() => undefined);
+          previousContent = await readFile(target.absolutePath).then(textAndBytes, () => undefined);
         }
       }
       try {
@@ -850,7 +877,7 @@ function createExportSlashCommand<Ctx>(input: SessionLifecycleSlashCommandInput)
         return;
       }
       if (previousContent !== undefined) {
-        input.recordFileUndo?.({ path: target.relativePath, before: previousContent, after: content });
+        input.recordFileUndo?.({ path: target.relativePath, before: previousContent.text, ...(previousContent.bytes !== undefined ? { beforeBytes: previousContent.bytes } : {}), after: content });
       }
       writeOut(input.io, formatExportReceipt({
         json: parsed.json,
@@ -1646,7 +1673,7 @@ function formatResumeReceipt(input: ResumeReceiptInput): string {
         loadedSessionId: input.sessionId,
         previousSessionId: input.previousSessionId,
         turns: input.turns,
-        ...(input.turnCount !== undefined ? summarizedTurnsFields(input.turnCount) : {}),
+        ...(input.turnCount !== undefined ? { ...summarizedTurnsFields(input.turnCount), ...failedTurnsFields(input.turnCount) } : {}),
         currentSessionId: input.sessionId,
         ...(input.title !== undefined ? { title: input.title } : {}),
         ...(input.taskTreeReceipts !== undefined ? { taskTreeReceipts: input.taskTreeReceipts } : {}),
@@ -1686,7 +1713,7 @@ function formatResumeReceipt(input: ResumeReceiptInput): string {
     input.switched
       ? `  ↺ switched to session ${input.sessionId} — new turns save there.`
       : `  ↺ already in session ${input.sessionId} — reloaded its saved transcript.`,
-    `  Restored ${input.turns} turn(s)${input.turnCount !== undefined ? summarizedTurnsSuffix(input.turnCount) : ""}.`,
+    input.turnCount === undefined ? `  Restored ${input.turns} turn(s).` : `  Restored ${answeredTurns(input.turnCount)} turn(s)${failedTurnsSuffix(input.turnCount)}.`,
     ...(input.title !== undefined ? [`  Title: ${input.title}`] : []),
     ...(input.taskTreeReceipts !== undefined
       ? [`  Restored ${input.taskTreeReceipts} task-tree receipt(s) — continue parked work with /task-tree drive.`]
@@ -1915,6 +1942,10 @@ function historyEntry(message: Message, index: number, rowTurn: TranscriptRowTur
 function historyRowText(message: Message | undefined, labelled = true): string {
   if (message === undefined) return "";
   const text = historyText(message.content);
+  const failedTurn = chatFailedTurnOf(message);
+  if (failedTurn !== undefined) return failedTurn.partialText.length > 0 ? `${failedTurnCard(failedTurn)}\n\nPartial answer:\n${failedTurn.partialText}` : failedTurnCard(failedTurn);
+  const caveat = answerCaveatOf(message);
+  if (caveat !== undefined) return `${text}\n${caveat}`;
   if (!isCompactionSummaryMessage(message)) return text;
   const readable = readableCompactSummary(text);
   if (readable === undefined) return text.trimStart().slice(COMPACT_SUMMARY_HEADER.length).trim();

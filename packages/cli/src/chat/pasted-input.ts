@@ -28,6 +28,8 @@ export interface PastedText {
    * be typing or a script that arrived in one read.
    */
   readonly entered: boolean;
+  /** The terminal marked it as a paste. */
+  readonly marked: boolean;
 }
 
 export interface PasteHandlers {
@@ -35,8 +37,11 @@ export interface PasteHandlers {
   readonly onPaste: (paste: PastedText) => void;
   /** Identifies the question that is open, `undefined` while a prompt is being composed. A new question is a new object. */
   readonly openQuestion: () => object | undefined;
-  /** A pasted block a question did not take. The answer line is already empty; the caller reports it. */
-  readonly onRefused: (text: string) => void;
+  /**
+   * A pasted block a question did not take. The answer line is already empty; the caller reports it. `early`: the
+   * block began before the question was open.
+   */
+  readonly onRefused: (text: string, early: boolean) => void;
 }
 
 export interface PasteInput {
@@ -58,6 +63,8 @@ interface Block {
   raw: string;
   /** The question that was open when the block started. */
   readonly question: object | undefined;
+  /** It began as one whole line ({@link isLine}), so a key that is not text still belongs to the prompt. */
+  readonly line?: boolean;
   /** Enter on an answer: it is taken if only line breaks follow within the quiet time. */
   held?: Key | undefined;
 }
@@ -108,6 +115,13 @@ function isPastedText(sequence: string): boolean {
 
 const plainText = (raw: string): string => raw.replace(/\r\n?/g, "\n").replace(/\n+$/, "");
 
+/**
+ * Text and its line break in one read: a line typed quickly, or the start of a paste that a slow connection cut right
+ * there. Such a line is taken once nothing followed it.
+ */
+const isLine = (read: string): boolean =>
+  /^[^\u0000-\u001f\u007f-\u009f]{2,}[\r\n]+$/.test(read);
+
 /** One read that holds a line break and then more text is a block, not a key press. Escape sequences are not text. */
 function isBlock(read: string): boolean {
   const unmarked = read.split("\u001b[200~", 1)[0]!;
@@ -147,10 +161,10 @@ export function attachPasteInput(rl: Interface, handlers: PasteHandlers): PasteI
     }, ms);
   };
 
-  const refuse = (raw: string): void => {
+  const refuse = (raw: string, early: boolean): void => {
     const text = plainText(raw);
     editor.clearLine();
-    if (text.length > 0) handlers.onRefused(text);
+    if (text.length > 0) handlers.onRefused(text, early);
     else rl.prompt(true);
   };
   const finish = (): void => {
@@ -172,14 +186,14 @@ export function attachPasteInput(rl: Interface, handlers: PasteHandlers): PasteI
     if (current !== undefined) {
       // One pasted value may be an answer, once the operator presses Enter on it.
       const oneValue = block.marked && !lost && block.question === current && !text.includes("\n");
-      if (!oneValue) refuse(block.raw);
-      else if (text.length > 0) handlers.onPaste({ text, entered: false });
+      if (!oneValue) refuse(block.raw, block.question !== current);
+      else if (text.length > 0) handlers.onPaste({ text, entered: false, marked: true });
       if (lost) showRelease(current);
       return;
     }
     const entered =
       !block.marked && !block.ended && block.question === undefined && /[\r\n]$/.test(block.raw);
-    if (text.length > 0) handlers.onPaste({ text, entered });
+    if (text.length > 0) handlers.onPaste({ text, entered, marked: block.marked });
   };
   const waitForMore = (): void => {
     const block = state.block;
@@ -225,8 +239,14 @@ export function attachPasteInput(rl: Interface, handlers: PasteHandlers): PasteI
       // A question opened in the middle of a block: the rest of the block is not its answer.
       if (current !== undefined && continues && !state.unfinished) {
         state.block = { marked: false, ended: false, raw: "", question: undefined };
-      } else if (current === undefined && isBlock(read)) {
-        state.block = { marked: false, ended: false, raw: "", question: undefined };
+      } else if (current === undefined && (isLine(read) || isBlock(read))) {
+        state.block = {
+          marked: false,
+          ended: false,
+          raw: "",
+          question: undefined,
+          line: isLine(read),
+        };
       }
     }
     if (!state.interrupt) waitForMore();
@@ -274,6 +294,9 @@ export function attachPasteInput(rl: Interface, handlers: PasteHandlers): PasteI
       // Ctrl-C pressed on its own always works, and never answers anything.
       stopWaiting();
       state.block = undefined;
+      readlineKey(text, key);
+    } else if (block?.line === true && !block.marked && !isPastedText(key.sequence)) {
+      finish();
       readlineKey(text, key);
     } else if (block !== undefined) {
       if (isPastedText(key.sequence)) block.raw += key.sequence;
@@ -338,7 +361,11 @@ export function submitEditedLine(rl: Interface): void {
 
 const PASTE_MODE_ON = "\u001b[?2004h";
 const PASTE_MODE_OFF = "\u001b[?2004l";
-const FATAL_SIGNALS = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
+/**
+ * Not SIGHUP: the terminal is gone then, and with a listener readline fails on the closed terminal (a crash, exit
+ * status 1) before the signal ends the process.
+ */
+const FATAL_SIGNALS = ["SIGINT", "SIGTERM"] as const;
 let pasteModeHolders = 0;
 
 /** Written to the terminal itself: the secret-masking stdout wrapper can hold back the end of the sequence. */

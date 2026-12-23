@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { assessModelSwitchCost, parseTuiModelPickerQuery, startTuiModelSwitch, typedModelName } from "./model-switch-action.js";
+import { assessModelSwitchCost, modelSwitchedLine, parseTuiModelPickerQuery, startTuiModelSwitch, typedModelName } from "./model-switch-action.js";
 import type { UsageVolume } from "../model-cost.js";
 
 describe("startTuiModelSwitch", () => {
@@ -209,5 +209,28 @@ describe("assessModelSwitchCost — expensive-pick confirm (W3-10)", () => {
     const a = assessModelSwitchCost({ targetModelId: "claude-fable-5", volume, candidates });
     expect(a.expensive).toBe(true);
     expect(a.prompt).toBe("switch to claude-fable-5? ≈ $257.14/day at your last-7-day volume");
+  });
+});
+
+describe("modelSwitchedLine", () => {
+  const line = (vendor: string, model: string, from: string | undefined, savedForProject = false) =>
+    modelSwitchedLine({ ok: true, vendor, model, providerId: model, savedForProject }, from);
+
+  it("names the provider when the chat moved to another one", () => {
+    expect(line("openai", "gpt-4o", "openrouter", true)).toBe("✓ model → openai/gpt-4o (saved for this project)");
+    expect(line("anthropic", "claude-opus-4-8", undefined)).toBe("✓ model → anthropic/claude-opus-4-8");
+    expect(line("my-server", "stub-large", "gateway")).toBe("✓ model → my-server/stub-large");
+  });
+
+  it("names the person's own provider by its id when the catalog uses that name for another one", () => {
+    for (const id of ["local", "offline", "omega", "claude"]) {
+      expect(line(id, "house-model", "openrouter")).toBe(`✓ model → ${id}/house-model`);
+    }
+  });
+
+  it("names it for a maker/model name too, and not for another model of the same provider", () => {
+    expect(line("openrouter", "openai/gpt-4o", "openrouter")).toBe("✓ model → openrouter/openai/gpt-4o");
+    expect(line("openai", "gpt-5.5", "openai", true)).toBe("✓ model → gpt-5.5 (saved for this project)");
+    expect(line("echo", "echo", "openai")).toBe("✓ model → echo");
   });
 });

@@ -10,7 +10,7 @@
  * It is a default, not a limit.
  */
 import type { AuthMethodDescriptor, EndpointDescriptor, ProviderDescriptor } from "./descriptors.js";
-
+import { OPENAI_DEFAULT_MODELS } from "./openai-default-models.js";
 const API_KEY: AuthMethodDescriptor = { id: "api-key", label: "API key" };
 const NONE: AuthMethodDescriptor = { id: "none", label: "No credential (local server)" };
 
@@ -68,7 +68,7 @@ const COMPATIBLE_VENDORS: readonly CompatibleVendor[] = [
     id: "openrouter",
     label: "OpenRouter",
     baseUrl: "https://openrouter.ai/api/v1",
-    defaultModel: "openai/gpt-4o-mini",
+    defaultModel: "openai/gpt-6-luna",
     apiKeyEnv: "OPENROUTER_API_KEY",
     modelEnv: "OMEGA_OPENROUTER_MODEL",
     catalogProviderId: "openrouter",
@@ -78,7 +78,7 @@ const COMPATIBLE_VENDORS: readonly CompatibleVendor[] = [
     id: "poe",
     label: "Poe",
     baseUrl: "https://api.poe.com/v1",
-    defaultModel: "Claude-Sonnet-4.5",
+    defaultModel: "claude-sonnet-5.5",
     apiKeyEnv: "POE_API_KEY",
     modelEnv: "OMEGA_POE_MODEL",
     catalogProviderId: "poe",
@@ -99,7 +99,7 @@ const COMPATIBLE_VENDORS: readonly CompatibleVendor[] = [
     id: "deepseek",
     label: "DeepSeek",
     baseUrl: "https://api.deepseek.com/v1",
-    defaultModel: "deepseek-chat",
+    defaultModel: "deepseek-flash",
     apiKeyEnv: "DEEPSEEK_API_KEY",
     modelEnv: "OMEGA_DEEPSEEK_MODEL",
     catalogProviderId: "deepseek"
@@ -117,7 +117,7 @@ const COMPATIBLE_VENDORS: readonly CompatibleVendor[] = [
     id: "qwen",
     label: "Qwen (Alibaba)",
     baseUrl: "https://dashscope-intl.aliyuncs.com/compatible-mode/v1",
-    defaultModel: "qwen-max",
+    defaultModel: "qwen4-max",
     apiKeyEnv: "DASHSCOPE_API_KEY",
     modelEnv: "OMEGA_QWEN_MODEL",
     aliases: ["dashscope", "alibaba", "tongyi"],
@@ -128,7 +128,7 @@ const COMPATIBLE_VENDORS: readonly CompatibleVendor[] = [
     id: "moonshot",
     label: "Moonshot (Kimi)",
     baseUrl: "https://api.moonshot.ai/v1",
-    defaultModel: "kimi-k2-0711-preview",
+    defaultModel: "kimi-k3.1-pro",
     apiKeyEnv: "MOONSHOT_API_KEY",
     modelEnv: "OMEGA_MOONSHOT_MODEL",
     aliases: ["kimi"],
@@ -139,17 +139,17 @@ const COMPATIBLE_VENDORS: readonly CompatibleVendor[] = [
     id: "zai",
     label: "Z.AI (GLM)",
     baseUrl: "https://api.z.ai/api/paas/v4",
-    defaultModel: "glm-4.6",
+    defaultModel: "glm-5.3-flashx",
     apiKeyEnv: "ZAI_API_KEY",
     modelEnv: "OMEGA_ZAI_MODEL",
     aliases: ["glm", "zhipu"],
-    catalogProviderId: "zhipuai"
+    catalogProviderId: "zai"
   },
   {
     id: "nvidia",
     label: "NVIDIA NIM",
     baseUrl: "https://integrate.api.nvidia.com/v1",
-    defaultModel: "meta/llama-3.3-70b-instruct",
+    defaultModel: "thinkingmachines/inkling-2-small",
     apiKeyEnv: "NVIDIA_API_KEY",
     modelEnv: "OMEGA_NVIDIA_MODEL",
     aliases: ["nim", "nemotron"],
@@ -159,7 +159,7 @@ const COMPATIBLE_VENDORS: readonly CompatibleVendor[] = [
     id: "together",
     label: "Together AI",
     baseUrl: "https://api.together.xyz/v1",
-    defaultModel: "meta-llama/Llama-3.3-70B-Instruct-Turbo",
+    defaultModel: "zai-org/GLM-5.3-Flash",
     apiKeyEnv: "TOGETHER_API_KEY",
     modelEnv: "OMEGA_TOGETHER_MODEL",
     aliases: ["togetherai"],
@@ -169,7 +169,7 @@ const COMPATIBLE_VENDORS: readonly CompatibleVendor[] = [
     id: "fireworks",
     label: "Fireworks AI",
     baseUrl: "https://api.fireworks.ai/inference/v1",
-    defaultModel: "accounts/fireworks/models/gpt-oss-120b",
+    defaultModel: "accounts/fireworks/models/glm-5p3-flash",
     apiKeyEnv: "FIREWORKS_API_KEY",
     modelEnv: "OMEGA_FIREWORKS_MODEL",
     aliases: ["fireworksai"],
@@ -227,7 +227,7 @@ const COMPATIBLE_VENDORS: readonly CompatibleVendor[] = [
     id: "upstage",
     label: "Upstage (Solar)",
     baseUrl: "https://api.upstage.ai/v1/solar",
-    defaultModel: "solar-pro2",
+    defaultModel: "solar-pro-4",
     apiKeyEnv: "UPSTAGE_API_KEY",
     modelEnv: "OMEGA_UPSTAGE_MODEL",
     aliases: ["solar"],
@@ -256,7 +256,7 @@ const COMPATIBLE_VENDORS: readonly CompatibleVendor[] = [
     id: "sarvam",
     label: "Sarvam AI",
     baseUrl: "https://api.sarvam.ai/v1",
-    defaultModel: "sarvam-30b",
+    defaultModel: "sarvam-105b",
     apiKeyEnv: "SARVAM_API_KEY",
     modelEnv: "OMEGA_SARVAM_MODEL",
     catalogProviderId: "sarvam"
@@ -279,7 +279,7 @@ const COMPATIBLE_VENDORS: readonly CompatibleVendor[] = [
     id: "sambanova",
     label: "SambaNova",
     baseUrl: "https://api.sambanova.ai/v1",
-    defaultModel: "Meta-Llama-3.3-70B-Instruct",
+    defaultModel: "MiniMax-M3.1-Flash",
     apiKeyEnv: "SAMBANOVA_API_KEY",
     modelEnv: "OMEGA_SAMBANOVA_MODEL",
     aliases: ["sambanova-cloud"]
@@ -423,12 +423,12 @@ const COMPATIBLE_VENDORS: readonly CompatibleVendor[] = [
  * `{"detail":"The '<id>' model is not supported when using Codex with a ChatGPT account."}`.
  */
 export const CODEX_MODEL_ALLOWLIST: readonly string[] = [
-  "gpt-5.6-terra",
-  "gpt-6-astra",
-  "gpt-6-sol",
   "gpt-6-luna",
+  "gpt-6.3-astra", "gpt-6.2-sol", "gpt-6.1-terra", "gpt-6.2-astra", "gpt-6.1-sol",
+  "gpt-6-astra", "gpt-6-sol", "gpt-5.6-luna",
+  // Ended for a ChatGPT sign-in, listed last; still accepted when a person names one.
+  "gpt-5.6-terra",
   "gpt-5.6-sol",
-  "gpt-5.6-luna",
   "gpt-5.5"
 ];
 
@@ -459,7 +459,7 @@ const NATIVE_ENDPOINTS: readonly EndpointDescriptor[] = [
     transport: "anthropic-messages",
     baseUrl: "https://api.anthropic.com",
     authMethods: ["api-key", "oauth"],
-    defaultModel: "claude-opus-5-5",
+    defaultModel: "claude-opus-5-6",
     modelEnv: "OMEGA_ANTHROPIC_MODEL"
   },
   {
@@ -469,13 +469,13 @@ const NATIVE_ENDPOINTS: readonly EndpointDescriptor[] = [
     transport: "responses",
     baseUrl: "https://api.openai.com/v1",
     authMethods: ["api-key"],
-    defaultModel: "gpt-4o",
+    defaultModel: OPENAI_DEFAULT_MODELS.standard,
     modelEnv: "OMEGA_OPENAI_MODEL"
   },
   {
-    // Every note below is a real HTTP 400 we have already paid for. `temperature` is deliberately
-    // NOT here: it is a MODEL fact (see builtin-models.ts) that holds on any route, and putting it
-    // in the right layer is what makes the two construction sites unable to drift.
+    // Every note below is a real HTTP 400 we have already paid for. `temperature` is a MODEL fact (see
+    // builtin-models.ts) that holds on any route; it is here too for the models that take one on OpenAI's own
+    // API only, so that a catalog that says so never sends one here.
     id: "codex",
     providerId: "openai",
     label: "ChatGPT account (Codex)",
@@ -483,11 +483,11 @@ const NATIVE_ENDPOINTS: readonly EndpointDescriptor[] = [
     baseUrl: "https://chatgpt.com/backend-api/codex",
     authMethods: ["oauth"],
     requiresAccountBinding: true,
-    defaultModel: "gpt-5.6-terra",
+    defaultModel: "gpt-6-luna",
     modelEnv: "OMEGA_OPENAI_MODEL",
     modelAllowlist: CODEX_MODEL_ALLOWLIST,
     defaultHeaders: { originator: "codex_cli_rs", "OpenAI-Beta": "responses=experimental" },
-    constraints: {
+    constraints: { temperature: { value: "no", note: 'temperature=false on this route: 400 "Unsupported parameter: temperature"' },
       honorsMaxOutputTokens: {
         value: "no",
         note: 'rejects max_output_tokens with 400 "Unsupported parameter: max_output_tokens"'

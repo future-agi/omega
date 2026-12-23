@@ -26,8 +26,10 @@ describe("omega memory ingest defaults", () => {
     );
     const output: string[] = [];
     const originalCwd = process.cwd();
+    const originalHome = process.env.OMEGA_HOME;
 
     try {
+      process.env.OMEGA_HOME = path.join(workspaceRoot, "home");
       process.chdir(workspaceRoot);
       expect(
         await memoryCommand(["ingest", documentPath, "--json"], {
@@ -42,6 +44,8 @@ describe("omega memory ingest defaults", () => {
       ).toBe(0);
     } finally {
       process.chdir(originalCwd);
+      if (originalHome === undefined) delete process.env.OMEGA_HOME;
+      else process.env.OMEGA_HOME = originalHome;
     }
 
     const store = new FileMemoryStore(path.join(workspaceRoot, ".omega", "chat-memory.json"));

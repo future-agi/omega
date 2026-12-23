@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { AnthropicMessagesProvider, StructuredResponsesProvider, type AgentSpec, type ModelRequest } from "./index.js";
 import { captureOneKeyGatewayEvidence } from "./one-key-gateway-evidence.js";
 
-// The paths that send a request again after a 400 on a provider default (reasoning.summary, service_tier, the Anthropic
+// The paths that send a request again after a 400 on a provider default (reasoning.summary, the Anthropic
 // provider defaults) do not send it again when the failure carries one-key gateway evidence that forbids a replay: the
 // original failure surfaces after exactly one request. A pre-dispatch refusal keeps its one retry.
 
@@ -24,7 +24,6 @@ function gateway400(body: unknown, evidence: Evidence): Response {
 }
 const openAiError = (param: string, message: string) => ({ error: { message, type: "invalid_request_error", param, code: "unsupported_value" } });
 const summaryRefusal = openAiError("reasoning.summary", "Your organization must be verified to generate reasoning summaries. Param: reasoning.summary");
-const tierRefusal = openAiError("service_tier", "Unsupported value: service_tier. Param: service_tier");
 const anthropicRefusal = { type: "error", error: { type: "invalid_request_error", message: "context_management: Extra inputs are not permitted" } };
 
 function responses(first: () => Response) {
@@ -48,7 +47,6 @@ function anthropic(first: () => Response) {
 
 describe.each([
   ["Responses reasoning.summary retry", summaryRefusal, (e: Evidence) => responses(() => gateway400(summaryRefusal, e)), (b: any) => b.reasoning?.summary === undefined],
-  ["Responses service_tier retry", tierRefusal, (e: Evidence) => responses(() => gateway400(tierRefusal, e)), (b: any) => b.service_tier === undefined],
   ["Anthropic provider defaults retry", anthropicRefusal, (e: Evidence) => anthropic(() => gateway400(anthropicRefusal, e)), (b: any) => b.context_management === undefined]
 ] as const)("%s", (_name, _refusal, build, droppedIn) => {
   it.each(EVIDENCE)("sends one request and surfaces the failure when the 400 carries %s evidence", async (evidence) => {

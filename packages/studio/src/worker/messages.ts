@@ -19,6 +19,7 @@ import type { StudioWorkerChildStoreCall } from "./child-store-channel.js";
 import type { ServeAuthUser } from "../receipts/auth-user.js";
 import type { StudioAskHandleBinding } from "../runs/ask-handle-scope.js";
 import type { StudioCarriedAgent } from "../team/carried.js";
+import type { StudioServedModel } from "./model-policy.js";
 
 /** What the worker loads: a project (a directory or omega.studio.json), or one `--workflow` module. */
 export type StudioWorkerTarget =
@@ -222,6 +223,8 @@ export interface StudioWorkerCalls {
   toolApproval: [StudioWorkerToolAsk, StudioToolAnswer];
   /** The attempt's ownership check before a tool call is dispatched in the worker; an error means the attempt no longer owns its run. */
   attemptFence: [{ readonly attempt: string }, null];
+  /** Which of these models the host refuses: its words for each, or null; null for all when it has no policy (worker/model-policy.ts). */
+  modelRefusals: [{ readonly models: readonly StudioServedModel[] }, readonly (string | null)[] | null];
 }
 
 /** One-way notices the parent sends. */

@@ -435,7 +435,7 @@ The test checks a `passed` verdict with the key absent from the evidence, one no
 
 The Responses options `include`, `maxToolCalls`, `safetyIdentifier` and `allowedTools` map to the request fields of the same name and are unset by default. `include` asks the API for extra output, `maxToolCalls` caps the built-in tool calls of one response, `safetyIdentifier` passes a stable, non-identifying end-user id of at most 64 characters, and `allowedTools` limits the model to named tools; a tool name the request does not declare is an Error. `background` is opt-in because it changes latency and storage: the provider sends `background: true` with `store: true` and polls the response, and `backgroundPoll` sets the poll `intervalMs` (default 2000) and an optional `timeoutMs` for the whole call. `background` with `store: false` or with streaming is a TypeError.
 
-`OmegaResponseModelProviderConfig.keepsTurnHints` (default `false`) keeps mid-trajectory turn hints in-place and emits them as chronological `developer` items inside `input` instead of mutating top-level `instructions` so the KV-cache prefix stays immutable. `OmegaResponseModelProviderConfig.cacheSystemInInput` (default `false`) likewise keeps leading system/developer instructions inside `input` alongside a short constant `instructions` header for `/v1/responses` prefix caching, and `OmegaResponseModelProviderConfig.defaultPromptCacheKey` (default unset) sets a fallback sticky `prompt_cache_key` when `request.promptCache?.key` is absent.
+`OmegaResponseModelProviderConfig.keepsTurnHints` (default `false`) keeps mid-trajectory turn hints in-place and emits them as chronological `developer` items inside `input` instead of mutating top-level `instructions` so the KV-cache prefix stays immutable. `OmegaResponseModelProviderConfig.cacheSystemInInput` (default `true` for GPT-6.2 and later on OpenAI's own API, `false` elsewhere) likewise keeps leading system/developer instructions inside `input` alongside a short constant `instructions` header for `/v1/responses` prefix caching, and `OmegaResponseModelProviderConfig.defaultPromptCacheKey` (default unset) sets a fallback sticky `prompt_cache_key` when `request.promptCache?.key` is absent.
 
 `OmegaResponseModelProviderConfig.toolSearch`, `OmegaResponseModelProviderFromEnvOptions.toolSearch` and `OmegaResponseModelProviderConformanceKitOptions.toolSearch` turn on OpenAI's server-side tool search with the one value `"hosted"`. It is off by default, and it needs a model that supports server-side tool search (gpt-5.4 and later). When at least one request tool has `deferLoading: true`, that tool is sent with `defer_loading: true` and the model loads deferred tools as it finds them. Without `toolSearch`, deferred tools are sent as plain tools. Any other value is a TypeError.
 
@@ -445,7 +445,7 @@ The Responses options `include`, `maxToolCalls`, `safetyIdentifier` and `allowed
 
 <details><summary>Source</summary>
 
-`packages/core/src/models.ts:1845-1850`, `packages/core/src/model-request-truncation.ts:63-68`, `packages/core/src/models.ts:3277`, `packages/core/src/models.ts:3326`.
+`packages/core/src/models.ts:1845-1850`, `packages/core/src/model-request-truncation.ts:63-68`, `packages/core/src/models.ts:3246`, `packages/core/src/models.ts:3295`.
 
 </details>
 
@@ -463,12 +463,12 @@ The Responses options `include`, `maxToolCalls`, `safetyIdentifier` and `allowed
 `model`, `baseUrl`, `apiKey`, `token`, `defaultHeaders`, `fetch`, `timeoutMs`, `totalTimeoutMs`, `store`, `honorsMaxOutputTokens`, `supportsToolChoiceNone`, `supportsTemperature`, `supportsOriginalImageDetail`, `parallelToolCalls`, `reasoningModel`, `strictTools`, `reasoningEffort`, `verbosity`, `maxOutputTokens`, `requireStream` and `nativeStructuredOutput` reach the wrapped provider as given. Each is explained under [structuredResponsesModel](../../components/models-and-providers-options.md#structuredresponsesmodel).
 
 - `reasoningSummary` requests a summary separate from the answer when `reasoningEffort` is set or `reasoningModel` is true. Read it from `response.metadata.reasoningSummary` if the model returns one. The provider requests `"auto"` by default on OpenAI's own API and omits `reasoning.summary` elsewhere. Set `"concise"` or `"detailed"` to choose the summary style, or `false` to omit the field. An unsupported value throws a `TypeError` during provider construction.
-- `serviceTier` selects the tier to request as `service_tier`. By default the provider requests `"priority"` on OpenAI's own API without a hard spend budget and omits the field elsewhere. Set `false` to omit the field on any endpoint. With a hard spend budget, `"default"` is the only explicit tier string the provider accepts. An unsupported tier name throws a `TypeError` during provider construction.
+- `serviceTier` selects the tier to request as `service_tier`. By default, and with `false`, the provider omits the field on every endpoint, so OpenAI bills the standard rate unless your OpenAI project is set to another tier. Set `"priority"` for faster answers at OpenAI's priority rate. With a hard spend budget, `"default"` is the only explicit tier string the provider accepts. An unsupported tier name throws a `TypeError` during provider construction.
 - `hostedTools` makes built-in tools available for the Responses API to run: web search, file search over vector stores, code execution in a container, or image generation. The provider adds none of these by default. An unrecognized tool key throws a `TypeError` during provider construction. A hard spend budget rejects enabled built-in tools because it cannot price their per-call fees.
 
 <details><summary>Source</summary>
 
-`packages/core/src/models.ts:1879-1892`, `packages/core/src/models.ts:2462-2467`, `packages/core/src/models.ts:1922-1940`, `packages/core/src/models.ts:2486-2497`, `packages/core/src/models.ts:2164-2179`, `packages/core/src/models.ts:3157-3165`.
+`packages/core/src/models.ts:1879-1892`, `packages/core/src/models.ts:2459-2464`, `packages/core/src/models.ts:1922-1938`, `packages/core/src/models.ts:2479-2490`, `packages/core/src/models.ts:2161-2176`, `packages/core/src/models.ts:3133-3141`.
 
 </details>
 
@@ -737,7 +737,7 @@ The Responses provider options `mcpServers`, `mcpApproval` and `mcpApprovalBridg
 
 <details><summary>Source</summary>
 
-Where the declaration is sent and what the API calls: `packages/core/src/models.ts:2023-2035`, `packages/core/src/openai-responses-mcp.ts:7-11`. Secrets added to the outgoing body: `packages/core/src/models.ts:2702`, `packages/core/src/models.ts:2759-2767`. The wire form of `allowedTools` and `requireApproval`: `packages/core/src/openai-responses-mcp.ts:112-119`. The approval rounds, the cap of 8 and the denial without arguments: `packages/core/src/models.ts:2162`, `packages/core/src/models.ts:2836-2880`. The error, its `code` and its reasons: `packages/core/src/openai-responses-mcp.ts:50-65`, `packages/core/src/models.ts:2846-2856`, `packages/core/src/models.ts:3033`. The Chat Completions refusal and the hard-budget refusal: `packages/core/src/models.ts:1172-1174`, `packages/core/src/models.ts:2498-2500`.
+Where the declaration is sent and what the API calls: `packages/core/src/models.ts:2020-2032`, `packages/core/src/openai-responses-mcp.ts:7-11`. Secrets added to the outgoing body: `packages/core/src/models.ts:2693`, `packages/core/src/models.ts:2747-2755`. The wire form of `allowedTools` and `requireApproval`: `packages/core/src/openai-responses-mcp.ts:112-119`. The approval rounds, the cap of 8 and the denial without arguments: `packages/core/src/models.ts:2159`, `packages/core/src/models.ts:2819-2863`. The error, its `code` and its reasons: `packages/core/src/openai-responses-mcp.ts:50-65`, `packages/core/src/models.ts:2829-2839`, `packages/core/src/models.ts:3009`. The Chat Completions refusal and the hard-budget refusal: `packages/core/src/models.ts:1172-1174`, `packages/core/src/models.ts:2491-2493`.
 
 </details>
 
@@ -747,7 +747,7 @@ The two kit functions keep the kit's own options (`prompt`, `expectedText`, `cha
 
 <details><summary>Source</summary>
 
-The kit-only keys and the split: `CHAT_KIT_ONLY_OPTION_KEYS` in `packages/model-chat-provider/src/index.ts` and `RESPONSE_KIT_ONLY_OPTION_KEYS` in `packages/model-response-provider/src/index.ts`. The smoke call's temperature: `packages/core/src/models.ts:3329`.
+The kit-only keys and the split: `CHAT_KIT_ONLY_OPTION_KEYS` in `packages/model-chat-provider/src/index.ts` and `RESPONSE_KIT_ONLY_OPTION_KEYS` in `packages/model-response-provider/src/index.ts`. The smoke call's temperature: `packages/core/src/models.ts:3298`.
 
 </details>
 

@@ -16,6 +16,9 @@ import path from "node:path";
 import { createVertexGeminiStreamingProvider, InMemoryMemoryStore } from "@omega/core";
 import { createLiveTuiController } from "./live-controller.js";
 import type { ChatTuiController, TuiEventHandlers, TuiMessage, TuiStatus } from "./types.js";
+import { useOwnOmegaHome } from "../own-omega-home.test-helper.js";
+
+useOwnOmegaHome();
 
 /** Vertex AI, Gemini 3 Standard, Gemini 3.5 Flash, Global, per million tokens (read 2026-10-24). */
 const LIST = { input: 1.5, cachedInput: 0.15, output: 9 } as const;

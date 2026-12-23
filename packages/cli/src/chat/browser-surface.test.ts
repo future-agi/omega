@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createBrowserSlashCommands, runBrowserStatus } from "./browser-surface.js";
+import { createBrowserSlashCommands, runBrowserStatus, type ChatBrowserProfileControl } from "./browser-surface.js";
 import { BROWSER_DRIVER_TOOLS, browserDriverStatus } from "./browser-driver-status.js";
 import { buildWorkflowCockpitSummary } from "./workflow-cockpit-summary.js";
 import type { ChatCommandIo } from "./types.js";
@@ -60,6 +60,25 @@ function workflowReceipt(): ChatWorkflowTurnReceipt {
 }
 
 describe("/browser status", () => {
+  it("/browser profile clear and save say what happened, and what to do when a save is refused", async () => {
+    const run = async (line: string, profile: Partial<ChatBrowserProfileControl>) => {
+      const { io, text } = capture();
+      const getProfile = () => ({ name: "work", path: "/home/me/work.json", clear: () => true, save: async () => true, ...profile });
+      const [command] = createBrowserSlashCommands<undefined>({ io, json: false, getProfile });
+      await command!.run(line, undefined);
+      return text().trim();
+    };
+    const clear = "/browser profile clear";
+    expect(await run(clear, { clear: async () => true })).toBe("Cleared browser profile work. The next page opens signed out.");
+    expect(await run(clear, { clear: async () => false })).toBe("No saved login found for browser profile work. The next page opens signed out.");
+    expect(await run(clear, { clear: async () => { throw new Error("busy"); } })).toBe("Could not clear browser profile work. Delete /home/me/work.json yourself.");
+    const save = "/browser profile save";
+    expect(await run(save, {})).toBe("Saved browser profile work.");
+    expect(await run(save, { save: async () => false })).toBe("Could not save browser profile work.");
+    expect(await run(save, { save: async () => false, clearedSinceOpen: () => true }))
+      .toBe("Not saved: browser profile work was cleared after this browser opened. If it is still open, run /browser close. Then sign in again.");
+  });
+
   it("shows the persistent profile and attached Chrome warning", () => {
     const out = capture();
     runBrowserStatus(

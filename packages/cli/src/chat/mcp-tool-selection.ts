@@ -320,6 +320,12 @@ export function formatMcpToolSelectionReceipt(input: McpToolSelectionReceiptInpu
  */
 export const MCP_SMART_ROUTING_TOOL_THRESHOLD = 12;
 
+/**
+ * Annotation metadata key on the resource and prompt tools the bridge adds to a server's own tools. They never
+ * count towards the threshold, so a server's resources cannot push the servers' own tools out of a request.
+ */
+export const MCP_CONTEXT_TOOL_METADATA_KEY = "mcpContextTool";
+
 export interface McpSmartRoutingServerHint {
   readonly name: string;
   readonly deferLoading?: boolean | readonly string[];
@@ -329,12 +335,15 @@ export interface McpSmartRoutingToolDescriptor {
   readonly name: string;
   readonly description?: string;
   readonly inputSchema?: unknown;
+  readonly annotations?: { readonly metadata?: Readonly<Record<string, unknown>> };
 }
 
 export interface McpSmartRoutingPlan {
   readonly active: boolean;
   readonly threshold: number;
   readonly totalMcpTools: number;
+  /** The servers' own tools: what is compared with the threshold. */
+  readonly countedMcpTools: number;
   readonly eagerToolNames: readonly string[];
   readonly deferredToolNames: readonly string[];
   readonly eagerCount: number;
@@ -353,7 +362,7 @@ function normalizedServerPrefix(serverName: string): string {
 
 export function formatMcpSmartRoutingReceipt(plan: Omit<McpSmartRoutingPlan, "receipt">): string {
   if (!plan.active) {
-    return `smart routing ${plan.reason} (${plan.totalMcpTools}/${plan.threshold} MCP tools eager)`;
+    return `smart routing ${plan.reason} (${plan.countedMcpTools}/${plan.threshold} MCP tools eager)`;
   }
   return `smart routing on (deferLoading via tool_search) · ${plan.deferredCount}/${plan.totalMcpTools} MCP tools deferred · ~${formatMcpTokenCount(plan.savedTokens)} tokens saved (-${plan.savingsPct}% prompt schema tokens)`;
 }
@@ -372,6 +381,10 @@ export function computeMcpSmartRoutingPlan(input: {
 }): McpSmartRoutingPlan {
   const threshold = Math.max(1, input.threshold ?? MCP_SMART_ROUTING_TOOL_THRESHOLD);
   const totalMcpTools = input.mcpTools.length;
+  const countedMcpTools = input.mcpTools.filter((tool) => {
+    const metadata = Object.hasOwn(tool, "annotations") ? tool.annotations?.metadata : undefined;
+    return metadata === undefined || !Object.hasOwn(metadata, MCP_CONTEXT_TOOL_METADATA_KEY);
+  }).length;
   const tokenByName = new Map<string, number>();
   let fullSchemaTokens = 0;
   for (const tool of input.mcpTools) {
@@ -393,6 +406,7 @@ export function computeMcpSmartRoutingPlan(input: {
       active,
       threshold,
       totalMcpTools,
+      countedMcpTools,
       eagerToolNames,
       deferredToolNames,
       eagerCount: eagerToolNames.length,
@@ -432,7 +446,7 @@ export function computeMcpSmartRoutingPlan(input: {
       .map((s) => normalizedServerPrefix(s.name).toLowerCase())
   );
 
-  const overThreshold = totalMcpTools > threshold;
+  const overThreshold = countedMcpTools > threshold;
   const hasExplicitDefer = forcedDeferPrefixes.size > 0;
   if (!overThreshold && !hasExplicitDefer) {
     return buildPlan(false, allNames, [], "standby");
@@ -464,7 +478,7 @@ export function computeMcpSmartRoutingPlan(input: {
     eagerToolNames,
     deferredToolNames,
     overThreshold
-      ? `auto-enabled (${totalMcpTools} MCP tools > ${threshold} threshold)`
+      ? `auto-enabled (${countedMcpTools} MCP tools > ${threshold} threshold)`
       : "enabled by server deferLoading: true"
   );
 }
@@ -477,11 +491,11 @@ export function computeMcpSmartRoutingPlan(input: {
 export function chatSurfaceOperatorToolNames(input: {
   readonly mcpToolNames: readonly string[];
   readonly forgedToolNames: readonly string[];
-  readonly smartRouting?: Pick<McpSmartRoutingPlan, "active" | "eagerToolNames">;
+  readonly smartRouting?: Pick<McpSmartRoutingPlan, "active" | "eagerToolNames"> & Partial<Pick<McpSmartRoutingPlan, "countedMcpTools">>;
   readonly threshold?: number;
 }): string[] {
   const threshold = Math.max(1, input.threshold ?? MCP_SMART_ROUTING_TOOL_THRESHOLD);
-  const externalCount = input.mcpToolNames.length + input.forgedToolNames.length;
+  const externalCount = (input.smartRouting?.countedMcpTools ?? input.mcpToolNames.length) + input.forgedToolNames.length;
   const largeCatalog = externalCount > threshold;
   const mcpToolNames = input.smartRouting?.active === true
     ? input.smartRouting.eagerToolNames

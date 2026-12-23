@@ -1,3 +1,6 @@
+import { connect, createServer, type AddressInfo } from "node:net";
+import { CONSENT_SHORTCUT_ARM_MS } from "./consent-gesture.js";
+import { TYPING_PAUSE_MS } from "./typing-pause.js";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -264,12 +267,12 @@ describe("a waiting browser login during first-run setup", () => {
       />,
     );
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("log in / add a provider"));
-    await settle();
+    await new Promise((resolve) => setTimeout(resolve, CONSENT_SHORTCUT_ARM_MS + 200)); // the menu opened by itself
     stdin.write("2");
     await vi.waitFor(() =>
       expect(lastFrame() ?? "").toContain("sign in with a subscription / OAuth"),
     );
-    await settle();
+    await new Promise((resolve) => setTimeout(resolve, TYPING_PAUSE_MS + 50)); // each choice is pressed alone
     stdin.write(oauthProviderDigit("openai"));
     await vi.waitFor(() =>
       expect(flat(lastFrame())).toContain("◌ waiting for ChatGPT (OpenAI) browser login"),
@@ -303,6 +306,7 @@ describe("a waiting browser login during first-run setup", () => {
     await vi.waitFor(() => expect(flat(lastFrame())).toMatch(/how do you want to start/i));
     await settle();
     stdin.write("2"); // "look around first": the guided tour, welcome step
+    stdin.write("\r");
     await vi.waitFor(() => expect(flat(lastFrame())).toContain("your terminal agent"));
     await settle();
     stdin.write("\r"); // → the login step
@@ -317,7 +321,7 @@ describe("a waiting browser login during first-run setup", () => {
     await vi.waitFor(() =>
       expect(lastFrame() ?? "").toContain("sign in with a subscription / OAuth"),
     );
-    await settle();
+    await new Promise((resolve) => setTimeout(resolve, TYPING_PAUSE_MS + 50)); // each choice is pressed alone
     stdin.write(oauthProviderDigit("openai"));
     await vi.waitFor(() =>
       expect(flat(lastFrame())).toContain("◌ waiting for ChatGPT (OpenAI) browser login"),
@@ -377,9 +381,11 @@ describe("finding where to connect a model", () => {
     );
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
     await submitSlashLine(stdin, lastFrame, "/model");
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("3. + connect another provider"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/\b[1-9]\. \+ connect another provider/));
     await settle();
-    stdin.write("3");
+    // A digit only highlights the row; Enter opens it.
+    stdin.write(/\b([1-9])\. \+ connect another provider/.exec(lastFrame() ?? "")![1]!);
+    stdin.write("\r");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("log in / add a provider"));
   });
 
@@ -437,5 +443,151 @@ describe("finding where to connect a model", () => {
     stdin.write("\r");
     await vi.waitFor(() => expect(lastFrame() ?? "").not.toMatch(/trust check/i));
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("log in / add a provider"));
+  });
+});
+
+describe("typing when the login menu opens by itself", () => {
+  const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+  const open = async () => {
+    const { controller } = scriptedController();
+    const saved: string[] = [];
+    const consoles = vi.fn(async () => ({ url: "https://console.example" }));
+    Object.assign(controller, {
+      openAnthropicConsole: consoles,
+      loginApiKey: async (vendor: string, key: string) => { saved.push(`${vendor} ${key}`); return { ok: true }; },
+    });
+    const view = render(<ChatApp controller={controller} initialStatus={KEYLESS} columns={100} onboarding autoOpenLoginMenu />);
+    await vi.waitFor(() => expect(view.lastFrame() ?? "").toContain("log in / add a provider"));
+    const type = async (text: string, gap: number): Promise<void> => {
+      for (const key of text) { view.stdin.write(key); await pause(gap); }
+    };
+    return { ...view, saved, consoles, type };
+  };
+
+  it.each([0, 500, 700, 900, 1_300])("a sentence that begins with a digit %i ms after the menu starts no sign-in and saves nothing", async (delay) => {
+    const { lastFrame, stdin, saved, consoles, type } = await open();
+    await pause(delay);
+    await type("3 bugs to fix\r", 40);
+    await pause(TYPING_PAUSE_MS + 150);
+    expect(consoles).not.toHaveBeenCalled();
+    expect(saved).toEqual([]);
+    expect(lastFrame()).toContain("log in / add a provider");
+    stdin.write(ESC);
+    await pause(150);
+    stdin.write(ESC);
+    await vi.waitFor(() => expect(flat(lastFrame())).toContain("3 bugs to fix"));
+  });
+
+  it("a key typed right after a sentence does not choose, also when the menu has been on screen for long", async () => {
+    const { lastFrame, stdin, consoles } = await open();
+    await pause(CONSENT_SHORTCUT_ARM_MS + 150);
+    stdin.write("\u001b[C"); // any key, just before the digit
+    await pause(TYPING_PAUSE_MS / 3);
+    stdin.write("3");
+    await pause(TYPING_PAUSE_MS + 150);
+    expect(consoles).not.toHaveBeenCalled();
+    expect(lastFrame()).toContain("your typing is kept for your message");
+  });
+
+  it("a digit pressed alone chooses its row, and a pasted key is saved by its own Enter", async () => {
+    const { lastFrame, stdin, saved, consoles } = await open();
+    await pause(CONSENT_SHORTCUT_ARM_MS + 400);
+    stdin.write("3");
+    await vi.waitFor(() => expect(lastFrame()).toContain("enter an API key"));
+    expect(consoles).toHaveBeenCalledTimes(1);
+    stdin.write("\u001b[200~sk-ant-fake\u001b[201~");
+    stdin.write("\r");
+    await vi.waitFor(() => expect(flat(lastFrame())).toContain("press Enter again to save the key"));
+    expect(saved).toEqual([]);
+    await pause(TYPING_PAUSE_MS + 100);
+    stdin.write("\r");
+    await vi.waitFor(() => expect(saved).toHaveLength(1));
+    expect(saved[0]).toMatch(/ sk-ant-fake$/);
+  });
+
+  const KEY = "sk-fake-0123456789abcdef";
+  const marked = (text: string): string => `\u001b[200~${text}\u001b[201~`;
+
+  it.each([50, 150, 250, 350, 500].flatMap((gap) => [[gap, "marked"], [gap, "unmarked"]] as const))("a key pasted %i ms after the digit of its row is hidden and saved by its own Enter (%s)", async (gap, kind) => {
+    const { frames, lastFrame, stdin, saved } = await open();
+    await pause(CONSENT_SHORTCUT_ARM_MS + 400);
+    stdin.write("1");
+    await pause(gap);
+    stdin.write(kind === "marked" ? marked(KEY) : KEY);
+    await vi.waitFor(() => expect(lastFrame()).toContain("key: •"));
+    await pause(TYPING_PAUSE_MS + 100);
+    stdin.write("\r");
+    await vi.waitFor(() => expect(saved).toHaveLength(1));
+    expect(saved[0]?.endsWith(` ${KEY}`)).toBe(true);
+    expect(frames.join("")).not.toContain("sk-fake");
+  });
+
+  it.each([
+    ["a marked paste with a word before it", [marked(`Bearer ${KEY}`)]],
+    ["a paste with a word before it", [`Bearer ${KEY}`]],
+    ["a paste with a word behind it", [`${KEY} (new)`]],
+    ["typed with one space in it", [..."sk-fake 0123456789abcdef"]],
+    ["a few words, then a paste", ["a ", "b ", KEY]],
+    ["a sentence", [..." bugs to fix"]],
+    ["a sentence in pieces", ["bug", "s to", " fix"]],
+  ])("text with a space in the key field is not saved and never shown, with Enter or with Esc: %s", async (_name, reads) => {
+    for (const last of ["\r", ESC]) {
+      const { frames, lastFrame, stdin, saved, unmount } = await open();
+      await pause(CONSENT_SHORTCUT_ARM_MS + 400);
+      stdin.write("1");
+      await vi.waitFor(() => expect(lastFrame()).toContain("enter an API key"));
+      for (const read of reads) { stdin.write(read); await pause(10); }
+      await pause(TYPING_PAUSE_MS + 100);
+      stdin.write(last);
+      if (last === "\r") {
+        await vi.waitFor(() => expect(flat(lastFrame())).toContain("a key has no spaces"));
+        stdin.write(ESC);
+      }
+      await vi.waitFor(() => expect(lastFrame()).not.toContain("enter an API key"));
+      await pause(150);
+      stdin.write(ESC);
+      await pause(150);
+      expect(saved).toEqual([]);
+      expect(frames.join("")).not.toMatch(/sk-fake|0123456789|bugs/u);
+      unmount();
+    }
+  });
+
+  it.each([120, 290])("a sentence typed with %i ms between its keys stays a message", async (gap) => {
+    const { lastFrame, saved, consoles, type } = await open();
+    await pause(CONSENT_SHORTCUT_ARM_MS + 400);
+    await type("1 bug to fix", gap);
+    await pause(TYPING_PAUSE_MS + 100);
+    expect(lastFrame()).not.toContain("enter an API key");
+    expect(flat(lastFrame())).toContain("1 bug to fix");
+    expect(consoles).not.toHaveBeenCalled();
+    expect(saved).toEqual([]);
+  }, 20_000);
+
+  it("a sentence stays text when the machine is busy after its first digit", async () => {
+    const { lastFrame, stdin, saved, consoles } = await open();
+    await pause(CONSENT_SHORTCUT_ARM_MS + 400);
+    const terminal = createServer((socket) => { socket.on("data", (typed) => stdin.write(String(typed))); });
+    await new Promise<void>((ready) => { terminal.listen(0, "127.0.0.1", ready); });
+    const typing = connect((terminal.address() as AddressInfo).port, "127.0.0.1");
+    try {
+      typing.write("3");
+      await pause(100);
+      await new Promise<void>((done) => {
+        // Drawing keeps the chat busy here: the menu's timer is then due before the text that waits is read.
+        setImmediate(() => {
+          typing.write(" bugs to fix");
+          Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, TYPING_PAUSE_MS + 100);
+          done();
+        });
+      });
+      await pause(TYPING_PAUSE_MS + 200);
+      expect(consoles).not.toHaveBeenCalled();
+      expect(saved).toEqual([]);
+      expect(flat(lastFrame())).toContain("3 bugs to fix");
+    } finally {
+      typing.destroy();
+      terminal.close();
+    }
   });
 });

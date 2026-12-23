@@ -202,7 +202,7 @@ async function tryCall(context: StudioRouteContext): Promise<void> {
       : new StudioProtocolError("call_try_failed", `${model} answered with an error: ${answer.message}`, 502, { model });
   }
   const usage = usageOf(answer.usage ?? undefined);
-  const price = state.calls.prices.priceOf(model);
+  const price = state.calls.prices.priceOf(model, { serviceTier: answer.serviceTier, inputTokens: usage?.inputTokens ?? undefined });
   // A model that runs on this machine bills no provider: the try costs $0 unless you set a price for it (that wins).
   const costUsd = studioCallCostUsd(usage, price) ?? (price === undefined && answer.runsHere === true ? 0 : null);
   const result: StudioCallTryResult = {

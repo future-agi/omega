@@ -3,6 +3,7 @@
  * and writes are refused until the store is opened again, and the files there stay as they are.
  */
 import {
+  copyFileSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -148,21 +149,54 @@ describe("media vault partitions", () => {
     const theirs = await vault.put({ tenant: bolt, bytes: media("same"), recordIds: ["r1"] });
     exchange(partition("acme"), partition("bolt"));
     const before = treeOf(ana);
-    const forbidden = expect.objectContaining({ code: "MM_TENANT_FORBIDDEN" }) as never;
-    await expect(vault.get(own.artifactRef, acme)).rejects.toEqual(forbidden);
-    await expect(vault.head(own.artifactRef, acme)).rejects.toEqual(forbidden);
-    await expect(vault.attachRecords(own.artifactRef, acme, ["r2"])).rejects.toEqual(forbidden);
-    await expect(vault.detachRecords(own.artifactRef, acme, ["r1"])).rejects.toEqual(forbidden);
-    await expect(vault.eraseArtifact(own.artifactRef, acme)).rejects.toEqual(forbidden);
-    await expect(vault.put({ tenant: acme, bytes: media("same") })).rejects.toEqual(forbidden);
-    expect(await vault.list(acme)).toEqual([]);
-    expect((await vault.eraseForRecords(["r1"], acme)).erasedArtifactRefs).toEqual([]);
+    // The partition holds records of another tenant and none of this one, so no call goes on: an erase must not report success for files it cannot see.
+    for (const each of [vault, new FileSystemMediaVault(ana)])
+      for (const call of [
+        () => each.get(own.artifactRef, acme),
+        () => each.head(own.artifactRef, acme),
+        () => each.attachRecords(own.artifactRef, acme, ["r2"]),
+        () => each.detachRecords(own.artifactRef, acme, ["r1"]),
+        () => each.eraseArtifact(own.artifactRef, acme),
+        () => each.put({ tenant: acme, bytes: media("same") }),
+        () => each.put({ tenant: acme, bytes: media("new") }),
+        () => each.list(acme),
+        () => each.eraseForRecords(["r1"], acme),
+        () => each.eraseForRecords(["a record no file here names"], acme),
+      ])
+        await expect(call()).rejects.toEqual(REFUSED);
     expect(treeOf(ana)).toEqual(before);
     exchange(partition("acme"), partition("bolt"));
     expect((await vault.eraseForRecords(["r1"], acme)).erasedArtifactRefs).toEqual([
       own.artifactRef,
     ]);
     expect((await vault.get(theirs.artifactRef, bolt)).bytes).toEqual(media("same"));
+  });
+
+  it("an artifact of another tenant in a tenant's own partition is refused, and the others there are not", async () => {
+    const vault = new FileSystemMediaVault(ana);
+    const own = await vault.put({ tenant: acme, bytes: media("own"), recordIds: ["r1"] });
+    const theirs = await vault.put({ tenant: bolt, bytes: media("same"), recordIds: ["r1"] });
+    for (const name of [`${theirs.sha256}.blob`, `${theirs.sha256}.meta.json`])
+      copyFileSync(path.join(partition("bolt"), name), path.join(partition("acme"), name));
+    const artifactRef = own.artifactRef.replace(own.sha256, theirs.sha256);
+    const before = treeOf(ana);
+    const forbidden = expect.objectContaining({ code: "MM_TENANT_FORBIDDEN" }) as never;
+    for (const each of [vault, new FileSystemMediaVault(ana)]) {
+      await expect(each.get(artifactRef, acme)).rejects.toEqual(forbidden);
+      await expect(each.head(artifactRef, acme)).rejects.toEqual(forbidden);
+      await expect(each.attachRecords(artifactRef, acme, ["r2"])).rejects.toEqual(forbidden);
+      await expect(each.detachRecords(artifactRef, acme, ["r1"])).rejects.toEqual(forbidden);
+      await expect(each.eraseArtifact(artifactRef, acme)).rejects.toEqual(forbidden);
+      await expect(each.put({ tenant: acme, bytes: media("same") })).rejects.toEqual(forbidden);
+      expect((await each.list(acme)).map((meta) => meta.artifactRef)).toEqual([own.artifactRef]);
+    }
+    expect(treeOf(ana)).toEqual(before);
+    const later = new FileSystemMediaVault(ana);
+    await later.put({ tenant: acme, bytes: media("new"), recordIds: ["r3"] });
+    expect(await later.eraseForRecords(["r1"], acme)).toMatchObject({
+      erasedArtifactRefs: [own.artifactRef],
+      unerasedArtifactRefs: [artifactRef],
+    });
   });
 
   it("a partition kept behind a link stays usable, and an artifact with unreadable metadata can be erased", async () => {

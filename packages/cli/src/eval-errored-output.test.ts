@@ -6,6 +6,9 @@ import path from "node:path";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { evalAllErroredCasesLine, evalCaseLine, evalErroredResultLine, evalErrorSummaryLines, evalModelCallFix, evalSuiteVerdict } from "./cli-main.js";
 import { NOT_A_VARIABLE_NAME } from "./environment-variable-name.js";
+import { useOwnOmegaHome } from "./chat/own-omega-home.test-helper.js";
+
+useOwnOmegaHome();
 
 /**
  * UX walk E5/E6: `omega eval --provider chat-completions` against a model that answers 401 or 403 read as a failed

@@ -1,8 +1,8 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { InMemoryDurableRunStore, registerKnownSecretValuesSource, resetKnownSecretValuesSourcesForTests, secretValueSpellingsOf, type AgentSpec, type JsonObject, type Message, type ModelRequest, type ToolDefinition } from "@omega/core";
+import { InMemoryDurableRunStore, OMEGA_PLUGIN_MANIFEST_FILE, OMEGA_PLUGIN_MANIFEST_PROTOCOL, registerKnownSecretValuesSource, resetKnownSecretValuesSourcesForTests, secretValueSpellingsOf, type AgentSpec, type JsonObject, type Message, type ModelRequest, type ToolDefinition } from "@omega/core";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createBrowserToolsForProvider } from "@omega/browser-tools-provider";
 import { BROWSER_DRIVER_TOOLS } from "./browser-driver-status.js";
@@ -32,12 +32,19 @@ import {
   createChatSlashComposition,
   type ChatSlashCompositionInput
 } from "./slash-command-composition.js";
-import { allSlashCommandEntries, resolveTuiSlash, TUI_NATIVE_COMMANDS, tuiNativeHelpCommands } from "./tui/slash.js";
-import { restoreTranscript } from "./session-controls.js";
+import { allSlashCommandEntries, resolveTuiSlash, TUI_NATIVE_COMMANDS, tuiNativeHelpCommands, unlistedSlashTokens } from "./tui/slash.js";
+import { resolveSlashMenuEnter } from "./tui/slash-menu-enter.js";
+import { computeSlashMenus } from "./tui/slash-menu-state.js";
+import { adoptSavedTranscript, CHAT_TRANSCRIPT_METADATA_KEY, restoreTranscript } from "./session-controls.js";
 import { liveChatSessionRef } from "./session-switch.js";
+import { pendingChatRelaunch, takeChatRelaunch } from "./chat-relaunch.js";
+import { createChatHardBudgetController } from "./hard-budget.js";
+import { CHAT_RESTART_ENV, readRestartNote } from "./restart-note.js";
+import { rememberStartCommand } from "./restart-surface.js";
 import type { ChatWorkflowRouteOverride } from "./workflow-route-override.js";
 import type { ChatWorkflowTurnReceipt } from "./workflow-turn-receipt.js";
 import { BACKGROUND_LANE_PROTOCOL } from "./background-tasks.js";
+import { pluginRegistryPath, readPluginRegistry, sessionPluginRecords, writePluginRegistry } from "../plugin-store.js";
 import { createChatSessionSpend, SESSION_TOKEN_BUDGET_REASON } from "./turn-cost.js";
 
 const tempRoots: string[] = [];
@@ -66,6 +73,74 @@ describe("/browser shows the policy the tool runtime resolved", () => {
     expect(text).toContain("IP literals: allowed");
     expect(text).not.toContain("b.example.test");
     expect(text).not.toContain("IP literals: blocked");
+  });
+});
+
+describe("prompt commands of a --plugin-dir plugin", () => {
+  function pluginDir(name: string, commands: readonly { name: string; prompt: string }[]): string {
+    const root = tempWorkspace();
+    writeFileSync(path.join(root, OMEGA_PLUGIN_MANIFEST_FILE), JSON.stringify({
+      manifest: OMEGA_PLUGIN_MANIFEST_PROTOCOL,
+      id: "acme.notes",
+      name,
+      version: "1.0.0",
+      description: "notes",
+      engines: { omega: "*" },
+      contributes: { commands: commands.map((command) => ({ ...command, summary: `run ${command.name}` })) }
+    }));
+    return root;
+  }
+  const session = (args: readonly string[], env: NodeJS.ProcessEnv, out = capture()) => {
+    const fixture = fixtureInput({ out });
+    return { out, runtime: createChatSlashComposition({ ...fixture, args, io: { ...fixture.io, env } }) };
+  };
+
+  it("runs in this session only, and never writes the registry", async () => {
+    const env = { ...process.env, OMEGA_HOME: tempWorkspace() };
+    const dir = pluginDir("dev", [{ name: "triage", prompt: "Triage the note." }]);
+    const { runtime } = session(["--plugin-dir", dir], env);
+    expect(await runtime.registry.dispatch("/plugin:acme.notes:triage crash on boot", runtime.context)).toBe(true);
+    expect(runtime.context.pendingTurnInput).toBe("Triage the note.\n\ncrash on boot");
+    expect(existsSync(pluginRegistryPath(env))).toBe(false);
+    expect(session([], env).runtime.registry.has("/plugin:acme.notes:triage")).toBe(false);
+  });
+
+  it("replaces the installed copy of the same plugin, with every command it had", async () => {
+    const env = { ...process.env, OMEGA_HOME: tempWorkspace() };
+    const installed = pluginDir("installed", [{ name: "triage", prompt: "Old prompt." }, { name: "retired", prompt: "Gone." }]);
+    const record = sessionPluginRecords([installed]).plugins[0]!;
+    writePluginRegistry({ ...readPluginRegistry(env), plugins: [record] }, env);
+    expect(session([], env).runtime.registry.has("/plugin:acme.notes:retired")).toBe(true);
+
+    const { runtime } = session([`--plugin-dir=${pluginDir("dev", [{ name: "triage", prompt: "New prompt." }])}`], env);
+    await runtime.registry.dispatch("/plugin:acme.notes:triage", runtime.context);
+    expect(runtime.context.pendingTurnInput).toBe("New prompt.");
+    expect(runtime.registry.has("/plugin:acme.notes:retired")).toBe(false);
+  });
+
+});
+describe("the composer and the command registry agree", () => {
+  it("Enter on any name the chat answers, typed in full, runs that name and no other", async () => {
+    const { registry } = createChatSlashComposition(fixtureInput({ out: capture() }));
+    const commandEntries = await allSlashCommandEntries();
+    const listed = commandEntries.flatMap((entry) => [entry.name, ...(entry.aliases ?? [])]);
+    const known = new Set([...listed, ...(await unlistedSlashTokens())].map((name) => name.toLowerCase()));
+    const answered = new Set([...registry.reservedNames(), ...hostedBackendUnavailableTokens(), ...known]);
+    answered.delete("/skill-dispatch"); // the internal route of the skills, not a name anyone types
+    const wrong: string[] = [];
+    for (const name of [...answered].filter((token) => token.startsWith("/"))) {
+      const menus = computeSlashMenus({
+        value: name, commandEntries, knownCommandTokens: known,
+        menuDismissed: false, slashCategory: undefined, slashArgDismissed: false
+      });
+      if (menus.slashNoMatchToken !== undefined) wrong.push(`${name}: the card says there is no such command`);
+      const picked = menus.menuMatches[0];
+      if (picked === undefined) continue;
+      const enter = resolveSlashMenuEnter({ typed: name, picked, fromEnter: true, navigated: false, knownTokens: known });
+      if (enter.kind !== "run" || enter.text.toLowerCase() !== name) wrong.push(`${name}: ${enter.kind} ${enter.kind === "run" ? enter.text : enter.name}`);
+    }
+    expect(wrong, "add the name to NAMES_OUTSIDE_THE_CATALOG in tui/slash.ts").toEqual([]);
+    expect(answered.size).toBeGreaterThan(300);
   });
 });
 
@@ -1062,7 +1137,7 @@ describe("chat slash-command composition", () => {
       "/bug",
 	      "/report-bug"
 	    ]));
-    for (const retired of ["/unarchive", "/setup-bedrock", "/setup-vertex", "/extra-usage", "/reload-plugins", "/reload-skills", "/claude-api", "/experimental", "/enable", "/disable", "/profile", "/image", "/fewer-permission-prompts", "/yolo", "/heapdump", "/powerup", "/passes", "/stickers", "/chrome", "/plugin", "/tui", "/color", "/focus", "/scroll-speed"]) {
+    for (const retired of ["/unarchive", "/setup-bedrock", "/setup-vertex", "/extra-usage", "/reload-plugins", "/reload-skills", "/claude-api", "/experimental", "/enable", "/disable", "/profile", "/image", "/fewer-permission-prompts", "/yolo", "/heapdump", "/powerup", "/passes", "/stickers", "/chrome", "/plugin", "/tui", "/color", "/scroll-speed"]) {
       expect(runtime.completionNames, `${retired} completes`).not.toContain(retired);
     }
     // TUI-B09 (X19): a maintainer command, and each alias of one, completes only for OMEGA_MAINTAINER=1; typed, it runs.
@@ -7253,5 +7328,54 @@ describe("/btw in the chat composition", () => {
     expect(saves).toEqual([]);
     expect({ inputTokens: base.sessionCost.inputTokens, outputTokens: base.sessionCost.outputTokens }).toEqual({ inputTokens: 52, outputTokens: 18 });
     expect(jsonLine(out.text(), "sideAnswer")).toMatchObject({ sideAnswer: { answer: "A side answer.", addedToHistory: false, readOnlyTools: ["read_file"] } });
+  });
+});
+
+describe("/restart in a chat", () => {
+  afterEach(() => {
+    takeChatRelaunch();
+    rememberStartCommand(undefined);
+  });
+  const restart = async (sessionStore: unknown = { get: async () => undefined, update: async () => ({}) }): Promise<string> => {
+    const root = tempWorkspace();
+    const command = path.join(root, "omega.cjs");
+    writeFileSync(command, "");
+    rememberStartCommand(command);
+    const out = capture();
+    const input = fixtureInput({ out });
+    const env = { NO_COLOR: "1", OMEGA_HOME: path.join(root, "home") };
+    const budget = createChatHardBudgetController({
+      budgetUsd: 1,
+      getContext: () => ({ providerId: "gpt-4o", model: "gpt-4o" }),
+      spentUsd: 0.25,
+    });
+    const runtime = createChatSlashComposition({
+      ...input,
+      isTty: true,
+      io: { ...input.io, env },
+      getHardBudget: () => budget,
+      backgroundRuntime: { ...input.backgroundRuntime, tasks: [] } as never,
+      sessionStore: sessionStore as never,
+    });
+    expect(await runtime.registry.dispatch("/restart", runtime.context)).toBe(true);
+    const value = pendingChatRelaunch()?.restart?.note;
+    return value === undefined
+      ? out.text()
+      : JSON.stringify(readRestartNote({ ...env, [CHAT_RESTART_ENV]: value }));
+  };
+
+  it("takes the money the spend cap has counted along", async () => {
+    expect(JSON.parse(await restart())).toMatchObject({ spentUsd: 0.25 });
+  });
+
+  it("tells the new chat that another window wrote in this one too", async () => {
+    const saved = (rows: unknown[]) => ({ id: "session-record-fixture", metadata: { [CHAT_TRANSCRIPT_METADATA_KEY]: rows } }) as never;
+    const record = saved([{ role: "user", content: "from the other window" }]);
+    const store = {
+      get: async () => record,
+      updateFrom: async (_id: string, patch: (current: unknown) => object) => ({ ...(record as object), ...patch(record) }),
+    };
+    adoptSavedTranscript(store as never, saved([]));
+    expect(JSON.parse(await restart(store))).toMatchObject({ changedElsewhere: true });
   });
 });

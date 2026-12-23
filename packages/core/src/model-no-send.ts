@@ -45,7 +45,7 @@ export function createModelNoSendAttempt(provider: ModelProvider, request: Model
         };
       } };
     },
-    finish: () => finish(attempt),
+    finish: () => finish(attempt), answered: () => attempt.responded,
     /**
      * True when `error`, or an error on its `cause` links, is this attempt's recorded closed-before-response failure
      * and, now that the attempt has ended, it is still the attempt's only request and nothing answered it.
@@ -260,10 +260,10 @@ function carriesProviderSideTools(body: unknown): boolean {
   // OpenRouter's `:online` model variants search the web on the provider side.
   if (typeof fields.model === "string" && /:online$/i.test(fields.model)) return true;
   if (passthroughNamesProviderWork(fields.extra_body)) return true;
-  // Bedrock Converse: client tools are `toolConfig.tools[].toolSpec`; any other entry is the provider's.
+  // Bedrock Converse: client tools are `toolConfig.tools[].toolSpec`, `cachePoint` only marks the cache; any other entry is the provider's.
   const toolConfig = fields.toolConfig as { tools?: unknown } | undefined;
   if (toolConfig !== undefined && toolConfig !== null && (!Array.isArray(toolConfig.tools) ||
-      toolConfig.tools.some((tool) => tool === null || typeof tool !== "object" || Object.keys(tool).some((key) => key !== "toolSpec")))) return true;
+      toolConfig.tools.some((tool) => tool === null || typeof tool !== "object" || Object.keys(tool).some((key) => key !== "toolSpec" && key !== "cachePoint")))) return true;
   const tools = fields.tools;
   if (tools === undefined || tools === null) return false;
   if (!Array.isArray(tools)) return true;

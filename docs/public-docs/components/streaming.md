@@ -105,7 +105,7 @@ The first model call streams only a tool call: its arguments as `tool_call_delta
 
 <details><summary>Source</summary>
 
-With a stream callback, an output-stage check holds provider events; an active final-answer verifier also holds them unless provisional verifier streaming is enabled for a run with no recorded mutating tool evidence (`packages/core/src/runtime.ts:5667-5673`, `packages/core/src/runtime.ts:12643-12650`). Without an output hold, that verifier opt-in captures a provisional draft rather than keeping every event private (`packages/core/src/runtime.ts:5674-5675`). Selected held terminal text is released after output checks and answer qualification (`packages/core/src/runtime.ts:9719-9757`, `packages/core/src/runtime.ts:9844-9861`).
+With a stream callback, an output-stage check holds provider events; an active final-answer verifier also holds them unless provisional verifier streaming is enabled for a run with no recorded mutating tool evidence (`packages/core/src/runtime.ts:5864-5869`, `packages/core/src/runtime.ts:12662-12669`). Without an output hold, that verifier opt-in captures a provisional draft rather than keeping every event private (`packages/core/src/runtime.ts:5870-5871`). Selected held terminal text is released after output checks and answer qualification (`packages/core/src/runtime.ts:10113-10146`, `packages/core/src/runtime.ts:10253-10270`).
 
 </details>
 
@@ -220,7 +220,7 @@ echo   required refused: Model provider echo does not support streaming.
 
 <details><summary>Source</summary>
 
-Event field: `packages/core/src/types.ts:784-785`. Gateway evidence shape and header parsing: `packages/core/src/one-key-gateway-evidence.ts:7-35`. Physical header event: `packages/core/src/models.ts:1430-1434`; initial lifecycle and retained failure evidence: `packages/core/src/streaming.ts:45-119`. Held projections: `packages/core/src/runtime-stream-hold.ts:54-84`.
+Event field: `packages/core/src/types.ts:790-791`. Gateway evidence shape and header parsing: `packages/core/src/one-key-gateway-evidence.ts:7-35`. Physical header event: `packages/core/src/models.ts:1430-1434`; initial lifecycle and retained failure evidence: `packages/core/src/streaming.ts:45-119`. Held projections: `packages/core/src/runtime-stream-hold.ts:54-84`.
 
 </details>
 
@@ -271,7 +271,7 @@ export async function main(events: AsyncIterable<ModelStreamEvent>, maxDeltas: n
 
 <details><summary>Source</summary>
 
-Hold selection, provisional context, retraction and resume: `packages/core/src/runtime.ts:5667-5699`. Middleware and terminal selection: `packages/core/src/runtime.ts:6031-6050`, `packages/core/src/runtime.ts:6071-6072`. Output checks, qualification and release: `packages/core/src/runtime.ts:9719-9757`, `packages/core/src/runtime.ts:9844-9861`. Projection and output-stage selection: `packages/core/src/runtime-stream-hold.ts:14-98`. Transport modes: `packages/core/src/runtime.ts:1824-1831`. Verifier opt-out: `packages/core/src/runtime.ts:1505-1515`, `packages/core/src/runtime.ts:4205-4212`. The callback type and its context: `packages/core/src/runtime.ts:1085-1110`, `packages/core/src/types.ts:1701-1744`. Handoff hops: `packages/core/src/framework.ts:658-664`, `packages/core/src/framework.ts:1928-1932`. The event type: `packages/core/src/types.ts:772-810`. `collectModelStream`: `packages/core/src/streaming.ts:26-38`, `packages/core/src/streaming.ts:243-357`.
+Hold selection, provisional context, retraction and resume: `packages/core/src/runtime.ts:5681-5713`. Middleware and terminal selection: `packages/core/src/runtime.ts:6045-6064`, `packages/core/src/runtime.ts:6085-6086`. Output checks, qualification and release: `packages/core/src/runtime.ts:9738-9776`, `packages/core/src/runtime.ts:9863-9880`. Projection and output-stage selection: `packages/core/src/runtime-stream-hold.ts:14-98`. Transport modes: `packages/core/src/runtime.ts:1824-1831`. Verifier opt-out: `packages/core/src/runtime.ts:1505-1515`, `packages/core/src/runtime.ts:4208-4215`. The callback type and its context: `packages/core/src/runtime.ts:1085-1110`, `packages/core/src/types.ts:1709-1752`. Handoff hops: `packages/core/src/framework.ts:658-664`, `packages/core/src/framework.ts:1928-1932`. The event type: `packages/core/src/types.ts:778-816`. `collectModelStream`: `packages/core/src/streaming.ts:26-38`, `packages/core/src/streaming.ts:243-357`.
 
 </details>
 
@@ -296,7 +296,7 @@ The table describes the provider event path used by standalone helpers and runti
 
 <details><summary>Source</summary>
 
-Event fields and kinds: `packages/core/src/types.ts:729-810`. Standalone lifecycle and failures: `packages/core/src/streaming.ts:45-151`. Reasoning events: `packages/core/src/vertex-gemini-stream.ts:321-323`, `packages/core/src/models.ts:6483-6492`. Live-router retraction and buffered routing: `packages/core/src/framework.ts:4553-4615`.
+Event fields and kinds: `packages/core/src/types.ts:735-816`. Standalone lifecycle and failures: `packages/core/src/streaming.ts:45-151`. Reasoning events: `packages/core/src/vertex-gemini-stream.ts:321-323`, `packages/core/src/models.ts:6452-6461`. Live-router retraction and buffered routing: `packages/core/src/framework.ts:4553-4615`.
 
 </details>
 
@@ -317,7 +317,7 @@ Event fields and kinds: `packages/core/src/types.ts:729-810`. Standalone lifecyc
 
 <details><summary>Source</summary>
 
-`packages/core/src/models.ts:1395-1426`, `packages/core/src/models.ts:3006-3160`, `packages/core/src/models.ts:4933-5016`, `packages/core/src/vertex-gemini-stream.ts:1-8`, `packages/core/src/vertex-gemini-stream.ts:289-342`, `packages/core/src/framework.ts:4541-4645`, `packages/core/src/model-retry.ts:534-587`, `packages/core/src/streaming.ts:40-43`.
+`packages/core/src/models.ts:1395-1426`, `packages/core/src/models.ts:2982-3136`, `packages/core/src/models.ts:4902-4985`, `packages/core/src/vertex-gemini-stream.ts:1-8`, `packages/core/src/vertex-gemini-stream.ts:289-342`, `packages/core/src/framework.ts:4541-4645`, `packages/core/src/model-retry.ts:534-587`, `packages/core/src/streaming.ts:40-43`.
 
 </details>
 
@@ -461,20 +461,22 @@ The runtime adds `model.stream.started` before your first event, and builds the 
 
 A browser reads a stream as server-sent events. This handler writes each text delta as an `event: delta` line, then the whole answer as `event: done`:
 
-<!-- include: examples/docs/components/streaming/to-browser.ts#L3-L36 -->
+<!-- include: examples/docs/components/streaming/to-browser.ts#L3-L38 -->
 ```ts
 import { createServer, type Server } from "node:http";
 import { runAgent } from "@omega/core";
 
 export function chatServer(): Server {
   return createServer(async (req, res) => {
+    const site = req.headers["sec-fetch-site"];
+    if (site === "cross-site" || site === "same-site") return void res.writeHead(403).end(); // (1)
     const question = new URL(req.url ?? "/", "http://localhost").searchParams.get("q") ?? "";
-    res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache" }); // (1)
+    res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache" }); // (2)
     const send = (event: string, data: unknown) =>
       res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
 
     const stop = new AbortController();
-    res.on("close", () => stop.abort()); // (2)
+    res.on("close", () => stop.abort()); // (3)
     try {
       const result = await runAgent(
         { name: "Helper", instructions: "Answer in one sentence.", model: "openai:gpt-4o-mini" },
@@ -484,15 +486,15 @@ export function chatServer(): Server {
             signal: stop.signal,
             onModelStreamEvent: (event) => {
               if (event.kind === "model.stream.delta" && typeof event.content === "string") {
-                send("delta", event.content); // (3)
+                send("delta", event.content); // (4)
               }
             }
           }
         }
       );
-      send("done", { content: result.content, usage: result.usage }); // (4)
+      send("done", { content: result.content, usage: result.usage }); // (5)
     } catch (error) {
-      if (!stop.signal.aborted) send("error", { message: (error as Error).message }); // (5)
+      if (!stop.signal.aborted) send("error", { message: (error as Error).message }); // (6)
     }
     res.end();
   });
@@ -500,11 +502,12 @@ export function chatServer(): Server {
 ```
 
 <!-- annotations -->
-1. The server-sent events content type, which a browser's EventSource reads.
-2. A closed connection aborts the run, and the abort cancels the model request.
-3. One event per piece of text.
-4. The collected answer and its usage, once the run is over.
-5. A vendor error reaches the browser as an event, since the status line is already sent.
+1. Over https or on 127.0.0.1, a browser says which site a request comes from, so another site's page is refused. Over plain http the header is missing: put the route behind your sign-in.
+2. The server-sent events content type, which a browser's EventSource reads.
+3. A closed connection aborts the run, and the abort cancels the model request.
+4. One event per piece of text.
+5. The collected answer and its usage, once the run is over.
+6. A vendor error reaches the browser as an event, since the status line is already sent.
 
 Against a recorded OpenAI stream, the browser receives this body:
 
@@ -526,7 +529,7 @@ The test reads the stream over a real socket: two `delta` events, then `done` wi
 
 <details><summary>Source</summary>
 
-The run's signal is selected at `packages/core/src/runtime.ts:2853-2854` and attached to the model request at `packages/core/src/runtime.ts:5511`. Stream iteration checks cancellation at `packages/core/src/streaming.ts:66-81`. The HTTP providers combine the signal with their own idle limit and wall clock: `packages/core/src/model-call-deadline.ts:78-329`.
+The run's signal is selected at `packages/core/src/runtime.ts:2856-2857` and attached to the model request at `packages/core/src/runtime.ts:5521`. Stream iteration checks cancellation at `packages/core/src/streaming.ts:66-81`. The HTTP providers combine the signal with their own idle limit and wall clock: `packages/core/src/model-call-deadline.ts:78-329`.
 
 </details>
 
@@ -550,7 +553,7 @@ A run's `onModelStreamEvent` also hears the model tokens of agents that run insi
 
 <details><summary>Source</summary>
 
-The forward and its namespace: `packages/core/src/model-stream-forward.ts:26-44`. A run installs it around each tool call (`packages/core/src/runtime.ts:7406`), skips synthetic events and ignores a listener that throws (`packages/core/src/runtime.ts:13667-13677`). The agent-as-tool segment: `packages/core/src/agent-as-tool.ts:384-392`. The workflow step's path: `packages/core/src/workflow.ts:2641`. Society `member.delta` and its `callKind`: `packages/core/src/society-runtime.ts:2134`, `packages/core/src/society-runtime.ts:8551-8574`; the tree's progress record: `packages/core/src/society-tree.ts:582`. Named teams: `packages/core/src/named-team.ts:366-374`, and as a tool `packages/core/src/named-team-tools.ts:216-226`. The chat bubble rule: `packages/studio-protocol/src/chat.ts:241`.
+The forward and its namespace: `packages/core/src/model-stream-forward.ts:26-44`. A run installs it around each tool call (`packages/core/src/runtime.ts:7421`), skips synthetic events and ignores a listener that throws (`packages/core/src/runtime.ts:13686-13696`). The agent-as-tool segment: `packages/core/src/agent-as-tool.ts:384-392`. The workflow step's path: `packages/core/src/workflow.ts:2641`. Society `member.delta` and its `callKind`: `packages/core/src/society-runtime.ts:2134`, `packages/core/src/society-runtime.ts:8551-8574`; the tree's progress record: `packages/core/src/society-tree.ts:582`. Named teams: `packages/core/src/named-team.ts:369-377`, and as a tool `packages/core/src/named-team-tools.ts:216-226`. The chat bubble rule: `packages/studio-protocol/src/chat.ts:241`.
 
 </details>
 
@@ -604,7 +607,7 @@ answer: Lisbon is the capital of Portugal.
 
 <details><summary>Source</summary>
 
-Stream failures and cancellation: `packages/core/src/streaming.ts:56-151`. Stream retry boundary: `packages/core/src/model-retry.ts:534-587`. Required streaming support: `packages/core/src/runtime.ts:10605-10607`. Held failure events remain private: `packages/core/src/runtime-stream-hold.ts:28-31`. The end-of-answer checks: `packages/core/src/model-stream-integrity.ts:1-87`, `packages/core/src/models.ts:1474-1477`, `packages/core/src/models.ts:4881-4884`, `packages/core/src/vertex-gemini-stream.ts:329-332`, `packages/core/src/ollama-chat.ts:302`, `packages/core/src/cohere-chat.ts:185`, `packages/core/src/bedrock-provider.ts:268`. The mid-stream errors: `packages/core/src/model-stream-integrity.ts:154-262`.
+Stream failures and cancellation: `packages/core/src/streaming.ts:56-151`. Stream retry boundary: `packages/core/src/model-retry.ts:534-587`. Required streaming support: `packages/core/src/runtime.ts:10624-10626`. Held failure events remain private: `packages/core/src/runtime-stream-hold.ts:28-31`. The end-of-answer checks: `packages/core/src/model-stream-integrity.ts:1-87`, `packages/core/src/models.ts:1474-1477`, `packages/core/src/models.ts:4850-4853`, `packages/core/src/vertex-gemini-stream.ts:329-332`, `packages/core/src/ollama-chat.ts:302`, `packages/core/src/cohere-chat.ts:185`, `packages/core/src/bedrock-provider.ts:268`. The mid-stream errors: `packages/core/src/model-stream-integrity.ts:154-262`.
 
 </details>
 
@@ -622,7 +625,7 @@ Stream failures and cancellation: `packages/core/src/streaming.ts:56-151`. Strea
 
 <details><summary>Source</summary>
 
-Generate-only lifecycle: `packages/core/src/runtime.ts:10805-10862`. Tool presentation and terminal projection: `packages/core/src/runtime-stream-hold.ts:54-84`. Provider-stream tracing precedes the hold: `packages/core/src/runtime.ts:10772-10782`. Content and argument summaries: `packages/core/src/streaming.ts:390-445`, `packages/core/src/streaming.ts:488-501`. Router buffering and live routes: `packages/core/src/framework.ts:1647-1657`.
+Generate-only lifecycle: `packages/core/src/runtime.ts:10824-10881`. Tool presentation and terminal projection: `packages/core/src/runtime-stream-hold.ts:54-84`. Provider-stream tracing precedes the hold: `packages/core/src/runtime.ts:10791-10801`. Content and argument summaries: `packages/core/src/streaming.ts:390-445`, `packages/core/src/streaming.ts:488-501`. Router buffering and live routes: `packages/core/src/framework.ts:1647-1657`.
 
 </details>
 

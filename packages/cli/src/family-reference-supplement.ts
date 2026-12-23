@@ -129,6 +129,7 @@ export const SUPPLEMENTAL_FAMILY_REFERENCES: readonly SupplementalFamilyReferenc
       "omega mcp enable <name> [--scope user|project]",
       "omega mcp disable <name> [--scope user|project]",
       "omega mcp test <name> [--scope user|project] [--json]",
+      "omega mcp trust <name>|--reset [--json]",
       "omega mcp login <name> [--paste] [--scope user|project] [--json]",
       "omega mcp logout <name> [--scope user|project] [--json]",
       "omega mcp serve --spec <file> [--tool-name <name>] [--backend <vendor> [--model <model>]] [--capabilities <file>] [--http [--port 8788] [--host 127.0.0.1] [--auth-token-env <VAR>]]"
@@ -271,6 +272,7 @@ export const SUPPLEMENTAL_FAMILY_REFERENCES: readonly SupplementalFamilyReferenc
       "omega provider rotate <accountId> [--key-stdin]   check and replace an account's stored API key",
       "omega provider check <vendor>/<model> [--live]   the key a route binds; --live asks the vendor (active, refused or unreachable)",
       "omega provider add --openai-compatible <base-url> [--id <id>] [--auth-env NAME|--key-stdin|--keyless] [--header Name=Value|Name=env:VAR] [--discover] [--project] [--json]   a custom endpoint in ~/.omega/models.json",
+      "omega provider confirm <id> --base-url <address> [--json]   use a provider of this project's .omega/models.json; the address must be the file's",
       "omega provider discover <id> [--json]   list a custom provider's /models into ~/.omega/models.json",
       "omega provider remove <custom id> [--project] [--json]   remove a custom provider and its models, and without --project the key --key-stdin stored"
     ]

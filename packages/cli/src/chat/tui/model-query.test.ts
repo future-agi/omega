@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { modelsForVendor } from "./model-catalog.js";
 import { resolveTypedModelTarget } from "./model-query.js";
 import type { TuiModelOption } from "./types.js";
 
@@ -15,6 +16,17 @@ const CATALOG: Record<string, readonly string[]> = {
 const models = (option: TuiModelOption) => CATALOG[option.vendor] ?? [];
 
 describe("resolveTypedModelTarget", () => {
+  it.each(["gpt-5.6-terra", "gpt-5.6-sol", "gpt-5.5"])(
+    "switches a ChatGPT sign-in to %s, which its list no longer offers",
+    (modelId) => {
+      const signIn = { vendor: "openai", label: "OpenAI", defaultModel: "gpt-6-luna", configured: true, via: "connect" } as const;
+      expect(modelsForVendor("openai", "gpt-6-luna", "oauth")).not.toContain(modelId);
+      expect(
+        resolveTypedModelTarget(modelId, [{ ...signIn, authMode: "oauth" }], undefined, "openai"),
+      ).toEqual({ kind: "switch", vendor: "openai", modelId });
+    },
+  );
+
   it("bare /model opens the picker", () => {
     expect(resolveTypedModelTarget(undefined, OPTIONS, models)).toEqual({ kind: "picker" });
     expect(resolveTypedModelTarget("   ", OPTIONS, models)).toEqual({ kind: "picker" });
@@ -53,7 +65,7 @@ describe("resolveTypedModelTarget", () => {
     expect(resolveTypedModelTarget("  FABLE ", OPTIONS, models, "anthropic"))
       .toEqual({ kind: "switch", vendor: "anthropic", modelId: "claude-fable-5-1" });
     expect(resolveTypedModelTarget("opus", OPTIONS, models, "anthropic"))
-      .toEqual({ kind: "switch", vendor: "anthropic", modelId: "claude-opus-5-5" });
+      .toEqual({ kind: "switch", vendor: "anthropic", modelId: "claude-opus-5-6" });
     expect(resolveTypedModelTarget("gpt5", OPTIONS, models, "openai"))
       .toEqual({ kind: "switch", vendor: "openai", modelId: "gpt-5.5" });
   });
@@ -76,6 +88,46 @@ describe("resolveTypedModelTarget", () => {
     const withGpt4o = (option: TuiModelOption) => (option.vendor === "openrouter" ? ["gpt-4o"] : CATALOG[option.vendor] ?? []);
     expect(resolveTypedModelTarget("gpt-4o", OPTIONS, withGpt4o, "openai"))
       .toEqual({ kind: "switch", vendor: "openrouter", modelId: "gpt-4o" });
+  });
+
+  // A custom provider's list can be incomplete, and it is the one a person means by a bare name. The name used to
+  // resolve to any vendor whose catalog listed it, and that vendor's key field opened over the chat.
+  const CUSTOM: readonly TuiModelOption[] = [
+    { vendor: "openai", label: "OpenAI", defaultModel: "gpt-5.5", configured: false, via: "none" },
+    { vendor: "openrouter", label: "OpenRouter", defaultModel: "openai/gpt-5.5", configured: false, via: "none" },
+    { vendor: "ollama", label: "Ollama (local)", defaultModel: "llama3.3", configured: false, via: "local" },
+    { vendor: "acme", label: "Acme proxy", defaultModel: "acme-large", configured: true, via: "connect" },
+  ];
+  const customModels = (option: TuiModelOption): readonly string[] => ({
+    openai: ["gpt-5.5", "gpt-5.5-mini"], openrouter: ["openai/gpt-5.5", "openai/gpt-5.5-mini"], ollama: ["llama3.3"], acme: ["acme-large"],
+  } as Record<string, readonly string[]>)[option.vendor] ?? [];
+
+  it("`openai/<model>` means the provider openai, although OpenRouter lists the same id", () => {
+    const both: readonly TuiModelOption[] = [
+      { vendor: "openrouter", label: "OpenRouter", defaultModel: "openai/gpt-5.6-terra", configured: false, via: "none" },
+      { vendor: "openai", label: "OpenAI", defaultModel: "gpt-4o", configured: false, via: "none" },
+    ];
+    const lists = (option: TuiModelOption): readonly string[] => [option.defaultModel];
+    expect(resolveTypedModelTarget("openai/gpt-5.6-terra", both, lists)).toEqual({ kind: "switch", vendor: "openai", modelId: "gpt-5.6-terra" });
+    const connected = both.map((option) => (option.vendor === "openrouter" ? { ...option, configured: true } : option));
+    expect(resolveTypedModelTarget("openai/gpt-5.6-terra", connected, lists)).toEqual({ kind: "switch", vendor: "openrouter", modelId: "openai/gpt-5.6-terra" });
+  });
+
+  it.each([["acme"], [undefined]])("a bare id only a vendor with no key lists asks which provider is meant (active: %s)", (active) => {
+    const target = resolveTypedModelTarget("gpt-5.5-mini", CUSTOM, customModels, active);
+    expect(target.kind).toBe("picker");
+    const note = target.kind === "picker" ? target.note ?? "" : "";
+    expect(note).toContain("Acme proxy does not list \"gpt-5.5-mini\"");
+    expect(note).toContain("/model acme gpt-5.5-mini");
+    expect(note).toContain("/model openai gpt-5.5-mini");
+    expect(note).toContain("OpenAI lists it but is not connected");
+  });
+
+  it("a bare id still finds the provider in use, a running or keyless local server, and, with nothing connected, the vendor to connect", () => {
+    expect(resolveTypedModelTarget("acme-large", CUSTOM, customModels, "acme")).toEqual({ kind: "switch", vendor: "acme", modelId: "acme-large" });
+    expect(resolveTypedModelTarget("llama3.3", CUSTOM, customModels, "acme")).toEqual({ kind: "switch", vendor: "ollama", modelId: "llama3.3" });
+    const none = CUSTOM.filter((option) => option.vendor !== "acme");
+    expect(resolveTypedModelTarget("gpt-5.5-mini", none, customModels)).toEqual({ kind: "switch", vendor: "openai", modelId: "gpt-5.5-mini" });
   });
 
   it("BUG-015: supports <vendor>/<model> and <vendor>:<model> syntax", () => {
@@ -108,7 +160,83 @@ describe("resolveTypedModelTarget — a models.json provider that is not in use"
   });
 
   it("does not stand in the way of a model id another provider lists", () => {
-    expect(resolveTypedModelTarget("anthropic/claude-sonnet-4", WAITING, models, "openrouter", notInUse)).toEqual({ kind: "switch", vendor: "anthropic", modelId: "claude-sonnet-4" });
+    expect(resolveTypedModelTarget("anthropic/claude-sonnet-4", WAITING, models, "openrouter", notInUse)).toEqual({ kind: "switch", vendor: "openrouter", modelId: "anthropic/claude-sonnet-4" });
     expect(resolveTypedModelTarget("nope", WAITING, models, "anthropic", notInUse)).toMatchObject({ kind: "picker", note: expect.stringContaining("isn't a known model") });
+  });
+});
+
+describe("resolveTypedModelTarget in a chat on Bedrock", () => {
+  const LISTED: readonly TuiModelOption[] = [
+    ...OPTIONS,
+    { vendor: "bedrock", label: "Amazon Bedrock", defaultModel: "amazon.nova-lite-v1:0", configured: true, via: "env" },
+  ];
+  it.each([
+    "amazon.nova-pro-v1:0", "us.anthropic.claude-sonnet-4-5-20250929-v1:0", "us-gov.anthropic.claude-sonnet-4-5-20250929-v1:0",
+    "arn:aws:bedrock:us-east-1:123456789012:inference-profile/us.amazon.nova-pro-v1:0", "ai21.jamba-1-5-mini-v1:0",
+  ])("%s is a Bedrock model there, and unknown in a chat on another provider", (id) => {
+    expect(resolveTypedModelTarget(id, LISTED, models, "bedrock")).toEqual({ kind: "switch", vendor: "bedrock", modelId: id });
+    expect(resolveTypedModelTarget(id, OPTIONS, models, "anthropic")).toMatchObject({ kind: "picker" });
+  });
+  it.each(["clause-opus", "gpt-5.9", "qwen2.5-coder", "nova"])("%s still opens the picker", (name) => {
+    expect(resolveTypedModelTarget(name, LISTED, models, "bedrock")).toMatchObject({ kind: "picker" });
+  });
+  it("a listed id still switches to the provider that lists it", () => {
+    expect(resolveTypedModelTarget("claude-sonnet-4-6", LISTED, models, "bedrock")).toMatchObject({ kind: "switch", vendor: "anthropic" });
+    expect(resolveTypedModelTarget("bedrock amazon.nova-pro-v1:0", LISTED, models, "anthropic")).toEqual({ kind: "switch", vendor: "bedrock", modelId: "amazon.nova-pro-v1:0" });
+  });
+});
+
+describe("resolveTypedModelTarget in a chat on a provider that serves many makers", () => {
+  const row = (vendor: string, defaultModel: string, configured = true): TuiModelOption =>
+    ({ vendor, label: vendor, defaultModel, configured, via: configured ? "env" : "none" });
+  const LISTED: readonly TuiModelOption[] = [
+    row("anthropic", "claude-opus-4-8"), row("openai", "gpt-5.5"), row("azure", "gpt-4o", false), row("vertex", "gemini-3", false),
+    row("groq", "llama-3"), row("ollama", "llama3.1:8b"), row("claude-code", "claude-opus-4-8"), row("my-server", "stub-large"),
+    row("openrouter", "mistralai/mistral-large"), row("gateway", "house-model"),
+  ];
+  const lists: Record<string, readonly string[]> = {
+    openrouter: ["openai/gpt-5.5-mini", "anthropic/claude-sonnet-4.6", "openrouter/auto"],
+    groq: ["llama-3", "openai/gpt-oss-120b"],
+  };
+  const listed = (option: TuiModelOption) => lists[option.vendor] ?? [];
+  const go = (name: string, active: string) => {
+    const target = resolveTypedModelTarget(name, LISTED, listed, active);
+    return target.kind === "switch" ? `${target.vendor} ${target.modelId ?? ""}` : target.kind;
+  };
+
+  it.each([
+    ["openai/gpt-5.5-mini", "openrouter openai/gpt-5.5-mini"],
+    ["OpenAI/GPT-5.5-Mini", "openrouter openai/gpt-5.5-mini"],
+    ["openai/gpt-4o", "openrouter openai/gpt-4o"], // not in the list, which has other models of that maker
+    ["anthropic/claude-sonnet-4.6:beta", "openrouter anthropic/claude-sonnet-4.6:beta"],
+    ["openrouter/auto", "openrouter openrouter/auto"],
+    ["openrouter/anthropic/claude-sonnet-4.6", "openrouter anthropic/claude-sonnet-4.6"],
+    ["azure/gpt-4o", "azure gpt-4o"], // no maker there: Azure, which asks for its key
+    ["my-server/stub-large", "my-server stub-large"],
+    ["ollama/llama3.1:8b", "ollama llama3.1:8b"],
+  ])("on OpenRouter, %s goes to %s", (name, where) => expect(go(name, "openrouter")).toBe(where));
+
+  it.each([
+    ["openai/gpt-4o", "gateway openai/gpt-4o"],
+    ["anthropic/claude-sonnet-4.6", "gateway anthropic/claude-sonnet-4.6"],
+    ["azure/gpt-4o", "gateway azure/gpt-4o"],
+    ["vertex/gemini-3", "gateway vertex/gemini-3"],
+    ["gateway/other-model", "gateway other-model"],
+    ["my-server/stub-large", "my-server stub-large"],
+    ["ollama/llama3.1:8b", "ollama llama3.1:8b"],
+    ["claude-code/claude-opus-4-8", "claude-code claude-opus-4-8"],
+  ])("on the gateway, %s goes to %s", (name, where) => expect(go(name, "gateway")).toBe(where));
+
+  it.each(["openrouter", "gateway"])("on %s, a name that says the provider moves the chat", (active) => {
+    expect(go("openai:gpt-4o", active)).toBe("openai gpt-4o");
+    expect(go("openai gpt-4o", active)).toBe("openai gpt-4o");
+    expect(go("anthropic:claude-opus-4-8", active)).toBe("anthropic claude-opus-4-8");
+    expect(go("my-server:stub-large", active)).toBe("my-server stub-large");
+  });
+
+  it("on any other provider only a name in its list stays", () => {
+    expect(go("openai/gpt-oss-120b", "groq")).toBe("groq openai/gpt-oss-120b");
+    expect(go("openai/gpt-4o", "groq")).toBe("openai gpt-4o");
+    expect(go("openai/gpt-4o", "anthropic")).toBe("openai gpt-4o");
   });
 });

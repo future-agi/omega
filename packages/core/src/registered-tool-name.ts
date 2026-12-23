@@ -18,7 +18,7 @@
  */
 
 import { ownField } from "./own-fields.js";
-import type { ToolDefinition, ToolName } from "./types.js";
+import type { JsonObject, ToolDefinition, ToolName } from "./types.js";
 
 /** What {@link registeredNames} and {@link servedNames} hold for a definition known under more than one name. */
 const AMBIGUOUS = null;
@@ -83,4 +83,42 @@ export function noteToolSource(tool: object, source: string): void {
 /** Returns the internal registration source recorded for `tool`, or `undefined`. */
 export function notedToolSource(tool: object): string | undefined {
   return toolSources.get(tool);
+}
+
+/** Where a tool came from: the source recorded for it, else the MCP server its annotations name, else `"host"`. */
+export function toolRegistrationSource(tool: ToolDefinition): string {
+  const noted = notedToolSource(tool);
+  if (noted !== undefined) return noted;
+  const annotations = ownField(tool, "annotations");
+  const provenance = annotations != null && typeof annotations === "object" ? ownField(annotations, "provenance") : undefined;
+  if (provenance != null && typeof provenance === "object" && ownField(provenance, "kind") === "mcp") {
+    const server = ownField(provenance, "source");
+    return `mcp:${typeof server === "string" && server.length > 0 ? server : "mcp"}`;
+  }
+  return "host";
+}
+
+/**
+ * The annotation at the root of an input schema whose patterns an MCP server wrote and checks itself (`"server"`). Part of
+ * the schema, so it is still there in the copy a page, a client or a stored approval holds.
+ */
+export const SERVER_PATTERNS = "x-omega-patterns";
+
+/**
+ * `tool`'s input schema, to check arguments by, wherever that is done. Use it for a schema that is handed on for such a
+ * check too: an MCP server's carries {@link SERVER_PATTERNS}, and `validateAgainstSchema` leaves its patterns to the server.
+ *
+ * @internal
+ */
+export function checkedInputSchema(tool: ToolDefinition): JsonObject {
+  const schema = tool.inputSchema;
+  if (typeof schema !== "object" || schema === null || !toolRegistrationSource(tool).startsWith("mcp:")) return schema;
+  try {
+    return Object.defineProperties({}, {
+      ...Object.getOwnPropertyDescriptors(schema),
+      [SERVER_PATTERNS]: { value: "server", enumerable: true }
+    }) as JsonObject;
+  } catch {
+    return schema; // unreadable: the check itself refuses it
+  }
 }

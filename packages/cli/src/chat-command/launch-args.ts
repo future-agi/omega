@@ -9,6 +9,8 @@
  *   and chat fell back to the offline echo model. {@link expandBackendModelArgument} turns it into
  *   `--backend <backend> --model <model>`, so a missing key fails with that backend's own message.
  */
+import path from "node:path";
+
 import { chatProviderCatalogEntryForBackend } from "../chat/provider-catalog-data.js";
 import type { ChatAttachmentRef } from "../chat/attachment-input.js";
 import { chatLaunchFlagTakesValue } from "./launch-flag-redirects.js";
@@ -26,6 +28,40 @@ export interface ChatAttachmentArguments {
   readonly rest: readonly string[];
   /** Attachment paths in the order they appeared on the command line. */
   readonly attachments: readonly ChatAttachmentRef[];
+}
+
+/**
+ * The launch arguments at `--`: the flags before it, and the prompt text after it with the `--` itself. Every reader of a
+ * flag reads `flags` only, so that a prompt may hold the words of any flag.
+ */
+export function splitAtPromptText(args: readonly string[]): {
+  readonly flags: readonly string[];
+  readonly promptText: readonly string[];
+} {
+  const end = args.indexOf("--");
+  return end < 0
+    ? { flags: args, promptText: [] }
+    : { flags: args.slice(0, end), promptText: args.slice(end) };
+}
+
+/**
+ * The launch arguments with each `--flag=value` of a chat flag that takes a value as the two arguments `--flag value`,
+ * the form every reader of them knows. An empty value, and one that starts with `--`, stay as they are for
+ * `chatLaunchError` to refuse. What follows `--` is prompt text.
+ */
+export function separateFlagValues(args: readonly string[]): readonly string[] {
+  const { flags, promptText } = splitAtPromptText(args);
+  return [
+    ...flags.flatMap((token) => {
+      const equals = token.indexOf("=");
+      const flag = token.slice(0, Math.max(equals, 0));
+      const value = token.slice(equals + 1);
+      return chatLaunchFlagTakesValue(flag, CHAT_TUI_VALUE_FLAGS) && value !== "" && !value.startsWith("--")
+        ? [flag, value]
+        : [token];
+    }),
+    ...promptText,
+  ];
 }
 
 /** Extract repeatable launch-level --image and --attach flags without changing their order. */
@@ -52,7 +88,7 @@ export function chatAttachmentArguments(args: readonly string[]): ChatAttachment
 /**
  * The positional tokens of a chat launch, joined into one prompt, or `undefined` when there are none.
  * A value flag consumes the next token when that token is not itself a flag, as `unknownChatTuiFlags`
- * and `valueAfter` read it, so `--continue "release notes"` keeps its title and `--model gpt-5` its value.
+ * and `valueAfter` read it, so `--model gpt-5` keeps its value. `--continue` is a switch; chat-command.ts turns a title after it into `--continue=<title>` first.
  * Tokens that start with `-` are never part of the prompt.
  */
 export function chatPromptArgument(args: readonly string[]): ChatPromptArgument | undefined {
@@ -110,7 +146,7 @@ export function hasEmptyChatPromptArgument(args: readonly string[]): boolean {
       continue;
     }
     if (token.startsWith("-")) {
-      const takesValue = !token.includes("=") && chatLaunchFlagTakesValue(token, CHAT_TUI_VALUE_FLAGS);
+      const takesValue = token === "--continue" || (!token.includes("=") && chatLaunchFlagTakesValue(token, CHAT_TUI_VALUE_FLAGS)); // the word after --continue is never the empty prompt
       const next = args[index + 1];
       if (takesValue && next !== undefined && !next.startsWith("--")) {
         index += 1;
@@ -134,6 +170,22 @@ export async function* singleTurnInput(text: string): AsyncIterable<string> {
  * unchanged: an explicit `--backend` wins, and a colon inside a bare model id (`qwen2.5:3b`) is not a
  * backend name.
  */
+/** Session-only plugin directories. Relative paths are anchored to the chat workspace, never written to the registry. */
+export function pluginDirectoriesFromChatArgs(args: readonly string[], workspaceRoot: string): readonly string[] {
+  const roots: string[] = [];
+  for (let index = 0; index < args.length; index += 1) {
+    const token = args[index]!;
+    const value = token === "--plugin-dir"
+      ? args[index + 1]
+      : token.startsWith("--plugin-dir=") ? token.slice("--plugin-dir=".length) : undefined;
+    if (value !== undefined && value.length > 0 && !value.startsWith("--")) {
+      roots.push(path.resolve(workspaceRoot, value));
+      if (token === "--plugin-dir") index += 1;
+    }
+  }
+  return [...new Set(roots)];
+}
+
 export function expandBackendModelArgument(args: readonly string[]): readonly string[] {
   if (args.includes("--backend") || args.some((arg) => arg.startsWith("--backend="))) {
     return args;

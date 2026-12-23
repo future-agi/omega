@@ -48,6 +48,9 @@ function pickLauncher(host: SandboxNetworkNoneHostInput, pick?: LauncherPick): v
 }
 import { createLiveTuiController } from "./tui/live-controller.js";
 import type { ChatTuiController, TuiEventHandlers, TuiMessage } from "./tui/types.js";
+import { useOwnOmegaHome } from "./own-omega-home.test-helper.js";
+
+useOwnOmegaHome();
 
 // Cross-area contract: "When the host cannot confine the local sandbox (no unprivileged user namespaces /
 // apparmor restriction) AND what the user turned on needs it, print exactly ONE line: `Sandbox: restricted on this host
@@ -586,5 +589,18 @@ describe("the code scripts clause is true for this session", () => {
     expect(combined).toContain("the shell tool runs without filesystem isolation");
     expect(combined).toContain("this project's agent shell commands run in Docker (chat's own shell runs on the host)");
     expect(combined).not.toContain("this project's shell commands run in Docker");
+  });
+});
+
+describe("the launch line where only Landlock is missing", () => {
+  const namespace = (enforced: boolean): SandboxMountNamespaceReport => ({ enforced, readOnlyPaths: [], hiddenPaths: [], skipped: [] });
+  it("names Landlock and says that writes are not confined, not that nothing is isolated", () => {
+    expect(startLine.chatSandboxLineFor(undefined, undefined, namespace(true), undefined, true)).toBe(
+      "Sandbox: restricted on this host (Landlock is off: it needs python3 and a kernel that has it): shell commands can change files outside the workspace, so every command asks first. Details: omega doctor sandbox"
+    );
+  });
+  it("prints nothing where both work, and keeps its words where there is no mount namespace", () => {
+    expect(startLine.chatSandboxLineFor(undefined, undefined, namespace(true), undefined, false)).toBeUndefined();
+    expect(startLine.chatSandboxLineFor(undefined, undefined, namespace(false), undefined, true)).toContain("(no mount namespace): the shell tool runs without filesystem isolation");
   });
 });

@@ -16,6 +16,7 @@ import { chatWelcome } from "./welcome-surface.js";
 import { resolveChatColor } from "./theme.js";
 import {
   openChatSessionStore,
+  adoptSavedTranscript,
   persistTranscriptToRecord,
   renderResumeMarker,
   resolveSessionRecord,
@@ -27,6 +28,8 @@ import {
 } from "./session-controls.js";
 import { rememberSessionRecord } from "./session-record-recovery.js";
 import { pruneChatSessionsAtLaunch } from "./session-retention.js";
+import type { ChatSessionRoute } from "./session-route.js";
+import { sessionNotSavedNotice } from "./save-failure.js";
 import type { ChatCommandIo, ChatResumeRecord, ChatStartupNoticeRecord } from "./types.js";
 import {
   latestAssistantMessageText,
@@ -36,7 +39,7 @@ import {
 
 export { persistTranscriptToRecord, restoreChatUsageAccounting };
 import { restoreRsiAgentSpec } from "./rsi-session.js";
-import { countTranscriptTurns, summarizedTurnsFields, type TranscriptTurnCount } from "./transcript-turns.js";
+import { countTranscriptTurns, failedTurnsFields, summarizedTurnsFields, type TranscriptTurnCount } from "./transcript-turns.js";
 import { createPrefixedIdentifier } from "../identifiers.js";
 import { valueAfter, writeOut } from "./utils.js";
 
@@ -123,22 +126,32 @@ export interface RenderChatSessionStartOptions {
   readonly setupConfigured?: boolean;
   /** True only for the implicit keyless echo fallback; the welcome model chip then says "no model yet". */
   readonly keylessFallback?: boolean;
+  /** The restored transcript ends in a message nobody answered (session-saves.ts `unansweredMessageNote`). */
+  readonly unansweredNote?: string | undefined;
+  /** The session last ran on another provider or model (session-route.ts `sessionRouteChangeNote`). */
+  readonly routeNote?: string | undefined;
+  /** That provider and model, for the `--json` resume record; given only with `routeNote`. */
+  readonly previousRoute?: ChatSessionRoute | undefined;
+  /** Another running chat has this session open (live-sessions.ts `sessionOpenElsewhereNote`). */
+  readonly openElsewhereNote?: string | undefined;
+  /** Why this session has no saved record (save-failure.ts); printed before the first turn. */
+  readonly notSavedReason?: string | undefined;
 }
 
 function withIncognitoSessionWrites(store: DurableRunStore, isIncognito: () => boolean): DurableRunStore {
   return new Proxy(store, {
     get(target, property) {
-      if (property === "create" || property === "update" || property === "checkpoint") {
+      const value = Reflect.get(target, property, target);
+      if (typeof value !== "function") return value;
+      if (property === "create" || property === "update" || property === "updateFrom" || property === "checkpoint") {
         return (...args: unknown[]) => {
           if (isIncognito()) {
             throw new Error("Session writes are disabled while incognito chat is enabled.");
           }
-          const method = Reflect.get(target, property, target) as (...values: unknown[]) => unknown;
-          return method.apply(target, args);
+          return value.apply(target, args);
         };
       }
-      const value = Reflect.get(target, property, target);
-      return typeof value === "function" ? value.bind(target) : value;
+      return value.bind(target);
     }
   });
 }
@@ -150,14 +163,17 @@ export async function createChatSessionRuntime(options: ChatSessionRuntimeOption
   const backingSessionStore: DurableRunStore = options.incognito === true
     ? new InMemoryDurableRunStore()
     : options.io.sessionStore ?? openChatSessionStore(options.args, options.workspaceRoot, {}, options.io.env ?? process.env);
-  const sessionRecord = await resolveSessionRecord(backingSessionStore, options.agent, sessionId, projectId, userId);
-  const retentionNotice = await pruneChatSessionsAtLaunch(backingSessionStore, projectId, sessionId, userId, options.io.env ?? process.env);
-  const sessionStore = withIncognitoSessionWrites(
-    backingSessionStore,
-    options.isIncognito ?? (() => options.incognito === true)
-  );
+  // One store object from the start: what is known of a session is kept by the store it was opened with. The record of an
+  // incognito chat is made in its own store in memory, and nothing is written after that.
+  let opened = false;
+  const isIncognito = options.isIncognito ?? (() => options.incognito === true);
+  const sessionStore = withIncognitoSessionWrites(backingSessionStore, () => opened && isIncognito());
+  const sessionRecord = await resolveSessionRecord(sessionStore, options.agent, sessionId, projectId, userId);
+  const retentionNotice = await pruneChatSessionsAtLaunch(sessionStore, projectId, sessionId, userId, options.io.env ?? process.env);
+  opened = true;
   rememberSessionRecord(sessionStore, sessionRecord);
   const restored = restoreTranscript(sessionRecord);
+  adoptSavedTranscript(sessionStore, sessionRecord);
   const history: Message[] = [...restored];
   const restoredInputHistory = restored
     .filter((message): message is Message & { content: string } => message.role === "user" && typeof message.content === "string")
@@ -408,14 +424,21 @@ export function renderChatSessionStart(options: RenderChatSessionStartOptions): 
         color: resolveChatColor(options.io),
         ...(options.keylessFallback === true ? { keylessFallback: true } : {}),
         ...(options.requestedModel !== undefined ? { requestedModel: options.requestedModel } : {}),
-        ...(options.io.oneShot === true ? { oneShot: true } : {})
+        ...(options.io.oneShot === true ? { oneShot: true } : {}),
+        ...(options.notSavedReason !== undefined ? { unsaved: true } : {})
       })
     );
     for (const note of options.mcpNotes) {
       writeOut(options.io, `${note}\n`);
     }
+    if (options.notSavedReason !== undefined) {
+      writeOut(options.io, `  ${sessionNotSavedNotice(options.notSavedReason)}\n`);
+    }
+    if (options.openElsewhereNote !== undefined) writeOut(options.io, `  ${options.openElsewhereNote}\n`);
     if (resumedSomething(options)) {
+      if (options.routeNote !== undefined) writeOut(options.io, `  ${options.routeNote}\n`);
       writeOut(options.io, renderResumeMarker(options.sessionId, resumeTurnCount(options), options.durableRunId));
+      if (options.unansweredNote !== undefined) writeOut(options.io, `  ${options.unansweredNote}\n\n`);
     }
     return;
   }
@@ -436,7 +459,9 @@ export function renderChatSessionStart(options: RenderChatSessionStartOptions): 
       resume: true,
       sessionId: options.sessionId,
       restoredTurns: options.restoredTurns,
-      ...summarizedTurnsFields(resumeTurnCount(options)),
+      ...summarizedTurnsFields(resumeTurnCount(options)), ...failedTurnsFields(resumeTurnCount(options)),
+      ...(options.routeNote !== undefined && options.previousRoute !== undefined ? { previousRoute: options.previousRoute } : {}),
+      ...(options.unansweredNote !== undefined ? { lastMessageUnanswered: true as const } : {}),
       durableRunId: options.durableRunId
     };
     writeOut(options.io, `${JSON.stringify(resumeRecord)}\n`);

@@ -28,6 +28,57 @@ const lane = (
   ...over,
 });
 
+describe("a background shell in the tray", () => {
+  const shell = (over: Partial<RunningProcess>): RunningProcess => ({
+    id: "job_1",
+    kind: "shell",
+    label: "npm run dev",
+    status: "running",
+    startedAt: iso(T0),
+    detail: "background shell",
+    ...over,
+  });
+  const view = (rows: readonly RunningProcess[][]) =>
+    trayView(
+      rows.reduce((state, row) => advanceTray(state, trayEntriesFromProcesses(row, T0 + 5_000), T0 + 5_000), EMPTY_TRAY),
+      T0 + 5_000,
+      100,
+    ).rows[0];
+
+  it("shows the newest output line while it runs", () => {
+    expect(view([[shell({ output: "listening on 3000" })]])?.text).toBe("npm run dev · listening on 3000");
+  });
+
+  it("never shows a check mark for one that failed, and says how it ended", () => {
+    const row = view([[shell({})], [shell({ status: "failed", ended: "exit 1", output: "boom" })]]);
+    expect(row).toMatchObject({ glyph: "✗", text: "npm run dev — exit 1" });
+    expect(view([[shell({})], [shell({ status: "done" })]])).toMatchObject({ glyph: "✓" });
+    expect(view([[shell({ status: "failed", ended: "exit 1" })]])).toBeUndefined();
+  });
+
+  it("does not say that one the user stopped has failed", () => {
+    const row = view([[shell({ reportsEnd: true })], [shell({ status: "failed", ended: "stopped", reportsEnd: true })]]);
+    expect(row).toMatchObject({ text: "npm run dev", time: "stopped after 5s" });
+  });
+
+  it("says that one that ended well is done, but not about one it never saw running", () => {
+    const done = shell({ status: "done", reportsEnd: true });
+    expect(view([[shell({ reportsEnd: true })], [done]])).toMatchObject({ glyph: "✓", time: "done after 5s" });
+    expect(view([[done]])).toBeUndefined();
+  });
+
+  it("claims nothing about one that is gone when its source reports how work ends", () => {
+    expect(view([[shell({ reportsEnd: true })], []])).toBeUndefined();
+    expect(view([[shell({})], []])).toMatchObject({ glyph: "✓" });
+  });
+
+  it("keeps how it ended on screen beside a long command line", () => {
+    const row = view([[shell({ label: "x".repeat(200) })], [shell({ label: "x".repeat(200), status: "failed", ended: "exit 3" })]]);
+    expect(row?.text).toMatch(/^x+… — exit 3$/u);
+    expect(`✗ shell ${row?.text} · ${row?.time}`.length).toBeLessThanOrEqual(100);
+  });
+});
+
 describe("trayEntriesFromProcesses", () => {
   it("keeps lanes, running controller shells and connecting MCP servers; drops steady-state rows", () => {
     const rows: RunningProcess[] = [
@@ -206,6 +257,24 @@ describe("trayView", () => {
     const view = trayView({ entries: [entry] }, T0 + ACTIVITY_SHOW_AFTER_MS, 80);
     expect(view.rows[0]).toMatchObject({ glyph: "◦", tag: "", text: "loading the session" });
     expect(view.footer).toBe("1 running in background");
+  });
+});
+
+describe("persistent lane attention", () => {
+  it("keeps needs-you and review counts after finished rows leave the tray", () => {
+    const observed = trayEntriesFromProcesses([
+      {
+        ...lane("done"),
+        attention: { state: "ready-to-review", needsYou: false, readyToReview: true, priority: 1 },
+      },
+      {
+        ...lane("running", { id: "bg-2" }),
+        attention: { state: "needs-you", needsYou: true, readyToReview: false, priority: 0 },
+      },
+    ], T0);
+    const state = advanceTray(EMPTY_TRAY, observed, T0);
+    expect(state.attention).toEqual({ needsYou: 1, readyToReview: 1 });
+    expect(trayView({ entries: [], ...(state.attention !== undefined ? { attention: state.attention } : {}) }, T0, 80).attention).toBe("1 needs you · 1 ready to review");
   });
 });
 

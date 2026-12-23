@@ -777,15 +777,6 @@ const CLASSIFIED: readonly (readonly [string, string, string, number, readonly s
 ]
 ],
 [
-"delegated-work-mailbox-events.ts",
-"const line = buffers[source].slice(0, newlineIndex).replace(/\\r$/, \"\");",
-"not-display",
-1,
-[
-"BC-093"
-]
-],
-[
 "delegated-work-receipt-command.ts",
 "const rawKind = value.slice(0, separator).trim().replace(/-/g, \"_\") as T;",
 "not-display",
@@ -1401,7 +1392,7 @@ const CLASSIFIED: readonly (readonly [string, string, string, number, readonly s
 ],
 [
 "plugin-command.ts",
-"out(`  integrity: sha256:${integrity.fingerprint.slice(0, 16)} over ${integrity.files.length} file(s)${dependencyWords(integrity)}\\n`);",
+"say(`  integrity: sha256:${integrity.fingerprint.slice(0, 16)} over ${integrity.files.length} file(s)${dependencyWords(integrity)}\\n`);",
 "internal-ncr",
 1,
 [
@@ -1553,15 +1544,6 @@ const CLASSIFIED: readonly (readonly [string, string, string, number, readonly s
 ]
 ],
 [
-"society/elastic-turn.ts",
-"const subtasks = parseUnits(text).slice(0, cap); plan.why = splitByParts ? elasticPlanWhy(text) : undefined;",
-"not-display",
-1,
-[
-"BC-197"
-]
-],
-[
 "society/execution-diagnostics.ts",
 "const criteria = value.criteria.slice(0, Math.max(0, MAX_CRITERIA - criterionCount)).map((row) => {",
 "not-display",
@@ -1644,15 +1626,6 @@ const CLASSIFIED: readonly (readonly [string, string, string, number, readonly s
 ],
 [
 "society/roster.ts",
-".slice(0, MAX_ROSTER);",
-"not-display",
-1,
-[
-"BC-213"
-]
-],
-[
-"society/roster.ts",
 "return { base: insight.slice(0, at).trim(), roster: insight.slice(at + marker.length).trim(), verified };",
 "not-display",
 1,
@@ -1680,7 +1653,7 @@ const CLASSIFIED: readonly (readonly [string, string, string, number, readonly s
 ],
 [
 "society/run-society.ts",
-"const roles = opts.budget?.maxAgents !== undefined ? seedRoles.slice(0, cap.maxAgents) : seedRoles;",
+"const roles = opts.budget?.maxAgents !== undefined ? seedRoles.slice(0, cap.maxAgents) : seedRoles, seats = Math.max(cap.maxAgents, roles.length); // every named role keeps its seat",
 "not-display",
 1,
 [
@@ -2075,7 +2048,7 @@ const CLASSIFIED: readonly (readonly [string, string, string, number, readonly s
 "BC-264"
 ]
 ],
-// cli-main.ts:10885: an array slice: the run's argument tokens before "--", only searched with includes for --events, --json and --durable (cli-main.ts:10886); no text is cut or shown.
+// cli-main.ts:10887: an array slice: the run's argument tokens before "--", only searched with includes for --events, --json and --durable (cli-main.ts:10888); no text is cut or shown.
 ["cli-main.ts", "const cut = tokens.indexOf(\"--\"), runTokens = cut === -1 ? tokens : tokens.slice(0, cut);", "not-display", 1, ["BC-293"]],
 // connect/token-error-body.ts:151: a start of a request secret's spelling, only compared with endsWith in the screen's withhold check (connect/token-error-body.ts:152); never shown.
 ["connect/token-error-body.ts", "const start = folded.slice(0, length);", "not-display", 1, ["BC-269"]],
@@ -2172,7 +2145,7 @@ const CLASSIFIED: readonly (readonly [string, string, string, number, readonly s
 // census sync: auth/provider-backing.ts non-display/bounded cut.
 ["auth/provider-backing.ts", "const raw = (explicitProvider ?? (modelId.includes(\"/\") ? modelId.slice(0, modelId.indexOf(\"/\")) : \"\")).toLowerCase();", "not-display", 1, ["BC-316"]],
 // census sync: auth-command.ts non-display/bounded cut.
-["auth-command.ts", "const flag = eq > 0 ? arg.slice(0, eq) : arg;", "not-display", 2, ["BC-317"]],
+["auth-command.ts", "const flag = eq > 0 ? arg.slice(0, eq) : arg;", "not-display", 3, ["BC-317"]],
 // census sync: chat-command/orchestration-chip-line.ts non-display/bounded cut.
 ["chat-command/orchestration-chip-line.ts", "const indent = \"  \".slice(0, Math.max(0, columns ?? 2));", "not-display", 1, ["BC-318"]],
 // census sync: chat-command/tui-routing.ts non-display/bounded cut.
@@ -2183,8 +2156,8 @@ const CLASSIFIED: readonly (readonly [string, string, string, number, readonly s
 ["deploy-preflight.ts", "const key = value.slice(0, eq);", "not-display", 1, ["BC-324"]],
 // census sync: doctor/checks.ts non-display/bounded cut.
 ["doctor/checks.ts", "measured: `unreadable: ${(file.parseError ?? \"not a JSON object\").slice(0, 80)} — memory recall and writes are blocked`", "not-display", 1, ["BC-325"]],
-// census sync: doctor/checks.ts non-display/bounded cut.
-["doctor/checks.ts", "measured: `unreadable: ${(file.parseError ?? \"not a JSON object\").slice(0, 80)} — lifecycle hooks are being ignored`", "not-display", 1, ["BC-326"]],
+// doctor/checks.ts:564: a fixed text or the system's own error for a path (jsonReadErrorText); never what the file holds.
+["doctor/checks.ts", "measured: `unreadable: ${(file.parseError ?? \"not a JSON object\").slice(0, 80)} — lifecycle hooks are being ignored · supported events: ${LIFECYCLE_HOOK_EVENTS.join(\", \")}`", "not-display", 1, ["BC-326"]],
 // census sync: doctor/checks.ts non-display/bounded cut.
 ["doctor/checks.ts", "measured: `unreadable: ${(file.parseError ?? \"not a JSON object\").slice(0, 80)} — installed skill packs cannot load`", "not-display", 1, ["BC-327"]],
 // census sync: fleet-command.ts non-display/bounded cut.
@@ -2311,12 +2284,12 @@ const CLASSIFIED: readonly (readonly [string, string, string, number, readonly s
 ["telemetry/client.ts", "if (term) return term.slice(0, 48);", "not-display", 1, ["BC-391"]],
 // telemetry/crash-scrub.ts:121: keeps the text before an absolute path the scrubber replaces; never printed.
 ["telemetry/crash-scrub.ts", "const prefix = full.slice(0, full.length - absPath.length);", "not-display", 1, ["BC-392"]],
-// telemetry/crash-scrub.ts:165: bounds a crash message before the crash scrubber reads it (scrubCrashText on the next line); telemetry only, never printed.
-["telemetry/crash-scrub.ts", ").slice(0, MAX_RAW_CHARS);", "not-display", 1, ["BC-393"]],
+// telemetry/crash-scrub.ts:191: bounds a crash message before the crash scrubber reads it (scrubCrashText on the next line); telemetry only, never printed.
+["telemetry/crash-scrub.ts", "const rawMessage = reportedMessage.slice(0, MAX_RAW_CHARS);", "not-display", 1, ["BC-393"]],
 // telemetry/crash-scrub.ts:166: caps the scrubbed crash message for the telemetry event; never printed.
 ["telemetry/crash-scrub.ts", "const errorMessage = scrubCrashText(rawMessage, options).slice(0, MAX_MESSAGE_CHARS);", "not-display", 1, ["BC-394"]],
-// telemetry/crash-scrub.ts:168: bounds a crash stack before the crash scrubber reads it (scrubCrashText at the next statement); telemetry only, never printed.
-["telemetry/crash-scrub.ts", "const rawStack = (errObj?.stack ?? `${errorName}: ${rawMessage}`).slice(0, MAX_RAW_CHARS);", "not-display", 1, ["BC-395"]],
+// telemetry/crash-scrub.ts:201: bounds a crash stack before the crash scrubber reads it (scrubCrashText at the next statement); telemetry only, never printed.
+["telemetry/crash-scrub.ts", "const rawStack = withoutRefusalReasons(reportedStack).slice(0, MAX_RAW_CHARS);", "not-display", 1, ["BC-395"]],
 // telemetry/crash-scrub.ts:172: keeps the first scrubbed stack lines; slices an array to whole items; no text is cut.
 ["telemetry/crash-scrub.ts", ").slice(0, MAX_STACK_LINES);", "not-display", 1, ["BC-396"]],
 // telemetry/crash-scrub.ts:173: caps the scrubbed stack for the telemetry event; never printed.
@@ -2352,10 +2325,70 @@ const CLASSIFIED: readonly (readonly [string, string, string, number, readonly s
 // web-command.ts:1405: the web page's own notification cuts the finished answer at 160 characters with no ellipsis; the page shows the whole answer. Browser script, so no helper here.
 ["web-command.ts", "try { new Notification(title, { body: String(body).slice(0, 160), tag: \"omega-turn\" }); } catch (e) {}", "browser-notification", 1, ["BC-412"]],
 // gateway/gateway-command.ts:156: reads the bot id, the token's public part before the colon, to scope the stored message claims; never printed.
-["gateway/gateway-command.ts", "dedupeStore: createFsGatewayDedupeStore(env, { scope: `telegram:${botToken.slice(0, Math.max(0, botToken.indexOf(\":\")))}` }),", "not-display", 1, ["BC-413"]]
+["gateway/gateway-command.ts", "dedupeStore: createFsGatewayDedupeStore(env, { scope: `telegram:${botToken.slice(0, Math.max(0, botToken.indexOf(\":\")))}` }),", "not-display", 1, ["BC-413"]],
+// chat-command.ts:2803: leaves the last message out of the history given to the turn; slices an array to whole items; no text is cut.
+["chat-command.ts", "history: slashTurnReplacesLatestTurn && history.at(-1)?.role === \"user\" ? history.slice(0, -1) : history,", "not-display", 1, ["BC-414"]],
+// connect/local-server-probe.ts:115: asks a local server about its first hundred models; slices an array to whole items; no text is cut.
+["connect/local-server-probe.ts", "for (const model of models.slice(0, 100)) {", "not-display", 1, ["BC-415"]],
+// connect/model-registry-overlay.ts:1754: takes the slashes off the end of a URL; nothing else is dropped.
+["connect/model-registry-overlay.ts", "return url.slice(0, end);", "not-display", 1, ["BC-416"]],
+// connect/overlay-yaml-edit.ts:79: reads a line of the registry file without its comment; the line itself is written back whole.
+["connect/overlay-yaml-edit.ts", "const text = (comment < 0 ? full : full.slice(0, comment)).trimEnd();", "not-display", 1, ["BC-417"]],
+// connect/overlay-yaml-edit.ts:128: splits a line of the registry file at the colon to read its key; never printed cut.
+["connect/overlay-yaml-edit.ts", "key: row.text.slice(0, colon).trim(),", "not-display", 1, ["BC-418"]],
+// connect/overlay-yaml-edit.ts:208: measures where the value of a line starts; no text comes out.
+["connect/overlay-yaml-edit.ts", "value === \"\" ? lines[place.line]!.slice(0, place.from).trimEnd().length : place.from;", "not-display", 1, ["BC-419"]],
+// connect/overlay-yaml-edit.ts:240: finds a field of an entry by its key; the field is kept whole.
+["connect/overlay-yaml-edit.ts", "(was?.parts ?? []).map((part) => [part.slice(0, keyColon(part)).trim(), part]),", "not-display", 1, ["BC-420"]],
+// connect/overlay-yaml-edit.ts:305: compares the first items of two lists; slices an array to whole items; no text is cut.
+["connect/overlay-yaml-edit.ts", "if (!isDeepStrictEqual(kept, wanted.slice(0, kept.length)))", "not-display", 1, ["BC-421"]],
+// connect/overlay-yaml-edit.ts:349: puts a new value into a line of the registry file, between the unchanged ends of the line; written to the file, not printed.
+["connect/overlay-yaml-edit.ts", ": line.slice(0, change.from) + change.text + line.slice(change.to);", "not-display", 1, ["BC-422"]],
+// consent-text.ts:126: reads the blanks a line starts with; no text is cut.
+["consent-text.ts", "const indent = line.slice(0, line.length - line.trimStart().length);", "not-display", 1, ["BC-423"]],
+// consent-text.ts:176: both callers mask the whole text first (maskForDisplay, :49 and :210); the cut is in the middle, between whole characters, and says how many are gone.
+["consent-text.ts", "const shown = `${all.slice(0, kept - end).join(\"\")}${mark(all.length - kept)}${all.slice(all.length - end).join(\"\")}`;", "masked-before-cut", 1, ["BC-424"]],
+// doctor/checks.ts:189: a fixed text or the system's own error for a path (jsonReadErrorText); never what the file holds.
+["doctor/checks.ts", ": `unreadable ${first.path} (${(first.file.parseError ?? \"invalid JSON\").slice(0, 80)})`;", "not-display", 1, ["BC-425"]],
+// society/elastic-turn.ts:811: gives each member one subtask; slices an array to whole items; no text is cut.
+["society/elastic-turn.ts", "const shares = subtasks.slice(0, members).map((subtask) => [subtask]);", "not-display", 1, ["BC-426"]],
+// society/unfinished-parts.ts:200: names the first joins that are open and counts the rest; slices an array to whole items; the names are cut by cutForDisplay.
+["society/unfinished-parts.ts", ".slice(0, NOTED_PARTS)", "not-display", 1, ["BC-427"]],
+// society/unfinished-parts.ts:211: names the first parts that are open and counts the rest; slices an array to whole items; the names are cut by cutForDisplay.
+["society/unfinished-parts.ts", "for (const part of parts.slice(0, NOTED_PARTS))", "not-display", 1, ["BC-428"]],
+// update/staged-install.ts:348: the start of a hash in the name of a staging folder; not a text.
+["update/staged-install.ts", "return path.join(path.dirname(from), `.${path.basename(from)}-${hash.slice(0, 8)}`);", "not-display", 1, ["BC-429"]],
+// update/staged-install.ts:408: takes a known ending off a folder name to read the process id in it; never printed cut.
+["update/staged-install.ts", "const pid = regExpExec(STAGING_NAME, beside ? name.slice(0, -BESIDE.length) : name)?.[1];", "not-display", 1, ["BC-430"]],
+// chat-command/launch-args.ts:44: the flags before a bare --; slices an array to whole items; no text is cut.
+["chat-command/launch-args.ts", ": { flags: args.slice(0, end), promptText: args.slice(end) };", "not-display", 1, ["BC-431"]],
+// chat-command/launch-args.ts:57: reads the name of a --flag=value; its value is read on the next line; never printed.
+["chat-command/launch-args.ts", "const flag = token.slice(0, Math.max(equals, 0));", "not-display", 1, ["BC-432"]],
+// chat-command/run-turn.ts:416: takes the answer of the attempt that is asked again off the text streamed so far; what was taken off is kept whole in `withdrawn`.
+["chat-command/run-turn.ts", "return streamed.slice(0, from.text);", "not-display", 1, ["BC-433"]],
+// code-worker-answer-reader.ts:425: compares the last bytes with the start of a fixed mark; no text comes out.
+["code-worker-answer-reader.ts", "if (bytes.subarray(bytes.length - length).equals(Buffer.from(mark.slice(0, length)))) return length;", "not-display", 1, ["BC-434"]],
+// connect/model-registry-import.ts:296: names six providers as examples; slices an array to whole items; what was asked for is cut by cutForDisplay.
+["connect/model-registry-import.ts", ": `models.dev has no provider \"${cutForDisplay(wanted, 60)}\"; pick one with --source-provider (for example ${ids.slice(0, 6).join(\", \")})`,", "not-display", 1, ["BC-435"]],
+// connect/project-provider-boundary.ts:269: the reason up to its semicolon, which every reason has; it names a variable and never holds a value.
+["connect/project-provider-boundary.ts", "const why = storedKey ? \"it would send your saved key\" : reason.slice(0, reason.indexOf(\";\"));", "not-display", 1, ["BC-436"]],
+// gateway-cli-commands.ts:337: reads the name of a --flag=value to compare it; never printed.
+["gateway-cli-commands.ts", "const flag = eq > 0 ? trimmed.slice(0, eq) : trimmed;", "not-display", 1, ["BC-437"]],
+// memory-dream-usage.ts:20: names ten memories and counts the rest; slices an array to whole items; no text is cut.
+["memory-dream-usage.ts", "const named = ids.slice(0, 10).join(\", \") + (ids.length > 10 ? ` and ${ids.length - 10} more` : \"\");", "not-display", 1, ["BC-438"]],
+// run-spec-file.ts:215: compares the start of a model id with the backend's name; never printed.
+["run-spec-file.ts", "const lead = model.slice(0, backend.length + 1).toLowerCase();", "not-display", 1, ["BC-439"]],
+// society/final-answer.ts:86: asks about one whole sentence of the answer; the answer keeps every other one.
+["society/final-answer.ts", "if (end === 1 || !isStatusPreambleSentence(text.slice(0, end))) break;", "not-display", 1, ["BC-440"]],
+// society/member-copies.ts:471: names three paths and counts the rest; slices an array to whole items; no text is cut.
+["society/member-copies.ts", "+ (neverMerged.length > 0 ? ` Never merged, so not brought in: ${neverMerged.slice(0, 3).map(shownName).join(\", \")}${neverMerged.length > 3 ? ` and ${neverMerged.length - 3} more` : \"\"}.` : \"\");", "not-display", 1, ["BC-441"]],
+// society/member-copies.ts:590: names ten paths and counts the rest; slices an array to whole items; no text is cut.
+["society/member-copies.ts", "return `${failures.slice(0, 10).map((failure) => `${shownName(failure.path)} (${shownName(failure.reason)})`).join(\", \")}${more > 0 ? ` and ${more} more` : \"\"}`;", "not-display", 1, ["BC-442"]],
+// startup-progress.ts:67: looks for a flag before a bare --; slices an array to whole items; no text is cut.
+["startup-progress.ts", "return !args.slice(0, end < 0 ? undefined : end).some((arg) => arg === \"--json\" || arg === \"--help\" || arg === \"-h\");", "not-display", 1, ["BC-443"]]
 ];
 /** Census sites bound to the helpers, with the helper calls each file holds (cutForDisplay/cutShaped/maskCutText/maskCapturedCut/maskForDisplay/displayText). */
-const HELPER_CALLS: Readonly<Record<string, number>> = {"deploy-agents-output.ts": 1, "bench-repair-artifacts-command.ts": 2, "update/checkout-rollback.ts": 1, "account-command.ts": 2, "bench-readiness-command.ts": 2, "capability-packs-command.ts": 2, "chat-command/run-turn.ts": 1, "chat-plan.ts": 1, "cli-main.ts": 3, "code-worker-case-file-read-model.ts": 1, "code-worker-chat-run-receipt.ts": 1, "code-worker-continuity-next-commands.ts": 1, "code-worker-delegated-session-persistence.ts": 1, "code-worker-interactive-session.ts": 1, "code-worker-mailbox-bridge.ts": 1, "code-worker-patch-capture-persistence.ts": 1, "code-worker-proof-learning-feedback.ts": 1, "code-worker-repl-command.ts": 1, "code-worker-supervisor-answer-response.ts": 1, "code-worker-tool-results.ts": 1, "hub/hub-command.ts": 1, "hub/registry/blocklist.ts": 2, "hub/registry/login.ts": 1, "hub/registry/outdated.ts": 3, "hub/registry/publish.ts": 2, "hub/registry/read.ts": 3, "hub/registry/resolve.ts": 1, "hub/registry/submissions.ts": 2, "plugin-command.ts": 3, "society-run-command.ts": 2, "society/elastic-turn.ts": 3, "society/execution-verifier.ts": 1, "society/fold-tree.ts": 6, "society/society-turn.ts": 3, "web-command.ts": 4,
+const HELPER_CALLS: Readonly<Record<string, number>> = {"deploy-agents-output.ts": 1, "bench-repair-artifacts-command.ts": 2, "update/checkout-rollback.ts": 1, "account-command.ts": 2, "bench-readiness-command.ts": 2, "capability-packs-command.ts": 2, "chat-command/run-turn.ts": 1, "chat-plan.ts": 1, "cli-main.ts": 3, "code-worker-case-file-read-model.ts": 1, "code-worker-chat-run-receipt.ts": 1, "code-worker-continuity-next-commands.ts": 1, "code-worker-delegated-session-persistence.ts": 1, "code-worker-interactive-session.ts": 1, "code-worker-mailbox-bridge.ts": 1, "code-worker-patch-capture-persistence.ts": 1, "code-worker-proof-learning-feedback.ts": 1, "code-worker-repl-command.ts": 1, "code-worker-supervisor-answer-response.ts": 1, "code-worker-tool-results.ts": 1, "hub/hub-command.ts": 1, "hub/registry/blocklist.ts": 2, "hub/registry/login.ts": 1, "hub/registry/outdated.ts": 3, "hub/registry/publish.ts": 2, "hub/registry/read.ts": 3, "hub/registry/resolve.ts": 1, "hub/registry/submissions.ts": 2, "plugin-command.ts": 3, "society-run-command.ts": 2, "society/elastic-turn.ts": 3, "society/execution-verifier.ts": 1, "society/fold-tree.ts": 6, "society/society-turn.ts": 3, "web-command.ts": 3, "web-turn-failure.ts": 1,
   // connect/oauth-flow.ts calls none of these helpers now: its token error bodies go through the token-error-body screen,
   // screenedTokenErrorText (called at connect/oauth-flow.ts:314). The screen's own cut of a body longer than its max is
   // its cutForDisplay call (connect/token-error-body.ts:386), bound here, and every return path's whole-text mask, its
@@ -2369,7 +2402,9 @@ const HELPER_CALLS: Readonly<Record<string, number>> = {"deploy-agents-output.ts
   // census re-cut (d): the confirm sentence cut masks the failure message whole first (deploy-pasteable.ts:52, maskForDisplay).
   "deploy-pasteable.ts": 1,
   // census re-cut: the runs list table's two column cuts (runs-list-table.ts:72 and :73, cutForDisplay).
-  "runs-list-table.ts": 2, "society/member-copies.ts": 1};
+  "runs-list-table.ts": 2, "society/member-copies.ts": 1,
+  // The names a model list is refused by, and why a new copy's chat does not start.
+  "connect/model-registry-import.ts": 3, "update/staged-install.ts": 1};
 
 describe("the generative bare-cut census", () => {
   const SRC = path.dirname(fileURLToPath(import.meta.url));

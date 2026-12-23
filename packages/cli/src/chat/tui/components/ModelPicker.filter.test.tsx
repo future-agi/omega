@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { ModelPicker, filterModelRows, filterProviderRows } from "./ModelPicker.js";
 import { defaultTuiTheme } from "../theme.js";
 import { createTrackedInkRenderer } from "../ink-test-renderer.test-helper.js";
-import { CUSTOM_MODEL_ENTRY } from "../model-catalog.js";
+import { CUSTOM_MODEL_ENTRY, modelRowsForVendor } from "../model-catalog.js";
 import type { TuiModelOption } from "../types.js";
 import type { ModelRateTable } from "../../model-cost.js";
 
@@ -87,7 +87,7 @@ describe("ModelPicker model-list filter", () => {
     await vi.waitFor(() => {
       const f = lastFrame() ?? "";
       expect(f).toMatch(/pick a model · \d+ models/);
-      expect(f).toContain("/ filter");
+      expect(f).toContain("type to filter");
     });
     stdin.write("/");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("filter: ▏"));
@@ -180,7 +180,7 @@ describe("ModelPicker model-list filter with cost-aware picking", () => {
       />
     );
     stdin.write("\r"); // open Google's model list
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("/ filter"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Google — pick a model"));
     const paint = stdout.write;
     let typed = false;
     stdout.write = (frame: string) => {
@@ -194,6 +194,66 @@ describe("ModelPicker model-list filter with cost-aware picking", () => {
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("filter: 2.5-pro▏"));
     expect(typed).toBe(true);
     expect(lastFrame() ?? "").not.toContain("confirm model switch");
+    expect(onSelectModel).not.toHaveBeenCalled();
+  });
+});
+
+describe("ModelPicker model list: keys that arrive in one read", () => {
+  const google: readonly TuiModelOption[] = [
+    { vendor: "google", label: "Google", defaultModel: "gemini-2.5-flash", configured: true, via: "connect" }
+  ];
+  const models = modelRowsForVendor("google", "gemini-2.5-flash").map((row) => row.id);
+  const DOWN = "\u001b[B";
+  async function openList() {
+    const onSelectModel = vi.fn();
+    const onCancel = vi.fn();
+    const view = render(
+      <ModelPicker theme={defaultTuiTheme} options={google} onSelect={() => {}} onSelectModel={onSelectModel} onCancel={onCancel} />
+    );
+    view.stdin.write("\r");
+    await vi.waitFor(() => expect(view.lastFrame() ?? "").toContain("Google — pick a model"));
+    return { ...view, onSelectModel, onCancel };
+  }
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 80));
+
+  it.each([
+    ["arrows and Enter", `${DOWN}${DOWN}\r`, 2],
+    ["arrows both ways and Enter", `${DOWN}${DOWN}\u001b[A\r`, 1],
+    ["Enter twice", `${DOWN}\r\r`, 1],
+  ])("%s pick the row the arrows reached, once", async (_name, keys, row) => {
+    const view = await openList();
+    view.stdin.write(keys);
+    await vi.waitFor(() => expect(view.onSelectModel).toHaveBeenCalled());
+    await settle();
+    expect(view.onSelectModel.mock.calls).toEqual([["google", models[row]]]);
+  });
+
+  it.each([
+    ["typed", "/2.5-pro\r"],
+    ["corrected", "/2.5-prx\u007fo\r"],
+    ["pasted", "/\u001b[200~2.5-pro\u001b[201~\r"],
+  ])("a filter %s in the same read as Enter picks from the filtered list", async (_name, keys) => {
+    const view = await openList();
+    view.stdin.write(keys);
+    await vi.waitFor(() => expect(view.onSelectModel).toHaveBeenCalled());
+    const picked = filterModelRows(modelRowsForVendor("google", "gemini-2.5-flash"), "2.5-pro")[0]!.id;
+    expect(view.onSelectModel.mock.calls).toEqual([["google", picked]]);
+  });
+
+  it("text that is not a filter picks nothing, not even with its Enter", async () => {
+    const view = await openList();
+    view.stdin.write("2.5-pro\r");
+    await settle();
+    expect(view.onSelectModel).not.toHaveBeenCalled();
+    expect(view.onCancel).not.toHaveBeenCalled();
+  });
+
+  it("Enter twice on a vendor opens its models and picks none of them", async () => {
+    const onSelectModel = vi.fn();
+    const view = render(<ModelPicker theme={defaultTuiTheme} options={google} onSelect={() => {}} onSelectModel={onSelectModel} />);
+    view.stdin.write("\r\r");
+    await vi.waitFor(() => expect(view.lastFrame() ?? "").toContain("Google — pick a model"));
+    await settle();
     expect(onSelectModel).not.toHaveBeenCalled();
   });
 });

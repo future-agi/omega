@@ -52,7 +52,7 @@ export interface SlashMenuEnterInput {
    * menu never lists. A token the user typed in full is a command in its own right even when the menu
    * highlights a longer one it happens to prefix.
    */
-  readonly knownTokens?: ReadonlySet<string>;
+  readonly knownTokens?: Pick<ReadonlySet<string>, "has">;
   /**
    * The picked command needs something after it before it can do its job: a required argument
    * (`/background <agent> <task>`), or a value list the composer offers next (`/effort`). Enter then
@@ -68,9 +68,9 @@ export interface SlashMenuEnterInput {
  * arrows, they run; from a partial query Enter fills the name. (AI and workflow commands: by `turnEffect`.)
  */
 export const SLASH_ENTER_GUARDED: ReadonlySet<string> = new Set([
-  "/exit", "/quit", "/q", "/logout", "/stop", "/cancel", "/cancel-task", "/continue",
+  "/exit", "/quit", "/q", "/logout", "/signout", "/stop", "/cancel", "/cancel-task", "/continue",
   "/clear", "/cls", "/new", "/reset", "/delete", "/forget", "/archive",
-  "/rewind", "/checkpoint", "/undo", "/redo", "/rollback", "/test", "/lint", "/dream", "/init", "/fork",
+  "/rewind", "/checkpoint", "/undo", "/redo", "/rollback", "/restart", "/test", "/lint", "/dream", "/init", "/fork",
 ]);
 
 /**

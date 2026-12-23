@@ -55,6 +55,25 @@ describe("F-L03-04 HIGH-3 — cached prompt tokens on the Chat Completions and R
     expect(usage).toEqual({ inputTokens: 5_000, outputTokens: 56, reasoningTokens: 64, totalTokens: 5_120, cacheReadInputTokens: 4_096 });
   });
 
+  it("subset: reads OpenAI's cache_write_tokens beside the cached count, on both wires, and charges the write rate", () => {
+    // The usage of OpenAI's prompt-caching guide (read 2026-12-23): 12,000 input tokens, 4,000 read and 7,000 written.
+    const details = { cached_tokens: 4_000, cache_write_tokens: 7_000 };
+    const expected = { inputTokens: 12_000, outputTokens: 500, cacheReadInputTokens: 4_000, cacheWriteInputTokens: 7_000 };
+    const responses = normalizeModelUsage({ input_tokens: 12_000, output_tokens: 500, input_tokens_details: { ...details, cache_write_tokens_details: { ttl_30m_tokens: 7_000, ttl_12h_tokens: 0 } } });
+    expect(responses).toEqual(expected);
+    expect(normalizeModelUsage({ prompt_tokens: 12_000, completion_tokens: 500, prompt_tokens_details: details })).toEqual(expected);
+    const model = "openai:gpt-6.3-astra";
+    // 1,000 plain at $8, 4,000 read at $0.40, 7,000 written at $10 and 500 out at $40 a million.
+    expect(accrueSpend(ZERO_SPEND, responses, model, { [model]: modelListPrice(model)! }).usd).toBeCloseTo(0.008 + 0.0016 + 0.07 + 0.02, 9);
+  });
+
+  it("subset: caps the written count at the prompt the cached count leaves, and does not read it beside Anthropic's own keys", () => {
+    const usage = (input_tokens_details: unknown, more = {}) => normalizeModelUsage({ input_tokens: 100, output_tokens: 1, input_tokens_details, ...more });
+    expect(usage({ cached_tokens: 70, cache_write_tokens: 70 })).toEqual({ inputTokens: 100, outputTokens: 1, cacheReadInputTokens: 70, cacheWriteInputTokens: 30 });
+    for (const cache_write_tokens of [0, -3, 1.5, "7", null]) expect(usage({ cache_write_tokens })).toEqual({ inputTokens: 100, outputTokens: 1 });
+    expect(usage({ cache_write_tokens: 7 }, { cache_creation_input_tokens: 30 })).toEqual({ inputTokens: 130, outputTokens: 1, cacheWriteInputTokens: 30 });
+  });
+
   it("subset: keeps the counts it read before: no cached part, a zero, and a proxy in front of Anthropic that sends both", () => {
     expect(normalizeModelUsage({ prompt_tokens: 10, completion_tokens: 2, total_tokens: 12, prompt_tokens_details: { cached_tokens: 0 } }))
       .toEqual({ inputTokens: 10, outputTokens: 2, totalTokens: 12 });

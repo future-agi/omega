@@ -38,6 +38,15 @@ describe("summarizeToolResult", () => {
     expect(summarizeToolResult("write_file", { ok: true })).toBe("written");
   });
 
+  it("a file tool that reports ok: false → never wrote, written or done", () => {
+    expect(summarizeToolResult("file_write", { ok: false, path: "big.txt", error: "Not written: too short" })).toBe("refused, nothing written");
+    // Another tool can write a part and then say so: its words do not make it a call that wrote nothing.
+    expect(summarizeToolResult("fx_file_write", { ok: false, error: "Not written: the second half" })).toBe("failed · Not written: the second half");
+    for (const name of ["edit_file", "file_delete", "file_move"]) {
+      expect(summarizeToolResult(name, { ok: false, path: "big.txt", error: "refused" }), name).toBe("failed · refused");
+    }
+  });
+
   it("web_search → N results", () => {
     expect(summarizeToolResult("web_search", { results: Array(7).fill(0) })).toBe("7 results");
   });
@@ -92,5 +101,15 @@ describe("summarizeToolResult", () => {
     expect(summarizeToolResult("file_read", "a\nb\n")).toBe("2 lines");
     expect(summarizeToolResult("file_read", { content: "a\n\n" })).toBe("2 lines");
     expect(summarizeToolResult("file_read", { content: "a\n", startLine: 1, endLine: 2 })).toBe("2 lines");
+  });
+
+  it.each([
+    ["edit_file", { ok: false, path: "src/a.ts", error: "oldString was not found (src/a.ts)" }, "failed · oldString was not found (src/a.ts)"],
+    ["file_write", { ok: false, path: "src/a.ts", error: "is a directory" }, "failed · is a directory"],
+    ["file_read", { ok: false, path: "logo.png", error: "binary file" }, "failed · binary file"],
+    ["thing", { ok: false, message: "the queue is full" }, "failed · the queue is full"],
+    ["edit_file", { ok: false, path: "src/a.ts", editApplied: true, formatting: { status: "failed" } }, "failed"],
+  ])("%s that reports ok: false in its own content → failed, with the reason when it gives one", (name, content, expected) => {
+    expect(summarizeToolResult(name, content)).toBe(expected);
   });
 });

@@ -20,7 +20,7 @@ export function isRetryableHttpStatus(status: number): boolean {
 }
 
 /** A 429 that waiting cannot cure: the account is out of quota or credit, not briefly over a rate. */
-const SPENT_QUOTA = /insufficient[_ ]quota|exceeded your current quota|plan and billing|out of credits?|insufficient (?:credits?|balance|funds)|can only afford|payment required/i;
+const SPENT_QUOTA = /insufficient[_ ]quota|exceeded your current quota|plan and billing|out of credits?|insufficient (?:credits?|balance|funds)|can only afford|payment required|credit balance is too low|billing[_ ](?:hard[_ ]limit|not[_ ]active)|exceeded[_ ]current[_ ]quota|used all available credits|monthly spending limit/i;
 
 /** Header-derived dispatch state. A missing field on an explicit metadata object is unknown. */
 export interface ModelProviderDispatchMetadata {

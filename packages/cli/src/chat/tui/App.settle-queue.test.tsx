@@ -34,6 +34,7 @@ import type { ChatTuiController, TuiApprovalRequest, TuiEventHandlers, TuiStatus
 vi.mock("../reusable-login.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../reusable-login.js")>()),
   detectReusableLogins: () => [],
+  detectReusableLoginEntries: () => [],
 }));
 
 const { render, cleanup } = createTrackedInkRenderer();
@@ -206,6 +207,7 @@ describe("settle lane — a recurring schedule cannot pile up queued turns", () 
     stdin.write("long job");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("long job"));
     stdin.write("\r");
+    await vi.waitFor(() => expect(submitted).toEqual(["long job"]));
     await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/working/i));
 
     // `/schedule every 30s …` firing three times during one long turn.

@@ -4,6 +4,8 @@ import path from "node:path";
 import { discoverStudioProject } from "@omega/studio";
 import { bundleSecretFiles, readBundleInput, requireBundleInput } from "./bundle-secret-files.js";
 
+const isRelativePath = (value: string): boolean => /^(?:\.{1,2})[\\/]/u.test(value);
+
 /** A credential is not a manifest, dependency input, executable, or env file for the image. */
 export function discoverBundleProject(
   location: string, excluded: ReturnType<typeof bundleSecretFiles>, options?: Parameters<typeof discoverStudioProject>[1]
@@ -38,7 +40,7 @@ export function discoverBundleProject(
   }
   for (const bridge of (Object.hasOwn(source, "bridges") ? source.bridges : undefined) ?? []) {
     const program = bridge.argv[0] ?? "";
-    if (program.startsWith("./") || program.startsWith("../")) requireInput(path.resolve(bridge.cwd, program));
+    if (isRelativePath(program)) requireInput(path.resolve(bridge.cwd, program));
   }
   if (Object.hasOwn(source, "langgraphSelection") && source.langgraphSelection) {
     requireInput(source.langgraphSelection.config);

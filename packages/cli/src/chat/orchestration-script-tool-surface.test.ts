@@ -15,6 +15,9 @@ import { chatCommand, type ChatConfirmRequest } from "../chat-command.js";
 import { createLiveTuiController } from "./tui/live-controller.js";
 import type { ChatTuiController, TuiEventHandlers, TuiMessage } from "./tui/types.js";
 import { ORCHESTRATION_SCRIPT_TOOL_NAME } from "./orchestration-script-tool.js";
+import { useOwnOmegaHome } from "./own-omega-home.test-helper.js";
+
+useOwnOmegaHome();
 
 const PROMPT = "What is the sum of the first 20 primes? Use code.";
 const SCRIPT_CALL = {

@@ -175,6 +175,8 @@ describe("a project folder's files before it is trusted", () => {
   });
 
   it("the version missing from the config does not change what it says", () => {
+    // `verifyMode` is a run setting, and a project's run settings count only in a trusted directory.
+    decide("trusted");
     expect(loadChatConfigWithDiagnostics(folder, env).config.verifyMode).toBe("fast");
   });
 

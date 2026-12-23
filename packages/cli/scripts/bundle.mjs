@@ -30,8 +30,9 @@ import { createRequire } from 'node:module';
 import { spawn } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import path from 'node:path';
+import { readFileSync } from 'node:fs';
 import { mkdir, writeFile, readFile, readdir, realpath, rm, chmod, stat, cp } from 'node:fs/promises';
-import { assertLauncherEnvFileHandling, renderOmegaLauncher } from './launcher-env-file.mjs';
+import { assertLauncherEnvFileHandling, compileCacheCode, renderOmegaLauncher } from './launcher-env-file.mjs';
 import { checkLoadSites } from '../../../scripts/release/load-sites.mjs';
 import { thirdPartyNotices, requireThirdPartyNotices } from '../../../scripts/release/third-party-notices.mjs';
 import { HELD_NAME_WARNING } from '../../../scripts/release/held-text-lint.mjs';
@@ -282,15 +283,18 @@ async function main() {
   // wherever omega is installed. The load-site guard refuses that (fi-security ruling CLI-BUNDLE-LOAD-SITE-GUARD-FC56423D),
   // so this build swaps in each one's twin that holds no esbuild, with the same exported signature:
   // ui/bundle-unavailable.ts and project/typescript-syntax-unavailable.ts (under @omega/studio's dist/).
-  const studioUiBundleTwinPlugin = {
-    name: 'studio-ui-bundle-twin',
+  // Core's Postgres bridge starts its worker thread through core's inline-worker.ts. The same guard lets only the
+  // resolver start one, so here that file's twin is the resolver itself (module-scope.ts, same startInlineWorker).
+  const moduleTwinPlugin = {
+    name: 'module-twin',
     setup(build) {
       const studioDist = path.join(repoRoot, 'packages', 'studio', 'dist');
       const twins = new Map([
         [path.join(studioDist, 'ui', 'bundle.js'), path.join(studioDist, 'ui', 'bundle-unavailable.js')],
         [path.join(studioDist, 'project', 'typescript-syntax.js'), path.join(studioDist, 'project', 'typescript-syntax-unavailable.js')],
+        [path.join(repoRoot, 'packages', 'core', 'dist', 'inline-worker.js'), path.join(studioDist, 'module-scope.js')],
       ]);
-      build.onResolve({ filter: /(?:^|[\\/])(?:bundle|typescript-syntax)\.js$/ }, (args) => {
+      build.onResolve({ filter: /(?:^|[\\/])(?:bundle|typescript-syntax|inline-worker)\.js$/ }, (args) => {
         const twin = twins.get(path.resolve(args.resolveDir, args.path));
         return twin === undefined ? undefined : { path: twin };
       });
@@ -439,7 +443,7 @@ async function main() {
       __OMEGA_BUILD_POSTHOG_HOST__: JSON.stringify(process.env.OMEGA_POSTHOG_HOST ?? ''),
     },
     external,
-    plugins: [stripBinSelfExecPlugin, optionalDevtoolsPlugin, absentNativePlugin, studioUiBundleTwinPlugin, orchestrationParserPlugin, hubRuntimeEntryPlugin, prewarm.plugin],
+    plugins: [stripBinSelfExecPlugin, optionalDevtoolsPlugin, absentNativePlugin, moduleTwinPlugin, orchestrationParserPlugin, hubRuntimeEntryPlugin, prewarm.plugin],
     splitting: true, // keep the TUI (ink/react) and browser tools (playwright) in lazy chunks
     logLevel: 'info',
     metafile: true,
@@ -668,8 +672,9 @@ async function main() {
   };
   await copyPythonBridgeDir(bridgePySrc, path.join(pythonBridgeOut, 'omega_bridge'));
   if (!pythonBridgeShipped.includes('python-bridge/omega_bridge/bootstrap.py') ||
+      !pythonBridgeShipped.includes('python-bridge/omega_bridge/_asgi_launch.py') ||
       !pythonBridgeShipped.includes('python-bridge/omega_bridge/adapters/langgraph.py')) {
-    throw new Error('the staged Python bridge is missing bootstrap.py or adapters/langgraph.py');
+    throw new Error('the staged Python bridge is missing bootstrap.py, _asgi_launch.py, or adapters/langgraph.py');
   }
 
   // Ship the isolated Node bridge child runtime (`node_runtime/`) so `omega dev`, `omega serve`,
@@ -726,6 +731,7 @@ async function main() {
     minNodeMajor: MIN_NODE_MAJOR,
     minNodeMinor: MIN_NODE_MINOR,
     minNodeVersion: MIN_NODE_VERSION,
+    compileCache: { code: await compileCacheCode(esbuild), version: releaseVersion },
   });
   const launcherPath = path.join(outDir, launcherName);
   await writeFile(launcherPath, launcher);
@@ -788,6 +794,8 @@ async function main() {
       'apply-bundle-swap.sh',
     ],
     engines: { node: `>=${MIN_NODE_VERSION}.0` },
+    // What an updater reads before it puts this version in use beside an older one (src/update/data-version.ts).
+    omegaDataVersion: Number(/OMEGA_DATA_VERSION = (\d+)/u.exec(readFileSync(path.join(cliDir, 'src', 'update', 'data-version.ts'), 'utf8'))[1]),
     optionalDependencies: { playwright: browserToolsPlaywright },
   };
 

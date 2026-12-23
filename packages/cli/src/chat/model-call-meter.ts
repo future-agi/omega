@@ -2,6 +2,8 @@ import {
   carryModelProviderDefaults,
   keepInternalCallsOnGenerate,
   modelProviderDeclaration,
+  modelRequestServiceTier,
+  modelResponseServiceTier,
   normalizeModelUsage,
   OMEGA_MODEL_PROVIDER_PHYSICAL_MAP,
   OMEGA_MODEL_PROVIDER_SPEND_BINDING,
@@ -13,15 +15,20 @@ import {
 } from "@omega/core";
 import { openGatewayCallBilling } from "./gateway-billed-cost.js";
 import {
+  markCallUsage,
   ModelCallAccount,
   readWithin,
   reportedUsage,
   withCallTotal,
   type ModelCallRecord,
+  type ModelCallTerms,
 } from "./model-call-account.js";
 
 /** What prices one physical call. */
-export type ModelCallPricing = Pick<ModelCallRecord, "providerId" | "model" | "route">;
+export interface ModelCallPricing extends Pick<ModelCallRecord, "providerId" | "model" | "route"> {
+  /** What the call asks for, known before it is sent. A finished call's usage carries what it got, and that wins. */
+  readonly call?: ModelCallTerms;
+}
 
 /** The chat's active provider id, `--model` and route. */
 export interface ModelCallContext {
@@ -33,32 +40,52 @@ export interface ModelCallContext {
 /**
  * The identity a physical call is priced by. The lead (the leaf the chat's active provider id names) keeps the
  * chat's own provider id and `--model`; any other leaf (a delegate, verifier or fallback on another model) is
- * priced by its own id, wire model and route, never by the lead's.
+ * priced by its own id, wire model and route, never by the lead's. With `request`, the service tier it asks for is read
+ * too.
  */
-export function modelCallPricing(leaf: ModelProvider, context: ModelCallContext): ModelCallPricing {
+export function modelCallPricing(
+  leaf: ModelProvider,
+  context: ModelCallContext,
+  request?: ModelRequest,
+): ModelCallPricing {
+  const serviceTier = request === undefined ? undefined : modelRequestServiceTier(leaf, request);
+  const call =
+    request === undefined ? {} : { call: serviceTier === undefined ? {} : { serviceTier } };
   if (leaf.id === context.providerId) {
     const route = leaf.route ?? context.route;
     return {
       providerId: context.providerId,
       model: context.model,
       ...(route !== undefined ? { route } : {}),
+      ...call,
     };
   }
   return {
     providerId: leaf.id,
     model: leaf.requestModel ?? leaf.route?.modelId ?? leaf.id,
     ...(leaf.route !== undefined ? { route: leaf.route } : {}),
+    ...call,
   };
 }
 
 export interface ModelCallMeterOptions {
   readonly getContext: () => ModelCallContext;
+  /**
+   * Asks for a call's place in the session's budgets, before `beforeCall`: at once, or a promise while there is no room.
+   * It may throw to refuse the call. The function it gives is run once the finished call has been counted.
+   */
+  readonly admitCall?: (
+    request: ModelRequest,
+    pricing: ModelCallPricing,
+  ) => (() => void) | Promise<() => void> | undefined;
   /** Runs before each physical call is sent; it may throw to refuse the call. */
   readonly beforeCall?: (pricing: ModelCallPricing) => void;
   /** Told each finished call. `call` is undefined when an answered call reported no usage. */
   readonly onCall?: (call: ModelCallRecord | undefined, pricing: ModelCallPricing) => void;
   /** Told a call no open {@link ModelCallAccount} counted: it was sent outside every one, or finished after its own settled. */
   readonly onUnowned?: (call: ModelCallRecord) => void;
+  /** Told each metered leaf as it is made, before any call. The leaf belongs to the meter, so it may be adapted in place. */
+  readonly onLeaf?: (leaf: ModelProvider) => void;
 }
 
 export interface ModelCallMeter {
@@ -74,9 +101,13 @@ export interface ModelCallMeter {
 export function createModelCallMeter(options: ModelCallMeterOptions): ModelCallMeter {
   const metered = new WeakSet<ModelProvider>();
 
+  const admit = (leaf: ModelProvider, request: ModelRequest) =>
+    options.admitCall?.(request, modelCallPricing(leaf, options.getContext(), request));
+
   const openCall = (leaf: ModelProvider, request: ModelRequest) => {
     const context = options.getContext();
-    const pricing = modelCallPricing(leaf, context);
+    const pricing = modelCallPricing(leaf, context, request);
+    const { call: asked, ...identity } = pricing;
     options.beforeCall?.(pricing);
     const account = ModelCallAccount.current();
     const billing = openGatewayCallBilling();
@@ -94,10 +125,11 @@ export function createModelCallMeter(options: ModelCallMeterOptions): ModelCallM
         }
         const own = withCallTotal({ ...usage });
         billing.attach(own);
+        markCallUsage(own, { ...asked, ...servedTier(response), ...charged(response) });
         const call: ModelCallRecord = {
           usage: own,
           completed,
-          ...pricing,
+          ...identity,
           ...(leaf.id !== context.providerId ? { otherProvider: true as const } : {}),
           ...servedModel(response),
           agentId: typeof request.agent?.id === "string" ? request.agent.id : "other",
@@ -131,14 +163,20 @@ export function createModelCallMeter(options: ModelCallMeterOptions): ModelCallM
       ...(leaf.countTokens !== undefined ? { countTokens: leaf.countTokens.bind(leaf) } : {}),
       [OMEGA_MODEL_PROVIDER_PHYSICAL_MAP]: (map) => wrapLeaf(map(leaf)),
       async generate(request: ModelRequest): Promise<ModelResponse> {
-        const call = openCall(leaf, request);
+        const admission = admit(leaf, request);
+        const leave = admission instanceof Promise ? await admission : admission;
         try {
-          const response = await call.run(() => leaf.generate(request));
-          call.finish(tokensReported(response.usage), true, response);
-          return response;
-        } catch (error) {
-          call.finish(tokensReported(errorUsage(error, request)), false);
-          throw error;
+          const call = openCall(leaf, request);
+          try {
+            const response = await call.run(() => leaf.generate(request));
+            call.finish(tokensReported(response.usage), true, response);
+            return response;
+          } catch (error) {
+            call.finish(tokensReported(errorUsage(error, request)), false);
+            throw error;
+          }
+        } finally {
+          leave?.();
         }
       },
     };
@@ -148,28 +186,37 @@ export function createModelCallMeter(options: ModelCallMeterOptions): ModelCallM
       (wrapped as { stream?: ModelProvider["stream"] }).stream = async function* (
         request: ModelRequest,
       ): AsyncIterable<ModelStreamEvent> {
-        const call = openCall(leaf, request);
-        const reading = createStreamUsageReading();
-        let completed = false;
+        const admission = admit(leaf, request);
+        const leave = admission instanceof Promise ? await admission : admission;
         try {
-          for await (const event of readWithin(call.run, () => innerStream(request))) {
-            reading.accept(event);
-            // Counted before the event is passed on, so a cap it reaches stops the next call.
-            if (event.kind === "model.stream.completed")
-              call.finish(reading.usage(), true, event.response);
-            yield event;
+          const call = openCall(leaf, request);
+          const reading = createStreamUsageReading();
+          let completed = false;
+          try {
+            for await (const event of readWithin(call.run, () => innerStream(request))) {
+              reading.accept(event);
+              // Counted before the event is passed on, so a cap it reaches stops the next call.
+              if (event.kind === "model.stream.completed") {
+                call.finish(reading.usage(), true, event.response);
+                leave?.();
+              }
+              yield event;
+            }
+            completed = true;
+          } catch (error) {
+            call.finish(tokensReported(errorUsage(error, request)) ?? reading.usage(), false);
+            throw error;
+          } finally {
+            // The reader stopped early (an interrupt), or the stream ended with no completed event.
+            call.finish(reading.usage(), completed);
           }
-          completed = true;
-        } catch (error) {
-          call.finish(tokensReported(errorUsage(error, request)) ?? reading.usage(), false);
-          throw error;
         } finally {
-          // The reader stopped early (an interrupt), or the stream ended with no completed event.
-          call.finish(reading.usage(), completed);
+          leave?.();
         }
       };
     }
 
+    options.onLeaf?.(wrapped);
     carryModelProviderDefaults(leaf, wrapped);
     const result = keepInternalCallsOnGenerate(leaf, wrapped);
     metered.add(result);
@@ -213,6 +260,24 @@ function servedModel(response: unknown): { readonly servedModel?: string } {
   const model = field(field(response, "raw"), "model");
   return typeof model === "string" && model.length > 0 && model.length <= 200
     ? { servedModel: model }
+    : {};
+}
+
+/** The service tier the vendor says served the call, whether or not the request named one. */
+function servedTier(response: unknown): ModelCallTerms {
+  const serviceTier = modelResponseServiceTier({ raw: field(response, "raw") });
+  return serviceTier === undefined ? {} : { serviceTier };
+}
+
+/** What the vendor charged for the call. With the person's own provider key that is a fee only, so it is no price of the call. */
+function charged(response: unknown): ModelCallTerms {
+  const usage = field(response, "usage");
+  const cost = field(usage, "providerReportedCost");
+  return typeof cost === "number" &&
+    Number.isFinite(cost) &&
+    cost >= 0 &&
+    field(usage, "providerReportedByok") !== true
+    ? { chargedUsd: cost }
     : {};
 }
 

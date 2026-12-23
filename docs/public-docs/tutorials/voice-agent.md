@@ -125,13 +125,15 @@ The test also checks that the run made exactly two model calls, and that the sec
 
 <details><summary>Source</summary>
 
-`maxTurns` and the extra call without tools: `packages/core/src/runtime.ts:1699-1707`; the answer call is sent with `toolChoice: "none"`: `packages/core/src/runtime.ts:5354-5358`; a tool call on that turn is refused, and a second one throws: `packages/core/src/runtime.ts:6211-6223`. With no `providers`, `runAgent` builds the provider from the model string with `providerFromModel`, or `createProviderFromModel` when you pass none: `packages/core/src/framework.ts:2991-2995`.
+`maxTurns` and the extra call without tools: `packages/core/src/runtime.ts:1699-1707`; the answer call is sent with `toolChoice: "none"`: `packages/core/src/runtime.ts:5364-5368`; a tool call on that turn is refused, and a second one throws: `packages/core/src/runtime.ts:6225-6237`. With no `providers`, `runAgent` builds the provider from the model string with `providerFromModel`, or `createProviderFromModel` when you pass none: `packages/core/src/framework.ts:2991-2995`.
 
 </details>
 
 ## 2. Give it a voice
 
 A speech provider turns audio into text and text into audio. `createOmegaOpenAISpeechProvider` speaks OpenAI's audio API, so one key covers both speech steps and the model. `runOmegaVoiceTurn` runs the three stages in order: speech-to-text, your `run` function, text-to-speech.
+
+OpenAI's own API stops serving its speech models on 2027-01-06. The checkpoints use a stand-in and keep working; a real call then needs another speech server or Google Cloud for the answer. See [Voice](../integrations/realtime/voice.md#how-it-behaves-under-failure).
 
 <!-- include: examples/docs/tutorials/voice-agent/voice-turn.ts#L3-L49 -->
 ```ts
@@ -549,7 +551,7 @@ The test also checks that the model saw the transcript as text, not audio, and t
 
 <details><summary>Source</summary>
 
-The room shape the adapter needs: `packages/core/src/realtime.ts:544-548`. The modality check that refuses audio, and what the OpenAI provider accepts: `packages/core/src/runtime.ts:10600-10603`, `packages/core/src/models.ts:2409-2410`. The runtime's transcription of audio parts, once as the run starts: `packages/core/src/runtime.ts:4032-4034`, `packages/core/src/runtime.ts:10517-10549`. The adapter publishes each message, then awaits your `send`: `packages/core/src/realtime.ts:2822-2825`. `subscribeMediaFrameSource` reads the frames one by one, appends each, and commits a turn on a final frame: `packages/core/src/realtime.ts:3058-3086`; its `closed` promise has no handler of its own: `packages/core/src/realtime.ts:3064-3106`. The interrupt command reaches the interrupt sinks: `packages/core/src/realtime.ts:2659-2672`, `packages/core/src/realtime.ts:2817-2820`, `packages/core/src/realtime.ts:2987-2996`.
+The room shape the adapter needs: `packages/core/src/realtime.ts:544-548`. The modality check that refuses audio, and what the OpenAI provider accepts: `packages/core/src/runtime.ts:10619-10622`, `packages/core/src/models.ts:2406-2407`. The runtime's transcription of audio parts, once as the run starts: `packages/core/src/runtime.ts:4035-4037`, `packages/core/src/runtime.ts:10536-10568`. The adapter publishes each message, then awaits your `send`: `packages/core/src/realtime.ts:2822-2825`. `subscribeMediaFrameSource` reads the frames one by one, appends each, and commits a turn on a final frame: `packages/core/src/realtime.ts:3058-3086`; its `closed` promise has no handler of its own: `packages/core/src/realtime.ts:3064-3106`. The interrupt command reaches the interrupt sinks: `packages/core/src/realtime.ts:2659-2672`, `packages/core/src/realtime.ts:2817-2820`, `packages/core/src/realtime.ts:2987-2996`.
 
 </details>
 

@@ -84,6 +84,23 @@ function expectValueFree(result: { out: string[]; err: string[]; args: string[] 
   for (const value of [ALPHA, BETA]) expect(everything).not.toContain(value);
 }
 
+describe("omega deploy --control-plane names what is not in the bundle", () => {
+  it("prints a Left out line with the reasons before the first request, and none when nothing is left out", async () => {
+    const none = await run();
+    expect(none.out.some((line) => line.includes("Left out"))).toBe(false);
+    events = [];
+    vi.mocked(server.bundleProject).mockReturnValue({
+      files: [{ path: "agent.ts" }], sha256: "a".repeat(64), contentSha256: "b".repeat(64), archive: Buffer.from("synthetic-archive"),
+      excluded: [{ path: ".npmrc", reason: "secret" }, { path: "node_modules/", reason: "dependencies" }]
+    } as unknown as ReturnType<typeof server.bundleProject>);
+    expect((await run()).code).toBe(0);
+    const line = events.indexOf("out:   Left out        .npmrc (may hold registry tokens), node_modules/ (dependencies)");
+    expect(line).toBeGreaterThan(-1);
+    expect(events.findIndex((item) => typeof item !== "string" && item.method === "POST")).toBeGreaterThan(line);
+    expect((await run(["--json"])).out.join("")).not.toContain("Left out");
+  });
+});
+
 describe("omega deploy --control-plane sends the langgraph.json env file as secrets on create", () => {
   it("a langgraph.json env file reaches only body.secrets, and the keys line names the host and comes before the first request", async () => {
     const result = await run(["--env", "MODE=fast"]);

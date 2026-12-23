@@ -46,7 +46,7 @@ describe("benchmark code-worker transient retry budget", () => {
     let turn = 0;
     let refused = 0;
     // Exercise the real provider's ModelProviderHttpError, not a synthetic replaySafe marker.
-    const provider = await codeWorkerProviderFromArgs([], {
+    const provider = await codeWorkerProviderFromArgs(["--model", "gpt-4o-mini"], {
       env: { OPENAI_API_KEY: "deterministic-test-key" },
       fetch: async () => {
         if (turn === 3 && refused++ < failures) {

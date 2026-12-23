@@ -109,7 +109,7 @@ The service takes `POST /v1/generate` with `authorization: Bearer <key>`. Each f
 
 <details><summary>Source</summary>
 
-`ModelRequest`: `packages/core/src/types.ts:363`. `ModelResponse`: `packages/core/src/types.ts:697`. The service's cap: `examples/cookbook/11-byo-provider-adapter/inference-service.mjs:114-118`.
+`ModelRequest`: `packages/core/src/types.ts:363`. `ModelResponse`: `packages/core/src/types.ts:703`. The service's cap: `examples/cookbook/11-byo-provider-adapter/inference-service.mjs:114-118`.
 
 </details>
 
@@ -160,7 +160,7 @@ Keep the call ids. The model's call and the tool's result are linked only by `ca
 
 <details><summary>Source</summary>
 
-The request the runtime builds: `packages/core/src/runtime.ts:5348-5377`, with the run's abort signal from `packages/core/src/runtime.ts:5352`.
+The request the runtime builds: `packages/core/src/runtime.ts:5358-5387`, with the run's abort signal from `packages/core/src/runtime.ts:5362`.
 
 </details>
 
@@ -353,7 +353,7 @@ Any failed gate makes the status `failed`. Otherwise any `warning` or `skipped` 
 
 <details><summary>Source</summary>
 
-The adapter's kit: `packages/model-provider-adapter/src/index.ts:206`. The core kit and its gates: `packages/core/src/models.ts:6905-7007`. The single smoke call: `packages/core/src/models.ts:6651`. The challenge: `packages/core/src/models.ts:9918-9948`. The exact match: `packages/core/src/models.ts:9910-9916`. The status rule: `packages/core/src/models.ts:7615-7625`. The redaction: `packages/core/src/models.ts:7637-7654`.
+The adapter's kit: `packages/model-provider-adapter/src/index.ts:206`. The core kit and its gates: `packages/core/src/models.ts:6874-6976`. The single smoke call: `packages/core/src/models.ts:6620`. The challenge: `packages/core/src/models.ts:9893-9923`. The exact match: `packages/core/src/models.ts:9885-9891`. The status rule: `packages/core/src/models.ts:7590-7600`. The redaction: `packages/core/src/models.ts:7612-7629`.
 
 </details>
 
@@ -442,7 +442,7 @@ The last command claims `live` against a scripted service, and nothing stops tha
 
 <details><summary>Source</summary>
 
-Kit results are accepted without a smoke: `packages/model-provider-adapter/src/cli.ts:109-112`. The bin's exit code: `packages/model-provider-adapter/src/cli.ts:78`. A bare module name is resolved as a package from the working directory: `packages/cli/src/model-command.ts:716-724`. The providers `omega model conformance` builds: `packages/cli/src/model-command.ts:953-1033`. `stream` is optional on the adapter: `packages/model-provider-adapter/src/index.ts:125-134`. `providerMetadata`: `packages/core/src/types.ts:206`. The media placeholder: `packages/core/src/model-provider-media.ts:49-56`.
+Kit results are accepted without a smoke: `packages/model-provider-adapter/src/cli.ts:109-112`. The bin's exit code: `packages/model-provider-adapter/src/cli.ts:78`. A bare module name is resolved as a package from the working directory: `packages/cli/src/model-command.ts:716-724`. The providers `omega model conformance` builds: `packages/cli/src/model-command.ts:953-1033`. `stream` is optional on the adapter: `packages/model-provider-adapter/src/index.ts:125-134`. `providerMetadata`: `packages/core/src/types.ts:206`. The media placeholder: `packages/core/src/model-provider-media.ts:51-58`.
 
 </details>
 

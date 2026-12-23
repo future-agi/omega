@@ -1,6 +1,6 @@
-// A project's chat memory stays the same size however many turns are taken in it (see automatic-records.ts in
-// @omega/memory). The records here come from the real writers, the runtime, the TUI's accepted-turn write and the task
-// episode, so a field one of them starts to add shows here before it lets the file grow again. A scripted model; no network.
+// What a chat writes by itself (see automatic-records.ts in @omega/memory). A chat keeps every turn; a store whose owner set
+// a limit stays at it. The records here come from the real writers, the runtime, the TUI's accepted-turn write and the task
+// episode, so a field one of them starts to add shows here before it changes either. A scripted model; no network.
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -110,7 +110,7 @@ const writers: Record<string, (memory: MemoryStore, turns: number) => Promise<un
   },
 };
 
-describe("chat memory growth", { timeout: 60_000 }, () => {
+describe("chat records in a store with a limit", { timeout: 60_000 }, () => {
   it.each(Object.keys(writers))(
     "stays at the limit: %s",
     async (writer) => {
@@ -150,8 +150,45 @@ describe("chat memory growth", { timeout: 60_000 }, () => {
     expect((await memory.list()).some((r) => r.metadata?.via === "living-memory")).toBe(false);
     expect(await saved()).not.toContain("Refactor parser module");
   });
+});
 
-  it("is on for the chat's own store", () => {
-    expect(CHAT_MEMORY_STORE_OPTIONS.automaticRecordLimit).toBe(600);
+describe("the memory of a chat", { timeout: 180_000 }, () => {
+  const TYPED = 300;
+  const accept = async (memory: MemoryStore, n: number): Promise<void> => {
+    await persistAcceptedConversationMemory({
+      memory,
+      trace: new InMemoryTraceSink(),
+      agent: selected.spec,
+      sessionId: SESSION,
+      userText: n === 1 ? "The deployment codeword is BLUEFISH-7." : `Question number ${n}?`,
+      assistantText: `Answer number ${n}. ${"It reads the next token. ".repeat(90)}`,
+      runId: `run_${n}`,
+      traceId: `trace_${n}`,
+    });
+  };
+
+  it("keeps every turn typed in the full screen, and still finds the first one", async () => {
+    expect(CHAT_MEMORY_STORE_OPTIONS).not.toHaveProperty("automaticRecordLimit");
+    const dir = await mkdtemp(path.join(tmpdir(), "omega-chat-memory-typed-"));
+    dirs.push(dir);
+    const file = path.join(dir, "chat-memory.json");
+    const memory = new FileMemoryStore(file, CHAT_MEMORY_STORE_OPTIONS);
+    for (let n = 1; n <= TYPED; n += 1) await accept(memory, n);
+    const reopened = new FileMemoryStore(file, CHAT_MEMORY_STORE_OPTIONS);
+    const texts = (await reopened.list()).map((record) => record.content);
+    expect(texts).toHaveLength(2 * TYPED);
+    for (let n = 2; n <= TYPED; n += 1) expect(texts).toContain(`Question number ${n}?`);
+    const found = await reopened.search({
+      text: "what is the deployment codeword",
+      scopes: ["session"],
+      sessionId: SESSION,
+      agentId: CHAT_AGENT_ID,
+      limit: 5,
+    });
+    expect(found.map((row) => row.record.content)).toContain(
+      "The deployment codeword is BLUEFISH-7.",
+    );
+    // The text of an answer is in the log no second time: a turn costs its records, not twice that.
+    expect(JSON.stringify(await reopened.listOperations())).not.toContain("Answer number");
   });
 });

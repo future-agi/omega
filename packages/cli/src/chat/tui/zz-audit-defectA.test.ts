@@ -3,6 +3,9 @@ import { InMemoryMemoryStore, InMemoryDurableRunStore, type ModelProvider, type 
 import { createLiveTuiController } from "./live-controller.js";
 import type { SocietyTree } from "../../society/contract.js";
 import type { TuiEventHandlers, TuiMessage, TuiStatus, TuiTool } from "./types.js";
+import { useOwnOmegaHome } from "../own-omega-home.test-helper.js";
+
+useOwnOmegaHome();
 
 class FixtureP implements ModelProvider {
   readonly id = "fixture";

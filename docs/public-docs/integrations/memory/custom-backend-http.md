@@ -32,7 +32,7 @@ export async function serve(backend: OmegaMemoryBackend, token: string) {
   const handler = createMemoryBackendHttpHandler(backend, { token }); // (1)
   const server = createServer(async (req, res) => {
     let text = "";
-    for await (const chunk of req) text += chunk;
+    for await (const chunk of req.setEncoding("utf8")) text += chunk;
     let body: unknown;
     try {
       body = text === "" ? {} : JSON.parse(text);

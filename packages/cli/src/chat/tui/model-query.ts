@@ -1,7 +1,7 @@
 import { canonicalizeModelAlias, modelAliasNames } from "../../connect/model-aliases.js";
 import { vendorForBackend } from "../../connect/vendor-metadata.js";
 import { isConnectVendor } from "../../connect/store.js";
-import { modelsForVendor } from "./model-catalog.js";
+import { nameableModelsForVendor } from "./model-catalog.js";
 import type { TuiModelOption } from "./types.js";
 
 /**
@@ -16,10 +16,13 @@ import type { TuiModelOption } from "./types.js";
  *   /model <vendor>          → switch to that vendor's default model
  *   /model <vendor> <id>     → switch to that vendor with this exact id (the custom-id path; ids are
  *                              passed through, so a model the catalog does not list yet still works)
- *   /model <known-model-id>  → switch to the vendor that lists it (a configured vendor wins a tie)
+ *   /model <known-model-id>  → switch to the vendor that lists it (the active one, then a configured one, wins a tie);
+ *                              `maker/model` stays on OpenRouter and the gateway. When only a
+ *                              vendor that is not connected lists it, and another provider is, the picker, with a
+ *                              note that names both: a bare name never opens another vendor's key field
  *   /model <shorthand>       → switch the active backend to the id the shorthand names, as line mode does
  *                              (`/model fable` on anthropic is claude-fable-5-1; connect/model-aliases.ts)
- *   anything else            → the picker, with a note that says why; a provider not in use → its reason and the step
+ *   anything else            → a switch when the chat is on Bedrock and it is a Bedrock id or ARN; else the picker, with a note that says why; a provider not in use → its reason and the step
  */
 export type TypedModelTarget =
   | { readonly kind: "switch"; readonly vendor: string; readonly modelId?: string }
@@ -29,7 +32,7 @@ export type TypedModelTarget =
 export type VendorModels = (option: TuiModelOption) => readonly string[];
 
 const defaultVendorModels: VendorModels = (option) =>
-  modelsForVendor(option.vendor, option.defaultModel, option.authMode);
+  nameableModelsForVendor(option.vendor, option.defaultModel, option.authMode);
 
 /**
  * `activeVendor` is the vendor the live route is bound to (`TuiStatus.vendor`). A one-token name that is neither
@@ -78,7 +81,7 @@ export function resolveTypedModelTarget(
             option.vendor.toLowerCase() === prefixLower ||
             option.vendor.toLowerCase() === canonicalPrefix.toLowerCase()
         );
-        if (slashVendor !== undefined) {
+        const kept = activeProviderModel(head, slashVendor?.vendor, options.find((option) => option.vendor.toLowerCase() === activeVendor?.toLowerCase()), vendorModels); if (kept !== undefined) return kept; if (slashVendor !== undefined) {
           slashMatch = { kind: "switch", vendor: slashVendor.vendor, modelId };
           if (slashVendor.configured) {
             return slashMatch;
@@ -96,17 +99,21 @@ export function resolveTypedModelTarget(
     if (gatewayOption !== undefined && slashMatch === undefined) {
       return { kind: "switch", vendor: gatewayOption.vendor, modelId: head };
     }
-    const activeLower = activeVendor?.toLowerCase();
+    const activeLower = activeVendor?.toLowerCase(); if (activeLower === "bedrock" && slashMatch === undefined && isBedrockModelId(head)) return { kind: "switch", vendor: "bedrock", modelId: head }; // no list has Bedrock's ids
     const ranked = [...options].sort(
       (a, b) =>
         Number(b.vendor.toLowerCase() === activeLower) - Number(a.vendor.toLowerCase() === activeLower) ||
         Number(b.configured) - Number(a.configured)
     );
+    // The first vendor that lists the id but cannot be used yet: it needs a key or a login first.
+    let unconnected: { readonly option: TuiModelOption; readonly modelId: string } | undefined;
     for (const option of ranked) {
       const listed = [option.defaultModel, ...vendorModels(option)].find((id) => id.toLowerCase() === needle);
-      if (listed !== undefined) {
+      if (listed === undefined) continue;
+      if (option.configured || option.via === "local" || option.vendor.toLowerCase() === activeLower) {
         return { kind: "switch", vendor: option.vendor, modelId: listed };
       }
+      unconnected ??= { option, modelId: listed };
     }
     if (slashMatch !== undefined) {
       return slashMatch;
@@ -114,6 +121,15 @@ export function resolveTypedModelTarget(
     const waitingPrefix = sepIndex > 0 ? notInUse(head.slice(0, sepIndex)) : undefined; if (waitingPrefix !== undefined) return { kind: "not-in-use", note: `${waitingPrefix}.` }; const shorthand = activeVendorShorthand(head, options, activeVendor);
     if (shorthand !== undefined) {
       return shorthand;
+    }
+    if (unconnected !== undefined) {
+      const { option, modelId } = unconnected;
+      const connected = ranked.find((candidate) => candidate.configured && candidate.vendor !== "echo");
+      if (connected === undefined) return { kind: "switch", vendor: option.vendor, modelId };
+      return {
+        kind: "picker",
+        note: `${connected.label} does not list "${head}" — opening the picker. To use it there anyway, type /model ${connected.vendor} ${head}. ${option.label} lists it but is not connected: /model ${option.vendor} ${modelId}.`,
+      };
     }
   }
   const vendors = options.map((option) => option.vendor).slice(0, 4).join(", ");
@@ -142,4 +158,34 @@ function activeVendorShorthand(
     return undefined;
   }
   return { kind: "switch", vendor, modelId: canonicalizeModelAlias(aliasVendor, name) };
+}
+import { isBedrockModelId } from "../bedrock-backend.js"; // appended so no line above moves
+import { chatProviderCredentialRequired } from "../provider-catalog.js";
+
+/** Providers that serve the models of many makers and write them `maker/model`, so that form names no other provider there. */
+export function namesModelsByMaker(vendor: string | undefined): boolean {
+  return vendor === "openrouter" || vendor === "gateway";
+}
+
+/**
+ * The switch that keeps a chat on `active` for a typed name with `/` or `:` in it: a name that provider lists, and on
+ * a provider that {@link namesModelsByMaker} also a `maker/model` it can have although the list does not show it (the
+ * gateway has no list here; OpenRouter lists that maker's other models). `named` is the provider the part in front
+ * stands for. One the person added, or one on this machine, is not a maker: its name still switches there.
+ */
+function activeProviderModel(
+  name: string,
+  named: string | undefined,
+  active: TuiModelOption | undefined,
+  vendorModels: VendorModels,
+): TypedModelTarget | undefined {
+  if (active === undefined) return undefined;
+  const { vendor } = active;
+  const listed = [active.defaultModel, ...vendorModels(active)];
+  const exact = listed.find((id) => id.toLowerCase() === name.toLowerCase());
+  if (exact !== undefined) return { kind: "switch", vendor, modelId: exact };
+  const maker = /^[^/:]+\//u.exec(name.toLowerCase())?.[0];
+  if (maker === undefined || !namesModelsByMaker(vendor) || !chatProviderCredentialRequired(named) || named === vendor) return undefined;
+  const served = vendor === "gateway" || listed.some((id) => id.toLowerCase().startsWith(maker));
+  return served ? { kind: "switch", vendor, modelId: name } : undefined;
 }

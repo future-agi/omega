@@ -745,7 +745,7 @@ export function createChatModelSkepticVerifier(options: {
             protocol: OMEGA_ADVERSARIAL_VERIFY_PROTOCOL,
             verdict: "uncertain",
             accept: true,
-            verificationUnavailable: "verifier_judgement"
+            verificationUnavailable: "verifier_judgement", verifierError: verdict.verifierError ?? "Error" // core marks the receipt as asked (`retries`), so the caveat shows when no later pass judges either
           };
         }
         return verdict.accept ? verdict : { ...verdict, repair: "none" };
@@ -775,7 +775,7 @@ function bindChatRuntimeRunSignal(
   const runtime = app.runtime;
   const run = runtime.run.bind(runtime);
   runtime.run = ((agent, input, runOptions) => activeRunSignal.run(
-    input.signal,
+    input.signal ?? runOptions?.signal, // both chat surfaces pass theirs in the run options
     () => activeRunIdentity.run(
       { input, signal: input.signal ?? runOptions?.signal },
       () => withGatewayRunBilling(() => run(agent, input, runOptions)), // each run's gateway calls priced as its own
@@ -1285,9 +1285,9 @@ export function createChatOmegaRuntime(options: ChatOmegaRuntimeOptions): ChatOm
             excludedAgentIds: CHAT_INTERNAL_HELPER_AGENT_IDS
           })
         ]
-      : [])
+      : []), ...(forgeWorkspace !== undefined && options.runningMerges !== undefined ? [createBackgroundMergeEditMiddleware({ workspaceRoot: forgeWorkspace, running: options.runningMerges })] : [])
   ];
-  const approvalOptions = chatApprovalOptions(options); const reducedRunStop: ReducedRunStopLatch = {}; const app = createOmega({
+  const approvalOptions = chatApprovalOptions(options); const reducedRunStop: ReducedRunStopLatch = {}; const trifectaEgress = untrustedTurnRead === undefined ? undefined : trifectaEgressGate(options.permissionMode ?? (() => "default"), untrustedTurnRead, options.reducedRunStop === undefined ? undefined : options.io); const gateApproveTool = approvalOptions.approveTool === undefined || trifectaEgress === undefined ? approvalOptions.approveTool : trifectaEgress.approveTool(approvalOptions.approveTool); const app = createOmega({ // core reads a tool's own approval policy (shell, terminal_exec) before approvalRequired, so the handler adds the trifecta reason
     ...runtimeWiring,
     ...(forgeWiring === undefined ? {} : {
       toolForgeEngine: forgeWiring.forge,
@@ -1322,8 +1322,12 @@ export function createChatOmegaRuntime(options: ChatOmegaRuntimeOptions): ChatOm
     // A key a user pastes or a tool prints must not reach memory, nor the model's next turn, unmasked.
     memoryWriteGate: true,
     redactToolResultSecrets: true,
-    ...(approvalOptions.approveTool === undefined ? {} : { approveTool: chatRuntimeApproveTool({ ...options, approveTool: forgeWiring?.approveTool(approvalOptions.approveTool) ?? approvalOptions.approveTool }, toolForgeEngine, reducedRunStop) }),
-    ...chatForgeApprovalRequired(untrustedTurnRead !== undefined ? firstApprovalRequirement(forgeWiring?.approvalRequired(approvalOptions.approvalRequired) ?? approvalOptions.approvalRequired, rememberSupersessionApprovalRequirement(untrustedTurnRead.hasUntrustedTurnRead)) : (forgeWiring?.approvalRequired(approvalOptions.approvalRequired) ?? approvalOptions.approvalRequired), options.trustAllowsAutoApprovals, toolForgeEngine),
+    ...(gateApproveTool === undefined ? {} : { approveTool: chatRuntimeApproveTool({ ...options, approveTool: forgeWiring?.approveTool(gateApproveTool) ?? gateApproveTool }, toolForgeEngine, reducedRunStop) }),
+    ...chatForgeApprovalRequired(untrustedTurnRead !== undefined ? firstApprovalRequirement(
+      forgeWiring?.approvalRequired(approvalOptions.approvalRequired) ?? approvalOptions.approvalRequired,
+      rememberSupersessionApprovalRequirement(untrustedTurnRead.hasUntrustedTurnRead),
+      trifectaEgress?.approvalRequired ?? (() => undefined), // for a tool with no policy of its own (web_fetch); the approve handler covers the rest
+    ) : (forgeWiring?.approvalRequired(approvalOptions.approvalRequired) ?? approvalOptions.approvalRequired), options.trustAllowsAutoApprovals, toolForgeEngine),
     trace: options.trace,
     maxTurns: chatMaxTurns,
     ...(options.toolTimeoutMs !== undefined ? { toolTimeoutMs: options.toolTimeoutMs } : {}),
@@ -1454,7 +1458,8 @@ import {
   createRewindCheckpointStore,
   type RewindCheckpointStore
 } from "./rewind-checkpoints.js";
-import { createUntrustedTurnReadTracker, rememberSupersessionApprovalRequirement } from "./approval-gate.js";
+import { createBackgroundMergeEditMiddleware, type ChatPendingBackgroundMerge } from "./background-merge-receipt.js";
+import { createUntrustedTurnReadTracker, rememberSupersessionApprovalRequirement, trifectaEgressGate } from "./approval-gate.js";
 import { firstApprovalRequirement } from "./unattended-trust-gate.js";
 
 const CHAT_INTERNAL_HELPER_AGENT_IDS: ReadonlySet<string> = new Set([
@@ -1469,6 +1474,8 @@ const CHAT_INTERNAL_HELPER_AGENT_IDS: ReadonlySet<string> = new Set([
 export interface ChatOmegaRuntimeOptions {
   /** Optional shared rewind file-checkpoint store; created automatically when a workspace root is available. */
   readonly rewindCheckpoints?: RewindCheckpointStore;
+  /** The background merges the running turn is on; their `edits` are filled as its file tools write. */
+  readonly runningMerges?: () => readonly ChatPendingBackgroundMerge[];
   /** Optional observer for `.omega/hooks.json` lifecycle hook audit records. */
   readonly onLifecycleHookAudit?: (audit: LifecycleHookAuditRecord) => void;
 }

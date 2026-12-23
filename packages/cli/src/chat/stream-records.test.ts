@@ -145,6 +145,21 @@ describe("stream record tool cards", () => {
     expectLinesBounded(text);
   });
 
+  it("says a refused file_write wrote nothing, on the card and in the summary", () => {
+    const refused = toolResult({
+      name: "file_write",
+      content: { ok: false, path: "big.txt", error: "Not written: big.txt has 8000 bytes and this content has 4" }
+    });
+    const card = renderToolResultCard(refused);
+    expect(card).toContain("refused, nothing written: big.txt has 8000 bytes");
+    expect(card).not.toContain("applied");
+    expect(toToolResultRecord(refused).summary).toContain("failed: Not written: big.txt");
+    // An error that comes after the write says only that it failed.
+    const failed = renderToolResultCard(toolResult({ name: "file_write", content: { ok: false, path: "big.txt", error: "could not read it back" } }));
+    expect(failed).toContain("failed: could not read it back");
+    expect(failed).not.toContain("nothing written");
+  });
+
   it("renders boxed file-operation results with bounded details", () => {
     const longPath = `packages/cli/src/${"deep/".repeat(30)}target.ts`;
 
@@ -794,7 +809,8 @@ describe("stream record tool cards", () => {
       id: "r2",
       name: "terminal_exec",
       ok: true,
-      summary: "exit 17"
+      summary: "exit 17",
+      exitCode: 17
     });
   });
 

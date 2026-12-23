@@ -93,6 +93,11 @@ describe("admitScheduleTrigger — at creation", () => {
   it("a surface that cannot ask refuses what needs a confirmation, and a sandbox that is not ready refuses everything", async () => {
     await expect(admitScheduleTrigger(monitor("eval \"$CHECK\""), { inspect: inspect(), confirm: undefined }, "model"))
       .rejects.toThrow(/needs an explicit confirmation \(unresolvable_shell_construct\) and this surface cannot ask/);
+    for (const line of ["DIR=$PWD/build; make -C $DIR", "declare DIR=./build; make -C $DIR"])
+      await expect(admitScheduleTrigger(monitor(line), { inspect: inspect(), confirm: undefined }, "model"), line)
+        .rejects.toThrow(/\(deployment_change\) and this surface cannot ask\. .*write the value out where it is used/);
+    for (const line of ["make -C $PWD/build", "make -C ./build"])
+      await expect(admitScheduleTrigger(monitor(line), { inspect: inspect(), confirm: undefined }, "model"), line).resolves.not.toThrow();
     await expect(admitScheduleTrigger(monitor("true"), { inspect: undefined, confirm: asker(true).confirm }, "operator"))
       .rejects.toThrow(/sandbox is not ready/);
   });
@@ -101,6 +106,25 @@ describe("admitScheduleTrigger — at creation", () => {
     const clean = { unresolved: [] };
     expect(monitorCommandFactors("npm test > test.log", clean, "operator")).toEqual([]);
     expect(monitorCommandFactors("npm test > test.log", clean, "model")).toEqual(["writes_workspace_file"]);
+  });
+});
+
+describe("a monitor whose line sets PATH", () => {
+  const line = "export PATH=./bin:$PATH && ls";
+  it("is asked about where a person can answer, and created unasked where nobody can", async () => {
+    const { asked, confirm } = asker(true);
+    await admitScheduleTrigger(monitor(line), { inspect: inspect(), confirm }, "operator");
+    expect(asked.map((card) => card.factor)).toEqual(["env_command_injection"]);
+    const unasked = await admitScheduleTrigger(monitor(line), { inspect: inspect(), confirm: undefined }, "model");
+    expect(confirmedOf(unasked)).toEqual([]);
+  });
+
+  it("keeps running at a tick, also when an earlier version stored it", async () => {
+    for (const command of [line, "env PATH=./bin:$PATH ls", "PATH=$PATH:./x ls"])
+      expect(await checkMonitorTick({ kind: "command", command }, inspect()), command).toEqual({ run: true });
+    const both = await admitScheduleTrigger(monitor("PATH=./bin:$PATH git push --force origin main"), { inspect: inspect(), confirm: asker(true).confirm }, "operator");
+    if (both.kind !== "monitor" || both.check.kind !== "command") throw new Error("unreachable");
+    expect(await checkMonitorTick(both.check, inspect())).toEqual({ run: true });
   });
 });
 
@@ -130,5 +154,15 @@ describe("checkMonitorTick — every tick", () => {
     expect(legacy.run === false && legacy.stop).toMatch(/created before monitor commands were checked/);
     // …but a legacy monitor that needs nothing keeps running.
     expect(await checkMonitorTick({ kind: "command", command: "test -f out.json" }, inspect())).toEqual({ run: true });
+  });
+
+  // On macOS `sh` is bash, which reads the string as it was checked.
+  it.runIf(process.platform === "linux")("says what an earlier monitor with a $'…' string needs, and runs it once it is confirmed", async () => {
+    const command = "printf %s $'a\\n' | grep -q a";
+    const saved = await checkMonitorTick({ kind: "command", command, confirmed: [] }, inspect());
+    expect(saved.run === false && saved.stop).toMatch(/re-create it to confirm\. What was not clear: a \$'…' string/u);
+    const admitted = await admitScheduleTrigger(monitor(command), { inspect: inspect(), confirm: asker(true).confirm }, "operator");
+    if (admitted.kind !== "monitor" || admitted.check.kind !== "command") throw new Error("unreachable");
+    expect(await checkMonitorTick(admitted.check, inspect())).toEqual({ run: true });
   });
 });

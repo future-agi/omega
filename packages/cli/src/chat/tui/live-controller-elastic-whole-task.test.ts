@@ -15,6 +15,9 @@ import { createLiveTuiController } from "./live-controller.js";
 import type { TuiEventHandlers, TuiMessage } from "./types.js";
 import { SOCIETY_ELASTIC_WHOLE_TASK_NOTE } from "../../society/elastic-turn.js";
 import { SOCIETY_PLAN_SUBSTITUTED_NOTE } from "../../society/society-turn.js";
+import { useOwnOmegaHome } from "../own-omega-home.test-helper.js";
+
+useOwnOmegaHome();
 
 const SKEPTIC = {
   content: 'VERDICT: CORRECT\n{"deliverables":[],"statedCheck":null,"properties":[],"examples":[],"requiredMechanisms":[],"mechanismGroundings":[],"sizeLimits":[]}',

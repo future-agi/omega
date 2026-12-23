@@ -5,20 +5,20 @@
 
 Local-first headless Omega Studio workflow graph and run server.
 
-Publication receipt: `@future-agi/omega-studio@1.8.2` at `https://registry.npmjs.org/` (2026-12-20T09:45:43.683Z). Summaries are quoted from the source; a dash means the declaration has no doc comment yet.
+Publication receipt: `@future-agi/omega-studio@1.9.0` at `https://registry.npmjs.org/` (2026-12-21T05:35:35.925Z). Summaries are quoted from the source; a dash means the declaration has no doc comment yet.
 
 ```sh
 npm config set @future-agi:registry https://registry.npmjs.org/
-npm install @future-agi/omega-studio@1.8.2
+npm install @future-agi/omega-studio@1.9.0
 ```
 
 ## Entry points
 
 | Import path | Summary | Source | Built file | Values |
 | --- | --- | --- | --- | --- |
-| `@omega/studio` | No module comment. | `packages/studio/src/index.ts` | `packages/studio/dist/index.js` | 128 |
+| `@omega/studio` | No module comment. | `packages/studio/src/index.ts` | `packages/studio/dist/index.js` | 130 |
 | `@omega/studio/testing` | Internal Studio building blocks for workspace integration tests (agent-server's serve tests), imported as `@omega/studio/testing` instead of reaching into packages/studio/src by relative path. | `packages/studio/src/testing.ts` | `packages/studio/dist/testing.js` | 12 |
-| `@omega/studio/module-scope` | Where the code omega runs may come from: one concern, and the one place in the published CLI that loads a module, or starts JavaScript in another thread or process, by a name or path computed at run time. scripts/release/load-sites.mjs reads the built release and refuses any such site outside this module, so a new caller cannot bypass it; the bundle's guard (packages/cli/scripts/held-name-guard.cjs) refuses, at run time, any bare name a file of omega's package would resolve outside that package. | `packages/studio/src/module-scope.ts` | `packages/studio/dist/module-scope.js` | 38 |
+| `@omega/studio/module-scope` | Where the code omega runs may come from: one concern, and the one place in the published CLI that loads a module, or starts JavaScript in another thread or process, by a name or path computed at run time. scripts/release/load-sites.mjs reads the built release and refuses any such site outside this module, so a new caller cannot bypass it; the bundle's guard (packages/cli/scripts/held-name-guard.cjs) refuses, at run time, any bare name a file of omega's package would resolve outside that package. | `packages/studio/src/module-scope.ts` | `packages/studio/dist/module-scope.js` | 40 |
 
 ## `@omega/studio` value exports
 
@@ -73,6 +73,8 @@ npm install @future-agi/omega-studio@1.8.2
 | `chooseStudioTypeScript` | function | Picks project loader advice (tsx, native stripping, or none). | `packages/studio/src/worker/typescript.ts` |
 | `closeRevisionBarrier` | function | Closes ticket issuance for one switch, only against the exact admission generation and owner it names. | `packages/studio/src/store/revision-tickets.ts` |
 | `completeRevisionBarrier` | function | One switch's barrier completion: ready once no ticket is pending. | `packages/studio/src/store/revision-tickets.ts` |
+| `confinedScriptNodeCommand` | function | The command that runs one script with this Node, for a sandbox to run in the folder that holds the script. | `packages/studio/src/module-scope.ts` |
+| `confinedSourceNodeCommand` | function | The command that runs source held in a string (`-e`) with this Node, for a sandbox to run. | `packages/studio/src/module-scope.ts` |
 | `currentProcessCommand` | function | The command that runs again the program this process was started as (`process.argv[1]`, which omega's launcher points at its own entry): a detached refresh, or the command a service file it writes runs. | `packages/studio/src/module-scope.ts` |
 | `declareRevisionSidecars` | function | Declares, once per incarnation, the sidecars a runtime holding a live lease uses. | `packages/studio/src/store/revision-drain.ts` |
 | `defaultEntryOf` | function | The default entry (a stateless run without `entry` runs it): the first ready entry that can run here. | `packages/studio/src/project/types.ts` |
@@ -181,6 +183,8 @@ npm install @future-agi/omega-studio@1.8.2
 | `PUBLISHED_CORE` | const | — | `packages/studio/src/module-scope.ts` |
 | `checkoutCommand` | function | One of `CHECKOUT_COMMANDS`, to run with the Omega checkout the caller is built in as its working directory (`root`); refused anywhere else, so no package manager ever runs in a directory a user (or a stranger's files above it) supplies. | `packages/studio/src/module-scope.ts` |
 | `checkoutNodeCommand` | function | The command that runs `args` with this Node in the Omega checkout the caller is built in; refused anywhere else. | `packages/studio/src/module-scope.ts` |
+| `confinedScriptNodeCommand` | function | The command that runs one script with this Node, for a sandbox to run in the folder that holds the script. | `packages/studio/src/module-scope.ts` |
+| `confinedSourceNodeCommand` | function | The command that runs source held in a string (`-e`) with this Node, for a sandbox to run. | `packages/studio/src/module-scope.ts` |
 | `currentProcessCommand` | function | The command that runs again the program this process was started as (`process.argv[1]`, which omega's launcher points at its own entry): a detached refresh, or the command a service file it writes runs. | `packages/studio/src/module-scope.ts` |
 | `execOwnShellScript` | function | Run a POSIX shell script of the caller's own package with `sh` (omega update's swap helper); any other file is refused. | `packages/studio/src/module-scope.ts` |
 | `firstOwnFile` | function | The first of `candidates` (relative to the calling module) that exists in the caller's own package. | `packages/studio/src/module-scope.ts` |

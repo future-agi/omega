@@ -113,6 +113,16 @@ describe("the keyfile is durable before the store it seals is published", () => 
   });
 });
 
+describe("the sealed file", () => {
+  it("is one line of plain JSON, as `JSON.stringify` writes the envelope", async () => {
+    const file = path.join(await tmp(), "memory.json");
+    await new FileMemoryStore(file).put({ ...base, content: 'a "quoted" text with ü and \\ in it' });
+    const sealed = await readFile(file, "utf8");
+    expect(sealed).toBe(`${JSON.stringify(JSON.parse(sealed))}\n`);
+    expect(Object.keys(JSON.parse(sealed) as object)).toEqual(["omegaMemoryEncrypted", "alg", "keyId", "iv", "tag", "data", "documentId", "documentIdTag"]);
+  });
+});
+
 describe("the keyfile is created whole", () => {
   it("a failed keyfile write leaves no empty keyfile behind, and the next save succeeds", async () => {
     const dir = await tmp();

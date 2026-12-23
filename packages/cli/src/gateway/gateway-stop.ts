@@ -1,5 +1,5 @@
 /**
- * What `omega gateway` does on SIGTERM and SIGINT: it stops polling, gives the turn being answered a short time to
+ * What `omega gateway` does on SIGTERM, SIGINT and SIGHUP: it stops polling, gives the turn being answered a short time to
  * finish, and says which messages were left without an answer.
  */
 import type { GatewayBrain, TelegramPoller } from "@omega/gateway";
@@ -16,6 +16,11 @@ export const GATEWAY_STOP_SEND_MS = 2_000;
 const GATEWAY_STOP_EXIT_MS = 9_000;
 /** When a second signal ends the bot at the latest: a little more than the 4 s its closed MCP servers get to save and exit. */
 const GATEWAY_STOP_SECOND_MS = 4_700;
+
+/** With its terminal closed, the next line this command prints would end it at once. Its lines are dropped instead. */
+export function outliveReader(): void {
+  if (commandOwnsProcess()) process.stdout.removeAllListeners("error").on("error", () => {});
+}
 
 export interface GatewayStop {
   /** The session brain, except that a message a stop left without an answer stays open: nothing is sent for it, and the poller does not confirm it to Telegram. */
@@ -53,7 +58,7 @@ export function createGatewayStop(sessions: GatewaySessionBrain): GatewayStop {
         if (commandOwnsProcess()) killOwnGroupChildrenNow();
       };
       const second = createSecondSignal(GATEWAY_STOP_SECOND_MS, leave);
-      second.stopping();
+      second.stopping(); // the caller removes its handlers only after this, so a signal in between is not lost
       // The whole stop counts as a command, so a second signal shortens it instead of ending the process at once:
       // a message left without an answer would keep its record, and would then be skipped at the next start.
       await second.command(async () => {

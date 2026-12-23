@@ -14,11 +14,11 @@
  * STRUCTURED VALUE here, before any cap, so a cap can never break a parser again.
  */
 
-import { formatTuiToolNotRun } from "./turn-error-copy.js";
+import { formatTuiToolNotRun, formatTuiToolRanThenRefused, toolFailureNextStep } from "./turn-error-copy.js";
 import type { JsonObject, ToolResult } from "@omega/core";
 import { ownField } from "../../own-fields.js";
-import { NO_INTERACTIVE_CHANNEL_REFUSAL } from "../approval-decline-copy.js"; import { toolAllowlistRefusal } from "../tool-allowlist-refusal.js";
-import { safeTuiDetailText, safeTuiError, safeTuiText } from "./error-safety.js";
+import { NO_INTERACTIVE_CHANNEL_REFUSAL } from "../approval-decline-copy.js"; import { toolAllowlistRefusal } from "../tool-allowlist-refusal.js"; import { loadSkillTrustRefusal } from "../load-skill-trust-refusal.js";
+import { safeTuiDetailText, safeTuiText } from "./error-safety.js";
 import { redactVisibleCredentialAndPathText } from "../sensitive-text-redaction.js";
 import { credentialValueMustBeHidden, isCredentialKeyName } from "../credential-value.js";
 import { sanitizeExternalTerminalText, stringifyTerminalSafeJson } from "../terminal-text-sanitizer.js";
@@ -27,6 +27,8 @@ import { taskTreeResultPresentation } from "./task-tree-result-presentation.js";
 
 /** Bound the retained human-readable source. The compact card applies its own 4,000-character fold. */
 const OUTPUT_MAX_CHARS = 64_000;
+/** Keep the live card small; callers persist anything larger so the pager can reveal it later. */
+const CARD_MAX_CHARS = 16_384;
 /**
  * Cap for the `/verbose` receipt. Deliberately far above a realistic status receipt (~8.4 KB pretty for
  * `memory_status`) so the raw evidence stays PARSEABLE for the verbose/status-board presenters.
@@ -247,7 +249,7 @@ function jsonStringText(value: string): string {
 
 /** What the receipt's final safeTuiText pass does to one JSON string value, applied before a cut instead. */
 function redactedJsonString(value: string): string {
-  return redactVisibleCredentialAndPathText(terminalSafeJsonString(value));
+  return maskExternalText(terminalSafeJsonString(value), { shapes: redactVisibleCredentialAndPathText, onScreen: true });
 }
 
 const JSON_REDACTED_VALUE = JSON.stringify("[redacted]");
@@ -406,10 +408,22 @@ export interface ToolOutputPreview {
   readonly output: string;
   /** The full pretty receipt for `/verbose`. Absent when `output` already IS the raw text. */
   readonly raw?: string;
+  /** Complete human-readable body for the session artifact when the card cap would hide it. */
+  readonly fullOutput?: string;
 }
 
 function cap(value: string, max: number): string {
   return value.length > max ? `${value.slice(0, max)}\n…(truncated)` : value;
+}
+
+function fullOutput(value: string): string | undefined {
+  return value.length > CARD_MAX_CHARS ? value : undefined;
+}
+
+function cappedBody(value: string): { readonly output: string; readonly fullOutput?: string } {
+  const safe = safeTuiText(value);
+  const complete = fullOutput(safe);
+  return { output: cap(safe, OUTPUT_MAX_CHARS), ...(complete !== undefined ? { fullOutput: complete } : {}) };
 }
 
 /** A unified-diff string an edit tool stashed in `result.content.evidence.diff` (UI-G5), if present. */
@@ -425,14 +439,30 @@ function isJsonObject(value: unknown): value is JsonObject {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+/** What decides whether a settled call ran at all. */
+type SettledCall = Pick<ToolResult, "name" | "ok" | "content" | "error" | "metadata">;
+
+/** What the runtime writes on the result of a call it stopped itself (core `runtime.ts`). */
+const RUNTIME_STOP_MARKS = ["runtimeToolDenied", "runtimeToolCallBudgetDenied", "runtimeFinalizationToolCallDenied", "runtimeToolCallRefused"] as const;
+
 /**
- * The tool result's presentation for the card (ST2c): error when failed, else a human summary of its
- * content, plus the raw receipt for `/verbose`.
- *
- * An edit tool's unified diff (evidence.diff) is preferred and passed through VERBATIM so the card
- * renders a clean diff (UI-G5/ST12) and `filesTouchedInDiffs` can still read `tool.output` as a diff.
+ * Whether Omega itself knows that this call was not made: the approval gate rejected it, or the runtime or the sandbox
+ * stopped it and marked the result. A tool writes the text of its own error, after whatever it did, so no text counts.
  */
-export function previewToolResult(result: ToolResult, summary?: string): ToolOutputPreview {
+function stoppedBeforeItRan(result: SettledCall): boolean {
+  if (isJsonObject(result.content) && ownField(result.content, "approval") === "rejected") return true;
+  // No other tool may take the name `load_skill`, so its trust refusal is Omega's own.
+  if (loadSkillTrustRefusal(result.name, result.error, "tui") !== undefined) return true;
+  const metadata = result.metadata;
+  if (metadata == null) return false;
+  const approval = ownField(metadata, "approval");
+  return (isJsonObject(approval) && ownField(approval, "approved") === false)
+    || ownField(metadata, "sandboxRefusal") === "before_run"
+    || RUNTIME_STOP_MARKS.some((mark) => ownField(metadata, mark) !== undefined);
+}
+
+/** The card of a call that never ran (declined, refused by a rule, skipped), or undefined when it ran. */
+function notRunPreview(result: SettledCall): ToolOutputPreview | undefined {
   if (result.ok === false && result.metadata?.toolWithdrawn === true && result.error === "tool withdrawn") {
     return { output: `Tool ${safeTuiText(result.name)}: tool withdrawn. Check /mcp or /tools before retrying.` };
   }
@@ -447,14 +477,9 @@ export function previewToolResult(result: ToolResult, summary?: string): ToolOut
         notInSession !== undefined && result.name === "load_skill" ? `Next: ${notInSession.next}` : `Type /tools to see the session's tool inventory, then ask for the task using a tool this run permits.${notInSession === undefined ? "" : ` Next: ${notInSession.next}`}`
       ].join("\n") };
     }
-    // The CAUSE is in hand and must be rendered. Dropping it left every failed tool reading
-    // "Tool X couldn't complete. [TUI-TOOL-001] Check the connection and configuration, then retry." — the
-    // same eleven words whether the selector was wrong, the site served a CAPTCHA, or the browser had died.
-    // The model already receives `result.error` verbatim on the tool result, so withholding it from the
-    // transcript only blinded the operator and every offline analysis of a run. `safeTuiError` applies the
-    // same redaction + one-line cap to the cause that this module applies to all other external text.
     // GATE-CT-009 — a decline and a skip are not failures; they get their own card and their own
-    // next step. Everything else keeps the failure card byte-identical.
+    // next step.
+    if (!stoppedBeforeItRan(result)) return undefined;
     const notRun = formatTuiToolNotRun(result.name, result.error, result.content);
     if (notRun !== undefined) {
       return { output: notRun };
@@ -462,13 +487,45 @@ export function previewToolResult(result: ToolResult, summary?: string): ToolOut
     if (result.error.startsWith(NO_INTERACTIVE_CHANNEL_REFUSAL) && isJsonObject(result.content) && ownField(result.content, "approval") === "rejected") {
       return { output: safeTuiText(result.error) };
     }
-    return { output: safeTuiError("TUI-TOOL-001", `Tool ${result.name}`, result.error) };
+    // The gate or a hook stopped the call for a reason no card above names. It still did not run.
+    if ((isJsonObject(result.content) && ownField(result.content, "approval") === "rejected") || (result.metadata != null && ownField(result.metadata, "runtimeToolCallRefused") !== undefined)) {
+      return { output: `Tool ${result.name} was not run. [TUI-TOOL-012] ${safeTuiDetailText(result.error)}\nNothing failed and nothing was changed.` };
+    }
+  }
+  return undefined;
+}
+
+/** True when a failed result is a call the tool never started: the operator or a rule stopped it. */
+export function toolCallNeverRan(result: SettledCall): boolean {
+  return notRunPreview(result) !== undefined;
+}
+
+/**
+ * The tool result's presentation for the card (ST2c): error when failed, else a human summary of its
+ * content, plus the raw receipt for `/verbose`.
+ *
+ * An edit tool's unified diff (evidence.diff) is preferred and passed through VERBATIM so the card
+ * renders a clean diff (UI-G5/ST12) and `filesTouchedInDiffs` can still read `tool.output` as a diff.
+ */
+export function previewToolResult(result: ToolResult, summary?: string): ToolOutputPreview {
+  const notRun = notRunPreview(result);
+  if (notRun !== undefined) return notRun;
+  if (result.ok === false && typeof result.error === "string" && result.error.length > 0) {
+    if (result.metadata != null && ownField(result.metadata, "sandboxRefusal") === "after_run") return { output: formatTuiToolRanThenRefused(result.name, result.error) };
+    // The CAUSE is in hand and must be rendered. Dropping it left every failed tool reading
+    // "Tool X couldn't complete. [TUI-TOOL-001] Check the connection and configuration, then retry." — the
+    // same eleven words whether the selector was wrong, the site served a CAPTCHA, or the browser had died.
+    // The model already receives `result.error` verbatim on the tool result, so withholding it from the
+    // transcript only blinded the operator and every offline analysis of a run. `safeTuiDetailText` applies the
+    // same redaction + one-line cap to the cause that this module applies to all other external text.
+    const next = toolFailureNextStep(result.error);
+    return { output: `Tool ${result.name} couldn't complete. [TUI-TOOL-001] ${safeTuiDetailText(result.error)}${next === undefined ? "" : `\n${next}`}` };
   }
   const content = result.content;
   if (content === undefined || content === null) { return { output: "" }; }
   const diff = evidenceDiff(content);
   if (diff !== undefined) {
-    return { output: cap(safeTuiText(diff), OUTPUT_MAX_CHARS) };
+    return cappedBody(diff);
   }
   if (typeof content === "string") {
     // A STRING that is actually an Omega envelope (managed lane, some adapters) used to be capped
@@ -485,14 +542,20 @@ export function previewToolResult(result: ToolResult, summary?: string): ToolOut
           const taskTree = taskTreeResultPresentation(result.name, parsed, result.ok !== false);
           const body = taskTree?.detail ?? toolResultBody(result.name, parsed, summary).text;
           const raw = cap(safeTuiText(content), RAW_MAX_CHARS);
-          const output = cap(safeTuiText(body), OUTPUT_MAX_CHARS);
-          return { output: output.length > 0 ? output : raw, raw };
+          const bodyText = safeTuiText(body);
+          const shown = bodyText.length > 0 ? bodyText : safeTuiText(content);
+          const complete = fullOutput(shown);
+          return {
+            output: cap(shown, OUTPUT_MAX_CHARS),
+            raw,
+            ...(complete !== undefined ? { fullOutput: complete } : {})
+          };
         }
       } catch {
         // Invalid JSON — fall through to the plain-string cap.
       }
     }
-    return { output: cap(safeTuiText(content), OUTPUT_MAX_CHARS) };
+    return cappedBody(content);
   }
   // STRUCTURED content: summarise the VALUE (no cap in play), then cap the prose.
   const taskTree = taskTreeResultPresentation(result.name, content, result.ok !== false);
@@ -501,9 +564,15 @@ export function previewToolResult(result: ToolResult, summary?: string): ToolOut
     try { return boundedPrettyJson(content); } catch { return String(content); }
   })();
   const raw = cap(safeTuiText(rawPretty), RAW_MAX_CHARS);
-  const output = cap(safeTuiText(body), OUTPUT_MAX_CHARS);
+  const bodyText = safeTuiText(body);
+  const shown = bodyText.length > 0 ? bodyText : safeTuiText(rawPretty);
+  const complete = fullOutput(shown);
   // Never emit an empty body when a receipt exists — the raw stays reachable through `/verbose`.
-  return { output: output.length > 0 ? output : raw, raw };
+  return {
+    output: cap(shown, OUTPUT_MAX_CHARS),
+    raw,
+    ...(complete !== undefined ? { fullOutput: complete } : {})
+  };
 }
 
 /** Back-compatible single-string preview (the card body only). */
@@ -522,3 +591,25 @@ export function parseReceipt(raw: string): JsonObject | undefined {
     return undefined;
   }
 }
+
+/** Removed lines the line chat lists: its card for a write has no diff. */
+const REPLACED_LINES_SHOWN = 10;
+
+/**
+ * What the person reads when a whole-file write replaced a version of the file this chat had not seen. The full-screen
+ * card shows the removed lines; the line chat's does not, so there (`surface` "line") they follow the sentence. A file
+ * that is not text, or too long to compare, has no lines to show.
+ */
+export function replacedChangeNotice(content: unknown, surface: "card" | "line" = "card"): string | undefined {
+  if (!isJsonObject(content) || content.changedSinceRead !== true || typeof content.path !== "string") return undefined;
+  const said = `${safeTuiDetailText(content.path)} had changed since this chat last read it, for example in another chat. This write replaced that version.`;
+  const diff = typeof content.replacedDiff === "string" ? safeTuiText(content.replacedDiff).split("\n") : [];
+  const removed = diff.slice(diff.findIndex((line) => line.startsWith("@@")) + 1).filter((line) => line.startsWith("-"));
+  if (removed.length === 0) return said;
+  if (surface === "card") return `${said} The lines it removed are on its card, only the first ones when there are many.`;
+  const rest = removed.length > REPLACED_LINES_SHOWN || diff.at(-1) === "… (cut)" ? ["  …"] : [];
+  return [`${said} These lines are gone:`, ...removed.slice(0, REPLACED_LINES_SHOWN).map((line) => `  ${line.slice(0, 200)}`), ...rest].join("\n  ");
+}
+
+// Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { maskExternalText } from "../../environment-variable-name.js";

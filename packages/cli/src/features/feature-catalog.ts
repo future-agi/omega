@@ -8,8 +8,11 @@
 import { randomUUID } from "node:crypto";
 import { chmodSync, existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { directoryTrustAllowsRelaxations } from "../chat/directory-trust.js";
 import { ensurePrivateOmegaDir } from "../chat/omega-dir.js";
 import { ensureOmegaDirGitignoreFor } from "../chat/omega-dir-gitignore.js";
+import type { ChatConfig } from "../chat/config.js";
+import { projectRunSettingsToWithhold } from "../chat/project-run-settings.js";
 import { connectHomeDir } from "../connect/store.js";
 import { ownField } from "../own-fields.js";
 
@@ -59,8 +62,25 @@ export interface FeatureSnapshot {
 
 export interface FeatureSetResult {
   readonly ok: true;
+  /** True when the value was saved in the project's file and a launch leaves it out until the directory is trusted. */
+  readonly needsTrust?: true;
   readonly feature: FeatureSnapshot;
   readonly file: string;
+}
+
+export interface FeatureResetResult {
+  readonly ok: true;
+  readonly features: readonly FeatureSnapshot[];
+  readonly files: readonly string[];
+  /** Left as they were by a reset of all settings of one project: they are kept for the user in every project. */
+  readonly perUser?: readonly string[];
+}
+
+export interface FeatureUndoResult {
+  readonly ok: true;
+  readonly keys: readonly string[];
+  readonly files: readonly string[];
+  readonly entryId: number;
 }
 
 export interface FeatureErrorResult {
@@ -249,19 +269,19 @@ export function resolveFeatureDefinition(keyOrAlias: string): FeatureDefinition 
   );
 }
 
-function userConfigPath(env: Readonly<Record<string, string | undefined>>): string {
+export function userConfigPath(env: Readonly<Record<string, string | undefined>>): string {
   return path.join(connectHomeDir(env as NodeJS.ProcessEnv), "config.json");
 }
 
-function projectConfigPath(workspaceRoot: string): string {
+export function projectConfigPath(workspaceRoot: string): string {
   return path.join(workspaceRoot, ".omega", "chat.config.json");
 }
 
-function prefsFilePath(env: Readonly<Record<string, string | undefined>>): string {
+export function prefsFilePath(env: Readonly<Record<string, string | undefined>>): string {
   return path.join(connectHomeDir(env as NodeJS.ProcessEnv), "tui-preferences.json");
 }
 
-function readJsonObject(file: string): Record<string, unknown> {
+export function readJsonObject(file: string): Record<string, unknown> {
   if (!existsSync(file)) return {};
   try {
     const parsed = JSON.parse(readFileSync(file, "utf8")) as unknown;
@@ -273,7 +293,7 @@ function readJsonObject(file: string): Record<string, unknown> {
   }
 }
 
-function readJsonStrictForWrite(file: string): Record<string, unknown> {
+export function readJsonStrictForWrite(file: string): Record<string, unknown> {
   if (!existsSync(file)) return {};
   const parsed = JSON.parse(readFileSync(file, "utf8")) as unknown;
   if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
@@ -282,7 +302,7 @@ function readJsonStrictForWrite(file: string): Record<string, unknown> {
   return parsed as Record<string, unknown>;
 }
 
-function writeJsonAtomically(file: string, raw: Record<string, unknown>): void {
+export function writeJsonAtomically(file: string, raw: Record<string, unknown>): void {
   ensurePrivateOmegaDir(path.dirname(file));
   ensureOmegaDirGitignoreFor(file);
   const tmp = `${file}.tmp-${process.pid}-${randomUUID()}`;
@@ -302,7 +322,7 @@ function writeJsonAtomically(file: string, raw: Record<string, unknown>): void {
   }
 }
 
-function unwrapChatSection(raw: Record<string, unknown>): Record<string, unknown> {
+export function unwrapChatSection(raw: Record<string, unknown>): Record<string, unknown> {
   if (
     raw.chat !== undefined &&
     raw.chat !== null &&
@@ -320,7 +340,7 @@ const FORBIDDEN_NESTED_KEYS: ReadonlySet<string> = new Set([
   "constructor",
 ]);
 
-function readNestedKey(obj: Record<string, unknown>, dottedPath: string): unknown {
+export function readNestedKey(obj: Record<string, unknown>, dottedPath: string): unknown {
   const parts = dottedPath.split(".");
   let cursor: unknown = obj;
   for (const part of parts) {
@@ -332,7 +352,7 @@ function readNestedKey(obj: Record<string, unknown>, dottedPath: string): unknow
   return cursor;
 }
 
-function writeNestedKey(obj: Record<string, unknown>, dottedPath: string, value: unknown): void {
+export function writeNestedKey(obj: Record<string, unknown>, dottedPath: string, value: unknown): void {
   const parts = dottedPath.split(".");
   if (parts.some((part) => FORBIDDEN_NESTED_KEYS.has(part))) {
     throw new Error(`Refusing unsafe config path "${dottedPath}".`);
@@ -434,6 +454,37 @@ export function parseFeatureInputValue(
   return { ok: true, value: lc };
 }
 
+/**
+ * The chat features `chat` sets, as a launch reads them: a word in another case, or `on`, is not one of its values.
+ * `pickChatConfig` reads the same, but it loads `@omega/core`, which `omega features` starts without.
+ */
+function featuresAtLaunch(chat: Record<string, unknown>): ChatConfig {
+  const read: Record<string, unknown> = {};
+  for (const def of OMEGA_FEATURES) {
+    if (def.storage !== "chat-config") continue;
+    const raw = readNestedKey(chat, def.configPath);
+    const value = normalizeFeatureValue(def, raw);
+    if (typeof raw !== "string" || raw === value) read[def.configPath] = value;
+  }
+  return read as ChatConfig;
+}
+
+/** The settings of the project's file that a launch here leaves out, because the directory is not trusted. */
+function withheldProjectSettings(
+  projectChat: Record<string, unknown>,
+  userChat: Record<string, unknown>,
+  workspaceRoot: string,
+  env: NodeJS.ProcessEnv,
+): ReadonlySet<string> {
+  const settings = projectRunSettingsToWithhold(
+    featuresAtLaunch(projectChat),
+    featuresAtLaunch(userChat),
+  );
+  return new Set(
+    settings.length > 0 && !directoryTrustAllowsRelaxations({ workspaceRoot, env }) ? settings : [],
+  );
+}
+
 /** Snapshot all Omega features and where their effective values come from. */
 export function listFeatures(options: FeatureIoOptions = {}): readonly FeatureSnapshot[] {
   const env = options.env ?? process.env;
@@ -445,6 +496,7 @@ export function listFeatures(options: FeatureIoOptions = {}): readonly FeatureSn
   const userChat = unwrapChatSection(readJsonObject(userCfgFile));
   const projectChat = unwrapChatSection(readJsonObject(projectCfgFile));
   const prefsRaw = readJsonObject(prefsFile);
+  const withheld = withheldProjectSettings(projectChat, userChat, workspaceRoot, env);
 
   return OMEGA_FEATURES.map((def) => {
     if (def.storage === "tui-prefs") {
@@ -464,7 +516,9 @@ export function listFeatures(options: FeatureIoOptions = {}): readonly FeatureSn
       };
     }
 
-    const projectVal = normalizeFeatureValue(def, readNestedKey(projectChat, def.configPath));
+    const projectVal = withheld.has(def.configPath)
+      ? undefined
+      : normalizeFeatureValue(def, readNestedKey(projectChat, def.configPath));
     const userVal = normalizeFeatureValue(def, readNestedKey(userChat, def.configPath));
     const source: FeatureSnapshot["source"] =
       projectVal !== undefined ? "project" : userVal !== undefined ? "global" : "default";
@@ -490,6 +544,10 @@ export function getFeature(
   if (def === undefined) return undefined;
   return listFeatures(options).find((item) => item.key === def.key);
 }
+
+/** These settings have one value for each user: with `--project` that one is changed, and the answer says so. */
+export const keptPerUser = (key: string): boolean =>
+  resolveFeatureDefinition(key)?.storage === "tui-prefs";
 
 /** Update a feature value in `~/.omega/config.json`, `.omega/chat.config.json`, or `tui-preferences.json`. */
 export function setFeature(
@@ -519,6 +577,7 @@ export function setFeature(
         : userConfigPath(env);
 
   const raw = readJsonStrictForWrite(file);
+  let needsTrust = false;
   if (def.storage === "tui-prefs") {
     writeNestedKey(raw, def.configPath, parsed.value);
     writeJsonAtomically(file, raw);
@@ -529,55 +588,20 @@ export function setFeature(
       writeNestedKey(target, "learning", parsed.value);
     }
     writeJsonAtomically(file, raw);
+    needsTrust =
+      scope === "project" &&
+      withheldProjectSettings(
+        target,
+        unwrapChatSection(readJsonObject(userConfigPath(env))),
+        workspaceRoot,
+        env,
+      ).has(def.configPath);
   }
 
   const snap = getFeature(def.key, options)!;
+  if (needsTrust)
+    return { ok: true, needsTrust, feature: { ...snap, value: parsed.value }, file };
   return { ok: true, feature: snap, file };
-}
-
-/** Reset a feature back to its built-in default by removing its override. */
-export function resetFeature(
-  keyOrAlias: string,
-  options: FeatureIoOptions & { readonly scope?: FeatureScope } = {},
-): FeatureSetResult | FeatureErrorResult {
-  const def = resolveFeatureDefinition(keyOrAlias);
-  if (def === undefined) {
-    return {
-      ok: false,
-      reason: `Unknown feature "${keyOrAlias}". Known features: ${OMEGA_FEATURES.map((f) => f.key).join(", ")}.`,
-    };
-  }
-
-  const env = options.env ?? process.env;
-  const workspaceRoot = options.workspaceRoot ?? process.cwd();
-  const files: string[] = [];
-
-  if (def.storage === "tui-prefs") {
-    const file = prefsFilePath(env);
-    files.push(file);
-    if (existsSync(file)) {
-      const raw = readJsonStrictForWrite(file);
-      writeNestedKey(raw, def.configPath, undefined);
-      writeJsonAtomically(file, raw);
-    }
-  } else {
-    const requestedScope = ownField(options, "scope");
-    const targets: readonly FeatureScope[] =
-      requestedScope !== undefined ? [requestedScope] : ["project", "global"];
-    for (const scope of targets) {
-      const file = scope === "project" ? projectConfigPath(workspaceRoot) : userConfigPath(env);
-      files.push(file);
-      if (!existsSync(file)) continue;
-      const raw = readJsonStrictForWrite(file);
-      const target = unwrapChatSection(raw);
-      writeNestedKey(target, def.configPath, undefined);
-      if (def.key === "memory") writeNestedKey(target, "learning", undefined);
-      writeJsonAtomically(file, raw);
-    }
-  }
-
-  const snap = getFeature(def.key, options)!;
-  return { ok: true, feature: snap, file: files[0]! };
 }
 
 export function formatFeatureValue(value: boolean | string): string {

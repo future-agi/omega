@@ -43,7 +43,7 @@ describe("CLI & PTY TUI red-team regressions (B-P1-01..06, B-P2-02..03)", () => 
           anthropic: {}
         }
       }),
-      "utf8"
+      { encoding: "utf8", mode: 0o600 } // a key file others can read is refused
     );
 
     const status = inspectFastAuthStatus({ HOME: home }, home);

@@ -28,7 +28,7 @@ The sandbox and directory trust constrain what `omega chat` can touch. Read [App
 
 ## Smallest working example
 
-A script can select reduced trust without an interactive trust question. A launch flag can change a saved decision, but changing a saved `reduced` to `trusted` needs a terminal:
+A script can select reduced trust without a trust question. A launch flag can change a saved decision, but changing a saved `reduced` to `trusted` needs a terminal:
 
 <!-- verified-by: examples/docs/chat/ch1/trust.test.ts -->
 ```bash
@@ -62,7 +62,37 @@ The [chat safety options](approvals-and-safety.md#options) list the trust flag, 
 
 ## The sandbox
 
-The file tools read and write inside the workspace only. Six programs are refused outright (`rm`, `sudo`, `shutdown`, `reboot`, `mkfs`, `dd`), and five paths are protected in every mode: `.git`, `.env`, `.ssh`, `secrets` and `.omega`. The home directory's credential stores are protected the same way: `~/.ssh`, `~/.aws`, `~/.gnupg`, `~/.config/gcloud`, `~/.kube`, `~/.docker/config.json`, `~/.netrc`, `~/.git-credentials`, `~/.config/gh`, `~/.npmrc`, `~/.pypirc`, `~/.cargo/credentials`, `~/.cargo/credentials.toml`, `~/.azure`, `~/.terraform.d`, `~/.config/op` and `~/Library/Keychains`. Paths are checked after they resolve, so `cat .env` is refused while `.env.example` and `.gitignore` are not.
+The file tools read and write inside the workspace only. Six programs are refused outright (`rm`, `sudo`, `shutdown`, `reboot`, `mkfs`, `dd`), and five paths are protected: `.env` and `.ssh` in any folder of the workspace, and `.git`, `.omega` and `secrets` at its root. In every mode the file tools refuse them, and so does a shell command that names one to read it. Of the last three only the one at the root counts: the agent can read and change `packages/api/.omega`. It can read the `.git` of a nested repository, a submodule or a worktree, but not write it: the file tools refuse the write, and so does the shell for a command such as `mv sub/.git old`. A command that may read or write it, such as `python3 check.py sub/.git`, asks first, and runs without a question under full access (`--dangerously-allow-all-tools`), as `echo x > sub/.git/new` does. `.env` includes its variants, such as `.env.local` and `.env.production`, but not templates: a name that ends in `.example`, `.sample`, `.template` or `.dist`. The file tools, searches and diffs cover every variant. A shell command covers the usual ones (`local`, `dev`, `development`, `test`, `staging`, `prod`, `production`, `preview` and `ci`, each also with `.local` after it), because another word such as `.env.PORT` can be a filter for `jq`. A quoted pattern that starts with a protected name, such as `rg KEY -g '.env*'`, is refused too, unless the command leaves those files out; `.git*` is allowed. Name the files you want in place of the pattern, as in `rg KEY -g '.env.example'`. The home directory's credential stores are protected the same way: `~/.ssh`, `~/.aws`, `~/.gnupg`, `~/.config/gcloud`, `~/.kube`, `~/.docker/config.json`, `~/.netrc`, `~/.git-credentials`, `~/.config/gh`, `~/.npmrc`, `~/.pypirc`, `~/.cargo/credentials`, `~/.cargo/credentials.toml`, `~/.azure`, `~/.terraform.d`, `~/.config/op` and `~/Library/Keychains`. Paths are checked after they resolve, so `cat .env` is refused while `.env.example` and `.gitignore` are not.
+
+Some commands ask first, and run without a question under full access:
+
+- one that only lists protected names, such as `find . -name '.env*'`
+- one that creates or changes a variant, or a `.env` in a subfolder, such as `cp .env.example .env.local`, `touch .env.local` or `echo PORT=3000 >> .env.local`
+- one that has a program load such a file, such as `node --env-file=.env.local app.js`, `source .env.local` or `docker build --secret id=env,src=.env.local .`: that program can read the file and may show its values
+
+Name the file directly in these. A line that reaches it through a variable, a loop or `bash -c`, or with `install` or `rsync`, is refused. A commit message, the text of a pull request or the name of a test may mention such a file. The `.env` at the root of the workspace stays refused in all of these, apart from `docker build --secret`.
+
+### Let the agent read a protected file
+
+A refusal ends with the entry to add, where listing the file is enough. List it in your own `~/.omega/config.json` (or `$OMEGA_HOME/config.json`):
+
+<!-- verified-by: packages/cli/src/chat/allowed-reads.test.ts -->
+```json
+{ "sandbox": { "allowRead": [".env.local", "packages/api/.env"] } }
+```
+
+- A name, such as `.env.local`, `.env.*` or `.ssh`, counts in every folder of the workspace. `.env.*` does not include `.env`.
+- An entry with a `/` is one path: from the workspace, absolute, or from your home with `~/`. `./.env` is the `.env` at the root only.
+- It holds for file reads, `grep`, `find_files` and shell commands, in chat, `omega web` and for society members, from the next session on.
+- It is for reading. A command that only reads, such as `cat`, `grep` or `node --env-file=.env.local app.js`, runs. The file tools refuse to change the file, and so does the command check for a command it knows to change one, such as `mv` or `sed -i`. A command that may do either, such as `python3 check.py .env.local`, asks first. In a chat, so does one that runs a program or can send something out, `node --env-file=.env.local app.js` included, in a turn where the agent also read a project file or a web page. A program that you let run can change the file, as it can any other file of the workspace.
+- A project's own config cannot set it: Omega ignores it there and says so. Omega's own folder cannot be listed. [Managed settings](managed-settings.md) can turn it off with `sandbox.disableAllowRead`.
+- The diffs chat puts in a model prompt and the files an instruction file imports leave protected files out as before.
+
+A script without full access has nobody to ask, so a command that would ask is declined there, and the refusal says whether listing the file is enough or the script needs full access. Your own `!` line may load such a file without a question.
+
+A script started with full access, where nobody can answer (piped input, or a prompt given as an argument), may use `.env.<name>` files and a `.env` in a subfolder without this setting. Omega then prints one line on stderr for each file (the first five are named): it can hold secrets. The `.env` at the root and the other protected names stay refused there too, and society members and background lanes need the setting.
+
+Where commands run without a kernel sandbox, a line that looks harmless but, through a variable, makes its program start or load something else asks too, such as `PATH=./x:$PATH git status` or `HOME=x git log`. A program that runs your project's code anyway is not affected: `PATH=node_modules/.bin:$PATH eslint .` runs as before. With another folder of your project in front of `PATH`, any program asks. In a kernel sandbox these lines run without a question, and so they do in `omega web`, which cannot ask.
 
 A session's turns and `!` commands share one `$TMPDIR`, deleted when the session ends. On macOS, shell commands run under Seatbelt kernel confinement; on Linux (kernel 5.13+ with Landlock LSM), shell commands run under Linux Landlock kernel write confinement. Network `off` and `allowlist` on Linux need an unprivileged network namespace; Landlock is not used for them because it filters TCP only (UDP would stay open), so where user namespaces are restricted those settings refuse every command instead. Kernel confinement keeps shell writes inside the workspace plus that private `$TMPDIR` (writes to `/tmp`, `/var/tmp`, and `$HOME` outside the workspace are denied). Set `OMEGA_SHELL_CONFINEMENT=required` to fail closed if kernel confinement is unavailable on Linux (recovery: enable the Landlock LSM in your kernel, use a Docker sandbox, or set `OMEGA_SHELL_CONFINEMENT=off`). Chat also accepts `--sandbox-network <full|allowlist|off>` (`OMEGA_SANDBOX_NETWORK`) and `--sandbox-egress-allowlist <hosts>` (`OMEGA_SANDBOX_EGRESS_ALLOWLIST`), and enterprise administrators can lock sandbox, mode, tool, hook, MCP, auth, and model policies via [Managed settings and permission profiles](managed-settings.md). With confinement on, `rm` moves from refused to asked every time, because a delete cannot leave the workspace. `/sandbox --json` reports the mechanism in force. A running session cannot switch its own sandbox off.
 
@@ -72,7 +102,7 @@ Chat's own shell commands run with full network. The project `omega init` writes
 
 - `/sandbox --json` and `/permissions --json` carry `networkNone`: `enforceable`, `backend` (`local`, `docker` or `refused`), `reason`, Docker's answer and a one-line `fix`. `/sandbox` and `/permissions` print it as one line where it is not enforceable.
 - A first launch prints one `Sandbox:` line, only where it matters: chat's own shell gets no mount namespace here, or this host cannot hold network "none" for a local sandbox and the workspace's `omega.agent.json` sets a sandbox with `network: "none"`, or a local one with `network: "egress"`. Line mode prints it before the setup guidance; the full-screen interface shows it as a system message before anything you typed runs. A first launch is a session with nothing to resume in a project whose setup has not completed. Otherwise it prints nothing about the sandbox.
-- Chat's own shell: where the session runs `shell` and `terminal_exec` on this host and the host makes no Linux mount namespace (restricted user namespaces), the line says `the shell tool runs without filesystem isolation, so every command asks first`: protected paths are put back after a command, not made read-only before it, and home credential stores stay readable. Commands are then treated as in a reduced directory: no command runs unasked, even a low-risk one in a trusted directory, and `/approve` grants and saved rules ask again; the approval card offers only once or deny, and `/permissions` says every command asks. `omega doctor sandbox` shows the probe and fixes.
+- Chat's own shell: where the session runs `shell` and `terminal_exec` on this host and the host makes no Linux mount namespace (restricted user namespaces), the line says `the shell tool runs without filesystem isolation, so every command asks first`: a program that a command starts can change the protected paths at the top of the workspace, which is found after the command (it then fails, and the change stays) unless the program is left running and changes them later, and home credential stores stay readable. Commands are then treated as in a reduced directory: no command runs unasked, even a low-risk one in a trusted directory, and `/approve` grants and saved rules ask again; the approval card offers only once or deny, and `/permissions` says every command asks. `omega doctor sandbox` shows the probe and fixes. Where the mount namespace works and only Landlock is missing (it needs `python3` and a kernel that has it), the line says `shell commands can change files outside the workspace, so every command asks first`: the credential stores stay hidden, but writes are not kept in the workspace.
 - The line names the cause in a few words, `no user namespaces` where a kernel setting restricts them, then chat's shell clause, then `code scripts run in Docker` where it is true (see [when it applies here](../reference/cli/doctor.md#this-hosts-sandbox)), then what happens to the project's shell commands on this host: they run in Docker (a docker sandbox, and Docker answers), need Docker (a docker sandbox, and Docker does not answer), or are refused (a local sandbox; for network "none" where Docker answers, the line adds that a docker sandbox works here). For example, on Ubuntu 24.04 without Docker, in an `omega init` project:
 
 <!-- verified-by: packages/cli/src/chat/sandbox-start-line.test.ts -->
@@ -86,7 +116,7 @@ On Linux the first of these runs the namespace probe and, where it fails, `docke
 
 <details><summary>Source</summary>
 
-The denied programs and protected paths: `packages/cli/src/chat/sandbox-policy.ts:19-76`. The launch line and the project check: `packages/cli/src/chat/sandbox-start-line.ts`; `omega doctor sandbox`: `packages/cli/src/doctor/sandbox-command.ts`. The network-"none" report and the earlier first-run note (`chatNetworkNoneNotice`, which only its test calls): `packages/cli/src/chat/sandbox-policy.ts:250-360` and, for the note without the kernel setting, `packages/cli/src/chat/sandbox-policy.ts:334-346`, with Docker's check, `userns-remap` and rootless included, at `packages/core/src/sandbox-network-host.ts:154-209` and the fix at `packages/core/src/sandbox-network-fix.ts:213-224`, and the launch check at `packages/cli/src/chat-command.ts:1820-1824` and, in the full-screen interface, at `packages/cli/src/chat/tui/live-controller.ts:9755-9760`. Confinement and `rm`: `packages/cli/src/chat/sandbox-policy.ts:393-410`; the platform check, `packages/core/src/sandbox-shell-confinement.ts:447-458`. `/sandbox off` is refused at `packages/cli/src/chat/config-surface.ts:902-911`, which `trust.test.ts` pins.
+The denied programs and protected paths: `packages/cli/src/chat/sandbox-policy.ts:19-76`. The launch line and the project check: `packages/cli/src/chat/sandbox-start-line.ts`; `omega doctor sandbox`: `packages/cli/src/doctor/sandbox-command.ts`. The network-"none" report and the earlier first-run note (`chatNetworkNoneNotice`, which only its test calls): `packages/cli/src/chat/sandbox-policy.ts:250-360` and, for the note without the kernel setting, `packages/cli/src/chat/sandbox-policy.ts:334-346`, with Docker's check, `userns-remap` and rootless included, at `packages/core/src/sandbox-network-host.ts:154-209` and the fix at `packages/core/src/sandbox-network-fix.ts:213-224`, and the launch check at `packages/cli/src/chat-command.ts:1814-1818` and, in the full-screen interface, at `packages/cli/src/chat/tui/live-controller.ts:10126-10131`. Confinement and `rm`: `packages/cli/src/chat/sandbox-policy.ts:393-410`; the platform check, `packages/core/src/sandbox-shell-confinement.ts:447-458`. `/sandbox off` is refused at `packages/cli/src/chat/config-surface.ts:1052-1061`, which `trust.test.ts` pins.
 
 The wording of the earlier first-run note, which `chatNetworkNoneNotice` builds and a test calls, and a launch does not print. It names code scripts and, with Docker:
 
@@ -118,11 +148,11 @@ A society checks them before each member call.
 
 Past a budget, it starts no further member and returns its members' finished work with the budget named (`session token budget`).
 
-`/cost` and `/usage` report spend so far, with society, task-tree, lane and delegated calls included.
+`/cost` and `/usage` report spend so far, with society, task-tree, lane, delegated and answer-check calls included.
 
 See [Costs in the terminal chat](../production/cost-and-budgets.md#costs-in-the-terminal-chat).
 
-The hard `--spend-*` flags are refused at launch with a pointer to `omega code-worker`, where they block calls before they are made.
+The hard `--spend-*` flags are refused at launch with a pointer to `omega code-worker`, where they block calls beforehand.
 
 The CLI sends anonymous product analytics and scrubbed crash reports by default, never in CI or test environments. It never asks: the first run prints a one-time notice that says how to turn it off. The transcript above was taken with telemetry off (`telemetry=false`). Studio and the agent server that `omega serve` starts have their own setting ([Telemetry reference](../reference/telemetry.md)); `omega telemetry off` turns both off. Turn it off any time with `omega telemetry off`, `OMEGA_TELEMETRY=0`, `DO_NOT_TRACK=1`, or `telemetry: false` in config; see [Telemetry and crash reporting](telemetry.md) for the exact allow-listed events, scrubbing rules, and self-hosting options. The CLI also makes three automatic network requests, each with an opt-out:
 
@@ -134,20 +164,20 @@ With `FI_API_KEY` and `FI_SECRET_KEY` set, each chat turn's trace also goes to [
 
 <details><summary>Source</summary>
 
-The spend refusal: `packages/cli/src/chat/spend-cap-guard.ts:1-32` and `:74-83`, called at `packages/cli/src/chat-command.ts:555-567`. The network requests and their opt-outs: `packages/cli/src/chat/privacy-surface.ts:17-54`; the Future AGI line in `/privacy` (`packages/cli/src/chat/privacy-surface.ts:150-160`).
+The spend refusal: `packages/cli/src/chat/spend-cap-guard.ts:1-32` and `:74-83`, called at `packages/cli/src/chat-command.ts:561-573`. The network requests and their opt-outs: `packages/cli/src/chat/privacy-surface.ts:17-54`; the Future AGI line in `/privacy` (`packages/cli/src/chat/privacy-surface.ts:150-160`).
 
 </details>
 
 ## How it behaves under failure
 
 - **Nobody to ask in a reduced directory.** A command, network tool or forge tool stops the run, and refusals are listed ([Directory trust](sandbox-and-safety-trust.md#directory-trust)). For other approval failures, see [Approvals and safety](approvals-and-safety.md#how-it-behaves-under-failure).
-- **A protected path** is refused by the sandbox in every mode, `full-access` included, and no approval can let it through. A search or a `/review` over the project leaves it out and says so.
-- **A tampered rules file or trust log** fails keyed verification and is not honored. The next save moves it aside to `*.corrupt-<time>` rather than deleting it.
-- **A full-screen card left open** waits for you, however long it takes. An unattended run sets an auto-deny timeout with `OMEGA_TUI_APPROVAL_TIMEOUT_MS`, and a card that times out denies.
+- **A protected path** is refused by the sandbox in every mode, `full-access` included, and no approval can let it through. A search or a `/review` over the project leaves it out and says so. A line that is too long or nested too deeply to check to its end is the exception. Its card says that deny rules and protected paths were not applied, and a yes runs that line once. Omega refuses it when nobody can answer, when a managed policy is set, and when the permission profile has a deny rule for commands. In full access where nobody can answer, a line of which only a part was left unchecked runs, and one warning on stderr names that part. It is refused there too once a deny or ask rule, a managed policy or `protectIgnoredPaths` is set.
+- **A tampered rules file or trust log** fails keyed verification and is not honored. The next save moves it aside to `*.corrupt-<time>`.
+- **A full-screen card left open** waits for you. An unattended run sets an auto-deny timeout with `OMEGA_TUI_APPROVAL_TIMEOUT_MS`, and a card that times out denies.
 
 <details><summary>Source</summary>
 
-Headless decisions: `packages/cli/src/chat/reduced-run-stop.ts:113-133` and `:267-276`. Policy refusals before a prompt: `packages/cli/src/chat/approval-gate.ts:1132-1140`. Fail-closed stores: `packages/cli/src/chat/approval-rules.ts:20-25` and `packages/cli/src/chat/directory-trust.ts:20-30`. The unattended auto-deny: `packages/cli/src/chat/tui/components/ApprovalOverlay.tsx:129-182`.
+Headless decisions: `packages/cli/src/chat/reduced-run-stop.ts:113-133` and `:267-276`. Policy refusals before a prompt: `packages/cli/src/chat/approval-gate.ts:1168-1176`. Fail-closed stores: `packages/cli/src/chat/approval-rules.ts:20-25` and `packages/cli/src/chat/directory-trust.ts:21-31`. The unattended auto-deny: `packages/cli/src/chat/tui/components/ApprovalOverlay.tsx:130-183`.
 
 </details>
 
@@ -170,7 +200,7 @@ Headless decisions: `packages/cli/src/chat/reduced-run-stop.ts:113-133` and `:26
 >
 <details><summary>Source</summary>
 
-Linux confinement: `packages/core/src/sandbox-shell-confinement.ts:447-458` and `packages/cli/src/chat/sandbox-policy.ts:393-410`. Lines that match no pattern, `npm test` among them: `packages/cli/src/chat/approval-gate.ts:1005-1010`. The silent line-mode case is stated at `packages/cli/src/chat/directory-trust.ts:414-420`. Read-only members: `packages/cli/src/chat/delegate-society-wiring.ts:1-12`; coder worktrees and merge review: `packages/cli/src/chat/background-worktrees.ts:103-148` and `packages/cli/src/chat/background-merge-review.ts:13-34`.
+Linux confinement: `packages/core/src/sandbox-shell-confinement.ts:447-458` and `packages/cli/src/chat/sandbox-policy.ts:393-410`. Lines that match no pattern, `npm test` among them: `packages/cli/src/chat/approval-gate.ts:1037-1042`. The silent line-mode case is stated at `packages/cli/src/chat/directory-trust.ts:415-421`. Read-only members: `packages/cli/src/chat/delegate-society-wiring.ts:1-12`; coder worktrees and merge review: `packages/cli/src/chat/background-worktrees.ts:103-148` and `packages/cli/src/chat/background-merge-review.ts:13-34`.
 
 </details>
 

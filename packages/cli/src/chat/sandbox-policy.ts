@@ -17,7 +17,7 @@ import {
 } from "@omega/core";
 
 export const CHAT_DENIED_COMMANDS: readonly string[] = ["rm", "sudo", "shutdown", "reboot", "mkfs", "dd"];
-export const CHAT_FORBIDDEN_PATHS: readonly string[] = [".git", ".env", ".ssh", "secrets", ".omega"];
+export const CHAT_FORBIDDEN_PATHS: readonly string[] = [".git", ".env", ".ssh", "secrets", ".omega"]; /** The names protected at any depth, with the variants of `.env` (`.env.local`) and not its templates (`.env.example`). The others count at the root only: a `secrets` folder further down is often ordinary source code, and a package has an `.omega` of its own. */ export const CHAT_FORBIDDEN_NAMES: readonly string[] = [".env", ".ssh", ".env.*"]; /** The names that may be read at any depth and never written: a nested repository, a submodule or a worktree has a `.git` of its own. */ export const CHAT_READ_ONLY_NAMES: readonly string[] = [".git"];
 
 /** Credential stores (directories and single files) under the user's home that chat never reads or writes (shell and file tools): the list core's kernel denies. */
 export const CHAT_HOME_SECRET_DIRS: readonly string[] = SANDBOX_DEFAULT_HOME_SECRET_PATHS;
@@ -33,7 +33,7 @@ function chatHomeSecretPaths(): string[] {
  * path) so a shell command cannot exfiltrate `auth.json`, `connect.json`, or stored API keys from
  * Omega's own home directory.
  */
-function chatOmegaVaultPaths(
+export function chatOmegaVaultPaths(
   workspaceRoot?: string,
   env: Record<string, string | undefined> = process.env
 ): string[] {
@@ -165,7 +165,7 @@ export interface ChatSandboxPolicyOptions {
   /** Secret protected paths to downgrade to write-only (reads restored). */
   readonly kernelReadableProtectedPaths?: readonly string[];
   /** Treat Git's current ignored paths as protected from writes. */
-  readonly protectIgnoredPaths?: boolean;
+  readonly protectIgnoredPaths?: boolean; /** Set for a script with full access, where nobody can answer: it may use `.env.local` and a `.env` in a subfolder, and each path or command that was let through is given here. */ readonly onEnvFile?: (text: string, cwd?: string) => void;
   /** Explicit credential names to pass to chat shell commands. */
   readonly secretEnv?: readonly string[];
   /** Stable per-lane variables inherited by every command in an isolated lane. */
@@ -199,11 +199,11 @@ export function resolveChatShellEnvironment(
 }
 
 export function chatSandboxPolicy(root: string, options: ChatSandboxPolicyOptions = {}): LocalSandboxPolicy {
-  const containerFullAccess = options.containerFullAccess === true; const antiLeak: SandboxAntiLeakPolicy = {
+  const containerFullAccess = options.containerFullAccess === true; const reads = personAllowedReads(CHAT_FORBIDDEN_PATHS, root, chatOmegaVaultPaths(root), options.env); const antiLeak: SandboxAntiLeakPolicy = {
     forbiddenPaths: containerFullAccess
       ? [".omega", ...chatHomeSecretPaths(), ...chatOmegaVaultPaths(root)]
       : chatForbiddenPaths(root),
-    forbiddenCommandTokens: [...CHAT_FORBIDDEN_COMMAND_TOKENS],
+    forbiddenNames: containerFullAccess ? [] : options.onEnvFile !== undefined && loadManagedSettings(options.env ?? process.env).settings.sandbox?.disableAllowRead !== true ? namesForFullAccessScript(CHAT_FORBIDDEN_NAMES) : CHAT_FORBIDDEN_NAMES, readOnlyNames: containerFullAccess ? [] : CHAT_READ_ONLY_NAMES, ...reads, forbiddenCommandTokens: [...CHAT_FORBIDDEN_COMMAND_TOKENS],
     // Reading every Git object and runtime-state artifact before and after each terminal command
     // makes one shell turn proportional to repository history + local session history, and can
     // transiently buffer multi-gigabyte files. Keep both trees forbidden and mutation-checked, but
@@ -243,7 +243,7 @@ export function chatSandboxPolicy(root: string, options: ChatSandboxPolicyOption
     },
     confineShell: (() => { const eff = resolveEffectiveChatShellConfinement(options); return eff === "required" ? "required" : containerFullAccess ? "off" : eff; })(),
     ...(options.extraWritablePaths !== undefined ? { extraWritablePaths: options.extraWritablePaths } : {}), ...resolveEffectiveChatNetworkFields(options),
-    kernelReadableProtectedPaths: options.kernelReadableProtectedPaths ?? resolveChatKernelReadablePaths(options.env)
+    kernelReadableProtectedPaths: [...(options.kernelReadableProtectedPaths ?? resolveChatKernelReadablePaths(options.env)), ...kernelReadableReads(reads.allowedReads)]
   };
 }
 
@@ -549,3 +549,9 @@ function resolveEffectiveChatNetworkFields(
 }
 
 import { ownField, regExpTest } from "../own-fields.js";
+import { namesForFullAccessScript, personAllowedReads } from "./allowed-reads.js";
+
+/** The protected paths that the person's `sandbox.allowRead` also opens for commands, as the operating system's rules name them. */
+export function kernelReadableReads(allowedReads: readonly string[] = []): readonly string[] {
+  return [...CHAT_FORBIDDEN_PATHS.filter((entry) => allowedReads.includes(`./${entry}`)), ...allowedReads.filter(isChatHomeSecretPath)];
+}

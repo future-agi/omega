@@ -26,7 +26,7 @@ function review(estTokens: number): ContextReviewInput {
 
 describe("canonicalizeModelAlias (M7 model-name shorthand)", () => {
   it("maps anthropic shorthands to canonical ids", () => {
-    expect(canonicalizeModelAlias("anthropic", "opus")).toBe("claude-opus-5-5");
+    expect(canonicalizeModelAlias("anthropic", "opus")).toBe("claude-opus-5-6");
     expect(canonicalizeModelAlias("anthropic", "sonnet")).toBe("claude-sonnet-5-5");
     expect(canonicalizeModelAlias("anthropic", "haiku")).toBe("claude-haiku-5-5");
     expect(canonicalizeModelAlias("anthropic", "fable")).toBe("claude-fable-5-1");
@@ -85,7 +85,7 @@ describe("canonicalizeModelAlias (M7 model-name shorthand)", () => {
   });
 
   it("is case-insensitive and trims", () => {
-    expect(canonicalizeModelAlias("anthropic", "  OPUS ")).toBe("claude-opus-5-5");
+    expect(canonicalizeModelAlias("anthropic", "  OPUS ")).toBe("claude-opus-5-6");
     expect(canonicalizeModelAlias("openai", "GPT")).toBe("gpt-5.5");
   });
 
@@ -102,6 +102,16 @@ describe("canonicalizeModelAlias (M7 model-name shorthand)", () => {
     expect(canonicalizeModelAlias("google", "gemini-flash")).toBe(DEFAULT_MODELS.google);
     // An explicit id is still the caller's choice and passes through.
     expect(canonicalizeModelAlias("google", "gemini-2.5-flash")).toBe("gemini-2.5-flash");
+  });
+
+  it("names no shorthand after a model its vendor has ended", () => {
+    // Moonshot ended the K2 models and Perplexity sonar-reasoning; both name these replacements.
+    expect(canonicalizeModelAlias("moonshot", "kimi")).toBe(DEFAULT_MODELS.moonshot);
+    expect(canonicalizeModelAlias("moonshot", "kimi-k2")).toBe("kimi-k3.1-pro");
+    expect(canonicalizeModelAlias("perplexity", "sonar-reasoning")).toBe("sonar-reasoning-pro");
+    // Alibaba ended qwen-turbo in two of its regions only: no shorthand offers it, and the id still passes through.
+    expect(modelAliasNames("qwen")).not.toContain("qwen-turbo");
+    expect(canonicalizeModelAlias("qwen", "qwen-turbo")).toBe("qwen-turbo");
   });
 
   it("passes unknown ids through unchanged (never guesses)", () => {

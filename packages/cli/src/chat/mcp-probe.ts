@@ -11,6 +11,7 @@
  * VALUES are never read into copy: auth lines carry env-var NAMES + a set/missing verdict only.
  */
 import { isMcpCredentialAdmissionError, type McpClient } from "@omega/core";
+import { settlePluginConfinement } from "./plugin-confinement.js";
 import { createChatMcpClient, latchMcpCredentialAdmissionRefusal } from "./mcp-bridge.js";
 import {
   classifyMcpFailure,
@@ -102,7 +103,8 @@ export async function probeMcpServer(server: McpProbeTarget, io: McpProbeIo = {}
   let client: McpClient | undefined;
   let timer: NodeJS.Timeout | undefined;
   try {
-    client = io.mcpClientFactory !== undefined ? io.mcpClientFactory(server) : createChatMcpClient(server, env);
+    const [settled = server] = await settlePluginConfinement([server], env);
+    client = io.mcpClientFactory !== undefined ? io.mcpClientFactory(server) : createChatMcpClient(settled, env);
     const tools = await Promise.race([
       client.listTools(),
       new Promise<never>((_, reject) => {
@@ -144,7 +146,7 @@ export async function probeMcpServer(server: McpProbeTarget, io: McpProbeIo = {}
       failure: hint.kind,
       headline: hint.headline,
       note: hint.note,
-      error: raw.slice(0, 120)
+      error: cutForDisplay(shownMcpError(raw, server), 120)
     };
   } finally {
     if (timer !== undefined) {
@@ -208,7 +210,7 @@ export function formatMcpAddProbeNote(name: string, probe: McpProbeResult): stri
   }
   return [
     `✗ "${name}" didn't connect — saved disabled (config kept; startup skips it until it works)`,
-    probe.note,
+    ...probeNoteLines(probe.note).map(laidOutLine),
     `  recovery: fix it, then /mcp enable ${name} loads it — no restart · omega mcp test ${name} re-probes`
   ].join("\n");
 }
@@ -239,7 +241,7 @@ export function formatMcpBridgeOfferToolList(offer: {
   readonly toolNames: readonly string[];
 }): string {
   const total = offer.toolNames.length;
-  const shown = offer.toolNames.slice(0, TOOL_LIST_CAP).join(", ");
+  const shown = offer.toolNames.slice(0, TOOL_LIST_CAP).map((tool) => consentText(tool, CONSENT_NAME_MAX)).join(", ");
   const more = total - Math.min(total, TOOL_LIST_CAP);
   const list = total === 0 ? "(none reported)" : `${shown}${more > 0 ? `, +${more} more` : ""}`;
   return `"${offer.name}" — ${total} tool${total === 1 ? "" : "s"}: ${list} — bridge all? [Y/n]`;
@@ -252,9 +254,7 @@ export function formatMcpTestReport(
   scope: string,
   env: NodeJS.ProcessEnv = process.env
 ): string {
-  const target = server.url !== undefined
-    ? server.url
-    : `${server.command ?? "?"}${server.args !== undefined && server.args.length > 0 ? " " + server.args.join(" ") : ""}`;
+  const target = shownMcpServer(server);
   const enabled = server.enabled !== false;
   const lines = [
     `MCP probe "${server.name}" (${scope} scope)`,
@@ -265,14 +265,14 @@ export function formatMcpTestReport(
     `  status:    ${probe.connected ? "✓" : "✗"} ${formatMcpProbeStatus(probe)}`
   ];
   if (probe.connected) {
-    const shown = probe.toolNames.slice(0, TOOL_LIST_CAP).join(", ");
+    const shown = probe.toolNames.slice(0, TOOL_LIST_CAP).map((tool) => consentText(tool, CONSENT_NAME_MAX)).join(", ");
     const more = probe.toolCount - Math.min(probe.toolCount, TOOL_LIST_CAP);
     lines.push(`  tools:     ${probe.toolCount}${probe.toolCount > 0 ? ` — ${shown}${more > 0 ? `, +${more} more` : ""}` : ""}`);
   } else {
-    lines.push(probe.note);
+    lines.push(...probeNoteLines(probe.note));
     lines.push(`  retry:     omega mcp test ${server.name}`);
   }
-  return lines.join("\n") + "\n";
+  return lines.map(laidOutLine).join("\n") + "\n";
 }
 
 /** Machine receipt for `omega mcp test <name> --json` — secret values never printed. */
@@ -297,4 +297,15 @@ export function mcpTestJsonReceipt(
       : { failure: probe.failure, error: probe.error, note: probe.note }),
     safety: { secretValuesPrinted: false, serverKeptRunning: false }
   };
+}
+
+// Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { CONSENT_NAME_MAX, consentText, laidOutLine } from "../consent-text.js";
+import { cutForDisplay } from "../display-cut.js";
+import { shownMcpError, shownMcpServer } from "../mcp-shown-server.js";
+
+/** A probe note is a headline and one details line: a line break inside the server's own error text stays in that line. */
+function probeNoteLines(note: string): string[] {
+  const details = note.indexOf("\n    details: ");
+  return details === -1 ? [note] : [note.slice(0, details), note.slice(details + 1)];
 }

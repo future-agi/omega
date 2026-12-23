@@ -152,7 +152,7 @@ export async function main(memory: MemoryStore) {
 
 <details><summary>Source</summary>
 
-Recall searches the store with the run's tenant ids at `packages/core/src/contexts.ts:242-254`, and the result goes into the system prompt at `packages/core/src/runtime.ts:11199`, under the heading written at `packages/memory/src/stores/memory.ts:5786-5788` and `packages/memory/src/stores/memory.ts:6304-6305`. With memory and `writeUserMessages` enabled, the runtime submits the user turn's semantic goal as a `session` record; screening or persistence can skip the write (`packages/core/src/runtime.ts:10169-10232`). This store's `search` loads, admits and ranks the records in your process at `packages/memory/src/backends/memory-sqlite-vector.ts:294-315`; a nonempty `tags` filter requires a record to carry at least one of the given tags at `packages/memory/src/types.ts:916-920`.
+Recall searches the store with the run's tenant ids at `packages/core/src/contexts.ts:242-254`, and the result goes into the system prompt at `packages/core/src/runtime.ts:11218`, under the heading written at `packages/memory/src/stores/memory.ts:5786-5788` and `packages/memory/src/stores/memory.ts:6304-6305`. With memory and `writeUserMessages` enabled, the runtime submits the user turn's semantic goal as a `session` record; screening or persistence can skip the write (`packages/core/src/runtime.ts:10188-10251`). This store's `search` loads, admits and ranks the records in your process at `packages/memory/src/backends/memory-sqlite-vector.ts:294-315`; a nonempty `tags` filter requires a record to carry at least one of the given tags at `packages/memory/src/types.ts:916-920`.
 
 </details>
 
@@ -261,7 +261,7 @@ With `"multi-tenant"`, a `put` also throws `MemoryScopeError` before the store w
 
 `database` hands the store a SQLite handle you already opened: a `node:sqlite` `DatabaseSync`, a pooled connection, or any object with `exec`, `prepare` and `close`. When you pass one, the store ignores `databasePath` and does not close your handle. When you omit it, the store opens `databasePath` itself with write-ahead logging and closes that handle in `close()`.
 
-`timeoutMs` is how long a write on the store's own handle waits for another connection's lock before it fails with a `database is locked` error. It is 5,000 ms by default and applies only when the store opens the handle; set the timeout on your own handle when you pass `database`. Raise it when several processes write the same file.
+`timeoutMs` is how long a write on the store's own handle waits for another connection's lock before it fails with a `database is locked` error. It is 5,000 ms by default and applies only when the store opens the handle; set the timeout on your own handle when you pass `database`. When several processes open a new file at once, an open waits for the others, usually no longer than that and at most about twice as long. Raise it when several processes write the same file.
 
 <!-- include: examples/docs/integrations/memory/m06/options/sqlite-vector-store-options/database-and-timeout.ts#L4-L19 -->
 ```ts

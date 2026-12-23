@@ -1,10 +1,10 @@
 import { existsSync } from "node:fs";
 import { mkdir, readFile } from "node:fs/promises";
 import path from "node:path";
-import { modelRetryEnabled, type AgentSpec } from "@omega/core";
-import { createProviderFromModel, NATIVE_PROTOCOL_VENDOR_INFO, type CreateProviderFromModelOptions, type ModelProvider } from "@omega/core";
+import { modelRetryEnabled, namedModelRetries, type AgentSpec } from "@omega/core";
+import { createProviderFromModel, NATIVE_PROTOCOL_VENDOR_INFO, type CreateProviderFromModelOptions, type ModelProvider, type ModelRetryOptions } from "@omega/core";
 import { parseStrictFlags, refuseStrictFlags } from "./strict-flags.js";
-import { RUN_FLAG_TABLE } from "./strict-flag-tables.js";
+import { RUN_FLAG_TABLE } from "./strict-flag-tables.js"; import { withExitReason } from "./telemetry/exit-reason.js";
 
 /**
  * `omega run`'s arguments with every `--flag=value` split, or undefined after refusing a flag `omega run`
@@ -138,14 +138,14 @@ export async function readRunSpecJson(specPath: string, command = "omega run"): 
     text = await readFile(specPath, "utf8");
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") {
-      throw new Error(`${command}: cannot read the agent spec ${specPath}: no such file. Pass --spec <file> (default omega.agent.json).${specHereHint(command)}`);
+      throw withExitReason(new Error(`${command}: cannot read the agent spec ${specPath}: no such file. Pass --spec <file> (default omega.agent.json).${specHereHint(command)}`), "file_not_found");
     }
     throw error;
   }
   try {
     return JSON.parse(text.replace(/^\uFEFF/u, "")); // a UTF-8 BOM (Notepad, PowerShell) is not JSON syntax
   } catch (error) {
-    throw new Error(`${command}: the agent spec ${specPath} is not valid JSON: ${sanitizeJsonParseError(error)}`);
+    throw withExitReason(new Error(`${command}: the agent spec ${specPath} is not valid JSON: ${sanitizeJsonParseError(error)}`), "invalid_spec");
   }
 }
 
@@ -162,12 +162,12 @@ function specHereHint(command: string): string {
  * A provider from @omega/core's own `vendor:model` routes, for a `--backend` the connect store does not
  * know (cohere, bedrock, azure, ...). Never called for a vendor the store knows: a missing key there is the
  * store's own message. Returns the reason instead of a provider when `--model` is missing, a key variable
- * is unset (so the prompt is never sent unauthenticated), or core has no route. `call` is what the chat sets: its fetch and stall limits. `maxRetries` caps refused and dropped requests together; 0 turns that retry off.
+ * is unset (so the prompt is never sent unauthenticated), or core has no route. `call` is what the chat sets: its fetch and stall limits. `maxRetries` caps refused and dropped requests together; 0 turns that retry off. `isAdditionalReplaySafe` adds failures it sends again, `random` sets the random part of its waits, `onRetry` and `onRetryResume` are told of them.
  */
 export function coreRouteProvider(
   backend: string | undefined,
   model: string | undefined,
-  env: NodeJS.ProcessEnv, { maxRetries, ...call }: Pick<CreateProviderFromModelOptions, "fetch" | "firstByteTimeoutMs" | "streamIdleTimeoutMs"> & { readonly maxRetries?: number | undefined } = {}
+  env: NodeJS.ProcessEnv, { maxRetries, isAdditionalReplaySafe, random, onRetry, onRetryResume, ...call }: Pick<CreateProviderFromModelOptions, "fetch" | "firstByteTimeoutMs" | "streamIdleTimeoutMs"> & Pick<ModelRetryOptions, "isAdditionalReplaySafe" | "random" | "onRetry" | "onRetryResume"> & { readonly maxRetries?: number | undefined } = {}
 ): { readonly provider: ModelProvider } | { readonly reason: string } {
   if (backend === undefined || backend.length === 0) return { reason: "--backend needs a vendor name" };
   if (model === undefined || model.length === 0) {
@@ -181,7 +181,7 @@ export function coreRouteProvider(
   }
   try {
     // `omega run` sends a call the vendor refuses (429, 502, 503, 504, 529) again, as `runAgent` does.
-    return { provider: createProviderFromModel(`${backend}:${model}`, { ...call, env, retry: maxRetries !== 0 && modelRetryEnabled(env.OMEGA_MODEL_RETRY, true) ? { resendStreamCutBeforeOutput: true, resendGatewayErrorStatus: true, ...(maxRetries === undefined ? { connectionBackoff: {} } : { maxRetries, connectionBackoff: { maxResends: maxRetries } }) } : false, totalTimeoutMs: clientModelTotalTimeoutMs(undefined, env) }) };
+    const includeCallerRule = isAdditionalReplaySafe !== undefined; return { provider: createProviderFromModel(`${backend}:${coreRouteModelId(backend, model)}`, { ...call, env, retry: maxRetries !== 0 && modelRetryEnabled(env.OMEGA_MODEL_RETRY, true) ? { resendStreamCutBeforeOutput: true, resendGatewayErrorStatus: true, ...(isAdditionalReplaySafe !== undefined ? { isAdditionalReplaySafe } : {}), ...(random !== undefined ? { random } : {}), ...(onRetry !== undefined ? { onRetry } : {}), ...(onRetryResume !== undefined ? { onRetryResume } : {}), ...(maxRetries === undefined ? { connectionBackoff: { includeCallerRule } } : { ...namedModelRetries(maxRetries), connectionBackoff: { maxResends: maxRetries, includeCallerRule } }) } : false, totalTimeoutMs: clientModelTotalTimeoutMs(undefined, env) }) };
   } catch (error) {
     return { reason: maskCaughtErrorText(error, (error as Error).message) };
   }
@@ -205,4 +205,14 @@ export async function readJsonInput(filePath: string, command: string): Promise<
   } catch (error) {
     throw new Error(`${command}: invalid JSON in ${filePath}: ${sanitizeJsonParseError(error)}`);
   }
+}
+/**
+ * `model` without its own backend's name in front, once: `--backend cohere --model cohere:command-a` names the backend
+ * twice, and the vendor has no model `cohere:command-a`. `bedrock/<id>` is read the same way; for the other vendors a
+ * slash can be part of the id.
+ */
+export function coreRouteModelId(backend: string, model: string): string {
+  const lead = model.slice(0, backend.length + 1).toLowerCase();
+  const named = lead === `${backend.toLowerCase()}:` || lead === "bedrock/" && backend.toLowerCase() === "bedrock";
+  return named && model.length > lead.length ? model.slice(lead.length) : model;
 }

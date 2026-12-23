@@ -5,7 +5,7 @@ import { formatWorkspaceLaunchRefusal, launchFlagValue, workspaceLaunchFlagProbl
 import { CHAT_USER_FLAGS, chatUserIdLaunchRefusal, formatChatRefusal, type ChatRefusal } from "../chat/chat-user-id.js";
 import { CHAT_INITIATOR_FLAGS, chatInitiatorLaunchRefusal } from "../chat/run-initiator.js";
 import { CHAT_TUI_HARNESS_VALUE_FLAGS, chatHarnessFlagsAllowed, chatLaunchFlagRedirect, chatLaunchFlagTakesValue } from "./launch-flag-redirects.js";
-import { hasEmptyChatPromptArgument } from "./launch-args.js";
+import { hasEmptyChatPromptArgument, splitAtPromptText } from "./launch-args.js";
 import { loadWithProductionReact } from "../chat/tui/react-production-load.js";
 import { workspaceRootLaunchError } from "../chat/workspace-root.js";
 
@@ -48,8 +48,8 @@ export function shouldRouteToChatTui(
  * here: it is refused with a line naming the command that reads it (`launch-flag-redirects.ts`).
  */
 export const CHAT_TUI_VALUE_FLAGS: readonly string[] = [
-  "--backend", "--model", "--session", "--continue", "--image", "--attach", "--timeout",
-  "--workspace", "--project", "--workspace-id", "--memory-store", "--session-store",
+  "--backend", "--model", "--session", "--image", "--attach", "--timeout", // --continue is a switch below: its title is only ever --continue=<title>
+  "--workspace", "--project", "--workspace-id", "--memory-store", "--session-store", "--plugin-dir",
   "--worktree", "--from", "--branch", // chat/chat-worktree.ts consumes these together and turns the worktree into --workspace
   "--learning", "--max-retries", "--retry-window", "--max-turns", "--token-budget", "--cost-budget-usd", "--max-budget-usd",
   "--input-format", "--output-schema",
@@ -78,7 +78,7 @@ const ORCHESTRATION_TOGGLE_FLAGS: readonly string[] = ["--orchestration-scripts"
 
 /** Boolean flags the chat launch accepts; `chat/help-text.test.ts` checks each is in `omega chat --help`. */
 export const CHAT_TUI_BOOL_FLAGS: readonly string[] = [
-  "--tui", "--classic", "--no-tui", "--json", "--events", "--demo", "--fullscreen", "--shared",
+  "--tui", "--classic", "--no-tui", "--json", "--events", "--demo", "--fullscreen", "--continue", "--shared",
   "--onboarding", "--getstarted", "--no-onboarding", "--local", "--in-process",
   "--no-auto-compact", "--no-learning", "--no-memory-blocks", "--no-learned-skills", "--incognito", "--rsi", "--forge-tools", "--forge-tools-in-process", "--no-forge-tools", "--forge-governed", "--no-forge-governed",
   ...ORCHESTRATION_TOGGLE_FLAGS,
@@ -88,7 +88,7 @@ export const CHAT_TUI_BOOL_FLAGS: readonly string[] = [
   // Society lane toggles (same harness-forwarded launch args as the value flags above).
   "--solo", "--lean",
   "--spend-warn",
-  "--no-record-tool-arguments", "--no-context-repair-policy",
+  "--no-record-tool-arguments", "--no-context-repair-policy", "--text-tool-calling",
   "--help",
 ];
 
@@ -225,10 +225,11 @@ export function chatLaunchRefusal(args: readonly string[], env?: NodeJS.ProcessE
 }
 
 export function chatLaunchError(
-  args: readonly string[],
+  launchArgs: readonly string[],
   env?: NodeJS.ProcessEnv,
   workspace?: string,
 ): { message: string; exitCode: 1 | 2; refusal?: ChatRefusal; stdout?: true } | undefined {
+  const args = splitAtPromptText(launchArgs).flags;
   const json = hasFlag(args, "--json");
   if (hasFlag(args, "--events") && !json) {
     return { message: "omega chat did not start: --events requires --json.\n", exitCode: 2 };
@@ -266,7 +267,7 @@ export function chatLaunchError(
     }
     return { message: workspaceError, exitCode: 2 };
   }
-  if (hasEmptyChatPromptArgument(args)) {
+  if (hasEmptyChatPromptArgument(launchArgs)) {
     const msg = "omega chat did not start: prompt must not be empty.";
     if (json) {
       return { message: `${JSON.stringify({ ok: false, error: msg })}\n`, exitCode: 2, stdout: true };
@@ -307,7 +308,17 @@ function otherChatLaunchRefusal(args: readonly string[], env?: NodeJS.ProcessEnv
   return undefined;
 }
 
-/** Check every occurrence, not just the first; --continue intentionally accepts no title. */
+/**
+ * The flags whose own reader takes a value that starts with `--` after the equals sign: a file name such as
+ * `--image=--odd.png` (chatAttachmentArguments), and what a remote workspace is given as free text, such as
+ * `--title=--incident-review` (launchFlagValue). For any other flag it is a missing value.
+ */
+const READS_INLINE_DASHES: ReadonlySet<string> = new Set([
+  "--image", "--attach", "--workspace-title", "--title", "--workspace-agent", "--agent-id",
+  "--workspace-conversation", "--conversation-id", "--workspace-api-key", "--api-key",
+]);
+
+/** Check every occurrence, not just the first. */
 function missingChatLaunchValues(args: readonly string[]): string[] {
   const missing: string[] = [];
   for (let index = 0; index < args.length; index += 1) {
@@ -315,9 +326,10 @@ function missingChatLaunchValues(args: readonly string[]): string[] {
     if (token === "--") break;
     const separator = token.indexOf("=");
     const flag = separator < 0 ? token : token.slice(0, separator);
-    if (!chatLaunchFlagTakesValue(flag, CHAT_TUI_VALUE_FLAGS) || flag === "--continue") continue;
+    if (!chatLaunchFlagTakesValue(flag, CHAT_TUI_VALUE_FLAGS)) continue;
     const value = separator < 0 ? args[index + 1] : token.slice(separator + 1);
-    if (value === undefined || value.trim().length === 0 || (separator < 0 && value.startsWith("--"))) {
+    const missed = value?.startsWith("--") === true && (separator < 0 || !READS_INLINE_DASHES.has(flag));
+    if (value === undefined || value.trim().length === 0 || missed) {
       if (!missing.includes(flag)) missing.push(flag);
     } else if (separator < 0) {
       index += 1;

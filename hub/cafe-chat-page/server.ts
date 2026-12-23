@@ -22,7 +22,7 @@ export function createCafeServer(modelFor: () => CafeModel = createModel): Serve
     if (request.method === "GET" && request.url === "/") return send(200, "text/html; charset=utf-8", PAGE);
     if (request.method !== "POST" || request.url !== "/chat") return send(404, "application/json", JSON.stringify({ error: "not found" }));
     let body = "";
-    for await (const chunk of request) {
+    for await (const chunk of request.setEncoding("utf8")) {
       body += chunk;
       if (body.length > MAX_BODY) return send(413, "application/json", JSON.stringify({ error: "message too long" }));
     }

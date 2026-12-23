@@ -1312,9 +1312,9 @@ export const OPEN_ALL: readonly OpenSite[] = [...OPEN_SITES, ...OPEN_BULK];
  * its cut), each new line a ROW, and five sidecar lines found twice in their file (mcp.ts's four SSE parser lines,
  * thread-memory.ts's torn-tail truncate) move to ROWS with count 2.
  */
-const OPEN_SITES_COUNT = 2652;
+const OPEN_SITES_COUNT = 2651;
 /** sha256 of openSitesCanonical(OPEN_ALL). */
-const OPEN_SITES_SHA256 = "aa614c888d9a28980c4dda562cbc59517ab3c53f367489c8329e1c56bb2d7fb8";
+const OPEN_SITES_SHA256 = "5300c099b65c3dfaea7be25105e4cbee8a4b6a54b51b1ec6adcfc611f0cef60d";
 
 describe("the display-cut census rule (cli + core)", () => {
   const roots = { cli: SRC_DIR, core: CORE_SRC } as const;
@@ -1406,12 +1406,13 @@ describe("the display-cut census rule (cli + core)", () => {
   it("control (scanner): the sites fi-security C2/F3 named are found at head", () => {
     // The named sites in files no other r4 lane edits; deploy-remote.ts:243 and token-endpoint-error-body.ts:53
     // and :385 are OPEN_SITES entries, so the first test covers them until those lanes move them to ROWS.
+    // The cut in society/run-society.ts is gone (textStart keeps whole characters); auth-command.ts stands for the cli.
     const named: readonly (readonly [Pkg, string, string])[] = [
-      ["cli", "society/run-society.ts", "successCriteria: task.successCriteria !== undefined ? [...task.successCriteria] : [task.text.slice(0, 80)],"],
+      ["cli", "auth-command.ts", "return arg.slice(flag.length + 1);"],
       ["core", "a2a-client.ts", "return (await readBoundedA2aText(response, this.maxBytes(), label)).slice(0, 2000);"],
       ["core", "command-output-view.ts", "head: text.slice(0, headEnd),"],
       ["core", "command-output-view.ts", "tail: text.slice(tailStart),"],
-      ["core", "harness-os/managed/agent-loop/tool-output.ts", "const partial = Buffer.from(text, \"utf8\").subarray(0, room).toString(\"utf8\").replace(/\\uFFFD+$/u, \"\");"],
+      ["core", "harness-os/managed/agent-loop/tool-output.ts", "const partial = Buffer.from(text, \"utf8\").subarray(0, room).toString(\"utf8\").replace(/(?<!\\uFFFD)\\uFFFD+$/u, \"\");"],
       ["core", "model-key-hint.ts", "vendorReply = capUtf8(redactKeyShapes(masked), KEY_ERROR_CAUSE_LIMIT_BYTES);"],
       ["core", "model-key-hint.ts", "return text.slice(0, end);"],
       ["core", "model-key-hint.ts", "const kept = text.slice(0, end).replace(/[\\s,;:]+$/, \"\");"],

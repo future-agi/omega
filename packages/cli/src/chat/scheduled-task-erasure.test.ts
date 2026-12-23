@@ -216,15 +216,22 @@ describe("omega memory erase --user dana --transcripts", () => {
     ]);
   });
 });
-it("tasks are changed under a lock of their file, and a chat that cannot get it saves all the same", async () => {
+it("tasks are changed under a lock of their file, and a chat that cannot get it saves with its next change", async () => {
   seed();
+  const open = chat("dana");
   await withFileLock(`${file}.lock`, async () => {
     expect(() => new FileScheduledTaskStore(file).change((held) => held)).toThrow(
       "waiting for the lock",
     );
-    chat("dana").add(later("a new one"));
   });
-  expect(prompts()).toHaveLength(4);
+  // Held anew: this test holds the lock in its own process, where the wait above kept it from showing that it is in use.
+  await withFileLock(`${file}.lock`, async () => {
+    open.add(later("a new one"));
+    expect(open.list().map((task) => task.prompt)).toContain("a new one");
+    expect(prompts()).toHaveLength(3);
+  });
+  open.add(later("the next one"));
+  expect(prompts().slice(-2)).toEqual(["a new one", "the next one"]);
 }, 20_000);
 it("a chat writes its tasks again when the file is gone or was moved aside as broken", () => {
   const open = chat("dana");
@@ -342,10 +349,7 @@ describe("whose a task is", () => {
 it("a task whose write failed is written with the next save", () => {
   const open = chat("dana");
   open.add(later("one"));
-  vi.spyOn(FileScheduledTaskStore.prototype, "change").mockImplementationOnce(() => {
-    throw new Error("no lock");
-  });
-  vi.spyOn(FileScheduledTaskStore.prototype, "save").mockImplementationOnce(() => undefined);
+  vi.spyOn(FileScheduledTaskStore.prototype, "update").mockImplementationOnce(() => undefined);
   open.add(later("two"));
   expect(prompts()).toEqual(["one"]);
   open.add(later("three"));

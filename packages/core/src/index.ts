@@ -45,7 +45,7 @@ export * from "@omega/memory/conformance";
 export * from "@omega/memory/backends";
 export * from "@omega/memory/living";
 export * from "@omega/memory/dreaming";
-export * from "./spend-budget.js";
+export * from "./spend-budget.js"; export { mayRefuseOutputCap, takesNoOutputCap } from "./model-chain-output-cap.js";
 export * from "./model-output-reserve.js";
 export * from "./model-provider-declaration.js";
 export * from "./model-finish-reason.js";
@@ -129,7 +129,7 @@ export * from "./collective-knowledge.js";
 export * from "./learning-dataset.js";
 export * from "./benchmark-learning-bridge.js";
 export * from "./tool-dispatch.js";
-export * from "./tool-contract.js";
+export * from "./tool-contract.js"; export { checkedInputSchema } from "./registered-tool-name.js";
 export * from "./web-research.js";
 export { assertPublicHttpUrl, redirectTargetOf, PUBLIC_URL_MAX_REDIRECTS } from "./public-url-guard.js";
 export * from "./research-grounding.js";
@@ -185,6 +185,7 @@ export * from "./project-capabilities.js";
 export * from "./skill-artifact.js";
 export * from "./skill-capability-gate.js";
 export * from "./skill-signing.js";
+export * from "./session-receipts.js";
 export * from "./skill-trajectory-pipeline.js";
 export * from "./organ-admission.js";
 export * from "./specialist-admission.js";
@@ -414,6 +415,7 @@ export * from "./durable-task.js";
 export * from "./agent-communication.js";
 export * from "./agent-mailbox.js";
 export * from "./agent-mailbox-guards.js";
+export * from "./agent-mailbox-postgres.js";
 export * from "./agent-orchestration.js";
 export * from "./society-ledger.js";
 export * from "./acceptance-verifier.js";
@@ -480,7 +482,7 @@ export * from "./builder.js";
 export * from "./connectors.js";
 export * from "./runs.js";
 export * from "./streaming.js";
-export * from "./sandbox.js";
+export * from "./sandbox.js"; export { createForbiddenNameTest, isForbiddenNameFamily } from "./forbidden-names.js";
 export * from "./path-containment.js";
 export * from "./sandbox-remote.js";
 export * from "./wsl.js";
@@ -639,6 +641,8 @@ export * from "./society-answer-qualification.js";
 export * from "./society-receipt-carry.js";
 export * from "./society-child-handoff.js";
 export * from "./society-runtime.js";
+export * from "./swarm-dispatch-executor.js";
+export * from "./swarm-control-client.js";
 export * from "./named-team.js";
 export type {
   SocietyDebateAnswer,
@@ -915,12 +919,12 @@ export * from "./forge-failure.js";
 export * from "./built-in-tool-identity.js";
 // Vendor list prices with the page and date each was read; the spend ledger's built-in table is their builtIn subset.
 export {
-  modelListPrice,
+  modelCallPrice, modelListPrice,
   OMEGA_MODEL_LIST_PRICES,
   VERTEX_REGION_PLACEHOLDER,
-  type OmegaModelListPrice,
+  type OmegaModelListPrice, type OmegaModelPricedCall,
   type OmegaModelListPriceSource
-} from "./model-list-prices.js";
+} from "./model-list-prices.js"; export { modelRequestServiceTier, modelResponseServiceTier } from "./model-request-reasoning.js";
 // Where a tool comes from and whether its own hints count: the rule the approval gates and every read-only tool set read.
 export * from "./tool-source.js";
 // Keys the process holds never reach a model provider in tool or system text.
@@ -1330,8 +1334,8 @@ export * from "./named-team-tools.js";
 export * from "./workflow-expiry-sweep.js";
 export * from "./speech-google.js";
 // @internal: Omega's own provider wrappers in @omega/cli that expose no physical map link the provider they wrap, for
-// remote-effects detection only.
-export { linkWrappedProviderForDetection } from "./provider-detection-link.js";
+// remote-effects detection only, and @omega/studio reads that link to apply a model policy.
+export { linkWrappedProviderForDetection, wrappedProviderForDetection } from "./provider-detection-link.js";
 export { UNTRUSTED_TOOL_RESULT_NOTE, UNTRUSTED_TOOL_RESULT_SCREEN_MAX_SCAN_CHARS, UNTRUSTED_TOOL_RESULT_SCREEN_VERSION, isUntrustedResultScreenOptedOut, optOutUntrustedResultScreen, screenUntrustedToolResult, untrustedResultSource, type UntrustedContentEnvelope, type UntrustedResultSource, type UntrustedToolResultScreen } from "./untrusted-tool-result-screen.js";
 export { RUN_INJECTION_ESCALATION_PREFIX, noteRunInjection, runInjectionEscalationReason, runInjectionTaint, type RunInjectionFinding, type RunInjectionTaint, type RunInjectionTaintRecord } from "./run-injection-taint.js";
 export { pauseModelStreamFirstByte } from "./model-stream-stall.js";
@@ -1344,7 +1348,7 @@ export { runOutputFiles, runOutputFileListing, runOutputFileBytes, type RunOutpu
 // A provider of your own records the no-send evidence Core's HTTP providers record by wrapping its `fetch` (model-no-send.ts).
 export { trackModelFetch } from "./model-no-send.js";
 // Background shell jobs: `shell` with `background`, `shell_output` and `shell_kill`, one job table per run (shell-background-jobs.ts).
-export { RUN_BLOCKING_SHELL_JOBS, RUN_SHELL_JOBS, SANDBOX_BACKGROUND_RUN, SHELL_JOB_SANDBOX_CAPTURE_BYTES, ShellJobError, backgroundRunnerFor, createRunShellJobs, createShellJobTools, shellCommandName, type RunShellJobs, type RunShellJobsOptions, type ShellJobErrorCode, type ShellJobPoll, type ShellJobReapReport, type ShellJobState, type ShellJobSummary, type ShellJobToolOptions } from "./shell-background-jobs.js";
+export { RUN_BLOCKING_SHELL_JOBS, RUN_SHELL_JOBS, SANDBOX_BACKGROUND_RUN, SHELL_JOB_SANDBOX_CAPTURE_BYTES, ShellJobError, backgroundRunnerFor, createRunShellJobs, createShellJobTools, shellCommandName, type RunShellJobs, type RunShellJobsOptions, type SessionShellJobs, type ShellJobErrorCode, type ShellJobPoll, type ShellJobReapReport, type ShellJobState, type ShellJobSummary, type ShellJobToolOptions, type ShellJobView } from "./shell-background-jobs.js";
 export { currentModelStreamForward, forwardedModelStreamNamespace, withModelStreamForward, type ModelStreamForward, type ModelStreamForwardSource } from "./model-stream-forward.js";
 // Members' own copies of a work directory: snapshot, copy, merge and remove, for a host that stages a team's work
 // outside the user's tree and applies it after approval (the CLI's opt-in member copies).
@@ -1491,8 +1495,11 @@ export * from "./trajectdb.js";
 export { ModelRequestTooLargeError, ONE_KEY_REQUEST_BODY_LIMIT_BYTES, estimateRequestBodyBytes, requestLimitRefusal, routeRequestBodyLimitBytes, type ModelRequestTooLargeDetails, type RequestLimitCause } from "./request-size-limit.js";
 export { OMEGA_RUN_IN_PROGRESS_ERROR_CODE, OmegaRunInProgressError, isOmegaRunInProgressError } from "./run-in-progress.js";
 export { envProxyFetch, isBypassedByNoProxy, resolveEnvProxyUrl } from "./env-proxy-fetch.js";
+export * from "./container-runtime.js";
+export { usableContainerRuntime } from "./container-runtime-answer.js";
 
 export { societyFiles, type SocietyFiles } from "./harness-os/runtime/society-file-paths.js";
+export { renameSyncWithRetry, renameWithRetry, type RenameRetryOptions } from "./harness-os/runtime/persistence.js";
 export {
   LOAD_SKILL_TOOL_NAME,
   LEARNED_SKILL_BODY_MAX_CHARS,
@@ -1515,4 +1522,21 @@ export {
   withSpendBudgetLedger,
   type ScopedSpendBudgetProviderOptions
 } from "./spend-budget.js";
-export { createSocietyRunLimiter, currentSocietyRunLimiter, withoutSocietyRunTurn, type SocietyRunLimiter } from "./society-run-limiter.js";
+export { createSocietyRunLimiter, currentSocietyRunLimiter, withoutSocietyRunTurn, type SocietyRunLimiter, type SocietyRunLimiterOptions } from "./society-run-limiter.js";
+// Declared last so the lines above keep their numbers (docs cite them).
+export { DeferredTraceSink, DEFERRED_TRACE_KINDS, type DeferredTraceSinkOptions } from "./deferred-trace-sink.js";
+export {
+  createToolRateLimiter,
+  isToolRateLimiter,
+  markToolCallRateLimited,
+  parseRetryAfterMs,
+  toolRateLimitReading,
+  type ToolCallSettlement,
+  type ToolRateLimiter,
+  type ToolRateLimiterRunOptions,
+  type ToolRateLimitKeyStats,
+  type ToolRateLimitReading,
+  type ToolRateLimitsOptions
+} from "./tool-rate-limits.js";
+export { createOutputEstimate, createSpendQueue, createSpendScale, expectedInputTokens, type OutputEstimate, type SpendHold, type SpendLimit, type SpendQueue, type SpendScale, type SpendStep } from "./spend-queue.js";
+export { isSocietyPlanningCall } from "./society-token-budget.js";

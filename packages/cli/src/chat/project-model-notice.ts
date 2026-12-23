@@ -10,6 +10,7 @@ import { overlayCustomProviders } from "../connect/model-registry-providers.js";
 import { loadCustomProviders } from "./custom-providers/with-overlay.js";
 import { managedModelRefusal } from "./managed-settings.js";
 import { updateSessionMetadata } from "./session-controls.js";
+import { liveChatSessionRef } from "./session-switch.js";
 import { printableText } from "./directory-trust-inventory.js";
 import { valueAfter } from "./utils.js";
 
@@ -82,6 +83,17 @@ export function projectSummaryModelLine(
   return `This project has its chat summaries (/compact) written by ${printableText(fastModel)}: compaction.fastModel in ${projectModelsFile(registry)}`;
 }
 
+/**
+ * Whether every summary stays with the chat's own model, whatever `compaction.fastModel` says: a second route would leave
+ * the release route of a benchmark run, or the calls that `--max-budget-usd` prices.
+ */
+export function summariesKeepChatModel(session: {
+  readonly providerOperationDeadline: string;
+  readonly budgetUsd: number | undefined;
+}): boolean {
+  return session.providerOperationDeadline === "none" || session.budgetUsd !== undefined;
+}
+
 const SUMMARY_MODEL_METADATA_KEY = "projectSummaryModelLine";
 
 /** Says a chat's {@link projectSummaryModelLine} once per value, and keeps it with the saved chat for a resume. */
@@ -92,23 +104,34 @@ export function createProjectSummaryModelNote(chat: {
   /** The chat's saved record: what it said before is not said again. */
   readonly restore: (store: DurableRunStore, record: DurableRunRecord) => void;
   /** Called at the start and before each turn: a yes to the folder, `/model` or an edited file can change the line. */
-  readonly check: () => void;
+  readonly check: () => Promise<void>;
 } {
   let said: string | undefined;
-  let save: ((line: string) => Promise<void>) | undefined;
+  let saved: { readonly store: DurableRunStore; recordId: string } | undefined;
+  const keptIn = (record: DurableRunRecord | undefined): string | undefined => {
+    const kept = record?.metadata?.[SUMMARY_MODEL_METADATA_KEY];
+    return typeof kept === "string" ? kept : undefined;
+  };
   return {
     restore: (store, record) => {
-      const kept = record.metadata?.[SUMMARY_MODEL_METADATA_KEY];
-      said = typeof kept === "string" ? kept : undefined;
-      save = (line) =>
-        updateSessionMetadata(store, record.id, { [SUMMARY_MODEL_METADATA_KEY]: line });
+      saved = { store, recordId: record.id };
+      said = keptIn(record);
     },
-    check: () => {
+    check: async () => {
+      // `/resume`, `/fork` and `/new` go on in another saved chat, which has its own record of what it said.
+      const live = saved === undefined ? undefined : liveChatSessionRef(saved.store)?.recordId;
+      if (saved !== undefined && live !== undefined && live !== saved.recordId) {
+        saved.recordId = live;
+        said = keptIn(await saved.store.get(live).catch(() => undefined));
+      }
       const line = chat.line();
       if (line === undefined || line === said) return;
       said = line;
       chat.say(line);
-      void save?.(line);
+      if (saved !== undefined)
+        void updateSessionMetadata(saved.store, saved.recordId, {
+          [SUMMARY_MODEL_METADATA_KEY]: line,
+        });
     },
   };
 }

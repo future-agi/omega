@@ -41,53 +41,117 @@ index 0000000000000000000000000000000000000000..bc9cc5ee3f9b8f3b73b2359a38f82436
 +};
 +export default cellsAtMost;
 diff --git a/build/components/App.d.ts b/build/components/App.d.ts
-index e121e4a836f4ce800ec3cdc4075b38e50100e45a..e4809da8ce0505dbf0d1a85e66a652e895d1409b 100644
+index e121e4a836f4ce800ec3cdc4075b38e50100e45a..9a8a699a052cf3e00312f9f27c7e49e197323f32 100644
 --- a/build/components/App.d.ts
 +++ b/build/components/App.d.ts
-@@ -7,11 +7,13 @@ type Props = {
+@@ -7,11 +7,14 @@ type Props = {
      readonly stderr: NodeJS.WriteStream;
      readonly writeToStdout: (data: string) => void;
      readonly writeToStderr: (data: string) => void;
 +    readonly paintPending: () => void;
 +    readonly repaint: () => void;
++    readonly holdFrames: (held: boolean) => void;
      readonly exitOnCtrlC: boolean;
      readonly onExit: (errorOrResult?: unknown) => void;
      readonly setCursorPosition: (position: CursorPosition | undefined) => void;
  };
 -declare function App({ children, stdin, stdout, stderr, writeToStdout, writeToStderr, exitOnCtrlC, onExit, setCursorPosition, }: Props): React.ReactNode;
-+declare function App({ children, stdin, stdout, stderr, writeToStdout, writeToStderr, paintPending, repaint, exitOnCtrlC, onExit, setCursorPosition, }: Props): React.ReactNode;
++declare function App({ children, stdin, stdout, stderr, writeToStdout, writeToStderr, paintPending, repaint, holdFrames, exitOnCtrlC, onExit, setCursorPosition, }: Props): React.ReactNode;
  declare namespace App {
      var displayName: string;
  }
 diff --git a/build/components/App.js b/build/components/App.js
-index c80a9bfe2cca435b949819bbfb82963f8c14b5f8..0daccff35134a99632a2091fa019e034c98f3be5 100644
+index c80a9bfe2cca435b949819bbfb82963f8c14b5f8..5d5f9bad12ea0b12acf959fb349f9cefdd6ae7da 100644
 --- a/build/components/App.js
 +++ b/build/components/App.js
-@@ -16,7 +16,7 @@ const escape = '\u001B';
+@@ -1,7 +1,6 @@
+ import { EventEmitter } from 'node:events';
+ import process from 'node:process';
+ import React, { useState, useRef, useCallback, useMemo, useEffect, } from 'react';
+-import cliCursor from 'cli-cursor';
+ import { createInputParser } from '../input-parser.js';
+ import AppContext from './AppContext.js';
+ import StdinContext from './StdinContext.js';
+@@ -16,7 +15,7 @@ const escape = '\u001B';
  // Root component for all Ink apps
  // It renders stdin and stdout contexts, so that children can access them if needed
  // It also handles Ctrl+C exiting and cursor visibility
 -function App({ children, stdin, stdout, stderr, writeToStdout, writeToStderr, exitOnCtrlC, onExit, setCursorPosition, }) {
-+function App({ children, stdin, stdout, stderr, writeToStdout, writeToStderr, paintPending, repaint, exitOnCtrlC, onExit, setCursorPosition, }) {
++function App({ children, stdin, stdout, stderr, writeToStdout, writeToStderr, paintPending, repaint, holdFrames, exitOnCtrlC, onExit, setCursorPosition, }) {
      const [isFocusEnabled, setIsFocusEnabled] = useState(true);
      const [activeFocusId, setActiveFocusId] = useState(undefined);
      // Focusables array is managed internally via setFocusables callback pattern
-@@ -307,7 +307,9 @@ function App({ children, stdin, stdout, stderr, writeToStdout, writeToStderr, ex
+@@ -35,6 +34,8 @@ function App({ children, stdin, stdout, stderr, writeToStdout, writeToStderr, ex
+     const readableListenerRef = useRef(undefined);
+     const inputParserRef = useRef(createInputParser());
+     const pendingInputFlushRef = useRef(undefined);
++    const pendingReadRef = useRef(undefined);
++    const readNowRef = useRef(undefined);
+     const clearPendingInputFlush = useCallback(() => {
+         if (!pendingInputFlushRef.current) {
+             return;
+@@ -48,6 +49,9 @@ function App({ children, stdin, stdout, stderr, writeToStdout, writeToStderr, ex
+         if (!readableListenerRef.current) {
+             return;
+         }
++        // Omega patch: a read that is due stays due. The next view may take over in this same tick, and Node does not
++        // announce the waiting keys twice: without that read no key would arrive any more.
++        readNowRef.current = undefined;
+         stdin.removeListener('readable', readableListenerRef.current);
+         readableListenerRef.current = undefined;
+     }, [stdin]);
+@@ -127,8 +131,23 @@ function App({ children, stdin, stdout, stderr, writeToStdout, writeToStderr, ex
+                 stdin.ref();
+                 stdin.setRawMode(true);
+                 // Store the listener reference to avoid stale closure when removing
+-                readableListenerRef.current = handleReadable;
+-                stdin.addListener('readable', handleReadable);
++                // Omega patch: when a stopped process runs again, Node hands over the keys typed meanwhile first, and
++                // SIGCONT up to one turn of its event loop later. So the keys wait until the next turn has polled.
++                readableListenerRef.current = stdin === process.stdin
++                    ? () => {
++                        pendingReadRef.current ??= setImmediate(() => {
++                            pendingReadRef.current = setImmediate(() => {
++                                pendingReadRef.current = undefined;
++                                readNowRef.current?.();
++                            });
++                        });
++                    }
++                    : handleReadable;
++                readNowRef.current = handleReadable;
++                stdin.addListener('readable', readableListenerRef.current);
++                if (stdin === process.stdin) {
++                    readableListenerRef.current(); // keys announced to an earlier Ink instance, which did not read them
++                }
+             }
+             rawModeEnabledCount.current++;
+             return;
+@@ -285,7 +304,7 @@ function App({ children, stdin, stdout, stderr, writeToStdout, writeToStderr, ex
+     // Handle cursor visibility and raw mode cleanup on unmount
+     useEffect(() => {
+         return () => {
+-            cliCursor.show(stdout);
++            // Omega patch: log.done shows the cursor, and its write ends so that the output mask holds nothing back.
+             if (isRawModeSupported && rawModeEnabledCount.current > 0) {
+                 disableRawMode();
+             }
+@@ -307,7 +326,10 @@ function App({ children, stdin, stdout, stderr, writeToStdout, writeToStderr, ex
      const stdoutContextValue = useMemo(() => ({
          stdout,
          write: writeToStdout,
 -    }), [stdout, writeToStdout]);
 +        paintPending,
 +        repaint,
-+    }), [stdout, writeToStdout, paintPending, repaint]);
++        holdFrames,
++    }), [stdout, writeToStdout, paintPending, repaint, holdFrames]);
      const stderrContextValue = useMemo(() => ({
          stderr,
          write: writeToStderr,
 diff --git a/build/components/StdoutContext.d.ts b/build/components/StdoutContext.d.ts
-index 8e25a54db43d83d4c9a44ed0125dfea9763d441a..fe3af05381d8c2666b0c569e81fdc4786e95e72b 100644
+index 8e25a54db43d83d4c9a44ed0125dfea9763d441a..d5dbfda925a84c6034e575a3f175b3f38b0e52a2 100644
 --- a/build/components/StdoutContext.d.ts
 +++ b/build/components/StdoutContext.d.ts
-@@ -7,6 +7,14 @@ export type Props = {
+@@ -7,6 +7,18 @@ export type Props = {
      Write any string to stdout while preserving Ink's output. It's useful when you want to display external information outside of Ink's rendering and ensure there's no conflict between the two. It's similar to `<Static>`, except it can't accept components; it only works with strings.
      */
      readonly write: (data: string) => void;
@@ -99,22 +163,44 @@ index 8e25a54db43d83d4c9a44ed0125dfea9763d441a..fe3af05381d8c2666b0c569e81fdc478
 +    Write every row of a frame that fills the terminal again, in case something else drew over it.
 +    */
 +    readonly repaint: () => void;
++    /**
++    Draw nothing while another program has the terminal. When frames are let go, one that fills the terminal is written whole at once.
++    */
++    readonly holdFrames: (held: boolean) => void;
  };
  /**
  `StdoutContext` is a React context that exposes the stdout stream where Ink renders your app.
 diff --git a/build/components/StdoutContext.js b/build/components/StdoutContext.js
-index daf29bdd536dfc7d4c4e4a1918d2eb955aa71dbc..b0368c07c987268308bc1d9a8e41ca074d7b96b3 100644
+index daf29bdd536dfc7d4c4e4a1918d2eb955aa71dbc..97c7782b0aab459a4be8f9ded4ab960a65f29f2c 100644
 --- a/build/components/StdoutContext.js
 +++ b/build/components/StdoutContext.js
-@@ -7,6 +7,8 @@ import { createContext } from 'react';
+@@ -7,6 +7,9 @@ import { createContext } from 'react';
  const StdoutContext = createContext({
      stdout: process.stdout,
      write() { },
 +    paintPending() { },
 +    repaint() { },
++    holdFrames() { },
  });
  StdoutContext.displayName = 'InternalStdoutContext';
  export default StdoutContext;
+diff --git a/build/cursor-helpers.js b/build/cursor-helpers.js
+index be493545f0a22d2972a36ad858d2e4bbc4c9326a..78c4f16d5ecb30a7d8e883de4d6eb66e486466c2 100644
+--- a/build/cursor-helpers.js
++++ b/build/cursor-helpers.js
+@@ -53,4 +53,11 @@ export const buildReturnToBottomPrefix = (cursorWasShown, previousLineCount, pre
+     return (hideCursorEscape +
+         buildReturnToBottom(previousLineCount, previousCursorPosition));
+ };
++/**
++Omega patch: hands the terminal on to what writes next: the shell, an editor, the program's last words. The cursor goes from the input back to an empty line below the frame. A frame that fills the terminal has no such line, so it gets one. The "\r" ends the last sequence for a stream that holds back trailing letters.
++*/
++export const buildRelease = (previousOutput, previousLineCount, previousCursorPosition) => buildReturnToBottom(previousLineCount, previousCursorPosition) +
++    (previousOutput === '' || previousOutput.endsWith('\n') ? '' : '\n') +
++    ansiEscapes.eraseDown +
++    '\r';
+ //# sourceMappingURL=cursor-helpers.js.map
+\ No newline at end of file
 diff --git a/build/hooks/use-input.js b/build/hooks/use-input.js
 index 1ea4320be03d198e4e3e6ca5166fe261f8ff5f35..7560bb87956ac7acfc7e82221c812a560073f3b5 100644
 --- a/build/hooks/use-input.js
@@ -168,7 +254,7 @@ index 2324f29aa6b00acb66fb7f3a1364aac394d94898..952310c4f0de4699fadcbb69c5a652d4
  //# sourceMappingURL=index.js.map
 \ No newline at end of file
 diff --git a/build/ink.js b/build/ink.js
-index 30019a073d38ed05dca08f6221af187c429a536b..4789946a705885c782126e11de5917290767202f 100644
+index 30019a073d38ed05dca08f6221af187c429a536b..1cee5f74365014c7fa2110244fc5f426e06c009e 100644
 --- a/build/ink.js
 +++ b/build/ink.js
 @@ -15,12 +15,17 @@ import reconciler from './reconciler.js';
@@ -189,17 +275,18 @@ index 30019a073d38ed05dca08f6221af187c429a536b..4789946a705885c782126e11de591729
  const kittyQueryEscapeByte = 0x1b;
  const kittyQueryOpenBracketByte = 0x5b;
  const kittyQueryQuestionMarkByte = 0x3f;
-@@ -108,6 +113,9 @@ export default class Ink {
+@@ -108,6 +113,10 @@ export default class Ink {
      restoreConsole;
      unsubscribeResize;
      throttledOnRender;
 +    // Omega patch: the rows a full-screen frame left on the terminal, {} when something else changed them, or
 +    // undefined until a frame first fills the terminal.
 +    screen;
++    framesHeld = false;
      hasPendingThrottledRender = false;
      kittyProtocolEnabled = false;
      cancelKittyDetection;
-@@ -116,6 +124,7 @@ export default class Ink {
+@@ -116,6 +125,7 @@ export default class Ink {
          this.options = options;
          this.rootNode = dom.createNode('ink-root');
          this.rootNode.onComputeLayout = this.calculateLayout;
@@ -207,7 +294,7 @@ index 30019a073d38ed05dca08f6221af187c429a536b..4789946a705885c782126e11de591729
          this.isScreenReaderEnabled =
              options.isScreenReaderEnabled ??
                  process.env['INK_SCREEN_READER'] === 'true';
-@@ -127,17 +136,14 @@ export default class Ink {
+@@ -127,17 +137,14 @@ export default class Ink {
              this.throttledOnRender = undefined;
          }
          else {
@@ -215,7 +302,7 @@ index 30019a073d38ed05dca08f6221af187c429a536b..4789946a705885c782126e11de591729
 -                leading: true,
 -                trailing: true,
 -            });
-+            const throttled = paceFrames(this.onRender, renderThrottleMs);
++            const throttled = paceFrames(this.onRender, renderThrottleMs, () => options.stdout.writableLength > 0);
              this.rootNode.onRender = () => {
                  this.hasPendingThrottledRender = true;
                  throttled();
@@ -227,7 +314,16 @@ index 30019a073d38ed05dca08f6221af187c429a536b..4789946a705885c782126e11de591729
          this.log = logUpdate.create(options.stdout, {
              incremental: options.incrementalRendering,
          });
-@@ -319,12 +325,26 @@ export default class Ink {
+@@ -244,7 +251,7 @@ export default class Ink {
+     };
+     onRender = () => {
+         this.hasPendingThrottledRender = false;
+-        if (this.isUnmounted) {
++        if (this.isUnmounted || this.framesHeld) {
+             return;
+         }
+         const startTime = performance.now();
+@@ -319,12 +326,26 @@ export default class Ink {
          // Only apply when writing to a real TTY — piped output always gets trailing newlines.
          const isFullscreen = this.options.stdout.isTTY && outputHeight >= this.options.stdout.rows;
          const outputToRender = isFullscreen ? output : output + '\n';
@@ -255,7 +351,7 @@ index 30019a073d38ed05dca08f6221af187c429a536b..4789946a705885c782126e11de591729
              this.lastOutput = output;
              this.lastOutputToRender = outputToRender;
              this.lastOutputHeight = outputHeight;
-@@ -355,9 +375,65 @@ export default class Ink {
+@@ -355,9 +376,85 @@ export default class Ink {
          this.lastOutputToRender = outputToRender;
          this.lastOutputHeight = outputHeight;
      };
@@ -272,9 +368,24 @@ index 30019a073d38ed05dca08f6221af187c429a536b..4789946a705885c782126e11de591729
 +    };
 +    // A shell may have written to the terminal while the process was stopped.
 +    repaintAfterStop = () => {
-+        if (!this.isUnmounted) {
++        if (!this.isUnmounted && !this.framesHeld) {
 +            this.screen = {};
 +            this.paintScreen();
++        }
++    };
++    // From a stop until the chat is back on its own screen, the terminal shows the shell. A frame that waits for its
++    // turn runs on a timer, and after a stop timers run before the listeners of SIGCONT.
++    holdFrames = (held) => {
++        if (held && !this.framesHeld && !this.isUnmounted) {
++            this.throttledLog.flush?.();
++            this.log.release();
++        }
++        this.framesHeld = held;
++        if (!held && this.lastOutputHeight >= this.options.stdout.rows) {
++            if (this.screen !== undefined) {
++                this.screen = {};
++            }
++            this.rootNode.onImmediateRender();
 +        }
 +    };
 +    // Paints a frame that fills the terminal. Rows the terminal already shows are left alone; a resize, output
@@ -282,6 +393,7 @@ index 30019a073d38ed05dca08f6221af187c429a536b..4789946a705885c782126e11de591729
 +    // terminal) repaints all of it. Never clears the scrollback, which holds only the person's own output.
 +    paintScreen(before = '') {
 +        const { stdout } = this.options;
++        this.log.setCursorPosition(this.cursorPosition);
 +        const output = this.lastOutput;
 +        const { columns, rows } = stdout;
 +        const lines = output.split('\n');
@@ -311,6 +423,10 @@ index 30019a073d38ed05dca08f6221af187c429a536b..4789946a705885c782126e11de591729
 +        const sync = shouldSynchronize(stdout);
 +        stdout.write((sync ? bsu : '') + frame);
 +        this.log.sync(this.lastOutputToRender);
++        // The log counts up from a line below the last one, which a frame that fills the terminal does not have.
++        if (this.cursorPosition !== undefined) {
++            stdout.write(ansiEscapes.cursorTo(this.cursorPosition.x, this.cursorPosition.y));
++        }
 +        if (sync) {
 +            stdout.write(esu);
 +        }
@@ -318,16 +434,19 @@ index 30019a073d38ed05dca08f6221af187c429a536b..4789946a705885c782126e11de591729
      render(node) {
          const tree = (React.createElement(AccessibilityContext.Provider, { value: { isScreenReaderEnabled: this.isScreenReaderEnabled } },
 -            React.createElement(App, { stdin: this.options.stdin, stdout: this.options.stdout, stderr: this.options.stderr, exitOnCtrlC: this.options.exitOnCtrlC, writeToStdout: this.writeToStdout, writeToStderr: this.writeToStderr, setCursorPosition: this.setCursorPosition, onExit: this.handleAppExit }, node)));
-+            React.createElement(App, { stdin: this.options.stdin, stdout: this.options.stdout, stderr: this.options.stderr, exitOnCtrlC: this.options.exitOnCtrlC, writeToStdout: this.writeToStdout, writeToStderr: this.writeToStderr, paintPending: this.paintPending, repaint: this.repaint, setCursorPosition: this.setCursorPosition, onExit: this.handleAppExit }, node)));
++            React.createElement(App, { stdin: this.options.stdin, stdout: this.options.stdout, stderr: this.options.stderr, exitOnCtrlC: this.options.exitOnCtrlC, writeToStdout: this.writeToStdout, writeToStderr: this.writeToStderr, paintPending: this.paintPending, repaint: this.repaint, holdFrames: this.holdFrames, setCursorPosition: this.setCursorPosition, onExit: this.handleAppExit }, node)));
          if (this.options.concurrent) {
              // Concurrent mode: use updateContainer (async scheduling)
              reconciler.updateContainer(tree, this.container, null, noop);
-@@ -372,6 +448,12 @@ export default class Ink {
+@@ -372,6 +469,15 @@ export default class Ink {
          if (this.isUnmounted) {
              return;
          }
++        if (this.framesHeld) {
++            this.options.stdout.write(data);
++            return;
++        }
 +        if (this.screen !== undefined) {
-+            this.log.setCursorPosition(this.cursorPosition);
 +            this.screen = {};
 +            this.paintScreen(data);
 +            return;
@@ -335,21 +454,24 @@ index 30019a073d38ed05dca08f6221af187c429a536b..4789946a705885c782126e11de591729
          if (this.options.debug) {
              this.options.stdout.write(data + this.fullStaticOutput + this.lastOutput);
              return;
-@@ -404,6 +486,13 @@ export default class Ink {
+@@ -404,6 +510,16 @@ export default class Ink {
              this.options.stderr.write(data);
              return;
          }
++        if (this.framesHeld) {
++            this.options.stderr.write(data);
++            return;
++        }
 +        if (this.screen !== undefined) {
 +            this.options.stderr.write(data);
 +            this.screen = {};
-+            this.log.setCursorPosition(this.cursorPosition);
 +            this.paintScreen();
 +            return;
 +        }
          const sync = shouldSynchronize(this.options.stdout);
          if (sync) {
              this.options.stdout.write(bsu);
-@@ -456,6 +545,7 @@ export default class Ink {
+@@ -456,6 +572,7 @@ export default class Ink {
          // that could re-enter exit() via synchronous write callbacks.
          this.isUnmounted = true;
          this.unsubscribeExit();
@@ -357,7 +479,7 @@ index 30019a073d38ed05dca08f6221af187c429a536b..4789946a705885c782126e11de591729
          if (typeof this.restoreConsole === 'function') {
              this.restoreConsole();
          }
-@@ -544,6 +634,9 @@ export default class Ink {
+@@ -544,6 +661,9 @@ export default class Ink {
      }
      clear() {
          if (!isInCi && !this.options.debug) {
@@ -367,6 +489,94 @@ index 30019a073d38ed05dca08f6221af187c429a536b..4789946a705885c782126e11de591729
              this.log.clear();
              // Sync lastOutput so that unmount's final onRender
              // sees it as unchanged and log-update skips it
+diff --git a/build/log-update.js b/build/log-update.js
+index 73e297d0185fa4861c33eaa11761d1418588f0c9..166134411b0a1c1f215c1a54a1a9c97572e9d2be 100644
+--- a/build/log-update.js
++++ b/build/log-update.js
+@@ -1,6 +1,6 @@
+ import ansiEscapes from 'ansi-escapes';
+ import cliCursor from 'cli-cursor';
+-import { cursorPositionChanged, buildCursorSuffix, buildCursorOnlySequence, buildReturnToBottomPrefix, hideCursorEscape, } from './cursor-helpers.js';
++import { cursorPositionChanged, buildCursorSuffix, buildCursorOnlySequence, buildReturnToBottomPrefix, buildRelease, hideCursorEscape, } from './cursor-helpers.js';
+ // Count visible lines in a string, ignoring the trailing empty element
+ // that `split('\n')` produces when the string ends with '\n'.
+ const visibleLineCount = (lines, str) => str.endsWith('\n') ? lines.length - 1 : lines.length;
+@@ -31,7 +31,8 @@ const createStandard = (stream, { showCursor = false } = {}) => {
+             return false;
+         }
+         const lines = str.split('\n');
+-        const visibleCount = visibleLineCount(lines, str);
++        // Omega patch: a frame that fills the terminal leaves the cursor on its last row, not on a line below it.
++        const visibleCount = lines.length - 1;
+         const cursorSuffix = buildCursorSuffix(visibleCount, activeCursor);
+         if (str === previousOutput && cursorChanged) {
+             stream.write(buildCursorOnlySequence({
+@@ -63,15 +64,22 @@ const createStandard = (stream, { showCursor = false } = {}) => {
+         previousCursorPosition = undefined;
+         cursorWasShown = false;
+     };
+-    render.done = () => {
++    // Omega patch: see buildRelease. The next frame starts where the cursor stands then.
++    render.release = () => {
++        if (stream.isTTY) {
++            stream.write(buildRelease(previousOutput, previousLineCount, previousCursorPosition));
++        }
+         previousOutput = '';
+         previousLineCount = 0;
+         previousCursorPosition = undefined;
+         cursorWasShown = false;
++    };
++    render.done = () => {
+         if (!showCursor) {
+             cliCursor.show(stream);
+             hasHiddenCursor = false;
+         }
++        render.release();
+     };
+     render.sync = (str) => {
+         const activeCursor = cursorDirty ? cursorPosition : undefined;
+@@ -83,7 +91,7 @@ const createStandard = (stream, { showCursor = false } = {}) => {
+             stream.write(hideCursorEscape);
+         }
+         if (activeCursor) {
+-            stream.write(buildCursorSuffix(visibleLineCount(lines, str), activeCursor));
++            stream.write(buildCursorSuffix(lines.length - 1, activeCursor));
+         }
+         previousCursorPosition = activeCursor ? { ...activeCursor } : undefined;
+         cursorWasShown = activeCursor !== undefined;
+@@ -198,15 +206,22 @@ const createIncremental = (stream, { showCursor = false } = {}) => {
+         previousCursorPosition = undefined;
+         cursorWasShown = false;
+     };
+-    render.done = () => {
++    // Omega patch: see buildRelease. The next frame starts where the cursor stands then.
++    render.release = () => {
++        if (stream.isTTY) {
++            stream.write(buildRelease(previousOutput, previousLines.length, previousCursorPosition));
++        }
+         previousOutput = '';
+         previousLines = [];
+         previousCursorPosition = undefined;
+         cursorWasShown = false;
++    };
++    render.done = () => {
+         if (!showCursor) {
+             cliCursor.show(stream);
+             hasHiddenCursor = false;
+         }
++        render.release();
+     };
+     render.sync = (str) => {
+         const activeCursor = cursorDirty ? cursorPosition : undefined;
+@@ -218,7 +233,7 @@ const createIncremental = (stream, { showCursor = false } = {}) => {
+             stream.write(hideCursorEscape);
+         }
+         if (activeCursor) {
+-            stream.write(buildCursorSuffix(visibleLineCount(lines, str), activeCursor));
++            stream.write(buildCursorSuffix(lines.length - 1, activeCursor));
+         }
+         previousCursorPosition = activeCursor ? { ...activeCursor } : undefined;
+         cursorWasShown = activeCursor !== undefined;
 diff --git a/build/measure-text.js b/build/measure-text.js
 index 6934dc529bf94feed37afdf95633e4f36c6aad32..2bf313f4df18c081804d7d4c8e01a854eb2223e3 100644
 --- a/build/measure-text.js
@@ -586,16 +796,18 @@ index 471e055a4545aef4c7d46d9168bf47c1251a9bdb..c3982b2278f4c6b672aadb9749d02446
 \ No newline at end of file
 diff --git a/build/pace-frames.js b/build/pace-frames.js
 new file mode 100644
-index 0000000000000000000000000000000000000000..f89d0233c173f0c46c013374d8e4c759dff763e4
+index 0000000000000000000000000000000000000000..4eca1c1e84d239da5143dc08952d00d9f1462b30
 --- /dev/null
 +++ b/build/pace-frames.js
-@@ -0,0 +1,45 @@
+@@ -0,0 +1,55 @@
 +// Omega patch: paints a frame at once when the last one is far enough back, else on a timer, and never
 +// takes more than about a quarter of the event loop. A fixed frame rate has no such limit: once a frame
 +// costs more than its slot, every commit paints, and each step of a running tool waits for a whole frame.
++// A frame also waits until the last one is written: on a slow line frames would pile up, and keys, answers and the
++// end of the chat would show only when all of them had gone out.
 +const restPerCost = 3;
 +const maxRestMs = 1000;
-+const paceFrames = (paint, minGapMs) => {
++const paceFrames = (paint, minGapMs, isWriting = () => false) => {
 +    let timer;
 +    let readyAt = 0;
 +    const paintNow = () => {
@@ -610,16 +822,24 @@ index 0000000000000000000000000000000000000000..f89d0233c173f0c46c013374d8e4c759
 +            readyAt = Math.max(startedAt + minGapMs, endedAt + Math.min(maxRestMs, (endedAt - startedAt) * restPerCost));
 +        }
 +    };
++    const paintWhenWritten = () => {
++        if (isWriting()) {
++            timer = setTimeout(paintWhenWritten, minGapMs);
++        }
++        else {
++            paintNow();
++        }
++    };
 +    const request = () => {
 +        if (timer !== undefined) {
 +            return;
 +        }
 +        const wait = readyAt - performance.now();
 +        if (wait <= 0) {
-+            paintNow();
++            paintWhenWritten();
 +        }
 +        else {
-+            timer = setTimeout(paintNow, Math.ceil(wait));
++            timer = setTimeout(paintWhenWritten, Math.ceil(wait));
 +        }
 +    };
 +    request.paintNow = paintNow;
@@ -750,3 +970,17 @@ index 7cee4b8a500df85b2df3294904834c0091289e8c..8865ac6e01df8c356adba84a1957245f
      }
      cache[cacheKey] = wrappedText;
      return wrappedText;
+diff --git a/build/write-synchronized.js b/build/write-synchronized.js
+index 8874e1208d3a9040d674eb819a14d33eaecd898c..c796d3f579b21c3b8559ce227f162ae6f8e7b5c5 100644
+--- a/build/write-synchronized.js
++++ b/build/write-synchronized.js
+@@ -1,6 +1,8 @@
+ import isInCi from 'is-in-ci';
+ export const bsu = '\u001B[?2026h';
+-export const esu = '\u001B[?2026l';
++// Omega patch: the shift-in at the end does nothing on a terminal. The CLI's output mask holds back letters and
++// digits at the end of a write, so without it the terminal waits for the end of the frame until the next one.
++export const esu = '\u001B[?2026l\u000F';
+ export function shouldSynchronize(stream) {
+     return 'isTTY' in stream && stream.isTTY === true && !isInCi;
+ }

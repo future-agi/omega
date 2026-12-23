@@ -2,9 +2,10 @@
  * The chat locale preference and the first shared message catalog.
  *
  * `auto` deliberately remains a preference rather than a resolved value so a saved config follows
- * a user's operating-system language when they move between machines. Every caller resolves it at
+ * a user's operating-system language when they move between machines. Screen copy resolves it at
  * the boundary where it has the right environment (the CLI's injected environment in tests and
- * startup, or `process.env` for the interactive TUI).
+ * startup, or `process.env` for the interactive TUI). Model reply guidance uses
+ * `resolveOmegaReplyLocale`, which requires an explicit language choice.
  */
 export const CHAT_LOCALE_PREFERENCES = [
   "auto",
@@ -534,10 +535,7 @@ export function normalizeOmegaLocale(value?: string): OmegaLocale {
   return LOCALE_ALIASES[candidate] ?? LOCALE_ALIASES[candidate.split("-", 1)[0] ?? ""] ?? "en";
 }
 
-/**
- * The locale for TUI copy and the model's reply language. An explicit `/language` or config preference
- * wins; `auto` (or none) falls back to OMEGA_LOCALE and then the operating-system locale.
- */
+/** The locale for screen copy. An explicit preference wins; `auto` falls back through the process locale. */
 export function resolveOmegaLocale(
   env: NodeJS.ProcessEnv = process.env,
   preference?: string,
@@ -557,6 +555,29 @@ export function resolveOmegaLocale(
         return locale;
       }
     }
+  }
+  return "en";
+}
+
+/**
+ * The locale to mention in model instructions. Only an explicit `/language` or config preference,
+ * or the deliberate `OMEGA_LOCALE` override, counts as a choice; LANG and related process settings
+ * keep screen copy localized without changing the model's reply language.
+ */
+export function resolveOmegaReplyLocale(
+  env: NodeJS.ProcessEnv = process.env,
+  preference?: string,
+): OmegaLocale {
+  const explicit = preference === undefined ? undefined : normalizeChatLocale(preference);
+  if (explicit !== undefined && explicit !== "auto") return normalizeOmegaLocale(explicit);
+  const value = env.OMEGA_LOCALE;
+  if (
+    value !== undefined &&
+    value.trim().length > 0 &&
+    value.toLowerCase() !== "c" &&
+    value.toLowerCase() !== "posix"
+  ) {
+    return normalizeOmegaLocale(value);
   }
   return "en";
 }

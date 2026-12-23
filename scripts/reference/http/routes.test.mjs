@@ -9,19 +9,26 @@ import { readWebRoutes } from "./routes.mjs";
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
 
-test("omega web: the 17 routes of the source, with methods, handlers and bodies", () => {
+test("omega web: the 16 routes of the source, with methods, handlers and bodies", () => {
   const { routes } = readWebRoutes(REPO);
   assert.deepEqual(
     routes.map((r) => `${r.method} ${r.path}`).sort(),
     [
       "GET /", "GET /api/capabilities", "GET /api/learning", "GET /api/memory", "GET /api/organs", "GET /api/overview", "GET /api/posture",
-      "GET /api/ship", "GET /api/surface-parity", "GET /api/tools", "GET /api/traces", "GET /manifest.webmanifest", "GET /service-worker.js",
+      "GET /api/ship", "GET /api/surface-parity", "GET /api/tools", "GET /api/traces", "GET /manifest.webmanifest",
       "POST /api/chat", "POST /api/chat/stream", "POST /api/eval", "POST /api/speech/transcribe"
     ]
   );
   const chat = routes.find((r) => r.path === "/api/chat");
   assert.deepEqual(chat.requestBody.map((f) => f.name), ["message", "sessionId", "image"]);
-  assert.deepEqual(chat.responses.map((r) => r.status), ["200", "400", "500"]);
+  assert.deepEqual(chat.responses.map((r) => r.status), ["200", "400", "500", "503"]);
+  assert.deepEqual(chat.responses.at(-1).keys.map((k) => k.name), ["error"]);
+  // A stream answers 200 also when the turn fails: the reason is its last frame.
+  assert.deepEqual(routes.find((r) => r.path === "/api/chat/stream").responses.map((r) => r.status), ["200", "400"]);
+  // A handler that names the status of its own failure has that one, and not the one of a failed turn.
+  const speech = routes.find((r) => r.path === "/api/speech/transcribe").responses.map((r) => r.status);
+  assert.ok(speech.includes("502") && speech.includes("503") && !speech.includes("500"), speech.join(" "));
+  assert.deepEqual(routes.find((r) => r.path === "/api/eval").responses.map((r) => r.status), ["200", "400", "503"]);
   assert.deepEqual(chat.responses[0].keys.filter((k) => !k.optional).map((k) => k.name), ["reply", "runId"]);
   assert.equal(routes.find((r) => r.path === "/").responses[0].contentType, "text/html");
   assert.match(routes.find((r) => r.path === "/api/tools").summary, /^The Tools tab's data/);

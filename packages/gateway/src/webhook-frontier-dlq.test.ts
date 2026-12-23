@@ -5,7 +5,9 @@ import {
   createGatewayWebhookRegistry,
   createMemoryReplayGuard,
   createMemoryWebhookDlq,
+  GATEWAY_SIGNATURE_HEADER,
   replayWebhookDeadLetter,
+  signHmacHeader,
   signTimestampedRequest,
   type MessageEvent,
   type PlatformAdapter
@@ -143,6 +145,74 @@ describe("gateway webhook frontier: ack-first + retry + DLQ + ingress replay gua
     expect(deliveredTexts).toEqual(["handled:deploy-alert"]);
     expect(dlq.list()).toHaveLength(0);
     expect(dlq.list({ includeReplayed: true })).toHaveLength(1);
+  });
+
+  it.each([["the same runner", true], ["a new runner that shares its record", false]])("replays a message that has an id once, with %s, and marks it only when the reply is out", async (_name, same) => {
+    const record = new Set<string>();
+    const dedupeStore = { claim: (key: string) => !record.has(key) && record.add(key) !== undefined };
+    const event: MessageEvent = { messageId: "m1", text: "hi", source: { platform: "demo", chatId: "c1", userId: "u1" } };
+    let up = false;
+    let allowed = true;
+    const sent: string[] = [];
+    const adapter: PlatformAdapter = {
+      platform: "demo",
+      maxMessageLength: 4_000,
+      send: async (_chatId, text) => (up ? { success: sent.push(text) > 0 } : { success: false, error: "down" })
+    };
+    const start = () => createGatewayRunner({ brain: { runTurn: async ({ text }) => `re:${text}` }, authorize: () => allowed, dedupeStore });
+    const first = start();
+    const dlq = createMemoryWebhookDlq();
+    const registry = createGatewayWebhookRegistry({ runner: first, dlq, onDeliveryError: () => {} });
+    registry.register({ platform: "demo", secret: "k", verify: () => true, adapter, decode: () => event });
+    await registry.handle({ platform: "demo", rawBody: "{}", header: () => undefined });
+    await registry.settled();
+    const { id } = dlq.list()[0]!;
+    const runner = same ? first : start();
+    const replay = (by = runner) => replayWebhookDeadLetter({ dlq, id, adapter, runner: by });
+
+    expect(await replay()).toMatchObject({ ok: false, error: "down" });
+    up = true;
+    allowed = false;
+    expect(await replay()).toMatchObject({ ok: false, error: "no reply was sent: denied" });
+    allowed = true;
+    // A runner of your own that does not know `again`.
+    expect(await replay({ handle: async () => ({ status: "duplicate", sessionKey: "s" }) })).toMatchObject({ ok: false, error: "no reply was sent: duplicate" });
+    expect([sent, dlq.list()[0]?.replayed]).toEqual([[], false]);
+
+    const both = await Promise.all([replay(), replay()]);
+    expect(both.map(({ ok, record: marked }) => [ok, marked?.replayed])).toEqual([[true, true], [true, true]]);
+    expect((await replay()).ok).toBe(true);
+    expect(sent).toEqual(["re:hi"]);
+    expect((await runner.handle({ ...event })).status).toBe("duplicate"); // the platform's own retry is still one
+  });
+
+  it.each(["another process answers it", "the sender check throws", "too many deliveries run"])("runs a delivery that was not accepted when the platform sends it again: %s", async (why) => {
+    const secret = ["whsec", "replay", "again", "abcdef0123456789"].join("_");
+    let failing = true, end = (): void => undefined;
+    const sent: string[] = [];
+    const inner = createGatewayRunner({
+      brain: { runTurn: ({ text }) => (text === "long" ? new Promise((done) => { end = () => done("long"); }) : Promise.resolve(`re:${text}`)) },
+      authorize: () => { if (failing && why === "the sender check throws") { throw new Error("directory down"); } return true; }
+    });
+    const registry = createGatewayWebhookRegistry({
+      runner: { ...inner, handle: async (event, opts) => (failing && why === "another process answers it" ? { status: "duplicate", sessionKey: "k", running: true } : inner.handle(event, opts)) },
+      replayGuard: createMemoryReplayGuard(), maxInFlight: 1
+    });
+    const adapter: PlatformAdapter = { platform: "demo", maxMessageLength: 100, async send(_chat, text) { sent.push(text); return { success: true }; } };
+    const ackFirst = why === "too many deliveries run";
+    registry.register({ platform: "demo", secret, adapter, ackFirst, decode: (raw): MessageEvent => ({ text: raw, messageId: raw, source: { platform: "demo", chatId: raw, userId: "u" } }) });
+    const deliver = (rawBody: string) => registry.handle({ platform: "demo", rawBody, header: makeHeaders({ [GATEWAY_SIGNATURE_HEADER]: signHmacHeader(secret, rawBody) }) });
+    if (ackFirst) { expect((await deliver("long")).status).toBe(202); }
+
+    if (why === "the sender check throws") { await expect(deliver("ping")).rejects.toThrow("directory down"); }
+    else { expect((await deliver("ping")).status).toBe(503); }
+    failing = false;
+    end();
+    await registry.settled();
+    expect((await deliver("ping")).body).toMatchObject({ ok: true, status: ackFirst ? "accepted" : "delivered" });
+    await registry.settled();
+    expect(sent.at(-1)).toBe("re:ping");
+    expect((await deliver("ping")).body).toEqual({ ok: true, status: "duplicate", replayed: true });
   });
 
   it("refuses replayed signed webhook deliveries at ingress even when payload has no messageId", async () => {

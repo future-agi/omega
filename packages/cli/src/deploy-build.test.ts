@@ -117,6 +117,15 @@ async function writeLocalRecord(fields: { readonly prefix: string; readonly stud
 }
 
 describe("omega deploy build --tag", () => {
+  it.skipIf(process.platform === "win32")("notes an --allow-secret-file path that names nothing, and prints left-out names without control characters", async () => {
+    await writeFile(path.join(project, "a\u001b[2Jb.key"), "synthetic\n");
+    const c = capture();
+    expect(await deployCommand(["build", "--project", project, "--tag", TAG, "--allow-secret-file", "absent.txt"], c.io)).toBe(0);
+    expect(c.err.filter((line) => line.startsWith("Note: "))).toHaveLength(1);
+    expect(c.out.filter((line) => line.includes("a[2Jb.key"))).toHaveLength(2);
+    expect(c.out.join("\n")).not.toContain("\u001b[2J");
+  });
+
   it("builds the image --local-docker would run under the tag, and prints the tag, the image id and the bundle digest", async () => {
     const c = capture();
     expect(await deployCommand(["build", "--tag", TAG, "--project", project], c.io)).toBe(0);

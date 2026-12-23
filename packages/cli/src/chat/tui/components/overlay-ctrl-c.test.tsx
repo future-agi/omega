@@ -70,6 +70,7 @@ describe("Ctrl-C closes every overlay", () => {
     await settle();
     // gemini-2.5-pro → the expensive-pick confirm (its row read from the list the picker renders)
     stdin.write(String(modelsForVendor("google", "gemini-2.5-flash").indexOf("gemini-2.5-pro") + 1));
+    stdin.write("\r");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("cheaper: gemini-2.5-flash"));
     await settle();
     stdin.write(CTRL_C);
@@ -124,7 +125,7 @@ describe("Ctrl-C closes every overlay", () => {
       nodeId: "team", metadata: { memberId: "coder", taskId: "team:member-task:1", objective: "write the patch" },
     });
     const control = { pause: vi.fn(), resume: vi.fn(), stop: vi.fn(), hold: vi.fn(), release: vi.fn(), steer: vi.fn() };
-    for (const [keys, shown] of [["", "1 running"], ["/", "filter:"], ["\rs", "steer write the patch"], ["\rx", "stop write the patch? y/n"]] as const) {
+    for (const [keys, shown] of [["", "1 running"], ["/", "filter:"], ["\rs", "steer write the patch"], ["\rx", "stop coder · write the patch? y/n"]] as const) {
       const onClose = vi.fn();
       const { stdin, lastFrame } = render(<SocietyWatchOverlay theme={defaultTuiTheme} board={board} control={control} onClose={onClose} />);
       await settle();

@@ -797,14 +797,32 @@ function partsPlan(count: number) {
 /**
  * A member dispatched while the run still admitted members, whose start comes after the run's time limit (its setup,
  * held here by `beforeMemberTask`, ran past it), does not start: the run's admission is checked again right before
- * each member starts, on the default path (no run-wide limiter) as on a run-wide one.
+ * each member starts, on the default path (no run-wide limiter) as on a run-wide one. The run's clock stands still
+ * until the members are in their setup and then reaches the limit, so a slow machine cannot end the run earlier.
  */
 describe("no member starts after the run's time limit, though it was dispatched before it", () => {
-  const LIMIT_MS = 250;
-  /** Holds each member that reaches its start before the stop until well after it (`at` is when the run began). */
-  const holdPastStop = (at: () => number) => async () => {
-    const wait = at() + LIMIT_MS + 60 - Date.now();
-    if (wait > 0) await sleep(wait);
+  const LIMIT_MS = 600_000; // longer than the test may take: only the clock below reaches it
+  /** The run's clock, and a member setup that holds each member until `count` are in it; the limit passes then. */
+  const stopOnceInSetup = (count: number) => {
+    const began = Date.now();
+    let now = began;
+    let inSetup = 0;
+    let release = (): void => undefined;
+    const stopped = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    return {
+      clock: () => now,
+      inSetup: () => inSetup,
+      beforeMemberTask: async () => {
+        inSetup += 1;
+        if (inSetup === count) {
+          now = began + LIMIT_MS;
+          release();
+        }
+        await stopped;
+      },
+    };
   };
 
   it.each([10, 30])(
@@ -812,7 +830,7 @@ describe("no member starts after the run's time limit, though it was dispatched 
     async (width) => {
       let nestedStarts = 0;
       let rootStarts = 0;
-      const t0 = Date.now();
+      const run = stopOnceInSetup(width);
       await runSocietyTree(
         {
           goal: "parent",
@@ -823,6 +841,7 @@ describe("no member starts after the run's time limit, though it was dispatched 
         candidates,
         {},
         {
+          clock: run.clock,
           runtimeOptions: {
             termination: { maxWallClockMs: LIMIT_MS },
             emergenceProvider: createMockEmergenceProvider(),
@@ -839,9 +858,10 @@ describe("no member starts after the run's time limit, though it was dispatched 
                 candidates,
                 {},
                 {
-                  beforeMemberTask: holdPastStop(() => t0),
+                  beforeMemberTask: run.beforeMemberTask,
                   runtimeOptions: {
                     maxConcurrentSubtasks: width,
+                    termination: { maxSubtaskRuns: width }, // the default admits 20
                     emergenceProvider: createMockEmergenceProvider(),
                     decompositionProvider: partsPlan(width),
                     workerExecutor: async () => {
@@ -857,14 +877,14 @@ describe("no member starts after the run's time limit, though it was dispatched 
         },
       );
       expect(rootStarts).toBe(1);
+      expect(run.inSetup()).toBe(width); // the whole nested wave was dispatched before the stop
       expect(nestedStarts).toBe(0);
     },
     60_000,
   );
 
   it("a delegation cycle: a delegated member whose start comes after the stop does not start", async () => {
-    let t0 = 0;
-    const startsAfterStop: number[] = [];
+    const run = stopOnceInSetup(1);
     let starts = 0;
     const context = {} as unknown as ToolExecutionContext;
     const delegate = createDelegateSocietyTool({
@@ -873,15 +893,13 @@ describe("no member starts after the run's time limit, though it was dispatched 
       decompositionProvider: partsPlan(3),
       fanOutAdmission: false,
       maxDepth: Number.POSITIVE_INFINITY,
-      beforeMemberTask: holdPastStop(() => t0),
+      beforeMemberTask: run.beforeMemberTask,
       workerExecutor: async () => {
         starts += 1;
-        if (Date.now() >= t0 + LIMIT_MS + 60) startsAfterStop.push(Date.now() - t0);
         await delegate.execute({ task: "delegate again" }, context);
         return "done";
       },
     });
-    t0 = Date.now();
     await runSocietyTree(
       {
         goal: "cycle",
@@ -892,6 +910,7 @@ describe("no member starts after the run's time limit, though it was dispatched 
       candidates,
       {},
       {
+        clock: run.clock,
         runtimeOptions: {
           termination: { maxWallClockMs: LIMIT_MS },
           emergenceProvider: createMockEmergenceProvider(),
@@ -903,7 +922,7 @@ describe("no member starts after the run's time limit, though it was dispatched 
         },
       },
     );
-    expect(startsAfterStop).toEqual([]);
-    expect(starts).toBe(0); // every delegated member reached its start only after the stop
+    expect(run.inSetup()).toBeGreaterThan(0); // a delegated member was dispatched before the stop
+    expect(starts).toBe(0); // and none started after it
   }, 60_000);
 });

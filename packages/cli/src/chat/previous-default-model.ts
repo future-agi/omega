@@ -1,0 +1,520 @@
+import {
+  isOneKeyFailoverForbidden,
+  ModelFallbackError,
+  OMEGA_MODEL_PROVIDER_PHYSICAL_MAP,
+  previousSmallOpenAiModel,
+  withModelFallbacks,
+  type ModelProvider,
+  type ModelRequest,
+} from "@omega/core";
+import {
+  defaultModelForVendor,
+  isCodexBackend,
+  resolveConnectBackend,
+  type ConnectBackendResolution,
+  type ResolveConnectBackendOptions,
+} from "../connect/backend.js";
+import { anthropicBaseUrlFromEnv, VENDOR_PROFILES } from "../connect/vendor-metadata.js";
+import type { ConnectVendor } from "../connect/store.js";
+import { telemetryHttpStatus } from "../telemetry/schema.js";
+import {
+  isRefusedDefaultModel,
+  rememberDefaultModel,
+  rememberRefusedDefaultModel,
+} from "./default-model-notice.js";
+import { GATEWAY_FALLBACK_MODEL } from "./gateway-billed-cost.js";
+import { checkManagedModelPolicy, loadManagedSettings } from "./managed-settings.js";
+import { defaultModelIn190, oldDefaultModel } from "./old-default-models.js";
+import { resolveChatRequestedReasoningEffort } from "./reasoning-effort-provider.js";
+
+/**
+ * How a provider says that this account can not use the model it was asked for, as the provider's own page prints it
+ * (read 2026-12-23). A wrong key (401), a limit (429), an empty balance (402) or any other bad request is not in the list.
+ */
+const MODEL_REFUSALS: readonly (readonly [status: number, body: RegExp])[] = [
+  // platform.claude.com/docs/en/manage-claude/api-and-data-retention#model-specific-data-retention-requirements
+  [400, /must have data retention enabled/],
+  // OpenAI for a ChatGPT sign-in whose plan or workspace does not have the model: github.com/openai/codex/issues/14190.
+  [400, /model is not supported when using Codex with a ChatGPT account/],
+  // The same page and platform.claude.com/docs/en/api/errors: not_found_error. OpenAI, developers.openai.com/api/docs/guides/error-codes,
+  // and Qwen, alibabacloud.com/help/en/model-studio/error-code: model_not_found. Poe, creator.poe.com/docs/external-applications/openai-compatible-api: not_found_error.
+  [404, /"(?:code|type)"\s*:\s*"(?:model_not_found|ModelNotFound|not_found_error)"/],
+  // Qwen, the same page: the workspace of the key may not call the model.
+  [403, /Model\.AccessDenied|Model access denied/],
+  // OpenAI for a project that may not use the model: community.openai.com/t/989589 and /t/1371814. Its other 403s have another code.
+  [403, /"code"\s*:\s*"model_not_found"/],
+  // docs.z.ai/api-reference/api-code: Unknown Model.
+  [400, /"code"\s*:\s*"?1211\b/],
+  // openrouter.ai/docs/api/reference/errors-and-debugging: `error.code` is the HTTP status, and 404 is "The requested resource
+  // (model, file, etc.) does not exist". A chat request names no resource but the model.
+  [404, /"code"\s*:\s*404\b/],
+];
+
+/** Whether the provider refused the model itself for this account, and did nothing. */
+function isModelRefusal(error: unknown): boolean {
+  if (isOneKeyFailoverForbidden(error)) return false;
+  const status = telemetryHttpStatus(error);
+  const text = error instanceof Error ? `${error.message}\n${String(error.cause ?? "")}` : "";
+  return MODEL_REFUSALS.some(([code, body]) => code === status && body.test(text));
+}
+
+/** A refusal of the model. Not the vendor's error itself: the retries below have marked that one as final. */
+class ModelRefused extends Error {
+  constructor(readonly refusal: unknown) {
+    super("the provider refused the model");
+  }
+}
+
+/** `provider`, with a refusal of the model told apart from every other failure. */
+function tellRefusals(provider: ModelProvider): ModelProvider {
+  const fail = (error: unknown): never => {
+    throw isModelRefusal(error) ? new ModelRefused(error) : error;
+  };
+  const stream = provider.stream?.bind(provider);
+  return {
+    ...provider,
+    generate: (request) => provider.generate(request).catch(fail),
+    ...(stream !== undefined
+      ? {
+          stream: async function* (request) {
+            let begun = false;
+            try {
+              for await (const event of stream(request)) {
+                begun = true;
+                yield event;
+              }
+            } catch (error) {
+              if (begun) throw error;
+              fail(error);
+            }
+          },
+        }
+      : {}),
+  };
+}
+
+/** A default model with its provider, such as the one a chat goes on with after its default was refused. */
+export interface PreviousDefault {
+  readonly model: string;
+  readonly provider: ModelProvider;
+}
+
+interface Pair {
+  readonly model: string;
+  /** Set once the previous default has answered. */
+  inUse: boolean;
+  readonly listeners: ((next: PreviousDefault) => void)[];
+  /** Called when the provider refuses every one of the models. */
+  readonly onAllRefused?: () => void;
+}
+const pairs = new WeakMap<
+  ModelProvider,
+  { readonly primary: ModelProvider; readonly previous: ModelProvider; readonly pair: Pair }
+>();
+
+/** The model `provider` goes on with when its default is refused, if there is one. */
+export function previousDefaultOf(provider: ModelProvider): string | undefined {
+  return pairs.get(provider)?.pair.model;
+}
+
+/** Calls `listener` when `provider` goes on with the previous default. Any other provider never does. */
+export function onPreviousDefault(
+  provider: ModelProvider,
+  listener: (next: PreviousDefault) => void,
+): void {
+  pairs.get(provider)?.pair.listeners.push(listener);
+}
+
+/** `wrap(provider)`, with the wrapper around each of the two models when `provider` can go on with the previous default. */
+export function wrapEachDefault(
+  provider: ModelProvider,
+  wrap: (provider: ModelProvider) => ModelProvider,
+): ModelProvider {
+  const found = pairs.get(provider);
+  return found === undefined
+    ? wrap(provider)
+    : pairDefaults(wrap(found.primary), wrapEachDefault(found.previous, wrap), found.pair);
+}
+
+/**
+ * `primary`, the default model, until the provider refuses it for this account: then the same request goes to `previous`,
+ * and every later one goes there directly. An answer that has begun is never asked for again.
+ */
+function pairDefaults(primary: ModelProvider, previous: ModelProvider, pair: Pair): ModelProvider {
+  const active = (): ModelProvider => (pair.inUse ? previous : primary);
+  const older: ModelProvider = {
+    ...previous,
+    generate: (request) => previous.generate(requestFor(previous, pair.model, request)),
+  };
+  if (previous.stream !== undefined) {
+    const stream = previous.stream.bind(previous);
+    (older as { stream?: ModelProvider["stream"] }).stream = (request) =>
+      stream(requestFor(previous, pair.model, request));
+  }
+  const attempt = () => {
+    let refused = false;
+    const chain = withModelFallbacks(tellRefusals(primary), [tellRefusals(older)], {
+      shouldFallback: (error) => error instanceof ModelRefused,
+      onFallback: () => {
+        refused = true;
+      },
+    });
+    const answered = (): void => {
+      if (!refused || pair.inUse) return;
+      pair.inUse = true;
+      for (const listener of pair.listeners) listener({ model: pair.model, provider: previous });
+    };
+    return { chain, answered };
+  };
+  const both: ModelProvider = {
+    get id() {
+      return active().id;
+    },
+    get supports() {
+      return active().supports;
+    },
+    async generate(request) {
+      if (pair.inUse) return await older.generate(request);
+      const { chain, answered } = attempt();
+      const response = await chain
+        .generate(request)
+        .catch((error: unknown) => throwVendorError(error, pair));
+      answered();
+      return response;
+    },
+  };
+  if (primary.stream !== undefined && older.stream !== undefined) {
+    (both as { stream?: ModelProvider["stream"] }).stream = async function* (request) {
+      if (pair.inUse) {
+        yield* older.stream!(request);
+        return;
+      }
+      const { chain, answered } = attempt();
+      try {
+        for await (const event of chain.stream!(request)) {
+          answered();
+          yield event;
+        }
+      } catch (error) {
+        throwVendorError(error, pair);
+      }
+    };
+  }
+  // Everything else a provider says about itself (limits, route, prices) is that of the model in use.
+  for (const key of new Set([...Reflect.ownKeys(primary), ...Reflect.ownKeys(previous)])) {
+    if (Object.hasOwn(both, key) || key === "stream" || key === OMEGA_MODEL_PROVIDER_PHYSICAL_MAP)
+      continue;
+    Object.defineProperty(both, key, {
+      get: () => active()[key as keyof ModelProvider],
+      enumerable: true,
+      configurable: true,
+    });
+  }
+  // Only a pair of composites is one: a plain pair stays a single route, as its default was.
+  if (Object.hasOwn(primary, OMEGA_MODEL_PROVIDER_PHYSICAL_MAP)) {
+    Object.defineProperty(both, OMEGA_MODEL_PROVIDER_PHYSICAL_MAP, {
+      value: (map: (provider: ModelProvider) => ModelProvider) =>
+        pairDefaults(map(primary), map(previous), pair),
+    });
+  }
+  pairs.set(both, { primary, previous, pair });
+  return both;
+}
+
+/** The vendor's own words: when both models are refused, those about the default. */
+function throwVendorError(error: unknown, pair: Pair): never {
+  if (error instanceof ModelFallbackError) {
+    pair.onAllRefused?.();
+    const first = error.failures[0]?.error;
+    if (first instanceof ModelRefused) throw first.refusal;
+  }
+  throw error;
+}
+
+/** `request` was made for the default: fit its effort to the previous model. */
+function requestFor(provider: ModelProvider, model: string, request: ModelRequest): ModelRequest {
+  const { reasoningEffort, ...rest } = request;
+  const effort =
+    reasoningEffort === undefined
+      ? undefined
+      : resolveChatRequestedReasoningEffort({
+          effort: reasoningEffort,
+          model,
+          ...(provider.route !== undefined ? { providerId: provider.route.providerId } : {}),
+        });
+  return { ...rest, ...(effort !== undefined ? { reasoningEffort: effort } : {}) };
+}
+
+/**
+ * Whether the requests go to an address of the person's own (a proxy, a local server) and not to the vendor. Such a server has
+ * its own list of models, words its refusals its own way and may not speak the Responses API that a new default needs.
+ */
+function usesOwnAddress(vendor: ConnectVendor, env: NodeJS.ProcessEnv): boolean {
+  const { kind } = VENDOR_PROFILES[vendor];
+  const address =
+    kind === "openai-responses"
+      ? env.OPENAI_BASE_URL?.trim()
+      : kind === "anthropic"
+        ? anthropicBaseUrlFromEnv(env)
+        : undefined;
+  return address !== undefined && address !== "" && !isVendorAddress(address);
+}
+
+/** Whether `address` is OpenAI's, Anthropic's or the Future AGI gateway's own. */
+export function isVendorAddress(address: string): boolean {
+  const host = URL.canParse(address) ? new URL(address).hostname : "";
+  return /^(?:[a-z]+\.)?api\.openai\.com$|^api\.anthropic\.com$|(?:^|\.)futureagi\.com$/iu.test(host);
+}
+
+/** Whether the managed settings of this machine allow `model`. */
+function isAllowed(vendor: string, model: string, env: NodeJS.ProcessEnv): boolean {
+  const managed = loadManagedSettings(env);
+  return (
+    managed.failClosed !== true && checkManagedModelPolicy(managed.settings, model, vendor).allowed
+  );
+}
+
+/** Where a start says which default it uses. */
+interface DefaultStart {
+  readonly key: string;
+  readonly vendor: string;
+  readonly label: string;
+  readonly env: NodeJS.ProcessEnv;
+  readonly notice: (line: string) => void;
+  /** How this command takes another model, when it has no chat to type `/model` in. */
+  readonly choose?: string;
+}
+
+const toChoose = ({ choose = "--model or /model" }: DefaultStart): string =>
+  `To choose another: ${choose}`;
+
+/**
+ * Whether the managed settings of this machine allow `before` and not `current`, the default that nobody named. The start
+ * then runs on `before`, and this says so once.
+ */
+export function isWithheldDefault(current: string, before: string, start: DefaultStart): boolean {
+  const { key, vendor, env } = start;
+  if (isAllowed(vendor, current, env) || !isAllowed(vendor, before, env)) return false;
+  if (rememberDefaultModel(`${key} not allowed`, current, env))
+    start.notice(
+      `${current} is not allowed by the managed settings of this machine; using ${before}, the default before it. ${toChoose(start)}`,
+    );
+  return true;
+}
+
+/**
+ * The provider of `current`, a default model that nobody named, which goes on with `before` when the account can not use it,
+ * says so once and remembers it under `key`.
+ */
+function withPreviousDefault(
+  current: PreviousDefault,
+  before: PreviousDefault,
+  told: DefaultStart,
+): ModelProvider {
+  return pairDefaults(current.provider, before.provider, {
+    model: before.model,
+    inUse: false,
+    listeners: [
+      () => {
+        rememberRefusedDefaultModel(told.key, current.model, told.env);
+        told.notice(
+          `${current.model} is not available to this ${told.label} account; using ${before.model}, the default before it. ${toChoose(told)}`,
+        );
+      },
+    ],
+  });
+}
+
+/**
+ * The small OpenAI default for a start that names no model: `prefix` and the model, on the server at `address`. An address of
+ * the person's own, an account that was refused the new model before, and a machine whose managed settings do not allow the
+ * new one, stay on the model before it while OpenAI has it.
+ */
+export function resolveSmallDefault(
+  start: DefaultStart & {
+    readonly address: string;
+    readonly model: string;
+    readonly prefix: string;
+  },
+  build: (model: string) => ModelProvider,
+): PreviousDefault {
+  const small = previousSmallOpenAiModel();
+  const current = { model: start.model, provider: build(start.model) };
+  if (small === undefined || !isAllowed(start.vendor, `${start.prefix}${small}`, start.env))
+    return current;
+  const model = `${start.prefix}${small}`;
+  const before = { model, provider: build(model) };
+  if (
+    !isVendorAddress(start.address) ||
+    isRefusedDefaultModel(start.key, start.model, start.env) ||
+    isWithheldDefault(start.model, model, start)
+  )
+    return before;
+  return { model: current.model, provider: withPreviousDefault(current, before, start) };
+}
+
+/** {@link resolveSmallDefault} for the Future AGI gateway, which lists the models as `openai/...`. */
+export function resolveGatewayDefault(
+  env: NodeJS.ProcessEnv,
+  notice: (line: string) => void,
+  build: (model: string) => ModelProvider,
+): PreviousDefault {
+  return resolveSmallDefault(
+    {
+      key: "gateway",
+      vendor: "gateway",
+      label: "Future AGI gateway",
+      address: env.OMEGA_MODEL_BASE_URL ?? "",
+      model: GATEWAY_FALLBACK_MODEL,
+      prefix: "openai/",
+      env,
+      notice,
+    },
+    build,
+  );
+}
+
+/**
+ * {@link resolveConnectBackend} for a start on which nobody has to have named a model. A model named with a flag, a variable or
+ * in the settings is used as it is. The default can go on with the default before it, when that one still works and the
+ * managed settings allow it; a provider that refused the default once starts on the previous one until the default changes. So
+ * does a server at an address of the person's own, and a machine whose managed settings do not allow the new default.
+ */
+export async function resolveDefaultConnectBackend(
+  options: ResolveConnectBackendOptions,
+  notice: (line: string) => void,
+): Promise<ConnectBackendResolution> {
+  const resolved = await resolveConnectBackend(options);
+  const env = options.env ?? process.env;
+  const { vendor } = options;
+  const profile = VENDOR_PROFILES[vendor];
+  if (resolved.ok && isCodexBackend(vendor, resolved.authMode)) {
+    const named = options.model !== undefined || (env[profile.modelEnv]?.trim() ?? "") !== "";
+    return named || resolved.model !== defaultModelForVendor(vendor, resolved.authMode)
+      ? resolved
+      : await withNextChatGptModels(resolved, options, notice);
+  }
+  const model = defaultModelIn190(vendor);
+  if (
+    !resolved.ok ||
+    options.model !== undefined ||
+    (env[profile.modelEnv]?.trim() ?? "") !== "" ||
+    resolved.model !== profile.defaultModel ||
+    model === undefined ||
+    oldDefaultModel(vendor, model)?.ended !== false
+  )
+    return resolved;
+  if (!isAllowed(vendor, model, env)) return resolved;
+  const before = await resolveConnectBackend({ ...options, model });
+  if (!before.ok) return resolved;
+  const told = { key: vendor, vendor, label: profile.label, env, notice };
+  if (
+    usesOwnAddress(vendor, env) ||
+    isRefusedDefaultModel(vendor, resolved.model, env) ||
+    isWithheldDefault(resolved.model, model, told)
+  )
+    return before;
+  return { ...resolved, provider: withPreviousDefault(resolved, before, told) };
+}
+
+/**
+ * What a ChatGPT sign-in goes on with when its workspace does not have the default, in this order. In Enterprise and Edu an
+ * administrator has to enable GPT-6 Luna first, and GPT-6.2 Sol too: they may have enabled only the second
+ * (developers.openai.com/codex/enterprise/workspace-model-availability, read 2026-12-23). GPT-6.1 Terra follows GPT-5.6 Terra,
+ * and GPT-5.6 Terra, the default of 1.9.0, is what workspaces with UAE inference residency still have.
+ */
+const NEXT_CHATGPT_MODELS: readonly string[] = ["gpt-6.2-sol", "gpt-6.1-terra", "gpt-5.6-terra"];
+
+/**
+ * A ChatGPT sign-in on its default, which goes on with {@link NEXT_CHATGPT_MODELS} when OpenAI refuses it. Nothing is
+ * remembered: an administrator can enable the default any day, and the next sign-in can be another account.
+ */
+async function withNextChatGptModels(
+  resolved: Extract<ConnectBackendResolution, { ok: true }>,
+  options: ResolveConnectBackendOptions,
+  notice: (line: string) => void,
+): Promise<ConnectBackendResolution> {
+  const managed = loadManagedSettings(options.env ?? process.env);
+  if (managed.failClosed === true) return resolved;
+  const models = NEXT_CHATGPT_MODELS.filter(
+    (model) => checkManagedModelPolicy(managed.settings, model, options.vendor).allowed,
+  );
+  let next: PreviousDefault | undefined;
+  for (const model of [...models].reverse()) {
+    const resolve = () => resolveConnectBackend({ ...options, model });
+    const built = await resolve();
+    if (!built.ok) continue;
+    const one = { model, provider: withSavedSignIn(built.provider, resolve) };
+    next = next === undefined ? one : oneAfterTheOther(one, next);
+  }
+  if (next === undefined) return resolved;
+  const last = next;
+  let told = false;
+  const provider = pairDefaults(resolved.provider, last.provider, {
+    get model() {
+      return last.model;
+    },
+    inUse: false,
+    listeners: [
+      ({ model }) =>
+        notice(
+          `${resolved.model} is not enabled for this ChatGPT account; using ${model}. In a ChatGPT workspace an administrator can enable it. To choose another: --model or /model`,
+        ),
+    ],
+    onAllRefused: () => {
+      if (told) return;
+      told = true;
+      notice(
+        `None of ${[resolved.model, ...models].join(", ")} is enabled for this ChatGPT account. In a ChatGPT workspace, ask an administrator to enable one of them. To choose another: --model or /model`,
+      );
+    },
+  });
+  return { ...resolved, provider };
+}
+
+/** `first`, and `next` once the provider has refused it. */
+function oneAfterTheOther(first: PreviousDefault, next: PreviousDefault): PreviousDefault {
+  const pair: Pair = {
+    get model() {
+      return next.model;
+    },
+    inUse: false,
+    listeners: [],
+  };
+  return {
+    get model() {
+      return pair.inUse ? next.model : first.model;
+    },
+    provider: pairDefaults(first.provider, next.provider, pair),
+  };
+}
+
+/**
+ * `provider`, built again from the saved sign-in when it is first asked. The model before it may have renewed the sign-in by
+ * then, and OpenAI takes each renewal token once.
+ */
+function withSavedSignIn(
+  provider: ModelProvider,
+  resolve: () => Promise<ConnectBackendResolution>,
+): ModelProvider {
+  let built: ModelProvider | undefined;
+  const current = async () => {
+    if (built !== undefined) return built;
+    const now = await resolve();
+    if (now.ok) built = now.provider;
+    return built ?? provider;
+  };
+  const { [OMEGA_MODEL_PROVIDER_PHYSICAL_MAP]: _whole, ...own } = provider;
+  return {
+    ...own,
+    generate: async (request) => await (await current()).generate(request),
+    ...(provider.stream !== undefined
+      ? {
+          stream: async function* (request) {
+            const now = await current();
+            if (now.stream !== undefined) yield* now.stream(request);
+          },
+        }
+      : {}),
+  };
+}

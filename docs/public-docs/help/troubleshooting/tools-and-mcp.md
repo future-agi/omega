@@ -99,7 +99,7 @@ lookup_order ok=false error=tool 'lookup_order' is not permitted for agent 'orde
 
 <details><summary>Source</summary>
 
-`packages/core/src/runtime.ts:7216-7225`.
+`packages/core/src/runtime.ts:7230-7239`.
 
 </details>
 
@@ -129,7 +129,7 @@ Example result and trace data. `data.name` is the registered tool name, not the 
 
 <details><summary>Source</summary>
 
-Transition fields: `packages/core/src/types.ts:2616-2621` and `packages/core/src/runtime.ts:4867-4877`. Direct result: `packages/core/src/tool-availability.ts:123-130`. Refusal traces: `packages/core/src/runtime.ts:7018-7034` and `packages/core/src/nested-tool-call.ts:191-202`.
+Transition fields: `packages/core/src/types.ts:2633-2638` and `packages/core/src/runtime.ts:4877-4887`. Direct result: `packages/core/src/tool-availability.ts:123-130`. Refusal traces: `packages/core/src/runtime.ts:7032-7048` and `packages/core/src/nested-tool-call.ts:191-202`.
 
 </details>
 
@@ -208,7 +208,7 @@ Launch `omega chat` in a terminal with full-screen mode enabled. In an affected 
 
 | Run in full-screen chat | What to look for | What to do next |
 | --- | --- | --- |
-| `/mcp` and `/tools --mcp` | `MCP <name>: <state> — withheld tools: <names>. /mcp reconnect <name> retries the connection in full-screen chat.` Here `<state>` is `dead` or `restarting`. A startup bridge failure can instead show `unavailable` in `/mcp`. | For a user entry, [probe and reconnect](#probe-and-reconnect-an-mcp-server). For plugin or project entries, [check the configuration source](#mcp-probe-cannot-find-the-server). |
+| `/mcp` and `/tools --mcp` | `MCP <name>: <state> — withheld tools: <names>. /mcp reconnect <name> retries the connection in full-screen chat.` Here `<state>` is `dead` or `restarting`. For a plugin's server the last sentence says that the chat starts it again, that a `dead` one needs a new chat, or, with the state `stopped`, why it is not started: the plugin's files changed since you approved them, or the plugin is disabled or removed. A startup bridge failure can instead show `unavailable` in `/mcp`. | For a user entry, [probe and reconnect](#probe-and-reconnect-an-mcp-server). For a `stopped` plugin server, read the change and approve the plugin again with `omega plugins add <dir>`; the running chat then starts the server. For other plugin or project entries, [check the configuration source](#mcp-probe-cannot-find-the-server). |
 | `/processes` | On a `dead` row, `breaker open — do not retry for <n>s` or `breaker cooldown elapsed — retry permitted`. | Cooldown expiry permits a retry; it does not reconnect the server. [Probe the server](#probe-and-reconnect-an-mcp-server) to find the connection problem before reconnecting. |
 | `/mcp reconnect <name>` | For an enabled user entry, the named retry clears that server's retry delay. On success look for `reconnected "<name>" → +<n> tools` (or `tool`), `ready` in `/processes` and the expected names in `/tools --mcp`. | If you see `MCP reconnect couldn't complete. [TUI-MCP-006] Check the connection and configuration, then retry.` or `reconnect added no new tools`, [run the probe](#probe-and-reconnect-an-mcp-server). If the probe passes but a tool is missing, check [per-tool selection](../../chat/mcp-plugins-and-skills.md#keep-a-tool-out-of-the-session). |
 
@@ -216,17 +216,29 @@ A stale call refused for withdrawal displays `Tool <name>: tool withdrawn. Check
 
 <details><summary>Source</summary>
 
-Outage row: `packages/cli/src/chat/status-formatters.ts:156-158`. Status list and tool card: `packages/cli/src/chat/process-registry.ts:205-223` and `packages/cli/src/chat/tui/tool-output-preview.ts:436-438`. Reconnect: `packages/cli/src/chat/tui/live-controller.ts:7660-7665`, `packages/cli/src/chat/tui/live-controller.ts:7673-7681`, `packages/cli/src/chat/tui/live-controller.ts:7697-7705`, and `packages/cli/src/chat/tui/error-safety.ts:76-79`. Trace sink: `packages/cli/src/chat/tui/live-controller.ts:7239`.
+Outage row: `packages/cli/src/chat/status-formatters.ts:154-156`. Status list and tool card: `packages/cli/src/chat/process-registry.ts:210-228` and `packages/cli/src/chat/tui/tool-output-preview.ts:450-452`. Reconnect: `packages/cli/src/chat/tui/live-controller.ts:7871-7876`, `packages/cli/src/chat/tui/live-controller.ts:7884-7892`, `packages/cli/src/chat/tui/live-controller.ts:7908-7916`, and `packages/cli/src/chat/tui/error-safety.ts:77-80`. Trace sink: `packages/cli/src/chat/tui/live-controller.ts:7434`.
+
+</details>
+
+## MCP server is still connecting
+
+When MCP servers take more than a second, full-screen chat prints `Waiting for MCP servers to answer.` It opens without a server that has not answered within 5 seconds, and `/mcp` lists it as `still connecting`. Its tools join the session when it answers; a tool whose name the chat already uses stays out, and chat says so. If it never does, chat reports the server as failed after 30 seconds; [probe it](#probe-and-reconnect-an-mcp-server) to see why. Line mode waits up to 30 seconds for each server before its first prompt.
+
+Time spent on MCP servers never causes `startup timed out after 30s` (`TUI-STARTUP-003`). That message names the step that was stuck, such as the provider or the session store. Set `OMEGA_TUI_STARTUP_TIMEOUT_MS` to allow a slow machine more milliseconds. Messages you typed while chat was starting go back to the input box.
+
+<details><summary>Source</summary>
+
+The wait for servers: `packages/cli/src/chat/tui/live-controller.ts:3327`, `packages/cli/src/chat/tui/live-controller.ts:6583-6594`; the waiting line: `packages/cli/src/chat/tui/live-controller.ts:16662-16676`; the line naming them: `packages/cli/src/chat/mcp-bridge.ts:1121-1133`; the 30 seconds: `packages/cli/src/chat/mcp-bridge.ts:629`. The startup limit: `packages/cli/src/chat/tui/live-controller.ts:3325`, `packages/cli/src/chat/tui/live-controller.ts:3329-3340`, `packages/cli/src/chat/tui/live-controller.ts:6558-6574`. Returned messages: `packages/cli/src/chat/tui/App.tsx:2162`.
 
 </details>
 
 ## MCP server disabled in full-screen chat
 
-For a user-configured server, `/mcp disable <name>` reports `✓ disabled "<name>" — <n> tools unloaded from this session; config kept. /mcp enable <name> re-loads them.` when it unloads more than one tool. A stale call to a tool removed from the current offer is refused with `tool withdrawn` and reason `removed`. Run `/mcp enable <name>`, not `/mcp reconnect <name>`, to load the disabled server. Check `/tools --mcp` afterward; if the enable reports a config update without tools, [probe the server](#probe-and-reconnect-an-mcp-server).
+For a user-configured server, `/mcp disable <name>` reports `✓ disabled "<name>" — <n> tools unloaded from this session; config kept. /mcp enable <name> re-loads them.` when it unloads more than one tool, and stops the server. A stale call to a tool removed from the current offer is refused with `tool withdrawn` and reason `removed`. Run `/mcp enable <name>`, not `/mcp reconnect`, to load it. Check `/tools --mcp` afterward; if the enable reports a config update without tools, [probe the server](#probe-and-reconnect-an-mcp-server).
 
 <details><summary>Source</summary>
 
-Disable and enable receipts: `packages/cli/src/chat/tui/mcp-toggle.ts:89-115`. Disabled-entry reconnect response: `packages/cli/src/chat/tui/live-controller.ts:7606-7613`. Live unload: `packages/cli/src/chat/tui/live-controller.ts:7728-7757`.
+Disable and enable receipts: `packages/cli/src/chat/tui/mcp-toggle.ts:89-115`. Disabled-entry reconnect response: `packages/cli/src/chat/tui/live-controller.ts:7817-7824`. Live unload: `packages/cli/src/chat/tui/live-controller.ts:8165-8182`.
 
 </details>
 
@@ -238,7 +250,7 @@ A strike is a failed connection attempt or a thrown call error whose message sta
 
 <details><summary>Source</summary>
 
-Inventory and availability: `packages/cli/src/chat/mcp-bridge.ts:99-116`, `packages/cli/src/chat/mcp-bridge.ts:215-222`. Strike count: `packages/cli/src/chat/mcp-supervisor.ts:43-48`, `packages/cli/src/chat/mcp-supervisor.ts:194-225`. Transport matching and calls: `packages/cli/src/chat/mcp-bridge.ts:120-151`, `packages/cli/src/chat/mcp-bridge.ts:236-253`, `packages/cli/src/chat/mcp-bridge.ts:656-664`.
+Inventory and availability: `packages/cli/src/chat/mcp-bridge.ts:120-160`, `packages/cli/src/chat/mcp-bridge.ts:262-270`. Strike count: `packages/cli/src/chat/mcp-supervisor.ts:43-48`, `packages/cli/src/chat/mcp-supervisor.ts:194-225`. Transport matching and calls: `packages/cli/src/chat/mcp-bridge.ts:164-195`, `packages/cli/src/chat/mcp-bridge.ts:287-304`, `packages/cli/src/chat/mcp-bridge.ts:895-903`.
 
 </details>
 
@@ -250,7 +262,7 @@ After a successful user-scope probe, [retry `/mcp reconnect <name>` in full-scre
 
 <details><summary>Source</summary>
 
-Probe status and exit: `packages/cli/src/mcp-command.ts:537-575`, `packages/cli/src/chat/mcp-probe.ts:193-198`, `packages/cli/src/chat/mcp-probe.ts:248-276`.
+Probe status and exit: `packages/cli/src/mcp-command.ts:546-584`, `packages/cli/src/chat/mcp-probe.ts:195-200`, `packages/cli/src/chat/mcp-probe.ts:250-278`.
 
 </details>
 
@@ -262,7 +274,25 @@ After a successful user-scope probe, exit and restart `omega chat --no-tui`. Che
 
 <details><summary>Source</summary>
 
-Line-mode guidance: `packages/cli/src/chat/capability-surface.ts:1130-1141`. Inventory statuses: `packages/cli/src/chat/status-formatters.ts:956-978`, `packages/cli/src/chat/mcp-bridge.ts:99-116`.
+Line-mode guidance: `packages/cli/src/chat/capability-surface.ts:1159-1170`. Inventory statuses: `packages/cli/src/chat/status-formatters.ts:957-979`, `packages/cli/src/chat/mcp-bridge.ts:120-160`.
+
+</details>
+
+## An MCP tool is held back after a server update
+
+When a server that you added or accepted changes a tool later, that tool is left out, and a line says `1 changed tool held back`, with the change (on stderr in a script). To accept it:
+
+- In chat, run `/mcp trust <name>`. Full-screen chat loads the tool at once, line mode at the next start.
+- In a shell, run `omega mcp trust <name>`.
+- Adding the server, or approving its plugin, again accepts its next offer.
+
+A server that was in your config before you updated from 1.9.0 or earlier, or whose plugin such a version approved, keeps a tool that it changes, and one line names each change. `omega mcp trust <name>` holds back the next one. Managed `mcp.pinSurface` holds back every server's.
+
+`--reset` in place of the name starts over for every server. Agents cannot run these commands.
+
+<details><summary>Source</summary>
+
+The record and what it compares: `packages/cli/src/chat/mcp-surface.ts:93-124`. Accepting a change: `packages/cli/src/chat/mcp-surface.ts:665-715`.
 
 </details>
 
@@ -274,7 +304,7 @@ If the entry is not in the user list, check for a [project entry](#probe-a-proje
 
 <details><summary>Source</summary>
 
-Missing name response and reconnect scope: `packages/cli/src/mcp-command.ts:552-559`, `packages/cli/src/chat/tui/live-controller.ts:7590-7593`.
+Missing name response and reconnect scope: `packages/cli/src/mcp-command.ts:561-568`, `packages/cli/src/chat/tui/live-controller.ts:7801-7804`.
 
 </details>
 
@@ -284,7 +314,7 @@ From the project, run `omega mcp test <name> --scope project` only for an entry 
 
 <details><summary>Source</summary>
 
-Scoped probe: `packages/cli/src/mcp-command.ts:552-574`. Chat configuration: `packages/cli/src/chat/config.ts:1111-1129`.
+Scoped probe: `packages/cli/src/mcp-command.ts:561-583`. Chat configuration: `packages/cli/src/chat/config.ts:1259-1277`.
 
 </details>
 
@@ -294,7 +324,7 @@ Run `omega plugins list --json` and find the plugin ID in `plugins`; check its `
 
 <details><summary>Source</summary>
 
-Plugin list and verify: `packages/cli/src/plugin-command.ts:289-306`, `packages/cli/src/plugin-command.ts:644-649`. Startup skip line: `packages/cli/src/chat/plugin-mcp-servers.ts:122-124`.
+Plugin `list` and `verify`: `packages/cli/src/plugin-command.ts:344-365`, `packages/cli/src/plugin-command.ts:964-969`. Startup skip line: `packages/cli/src/chat/plugin-mcp-servers.ts:264-266`.
 
 </details>
 
@@ -358,7 +388,7 @@ export async function main(input = "Check order 42, then refund order A-1.") {
 
 <details><summary>Source</summary>
 
-A destructive tool with no `approval` policy needs approval (`packages/core/src/runtime.ts:11858-11862`); with no handler, the call is refused (`packages/core/src/runtime.ts:11071-11087`).
+A destructive tool with no `approval` policy needs approval (`packages/core/src/runtime.ts:11877-11881`); with no handler, the call is refused (`packages/core/src/runtime.ts:11090-11106`).
 
 </details>
 
@@ -425,7 +455,7 @@ Error: MCP stdio server exited with code 1 signal null.
 
 <details><summary>Source</summary>
 
-`packages/core/src/mcp.ts:1719-1724`.
+`packages/core/src/mcp.ts:1768-1773`.
 
 </details>
 
@@ -446,7 +476,7 @@ Error: MCP request timed out: initialize
 
 <details><summary>Source</summary>
 
-The default is `packages/core/src/mcp.ts:1411`, and the timer `packages/core/src/mcp.ts:1777-1806`.
+The default is `packages/core/src/mcp.ts:1444`, and the timer `packages/core/src/mcp.ts:1826-1855`.
 
 </details>
 
@@ -487,7 +517,7 @@ MCP probe "notes" (user scope)
 
 <details><summary>Source</summary>
 
-`packages/cli/src/mcp-command.ts:32-36`, `packages/cli/src/mcp-command.ts:165-168`, `packages/cli/src/doctor/checks.ts:252-254`.
+`packages/cli/src/mcp-command.ts:35-39`, `packages/cli/src/mcp-command.ts:170-173`, `packages/cli/src/doctor/checks.ts:280-282`.
 
 </details>
 

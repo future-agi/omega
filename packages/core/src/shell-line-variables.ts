@@ -39,17 +39,32 @@ export interface ShellAssignments {
   readonly aliases: readonly string[];
   /** A target whose name is decided at run time: any variable may change. */
   readonly dynamic: boolean;
+  /** Names an option may keep from being set: it prints (`declare -p`), or this shell does not have it. */
+  readonly doubtful?: readonly string[];
 }
-
 export interface ShellVariableFacts {
   /** Names whose value the guard cannot follow anywhere in the line. */
   readonly unknown: Set<string>;
   /** Every variable is unknown (an assignment through a run-time name). */
   all: boolean;
+  /** Names the line sets that may hold something else all the same; `*`: any. Their values are followed, and a word that reads one is reported. */
+  readonly doubtful: Set<string>;
+  /** Names the line makes read-only: setting one again fails. */
+  readonly fixed: Set<string>;
 }
-
 /** Variables bash keeps a live value for even before the line sets them (their value is data, not a literal). */
 export const DIGIT_VARIABLES: ReadonlySet<string> = new Set(["RANDOM", "SECONDS", "LINENO", "UID", "EUID", "PPID", "BASHPID", "SHLVL", "OPTIND"]);
+/** Variables bash fills in itself: what a line sets one to may not be what it then reads. */
+const LIVE_VARIABLES: ReadonlySet<string> = new Set([
+  ...DIGIT_VARIABLES, "SRANDOM", "GROUPS", "FUNCNAME", "DIRSTACK", "HISTCMD", "EPOCHSECONDS", "EPOCHREALTIME", "PIPESTATUS", "BASHOPTS", "SHELLOPTS",
+  "BASH_ARGC", "BASH_ARGV", "BASH_ARGV0", "BASH_COMMAND", "BASH_LINENO", "BASH_MONOSECONDS", "BASH_SOURCE", "BASH_SUBSHELL", "BASH_VERSINFO"
+]);
+/** Variables a shell gives a value though they are not in its environment. */
+export const SET_BY_THE_SHELL: ReadonlySet<string> = new Set([
+  ...LIVE_VARIABLES,
+  "BASH", "BASH_VERSION", "HOME", "HOSTNAME", "HOSTTYPE", "IFS", "LOGNAME", "MACHTYPE", "MAIL", "OLDPWD", "OPTARG", "OPTERR", "OSTYPE", "PATH", "PS1",
+  "PS2", "PS4", "PWD", "REPLY", "SHELL", "TERM", "USER"
+]);
 /**
  * Distinctive names bash or the loader runs as CODE, however the line sets them (`export`, `env`,
  * `declare`…). `ENV` is not here: only an INTERACTIVE POSIX shell reads it, and every nested shell a
@@ -111,6 +126,7 @@ export function assignmentTargets(event: ShellCommandEvent, functions: boolean):
     }
     if (/[fF]/.test(letters)) return { targets, aliases, dynamic }; // function names, not variables
     const nameref = program !== "export" && letters.includes("n");
+    const doubtful = /[^xrnaAiluct]/.test(letters) ? operands.slice(k).flatMap((word) => TARGET.exec(leadingText(word))?.[1] ?? []) : [];
     const attributes = program === "local" || /[aAilucIt]/.test(letters);
     for (const word of operands.slice(k)) {
       const target = TARGET.exec(leadingText(word));
@@ -128,7 +144,7 @@ export function assignmentTargets(event: ShellCommandEvent, functions: boolean):
       const trackable = target[2] === "=" && !attributes && !event.inLoop;
       targets.push({ name, ...(trackable ? { word } : {}), trackable });
     }
-    return { targets, aliases, dynamic };
+    return { targets, aliases, dynamic, ...(doubtful.length > 0 ? { doubtful } : {}) };
   }
   if (program === "unset") {
     const words = operands.map(staticText);
@@ -189,6 +205,8 @@ export function collectShellVariableFacts(
   const assigned = new Set<string>();
   const defaulted: string[] = [];
   const unknown = (name: string): void => { facts.unknown.add(name); };
+  /** After an assignment to a read-only name bash leaves the rest of the input line too. */
+  const set = (name: string): void => { if (facts.fixed.has(name)) facts.doubtful.add("*"); else if (LIVE_VARIABLES.has(name)) facts.doubtful.add(name); };
   const visitTokens = (list: readonly ShellToken[]): void => { for (const event of parseShellEvents(list)) visitEvent(event); };
   const arithmetic = (body: string): void => {
     if (arithmeticHasSideEffects(body)) for (const name of body.match(IDENTIFIERS) ?? []) { assigned.add(name); unknown(name); }
@@ -207,7 +225,9 @@ export function collectShellVariableFacts(
     if (event.kind === "arith") { arithmetic(event.body); event.nested.forEach(visitTokens); return; }
     if (event.kind === "for") {
       assigned.add(event.name);
+      set(event.name);
       if (event.inLoop) unknown(event.name);
+      if (event.select === true) facts.doubtful.add("REPLY");
       event.words?.forEach(visitWord);
       return;
     }
@@ -218,7 +238,9 @@ export function collectShellVariableFacts(
       redirect.heredoc?.forEach(visitPart);
     }
     const found = assignmentTargets(event, functions);
-    for (const target of found.targets) { assigned.add(target.name); if (!target.trackable) unknown(target.name); }
+    for (const target of found.targets) { assigned.add(target.name); set(target.name); if (!target.trackable) unknown(target.name); }
+    found.doubtful?.forEach((name) => facts.doubtful.add(name));
+    for (const name of readOnlyNames(event)) facts.fixed.add(name);
     found.aliases.forEach(unknown);
     if (found.dynamic) facts.all = true;
   };
@@ -229,6 +251,28 @@ export function collectShellVariableFacts(
     if (assigned.has(name) || (env[name] ?? "") === "") unknown(name);
   }
   if (functions) assigned.forEach(unknown);
+}
+
+/** The names `readonly NAME`, `declare -r NAME` or `typeset -r NAME` makes read-only. */
+function readOnlyNames(event: ShellCommandEvent): string[] {
+  const words = event.words.map(leadingText);
+  const at = words.findIndex((word) => word !== "command" && word !== "builtin");
+  const program = words[at];
+  if (program !== "readonly" && !((program === "declare" || program === "typeset") && words.some((word) => /^-[A-Za-z]*r/.test(word)))) return [];
+  return words.slice(at + 1).flatMap((word) => TARGET.exec(word)?.[1] ?? []);
+}
+
+/** Whether a later assignment of `a=1 b=$a`, or a redirect of it, reads what an earlier one sets: bash makes them one after the other. */
+export function readsItsOwnAssignment(event: ShellCommandEvent): boolean {
+  if (event.assignments.length === 0 || (event.assignments.length === 1 && event.redirects.length === 0)) return false;
+  const set = new Set<string>();
+  const reads = (words: readonly ShellWord[]): boolean => set.size > 0 && variablesRead({ kind: "data", words }).some((name) => set.has(name));
+  for (const word of event.assignments) {
+    if (reads([word])) return true;
+    const name = TARGET.exec(leadingText(word))?.[1];
+    if (name !== undefined) set.add(name);
+  }
+  return event.words.length === 0 && reads(event.redirects.flatMap((redirect) => [...(redirect.target !== undefined ? [redirect.target] : []), ...(redirect.heredoc !== undefined ? [{ kind: "word" as const, parts: redirect.heredoc }] : [])]));
 }
 
 /** The variables an event's own words read (substitution bodies are events of their own), tilde included. */

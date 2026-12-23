@@ -61,7 +61,7 @@ describe("Studio boundary refusal: paths on the terminal, none in crash telemetr
       const error = remoteRefusal(sample.details);
       const payload = JSON.stringify(buildScrubbedCrashReport(error, { homeDir: sample.homeDir }));
       for (const fragment of sample.private) expect(payload).not.toContain(fragment);
-      expect(payload).toContain(MESSAGE);
+      expect(payload).not.toContain(MESSAGE);
 
       const lines = boundaryRefusalDetailLines(error);
       expect(lines).toContain(`Refused file: ${sample.details.refusedFile}`);
@@ -89,4 +89,16 @@ describe("Studio boundary refusal: paths on the terminal, none in crash telemetr
     expect(boundaryRefusalDetailLines("text")).toBe("");
     expect(boundaryRefusalDetailLines(null)).toBe("");
   });
+
+it("names a locked Studio database on the terminal, and its path never reaches a crash report", () => {
+  const lockedFile = "/home/alice/clients/acme-payroll/.omega/studio/studio.sqlite";
+  const error = Object.assign(new Error("Another Omega process has this database open."), {
+    errcode: 5,
+    details: { lockedFile },
+  });
+  expect(boundaryRefusalDetailLines(error)).toBe(`  Locked file: ${lockedFile}\n`);
+  const report = JSON.stringify(buildScrubbedCrashReport(error, { homeDir: "/home/alice" }));
+  expect(report).not.toContain("acme-payroll");
+  expect(report).not.toContain("alice");
+});
 });

@@ -319,7 +319,8 @@ describe("session lifecycle slash commands", () => {
     human.history.push(...h.history);
     await human.run("/history");
     expect(human.output()).toContain("failure (turn 3)");
-    expect(human.output()).toContain("Turn failed: provider disconnected");
+    expect(human.output()).toContain("Message failed");
+    expect(human.output()).toContain("Partial answer: started");
   });
 
   it("renders recent transcript history for humans without mutating the session store", async () => {
@@ -1446,6 +1447,50 @@ describe("/history --all (W2-09 cross-session search)", () => {
         detail: "missing search query for --all"
       })
     });
+  });
+
+  it("searches every project through the session index, as the full scan does", async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), "omega-history-all-"));
+    try {
+      const store = new ChatSessionStoreV2(path.join(dir, ".omega", "chat-sessions.json"));
+      const records: DurableRunRecord[] = [];
+      for (const [sessionId, projectId] of [["here-session", "project-a"], ["there-session", "project-b"]] as const) {
+        records.push(await store.create({
+          agent: AGENT,
+          input: { input: "", sessionId, workspaceId: projectId },
+          metadata: {
+            [CHAT_SESSION_METADATA_KEY]: sessionId,
+            [CHAT_TRANSCRIPT_METADATA_KEY]: [{ role: "user", content: "please fix the tokenizer" }],
+            projectId
+          }
+        }));
+      }
+      const chunks: string[] = [];
+      const history = createSessionLifecycleSlashCommands({
+        io: { stdout: { write: (value: string) => { chunks.push(value); return true; } } },
+        json: false,
+        sessionStore: store,
+        agent: AGENT,
+        sessionId: "here-session",
+        projectId: "project-a",
+        workspaceRoot: dir,
+        sessionRecordId: records[0]!.id,
+        history: [],
+        afterArchive: async () => {},
+        afterDelete: async () => {},
+        afterResume: async () => {}
+      }).find((command) => command.name === "/history")!;
+
+      await history.run("/history --all tokenizer --json", {} as never);
+
+      const receipt = JSON.parse(chunks.join("").split("\n").find((line) => line.startsWith("{"))!) as {
+        history: { sessionsSearched: number; hits: ReadonlyArray<{ sessionId: string }> };
+      };
+      expect(receipt.history.hits.map((hit) => hit.sessionId).sort()).toEqual(["here-session", "there-session"]);
+      expect(receipt.history.sessionsSearched).toBe(2);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
   });
 
   it("marks the post-switch live session current after /resume (session-identity truth)", async () => {

@@ -119,7 +119,12 @@ export function normalTurnContinuationEnabled(
     if (["0", "false", "off", "no"].includes(override)) return false;
     if (["1", "true", "on", "yes"].includes(override)) return true;
   }
-  return config?.autoContinue !== false;
+  return config?.autoContinue === true;
+}
+
+/** The quiet full-screen hint shown when an open answer is left for the operator. */
+export function formatNormalTurnContinuationHint(): string {
+  return "Steps remain open — send `continue` (automatic: OMEGA_TUI_AUTO_CONTINUE=on).";
 }
 
 export function normalTurnContinuationInstruction(input: {

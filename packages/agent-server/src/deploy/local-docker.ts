@@ -22,7 +22,7 @@ import { STUDIO_PROJECT_MANIFEST_FILE, type StudioDeployPhase, type StudioEntryL
 import { BRIDGE_DEPLOY_DECLARED_ENV_VARIABLE } from "@omega/studio-adapter-bridge";
 import { mintServeToken, SERVE_TOKEN_ENV, serveTokenDigest, writeServeTokenFile,
   mintRevisionControlCredential, PLATFORM_CREDENTIAL_DIGEST_ENV, REVISION_CONTROL_DIGEST_ENV, revisionControlDigest } from "../serve/token.js";
-import { bundleProject, type ProjectBundle } from "./bundle.js";
+import { bundledLine, bundleProject, type ProjectBundle } from "./bundle.js";
 import { dockerOk, spawnDocker, type DockerResult, type DockerRunner } from "./docker-runner.js";
 import { RUN_STORE_COPY_DIR, runStoreCopy } from "./run-store-copy.js";
 import { CONTAINER_STOP_TIMEOUT_S, MANAGED_REVISION_RUNTIME_CONTRACT, projectServeCommand, SERVE_CONTAINER_PORT, serveGraceMsFor } from "./dockerfile.js";
@@ -257,7 +257,7 @@ export interface LocalDockerDeployOptions {
   /** The host port on 127.0.0.1 (default: the deployment's port, else a free one). */
   readonly port?: number;
   /** Plain settings, passed as container environment. */
-  readonly env?: Readonly<Record<string, string>>;
+  readonly env?: Readonly<Record<string, string>>; /** A plain deploy only: settings for the names that neither `env`, `secrets` nor a setting kept from env set gives. */ readonly settingDefaults?: Readonly<Record<string, string>>;
   /** Secret values by name: they reach the container's environment through docker's own, never an argument. */
   readonly secrets?: Readonly<Record<string, string>>;
   /** Keep the effective secret values in the per-user deployment store after a successful change. */
@@ -1213,7 +1213,7 @@ async function deployLocalLocked(options: LocalDockerDeployOptions & { readonly 
   if (settings !== undefined && !settings.reset) {
     options = { ...options, env: { ...settings.values, ...options.env } };
     if (managed !== undefined) managed = { ...managed, env: { ...settings.values, ...managed.env } };
-  }
+  } if (back === undefined && reuse === undefined && Object.hasOwn(options, "settingDefaults")) { const defaults = options.settingDefaults; options = withSettingDefaults(options, defaults); if (managed !== undefined) managed = withSettingDefaults(managed, defaults); }
   if (settings !== undefined && (settings.names.length > 0 || settings.damaged === true)) log(settings.damaged === true || settings.reset
     ? resetSettingsDroppedLine(settings, { memory: Object.hasOwn(options, "memory") && options.memory !== undefined, cpus: Object.hasOwn(options, "cpus") && options.cpus !== undefined })
     : `Keeping ${settings.names.join(", ")} from revision ${settings.fromRevision} (set with omega deploy env set); --reset-settings drops ${settings.names.length === 1 ? "it" : "them"}.`);
@@ -1383,8 +1383,7 @@ async function deployLocalLocked(options: LocalDockerDeployOptions & { readonly 
     if (project.source === "init") log(`No omega.studio.json: serving the omega init entries ${project.entries.map((entry) => entry.id).join(", ")}, as omega dev does`);
     options.onPhase?.("bundling");
     bundle = bundled ?? bundleProject(project.root); // a project deploy's, made before its lifecycle lock (deployLocalDocker)
-    log(`Bundled ${bundle.files.length} files (sha256 ${bundle.sha256.slice(0, 12)}); left out ${bundle.excluded.length}: ` +
-      `${bundle.excluded.map((item) => item.path).join(", ") || "nothing"}`);
+    log(bundledLine(bundle));
     options.onPhase?.("building");
     const choice = withBridgeRuntime(chooseRuntime({ ...options, usesBuildKey: project.buildKey, ...(project.build.node === undefined ? {} : { node: project.build.node }) }), project);
     runtime = await ensureRuntime({
@@ -3228,4 +3227,12 @@ function waitRetryDelay(ms: number, signal?: AbortSignal): Promise<void> {
     }, ms);
     signal?.addEventListener("abort", onAbort, { once: true });
   });
+}
+
+/** `settingDefaults` joined below what is given: a name that is a setting or a secret already keeps its value. */
+function withSettingDefaults<T extends Pick<LocalDockerDeployOptions, "env" | "secrets">>(given: T, defaults: LocalDockerDeployOptions["settingDefaults"]): T {
+  const missing = Object.entries(defaults ?? {}).filter(([key]) => !Object.hasOwn(given.env ?? {}, key) && !Object.hasOwn(given.secrets ?? {}, key));
+  const problem = missing.map(([key]) => deployEnvNameProblem(key)).find((text) => text !== undefined);
+  if (problem !== undefined) throw new LocalDeployError(problem);
+  return missing.length === 0 ? given : { ...given, env: { ...Object.fromEntries(missing), ...given.env } };
 }

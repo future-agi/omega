@@ -48,6 +48,9 @@ const TIMER_ALLOWLIST: readonly string[] = [
   "cache-expiry-clock.ts",
   "entry.tsx",
   "live-controller.ts",
+  // Non-animation: one event-loop turn between two parts of the app's load, so waiting keys are read and drawn.
+  // It must run with motion off too, or typed text shows late.
+  "load-app.ts",
   "managed-stream.ts",
   "mock-controller.ts",
   "terminal-background.ts",
@@ -60,19 +63,34 @@ const TIMER_ALLOWLIST: readonly string[] = [
   // Non-animation: the live society tree's rate limit. Its trailing flush forwards the newest tree
   // (a member that just started) and must fire with motion off, or Society Watch shows 0 members.
   "society-tree-throttle.ts",
+  // Non-animation: the society wait line's rate limit. Forty refused calls are one update, which must also come with
+  // motion off, or the screen says nothing about the wait.
+  "society-retry-wait.ts",
   // Non-animation: the terminal title's rate limit (one write a second). Its trailing write carries the
   // newest title (a turn that just ended) and must fire with motion off, or the tab keeps a stale title.
   "terminal-title.ts",
   // Non-animation: the deadline on a turn's pre-model waits (@file reads, memory recall), which must
   // fire with motion off so a slow backend cannot hold the turn before the model is asked.
   "turn-await.ts",
-  // Non-animation: how long the trust card's Enter must not send the kept text. The motion clock ticks slower
-  // at reduced and off, which would make this hold longer and swallow an Enter the person meant.
-  "trust-enter-hold.ts",
+  // Non-animation: counts the time in which the app was reading keys, for the prompts and for the trust card's
+  // Enter. The motion clock ticks slower at reduced and off, which would refuse an Enter the person meant.
+  "reading-clock.ts",
   "turn-retry.ts",
+  // Non-animation: looks for a ready update and for the moment `/restart` waits for. It must run with motion off, or
+  // the chat never says that a new version is ready and `/restart` never happens.
+  "use-update-line.ts",
+  // Non-animation: when a card or menu was first drawn. It must run with motion off, or the card never takes a key.
+  "use-shown-at.ts",
+  // Non-animation: looks for a sign-in finished in another window while the start screen is open, also with motion off.
+  "use-found-logins.ts",
+  // Non-animation: a digit or Enter in the login menu acts when nothing follows it (TYPING_PAUSE_MS), also with motion off.
+  "components/AuthOverlay.tsx",
   "components/ActivityLane.tsx",
   "components/Composer.tsx",
   "components/StreamingAssistant.tsx",
+  // Non-animation: how long a trust card that just opened takes no answer, so a key pressed for the screen
+  // before it does not answer it. It must run with motion off too.
+  "components/TrustPrompt.tsx",
   // Calm 35s idle footer tip rotation (self-disabled when motion === "off", isolated leaf component).
   "components/TipsBar.tsx",
   // The approval card's auto-deny deadline. A SECURITY timer, not an animation: it must fire even when

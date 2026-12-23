@@ -16,10 +16,10 @@
  *
  * Fail-closed guarantee:
  *   If a system managed settings file exists but is unreadable, oversized, malformed JSON,
- *   or not a JSON object, Omega sets `failClosed: true` with restrictive lockdown defaults
+ *   not a JSON object, or an administrator put a folder or a pipe in its place, Omega sets `failClosed: true` with restrictive lockdown defaults
  *   so an admin policy file cannot silently fail open.
  */
-import { existsSync, lstatSync, readFileSync, statSync } from "node:fs";
+import { closeSync, constants, existsSync, fstatSync, lstatSync, openSync, readFileSync, statSync, type Stats } from "node:fs";
 import path from "node:path";
 import type { SandboxNetworkPolicy, SandboxShellConfinementMode } from "@omega/core";
 import { canonicalizeModelAlias } from "../connect/model-aliases.js";
@@ -34,11 +34,11 @@ const MAX_MANAGED_SETTINGS_BYTES = 512 * 1024;
 const FORBIDDEN_KEYS = new Set(["__proto__", "constructor", "prototype"]);
 
 /** In-process test seam for simulating the OS system managed-settings path without root. Never env-driven. */
-let managedSettingsSystemPathTestOverride: string | undefined;
+let managedSettingsSystemPathTestOverride: string | undefined, administratorUid = 0;
 
-export function setManagedSettingsSystemPathForTests(filePath: string | undefined): void {
-  managedSettingsSystemPathTestOverride =
-    filePath !== undefined ? path.resolve(filePath) : undefined;
+export function setManagedSettingsSystemPathForTests(filePath: string | undefined, uid = 0): void {
+  administratorUid = uid;
+  managedSettingsSystemPathTestOverride = filePath !== undefined ? path.resolve(filePath) : undefined;
 }
 
 export type ManagedLoginMethod =
@@ -55,6 +55,8 @@ export interface ManagedMcpPolicy {
   readonly denylist?: readonly string[];
   readonly allowedTransports?: readonly ("stdio" | "http" | "sse")[];
   readonly allowManagedOnly?: boolean;
+  /** Pin MCP tool/prompt surfaces and refuse discovery when the HMAC ledger is unavailable. */
+  readonly pinSurface?: boolean;
   readonly servers?: readonly ChatMcpServerConfig[];
 }
 
@@ -84,6 +86,8 @@ export interface ManagedModePolicy {
 
 export interface ManagedSandboxPolicy {
   readonly confineShell?: SandboxShellConfinementMode;
+  /** Force installed plugin stdio servers through LocalSandbox, including manifest opt-outs. */
+  readonly confineMcp?: boolean; /** Ignore `sandbox.allowRead`: nobody can let the agent read a protected file. */ readonly disableAllowRead?: boolean;
   readonly network?: SandboxNetworkPolicy;
   readonly egressAllowlist?: readonly string[];
 }
@@ -139,7 +143,7 @@ const FAIL_CLOSED_MANAGED_SETTINGS: ManagedSettings = Object.freeze({
   models: { denylist: ["*"] },
   telemetry: { enabled: false },
   sandbox: {
-    confineShell: "required" as const,
+    confineShell: "required" as const, disableAllowRead: true,
     network: "none" as const,
   },
 });
@@ -216,12 +220,12 @@ function normalizeToolPolicy(raw: unknown): ManagedToolPolicy | undefined {
 }
 
 /**
- * Simple, linear-time glob matching supporting `*` wildcards (case-insensitive).
+ * Simple, linear-time glob matching supporting `*` wildcards (case-insensitive unless `matchCase`).
  * Never constructs dynamic RegExp from policy input.
  */
-export function matchesPolicyPattern(pattern: string, value: string): boolean {
-  const p = pattern.trim().toLowerCase();
-  const v = value.trim().toLowerCase();
+export function matchesPolicyPattern(pattern: string, value: string, options?: { readonly matchCase: boolean }): boolean {
+  const p = options?.matchCase === true ? pattern.trim() : pattern.trim().toLowerCase();
+  const v = options?.matchCase === true ? value.trim() : value.trim().toLowerCase();
   if (p === "*") return true;
   if (!p.includes("*")) return p === v;
   const parts = p.split("*");
@@ -311,6 +315,7 @@ export function parseManagedSettingsObject(raw: unknown): {
       (t): t is "stdio" | "http" | "sse" => t === "stdio" || t === "http" || t === "sse",
     );
     const allowManagedOnly = readBool(rawMcp, "allowManagedOnly");
+    const pinSurface = readBool(rawMcp, "pinSurface");
     const rawServers = ownField(rawMcp, "servers");
     const servers = Array.isArray(rawServers)
       ? (rawServers.filter((s) => isPlainObject(s)) as unknown as ChatMcpServerConfig[])
@@ -320,6 +325,7 @@ export function parseManagedSettingsObject(raw: unknown): {
       ...(denylist !== undefined ? { denylist } : {}),
       ...(allowedTransports !== undefined ? { allowedTransports } : {}),
       ...(allowManagedOnly !== undefined ? { allowManagedOnly } : {}),
+      ...(pinSurface !== undefined ? { pinSurface } : {}),
       ...(servers !== undefined ? { servers } : {}),
     };
   }
@@ -391,10 +397,12 @@ export function parseManagedSettingsObject(raw: unknown): {
       rawConfine === "auto" || rawConfine === "required" || rawConfine === "off"
         ? rawConfine
         : undefined;
+    const confineMcp = readBool(rawSandbox, "confineMcp"), disableAllowRead = readBool(rawSandbox, "disableAllowRead");
     const network = normalizeSandboxNetworkPolicy(readString(rawSandbox, "network"));
     const egressAllowlist = readStringArray(rawSandbox, "egressAllowlist");
     sandbox = {
       ...(confineShell !== undefined ? { confineShell } : {}),
+      ...(confineMcp !== undefined ? { confineMcp } : {}), ...(disableAllowRead !== undefined ? { disableAllowRead } : {}),
       ...(network !== undefined ? { network } : {}),
       ...(egressAllowlist !== undefined ? { egressAllowlist } : {}),
     };
@@ -403,13 +411,13 @@ export function parseManagedSettingsObject(raw: unknown): {
   let telemetry: ManagedTelemetryPolicy | undefined;
   const rawTelemetry = ownField(raw, "telemetry");
   if (isPlainObject(rawTelemetry)) {
-    const enabled = readBool(rawTelemetry, "enabled");
-    const posthogHost = readString(rawTelemetry, "posthogHost");
+    const enabled = readBool(rawTelemetry, "enabled") ?? (ownField(rawTelemetry, "enabled") === undefined ? undefined : false);
+    const posthogHost = readString(rawTelemetry, "posthogHost") ?? (ownField(rawTelemetry, "posthogHost") === undefined ? undefined : "");
     telemetry = {
       ...(enabled !== undefined ? { enabled } : {}),
       ...(posthogHost !== undefined ? { posthogHost } : {}),
     };
-  }
+  } else if (rawTelemetry !== undefined && rawTelemetry !== true) telemetry = { enabled: false }; // the wrong kind counts as off
 
   let permissionProfiles: Record<string, ManagedPermissionProfileSpec> | undefined;
   const rawProfiles = ownField(raw, "permissionProfiles");
@@ -505,7 +513,7 @@ function mergeManagedSettingsRestrictive(
 ): ManagedSettings {
   const toolsDeny = unionStrings(base.tools?.deny, extra.tools?.deny);
   const toolsAsk = unionStrings(base.tools?.ask, extra.tools?.ask);
-  const toolsAllow = base.tools?.allow ?? extra.tools?.allow;
+  const toolsAllow = base.tools?.allow; // an overlay may not add an allow rule: it would loosen the base
   const tools: ManagedToolPolicy | undefined =
     toolsDeny !== undefined || toolsAsk !== undefined || toolsAllow !== undefined
       ? {
@@ -535,18 +543,21 @@ function mergeManagedSettingsRestrictive(
     base.mcp?.allowedTransports !== undefined && extra.mcp?.allowedTransports !== undefined
       ? base.mcp.allowedTransports.filter((t) => extra.mcp!.allowedTransports!.includes(t))
       : (base.mcp?.allowedTransports ?? extra.mcp?.allowedTransports);
+  const mcpPinSurface = base.mcp?.pinSurface === true || extra.mcp?.pinSurface === true ? true : undefined;
   const mcpServers = base.mcp?.servers ?? extra.mcp?.servers;
   const mcp: ManagedMcpPolicy | undefined =
     mcpAllow !== undefined ||
     mcpDeny !== undefined ||
     mcpManagedOnly !== undefined ||
     mcpTransports !== undefined ||
+    mcpPinSurface !== undefined ||
     mcpServers !== undefined
       ? {
           ...(mcpAllow !== undefined ? { allowlist: mcpAllow } : {}),
           ...(mcpDeny !== undefined ? { denylist: mcpDeny } : {}),
           ...(mcpTransports !== undefined ? { allowedTransports: mcpTransports } : {}),
           ...(mcpManagedOnly !== undefined ? { allowManagedOnly: mcpManagedOnly } : {}),
+          ...(mcpPinSurface !== undefined ? { pinSurface: mcpPinSurface } : {}),
           ...(mcpServers !== undefined ? { servers: mcpServers } : {}),
         }
       : undefined;
@@ -618,11 +629,13 @@ function mergeManagedSettingsRestrictive(
     extra.sandbox ? ownField(extra.sandbox, "network") : undefined,
   );
   const sbxConfine = stricterConfine(base.sandbox?.confineShell, extra.sandbox?.confineShell);
+  const sbxConfineMcp = base.sandbox?.confineMcp === true || extra.sandbox?.confineMcp === true ? true : undefined, sbxNoReads = base.sandbox?.disableAllowRead === true || extra.sandbox?.disableAllowRead === true;
   const sbxEgress = intersectStrings(base.sandbox?.egressAllowlist, extra.sandbox?.egressAllowlist);
   const sandbox: ManagedSandboxPolicy | undefined =
-    sbxNet !== undefined || sbxConfine !== undefined || sbxEgress !== undefined
+    sbxNoReads || sbxNet !== undefined || sbxConfine !== undefined || sbxConfineMcp !== undefined || sbxEgress !== undefined
       ? {
           ...(sbxConfine !== undefined ? { confineShell: sbxConfine } : {}),
+          ...(sbxConfineMcp !== undefined ? { confineMcp: sbxConfineMcp } : {}), ...(sbxNoReads ? { disableAllowRead: true } : {}),
           ...(sbxNet !== undefined ? { network: sbxNet } : {}),
           ...(sbxEgress !== undefined ? { egressAllowlist: sbxEgress } : {}),
         }
@@ -684,7 +697,7 @@ function loadManagedSettingsFile(
     } {
   try {
     const st = statSync(filePath);
-    if (!st.isFile()) return { kind: "absent" };
+    if (!st.isFile()) return inPlaceOfTheFile(filePath, st, options);
     if (options.requireRootOwnedOnPosix && options.platform === "win32") {
       return { kind: "ignored_unprivileged" };
     }
@@ -707,7 +720,7 @@ function loadManagedSettingsFile(
         error: `Managed settings file "${filePath}" exceeds ${MAX_MANAGED_SETTINGS_BYTES} bytes.`,
       };
     }
-    const raw = readFileSync(filePath, "utf8");
+    const raw = readRegularFile(filePath, options.requireRootOwnedOnPosix);
     const parsed = stripForbiddenKeys(raw);
     if (!isPlainObject(parsed)) {
       return {
@@ -879,7 +892,10 @@ export function inferActiveManagedLoginMethod(input: {
           if (isPlainObject(creds)) {
             const entry = ownField(creds, backend);
             if (isPlainObject(entry)) {
-              const kind = readString(entry, "kind") ?? readString(entry, "type");
+              const kind =
+                readString(entry, "authMode") ??
+                readString(entry, "kind") ??
+                readString(entry, "type");
               if (kind === "oauth" || kind === "oauth-browser") return "oauth-browser";
               if (kind === "oauth-device") return "oauth-device";
               if (kind === "apiKey" || kind === "api-key") return "api-key";
@@ -1133,10 +1149,15 @@ function denyColonForms(candidates: readonly string[]): readonly string[] {
   return [...out];
 }
 
+/** Names @omega/core takes for a vendor of the catalogue below that are not among its aliases: mostly other endpoints with the same models. */
+const OTHER_PROVIDER_NAMES: ReadonlyMap<string, string> = new Map([
+  ["moonshotai", "moonshot"], ["moonshotai-cn", "moonshot"],
+  ["zhipuai", "zai"], ["zhipuai-coding-plan", "zai"], ["zai-coding-plan", "zai"],
+]);
 /** One provider, whichever of its names is written (`gemini` is `google`, `fireworks-ai` is `fireworks`). */
 function sameProvider(name: string, providerId: string): boolean {
   const [a, b] = [name, providerId].map((id) => {
-    const key = id.trim().toLowerCase();
+    const key = OTHER_PROVIDER_NAMES.get(id.trim().toLowerCase()) ?? id.trim().toLowerCase();
     return (chatProviderCatalogEntryForBackend(key) ?? chatProviderCatalogEntryForBackend(key.replaceAll("-", "")))?.backend ?? key;
   });
   return a === b;
@@ -1171,28 +1192,48 @@ export function checkManagedModelPolicy(
   }
   return checkModelRules(models, modelId, providerId);
 }
+/** Whether `rule` names another endpoint of the vendor: `moonshot:*` for `moonshotai-cn`, which is another host. */
+function namesOtherEndpoint(rule: string, providerId: string): boolean {
+  const [named, asked] = [/^\s*([^\s*/:][^*/:]*)[/:]/u.exec(rule)?.[1] ?? "", providerId].map((name) => name.trim().toLowerCase().replace(/^moonshotai$/u, "moonshot"));
+  return named !== asked && (OTHER_PROVIDER_NAMES.has(named!) || OTHER_PROVIDER_NAMES.has(asked!)) && sameProvider(named!, asked!);
+}
+/** `permits` for an allowlist rule: by its provider's name it permits only the endpoint it names, a denylist rule blocks them all. */
+function ruleNamesModel(rule: string, modelId: string, providerId: string | undefined, permits: boolean): boolean {
+  // A denylist rule written with slashes also covers an id with colons, except on a local server, where `:` starts a tag.
+  const forms = (id: string) => (permits || isLocalServerProvider(providerId) ? modelRuleForms(id) : denyColonForms(modelRuleForms(id)));
+  if (providerId === undefined || providerId.length === 0) return forms(modelId).some((candidate) => matchesPolicyPattern(rule, candidate));
+  const bareId = withoutProviderName(modelId, providerId);
+  const ids = [...forms(modelId), ...forms(bareId)];
+  if (ids.some((id) => matchesPolicyPattern(rule, id))) return true;
+  if (permits && namesOtherEndpoint(rule, providerId)) return false;
+  return [...ids, ...forms(`${providerId}/${bareId}`)].some((candidate) => matchesPolicyPattern(ruleForProvider(rule, providerId), candidate));
+}
+/**
+ * The names a rule can give a model: as it was asked for and, on Vertex, without the region at the end of its id
+ * (`gemini-3.5-flash@global`) and as Google's own, unless the id names another publisher: core sends an id without one
+ * to Google's models there.
+ */
+function modelNames(modelId: string, providerId: string | undefined): readonly (readonly [id: string, providerId: string | undefined])[] {
+  if (providerId === undefined || !["vertex", "vertex-maas"].some((name) => sameProvider(providerId, name))) return [[modelId, providerId]];
+  const id = withoutProviderName(modelId, providerId).replace(/(?<!\s)\s*@\s*[a-z][^@]*$/iu, "");
+  const googles = withoutProviderName(id, "google");
+  if (googles.includes("/") || /^claude/iu.test(googles)) return [[modelId, providerId], [id, providerId]];
+  return [[modelId, providerId], [googles, providerId], [googles, "google"]];
+}
 function checkModelRules(
   models: NonNullable<ManagedSettings["models"]>,
   modelId: string,
   providerId: string | undefined,
 ): ManagedCheckResult {
-  const candidates = [...modelRuleForms(modelId)];
-  if (providerId !== undefined && providerId.length > 0) {
-    const bareId = withoutProviderName(modelId, providerId);
-    candidates.push(...modelRuleForms(bareId), ...modelRuleForms(`${providerId}/${bareId}`));
-  }
-  const denyCandidates = isLocalServerProvider(providerId) ? candidates : denyColonForms(candidates);
-  const matchesIn = (list: readonly string[], rule: string): boolean => {
-    const named = providerId !== undefined && providerId.length > 0 ? ruleForProvider(rule, providerId) : rule;
-    return list.some((candidate) => matchesPolicyPattern(named, candidate));
-  };
-  if (models.denylist?.some((rule) => matchesIn(denyCandidates, rule)) === true) {
+  const names = modelNames(modelId, providerId);
+  const matches = (rule: string, permits: boolean): boolean => names.some(([id, provider]) => ruleNamesModel(rule, id, provider, permits));
+  if (models.denylist?.some((rule) => matches(rule, false)) === true) {
     return {
       allowed: false,
       reason: `Model "${modelId}" is blocked by managed policy (models.denylist).`,
     };
   }
-  if (models.allowlist !== undefined && !models.allowlist.some((rule) => matchesIn(candidates, rule))) {
+  if (models.allowlist !== undefined && !models.allowlist.some((rule) => matches(rule, true))) {
     return {
       allowed: false,
       reason: `Model "${modelId}" is not permitted by managed policy (allowed models: ${models.allowlist.join(", ")}).`,
@@ -1281,7 +1322,8 @@ export function checkManagedModePolicy(
  */
 export function managedRefusalAdvice(message: string): string | undefined {
   if (/managed settings failed closed/u.test(message)) return "Ask your administrator to repair the managed settings file, then retry.";
-  return /by managed (?:policy|settings)\b/u.test(message) ? "Choose a permitted model with /model, or ask your administrator." : undefined;
+  if (/\b(?:Model|Provider) ".*" (?:is (?:blocked|not permitted) by|has no permitted models under) managed policy\b/u.test(message)) return "Choose a permitted model with /model, or ask your administrator.";
+  return /\bmanaged (?:policy|settings)\b/iu.test(message) ? "Ask your administrator if you need it." : undefined;
 }
 
 /**
@@ -1294,7 +1336,9 @@ export function managedModelRefusal(
   providerId?: string,
   action?: string,
 ): string | undefined {
-  const check = checkCurrentModelPolicy(env, modelId, providerId, action);
+  const managed = loadManagedSettings(env);
+  if (managed.failClosed) return failedClosedRefusal(managed, action ?? `Model "${modelId}"`);
+  const check = checkLoadedModelPolicy(managed, modelId, providerId, action);
   return check.allowed ? undefined : check.reason;
 }
 
@@ -1389,3 +1433,54 @@ export function checkManagedProviderHasPermittedModel(
 }
 
 import { LOCAL_SERVER_VENDORS } from "../connect/vendor-argument.js";
+
+/**
+ * What a folder, a pipe or anything else that is no file means in place of the settings file. Put there by an
+ * administrator (root, on POSIX) it locks down like a file that cannot be read: the settings were meant to be there.
+ * Anyone else's is no managed settings, so that nobody can lock another person out with it. The null device in its
+ * place (a link to it, or a container mount over the file) is the usual way to say that there is no file.
+ */
+function inPlaceOfTheFile(
+  filePath: string,
+  st: Stats,
+  options: { readonly requireRootOwnedOnPosix: boolean; readonly platform: NodeJS.Platform },
+): { readonly kind: "absent" } | { readonly kind: "fail_closed"; readonly error: string } {
+  const named = options.requireRootOwnedOnPosix;
+  const owner = named ? 0 : administratorUid;
+  if (
+    options.platform === "win32" ||
+    (st.isCharacterDevice() && st.rdev === statSync("/dev/null").rdev) ||
+    st.uid !== owner ||
+    lstatSync(filePath).uid !== owner ||
+    (named && (st.mode & 0o022) !== 0)
+  ) {
+    return { kind: "absent" };
+  }
+  const what = st.isDirectory() ? "it is a folder" : st.isFIFO() ? "it is a pipe" : "it is no file";
+  return {
+    kind: "fail_closed",
+    error: `Failed to load managed settings at "${filePath}": ${what}, where the settings file belongs; an administrator must put the file in its place, or remove it if no managed settings are wanted${named ? "; or correct or unset the environment variable that names this path" : ""}`,
+  };
+}
+
+/** That `action` is blocked by settings that failed closed, with the path, what is wrong there and what to do. */
+export function failedClosedRefusal(managed: LoadedManagedSettings, action: string): string {
+  const refusal = `${action} is blocked because managed settings failed closed.`;
+  return managed.errors.length > 0 ? `${refusal} ${managed.errors.join("; ")}.` : refusal;
+}
+
+/** Opens without waiting, so a pipe in place of the file cannot hold the command, and checks what it opened. */
+function readRegularFile(filePath: string, mustBeRootOwned: boolean): string {
+  const fd = openSync(filePath, constants.O_RDONLY | (constants.O_NONBLOCK ?? 0));
+  try {
+    const opened = fstatSync(fd);
+    if (!opened.isFile()) throw new Error("it is not a regular file");
+    if (opened.size > MAX_MANAGED_SETTINGS_BYTES) throw new Error("it is too large");
+    if (mustBeRootOwned && (opened.uid !== 0 || (opened.mode & 0o022) !== 0)) {
+      throw new Error("its owner or its mode changed while it was read");
+    }
+    return readFileSync(fd, "utf8");
+  } finally {
+    closeSync(fd);
+  }
+}

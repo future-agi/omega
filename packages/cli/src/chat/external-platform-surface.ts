@@ -257,7 +257,7 @@ interface TeamOnboardingItem {
   readonly name: string;
   readonly command?: string;
   readonly description: string;
-  readonly scope: "user" | "project" | "workspace";
+  readonly scope: "user" | "project" | "workspace" | "plugin";
   readonly source: string;
   readonly connectors: readonly string[];
 }

@@ -1,7 +1,8 @@
 import type { DurableRunRecord, DurableRunStore } from "@omega/core";
 import { CHAT_SESSION_USER_METADATA_KEY, sessionUserMatches } from "./chat-user-id.js";
 import { ownField } from "../own-fields.js";
-import { sessionIsOfProject } from "./session-project.js";
+import { indexedSession, sessionIsOfProject } from "./session-project.js";
+import type { ChatSessionIndexLookup } from "./session-store-v2.js";
 import { sessionsOpenElsewhere } from "./live-sessions.js";
 import { CHAT_TUI_TURN_QUEUE_METADATA_KEY } from "./session-controls.js";
 import { liveChatSessionRef } from "./session-switch.js";
@@ -226,8 +227,45 @@ export function formatBytes(bytes: number): string {
 }
 
 export function sessionRetentionWarning(plan: ChatSessionRetentionPlan): string | undefined {
-  if (!plan.warning) return undefined;
-  return `  ⚠ saved sessions use about ${formatBytes(plan.totalBytes)}; retention is above the ${formatBytes(plan.policy.warningBytes)} warning threshold. Run /sessions prune --dry-run to preview cleanup.\n`;
+  return sizeWarning(plan.totalBytes, plan.policy.warningBytes);
+}
+
+function sizeWarning(totalBytes: number, warningBytes: number): string | undefined {
+  if (totalBytes <= warningBytes) return undefined;
+  return `  ⚠ saved sessions use about ${formatBytes(totalBytes)}; retention is above the ${formatBytes(warningBytes)} warning threshold. Run /sessions prune --dry-run to preview cleanup.\n`;
+}
+
+/**
+ * The warning `/sessions` shows under its list. The sizes come from the session index when the list was made from it, so that no
+ * transcript is read for it.
+ */
+export async function savedSessionsWarning(input: {
+  readonly records: readonly DurableRunRecord[] | undefined;
+  readonly store: DurableRunStore | undefined;
+  readonly projectId: string;
+  readonly currentSessionId: string | undefined;
+  readonly userId: string | undefined;
+  readonly env: NodeJS.ProcessEnv;
+}): Promise<string | undefined> {
+  const { records, store, projectId, currentSessionId, userId, env } = input;
+  const policy = chatSessionRetentionPolicy(env);
+  if (records !== undefined)
+    return sessionRetentionWarning(
+      planChatSessionRetention(records, projectId, currentSessionId, userId, policy),
+    );
+  const rows =
+    (await (store as Partial<ChatSessionIndexLookup> | undefined)
+      ?.listSessionIndexEntries?.()
+      .catch(() => [])) ?? [];
+  const totalBytes = rows
+    .filter(
+      (row) =>
+        row.chatSessionId !== undefined &&
+        sessionIsOfProject(indexedSession(row), projectId) &&
+        sessionUserMatches(ownField(row, "userId"), userId),
+    )
+    .reduce((sum, { size }) => sum + size, 0);
+  return sizeWarning(totalBytes, policy.warningBytes);
 }
 
 function isProjectSession(

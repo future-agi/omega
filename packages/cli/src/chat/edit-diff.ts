@@ -1,6 +1,6 @@
 import { buildK1Display, isK1DisplayFor, k1OriginalRedactions, renderK1Section,
   type K1DisplayEnvelope, type K1SemanticIdentity } from "./decision-surface-envelope.js";
-import { redactApprovalTextWithCount } from "./sensitive-text-redaction.js";
+import { approvalTextWithCount } from "./external-text.js";
 import { APPROVAL_HIDDEN_TEXT_WARNING, countAddedRedactionSpans, formatApprovalMaskedNotice, hasHiddenApprovalText, sanitizeExternalTerminalText } from "./terminal-text-sanitizer.js";
 
 export interface ChatLineDiff {
@@ -88,7 +88,7 @@ function renderDiffCard(input: {
   const lines: string[] = [];
   let maskedSpans = 0;
   const display = (raw: string): string => {
-    const res = redactApprovalTextWithCount(sanitizeExternalTerminalText(raw));
+    const res = approvalTextWithCount(raw);
     maskedSpans += res.maskedSpans;
     return res.text;
   };

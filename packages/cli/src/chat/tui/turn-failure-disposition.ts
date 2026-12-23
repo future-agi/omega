@@ -13,13 +13,14 @@
  *    answer, computed labels not preserved, no accepted final answer). That draft must never settle
  *    as an answer, so the live text is discarded and history is left alone.
  */
-import { modelStreamStalledEnvelopeOf } from "@omega/core";
+import { isModelStreamInterruptedError, modelStreamStalledEnvelopeOf } from "@omega/core";
 import { isStreamStallError, CLASSIFIED_TURN_FAILURE_HEADLINES } from "../auth-error-hint.js";
 import { APPROVAL_CHOSE_DENY_MARK } from "../approval-decline-copy.js";
 import { ORCHESTRATION_OUTCOME_TOOL_NAME } from "../orchestration-script-outcome.js";
 import { formatTuiTurnError } from "./turn-error-copy.js";
 import { isTurnRetryWindowExpiredError } from "./turn-retry.js";
 import { safeTuiDetailText } from "./error-safety.js";
+import { CUT_ANSWER_HEADLINE, CUT_ANSWER_KEPT, isAnswerCutError } from "../cut-answer.js";
 
 export const HOST_REJECTED_ANSWER_HEADLINE =
   "Message failed: omega did not accept the draft answer, so it was withheld.";
@@ -97,9 +98,9 @@ export function turnFailureDisposition(input: {
 /**
  * The error card for a failed turn. A host refusal says the draft was withheld and why, in the
  * card itself: the gate receipts that explain it are /verbose-only, so the card is the one place a
- * compact transcript learns the reason.
+ * compact transcript learns the reason. `partKept` is true when part of the answer stays on screen and in the history.
  */
-export function formatTuiTurnFailure(error: unknown, timing?: { elapsedMs: number; retries: number }): string {
+export function formatTuiTurnFailure(error: unknown, timing?: { elapsedMs: number; retries: number }, partKept = false): string {
   if (error instanceof HostRejectedAnswerError && error.scriptDeclined) {
     return [
       SCRIPT_DECLINED_ANSWER_HEADLINE,
@@ -128,9 +129,12 @@ export function formatTuiTurnFailure(error: unknown, timing?: { elapsedMs: numbe
     return [
       CLASSIFIED_TURN_FAILURE_HEADLINES.stalled,
       `Elapsed: ${(Math.max(0, timing.elapsedMs) / 1000).toFixed(1)}s · stream retries: ${timing.retries}`,
-      "Use /retry to try again.",
+      partKept ? CUT_ANSWER_KEPT : "Use /retry to try again.",
       `[${TUI_TURN_CODE}]`
     ].join("\n");
+  }
+  if (partKept ? isAnswerCutError(error) : isModelStreamInterruptedError(error)) {
+    return [`Message failed: ${CUT_ANSWER_HEADLINE.replace(/^The/u, "the")}`, partKept ? CUT_ANSWER_KEPT : "Use /retry to ask again.", `[${TUI_TURN_CODE}]`].join("\n");
   }
   return formatTuiTurnError(error);
 }

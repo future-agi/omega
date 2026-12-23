@@ -14,6 +14,9 @@ import path from "node:path";
 import { InMemoryMemoryStore, type ModelProvider, type ModelStreamEvent } from "@omega/core";
 import type { SleepInhibitorOptions } from "./sleep-inhibitor.js";
 import type { ChatTuiController, TuiEventHandlers, TuiMessage, TuiStatus } from "./types.js";
+import { useOwnOmegaHome } from "../own-omega-home.test-helper.js";
+
+useOwnOmegaHome();
 
 const captured = vi.hoisted(() => ({ options: [] as SleepInhibitorOptions[] }));
 

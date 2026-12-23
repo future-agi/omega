@@ -382,6 +382,7 @@ export async function stageCli(dist, { repoRoot, version, outDir, publicRegistry
     ...linkFields(dist, workspaceDir, repoRoot),
     publishConfig: { registry: stagingRegistry(dist, { publicRegistry }) },
     omegaRelease: releaseIdentityField(dist),
+    omegaDataVersion: thin.omegaDataVersion,
     ...(optionalDependencies.length > 0 ? { optionalDependencies: thin.optionalDependencies } : {}),
     peerDependencies: thin.peerDependencies,
     peerDependenciesMeta: thin.peerDependenciesMeta

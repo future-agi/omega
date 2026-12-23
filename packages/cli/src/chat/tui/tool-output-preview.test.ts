@@ -1,8 +1,14 @@
 import { describe, expect, it } from "vitest";
-import type { ToolResult } from "@omega/core";
-import { previewToolResult } from "./tool-output-preview.js";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createBaselineBashTools, createDeclinedWriteLedger, LocalSandbox, withDeclinedWriteEnforcement, type ToolDefinition, type ToolResult } from "@omega/core";
+import { previewToolResult, replacedChangeNotice } from "./tool-output-preview.js";
 import { approvalDeclineReason, sandboxPolicyRefusalReason } from "../approval-decline-copy.js";
+import { stoppedBy, type StoppedBy } from "./stopped-call.test-helper.js";
 import { toolCardBody } from "./tool-card-body.js";
+import { deriveToolResultState } from "./tool-result-status.js";
+import { summarizeToolResult } from "./tool-result-summary.js";
 import { safeTuiText } from "./error-safety.js";
 import { sanitizeExternalTerminalText } from "../terminal-text-sanitizer.js";
 
@@ -450,6 +456,15 @@ describe("previewToolResult — never a raw JSON wall", () => {
     expect(preview.output).not.toContain('"path"');
   });
 
+  it("returns a complete body for a long result so the TUI can save it before capping the card", () => {
+    const fullOutput = `${"output line\n".repeat(8_000)}last line`;
+    const preview = previewToolResult(toolResult("terminal_exec", fullOutput));
+
+    expect(preview.output).toContain("…(truncated)");
+    expect(preview.fullOutput).toBe(fullOutput);
+    expect(preview.fullOutput).toContain("last line");
+  });
+
   it("passes a unified diff through verbatim (filesTouchedInDiffs reads tool.output as a diff)", () => {
     const diff = "diff --git a/x.ts b/x.ts\n--- a/x.ts\n+++ b/x.ts\n@@ -1 +1 @@\n-old\n+new\n";
     const preview = previewToolResult(toolResult("edit_file", { ok: true, evidence: { diff } }));
@@ -511,12 +526,12 @@ describe("previewToolResult — never a raw JSON wall", () => {
  * a problem the operator does not have.
  */
 describe("a tool that did not run", () => {
-  function output(name: string, error: string): string {
-    return previewToolResult({ name, ok: false, error } as unknown as Parameters<typeof previewToolResult>[0]).output;
+  function output(name: string, error: string, by?: StoppedBy): string {
+    return previewToolResult({ id: "c1", name, ...stoppedBy(by, error) }).output;
   }
 
   it("renders an operator decline as a decline, with the way to allow it", () => {
-    const text = output("run_task_tree", "Declined: high-risk tool request not confirmed (writes_outside_workspace).");
+    const text = output("run_task_tree", "Declined: high-risk tool request not confirmed (writes_outside_workspace).", "gate");
 
     expect(text).toContain("was declined");
     expect(text).toContain("[TUI-TOOL-002]");
@@ -533,7 +548,7 @@ describe("a tool that did not run", () => {
   // meant to approve read "did not get it", and a sandbox refusal was reported as the approval gate.
   describe("says WHY it did not run (approval-decline-copy.ts)", () => {
     it("the operator chose deny → 'you chose deny', re-askable", () => {
-      const text = output("edit_file", approvalDeclineReason("the edit to dedupe.js", "denied", "legacy"));
+      const text = output("edit_file", approvalDeclineReason("the edit to dedupe.js", "denied", "legacy"), "gate");
       expect(text).toContain("was declined — you chose deny on its approval card");
       expect(text).toContain("[TUI-TOOL-002]");
       expect(text).toContain("choose once or session");
@@ -542,7 +557,7 @@ describe("a tool that did not run", () => {
     });
 
     it.each(["interrupted", "timed_out"] as const)("no answer (%s) → 'got no answer', never 'you declined'", (cause) => {
-      const text = output("edit_file", approvalDeclineReason("the edit to dedupe.js", cause, "legacy"));
+      const text = output("edit_file", approvalDeclineReason("the edit to dedupe.js", cause, "legacy"), "gate");
       expect(text).toContain("did not run — its approval card got no answer");
       expect(text).toContain("[TUI-TOOL-006]");
       expect(text).toContain("Nobody declined it");
@@ -552,7 +567,7 @@ describe("a tool that did not run", () => {
     });
 
     it("sandbox policy refused before any prompt → the sandbox, and 'you were not asked'", () => {
-      const text = output("shell", sandboxPolicyRefusalReason("Sandbox command is denied by policy: rm (find -delete)"));
+      const text = output("shell", sandboxPolicyRefusalReason("Sandbox command is denied by policy: rm (find -delete)"), "gate");
       expect(text).toContain("was blocked by the sandbox — a policy rule refused it before any approval prompt, so you were not asked");
       expect(text).toContain("[TUI-TOOL-004]");
       expect(text).toContain("Sandbox command is denied by policy: rm (find -delete)");
@@ -563,7 +578,7 @@ describe("a tool that did not run", () => {
 
   // Sweep flow f0021 — the gate's plan-mode refusal of `ls`, verbatim.
   it("renders a plan-mode refusal as the posture, not a connection failure", () => {
-    const text = output("shell", "plan mode (read-only): proposing changes only — not executing. Switch posture (Shift+Tab or /mode) to act.");
+    const text = output("shell", "plan mode (read-only): proposing changes only — not executing. Switch posture (Shift+Tab or /mode) to act.", "gate");
 
     expect(text).toContain("Tool shell was not run — plan mode is read-only");
     expect(text).toContain("[TUI-TOOL-007]");
@@ -574,7 +589,7 @@ describe("a tool that did not run", () => {
   });
 
   it("renders a runtime skip as a skip, not a failure", () => {
-    const text = output("find_files", "Tool call skipped: the shared tool-call budget was exhausted.");
+    const text = output("find_files", "Tool call skipped: the shared tool-call budget was exhausted.", "budget");
 
     expect(text).toContain("was not run");
     expect(text).toContain("[TUI-TOOL-003]");
@@ -585,7 +600,7 @@ describe("a tool that did not run", () => {
   // GATE-CT-016 — the two denial strings the gate verifier read seven times across three sessions,
   // verbatim from core/sandbox.ts.
   it("renders a sandbox path denial as a denial, pointing at /sandbox", () => {
-    const text = output("file_read", "Sandbox path escapes root: ../state/chat-input-history.jsonl");
+    const text = output("file_read", "Sandbox path escapes root: ../state/chat-input-history.jsonl", "sandbox");
 
     expect(text).toContain("was blocked by the sandbox");
     expect(text).toContain("[TUI-TOOL-004]");
@@ -601,7 +616,7 @@ describe("a tool that did not run", () => {
   });
 
   it("renders an anti-leak denial the same way", () => {
-    const text = output("shell", "Sandbox anti-leak policy forbids command referencing protected path: .env");
+    const text = output("shell", "Sandbox anti-leak policy forbids command referencing protected path: .env", "sandbox");
 
     expect(text).toContain("was blocked by the sandbox");
     expect(text).toContain("[TUI-TOOL-004]");
@@ -626,13 +641,34 @@ describe("a tool that did not run", () => {
     expect(text).not.toContain("[TUI-TOOL-004]");
   });
 
+  it("does not call a command a write to the declined path when its effects are only unknown", async () => {
+    const gate = withDeclinedWriteEnforcement<undefined>({
+      ledger: createDeclinedWriteLedger(["/work/calc.ts"], "/work"),
+      root: "/work",
+      inner: () => ({ approved: true }),
+    });
+    const refused = async (command: string): Promise<string> => {
+      const decision = await gate({ id: "a1", toolName: "shell", callId: "c1", arguments: { command }, reason: "test" }, undefined);
+      expect(decision.approved, command).toBe(false);
+      return output("shell", decision.reason ?? "", "gate");
+    };
+
+    const tests = await refused("npm test");
+    expect(tests).toContain("Omega can't prove this command leaves that path alone. [TUI-TOOL-005]");
+    expect(tests).toContain("Omega can't prove this command avoids calc.ts, which the operator declined a write to.");
+    expect(tests).not.toContain("a write to this path");
+
+    expect(await refused("echo hi > calc.ts")).toContain("you declined a write to this path earlier in this turn. [TUI-TOOL-005]");
+  });
+
   // GATE-CT-018 — a decline the operator gave EARLIER IN THIS TURN, enforced now against a different
   // tool. It binds the rest of the turn only (persona sim multi-turn-refine: a conversation-long bind
   // refused the operator's own later request), so the card says how to re-open it: a new message.
   it("renders a carried-forward decline with the next steps that are actually true", () => {
     const text = output(
       "shell",
-      "Declined earlier in this turn: the operator declined a write to hello.txt, so this command will not write it either."
+      "Declined earlier in this turn: the operator declined a write to hello.txt, so this command will not write it either.",
+      "gate"
     );
 
     expect(text).toContain("was refused");
@@ -650,7 +686,7 @@ describe("a tool that did not run", () => {
   });
 
   it("still renders a FRESH decline as a re-askable decline (GATE-CT-009 unchanged)", () => {
-    const text = output("file_write", "Declined: the operator did not confirm the write to hello.txt.");
+    const text = output("file_write", "Declined: the operator did not confirm the write to hello.txt.", "gate");
 
     expect(text).toContain("[TUI-TOOL-002]");
     expect(text).toContain("choose once or session");
@@ -658,12 +694,12 @@ describe("a tool that did not run", () => {
     expect(text).not.toContain("TUI-TOOL-001");
   });
 
-  it("leaves a REAL failure on the failure card, unchanged", () => {
+  it("leaves a REAL failure on the failure card, with the cause and no made-up next step", () => {
     const text = output("browser_click", "selector #submit did not match any element");
 
     expect(text).toContain("browser_click couldn't complete.");
     expect(text).toContain("[TUI-TOOL-001]");
-    expect(text).toContain("Check the connection and configuration, then retry.");
+    expect(text).not.toContain("Check the connection");
     // The cause is still carried, as it has been since the card started showing it.
     expect(text).toContain("selector #submit did not match any element");
   });
@@ -695,4 +731,59 @@ it("renders the released-worktree refusal in the expanded continuation card", ()
   const preview = previewToolResult(result, "failed");
   expect(preview.output).toBe("not delivered: bg-1 worktree was released (worktree_released). Next: /background coder <task>");
   expect(JSON.parse(preview.raw ?? "")).toEqual(result.content);
+});
+
+describe("a tool that returns ok: false in its own content", () => {
+  it("shows why an edit did not apply instead of \"done\"", async () => {
+    const root = await mkdtemp(join(tmpdir(), "omega-edit-card-"));
+    try {
+      await writeFile(join(root, "notes.md"), "one\ntwo\n");
+      const edit = createBaselineBashTools().find((tool) => tool.name === "edit_file");
+      const content = await edit?.execute(
+        { path: "notes.md", oldString: "three", newString: "four" },
+        { sandbox: new LocalSandbox(root) } as unknown as Parameters<ToolDefinition["execute"]>[1],
+      );
+      const result: ToolResult = { id: "c1", name: "edit_file", ok: true, content: content ?? null };
+      const summary = summarizeToolResult(result.name, result.content, result.ok);
+
+      expect(deriveToolResultState(result)).toBe("failed");
+      expect(summary).toMatch(/^failed · .*not found/u);
+      expect(previewToolResult(result, summary).output).toMatch(/not found.*\(notes\.md\)/u);
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it("keeps the output a failed tool also returned, under the reason", () => {
+    const content = { ok: false, error: "the check failed", stdout: "2 files scanned\n" };
+    expect(previewToolResult({ id: "c1", name: "scan", ok: true, content }, "done").output)
+      .toBe("the check failed\n2 files scanned");
+  });
+
+  it("masks a secret in the reason and removes terminal sequences, on the row and in the card", () => {
+    const token = ["gh", "p_", "Pl4c3h0ld3r".repeat(3), "Tok3n0"].join("");
+    const content = { ok: false, error: `\u001b[31mpush refused for ${token}\u001b[0m` };
+    const summary = summarizeToolResult("sync", content);
+    const preview = previewToolResult({ id: "c1", name: "sync", ok: true, content }, summary);
+    for (const text of [summary, preview.output, preview.raw]) {
+      expect(text).toContain("push refused for");
+      expect(text).not.toContain(token.slice(0, 20));
+      expect(text).not.toContain("\u001b");
+    }
+  });
+  it("still prints a JSON document verbatim when it only looks like a failure", () => {
+    const text = "{\"ok\":false,\"error\":\"example\"}";
+    expect(previewToolResult({ id: "c1", name: "shell", ok: true, content: text }).output).toBe(text);
+  });
+});
+
+describe("replacedChangeNotice", () => {
+  it("speaks of removed lines only when there are some to see", () => {
+    const said = "logo.bin had changed since this chat last read it, for example in another chat. This write replaced that version.";
+    const content = { path: "logo.bin", changedSinceRead: true };
+    expect(replacedChangeNotice(content)).toBe(said);
+    expect(replacedChangeNotice(content, "line")).toBe(said);
+    expect(replacedChangeNotice({ ...content, replacedDiff: "--- a/logo.bin\n+++ b/logo.bin\n@@ -1,2 +1 @@\n-one\n+two" }))
+      .toBe(`${said} The lines it removed are on its card, only the first ones when there are many.`);
+  });
 });

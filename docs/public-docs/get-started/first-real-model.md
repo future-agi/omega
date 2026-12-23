@@ -51,8 +51,8 @@ The agent's `model` is a `vendor:model` string. `runAgent` builds that vendor's 
 | Google Gemini | `google:gemini-3.5-flash` (also `gemini:`) | `GEMINI_API_KEY` | OpenAI-compatible Chat Completions |
 | Groq | `groq:openai/gpt-oss-120b` | `GROQ_API_KEY` | OpenAI-compatible Chat Completions |
 | OpenRouter | `openrouter:qwen/qwen3-coder` | `OPENROUTER_API_KEY` | OpenAI-compatible Chat Completions |
-| xAI | `xai:grok-4` (also `grok:`) | `XAI_API_KEY` | OpenAI-compatible Chat Completions |
-| DeepSeek | `deepseek:deepseek-chat` | `DEEPSEEK_API_KEY` | OpenAI-compatible Chat Completions |
+| xAI | `xai:grok-4.3` (also `grok:`) | `XAI_API_KEY` | OpenAI-compatible Chat Completions |
+| DeepSeek | `deepseek:deepseek-flash` | `DEEPSEEK_API_KEY` | OpenAI-compatible Chat Completions |
 | Mistral | `mistral:mistral-large-latest` | `MISTRAL_API_KEY` | OpenAI-compatible Chat Completions |
 | Azure OpenAI | `azure:my-gpt-4o`, with your deployment's name | `AZURE_OPENAI_API_KEY`, and the endpoint in `AZURE_OPENAI_ENDPOINT` | Chat Completions on your deployment's URL |
 
@@ -66,7 +66,7 @@ export OPENAI_API_KEY="<your OpenAI API key>"
 
 <details><summary>Source</summary>
 
-The routes and key variables are `MODEL_VENDOR_ROUTES` and the Anthropic branch of `createProviderFromModel` (`packages/core/src/models.ts:7014-7024`, `packages/core/src/models.ts:7238-7251`). Native Ollama and Vertex configuration: `packages/core/src/model-spec-routes.ts:37-131`; credential-variable precedence: `packages/core/src/vertex-credentials.ts:3-18`. `runAgent` builds the provider when no `providers` are passed (`packages/core/src/framework.ts:2991-2995`).
+The routes and key variables are `MODEL_VENDOR_ROUTES` and the Anthropic branch of `createProviderFromModel` (`packages/core/src/models.ts:6983-6993`, `packages/core/src/models.ts:7212-7225`). Native Ollama and Vertex configuration: `packages/core/src/model-spec-routes.ts:37-131`; credential-variable precedence: `packages/core/src/vertex-credentials.ts:3-18`. `runAgent` builds the provider when no `providers` are passed (`packages/core/src/framework.ts:2991-2995`).
 
 </details>
 
@@ -188,7 +188,7 @@ Three things to read from it:
 > [!CAUTION]
 > These commands call the vendor's API with your key, and the vendor bills your account. The cap in `first-real-model.ts` refuses any call that would take the run past 5 US cents at the prices in `PRICE`.
 
-On Anthropic and OpenAI a model string also turns on provider defaults, and some of them bill: OpenAI's priority service tier, and Anthropic's web search and fetch tools, one-hour cache writes and context management. The cap in this example is a hard budget, so the run leaves the priority tier and the server tools off; without one they are sent. [Billed defaults](#billed-defaults) lists each one; set `providerDefaults: false` on the agent to turn them all off.
+On Anthropic and OpenAI a model string also turns on provider defaults, and some of them bill: Anthropic's web search and fetch tools, one-hour cache writes and context management, and OpenAI's reasoning summary on a reasoning model with an effort set. The cap in this example is a hard budget, so the run leaves the server tools off; without one they are sent. [Billed defaults](#billed-defaults) lists each one; set `providerDefaults: false` on the agent to turn them all off.
 
 <!-- tabs sync=provider -->
 <!-- tab: OpenAI -->
@@ -219,12 +219,12 @@ node --import tsx examples/docs/get-started/first-real-model.ts openrouter:qwen/
 <!-- tab: xAI -->
 ```text title="Not run by CI: calls xAI"
 export XAI_API_KEY="<your xAI API key>"
-node --import tsx examples/docs/get-started/first-real-model.ts xai:grok-4
+node --import tsx examples/docs/get-started/first-real-model.ts xai:grok-4.3
 ```
 <!-- tab: DeepSeek -->
 ```text title="Not run by CI: calls DeepSeek"
 export DEEPSEEK_API_KEY="<your DeepSeek API key>"
-node --import tsx examples/docs/get-started/first-real-model.ts deepseek:deepseek-chat
+node --import tsx examples/docs/get-started/first-real-model.ts deepseek:deepseek-flash
 ```
 <!-- tab: Mistral -->
 ```text title="Not run by CI: calls Mistral"
@@ -252,7 +252,7 @@ The output has the two lines of step 2's [Checkpoint](#2-put-a-cap-on-the-run): 
 
 <details><summary>Source</summary>
 
-`maxTurns` defaults to 8, and one more call without tools follows when the last turn still asks for a tool (`packages/core/src/runtime.ts:1699-1707`). Built-in prices cover only Vertex AI Gemini 3.5 Flash and, on its global route, GLM-5 on Vertex AI model-as-a-service (`packages/core/src/spend-budget.ts:107-108`, `packages/core/src/model-list-prices.ts:119-126`). With no `trace` option, the runtime writes to a file only when `OMEGA_TRACE_FILE` is set, and exports only when an OpenTelemetry endpoint is set (`packages/core/src/default-trace-sink.ts:271-309`).
+`maxTurns` defaults to 8, and one more call without tools follows when the last turn still asks for a tool (`packages/core/src/runtime.ts:1699-1707`). Built-in prices cover only Vertex AI Gemini 3.5 Flash and, on its global route, GLM-5 on Vertex AI model-as-a-service (`packages/core/src/spend-budget.ts:107-108`, `packages/core/src/model-list-prices.ts:126-133`). With no `trace` option, the runtime writes to a file only when `OMEGA_TRACE_FILE` is set, and exports only when an OpenTelemetry endpoint is set (`packages/core/src/default-trace-sink.ts:271-309`).
 
 </details>
 
@@ -288,7 +288,7 @@ The output has the two lines of step 2's [Checkpoint](#2-put-a-cap-on-the-run): 
 
 | Name | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `providerDefaults` | `ProviderDefaultsOptOut` \| `false` | No | — | Opts out of the defaults a provider built from a model string turns on: `{ serverTools: false, serviceTier: false, promptCacheTtl: false, contextManagement: false, reasoningSummary: false }`. Each field is the provider option of the same name. Only `false` is accepted. `providerDefaults: false` turns every one of them off. `OMEGA_ANTHROPIC_SERVER_TOOLS=off` in the `env` (or the process environment) has the effect of `serverTools: false` for Anthropic models. |
+| `providerDefaults` | `ProviderDefaultsOptOut` \| `false` | No | — | Opts out of the defaults a provider built from a model string turns on: `{ serverTools: false, promptCacheTtl: false, contextManagement: false, reasoningSummary: false }`. Each field is the provider option of the same name and takes only `false`, and `serviceTier` also `"priority"`, which asks for OpenAI's faster, higher-priced tier; no tier is sent by default. `providerDefaults: false` turns every default off. `OMEGA_ANTHROPIC_SERVER_TOOLS=off` in the `env` (or the process environment) has the effect of `serverTools: false` for Anthropic models. |
 | `reasoningEffort` | `string` | No | — | The reasoning effort of every request this provider sends (for example `"low"`, `"medium"` or `"high"`), passed to the provider this builds: `reasoning: { effort }` for `openai:` models, `reasoning_effort` for `google:`, `gemini:`, `groq:`, `openrouter:`, `xai:`, `grok:`, `deepseek:` and `mistral:`. Every other prefix ignores it, as does a model the one-key gateway routes. An agent's `reasoningEffort` and a run's `modelSettings.reasoningEffort` win over it. On OpenAI's own API the reasoning summary (`reasoning.summary: "auto"`) follows it; `providerDefaults: { reasoningSummary: false }` leaves the summary out. A value that is not a non-empty string throws `TypeError`. |
 | `reasoningModel` | `boolean` | No | — | `true` when the `openai:` model reasons with no effort set: the request then asks for the reasoning summary on OpenAI's own API, and, with `store: false`, for the encrypted reasoning. See `StructuredResponsesOptions.reasoningModel`. Other prefixes ignore it. A value that is not `true` or `false` throws `TypeError`. |
 | `openRouter` | `ChatCompletionsCompatibleOptions["openRouter"]` | No | — | Native openrouter: controls require the direct route; gateway selection throws. Other vendors ignore them. |
@@ -312,7 +312,7 @@ The output has the two lines of step 2's [Checkpoint](#2-put-a-cap-on-the-run): 
 
 `firstByteTimeoutMs` limits the wait for the first streamed answer byte and `streamIdleTimeoutMs` the silence between streamed answer bytes, both in milliseconds. A hosted endpoint gets 60 seconds to the first byte and 180 seconds of silence, and a local endpoint defaults each to 300 seconds; `0` turns a limit off. A run sends a stalled call once more before it fails, unless the provider runs a tool in it, as Anthropic does by default. Set the limits higher for a slow model, or lower to give up sooner.
 
-`providerDefaults` is unset by default, so a provider built from a model string keeps the defaults its route turns on. Set `serverTools`, `serviceTier`, `promptCacheTtl`, `contextManagement` or `reasoningSummary` to `false` to turn one off, or set `providerDefaults: false` to turn them all off; a field this provider does not use is ignored, and any other value throws a `TypeError`.
+`providerDefaults` is unset by default, so a provider built from a model string keeps the defaults its route turns on. Set `serverTools`, `promptCacheTtl`, `contextManagement` or `reasoningSummary` to `false` to turn one off, or set `providerDefaults: false` to turn them all off; a field this provider does not use is ignored. `serviceTier: "priority"` asks for OpenAI's faster, higher-priced tier on an `openai:` model; no tier is sent otherwise. Any other value throws a `TypeError`.
 
 When `runAgent` builds the provider for you, set the same option on the agent: `agent({ name, instructions, model: "anthropic:claude-sonnet-4-6", providerDefaults: false })`, or on `runAgent`'s options, which take its place for that run. It stays on the agent object and is not written to the agent spec. For a provider your app registers, set `providerDefaults` on that provider (`createProviderFromModel(model, { providerDefaults: false })`); the agent-level setting applies to providers Omega builds from a model string.
 
@@ -322,7 +322,6 @@ A model string turns on defaults that change the bill. Each has an opt-out in `p
 
 | Default | Toward | Cost | Opt out |
 | --- | --- | --- | --- |
-| `service_tier: "priority"` | `api.openai.com` | Billed at OpenAI's priority rate, above the model's standard rate | `providerDefaults: { serviceTier: false }` |
 | `web_search` and `web_fetch` server tools | `api.anthropic.com` | Each search is billed per search on top of tokens, and fetched pages add input tokens | `providerDefaults: { serverTools: false }`, or `OMEGA_ANTHROPIC_SERVER_TOOLS=off` |
 | One-hour prompt-cache TTL | `api.anthropic.com` | One-hour cache writes cost twice the input rate | `providerDefaults: { promptCacheTtl: false }` |
 | Context management | `api.anthropic.com` | Old thinking and tool results are cleared, which changes the cached prefix, and past 150,000 input tokens a billed compaction pass reads the prompt again and writes a summary | `providerDefaults: { contextManagement: false }` |
@@ -330,9 +329,11 @@ A model string turns on defaults that change the bill. Each has an opt-out in `p
 
 For an `openai:` model that reasons, held in `model`, the reasoning effort can be set in three places, and the summary follows it from each: on the provider (`createProviderFromModel(model, { reasoningEffort: "low" })`), on the agent (`agent({ ..., reasoningEffort: "low" })`) and on the run (`runAgent(..., { run: { modelSettings: { reasoningEffort: "low" } } })`). The run's setting wins over the agent's, and the agent's over the provider's. For a reasoning model with no effort set, `createProviderFromModel(model, { reasoningModel: true })` turns the summary on alone.
 
-Context management sends the `context-management-2025-06-27` and `compact-2026-01-12` beta headers. A hard spend budget leaves the server tools and the priority tier off, keeps the one-hour TTL, and reserves for the compaction pass. For each default the provider turns on, `omega contract` prints the same cost, and its `--json` output carries it as `cost`. Prices change: read them on [Anthropic's pricing page](https://platform.claude.com/docs/en/about-claude/pricing) and [OpenAI's pricing page](https://developers.openai.com/api/docs/pricing).
+Context management sends the `context-management-2025-06-27` and `compact-2026-01-12` beta headers. A hard spend budget leaves the server tools off, keeps the one-hour TTL, and reserves for the compaction pass. For each default the provider turns on, `omega contract` prints the same cost, and its `--json` output carries it as `cost`. Prices change: read them on [Anthropic's pricing page](https://platform.claude.com/docs/en/about-claude/pricing) and [OpenAI's pricing page](https://developers.openai.com/api/docs/pricing).
 
-`omega contract` names each switch as `providerDefaults.<name>`, for example `providerDefaults.serviceTier`: the option that `providerDefaults: { serviceTier: false }` sets.
+`omega contract` names each switch as `providerDefaults.<name>`, for example `providerDefaults.reasoningSummary`: the option that `providerDefaults: { reasoningSummary: false }` sets.
+
+No service tier is a default: an `openai:` model string sends no `service_tier`, so OpenAI bills the model's standard rate unless your OpenAI project is set to another tier. For faster answers at OpenAI's priority rate, ask for it with `providerDefaults: { serviceTier: "priority" }` on the agent, on `runAgent` or on `createProviderFromModel`; in `omega chat`, type `/fast on`. No other command has a setting for it. A hard spend budget refuses that tier, because the price table holds only the standard rate.
 
 To keep every default off for a provider you build and register yourself, pass `providerDefaults: false` to `createProviderFromModel`, hand the provider to `createOmega`, and name its `id` as the agent's `model`:
 
@@ -347,9 +348,9 @@ export async function main() {
 ```
 
 <!-- annotations -->
-1. `providerDefaults: false` turns off every default the model string would turn on. Pass an object such as `{ serviceTier: false }` to turn off one.
+1. `providerDefaults: false` turns off every default the model string would turn on. Pass an object such as `{ reasoningSummary: false }` to turn off one.
 2. The agent names the provider by its `id`, so the run uses this provider and not a second one built from the model string.
-3. `providers` registers it. A request from this app carries no priority tier and no reasoning summary.
+3. `providers` registers it. A request from this app carries none of the billed defaults above.
 
 `oneKey` controls gateway routing with `AGENTCC_API_KEY` from `env` (normally `process.env`). Omitted, an eligible vendor routes through the gateway only when neither `apiKey` nor its own vendor key is set. The catalogue must list the exact `<vendor>/<model>` id; `claude`, `gemini` and `grok` map to `anthropic`, `google` and `xai`. With no gateway key, the call stays on the ordinary route. Azure stays direct; Bedrock requires explicit opt-in.
 
@@ -359,7 +360,7 @@ Set `oneKey: false` to keep vendor routing, or `true` to use the gateway despite
 
 <details><summary>Source</summary>
 
-Option contract: `packages/core/src/models.ts:10280-10293`. Default, forced and explicit routing: `packages/core/src/one-key-gateway.ts:518-579`. Catalogue admission before chat dispatch: `packages/core/src/one-key-gateway.ts:1006-1030`.
+Option contract: `packages/core/src/models.ts:10255-10268`. Default, forced and explicit routing: `packages/core/src/one-key-gateway.ts:518-579`. Catalogue admission before chat dispatch: `packages/core/src/one-key-gateway.ts:1006-1030`.
 
 </details>
 
@@ -367,7 +368,7 @@ Option contract: `packages/core/src/models.ts:10280-10293`. Default, forced and 
 
 <details><summary>Source</summary>
 
-Option shapes and unit-price meaning: `packages/core/src/models.ts:742-779`, `packages/core/src/models.ts:7069-7070`; direct-route forwarding and gateway rejection: `packages/core/src/models.ts:7290-7295`, `packages/core/src/models.ts:10303-10309`. Omission, wire fields and validation: `packages/core/src/open-router-options.ts:162-380`; hard-budget fallback refusal: `packages/core/src/models.ts:1202-1204`.
+Option shapes and unit-price meaning: `packages/core/src/models.ts:742-779`, `packages/core/src/models.ts:7038-7039`; direct-route forwarding and gateway rejection: `packages/core/src/models.ts:7264-7269`, `packages/core/src/models.ts:10278-10284`. Omission, wire fields and validation: `packages/core/src/open-router-options.ts:162-380`; hard-budget fallback refusal: `packages/core/src/models.ts:1202-1204`.
 
 </details>
 

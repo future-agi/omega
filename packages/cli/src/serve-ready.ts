@@ -11,7 +11,7 @@
  *   Ready: omega serve answers on http://127.0.0.1:8080
  *     Studio  http://127.0.0.1:8080/
  *     Token   /path/.omega/serve/token  (the file's path; the token itself is not printed)
- *     Agents  agent
+ *     Agents  workflow, agent
  *     Try     curl -fsS http://127.0.0.1:8080/health
  *
  * The health check goes through node:http, not the global fetch, so a test's or embedder's fetch stub does not see it.

@@ -141,6 +141,47 @@ describe("durable society dispatch: runSociety is the plane's production produce
     // schedule/assign + schedule/start + schedule/complete + commitment per subtask ⇒ many ledger events.
     expect(receipt.ledgerEvents).toBeGreaterThan(receipt.completed);
   }, 15000);
+
+  describe("replan", () => {
+    const changedPlan = createMockDecompositionProvider([
+      { id: "subtask-1", objective: "Explore a different source", role: "explore", dependsOn: [], successCriterion: "information gathered" },
+      { id: "subtask-2", objective: "Implement based on research", role: "implement", dependsOn: ["subtask-1"], successCriterion: "implementation complete" },
+    ]);
+    const run = (queueFilePath: string, durable: { resume?: boolean; replan?: boolean }, decompositionProvider = TWO_WAVE_DECOMPOSITION) =>
+      runSociety("Explore and then implement a solution", THREE_CANDIDATES, { societyId: "plan-lock" }, {
+        roles: [
+          { name: "researcher", description: "research planning", required: true },
+          { name: "implementer", description: "implement write code", required: true },
+        ],
+        emergenceProvider: createMockEmergenceProvider(),
+        decompositionProvider,
+        workerProvider: RECORDED_WORKER,
+        termination: BASE_TERMINATION,
+        maxPeerRounds: 0,
+        durableDispatch: { enabled: true, queueFilePath, ...durable },
+        completionCheck: () => ({ passed: false, reason: "keep the run resumable" }),
+      });
+    const plans = (filePath: string) => createWorkQueue({ filePath }).list({ kind: "society.plan", state: "done" });
+
+    it("unset: records no plan, and a resume runs a changed plan as it always did", async () => {
+      const filePath = tempQueueFile();
+      expect((await run(filePath, {})).durableDispatch).not.toHaveProperty("planHash");
+      const resumed = await run(filePath, { resume: true }, changedPlan);
+      expect(resumed.durableDispatch?.rerunSubtasks?.length).toBeGreaterThan(0);
+      expect(plans(filePath)).toEqual([]);
+    }, 15000);
+
+    it("false: records the plan and refuses a resume that changed it; true: replaces it", async () => {
+      const filePath = tempQueueFile();
+      const first = await run(filePath, { replan: false });
+      expect(plans(filePath).map((item) => item.result?.["planHash"])).toEqual([first.durableDispatch?.planHash]);
+      await expect(run(filePath, { resume: true, replan: false }, changedPlan)).rejects.toThrow(/society resume refused:.*plan hash.*replan/i);
+      expect((await run(filePath, { resume: true, replan: false })).durableDispatch?.planHash).toBe(first.durableDispatch?.planHash);
+      const replanned = await run(filePath, { resume: true, replan: true }, changedPlan);
+      expect(replanned.durableDispatch?.planHash).not.toBe(first.durableDispatch?.planHash);
+      expect(plans(filePath)).toHaveLength(2);
+    }, 15000);
+  });
 });
 
 // --- 2. opt-out byte-identical ----------------------------------------------

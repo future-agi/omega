@@ -37,6 +37,21 @@
     "--context-store": "The context record store each drained run records its context in. With a context repair policy store in effect it defaults to `.omega/contexts.json`, and the policies' preferred records are read from it; without one, and without the flag, contexts stay in memory. Not with `--server`.",
     "--context-repair-policy-record-store": "Apply the promoted context repair policies in this record store to the drained runs (a JSON file, or SQLite for a path ending in `.sqlite`, `.sqlite3` or `.db`); the file must exist. Without it, `.omega/context-repair-policy-records.json` is used when that file exists. Not with `--server`, whose runs apply no context repair policy.",
     "--no-context-repair-policy": "Apply no context repair policy to the drained runs, even when a policy record store exists.",
-    "--no-mcp": "Start no user-scope MCP server for the drained runs. Without it, with `--run-store` (not `--server`), the recorded servers whose name prefixes a missing tool start when a claimed run's spec names a tool nothing else provides. With `--server` no MCP server starts. A run saved with `omega run --no-mcp` gets no MCP server either."
+    "--no-mcp": "Start no user-scope MCP server for the drained runs. Without it, with `--run-store` (not `--server`), the recorded servers whose name prefixes a missing tool start when a claimed run's spec names a tool nothing else provides. With `--server` no MCP server starts. A run saved with `omega run --no-mcp` gets no MCP server either.",
+    "--swarm": "Join this swarm hub instead of draining a run store: the address of an `omega serve`, or the full URL of one swarm. Plain `http` only on loopback.",
+    "--swarm-id": "The swarm to join, when the `--swarm` URL does not name it.",
+    "--join-token": {
+      "summary": "The swarm's token, which the hub issued. It is visible in the machine's process list; the variable is not.",
+      "env": "OMEGA_SWARM_TOKEN"
+    },
+    "--slots": {
+      "summary": "How many members to run at once.",
+      "default": "1"
+    },
+    "--labels": "What this worker offers, as `k=v`; repeat it or separate pairs with commas. The worker takes only members whose required labels it carries.",
+    "--spec": "The agent spec to run each member with. Not with `--code-worker` or `--fake-executor`.",
+    "--code-worker": "Run each member through Claude Code in the worker's own directory.",
+    "--claude-bin": "The Claude Code program to run, with `--code-worker`.",
+    "--fake-executor": "Answer every member with a fixed result, without a model. For runtime proofs only."
   }
 }

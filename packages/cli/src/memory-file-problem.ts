@@ -15,12 +15,18 @@ export class MemoryFileReadOnlyError extends Error {
 }
 /** Until when a chat that started in a folder that was not trusted leaves its memory file closed. */
 export type MemoryFileHeldUntil =
-  "trusted" | "chat-restart" | "next-start-tracked" | "next-start-git-cannot-tell";
+  | "trusted"
+  | "trusted-came-with-project"
+  | "chat-restart"
+  | "next-start-tracked"
+  | "next-start-git-cannot-tell";
 const onlyRead = (why: string): string =>
   `This folder's memory file is held until the chat is started again, because the folder was not trusted when it started. From the next start on it is read, but nothing new is saved in it: it is not encrypted, and ${why}.`;
 const HELD: Readonly<Record<MemoryFileHeldUntil, string>> = {
   trusted:
     "This folder's memory file is held until the folder is trusted: nothing in it is shown or used, and nothing is saved in it. The file is not damaged. To use it, trust the folder with /trust in the chat, or run `omega permissions trust-directory trusted` in the folder.",
+  "trusted-came-with-project":
+    "The memory of this folder came with the project or from another computer, so nothing in it is shown or used, and nothing is saved in it, until the folder is trusted. The file is not damaged. To use it, trust the folder with /trust in the chat, or run `omega permissions trust-directory trusted` in the folder.",
   "chat-restart":
     "This folder's memory file is held until the chat is started again, because the folder was not trusted when it started. The folder is trusted now. Start the chat again to use the file.",
   "next-start-tracked": onlyRead("git tracks it"),

@@ -1,10 +1,11 @@
-import { Box, Text, useInput } from "ink";
+import { Box, Text } from "ink";
 import { useMemo, useRef, useState } from "react";
 import type { AuthProviderId, PublicProviderSummary } from "../../../auth/keyring.js";
 import { resolveModelSubscriptionBacking } from "../../../auth/provider-backing.js";
 import type { GatewayCatalogModel } from "../../../gateway-client.js";
 import { asDesignerThemeTokens } from "../themes.js";
 import type { WithTheme } from "../types.js";
+import { filterChunkText, usePickerInput } from "../picker-input.js";
 import { boundedOverlayWidth } from "./overlay-width.js";
 
 export interface GatewayModelPickerProps extends WithTheme {
@@ -81,16 +82,21 @@ export function GatewayModelPicker({
     setSelectedIdx(live.current.index);
   };
 
-  useInput((ch, key) => {
+  usePickerInput((ch, key, pasted) => {
+    if (pasted) {
+      show(live.current.query + (filterChunkText(ch) ?? ""), 0);
+      return;
+    }
     if (key.escape || (key.ctrl && ch === "c")) {
       onCancel?.();
-      return;
+      return "closed";
     }
     if (key.return) {
       const rows = matchingModels(live.current.models, live.current.query);
       const chosen = rows[Math.min(live.current.index, rows.length - 1)];
-      if (chosen) onSelect(chosen);
-      return;
+      if (!chosen) return;
+      onSelect(chosen);
+      return "closed";
     }
     if (key.upArrow) {
       show(live.current.query, live.current.index - 1);
@@ -104,10 +110,9 @@ export function GatewayModelPicker({
       show(live.current.query.slice(0, -1), 0);
       return;
     }
-    if (!key.ctrl && !key.meta && ch.length > 0 && !/[\u0000-\u001f\u007f]/u.test(ch)) {
-      show(live.current.query + ch, 0);
-    }
-  }, { isActive: true });
+    const text = !key.ctrl && !key.meta && !key.tab ? filterChunkText(ch) : undefined;
+    if (text !== undefined) show(live.current.query + text, 0);
+  });
 
   const maxWidth = boundedOverlayWidth(columns, 118);
 

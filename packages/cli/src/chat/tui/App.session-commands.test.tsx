@@ -17,6 +17,7 @@ import type { ChatTuiController, TuiEventHandlers, TuiMessage, TuiStatus } from 
 vi.mock("../reusable-login.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../reusable-login.js")>()),
   detectReusableLogins: () => [],
+  detectReusableLoginEntries: () => [],
 }));
 
 const { render, cleanup: cleanupInkRenders } = createTrackedInkRenderer();
@@ -350,6 +351,27 @@ describe("native command arguments do what their usage line says", () => {
     expect(lastFrame() ?? "").not.toContain("vim mode ON");
     await submitLine(stdin, lastFrame, "/vim status");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("vim mode off — /vim on · /vim off"));
+  });
+
+  it("/restart waits for a running answer, takes no answer for itself, and keeps the text behind it", async () => {
+    const controller = scriptedController();
+    const saved = new Map<string, string>();
+    const drafts = { load: () => undefined, save: (id: string, draft: { text: string }) => { saved.set(id, draft.text); }, clear: () => undefined };
+    const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={200} composerDraftStore={drafts} />);
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+    controller.fire((h) => { h.onStatus({ statusLabel: "working", busy: true }); });
+    await submitLine(stdin, lastFrame, "/restart");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Omega will restart when this is done: the answer or command that is running"));
+    expect(controller.dispatched).toEqual([]);
+    expect(controller.interrupted.count).toBe(0);
+    await submitLine(stdin, lastFrame, "/restart cancel");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Omega will not restart."));
+    controller.fire((h) => { h.onStatus({ statusLabel: "ready", busy: false }); });
+    await pause();
+    await submitLine(stdin, lastFrame, "/restart my half message");
+    await vi.waitFor(() => expect(controller.dispatched).toEqual(["/restart"]));
+    await vi.waitFor(() => expect((lastFrame() ?? "").split("\n").slice(-8).join("\n")).toContain("my half message"));
+    expect([...saved.values()]).toEqual(["my half message"]); // what the new chat finds when it opens this session
   });
 
   it("bare /mode shows the permission mode and does not cycle it", async () => {

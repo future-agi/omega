@@ -198,7 +198,7 @@ Unless the app sets `approvalRequired`, only a tool's annotations make it ask. A
 
 <details><summary>Source</summary>
 
-The file tools refuse paths outside the root (`packages/core/src/sandbox.ts:1749-1790`). `LocalSandbox` defaults `inheritEnv` to `false` (`packages/core/src/sandbox.ts:1064-1067`): it starts from `PATH`, `HOME`, `TMPDIR`, `TMP`, `TEMP`, `SystemRoot` and `WINDIR` when present (`packages/core/src/sandbox.ts:7006-7014`), then applies configured `env`, `secretEnv` and command environment values; `inheritEnv: true` copies the host environment (`packages/core/src/sandbox.ts:6978-7004`). When configured, `commandApproval` grades the command line and its simple commands, with `moderate` as the default auto-approval ceiling (`packages/core/src/worker-command-approval.ts:605-645`); a denied command or a command requiring approval with no `commandApprover` is refused, unless `commandApproval.ask` is `"approveTool"` and the run has an approval gate, which then decides it (`packages/core/src/sandbox.ts:1849-1877`). `auto` confinement uses the host mechanism when available (`packages/core/src/sandbox-shell-confinement.ts:63-71`); seatbelt writable roots include the workspace, configured extra paths and scratch directories (`packages/core/src/sandbox-shell-confinement.ts:511-515`). The toolkit options are documented at `packages/core/src/agent-toolkit.ts:48-69` and `packages/core/src/baseline-bash-tools.ts:56-67`. `fullAccess` defaults to `true` and sets the toolkit's shell, file, edit and network approval policies to `never` (`packages/core/src/agent-toolkit.ts:215-228`). A required approval with no handler is refused (`packages/core/src/runtime.ts:11071-11087`). Unannotated tools are allowed by default, but `unannotatedTools: "ask"` requests approval, and the application's `approvalRequired` hook can add an approval requirement (`packages/core/src/runtime.ts:2493`, `packages/core/src/runtime.ts:11832-11865`, `packages/core/src/runtime.ts:10954`).
+The file tools refuse paths outside the root (`packages/core/src/sandbox.ts:1816-1857`). `LocalSandbox` defaults `inheritEnv` to `false` (`packages/core/src/sandbox.ts:1123-1126`): it starts from `PATH`, `HOME`, `TMPDIR`, `TMP`, `TEMP`, `SystemRoot` and `WINDIR` when present (`packages/core/src/sandbox.ts:7098-7106`), then applies configured `env`, `secretEnv` and command environment values; `inheritEnv: true` copies the host environment (`packages/core/src/sandbox.ts:7070-7096`). When configured, `commandApproval` grades the command line and its simple commands, with `moderate` as the default auto-approval ceiling (`packages/core/src/worker-command-approval.ts:619-659`); a denied command or a command requiring approval with no `commandApprover` is refused, unless `commandApproval.ask` is `"approveTool"` and the run has an approval gate, which then decides it (`packages/core/src/sandbox.ts:1916-1944`). `auto` confinement uses the host mechanism when available (`packages/core/src/sandbox-shell-confinement.ts:63-71`); seatbelt writable roots include the workspace, configured extra paths and scratch directories (`packages/core/src/sandbox-shell-confinement.ts:511-515`). The toolkit options are documented at `packages/core/src/agent-toolkit.ts:48-69` and `packages/core/src/baseline-bash-tools.ts:58-69`. `fullAccess` defaults to `true` and sets the toolkit's shell, file, edit and network approval policies to `never` (`packages/core/src/agent-toolkit.ts:215-228`). A required approval with no handler is refused (`packages/core/src/runtime.ts:11090-11106`). Unannotated tools are allowed by default, but `unannotatedTools: "ask"` requests approval, and the application's `approvalRequired` hook can add an approval requirement (`packages/core/src/runtime.ts:2493`, `packages/core/src/runtime.ts:11851-11884`, `packages/core/src/runtime.ts:10973`).
 
 </details>
 
@@ -299,7 +299,7 @@ A denial is an ordinary failed tool result: the model reads your `reason` as the
 
 <details><summary>Source</summary>
 
-A rejected approval becomes a failed tool result whose `error` is the handler's reason (`packages/core/src/runtime.ts:11578-11599`). The order of the checks on a call, with approval before `execute` and the sandbox: [The order of checks on every call](../components/tools.md#the-order-of-checks-on-every-call).
+A rejected approval becomes a failed tool result whose `error` is the handler's reason (`packages/core/src/runtime.ts:11597-11618`). The order of the checks on a call, with approval before `execute` and the sandbox: [The order of checks on every call](../components/tools.md#the-order-of-checks-on-every-call).
 
 </details>
 
@@ -591,8 +591,8 @@ node --import tsx examples/docs/tutorials/coding-agent/03-governed.ts google:gem
 | --- | --- | --- |
 | Groq | `groq:openai/gpt-oss-120b` | `GROQ_API_KEY` |
 | OpenRouter | `openrouter:qwen/qwen3-coder` | `OPENROUTER_API_KEY` |
-| xAI | `xai:grok-4` | `XAI_API_KEY` |
-| DeepSeek | `deepseek:deepseek-chat` | `DEEPSEEK_API_KEY` |
+| xAI | `xai:grok-4.3` | `XAI_API_KEY` |
+| DeepSeek | `deepseek:deepseek-flash` | `DEEPSEEK_API_KEY` |
 | Mistral | `mistral:mistral-large-latest` | `MISTRAL_API_KEY` |
 
 Native routes include `ollama:<model>` and `vertex:<model>[@region]`. [Native route configuration](../get-started/first-real-model.md#1-choose-a-vendor-and-set-its-key) covers `OLLAMA_HOST`, optional `OLLAMA_API_KEY`, Vertex's service-account file and project, and the explicit regional suffix. Use provider objects for custom configuration ([Use Vertex AI](../how-to/models/use-vertex-ai.md), [Use a local model](../how-to/models/use-a-local-model.md)).

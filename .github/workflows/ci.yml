@@ -4,7 +4,7 @@ on:
   pull_request:
   merge_group:
   push:
-    branches: [main]
+    branches: [develop, main]
   workflow_dispatch:
 
 concurrency:
@@ -657,7 +657,95 @@ jobs:
       - name: Run the CLI subagent command tests
         # Runs even when the core step failed, so one run reports both suites.
         if: ${{ always() }}
-        run: pnpm --filter @omega/cli exec vitest run src/subagent-command.test.ts --reporter=default --reporter=json "--outputFile.json=${{ runner.temp }}/subagents-windows-cli.json"
+        run: pnpm --filter @omega/cli exec vitest run src/subagent-command.test.ts src/chat/private-file-windows.win32.test.ts src/chat/windows-access-rights.test.ts --reporter=default --reporter=json "--outputFile.json=${{ runner.temp }}/subagents-windows-cli.json"
+
+      - name: Run the CLI private file round trip through Windows DPAPI
+        # Unmocked: Windows PowerShell protects and reads back a secret the way MCP credentials are stored.
+        if: ${{ always() }}
+        run: pnpm --filter @omega/cli exec vitest run src/chat/private-file-dpapi-roundtrip.test.ts --reporter=default --reporter=json "--outputFile.json=${{ runner.temp }}/private-file-windows-cli.json"
+
+      - name: Run the Windows path, files and CLI smoke
+        # This native Windows smoke covers the path and CLI behavior below.
+        if: ${{ always() && (github.event_name == 'pull_request' || github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/main') }}
+        continue-on-error: true
+        timeout-minutes: 15
+        shell: pwsh
+        env:
+          OMEGA_TELEMETRY: "0"
+          DO_NOT_TRACK: "1"
+          OMEGA_OFFLINE: "1"
+          OMEGA_MODEL_API_KEY: windows-read-only-token
+        run: |
+          $ErrorActionPreference = "Stop"
+          $env:CI = "1"
+          $omegaHome = Join-Path $env:RUNNER_TEMP "omega-windows-path-home"
+          $workspace = Join-Path $env:RUNNER_TEMP "omega-windows-path-workspace"
+          Remove-Item -LiteralPath $omegaHome, $workspace -Recurse -Force -ErrorAction SilentlyContinue
+          New-Item -ItemType Directory -Force -Path $omegaHome, $workspace | Out-Null
+          $env:OMEGA_HOME = $omegaHome
+          $omega = Join-Path $env:GITHUB_WORKSPACE "packages/cli/bin/omega.mjs"
+          $version = node $omega --version
+          if ($LASTEXITCODE -ne 0 -or $version.Trim() -notmatch '^\d+\.\d+\.\d+') { throw "omega --version failed: $version" }
+          $help = node $omega --help
+          $helpText = $help -join "`n"
+          if ($LASTEXITCODE -ne 0 -or $helpText -notmatch "Getting started:") { throw "omega --help failed" }
+          Push-Location $workspace
+          try {
+            $doctor = node $omega doctor 2>&1
+            if ($LASTEXITCODE -ne 0) { throw "omega doctor failed: $doctor" }
+            $stub = Join-Path $env:RUNNER_TEMP "omega-windows-stub.mjs"
+            @'
+          import { createServer } from "node:http";
+          const server = createServer((req, res) => {
+            let raw = "";
+            req.setEncoding("utf8");
+            req.on("data", (chunk) => { raw += chunk; });
+            req.on("end", () => {
+              if (req.method !== "POST" || !(req.url ?? "").endsWith("/chat/completions")) {
+                res.writeHead(404).end();
+                return;
+              }
+              const body = JSON.parse(raw || "{}");
+              const text = "Windows stub answer";
+              if (body.stream === true) {
+                res.writeHead(200, { "content-type": "text/event-stream" });
+                res.write(`data: ${JSON.stringify({ choices: [{ index: 0, delta: { role: "assistant", content: text } }] })}\n\n`);
+                res.write(`data: ${JSON.stringify({ choices: [{ index: 0, delta: {}, finish_reason: "stop" }], usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 } })}\n\n`);
+                res.end("data: [DONE]\n\n");
+              } else {
+                res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ id: "windows-stub", object: "chat.completion", model: body.model, choices: [{ index: 0, message: { role: "assistant", content: text }, finish_reason: "stop" }], usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 } }));
+              }
+            });
+          });
+          server.listen(18765, "127.0.0.1");
+          '@ | Set-Content -LiteralPath $stub -Encoding utf8
+            $stubProcess = Start-Process -FilePath node -ArgumentList $stub -PassThru -WindowStyle Hidden
+            try {
+              $env:OMEGA_MODEL_BASE_URL = "http://127.0.0.1:18765/v1"
+              $env:OMEGA_MODEL = "windows-local-stub"
+              $answer = "one Windows smoke question" | node $omega chat --backend gateway --no-tui --json --trust-directory trusted
+              $answerText = $answer -join "`n"
+              if ($LASTEXITCODE -ne 0 -or $answerText -notmatch "Windows stub answer") { throw "local stub chat failed: $answerText" }
+            } finally {
+              Stop-Process -Id $stubProcess.Id -Force -ErrorAction SilentlyContinue
+              Remove-Item -LiteralPath $stub -Force -ErrorAction SilentlyContinue
+            }
+          } finally {
+            Pop-Location
+          }
+          $suiteFailures = [System.Collections.Generic.List[string]]::new()
+          function Invoke-WindowsSuite([string] $name, [scriptblock] $command) {
+            & $command
+            $exitCode = $LASTEXITCODE
+            if ($exitCode -ne 0) { $suiteFailures.Add("$name (exit code $exitCode)") }
+          }
+          Invoke-WindowsSuite "core path tests" { pnpm --filter @omega/core exec vitest run src/file-lock.test.ts src/file-store-lock.test.ts src/plugin-registry.test.ts }
+          # config.test.ts is intentionally omitted: its POSIX file-mode and URL.pathname assertions are not Windows-portable.
+          Invoke-WindowsSuite "CLI path tests" { pnpm --filter @omega/cli exec vitest run src/chat/session-store-v2.test.ts src/chat/tui/components/Branding.test.tsx src/chat/tui/components/StatusBar.test.tsx src/chat/tui/red-green-evidence.test.ts src/run-mcp-gated-refusal.test.ts }
+          Invoke-WindowsSuite "Studio TypeScript tests" { pnpm --filter @omega/studio exec vitest run src/worker/typescript.test.ts }
+          Invoke-WindowsSuite "agent-server project tests" { pnpm --filter @omega/agent-server exec vitest run src/deploy/project-check.test.ts }
+          Invoke-WindowsSuite "benchmark embedder tests" { pnpm --filter @omega/bench exec vitest run src/memory-eval-embedder.test.ts }
+          if ($suiteFailures.Count -gt 0) { throw "Windows suites failed: $($suiteFailures -join '; ')" }
 
       - name: Build the workspace
         continue-on-error: true
@@ -716,6 +804,7 @@ jobs:
           path: |
             ${{ runner.temp }}/subagents-windows-core.json
             ${{ runner.temp }}/subagents-windows-cli.json
+            ${{ runner.temp }}/private-file-windows-cli.json
           if-no-files-found: warn
           retention-days: 30
 
@@ -773,8 +862,9 @@ jobs:
         run: node scripts/platform-smoke.mjs
 
   # The PostgreSQL work-queue event store against a real server. The unit tests stand in for the client;
-  # this job runs packages/core/src/harness-os-process-queue.postgres.integration.test.ts, which is
-  # skipped wherever OMEGA_TEST_POSTGRES_URL is unset. psql comes with the ubuntu-24.04 image.
+  # this job runs packages/core/src/harness-os-process-queue.postgres.integration.test.ts and
+  # agent-mailbox.postgres.integration.test.ts, which are skipped wherever OMEGA_TEST_POSTGRES_URL is
+  # unset. psql comes with the ubuntu-24.04 image.
   postgres:
     runs-on: ubuntu-24.04
     permissions:
@@ -819,7 +909,7 @@ jobs:
       - name: Run the work-queue Postgres store against PostgreSQL
         env:
           OMEGA_TEST_POSTGRES_URL: postgresql://postgres:omega-ci@localhost:5432/postgres?sslmode=disable
-        run: pnpm --filter @omega/core exec vitest run src/harness-os-process-queue.postgres.integration.test.ts src/harness-os-process-queue-writers.test.ts
+        run: pnpm --filter @omega/core exec vitest run src/harness-os-process-queue.postgres.integration.test.ts src/harness-os-process-queue-writers.test.ts src/agent-mailbox.postgres.integration.test.ts
 
   # The container sandbox tests skip themselves without a Docker daemon and a dedicated test uid, so
   # the verify job above never runs them. This job gives them both on the runner's Docker, then
@@ -1046,6 +1136,106 @@ jobs:
 
       - name: Build the catalog
         run: node packages/cli/dist/index.js hub index --out "$RUNNER_TEMP/hub-catalog.json"
+
+  # The Studio page in a real browser: every test of packages/studio-ui/e2e against the built omega dev, but the ones
+  # e2e/known-failures.json names.
+  studio-page:
+    runs-on: ubuntu-24.04
+    # New: it reports and does not gate yet. To make it a gate, drop this line and add the job to requiredChecks in
+    # .github/workflow-policy.json.
+    continue-on-error: true
+    permissions:
+      contents: read
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3]
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: 10.12.1
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "22 >=22.15.0"
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Build workspace packages
+        env:
+          # tsc of packages/cli exceeds Node's default heap (~2 GB) and dies with "JavaScript heap out of memory".
+          NODE_OPTIONS: --max-old-space-size=6144
+        run: pnpm build
+
+      - name: Install Playwright Chromium
+        run: pnpm --filter @omega/studio-ui exec playwright install --with-deps chromium
+
+      - name: Run this part of the browser tests
+        env:
+          STUDIO_E2E_ENGINES: chromium
+          PART: ${{ matrix.part }}
+        run: pnpm --filter @omega/studio-ui test:e2e:ci --shard="$PART/3"
+
+  # The Python bridge's own tests, each as the script it is in its fixture's hash-locked venv, but the files
+  # scripts/python-fixtures/bridge-tests-known-failures.json names. No key and no model network.
+  python-bridge:
+    runs-on: ubuntu-24.04
+    # New: it reports and does not gate yet. To make it a gate, drop this line and add the job to requiredChecks in
+    # .github/workflow-policy.json.
+    continue-on-error: true
+    permissions:
+      contents: read
+    timeout-minutes: 75
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: 10.12.1
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "22 >=22.15.0"
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Build workspace packages
+        env:
+          # tsc of packages/cli exceeds Node's default heap (~2 GB) and dies with "JavaScript heap out of memory".
+          NODE_OPTIONS: --max-old-space-size=6144
+        run: pnpm build
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Prepare the hash-locked Python bridge fixture venvs
+        env:
+          # The Command fixture binds to 3.12.3, Ubuntu 24.04's system Python.
+          LANGGRAPH_FIXTURE_PYTHON: /usr/bin/python3.12
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y python3.12-venv
+          bash scripts/python-fixtures/setup-venvs.sh "$RUNNER_TEMP/python-fixtures" \
+            google-adk openai-agents autogen strands langgraph-python langgraph-python-postgres
+
+      - name: Run the Python bridge tests
+        env:
+          OMEGA_PYTHON_FIXTURE_VENVS: ${{ runner.temp }}/python-fixtures
+        run: node scripts/python-fixtures/bridge-tests.mjs
 
   # The browser package's allowedOrigins boundary in Chromium and Firefox (redirect hops, page-created popups, the
   # managed per-session path, WebRTC, the egress proxies and their upstream), and WebKit's refusal of it, with a WebKit

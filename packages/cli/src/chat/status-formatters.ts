@@ -12,6 +12,7 @@ import type { CognitionClassification } from "../chat-cognition-header.js";
 import type { SentinelStatus } from "../chat-sentinel.js";
 import type { ChatConfig, ChatMcpServerConfig } from "./config.js";
 import type { ChatRequestMetric } from "./request-metrics.js";
+import type { ConfigKeyProvenance } from "./config-forensics.js";
 import type { ChatSessionUsageBreakdown, ChatUsageBucket } from "./turn-cost.js";
 import type { ChatProfileSelection } from "./types.js";
 import { mcpServerToolPrefix, type ChatMcpBridgeDiagnostic, type ChatMcpToolOutage } from "./mcp-bridge.js";
@@ -155,8 +156,13 @@ export interface ChatSubAgentStatusDescriptor {
 
 export const AGENT_CONTROL_PROTOCOL = "omega-chat-agent-control/v0";
 
-export function formatMcpToolOutage({ server, state, withheldTools }: ChatMcpToolOutage): string {
-  return `MCP ${server}: ${state} — withheld tools: ${withheldTools.join(", ") || "none"}. /mcp reconnect ${server} retries the connection in full-screen chat.`;
+export function formatMcpToolOutage({ server, state, withheldTools, pluginId, refusal }: ChatMcpToolOutage): string {
+  const next = pluginId === undefined
+    ? `/mcp reconnect ${server} retries the connection in full-screen chat.`
+    : state === "dead"
+      ? `Start a new chat to start the server of plugin ${pluginId} again.`
+      : refusal ?? `The chat starts the server of plugin ${pluginId} again with your next messages.`;
+  return `MCP ${server}: ${state === "dead" || refusal === undefined ? state : "stopped"} — withheld tools: ${withheldTools.join(", ") || "none"}. ${next}`;
 }
 
 export function formatToolsInventory(
@@ -2134,7 +2140,7 @@ export function formatSessionStatus(
       ? [`  ${formatLivingMemoryStatusLine(status.livingMemory)}`]
       : []),
     ...(status.sandbox !== undefined
-      ? [`  sandbox: ${status.sandbox.shell.writeConfinement === "enforced" ? `shell writes confined by ${status.sandbox.shell.mechanism}` : "shell confinement unavailable — shell reads and writes can leave the workspace"}; shell reads not confined`]
+      ? [`  sandbox: ${status.sandbox.shell.writeConfinement === "enforced" ? `shell writes confined by ${status.sandbox.shell.mechanism}` : "shell confinement unavailable — shell reads and writes can leave the workspace"}; shell reads not confined${status.sandbox.shell.unixSockets === "open" ? "; the host's Unix sockets are open to commands" : ""}`]
       : []),
     ...(status.monthlyQuota !== undefined
       ? [`  monthly headroom: $${status.monthlyQuota.remainingUsd.toFixed(2)} of $${status.monthlyQuota.ceilingUsd.toFixed(2)} remaining · ${status.monthlyQuota.source}${status.monthlyQuota.warning ? " · warning" : ""}`]
@@ -2186,6 +2192,13 @@ export interface ChatConfigStatusInput {
   readonly workflow?: ChatWorkflowCockpitSummary;
   /** The model registry overlay's view for the active model (context window, compaction, files). */
   readonly modelRegistry?: ChatModelRegistryConfigView;
+  /** Per-key provenance rendered as a source badge in human config output and exposed in JSON. */
+  readonly provenance?: readonly ConfigKeyProvenance[];
+}
+
+function configSourceBadge(input: ChatConfigStatusInput, key: string): string {
+  const entry = ownField(input, "provenance")?.find((candidate) => candidate.key === key);
+  return entry === undefined ? "" : ` [source: ${entry.winner}]`;
 }
 
 export function formatConfigStatus(input: ChatConfigStatusInput): string {
@@ -2225,25 +2238,27 @@ export function formatConfigStatus(input: ChatConfigStatusInput): string {
     },
     ...(input.modelRegistry !== undefined ? { modelRegistry: input.modelRegistry } : {})
   };
+  const provenance = ownField(input, "provenance");
   if (input.json) {
     return `${JSON.stringify({
       config: {
         effective,
         configured,
+        ...(provenance !== undefined ? { provenance } : {}),
         ...(input.workflow !== undefined ? { workflow: input.workflow } : {})
       }
     })}\n`;
   }
   const configuredLines = [
-    input.config.backend !== undefined ? `    config backend     : ${input.config.backend}` : undefined,
-    input.config.model !== undefined ? `    config model       : ${input.config.model}` : undefined,
-    input.config.maxRetries !== undefined ? `    config retries     : ${input.config.maxRetries}` : undefined,
-    input.config.plain !== undefined ? `    config plain       : ${input.config.plain ? "on" : "off"}` : undefined,
-    input.config.learning !== undefined ? `    config learning    : ${input.config.learning ? "on" : "off"}` : undefined,
-    input.config.preactionDeny !== undefined ? `    config safety      : preaction-deny=${input.config.preactionDeny ? "on" : "off"}` : undefined,
-    input.config.tokenBudget !== undefined ? `    config token budget: ${input.config.tokenBudget}` : undefined,
-    input.config.costBudgetUsd !== undefined ? `    config USD budget  : ${input.config.costBudgetUsd}` : undefined,
-    input.config.terminalPreferences !== undefined ? `    config terminal    : ${formatTerminalPreferencesOneLine(input.config.terminalPreferences)}` : undefined,
+    input.config.backend !== undefined ? `    config backend     : ${input.config.backend}${configSourceBadge(input, "backend")}` : undefined,
+    input.config.model !== undefined ? `    config model       : ${input.config.model}${configSourceBadge(input, "model")}` : undefined,
+    input.config.maxRetries !== undefined ? `    config retries     : ${input.config.maxRetries}${configSourceBadge(input, "maxRetries")}` : undefined,
+    input.config.plain !== undefined ? `    config plain       : ${input.config.plain ? "on" : "off"}${configSourceBadge(input, "plain")}` : undefined,
+    input.config.learning !== undefined ? `    config learning    : ${input.config.learning ? "on" : "off"}${configSourceBadge(input, "learning")}` : undefined,
+    input.config.preactionDeny !== undefined ? `    config safety      : preaction-deny=${input.config.preactionDeny ? "on" : "off"}${configSourceBadge(input, "preactionDeny")}` : undefined,
+    input.config.tokenBudget !== undefined ? `    config token budget: ${input.config.tokenBudget}${configSourceBadge(input, "tokenBudget")}` : undefined,
+    input.config.costBudgetUsd !== undefined ? `    config USD budget  : ${input.config.costBudgetUsd}${configSourceBadge(input, "costBudgetUsd")}` : undefined,
+    input.config.terminalPreferences !== undefined ? `    config terminal    : ${formatTerminalPreferencesOneLine(input.config.terminalPreferences)}${configSourceBadge(input, "theme")}` : undefined,
     input.config.setup?.completedAt !== undefined ? `    config setup       : completed ${input.config.setup.completedAt}` : undefined,
     input.config.setup?.shellEnvironment !== undefined
       ? `    config shell env  : ${input.config.setup.shellEnvironment.kind}${input.config.setup.shellEnvironment.path !== undefined ? ` (${input.config.setup.shellEnvironment.path})` : ""}`
@@ -2253,15 +2268,15 @@ export function formatConfigStatus(input: ChatConfigStatusInput): string {
   return [
     "",
     "  config:",
-    `    model/provider     : ${input.model} / ${input.providerId}`,
-    `    backend            : ${input.backend}`,
+    `    model/provider     : ${input.model} / ${input.providerId}${configSourceBadge(input, "model")}`,
+    `    backend            : ${input.backend}${configSourceBadge(input, "backend")}`,
     `    project/workspace  : ${input.projectId} / ${input.workspaceRoot}`,
-    `    render/retry       : ${input.rich ? "rich" : "plain"} / maxRetries=${input.maxRetries}`,
-    `    memory/learning    : project memory on / learning=${input.learningEnabled ? "on" : "off"}`,
-    `    operator           : ${formatOperatorOneLine(input.operator)}`,
+    `    render/retry       : ${input.rich ? "rich" : "plain"} / maxRetries=${input.maxRetries}${configSourceBadge(input, "maxRetries")}`,
+    `    memory/learning    : project memory on / learning=${input.learningEnabled ? "on" : "off"}${configSourceBadge(input, "learning")}`,
+    `    operator           : ${formatOperatorOneLine(input.operator)}${configSourceBadge(input, "permissionMode")}`,
     `    MCP                : ${input.mcpServerCount} server(s), ${input.mcpToolCount} bridged tool(s)`,
     ...(input.workflow !== undefined ? [`    workflow           : ${formatWorkflowCockpitSummary(input.workflow)}`] : []),
-    `    safety             : preaction-deny=${input.preactionDeny ? "on" : "off"} · secrets never read from config`,
+    `    safety             : preaction-deny=${input.preactionDeny ? "on" : "off"}${configSourceBadge(input, "preactionDeny")} · secrets never read from config`,
     input.sentinelTokenBudget !== undefined || input.sentinelCostBudgetUsd !== undefined
       ? `    budgets            : ${input.sentinelTokenBudget !== undefined ? `${input.sentinelTokenBudget} tokens` : "no token budget"} · ${input.sentinelCostBudgetUsd !== undefined ? `$${input.sentinelCostBudgetUsd}` : "no USD budget"}`
       : "    budgets            : none configured",
@@ -2522,8 +2537,8 @@ export function formatPermissionsStatus(input: ChatPermissionsStatusInput): stri
     `    Shell: ${confinement.shell.writeConfinement === "enforced" && confinement.shell.kernelRules !== undefined
       ? `writes confined by ${confinement.shell.mechanism}; kernel-enforced (${describeKernelRules(confinement.shell.kernelRules, input.workspaceRoot)}); other reads NOT confined`
       : confinement.shell.writeConfinement === "enforced"
-        ? `writes confined by ${confinement.shell.mechanism}; other reads NOT confined`
-        : "NOT confined — a command can read AND write outside the workspace; protected paths are checked by the text guard only"} · /sandbox for the rules`,
+        ? `writes confined by ${confinement.shell.mechanism}; ${protectedPathWords(confinement)}; reads NOT confined`
+        : "NOT confined — a command can read AND write outside the workspace; "}${confinement.shell.writeConfinement === "enforced" ? "" : protectedPathWords(confinement)}${confinement.shell.unixSockets === "open" ? "; the host's Unix sockets are open to a command" : ""} · /sandbox for the rules`,
     ...(networkNone.enforceable ? [] : [`    Network "none": ${networkNone.summary.replace(/^network "none": /u, "")}`]),
     `    Allowed without asking this session: ${sessionAllows}`,
     ...egressLine,
@@ -3887,6 +3902,8 @@ export function formatIntegrationStatus(kind: "apps" | "plugins", input: {
   readonly mcpServerCount: number;
   readonly mcpToolCount: number;
   readonly notes: readonly string[];
+  /** `/plugins` only: the installed plugins, as receipt rows and as the lines a person reads. */
+  readonly installed?: { readonly rows: readonly object[]; readonly lines: readonly string[]; readonly damage?: string };
   readonly color?: boolean;
   readonly width?: number;
 }): string {
@@ -3897,6 +3914,7 @@ export function formatIntegrationStatus(kind: "apps" | "plugins", input: {
     workspace: input.workspaceRoot,
     mcpServers: input.mcpServerCount,
     mcpTools: input.mcpToolCount,
+    ...(input.installed !== undefined ? { installed: input.installed.rows, ...(input.installed.damage !== undefined ? { installedDamage: input.installed.damage } : {}) } : {}),
     posture,
     surfaces,
     notes: input.notes,
@@ -3917,12 +3935,13 @@ export function formatIntegrationStatus(kind: "apps" | "plugins", input: {
   const width = Math.min(input.width ?? 60, 60);
   return [
     "",
-    `  ${sectionRule(`${kind} · ${surfaces.length} surface(s)`, width, s)}`,
+    `  ${sectionRule(`${kind}${input.installed !== undefined ? ` · ${input.installed.damage !== undefined && input.installed.rows.length === 0 ? "damaged list" : `${input.installed.rows.length} installed`}` : ""} · ${surfaces.length} surface(s)`, width, s)}`,
     styledKv(s, "receipt", s.muted(status.protocol), 11),
     styledKv(s, "posture", formatPostureOneLine(posture), 11),
     styledKv(s, "workspace", s.muted(input.workspaceRoot), 11),
     styledKv(s, "mcp", `${input.mcpServerCount} server(s) · ${input.mcpToolCount} bridged tool(s)`, 11),
     "",
+    ...(input.installed !== undefined ? [...input.installed.lines.map((line) => `    ${line}`), ""] : []),
     ...surfaces.map((row) => formatPostureRowStyled(row, s)),
     ...input.notes.map((note) => `    ${s.muted(`• ${note}`)}`),
     "",
@@ -3931,12 +3950,34 @@ export function formatIntegrationStatus(kind: "apps" | "plugins", input: {
   ].join("\n");
 }
 
+export interface ChatHookStatusRow {
+  readonly event: string;
+  readonly name: string;
+  readonly matcher: string;
+  readonly enabled: boolean;
+  readonly skipReason?: string;
+}
+
 export function formatHooksStatus(input: {
   readonly json: boolean;
   readonly preactionDeny: boolean;
   readonly approvals: readonly string[];
   readonly extraReadDirs: readonly string[];
   readonly statusline: boolean;
+  readonly workspaceRoot?: string;
+  readonly hooks?: readonly ChatHookStatusRow[];
+  readonly skipped?: string;
+  readonly lastAudit?: {
+    readonly event: string;
+    readonly blocked: boolean;
+    readonly hooksExecuted: number;
+    readonly lastOutcome?: {
+      readonly outcome: string;
+      readonly elapsedMs: number;
+      readonly decision?: string;
+      readonly reason?: string;
+    };
+  };
   readonly color?: boolean;
   readonly width?: number;
 }): string {
@@ -3957,6 +3998,10 @@ export function formatHooksStatus(input: {
     sessionApprovals: input.approvals,
     extraReadDirs: input.extraReadDirs,
     statusline: input.statusline,
+    workspace: input.workspaceRoot,
+    hooks: input.hooks ?? [],
+    ...(input.skipped !== undefined ? { skipped: input.skipped } : {}),
+    ...(input.lastAudit !== undefined ? { lastAudit: input.lastAudit } : {}),
     posture,
     surfaces,
     safety: {
@@ -3984,6 +4029,14 @@ export function formatHooksStatus(input: {
     styledKv(s, "approvals", input.approvals.length > 0 ? input.approvals.join(", ") : s.muted("none"), kw),
     styledKv(s, "extra read dirs", input.extraReadDirs.length > 0 ? input.extraReadDirs.join(", ") : s.muted("none"), kw),
     styledKv(s, "statusline", onOff(s, input.statusline), kw),
+    ...(input.workspaceRoot !== undefined ? [styledKv(s, "workspace", s.muted(input.workspaceRoot), kw)] : []),
+    ...(input.skipped !== undefined ? [styledKv(s, "workspace hooks", s.warn(`skipped · ${input.skipped}`), kw)] : []),
+    ...(input.lastAudit?.lastOutcome !== undefined
+      ? [styledKv(s, "last decision", `${input.lastAudit.lastOutcome.outcome} · ${input.lastAudit.lastOutcome.elapsedMs}ms${input.lastAudit.lastOutcome.reason !== undefined ? ` · ${input.lastAudit.lastOutcome.reason}` : ""}`, kw)]
+      : []),
+    ...(input.hooks !== undefined && input.hooks.length > 0
+      ? ["", ...input.hooks.map((hook) => `    ${s.accent(hook.name)}  ${s.muted(hook.event)}  ${s.muted(hook.matcher)}  ${hook.enabled ? s.success("enabled") : s.muted("disabled")}${hook.skipReason !== undefined ? `  ${s.warn(`skipped · ${hook.skipReason}`)}` : ""}`)]
+      : ["", `    ${s.muted("No workspace hooks configured.")}`]),
     "",
     ...surfaces.map((row) => formatPostureRowStyled(row, s)),
     ""
@@ -4217,7 +4270,8 @@ export interface ChatDebugStatusInput {
 
 /** One redacted failure `/debug` replays: when it happened, which stage, and the cause. */
 export interface ChatDebugFailure {
-  readonly atMs: number;
+  /** Absent for a failure restored with a resumed session. */
+  readonly atMs?: number;
   readonly stage: string;
   readonly detail: string;
 }
@@ -4279,7 +4333,7 @@ function formatDebugRecentFailures(failures: readonly ChatDebugFailure[] | undef
   return [
     `    failures         : ${failures.length} this session (newest first, redacted)`,
     ...[...failures].reverse().map((failure) =>
-      `      ${new Date(failure.atMs).toISOString()} ${failure.stage} — ${failure.detail}`)
+      `      ${failure.atMs === undefined ? "before this resume" : new Date(failure.atMs).toISOString()} ${failure.stage} — ${failure.detail}`)
   ];
 }
 
@@ -4473,3 +4527,10 @@ export function formatModelRegistryConfigLines(view: ChatModelRegistryConfigView
 // Imported last (imports are hoisted) so the line numbers above stay put for the docs that cite them.
 import type { ChatModelRegistryConfigView } from "./model-registry-config.js";
 import { formatTokenCount } from "../connect/model-registry-overlay.js";
+
+/** Which layer holds the protected paths, in the words of `/permissions`, where the kernel does not hold them all. */
+function protectedPathWords(confinement: SandboxConfinementReport): string {
+  return confinement.shell.policyLayers.protectedWrites === "kernel-if-present"
+    ? "no program can write to a protected path that is there, unless it is a link; reads of protected paths are checked by the text guard only"
+    : "protected paths are checked by the text guard only";
+}

@@ -23,7 +23,7 @@ import {
 } from "@omega/core";
 import { unfilteredChatMemory } from "./chat-user-memory.js";
 import { ownField } from "../own-fields.js";
-import { redactSensitiveText } from "./local-diagnostics.js";
+import { cleanExternalText } from "./external-text.js";
 import { isQuestionOnlyUserInput } from "./question-only.js";
 import type { TrajectDbBridge } from "./trajectdb-bridge.js";
 
@@ -142,10 +142,10 @@ function isSubstantiveTaskTurn(input: CaptureTaskEpisodeInput): boolean {
 }
 
 function formatEpisodeContent(input: CaptureTaskEpisodeInput): string {
-  const cleanGoal = redactSensitiveText(input.goal).replace(/\s+/gu, " ").trim().slice(0, 160);
+  const cleanGoal = cleanExternalText(input.goal).replace(/\s+/gu, " ").trim().slice(0, 160);
   const verdict = input.verifyVerdict ?? "unverified";
   const parts: string[] = [`Task [${input.status}|verify:${verdict}]: ${cleanGoal}`];
-  const files = (input.filesChanged ?? []).slice(0, 5).map((f) => redactSensitiveText(f));
+  const files = (input.filesChanged ?? []).slice(0, 5).map((f) => cleanExternalText(f));
   if (files.length > 0) {
     parts.push(`files=${files.join(",")}`);
   }
@@ -153,7 +153,7 @@ function formatEpisodeContent(input: CaptureTaskEpisodeInput): string {
   if (tools.length > 0) {
     parts.push(`tools=${tools.join(",")}`);
   }
-  const lessons = (input.lessons ?? []).slice(0, 2).map((l) => redactSensitiveText(l).replace(/\s+/gu, " ").trim());
+  const lessons = (input.lessons ?? []).slice(0, 2).map((l) => cleanExternalText(l).replace(/\s+/gu, " ").trim());
   if (lessons.length > 0) {
     parts.push(`lesson: ${lessons.join("; ")}`);
   }
@@ -353,7 +353,7 @@ export function createLivingMemoryCoordinator(
         const header = "Relevant verified task episodes from project memory:\n";
         const budget = maxChars - header.length;
         for (const rec of matched) {
-          const line = `- ${redactSensitiveText(rec.content).replace(/\s+/gu, " ").trim().slice(0, 240)}`;
+          const line = `- ${cleanExternalText(rec.content).replace(/\s+/gu, " ").trim().slice(0, 240)}`;
           const sep = lines.length > 0 ? 1 : 0;
           if (used + sep + line.length > budget) break;
           lines.push(line);

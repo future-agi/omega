@@ -103,7 +103,7 @@ const decisionTypes = (result: SocietyRunResult): string[] => result.trace.event
 /** One member's merge record, with the fields these tests read beyond the view above. */
 interface MergeView {
   readonly subtaskId: string;
-  readonly failed?: readonly { readonly path: string; readonly reason: string }[];
+  readonly failed?: readonly { readonly path: string; readonly reason: string; readonly neverMerged?: true }[];
   readonly notMerged?: string;
   readonly commits?: readonly string[];
   readonly refs?: readonly { readonly ref: string; readonly change: string; readonly from?: string; readonly to?: string; readonly attribution: string }[];
@@ -405,7 +405,7 @@ describe("what a copy holds and when there is none", () => {
 });
 
 describe("what a member makes that is not merged", () => {
-  it("a member that makes node_modules where the work directory has none: a failed path named for it, and the run is not completed", async () => {
+  it("a member that makes node_modules where the work directory has none: a failed path named for it, which does not keep the run from completed", async () => {
     const task = tempDirectory("soc-wd-task-");
     const copies = tempDirectory("soc-wd-copies-");
     writeFileSync(join(task, "main.js"), "require('pkg');");
@@ -436,11 +436,12 @@ describe("what a member makes that is not merged", () => {
     expect(existsSync(join(task, "node_modules"))).toBe(false);
     // The member's other change is still merged; the run says what was not.
     expect(readFileSync(join(task, "subtask-1.txt"), "utf8")).toBe("x");
-    expect(result.status).not.toBe("completed");
+    expect(failed[0]).toMatchObject({ neverMerged: true });
+    expect(result.status).toBe("completed");
     expect(finalAnswerOf(result)).toContain("node_modules");
   }, 60_000);
 
-  it("a member that replaces its linked node_modules with a real directory: a failed path, and the work directory's own is untouched", async () => {
+  it("a member that replaces its linked node_modules with a real directory: a failed path that is never merged, and the work directory's own is untouched", async () => {
     const task = tempDirectory("soc-wd-task-");
     const copies = tempDirectory("soc-wd-copies-");
     mkdirSync(join(task, "node_modules", "pkg"), { recursive: true });
@@ -466,7 +467,7 @@ describe("what a member makes that is not merged", () => {
 
     expect((mergeOf(result, "subtask-2")?.failed ?? []).map((failure) => failure.path)).toEqual(["node_modules"]);
     expect(readFileSync(join(task, "node_modules", "pkg", "index.js"), "utf8")).toBe("module.exports = 1;");
-    expect(result.status).not.toBe("completed");
+    expect(result.status).toBe("completed");
   }, 60_000);
 
   it("tool caches are never copied, compared or merged: two members write different bytes to __pycache__/m.pyc and the run stays completed", async () => {

@@ -172,6 +172,43 @@ it("schedules controller submit after Ink's pending ESC flush", async () => {
   expect(events).toEqual(["esc flushed", "submit"]);
 });
 
+describe("Ctrl-C and other keys in one read", () => {
+  async function open(typed: string) {
+    const controller = createController(createTuiTurnQueue());
+    const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={110} />);
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+    burst(stdin, typed);
+    await vi.waitFor(() => expect(composerDraft(lastFrame() ?? "")).toBe(typed));
+    return { controller, stdin, draft: () => composerDraft(lastFrame() ?? "") };
+  }
+
+  it.each([
+    ["\u0003zebra", "zebra"],
+    ["\u0003zebra\r", "zebra"],
+    ["\u0003\u001b[Dzebra", "zebra"],
+    ["\u0003\r", ""],
+    ["\r\u0003", ""],
+  ])("clears the draft for good and sends nothing (%j)", async (read, left) => {
+    const { controller, stdin, draft } = await open("quokka");
+    stdin.write(read);
+    await settle();
+    expect(draft()).toBe(left);
+    expect(controller.submitted).toEqual([]);
+  });
+
+  it.each([
+    ["x\u007fabc\u0003def", "def"],
+    ["abc\u0003def\u0003ghi", "ghi"],
+    ["abc\u007f\u007f\u007fabc\u0003", ""],
+  ])("clears a draft typed in the same read, also when the box was empty before (%j)", async (read, left) => {
+    const { controller, stdin, draft } = await open("");
+    stdin.write(read);
+    await settle();
+    expect(draft()).toBe(left);
+    expect(controller.submitted).toEqual([]);
+  });
+});
+
 describe("busy Esc — the Composer's Esc never also stops the turn", () => {
   it("closing a `/` menu while a turn runs leaves the turn running", async () => {
     const controller = createController(createTuiTurnQueue());
@@ -448,6 +485,112 @@ describe("vim mode — busy Esc", () => {
     stdin.write(ESC);
     await vi.waitFor(() => expect(controller.interrupts()).toBe(1));
     expect(composerDraft(lastFrame() ?? "")).toBe("half typed");
+  });
+});
+
+/**
+ * Esc, then Enter, while the process is too busy to run timers. The clock moves and the ⌥⏎ timer does not,
+ * which is the order a stalled event loop hands the keys over in. `CSI 27 u` is Esc from a terminal that
+ * accepted the Kitty protocol: ⌥⏎ has its own code there, so that Esc is never half of one.
+ */
+describe("Esc, then Enter, on a stalled screen", () => {
+  const KITTY_ESC = "\u001B[27u";
+  const LATE = COMPOSER_ALT_ENTER_MS + 1;
+  const SOON = 5;
+  const tick = (): Promise<void> => new Promise((resolve) => { setImmediate(resolve); });
+
+  async function open(text: string, options: { readonly busy?: boolean; readonly queue?: TuiTurnQueue } = {}) {
+    const controller = createController(options.queue ?? createTuiTurnQueue(), { unknownSlash: true });
+    const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={110} />);
+    if (options.busy === true) {
+      await goBusy(stdin, lastFrame);
+    } else {
+      await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+    }
+    if (text.length > 0) {
+      burst(stdin, text);
+      await vi.waitFor(() => expect(composerDraft(lastFrame() ?? "")).toContain(text));
+      await settle(50);
+    }
+    return { controller, lastFrame, stdin, sentBefore: controller.submitted.length };
+  }
+
+  /** `keys[0]`, then the clock moves by `gapMs` with no timer run, then the other keys, then the timers. */
+  async function press(stdin: { write: (data: string) => void }, gapMs: number, ...keys: readonly string[]): Promise<void> {
+    try {
+      vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
+      stdin.write(keys[0] ?? "");
+      await tick();
+      vi.setSystemTime(Date.now() + gapMs);
+      for (const key of keys.slice(1)) {
+        stdin.write(key);
+        await tick();
+      }
+      await vi.runOnlyPendingTimersAsync();
+      await tick();
+    } finally {
+      vi.useRealTimers();
+    }
+    await settle(100);
+  }
+
+  for (const [name, esc, gap] of [
+    ["Esc whose wait is over", ESC, LATE],
+    ["Kitty Esc", KITTY_ESC, SOON],
+    ["Kitty Esc whose wait is over", KITTY_ESC, LATE],
+  ] as const) {
+    it(`${name}: the draft it cleared is never sent, and ↑ brings it back`, async () => {
+      const { controller, lastFrame, stdin, sentBefore } = await open("half a thought");
+      await press(stdin, gap, esc, "\r");
+      expect(controller.submitted.slice(sentBefore)).toEqual([]);
+      expect(composerDraft(lastFrame() ?? "")).toBe("");
+      stdin.write("\u001B[A");
+      await vi.waitFor(() => expect(composerDraft(lastFrame() ?? "")).toBe("half a thought"));
+    });
+
+    it(`${name}: text typed after it starts a new line and is what Enter sends`, async () => {
+      const { controller, stdin, sentBefore } = await open("half a thought");
+      await press(stdin, gap, esc, "n", "e", "w", "\r");
+      expect(controller.submitted.slice(sentBefore)).toEqual(["new"]);
+    });
+
+    it(`${name}: a slash menu it closed keeps its text, and Enter runs that text`, async () => {
+      const { controller, lastFrame, stdin } = await open("/he");
+      await press(stdin, gap, esc, "\r");
+      expect(controller.dispatched).toEqual(["/he"]);
+      expect(composerDraft(lastFrame() ?? "")).not.toContain("\n");
+    });
+
+    it(`${name}: with work in the queue it stops the turn once, and Enter queues only the new text`, async () => {
+      const queue = createTuiTurnQueue();
+      const { controller, lastFrame, stdin, sentBefore } = await open("", { busy: true, queue });
+      burst(stdin, "queued before");
+      await vi.waitFor(() => expect(composerDraft(lastFrame() ?? "")).toBe("queued before"));
+      stdin.write("\r");
+      await vi.waitFor(() => expect(queue.size()).toBe(1));
+      burst(stdin, "after");
+      await vi.waitFor(() => expect(composerDraft(lastFrame() ?? "")).toBe("after"));
+      await press(stdin, gap, esc, "\r");
+      expect(controller.interrupts()).toBe(1);
+      expect(controller.submitted.slice(sentBefore)).toEqual([]);
+      // What was queued before the Esc comes back to the line; what Enter sent after it stays queued.
+      expect(queue.snapshot().items.map((item) => item.input)).toEqual(["after"]);
+      expect(composerDraft(lastFrame() ?? "")).toBe("queued before");
+    });
+  }
+
+  it("a bare Esc and Enter inside the window is still ⌥⏎: the line breaks and nothing is sent", async () => {
+    const { controller, lastFrame, stdin, sentBefore } = await open("alpha");
+    await press(stdin, SOON, ESC, "\r", "b");
+    expect(controller.submitted.slice(sentBefore)).toEqual([]);
+    expect(composerDraft(lastFrame() ?? "")).toBe("alpha\nb");
+  });
+
+  it("⌥⏎ under the Kitty protocol breaks the line", async () => {
+    const { controller, lastFrame, stdin, sentBefore } = await open("alpha");
+    await press(stdin, SOON, "\u001B[13;3u", "b");
+    expect(controller.submitted.slice(sentBefore)).toEqual([]);
+    expect(composerDraft(lastFrame() ?? "")).toBe("alpha\nb");
   });
 });
 

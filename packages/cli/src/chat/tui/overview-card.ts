@@ -107,8 +107,8 @@ function displayWorkflowMode(mode: string): string {
 function overviewAgentsLine(society: TuiOverviewCardInput["society"]): string {
   return [
     displaySocietyMode(society.mode),
-    ...(society.depth !== undefined ? [`depth ${society.depth}`] : []),
-    ...(society.maxAgents !== undefined ? [`up to ${society.maxAgents} agents`] : []),
+    ...(society.depth !== undefined ? [`depth ${Number.isFinite(society.depth) ? society.depth : "unlimited"}`] : []),
+    ...(society.maxAgents !== undefined && Number.isFinite(society.maxAgents) ? [`up to ${society.maxAgents} agents`] : []),
     ...(society.addressee !== undefined ? [`talking to ${society.addressee}`] : []),
   ].join(" · ");
 }

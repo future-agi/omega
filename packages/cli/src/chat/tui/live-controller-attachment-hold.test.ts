@@ -15,7 +15,18 @@ import {
   type ModelStreamEvent,
 } from "@omega/core";
 import { createLiveTuiController } from "./live-controller.js";
+import {
+  cleanSessionSaveFixtures,
+  openWindow,
+  savedTexts,
+  ScriptedModel,
+  sessionWorkspace,
+} from "../session-save-fixture.test-helper.js";
+import { lastBusyFrame } from "./settle-fixture.test-helper.js";
 import type { ChatTuiController, TuiEventHandlers, TuiMessage, TuiStatus } from "./types.js";
+import { useOwnOmegaHome } from "../own-omega-home.test-helper.js";
+
+useOwnOmegaHome();
 
 class RecordingProvider implements ModelProvider {
   readonly id = "fixture";
@@ -53,6 +64,8 @@ function collector() {
   };
   return { handlers, messages, status, attachmentFailures };
 }
+
+afterEach(cleanSessionSaveFixtures);
 
 const started: { controller: ChatTuiController; root: string }[] = [];
 afterEach(async () => {
@@ -96,5 +109,31 @@ describe("live TUI held image turn", () => {
     expect(held.busy).toBe(false);
     expect(c.status.some((s) => s.statusLabel === "ready" && s.settledTurn === true)).toBe(false);
     expect(provider.requests).toHaveLength(0);
+  }, 60_000);
+
+  it("takes the held message out of the saved session too, so a resumed chat does not list it as unanswered", async () => {
+    const workspace = sessionWorkspace();
+    const model = new ScriptedModel((_request, call) => `answer ${call}`);
+    const window = await openWindow(workspace, model, ["--session", "s1"]);
+    window.controller.setWorkflowMode?.("direct");
+    window.controller.submit("first question");
+    await vi.waitFor(() => expect(savedTexts(workspace)).toEqual(["first question", "answer 1"]), {
+      timeout: 20_000,
+    });
+    await vi.waitFor(() =>
+      expect(lastBusyFrame(window.seen.status)).toMatchObject({ busy: false }),
+    );
+
+    window.controller.submit("@/nope/missing.png hi");
+    await vi.waitFor(
+      () =>
+        expect(lastBusyFrame(window.seen.status)).toMatchObject({
+          statusLabel: "attachment failed",
+        }),
+      { timeout: 20_000 },
+    );
+    await window.controller.shutdown?.();
+    expect(savedTexts(workspace)).toEqual(["first question", "answer 1"]);
+    expect(model.requests).toHaveLength(1);
   }, 60_000);
 });

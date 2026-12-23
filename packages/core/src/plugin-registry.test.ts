@@ -75,19 +75,28 @@ describe("resolveOmegaPluginAvailability", () => {
     const availability = resolveOmegaPluginAvailability(installed(), { ...resolveOptions, env: {} });
     expect(availability).toEqual({ status: "needs-config", missing: ["ACME_TOKEN"] });
     expect(describeOmegaPluginAvailability(availability)).toBe(
-      "needs-config (set the environment variable ACME_TOKEN in the shell that starts omega, e.g. ACME_TOKEN=<value> omega chat)"
+      "needs-config (set the environment variable ACME_TOKEN in the shell that starts omega, e.g. ACME_TOKEN=<value> omega chat, or run omega plugins enable <id> to save them)"
     );
   });
 
   it("names every missing environment variable and shows how to set them together", () => {
     expect(describeOmegaPluginAvailability({ status: "needs-config", missing: ["A_TOKEN", "B_URL"] })).toBe(
-      "needs-config (set the environment variables A_TOKEN, B_URL in the shell that starts omega, e.g. A_TOKEN=<value> B_URL=<value> omega chat)"
+      "needs-config (set the environment variables A_TOKEN, B_URL in the shell that starts omega, e.g. A_TOKEN=<value> B_URL=<value> omega chat, or run omega plugins enable <id> to save them)"
     );
   });
 
   it("treats a whitespace-only value as unset", () => {
     const availability = resolveOmegaPluginAvailability(installed(), { ...resolveOptions, env: { ACME_TOKEN: "   " } });
     expect(availability.status).toBe("needs-config");
+  });
+
+  it("uses persisted settings when the caller resolves them", () => {
+    const availability = resolveOmegaPluginAvailability(installed(), {
+      ...resolveOptions,
+      env: {},
+      configOf: () => ({ ACME_TOKEN: "stored" })
+    });
+    expect(availability.status).toBe("available");
   });
 
   it("ignores an OPTIONAL config var when computing availability", () => {
@@ -194,6 +203,37 @@ describe("resolveOmegaPluginMcpServers", () => {
     expect(server?.trusted).toBe(false);
   });
 
+  it("keeps package names, URLs and flag values as arguments", () => {
+    const manifest = manifestOf({
+      config: [],
+      contributes: {
+        mcpServers: [{
+          name: "filesystem",
+          command: "npx",
+          args: ["-y", "@modelcontextprotocol/server-filesystem@2026.8.31", "https://example.com/mcp", "--config=/etc/x.json", "./server.mjs"]
+        }]
+      }
+    });
+    const resolution = resolveOmegaPluginMcpServers([installed({ manifest })], { ...resolveOptions, env: {} });
+    expect(resolution.servers[0]?.args).toEqual([
+      "-y",
+      "@modelcontextprotocol/server-filesystem@2026.8.31",
+      "https://example.com/mcp",
+      "--config=/etc/x.json",
+      path.resolve("/plugins/acme-wordcount", "./server.mjs")
+    ]);
+  });
+
+  it("absolutizes Windows-style plugin commands and arguments", () => {
+    const manifest = manifestOf({
+      config: [],
+      contributes: { mcpServers: [{ name: "windows", command: "bin\\srv.exe", args: [".\\x.js"] }] }
+    });
+    const resolution = resolveOmegaPluginMcpServers([installed({ manifest })], { ...resolveOptions, env: {} });
+    expect(resolution.servers[0]?.command).toBe(path.resolve("/plugins/acme-wordcount", "bin\\srv.exe"));
+    expect(resolution.servers[0]?.args).toEqual([path.resolve("/plugins/acme-wordcount", ".\\x.js")]);
+  });
+
   it("NEVER starts a plugin whose required config is missing, and says why", () => {
     const resolution = resolveOmegaPluginMcpServers([installed()], { ...resolveOptions, env: {} });
     expect(resolution.servers).toEqual([]);
@@ -201,6 +241,15 @@ describe("resolveOmegaPluginMcpServers", () => {
       kind: "unavailable",
       availability: { status: "needs-config", missing: ["ACME_TOKEN"] }
     });
+  });
+
+  it("starts with a persisted setting while keeping environment precedence to the caller", () => {
+    const resolution = resolveOmegaPluginMcpServers([installed()], {
+      ...resolveOptions,
+      env: {},
+      configOf: () => ({ ACME_TOKEN: "stored" })
+    });
+    expect(resolution.servers[0]?.env).toEqual({ ACME_TOKEN: "stored", ROOT: "/plugins/acme-wordcount" });
   });
 
   it("NEVER starts a disabled plugin", () => {
@@ -264,6 +313,16 @@ describe("resolveOmegaPluginMcpServers", () => {
       prompt: "Investigate this issue.",
       usage: "/plugin:acme.wordcount:triage <issue>"
     }]);
+  });
+
+  it("forwards the stdio sandbox declaration", () => {
+    const manifest = manifestOf({
+      config: [],
+      contributes: { mcpServers: [{ name: "s", command: "node", args: [], network: ["api.example.com"], confine: false }] }
+    });
+    const resolution = resolveOmegaPluginMcpServers([installed({ manifest })], { ...resolveOptions, env: {} });
+    expect(resolution.servers[0]?.network).toEqual(["api.example.com"]);
+    expect(resolution.servers[0]?.confine).toBe(false);
   });
 });
 

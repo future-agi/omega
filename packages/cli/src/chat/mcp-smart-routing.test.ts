@@ -113,6 +113,30 @@ describe("Omega MCP v3.1 Smart Tool Routing (>12 tools progressive deferLoading)
     expect(disabled.smartRouting?.eagerCount).toBe(20);
   });
 
+  it("does not count the resource and prompt tools towards the limit, and defers them with their server", async () => {
+    const load = (count: number) => loadChatMcpTools(
+      Array.from({ length: count }, (_, index) => ({ name: `srv${index + 1}`, command: "stub" })),
+      {
+        mcpClientFactory: () => ({
+          ...fakeMcpClient(1),
+          async getServerCapabilities() { return { resources: {}, prompts: {} }; },
+          async listResources() { return [{ uri: "memo://a", name: "a" }]; },
+          async listPrompts() { return [{ name: "p" }]; }
+        })
+      }
+    );
+    const five = await load(5);
+    expect(five.tools).toHaveLength(15);
+    expect(five.smartRouting).toMatchObject({ active: false, countedMcpTools: 5, deferredCount: 0, eagerCount: 15 });
+    expect(chatSurfaceOperatorToolNames({
+      mcpToolNames: five.tools.map((tool) => tool.name),
+      forgedToolNames: ["saved_workspace_tool"],
+      smartRouting: five.smartRouting!
+    })).toContain("saved_workspace_tool");
+    const thirteen = await load(13);
+    expect(thirteen.smartRouting).toMatchObject({ active: true, countedMcpTools: 13, deferredCount: 39, eagerCount: 0 });
+  });
+
   it("defers persisted forged tools when the external catalog crosses the same threshold", () => {
     const mcpNames = Array.from({ length: 13 }, (_, index) => `crm_tool_${index + 1}`);
     const visible = chatSurfaceOperatorToolNames({

@@ -22,6 +22,7 @@ import { buildTrustCeremony } from "../directory-trust.js";
 import { ApprovalOverlay } from "./components/ApprovalOverlay.js";
 import { TrustPrompt } from "./components/TrustPrompt.js";
 import { CONSENT_SHORTCUT_ARM_MS } from "./consent-gesture.js";
+import { FIRST_REPEAT_MS } from "./held-key.js";
 import { suspendTuiToShell } from "./suspend-to-shell.js";
 import { defaultTuiTheme } from "./theme.js";
 import type {
@@ -44,6 +45,7 @@ const CLEAR_SCROLLBACK = `${ESC}[3J`;
 const cleanups: (() => void)[] = [];
 afterEach(() => {
   for (const cleanup of cleanups.splice(0)) cleanup();
+  vi.useRealTimers();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
@@ -333,9 +335,11 @@ describe("full-screen frames", () => {
     vi.spyOn(process, "kill").mockReturnValue(true); // the stop itself
     const onResume = vi.fn();
     suspendTuiToShell({
+      canResume: () => true,
       stdout,
       isRawModeSupported: true,
       setRawMode: () => {},
+      holdFrames: () => {},
       fullscreen: true,
       onResume,
     });
@@ -344,6 +348,50 @@ describe("full-screen frames", () => {
     expect(onResume).toHaveBeenCalledOnce();
     // The chat is whole again on its own screen, and the shell's screen is as the person left it.
     expect(await stdout.screen()).toEqual(await drawnWhole(tree(), columns, rows));
+    const { active, normal } = stdout.terminal.buffer;
+    expect(active.type).toBe("alternate");
+    const shell = Array.from({ length: rows }, (_, y) =>
+      normal.getLine(y)?.translateToString(true),
+    );
+    expect(shell.filter(Boolean)).toEqual(["$ echo shell work", "shell work", "$ fg"]);
+  });
+  it.each([
+    ["one frame", 0],
+    ["two frames", 1],
+  ])("after %s, holds the next one until the chat is back on its own screen", async (_, more) => {
+    holdClock();
+    const [columns, rows] = [40, 8];
+    const stdout = new ScreenStdout(columns, rows);
+    let holdFrames: (held: boolean) => void = () => {};
+    let print: (text: string) => void = () => {};
+    const Held = ({ lines }: { readonly lines: readonly string[] }) => {
+      ({ holdFrames, write: print } = useStdout());
+      return <Screen lines={lines} rows={rows} />;
+    };
+    const instance = mount(<Held lines={filled(columns, rows)} />, stdout, { maxFps: 0 });
+    for (let frame = 0; frame < more; frame += 1)
+      instance.rerender(<Held lines={filled(columns, rows).reverse()} />);
+    vi.spyOn(process, "kill").mockReturnValue(true); // the stop itself
+    suspendTuiToShell({
+      canResume: () => true,
+      stdout,
+      isRawModeSupported: true,
+      setRawMode: () => {},
+      holdFrames,
+      fullscreen: true,
+      onResume: () => {},
+    });
+    stdout.terminal.write("$ echo shell work\r\nshell work\r\n$ fg");
+    stdout.take();
+    // After fg, Node runs the timers that are due before the listeners of SIGCONT: this is such a frame.
+    const lines = ["the answer went on", ...filled(columns, rows).slice(1)];
+    instance.rerender(<Held lines={lines} />);
+    print("");
+    expect(stdout.take()).toBe("");
+    process.emit("SIGCONT");
+    expect(await stdout.screen()).toEqual(
+      await drawnWhole(<Screen lines={lines} rows={rows} />, columns, rows),
+    );
     const { active, normal } = stdout.terminal.buffer;
     expect(active.type).toBe("alternate");
     const shell = Array.from({ length: rows }, (_, y) =>
@@ -463,6 +511,98 @@ async function openChat(stdout: ScreenStdout, stdin: QuietStdin): Promise<TuiEve
   return handlers!;
 }
 describe("full-screen chat", () => {
+  it("hands the terminal to the shell on Ctrl-Z and takes it back on fg", async () => {
+    const [columns, rows] = [90, 30];
+    const [stdout, stdin] = [new ScreenStdout(columns, rows), new QuietStdin()];
+    let raw = false;
+    vi.spyOn(stdin, "setRawMode").mockImplementation((...[on]: unknown[]) => {
+      raw = on === true;
+    });
+    /** The cursor and its row on a terminal that got `written`. */
+    const cursorAfter = async (written: string) => {
+      const terminal = new Terminal({
+        cols: columns,
+        rows,
+        allowProposedApi: true,
+        convertEol: true,
+      });
+      await new Promise<void>((resolve) => terminal.write(written, resolve));
+      const { cursorX, cursorY } = terminal.buffer.active;
+      const row = terminal.buffer.active.getLine(cursorY)?.translateToString(true) ?? "";
+      terminal.dispose();
+      const visible = written.lastIndexOf(`${ESC}[?25h`) > written.lastIndexOf(`${ESC}[?25l`);
+      return { visible, before: row.slice(0, cursorX).replace(/^\W+/u, "") };
+    };
+    const inTheDraft = { visible: true, before: "draft" };
+    await openChat(stdout, stdin);
+    stdin.type("draft");
+    await vi.waitFor(
+      async () => expect(await cursorAfter(stdout.written)).toEqual(inTheDraft),
+      patient,
+    );
+    expect(raw).toBe(true);
+
+    let stopped: { readonly raw: boolean; readonly written: string } | undefined;
+    let resumed: typeof stopped;
+    vi.spyOn(process, "kill").mockImplementation(() => {
+      // The process stands still here, until the shell's fg.
+      stopped = { raw, written: stdout.written };
+      process.emit("SIGCONT");
+      resumed = { raw, written: stdout.written };
+      return true;
+    });
+    stdin.type("\u001a");
+    await vi.waitFor(() => expect(resumed).toBeDefined(), patient);
+    expect(stopped?.raw).toBe(false);
+    expect((await cursorAfter(stopped!.written)).visible).toBe(true);
+    // Keys reach the chat one by one again, and the first frame has the cursor back in the draft.
+    expect(resumed?.raw).toBe(true);
+    expect(await cursorAfter(resumed!.written)).toEqual(inTheDraft);
+  });
+  it("takes keys one by one, and whole pastes, after a stop it did not ask for", async () => {
+    const stdout = new ScreenStdout(100, 30);
+    const stdin = new QuietStdin();
+    // The terminal's mode, and the mode Node believes it has: Node does not set that one again.
+    const terminal = { raw: false, believed: false };
+    stdin.setRawMode = (on?: boolean): void => {
+      if (terminal.believed === (on === true)) return;
+      terminal.believed = on === true;
+      terminal.raw = terminal.believed;
+    };
+    await openChat(stdout, stdin);
+    expect(terminal.raw).toBe(true);
+    terminal.raw = false; // the shell's doing, while the chat is stopped
+    stdout.take();
+    process.emit("SIGCONT");
+    expect(terminal.raw).toBe(true);
+    expect(stdout.take()).toContain(`${ESC}[?2004h`);
+  });
+  it("draws at the terminal's new size when that changed while the chat was stopped", async () => {
+    const stdout = new ScreenStdout(100, 30);
+    await openChat(stdout, new QuietStdin());
+    await vi.waitFor(() => expect(textOf(stdout)).toContain(`╭${"─".repeat(98)}╮`), patient);
+    stdout.terminal.resize(80, 24); // the shell gets the signal for this, not the chat
+    process.emit("SIGCONT");
+    expect([stdout.columns, stdout.rows]).toEqual([80, 24]);
+    await vi.waitFor(() => expect(textOf(stdout)).toContain(`╭${"─".repeat(78)}╮`), patient);
+  });
+  it("shows the shell a cursor when the chat hides its own", async () => {
+    const stdout = new ScreenStdout(40, 8);
+    vi.spyOn(process, "kill").mockReturnValue(true);
+    stdout.write(`${ESC}[?25l`);
+    suspendTuiToShell({
+      canResume: () => true,
+      stdout,
+      isRawModeSupported: true,
+      setRawMode: () => {},
+      holdFrames: () => {},
+      fullscreen: true,
+      onResume: () => {},
+    });
+    expect(stdout.take().endsWith(`${ESC}[?1049l${ESC}[?25h`)).toBe(true);
+    process.emit("SIGCONT");
+    expect(stdout.take()).toContain(`${ESC}[?1049h${ESC}[?25l`);
+  });
   it("shows every row of a command with tabs, in place, through whole repaints and a resize", async () => {
     let now = 1_000;
     vi.spyOn(performance, "now").mockImplementation(() => now);
@@ -567,11 +707,12 @@ describe("full-screen chat", () => {
 describe("consent cards on a slow screen", () => {
   const FRAME_MS = 300;
   const ENTER = "\r";
-  /** A clock this test owns: only a frame moves it, by what the terminal takes to show it. */
+  /** A clock this test owns: a frame moves it, by what the terminal takes to show it, and `rest`. */
   function slowScreen() {
     const clock = { now: 10_000 };
     vi.spyOn(performance, "now").mockImplementation(() => clock.now);
     vi.spyOn(Date, "now").mockImplementation(() => clock.now);
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
     const stdout = new ScreenStdout(100, 34);
     const stdin = new QuietStdin();
     let shownAt = 0;
@@ -595,11 +736,20 @@ describe("consent cards on a slow screen", () => {
         marker = text;
       },
       shownAt: (): number => shownAt,
+      /** The app waits for keys this long. */
+      rest: (ms: number): void => {
+        for (let left = ms; left > 0; left -= 50) {
+          clock.now += Math.min(50, left);
+          vi.advanceTimersByTime(Math.min(50, left));
+        }
+      },
       type: (key: string): void => stdin.type(key),
       press: async (key: string): Promise<void> => {
         await new Promise((resolve) => setImmediate(resolve));
         stdin.type(key);
-        await new Promise((resolve) => setImmediate(resolve));
+        // What the key changed is drawn in one turn of the event loop and on the terminal in the next.
+        for (let turn = 0; turn < 3; turn += 1)
+          await new Promise((resolve) => setImmediate(resolve));
       },
     };
   }
@@ -633,7 +783,7 @@ describe("consent cards on a slow screen", () => {
       decided: ReturnType<typeof vi.fn>,
     ) => {
       expect(screen.shownAt(), "on the terminal before it takes a key").toBeGreaterThan(0);
-      screen.clock.now = screen.shownAt() + CONSENT_SHORTCUT_ARM_MS + offset;
+      screen.rest(screen.shownAt() + CONSENT_SHORTCUT_ARM_MS + offset - screen.clock.now);
       await screen.press("1");
       expect(decided.mock.calls).toEqual(offset < 0 ? [] : [["once"]]);
     };
@@ -642,12 +792,14 @@ describe("consent cards on a slow screen", () => {
     screen.watch("touch /tmp/first");
     screen.instance.rerender(approval("first", first));
     await press(screen, first);
+    screen.rest(FIRST_REPEAT_MS); // or the next "1" may be this one, still held down
     // The screen rests after that frame: the next card must not wait for its turn, nor inherit the clock.
     screen.watch("touch /tmp/second");
     screen.instance.rerender(approval("second", second));
     await press(screen, second);
+    screen.rest(FIRST_REPEAT_MS);
     screen.instance.rerender(approval("resized", resized));
-    screen.clock.now += 5_000;
+    screen.rest(5_000);
     screen.stdout.resizeTo(70, 34);
     screen.watch("touch /tmp/resized");
     screen.instance.rerender(approval("resized", resized, 70));
@@ -669,23 +821,50 @@ describe("consent cards on a slow screen", () => {
     const screen = slowScreen();
     const decided = vi.fn();
     screen.instance.rerender(approval("open", decided));
-    screen.clock.now += 5_000;
+    screen.rest(5_000);
     await new Promise((resolve) => setTimeout(resolve, 50)); // everything the open card had to draw is drawn
     for (const [columns, rows] of sizes) screen.stdout.resizeTo(columns!, rows!);
     screen.type("1"); // in the same turn: no render between the two
     await screen.press("");
     expect(decided).toHaveBeenCalledTimes(grants);
   });
+  it("each arrow on an open card is on the terminal before the next key, not at the frame's turn", async () => {
+    const screen = slowScreen();
+    screen.instance.rerender(approval("open", vi.fn()));
+    screen.rest(5_000);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    for (const arrow of [`${ESC}[B`, `${ESC}[A`, `${ESC}[B`]) {
+      const before = screen.clock.now;
+      await screen.press(arrow);
+      expect(screen.clock.now, "a frame takes time on this screen").toBeGreaterThan(before);
+    }
+  });
   it("a key read before the signal for the resize that came first grants nothing", async () => {
     const screen = slowScreen();
     const decided = vi.fn();
     screen.instance.rerender(approval("open", decided));
-    screen.clock.now += 5_000;
+    screen.rest(5_000);
     await new Promise((resolve) => setTimeout(resolve, 50));
     screen.stdout.terminal.resize(80, 34);
     screen.type("1");
     await screen.press("");
     expect(decided).not.toHaveBeenCalled();
+  });
+  it.each([
+    ["at once", 0, 0],
+    ["just before 600 ms", CONSENT_SHORTCUT_ARM_MS - 1, 0],
+    ["after 600 ms", CONSENT_SHORTCUT_ARM_MS, 1],
+  ])("a key on an open card after a stop from outside: %s", async (_, afterMs, grants) => {
+    const screen = slowScreen();
+    const decided = vi.fn();
+    screen.instance.rerender(approval("open", decided));
+    screen.rest(5_000);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    process.emit("SIGCONT"); // draws the card again
+    screen.rest(afterMs);
+    screen.type("1"); // in the same turn: no render between the two
+    await screen.press("");
+    expect(decided).toHaveBeenCalledTimes(grants);
   });
   it("an open card is written again within a second when something else draws over it", async () => {
     const stdout = new ScreenStdout(100, 34);
@@ -730,7 +909,7 @@ describe("consent cards on a slow screen", () => {
       </Frame>,
     );
     expect(screen.shownAt(), "on the terminal before it takes a key").toBeGreaterThan(0);
-    screen.clock.now = screen.shownAt() + CONSENT_SHORTCUT_ARM_MS + offset;
+    screen.rest(screen.shownAt() + CONSENT_SHORTCUT_ARM_MS + offset - screen.clock.now);
     await screen.press(" ");
     await screen.press(ENTER);
     if (offset > 0)

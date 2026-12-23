@@ -74,7 +74,7 @@ async function drive(
       await settle(options.gapMs);
     }
   }
-  await settle(60);
+  await settle(200); // an Enter that comes with text waits a moment
   return { draft: drafts.at(-1) ?? "", submitted };
 }
 

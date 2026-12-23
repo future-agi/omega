@@ -92,7 +92,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-`packages/core/src/society-runtime.ts:1723-1738` and `packages/core/src/society-runtime.ts:3127-3132`.
+`packages/core/src/society-runtime.ts:1768-1783` and `packages/core/src/society-runtime.ts:3174-3179`.
 
 </details>
 
@@ -126,7 +126,7 @@ export function workerErrors(result: SocietyRunResult): string[] {
 
 <details><summary>Source</summary>
 
-`packages/core/src/society-runtime.ts:4536-4544`.
+`packages/core/src/society-runtime.ts:4585-4593`.
 
 </details>
 
@@ -171,7 +171,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-The defaults (`packages/core/src/society-runtime.ts:531-538`), the default with a worker (`packages/core/src/society-termination-defaults.ts:51-54`, `packages/core/src/society-termination-defaults.ts:94-104`), the wall-clock check (`packages/core/src/society-runtime.ts:6318-6320`) and each member's time (`packages/core/src/society-runtime.ts:6462-6464`).
+The defaults (`packages/core/src/society-runtime.ts:531-538`), the default with a worker (`packages/core/src/society-termination-defaults.ts:51-54`, `packages/core/src/society-termination-defaults.ts:94-104`), the wall-clock check (`packages/core/src/society-runtime.ts:6434-6436`) and each member's time (`packages/core/src/society-runtime.ts:6578-6580`).
 
 </details>
 
@@ -336,7 +336,7 @@ git -C repo rev-parse --is-inside-work-tree
 
 <details><summary>Source</summary>
 
-The check (`packages/cli/src/code-worker-patch-capture-persistence.ts:373-380`), which runs after the worker has finished (`packages/cli/src/delegated-work-run-command.ts:443-465`, `packages/cli/src/delegated-work-run-command.ts:477-480`).
+The check (`packages/cli/src/code-worker-patch-capture-persistence.ts:373-380`), which runs after the worker has finished (`packages/cli/src/delegated-work-run-command.ts:444-466`, `packages/cli/src/delegated-work-run-command.ts:478-481`).
 
 </details>
 

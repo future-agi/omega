@@ -758,7 +758,7 @@ describe("multi-vendor Connect backend (Hermes-style all-model support)", () => 
     expect(persisted?.source).toBe("reuse");
   });
 
-  it("Codex (openai + oauth) defaults to gpt-5.6-terra, NOT the api-key default gpt-4o (which Codex rejects)", async () => {
+  it("Codex (openai + oauth) defaults to gpt-6-luna, NOT the api-key default (which Codex rejects)", async () => {
     // The user-facing bug: connect Codex, pick 'openai' in /model with no explicit model → the
     // default was gpt-4o, which the ChatGPT-account backend rejects outright ("not supported when
     // using Codex with a ChatGPT account"). Terra is the balanced model in the current Codex registry.
@@ -773,8 +773,8 @@ describe("multi-vendor Connect backend (Hermes-style all-model support)", () => 
     const oauthDefault = await resolveConnectBackend({ vendor: "openai", store, env: {} as NodeJS.ProcessEnv });
     expect(oauthDefault.ok).toBe(true);
     if (!oauthDefault.ok) return;
-    expect(oauthDefault.model).toBe("gpt-5.6-terra");
-    expect(oauthDefault.model).not.toBe(VENDOR_PROFILES.openai.defaultModel); // i.e. not gpt-4o
+    expect(oauthDefault.model).toBe("gpt-6-luna");
+    expect(oauthDefault.model).not.toBe(VENDOR_PROFILES.openai.defaultModel);
 
     // An EXPLICIT choice still wins — the default only fills the absence.
     const explicit = await resolveConnectBackend({ vendor: "openai", model: "gpt-4o", store, env: {} as NodeJS.ProcessEnv });
@@ -2304,7 +2304,7 @@ describe("multi-vendor Connect backend (Hermes-style all-model support)", () => 
     }
   });
 
-  it("an OpenAI API-KEY credential keeps the standard gpt-4o default (the Codex default is oauth-only)", async () => {
+  it("an OpenAI API-KEY credential keeps the standard default (the Codex default is oauth-only)", async () => {
     const store = new OmegaConnectStore({ dir: home, env: {} as NodeJS.ProcessEnv });
     const result = await resolveConnectBackend({
       vendor: "openai",
@@ -2315,7 +2315,7 @@ describe("multi-vendor Connect backend (Hermes-style all-model support)", () => 
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     expect(result.authMode).toBe("apiKey");
-    expect(result.model).toBe(VENDOR_PROFILES.openai.defaultModel); // gpt-4o — unchanged for api-key
+    expect(result.model).toBe(VENDOR_PROFILES.openai.defaultModel); // unchanged for api-key
   });
 
   it("uses a stored anthropic OAuth token as the native subscription credential", async () => {

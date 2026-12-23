@@ -12,7 +12,8 @@ import { mkdir } from "node:fs/promises";
 import path from "node:path";
 import { resolveChatUserId, resolveProjectId } from "./chat/agent-runtime.js";
 import { parseChatUserId } from "./chat/chat-user-id.js"; import { loadChatConfig } from "./chat/config.js";
-import { formatLiveSessions, listLiveSessions, sessionsOpenElsewhere } from "./chat/live-sessions.js";
+import { formatLiveSessions, listLiveSessions, liveSessionListing, sendLiveSessionMessage, sessionsOpenElsewhere, type LiveSessionEntry } from "./chat/live-sessions.js";
+import { omegaToolCallContext, processAncestry, type ProcessEntry } from "./chat/tool-call-ancestry.js";
 import { chatSessionPromptLines, chatSessionsFullyErased, listChatSessionRecords, eraseChatSessions, unreadableChatSessionFiles } from "./chat-session-erasure.js"; import { deletionLeftovers, stillThereLines } from "./chat/deletion-leftovers.js"; import { resolveMemoryStorePath } from "./chat/memory-store-path.js";
 import { storableSessionName } from "./chat/session-name.js"; import { sessionIsOfProject, sessionProjectRef } from "./chat/session-project.js"; import { openChatSessionStore, restoreTranscript, resolveSessionStorePath } from "./chat/session-controls.js";
 import { withConfiguredChatStateDirectory } from "./chat/state-directory.js";
@@ -29,7 +30,9 @@ import {
 export const SESSIONS_COMMAND_USAGE = [
   "omega sessions import --from claude-code|codex [--all] [--dry-run] [--home <dir>] [--workspace <dir>] [--json]",
   "omega sessions rm <session-id> --confirm [--user <id>] [--workspace <dir>] [--json]",
-  "omega sessions --live [--json]"
+  "omega sessions --live [--json]",
+  "omega sessions inspect <session-id> [--workspace <dir>] [--json]",
+  "omega sessions message <session-id> --text <message> [--workspace <dir>] [--json]"
 ];
 
 export interface SessionsCommandIo {
@@ -38,6 +41,8 @@ export interface SessionsCommandIo {
   readonly env?: NodeJS.ProcessEnv;
   readonly workspace?: string;
   readonly home?: string;
+  /** Test seam: the processes above this one (tool-call-ancestry.ts). */
+  readonly ancestry?: () => readonly ProcessEntry[] | undefined;
 }
 
 const SOURCE_LABELS: Readonly<Record<SessionImportSource, string>> = { "claude-code": "Claude Code", codex: "Codex" };
@@ -59,6 +64,9 @@ export function sessionsHelpText(): string {
     "        several people have one of that name.",
     "--live  Lists the omega chat sessions running on this machine: state, cost so far, pending approvals,",
     "        session id and folder. In chat, /sessions live shows the same list.",
+    "inspect  Shows the latest prompt and reply for one running session (only when it opted into messaging).",
+    "message  Sends a prompt to an opted-in session in the same workspace; it becomes that chat's next turn.",
+    "         Start the receiver with omega chat --session-messaging. Messages use its normal approval rules.",
     ""
   ].join("\n");
 }
@@ -79,7 +87,7 @@ export async function sessionsCommand(args: readonly string[], io: SessionsComma
       return usageError(err, `omega sessions --live takes only --json (got ${extras.join(" ")}).`);
     }
     const entries = listLiveSessions({ env });
-    out.write(json ? `${JSON.stringify({ liveSessions: entries })}\n` : formatLiveSessions(entries));
+    out.write(json ? `${JSON.stringify({ liveSessions: entries.map(liveSessionListing) })}\n` : formatLiveSessions(entries));
     return 0;
   }
   if (first === "import") {
@@ -88,12 +96,91 @@ export async function sessionsCommand(args: readonly string[], io: SessionsComma
   if (first === "rm" || first === "delete") {
     return runRemove(rest, { out, err, env, json, io });
   }
+  if (first === "inspect") {
+    return runInspect(rest, { out, err, env, json, io });
+  }
+  if (first === "message" || first === "send") {
+    return runMessage(rest, { out, err, env, json, io });
+  }
   return usageError(err, `Unknown omega sessions subcommand: ${first}.`);
 }
 
 /** The environment with the state directory the chat of this folder uses, so these commands open the same store. */
 function chatStateEnv(workspaceRoot: string, env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   return withConfiguredChatStateDirectory({ env }, workspaceRoot, loadChatConfig(workspaceRoot, env).stateDir).env;
+}
+
+function parseSessionTarget(args: readonly string[], command: string, defaultWorkspace = process.cwd()): { readonly id?: string; readonly text?: string; readonly workspace: string; readonly error?: string } {
+  let id: string | undefined;
+  let text: string | undefined;
+  let workspace: string | undefined;
+  for (let index = 0; index < args.length; index += 1) {
+    const arg = args[index]!;
+    if (arg === "--json") continue;
+    if (arg === "--workspace" || arg === "--text") {
+      const value = args[index + 1];
+      if (value === undefined || value.startsWith("--")) return { workspace: defaultWorkspace, error: `${arg} needs a value.` };
+      if (arg === "--workspace") workspace = value; else text = value;
+      index += 1;
+      continue;
+    }
+    if (arg.startsWith("--workspace=")) { workspace = arg.slice("--workspace=".length); continue; }
+    if (arg.startsWith("--text=")) { text = arg.slice("--text=".length); continue; }
+    if (arg.startsWith("--")) return { workspace: workspace ?? defaultWorkspace, error: `Unknown option: ${arg}` };
+    if (id === undefined) id = arg;
+    else return { workspace: workspace ?? defaultWorkspace, error: `Unexpected argument: ${arg}` };
+  }
+  if (id === undefined) return { workspace: workspace ?? defaultWorkspace, error: `omega sessions ${command} needs a session id.` };
+  if (command === "message" && text === undefined) return { id, workspace: workspace ?? defaultWorkspace, error: "omega sessions message needs --text <message>." };
+  return { id, ...(text !== undefined ? { text } : {}), workspace: workspace ?? defaultWorkspace };
+}
+
+function findSession(entries: readonly LiveSessionEntry[], id: string, workspace: string): LiveSessionEntry | undefined {
+  const root = path.resolve(workspace);
+  return entries.find((entry) => entry.sessionId === storableSessionName(id) && path.resolve(entry.workspace) === root);
+}
+
+/**
+ * Under an Omega tool call (a model's own shell) the target must live in the caller's own workspace: `--workspace`
+ * cannot point a model at chats elsewhere. The same check `omega permissions trust-directory` makes.
+ */
+function toolCallWorkspaceRefusal(parsed: { readonly workspace: string }, ctx: { readonly env: NodeJS.ProcessEnv; readonly io: SessionsCommandIo }): string | undefined {
+  const own = path.resolve(ctx.io.workspace ?? process.cwd());
+  if (path.resolve(parsed.workspace) === own) return undefined;
+  const underToolCall = omegaToolCallContext(ctx.env, (ctx.io.ancestry ?? processAncestry)());
+  return underToolCall === undefined ? undefined : `Running under an Omega tool call (${underToolCall}), so only chats in ${own} can be reached; --workspace is for your own terminal.`;
+}
+
+async function runInspect(args: readonly string[], ctx: { readonly out: { write(text: string): unknown }; readonly err: { write(text: string): unknown }; readonly env: NodeJS.ProcessEnv; readonly json: boolean; readonly io: SessionsCommandIo }): Promise<number> {
+  const parsed = parseSessionTarget(args, "inspect", ctx.io.workspace ?? process.cwd());
+  if (parsed.error !== undefined || parsed.id === undefined) return usageError(ctx.err, parsed.error ?? "Invalid session.");
+  const refusal = toolCallWorkspaceRefusal(parsed, ctx);
+  if (refusal !== undefined) return usageError(ctx.err, refusal);
+  const entry = findSession(listLiveSessions({ env: ctx.env }), parsed.id, parsed.workspace);
+  if (entry === undefined) return usageError(ctx.err, `Running session not found in ${path.resolve(parsed.workspace)}: ${parsed.id}`);
+  if (entry.messaging !== true) return usageError(ctx.err, `Session ${parsed.id} has not opted in; restart it with omega chat --session-messaging.`);
+  if (ctx.json) {
+    ctx.out.write(`${JSON.stringify({ liveSession: entry })}\n`);
+  } else {
+    ctx.out.write(`Session ${entry.sessionId} (${entry.workspace})\n\nLatest prompt:\n${entry.lastPrompt ?? "(none)"}\n\nLatest reply:\n${entry.lastReply ?? "(none)"}\n`);
+  }
+  return 0;
+}
+
+async function runMessage(args: readonly string[], ctx: { readonly out: { write(text: string): unknown }; readonly err: { write(text: string): unknown }; readonly env: NodeJS.ProcessEnv; readonly json: boolean; readonly io: SessionsCommandIo }): Promise<number> {
+  const parsed = parseSessionTarget(args, "message", ctx.io.workspace ?? process.cwd());
+  if (parsed.error !== undefined || parsed.id === undefined || parsed.text === undefined) return usageError(ctx.err, parsed.error ?? "Invalid message.");
+  const refusal = toolCallWorkspaceRefusal(parsed, ctx);
+  if (refusal !== undefined) return usageError(ctx.err, refusal);
+  const entry = findSession(listLiveSessions({ env: ctx.env }), parsed.id, parsed.workspace);
+  if (entry === undefined) return usageError(ctx.err, `Running session not found in ${path.resolve(parsed.workspace)}: ${parsed.id}`);
+  try {
+    const message = sendLiveSessionMessage({ target: entry, text: parsed.text, workspace: parsed.workspace, env: ctx.env });
+    ctx.out.write(ctx.json ? `${JSON.stringify({ sent: message })}\n` : `Sent to ${message.toSessionId}.\n`);
+    return 0;
+  } catch (error) {
+    return usageError(ctx.err, error instanceof Error ? error.message : String(error));
+  }
 }
 
 async function runImport(

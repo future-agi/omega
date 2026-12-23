@@ -149,7 +149,7 @@ describe("finding a command in the full-screen chat (real PTY, scripted offline 
 
     const searched = paletteBox((await screenAt(capture, 60, 20)).viewport);
     const names = paletteRows(searched);
-    expect(names.slice(0, 2), searched.join("\n")).toEqual(["/permissions", "/mode"]);
+    expect(names.slice(0, 3), searched.join("\n")).toEqual(["/permissions", "/permission-profile", "/mode"]);
     // /bug still matches, through its group's description ("Operator Controls: control permissions, …"), but only
     // after every name match; /color is gone.
     expect(names.indexOf("/bug") === -1 || names.indexOf("/bug") > 1).toBe(true);

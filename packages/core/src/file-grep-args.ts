@@ -43,6 +43,8 @@ export interface GrepArgumentPlan {
 export interface GrepProtection {
   /** ripgrep globs that leave out the protected paths. They follow the request's own glob, because the last matching glob wins. */
   readonly ripgrepGlobs: readonly string[];
+  /** The `grep` options that leave out protected names, after the request's own `--include` for the same reason. */
+  readonly grepOptions: readonly string[];
 }
 
 /**
@@ -76,7 +78,9 @@ export function buildGrepArgs(request: GrepToolRequest, protection?: GrepProtect
   if (mode === "files") posix.push("-l");
   if (mode === "count") posix.push("-c");
   if (request.ignoreCase === true) posix.push("-i");
-  if (request.literal === true) posix.push("-F");
+  // Extended regex, as ripgrep reads it: `a|b` alternates and `\(` is a literal paren. Basic grep reads both the
+  // other way round, so `a|b` found nothing and `call\(` failed with "Unmatched ( or \(".
+  posix.push(request.literal === true ? "-F" : "-E");
   if (mode === "content" && request.context !== undefined && request.context > 0) {
     posix.push("-C", String(Math.min(20, Math.trunc(request.context))));
   }
@@ -86,8 +90,13 @@ export function buildGrepArgs(request: GrepToolRequest, protection?: GrepProtect
     if (basenameOnly) posix.push(`--include=${request.glob}`);
     else posixDropped.push(`glob '${request.glob}' (grep matches basenames only)`);
   }
+  posix.push(...(protection?.grepOptions ?? []));
   if (request.includeIgnored !== true) posixDropped.push(".gitignore filtering (needs ripgrep)");
   if (request.includeHidden === true) posixDropped.push("hidden-file control (grep always descends into dotfiles)");
+  // grep -E has no Perl classes or groups: `\d` quietly matches the letter d, so name it rather than miss in silence.
+  if (request.literal !== true && /\\[dD]|\(\?|[*+?}]\?/u.test(request.pattern)) {
+    posixDropped.push("Perl-style regex syntax (\\d, (?...), lazy quantifiers); use POSIX forms such as [0-9]");
+  }
   posixDropped.push(`per-line length cap of ${maxColumns} characters`);
   posix.push("-e", request.pattern, "--", ...(protection === undefined ? [request.path] : []));
 

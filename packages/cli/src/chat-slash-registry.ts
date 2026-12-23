@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
-
+import { installedPluginRoots } from "./plugin-runtime-roots.js";
 
 /**
  * The extensible slash-command registry for `omega chat`.
@@ -248,11 +248,11 @@ export function discoverExtensionCommands(
   const dir = path.join(workspaceRoot, ".omega", "slash-commands");
   const readDir = io.readDir ?? ((d: string) => readdirSync(d));
   const readFile = io.readFile ?? ((f: string) => readFileSync(f, "utf8"));
-  let files: string[];
+  let files: string[] = [];
   try {
     files = readDir(dir).filter((name) => name.toLowerCase().endsWith(".json")).sort();
   } catch {
-    return { accepted: [], notes: [] };
+    // A workspace need not define extension commands. Installed plugins are discovered below.
   }
   const accepted: ExtensionCommandSpec[] = [];
   const notes: ExtensionLoadNote[] = [];
@@ -278,6 +278,27 @@ export function discoverExtensionCommands(
   }
   if (accepted.length > 0) {
     notes.push({ level: "info", message: `slash-commands: loaded ${accepted.length} user command${accepted.length === 1 ? "" : "s"} from .omega/slash-commands` });
+  }
+
+  // Claude Code and compatible plugins use commands/*.md. The file is a prompt-only contribution,
+  // so it enters the same governed extension path as `.omega/slash-commands/*.json`; executable hooks
+  // are never inferred from markdown.
+  for (const plugin of installedPluginRoots(process.env, { includeNeedsConfig: true })) {
+    const pluginDir = path.join(plugin.root, "commands");
+    let pluginFiles: string[];
+    try { pluginFiles = readDir(pluginDir).filter((name) => name.toLowerCase().endsWith(".md")).sort(); } catch { continue; }
+    for (const file of pluginFiles) {
+      const full = path.join(pluginDir, file);
+      let prompt: string;
+      try { prompt = readFile(full).trim(); } catch { notes.push({ level: "warn", message: `plugin commands: skipped ${plugin.id}/${file} (could not be read)` }); continue; }
+      if (!prompt) { notes.push({ level: "warn", message: `plugin commands: skipped ${plugin.id}/${file} (empty command)` }); continue; }
+      const rawName = path.basename(file, path.extname(file)).toLowerCase().replace(/[^a-z0-9-]/gu, "-").replace(/^-+|-+$/gu, "");
+      if (!rawName) { notes.push({ level: "warn", message: `plugin commands: skipped ${plugin.id}/${file} (invalid name)` }); continue; }
+      const name = `/plugin:${plugin.id}:${rawName}`;
+      if (reserved.has(name)) { notes.push({ level: "warn", message: `plugin commands: skipped ${plugin.id}/${file} (command conflicts with an existing command)` }); continue; }
+      reserved.add(name);
+      accepted.push({ name, summary: `Imported ${plugin.id} command: ${rawName}`, effect: { kind: "prompt", prompt } });
+    }
   }
   return { accepted, notes };
 }
@@ -350,12 +371,16 @@ export class ChatSlashRegistry<Ctx> {
    * therefore shadow extensions by construction.
    */
   resolve(line: string): ChatSlashMatch<Ctx> | undefined {
-    for (const command of [...this.commands, ...this.dynamicCommands().map(({ command: dynamic }) => dynamic)]) {
-      if (commandMatches(command, line)) {
-        return { command };
-      }
-    }
-    return undefined;
+    const registered = this.resolveRegistered(line);
+    if (registered !== undefined) return registered;
+    const dynamic = this.dynamicCommands().find(({ command }) => commandMatches(command, line));
+    return dynamic === undefined ? undefined : { command: dynamic.command };
+  }
+
+  /** {@link resolve} without the dynamic sources: those read their files anew each time, too slow for every key press. */
+  resolveRegistered(line: string): ChatSlashMatch<Ctx> | undefined {
+    const command = this.commands.find((candidate) => commandMatches(candidate, line));
+    return command === undefined ? undefined : { command };
   }
 
   private dynamicCommands(): readonly { readonly at: number; readonly command: ChatSlashCommand<Ctx> }[] {
@@ -405,10 +430,10 @@ export class ChatSlashRegistry<Ctx> {
       }));
   }
 
-  /** Every command name plus aliases for non-hidden commands — what the Tab-completer offers. */
-  completionNames(): string[] {
+  /** Every name plus aliases of each non-hidden command whose name `listed` accepts — what the Tab-completer offers. */
+  completionNames(listed: (commandName: string) => boolean = () => true): string[] {
     return this.ordered()
-      .filter((command) => command.hidden !== true)
+      .filter((command) => command.hidden !== true && listed(command.name))
       .flatMap((command) => {
         const hiddenAliases = new Set((command.hiddenCompletionAliases ?? []).map((alias) => alias.toLowerCase()));
         return [

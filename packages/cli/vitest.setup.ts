@@ -26,7 +26,7 @@ vi.mock("./src/providers/live-key-check.js", async (importOriginal) => {
 // an unconfined chat shell (no Linux mount namespace) makes every command ask. Pin a host whose namespace
 // holds so the suite does not depend on whether this machine allows user namespaces;
 // src/chat/approval-gate-unconfined-shell.test.ts covers the unconfined host against the real helper.
-vi.mock("./src/chat/shell-confinement-posture.js", () => ({ chatShellUnconfined: () => false, confinementReportUnconfined: () => false }));
+vi.mock("./src/chat/shell-confinement-posture.js", async () => ({ ...(await vi.importActual<object>("./src/chat/shell-confinement-posture.js")), chatShellUnconfined: () => false, confinementReportUnconfined: () => false, chatShellConfined: () => false }));
 
 // A chat turn records who started it, falling back to CI actor variables (GITHUB_ACTOR and friends). Clear them so
 // in-process chat records are the same on a laptop and in CI; run-initiator.test.ts passes its own env.

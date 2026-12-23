@@ -1,7 +1,8 @@
 // `omega hub check`: the rules CI runs. The repository's entries pass; a stale recording, a failing
 // test and the pull request rules fail with the rule and the fix; --live --stamp checks keys first.
 import { execFileSync } from "node:child_process";
-import { cpSync, readFileSync, writeFileSync } from "node:fs";
+import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { hubCommand } from "./hub-command.js";
@@ -22,7 +23,10 @@ describe("omega hub check", () => {
   it("passes the repository's entries, keyless even when a live model is set", async () => {
     // The real date, as CI's hub job uses: an entry stamped by a live run today is not "in the future".
     const now = new Date().toISOString();
-    const { io, text } = captureIo({ env: { OMEGA_LIVE_MODEL: "openai:gpt-4o-mini" }, now: () => now, today: now.slice(0, 10) });
+    // An entry with a file store makes its key in the Omega home, so the entries get a home of their own.
+    const omegaHome = mkdtempSync(path.join(os.tmpdir(), "omega-hub-check-home-"));
+    cleanups.push(() => rmSync(omegaHome, { recursive: true, force: true }));
+    const { io, text } = captureIo({ env: { OMEGA_HOME: omegaHome, OMEGA_LIVE_MODEL: "openai:gpt-4o-mini" }, now: () => now, today: now.slice(0, 10) });
     const code = await hubCommand(["check", "--all", "--jobs", "2"], io);
     // The check's own report names the entry, rule and fix; without it a CI failure says only "expected 1 to be 0".
     expect(code, text()).toBe(0);

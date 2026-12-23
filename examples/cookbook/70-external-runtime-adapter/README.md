@@ -108,7 +108,7 @@ export async function startSummarizerRuntime({ token }) {
   const requests = [];
   const server = createServer(async (req, res) => {
     let raw = "";
-    for await (const chunk of req) raw += chunk;
+    for await (const chunk of req.setEncoding("utf8")) raw += chunk;
     requests.push({ method: req.method, path: req.url, authorization: req.headers.authorization ?? null });
     const send = (status, body) => res.writeHead(status, { "content-type": "application/json" }).end(JSON.stringify(body));
     if (req.headers.authorization !== `Bearer ${token}`) return send(401, { status: "failed", output: "missing or wrong bearer token" });

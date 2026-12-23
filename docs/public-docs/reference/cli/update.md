@@ -22,6 +22,8 @@ Accepted flags: `--check`, `--yes`, `--all`.
 
 Run `omega update --help` for interactive option descriptions and defaults without performing writes or network calls.
 
+On a global npm install, open omega windows keep working while `omega update` runs. Type `/restart` in each window to move it to the new version. See [Restart to use a new version](../../help/upgrading.md#restart-to-use-a-new-version).
+
 ## Exit codes
 
 | Code | Meaning |

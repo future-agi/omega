@@ -85,6 +85,27 @@ describe("runElasticSocietyChatTurn (Phase ELASTIC / EL1)", () => {
     expect(provider.calls).toContain("elastic-joiner");
   });
 
+  it("lets a member work longer than a minute: only the whole run has a limit", async () => {
+    vi.useFakeTimers();
+    try {
+      const provider = new ElasticFixtureProvider(["research alpha", "research beta"]);
+      const running = runElasticSocietyChatTurn({
+        text: "compare alpha and beta",
+        provider,
+        memberRunner: ({ signal }) => new Promise<string>((resolve, reject) => {
+          const done = setTimeout(() => resolve("a finding"), 75_000);
+          signal?.addEventListener("abort", () => { clearTimeout(done); reject(new Error("cut")); }, { once: true });
+        }),
+      });
+      await vi.advanceTimersByTimeAsync(75_000);
+      const result = await running;
+      expect(result.text).toBe("MERGED FINAL ANSWER");
+      expect(result.tree.totalAgents).toBe(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("tells each text-only member, in one line, that elastic members do not ask each other", async () => {
     const provider = new ElasticFixtureProvider(["research alpha", "research beta"]);
     await runElasticSocietyChatTurn({ text: "compare alpha and beta", provider });
@@ -522,8 +543,10 @@ describe("a plan with more parts than members loses no part", () => {
     expect(result.elasticPlan?.members).toBe(maxMembers);
   });
 
-  it("chat's default 8 members keep all 10 parts, and the primary executor keeps its own task only", async () => {
-    const { given } = await assigned(PARTS, {});
+  it("one member per part asked for, each of 10 parts has a member; 8 members keep all 10, and the primary executor its own task only", async () => {
+    const all = await assigned(PARTS, { maxMembers: Number.POSITIVE_INFINITY });
+    expect([...all.given].sort()).toEqual([...PARTS].sort());
+    const { given } = await assigned(PARTS, { maxMembers: 8 });
     expect(given).toHaveLength(8);
     for (const part of PARTS) expect(ownersOf(given, part), part).toBe(1);
     expect(given).toContain(PARTS[0]);

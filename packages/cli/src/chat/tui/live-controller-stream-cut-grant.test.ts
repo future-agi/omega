@@ -6,6 +6,9 @@ import path from "node:path";
 import { createRetryingModelProvider, InMemoryMemoryStore, type ModelProvider } from "@omega/core";
 import { createLiveTuiController } from "./live-controller.js";
 import type { ChatTuiController, TuiEventHandlers } from "./types.js";
+import { useOwnOmegaHome } from "../own-omega-home.test-helper.js";
+
+useOwnOmegaHome();
 
 vi.mock("@omega/core", async (importOriginal) => {
   const core = await importOriginal<typeof import("@omega/core")>();

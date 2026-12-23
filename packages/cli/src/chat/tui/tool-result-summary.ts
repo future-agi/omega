@@ -107,6 +107,17 @@ export function summarizeToolResult(name: string, content: unknown, ok = true): 
     return `refused · ${content.reason.replace(/_/gu, " ")}`;
   }
 
+  // The call returned, but its own receipt says the work failed: never "done" or "wrote <path>" on a failed card.
+  // The summary names the reason and nothing else, because an edit can fail after its bytes were written.
+  if (isObj(content) && content.ok === false) {
+    const reason = contentFailureReason(content)
+      ?? ["message", "reason", "summary", "status"].map((key) => (Object.hasOwn(content, key) ? content[key] : undefined))
+        .find((value): value is string => typeof value === "string" && value.trim().length > 0);
+    // `Not written: ...` is a write that Omega refused before it touched the file; the card shows why. Only its own tool has this name.
+    if (name === "file_write" && reason?.startsWith("Not written") === true) return "refused, nothing written";
+    return reason === undefined ? "failed" : `failed · ${firstLine(safeTuiText(reason), 60)}`;
+  }
+
   if (n === "browser_dom_query" && isObj(content)) {
     const returned = numField(content, ["returnedRows"]) ?? arrayLen(content, ["rows"]);
     const matched = numField(content, ["matchedRows"]);
@@ -189,7 +200,7 @@ export function summarizeToolResult(name: string, content: unknown, ok = true): 
     // An object with no obvious count: prefer a short human field over JSON.
     const msg = typeof content.message === "string" ? content.message : typeof content.summary === "string" ? content.summary : typeof content.status === "string" ? content.status : undefined;
     if (msg !== undefined) return firstLine(msg, 60);
-    return "done"; // never the raw object
+    return content.ok === false ? "failed" : "done"; // never the raw object
   }
   if (typeof content === "string") {
     const s = content.trim();
@@ -212,3 +223,7 @@ export function shellTerminationLabel(result: {
   if (result.timedOut === true) return "timed out";
   return typeof result.signal === "string" ? `killed by ${result.signal}` : undefined;
 }
+
+// Imported last (imports are hoisted) so the lines above keep their numbers.
+import { contentFailureReason } from "./tool-card-body.js";
+import { safeTuiText } from "./error-safety.js";

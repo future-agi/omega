@@ -12,7 +12,7 @@ import {
 } from "./eval-repeats.js";
 import { createId } from "./id.js";
 import { maskedEventErrorText } from "./known-value-error-text.js";
-import { modelListPrice } from "./model-list-prices.js";
+import { modelCallPrice, modelListPrice } from "./model-list-prices.js"; import { modelRequestServiceTier, modelResponseServiceTier } from "./model-request-reasoning.js"; import { accrueSpend, ZERO_SPEND } from "./spend-budget.js";
 import { ownCopy, ownField } from "./own-fields.js";
 import { OmegaRuntime } from "./runtime.js";
 import { listTraceEvents, toolSequenceMode, TRACE_READING_JUDGE_KINDS, traceUnavailableJudgeResult, validateJudges } from "./eval-judge-checks.js";
@@ -25,7 +25,7 @@ import type {
   JsonObject,
   JsonValue,
   Message,
-  ModelProvider,
+  ModelProvider, ModelRequest,
   RunInput,
   RunOutput,
   ToolCall,
@@ -646,7 +646,7 @@ function parseModelJudgeVerdict(rawText: string): { readonly score: number; read
   const cleaned = rawText
     .trim()
     .replace(/^```(?:json)?\s*/i, "")
-    .replace(/\s*```$/i, "")
+    .replace(/(?<!\s)\s*```$/i, "")
     .trim();
   const start = cleaned.indexOf("{");
   const end = cleaned.lastIndexOf("}");
@@ -756,7 +756,7 @@ export async function evaluateJudgeAsync(
     temperature,
     modalities: ["text"]
   };
-  const response = await provider.generate({
+  const request: ModelRequest = {
     agent: judgeAgent,
     messages: [
       { role: "system", content: systemPrompt },
@@ -765,7 +765,8 @@ export async function evaluateJudgeAsync(
     tools: [],
     modalities: ["text"],
     toolChoice: "none"
-  });
+  };
+  const response = await provider.generate(request);
   const rawVerdict = stringifyContent(response.content);
   const verdict = parseModelJudgeVerdict(rawVerdict);
   const verificationStatus = runOutputNonPassingVerification(output);
@@ -801,10 +802,9 @@ export async function evaluateJudgeAsync(
       ? 0
       : usage !== undefined && price !== undefined
       ? Number(
-          (
-            ((usage.inputTokens ?? 0) * price.inputPerMillionUsd + (usage.outputTokens ?? 0) * price.outputPerMillionUsd)
-            / 1_000_000
-          ).toFixed(8)
+          accrueSpend(ZERO_SPEND, usage, actualModel, { [actualModel]: modelCallPrice(price, {
+            serviceTier: modelResponseServiceTier(response) ?? modelRequestServiceTier(provider, request), inputTokens: usage.inputTokens
+          }) }).usd.toFixed(8)
         )
       : undefined;
   const metadata: JsonObject = {
