@@ -21,6 +21,7 @@ import { readClaudeCodeImportables } from "./claude-code-reader.js";
 import { readCodexImportables } from "./codex-reader.js";
 import { readGeminiImportables } from "./gemini-reader.js";
 import { readCursorImportables } from "./cursor-reader.js";
+import { readClaudeDesktopImportables, readOpenCodeImportables, readVsCodeImportables, readWindsurfImportables } from "./editor-readers.js";
 import type { AgentImportables, LocalAgentScan, LocalAgentScanEntry } from "./types.js";
 
 export interface ScanLocalAgentsOptions {
@@ -30,6 +31,10 @@ export interface ScanLocalAgentsOptions {
   readonly env?: Record<string, string | undefined>;
   /** Injectable read-only filesystem port (test seam). Defaults to the node-backed port. */
   readonly fs?: ScanFs;
+  /** Whether `home` was pinned by a person or a test, so that `CODEX_HOME`, `APPDATA` and the like are not followed. Default: when `home` is given. */
+  readonly homeExplicit?: boolean;
+  /** The open folder: servers that belong to another project stay out, and `${workspaceFolder}` means this one. */
+  readonly workspaceRoot?: string;
 }
 
 /**
@@ -42,12 +47,18 @@ export function collectLocalAgentImportables(options: ScanLocalAgentsOptions = {
   const fs = options.fs ?? nodeScanFs();
   // `home` is an explicit isolation boundary when the caller pinned it — Codex must then ignore ambient
   // $CODEX_HOME (mirrors connect/foreign-readers.ts). When we fell back to os.homedir(), honor it.
-  const homeExplicit = options.home !== undefined;
+  const homeExplicit = options.homeExplicit ?? options.home !== undefined;
+  const folder = options.workspaceRoot !== undefined ? { workspaceRoot: options.workspaceRoot } : {};
+  const editor = { home, fs, env, homeExplicit, ...folder };
   return [
-    safeRead(() => readClaudeCodeImportables({ home, fs }), "claude-code", "Claude Code", `${home}/.claude`),
+    safeRead(() => readClaudeCodeImportables({ home, fs, env, ...folder }), "claude-code", "Claude Code", `${home}/.claude`),
     safeRead(() => readCodexImportables({ home, fs, env, homeExplicit }), "codex", "Codex", `${home}/.codex`),
     safeRead(() => readGeminiImportables({ home, fs, env }), "gemini-cli", "Gemini CLI", `${home}/.gemini`),
-    safeRead(() => readCursorImportables({ home, fs }), "cursor", "Cursor", `${home}/.cursor`)
+    safeRead(() => readCursorImportables({ home, fs, env, ...folder }), "cursor", "Cursor", `${home}/.cursor`),
+    safeRead(() => readClaudeDesktopImportables(editor), "claude-desktop", "Claude Desktop", home),
+    safeRead(() => readVsCodeImportables(editor), "vscode", "VS Code", home),
+    safeRead(() => readWindsurfImportables(editor), "windsurf", "Windsurf", `${home}/.codeium/windsurf`),
+    safeRead(() => readOpenCodeImportables(editor), "opencode", "OpenCode", `${home}/.config/opencode`)
   ];
 }
 

@@ -150,7 +150,7 @@ export const TUI_NATIVE_COMMANDS: readonly TuiSlashCommandInfo[] = [
   { name: "/society-config", summary: "set how many agents the team can use and how deeply it splits work", aliases: ["/societyconfig", "/society-settings"] },
   { name: "/overview", summary: "session at a glance — model · memory · skills · tasks (also /glance)", aliases: ["/glance"] },
   { name: "/schedule", summary: "run a prompt later or on a schedule — in 5m <p> | every 1h <p> | at <iso> <p> | list | cancel <id>", aliases: ["/schedules"] },
-  { name: "/import", summary: "bring another AI CLI in — /import agents scans Claude Code/Codex/Gemini/Cursor for MCP + instructions (apply is reversible); /import <tool> for chats/world import; /import <path> or status runs the line-mode /import" },
+  { name: "/import", summary: "bring another AI CLI in — /import agents scans Claude Code/Desktop, Codex, Gemini, Cursor, VS Code, Windsurf, OpenCode for MCP + instructions; /import <tool> for chats/world import; /import <path> or status runs the line-mode /import" },
   { name: "/diff", summary: "see what files were changed — /diff · /diff --staged · /diff --base [ref]" },
   { name: "/undo", summary: "undo the file changes from the last reply" },
   { name: "/redo", summary: "re-apply the last undone file changes" },

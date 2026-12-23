@@ -70,7 +70,25 @@ export interface McpCommandIo {
 
 export type Scope = "user" | "project";
 
+/** The settings file is there but is no JSON: writing to it would lose what a person has in it. */
+export class McpSettingsUnreadableError extends Error {
+  constructor(readonly file: string) {
+    super("the Omega settings file is not valid JSON, so nothing was written");
+    this.name = "McpSettingsUnreadableError";
+  }
+}
+
 export async function mcpCommand(args: readonly string[], io: McpCommandIo = {}): Promise<number> {
+  try {
+    return await runMcpCommand(args, io);
+  } catch (error) {
+    if (!(error instanceof McpSettingsUnreadableError)) throw error;
+    (io.stdout ?? ((t: string) => process.stdout.write(t)))(`${error.file} is not valid JSON, so nothing was written. Correct that file, then run this again.\n`);
+    return 1;
+  }
+}
+
+async function runMcpCommand(args: readonly string[], io: McpCommandIo): Promise<number> {
   const out = io.stdout ?? ((t: string) => process.stdout.write(t));
   const sub = args[0];
   const rest = sub === "add" || sub === "add-json" ? longAddFlags(args.slice(1)) : args.slice(1);
@@ -632,6 +650,15 @@ export function addMcpServer(entry: McpServerEntry, scope: Scope, io: McpCommand
   upsert(scopeFile(scope, io), entry);
 }
 
+/** Take the entries out for which `drop` says so, and return their names. */
+export function removeMcpServers(drop: (entry: McpServerEntry) => boolean, scope: Scope, io: McpCommandIo = {}): readonly string[] {
+  const file = scopeFile(scope, io);
+  const servers = readServers(file);
+  const gone = servers.filter(drop);
+  if (gone.length > 0) writeServers(file, servers.filter((entry) => !gone.includes(entry)));
+  return gone.map((entry) => entry.name);
+}
+
 /** Names of the MCP servers configured in the given scope. */
 export function configuredServerNames(scope: Scope, io: McpCommandIo = {}): readonly string[] {
   return readServers(scopeFile(scope, io)).map((s) => s.name);
@@ -696,6 +723,22 @@ function readRaw(file: string): Record<string, unknown> {
   }
 }
 
+/** The settings to change: like {@link readRaw}, but a file with something in it that is no JSON stops the change. */
+function readRawToChange(file: string): Record<string, unknown> {
+  let text = "";
+  try {
+    text = readTextFileSync(file);
+  } catch {
+    // Missing or not readable: the reader below starts an empty file, or refuses.
+  }
+  try {
+    if (text.trim() !== "") parseJsonText(text);
+  } catch {
+    throw new McpSettingsUnreadableError(file);
+  }
+  return readChatConfigFileForWrite(file); // refuses JSON that is no object: writing over it would lose what is in it
+}
+
 /** Read the configured servers the way `pickChatConfig` does: `chat.mcpServers` if a chat object exists, else top-level. */
 export function readServers(file: string): McpServerEntry[] {
   const raw = readRaw(file);
@@ -710,7 +753,7 @@ export function readServers(file: string): McpServerEntry[] {
 }
 
 function writeServers(file: string, servers: McpServerEntry[]): void {
-  const raw = readChatConfigFileForWrite(file); // refuses a file that is not JSON: writing over it would lose every setting
+  const raw = readRawToChange(file);
   // Preserve whichever shape the file already uses (nested `chat` object or flat), so we don't
   // strand the value where pickChatConfig won't read it.
   if (raw.chat !== undefined && typeof raw.chat === "object") {
@@ -914,7 +957,7 @@ function busyRedirectHint(error: unknown, entry: McpServerEntry): string {
 // Imported last (hoisted) so the lines above keep their numbers.
 import { McpOAuthDiscoveryError, discoverMcpOAuthConfig } from "./chat/mcp-oauth-discovery.js";
 import { assertMcpTokensCanBeSaved, mcpStoreNotes } from "./chat/mcp-token-store.js";
-import { readJsonFileSync, readTextFileSync } from "./json-file.js";
+import { parseJsonText, readJsonFileSync, readTextFileSync } from "./json-file.js";
 import { readChatConfigFileForWrite } from "./chat/config.js";
 
 /**

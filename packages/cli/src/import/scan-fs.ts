@@ -28,6 +28,12 @@ export interface ScanFs {
   isDirectory(dirPath: string): boolean;
 }
 
+/**
+ * Text of a settings file as other tools and shells write it: UTF-8 with or without a byte order mark, and the
+ * UTF-16 that Windows PowerShell writes by default.
+ */
+export { decodeTextFile as decodeSettingsText } from "../json-file.js";
+
 /** The real, node-backed port. Every operation is guarded so a reader can never throw. */
 export function nodeScanFs(): ScanFs {
   return {

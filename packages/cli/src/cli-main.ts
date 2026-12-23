@@ -9986,6 +9986,7 @@ Get chatting in two steps:
   1.  omega setup      connect a model (guided)
   2.  omega chat       start the terminal chat experience
 
+  omega migrate        bring your setup from Claude Code, Cursor, Codex and others
   omega --help         see all commands
   omega doctor         check your environment
 `);

@@ -1475,7 +1475,7 @@ async function runChatCommand(
     oneShot,
     alwaysVisibleToolNames: [
       ...(toolRuntime.mcpSmartRouting?.active === true
-        ? toolRuntime.mcpSmartRouting.eagerToolNames
+        ? [...toolRuntime.mcpSmartRouting.eagerToolNames, "tool_search"] // the only way to the withheld ones, also in one-shot mode
         : [...mcpToolNames]),
       ...learnedSkills.registeredTools.map((tool) => tool.name),
       ...(autonomyTools.orchestrationRuns !== undefined && tools.some((tool) => tool.name === ORCHESTRATION_SCRIPT_TOOL_NAME)

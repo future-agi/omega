@@ -66,8 +66,16 @@ export {
   type CursorReadOptions
 } from "./cursor-reader.js";
 
+export {
+  readClaudeDesktopImportables,
+  readVsCodeImportables,
+  readWindsurfImportables,
+  readOpenCodeImportables,
+  type EditorReadOptions
+} from "./editor-readers.js";
+
 // Normalizers + the filesystem port + the TOML-subset reader (reusable, injectable)
-export { normalizeMcpServer, normalizeMcpServerMap, normalizeMcpServersDoc } from "./mcp-normalize.js";
+export { importedServerNotes, mcpSettingsEntry, normalizeMcpServer, normalizeMcpServerMap, normalizeMcpServersDoc } from "./mcp-normalize.js";
 export { nodeScanFs, fixtureScanFs, type ScanFs } from "./scan-fs.js";
 export { parseTomlLite, tomlString, tomlTableAt, splitDottedKey, coerceScalar, type TomlTable, type TomlValue } from "./toml-lite.js";
 

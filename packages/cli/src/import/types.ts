@@ -11,7 +11,7 @@
  */
 
 /** The agent CLIs this track knows how to scan and import from. */
-export type LocalAgentId = "claude-code" | "codex" | "gemini-cli" | "cursor";
+export type LocalAgentId = "claude-code" | "codex" | "gemini-cli" | "cursor" | "claude-desktop" | "vscode" | "windsurf" | "opencode";
 
 /** Whether a reusable model credential store was DETECTED (existence only — never its value). */
 export type CredentialPresence = "present" | "none";
@@ -30,8 +30,23 @@ export interface ImportedMcpServer {
   readonly args?: readonly string[];
   readonly env?: Record<string, string>;
   readonly url?: string;
+  /** How to reach `url` when it is not (known to be) Streamable HTTP: the older HTTP+SSE transport, or whichever answers. */
+  readonly remoteTransport?: "sse" | "auto";
   readonly authTokenEnv?: string;
+  /** The header (and what stands before the key in it) that carries `authTokenEnv`, when it is not a plain bearer. */
+  readonly authHeader?: string;
+  readonly authPrefix?: string;
   readonly headers?: Record<string, string>;
+  /** False when the server is switched off in the other tool; it is brought in switched off. */
+  readonly enabled?: false;
+  /** Environment variables the server refers to that are not set here. Names only. */
+  readonly needs?: readonly string[];
+  /** Variables whose value now stands in these settings, because Omega reads that place literally. Names only. */
+  readonly filled?: readonly string[];
+  /** Variables a server of the open folder asks for in such a place: left as written. Names only. */
+  readonly unfilled?: readonly string[];
+  /** The server before its references were looked up: the only form that may be shown. */
+  readonly written?: ImportedMcpServer;
 }
 
 /** A normalized instruction file (CLAUDE.md / AGENTS.md / GEMINI.md / .cursorrules) + its provenance. */

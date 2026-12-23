@@ -19,10 +19,11 @@ import {
   classifyMcpFailure,
   mcpFailureCatalogHintFor,
   mcpPlaceholderEnvKeys,
+  mcpPlaceholderSource,
   type McpFailureHintSurface,
   type McpFailureKind
 } from "./mcp-failure-hints.js";
-import { getMcpSecret, mcpSecretNames } from "./mcp-secrets.js";
+import { storedMcpSecret, storedMcpSecretNames } from "./mcp-stored-secrets.js";
 import { ownField } from "../own-fields.js";
 import {
   computeMcpSmartRoutingPlan,
@@ -484,7 +485,7 @@ async function bridgeChatMcpServer(
     const shown = describeMcpError(error);
     const detail = shown.slice(0, 120);
     options.supervisor?.observeFailure(server.name, detail);
-    storedSecretNamesCache.value ??= new Set(mcpSecretNames(env));
+    storedSecretNamesCache.value ??= new Set(storedMcpSecretNames(env));
     const hint = classifyMcpFailure(
       {
         name: server.name,
@@ -618,7 +619,7 @@ export function createChatMcpClient(server: ChatMcpServerConfig, env: NodeJS.Pro
   registerMcpEnvironmentValues(server.env ?? {});
   // Phase MCP 3b — a credential the user stored in-chat (mcp-secrets.json) fills a referenced env var that the
   // shell didn't set. Checked AFTER process.env (the shell still wins), so nothing changes for env-set users.
-  const secretLookup = (name: string): string | undefined => getMcpSecret(name, env);
+  const secretLookup = (name: string): string | undefined => storedMcpSecret(name, env);
   if (server.url) {
     if ((server.authHeader !== undefined && !isValidMcpAuthHeader(server.authHeader))
       || (server.authPrefix !== undefined && !isValidMcpAuthPrefix(server.authPrefix))) {
@@ -717,8 +718,8 @@ export function resolveMcpHttpAuthToken(
 }
 
 /**
- * Resolve empty-string placeholder env entries (the connector catalog uses `""` to mean "the user supplies this via
- * their shell / a credential"): each is filled from `env`, then the in-chat secret store, and left out when neither
+ * Resolve placeholder env entries: an empty string (the connector catalog uses `""` to mean "the user supplies this via
+ * their shell / a credential") stands for the variable of the same name, `${NAME}` for the one it names. Each is filled from `env`, then the in-chat secret store, and left out when neither
  * has it, so it is never sent empty. A non-empty configured value is kept as-is. Never logs a value.
  */
 export function resolvePlaceholderEnv(
@@ -730,17 +731,18 @@ export function resolvePlaceholderEnv(
   registerMcpEnvironmentValues(configEnv);
   const out: Record<string, string> = {};
   for (const [key, value] of Object.entries(configEnv)) {
-    if (value !== "") {
+    const source = mcpPlaceholderSource(key, value);
+    if (source === undefined) {
       out[key] = value; // explicit config value wins
       continue;
     }
-    const fromEnv = env[key];
-    if (fromEnv !== undefined) registerMcpEnvironmentValues({ [key]: fromEnv });
+    const fromEnv = env[source];
+    if (fromEnv !== undefined) registerMcpEnvironmentValues({ [key]: fromEnv, [source]: fromEnv });
     if (fromEnv !== undefined && fromEnv !== "") {
       out[key] = fromEnv; // placeholder satisfied by the environment (the shell wins) → pass it through
       continue;
     }
-    const fromStore = secretLookup?.(key);
+    const fromStore = secretLookup?.(source);
     // Every returned secret-store value is a credential, whatever its name.
     if (fromStore !== undefined) registerMcpHeldValues([fromStore]);
     if (fromStore !== undefined && fromStore !== "") {

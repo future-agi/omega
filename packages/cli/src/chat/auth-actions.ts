@@ -122,7 +122,7 @@ export function importAgentsScanText(
   env: Readonly<Record<string, string | undefined>>
 ): string {
   if (installed.length === 0) {
-    return "No other agent CLIs detected on this machine (looked for Claude Code, Codex, Gemini, Cursor). Nothing to import.";
+    return "No other agent CLIs detected on this machine (looked for Claude Code, Claude Desktop, Codex, Gemini, Cursor, VS Code, Windsurf, OpenCode). Nothing to import.";
   }
   const lines = installed.map((agent) => {
     const imp = agent.importable;
@@ -134,14 +134,15 @@ export function importAgentsScanText(
     if (imp.instructions.length > 0) bits.push(`${imp.instructions.length} instruction file${imp.instructions.length === 1 ? "" : "s"}`);
     if (imp.subagents > 0) bits.push(`${imp.subagents} subagent${imp.subagents === 1 ? "" : "s"}`);
     if (imp.modelPref !== undefined) bits.push(`model: ${imp.modelPref}`);
-    return `  • ${agent.displayName} — ${bits.length > 0 ? bits.join(" · ") : "nothing importable"}`;
+    const found = bits.length > 0 ? bits.join(" · ") : agent.warnings.length > 0 ? "settings not readable" : "nothing importable";
+    return [`  • ${agent.displayName} — ${found}`, ...agent.warnings.map((warning) => `    ⚠ ${warning}`)].join("\n");
   });
   const names = AUTH_MENU_REUSABLE_LOGINS.map(reusableLoginLabel);
   const loginTrailer = names.length > 0
     ? `A ${names.join(" / ")} login is reused via /login; pick a model via /model.`
     : "Pick a model via /model.";
   return `Found ${installed.length} agent${installed.length === 1 ? "" : "s"} you already use:\n${lines.join("\n")}\n\n` +
-    "`/import agents apply` brings in the MCP servers + instructions (reversible). " + loginTrailer;
+    "`/import agents apply` brings in the MCP servers, with the keys they use, and the instructions. " + loginTrailer;
 }
 
 /**

@@ -29,7 +29,7 @@
   },
   "migrate --help": {
     "status": 0,
-    "stdout": "Usage: omega migrate [detect|apply|rollback] [options]\n\n1-Command Zero-Friction Migrations from Claude Code, OpenCode, Codex CLI, Cursor,\nWindsurf, LangGraph, CrewAI, Mem0, and Composio (source files are strictly READ-ONLY):\n\n  omega migrate detect [--from <sources>] [--json]    Auto-detect setups & side-by-side preview\n  omega migrate apply [--dry-run] [--from <sources>]  Backup target .omega/ and apply atomically\n  omega migrate rollback [--backup-id <id>] [--json]  1-click atomic rollback of last migration\n  omega migrate backups [--json]                      List available migration backups\n\nSources: claude-code, opencode, codex, cursor, windsurf, langgraph, crewai, mem0, composio\n"
+    "stdout": "Usage: omega migrate [detect|apply|rollback] [options]\n\n1-Command Zero-Friction Migrations from Claude Code, OpenCode, Codex CLI, Cursor,\nWindsurf, Gemini CLI, Claude Desktop, VS Code, LangGraph, CrewAI, Mem0, and Composio\n(source files are strictly READ-ONLY):\n\n  omega migrate detect [--from <sources>] [--json]    Auto-detect setups & side-by-side preview\n  omega migrate apply [--dry-run] [--from <sources>]  Backup target .omega/ and apply atomically\n  omega migrate rollback [--backup-id <id>] [--json]  1-click atomic rollback of last migration\n  omega migrate backups [--json]                      List available migration backups\n\nSources: claude-code, opencode, codex, cursor, windsurf, gemini-cli, claude-desktop, vscode, langgraph, crewai, mem0, composio\n"
   },
   "profiles --help": {
     "status": 0,

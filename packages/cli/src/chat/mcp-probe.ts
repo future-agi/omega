@@ -20,7 +20,7 @@ import {
   type McpFailureHintSurface,
   type McpFailureKind
 } from "./mcp-failure-hints.js";
-import { getMcpSecret, mcpSecretNames } from "./mcp-secrets.js";
+import { storedMcpSecret, storedMcpSecretNames } from "./mcp-stored-secrets.js";
 
 /** The slice of a configured server the probe needs — structurally `McpServerEntry`/`ChatMcpServerConfig`. */
 export interface McpProbeTarget {
@@ -136,7 +136,7 @@ export async function probeMcpServer(server: McpProbeTarget, io: McpProbeIo = {}
       raw,
       env,
       mcpFailureCatalogHintFor(server.name),
-      new Set(mcpSecretNames(env)),
+      new Set(storedMcpSecretNames(env)),
       io.surface ?? "interactive",
       describeMcpError(error)
     );
@@ -169,7 +169,7 @@ export function describeMcpProbeAuth(server: McpProbeTarget, env: NodeJS.Process
     if (fromEnv !== undefined && fromEnv !== "") {
       return "set in env";
     }
-    const fromStore = getMcpSecret(key, env);
+    const fromStore = storedMcpSecret(key, env);
     return fromStore !== undefined && fromStore !== "" ? "set in secret store" : "missing";
   };
   const parts: string[] = [];

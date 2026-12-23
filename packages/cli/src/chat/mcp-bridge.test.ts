@@ -54,6 +54,11 @@ describe("resolvePlaceholderEnv (Phase MCP 3a — env-secret flows to stdio serv
     expect(resolvePlaceholderEnv({ MODE: "fast" }, { MODE: "slow" })).toEqual({ MODE: "fast" });
   });
 
+  it("fills a value that is a reference to another variable, and drops it while that one is not set", () => {
+    expect(resolvePlaceholderEnv({ API_TOKEN: "${TEAM_TOKEN}" }, { TEAM_TOKEN: "t" })).toEqual({ API_TOKEN: "t" });
+    expect(resolvePlaceholderEnv({ API_TOKEN: "${TEAM_TOKEN}", MODE: "a${b}" }, {})).toEqual({ MODE: "a${b}" });
+  });
+
   it("mixes explicit + placeholder correctly", () => {
     const out = resolvePlaceholderEnv({ MODE: "fast", TOKEN: "" }, { TOKEN: "t" });
     expect(out).toEqual({ MODE: "fast", TOKEN: "t" });

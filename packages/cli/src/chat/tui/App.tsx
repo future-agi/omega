@@ -4124,22 +4124,23 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         dispatch({ type: "localEcho", text: line });
         const root = workspaceRoot ?? process.cwd();
         const sub = argv[0]?.toLowerCase();
-        void loadMigrate().then((mig) => {
+        void loadMigrate().then(async (mig) => {
           if (sub === "rollback") {
-            const rolled = mig.rollbackMigration(root, argv[1]);
-            dispatch({ type: "system", text: rolled.ok ? `✓ ${rolled.summary}` : `Rollback: ${rolled.summary}` });
+            const { rolled, notes } = await mig.undoMigration(root, argv[1], env ?? process.env);
+            dispatch({ type: "system", text: rolled.ok ? [`✓ ${rolled.summary}`, ...notes].join("\n") : `Rollback: ${rolled.summary}` });
             return;
           }
           const report = mig.detectMigrationSources({ workspaceRoot: root, ...(env !== undefined ? { env } : {}) });
           const plan = mig.buildMigrationPlan(report);
           if (sub === "apply") {
             const dryRun = argv.includes("--dry-run");
-            const applied = mig.applyMigrationPlan(plan, { dryRun });
+            const { applied, notes } = await mig.migrateIntoChat(plan, { env: env ?? process.env, dryRun });
             setMigrateOverlay({
               plan,
-              statusMessage: `${dryRun ? "ℹ" : "✓"} ${applied.summary}`,
+              statusMessage: `${!applied.ok ? "⚠" : dryRun ? "ℹ" : "✓"} ${applied.summary}`,
               ...(applied.backupId !== undefined ? { lastBackupId: applied.backupId } : {})
             });
+            if (notes.length > 0) dispatch({ type: "system", text: notes.join("\n") });
             return;
           }
           setMigrateOverlay({ plan });
@@ -4996,30 +4997,31 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
             });
           }}
           onApply={() => {
-            void loadMigrate().then((mig) => {
-              const applied = mig.applyMigrationPlan(migrateOverlay.plan, { dryRun: false });
+            void loadMigrate().then(async (mig) => {
+              const { applied, notes } = await mig.migrateIntoChat(migrateOverlay.plan, { env: env ?? process.env });
+              const mark = applied.ok ? "✓" : "⚠";
               setMigrateOverlay((prev) =>
                 prev !== undefined
                   ? {
                       ...prev,
-                      statusMessage: `✓ ${applied.summary}`,
+                      statusMessage: `${mark} ${applied.summary}`,
                       ...(applied.backupId !== undefined ? { lastBackupId: applied.backupId } : {})
                     }
                   : undefined
               );
-              dispatch({ type: "system", text: `✓ ${applied.summary}` });
+              dispatch({ type: "system", text: [`${mark} ${applied.summary}`, ...notes].join("\n") });
             });
           }}
           onRollback={() => {
             const root = workspaceRoot ?? process.cwd();
-            void loadMigrate().then((mig) => {
-              const rolled = mig.rollbackMigration(root, migrateOverlay.lastBackupId);
+            void loadMigrate().then(async (mig) => {
+              const { rolled, notes } = await mig.undoMigration(root, migrateOverlay.lastBackupId, env ?? process.env);
               setMigrateOverlay((prev) =>
                 prev !== undefined
                   ? { ...prev, statusMessage: rolled.ok ? `✓ ${rolled.summary}` : `Rollback: ${rolled.summary}` }
                   : undefined
               );
-              dispatch({ type: "system", text: rolled.ok ? `✓ ${rolled.summary}` : `Rollback: ${rolled.summary}` });
+              dispatch({ type: "system", text: rolled.ok ? [`✓ ${rolled.summary}`, ...notes].join("\n") : `Rollback: ${rolled.summary}` });
             });
           }}
           onClose={() => setMigrateOverlay(undefined)}

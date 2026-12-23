@@ -65,11 +65,14 @@ export interface McpFailureHint {
 /** Raw-detail cap, matching the bridge's historical 120-char cap. */
 const DETAIL_CAP = 120;
 
-/** Env var names whose configured value is the empty-string placeholder (user-supplied secrets). */
+/** The variable a configured env value stands for: its own name when it is empty, `NAME` for `${NAME}`; otherwise none. */
+export function mcpPlaceholderSource(key: string, value: string): string | undefined {
+  return value === "" ? key : /^\$\{([A-Za-z_][A-Za-z0-9_]*)\}$/.exec(value)?.[1];
+}
+
+/** Names of the variables the person supplies: those a placeholder in the configured env stands for. */
 export function mcpPlaceholderEnvKeys(configEnv: Readonly<Record<string, string>> | undefined): readonly string[] {
-  return Object.entries(configEnv ?? {})
-    .filter(([, value]) => value === "")
-    .map(([key]) => key);
+  return Object.entries(configEnv ?? {}).flatMap(([key, value]) => mcpPlaceholderSource(key, value) ?? []);
 }
 
 /** Catalog hint (auth kind + required env + setup note) for a configured server name, when curated. */

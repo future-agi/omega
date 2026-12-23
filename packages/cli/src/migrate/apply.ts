@@ -12,6 +12,7 @@ import {
   writeFileSync
 } from "node:fs";
 import path from "node:path";
+import { chatInstructionBlocks } from "./chat-takeover.js";
 import type {
   MigrationApplyResult,
   MigrationBackupFileEntry,
@@ -191,6 +192,21 @@ function buildTargetWrites(workspaceRoot: string, plan: MigrationPlan): Map<stri
     writes.set("OMEGA.md", buildOmegaMdContent(existing, plan));
   }
 
+  const blocks = chatInstructionBlocks(plan);
+  if (blocks.length > 0) {
+    const target = resolveConfinedPath(workspaceRoot, ".omega/instructions.md");
+    if (!target) {
+      throw new Error("Refusing to write .omega/instructions.md: path is a symlink or escapes workspace.");
+    }
+    let text = existsSync(target) ? readFileSync(target, "utf8") : "";
+    for (const { start, end, body } of blocks) {
+      const from = text.indexOf(start);
+      const to = from < 0 ? -1 : text.indexOf(end, from);
+      text = to < 0 ? `${text}\n${body}\n` : `${text.slice(0, from)}${body}${text.slice(to + end.length)}`;
+    }
+    writes.set(".omega/instructions.md", text);
+  }
+
   if (plan.mcpServers.length > 0) {
     const existing = readJsonRecordSafe(workspaceRoot, ".omega/mcp.json");
     const existingServers =
@@ -202,7 +218,6 @@ function buildTargetWrites(workspaceRoot: string, plan: MigrationPlan): Map<stri
       existingServers[srv.name] = {
         transport: srv.transport,
         ...(srv.command !== undefined ? { command: srv.command } : {}),
-        ...(srv.args !== undefined ? { args: [...srv.args] } : {}),
         ...(srv.url !== undefined ? { url: srv.url } : {}),
         ...(Object.keys(srv.safeEnv).length > 0 ? { env: { ...srv.safeEnv } } : {}),
         trusted: false,

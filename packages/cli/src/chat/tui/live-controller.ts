@@ -216,7 +216,7 @@ import { hasOnlyQuarantinedAnthropicCredential } from "../../auth-claude-routes.
 import { ANTHROPIC_CONSOLE_API_KEYS_URL, defaultOpenBrowser, loginViaOAuth } from "../../auth-command.js";
 import { TERMS_DECLINED_LINE, createOAuthLoginGate, createTuiOAuthLoginIo } from "./oauth-login-relay.js";
 import { listConnectors, connectorById, addConnectorWithPrompt } from "../connectors.js";
-import { addMcpServer, configuredServerNames, configuredServers, setMcpServerEnabled as writeMcpServerEnabled, type McpServerEntry } from "../../mcp-command.js";
+import { addMcpServer, configuredServerNames, configuredServers, scopeFile, setMcpServerEnabled as writeMcpServerEnabled, type McpServerEntry } from "../../mcp-command.js";
 import { formatMcpDisabledNote, formatMcpEnabledNote, rebuildToolSearchIndex, unloadMcpServerTools } from "./mcp-toggle.js";
 import { loadChatMcpTools, mcpBridgeToolOutages, mcpServerToolPrefix, setMcpReauthListener, setMcpRuntimeFailureSink, setMcpServerStateReader, type ChatMcpBridgeDiagnostic } from "../mcp-bridge.js";
 import { isSensitiveSecretFieldName, markMcpCredentialAdmissionError, modelRetryEnabled, modelStreamStallStatusOf } from "@omega/core";
@@ -367,7 +367,10 @@ import {
   buildImportPlan,
   applyImportPlan,
   formatImportApplyResult,
+  importedServerNotes,
+  mcpSettingsEntry,
   type ImportApplySinks,
+  type ImportedMcpServer,
 } from "../../import/index.js";
 import { workspaceOmegaStoresTrusted, workspaceOmegaWithheldNotice, workspaceScheduledTaskStore } from "../scheduler-store.js";
 import { createScheduleSurfaceBeaconWriter } from "../../schedule-daemon.js";
@@ -13474,7 +13477,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       const env = options.io.env ?? process.env;
       const workspaceRoot = options.workspaceRoot;
       const verb = (rawArgs ?? "").trim().split(/\s+/).filter((t) => t.length > 0)[0]?.toLowerCase();
-      const scan = scanLocalAgents({ env });
+      const scan = scanLocalAgents({ env, workspaceRoot });
       const installed = scan.agents.filter((a) => a.installed);
       if (verb === undefined || verb === "scan" || verb === "list") {
         // Every login line follows the full-screen menu rule; supported shell routes remain distinct.
@@ -13483,7 +13486,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       if (verb !== "apply") {
         return { text: "`/import agents` shows what's importable · `/import agents apply` brings it in." };
       }
-      const bundles = collectLocalAgentImportables({ env });
+      const bundles = collectLocalAgentImportables({ env, workspaceRoot });
       const selections = {
         agents: bundles
           .filter((b) => b.installed)
@@ -13492,23 +13495,22 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       const plan = buildImportPlan(bundles, selections);
       const instrPath = path.join(workspaceRoot, ".omega", "instructions.md");
       const cmdIo = { env, cwd: workspaceRoot };
+      const broughtIn: ImportedMcpServer[] = [];
       const sinks: ImportApplySinks = {
         async addMcpServer(server) {
-          const probe = await probeMcpServer(server, { env });
           const existing = (() => { try { return configuredServerNames("user", cmdIo); } catch { return [] as readonly string[]; } })();
           if (existing.some((n) => n.toLowerCase() === server.name.toLowerCase())) {
             return { added: false, note: "already configured" };
           }
-          const entry: McpServerEntry = {
-            name: server.name, trusted: false, enabled: probe.connected,
-            ...(server.command !== undefined ? { command: server.command } : {}),
-            ...(server.args !== undefined ? { args: [...server.args] } : {}),
-            ...(server.env !== undefined ? { env: server.env } : {}),
-            ...(server.url !== undefined ? { url: server.url } : {}),
-            ...(server.authTokenEnv !== undefined ? { authTokenEnv: server.authTokenEnv } : {}),
-            ...(server.headers !== undefined ? { headers: server.headers } : {}),
-          };
-          addMcpServer(entry, "user", cmdIo);
+          // A server that is off in the other tool is not started, not even to test it.
+          if (server.enabled === false) {
+            addMcpServer(mcpSettingsEntry(server), "user", cmdIo);
+            broughtIn.push(server);
+            return { added: true, note: `off, as in the other tool · /mcp enable ${server.name}` };
+          }
+          const probe = await probeMcpServer(mcpSettingsEntry(server), { env });
+          addMcpServer(mcpSettingsEntry(server, probe.connected), "user", cmdIo);
+          broughtIn.push(server);
           return {
             added: true,
             note: probe.connected
@@ -13530,7 +13532,9 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         async setModelPref() { return { ok: false, note: "pick it with /model once its provider is connected" }; },
       };
       const result = await applyImportPlan(plan, sinks);
-      return { text: formatImportApplyResult(result) };
+      const notes = importedServerNotes(broughtIn, scopeFile("user", cmdIo));
+      const unread = bundles.flatMap((bundle) => bundle.warnings);
+      return { text: [formatImportApplyResult(result), ...notes, ...unread.map((line) => `⚠ ${line}`)].join("\n") };
     },
     showDiff(argv: readonly string[]) {
       // UI-G4 — render the working-tree (or staged/base/commit) diff into the transcript via the clean ST12 card.
