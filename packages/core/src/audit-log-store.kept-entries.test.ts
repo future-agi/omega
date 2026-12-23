@@ -42,7 +42,6 @@ const disk = vi.hoisted(() => ({
   syncDirectory: undefined as (() => void) | undefined,
   beforeRename: undefined as (() => void) | undefined,
   afterRename: undefined as ((target: string) => Promise<void>) | undefined,
-  utimes: undefined as ((seconds: number) => number) | undefined,
   frozenStat: undefined as unknown,
 }));
 vi.mock("node:fs/promises", async (importOriginal) => {
@@ -65,9 +64,6 @@ vi.mock("node:fs/promises", async (importOriginal) => {
         get(target, name) {
           if (name === "sync" && isDirectory && disk.syncDirectory)
             return async () => disk.syncDirectory!();
-          if (name === "utimes" && disk.utimes)
-            return async (_: number, seconds: number) =>
-              target.utimes(disk.utimes!(seconds), disk.utimes!(seconds));
           if (name === "stat" && disk.frozenStat) return async () => disk.frozenStat;
           const value: unknown = Reflect.get(target, name, target);
           return typeof value === "function" ? value.bind(target) : value;
@@ -125,7 +121,7 @@ async function editInPlace(file: string, text: string): Promise<void> {
 
 function resetDisk(): void {
   disk.reads.length = 0;
-  disk.syncDirectory = disk.beforeRename = disk.afterRename = disk.utimes = undefined;
+  disk.syncDirectory = disk.beforeRename = disk.afterRename = undefined;
   disk.frozenStat = undefined;
 }
 beforeEach(resetDisk);
@@ -184,6 +180,20 @@ describe("FileOmegaAuditLogStore keeps the ledger in memory", () => {
       (await store.list()).map((entry) => entry.entryId),
     );
     expect(await store.verifyChain()).toEqual({ ok: true, length: contents.length });
+  });
+
+  it("leaves the time of the file to the file system, whatever the clock of the program says", async () => {
+    const file = await ledgerPath();
+    const store = new FileOmegaAuditLogStore(file);
+    const clock = vi.spyOn(Date, "now").mockReturnValue(1_000_000_000_000.5);
+    try {
+      for (const id of ["amy", "bob", "cat"]) await store.record(allow(id), AT);
+    } finally {
+      clock.mockRestore();
+    }
+    expect((await stat(file)).mtimeMs).toBeGreaterThan(1_700_000_000_000);
+    expect(fullReads(file)).toBe(1);
+    expect(await store.verifyChain()).toEqual({ ok: true, length: 3 });
   });
 
   it("drops nothing and adds nothing when it takes over an old file without version, chain or valid rows", async () => {
@@ -424,29 +434,6 @@ with open(sys.argv[1], "r+b") as file, mmap.mmap(file.fileno(), 0) as view:
       firstBreak: { reason: "length_anchor_mismatch" },
     });
   });
-
-  it.each([
-    {
-      name: "refuses to set file times",
-      utimes: () => {
-        throw Object.assign(new Error("not here"), { code: "EPERM" });
-      },
-    },
-    {
-      name: "rounds file times to two seconds",
-      utimes: (seconds: number) => Math.floor(seconds / 2) * 2 - 2,
-    },
-  ])(
-    "reads the file again for each record on a file system that $name",
-    async ({ utimes: behaviour }) => {
-      const file = await ledgerPath();
-      const store = new FileOmegaAuditLogStore(file);
-      disk.utimes = behaviour;
-      for (const id of ["amy", "bob", "cat"]) await store.record(allow(id), AT);
-      expect(fullReads(file)).toBe(3);
-      expect(await store.verifyChain()).toEqual({ ok: true, length: 3 });
-    },
-  );
 });
 
 describe("the copy in memory", () => {

@@ -1,5 +1,5 @@
 import { constants } from "node:buffer";
-import { mkdir, open, readFile, rename, type FileHandle } from "node:fs/promises";
+import { mkdir, open, readFile, rename, stat, type FileHandle } from "node:fs/promises";
 import path from "node:path";
 import { withAuditFileLock } from "./audit-file-lock.js";
 import { readAuditChainAnchor, writeAuditChainAnchor, type OmegaAuditChainAnchor } from "./audit-chain-anchor.js";
@@ -246,7 +246,8 @@ interface WrittenLedger {
 
 /**
  * Tells most changes without reading the file. Not all: a write through a memory map leaves every one of these as it was
- * on a file system in memory (tmpfs), so equal values only mean that the content has to be compared.
+ * on a file system in memory (tmpfs), and many file systems stamp a write with a clock that moves only every few
+ * milliseconds. So equal values only mean that the content has to be compared.
  */
 interface FileIdentity {
   readonly ino: bigint;
@@ -469,53 +470,26 @@ export class FileOmegaAuditLogStore implements OmegaAuditLogStore {
     // The file lock covers this temp file through rename/fsync and the subsequent anchor commit.
     // The instance counter keeps successive flushes distinct; other instances cannot flush concurrently.
     const tmpPath = `${this.filePath}.${process.pid}.${this.flushSeq += 1}.tmp`;
-    let identity: FileIdentity | undefined;
     // DURABILITY: fsync the temp file before rename so an audit entry that `record()` acknowledged survives a
     // crash (non-repudiation must not lose acknowledged decisions). Then fsync the DIRECTORY so the rename itself
     // is durable — otherwise the file's bytes are on disk but the directory entry pointing at them may not be.
     const fh = await open(tmpPath, "w");
     try {
       await fh.writeFile(bytes);
-      const setMs = await setOwnFileTime(fh);
       await fh.sync();
-      await rename(tmpPath, this.filePath);
-      // Asked of the open file, not of the path, where another file may stand by now. The rename changed its ctime.
-      identity = setMs === undefined ? undefined : await identityOfOwnFile(fh, setMs, bytes.length);
     } finally {
       await fh.close();
     }
+    await rename(tmpPath, this.filePath);
     const dirHandle = await open(dir, "r");
     try {
       await dirHandle.sync();
     } finally {
       await dirHandle.close();
     }
-    return identity;
+    // After the rename, which changes the ctime. Should another file stand there by now, its content will tell.
+    return stat(this.filePath, { bigint: true }).catch(() => undefined);
   }
-}
-
-/**
- * Many file systems stamp a write with a clock that moves only every few milliseconds, so an edit right after ours could
- * leave the same times behind. A modification time a little in the past, set by us, is one that no later write can get.
- */
-async function setOwnFileTime(file: FileHandle): Promise<number | undefined> {
-  let setMs = Date.now() - 20;
-  if (setMs % 1000 === 0) setMs -= 1; // A file system that keeps whole seconds must not look like one that kept our time.
-  try {
-    await file.utimes(setMs / 1000, setMs / 1000);
-    return setMs;
-  } catch {
-    return undefined; // Not every file system lets us; the entry still has to be written.
-  }
-}
-
-/** Undefined when the file does not carry the size and time we gave it: somebody wrote into it, or its times are too coarse. */
-async function identityOfOwnFile(file: FileHandle, setMs: number, bytes: number): Promise<FileIdentity | undefined> {
-  const now = await file.stat({ bigint: true }).catch(() => undefined);
-  if (now === undefined || now.size !== BigInt(bytes)) return undefined;
-  const offNs = now.mtimeNs - BigInt(setMs) * 1_000_000n;
-  if (offNs <= -1_000_000n || offNs >= 1_000_000n) return undefined;
-  return { ino: now.ino, size: now.size, ctimeNs: now.ctimeNs, mtimeNs: now.mtimeNs };
 }
 
 /** Whether the first bytes of the file are `expected`. */
