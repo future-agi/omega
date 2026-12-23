@@ -78,9 +78,9 @@ export function runInStudioAttempt<T>(calls: StudioAttemptCalls, toolSchema: (na
 
 /**
  * One call of one runtime run. The call id alone is not enough: some providers number the calls of each turn from 0,
- * so a sub-agent's call, or a later one, can have the id of a changed call that was refused before it started.
+ * so a sub-agent's call, or a later one, can have the id of a changed call that never started. Lengths keep keys apart.
  */
-const editKey = (runId: string, callId: string, toolName: string): string => JSON.stringify([runId, callId, toolName]);
+const editKey = (runId: string, callId: string, toolName: string): string => `${runId.length}:${runId}:${callId.length}:${callId}:${toolName}`;
 
 /** Records which step planned a tool call (called from the attempt's agent step hooks). A new call was not changed yet. */
 export function noteToolCallStep(call: ToolCall, nodeId: string, runId: string | undefined): void {
