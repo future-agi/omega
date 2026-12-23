@@ -36,7 +36,7 @@ import { carryPhysicalRouteUncertainty, physicalProviderMap } from "./model-prov
 import { carryAppliedDefaultsReader, modelServerEndpoints } from "./trace-context/embedding-telemetry-fields.js";
 import { withModelRequestOptionScope } from "./model-request-option-snapshot.js";
 import { createId } from "./id.js"; import { modelListPrice, OMEGA_MODEL_LIST_PRICES, VERTEX_REGION_PLACEHOLDER } from "./model-list-prices.js";
-import { billedUsd, cachedInputUsage, normalizeUsageForSettlement, outputAgainstCap, reportedBilledOutput, tokenCount } from "./spend-usage.js";
+import { billedUsd, cachedInputUsage, carryCappedCacheReport, normalizeUsageForSettlement, outputAgainstCap, reportedBilledOutput, tokenCount } from "./spend-usage.js";
 
 export const OMEGA_SPEND_BUDGET_PROTOCOL = "omega-spend-budget/v0" as const;
 export const OMEGA_SPEND_BUDGET_LEDGER_PROTOCOL = "omega-spend-budget/v1" as const;
@@ -703,7 +703,7 @@ export interface OmegaSpendAttemptSettlement {
   readonly reservationAdjustment: OmegaSpend;
   readonly conservative: boolean;
   readonly spend: OmegaSpend; readonly unpriced?: boolean;
-  /** The cached part of `chargedUsage.inputTokens`, when the provider reported one that fits it. `chargedSpend` already prices it. */
+  /** The cached part of `chargedUsage.inputTokens`, when the provider reported one that fits it. `chargedSpend` already takes it into account. */
   readonly cachedInput?: Pick<ModelUsage, "cacheReadInputTokens" | "cacheWriteInputTokens" | "cacheWrite1hInputTokens">;
 }
 
@@ -1538,14 +1538,14 @@ function responseWithChargedUsage(response: ModelResponse, settlement: OmegaSpen
   // Public charged responses stay unchanged; only the selector observer reads native provenance.
   const origin = Object.hasOwn(response, reportedUsageOrigin)
     ? (response as ResponseWithUsageOrigin)[reportedUsageOrigin]!
-    : Object.freeze({ usage: response.usage === undefined ? undefined : Object.freeze({ ...response.usage,
+    : Object.freeze({ usage: response.usage === undefined ? undefined : carryCappedCacheReport([response.usage], Object.freeze({ ...response.usage,
         ...(!settlement.conservative ? { costUsd: settlement.chargedSpend.usd } : {})
-      }) });
+      })) });
   const reported = Object.entries(response.usage ?? {}).filter(([key, value]) => key !== "costUsd" && tokenCount(value) !== undefined);
   const charged: ResponseWithUsageOrigin = {
     ...response,
     [reportedUsageOrigin]: origin,
-    usage: { ...(reported.length > 0 ? { totalTokens: settlement.chargedUsage.totalTokens, ...Object.fromEntries(reported) } : settlement.chargedUsage), ...(typeof response.usage?.providerReportedByok === "boolean" ? { providerReportedByok: response.usage.providerReportedByok } : {}), costUsd: settlement.chargedSpend.usd }
+    usage: carryCappedCacheReport([response.usage], { ...(reported.length > 0 ? { totalTokens: settlement.chargedUsage.totalTokens, ...Object.fromEntries(reported) } : settlement.chargedUsage), ...(typeof response.usage?.providerReportedByok === "boolean" ? { providerReportedByok: response.usage.providerReportedByok } : {}), costUsd: settlement.chargedSpend.usd })
   };
   return charged;
 }

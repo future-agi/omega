@@ -16,11 +16,25 @@ import {
   StructuredResponsesProvider,
 } from "../../../models.js";
 import {
+  createRunCappedModelProvider,
+  createSpendBudgetedModelProvider,
   createSpendBudgetLedger,
   type OmegaSpendAttemptSettlement,
 } from "../../../spend-budget.js";
+import {
+  InMemoryModelResponseCache,
+  withModelResponseCache,
+} from "../../../model-response-cache.js";
+import { withTextToolCalling } from "../../../react-text-tools.js";
+import { cachedInputUsage } from "../../../spend-usage.js";
 import { context } from "../../../subagent-model-round5.fixture.js";
-import type { ModelProvider, ModelResponse, ModelUsage } from "../../../types.js";
+import type {
+  ModelProvider,
+  ModelRequest,
+  ModelResponse,
+  ModelUsage,
+  ToolDefinition,
+} from "../../../types.js";
 import { createVertexGeminiStreamingProvider } from "../../../vertex-gemini-stream.js";
 import {
   managedModelUsageComponentTotal,
@@ -199,7 +213,7 @@ const FAMILIES: Record<
   },
   // Anthropic and Bedrock count their cached tokens beside the input: 10 + 60 + 30 is the input of 100.
   "anthropic messages": {
-    make: (usage) =>
+    make: (usage, _streamed, options) =>
       new AnthropicMessagesProvider({
         id: "anthropic",
         model: "claude-test",
@@ -246,6 +260,7 @@ const FAMILIES: Record<
                 content: [{ type: "text", text: "Done." }],
                 usage,
               })) as unknown as typeof fetch,
+        ...options,
       }),
     cached: {
       input_tokens: 10,
@@ -480,6 +495,143 @@ describe("a built-in provider whose answer reports more cached tokens than input
     expect(over.failure).toBeUndefined();
     expect(over.usages).toEqual([expect.objectContaining(tokens)]);
     expect(over.usages[0]).not.toHaveProperty("cacheReadInputTokens");
+  });
+
+  it("holds for an Anthropic answer whose compaction passes are added up", async () => {
+    const make = (cached_tokens: number): ModelProvider =>
+      withoutStream(
+        FAMILIES["anthropic messages"]!.make(
+          {
+            input_tokens: 100,
+            output_tokens: 5,
+            input_tokens_details: { cached_tokens },
+            iterations: [{ type: "compaction", input_tokens: 40, output_tokens: 1 }],
+          },
+          false,
+          { betas: ["compact-2026-01-12"] },
+        ),
+      );
+    const fitting = await drive(make(60), false);
+    expect(fitting.usages[0]).toMatchObject({ inputTokens: 140, cacheReadInputTokens: 60 });
+    const over = await drive(make(130), false);
+    expect(over.failure).toBeUndefined();
+    expect(over.usages[0]).toMatchObject({ inputTokens: 140 });
+    expect(over.usages[0]).not.toHaveProperty("cacheReadInputTokens");
+  });
+
+  describe("behind a wrapper that builds the usage again", () => {
+    const ledger = () =>
+      createSpendBudgetLedger({ policy: { maxRunUsd: 1, priceTable: { chat: PRICE } } });
+
+    it.each([
+      [
+        "createSpendBudgetedModelProvider",
+        (provider: ModelProvider) => createSpendBudgetedModelProvider(provider, ledger()),
+      ],
+      [
+        "createRunCappedModelProvider",
+        (provider: ModelProvider) => createRunCappedModelProvider(provider, ledger()),
+      ],
+    ] as const)("%s, streamed and not", async (_name, wrap) => {
+      for (const streamed of [true, false]) {
+        const record = async (cached_tokens: number) => {
+          const provider = FAMILIES["chat completions"]!.make(chat({ cached_tokens }), streamed);
+          const run = await drive(wrap(streamed ? provider : withoutStream(provider)), false);
+          expect(run.failure).toBeUndefined();
+          return run.usages[0]!;
+        };
+        expect(await record(60)).toMatchObject({ ...tokens, cacheReadInputTokens: 60 });
+        const over = await record(140);
+        expect(over).toMatchObject(tokens);
+        expect(over.costUsd).toBeCloseTo(allRead, 12);
+        expect(over).not.toHaveProperty("cacheReadInputTokens");
+      }
+    });
+
+    it("withModelResponseCache, on the first answer and on a hit", async () => {
+      const records = async (cached_tokens: number) => {
+        let calls = 0;
+        const inner = FAMILIES["chat completions"]!.make(chat({ cached_tokens }), false);
+        const cached = withModelResponseCache(
+          {
+            id: inner.id,
+            supports: inner.supports,
+            generate: (request) => {
+              calls++;
+              return inner.generate(request);
+            },
+          },
+          new InMemoryModelResponseCache(),
+        );
+        // Two runs differ in their ids, so the second request is answered from the first one's entry by hand.
+        let first: ModelRequest | undefined;
+        const provider: ModelProvider = {
+          id: cached.id,
+          supports: cached.supports,
+          generate: (request) => cached.generate((first ??= request)),
+        };
+        const usages = [
+          ...(await drive(provider, false)).usages,
+          ...(await drive(provider, false)).usages,
+        ];
+        expect([calls, usages.length]).toEqual([1, 2]);
+        return usages;
+      };
+      for (const record of await records(60))
+        expect(record).toMatchObject({ cacheReadInputTokens: 60 });
+      for (const record of await records(140)) {
+        expect(record).toMatchObject(tokens);
+        expect(record).not.toHaveProperty("cacheReadInputTokens");
+      }
+    });
+
+    it("withTextToolCalling, when a reply is asked for again", async () => {
+      const tool: ToolDefinition = {
+        name: "look",
+        description: "Look.",
+        inputSchema: { type: "object", properties: {} },
+        execute: async () => ({}),
+      };
+      const twice = (...reads: readonly [number, number]): ModelProvider => {
+        let call = 0;
+        return withTextToolCalling(
+          FAMILIES["chat completions"]!.make({}, false, {
+            fetch: async () => {
+              const content = call === 0 ? "Not in the format." : "Final Answer: Done.";
+              const usage = chat({ cached_tokens: reads[call++]! });
+              const message = { role: "assistant", content };
+              return Response.json({
+                id: "c",
+                choices: [{ index: 0, finish_reason: "stop", message }],
+                usage,
+              });
+            },
+          }),
+          { onlyWhenNoNativeTools: false },
+        );
+      };
+      // The managed records have one entry for each request the wrapper sent.
+      const { failure, usages } = await drive(twice(140, 60), false, { buildTools: () => [tool] });
+      expect(failure).toBeUndefined();
+      expect(usages.map(({ cacheReadInputTokens }) => cacheReadInputTokens)).toEqual([
+        undefined,
+        60,
+      ]);
+      // The answer's own usage is the sum of both.
+      const summed = async (...reads: readonly [number, number]) => {
+        const { usage } = await twice(...reads).generate({
+          agent: { id: "a", name: "a", instructions: "", model: "chat" },
+          messages: [{ role: "user", content: "Look." }],
+          tools: [tool],
+          modalities: ["text"],
+        });
+        expect(usage).toMatchObject({ inputTokens: 200, outputTokens: 10 });
+        return cachedInputUsage(usage, 200);
+      };
+      expect(await summed(60, 60)).toEqual({ cacheReadInputTokens: 120 });
+      expect(await summed(140, 60)).toBeUndefined();
+      expect(await summed(60, 140)).toBeUndefined();
+    });
   });
 });
 

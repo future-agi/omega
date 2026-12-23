@@ -4428,7 +4428,7 @@ function withAnthropicCompactionUsage(usage: ModelUsage | undefined, rawUsage: u
   if (usage?.totalTokens !== undefined) out.totalTokens = sum("totalTokens")!;
   const written = counted.reduce((total, pass) => total + (pass.outputTokens ?? 0), 0);
   if (written > 0) out.compactionOutputTokens = written;
-  return out;
+  return carryCappedCacheReport([usage, ...counted], out);
 }
 
 /** The validated, de-duplicated `betas` option of an Anthropic Messages provider, read as an own field. */
