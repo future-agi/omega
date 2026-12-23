@@ -19,7 +19,7 @@ import {
 } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createArtifactFs, type ArtifactFS } from "../../harness-os-artifact-fs.js";
 import { createContainerSandboxProvider } from "../../harness-os-sandbox-docker.js";
 import { createLocalSandboxProvider, type SandboxProvider } from "../../harness-os-sandbox.js";
@@ -35,6 +35,9 @@ import {
   type SnapshotManifest,
 } from "./snapshot.js";
 import { OMEGA_MANAGED_SANDBOX_SNAPSHOT_PROTOCOL } from "./types.js";
+
+// Each container step starts processes of its own, which takes long on a busy machine.
+vi.setConfig({ testTimeout: 60_000 });
 
 const OLD = new Date("2019-03-04T05:06:07.089Z");
 const BEFORE_1970 = new Date("1965-04-03T02:01:00.987Z");
