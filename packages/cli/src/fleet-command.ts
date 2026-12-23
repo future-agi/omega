@@ -1035,7 +1035,7 @@ async function runTrigger(args: readonly string[], io: FleetCommandIo): Promise<
       writeErr(io, "Usage: omega fleet trigger rotate <triggerId> [--grace-seconds <n>] [options]\n");
       return 2;
     }
-    const graceRaw = flagValue(rest, "--grace-seconds");
+    const graceRaw = flagValue(rest, "--grace-seconds"); if (graceRaw !== undefined && !isNumber(graceRaw)) return refuseNumber(io, "--grace-seconds", graceRaw, "a number of seconds such as 60");
     const body: JsonRecord = graceRaw !== undefined ? { previousSecretGraceSeconds: Number(graceRaw) } : {};
     const res = await httpRequest(ctx, "POST", `/workspace/triggers/${seg(triggerId)}/rotate`, { body });
     if (!res.ok) return renderHttpError(ctx, res, `rotate trigger ${triggerId}`);
@@ -1217,11 +1217,17 @@ async function runBudget(args: readonly string[], io: FleetCommandIo): Promise<n
 
   if (action === "set") {
     const capId = flagValue(rest, "--cap-id");
-    const limitMicrosRaw = flagValue(rest, "--limit-micros");
+    const limitMicrosRaw = capId === undefined ? undefined : flagValue(rest, "--limit-micros"); // only together with --cap-id
     const dailyUsd = flagValue(rest, "--daily-usd");
     const monthlyUsd = flagValue(rest, "--monthly-usd");
     const perRunUsd = flagValue(rest, "--per-run-usd");
     let expectedRevision = flagValue(rest, "--expected-revision");
+    if (limitMicrosRaw === undefined && dailyUsd === undefined && monthlyUsd === undefined && perRunUsd === undefined) {
+      writeErr(io, "Usage: omega fleet budget set (--daily-usd <n> | --monthly-usd <n> | --per-run-usd <n> | --cap-id <id> --limit-micros <n|null>) [options]\n");
+      return 2;
+    }
+    for (const [flag, raw] of [["--limit-micros", limitMicrosRaw], ["--daily-usd", dailyUsd], ["--monthly-usd", monthlyUsd], ["--per-run-usd", perRunUsd]] as const)
+      if (raw !== undefined && raw !== "null" && !isNumber(raw)) return refuseNumber(io, flag, raw, `${flag === "--limit-micros" ? "a number of micro-dollars such as 25000000 for $25" : "a number of dollars such as 25"}, or null for no limit`);
 
     const changes: Array<{ readonly capId: string; readonly limit: number | null }> = [];
     if (capId !== undefined && limitMicrosRaw !== undefined) {
@@ -1229,26 +1235,20 @@ async function runBudget(args: readonly string[], io: FleetCommandIo): Promise<n
     }
     if (dailyUsd !== undefined || monthlyUsd !== undefined || perRunUsd !== undefined || expectedRevision === undefined) {
       const current = await httpRequest(ctx, "GET", "/workspace/cost-caps", { query: compactQuery({ agentId, runId }) });
-      if (current.ok) {
-        const curObj = unwrapObject(current.value, ["budget", "costCaps", "data"]);
-        if (expectedRevision === undefined) expectedRevision = firstString(curObj, ["revision"]) ?? "";
-        const caps = extractArray(curObj, ["caps"]);
-        const findCap = (needles: readonly string[], fallback: string): string => {
-          for (const c of caps) {
-            const hay = `${firstString(c, ["capId", "id"]) ?? ""} ${firstString(c, ["label", "scope"]) ?? ""}`.toLowerCase();
-            if (needles.some((n) => hay.includes(n))) return firstString(c, ["capId", "id"]) ?? fallback;
-          }
-          return fallback;
-        };
-        if (dailyUsd !== undefined) changes.push({ capId: findCap(["daily", "day"], "daily"), limit: dailyUsd === "null" ? null : Math.round(Number(dailyUsd) * 1_000_000) });
-        if (monthlyUsd !== undefined) changes.push({ capId: findCap(["monthly", "month"], "monthly"), limit: monthlyUsd === "null" ? null : Math.round(Number(monthlyUsd) * 1_000_000) });
-        if (perRunUsd !== undefined) changes.push({ capId: findCap(["run", "per_run", "per-run"], "per_run"), limit: perRunUsd === "null" ? null : Math.round(Number(perRunUsd) * 1_000_000) });
-      }
-    }
-
-    if (changes.length === 0) {
-      writeErr(io, "Usage: omega fleet budget set (--daily-usd <n> | --monthly-usd <n> | --per-run-usd <n> | --cap-id <id> --limit-micros <n|null>) [options]\n");
-      return 2;
+      if (!current.ok) return renderHttpError(ctx, current, "update budget");
+      const curObj = unwrapObject(current.value, ["budget", "costCaps", "data"]);
+      if (expectedRevision === undefined) expectedRevision = firstString(curObj, ["revision"]) ?? "";
+      const caps = extractArray(curObj, ["caps"]);
+      const findCap = (needles: readonly string[], fallback: string): string => {
+        for (const c of caps) {
+          const hay = `${firstString(c, ["capId", "id"]) ?? ""} ${firstString(c, ["label", "scope"]) ?? ""}`.toLowerCase();
+          if (needles.some((n) => hay.includes(n))) return firstString(c, ["capId", "id"]) ?? fallback;
+        }
+        return fallback;
+      };
+      if (dailyUsd !== undefined) changes.push({ capId: findCap(["daily", "day"], "daily"), limit: dailyUsd === "null" ? null : Math.round(Number(dailyUsd) * 1_000_000) });
+      if (monthlyUsd !== undefined) changes.push({ capId: findCap(["monthly", "month"], "monthly"), limit: monthlyUsd === "null" ? null : Math.round(Number(monthlyUsd) * 1_000_000) });
+      if (perRunUsd !== undefined) changes.push({ capId: findCap(["run", "per_run", "per-run"], "per_run"), limit: perRunUsd === "null" ? null : Math.round(Number(perRunUsd) * 1_000_000) });
     }
 
     const res = await httpRequest(ctx, "PATCH", "/workspace/cost-caps", {
@@ -1543,6 +1543,16 @@ function renderHttpError(ctx: FleetContext, res: HttpResult, action: string, ext
     writeErr(ioOf(ctx), `fleet ${action} failed (HTTP ${res.status}): ${sanitizeLine(masked)}\n`);
   }
   return 1;
+}
+
+/** Whether a flag's value is a number the server can be sent: JSON has no NaN or Infinity and would carry `null`, which lifts a limit. */
+function isNumber(raw: string): boolean {
+  return raw.trim() !== "" && Number.isFinite(Number(raw) * 1_000_000);
+}
+
+function refuseNumber(io: FleetCommandIo, flag: string, raw: string, expected: string): number {
+  writeErr(io, `${flag} must be ${expected}, not "${sanitizeLine(raw)}". Nothing was changed.\n`);
+  return 2;
 }
 
 function maskSecrets(text: string, token?: string, extra?: readonly string[]): string {
