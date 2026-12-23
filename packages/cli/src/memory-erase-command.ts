@@ -521,7 +521,7 @@ function moreLine(hidden: number): string[] {
 }
 
 /** The flags `--verify-receipts` reads with it; a selector or an erase option is refused, so a re-check erases nothing. */
-const VERIFY_RECEIPTS_VALUE_FLAGS: readonly string[] = Object.freeze(["--store", "--receipt-dir"]);
+const VERIFY_RECEIPTS_VALUE_FLAGS: readonly string[] = Object.freeze(["--store", "--receipt-dir", "--session-store"]);
 const VERIFY_RECEIPTS_SWITCHES: readonly string[] = Object.freeze(["--verify-receipts", "--json"]);
 
 /** One receipt file's re-check: the file name, and the result, or `undefined` when the file is not a readable erase receipt. */
@@ -530,6 +530,8 @@ interface VerifiedReceiptFile {
   readonly result?: MemoryDeletionReceiptRecheck;
   /** The receipt was written when its record was already gone and holds no digest, so only the id is checked. */
   readonly idOnly?: true;
+  /** Set instead of `result` for the receipt of a chat session. */
+  readonly chat?: ChatSessionReceiptCheck;
 }
 
 /**
@@ -537,11 +539,12 @@ interface VerifiedReceiptFile {
  * against the store as it reads at the call, with the memory package's recheckMemoryDeletionReceipt (the id is absent, and no live
  * record or operation-log entry holds the receipt's keyed digest). One line per receipt that fails, then `N receipts re-checked: M
  * verified`; exit 0 when every receipt verifies, 3 otherwise. Value-free: ids and counts. Nothing is erased or written.
+ * The receipt of a chat session is checked against `--session-store` instead (chat-session-receipt.ts).
  */
 async function memoryEraseVerifyReceipts(io: MemoryEraseIo, json: boolean, values: ReadonlyArray<readonly [string, string]>, switches: ReadonlySet<string>, last: (...flags: string[]) => string | undefined): Promise<number> {
   const extra = [...values.map(([flag]) => flag).filter((flag) => !VERIFY_RECEIPTS_VALUE_FLAGS.includes(flag)), ...[...switches].filter((flag) => !VERIFY_RECEIPTS_SWITCHES.includes(flag))];
   if (extra.length > 0) {
-    return refuse(io, json, memoryEraseRefusal("MEMORY_ERASE_FLAG_REFUSED", `--verify-receipts re-checks a receipt folder and takes no ${[...new Set(extra)].join(", ")}. Nothing was erased.`, "Run omega memory erase --verify-receipts with --receipt-dir and --store only."), 2);
+    return refuse(io, json, memoryEraseRefusal("MEMORY_ERASE_FLAG_REFUSED", `--verify-receipts re-checks a receipt folder and takes no ${[...new Set(extra)].join(", ")}. Nothing was erased.`, "Run omega memory erase --verify-receipts with --receipt-dir, --store and --session-store only."), 2);
   }
   const storePath = last("--store") ?? DEFAULT_STORE;
   const receiptDir = last("--receipt-dir") ?? DEFAULT_RECEIPT_DIR;
@@ -554,28 +557,32 @@ async function memoryEraseVerifyReceipts(io: MemoryEraseIo, json: boolean, value
   if (names.length === 0) {
     return refuse(io, json, memoryEraseRefusal("MEMORY_ERASE_RECEIPT_DIR", `The receipt folder ${shown(receiptDir)} holds no receipt. Nothing was re-checked.`, "Pass --receipt-dir with the folder omega memory erase wrote its receipts to."), 1);
   }
-  try {
+  const sessionStorePath = last("--session-store") ?? ".omega/chat-sessions.json", chats = await checkChatSessionReceipts(receiptDir, names, sessionStorePath);
+  if (chats.size < names.length) try {
     await access(storePath, constants.R_OK);
   } catch {
     return refuse(io, json, memoryEraseRefusal("MEMORY_ERASE_STORE", `The store ${shown(path.basename(storePath))} does not exist or cannot be read, so no receipt can be re-checked against it.`, "Pass --store with the store the receipts were written from."), 1);
   }
-  const store = openMemoryFile(storePath);
+  let store: FileMemoryStore | undefined;
   const checked: VerifiedReceiptFile[] = [];
   for (const file of names) {
+    const chat = chats.get(file);
+    if (chat !== undefined) { checked.push({ file, chat }); continue; }
     const receipt = await readReceiptFile(path.join(receiptDir, file));
     const idOnly = receipt?.recordId !== undefined && receipt.found === false && receipt.contentSha256 === undefined;
-    checked.push(receipt === undefined ? { file } : { file, result: await recheckMemoryDeletionReceipt(store, receipt), ...(idOnly ? { idOnly } : {}) });
+    checked.push(receipt === undefined ? { file } : { file, result: await recheckMemoryDeletionReceipt((store ??= openMemoryFile(storePath)), receipt), ...(idOnly ? { idOnly } : {}) });
   }
-  const verified = checked.filter((entry) => entry.result?.verified === true).length;
+  const isVerified = (entry: VerifiedReceiptFile): boolean => (entry.chat ?? entry.result)?.verified === true, failed = checked.filter((entry) => !isVerified(entry));
+  const verified = checked.length - failed.length, stores = [...(chats.size < names.length ? [storePath] : []), ...(chats.size > 0 ? [sessionStorePath] : [])].map((file) => shown(path.basename(file))).join(" and ");
   const shownDir = `${shown(receiptDir).replace(/\/+$/u, "")}/`;
   output(io, json, {
-    store: storePath, receiptDir, verifyReceipts: true, checked: checked.length, verified,
-    receipts: checked.map(({ file, result, idOnly }) => (result === undefined ? { file, readable: false, verified: false } : { file, ...result, heldBy: [...result.heldBy], ...(idOnly ? { idOnly } : {}) }))
+    store: storePath, ...(chats.size > 0 ? { sessionStore: sessionStorePath } : {}), receiptDir, verifyReceipts: true, checked: checked.length, verified,
+    receipts: checked.map(({ file, result, idOnly, chat }) => (chat !== undefined ? { file, ...chat } : result === undefined ? { file, readable: false, verified: false } : { file, ...result, heldBy: [...result.heldBy], ...(idOnly ? { idOnly } : {}) }))
   }, [
-    ...checked.filter((entry) => entry.result?.verified !== true).map((entry) => `  ${failedReceiptLine(entry)}`),
-    `${checked.length} receipt${checked.length === 1 ? "" : "s"} re-checked: ${verified} verified (${shownDir} against ${shown(path.basename(storePath))})`,
-    ...idOnlyLine(checked),
-    ...(verified < checked.length ? ["Next: erase each copy named above, write a new receipt with omega memory delete <id> --erase --receipt-out <receipt-dir>/<id>.json, then run omega memory erase --verify-receipts again"] : [])
+    ...failed.map((entry) => `  ${entry.chat !== undefined ? failedChatReceiptLine(entry.chat, entry.file, sessionStorePath) : failedReceiptLine(entry)}`),
+    `${checked.length} receipt${checked.length === 1 ? "" : "s"} re-checked: ${verified} verified (${shownDir} against ${stores})`,
+    ...idOnlyLine(checked), ...chatReceiptLines(checked),
+    ...(failed.some((entry) => entry.chat === undefined) ? ["Next: erase each copy named above, write a new receipt with omega memory delete <id> --erase --receipt-out <receipt-dir>/<id>.json, then run omega memory erase --verify-receipts again"] : [])
   ]);
   return verified === checked.length ? 0 : ERASE_EXIT_UNVERIFIED;
 }
@@ -660,6 +667,39 @@ function failedReceiptLine({ file, result }: VerifiedReceiptFile): string {
   ];
   const id = result.kind === "block" ? `block ${shown(memoryBlockShortIdOf(result.id))}` : `memory ${shown(result.id)}`;
   return `${id}: ${causes.length > 0 ? causes.join("; ") : "a check could not run"} · VERIFY FAILED ✗`;
+}
+
+/** The receipts of chat sessions among `names`, each checked against the chat session store at `storePath`, by file name. The module is loaded only for one. */
+async function checkChatSessionReceipts(receiptDir: string, names: readonly string[], storePath: string): Promise<Map<string, ChatSessionReceiptCheck>> {
+  const found = new Map<string, ChatSessionReceiptCheck>();
+  for (const file of names) {
+    const body: unknown = await readFile(path.join(receiptDir, file), "utf8").then(JSON.parse).catch(() => undefined);
+    if (body === null || typeof body !== "object" || ownField(body, "kind") !== "chat-session") continue;
+    const module = await import("./chat-session-receipt.js"), receipt = module.chatSessionReceiptIn(body);
+    if (receipt !== undefined) found.set(file, await module.recheckChatSessionReceipt(storePath, file, receipt));
+  }
+  return found;
+}
+/** The line of a chat session's receipt that did not verify. */
+function failedChatReceiptLine(check: ChatSessionReceiptCheck, file: string, storePath: string): string {
+  const causes = [
+    ...(check.receiptChanged ? [`its receipt ${shown(file)} does not read as the erase wrote it`] : []),
+    ...(check.receiptUnverified ? ["its erase receipt reads verified=false"] : []),
+    ...(check.storeRead ? [] : [`the chat session store ${shown(storePath)} is not there or cannot be read as a whole`]),
+    ...(check.idPresent ? ["the chat session is in the store again"] : [])
+  ];
+  return `chat session ${shown(check.sessionId)}: ${causes.join("; ")} · VERIFY FAILED ✗`;
+}
+/** What the check of chat sessions leaves out, and the way on for one that failed. */
+function chatReceiptLines(checked: readonly VerifiedReceiptFile[]): string[] {
+  const chats = checked.flatMap(({ chat }) => (chat === undefined ? [] : [chat]));
+  const gone = chats.filter((chat) => chat.verified).length;
+  return [
+    ...(gone > 0 ? [`${gone} chat session${gone === 1 ? " is" : "s are"} gone from the store. A copy of the words under another session is not looked for: the receipt holds no digest of them`] : []),
+    ...(chats.some((chat) => !chat.storeRead) ? ["Next: pass --session-store with the chat session store of the erase"] : []),
+    ...(chats.some((chat) => chat.idPresent) ? ["Next: run the erase with --transcripts again for each chat session that is in the store again; it writes a new receipt"] : []),
+    ...(chats.some((chat) => !chat.idPresent && (chat.receiptChanged || chat.receiptUnverified)) ? ["Next: the receipt of a chat session that is gone is not written again. Erase what still holds its words, then move the receipt that failed out of the folder"] : [])
+  ];
 }
 
 // (S8): `--transcripts`, appended so no cited line above moves. The saved chat sessions the selection names (see
@@ -962,3 +1002,4 @@ function serverCopyWords(servers: readonly string[]): string[] {
   const one = servers.length === 1, more = servers.length - 3, named = servers.filter((_, index) => index < 3).map(shown).join(", ");
   return [`any copies of past turns sent to the TrajectDB server${one ? "" : "s"} at ${named}${more > 0 ? ` and ${more} more (--json names them)` : ""}, which only whoever runs ${one ? "that server" : "those servers"} can remove`];
 }
+import type { ChatSessionReceiptCheck } from "./chat-session-receipt.js";
