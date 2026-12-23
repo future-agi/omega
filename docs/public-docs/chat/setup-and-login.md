@@ -194,6 +194,12 @@ The vendors, their aliases, key and model variables, default models and wire for
 
 </details>
 
+### The default model
+
+When you name no model, a backend uses the newest generally available model of its line, in about the same price range; the [provider list](../integrations/models/index.md) has each one. When that default changes, the next interactive chat says so in one line. `/model`, `--model` and `OMEGA_<VENDOR>_MODEL` name another model. When the provider answers that your account cannot use the new default, Omega goes on with the previous one, says so in one line and remembers it; a model you named is never replaced. With `OPENAI_BASE_URL` or `ANTHROPIC_BASE_URL` at a server of your own, the default stays `gpt-4o` or `claude-opus-5-5`, because that server may not have the new one: name the model it serves.
+
+OpenAI bills a request with more than 272,000 input tokens at a higher price, so the default `gpt-6.2-sol` is given no longer prompt. `--max-budget-usd` counts the higher price either way.
+
 ### Model shorthands
 
 On the backends below, `/model <name>` takes a shorthand, in any letter case, and switches the backend you are on to the model it stands for. The line-mode chat and the full-screen terminal both do this. At launch, `--model` takes the same shorthands, as in `omega chat --backend anthropic --model fable`, and the catalog check reads the model a shorthand names. Any name the table does not list is used as typed. `gpt-5` is a shorthand here and names `gpt-5.5`.
@@ -206,7 +212,7 @@ In `/model --json` under `current`, and in `/status --json`, `model` is `claude-
 
 | Backend | Shorthands | Model |
 | --- | --- | --- |
-| `anthropic` | `opus` | `claude-opus-5-5` |
+| `anthropic` | `opus` | `claude-opus-5-6` |
 | `anthropic` | `sonnet` | `claude-sonnet-5-5` |
 | `anthropic` | `haiku` | `claude-haiku-5-5` |
 | `anthropic` | `fable` | `claude-fable-5-1`: Claude Fable 5.1, the newest Claude Fable. For Claude Fable 5, give its id, `claude-fable-5` |
@@ -214,10 +220,12 @@ In `/model --json` under `current`, and in `/status --json`, `model` is `claude-
 | `openai` | `4o`, `gpt-4o` | `gpt-4o` |
 | `google` | `gemini`, `gemini-flash` | `gemini-3.5-flash-lite` |
 | `google` | `gemini-pro` | `gemini-2.5-pro` |
-| `qwen` | `qwen`, `qwen-max` | `qwen-max` |
+| `qwen` | `qwen` | `qwen4-max` |
+| `qwen` | `qwen-max` | `qwen-max` |
 | `qwen` | `qwen-plus` | `qwen-plus` |
 | `moonshot` | `kimi`, `kimi-k2` | `kimi-k3.1-pro` |
-| `zai` | `glm`, `glm-4.6` | `glm-4.6` |
+| `zai` | `glm` | `glm-5.3-flashx` |
+| `zai` | `glm-4.6` | `glm-4.6` |
 | `zai` | `glm-4.5` | `glm-4.5` |
 | `zai` | `glm-air` | `glm-4.5-air` |
 | `perplexity` | `sonar` | `sonar` |
@@ -244,7 +252,7 @@ With no `--backend`, the chat decides in this order:
 
 Environment API keys cannot select a backend: `OPENAI_API_KEY` alone leaves chat on `echo`; pass `--backend openai` for OpenAI.
 
-Named vendors resolve credentials in order: stored OAuth/subscription token, vendor environment variable, `~/.omega/<vendor>.key`, `omega login` API key, then keyless `ollama`/`lmstudio`. These `/model` launches resolve without model turns or network calls:
+Named vendors resolve credentials in order: stored OAuth/subscription token, vendor environment variable, `~/.omega/<vendor>.key`, `omega login` API key, then keyless `ollama`/`lmstudio`. These `/model` launches resolve without model turns or calls to a vendor:
 
 <!-- verified-by: examples/docs/chat/ch1/backends.test.ts -->
 ```bash
@@ -277,11 +285,11 @@ $ omega chat --backend vertex
   setup required: No Vertex service-account credential found.
 ```
 
-Local backends resolve with no server running: the chat contacts a model only when you send a message. `OMEGA_OPENROUTER_MODEL` changed one vendor's default model. `omega setup --answers` saved a backend for the project, so a plain `omega chat` used it. The last three found no credential and opened setup mode, naming what to set.
+Local backends resolve with no server running: the chat contacts a model only when you send a message. With the server running and no model named, `ollama` and `lmstudio` use a model it has. `OMEGA_OPENROUTER_MODEL` changed one vendor's default model. `omega setup --answers` saved a backend for the project, so a plain `omega chat` used it. The last three found no credential and opened setup mode, naming what to set.
 
 <details><summary>Source</summary>
 
-The backend order is `resolveChatBackend`, `packages/cli/src/chat/backend-resolution.ts:203-502`: the canonical `--model` path `:206-212`, a vendor `:214-261`, the implicit Vertex AI route `:263-292`, `gateway` `:294-305` (and `OMEGA_CHAT_LIVE` with no backend, `:425-430`), `vertex` `:313-322`, `echo` `:323-345` (where a `--model` with no backend to run on is refused), a custom provider `:347-355`. The credential order is `packages/cli/src/connect/backend.ts:806-812`. A saved backend is injected as `--backend` by `packages/cli/src/chat/config.ts:832-836`; the user-level file is `packages/cli/src/chat/config.ts:424-427`.
+The backend order is `resolveChatBackend`, `packages/cli/src/chat/backend-resolution.ts:203-502`: the canonical `--model` path `:206-212`, a vendor `:214-261`, the implicit Vertex AI route `:263-292`, `gateway` `:294-305` (and `OMEGA_CHAT_LIVE` with no backend, `:425-430`), `vertex` `:313-322`, `echo` `:323-345` (where a `--model` with no backend to run on is refused), a custom provider `:347-355`. The credential order is `packages/cli/src/connect/backend.ts:818-824`. A saved backend is injected as `--backend` by `packages/cli/src/chat/config.ts:832-836`; the user-level file is `packages/cli/src/chat/config.ts:424-427`.
 
 </details>
 
@@ -470,7 +478,7 @@ Then `TEAM_VLLM_KEY=... omega chat --backend team-vllm` uses it ([Pick a backend
 
 <details><summary>Source</summary>
 
-The local vendors are keyless with default base URLs, `packages/cli/src/connect/vendor-metadata.ts:187-205`; Ollama's follows `OLLAMA_HOST`, `packages/cli/src/connect/backend.ts:1205-1207`. `gateway` builds core's `gatewayModel` (`packages/core/src/framework.ts:4689-4700`), a Chat Completions provider, and refuses to start without `OMEGA_MODEL_BASE_URL`, `packages/cli/src/chat/backend-resolution.ts:385-398`; the chat asks for each call's cost and reads it from a stream's final chunk or a reply's `x-agentcc-cost` header (`packages/cli/src/chat/gateway-billed-cost.ts:116-148`, `packages/cli/src/chat/gateway-billed-cost.ts:233-266`). The providers file path is `packages/cli/src/chat/custom-providers/path.ts:4-10`; its entries are validated by `packages/cli/src/chat/custom-providers/normalize.ts:12-42`, and reserved vendor ids are skipped at `packages/cli/src/chat/custom-providers/load.ts:21-31`.
+The local vendors are keyless with default base URLs, `packages/cli/src/connect/vendor-metadata.ts:187-205`; Ollama's follows `OLLAMA_HOST`, `packages/cli/src/connect/backend.ts:1220-1222`. `gateway` builds core's `gatewayModel` (`packages/core/src/framework.ts:4689-4700`), a Chat Completions provider, and refuses to start without `OMEGA_MODEL_BASE_URL`, `packages/cli/src/chat/backend-resolution.ts:385-398`; the chat asks for each call's cost and reads it from a stream's final chunk or a reply's `x-agentcc-cost` header (`packages/cli/src/chat/gateway-billed-cost.ts:116-148`, `packages/cli/src/chat/gateway-billed-cost.ts:233-266`). The providers file path is `packages/cli/src/chat/custom-providers/path.ts:4-10`; its entries are validated by `packages/cli/src/chat/custom-providers/normalize.ts:12-42`, and reserved vendor ids are skipped at `packages/cli/src/chat/custom-providers/load.ts:21-31`.
 
 </details>
 
@@ -564,7 +572,7 @@ No API key provided. Pass --key <value> or run interactively.
 
 <details><summary>Source</summary>
 
-Setup mode and the held message: the `setupRequired` record and the startup block, built when resolution fails in `packages/cli/src/chat/backend-resolution.ts:203-502`. The unknown-model refusal: `packages/cli/src/chat/backend-resolution.ts:295-334`; for a shorthand, the card keeps its clause (`packages/cli/src/chat/startup-runtime.ts:304-315`, `packages/cli/src/chat/startup-runtime.ts:356-360`). Keyless local servers resolve without contacting the server: `packages/cli/src/connect/backend.ts:1142-1153`. The unknown-vendor refusal, exit 2 and the closest vendors: `packages/cli/src/auth-command.ts:506-510`, `packages/cli/src/connect/vendor-argument.ts:96-115`, which shows the name only when it is a word within a typo of a vendor: `packages/cli/src/provider-name-refusal.ts:73-104`. An interactive or piped chat with an unknown backend exits 2 before it starts: `packages/cli/src/chat-command/unknown-backend-refusal.ts:27-60`. A prompt given as an argument skips setup mode: `packages/cli/src/chat-command/startup.ts:134-144`, and exits 2 for a backend the chat does not know: `packages/cli/src/chat/startup-runtime.ts:746-753`. Its turn failure, the fix and the resume command: `packages/cli/src/chat/one-shot-turn-failure.ts:75-118`.
+Setup mode and the held message: the `setupRequired` record and the startup block, built when resolution fails in `packages/cli/src/chat/backend-resolution.ts:203-502`. The unknown-model refusal: `packages/cli/src/chat/backend-resolution.ts:295-334`; for a shorthand, the card keeps its clause (`packages/cli/src/chat/startup-runtime.ts:304-315`, `packages/cli/src/chat/startup-runtime.ts:356-360`). Keyless local servers resolve without contacting the server: `packages/cli/src/connect/backend.ts:1157-1168`. The unknown-vendor refusal, exit 2 and the closest vendors: `packages/cli/src/auth-command.ts:506-510`, `packages/cli/src/connect/vendor-argument.ts:96-115`, which shows the name only when it is a word within a typo of a vendor: `packages/cli/src/provider-name-refusal.ts:73-104`. An interactive or piped chat with an unknown backend exits 2 before it starts: `packages/cli/src/chat-command/unknown-backend-refusal.ts:27-60`. A prompt given as an argument skips setup mode: `packages/cli/src/chat-command/startup.ts:134-144`, and exits 2 for a backend the chat does not know: `packages/cli/src/chat/startup-runtime.ts:746-753`. Its turn failure, the fix and the resume command: `packages/cli/src/chat/one-shot-turn-failure.ts:75-125`.
 
 </details>
 

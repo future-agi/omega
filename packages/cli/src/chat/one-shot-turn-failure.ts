@@ -11,7 +11,7 @@
  * resume command carries the launch's own --backend and --model. The caller exits 1.
  */
 import { VENDOR_PROFILES } from "../connect/backend.js";
-import { isAuthError, isNetworkError, isQuotaError, isRateLimitError, withoutQuotedText } from "./auth-error-hint.js";
+import { TOOL_CALLS_ON_FIX, isAuthError, isNetworkError, isQuotaError, isRateLimitError, toolsRefusal, withoutQuotedText } from "./auth-error-hint.js";
 import { isContextWindowFullError } from "./context-window-full.js"; import { chatProviderCatalogEntryForBackend } from "./provider-catalog.js";
 import { requestedChatBackend } from "./requested-backend.js";
 import { safeTuiDetailText } from "./tui/error-safety.js";
@@ -99,8 +99,17 @@ export function buildOneShotTurnFailure(input: OneShotTurnFailureInput): OneShot
         return { fix: `${name} is rate-limiting or overloaded. Wait a minute, ${again}.`, next: [] };
       case "quota":
         return { fix: `The ${name} account is out of credit or quota. Add credit with the provider, ${again}.`, next: [] };
-      default:
-        return { fix: isContextWindowFullError(withoutQuotedText(input.message)) ? "The chat, or this message, is longer than the model can read at once. Send a shorter message, or reopen the chat and type /compact." : otherFailureFix(input.message, name, input.model, again), next: [] };
+      default: {
+        const message = withoutQuotedText(input.message);
+        if (isContextWindowFullError(message)) return { fix: "The chat, or this message, is longer than the model can read at once. Send a shorter message, or reopen the chat and type /compact.", next: [] };
+        const tools = toolsRefusal(message);
+        if (tools === "server") return { fix: `S${TOOL_CALLS_ON_FIX.slice(1)}, ${again}.`, next: [] };
+        if (tools === "model" && backend === "ollama") {
+          return { fix: "Omega works with tools, and this model has none. Download one that has (`ollama pull qwen3:4b`), then run this command again with --model qwen3:4b.", next: ["ollama pull qwen3:4b"] };
+        }
+        if (tools === "model") return { fix: `Omega works with tools, and this model has none. Run this command again with a model that can call tools.`, next: [] };
+        return { fix: otherFailureFix(input.message, name, input.model, again), next: [] };
+      }
     }
   })();
   const resume = input.sessionId === undefined ? undefined : input.resume ?? `omega chat --session ${input.sessionId}`;

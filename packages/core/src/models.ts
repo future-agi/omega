@@ -1085,8 +1085,8 @@ export function normalizeChatToolParameterSchema(schema: JsonObject): JsonObject
         for (const [pk, pv] of Object.entries(v as Record<string, unknown>)) {
           props[pk] = visit(pv);
         }
-        out[k] = props;
-      } else if (k === "$defs" || k === "definitions") {
+        out[k] = props; // Anything but a map (null, [] or text from a hand-made schema) is no parameter list, and llama.cpp refuses the request for it.
+      } else if (k === "properties") { out[k] = {}; } else if (k === "$defs" || k === "definitions") {
         if (v !== null && typeof v === "object" && !Array.isArray(v)) {
           const defs: Record<string, unknown> = {};
           for (const [dk, dv] of Object.entries(v as Record<string, unknown>)) {

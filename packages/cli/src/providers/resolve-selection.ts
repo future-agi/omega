@@ -47,7 +47,7 @@ import { createGitLabOAuthFetch } from "../connect/gitlab-token-exchange.js";
 import { normalizeEnterpriseHost, resolveOAuthInferenceRoute } from "../connect/providers.js";
 import { OmegaProviderStore } from "./provider-store.js";
 import type { ProviderAccount, ProviderSecretMaterial } from "./account.js";
-import { carryModelProviderDefaults, modelProviderDeclaration } from "@omega/core";
+import { carryModelProviderDefaults, modelProviderDeclaration } from "@omega/core"; import { withOllamaContextWindow } from "../connect/ollama-context.js";
 
 export type SelectionFailureCode =
   | "unknown_provider"
@@ -439,10 +439,17 @@ function buildTransport(input: {
     : undefined;
 
   const exchangeFetch = copilotExchangeFetch ?? gitlabExchangeFetch;
+  const { firstByteTimeoutMs, streamIdleTimeoutMs, fetch: fetchImpl } = input;
+  const withLocalContextWindow = (provider: ModelProvider): ModelProvider => route.provider.id !== "ollama" ? provider : withOllamaContextWindow(provider, {
+    model: route.ref.modelId, baseUrl: common.baseUrl, apiKey: token(),
+    ...(firstByteTimeoutMs !== undefined ? { firstByteTimeoutMs } : {}),
+    ...(streamIdleTimeoutMs !== undefined ? { streamIdleTimeoutMs } : {}),
+    ...(fetchImpl !== undefined ? { fetch: fetchImpl } : {})
+  });
   switch (route.transport) {
     case "chat-completions":
       // The vendor's `toolChoice: "none"` handling, as on the core `vendor:model` route (Gemini as text, Groq's recovery).
-      return withVendorToolChoiceNoneRecovery(route.provider.id, new ChatCompletionsCompatibleProvider({
+      return withLocalContextWindow(withVendorToolChoiceNoneRecovery(route.provider.id, new ChatCompletionsCompatibleProvider({
         ...common,
         baseUrl: copilotBaseUrl,
         token: useCopilotExchange || useGitLabExchange ? () => "omega-managed-oauth" : common.token,
@@ -452,7 +459,7 @@ function buildTransport(input: {
         ...(input.reasoningEffort !== undefined && route.capabilities.reasoningEffort.value === "yes"
           ? { reasoningEffort: input.reasoningEffort }
           : {})
-      }));
+      })));
     case "responses":
       return new StructuredResponsesProvider({
         ...common,

@@ -14,7 +14,9 @@ export const CLASSIFIED_TURN_FAILURE_HEADLINES = Object.freeze({
   temporary: "Message failed: the AI provider hit a temporary request error.",
   safety: "Message failed: blocked by the AI provider's safety policy.",
   stalled: "Message failed: the model stream stalled before finishing.",
-  network: "Message failed: couldn't reach the AI provider.", window: "Message failed: this chat is longer than the model can read at once."
+  network: "Message failed: couldn't reach the AI provider.", window: "Message failed: this chat is longer than the model can read at once.",
+  tools: "Message failed: this model can't use tools, and Omega works with them.",
+  toolsOff: "Message failed: the model server has tool calls turned off."
 } as const);
 
 export type ClassifiedTurnFailureHeadline = (typeof CLASSIFIED_TURN_FAILURE_HEADLINES)[keyof typeof CLASSIFIED_TURN_FAILURE_HEADLINES];
@@ -308,7 +310,14 @@ export function decorateTurnError(message: string): string { if (isContextWindow
   if (isNetworkError(message)) {
     return withDetails([
       CLASSIFIED_TURN_FAILURE_HEADLINES.network,
-      "Fix: check your internet connection and resend."
+      "Fix: check your internet connection, or start your local model server, and resend."
+    ]);
+  }
+  const tools = toolsRefusal(message);
+  if (tools !== undefined) {
+    return withDetails([
+      CLASSIFIED_TURN_FAILURE_HEADLINES[tools === "server" ? "toolsOff" : "tools"],
+      `Fix: ${tools === "server" ? TOOL_CALLS_ON_FIX : "type /model to pick one that can"}, then resend.`
     ]);
   }
   return withDetails([
@@ -336,3 +345,12 @@ import { regExpReplace, regExpTest } from "../own-fields.js"; import { CONTEXT_W
 export function withoutQuotedText(reply: string): string {
   return regExpReplace(reply, /\\*["'](?:failed_generation|input)\\*["']\s*:\s*(?:"[^"\\]*(?:\\.[^"\\]*)*(?:"|$)|.*$)|\binput_value=.*$/gsu, "");
 }
+
+/** Why a request with tools was refused: the `model` has none (Ollama's words), or its `server` was started without them (vLLM, llama.cpp). */
+export function toolsRefusal(message: string): "model" | "server" | undefined {
+  if (/--enable-auto-tool-choice|tools param requires --jinja/iu.test(message)) return "server";
+  return /\bdoes not support tools\b/iu.test(message) ? "model" : undefined;
+}
+
+/** The start options that turn tool calls on, by server. */
+export const TOOL_CALLS_ON_FIX = "start the server again with tool calls on (vLLM: --enable-auto-tool-choice --tool-call-parser <name>; llama.cpp: --jinja)";

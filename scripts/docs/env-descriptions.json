@@ -285,7 +285,7 @@
     },
     "OMEGA_OLLAMA_MODEL": {
       "group": "Model endpoints",
-      "description": "Model for `omega chat --backend ollama` when `--model` is not passed (default `llama3.3`)."
+      "description": "Model for `omega chat --backend ollama` when `--model` is not passed (default: an installed model, else `llama3.3`)."
     },
     "LMSTUDIO_API_KEY": {
       "group": "Model endpoints",
@@ -293,7 +293,7 @@
     },
     "OMEGA_LMSTUDIO_MODEL": {
       "group": "Model endpoints",
-      "description": "Model for `omega chat --backend lmstudio` when `--model` is not passed (default `local-model`)."
+      "description": "Model for `omega chat --backend lmstudio` when `--model` is not passed (default: a model the server has, else `local-model`)."
     },
     "OMEGA_VERTEX_CREDS": {
       "group": "Vertex credentials",

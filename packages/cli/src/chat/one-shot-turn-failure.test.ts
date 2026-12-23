@@ -87,6 +87,13 @@ describe("one-shot turn failure", () => {
     }
   });
 
+  it("says what to do when the model, or the server it runs on, takes no tools", () => {
+    const ollama = 'Model provider gemma3:1b failed: 400 {"error":{"message":"registry.ollama.ai/library/gemma3:1b does not support tools","type":"invalid_request_error"}}';
+    expect(buildOneShotTurnFailure({ message: ollama, backend: "ollama", model: "gemma3:1b" })).toMatchObject({ cause: { kind: "other" }, next: ["ollama pull qwen3:4b"] });
+    const vllm = 'Model provider q failed: 400 {"error":{"message":"\\"auto\\" tool choice requires --enable-auto-tool-choice and --tool-call-parser to be set"}}';
+    expect(buildOneShotTurnFailure({ message: vllm, backend: "local-8000", model: "q" }).fix).toContain("Start the server again with tool calls on (vLLM: --enable-auto-tool-choice");
+  });
+
   it("points to the saved session only when the message was saved, with a resume command for the same model", () => {
     const saved = buildOneShotTurnFailure({
       message: OLLAMA_404,

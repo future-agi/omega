@@ -37,7 +37,7 @@ export interface LocalServerProbeResult {
   /** The model ids the server listed, in its order, deduplicated. Empty unless `listed`. */
   readonly models: readonly string[];
   /** The HTTP status, when the server answered. */
-  readonly status?: number;
+  readonly status?: number; /** Listed models the server says cannot call tools. */ readonly withoutTools?: readonly string[];
 }
 
 /** True for the vendors {@link probeLocalServer} can ask. */
@@ -94,15 +94,15 @@ export async function probeLocalServer(vendor: LocalServerVendor, options: Probe
   let result: LocalServerProbeResult;
   try {
     const response = await doFetch(url, { method: "GET", headers: { accept: "application/json" }, signal: controller.signal });
-    let models: readonly string[] | undefined;
+    let models: readonly string[] | undefined, withoutTools: readonly string[] = [];
     if (response.ok) {
       try {
-        models = localServerModelIds(vendor, await response.json());
+        const body: unknown = await response.json(); models = localServerModelIds(vendor, body); withoutTools = modelsWithoutTools(body);
       } catch {
         models = undefined;
       }
     }
-    result = { vendor, origin, url, running: true, listed: models !== undefined, models: models ?? [], status: response.status };
+    result = { vendor, origin, url, running: true, listed: models !== undefined, models: models ?? [], status: response.status, ...(withoutTools.length > 0 ? { withoutTools } : {}) };
   } catch {
     result = { vendor, origin, url, running: false, listed: false, models: [] };
   } finally {
@@ -128,16 +128,16 @@ export function isNonChatLocalModel(modelId: string): boolean {
 
 /**
  * Pick the best default chat model from an installed local-server list: prefer `preferred` when installed,
- * otherwise the first chat-capable model (skipping safety classifiers like `llama-guard*` and embedding models),
+ * otherwise the first chat-capable model (skipping safety classifiers like `llama-guard*`, embedding models and, when it can, `withoutTools`),
  * falling back to `models[0]` only when every installed model is non-chat.
  */
-export function bestLocalServerDefaultModel(models: readonly string[], preferred?: string): string | undefined {
+export function bestLocalServerDefaultModel(models: readonly string[], preferred?: string, withoutTools: readonly string[] = []): string | undefined {
   if (models.length === 0) return undefined;
   if (preferred !== undefined) {
     const exact = installedModelMatch(models, preferred);
     if (exact !== undefined) return exact;
   }
-  return models.find((id) => !isNonChatLocalModel(id)) ?? models[0];
+  return models.find((id) => !isNonChatLocalModel(id) && !withoutTools.includes(id)) ?? models.find((id) => !isNonChatLocalModel(id)) ?? models[0];
 }
 
 /**
@@ -147,7 +147,7 @@ export function bestLocalServerDefaultModel(models: readonly string[], preferred
 export function rememberedLocalServerModels(vendor: string, preferred?: string): readonly string[] | undefined {
   const probe = rememberedLocalServerProbe(vendor);
   if (probe === undefined || !probe.running || !probe.listed || probe.models.length === 0) return undefined;
-  const first = bestLocalServerDefaultModel(probe.models, preferred);
+  const first = bestLocalServerDefaultModel(probe.models, preferred, probe.withoutTools);
   return first === undefined ? probe.models : [first, ...probe.models.filter((id) => id !== first)];
 }
 
@@ -244,7 +244,7 @@ export function chooseLocalServerModel(
   }
   return {
     ok: true,
-    model: bestLocalServerDefaultModel(probe.models, VENDOR_PROFILES[probe.vendor].defaultModel) ?? probe.models[0]!
+    model: bestLocalServerDefaultModel(probe.models, VENDOR_PROFILES[probe.vendor].defaultModel, probe.withoutTools) ?? probe.models[0]!
   };
 }
 
@@ -274,4 +274,24 @@ export function withProbedLocalServers<T extends LocalServerOptionShape>(options
       ? { ...option, serverStatus }
       : { ...option, configured: true, defaultModel: installed[0]!, serverStatus };
   });
+}
+
+/** The models an Ollama `/api/tags` body lists with their capabilities and without `tools`; an older server lists none. */
+function modelsWithoutTools(body: unknown): readonly string[] {
+  const rows = (body as { readonly models?: unknown } | null)?.models;
+  return (Array.isArray(rows) ? rows : []).flatMap((row: { readonly name?: unknown; readonly capabilities?: unknown } | null) =>
+    typeof row?.name === "string" && Array.isArray(row.capabilities) && !row.capabilities.includes("tools") ? [row.name.trim()] : []);
+}
+
+/**
+ * The model a running local server answers with when nobody named one: the same choice `omega setup` makes. Undefined
+ * for a hosted vendor, and for a server that is not running or has no model, where the vendor's default stays and the
+ * failed turn says what to start or download.
+ */
+export async function installedLocalDefaultModel(vendor: ConnectVendor, options: ProbeLocalServerOptions): Promise<string | undefined> {
+  if (!isLocalServerVendor(vendor)) return undefined;
+  const { env, fetch: fetchImpl } = options;
+  const probe = await probeLocalServer(vendor, { ...(env !== undefined ? { env } : {}), ...(fetchImpl !== undefined ? { fetch: fetchImpl } : {}) });
+  const choice = probe.models.length > 0 ? chooseLocalServerModel(probe, undefined, "") : undefined;
+  return choice?.ok === true ? choice.model : undefined;
 }

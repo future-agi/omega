@@ -188,7 +188,16 @@ describe("decorateTurnError", () => {
   it("gives network failures a check-connection fix", () => {
     const out = decorateTurnError("fetch failed: connect ECONNREFUSED 203.0.113.1:443");
     expect(out).toContain("Message failed: couldn't reach the AI provider.");
-    expect(out).toContain("Fix: check your internet connection and resend.");
+    expect(out).toContain("Fix: check your internet connection, or start your local model server, and resend.");
+  });
+
+  it("names a model or a local server that takes no tools, without the server's own words", () => {
+    const model = decorateTurnError("Model provider gemma3:1b failed: 400 registry.ollama.ai/library/gemma3:1b does not support tools");
+    expect(model.split("\n").slice(0, 2)).toEqual(["Message failed: this model can't use tools, and Omega works with them.", "Fix: type /model to pick one that can, then resend."]);
+    expect(model).not.toContain("registry.ollama.ai");
+    const server = decorateTurnError('400 "auto" tool choice requires --enable-auto-tool-choice and --tool-call-parser to be set');
+    expect(server.split("\n")[0]).toBe("Message failed: the model server has tool calls turned off.");
+    expect(server).toContain("--enable-auto-tool-choice");
   });
 
   it("gives certificate failures one redacted trust-store remediation", () => {
