@@ -526,11 +526,11 @@ function selectionText(selection: MemoryEraseSelection): string {
   return selection.orgId !== undefined ? `${named}; org ${selection.orgId}` : named;
 }
 
-/** `requestedBy` when `--requested-by` is not given: the selector named (the owner, else the workspace, else the sessions). */
+/** `requestedBy` when `--requested-by` is not given: the selector named (the owner, else the workspace, else the sessions), masked like the rest of the receipt. */
 function requestedByDefault(selection: MemoryEraseSelection): string {
-  if (selection.ownerId !== undefined) return selection.ownerId;
-  if (selection.workspaceId !== undefined) return `workspace:${selection.workspaceId}`;
-  return `sessions:${(selection.sessionIds ?? []).join(",")}`;
+  if (selection.ownerId !== undefined) return redactSecretsInText(selection.ownerId, { values: environmentSecretValues() });
+  if (selection.workspaceId !== undefined) return redactSecretsInText(`workspace:${selection.workspaceId}`, { values: environmentSecretValues() });
+  return `sessions:${[...new Set((selection.sessionIds ?? []).map(storableSessionName))].join(",")}`;
 }
 
 function output(io: MemoryEraseIo, json: boolean, body: unknown, lines: readonly string[]): void {
@@ -987,7 +987,7 @@ function brainCopiesBody(copies: BrainCopiesErased, recordId?: string): { readon
 }
 
 import type { BrainCopiesErased } from "./chat/forget-brain-copies.js";
-import { tuiInputHistoryFilePath } from "./chat/tui/input-history-store.js"; import { storableSessionName } from "./chat/session-name.js";
+import { tuiInputHistoryFilePath } from "./chat/tui/input-history-store.js"; import { storableSessionName } from "./chat/session-name.js"; import { redactSecretsInText } from "@omega/core"; import { environmentSecretValues } from "./connect/known-secret-values.js";
 
 // ---- the user's local trajectories go with the user's saved sessions (chat/trajectory-erasure.ts) ----
 

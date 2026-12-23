@@ -13,9 +13,10 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { InMemoryMemoryStore, type ModelProvider } from "@omega/core";
+import { FileMemoryStore, InMemoryMemoryStore, type ModelProvider } from "@omega/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { chatCommand } from "../chat-command.js";
+import { memoryCommand } from "../memory-command.js";
 import { sessionsCommand } from "../sessions-command.js";
 
 const FIRST = ["sk", "proj-Ab3dEf6hIj9kLm2nOp5qRs8t"].join("-");
@@ -123,6 +124,38 @@ describe("two chats whose session names the store masks", () => {
     expect(text).toContain('"removed":1');
     expect([saved(HARBOUR), saved(LIGHTHOUSE)]).toEqual([0, 1]);
   });
+
+  for (const [selector, field] of [
+    ["--session-id", "sessionId"],
+    ["--user", "ownerId"],
+    ["--workspace-id", "workspaceId"],
+  ] as const) {
+    it(`an erase by ${selector} keeps such a name out of its receipts`, async () => {
+      const store = path.join(root, "memory.json");
+      const receipts = path.join(root, "receipts");
+      const named = FIRST;
+      await new FileMemoryStore(store).put({
+        scope: "session",
+        content: HARBOUR,
+        tags: [],
+        importance: 0.5,
+        metadata: {},
+        sessionId: "harbour",
+        [field]: named,
+      } as never);
+      let text = "";
+      const out = { write: (chunk: string) => ((text += chunk), true) };
+      await memoryCommand(
+        ["erase", "--store", store, selector, named, "--receipt-dir", receipts, "--json"],
+        { stdout: out, stderr: out } as never,
+      );
+      const files = readdirSync(receipts);
+      expect(files, text).toHaveLength(1);
+      const receipt = readFileSync(path.join(receipts, files[0]!), "utf8");
+      expect(JSON.parse(receipt)).toHaveProperty("requestedBy");
+      expect(receipt).not.toContain(named);
+    });
+  }
 
   it("/fork to such a name keeps both sessions", async () => {
     await chat(FIRST, [HARBOUR]);
