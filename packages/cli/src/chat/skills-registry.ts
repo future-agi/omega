@@ -70,7 +70,7 @@ export interface SkillPacksSnapshot {
   readonly journal: readonly SkillJournalEntry[];
   /** True when the journal is an intact keyed HMAC chain under this machine's journal key. */
   readonly journalOk: boolean;
-  readonly quarantined?: readonly SkillStoreQuarantine[]; /** Why none of the packs is used: a link leads them to another project. */ readonly held?: string;
+  readonly quarantined?: readonly SkillStoreQuarantine[];
 }
 
 export interface SkillStoreQuarantine {
@@ -115,7 +115,7 @@ export function loadSkillPacks(workspaceRoot: string, env: NodeJS.ProcessEnv = p
     const verification = held === undefined ? verifySkillArtifact(record.artifact, env) : { ok: false, blockedReason: held };
     return { record, verification, live: record.active && verification.ok };
   });
-  return { packs, journal, journalOk, ...(quarantined.length > 0 ? { quarantined } : {}), ...(held !== undefined ? { held } : {}) };
+  return { packs, journal, journalOk, ...(quarantined.length > 0 ? { quarantined } : {}) };
 }
 
 /** LIVE skills (active AND verified) — the ones whose `/skill-name` command + `@skill` mention apply. */

@@ -120,8 +120,9 @@ it("omega permissions names a call by its whole id, and a stored reason stays as
   };
   const listed = await run("list");
   expect(listed).toContain("  also for run=run_cli_2 session=session_cli_2 call=call_cli_2\n");
-  const approved = await run("approve", "perm_cli_1", "--reason", "Step 1 and step 2");
+  const reason = "Asked by run_cli_aaaaaaaaaaaaaaaaaaaaaaaaaaaa1 in step ";
+  const approved = await run("approve", "perm_cli_1", "--reason", `${reason}2`);
   expect(approved).toContain("Also for: run=run_cli_2 session=session_cli_2 call=call_cli_2\n");
-  expect(approved).toContain(`Reason: Step 1 and step ${HIDDEN}\n`);
+  expect(approved).toContain(`Reason: ${reason}${HIDDEN}\n`);
   expect(await run("grants")).not.toContain(HIDDEN);
 });
