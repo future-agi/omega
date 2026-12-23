@@ -72,7 +72,12 @@ export function chatsToErase(
 ): { readonly stores: readonly string[]; readonly left?: string } {
   const file = path.resolve(own);
   const folder = storeFolder(file);
-  const whole = [file, folder, path.join(folder, "records"), path.join(folder, "tool-output")] as const;
+  const whole = [
+    file,
+    folder,
+    path.join(folder, "records"),
+    path.join(folder, "tool-output"),
+  ] as const;
   const apart = apartOf(file, env);
   const kept = [apart, storeFolder(apart)].some((one) => existsSync(one)) ? [apart] : [];
   return chatsLeadOutside(whole, env)
