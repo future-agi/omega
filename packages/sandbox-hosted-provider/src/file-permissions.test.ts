@@ -1,6 +1,15 @@
 /** A managed sandbox on a hosted provider keeps the permissions of its files when it sleeps. No network: scripts run here. */
 import { spawnSync } from "node:child_process";
-import { chmodSync, lstatSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
+import {
+  chmodSync,
+  lstatSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -63,6 +72,44 @@ describe.skipIf(process.platform !== "linux")("a hosted provider", () => {
     ]);
     await managed.destroy("hosted");
   });
+
+  it("wakes a sandbox with as many files as it can put to sleep", async () => {
+    // Linux takes no longer argument, and each script is one argument of `sh -c`.
+    const argumentLimit = 128 * 1024;
+    const provider = createHostedSandboxProvider({ backend: shellBackend() });
+    const managed = createManagedSandbox({
+      provider,
+      artifacts: createArtifactFs({ root: path.join(base, "artifacts") }),
+      rootDir: path.join(base, "managed"),
+    });
+    const { workspace } = await managed.allocate({ id: "many", spec: {} });
+    // Three bytes to a letter, so that a count of letters is too low.
+    const folder = path.join(workspace!.rootDir, "\u6f22".repeat(80));
+    const file = (index: number): string => `${String(index).padStart(4, "0")}.sh`;
+    mkdirSync(folder);
+    // As many as the scripts of the sleep have room for: they name each file with two quotes and a space around it.
+    const count = Math.floor(
+      (argumentLimit - 1_500) / (Buffer.byteLength(path.join(folder, file(0))) + 3),
+    );
+    for (let index = 0; index < count; index += 1)
+      writeFileSync(path.join(folder, file(index)), "x", { mode: index % 2 === 0 ? 0o755 : 0o600 });
+
+    await managed.hibernate("many");
+    const root = (await managed.resume("many")).workspace!.rootDir;
+    const back = path.join(root, path.basename(folder));
+    expect(readdirSync(back)).toHaveLength(count);
+    for (let index = 0; index < count; index += 1)
+      expect([index, lstatSync(path.join(back, file(index))).mode & 0o7777]).toEqual([
+        index,
+        index % 2 === 0 ? 0o755 : 0o600,
+      ]);
+    const setting = scripts
+      .filter((script) => script.includes("chmod "))
+      .map((script) => Buffer.byteLength(script));
+    expect(setting.reduce((sum, bytes) => sum + bytes, 0)).toBeGreaterThan(argumentLimit);
+    expect(Math.max(...setting)).toBeLessThanOrEqual(argumentLimit / 2);
+    await managed.destroy("many");
+  }, 120_000);
 
   it("asks for no permissions when it only collects files", async () => {
     const provider = createHostedSandboxProvider({ backend: shellBackend() });
