@@ -28,7 +28,7 @@ Read this page to look up an option. The use cases, each with a tested example, 
 
 <details><summary>Source</summary>
 
-`packages/core/src/harness-os/process/types.ts:280-288`, `packages/core/src/harness-os/process/kernel.ts:121-127`, `packages/core/src/harness-os/process/budget.ts:80-90`, `packages/core/src/harness-os/process/budget.ts:111-114`.
+`packages/core/src/harness-os/process/types.ts:280-288`, `packages/core/src/harness-os/process/kernel.ts:129-135`, `packages/core/src/harness-os/process/budget.ts:80-90`, `packages/core/src/harness-os/process/budget.ts:111-114`.
 
 </details>
 
@@ -113,7 +113,7 @@ after 90 s: killed, wallMs 90000 (budget)
 
 <details><summary>Source</summary>
 
-`packages/core/src/harness-os/process/types.ts:53-91`, `packages/core/src/harness-os/process/types.ts:170-206`, `packages/core/src/harness-os/process/kernel.ts:192-245`, `packages/core/src/harness-os/process/budget.ts:43-68`, `packages/core/src/harness-os/process/kernel.ts:345-358`, `packages/core/src/harness-os/process/tree.ts:13-18`.
+`packages/core/src/harness-os/process/types.ts:53-91`, `packages/core/src/harness-os/process/types.ts:170-206`, `packages/core/src/harness-os/process/kernel.ts:202-256`, `packages/core/src/harness-os/process/budget.ts:43-68`, `packages/core/src/harness-os/process/kernel.ts:357-370`, `packages/core/src/harness-os/process/tree.ts:13-18`.
 
 </details>
 
@@ -217,7 +217,7 @@ Every call moves a process only along this table. Any other move throws `illegal
 
 <details><summary>Source</summary>
 
-`packages/core/src/harness-os/process/types.ts:208-278`, `packages/core/src/harness-os/process/types.ts:355-362`, `packages/core/src/harness-os/sdk/process-stop.ts:143-153`, `packages/core/src/harness-os/sdk/process-stop.ts:171-182`, `packages/core/src/harness-os/process/kernel.ts:255-274`, `packages/core/src/harness-os/process/kernel.ts:300-343`, `packages/core/src/harness-os/process/kernel.ts:401-482`, `packages/core/src/harness-os/process/lifecycle.ts:26-36`, `packages/core/src/harness-os/process/tree.ts:49-58`, `packages/core/src/harness-os/process/tree.ts:177-212`.
+`packages/core/src/harness-os/process/types.ts:208-278`, `packages/core/src/harness-os/process/types.ts:355-362`, `packages/core/src/harness-os/sdk/process-stop.ts:143-153`, `packages/core/src/harness-os/sdk/process-stop.ts:171-182`, `packages/core/src/harness-os/process/kernel.ts:266-285`, `packages/core/src/harness-os/process/kernel.ts:311-355`, `packages/core/src/harness-os/process/kernel.ts:414-495`, `packages/core/src/harness-os/process/lifecycle.ts:26-36`, `packages/core/src/harness-os/process/tree.ts:49-58`, `packages/core/src/harness-os/process/tree.ts:177-212`.
 
 </details>
 
@@ -395,7 +395,7 @@ A preemption reaches running code only through the process table. A `defineAgent
 
 <details><summary>Source</summary>
 
-`packages/core/src/harness-os/process/tree.ts:61-100`, `packages/core/src/harness-os/process/tree.ts:241-308`, `packages/core/src/harness-os/process/kernel.ts:437-439`, `packages/core/src/harness-os/process/kernel.ts:498-505`, `packages/core/src/harness-os/process/snapshot.ts:33-61`, `packages/core/src/harness-os/runtime/durable-process-kernel.ts:52-82`, `packages/core/src/harness-os/runtime/durable-process-kernel.ts:118-175`, `packages/core/src/harness-os/runtime/durable-process-kernel.ts:182-208`. The controller pauses the process and defers its item: `packages/core/src/harness-os/runtime/preemption-controller.ts:112-121`; the task id is a receipt: `packages/core/src/harness-os/process-queue/scheduler.ts:181-184`.
+`packages/core/src/harness-os/process/tree.ts:61-100`, `packages/core/src/harness-os/process/tree.ts:241-308`, `packages/core/src/harness-os/process/kernel.ts:450-452`, `packages/core/src/harness-os/process/kernel.ts:511-518`, `packages/core/src/harness-os/process/snapshot.ts:33-61`, `packages/core/src/harness-os/runtime/durable-process-kernel.ts:52-82`, `packages/core/src/harness-os/runtime/durable-process-kernel.ts:118-175`, `packages/core/src/harness-os/runtime/durable-process-kernel.ts:182-208`. The controller pauses the process and defers its item: `packages/core/src/harness-os/runtime/preemption-controller.ts:112-121`; the task id is a receipt: `packages/core/src/harness-os/process-queue/scheduler.ts:181-184`.
 
 </details>
 
@@ -429,7 +429,7 @@ A Postgres snapshot row holds the snapshot's header and its process ids; each pr
 
 <details><summary>Source</summary>
 
-`packages/core/src/harness-os/runtime/durable-process-kernel.ts:45-50`, `packages/core/src/harness-os/runtime/durable-process-kernel.ts:84-106`, `packages/core/src/harness-os/runtime/durable-process-kernel.ts:113-215`, `packages/core/src/harness-os/runtime/durable-process-kernel.ts:246-265`, `packages/core/src/harness-os/process/kernel.ts:85-111`.
+`packages/core/src/harness-os/runtime/durable-process-kernel.ts:45-50`, `packages/core/src/harness-os/runtime/durable-process-kernel.ts:84-106`, `packages/core/src/harness-os/runtime/durable-process-kernel.ts:113-222`, `packages/core/src/harness-os/runtime/durable-process-kernel.ts:253-272`, `packages/core/src/harness-os/process/kernel.ts:91-117`.
 
 </details>
 

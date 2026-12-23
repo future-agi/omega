@@ -215,7 +215,7 @@ The same rule stops the report writer if the model's usage alone breaks `maxToke
 
 <details><summary>Source</summary>
 
-Budgets merged and kill by default: `packages/core/src/harness-os/sdk/internal.ts:163-180`. Strictly greater: `packages/core/src/harness-os/process/budget.ts:43-68`. Pressure, then kill: `packages/core/src/harness-os/process/kernel.ts:374-388`. The throw: `packages/core/src/harness-os/sdk/define-agent-process.ts:342-359`.
+Budgets merged and kill by default: `packages/core/src/harness-os/sdk/internal.ts:163-180`. Strictly greater: `packages/core/src/harness-os/process/budget.ts:43-68`. Pressure, then kill: `packages/core/src/harness-os/process/kernel.ts:387-401`. The throw: `packages/core/src/harness-os/sdk/define-agent-process.ts:342-359`.
 
 </details>
 
@@ -286,7 +286,7 @@ Failing every running process at boot is safe here because nothing from the new 
 
 <details><summary>Source</summary>
 
-Heartbeats and `markStale`: `packages/core/src/harness-os/process/kernel.ts:255-259`, `packages/core/src/harness-os/process/kernel.ts:401-429`, `packages/core/src/harness-os/process/types.ts:247-253`.
+Heartbeats and `markStale`: `packages/core/src/harness-os/process/kernel.ts:266-270`, `packages/core/src/harness-os/process/kernel.ts:414-442`, `packages/core/src/harness-os/process/types.ts:247-253`.
 
 </details>
 

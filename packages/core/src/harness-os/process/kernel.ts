@@ -10,7 +10,7 @@
  */
 
 import { createId } from "../../id.js";
-import { registerProcessTransaction } from "./transaction.js";
+import { createSaveSnapshot, registerProcessTransaction } from "./transaction.js";
 import {
   createAgentProcessRef,
   type AgentProcessKind,
@@ -70,6 +70,12 @@ type NormalizedSpendDelta = Pick<
   "costUsd" | "tokens" | "sandboxCpuMs" | "sandboxStorageBytes" | "realtimeMinutes"
 >;
 
+interface AddedSpendSource {
+  readonly index: Map<string, NormalizedSpendDelta>;
+  readonly sourceId: string;
+  readonly delta: NormalizedSpendDelta;
+}
+
 /** Create an empty agent process kernel. */
 export function createAgentProcessKernel(options?: AgentProcessKernelOptions): AgentProcessKernel {
   return new ProcessKernel(options);
@@ -113,6 +119,8 @@ export function restoreAgentProcessKernel(
 class ProcessKernel implements AgentProcessKernel {
   private processes = new Map<string, AgentProcessRecord>();
   private spendSourcesByProcess = new Map<string, Map<string, NormalizedSpendDelta>>();
+  /** Set on a staged kernel only: the spend sources it has added, which are not in the shared indexes yet. */
+  private addedSpendSources?: AddedSpendSource[];
   private readonly transitionListeners = new Set<AgentProcessTransitionListener>();
   private readonly now: () => number;
   private readonly defaultPolicy: AgentProcessPolicy;
@@ -135,14 +143,16 @@ class ProcessKernel implements AgentProcessKernel {
         // Every mutation stores a NEW record and never edits one in place, so the staged table can hold
         // the live record objects: a failed persist drops only the staged maps. Copying each record here
         // made every durable mutation O(all processes). The spend-source indexes ARE edited in place
-        // (recordSpend), so each one is copied.
+        // (recordSpend), so the staged kernel only notes what it adds, and publish adds it.
         staged.processes = new Map(this.processes);
-        staged.spendSourcesByProcess = new Map(
-          Array.from(this.spendSourcesByProcess, ([id, index]): [string, Map<string, NormalizedSpendDelta>] => [id, new Map(index)])
-        );
+        staged.spendSourcesByProcess = new Map(this.spendSourcesByProcess);
+        const addedSources: AddedSpendSource[] = [];
+        staged.addedSpendSources = addedSources;
         return {
           kernel: staged,
+          snapshot: () => createSaveSnapshot(staged.iso(), staged.listProcesses()),
           publish: () => {
+            for (const { index, sourceId, delta } of addedSources) index.set(sourceId, delta);
             this.processes = staged.processes;
             this.spendSourcesByProcess = staged.spendSourcesByProcess;
           }
@@ -239,9 +249,10 @@ class ProcessKernel implements AgentProcessKernel {
       toStatus: "starting",
       reason: `Spawned as ${identity.role}.`
     });
-    this.processes.set(id, withEvent);
+    const spawned = this.ownCopy(withEvent);
+    this.processes.set(id, spawned);
     this.spendSourcesByProcess.set(id, new Map());
-    return withEvent;
+    return spawned;
   }
 
   start(id: string, options?: AgentProcessLifecycleOptions): AgentProcessRecord {
@@ -317,7 +328,8 @@ class ProcessKernel implements AgentProcessKernel {
     let sourceIndex: Map<string, NormalizedSpendDelta> | undefined;
     if (sourceId !== undefined) {
       sourceIndex = this.requireSpendSourceIndex(id);
-      const prior = sourceIndex.get(sourceId);
+      const added = this.addedSpendSources?.find((source) => source.index === sourceIndex && source.sourceId === sourceId);
+      const prior = added?.delta ?? sourceIndex.get(sourceId);
       if (prior !== undefined) {
         const normalizedDelta = normalizeRecordSpendDelta(delta);
         if (!sameNormalizedSpendDelta(prior, normalizedDelta)) {
@@ -364,7 +376,8 @@ class ProcessKernel implements AgentProcessKernel {
       ...(sourceId !== undefined ? { metadata: { sourceId, delta: { ...normalizedDelta } } } : {})
     });
     if (sourceId !== undefined && sourceIndex !== undefined) {
-      sourceIndex.set(sourceId, normalizedDelta);
+      if (this.addedSpendSources === undefined) sourceIndex.set(sourceId, normalizedDelta);
+      else this.addedSpendSources.push({ index: sourceIndex, sourceId, delta: normalizedDelta });
     }
     if (isTerminal) {
       this.processes.set(id, record);
@@ -565,7 +578,15 @@ class ProcessKernel implements AgentProcessKernel {
     record: AgentProcessRecord,
     input: Omit<AgentProcessEvent, "protocol" | "id" | "seq" | "processId" | "at">
   ): AgentProcessRecord {
-    return appendProcessEvent(record, input, () => this.iso());
+    return appendProcessEvent(record, input.metadata === undefined ? input : { ...input, metadata: this.ownCopy(input.metadata) }, () => this.iso());
+  }
+
+  /**
+   * What a caller hands to a durable kernel (metadata, a memory scope) is copied once, when it comes in. The records
+   * are shared from then on, so a caller who uses the same object again would change what is already recorded.
+   */
+  private ownCopy<T>(value: T): T {
+    return this.addedSpendSources === undefined ? value : structuredClone(value);
   }
 
   private require(id: string): AgentProcessRecord {

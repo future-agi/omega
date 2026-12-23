@@ -1,9 +1,14 @@
 import { AgentProcessError } from "./errors.js";
-import type { AgentProcessKernelSnapshot } from "./snapshot.js";
-import type { AgentProcessKernel, AgentProcessTransition } from "./types.js";
+import {
+  AGENT_PROCESS_SNAPSHOT_VERSION,
+  OMEGA_AGENT_PROCESS_KERNEL_SNAPSHOT_PROTOCOL,
+  cloneRecord,
+  type AgentProcessKernelSnapshot
+} from "./snapshot.js";
+import type { AgentProcessKernel, AgentProcessRecord, AgentProcessTransition } from "./types.js";
 
 interface ProcessTransactionParticipant {
-  stage(): { kernel: AgentProcessKernel; publish(): void };
+  stage(): { kernel: AgentProcessKernel; snapshot(): AgentProcessKernelSnapshot; publish(): void };
   notify(transition: AgentProcessTransition): void;
 }
 
@@ -14,6 +19,40 @@ const active = new WeakSet<AgentProcessKernel>();
 
 export function registerProcessTransaction(kernel: AgentProcessKernel, participant: ProcessTransactionParticipant): void {
   participants.set(kernel, participant);
+}
+
+const liveRecords = new WeakMap<AgentProcessKernelSnapshot, readonly AgentProcessRecord[]>();
+
+/**
+ * The snapshot one save gets. Whoever reads `processes` gets copies, made at that moment, so a store that edits what
+ * it is given never edits the process table. A store that only turns the records into text asks
+ * `liveSnapshotRecords` and nothing is copied: a copy of every record cost time for every event ever recorded.
+ */
+export function createSaveSnapshot(capturedAt: string, records: readonly AgentProcessRecord[]): AgentProcessKernelSnapshot {
+  const snapshot: AgentProcessKernelSnapshot = {
+    protocol: OMEGA_AGENT_PROCESS_KERNEL_SNAPSHOT_PROTOCOL,
+    version: AGENT_PROCESS_SNAPSHOT_VERSION,
+    capturedAt,
+    processes: []
+  };
+  const settle = (processes: readonly AgentProcessRecord[]): readonly AgentProcessRecord[] => {
+    liveRecords.delete(snapshot);
+    Object.defineProperty(snapshot, "processes", { value: processes, writable: true, enumerable: true, configurable: true });
+    return processes;
+  };
+  Object.defineProperty(snapshot, "processes", {
+    get: () => settle(records.map(cloneRecord)),
+    set: settle,
+    enumerable: true,
+    configurable: true
+  });
+  liveRecords.set(snapshot, records);
+  return snapshot;
+}
+
+/** The table's own records behind a snapshot nobody has read or changed yet. They are for reading only. */
+export function liveSnapshotRecords(snapshot: AgentProcessKernelSnapshot): readonly AgentProcessRecord[] | undefined {
+  return liveRecords.get(snapshot);
 }
 
 /** Stage without changing the live table; persist before publishing either records or transitions. */
@@ -39,7 +78,7 @@ export function transactAgentProcessKernel<T>(
     }
     staged.kernel.onTransition((transition) => transitions.push(transition));
     result = mutate(staged.kernel);
-    persist(staged.kernel.snapshotKernel());
+    persist(staged.snapshot());
     staged.publish();
   } finally {
     active.delete(kernel);

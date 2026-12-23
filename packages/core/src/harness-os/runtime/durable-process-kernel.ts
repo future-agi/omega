@@ -11,7 +11,7 @@ import { mkdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import { isDeepStrictEqual } from "node:util";
 import path from "node:path";
-import { transactAgentProcessKernel } from "../process/transaction.js";
+import { liveSnapshotRecords, transactAgentProcessKernel } from "../process/transaction.js";
 
 import type {
   AgentProcessEvent,
@@ -210,8 +210,15 @@ function asPreemptible(kernel: AgentProcessKernel): PreemptibleProcessKernel {
 export function createFileProcessKernelSnapshotStore(snapshotPath: string): AgentProcessKernelSnapshotStore {
   return {
     loadSnapshot: () => readJsonSync<AgentProcessKernelSnapshot>(snapshotPath),
-    saveSnapshot: (snapshot) => writeJsonAtomicSync(snapshotPath, snapshot)
+    saveSnapshot: (snapshot) => writeJsonAtomicSync(snapshotPath, withLiveRecords(snapshot))
   };
+}
+
+/** The snapshot of a durable kernel's save with the records themselves in place of copies. The stores here only read them. */
+function withLiveRecords(snapshot: AgentProcessKernelSnapshot): AgentProcessKernelSnapshot {
+  const value = liveSnapshotRecords(snapshot);
+  if (value === undefined) return snapshot;
+  return Object.defineProperties({}, { ...Object.getOwnPropertyDescriptors(snapshot), processes: { value, enumerable: true } }) as AgentProcessKernelSnapshot;
 }
 
 /** Open a synchronous SQLite-backed process-kernel snapshot store. */
@@ -274,7 +281,8 @@ class AgentProcessKernelSqliteSnapshotStore implements AgentProcessKernelSnapsho
     return JSON.parse(String(row.payload_json)) as AgentProcessKernelSnapshot;
   }
 
-  saveSnapshot(snapshot: AgentProcessKernelSnapshot): void {
+  saveSnapshot(input: AgentProcessKernelSnapshot): void {
+    const snapshot = withLiveRecords(input);
     this.db.exec("BEGIN IMMEDIATE;");
     try {
       this.db
@@ -414,7 +422,8 @@ class AgentProcessKernelPostgresSnapshotStore implements AgentProcessKernelSnaps
     return snapshot;
   }
 
-  saveSnapshot(snapshot: AgentProcessKernelSnapshot): void {
+  saveSnapshot(input: AgentProcessKernelSnapshot): void {
+    const snapshot = withLiveRecords(input);
     const parts: string[] = ["BEGIN;"];
     const params: unknown[] = [];
     parts.push(`
