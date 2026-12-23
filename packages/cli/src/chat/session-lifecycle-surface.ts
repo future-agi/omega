@@ -46,7 +46,7 @@ import {
 } from "./session-handoff.js";
 import { isScheduleDaemonAlive, readScheduleDaemonHeartbeat, resolveScheduleDaemonHeartbeatPath } from "../schedule-daemon.js";
 import type { ChatCommandIo } from "./types.js"; import { COMPACT_SUMMARY_HEADER, readableCompactSummary } from "./auto-compaction.js"; import { sanitizeExternalTerminalText } from "./terminal-text-sanitizer.js"; import { countTranscriptTurns, isCompactionSummaryMessage, opensTranscriptTurn, summarizedTurnsFields, summarizedTurnsSuffix, transcriptRowTurns, type TranscriptRowTurn, type TranscriptTurnCount } from "./transcript-turns.js"; import { isRuntimeSteeringText } from "./tui/resumed-transcript.js";
-import { writeOut } from "./utils.js"; import { resolveMemoryStorePath } from "./memory-store-path.js"; import { chatMemoryFiles } from "./routed-memory-store.js"; import { hasOtherOwner, projectMemoriesOf, sharedCount, sharedKeptLines, storeArgument } from "./own-project-memories.js";
+import { writeOut } from "./utils.js"; import { resolveMemoryStorePath } from "./memory-store-path.js"; import { chatMemoryFiles } from "./routed-memory-store.js"; import { hasOtherOwner, projectMemoriesOf, sharedCount, ownerlessKeptLines, sharedKeptLines, storeArgument } from "./own-project-memories.js";
 import {
   buildWorkflowCockpitSummary,
   formatWorkflowCockpitSummary, formatWorkflowCockpitSummaryForUser,
@@ -345,6 +345,7 @@ async function runDeleteAll(
   // Another running chat would only save its session again: those are kept, and the receipt says so.
   const open = sessionsOpenElsewhere({ env: input.io.env ?? process.env });
   const isOwn = (record: DurableRunRecord): boolean => sessionUserMatches(stringOrUndefined(ownField(record.metadata ?? {}, CHAT_SESSION_USER_METADATA_KEY)), userId);
+  const isUnnamed = (record: DurableRunRecord): boolean => sessionUserMatches(stringOrUndefined(ownField(record.metadata ?? {}, CHAT_SESSION_USER_METADATA_KEY)), undefined);
   const records = saved.filter(isOwn);
   const idsOf = (list: readonly DurableRunRecord[]) => list.flatMap((record) => stringOrUndefined(record.metadata?.[CHAT_SESSION_METADATA_KEY]) ?? []);
   const person = {
@@ -352,12 +353,13 @@ async function runDeleteAll(
     ...(userId !== undefined ? { userId } : {}),
     ownSessions: new Set([currentSessionId, ...idsOf(records)]),
     otherSessions: new Set(idsOf(saved.filter((record) => !isOwn(record)))),
+    unnamedSessions: new Set(idsOf(saved.filter(isUnnamed))),
     openSessions: new Set([...open.keys()].filter((sessionId) => sessionId !== currentSessionId))
   };
-  const { own: memoryRecords, shared } = projectMemoriesOf(stored, person);
+  const { own: memoryRecords, shared, ownerless } = projectMemoriesOf(stored, person);
   const memoryFile = storeArgument(resolveMemoryStorePath(input.args ?? [], input.workspaceRoot, input.io.env ?? process.env), input.workspaceRoot);
   const sharedFiles = byFile.filter(({ records: held }) => projectMemoriesOf(held, person).shared.size > 0).map(({ file }) => (file === undefined ? memoryFile : storeArgument(file, input.workspaceRoot))).join(" or ");
-  const sharedLines = sharedKeptLines(shared, sharedFiles).map((line) => `${line}\n`).join(""), sharedFields = shared.size > 0 ? { sharedMemoryKept: sharedCount(shared) } : {};
+  const sharedLines = [...sharedKeptLines(shared, sharedFiles), ...ownerlessKeptLines(ownerless)].map((line) => `${line}\n`).join(""), sharedFields = { ...(shared.size > 0 ? { sharedMemoryKept: sharedCount(shared) } : {}), ...(ownerless > 0 ? { ownerlessMemoryKept: ownerless } : {}) };
   const isOpenElsewhere = (record: DurableRunRecord): boolean => {
     const sessionId = stringOrUndefined(record.metadata?.[CHAT_SESSION_METADATA_KEY]);
     return sessionId !== undefined && sessionId !== currentSessionId && open.has(sessionId);
@@ -382,7 +384,7 @@ async function runDeleteAll(
     if (parsed.json) {
       writeOut(input.io, `${JSON.stringify({ delete: preview })}\n`);
     } else {
-      writeOut(input.io, `\n  Delete-all preview for project ${input.projectId}: ${records.length} session${records.length === 1 ? "" : "s"} and ${memoryRecords.length} memory record${memoryRecords.length === 1 ? "" : "s"}.\n  Export first if needed: /export --json\n${wouldErase.map((line) => `${line}\n`).join("")}${sharedLines.replace(" is kept.", " would be kept.").replace(" are kept.", " would be kept.")}  Nothing was deleted. To continue: /delete --all confirm\n${openLine.replace("Kept", "Would keep")}\n`);
+      writeOut(input.io, `\n  Delete-all preview for project ${input.projectId}: ${records.length} session${records.length === 1 ? "" : "s"} and ${memoryRecords.length} memory record${memoryRecords.length === 1 ? "" : "s"}.\n  Export first if needed: /export --json\n${wouldErase.map((line) => `${line}\n`).join("")}${sharedLines.replaceAll(/ (?:is|are) kept(?=[.:])/gu, " would be kept")}  Nothing was deleted. To continue: /delete --all confirm\n${openLine.replace("Kept", "Would keep")}\n`);
     }
     return;
   }

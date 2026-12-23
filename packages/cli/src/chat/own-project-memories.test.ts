@@ -131,15 +131,20 @@ describe("/delete --all in a memory file that others use too", () => {
         ...ALWAYS_KEPT,
         "turn with no owner in the chat of nobody",
         "turn with no owner in the chat of pruned",
+        "workspace, no owner",
       ].sort(),
     );
     const how =
       "To remove one: omega memory list, then omega memory delete <id> --erase, both with --store .omega/chat-memory.json.";
-    expect(preview).toContain("1 session and 5 memory records");
+    expect(preview).toContain("1 session and 4 memory records");
     expect(preview).toContain(
       `  7 shared organisation, agent and workspace facts would be kept. ${how}\n`,
     );
-    expect(receipt).toContain("1/1 session cleared and 5/5 memory records erased");
+    expect(receipt).toContain("1/1 session cleared and 4/4 memory records erased");
+    const ownerless =
+      "they can be another person's. To remove them: /delete --all confirm in a chat without --user.";
+    expect(preview).toContain(`  3 memories without an owner would be kept: ${ownerless}\n`);
+    expect(receipt).toContain(`  3 memories without an owner are kept: ${ownerless}\n`);
     expect(receipt, "a longer text of a kept fact is no leftover").not.toContain(
       "could not be verified",
     );
@@ -164,6 +169,22 @@ describe("/delete --all in a memory file that others use too", () => {
       memoryDeleted: 3,
       sharedMemoryKept: 8,
     });
+    expect(JSON.parse(text!).delete).not.toHaveProperty("ownerlessMemoryKept");
+  });
+
+  it("deletes a workspace fact with no owner that names one of the person's chats", async () => {
+    await memory.put({
+      workspaceId: "app",
+      agentId: AGENT.id,
+      tags: [],
+      importance: 0.5,
+      content: "workspace, no owner, in the chat of alice",
+      scope: "workspace",
+      sessionId: "chat-alice",
+    });
+    const [text] = await deleteAs("alice", "/delete --all confirm --json");
+    expect(await contents()).not.toContain("workspace, no owner, in the chat of alice");
+    expect(JSON.parse(text!).delete).toMatchObject({ memoryDeleted: 5, ownerlessMemoryKept: 3 });
   });
 
   it("says nothing about shared facts when there are none", async () => {
@@ -171,7 +192,7 @@ describe("/delete --all in a memory file that others use too", () => {
       if (["agent", "org"].includes(scope) || ownerId === "bob") await memory.delete(id);
     }
     const [text] = await deleteAs("alice", "/delete --all confirm");
-    expect(text).toContain("5/5 memory records erased");
+    expect(text).toContain("4/4 memory records erased");
     expect(text).not.toContain("shared");
   });
 });

@@ -11,6 +11,8 @@ export interface MemoryPerson {
   /** The chat sessions of this person, and those of anyone else, in this project. */
   readonly ownSessions: ReadonlySet<string>;
   readonly otherSessions: ReadonlySet<string>;
+  /** The sessions among those that name no user. */
+  readonly unnamedSessions: ReadonlySet<string>;
   /** The sessions open in another running chat: they are kept, with their turns. */
   readonly openSessions: ReadonlySet<string>;
 }
@@ -19,6 +21,8 @@ export interface ProjectMemories {
   readonly own: readonly MemoryRecord[];
   /** How many stay because others use them too, by the word for their scope. */
   readonly shared: ReadonlyMap<string, number>;
+  /** How many with no owner stay in the chat of a named person: they can be anyone's. A chat that names no user deletes them. */
+  readonly ownerless: number;
 }
 
 const SHARED_SCOPES: Readonly<Record<string, string>> = {
@@ -36,13 +40,17 @@ export function hasOtherOwner(
   return typeof owner === "string" && owner.length > 0 && owner !== userId;
 }
 
-/** The person's own: the workspace's facts, the person's user facts and the turns of the person's chats. Never another owner's. */
+/**
+ * The person's own: the person's facts and the turns of the person's chats, never another owner's. A workspace fact with no owner belongs
+ * to a chat that names no user.
+ */
 export function projectMemoriesOf(
   stored: readonly MemoryRecord[],
   person: MemoryPerson,
 ): ProjectMemories {
   const shared = new Map<string, number>();
   const keep = (word: string) => void shared.set(word, (shared.get(word) ?? 0) + 1);
+  let ownerless = 0;
   const own = stored.filter((record) => {
     const workspaceId = ownField(record, "workspaceId");
     const other = hasOtherOwner(record, person.userId);
@@ -50,7 +58,10 @@ export function projectMemoriesOf(
       case "workspace":
         if (workspaceId !== person.projectId) return false;
         if (other) keep("workspace");
-        return !other;
+        if (other) return false;
+        if (person.userId === undefined || isOwnFact(record, person)) return true;
+        ownerless += 1;
+        return false;
       case "user":
         return (
           workspaceId === person.projectId &&
@@ -58,7 +69,10 @@ export function projectMemoriesOf(
           ownField(record, "ownerId") === person.userId
         );
       case "session":
-        return workspaceId === person.projectId && !other && isOwnTurn(record, person);
+        if (workspaceId !== person.projectId || other) return false;
+        if (isOwnTurn(record, person)) return true;
+        if (isUnnamedTurn(record, person)) ownerless += 1;
+        return false;
       default: {
         const word = SHARED_SCOPES[String(ownField(record, "scope"))];
         if (word !== undefined && (workspaceId === undefined || workspaceId === person.projectId))
@@ -67,16 +81,31 @@ export function projectMemoriesOf(
       }
     }
   });
-  return { own, shared };
+  return { own, shared, ownerless };
 }
 
-/** A turn with no owner belongs to the person of its session. When no session says whose it is, it is a chat's that names no user. */
+/** A memory with no owner belongs to the person of its session. When no session says whose it is, it is a chat's that names no user. */
 function isOwnTurn(record: MemoryRecord, person: MemoryPerson): boolean {
   const sessionId = ownField(record, "sessionId") ?? "";
   if (person.openSessions.has(sessionId)) return false;
   if (typeof ownField(record, "ownerId") === "string" || person.ownSessions.has(sessionId))
     return true;
   return person.userId === undefined && !person.otherSessions.has(sessionId);
+}
+
+/** Whether a chat that names no user would delete this turn with no owner. */
+function isUnnamedTurn(record: MemoryRecord, person: MemoryPerson): boolean {
+  const sessionId = ownField(record, "sessionId") ?? "";
+  if (person.openSessions.has(sessionId)) return false;
+  return person.unnamedSessions.has(sessionId) || !person.otherSessions.has(sessionId);
+}
+
+/** A workspace fact a named person owns, or that names one of the person's chats. */
+function isOwnFact(record: MemoryRecord, person: MemoryPerson): boolean {
+  return (
+    ownField(record, "ownerId") === person.userId ||
+    person.ownSessions.has(ownField(record, "sessionId") ?? "")
+  );
 }
 
 export function sharedCount(shared: ReadonlyMap<string, number>): number {
@@ -95,6 +124,16 @@ export function sharedKeptLines(
     words.length === 1 ? words[0]! : `${words.slice(0, -1).join(", ")} and ${words.at(-1)!}`;
   return [
     `  ${count} shared ${kinds} fact${count === 1 ? " is" : "s are"} kept. To remove one: omega memory list, then omega memory delete <id> --erase, both with --store ${store}.`,
+  ];
+}
+
+/** `  2 memories without an owner are kept: …`, or no line. */
+export function ownerlessKeptLines(count: number): readonly string[] {
+  if (count === 0) return [];
+  return [
+    count === 1
+      ? "  1 memory without an owner is kept: it can be another person's. To remove it: /delete --all confirm in a chat without --user."
+      : `  ${count} memories without an owner are kept: they can be another person's. To remove them: /delete --all confirm in a chat without --user.`,
   ];
 }
 
