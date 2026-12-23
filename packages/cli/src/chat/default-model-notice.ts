@@ -25,7 +25,7 @@ export function firstDefaultModelNotice(
   const announced = read === undefined || Array.isArray(read) ? {} : read;
   if (Object.hasOwn(announced, vendor) && announced[vendor] === model) return false;
   try {
-    writeChatConfigFileAtomically(file, { ...announced, [vendor]: model });
+    writeChatConfigFileAtomically(file, { ...announced, [vendor]: model }, false);
   } catch {
     // Shown again next time.
   }

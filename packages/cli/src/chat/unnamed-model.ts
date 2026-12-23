@@ -242,9 +242,8 @@ function names(value: unknown): readonly string[] {
 
 function writeChatModelMemory(env: NodeJS.ProcessEnv, memory: ChatModelMemory): boolean {
   try {
-    writeChatConfigFileAtomically(path.join(profileHome(env), CHAT_MODEL_MEMORY_FILE), {
-      ...memory,
-    });
+    const file = path.join(profileHome(env), CHAT_MODEL_MEMORY_FILE);
+    writeChatConfigFileAtomically(file, { ...memory }, false);
     return true;
   } catch {
     return false; // A read-only home costs the memory, never the chat.

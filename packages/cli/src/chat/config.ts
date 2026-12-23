@@ -917,15 +917,15 @@ export function readChatConfigFileForWrite(file: string): Record<string, unknown
  * Write a chat config document atomically (owner-only temp file + rename), so an interrupted write
  * can never leave a half-written — i.e. corrupt — chat.config.json behind: the exact file the
  * corrupt-file guard above then refuses to clobber. A NEW file is stamped with the current schema version, so the
- * next start has nothing to upgrade, back up or announce.
+ * next start has nothing to upgrade, back up or announce; `isConfig` is false for the small notes kept beside a config.
  */
 
-export function writeChatConfigFileAtomically(file: string, raw: Record<string, unknown>): void {
+export function writeChatConfigFileAtomically(file: string, raw: Record<string, unknown>, isConfig = true): void {
   ensurePrivateOmegaDir(path.dirname(file));
   // Onboarding / `/model` can write this before any session store opens: keep `.omega/` out of git.
   ensureOmegaDirGitignoreFor(file);
   const tmp = `${file}.tmp-${process.pid}-${Date.now()}`;
-  writeFileSync(tmp, `${JSON.stringify(existsSync(file) ? raw : { [CONFIG_VERSION_KEY]: CURRENT_CONFIG_VERSION, ...raw }, null, 2)}\n`, { mode: 0o600 });
+  writeFileSync(tmp, `${JSON.stringify(!isConfig || existsSync(file) ? raw : { [CONFIG_VERSION_KEY]: CURRENT_CONFIG_VERSION, ...raw }, null, 2)}\n`, { mode: 0o600 });
   replaceFileSync(tmp, file);
 }
 

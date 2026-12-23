@@ -656,7 +656,7 @@ describe("omega setup recognizes Anthropic OAuth as ready and supports interacti
       expect(out.text()).toContain("Claude Code found: /usr/local/bin/claude (signed in · max)");
       expect(out.text()).toContain("Ready. Model: claude-opus-5-5");
       expect((await freshStore.load()).credentials.anthropic).toBeUndefined();
-      expect(JSON.parse(readFileSync(path.join(freshHome, "config.json"), "utf8"))).toEqual({
+      expect(JSON.parse(readFileSync(path.join(freshHome, "config.json"), "utf8"))).toEqual({ _configVersion: 1,
         backend: "claude-code"
       });
     } finally {
