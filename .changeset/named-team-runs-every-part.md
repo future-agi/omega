@@ -6,4 +6,5 @@ Fixed: `runNamedTeam` and the `team_run` tool run every part the planner made, a
 
 Added: `leftOutParts` in the result of `runNamedTeam`, and of `team_run`, names each planned part that was left out because it repeats another, in one sentence with the part that runs for both.
 
-Upgrade: nothing to change in code. A named team with a plan of more than 20 parts now makes one member call for each of them; pass `limits: { maxSubtaskRuns: 20 }` to stop at 20 as before.
+Changed: the same team and task can make many more model calls and cost more. Each planned part is one member call, with no highest number: a plan of 150 parts that differ only by a name made 4 model calls in 1.9.0 and makes 152 now.
+Upgrade: to bound a named team, pass `limits: { maxSubtaskRuns: 20 }`, which stops it after 20 parts as before. The run is then `partial`, and its answer names the parts that did not start.
