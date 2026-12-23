@@ -600,7 +600,7 @@ A team-written tool of the full-screen terminal does not start with `--no-expose
 
 **Known limit.** On node 22 and 23, `--no-expose-wasm` breaks node's `fetch` and `WebSocket` in a sandboxed `node` body, because undici's HTTP parser is WebAssembly. A sandboxed `node` body reaches the network with `node:http` or `node:https`.
 
-A sandbox whose node rejects `--no-expose-wasm` and keeps `WebAssembly` with `--jitless` runs no forged `node` body. A call fails with `forge-sandbox: refused: the sandbox's node rejects --no-expose-wasm and does not show WebAssembly turned off with --jitless`, every test fails (a `throws` test too), and the process gets that message once per sandbox as a warning (`OMEGA_FORGE_SANDBOX_NO_WASM`).
+A sandbox whose node rejects `--no-expose-wasm` and keeps `WebAssembly` with `--jitless` runs no forged `node` body. A call fails with `forge-sandbox: refused: the sandbox's node rejects --no-expose-wasm and does not show WebAssembly turned off with --jitless`, every test fails (a `throws` test too), and the process gets that message once per sandbox as a warning (`OMEGA_FORGE_SANDBOX_NO_WASM`). When a start ends as node ends on a flag it rejects, and the sandbox does not run the forge's own `node -e` check, the refusal says that it is not known whether the body ran, and the body is not started again.
 
 The start-flag limitation holds for every forged `node` body in a sandbox: `runtime: "sandbox"`, `pureBodiesInSandbox`, the toolkit's `forgeSandbox`, `omega chat --forge-tools` and `omega code-worker`.
 
