@@ -6,7 +6,7 @@
  */
 import { createHash } from "node:crypto";
 import { builtInToolCallName } from "./built-in-tool-identity.js";
-import { ownField } from "./own-fields.js";
+import { ownField, ownJsonCopy } from "./own-fields.js";
 import type { JsonValue, Message, ToolDefinition } from "./types.js";
 
 /** Whether a repeated call `name` of `tool` runs again before it is answered: it is one of Omega's own tools. */
@@ -27,10 +27,10 @@ export function repeatedContentDigest(content: JsonValue): string {
     key === "elapsedMs"
       ? undefined
       : key === "paths" && Array.isArray(value)
-        ? [...value].sort()
+        ? Array.from(value).sort() // the copy below has no iterator to spread
         : value;
   return createHash("sha256")
-    .update(JSON.stringify(content, same) ?? "")
+    .update(JSON.stringify(ownJsonCopy(content), same) ?? "")
     .digest("base64");
 }
 

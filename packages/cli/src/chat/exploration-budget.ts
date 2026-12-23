@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { ownJsonCopy } from "../own-fields.js";
+import { ownField, ownJsonCopy } from "../own-fields.js";
 import {
   ExplorationController,
   type JsonObject,
@@ -203,7 +203,7 @@ function isRepeatForRuntime(
   tool: ToolDefinition,
   input: JsonObject,
 ): boolean {
-  if (tool.annotations?.repeatPolicy === undefined) return false;
+  if (ownField(ownField(tool, "annotations") ?? {}, "repeatPolicy") === undefined) return false;
   const seen = answeredByRuntime.get(budget) ?? new Set<string>();
   answeredByRuntime.set(budget, seen);
   const key = operationKey(tool.name, input);
@@ -231,7 +231,10 @@ export function withChatExplorationBudget(tools: readonly ToolDefinition[]): Too
             const budget = budgetFromRunContext(context.runContext);
             budget?.noteChange();
             // After a change the runtime gives a repeat in full, so it is a step of the exploration again.
-            if (budget !== undefined && tool.annotations?.readOnly !== true)
+            if (
+              budget !== undefined &&
+              ownField(ownField(tool, "annotations") ?? {}, "readOnly") !== true
+            )
               answeredByRuntime.delete(budget);
           }
         },
