@@ -884,7 +884,7 @@ const OMEGA_FINALIZATION_INSTRUCTION =
 
 /** The user-role turn that ends the retry after an empty reply (see the finalization block in `run`). */
 const OMEGA_FINALIZATION_CONTINUATION =
-  "Your previous reply was empty. Write the final answer to my request now, as plain text, from the conversation above.";
+  ASK_AGAIN.empty;
 
 export type OmegaFinalResponseFailureReason = "empty_response" | "tool_call_during_finalization" | "output_truncated";
 
@@ -5260,7 +5260,7 @@ export class OmegaRuntime {
           // messages out of the conversation (Anthropic) would otherwise see the same messages that already
           // produced silence. Transient: it is not written to the transcript.
           if (suppressThinkingThisTurn && !endsWithAnswerOnlyReask(turnMessages, turn)) {
-            turnMessages = [...turnMessages, { role: "user" as const, metadata: ASK_AGAIN, content: structuredTool ? "Call final_answer alone with the answer now." : OMEGA_FINALIZATION_CONTINUATION }];
+            turnMessages = [...turnMessages, { role: "user" as const, content: structuredTool ? ASK_AGAIN.finalAnswer : OMEGA_FINALIZATION_CONTINUATION }];
           }
         }
 
@@ -5282,17 +5282,17 @@ export class OmegaRuntime {
           turnMessages = [
             ...turnMessages,
             {
-              role: "user" as const, metadata: ASK_AGAIN,
+              role: "user" as const,
               content: thinkingOnlyAnswerOnly
                 ? THINKING_ONLY_ANSWER_NUDGE
                 : thinkingOnlyReaskWasTruncatedThisTurn
-                  ? "Your previous response hit the output length limit while thinking without executing a tool. Do NOT re-derive everything in a long reasoning block — keep reasoning under a few sentences and IMMEDIATELY issue one concrete tool call (write/edit a small incremental step or run a targeted command), or provide your concise final summary if all work is verified."
+                  ? ASK_AGAIN.truncated
                   : THINKING_ONLY_NUDGE
             }
           ];
         }
         // A model jump from a response with no tool call ends the next request on a transient user message.
-        if (middlewareModelNudgeThisTurn) turnMessages = [...turnMessages, { role: "user" as const, metadata: ASK_AGAIN, content: MIDDLEWARE_MODEL_NUDGE }];
+        if (middlewareModelNudgeThisTurn) turnMessages = [...turnMessages, { role: "user" as const, content: MIDDLEWARE_MODEL_NUDGE }];
 
         if (toolGuidanceContent.length > 0 && toolGuidanceSignal !== undefined) {
           turnMessages = [...turnMessages, {
@@ -7074,8 +7074,8 @@ export class OmegaRuntime {
               messages.push({
                 role: "user", metadata: { ...metadata, runtimeContinuation: "output_truncation", ...(answerOnly ? { answerOnly: true, capTurn: turn } : {}) },
                 content: answerOnly
-                  ? (structuredTool ? "Call final_answer alone with the answer now." : "Write the final answer now from the existing evidence, without calling tools.")
-                  : "Your previous response reached its output limit. Continue the task in smaller steps."
+                  ? (structuredTool ? ASK_AGAIN.finalAnswer : ASK_AGAIN.answerNow)
+                  : ASK_AGAIN.smallerSteps
               });
             }
             await onTurnCommitted?.({ index: turn, messages: [...messages], receiptCarry: receiptCarry.snapshot() }, context);
@@ -14081,7 +14081,7 @@ function sanitizedRunInput(input: RunInput): RunInput {
   const isAccessor = (key: string): boolean => descriptors[key] !== undefined && !("value" in descriptors[key]!);
   const content = sanitizeUserMessageContent(input.input);
   const historyValue = input.history;
-  const history = historyValue === undefined ? undefined : sanitizeUserMessages(historyValue);
+  const history = historyValue === undefined ? undefined : closeTurnHints(sanitizeUserMessages(historyValue));
   if (!content.changed && history?.changed !== true && !isAccessor("input") && !isAccessor("history")) return input;
   const plain = (key: string, value: unknown): PropertyDescriptor =>
     ({ value, enumerable: descriptors[key]?.enumerable ?? true, writable: true, configurable: true });
@@ -14413,7 +14413,7 @@ function takeScheduledApprovalPolicy(
 
 import { inToolBatchScope, stampToolBatchReceipt } from "./tool-batch-trace.js";
 
-import { ASK_AGAIN, RunTurnContext, latest as latestRunTurnContext, turnHintContent } from "./run-turn-context.js";
+import { ASK_AGAIN, RunTurnContext, closeTurnHints, latest as latestRunTurnContext, turnHintContent } from "./run-turn-context.js";
 export interface OmegaRuntimeRunOptions {
   /**
    * Text the model reads for this run only, such as a setting that changed since the last run. On a route that keeps turn

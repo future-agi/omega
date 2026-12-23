@@ -1,7 +1,6 @@
 // A thinking-only re-ask sends the request's reasoning effort one level lower per re-ask (xhigh → high → medium → low).
 // A request with no effort, or an effort off that ladder, is re-asked as it was sent.
 import { describe, expect, it } from "vitest";
-import { ASK_AGAIN } from "./run-turn-context.js";
 import { ProviderRegistry } from "./models.js";
 import { OmegaRuntime } from "./runtime.js";
 import { ToolRegistry } from "./tools.js";
@@ -84,7 +83,7 @@ describe("thinking-only re-ask reasoning effort", () => {
     expect(requests).toHaveLength(3);
     for (const request of requests) expect(Object.hasOwn(request, "reasoningEffort")).toBe(false);
     const [first, second, third] = requests.map(wire);
-    const withNudge = (request: ModelRequest) => wire({ ...request, messages: [...request.messages, { role: "user", metadata: ASK_AGAIN, content: NUDGE }] } as ModelRequest);
+    const withNudge = (request: ModelRequest) => wire({ ...request, messages: [...request.messages, { role: "user", content: NUDGE }] } as ModelRequest);
     expect(second).toBe(withNudge(requests[0]!));
     expect(third).toBe(second);
     expect(first).not.toBe(second);

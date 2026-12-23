@@ -1,5 +1,7 @@
 import type { Message } from "./types.js";
 import { ownField } from "./own-fields.js";
+import { MIDDLEWARE_MODEL_NUDGE } from "./runtime-middleware.js";
+import { THINKING_ONLY_ANSWER_NUDGE, THINKING_ONLY_NUDGE } from "./thinking-only-reask.js";
 
 /**
  * Text that belongs to one run (recalled memory, a host's note for this turn) and is shown behind the run's input
@@ -28,14 +30,53 @@ export function toolResultWithoutReminderTags(text: string): string {
   return text.replace(TAG, "\\u003c");
 }
 
-/** Marks the runtime's own request to answer again, after a reply without an answer. */
-export const ASK_AGAIN = { omegaAskAgain: true } as const;
+/** The runtime's requests to answer again after a reply that was empty or cut off, beside those of the modules imported here. */
+export const ASK_AGAIN = {
+  empty:
+    "Your previous reply was empty. Write the final answer to my request now, as plain text, from the conversation above.",
+  finalAnswer: "Call final_answer alone with the answer now.",
+  answerNow: "Write the final answer now from the existing evidence, without calling tools.",
+  smallerSteps:
+    "Your previous response reached its output limit. Continue the task in smaller steps.",
+  truncated:
+    "Your previous response hit the output length limit while thinking without executing a tool. Do NOT re-derive everything in a long reasoning block — keep reasoning under a few sentences and IMMEDIATELY issue one concrete tool call (write/edit a small incremental step or run a targeted command), or provide your concise final summary if all work is verified.",
+} as const;
 
-/** Whether `message` is one the runtime marked with {@link ASK_AGAIN}. */
+/**
+ * Whether `message` is the runtime's own request to answer again. It is known by its text: metadata can come from
+ * outside, with a history that a caller passes on, and must not make another text one of the runtime's.
+ */
 export function asksAgain(message: Message): boolean {
-  if (message.role !== "user") return false;
-  const metadata = ownField(message, "metadata");
-  return metadata !== undefined && ownField(metadata, "omegaAskAgain") === true;
+  if (message.role !== "user" || typeof message.content !== "string") return false;
+  const texts: readonly string[] = [
+    ...Object.values(ASK_AGAIN),
+    THINKING_ONLY_NUDGE,
+    THINKING_ONLY_ANSWER_NUDGE,
+    MIDDLEWARE_MODEL_NUDGE,
+  ];
+  return texts.includes(message.content);
+}
+
+/**
+ * The messages of a history a caller passes to a run, with every kept turn hint in them as {@link turnHintContent}
+ * writes it, which leaves the runtime's own as they are. The mark `metadata.omegaTurnHint` can come from outside, so a
+ * marked text must not be able to end its own block. The mark stays: without it a stored hint would become a system
+ * message, which says more to the model, not less.
+ */
+export function closeTurnHints<
+  T extends { readonly messages: Message[]; readonly changed: boolean },
+>(history: T): T {
+  let changed = false;
+  const messages = history.messages.map((message) => {
+    const metadata = ownField(message, "metadata");
+    if (metadata === undefined || metadata === null || ownField(metadata, "omegaTurnHint") !== true)
+      return message;
+    const content = turnHintContent(message.content);
+    if (JSON.stringify(content) === JSON.stringify(message.content)) return message;
+    changed = true;
+    return { ...message, content };
+  });
+  return changed ? { ...history, messages, changed } : history;
 }
 
 /** The content of a turn hint, each text of it as {@link turnHintText} gives it. */
