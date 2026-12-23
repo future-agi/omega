@@ -1,0 +1,79 @@
+import { describe, expect, it } from "vitest";
+import { agent, createOmega } from "./index.js";
+import { anthropicRefusesForcedTool, anthropicRefusesSampling } from "./anthropic-model-refusals.js";
+import { AnthropicMessagesProvider } from "./models.js";
+import type { JsonObject, ModelRequest } from "./types.js";
+
+const LOOK = { name: "look", description: "Looks", inputSchema: { type: "object", properties: {}, additionalProperties: false }, execute: () => ({ n: 7 }) };
+type Reply = readonly JsonObject[];
+const text = (value: string): Reply => [{ type: "text", text: value }];
+const call = (name: string): Reply => [{ type: "tool_use", id: "t1", name, input: {} }];
+
+/** An API that refuses what the newest models refuse, and else answers with `replies` in turn. */
+function claude(model: string, replies: readonly Reply[] = [text("ok")], options: object = {}) {
+  const bodies: JsonObject[] = [];
+  const fetch = (async (_url: unknown, init: RequestInit) => {
+    const body = JSON.parse(String(init.body)) as JsonObject;
+    bodies.push(body);
+    const refused = body.temperature !== undefined || body.top_p !== undefined || body.top_k !== undefined || (body.thinking as JsonObject | undefined)?.type === "enabled" ||
+      ["any", "tool"].includes(String((body.tool_choice as JsonObject | undefined)?.type));
+    if (refused) return Response.json({ type: "error", error: { type: "invalid_request_error", message: "refused" } }, { status: 400 });
+    const content = replies[Math.min(bodies.length, replies.length) - 1]!;
+    const message = { id: "m", type: "message", role: "assistant", content, stop_reason: content[0]!.type === "tool_use" ? "tool_use" : "end_turn", usage: { input_tokens: 1, output_tokens: 1 } };
+    if (body.stream !== true) return Response.json(message);
+    const events: JsonObject[] = [{ type: "message_start", message: { ...message, content: [], stop_reason: null } }, ...content.flatMap((block, index): JsonObject[] => [
+      { type: "content_block_start", index, content_block: block.type === "text" ? { type: "text", text: "" } : block },
+      ...(block.type === "text" ? [{ type: "content_block_delta", index, delta: { type: "text_delta", text: block.text! } }] : []), { type: "content_block_stop", index }
+    ]), { type: "message_delta", delta: { stop_reason: message.stop_reason }, usage: { output_tokens: 1 } }, { type: "message_stop" }];
+    return new Response(events.map((event) => `event: ${String(event.type)}\ndata: ${JSON.stringify(event)}\n\n`).join(""), { headers: { "content-type": "text/event-stream" } });
+  }) as typeof globalThis.fetch;
+  return { bodies, provider: new AnthropicMessagesProvider({ id: "anthropic:c", model, token: async () => "k", authMode: "api-key", fetch, ...options }) };
+}
+const request = (extra: object = {}): ModelRequest => ({ agent: { name: "a", instructions: "", model: "m" }, messages: [{ role: "user", content: "go" }], tools: [LOOK], modalities: ["text"], ...extra } as unknown as ModelRequest);
+async function last(events: AsyncIterable<{ kind: string; response?: unknown }>): Promise<unknown> {
+  let response: unknown;
+  for await (const event of events) if (event.kind === "model.stream.completed") response = event.response;
+  return response;
+}
+
+describe("which Claude models refuse a setting", () => {
+  it.each([
+    ["claude-opus-5-6", true, true], ["claude-sonnet-5-6", true, true], ["claude-opus-5-5", true, true], ["claude-sonnet-5-5", true, true],
+    ["claude-fable-5-2", true, true], ["claude-mythos-5-1", true, true], ["claude-fable-5", true, false], ["claude-haiku-5-5", true, false],
+    ["claude-opus-5", true, false], ["claude-sonnet-5", true, false], ["claude-opus-4-8", true, false], ["claude-opus-4-7", true, false],
+    ["claude-opus-4-6", false, false], ["claude-sonnet-4-5-20250929", false, false], ["claude-haiku-4-5", false, false],
+    ["us.anthropic.claude-opus-5-6-v1:0", true, true], ["arn:aws:bedrock:us-east-1:1:inference-profile/us.anthropic.claude-sonnet-5-6-v1:0", true, true],
+    ["claude-opus-5-6@20260401", true, true], ["anthropic/claude-opus-5.6", true, true], ["claude-opus-4-70", false, false], ["claude-opus-5-60", true, false], ["my-model", false, false]
+  ])("%s: sampling %s, forced tool %s", (model, sampling, forced) => {
+    expect([anthropicRefusesSampling(model), anthropicRefusesForcedTool(model)]).toEqual([sampling, forced]);
+  });
+});
+
+describe("a forced tool on a model that takes none", () => {
+  const named = { type: "tool", name: "look" } as const;
+  it.each([["required"], [named]])("is offered (%j), and a reply without a call says so", async (toolChoice) => {
+    const { bodies, provider } = claude("claude-opus-5-6");
+    expect(await provider.generate(request({ toolChoice }))).toMatchObject({ content: "ok", metadata: { toolChoiceNotMet: toolChoice } });
+    expect(await last(provider.stream(request({ toolChoice, parallelToolCalls: false })))).toMatchObject({ content: "ok", metadata: { toolChoiceNotMet: toolChoice } });
+    expect(bodies.map((body) => body.tool_choice)).toEqual([{ type: "auto" }, { type: "auto", disable_parallel_tool_use: true }]);
+  });
+
+  it("is met by a call of that tool", async () => {
+    const { provider } = claude("claude-opus-5-6", [call("look")]);
+    for (const toolChoice of ["required", named]) expect((await provider.generate(request({ toolChoice }))).metadata ?? {}).not.toHaveProperty("toolChoiceNotMet");
+  });
+
+  it("is still forced on a model that takes it", async () => {
+    const { bodies, provider } = claude("claude-opus-5");
+    await provider.generate(request({ toolChoice: "required" })).catch(() => {});
+    expect(bodies[0]!.tool_choice).toEqual({ type: "any" });
+  });
+
+  it.each([[[text("no")], true], [[call("look"), text("7")], false]])("is told on the run's result", async (replies, unmet) => {
+    const { provider } = claude("claude-opus-5-6", replies as Reply[]);
+    const spec = agent({ id: "a", name: "A", instructions: "Answer.", model: "anthropic:c", tools: ["look"] });
+    const omega = createOmega({ streaming: "off", maxTurns: 3, providers: [provider], tools: [LOOK], agents: [spec] } as never);
+    const result = await omega.runtime.run(omega.getAgent("a"), { input: "go" }, { initialToolChoice: "required" });
+    expect(Object.hasOwn(result.metadata ?? {}, "toolChoiceNotMet")).toBe(unmet);
+  });
+});

@@ -4841,7 +4841,7 @@ export class AnthropicMessagesProvider implements ModelProvider {
       const raw = (await response.json()) as JsonObject;
       assertNoDeniedProviderSearch(providerRequest.agent, this.id, raw, this.vendorQualifiedId);
       assertNoDeniedMcpToolUse(providerRequest.agent, this.id, raw);
-      const parsed = this.parseMessage(raw, providerRequest.tools, this.continuesCompaction(response));
+      const parsed = withUnmetToolChoice(this.parseMessage(raw, providerRequest.tools, this.continuesCompaction(response)), providerRequest, this.options.model);
       if (raw.stop_reason !== ANTHROPIC_SCHEMA_FAILURE) {
         const both = withDiscardedReply(parsed.usage, discarded);
         return both.metadata === undefined ? parsed : { ...parsed, ...both, metadata: { ...(parsed.metadata ?? {}), ...both.metadata } };
@@ -4972,7 +4972,7 @@ export class AnthropicMessagesProvider implements ModelProvider {
     const decline = state.decline();
     yield {
       kind: "model.stream.completed",
-      response: {
+      response: withUnmetToolChoice({
         content: state.content,
         ...(toolCalls.length ? { toolCalls } : {}),
         ...(completedUsage ? { usage: completedUsage } : {}),
@@ -4981,7 +4981,7 @@ export class AnthropicMessagesProvider implements ModelProvider {
         ...typedContentFields(anthropicReasoning(turnContent), anthropicTypedCitations(turnContent)),
         ...(responseMetadata !== undefined ? { metadata: responseMetadata } : {}),
         raw: state.rawSummary()
-      },
+      }, providerRequest, this.options.model),
       metadata: {
         providerId: this.id,
         api: "anthropic.messages",
@@ -5206,7 +5206,8 @@ export class AnthropicMessagesProvider implements ModelProvider {
     // Why the default server tools are not on this request: the agent lists no tools (reporting only; the request is as built).
     const leftOut = this.serverTools.length === 0 && this.defaultServerTools.length > 0 && !hint.hardBudget && !this.hardBudgeted &&
       serverTools.every((name) => !this.defaultServerTools.some((tool) => tool.name === name)) && offersNoServerTools(request.agent);
-    if (betas.length === 0 && edits.length === 0 && ttl === undefined && serverTools.length === 0 && optedOut.length === 0) return { appliedDefaults: undefined, ...counts };
+    const notSent = anthropicNotSent(request, this.options.model, { topK: this.topK });
+    if (betas.length === 0 && edits.length === 0 && ttl === undefined && serverTools.length === 0 && optedOut.length === 0 && notSent.length === 0) return { appliedDefaults: undefined, ...counts };
     const outputConfig = ownField(body, "output_config");
     const effort = isObject(outputConfig) && typeof ownField(outputConfig, "effort") === "string" ? String(ownField(outputConfig, "effort")) : undefined;
     // The defaults this provider turned on itself; an option that set one explicitly is not a default.
@@ -5220,6 +5221,7 @@ export class AnthropicMessagesProvider implements ModelProvider {
       appliedDefaults: {
         provider: "anthropic", betas, contextManagement: edits, ...(ttl !== undefined ? { cacheTtl: ttl } : {}), serverTools,
         ...(leftOut ? { serverToolsLeftOut: "the agent lists no tools (next to other agents, an agent with no tools list gets none)" } : {}),
+        ...(notSent.length > 0 ? { notSent } : {}),
         ...(effort !== undefined ? { effort } : {}), optedOut, optOut: defaultsOptOut(this, defaulted, ["serverTools"]),
         // What each billed default costs (the billed-defaults table); a five-minute cache bills nothing extra.
         ...costsField(defaulted.filter((name) => name !== "promptCacheTtl" || ttl === "1h"), serverTools)
@@ -5523,8 +5525,11 @@ export class AnthropicMessagesProvider implements ModelProvider {
     // `tool_choice` object (never top level); with no explicit choice it rides on the default `auto`. `none` offers no
     // tool call, so it carries no flag. `parallelToolCalls: true` or absent leaves the body unchanged.
     const serial = request.parallelToolCalls === false;
+    const forced = namedTool !== undefined || request.toolChoice === "required";
     const baseToolChoice: JsonObject | undefined = anthropicToolList.length === 0
       ? (historyOnlyTools.size > 0 ? { type: "none" } : undefined)
+      // A model that refuses a forced tool is offered it; `withUnmetToolChoice` marks a reply that calls none.
+      : forced && anthropicRefusesForcedTool(this.options.model) ? { type: "auto" }
       : namedTool !== undefined
         ? { type: "tool", name: toolNames.forward.get(namedTool) ?? sanitizeChatToolName(namedTool) }
         : request.toolChoice === "required"
@@ -10649,6 +10654,7 @@ function declareOpenRouterAnthropicCacheDefault(provider: ChatCompletionsCompati
 import { capDefaultModelOutputAllowance } from "./default-output-allowance.js";
 import { ThinkingBinding, anthropicBindsThinking } from "./anthropic-thinking-binding.js";
 import { takeModelResend } from "./model-resend-allowance.js";
+import { anthropicNotSent, anthropicRefusesForcedTool, withUnmetToolChoice } from "./anthropic-model-refusals.js";
 import { ANTHROPIC_SCHEMA_FAILURE, anthropicSchemaFailure, ranAtAnthropic, withDiscardedReply } from "./anthropic-schema-failure.js";
 
 /** Local model servers refuse a tool whose schema has no `properties` object ("properties must be an object"), which a tool without arguments may leave out. */

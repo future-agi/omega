@@ -4331,6 +4331,7 @@ export class OmegaRuntime {
               verifier: runAdversarialVerify.verifier
             };
       let finalResponse: ModelResponse | undefined;
+      let toolChoiceNotMet: JsonValue | undefined;
       // Follow the canonical answer when produced, before awaited traces, checkpoints and memory writes.
       // Terminal exits that retain its content (halt/handoff/decline) retain its production time too.
       let finalResponseProducedAtMs: number | undefined = runStartedAtMs;
@@ -6093,7 +6094,7 @@ export class OmegaRuntime {
             });
           streamCollected = true;
           if (verifierDraftForTurn !== undefined) verifierDraftForTurn.snapshot(response); foldReportedUsage(response.usage);
-          contextOverflowGuard.observeUsage(requestInputTokens(response));
+          contextOverflowGuard.observeUsage(requestInputTokens(response)); toolChoiceNotMet ??= ownField(response.metadata ?? {}, "toolChoiceNotMet");
           lastTurnOutputTokens = (response.usage?.outputTokens ?? 0) + (response.usage?.reasoningTokens ?? 0);
           lastTurnReasoningTokens = response.usage?.reasoningTokens;
           // Usage is internal; the response hook can publish content or tool arguments externally.
@@ -10252,6 +10253,8 @@ export class OmegaRuntime {
           ...(selectorUsageUnknown > 0 ? { memorySelectionUsage: { unknownCalls: selectorUsageUnknown } } : {}), ...memorySelectionSkippedMetadata(memorySelectionSkipped),
           ...(selectorCalls > 0 ? { usageItems: { selector: { calls: selectorCalls, ...selectorUsage } } } : {}),
           ...(outputTruncation !== undefined ? { outputTruncated: true, outputTruncation } : {}),
+          // The run asked for a tool that the model can not be made to call, and the reply called none.
+          ...(toolChoiceNotMet !== undefined ? { toolChoiceNotMet } : {}),
           // The agent's version and prompt version (agentPromptIdentity): a run traces back to its prompt.
           ...agentPromptIdentity(agent),
           contextPack: summarizeContextPack(initial.contextPack),
