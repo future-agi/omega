@@ -1,4 +1,4 @@
-import { maskModelRequestForProvider as maskModelRequestSecrets, composeProviderText, providerContentText, providerMessageText, carryProviderMessageMask, secretValueSpellings, maskKnownSecretSpellings } from "./provider-secret-mask.js"; import { sentCredentialParts, sentCredentialSpellings } from "./sent-credential-parts.js"; import { createHash, randomUUID } from "node:crypto";
+import { maskModelRequestForProvider as maskModelRequestSecrets, composeProviderText, providerContentText, providerMessageText, carryProviderMessageMask, secretValueSpellings, maskKnownSecretSpellings } from "./provider-secret-mask.js"; import { sentCredentialParts, sentCredentialSpellings, sentCredentialValues } from "./sent-credential-parts.js"; import { createHash, randomUUID } from "node:crypto";
 import { declareToolWireAliasRoute, toolWireBaseName, toolWireNameMaps, withToolWireNotices, type AliasRules, type ToolWireNameMaps } from "./tool-wire-aliases.js";
 import { providerDefaultCosts } from "./provider-defaults-report.js";
 import { canonicalJson } from "./canonical-json.js";
@@ -10172,7 +10172,7 @@ function modelFailureDiagnosticMask(
     // These framing constants are not route credentials. Explicit route/header values are known,
     // not guessed from their shape; authorization additionally identifies its sent credential component.
     if (["content-type", "accept", "anthropic-version", "anthropic-beta"].includes(name.toLowerCase())) continue;
-    values.push(value, ...sentCredentialParts(name, value)); // a server may repeat one part alone
+    values.push(...sentCredentialValues(name, value)); // a server may repeat one part alone
     if (name.toLowerCase() === "authorization" || name.toLowerCase() === "proxy-authorization") {
       const credential = /^(?:Bearer|Basic)\s+(.+)$/i.exec(value)?.[1];
       if (credential !== undefined) values.push(credential);

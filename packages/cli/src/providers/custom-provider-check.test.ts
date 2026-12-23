@@ -512,6 +512,21 @@ describe("omega provider check <own provider> --live", () => {
     }
   });
 
+  it("keeps the model that a header names as a route", async () => {
+    settings("models.json", {
+      providers: {
+        own: {
+          baseUrl: `${address}/v1`,
+          auth: { env: "LAB_KEY" },
+          defaultModel: "small",
+          headers: { "x-model": "openai:gpt-4.1-mini" },
+        },
+      },
+    });
+    instead = refuse(404, "The model gpt-4.1-mini does not exist");
+    expect((await check("own", "--live")).out).toContain("The model gpt-4.1-mini does not exist");
+  });
+
   it("follows no redirect", async () => {
     instead = (request, response) =>
       request.url !== "/elsewhere" &&

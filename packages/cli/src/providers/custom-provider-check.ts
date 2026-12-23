@@ -10,7 +10,7 @@ import {
   isResponsesPreferredModel,
   resolveOpenAIApiMode,
   secretValueSpellingsOf,
-  sentCredentialParts,
+  sentCredentialValues,
   streamModelResponse,
   type ModelProvider,
   type ModelRequest,
@@ -346,13 +346,15 @@ function recordingFetch(base: typeof fetch): RecordingFetch {
 
 /**
  * What of a header value an endpoint may repeat: all of it, what follows its first word (`Basic`, `Token` and the like),
- * the login that a `Basic` value encodes, each longer word, and the parts that a chat hides too.
+ * the login that a `Basic` value encodes, each longer word, and the parts that a chat hides too. Nothing of a route such as `openai:gpt-4.1-mini`, as in a chat.
  */
 function privateParts(header: string, value: string): readonly string[] {
+  const hidden = sentCredentialValues(header, value);
+  if (hidden.length === 0) return [];
   const credential = value.replace(/^\S+\s+/u, "");
   const login = /^Basic\s/iu.test(value) ? Buffer.from(credential, "base64").toString() : "";
   const words = value.split(/[\s;,"]+|[\w-]+=(?=[^=\s])/u).filter((word) => word.length >= 8);
-  return [value, credential, login, ...words, ...sentCredentialParts(header, value)]
+  return [value, credential, login, ...words, ...hidden]
     .map((part) => part.trim())
     .filter((part) => part.length >= 4);
 }

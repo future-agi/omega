@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { AnthropicMessagesProvider, ChatCompletionsCompatibleProvider } from "./models.js";
 import { resetKnownSecretValuesSourcesForTests } from "./provider-secret-mask.js";
-import { sentCredentialParts } from "./sent-credential-parts.js";
+import { sentCredentialParts, sentCredentialValues } from "./sent-credential-parts.js";
 import type { ModelRequest } from "./types.js";
 
 // Made-up values only.
@@ -72,6 +72,74 @@ describe("the parts of a sent credential", () => {
   });
 });
 
+const GENERATED = ["a8F3kd92", "LmQ0xZ71"].join("");
+const HEX = ["0f3c9b71d2e84a56", "9c0d7e1fa2b35846"].join("");
+
+describe("keys with a dot or a bar, and a login without the word Basic", () => {
+  it.each([
+    ["x-api-key", `${HEX}.${GENERATED}`],
+    ["x-api-key", `mia-lab|${GENERATED}`],
+    ["x-org", `mia-lab|${GENERATED}`],
+    ["x-auth", Buffer.from(`mia:${GENERATED}`).toString("base64")],
+    ["x-auth", Buffer.from(`mia:${GENERATED}`).toString("base64url")],
+    ["x-org", Buffer.from(`mia:${GENERATED}`).toString("base64")],
+    ["authorization", `Token ${Buffer.from(`mia:${GENERATED}`).toString("base64")}`],
+  ])("%s: %s", (header, value) => {
+    expect(sentCredentialParts(header, value)).toContain(GENERATED);
+  });
+
+  it.each([
+    "service-account.production.json",
+    "notes.2025-04-14T10.md",
+    "omega-1.10.0-beta.20251224",
+    "gpt-4.1-mini-2025-04-14",
+    "auth.eu-west-1.models.example",
+    "ip-10-0-31-7.ec2.internal",
+    "d111111abcdef8.cloudfront.net",
+    "e3b0c44298fc1c149afbf4c8996fb924",
+    "production",
+  ])("a file name, version, host name or plain value has no part: %s", (value) => {
+    for (const header of ["x-api-key", "authorization", "x-org"])
+      expect(sentCredentialParts(header, value), header).toEqual([]);
+  });
+});
+
+describe("a header that names a route", () => {
+  it.each([
+    ["x-model", "openai:gpt-4.1-mini"],
+    ["x-model-route", "openrouter:meta-llama/Llama-3.1-70B-Instruct"],
+    ["x-provider", "openai|gpt-4.1-mini-2025-04-14"],
+    ["x-region", "aws:us-east-1"],
+  ])("hides nothing: %s: %s", (header, value) => {
+    expect(sentCredentialValues(header, value)).toEqual([]);
+  });
+
+  it.each([
+    ["x-upstream-login", "mia:Sunflower-77"],
+    ["x-provider-user", "openai:harbour-gate-77"],
+    ["x-model-pwd", "openai:93847562"],
+    ["x-region-session", "aws:ab12c-de34f-gh56i"],
+    ["x-login", "azure:Harbour-2024"],
+    ["x-pin", "google:93847562"],
+    ["x-upstream", "mia:harbour-gate-77"],
+    ["x-model", "mia:harbour-gate-77"],
+    ["x-lab", `openai:${GENERATED}`],
+    ["x-model", `openai:${GENERATED}`],
+    ["x-org", PAIR],
+    ["x-api-key", `openai:${GENERATED}`],
+  ])("a secret beside a vendor is no route: %s: %s", (header, value) => {
+    expect(sentCredentialValues(header, value)).toEqual(
+      expect.arrayContaining([value, value.slice(value.indexOf(":") + 1)]),
+    );
+  });
+});
+
+it("reads a long value that is no name at its end without delay", () => {
+  const value = `openai:${"ab-12-".repeat(2_000)}x!`;
+  expect(sentCredentialValues("x-model", value)).toContain(value);
+  expect(sentCredentialParts("x-api-key", `mia.${"ab1-".repeat(2_000)}!`)).toHaveLength(1);
+});
+
 describe("a refusal that repeats a part of what was sent", () => {
   const request: ModelRequest = {
     agent: { name: "parts", instructions: "", model: "small" },
@@ -130,6 +198,32 @@ describe("a refusal that repeats a part of what was sent", () => {
           expect(text, JSON.stringify(sent)).not.toMatch(/harbour|77xq/);
         }
       }
+    },
+  );
+
+  it.each([false, true])(
+    "leaves ordinary error texts as they are (Anthropic messages: %s)",
+    async (anthropic) => {
+      const headers = {
+        "x-model": "openai:gpt-4.1-mini",
+        "x-region": "aws:us-east-1",
+        "x-lab-token": `${HEX}.${GENERATED}`,
+        "x-lab-auth": Buffer.from("mia:production").toString("base64"),
+        "x-lab-key": "team|production",
+      };
+      for (const text of [
+        "The model gpt-4.1-mini does not exist or you do not have access to it.",
+        "Model openai:gpt-4.1-mini is not available in us-east-1, try eu-west-1.",
+        "Cannot read service-account.json: no such file, open config.production.yaml.",
+        "Unsupported API version 2025-04-14.preview, use v1.10.0 or later.",
+        "getaddrinfo ENOTFOUND api.models.example (127.0.0.1:18977)",
+        "Rate limit of team mia in production reached, retry in 7.66s (request req_0a1b2c3d4e5f).",
+        "Invalid 'max_tokens': integer above maximum value 128000 | code=integer_above_max_value",
+      ])
+        expect(await said(text, { headers }, anthropic)).toContain(
+          `<${text}>`.replaceAll('"', '\\"'),
+        );
+      expect(await said(GENERATED, { headers }, anthropic)).toContain("caller <[redacted]>");
     },
   );
 
