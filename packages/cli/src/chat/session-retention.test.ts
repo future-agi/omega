@@ -162,6 +162,28 @@ describe("chat session retention", () => {
     expect(plan.candidateIds).toEqual([]);
   });
 
+  it("counts a save by an older version as a message", () => {
+    const [said, saved, later] = ["2026-12-01", "2026-12-04", "2026-12-05"].map(
+      (day) => `${day}T00:00:00.000Z`,
+    ) as [string, string, string];
+    const candidates = (metadata: Record<string, string>) =>
+      planChatSessionRetention(
+        [
+          record("went-on", "went-on", later, { lastMessageAt: said, ...metadata }),
+          record("other", "other", "2026-12-03T00:00:00.000Z"),
+        ],
+        "project-a",
+        undefined,
+        undefined,
+        { warningBytes: 1, maxCount: 1 },
+        new Date("2026-12-20T00:00:00.000Z"),
+      ).candidateIds;
+    expect(candidates({ chatSavedAt: later })).toEqual(["went-on"]);
+    // It was the last to save, or a newer version saved after it.
+    expect(candidates({ chatSavedAt: said })).toEqual(["other"]);
+    expect(candidates({ chatSavedAt: later, chatOlderVersionSavedAt: saved })).toEqual(["other"]);
+  });
+
   it("orders sessions by their last message, not by a later write to the record", () => {
     const plan = planChatSessionRetention(
       [

@@ -774,7 +774,7 @@ async function writeTranscript(
       }
       if (sessionRecordDeletedHere(store, recordId)) return { saved: false };
       if (sessionRecordWasDeleted(store, recordId)) return { saved: false, warning: SESSION_DELETED_ELSEWHERE_NOTICE };
-      if (transcript.length > 0 && (await saveRemovedSessionAgain(store, recordId, metadata).catch(() => undefined)) !== undefined) {
+      if (transcript.length > 0 && (await saveRemovedSessionAgain(store, recordId, { ...metadata, [CHAT_LAST_MESSAGE_AT_METADATA_KEY]: new Date().toISOString() }).catch(() => undefined)) !== undefined) {
         return { saved: true, notice: SESSION_SAVED_AGAIN_NOTICE };
       }
       return {

@@ -2,7 +2,7 @@ import type { DurableRunRecord, DurableRunStore } from "@omega/core";
 import { CHAT_SESSION_USER_METADATA_KEY, sessionUserMatches } from "./chat-user-id.js";
 import { ownField } from "../own-fields.js";
 import { indexedSession, sessionIsOfProject } from "./session-project.js";
-import type { ChatSessionIndexLookup } from "./session-store-v2.js";
+import { type ChatSessionIndexLookup, olderVersionSavedAt } from "./session-store-v2.js";
 import { sessionsOpenElsewhere } from "./live-sessions.js";
 import {
   CHAT_LAST_MESSAGE_AT_METADATA_KEY,
@@ -301,10 +301,16 @@ function isProtectedSession(
   );
 }
 
-/** When the session was last talked in. A window keeps writing to its first session while later ones go on. */
+/**
+ * When the session was last talked in. A window keeps writing to its first session while later ones go on. An older version does
+ * not renew the time of the last message, so its save counts as one.
+ */
 function activity(record: DurableRunRecord): string {
   const said = record.metadata?.[CHAT_LAST_MESSAGE_AT_METADATA_KEY];
-  const lastMessage = typeof said === "string" ? validTimestamp(said) : undefined;
+  const lastMessage =
+    typeof said === "string"
+      ? [said, olderVersionSavedAt(record)].filter(validTimestamp).sort().at(-1)
+      : undefined;
   return (
     lastMessage ??
     validTimestamp(record.updatedAt) ??

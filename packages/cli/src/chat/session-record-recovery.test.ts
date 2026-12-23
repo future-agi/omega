@@ -55,6 +55,8 @@ describe("a chat whose saved record is removed while it runs", () => {
 
   it("saves the whole chat again under its session id with the next turn, and says so", async () => {
     await persistSessionTitle(store, recordId, "Release notes");
+    const lastMessageAt = (await store.get(recordId))!.metadata?.lastMessageAt as string;
+    await new Promise((resolve) => setTimeout(resolve, 5));
     expect(await otherWindow().removeSessionRecords([recordId])).toBe(1); // a session limit
     const history = [...turn("one"), ...turn("two")];
     expect(await persistTranscript(store, recordId, history)).toEqual({
@@ -65,6 +67,7 @@ describe("a chat whose saved record is removed while it runs", () => {
     const reopened = (await otherWindow().findBySessionId("chat-open"))!;
     expect(restoreTranscript(reopened)).toEqual(history);
     expect(restoreSessionTitle(reopened)).toBe("Release notes");
+    expect((reopened.metadata?.lastMessageAt as string) > lastMessageAt).toBe(true);
     expect(liveChatSessionRef(store)).toEqual({ sessionId: "chat-open", recordId: reopened.id });
     expect(liveChatSessionLoss(store)).toBeUndefined();
     // Later turns, also those still holding the first record id, go to the same record.

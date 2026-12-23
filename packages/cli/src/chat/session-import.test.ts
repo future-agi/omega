@@ -158,6 +158,25 @@ describe("importForeignSessions", () => {
     expect((await reopened.list()).filter((r) => r.metadata?.chatSessionId === importedSessionId("claude-code", "cc-1111"))).toHaveLength(1);
   });
 
+  it("gives a session with new imported turns the time of now as its last message", async () => {
+    const root = tempRoot();
+    const home = path.join(root, "home");
+    const workspace = path.join(root, "app");
+    mkdirSync(workspace, { recursive: true });
+    plantHistories(home, workspace, path.join(root, "other"));
+    const projectId = resolveProjectId([], workspace);
+    const store = openChatSessionStore([], workspace);
+    const scan = scanForeignSessions("claude-code", { home });
+    await importForeignSessions({ source: "claude-code", scan, store, projectId, workspaceRoot: workspace });
+    const saved = async () => findChatSessionRecord(await store.list(), importedSessionId("claude-code", "cc-1111"), projectId)!;
+    const old = "2026-01-01T00:00:00.000Z";
+    await store.update((await saved()).id, { metadata: { lastMessageAt: old } });
+    const grown = { ...scan, sessions: scan.sessions.map((session) => ({ ...session, messages: [...session.messages, { role: "user" as const, content: "And one more." }] })) };
+    const rerun = await importForeignSessions({ source: "claude-code", scan: grown, store, projectId, workspaceRoot: workspace });
+    expect(rerun.landed.map((row) => row.outcome)).toEqual(["updated"]);
+    expect(((await saved()).metadata?.lastMessageAt as string) > old).toBe(true);
+  });
+
   it("never overwrites turns the user added in Omega after importing", async () => {
     const root = tempRoot();
     const home = path.join(root, "home");

@@ -29,6 +29,7 @@ import { CHAT_SESSION_USER_METADATA_KEY } from "./chat-user-id.js";
 import {
   CHAT_SESSION_METADATA_KEY,
   CHAT_SESSION_PROTOCOL,
+  CHAT_LAST_MESSAGE_AT_METADATA_KEY,
   CHAT_TRANSCRIPT_METADATA_KEY
 } from "./session-controls.js";
 
@@ -358,6 +359,7 @@ async function landForeignSession(
       await options.store.update(prior.id, {
         metadata: {
           [CHAT_TRANSCRIPT_METADATA_KEY]: transcript as unknown as JsonValue,
+          [CHAT_LAST_MESSAGE_AT_METADATA_KEY]: new Date().toISOString(),
           [SESSION_IMPORTED_FROM_METADATA_KEY]: importedFrom
         }
       });
