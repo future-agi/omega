@@ -6,6 +6,7 @@ import {
   AdversarialVerificationExhaustedError,
   type ExecutedSpecAdversarialVerifyRuntimeOptions,
 } from "./adversarial-verify.js";
+import { SandboxExecutedVerificationInconclusiveError } from "./types.js";
 import type { AgentSpec, ModelProvider, Sandbox, SandboxCommandResult } from "./index.js";
 
 // `exhaustion` of the executed_spec form: the default is the hard gate it always was, and
@@ -34,8 +35,10 @@ async function run(
   options: Omit<ExecutedSpecAdversarialVerifyRuntimeOptions, "mode">,
   extract: () => string,
   isolated = true,
+  openCopy: (call: number) => void = () => {},
 ) {
   let answers = 0;
+  let copies = 0;
   const provider: ModelProvider = {
     id: "stub",
     supports: ["text"],
@@ -55,11 +58,10 @@ async function run(
     listFiles: async () => [],
     ...(isolated
       ? {
-          beginExecutedVerificationAttempt: async () => ({
-            sandbox,
-            workspaceRoot: "/app",
-            dispose: async () => {},
-          }),
+          beginExecutedVerificationAttempt: async () => {
+            openCopy(++copies);
+            return { sandbox, workspaceRoot: "/app", dispose: async () => {} };
+          },
         }
       : {}),
   };
@@ -115,6 +117,32 @@ describe("executed_spec exhaustion", () => {
       mode: "executed_spec",
       capability: "verifier_execution",
     });
+  });
+
+  it("a later copy that cannot be made lets isolationUnavailable decide, and does not hide what the check found", async () => {
+    const noSecondCopy = (call: number) => {
+      if (call > 1)
+        throw new SandboxExecutedVerificationInconclusiveError("a dependency is missing");
+    };
+    const contract = () => JSON.stringify(CONTRACT);
+    const options = { maxRetries: 3, exhaustion: "deliver_refuted" } as const;
+    const { output, answers } = await run(
+      { ...options, isolationUnavailable: "abstain" },
+      contract,
+      true,
+      noSecondCopy,
+    );
+    if (output instanceof Error) throw output;
+    expect(answers).toBe(2);
+    expect(output.verificationVerdict).toBe("refuted");
+    expect(output.metadata.adversarialVerification).toMatchObject({
+      status: "refuted",
+      retries: 1,
+      claim: expect.stringContaining(CHECK),
+    });
+    expect((await run(options, contract, true, noSecondCopy)).output).toBeInstanceOf(
+      AdversarialVerificationExhaustedError,
+    );
   });
 
   it("fails the run by default, and whenever isolationUnavailable blocks", async () => {

@@ -3376,6 +3376,17 @@ export class OmegaRuntime {
         if (activeAdversarialVerify.mode === "executed_spec") {
           latestExecutedSpecAttempt = undefined;
         }
+        // What an earlier check found wrong and no state-changing tool has touched since. `mutating` counts every
+        // tool not declared read-only, and serial read-only ones, so an uncertain call reads as a change: it can
+        // only turn a stale flaw into "not verified", never revive one. A verifier that reads the answer judged its
+        // text; executed checks look at the workspace alone, so there a reworded answer is still the same work.
+        const mutatingToolCalls = executedCompletionToolEvidence.filter((item) => item.mutating).length;
+        const judgedKey = activeAdversarialVerify.mode === "executed_spec" ? "" : claimedSolution;
+        const judgedEntry = adversarialVerifyJudgedRefutations.get(judgedKey);
+        const standingRefutation =
+          judgedEntry !== undefined && judgedEntry.mutatingToolCalls === mutatingToolCalls
+            ? judgedEntry.verdict
+            : undefined;
         // A completion claim the executed evidence contradicts is refuted HERE, deterministically,
         // before any verifier is asked — so an injected verifier's `repair: "none"` (an interactive
         // surface's one-pass posture) never applies to it, and it keeps the declared repair budget.
@@ -3400,7 +3411,7 @@ export class OmegaRuntime {
               )),
               // Whether the run continues a conversation, and whether its offered tools declare `mutating`.
               ...adversarialVerifyRunShape(input, options, agent, this.tools), ...adversarialVerifyPriorHistoryToolCalls(input, this.tools)
-            }));
+            }), standingRefutation !== undefined);
         throwIfRuntimeAborted(runSignal);
         const deferredToOfficialGrader = defersToTerminalBenchOfficialGrader(
           activeAdversarialVerify,
@@ -3420,27 +3431,16 @@ export class OmegaRuntime {
           !(activeAdversarialVerify.mode === "executed_spec" && isolationWasUnavailable(verdict));
         // Under that policy a check that made no judgement (its model call failed, or its reply held no
         // verdict) refuted nothing: no repair round, the answer is delivered with its last judgement, the
-        // refutation an earlier check made of this same text when no state-changing tool has run
-        // since (a repair resubmitted it unchanged and changed nothing) or, otherwise, an
-        // abstention. `mutating` counts every tool not declared read-only, and serial read-only
-        // ones, so an uncertain call reads as a change: it can only turn a stale flaw into "not
-        // verified", never revive one.
-        const mutatingToolCalls = executedCompletionToolEvidence.filter((item) => item.mutating).length;
+        // refutation an earlier check made of it that still stands or, otherwise, an abstention.
         const unjudgedOnExhaustion =
           deliversRefutedOnExhaustion && verdict.verificationUnavailable === "verifier_judgement";
-        const judgedEntry = unjudgedOnExhaustion
-          ? adversarialVerifyJudgedRefutations.get(claimedSolution)
-          : undefined;
-        const judgedRefutation =
-          judgedEntry !== undefined && judgedEntry.mutatingToolCalls === mutatingToolCalls
-            ? judgedEntry.verdict
-            : undefined;
+        const judgedRefutation = unjudgedOnExhaustion ? standingRefutation : undefined;
         const deliversAbstentionOnExhaustion = unjudgedOnExhaustion && judgedRefutation === undefined;
         const abstainsOnExhaustion = evidenceUnobtainable || deliversAbstentionOnExhaustion;
         // Only the verifier's own judgement counts: a contradicted completion claim is re-checked
         // before the verifier on every attempt, so a final check that reached the verifier passed it.
         if (completionClaimIssue === undefined && !verdict.accept && verdict.verificationUnavailable === undefined) {
-          adversarialVerifyJudgedRefutations.set(claimedSolution, { verdict, mutatingToolCalls });
+          adversarialVerifyJudgedRefutations.set(judgedKey, { verdict, mutatingToolCalls });
         }
         let deliveredOnExhaustion = false;
         if (!verdict.accept && !deferredToOfficialGrader) {
@@ -14418,13 +14418,18 @@ function isolationWasUnavailable(verdict: AdversarialVerifyResult): boolean {
 /**
  * An executed verifier's `verdict` under `exhaustion: "deliver_refuted"`; any other comes back as given. A
  * refusal during which no executed check failed (the checks could not be written, staged or run, or a
- * requirement has no check) found nothing wrong with the answer, so it becomes an abstention. A failed check,
- * a contradicted completion claim (which has no executed status) and an isolation the policy blocks stay.
+ * requirement has no check) found nothing wrong with the answer, so it becomes an abstention. A failed check
+ * and an isolation the policy blocks stay. When a check that did run failed before and that refutation still
+ * stands (`refutedBefore`), a check that did not run is no judgement, never an acceptance that hides it.
  */
-function withUnrunExecutedCheckAbstained(active: ActiveAdversarialVerifier, verdict: AdversarialVerifyResult): AdversarialVerifyResult {
+function withUnrunExecutedCheckAbstained(active: ActiveAdversarialVerifier, verdict: AdversarialVerifyResult, refutedBefore: boolean): AdversarialVerifyResult {
   if (active.mode !== "executed_spec" || active.exhaustion !== "deliver_refuted") return verdict;
   const status = verdict.executedVerificationStatus;
-  if (verdict.accept || status === undefined || status === "failed" || isolationWasUnavailable(verdict)) return verdict;
+  if (status === "failed" || (!verdict.accept && (status === undefined || isolationWasUnavailable(verdict)))) return verdict;
+  if (refutedBefore && status !== "passed" && !defersToTerminalBenchOfficialGrader(active, verdict)) {
+    return { ...verdict, accept: false, verificationUnavailable: "verifier_judgement" };
+  }
+  if (verdict.accept) return verdict;
   return {
     ...verdict,
     accept: true,

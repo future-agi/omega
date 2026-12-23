@@ -218,6 +218,87 @@ describe("a managed task whose check still fails after its repairs", () => {
     expect(calls.agent).toBe(4);
   });
 
+  // An earlier check ran and failed; the one of the last round could not be done.
+  const later: ReadonlyArray<readonly [string, Omit<Task, "verify">]> = [
+    [
+      "the checking call fails",
+      {
+        extract: (call) => {
+          if (call > 1) throw new Error("400 bad request");
+          return FAILING_CHECK_AND_PHRASE;
+        },
+      },
+    ],
+    [
+      "the token budget is used up",
+      // Two calls of the check in the first round, then the repair: 5 tokens each, and too few for one more.
+      { extract: () => FAILING_CHECK_AND_PHRASE, maxTokens: 23 },
+    ],
+    [
+      "the copy does not open",
+      {
+        extract: () => FAILING_CHECK,
+        openCopy: (call) => {
+          if (call > 1) throw new Error("no copy");
+        },
+      },
+    ],
+    [
+      "the checking call fails and the answer is worded anew",
+      {
+        extract: (call) => {
+          if (call > 1) throw new Error("400 bad request");
+          return FAILING_CHECK_AND_PHRASE;
+        },
+        answer: (call) => ({ content: call === 1 ? "Sunday: 10:00." : ANSWER }),
+      },
+    ],
+  ];
+  for (const [label, task] of later) {
+    it(`still says what the check found when, in a later round, ${label}`, async () => {
+      const { result, calls, events } = await runTask({ ...task, verify: SERVER });
+      expect(result?.status).toBe("completed");
+      expect(result?.finalMessage?.text).toBe(`${ANSWER}\n\n${SENTENCE}`);
+      expect(result?.adversarialVerification).toMatchObject({
+        status: "refuted",
+        mode: "executed_spec",
+        retries: 1,
+        claim: SENTENCE,
+      });
+      // The check that could not be done asks for no further repair.
+      expect(calls.agent).toBe(2);
+      expect(events.some((event) => event.kind === "model.adversarial_verify.accepted")).toBe(
+        false,
+      );
+      for (const verify of HARD_GATES) {
+        expect((await runTask({ ...task, verify })).result?.status).toBe("failed");
+      }
+    });
+  }
+
+  it("says only that the work is not verified when a tool changed it after the failed check", async () => {
+    const { result } = await runTask({
+      verify: SERVER,
+      extract: later[0]![1].extract,
+      answer: (call) =>
+        call === 2
+          ? { content: "", toolCalls: [{ id: "w1", name: "write_hour", arguments: {} }] }
+          : { content: ANSWER },
+      tools: (): ToolDefinition[] => [
+        {
+          name: "write_hour",
+          description: "Write the hour.",
+          inputSchema: { type: "object", properties: {} },
+          annotations: { approval: { mode: "never" } },
+          execute: async () => ({ ok: true }),
+        },
+      ],
+    });
+    expect(result?.status).toBe("completed");
+    expect(result?.finalMessage?.text).toBe(ANSWER);
+    expect(result?.adversarialVerification).toMatchObject({ status: "abstained" });
+  });
+
   it("fails the task when the program asked for a hard gate", async () => {
     for (const verify of HARD_GATES) {
       const { result } = await runTask({ verify, extract: () => FAILING_CHECK });
