@@ -4,7 +4,7 @@ import { slashToken, type ChatSlashCommand } from "../chat-slash-registry.js";
 import { looksUnclassifiedDestructive } from "./approval-gate.js";
 import {
   APPROVAL_RULES_STORE_RELATIVE_PATH,
-  loadApprovalRules,
+  loadApprovalRules, otherFoldersRules,
   revokeApprovalRule,
   type ApprovalRule
 } from "./approval-rules.js";
@@ -165,9 +165,10 @@ function runPermissionsRulesCommand(input: SafetyControlSlashCommandInput, line:
     writeOut(input.io, `\n  approval rules: none saved — pick "always" on an approval to add one.\n${corruptNote}${quarantineNote}`);
     return;
   }
-  const chainMark = snapshot.chainOk ? "chain ✓" : "chain ✗";
+  const chainMark = snapshot.chainOk ? "chain ✓" : "chain ✗", elsewhere = snapshot.chainOk ? undefined : otherFoldersRules(input.workspaceRoot, false);
   const header = snapshot.chainOk
     ? `  approval rules: ${snapshot.rules.length} saved · ${chainMark} · store ${APPROVAL_RULES_STORE_RELATIVE_PATH}`
+    : elsewhere !== undefined ? `  approval rules: ${snapshot.rules.length} listed · not used in this folder: ${elsewhere}. They are left as they are; "always" here covers this session only`
     : `  approval rules: ${snapshot.rules.length} listed · ${chainMark} — hash-chain verification FAILED; none of these auto-run, and revoke is blocked (the next "always" quarantines this store and starts fresh)`;
   const rows = snapshot.rules.map((rule) => `    ${formatApprovalRuleRow(rule, chainMark)}`);
   writeOut(input.io, [
@@ -226,6 +227,7 @@ function runPermissionsRevokeCommand(input: SafetyControlSlashCommandInput, line
   if (!result.chainOk) {
     // Fail-closed: revoking from an unverified store must never re-seal its survivors into a
     // chain the gate would honor. Nothing was rewritten; nothing auto-runs while the chain is broken.
+    const elsewhere = otherFoldersRules(input.workspaceRoot, false); if (elsewhere !== undefined) { writeOut(input.io, `\n  ✗ nothing was revoked: ${elsewhere}. The rules there are not used in this folder; revoke them in the folder they belong to.\n`); return; }
     writeOut(input.io, [
       "",
       `  ✗ revoke blocked — the rules store failed hash-chain verification, so nothing was rewritten.`,

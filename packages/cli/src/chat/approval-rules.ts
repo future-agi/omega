@@ -390,9 +390,12 @@ export function approvalKey(env: NodeJS.ProcessEnv, missing?: "make"): Buffer | 
 }
 /** The rule is not saved: the file belongs to another folder. The message is one line for the person. */
 export class ApprovalRulesOfOtherFolderError extends Error {}
-/** A link can lead the file to another folder's rules, which do not verify here: they are neither moved aside nor added to. */
+/** Where a link leads the rules of this folder, when they are another folder's and do not verify here: they are neither used, moved aside nor added to. */
+export function otherFoldersRules(workspaceRoot: string, chainOk: boolean, env: NodeJS.ProcessEnv = process.env): string | undefined {
+  return behindLink(approvalRulesPath(workspaceRoot), env, !chainOk);
+}
 function refuseOtherFoldersRules(workspaceRoot: string, chainOk: boolean, env: NodeJS.ProcessEnv): void {
-  const left = behindLink(approvalRulesPath(workspaceRoot), env, !chainOk);
+  const left = otherFoldersRules(workspaceRoot, chainOk, env);
   if (left !== undefined)
     throw new ApprovalRulesOfOtherFolderError(`Approved for this session only. The rule was not saved: ${left}, and the rules there were left as they are.`);
 }
