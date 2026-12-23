@@ -264,7 +264,8 @@ function withDetails(lines: readonly string[]): string {
  * and the withholding notice last. Unclassified errors keep the existing model-selection action.
  */
 export function decorateTurnError(message: string): string { if (isContextWindowFullError(message)) return withDetails([CLASSIFIED_TURN_FAILURE_HEADLINES.window, `Fix: ${CONTEXT_WINDOW_FULL_FIX}`]);
-  if (isReplyFormatError(message)) return withDetails([CLASSIFIED_TURN_FAILURE_HEADLINES.format, "Fix: send the message again."]);
+  if (isReplyFormatError(message)) return withDetails([CLASSIFIED_TURN_FAILURE_HEADLINES.format, message.includes("check what it did")
+    ? "Fix: a tool that runs at the provider already ran; check what it did, then send the message again." : "Fix: send the message again."]);
   if (isRevokedOAuthError(message)) {
     return withDetails([
       CLASSIFIED_TURN_FAILURE_HEADLINES.revoked,

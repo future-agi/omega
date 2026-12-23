@@ -17,6 +17,7 @@ describe("a Claude reply that missed its required format", () => {
     const lines = decorateTurnError(MESSAGE).split("\n");
     expect(lines).toEqual(["Message failed: Claude's reply did not match the required format, so nothing in it was used.", "Fix: send the message again.", "Details withheld."]);
     expect(classifiedTurnFailureHeadline(lines[0]!)).toBe(lines[0]);
+    expect(decorateTurnError(MESSAGE.replace("Try again.", "check what it did before you try again."))).toContain("\nFix: a tool that runs at the provider already ran; check what it did, then send the message again.\n");
   });
 
   it("is named in line mode", () => {

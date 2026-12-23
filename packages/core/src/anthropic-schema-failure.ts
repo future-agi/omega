@@ -10,7 +10,7 @@ export const ANTHROPIC_SCHEMA_FAILURE = "schema_enforcement_failed";
 /** The error of a call whose reply kept missing its format. No retry layer sends it again: the resend was already made. */
 export function anthropicSchemaFailure(providerId: string, content?: unknown): Error {
   const tools = ranAtAnthropic(content)
-    ? "None of your own tools ran, but a tool that runs at the provider did (a remote MCP server or code execution): check what it did before you try again."
+    ? "None of your own tools ran, but a tool that runs at the provider did (a remote MCP server, code execution, web search or web fetch): check what it did before you try again."
     : "No tool in it ran. Try again.";
   return Object.assign(
     new Error(`Claude's reply did not match the format it was asked for (${providerId}, ${ANTHROPIC_SCHEMA_FAILURE}). Nothing in that reply was used. ${tools}`),
