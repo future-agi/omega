@@ -113,10 +113,11 @@ describe("slash menu Enter (OMEGA-QA-041)", () => {
   });
 
   it("from a partial query, Enter only fills /checkpoint-fresh, which leaves the session for a new one", () => {
-    // `/fre` reaches it through its alias /fresh-start, on the menu as people see it.
-    const picked = filterSlashEntries("/fre", entries)[0]!;
+    // On the menu as people see it. `/fre` keeps its older meaning, /features.
+    expect(filterSlashEntries("/fre", entries)[0]!.name).toBe("/features");
+    const picked = filterSlashEntries("/checkpoint-f", entries)[0]!;
     expect(picked.name).toBe("/checkpoint-fresh");
-    expect(resolveSlashMenuEnter({ typed: "/fre", picked, fromEnter: true, navigated: false, knownTokens }))
+    expect(resolveSlashMenuEnter({ typed: "/checkpoint-f", picked, fromEnter: true, navigated: false, knownTokens }))
       .toEqual({ kind: "complete", name: "/checkpoint-fresh" });
     for (const typed of ["/checkpoint-fresh", "/fresh-start"]) {
       expect(resolveSlashMenuEnter({ typed, picked, fromEnter: true, navigated: false, knownTokens })).toEqual({ kind: "run", text: typed });

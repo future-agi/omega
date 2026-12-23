@@ -15,6 +15,7 @@ import {
 import { buildSlashCommandPreview, slashCommandArgumentHint, type SlashCommandPreviewRow } from "../slash-command-preview.js";
 import { SlashCommandPreviewPanel, slashCommandPreviewPanelRows } from "./SlashCommandPreviewPanel.js";
 import { fuzzyMatch, prefixPositions, recencyOf } from "../slash-fuzzy.js";
+import { SLASH_LISTED_AFTER_1_9_0, SLASH_NAMES_THAT_RAN_ANOTHER } from "../slash-newer-commands.js";
 import { slashArgChoices } from "../slash-args.js";
 import type { TuiTheme } from "../theme.js";
 import type { WithTheme } from "../types.js";
@@ -255,13 +256,18 @@ export function filterSlashEntries(
   // `/handoff` ("continuation" / "someone else can continue it") — the salvage hint is a first-class verb.
   const hasExactNameMatch = scored.some((item) => item.tier === 0);
   const hasNameMatch = scored.some((item) => item.tier <= 2);
+  const ranBefore = SLASH_NAMES_THAT_RAN_ANOTHER.get(token);
+  // Letters that fit an older command keep running it: a newer one stands behind, however well it fits.
+  const age = (item: Scored): number =>
+    item.tier === 0 ? 0 : (item.tier === 4 ? 3 : 1) + (SLASH_LISTED_AFTER_1_9_0.has(item.entry.name) ? 1 : 0);
   const matches = (hasExactNameMatch
-    ? scored.filter((item) => item.tier === 0)
+    ? scored.filter((item) => item.tier === 0 || item.entry.name === ranBefore)
     : hasNameMatch
       ? scored.filter((item) => item.tier <= 2)
       : scored)
     .sort((a, b) =>
-      a.tier - b.tier
+      age(a) - age(b)
+      || a.tier - b.tier
       || b.fuzzy - a.fuzzy
       || b.recency - a.recency
       || slashDiscoveryRank(a.entry) - slashDiscoveryRank(b.entry)
