@@ -536,10 +536,25 @@ describe("a cache report that does not fit the input", () => {
     },
   );
 
-  it("a count equal to the input, and a reported zero, are kept", async () => {
-    const usage = { ...tokens, cacheReadInputTokens: 100, cacheWriteInputTokens: 0 };
-    expect((await drive(scripted("custom", usage), false)).usages[0]).toMatchObject(usage);
-    expect((await drive(scripted("custom", usage), true)).settlements[0]).toMatchObject(usage);
+  it("a count equal to the input is kept, and a reported zero is left out", async () => {
+    const all = { ...tokens, cacheReadInputTokens: 100 };
+    const usage = { ...all, cacheWriteInputTokens: 0, cacheWrite1hInputTokens: 0 };
+    for (const record of [
+      (await drive(scripted("custom", usage), false)).usages[0]!,
+      (await drive(scripted("custom", usage), true)).settlements[0]!,
+    ]) {
+      expect(record).toMatchObject(all);
+      expect(record).not.toHaveProperty("cacheWriteInputTokens");
+      expect(record).not.toHaveProperty("cacheWrite1hInputTokens");
+    }
+  });
+
+  it("a cache count beside no input count is left out", async () => {
+    const partial = { totalTokens: 105, cacheReadInputTokens: 60 };
+    const { usages } = await drive(scripted("custom", partial), false);
+    expect(usages[0]).toMatchObject({ totalTokens: 105 });
+    expect(usages[0]).not.toHaveProperty("inputTokens");
+    expect(usages[0]).not.toHaveProperty("cacheReadInputTokens");
   });
 });
 
@@ -579,6 +594,29 @@ describe("retries and a fallback keep each attempt's own cache counts", () => {
 });
 
 describe("records without cached tokens", () => {
+  it.each([
+    ["streamed", true],
+    ["not streamed", false],
+  ] as const)(
+    "Bedrock, %s: reported zeros give the same record as no cache report",
+    async (_label, streamed) => {
+      const { make, plain } = FAMILIES.bedrock!;
+      const zeros = { ...plain, cacheReadInputTokens: 0, cacheWriteInputTokens: 0 };
+      const provider = (usage: object): ModelProvider =>
+        streamed ? make(usage, true) : withoutStream(make(usage, false));
+      for (const reserved of [false, true]) {
+        const [without, withZeros] = [
+          await drive(provider(plain), reserved),
+          await drive(provider(zeros), reserved),
+        ].map(({ usages, settlements }) => {
+          const [record] = [...usages, ...settlements];
+          return JSON.stringify({ ...record, usageId: "id", reservationId: "id" });
+        });
+        expect(withZeros).toBe(without);
+      }
+    },
+  );
+
   it("serialize to the bytes they had before the fields existed", async () => {
     const usage = (await drive(scripted("custom", tokens), false)).usages[0]!;
     expect(JSON.stringify(usage)).toBe(
@@ -640,5 +678,13 @@ describe("the settled charge", () => {
     expect(settled.map(({ chargedUsage }) => chargedUsage)).toEqual([tokens, tokens]);
     expect(settled[0]!.cachedInput).toEqual({ cacheReadInputTokens: 60 });
     expect(settled[1]).not.toHaveProperty("cachedInput");
+
+    // An attempt that did not complete is charged its reservation, so the counts are no part of that.
+    await ledger.settle(await ledger.reserve(provider, request), "failed", {
+      ...tokens,
+      cacheReadInputTokens: 60,
+    });
+    expect(settled[2]).toMatchObject({ outcome: "failed", conservative: true });
+    expect(settled[2]).not.toHaveProperty("cachedInput");
   });
 });

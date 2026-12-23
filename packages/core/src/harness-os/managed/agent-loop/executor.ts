@@ -80,7 +80,7 @@ import {
   OMEGA_NESTED_MODEL_PROVIDER_METADATA_KEY,
   type OmegaModelPrice,
   type OmegaSpendBudgetPolicy
-} from "../../../spend-budget.js"; import { cachedInputUsage } from "../../../spend-usage.js";
+} from "../../../spend-budget.js";
 import { ToolRegistry } from "../../../tools.js";
 import { SkillRegistry } from "../../../skills.js";
 import { InMemoryTraceSink } from "../../../tracing.js";
@@ -3371,3 +3371,4 @@ function trustedDeploymentVersion(ctx: ManagedTaskExecutionContext): number {
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { maskModelRequestForProvider } from "../../../provider-secret-mask.js"; import { isOneKeyFailoverForbidden } from "../../../one-key-gateway.js";
 import { keepInternalCallsOnGenerate, overridesOnlyGenerate } from "../../../provider-generate-layer.js";
+import { cachedInputUsage } from "../../../spend-usage.js";
