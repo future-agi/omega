@@ -36,7 +36,7 @@ const dockerLog = async (): Promise<string[]> =>
     .split("\n")
     .filter((line) => line !== "");
 
-async function run(args: readonly string[]) {
+async function run(args: readonly string[], env: NodeJS.ProcessEnv = {}) {
   let out = "";
   let err = "";
   let calls = 0;
@@ -66,7 +66,7 @@ async function run(args: readonly string[]) {
           return true;
         },
       },
-      env: { HOME: home, OMEGA_HOME: home, OMEGA_BRAIN_DIR: home, PATH: bin },
+      env: { HOME: home, OMEGA_HOME: home, OMEGA_BRAIN_DIR: home, PATH: bin, ...env },
       resolveModel: async () => ({ ok: true, provider }),
       workspaceRoot: home,
       isTty: false,
@@ -148,6 +148,19 @@ describe.skipIf(process.platform === "win32")(
       expect(result.calls, result.err).toBeGreaterThan(0);
       expect(result.code, result.err).toBe(0);
       expect((await dockerLog()).some((line) => line.startsWith("pull"))).toBe(false);
+    });
+
+    it("in auto the image is looked up when Docker runs the code, not when the opt-in runs it on this machine", async () => {
+      await fakeDocker(`${daemon}\necho "pull access denied" >&2; exit 1`);
+      vi.stubEnv("PATH", bin + path.delimiter + (process.env.PATH ?? ""));
+      const named = { OMEGA_SOCIETY_DOCKER_IMAGE: IMAGE };
+      const optedIn = await run([], { ...named, OMEGA_SOCIETY_VERIFY_UNCONFINED: "1" });
+      expect(optedIn.code, optedIn.err).toBe(0);
+      expect(optedIn.calls).toBeGreaterThan(0);
+      expect(await dockerLog()).toEqual([]);
+      const control = await run([], { ...named, OMEGA_SOCIETY_VERIFY_UNCONFINED: "0" });
+      expect(control.code).toBe(2);
+      expect(control.err).toContain(`Docker cannot get the image "${IMAGE}"`);
     });
 
     it("a value that is not an image name is refused and never reaches docker's command line", async () => {

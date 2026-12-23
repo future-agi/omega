@@ -165,7 +165,7 @@ const RUN_SECTION = [
   "                            Another value of either flag exits 2 before any call.",
   "                            A spent budget stops the calls still running and starts no other; the call that spends it is counted.",
   "  --max-output-tokens <n>   Caps the output tokens of every model call.",
-  "  --sandbox <mode>          Verifier sandbox for --route tree: auto (default; Docker when it runs, else local), local, or docker.",
+  "  --sandbox <mode>          Verifier sandbox for --route tree: auto (default; Docker when it runs, but local with OMEGA_SOCIETY_VERIFY_UNCONFINED=1 or no Docker), local, or docker.",
   "  --docker-image <image>    Container image used with --sandbox docker (default: python:3.12-slim for python/bash, node:22-slim for js/ts).",
   "  --member-copies           Opt-in, off by default, on fixed and tree: members change files and run commands, each in its own copy",
   "                            under .omega/society-copies/<run>; each write and command asks for approval as omega chat asks.",

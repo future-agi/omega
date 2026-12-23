@@ -294,7 +294,7 @@ export async function runSocietyRunSubcommand(args: readonly string[], io: Socie
     return usage(err, `--token-budget needs a model that reports its token usage, and ${JSON.stringify(modelId)} reports none, so the budget could never be measured; drop --token-budget, or use --cost-budget-usd.`);
   }
   const dockerRefusal = route === "tree" && sandboxArg === "docker" ? await dockerUnavailable(io.env) : undefined; if (dockerRefusal !== undefined) return usage(err, dockerRefusal);
-  const imageRefusal = route === "tree" && explicitDockerImage !== undefined && societyTreeSandboxKind(sandboxArg, io.env) === "docker"
+  if (route === "tree" && sandboxArg === "auto" && !json && societyVerifiesOnThisMachine(io.env)) err.write(`  [society] ${SOCIETY_VERIFY_ON_THIS_MACHINE}\n`); const imageRefusal = route === "tree" && explicitDockerImage !== undefined && societyTreeSandboxKind(sandboxArg, societyVerifierEnv(io.env)) === "docker"
     ? await dockerImageUnavailable(explicitDockerImage, io.env, () => { err.write(`  [society] pulling the Docker image ${maskForDisplay(explicitDockerImage)}\n`); }) : undefined;
   if (imageRefusal !== undefined) return usage(err, imageRefusal);
   // One budget over every call of the run, on every route: the model is wrapped before any route sees it.
@@ -447,8 +447,8 @@ function createTreeVerifierSandbox(
   if (sandboxMode === "docker") {
     return createDockerVerifierSandbox(scratch, dockerImage, explicitDockerImage);
   }
-  // `auto` takes a running Docker, with OMEGA_SOCIETY_VERIFY_UNCONFINED=1 too: a container confines an answer's code
-  // more than this host does, so the opt-in only decides what runs without one.
+  // `auto` takes a running Docker, unless OMEGA_SOCIETY_VERIFY_UNCONFINED=1 says to run the code on this machine: an
+  // answer may need its programs and its network, which a container does not have.
   if (societyTreeSandboxKind(sandboxMode, env) === "docker") {
     return createDockerVerifierSandbox(scratch, dockerImage, explicitDockerImage);
   }
@@ -521,9 +521,9 @@ async function runRoute(
   const counted = createUsageCountingProvider(provider, onUsage === undefined ? undefined : (usage) => { if (usage !== undefined) onUsage(usage); });
   const scratch = await mkdtemp(path.join(tmpdir(), "omega-society-verify-"));
   try {
-    const verifierEnv = env !== undefined && Object.hasOwn(env, "OMEGA_SOCIETY_VERIFY_UNCONFINED")
-      ? env
-      : process.env;
+    // The image check above reads the same one.
+    const verifierEnv =
+      societyVerifierEnv(env);
     const verifierSandbox = createTreeVerifierSandbox(
       scratch,
       sandboxMode,
@@ -1120,11 +1120,25 @@ const SOCIETY_RUN_VERIFIED_SCOPE = "the check ran the answer's own code in an em
 
 /**
  * Where `--route tree` checks bash and python answers: `docker` when it is named, and in `auto` when a daemon answers;
- * `local` otherwise, or when `OMEGA_SOCIETY_SANDBOX=local`. The daemon is asked only when its answer decides.
+ * `local` otherwise, or when `OMEGA_SOCIETY_SANDBOX=local` or `OMEGA_SOCIETY_VERIFY_UNCONFINED=1` asks for this machine.
+ * The daemon is asked only when its answer decides.
  */
 export function societyTreeSandboxKind(sandboxMode: SocietyRunSandboxMode, env: NodeJS.ProcessEnv, dockerReachable: () => boolean = isDockerDaemonReachable): "docker" | "local" {
   if (sandboxMode !== "auto") return sandboxMode;
-  return env.OMEGA_SOCIETY_SANDBOX !== "local" && env.VITEST === undefined && dockerReachable() ? "docker" : "local";
+  return !societyVerifiesOnThisMachine(env) && env.OMEGA_SOCIETY_SANDBOX !== "local" && env.VITEST === undefined && dockerReachable() ? "docker" : "local";
+}
+
+/** Whether the person chose to run answers' code on this machine: `OMEGA_SOCIETY_VERIFY_UNCONFINED=1`, read as the check reads it. */
+function societyVerifiesOnThisMachine(env: NodeJS.ProcessEnv): boolean {
+  return societyVerifierEnv(env).OMEGA_SOCIETY_VERIFY_UNCONFINED?.trim() === "1";
+}
+
+const SOCIETY_VERIFY_ON_THIS_MACHINE =
+  "OMEGA_SOCIETY_VERIFY_UNCONFINED=1: an answer's code is checked on this machine, not in Docker (--sandbox docker uses Docker)";
+
+/** The environment the check reads its settings from: the run's, or this process's when the run's does not set the opt-in. */
+function societyVerifierEnv(env: NodeJS.ProcessEnv | undefined): NodeJS.ProcessEnv {
+  return env !== undefined && Object.hasOwn(env, "OMEGA_SOCIETY_VERIFY_UNCONFINED") ? env : process.env;
 }
 
 /** `error`, merged into the `SocietyRunReport` declared above (declared here so the cited lines keep their numbers). */
