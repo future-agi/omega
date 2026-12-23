@@ -8,7 +8,7 @@
 import type { MemoryWriteGate } from "./gate.js";
 import type { GuardFinding, MemoryWriteCandidate } from "./types.js";
 
-/** The names of fields that point to another record: in a learned lesson's metadata and in a memory tool's answer. */
+/** The names of fields that point to another record: in a lesson's metadata, a memory tool's answer and a trajectory episode. */
 export const RECORD_LINK_FIELDS: ReadonlySet<string> = new Set([
   "agentId",
   "agentIds",
@@ -22,6 +22,8 @@ export const RECORD_LINK_FIELDS: ReadonlySet<string> = new Set([
   "issueId",
   "learningArchitectureId",
   "learningItemId",
+  "pcaeReceiptId",
+  "pcaeReceiptIds",
   "personaId",
   "promotedPlaybookIds",
   "provenanceEpisodeIds",
@@ -43,6 +45,8 @@ export const RECORD_LINK_FIELDS: ReadonlySet<string> = new Set([
   "suiteRecordId",
   "traceId",
   "traceIds",
+  "trajectoryId",
+  "trajectory_id",
   "trendGroupId",
   "trendId",
   "turnId",
