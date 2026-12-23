@@ -5,8 +5,11 @@
  * - A model known to take none is offered none.
  * - A refused call is sent again without tools, and the member is told that it has none. A refusal is read from its
  *   words, or, on a model that has not yet answered a call with tools, from what happens: when any failure but a refused
- *   key, a limit, a time-out, a server that was not reached, refused content or a cancel is followed by an answer
- *   without tools, the tools were the reason, whatever it said.
+ *   key, a limit, a time-out, a server that was not reached, a gateway that failed (HTTP 502 and up), refused content
+ *   or a cancel is followed by an answer without tools, the tools were the reason, whatever it said.
+ * - A call whose connection was cut is not sent again either: the model may have read it, and the layers below have
+ *   sent it several times by then. A server of one's own may also have crashed on the tools, so the member has none when
+ *   the route tries it again.
  * - One HTTP 500 is no refusal, and no layer below sends that call again: the same request goes once more, with its
  *   tools. Only a second one of the same member speaks against them; two members that each got one do not.
  * - Some servers call a tool and then refuse its result, since their chat template knows no such message. A request that
@@ -25,11 +28,13 @@ import {
   isOneKeyFailoverForbidden,
   modelErrorHttpStatus,
   requestLimitRefusal,
+  transientModelErrorClass,
   type Message,
   type ModelProvider,
   type ModelRequest,
   type ModelResponse,
   type ModelStreamEvent,
+  type TransientModelErrorClass,
 } from "@omega/core";
 import { isContextWindowFullError } from "../chat/context-window-full.js";
 import { cutForDisplay, maskForDisplay } from "../display-cut.js";
@@ -81,8 +86,16 @@ const TOOLS_REFUSED = new RegExp(
 /** Words about one tool's schema: the model takes tools, and this one was wrong. */
 const ONE_TOOL = /\binput_schema\b/iu;
 
-/** Answers that are never about the tools: a refused key (401, 407) and a limit (402, 429, 529). */
-const NOT_THE_TOOLS: ReadonlySet<number> = new Set([401, 402, 407, 429, 529]);
+/** Answers that are never about the tools: a refused key (401, 407), a limit (402, 429), and a gateway's own (502 and up). */
+const NOT_THE_TOOLS: ReadonlySet<number> = new Set([401, 402, 407, 429]);
+const FIRST_GATEWAY_STATUS = 502;
+/** How a request that was sent can end without an answer. */
+const CUT: ReadonlySet<string | undefined> = new Set<TransientModelErrorClass>([
+  "connection_reset",
+  "socket_hang_up",
+  "stream_interrupted",
+  "upstream_stalled",
+]);
 /** The network codes of a server that was never reached. */
 const NOT_REACHED: ReadonlySet<string> = new Set([
   "ECONNREFUSED",
@@ -201,7 +214,8 @@ export function withoutRefusedTools(
     const kind = kindOf(request);
     const { own, counted } = of(request);
     const status = modelErrorHttpStatus(error);
-    const once = sendOnce || isOneKeyFailoverForbidden(error);
+    const cut = status === undefined && CUT.has(transientModelErrorClass(error));
+    const once = sendOnce || cut || isOneKeyFailoverForbidden(error);
     const said = refusesTools(error);
     const tooLong = !said && isTooLong(error);
     if (said) {
@@ -407,8 +421,8 @@ function refusesTools(error: unknown): boolean {
 function mayBeTheTools(request: ModelRequest, error: unknown): boolean {
   if (request.signal?.aborted === true || societyProviderRefusal(error) !== undefined) return false;
   const status = modelErrorHttpStatus(error);
-  if (status !== undefined) return !NOT_THE_TOOLS.has(status);
-  return !neverAnswered(error);
+  if (status !== undefined) return status < FIRST_GATEWAY_STATUS && !NOT_THE_TOOLS.has(status);
+  return !neverAnswered(error) && transientModelErrorClass(error) !== "socket_timeout";
 }
 
 /** Whether the call ended with no answer that could be about its tools: it timed out, was cancelled or reached no server. */

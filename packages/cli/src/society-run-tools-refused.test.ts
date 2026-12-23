@@ -180,6 +180,9 @@ describe("withoutRefusedTools", () => {
   const badRequest = (status = 400, message = "extra inputs are not permitted") =>
     Object.assign(new Error(`Model provider m failed: ${status} ${message}`), { status });
 
+  const withCause = (code: string) =>
+    new TypeError("fetch failed", { cause: Object.assign(new Error("socket"), { code }) });
+
   function failing(fail: (request: ModelRequest) => Error | undefined) {
     const sent: number[] = [];
     const generate = async (offer: ModelRequest) => {
@@ -238,14 +241,14 @@ describe("withoutRefusedTools", () => {
     ["a limit", badRequest(429)],
     ["refused content", badRequest(400, "blocked by the content_filter")],
     ["refused content sent as a 500", badRequest(500, "blocked by the content_filter")],
+    ["a gateway's 502", badRequest(502, "Bad gateway: upstream closed the connection")],
+    ["a gateway's 503", badRequest(503, "no worker took the request")],
+    ["a gateway's 504", badRequest(504, "upstream timed out")],
     ["a time-out", Object.assign(new Error("no answer in 60 s"), { name: "TimeoutError" })],
+    ["a time-out of the socket", withCause("UND_ERR_HEADERS_TIMEOUT")],
+    ["a cut connection", withCause("UND_ERR_SOCKET")],
     ["a cancel", Object.assign(new Error("cancelled"), { name: "AbortError" })],
-    [
-      "a server that was not reached",
-      new TypeError("fetch failed", {
-        cause: Object.assign(new Error("connect"), { code: "ECONNREFUSED" }),
-      }),
-    ],
+    ["a server that was not reached", withCause("ECONNREFUSED")],
   ])("control: %s is sent once", async (_name, error) => {
     const { provider, sent } = failing(() => error);
     await expect(withoutRefusedTools(provider).provider.generate(request)).rejects.toBe(error);
@@ -258,17 +261,7 @@ describe("withoutRefusedTools", () => {
   it.each([
     ["403", () => badRequest(403, "Forbidden")],
     ["404", () => badRequest(404, "Not Found")],
-    ["502", () => badRequest(502, "Bad gateway: upstream closed the connection")],
-    ["503", () => badRequest(503, "no worker took the request")],
-    ["504", () => badRequest(504, "upstream timed out")],
     ["an error with no status", () => new Error("the stream carried an error: internal")],
-    [
-      "a connection that broke",
-      () =>
-        new TypeError("fetch failed", {
-          cause: Object.assign(new Error("other side closed"), { code: "UND_ERR_SOCKET" }),
-        }),
-    ],
   ])("whatever the refusal is, the call is answered without tools: %s", async (_name, error) => {
     for (const call of ["generate", "stream"] as const) {
       const { provider, sent } = failing(whenOffered(error));
@@ -279,6 +272,18 @@ describe("withoutRefusedTools", () => {
       expect(model.note()).toContain("a request with tools failed");
     }
   });
+
+  it.each(["generate", "stream"] as const)(
+    "a member whose request with tools was cut has none in its next try, as its server may have crashed on them, with %s",
+    async (call) => {
+      const { provider, sent } = failing(whenOffered(() => withCause("ECONNRESET")));
+      const model = withoutRefusedTools(provider);
+      await expect(ask[call](model.provider)).rejects.toThrow("fetch failed");
+      await ask[call](model.provider);
+      expect(sent).toEqual([1, 0]);
+      expect(model.note()).toContain("a request with tools failed");
+    },
+  );
 
   /** The request of one member, as core names its agent. */
   const by = (member: string) =>
@@ -363,7 +368,7 @@ describe("withoutRefusedTools", () => {
       async generate(offer) {
         const nth = sent.push(offer.tools.length);
         // The first fails; the second, sent at the same time, is answered before the first is sent again.
-        if (nth === 1) throw badRequest(502, "Bad gateway");
+        if (nth === 1) throw badRequest(400, "Bad request");
         if (offer.tools.length === 0) await new Promise((resolve) => setTimeout(resolve, 5));
         return response;
       },
