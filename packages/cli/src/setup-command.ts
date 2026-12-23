@@ -392,7 +392,7 @@ export async function setupCommand(args: readonly string[], io: AuthCommandIo): 
           ? `Paste your ${vendor} API key (input hidden), or press Enter for OAuth sign-in: `
           : `Paste your ${vendor} API key (input hidden): `;
       if (!keyless) writeOut(io, setupKeyNote(vendor));
-      const key = (await prompt(keyPrompt, { masked: true })).trim();
+      const key = pastedApiKey(await prompt(keyPrompt, { masked: true })), incomplete = key.length === 0 ? undefined : incompleteApiKeyReason(vendor, key); if (incomplete !== undefined) { (io.stderr ?? io.stdout).write(`${incomplete} Nothing stored.\n`); if (askAgain(1, vendor)) continue; return 1; }
       if (key.length === 0) {
         if (keyless && isLocalServerVendor(vendor)) {
           const code = await saveLocalServerChoice(io, vendor, env, workspaceRoot, makeDefault);
@@ -1451,3 +1451,4 @@ import { SETUP_ANSWER_LIMIT, SETUP_FIRST_QUESTION_NOTE, SETUP_OUTPUT_REDIRECTED_
 
 import { verifyVendorApiKey } from "./providers/live-key-check.js";
 import { savedOldDefaultNotice } from "./chat/default-model-notice.js";
+import { incompleteApiKeyReason, pastedApiKey } from "./auth/pasted-api-key.js";

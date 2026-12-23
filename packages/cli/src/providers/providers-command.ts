@@ -324,9 +324,9 @@ async function addAccount(input: {
         input.warn("Cancelled; nothing stored.");
         return answer;
       }
-      raw = answer.trim();
+      raw = pastedApiKey(answer);
       const vendor = CONNECT_VENDORS.find((id) => id === provider.id);
-      const refusal = vendor !== undefined && endpointId === undefined ? await apiKeyRefusalNotice(vendor, raw, { env: input.io.env ?? process.env }) : undefined;
+      const refusal = vendor !== undefined && endpointId === undefined ? incompleteApiKeyNotice(vendor, raw) ?? await apiKeyRefusalNotice(vendor, raw, { env: input.io.env ?? process.env }) : undefined;
       if (refusal !== undefined) {
         input.warn(refusal);
         return 1;
@@ -570,7 +570,7 @@ import { keyUnlessStored, misplacedApiKey } from "../auth/pasted-api-key.js";
 import { vendorForBackend } from "../connect/vendor-metadata.js";
 import { closestProviderNames } from "../provider-name-refusal.js";
 import { customProvidersListJson, customProvidersListLines, isProvidersRegistryInvocation, providersRegistryCommand } from "../models-registry-command.js";
-import { apiKeyRefusalNotice } from "../chat/auth-actions.js";
+import { apiKeyRefusalNotice, incompleteApiKeyNotice } from "../chat/auth-actions.js"; import { pastedApiKey } from "../auth/pasted-api-key.js";
 
 /** `omega providers add --openai-compatible …`, `discover <id>` and `remove <custom id>`: the model registry overlay's providers. */
 async function customProviderCommand(args: readonly string[], io: ProvidersCommandIo): Promise<number | undefined> {

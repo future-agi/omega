@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import type { WithTheme } from "../types.js";
 import { sanitizeStrayPromptText } from "../terminal-input.js";
 import { API_KEY_VENDOR_CHOICES, vendorOfApiKey } from "../../auth-actions.js";
-import { truncateText } from "../../utils.js";
+import { truncateText } from "../../utils.js"; import { pastedApiKey } from "../../../auth/pasted-api-key.js";
 import { boundedOverlayWidth } from "./overlay-width.js";
 import { terminalQuietBefore } from "../terminal-input-guard.js";
 import { TYPING_PAUSE_MS } from "../typing-pause.js";
@@ -135,7 +135,7 @@ export function ApiKeyOverlay({ theme, onSubmit, onCancel, vendor, startVendor, 
   const setVendorSel = (next: number): void => { vendorSelRef.current = next; setVendorSelState(next); };
   const appendKey = (text: string): void => {
     setKey(keyRef.current + text);
-    const owner = locked === undefined && !vendorPickedRef.current ? vendorOfApiKey(keyRef.current) : undefined;
+    const owner = locked === undefined && !vendorPickedRef.current ? vendorOfApiKey(pastedApiKey(keyRef.current)) : undefined;
     if (owner !== undefined) { setVendorSel(vendors.findIndex((v) => v.id === owner)); }
   };
 

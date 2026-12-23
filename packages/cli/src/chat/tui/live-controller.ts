@@ -205,7 +205,7 @@ import {
   type LocalServerVendor,
 } from "../../connect/local-server-probe.js";
 import { persistOnboardingProviderChoice } from "../onboarding-persistence.js";
-import { apiKeyRefusalNotice, importAgentsScanText, importedProviderKeysNote, reuseExistingLogin, savedKeyNotInUseLine, storeProviderApiKey } from "../auth-actions.js";
+import { apiKeyRefusalNotice, importAgentsScanText, incompleteApiKeyNotice, importedProviderKeysNote, reuseExistingLogin, savedKeyNotInUseLine, storeProviderApiKey } from "../auth-actions.js";
 import { emptyTurnOutcomes } from "../turn-outcomes.js";
 import { isAuthError } from "../auth-error-hint.js";
 import { readAzureCliCredential } from "../../connect/azure-cli.js";
@@ -13325,8 +13325,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       return { url: ANTHROPIC_CONSOLE_API_KEYS_URL };
     },
 
-    async loginApiKey(vendor: string, key: string) {
-      const refused = await apiKeyRefusalNotice(vendor, key, { env: options.io.env ?? process.env, ...(options.io.fetch !== undefined ? { fetch: options.io.fetch } : {}) });
+    async loginApiKey(vendor: string, pasted: string) {
+      const key = pastedApiKey(pasted), refused = incompleteApiKeyNotice(vendor, key) ?? await apiKeyRefusalNotice(vendor, key, { env: options.io.env ?? process.env, ...(options.io.fetch !== undefined ? { fetch: options.io.fetch } : {}) });
       if (refused !== undefined) return { ok: false, vendor, notice: refused, keyRefused: true as const };
       const store = new OmegaConnectStore({ env: options.io.env ?? process.env });
       const out = await storeProviderApiKey({ setCredential: (c) => store.setCredential(c), storedCredential: async (v) => (await store.load()).credentials[v] }, vendor, key);
@@ -14548,4 +14548,5 @@ import {
   formatFailoverSkippedReceipt,
   type FailoverFailureReason,
 } from "../durable-turn.js";
+import { pastedApiKey } from "../../auth/pasted-api-key.js";
 import { DEMO_ANSWER_LINE, dropRefusedEnvKeys, refusedKeyInUseLine, rememberChatVendor, storedChatChoiceLine, type StoredChatChoice } from "../unnamed-model.js";

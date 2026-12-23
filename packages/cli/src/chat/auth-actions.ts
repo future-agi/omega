@@ -250,6 +250,13 @@ export function vendorOfApiKey(key: string): ConnectVendor | undefined {
   return API_KEY_PREFIXES.find(([prefix]) => prefix.test(key))?.[1];
 }
 
+/** Why `key` can not be a whole key of `vendor`, with what to do; `undefined` when nothing speaks against it. */
+export function incompleteApiKeyNotice(vendor: string, key: string): string | undefined {
+  const v = vendor.trim().toLowerCase();
+  const reason = isApiKeyVendor(v) && key.length > 0 ? incompleteApiKeyReason(v, key) : undefined;
+  return reason === undefined ? undefined : `${reason} Nothing was saved.`;
+}
+
 /**
  * Asks the vendor whether it accepts `key` before the chat saves it, with the same request as `omega login`. Returns
  * the line to show when the vendor refuses the key; `undefined` when it accepts it or the check could not decide
@@ -289,3 +296,4 @@ export async function savedKeyNotInUseLine(vendor: string, key: string, env: Nod
 import path from "node:path";
 import { providerKeyFileNames, readProviderKeyFile } from "../connect/key-file.js";
 import { verifyVendorApiKey } from "../providers/live-key-check.js";
+import { incompleteApiKeyReason } from "../auth/pasted-api-key.js";
