@@ -946,13 +946,24 @@ export function setModelUnlessDefault(target: Record<string, unknown>, backend: 
   else target.model = model;
 }
 
+/**
+ * Whether a chat on `backend` asks a server at an address of the person's own. The day a vendor ends a model says nothing
+ * about that server. A ChatGPT sign-in goes there only with a key beside the address.
+ */
+export function asksOwnServer(backend: string, env: NodeJS.ProcessEnv): boolean {
+  const vendor = vendorForBackend(backend);
+  if (vendor === undefined || !usesOwnAddress(vendor, env) || usesChatGptSignIn(backend, env)) return false;
+  return vendor !== "openai-chatgpt" || Boolean(env.OPENAI_API_KEY?.trim());
+}
+
 /** Note an earlier Omega default in a loaded config; drop it from `model` once its provider has ended it. */
 function noteSavedOldDefault(config: ChatConfig, file: string, env: NodeJS.ProcessEnv, omegaWroteIt: () => boolean = () => true): ChatConfig {
   const { model, ...rest } = config;
   const old = model === undefined || config.backend === undefined ? undefined : (usesChatGptSignIn(config.backend, env) ? oldDefaultModel("openai-chatgpt", model) : undefined) ?? oldDefaultModel(config.backend, model);
   if (model === undefined || config.backend === undefined || old === undefined || !omegaWroteIt()) return config;
-  const savedOldDefault = { backend: chatProviderBackendId(config.backend), model: model.trim(), file, ended: old.ended };
-  return old.ended ? { ...rest, savedOldDefault } : { ...config, savedOldDefault };
+  const ended = old.ended && !asksOwnServer(config.backend, env);
+  const savedOldDefault = { backend: chatProviderBackendId(config.backend), model: model.trim(), file, ended };
+  return ended ? { ...rest, savedOldDefault } : { ...config, savedOldDefault };
 }
 
 /**
@@ -2202,3 +2213,5 @@ export function chatConfigHome(storeDir: string, env: NodeJS.ProcessEnv): string
   return storeDir === savedProfileHomeDir(env) ? connectHomeDir(env) : storeDir;
 }
 import { savedProfileHomeDir } from "../connect/store.js";
+import { usesOwnAddress } from "../connect/own-address.js";
+import { vendorForBackend } from "../connect/vendor-metadata.js";

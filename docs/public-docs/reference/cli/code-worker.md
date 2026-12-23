@@ -105,7 +105,7 @@ omega code-worker daemon <mailboxSessionId> (--mailbox-store .omega/agent-mailbo
 | --- | --- | --- |
 | `--provider <kind>` | Chat Completions | `echo` runs with no model: the reply repeats the task, no tool is called and the receipt records the verification as `abstained`. `anthropic` uses the Anthropic Messages API. `openai-responses` uses the OpenAI Responses API. `openai` and `codex` mark the route as direct OpenAI. With no `--provider` flag, the command uses the OpenAI-compatible Chat Completions route at `--base-url`. An unknown or missing name after `--provider` is refused. |
 | `--echo` | off | Same as `--provider echo`. |
-| `--model <id>` | `OMEGA_CODE_WORKER_MODEL`, then `OPENAI_MODEL`, then `gpt-6-luna` (`gpt-4o-mini` with a base URL of your own, until OpenAI ends it on 14 January 2027); `claude-sonnet-4-6` with `--provider anthropic` | The model id. |
+| `--model <id>` | `OMEGA_CODE_WORKER_MODEL`, then `OPENAI_MODEL`, then `gpt-6-luna` (`gpt-4o-mini` with a base URL of your own); `claude-sonnet-4-6` with `--provider anthropic` | The model id. |
 | `--base-url <url>` | `OMEGA_CODE_WORKER_BASE_URL`, then `OPENAI_BASE_URL`, then `https://api.openai.com/v1` | The API base. With `--provider anthropic` it replaces Anthropic's base, on the API-key route only. |
 | `--api-key-env <name>` | `OPENAI_API_KEY`; `ANTHROPIC_API_KEY` with `--provider anthropic` | The environment variable that holds the key. |
 | `--api-key <key>` | none | The key itself. It ends up in your shell history and the process list; prefer `--api-key-env`. |

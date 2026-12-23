@@ -337,6 +337,15 @@ describe("a default model that the provider refuses for this account", () => {
     expect(lines).toEqual([]);
   });
 
+  it("an own address keeps its default after OpenAI has ended that model", async () => {
+    vi.setSystemTime(new Date("2027-01-14T00:00:00Z"));
+    const own = { OPENAI_BASE_URL: "http://127.0.0.1:4000/v1" };
+    await ask(await connect("openai", RETENTION, { env: own, refused: [] }));
+    await ask(await connect("openai", RETENTION, { refused: [] })); // OpenAI itself
+    expect(models()).toEqual(["gpt-4o", "gpt-6.2-sol"]);
+    expect(lines).toEqual([]);
+  });
+
   it("when the previous default is refused too, the person reads the refusal of the default", async () => {
     const both = ["claude-opus-5-6", "claude-opus-5-5"];
     await expect(ask(await connect("anthropic", RETENTION, { refused: both }))).rejects.toThrow(
@@ -482,7 +491,7 @@ describe("a default model that the provider refuses for this account", () => {
         "the same on the day OpenAI ends the old model",
         "2027-01-14T00:00:00Z",
         "http://127.0.0.1:4000/v1",
-        "openai/gpt-6-luna",
+        "openai/gpt-4o-mini",
       ],
       [
         "an address that only looks like ours",

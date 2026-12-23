@@ -1367,6 +1367,12 @@ function withPreviousModel(provider: ModelProvider, previous: ModelProvider, acc
   };
 }
 
+/** Whether `address` is OpenAI's or the Future AGI gateway's own; the CLI has this rule in `connect/own-address.ts`. */
+function isVendorAddress(address: string): boolean {
+  const host = URL.canParse(address) ? new URL(address).hostname : "";
+  return /^(?:[a-z]+\.)?api\.openai\.com$|(?:^|\.)futureagi\.com$/iu.test(host);
+}
+
 /**
  * Resolve a real {@link ModelProvider} from explicit options, environment variables
  * (`OMEGA_MODEL_BASE_URL` + `OMEGA_MODEL_API_KEY`, `OPENAI_BASE_URL` + `OPENAI_API_KEY`,
@@ -1391,10 +1397,11 @@ export function resolveOmegaAcpProvider(options: OmegaAcpBackendOptions = {}): M
   const explicitBackend = explicitBackendRaw === "google" ? "gemini" : explicitBackendRaw;
   const explicitModel = pickNonEmpty(options.model, env["OMEGA_ACP_MODEL"], env["OMEGA_MODEL"]);
 
-  // A base URL that a person set has its own models, so the default there changes only when OpenAI ends the old one.
-  const baseUrlDefault = previousSmallOpenAiModel() ?? OPENAI_DEFAULT_MODELS.small;
+  // A server of the person's own has its own models: what OpenAI ends says nothing about them, so the default there stays.
+  const baseUrlDefault = (baseUrl: string): string =>
+    previousSmallOpenAiModel(isVendorAddress(baseUrl) ? new Date() : new Date(0)) ?? OPENAI_DEFAULT_MODELS.small;
   const buildCustomBaseProvider = (apiKey: string, baseUrl: string): ModelProvider => {
-    const modelName = explicitModel?.includes(":") ? explicitModel.split(":").slice(1).join(":") : (explicitModel ?? baseUrlDefault);
+    const modelName = explicitModel?.includes(":") ? explicitModel.split(":").slice(1).join(":") : (explicitModel ?? baseUrlDefault(baseUrl));
     return new ChatCompletionsCompatibleProvider({
       id: `omega-acp:${modelName}`,
       baseUrl: normalizeBaseUrl(baseUrl),
@@ -1407,7 +1414,7 @@ export function resolveOmegaAcpProvider(options: OmegaAcpBackendOptions = {}): M
   const buildOpenAiBaseProvider = (apiKey: string, baseUrl: string): ModelProvider => {
     const modelName = explicitModel?.startsWith("openai:")
       ? explicitModel.slice("openai:".length)
-      : (explicitModel ?? baseUrlDefault);
+      : (explicitModel ?? baseUrlDefault(baseUrl));
     return new ChatCompletionsCompatibleProvider({
       id: `openai:${modelName}`,
       baseUrl: normalizeBaseUrl(baseUrl),

@@ -5,6 +5,7 @@ import { connectHomeDir } from "../connect/store.js";
 import { VENDOR_PROFILES } from "../connect/vendor-metadata.js";
 import type { ConnectVendor } from "../connect/store.js";
 import {
+  asksOwnServer,
   readJsonFileSafely,
   removeSavedOldDefault,
   writeChatConfigFileAtomically,
@@ -123,7 +124,8 @@ export function defaultModelNotice(input: {
     const keep = !chatGpt && oldDefaultModel(vendor, last)?.ended === false;
     return `Omega's default for ${label} is now ${standard}; ${keep ? `keep the old one with /model ${last}` : "/model changes it"}`;
   }
-  if (requested !== config?.model) return undefined;
+  // A server at an address of the person's own has its own models.
+  if (requested !== config?.model || asksOwnServer(vendor, input.env)) return undefined;
   if (oldDefaultModel(account ? key : vendor, requested)?.ended === true)
     return `${requested} has ended ${place}. To choose another: /model ${standard}`;
   if (

@@ -296,8 +296,8 @@ function withPreviousDefault(
 
 /**
  * The small OpenAI default for a start that names no model: `prefix` and the model, on the server at `address`. An address of
- * the person's own, an account that was refused the new model before, and a machine whose managed settings do not allow the
- * new one, stay on the model before it while OpenAI has it.
+ * the person's own stays on the model before it. So do an account that was refused the new model before, and a machine whose
+ * managed settings do not allow the new one, while OpenAI has it.
  */
 export function resolveSmallDefault(
   start: DefaultStart & {
@@ -307,14 +307,15 @@ export function resolveSmallDefault(
   },
   build: (model: string) => ModelProvider,
 ): PreviousDefault {
-  const small = previousSmallOpenAiModel();
+  const own = !isVendorAddress(start.address);
+  const small = own ? previousSmallOpenAiModel(new Date(0)) : previousSmallOpenAiModel();
   const current = { model: start.model, provider: build(start.model) };
   if (small === undefined || !isAllowed(start.vendor, `${start.prefix}${small}`, start.env))
     return current;
   const model = `${start.prefix}${small}`;
   const before = { model, provider: build(model) };
   if (
-    !isVendorAddress(start.address) ||
+    own ||
     isRefusedDefaultModel(start.key, start.model, start.env) ||
     isWithheldDefault(start.model, model, start)
   )
@@ -347,7 +348,8 @@ export function resolveGatewayDefault(
  * {@link resolveConnectBackend} for a start on which nobody has to have named a model. A model named with a flag, a variable or
  * in the settings is used as it is. The default can go on with the default before it, when that one still works and the
  * managed settings allow it; a provider that refused the default once starts on the previous one until the default changes. So
- * does a server at an address of the person's own, and a machine whose managed settings do not allow the new default.
+ * does a machine whose managed settings do not allow the new default, and a server at an address of the person's own, also
+ * after the vendor has ended the previous one.
  */
 export async function resolveDefaultConnectBackend(
   options: ResolveConnectBackendOptions,
@@ -366,13 +368,16 @@ export async function resolveDefaultConnectBackend(
       : await withNextChatGptModels(resolved, options, notice);
   }
   const model = defaultModelIn190(vendor);
+  const old = model === undefined ? undefined : oldDefaultModel(vendor, model);
+  const own = usesOwnAddress(vendor, env);
   if (
     !resolved.ok ||
     options.model !== undefined ||
     (env[profile.modelEnv]?.trim() ?? "") !== "" ||
     resolved.model !== profile.defaultModel ||
     model === undefined ||
-    oldDefaultModel(vendor, model)?.ended !== false
+    old === undefined ||
+    (old.ended && !own)
   )
     return resolved;
   if (!isAllowed(vendor, model, env)) return resolved;
@@ -380,7 +385,7 @@ export async function resolveDefaultConnectBackend(
   if (!before.ok) return resolved;
   const told = { key: vendor, vendor, label: profile.label, env, notice };
   if (
-    usesOwnAddress(vendor, env) ||
+    own ||
     isRefusedDefaultModel(vendor, resolved.model, env) ||
     isWithheldDefault(resolved.model, model, told)
   )

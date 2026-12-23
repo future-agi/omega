@@ -114,6 +114,29 @@ describe("a saved model that is an ended Omega default", () => {
     });
   });
 
+  it("stays, without a word, when the requests go to a server of the person's own", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2027-01-14T00:00:00Z") });
+    try {
+      const own = { OPENAI_API_KEY: "test-key", OPENAI_BASE_URL: "http://127.0.0.1:4000/v1" };
+      write(userFile(), { backend: "openai", model: "gpt-4o" });
+      env = { ...env, ...own };
+      for (const interactive of [false, true])
+        expect(await start([], interactive)).toEqual({ model: "gpt-4o", lines: [] });
+      expect(read(userFile())).toEqual({ backend: "openai", model: "gpt-4o" });
+      env = { ...env, OPENAI_BASE_URL: "https://api.openai.com/v1" };
+      expect((await start()).model).toBe("gpt-6.2-sol");
+      // A ChatGPT sign-in does not go to the address, unless a key is set beside it.
+      write(path.join(home, "connect.json"), { credentials: { openai: { authMode: "oauth" } } });
+      const saved = { backend: "openai", model: "gpt-5.6-terra" };
+      write(userFile(), saved);
+      const { OPENAI_API_KEY: _key, ...signedIn } = { ...env, ...own };
+      expect(loadChatConfig(workspace, signedIn).model).toBeUndefined();
+      expect(loadChatConfig(workspace, { ...env, ...own }).model).toBe("gpt-5.6-terra");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("leaves the settings alone when this start names a model", async () => {
     write(userFile(), { backend: "deepseek", model: "deepseek-chat" });
     expect(await start(["--model", "deepseek-chat"])).toEqual({
