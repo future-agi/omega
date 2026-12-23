@@ -14,7 +14,7 @@ import { resolveChatUserId, resolveProjectId } from "./chat/agent-runtime.js";
 import { loadChatConfig } from "./chat/config.js";
 import { formatLiveSessions, listLiveSessions, sessionsOpenElsewhere } from "./chat/live-sessions.js";
 import { chatSessionPromptLines, chatSessionsFullyErased, listChatSessionRecords, eraseChatSessions, unreadableChatSessionFiles } from "./chat-session-erasure.js"; import { deletionLeftovers, stillThereLines } from "./chat/deletion-leftovers.js"; import { resolveMemoryStorePath } from "./chat/memory-store-path.js";
-import { openChatSessionStore, restoreTranscript, resolveSessionStorePath } from "./chat/session-controls.js";
+import { sessionIsOfProject, sessionProjectRef } from "./chat/session-project.js"; import { openChatSessionStore, restoreTranscript, resolveSessionStorePath } from "./chat/session-controls.js";
 import { withConfiguredChatStateDirectory } from "./chat/state-directory.js";
 import { tuiInputHistoryFilePath } from "./chat/tui/input-history-store.js";
 import {
@@ -188,15 +188,15 @@ async function runRemove(
     (userId === undefined || ownField(record.metadata, "userId") === userId)
   );
   // A chat started with `--project` saves its session here under that project. The folder's own project goes first.
-  const projects = [...new Set(named.map((record) => record.metadata?.projectId))];
-  const project = projects.includes(projectId) ? projectId : projects[0];
-  if (project !== projectId && projects.length > 1) {
-    const names = projects.map(String).sort();
+  const own = named.filter((record) => sessionIsOfProject(record, projectId));
+  const projects = [...new Set(named.map(sessionProjectRef))];
+  if (own.length === 0 && projects.length > 1) {
+    const names = projects.map((project) => String(named.find((record) => sessionProjectRef(record) === project)!.metadata?.projectId)).sort();
     const body = { ok: false, sessionId, reason: "ambiguous_project" as const, projects: names };
     ctx.out.write(ctx.json ? `${JSON.stringify({ sessionDelete: body })}\n` : `session ${sessionId} is saved in ${names.length} projects here: ${names.join(", ")}. Nothing was erased. Delete it with /delete in a chat started with --project <project> --session ${sessionId}.\n`);
     return 1;
   }
-  const records = named.filter((record) => record.metadata?.projectId === project);
+  const records = own.length > 0 ? own : named;
   if (records.length === 0) {
     const unreadable = await unreadableChatSessionFiles(storePath);
     const body = { ok: false, sessionId, reason: "not_found" as const, ...(unreadable.length > 0 ? { unreadable } : {}) };

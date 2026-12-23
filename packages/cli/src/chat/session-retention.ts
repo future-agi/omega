@@ -1,6 +1,7 @@
 import type { DurableRunRecord, DurableRunStore } from "@omega/core";
 import { CHAT_SESSION_USER_METADATA_KEY, sessionUserMatches } from "./chat-user-id.js";
 import { ownField } from "../own-fields.js";
+import { sessionIsOfProject } from "./session-project.js";
 import { sessionsOpenElsewhere } from "./live-sessions.js";
 import { CHAT_TUI_TURN_QUEUE_METADATA_KEY } from "./session-controls.js";
 import { liveChatSessionRef } from "./session-switch.js";
@@ -236,9 +237,8 @@ function isProjectSession(
 ): boolean {
   const metadata = record.metadata;
   return (
-    typeof metadata?.projectId === "string" &&
-    metadata.projectId === projectId &&
-    typeof metadata.chatSessionId === "string" &&
+    sessionIsOfProject(record, projectId) &&
+    typeof metadata?.chatSessionId === "string" &&
     sessionUserMatches(
       typeof ownField(metadata, CHAT_SESSION_USER_METADATA_KEY) === "string"
         ? (ownField(metadata, CHAT_SESSION_USER_METADATA_KEY) as string)

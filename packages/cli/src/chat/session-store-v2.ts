@@ -23,6 +23,7 @@ import {
   createDurableRunRecord,
   isDurableRunRecord,
   patchDurableRunRecord,
+  redactSecretsInText,
   withFileStoreLock,
   type DurableRunCheckpoint,
   type DurableRunCreate,
@@ -38,6 +39,7 @@ import { forgetSessionRecord } from "./session-record-recovery.js";
 import { LIVING_BRIEF_MARKER } from "../living-brief-marker.js";
 import { assertHeldSecretAdmission, createRedactionMemo, knownSecretValues, sameSecretValues, stringifyRedacted } from "../connect/known-secret-values.js";
 import { ownField } from "../own-fields.js";
+import { withSessionProjectKey } from "./session-project.js";
 
 export const CHAT_SESSION_INDEX_PROTOCOL = "omega-chat-session-index/v1" as const;
 export const CHAT_SESSION_MIGRATION_PROTOCOL = "omega-chat-session-store-migration/v1" as const;
@@ -353,7 +355,7 @@ export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLoo
         skipped += 1;
         continue;
       }
-      await this.writeJsonAtomic(path.join(this.recordsDir, file), record);
+      await this.writeJsonAtomic(path.join(this.recordsDir, file), await this.withProjectKey(record));
       migrated += 1;
     }
     if (migrated > 0) {
@@ -374,7 +376,7 @@ export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLoo
 
   /** Write one record file atomically, then upsert its index row (lock held by the caller). */
   private async writeRecordLocked(given: DurableRunRecord): Promise<void> {
-    const record = withoutLivingBrief(given);
+    const record = await this.withProjectKey(withoutLivingBrief(given));
     if (!this.ready) {
       await this.ensureDirsLocked();
     }
@@ -502,6 +504,12 @@ export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLoo
       { protocol: CHAT_SESSION_INDEX_PROTOCOL, updatedAt: new Date().toISOString(), entries };
     await this.writeJsonAtomic(this.indexPath, index);
     return index;
+  }
+
+  /** The record with what names its project when the write below masks the project id. */
+  private async withProjectKey(record: DurableRunRecord): Promise<DurableRunRecord> {
+    const values = await this.currentSecretValues();
+    return withSessionProjectKey(record, (text) => redactSecretsInText(text, { values }));
   }
 
   /** Every credential value known now, and every one this store has masked before. */

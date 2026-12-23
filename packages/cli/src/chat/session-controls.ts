@@ -36,7 +36,7 @@ import { liveChatSessionRef, noteChatSessionSave, resolveLiveChatSessionRecordId
 import { rememberSessionRecord, saveRemovedSessionAgain, sessionRecordDeletedHere } from "./session-record-recovery.js";
 import { ChatSessionStoreV2, type ChatSessionRecordLookup } from "./session-store-v2.js";
 import { boundIdentifier, createBoundedPrefixedIdentifier, trimEdgeHyphens } from "../identifiers.js";
-import { ownField } from "../own-fields.js";
+import { ownField } from "../own-fields.js"; import { sessionMayBeOfProject, sessionProjectRef, sessionProjectRefs } from "./session-project.js";
 import {
   COMPACTED_TURNS_METADATA_KEY,
   compactedTurnsOf,
@@ -303,7 +303,7 @@ async function findSessionRecord(
         projectId !== undefined &&
         indexed !== undefined &&
         metadataString(indexed.metadata, CHAT_SESSION_METADATA_KEY) === sessionId &&
-        sessionRecordBelongsToProject(indexed, projectId) &&
+        sessionMayBeOfProject(indexed, projectId) &&
         sessionRecordBelongsToUser(indexed, userId)
       ) {
         return indexed;
@@ -320,7 +320,7 @@ async function findSessionRecord(
   }
   const candidates = records
     .filter((record) => metadataString(record.metadata, CHAT_SESSION_METADATA_KEY) === sessionId)
-    .filter((record) => projectId === undefined || sessionRecordBelongsToProject(record, projectId))
+    .filter((record) => projectId === undefined || sessionMayBeOfProject(record, projectId))
     .filter((record) => sessionRecordBelongsToUser(record, userId))
     .sort((left, right) => right.createdAt.localeCompare(left.createdAt));
   if (projectId === undefined && distinctSessionProjectKeys(candidates).size > 1) {
@@ -338,7 +338,7 @@ export function findChatSessionRecord(
 ): DurableRunRecord | undefined {
   const candidates = records.filter((record) =>
     metadataString(record.metadata, CHAT_SESSION_METADATA_KEY) === sessionId &&
-    (projectId === undefined || sessionRecordBelongsToProject(record, projectId)) &&
+    (projectId === undefined || sessionMayBeOfProject(record, projectId)) &&
     sessionRecordBelongsToUser(record, userId)
   );
   if (projectId === undefined && distinctSessionProjectKeys(candidates).size > 1) {
@@ -896,7 +896,7 @@ function normalizeSessionTitle(title: string | undefined): string | undefined {
  */
 export function orderedChatSessionIds(records: readonly DurableRunRecord[], projectId: string, userId?: string): string[] {
   return records
-    .filter((record) => metadataString(record.metadata, "projectId") === projectId &&
+    .filter((record) => sessionMayBeOfProject(record, projectId) &&
       metadataString(record.metadata, CHAT_SESSION_METADATA_KEY) !== undefined &&
       sessionRecordBelongsToUser(record, userId))
     .slice()
@@ -1027,7 +1027,7 @@ export function chatSessionSummaries(
   userId?: string
 ): ChatSessionSummary[] {
   return records
-    .filter((record) => metadataString(record.metadata, "projectId") === currentProjectId &&
+    .filter((record) => sessionMayBeOfProject(record, currentProjectId) &&
       metadataString(record.metadata, CHAT_SESSION_METADATA_KEY) !== undefined &&
       sessionRecordBelongsToUser(record, userId))
     .map((record) => {
@@ -1918,31 +1918,15 @@ async function boundSessionProjectId(store: DurableRunStore): Promise<string | n
   }
   try {
     const record = await store.get(live.recordId);
-    return record === undefined ? null : sessionRecordProjectId(record) ?? null;
+    return record === undefined ? null : sessionProjectRef(record) ?? null;
   } catch {
     return null;
   }
 }
 
-function sessionRecordBelongsToProject(record: DurableRunRecord, projectId: string): boolean {
-  const projectIds = sessionRecordProjectIds(record);
-  return projectIds.length > 0 && projectIds.every((candidate) => candidate === projectId);
-}
-
-function sessionRecordProjectId(record: DurableRunRecord): string | undefined {
-  const projectIds = sessionRecordProjectIds(record);
-  return projectIds.length === 1 ? projectIds[0] : undefined;
-}
-
-function sessionRecordProjectIds(record: DurableRunRecord): string[] {
-  const metadataProjectId = metadataString(record.metadata, "projectId");
-  const inputProjectId = record.input.workspaceId;
-  return [...new Set([metadataProjectId, inputProjectId].filter((value): value is string => value !== undefined))];
-}
-
 function distinctSessionProjectKeys(records: readonly DurableRunRecord[]): Set<string> {
   return new Set(records.map((record) => {
-    const projectIds = sessionRecordProjectIds(record);
+    const projectIds = sessionProjectRefs(record);
     return projectIds.length === 0 ? "none:" : `ids:${projectIds.slice().sort().join("\u0000")}`;
   }));
 }

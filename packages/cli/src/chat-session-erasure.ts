@@ -31,7 +31,7 @@ import path from "node:path";
 import { isDurableRunRecord, withFileStoreLock, type DurableRunRecord, type JsonObject, type Message } from "@omega/core";
 import { CHAT_SESSION_USER_METADATA_KEY } from "./chat/chat-user-id.js";
 import { CHAT_SESSION_METADATA_KEY, countTurns, loadSessionTranscript, restoreTranscript } from "./chat/session-controls.js";
-import { CHAT_SESSION_INDEX_PROTOCOL, ChatSessionStoreV2, chatSessionRecordFileName, chatSessionStoreV2Root } from "./chat/session-store-v2.js";
+import { sessionIsOfProject, sessionProjectRef, sessionProjectRefs } from "./chat/session-project.js"; import { CHAT_SESSION_INDEX_PROTOCOL, ChatSessionStoreV2, chatSessionRecordFileName, chatSessionStoreV2Root } from "./chat/session-store-v2.js";
 import { removeSessionPrompts, unattributedPromptsLine } from "./chat/tui/input-history-store.js"; import { deletedPromptSession } from "./chat/deleted-prompt-session.js";
 
 /** The session store `omega chat` writes when no `--session-store` is given, relative to the current folder. */
@@ -123,13 +123,12 @@ export function chatSessionEraseSelects(record: DurableRunRecord, selection: Cha
   const sessionId = metadataString(record.metadata, CHAT_SESSION_METADATA_KEY);
   if (sessionId === undefined) return false;
   const userId = nonEmpty(metadataString(record.metadata, CHAT_SESSION_USER_METADATA_KEY));
-  const projects = projectIds(record);
-  const ofProject = (workspaceId: string): boolean => projects.length > 0 && projects.every((project) => project === workspaceId);
+  const ofProject = (workspaceId: string): boolean => sessionIsOfProject(record, workspaceId);
   if (selection.ownerId !== undefined && userId === selection.ownerId) return true;
   if (selection.workspaceId !== undefined && ofProject(selection.workspaceId)) return true;
   return (selection.sessionIds ?? []).includes(sessionId)
     && (userId === undefined || userId === selection.ownerId)
-    && (selection.workspaceId === undefined || projects.length === 0 || ofProject(selection.workspaceId));
+    && (selection.workspaceId === undefined || sessionProjectRefs(record).length === 0 || ofProject(selection.workspaceId));
 }
 
 export function chatSessionMatch(record: DurableRunRecord): ChatSessionMatch {
@@ -192,9 +191,8 @@ export async function eraseChatSessions(
   for (const record of records) {
     const match = chatSessionMatch(record);
     const erased = (await fresh.get(record.id)) === undefined && !stored.records.some((row) => row.id === record.id);
-    const projects = projectIds(record);
     const userId = nonEmpty(metadataString(record.metadata, CHAT_SESSION_USER_METADATA_KEY));
-    const loaded = await loadSessionTranscript(fresh, match.sessionId, projects.length === 1 ? projects[0] : undefined, userId);
+    const loaded = await loadSessionTranscript(fresh, match.sessionId, sessionProjectRef(record), userId);
     const loads = loaded.ok && loaded.recordId === record.id;
     const { heldBy, derived } = holdersOf(record, stored, records);
     const receipt: ChatSessionErasureReceipt = {
@@ -343,11 +341,6 @@ function openStore(storePath: string): ChatSessionStoreV2 {
   return new ChatSessionStoreV2(storePath, { notify: () => undefined });
 }
 
-function projectIds(record: DurableRunRecord): string[] {
-  const fromMetadata = metadataString(record.metadata, "projectId");
-  return [...new Set([fromMetadata, record.input.workspaceId].filter((value): value is string => value !== undefined))];
-}
-
 function metadataString(metadata: JsonObject | undefined, key: string): string | undefined {
   const value = metadata?.[key];
   return typeof value === "string" ? value : undefined;
@@ -394,7 +387,7 @@ interface SessionPlace {
 }
 
 function sessionPlace(record: DurableRunRecord): SessionPlace {
-  const projects = projectIds(record);
+  const projects = sessionProjectRefs(record);
   return {
     owner: nonEmpty(metadataString(record.metadata, CHAT_SESSION_USER_METADATA_KEY)) ?? "",
     workspace: projects.length === 1 ? projects[0]! : "",
@@ -417,7 +410,7 @@ function sessionCouldOwn(erased: SessionPlace, other: SessionPlace): boolean {
 
 /** Whether two session records can share a project: they name a project in common, or either names none (its place cannot be told). */
 function sameProject(left: DurableRunRecord, right: DurableRunRecord): boolean {
-  const ours = projectIds(left), theirs = projectIds(right);
+  const ours = sessionProjectRefs(left), theirs = sessionProjectRefs(right);
   return ours.length === 0 || theirs.length === 0 || theirs.some((project) => ours.includes(project));
 }
 
