@@ -7,7 +7,7 @@
       "packages/core/src/acceptance-verifier.ts:88-92": [{ "text": "let outcome: { ok: boolean; detail?: string };", "sha": "eebc5c9e70ae" }],
       "packages/core/src/adversarial-verify-judgement.ts:24-39": [{ "text": "export const ADVERSARIAL_VERIFY_FLAW_PLACEHOLDER = \"<the specific, actionable flaw to fix>\" as const;", "sha": "e12601fdc777" }],
       "packages/core/src/adversarial-verify.ts:186-244": [{ "text": "export type OmegaAdversarialVerificationReceipt =", "sha": "655432712e1d" }],
-      "packages/core/src/adversarial-verify.ts:414-574": [{ "text": "export function buildAdversarialVerifyPrompt(input: AdversarialVerifyInput): string {", "sha": "e0abaef32342" }],
+      "packages/core/src/adversarial-verify.ts:414-579": [{ "text": "export function buildAdversarialVerifyPrompt(input: AdversarialVerifyInput): string {", "sha": "7f3ab8385e07" }],
       "packages/core/src/agent-task-refusal.ts:38-57": [{ "text": "const REFUSAL_PATTERN =", "sha": "320cc637fd30" }],
       "packages/core/src/calibration-ledger.ts:43-51": [{ "text": "export function buildCalibrationRecord(input: CalibrationInput): CalibrationRecord {", "sha": "78ce2a516709" }],
       "packages/core/src/executed-completion-claim.ts:25-84": [{ "text": "export function executedCompletionClaimIssue(", "sha": "5241158124ae" }],

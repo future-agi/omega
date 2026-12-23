@@ -2606,7 +2606,7 @@ Fields: `mode`, `isolationUnavailable`, `maxRetries (from AdversarialVerifyConfi
 
 Import from `@future-agi/omega-core`; declared in `packages/core/src/adversarial-verify.ts`; reached from `GovernedBrowserRunOptions.adversarialVerify`.
 
-Fields: `mode`, `maxRetries`, `onError`, `isolationUnavailable`, `officialGraderAuthority`.
+Fields: `mode`, `maxRetries`, `exhaustion`, `onError`, `isolationUnavailable`, `officialGraderAuthority`.
 
 ## ExperienceReadFilter
 

@@ -10,7 +10,7 @@
       "packages/agent-harness/src/agent/organs.ts:200-220": [{ "text": "if (organs.foraging !== false) {", "sha": "eec4771a8dd6" }],
       "packages/agent-harness/src/agent/organs.ts:262-269": [{ "text": "verifier: withSkepticEligibility(createModelAdversarialVerifier({", "sha": "27c667f721b5" }],
       "packages/agent-harness/src/agent/organs.ts:292-302": [{ "text": "export function assertDeclaredIsolationPolicy(", "sha": "03d571124d91" }],
-      "packages/agent-harness/src/agent/profiles.ts:27-182": [{ "text": "export interface ContextManagerConfig {", "sha": "afa587e8beec" }],
+      "packages/agent-harness/src/agent/profiles.ts:27-182": [{ "text": "export interface ContextManagerConfig {", "sha": "2cd146a68fd2" }],
       "packages/agent-harness/src/agent/profiles.ts:370-395": [{ "text": "export function fullProfile(overrides: Partial<HarnessProfile> = {}): HarnessProfile {", "sha": "dee92ae98f31" }],
       "packages/agent-harness/src/agent/profiles.ts:370-497": [{ "text": "export function fullProfile(overrides: Partial<HarnessProfile> = {}): HarnessProfile {", "sha": "fd33a5c0f5b2" }],
       "packages/agent-harness/src/agent/profiles.ts:495-497": [{ "text": "export function societyProfile(overrides: Partial<HarnessProfile> = {}): HarnessProfile {", "sha": "7bfa3d9d47b0" }],
