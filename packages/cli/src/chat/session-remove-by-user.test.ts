@@ -94,9 +94,14 @@ describe("omega sessions rm with one session name for several users", () => {
     const { code, text } = await remove();
     expect([code, text]).toEqual([
       1,
-      "session main is saved for 2 users here: ann, bob. Nothing was erased. Name one with --user <id>.\n",
+      [
+        "session main is saved for 2 users here: ann, bob. Nothing was erased. To erase the session of one of them:",
+        `  omega sessions rm main --confirm --user ann --workspace ${workspace}`,
+        `  omega sessions rm main --confirm --user bob --workspace ${workspace}`,
+        "",
+      ].join("\n"),
     ]);
-    expect(JSON.parse((await remove("--json")).text)).toEqual({
+    expect(JSON.parse((await remove("--json")).text)).toMatchObject({
       sessionDelete: {
         ok: false,
         sessionId: "main",

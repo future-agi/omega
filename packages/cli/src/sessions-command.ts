@@ -208,8 +208,9 @@ async function runRemove(
   const nameless = userId === undefined ? inProject.filter((record) => userOf(record) === undefined) : [];
   const users = [...new Set(inProject.map((record) => String(userOf(record))))].sort();
   if (userId === undefined && nameless.length === 0 && users.length > 1) {
-    const body = { ok: false, sessionId, reason: "ambiguous_user" as const, users };
-    ctx.out.write(ctx.json ? `${JSON.stringify({ sessionDelete: body })}\n` : `session ${sessionId} is saved for ${users.length} users here: ${users.join(", ")}. Nothing was erased. Name one with --user <id>.\n`);
+    const next = users.map((user) => ["omega sessions rm", shellWord(sessionId), "--confirm --user", shellWord(user), ...(workspace === undefined ? [] : ["--workspace", shellWord(workspace)])].join(" "));
+    const body = { ok: false, sessionId, reason: "ambiguous_user" as const, users, next };
+    ctx.out.write(ctx.json ? `${JSON.stringify({ sessionDelete: body })}\n` : `session ${sessionId} is saved for ${users.length} users here: ${users.join(", ")}. Nothing was erased. To erase the session of one of them:\n${next.map((line) => `  ${line}\n`).join("")}`);
     return 1;
   }
   const records = nameless.length > 0 ? nameless : inProject;
@@ -241,6 +242,11 @@ async function runRemove(
   };
   ctx.out.write(ctx.json ? `${JSON.stringify({ sessionDelete: receipt })}\n` : `deleted session ${sessionId} · ${receipt.verified}/${receipt.removed} verified\n${[...chatSessionPromptLines(receipts, tuiInputHistoryFilePath(ctx.env)), ...stillThereLines(leftovers).map((line) => line.trim())].map((line) => `${line}\n`).join("")}`);
   return receipt.ok ? 0 : 1;
+}
+
+/** `word` as a shell takes it: quoted when it holds more than plain characters. */
+function shellWord(word: string): string {
+  return /^[\w@%+=:,./~-]+$/u.test(word) ? word : `'${word.replaceAll("'", "'\\''")}'`;
 }
 
 function usageError(err: { write(text: string): unknown }, message: string): number {
