@@ -310,7 +310,7 @@ With no shell, `⌃Z` undoes in the draft.
 
 An error in a part of the screen does not stop the chat. The first time, the screen is drawn again, with the line `↻ reloaded after render error`. The second time, the chat goes on in plain text in the same window: the running answer continues, your draft stays, you can write, answer approvals and stop with `⌃C`. Menus and forms are not available there; an open question of a tool server is cancelled, and an approval that cannot be shown is refused. `/restart` opens the same chat with the normal screen.
 
-If the plain screen fails too, or if a form that reads a key or an answer was open, the chat closes with exit code 1 and prints the command that opens it again. An answer that was still running has then stopped. Add `--no-tui` to that command to go on in line mode.
+If the plain screen fails too, or if a form that reads a key or an answer was open, the chat closes with exit code 1 and prints the command that opens it again. An error outside the drawing that nothing caught, for example in a timer, closes the chat the same way. An answer that was still running has then stopped. Add `--no-tui` to that command to go on in line mode.
 
 <details><summary>Source</summary>
 

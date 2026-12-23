@@ -595,7 +595,7 @@ export function namesResumeCommand(exitText: string): boolean {
  * because it could not be drawn. The command itself is printed right below by the exit text, on a line of its own, so
  * no border or line break gets into a copy of it.
  */
-export function formatChatClosedByCrash(detail: string, saved: boolean): string {
+export function formatChatClosedByCrash(detail: unknown, saved: boolean): string {
   return [
     "The chat screen hit an internal error, so Omega had to close this chat.",
     `${saved ? "The chat is saved. " : ""}An answer that was still running has stopped.`,

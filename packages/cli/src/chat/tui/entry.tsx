@@ -887,7 +887,7 @@ export async function prepareChatTuiLaunch(
   let exitArmed = false;
   controller.stop = () => {
     if (exitArmed) return;
-    exitArmed = true;
+    exitArmed = true; leaveErrorsToNode();
     // Stop rendering before controller callbacks can schedule another frame, then restore and
     // print the saved-session epilogue. Bounded shutdown still defeats a stuck model socket.
     lifecycle.exitProcess(0);
@@ -916,7 +916,7 @@ export async function prepareChatTuiLaunch(
       // terminal, then take the bounded-exit path with a failure code.
       setTimeout(() => lifecycle.exitProcess(1), 0);
     });
-  };
+  }; const leaveErrorsToNode = closeOnUncaughtError({ atTerminal: out.isTTY === true && process.stdin.isTTY === true, exitText: () => readTuiExitEpilogue(controller), close: (text) => { if (!exitArmed) { exitArmed = true; crashText = text; } lifecycle.exitProcess(1); } });
 
   return {
     ChatAppComponent: ChatApp,
@@ -940,7 +940,7 @@ export async function prepareChatTuiLaunch(
       onRenderCrash: exitOnCrash,
     },
     lifecycle,
-    disposeRejectionHandler,
+    disposeRejectionHandler: () => { disposeRejectionHandler(); leaveErrorsToNode(); },
     bindUnmount: (unmount) => { unmountRenderer = unmount; },
     openTerminalTitle: () => { terminalTitle?.open(); },
     exitOnCrash, exitText: () => readTuiExitEpilogue(controller),
@@ -1163,6 +1163,8 @@ function lastFrameWritten(output: TuiLifecycleOutput): Promise<void> {
 const RELAUNCH_SHUTDOWN_TIMEOUT_MS = 6_000;
 
 import { agreedEnvKey, chatRouteNamed, personChatChoice, storedChatVendors, withoutProviderKeys, type StoredChatChoice } from "../unnamed-model.js";
+
+import { closeOnUncaughtError } from "./uncaught-error-exit.js";
 
 /** How long a closing chat waits until its crash report is handed over. */
 const CRASH_REPORT_WAIT_MS = 2_000;

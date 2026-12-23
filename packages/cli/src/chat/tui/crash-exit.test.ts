@@ -31,6 +31,8 @@ afterEach(() => {
 });
 afterAll(() => rmSync(scratch, { recursive: true, force: true }));
 
+type Launch = Awaited<ReturnType<typeof prepareChatTuiLaunch>>;
+
 const RESUME = "session saved — resume: omega chat --continue (or --session s0)\n";
 
 async function closeAfterCrash(
@@ -38,6 +40,8 @@ async function closeAfterCrash(
   onExit: string,
   client?: () => unknown,
   piped = false,
+  crash: (launch: Launch) => void = (launch) =>
+    launch.exitOnCrash("the screen failed", new Error("the screen failed"), false),
 ) {
   const root = mkdtempSync(path.join(scratch, "case-"));
   const workspace = path.join(root, "work");
@@ -60,7 +64,7 @@ async function closeAfterCrash(
   );
   if (client !== undefined) report.client = client;
   const forget = registerTuiExitEpilogue(launch.appProps.controller, () => onExit);
-  launch.exitOnCrash("the screen failed", new Error("the screen failed"), false);
+  crash(launch);
   // React takes the crashed chat down in the same moment: its clean-up stops the chat and withdraws the exit text.
   forget();
   launch.appProps.controller.stop();
@@ -115,6 +119,81 @@ describe("a chat that closes because it cannot be drawn", () => {
 
   it("leaves the exit code of a chat fed by a pipe as it was", async () => {
     const { codes } = await closeAfterCrash([], "", undefined, true);
+    expect(codes).toEqual([0]);
+  });
+});
+
+describe("a chat at a terminal, and an error that nobody caught", () => {
+  const before = process.listeners("uncaughtException");
+  const own = () => process.listeners("uncaughtException").filter((each) => !before.includes(each));
+  // Called directly: an emitted event would also reach the test runner's own listener.
+  const uncaught = (error: unknown) => () => {
+    for (const listener of own()) listener(error as Error, "uncaughtException");
+  };
+  afterEach(() => {
+    for (const listener of own()) process.removeListener("uncaughtException", listener);
+  });
+
+  it.each([[[]], [["--fullscreen"]]])(
+    "closes with the reason, the command that opens it again and code 1 (%j)",
+    async (args) => {
+      const { codes, text } = await closeAfterCrash(
+        args,
+        RESUME,
+        undefined,
+        false,
+        uncaught(new Error("the clock failed")),
+      );
+      expect(codes).toEqual([1]);
+      expect(text).toContain("The chat is saved.");
+      expect(text).toContain("details: the clock failed");
+      expect(text.split(RESUME)).toHaveLength(2);
+      expect(text.indexOf(RESUME)).toBeGreaterThan(text.indexOf("details: the clock failed"));
+      expect(text).not.toContain("    at ");
+    },
+  );
+
+  it("shows no key that stands in the error", async () => {
+    const key = ["sk", "proj", "Ab3".repeat(14)].join("-");
+    const { text } = await closeAfterCrash(
+      [],
+      RESUME,
+      undefined,
+      false,
+      uncaught(new Error(`refused for ${key}`)),
+    );
+    expect(text).toContain("details: refused for");
+    expect(text).not.toContain(key);
+  });
+
+  it("says it once when the error comes again and again", async () => {
+    const again = uncaught(new Error("the clock failed"));
+    const { codes, text } = await closeAfterCrash([], RESUME, undefined, false, () => {
+      again();
+      again();
+      again();
+    });
+    expect(codes).toEqual([1]);
+    expect(text.split("details: the clock failed")).toHaveLength(2);
+  });
+
+  it("leaves the error to Node when the chat is fed by a pipe", async () => {
+    let listening = -1;
+    await closeAfterCrash([], "", undefined, true, (launch) => {
+      listening = own().length;
+      launch.exitOnCrash("the screen failed");
+    });
+    expect(listening).toBe(0);
+  });
+
+  it("leaves the error to Node once the chat ends normally", async () => {
+    let listening = -1;
+    const { codes } = await closeAfterCrash([], RESUME, undefined, false, (launch) => {
+      listening = own().length;
+      launch.appProps.controller.stop();
+    });
+    expect(listening).toBe(1);
+    expect(own()).toHaveLength(0);
     expect(codes).toEqual([0]);
   });
 });
