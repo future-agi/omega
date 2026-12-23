@@ -120,7 +120,7 @@ only), a resolution records them, and `invalid_tool_arguments` names edits that 
 carry `studio.tool.started`, `studio.tool.progress` and `studio.tool.finished` events (`StudioToolCallEvent`, under
 `metadata.toolCall`, correlated by `callId`; a call that asked first and was approved carries `approval`
 (`StudioToolCallApproval`: `reviewerId`, `STUDIO_TESTS_REVIEWER_ID` in a test's run, and `reason`), as does its row in a
-node's Calls list); `parseStudioToolCallEvent` and the `StudioToolCallEvent` component schema check them.
+node's Calls list, and `argumentsEdited: true` when the person changed its arguments first); `parseStudioToolCallEvent` and the `StudioToolCallEvent` component schema check them.
 
 Approvals (`approvals.ts`): one record, `ApprovalRecordV1` (`schema: "omega.approval/v1"`), for every pause that waits on a
 yes. `toApprovalRecord` maps a Studio interrupt (`{ studio }`), a core workflow approval request (`{ workflow }`), a chat

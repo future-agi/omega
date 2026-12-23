@@ -10,7 +10,7 @@
 
 import { AsyncLocalStorage } from "node:async_hooks";
 import { createId, type JsonObject, type ToolApprovalDecision, type ToolApprovalHandler } from "@omega/core";
-import { studioToolTag, type StudioToolCallApproval, type StudioToolTag } from "@omega/studio-protocol";
+import { studioToolTag, type StudioToolCall, type StudioToolTag } from "@omega/studio-protocol";
 
 /** One tool call that waits for a person, as it crosses to whoever answers it. Only JSON. */
 export interface StudioToolAsk {
@@ -58,12 +58,15 @@ export interface StudioRuntimeHooks {
   readonly approveTool: ToolApprovalHandler;
 }
 
+/** What a call's own record keeps of its approval. */
+type ToolCallApprovalFields = Pick<StudioToolCall, "approval" | "argumentsEdited">;
+
 interface AttemptScope {
   readonly calls: StudioAttemptCalls;
   /** Tool call ids to the step that planned them (an agent step's model). */
   readonly nodeOfCall: Map<string, string>;
-  /** Tool call ids to who approved them, until the call's record takes it. */
-  readonly approvals: Map<string, StudioToolCallApproval>;
+  /** Tool call ids to who approved them and whether with changed arguments, until the call's record takes it. */
+  readonly approvals: Map<string, ToolCallApprovalFields>;
   readonly toolSchema: (name: string) => JsonObject | undefined;
 }
 
@@ -79,8 +82,8 @@ export function noteToolCallStep(callId: string, nodeId: string): void {
   scopes.getStore()?.nodeOfCall.set(callId, nodeId);
 }
 
-/** Who approved this call of the attempt and why, once (the call's record keeps it); undefined when it did not ask. */
-export function takeToolCallApproval(callId: string): StudioToolCallApproval | undefined {
+/** This call's approval in the attempt, once (the call's record keeps it); undefined when it did not ask. */
+export function takeToolCallApproval(callId: string): ToolCallApprovalFields | undefined {
   const approvals = scopes.getStore()?.approvals;
   const approval = approvals?.get(callId);
   approvals?.delete(callId);
@@ -111,14 +114,16 @@ export const studioApproveTool: ToolApprovalHandler = async (request) => {
   const answer = await scope.calls.askTool(ask);
   const reason = Object.hasOwn(answer, "reason") ? answer.reason : undefined;
   const reviewerId = Object.hasOwn(answer, "reviewerId") ? answer.reviewerId : undefined;
+  // Only there when the person changed the arguments they were asked about (registry.ts `editedArguments`).
+  const edits = Object.hasOwn(answer, "arguments") ? answer.arguments : undefined;
   if (answer.approved && reviewerId !== undefined && reviewerId !== "") {
-    scope.approvals.set(request.callId, { reviewerId, reason: reason ?? null });
+    scope.approvals.set(request.callId, { approval: { reviewerId, reason: reason ?? null }, ...(edits === undefined ? {} : { argumentsEdited: true }) });
   }
   const decision: ToolApprovalDecision = {
     approved: answer.approved,
     ...(reason === undefined ? {} : { reason }),
     ...(reviewerId === undefined ? {} : { reviewerId }),
-    ...(Object.hasOwn(answer, "arguments") && answer.arguments !== undefined ? { arguments: answer.arguments } : {}),
+    ...(edits === undefined ? {} : { arguments: edits }),
     ...(!answer.approved && Object.hasOwn(answer, "response") && typeof answer.response === "string" ? { response: answer.response } : {})
   };
   return decision;

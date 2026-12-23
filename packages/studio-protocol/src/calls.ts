@@ -153,6 +153,12 @@ export interface StudioToolCall {
    * asked while it ran carries it on `studio.tool.finished`); absent for a call that did not ask.
    */
   readonly approval?: StudioToolCallApproval;
+  /**
+   * Beside `approval`: true when the person who approved the call changed its arguments first. Absent when they
+   * approved it as it was, also when the app's own code had changed the model's arguments before (a `beforeTool`
+   * middleware). Run state, not content: kept on either content lane.
+   */
+  readonly argumentsEdited?: true;
   /** `studio.tool.finished` of an ask_agent or ask_agent_result call: how the ask went (kept on either content lane). */
   readonly ask?: StudioAskOutcome;
   /** `studio.tool.finished`: the handle of an open ask, an open poll or a successful collection (kept on either content lane). */
@@ -487,7 +493,7 @@ export const STUDIO_CALL_COMPONENT_SCHEMAS: Readonly<Record<string, StudioJsonSc
     properties: {
       callId: text, toolName: text, source: { enum: ["model", "node"] }, tag: tagSchema, progress: {}, ok: { type: "boolean" },
       error: { type: ["string", "null"] }, durationMs: { type: "number", minimum: 0 }, arguments: { type: "object" }, result: {},
-      ran: { type: "boolean" }, approval: { $ref: "#/components/schemas/StudioToolCallApproval" }, ask: { $ref: "#/components/schemas/StudioAskOutcome" },
+      ran: { type: "boolean" }, approval: { $ref: "#/components/schemas/StudioToolCallApproval" }, argumentsEdited: { const: true }, ask: { $ref: "#/components/schemas/StudioAskOutcome" },
       askId: { type: "string", minLength: 1, maxLength: 200 }, askWait: { $ref: "#/components/schemas/StudioAskWait" }, collects: { $ref: "#/components/schemas/StudioAskCollectedBy" }
     }
   },
@@ -618,6 +624,9 @@ export function parseStudioToolCallEvent(value: unknown): StudioToolCallEvent {
   if (call.progress !== undefined && !isJsonValue(call.progress)) throw new StudioProtocolError("invalid_run", "toolCall.progress must be JSON");
   if (call.approval !== undefined && !isStudioToolCallApproval(call.approval)) {
     throw new StudioProtocolError("invalid_run", "toolCall.approval must name its reviewerId and reason");
+  }
+  if (call.argumentsEdited !== undefined && call.argumentsEdited !== true) {
+    throw new StudioProtocolError("invalid_run", "toolCall.argumentsEdited must be true when it is there");
   }
   if (call.ask !== undefined && !isStudioAskOutcome(call.ask)) {
     throw new StudioProtocolError("invalid_run", "toolCall.ask must be an ask outcome (status, code, agentId, agentName, sent, limit, runId, open, and optionally collectedBy with open false)");

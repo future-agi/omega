@@ -119,10 +119,7 @@ export function studioCallStepHooks(options: StudioCallHookOptions): StudioCallS
     // Keep the join key on either content lane, but only for an open handle this run already recorded.
     return askId !== undefined && openAsks.get(runId)?.has(askId) ? { askId } : {};
   };
-  const approved = (callId: string): Pick<StudioToolCall, "approval"> => {
-    const approval = independent ? undefined : takeToolCallApproval(callId);
-    return approval === undefined ? {} : { approval };
-  };
+  const approved = (callId: string): Pick<StudioToolCall, "approval" | "argumentsEdited"> => (independent ? undefined : takeToolCallApproval(callId)) ?? {};
   /** An ask_agent call's open ask is noted; an ask_agent_result call that returned how a noted ask ended collects it. */
   const collects = (runId: string, toolName: string, callId: string, begun: number | undefined, askId: string, open: boolean): StudioAskCollectedBy | undefined => {
     if (toolName === "ask_agent") {
@@ -280,7 +277,7 @@ function askWaitFrom(tool: ToolDefinition | undefined, args: unknown): Pick<Stud
   return { askWait: { timeoutMs, limit: limits.maxPerRun } };
 }
 
-export function keptObject(value: JsonObject): JsonObject {
+function keptObject(value: JsonObject): JsonObject {
   const { callId: _callId, ...args } = value as JsonObject & { callId?: unknown };
   const kept = keptJson(args);
   return typeof kept === "object" && kept !== null && !Array.isArray(kept) ? kept : {};

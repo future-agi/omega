@@ -19,7 +19,6 @@ import { redactStudioValue, type StudioSecretSet } from "../http/redaction.js";
 import { createLaneRedaction } from "../stream/modes/lane-redaction.js";
 import { askIdOf, askSettlements, openAskCallOf, settledAskCall, StudioAskCollections, toolFinish } from "../calls/ask-collections.js";
 import { askSessionOf } from "../calls/read-ask-collections.js";
-import { keptObject } from "../calls/step-hooks.js";
 import { keptAskedRunIds } from "../runs/read-asked-run.js";
 
 /**
@@ -193,8 +192,6 @@ interface ToolOccurrence {
   readonly id: string;
   readonly name: string;
   call: StudioChatToolCall;
-  /** The model's own arguments, as recorded. */
-  proposed?: JsonObject;
   started?: true;
   finish?: JsonObject;
 }
@@ -238,11 +235,10 @@ function streamedReply(
       const { id, name } = identity.toolCall;
       const key = eventKey(raw, id, name);
       const model = JSON.stringify([key, raw.runtimeRunId ?? null, raw.turn ?? null]);
-      let known = typeof raw.turn === "number" ? plans.get(model) : undefined;
+      const known = typeof raw.turn === "number" ? plans.get(model) : undefined;
       if (known === undefined) {
-        plans.set(model, known = add(key, id, name, { ...piece.toolCall, ok: null, result: null, error: null }));
+        plans.set(model, add(key, id, name, { ...piece.toolCall, ok: null, result: null, error: null }));
       } else known.call = { ...known.call, arguments: piece.toolCall.arguments };
-      known.proposed = identity.toolCall.arguments;
     }
   }
   return { text, calls };
@@ -267,7 +263,9 @@ function streamedReply(
       known.started = true;
       const args = Object.hasOwn(call, "arguments") && isObject(call.arguments) ? call.arguments : null;
       const wait: unknown = call.toolName === "ask_agent" && Object.hasOwn(call, "askWait") ? call.askWait : undefined;
-      known.call = { ...known.call, arguments: changedAtApproval(known.proposed, identity) ? args : known.call.arguments ?? args, ...(isStudioAskWait(wait) ? { askWait: wait } : {}) };
+      // The reply shows the call as the model made it; one a person changed when approving shows what it ran with.
+      const edited = Object.hasOwn(identity, "argumentsEdited") && identity.argumentsEdited === true;
+      known.call = { ...known.call, arguments: edited ? args ?? known.call.arguments : known.call.arguments ?? args, ...(isStudioAskWait(wait) ? { askWait: wait } : {}) };
     } else {
       known.finish = raw;
       const rawAsk: unknown = Object.hasOwn(call, "ask") ? call.ask : undefined;
@@ -281,12 +279,6 @@ function streamedReply(
         error: typeof call.error === "string" ? call.error : null, ...(ask === undefined ? {} : { ask }), ...(askId === undefined ? {} : { askId }) };
     }
   }
-}
-
-/** True when the call was approved with other arguments than the model's: the reply then shows the ones it ran with. */
-function changedAtApproval(proposed: JsonObject | undefined, started: JsonObject): boolean {
-  const ran = Object.hasOwn(started, "approval") && Object.hasOwn(started, "arguments") ? started.arguments : undefined;
-  return proposed !== undefined && isObject(ran) && JSON.stringify(keptObject(proposed)) !== JSON.stringify(ran);
 }
 
 /** Attach settlement to the row that owns the original, unmasked finish. */
