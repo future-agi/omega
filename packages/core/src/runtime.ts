@@ -798,7 +798,7 @@ type RuntimeAdversarialVerifierMode = "injected" | "executed_spec";
 interface ActiveAdversarialVerifier {
   readonly verifier: AdversarialVerifier;
   readonly maxRetries?: number;
-  /** Injected verifiers only; an executed-spec release posture always fails closed. */
+  /** Resolved: an injected verifier's own default, or `fail_closed` for executed-spec unless its options deliver. */
   readonly exhaustion?: AdversarialVerifyExhaustionPolicy;
   /** Injected verifiers only, resolved (on by default, absent when off); see `InjectedAdversarialVerifyRuntimeOptions.continueOnRefutation`. */
   readonly continueOnRefutation?: AdversarialVerifyContinueOnRefutation;
@@ -3388,7 +3388,7 @@ export class OmegaRuntime {
               accept: false,
               refutation: completionClaimIssue.reason
             }
-          : await activeAdversarialVerify.verifier.verify({
+          : withUnrunExecutedCheckAbstained(activeAdversarialVerify, await activeAdversarialVerify.verifier.verify({
               task: adversarialVerifyGoal,
               claimedSolution,
               ...(evidence !== undefined ? { evidence } : {}),
@@ -3400,7 +3400,7 @@ export class OmegaRuntime {
               )),
               // Whether the run continues a conversation, and whether its offered tools declare `mutating`.
               ...adversarialVerifyRunShape(input, options, agent, this.tools), ...adversarialVerifyPriorHistoryToolCalls(input, this.tools)
-            });
+            }));
         throwIfRuntimeAborted(runSignal);
         const deferredToOfficialGrader = defersToTerminalBenchOfficialGrader(
           activeAdversarialVerify,
@@ -3415,9 +3415,9 @@ export class OmegaRuntime {
         // answer with a `refuted` receipt instead of failing the run. Only a genuine refutation
         // takes this path; an unobtainable witness keeps its own abstention below.
         const deliversRefutedOnExhaustion =
-          activeAdversarialVerify.mode === "injected" &&
           activeAdversarialVerify.exhaustion === "deliver_refuted" &&
-          !evidenceUnobtainable;
+          !evidenceUnobtainable &&
+          !(activeAdversarialVerify.mode === "executed_spec" && isolationWasUnavailable(verdict));
         // Under that policy a check that made no judgement (its model call failed, or its reply held no
         // verdict) refuted nothing: no repair round, the answer is delivered with its last judgement, the
         // refutation an earlier check made of this same text when no state-changing tool has run
@@ -3591,7 +3591,7 @@ export class OmegaRuntime {
                 mode: activeAdversarialVerify.mode,
                 retries: adversarialVerifyRetries,
                 refutation: adversarialVerificationExhaustedReason(refuted),
-                claim: adversarialVerificationRefutedClaim(refuted)
+                claim: adversarialVerificationRefutedClaim(withPlainExecutedFlaw(activeAdversarialVerify, refuted))
               };
             } else if (!evidenceUnobtainable) {
               throw new AdversarialVerificationExhaustedError(verdict, adversarialVerifyMaxRetries);
@@ -3678,7 +3678,7 @@ export class OmegaRuntime {
           };
         }
         if (
-          activeAdversarialVerify.mode === "executed_spec" &&
+          activeAdversarialVerify.mode === "executed_spec" && !deliveredOnExhaustion &&
           withAcceptedVerificationUnavailable(verdict).verificationUnavailable === undefined && // an abstention is no observed acceptance
           Array.isArray(verdict.requirementToCheckEvidence) &&
           latestExecutedSpecAttempt?.disposed === true
@@ -3716,7 +3716,7 @@ export class OmegaRuntime {
                   // host rather than a statement that nothing was verified.
                   verificationStatus: "abstained",
                   isolationPolicy: executedVerificationIsolationPolicy,
-                  unavailableCapability: verdict.verificationUnavailable
+                  unavailableCapability: verdict.verificationUnavailable, ...unrunExecutedCheckTraceData(activeAdversarialVerify, verdict)
                 }
               : { verificationStatus: "verified" }),
             ...adversarialVerificationTraceData(
@@ -4268,7 +4268,7 @@ export class OmegaRuntime {
         : isExecutedSpecAdversarialVerify(runAdversarialVerify)
           ? {
               mode: "executed_spec",
-              ...(runAdversarialVerify.maxRetries !== undefined
+              exhaustion: runAdversarialVerify.exhaustion ?? "fail_closed", ...(runAdversarialVerify.maxRetries !== undefined
                 ? { maxRetries: runAdversarialVerify.maxRetries }
                 : {}),
               ...(runAdversarialVerify.officialGraderAuthority !== undefined
@@ -14408,3 +14408,44 @@ function takeScheduledApprovalPolicy(
 }
 
 import { inToolBatchScope, stampToolBatchReceipt } from "./tool-batch-trace.js";
+
+/** True for a verdict that no isolated verifier attempt could be opened for; `isolationUnavailable` decides those. */
+function isolationWasUnavailable(verdict: AdversarialVerifyResult): boolean {
+  return verdict.verificationUnavailable === "isolated_attempt" ||
+    verdict.verificationUnavailable === "isolated_source_dependencies";
+}
+
+/**
+ * An executed verifier's `verdict` under `exhaustion: "deliver_refuted"`; any other comes back as given. A
+ * refusal during which no executed check failed (the checks could not be written, staged or run, or a
+ * requirement has no check) found nothing wrong with the answer, so it becomes an abstention. A failed check,
+ * a contradicted completion claim (which has no executed status) and an isolation the policy blocks stay.
+ */
+function withUnrunExecutedCheckAbstained(active: ActiveAdversarialVerifier, verdict: AdversarialVerifyResult): AdversarialVerifyResult {
+  if (active.mode !== "executed_spec" || active.exhaustion !== "deliver_refuted") return verdict;
+  const status = verdict.executedVerificationStatus;
+  if (verdict.accept || status === undefined || status === "failed" || isolationWasUnavailable(verdict)) return verdict;
+  return {
+    ...verdict,
+    accept: true,
+    // Without evidence the verifier never got to its checks; with it they ran, and none was decisive.
+    verificationUnavailable: verdict.verificationUnavailable ??
+      (verdict.requirementToCheckEvidence === undefined ? "verifier_execution" : "decisive_check")
+  };
+}
+
+/** Why an executed check that delivers could not be done, for the trace of the answer accepted without it. */
+function unrunExecutedCheckTraceData(active: ActiveAdversarialVerifier, verdict: AdversarialVerifyResult): JsonObject {
+  return active.mode === "executed_spec" && active.exhaustion === "deliver_refuted" &&
+    verdict.refutation !== undefined && !isolationWasUnavailable(verdict)
+    ? { reason: verdict.refutation }
+    : {};
+}
+
+/** An executed refutation as one plain clause: its first failed check, without the verifier's exit-code detail. */
+function withPlainExecutedFlaw(active: ActiveAdversarialVerifier, verdict: AdversarialVerifyResult): AdversarialVerifyResult {
+  if (active.mode !== "executed_spec") return verdict;
+  const flaws = (verdict.refutation ?? "").split("\n\n").map((part) => part.split("\nObserved:\n", 1)[0]!);
+  const flaw = flaws.find((part) => !part.endsWith("has no distinct strong executed check")) ?? flaws[0]!;
+  return { ...verdict, refutation: flaw.replace(/ \(expected \{.*\}\)$/u, "") };
+}

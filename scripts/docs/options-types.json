@@ -501,7 +501,7 @@
   },
   "counts": {
     "types": 1725,
-    "fields": 13958
+    "fields": 13959
   },
   "types": [
     {
@@ -11149,6 +11149,7 @@
       "fields": [
         "mode",
         "maxRetries",
+        "exhaustion",
         "onError",
         "isolationUnavailable",
         "officialGraderAuthority"

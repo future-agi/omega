@@ -33701,6 +33701,7 @@ export function executedRealityProof<T>(base: Omit<ExecutedRealityGateInput, "de
 
 // @public
 export interface ExecutedSpecAdversarialVerifyRuntimeOptions {
+    readonly exhaustion?: AdversarialVerifyExhaustionPolicy;
     readonly isolationUnavailable?: "abstain" | "block";
     readonly maxRetries?: number;
     readonly mode: "executed_spec";

@@ -1,0 +1,132 @@
+import { describe, expect, it } from "vitest";
+import { OmegaRuntime } from "./runtime.js";
+import { ProviderRegistry } from "./models.js";
+import { ToolRegistry } from "./tools.js";
+import {
+  AdversarialVerificationExhaustedError,
+  type ExecutedSpecAdversarialVerifyRuntimeOptions,
+} from "./adversarial-verify.js";
+import type { AgentSpec, ModelProvider, Sandbox, SandboxCommandResult } from "./index.js";
+
+// `exhaustion` of the executed_spec form: the default is the hard gate it always was, and
+// `deliver_refuted` returns the answer with what the checks found.
+
+const agent: AgentSpec = {
+  id: "a",
+  name: "A",
+  instructions: "Solve it.",
+  model: "stub",
+  tools: [],
+  sandbox: { mode: "docker", image: "fixture" },
+};
+const CHECK = "test -s /app/out.txt";
+const CONTRACT = {
+  deliverables: [],
+  statedCheck: { command: CHECK, expected: { kind: "exit_zero" } },
+  properties: [],
+  requiredMechanisms: [],
+  mechanismGroundings: [],
+  sizeLimits: [],
+  examples: [],
+};
+
+async function run(
+  options: Omit<ExecutedSpecAdversarialVerifyRuntimeOptions, "mode">,
+  extract: () => string,
+  isolated = true,
+) {
+  let answers = 0;
+  const provider: ModelProvider = {
+    id: "stub",
+    supports: ["text"],
+    async generate(request) {
+      if (JSON.stringify(request.messages).includes("verification-contract extractor"))
+        return { content: extract() };
+      answers += 1;
+      return { content: `answer ${answers}` };
+    },
+  };
+  const failed: SandboxCommandResult = { exitCode: 1, stdout: "", stderr: "", timedOut: false };
+  const sandbox: Sandbox = {
+    mode: "docker",
+    run: async () => failed,
+    readFile: async () => "",
+    writeFile: async () => {},
+    listFiles: async () => [],
+    ...(isolated
+      ? {
+          beginExecutedVerificationAttempt: async () => ({
+            sandbox,
+            workspaceRoot: "/app",
+            dispose: async () => {},
+          }),
+        }
+      : {}),
+  };
+  const output = await new OmegaRuntime({
+    providers: new ProviderRegistry().register(provider),
+    tools: new ToolRegistry(),
+    sandboxFactory: () => sandbox,
+    adversarialVerify: { mode: "executed_spec", ...options },
+  })
+    .run(agent, {
+      input: `Write /app/out.txt. Acceptance check: \`${CHECK}\` must exit 0.`,
+      sessionId: "executed-exhaustion",
+    })
+    .catch((error: unknown) => {
+      if (error instanceof AdversarialVerificationExhaustedError) return error;
+      throw error;
+    });
+  return { output, answers };
+}
+
+describe("executed_spec exhaustion", () => {
+  const down = () => {
+    throw new Error("429 Too Many Requests");
+  };
+
+  it("deliver_refuted returns the last answer of a failed check as refuted, with what the check found", async () => {
+    const { output, answers } = await run(
+      { maxRetries: 1, onError: "block", exhaustion: "deliver_refuted" },
+      () => JSON.stringify(CONTRACT),
+    );
+    if (output instanceof Error) throw output;
+    expect(answers).toBe(2);
+    expect(output.content).toBe("answer 2");
+    expect(output.verificationVerdict).toBe("refuted");
+    expect(output.metadata.adversarialVerification).toMatchObject({
+      status: "refuted",
+      mode: "executed_spec",
+      retries: 1,
+      claim: `An independent check could not confirm this: the spec's stated acceptance check did not pass: \`${CHECK}\``,
+    });
+  });
+
+  it("deliver_refuted returns an answer whose checks could not be written at once, as not verified", async () => {
+    const { output, answers } = await run(
+      { maxRetries: 3, onError: "block", exhaustion: "deliver_refuted" },
+      down,
+    );
+    if (output instanceof Error) throw output;
+    expect(answers).toBe(1);
+    expect(output.verificationVerdict).toBe("unverified");
+    expect(output.metadata.adversarialVerification).toMatchObject({
+      status: "abstained",
+      mode: "executed_spec",
+      capability: "verifier_execution",
+    });
+  });
+
+  it("fails the run by default, and whenever isolationUnavailable blocks", async () => {
+    expect(
+      (await run({ maxRetries: 1, onError: "block" }, () => JSON.stringify(CONTRACT))).output,
+    ).toBeInstanceOf(AdversarialVerificationExhaustedError);
+    expect((await run({ maxRetries: 1, onError: "block" }, down)).output).toBeInstanceOf(
+      AdversarialVerificationExhaustedError,
+    );
+    // No isolated copy at all: the isolation policy decides, not the exhaustion.
+    expect(
+      (await run({ maxRetries: 0, exhaustion: "deliver_refuted" }, down, false)).output,
+    ).toBeInstanceOf(AdversarialVerificationExhaustedError);
+  });
+});

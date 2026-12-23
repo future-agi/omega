@@ -660,11 +660,21 @@ export interface ExecutedSpecAdversarialVerifyRuntimeOptions {
   readonly mode: "executed_spec";
   /**
    * How many times the agent may repair a refuted final answer. When the retries run out, the run
-   * fails.
+   * fails, unless `exhaustion` says to deliver the answer.
    *
    * @default 2
    */
   readonly maxRetries?: number;
+  /**
+   * What happens when the retries run out and an executed check still fails: `"fail_closed"` fails the
+   * run, and `"deliver_refuted"` returns the answer with a `refuted` receipt whose `claim` says what the
+   * check found. Under `"deliver_refuted"` only a check that ran and failed counts against the answer:
+   * when the checks could not be written or run, the answer is returned at once with an `abstained`
+   * receipt, also under `onError: "block"`. `isolationUnavailable: "block"` still fails the run.
+   *
+   * @default "fail_closed"
+   */
+  readonly exhaustion?: AdversarialVerifyExhaustionPolicy;
   /**
    * What happens when the checks cannot be extracted or run: `"accept"` lets the answer through, and
    * `"block"` refuses it.
