@@ -834,7 +834,7 @@ async function runChatCommand(
   // `requestedModel` keeps the name typed for it. Turns route through `activeProviderId`, so an echo session can show a name it never registers.
   let { model, activeProviderId } = startup.runtime;
   const launchModel = model;
-  let routeVendor = chatVendor ?? activeProviderId; const liveRoute = trackSessionRoute(startup.runtime, () => ({ provider: routeVendor, model }));
+  let routeVendor = chatVendor ?? activeProviderId, askedBackend: string = chatVendor ?? startup.runtime.liveTerminalUx.backend; const liveRoute = trackSessionRoute(startup.runtime, () => ({ provider: routeVendor, model }));
   let requestedModel = startup.runtime.requestedModel !== undefined ? { name: startup.runtime.requestedModel, model } : undefined;
   let autoModelMode = startup.runtime.autoModel === true;
   let activeProvider = startupProvider;
@@ -2870,7 +2870,7 @@ async function runChatCommand(
           totalTimeoutMs: clientModelTotalTimeoutMs(undefined, env),
         }), env, autoPick.vendor);
         if (switched.ok) {
-          goOnWith(switched.provider, switched.model); routeVendor = autoPick.vendor;
+          goOnWith(switched.provider, switched.model); routeVendor = askedBackend = autoPick.vendor;
         } else {
           finalLinePick = {
             ...autoPick,
@@ -3331,7 +3331,7 @@ async function runChatCommand(
         turnApprovalsGranted = 0;
         turnApprovalsDenied = 0;
         if (reducedStop !== undefined) renderReducedRunStop({ io: legacyRecordIo, json, turn, line, sessionId: liveSessionId, stop: reducedStop });
-        else renderFailedTurnOutput({ io: legacyRecordIo, json, turn, line, sessionId: liveSessionId, message: json || !isInteractiveChatIo(io) ? message : withRefusedAddress(message, runError), notRunning: localServerNotRunning(runError)?.what, ...(streamed.trim().length > 0 && isAnswerCutError(runError) ? { answerCut: true } : {}), ...(noAnswer !== undefined ? { noAnswer } : {}), canRetry: io.stdinIsTty ?? (io.stdin !== undefined ? isTty : process.stdin.isTTY === true), ...(initiator !== undefined ? { initiator } : {}), attempt, maxAttempts, asked: askedModel(activeProvider, { model, provider: routeVendor }, io.env ?? process.env), ...(oneShot ? { oneShot: oneShotFailureContext(cfgArgs, model, liveSessionId, sessionRecord.id) } : {}) });
+        else renderFailedTurnOutput({ io: legacyRecordIo, json, turn, line, sessionId: liveSessionId, message: json || !isInteractiveChatIo(io) ? message : withRefusedAddress(message, runError), notRunning: localServerNotRunning(runError)?.what, ...(streamed.trim().length > 0 && isAnswerCutError(runError) ? { answerCut: true } : {}), ...(noAnswer !== undefined ? { noAnswer } : {}), canRetry: io.stdinIsTty ?? (io.stdin !== undefined ? isTty : process.stdin.isTTY === true), ...(initiator !== undefined ? { initiator } : {}), attempt, maxAttempts, asked: askedModel(activeProvider, { model, provider: askedBackend }, io.env ?? process.env), ...(oneShot ? { oneShot: oneShotFailureContext(cfgArgs, model, liveSessionId, sessionRecord.id) } : {}) });
         legacyTurnAwaitingRecord = undefined;
       }
       notifyLine({
@@ -3342,7 +3342,7 @@ async function runChatCommand(
       });
       if (json) {
         // A headless run's stderr says the turn failed in plain words; the details stay in the JSON record.
-        const cause = refusedModelAdvice(message, askedModel(activeProvider, { model, provider: routeVendor }, io.env ?? process.env))?.what ?? turnFailureHeadline(decorateTurnError(message));
+        const cause = refusedModelAdvice(message, askedModel(activeProvider, { model, provider: askedBackend }, io.env ?? process.env))?.what ?? turnFailureHeadline(decorateTurnError(message));
         if (noAnswer !== undefined) (io.stderr ?? process.stderr).write(`omega chat: turn ${turn} failed: ${message}. ${noAnswer.fix}${eventsOutput === undefined ? ` The JSON record's "noAnswer" field has this too.` : ""}\n`);
         else process.stderr.write(`omega chat: turn ${turn} failed${cause.length > 0 ? `: ${cause}` : "."} The JSON record's "error" field has the details.\n`);
       }
