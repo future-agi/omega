@@ -80,6 +80,7 @@ it("omega permissions names a call by its whole id and shows a given reason whol
     callId: `call_cli_${n}`,
     requestedAt: at,
   });
+  const reason = "Asked by run_cli_aaaaaaaaaaaaaaaaaaaaaaaaaaaa1 in step ";
   const request: PermissionRequestRecord = {
     ...call(1),
     id: "perm_cli_1",
@@ -87,7 +88,7 @@ it("omega permissions names a call by its whole id and shows a given reason whol
     toolName: "terminal_exec",
     updatedAt: at,
     agentId: "agent_cli",
-    reason: "Needs approval for step 2",
+    reason: `${reason}2`,
     risk: "high",
     arguments: { command: "ls" },
     argumentKeys: ["command"],
@@ -121,8 +122,7 @@ it("omega permissions names a call by its whole id and shows a given reason whol
   };
   const listed = await run("list");
   expect(listed).toContain("  also for run=run_cli_2 session=session_cli_2 call=call_cli_2\n");
-  expect(listed).toContain(`  Needs approval for step ${HIDDEN}\n`);
-  const reason = "Asked by run_cli_aaaaaaaaaaaaaaaaaaaaaaaaaaaa1 in step ";
+  expect(listed).toContain(`  ${reason}${HIDDEN}\n`);
   const approved = await run("approve", "perm_cli_1", "--reason", `${reason}2`);
   expect(approved).toContain("Also for: run=run_cli_2 session=session_cli_2 call=call_cli_2\n");
   expect(approved).toContain(`Reason: ${reason}2\n`);
