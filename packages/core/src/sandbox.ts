@@ -7761,7 +7761,7 @@ async function matchAntiLeakPath(
   if ((!protectedPaths || protectedPaths.length === 0) && names.length === 0) {
     return undefined;
   }
-  return checkReadingOnce(async (reads) => { const resolvedCandidates = await antiLeakResolvedPathCandidates(root, resolved, reads);
+  return checkComparing(async (reads) => { const resolvedCandidates = await antiLeakResolvedPathCandidates(root, resolved, reads);
   for (const entry of protectedPaths ?? []) {
     if (!entry) {
       continue;
@@ -8251,7 +8251,7 @@ function dockerHostValueCarried(policy: SandboxPolicy, key: string): boolean {
 import { PODMAN_STEERING_ENVIRONMENT } from "./container-runtime-trust.js"; // Podman's own names steer it the same way.
 const DOCKER_CLI_STEERING_ENVIRONMENT = /^(?:HOME|PATH|TMPDIR|TMP|TEMP|DOCKER_\w*|GO(?:DEBUG|GC|MAXPROCS|MEMLIMIT|TRACEBACK)|(?:HTTPS?|ALL|NO)_PROXY|SSL_CERT_(?:FILE|DIR))$/i;
 import { regExpTest } from "./own-fields.js";
-import { cannotBeResolved, checkReadingOnce, LONGEST_PATH, PathReads, UNRESOLVED, type PathLookup } from "./path-lookups.js";
+import { cannotBeResolved, checkComparing, checkReadingOnce, LONGEST_PATH, PathReads, UNRESOLVED, type PathLookup } from "./path-lookups.js";
 
 /** Run `docker create` with {@link dockerHostValues}: its env file is mode 0600 in a new 0700 directory, gone after the call. */
 async function runWithDockerHostValues(docker: DockerCli, hostValues: DockerHostValues, command: SandboxRunCommand): Promise<SandboxCommandResult> {

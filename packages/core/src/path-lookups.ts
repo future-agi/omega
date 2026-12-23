@@ -117,7 +117,8 @@ export class PathReads {
 
   /**
    * What `isPathInsideRoot` says, from the paths this check has read: on Windows it looks up both paths, and a check compares
-   * the same few hundreds of times.
+   * the same few hundreds of times. A spelling with `.` or `..` in it, or one on an opened share, is asked about each time
+   * instead, as `isPathInsideRoot` does, and is not among the paths read once more; a sandbox resolves its paths first.
    */
   async inside(root: string, candidate: string): Promise<boolean> {
     if (!this.remember || process.platform !== "win32") return isPathInsideRoot(root, candidate);
@@ -167,6 +168,19 @@ export async function checkReadingOnce<T>(
   const reads = new PathReads(true);
   const result = await check(reads);
   return refuses(result) || !(await reads.changed()) ? result : check(new PathReads(false));
+}
+
+/**
+ * {@link checkReadingOnce} for a check that mostly compares paths. Only on Windows does a comparison read the disk; elsewhere
+ * reading each path once more would cost more than it saves, and every question reads the disk.
+ */
+export function checkComparing<T>(
+  check: (reads: PathReads) => Promise<T>,
+  refuses: (result: T) => boolean,
+): Promise<T> {
+  return process.platform === "win32"
+    ? checkReadingOnce(check, refuses)
+    : check(new PathReads(false));
 }
 
 /** The bytes one system call takes for a path, its end included. */
