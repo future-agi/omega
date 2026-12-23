@@ -231,3 +231,17 @@ export async function memoryStoreProvenanceIdPseudonym(wrapper: object, orgId?: 
   const subkey = orgId === undefined || orgId === null || orgId === "" ? storeSubkey : createHmac("sha256", storeSubkey).update(`org\n${typeof orgId}\n${orgId !== null && (typeof orgId === "object" || typeof orgId === "function") ? "" : String(orgId)}`, "utf8").digest(); // the record's organization with its type ("1" and 1 are two); an object one is read for its type only
   return (field, id) => createHmac("sha256", subkey).update(`${field}\n${id}`, "utf8").digest("hex"); // the field name is part of the input: one id in two fields gives two values
 }
+
+/** The purpose label of the erasure subkey a receipt's owner mark is keyed under. */
+export const ERASURE_OWNER_MARK_LABEL = "omega.memory.erasure-owner-mark.v1";
+
+/**
+ * @internal The function that gives the keyed marks of an erase receipt of `recordId`: the hex HMAC-SHA256, under a subkey of the store's data key, of the record id,
+ * a field name and a value. The record id is part of the input, so two receipts of one person do not show that they are of one person. `undefined` for a store with no data key.
+ */
+export async function memoryStoreOwnerMarker(wrapper: object, recordId: string): Promise<((field: string, value: string) => string) | undefined> {
+  const dataKey = await memoryStoreDataKey(memoryErasedDigestBacking(wrapper));
+  if (dataKey === undefined) return undefined;
+  const subkey = createHmac("sha256", dataKey).update(ERASURE_OWNER_MARK_LABEL, "utf8").digest();
+  return (field, value) => createHmac("sha256", subkey).update(JSON.stringify([recordId, field, value]), "utf8").digest("hex");
+}
