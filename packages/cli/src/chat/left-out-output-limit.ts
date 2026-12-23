@@ -1,4 +1,8 @@
-import { takesNoOutputCap, type ModelProvider } from "@omega/core";
+import {
+  takesNoOutputCap,
+  type ModelProvider,
+  type PidBudgetControllerOptions,
+} from "@omega/core";
 import { resolvePositiveIntLaunchOption } from "./atif-trajectory.js";
 
 /** The smallest limit the pacing of a one-message run sends (`PidBudgetController`). */
@@ -39,4 +43,23 @@ export function createLeftOutOutputLimitNote(
     said = true;
     return `${setting} ${note}`;
   };
+}
+
+/**
+ * A one-shot run gives every call a built-in output limit of 65,536 tokens when the person set none. A model named as
+ * `openai/<model>` never got it, and many OpenAI models write less than that, so such a run sends only a chosen limit.
+ */
+export function openAiRouteOutputLimit(
+  model: string,
+  env: Readonly<Record<string, string | undefined>>,
+  provider: Pick<ModelProvider, "route">,
+): Pick<PidBudgetControllerOptions, "disableOutputTokenCap"> {
+  const chosen = resolvePositiveIntLaunchOption([], "--max-output-tokens", env, [
+    "OMEGA_MAX_OUTPUT_TOKENS",
+  ]);
+  return chosen === undefined &&
+    model.startsWith("openai/") &&
+    provider.route?.providerId === "openai"
+    ? { disableOutputTokenCap: true }
+    : {};
 }
