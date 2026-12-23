@@ -361,6 +361,46 @@ describe("omega worker --swarm against a local hub", () => {
         ).not.toContain("Zq7L");
     });
 
+    it("shows no part of a JSON web token that is longer than what is dropped at a cut", async () => {
+      const token = `eyJhbGciOiJub25lIn0.eyJ${"Wm9x".repeat(5_000)}.${"c2ln".repeat(10)}`;
+      const answer = "u ".repeat(100_000);
+      for (const before of [100, 1_590, 3_000]) {
+        const line = `a${" ".repeat(before)}bearer=${token}${answer}`;
+        expect((await kept({ line })).lastLine).not.toMatch(/eyJ|Wm9x/u);
+      }
+      const text = `${"w ".repeat(1024 * 1024 - 4_000)}${token} ${"v ".repeat(1024 * 1024)}`;
+      const cut = await swarmTranscript([{ text }]);
+      expect(cut.includes("eyJ") || cut.includes("Wm9x")).toBe(false);
+      expect(cut.includes("w w w")).toBe(true);
+    });
+
+    it("does not make a transcript for a member that was stopped, and makes the next one", async () => {
+      const long = Array.from({ length: 4_000 }, (_, i) => ({
+        text: `${i} ${"word ".repeat(400)}`,
+      }));
+      const waiting = new AbortController();
+      const working = new AbortController();
+      let read = 0;
+      function* entries(): Generator<unknown> {
+        for (const entry of long) {
+          read += 1;
+          if (read === 100) working.abort(new Error("stopped while it was made"));
+          yield entry;
+        }
+      }
+      const made = [
+        swarmTranscript(entries(), working.signal),
+        swarmTranscript(entries(), waiting.signal),
+        swarmTranscript([{ text: "the next member" }]),
+      ];
+      waiting.abort(new Error("stopped while it waited"));
+      const [first, second, third] = await Promise.allSettled(made);
+      expect(String(first!.status === "rejected" && first!.reason)).toContain("while it was made");
+      expect(String(second!.status === "rejected" && second!.reason)).toContain("while it waited");
+      expect(read).toBe(100);
+      expect(third).toMatchObject({ value: JSON.stringify({ text: "the next member" }) });
+    });
+
     // Compared outside expect: a failure would print millions of characters.
     it("leaves out entries far above the size limit of a transcript, and says so", async () => {
       const entry = { text: "w ".repeat(350_000) };

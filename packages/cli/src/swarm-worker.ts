@@ -117,6 +117,25 @@ const leaseGone = (error: unknown): boolean =>
 /** More than a private key is long: that much at the end of a text that was cut is dropped, as a part of a key is not recognised. */
 const CUT_EDGE_CHARS = 4_096;
 const WITHHELD = "Text withheld.";
+/** Letters, digits, `-`, `.` and `_`: what a JSON web token consists of. */
+const isInToken = (code: number): boolean =>
+  (code >= 48 && code <= 57) ||
+  (code >= 65 && code <= 90) ||
+  (code >= 97 && code <= 122) ||
+  code === 45 ||
+  code === 46 ||
+  code === 95;
+/**
+ * `read`, the start of a longer text, with spaces in place of a JSON web token that its end cuts. Such a token can be
+ * longer than the edge that is dropped, and a part of one has no shape that a mask finds.
+ */
+function withoutCutToken(read: string): string {
+  let start = read.length;
+  while (start > 0 && isInToken(read.charCodeAt(start - 1))) start -= 1;
+  let token = read.indexOf("eyJ", start);
+  while (token > start && !"-.".includes(read[token - 1]!)) token = read.indexOf("eyJ", token + 1);
+  return token < 0 ? read : read.slice(0, token) + " ".repeat(read.length - token);
+}
 /** `text` without the credential values this process knows; withheld whole when they cannot be masked. */
 function withoutKnownValues(text: string): string {
   try {
@@ -475,7 +494,7 @@ export async function runSwarmHarnessMember(
   report({ lastLine: text });
   return {
     output: text,
-    transcript: await swarmTranscript([...trace.events, { kind: "run.output", output }]),
+    transcript: await swarmTranscript([...trace.events, { kind: "run.output", output }], signal),
     ...(trace.usage !== undefined ? { usage: trace.usage } : {}),
   };
 }
@@ -508,7 +527,7 @@ function maskedHead(
     return { text: WITHHELD, whole: true };
   }
   const whole = text.length <= chars + edge;
-  const masked = mask(whole ? text : text.slice(0, chars + edge));
+  const masked = mask(whole ? text : withoutCutToken(text.slice(0, chars + edge)));
   return { text: whole ? masked : masked.slice(0, Math.max(0, masked.length - edge)), whole };
 }
 
@@ -532,11 +551,16 @@ const TEXT_CHARS = 2 * 1024 * 1024;
 const MASK_MS = 25;
 
 let turnSince = 0;
-/** Called between small steps of work. One clock for all transcripts: many short ones in a row pause too. */
-async function pause(): Promise<void> {
+/**
+ * Called between small steps of work, and ends the work with an error when `signal` is aborted. One clock for all
+ * transcripts: many short ones in a row pause too.
+ */
+async function pause(signal: AbortSignal | undefined): Promise<void> {
+  signal?.throwIfAborted();
   if (performance.now() - turnSince < MASK_MS) return;
   await new Promise<void>((resolve) => setImmediate(resolve));
   turnSince = performance.now();
+  signal?.throwIfAborted();
 }
 
 /** `texts` without the known values. These are collected once for all of them, which is most of the work for a short text. */
@@ -559,16 +583,19 @@ function eachWithoutKnownValues(texts: readonly string[]): readonly string[] {
 }
 
 /** Each of `texts` with what is written for it: no known value and nothing that has the shape of a credential. */
-async function maskedTexts(texts: Iterable<string>): Promise<ReadonlyMap<string, string>> {
+async function maskedTexts(
+  texts: Iterable<string>,
+  signal: AbortSignal | undefined,
+): Promise<ReadonlyMap<string, string>> {
   const masked = new Map<string, string>();
   let batch: string[] = [];
   let chars = 0;
   const maskBatch = async (): Promise<void> => {
     const known = eachWithoutKnownValues(batch);
-    await pause();
+    await pause(signal);
     for (const [index, text] of batch.entries()) {
       masked.set(text, redactSecretsInText(known[index] ?? WITHHELD));
-      await pause();
+      await pause(signal);
     }
     batch = [];
     chars = 0;
@@ -577,7 +604,7 @@ async function maskedTexts(texts: Iterable<string>): Promise<ReadonlyMap<string,
     if (text.length > TEXT_CHARS) {
       const head = maskedHead(text, TEXT_CHARS, withoutKeys);
       masked.set(text, head.whole ? head.text : `${head.text} [text cut]`);
-      await pause();
+      await pause(signal);
       continue;
     }
     batch.push(text);
@@ -588,7 +615,10 @@ async function maskedTexts(texts: Iterable<string>): Promise<ReadonlyMap<string,
   return masked;
 }
 
-async function makeTranscript(entries: Iterable<unknown>): Promise<string> {
+async function makeTranscript(
+  entries: Iterable<unknown>,
+  signal: AbortSignal | undefined,
+): Promise<string> {
   const kept: unknown[] = [];
   const texts = new Set<string>();
   let chars = 0;
@@ -608,9 +638,9 @@ async function makeTranscript(entries: Iterable<unknown>): Promise<string> {
     });
     kept.push(entry);
     chars += (line?.length ?? 0) + 1;
-    await pause();
+    await pause(signal);
   }
-  const masked = await maskedTexts(texts);
+  const masked = await maskedTexts(texts, signal);
   const lines: string[] = [];
   for (const entry of kept) {
     lines.push(
@@ -618,7 +648,7 @@ async function makeTranscript(entries: Iterable<unknown>): Promise<string> {
         mayHoldKey(item) ? (masked.get(item) ?? "[text left out]") : item,
       ) ?? "",
     );
-    await pause();
+    await pause(signal);
   }
   return [...lines, ...(all ? [] : ["[later entries left out]"])].join("\n");
 }
@@ -630,10 +660,14 @@ let lastTranscript: Promise<unknown> = Promise.resolve();
  * under a name like `password`, and a property name is not masked by shape.
  *
  * One is made at a time in this process. Otherwise many members that end together would each take their step before a
- * heartbeat gets its turn, and lose their leases.
+ * heartbeat gets its turn, and lose their leases. Work for a member whose `signal` is aborted ends, or is not begun:
+ * nobody takes its transcript, and a stopped worker would go on for it.
  */
-export function swarmTranscript(entries: Iterable<unknown>): Promise<string> {
-  const made = lastTranscript.then(() => makeTranscript(entries));
+export function swarmTranscript(entries: Iterable<unknown>, signal?: AbortSignal): Promise<string> {
+  const made = lastTranscript.then(() => {
+    signal?.throwIfAborted();
+    return makeTranscript(entries, signal);
+  });
   lastTranscript = made.catch(() => undefined);
   return made;
 }
