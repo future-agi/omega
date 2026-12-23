@@ -730,7 +730,7 @@ The scan finds these names, but they are not configuration. Omega sets them itse
 | `OMEGA_MANAGED_SETTINGS_PATH` | named only: `packages/cli/src/chat/managed-settings.ts:30`, `packages/cli/src/chat/managed-settings.ts:269`, `packages/cli/src/chat/managed-settings.ts:759` | `@omega/cli` |
 | `OMEGA_MAX_OUTPUT_TOKENS` | `packages/cli/src/chat/gateway-billed-cost.ts:461`, `packages/core/src/pid-budget-controller.ts:177`; named at `packages/cli/src/chat-command.ts:710` | `@omega/cli`, `@omega/core` |
 | `OMEGA_MEMORY_FILE_ENCRYPTION` | `packages/cli/src/user-data-migration.ts:233`, `packages/cli/src/user-data-migration.ts:462`; named at `packages/cli/src/user-data-migration-probe.ts:54` | `@omega/cli` |
-| `OMEGA_MEMORY_PROXY_UPSTREAM` | `packages/cli/src/memory-living-command.ts:383` | `@omega/cli` |
+| `OMEGA_MEMORY_PROXY_UPSTREAM` | `packages/cli/src/memory-living-command.ts:375` | `@omega/cli` |
 | `OMEGA_MEMORY_SELECTOR_TIMEOUT_MS` | `packages/core/src/agent-memory-recall.ts:20` | `@omega/core` |
 | `OMEGA_NO_AUTO_UPDATE` | `packages/cli/src/update/auto-update.ts:66`; named at `packages/cli/src/update/auto-update.ts:21` | `@omega/cli` |
 | `OMEGA_NO_LIVING_LEARNING` | `packages/cli/src/cli-main.ts:1652`, `packages/cli/src/living-memory-hook.ts:50` | `@omega/cli` |
