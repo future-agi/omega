@@ -372,7 +372,7 @@ export async function runSocietyRunSubcommand(args: readonly string[], io: Socie
     usage: { inputTokens: outcome.usage.inputTokens, outputTokens: outcome.usage.outputTokens },
     terminatedBy: (error !== undefined && !atTimeLimit ? `the run failed: ${error}` : stoppedBy) ?? null, ...(error !== undefined ? { error } : {}), ...(error === undefined && toolsFallback?.note() !== undefined ? { note: toolsFallback.note()! } : {}), ...(outcome.unfinished !== undefined ? { unfinished: outcome.unfinished } : {}), ...(budgetStop !== undefined && budget?.inFlightAtStop() !== undefined ? { inFlightAtStop: budget.inFlightAtStop()! } : {}), ...(ran.memberCopies !== undefined ? { memberCopies: societyRunMemberCopiesReport(ran.memberCopies) } : {}), ...(outcome.plan !== undefined ? { plan: outcome.plan } : {})
   };
-  out.write(json ? `${JSON.stringify(report, null, 2)}\n` : formatSocietyRun(report));
+  const notOffered = error === undefined ? toolsFallback?.notOffered() : undefined; if (notOffered !== undefined) err.write(`  [society] ${notOffered}\n`); out.write(json ? `${JSON.stringify(report, null, 2)}\n` : formatSocietyRun(report)); // stderr: nothing failed, so the report stays as it was
   return interrupted ? 130 : budgetStop !== undefined ? SOCIETY_RUN_BUDGET_EXIT : outcome.deliverable ? 0 : 1;
 }
 
@@ -1150,7 +1150,7 @@ function societyVerifierEnv(env: NodeJS.ProcessEnv | undefined): NodeJS.ProcessE
 export interface SocietyRunReport {
   /** When no member finished because the model calls failed: what failed and the fix, in one line. */
   readonly error?: string;
-  /** When members were offered no tools, or the model refused them: that they worked without reading the workspace. */
+  /** When a request with tools was refused or failed and was answered without them: that a member could not read the workspace, and why. */
   readonly note?: string;
 }
 

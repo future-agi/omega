@@ -705,15 +705,75 @@ describe("a gateway call that is refused for its tools", { timeout: 90_000 }, ()
         const env = { AGENTCC_API_KEY: key, AGENTCC_BASE_URL: base };
         for (const route of ["fixed", "tree"]) {
           const flags = ["--route", route, "--max-agents", "1", "--json"];
-          const { code, out } = await (model === "core"
+          const { code, out, err } = await (model === "core"
             ? run(createProviderFromModel("futureagi:some/model", { env }), flags)
             : start(["--model", model, ...flags], resolveSocietyModel, env));
           expect(code, out).toBe(0);
           const report = JSON.parse(out) as SocietyRunReport;
           expect(report).toMatchObject({ deliverable: true, terminatedBy: null });
-          expect(report.note).toContain("offered no tools");
+          // Nothing failed, so the report stays as it was, and the sentence is on stderr.
+          expect(report).not.toHaveProperty("note");
+          expect(err.match(/offered no tools/gu), err).toHaveLength(1);
         }
         expect(offered.filter((tools) => tools > 0)).toEqual([]);
+      });
+    },
+  );
+
+  // Taken from the published @future-agi/omega@1.9.0 with this server; only the random node id is replaced.
+  const answers = {
+    fixed:
+      "Hi there, this is the full answer.\n\n_Note: no usable plan came back for at least one team of this society, so that team ran the runtime's own fallback lanes, built from the request, instead of a plan._",
+    tree: "Hi there, this is the full answer.",
+  };
+  const printed = (route: "fixed" | "tree") => `Society run  [route: ${route}]
+  Goal        : say hi
+  Model       : gateway
+  Members (1):
+    manager  agent-0-manager  ok
+  Roles       : manager
+  Usage       : 0 input tokens, 0 output tokens
+  Terminated  : no (the run delivered its result)
+
+Result:
+${answers[route]}
+`;
+  const printedJson = (route: "fixed" | "tree") => `{
+  "route": "${route}",
+  "goal": "say hi",
+  "model": "gateway",
+  "members": [
+    {
+      "id": "agent-0-manager",
+      "role": "manager",
+      "nodeId": "node_0",
+      "status": "ok"
+    }
+  ],
+  "roles": [
+    "manager"
+  ],
+  "result": ${JSON.stringify(answers[route])},
+  "deliverable": true,
+  "usage": {
+    "inputTokens": 0,
+    "outputTokens": 0
+  },
+  "terminatedBy": null
+}
+`;
+  it.each(["fixed", "tree"] as const)(
+    "--route %s: a run in which nothing fails prints on stdout what 1.9.0 printed",
+    async (route) => {
+      await serving({ status: 200, message: "" }, async (base) => {
+        const env = { AGENTCC_API_KEY: key, AGENTCC_BASE_URL: base };
+        const flags = ["--model", "gateway:some/model", "--route", route, "--max-agents", "1"];
+        const text = await start(flags, resolveSocietyModel, env);
+        expect(text.out).toBe(printed(route));
+        expect(text.err).toContain("  [society] a member working alone through the Future AGI");
+        const json = await start([...flags, "--json"], resolveSocietyModel, env);
+        expect(json.out.replace(/"node_[0-9a-f-]{36}"/gu, '"node_0"')).toBe(printedJson(route));
+        expect([text.code, json.code]).toEqual([0, 0]);
       });
     },
   );
@@ -778,7 +838,10 @@ describe("a gateway call that is refused for its tools", { timeout: 90_000 }, ()
         expect(code, `${out}${err}`).toBe(0);
         const report = JSON.parse(out) as SocietyRunReport;
         expect(report).toMatchObject({ deliverable: true, terminatedBy: null });
-        expect(report.note).toContain("could not read this directory");
+        // Alone on these routes of the gateway it was offered none, so nothing failed: that is said on stderr.
+        const alone = gateway && route !== "elastic" && size.length > 0;
+        expect(alone ? err : report.note).toContain("could not read this directory");
+        expect(report.note === undefined).toBe(alone);
       });
     },
   );

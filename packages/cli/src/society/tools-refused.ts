@@ -55,7 +55,10 @@ export const SOCIETY_RUN_TOO_LONG_NOTE =
 const STARTED_OVER =
   "through the Future AGI gateway such a member starts its part over once, which is one more request";
 
-/** What it says when a member was offered none, since the gateway does not say whether the model takes them. */
+/**
+ * What the run says on stderr when a member was offered none, since the gateway does not say whether the model takes
+ * them. Nothing failed there, so the report says nothing about it: it is the one that such a run always had.
+ */
 export const SOCIETY_RUN_TOOLS_NOT_OFFERED_NOTE =
   "a member working alone through the Future AGI gateway is offered no tools, so it could not read this directory; check what the answer says about its files (--route elastic lets members read it)";
 
@@ -98,8 +101,10 @@ export interface ToolsFallbackModel {
   readonly provider: ModelProvider;
   /** Whether the model refused tools, or is known to take none, and is called without them. */
   refused(): boolean;
-  /** What the report says when a member worked without the tools it would have had; undefined when none did. */
+  /** What the report says when a request of a member was answered without the tools it had; undefined when none was. */
   note(): string | undefined;
+  /** What to say outside the report when members were only not offered tools; undefined when {@link note} has more. */
+  notOffered(): string | undefined;
 }
 
 /**
@@ -322,7 +327,7 @@ export function withoutRefusedTools(
     }
   };
   const note = (): string | undefined => {
-    if (!stripped) return held ? SOCIETY_RUN_TOOLS_NOT_OFFERED_NOTE : undefined;
+    if (!stripped) return undefined;
     const over = startedOver ? `; ${STARTED_OVER}` : "";
     const what = modelSays
       ? SOCIETY_RUN_NO_TOOLS_NOTE
@@ -335,6 +340,7 @@ export function withoutRefusedTools(
     provider: wrapModelCalls(inner, { generate, stream }),
     refused: () => refused,
     note,
+    notOffered: () => (held && !stripped ? SOCIETY_RUN_TOOLS_NOT_OFFERED_NOTE : undefined),
   };
 }
 
