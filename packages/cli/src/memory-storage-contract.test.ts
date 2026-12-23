@@ -76,13 +76,13 @@ describe("memory storage documentation matches the retained conversation contrac
     expect(docs).toContain("On save, the session store masks known credential patterns and selected credential values of at least eight characters from its environment and connect store. Unknown credentials can remain as typed.");
     expect(docs).toContain("a masked-memory notice does not mean a session record was redacted");
     expect(docs).toContain("Saved sessions stay until you remove them: by default, a launch removes none.");
-    expect(docs).toContain("`/delete confirm` permanently removes the current session record and its prompts from input history.");
+    expect(docs).toContain("`/delete confirm` permanently removes the current session record and everything typed in that session from input history, also what a compaction has folded.");
     expect(docs).toContain("There is no setting to turn session saving off");
   });
 
   it("the file table and the key reference point at the input history", () => {
     const installation = read("docs/public-docs/get-started/installation.md");
-    expect(installation).toContain("| `~/.omega/chat-input-history.jsonl` | full-screen `omega chat` | Lines you submit, trimmed; secret-looking strings are masked by default and some lines are not saved. Retention defaults to 1,000 entries and 4 MiB and can be set to off, days or a count in `chat.inputHistory`. Use `/history prompts --clear` to clear it while chats run. See [Input history](../chat/sessions-and-context.md#input-history) |");
+    expect(installation).toContain("| `~/.omega/chat-input-history.jsonl` | full-screen `omega chat` | Lines you submit, trimmed, each with the id of its chat session, so that deleting the session removes them; secret-looking strings are masked by default and some lines are not saved. Retention defaults to 1,000 entries and 4 MiB and can be set to off, days or a count in `chat.inputHistory`. Use `/history prompts --clear` to clear it while chats run. See [Input history](../chat/sessions-and-context.md#input-history) |");
     expect(installation).not.toContain("Every line you submit, trimmed, secrets included");
     // Lead ruling 488 (c): project-structure's ~/.omega/ row said "(input as typed, like shell history)"; the line is
     // trimmed (App.tsx:2195) and some lines are never saved (the early returns at App.tsx:2202-2273, before :2281).
