@@ -1114,8 +1114,8 @@ function markedIdentity([, orgId, ownerId, workspaceId, , sessionId]: ErasureIde
   return ["", mark("orgId", orgId), mark("ownerId", ownerId), mark("workspaceId", workspaceId), "", mark("sessionId", sessionId)];
 }
 
-const sealOf = (marker: OwnerMarker, digest: string, { orgId, ownerId, workspaceId, sessionId }: OwnerMarks): string =>
-  marker("seal", JSON.stringify([digest, orgId ?? null, ownerId ?? null, workspaceId ?? null, sessionId ?? null]));
+const sealOf = (marker: OwnerMarker, digest: string, marks: OwnerMarks): string =>
+  marker("seal", JSON.stringify([digest, ...(["orgId", "ownerId", "workspaceId", "sessionId"] as const).map((field) => ownField(marks, field) ?? null)]));
 
 /** The owner mark of the receipt of `record`, whose keyed digest is `digest`; `undefined` when it cannot be made: every copy then counts. */
 async function ownerMarkOf(store: MemoryStore, record: MemoryRecord, digest: string): Promise<MemoryDeletionOwnerMark | undefined> {
