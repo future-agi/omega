@@ -10180,6 +10180,34 @@ describe("live TUI controller (real runtime turn)", () => {
     expect(failures()).toBe(1);
   }, 30000);
 
+  it("names the alternate that refused its model, not the restored original", async () => {
+    const provider = new BrownoutThenRecoveredAfterAlternateProvider({ alternateAttempted: false });
+    const c = collector();
+    let alternateModel: unknown;
+    const controller = createLiveTuiController({
+      io: {
+        provider,
+        memory: new InMemoryMemoryStore(),
+        workspace: workspaceRoot,
+        fetch: (async (_url: unknown, init?: RequestInit) => {
+          if (init?.body === undefined) return new Response("{}", { status: 404 });
+          alternateModel = JSON.parse(String(init.body)).model;
+          return Response.json({ error: { message: `No endpoints found for ${String(alternateModel)}.`, code: 404 } }, { status: 404 });
+        }) as typeof fetch,
+        env: { ...fileOmegaHome(), OMEGA_HOME: path.join(workspaceRoot, "failover-refused-model-home"), OPENROUTER_API_KEY: "fixture-key" },
+      },
+      args: ["--model", "fixture", "--max-retries", "1"],
+      workspaceRoot,
+    });
+    await controller.start(c.handlers);
+    controller.setWorkflowMode?.("direct");
+    controller.submit("answer me");
+    await vi.waitFor(() => expect(settledTurnCount(c.status)).toBe(1), { timeout: 15_000 });
+    const card = c.messages.find((message) => message.text.includes("Message failed"))?.text;
+    expect(card).toContain(`OpenRouter has no model "${String(alternateModel)}"`);
+    expect(card).not.toContain("fixture");
+  }, 30000);
+
   it("rolls back an applied automatic failover before a direct-submit successor takes ownership", async () => {
     const state = { alternateAttempted: false };
     const provider = new BrownoutThenRecoveredAfterAlternateProvider(state);
