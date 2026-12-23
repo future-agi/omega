@@ -781,14 +781,29 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       : memoryComposerDraftStore());
   }
   const draftStore = composerDraftStoreRef.current!;
-  const draftSessionId = controller.currentSessionId?.() ?? currentLiveChatSessionRef()?.sessionId ?? "tui-session";
-  const draftSessionIdRef = useRef(draftSessionId);
+  // The saved record the unsent text is kept under. Until the chat has one the text is on the screen only: another user or
+  // folder can have a session of the same name, so a name says nothing about whose text it is.
+  const draftRecordId = currentLiveChatSessionRef()?.recordId;
+  const draftRecordIdRef = useRef(draftRecordId);
   // An incognito chat keeps its draft on the screen only; one that was saved before it was switched on goes.
-  const saveDraft = (sessionId: string, draft: ComposerDraft): void =>
-    controller.isIncognito?.() === true ? draftStore.clear(sessionId) : draftStore.save(sessionId, draft);
+  const isEmptyDraft = (draft: ComposerDraft): boolean =>
+    draft.text.length === 0 && draft.held === undefined && draft.boundary === undefined && draft.pastes.length === 0;
+  const saveDraft = (recordId: string, draft: ComposerDraft): void =>
+    controller.isIncognito?.() === true || isEmptyDraft(draft) ? draftStore.clear(recordId) : draftStore.save(recordId, draft);
+  const clearSavedDraft = (): void => {
+    if (draftRecordIdRef.current !== undefined) draftStore.clear(draftRecordIdRef.current);
+  };
+  /** The text on the screen now goes with `recordId`; the text that waited there goes to the input history. */
+  const moveDraftTo = (recordId: string, draft: ComposerDraft): void => {
+    const waiting = draftStore.load(recordId)?.text ?? "";
+    if (waiting.trim().length > 0) rememberInputLine(waiting);
+    clearSavedDraft();
+    draftRecordIdRef.current = recordId;
+    saveDraft(recordId, draft);
+  };
   const persistedDraftRef = useRef<ComposerDraft | undefined>(undefined);
   if (persistedDraftRef.current === undefined) {
-    persistedDraftRef.current = draftStore.load(draftSessionId);
+    persistedDraftRef.current = draftRecordId === undefined ? undefined : draftStore.load(draftRecordId);
   }
   const composerDraft = useComposerDraft({
     subscribeToPaint: false,
@@ -798,29 +813,17 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     onDraftChange: (draft) => {
       // After /new, /resume or /fork the text on the screen is of the session that is open now.
       const open = currentLiveChatSessionRef()?.recordId;
-      if (open !== undefined && open !== draftSessionIdRef.current) {
-        draftStore.clear(draftSessionIdRef.current);
-        const waiting = draftStore.load(open)?.text ?? "";
-        if (waiting.trim().length > 0) rememberInputLine(waiting);
-        draftSessionIdRef.current = open;
-      }
-      saveDraft(draftSessionIdRef.current, draft);
+      if (open !== undefined && open !== draftRecordIdRef.current) moveDraftTo(open, draft);
+      else if (draftRecordIdRef.current !== undefined) saveDraft(draftRecordIdRef.current, draft);
     },
   });
-  // From here on the draft is kept under the saved record: another user or folder can have a session of the same name.
-  const syncDraftSession = (_sessionName: string, sessionId: string): void => {
-    const previous = draftSessionIdRef.current;
-    if (sessionId === previous) return;
+  const syncDraftSession = (_sessionName: string, recordId: string): void => {
+    if (recordId === draftRecordIdRef.current) return;
     const current = composerDraft.snapshot();
-    const hasDraft = current.text.length > 0 || current.held !== undefined || current.boundary !== undefined || current.pastes.length > 0;
-    draftSessionIdRef.current = sessionId; // first: a draft that is put back is saved again at once
-    if (hasDraft) {
-      saveDraft(sessionId, current);
-      draftStore.clear(previous);
-    } else {
-      const restored = draftStore.load(sessionId);
-      if (restored !== undefined) composerDraft.restore(restored);
-    }
+    if (!isEmptyDraft(current)) return moveDraftTo(recordId, current);
+    draftRecordIdRef.current = recordId; // first: a draft that is put back is saved again at once
+    const restored = draftStore.load(recordId);
+    if (restored !== undefined) composerDraft.restore(restored);
   };
   const setInput = composerDraft.replace;
   const liveInput = composerDraft.read;
@@ -952,7 +955,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     const draft = liveInput();
     if (draft.trim().length > 0) rememberInputLine(draft);
     composerDraft.clear();
-    draftStore.clear(draftSessionIdRef.current);
+    clearSavedDraft();
   };
   /** A recalled line's paste payloads go back in the ledger, so its tokens expand when it is sent. */
   const restoreRecalledPastes = (line: string): void => {
@@ -3425,7 +3428,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     const submittedDraft = composerDraft.take(text);
     const sanitizedDraft = sanitizeUserMessageText(submittedDraft);
     const line = sanitizedDraft.text.trim();
-    draftStore.clear(draftSessionIdRef.current);
+    clearSavedDraft();
     if (sanitizedDraft.changed) {
       const notice = formatUserMessageSanitizationNotice(sanitizedDraft);
       if (notice !== undefined) dispatch({ type: "system", text: notice });
