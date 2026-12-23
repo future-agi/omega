@@ -73,7 +73,7 @@ export interface ChatCommandTurnRuntimeInput {
   readonly json: boolean;
   readonly eventStream?: Pick<ReturnType<typeof import("../event-stream.js").createEventStream>, "beginAttempt" | "retried" | "askedAgain" | "trace" | "model" | "heldBack" | "close">;
   /** Set when the answer waits for a check before it is printed: `io` is then the one that keeps it back. */
-  readonly held?: Pick<HeldAnswer, "hold" | "pass" | "withdraw" | "drop">;
+  readonly held?: Pick<HeldAnswer, "hold" | "pass" | "withdraw" | "asked" | "drop">;
   /** Keep masked tool-call arguments on the turn record (default true). */
   readonly recordToolArguments?: boolean;
   readonly turnRich: boolean;
@@ -169,7 +169,7 @@ export async function runChatCommandTurnRuntime(
           first = undefined;
         },
         onTraceEvent: (event) => {
-          if (!activeAttempt) return; if (event.kind === "model.requested") { resends.newRequest(); printed = false; requestedAt = { events: events.length, toolCalls: toolCalls.length, shown: shown.length }; }
+          if (!activeAttempt) return; if (event.kind === "model.requested") { resends.newRequest(); printed = false; input.held?.asked(); requestedAt = { events: events.length, toolCalls: toolCalls.length, shown: shown.length }; }
           if (input.eventStream !== undefined) {
             if (event.kind === "run.started") foregroundRunId ??= event.runId;
             input.eventStream.trace(event);

@@ -14,6 +14,8 @@ export interface HeldAnswer {
   pass(): void;
   /** An answer that broke off and is asked for again. Returns true when none of it was printed. */
   withdraw(): boolean;
+  /** The model is asked: `drop` takes back what comes after this. */
+  asked(): void;
   /** The latest reply may not be used at all: it is not printed later either. Returns true when none of it was printed. */
   drop(): boolean;
   /** The held answer was rejected and a second one is asked for. */
@@ -30,11 +32,13 @@ export function holdAnswer(io: ChatCommandIo): HeldAnswer {
   let held = "";
   let broken = "";
   let first: string | undefined;
+  let before = 0;
   const print = (text: string): void => {
     holding = false;
     held = "";
     broken = "";
     first = undefined;
+    before = 0;
     if (text.length > 0) out.write(text);
   };
   return {
@@ -60,17 +64,22 @@ export function holdAnswer(io: ChatCommandIo): HeldAnswer {
       if (!holding) return false;
       if (held.length > broken.length) broken = held;
       held = "";
+      before = 0;
       return true;
+    },
+    asked() {
+      before = held.length;
     },
     drop() {
       if (!holding) return false;
-      held = "";
+      held = held.slice(0, before);
       return true;
     },
     askAgain() {
       first = held.length > 0 ? held : broken;
       held = "";
       broken = "";
+      before = 0;
       holding = true;
     },
     accept() {
