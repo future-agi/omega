@@ -1189,7 +1189,7 @@ export function createChatSlashComposition(
     sessionId: input.sessionId,
     projectId: input.projectId,
     ...(input.userId !== undefined ? { userId: input.userId } : {}),
-    workspaceRoot: input.workspaceRoot,
+    workspaceRoot: input.workspaceRoot, args: input.args,
     sessionRecordId: input.sessionRecord.id,
     history: input.history,
     getChatUsageAccounting: input.getChatUsageAccounting,

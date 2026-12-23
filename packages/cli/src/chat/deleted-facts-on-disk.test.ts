@@ -207,6 +207,231 @@ it.each(["/fork", "/new", "/delete confirm"])(
   120_000,
 );
 
+const PDF = `%PDF-1.4
+1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj
+2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj
+3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 300 144]/Contents 4 0 R/Resources<</Font<</F1 5 0 R>>>>>>endobj
+4 0 obj<</Length 58>>stream
+BT /F1 12 Tf 20 100 Td (The badge number is 4417.) Tj ET
+endstream endobj
+5 0 obj<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>endobj
+trailer<</Root 1 0 R>>
+%%EOF
+`;
+
+describe("after /delete --all confirm no file holds a remembered fact", () => {
+  it("in line mode, also after /fork, and the brief is still sent to the model", async () => {
+    const model = new RememberModel();
+    const text = await lineChat(
+      [
+        ...TURNS,
+        "/fork",
+        "And now?",
+        () =>
+          expect(filesWithTheFact(), "the copy that must go, and no saved session").toEqual([
+            BRAIN,
+          ]),
+        "/delete --all confirm",
+      ],
+      model,
+    );
+    expect(
+      model.instructions.some(
+        (sent) => sent.includes(LIVING_BRIEF_MARKER) && sent.includes(NEEDLE),
+      ),
+      "the brief quotes the fact",
+    ).toBe(true);
+    expect(receiptOf(text)).toMatch(/2\/2 sessions cleared and (\d+)\/\1 memory records erased/u);
+    expect(receiptOf(text)).not.toContain("NOT erased");
+    expect(receiptOf(text)).not.toContain("could not be verified");
+    expect(filesWithTheFact()).toEqual([]);
+    expect(await memoryStillHolds()).toBe(false);
+    expect(await memoryStillHolds(TURNS[0]), "the turns kept for the session").toBe(false);
+    expect(await memoryStillHolds(TURNS[1])).toBe(false);
+  }, 120_000);
+
+  it("in the full-screen terminal, also after /fork", async () => {
+    const status: Partial<TuiStatus>[] = [];
+    const messages: string[] = [];
+    const nothing = () => {};
+    const handlers: TuiEventHandlers = {
+      onMessage: (message) => messages.push(message.text),
+      onStatus: (item) => status.push(item),
+      onStreamDelta: nothing,
+      onStreamEnd: nothing,
+      onTool: nothing,
+      onThinking: nothing,
+      onApproval: nothing,
+      onModelOptions: nothing,
+      onSocietyTree: nothing,
+      onExit: nothing,
+    };
+    const live = createLiveTuiController({
+      io: { env, provider: new RememberModel(), workspace },
+      args: ["--model", "fixture", "--project", PROJECT],
+      workspaceRoot: workspace,
+    });
+    controller = live;
+    await live.start(handlers);
+    const turn = async (line: string) => {
+      const settled = () => status.filter((item) => item.settledTurn === true).length;
+      const start = settled();
+      live.setWorkflowMode?.("direct");
+      live.submit(line);
+      await vi.waitFor(() => expect(settled()).toBeGreaterThan(start), { timeout: 30_000 });
+    };
+    const slash = async (line: string, answer: RegExp) => {
+      live.dispatchSlash?.(line);
+      await vi.waitFor(() => expect(messages.join("\n")).toMatch(answer), { timeout: 30_000 });
+    };
+    for (const line of TURNS) await turn(line);
+    await slash("/fork", /fork/iu);
+    await turn("And now?");
+    expect(filesWithTheFact()).toEqual([BRAIN]);
+    await slash("/delete --all confirm", /Deleted project history/u);
+    await live.shutdown?.();
+    controller = undefined;
+    expect(receiptOf(messages.join("\n"))).toMatch(
+      /2\/2 sessions cleared and (\d+)\/\1 memory records erased/u,
+    );
+    expect(filesWithTheFact()).toEqual([]);
+    expect(await memoryStillHolds()).toBe(false);
+    expect(await memoryStillHolds(TURNS[0]), "the turns kept for the session").toBe(false);
+    expect(await memoryStillHolds(TURNS[1])).toBe(false);
+  }, 120_000);
+
+  it("clears a session saved with the brief by an earlier version, and a copy that does not name its memory", async () => {
+    const records = path.join(workspace, ".omega", "chat-sessions.v2", "records");
+    const text = await lineChat([
+      ...TURNS,
+      () => {
+        for (const name of readdirSync(records)) {
+          const file = path.join(records, name);
+          const record = JSON.parse(readFileSync(file, "utf8")) as {
+            agent: { instructions: string };
+          };
+          record.agent.instructions += `\n\n${LIVING_BRIEF_MARKER}\n${FACT}\n`;
+          writeFileSync(file, JSON.stringify(record));
+        }
+        editBrain((entries) =>
+          entries.map((entry) => {
+            delete entry.record.metadata["memoryId"];
+            return entry;
+          }),
+        );
+        expect(filesWithTheFact().length).toBeGreaterThan(1);
+      },
+      "/delete --all confirm",
+    ]);
+    expect(receiptOf(text)).not.toContain("NOT erased");
+    expect(filesWithTheFact()).toEqual([]);
+  }, 120_000);
+
+  it("leaves the copies of other sessions and the notes from other sources, and names the notes of a deleted session", async () => {
+    const kept: string[] = [];
+    const text = await lineChat([
+      ...TURNS,
+      () =>
+        editBrain((entries) => {
+          const own = entries[0]!;
+          const copy = (id: string, metadata: Record<string, unknown>): BrainEntry => {
+            kept.push(id);
+            return {
+              ...own,
+              assocEdges: [],
+              record: { ...own.record, id, metadata: { ...own.record.metadata, ...metadata } },
+            };
+          };
+          return [
+            ...entries,
+            copy("mem_other_project", {
+              memoryId: "mem_of_another_project",
+              sessionId: "chat-other",
+            }),
+            copy("mem_other_unnamed", { memoryId: undefined, sessionId: "chat-other" }),
+            copy("mem_team_note", { memoryId: undefined, source: "society-chat" }),
+          ];
+        }),
+      "/delete --all confirm",
+    ]);
+    expect(brainEntries().map(({ record }) => record.id)).toEqual(kept);
+    expect(receiptOf(text)).toContain(
+      `Still there: 1 note from these sessions in the shared brain (${path.join("~", ".omega", "brain", "insights-brain.json")}).`,
+    );
+  }, 120_000);
+
+  it("erases the original file of an ingested document, and the preview says so", async () => {
+    const document = path.join(root, "badge.pdf");
+    writeFileSync(document, PDF);
+    const saved = () =>
+      readdirSync(path.join(workspace, ".omega", "media-vault"), { recursive: true }).filter(
+        (name) => String(name).endsWith(".blob"),
+      );
+    const text = await lineChat([
+      `/ingest ${document}`,
+      () => expect(saved()).toHaveLength(1),
+      "/delete --all",
+      () => expect(saved(), "a preview erases nothing").toHaveLength(1),
+      "/delete --all confirm",
+    ]);
+    expect(text).toMatch(/original file \S+\.blob would be erased/u);
+    expect(receiptOf(text)).toMatch(/original file in \S+ erased/u);
+    expect(saved()).toEqual([]);
+  }, 120_000);
+
+  it.runIf(process.getuid?.() !== 0)(
+    "deletes nothing and says why when a saved session cannot be read",
+    async () => {
+      const folder = path.join(workspace, ".omega", "chat-sessions.v2", "records");
+      await lineChat([TURNS[0]]);
+      const [name] = readdirSync(folder) as [string];
+      chmodSync(path.join(folder, name), 0o000);
+      try {
+        const text = await lineChat([
+          "/delete --all",
+          "/delete --all confirm",
+          "/delete --all confirm --json",
+        ]);
+        expect(text).not.toContain("Deleted project history");
+        expect(
+          text.match(/The saved sessions could not be read, so nothing was deleted\./gu),
+        ).toHaveLength(2);
+        const answer = JSON.parse(text.split("\n").find((line) => line.startsWith('{"delete"'))!)
+          .delete as { ok: boolean; reason: string };
+        expect(answer).toMatchObject({ ok: false, reason: "sessions_unreadable" });
+        expect(await facts()).toHaveLength(1);
+        expect(brainEntries()).toHaveLength(1);
+      } finally {
+        chmodSync(path.join(folder, name), 0o600);
+      }
+    },
+    120_000,
+  );
+
+  it.runIf(process.getuid?.() !== 0)(
+    "says so, names the file and is not ok when a copy cannot be removed",
+    async () => {
+      const folder = path.dirname(brainFile());
+      try {
+        const text = await lineChat([
+          ...TURNS,
+          () => chmodSync(folder, 0o500),
+          "/delete --all confirm --json",
+        ]);
+        const answer = JSON.parse(text.split("\n").find((line) => line.startsWith('{"delete"'))!)
+          .delete as { ok: boolean; memoryNotes: string[] };
+        expect(answer.ok).toBe(false);
+        expect(answer.memoryNotes.join()).toMatch(
+          /the copy of a remembered fact in ~\/\.omega\/brain\/insights-brain\.json NOT erased/u,
+        );
+      } finally {
+        chmodSync(folder, 0o700);
+      }
+    },
+    120_000,
+  );
+});
+
 describe("erasing one remembered fact removes its copy in the shared brain", () => {
   const command = async (args: string[]): Promise<string> => {
     let text = "";

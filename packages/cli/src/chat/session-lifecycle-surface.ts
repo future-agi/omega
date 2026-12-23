@@ -1,6 +1,6 @@
 import { lstat, mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
-import type { AgentSpec, DurableRunRecord, DurableRunStore, MemoryStore, Message } from "@omega/core";
+import { isMemoryConnector, supportsMemoryOperationRedaction, type AgentSpec, type DurableRunRecord, type DurableRunStore, type MemoryRecord, type MemoryStore, type Message } from "@omega/core";
 import { slashToken, type ChatSlashCommand } from "../chat-slash-registry.js";
 import { formatControlReceipt } from "./operator-state.js";
 import { ownField } from "../own-fields.js";
@@ -28,7 +28,7 @@ import {
   SESSION_SEARCH_MAX_SESSIONS,
   type SessionSearchResult
 } from "./session-search.js";
-import { sessionsOpenElsewhere } from "./live-sessions.js";
+import { sessionsOpenElsewhere } from "./live-sessions.js"; import { eraseForgottenFiles, type ChatFilesPlace } from "./forget-original-files.js";
 import { CHAT_SESSION_TITLE_METADATA_KEY } from "./session-retention.js";
 import { deleteChatSessionRecord } from "./session-store-v2.js";
 import {
@@ -78,7 +78,7 @@ export interface SessionLifecycleSlashCommandInput {
   readonly agent: AgentSpec;
   readonly sessionId: string;
   readonly projectId: string; /** The chat's user: sessions listed, searched and resumed are that user's. */ readonly userId?: string;
-  readonly workspaceRoot: string;
+  readonly workspaceRoot: string; /** The chat's arguments: they can name the memory store and the shared brain. */ readonly args?: readonly string[];
   readonly sessionRecordId: string;
   readonly getChatUsageAccounting?: (() => import("./session-controls.js").ChatUsageAccounting | undefined) | undefined;
   readonly resetChatUsageAccounting?: (() => void) | undefined;
@@ -301,6 +301,14 @@ function stringOrUndefined(value: unknown): string | undefined {
   return typeof value === "string" ? value : undefined;
 }
 
+/** What cannot be read cannot be counted or deleted: nothing is, so that no receipt covers records it did not see. */
+function writeDeleteAllRefusal(input: SessionLifecycleSlashCommandInput, parsed: ParsedLifecycleArgs, unread: "sessions" | "memory"): void {
+  const what = unread === "sessions" ? "The saved sessions" : "The project's memory";
+  writeOut(input.io, parsed.json
+    ? `${JSON.stringify({ delete: { ok: false, all: true, projectId: input.projectId, reason: `${unread}_unreadable` } })}\n`
+    : `\n  ${what} could not be read, so nothing was deleted. Check who may read the files under .omega, then run /delete --all again.\n\n`);
+}
+
 async function runDeleteAll(
   input: SessionLifecycleSlashCommandInput,
   parsed: ParsedLifecycleArgs,
@@ -309,28 +317,33 @@ async function runDeleteAll(
   // A session store or memory store can be shared by several users (`--user`): purge only this chat
   // user's sessions and user memory, never another user's.
   const userId = ownField(input, "userId");
-  let records: DurableRunRecord[] = [];
+  let records: DurableRunRecord[];
   try {
     records = (await input.sessionStore.list()).filter((record) =>
       record.metadata?.projectId === input.projectId &&
       sessionUserMatches(stringOrUndefined(ownField(record.metadata ?? {}, CHAT_SESSION_USER_METADATA_KEY)), userId)
     );
   } catch {
-    records = [];
+    writeDeleteAllRefusal(input, parsed, "sessions");
+    return;
   }
-  const memoryRecords = input.memory === undefined
-    ? []
-    : (await Promise.all([
-        input.memory.list("workspace").catch(() => []),
-        input.memory.list("user").catch(() => [])
-      ])).flat().filter((record, index, all) =>
-        ownField(record, "workspaceId") === input.projectId &&
-        (ownField(record, "scope") !== "user" || (userId !== undefined && ownField(record, "ownerId") === userId)) &&
-        all.findIndex((candidate) => candidate.id === record.id) === index
-      );
+  let stored: MemoryRecord[];
+  try {
+    stored = input.memory === undefined ? [] : await input.memory.list();
+  } catch {
+    writeDeleteAllRefusal(input, parsed, "memory");
+    return;
+  }
   const currentSessionId = liveSessionId(input);
   // Another running chat would only save its session again: those are kept, and the receipt says so.
   const open = sessionsOpenElsewhere({ env: input.io.env ?? process.env });
+  const memoryRecords = stored.filter((record) => {
+    if (ownField(record, "workspaceId") !== input.projectId) return false;
+    const scope = ownField(record, "scope"), ownerId = ownField(record, "ownerId"), sessionId = ownField(record, "sessionId");
+    if (scope === "user") return userId !== undefined && ownerId === userId;
+    // The turns a chat keeps for its own session: not those of another user, nor of a session that is kept.
+    return scope !== "session" || ((ownerId === undefined || ownerId === userId) && (typeof sessionId !== "string" || sessionId === currentSessionId || !open.has(sessionId)));
+  });
   const isOpenElsewhere = (record: DurableRunRecord): boolean => {
     const sessionId = stringOrUndefined(record.metadata?.[CHAT_SESSION_METADATA_KEY]);
     return sessionId !== undefined && sessionId !== currentSessionId && open.has(sessionId);
@@ -338,7 +351,9 @@ async function runDeleteAll(
   const doomed = records.filter((record) => !isOpenElsewhere(record));
   const sessionsOpen = records.length - doomed.length;
   const openLine = sessionsOpen === 0 ? "" : `  Kept ${sessionsOpen} session${sessionsOpen === 1 ? "" : "s"} open in another running chat. Close that chat, then run /delete --all confirm again.\n`;
+  const place = { workspaceRoot: input.workspaceRoot, args: input.args ?? [], env: input.io.env ?? process.env };
   if (!confirmed) {
+    const wouldErase = input.memory === undefined ? [] : (await eraseForgottenFiles(memoryRecords, input.memory, place, true)).lines;
     const preview = {
       ok: false,
       preview: true,
@@ -352,7 +367,7 @@ async function runDeleteAll(
     if (parsed.json) {
       writeOut(input.io, `${JSON.stringify({ delete: preview })}\n`);
     } else {
-      writeOut(input.io, `\n  Delete-all preview for project ${input.projectId}: ${records.length} session${records.length === 1 ? "" : "s"} and ${memoryRecords.length} memory record${memoryRecords.length === 1 ? "" : "s"}.\n  Export first if needed: /export --json\n  Nothing was deleted. To continue: /delete --all confirm\n${openLine.replace("Kept", "Would keep")}\n`);
+      writeOut(input.io, `\n  Delete-all preview for project ${input.projectId}: ${records.length} session${records.length === 1 ? "" : "s"} and ${memoryRecords.length} memory record${memoryRecords.length === 1 ? "" : "s"}.\n  Export first if needed: /export --json\n${wouldErase.map((line) => `${line}\n`).join("")}  Nothing was deleted. To continue: /delete --all confirm\n${openLine.replace("Kept", "Would keep")}\n`);
     }
     return;
   }
@@ -361,18 +376,9 @@ async function runDeleteAll(
   const removedMessages = input.history.length;
   input.history.length = 0;
   const { recordDeleted: currentDeleted, promptsKept } = deletionOutcome(await input.afterDelete({ sessionId: currentSessionId, prompts }));
-  let memoryDeleted = 0;
-  if (input.memory !== undefined) {
-    for (const record of memoryRecords) {
-      if (await input.memory.delete(record.id).catch(() => false)) memoryDeleted += 1;
-    }
-  }
-  let sessionsCleared = 0;
+  const memory = await deleteAllMemories(input.memory, memoryRecords, place);
   for (const record of doomed) {
-    if (currentDeleted && record.id === currentRecordId) {
-      sessionsCleared += 1;
-      continue;
-    }
+    if (currentDeleted && record.id === currentRecordId) continue;
     try {
       // Each record by its own id: after `/new`, `/resume` or `/fork` a write to an earlier record goes to the live one.
       if (!(await deleteChatSessionRecord(input.sessionStore, record.id))) {
@@ -380,15 +386,76 @@ async function runDeleteAll(
           metadata: { [CHAT_TRANSCRIPT_METADATA_KEY]: [], [CHAT_SESSION_TITLE_METADATA_KEY]: null, deletedAt: new Date().toISOString() }
         });
       }
-      sessionsCleared += 1;
     } catch {
-      // Keep the receipt honest: a session counts only when its record is gone or emptied.
+      // Counted below, from what the store still holds.
     }
   }
-  const ok = !promptsKept && sessionsCleared === records.length;
+  const sessionsCleared = await countCleared(input.sessionStore, doomed);
+  const memoryDeleted = memoryRecords.length - memory.left;
+  const notes = await brainNotesLeft(doomed, place);
+  const noteLines = notes.map(({ file, count }) => `  Still there: ${count} note${count === 1 ? "" : "s"} from these sessions in the shared brain (${file}).\n`).join("");
+  const memoryLines = memory.lines.map((line) => `${line}\n`).join("");
+  const ok = !promptsKept && sessionsCleared === records.length && memory.left === 0 && memory.kept === 0;
   writeOut(input.io, parsed.json
-    ? `${JSON.stringify({ delete: { ok, all: true, ...(sessionsOpen > 0 ? { sessionsOpen } : {}), ...(promptsKept ? { promptsKept } : {}), projectId: input.projectId, sessionsMatched: records.length, sessionsCleared, memoryMatched: memoryRecords.length, memoryDeleted, removedMessages, currentSessionId } })}\n`
-    : `\n  Deleted project history for ${input.projectId}: ${sessionsCleared}/${records.length} session${records.length === 1 ? "" : "s"} cleared and ${memoryDeleted}/${memoryRecords.length} memory record${memoryRecords.length === 1 ? "" : "s"} erased.\n  Current transcript: ${removedMessages} message${removedMessages === 1 ? "" : "s"} removed.\n${KEPT_RECORDS_LINE}\n${promptsKept ? `${PROMPTS_KEPT_LINE}\n` : ""}${openLine}\n`);
+    ? `${JSON.stringify({ delete: { ok, all: true, ...(sessionsOpen > 0 ? { sessionsOpen } : {}), ...(promptsKept ? { promptsKept } : {}), projectId: input.projectId, sessionsMatched: records.length, sessionsCleared, memoryMatched: memoryRecords.length, memoryDeleted, ...(memory.lines.length > 0 ? { memoryNotes: memory.lines.map((line) => line.trim()) } : {}), ...(notes.length > 0 ? { brainNotes: notes } : {}), removedMessages, currentSessionId } })}\n`
+    : `\n  Deleted project history for ${input.projectId}: ${sessionsCleared}/${records.length} session${records.length === 1 ? "" : "s"} cleared and ${memoryDeleted}/${memoryRecords.length} memory record${memoryRecords.length === 1 ? "" : "s"} erased.\n  Current transcript: ${removedMessages} message${removedMessages === 1 ? "" : "s"} removed.\n${memoryLines}${KEPT_RECORDS_LINE}\n${noteLines}${promptsKept ? `${PROMPTS_KEPT_LINE}\n` : ""}${openLine}\n`);
+}
+
+/** A shorter text is looked for in the memory store's log only as a whole value: it can be a part of any other. */
+const LOG_MATCH_MIN = 8;
+
+/**
+ * Deletes the project's memories, with their original files and their copies in the shared brain. `left` is how many the store still
+ * holds when it is read again, `kept` how many of the deleted ones have a file or a copy that stays; `lines` names those.
+ */
+async function deleteAllMemories(
+  memory: MemoryStore | undefined,
+  records: readonly MemoryRecord[],
+  place: ChatFilesPlace
+): Promise<{ readonly left: number; readonly kept: number; readonly lines: readonly string[] }> {
+  if (memory === undefined || records.length === 0) return { left: 0, kept: 0, lines: [] };
+  // One pass and one check at the end: a verified erase of each record reads the whole store for each, minutes for a long history.
+  for (const { id } of records) {
+    try {
+      await memory.delete(id, { redactContent: true });
+      if (supportsMemoryOperationRedaction(memory)) await memory.redactMemoryOperations(id, { includeLinks: isMemoryConnector(memory) });
+    } catch {
+      // Counted below, from what the store still holds.
+    }
+  }
+  let stored: ReadonlySet<string>;
+  let log: string;
+  const logged = new Set<string>();
+  try {
+    stored = new Set((await memory.list()).map(({ id }) => id));
+    log = isMemoryConnector(memory) ? JSON.stringify(await memory.listOperations(), (_key, value: unknown) => (typeof value === "string" ? (logged.add(value), value) : value)) : "";
+  } catch {
+    return { left: records.length, kept: 0, lines: ["  The memory store could not be read again, so no memory is counted as erased."] };
+  }
+  const deleted = records.filter(({ id }) => !stored.has(id));
+  const { kept, lines } = await eraseForgottenFiles(deleted, memory, place);
+  const unverified = deleted.filter(({ content }) => logged.has(content) || (content.length >= LOG_MATCH_MIN && log.includes(JSON.stringify(content).slice(1, -1)))).length;
+  return {
+    left: records.length - deleted.length,
+    kept: kept.size + unverified,
+    lines: unverified === 0 ? lines : [...lines, `  ${unverified} of the erased memory records could not be verified: the memory store's log still holds the text.`]
+  };
+}
+
+/** How many of `doomed` are gone from the store, or empty in one that keeps the record. Read after the deletion; 0 when it cannot be. */
+async function countCleared(store: DurableRunStore, doomed: readonly DurableRunRecord[]): Promise<number> {
+  try {
+    const stored = new Map((await store.list()).map((record) => [record.id, record]));
+    return doomed.filter(({ id }) => { const record = stored.get(id); return record === undefined || restoreTranscript(record).length === 0; }).length;
+  } catch {
+    return 0;
+  }
+}
+
+async function brainNotesLeft(doomed: readonly DurableRunRecord[], place: ChatFilesPlace): Promise<readonly { readonly file: string; readonly count: number }[]> {
+  const sessionIds = new Set(doomed.flatMap((record) => stringOrUndefined(record.metadata?.[CHAT_SESSION_METADATA_KEY]) ?? []));
+  const { brainNotesOfSessions } = await import("./forget-brain-copies.js");
+  return brainNotesOfSessions(sessionIds, place);
 }
 
 function createResumeSlashCommand<Ctx>(input: SessionLifecycleSlashCommandInput): ChatSlashCommand<Ctx> {
