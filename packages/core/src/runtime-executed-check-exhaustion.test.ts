@@ -187,6 +187,22 @@ describe("executed_spec exhaustion", () => {
       status: "abstained",
       capability: "isolated_attempt",
     });
+    // Checks that throw in a copy that opened and was removed could not be run: no question of isolation.
+    const threw = (
+      await run(
+        { ...deliver, isolationUnavailable: "block" },
+        contract,
+        true,
+        () => {},
+        () => {},
+        dockerDown,
+      )
+    ).output;
+    if (threw instanceof Error) throw threw;
+    expect(threw.metadata.adversarialVerification).toMatchObject({
+      status: "abstained",
+      capability: "verifier_execution",
+    });
     // A later copy that does not open is blocked too, although an earlier check failed.
     const laterDown = (call: number) => {
       if (call > 1) dockerDown();

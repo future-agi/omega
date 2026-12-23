@@ -77,7 +77,7 @@ export interface SpecVerificationAttempt {
 type ExecutedVerificationLifecyclePhase = "staging" | "cleanup" | "execution_and_cleanup";
 
 /**
- * A host-owned lifecycle boundary failed. Deliberately carries only the phase: provider errors can contain
+ * A host-owned lifecycle boundary failed. Carries only the phase and what failed checks found: provider errors can contain
  * credentials, paths, command output, or other untrusted details that must never reach a verifier refutation.
  */
 class ExecutedVerificationLifecycleError extends Error {
