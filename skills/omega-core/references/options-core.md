@@ -2600,7 +2600,7 @@ Fields: `instruction`, `stance`, `deliverableContext`, `model`, `execute`, `chec
 
 Import from `@future-agi/omega-agent-harness`; declared in `packages/agent-harness/src/agent/profiles.ts`; reached from `OrganToggles.adversarialVerify (documented by a fields region)`.
 
-Fields: `mode`, `isolationUnavailable`, `maxRetries (from AdversarialVerifyConfigBase)`, `onError (from AdversarialVerifyConfigBase)`.
+Fields: `mode`, `isolationUnavailable`, `exhaustion`, `maxRetries (from AdversarialVerifyConfigBase)`, `onError (from AdversarialVerifyConfigBase)`.
 
 ## ExecutedSpecAdversarialVerifyRuntimeOptions
 
