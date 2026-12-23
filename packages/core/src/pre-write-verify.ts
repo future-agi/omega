@@ -16,8 +16,9 @@ import type { JsonObject, Message, ModelProvider, ToolDefinition, ToolResult } f
  *
  * Read-only tools (and protocol/non-mutating tools) return `{ allowed: true }` immediately with
  * zero model calls. Hard caps (`maxBlocksPerCallSignature`, `maxBlocksPerRun`) prevent deadlocking
- * a legitimate action: past them, calls run without a check. When the check cannot run, the call is allowed so a transient outage never
- * blocks execution; `whenCheckFails: "refuse"` refuses the call in both cases.
+ * a legitimate action: past them, calls run without a check. When the check cannot run, the call is
+ * allowed so a transient outage never blocks execution. With `whenCheckFails: "refuse"` the caps do
+ * not apply, and a call that the check gives no verdict on is refused.
  */
 
 export interface PreWriteVerifyOptions {
@@ -41,8 +42,8 @@ export interface PreWriteVerifyOptions {
    * What happens to a state-changing call when the check gives no verdict: its request failed, or its reply was empty
    * or could not be read. `"allow"` lets the call run, and the reason on the `tool.preaction.authorized` trace event
    * says that it ran unchecked. `"refuse"` blocks it, however often the model asks; the limits above do not count these.
-   * Once the check has blocked as often as those limits allow, `"allow"` lets later calls run without a check, and
-   * `"refuse"` refuses them for the rest of the session (or of the run, without a session).
+   * Once the check has blocked as often as those limits allow, `"allow"` lets later calls run without a check. With
+   * `"refuse"` every call is still checked, so a call that was blocked can run after the person agreed to it.
    * Any other value throws a TypeError.
    *
    * @default "allow"
@@ -226,9 +227,8 @@ export function createModelPreWriteAuthorizer(options: PreWriteVerifyOptions): M
       const runBlocks = blocksByRun.get(runKey) ?? 0;
       const sigBlocks = blocksBySig.get(sigKey) ?? 0;
 
-      if (runBlocks >= maxPerRun || sigBlocks >= maxPerSig) {
+      if (whenCheckFails !== "refuse" && (runBlocks >= maxPerRun || sigBlocks >= maxPerSig)) {
         stats.skippedCapReached += 1;
-        if (whenCheckFails === "refuse") return withoutVerdict("the limit of checks is reached", input.toolCallId);
         return { allowed: true, reason: "pre-write block cap reached", leaseId: `prewrite:cap:${input.toolCallId}` };
       }
 

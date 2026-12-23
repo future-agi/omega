@@ -25,16 +25,29 @@ describe("a write that the check gives no verdict on", () => {
     expect(check.stats()).toMatchObject({ unchecked: 0, blocked: 4 });
   });
 
-  it.each([
-    ["allow", { allowed: true, reason: "pre-write block cap reached", leaseId: "prewrite:cap:c2" }],
-    ["refuse", { allowed: false, reason: "the check before this write gave no verdict (the limit of checks is reached), so the write was not made" }]
-  ] as const)("past the block limits, %s decides without a check", async (whenCheckFails, decision) => {
-    for (const limits of [{ maxBlocksPerCallSignature: 1 }, { maxBlocksPerCallSignature: 9, maxBlocksPerRun: 1 }]) {
-      const check = authorizer("BLOCK: ask first", { whenCheckFails, ...limits });
-      expect(await check.authorize(input("c1"))).toEqual({ allowed: false, reason: "ask first" });
-      expect(await check.authorize(input("c2"))).toEqual(decision);
-      expect(check.stats()).toMatchObject({ evaluated: 1, skippedCapReached: 1, unchecked: 0, blocked: whenCheckFails === "refuse" ? 2 : 1 });
-    }
+  const LIMITS = [{ maxBlocksPerCallSignature: 1 }, { maxBlocksPerCallSignature: 9, maxBlocksPerRun: 1 }, { maxBlocksPerCallSignature: 0 }];
+  /** Blocks until the person said yes, then allows; `down` makes the check fail. */
+  const asksFirst = (state: { down: boolean }): ModelProvider => ({ id: "check", supports: ["text"], generate: async (request) => {
+    if (state.down) throw new Error("down");
+    return { content: JSON.stringify(request.messages).includes("Yes, save it") ? "ALLOW" : "BLOCK: ask first" };
+  } });
+  const agreed = (id: string) => ({ ...input(id), messages: [{ role: "user", content: "Yes, save it" }] }) as OmegaPreActionAuthorizationInput;
+
+  it.each(LIMITS)("past the block limits, \"refuse\" still checks every call: blocked, then run after the person agreed (%o)", async (limits) => {
+    const state = { down: false };
+    const check = createModelPreWriteAuthorizer({ provider: asksFirst(state), whenCheckFails: "refuse", ...limits });
+    for (const id of ["c1", "c2", "c3"]) expect(await check.authorize(input(id))).toEqual({ allowed: false, reason: "ask first" });
+    expect(await check.authorize(agreed("c4"))).toMatchObject({ allowed: true, reason: "pre-write check allowed" });
+    state.down = true;
+    expect(await check.authorize(agreed("c5"))).toEqual({ allowed: false, reason: "the check before this write gave no verdict (error), so the write was not made" });
+    expect(check.stats()).toMatchObject({ evaluated: 5, allowed: 1, blocked: 4, skippedCapReached: 0, unchecked: 0 });
+  });
+
+  it.each(["allow", undefined] as const)("past the block limits, the default runs the call without a check, as before (%s)", async (whenCheckFails) => {
+    const check = authorizer("BLOCK: ask first", { ...(whenCheckFails === undefined ? {} : { whenCheckFails }) });
+    expect(await check.authorize(input("c1"))).toEqual({ allowed: false, reason: "ask first" });
+    expect(await check.authorize(input("c2"))).toEqual({ allowed: true, reason: "pre-write block cap reached", leaseId: "prewrite:cap:c2" });
+    expect(check.stats()).toMatchObject({ evaluated: 1, blocked: 1, skippedCapReached: 1 });
   });
 
   it("follows the verdict when there is one", async () => {
