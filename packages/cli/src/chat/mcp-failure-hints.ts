@@ -244,7 +244,7 @@ export function classifyMcpFailure(
   if (isTimeoutShape(m)) {
     return buildHint(
       "timeout",
-      `  ⚠ MCP "${server.name}" timed out before answering — check it is up and reachable · ${retries}`,
+      `  ⚠ MCP "${server.name}" timed out before answering — ${transport === "stdio" && m.includes("startup timed out") ? `a first start can still be downloading: omega mcp test ${server.name} waits longer` : "check it is up and reachable"} · ${retries}`,
       server.name,
       shownError
     );

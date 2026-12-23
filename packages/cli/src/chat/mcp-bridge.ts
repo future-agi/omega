@@ -427,9 +427,9 @@ async function bridgeChatMcpServer(
       }
     };
   }
-  try {
+  let opened: McpClient | undefined; try {
     options.supervisor?.observeAttempt(server.name);
-    const client: McpClient = io.mcpClientFactory?.(server) ?? createChatMcpClient(server, io.env ?? process.env);
+    const client: McpClient = opened = io.mcpClientFactory?.(server) ?? createChatMcpClient(server, io.env ?? process.env);
     openedClients.push(client);
     options.onClient?.(client);
     const imported = await importMcpToolsWithStartupBudget(
@@ -501,9 +501,9 @@ async function bridgeChatMcpServer(
       options.hintSurface ?? "interactive",
       shown
     );
-    return {
+    const note = hint.note + await mcpServerSaid(opened); return {
       kind: "unavailable",
-      note: hint.note,
+      note,
       diagnostic: {
         name: server.name,
         transport,
@@ -511,7 +511,7 @@ async function bridgeChatMcpServer(
         status: "unavailable",
         toolCount: 0,
         toolNames: [],
-        note: hint.note,
+        note,
         error: detail,
         failure: hint.kind
       }
@@ -656,11 +656,11 @@ export function createChatMcpClient(server: ChatMcpServerConfig, env: NodeJS.Pro
   // shell-set `NOTION_TOKEN` reaches it only when named here. An empty placeholder (`{NOTION_TOKEN: ""}`) is filled
   // from the shell, then the in-chat secret store; one still unset is left out rather than sent as an empty value.
   const resolvedEnv = server.env ? resolvePlaceholderEnv(server.env, env, secretLookup) : undefined;
-  return new McpStdioClient({
-    command: server.command ?? "",
+  const words = mcpServerWords(resolvedEnv, server.args); return words.attach(new McpStdioClient({
+    command: server.command ?? "", stderr: words.stderr, requestTimeoutMs: CHAT_MCP_STDIO_REQUEST_TIMEOUT_MS,
     ...(server.args ? { args: server.args } : {}),
     ...(resolvedEnv && Object.keys(resolvedEnv).length > 0 ? { env: resolvedEnv } : {})
-  });
+  }));
 }
 
 /**
@@ -841,3 +841,12 @@ function heldMcpBearer(bearer: string): string {
   registerMcpHeldValues([bearer]);
   return bearer;
 }
+
+// Imports are hoisted; this one sits last so the lines above keep the numbers the docs cite.
+import { mcpServerSaid, mcpServerWords } from "./mcp-server-words.js";
+
+/**
+ * How long one request to a local server may take. Real tools (a browser step, a test run, a build) pass the client's
+ * 30-second default. Chat start still gives up after MCP_BRIDGE_STARTUP_BUDGET_MS and a test after its own wait.
+ */
+const CHAT_MCP_STDIO_REQUEST_TIMEOUT_MS = 120_000;

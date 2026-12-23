@@ -162,6 +162,12 @@ describe("classifyMcpFailure — the note IS the fix", () => {
     expect(hint.headline).toContain("/mcp reconnect api");
   });
 
+  it("timeout at chat start of a local server: says it may still be downloading and what waits longer", () => {
+    const raw = 'MCP server "files" startup timed out after 30000ms.';
+    expect(classifyMcpFailure(stdio("files"), raw, {}).headline).toContain("a first start can still be downloading: omega mcp test files waits longer");
+    expect(classifyMcpFailure({ name: "web", url: "https://mcp.example/mcp", placeholderEnvKeys: [] }, raw, {}).headline).toContain("check it is up and reachable");
+  });
+
   it("not-mcp: an http endpoint answering with HTML/404 points at the endpoint path", () => {
     const hint = classifyMcpFailure(
       { name: "web", url: "https://example.com/api", placeholderEnvKeys: [] },

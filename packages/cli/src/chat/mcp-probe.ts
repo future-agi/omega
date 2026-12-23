@@ -20,7 +20,7 @@ import {
   type McpFailureHintSurface,
   type McpFailureKind
 } from "./mcp-failure-hints.js";
-import { storedMcpSecret, storedMcpSecretNames } from "./mcp-stored-secrets.js";
+import { storedMcpSecret, storedMcpSecretNames } from "./mcp-stored-secrets.js"; import { mcpServerSaid } from "./mcp-server-words.js";
 
 /** The slice of a configured server the probe needs — structurally `McpServerEntry`/`ChatMcpServerConfig`. */
 export interface McpProbeTarget {
@@ -85,7 +85,7 @@ export interface McpAddProbeOutcome {
 }
 
 /** A hung server must not hang `/mcp add` or `omega mcp test` forever. */
-const DEFAULT_PROBE_TIMEOUT_MS = 10_000;
+const DEFAULT_PROBE_TIMEOUT_MS = 10_000, COMMAND_PROBE_TIMEOUT_MS = 60_000; // a first npx, uvx or docker start downloads the server
 
 /** Max tool names spelled out in a list line before collapsing to `+N more`. */
 const TOOL_LIST_CAP = 8;
@@ -98,8 +98,8 @@ const TOOL_LIST_CAP = 8;
 export async function probeMcpServer(server: McpProbeTarget, io: McpProbeIo = {}): Promise<McpProbeResult> {
   const env = io.env ?? process.env;
   const now = io.now ?? Date.now;
-  const timeoutMs = io.timeoutMs ?? DEFAULT_PROBE_TIMEOUT_MS;
   const transport: "stdio" | "http" = server.url !== undefined ? "http" : "stdio";
+  const timeoutMs = io.timeoutMs ?? (transport === "http" ? DEFAULT_PROBE_TIMEOUT_MS : COMMAND_PROBE_TIMEOUT_MS);
   const started = now();
   let client: McpClient | undefined;
   let timer: NodeJS.Timeout | undefined;
@@ -146,7 +146,7 @@ export async function probeMcpServer(server: McpProbeTarget, io: McpProbeIo = {}
       latencyMs: Math.max(0, now() - started),
       failure: hint.kind,
       headline: hint.headline,
-      note: hint.note,
+      note: hint.note + await mcpServerSaid(client),
       error: raw.slice(0, 120)
     };
   } finally {

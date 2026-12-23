@@ -58,7 +58,7 @@ export interface McpServerEntry {
 export interface McpCommandIo {
   readonly stdout?: (text: string) => void;
   readonly cwd?: string;
-  readonly env?: NodeJS.ProcessEnv;
+  readonly env?: NodeJS.ProcessEnv; readonly platform?: NodeJS.Platform; // seam: the shell the hints are written for
   /** W2-06 test seam — `omega mcp test` probes through this instead of really spawning/connecting. */
   readonly mcpClientFactory?: (server: McpProbeTarget) => McpClient;
   /** W3-01 `omega mcp login` seams (tests drive the OAuth flow offline; prod uses real browser/network). */
@@ -140,7 +140,7 @@ async function runMcpCommand(args: readonly string[], io: McpCommandIo): Promise
     if (mergedServers.length === 0) {
       out(`No MCP servers configured (${scope} scope: ${file}).\n` +
           `Add one:  omega mcp add <name> <command> [args…] [--env K=V] [--trusted]\n` +
-          `Example:  omega mcp add filesystem npx -y @modelcontextprotocol/server-filesystem /tmp\n`);
+          `Example:  omega mcp add filesystem npx -y @modelcontextprotocol/server-filesystem ${(io.platform ?? process.platform) === "win32" ? "." : "/tmp"}\n`);
       return 0;
     }
     out(`MCP servers (${scope} scope):\n`);
@@ -175,7 +175,7 @@ async function runMcpCommand(args: readonly string[], io: McpCommandIo): Promise
     if (unknown.length > 0) {
       out(unknownFlagError("omega mcp add", unknown, MCP_ADD_FLAGS) +
           `Server-command arguments that start with '--' go after a literal '--':\n` +
-          `  omega mcp add <name> <command> -- --port 8080\n`);
+          `  omega mcp add <name> ${(io.platform ?? process.platform) === "win32" ? `"--"` : "--"} <command> --port 8080${(io.platform ?? process.platform) === "win32" ? "   (keep the quotes: PowerShell drops a bare --)" : ""}\n`);
       return 2;
     }
     // `--scope` after `--` is passthrough, so resolve add's target file from the pre-`--` flags only.
@@ -437,7 +437,7 @@ async function runMcpCommand(args: readonly string[], io: McpCommandIo): Promise
     }
     // Lazy import keeps this module cycle-free at load time (probe → failure-hints → connectors → here).
     const { probeMcpServer, formatMcpTestReport, mcpTestJsonReceipt } = await import("./chat/mcp-probe.js");
-    const probeEnv = io.env ?? process.env;
+    const probeEnv = io.env ?? process.env; if (!json && Object.hasOwn(entry, "command") && entry.command !== undefined && io.stdout === undefined && process.stderr.isTTY) process.stderr.write("Starting the server. The first start downloads it, which can take a minute.\n");
     const result = await probeMcpServer(entry, {
       env: probeEnv,
       ...(io.mcpClientFactory !== undefined ? { mcpClientFactory: io.mcpClientFactory } : {}),
