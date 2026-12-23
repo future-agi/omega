@@ -237,7 +237,7 @@ To keep the store, [try it on a store you keep](../../reference/cli/workflow.md#
 
 <details><summary>Source</summary>
 
-`omega workflow approve` builds a runtime with one provider (`packages/cli/src/cli-main.ts:5105-5115`), defaulting to `echo` (`packages/cli/src/cli-main.ts:7718-7727`), and records the decision in the continuation (`packages/cli/src/cli-main.ts:5154-5169`). The step reports the decision, including its reason and metadata when supplied, and keeps the reviewed input for plain decisions (`packages/core/src/workflow.ts:4018-4047`) or returns the edited input for an accepted edit (`packages/core/src/workflow.ts:5384-5411`).
+`omega workflow approve` builds a runtime with the models the agents name, or the one `--backend` or `--provider` gives (`packages/cli/src/agent-model-providers.ts:38-75`), defaulting to `echo` (`packages/cli/src/cli-main.ts:7718-7727`), and records the decision in the continuation (`packages/cli/src/cli-main.ts:5154-5169`). The step reports the decision, including its reason and metadata when supplied, and keeps the reviewed input for plain decisions (`packages/core/src/workflow.ts:4018-4047`) or returns the edited input for an accepted edit (`packages/core/src/workflow.ts:5384-5411`).
 
 </details>
 

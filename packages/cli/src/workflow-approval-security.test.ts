@@ -1,3 +1,5 @@
+import { blockedNodeText } from "./agent-model-providers.js";
+import { failureField, plainModelFailure } from "./model-provider-failure.js";
 import { readFileSync } from "node:fs";
 import { createContext, runInContext } from "node:vm";
 import ts from "typescript";
@@ -137,6 +139,7 @@ function fullWorkflowDisplay(overrides: Record<string, unknown> = {}, approvalId
   const context = createContext({
     ...approvalDisplay, writeWorkflowOutput, workflowOutputWriter: () => workflowOutputWriter("stdout", { write: (value: string) => { text += value; } }),
     DEFAULT_WORKFLOW_RUN_STORE_PATH: ".omega/workflow-runs.json",
+    blockedNodeText, failureField, plainModelFailure,
     summarizeWorkflowRun: () => ({}),
     summarizeWorkflowRunLineage: () => input.lineage,
     process: { stdout: { write: (value: string) => { text += value; } } },

@@ -215,7 +215,7 @@ The project comes from `GOOGLE_CLOUD_PROJECT`, or else from the key file, and th
 > [!WARNING]
 > **Limits.**
 > - `omega validate` accepts fields it does not know: a misspelt field prints a `Warning:` line, the spec still passes, and the field is ignored at run time.
-> - `omega eval` uses `--provider`, not `--backend`, and defaults to `echo`. Match the spec's `model` to the provider id (`omega-gateway` for `chat-completions`, `omega-anthropic` for `anthropic`, or the id set by `--provider-id`).
+> - `omega eval` runs a spec whose `model` is `vendor:model` on that vendor when its key is set, and `--backend <vendor> --model <name>` runs every case on that model. With `--provider chat-completions` or `anthropic`, match the spec's `model` to the provider id (`omega-gateway` for `chat-completions`, `omega-anthropic` for `anthropic`, or the id set by `--provider-id`).
 > - A case with no judges at either level scores 1 when its run completes and passes the default threshold. For each suite or case object without its own `judges` key, `omega eval` refuses `judge` in any letter case, differently cased `judges`, and keys one case-sensitive edit from `judges` before any case runs. Unrelated fields such as `expectContains` are ignored and check nothing. See [judge-key validation](../../production/evals.md#how-it-behaves-under-failure).
 
 <details><summary>Source</summary>

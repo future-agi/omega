@@ -235,7 +235,7 @@ export function vendorReplyMessage(parsed: unknown): string | undefined {
 export function vendorReplyReason(body: string): string | undefined {
   let parsed: unknown;
   try {
-    parsed = JSON.parse(body);
+    parsed = JSON.parse(body); if (Array.isArray(parsed)) [parsed] = parsed; // Google's OpenAI-compatible address answers with a list of one error
   } catch {
     return undefined;
   }

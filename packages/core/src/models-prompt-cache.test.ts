@@ -108,7 +108,7 @@ function openAiBody(wire: "chat" | "responses", stream: boolean): JsonObject {
     model: "test",
     messages: request().messages.map((message) => ({ role: message.role, content: message.content as string })),
     tools: tools.map((tool) => ({ type: "function", function: {
-      name: tool.name, description: tool.description, parameters: tool.inputSchema
+      name: tool.name, description: tool.description, parameters: { ...tool.inputSchema, properties: {} }
     } })),
     ...(stream ? { stream: true, stream_options: { include_usage: true } } : {})
   } : {

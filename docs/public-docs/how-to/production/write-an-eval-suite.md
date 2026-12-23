@@ -216,7 +216,7 @@ Each case runs once, in order, unless `repeats` is set: `packages/core/src/evals
 
 ## If something goes wrong
 
-- **`No provider is registered for model 'openai:gpt-4o-mini'. Register a provider matching the agent's model id: providers: [model] for createOmega/runAgent, or registry.register(model) on a ProviderRegistry for createAgentContract/OmegaRuntime. runAgent's providerFromModel is consulted only for vendor:model ids when no providers are given.`** `--provider-id` is missing or differs from the spec's `model`. Pass the spec's `model` as `--provider-id`.
+- **`No provider is registered for model 'openai:gpt-4o-mini'.`** `--provider-id` is missing or differs from the spec's `model`. Pass the spec's `model` as `--provider-id`.
 - **`Missing --base-url or OMEGA_MODEL_BASE_URL for chat-completions provider.`** Set `OMEGA_MODEL_BASE_URL`, or pass `--base-url`.
 - [Evals and releases](../../help/troubleshooting/evals-and-releases.md): a suite that does not load, or a judge that fails.
 

@@ -6,7 +6,7 @@ export function strictEvalArgs(args: readonly string[]): string[] | undefined {
     command: "omega eval",
     valueFlags: [
       "--spec", "--suite", "--capabilities",
-      "--provider", "--provider-id", "--base-url", "--model", "--api-key-env",
+      "--backend", "--provider", "--provider-id", "--base-url", "--model", "--api-key-env",
       "--service-account", "--project", "--location", "--max-output-tokens",
       "--max-turns", "--repeats", "--concurrency", "--trace-out",
       "--regression-out", "--regression", "--eval-store", "--label", "--junit"

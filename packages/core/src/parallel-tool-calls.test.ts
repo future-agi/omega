@@ -87,7 +87,7 @@ for (const wire of ["chat", "responses"] as const) {
         const body = wire === "chat"
           ? {
               model: "test", messages: [{ role: "user", content: "Look up a record." }],
-              tools: [{ type: "function", function: { name: "lookup", description: schema.description, parameters: schema.inputSchema } }],
+              tools: [{ type: "function", function: { name: "lookup", description: schema.description, parameters: { ...schema.inputSchema, properties: {} } } }],
               ...(stream ? { stream: true, stream_options: { include_usage: true } } : {})
             }
           : {

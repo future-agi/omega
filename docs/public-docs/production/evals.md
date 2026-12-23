@@ -1034,7 +1034,7 @@ For order A-100 this model writes the same answer as a model that follows the po
 
 ## Run a suite from the CLI
 
-`omega eval` runs an agent spec file against a suite file. With no `--provider` it uses the `echo` model, which repeats the input: that checks the spec, suite and plumbing, not the agent. Copy [the fixtures](../../../examples/docs/production/evals/cli/omega.eval.json):
+`omega eval` runs an agent spec file against a suite file. A spec whose `model` is `vendor:model` runs on that vendor when its key is set. Any other spec, with neither `--backend` nor `--provider`, uses the `echo` model, which repeats the input: that checks the spec, suite and plumbing, not the agent. Copy [the fixtures](../../../examples/docs/production/evals/cli/omega.eval.json):
 
 <!-- verified-by: examples/docs/production/evals/cli-eval.test.ts -->
 ```bash
@@ -1072,7 +1072,8 @@ Result: passed (2/2 cases, score 1.000)
 (exit 0)
 $ omega eval --spec chat.agent.json --suite omega.eval.json
 Agent contract blocked:
-$.model: No provider is registered for model 'local-llama'. Register a provider matching the agent's model id: providers: [model] for createOmega/runAgent, or registry.register(model) on a ProviderRegistry for createAgentContract/OmegaRuntime. runAgent's providerFromModel is consulted only for vendor:model ids when no providers are given.
+$.model: No provider is registered for model 'local-llama'.
+Next: write the model in the agent spec as vendor:model, for example "openai:gpt-5.4-mini", or pass --provider openai --model gpt-5.4-mini.
 (exit 1)
 ```
 

@@ -42,7 +42,7 @@ describe("OpenRouter root request options", () => {
     const input: ModelRequest = { ...request, tools: [{ name: "lookup", description: "Lookup", inputSchema: { type: "object" } }] };
     await s.provider.generate(input);
     expect(s.bodies[0]?.tools).toEqual([
-      { type: "function", function: { name: "lookup", description: "Lookup", parameters: { type: "object" } } },
+      { type: "function", function: { name: "lookup", description: "Lookup", parameters: { type: "object", properties: {} } } },
       { type: "openrouter:web_search", parameters: { engine: "native", search_context_size: "high" } }
     ]);
     expect(s.bodies[0]).not.toHaveProperty("plugins");

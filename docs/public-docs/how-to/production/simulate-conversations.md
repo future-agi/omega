@@ -191,7 +191,7 @@ The turns run in order from the scenario, and a run that throws is not caught: `
 ## If something goes wrong
 
 - **`SimulationScenario requires at least one turn.`** The scenario's `turns` is empty or missing. The command stops before any model call.
-- **`No provider is registered for model '…'. Register a provider matching the agent's model id: providers: [model] for createOmega/runAgent, or registry.register(model) on a ProviderRegistry for createAgentContract/OmegaRuntime. runAgent's providerFromModel is consulted only for vendor:model ids when no providers are given.`** `--provider-id` is missing or differs from the spec's `model`.
+- **`No provider is registered for model '…'.`** `--provider-id` is missing or differs from the spec's `model`.
 - **`The model returned no user-visible content during turn 1.`** The model's reply was empty, so the simulation stopped there, printed no result, and exited 1. Small local models such as `qwen2.5:3b` do this on some runs; run it again, or use a larger model.
 - [Evals and releases](../../help/troubleshooting/evals-and-releases.md): a scenario or judge that does not load.
 

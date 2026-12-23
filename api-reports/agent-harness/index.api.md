@@ -3170,6 +3170,17 @@ export interface OmegaAgentSandboxRunResult {
 export function omegaAgentsCapabilities(configuredApproval: boolean, batteries?: OmegaAgentsConfiguredBatteries): OmegaAgentCapabilities;
 
 // @public
+interface OmegaAgentsCliHost {
+    // (undocumented)
+    readonly explain?: (message: string) => {
+        readonly line: string;
+        readonly failure?: {
+            readonly [key: string]: string;
+        };
+    };
+}
+
+// @public
 export interface OmegaAgentsConfiguredBatteries {
     // (undocumented)
     readonly autoMemory?: boolean;
@@ -3760,7 +3771,7 @@ export interface RunBenchOptions {
 }
 
 // @public
-export function runOmegaAgentsCli(argv: readonly string[]): Promise<number>;
+export function runOmegaAgentsCli(argv: readonly string[], host?: OmegaAgentsCliHost): Promise<number>;
 
 // @public
 export function runSocietyTask(task: AgentTaskInput, options: RunSocietyTaskOptions): Promise<AgentTaskResult>;
