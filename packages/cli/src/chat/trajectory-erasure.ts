@@ -3,6 +3,7 @@
  * the text of its turns. A user's rows are in a file of their own or, with `--memory-store` or a configured store path, in one
  * file several users share, and then only the rows that name the user go.
  */
+import type { DurableRunRecord, DurableRunStore } from "@omega/core";
 import {
   appendFileSync,
   closeSync,
@@ -24,6 +25,9 @@ import {
   sessionsWithTurnsLeft,
   type RowSession,
 } from "./deleted-turn-records.js";
+import { CHAT_SESSION_USER_METADATA_KEY, sessionUserMatches } from "./chat-user-id.js";
+import { sessionsOpenElsewhere } from "./live-sessions.js";
+import { sessionIsOfProject } from "./session-project.js";
 import {
   defaultTrajectDbStorePath,
   earlierTrajectoryUserId,
@@ -171,11 +175,16 @@ export function eraseSessionTrajectories(
     readonly userId: string | undefined;
     readonly env: NodeJS.ProcessEnv;
     readonly stays?: (name: string) => void;
+    /** Whether another session can have rows of this name in this folder too: they stay, and are counted in `unclear`. */
+    readonly isShared?: (name: string) => boolean;
   },
 ): { readonly erased: number; readonly unclear: number; readonly elsewhere?: number } {
   const { file, workspaceRoot, userId, env, stays } = options,
     ids = new Set<unknown>(sessions.filter(({ own }) => own).map(({ name }) => name)),
     stored = new Set<unknown>(sessions.map(({ name }) => name)),
+    shared = new Set<unknown>(
+      sessions.map(({ name }) => name).filter((name) => options.isShared?.(name) === true),
+    ),
     renamed = sessions.map(({ name }) => name).filter((name) => STANDS_FOR_MASKED.test(name)),
     workspace = trajectoryWorkspace(workspaceRoot),
     clearFolder = storedFolderIsClear(workspaceRoot, env),
@@ -190,6 +199,7 @@ export function eraseSessionTrajectories(
   const goes: RowRule = (row) =>
     clearFolder &&
     ids.has(row("sessionId")) &&
+    !shared.has(row("sessionId")) &&
     row("workspace") === workspace &&
     row("userId") === own;
   /**
@@ -276,6 +286,43 @@ export interface TurnRecordErasure {
 }
 
 /**
+ * The names of the sessions of `userId` that other projects have saved, and of the chats other processes have open in this folder.
+ * Two projects of one folder can each have a session of the same name, and a row names no project. An open chat may have no saved
+ * record yet, and the list of open chats names no project and no user. Undefined when the saved sessions cannot be read. A saved
+ * session that is gone is not known here: deleted, pruned, or damaged, which the store moves to a `.corrupt-` file and does not
+ * list. Its rows go with those of a deleted session of the same name.
+ */
+export async function otherSessionNames(options: {
+  readonly store: Pick<DurableRunStore, "list">;
+  readonly projectId: string;
+  readonly userId: string | undefined;
+  readonly workspaceRoot: string;
+  readonly env: NodeJS.ProcessEnv;
+}): Promise<ReadonlySet<string> | undefined> {
+  const { store, projectId, userId, env } = options,
+    folder = realFolder(options.workspaceRoot);
+  const textOf = (record: DurableRunRecord, key: string): string | undefined => {
+    const value = ownField(record.metadata ?? {}, key);
+    return typeof value === "string" ? value : undefined;
+  };
+  try {
+    const saved = (await store.list()).filter(
+      (record) =>
+        !sessionIsOfProject(record, projectId) &&
+        sessionUserMatches(textOf(record, CHAT_SESSION_USER_METADATA_KEY), userId),
+    );
+    return new Set([
+      ...saved.flatMap((record) => textOf(record, "chatSessionId") ?? []),
+      ...[...sessionsOpenElsewhere({ env }).values()]
+        .filter((open) => realFolder(open.workspace) === folder)
+        .map((open) => open.sessionId),
+    ]);
+  } catch {
+    return undefined;
+  }
+}
+
+/**
  * {@link eraseSessionTrajectories} for `/delete`, which empties the transcript also when a file of the records cannot be read or
  * changed. The sessions that keep records are noted, and with `all` those an earlier delete noted are looked for again. One that
  * is in `openSessions` is not: a chat that is open under the name has rows of its own by now. Its rows are counted and its note stays.
@@ -286,21 +333,28 @@ export function eraseTurnRecords(
     readonly file: string;
     readonly workspaceRoot: string;
     readonly userId: string | undefined;
+    readonly projectId: string;
     readonly env: NodeJS.ProcessEnv;
     readonly all?: boolean;
     /** The sessions other running chats have open. */
     readonly openSessions?: ReadonlySet<string>;
+    /** {@link otherSessionNames}: the rows of a session whose name is among them can be of either, so they stay, counted as unclear. */
+    readonly otherSessions: ReadonlySet<string> | undefined;
   },
 ): TurnRecordErasure {
   const { workspaceRoot, userId, env } = options,
     notes = deletedTurnRecordsFile(workspaceRoot, env),
     user = userId === undefined ? undefined : trajectoryUserId(userId),
+    owner = { userId: user, projectId: options.projectId },
     deleted = sessionIds.map(rowSession),
-    noted = options.all === true ? sessionsWithTurnsLeft(notes, user) : [],
+    noted = options.all === true ? sessionsWithTurnsLeft(notes, owner) : [],
     openNames = new Set([...(options.openSessions ?? [])].map((id) => rowSession(id).name)),
     isOpen = ({ name }: RowSession): boolean =>
       openNames.has(name) && !deleted.some((session) => session.name === name),
     sessions = [...deleted, ...noted.filter((session) => !isOpen(session))],
+    otherNames =
+      options.otherSessions && new Set([...options.otherSessions].map((id) => rowSession(id).name)),
+    isShared = (name: string): boolean => otherNames === undefined || otherNames.has(name),
     left = new Set<string>();
   try {
     const {
@@ -310,8 +364,9 @@ export function eraseTurnRecords(
     } = eraseSessionTrajectories(sessions, {
       ...options,
       stays: (name) => left.add(name),
+      isShared,
     });
-    noteTurnsLeft(notes, user, sessions, left);
+    noteTurnsLeft(notes, owner, sessions, left);
     const open = countRowsOf(noted.filter(isOpen), user, [
       options.file,
       defaultTrajectDbStorePath(env),
@@ -325,7 +380,7 @@ export function eraseTurnRecords(
     };
   } catch (error) {
     if (!(error instanceof TrajectoryFileError)) throw error;
-    noteTurnsLeft(notes, user, sessions, new Set(sessions.map(({ name }) => name)));
+    noteTurnsLeft(notes, owner, sessions, new Set(sessions.map(({ name }) => name)));
     return { turnRecordsErased: 0, turnRecordsKept: error.code };
   }
 }

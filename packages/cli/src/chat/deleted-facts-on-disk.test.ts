@@ -5,6 +5,7 @@
  * it. A scripted model, no network, synthetic text.
  */
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import {
   chmodSync,
   mkdirSync,
@@ -171,7 +172,7 @@ async function lineChat(
 ): Promise<string> {
   let text = "";
   const code = await chatCommand(
-    ["--no-tui", "--model", "fixture", "--project", PROJECT, ...args],
+    ["--no-tui", "--model", "fixture", ...args, "--project", PROJECT], // the first --project counts
     {
       stdout: { write: (chunk: string) => ((text += chunk), true) },
       stdin: (async function* () {
@@ -516,6 +517,110 @@ describe("after /delete --all confirm no file holds a remembered fact", () => {
     expect(filesWith("pangolin")).toEqual([RUNS]);
   }, 120_000);
 
+  it.each(["/delete confirm --json", "/delete --all confirm --json"])(
+    "%s keeps the recorded turns of a session with the same name in another project of the folder",
+    async (command) => {
+      const named = ["--session", "kinkajou"];
+      await lineChat(["the other pangolin"], new RememberModel(), [
+        ...named,
+        "--project",
+        "p-other",
+      ]);
+      const answer = async (steps: string[], args: string[]): Promise<Record<string, unknown>> => {
+        const text = await lineChat([...steps, command], new RememberModel(), args);
+        return JSON.parse(text.split("\n").find((line) => line.startsWith('{"delete"'))!).delete;
+      };
+      // Neither row says which project it is of: both stay, and the answer counts them.
+      expect(await answer(["the first pangolin"], named)).toMatchObject({
+        ok: false,
+        turnRecordsErased: 0,
+        turnRecordsUnclear: 2,
+      });
+      const rows = readFileSync(path.join(root, RUNS), "utf8");
+      expect(rows).toContain("the other pangolin");
+      // Rows of the name in another folder are counted by themselves, as without the other project.
+      writeFileSync(path.join(root, RUNS), rows.replaceAll(workspace, path.join(root, "before")));
+      expect(await answer([], named)).toMatchObject({ ok: false, turnRecordsElsewhere: 2 });
+      writeFileSync(path.join(root, RUNS), rows);
+      // With one session of the name left, they can only be its own.
+      expect(await answer([], [...named, "--project", "p-other"])).toMatchObject({
+        ok: true,
+        turnRecordsErased: 2,
+      });
+      expect(filesWith("pangolin")).toEqual([]);
+    },
+    120_000,
+  );
+
+  it("keeps the recorded turns of a session whose name another running chat of the folder has open", async () => {
+    // The other window may be of another project and have nothing saved yet. The parent process stands in for it.
+    const open = (folder: string) =>
+      registerLiveSession({
+        sessionId: "kinkajou",
+        workspace: folder,
+        surface: "line",
+        env: process.env,
+        pid: process.ppid,
+      });
+    const deleteOne = async (): Promise<Record<string, unknown>> => {
+      const text = await lineChat(
+        ["the open pangolin", "/delete confirm --json"],
+        new RememberModel(),
+        ["--session", "kinkajou", "--shared"],
+      );
+      return JSON.parse(text.split("\n").find((line) => line.startsWith('{"delete"'))!).delete;
+    };
+    const window = open(workspace);
+    const kept = { ok: false, turnRecordsErased: 0, turnRecordsUnclear: 1 };
+    expect(await deleteOne()).toMatchObject(kept);
+    expect(filesWith("the open pangolin")).toEqual([RUNS]);
+    window.close();
+    // A chat in another folder has rows of its own.
+    const elsewhere = open(root);
+    expect(await deleteOne()).toMatchObject({ turnRecordsErased: 2 });
+    elsewhere.close();
+    expect(filesWith("the open pangolin")).toEqual([]);
+  }, 120_000);
+
+  it.runIf(process.getuid?.() !== 0 && process.platform !== "win32")(
+    "keeps the recorded turns of a deleted session when a saved session cannot be read",
+    async () => {
+      await lineChat(["the other pangolin"], new RememberModel(), ["--session", "wombat"]);
+      const [record] = filesWith("the other pangolin").filter((name) => name.includes("records"));
+      const file = path.join(root, record!);
+      const text = await lineChat(
+        ["the first pangolin", () => chmodSync(file, 0o000), "/delete confirm --json"],
+        new RememberModel(),
+        ["--session", "kinkajou"],
+      );
+      chmodSync(file, 0o600);
+      const answer = JSON.parse(text.split("\n").find((line) => line.startsWith('{"delete"'))!);
+      expect(answer.delete).toMatchObject({
+        ok: false,
+        turnRecordsErased: 0,
+        turnRecordsUnclear: 1,
+      });
+      expect(readFileSync(path.join(root, RUNS), "utf8")).toContain("the first pangolin");
+    },
+    120_000,
+  );
+
+  it("a note of an earlier build that names no project erases nothing", async () => {
+    await lineChat(["the noted pangolin"], new RememberModel(), [
+      "--session",
+      "kinkajou",
+      "--project",
+      "p-other",
+    ]);
+    const user = createHash("sha256").update("[null]").digest("hex");
+    writeFileSync(
+      path.join(workspace, ".omega", "deleted-turn-records.json"),
+      JSON.stringify({ sessions: [{ name: "kinkajou", own: true, user }] }),
+    );
+    expect(await deleteAllAgain()).not.toHaveProperty("turnRecordsErased");
+    expect(filesWith("the noted pangolin")).toContain(RUNS);
+  }, 120_000);
+
   it("a delete of everything names the uploads that stay", async () => {
     const uploads = createChatUploadAttachmentStore({
       persistenceRoot: uploadLibraryRoot(workspace),
@@ -539,8 +644,12 @@ describe("after /delete --all confirm no file holds a remembered fact", () => {
     const left = { ok: false, turnRecordsErased: 0, turnRecordsElsewhere: 1 };
     expect(await deleteAllAgain()).toMatchObject(left);
     expect(await deleteAllAgain()).toMatchObject(left);
-    // Another user's delete says nothing about them.
-    expect(await deleteAllAgain(["--user", "dana"])).not.toHaveProperty("turnRecordsElsewhere");
+    // Another user's delete says nothing about them, and neither does one of another project of the folder.
+    for (const other of [
+      ["--user", "dana"],
+      ["--project", "p-other"],
+    ])
+      expect(await deleteAllAgain(other)).not.toHaveProperty("turnRecordsElsewhere");
     expect(await deleteAllAgain()).toMatchObject(left);
     expect(filesWith("pangolin")).toEqual([RUNS]);
     // Moved back, they are this project's, and they go.

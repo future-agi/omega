@@ -112,7 +112,7 @@ import {
   createTrajectDbBridge,
   createTrajectDbSlashCommand,
   type TrajectDbBridge
-} from "./trajectdb-bridge.js"; import { eraseTurnRecords } from "./trajectory-erasure.js";
+} from "./trajectdb-bridge.js"; import { eraseTurnRecords, otherSessionNames } from "./trajectory-erasure.js";
 import type { VerifyTreeController } from "./verify-tree.js";
 import { createTeamSlashCommands } from "./team-surface.js";
 import { createBackgroundLaneSlashCommands } from "./background-lane-surface.js";
@@ -1269,7 +1269,7 @@ export function createChatSlashComposition(
       input.setTurn(0);
       const deletedRecordId = liveSessionRecordId();
       const deleted = await deleteChatSessionRecord(input.sessionStore, deletedRecordId);
-      const turnRecords = eraseTurnRecords(event.sessions.map(({ id }) => id), { file: trajectDbBridge.storePath, workspaceRoot: input.workspaceRoot, userId: ownField(input, "userId"), env: io.env ?? process.env, all: event.all === true, ...(event.openSessions !== undefined ? { openSessions: event.openSessions } : {}) });
+      const turnRecords = eraseTurnRecords(event.sessions.map(({ id }) => id), { file: trajectDbBridge.storePath, workspaceRoot: input.workspaceRoot, userId: ownField(input, "userId"), env: io.env ?? process.env, projectId: input.projectId, all: event.all === true, otherSessions: await otherSessionNames({ store: input.sessionStore, projectId: input.projectId, userId: ownField(input, "userId"), workspaceRoot: input.workspaceRoot, env: io.env ?? process.env }), ...(event.openSessions !== undefined ? { openSessions: event.openSessions } : {}) });
       const { removed, ...prompts } = removeSessionPrompts(event.sessions, io.env ?? process.env);
       input.onSessionDeleted?.({ sessionId: event.sessionId, prompts: [...event.sessions.flatMap((session) => session.prompts), ...removed] });
       if (deleted) {

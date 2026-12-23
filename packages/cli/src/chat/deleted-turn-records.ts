@@ -20,45 +20,48 @@ export interface RowSession {
 }
 
 interface LeftSession extends RowSession {
-  /** A hash of the user the rows name. */
-  readonly user: string;
+  /** A hash of the user the rows name, and of the project that deleted the session. */
+  readonly owner: string;
 }
 
 export function deletedTurnRecordsFile(workspaceRoot: string, env: NodeJS.ProcessEnv): string {
   return path.join(resolveChatStateDirectory(workspaceRoot, env), "deleted-turn-records.json");
 }
 
-const userKey = (userId: string | undefined): string =>
-  createHash("sha256")
-    .update(JSON.stringify([userId ?? null]))
-    .digest("hex");
-
-/** The deleted sessions of `userId` whose records were left. */
-export function sessionsWithTurnsLeft(
-  file: string,
-  userId: string | undefined,
-): readonly RowSession[] {
-  const user = userKey(userId);
-  return readLeft(file).filter((session) => session.user === user);
+/** Whose delete left the records. Another project of the folder can have a session of the same name, and its delete looks for its own. */
+export interface TurnRecordOwner {
+  readonly userId: string | undefined;
+  readonly projectId: string;
 }
 
-/** Of the sessions a delete of `userId` `looked` for, those in `left` still have records, or may have. */
+const ownerKey = ({ userId, projectId }: TurnRecordOwner): string =>
+  createHash("sha256")
+    .update(JSON.stringify([userId ?? null, projectId]))
+    .digest("hex");
+
+/** The deleted sessions of `by` whose records were left. */
+export function sessionsWithTurnsLeft(file: string, by: TurnRecordOwner): readonly RowSession[] {
+  const owner = ownerKey(by);
+  return readLeft(file).filter((session) => session.owner === owner);
+}
+
+/** Of the sessions a delete of `by` `looked` for, those in `left` still have records, or may have. */
 export function noteTurnsLeft(
   file: string,
-  userId: string | undefined,
+  by: TurnRecordOwner,
   looked: readonly RowSession[],
   left: ReadonlySet<string>,
 ): void {
-  const user = userKey(userId),
+  const owner = ownerKey(by),
     before = readLeft(file),
     names = new Set(looked.map(({ name }) => name)),
     still = new Map(
       looked
         .filter(({ name }) => left.has(name))
-        .map(({ name, own }) => [name, { name, own, user }]),
+        .map(({ name, own }) => [name, { name, own, owner }]),
     ),
     sessions = [
-      ...before.filter((session) => session.user !== user || !names.has(session.name)),
+      ...before.filter((session) => session.owner !== owner || !names.has(session.name)),
       ...still.values(),
     ];
   if (sessions.length === 0 && before.length === 0) return;
@@ -81,10 +84,10 @@ function readLeft(file: string): readonly LeftSession[] {
 
 function leftSession(value: unknown): LeftSession[] {
   if (value === null || typeof value !== "object") return [];
-  const entry = value as { name?: unknown; own?: unknown; user?: unknown },
+  const entry = value as { name?: unknown; own?: unknown; owner?: unknown },
     name = ownField(entry, "name"),
-    user = ownField(entry, "user");
-  return typeof name === "string" && typeof user === "string"
-    ? [{ name, own: ownField(entry, "own") === true, user }]
+    owner = ownField(entry, "owner");
+  return typeof name === "string" && typeof owner === "string"
+    ? [{ name, own: ownField(entry, "own") === true, owner }]
     : [];
 }
