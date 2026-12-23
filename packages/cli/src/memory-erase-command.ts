@@ -687,7 +687,8 @@ function failedChatReceiptLine(check: ChatSessionReceiptCheck, file: string, sto
     ...(check.receiptChanged ? [`its receipt ${shown(file)} does not read as the erase wrote it`] : []),
     ...(check.receiptUnverified ? ["its erase receipt reads verified=false"] : []),
     ...(check.storeRead ? [] : [`the chat session store ${shown(storePath)} is not there or cannot be read as a whole`]),
-    ...(check.idPresent ? ["the chat session is in the store again"] : [])
+    ...(check.idPresent ? ["the chat session is in the store again"] : []),
+    ...(check.savedOutputPresent ? ["tool output it saved is in the store"] : [])
   ];
   return `chat session ${shown(check.sessionId)}: ${causes.join("; ")} · VERIFY FAILED ✗`;
 }

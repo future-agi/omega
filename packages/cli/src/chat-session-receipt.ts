@@ -14,7 +14,16 @@ import {
   chatSessionReceiptFile,
   storedRows,
 } from "./chat-session-erasure.js";
-import { chatSessionStoreV2Root } from "./chat/session-store-v2.js";
+import { CHAT_SESSION_METADATA_KEY } from "./chat/session-controls.js";
+import {
+  chatSessionStoreV2Root,
+  LinkedChatSessionStoreError,
+  refuseLinkedChatSessionStore,
+} from "./chat/session-store-v2.js";
+import {
+  TOOL_OUTPUT_DIRECTORY,
+  toolOutputSessionDirectory,
+} from "./chat/tui/tool-output-artifacts.js";
 
 /** What the check of one receipt found: ids and verdicts, no text. */
 export interface ChatSessionReceiptCheck {
@@ -30,6 +39,8 @@ export interface ChatSessionReceiptCheck {
   readonly storeRead: boolean;
   /** A file of the store holds the record again. */
   readonly idPresent: boolean;
+  /** Long tool output of the session is saved in the store, and no session there has its id. */
+  readonly savedOutputPresent: boolean;
   readonly verified: boolean;
 }
 
@@ -99,6 +110,11 @@ export async function recheckChatSessionReceipt(
     (stored.indexed.has(id) ||
       stored.records.some((row) => row.id === id) ||
       stored.other.some((other) => other.text.includes(id)));
+  const savedOutputPresent =
+    stored !== undefined &&
+    sessionId !== "" &&
+    !stored.records.some((row) => row.metadata?.[CHAT_SESSION_METADATA_KEY] === sessionId) &&
+    (await exists(toolOutputSessionDirectory(path.join(root, TOOL_OUTPUT_DIRECTORY), sessionId)));
   return {
     kind: "chat-session",
     id,
@@ -107,13 +123,15 @@ export async function recheckChatSessionReceipt(
     receiptUnverified: !receipt.verified,
     storeRead,
     idPresent,
-    verified: receipt.verified && !receiptChanged && storeRead && !idPresent,
+    savedOutputPresent,
+    verified: receipt.verified && !receiptChanged && storeRead && !idPresent && !savedOutputPresent,
   };
 }
 
-/** Whether there is a store and every file of it can be read: a file that cannot could hold the session. */
+/** Whether there is a store and every file of it can be read: a file that cannot could hold the session. A link in it leads to another store. */
 async function canRead(storePath: string, root: string): Promise<boolean> {
   try {
+    await refuseLinkedChatSessionStore(root);
     const files = (await exists(storePath)) ? [storePath] : [];
     let folders = 0;
     for (const folder of [root, path.join(root, "records")]) {
@@ -125,6 +143,7 @@ async function canRead(storePath: string, root: string): Promise<boolean> {
     for (const file of files) await access(file, constants.R_OK);
     return folders > 0 || files.length > 0;
   } catch (error) {
+    if (error instanceof LinkedChatSessionStoreError) return false;
     if ((error as NodeJS.ErrnoException).code !== undefined) return false;
     throw error;
   }

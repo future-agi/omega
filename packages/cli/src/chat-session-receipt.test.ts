@@ -1,11 +1,12 @@
 /** `omega memory erase --verify-receipts` on the receipts of erased chat sessions. The stores are the chat's own and the memory's, in a temp folder. */
-import { chmod, mkdtemp, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, readdir, readFile, rename, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { type AgentSpec, FileMemoryStore, type Message } from "@omega/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { persistTranscript, resolveSessionRecord } from "./chat/session-controls.js";
 import { ChatSessionStoreV2, chatSessionStoreV2Root } from "./chat/session-store-v2.js";
+import { TOOL_OUTPUT_DIRECTORY, toolOutputSessionDirectory } from "./chat/tui/tool-output-artifacts.js";
 import { memoryCommand } from "./memory-command.js";
 
 const AGENT: AgentSpec = { id: "chat", name: "Chat", instructions: "Chat.", model: "fixture" };
@@ -155,6 +156,21 @@ describe("the receipts of a chat session's erase", () => {
       await (old === undefined ? rm(file) : writeFile(file, old));
     }
     expect((await verify()).code).toBe(0);
+  });
+
+  it("fail when tool output of the session is in the store again, and when a folder of the store is a link", async () => {
+    const root = chatSessionStoreV2Root(sessions);
+    const outputs = toolOutputSessionDirectory(path.join(root, TOOL_OUTPUT_DIRECTORY), "dana-1");
+    await mkdir(outputs, { recursive: true });
+    const left = await verify();
+    expect(left.code).toBe(3);
+    expect(left.out).toContain("chat session dana-1: tool output it saved is in the store");
+    await rm(outputs, { recursive: true });
+    await rename(root, `${root}.real`);
+    await symlink(`${root}.real`, root, process.platform === "win32" ? "junction" : "dir");
+    const linked = await verify();
+    expect(linked.code).toBe(3);
+    expect(linked.out).toContain("cannot be read as a whole");
   });
 
   it("do not fail when a new session of the same name was started since", async () => {
